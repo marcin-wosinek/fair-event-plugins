@@ -274,6 +274,68 @@ describe( 'AllParticipants — stat tiles (#1054)', () => {
 	} );
 } );
 
+describe( 'AllParticipants — search and filters in the URL (#2466)', () => {
+	afterEach( () => {
+		window.history.replaceState( null, '', '/' );
+	} );
+
+	it( 'loads the search and filters from the list URL', async () => {
+		window.history.replaceState(
+			null,
+			'',
+			'/wp-admin/admin.php?page=fair-audience&search=ana%2Blist%40example.com&email_profile=marketing&status=confirmed'
+		);
+
+		render( <AllParticipants /> );
+		await screen.findByText( 'Jane Doe' );
+
+		const listPaths = apiFetch.mock.calls
+			.map( ( [ options ] ) => options )
+			.filter( ( options ) => options.parse === false )
+			.map( ( options ) => options.path );
+		const params = new URLSearchParams( listPaths[ 0 ].split( '?' )[ 1 ] );
+		expect( params.get( 'search' ) ).toBe( 'ana+list@example.com' );
+		expect( params.get( 'email_profile' ) ).toBe( 'marketing' );
+		expect( params.get( 'status' ) ).toBe( 'confirmed' );
+		expect(
+			screen.getByText( 'In the mailing' ).closest( 'button' )
+		).toHaveAttribute( 'aria-pressed', 'true' );
+	} );
+
+	it( 'replaces the current URL when a tile filters, and clears it again', async () => {
+		window.history.replaceState(
+			null,
+			'',
+			'/wp-admin/admin.php?page=fair-audience#list'
+		);
+		const pushState = jest.spyOn( window.history, 'pushState' );
+		const historyLength = window.history.length;
+
+		render( <AllParticipants /> );
+		await screen.findByText( 'Jane Doe' );
+
+		fireEvent.click(
+			screen.getByText( 'In the mailing' ).closest( 'button' )
+		);
+		await waitFor( () =>
+			expect( window.location.search ).toBe(
+				'?page=fair-audience&email_profile=marketing&status=confirmed'
+			)
+		);
+		expect( window.location.hash ).toBe( '#list' );
+
+		fireEvent.click(
+			screen.getByText( 'Audience total' ).closest( 'button' )
+		);
+		await waitFor( () =>
+			expect( window.location.search ).toBe( '?page=fair-audience' )
+		);
+
+		expect( pushState ).not.toHaveBeenCalled();
+		expect( window.history.length ).toBe( historyLength );
+	} );
+} );
+
 describe( 'confirm-then-delete flow (#1056, #1775)', () => {
 	const QUESTION = 'Permanently delete the participant profile of John Doe?';
 
