@@ -139,11 +139,14 @@ jobs:
             - name: Checkout WordPress.org SVN repo
               run: npm run svn:checkout -w "$PLUGIN"
 
+            # Passes the plugin, dispatch version and mode explicitly. The
+            # command rejects a version that differs from the checked-out
+            # package.json before changing anything (#2503).
             - name: Create SVN tag from dist archive
               env:
                   COMPOSER_HOME: ${{ runner.temp }}/wp-cli-composer
-                  SVN_TAG_REUSE_ZIP: ${{ steps.reuse.outputs.reuse == 'true' && '1' || '0' }}
-              run: npm run "svn:tag:$PLUGIN"
+                  SVN_TAG_MODE: ${{ steps.reuse.outputs.reuse == 'true' && 'reuse' || 'rebuild' }}
+              run: node scripts/svn-tag.cjs "$PLUGIN" --version "$VERSION" --mode "$SVN_TAG_MODE"
 
             # Guards both the reuse and rebuild branches against shipping a
             # ZIP whose entry point requires a file the archive doesn't

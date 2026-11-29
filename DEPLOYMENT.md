@@ -325,6 +325,39 @@ default and locale sets must be re-captured together whenever the plugin UI
 changes, or the listing's localized gallery drifts out of sync with the
 English one.
 
+### Preparation command
+
+The workflow prepares the SVN tag with
+`node scripts/svn-tag.cjs <plugin> --version <x.y.z> --mode <reuse|rebuild>`.
+Locally, `npm run svn:tag:<plugin>` runs it with only the plugin. That form
+takes the version from the plugin's `package.json` and uses rebuild mode;
+`SVN_TAG_REUSE_ZIP=1` still selects reuse when no `--mode` is given.
+
+- **Validation first.** The command checks the plugin against its supported
+  list, the `MAJOR.MINOR.PATCH` format of the package and `--version`, and
+  whether they match. It also rejects symlinked `svn/`, `svn/tags/`,
+  `svn/tags/<version>/` or (reuse) `svn/trunk/` paths. All of this happens
+  before any filesystem change or subprocess.
+- **Reuse** ships `dist/<plugin>.<version>.zip` as is. It runs no Composer,
+  npm or WP-CLI. It also replaces trunk's contents with that build, keeping
+  `.svn`, and the workflow then copies listing assets.
+- **Rebuild** installs production Composer dependencies and runs
+  `wp dist-archive`. Dev dependencies are restored afterwards, on failure
+  too. The workflow then refreshes trunk and assets with the workspace's
+  `svn:copy`.
+- **Archive checks.** Both modes check the ZIP's integrity before replacing
+  `tags/<version>`. Every entry must be a regular file or directory under
+  `<plugin>/`, with no traversal, and the main plugin file must exist. The
+  ZIP must also pass `scripts/verify-dist-archive.cjs`'s Composer and
+  block-documentation checks. The archive is then extracted to a temporary
+  directory. Only `tags/<version>` is removed, plus trunk's contents in
+  reuse mode.
+
+`scripts/__tests__/svn-tag.test.mjs` covers both modes in a temporary
+local SVN working copy. Its synthetic plugin, version and archive manifest
+live in `scripts/__tests__/fixtures/svn-release.mjs` for reuse by workflow
+tests.
+
 ### Optional hardening
 
 The commit step can be gated behind a dedicated GitHub Environment (e.g. `wordpress.org`) with required reviewers. Add `environment: wordpress.org` to the `publish` job and move the two secrets onto that environment if you want a second-pair-of-eyes prompt before the live commit.

@@ -423,7 +423,15 @@ test('publish: later steps quote every input even past validation', () => {
 		],
 		[
 			'Create SVN tag from dist archive',
-			['npm', 'run', `svn:tag:${value}`],
+			[
+				'node',
+				'scripts/svn-tag.cjs',
+				value,
+				'--version',
+				value,
+				'--mode',
+				value,
+			],
 		],
 		['Refresh trunk and assets', ['npm', 'run', 'svn:copy', '-w', value]],
 	];
@@ -431,8 +439,8 @@ test('publish: later steps quote every input even past validation', () => {
 		const run = runStep(
 			'publish-to-svn',
 			step,
-			{ PLUGIN: value, VERSION: value },
-			{ stubs: ['npm'] }
+			{ PLUGIN: value, VERSION: value, SVN_TAG_MODE: value },
+			{ stubs: ['npm', 'node'] }
 		);
 		assert.equal(run.pwned, false, step);
 		assert.deepEqual(run.calls, [expected], step);
@@ -460,6 +468,15 @@ test('publish: later steps quote every input even past validation', () => {
 	);
 	assert.equal(commit.pwned, false);
 	assert.equal(commit.calls[0][3], `Release ${value} ${value}`);
+});
+
+test('publish: the SVN tag step passes an explicit mode for each branch', () => {
+	const text = stepText('publish-to-svn', 'Create SVN tag from dist archive');
+	assert.match(
+		text,
+		/SVN_TAG_MODE: \$\{\{ steps\.reuse\.outputs\.reuse == 'true' && 'reuse' \|\| 'rebuild' \}\}/
+	);
+	assert.doesNotMatch(text, /SVN_TAG_REUSE_ZIP/);
 });
 
 test('publish: dry run stays the default and gates the SVN commit', () => {
@@ -533,7 +550,9 @@ test('deploy: an unrelated published release deploys nothing', () => {
 		});
 		assert.equal(run.status, 0, JSON.stringify(tag));
 		assert.equal(run.pwned, false);
-		assert.deepEqual(outputsOf(run.outputs), { is_clean_version: 'false' });
+		assert.deepEqual(outputsOf(run.outputs), {
+			is_clean_version: 'false',
+		});
 	}
 });
 
@@ -583,7 +602,9 @@ test('deploy: the auto-deploy gate keeps its decisions', () => {
 		);
 		assert.equal(run.status, 0);
 		assert.equal(run.pwned, false);
-		assert.deepEqual(outputsOf(run.outputs), { should_deploy: expected });
+		assert.deepEqual(outputsOf(run.outputs), {
+			should_deploy: expected,
+		});
 	}
 });
 

@@ -298,6 +298,11 @@ jobs:
               if: steps.npm-cache.outputs.cache-hit != 'true'
               run: npm ci --prefer-offline
 
+            # scripts/__tests__/svn-tag.test.mjs prepares tags in a local
+            # SVN working copy.
+            - name: Install Subversion
+              run: command -v svnadmin >/dev/null || (sudo apt-get update && sudo apt-get install -y subversion)
+
             - name: Run tooling tests
               run: npm run test:tooling
 
