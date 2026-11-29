@@ -5,6 +5,7 @@ import '@testing-library/jest-dom';
 import { Profiler } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
+import { getSettings, setSettings } from '@wordpress/date';
 import TransferModal from '../TransferModal.js';
 
 jest.mock( '@wordpress/api-fetch' );
@@ -68,7 +69,9 @@ describe( 'TransferModal', () => {
 		);
 
 		expect( screen.getByLabelText( 'Amount' ) ).toHaveValue( 80 );
-		expect( screen.getByLabelText( 'Date' ) ).toHaveValue( '2026-05-20' );
+		expect( screen.getByLabelText( 'Accounting date' ) ).toHaveValue(
+			'2026-05-20'
+		);
 		expect( screen.getByLabelText( 'Description' ) ).toHaveValue(
 			'Move to catering'
 		);
@@ -93,6 +96,124 @@ describe( 'TransferModal', () => {
 				source_budget_id: 1,
 				target_budget_id: 3,
 			},
+		} );
+	} );
+
+	describe( 'creation metadata', () => {
+		let original;
+
+		beforeEach( () => {
+			// Site in Europe/Madrid: the API already returns its wall-clock
+			// creation time, which must be shown without another offset.
+			original = getSettings();
+			setSettings( {
+				...original,
+				formats: { ...original.formats, datetime: 'Y-m-d H:i' },
+				timezone: {
+					offset: 1,
+					offsetFormatted: '+01:00',
+					string: 'Europe/Madrid',
+				},
+			} );
+		} );
+
+		afterEach( () => setSettings( original ) );
+
+		const renderTransfer = ( overrides ) =>
+			render(
+				<TransferModal
+					entry={ { ...TRANSFER, ...overrides } }
+					budgets={ BUDGETS }
+					eventsEnabled={ false }
+					onSave={ jest.fn() }
+					onCancel={ jest.fn() }
+				/>
+			);
+
+		const valueOf = ( term ) =>
+			screen.getByText( term ).closest( 'div' ).querySelector( 'dd' );
+
+		it( 'shows the creator and the site-local creation time apart from the accounting date', () => {
+			renderTransfer( {
+				created_by: 4,
+				created_by_name: 'Ada Admin',
+				created_at: '2026-11-29 09:05:00',
+				created_at_local: '2026-11-29 10:05:00',
+			} );
+
+			expect( valueOf( 'Created by' ) ).toHaveTextContent( 'Ada Admin' );
+			expect( valueOf( 'Created at' ) ).toHaveTextContent(
+				'2026-11-29 10:05'
+			);
+			expect( screen.getByLabelText( 'Accounting date' ) ).toHaveValue(
+				'2026-05-20'
+			);
+		} );
+
+		it( 'shows Unknown for a legacy or deleted creator and keeps the creation time', () => {
+			renderTransfer( {
+				created_by: null,
+				created_by_name: null,
+				created_at: '2026-03-01 08:00:00',
+				created_at_local: '2026-03-01 09:00:00',
+			} );
+
+			expect( valueOf( 'Created by' ) ).toHaveTextContent( 'Unknown' );
+			expect( valueOf( 'Created at' ) ).toHaveTextContent(
+				'2026-03-01 09:00'
+			);
+		} );
+
+		it( 'shows Unknown for an unusable creation time', () => {
+			renderTransfer( {
+				created_by_name: 'Ada Admin',
+				created_at_local: null,
+			} );
+
+			expect( valueOf( 'Created at' ) ).toHaveTextContent( 'Unknown' );
+		} );
+
+		it( 'does not send creation metadata when saving', async () => {
+			const onSave = jest.fn();
+			render(
+				<TransferModal
+					entry={ {
+						...TRANSFER,
+						created_by: 4,
+						created_by_name: 'Ada Admin',
+						created_at: '2026-11-29 09:05:00',
+						created_at_local: '2026-11-29 10:05:00',
+					} }
+					budgets={ BUDGETS }
+					eventsEnabled={ false }
+					onSave={ onSave }
+					onCancel={ jest.fn() }
+				/>
+			);
+
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Update Transfer' } )
+			);
+			await waitFor( () => expect( onSave ).toHaveBeenCalled() );
+			const { data } = apiFetch.mock.calls[ 0 ][ 0 ];
+			expect( data ).not.toHaveProperty( 'created_by' );
+			expect( data ).not.toHaveProperty( 'created_at' );
+		} );
+
+		it( 'shows no creation metadata for a new transfer', () => {
+			render(
+				<TransferModal
+					entry={ null }
+					budgets={ BUDGETS }
+					eventsEnabled={ false }
+					onSave={ jest.fn() }
+					onCancel={ jest.fn() }
+				/>
+			);
+
+			expect(
+				screen.queryByText( 'Created by' )
+			).not.toBeInTheDocument();
 		} );
 	} );
 } );

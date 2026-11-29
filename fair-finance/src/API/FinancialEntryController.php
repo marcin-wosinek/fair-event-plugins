@@ -816,7 +816,53 @@ class FinancialEntryController extends WP_REST_Controller {
 			$entry_data['participant'] = apply_filters( 'fair_payment_prepare_participant', null, $entry->participant_id );
 		}
 
+		if ( 'transfer' === $entry->entry_type ) {
+			$entry_data['created_by_name']  = self::creator_display_name( $entry->created_by );
+			$entry_data['created_at_local'] = self::utc_to_site_local( $entry->created_at );
+		}
+
 		return $entry_data;
+	}
+
+	/**
+	 * Current display name of the user who created an entry.
+	 *
+	 * A deleted account, or an entry recorded before creators were stored,
+	 * yields null so the UI shows "Unknown" instead of another user's name.
+	 *
+	 * @param int|null $user_id Creator's user ID.
+	 * @return string|null Display name, or null when unavailable.
+	 */
+	private static function creator_display_name( $user_id ) {
+		if ( ! $user_id ) {
+			return null;
+		}
+
+		$user = get_userdata( (int) $user_id );
+		if ( ! $user || '' === (string) $user->display_name ) {
+			return null;
+		}
+
+		return $user->display_name;
+	}
+
+	/**
+	 * Convert a stored UTC datetime to a naive site-local datetime.
+	 *
+	 * @param string|null $utc Stored "Y-m-d H:i:s" UTC datetime.
+	 * @return string|null Site-local "Y-m-d H:i:s", or null when unusable.
+	 */
+	private static function utc_to_site_local( $utc ) {
+		if ( ! is_string( $utc ) || ! preg_match( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $utc ) || str_starts_with( $utc, '0000' ) ) {
+			return null;
+		}
+
+		$date = date_create_immutable( $utc, new \DateTimeZone( 'UTC' ) );
+		if ( ! $date ) {
+			return null;
+		}
+
+		return $date->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s' );
 	}
 
 	/**
