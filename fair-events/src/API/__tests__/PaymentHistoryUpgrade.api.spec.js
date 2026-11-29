@@ -219,9 +219,9 @@ test.describe( 'Supported upgrade path after the payment history migration', () 
 			audience: true,
 		} );
 
-		// A healthy start sends no pause alert (#2445).
+		// A healthy start sends no pause alert (#2445) and keeps no incident.
 		const alert = await fixture( 'pause-alert' );
-		expect( alert.state ).toBeNull();
+		expect( alert.state ).toEqual( [] );
 		expect( alert.mail ).toEqual( [] );
 	} );
 
@@ -491,9 +491,10 @@ test.describe( 'Supported upgrade path after the payment history migration', () 
 		// The staging verification recorded earlier is still there.
 		expect( state.staging.verified_on ).toBe( '2026-11-04' );
 
-		// Starting again closes the pause incident (#2445).
+		// Starting again closes the pause incident (#2445); the empty state
+		// stays stored, preloaded (#2525).
 		const alert = await fixture( 'pause-alert' );
-		expect( alert.state ).toBeNull();
+		expect( alert.state ).toEqual( [] );
 		expect( alert.mail ).toHaveLength( 1 );
 
 		const statistics = await admin.get(

@@ -30,7 +30,8 @@ defined( 'WPINC' ) || die;
  * a sitewide switch. Read, a sitewide switch that was off turns every
  * organizer's switch off, keeping destinations and schedules, so upgrading
  * never starts sending; one that was on leaves each organizer's switch as
- * it was. {@see self::migrate()} then saves the settings without it.
+ * it was. {@see self::upgrade_format()} then saves the settings without
+ * it, once, during the database upgrade.
  */
 class SaleAlertSettings {
 	public const OPTION = 'fair_events_sale_alerts';
@@ -125,6 +126,25 @@ class SaleAlertSettings {
 		}
 		update_option( self::OPTION, self::sanitize( $raw ), false );
 		return true;
+	}
+
+	/**
+	 * Database upgrade step: save settings stored with the former sitewide
+	 * switch without it ({@see self::migrate()}).
+	 *
+	 * Until it succeeds, reading the settings still applies the former
+	 * switch, so sales and workers behave the same either way.
+	 *
+	 * @return bool Whether no setting in the former format is left: none
+	 *              was saved, or the rewrite was read back.
+	 */
+	public static function upgrade_format() {
+		if ( ! self::migrate() ) {
+			return true;
+		}
+		wp_cache_delete( self::OPTION, 'options' );
+		$stored = get_option( self::OPTION, false );
+		return is_array( $stored ) && ! array_key_exists( 'enabled', $stored );
 	}
 
 	/**

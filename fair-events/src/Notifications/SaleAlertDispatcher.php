@@ -129,6 +129,11 @@ class SaleAlertDispatcher {
 	/**
 	 * Install the records table and hook the alerts.
 	 *
+	 * Settings are read only when a sale happens, a worker runs, or the
+	 * hourly check runs. Settings saved in the format before organizer
+	 * switches are read correctly until the upgrade rewrites them
+	 * ({@see SaleAlertSettings::upgrade_format()}).
+	 *
 	 * @return void
 	 */
 	public static function init() {
@@ -138,8 +143,16 @@ class SaleAlertDispatcher {
 		add_action( self::WORKER_HOOK, array( self::class, 'handle_worker' ) );
 		add_action( self::RECOVERY_HOOK, array( self::class, 'handle_recovery' ) );
 		add_action( self::DIGEST_HOOK, array( self::class, 'handle_digest' ), 10, 3 );
+		add_action( Notifications::MAINTENANCE_HOOK, array( self::class, 'reconcile' ) );
+	}
 
-		SaleAlertSettings::migrate();
+	/**
+	 * Keep the hourly recovery scheduled while any organizer sends
+	 * ({@see Notifications::maintain()}). Saving settings schedules it too.
+	 *
+	 * @return void
+	 */
+	public static function reconcile() {
 		if ( SaleAlertSettings::any_enabled() ) {
 			Cron::ensure_recurring( self::RECOVERY_HOOK, 'hourly', time() + HOUR_IN_SECONDS );
 		}

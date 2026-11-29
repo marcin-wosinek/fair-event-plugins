@@ -228,9 +228,10 @@ test.describe( 'Paused-site alert for a shared-library conflict', () => {
 		expect( mail.body ).not.toContain( 'vendor' );
 		expect( mail.body ).not.toContain( 'FairEventsShared' );
 
-		// A healthy frontend request closes the frontend-only incident.
+		// A healthy frontend request closes the frontend-only incident; the
+		// empty state stays stored, preloaded (#2525).
 		const healthy = await report( request );
-		expect( healthy.pause_alert.state ).toBeNull();
+		expect( healthy.pause_alert.state ).toEqual( [] );
 		expect( healthy.pause_alert.mail ).toHaveLength( 1 );
 	} );
 
@@ -245,7 +246,7 @@ test.describe( 'Paused-site alert for a shared-library conflict', () => {
 
 		expect( body.loader.state ).toBe( 'selected' );
 		expect( body.outdated ).not.toEqual( [] );
-		expect( body.pause_alert.state ).toBeNull();
+		expect( body.pause_alert.state ).toEqual( [] );
 		expect( body.pause_alert.mail ).toEqual( [] );
 	} );
 
@@ -269,7 +270,7 @@ test.describe( 'Paused-site alert for a shared-library conflict', () => {
 		// A healthy admin request is the recovery that closes it.
 		await admin( request );
 		body = await report( request );
-		expect( body.pause_alert.state ).toBeNull();
+		expect( body.pause_alert.state ).toEqual( [] );
 
 		await admin( request, CONFLICT );
 		body = await report( request );

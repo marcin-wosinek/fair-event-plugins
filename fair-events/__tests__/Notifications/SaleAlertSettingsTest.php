@@ -333,4 +333,64 @@ class SaleAlertSettingsTest extends TestCase {
 		$this->assertArrayNotHasKey( SaleAlertSettings::OPTION, $GLOBALS['_fair_test_options'] );
 		$this->assertFalse( SaleAlertSettings::any_enabled() );
 	}
+
+	/**
+	 * The database upgrade step completes on a site with nothing to move,
+	 * without saving anything (#2525).
+	 *
+	 * @return void
+	 */
+	public function test_upgrade_completes_without_saved_settings() {
+		$this->assertTrue( SaleAlertSettings::upgrade_format() );
+		$this->assertArrayNotHasKey( SaleAlertSettings::OPTION, $GLOBALS['_fair_test_options'] );
+	}
+
+	/**
+	 * The upgrade step rewrites the former format and reports completion
+	 * once the rewrite reads back; a repeat has nothing left to do.
+	 *
+	 * @return void
+	 */
+	public function test_upgrade_rewrites_the_former_format_once() {
+		$GLOBALS['_fair_test_options'][ SaleAlertSettings::OPTION ] = array(
+			'enabled'    => false,
+			'organizers' => array(
+				'default' => array(
+					'enabled' => true,
+					'chat_id' => '-100001',
+				),
+			),
+		);
+
+		$this->assertTrue( SaleAlertSettings::upgrade_format() );
+		$stored = $GLOBALS['_fair_test_options'][ SaleAlertSettings::OPTION ];
+		$this->assertArrayNotHasKey( 'enabled', $stored );
+		$this->assertFalse( $stored['organizers']['default']['enabled'] );
+		$this->assertSame( '-100001', $stored['organizers']['default']['chat_id'] );
+
+		$this->assertTrue( SaleAlertSettings::upgrade_format() );
+		$this->assertSame( $stored, $GLOBALS['_fair_test_options'][ SaleAlertSettings::OPTION ] );
+	}
+
+	/**
+	 * Settings not yet rewritten behave as before: the former switch off
+	 * keeps every organizer quiet.
+	 *
+	 * @return void
+	 */
+	public function test_pending_upgrade_reads_the_former_format() {
+		$GLOBALS['_fair_test_options'][ SaleAlertSettings::OPTION ] = array(
+			'enabled'    => false,
+			'organizers' => array(
+				'default' => array(
+					'enabled' => true,
+					'chat_id' => '-100001',
+				),
+			),
+		);
+
+		$this->assertFalse( SaleAlertSettings::any_enabled() );
+		$this->assertFalse( SaleAlertSettings::organizer( 'default' )['enabled'] );
+		$this->assertArrayHasKey( 'enabled', $GLOBALS['_fair_test_options'][ SaleAlertSettings::OPTION ] );
+	}
 }

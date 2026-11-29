@@ -99,6 +99,8 @@ namespace FairEvents {
 		\FairEvents\PostTypes\Event::register();
 		// Clear the permalinks after the post type has been registered.
 		flush_rewrite_rules();
+		// Queue configured notification sends and resume unfinished posts now.
+		\FairEvents\Notifications\Notifications::activate();
 	}
 	register_activation_hook( __FILE__, __NAMESPACE__ . '\fair_events_activate' );
 

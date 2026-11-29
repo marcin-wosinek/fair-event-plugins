@@ -82,15 +82,24 @@ class BulkEmailDispatcher {
 	}
 
 	/**
-	 * Register the cron worker and keep each configuration's next send scheduled.
-	 *
-	 * Nothing stays scheduled while Fair Audience cannot send.
+	 * Register the cron worker and the hourly schedule check.
 	 *
 	 * @return void
 	 */
 	public static function init() {
 		add_action( self::HOOK, array( self::class, 'handle' ), 10, 2 );
+		add_action( Notifications::MAINTENANCE_HOOK, array( self::class, 'reconcile' ) );
+	}
 
+	/**
+	 * Keep each configuration's next send scheduled ({@see Notifications::maintain()}).
+	 *
+	 * Nothing stays scheduled while Fair Audience cannot send; a send that
+	 * comes due before the next check is recorded as skipped.
+	 *
+	 * @return void
+	 */
+	public static function reconcile() {
 		$active   = BulkEmailAdapter::ACTIVE === ( new BulkEmailAdapter() )->availability();
 		$schedule = self::schedule();
 		foreach ( Configurations::all( Configurations::BULK_EMAIL ) as $configuration ) {

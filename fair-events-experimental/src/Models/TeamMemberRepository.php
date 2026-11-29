@@ -73,9 +73,17 @@ class TeamMemberRepository {
 	public const MAX_ASSIGNMENTS = 100;
 
 	/**
-	 * Option holding the installed schema version.
+	 * Option holding the installed schema version, or NOT_INSTALLED.
+	 * Preloaded with the other autoloaded options.
 	 */
 	public const DB_VERSION_OPTION = 'fair_events_experimental_team_members_db_version';
+
+	/**
+	 * Stored version of a site that never installed the tables, so the
+	 * check on every request reads a preloaded value instead of querying
+	 * for a missing option (#2525).
+	 */
+	public const NOT_INSTALLED = '0';
 
 	/**
 	 * Accepted grammatical genders. Unset is stored as NULL.
@@ -116,7 +124,7 @@ class TeamMemberRepository {
 	 * @return bool
 	 */
 	public static function is_installed() {
-		return '' !== (string) get_option( self::DB_VERSION_OPTION, '' );
+		return ! in_array( (string) get_option( self::DB_VERSION_OPTION, '' ), array( '', self::NOT_INSTALLED ), true );
 	}
 
 	/**
@@ -133,14 +141,44 @@ class TeamMemberRepository {
 	/**
 	 * Upgrade tables that are already installed, whether or not the bundle
 	 * is on, so lifecycle cleanup and copies always run against the current
-	 * schema. A site that never enabled the bundle gets no tables.
+	 * schema. A site that never enabled the bundle gets no tables; the
+	 * first time, it records NOT_INSTALLED instead.
 	 *
 	 * @return void
 	 */
 	public static function maybe_upgrade() {
+		if ( '' === (string) get_option( self::DB_VERSION_OPTION, '' ) ) {
+			self::record_not_installed();
+			return;
+		}
 		if ( self::is_installed() ) {
 			self::maybe_install();
 		}
+	}
+
+	/**
+	 * Store NOT_INSTALLED, preloaded, unless a version is stored meanwhile.
+	 *
+	 * INSERT IGNORE never replaces a version another request just recorded
+	 * by installing the tables, which add_option() would.
+	 *
+	 * @return void
+	 */
+	private static function record_not_installed() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- options write that must not overwrite; caches cleared below.
+		$wpdb->query(
+			$wpdb->prepare(
+				'INSERT IGNORE INTO %i (option_name, option_value, autoload) VALUES (%s, %s, %s)',
+				$wpdb->options,
+				self::DB_VERSION_OPTION,
+				self::NOT_INSTALLED,
+				'on'
+			)
+		);
+		wp_cache_delete( self::DB_VERSION_OPTION, 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
 	}
 
 	/**

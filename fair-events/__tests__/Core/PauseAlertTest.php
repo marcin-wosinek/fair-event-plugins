@@ -30,14 +30,16 @@ class PauseAlertTest extends TestCase {
 	private $db;
 
 	/**
-	 * Fresh site, empty mailbox, unlocked database.
+	 * Site with the preloaded empty state, empty mailbox, unlocked database.
 	 */
 	protected function setUp(): void {
 		parent::setUp();
 		$GLOBALS['_fair_test_options']     = array(
-			'admin_email' => 'owner@example.test',
-			'blogname'    => 'Dance Club',
+			'admin_email'      => 'owner@example.test',
+			'blogname'         => 'Dance Club',
+			PauseAlert::OPTION => array(),
 		);
+		$GLOBALS['_fair_test_autoloaded']  = array( PauseAlert::OPTION => true );
 		$GLOBALS['_fair_test_sent_emails'] = array();
 		$GLOBALS['_fair_test_mail_fails']  = false;
 		$GLOBALS['_fair_test_mail_throws'] = false;
@@ -183,8 +185,86 @@ class PauseAlertTest extends TestCase {
 		PauseAlert::process( self::T0 );
 
 		$this->assertSame( array(), $this->sent() );
-		$this->assertArrayNotHasKey( PauseAlert::OPTION, $GLOBALS['_fair_test_options'] );
+		$this->assertSame( array(), $GLOBALS['_fair_test_options'][ PauseAlert::OPTION ] );
 		$this->assertSame( array(), $this->db->statements, 'no lock taken on a healthy site' );
+	}
+
+	/**
+	 * A site that never stored the state creates it preloaded once; later
+	 * healthy requests read it without the lock (#2525).
+	 */
+	public function test_missing_state_is_created_preloaded_once(): void {
+		unset( $GLOBALS['_fair_test_options'][ PauseAlert::OPTION ], $GLOBALS['_fair_test_autoloaded'][ PauseAlert::OPTION ] );
+
+		$this->library_healthy( self::T0, PauseAlert::CONTEXT_FRONTEND );
+
+		$this->assertSame( array(), $GLOBALS['_fair_test_options'][ PauseAlert::OPTION ] );
+		$this->assertArrayHasKey( PauseAlert::OPTION, wp_load_alloptions() );
+		$this->assertSame( array( 'GET_LOCK', 'RELEASE_LOCK' ), $this->db->statements );
+
+		$this->db->statements = array();
+		$this->library_healthy( self::T0 + 1, PauseAlert::CONTEXT_FRONTEND );
+		$this->assertSame( array(), $this->db->statements );
+	}
+
+	/**
+	 * An incident stored before the state was preloaded becomes preloaded
+	 * and keeps its attempts: a sent alert is not sent again.
+	 */
+	public function test_stored_state_becomes_preloaded_without_resending(): void {
+		$GLOBALS['_fair_test_options'][ PauseAlert::OPTION ] = array(
+			PauseAlert::CAUSE_MIGRATION => array(
+				'opened_at'       => self::T0,
+				'attempts'        => 1,
+				'last_attempt_at' => self::T0,
+				'sent'            => true,
+				'contexts'        => array( PauseAlert::CONTEXT_FRONTEND => true ),
+				'diagnosis'       => array( 'blockers' => array( 'findings_open' ) ),
+			),
+		);
+		unset( $GLOBALS['_fair_test_autoloaded'][ PauseAlert::OPTION ] );
+
+		$this->migration_refused( self::T0 + DAY_IN_SECONDS, array( 'findings_open' ) );
+
+		$this->assertSame( array(), $this->sent() );
+		$this->assertArrayHasKey( PauseAlert::OPTION, wp_load_alloptions() );
+		$this->assertSame( 1, $this->attempts() );
+	}
+
+	/**
+	 * A pending alert from before the state was preloaded still sends once.
+	 */
+	public function test_pending_stored_alert_sends_once_after_conversion(): void {
+		unset( $GLOBALS['_fair_test_options'][ PauseAlert::OPTION ], $GLOBALS['_fair_test_autoloaded'][ PauseAlert::OPTION ] );
+		$GLOBALS['_fair_test_options'][ PauseAlert::OPTION ] = array(
+			PauseAlert::CAUSE_MIGRATION => array(
+				'opened_at'       => self::T0,
+				'attempts'        => 0,
+				'last_attempt_at' => 0,
+				'sent'            => false,
+				'contexts'        => array( PauseAlert::CONTEXT_FRONTEND => true ),
+				'diagnosis'       => array( 'blockers' => array( 'findings_open' ) ),
+			),
+		);
+
+		$this->migration_refused( self::T0 + 1, array( 'findings_open' ) );
+		$this->migration_refused( self::T0 + 2, array( 'findings_open' ) );
+
+		$this->assertCount( 1, $this->sent() );
+		$this->assertArrayHasKey( PauseAlert::OPTION, wp_load_alloptions() );
+	}
+
+	/**
+	 * Without the lock, conversion waits for a later request and nothing is
+	 * written.
+	 */
+	public function test_conversion_waits_for_the_lock(): void {
+		unset( $GLOBALS['_fair_test_options'][ PauseAlert::OPTION ], $GLOBALS['_fair_test_autoloaded'][ PauseAlert::OPTION ] );
+		$this->db->lock_available = false;
+
+		$this->library_healthy( self::T0, PauseAlert::CONTEXT_FRONTEND );
+
+		$this->assertArrayNotHasKey( PauseAlert::OPTION, $GLOBALS['_fair_test_options'] );
 	}
 
 	/**
@@ -223,7 +303,8 @@ class PauseAlertTest extends TestCase {
 		$this->assertCount( 1, $this->sent() );
 
 		$this->library_healthy( self::T0 + 4, PauseAlert::CONTEXT_ADMIN );
-		$this->assertArrayNotHasKey( PauseAlert::OPTION, $GLOBALS['_fair_test_options'] );
+		$this->assertSame( array(), $GLOBALS['_fair_test_options'][ PauseAlert::OPTION ] );
+		$this->assertArrayHasKey( PauseAlert::OPTION, wp_load_alloptions(), 'the empty state stays preloaded' );
 
 		$this->library_conflict( self::T0 + 5, PauseAlert::CONTEXT_ADMIN );
 		$this->assertCount( 2, $this->sent() );

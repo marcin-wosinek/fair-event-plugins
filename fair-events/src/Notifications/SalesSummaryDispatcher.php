@@ -90,15 +90,24 @@ class SalesSummaryDispatcher {
 	}
 
 	/**
-	 * Register the cron worker and keep each enabled report's next send
-	 * scheduled. A report whose organizer can't be resolved now is not
-	 * scheduled; it resumes once organizer resolution is back.
+	 * Register the cron worker and the hourly schedule check.
 	 *
 	 * @return void
 	 */
 	public static function init() {
 		add_action( self::HOOK, array( self::class, 'handle' ), 10, 3 );
+		add_action( Notifications::MAINTENANCE_HOOK, array( self::class, 'reconcile' ) );
+	}
 
+	/**
+	 * Keep each enabled report's next send scheduled
+	 * ({@see Notifications::maintain()}). A report whose organizer can't be
+	 * resolved now is not scheduled; it resumes once organizer resolution is
+	 * back.
+	 *
+	 * @return void
+	 */
+	public static function reconcile() {
 		$organizers = new SalesSummaryOrganizers();
 		foreach ( SalesSummarySettings::all() as $key => $settings ) {
 			if ( SalesSummarySettings::is_enabled( $settings ) && $organizers->report_available( $key ) && ! self::next_run( $key ) ) {

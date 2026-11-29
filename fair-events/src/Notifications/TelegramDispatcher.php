@@ -73,13 +73,21 @@ class TelegramDispatcher {
 	}
 
 	/**
-	 * Register the cron worker and keep each configuration's next send scheduled.
+	 * Register the cron worker and the hourly schedule check.
 	 *
 	 * @return void
 	 */
 	public static function init() {
 		add_action( self::HOOK, array( self::class, 'handle' ), 10, 2 );
+		add_action( Notifications::MAINTENANCE_HOOK, array( self::class, 'reconcile' ) );
+	}
 
+	/**
+	 * Keep each configuration's next send scheduled ({@see Notifications::maintain()}).
+	 *
+	 * @return void
+	 */
+	public static function reconcile() {
 		foreach ( Configurations::all( Configurations::TELEGRAM ) as $configuration ) {
 			$settings = TelegramSettings::get( $configuration['id'] );
 			if ( $settings['enabled'] && ! self::next_run( $configuration['id'] ) ) {
