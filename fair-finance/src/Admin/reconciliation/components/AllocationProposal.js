@@ -78,6 +78,22 @@ export default function AllocationProposal( {
 												'No description',
 												'fair-finance'
 											) }
+										{ row.fee && (
+											<>
+												<br />
+												<small>
+													{ sprintf(
+														/* translators: 1: Mollie fee included in the amount, 2: currency code. */
+														__(
+															'Includes Mollie fees of %1$s %2$s',
+															'fair-finance'
+														),
+														row.fee,
+														currency
+													) }
+												</small>
+											</>
+										) }
 										{ row.kind === 'settlement' && (
 											<>
 												<br />

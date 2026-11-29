@@ -711,6 +711,87 @@ test.describe( 'Saved settlement reconciliation', () => {
 		] );
 	} );
 
+	test( 'a mixed payout keeps Mollie fees with their payments and refunds (#2509)', async () => {
+		await seed( {
+			origin: 'api',
+			variant: 'mixed',
+			transaction_fees: true,
+		} );
+		const ids = fixture.transaction_ids;
+		const data = await preview();
+		expect( data.can_full, JSON.stringify( data.issues ) ).toBeTruthy();
+		expect( Number( data.explanation.net ) ).toBe( 121.92 );
+		expect( data.allocation.status ).toBe( 'proposed' );
+		expect( data.allocation.method ).toBe( 'transaction_net_adjustments' );
+		// Recorded fees already hold the report's rounding, so there is no
+		// rounding row, and each refund carries its own EUR 0.25 fee.
+		expect(
+			data.allocation.rows.map( ( row ) => [
+				row.kind,
+				row.amount,
+				row.transaction_id,
+				row.fee ?? null,
+			] )
+		).toEqual( [
+			[ 'transaction', '23.93', ids[ 0 ], null ],
+			[ 'transaction', '67.72', ids[ 1 ], null ],
+			[ 'transaction', '44.21', ids[ 2 ], null ],
+			[ 'transaction', '24.45', ids[ 3 ], null ],
+			[ 'transaction', '14.61', ids[ 4 ], null ],
+			[ 'transaction', '-40.25', ids[ 5 ], '-0.25' ],
+			[ 'transaction', '-12.75', ids[ 6 ], '-0.25' ],
+		] );
+		expect( data.allocation.reason ).toContain( 'rounding differences' );
+		expect( data.allocation.reason ).toContain( '0.25 EUR' );
+		expect( ( await confirm( data ) ).ok() ).toBeTruthy();
+		const saved = await children();
+		expect( saved.map( ( row ) => row.amount ) ).toEqual( [
+			'23.93',
+			'67.72',
+			'44.21',
+			'24.45',
+			'14.61',
+			'-40.25',
+			'-12.75',
+		] );
+		// Refund rows keep the budget resolved from their original payment.
+		expect( saved.map( ( row ) => row.budget_id ) ).toEqual(
+			data.allocation.rows.map( ( row ) => row.budget_id )
+		);
+		// A refresh of identical facts keeps the confirmed split as it is.
+		await post( FIXTURE, {
+			action: 'metadata',
+			settlement_id: fixture.settlement_id,
+		} );
+		const refreshed = await preview();
+		expect( refreshed.allocation.status ).toBe( 'allocated' );
+		expect(
+			( await children() ).map( ( row ) => [ row.id, row.amount ] )
+		).toEqual( saved.map( ( row ) => [ row.id, row.amount ] ) );
+		expect( refreshed.history ).toHaveLength( 1 );
+	} );
+
+	test( 'a mixed payout without recorded fees explains its gross fallback (#2509)', async () => {
+		await seed( { origin: 'api', variant: 'mixed' } );
+		const data = await preview();
+		expect( data.can_full, JSON.stringify( data.issues ) ).toBeTruthy();
+		expect( data.allocation.status ).toBe( 'proposed' );
+		expect( data.allocation.method ).toBe( 'settlement_deductions' );
+		expect( data.allocation.reason ).toContain( 'no recorded Mollie fee' );
+		expect(
+			data.allocation.rows.map( ( row ) => [ row.kind, row.amount ] )
+		).toEqual( [
+			[ 'transaction', '25.00' ],
+			[ 'transaction', '70.00' ],
+			[ 'transaction', '45.00' ],
+			[ 'transaction', '25.00' ],
+			[ 'transaction', '15.00' ],
+			[ 'transaction', '-40.00' ],
+			[ 'transaction', '-12.50' ],
+			[ 'settlement', '-5.58' ],
+		] );
+	} );
+
 	test( 'an existing split is never recalculated, even after newer fee evidence', async () => {
 		const before = await grossSplit();
 		// Intentionally untagged second allocation, as #2341 allows.

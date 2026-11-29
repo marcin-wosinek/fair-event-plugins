@@ -121,7 +121,14 @@ add_action(
 					);
 					$account = $provider->get_account( $account_id );
 					$items = array();
-					foreach ( array( array( 'tr_reconcile01', '25.00' ), array( 'tr_reconcile02', '15.00' ) ) as $payment ) {
+					$payment_list = array( array( 'tr_reconcile01', '25.00' ), array( 'tr_reconcile02', '15.00' ) );
+					$recorded_fees = array( '0.90', '0.55' );
+					if ( 'mixed' === $variant ) {
+						// #2509: five payments, then the earlier payments of two refunds.
+						$payment_list = array( array( 'tr_reconcile01', '25.00' ), array( 'tr_reconcile02', '70.00' ), array( 'tr_reconcile03', '45.00' ), array( 'tr_reconcile04', '25.00' ), array( 'tr_reconcile05', '15.00' ), array( 'tr_reconcile06', '40.00' ), array( 'tr_reconcile07', '25.00' ) );
+						$recorded_fees = array( '1.07', '2.28', '0.79', '0.55', '0.39', '0.73', '0.55' );
+					}
+					foreach ( 'mixed' === $variant ? array_slice( $payment_list, 0, 5 ) : $payment_list as $payment ) {
 						$items[] = \FairPaymentsConnector\Settlements\Movements::make(
 							array(
 								'type'                => 'payment',
@@ -163,35 +170,67 @@ add_action(
 							);
 						}
 					}
+					$line = static function ( $group, $gross, $method, $description, $count = null ) {
+						$report = \FairPaymentsConnector\Settlements\Report::line(
+							'2026',
+							'05',
+							$group,
+							array(
+								'method'      => $method,
+								'count'       => $count,
+								'amountGross' => array(
+									'value'    => $gross,
+									'currency' => 'EUR',
+								),
+							)
+						);
+						return \FairPaymentsConnector\Settlements\Movements::make(
+							array(
+								'type'                => 'costs' === $group ? 'fee' : 'summary',
+								'is_aggregate'        => true,
+								'settlement_amount'   => \FairPaymentsConnector\Settlements\Report::contribution( $report )['value'],
+								'settlement_currency' => 'EUR',
+								'description'         => $description,
+								'raw_type'            => '2026-05|' . (string) $method,
+								'report'              => $report,
+							)
+						);
+					};
+					if ( 'mixed' === $variant ) {
+						// The #2509 report: exact fees by method, a refund cost line and
+						// the rounding Mollie withheld with the payment fees.
+						$payout = '121.92';
+						foreach ( array( array( 'tr_reconcile06', '40.00' ), array( 'tr_reconcile07', '12.50' ) ) as $index => $refund ) {
+							$items[] = \FairPaymentsConnector\Settlements\Movements::make(
+								array(
+									'type'                => 'refund',
+									'external_id'         => 're_reconcile0' . ( $index + 6 ),
+									'payment_reference'   => $refund[0],
+									'amount'              => $refund[1],
+									'currency'            => 'EUR',
+									'settlement_amount'   => '-' . $refund[1],
+									'settlement_currency' => 'EUR',
+									'description'         => 'Reconcile fixture refund',
+									'provider_status'     => 'refunded',
+								)
+							);
+						}
+						$items[] = $line( 'revenue', '25.00', 'creditcard', 'Cards - Online - Default', 1 );
+						$items[] = $line( 'revenue', '70.00', 'creditcard', 'Cards - Online - Domestic Consumer', 2 );
+						$items[] = $line( 'revenue', '-52.50', 'refund', 'Cards - Online - Domestic Consumer Refund', 2 );
+						$items[] = $line( 'revenue', '70.00', 'creditcard', 'Cards - Online - European Commercial', 1 );
+						$items[] = $line( 'revenue', '15.00', 'paybybank', 'Pay By Bank', 1 );
+						$items[] = $line( 'costs', '1.0625', 'creditcard', 'Cards - Online - Default', 1 );
+						$items[] = $line( 'costs', '1.3400', 'creditcard', 'Cards - Online - Domestic Consumer', 2 );
+						$items[] = $line( 'costs', '2.2800', 'creditcard', 'Cards - Online - European Commercial', 1 );
+						$items[] = $line( 'costs', '0.3850', 'paybybank', 'Pay By Bank', 1 );
+						$items[] = $line( 'costs', '0.5000', 'refund', 'Refunds', 2 );
+						$items[] = $line( 'costs', '0.0125', null, 'Rounding differences', 2 );
+					}
 					if ( 'compensation' === $variant ) {
 						// A Mollie report: payment fees by method, and an invoice
 						// compensation line without a payment method (#2344).
 						$payout = '38.57';
-						$line   = static function ( $group, $gross, $method, $description ) {
-							$report = \FairPaymentsConnector\Settlements\Report::line(
-								'2026',
-								'05',
-								$group,
-								array(
-									'method'      => $method,
-									'amountGross' => array(
-										'value'    => $gross,
-										'currency' => 'EUR',
-									),
-								)
-							);
-							return \FairPaymentsConnector\Settlements\Movements::make(
-								array(
-									'type'                => 'costs' === $group ? 'fee' : 'summary',
-									'is_aggregate'        => true,
-									'settlement_amount'   => \FairPaymentsConnector\Settlements\Report::contribution( $report )['value'],
-									'settlement_currency' => 'EUR',
-									'description'         => $description,
-									'raw_type'            => '2026-05|' . (string) $method,
-									'report'              => $report,
-								)
-							);
-						};
 						$items[] = $line( 'revenue', '40.00', 'ideal', 'iDEAL' );
 						$items[] = $line( 'costs', '1.45', 'ideal', 'iDEAL' );
 						$items[] = $line( 'costs', '-0.02', null, 'Reconcile fixture invoice compensation' );
@@ -244,9 +283,9 @@ add_action(
 							'coverage'      => wp_json_encode(
 								'api' === $origin ? array(
 									'retrieved' => array(
-										'payments'    => 2,
+										'payments'    => 'mixed' === $variant ? 5 : 2,
 										'captures'    => 0,
-										'refunds'     => 0,
+										'refunds'     => 'mixed' === $variant ? 2 : 0,
 										'chargebacks' => 0,
 									),
 								) : array( 'format' => 'en' )
@@ -259,7 +298,7 @@ add_action(
 					$provider->save_items( $revision_id, $items );
 					$provider->update_settlement( $id, array( $origin . '_revision_id' => $revision_id ) );
 					$ids = array();
-					foreach ( array( array( 'tr_reconcile01', '25.00' ), array( 'tr_reconcile02', '15.00' ) ) as $index => $payment ) {
+					foreach ( $payment_list as $index => $payment ) {
 						if ( $request->get_param( 'missing' ) && 1 === $index ) {
 							continue;
 						}
@@ -277,7 +316,7 @@ add_action(
 								'testmode'          => 0,
 								'description'       => 'Reconcile fixture payment ' . ( $index + 1 ),
 								// Transaction-attributed fees that explain the payout.
-								'mollie_fee'        => $request->get_param( 'transaction_fees' ) ? array( '0.90', '0.55' )[ $index ] : null,
+								'mollie_fee'        => $request->get_param( 'transaction_fees' ) ? $recorded_fees[ $index ] : null,
 							)
 						);
 						$ids[] = (int) $wpdb->insert_id;

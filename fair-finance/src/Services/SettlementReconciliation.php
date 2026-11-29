@@ -592,6 +592,7 @@ class SettlementReconciliation {
 		$gross    = array();
 		$net      = array();
 		$payments = array();
+		$refunds  = array();
 		$net_ok   = true;
 		$labels   = array(
 			/* translators: %s: transaction description. */
@@ -642,6 +643,9 @@ class SettlementReconciliation {
 					);
 				}
 			}
+			if ( Movements::TYPE_REFUND === $item['type'] ) {
+				$refunds[] = $item['identity_key'];
+			}
 			$net[] = $row;
 		}
 		if ( ! $gross ) {
@@ -653,13 +657,23 @@ class SettlementReconciliation {
 			if ( in_array( $plan['status'], array( AllocationPlanner::PROPOSED, AllocationPlanner::SINGLE ), true ) ) {
 				return $plan;
 			}
-			$adjustments = self::net_adjustments( $payments, $items, $explanation, $currency );
+			$adjustments = self::net_adjustments( $payments, $items, $explanation, $currency, $refunds );
 			if ( is_string( $adjustments ) ) {
 				$unavailable = $adjustments;
 			} else {
-				$plan = $planner->plan( $bank, array(), array_merge( $net, $adjustments ), 'transaction_net_adjustments' );
+				foreach ( $net as &$row ) {
+					$share = $adjustments['refund_fees'][ (string) $row['movement_key'] ] ?? null;
+					if ( null !== $share ) {
+						// The refund fee joins the refund's own row, so it keeps
+						// the original transaction and its budget.
+						$row['amount'] = Exact::sum( array( $row['amount'], $share ) );
+						$row['fee']    = $share;
+					}
+				}
+				unset( $row );
+				$plan = $planner->plan( $bank, array(), array_merge( $net, $adjustments['rows'] ), 'transaction_net_adjustments' );
 				if ( AllocationPlanner::PROPOSED === $plan['status'] ) {
-					return array_merge( $plan, array( 'reason' => __( 'Each payment is allocated at its recorded net amount, and each settlement adjustment listed separately in the evidence gets its own allocation. Recorded payment fees are not deducted again. The amounts sum exactly to this bank entry.', 'fair-finance' ) ) );
+					return array_merge( $plan, array( 'reason' => self::net_reason( $adjustments, $currency ) ) );
 				}
 				$unavailable = $plan['reason'];
 			}
@@ -695,13 +709,26 @@ class SettlementReconciliation {
 	 * payments exactly, so nothing is deducted twice. Neither a description
 	 * nor the remaining difference ever establishes an adjustment.
 	 *
+	 * Mollie withholds whole cents per payment and reports the exact fees
+	 * with a separate rounding line, so the recorded fees may also equal the
+	 * payment fee lines plus exactly one set of report lines without a
+	 * method (#2509). Those lines are then already part of the payments.
+	 *
+	 * A refund cost line is shared flat across the settlement's refunds when
+	 * its count equals the number of refunds and the share is whole cents;
+	 * otherwise it stays a settlement adjustment of its own.
+	 *
 	 * @param array      $payments Whole payments: `gross`, `net` (or null) and whether a fee was `recorded`.
 	 * @param array      $items Movements of the explaining source.
 	 * @param array|null $explanation Its explanation.
 	 * @param string     $currency Settlement currency.
-	 * @return array|string Adjustment rows, or why net amounts cannot be used.
+	 * @param string[]   $refunds Identity keys of the refund movements allocated as rows.
+	 * @return array|string `rows` (adjustment rows), `refund_fees` (signed share by refund identity key),
+	 *                      `rounding` (whether rounding lines were part of the recorded fees) and
+	 *                      `refund_note` (why refund fees stayed a settlement row, or null);
+	 *                      or why net amounts cannot be used.
 	 */
-	public static function net_adjustments( array $payments, array $items, $explanation, $currency ) {
+	public static function net_adjustments( array $payments, array $items, $explanation, $currency, array $refunds = array() ) {
 		if ( ! $payments ) {
 			return __( 'No payment was settled whole, so recorded payment fees cannot be used.', 'fair-finance' );
 		}
@@ -715,8 +742,9 @@ class SettlementReconciliation {
 			}
 			$deducted[] = Exact::subtract( $payment['gross'], $payment['net'] );
 		}
-		$fees        = array();
-		$adjustments = array();
+		$fees         = array();
+		$adjustments  = array();
+		$refund_costs = array();
 		if ( ! empty( $explanation['report'] ) ) {
 			foreach ( $items as $item ) {
 				if ( empty( $item['report'] ) || Report::GROUP_COSTS !== $item['report']['group'] ) {
@@ -726,7 +754,9 @@ class SettlementReconciliation {
 					return __( 'The report costs are incomplete, so recorded payment fees cannot be compared with them.', 'fair-finance' );
 				}
 				$method = $item['report']['method'];
-				if ( null !== $method && Report::METHOD_REFUND !== $method ) {
+				if ( Report::METHOD_REFUND === $method ) {
+					$refund_costs[] = $item;
+				} elseif ( null !== $method ) {
 					$fees[] = $item['settlement_amount'];
 				} else {
 					$adjustments[] = $item;
@@ -755,16 +785,43 @@ class SettlementReconciliation {
 		}
 		$recorded = Exact::sum( $deducted );
 		$listed   = $fees ? Exact::negate( Exact::sum( $fees ) ) : '0';
+		$rounding = false;
 		if ( ! self::equal( $recorded, $listed ) ) {
-			return sprintf(
-				/* translators: 1: exact total of fees recorded on the payments, 2: exact total of payment fees in the settlement evidence. */
-				__( 'The fees recorded on the payments total %1$s, but the settlement evidence lists %2$s in payment fees. Net payment amounts are used only when these totals agree exactly.', 'fair-finance' ),
-				Exact::canonical( $recorded ),
-				Exact::canonical( $listed )
-			);
+			$absorbed = ! empty( $explanation['report'] ) ? self::rounding( Exact::subtract( $recorded, $listed ), $adjustments, count( $payments ) ) : null;
+			if ( null === $absorbed ) {
+				return sprintf(
+					/* translators: 1: exact total of fees recorded on the payments, 2: exact total of payment fees in the settlement evidence. */
+					__( 'The fees recorded on the payments total %1$s, but the settlement evidence lists %2$s in payment fees. Net payment amounts are used only when these totals agree exactly.', 'fair-finance' ),
+					Exact::canonical( $recorded ),
+					Exact::canonical( $listed )
+				);
+			}
+			$adjustments = array_values( array_diff_key( $adjustments, $absorbed ) );
+			$rounding    = true;
 		}
-		if ( ! $adjustments ) {
+		$refund_fees = array();
+		$refund_note = null;
+		if ( $refund_costs && $refunds ) {
+			$share = self::refund_share( $refund_costs, count( $refunds ) );
+			if ( null === $share ) {
+				$refund_note = __( 'The Mollie refund fees cannot be divided equally between the refunds, so they are allocated as a settlement cost of their own.', 'fair-finance' );
+			} else {
+				$refund_fees  = array_fill_keys( $refunds, $share );
+				$refund_costs = array();
+			}
+		}
+		$adjustments = array_merge( $adjustments, $refund_costs );
+		if ( ! $adjustments && ! $refund_fees ) {
 			return __( 'The recorded payment fees agree with the settlement fees, but no settlement adjustment in the evidence explains the remaining difference.', 'fair-finance' );
+		}
+		$result = array(
+			'rows'        => array(),
+			'refund_fees' => $refund_fees,
+			'rounding'    => $rounding,
+			'refund_note' => $refund_note,
+		);
+		if ( ! $adjustments ) {
+			return $result;
 		}
 		$rows = array();
 		foreach ( $adjustments as $item ) {
@@ -781,16 +838,123 @@ class SettlementReconciliation {
 				if ( null === AllocationPlanner::cents( $total ) ) {
 					return __( 'Settlement adjustments have fractions of a cent, so they cannot be stored exactly.', 'fair-finance' );
 				}
-				return array(
+				$result['rows'] = array(
 					array(
 						'kind'        => 'settlement',
 						'amount'      => $total,
 						'description' => __( 'Settlement adjustments', 'fair-finance' ),
 					),
 				);
+				return $result;
 			}
 		}
-		return $rows;
+		$result['rows'] = $rows;
+		return $result;
+	}
+
+	/**
+	 * Report lines without a method that are already part of the recorded
+	 * payment fees: exactly one set of them must add up to the difference
+	 * between the recorded fees and the payment fee lines, and that
+	 * difference must stay below one cent per payment, as rounding each
+	 * payment's fee to whole cents does.
+	 *
+	 * @param string $difference Recorded fees minus the listed payment fees.
+	 * @param array  $lines Report cost lines without a method.
+	 * @param int    $payments Number of payments with a recorded fee.
+	 * @return array|null The absorbed lines by index, or null when none or several sets fit.
+	 */
+	private static function rounding( $difference, array $lines, $payments ) {
+		$size  = Exact::compare( $difference, '0' ) < 0 ? Exact::negate( $difference ) : $difference;
+		$limit = Exact::sum( array_fill( 0, max( 1, $payments ), '0.01' ) );
+		// A handful of lines at most; more would make a coincidence too likely.
+		if ( ! $lines || count( $lines ) > 8 || Exact::compare( $size, $limit ) >= 0 ) {
+			return null;
+		}
+		// The lines' contributions carry a deduction's sign.
+		$target = Exact::negate( $difference );
+		$found  = null;
+		$sets   = 1 << count( $lines );
+		for ( $mask = 1; $mask < $sets; ++$mask ) {
+			$chosen = array();
+			foreach ( $lines as $index => $line ) {
+				if ( $mask & ( 1 << $index ) ) {
+					$chosen[ $index ] = $line;
+				}
+			}
+			if ( self::equal( Exact::sum( array_column( $chosen, 'settlement_amount' ) ), $target ) ) {
+				if ( null !== $found ) {
+					return null;
+				}
+				$found = $chosen;
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * The signed refund fee of each refund, when the refund cost lines
+	 * share their total flat across exactly the settlement's refunds.
+	 *
+	 * @param array $lines Refund cost lines.
+	 * @param int   $refunds Number of refund movements.
+	 * @return string|null Whole-cent share, or null when it cannot be stated.
+	 */
+	private static function refund_share( array $lines, $refunds ) {
+		$share = null;
+		$count = 0;
+		foreach ( $lines as $line ) {
+			$cents      = AllocationPlanner::cents( $line['settlement_amount'] );
+			$line_count = $line['report']['count'] ?? null;
+			if ( null === $cents || ! is_int( $line_count ) || $line_count < 1 ) {
+				return null;
+			}
+			$units = (int) str_replace( '.', '', $cents );
+			if ( 0 !== $units % $line_count ) {
+				return null;
+			}
+			$each = intdiv( $units, $line_count );
+			if ( null !== $share && $share !== $each ) {
+				return null;
+			}
+			$share  = $each;
+			$count += $line_count;
+		}
+		if ( $count !== $refunds || null === $share ) {
+			return null;
+		}
+		$sign = $share < 0 ? '-' : '';
+		return $sign . intdiv( abs( $share ), 100 ) . '.' . str_pad( (string) ( abs( $share ) % 100 ), 2, '0', STR_PAD_LEFT );
+	}
+
+	/**
+	 * Why recorded net amounts explain the bank entry, sentence by sentence.
+	 *
+	 * @param array  $adjustments Result of net_adjustments().
+	 * @param string $currency Settlement currency.
+	 * @return string
+	 */
+	private static function net_reason( array $adjustments, $currency ) {
+		$sentences = array( __( 'Each payment is allocated at its recorded net amount, so recorded payment fees are not deducted again.', 'fair-finance' ) );
+		if ( $adjustments['rounding'] ) {
+			$sentences[] = __( 'The settlement report’s rounding differences are already part of the recorded payment fees.', 'fair-finance' );
+		}
+		if ( $adjustments['refund_fees'] ) {
+			$sentences[] = sprintf(
+				/* translators: 1: Mollie refund fee per refund, 2: currency code. */
+				__( 'Each refund includes its Mollie refund fee of %1$s %2$s.', 'fair-finance' ),
+				Exact::negate( (string) reset( $adjustments['refund_fees'] ) ),
+				$currency
+			);
+		}
+		if ( $adjustments['refund_note'] ) {
+			$sentences[] = $adjustments['refund_note'];
+		}
+		if ( $adjustments['rows'] ) {
+			$sentences[] = __( 'Each settlement adjustment listed separately in the evidence gets its own allocation.', 'fair-finance' );
+		}
+		$sentences[] = __( 'The amounts sum exactly to this bank entry.', 'fair-finance' );
+		return implode( ' ', $sentences );
 	}
 
 	/**
