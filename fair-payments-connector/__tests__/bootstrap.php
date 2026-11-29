@@ -369,11 +369,12 @@ if ( ! function_exists( 'wp_kses' ) ) {
 	 * Stub of WordPress wp_kses() — no-op, since tests only need the
 	 * translatable string with its placeholder intact, not real sanitization.
 	 *
-	 * @param string $content      Content to filter.
-	 * @param array  $allowed_html Allowed HTML elements (unused).
+	 * @param string       $content           Content to filter.
+	 * @param array        $allowed_html      Allowed HTML elements (unused).
+	 * @param array|string $allowed_protocols Allowed URL protocols (unused); matches core's signature.
 	 * @return string
 	 */
-	function wp_kses( $content, $allowed_html ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
+	function wp_kses( $content, $allowed_html, $allowed_protocols = array() ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
 		return $content;
 	}
 }
