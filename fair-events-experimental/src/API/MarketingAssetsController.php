@@ -178,8 +178,13 @@ class MarketingAssetsController extends WP_REST_Controller {
 				'required'    => $creating,
 			),
 			'text'                 => array(
-				'description' => __( 'Plain text, stored exactly as sent: Unicode, whitespace and line breaks are kept. Empty or null clears it.', 'fair-events-experimental' ),
+				'description' => __( 'The asset text. As plain text it is stored exactly as sent: Unicode, whitespace and line breaks are kept. As HTML it is sanitized: headings, paragraphs, lists, emphasis, quotes and safe links are kept, everything else is removed. Empty or null clears it.', 'fair-events-experimental' ),
 				'type'        => array( 'string', 'null' ),
+			),
+			'text_format'          => array(
+				'description' => __( 'How the text is read: "plain" (the default) or "html". Omitted on update, the stored format is kept; a change of format alone applies to the stored text.', 'fair-events-experimental' ),
+				'type'        => 'string',
+				'enum'        => MarketingAssets::TEXT_FORMATS,
 			),
 			'attachment_id'        => array(
 				'description' => __( 'PNG or JPEG attachment from the Media Library (upload with POST /wp/v2/media). Null or 0 unlinks it; the attachment stays in the Media Library.', 'fair-events-experimental' ),
@@ -408,7 +413,7 @@ class MarketingAssetsController extends WP_REST_Controller {
 	 */
 	private function submitted( $request ) {
 		$params = array();
-		foreach ( array( 'label', 'text', 'attachment_id', 'member_ids', 'schedule_item_id', 'publish_member_names' ) as $key ) {
+		foreach ( array( 'label', 'text', 'text_format', 'attachment_id', 'member_ids', 'schedule_item_id', 'publish_member_names' ) as $key ) {
 			if ( $request->has_param( $key ) ) {
 				$params[ $key ] = $request->get_param( $key );
 			}

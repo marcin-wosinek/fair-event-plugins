@@ -25,7 +25,8 @@ defined( 'WPINC' ) || die;
  * of the event is exposed: an occurrence is named by its public title only
  * when it is published and publicly viewable, else by its ID.
  *
- * An asset carries its label, its exact text, its image's URL, MIME type
+ * An asset carries its label, its text and text format (exact plain text,
+ * or HTML sanitized again on output, #2521), its image's URL, MIME type
  * and alternative text, and the name and surname of the team members whose
  * link was saved with the public-name disclosure. Schedule links,
  * attachment IDs and metadata, and every other profile field are left out.
@@ -262,10 +263,16 @@ class PublicMarketingAssets {
 			}
 		}
 
+		// HTML is sanitized again on the way out with the rules it was saved
+		// with, so the page and the rich clipboard payload carry the same
+		// safe fragment even for rows written outside the service.
+		$html = MarketingAssets::FORMAT_HTML === $row['text_format'];
+
 		return array(
 			'id'                => (int) $row['id'],
 			'label'             => $row['label'],
-			'text'              => $row['text'],
+			'text'              => $html ? MarketingAssetHtml::sanitize( $row['text'] ) : $row['text'],
+			'text_format'       => $row['text_format'],
 			'image'             => $image,
 			'image_unavailable' => null === $image && ( $row['image_removed'] || $row['attachment_id'] ),
 			'members'           => $linked,

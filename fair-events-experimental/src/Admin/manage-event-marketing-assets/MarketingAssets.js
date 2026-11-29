@@ -2,10 +2,10 @@
  * Marketing assets - Manage Event tab
  *
  * Lists the marketing assets of this date and edits one at a time: a use
- * case, plain text, an optional image and links to the team and schedule.
- * Above them, the date's private image brief (#2524) loads and saves on its
- * own. Unsaved edits of both are parked with the host page while another
- * tab is open.
+ * case, plain or HTML text, an optional image and links to the team and
+ * schedule. Above them, the date's private image brief (#2524) loads and
+ * saves on its own. Unsaved edits of both are parked with the host page
+ * while another tab is open.
  *
  * @package FairEventsExperimental
  */
@@ -635,9 +635,19 @@ function AssetCard( { asset, actionsDisabled, onEdit, onDelete } ) {
 						/>
 					) }
 					{ hasText ? (
-						<p className="fair-events-marketing-text-preview">
-							{ asset.text }
-						</p>
+						<div>
+							{ 'html' === asset.text_format && (
+								<p className="fair-events-marketing-hint">
+									{ __(
+										'HTML source, shown formatted on the public page:',
+										'fair-events-experimental'
+									) }
+								</p>
+							) }
+							<p className="fair-events-marketing-text-preview">
+								{ asset.text }
+							</p>
+						</div>
 					) : (
 						<p className="fair-events-marketing-hint">
 							{ __( 'No text.', 'fair-events-experimental' ) }

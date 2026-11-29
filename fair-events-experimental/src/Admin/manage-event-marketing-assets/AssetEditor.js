@@ -1,7 +1,7 @@
 /**
  * Marketing assets - editor
  *
- * Form for one asset: use case, plain text, an optional PNG/JPEG image from
+ * Form for one asset: use case, text (plain or HTML), an optional PNG/JPEG image from
  * the Media Library, team members and a schedule item. The parent owns the
  * form state so an unsaved edit can be parked while another tab is open.
  *
@@ -22,6 +22,8 @@ import {
 } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import {
+	FORMAT_HTML,
+	FORMAT_PLAIN,
 	imageFromAttachment,
 	memberName,
 	publicationNeeds,
@@ -236,16 +238,60 @@ export default function AssetEditor( {
 						__nextHasNoMarginBottom
 					/>
 
+					<SelectControl
+						label={ __(
+							'Text format',
+							'fair-events-experimental'
+						) }
+						value={ form.textFormat }
+						options={ [
+							{
+								value: FORMAT_PLAIN,
+								label: __(
+									'Plain text',
+									'fair-events-experimental'
+								),
+							},
+							{
+								value: FORMAT_HTML,
+								label: __( 'HTML', 'fair-events-experimental' ),
+							},
+						] }
+						onChange={ ( textFormat ) => set( { textFormat } ) }
+						help={
+							fieldErrors.text_format ||
+							__(
+								'How the text is shown and copied on the public page. Switching keeps what you typed.',
+								'fair-events-experimental'
+							)
+						}
+						disabled={ saving }
+						__next40pxDefaultSize
+						__nextHasNoMarginBottom
+					/>
+
 					<TextareaControl
-						label={ __( 'Text', 'fair-events-experimental' ) }
+						label={
+							FORMAT_HTML === form.textFormat
+								? __(
+										'Text (HTML source)',
+										'fair-events-experimental'
+									)
+								: __( 'Text', 'fair-events-experimental' )
+						}
 						value={ form.text }
 						onChange={ ( text ) => set( { text } ) }
 						help={
 							fieldErrors.text ||
-							__(
-								'Plain text, saved exactly as typed: emoji, spacing and line breaks are kept.',
-								'fair-events-experimental'
-							)
+							( FORMAT_HTML === form.textFormat
+								? __(
+										'Shown formatted and copied with its formatting. Headings, paragraphs, lists, bold, italics, quotes and links are kept; saving removes scripts, styles, images, other markup and unsafe links.',
+										'fair-events-experimental'
+									)
+								: __(
+										'Plain text, saved exactly as typed: emoji, spacing and line breaks are kept.',
+										'fair-events-experimental'
+									) )
 						}
 						rows={ 8 }
 						disabled={ saving }

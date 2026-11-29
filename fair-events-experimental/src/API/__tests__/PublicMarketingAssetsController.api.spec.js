@@ -30,6 +30,7 @@ import {
 
 const PUBLIC_PATH = '/wp-json/fair-events/v1/marketing-assets';
 const MEMBERS_TABLE = 'fair_events_marketing_asset_members';
+const ASSETS_TABLE = 'fair_events_marketing_assets';
 const EXACT_TEXT =
 	'  Ven al taller 🎉\r\n\tPlazas: 20  \n\nCafé 👩‍👩‍👧 <b>not bold</b> &amp;\n  ';
 
@@ -583,6 +584,85 @@ test.describe( 'PublicMarketingAssetsController', () => {
 		).json();
 		expect( admin.member_ids ).toEqual( [ ana ] );
 		expect( admin.members[ 0 ].public ).toBe( false );
+	} );
+
+	test( 'HTML text is sanitized again on output; plain text stays exact', async () => {
+		const { id } = await createEvent();
+		const plainText = '  Tab\there <b>not bold</b> &amp; 🎉\n\nEnd  ';
+		const plain = await createAsset( id, {
+			label: 'Plain',
+			text: plainText,
+		} );
+		const html = await createAsset( id, {
+			label: 'Rich',
+			text: '<h3>Title</h3><p>Body</p>',
+			text_format: 'html',
+		} );
+		// A row written outside the service still reaches no visitor unsafe.
+		await wp(
+			'eval',
+			`global $wpdb; $wpdb->update( $wpdb->prefix . '${ ASSETS_TABLE }', array( 'text' => '<h3 onclick="x()">Title</h3><script>alert(1)</script><p><a href="javascript:alert(1)">Body</a></p>' ), array( 'id' => ${ Number(
+				html.id
+			) } ) );`
+		);
+
+		const list = await publicList( id );
+		const byLabel = Object.fromEntries(
+			list.items.map( ( item ) => [ item.label, item ] )
+		);
+		expect( byLabel.Plain ).toMatchObject( {
+			id: plain.id,
+			text: plainText,
+			text_format: 'plain',
+		} );
+		expect( byLabel.Rich.text_format ).toBe( 'html' );
+		expect( byLabel.Rich.text ).toBe(
+			'<h3>Title</h3><p><a href="alert(1)">Body</a></p>'
+		);
+	} );
+
+	test( 'upgrading from schema version 2 keeps every text as exact plain text', async () => {
+		const { id } = await createEvent();
+		const legacyText = 'Café 👩‍👩‍👧\r\n\t<3 <b>literal</b>  \n';
+		const asset = await createAsset( id, {
+			label: 'Legacy',
+			text: legacyText,
+		} );
+
+		// Back to the #2430 schema while the bundle is off, then turn it on
+		// again: the next request upgrades and keeps the asset.
+		await setBundles( { 'marketing-assets': false } );
+		try {
+			await wp(
+				'eval',
+				`global $wpdb; $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP COLUMN text_format', $wpdb->prefix . '${ ASSETS_TABLE }' ) ); update_option( FairEventsExperimental\\Models\\MarketingAssetRepository::DB_VERSION_OPTION, '2' );`
+			);
+			const off = await anon.get( `${ PUBLIC_PATH }/${ id }` );
+			expect( off.status() ).toBe( 404 );
+		} finally {
+			await setBundles( { 'marketing-assets': true } );
+		}
+
+		const upgraded = await publicList( id );
+		expect( upgraded.items[ 0 ] ).toMatchObject( {
+			id: asset.id,
+			text: legacyText,
+			text_format: 'plain',
+		} );
+		const admin = await (
+			await api.get( `${ assetsPath( id ) }/${ asset.id }`, {
+				headers: adminHeaders,
+			} )
+		).json();
+		expect( admin ).toMatchObject( {
+			text: legacyText,
+			text_format: 'plain',
+		} );
+		expect(
+			await evalJson(
+				`echo 'JSON:' . wp_json_encode( get_option( FairEventsExperimental\\Models\\MarketingAssetRepository::DB_VERSION_OPTION ) );`
+			)
+		).toBe( '3' );
 	} );
 
 	test( 'direct image URLs stay reachable around publication changes', async () => {

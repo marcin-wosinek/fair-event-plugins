@@ -13,6 +13,11 @@
  * anonymous direct-image URLs that keep working through detachment,
  * deletion and disabling the bundle.
  *
+ * Text formats (#2521): plain text by default and kept exactly, HTML
+ * sanitized on save, the stored format kept when an update omits it, a
+ * format-only switch applied to the stored text, an unknown format refused
+ * and markup without readable content treated as no text.
+ *
  * Linking a member needs `publish_member_names` since #2430; the public
  * side is covered by PublicMarketingAssetsController.api.spec.js.
  *
@@ -302,6 +307,125 @@ test.describe( 'MarketingAssetsController', () => {
 		expect( ( await relabel.json() ).text ).toBe( EXACT_TEXT );
 		const cleared = await patch( id, created.id, { text: null } );
 		expect( cleared.status() ).toBe( 400 );
+	} );
+
+	test( 'saves HTML sanitized and keeps plain text and the format exactly', async () => {
+		const { id } = await createEvent();
+
+		const plain = await createOk( id, {
+			label: 'Plain',
+			text: EXACT_TEXT,
+		} );
+		expect( plain.text_format ).toBe( 'plain' );
+		expect( plain.text ).toBe( EXACT_TEXT );
+
+		const unsafe =
+			'<h2 onclick="steal()">Spring Jam</h2><script>alert(1)</script>' +
+			'<p style="color:red">Come <strong>dance</strong>, <em>really</em> ' +
+			'<a href="javascript:alert(1)" onmouseover="x()">bad</a> ' +
+			'<a href="https://example.org/tickets" target="_blank">tickets</a></p>' +
+			'<ul><li>Open floor</li></ul><blockquote>Quote</blockquote>' +
+			'<img src="x" onerror="alert(1)"><iframe src="https://evil.test">frame</iframe>';
+		const html = await createOk( id, {
+			label: 'Newsletter',
+			text: unsafe,
+			text_format: 'html',
+		} );
+		expect( html.text_format ).toBe( 'html' );
+		expect( html.text ).toBe(
+			'<h2>Spring Jam</h2><p>Come <strong>dance</strong>, <em>really</em> ' +
+				'<a href="alert(1)">bad</a> <a href="https://example.org/tickets">tickets</a></p>' +
+				'<ul><li>Open floor</li></ul><blockquote>Quote</blockquote>'
+		);
+		for ( const forbidden of [
+			'<script',
+			'onclick',
+			'onmouseover',
+			'onerror',
+			'style=',
+			'javascript:',
+			'<img',
+			'<iframe',
+			'target=',
+		] ) {
+			expect( html.text ).not.toContain( forbidden );
+		}
+		const reread = await ( await read( id, html.id ) ).json();
+		expect( reread ).toMatchObject( {
+			text: html.text,
+			text_format: 'html',
+		} );
+
+		// Omitted format keeps the stored one, and new text is sanitized.
+		const edited = await (
+			await patch( id, html.id, {
+				text: '<p>New <b>text</b><script>x()</script></p>',
+			} )
+		).json();
+		expect( edited ).toMatchObject( {
+			text: '<p>New <b>text</b></p>',
+			text_format: 'html',
+		} );
+
+		// A format-only switch applies to the stored text: to plain, the
+		// saved source becomes literal text; to HTML, it is sanitized.
+		const toPlain = await (
+			await patch( id, html.id, {
+				text_format: 'plain',
+			} )
+		).json();
+		expect( toPlain ).toMatchObject( {
+			text: '<p>New <b>text</b></p>',
+			text_format: 'plain',
+		} );
+		const literal = await createOk( id, {
+			label: 'Literal',
+			text: 'Hi <script>x()</script><b>there</b>',
+		} );
+		const toHtml = await (
+			await patch( id, literal.id, {
+				text_format: 'html',
+			} )
+		).json();
+		expect( toHtml ).toMatchObject( {
+			text: 'Hi <b>there</b>',
+			text_format: 'html',
+		} );
+
+		const unknown = await create( id, {
+			label: 'X',
+			text: 'Y',
+			text_format: 'markdown',
+		} );
+		expect( unknown.status() ).toBe( 400 );
+
+		// Markup that shows nothing is no text: an image is required.
+		const empty = await create( id, {
+			label: 'Empty',
+			text: '<p><br></p><p>&nbsp;</p><img src="x.png"><script>alert(1)</script>',
+			text_format: 'html',
+		} );
+		expect( empty.status() ).toBe( 400 );
+		expect( ( await empty.json() ).data.details.content.code ).toBe(
+			'marketing_asset_content_required'
+		);
+		const toEmpty = await patch( id, literal.id, {
+			text: '<script>only()</script>',
+		} );
+		expect( toEmpty.status() ).toBe( 400 );
+
+		const { body: image } = await upload(
+			`html-${ Date.now() }.png`,
+			png(),
+			'image/png'
+		);
+		const withImage = await createOk( id, {
+			label: 'Image only',
+			text: '<p><br></p>',
+			text_format: 'html',
+			attachment_id: image.id,
+		} );
+		expect( withImage ).toMatchObject( { text: '', text_format: 'html' } );
 	} );
 
 	test( 'links PNG and JPEG uploads and refuses other files', async () => {
