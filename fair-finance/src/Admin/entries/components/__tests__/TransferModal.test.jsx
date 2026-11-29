@@ -137,10 +137,108 @@ describe( 'TransferModal', () => {
 				expect( data ).not.toHaveProperty( 'event_url' );
 				expect( data ).not.toHaveProperty( 'event_date_id' );
 			}
-			// The dialog has no tag field, so it never sends one.
-			expect( data ).not.toHaveProperty( 'tag' );
+			// An older transfer without a tag stays untagged.
+			expect( data.tag ).toBeNull();
 		}
 	);
+
+	describe( 'tag', () => {
+		const TAGS = [ 'catering', 'venue' ];
+
+		const renderModal = ( entry, onSave = jest.fn() ) => {
+			render(
+				<TransferModal
+					entry={ entry }
+					budgets={ BUDGETS }
+					tags={ TAGS }
+					eventsEnabled={ false }
+					onSave={ onSave }
+					onCancel={ jest.fn() }
+				/>
+			);
+			return onSave;
+		};
+
+		const savedData = async ( onSave, method ) => {
+			await waitFor( () => expect( onSave ).toHaveBeenCalled() );
+			return apiFetch.mock.calls.find(
+				( [ options ] ) => options.method === method
+			)[ 0 ].data;
+		};
+
+		it( 'creates a transfer with a typed tag, trimmed', async () => {
+			const onSave = renderModal( null );
+			fireEvent.change( screen.getByLabelText( 'Amount' ), {
+				target: { value: '25' },
+			} );
+			fireEvent.change( screen.getByLabelText( 'From Budget (Source)' ), {
+				target: { value: '1' },
+			} );
+			fireEvent.change( screen.getByLabelText( 'To Budget (Target)' ), {
+				target: { value: '2' },
+			} );
+			fireEvent.change( screen.getByLabelText( 'Tag' ), {
+				target: { value: '  sound  ' },
+			} );
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Create Transfer' } )
+			);
+
+			const data = await savedData( onSave, 'POST' );
+			expect( data.tag ).toBe( 'sound' );
+		} );
+
+		it( 'creates an untagged transfer with a null tag', async () => {
+			const onSave = renderModal( null );
+			expect( screen.getByLabelText( 'Tag' ) ).toHaveValue( '' );
+			fireEvent.change( screen.getByLabelText( 'Amount' ), {
+				target: { value: '25' },
+			} );
+			fireEvent.change( screen.getByLabelText( 'From Budget (Source)' ), {
+				target: { value: '1' },
+			} );
+			fireEvent.change( screen.getByLabelText( 'To Budget (Target)' ), {
+				target: { value: '2' },
+			} );
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Create Transfer' } )
+			);
+
+			const data = await savedData( onSave, 'POST' );
+			expect( data.tag ).toBeNull();
+		} );
+
+		it( 'shows the saved tag and replaces it with a suggestion', async () => {
+			const onSave = renderModal( { ...TRANSFER, tag: 'venue' } );
+			const field = screen.getByLabelText( 'Tag' );
+			expect( field ).toHaveValue( 'venue' );
+
+			fireEvent.change( field, { target: { value: 'cater' } } );
+			fireEvent.mouseDown(
+				screen.getByRole( 'button', { name: 'catering' } )
+			);
+			expect( field ).toHaveValue( 'catering' );
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Update Transfer' } )
+			);
+
+			const data = await savedData( onSave, 'PUT' );
+			expect( data.tag ).toBe( 'catering' );
+		} );
+
+		it( 'clears the saved tag with an explicit null', async () => {
+			const onSave = renderModal( { ...TRANSFER, tag: 'venue' } );
+			fireEvent.change( screen.getByLabelText( 'Tag' ), {
+				target: { value: '   ' },
+			} );
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Update Transfer' } )
+			);
+
+			const data = await savedData( onSave, 'PUT' );
+			expect( data ).toHaveProperty( 'tag', null );
+		} );
+	} );
 
 	describe( 'creation metadata', () => {
 		let original;

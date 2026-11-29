@@ -20,6 +20,7 @@ import {
 import { formatSiteLocalDatetime } from 'fair-events-shared/src/dateTime.js';
 import EventUrlField from './EventUrlField.js';
 import ParticipantField from './ParticipantField.js';
+import TagField from './TagField.js';
 
 const SITE_LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
@@ -77,6 +78,7 @@ const CreationMetadata = ( { entry } ) => (
 const TransferModal = ( {
 	entry,
 	budgets,
+	tags,
 	eventsEnabled,
 	onSave,
 	onCancel,
@@ -106,6 +108,7 @@ const TransferModal = ( {
 		event_url: costChild ? costChild.event_url || '' : '',
 		event_date_id: costChild ? costChild.event_date_id || null : null,
 		participant_id: isEditMode ? entry.participant_id || null : null,
+		tag: isEditMode ? entry.tag || '' : '',
 	} );
 	const [ participant, setParticipant ] = useState(
 		isEditMode && entry.participant ? entry.participant : null
@@ -152,6 +155,8 @@ const TransferModal = ( {
 				),
 				description: formData.description || null,
 				participant_id: formData.participant_id || null,
+				// Always sent, so clearing the field removes a saved tag.
+				tag: formData.tag.trim() || null,
 			};
 			// Event fields are only sent while the form shows them, so a
 			// site with them disabled keeps a transfer's saved event.
@@ -291,6 +296,14 @@ const TransferModal = ( {
 							updateFormData( { participant_id: id } );
 							setParticipant( p );
 						} }
+					/>
+
+					<TagField
+						value={ formData.tag }
+						tags={ tags }
+						onChange={ ( value ) =>
+							updateFormData( { tag: value } )
+						}
 					/>
 
 					<HStack justify="flex-end" spacing={ 2 }>

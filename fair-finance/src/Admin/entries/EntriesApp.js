@@ -811,6 +811,8 @@ const EntriesApp = () => {
 		);
 		loadEntries( { quiet: true } );
 		loadTotals();
+		// A new or changed tag joins the suggestions and the tag filter.
+		loadTags();
 		loadUnbudgetedCount();
 		if ( eventsEnabled ) {
 			loadEventUrls();
@@ -2174,6 +2176,7 @@ const EntriesApp = () => {
 				<TransferModal
 					entry={ transferEntry }
 					budgets={ budgets }
+					tags={ tags }
 					eventsEnabled={ eventsEnabled }
 					onSave={ handleTransferSave }
 					onCancel={ handleTransferCancel }
