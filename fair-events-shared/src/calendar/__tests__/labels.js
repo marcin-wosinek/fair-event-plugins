@@ -11,4 +11,5 @@ export const labels = {
 	noEvents: 'No events this month.',
 	pastEvents: 'Past events',
 	more: ( count ) => `+${ count } more`,
+	showMore: ( count, date ) => `Show ${ count } more events on ${ date }`,
 };

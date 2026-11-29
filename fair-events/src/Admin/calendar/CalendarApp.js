@@ -435,6 +435,7 @@ export default function CalendarApp() {
 									eventsState.status === 'success'
 								}
 								collapsePastDays
+								revealHiddenEvents
 								labels={ calendarLabels }
 							/>
 							<CalendarLegend />

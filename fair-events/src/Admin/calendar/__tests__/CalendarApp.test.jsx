@@ -427,6 +427,71 @@ it( 'keeps creation actions and management links on the shared calendar', async 
 	).toHaveLength( 36 );
 } );
 
+it( 'reveals the hidden events of a busy filtered date in a dialog (#2550)', async () => {
+	window.fairEventsCalendarData = {
+		startOfWeek: 1,
+		manageEventUrl: '/wp-admin/admin.php?page=fair-events-manage-event',
+	};
+	const busyDay = [ 1, 2, 3, 4, 5 ].map( ( n ) => ( {
+		...makeEvent( `Music ${ n }`, 10 ),
+		uid: `standalone_${ 60 + n }@example.com`,
+	} ) );
+	busyDay[ 4 ].url = 'https://example.com/music-5';
+	eventsBySlug.music = [
+		...busyDay,
+		{
+			...makeEvent( 'Music other day', 11 ),
+			uid: 'standalone_70@example.com',
+		},
+	];
+	eventsBySlug[ '' ] = [
+		...eventsBySlug.music,
+		{
+			...makeEvent( 'Sports match', 10 ),
+			uid: 'standalone_80@example.com',
+		},
+	];
+	setUrl( '?page=fair-events-calendar&month=2026-07&category=3' );
+	await renderApp();
+	await screen.findByText( 'Music 1' );
+	const historyLength = window.history.length;
+
+	// Only the busy date gets an overflow control.
+	const trigger = screen.getByRole( 'button', {
+		name: /^Show 2 more events on .*10/,
+	} );
+	expect( trigger ).toHaveTextContent( '+2 more' );
+	expect(
+		document.querySelectorAll( '.fair-events-calendar-more' )
+	).toHaveLength( 1 );
+
+	fireEvent.click( trigger );
+
+	const dialog = await screen.findByRole( 'dialog' );
+	const rows = within( dialog ).getAllByRole( 'link', { name: /Music/ } );
+	expect( rows.map( ( row ) => row.textContent ) ).toEqual( [
+		'Music 4',
+		'Music 5',
+	] );
+	expect( rows[ 0 ] ).toHaveAttribute(
+		'href',
+		'/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=64'
+	);
+	expect(
+		within( dialog ).getByTitle( 'Open link destination' )
+	).toHaveAttribute( 'href', 'https://example.com/music-5' );
+	// Visible rows, other dates, and filtered-out events stay out.
+	expect( within( dialog ).queryByText( 'Music 1' ) ).not.toBeInTheDocument();
+	expect(
+		within( dialog ).queryByText( 'Music other day' )
+	).not.toBeInTheDocument();
+	expect( screen.queryByText( 'Sports match' ) ).not.toBeInTheDocument();
+	// The month, filter, and history stay put.
+	expect( urlParams().get( 'month' ) ).toBe( '2026-07' );
+	expect( urlParams().get( 'category' ) ).toBe( '3' );
+	expect( window.history.length ).toBe( historyLength );
+} );
+
 it( 'ignores an obsolete response that arrives after a newer selection', async () => {
 	const pending = {};
 	eventsResponder = ( params ) => {

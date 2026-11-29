@@ -2,18 +2,16 @@
  * Day Cell Component
  *
  * Individual day cell with day number, optional add button, and event list.
+ * With `revealHiddenEvents`, "+N more" opens a dialog listing the events the
+ * grid hides.
  *
  * @package FairEventsShared
  */
 
-import { Button } from '@wordpress/components';
-import {
-	getEventLinkType,
-	getLinkTypeIcon,
-	getEventUrl,
-} from './eventLinks.js';
-import { decodeEntityText } from '../event-utils.js';
+import { useState } from '@wordpress/element';
+import { Button, Modal } from '@wordpress/components';
 import { formatDateLabel } from '../intlLocale.js';
+import EventRow from './EventRow.js';
 
 /**
  * Grid mode shows this many event rows per day, then "+N more". The clamp
@@ -23,18 +21,14 @@ import { formatDateLabel } from '../intlLocale.js';
 export const MAX_VISIBLE_EVENTS = 3;
 
 /**
- * Title shown for an event, falling back to the consumer's translated label
- * so an untitled event never renders as a blank pill. Stored entities are
- * decoded once (#2300); the result renders as text and in `title`.
- *
- * @param {string|undefined} title    Event title.
- * @param {string}           untitled Fallback label.
- * @return {string} Display title.
+ * Date formatting for the hidden-events button name and dialog title.
  */
-function getDisplayTitle( title, untitled ) {
-	const decoded = decodeEntityText( title ).trim();
-	return decoded ? decoded : untitled;
-}
+const FULL_DATE_OPTIONS = {
+	weekday: 'long',
+	day: 'numeric',
+	month: 'long',
+	year: 'numeric',
+};
 
 export default function DayCell( {
 	date,
@@ -44,13 +38,26 @@ export default function DayCell( {
 	isPast,
 	onAddEvent,
 	manageEventUrl,
+	revealHiddenEvents = false,
 	labels,
 	locale,
 } ) {
+	// Cells are keyed by grid position, so remember which date the dialog
+	// was opened for: a cell reused for another month never reopens it.
+	const [ openedFor, setOpenedFor ] = useState( null );
+	const isMoreOpen = openedFor === date.getTime();
 	const dayNumber = date.getDate();
 	const monthName = formatDateLabel( date, locale, { month: 'long' } );
 	const hasEvents = events.length > 0;
-	const hiddenCount = events.length - MAX_VISIBLE_EVENTS;
+	// The count and the dialog come from the same ordered, already-filtered
+	// list, so they can't disagree. When new events leave nothing hidden,
+	// the dialog closes instead of showing stale rows.
+	const hiddenEvents = events.slice( MAX_VISIBLE_EVENTS );
+	const hiddenCount = hiddenEvents.length;
+	const showMoreDialog = revealHiddenEvents && isMoreOpen && hiddenCount > 0;
+	const fullDate = revealHiddenEvents
+		? formatDateLabel( date, locale, FULL_DATE_OPTIONS )
+		: '';
 
 	const cellClasses = [
 		'fair-events-calendar-day',
@@ -66,6 +73,25 @@ export default function DayCell( {
 		e.stopPropagation();
 		onAddEvent( date );
 	};
+
+	let moreControl = null;
+	if ( hiddenCount > 0 ) {
+		moreControl = revealHiddenEvents ? (
+			<Button
+				variant="link"
+				className="fair-events-calendar-more fair-events-calendar-more-button"
+				label={ labels.showMore( hiddenCount, fullDate ) }
+				aria-haspopup="dialog"
+				onClick={ () => setOpenedFor( date.getTime() ) }
+			>
+				{ labels.more( hiddenCount ) }
+			</Button>
+		) : (
+			<span className="fair-events-calendar-more">
+				{ labels.more( hiddenCount ) }
+			</span>
+		);
+	}
 
 	return (
 		<div className={ cellClasses }>
@@ -88,82 +114,35 @@ export default function DayCell( {
 			</div>
 			{ hasEvents && (
 				<div className="fair-events-calendar-day-events">
-					{ events.map( ( event, index ) => {
-						const linkType = getEventLinkType( event );
-						const linkTypeIcon = getLinkTypeIcon( linkType );
-						const categoryNames =
-							event.categories?.map( ( c ) => c.name ) || [];
-						const displayTitle = getDisplayTitle(
-							event.title,
-							labels.untitled
-						);
-						const tooltip = categoryNames.length
-							? `${ displayTitle }\n${ categoryNames.join( ', ' ) }`
-							: displayTitle;
-						const eventUrl = getEventUrl( event, manageEventUrl );
-						const content = (
-							<>
-								<span
-									className={ `dashicons ${ linkTypeIcon } fair-events-calendar-event-icon` }
-								/>
-								{ displayTitle }
-								{ categoryNames.length > 0 && (
-									<span className="fair-events-calendar-event-categories">
-										{ categoryNames.join( ', ' ) }
-									</span>
-								) }
-							</>
-						);
-						return (
-							<div
-								key={ index }
-								className={ `fair-events-calendar-event-row link-type-${ linkType }` }
-							>
-								{ eventUrl ? (
-									<a
-										href={ eventUrl }
-										className="fair-events-calendar-event"
-										title={ tooltip }
-									>
-										{ content }
-									</a>
-								) : (
-									<span
-										className="fair-events-calendar-event fair-events-calendar-event-readonly"
-										title={ tooltip }
-									>
-										{ content }
-									</span>
-								) }
-								{ event.url && (
-									<a
-										href={ event.url }
-										className="fair-events-calendar-destination-link"
-										title={ labels.openDestination }
-										target={
-											linkType === 'external'
-												? '_blank'
-												: undefined
-										}
-										rel={
-											linkType === 'external'
-												? 'noopener noreferrer'
-												: undefined
-										}
-										onClick={ ( e ) => e.stopPropagation() }
-									>
-										<span className="dashicons dashicons-external" />
-									</a>
-								) }
-							</div>
-						);
-					} ) }
-					{ hiddenCount > 0 && (
-						<span className="fair-events-calendar-more">
-							{ labels.more( hiddenCount ) }
-						</span>
-					) }
+					{ events.map( ( event, index ) => (
+						<EventRow
+							key={ index }
+							event={ event }
+							manageEventUrl={ manageEventUrl }
+							labels={ labels }
+						/>
+					) ) }
+					{ moreControl }
 				</div>
+			) }
+			{ showMoreDialog && (
+				<Modal
+					title={ fullDate }
+					onRequestClose={ () => setOpenedFor( null ) }
+					className="fair-events-calendar-more-modal"
+					style={ { maxWidth: '560px', width: '100%' } }
+				>
+					<div className="fair-events-calendar-more-events">
+						{ hiddenEvents.map( ( event, index ) => (
+							<EventRow
+								key={ index }
+								event={ event }
+								manageEventUrl={ manageEventUrl }
+								labels={ labels }
+							/>
+						) ) }
+					</div>
+				</Modal>
 			) }
 		</div>
 	);
