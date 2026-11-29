@@ -6,42 +6,9 @@
  */
 
 import { test, expect } from '@playwright/test';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
+import { apiFetch, login } from './support/admin.js';
 
 const LIST_PATH = '/wp-admin/admin.php?page=fair-audience';
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			const data = await wp.apiFetch( opts );
-			return { ok: true, data };
-		} catch ( error ) {
-			return { ok: false, error: { code: error?.code } };
-		}
-	}, options );
-
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
 
 test.describe( 'Fair Audience — participant list search and filters in the URL', () => {
 	test.setTimeout( 90_000 );
