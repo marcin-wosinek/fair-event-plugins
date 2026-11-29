@@ -16,6 +16,7 @@
 
 import { test, expect } from '../support/fixtures.js';
 import { wpCli, runScript, loginAsAdmin } from '../support/wp-cli.js';
+import { expectUnregisteredAdminPage } from '../support/unregistered-admin-page.js';
 
 const META_URL = '/wp-admin/admin.php?page=fair-events-meta';
 const TAB_URL =
@@ -23,9 +24,6 @@ const TAB_URL =
 const CAPTURE = /\/fair-events-experimental\/v1\/meta-engagement/;
 const EDITOR = { login: 'e2e_meta_editor', password: 'e2e-editor-pass' };
 const NOT_ALLOWED = 'Sorry, you are not allowed to access this page.';
-// WordPress's answer for an unregistered admin page since WordPress 7.2,
-// which answered with NOT_ALLOWED before (#2504).
-const PAGE_MISSING = 'The requested page does not exist.';
 
 /** Set the `fair_events_experimental_features` option to a `{bundle: bool}` map. */
 function setExperimentalFeatures(map) {
@@ -259,8 +257,7 @@ test.describe('Meta admin page', () => {
 					.getByRole('link', { name: 'Meta', exact: true })
 			).toHaveCount(0);
 
-			await page.goto(META_URL);
-			await expect(page.getByText(PAGE_MISSING)).toBeVisible();
+			await expectUnregisteredAdminPage(page, META_URL);
 			await expect(
 				page.getByRole('textbox', { name: 'Dataset / Pixel ID' })
 			).toHaveCount(0);

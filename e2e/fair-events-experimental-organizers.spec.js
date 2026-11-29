@@ -14,6 +14,7 @@
 import { test, expect } from '@playwright/test';
 import { wpCli, loginAsAdmin } from './support/wp-cli.js';
 import { setExperimentalFeature } from './support/experimental-features.js';
+import { expectUnregisteredAdminPage } from './support/unregistered-admin-page.js';
 
 const PAGE_URL = '/wp-admin/admin.php?page=fair-events-organizers';
 const TAB_URL = '/wp-admin/admin.php?page=fair-events-settings&tab=organizer';
@@ -93,10 +94,7 @@ test.describe('Organizers bundle default', () => {
 		).toBeVisible();
 		expect(await eventsSubmenu(page)).not.toContain('Organizers');
 
-		// WordPress's answer for an unregistered admin page: 404 since
-		// WordPress 7.2, which answered 403 before (#2504).
-		const response = await page.goto(PAGE_URL);
-		expect(response.status()).toBe(404);
+		await expectUnregisteredAdminPage(page, PAGE_URL);
 	});
 
 	test('enabling it in the Experimental tab adds the Organizers page', async ({
