@@ -17,8 +17,62 @@ import {
 /**
  * Internal dependencies
  */
+import { formatSiteLocalDatetime } from 'fair-events-shared/src/dateTime.js';
 import EventUrlField from './EventUrlField.js';
 import ParticipantField from './ParticipantField.js';
+
+const SITE_LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+/**
+ * Creation time of a transfer in the site's timezone and format.
+ *
+ * @param {string|null|undefined} datetime Naive site-local datetime from the API.
+ * @return {string} Formatted datetime, or "Unknown" when unusable.
+ */
+const formatCreatedAt = ( datetime ) =>
+	datetime && SITE_LOCAL_DATETIME.test( datetime )
+		? formatSiteLocalDatetime( datetime )
+		: __( 'Unknown', 'fair-finance' );
+
+const metadataRowStyle = {
+	display: 'flex',
+	flexWrap: 'wrap',
+	gap: '0 8px',
+	margin: 0,
+};
+
+const metadataValueStyle = { margin: 0, overflowWrap: 'anywhere' };
+
+/**
+ * Read-only record of who created a transfer and when.
+ *
+ * @param {Object} props       Component props.
+ * @param {Object} props.entry Transfer entry from the API.
+ * @return {Element} Creation metadata.
+ */
+const CreationMetadata = ( { entry } ) => (
+	<dl
+		className="fair-finance-transfer-created"
+		style={ { margin: 0, display: 'grid', gap: '4px' } }
+	>
+		<div style={ metadataRowStyle }>
+			<dt style={ { fontWeight: 600 } }>
+				{ __( 'Created by', 'fair-finance' ) }
+			</dt>
+			<dd style={ metadataValueStyle }>
+				{ entry.created_by_name || __( 'Unknown', 'fair-finance' ) }
+			</dd>
+		</div>
+		<div style={ metadataRowStyle }>
+			<dt style={ { fontWeight: 600 } }>
+				{ __( 'Created at', 'fair-finance' ) }
+			</dt>
+			<dd style={ metadataValueStyle }>
+				{ formatCreatedAt( entry.created_at_local ) }
+			</dd>
+		</div>
+	</dl>
+);
 
 const TransferModal = ( {
 	entry,
@@ -146,6 +200,8 @@ const TransferModal = ( {
 						</div>
 					) }
 
+					{ isEditMode && <CreationMetadata entry={ entry } /> }
+
 					<TextControl
 						label={ __( 'Amount', 'fair-finance' ) }
 						value={ formData.amount }
@@ -160,7 +216,7 @@ const TransferModal = ( {
 					/>
 
 					<TextControl
-						label={ __( 'Date', 'fair-finance' ) }
+						label={ __( 'Accounting date', 'fair-finance' ) }
 						value={ formData.entry_date }
 						onChange={ ( value ) =>
 							updateFormData( { entry_date: value } )

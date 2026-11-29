@@ -190,6 +190,14 @@ class FinancialEntry {
 	private static $account_cache = array();
 
 	/**
+	 * WordPress user ID that created the entry (transfers only), or null
+	 * when unknown, e.g. for entries created before schema version 5.
+	 *
+	 * @var int|null
+	 */
+	public $created_by;
+
+	/**
 	 * Created at timestamp
 	 *
 	 * @var string
@@ -1539,9 +1547,13 @@ class FinancialEntry {
 			'description'    => $description,
 			'participant_id' => $participant_id ? (int) $participant_id : null,
 			'tag'            => $tag,
+			// Creation metadata is server-derived: the authenticated user and
+			// an explicit UTC instant, never values from the request.
+			'created_by'     => get_current_user_id() ? get_current_user_id() : null,
+			'created_at'     => current_time( 'mysql', true ),
 		);
 
-		$result = $wpdb->insert( $table_name, $parent_data, array( '%f', '%s', '%s', '%s', '%d', '%s' ) );
+		$result = $wpdb->insert( $table_name, $parent_data, array( '%f', '%s', '%s', '%s', '%d', '%s', '%d', '%s' ) );
 
 		if ( ! $result ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -2103,6 +2115,7 @@ class FinancialEntry {
 		$entry->import_source      = isset( $row->import_source ) ? $row->import_source : null;
 		$entry->imported_at        = isset( $row->imported_at ) ? $row->imported_at : null;
 		$entry->bank_account_id    = isset( $row->bank_account_id ) && $row->bank_account_id ? (int) $row->bank_account_id : null;
+		$entry->created_by         = isset( $row->created_by ) && $row->created_by ? (int) $row->created_by : null;
 		$entry->created_at         = $row->created_at;
 		$entry->updated_at         = $row->updated_at;
 
@@ -2141,6 +2154,7 @@ class FinancialEntry {
 			'imported_at'        => $this->imported_at,
 			'bank_account_id'    => $this->bank_account_id,
 			'bank_origin'        => $this->bank_origin(),
+			'created_by'         => $this->created_by,
 			'created_at'         => $this->created_at,
 			'updated_at'         => $this->updated_at,
 		);

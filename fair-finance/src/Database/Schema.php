@@ -25,8 +25,12 @@ class Schema {
 	 * Version 4 adds the bank accounts table and the nullable
 	 * bank_account_id column on financial entries; existing imports keep
 	 * NULL ("account unknown").
+	 *
+	 * Version 5 adds the nullable created_by column on financial entries:
+	 * the WordPress user who created a transfer. Existing rows keep NULL
+	 * (creator unknown) and their recorded created_at.
 	 */
-	const VERSION = '4';
+	const VERSION = '5';
 
 	/**
 	 * Get the table name for budgets
@@ -151,6 +155,7 @@ class Schema {
 			payer_name varchar(255) DEFAULT NULL,
 			imported_at datetime DEFAULT NULL,
 			bank_account_id bigint(20) UNSIGNED DEFAULT NULL,
+			created_by bigint(20) UNSIGNED DEFAULT NULL,
 			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),

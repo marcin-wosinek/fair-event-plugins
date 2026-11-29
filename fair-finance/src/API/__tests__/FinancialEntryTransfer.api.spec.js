@@ -125,3 +125,266 @@ test.describe( 'FinancialEntryController: creating a transfer', () => {
 		expect( ( await res.json() ).code ).toBe( 'rest_same_budget' );
 	} );
 } );
+
+/**
+ * Creation metadata (#2447): who created a transfer and when. The server
+ * records the authenticated user and the UTC instant on create, keeps both
+ * through edits (including accounting-date changes), ignores any creation
+ * fields in submitted data, and returns the creator's current display name
+ * and a site-local creation time. A deleted creator reads back as unknown.
+ *
+ * The site timezone is set to Europe/Madrid for the suite and restored.
+ */
+test.describe( 'FinancialEntryController: transfer creation metadata', () => {
+	const ENTRIES_ROUTE = '/wp-json/fair-finance/v1/financial-entries';
+	const SITE_TIMEZONE = 'Europe/Madrid';
+	const PASSWORD = 'Transfer-creator-2447!';
+
+	let api;
+	let sourceBudgetId;
+	let targetBudgetId;
+	let originalTimezone;
+	const entryIds = [];
+	const userIds = [];
+
+	const basicAuth = ( user, password ) => ( {
+		Authorization:
+			'Basic ' +
+			Buffer.from( `${ user }:${ password }` ).toString( 'base64' ),
+	} );
+
+	const adminRequest = async ( method, path, data ) => {
+		const res = await api[ method ]( path, {
+			headers: adminHeaders,
+			data,
+		} );
+		expect( res.ok(), await res.text() ).toBeTruthy();
+		return res.json();
+	};
+
+	/** A synthetic administrator; returns its ID, headers and display name. */
+	const createAdministrator = async ( label ) => {
+		const username = `transfer-${ label }-${ Date.now() }`;
+		const name = `Synthetic ${ label } admin`;
+		const user = await adminRequest( 'post', '/wp-json/wp/v2/users', {
+			username,
+			password: PASSWORD,
+			email: `${ username }@example.test`,
+			name,
+			roles: [ 'administrator' ],
+		} );
+		userIds.push( user.id );
+		return {
+			id: user.id,
+			name,
+			headers: basicAuth( username, PASSWORD ),
+		};
+	};
+
+	const deleteUser = ( id ) =>
+		api.delete( `/wp-json/wp/v2/users/${ id }?force=true&reassign=1`, {
+			headers: adminHeaders,
+		} );
+
+	const payload = ( overrides = {} ) => ( {
+		amount: 40,
+		entry_date: '2026-01-15',
+		source_budget_id: sourceBudgetId,
+		target_budget_id: targetBudgetId,
+		description: 'Synthetic creation-metadata transfer',
+		...overrides,
+	} );
+
+	/** Forged creation fields a client might try to submit. */
+	const FORGED = {
+		created_by: 1,
+		created_by_name: 'Forged Name',
+		created_at: '2001-01-01 00:00:00',
+		created_at_local: '2001-01-01 01:00:00',
+	};
+
+	/** "Y-m-d H:i:s" UTC string → epoch ms. */
+	const utcMs = ( value ) => Date.parse( `${ value.replace( ' ', 'T' ) }Z` );
+
+	/** Format a UTC "Y-m-d H:i:s" as naive wall-clock time in a timezone. */
+	const toZone = ( value, timeZone ) => {
+		const parts = Object.fromEntries(
+			new Intl.DateTimeFormat( 'en-CA', {
+				timeZone,
+				hourCycle: 'h23',
+				year: 'numeric',
+				month: '2-digit',
+				day: '2-digit',
+				hour: '2-digit',
+				minute: '2-digit',
+				second: '2-digit',
+			} )
+				.formatToParts( new Date( utcMs( value ) ) )
+				.map( ( part ) => [ part.type, part.value ] )
+		);
+		return `${ parts.year }-${ parts.month }-${ parts.day } ${ parts.hour }:${ parts.minute }:${ parts.second }`;
+	};
+
+	const budgetCost = async ( budgetId ) => {
+		const totals = await adminRequest(
+			'get',
+			`${ ENTRIES_ROUTE }/totals?budget_id=${ budgetId }`
+		);
+		return Number( totals.total_cost );
+	};
+
+	test.beforeAll( async () => {
+		api = await request.newContext( { baseURL: BASE_URL } );
+		const settings = await adminRequest( 'get', '/wp-json/wp/v2/settings' );
+		originalTimezone = settings.timezone;
+		await adminRequest( 'post', '/wp-json/wp/v2/settings', {
+			timezone: SITE_TIMEZONE,
+		} );
+		const stamp = Date.now();
+		sourceBudgetId = (
+			await adminRequest( 'post', '/wp-json/fair-finance/v1/budgets', {
+				name: `Creator Source ${ stamp }`,
+			} )
+		).id;
+		targetBudgetId = (
+			await adminRequest( 'post', '/wp-json/fair-finance/v1/budgets', {
+				name: `Creator Target ${ stamp }`,
+			} )
+		).id;
+	} );
+
+	test.afterAll( async () => {
+		for ( const id of entryIds ) {
+			await api.delete( `${ ENTRIES_ROUTE }/${ id }`, {
+				headers: adminHeaders,
+			} );
+		}
+		for ( const id of [ sourceBudgetId, targetBudgetId ] ) {
+			if ( id ) {
+				await api.delete( `/wp-json/fair-finance/v1/budgets/${ id }`, {
+					headers: adminHeaders,
+				} );
+			}
+		}
+		for ( const id of userIds ) {
+			await deleteUser( id );
+		}
+		await api.post( '/wp-json/wp/v2/settings', {
+			headers: adminHeaders,
+			data: { timezone: originalTimezone ?? '' },
+		} );
+		await api.dispose();
+	} );
+
+	test( 'the creator and creation time are recorded by the server and kept through edits by another administrator', async () => {
+		const creator = await createAdministrator( 'creator' );
+		const editor = await createAdministrator( 'editor' );
+		const costBefore = await budgetCost( sourceBudgetId );
+
+		const startedAt = Date.now();
+		const created = await api.post( TRANSFER_ROUTE, {
+			headers: creator.headers,
+			data: payload( FORGED ),
+		} );
+		expect( created.status(), await created.text() ).toBe( 201 );
+		const entry = await created.json();
+		entryIds.push( entry.id );
+
+		// Server-derived: the authenticated creator and the actual instant,
+		// not the forged values or the past accounting date.
+		expect( Number( entry.created_by ) ).toBe( creator.id );
+		expect( entry.created_by_name ).toBe( creator.name );
+		expect( entry.entry_date ).toBe( '2026-01-15' );
+		expect(
+			Math.abs( utcMs( entry.created_at ) - startedAt )
+		).toBeLessThan( 120000 );
+		expect( entry.created_at_local ).toBe(
+			toZone( entry.created_at, SITE_TIMEZONE )
+		);
+		expect( entry.created_at_local ).not.toBe( entry.created_at );
+
+		// Another administrator moves the accounting date and forges again.
+		const updated = await api.put( `${ TRANSFER_ROUTE }/${ entry.id }`, {
+			headers: editor.headers,
+			data: payload( {
+				...FORGED,
+				created_by: editor.id,
+				entry_date: '2025-12-31',
+			} ),
+		} );
+		expect( updated.status(), await updated.text() ).toBe( 200 );
+		const afterEdit = await updated.json();
+		expect( afterEdit.entry_date ).toBe( '2025-12-31' );
+		expect( Number( afterEdit.created_by ) ).toBe( creator.id );
+		expect( afterEdit.created_by_name ).toBe( creator.name );
+		expect( afterEdit.created_at ).toBe( entry.created_at );
+		expect( afterEdit.created_at_local ).toBe( entry.created_at_local );
+
+		// Subsequent reads: the entries list and the budget-filtered list,
+		// where the transfer arrives as the parent of its cost allocation.
+		const list = await adminRequest(
+			'get',
+			`${ ENTRIES_ROUTE }?entry_type=transfer&per_page=100`
+		);
+		const listed = list.entries.find(
+			( row ) => Number( row.id ) === entry.id
+		);
+		expect( listed.created_by_name ).toBe( creator.name );
+		expect( listed.created_at ).toBe( entry.created_at );
+
+		const filtered = await adminRequest(
+			'get',
+			`${ ENTRIES_ROUTE }?budget_id=${ sourceBudgetId }&per_page=100`
+		);
+		const allocation = filtered.entries.find(
+			( row ) => Number( row.parent_entry_id ) === entry.id
+		);
+		expect( allocation.parent.created_by_name ).toBe( creator.name );
+		expect( allocation.parent.created_at ).toBe( entry.created_at );
+		expect( allocation.parent.created_at_local ).toBe(
+			entry.created_at_local
+		);
+
+		// The transfer counts once against the source budget.
+		expect( await budgetCost( sourceBudgetId ) ).toBeCloseTo(
+			costBefore + 40,
+			2
+		);
+	} );
+
+	test( 'a transfer whose creator was deleted keeps its creation time and shows no creator', async () => {
+		const creator = await createAdministrator( 'departed' );
+		const created = await api.post( TRANSFER_ROUTE, {
+			headers: creator.headers,
+			data: payload(),
+		} );
+		expect( created.status(), await created.text() ).toBe( 201 );
+		const entry = await created.json();
+		entryIds.push( entry.id );
+
+		const deleted = await deleteUser( creator.id );
+		expect( deleted.ok(), await deleted.text() ).toBeTruthy();
+
+		const list = await adminRequest(
+			'get',
+			`${ ENTRIES_ROUTE }?entry_type=transfer&per_page=100`
+		);
+		const listed = list.entries.find(
+			( row ) => Number( row.id ) === entry.id
+		);
+		expect( Number( listed.created_by ) ).toBe( creator.id );
+		expect( listed.created_by_name ).toBeNull();
+		expect( listed.created_at ).toBe( entry.created_at );
+		expect( listed.created_at_local ).toBe( entry.created_at_local );
+
+		// An edit by the remaining administrator keeps that state.
+		const updated = await adminRequest(
+			'put',
+			`${ TRANSFER_ROUTE }/${ entry.id }`,
+			payload( { amount: 41 } )
+		);
+		expect( Number( updated.created_by ) ).toBe( creator.id );
+		expect( updated.created_by_name ).toBeNull();
+		expect( updated.created_at ).toBe( entry.created_at );
+	} );
+} );
