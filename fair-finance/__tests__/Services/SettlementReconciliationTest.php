@@ -135,15 +135,17 @@ class SettlementReconciliationTest extends TestCase {
 	 * @param string      $gross Gross amount as Mollie states it.
 	 * @param string|null $method Payment method.
 	 * @param string      $description Line description.
+	 * @param int|null    $count Number of movements the line covers.
 	 * @return array
 	 */
-	private function report_line( $group, $gross, $method, $description = '' ) {
+	private function report_line( $group, $gross, $method, $description = '', $count = null ) {
 		$report = Report::line(
 			'2026',
 			'05',
 			$group,
 			array(
 				'method'      => $method,
+				'count'       => $count,
 				'amountGross' => array(
 					'value'    => $gross,
 					'currency' => 'EUR',
@@ -203,7 +205,10 @@ class SettlementReconciliationTest extends TestCase {
 		$explanation = Reconciliation::explain( $items, 'EUR' );
 		$this->assertSame( array(), $explanation['issues'] );
 		$this->assertSame( '809.67', $explanation['net'] );
-		$rows = Reconciliation::net_adjustments( $this->payments(), $items, $explanation, 'EUR' );
+		$result = Reconciliation::net_adjustments( $this->payments(), $items, $explanation, 'EUR' );
+		$rows   = $result['rows'];
+		$this->assertFalse( $result['rounding'] );
+		$this->assertSame( array(), $result['refund_fees'] );
 		$this->assertSame(
 			array(
 				array(
@@ -253,7 +258,7 @@ class SettlementReconciliationTest extends TestCase {
 	public function test_refund_cost_line_is_an_adjustment() {
 		$items   = $this->compensated_items();
 		$items[] = $this->report_line( 'costs', '0.25', 'refund', 'Refunds iDEAL' );
-		$rows    = Reconciliation::net_adjustments( $this->payments(), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR' );
+		$rows    = Reconciliation::net_adjustments( $this->payments(), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR' )['rows'];
 		$this->assertSame( array( '0.02', '-0.25' ), array_column( $rows, 'amount' ) );
 	}
 
@@ -270,7 +275,7 @@ class SettlementReconciliationTest extends TestCase {
 				)
 			),
 		);
-		$rows  = Reconciliation::net_adjustments( $this->payments(), $items, array( 'report' => null ), 'EUR' );
+		$rows  = Reconciliation::net_adjustments( $this->payments(), $items, array( 'report' => null ), 'EUR' )['rows'];
 		$this->assertSame( array( '0.02' ), array_column( $rows, 'amount' ) );
 		$items[0]['settlement_amount'] = '-15.00';
 		$this->assertIsString( Reconciliation::net_adjustments( $this->payments(), $items, array( 'report' => null ), 'EUR' ) );
@@ -282,9 +287,166 @@ class SettlementReconciliationTest extends TestCase {
 		$items[] = $this->report_line( 'costs', '-0.0045', null, 'Rounding difference' );
 		$this->assertIsString( Reconciliation::net_adjustments( $this->payments(), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR' ) );
 		$items[] = $this->report_line( 'costs', '0.0045', null, 'Rounding difference' );
-		$rows    = Reconciliation::net_adjustments( $this->payments(), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR' );
+		$rows    = Reconciliation::net_adjustments( $this->payments(), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR' )['rows'];
 		$this->assertCount( 1, $rows );
 		$this->assertSame( '0.02', \FairFinance\Services\AllocationPlanner::cents( $rows[0]['amount'] ) );
+	}
+
+	/**
+	 * The #2509 payout: five card and Pay by Bank payments, two refunds of
+	 * earlier payments, and Mollie's report with exact fees, a refund cost
+	 * line and a rounding line, paid out as €121.92.
+	 *
+	 * @param array $extra Extra report lines.
+	 * @return array
+	 */
+	private function mixed_items( array $extra = array() ) {
+		$items = array();
+		foreach ( array( array( 'tr_p1', '25.00' ), array( 'tr_p2', '70.00' ), array( 'tr_p3', '45.00' ), array( 'tr_p4', '25.00' ), array( 'tr_p5', '15.00' ) ) as $payment ) {
+			$items[] = $this->movement( 'payment', $payment[1], array( 'external_id' => $payment[0] ) );
+		}
+		$items[] = $this->movement( 'refund', '-40.00', array( 'identity_key' => 're_r2' ) );
+		$items[] = $this->movement( 'refund', '-12.50', array( 'identity_key' => 're_r1' ) );
+		foreach ( array( array( '25.00', 'creditcard' ), array( '70.00', 'creditcard' ), array( '70.00', 'creditcard' ), array( '15.00', 'paybybank' ) ) as $revenue ) {
+			$items[] = $this->report_line( 'revenue', $revenue[0], $revenue[1] );
+		}
+		$items[] = $this->report_line( 'revenue', '-52.50', 'refund' );
+		$items[] = $this->report_line( 'costs', '1.0625', 'creditcard', 'Cards - Online - Default', 1 );
+		$items[] = $this->report_line( 'costs', '1.34', 'creditcard', 'Cards - Online - Domestic Consumer', 2 );
+		$items[] = $this->report_line( 'costs', '2.28', 'creditcard', 'Cards - Online - European Commercial', 1 );
+		$items[] = $this->report_line( 'costs', '0.385', 'paybybank', 'Pay By Bank', 1 );
+		$items[] = $this->report_line( 'costs', '0.50', 'refund', 'Refunds', 2 );
+		$items[] = $this->report_line( 'costs', '0.0125', null, 'Rounding differences', 2 );
+		return array_merge( $items, $extra );
+	}
+
+	/**
+	 * Whole payments of the #2509 payout with the fees Mollie withheld.
+	 *
+	 * @param string $default_fee Recorded fee of the Default card payment.
+	 * @return array
+	 */
+	private function mixed_payments( $default_fee = '1.07' ) {
+		$rows = array();
+		foreach ( array( array( '25.00', $default_fee ), array( '70.00', '2.28' ), array( '45.00', '0.79' ), array( '25.00', '0.55' ), array( '15.00', '0.39' ) ) as $payment ) {
+			$rows[] = array(
+				'gross'    => $payment[0],
+				'net'      => \FairPaymentsConnector\Settlements\ReportDecimal::subtract( $payment[0], $payment[1] ),
+				'recorded' => true,
+			);
+		}
+		return $rows;
+	}
+
+	/** Recorded fees include the report's rounding, and each refund carries its own fee. */
+	public function test_mixed_payout_keeps_fees_with_transactions() {
+		$items       = $this->mixed_items();
+		$explanation = Reconciliation::explain( $items, 'EUR' );
+		$this->assertSame( array(), $explanation['issues'] );
+		$this->assertTrue( \FairPaymentsConnector\Settlements\ReportDecimal::equals( '121.92', $explanation['net'] ) );
+		$result = Reconciliation::net_adjustments( $this->mixed_payments(), $items, $explanation, 'EUR', array( 're_r2', 're_r1' ) );
+		$this->assertIsArray( $result );
+		$this->assertSame( array(), $result['rows'] );
+		$this->assertTrue( $result['rounding'] );
+		$this->assertNull( $result['refund_note'] );
+		$this->assertSame(
+			array(
+				're_r2' => '-0.25',
+				're_r1' => '-0.25',
+			),
+			$result['refund_fees']
+		);
+		// Net payments plus refunds with their fees equal the payout, with no rounding row.
+		$this->assertSame( '121.92', \FairPaymentsConnector\Settlements\ReportDecimal::sum( array( '23.93', '67.72', '44.21', '24.45', '14.61', '-40.25', '-12.75' ) ) );
+	}
+
+	/** Fees that agree with neither the fee lines nor fee lines plus rounding are explained. */
+	public function test_mixed_payout_with_inconsistent_fees_falls_back() {
+		$items  = $this->mixed_items();
+		$reason = Reconciliation::net_adjustments( $this->mixed_payments( '1.09' ), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR', array( 're_r2', 're_r1' ) );
+		$this->assertIsString( $reason );
+		$this->assertStringContainsString( '5.1', $reason );
+		$this->assertStringContainsString( '5.0675', $reason );
+	}
+
+	/** The CSV export alone has one withheld line, so its fees are explained, not attributed. */
+	public function test_csv_withheld_line_alone_falls_back() {
+		$items       = array_values(
+			array_filter(
+				$this->mixed_items(),
+				static function ( $item ) {
+					return empty( $item['report'] );
+				}
+			)
+		);
+		$items[]     = $this->movement( 'fee', '-5.58', array( 'description' => 'Withheld fees' ) );
+		$explanation = Reconciliation::explain( $items, 'EUR' );
+		$this->assertSame( '121.92', $explanation['net'] );
+		$reason = Reconciliation::net_adjustments( $this->mixed_payments(), $items, $explanation, 'EUR', array( 're_r2', 're_r1' ) );
+		$this->assertIsString( $reason );
+		$this->assertStringContainsString( '5.08', $reason );
+		$this->assertStringContainsString( '5.58', $reason );
+	}
+
+	/** Two rounding sets that fit equally well are ambiguous, never guessed. */
+	public function test_ambiguous_rounding_falls_back() {
+		$items = $this->mixed_items();
+		array_pop( $items );
+		$items[] = $this->report_line( 'costs', '0.0125', null, 'Rounding differences', 2 );
+		$items[] = $this->report_line( 'costs', '0.0125', null, 'Rounding differences', 2 );
+		$items[] = $this->report_line( 'costs', '-0.0125', null, 'Rounding differences', 2 );
+		$this->assertIsString( Reconciliation::net_adjustments( $this->mixed_payments(), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR', array( 're_r2', 're_r1' ) ) );
+	}
+
+	/** A difference of a cent or more per payment is not rounding. */
+	public function test_large_difference_is_not_rounding() {
+		$items   = $this->compensated_items();
+		$items[] = $this->report_line( 'costs', '0.02', null, 'Something else' );
+		// Recorded 15.37 against 15.35 listed: two cents across two payments.
+		$this->assertIsString( Reconciliation::net_adjustments( $this->payments( array( '10.00', '5.37' ) ), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR' ) );
+	}
+
+	/** Rounding joins the payments while a compensation keeps its own row. */
+	public function test_rounding_and_compensation() {
+		$items   = $this->compensated_items();
+		$items[] = $this->report_line( 'costs', '0.01', null, 'Rounding differences', 1 );
+		// Recorded 15.36 equals the 15.35 fee line plus the 0.01 rounding line.
+		$result = Reconciliation::net_adjustments( $this->payments( array( '10.00', '5.36' ) ), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR' );
+		$this->assertIsArray( $result );
+		$this->assertTrue( $result['rounding'] );
+		$this->assertSame( array( '0.02' ), array_column( $result['rows'], 'amount' ) );
+	}
+
+	/** Refund fees that cannot be shared flat stay one settlement cost, with the reason. */
+	public function test_refund_fee_count_mismatch_keeps_settlement_row() {
+		$items  = $this->mixed_items();
+		$result = Reconciliation::net_adjustments( $this->mixed_payments(), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR', array( 're_r2' ) );
+		$this->assertIsArray( $result );
+		$this->assertSame( array(), $result['refund_fees'] );
+		$this->assertNotNull( $result['refund_note'] );
+		$this->assertSame( array( '-0.50' ), array_column( $result['rows'], 'amount' ) );
+	}
+
+	/** Unequal or fractional per-refund shares are never prorated. */
+	public function test_unequal_refund_fee_lines_are_not_shared() {
+		$items = $this->mixed_items();
+		foreach ( $items as $index => $item ) {
+			if ( ! empty( $item['report'] ) && 'refund' === $item['report']['method'] && 'costs' === $item['report']['group'] ) {
+				unset( $items[ $index ] );
+			}
+		}
+		$items   = array_values( $items );
+		$items[] = $this->report_line( 'costs', '0.25', 'refund', 'Refunds', 1 );
+		$items[] = $this->report_line( 'costs', '0.30', 'refund', 'Refunds', 1 );
+		$result  = Reconciliation::net_adjustments( $this->mixed_payments(), $items, Reconciliation::explain( $items, 'EUR' ), 'EUR', array( 're_r2', 're_r1' ) );
+		$this->assertIsArray( $result );
+		$this->assertSame( array(), $result['refund_fees'] );
+		$this->assertSame( array( '-0.25', '-0.30' ), array_column( $result['rows'], 'amount' ) );
+		$odd    = $this->mixed_items();
+		$odd[]  = $this->report_line( 'costs', '0.01', 'refund', 'Refunds', 2 );
+		$result = Reconciliation::net_adjustments( $this->mixed_payments(), $odd, Reconciliation::explain( $odd, 'EUR' ), 'EUR', array( 're_r2', 're_r1' ) );
+		$this->assertIsArray( $result );
+		$this->assertSame( array(), $result['refund_fees'] );
 	}
 
 	/**

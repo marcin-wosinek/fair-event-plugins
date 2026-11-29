@@ -160,7 +160,8 @@ class AllocationPlanner {
 	 * Each row is `amount` (exact decimal string), `description`, optional
 	 * `transaction` (row array) and `transaction_id`, `movement_key`, and
 	 * `kind` ('transaction' or 'settlement' for settlement-level fees and
-	 * adjustments that belong to no payment).
+	 * adjustments that belong to no payment), and an optional `fee` already
+	 * included in `amount`.
 	 *
 	 * @param array  $entry Bank entry row.
 	 * @param array  $children Existing children of the entry.
@@ -201,7 +202,11 @@ class AllocationPlanner {
 				'event_date_id'  => $link['event_date_id'],
 				'budget_id'      => $transaction ? $this->budget( $transaction, $link ) : null,
 			);
-			$values[]    = $value;
+			if ( isset( $row['fee'] ) ) {
+				// A provider fee already included in the amount, shown for review.
+				$plan[ count( $plan ) - 1 ]['fee'] = $row['fee'];
+			}
+			$values[] = $value;
 		}
 		if ( ! $plan ) {
 			return self::outcome( self::UNSUPPORTED, __( 'There is no supported evidence to allocate.', 'fair-finance' ) );
