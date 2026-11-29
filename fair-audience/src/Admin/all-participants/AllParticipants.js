@@ -22,6 +22,7 @@ import ParticipantEditModal from '../components/ParticipantEditModal.js';
 import DeleteParticipantsModal from '../components/DeleteParticipantsModal.js';
 import EmailSendResultNotice from '../components/EmailSendResultNotice.js';
 import AudienceMigrationMenu from './AudienceMigrationMenu.js';
+import { parseListLocation, replaceListLocation } from './listLocation.js';
 
 const DEFAULT_VIEW = {
 	type: 'table',
@@ -55,7 +56,13 @@ export default function AllParticipants() {
 	const [ totalPages, setTotalPages ] = useState( 0 );
 	const [ isLoading, setIsLoading ] = useState( true );
 	const [ stats, setStats ] = useState( null );
-	const [ view, setView ] = useState( DEFAULT_VIEW );
+	// Search and filters come from the list URL, so Back from a participant,
+	// a reload or a direct link shows the same list; the rest of the view
+	// starts from the defaults.
+	const [ view, setView ] = useState( () => ( {
+		...DEFAULT_VIEW,
+		...parseListLocation( window.location.search ),
+	} ) );
 	const [ selection, setSelection ] = useState( [] );
 	const [ isModalOpen, setIsModalOpen ] = useState( false );
 	const [ editingParticipant, setEditingParticipant ] = useState( null );
@@ -398,6 +405,13 @@ export default function AllParticipants() {
 	useEffect( () => {
 		refresh();
 	}, [ refresh ] );
+
+	// Keep the list URL in step with the search and filters, from the
+	// filter menu and the tiles alike, without adding history entries.
+	const { search: viewSearch, filters: viewFilters } = view;
+	useEffect( () => {
+		replaceListLocation( { search: viewSearch, filters: viewFilters } );
+	}, [ viewSearch, viewFilters ] );
 
 	const openAddModal = () => {
 		setEditingParticipant( null );
