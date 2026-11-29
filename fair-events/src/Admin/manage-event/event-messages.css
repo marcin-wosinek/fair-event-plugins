@@ -1,0 +1,25 @@
+/* Booking message editor (#2500): the label row keeps the size toggle next
+   to "Message" and wraps on narrow screens. */
+.fair-events-booking-message__editor-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+/* Keep the classic editor, its mode tabs and toolbar inside the card. */
+.fair-events-booking-message__editor .wp-editor-wrap,
+.fair-events-booking-message__editor textarea {
+	box-sizing: border-box;
+	max-width: 100%;
+}
+
+/* Expanded size, bounded by the viewport. `!important` wins over the inline
+   heights TinyMCE and the Visual/Code switch write, so the size holds across
+   mode switches; removing the class restores those original heights. */
+.fair-events-booking-message__editor.is-expanded textarea,
+.fair-events-booking-message__editor.is-expanded .mce-edit-area iframe {
+	height: 70vh !important;
+}

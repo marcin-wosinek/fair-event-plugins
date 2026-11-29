@@ -4,7 +4,8 @@
  * Tests for the Messages tab of Manage Event (#2126): loading and saving the
  * booking confirmation message, clearing it, a failed save that keeps the
  * edit, the unsaved-change report and draft kept across a tab switch, the
- * classic editor with link editing, series dates and link-only events.
+ * classic editor with link editing, expanding the editor (#2500), series
+ * dates and link-only events.
  */
 import '@testing-library/jest-dom';
 import { act, render, screen, fireEvent } from '@testing-library/react';
@@ -266,6 +267,60 @@ test( 'saves Code-view edits that fired no event', async () => {
 		} )
 	);
 	expect( await editor() ).toHaveValue( '<p>From <strong>Code</strong></p>' );
+} );
+
+test( 'expands and restores the plain editor without touching the draft', async () => {
+	apiFetch
+		.mockResolvedValueOnce( {
+			message: '<p>Saved</p>',
+			series_event_date_id: null,
+		} )
+		.mockResolvedValueOnce( {
+			message: '<p>Edited</p>',
+			series_event_date_id: null,
+		} );
+	const setTabDirty = jest.fn();
+
+	renderTab( { setTabDirty } );
+	await type( '<p>Edited</p>' );
+	expect( setTabDirty ).toHaveBeenLastCalledWith( 'messages', true );
+	const field = await editor();
+	const wrapper = field.closest( '.fair-events-booking-message__editor' );
+	expect( wrapper ).not.toHaveClass( 'is-expanded' );
+
+	await act( async () => {
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Expand editor' } )
+		);
+	} );
+	expect( wrapper ).toHaveClass( 'is-expanded' );
+	expect(
+		screen.getByRole( 'button', { name: 'Restore editor size' } )
+	).toHaveAttribute( 'aria-controls', 'fair-events-booking-message-7' );
+	expect( await editor() ).toBe( field );
+	expect( field ).toHaveValue( '<p>Edited</p>' );
+	expect( setTabDirty ).toHaveBeenLastCalledWith( 'messages', true );
+
+	// Saving keeps the expanded size.
+	await clickSave();
+	expect( apiFetch ).toHaveBeenLastCalledWith(
+		expect.objectContaining( { data: { message: '<p>Edited</p>' } } )
+	);
+	await noticeText(
+		'Message saved. It will be added to confirmation emails for new bookings.'
+	);
+	expect( wrapper ).toHaveClass( 'is-expanded' );
+
+	await act( async () => {
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Restore editor size' } )
+		);
+	} );
+	expect( wrapper ).not.toHaveClass( 'is-expanded' );
+	expect(
+		screen.getByRole( 'button', { name: 'Expand editor' } )
+	).toBeInTheDocument();
+	expect( field ).toHaveValue( '<p>Edited</p>' );
 } );
 
 test( 'a series date shows the series message read-only with a link to the series', async () => {
