@@ -349,6 +349,7 @@ test.describe( 'PublicMarketingAssetsController', () => {
 			'label',
 			'members',
 			'text',
+			'text_format',
 		] );
 		expect( first.text ).toBe( EXACT_TEXT );
 		expect( Object.keys( first.image ).sort() ).toEqual( [
