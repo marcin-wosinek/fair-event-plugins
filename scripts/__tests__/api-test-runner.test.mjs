@@ -122,7 +122,9 @@ test('owned success prepares, starts, waits, tests all workspaces, and stops', a
 			'npm run composer:install:prod',
 			'npx wp-env start',
 			'npx wp-env run tests-cli wp rewrite structure /%postname%/ --hard',
+			'npx wp-env run tests-cli wp core update-db',
 			'npx wp-env run tests-cli wp core is-installed',
+			'npx wp-env run tests-cli wp core version',
 			'npm run test:api --workspace=fair-events',
 			'npx wp-env stop',
 		]
@@ -259,6 +261,7 @@ test('reuse skips status, build, startup, and teardown', async () => {
 		executor.calls.map((call) => call.args.join(' ')),
 		[
 			'wp-env run tests-cli wp core is-installed',
+			'wp-env run tests-cli wp core version',
 			'run test:api --workspace=fair-events',
 		]
 	);
@@ -467,7 +470,9 @@ test('prepared API run checks outputs instead of building, and still owns the en
 		'npx wp-env status --json',
 		'npx wp-env start',
 		'npx wp-env run tests-cli wp rewrite structure /%postname%/ --hard',
+		'npx wp-env run tests-cli wp core update-db',
 		'npx wp-env run tests-cli wp core is-installed',
+		'npx wp-env run tests-cli wp core version',
 		'npm run test:api --workspace=fair-events',
 		'npx wp-env stop',
 	]);
@@ -483,7 +488,9 @@ test('prepared E2E run skips build and install and cleans up', async () => {
 		'npx wp-env status --json',
 		'npx wp-env start',
 		'npx wp-env run tests-cli wp rewrite structure /%postname%/ --hard',
+		'npx wp-env run tests-cli wp core update-db',
 		'npx wp-env run tests-cli wp core is-installed',
+		'npx wp-env run tests-cli wp core version',
 		'npm run test:e2e -- e2e/smoke.spec.js',
 		'npx wp-env stop',
 	]);
@@ -532,7 +539,9 @@ test('prepared run cleans up after failed startup, provisioning and tests', asyn
 			'npx wp-env run tests-cli wp rewrite structure /%postname%/ --hard',
 			21,
 		],
+		['npx wp-env run tests-cli wp core update-db', 22],
 		['npx wp-env run tests-cli wp core is-installed', 17],
+		['npx wp-env run tests-cli wp core version', 24],
 		['npm run test:api --workspace=fair-events', 23],
 	]) {
 		const executor = createExecutor({
@@ -888,7 +897,7 @@ test('phase timings are recorded for preparation, each workspace and cleanup', a
 			['Build', 1.5],
 			['Composer install', 1.5],
 			['wp-env start', 1.5],
-			['WordPress readiness', 3],
+			['WordPress readiness', 6],
 			['API tests: fair-events', 1.5],
 			['API tests: fair-audience', 1.5],
 			['wp-env stop', 1.5],

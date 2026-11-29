@@ -54,7 +54,7 @@ jobs:
                     git fetch --no-tags --depth=1 origin "$BRANCH"
                     core=$(git show FETCH_HEAD:.wp-env.json | jq -r '.core // empty' || true)
                     # Branch content is data: keep it to one safe line.
-                    [[ "$core" =~ ^[A-Za-z0-9/#._-]*$ ]] || core=invalid
+                    [[ "$core" =~ ^[A-Za-z0-9/#._:-]*$ ]] || core=invalid
                   fi
                   {
                     echo "number=$number"

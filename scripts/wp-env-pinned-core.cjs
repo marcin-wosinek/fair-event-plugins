@@ -20,9 +20,13 @@
  * - scripts/wp-env-image-adapter.cjs `createBuildPlan()` calls
  *   `installPinnedCore()` in-process before it loads wp-env's config module.
  *
- * Only an exact `WordPress/WordPress#<version>` root `core` counts, resolved
- * the way wp-env does: WP_ENV_CORE, then .wp-env.override.json, then
- * .wp-env.json. Without one, wp-env keeps its own lookup. `canAccessWPORG()`
+ * Only an exact pin counts: a `WordPress/WordPress#<version>` tag, or an
+ * official release-candidate archive such as
+ * `https://wordpress.org/wordpress-7.2-RC3.zip` (#2504), which has no Git tag.
+ * The root `core` is resolved the way wp-env does: WP_ENV_CORE, then
+ * .wp-env.override.json, then .wp-env.json. Without an exact pin, wp-env
+ * keeps its own lookup. For an archive pin the returned version only fills
+ * wp-env's discarded default; the archive itself is what gets installed. `canAccessWPORG()`
  * stays as it is: `wp-env start` uses it to decide whether to reconfigure.
  *
  * A wp-env upgrade that changes these modules fails with
@@ -37,6 +41,8 @@ const { locateWpEnv, UnsupportedWpEnvError } = require('./wp-env-locate.cjs');
 
 const ADAPTER = 'pinned-core shim (scripts/wp-env-pinned-core.cjs)';
 const EXACT_PIN = /^WordPress\/WordPress#(\d+\.\d+(?:\.\d+)?)$/;
+const RC_ARCHIVE_PIN =
+	/^https:\/\/wordpress\.org\/wordpress-(\d+\.\d+(?:\.\d+)?-RC\d+)\.zip$/;
 const PATCHED = Symbol.for('fair-event-plugins.wp-env-pinned-core');
 
 function readCore(file) {
@@ -72,7 +78,10 @@ function resolvePinnedVersion(root, env = process.env) {
 				? override
 				: readCore(path.join(root, '.wp-env.json'));
 	}
-	const match = typeof core === 'string' ? core.match(EXACT_PIN) : null;
+	if (typeof core !== 'string') {
+		return null;
+	}
+	const match = core.match(EXACT_PIN) ?? core.match(RC_ARCHIVE_PIN);
 	return match ? match[1] : null;
 }
 
@@ -168,6 +177,7 @@ function withPinnedCoreNodeOptions(nodeOptions) {
 
 module.exports = {
 	EXACT_PIN,
+	RC_ARCHIVE_PIN,
 	SHIM_PATH: __filename,
 	install,
 	installPinnedCore,
