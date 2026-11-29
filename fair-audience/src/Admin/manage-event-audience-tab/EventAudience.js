@@ -42,36 +42,23 @@ import {
 	buildTicketsCsv,
 	downloadCsvFile,
 } from './ticketSearch.js';
-
-const LABEL_ORDER = { collaborator: 0, signed_up: 1, interested: 2 };
+import {
+	activityTotalsFor,
+	copyListAvailability,
+	copyLists,
+	hasTickets,
+	holdsOption,
+	isStalePendingPayment,
+	parsePaymentExpiresAt,
+	participantScopeIds,
+	participantScopeNames,
+	sortParticipants,
+} from './copyLists.js';
 
 const LABEL_DISPLAY = {
 	collaborator: __( 'Collaborator', 'fair-audience' ),
 	signed_up: __( 'Signed up', 'fair-audience' ),
 	interested: __( 'Interested', 'fair-audience' ),
-};
-
-// payment_expires_at is stored as UTC via PHP gmdate() in the form
-// "YYYY-MM-DD HH:MM:SS" (no timezone suffix). new Date() parses that shape as
-// *local* time on most engines, which on non-UTC servers shifts the expiry by
-// the local offset and falsely flags in-progress holds as expired. Normalize
-// to ISO-8601 with a trailing "Z" so it is interpreted as UTC.
-const parsePaymentExpiresAt = ( iso ) => {
-	if ( ! iso ) return NaN;
-	const normalized =
-		typeof iso === 'string' && ! /[zZ]|[+-]\d{2}:?\d{2}$/.test( iso )
-			? iso.replace( ' ', 'T' ) + 'Z'
-			: iso;
-	return new Date( normalized ).getTime();
-};
-
-// A pending_payment row is "stale" once its hold has lapsed: capacity counters
-// stop including it (matching the registration block) and the row needs admin
-// triage — confirm (cash payment etc.) or cancel.
-const isStalePendingPayment = ( p ) => {
-	if ( ! p || p.label !== 'pending_payment' ) return false;
-	if ( ! p.payment_expires_at ) return true;
-	return parsePaymentExpiresAt( p.payment_expires_at ) <= Date.now();
 };
 
 // Whether an unfinished purchase can still be paid: its hold runs, and the
@@ -93,30 +80,6 @@ const roleLabel = ( p ) => {
 	}
 	return LABEL_DISPLAY[ p.label ] || p.label;
 };
-
-// Whether a participant currently occupies a seat for capacity purposes.
-// Mirrors EventParticipantRepository::count_signups_for_ticket_option in PHP.
-const occupiesSeat = ( p ) => {
-	if ( ! p ) return false;
-	if ( p.label === 'signed_up' ) return true;
-	if ( p.label === 'pending_payment' ) return ! isStalePendingPayment( p );
-	return false;
-};
-
-// Whether a participant's activities and check-in live on individual
-// tickets. Participants without tickets (signups made through fair-audience's
-// own form, or history not tied to a ticket) keep them at participant level.
-const hasTickets = ( p ) => Array.isArray( p.tickets ) && p.tickets.length > 0;
-
-// Participant-level activities only: never the ones stored on tickets.
-const participantScopeIds = ( p ) =>
-	Array.isArray( p.participant_ticket_option_ids )
-		? p.participant_ticket_option_ids
-		: p.ticket_option_ids || [];
-const participantScopeNames = ( p ) =>
-	Array.isArray( p.participant_ticket_option_names )
-		? p.participant_ticket_option_names
-		: p.ticket_option_names || [];
 
 // Rebuild a participant's combined activity lists after one of their
 // tickets or their participant-level activities changed.
@@ -183,9 +146,6 @@ const occurrenceStart = ( occurrence ) => {
 		? `${ occurrence.start_date } ${ occurrence.start_time }`
 		: occurrence.start_date;
 };
-
-const holdsOption = ( ids, names, opt ) =>
-	( ids || [] ).includes( opt.id ) || ( names || [] ).includes( opt.name );
 
 const withTicket = ( p, updatedTicket ) =>
 	withActivities(
@@ -379,46 +339,10 @@ export default function EventAudience( {
 	// Single ordering shared by the Audience table, the printable list, and the
 	// email-consent modal, so all three walk participants in the same relative
 	// order — each view then applies only its own membership filter on top.
-	const sortedParticipants = useMemo( () => {
-		return [ ...participants ].sort( ( a, b ) => {
-			let cmp = 0;
-			if ( sortBy === 'role' ) {
-				cmp =
-					( LABEL_ORDER[ a.label ] ?? 3 ) -
-					( LABEL_ORDER[ b.label ] ?? 3 );
-				if ( cmp === 0 ) {
-					cmp = ( a.participant_name || '' ).localeCompare(
-						b.participant_name || ''
-					);
-				}
-			} else if ( sortBy === 'ticket_type' ) {
-				const ttA = a.ticket_type_name || '';
-				const ttB = b.ticket_type_name || '';
-				if ( ttA === '' && ttB !== '' ) {
-					cmp = 1; // empty values sort to the end
-				} else if ( ttA !== '' && ttB === '' ) {
-					cmp = -1;
-				} else {
-					cmp = ttA.localeCompare( ttB );
-				}
-				if ( cmp === 0 ) {
-					cmp = ( a.participant_name || '' ).localeCompare(
-						b.participant_name || ''
-					);
-				}
-			} else {
-				cmp = ( a.participant_name || '' ).localeCompare(
-					b.participant_name || ''
-				);
-				if ( cmp === 0 ) {
-					cmp =
-						( LABEL_ORDER[ a.label ] ?? 3 ) -
-						( LABEL_ORDER[ b.label ] ?? 3 );
-				}
-			}
-			return sortOrder === 'desc' ? -cmp : cmp;
-		} );
-	}, [ participants, sortBy, sortOrder ] );
+	const sortedParticipants = useMemo(
+		() => sortParticipants( participants, sortBy, sortOrder ),
+		[ participants, sortBy, sortOrder ]
+	);
 
 	const filteredParticipants = useMemo( () => {
 		let list = sortedParticipants;
@@ -450,12 +374,12 @@ export default function EventAudience( {
 		[ filteredParticipants ]
 	);
 
-	// The Participant copy list is a roster of confirmed registrations, so it
-	// excludes Interested and Collaborator rows under the same search/role
-	// filters as the rest of the tab.
-	const signedUpParticipants = useMemo(
-		() => filteredParticipants.filter( ( p ) => p.label === 'signed_up' ),
-		[ filteredParticipants ]
+	// Which copy lists the toolbar offers for the shown participants. The
+	// Participant list is a roster of confirmed registrations, so it needs a
+	// signed-up participant under the same search/role filters.
+	const copyAvailability = useMemo(
+		() => copyListAvailability( filteredParticipants, ticketOptions ),
+		[ filteredParticipants, ticketOptions ]
 	);
 
 	const printNumberByParticipantId = useMemo( () => {
@@ -483,48 +407,11 @@ export default function EventAudience( {
 		return c;
 	}, [ participants ] );
 
-	// Activity totals for the shown participants. Each ticket counts on its
-	// own, so a purchaser whose two tickets include an activity adds two.
-	// Participant-level activities (signups without tickets, and history not
-	// attributed to a ticket) are totalled separately, never as tickets.
-	const activityTotals = useMemo( () => {
-		const byTicket = {};
-		const byParticipant = {};
-		ticketOptions.forEach( ( opt ) => {
-			byTicket[ opt.id ] = 0;
-			byParticipant[ opt.id ] = 0;
-			filteredParticipants.forEach( ( p ) => {
-				if ( ! occupiesSeat( p ) ) return;
-				( p.tickets || [] ).forEach( ( t ) => {
-					if (
-						holdsOption( t.activity_ids, t.activity_names, opt )
-					) {
-						byTicket[ opt.id ]++;
-					}
-				} );
-				if (
-					holdsOption(
-						participantScopeIds( p ),
-						participantScopeNames( p ),
-						opt
-					)
-				) {
-					byParticipant[ opt.id ]++;
-				}
-			} );
-		} );
-		const hasParticipantLevel = Object.values( byParticipant ).some(
-			( n ) => n > 0
-		);
-		return {
-			byTicket,
-			byParticipant,
-			showTickets:
-				! hasParticipantLevel ||
-				filteredParticipants.some( hasTickets ),
-			showParticipantLevel: hasParticipantLevel,
-		};
-	}, [ ticketOptions, filteredParticipants ] );
+	// Activity totals for the shown participants.
+	const activityTotals = useMemo(
+		() => activityTotalsFor( ticketOptions, filteredParticipants ),
+		[ ticketOptions, filteredParticipants ]
+	);
 
 	const audienceParticipantIds = useMemo(
 		() => participants.map( ( p ) => p.participant_id ),
@@ -1382,98 +1269,6 @@ export default function EventAudience( {
 		}
 	};
 
-	const participantHasOption = ( p, opt ) => {
-		const ids = p.ticket_option_ids || [];
-		const names = p.ticket_option_names || [];
-		return ids.includes( opt.id ) || names.includes( opt.name );
-	};
-
-	const buildCopyByTicketType = () => {
-		const groups = new Map();
-		filteredParticipants.forEach( ( p ) => {
-			const key =
-				p.ticket_type_name || __( 'No ticket type', 'fair-audience' );
-			if ( ! groups.has( key ) ) groups.set( key, [] );
-			groups.get( key ).push( p.participant_name || '—' );
-		} );
-		const sortedKeys = Array.from( groups.keys() ).sort( ( a, b ) =>
-			a.localeCompare( b )
-		);
-		return sortedKeys
-			.map( ( key ) => {
-				const names = groups
-					.get( key )
-					.sort( ( a, b ) => a.localeCompare( b ) );
-				return `*${ key }* (${ names.length })\n${ names
-					.map( ( n ) => `- ${ n }` )
-					.join( '\n' ) }`;
-			} )
-			.join( '\n\n' );
-	};
-
-	const buildCopyByActivity = () => {
-		if ( ticketOptions.length === 0 ) return '';
-		return ticketOptions
-			.map( ( opt ) => {
-				const names = filteredParticipants
-					.filter(
-						( p ) =>
-							( p.label === 'signed_up' ||
-								p.label === 'collaborator' ) &&
-							participantHasOption( p, opt )
-					)
-					.map( ( p ) => p.participant_name || '—' )
-					.sort( ( a, b ) => a.localeCompare( b ) );
-				const tickets = activityTotals.byTicket[ opt.id ] || 0;
-				const heading = sprintf(
-					/* translators: 1: activity name, 2: number of tickets */
-					_n(
-						'*%1$s* (%2$d ticket)',
-						'*%1$s* (%2$d tickets)',
-						tickets,
-						'fair-audience'
-					),
-					opt.name,
-					tickets
-				);
-				return `${ heading }\n${
-					names.length > 0
-						? names.map( ( n ) => `- ${ n }` ).join( '\n' )
-						: `- ${ __( '(none)', 'fair-audience' ) }`
-				}`;
-			} )
-			.join( '\n\n' );
-	};
-
-	const buildActivitySummary = () => {
-		if ( ticketOptions.length === 0 ) return '';
-		return ticketOptions
-			.map( ( opt ) => {
-				const count = activityTotals.byTicket[ opt.id ] || 0;
-				return `- ${ opt.short_name || opt.name }: ${ count }`;
-			} )
-			.join( '\n' );
-	};
-
-	const buildCopyByParticipant = () => {
-		const sorted = [ ...signedUpParticipants ].sort( ( a, b ) =>
-			( a.participant_name || '' ).localeCompare(
-				b.participant_name || ''
-			)
-		);
-		return sorted
-			.map( ( p ) => {
-				const lines = [ `*${ p.participant_name || '—' }*` ];
-				if ( p.ticket_type_name ) lines.push( p.ticket_type_name );
-				const activities = ticketOptions
-					.filter( ( opt ) => participantHasOption( p, opt ) )
-					.map( ( opt ) => `- ${ opt.name }` );
-				if ( activities.length > 0 ) lines.push( ...activities );
-				return lines.join( '\n' );
-			} )
-			.join( '\n\n' );
-	};
-
 	const formatExpiredAgo = ( iso ) => {
 		if ( ! iso ) return __( 'no expiry set', 'fair-audience' );
 		const ts = parsePaymentExpiresAt( iso );
@@ -2212,72 +2007,24 @@ export default function EventAudience( {
 							>
 								{ __( 'Copy lists:', 'fair-audience' ) }
 							</span>
-							<Button
-								variant="secondary"
-								onClick={ () =>
-									copyToClipboard(
-										buildCopyByTicketType(),
-										__(
-											'Copied list by ticket type',
-											'fair-audience'
+							{ copyLists().map( ( list ) => (
+								<Button
+									key={ list.key }
+									variant="secondary"
+									onClick={ () =>
+										copyToClipboard(
+											list.build(
+												filteredParticipants,
+												ticketOptions
+											),
+											list.success
 										)
-									)
-								}
-								disabled={ filteredParticipants.length === 0 }
-							>
-								{ __( 'Ticket type', 'fair-audience' ) }
-							</Button>
-							<Button
-								variant="secondary"
-								onClick={ () =>
-									copyToClipboard(
-										buildCopyByActivity(),
-										__(
-											'Copied list by activity',
-											'fair-audience'
-										)
-									)
-								}
-								disabled={
-									filteredParticipants.length === 0 ||
-									ticketOptions.length === 0
-								}
-							>
-								{ __( 'Activity', 'fair-audience' ) }
-							</Button>
-							<Button
-								variant="secondary"
-								onClick={ () =>
-									copyToClipboard(
-										buildActivitySummary(),
-										__(
-											'Copied activity summary',
-											'fair-audience'
-										)
-									)
-								}
-								disabled={
-									filteredParticipants.length === 0 ||
-									ticketOptions.length === 0
-								}
-							>
-								{ __( 'Activity summary', 'fair-audience' ) }
-							</Button>
-							<Button
-								variant="secondary"
-								onClick={ () =>
-									copyToClipboard(
-										buildCopyByParticipant(),
-										__(
-											'Copied list by participant',
-											'fair-audience'
-										)
-									)
-								}
-								disabled={ signedUpParticipants.length === 0 }
-							>
-								{ __( 'Participant', 'fair-audience' ) }
-							</Button>
+									}
+									disabled={ ! copyAvailability[ list.key ] }
+								>
+									{ list.label }
+								</Button>
+							) ) }
 						</HStack>
 						{ loadingParticipants ? (
 							<Spinner />

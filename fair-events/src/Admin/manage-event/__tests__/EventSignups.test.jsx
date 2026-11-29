@@ -25,7 +25,8 @@
  *     (#1934).
  *   - "Print list" prints the complete, unfiltered List in its own window
  *     (#1842).
- *   - "Summary" copies ticket counts of the complete List (#1839).
+ *   - "Summary" opens a popup whose options copy ticket counts of the
+ *     complete List (#1839) and the lists other plugins add (#2526).
  */
 import '@testing-library/jest-dom';
 import {
@@ -38,6 +39,7 @@ import {
 	cleanup,
 } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
+import { addFilter, removeFilter } from '@wordpress/hooks';
 import EventSignups, { expandTicketRows } from '../EventSignups.js';
 import { splitColumnSections } from '../signup-print.js';
 import { scopeNotes } from '../SignupEditModal.js';
@@ -2717,12 +2719,22 @@ describe( 'EventSignups — Summary (#1839)', () => {
 		delete window.navigator.clipboard;
 	} );
 
-	// Feedback is also spoken through a live region outside the List.
-	const inList = () =>
-		within( document.querySelector( '.fair-events-signups' ) );
+	// Feedback is also spoken through a live region outside the popup.
+	const inDialog = () => within( screen.getByRole( 'dialog' ) );
 
 	const summaryButton = () =>
 		screen.getByRole( 'button', { name: /^Summary/ } );
+
+	const countsOption = () =>
+		inDialog().getByRole( 'button', {
+			name: /^Ticket and add-on counts/,
+		} );
+
+	// Opens the popup and waits for the counts to be copyable.
+	const openSummary = async () => {
+		fireEvent.click( summaryButton() );
+		await waitFor( () => expect( countsOption() ).toBeEnabled() );
+	};
 
 	it( 'copies the counts of every confirmed ticket, whatever the mailing filter shows', async () => {
 		await renderSignups( {
@@ -2735,12 +2747,13 @@ describe( 'EventSignups — Summary (#1839)', () => {
 				name: 'Registration mailing opt-ins only',
 			} )
 		);
-		await waitFor( () => expect( summaryButton() ).toBeEnabled() );
+		await openSummary();
+		expect( writeText ).not.toHaveBeenCalled();
 
-		fireEvent.click( summaryButton() );
+		fireEvent.click( countsOption() );
 
 		expect(
-			await inList().findByText( 'Summary copied to clipboard.' )
+			await inDialog().findByText( 'Summary copied to clipboard.' )
 		).toBeInTheDocument();
 		expect( writeText ).toHaveBeenCalledWith(
 			[
@@ -2775,11 +2788,12 @@ describe( 'EventSignups — Summary (#1839)', () => {
 			ticketOptions: options,
 			ticketTypes,
 		} );
-		await waitFor( () => expect( summaryButton() ).toBeEnabled() );
+		await openSummary();
+		expect( writeText ).not.toHaveBeenCalled();
 
-		fireEvent.click( summaryButton() );
+		fireEvent.click( countsOption() );
 
-		await inList().findByText( 'Summary copied to clipboard.' );
+		await inDialog().findByText( 'Summary copied to clipboard.' );
 		expect( writeText.mock.calls[ 0 ][ 0 ] ).toBe(
 			[
 				'Total tickets: 0',
@@ -2819,17 +2833,18 @@ describe( 'EventSignups — Summary (#1839)', () => {
 			ticketOptions: options,
 			ticketTypes,
 		} );
-		await waitFor( () => expect( summaryButton() ).toBeEnabled() );
+		await openSummary();
+		expect( writeText ).not.toHaveBeenCalled();
 
-		fireEvent.click( summaryButton() );
+		fireEvent.click( countsOption() );
 
 		expect(
-			await inList().findByText(
+			await inDialog().findByText(
 				'Could not copy the summary. Allow this site to use the clipboard and try again.'
 			)
 		).toBeInTheDocument();
 		expect(
-			inList().queryByText( 'Summary copied to clipboard.' )
+			inDialog().queryByText( 'Summary copied to clipboard.' )
 		).not.toBeInTheDocument();
 	} );
 
@@ -2840,12 +2855,13 @@ describe( 'EventSignups — Summary (#1839)', () => {
 			ticketOptions: options,
 			ticketTypes,
 		} );
-		await waitFor( () => expect( summaryButton() ).toBeEnabled() );
+		await openSummary();
+		expect( writeText ).not.toHaveBeenCalled();
 
-		fireEvent.click( summaryButton() );
+		fireEvent.click( countsOption() );
 
 		expect(
-			inList().getByText(
+			await inDialog().findByText(
 				'Could not copy the summary. Allow this site to use the clipboard and try again.'
 			)
 		).toBeInTheDocument();
@@ -2860,12 +2876,15 @@ describe( 'EventSignups — Summary (#1839)', () => {
 			ticketOptions: options,
 			ticketTypes,
 		} );
-		await waitFor( () => expect( summaryButton() ).toBeEnabled() );
+		await openSummary();
+		expect( writeText ).not.toHaveBeenCalled();
 
-		fireEvent.click( summaryButton() );
+		fireEvent.click( countsOption() );
 
 		expect(
-			inList().getByText( /^The summary is unavailable while some older/ )
+			inDialog().getByText(
+				/^The summary is unavailable while some older/
+			)
 		).toBeInTheDocument();
 		expect( writeText ).not.toHaveBeenCalled();
 	} );
@@ -2876,12 +2895,13 @@ describe( 'EventSignups — Summary (#1839)', () => {
 			ticketOptions: options,
 			ticketTypes,
 		} );
-		await waitFor( () => expect( summaryButton() ).toBeEnabled() );
+		await openSummary();
+		expect( writeText ).not.toHaveBeenCalled();
 
-		fireEvent.click( summaryButton() );
+		fireEvent.click( countsOption() );
 
 		expect(
-			inList().getByText(
+			inDialog().getByText(
 				'The summary is unavailable because it could not be determined whether some purchases were test payments.'
 			)
 		).toBeInTheDocument();
@@ -2893,12 +2913,13 @@ describe( 'EventSignups — Summary (#1839)', () => {
 			rows: [ livePurchase ],
 			ticketConfig: new Error( 'Server error' ),
 		} );
-		await waitFor( () => expect( summaryButton() ).toBeEnabled() );
+		await openSummary();
+		expect( writeText ).not.toHaveBeenCalled();
 
-		fireEvent.click( summaryButton() );
+		fireEvent.click( countsOption() );
 
 		expect(
-			inList().getByText(
+			inDialog().getByText(
 				/^The summary is unavailable because the ticket types and add-ons/
 			)
 		).toBeInTheDocument();
@@ -2919,7 +2940,8 @@ describe( 'EventSignups — Summary (#1839)', () => {
 			<EventSignups eventDateId={ 42 } configEventDateId={ 40 } />
 		);
 		await screen.findAllByText( livePurchase.name );
-		expect( summaryButton() ).toHaveAttribute( 'aria-disabled', 'true' );
+		fireEvent.click( summaryButton() );
+		expect( countsOption() ).toHaveAttribute( 'aria-disabled', 'true' );
 
 		rerender(
 			<EventSignups eventDateId={ 42 } configEventDateId={ 41 } />
@@ -2933,18 +2955,108 @@ describe( 'EventSignups — Summary (#1839)', () => {
 			ticket_types: [ { id: 3, name: 'Current type' } ],
 			options,
 		} );
-		await waitFor( () => expect( summaryButton() ).toBeEnabled() );
+		await waitFor( () => expect( countsOption() ).toBeEnabled() );
 		pending[ '/fair-events/v1/event-dates/40/tickets' ]( {
 			ticket_types: [ { id: 3, name: 'Stale type' } ],
 			options,
 		} );
 
-		fireEvent.click( summaryButton() );
+		fireEvent.click( countsOption() );
 
-		await inList().findByText( 'Summary copied to clipboard.' );
+		await inDialog().findByText( 'Summary copied to clipboard.' );
 		expect( writeText.mock.calls[ 0 ][ 0 ] ).toContain(
 			'- Current type: 2'
 		);
+	} );
+
+	it( 'opens the popup without copying, and closes it with Escape', async () => {
+		await renderSignups( {
+			rows: [ livePurchase ],
+			ticketOptions: options,
+			ticketTypes,
+		} );
+		await openSummary();
+
+		expect( writeText ).not.toHaveBeenCalled();
+		fireEvent.keyDown( screen.getByRole( 'dialog' ), { key: 'Escape' } );
+
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
+		);
+		expect( writeText ).not.toHaveBeenCalled();
+		expect( summaryButton() ).toBeInTheDocument();
+	} );
+
+	it( 'copies again after a refused clipboard', async () => {
+		writeText.mockRejectedValueOnce( new Error( 'NotAllowedError' ) );
+		await renderSignups( {
+			rows: [ livePurchase ],
+			ticketOptions: options,
+			ticketTypes,
+		} );
+		await openSummary();
+
+		fireEvent.click( countsOption() );
+		await inDialog().findByText(
+			'Could not copy the summary. Allow this site to use the clipboard and try again.'
+		);
+		fireEvent.click( countsOption() );
+
+		expect(
+			await inDialog().findByText( 'Summary copied to clipboard.' )
+		).toBeInTheDocument();
+		expect(
+			inDialog().queryByText(
+				'Could not copy the summary. Allow this site to use the clipboard and try again.'
+			)
+		).not.toBeInTheDocument();
+		expect( writeText ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'offers the sections other plugins add, for the List’s date', async () => {
+		const copyLists = jest.fn( ( sections, ctx ) => [
+			...sections,
+			{
+				name: 'test',
+				render: () => (
+					<button
+						type="button"
+						onClick={ () =>
+							ctx.copy( 'Extra list', 'Copied extra' )
+						}
+					>
+						{ `Extra for ${ ctx.eventDateId }` }
+					</button>
+				),
+			},
+		] );
+		addFilter(
+			'fairEvents.manageEvent.listSummarySections',
+			'test/extra',
+			copyLists
+		);
+		try {
+			await renderSignups( {
+				rows: [ livePurchase ],
+				ticketOptions: options,
+				ticketTypes,
+			} );
+			await openSummary();
+
+			fireEvent.click(
+				inDialog().getByRole( 'button', { name: 'Extra for 42' } )
+			);
+
+			expect(
+				await inDialog().findByText( 'Copied extra' )
+			).toBeInTheDocument();
+			expect( writeText ).toHaveBeenCalledWith( 'Extra list' );
+		} finally {
+			removeFilter(
+				'fairEvents.manageEvent.listSummarySections',
+				'test/extra'
+			);
+		}
 	} );
 } );
 

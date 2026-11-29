@@ -589,16 +589,25 @@ test.describe('Print the List of an event date', () => {
 						listRows.filter({ hasText: 'Unsuccessful' })
 					).toHaveCount(0);
 
-					await expect(summary).toBeEnabled();
 					await summary.click();
+					const dialog = page.getByRole('dialog', {
+						name: 'Summary',
+					});
+					await dialog
+						.getByRole('button', {
+							name: 'Ticket and add-on counts',
+						})
+						.click();
 					await expect(
-						list.getByText('Summary copied to clipboard.')
+						dialog.getByText('Summary copied to clipboard.')
 					).toBeVisible();
 					expect(
 						await page.evaluate(() =>
 							window.navigator.clipboard.readText()
 						)
 					).toBe(expectedSummary);
+					await page.keyboard.press('Escape');
+					await expect(dialog).toHaveCount(0);
 				}
 
 				// So does its printout.

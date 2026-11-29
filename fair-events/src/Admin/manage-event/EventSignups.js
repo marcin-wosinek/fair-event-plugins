@@ -27,6 +27,7 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import SignupExportModal from './SignupExportModal.js';
+import SignupSummaryModal from './SignupSummaryModal.js';
 import { sortSignupsByName } from './signup-order.js';
 import { signupFullName } from './signup-name.js';
 import { buildSignupPrintHtml, openPrintWindow } from './signup-print.js';
@@ -864,7 +865,7 @@ export default function EventSignups( {
 	const gateLoading =
 		ticketConfig.status === 'loading' || gateBoundary.status === 'loading';
 	const ticketOptions = ticketConfig.options;
-	const [ summaryFeedback, setSummaryFeedback ] = useState( null );
+	const [ isSummaryOpen, setIsSummaryOpen ] = useState( false );
 	const [ loading, setLoading ] = useState( true );
 	const [ error, setError ] = useState( null );
 	const [ mailingOnly, setMailingOnly ] = useState( false );
@@ -927,7 +928,6 @@ export default function EventSignups( {
 
 	useEffect( () => {
 		setTicketConfig( EMPTY_TICKET_CONFIG );
-		setSummaryFeedback( null );
 		if ( ! configEventDateId ) {
 			return;
 		}
@@ -1111,58 +1111,27 @@ export default function EventSignups( {
 		setConfigAttempt( ( attempt ) => attempt + 1 );
 	};
 
-	// Copies from the click itself: browsers grant clipboard access only
-	// during a user gesture.
-	const handleSummary = () => {
+	// The ticket and add-on counts the Summary popup copies, or why they are
+	// unavailable. Every confirmed ticket counts, whatever the screen filters
+	// show.
+	const buildAggregateSummary = () => {
 		if ( ticketConfig.status !== 'ready' ) {
-			setSummaryFeedback( {
-				status: 'error',
-				message: __(
+			return {
+				error: __(
 					'The summary is unavailable because the ticket types and add-ons of this event could not be loaded. Reload this page and try again.',
 					'fair-events'
 				),
-			} );
-			return;
+			};
 		}
-		// Every confirmed ticket counts, whatever the screen filters show.
 		const summary = buildSignupSummary( {
 			rows: completeRows,
 			ticketTypes: ticketConfig.ticketTypes,
 			options: ticketConfig.options,
 		} );
 		if ( summary.error ) {
-			setSummaryFeedback( {
-				status: 'error',
-				message: signupSummaryErrorMessage( summary.error ),
-			} );
-			return;
+			return { error: signupSummaryErrorMessage( summary.error ) };
 		}
-		const clipboardError = __(
-			'Could not copy the summary. Allow this site to use the clipboard and try again.',
-			'fair-events'
-		);
-		if ( ! window.navigator.clipboard?.writeText ) {
-			setSummaryFeedback( { status: 'error', message: clipboardError } );
-			return;
-		}
-		setSummaryFeedback( null );
-		window.navigator.clipboard
-			.writeText( formatSignupSummary( summary ) )
-			.then( () =>
-				setSummaryFeedback( {
-					status: 'success',
-					message: __(
-						'Summary copied to clipboard.',
-						'fair-events'
-					),
-				} )
-			)
-			.catch( () =>
-				setSummaryFeedback( {
-					status: 'error',
-					message: clipboardError,
-				} )
-			);
+		return { text: formatSignupSummary( summary ) };
 	};
 
 	const renderRegistrationActions = ( signup ) => {
@@ -1412,12 +1381,10 @@ export default function EventSignups( {
 					<FlexItem>
 						<Button
 							variant="secondary"
-							onClick={ handleSummary }
-							isBusy={ ticketConfig.status === 'loading' }
-							disabled={ ticketConfig.status === 'loading' }
-							accessibleWhenDisabled
+							onClick={ () => setIsSummaryOpen( true ) }
+							aria-haspopup="dialog"
 							description={ __(
-								'Copy the number of tickets per ticket type and add-on, without participant details',
+								'Choose a summary of this date to copy to the clipboard',
 								'fair-events'
 							) }
 						>
@@ -1460,14 +1427,6 @@ export default function EventSignups( {
 				</Flex>
 			</CardHeader>
 			<CardBody>
-				{ summaryFeedback && (
-					<Notice
-						status={ summaryFeedback.status }
-						onRemove={ () => setSummaryFeedback( null ) }
-					>
-						{ summaryFeedback.message }
-					</Notice>
-				) }
 				{ printError && (
 					<Notice
 						status="error"
@@ -1757,6 +1716,14 @@ export default function EventSignups( {
 					rows={ visibleRows }
 					ticketOptions={ ticketOptions }
 					onClose={ () => setIsExportModalOpen( false ) }
+				/>
+			) }
+			{ isSummaryOpen && (
+				<SignupSummaryModal
+					eventDateId={ eventDateId }
+					aggregateLoading={ ticketConfig.status === 'loading' }
+					buildAggregate={ buildAggregateSummary }
+					onClose={ () => setIsSummaryOpen( false ) }
 				/>
 			) }
 		</Card>
