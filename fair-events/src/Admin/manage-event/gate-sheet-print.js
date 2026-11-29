@@ -172,7 +172,12 @@ export function buildGateSheetHtml( {
 				] )
 			)
 		: `<p>${ escapeHtml(
-				__( 'No ticket types are configured.', 'fair-events' )
+				pricing.period && pricing.hasTicketTypes
+					? __(
+							'No ticket types are available for this pricing period.',
+							'fair-events'
+						)
+					: __( 'No ticket types are configured.', 'fair-events' )
 			) }</p>`;
 	const extrasTable = pricing.extras.length
 		? referenceTable(

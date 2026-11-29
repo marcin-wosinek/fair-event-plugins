@@ -3284,6 +3284,103 @@ describe( 'EventSignups — Print gate sheet (#2212)', () => {
 		expect( screen.queryByRole( 'dialog' ) ).toBeNull();
 	} );
 
+	describe( 'period availability (#2467)', () => {
+		const availabilityConfig = {
+			...gateConfig,
+			ticket_types: [
+				{ id: 3, name: 'Early bird', disabled: false },
+				{ id: 4, name: 'Full admission', disabled: false },
+				{ id: 5, name: 'A la carta', disabled: false },
+			],
+			prices: [
+				{ ticket_type_id: 3, sale_period_id: 1, price: '10.00' },
+				{ ticket_type_id: 4, sale_period_id: 1, price: '15.00' },
+				{ ticket_type_id: 5, sale_period_id: 2, price: '0.00' },
+			],
+		};
+
+		const ticketRows = ( doc ) =>
+			[
+				...doc
+					.querySelectorAll( 'table.reference' )[ 0 ]
+					.querySelectorAll( 'tbody tr' ),
+			].map( ( row ) =>
+				[ ...row.querySelectorAll( 'td' ) ]
+					.slice( 0, 2 )
+					.map( ( cell ) => cell.textContent )
+			);
+		const warnings = ( doc ) =>
+			[ ...doc.querySelectorAll( '.warning' ) ].map(
+				( node ) => node.textContent
+			);
+
+		it( 'prints only the ticket types enabled for the automatic period, zero without a warning', async () => {
+			await renderGate( { rows: [], ticketConfig: availabilityConfig } );
+			const preview = captureWindow();
+
+			fireEvent.click( gateButton() );
+
+			const doc = preview.doc();
+			expect( ticketRows( doc ) ).toEqual( [
+				[ 'A la carta', '0.00 PLN' ],
+			] );
+			expect( doc.body.textContent ).toContain( '12.00 PLN' );
+			expect( warnings( doc ) ).toEqual( [] );
+		} );
+
+		it( 'prints the ticket types of a manually chosen period', async () => {
+			await renderGate(
+				{ rows: [], ticketConfig: availabilityConfig },
+				{ eventTiming: { start_date: '2035-06-01' } }
+			);
+			const preview = captureWindow();
+			fireEvent.click( gateButton() );
+			const dialog = screen.getByRole( 'dialog' );
+			fireEvent.click(
+				within( dialog ).getByRole( 'radio', { name: /^Advance/ } )
+			);
+			fireEvent.click(
+				within( dialog ).getByRole( 'button', {
+					name: 'Print gate sheet',
+				} )
+			);
+
+			const doc = preview.doc();
+			expect( ticketRows( doc ) ).toEqual( [
+				[ 'Early bird', '10.00 PLN' ],
+				[ 'Full admission', '15.00 PLN' ],
+			] );
+			expect( warnings( doc ) ).toEqual( [
+				'The event start is not within exactly one pricing period. These prices come from the period chosen when printing.',
+			] );
+		} );
+
+		it( 'still warns about a missing price on a printed ticket', async () => {
+			await renderGate( {
+				rows: [],
+				ticketConfig: {
+					...availabilityConfig,
+					prices: [
+						...availabilityConfig.prices,
+						{ ticket_type_id: 4, sale_period_id: 2, price: '' },
+					],
+				},
+			} );
+			const preview = captureWindow();
+
+			fireEvent.click( gateButton() );
+
+			const doc = preview.doc();
+			expect( ticketRows( doc ) ).toEqual( [
+				[ 'Full admission', 'Price not configured' ],
+				[ 'A la carta', '0.00 PLN' ],
+			] );
+			expect( warnings( doc ) ).toEqual( [
+				'Some prices are not configured. Do not treat them as free; check the Prices tab.',
+			] );
+		} );
+	} );
+
 	it( 'keeps the period picker open when the window is blocked', async () => {
 		await renderGate(
 			{ rows: [] },
