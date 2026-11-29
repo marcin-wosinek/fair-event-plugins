@@ -397,17 +397,31 @@ class FinancialEntry {
 
 		if ( ! empty( $filters['tag'] ) ) {
 			if ( 'none' === $filters['tag'] ) {
-				// Untagged standalone entries and allocations. A split parent's
-				// tag is always cleared, so it is excluded: its allocations
-				// carry the tags and are listed (and counted) themselves.
+				// Untagged standalone entries, allocations and transfers. A
+				// split parent's tag is always cleared, so it is excluded: its
+				// allocations carry the tags and are listed (and counted)
+				// themselves. A transfer parent carries its own tag.
 				$where_clauses[] = $wpdb->prepare(
-					'( tag IS NULL AND NOT EXISTS (SELECT 1 FROM %i c WHERE c.parent_entry_id = %i.id) )',
+					"( tag IS NULL AND ( entry_type = 'transfer' OR NOT EXISTS (SELECT 1 FROM %i c WHERE c.parent_entry_id = %i.id) ) )",
 					$table_name,
 					$table_name
 				);
 			} else {
 				$where_clauses[] = 'tag = %s';
 				$where_values[]  = $filters['tag'];
+			}
+
+			// A transfer's legs share its tag. Outside a budget or event view,
+			// which only legs can match, list the transfer once by its parent.
+			$scoped_to_leg = ( ! empty( $filters['budget_id'] ) && 'none' !== $filters['budget_id'] )
+				|| ! empty( $filters['event_url'] )
+				|| ! empty( $filters['event_date_id'] );
+			if ( ! $scoped_to_leg ) {
+				$where_clauses[] = $wpdb->prepare(
+					"NOT EXISTS (SELECT 1 FROM %i p WHERE p.id = %i.parent_entry_id AND p.entry_type = 'transfer')",
+					$table_name,
+					$table_name
+				);
 			}
 		}
 
@@ -1819,11 +1833,17 @@ class FinancialEntry {
 
 		$table_name = self::get_table_name();
 
-		// Exclude parent entries that have children (to avoid double-counting splits).
+		// Exclude parent entries that have children (to avoid double-counting
+		// splits), and every transfer with its legs: moving money between
+		// budgets is neither income nor an expense.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$results = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT tag, entry_type, SUM(amount) as total, COUNT(*) as count FROM %i WHERE id NOT IN (SELECT DISTINCT parent_entry_id FROM %i WHERE parent_entry_id IS NOT NULL) GROUP BY tag, entry_type',
+				"SELECT tag, entry_type, SUM(amount) as total, COUNT(*) as count FROM %i e WHERE e.entry_type <> 'transfer'"
+				. ' AND e.id NOT IN (SELECT DISTINCT parent_entry_id FROM %i WHERE parent_entry_id IS NOT NULL)'
+				. " AND NOT EXISTS (SELECT 1 FROM %i p WHERE p.id = e.parent_entry_id AND p.entry_type = 'transfer')"
+				. ' GROUP BY tag, entry_type',
+				$table_name,
 				$table_name,
 				$table_name
 			)

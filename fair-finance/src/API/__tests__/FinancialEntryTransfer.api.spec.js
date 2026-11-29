@@ -477,8 +477,8 @@ test.describe( 'FinancialEntryController: editing a transfer', () => {
 		const entry = await createDetailedTransfer();
 		const before = legs( entry );
 
-		// The payload of the dialog on a site without Fair Events: no event
-		// fields, and the dialog never sends a tag.
+		// The payload of an older caller on a site without Fair Events: no
+		// event fields and no tag.
 		const updated = await adminRequest(
 			'put',
 			`${ TRANSFER_ROUTE }/${ entry.id }`,
@@ -558,5 +558,276 @@ test.describe( 'FinancialEntryController: editing a transfer', () => {
 				'Scholarship top-up, corrected'
 			);
 		}
+	} );
+} );
+
+test.describe( 'FinancialEntryController: tagging a transfer (#2478)', () => {
+	const ENTRIES_ROUTE = '/wp-json/fair-finance/v1/financial-entries';
+	// A date range no other spec uses keeps the totals and lists isolated.
+	const DATE = '2033-03-15';
+	const RANGE = `date_from=${ DATE }&date_to=${ DATE }`;
+
+	let api;
+	let sourceBudgetId;
+	let targetBudgetId;
+	let stamp;
+	const entryIds = [];
+
+	const adminRequest = async ( method, path, data ) => {
+		const res = await api[ method ]( path, {
+			headers: adminHeaders,
+			data,
+		} );
+		expect( res.ok(), await res.text() ).toBeTruthy();
+		return res.json();
+	};
+
+	const createEntry = async ( data ) => {
+		const entry = await adminRequest( 'post', ENTRIES_ROUTE, {
+			entry_date: DATE,
+			...data,
+		} );
+		entryIds.push( entry.id );
+		return { ...entry, id: Number( entry.id ) };
+	};
+
+	const createTransfer = async ( extra = {} ) => {
+		const entry = await adminRequest( 'post', TRANSFER_ROUTE, {
+			amount: 30,
+			entry_date: DATE,
+			source_budget_id: sourceBudgetId,
+			target_budget_id: targetBudgetId,
+			description: `Tagged transfer ${ stamp }`,
+			...extra,
+		} );
+		entryIds.push( entry.id );
+		return { ...entry, id: Number( entry.id ) };
+	};
+
+	const updateTransfer = ( id, extra ) =>
+		adminRequest( 'put', `${ TRANSFER_ROUTE }/${ id }`, {
+			amount: 30,
+			entry_date: DATE,
+			source_budget_id: sourceBudgetId,
+			target_budget_id: targetBudgetId,
+			description: `Tagged transfer ${ stamp }`,
+			...extra,
+		} );
+
+	// IDs listed by the Entries list for the given extra query.
+	const listedIds = async ( query ) => {
+		const body = await adminRequest(
+			'get',
+			`${ ENTRIES_ROUTE }?${ RANGE }&per_page=100&${ query }`
+		);
+		const ids = body.entries.map( ( row ) => Number( row.id ) );
+		expect( body.total ).toBe( ids.length );
+		return ids;
+	};
+
+	const tagQuery = ( tag ) => `tag=${ encodeURIComponent( tag ) }`;
+
+	// Everything a tag change must leave untouched.
+	const accountingSnapshot = async ( transferId ) => {
+		const stats = await adminRequest(
+			'get',
+			'/wp-json/fair-finance/v1/budgets/stats'
+		);
+		const totals = await adminRequest(
+			'get',
+			`${ ENTRIES_ROUTE }/totals?${ RANGE }`
+		);
+		const [ transfer ] = (
+			await adminRequest(
+				'get',
+				`${ ENTRIES_ROUTE }?entry_id=${ transferId }`
+			)
+		).entries;
+		return {
+			source: stats[ sourceBudgetId ],
+			target: stats[ targetBudgetId ],
+			totals,
+			amount: Number( transfer.amount ),
+			legs: transfer.children
+				.map( ( child ) => ( {
+					id: Number( child.id ),
+					type: child.entry_type,
+					amount: Number( child.amount ),
+					budget: Number( child.budget_id ),
+				} ) )
+				.sort( ( a, b ) => a.id - b.id ),
+		};
+	};
+
+	const savedTags = ( entry ) => [
+		entry.tag,
+		...entry.children.map( ( child ) => child.tag ),
+	];
+
+	test.beforeAll( async () => {
+		api = await request.newContext( { baseURL: BASE_URL } );
+		stamp = Date.now().toString( 36 );
+		const budget = async ( name ) =>
+			(
+				await adminRequest(
+					'post',
+					'/wp-json/fair-finance/v1/budgets',
+					{ name: `${ name } ${ stamp }` }
+				)
+			).id;
+		sourceBudgetId = await budget( 'Tag Source' );
+		targetBudgetId = await budget( 'Tag Target' );
+	} );
+
+	test.afterAll( async () => {
+		for ( const id of entryIds ) {
+			await api.delete( `${ ENTRIES_ROUTE }/${ id }`, {
+				headers: adminHeaders,
+			} );
+		}
+		for ( const id of [ sourceBudgetId, targetBudgetId ] ) {
+			if ( id ) {
+				await api.delete( `/wp-json/fair-finance/v1/budgets/${ id }`, {
+					headers: adminHeaders,
+				} );
+			}
+		}
+		await api.dispose();
+	} );
+
+	test( 'an untagged transfer is tagged, retagged and cleared, listed once and with unchanged accounting', async () => {
+		const venue = `Venue ${ stamp }`;
+		const sound = `Sound ${ stamp }`;
+		const ordinary = await createEntry( {
+			amount: 12,
+			entry_type: 'cost',
+			description: `Hall deposit ${ stamp }`,
+			tag: venue,
+		} );
+
+		// Created without a tag, as by an older caller.
+		const transfer = await createTransfer();
+		expect( savedTags( transfer ) ).toEqual( [ null, null, null ] );
+		const legIds = transfer.children.map( ( child ) => Number( child.id ) );
+		const baseline = await accountingSnapshot( transfer.id );
+
+		// "No tag" lists the transfer once, by its parent.
+		expect(
+			( await listedIds( 'tag=none' ) ).filter( ( id ) =>
+				[ transfer.id, ...legIds ].includes( id )
+			)
+		).toEqual( [ transfer.id ] );
+
+		// Tag it: the parent and both legs carry the tag.
+		let updated = await updateTransfer( transfer.id, { tag: venue } );
+		expect( savedTags( updated ) ).toEqual( [ venue, venue, venue ] );
+		expect( ( await listedIds( tagQuery( venue ) ) ).sort() ).toEqual(
+			[ ordinary.id, transfer.id ].sort()
+		);
+		expect( await listedIds( 'tag=none' ) ).not.toContain( transfer.id );
+		expect( await accountingSnapshot( transfer.id ) ).toEqual( baseline );
+
+		// A caller that omits the tag keeps it.
+		updated = await adminRequest(
+			'put',
+			`${ TRANSFER_ROUTE }/${ transfer.id }`,
+			{
+				amount: 30,
+				entry_date: DATE,
+				source_budget_id: sourceBudgetId,
+				target_budget_id: targetBudgetId,
+			}
+		);
+		expect( savedTags( updated ) ).toEqual( [ venue, venue, venue ] );
+
+		// Replace it.
+		updated = await updateTransfer( transfer.id, { tag: sound } );
+		expect( savedTags( updated ) ).toEqual( [ sound, sound, sound ] );
+		expect( await listedIds( tagQuery( venue ) ) ).toEqual( [
+			ordinary.id,
+		] );
+		expect( await listedIds( tagQuery( sound ) ) ).toEqual( [
+			transfer.id,
+		] );
+		expect( await accountingSnapshot( transfer.id ) ).toEqual( baseline );
+
+		// A budget-scoped view lists the matching leg, not the parent.
+		const costLeg = updated.children.find(
+			( child ) => child.entry_type === 'cost'
+		);
+		expect(
+			await listedIds(
+				`budget_id=${ sourceBudgetId }&${ tagQuery( sound ) }`
+			)
+		).toEqual( [ Number( costLeg.id ) ] );
+		expect(
+			await listedIds( `budget_id=${ sourceBudgetId }&tag=none` )
+		).toEqual( [] );
+
+		// Clear it with an explicit null.
+		updated = await updateTransfer( transfer.id, { tag: null } );
+		expect( savedTags( updated ) ).toEqual( [ null, null, null ] );
+		expect( await listedIds( tagQuery( sound ) ) ).toEqual( [] );
+		expect(
+			( await listedIds( 'tag=none' ) ).filter( ( id ) =>
+				[ transfer.id, ...legIds ].includes( id )
+			)
+		).toEqual( [ transfer.id ] );
+		expect(
+			await listedIds( `budget_id=${ targetBudgetId }&tag=none` )
+		).toEqual( [
+			Number(
+				updated.children.find(
+					( child ) => child.entry_type === 'income'
+				).id
+			),
+		] );
+		expect( await accountingSnapshot( transfer.id ) ).toEqual( baseline );
+	} );
+
+	test( 'the tag chart counts only income and expenses, never transfers', async () => {
+		const shared = `Chart shared ${ stamp }`;
+		const transferOnly = `Chart transfer only ${ stamp }`;
+		await createEntry( {
+			amount: 50,
+			entry_type: 'income',
+			description: `Ticket sales ${ stamp }`,
+			tag: shared,
+		} );
+		await createEntry( {
+			amount: 20,
+			entry_type: 'cost',
+			description: `Flyers ${ stamp }`,
+			tag: shared,
+		} );
+		const chartBefore = await adminRequest(
+			'get',
+			`${ ENTRIES_ROUTE }/totals-by-tag`
+		);
+
+		await createTransfer( { tag: shared } );
+		await createTransfer( { tag: transferOnly } );
+		await createTransfer();
+
+		const chart = await adminRequest(
+			'get',
+			`${ ENTRIES_ROUTE }/totals-by-tag`
+		);
+		expect( chart[ shared ] ).toMatchObject( {
+			total_income: 50,
+			total_cost: 20,
+			income_count: 1,
+			cost_count: 1,
+			total_count: 2,
+			balance: 30,
+		} );
+		expect( chart ).not.toHaveProperty( transferOnly );
+		// An untagged transfer does not join the untagged bucket either.
+		expect( chart.untagged ).toEqual( chartBefore.untagged );
+
+		// The transfer-only tag is still offered as a suggestion.
+		expect(
+			await adminRequest( 'get', `${ ENTRIES_ROUTE }/tags` )
+		).toContain( transferOnly );
 	} );
 } );
