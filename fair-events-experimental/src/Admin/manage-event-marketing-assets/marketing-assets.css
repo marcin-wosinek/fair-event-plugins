@@ -16,6 +16,29 @@
 	max-width: 60ch;
 }
 
+/* Image brief (#2524): private, above the public assets. */
+.fair-events-marketing-brief h2 {
+	margin: 0 0 4px;
+	font-size: 1.15em;
+}
+
+.fair-events-marketing-brief p {
+	margin: 0 0 4px;
+	max-width: 60ch;
+}
+
+.fair-events-marketing-brief-form {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin-top: 12px;
+}
+
+.fair-events-marketing-brief-form textarea {
+	width: 100%;
+	box-sizing: border-box;
+}
+
 .fair-events-marketing-card-header {
 	display: flex;
 	flex-wrap: wrap;

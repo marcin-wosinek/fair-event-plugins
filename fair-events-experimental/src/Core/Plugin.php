@@ -646,6 +646,8 @@ class Plugin {
 			static function () {
 				( new \FairEventsExperimental\API\MarketingAssetsController() )->register_routes();
 				( new \FairEventsExperimental\API\PublicMarketingAssetsController() )->register_routes();
+				// Answers 501 until Fair Events stores image briefs (#2524).
+				( new \FairEventsExperimental\API\ImageBriefController() )->register_routes();
 			}
 		);
 

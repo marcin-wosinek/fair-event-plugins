@@ -3,7 +3,9 @@
  *
  * Lists the marketing assets of this date and edits one at a time: a use
  * case, plain text, an optional image and links to the team and schedule.
- * An unsaved edit is parked with the host page while another tab is open.
+ * Above them, the date's private image brief (#2524) loads and saves on its
+ * own. Unsaved edits of both are parked with the host page while another
+ * tab is open.
  *
  * @package FairEventsExperimental
  */
@@ -24,6 +26,7 @@ import ConfirmActionModal, {
 } from '../components/ConfirmActionModal.js';
 import CopyUrlButton from '../components/CopyUrlButton.js';
 import AssetEditor from './AssetEditor.js';
+import ImageBrief, { useImageBrief } from './ImageBrief.js';
 import {
 	emptyForm,
 	formFromAsset,
@@ -80,6 +83,10 @@ export default function MarketingAssets( {
 	const [ saveError, setSaveError ] = useState( null );
 	const [ notice, setNotice ] = useState( null );
 	const deletion = useConfirmAction();
+	const brief = useImageBrief(
+		eventDateId,
+		getTabDraft?.( TAB_NAME )?.imageBrief
+	);
 
 	useEffect( () => {
 		let cancelled = false;
@@ -132,18 +139,31 @@ export default function MarketingAssets( {
 		};
 	}, [ eventDateId, getTabDraft, reloadKey ] );
 
-	const dirty = !! editing && isFormDirty( editing.form, editing.original );
+	const assetDirty =
+		!! editing && isFormDirty( editing.form, editing.original );
+	const dirty = assetDirty || brief.dirty;
 
 	useEffect( () => {
 		setTabDirty?.( TAB_NAME, dirty );
 	}, [ dirty, setTabDirty ] );
 
+	// One draft holds both unsaved edits, so saving either keeps the other.
+	// While the assets load, a parked asset edit is kept as it was.
+	const briefDraft = brief.draft;
 	useEffect( () => {
+		let editingDraft;
 		if ( loading ) {
-			return;
+			editingDraft = getTabDraft?.( TAB_NAME )?.editing;
+		} else if ( assetDirty ) {
+			editingDraft = editing;
 		}
-		setTabDraft?.( TAB_NAME, dirty ? { editing } : undefined );
-	}, [ loading, dirty, editing, setTabDraft ] );
+		setTabDraft?.(
+			TAB_NAME,
+			editingDraft || undefined !== briefDraft
+				? { editing: editingDraft, imageBrief: briefDraft }
+				: undefined
+		);
+	}, [ loading, assetDirty, editing, briefDraft, getTabDraft, setTabDraft ] );
 
 	const loadMore = useCallback( async () => {
 		setLoadingMore( true );
@@ -171,29 +191,32 @@ export default function MarketingAssets( {
 		}
 	}, [ eventDateId, page ] );
 
-	if ( loading ) {
+	if ( loading || loadError ) {
 		return (
-			<Card style={ { marginTop: '16px' } }>
-				<CardBody>
-					<Spinner />
-				</CardBody>
-			</Card>
-		);
-	}
-
-	if ( loadError ) {
-		return (
-			<div style={ { marginTop: '16px' } }>
-				<Notice status="error" isDismissible={ false }>
-					{ loadError }{ ' ' }
-					<Button
-						variant="link"
-						onClick={ () => setReloadKey( ( key ) => key + 1 ) }
-					>
-						{ __( 'Try again', 'fair-events-experimental' ) }
-					</Button>
-				</Notice>
-			</div>
+			<VStack
+				spacing={ 4 }
+				className="fair-events-marketing"
+				style={ { marginTop: '16px' } }
+			>
+				<ImageBrief brief={ brief } />
+				{ loading ? (
+					<Card>
+						<CardBody>
+							<Spinner />
+						</CardBody>
+					</Card>
+				) : (
+					<Notice status="error" isDismissible={ false }>
+						{ loadError }{ ' ' }
+						<Button
+							variant="link"
+							onClick={ () => setReloadKey( ( key ) => key + 1 ) }
+						>
+							{ __( 'Try again', 'fair-events-experimental' ) }
+						</Button>
+					</Notice>
+				) }
+			</VStack>
 		);
 	}
 
@@ -339,6 +362,8 @@ export default function MarketingAssets( {
 			className="fair-events-marketing"
 			style={ { marginTop: '16px' } }
 		>
+			<ImageBrief brief={ brief } />
+
 			<Card>
 				<CardBody>
 					<div className="fair-events-marketing-intro">
@@ -357,7 +382,7 @@ export default function MarketingAssets( {
 							</p>
 							<p>
 								{ __(
-									'Everything here is public on this date’s marketing assets page as soon as it is saved, even before the event is published. Share the page with the people who help you promote it: they need no account.',
+									'Every asset is public on this date’s marketing assets page as soon as it is saved, even before the event is published. Share the page with the people who help you promote it: they need no account.',
 									'fair-events-experimental'
 								) }
 							</p>

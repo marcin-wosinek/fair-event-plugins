@@ -7,6 +7,10 @@
  * Media Library. Also checks that the Marketing tab is absent while the
  * `marketing-assets` bundle is off.
  *
+ * Image brief (#2524): saves, reloads, edits and clears a multi-line brief
+ * with accented text, keeps an unsaved brief across a tab switch together
+ * with an open asset edit, and saves each without losing the other.
+ *
  * Public sharing (#2430): links a team member after confirming their name
  * becomes public, then, as an anonymous visitor, opens the date's page from
  * the index, filters by member and use case, copies a text exactly and
@@ -190,6 +194,71 @@ test.describe('Marketing assets', () => {
 			`eval 'echo count( get_posts( array( "post_type" => "attachment", "post_status" => "any", "title" => "${imageName}", "fields" => "ids" ) ) );'`
 		).trim();
 		expect(kept).toBe('1');
+	});
+
+	test('image brief: save, reload, edit, clear and keep drafts', async ({
+		page,
+	}) => {
+		await loginAsAdmin(page);
+		await page.goto(manageUrl(eventDateId));
+		const brief = page.getByRole('textbox', { name: 'Image brief' });
+		const saveBrief = page.getByRole('button', {
+			name: 'Save image brief',
+		});
+		const useCase = page.getByRole('textbox', { name: 'Use case' });
+		await expect(brief).toHaveValue('');
+		await expect(
+			page.getByText('Private: it is not shown on the public', {
+				exact: false,
+			})
+		).toBeVisible();
+
+		const text =
+			'Every poster says “Solsticio de Invierno”.\n\nCafé, música y más — ¡ven!';
+		await brief.fill(text);
+		await saveBrief.click();
+		await expect(notice(page, 'Image brief saved.')).toBeVisible();
+		await page.reload();
+		await expect(brief).toHaveValue(text);
+
+		const edited = `${text}\nNo logos on the photos.`;
+		await brief.fill(edited);
+		await saveBrief.click();
+		await expect(notice(page, 'Image brief saved.')).toBeVisible();
+		await page.reload();
+		await expect(brief).toHaveValue(edited);
+
+		// Unsaved brief and asset edits both survive a tab switch.
+		await brief.fill('Draft brief: año nuevo');
+		await page.getByRole('button', { name: 'Add asset' }).click();
+		await useCase.fill('Poster');
+		await page.getByRole('tab', { name: 'Event Details' }).click();
+		await page.getByRole('tab', { name: /^Marketing/ }).click();
+		await expect(brief).toHaveValue('Draft brief: año nuevo');
+		await expect(useCase).toHaveValue('Poster');
+
+		// Saving the brief keeps the open asset edit, and creating the
+		// asset keeps a newer unsaved brief.
+		await saveBrief.click();
+		await expect(notice(page, 'Image brief saved.')).toBeVisible();
+		await expect(useCase).toHaveValue('Poster');
+		await brief.fill('Unsaved after the asset');
+		await page
+			.getByRole('textbox', { name: 'Text', exact: true })
+			.fill('Poster text');
+		await page.getByRole('button', { name: 'Create asset' }).click();
+		await expect(notice(page, 'Created Poster.')).toBeVisible();
+		await expect(brief).toHaveValue('Unsaved after the asset');
+
+		await brief.fill('');
+		await saveBrief.click();
+		await expect(notice(page, 'Image brief cleared.')).toBeVisible();
+		await page.reload();
+		await expect(brief).toHaveValue('');
+		const stored = await apiFetch(page, {
+			path: `/fair-events-experimental/v1/event-dates/${eventDateId}/image-brief`,
+		});
+		expect(stored.image_brief).toBeNull();
 	});
 
 	test('share assets on a public page anyone can use', async ({

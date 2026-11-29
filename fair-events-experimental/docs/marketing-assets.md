@@ -436,6 +436,40 @@ Marketing images are posted as they are, so they carry no focal-point
 metadata and the editor offers no cropping (a #2396 decision, kept for
 #2430).
 
+## Image brief
+
+The Marketing tab also keeps an optional, **private** image brief for the
+date (#2524): instructions for whoever makes its campaign images, such as
+the exact phrase every poster must include. It has its own **Save image
+brief** button; saving an empty brief clears it. Unsaved text survives
+switching tabs and arms the page's leave warning, like an open asset edit.
+
+Fair Events stores it on the event-date row (`image_brief`, DB 3.58.0), so
+each date of a series, generated occurrences included, has its own. It is
+never on the public page or in the public API, and it is returned to
+authorized callers of the complete campaign-facts read as
+`event.imageBrief` (see `REST_API_BACKEND.md` § Complete campaign facts).
+
+`GET`, `POST /fair-events-experimental/v1/event-dates/{event_date_id}/image-brief`
+— same authentication as the asset routes, registered only while the
+bundle is on:
+
+- Request (`POST`): `{ "image_brief": "…" }`. Plain text up to 10,000
+  characters; line breaks and punctuation are kept, line endings become
+  `\n` and surrounding whitespace is removed. `""` or `null` clears it.
+  Omitting the field is 400 `rest_missing_callback_param`.
+- Response (both): `{ "event_date_id": 140, "image_brief": "…" | null,
+  "max_length": 10000 }`, read back from the database.
+- Errors: 400 `rest_image_brief_invalid` (not a string or not UTF-8) and
+  `rest_image_brief_too_long`; 404 `rest_event_date_not_found`; 500
+  `rest_image_brief_save_failed` or `fair_events_source_unavailable`; 501
+  `fair_events_image_brief_unsupported` while the active Fair Events is
+  older than this feature. The tab then says Fair Events needs an update,
+  and the asset controls keep working.
+
+Turning the bundle off removes the tab and the route and keeps every
+brief; complete campaign facts keep returning it.
+
 ## Lifecycle
 
 Registered whether or not the bundle is on, and a no-op until the tables

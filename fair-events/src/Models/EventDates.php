@@ -1407,6 +1407,65 @@ class EventDates {
 	}
 
 	/**
+	 * Get the image brief stored on an event date row (#2524).
+	 *
+	 * Private instructions for the date's campaign images. Like the booking
+	 * message, the brief is kept out of hydrate(), so it never travels with
+	 * event date objects or the REST responses built from them. Each row
+	 * has its own brief, generated occurrences included: nothing is
+	 * inherited from the series master.
+	 *
+	 * @param int $id Event date row ID.
+	 * @return string|null|\WP_Error Stored brief, null when none is set (or
+	 *                               the row is missing), or an error for a
+	 *                               failed query.
+	 */
+	public static function get_image_brief_checked( $id ) {
+		global $wpdb;
+
+		$value = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT image_brief FROM %i WHERE id = %d LIMIT 1',
+				$wpdb->prefix . 'fair_event_dates',
+				$id
+			)
+		);
+
+		if ( ! empty( $wpdb->last_error ) ) {
+			return new \WP_Error(
+				'fair_events_source_unavailable',
+				__( 'Event data could not be read.', 'fair-events' ),
+				array( 'status' => 500 )
+			);
+		}
+
+		return null === $value || '' === $value ? null : (string) $value;
+	}
+
+	/**
+	 * Store (or clear) the image brief of an event date row.
+	 *
+	 * @param int         $id    Event date row ID.
+	 * @param string|null $brief Plain text. An empty string or null clears it.
+	 * @return bool True on success (also when nothing changed), false on failure.
+	 */
+	public static function save_image_brief( $id, $brief ) {
+		global $wpdb;
+
+		$brief = null === $brief ? '' : (string) $brief;
+
+		$result = $wpdb->update(
+			$wpdb->prefix . 'fair_event_dates',
+			array( 'image_brief' => '' === $brief ? null : $brief ),
+			array( 'id' => $id ),
+			array( '%s' ),
+			array( '%d' )
+		);
+
+		return false !== $result;
+	}
+
+	/**
 	 * Whether a value is a well-formed organizer UUID.
 	 *
 	 * @param mixed $organizer_id Candidate organizer ID.
