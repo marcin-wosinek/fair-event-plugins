@@ -188,7 +188,7 @@ class ConfigurationDeletionTest extends TestCase {
 		$this->assertFalse( get_option( Configurations::option( $record['id'], 'runs' ) ) );
 	}
 
-	/** A request that listed a configuration before it was deleted does not queue its next send. */
+	/** An hourly check that listed a configuration before it was deleted does not queue its next send. */
 	public function test_deletion_while_scheduling_on_load_leaves_nothing_queued() {
 		$record                                 = $this->individual();
 		$GLOBALS['_fair_test_cron_on_schedule'] = static function () use ( $record ) {
@@ -196,7 +196,7 @@ class ConfigurationDeletionTest extends TestCase {
 			ScheduledSends::clear_deleted( IndividualEmailDispatcher::HOOK, $record['id'], Configurations::INDIVIDUAL_EMAIL );
 		};
 
-		IndividualEmailDispatcher::init();
+		IndividualEmailDispatcher::reconcile();
 
 		$this->assertSame( array(), $this->queued( IndividualEmailDispatcher::HOOK ) );
 		$this->assertFalse( get_option( Configurations::option( $record['id'], 'next_run' ) ) );

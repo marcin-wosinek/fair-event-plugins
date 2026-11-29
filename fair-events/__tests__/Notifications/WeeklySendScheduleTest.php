@@ -13,6 +13,7 @@ use FairEvents\Notifications\ConfigurationMigration;
 use FairEvents\Notifications\Configurations;
 use FairEvents\Notifications\IndividualEmailDispatcher;
 use FairEvents\Notifications\IndividualEmailSettings;
+use FairEvents\Notifications\Notifications;
 use FairEvents\Notifications\ScheduledSends;
 use FairEvents\Notifications\WeeklySendSchedule;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -362,24 +363,38 @@ class WeeklySendScheduleTest extends TestCase {
 		$this->assertCount( 1, $GLOBALS['_fair_test_cron']['fair_events_other_hook'] );
 	}
 
-	/** Without Fair Audience able to send, loading removes queued bulk sends. */
+	/** Without Fair Audience able to send, the hourly check removes queued bulk sends. */
 	public function test_bulk_sends_are_removed_while_fair_audience_is_unavailable() {
 		$record = Configurations::create( Configurations::BULK_EMAIL, '', self::settings( BulkEmailSettings::class ) );
 		BulkEmailDispatcher::reschedule( $record['id'], self::settings( BulkEmailSettings::class ) );
 
-		BulkEmailDispatcher::init();
+		BulkEmailDispatcher::reconcile();
 
 		$this->assertSame( array(), self::queued( BulkEmailDispatcher::HOOK ) );
 		$this->assertNull( BulkEmailDispatcher::next_run( $record['id'] ) );
 	}
 
-	/** Loading queues each enabled individual email configuration once, and none for a disabled one. */
-	public function test_initialization_queues_each_enabled_configuration_once() {
+	/** Loading reads no configuration; it only hooks the worker and the hourly check (#2525). */
+	public function test_initialization_only_registers_callbacks() {
+		Configurations::create( Configurations::INDIVIDUAL_EMAIL, '', self::settings( IndividualEmailSettings::class ) );
+		$GLOBALS['_fair_test_added_actions'] = array();
+
+		IndividualEmailDispatcher::init();
+
+		$this->assertSame( array(), self::queued( IndividualEmailDispatcher::HOOK ) );
+		$this->assertSame(
+			array( array( IndividualEmailDispatcher::class, 'reconcile' ) ),
+			$GLOBALS['_fair_test_added_actions'][ Notifications::MAINTENANCE_HOOK ]
+		);
+	}
+
+	/** The hourly check queues each enabled individual email configuration once, and none for a disabled one. */
+	public function test_maintenance_queues_each_enabled_configuration_once() {
 		$enabled  = Configurations::create( Configurations::INDIVIDUAL_EMAIL, '', self::settings( IndividualEmailSettings::class ) );
 		$disabled = Configurations::create( Configurations::INDIVIDUAL_EMAIL, '', self::settings( IndividualEmailSettings::class, array( 'enabled' => false ) ) );
 
-		IndividualEmailDispatcher::init();
-		IndividualEmailDispatcher::init();
+		IndividualEmailDispatcher::reconcile();
+		IndividualEmailDispatcher::reconcile();
 
 		$this->assertSame( array( $enabled['id'] ), array_column( array_column( self::queued( IndividualEmailDispatcher::HOOK ), 1 ), 1 ) );
 		$this->assertNull( IndividualEmailDispatcher::next_run( $disabled['id'] ) );

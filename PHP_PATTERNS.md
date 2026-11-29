@@ -337,6 +337,32 @@ The `%i` identifier placeholder was introduced in **WordPress 6.2**. This projec
 - [esc_sql() Limitations](https://developer.wordpress.org/reference/functions/esc_sql/)
 - [WordPress Plugin Security: Common Issues](https://developer.wordpress.org/plugins/wordpress-org/common-issues/)
 
+## Options Read on Every Request
+
+WordPress preloads every autoloaded option with one query. Any other
+`get_option()` runs a query of its own, **including for an option that
+doesn't exist**: a missing option is remembered only for the current
+request. So code that runs on every request (`plugins_loaded`, `init`,
+`wp_connectors_init`, a dispatcher's `init()`) must not read an option that
+may be missing or isn't autoloaded. Each such read adds a query to every
+page, for every visitor, on every site
+([#2525](https://github.com/marcin-wosinek/fair-event-plugins/issues/2525)).
+
+Pick one of these instead, per setting:
+
+| The value is…                                            | Do this                                                                                                                                                                                                                                                                                                             |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Small state checked on every request                     | Store it autoloaded, and store an explicit empty or "not installed" value instead of deleting it, so the check reads the preloaded copy. Write the first default without overwriting a concurrent writer: under the feature's lock, or with `INSERT IGNORE` (see `PauseAlert::ensure_preloaded()`, `TeamMemberRepository::record_not_installed()`). |
+| Needed only for a one-time format move                   | Run it as a step of the plugin's database upgrade, recording the version only once the rewrite reads back (see `SaleAlertSettings::upgrade_format()`). Readers keep accepting the old shape while the step is pending.                                                                                                |
+| Needed only to keep cron events in place                 | Check it in the hourly maintenance run (`Notifications::MAINTENANCE_HOOK`), on activation, and when the setting is saved, not on every request.                                                                                                                                                                       |
+| A credential, a job list, a log, or anything that grows  | Never autoload it. Read it only where it's used: the admin screen, the send, the cron job. Build anything shown on every request from overrides that need no query (environment variable, constant), as the Meta and WhatsApp connectors do.                                                                          |
+
+Registering hooks is free; reading settings inside the hook's callback is
+fine. To check a change, trace a public page on a fresh database with
+`SAVEQUERIES` and look for `SELECT option_value FROM … WHERE option_name =`
+lines ([PERFORMANCE.md](./PERFORMANCE.md)). Remove any new preloaded
+default in the plugin's `uninstall.php`.
+
 ## Additional PHP Patterns
 
 ### Security: Prevent Direct File Access

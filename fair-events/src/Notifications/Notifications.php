@@ -27,6 +27,12 @@ class Notifications {
 	public const HISTORY_CLEANUP_HOOK = 'fair_events_notification_history_cleanup';
 
 	/**
+	 * Hourly: each started channel checks that its next send is queued
+	 * ({@see self::maintain()}).
+	 */
+	public const MAINTENANCE_HOOK = 'fair_events_notification_maintenance';
+
+	/**
 	 * Boot once every plugin had the chance to say whether it hands over.
 	 *
 	 * @return void
@@ -71,10 +77,16 @@ class Notifications {
 	/**
 	 * Take over what is ready, then run the owned channels.
 	 *
+	 * Starting a channel only registers its callbacks, so an ordinary request
+	 * reads none of its settings. Checking that each configured send is
+	 * queued waits for the hourly maintenance run, which also starts right
+	 * away on activation and after a takeover; saving settings reschedules
+	 * on its own.
+	 *
 	 * @return void
 	 */
 	public static function start() {
-		Migration::run();
+		$migrated = Migration::run();
 
 		if ( Ownership::owns( Ownership::TELEGRAM ) && ConfigurationMigration::is_migrated( Configurations::TELEGRAM ) ) {
 			TelegramDispatcher::init();
@@ -105,6 +117,34 @@ class Notifications {
 		// Whatever channels are on: history is kept for every type.
 		add_action( self::HISTORY_CLEANUP_HOOK, array( self::class, 'clean_up_history' ) );
 		Cron::ensure_recurring( self::HISTORY_CLEANUP_HOOK, 'daily', time() + HOUR_IN_SECONDS );
+
+		// Missing after activation or a lost event: the first run is due now.
+		Cron::ensure_recurring( self::MAINTENANCE_HOOK, 'hourly', time() );
+
+		// Channels just taken over may have sends to queue.
+		if ( $migrated ) {
+			self::maintain();
+		}
+	}
+
+	/**
+	 * Hourly: every started channel queues the next send of each
+	 * configuration that is on, resumes unfinished work, and drops what is
+	 * no longer due. A send missed meanwhile is never replayed.
+	 *
+	 * @return void
+	 */
+	public static function maintain() {
+		do_action( self::MAINTENANCE_HOOK );
+	}
+
+	/**
+	 * Queue the first maintenance run when Fair Events is activated.
+	 *
+	 * @return void
+	 */
+	public static function activate() {
+		Cron::ensure_recurring( self::MAINTENANCE_HOOK, 'hourly', time() );
 	}
 
 	/**
@@ -134,5 +174,6 @@ class Notifications {
 		SalesSummaryDispatcher::unschedule_all();
 		SaleAlertDispatcher::unschedule_all();
 		wp_unschedule_hook( self::HISTORY_CLEANUP_HOOK );
+		wp_unschedule_hook( self::MAINTENANCE_HOOK );
 	}
 }

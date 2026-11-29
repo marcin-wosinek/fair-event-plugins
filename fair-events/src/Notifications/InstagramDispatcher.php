@@ -112,15 +112,23 @@ class InstagramDispatcher {
 	}
 
 	/**
-	 * Register the workers, keep each configuration's next send scheduled and
-	 * every unfinished job moving.
+	 * Register the workers and the hourly schedule check.
 	 *
 	 * @return void
 	 */
 	public static function init() {
 		add_action( self::HOOK, array( self::class, 'handle' ), 10, 2 );
 		add_action( self::JOB_HOOK, array( self::class, 'handle_step' ), 10, 2 );
+		add_action( Notifications::MAINTENANCE_HOOK, array( self::class, 'reconcile' ) );
+	}
 
+	/**
+	 * Keep each configuration's next send scheduled and every unfinished job
+	 * moving ({@see Notifications::maintain()}).
+	 *
+	 * @return void
+	 */
+	public static function reconcile() {
 		foreach ( Configurations::all( Configurations::INSTAGRAM ) as $configuration ) {
 			$settings = InstagramSettings::get( $configuration['id'] );
 			if ( $settings['enabled'] && ! self::next_run( $configuration['id'] ) ) {
@@ -151,7 +159,7 @@ class InstagramDispatcher {
 	/**
 	 * Remove every scheduled send and step, e.g. when the plugin is deactivated.
 	 *
-	 * Unfinished jobs stay saved and continue from {@see self::init()}.
+	 * Unfinished jobs stay saved and continue from {@see self::reconcile()}.
 	 *
 	 * @return void
 	 */

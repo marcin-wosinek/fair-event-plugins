@@ -214,4 +214,46 @@ class ConnectorTest extends TestCase {
 			$this->assertStringNotContainsString( $value, $encoded );
 		}
 	}
+
+	/**
+	 * Registering the connector, on every request, never reads the saved
+	 * token; only an override changes its description (#2525).
+	 *
+	 * @return void
+	 */
+	public function test_registration_reads_no_saved_token() {
+		$GLOBALS['_fair_test_options'][ Connector::TOKEN_OPTION ] = self::SAVED;
+		$GLOBALS['_fair_test_option_reads']                       = array();
+		$registry = new class() {
+			/**
+			 * Registered arguments.
+			 *
+			 * @var array
+			 */
+			public $args = array();
+
+			/**
+			 * Capture a registration.
+			 *
+			 * @param string $id   Connector ID.
+			 * @param array  $args Arguments.
+			 * @return void
+			 */
+			public function register( $id, array $args ) {
+				$this->args[ $id ] = $args;
+			}
+		};
+
+		Connector::register( $registry );
+
+		$this->assertNotContains( Connector::TOKEN_OPTION, $GLOBALS['_fair_test_option_reads'] );
+		$this->assertStringNotContainsString( Connector::CREDENTIAL_NAME, $registry->args[ Connector::ID ]['description'] );
+		$this->assertSame( 'database', Connector::status()['source'], 'the Connectors screen still sees the saved token' );
+
+		putenv( Connector::CREDENTIAL_NAME . '=' . self::ENV ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- test-only environment.
+		Connector::register( $registry );
+
+		$this->assertStringContainsString( Connector::CREDENTIAL_NAME, $registry->args[ Connector::ID ]['description'] );
+		$this->assertSame( 'env', Connector::status()['source'] );
+	}
 }

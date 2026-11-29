@@ -119,7 +119,8 @@ class Installer {
 	 * event date organizer_id column starts NULL, which means the sitewide
 	 * organizer, so existing events need no update (#2305). The 3.58.0
 	 * event date image_brief column starts NULL too: existing dates have
-	 * no image brief (#2524).
+	 * no image brief (#2524). 3.59.0 creates no table: it rewrites sale
+	 * alert settings saved in their former format (#2525).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */
@@ -473,8 +474,15 @@ class Installer {
 			self::migrate_to_3_55_0();
 		}
 
+		// Only record 3.59.0 once no sale alert settings in the former format
+		// are left, so a failed rewrite is retried on the next maybe_upgrade().
+		$sale_alerts_upgraded = true;
+		if ( version_compare( $current_version, '3.59.0', '<' ) ) {
+			$sale_alerts_upgraded = \FairEvents\Notifications\SaleAlertSettings::upgrade_format();
+		}
+
 		// Update database version.
-		Schema::update_db_version( self::version_to_record( $gallery_removed, $addon_collaborators_removed, $timing_backfilled, $overrides_detected, $legacy_timing_retired ) );
+		Schema::update_db_version( self::version_to_record( $gallery_removed, $addon_collaborators_removed, $timing_backfilled, $overrides_detected, $legacy_timing_retired, $sale_alerts_upgraded ) );
 	}
 
 	/**
@@ -488,9 +496,10 @@ class Installer {
 	 * @param bool $timing_backfilled           Whether the 3.45.0 timing backfill completed.
 	 * @param bool $overrides_detected          Whether the 3.46.0 override detection completed.
 	 * @param bool $legacy_timing_retired       Whether the 3.47.0 legacy column removal completed.
+	 * @param bool $sale_alerts_upgraded        Whether the 3.59.0 sale alert settings rewrite completed.
 	 * @return string Database version.
 	 */
-	private static function version_to_record( $gallery_removed, $addon_collaborators_removed, $timing_backfilled = true, $overrides_detected = true, $legacy_timing_retired = true ) {
+	private static function version_to_record( $gallery_removed, $addon_collaborators_removed, $timing_backfilled = true, $overrides_detected = true, $legacy_timing_retired = true, $sale_alerts_upgraded = true ) {
 		if ( ! $gallery_removed ) {
 			return '3.35.0';
 		}
@@ -505,6 +514,9 @@ class Installer {
 		}
 		if ( ! $legacy_timing_retired ) {
 			return '3.46.0';
+		}
+		if ( ! $sale_alerts_upgraded ) {
+			return '3.58.0';
 		}
 		return Schema::DB_VERSION;
 	}

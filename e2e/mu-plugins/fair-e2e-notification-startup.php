@@ -185,6 +185,7 @@ function fair_e2e_notification_startup_expected_recurring() {
 	if ( defined( 'FAIR_EVENTS_VERSION' ) ) {
 		$expected['fair_events_cleanup_expired_ticket_signups'] = 1;
 		$expected['fair_events_notification_history_cleanup']   = 1;
+		$expected['fair_events_notification_maintenance']       = 1;
 	}
 	if ( defined( 'FAIR_AUDIENCE_VERSION' ) ) {
 		$expected['fair_audience_cleanup_expired_signups']           = 1;

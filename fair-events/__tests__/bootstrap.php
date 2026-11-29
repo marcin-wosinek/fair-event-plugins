@@ -74,14 +74,15 @@ if ( ! function_exists( 'update_option' ) ) {
 	 *
 	 * @param string $name     Option name.
 	 * @param mixed  $value    Value to store.
-	 * @param mixed  $autoload Ignored — present only to match the real signature.
+	 * @param mixed  $autoload Recorded when a boolean ({@see fair_test_record_autoload()}).
 	 * @return bool Always true.
 	 */
-	function update_option( $name, $value, $autoload = null ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- signature matches WordPress.
+	function update_option( $name, $value, $autoload = null ) {
 		if ( ! isset( $GLOBALS['_fair_test_options'] ) ) {
 			$GLOBALS['_fair_test_options'] = array();
 		}
 		$GLOBALS['_fair_test_options'][ $name ] = $value;
+		fair_test_record_autoload( $name, $autoload );
 
 		if ( ! isset( $GLOBALS['_fair_test_update_option_calls'] ) ) {
 			$GLOBALS['_fair_test_update_option_calls'] = array();
@@ -101,8 +102,56 @@ if ( ! function_exists( 'delete_option' ) ) {
 	 */
 	function delete_option( $name ) {
 		$existed = isset( $GLOBALS['_fair_test_options'] ) && array_key_exists( $name, $GLOBALS['_fair_test_options'] );
-		unset( $GLOBALS['_fair_test_options'][ $name ] );
+		unset( $GLOBALS['_fair_test_options'][ $name ], $GLOBALS['_fair_test_autoloaded'][ $name ] );
 		return $existed;
+	}
+}
+
+if ( ! function_exists( 'fair_test_record_autoload' ) ) {
+	/**
+	 * Record an explicit autoload choice in $GLOBALS['_fair_test_autoloaded'];
+	 * null leaves it as it was.
+	 *
+	 * @param string    $name     Option name.
+	 * @param bool|null $autoload Whether the option is preloaded.
+	 * @return void
+	 */
+	function fair_test_record_autoload( $name, $autoload ) {
+		if ( true === $autoload ) {
+			$GLOBALS['_fair_test_autoloaded'][ $name ] = true;
+		} elseif ( false === $autoload ) {
+			unset( $GLOBALS['_fair_test_autoloaded'][ $name ] );
+		}
+	}
+}
+
+if ( ! function_exists( 'wp_load_alloptions' ) ) {
+	/**
+	 * Stub of WordPress wp_load_alloptions(): the stored options recorded as
+	 * autoloaded.
+	 *
+	 * @return array
+	 */
+	function wp_load_alloptions() {
+		$options = isset( $GLOBALS['_fair_test_options'] ) ? $GLOBALS['_fair_test_options'] : array();
+		return array_intersect_key( $options, isset( $GLOBALS['_fair_test_autoloaded'] ) ? $GLOBALS['_fair_test_autoloaded'] : array() );
+	}
+}
+
+if ( ! function_exists( 'wp_set_option_autoload' ) ) {
+	/**
+	 * Stub of WordPress wp_set_option_autoload().
+	 *
+	 * @param string $name     Option name.
+	 * @param bool   $autoload Whether the option is preloaded.
+	 * @return bool Whether the option exists.
+	 */
+	function wp_set_option_autoload( $name, $autoload ) {
+		if ( ! isset( $GLOBALS['_fair_test_options'] ) || ! array_key_exists( $name, $GLOBALS['_fair_test_options'] ) ) {
+			return false;
+		}
+		fair_test_record_autoload( $name, (bool) $autoload );
+		return true;
 	}
 }
 
@@ -127,14 +176,15 @@ if ( ! function_exists( 'add_option' ) ) {
 	 * @param string $name     Option name.
 	 * @param mixed  $value    Value to store.
 	 * @param string $unused   Deprecated argument.
-	 * @param mixed  $autoload Ignored.
+	 * @param mixed  $autoload Recorded when a boolean ({@see fair_test_record_autoload()}).
 	 * @return bool Whether the option was added.
 	 */
-	function add_option( $name, $value = '', $unused = '', $autoload = null ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- signature matches WordPress.
+	function add_option( $name, $value = '', $unused = '', $autoload = null ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- signature matches WordPress.
 		if ( isset( $GLOBALS['_fair_test_options'] ) && array_key_exists( $name, $GLOBALS['_fair_test_options'] ) ) {
 			return false;
 		}
 		$GLOBALS['_fair_test_options'][ $name ] = $value;
+		fair_test_record_autoload( $name, $autoload );
 		return true;
 	}
 }

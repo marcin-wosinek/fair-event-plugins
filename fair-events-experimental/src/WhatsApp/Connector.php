@@ -83,7 +83,7 @@ class Connector {
 	 */
 	private static function description() {
 		$description = __( 'Send test WhatsApp templates from Fair Events → WhatsApp. Removing the access token stops test sends until another token is saved.', 'fair-events-experimental' );
-		$source      = self::credential()['source'];
+		$source      = self::override_source();
 		if ( 'env' === $source ) {
 			/* translators: %s: environment variable name */
 			$description .= ' ' . sprintf( __( 'The token in use comes from the %s environment variable, so removing a saved token here does not stop test sends.', 'fair-events-experimental' ), self::CREDENTIAL_NAME );
@@ -208,6 +208,22 @@ class Connector {
 			(string) ( $authentication['constant_name'] ?? '' ),
 			(string) ( $authentication['setting_name'] ?? '' )
 		);
+	}
+
+	/**
+	 * Where an override of the saved token comes from: 'env', 'constant' or
+	 * 'none'.
+	 *
+	 * Only an override changes the connector's description, so registering
+	 * it, on every request, never reads the saved token. The Connectors
+	 * screen and every send resolve the full credential ({@see self::credential()}).
+	 *
+	 * @return string
+	 */
+	private static function override_source() {
+		$authentication = self::default_authentication();
+
+		return CredentialResolver::resolve( $authentication['env_var_name'], $authentication['constant_name'], '' )['source'];
 	}
 
 	/**

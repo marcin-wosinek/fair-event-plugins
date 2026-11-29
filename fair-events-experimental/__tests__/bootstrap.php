@@ -149,7 +149,8 @@ if ( ! function_exists( 'get_option' ) ) {
 	 * @return mixed Stored value or the default.
 	 */
 	function get_option( $name, $default_value = false ) {
-		$options = isset( $GLOBALS['_fair_test_options'] ) ? $GLOBALS['_fair_test_options'] : array();
+		$GLOBALS['_fair_test_option_reads'][] = $name;
+		$options                              = isset( $GLOBALS['_fair_test_options'] ) ? $GLOBALS['_fair_test_options'] : array();
 		return array_key_exists( $name, $options ) ? $options[ $name ] : $default_value;
 	}
 }

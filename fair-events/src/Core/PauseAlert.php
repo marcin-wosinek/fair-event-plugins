@@ -23,7 +23,11 @@ defined( 'WPINC' ) || die;
  * Plugin::init() report what this request saw; delivery waits for late
  * `init`, which runs whether or not Fair Events started.
  *
- * State lives in one non-autoloaded option, one incident per cause. A
+ * State lives in one small autoloaded option, one incident per cause,
+ * kept empty while no incident is open, so a healthy request reads it
+ * with the other preloaded options and runs no query of its own. Sites
+ * that stored it before (not preloaded, removed when the last incident
+ * closed) are converted once ({@see self::ensure_preloaded()}). A
  * library conflict remembers the request contexts (admin, frontend) that
  * saw it, because another plugin may load its outdated copy in only one of
  * them: an incident closes once a healthy request has been seen in every
@@ -191,6 +195,8 @@ class PauseAlert {
 		}
 		$now = null === $now ? time() : (int) $now;
 
+		self::ensure_preloaded();
+
 		// Most requests change nothing: skip the lock when the cached state
 		// already reflects what this request saw.
 		if ( ! self::needs_update( self::read_state( false ), $observations, $now ) ) {
@@ -242,6 +248,7 @@ class PauseAlert {
 		if ( $fresh ) {
 			wp_cache_delete( self::OPTION, 'options' );
 			wp_cache_delete( 'notoptions', 'options' );
+			wp_cache_delete( 'alloptions', 'options' );
 		}
 		$state = get_option( self::OPTION, array() );
 		return is_array( $state ) ? $state : array();
@@ -354,21 +361,47 @@ class PauseAlert {
 	}
 
 	/**
-	 * Store the incidents, or remove the option when none is open.
+	 * Store the incidents; an empty list when none is open.
 	 *
 	 * @param array $state Incidents.
 	 * @return bool Whether the stored value now equals $state.
 	 */
 	private static function write_state( array $state ) {
-		if ( empty( $state ) ) {
-			delete_option( self::OPTION );
-			return true;
-		}
 		if ( self::read_state( false ) === $state ) {
 			return true;
 		}
-		update_option( self::OPTION, $state, false );
+		update_option( self::OPTION, $state, true );
 		return self::read_state( true ) === $state;
+	}
+
+	/**
+	 * Make the state a preloaded option, once per site.
+	 *
+	 * Without it, every request would query an option that may not exist.
+	 * Runs under the same lock as every other write, so it never replaces
+	 * an incident another request just stored; a request that doesn't get
+	 * the lock leaves it to a later one.
+	 *
+	 * @return void
+	 */
+	private static function ensure_preloaded() {
+		if ( array_key_exists( self::OPTION, wp_load_alloptions() ) ) {
+			return;
+		}
+		if ( ! Lock::acquire( Lock::PAUSE_ALERT, 0 ) ) {
+			return;
+		}
+
+		try {
+			self::read_state( true );
+			if ( null === get_option( self::OPTION, null ) ) {
+				add_option( self::OPTION, array(), '', true );
+			} else {
+				wp_set_option_autoload( self::OPTION, true );
+			}
+		} finally {
+			Lock::release( Lock::PAUSE_ALERT );
+		}
 	}
 
 	/**

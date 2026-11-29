@@ -81,13 +81,21 @@ class IndividualEmailDispatcher {
 	}
 
 	/**
-	 * Register the cron worker and keep each configuration's next send scheduled.
+	 * Register the cron worker and the hourly schedule check.
 	 *
 	 * @return void
 	 */
 	public static function init() {
 		add_action( self::HOOK, array( self::class, 'handle' ), 10, 2 );
+		add_action( Notifications::MAINTENANCE_HOOK, array( self::class, 'reconcile' ) );
+	}
 
+	/**
+	 * Keep each configuration's next send scheduled ({@see Notifications::maintain()}).
+	 *
+	 * @return void
+	 */
+	public static function reconcile() {
 		$schedule = self::schedule();
 		foreach ( Configurations::all( Configurations::INDIVIDUAL_EMAIL ) as $configuration ) {
 			$schedule->ensure( $configuration['id'], IndividualEmailSettings::stored( $configuration['id'] ) );

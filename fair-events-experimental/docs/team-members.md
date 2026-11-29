@@ -6,8 +6,10 @@ of the people who help run events, and each event's team.
 ## Data
 
 Two site-scoped tables, installed by `Models\TeamMemberRepository` on `init`
-while the bundle is on (schema version in
-`fair_events_experimental_team_members_db_version`):
+while the bundle is on (schema version in the autoloaded
+`fair_events_experimental_team_members_db_version`; a site that never
+installed them stores `0` there, so the check on every request needs no
+query of its own):
 
 - `fair_events_team_members` — one profile per person: `name` (required),
   `surname`, `instagram`, `email`, `facebook_url`, `phone` (text, so

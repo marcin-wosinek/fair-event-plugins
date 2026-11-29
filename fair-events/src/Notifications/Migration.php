@@ -47,7 +47,8 @@ class Migration {
 	 * Take over every channel that is ready and not taken over yet, then
 	 * migrate whatever is ready to configurations.
 	 *
-	 * @return void
+	 * @return bool Whether this request ran the takeover, so its channels
+	 *              can queue their sends now.
 	 */
 	public static function run() {
 		$pending = array_filter(
@@ -57,10 +58,10 @@ class Migration {
 			}
 		);
 		if ( ! $pending && DeliveryLog::is_current() && ConfigurationMigration::is_complete() && HistoryTables::is_current() && HistoryMigration::is_complete() ) {
-			return;
+			return false;
 		}
 		if ( ! Lock::acquire( Lock::MIGRATION ) ) {
-			return;
+			return false;
 		}
 
 		try {
@@ -72,7 +73,7 @@ class Migration {
 			// Claims are recorded per configuration: nothing moves until the
 			// delivery record can hold them.
 			if ( ! DeliveryLog::maybe_install() ) {
-				return;
+				return false;
 			}
 			foreach ( $pending as $channel ) {
 				if ( Ownership::is_migrated( $channel ) ) {
@@ -87,6 +88,7 @@ class Migration {
 			if ( HistoryTables::maybe_install() ) {
 				HistoryMigration::run();
 			}
+			return true;
 		} finally {
 			Lock::release( Lock::MIGRATION );
 		}
