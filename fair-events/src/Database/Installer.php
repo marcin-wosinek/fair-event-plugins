@@ -117,7 +117,9 @@ class Installer {
 	 * column defaults to an empty string: existing names stay as they are
 	 * and are never split into a name and a surname (#2215). The 3.57.0
 	 * event date organizer_id column starts NULL, which means the sitewide
-	 * organizer, so existing events need no update (#2305).
+	 * organizer, so existing events need no update (#2305). The 3.58.0
+	 * event date image_brief column starts NULL too: existing dates have
+	 * no image brief (#2524).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */

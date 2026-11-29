@@ -8,6 +8,9 @@
  * named by label, team and schedule links while those features are off,
  * a draft kept across a tab switch, and (#2430) the public page links, the
  * public-content notice and the confirmation that publishes team names.
+ * Also (#2524) the private image brief: saving exact multi-line text,
+ * clearing it, a failed save, a Fair Events too old to store it, the
+ * length limit and its draft parked together with an asset edit.
  */
 import '@testing-library/jest-dom';
 import {
@@ -27,6 +30,7 @@ jest.mock( '@wordpress/api-fetch' );
 jest.mock( '../marketing-assets.css', () => ( {} ), { virtual: true } );
 
 const BASE = '/fair-events/v1/event-dates/7/marketing-assets';
+const BRIEF = '/fair-events-experimental/v1/event-dates/7/image-brief';
 
 const options = ( overrides = {} ) => ( {
 	event_date_id: 7,
@@ -82,10 +86,27 @@ const list = ( items ) => ( {
 	total_pages: 1,
 } );
 
-/** Answer the tab's two GETs, then whatever `writes` returns. */
-const mockApi = ( { opts = options(), items = [], writes } = {} ) => {
+const briefResponse = ( imageBrief = null ) => ( {
+	event_date_id: 7,
+	image_brief: imageBrief,
+	max_length: 10000,
+} );
+
+/**
+ * Answer the tab's GETs (the brief with `brief`, which may be a rejected
+ * promise), then whatever `writes` returns.
+ */
+const mockApi = ( {
+	opts = options(),
+	items = [],
+	brief = Promise.resolve( briefResponse() ),
+	writes,
+} = {} ) => {
 	apiFetch.mockImplementation( ( req ) => {
 		if ( ! req.method || req.method === 'GET' ) {
+			if ( req.path === BRIEF ) {
+				return brief;
+			}
 			if ( req.path.endsWith( '/options' ) ) {
 				return Promise.resolve( opts );
 			}
@@ -133,8 +154,14 @@ describe( 'Marketing tab', () => {
 	} );
 
 	it( 'shows a load error with a retry', async () => {
-		apiFetch.mockRejectedValueOnce( new Error( 'Boom' ) );
-		apiFetch.mockResolvedValueOnce( list( [] ) );
+		apiFetch.mockImplementation( ( req ) => {
+			if ( req.path === BRIEF ) {
+				return Promise.resolve( briefResponse() );
+			}
+			return req.path.endsWith( '/options' )
+				? Promise.reject( new Error( 'Boom' ) )
+				: Promise.resolve( list( [] ) );
+		} );
 		renderTab();
 		expect(
 			await screen.findByText( /Boom/, {
@@ -513,7 +540,7 @@ describe( 'Marketing tab', () => {
 			screen.getByRole( 'button', { name: 'Copy public page link' } )
 		).toBeInTheDocument();
 		expect(
-			screen.getByText( /Everything here is public on this date’s/ )
+			screen.getByText( /Every asset is public on this date’s/ )
 		).toBeInTheDocument();
 
 		fireEvent.click( screen.getByRole( 'button', { name: 'Add asset' } ) );
@@ -667,6 +694,175 @@ describe( 'Marketing tab', () => {
 		renderTab( { getTabDraft: () => draft } );
 		expect( await screen.findByLabelText( 'Text' ) ).toHaveValue(
 			'Draft text'
+		);
+	} );
+} );
+
+describe( 'Image brief', () => {
+	const briefBox = () =>
+		screen.findByRole( 'textbox', { name: 'Image brief' } );
+	const saveBrief = () =>
+		act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Save image brief' } )
+			);
+		} );
+
+	it( 'saves exact multi-line text and clears it with an empty save', async () => {
+		const text =
+			'Every poster says “Solsticio de Invierno”.\n\n– Ñandú, café & más!';
+		const writes = jest.fn( ( req ) =>
+			Promise.resolve( briefResponse( req.data.image_brief || null ) )
+		);
+		mockApi( {
+			items: [ asset() ],
+			brief: Promise.resolve( briefResponse( 'Old brief' ) ),
+			writes,
+		} );
+		renderTab();
+
+		expect( await briefBox() ).toHaveValue( 'Old brief' );
+		expect(
+			screen.getByText( /Private: it is not shown on the public/ )
+		).toBeInTheDocument();
+		// The assets keep loading on their own.
+		expect(
+			await screen.findByRole( 'heading', { name: 'Instagram post' } )
+		).toBeInTheDocument();
+
+		fireEvent.change( await briefBox(), { target: { value: text } } );
+		await saveBrief();
+		expect( writes ).toHaveBeenCalledWith( {
+			path: BRIEF,
+			method: 'POST',
+			data: { image_brief: text },
+		} );
+		expect( await noticeText( 'Image brief saved.' ) ).toBeInTheDocument();
+		expect( await briefBox() ).toHaveValue( text );
+
+		fireEvent.change( await briefBox(), { target: { value: '' } } );
+		await saveBrief();
+		expect( writes ).toHaveBeenLastCalledWith(
+			expect.objectContaining( { data: { image_brief: '' } } )
+		);
+		expect(
+			await noticeText( 'Image brief cleared.' )
+		).toBeInTheDocument();
+		expect( await briefBox() ).toHaveValue( '' );
+	} );
+
+	it( 'keeps the typed brief after a failed save', async () => {
+		const setTabDirty = jest.fn();
+		mockApi( {
+			writes: () =>
+				Promise.reject( {
+					code: 'rest_image_brief_save_failed',
+					message: 'The image brief could not be saved. Try again.',
+				} ),
+		} );
+		renderTab( { setTabDirty } );
+
+		fireEvent.change( await briefBox(), {
+			target: { value: 'Keep me' },
+		} );
+		await saveBrief();
+		expect(
+			await noticeText( 'The image brief could not be saved. Try again.' )
+		).toBeInTheDocument();
+		expect( await briefBox() ).toHaveValue( 'Keep me' );
+		expect( setTabDirty ).toHaveBeenLastCalledWith(
+			'marketing-assets',
+			true
+		);
+	} );
+
+	it( 'says Fair Events needs an update and keeps the assets usable', async () => {
+		mockApi( {
+			items: [ asset() ],
+			brief: Promise.reject( {
+				code: 'fair_events_image_brief_unsupported',
+				message: 'Update Fair Events to add an image brief.',
+			} ),
+		} );
+		renderTab();
+
+		expect(
+			await noticeText( /Update Fair Events to add an image brief/ )
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'textbox', { name: 'Image brief' } )
+		).not.toBeInTheDocument();
+		expect(
+			await screen.findByRole( 'button', { name: 'Edit Instagram post' } )
+		).toBeEnabled();
+		expect(
+			screen.getByRole( 'button', { name: 'Add asset' } )
+		).toBeEnabled();
+	} );
+
+	it( 'refuses a brief over the length limit with a reason', async () => {
+		const writes = jest.fn();
+		mockApi( { writes } );
+		renderTab();
+
+		fireEvent.change( await briefBox(), {
+			target: { value: 'x'.repeat( 10001 ) },
+		} );
+		expect(
+			screen.getByText(
+				'The image brief can be up to 10000 characters long.'
+			)
+		).toBeInTheDocument();
+		const button = screen.getByRole( 'button', {
+			name: 'Save image brief',
+		} );
+		expect( button ).toHaveAttribute( 'aria-disabled', 'true' );
+		await saveBrief();
+		expect( writes ).not.toHaveBeenCalled();
+	} );
+
+	it( 'parks the brief with an asset edit, and saving one keeps the other', async () => {
+		const setTabDraft = jest.fn();
+		const writes = jest.fn( ( req ) =>
+			Promise.resolve( briefResponse( req.data.image_brief ) )
+		);
+		mockApi( { items: [ asset() ], writes } );
+		const { unmount } = renderTab( { setTabDraft } );
+
+		fireEvent.change( await briefBox(), {
+			target: { value: 'Brief draft' },
+		} );
+		fireEvent.click(
+			await screen.findByRole( 'button', {
+				name: 'Edit Instagram post',
+			} )
+		);
+		fireEvent.change( screen.getByLabelText( 'Text' ), {
+			target: { value: 'Asset draft' },
+		} );
+		await waitFor( () => {
+			const draft = setTabDraft.mock.calls.at( -1 )[ 1 ];
+			expect( draft.imageBrief ).toBe( 'Brief draft' );
+			expect( draft.editing.form.text ).toBe( 'Asset draft' );
+		} );
+		const parked = setTabDraft.mock.calls.at( -1 )[ 1 ];
+
+		// Saving the brief keeps the asset edit open and parked.
+		await saveBrief();
+		await waitFor( () => {
+			const draft = setTabDraft.mock.calls.at( -1 )[ 1 ];
+			expect( draft.imageBrief ).toBeUndefined();
+			expect( draft.editing.form.text ).toBe( 'Asset draft' );
+		} );
+		expect( screen.getByLabelText( 'Text' ) ).toHaveValue( 'Asset draft' );
+		unmount();
+
+		// Reopening the tab restores both unsaved edits.
+		mockApi( { items: [ asset() ] } );
+		renderTab( { getTabDraft: () => parked } );
+		expect( await briefBox() ).toHaveValue( 'Brief draft' );
+		expect( await screen.findByLabelText( 'Text' ) ).toHaveValue(
+			'Asset draft'
 		);
 	} );
 } );

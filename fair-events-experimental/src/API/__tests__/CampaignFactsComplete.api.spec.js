@@ -14,6 +14,12 @@
  * collections, access, missing records, broken references, failed queries,
  * and private fields staying out.
  *
+ * Image brief (#2524): saved per date through the Marketing tab's route
+ * (a series, its generated occurrence and an unset sibling each read their
+ * own), `null` when unset or cleared, validation and access on that route,
+ * its absence from base and public campaign facts and public marketing
+ * assets, and the `marketing-assets` bundle gating only the route.
+ *
  * The suite removes the events, posts, attachments, profiles and users it
  * creates, and restores the feature setting and timezone it found.
  */
@@ -43,6 +49,7 @@ const adminHeaders = basic( ADMIN_USER, ADMIN_PASSWORD );
 
 const eventPath = ( id ) => `${ EVENT_DATES_PATH }/${ id }`;
 const completePath = ( id ) => `${ eventPath( id ) }/campaign-facts/complete`;
+const briefPath = ( id ) => `${ IMAGES_BASE }/${ id }/image-brief`;
 
 /** Run WP-CLI on the tests instance without blocking the event loop. */
 async function wp( ...args ) {
@@ -911,6 +918,203 @@ test.describe( 'Complete campaign facts', () => {
 		expect( missing.body.code ).toBe( 'rest_event_date_not_found' );
 	} );
 
+	test( 'image brief: each date reads its own, null when unset or cleared, and never public', async () => {
+		await setFeatures( { 'marketing-assets': true } );
+		const series = await createEvent( {
+			rrule: 'FREQ=WEEKLY;COUNT=3',
+			schedule: false,
+		} );
+		expect( series.occurrenceIds.length ).toBeGreaterThanOrEqual( 2 );
+		const [ occurrenceId, siblingId ] = series.occurrenceIds;
+
+		const seriesBrief =
+			'Every poster says “Solsticio de Invierno”.\n\nCafé & más — 100%!';
+		const occurrenceBrief = 'Only this date: «Noche de luz» 🌙';
+
+		// Unset dates, including existing ones, read null.
+		for ( const id of [ series.id, occurrenceId ] ) {
+			const before = await readComplete( id );
+			expect( before.status, JSON.stringify( before.body ) ).toBe( 200 );
+			expect( before.body.event.imageBrief ).toBeNull();
+		}
+
+		// Line endings are unified and surrounding whitespace removed.
+		const savedSeries = await call( 'post', briefPath( series.id ), {
+			image_brief: `  ${ seriesBrief.replace( /\n/g, '\r\n' ) }\n`,
+		} );
+		expect( savedSeries.status, JSON.stringify( savedSeries.body ) ).toBe(
+			200
+		);
+		expect( savedSeries.body ).toEqual( {
+			event_date_id: series.id,
+			image_brief: seriesBrief,
+			max_length: 10000,
+		} );
+		expect(
+			(
+				await call( 'post', briefPath( occurrenceId ), {
+					image_brief: occurrenceBrief,
+				} )
+			).body.image_brief
+		).toBe( occurrenceBrief );
+		expect(
+			( await call( 'get', briefPath( occurrenceId ) ) ).body.image_brief
+		).toBe( occurrenceBrief );
+
+		const briefOf = async ( id ) => {
+			const read = await readComplete( id );
+			expect( read.status, JSON.stringify( read.body ) ).toBe( 200 );
+			return read.body.event.imageBrief;
+		};
+		expect( await briefOf( series.id ) ).toBe( seriesBrief );
+		expect( await briefOf( occurrenceId ) ).toBe( occurrenceBrief );
+		expect( await briefOf( siblingId ) ).toBeNull();
+
+		// Validation leaves the stored brief alone.
+		for ( const [ data, code ] of [
+			[ {}, 'rest_missing_callback_param' ],
+			[
+				{ image_brief: 'x'.repeat( 10001 ) },
+				'rest_image_brief_too_long',
+			],
+			[ { image_brief: 5 }, 'rest_invalid_param' ],
+		] ) {
+			const refused = await call( 'post', briefPath( series.id ), data );
+			expect( [ refused.status, refused.body.code ] ).toEqual( [
+				400,
+				code,
+			] );
+		}
+		expect(
+			(
+				await call( 'post', briefPath( siblingId ), {
+					image_brief: 'x'.repeat( 10000 ),
+				} )
+			).status
+		).toBe( 200 );
+		expect( await briefOf( series.id ) ).toBe( seriesBrief );
+
+		// The admin route: administrators who may edit the event only.
+		const anonymous = await api.get( briefPath( series.id ) );
+		expect( anonymous.status() ).toBe( 401 );
+		expect(
+			(
+				await api.post( briefPath( series.id ), {
+					data: { image_brief: 'Anonymous' },
+				} )
+			).status()
+		).toBe( 401 );
+		const editor = await createUser( 'editor' );
+		for ( const method of [ 'get', 'post' ] ) {
+			const denied = await call(
+				method,
+				briefPath( series.id ),
+				{ image_brief: 'Editor' },
+				editor
+			);
+			expect( [ method, denied.status, denied.body.code ] ).toEqual( [
+				method,
+				403,
+				'rest_forbidden',
+			] );
+		}
+		// Complete facts keep their own access rules: editors may read them.
+		const editorRead = await readComplete( occurrenceId, editor );
+		expect( editorRead.status ).toBe( 200 );
+		expect( editorRead.body.event.imageBrief ).toBe( occurrenceBrief );
+		const author = await createUser( 'author' );
+		expect( ( await readComplete( series.id, author ) ).status ).toBe(
+			403
+		);
+		const missing = await call( 'get', briefPath( 999999999 ) );
+		expect( [ missing.status, missing.body.code ] ).toEqual( [
+			404,
+			'rest_event_date_not_found',
+		] );
+		expect( await briefOf( series.id ) ).toBe( seriesBrief );
+
+		// Never in base or public campaign facts or public marketing assets.
+		for ( const [ path, headers ] of [
+			[ `${ eventPath( series.id ) }/campaign-facts`, adminHeaders ],
+			[ `${ eventPath( series.id ) }/public-campaign-facts`, {} ],
+			[ `${ eventPath( occurrenceId ) }/public-campaign-facts`, {} ],
+			[ `/wp-json/fair-events/v1/marketing-assets/${ series.id }`, {} ],
+			[
+				`/wp-json/fair-events/v1/marketing-assets/${ occurrenceId }`,
+				{},
+			],
+			[ '/wp-json/fair-events/v1/marketing-assets', {} ],
+		] ) {
+			const res = await api.get( path, { headers } );
+			const raw = await res.text();
+			expect( [ path, res.status() ] ).toEqual( [ path, 200 ] );
+			for ( const secret of [
+				'Solsticio',
+				'Noche de luz',
+				'imageBrief',
+				'image_brief',
+			] ) {
+				expect( raw ).not.toContain( secret );
+			}
+		}
+		const eventDate = await api.get( eventPath( series.id ), {
+			headers: adminHeaders,
+		} );
+		expect( await eventDate.text() ).not.toContain( 'Solsticio' );
+
+		try {
+			// The bundle gates the editing route only.
+			await setFeatures( { 'marketing-assets': false } );
+			const off = await call( 'get', briefPath( series.id ) );
+			expect( [ off.status, off.body.code ] ).toEqual( [
+				404,
+				'rest_no_route',
+			] );
+			expect( await briefOf( series.id ) ).toBe( seriesBrief );
+		} finally {
+			await setFeatures( { 'marketing-assets': true } );
+		}
+		expect(
+			( await call( 'get', briefPath( series.id ) ) ).body.image_brief
+		).toBe( seriesBrief );
+
+		// Fair Events Experimental inactive: the provider-unavailable 409.
+		const inactive = await completeInProcess(
+			series.id,
+			"remove_all_filters( 'fair_events_campaign_contributors' ); remove_all_filters( 'fair_events_campaign_team_profiles' ); remove_all_filters( 'fair_events_campaign_media' );"
+		);
+		expect( [ inactive.status, inactive.body.code ] ).toEqual( [
+			409,
+			'fair_events_campaign_facts_features_unavailable',
+		] );
+
+		// Clearing, with an empty string or null, reads null again.
+		expect(
+			(
+				await call( 'post', briefPath( occurrenceId ), {
+					image_brief: '',
+				} )
+			).body.image_brief
+		).toBeNull();
+		expect(
+			(
+				await call( 'post', briefPath( series.id ), {
+					image_brief: null,
+				} )
+			).body.image_brief
+		).toBeNull();
+		expect(
+			(
+				await call( 'post', briefPath( siblingId ), {
+					image_brief: ' \n\t ',
+				} )
+			).body.image_brief
+		).toBeNull();
+		for ( const id of [ series.id, occurrenceId, siblingId ] ) {
+			expect( await briefOf( id ) ).toBeNull();
+		}
+	} );
+
 	test( 'broken references and failed queries are errors, never empty results', async () => {
 		const event = await createEvent();
 		const eli = await createMember( { name: 'Eli' } );
@@ -956,6 +1160,15 @@ test.describe( 'Complete campaign facts', () => {
 				rewriteQuery(
 					'fair_events_schedule_items',
 					"'SELECT broken FROM nowhere_2424'"
+				),
+				500,
+				'fair_events_source_unavailable',
+			],
+			[
+				'image brief query failed',
+				rewriteQuery(
+					'SELECT image_brief FROM',
+					"'SELECT broken FROM nowhere_2524'"
 				),
 				500,
 				'fair_events_source_unavailable',

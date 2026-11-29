@@ -1698,7 +1698,8 @@ authenticated requests.
 		"venueId": null,
 		"urls": { "event": "https://example.org/rock/?event_date=2037-03-11", "booking": null },
 		"mediaIds": ["media:60", "media:52"],
-		"focalRegions": { "media:52": { "centerX": 0.3, "centerY": 0.3, "radius": 0.2 } }
+		"focalRegions": { "media:52": { "centerX": 0.3, "centerY": 0.3, "radius": 0.2 } },
+		"imageBrief": "Every poster says “Solsticio de Invierno”.\nNo photos of children."
 	},
 	"venues": [],
 	"schedule": {
@@ -1741,7 +1742,17 @@ authenticated requests.
     The importer owns `schemaVersion`, `source.provider`, `source.siteUrl` and
     `source.importedAt`, and no transport metadata goes into `facts.json`.
 -   **Event and venue facts** are `CampaignFacts::read()`'s (see Campaign facts
-    above), with `event.mediaIds` and `event.focalRegions` added.
+    above), with `event.mediaIds`, `event.focalRegions` and `event.imageBrief`
+    added.
+-   **Image brief** (#2524). `event.imageBrief` is the selected date's own
+    private instructions for its campaign images, entered on the Marketing tab
+    of Manage Event: a string, line breaks kept, or `null` when the date has
+    none (never set, or cleared). A generated occurrence has its own brief and
+    never inherits the series'. It is stored on the event-date row
+    (`EventDates::get_image_brief_checked()`, kept out of hydration), read in
+    the same snapshot, and returned whenever complete facts are available,
+    even while the `marketing-assets` bundle that edits it is off. Base and
+    public campaign facts and public marketing assets never include it.
 -   **Programme.** The owner's schedule (`EventSchedule::config_event_date_id()`),
     resolved for the selected occurrence as `EventSchedule::get_payload()`
     does. Items come in programme order: start time, then sort order, then

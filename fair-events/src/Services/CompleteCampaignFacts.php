@@ -19,8 +19,9 @@ use WP_Error;
 /**
  * Assembles the source facts of Event Content Studio's campaign-facts v1
  * snapshot for one occurrence: CampaignFacts::read()'s event and venue
- * facts, the resolved programme, contributors, promotional profiles and
- * ordered media, all read inside one CampaignSnapshot.
+ * facts, the resolved programme, contributors, promotional profiles,
+ * ordered media and the date's private image brief, all read inside one
+ * CampaignSnapshot.
  *
  * Contributors, profiles and media come from optional providers, normally
  * Fair Events Experimental:
@@ -144,6 +145,12 @@ class CompleteCampaignFacts {
 			return $registry;
 		}
 
+		// The selected date's own brief, never the series master's (#2524).
+		$image_brief = EventDates::get_image_brief_checked( $event_date_id );
+		if ( is_wp_error( $image_brief ) ) {
+			return $image_brief;
+		}
+
 		return array(
 			'eventDateId'         => $base['eventDateId'],
 			'scheduleEventDateId' => $schedule['ownerId'],
@@ -152,6 +159,7 @@ class CompleteCampaignFacts {
 				array(
 					'mediaIds'     => $media['event']['mediaIds'],
 					'focalRegions' => (object) $media['event']['focalRegions'],
+					'imageBrief'   => self::text( $image_brief ),
 				)
 			),
 			'venues'              => $base['venues'],
