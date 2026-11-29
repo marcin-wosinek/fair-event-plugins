@@ -6,9 +6,10 @@
  * and extras, with and without Fair Audience, and the export has one entry
  * per ticket with the purchase total given once (#1708). Deleting a
  * registration happens only on the List tab; the Audience tab offers no
- * Delete action (#1710). "Summary" copies the ticket and add-on counts of
- * every confirmed ticket, whatever the mailing filter shows, and explains a
- * refused clipboard (#1839). Registrations are listed alphabetically by their
+ * Delete action (#1710). "Summary" opens a popup whose "Ticket and add-on
+ * counts" copies the counts of every confirmed ticket, whatever the mailing
+ * filter shows, and explains a refused clipboard (#1839); with Fair Audience
+ * active, the popup also copies the Audience tab's lists (#2526). Registrations are listed alphabetically by their
  * stored name, through filtering and reloads (#2217).
  */
 
@@ -429,9 +430,10 @@ test.describe( 'Manage Event — List tab', () => {
 		).toBeDisabled();
 	} );
 
-	test( 'copies a summary of ticket and add-on counts', async ( {
+	test( 'copies the ticket and add-on counts from the Summary popup without Fair Audience', async ( {
 		browser,
 	} ) => {
+		await setPluginStatus( adminPage, 'inactive' );
 		const context = await browser.newContext( {
 			permissions: [ 'clipboard-read', 'clipboard-write' ],
 		} );
@@ -446,6 +448,12 @@ test.describe( 'Manage Event — List tab', () => {
 				name: 'Summary',
 				exact: true,
 			} );
+			const dialog = page.getByRole( 'dialog', { name: 'Summary' } );
+			const counts = dialog.getByRole( 'button', {
+				name: 'Ticket and add-on counts',
+			} );
+			const readClipboard = () =>
+				page.evaluate( () => window.navigator.clipboard.readText() );
 
 			// The summary counts every confirmed ticket, even those the
 			// mailing filter hides.
@@ -459,14 +467,25 @@ test.describe( 'Manage Event — List tab', () => {
 					'Nothing to export — no registrations match the current filter.'
 				)
 			).toBeVisible();
-			await expect( summary ).toBeEnabled();
-			await summary.click();
-			await expect(
-				list.getByText( 'Summary copied to clipboard.' )
-			).toBeVisible();
-			const copied = await page.evaluate( () =>
-				window.navigator.clipboard.readText()
+
+			// Opening the popup copies nothing.
+			await page.evaluate( () =>
+				window.navigator.clipboard.writeText( 'untouched' )
 			);
+			await summary.click();
+			await expect( dialog ).toBeVisible();
+			await expect( counts ).toBeEnabled();
+			// Without Fair Audience, the counts are the only option.
+			await expect(
+				dialog.getByRole( 'group', { name: 'Participant lists' } )
+			).toHaveCount( 0 );
+			expect( await readClipboard() ).toBe( 'untouched' );
+
+			await counts.click();
+			await expect(
+				dialog.getByText( 'Summary copied to clipboard.' )
+			).toBeVisible();
+			const copied = await readClipboard();
 			expect( copied ).toBe(
 				[
 					'Total tickets: 4',
@@ -482,26 +501,51 @@ test.describe( 'Manage Event — List tab', () => {
 			expect( copied ).not.toContain( signup.name );
 			expect( copied ).not.toContain( group.email );
 
-			// A refused clipboard is explained, not reported as copied.
+			// A refused clipboard is explained, not reported as copied, and
+			// the popup stays open to try again.
 			await page.evaluate( () => {
-				Object.defineProperty(
-					window.navigator.clipboard,
-					'writeText',
-					{
-						value: () =>
-							Promise.reject( new Error( 'NotAllowedError' ) ),
-					}
-				);
+				const clipboard = window.navigator.clipboard;
+				clipboard.originalWriteText = clipboard.writeText;
+				Object.defineProperty( clipboard, 'writeText', {
+					configurable: true,
+					value: () =>
+						Promise.reject( new Error( 'NotAllowedError' ) ),
+				} );
 			} );
-			await summary.click();
+			await counts.click();
 			await expect(
-				list.getByText(
+				dialog.getByText(
 					'Could not copy the summary. Allow this site to use the clipboard and try again.'
 				)
 			).toBeVisible();
 			await expect(
-				list.getByText( 'Summary copied to clipboard.' )
+				dialog.getByText( 'Summary copied to clipboard.' )
 			).toHaveCount( 0 );
+
+			await page.evaluate( () => {
+				const clipboard = window.navigator.clipboard;
+				Object.defineProperty( clipboard, 'writeText', {
+					configurable: true,
+					value: clipboard.originalWriteText.bind( clipboard ),
+				} );
+			} );
+			await page.evaluate( () =>
+				window.navigator.clipboard.writeText( 'untouched' )
+			);
+			await counts.click();
+			await expect(
+				dialog.getByText( 'Summary copied to clipboard.' )
+			).toBeVisible();
+			expect( await readClipboard() ).toBe( copied );
+
+			// Escape closes it and returns to Summary, copying nothing.
+			await page.evaluate( () =>
+				window.navigator.clipboard.writeText( 'untouched' )
+			);
+			await page.keyboard.press( 'Escape' );
+			await expect( dialog ).toHaveCount( 0 );
+			await expect( summary ).toBeFocused();
+			expect( await readClipboard() ).toBe( 'untouched' );
 		} finally {
 			await context.close();
 		}
@@ -728,5 +772,351 @@ test.describe( 'Manage Event — List tab alphabetical order (#2217)', () => {
 			adminPage.locator( '.fair-events-signups tbody tr' )
 		).toHaveCount( purchases.length );
 		expect( await listedNames() ).toEqual( alphabetical );
+	} );
+} );
+
+test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)', () => {
+	test.setTimeout( 120_000 );
+
+	const stamp = Date.now();
+	const LISTS = [
+		{ label: 'Ticket type', copied: 'Copied list by ticket type' },
+		{ label: 'Activity', copied: 'Copied list by activity' },
+		{ label: 'Activity summary', copied: 'Copied activity summary' },
+		{ label: 'Participant', copied: 'Copied list by participant' },
+	];
+	const people = {
+		master: `Popup Master Only ${ stamp }`,
+		ann: `Popup Occurrence Ann ${ stamp }`,
+		bo: `Popup Occurrence Bo ${ stamp }`,
+		plain: `Popup No Activities ${ stamp }`,
+	};
+
+	let context;
+	let page;
+	let originalAudienceStatus;
+	const eventDateIds = [];
+	const postIds = [];
+	let seriesMasterId;
+	let occurrenceId;
+	let noActivitiesId;
+	let emptyId;
+
+	const ticketConfig = ( options ) => ( {
+		ticket_types: [
+			{
+				name: 'Popup Admission',
+				capacity: null,
+				minimum_activities: 0,
+				disable_at: null,
+				recurrence_scope: 'single_instance',
+				group_ids: [],
+			},
+		],
+		sale_periods: [
+			{
+				name: 'Always available',
+				sale_start: '2020-01-01 00:00:00',
+				sale_end: '2099-01-01 00:00:00',
+			},
+		],
+		prices: [ { ticket_type_index: 0, sale_period_index: 0, price: 0 } ],
+		settings: {},
+		options,
+	} );
+
+	// A post-linked date with ticket types and the given add-ons.
+	async function createDate( title, data, options ) {
+		const post = await apiFetch( page, {
+			path: '/wp/v2/fair_event',
+			method: 'POST',
+			data: { title, status: 'publish' },
+		} );
+		postIds.push( post.id );
+		const date = await apiFetch( page, {
+			path: '/fair-events/v1/event-dates',
+			method: 'POST',
+			data: {
+				title,
+				link_type: 'post',
+				start_time: '10:00:00',
+				end_time: '12:00:00',
+				...data,
+			},
+		} );
+		eventDateIds.push(
+			date.id,
+			...( date.generated_occurrences || [] ).map( ( o ) => o.id )
+		);
+		await apiFetch( page, {
+			path: `/fair-events/v1/event-dates/${ date.id }`,
+			method: 'PUT',
+			data: { event_id: post.id },
+		} );
+		const tickets = await apiFetch( page, {
+			path: `/fair-events/v1/event-dates/${ date.id }/tickets`,
+			method: 'PUT',
+			data: ticketConfig( options ),
+		} );
+		return { date, tickets };
+	}
+
+	async function register( eventDate, tickets, name, activityNames = [] ) {
+		await buyAsVisitor( {
+			event_date_id: eventDate,
+			name,
+			email: `${ name.replace( /\W+/g, '-' ).toLowerCase() }@example.test`,
+			ticket_type_id: tickets.ticket_types[ 0 ].id,
+			quantity: 1,
+			ticket_option_ids: tickets.options
+				.filter( ( option ) => activityNames.includes( option.name ) )
+				.map( ( option ) => option.id ),
+		} );
+	}
+
+	const manageUrl = ( id, tab ) =>
+		`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ id }&tab=${ tab }`;
+
+	const readClipboard = () =>
+		page.evaluate( () => window.navigator.clipboard.readText() );
+
+	// The Audience tab's "Copy lists" buttons, under its default filters.
+	async function audienceToolbar( id ) {
+		await page.goto( manageUrl( id, 'audience' ) );
+		const toolbar = page
+			.getByText( 'Copy lists:', { exact: true } )
+			.locator( '..' );
+		await expect( toolbar ).toBeVisible();
+		// The participants have loaded once their counts show.
+		await expect( page.getByText( 'Signed up:' ) ).toBeVisible();
+		return toolbar;
+	}
+
+	async function openPopup( id ) {
+		await page.goto( manageUrl( id, 'list' ) );
+		await page.evaluate( () =>
+			window.navigator.clipboard.writeText( 'untouched' )
+		);
+		await page
+			.locator( '.fair-events-signups' )
+			.getByRole( 'button', { name: 'Summary', exact: true } )
+			.click();
+		const dialog = page.getByRole( 'dialog', { name: 'Summary' } );
+		const lists = dialog.getByRole( 'group', {
+			name: 'Participant lists',
+		} );
+		await expect( lists ).toBeVisible();
+		// Loaded once the counts of the List are copyable and the spinner
+		// is gone.
+		await expect( lists.locator( '.components-spinner' ) ).toHaveCount( 0 );
+		expect( await readClipboard() ).toBe( 'untouched' );
+		return { dialog, lists };
+	}
+
+	const listButton = ( scope, label ) =>
+		scope.getByRole( 'button', { name: label, exact: true } );
+
+	async function enabledLabels( scope ) {
+		const enabled = [];
+		for ( const { label } of LISTS ) {
+			const button = listButton( scope, label );
+			if (
+				( await button.getAttribute( 'aria-disabled' ) ) !== 'true' &&
+				( await button.isEnabled() )
+			) {
+				enabled.push( label );
+			}
+		}
+		return enabled;
+	}
+
+	test.beforeAll( async ( { browser } ) => {
+		context = await browser.newContext( {
+			permissions: [ 'clipboard-read', 'clipboard-write' ],
+		} );
+		page = await context.newPage();
+		await login( page );
+		await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
+		await page.waitForFunction( () => window.wp && window.wp.apiFetch );
+
+		const plugins = await apiFetch( page, { path: '/wp/v2/plugins' } );
+		originalAudienceStatus = plugins.find(
+			( plugin ) => plugin.plugin === FAIR_AUDIENCE_PLUGIN
+		)?.status;
+		await setPluginStatus( page, 'active' );
+
+		const activities = [
+			{ name: 'Popup Yoga', price: 0 },
+			{ name: 'Popup Dance', price: 0 },
+		];
+		const series = await createDate(
+			`List popup series ${ stamp }`,
+			{
+				start_date: '2036-03-02',
+				end_date: '2036-03-02',
+				rrule: 'FREQ=WEEKLY;COUNT=2',
+			},
+			activities
+		);
+		seriesMasterId = series.date.id;
+		occurrenceId = series.date.generated_occurrences?.[ 0 ]?.id;
+		expect( occurrenceId ).toBeTruthy();
+		// The master's roster differs from its occurrence's.
+		await register( series.date.id, series.tickets, people.master, [
+			'Popup Yoga',
+		] );
+		await register( occurrenceId, series.tickets, people.ann, [
+			'Popup Yoga',
+			'Popup Dance',
+		] );
+		await register( occurrenceId, series.tickets, people.bo );
+
+		const plain = await createDate(
+			`List popup no activities ${ stamp }`,
+			{ start_date: '2036-03-05', end_date: '2036-03-05' },
+			[]
+		);
+		noActivitiesId = plain.date.id;
+		await register( noActivitiesId, plain.tickets, people.plain );
+
+		const empty = await createDate(
+			`List popup empty ${ stamp }`,
+			{ start_date: '2036-03-06', end_date: '2036-03-06' },
+			activities
+		);
+		emptyId = empty.date.id;
+	} );
+
+	test.afterAll( async () => {
+		if ( originalAudienceStatus ) {
+			await setPluginStatus( page, originalAudienceStatus ).catch(
+				() => {}
+			);
+		}
+		for ( const id of [ ...eventDateIds ].reverse() ) {
+			const signups = await apiFetch( page, {
+				path: `/fair-events/v1/get-tickets?event_date=${ id }`,
+			} ).catch( () => [] );
+			for ( const row of signups ) {
+				await apiFetch( page, {
+					path: `/fair-events/v1/get-tickets/${ row.id }`,
+					method: 'DELETE',
+				} ).catch( () => {} );
+			}
+		}
+		for ( const id of postIds ) {
+			await apiFetch( page, {
+				path: `/wp/v2/fair_event/${ id }`,
+				method: 'DELETE',
+				data: { force: true },
+			} ).catch( () => {} );
+		}
+		for ( const id of [ ...eventDateIds ].reverse() ) {
+			await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ id }`,
+				method: 'DELETE',
+			} ).catch( () => {} );
+		}
+		await context?.close();
+	} );
+
+	test( 'copies the Audience lists of a generated occurrence', async () => {
+		const expected = {};
+		const toolbar = await audienceToolbar( occurrenceId );
+		const enabled = await enabledLabels( toolbar );
+		expect( enabled ).toEqual(
+			expect.arrayContaining( [ 'Ticket type', 'Participant' ] )
+		);
+		for ( const { label, copied } of LISTS ) {
+			if ( ! enabled.includes( label ) ) {
+				continue;
+			}
+			await listButton( toolbar, label ).click();
+			await expect(
+				page.getByText( copied, { exact: true } ).first()
+			).toBeVisible();
+			expected[ label ] = await readClipboard();
+			await page.evaluate( () =>
+				window.navigator.clipboard.writeText( 'untouched' )
+			);
+		}
+		// The occurrence's own roster, not its master's.
+		expect( expected[ 'Ticket type' ] ).toContain( people.ann );
+		expect( expected[ 'Ticket type' ] ).not.toContain( people.master );
+
+		const { dialog, lists } = await openPopup( occurrenceId );
+		expect( await enabledLabels( lists ) ).toEqual( enabled );
+		for ( const label of enabled ) {
+			const { copied } = LISTS.find( ( list ) => list.label === label );
+			await page.evaluate( () =>
+				window.navigator.clipboard.writeText( 'untouched' )
+			);
+			await listButton( lists, label ).click();
+			await expect(
+				dialog.locator( '.components-notice__content' )
+			).toHaveText( copied );
+			expect( await readClipboard(), label ).toBe( expected[ label ] );
+		}
+		// The List's own counts stay available alongside.
+		await expect(
+			dialog.getByRole( 'button', { name: 'Ticket and add-on counts' } )
+		).toBeEnabled();
+	} );
+
+	test( 'copies all four Audience lists of a date with activities', async () => {
+		const expected = {};
+		const toolbar = await audienceToolbar( seriesMasterId );
+		expect( await enabledLabels( toolbar ) ).toEqual(
+			LISTS.map( ( list ) => list.label )
+		);
+		for ( const { label, copied } of LISTS ) {
+			await listButton( toolbar, label ).click();
+			await expect(
+				page.getByText( copied, { exact: true } ).first()
+			).toBeVisible();
+			expected[ label ] = await readClipboard();
+			await page.evaluate( () =>
+				window.navigator.clipboard.writeText( 'untouched' )
+			);
+		}
+		expect( expected.Activity ).toContain( people.master );
+
+		const { dialog, lists } = await openPopup( seriesMasterId );
+		for ( const { label, copied } of LISTS ) {
+			await page.evaluate( () =>
+				window.navigator.clipboard.writeText( 'untouched' )
+			);
+			await listButton( lists, label ).click();
+			await expect(
+				dialog.locator( '.components-notice__content' )
+			).toHaveText( copied );
+			expect( await readClipboard(), label ).toBe( expected[ label ] );
+		}
+	} );
+
+	test( 'follows the Audience availability rules', async () => {
+		for ( const [ id, enabled ] of [
+			[ noActivitiesId, [ 'Ticket type', 'Participant' ] ],
+			[ emptyId, [] ],
+		] ) {
+			const toolbar = await audienceToolbar( id );
+			expect( await enabledLabels( toolbar ) ).toEqual( enabled );
+
+			const { dialog, lists } = await openPopup( id );
+			expect( await enabledLabels( lists ) ).toEqual( enabled );
+			await expect(
+				dialog.getByRole( 'button', {
+					name: 'Ticket and add-on counts',
+				} )
+			).toBeEnabled();
+		}
+
+		// A date without activities still copies its roster.
+		const { dialog, lists } = await openPopup( noActivitiesId );
+		await listButton( lists, 'Participant' ).click();
+		await expect(
+			dialog.locator( '.components-notice__content' )
+		).toHaveText( 'Copied list by participant' );
+		expect( await readClipboard() ).toContain( `*${ people.plain }*` );
 	} );
 } );

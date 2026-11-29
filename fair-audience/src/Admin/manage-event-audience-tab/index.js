@@ -12,6 +12,7 @@ import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
 import { addFilter } from '@wordpress/hooks';
 import { isLinkOnlyEvent } from 'fair-events-shared';
 import EventAudience from './EventAudience.js';
+import ListSummaryOptions from './ListSummaryOptions.js';
 import './style.css';
 
 const { audienceUrl = '' } = window.fairEventsManageEventData || {};
@@ -43,6 +44,30 @@ addFilter(
 						groupRulesAvailable={
 							!! enabledFeatures.groupRulesAvailable
 						}
+					/>
+				),
+			},
+		];
+	}
+);
+
+// The Audience copy lists, offered again from the List tab's Summary popup.
+addFilter(
+	'fairEvents.manageEvent.listSummarySections',
+	'fair-audience/list-summary',
+	( sections, { eventDateId, copy } ) => {
+		if ( ! audienceUrl ) {
+			return sections;
+		}
+
+		return [
+			...sections,
+			{
+				name: 'audience',
+				render: () => (
+					<ListSummaryOptions
+						eventDateId={ eventDateId }
+						copy={ copy }
 					/>
 				),
 			},
