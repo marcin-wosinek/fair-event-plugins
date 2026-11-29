@@ -22,6 +22,7 @@ import {
 	CalendarGrid,
 	addMonths,
 	getVisibleRange,
+	resolveIntlLocale,
 } from 'fair-events-shared/src/calendar/index.js';
 import { getCalendarLabels } from './calendarLabels.js';
 import CalendarLegend from './components/CalendarLegend.js';
@@ -53,6 +54,12 @@ function viewUrl( view ) {
 // Get start_of_week setting (0 = Sunday, 1 = Monday)
 function getStartOfWeek() {
 	return window.fairEventsCalendarData?.startOfWeek ?? 1;
+}
+
+// Month and weekday names follow the user's wp-admin language, not the
+// browser's (#2523).
+function getCalendarLocale() {
+	return resolveIntlLocale( window.fairEventsCalendarData?.locale );
 }
 
 /**
@@ -329,6 +336,7 @@ export default function CalendarApp() {
 	}
 
 	const calendarLabels = getCalendarLabels();
+	const calendarLocale = getCalendarLocale();
 
 	const hasNoMatches =
 		eventsState.status === 'success' &&
@@ -391,6 +399,7 @@ export default function CalendarApp() {
 						onToday={ handleToday }
 						onAddEvent={ handleHeaderAddEvent }
 						labels={ calendarLabels }
+						locale={ calendarLocale }
 					/>
 				</CardHeader>
 				<CardBody className="fair-events-calendar-card-body">
@@ -415,6 +424,7 @@ export default function CalendarApp() {
 								currentDate={ currentDate }
 								events={ eventsState.events }
 								startOfWeek={ getStartOfWeek() }
+								locale={ calendarLocale }
 								onAddEvent={ handleAddEvent }
 								manageEventUrl={
 									window.fairEventsCalendarData

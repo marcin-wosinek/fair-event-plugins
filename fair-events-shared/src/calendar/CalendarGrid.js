@@ -38,8 +38,9 @@ export default function CalendarGrid( {
 	showEmptyMessage = false,
 	collapsePastDays = false,
 	labels,
+	locale,
 } ) {
-	const weekdayLabels = getWeekdayLabels( startOfWeek );
+	const weekdayLabels = getWeekdayLabels( startOfWeek, { locale } );
 	const days = getCalendarDays( currentDate, startOfWeek, events );
 
 	const today = new Date();
@@ -71,6 +72,7 @@ export default function CalendarGrid( {
 					onAddEvent={ onAddEvent }
 					manageEventUrl={ manageEventUrl }
 					labels={ labels }
+					locale={ locale }
 				/>
 			),
 		};

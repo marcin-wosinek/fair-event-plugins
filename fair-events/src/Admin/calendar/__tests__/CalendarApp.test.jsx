@@ -360,6 +360,49 @@ it( 'does not report a failed request as an empty month', async () => {
 	).not.toBeInTheDocument();
 } );
 
+describe( 'admin language for month and weekday names (#2523)', () => {
+	function weekdayHeadings() {
+		return [
+			...document.querySelectorAll( '.fair-events-calendar-weekday' ),
+		].map( ( el ) => el.textContent );
+	}
+
+	it( 'uses Spanish names with a Monday start, whatever the browser language', async () => {
+		window.fairEventsCalendarData = {
+			startOfWeek: 1,
+			manageEventUrl: '',
+			locale: 'es_ES',
+		};
+		await renderApp();
+
+		expect(
+			screen.getByRole( 'heading', { name: 'julio de 2026' } )
+		).toBeInTheDocument();
+		expect( weekdayHeadings()[ 0 ] ).toBe( 'lun' );
+		expect( weekdayHeadings()[ 6 ] ).toBe( 'dom' );
+	} );
+
+	it( 'uses English names with a Sunday start and keeps events on their day', async () => {
+		window.fairEventsCalendarData = {
+			startOfWeek: 0,
+			manageEventUrl: '',
+			locale: 'en_US',
+		};
+		await renderApp();
+
+		expect(
+			screen.getByRole( 'heading', { name: 'July 2026' } )
+		).toBeInTheDocument();
+		expect( weekdayHeadings()[ 0 ] ).toBe( 'Sun' );
+		const concertDay = screen
+			.getByText( 'Concert' )
+			.closest( '.fair-events-calendar-day' );
+		expect(
+			concertDay.querySelector( '.fair-events-calendar-day-number' )
+		).toHaveTextContent( '10' );
+	} );
+} );
+
 it( 'keeps creation actions and management links on the shared calendar', async () => {
 	window.fairEventsCalendarData = {
 		startOfWeek: 1,

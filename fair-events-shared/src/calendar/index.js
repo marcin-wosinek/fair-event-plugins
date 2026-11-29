@@ -14,3 +14,4 @@ export { default as CalendarGrid } from './CalendarGrid.js';
 export { default as DayCell, MAX_VISIBLE_EVENTS } from './DayCell.js';
 export * from './eventLinks.js';
 export * from './month.js';
+export { resolveIntlLocale } from '../intlLocale.js';

@@ -22,6 +22,7 @@ const BASE_PATH = '/wp-admin/admin.php';
 window.fairEventsSourceViewData = {
 	sourceId: 2,
 	startOfWeek: 1,
+	locale: 'en_US',
 	sourcesListUrl: '/wp-admin/admin.php?page=fair-events-sources',
 	icalUrlTemplate: '/wp-json/fair-events/v1/sources/{slug}/ical',
 	jsonUrlTemplate: '/wp-json/fair-events/v1/sources/{slug}/json',
@@ -121,6 +122,35 @@ it( 'shows the feed details and requests the visible grid range', async () => {
 	const [ params ] = eventsCalls();
 	expect( params.get( 'start_date' ) ).toBe( '2026-06-29' );
 	expect( params.get( 'end_date' ) ).toBe( '2026-08-02' );
+} );
+
+it( 'names months and weekdays in the admin language, keeping event dates (#2523)', async () => {
+	window.fairEventsSourceViewData.locale = 'es_ES';
+	try {
+		await renderApp();
+
+		expect(
+			screen.getByRole( 'heading', { name: 'julio de 2026' } )
+		).toBeInTheDocument();
+		expect(
+			document.querySelector( '.fair-events-calendar-weekday' )
+		).toHaveTextContent( 'lun' );
+		const festivalDay = screen
+			.getByText( 'Partner festival' )
+			.closest( '.fair-events-calendar-day' );
+		const dayNumber = festivalDay.querySelector(
+			'.fair-events-calendar-day-number'
+		);
+		expect( dayNumber ).toHaveTextContent( '10' );
+		expect( dayNumber ).toHaveAttribute( 'data-month-name', 'julio' );
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Next' } ) );
+		expect(
+			await screen.findByRole( 'heading', { name: 'agosto de 2026' } )
+		).toBeInTheDocument();
+	} finally {
+		window.fairEventsSourceViewData.locale = 'en_US';
+	}
 } );
 
 it( 'links events to their destinations without creation actions', async () => {

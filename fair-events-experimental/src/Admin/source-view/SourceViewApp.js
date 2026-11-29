@@ -24,6 +24,7 @@ import {
 	formatMonthParam,
 	parseMonthParam,
 	getVisibleRange,
+	resolveIntlLocale,
 } from 'fair-events-shared/src/calendar/index.js';
 import { getCalendarLabels } from './calendarLabels.js';
 import FeedHeader from './FeedHeader.js';
@@ -38,6 +39,12 @@ const {
 	icalUrlTemplate,
 	jsonUrlTemplate,
 } = window.fairEventsSourceViewData || {};
+
+// Month and weekday names follow the user's wp-admin language, not the
+// browser's (#2523).
+function getCalendarLocale() {
+	return resolveIntlLocale( window.fairEventsSourceViewData?.locale );
+}
 
 function currentUrlMonth() {
 	const params = new URLSearchParams( window.location.search );
@@ -214,6 +221,7 @@ export default function SourceViewApp() {
 	};
 
 	const calendarLabels = getCalendarLabels();
+	const calendarLocale = getCalendarLocale();
 
 	if ( loading ) {
 		return (
@@ -278,6 +286,7 @@ export default function SourceViewApp() {
 						onNextMonth={ handleNextMonth }
 						onToday={ handleToday }
 						labels={ calendarLabels }
+						locale={ calendarLocale }
 					/>
 				</CardHeader>
 				<CardBody className="fair-events-calendar-card-body">
@@ -290,6 +299,7 @@ export default function SourceViewApp() {
 							currentDate={ currentDate }
 							events={ eventsState.events }
 							startOfWeek={ startOfWeek ?? 1 }
+							locale={ calendarLocale }
 							showEmptyMessage={
 								eventsState.status === 'success'
 							}

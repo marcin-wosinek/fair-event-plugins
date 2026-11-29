@@ -4,6 +4,7 @@
 
 import { parseISO, isValid, differenceInMinutes } from 'date-fns';
 import { dateI18n, getSettings } from '@wordpress/date';
+import { formatDateLabel } from './intlLocale.js';
 
 /**
  * Calculate duration between two datetime strings in minutes
@@ -112,13 +113,15 @@ export function formatDateOnly( value, style = 'medium' ) {
 /**
  * Format a month/year header label (e.g. calendar navigation titles).
  *
- * @param {string|Date|null|undefined} value Date-only/datetime string, or a Date object.
+ * @param {string|Date|null|undefined} value    Date-only/datetime string, or a Date object.
+ * @param {string}                     [locale] Intl locale tag (see resolveIntlLocale);
+ *                                              omitted, the browser language is used.
  * @return {string} Formatted "Month YYYY" label, or '' if value is empty.
  */
-export function formatMonthLabel( value ) {
+export function formatMonthLabel( value, locale ) {
 	const date = toLocalDate( value );
 	if ( ! date ) return '';
-	return date.toLocaleDateString( undefined, {
+	return formatDateLabel( date, locale, {
 		month: 'long',
 		year: 'numeric',
 	} );
