@@ -9,9 +9,10 @@ import {
 	Notice,
 	PanelBody,
 	SelectControl,
+	ToggleControl,
 } from '@wordpress/components';
 
-import { ATTRIBUTE } from './claims.js';
+import { ATTRIBUTE, TYPE_TEAM, readLink } from './claims.js';
 
 /**
  * Text of a linked Group's editor-canvas indicator.
@@ -45,6 +46,7 @@ export function indicatorText( status ) {
  *
  * @param {Object}      props
  * @param {string}      props.clientId          This Group's client ID.
+ * @param {Object=}     props.link              This Group's stored link attribute.
  * @param {Object}      props.config            Editor configuration from PHP.
  * @param {Object}      props.targets           Targets from buildTargets().
  * @param {Object|null} props.status            From linkStatus().
@@ -55,6 +57,7 @@ export function indicatorText( status ) {
  */
 export default function EventLinkPanel( {
 	clientId,
+	link,
 	config,
 	targets,
 	status,
@@ -78,6 +81,25 @@ export default function EventLinkPanel( {
 	if ( status ) {
 		value = status.target ? status.target.value : 'unavailable';
 	}
+
+	// The public team association is opt-in per Group and per target: a
+	// new or changed target always starts without it (#2552).
+	const stored = readLink( link );
+	const showsPublicAssociation =
+		stored &&
+		TYPE_TEAM === stored.type &&
+		status?.target &&
+		'unavailable' !== status.state;
+	const onPublicAssociationChange = ( checked ) => {
+		setAttributes( {
+			[ ATTRIBUTE ]: {
+				eventId: stored.eventId,
+				type: stored.type,
+				id: stored.id,
+				...( checked ? { publicAssociation: true } : {} ),
+			},
+		} );
+	};
 
 	const onChange = ( next ) => {
 		setError( '' );
@@ -219,6 +241,26 @@ export default function EventLinkPanel( {
 								'fair-events-experimental'
 							) }
 				</p>
+			) }
+
+			{ showsPublicAssociation && (
+				<ToggleControl
+					__nextHasNoMarginBottom
+					label={ __(
+						'Show this link in public campaign facts',
+						'fair-events-experimental'
+					) }
+					help={ sprintf(
+						/* translators: %s: team member name */
+						__(
+							'When on, the public campaign facts of this event say that this group is about %s and include its text, once the article is published. Off by default.',
+							'fair-events-experimental'
+						),
+						status.target.label
+					) }
+					checked={ true === link?.publicAssociation }
+					onChange={ onPublicAssociationChange }
+				/>
 			) }
 
 			{ status && (

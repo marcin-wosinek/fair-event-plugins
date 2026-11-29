@@ -15,6 +15,9 @@
  * repaired without touching the Group's content. The public page carries no
  * indicator or editor asset.
  *
+ * Public team association (#2552): off for links saved without it, kept
+ * through save and reopen, and cleared whenever the Group is relinked.
+ *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-group-event-link.spec.js`.
  */
 
@@ -274,6 +277,43 @@ test.describe('Group block event links', () => {
 		} finally {
 			await visitor.close();
 		}
+	});
+
+	test('public team association: off by default, saved, reset on relink', async ({
+		page,
+	}) => {
+		// The nested Group links the member since the previous test,
+		// saved without the permission (#2552).
+		await loginAsAdmin(page);
+		await openEditor(page, seed.eventId);
+		const toggle = page.getByRole('checkbox', {
+			name: 'Show this link in public campaign facts',
+		});
+
+		await selectGroup(page, 4);
+		await expect(picker(page)).toHaveValue(`team:${seed.memberId}`);
+		await expect(toggle).not.toBeChecked();
+		await toggle.click();
+		await expect(toggle).toBeChecked();
+		await save(page);
+
+		await openEditor(page, seed.eventId);
+		await selectGroup(page, 4);
+		await expect(toggle).toBeChecked();
+		expect(fixture('content', `${seed.eventId}`).content).toContain(
+			'"publicAssociation":true'
+		);
+
+		// Another target never inherits the permission, nor does the
+		// member when linked again.
+		await picker(page).selectOption({ label: 'Opening workshop' });
+		await expect(toggle).toHaveCount(0);
+		await picker(page).selectOption({ label: seed.memberName });
+		await expect(toggle).not.toBeChecked();
+		await save(page);
+		expect(fixture('content', `${seed.eventId}`).content).not.toContain(
+			'publicAssociation'
+		);
 	});
 
 	test('other articles, an Editor and a recurring event', async ({

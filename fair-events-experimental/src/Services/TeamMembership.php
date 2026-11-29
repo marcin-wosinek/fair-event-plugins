@@ -61,6 +61,42 @@ class TeamMembership {
 		add_filter( 'fair_events_campaign_contributors', array( $service, 'filter_campaign_contributors' ), 10, 2 );
 		add_filter( 'fair_events_campaign_team_profiles', array( self::class, 'filter_campaign_team_profiles' ), 10, 2 );
 		add_filter( 'fair_events_campaign_snapshot_tables', array( self::class, 'filter_snapshot_tables' ) );
+		add_filter( 'fair_events_campaign_linked_section_team_members', array( $service, 'filter_linked_section_team_members' ), 10, 2 );
+	}
+
+	/**
+	 * `fair_events_campaign_linked_section_team_members` filter: the team
+	 * members a linked event article section may name (#2552), the
+	 * members currently assigned to the event, as the Group event link
+	 * editor offers them. Fair Events passes null, which stays the answer
+	 * while this plugin is inactive.
+	 *
+	 * @param mixed $member_ids Value so far (null: not supplied).
+	 * @param int   $owner_id   Event date that owns the team.
+	 * @return int[]|null|WP_Error Member IDs; null while the team directory is off or never installed.
+	 */
+	public function filter_linked_section_team_members( $member_ids, $owner_id ) {
+		if ( null !== $member_ids ) {
+			return $member_ids;
+		}
+
+		if ( ! Plugin::team_members_available() || ! TeamMemberRepository::is_installed() ) {
+			return null;
+		}
+
+		$assignments = $this->repository->assignments_of( (int) $owner_id );
+		if ( null === $assignments ) {
+			return self::unavailable();
+		}
+
+		$ids = array();
+		foreach ( $assignments as $assignment ) {
+			if ( null !== $assignment['name'] ) {
+				$ids[ $assignment['member_id'] ] = (int) $assignment['member_id'];
+			}
+		}
+
+		return array_values( $ids );
 	}
 
 	/**

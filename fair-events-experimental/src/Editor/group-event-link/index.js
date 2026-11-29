@@ -119,6 +119,7 @@ function GroupEventLinkControls( { clientId, attributes, setAttributes } ) {
 		<InspectorControls>
 			<EventLinkPanel
 				clientId={ clientId }
+				link={ attributes[ ATTRIBUTE ] }
 				config={ config }
 				targets={ targets }
 				status={ status }

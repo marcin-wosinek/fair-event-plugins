@@ -1614,6 +1614,10 @@ complete read below. Field names and meanings follow the
     optional fields are null, a leading `@` is removed from the Instagram
     handle, and `coordinates` is null unless both stored values are numbers
     in range (zero is valid).
+-   **Linked sections** (#2552). `linkedSections` lists the Groups of the
+    event's articles that editors linked to a schedule item or team member
+    (Fair Events Experimental's Group event link, #2507), `[]` when none
+    qualify. See [Linked article sections](#linked-article-sections) below.
 -   **Errors, never unknown values.** 404 `rest_event_date_not_found` for a
     missing occurrence; 500 `fair_events_source_unavailable` for a failed
     query, `fair_events_series_master_missing`, `fair_events_venue_missing`
@@ -1666,8 +1670,62 @@ caller.
     coordinates, or null without one. Publication status, content language,
     booking URL, venue IDs, website and socials are left out, as are the
     fields neither route exports.
+-   **Linked sections.** `linkedSections` holds only the publicly
+    readable sections described below, `[]` when none qualify.
 -   **Errors** for broken references and unusable required facts are the
     same as on the authenticated route.
+
+#### Linked article sections
+
+`FairEvents\Services\CampaignLinkedSections` reads `linkedSections` for all
+three routes (#2552). Each entry names its source article and its typed
+target, which together identify the section; two articles linking the same
+target give two entries, and `schedule-item:5` and `team-member:5` stay
+distinct:
+
+```json
+"linkedSections": [
+	{ "sourcePostId": 31, "targetId": "schedule-item:5", "text": "Acro & balance\n\nBring water." },
+	{ "sourcePostId": 31, "targetId": "team-member:5", "text": "Ana teaches the morning class." },
+	{ "sourcePostId": 44, "targetId": "schedule-item:5", "text": "A second article's copy." }
+]
+```
+
+-   **Articles.** The series' primary post (`event_id`), then the posts
+    linked in `fair_event_date_posts`, by ID, each once
+    (`EventDates::get_article_ids_checked()`); a generated occurrence reads
+    its series' articles. A post also linked to another event is never read.
+-   **Groups.** Saved `core/group` blocks, nested ones included, in document
+    order, whose `fairEventsExperimentalEventLink` names the series
+    (`eventId`), `type` `schedule` or `team`, and a positive `id`. Malformed
+    and cross-event links are ignored. Per article, the first eligible Group
+    linking a target is its section.
+-   **Text.** Plain text from the saved HTML of paragraphs, headings, list
+    items, quotes, pull quotes, preformatted and verse blocks, read through
+    groups, columns, lists and quotes. Other blocks contribute nothing,
+    including what they contain: nothing is rendered, and no block,
+    shortcode or synced pattern runs. Tags are removed, entities decoded and
+    spaces collapsed; blocks are separated by a blank line and list items by
+    a line break. A section without text is left out.
+-   **Freshness.** Content is parsed on every read, so edits, relinks,
+    cleared links, removed schedule entries and team changes show on the
+    next read.
+-   **Targets.** A schedule item must be saved on the series' schedule; the
+    public route also needs the schedule enabled. A team member must be
+    assigned to the event while Team Members is on, through the optional
+    `fair_events_campaign_linked_section_team_members` provider (null,
+    `$owner_id`) → member IDs, null when unavailable (no team sections), or
+    a `WP_Error`. Fair Events Experimental supplies it.
+-   **Access.** The route permissions are unchanged, and each article is
+    checked on its own. Authenticated routes read published, publicly
+    viewable articles without a password, plus drafts, scheduled, private
+    and password-protected articles the caller can `edit_post`. The public
+    route reads only published, publicly viewable articles without a
+    password, whoever asks, and names a team member only when the Group
+    carries `"publicAssociation": true`, set from the Group's **Show this
+    link in public campaign facts** toggle.
+-   **Errors.** A failed article, schedule or team query is a 500
+    `fair_events_source_unavailable`.
 
 ### Complete campaign facts
 
@@ -1744,6 +1802,11 @@ authenticated requests.
 -   **Event and venue facts** are `CampaignFacts::read()`'s (see Campaign facts
     above), with `event.mediaIds`, `event.focalRegions` and `event.imageBrief`
     added.
+-   **Linked sections.** `linkedSections`, as on the authenticated route
+    ([Linked article sections](#linked-article-sections)), read in the same
+    snapshot against the programme already read, so a disabled schedule's
+    items still qualify. It is resolved after the feature checks, so an
+    unavailable feature is still a 409.
 -   **Image brief** (#2524). `event.imageBrief` is the selected date's own
     private instructions for its campaign images, entered on the Marketing tab
     of Manage Event: a string, line breaks kept, or `null` when the date has

@@ -168,8 +168,8 @@ class CampaignFactsTest extends TestCase {
 
 		$this->assertSame(
 			array(
-				'eventDateId' => 1,
-				'event'       => array(
+				'eventDateId'    => 1,
+				'event'          => array(
 					'title'             => 'Rock & Roll',
 					'contentLanguage'   => null,
 					'status'            => 'active',
@@ -189,7 +189,8 @@ class CampaignFactsTest extends TestCase {
 						'booking' => null,
 					),
 				),
-				'venues'      => array(),
+				'venues'         => array(),
+				'linkedSections' => array(),
 			),
 			CampaignFacts::read( 1 )
 		);
@@ -300,8 +301,8 @@ class CampaignFactsTest extends TestCase {
 
 		$this->assertSame(
 			array(
-				'eventDateId' => 1,
-				'event'       => array(
+				'eventDateId'    => 1,
+				'event'          => array(
 					'title'          => 'Rock & Roll',
 					'status'         => 'cancelled',
 					'attendanceMode' => 'hybrid',
@@ -315,7 +316,7 @@ class CampaignFactsTest extends TestCase {
 					),
 					'urls'           => array( 'event' => null ),
 				),
-				'venue'       => array(
+				'venue'          => array(
 					'name'        => 'Hall',
 					'address'     => 'Gran Via 1',
 					'coordinates' => array(
@@ -323,6 +324,7 @@ class CampaignFactsTest extends TestCase {
 						'longitude' => -0.4,
 					),
 				),
+				'linkedSections' => array(),
 			),
 			CampaignFacts::read_public( 1 )
 		);

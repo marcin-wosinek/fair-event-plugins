@@ -30,6 +30,7 @@ function renderPanel( {
 	render(
 		<EventLinkPanel
 			clientId="me"
+			link={ link }
 			config={ panelConfig }
 			targets={ panelTargets }
 			status={ status }
@@ -92,6 +93,77 @@ describe( 'EventLinkPanel', () => {
 		expect( notices() ).toContain(
 			'Ana Example is already linked from another group in this article. Choose something else or remove that link first.'
 		);
+	} );
+
+	describe( 'public team association', () => {
+		const toggle = () =>
+			screen.queryByRole( 'checkbox', {
+				name: 'Show this link in public campaign facts',
+			} );
+
+		it( 'starts off for a team member link saved without it', () => {
+			renderPanel( { link: { eventId: 7, type: 'team', id: 3 } } );
+			expect( toggle() ).not.toBeChecked();
+			expect(
+				screen.getByText( /say that this group is about Ana Example/ )
+			).toBeInTheDocument();
+		} );
+
+		it( 'is stored on the link when turned on, and removed when off', () => {
+			const { setAttributes } = renderPanel( {
+				link: { eventId: 7, type: 'team', id: 3 },
+			} );
+			fireEvent.click( toggle() );
+			expect( setAttributes ).toHaveBeenLastCalledWith( {
+				[ ATTRIBUTE ]: {
+					eventId: 7,
+					type: 'team',
+					id: 3,
+					publicAssociation: true,
+				},
+			} );
+		} );
+
+		it( 'turns off without keeping the permission', () => {
+			const { setAttributes } = renderPanel( {
+				link: {
+					eventId: 7,
+					type: 'team',
+					id: 3,
+					publicAssociation: true,
+				},
+			} );
+			expect( toggle() ).toBeChecked();
+			fireEvent.click( toggle() );
+			expect( setAttributes ).toHaveBeenLastCalledWith( {
+				[ ATTRIBUTE ]: { eventId: 7, type: 'team', id: 3 },
+			} );
+		} );
+
+		it( 'is cleared when the Group is relinked to another target', () => {
+			const { setAttributes } = renderPanel( {
+				link: {
+					eventId: 7,
+					type: 'team',
+					id: 3,
+					publicAssociation: true,
+				},
+			} );
+			fireEvent.change( picker(), { target: { value: 'schedule:3' } } );
+			expect( setAttributes ).toHaveBeenLastCalledWith( {
+				[ ATTRIBUTE ]: { eventId: 7, type: 'schedule', id: 3 },
+			} );
+		} );
+
+		it( 'is not offered for schedule items', () => {
+			renderPanel( { link: { eventId: 7, type: 'schedule', id: 3 } } );
+			expect( toggle() ).not.toBeInTheDocument();
+		} );
+
+		it( 'is not offered for a member no longer on the event', () => {
+			renderPanel( { link: { eventId: 7, type: 'team', id: 99 } } );
+			expect( toggle() ).not.toBeInTheDocument();
+		} );
 	} );
 
 	it( 'removes a link', () => {
