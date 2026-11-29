@@ -37,6 +37,7 @@ export default function CalendarGrid( {
 	forceGrid = false,
 	showEmptyMessage = false,
 	collapsePastDays = false,
+	revealHiddenEvents = false,
 	labels,
 	locale,
 } ) {
@@ -71,6 +72,7 @@ export default function CalendarGrid( {
 					isPast={ isPast }
 					onAddEvent={ onAddEvent }
 					manageEventUrl={ manageEventUrl }
+					revealHiddenEvents={ revealHiddenEvents }
 					labels={ labels }
 					locale={ locale }
 				/>

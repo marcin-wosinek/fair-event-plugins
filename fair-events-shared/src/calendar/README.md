@@ -18,19 +18,21 @@ Components are plain presentation: they read no plugin globals and call no
 `__()`. Consumers pass every setting and every translated string, so each
 plugin's strings live in its own text domain.
 
-| Export           | Props / signature                                                                                                                            |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CalendarHeader` | `currentDate`, `onPrevMonth`, `onNextMonth`, `onToday`, `onAddEvent?`, `labels`, `locale?`                                                    |
-| `CalendarGrid`   | `currentDate`, `events`, `startOfWeek` (0–6, default 1), `onAddEvent?`, `manageEventUrl?`, `forceGrid?`, `showEmptyMessage?`, `collapsePastDays?`, `labels`, `locale?` |
-| `DayCell`        | Rendered by `CalendarGrid`; exported for tests.                                                                                              |
-| `month.js`       | `startOfMonth`, `addMonths`, `formatMonthParam`, `parseMonthParam`, `getCalendarDays`, `getVisibleRange`                                      |
-| `eventLinks.js`  | `getEventLinkType`, `getLinkTypeIcon`, `getEventDateId`, `getEventUrl`                                                                        |
-| `resolveIntlLocale` | WordPress locale (`es_ES`, `de_DE_formal`) → supported Intl tag; falls back to the language, then `en-US`                                  |
+| Export              | Props / signature                                                                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CalendarHeader`    | `currentDate`, `onPrevMonth`, `onNextMonth`, `onToday`, `onAddEvent?`, `labels`, `locale?`                                                                                                    |
+| `CalendarGrid`      | `currentDate`, `events`, `startOfWeek` (0–6, default 1), `onAddEvent?`, `manageEventUrl?`, `forceGrid?`, `showEmptyMessage?`, `collapsePastDays?`, `revealHiddenEvents?`, `labels`, `locale?` |
+| `DayCell`           | Rendered by `CalendarGrid`; exported for tests.                                                                                                                                               |
+| `month.js`          | `startOfMonth`, `addMonths`, `formatMonthParam`, `parseMonthParam`, `getCalendarDays`, `getVisibleRange`                                                                                      |
+| `eventLinks.js`     | `getEventLinkType`, `getLinkTypeIcon`, `getEventDateId`, `getEventUrl`                                                                                                                        |
+| `resolveIntlLocale` | WordPress locale (`es_ES`, `de_DE_formal`) → supported Intl tag; falls back to the language, then `en-US`                                                                                     |
 
 `labels` holds `previous`, `today`, `next`, `addEvent`, `untitled`,
 `openDestination`, `noEvents`, `pastEvents` (strings; `pastEvents` is needed
-only with `collapsePastDays`) and `more( count )` (returns the
-`_n()`-formatted "+N more" text).
+only with `collapsePastDays`), `more( count )` (returns the
+`_n()`-formatted "+N more" text) and, with `revealHiddenEvents`,
+`showMore( count, date )` (the "+N more" button's accessible name, given the
+hidden count and the formatted full date).
 
 - **`locale`**: the Intl tag from `resolveIntlLocale( determine_locale() )`
   for the month title, weekday headers and agenda month names, so they
@@ -47,6 +49,12 @@ only with `collapsePastDays`) and `more( count )` (returns the
 - **Crowded days:** every event is in the DOM. Grid mode clamps to
   `MAX_VISIBLE_EVENTS` rows with CSS and shows "+N more"; the mobile agenda
   (≤600px) lists every event.
+- **`revealHiddenEvents`**: "+N more" becomes a button that opens a
+  date-titled `Modal` listing the hidden events with the same rows (links,
+  destination buttons, read-only entries). The count and the list come from
+  the same day events the consumer passed, so they respect its filter.
+  Focus returns to the button when the dialog closes. Without it, "+N more"
+  stays plain text.
 - **Empty months:** the mobile agenda shows `labels.noEvents` only when
   `showEmptyMessage` is set. Pass it only after a successful load, so a
   failed or pending request is never reported as an empty month.
@@ -66,16 +74,17 @@ entry point. The rules assume the calendar sits in a `Card`, with
 
 ## Intentional differences
 
-| Behaviour                    | Administration                                                         | Feed preview                                              |
-| ---------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------- |
-| Creation actions             | Add event (header and days), quick-create modal                        | None                                                      |
-| Event title link             | Manage-event page for local events; event URL otherwise                | Event URL (feeds include external events)                 |
-| Category filter              | Yes, in the URL with the month (#1850)                                 | No                                                        |
-| Filtered-empty results       | Message above a forced dated grid                                      | n/a                                                       |
-| Requests                     | `/fair-events/v1/events`, 500 per page until a short page               | `/fair-events/v1/sources/{slug}/json`, one request        |
-| Past days (mobile agenda)    | Collapsed "Past events" disclosure in the current month (#2446)        | All days listed                                           |
-| Legend                       | Link-type legend below the grid                                        | None                                                      |
-| Around the calendar          | Success notice after creating an event                                 | Feed details, feed URLs, edit modal, back link            |
+| Behaviour                 | Administration                                                  | Feed preview                                       |
+| ------------------------- | --------------------------------------------------------------- | -------------------------------------------------- |
+| Creation actions          | Add event (header and days), quick-create modal                 | None                                               |
+| Event title link          | Manage-event page for local events; event URL otherwise         | Event URL (feeds include external events)          |
+| Category filter           | Yes, in the URL with the month (#1850)                          | No                                                 |
+| Filtered-empty results    | Message above a forced dated grid                               | n/a                                                |
+| Requests                  | `/fair-events/v1/events`, 500 per page until a short page       | `/fair-events/v1/sources/{slug}/json`, one request |
+| "+N more" (grid)          | Opens a dialog listing the hidden events (#2550)                | Plain text                                         |
+| Past days (mobile agenda) | Collapsed "Past events" disclosure in the current month (#2446) | All days listed                                    |
+| Legend                    | Link-type legend below the grid                                 | None                                               |
+| Around the calendar       | Success notice after creating an event                          | Feed details, feed URLs, edit modal, back link     |
 
 Both pages keep the month in the `month` URL parameter (preserving unrelated
 parameters), push a history entry per navigation, restore the month on

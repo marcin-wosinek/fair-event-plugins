@@ -27,5 +27,17 @@ export function getCalendarLabels() {
 				_n( '+%d more', '+%d more', count, 'fair-events' ),
 				count
 			),
+		showMore: ( count, date ) =>
+			sprintf(
+				/* translators: 1: number of hidden events, 2: full date, e.g. "Wednesday, January 13, 2027" */
+				_n(
+					'Show %1$d more event on %2$s',
+					'Show %1$d more events on %2$s',
+					count,
+					'fair-events'
+				),
+				count,
+				date
+			),
 	};
 }

@@ -5,7 +5,14 @@
  * events, link destinations and icons, and optional creation controls.
  */
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent } from '@testing-library/react';
+import {
+	render,
+	screen,
+	fireEvent,
+	within,
+	act,
+	waitFor,
+} from '@testing-library/react';
 import DayCell from '../DayCell.js';
 import { labels } from './labels.js';
 
@@ -158,4 +165,52 @@ it( 'names the month in the passed locale for the mobile agenda (#2523)', () => 
 	expect(
 		container.querySelector( '.fair-events-calendar-day-number' )
 	).toHaveAttribute( 'data-month-name', 'julio' );
+} );
+
+describe( 'hidden events dialog (#2550)', () => {
+	it( 'keeps "+N more" as plain text unless the consumer opts in', () => {
+		renderCell( { events: makeEvents( 5 ) } );
+
+		expect( screen.getByText( '+2 more' ).tagName ).toBe( 'SPAN' );
+		expect(
+			screen.queryByRole( 'button', { name: /more/ } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'offers no overflow control for three events or fewer', () => {
+		renderCell( { events: makeEvents( 3 ), revealHiddenEvents: true } );
+
+		expect( screen.queryByText( /more/ ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'lists only the hidden events and returns focus on close', async () => {
+		renderCell( {
+			events: makeEvents( 4 ),
+			revealHiddenEvents: true,
+			locale: 'en-US',
+		} );
+
+		const trigger = screen.getByRole( 'button', {
+			name: 'Show 1 more events on Wednesday, July 15, 2026',
+		} );
+		expect( trigger ).toHaveTextContent( '+1 more' );
+		act( () => trigger.focus() );
+		fireEvent.click( trigger );
+
+		const dialog = screen.getByRole( 'dialog', {
+			name: 'Wednesday, July 15, 2026',
+		} );
+		expect( within( dialog ).getByText( 'Event 4' ) ).toBeInTheDocument();
+		expect(
+			within( dialog ).queryByText( 'Event 3' )
+		).not.toBeInTheDocument();
+
+		fireEvent.keyDown( dialog, { key: 'Escape' } );
+
+		// The Modal closes after its exit animation.
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
+		);
+		expect( trigger ).toHaveFocus();
+	} );
 } );

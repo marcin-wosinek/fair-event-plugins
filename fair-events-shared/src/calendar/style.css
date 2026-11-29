@@ -283,9 +283,10 @@ a.fair-events-calendar-event:visited {
  * so that any viewport width the mobile query below does not match still gets
  * the clamp; the mobile agenda opts back out. Keep the row count in sync with
  * MAX_VISIBLE_EVENTS in DayCell.js, which computes the "+N more"
- * label.
+ * label. Scoped to day cells so the hidden-events dialog lists every row.
  */
-.fair-events-calendar-day-events
+.fair-events-calendar-day
+	.fair-events-calendar-day-events
 	.fair-events-calendar-event-row:nth-child(n + 4) {
 	display: none;
 }
@@ -295,6 +296,50 @@ a.fair-events-calendar-event:visited {
 	font-size: 11px;
 	color: #646970;
 	padding: 2px 6px;
+}
+
+/* "+N more" as a control that opens the hidden-events dialog */
+.fair-events-calendar-more.fair-events-calendar-more-button {
+	height: auto;
+	min-height: 24px;
+	align-self: flex-start;
+	font-size: 11px;
+	color: #2271b1;
+	text-decoration: underline;
+}
+
+/* Hidden-events dialog: full-width rows whose titles wrap */
+.fair-events-calendar-more-events {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.fair-events-calendar-more-events .fair-events-calendar-event {
+	font-size: 13px;
+	padding: 6px 8px;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.fair-events-calendar-more-events .fair-events-calendar-event-categories {
+	font-size: 12px;
+	white-space: normal;
+}
+
+.fair-events-calendar-more-events
+	.fair-events-calendar-event-row
+	.fair-events-calendar-destination-link {
+	padding: 0 8px;
+}
+
+.fair-events-calendar-more-events
+	.fair-events-calendar-event-row
+	.fair-events-calendar-destination-link
+	.dashicons {
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
 }
 
 /*
@@ -466,6 +511,7 @@ a.fair-events-calendar-event:visited {
 
 	/* The agenda has room for every event, so drop the grid-mode clamp */
 	.fair-events-calendar-grid:not(.is-grid-forced)
+		.fair-events-calendar-day
 		.fair-events-calendar-day-events
 		.fair-events-calendar-event-row:nth-child(n + 4) {
 		display: flex;
