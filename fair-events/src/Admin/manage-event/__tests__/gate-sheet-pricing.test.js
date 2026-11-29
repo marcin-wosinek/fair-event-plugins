@@ -155,6 +155,7 @@ describe( 'resolveGatePricing', () => {
 		} );
 		expect( pricing.status ).toBe( GATE_PRICING_NEEDS_PERIOD );
 		expect( pricing.periods.map( ( p ) => p.id ) ).toEqual( [ 1, 2 ] );
+		expect( pricing.tickets ).toHaveLength( 3 );
 		expect( pricing.tickets.every( ( t ) => t.price === null ) ).toBe(
 			true
 		);
@@ -184,23 +185,115 @@ describe( 'resolveGatePricing', () => {
 		expect( pricing.tickets[ 0 ].price ).toBe( 20 );
 	} );
 
-	it( 'reports no periods, with no ticket prices', () => {
+	it( 'reports no periods, listing every ticket type unpriced', () => {
 		const pricing = resolve( { config: { salePeriods: [] } } );
 		expect( pricing.status ).toBe( GATE_PRICING_NO_PERIODS );
+		expect( pricing.tickets ).toHaveLength( 3 );
 		expect( pricing.tickets.every( ( t ) => t.price === null ) ).toBe(
 			true
 		);
 		expect( pricing.hasMissingPrice ).toBe( true );
 	} );
 
-	it( 'keeps an explicit zero and marks an absent price as missing', () => {
+	it( 'lists only the ticket types available in the printed period (#2467)', () => {
+		const eventDay = resolve();
+		expect( eventDay.tickets.map( ( t ) => t.name ) ).toEqual( [
+			'General',
+			'Volunteer',
+		] );
+		expect( eventDay.hasTicketTypes ).toBe( true );
+		const advance = resolve( {
+			eventTiming: { start_date: '2036-03-01' },
+		} );
+		expect( advance.tickets.map( ( t ) => t.name ) ).toEqual( [
+			'General',
+			'Volunteer',
+			'Reduced',
+		] );
+	} );
+
+	it( 'applies period availability to a manually chosen period', () => {
+		const chooseAdvance = resolve( {
+			eventTiming: { start_date: '2035-06-01' },
+			selectedPeriodId: 1,
+		} );
+		expect( chooseAdvance.tickets.map( ( t ) => t.id ) ).toEqual( [
+			10, 11, 12,
+		] );
+		const chooseEventDay = resolve( {
+			eventTiming: { start_date: '2035-06-01' },
+			selectedPeriodId: 2,
+		} );
+		expect( chooseEventDay.tickets.map( ( t ) => t.id ) ).toEqual( [
+			10, 11,
+		] );
+	} );
+
+	it( 'prints an explicit zero without a missing-price warning when excluded types have no price', () => {
+		// The reported configuration: only A la carta is enabled for the
+		// event day, at 0.00; the advance-only tickets have no row there.
+		const pricing = resolve( {
+			config: {
+				ticketTypes: [
+					{ id: 1, name: 'Early bird' },
+					{ id: 2, name: 'Full admission' },
+					{ id: 3, name: 'A la carta' },
+				],
+				prices: [
+					{ ticket_type_id: 1, sale_period_id: 1, price: '10.00' },
+					{ ticket_type_id: 2, sale_period_id: 1, price: '15.00' },
+					{ ticket_type_id: 3, sale_period_id: 2, price: '0.00' },
+				],
+				options: [ options[ 0 ] ],
+			},
+		} );
+		expect( pricing.tickets ).toEqual( [
+			{ id: 3, name: 'A la carta', price: 0, isAvailable: true },
+		] );
+		expect( pricing.hasMissingPrice ).toBe( false );
+	} );
+
+	it( 'lists no tickets for a period without rows, but knows types exist', () => {
+		const pricing = resolve( {
+			config: {
+				prices: prices.filter( ( row ) => row.sale_period_id !== 2 ),
+				options: [ options[ 0 ] ],
+			},
+		} );
+		expect( pricing.period.id ).toBe( 2 );
+		expect( pricing.tickets ).toEqual( [] );
+		expect( pricing.hasTicketTypes ).toBe( true );
+		expect( pricing.hasMissingPrice ).toBe( false );
+	} );
+
+	it( 'still flags an included ticket row whose amount is empty or invalid', () => {
+		[ '', null, 'abc' ].forEach( ( amount ) => {
+			const pricing = resolve( {
+				config: {
+					prices: [
+						...prices,
+						{ ticket_type_id: 12, sale_period_id: 2, price: amount },
+					],
+					options: [ options[ 0 ] ],
+				},
+			} );
+			const reduced = pricing.tickets.find( ( t ) => t.id === 12 );
+			expect( reduced.price ).toBeNull();
+			expect( pricing.hasMissingPrice ).toBe( true );
+		} );
+	} );
+
+	it( 'still flags an add-on without a price for the period', () => {
 		const pricing = resolve();
-		const byName = Object.fromEntries(
-			pricing.tickets.map( ( t ) => [ t.name, t.price ] )
+		expect( pricing.tickets.every( ( t ) => t.price !== null ) ).toBe(
+			true
 		);
-		expect( byName.Volunteer ).toBe( 0 );
-		expect( byName.Reduced ).toBeNull();
+		// T-shirt has no Day of event price.
 		expect( pricing.hasMissingPrice ).toBe( true );
+		expect(
+			resolve( { config: { options: options.slice( 0, 2 ) } } )
+				.hasMissingPrice
+		).toBe( false );
 	} );
 
 	it( 'prices fixed and period-priced extras', () => {
@@ -221,6 +314,10 @@ describe( 'resolveGatePricing', () => {
 	it( 'marks ticket types switched off or cut off by the event start', () => {
 		const pricing = resolve( {
 			config: {
+				prices: [
+					...prices,
+					{ ticket_type_id: 12, sale_period_id: 2, price: '15.00' },
+				],
 				ticketTypes: [
 					{ id: 10, name: 'General', disabled: true },
 					{

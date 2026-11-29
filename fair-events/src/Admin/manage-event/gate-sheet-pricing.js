@@ -9,6 +9,12 @@
  * end — TicketAvailability never enables that fallback. When no single
  * period covers the event start, the organizer picks one.
  *
+ * Once a period applies, only ticket types with a saved price row for that
+ * period are listed (#2467): the Prices tab saves no row for an unchecked
+ * "Available" cell, and TicketPricing / EventPricingSchedule treat row
+ * presence as the period's availability. Without a period every type is
+ * listed unpriced, as a reference.
+ *
  * A missing price stays null and is never shown as free; only a stored zero
  * is free.
  *
@@ -170,7 +176,7 @@ export function extraPriceForPeriod( option, period ) {
  * @param {string}      args.siteToday           Site-local today (Y-m-d).
  * @param {string|null} args.finalOccurrenceDate End day of the event or series' final occurrence.
  * @param {number|null} args.selectedPeriodId    Period chosen by the organizer, if any.
- * @return {Object} `{ status, period, isManualPeriod, periods, tickets, extras, hasMissingPrice }`
+ * @return {Object} `{ status, period, isManualPeriod, periods, tickets, hasTicketTypes, extras, hasMissingPrice }`
  */
 export function resolveGatePricing( {
 	config,
@@ -212,21 +218,28 @@ export function resolveGatePricing( {
 	}
 
 	const prices = config.prices || [];
-	const tickets = ( config.ticketTypes || [] ).map( ( type ) => {
-		const row = period
-			? prices.find(
-					( entry ) =>
-						Number( entry.ticket_type_id ) === Number( type.id ) &&
-						Number( entry.sale_period_id ) === Number( period.id )
-				)
-			: null;
-		return {
+	const ticketTypes = config.ticketTypes || [];
+	const tickets = ticketTypes
+		.map( ( type ) => ( {
+			type,
+			row: period
+				? prices.find(
+						( entry ) =>
+							Number( entry.ticket_type_id ) ===
+								Number( type.id ) &&
+							Number( entry.sale_period_id ) ===
+								Number( period.id )
+					)
+				: null,
+		} ) )
+		// A period lists only the types available in it: those with a row.
+		.filter( ( { row } ) => ! period || row )
+		.map( ( { type, row } ) => ( {
 			id: type.id,
 			name: type.name,
 			price: row ? storedPrice( row.price ) : null,
 			isAvailable: isTicketTypeEnabledAt( type, moment ),
-		};
-	} );
+		} ) );
 	const extras = ( config.options || [] ).map( ( option ) => ( {
 		id: option.id,
 		name: option.name,
@@ -239,6 +252,7 @@ export function resolveGatePricing( {
 		isManualPeriod,
 		periods,
 		tickets,
+		hasTicketTypes: ticketTypes.length > 0,
 		extras,
 		hasMissingPrice: [ ...tickets, ...extras ].some(
 			( entry ) => entry.price === null

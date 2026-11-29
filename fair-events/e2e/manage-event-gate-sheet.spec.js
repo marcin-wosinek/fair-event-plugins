@@ -3,6 +3,7 @@
  * apply at the event start with currency, blank rows for registering people
  * at the gate, unchecked mailing boxes — even before anyone signed up, on
  * desktop, tablet and mobile, without sending a single write request.
+ * Only ticket types available in the printed period are listed (#2467).
  */
 
 import { test, expect } from '@playwright/test';
@@ -95,7 +96,7 @@ test.describe( 'Manage Event — gate sheet', () => {
 			data: {
 				ticket_types: [
 					{
-						name: 'Gate General',
+						name: 'Gate Advance Only',
 						capacity: null,
 						minimum_activities: 0,
 						disable_at: null,
@@ -103,7 +104,7 @@ test.describe( 'Manage Event — gate sheet', () => {
 						group_ids: [],
 					},
 					{
-						name: 'Gate Reduced',
+						name: 'Gate Door Free',
 						capacity: null,
 						minimum_activities: 0,
 						disable_at: null,
@@ -124,9 +125,10 @@ test.describe( 'Manage Event — gate sheet', () => {
 					},
 				],
 				prices: [
+					// Advance only: unchecked for the event day.
 					{ ticket_type_index: 0, sale_period_index: 0, price: 20 },
-					{ ticket_type_index: 0, sale_period_index: 1, price: 25 },
-					{ ticket_type_index: 1, sale_period_index: 0, price: 12 },
+					// Event day only, explicitly free.
+					{ ticket_type_index: 1, sale_period_index: 1, price: 0 },
 				],
 				settings: { multiple_pricing_periods: true },
 				options: [ { name: 'Gate Dinner', price: 14.5 } ],
@@ -194,12 +196,18 @@ test.describe( 'Manage Event — gate sheet', () => {
 				'Day of event (applies at the event start)'
 			);
 			const reference = preview.locator( 'table.reference' ).first();
-			await expect( reference ).toContainText( 'Gate General' );
-			await expect( reference ).toContainText( '25.00' );
-			await expect( reference ).toContainText( 'Price not configured' );
-			await expect( preview.locator( '.warning' ) ).toContainText(
-				'Do not treat them as free'
+			await expect( reference.locator( 'tbody tr' ) ).toHaveCount( 1 );
+			await expect(
+				reference.locator( 'tbody tr td' ).nth( 0 )
+			).toHaveText( 'Gate Door Free' );
+			await expect(
+				reference.locator( 'tbody tr td' ).nth( 1 )
+			).toHaveText( /^0\.00/ );
+			await expect( reference ).not.toContainText( 'Gate Advance Only' );
+			await expect( reference ).not.toContainText(
+				'Price not configured'
 			);
+			await expect( preview.locator( '.warning' ) ).toHaveCount( 0 );
 			await expect(
 				preview.locator( 'table.reference' ).nth( 1 )
 			).toContainText( '14.50' );

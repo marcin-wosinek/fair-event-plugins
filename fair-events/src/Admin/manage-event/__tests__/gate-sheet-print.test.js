@@ -118,6 +118,30 @@ describe( 'buildGateSheetHtml', () => {
 		);
 	} );
 
+	it( 'says when no ticket type is available in the printed period (#2467)', () => {
+		const doc = parse( {
+			...resolvedPricing,
+			tickets: [],
+			hasTicketTypes: true,
+			extras: [],
+			hasMissingPrice: false,
+		} );
+		expect( doc.querySelector( '.prices' ).textContent ).toContain(
+			'No ticket types are available for this pricing period.'
+		);
+		expect( doc.querySelector( '.prices' ).textContent ).not.toContain(
+			'Some prices are not configured'
+		);
+		const none = parse( {
+			...resolvedPricing,
+			tickets: [],
+			hasTicketTypes: false,
+		} );
+		expect( none.querySelector( '.prices' ).textContent ).toContain(
+			'No ticket types are configured.'
+		);
+	} );
+
 	it( 'has two blank pages with all eight fields and unchecked boxes', () => {
 		const doc = parse();
 		const sheets = doc.querySelectorAll( 'table.sheet' );
