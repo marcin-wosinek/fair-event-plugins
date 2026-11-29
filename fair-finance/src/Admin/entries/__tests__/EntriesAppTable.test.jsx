@@ -577,3 +577,105 @@ describe( 'EntriesApp — entity-encoded descriptions (#2412)', () => {
 		expect( edits ).toContain( `Edit split “${ REPORTED_TEXT }”` );
 	} );
 } );
+
+describe( 'EntriesApp — focused transfer legs (#2479)', () => {
+	const TRANSFER_PARENT = {
+		...TRANSFER,
+		description: 'Scholarship top-up',
+		amount: 60,
+		children: TRANSFER.children.map( ( child ) => ( {
+			...child,
+			description: 'Scholarship top-up',
+			amount: 60,
+		} ) ),
+	};
+	// The legs as a focused or budget-filtered list returns them: alone,
+	// with their transfer attached as `parent`.
+	const COST_LEG = {
+		...TRANSFER_PARENT.children[ 0 ],
+		parent: TRANSFER_PARENT,
+	};
+	const INCOME_LEG = {
+		...TRANSFER_PARENT.children[ 1 ],
+		parent: TRANSFER_PARENT,
+	};
+	const SPLIT_CHILD = {
+		...SPLIT.children[ 0 ],
+		parent: SPLIT,
+	};
+
+	const renderLegs = async ( entries ) => {
+		mockApi( {
+			list: () =>
+				Promise.resolve( { entries, total: entries.length, pages: 1 } ),
+		} );
+		render( <EntriesApp /> );
+		await screen.findByText( entries[ 0 ].description, {
+			selector: '.fair-admin-table__identity-name',
+		} );
+	};
+
+	it.each( [
+		[ 'income', INCOME_LEG ],
+		[ 'cost', COST_LEG ],
+	] )(
+		'opens the transfer editor with its direction and amount from the %s leg',
+		async ( _type, leg ) => {
+			await renderLegs( [ leg ] );
+
+			const row = rowOf( 'Scholarship top-up' );
+			expect( row ).toHaveTextContent(
+				'Part of transfer “Scholarship top-up”'
+			);
+			expect( row ).not.toHaveTextContent( 'Part of split entry' );
+
+			fireEvent.click(
+				within( row ).getByRole( 'button', {
+					name: 'Edit transfer “Scholarship top-up”',
+				} )
+			);
+			const dialog = await screen.findByRole( 'dialog', {
+				name: 'Edit Transfer',
+			} );
+			expect(
+				within( dialog ).getByLabelText( 'From Budget (Source)' )
+			).toHaveValue( '5' );
+			expect(
+				within( dialog ).getByLabelText( 'To Budget (Target)' )
+			).toHaveValue( '2' );
+			expect( within( dialog ).getByLabelText( 'Amount' ) ).toHaveValue(
+				60
+			);
+			expect(
+				screen.queryByRole( 'dialog', { name: 'Edit Split' } )
+			).toBeNull();
+
+			// Opening and cancelling writes nothing.
+			fireEvent.click(
+				within( dialog ).getByRole( 'button', { name: 'Cancel' } )
+			);
+			await waitFor( () =>
+				expect( screen.queryByRole( 'dialog' ) ).toBeNull()
+			);
+			const writes = apiFetch.mock.calls.filter(
+				( [ options ] ) => options.method && options.method !== 'GET'
+			);
+			expect( writes ).toHaveLength( 0 );
+		}
+	);
+
+	it( 'keeps a genuine split allocation on the split editor', async () => {
+		await renderLegs( [ SPLIT_CHILD ] );
+
+		const row = rowOf( 'Teacher A' );
+		expect( row ).toHaveTextContent( 'Part of split entry “Teacher fees”' );
+		fireEvent.click(
+			within( row ).getByRole( 'button', {
+				name: 'Edit split “Teacher fees”',
+			} )
+		);
+		expect(
+			await screen.findByRole( 'dialog', { name: 'Edit Split' } )
+		).toBeInTheDocument();
+	} );
+} );

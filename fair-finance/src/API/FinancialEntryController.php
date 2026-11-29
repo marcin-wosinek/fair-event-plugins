@@ -2065,11 +2065,15 @@ class FinancialEntryController extends WP_REST_Controller {
 		$entry_date       = $request->get_param( 'entry_date' );
 		$source_budget_id = $request->get_param( 'source_budget_id' );
 		$target_budget_id = $request->get_param( 'target_budget_id' );
-		$description      = $request->get_param( 'description' );
-		$event_url        = $request->get_param( 'event_url' );
-		$event_date_id    = $request->get_param( 'event_date_id' );
-		$participant_id   = $request->get_param( 'participant_id' );
-		$tag              = $request->get_param( 'tag' );
+
+		// Optional details the request leaves out keep their stored values,
+		// so an editor without event or tag fields cannot clear them.
+		$details = array();
+		foreach ( array( 'description', 'event_url', 'event_date_id', 'participant_id', 'tag' ) as $field ) {
+			if ( $request->has_param( $field ) ) {
+				$details[ $field ] = $request->get_param( $field );
+			}
+		}
 
 		// Check if entry exists and is a transfer.
 		$existing = FinancialEntry::get_by_id( $id );
@@ -2127,11 +2131,7 @@ class FinancialEntryController extends WP_REST_Controller {
 			$entry_date,
 			$source_budget_id,
 			$target_budget_id,
-			$description,
-			! empty( $event_url ) ? $event_url : null,
-			! empty( $event_date_id ) ? $event_date_id : null,
-			! empty( $participant_id ) ? (int) $participant_id : null,
-			! empty( $tag ) ? $tag : null
+			$details
 		);
 
 		if ( ! $success ) {
