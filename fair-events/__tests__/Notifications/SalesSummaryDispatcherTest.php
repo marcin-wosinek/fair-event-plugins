@@ -9,8 +9,11 @@ namespace FairEvents\Tests\Notifications;
 
 use FairEvents\Notifications\HistoryOutcome;
 use FairEvents\Notifications\SalesSummaryDispatcher;
+use FairEvents\Notifications\SalesSummaryPeriod;
+use FairEvents\Notifications\SalesSummaryRenderer;
 use FairEvents\Notifications\SalesSummaryReport;
 use FairEvents\Notifications\SalesSummarySettings;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/fakes/FakeDeliveryLog.php';
@@ -300,14 +303,114 @@ class SalesSummaryDispatcherTest extends TestCase {
 		$this->assertStringNotContainsString( 'Beta workshop', $html );
 	}
 
-	/** A period without sales still sends, saying so. */
-	public function test_empty_period_sends_no_sales_message() {
+	/**
+	 * Cadences with an occurrence due at the default "now".
+	 *
+	 * @return array
+	 */
+	public static function cadences() {
+		return array(
+			'daily'  => array( 'daily', '2026-11-18' ),
+			'weekly' => array( 'weekly', '2026-W47' ),
+		);
+	}
+
+	/**
+	 * Assert a run was skipped for having no sales: nothing claimed or sent,
+	 * the occurrence not marked as sent, and the skip recorded.
+	 *
+	 * @param array|null $run Run record.
+	 * @param string     $key Report.
+	 * @return void
+	 */
+	private function assert_skipped_empty( $run, $key ) {
+		$this->assertSame( 'skipped_empty', $run['status'] );
+		$this->assertSame( 0, $run['recipients'] );
+		$this->assertSame( 0, $run['sent'] );
+		$this->assertSame( array(), $this->mailer->sent );
+		$this->assertSame( array(), $this->log->rows );
+		$this->assertSame( array(), $this->history->deliveries );
+		$this->assertArrayNotHasKey( SalesSummaryDispatcher::option( $key, 'last_sent' ), $GLOBALS['_fair_test_options'] );
+		$this->assertSame( 'skipped_empty', SalesSummaryDispatcher::runs( $key )[0]['status'] );
+
+		$execution = end( $this->history->executions );
+		$this->assertSame( HistoryOutcome::SKIPPED, $execution['outcome'] );
+		$this->assertSame( 'no_sales', $execution['reason_code'] );
+	}
+
+	/**
+	 * A scheduled period without sales sends nothing and records the skip.
+	 *
+	 * @param string $frequency  Cadence.
+	 * @param string $occurrence Occurrence.
+	 */
+	#[DataProvider( 'cadences' )]
+	public function test_empty_period_is_skipped( $frequency, $occurrence ) {
 		$this->statistics->events = array();
 
-		$this->process( self::ALPHA );
+		foreach ( array( self::ALPHA, SalesSummarySettings::CENTRAL ) as $key ) {
+			$this->assert_skipped_empty( $this->process( $key, $frequency, $occurrence ), $key );
+		}
+	}
 
+	/**
+	 * An organizer without sales is skipped although another organizer has some.
+	 *
+	 * @param string $frequency  Cadence.
+	 * @param string $occurrence Occurrence.
+	 */
+	#[DataProvider( 'cadences' )]
+	public function test_organizer_without_sales_is_skipped_while_others_have_sales( $frequency, $occurrence ) {
+		$this->statistics->events = array( FakeSalesStatistics::event( 20, 'Beta workshop', 2, 30.0 ) );
+
+		$this->assert_skipped_empty( $this->process( self::ALPHA, $frequency, $occurrence ), self::ALPHA );
+
+		// The central report includes Beta's sales, so it is sent.
+		$run = $this->process( SalesSummarySettings::CENTRAL, $frequency, $occurrence );
+		$this->assertSame( 'sent', $run['status'] );
+		$this->assertSame( array( 'site@example.com' ), array_column( $this->mailer->sent, 0 ) );
+		$this->assertStringContainsString( 'Beta workshop', $this->mailer->sent[0][2] );
+	}
+
+	/**
+	 * A period with sales goes to the usual recipients with its figures.
+	 *
+	 * @param string $frequency  Cadence.
+	 * @param string $occurrence Occurrence.
+	 */
+	#[DataProvider( 'cadences' )]
+	public function test_period_with_sales_is_sent( $frequency, $occurrence ) {
+		$this->statistics->events = array( FakeSalesStatistics::event( 10, 'Alpha concert', 4, 80.0 ) );
+
+		$run = $this->process( self::ALPHA, $frequency, $occurrence );
+
+		$this->assertSame( 'sent', $run['status'] );
+		$this->assertSame( array( 'a1@example.com', 'a2@example.com' ), array_column( $this->mailer->sent, 0 ) );
+		$this->assertCount( 2, $this->log->rows );
+		$html = $this->mailer->sent[0][2];
+		$this->assertStringContainsString( 'Alpha concert', $html );
+		$this->assertStringContainsString( '80.00', $html );
+		$this->assertStringNotContainsString( 'No sales in this period.', $html );
+		$this->assertSame( $frequency . '|' . $occurrence, $GLOBALS['_fair_test_options'][ SalesSummaryDispatcher::option( self::ALPHA, 'last_sent' ) ] );
+	}
+
+	/** Paid revenue without new tickets still counts as sales. */
+	public function test_revenue_without_new_tickets_is_sent() {
+		$this->statistics->events = array( FakeSalesStatistics::event( 10, 'Alpha concert', 0, 25.0 ) );
+
+		$this->assertSame( 'sent', $this->process( self::ALPHA )['status'] );
 		$this->assertCount( 2, $this->mailer->sent );
-		$this->assertStringContainsString( 'No sales in this period.', $this->mailer->sent[0][2] );
+	}
+
+	/** Previews still build the empty report, with its no-sales message. */
+	public function test_empty_report_still_renders_for_previews() {
+		$this->statistics->events = array();
+		$dispatcher               = new SalesSummaryDispatcher( $this->log, $this->mailer, $this->statistics, $this->organizers, $this->history );
+
+		$report = $dispatcher->report( self::ALPHA, 'daily', SalesSummaryPeriod::period( 'daily', '2026-11-18' ) );
+
+		$this->assertTrue( $report['empty'] );
+		$this->assertStringContainsString( 'No sales in this period.', SalesSummaryRenderer::compose( $report )['html'] );
 	}
 
 	/** Unavailable revenue is never shown as zero. */

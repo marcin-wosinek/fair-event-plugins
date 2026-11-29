@@ -265,3 +265,26 @@ test( 'isEmailAddress accepts one address and refuses lists, names and partial d
 	// No backtracking blow-up on a long value without a domain dot.
 	expect( isEmailAddress( `a@${ 'b'.repeat( 50000 ) }` ) ).toBe( false );
 } );
+
+test( 'a last send skipped for having no sales says so', async () => {
+	loadSalesSummary.mockResolvedValue(
+		payload(
+			{ frequency: 'daily', fallback_email: 'fallback@example.com' },
+			{
+				last_run: {
+					status: 'skipped_empty',
+					period_start: '2026-11-24',
+					period_end: '2026-11-24',
+					fallback: false,
+				},
+			}
+		)
+	);
+	await renderCard();
+
+	expect(
+		screen.getByText(
+			'Last send: Not sent: there were no sales (sales from 2026-11-24 to 2026-11-24).'
+		)
+	).toBeInTheDocument();
+} );

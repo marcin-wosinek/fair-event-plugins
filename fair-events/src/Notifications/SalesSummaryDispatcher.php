@@ -292,6 +292,11 @@ class SalesSummaryDispatcher {
 			$recorder->finish( HistoryOutcome::SKIPPED, 'organizers_unavailable' );
 			return $this->record( $key, $frequency, $occurrence, $period, 'paused', array(), false );
 		}
+		// A period without sales sends nothing (#2508); previews and tests still show it.
+		if ( $report['empty'] ) {
+			$recorder->finish( HistoryOutcome::SKIPPED, 'no_sales' );
+			return $this->record( $key, $frequency, $occurrence, $period, 'skipped_empty', array(), false );
+		}
 
 		$target = SalesSummaryReport::recipients( $report, $settings );
 		if ( ! $target['recipients'] ) {
@@ -391,7 +396,7 @@ class SalesSummaryDispatcher {
 	 * @param string $frequency  Cadence.
 	 * @param string $occurrence Occurrence.
 	 * @param array  $period     Period.
-	 * @param string $status     sent, partial, failed, expired, paused or configuration_error.
+	 * @param string $status     sent, partial, failed, expired, paused, skipped_empty or configuration_error.
 	 * @param array  $outcomes   Delivery state by recipient.
 	 * @param bool   $fallback   Whether the fallback address was used.
 	 * @return array The run record.

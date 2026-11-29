@@ -55,6 +55,7 @@ export const LIFECYCLE_LABELS = {
 
 export const REASON_LABELS = {
 	no_events: __( 'There were no events that week.', 'fair-events' ),
+	no_sales: __( 'There were no sales in the period.', 'fair-events' ),
 	expired: __( 'The week ended before it could be sent.', 'fair-events' ),
 	suspended: __( 'The notification was paused.', 'fair-events' ),
 	organizers_unavailable: __(
