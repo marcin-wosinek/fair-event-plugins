@@ -812,7 +812,8 @@ const EntriesApp = () => {
 		loadEntries( { quiet: true } );
 		loadTotals();
 		// A new or changed tag joins the suggestions and the tag filter.
-		loadTags();
+		// loadTags() reports its own errors.
+		void loadTags();
 		loadUnbudgetedCount();
 		if ( eventsEnabled ) {
 			loadEventUrls();
