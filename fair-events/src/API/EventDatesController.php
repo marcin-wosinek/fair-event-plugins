@@ -19,6 +19,7 @@ use FairEvents\Services\RecurrenceService;
 use FairEvents\Services\PostTranslationLinks;
 use FairEvents\Services\EventDateForPost;
 use FairEvents\Core\Plugin;
+use FairEventsShared\Helpers\MeetupEventData;
 use FairEvents\Database\EventSourceRepository;
 use FairEvents\Helpers\EventTiming;
 use FairEvents\Helpers\FairEventsApiParser;
@@ -514,7 +515,7 @@ class EventDatesController extends WP_REST_Controller {
 				'description'       => __( 'External URL for the event.', 'fair-events' ),
 				'type'              => 'string',
 				'required'          => false,
-				'sanitize_callback' => 'esc_url_raw',
+				'sanitize_callback' => array( $this, 'sanitize_external_url' ),
 			),
 			'attendance_mode' => array(
 				'description' => __( 'Attendance mode (in_person, online, hybrid).', 'fair-events' ),
@@ -559,6 +560,38 @@ class EventDatesController extends WP_REST_Controller {
 				'items'       => array( 'type' => 'integer' ),
 			),
 		);
+	}
+
+	/**
+	 * Sanitize a submitted external event URL.
+	 *
+	 * Meetup appends tracking parameters (`?slug=…&eventId=…`) to copied
+	 * event links, and their `eventId` can name a different event than the
+	 * path. A Meetup event-page link is saved without its query so it points
+	 * at the event in its path; the fragment is kept. Other links, including
+	 * non-event Meetup pages, keep their query.
+	 *
+	 * @param mixed $value Submitted value.
+	 * @return string Sanitized URL.
+	 */
+	public function sanitize_external_url( $value ) {
+		$url = esc_url_raw( (string) $value );
+
+		// Only one copy of a shared class loads per request; an older copy
+		// from another plugin may lack MeetupEventData (PHP_PATTERNS.md).
+		if ( ! class_exists( MeetupEventData::class ) || null === MeetupEventData::event_id_from_url( $url ) ) {
+			return $url;
+		}
+
+		$query_start = strpos( $url, '?' );
+		if ( false === $query_start ) {
+			return $url;
+		}
+
+		$fragment_start = strpos( $url, '#', $query_start );
+		$fragment       = false === $fragment_start ? '' : substr( $url, $fragment_start );
+
+		return substr( $url, 0, $query_start ) . $fragment;
 	}
 
 	/**
