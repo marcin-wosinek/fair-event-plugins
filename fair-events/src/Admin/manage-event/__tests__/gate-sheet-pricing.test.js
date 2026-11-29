@@ -272,7 +272,11 @@ describe( 'resolveGatePricing', () => {
 				config: {
 					prices: [
 						...prices,
-						{ ticket_type_id: 12, sale_period_id: 2, price: amount },
+						{
+							ticket_type_id: 12,
+							sale_period_id: 2,
+							price: amount,
+						},
 					],
 					options: [ options[ 0 ] ],
 				},
