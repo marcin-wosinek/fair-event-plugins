@@ -6,9 +6,12 @@
  * - Recurrence reconciliation: occurrence IDs are preserved on time/venue edits,
  *   RRULE shortening only deletes removed rows, and master time edits propagate
  *   to generated children.
+ * - Meetup event links are saved without query parameters (#2501).
  */
 
 import { test, expect, request } from '@playwright/test';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import {
 	timingFields,
 	startOf,
@@ -2759,5 +2762,126 @@ test.describe( 'EventDatesController — excluded dates of a regular series (#17
 			( await put( series.id, data, subscriberHeaders ) ).status()
 		).toBe( 403 );
 		expect( ( await read( series.id ) ).cancelled_dates ).toEqual( [] );
+	} );
+} );
+
+test.describe( 'EventDatesController — Meetup external link query (#2501)', () => {
+	let api;
+	const eventDateIds = [];
+	const root = new URL( '../../../../', import.meta.url );
+	const reportedUrl =
+		'https://www.meetup.com/lifeinmotion-es/events/317479124/?slug=lifeinmotion-es&eventId=317311930&isFirstPublish=true';
+	const cleanUrl = 'https://www.meetup.com/lifeinmotion-es/events/317479124/';
+
+	const create = async ( externalUrl ) => {
+		const res = await api.post( '/wp-json/fair-events/v1/event-dates', {
+			headers: adminHeaders,
+			data: {
+				title: `Meetup Link ${ Date.now() }`,
+				start_date: '2030-01-01',
+				start_time: '10:00:00',
+				end_date: '2030-01-01',
+				end_time: '12:00:00',
+				link_type: 'external',
+				external_url: externalUrl,
+			},
+		} );
+		expect( res.ok() ).toBeTruthy();
+		const { id } = await res.json();
+		eventDateIds.push( id );
+		return id;
+	};
+
+	const update = async ( id, data ) => {
+		const res = await api.put(
+			`/wp-json/fair-events/v1/event-dates/${ id }`,
+			{ headers: adminHeaders, data }
+		);
+		expect( res.ok() ).toBeTruthy();
+	};
+
+	const storedUrl = async ( id ) => {
+		const res = await api.get(
+			`/wp-json/fair-events/v1/event-dates/${ id }`,
+			{ headers: adminHeaders }
+		);
+		expect( res.ok() ).toBeTruthy();
+		return ( await res.json() ).external_url;
+	};
+
+	test.beforeAll( async () => {
+		api = await request.newContext( { baseURL: BASE_URL } );
+	} );
+
+	test.afterAll( async () => {
+		for ( const id of eventDateIds ) {
+			await api.delete( `/wp-json/fair-events/v1/event-dates/${ id }`, {
+				headers: adminHeaders,
+			} );
+		}
+		await api.dispose();
+	} );
+
+	test( 'saves the reported Meetup link without its query on create', async () => {
+		const id = await create( reportedUrl );
+		expect( await storedUrl( id ) ).toBe( cleanUrl );
+	} );
+
+	test( 'saves a clean Meetup link as entered', async () => {
+		const localized =
+			'https://www.meetup.com/es-ES/lifeinmotion-es/events/317479124';
+		expect( await storedUrl( await create( cleanUrl ) ) ).toBe( cleanUrl );
+		expect( await storedUrl( await create( localized ) ) ).toBe(
+			localized
+		);
+	} );
+
+	test( 'keeps the fragment when removing the query', async () => {
+		const id = await create( `${ cleanUrl }?eventOrigin=group#attendees` );
+		expect( await storedUrl( id ) ).toBe( `${ cleanUrl }#attendees` );
+	} );
+
+	test( 'keeps the query of other providers and non-event Meetup pages', async () => {
+		const other = 'https://www.eventbrite.com/e/12345?aff=ebdssbdestsearch';
+		const group =
+			'https://www.meetup.com/lifeinmotion-es/?eventOrigin=home';
+		expect( await storedUrl( await create( other ) ) ).toBe( other );
+		expect( await storedUrl( await create( group ) ) ).toBe( group );
+	} );
+
+	test( 'removes the query when a Meetup link is set on edit', async () => {
+		const id = await create( 'https://example.com/event' );
+		await update( id, { external_url: reportedUrl } );
+		expect( await storedUrl( id ) ).toBe( cleanUrl );
+	} );
+
+	test( 'keeps a stored query-bearing link until it is resubmitted', async () => {
+		const id = await create( cleanUrl );
+		// A link saved before #2501 still carries its query.
+		const { stderr } = await promisify( execFile )(
+			'npx',
+			[
+				'wp-env',
+				'run',
+				'tests-cli',
+				'wp',
+				'eval-file',
+				'wp-content/mu-plugins/scripts/campaign-facts.php',
+				'event-date',
+				JSON.stringify( {
+					id,
+					columns: { external_url: reportedUrl },
+				} ),
+			],
+			{ cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }
+		);
+		expect( stderr ).not.toContain( 'Error:' );
+		expect( await storedUrl( id ) ).toBe( reportedUrl );
+
+		await update( id, { title: `Meetup Link Renamed ${ Date.now() }` } );
+		expect( await storedUrl( id ) ).toBe( reportedUrl );
+
+		await update( id, { external_url: reportedUrl } );
+		expect( await storedUrl( id ) ).toBe( cleanUrl );
 	} );
 } );
