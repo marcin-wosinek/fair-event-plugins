@@ -151,10 +151,14 @@ const TransferModal = ( {
 					10
 				),
 				description: formData.description || null,
-				event_url: formData.event_url || null,
-				event_date_id: formData.event_date_id || null,
 				participant_id: formData.participant_id || null,
 			};
+			// Event fields are only sent while the form shows them, so a
+			// site with them disabled keeps a transfer's saved event.
+			if ( eventsEnabled ) {
+				data.event_url = formData.event_url || null;
+				data.event_date_id = formData.event_date_id || null;
+			}
 
 			if ( isEditMode ) {
 				await apiFetch( {

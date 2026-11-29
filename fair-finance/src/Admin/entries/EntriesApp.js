@@ -1297,6 +1297,39 @@ const EntriesApp = () => {
 	};
 
 	/**
+	 * Whether a focused allocation row is one leg of a recorded transfer,
+	 * judged by the parent the REST response carries.
+	 *
+	 * @param {Object} entry Financial entry.
+	 * @return {boolean} True for a transfer leg.
+	 */
+	const isTransferLeg = ( entry ) =>
+		!! entry.parent_entry_id && entry.parent?.entry_type === 'transfer';
+
+	/**
+	 * The note naming the entry a focused allocation row belongs to.
+	 *
+	 * @param {Object} entry Allocation entry.
+	 * @return {string} Parent note.
+	 */
+	const parentNote = ( entry ) => {
+		if ( isTransferLeg( entry ) ) {
+			return sprintf(
+				/* translators: %s: transfer description */
+				__( 'Part of transfer “%s”', 'fair-finance' ),
+				entryLabel( entry.parent )
+			);
+		}
+		return entry.parent
+			? sprintf(
+					/* translators: %s: split entry description */
+					__( 'Part of split entry “%s”', 'fair-finance' ),
+					entryLabel( entry.parent )
+				)
+			: __( 'Part of a split entry', 'fair-finance' );
+	};
+
+	/**
 	 * The row's visible action and its overflow menu. Eligibility follows
 	 * the entry kind: transfers open the transfer editor, split entries and
 	 * their allocations open the split editor, and entries recorded as event
@@ -1350,6 +1383,23 @@ const EntriesApp = () => {
 		};
 
 		if ( entry.parent_entry_id ) {
+			// A focused allocation edits its parent: a transfer leg opens
+			// the transfer editor, a split allocation the split editor.
+			if ( isTransferLeg( entry ) ) {
+				return {
+					primary: {
+						label: __( 'Edit transfer', 'fair-finance' ),
+						accessibleLabel: sprintf(
+							/* translators: %s: transfer description */
+							__( 'Edit transfer “%s”', 'fair-finance' ),
+							entryLabel( entry.parent )
+						),
+						onClick: () => handleEditTransfer( entry.parent ),
+					},
+					secondary: [],
+					moreLabel,
+				};
+			}
 			return {
 				primary: editSplitAction( entry.parent || entry ),
 				secondary: [],
@@ -1492,19 +1542,7 @@ const EntriesApp = () => {
 						>
 							{ isChild && (
 								<span className="fair-admin-table__identity-meta">
-									{ entry.parent
-										? sprintf(
-												/* translators: %s: split entry description */
-												__(
-													'Part of split entry “%s”',
-													'fair-finance'
-												),
-												entryLabel( entry.parent )
-											)
-										: __(
-												'Part of a split entry',
-												'fair-finance'
-											) }
+									{ parentNote( entry ) }
 								</span>
 							) }
 							{ !! entry.payment_source && (

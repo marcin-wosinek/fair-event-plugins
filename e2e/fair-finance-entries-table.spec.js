@@ -3,7 +3,8 @@
  * from the keyboard, dialogs return focus to the row that opened them,
  * a deletion moves focus to the page heading, split and transfer
  * allocations name their entry, and the list stacks into labeled rows
- * without sideways scrolling at 375px.
+ * without sideways scrolling at 375px. A transfer leg opened on its own
+ * edits its transfer in the transfer editor (#2479).
  */
 import { test, expect, request } from '@playwright/test';
 import { loginAsAdmin, ADMIN_USER, ADMIN_PASSWORD } from './support/wp-cli.js';
@@ -74,15 +75,17 @@ test.describe( 'Fair Finance entries table', () => {
 				},
 			],
 		} );
-		ids.transfer = (
-			await post( '/financial-entries/transfer', {
-				amount: 120,
-				entry_date: '2032-02-02',
-				source_budget_id: budgetIds[ 0 ],
-				target_budget_id: budgetIds[ 1 ],
-				description: NAMES.transfer,
-			} )
-		).id;
+		const transfer = await post( '/financial-entries/transfer', {
+			amount: 120,
+			entry_date: '2032-02-02',
+			source_budget_id: budgetIds[ 0 ],
+			target_budget_id: budgetIds[ 1 ],
+			description: NAMES.transfer,
+		} );
+		ids.transfer = transfer.id;
+		ids.transferLegs = Object.fromEntries(
+			transfer.children.map( ( leg ) => [ leg.entry_type, leg.id ] )
+		);
 	} );
 
 	test.afterAll( async () => {
@@ -236,6 +239,103 @@ test.describe( 'Fair Finance entries table', () => {
 		).toBeVisible();
 		await page.keyboard.press( 'Escape' );
 		await expect( editTransfer ).toBeFocused();
+	} );
+
+	test( 'a focused transfer leg edits its transfer, and a split allocation its split', async ( {
+		page,
+	} ) => {
+		await page.setViewportSize( { width: 375, height: 812 } );
+		await loginAsAdmin( page );
+
+		const editorFor = async ( legId ) => {
+			await page.goto( focusedPage( legId ) );
+			const row = page
+				.getByRole( 'row', { name: new RegExp( NAMES.transfer ) } )
+				.first();
+			await expect( row ).toContainText(
+				`Part of transfer “${ NAMES.transfer }”`
+			);
+			await row
+				.getByRole( 'button', {
+					name: `Edit transfer “${ NAMES.transfer }”`,
+				} )
+				.click();
+			const dialog = page.getByRole( 'dialog', {
+				name: 'Edit Transfer',
+			} );
+			await expect( dialog ).toBeVisible();
+			return dialog;
+		};
+		const expectTransfer = async ( dialog, amount ) => {
+			await expect( dialog.getByLabel( 'Amount' ) ).toHaveValue( amount );
+			await expect(
+				dialog.getByLabel( 'From Budget (Source)' )
+			).toHaveValue( String( budgetIds[ 0 ] ) );
+			await expect(
+				dialog.getByLabel( 'To Budget (Target)' )
+			).toHaveValue( String( budgetIds[ 1 ] ) );
+		};
+
+		// Both legs show the transfer's direction and single amount, and
+		// the dialog fits a 375px viewport.
+		for ( const side of [ 'income', 'cost' ] ) {
+			const dialog = await editorFor( ids.transferLegs[ side ] );
+			await expectTransfer( dialog, '120' );
+			const overflow = await dialog
+				.locator( '.components-modal__content' )
+				.evaluate( ( node ) => node.scrollWidth - node.clientWidth );
+			expect( overflow ).toBeLessThanOrEqual( 0 );
+			await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+			await expect( dialog ).toHaveCount( 0 );
+		}
+
+		// An edit that is cancelled leaves the transfer as it was.
+		let dialog = await editorFor( ids.transferLegs.income );
+		await dialog.getByLabel( 'Amount' ).fill( '999' );
+		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+		dialog = await editorFor( ids.transferLegs.income );
+		await expectTransfer( dialog, '120' );
+
+		// Saving a new amount updates both legs, which keep their IDs.
+		await dialog.getByLabel( 'Amount' ).fill( '130' );
+		await dialog.getByRole( 'button', { name: 'Update Transfer' } ).click();
+		await expect( dialog ).toHaveCount( 0 );
+		await expect(
+			page
+				.locator( '.components-notice__content' )
+				.getByText( 'Transfer updated successfully.' )
+		).toBeVisible();
+		const res = await api.get(
+			`${ API }/financial-entries?entry_id=${ ids.transfer }`,
+			{ headers: adminHeaders }
+		);
+		const [ saved ] = ( await res.json() ).entries;
+		expect( Number( saved.amount ) ).toBe( 130 );
+		expect(
+			Object.fromEntries(
+				saved.children.map( ( leg ) => [
+					leg.entry_type,
+					[ leg.id, Number( leg.amount ) ],
+				] )
+			)
+		).toEqual( {
+			cost: [ ids.transferLegs.cost, 130 ],
+			income: [ ids.transferLegs.income, 130 ],
+		} );
+
+		// A genuine split allocation still opens the split editor.
+		const splitRes = await api.get(
+			`${ API }/financial-entries?entry_id=${ ids.split }`,
+			{ headers: adminHeaders }
+		);
+		const [ split ] = ( await splitRes.json() ).entries;
+		await page.goto( focusedPage( split.children[ 0 ].id ) );
+		await page
+			.getByRole( 'button', { name: `Edit split “${ NAMES.split }”` } )
+			.click();
+		await expect(
+			page.getByRole( 'dialog', { name: 'Edit Split' } )
+		).toBeVisible();
 	} );
 
 	test( 'deleting from the row menu moves focus to the heading', async ( {

@@ -1614,26 +1614,28 @@ class FinancialEntry {
 	/**
 	 * Update an existing transfer
 	 *
-	 * Deletes old children and recreates with new values, updates parent.
+	 * Updates the parent and its existing cost and income legs in place, so
+	 * the legs keep their IDs, roles and any metadata the edit leaves out
+	 * (transaction matches, import details). Both legs always receive the
+	 * same positive amount and the parent's accounting date.
 	 *
-	 * @param int         $id                Parent transfer entry ID.
-	 * @param float       $amount            Transfer amount (positive value).
-	 * @param string      $entry_date        Entry date (Y-m-d format).
-	 * @param int         $source_budget_id  Source budget ID.
-	 * @param int         $target_budget_id  Target budget ID.
-	 * @param string|null $description       Transfer description.
-	 * @param string|null $event_url         Event URL.
-	 * @param int|null    $event_date_id     Event date ID.
-	 * @param int|null    $participant_id    Participant ID.
-	 * @param string|null $tag               Optional tag label.
+	 * Optional details are written only when present in `$details`; an
+	 * absent key keeps the stored value. Recognized keys: `description`,
+	 * `participant_id` and `tag` (parent and legs, participant on the parent
+	 * only), and `event_url` and `event_date_id` (legs only).
+	 *
+	 * @param int    $id                Parent transfer entry ID.
+	 * @param float  $amount            Transfer amount (positive value).
+	 * @param string $entry_date        Entry date (Y-m-d format).
+	 * @param int    $source_budget_id  Source budget ID (cost leg).
+	 * @param int    $target_budget_id  Target budget ID (income leg).
+	 * @param array  $details           Optional details to change.
 	 * @return bool True on success, false on failure.
 	 */
-	public static function update_transfer( $id, $amount, $entry_date, $source_budget_id, $target_budget_id, $description = null, $event_url = null, $event_date_id = null, $participant_id = null, $tag = null ) {
+	public static function update_transfer( $id, $amount, $entry_date, $source_budget_id, $target_budget_id, $details = array() ) {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
-
-		$tag = $tag ? sanitize_text_field( $tag ) : null;
 
 		// Validate the entry exists and is a transfer.
 		$entry = self::get_by_id( $id );
@@ -1641,89 +1643,73 @@ class FinancialEntry {
 			return false;
 		}
 
-		// Must have children.
-		if ( ! self::has_children( $id ) ) {
+		// A transfer has exactly one cost leg and one income leg.
+		$legs = array();
+		foreach ( self::get_children( $id ) as $child ) {
+			if ( isset( $legs[ $child->entry_type ] ) ) {
+				return false;
+			}
+			$legs[ $child->entry_type ] = $child;
+		}
+		if ( 2 !== count( $legs ) || ! isset( $legs['cost'], $legs['income'] ) ) {
 			return false;
 		}
+
+		$amount = abs( (float) $amount );
+
+		$parent_data    = array(
+			'amount'     => $amount,
+			'entry_date' => $entry_date,
+		);
+		$parent_formats = array( '%f', '%s' );
+		$leg_data       = $parent_data;
+		$leg_formats    = $parent_formats;
+
+		if ( array_key_exists( 'description', $details ) ) {
+			$parent_data['description'] = $details['description'];
+			$parent_formats[]           = '%s';
+			$leg_data['description']    = $details['description'];
+			$leg_formats[]              = '%s';
+		}
+		if ( array_key_exists( 'tag', $details ) ) {
+			$tag                = $details['tag'] ? sanitize_text_field( $details['tag'] ) : null;
+			$parent_data['tag'] = $tag;
+			$parent_formats[]   = '%s';
+			$leg_data['tag']    = $tag;
+			$leg_formats[]      = '%s';
+		}
+		if ( array_key_exists( 'participant_id', $details ) ) {
+			$parent_data['participant_id'] = $details['participant_id'] ? (int) $details['participant_id'] : null;
+			$parent_formats[]              = '%d';
+		}
+		if ( array_key_exists( 'event_url', $details ) ) {
+			$leg_data['event_url'] = $details['event_url'] ? $details['event_url'] : null;
+			$leg_formats[]         = '%s';
+		}
+		if ( array_key_exists( 'event_date_id', $details ) ) {
+			$leg_data['event_date_id'] = $details['event_date_id'] ? (int) $details['event_date_id'] : null;
+			$leg_formats[]             = '%d';
+		}
+
+		$updates = array(
+			array( $id, $parent_data, $parent_formats ),
+			array( $legs['cost']->id, array_merge( $leg_data, array( 'budget_id' => (int) $source_budget_id ) ), array_merge( $leg_formats, array( '%d' ) ) ),
+			array( $legs['income']->id, array_merge( $leg_data, array( 'budget_id' => (int) $target_budget_id ) ), array_merge( $leg_formats, array( '%d' ) ) ),
+		);
 
 		// Start transaction.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$wpdb->query( 'START TRANSACTION' );
 
-		// Update parent.
-		$parent_result = $wpdb->update(
-			$table_name,
-			array(
-				'amount'         => abs( (float) $amount ),
-				'entry_date'     => $entry_date,
-				'description'    => $description,
-				'participant_id' => $participant_id ? (int) $participant_id : null,
-				'tag'            => $tag,
-			),
-			array( 'id' => $id ),
-			array( '%f', '%s', '%s', '%d', '%s' ),
-			array( '%d' )
-		);
-
-		if ( false === $parent_result ) {
+		foreach ( $updates as list( $row_id, $data, $formats ) ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
-			return false;
-		}
+			$result = $wpdb->update( $table_name, $data, array( 'id' => (int) $row_id ), $formats, array( '%d' ) );
 
-		// Delete existing children.
-		$delete_result = $wpdb->delete(
-			$table_name,
-			array( 'parent_entry_id' => $id ),
-			array( '%d' )
-		);
-
-		if ( false === $delete_result ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
-			return false;
-		}
-
-		// Create cost child (source budget).
-		$cost_data = array(
-			'amount'          => abs( (float) $amount ),
-			'entry_type'      => 'cost',
-			'entry_date'      => $entry_date,
-			'description'     => $description,
-			'budget_id'       => (int) $source_budget_id,
-			'parent_entry_id' => $id,
-			'event_url'       => $event_url ? $event_url : null,
-			'event_date_id'   => $event_date_id ? (int) $event_date_id : null,
-			'tag'             => $tag,
-		);
-
-		$result = $wpdb->insert( $table_name, $cost_data, array( '%f', '%s', '%s', '%s', '%d', '%d', '%s', '%d', '%s' ) );
-
-		if ( ! $result ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
-			return false;
-		}
-
-		// Create income child (target budget).
-		$income_data = array(
-			'amount'          => abs( (float) $amount ),
-			'entry_type'      => 'income',
-			'entry_date'      => $entry_date,
-			'description'     => $description,
-			'budget_id'       => (int) $target_budget_id,
-			'parent_entry_id' => $id,
-			'event_url'       => $event_url ? $event_url : null,
-			'event_date_id'   => $event_date_id ? (int) $event_date_id : null,
-			'tag'             => $tag,
-		);
-
-		$result = $wpdb->insert( $table_name, $income_data, array( '%f', '%s', '%s', '%s', '%d', '%d', '%s', '%d', '%s' ) );
-
-		if ( ! $result ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
-			return false;
+			if ( false === $result ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->query( 'ROLLBACK' );
+				return false;
+			}
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching

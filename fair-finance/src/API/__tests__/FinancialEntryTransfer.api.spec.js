@@ -388,3 +388,175 @@ test.describe( 'FinancialEntryController: transfer creation metadata', () => {
 		expect( updated.created_at ).toBe( entry.created_at );
 	} );
 } );
+
+/**
+ * Editing a transfer (#2479): the Edit Transfer dialog sends one amount and
+ * both budgets. The server updates the existing cost and income legs in
+ * place, so their IDs survive, both carry the same positive amount, and any
+ * optional detail the request leaves out (tag, event link, participant,
+ * description) keeps its stored value. A site without Fair Events sends no
+ * event fields at all.
+ */
+test.describe( 'FinancialEntryController: editing a transfer', () => {
+	const ENTRIES_ROUTE = '/wp-json/fair-finance/v1/financial-entries';
+	const EVENT_URL = 'https://example.test/events/scholarship-gala';
+
+	let api;
+	let sourceBudgetId;
+	let targetBudgetId;
+	let otherBudgetId;
+	const entryIds = [];
+
+	const adminRequest = async ( method, path, data ) => {
+		const res = await api[ method ]( path, {
+			headers: adminHeaders,
+			data,
+		} );
+		expect( res.ok(), await res.text() ).toBeTruthy();
+		return res.json();
+	};
+
+	const legs = ( entry ) => ( {
+		cost: entry.children.find( ( child ) => child.entry_type === 'cost' ),
+		income: entry.children.find(
+			( child ) => child.entry_type === 'income'
+		),
+	} );
+
+	/** A saved transfer with every optional detail filled in. */
+	const createDetailedTransfer = async () => {
+		const entry = await adminRequest( 'post', TRANSFER_ROUTE, {
+			amount: 60,
+			entry_date: '2026-11-20',
+			source_budget_id: sourceBudgetId,
+			target_budget_id: targetBudgetId,
+			description: 'Scholarship top-up',
+			event_url: EVENT_URL,
+			participant_id: 101,
+			tag: 'Scholarships',
+		} );
+		entryIds.push( entry.id );
+		return entry;
+	};
+
+	test.beforeAll( async () => {
+		api = await request.newContext( { baseURL: BASE_URL } );
+		const stamp = Date.now();
+		const budget = async ( name ) =>
+			(
+				await adminRequest(
+					'post',
+					'/wp-json/fair-finance/v1/budgets',
+					{
+						name: `${ name } ${ stamp }`,
+					}
+				)
+			).id;
+		sourceBudgetId = await budget( 'Edit Source' );
+		targetBudgetId = await budget( 'Edit Target' );
+		otherBudgetId = await budget( 'Edit Other' );
+	} );
+
+	test.afterAll( async () => {
+		for ( const id of entryIds ) {
+			await api.delete( `${ ENTRIES_ROUTE }/${ id }`, {
+				headers: adminHeaders,
+			} );
+		}
+		for ( const id of [ sourceBudgetId, targetBudgetId, otherBudgetId ] ) {
+			if ( id ) {
+				await api.delete( `/wp-json/fair-finance/v1/budgets/${ id }`, {
+					headers: adminHeaders,
+				} );
+			}
+		}
+		await api.dispose();
+	} );
+
+	test( 'an amount change updates both legs in place and keeps details the dialog leaves out', async () => {
+		const entry = await createDetailedTransfer();
+		const before = legs( entry );
+
+		// The payload of the dialog on a site without Fair Events: no event
+		// fields, and the dialog never sends a tag.
+		const updated = await adminRequest(
+			'put',
+			`${ TRANSFER_ROUTE }/${ entry.id }`,
+			{
+				amount: 75,
+				entry_date: '2026-11-20',
+				source_budget_id: sourceBudgetId,
+				target_budget_id: targetBudgetId,
+				description: 'Scholarship top-up',
+				participant_id: 101,
+			}
+		);
+
+		expect( Number( updated.amount ) ).toBe( 75 );
+		expect( updated.tag ).toBe( 'Scholarships' );
+		expect( Number( updated.participant_id ) ).toBe( 101 );
+		expect( updated.children ).toHaveLength( 2 );
+
+		const after = legs( updated );
+		for ( const side of [ 'cost', 'income' ] ) {
+			expect( after[ side ].id ).toBe( before[ side ].id );
+			expect( Number( after[ side ].amount ) ).toBe( 75 );
+			expect( after[ side ].event_url ).toBe( EVENT_URL );
+			expect( after[ side ].tag ).toBe( 'Scholarships' );
+			expect( after[ side ].description ).toBe( 'Scholarship top-up' );
+			expect( after[ side ].entry_date ).toBe( '2026-11-20' );
+		}
+		expect( Number( after.cost.budget_id ) ).toBe( sourceBudgetId );
+		expect( Number( after.income.budget_id ) ).toBe( targetBudgetId );
+
+		// A later read returns the same legs.
+		const focused = await adminRequest(
+			'get',
+			`${ ENTRIES_ROUTE }?entry_id=${ before.income.id }`
+		);
+		const leg = focused.entries.find(
+			( row ) => Number( row.id ) === Number( before.income.id )
+		);
+		expect( Number( leg.amount ) ).toBe( 75 );
+		expect( leg.parent.entry_type ).toBe( 'transfer' );
+		expect( Number( leg.parent.amount ) ).toBe( 75 );
+	} );
+
+	test( 'details the user edits are saved, and a cleared event link is removed', async () => {
+		const entry = await createDetailedTransfer();
+		const before = legs( entry );
+
+		const updated = await adminRequest(
+			'put',
+			`${ TRANSFER_ROUTE }/${ entry.id }`,
+			{
+				amount: 60,
+				entry_date: '2026-11-21',
+				source_budget_id: otherBudgetId,
+				target_budget_id: targetBudgetId,
+				description: 'Scholarship top-up, corrected',
+				event_url: null,
+				event_date_id: null,
+				participant_id: null,
+			}
+		);
+
+		expect( updated.entry_date ).toBe( '2026-11-21' );
+		expect( updated.description ).toBe( 'Scholarship top-up, corrected' );
+		expect( updated.participant_id ).toBeNull();
+		expect( updated.tag ).toBe( 'Scholarships' );
+
+		const after = legs( updated );
+		expect( after.cost.id ).toBe( before.cost.id );
+		expect( after.income.id ).toBe( before.income.id );
+		expect( Number( after.cost.budget_id ) ).toBe( otherBudgetId );
+		for ( const side of [ 'cost', 'income' ] ) {
+			expect( Number( after[ side ].amount ) ).toBe( 60 );
+			expect( after[ side ].event_url ).toBeNull();
+			expect( after[ side ].entry_date ).toBe( '2026-11-21' );
+			expect( after[ side ].description ).toBe(
+				'Scholarship top-up, corrected'
+			);
+		}
+	} );
+} );

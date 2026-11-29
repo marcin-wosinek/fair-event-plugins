@@ -99,6 +99,49 @@ describe( 'TransferModal', () => {
 		} );
 	} );
 
+	it.each( [
+		[ false, {} ],
+		[ true, { event_url: 'https://example.test/gala', event_date_id: 12 } ],
+	] )(
+		'sends event details only while the event field is shown (enabled: %s)',
+		async ( eventsEnabled, expected ) => {
+			const onSave = jest.fn();
+			render(
+				<TransferModal
+					entry={ {
+						...TRANSFER,
+						children: [
+							{
+								...TRANSFER.children[ 0 ],
+								event_url: 'https://example.test/gala',
+								event_date_id: 12,
+							},
+							TRANSFER.children[ 1 ],
+						],
+					} }
+					budgets={ BUDGETS }
+					eventsEnabled={ eventsEnabled }
+					onSave={ onSave }
+					onCancel={ jest.fn() }
+				/>
+			);
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Update Transfer' } )
+			);
+			await waitFor( () => expect( onSave ).toHaveBeenCalled() );
+			const { data } = apiFetch.mock.calls.find(
+				( [ options ] ) => options.method === 'PUT'
+			)[ 0 ];
+			expect( data ).toMatchObject( expected );
+			if ( ! eventsEnabled ) {
+				expect( data ).not.toHaveProperty( 'event_url' );
+				expect( data ).not.toHaveProperty( 'event_date_id' );
+			}
+			// The dialog has no tag field, so it never sends one.
+			expect( data ).not.toHaveProperty( 'tag' );
+		}
+	);
+
 	describe( 'creation metadata', () => {
 		let original;
 
