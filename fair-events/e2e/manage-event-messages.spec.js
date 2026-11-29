@@ -4,7 +4,8 @@
  * marked as unsaved, saves it, and finds it again after reloading the page.
  * Saving from the Code view captures quicktag edits that fire no input event,
  * and the editor keeps working after switching to another tab and back
- * (#2232).
+ * (#2232). Organizers can expand the editor and restore its size without
+ * losing the draft across Visual/Code switches and saves (#2500).
  */
 
 import { test, expect } from '@playwright/test';
@@ -198,5 +199,132 @@ test.describe( 'Manage Event Messages tab', () => {
 		const saved = await readSaved();
 		expect( saved ).toContain( '<strong>water</strong>' );
 		expect( saved ).toContain( '<p>And a hat.</p>' );
+	} );
+
+	test( 'expands the editor across mode switches and saves the latest edits', async ( {
+		page,
+	} ) => {
+		const id = `fair-events-booking-message-${ eventDateId }`;
+		const code = page.locator( `#${ id }` );
+		const iframe = page.locator( `#${ id }_ifr` );
+		const visual = page.frameLocator( `#${ id }_ifr` ).locator( 'body' );
+		const toVisual = page.locator( `#${ id }-tmce` );
+		const toCode = page.locator( `#${ id }-html` );
+		const expand = page.getByRole( 'button', { name: 'Expand editor' } );
+		const restore = page.getByRole( 'button', {
+			name: 'Restore editor size',
+		} );
+		const messagesTab = page.getByRole( 'tab', { name: /^Messages/ } );
+		const height = async ( locator ) =>
+			( await locator.boundingBox() ).height;
+
+		await apiFetch( page, {
+			path: `/fair-events/v1/event-dates/${ eventDateId }/booking-message`,
+			method: 'PUT',
+			data: {
+				message:
+					'<p>Doors open at <strong>9:30</strong>.</p>' +
+					'<p>Bring water and a towel.</p>' +
+					'<p><a href="https://example.com/venue">Venue details</a></p>' +
+					'<p>Parking is limited.</p>',
+			},
+		} );
+
+		await page.goto( messagesUrl( eventDateId ) );
+		// WordPress reopens the last used view; start from Visual.
+		await toVisual.click();
+		await expect( visual.locator( 'strong' ) ).toHaveText( '9:30' );
+
+		// Default sizes of both views.
+		const visualDefault = await height( iframe );
+		await toCode.click();
+		const codeDefault = await height( code );
+		await toVisual.click();
+
+		// An unsaved edit at the end, then expand with the keyboard.
+		await visual.click();
+		await page.evaluate( ( editorId ) => {
+			// eslint-disable-next-line no-undef
+			const editor = tinymce.get( editorId );
+			editor.selection.select( editor.getBody(), true );
+			editor.selection.collapse( false );
+		}, id );
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.type( 'Unsaved note.' );
+		await expect( messagesTab ).toHaveText( 'Messages •' );
+		await expand.focus();
+		await page.keyboard.press( 'Enter' );
+		await expect( restore ).toBeFocused();
+		await expect
+			.poll( () => height( iframe ) )
+			.toBeGreaterThan( visualDefault + 100 );
+
+		// Visual → Code keeps the larger area and the whole draft.
+		await toCode.click();
+		await expect
+			.poll( () => height( code ) )
+			.toBeGreaterThan( codeDefault + 100 );
+		const draft = await code.inputValue();
+		expect( draft ).toContain( '<strong>9:30</strong>' );
+		expect( draft ).toContain(
+			'<a href="https://example.com/venue">Venue details</a>'
+		);
+		expect( draft ).toContain( 'Unsaved note.' );
+
+		// Code → Visual keeps it too.
+		await toVisual.click();
+		await expect
+			.poll( () => height( iframe ) )
+			.toBeGreaterThan( visualDefault + 100 );
+		await expect( visual.locator( 'strong' ) ).toHaveText( '9:30' );
+		await expect(
+			visual.getByRole( 'link', { name: 'Venue details' } )
+		).toHaveAttribute( 'href', 'https://example.com/venue' );
+		await expect( visual ).toContainText( 'Unsaved note.' );
+		await expect( messagesTab ).toHaveText( 'Messages •' );
+
+		// Restore the original size, then make a final quicktag edit in Code,
+		// which fires no input event, and save from there.
+		await restore.click();
+		await expect
+			.poll( () => height( iframe ) )
+			.toBeLessThan( visualDefault + 2 );
+		await toCode.click();
+		await expect
+			.poll( () => height( code ) )
+			.toBeLessThan( codeDefault + 2 );
+		await code.evaluate( ( el ) => {
+			const start = el.value.indexOf( 'towel' );
+			el.setSelectionRange( start, start + 'towel'.length );
+		} );
+		await page.locator( `#qt_${ id }_em` ).click();
+		await expect( code ).toHaveValue( /<em>towel<\/em>/ );
+		await page.getByRole( 'button', { name: 'Save message' } ).click();
+		await expect(
+			page.locator( '.components-notice__content', {
+				hasText:
+					'Message saved. It will be added to confirmation emails for new bookings.',
+			} )
+		).toBeVisible();
+
+		const saved = (
+			await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ eventDateId }/booking-message`,
+			} )
+		).message;
+		expect( saved ).toContain( '<em>towel</em>' );
+		expect( saved ).toContain( '<strong>9:30</strong>' );
+		expect( saved ).toContain(
+			'<a href="https://example.com/venue">Venue details</a>'
+		);
+		expect( saved ).toContain( 'Unsaved note.' );
+
+		// After reloading, the saved message opens at the original size.
+		await page.reload();
+		await toVisual.click();
+		await expect( visual.locator( 'em' ) ).toHaveText( 'towel' );
+		await expect( visual ).toContainText( 'Unsaved note.' );
+		await expect( expand ).toBeVisible();
+		expect( await height( iframe ) ).toBeLessThan( visualDefault + 2 );
 	} );
 } );

@@ -30,6 +30,7 @@ import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { isLinkOnlyEvent } from 'fair-events-shared/src/event-utils.js';
 import useClassicEmailEditor from 'fair-events-shared/src/useClassicEmailEditor.js';
+import './event-messages.css';
 
 const TAB_NAME = 'messages';
 
@@ -41,6 +42,13 @@ const TAB_NAME = 'messages';
  *
  * The ref exposes `read()`: the Code view can change the textarea without
  * an event, so saving reads the editor directly.
+ *
+ * Organizers can expand the editor for long messages (#2500). The size lives
+ * in this component's state and reaches the Visual iframe and the Code
+ * textarea through a class whose stylesheet rules win over the inline
+ * heights WordPress writes when switching modes, so it holds across switches
+ * and saves and resets when the tab is reopened. Resizing leaves the draft
+ * and the editor instance untouched.
  *
  * The lifecycle is shared with fair-audience's custom-mail ContentEditor
  * through `useClassicEmailEditor`; the mailing-specific link placeholders
@@ -65,16 +73,34 @@ const MessageEditor = forwardRef( function MessageEditor(
 		disabled,
 	} );
 
+	const [ expanded, setExpanded ] = useState( false );
+
 	useImperativeHandle( ref, () => ( { read } ), [ read ] );
 
 	return (
-		<div className="fair-events-booking-message__editor">
-			<label
-				htmlFor={ id }
-				className="fair-events-booking-message__label"
-			>
-				{ __( 'Message', 'fair-events' ) }
-			</label>
+		<div
+			className={ `fair-events-booking-message__editor${
+				expanded ? ' is-expanded' : ''
+			}` }
+		>
+			<div className="fair-events-booking-message__editor-header">
+				<label
+					htmlFor={ id }
+					className="fair-events-booking-message__label"
+				>
+					{ __( 'Message', 'fair-events' ) }
+				</label>
+				<Button
+					variant="secondary"
+					size="compact"
+					aria-controls={ id }
+					onClick={ () => setExpanded( ( current ) => ! current ) }
+				>
+					{ expanded
+						? __( 'Restore editor size', 'fair-events' )
+						: __( 'Expand editor', 'fair-events' ) }
+				</Button>
+			</div>
 			<textarea
 				id={ id }
 				ref={ textareaRef }
