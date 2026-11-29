@@ -42,6 +42,7 @@ const RUN_STATUS = {
 	failed: __( 'Failed', 'fair-events' ),
 	expired: __( 'Not sent: the period had already passed', 'fair-events' ),
 	paused: __( 'Paused while organizer management is off', 'fair-events' ),
+	skipped_empty: __( 'Not sent: there were no sales', 'fair-events' ),
 	configuration_error: __(
 		'Not sent: no valid address was saved',
 		'fair-events'
