@@ -69,6 +69,10 @@ module.exports = {
 			process.cwd(),
 			'src/Admin/calendar-organizer/index.js'
 		),
+		'editor/group-event-link/index': path.resolve(
+			process.cwd(),
+			'src/Editor/group-event-link/index.js'
+		),
 		'frontend/meta-attribution': path.resolve(
 			process.cwd(),
 			'src/Frontend/meta-attribution.js'

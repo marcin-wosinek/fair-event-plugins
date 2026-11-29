@@ -635,6 +635,9 @@ class Plugin {
 		\FairEventsExperimental\Services\MarketingAssets::register_lifecycle_hooks();
 		// The public pages answer 404 while the bundle is off (#2430).
 		\FairEventsExperimental\Frontend\MarketingAssetsPage::init();
+		// Group block event links (#2507) register their attribute with the
+		// bundle off too, so links survive edits made meanwhile.
+		\FairEventsExperimental\Editor\GroupEventLink::init();
 
 		if ( ! self::marketing_assets_available() ) {
 			return;
