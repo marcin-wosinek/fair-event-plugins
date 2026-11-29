@@ -2,7 +2,9 @@
  * Public marketing assets - page model
  *
  * One model per page instance holds the load phases, the loaded list, the
- * filters on offer and those selected, and each card's copy result. The
+ * filters on offer and those selected, and each card's copy result
+ * ('copied', 'failed' with the text selected for a manual copy, or
+ * 'failed-unselected' when it could not be selected either). The
  * view renders only from it.
  *
  * @package FairEventsExperimental
@@ -34,7 +36,7 @@ export function initialState( { view, eventDateId = null } ) {
 		page: 0,
 		offered: { members: [], labels: [] },
 		selected: { member: '', label: '' },
-		// Asset ID → 'copied' | 'failed'.
+		// Asset ID → 'copied' | 'failed' | 'failed-unselected'.
 		copied: {},
 		// Bumped to load page 1 again.
 		requestKey: 0,
@@ -160,6 +162,25 @@ export function listPath( state, page ) {
  */
 export function hasMeaningfulText( text ) {
 	return /[^\s\p{Z}\p{Cc}\p{Cf}]/u.test( text || '' );
+}
+
+/**
+ * Whether an asset has text to show and copy: meaningful plain text, or
+ * HTML with readable content once rendered.
+ *
+ * @param {Object} asset Asset, `{ text, text_format }`.
+ * @return {boolean} True when there is text.
+ */
+export function hasAssetText( asset ) {
+	if ( 'html' !== asset.text_format ) {
+		return hasMeaningfulText( asset.text );
+	}
+	// DOMParser builds an inert document: nothing in it loads or runs.
+	const doc = new window.DOMParser().parseFromString(
+		asset.text || '',
+		'text/html'
+	);
+	return hasMeaningfulText( doc.body.textContent );
 }
 
 /**

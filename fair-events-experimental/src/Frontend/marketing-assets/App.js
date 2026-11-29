@@ -2,7 +2,9 @@
  * Public marketing assets - page views
  *
  * The index lists every event with an asset page; an occurrence page lists
- * its assets with filters, text copying and image downloads. Plain
+ * its assets with filters, text copying and image downloads. Plain text is
+ * shown and copied exactly; HTML text, sanitized by the server, is shown
+ * formatted and copied as rich HTML with a readable plain alternative. Plain
  * elements only: public pages don't load the admin component stack.
  *
  * @package FairEventsExperimental
@@ -19,7 +21,7 @@ import {
 	listPath,
 	memberName,
 	imageSaving,
-	hasMeaningfulText,
+	hasAssetText,
 } from './model.js';
 
 /**
@@ -36,19 +38,67 @@ function writeClipboard( text ) {
 }
 
 /**
+ * Write rendered HTML to the clipboard as one item with two
+ * representations, as the browser's Copy command does for a selection:
+ * the HTML fragment for destinations that accept formatting, and the text
+ * a reader sees for plain-text destinations.
+ *
+ * @param {string} html  Sanitized HTML fragment.
+ * @param {string} plain Rendered text.
+ * @return {Promise<void>} Resolves once copied.
+ */
+function writeRichClipboard( html, plain ) {
+	const clipboard = window.navigator.clipboard;
+	if ( ! clipboard?.write || typeof window.ClipboardItem !== 'function' ) {
+		return Promise.reject( new Error( 'Clipboard unavailable' ) );
+	}
+	try {
+		return clipboard.write( [
+			new window.ClipboardItem( {
+				'text/html': new window.Blob( [ html ], { type: 'text/html' } ),
+				'text/plain': new window.Blob( [ plain ], {
+					type: 'text/plain',
+				} ),
+			} ),
+		] );
+	} catch ( err ) {
+		return Promise.reject( err );
+	}
+}
+
+/**
+ * The text a reader sees in an element, with the line breaks its layout
+ * puts between blocks. Falls back to its text content where layout is not
+ * available.
+ *
+ * @param {HTMLElement} element Element.
+ * @return {string} Text.
+ */
+function renderedText( element ) {
+	const text = element.innerText;
+	return 'string' === typeof text ? text : element.textContent || '';
+}
+
+/**
  * Select an element's text so it can be copied by hand.
  *
  * @param {HTMLElement|null} element Element.
+ * @return {boolean} Whether the text is now selected.
  */
 function selectText( element ) {
-	const selection = element?.ownerDocument?.getSelection?.();
-	if ( ! selection ) {
-		return;
+	try {
+		const selection = element?.ownerDocument?.getSelection?.();
+		if ( ! selection ) {
+			return false;
+		}
+		const range = element.ownerDocument.createRange();
+		range.selectNodeContents( element );
+		selection.removeAllRanges();
+		selection.addRange( range );
+		return selection.rangeCount > 0;
+	} catch {
+		return false;
 	}
-	const range = element.ownerDocument.createRange();
-	range.selectNodeContents( element );
-	selection.removeAllRanges();
-	selection.addRange( range );
 }
 
 const errorMessage = ( err, fallback ) => err?.message || fallback;
@@ -390,19 +440,30 @@ function AssetList( { state, dispatch } ) {
 
 function AssetCard( { asset, copied, onCopied } ) {
 	const textRef = useRef( null );
-	const hasText = hasMeaningfulText( asset.text );
+	const isHtml = 'html' === asset.text_format;
+	const hasText = hasAssetText( asset );
 	const headingId = `fair-marketing-asset-${ asset.id }`;
 	const saving = asset.image
 		? imageSaving( asset.image.url, window.location.origin )
 		: null;
 
-	const copy = () =>
-		writeClipboard( asset.text )
+	const copy = () => {
+		const written = isHtml
+			? writeRichClipboard(
+					asset.text,
+					textRef.current ? renderedText( textRef.current ) : ''
+				)
+			: writeClipboard( asset.text );
+		return written
 			.then( () => onCopied( 'copied' ) )
-			.catch( () => {
-				selectText( textRef.current );
-				onCopied( 'failed' );
-			} );
+			.catch( () =>
+				onCopied(
+					selectText( textRef.current )
+						? 'failed'
+						: 'failed-unselected'
+				)
+			);
+	};
 
 	return (
 		<article
@@ -451,7 +512,7 @@ function AssetCard( { asset, copied, onCopied } ) {
 				</p>
 			) }
 
-			{ hasText && (
+			{ hasText && ! isHtml && (
 				<div
 					ref={ textRef }
 					className="fair-marketing-assets__text"
@@ -459,6 +520,17 @@ function AssetCard( { asset, copied, onCopied } ) {
 				>
 					{ asset.text }
 				</div>
+			) }
+			{ hasText && isHtml && (
+				<div
+					ref={ textRef }
+					className="fair-marketing-assets__text fair-marketing-assets__text--html"
+					aria-label={ __( 'Text', 'fair-events-experimental' ) }
+					// The server sanitizes HTML text on save and again in
+					// this public response (MarketingAssetHtml): only
+					// formatting tags and safe links reach this point.
+					dangerouslySetInnerHTML={ { __html: asset.text } }
+				/>
 			) }
 
 			{ ( hasText || saving ) && (
@@ -501,7 +573,7 @@ function AssetCard( { asset, copied, onCopied } ) {
 			) }
 			<p
 				className={ `fair-marketing-assets__status${
-					'failed' === copied ? ' is-error' : ''
+					copied.startsWith( 'failed' ) ? ' is-error' : ''
 				}` }
 				role="status"
 				aria-live="polite"
@@ -511,6 +583,11 @@ function AssetCard( { asset, copied, onCopied } ) {
 				{ 'failed' === copied &&
 					__(
 						'Couldn’t copy automatically. The text is selected: copy it with your device’s copy command.',
+						'fair-events-experimental'
+					) }
+				{ 'failed-unselected' === copied &&
+					__(
+						'Couldn’t copy automatically. Select the text above, from its first word to its last, then copy it with your device’s copy command.',
 						'fair-events-experimental'
 					) }
 			</p>

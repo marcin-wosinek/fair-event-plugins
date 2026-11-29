@@ -4,7 +4,9 @@
  * Tests for the public marketing asset pages (#2430): the index, an
  * occurrence's assets with exact text, member and label filters and
  * clearing them, text copying and its fallback, image downloads, and the
- * loading, empty, filtered-empty and error states.
+ * loading, empty, filtered-empty and error states. HTML text (#2521):
+ * rendered formatting, one rich clipboard item with an HTML and a plain
+ * representation, and the manual-copy guidance when writing fails.
  */
 import '@testing-library/jest-dom';
 import {
@@ -58,9 +60,34 @@ function setClipboard( writeText ) {
 	} );
 }
 
+const HTML_TEXT =
+	'<h2>Spring Jam</h2><p>Come <strong>dance</strong> with <a href="https://example.org/">us</a></p><ul><li>Open floor</li></ul>';
+
+/** A clipboard whose `write()` is the given mock, with a recording ClipboardItem. */
+function setRichClipboard( write ) {
+	Object.defineProperty( window.navigator, 'clipboard', {
+		value: { write, writeText: jest.fn() },
+		configurable: true,
+	} );
+	window.ClipboardItem = class {
+		constructor( data ) {
+			this.data = data;
+		}
+	};
+}
+
+const blobText = ( blob ) =>
+	new Promise( ( resolve ) => {
+		const reader = new window.FileReader();
+		reader.onload = () => resolve( reader.result );
+		reader.readAsText( blob );
+	} );
+
 afterEach( () => {
 	jest.resetAllMocks();
+	jest.restoreAllMocks();
 	setClipboard( undefined );
+	delete window.ClipboardItem;
 } );
 
 describe( 'public marketing assets', () => {
@@ -162,6 +189,105 @@ describe( 'public marketing assets', () => {
 			await screen.findByText( /Couldn’t copy automatically/ )
 		).toBeInTheDocument();
 		expect( document.getSelection().toString() ).toBe( EXACT_TEXT );
+	} );
+
+	it( 'renders HTML text and copies it as rich HTML with readable text', async () => {
+		const write = jest.fn().mockResolvedValue();
+		setRichClipboard( write );
+		apiFetch.mockResolvedValue(
+			occurrence( [ asset( { text: HTML_TEXT, text_format: 'html' } ) ] )
+		);
+		const { container } = render(
+			<App view="occurrence" eventDateId={ 7 } />
+		);
+
+		await screen.findByRole( 'heading', { name: 'Instagram post' } );
+		const shown = container.querySelector(
+			'.fair-marketing-assets__text--html'
+		);
+		expect( shown.querySelector( 'h2' ).textContent ).toBe( 'Spring Jam' );
+		expect( shown.querySelector( 'strong' ) ).not.toBeNull();
+		expect( shown.querySelector( 'a' ) ).toHaveAttribute(
+			'href',
+			'https://example.org/'
+		);
+
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Copy text' } )
+			);
+		} );
+		expect( write ).toHaveBeenCalledTimes( 1 );
+		const [ items ] = write.mock.calls[ 0 ];
+		expect( items ).toHaveLength( 1 );
+		const { data } = items[ 0 ];
+		expect( Object.keys( data ).sort() ).toEqual( [
+			'text/html',
+			'text/plain',
+		] );
+		expect( data[ 'text/html' ].type ).toBe( 'text/html' );
+		expect( await blobText( data[ 'text/html' ] ) ).toBe( HTML_TEXT );
+		const plain = await blobText( data[ 'text/plain' ] );
+		expect( plain ).toContain( 'Spring Jam' );
+		expect( plain ).toContain( 'Open floor' );
+		expect( plain ).not.toMatch( /[<>]/ );
+		expect( window.navigator.clipboard.writeText ).not.toHaveBeenCalled();
+		expect( screen.getByText( 'Text copied.' ) ).toBeInTheDocument();
+	} );
+
+	it( 'selects rendered HTML when rich copying is unavailable or denied', async () => {
+		// No ClipboardItem: the browser cannot write both formats.
+		setClipboard( jest.fn() );
+		apiFetch.mockResolvedValue(
+			occurrence( [ asset( { text: HTML_TEXT, text_format: 'html' } ) ] )
+		);
+		const { unmount } = render(
+			<App view="occurrence" eventDateId={ 7 } />
+		);
+		const copyButton = await screen.findByRole( 'button', {
+			name: 'Copy text',
+		} );
+		await act( async () => {
+			fireEvent.click( copyButton );
+		} );
+		expect(
+			await screen.findByText(
+				'Couldn’t copy automatically. The text is selected: copy it with your device’s copy command.'
+			)
+		).toBeInTheDocument();
+		expect( document.getSelection().toString() ).toContain( 'Open floor' );
+		unmount();
+
+		setRichClipboard(
+			jest.fn().mockRejectedValue( new Error( 'Denied' ) )
+		);
+		render( <App view="occurrence" eventDateId={ 7 } /> );
+		const retryCopy = await screen.findByRole( 'button', {
+			name: 'Copy text',
+		} );
+		await act( async () => {
+			fireEvent.click( retryCopy );
+		} );
+		expect(
+			await screen.findByText( /The text is selected/ )
+		).toBeInTheDocument();
+	} );
+
+	it( 'asks for a manual selection when the text cannot be selected', async () => {
+		setClipboard( jest.fn().mockRejectedValue( new Error( 'Denied' ) ) );
+		jest.spyOn( document, 'getSelection' ).mockReturnValue( null );
+		apiFetch.mockResolvedValue( occurrence( [ asset() ] ) );
+		render( <App view="occurrence" eventDateId={ 7 } /> );
+		const copyButton = await screen.findByRole( 'button', {
+			name: 'Copy text',
+		} );
+		await act( async () => {
+			fireEvent.click( copyButton );
+		} );
+		const guidance = await screen.findByText(
+			/Select the text above, from its first word to its last/
+		);
+		expect( guidance ).toHaveClass( 'is-error' );
 	} );
 
 	it( 'downloads images, opens cross-origin ones and flags missing ones', async () => {

@@ -8,6 +8,9 @@
  * named by label, team and schedule links while those features are off,
  * a draft kept across a tab switch, and (#2430) the public page links, the
  * public-content notice and the confirmation that publishes team names.
+ * HTML text (#2521): choosing the format, reopening the saved source,
+ * switching formats without losing the draft, and markup with nothing
+ * readable.
  * Also (#2524) the private image brief: saving exact multi-line text,
  * clearing it, a failed save, a Fair Events too old to store it, the
  * length limit and its draft parked together with an asset edit.
@@ -288,6 +291,7 @@ describe( 'Marketing tab', () => {
 			data: {
 				label: 'WhatsApp status',
 				text,
+				text_format: 'plain',
 				attachment_id: null,
 				member_ids: [ 3 ],
 				schedule_item_id: 31,
@@ -433,6 +437,137 @@ describe( 'Marketing tab', () => {
 			method: 'PATCH',
 			data: { text: 'New text' },
 		} );
+	} );
+
+	it( 'creates an HTML asset and reopens its saved source', async () => {
+		const sanitized =
+			'<h2>Spring Jam</h2><p>Come <strong>dance</strong></p>';
+		const writes = jest.fn( () =>
+			Promise.resolve(
+				asset( {
+					id: 12,
+					label: 'Newsletter',
+					text: sanitized,
+					text_format: 'html',
+				} )
+			)
+		);
+		mockApi( { writes } );
+		renderTab();
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'Add asset' } )
+		);
+
+		// New assets start as plain text.
+		expect( screen.getByLabelText( 'Text format' ) ).toHaveValue( 'plain' );
+		fireEvent.change( screen.getByLabelText( 'Use case' ), {
+			target: { value: 'Newsletter' },
+		} );
+		fireEvent.change( screen.getByLabelText( 'Text format' ), {
+			target: { value: 'html' },
+		} );
+		expect(
+			screen.getByText( /saving removes scripts, styles, images/ )
+		).toBeInTheDocument();
+		const source =
+			'<h2 onclick="x()">Spring Jam</h2><p>Come <strong>dance</strong></p><script>alert(1)</script>';
+		fireEvent.change( screen.getByLabelText( 'Text (HTML source)' ), {
+			target: { value: source },
+		} );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Create asset' } )
+		);
+
+		await noticeText( 'Created Newsletter.' );
+		expect( writes.mock.calls[ 0 ][ 0 ].data ).toMatchObject( {
+			text: source,
+			text_format: 'html',
+		} );
+
+		// The card shows the saved source as text, never as markup.
+		expect(
+			screen.getByText(
+				'HTML source, shown formatted on the public page:'
+			)
+		).toBeInTheDocument();
+		expect( screen.getByText( sanitized ) ).toBeInTheDocument();
+		expect(
+			document.querySelector( '.fair-events-marketing-card h2' )
+		).toBeNull();
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Edit Newsletter' } )
+		);
+		expect( screen.getByLabelText( 'Text format' ) ).toHaveValue( 'html' );
+		expect( screen.getByLabelText( 'Text (HTML source)' ) ).toHaveValue(
+			sanitized
+		);
+	} );
+
+	it( 'switches the format keeping the draft and sends only the format', async () => {
+		const writes = jest.fn( ( req ) =>
+			Promise.resolve(
+				asset( {
+					text_format: req.data.text_format,
+					text: 'A <b>b</b>',
+				} )
+			)
+		);
+		mockApi( {
+			items: [ asset( { text: 'A <b>b</b>', text_format: 'plain' } ) ],
+			writes,
+		} );
+		renderTab();
+		fireEvent.click(
+			await screen.findByRole( 'button', {
+				name: 'Edit Instagram post',
+			} )
+		);
+		expect( screen.getByLabelText( 'Text format' ) ).toHaveValue( 'plain' );
+		fireEvent.change( screen.getByLabelText( 'Text format' ), {
+			target: { value: 'html' },
+		} );
+		expect( screen.getByLabelText( 'Text (HTML source)' ) ).toHaveValue(
+			'A <b>b</b>'
+		);
+		fireEvent.change( screen.getByLabelText( 'Text format' ), {
+			target: { value: 'plain' },
+		} );
+		expect( screen.getByLabelText( 'Text' ) ).toHaveValue( 'A <b>b</b>' );
+		fireEvent.change( screen.getByLabelText( 'Text format' ), {
+			target: { value: 'html' },
+		} );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Save asset' } ) );
+
+		await noticeText( 'Saved Instagram post.' );
+		expect( writes ).toHaveBeenLastCalledWith( {
+			path: `${ BASE }/11`,
+			method: 'PATCH',
+			data: { text_format: 'html' },
+		} );
+	} );
+
+	it( 'needs readable HTML or an image', async () => {
+		mockApi();
+		renderTab();
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'Add asset' } )
+		);
+		fireEvent.change( screen.getByLabelText( 'Use case' ), {
+			target: { value: 'Post' },
+		} );
+		fireEvent.change( screen.getByLabelText( 'Text format' ), {
+			target: { value: 'html' },
+		} );
+		fireEvent.change( screen.getByLabelText( 'Text (HTML source)' ), {
+			target: { value: '<p><br></p><img src="x.png">' },
+		} );
+		expect(
+			screen.getByRole( 'button', { name: 'Create asset' } )
+		).toHaveAttribute( 'aria-disabled', 'true' );
+		expect(
+			screen.getByText( 'Add text, an image, or both to save the asset.' )
+		).toBeInTheDocument();
 	} );
 
 	it( 'confirms deletion by label and says the image stays', async () => {

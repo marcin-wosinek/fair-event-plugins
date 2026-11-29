@@ -32,8 +32,10 @@ Two site-scoped tables, installed by `Models\MarketingAssetRepository` on
 `fair_events_experimental_marketing_assets_db_version`):
 
 - `fair_events_marketing_assets` — one row per asset: the exact
-  `event_date_id`, `label`, `text`, `attachment_id` (nullable),
-  `image_removed`, `schedule_item_id` (nullable).
+  `event_date_id`, `label`, `text`, `text_format` (`plain` or `html`;
+  schema version 3, #2521, where every earlier row reads `plain`),
+  `attachment_id` (nullable), `image_removed`, `schedule_item_id`
+  (nullable).
 - `fair_events_marketing_asset_members` — one row per linked team member,
   unique on `(asset_id, member_id)`, with `disclosure_version`: the version
   of the public-name disclosure accepted when the link was saved, 0 when
@@ -80,20 +82,37 @@ missing event date is 404 `rest_event_date_not_found`.
 
 Request fields (POST requires `label`):
 
-| Field                  | Type              | Meaning                                                                                                                                                                                    |
-| ---------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `label`                | string            | What the asset is for, e.g. "Instagram post". One line, at least one visible character, up to 191 characters. Public, and offered as a filter.                                             |
-| `text`                 | string \| null    | Plain text, up to 10 000 characters. Stored and returned byte for byte: Unicode, whitespace, CRLF or LF line breaks and markup-like text are never changed or interpreted.                 |
-| `attachment_id`        | integer \| null   | A PNG or JPEG attachment the user can read.                                                                                                                                                |
-| `member_ids`           | integer[] \| null | Members of the date's team (the series' team for a generated occurrence). Replaces the linked set. Up to 50. Adding a member needs `publish_member_names`.                                 |
-| `schedule_item_id`     | integer \| null   | An entry of the date's schedule (the series' schedule for a generated occurrence). Never public.                                                                                           |
-| `publish_member_names` | boolean           | Confirms that the name and surname of every member in `member_ids` are shown on the public page and offered as filters. See [Publishing team member names](#publishing-team-member-names). |
+| Field                  | Type              | Meaning                                                                                                                                                                                                                                          |
+| ---------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `label`                | string            | What the asset is for, e.g. "Instagram post". One line, at least one visible character, up to 191 characters. Public, and offered as a filter.                                                                                                   |
+| `text`                 | string \| null    | Up to 10 000 characters as sent. As plain text it is stored and returned byte for byte: Unicode, whitespace, CRLF or LF line breaks and markup-like text are never changed or interpreted. As HTML it is sanitized; see [HTML text](#html-text). |
+| `text_format`          | string            | `plain` (the default) or `html`. Omitted on update, the stored format is kept. A change of format alone applies to the stored text: to `html` it is sanitized, to `plain` the saved source becomes literal text.                                 |
+| `attachment_id`        | integer \| null   | A PNG or JPEG attachment the user can read.                                                                                                                                                                                                      |
+| `member_ids`           | integer[] \| null | Members of the date's team (the series' team for a generated occurrence). Replaces the linked set. Up to 50. Adding a member needs `publish_member_names`.                                                                                       |
+| `schedule_item_id`     | integer \| null   | An entry of the date's schedule (the series' schedule for a generated occurrence). Never public.                                                                                                                                                 |
+| `publish_member_names` | boolean           | Confirms that the name and surname of every member in `member_ids` are shown on the public page and offered as filters. See [Publishing team member names](#publishing-team-member-names).                                                       |
 
 An asset needs **text with at least one visible character, a usable image,
 or both**. Whitespace, separators and invisible formatting characters alone
-do not count; the check never modifies the text.
+do not count; the check never modifies the text. For HTML the check runs on
+the sanitized text with its tags removed, so `<p><br></p>` or an image tag
+alone is no text.
 
-The admin editor is a plain textarea. Browsers normalize a textarea's line
+### HTML text
+
+HTML text (#2521) is public on the asset page and is put on visitors'
+clipboards as rich text, so `Services\MarketingAssetHtml` sanitizes it when
+it is saved and again in every public response. It keeps `p`, `br`, `h2`–`h4`,
+`ul`, `ol`, `li`, `strong`, `b`, `em`, `i`, `u`, `blockquote` and `a` with
+`href` and `title`; links keep only `http`, `https`, `mailto` and `tel`
+destinations (other protocols are removed from the `href`). Scripts, styles,
+templates, frames, embedded objects, SVG and MathML are removed with their
+content; every other tag is removed and its text kept; every other
+attribute, event handlers and inline styles included, is removed. The
+saved (sanitized) source is what the API returns and the editor reopens.
+
+The admin editor is a textarea with a **Text format** selector (Plain text
+or HTML); switching keeps what was typed. Browsers normalize a textarea's line
 breaks to LF, so text edited there is saved with LF; text that is not
 edited is not resent and keeps whatever line breaks the API stored.
 
@@ -105,6 +124,7 @@ Response (one asset):
 	"event_date_id": 140,
 	"label": "Instagram post",
 	"text": "Winter social is back!\n\nDec 12, 7 pm",
+	"text_format": "plain",
 	"attachment_id": 55,
 	"image": {
 		"attachment_id": 55,
@@ -188,6 +208,7 @@ the event's schedule is not enabled. Their lists are then empty.
 | 400       | `rest_invalid_param`                                                                                              | Validation. `data.params` has one message per field; `data.details.<field>.code` is one of the codes below. |
 |           | `marketing_asset_label_required`, `marketing_asset_label_invalid`, `marketing_asset_label_too_long`               | `label`                                                                                                     |
 |           | `marketing_asset_text_invalid` (not UTF-8), `marketing_asset_text_too_long`                                       | `text`                                                                                                      |
+|           | `marketing_asset_text_format_invalid`                                                                             | `text_format`: neither `plain` nor `html`                                                                   |
 |           | `marketing_asset_content_required`                                                                                | `content`: neither text nor a usable image                                                                  |
 |           | `marketing_asset_attachment_not_found`, `marketing_asset_attachment_type`, `marketing_asset_attachment_forbidden` | `attachment_id`                                                                                             |
 |           | `marketing_asset_member_not_on_team` (with `ids`), `marketing_asset_too_many_members`                             | `member_ids`                                                                                                |
@@ -272,10 +293,15 @@ On a date's page, visitors can:
   the filters. A member filter keeps every asset showing that member,
   including assets shared with others. Two people with the same name are
   separate choices;
-- **copy** a text with **Copy text**: the text is copied exactly as
-  stored, with Unicode, spacing and line breaks and without markup. When
-  the browser refuses clipboard access, the text is selected for copying
-  with the device's own command;
+- **copy** a text with **Copy text**: plain text is copied exactly as
+  stored, with Unicode, spacing and line breaks and without markup. HTML
+  text is shown formatted and copied as one clipboard item, like selecting
+  it and using the browser's Copy command: the sanitized HTML (`text/html`)
+  for destinations that keep formatting, and the rendered text
+  (`text/plain`) for plain-text ones. When the browser refuses clipboard
+  access or cannot write both formats, the text is selected for copying
+  with the device's own command; if it cannot be selected either, the
+  visitor is told to select it by hand;
 - **download** a PNG or JPEG with **Download image** when the file is on
   the site's own domain. When images are served from another domain (a
   CDN), browsers don't download cross-origin links, so the button reads
@@ -340,6 +366,7 @@ well-formed key that matches nobody returns no assets.
 			"id": 12,
 			"label": "Instagram post",
 			"text": "Winter social is back!\n\nDec 12, 7 pm",
+			"text_format": "plain",
 			"image": {
 				"url": "https://example.org/wp-content/uploads/2026/11/poster.png",
 				"mime_type": "image/png",

@@ -3,7 +3,8 @@
  *
  * Pure helpers for the Marketing tab's editor: the form state of one asset,
  * whether it changed, whether it can be saved (and why not), and the
- * request body a save sends. The form keeps text exactly as typed.
+ * request body a save sends. The form keeps text exactly as typed, in its
+ * text format: plain text, or HTML source the server sanitizes on save.
  *
  * Linking a team member publishes their name on the public asset page, so
  * a save that adds one needs `publishMemberNames`; members linked before
@@ -23,6 +24,39 @@ export function hasMeaningfulText( text ) {
 	return /[^\s\p{Z}\p{Cc}\p{Cf}]/u.test( text || '' );
 }
 
+export const FORMAT_PLAIN = 'plain';
+export const FORMAT_HTML = 'html';
+
+/**
+ * Whether HTML source shows a visible character once its tags are
+ * removed. The server decides finally, after sanitizing.
+ *
+ * @param {string} html HTML source.
+ * @return {boolean} True when the HTML says something.
+ */
+export function hasReadableHtml( html ) {
+	const doc = new window.DOMParser().parseFromString(
+		html || '',
+		'text/html'
+	);
+	doc.querySelectorAll( 'script, style, template' ).forEach( ( node ) =>
+		node.remove()
+	);
+	return hasMeaningfulText( doc.body.textContent );
+}
+
+/**
+ * Whether the form's text shows something, in its format.
+ *
+ * @param {Object} form Form, `{ text, textFormat }`.
+ * @return {boolean} True when there is text.
+ */
+export function hasFormText( form ) {
+	return FORMAT_HTML === form.textFormat
+		? hasReadableHtml( form.text )
+		: hasMeaningfulText( form.text );
+}
+
 /**
  * Form state for a new asset.
  *
@@ -32,6 +66,7 @@ export function emptyForm() {
 	return {
 		label: '',
 		text: '',
+		textFormat: FORMAT_PLAIN,
 		image: null,
 		memberIds: [],
 		scheduleItemId: null,
@@ -49,6 +84,8 @@ export function formFromAsset( asset ) {
 	return {
 		label: asset.label || '',
 		text: asset.text || '',
+		textFormat:
+			FORMAT_HTML === asset.text_format ? FORMAT_HTML : FORMAT_PLAIN,
 		image: asset.image || null,
 		memberIds: [ ...( asset.member_ids || [] ) ],
 		scheduleItemId: asset.schedule_item_id || null,
@@ -99,6 +136,7 @@ export function isFormDirty( form, original ) {
 	return (
 		form.label !== original.label ||
 		form.text !== original.text ||
+		form.textFormat !== original.textFormat ||
 		( form.image?.attachment_id || null ) !==
 			( original.image?.attachment_id || null ) ||
 		form.scheduleItemId !== original.scheduleItemId ||
@@ -156,7 +194,7 @@ export function saveBlocker( form, messages, limits = {}, needs = null ) {
 	if ( form.image && ! form.image.available ) {
 		return messages.image;
 	}
-	if ( ! hasMeaningfulText( form.text ) && ! form.image ) {
+	if ( ! hasFormText( form ) && ! form.image ) {
 		return messages.content;
 	}
 	if ( needs?.added.length && ! form.publishMemberNames ) {
@@ -178,6 +216,7 @@ export function toPayload( form, original = null ) {
 	const full = {
 		label: form.label,
 		text: form.text,
+		text_format: form.textFormat,
 		attachment_id: form.image ? form.image.attachment_id : null,
 		member_ids: form.memberIds,
 		schedule_item_id: form.scheduleItemId,
@@ -194,6 +233,9 @@ export function toPayload( form, original = null ) {
 	}
 	if ( form.text !== original.text ) {
 		body.text = full.text;
+	}
+	if ( form.textFormat !== original.textFormat ) {
+		body.text_format = full.text_format;
 	}
 	if (
 		( form.image?.attachment_id || null ) !==

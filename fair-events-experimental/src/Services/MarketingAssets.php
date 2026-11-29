@@ -61,6 +61,21 @@ class MarketingAssets {
 	public const MAX_TEXT_LENGTH = 10000;
 
 	/**
+	 * Text shown and copied exactly as stored.
+	 */
+	public const FORMAT_PLAIN = 'plain';
+
+	/**
+	 * Text saved as sanitized HTML ({@see MarketingAssetHtml}).
+	 */
+	public const FORMAT_HTML = 'html';
+
+	/**
+	 * Accepted text formats.
+	 */
+	public const TEXT_FORMATS = array( self::FORMAT_PLAIN, self::FORMAT_HTML );
+
+	/**
 	 * Most team members one asset links to.
 	 */
 	public const MAX_MEMBERS = 50;
@@ -366,9 +381,10 @@ class MarketingAssets {
 	 * Validate and store an asset.
 	 *
 	 * `$params` holds only the submitted fields: `label` (string), `text`
-	 * (string), `attachment_id` (int|null), `member_ids` (int[]|null),
-	 * `schedule_item_id` (int|null) and `publish_member_names` (bool). A
-	 * null or empty value clears an optional field.
+	 * (string), `text_format` (`plain`|`html`), `attachment_id` (int|null),
+	 * `member_ids` (int[]|null), `schedule_item_id` (int|null) and
+	 * `publish_member_names` (bool). A null or empty value clears an
+	 * optional field.
 	 *
 	 * @param EventDates $event_date Event date.
 	 * @param int|null   $asset_id   Asset to update, null to create.
@@ -422,10 +438,18 @@ class MarketingAssets {
 		$final = array(
 			'label'            => array_key_exists( 'label', $params ) ? (string) $params['label'] : ( $stored['label'] ?? '' ),
 			'text'             => array_key_exists( 'text', $params ) ? (string) $params['text'] : ( $stored['text'] ?? '' ),
+			'text_format'      => array_key_exists( 'text_format', $params ) ? (string) $params['text_format'] : ( $stored['text_format'] ?? self::FORMAT_PLAIN ),
 			'attachment_id'    => array_key_exists( 'attachment_id', $params ) ? self::positive_or_null( $params['attachment_id'] ) : ( $stored['attachment_id'] ?? null ),
 			'schedule_item_id' => array_key_exists( 'schedule_item_id', $params ) ? self::positive_or_null( $params['schedule_item_id'] ) : ( $stored['schedule_item_id'] ?? null ),
 			'member_ids'       => array_key_exists( 'member_ids', $params ) ? self::id_list( $params['member_ids'] ) : ( $stored['member_ids'] ?? array() ),
 		);
+
+		// HTML is sanitized whenever its text or format is submitted, so a
+		// format-only switch is checked against the stored text too. Plain
+		// text is kept exactly as sent.
+		if ( self::FORMAT_HTML === $final['text_format'] && ( array_key_exists( 'text', $params ) || array_key_exists( 'text_format', $params ) ) ) {
+			$final['text'] = MarketingAssetHtml::sanitize( $final['text'] );
+		}
 
 		$errors = array();
 
@@ -445,7 +469,7 @@ class MarketingAssets {
 			}
 		}
 
-		if ( ! isset( $errors['attachment_id'] ) && ! self::has_meaningful_text( $final['text'] ) && ! $image_ok ) {
+		if ( ! isset( $errors['attachment_id'] ) && ! self::has_readable_text( $final['text'], $final['text_format'] ) && ! $image_ok ) {
 			$errors['content'] = array(
 				'code'    => 'marketing_asset_content_required',
 				'message' => __( 'Add text, an image, or both.', 'fair-events-experimental' ),
@@ -604,6 +628,13 @@ class MarketingAssets {
 					),
 				);
 			}
+		}
+
+		if ( array_key_exists( 'text_format', $params ) && ! in_array( $params['text_format'], self::TEXT_FORMATS, true ) ) {
+			$errors['text_format'] = array(
+				'code'    => 'marketing_asset_text_format_invalid',
+				'message' => __( 'Choose plain text or HTML as the text format.', 'fair-events-experimental' ),
+			);
 		}
 
 		if ( array_key_exists( 'member_ids', $params ) && count( self::id_list( $params['member_ids'] ) ) > self::MAX_MEMBERS ) {
@@ -794,6 +825,7 @@ class MarketingAssets {
 			'event_date_id'    => $row['event_date_id'],
 			'label'            => $row['label'],
 			'text'             => $row['text'],
+			'text_format'      => $row['text_format'],
 			'attachment_id'    => $image ? $image['attachment_id'] : null,
 			'image'            => $image,
 			'image_removed'    => $image_removed,
@@ -816,6 +848,20 @@ class MarketingAssets {
 	 */
 	public static function has_meaningful_text( $text ) {
 		return is_string( $text ) && 1 === preg_match( '/[^\s\p{Z}\p{Cc}\p{Cf}]/u', $text );
+	}
+
+	/**
+	 * Whether an asset's text shows something: meaningful plain text, or
+	 * HTML with readable content once its tags are removed.
+	 *
+	 * @param string $text   Text.
+	 * @param string $format Text format.
+	 * @return bool
+	 */
+	public static function has_readable_text( $text, $format ) {
+		return self::FORMAT_HTML === $format
+			? MarketingAssetHtml::has_readable_content( $text )
+			: self::has_meaningful_text( $text );
 	}
 
 	/**

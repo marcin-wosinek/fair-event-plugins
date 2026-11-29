@@ -16,6 +16,12 @@
  * the index, filters by member and use case, copies a text exactly and
  * downloads an image, at desktop, tablet and mobile widths.
  *
+ * HTML text (#2521): saves an HTML asset from the editor and reopens its
+ * sanitized source, shows it formatted on the public page, copies one
+ * clipboard item with rich HTML and readable plain text and pastes both,
+ * and, when writing to the clipboard fails, selects the text and explains
+ * how to copy it by hand at desktop, tablet and mobile widths.
+ *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-marketing-assets.spec.js`.
  */
 
@@ -44,6 +50,7 @@ test.describe('Marketing assets', () => {
 	let previousTeam;
 	let eventDateId;
 	let sharedEventDateId;
+	let htmlEventDateId;
 	let memberId;
 
 	test.beforeAll(() => {
@@ -54,7 +61,11 @@ test.describe('Marketing assets', () => {
 	test.afterAll(() => {
 		setExperimentalFeature('marketing-assets', previous);
 		setExperimentalFeature('team-members', previousTeam);
-		for (const id of [eventDateId, sharedEventDateId].filter(Boolean)) {
+		for (const id of [
+			eventDateId,
+			sharedEventDateId,
+			htmlEventDateId,
+		].filter(Boolean)) {
 			wpCli(
 				`eval 'FairEvents\\Models\\EventDates::delete_by_id( ${Number(
 					id
@@ -289,7 +300,9 @@ test.describe('Marketing assets', () => {
 
 		// Linking a member needs consent to publish their name.
 		await page.goto(manageUrl(sharedEventDateId));
-		const shareLink = page.getByRole('link', { name: 'Open public page' });
+		const shareLink = page.getByRole('link', {
+			name: 'Open public page',
+		});
 		await expect(shareLink).toHaveAttribute(
 			'href',
 			new RegExp(`fair_marketing_assets=${sharedEventDateId}$`)
@@ -423,6 +436,199 @@ test.describe('Marketing assets', () => {
 		} finally {
 			await visitor.close();
 		}
+	});
+
+	test('HTML text is shown formatted and copied with its formatting', async ({
+		page,
+		browser,
+	}) => {
+		await loginAsAdmin(page);
+		await page.goto('/wp-admin/admin.php?page=fair-events-manage-event');
+		const created = await apiFetch(page, {
+			path: '/fair-events/v1/event-dates',
+			method: 'POST',
+			data: {
+				title: `HTML marketing ${suffix}`,
+				start_date: '2035-07-15',
+				end_date: '2035-07-15',
+			},
+		});
+		htmlEventDateId = created.id;
+
+		const source =
+			'<h2 onclick="alert(1)">Spring Jam</h2>' +
+			'<p>Come <strong>dance</strong> with <em>us</em>: <a href="https://example.org/tickets">tickets</a></p>' +
+			'<ul><li>Open floor</li><li>Live band</li></ul>' +
+			'<script>alert(1)</script><img src="x" onerror="alert(1)">';
+		const sanitized =
+			'<h2>Spring Jam</h2>' +
+			'<p>Come <strong>dance</strong> with <em>us</em>: <a href="https://example.org/tickets">tickets</a></p>' +
+			'<ul><li>Open floor</li><li>Live band</li></ul>';
+
+		await page.goto(manageUrl(htmlEventDateId));
+		await page.getByRole('button', { name: 'Add asset' }).click();
+		await page
+			.getByRole('textbox', { name: 'Use case' })
+			.fill('Newsletter');
+		const format = page.getByRole('combobox', { name: 'Text format' });
+		await expect(format).toHaveValue('plain');
+		await format.selectOption('html');
+		await page
+			.getByRole('textbox', { name: 'Text (HTML source)' })
+			.fill(source);
+		await page.getByRole('button', { name: 'Create asset' }).click();
+		await expect(notice(page, 'Created Newsletter.')).toBeVisible();
+		await expect(
+			page.locator('.fair-events-marketing-text-preview')
+		).toHaveText(sanitized);
+
+		await page.reload();
+		await page.getByRole('button', { name: 'Edit Newsletter' }).click();
+		await expect(
+			page.getByRole('combobox', { name: 'Text format' })
+		).toHaveValue('html');
+		await expect(
+			page.getByRole('textbox', { name: 'Text (HTML source)' })
+		).toHaveValue(sanitized);
+		await page.getByRole('button', { name: 'Cancel' }).click();
+
+		const publicUrl = `/?fair_marketing_assets=${htmlEventDateId}`;
+		const visitor = await browser.newContext();
+		await visitor.grantPermissions(['clipboard-read', 'clipboard-write']);
+		const pub = await visitor.newPage();
+		const dialogs = [];
+		pub.on('dialog', (dialog) => {
+			dialogs.push(dialog.message());
+			dialog.dismiss();
+		});
+		try {
+			await pub.goto(publicUrl);
+			const card = pub.locator('.fair-marketing-assets__card', {
+				has: pub.getByRole('heading', { name: 'Newsletter' }),
+			});
+			const shown = card.locator('.fair-marketing-assets__text--html');
+			await expect(shown.locator('h2')).toHaveText('Spring Jam');
+			await expect(shown.locator('strong')).toHaveText('dance');
+			await expect(shown.locator('li')).toHaveText([
+				'Open floor',
+				'Live band',
+			]);
+			await expect(
+				shown.getByRole('link', { name: 'tickets' })
+			).toHaveAttribute('href', 'https://example.org/tickets');
+			await expect(
+				card.locator('script, img, [onclick], [onerror]')
+			).toHaveCount(0);
+
+			await card.getByRole('button', { name: 'Copy text' }).click();
+			await expect(card.getByText('Text copied.')).toBeVisible();
+			const clip = await pub.evaluate(async () => {
+				const [item] = await navigator.clipboard.read();
+				return {
+					types: [...item.types].sort(),
+					html: await (await item.getType('text/html')).text(),
+					plain: await (await item.getType('text/plain')).text(),
+				};
+			});
+			expect(clip.types).toEqual(['text/html', 'text/plain']);
+			expect(clip.html).toContain(
+				'<strong>dance</strong> with <em>us</em>'
+			);
+			expect(clip.html).toContain(
+				'<a href="https://example.org/tickets">tickets</a>'
+			);
+			expect(clip.html).not.toMatch(/script|onclick|onerror|<img/);
+			expect(clip.plain).not.toMatch(/[<>]/);
+			expect(clip.plain.split('\n').map((line) => line.trim())).toEqual(
+				expect.arrayContaining([
+					'Spring Jam',
+					'Come dance with us: tickets',
+					'Open floor',
+					'Live band',
+				])
+			);
+
+			// Pasting: a rich field keeps the formatting, a plain one gets
+			// the readable text.
+			await pub.evaluate(() => {
+				const rich = document.createElement('div');
+				rich.id = 'e2e-rich-paste';
+				rich.contentEditable = 'true';
+				const plain = document.createElement('textarea');
+				plain.id = 'e2e-plain-paste';
+				document.body.append(rich, plain);
+			});
+			await pub.locator('#e2e-rich-paste').click();
+			await pub.keyboard.press('ControlOrMeta+V');
+			const rich = pub.locator('#e2e-rich-paste');
+			await expect(rich.locator('h2')).toHaveText('Spring Jam');
+			await expect(rich.locator('strong')).toHaveText('dance');
+			await expect(rich.locator('li')).toHaveCount(2);
+			await expect(rich.locator('a')).toHaveAttribute(
+				'href',
+				'https://example.org/tickets'
+			);
+			await pub.locator('#e2e-plain-paste').click();
+			await pub.keyboard.press('ControlOrMeta+V');
+			const pasted = await pub.locator('#e2e-plain-paste').inputValue();
+			expect(pasted).toContain('Come dance with us: tickets');
+			expect(pasted).not.toMatch(/[<>]/);
+		} finally {
+			await visitor.close();
+		}
+
+		// A browser that refuses the write: the text is selected and the
+		// visitor is told how to copy it, at every width.
+		const denied = await browser.newContext();
+		await denied.addInitScript(() => {
+			Object.defineProperty(navigator.clipboard, 'write', {
+				value: () =>
+					Promise.reject(
+						new DOMException(
+							'Write permission denied.',
+							'NotAllowedError'
+						)
+					),
+			});
+		});
+		const blocked = await denied.newPage();
+		try {
+			await blocked.goto(publicUrl);
+			const card = blocked.locator('.fair-marketing-assets__card', {
+				has: blocked.getByRole('heading', { name: 'Newsletter' }),
+			});
+			for (const [width, height] of [
+				[1280, 900],
+				[768, 1024],
+				[375, 812],
+			]) {
+				await blocked.setViewportSize({ width, height });
+				await blocked.evaluate(() =>
+					document.getSelection().removeAllRanges()
+				);
+				await card.getByRole('button', { name: 'Copy text' }).click();
+				await expect(
+					card.getByText(
+						'Couldn’t copy automatically. The text is selected: copy it with your device’s copy command.'
+					)
+				).toBeVisible();
+				const selected = await blocked.evaluate(() =>
+					document.getSelection().toString()
+				);
+				expect(selected).toContain('Spring Jam');
+				expect(selected).toContain('Live band');
+				expect(
+					await blocked.evaluate(
+						() =>
+							document.documentElement.scrollWidth <=
+							window.innerWidth
+					)
+				).toBe(true);
+			}
+		} finally {
+			await denied.close();
+		}
+		expect(dialogs).toEqual([]);
 	});
 
 	test('the tab is absent while the bundle is off', async ({ page }) => {

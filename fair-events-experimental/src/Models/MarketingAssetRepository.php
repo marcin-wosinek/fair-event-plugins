@@ -26,6 +26,9 @@ defined( 'WPINC' ) || die;
  * published.
  *
  * Text is stored exactly as received: no trimming, no markup stripping.
+ * Its `text_format` says how to read it (#2521): `plain` (the default, and
+ * the value of every asset saved before schema version 3) or `html`, which
+ * the service sanitizes before it gets here.
  *
  * Nothing here is gated on the `marketing-assets` bundle: turning it off
  * keeps every asset, and lifecycle cleanup keeps working while it is off.
@@ -47,7 +50,7 @@ class MarketingAssetRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '2';
+	public const DB_VERSION = '3';
 
 	/**
 	 * Option holding the installed schema version.
@@ -113,6 +116,7 @@ class MarketingAssetRepository {
 				event_date_id bigint(20) unsigned NOT NULL,
 				label varchar(191) NOT NULL,
 				text mediumtext NOT NULL,
+				text_format varchar(10) NOT NULL DEFAULT 'plain',
 				attachment_id bigint(20) unsigned DEFAULT NULL,
 				image_removed tinyint(1) unsigned NOT NULL DEFAULT 0,
 				schedule_item_id bigint(20) unsigned DEFAULT NULL,
@@ -216,7 +220,7 @@ class MarketingAssetRepository {
 	/**
 	 * Insert an asset row.
 	 *
-	 * @param array $data `event_date_id`, `label`, `text`, `attachment_id` (int|null), `schedule_item_id` (int|null).
+	 * @param array $data `event_date_id`, `label`, `text`, `text_format`, `attachment_id` (int|null), `schedule_item_id` (int|null).
 	 * @return int New asset ID, 0 on failure.
 	 */
 	public function insert( array $data ) {
@@ -229,13 +233,14 @@ class MarketingAssetRepository {
 				'event_date_id'    => (int) $data['event_date_id'],
 				'label'            => (string) $data['label'],
 				'text'             => (string) $data['text'],
+				'text_format'      => self::format( $data['text_format'] ?? null ),
 				'attachment_id'    => $data['attachment_id'] ? (int) $data['attachment_id'] : null,
 				'image_removed'    => 0,
 				'schedule_item_id' => $data['schedule_item_id'] ? (int) $data['schedule_item_id'] : null,
 				'created_at'       => $now,
 				'updated_at'       => $now,
 			),
-			array( '%d', '%s', '%s', '%d', '%d', '%d', '%s', '%s' )
+			array( '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%s', '%s' )
 		);
 
 		return $ok ? (int) $wpdb->insert_id : 0;
@@ -246,7 +251,7 @@ class MarketingAssetRepository {
 	 * "image removed" marker.
 	 *
 	 * @param int   $id   Asset ID.
-	 * @param array $data `label`, `text`, `attachment_id` (int|null), `schedule_item_id` (int|null).
+	 * @param array $data `label`, `text`, `text_format`, `attachment_id` (int|null), `schedule_item_id` (int|null).
 	 * @return bool
 	 */
 	public function update( $id, array $data ) {
@@ -257,13 +262,14 @@ class MarketingAssetRepository {
 			array(
 				'label'            => (string) $data['label'],
 				'text'             => (string) $data['text'],
+				'text_format'      => self::format( $data['text_format'] ?? null ),
 				'attachment_id'    => $data['attachment_id'] ? (int) $data['attachment_id'] : null,
 				'image_removed'    => 0,
 				'schedule_item_id' => $data['schedule_item_id'] ? (int) $data['schedule_item_id'] : null,
 				'updated_at'       => current_time( 'mysql', true ),
 			),
 			array( 'id' => (int) $id ),
-			array( '%s', '%s', '%d', '%d', '%d', '%s' ),
+			array( '%s', '%s', '%s', '%d', '%d', '%d', '%s' ),
 			array( '%d' )
 		);
 	}
@@ -516,6 +522,16 @@ class MarketingAssetRepository {
 	}
 
 	/**
+	 * A stored text format: `html`, else `plain`.
+	 *
+	 * @param mixed $value Value.
+	 * @return string
+	 */
+	private static function format( $value ) {
+		return 'html' === $value ? 'html' : 'plain';
+	}
+
+	/**
 	 * Attach member IDs to rows and cast their columns.
 	 *
 	 * @param array[] $rows Raw rows.
@@ -552,6 +568,7 @@ class MarketingAssetRepository {
 				'event_date_id'    => (int) $row['event_date_id'],
 				'label'            => (string) $row['label'],
 				'text'             => (string) $row['text'],
+				'text_format'      => self::format( $row['text_format'] ?? null ),
 				'attachment_id'    => $row['attachment_id'] ? (int) $row['attachment_id'] : null,
 				'image_removed'    => (bool) (int) $row['image_removed'],
 				'schedule_item_id' => $row['schedule_item_id'] ? (int) $row['schedule_item_id'] : null,
