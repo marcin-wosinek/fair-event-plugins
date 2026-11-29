@@ -22,7 +22,8 @@ class AdminBarHooks {
 	 * Constructor - registers WordPress hooks
 	 */
 	public function __construct() {
-		add_action( 'admin_bar_menu', array( $this, 'add_manage_event_node' ), 80 );
+		// Core adds its Edit node at priority 80; run after it so Edit comes first.
+		add_action( 'admin_bar_menu', array( $this, 'add_manage_event_node' ), 81 );
 	}
 
 	/**
