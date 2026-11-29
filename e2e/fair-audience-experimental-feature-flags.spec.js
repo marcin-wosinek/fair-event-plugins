@@ -33,6 +33,7 @@ import {
 	loginAsAdmin,
 	runScript,
 } from './support/wp-cli.js';
+import { expectUnregisteredAdminPage } from './support/unregistered-admin-page.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8889';
 
@@ -347,12 +348,11 @@ test.describe( 'Fair Audience Experimental — removed Weekly Schedule', () => {
 			page.locator( `#adminmenu a[href*="${ SLUG }"]` )
 		).toHaveCount( 0 );
 
-		// The bookmarked page gets WordPress's answer for an unregistered
-		// page: 404 since WordPress 7.2, which answered 403 before (#2504).
-		const response = await page.goto(
+		// The bookmarked page gets WordPress's answer for an unregistered page.
+		await expectUnregisteredAdminPage(
+			page,
 			`/wp-admin/admin.php?page=${ SLUG }`
 		);
-		expect( response.status() ).toBe( 404 );
 		await expect( page.locator( `#${ SLUG }-root` ) ).toHaveCount( 0 );
 		await expect(
 			page.getByRole( 'heading', { name: 'Weekly Schedule' } )
@@ -448,12 +448,11 @@ test.describe( 'Fair Audience Experimental — removed Image Templates', () => {
 			page.locator( `#adminmenu a[href*="${ SLUG }"]` )
 		).toHaveCount( 0 );
 
-		// The bookmarked page gets WordPress's answer for an unregistered
-		// page: 404 since WordPress 7.2, which answered 403 before (#2504).
-		const response = await page.goto(
+		// The bookmarked page gets WordPress's answer for an unregistered page.
+		await expectUnregisteredAdminPage(
+			page,
 			`/wp-admin/admin.php?page=${ SLUG }`
 		);
-		expect( response.status() ).toBe( 404 );
 		await expect( page.locator( `#${ SLUG }-root` ) ).toHaveCount( 0 );
 		await expect(
 			page.getByRole( 'heading', { name: 'Image Templates' } )
