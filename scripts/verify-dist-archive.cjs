@@ -95,8 +95,8 @@ function verifyNoDevArtifacts(pluginName, zipPath, entries) {
  * @param {string} zipPath
  * @returns {string|null} an error message, or null if the archive passes.
  */
-function verifyComposer(pluginName, zipPath, entries) {
-	const composerJsonPath = path.join(rootDir, pluginName, 'composer.json');
+function verifyComposer(pluginName, zipPath, entries, root = rootDir) {
+	const composerJsonPath = path.join(root, pluginName, 'composer.json');
 	if (!fs.existsSync(composerJsonPath)) {
 		console.log(`${pluginName}: no composer.json, skipping.`);
 		return null;
@@ -132,10 +132,11 @@ function verifyComposer(pluginName, zipPath, entries) {
  * @param {string}   zipPath
  * @param {string[]} entries    Every file path in the archive.
  * @param {object}   blockDocs  The scripts/block-docs.mjs module.
+ * @param {string}   root       Repository root holding the plugin source.
  * @returns {string[]} error messages.
  */
-function verifyBlockDocs(pluginName, zipPath, entries, blockDocs) {
-	if (!blockDocs.findDocumentedPlugins(rootDir).includes(pluginName)) {
+function verifyBlockDocs(pluginName, zipPath, entries, blockDocs, root) {
+	if (!blockDocs.findDocumentedPlugins(root).includes(pluginName)) {
 		return [];
 	}
 
@@ -160,9 +161,10 @@ function verifyBlockDocs(pluginName, zipPath, entries, blockDocs) {
  * @param {string} pluginName
  * @param {string} zipPath
  * @param {object} blockDocs The scripts/block-docs.mjs module.
+ * @param {string} root      Repository root holding the plugin source.
  * @returns {string[]} error messages.
  */
-function verify(pluginName, zipPath, blockDocs) {
+function verify(pluginName, zipPath, blockDocs, root = rootDir) {
 	if (!fs.existsSync(zipPath)) {
 		return [`${pluginName}: archive not found at ${zipPath}`];
 	}
@@ -176,11 +178,13 @@ function verify(pluginName, zipPath, blockDocs) {
 		.filter((line) => line && !line.endsWith('/'));
 
 	const errors = [];
-	const composerError = verifyComposer(pluginName, zipPath, entries);
+	const composerError = verifyComposer(pluginName, zipPath, entries, root);
 	if (composerError) {
 		errors.push(composerError);
 	}
-	errors.push(...verifyBlockDocs(pluginName, zipPath, entries, blockDocs));
+	errors.push(
+		...verifyBlockDocs(pluginName, zipPath, entries, blockDocs, root)
+	);
 	errors.push(...verifyNoDevArtifacts(pluginName, zipPath, entries));
 	return errors;
 }
@@ -262,7 +266,11 @@ async function main() {
 	console.log('\n✓ Dist archive verification passed.');
 }
 
-main().catch((error) => {
-	console.error(error);
-	process.exit(1);
-});
+module.exports = { verify };
+
+if (require.main === module) {
+	main().catch((error) => {
+		console.error(error);
+		process.exit(1);
+	});
+}
