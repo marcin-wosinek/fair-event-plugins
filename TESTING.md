@@ -496,7 +496,44 @@ updater fails on them.
   To switch before the updater runs, start it with
   `gh workflow run update-wordpress-pin.yml`, or replace `core` by hand with
   the stable tag. Both `.wp-env.json` and any personal `core` override in
-  `.wp-env.override.json` need the stable value.
+  `.wp-env.override.json` need the stable value. The updater does not touch
+  `compose.yml`: move its image to the stable release in the same PR (or right
+  after it), as described in
+  [Docker Compose development stack](#docker-compose-development-stack).
+
+#### Docker Compose development stack
+
+The `compose.yml` development site (port 8080) runs the same WordPress
+release as the wp-env pin, from the
+[official `wordpress` image](https://hub.docker.com/_/wordpress). Its
+`wordpress` service uses the exact matching Apache tag:
+`wordpress:<version>-php<phpVersion>-apache` for a stable release (for
+example `wordpress:7.2-php8.5-apache`), or the `beta-` tag for a release
+candidate (currently `wordpress:beta-7.2-RC3-php8.5-apache`). Keep the PHP
+part equal to `.wp-env.json` `phpVersion`; `npm run validate:php-compat`
+checks that, but not the WordPress version. Check the configured image with
+`docker compose config --images`, and the running site's version with
+`docker compose exec wpcli wp core version`.
+
+**Upgrading an existing Compose site.** The image copies WordPress into the
+`wordpress` volume only when that volume is empty, so a new tag alone leaves
+an existing site on its old core files. Update core in place to keep the
+database and uploads:
+
+1. Pull and recreate the containers: `docker compose up -d`.
+2. Update the core files to the release the image names, for example
+   `docker compose exec -u 33:33 -e HOME=/tmp wpcli wp core update --version=7.2-RC3`
+   (after the stable handoff, `--version=7.2`). The `-u 33:33` matters: the
+   `wordpress:cli` image runs as Alpine's `www-data` (uid 82), but the
+   volume's files belong to the Apache image's `www-data` (uid 33), so
+   without it the update fails with `Could not create directory`.
+3. Upgrade the database:
+   `docker compose exec -u 33:33 -e HOME=/tmp wpcli wp core update-db`.
+4. Check `docker compose exec wpcli wp core version` and open wp-admin; it
+   should show the new version and no "Database Update Required" screen.
+
+Don't remove the `wordpress` or `db` volumes for this; they hold the site's
+content.
 
 ### Native popup check
 
