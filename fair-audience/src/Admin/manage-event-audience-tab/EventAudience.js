@@ -1424,7 +1424,19 @@ export default function EventAudience( {
 					)
 					.map( ( p ) => p.participant_name || '—' )
 					.sort( ( a, b ) => a.localeCompare( b ) );
-				return `*${ opt.name }* (${ names.length })\n${
+				const tickets = activityTotals.byTicket[ opt.id ] || 0;
+				const heading = sprintf(
+					/* translators: 1: activity name, 2: number of tickets */
+					_n(
+						'*%1$s* (%2$d ticket)',
+						'*%1$s* (%2$d tickets)',
+						tickets,
+						'fair-audience'
+					),
+					opt.name,
+					tickets
+				);
+				return `${ heading }\n${
 					names.length > 0
 						? names.map( ( n ) => `- ${ n }` ).join( '\n' )
 						: `- ${ __( '(none)', 'fair-audience' ) }`
@@ -1437,9 +1449,7 @@ export default function EventAudience( {
 		if ( ticketOptions.length === 0 ) return '';
 		return ticketOptions
 			.map( ( opt ) => {
-				const count = filteredParticipants.filter(
-					( p ) => participantHasOption( p, opt ) && occupiesSeat( p )
-				).length;
+				const count = activityTotals.byTicket[ opt.id ] || 0;
 				return `- ${ opt.short_name || opt.name }: ${ count }`;
 			} )
 			.join( '\n' );
