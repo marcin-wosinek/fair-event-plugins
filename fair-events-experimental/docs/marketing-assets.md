@@ -514,3 +514,38 @@ one transaction. A concurrent unlink or schedule save either happens first
 (and the new link is refused, or an existing one dropped) or waits for the
 write and then removes the link through the hooks above. Reads also leave
 out links that no longer resolve.
+
+## Group block event links
+
+While the bundle is on, a Group block in an event article can be linked to
+one schedule item or one team member of the article's event (#2507), so
+editors can tell which sections represent each item or person. The
+**Event link** panel in the Group settings links, changes and removes the
+link; the editor canvas labels linked Groups with their target's name.
+Nothing changes on the public page.
+
+- **Where.** The article must belong to exactly one event: its primary
+  article or a secondary one, with a recurring event resolving to its
+  series (`EventDates::get_link_owner_ids_for_post()`). Anyone who can edit
+  the article can use the panel; unrelated posts and legacy posts linked to
+  several events get no panel.
+- **Choices.** Every schedule entry, whether or not the schedule is shown,
+  named like the schedule (a workshop by its ticket option), and the
+  event's team members while Team Members is on. The editor receives only
+  the event ID and the targets' IDs and names
+  (`Editor\GroupEventLink::editor_config()`); no route is added.
+- **Storage.** The Group attribute `fairEventsExperimentalEventLink`,
+  `{ "eventId": 12, "type": "schedule" | "team", "id": 34 }`, in the block
+  comment. The Group's HTML is unchanged. The attribute is registered with
+  the bundle off too, so an article edited meanwhile keeps its links.
+- **One Group per target.** Each target is linked from one Group per
+  article, nested Groups included; other articles may link the same
+  target. The editor tracks which Group claims each target during the
+  session: a duplicated or pasted Group loses its link and the original
+  keeps it, wherever the copy lands. An article that already holds
+  duplicates when opened is not changed; later Groups are flagged for
+  repair. Imports and direct content writes are not checked.
+- **Removed targets.** A link to an entry removed from the schedule, a
+  member taken off the team, or a team member while Team Members is off
+  reads **Event link unavailable**; the editor can clear or replace it
+  without touching the Group's content.
