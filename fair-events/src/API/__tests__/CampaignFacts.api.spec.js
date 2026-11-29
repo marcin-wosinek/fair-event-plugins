@@ -14,6 +14,13 @@
  * reads of published events with a fixed public field list, published
  * cancellations, drafts answering like missing IDs before their page or
  * venue is read, and non-public linked pages and joining links left out.
+ *
+ * Linked article sections (#2552): Group blocks of the event's articles
+ * linked to schedule items, read from saved content on every request, with
+ * per-article access, public eligibility, malformed, cross-event, duplicate
+ * and stale links, conflicting legacy article links and unsupported blocks.
+ * Team member targets are covered by Fair Events Experimental's
+ * CampaignFactsComplete spec.
  */
 
 import { test, expect, request } from '@playwright/test';
@@ -165,8 +172,8 @@ test.describe( 'CampaignFactsController — occurrence and venue facts', () => {
 		return id;
 	};
 
-	const createUser = async ( role ) => {
-		const login = `campaign-${ role }-${ run }`;
+	const createUser = async ( role, label = role ) => {
+		const login = `campaign-${ label }-${ run }`;
 		const response = await api.post( '/wp-json/wp/v2/users', {
 			headers: adminHeaders,
 			data: {
@@ -232,6 +239,7 @@ test.describe( 'CampaignFactsController — occurrence and venue facts', () => {
 				urls: { event: null, booking: null },
 			},
 			venues: [],
+			linkedSections: [],
 		} );
 	} );
 
@@ -635,6 +643,7 @@ test.describe( 'CampaignFactsController — occurrence and venue facts', () => {
 				address: 'Gran Via 2, Valencia',
 				coordinates: { latitude: 39.47, longitude: -0.37 },
 			},
+			linkedSections: [],
 		} );
 		const text = JSON.stringify( body );
 		for ( const hidden of [
@@ -757,5 +766,262 @@ test.describe( 'CampaignFactsController — occurrence and venue facts', () => {
 			'private-public-online'
 		);
 		expect( JSON.stringify( body ) ).not.toContain( 'private-display' );
+	} );
+	test.describe( 'linked article sections', () => {
+		const LINK = 'fairEventsExperimentalEventLink';
+		const paragraph = ( text ) =>
+			`<!-- wp:paragraph -->\n<p>${ text }</p>\n<!-- /wp:paragraph -->`;
+		const group = ( link, ...inner ) =>
+			`<!-- wp:group ${ JSON.stringify(
+				link ? { [ LINK ]: link } : {}
+			) } -->\n<div class="wp-block-group">${ inner.join(
+				'\n'
+			) }</div>\n<!-- /wp:group -->`;
+
+		const setContent = async ( pageId, content ) => {
+			const response = await api.post(
+				`/wp-json/wp/v2/pages/${ pageId }`,
+				{ headers: adminHeaders, data: { content } }
+			);
+			expect( response.ok(), await response.text() ).toBeTruthy();
+		};
+
+		// Kept items are sent with their IDs; the rest are created.
+		const saveSchedule = async ( eventDateId, titles, ids = {} ) => {
+			const response = await api.put(
+				`/wp-json/fair-events/v1/event-dates/${ eventDateId }/schedule`,
+				{
+					headers: adminHeaders,
+					data: {
+						items: titles.map( ( title, index ) => ( {
+							...( ids[ title ] ? { id: ids[ title ] } : {} ),
+							ticket_option_id: null,
+							bookable: false,
+							title,
+							start_datetime: `2037-05-10 1${ index }:00:00`,
+							end_datetime: `2037-05-10 1${ index }:30:00`,
+							description: '',
+							location: '',
+						} ) ),
+					},
+				}
+			);
+			expect( response.status(), await response.text() ).toBe( 200 );
+			const body = await response.json();
+			return Object.fromEntries(
+				body.items.map( ( item ) => [ item.title, item.id ] )
+			);
+		};
+
+		const sectionsOf = async ( id, headers = adminHeaders ) => {
+			const response = await facts( id, headers );
+			expect( response.status(), await response.text() ).toBe( 200 );
+			return ( await response.json() ).linkedSections;
+		};
+		const publicSectionsOf = async ( id ) => {
+			const response = await publicFacts( id );
+			expect( response.status(), await response.text() ).toBe( 200 );
+			return ( await response.json() ).linkedSections;
+		};
+
+		test( 'exports linked Groups of every article the caller may read', async () => {
+			const series = await createEvent( 'linked series', {
+				rrule: 'FREQ=WEEKLY;COUNT=2',
+			} );
+			const occurrenceId = series.generated_occurrences[ 0 ].id;
+			eventDateIds.push( occurrenceId );
+			const other = await createEvent( 'linked other' );
+			const setSchedule = ( enabled ) =>
+				fixture( 'setting', {
+					id: series.id,
+					key: 'schedule_enabled',
+					value: enabled ? '1' : '0',
+				} );
+			await setSchedule( true );
+			const items = await saveSchedule( series.id, [
+				'Acro',
+				'Social',
+				'Removed later',
+			] );
+			const at = ( title ) => ( {
+				eventId: series.id,
+				type: 'schedule',
+				id: items[ title ],
+			} );
+
+			// Primary article: the series' own post.
+			const primary = await createPage( 'linked primary' );
+			await fixture( 'event-date', {
+				id: series.id,
+				columns: { event_id: primary.id, link_type: 'post' },
+			} );
+			await setContent(
+				primary.id,
+				[
+					group(
+						at( 'Acro' ),
+						'<!-- wp:heading -->\n<h2>Acro &amp; balance</h2>\n<!-- /wp:heading -->',
+						group( at( 'Social' ), paragraph( 'Nested social' ) )
+					),
+					group( at( 'Acro' ), paragraph( 'Duplicate claim' ) ),
+					group(
+						{ ...at( 'Acro' ), eventId: other.id },
+						paragraph( 'Other event' )
+					),
+					group(
+						{ ...at( 'Acro' ), type: 'venue' },
+						paragraph( 'Malformed' )
+					),
+					group( null, paragraph( 'Older Group without a link' ) ),
+					group(
+						at( 'Removed later' ),
+						paragraph( 'Soon stale' ),
+						'<!-- wp:html -->\n<p>Custom HTML</p>\n<!-- /wp:html -->',
+						'<!-- wp:shortcode -->\n[gallery]\n<!-- /wp:shortcode -->',
+						'<!-- wp:block {"ref":1} /-->'
+					),
+				].join( '\n\n' )
+			);
+
+			// Secondary articles, created in ID order.
+			const secondary = await createPage( 'linked secondary' );
+			const draft = await createPage( 'linked draft', {
+				status: 'draft',
+			} );
+			const privatePage = await createPage( 'linked private', {
+				status: 'private',
+			} );
+			const protectedPage = await createPage( 'linked protected', {
+				password: 'secret',
+			} );
+			// Linked to this series and to another event: never read.
+			const conflicting = await createPage( 'linked conflicting' );
+			for ( const page of [
+				secondary,
+				draft,
+				privatePage,
+				protectedPage,
+				conflicting,
+			] ) {
+				await linkPage( series.id, page.id );
+			}
+			await fixture( 'link', {
+				event_date_id: other.id,
+				post_id: conflicting.id,
+			} );
+			await setContent(
+				secondary.id,
+				group( at( 'Acro' ), paragraph( 'Secondary acro' ) )
+			);
+			for ( const [ page, text ] of [
+				[ draft, 'Draft copy' ],
+				[ privatePage, 'Private copy' ],
+				[ protectedPage, 'Protected copy' ],
+				[ conflicting, 'Conflicting copy' ],
+			] ) {
+				await setContent(
+					page.id,
+					group( at( 'Social' ), paragraph( text ) )
+				);
+			}
+
+			const section = ( page, title, text ) => ( {
+				sourcePostId: page.id,
+				targetId: `schedule-item:${ items[ title ] }`,
+				text,
+			} );
+			const publicSections = [
+				section( primary, 'Acro', 'Acro & balance\n\nNested social' ),
+				section( primary, 'Social', 'Nested social' ),
+				section( primary, 'Removed later', 'Soon stale' ),
+				section( secondary, 'Acro', 'Secondary acro' ),
+			];
+			const allSections = [
+				...publicSections,
+				section( draft, 'Social', 'Draft copy' ),
+				section( privatePage, 'Social', 'Private copy' ),
+				section( protectedPage, 'Social', 'Protected copy' ),
+			];
+
+			// The occurrence reads its series' articles and schedule.
+			expect( await sectionsOf( occurrenceId ) ).toEqual( allSections );
+			expect( await sectionsOf( series.id ) ).toEqual( allSections );
+			// Without edit_post on them, protected articles stay out.
+			expect(
+				await sectionsOf(
+					occurrenceId,
+					await createUser( 'author', 'linked-author' )
+				)
+			).toEqual( publicSections );
+
+			// Public: the schedule must be enabled, whoever asks.
+			await setSchedule( false );
+			expect( await publicSectionsOf( occurrenceId ) ).toEqual( [] );
+			await setSchedule( true );
+			expect( await publicSectionsOf( occurrenceId ) ).toEqual(
+				publicSections
+			);
+			const withCookies = await publicFacts( occurrenceId, adminHeaders );
+			expect( ( await withCookies.json() ).linkedSections ).toEqual(
+				publicSections
+			);
+			const text = JSON.stringify(
+				await ( await publicFacts( occurrenceId ) ).json()
+			);
+			for ( const hidden of [
+				'Draft copy',
+				'Private copy',
+				'Protected copy',
+				'Conflicting copy',
+				'Custom HTML',
+				'gallery',
+				'Other event',
+				'Malformed',
+				'Duplicate claim',
+				'Older Group',
+			] ) {
+				expect( text ).not.toContain( hidden );
+			}
+
+			// Edits, relinks, cleared links and deleted items show next read.
+			await setContent(
+				secondary.id,
+				[
+					group( at( 'Social' ), paragraph( 'Relinked copy' ) ),
+					group( null, paragraph( 'Cleared copy' ) ),
+				].join( '\n\n' )
+			);
+			const remaining = await saveSchedule(
+				series.id,
+				[ 'Acro', 'Social' ],
+				items
+			);
+			expect( remaining ).toEqual( {
+				Acro: items.Acro,
+				Social: items.Social,
+			} );
+			expect( await publicSectionsOf( occurrenceId ) ).toEqual( [
+				section( primary, 'Acro', 'Acro & balance\n\nNested social' ),
+				section( primary, 'Social', 'Nested social' ),
+				section( secondary, 'Social', 'Relinked copy' ),
+			] );
+
+			// A disabled schedule still links on the authenticated read.
+			await setSchedule( false );
+			expect( await publicSectionsOf( occurrenceId ) ).toEqual( [] );
+			expect(
+				( await sectionsOf( occurrenceId ) ).map( ( s ) => s.text )
+			).toContain( 'Relinked copy' );
+
+			// A draft event answers like a missing one on the public route.
+			await fixture( 'unlink', {
+				event_date_id: other.id,
+				post_id: conflicting.id,
+			} );
+			await setPublication( series.id, 'draft' );
+			expect( ( await publicFacts( occurrenceId ) ).status() ).toBe(
+				404
+			);
+		} );
 	} );
 } );

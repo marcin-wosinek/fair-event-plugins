@@ -1268,3 +1268,22 @@ if ( ! function_exists( 'admin_url' ) ) {
 		return home_url( '/wp-admin/' . ltrim( $path, '/' ) );
 	}
 }
+
+if ( ! function_exists( 'wp_strip_all_tags' ) ) {
+	/**
+	 * Stub of WordPress wp_strip_all_tags(): tags removed, script and style
+	 * with their content.
+	 *
+	 * @param string $text          Text.
+	 * @param bool   $remove_breaks Whether to collapse whitespace too.
+	 * @return string
+	 */
+	function wp_strip_all_tags( $text, $remove_breaks = false ) {
+		$text = preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', '', (string) $text );
+		$text = strip_tags( $text ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- the stub of the alternative itself.
+		if ( $remove_breaks ) {
+			$text = preg_replace( '/[\r\n\t ]+/', ' ', $text );
+		}
+		return trim( $text );
+	}
+}

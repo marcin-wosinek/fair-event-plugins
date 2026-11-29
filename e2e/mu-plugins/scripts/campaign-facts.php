@@ -14,6 +14,7 @@
  *   link           {event_date_id, post_id} Insert a junction link row.
  *   unlink         {event_date_id, post_id} Delete a junction link row.
  *   timezone       {timezone_string, gmt_offset} Set the site timezone; returns the previous one.
+ *   setting        {id, key, value}      Store an event-date setting (e.g. schedule_enabled).
  *
  * Prints a single `E2E_CAMPAIGN_FACTS:{json}` line.
  *
@@ -83,6 +84,10 @@ switch ( $cf_action ) {
 		update_option( 'timezone_string', (string) $cf_data['timezone_string'] );
 		update_option( 'gmt_offset', $cf_data['gmt_offset'] );
 		$cf_result['now'] = wp_timezone_string();
+		break;
+
+	case 'setting':
+		\FairEvents\Models\EventDateSetting::set( (int) $cf_data['id'], (string) $cf_data['key'], (string) $cf_data['value'] );
 		break;
 
 	default:

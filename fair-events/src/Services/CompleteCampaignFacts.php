@@ -20,7 +20,8 @@ use WP_Error;
  * Assembles the source facts of Event Content Studio's campaign-facts v1
  * snapshot for one occurrence: CampaignFacts::read()'s event and venue
  * facts, the resolved programme, contributors, promotional profiles,
- * ordered media and the date's private image brief, all read inside one
+ * ordered media, the date's private image brief and the linked sections of
+ * the event's articles (CampaignLinkedSections), all read inside one
  * CampaignSnapshot.
  *
  * Contributors, profiles and media come from optional providers, normally
@@ -74,7 +75,7 @@ class CompleteCampaignFacts {
 	 * @return array|WP_Error
 	 */
 	public static function assemble( $event_date_id ) {
-		$base = CampaignFacts::read( $event_date_id );
+		$base = CampaignFacts::read( $event_date_id, false );
 		if ( is_wp_error( $base ) ) {
 			return $base;
 		}
@@ -145,6 +146,12 @@ class CompleteCampaignFacts {
 			return $registry;
 		}
 
+		// Authenticated eligibility: every saved item, schedule enabled or not.
+		$linked_sections = CampaignLinkedSections::read( $event_date, array( 'schedule_item_ids' => $item_ids ) );
+		if ( is_wp_error( $linked_sections ) ) {
+			return $linked_sections;
+		}
+
 		// The selected date's own brief, never the series master's (#2524).
 		$image_brief = EventDates::get_image_brief_checked( $event_date_id );
 		if ( is_wp_error( $image_brief ) ) {
@@ -172,6 +179,7 @@ class CompleteCampaignFacts {
 				'eventContributors' => $team['eventContributors'],
 			),
 			'media'               => $registry,
+			'linkedSections'      => $linked_sections,
 		);
 	}
 

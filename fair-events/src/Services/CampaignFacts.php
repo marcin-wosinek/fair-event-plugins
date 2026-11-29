@@ -33,6 +33,8 @@ use WP_Error;
  *                  attendanceMode, timing { timezone, allDay, startDate,
  *                  endDate, startTime, endTime }, venueId, urls { event, booking }
  *     venues       zero or one venue, referenced by event.venueId
+ *     linkedSections  the linked sections of the event's articles (see
+ *                  CampaignLinkedSections), [] when none qualify
  */
 class CampaignFacts {
 
@@ -43,10 +45,11 @@ class CampaignFacts {
 	/**
 	 * Read the facts of one event date.
 	 *
-	 * @param int $event_date_id Event date ID.
+	 * @param int  $event_date_id        Event date ID.
+	 * @param bool $with_linked_sections Whether to read `linkedSections`; the complete read resolves them itself.
 	 * @return array|WP_Error Facts, or an error (404 when the event date doesn't exist).
 	 */
-	public static function read( $event_date_id ) {
+	public static function read( $event_date_id, $with_linked_sections = true ) {
 		$event_date = self::event_date( $event_date_id );
 		if ( is_wp_error( $event_date ) ) {
 			return $event_date;
@@ -67,7 +70,7 @@ class CampaignFacts {
 			return $venue;
 		}
 
-		return array(
+		$facts = array(
 			'eventDateId' => (int) $event_date->id,
 			'event'       => array(
 				'title'             => $event['title'],
@@ -86,6 +89,19 @@ class CampaignFacts {
 			),
 			'venues'      => $venue ? array( $venue ) : array(),
 		);
+
+		if ( ! $with_linked_sections ) {
+			return $facts;
+		}
+
+		$sections = CampaignLinkedSections::read( $event_date );
+		if ( is_wp_error( $sections ) ) {
+			return $sections;
+		}
+
+		$facts['linkedSections'] = $sections;
+
+		return $facts;
 	}
 
 	/**
@@ -100,6 +116,8 @@ class CampaignFacts {
 	 *                  urls { event }: the linked page when it is publicly
 	 *                  viewable and not password protected, else null
 	 *     venue        { name, address, coordinates }, or null
+	 *     linkedSections  the publicly readable linked sections (see
+	 *                  CampaignLinkedSections), [] when none qualify
 	 *
 	 * @param int $event_date_id Event date ID.
 	 * @return array|WP_Error Public facts, or an error (404 when the event date doesn't exist or isn't published).
@@ -129,9 +147,14 @@ class CampaignFacts {
 			return $venue;
 		}
 
+		$sections = CampaignLinkedSections::read( $event_date, array( 'public' => true ) );
+		if ( is_wp_error( $sections ) ) {
+			return $sections;
+		}
+
 		return array(
-			'eventDateId' => (int) $event_date->id,
-			'event'       => array(
+			'eventDateId'    => (int) $event_date->id,
+			'event'          => array(
 				'title'          => $event['title'],
 				'status'         => $event['status'],
 				'attendanceMode' => $event['attendanceMode'],
@@ -140,13 +163,14 @@ class CampaignFacts {
 					'event' => $event_url,
 				),
 			),
-			'venue'       => $venue
+			'venue'          => $venue
 				? array(
 					'name'        => $venue['name'],
 					'address'     => $venue['address'],
 					'coordinates' => $venue['coordinates'],
 				)
 				: null,
+			'linkedSections' => $sections,
 		);
 	}
 

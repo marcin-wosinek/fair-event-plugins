@@ -1918,6 +1918,19 @@ class EventDates {
 	 * @return int[] Unique event date IDs.
 	 */
 	public static function get_link_owner_ids_for_post( $post_id ) {
+		$ids = self::get_link_owner_ids_for_post_checked( $post_id );
+
+		return is_wp_error( $ids ) ? array() : $ids;
+	}
+
+	/**
+	 * The events a post is linked to (see get_link_owner_ids_for_post()),
+	 * reporting a failed query as an error.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return int[]|\WP_Error Unique event date IDs, or an error.
+	 */
+	public static function get_link_owner_ids_for_post_checked( $post_id ) {
 		global $wpdb;
 
 		$table_name  = $wpdb->prefix . 'fair_event_dates';
@@ -1936,7 +1949,68 @@ class EventDates {
 			)
 		);
 
-		return array_values( array_unique( array_map( 'intval', $ids ) ) );
+		if ( ! empty( $wpdb->last_error ) ) {
+			return self::source_unavailable();
+		}
+
+		return array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
+	}
+
+	/**
+	 * The articles of this event (#2552): the series' primary post, then
+	 * the posts linked to it in the junction table by ID, each once. A
+	 * post is kept only when it belongs to this event alone, so an article
+	 * with conflicting legacy links to several events is never read as
+	 * this event's (as the Group event link editor treats it).
+	 *
+	 * Callers check each article's status and access themselves.
+	 *
+	 * @return int[]|\WP_Error Post IDs, or an error for a failed query.
+	 */
+	public function get_article_ids_checked() {
+		global $wpdb;
+
+		$owner_id  = $this->get_link_owner_id();
+		$secondary = $wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT post_id FROM %i WHERE event_date_id = %d ORDER BY post_id ASC',
+				$wpdb->prefix . 'fair_event_date_posts',
+				$owner_id
+			)
+		);
+
+		if ( ! empty( $wpdb->last_error ) ) {
+			return self::source_unavailable();
+		}
+
+		$candidates = array_merge( array( (int) $this->get_resolved_event_id() ), array_map( 'intval', (array) $secondary ) );
+		$articles   = array();
+
+		foreach ( array_unique( array_filter( $candidates ) ) as $post_id ) {
+			$owners = self::get_link_owner_ids_for_post_checked( $post_id );
+			if ( is_wp_error( $owners ) ) {
+				return $owners;
+			}
+
+			if ( array( $owner_id ) === $owners ) {
+				$articles[] = $post_id;
+			}
+		}
+
+		return $articles;
+	}
+
+	/**
+	 * The error for a failed event-data query.
+	 *
+	 * @return \WP_Error
+	 */
+	private static function source_unavailable() {
+		return new \WP_Error(
+			'fair_events_source_unavailable',
+			__( 'Event data could not be read.', 'fair-events' ),
+			array( 'status' => 500 )
+		);
 	}
 
 	/**

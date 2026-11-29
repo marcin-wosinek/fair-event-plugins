@@ -20,6 +20,11 @@
  * its absence from base and public campaign facts and public marketing
  * assets, and the `marketing-assets` bundle gating only the route.
  *
+ * Linked article sections (#2552): typed team and schedule targets with
+ * equal numeric IDs, separate claims per article, the Group-level public
+ * team association, unassigned members, the team directory turned off and
+ * the provider missing, across the complete, base and public routes.
+ *
  * The suite removes the events, posts, attachments, profiles and users it
  * creates, and restores the feature setting and timezone it found.
  */
@@ -1191,6 +1196,198 @@ test.describe( 'Complete campaign facts', () => {
 				status,
 				code,
 			] );
+		}
+	} );
+	test( 'linked article sections: typed targets, team eligibility and the public opt-in', async () => {
+		const LINK = 'fairEventsExperimentalEventLink';
+		const group = ( link, text ) =>
+			`<!-- wp:group ${ JSON.stringify( {
+				[ LINK ]: link,
+			} ) } -->\n<div class="wp-block-group"><!-- wp:paragraph -->\n<p>${ text }</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:group -->`;
+
+		const event = await createEvent();
+		const ana = await createMember( { name: 'Ana', surname: 'Linked' } );
+		const bea = await createMember( { name: 'Bea', surname: 'Linked' } );
+		const cy = await createMember( { name: 'Cy', surname: 'Unassigned' } );
+
+		// The standalone item and Ana get the same numeric ID.
+		const shared = await evalJson( `
+			global $wpdb;
+			$items   = \\FairEvents\\Models\\ScheduleItem::get_table_name();
+			$members = $wpdb->prefix . 'fair_events_team_members';
+			$id      = 1 + max( (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM %i', $items ) ), (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM %i', $members ) ) );
+			$wpdb->update( $items, array( 'id' => $id ), array( 'id' => ${ event.standaloneId } ) );
+			$wpdb->update( $members, array( 'id' => $id ), array( 'id' => ${ ana.id } ) );
+			echo 'JSON:' . wp_json_encode( array( 'id' => $id, 'error' => $wpdb->last_error ) );
+		` );
+		expect( shared.error ).toBe( '' );
+		const sharedId = shared.id;
+		memberIds[ memberIds.indexOf( ana.id ) ] = sharedId;
+
+		for ( const memberId of [ sharedId, bea.id ] ) {
+			const added = await call(
+				'post',
+				`${ eventPath( event.id ) }/team-members`,
+				{ member_id: memberId }
+			);
+			expect( added.status, JSON.stringify( added.body ) ).toBe( 201 );
+		}
+
+		const at = ( type, id, extra = {} ) => ( {
+			eventId: event.id,
+			type,
+			id,
+			...extra,
+		} );
+		const writePrimary = ( anaPublic ) =>
+			call( 'post', `/wp-json/wp/v2/fair_event/${ event.postId }`, {
+				content: [
+					group( at( 'schedule', sharedId ), 'Item copy' ),
+					group(
+						at(
+							'team',
+							sharedId,
+							anaPublic ? { publicAssociation: true } : {}
+						),
+						'Ana copy'
+					),
+					group(
+						at( 'team', bea.id, { publicAssociation: true } ),
+						'Bea copy'
+					),
+					group(
+						at( 'team', cy.id, { publicAssociation: true } ),
+						'Cy copy'
+					),
+				].join( '\n\n' ),
+			} );
+		expect( ( await writePrimary( false ) ).status ).toBe( 200 );
+
+		const page = await call( 'post', '/wp-json/wp/v2/pages', {
+			title: `Linked sections ${ Date.now() }`,
+			status: 'publish',
+			content: group( at( 'team', sharedId ), 'Ana second' ),
+		} );
+		expect( page.status, JSON.stringify( page.body ) ).toBe( 201 );
+
+		try {
+			const linked = await call(
+				'post',
+				`${ eventPath( event.id ) }/link-post`,
+				{ post_id: page.body.id }
+			);
+			expect( linked.status, JSON.stringify( linked.body ) ).toBe( 200 );
+
+			const section = ( postId, targetId, text ) => ( {
+				sourcePostId: postId,
+				targetId,
+				text,
+			} );
+			const item = `schedule-item:${ sharedId }`;
+			const member = ( id ) => `team-member:${ id }`;
+			const readBase = async ( path ) => {
+				const res = await call(
+					'get',
+					`${ eventPath( event.id ) }/${ path }`
+				);
+				expect( res.status, JSON.stringify( res.body ) ).toBe( 200 );
+				return res.body.linkedSections;
+			};
+			const readAll = async () => {
+				const complete = await readComplete( event.id );
+				expect( complete.status, JSON.stringify( complete.body ) ).toBe(
+					200
+				);
+				return {
+					complete: complete.body.linkedSections,
+					base: await readBase( 'campaign-facts' ),
+					public: await readBase( 'public-campaign-facts' ),
+				};
+			};
+
+			const authenticated = [
+				section( event.postId, item, 'Item copy' ),
+				section( event.postId, member( sharedId ), 'Ana copy' ),
+				section( event.postId, member( bea.id ), 'Bea copy' ),
+				section( page.body.id, member( sharedId ), 'Ana second' ),
+			];
+			expect( await readAll() ).toEqual( {
+				complete: authenticated,
+				base: authenticated,
+				// Members only where the Group allows the public association.
+				public: [
+					section( event.postId, item, 'Item copy' ),
+					section( event.postId, member( bea.id ), 'Bea copy' ),
+				],
+			} );
+
+			// Opting in on the Group shares it; unassigning Bea removes her.
+			expect( ( await writePrimary( true ) ).status ).toBe( 200 );
+			const removed = await call(
+				'delete',
+				`${ eventPath( event.id ) }/team-members/${ bea.id }`
+			);
+			expect( removed.status, JSON.stringify( removed.body ) ).toBe(
+				200
+			);
+			const withoutBea = [
+				section( event.postId, item, 'Item copy' ),
+				section( event.postId, member( sharedId ), 'Ana copy' ),
+				section( page.body.id, member( sharedId ), 'Ana second' ),
+			];
+			expect( await readAll() ).toEqual( {
+				complete: withoutBea,
+				base: withoutBea,
+				public: [
+					section( event.postId, item, 'Item copy' ),
+					section( event.postId, member( sharedId ), 'Ana copy' ),
+				],
+			} );
+
+			// Team directory off: base and public read without team targets;
+			// complete keeps its feature-unavailable error.
+			try {
+				await setFeatures( {
+					'team-members': false,
+					'event-images': true,
+				} );
+				const onlyItem = [ section( event.postId, item, 'Item copy' ) ];
+				expect( await readBase( 'campaign-facts' ) ).toEqual(
+					onlyItem
+				);
+				expect( await readBase( 'public-campaign-facts' ) ).toEqual(
+					onlyItem
+				);
+				expect( ( await readComplete( event.id ) ).status ).toBe( 409 );
+			} finally {
+				await setFeatures( {
+					'team-members': true,
+					'event-images': true,
+				} );
+			}
+
+			// Fair Events Experimental inactive: no team members provider.
+			const inactive = await evalJson( `
+				wp_set_current_user( 1 );
+				remove_all_filters( 'fair_events_campaign_linked_section_team_members' );
+				$out = array();
+				foreach ( array( 'campaign-facts', 'public-campaign-facts' ) as $path ) {
+					$response = rest_do_request( new WP_REST_Request( 'GET', '/fair-events/v1/event-dates/${ Number(
+						event.id
+					) }/' . $path ) );
+					$out[ $path ] = array( $response->get_status(), wp_list_pluck( (array) ( $response->get_data()['linkedSections'] ?? array() ), 'targetId' ) );
+				}
+				echo 'JSON:' . wp_json_encode( $out );
+			` );
+			expect( inactive ).toEqual( {
+				'campaign-facts': [ 200, [ item ] ],
+				'public-campaign-facts': [ 200, [ item ] ],
+			} );
+		} finally {
+			await api.delete(
+				`/wp-json/wp/v2/pages/${ page.body.id }?force=true`,
+				{ headers: adminHeaders }
+			);
 		}
 	} );
 } );

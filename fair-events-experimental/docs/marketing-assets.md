@@ -536,7 +536,8 @@ Nothing changes on the public page.
   (`Editor\GroupEventLink::editor_config()`); no route is added.
 - **Storage.** The Group attribute `fairEventsExperimentalEventLink`,
   `{ "eventId": 12, "type": "schedule" | "team", "id": 34 }`, in the block
-  comment. The Group's HTML is unchanged. The attribute is registered with
+  comment, with `"publicAssociation": true` when a team link may appear in
+  public campaign facts (see below). The Group's HTML is unchanged. The attribute is registered with
   the bundle off too, so an article edited meanwhile keeps its links.
 - **One Group per target.** Each target is linked from one Group per
   article, nested Groups included; other articles may link the same
@@ -549,3 +550,16 @@ Nothing changes on the public page.
   member taken off the team, or a team member while Team Members is off
   reads **Event link unavailable**; the editor can clear or replace it
   without touching the Group's content.
+- **Campaign facts** (#2552). Fair Events exports each linked Group's plain
+  text as `linkedSections` in the base, public and complete campaign facts
+  (see `REST_API_BACKEND.md` § Campaign facts). Team targets come from this
+  plugin through `fair_events_campaign_linked_section_team_members`
+  (`TeamMembership::filter_linked_section_team_members()`): the members
+  assigned to the event while Team Members is on.
+- **Public team association.** For a team member link, the panel's **Show
+  this link in public campaign facts** toggle allows the public campaign
+  facts to name the member for that Group and include its text. It is off
+  for new links and for links saved before it existed, and choosing another
+  target or removing the link clears it, so the permission never carries
+  over to another target. It is separate from a marketing asset's
+  disclosure permission, which applies only to that asset.
