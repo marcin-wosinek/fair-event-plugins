@@ -21,13 +21,11 @@ import apiFetch from '@wordpress/api-fetch';
  */
 import { loadGeneralSettings, saveSettings } from './settings-api.js';
 import CopyUrlButton from '../components/CopyUrlButton.js';
-import TicketingCard from './TicketingCard.js';
 
 /**
  * General Tab Component
  *
- * Displays event URL slug, enabled post types, Events API, branding, and
- * the Ticketing setting. Ticketing saves on its own, outside the form.
+ * Displays event URL slug, enabled post types, Events API, and branding.
  *
  * @param {Object}   props          Props
  * @param {Function} props.onNotice Handler for displaying notices
@@ -335,8 +333,6 @@ export default function GeneralTab( { onNotice } ) {
 					</div>
 				</VStack>
 			</form>
-
-			<TicketingCard />
 		</VStack>
 	);
 }

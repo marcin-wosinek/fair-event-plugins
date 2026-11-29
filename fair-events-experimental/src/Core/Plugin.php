@@ -134,10 +134,11 @@ class Plugin {
 	 * Whether the ticketing extensions (group pricing and group permission
 	 * rules) are available.
 	 *
-	 * They build on base ticketing, so core Fair Events' `ticketing` feature
-	 * must be on as well as this plugin's own `ticketing` setting, and the
-	 * groups they target come from Fair Audience. Turning either setting off
-	 * only hides the extensions; stored rules are kept. See
+	 * They build on base ticketing, which current Fair Events keeps always on;
+	 * the core check stays for older Fair Events versions that could turn it
+	 * off. This plugin's own `ticketing` setting must be on, and the groups
+	 * they target come from Fair Audience. Turning the setting off only hides
+	 * the extensions; stored rules are kept. See
 	 * docs/ticketing-availability.md.
 	 *
 	 * @return bool

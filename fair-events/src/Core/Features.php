@@ -33,8 +33,11 @@ defined( 'WPINC' ) || die;
  *      last word — it can override the master switch, although
  *      is_forced() still reports the key as forced.
  *
- * `core` is not a flag — it is always on. It is listed in all() only so the
- * Settings UI can describe it alongside the rest.
+ * `core`, `venues`, and `ticketing` are not flags — they are always on.
+ * `ticketing` stays registered as a compatibility entry: shipped
+ * fair-events-experimental versions call `is_enabled( 'ticketing' )` and read
+ * `enabledFeatures.ticketing` on Manage Event. Stored opt-outs, the
+ * `FAIR_EVENTS_FEATURE_TICKETING` constant, and the filter no longer disable it.
  */
 class Features {
 
@@ -83,8 +86,9 @@ class Features {
 			),
 			'ticketing'            => array(
 				'label'       => 'Ticketing',
-				'description' => 'Ticket types, sale periods, and pricing.',
+				'description' => 'Ticket types, sale periods, and pricing. Always on.',
 				'default'     => true,
+				'always_on'   => true,
 			),
 		);
 	}
@@ -152,7 +156,7 @@ class Features {
 			),
 			'ticketing'            => array(
 				'label'       => __( 'Ticketing', 'fair-events' ),
-				'description' => __( 'Ticket types, sale periods, and pricing.', 'fair-events' ),
+				'description' => __( 'Ticket types, sale periods, and pricing. Always on.', 'fair-events' ),
 			),
 		);
 

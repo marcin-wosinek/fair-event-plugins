@@ -515,7 +515,12 @@ class AdminPages {
 				// paymentEntriesUrl conditionals).
 				// Extensions (e.g. fair-events-experimental) can merge their
 				// feature states into this map via the filter.
-				'enabledFeatures'  => apply_filters( 'fair_events_enabled_features_map', \FairEvents\Core\Features::public_map() ),
+				// Base ticketing is always on, so it is set after the filter:
+				// an extension cannot hide Prices, List, or Messages.
+				'enabledFeatures'  => array_merge(
+					apply_filters( 'fair_events_enabled_features_map', \FairEvents\Core\Features::public_map() ),
+					array( 'ticketing' => true )
+				),
 				// Current date in the site timezone (YYYY-MM-DD) for sale-period defaults.
 				'siteToday'        => wp_date( 'Y-m-d' ),
 			);
@@ -768,10 +773,6 @@ class AdminPages {
 			'fairEventsSettingsData',
 			array(
 				'eventsApiUrl' => rest_url( 'fair-events/v1/events' ),
-				// Feature registry (labels/descriptions/resolved and forced
-				// state) for the Ticketing card on the General tab; the stored
-				// value comes from /wp/v2/settings.
-				'features'     => \FairEvents\Core\Features::all(),
 			)
 		);
 

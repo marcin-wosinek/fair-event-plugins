@@ -10,18 +10,18 @@
  * For each branch this asserts:
  *   1. The expected admin pages mount (or stop mounting) their React root.
  *   2. The expected REST routes register (or 404 with `rest_no_route`).
- *   3. An old Settings → Features bookmark opens General, which holds the
- *      Ticketing setting, in both branches.
+ *   3. An old Settings → Features bookmark opens General in both branches.
+ *      General has no Ticketing card: base Ticketing is always on (#2549).
  *   4. The retired migration tools (#1674) stay unavailable in both branches,
  *      even with a stale `migration: true` left in the stored option.
  *
  * The Experimental `ticketing` probe (group pricing rules) registers only
- * while core Fair Events ticketing is on and Fair Audience is active, both of
- * which hold on the tests site by default.
+ * while Fair Audience is active, which holds on the tests site by default.
  *
- * A final block covers the ticketing availability rules (#1849): core
- * ticketing alone decides base ticket configuration, Experimental's setting
- * only its extensions, with conflicting settings and Experimental inactive.
+ * A final block covers the ticketing availability rules (#1849, #2549): base
+ * ticket configuration is always available, even with a stored core opt-out;
+ * Experimental's setting decides only its extensions, and base ticketing
+ * still works with Experimental inactive.
  *
  * Run: `npm run test:e2e -- fair-events-feature-flags`.
  */
@@ -174,8 +174,8 @@ async function routeIsRegistered(request, path, method = 'GET') {
 }
 
 /**
- * Open the retired Features tab URL and expect General, with the Ticketing
- * card and no Features tab.
+ * Open the retired Features tab URL and expect General, with no Features tab
+ * and no Ticketing card (base Ticketing is always on, #2549).
  *
  * @param {import('@playwright/test').Page} page Playwright page.
  */
@@ -189,8 +189,14 @@ async function expectFeaturesBookmarkOpensGeneral(page) {
 	).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'Features' })).toHaveCount(0);
 	await expect(
-		page.getByRole('heading', { name: 'Ticketing', exact: true })
+		page.getByRole('heading', { name: 'Event URL Slug' })
 	).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Ticketing', exact: true })
+	).toHaveCount(0);
+	await expect(
+		page.getByRole('button', { name: 'Save Ticketing' })
+	).toHaveCount(0);
 }
 
 test.describe('Fair Events — simplified public build (no bundles set)', () => {
@@ -255,7 +261,7 @@ test.describe('Fair Events — simplified public build (no bundles set)', () => 
 		await expectRetiredToolsUnavailable(page, request);
 	});
 
-	test('an old Features bookmark opens General with Ticketing', async ({
+	test('an old Features bookmark opens General without Ticketing', async ({
 		page,
 	}) => {
 		await expectFeaturesBookmarkOpensGeneral(page);
@@ -322,7 +328,7 @@ test.describe('Fair Events — full internal build (all bundles on)', () => {
 		).toHaveCount(0);
 	});
 
-	test('an old Features bookmark still opens General with Ticketing', async ({
+	test('an old Features bookmark still opens General without Ticketing', async ({
 		page,
 	}) => {
 		await expectFeaturesBookmarkOpensGeneral(page);
@@ -372,7 +378,7 @@ async function saveBaseConfiguration(page) {
 	).toBeVisible();
 }
 
-test.describe('Ticketing availability across core and Experimental (#1849)', () => {
+test.describe('Ticketing availability across core and Experimental (#1849, #2549)', () => {
 	let originalCoreFeatures;
 
 	test.beforeAll(() => {
@@ -396,28 +402,38 @@ test.describe('Ticketing availability across core and Experimental (#1849)', () 
 		clearExperimentalFeatures();
 	});
 
-	test('core off wins over Experimental on', async ({
+	test('a stored core opt-out no longer disables base ticketing', async ({
 		page,
 		request,
 		seedEvent,
 	}) => {
+		// A site upgraded after turning Ticketing off in the removed card.
 		setCoreFeatures({ ticketing: false });
 		setExperimentalFeatures({ ticketing: true });
 		const event = seedEvent('paid');
 
-		expect(await routeIsRegistered(request, CORE_TICKETS_ROUTE)).toBe(
-			false
-		);
-		expect(await routeIsRegistered(request, GROUP_RULES_ROUTE)).toBe(false);
+		expect(await routeIsRegistered(request, CORE_TICKETS_ROUTE)).toBe(true);
+		expect(await routeIsRegistered(request, GROUP_RULES_ROUTE)).toBe(true);
 
 		await loginAsAdmin(page);
 		await openManageEvent(page, event.eventDateId);
+		await expect(page.getByRole('tab', { name: 'Prices' })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		await expect(page.getByRole('tab', { name: 'List' })).toBeVisible();
+		await saveBaseConfiguration(page);
+
+		// The Messages deep link opens the booking confirmation editor.
+		await page.goto(
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${event.eventDateId}&tab=messages`
+		);
 		await expect(
-			page.getByRole('tab', { name: 'Event Details' })
+			page.getByRole('tab', { name: 'Messages' })
 		).toHaveAttribute('aria-selected', 'true');
-		for (const name of ['Prices', 'List', 'Groups']) {
-			await expect(page.getByRole('tab', { name })).toHaveCount(0);
-		}
+		await expect(
+			page.getByRole('heading', { name: 'Booking confirmation message' })
+		).toBeVisible();
 	});
 
 	test('Experimental off keeps base ticketing and hides only its extensions', async ({
@@ -425,7 +441,7 @@ test.describe('Ticketing availability across core and Experimental (#1849)', () 
 		request,
 		seedEvent,
 	}) => {
-		setCoreFeatures({ ticketing: true });
+		setCoreFeatures({ ticketing: false });
 		setExperimentalFeatures({ ticketing: false });
 		const event = seedEvent('paid');
 
