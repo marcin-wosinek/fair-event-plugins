@@ -29,10 +29,12 @@ import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
 import {
 	BASE_URL,
+	CLEANUP_HOOK_TIMEOUT_MS,
 	EVENT_DATES_PATH,
 	adminHeaders,
 	assetsPath,
 	basic,
+	cleanupMarketingFixtures,
 	evalJson,
 	setBundles,
 	wp,
@@ -192,40 +194,15 @@ test.describe( 'MarketingAssetsController', () => {
 	} );
 
 	test.afterAll( async () => {
-		// Omitted keys keep their stored value, so restore explicitly.
-		await setBundles( {
-			'marketing-assets': false,
-			'team-members': false,
+		test.setTimeout( CLEANUP_HOOK_TIMEOUT_MS );
+		// Some attachments were already deleted by the tests themselves.
+		await cleanupMarketingFixtures( {
+			eventDateIds,
+			attachmentIds,
+			memberIds,
+			userIds: [ editorId ],
+			contexts: [ api, anon ],
 		} );
-		for ( const id of eventDateIds ) {
-			await wp(
-				'eval',
-				`FairEvents\\Models\\EventDates::delete_by_id( ${ Number(
-					id
-				) } );`
-			);
-		}
-		for ( const id of attachmentIds ) {
-			// Some were already deleted by the tests themselves.
-			await wp( 'post', 'delete', String( id ), '--force' ).catch(
-				() => {}
-			);
-		}
-		for ( const id of memberIds ) {
-			await wp(
-				'eval',
-				`global $wpdb; $wpdb->delete( $wpdb->prefix . 'fair_events_team_memberships', array( 'member_id' => ${ Number(
-					id
-				) } ) ); $wpdb->delete( $wpdb->prefix . 'fair_events_team_members', array( 'id' => ${ Number(
-					id
-				) } ) );`
-			);
-		}
-		if ( editorId ) {
-			await wp( 'user', 'delete', String( editorId ), '--yes' );
-		}
-		await api.dispose();
-		await anon.dispose();
 	} );
 
 	test( 'requires an administrator', async () => {

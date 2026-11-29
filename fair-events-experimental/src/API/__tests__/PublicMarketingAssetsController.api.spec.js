@@ -20,9 +20,11 @@ import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
 import {
 	BASE_URL,
+	CLEANUP_HOOK_TIMEOUT_MS,
 	EVENT_DATES_PATH,
 	adminHeaders,
 	assetsPath,
+	cleanupMarketingFixtures,
 	evalJson,
 	setBundles,
 	wp,
@@ -162,35 +164,14 @@ test.describe( 'PublicMarketingAssetsController', () => {
 	} );
 
 	test.afterAll( async () => {
-		await setBundles( {
-			'marketing-assets': false,
-			'team-members': false,
+		test.setTimeout( CLEANUP_HOOK_TIMEOUT_MS );
+		await cleanupMarketingFixtures( {
+			eventDateIds,
+			postIds,
+			attachmentIds,
+			memberIds,
+			contexts: [ api, anon ],
 		} );
-		for ( const id of eventDateIds ) {
-			await wp(
-				'eval',
-				`FairEvents\\Models\\EventDates::delete_by_id( ${ Number(
-					id
-				) } );`
-			);
-		}
-		for ( const id of [ ...postIds, ...attachmentIds ] ) {
-			await wp( 'post', 'delete', String( id ), '--force' ).catch(
-				() => {}
-			);
-		}
-		for ( const id of memberIds ) {
-			await wp(
-				'eval',
-				`global $wpdb; $wpdb->delete( $wpdb->prefix . 'fair_events_team_memberships', array( 'member_id' => ${ Number(
-					id
-				) } ) ); $wpdb->delete( $wpdb->prefix . 'fair_events_team_members', array( 'id' => ${ Number(
-					id
-				) } ) );`
-			);
-		}
-		await api.dispose();
-		await anon.dispose();
 	} );
 
 	test( 'every occurrence is discoverable whatever its publication status', async () => {
