@@ -13,6 +13,7 @@ import {
 	getEventUrl,
 } from './eventLinks.js';
 import { decodeEntityText } from '../event-utils.js';
+import { formatDateLabel } from '../intlLocale.js';
 
 /**
  * Grid mode shows this many event rows per day, then "+N more". The clamp
@@ -44,9 +45,10 @@ export default function DayCell( {
 	onAddEvent,
 	manageEventUrl,
 	labels,
+	locale,
 } ) {
 	const dayNumber = date.getDate();
-	const monthName = date.toLocaleDateString( undefined, { month: 'long' } );
+	const monthName = formatDateLabel( date, locale, { month: 'long' } );
 	const hasEvents = events.length > 0;
 	const hiddenCount = events.length - MAX_VISIBLE_EVENTS;
 

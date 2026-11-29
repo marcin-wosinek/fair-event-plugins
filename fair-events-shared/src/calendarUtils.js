@@ -2,6 +2,8 @@
  * Calendar utility functions for event-related plugins
  */
 
+import { formatDateLabel } from './intlLocale.js';
+
 /**
  * Format a date as YYYY-MM-DD in local time (not UTC)
  *
@@ -21,10 +23,12 @@ export const formatLocalDate = ( date ) => {
  * @param {number} startOfWeek - Start of week (0 = Sunday, 1 = Monday, etc.)
  * @param {Object} options - Options for formatting
  * @param {string} options.weekday - Weekday format ('short', 'long', 'narrow')
+ * @param {string} options.locale  - Intl locale tag (see resolveIntlLocale);
+ *                                   omitted, the browser language is used
  * @return {string[]} Array of 7 localized weekday labels
  */
 export const getWeekdayLabels = ( startOfWeek = 1, options = {} ) => {
-	const { weekday = 'short' } = options;
+	const { weekday = 'short', locale } = options;
 	const labels = [];
 
 	// Ensure startOfWeek is a number (wp_localize_script passes strings)
@@ -38,7 +42,7 @@ export const getWeekdayLabels = ( startOfWeek = 1, options = {} ) => {
 		const dayOfWeek = ( start + i ) % 7;
 		const date = new Date( baseSunday );
 		date.setDate( 7 + dayOfWeek );
-		labels.push( date.toLocaleDateString( undefined, { weekday } ) );
+		labels.push( formatDateLabel( date, locale, { weekday } ) );
 	}
 
 	return labels;

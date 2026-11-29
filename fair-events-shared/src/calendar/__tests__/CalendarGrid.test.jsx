@@ -336,3 +336,31 @@ describe( 'collapsing past days in the mobile agenda (#2446)', () => {
 		expect( disclosure( container ) ).not.toBeInTheDocument();
 	} );
 } );
+
+it( 'labels weekday columns in the passed locale and start of week (#2523)', () => {
+	const { container } = renderGrid( { locale: 'es-ES', startOfWeek: 0 } );
+	const headings = [
+		...container.querySelectorAll( '.fair-events-calendar-weekday' ),
+	].map( ( el ) => el.textContent );
+	expect( headings ).toEqual( [
+		'dom',
+		'lun',
+		'mar',
+		'mié',
+		'jue',
+		'vie',
+		'sáb',
+	] );
+	// July 1, 2026 is a Wednesday: three leading June days on a Sunday start.
+	const firstCurrent = container.querySelector(
+		'.fair-events-calendar-day.current-month'
+	);
+	expect(
+		[
+			...container.querySelectorAll( '.fair-events-calendar-day' ),
+		].indexOf( firstCurrent )
+	).toBe( 3 );
+	expect(
+		firstCurrent.querySelector( '.fair-events-calendar-day-number' )
+	).toHaveAttribute( 'data-month-name', 'julio' );
+} );

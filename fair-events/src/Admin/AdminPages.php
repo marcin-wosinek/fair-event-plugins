@@ -359,6 +359,8 @@ class AdminPages {
 
 			$calendar_data = array(
 				'startOfWeek'    => (int) get_option( 'start_of_week', 1 ),
+				// The user's admin language, so month/weekday names match wp-admin (#2523).
+				'locale'         => determine_locale(),
 				'newEventUrl'    => $this->get_new_event_url(),
 				'editEventUrl'   => admin_url( 'post.php?action=edit&post=' ),
 				'manageEventUrl' => admin_url( 'admin.php?page=fair-events-manage-event' ),

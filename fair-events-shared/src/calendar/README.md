@@ -20,17 +20,23 @@ plugin's strings live in its own text domain.
 
 | Export           | Props / signature                                                                                                                            |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CalendarHeader` | `currentDate`, `onPrevMonth`, `onNextMonth`, `onToday`, `onAddEvent?`, `labels`                                                               |
-| `CalendarGrid`   | `currentDate`, `events`, `startOfWeek` (0–6, default 1), `onAddEvent?`, `manageEventUrl?`, `forceGrid?`, `showEmptyMessage?`, `collapsePastDays?`, `labels` |
+| `CalendarHeader` | `currentDate`, `onPrevMonth`, `onNextMonth`, `onToday`, `onAddEvent?`, `labels`, `locale?`                                                    |
+| `CalendarGrid`   | `currentDate`, `events`, `startOfWeek` (0–6, default 1), `onAddEvent?`, `manageEventUrl?`, `forceGrid?`, `showEmptyMessage?`, `collapsePastDays?`, `labels`, `locale?` |
 | `DayCell`        | Rendered by `CalendarGrid`; exported for tests.                                                                                              |
 | `month.js`       | `startOfMonth`, `addMonths`, `formatMonthParam`, `parseMonthParam`, `getCalendarDays`, `getVisibleRange`                                      |
 | `eventLinks.js`  | `getEventLinkType`, `getLinkTypeIcon`, `getEventDateId`, `getEventUrl`                                                                        |
+| `resolveIntlLocale` | WordPress locale (`es_ES`, `de_DE_formal`) → supported Intl tag; falls back to the language, then `en-US`                                  |
 
 `labels` holds `previous`, `today`, `next`, `addEvent`, `untitled`,
 `openDestination`, `noEvents`, `pastEvents` (strings; `pastEvents` is needed
 only with `collapsePastDays`) and `more( count )` (returns the
 `_n()`-formatted "+N more" text).
 
+- **`locale`**: the Intl tag from `resolveIntlLocale( determine_locale() )`
+  for the month title, weekday headers and agenda month names, so they
+  follow the user's wp-admin language rather than the browser's (#2523).
+  Without it the browser language is used. Column order still comes from
+  `startOfWeek`.
 - **Creation actions** appear only when `onAddEvent` is passed: the header's
   Add event button and each day's "+" button.
 - **Event links:** with `manageEventUrl`, local events link to their

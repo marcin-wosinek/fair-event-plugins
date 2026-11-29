@@ -442,6 +442,8 @@ class AdminPages {
 					array(
 						'sourceId'        => $source_id,
 						'startOfWeek'     => (int) get_option( 'start_of_week', 1 ),
+						// The user's admin language for month/weekday names (#2523).
+						'locale'          => determine_locale(),
 						'sourcesListUrl'  => admin_url( 'admin.php?page=fair-events-sources' ),
 						'icalUrlTemplate' => rest_url( 'fair-events/v1/sources/{slug}/ical' ),
 						'jsonUrlTemplate' => rest_url( 'fair-events/v1/sources/{slug}/json' ),

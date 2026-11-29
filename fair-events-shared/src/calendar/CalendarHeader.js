@@ -16,11 +16,12 @@ export default function CalendarHeader( {
 	onToday,
 	onAddEvent,
 	labels,
+	locale,
 } ) {
 	return (
 		<div className="fair-events-calendar-header">
 			<h2 className="fair-events-calendar-title">
-				{ formatMonthLabel( currentDate ) }
+				{ formatMonthLabel( currentDate, locale ) }
 			</h2>
 			<div className="fair-events-calendar-nav">
 				<Button variant="secondary" onClick={ onPrevMonth }>

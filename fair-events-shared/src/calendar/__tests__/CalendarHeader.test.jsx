@@ -66,3 +66,10 @@ it( 'calls the navigation and creation handlers', () => {
 		expect( handler ).toHaveBeenCalledTimes( 1 );
 	}
 } );
+
+it( 'formats the month title in the passed locale (#2523)', () => {
+	renderHeader( { locale: 'es-ES' } );
+	expect(
+		screen.getByRole( 'heading', { name: 'julio de 2026' } )
+	).toBeInTheDocument();
+} );

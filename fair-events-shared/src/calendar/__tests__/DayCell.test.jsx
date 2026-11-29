@@ -151,3 +151,11 @@ it( 'renders an event without any destination as read-only', () => {
 		document.querySelector( '.dashicons-editor-unlink' )
 	).toBeInTheDocument();
 } );
+
+it( 'names the month in the passed locale for the mobile agenda (#2523)', () => {
+	const { container } = renderCell( { locale: 'es-ES' } );
+
+	expect(
+		container.querySelector( '.fair-events-calendar-day-number' )
+	).toHaveAttribute( 'data-month-name', 'julio' );
+} );
