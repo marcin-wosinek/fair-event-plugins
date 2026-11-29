@@ -79,7 +79,7 @@ class Plugin {
 	 *
 	 * The Groups tab reads the group pricing and permission rule routes that
 	 * fair-events-experimental registers while its ticketing extensions are
-	 * available (both ticketing settings on and fair-audience active), plus
+	 * available (its ticketing setting on and fair-audience active), plus
 	 * this plugin's `groups` routes. Its script ships with the
 	 * `manage-event-ext` bundle.
 	 *

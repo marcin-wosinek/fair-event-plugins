@@ -97,6 +97,8 @@ class FeaturesTest extends TestCase {
 		);
 		$this->assertTrue( $all['core']['always_on'] );
 		$this->assertTrue( $all['core']['forced'] );
+		$this->assertTrue( $all['ticketing']['always_on'] );
+		$this->assertTrue( $all['ticketing']['forced'] );
 		$this->assertSame(
 			array(
 				'core'                 => true,
@@ -143,5 +145,49 @@ class FeaturesTest extends TestCase {
 			array( 'bundled-translations' => false ),
 			Features::sanitize_option( array( 'bundled-translations' => true ) )
 		);
+	}
+
+	/**
+	 * Base ticketing is always on (#2549): a site upgraded with a stored
+	 * opt-out or a disabling filter keeps it enabled, and the next settings
+	 * save drops the obsolete stored key instead of rewriting it.
+	 *
+	 * @return void
+	 */
+	public function test_ticketing_ignores_stored_opt_out_and_filter() {
+		$this->assertTrue( Features::is_enabled( 'ticketing' ) );
+
+		$GLOBALS['_fair_test_options']['fair_events_features'] = array(
+			'ticketing'            => false,
+			'bundled-translations' => true,
+		);
+		$this->assertTrue( Features::is_enabled( 'ticketing' ) );
+		$this->assertTrue( Features::is_forced( 'ticketing' ) );
+
+		$GLOBALS['_fair_test_filters']['fair_events_feature_enabled'] = static function () {
+			return false;
+		};
+		$this->assertTrue( Features::is_enabled( 'ticketing' ) );
+		$this->assertTrue( Features::public_map()['ticketing'] );
+
+		$this->assertSame(
+			array( 'bundled-translations' => true ),
+			Features::sanitize_option( array( 'ticketing' => false ) )
+		);
+	}
+
+	/**
+	 * A wp-config.php `FAIR_EVENTS_FEATURE_TICKETING` false no longer
+	 * disables base ticketing.
+	 *
+	 * @return void
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_ticketing_ignores_disabling_constant() {
+		define( 'FAIR_EVENTS_FEATURE_TICKETING', false );
+
+		$this->assertTrue( Features::is_enabled( 'ticketing' ) );
+		$this->assertTrue( Features::is_forced( 'ticketing' ) );
 	}
 }

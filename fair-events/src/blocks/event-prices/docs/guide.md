@@ -23,8 +23,7 @@ block is placed on; IDs of another event have no effect.
 ## Prerequisites
 
 - The current post must have a Fair Events event date with at least one
-  public price (Ticketing must be enabled in Fair Events settings, which it is
-  by default). Otherwise the block renders nothing on the frontend; in the
+  public price. Otherwise the block renders nothing on the frontend; in the
   editor it shows a placeholder explaining why.
 - Generated occurrences of a recurring event use the series master's prices.
 - `?event_date=<YYYY-MM-DD>` selects the occurrence, as for Event Info.

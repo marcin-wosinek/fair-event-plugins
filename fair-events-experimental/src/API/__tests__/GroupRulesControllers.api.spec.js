@@ -5,15 +5,15 @@
  *
  * Covers reading existing rules, the mutations the tab performs, the
  * `edit_posts` permission check, and that the routes exist only while the
- * ticketing extensions are available (#1849): core Fair Events ticketing and
- * Experimental's own `ticketing` setting both on, and Fair Audience active.
- * Rules written while the routes were available must still be there once
- * they are available again.
+ * ticketing extensions are available (#1849): Experimental's own `ticketing`
+ * setting on and Fair Audience active. Core Fair Events base ticketing is
+ * always on (#2549). Rules written while the routes were available must still
+ * be there once they are available again.
  *
  * Groups come from Fair Audience Experimental, so the suite skips when that
- * plugin is inactive. Both settings are toggled through their registered
- * settings and restored to the values the suite found; plugins switched off
- * are switched back on.
+ * plugin is inactive. The setting is toggled through its registered setting
+ * and restored to the value the suite found; plugins switched off are
+ * switched back on.
  */
 
 import { test, expect, request } from '@playwright/test';
@@ -23,7 +23,6 @@ const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
 
 const FEATURES_OPTION = 'fair_events_experimental_features';
-const CORE_FEATURES_OPTION = 'fair_events_features';
 // Dependents first: fair-audience-experimental requires fair-audience.
 const AUDIENCE_PLUGINS = [
 	'fair-audience-experimental/fair-audience-experimental',
@@ -46,7 +45,6 @@ test.describe( 'Group pricing and permission rule controllers', () => {
 	let api;
 	let groupsActive = false;
 	let ticketingWasEnabled = true;
-	let coreTicketingWasEnabled = true;
 	let eventId;
 	let eventDateId;
 	let otherEventId;
@@ -100,14 +98,6 @@ test.describe( 'Group pricing and permission rule controllers', () => {
 		expect( res.ok(), await res.text() ).toBeTruthy();
 	};
 
-	const setCoreTicketing = async ( enabled ) => {
-		const res = await api.post( '/wp-json/wp/v2/settings', {
-			headers: adminHeaders,
-			data: { [ CORE_FEATURES_OPTION ]: { ticketing: enabled } },
-		} );
-		expect( res.ok(), await res.text() ).toBeTruthy();
-	};
-
 	const setPluginStatus = async ( plugin, status ) => {
 		const res = await api.put( `/wp-json/wp/v2/plugins/${ plugin }`, {
 			headers: adminHeaders,
@@ -153,18 +143,15 @@ test.describe( 'Group pricing and permission rule controllers', () => {
 			return;
 		}
 
-		// A stored `false` is the only way either setting is off: both
-		// default on.
+		// A stored `false` is the only way the setting is off: it defaults
+		// on. Core base ticketing is always on (#2549).
 		const settingsRes = await api.get( '/wp-json/wp/v2/settings', {
 			headers: adminHeaders,
 		} );
 		expect( settingsRes.ok() ).toBeTruthy();
 		const settings = await settingsRes.json();
 		ticketingWasEnabled = settings[ FEATURES_OPTION ]?.ticketing !== false;
-		coreTicketingWasEnabled =
-			settings[ CORE_FEATURES_OPTION ]?.ticketing !== false;
 		await setTicketing( true );
-		await setCoreTicketing( true );
 
 		( { id: eventId, dateId: eventDateId } = await createEvent(
 			`Group rules ${ Date.now() }`
@@ -212,7 +199,6 @@ test.describe( 'Group pricing and permission rule controllers', () => {
 				await setPluginStatus( plugin, 'active' );
 			}
 			await setTicketing( true );
-			await setCoreTicketing( true );
 
 			for ( const path of [
 				pricingPath(),
@@ -251,7 +237,6 @@ test.describe( 'Group pricing and permission rule controllers', () => {
 			}
 
 			await setTicketing( ticketingWasEnabled );
-			await setCoreTicketing( coreTicketingWasEnabled );
 		}
 		await api.dispose();
 	} );
@@ -537,7 +522,7 @@ test.describe( 'Group pricing and permission rule controllers', () => {
 		}
 	} );
 
-	test( 'routes exist only while both ticketing settings are on, and rules survive the toggles', async () => {
+	test( 'routes follow the Experimental ticketing setting, and rules survive the toggles', async () => {
 		const pricingRes = await api.post( pricingPath(), {
 			headers: adminHeaders,
 			data: {
@@ -557,21 +542,14 @@ test.describe( 'Group pricing and permission rule controllers', () => {
 		const permissionRule = await permissionRes.json();
 
 		try {
-			for ( const [ core, experimental ] of [
-				[ false, false ],
-				[ false, true ],
-				[ true, false ],
-				[ true, true ],
-			] ) {
-				await setCoreTicketing( core );
+			for ( const experimental of [ false, true ] ) {
 				await setTicketing( experimental );
 				await expectRoutes(
-					core && experimental,
-					`core ${ core }, experimental ${ experimental }`
+					experimental,
+					`experimental ${ experimental }`
 				);
 			}
 		} finally {
-			await setCoreTicketing( true );
 			await setTicketing( true );
 		}
 
