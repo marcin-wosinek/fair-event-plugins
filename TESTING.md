@@ -363,6 +363,11 @@ unreachable, so do it while online:
 3. Check the version: `npx wp-env run cli php -v` and
    `npx wp-env run tests-cli php -v`. If either still shows the old version,
    run `npx wp-env start --update`.
+4. After a `core` change, upgrade both databases:
+   `npx wp-env run cli wp core update-db` and
+   `npx wp-env run tests-cli wp core update-db`. Without it wp-admin shows
+   "Database Update Required". Runs of `test:api:local` and `test:e2e:local`
+   that start the instance do this for the tests site; `--reuse` runs do not.
 
 Secondary worktrees follow the same steps; the ports in
 `.wp-env.override.json` carry over. Don't use `wp-env destroy` for this. It
@@ -372,10 +377,22 @@ it.
 ### WordPress release
 
 `.wp-env.json` `core` pins the WordPress release both wp-env sites run, as
-`"WordPress/WordPress#<version>"` (#2393). CI and local runs test that exact
-release, and changing it changes the CI image cache key
-(`scripts/wp-env-images.mjs`), so a new pin is really tested. Check what a
-site runs with `npx wp-env run tests-cli wp core version` (or `cli`).
+`"WordPress/WordPress#<version>"` (#2393), or, ahead of a major release, as
+an official release-candidate archive such as
+`"https://wordpress.org/wordpress-7.2-RC3.zip"` (#2504; see
+[Release-candidate pins](#release-candidate-pins)). CI and local runs test
+that exact release, and changing it changes the CI image cache key
+(`scripts/wp-env-images.mjs`), so a new pin is really tested.
+
+**Checking the tested version.** `scripts/api-test-runner.mjs` runs
+`wp core version` on the tests site in its "Checking WordPress readiness"
+phase (after `wp core update-db`, which upgrades a tests database kept from an
+older pin; without it wp-admin shows "Database Update Required"), so every `test:api:local` and `test:e2e:local` run prints the exact
+release (for example `7.2-RC3`) right before the tests start. In CI, open any
+shard of the API tests or E2E workflow run and look in the test step's log
+for the same phase; each shard installs WordPress fresh from the pin. For a
+site you started yourself, run `npx wp-env run tests-cli wp core version`
+(or `cli`).
 
 **No WordPress.org lookup.** `@wordpress/env` 12.x resolves its built-in
 default `core: null` on every `wp-env start` and `wp-env run`, before the pin
@@ -388,8 +405,9 @@ inside the wp-env process, so the `wp-env` commands specs and helpers start
 are covered, while npm, npx and Playwright are untouched. It replaces wp-env's
 latest-release lookup with the pinned version when the effective root `core`
 (`WP_ENV_CORE`, then `.wp-env.override.json`, then `.wp-env.json`) is an exact
-`WordPress/WordPress#<version>`. Without an exact pin, wp-env keeps its own
-lookup. CI image preparation (`createBuildPlan()` in
+`WordPress/WordPress#<version>` or an official
+`https://wordpress.org/wordpress-<version>-RC<n>.zip` archive. Without an
+exact pin, wp-env keeps its own lookup. CI image preparation (`createBuildPlan()` in
 `scripts/wp-env-image-adapter.cjs`) installs the same patch in-process. A bare
 `npx wp-env …` in a terminal still makes the lookup; add the shim yourself
 with `NODE_OPTIONS=--require=./scripts/wp-env-pinned-core.cjs` if you need it.
@@ -453,6 +471,32 @@ Use the same value for `wp-env start` and every later command against that
 site, test runs included, because each `wp-env` command reads the
 configuration again. Remove the override and run `npx wp-env start` to return
 to the pin.
+
+#### Release-candidate pins
+
+Ahead of a major release the pin can point at the newest published release
+candidate, so local and CI runs catch compatibility problems before it ships.
+RC builds have no `WordPress/WordPress` Git tag, so the pin is the official
+archive from the [release archive](https://wordpress.org/download/releases/):
+`https://wordpress.org/wordpress-<version>-RC<n>.zip`. Other archive URLs
+(nightlies, betas, mirrors) are not exact pins: the shim ignores them and the
+updater fails on them.
+
+- **A newer RC.** Edit the URL by hand (for example `RC3` → `RC4`) once the
+  archive is listed, then follow
+  [Upgrading an existing local wp-env site](#upgrading-an-existing-local-wp-env-site).
+  The updater does not track candidates.
+- **While the RC window lasts**, the daily updater keeps running. Stable
+  releases older than the RC's release, including security releases of the
+  previous branch, leave the pin alone; the run logs a notice instead.
+- **The stable handoff.** As soon as WordPress.org reports the RC's release
+  (or a later one) as latest, the updater opens its usual PR replacing the
+  archive URL with `WordPress/WordPress#<version>`. Review it like any other
+  pin update: check its API and E2E runs pass and report the stable version.
+  To switch before the updater runs, start it with
+  `gh workflow run update-wordpress-pin.yml`, or replace `core` by hand with
+  the stable tag. Both `.wp-env.json` and any personal `core` override in
+  `.wp-env.override.json` need the stable value.
 
 ### Native popup check
 

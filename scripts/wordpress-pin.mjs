@@ -7,11 +7,19 @@
  * this script, run daily by `.github/workflows/update-wordpress-pin.yml`,
  * proposes a new pin when WordPress ships a newer stable release.
  *
+ * Ahead of a major release the pin may be an official release-candidate
+ * archive, `https://wordpress.org/wordpress-<version>-RC<n>.zip` (#2504):
+ * RC builds have no `WordPress/WordPress` Git tag. Such a pin is held while
+ * the latest stable release is older than the RC's release, and the updater
+ * proposes the normal stable tag as soon as that release (or a later one)
+ * ships.
+ *
  *   node scripts/wordpress-pin.mjs check [--open-pr-core=<core>] [--write]
  *        [--body-file=<path>]
  *
  * Prints `current=`, `latest=` and `action=` lines for $GITHUB_OUTPUT.
- * `action` is `none` (pin current, or newer than WordPress.org reports),
+ * `action` is `none` (pin current, or newer than WordPress.org reports,
+ * which includes an RC pin for a release that is not out yet),
  * `skip` (the open update PR already proposes this release), `create` (no
  * open update PR) or `update` (the open PR proposes an older release).
  * `--open-pr-core` is the `core` value on the open update PR's branch, if
@@ -32,31 +40,58 @@ export const RELEASE_ARCHIVE_URL = 'https://wordpress.org/download/releases/';
 export const CORE_PREFIX = 'WordPress/WordPress#';
 const CONFIG_PATH = fileURLToPath(new URL('../.wp-env.json', import.meta.url));
 const VERSION_PATTERN = /^\d+\.\d+(?:\.\d+)?$/;
+// A stable version, or a release candidate of one: `7.2-RC3`.
+const PIN_VERSION_PATTERN = /^(\d+\.\d+(?:\.\d+)?)(?:-RC(\d+))?$/;
+export const RC_ARCHIVE_PATTERN =
+	/^https:\/\/wordpress\.org\/wordpress-(\d+\.\d+(?:\.\d+)?-RC\d+)\.zip$/;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 export class PinError extends Error {}
 
 /**
- * Compare two numeric WordPress versions; `7.1` equals `7.1.0`.
+ * Compare two WordPress versions; `7.1` equals `7.1.0`, and a release
+ * candidate sorts before its release: `7.2-RC3` < `7.2`.
  *
- * @param {string} a A version like `7.1.5`.
+ * @param {string} a A version like `7.1.5` or `7.2-RC3`.
  * @param {string} b Another version.
  * @return {number} Negative, zero or positive, like a sort comparator.
  */
 export function compareVersions(a, b) {
 	const parts = [a, b].map((version) => {
-		if (!VERSION_PATTERN.test(version)) {
-			throw new PinError(`Not a stable WordPress version: "${version}"`);
+		const match =
+			typeof version === 'string'
+				? PIN_VERSION_PATTERN.exec(version)
+				: null;
+		if (!match) {
+			throw new PinError(
+				`Not a stable or RC WordPress version: "${version}"`
+			);
 		}
-		return version.split('.').map(Number);
+		return {
+			numbers: match[1].split('.').map(Number),
+			// A release sorts after every one of its candidates.
+			candidate: match[2] === undefined ? Infinity : Number(match[2]),
+		};
 	});
 	for (let index = 0; index < 3; index++) {
-		const difference = (parts[0][index] ?? 0) - (parts[1][index] ?? 0);
+		const difference =
+			(parts[0].numbers[index] ?? 0) - (parts[1].numbers[index] ?? 0);
 		if (difference !== 0) {
 			return difference;
 		}
 	}
-	return 0;
+	if (parts[0].candidate === parts[1].candidate) {
+		return 0;
+	}
+	return parts[0].candidate < parts[1].candidate ? -1 : 1;
+}
+
+/**
+ * @param {string} version A version accepted by compareVersions().
+ * @return {boolean} Whether it is a release candidate.
+ */
+export function isReleaseCandidate(version) {
+	return /-RC\d+$/.test(version);
 }
 
 /**
@@ -88,17 +123,26 @@ export function parseStableCheck(response) {
 /**
  * The version a `core` value pins.
  *
- * @param {unknown} core `.wp-env.json` `core`, e.g. `WordPress/WordPress#7.1.5`.
- * @return {string} The pinned version.
+ * @param {unknown} core `.wp-env.json` `core`: a stable tag such as
+ *                       `WordPress/WordPress#7.1.5`, or an official RC archive
+ *                       such as `https://wordpress.org/wordpress-7.2-RC3.zip`.
+ * @return {string} The pinned version, e.g. `7.1.5` or `7.2-RC3`.
  */
 export function pinnedVersion(core) {
-	const version =
-		typeof core === 'string' && core.startsWith(CORE_PREFIX)
-			? core.slice(CORE_PREFIX.length)
-			: null;
-	if (version === null || !VERSION_PATTERN.test(version)) {
+	let version = null;
+	if (typeof core === 'string') {
+		if (core.startsWith(CORE_PREFIX)) {
+			version = core.slice(CORE_PREFIX.length);
+			if (!VERSION_PATTERN.test(version)) {
+				version = null;
+			}
+		} else {
+			version = RC_ARCHIVE_PATTERN.exec(core)?.[1] ?? null;
+		}
+	}
+	if (version === null) {
 		throw new PinError(
-			`.wp-env.json core must be "${CORE_PREFIX}<version>", got ${JSON.stringify(core)}.`
+			`.wp-env.json core must be "${CORE_PREFIX}<version>" or "https://wordpress.org/wordpress-<version>-RC<n>.zip", got ${JSON.stringify(core)}.`
 		);
 	}
 	return version;
@@ -302,8 +346,11 @@ export async function run(
 		openPrCore: options.openPrCore,
 	});
 	if (compareVersions(latest, current) < 0) {
+		// stderr: stdout is appended to $GITHUB_OUTPUT.
 		warn(
-			`::warning::.wp-env.json pins WordPress ${current}, newer than the latest stable release ${latest}; leaving it unchanged.`
+			isReleaseCandidate(current)
+				? `::notice::.wp-env.json pins release candidate WordPress ${current}; the latest stable release is ${latest}, so the pin holds until stable ${current.replace(/-RC\d+$/, '')} ships.`
+				: `::warning::.wp-env.json pins WordPress ${current}, newer than the latest stable release ${latest}; leaving it unchanged.`
 		);
 	}
 	if (options.write && (action === 'create' || action === 'update')) {

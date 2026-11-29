@@ -118,6 +118,31 @@ test('the effective core follows WP_ENV_CORE, then the override, then .wp-env.js
 	);
 });
 
+test('an official release-candidate archive is an exact pin', async () => {
+	for (const [core, version] of [
+		['https://wordpress.org/wordpress-7.2-RC3.zip', '7.2-RC3'],
+		['https://wordpress.org/wordpress-7.2.1-RC1.zip', '7.2.1-RC1'],
+	]) {
+		await withFakeRoot(
+			async ({ root }) => {
+				assert.equal(shim.resolvePinnedVersion(root, {}), version);
+			},
+			{ files: { '.wp-env.json': { core } } }
+		);
+	}
+	await withFakeRoot(
+		async ({ root }) => {
+			assert.equal(
+				shim.resolvePinnedVersion(root, {
+					WP_ENV_CORE: 'https://wordpress.org/wordpress-7.2-RC2.zip',
+				}),
+				'7.2-RC2'
+			);
+		},
+		{ files: { '.wp-env.json': { core: PIN } } }
+	);
+});
+
 test('a missing or non-exact core is not a pin', async () => {
 	for (const core of [
 		undefined,
@@ -126,6 +151,11 @@ test('a missing or non-exact core is not a pin', async () => {
 		'WordPress/WordPress#trunk',
 		'WordPress/WordPress#7.1-RC1',
 		'https://wordpress.org/latest.zip',
+		'https://wordpress.org/wordpress-7.2-RC3.tar.gz',
+		'http://wordpress.org/wordpress-7.2-RC3.zip',
+		'https://example.com/wordpress-7.2-RC3.zip',
+		'https://wordpress.org/wordpress-7.2-beta1.zip',
+		'https://wordpress.org/nightly-builds/wordpress-latest.zip',
 		'./wordpress',
 	]) {
 		await withFakeRoot(

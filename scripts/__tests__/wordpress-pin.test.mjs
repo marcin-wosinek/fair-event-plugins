@@ -81,7 +81,18 @@ test('compareVersions compares numerically and treats x.y as x.y.0', () => {
 	assert.ok(compareVersions('7.10', '7.9.9') > 0);
 	assert.ok(compareVersions('7.1.5', '7.1.6') < 0);
 	assert.equal(compareVersions('7.1', '7.1.0'), 0);
-	assert.throws(() => compareVersions('7.2-RC1', '7.1'), PinError);
+	assert.throws(() => compareVersions('7.2-beta1', '7.1'), PinError);
+	assert.throws(() => compareVersions('7.2-RC', '7.1'), PinError);
+});
+
+test('compareVersions sorts a release candidate before its release', () => {
+	assert.ok(compareVersions('7.2-RC3', '7.2') < 0);
+	assert.ok(compareVersions('7.2-RC3', '7.2.0') < 0);
+	assert.ok(compareVersions('7.2-RC3', '7.2-RC2') > 0);
+	assert.ok(compareVersions('7.2-RC10', '7.2-RC9') > 0);
+	assert.equal(compareVersions('7.2-RC3', '7.2.0-RC3'), 0);
+	assert.ok(compareVersions('7.2-RC1', '7.1.6') > 0);
+	assert.ok(compareVersions('7.2-RC3', '7.2.1') < 0);
 });
 
 test('parseStableCheck needs exactly one numeric latest release', () => {
@@ -102,13 +113,41 @@ test('parseStableCheck needs exactly one numeric latest release', () => {
 	assert.throws(() => parseStableCheck(null), /JSON object/);
 });
 
-test('pinnedVersion accepts only an exact WordPress/WordPress tag', () => {
+test('pinnedVersion accepts an exact stable tag or official RC archive', () => {
 	assert.equal(pinnedVersion('WordPress/WordPress#7.1.5'), '7.1.5');
-	assert.throws(() => pinnedVersion(null), PinError);
-	assert.throws(() => pinnedVersion('WordPress/WordPress#trunk'), PinError);
-	assert.throws(
-		() => pinnedVersion('https://wordpress.org/latest.zip'),
-		PinError
+	assert.equal(
+		pinnedVersion('https://wordpress.org/wordpress-7.2-RC3.zip'),
+		'7.2-RC3'
+	);
+	for (const core of [
+		null,
+		'WordPress/WordPress#trunk',
+		// RC builds have no Git tag; the archive is the only RC source.
+		'WordPress/WordPress#7.2-RC3',
+		'https://wordpress.org/latest.zip',
+		'https://wordpress.org/wordpress-7.2-beta1.zip',
+		'https://example.com/wordpress-7.2-RC3.zip',
+		'http://wordpress.org/wordpress-7.2-RC3.zip',
+	]) {
+		assert.throws(() => pinnedVersion(core), PinError, String(core));
+	}
+});
+
+test('decideAction holds an RC pin until its stable release ships', () => {
+	const current = '7.2-RC3';
+	// Older stable releases, including 7.1.x security releases, wait.
+	assert.equal(decideAction({ current, latest: '7.1.5' }), 'none');
+	assert.equal(decideAction({ current, latest: '7.1.6' }), 'none');
+	// The stable handoff, and a later release if 7.2 was missed.
+	assert.equal(decideAction({ current, latest: '7.2' }), 'create');
+	assert.equal(decideAction({ current, latest: '7.2.1' }), 'create');
+	assert.equal(
+		decideAction({
+			current,
+			latest: '7.2',
+			openPrCore: 'WordPress/WordPress#7.2',
+		}),
+		'skip'
 	);
 });
 
@@ -313,5 +352,63 @@ test('.wp-env.json pins an exact WordPress release', async () => {
 	const config = JSON.parse(
 		await readFile(new URL('../../.wp-env.json', import.meta.url), 'utf8')
 	);
-	assert.match(pinnedVersion(config.core), /^\d+\.\d+(\.\d+)?$/);
+	assert.match(pinnedVersion(config.core), /^\d+\.\d+(\.\d+)?(-RC\d+)?$/);
+});
+
+const RC_CONFIG = CONFIG.replace(
+	'WordPress/WordPress#7.1.5',
+	'https://wordpress.org/wordpress-7.2-RC3.zip'
+);
+
+async function withRcConfig(fn) {
+	await withConfig(async (paths) => {
+		await writeFile(paths.configPath, RC_CONFIG);
+		await fn(paths);
+	});
+}
+
+test('run holds an RC pin while the latest stable release is older', async () => {
+	await withRcConfig(async ({ configPath, bodyFile }) => {
+		const out = quiet();
+		const fetch = fakeFetch({
+			[STABLE_CHECK_URL]: () => jsonResponse({ '7.1.5': 'latest' }),
+		});
+		const result = await run(
+			{ write: true, bodyFile, openPrCore: null },
+			{ fetch, configPath, ...out }
+		);
+		assert.equal(result.action, 'none');
+		assert.deepEqual(out.lines, [
+			'current=7.2-RC3',
+			'latest=7.1.5',
+			'action=none',
+		]);
+		assert.match(out.warnings[0], /^::notice::.*holds until stable 7\.2 /);
+		assert.equal(await readFile(configPath, 'utf8'), RC_CONFIG);
+		await assert.rejects(readFile(bodyFile, 'utf8'), { code: 'ENOENT' });
+	});
+});
+
+test('run replaces an RC pin with the stable tag once it ships', async () => {
+	await withRcConfig(async ({ configPath, bodyFile }) => {
+		const out = quiet();
+		const fetch = fakeFetch({
+			[STABLE_CHECK_URL]: () =>
+				jsonResponse({ '7.1.5': 'outdated', 7.2: 'latest' }),
+			[VERSION_HISTORY_URL]: () => jsonResponse(HISTORY),
+		});
+		const result = await run(
+			{ write: true, bodyFile, openPrCore: null },
+			{ fetch, configPath, ...out }
+		);
+		assert.equal(result.action, 'create');
+		assert.equal(
+			await readFile(configPath, 'utf8'),
+			CONFIG.replace('#7.1.5', '#7.2')
+		);
+		assert.match(
+			await readFile(bodyFile, 'utf8'),
+			/from \*\*7\.2-RC3\*\* to \*\*7\.2\*\*/
+		);
+	});
 });

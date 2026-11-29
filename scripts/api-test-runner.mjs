@@ -553,6 +553,17 @@ export async function runTests({
 				'/%postname%/',
 				'--hard',
 			]);
+			// A kept tests database from an older pinned release needs the
+			// core schema upgrade, or wp-admin shows "Database Update
+			// Required" (#2504). A no-op when the database is current.
+			readinessCommands.push([
+				'wp-env',
+				'run',
+				'tests-cli',
+				'wp',
+				'core',
+				'update-db',
+			]);
 		}
 		readinessCommands.push([
 			'wp-env',
@@ -561,6 +572,16 @@ export async function runTests({
 			'wp',
 			'core',
 			'is-installed',
+		]);
+		// Print the release the tests site runs, so every local and CI log
+		// records the exact WordPress version tested (#2504).
+		readinessCommands.push([
+			'wp-env',
+			'run',
+			'tests-cli',
+			'wp',
+			'core',
+			'version',
 		]);
 		const readinessStart = clock();
 		for (const args of readinessCommands) {
