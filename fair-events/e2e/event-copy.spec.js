@@ -1040,7 +1040,8 @@ test( 'copies with Experimental inactive and with legacy tools enabled', async (
 			const advancedPage = await page.request.get(
 				`/wp-admin/admin.php?page=${ slug }&event_date_id=${ sourceDate.id }`
 			);
-			expect( advancedPage.status() ).toBe( 403 );
+			// Unregistered admin page: 404 since WordPress 7.2 (#2504).
+			expect( advancedPage.status() ).toBe( 404 );
 			expect( await advancedPage.text() ).not.toContain(
 				`id="${ slug }-root"`
 			);

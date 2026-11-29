@@ -93,8 +93,10 @@ test.describe('Organizers bundle default', () => {
 		).toBeVisible();
 		expect(await eventsSubmenu(page)).not.toContain('Organizers');
 
+		// WordPress's answer for an unregistered admin page: 404 since
+		// WordPress 7.2, which answered 403 before (#2504).
 		const response = await page.goto(PAGE_URL);
-		expect(response.status()).toBe(403);
+		expect(response.status()).toBe(404);
 	});
 
 	test('enabling it in the Experimental tab adds the Organizers page', async ({
