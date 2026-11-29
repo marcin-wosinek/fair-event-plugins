@@ -12,7 +12,8 @@
  *   - deleting a history record goes through a confirmation dialog that
  *     names the record, blocks every dismissal while pending, sends one
  *     request, keeps the record after a failure for a retry, and reports a
- *     failed refresh separately from the deletion (#1933).
+ *     failed refresh separately from the deletion (#1933);
+ *   - event names are decoded once for display (#2502).
  */
 import '@testing-library/jest-dom';
 import {
@@ -244,6 +245,55 @@ describe( 'standalone Fair Audience', () => {
 		expect(
 			screen.getByRole( 'textbox', { name: 'Subject' } )
 		).toHaveValue( '' );
+	} );
+} );
+
+describe( 'event names', () => {
+	// The label is built from the stored title, which WordPress keeps
+	// HTML-encoded (#2502).
+	const ENCODED_EVENTS = [
+		{
+			id: 31,
+			event_id: 41,
+			display_label:
+				'Minifesti "La&nbsp;Mutable" &#8211; &lt;b&gt;Bold&lt;/b&gt; &amp;amp; more (November 22, 2036)',
+		},
+		EVENTS[ 1 ],
+	];
+	const DECODED_LABEL =
+		'Minifesti "La\u00A0Mutable" \u2013 <b>Bold</b> &amp; more (November 22, 2036)';
+
+	it( 'decodes entities once in the options and the selected label', async () => {
+		mockApi( {
+			events: ENCODED_EVENTS,
+			preview: ( data ) =>
+				data.event_date_id === 31 ? WORKSHOP_RECIPIENTS : [],
+		} );
+		await renderPage();
+
+		const select = screen.getByRole( 'combobox', { name: 'Event' } );
+		// Exact text: a whitespace-normalizing matcher would accept an
+		// ordinary space in place of the non-breaking one.
+		expect(
+			Array.from( select.options, ( option ) => option.textContent )
+		).toEqual( [
+			'Select an event…',
+			DECODED_LABEL,
+			'Concert (January 1, 2036)',
+		] );
+		// HTML-like text stays text.
+		expect( select.querySelector( 'b' ) ).toBeNull();
+
+		selectEvent( 31 );
+		await findText( '2 people will receive this email.' );
+
+		expect( select ).toHaveValue( '31' );
+		expect( select.selectedOptions[ 0 ].textContent ).toBe( DECODED_LABEL );
+		const [ previewCall ] = callsTo(
+			'/fair-audience/v1/custom-mail/preview',
+			'POST'
+		);
+		expect( previewCall.data.event_date_id ).toBe( 31 );
 	} );
 } );
 

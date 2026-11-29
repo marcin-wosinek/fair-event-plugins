@@ -14,6 +14,7 @@ import {
 	Notice,
 	Spinner,
 } from '@wordpress/components';
+import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
 
 /**
  * Internal dependencies
@@ -473,8 +474,10 @@ export default function CustomMail( { onOpenMail, focusMailId = null } = {} ) {
 				: __( 'Select an event…', 'fair-audience' ),
 			value: '',
 		},
+		// The label carries the stored, HTML-encoded title: decode it once
+		// and render it as text (see EVENT_NAME_DISPLAY.md).
 		...eventDates.map( ( ed ) => ( {
-			label: ed.display_label,
+			label: decodeEntityText( ed.display_label ),
 			value: String( ed.id ),
 		} ) ),
 	];
