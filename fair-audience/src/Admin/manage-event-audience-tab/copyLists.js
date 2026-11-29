@@ -20,10 +20,10 @@ export const LABEL_ORDER = { collaborator: 0, signed_up: 1, interested: 2 };
 // to ISO-8601 with a trailing "Z" so it is interpreted as UTC.
 export const parsePaymentExpiresAt = ( iso ) => {
 	if ( ! iso ) {
-		return NaN;
+		return Number.NaN;
 	}
 	const normalized =
-		typeof iso === 'string' && ! /[zZ]|[+-]\d{2}:?\d{2}$/.test( iso )
+		typeof iso === 'string' && ! /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test( iso )
 			? iso.replace( ' ', 'T' ) + 'Z'
 			: iso;
 	return new Date( normalized ).getTime();

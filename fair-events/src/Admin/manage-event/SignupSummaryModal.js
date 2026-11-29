@@ -26,20 +26,17 @@ const SECTION_STYLE = {
 };
 
 /**
- * Write text to the clipboard from the current click.
+ * Write text to the clipboard from the current click. The write starts
+ * before the first await, so it still runs within the user gesture.
  *
  * @param {string} text Text to copy.
  * @return {Promise<void>} Settles once the browser accepted or refused it
  */
-function writeClipboard( text ) {
+async function writeClipboard( text ) {
 	if ( ! window.navigator.clipboard?.writeText ) {
-		return Promise.reject( new Error( 'Clipboard unavailable' ) );
+		throw new Error( 'Clipboard unavailable' );
 	}
-	try {
-		return Promise.resolve( window.navigator.clipboard.writeText( text ) );
-	} catch ( error ) {
-		return Promise.reject( error );
-	}
+	await window.navigator.clipboard.writeText( text );
 }
 
 /**
