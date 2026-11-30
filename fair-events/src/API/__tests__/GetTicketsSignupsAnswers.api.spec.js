@@ -10,6 +10,8 @@
  *   - a signup with no participant_id gets an empty `answers` array.
  *   - a standalone-form submission (non-empty form_id) on the same event
  *     date is excluded from the match.
+ *   - upload answers carry the resolved URL and image flag, and an
+ *     unresolved upload keeps only its stored value (#2510).
  *
  * Skips the fair-form-dependent cases gracefully when fair-form is not
  * active in the test environment (the last two tests run regardless).
@@ -25,6 +27,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import { png } from '../../../../e2e/support/png.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -226,6 +229,100 @@ test.describe( 'GetTicketsController — include_answers', () => {
 			rowB.answers.find( ( a ) => a.question_key === 'diet' )
 				?.answer_value
 		).toBe( 'Vegan' );
+	} );
+
+	test( 'upload answers carry the resolved attachment metadata', async () => {
+		test.skip( ! fairFormActive, 'fair-form not active' );
+
+		const uploaded = [];
+		const upload = async ( name, bytes, type ) => {
+			const res = await api.post( '/wp-json/wp/v2/media', {
+				headers: {
+					...adminHeaders,
+					'Content-Type': type,
+					'Content-Disposition': `attachment; filename="${ name }"`,
+				},
+				data: bytes,
+			} );
+			const body = await res.json();
+			expect( res.status(), JSON.stringify( body ) ).toBe( 201 );
+			uploaded.push( body.id );
+			return { id: body.id, url: body.source_url };
+		};
+		const uploadQuestion = ( key, value, order ) => ( {
+			question_key: key,
+			question_text: `Upload ${ key }?`,
+			question_type: 'file_upload',
+			answer_value: value,
+			display_order: order,
+		} );
+
+		try {
+			const stamp = Date.now();
+			const image = await upload(
+				`signup-${ stamp }.png`,
+				png( 4, 4 ),
+				'image/png'
+			);
+			const text = await upload(
+				`signup-${ stamp }.txt`,
+				Buffer.from( 'notes' ),
+				'text/plain'
+			);
+
+			const email = uniqueEmail( 'uploads' );
+			const signup = await anonymousPost(
+				'/wp-json/fair-events/v1/get-tickets',
+				{
+					event_date_id: eventDateId,
+					name: 'Uploads Tester',
+					email,
+					quantity: 1,
+					questionnaire_answers: [
+						uploadQuestion( 'photo', String( image.id ), 0 ),
+						uploadQuestion( 'notes', String( text.id ), 1 ),
+						uploadQuestion( 'missing', '999999999', 2 ),
+					],
+				}
+			);
+			expect( signup.ok ).toBeTruthy();
+
+			const res = await getSignups( { include_answers: 'true' } );
+			expect( res.ok() ).toBeTruthy();
+			const row = ( await res.json() ).find( ( s ) => s.email === email );
+			expect( row ).toBeTruthy();
+			expect( row.answers ).toEqual( [
+				{
+					question_key: 'photo',
+					question_text: 'Upload photo?',
+					question_type: 'file_upload',
+					answer_value: String( image.id ),
+					file_url: image.url,
+					is_image: true,
+				},
+				{
+					question_key: 'notes',
+					question_text: 'Upload notes?',
+					question_type: 'file_upload',
+					answer_value: String( text.id ),
+					file_url: text.url,
+					is_image: false,
+				},
+				{
+					question_key: 'missing',
+					question_text: 'Upload missing?',
+					question_type: 'file_upload',
+					answer_value: '999999999',
+				},
+			] );
+		} finally {
+			for ( const id of uploaded ) {
+				await api.delete( `/wp-json/wp/v2/media/${ id }`, {
+					headers: adminHeaders,
+					params: { force: true },
+				} );
+			}
+		}
 	} );
 
 	test( 'a signup with no participant_id gets an empty answers array', async () => {

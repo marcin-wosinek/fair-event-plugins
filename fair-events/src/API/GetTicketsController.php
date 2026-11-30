@@ -3008,8 +3008,10 @@ class GetTicketsController extends WP_REST_Controller {
 
 	/**
 	 * Format one Fair Form answer for the signup export response, matching
-	 * QuestionnaireResponsesController's shape (question_key, question_text,
-	 * question_type, answer_value, plus file_url/is_image for file_upload).
+	 * FairForm\Services\TicketAnswers::format_answer() (question_key,
+	 * question_text, question_type, answer_value, plus file_url/is_image for
+	 * file_upload). Only the fallback for Fair Form releases without
+	 * TicketAnswers uses it, so it cannot delegate to that formatter.
 	 *
 	 * @param \FairForm\Models\QuestionnaireAnswer $answer Answer model.
 	 * @return array
