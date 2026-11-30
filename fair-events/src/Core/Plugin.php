@@ -142,6 +142,7 @@ class Plugin {
 		// Records blocked checkout attempts, including WordPress's own
 		// rejection of a checkout's nonce before the handler runs (#2583).
 		\FairEvents\Services\CheckoutDiagnostics::init();
+		\FairEvents\Services\TicketRefunds::init();
 	}
 
 	/**
@@ -186,6 +187,15 @@ class Plugin {
 		// depend on these; they belong to `core`.
 		new \FairEvents\API\DateOptionsEndpoint();
 		new \FairEvents\API\UserGroupOptionsEndpoint();
+
+		// Ticket refunds controller (#2469).
+		add_action(
+			'rest_api_init',
+			function () {
+				$controller = new \FairEvents\API\TicketRefundsController();
+				$controller->register_routes();
+			}
+		);
 
 		// Event Dates controller.
 		add_action(

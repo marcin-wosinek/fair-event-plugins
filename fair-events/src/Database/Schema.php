@@ -17,7 +17,7 @@ class Schema {
 	/**
 	 * Database version
 	 */
-	const DB_VERSION = '3.61.0';
+	const DB_VERSION = '3.62.0';
 
 	/**
 	 * Get the SQL for creating the fair_event_dates table
@@ -768,6 +768,61 @@ class Schema {
 			KEY idx_state_next_attempt (state, next_attempt_at),
 			KEY idx_state_updated (state, updated_at),
 			KEY idx_signup_id (signup_id)
+		) ENGINE=InnoDB {$charset_collate};";
+	}
+
+	/**
+	 * Get the SQL for creating the fair_events_ticket_refunds table
+	 *
+	 * One row per refund an organizer requested for one ticket (#2469). The
+	 * row is written before the payment provider is contacted, with a stable
+	 * operation_id that the provider stores with the refund, so an attempt
+	 * whose answer was lost is found again instead of being sent twice.
+	 *
+	 * status is `requested` (written, request not answered yet), `uncertain`
+	 * (the request may have reached the provider), `pending` (the provider
+	 * accepted it; provider_status says how far it got), `refunded`,
+	 * `failed`, `canceled` or `not_created` (the provider refused it). The
+	 * first three hold the ticket's admission. active_ticket_id equals
+	 * ticket_id while a refund holds or completed the ticket and is NULL
+	 * otherwise: its unique key allows one such refund per ticket.
+	 * applied_at records when a completed refund invalidated the ticket and
+	 * released its places, which happens once. Amounts are in the original
+	 * payment's currency; times are UTC.
+	 *
+	 * @return string SQL statement for creating the table.
+	 */
+	public static function get_ticket_refunds_table_sql() {
+		global $wpdb;
+
+		$table_name      = $wpdb->prefix . 'fair_events_ticket_refunds';
+		$charset_collate = $wpdb->get_charset_collate();
+
+		return "CREATE TABLE {$table_name} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			operation_id CHAR(36) NOT NULL,
+			ticket_id BIGINT UNSIGNED NOT NULL,
+			active_ticket_id BIGINT UNSIGNED DEFAULT NULL,
+			signup_id BIGINT UNSIGNED NOT NULL,
+			transaction_id BIGINT UNSIGNED NOT NULL,
+			amount DECIMAL(10,2) NOT NULL,
+			currency CHAR(3) NOT NULL,
+			status VARCHAR(20) NOT NULL,
+			provider_refund_id VARCHAR(64) DEFAULT NULL,
+			provider_status VARCHAR(20) DEFAULT NULL,
+			error_code VARCHAR(64) NOT NULL DEFAULT '',
+			requested_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			completed_at DATETIME DEFAULT NULL,
+			applied_at DATETIME DEFAULT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY idx_operation_id (operation_id),
+			UNIQUE KEY idx_active_ticket_id (active_ticket_id),
+			KEY idx_ticket_id (ticket_id),
+			KEY idx_signup_id (signup_id),
+			KEY idx_transaction_id (transaction_id),
+			KEY idx_status_updated (status, updated_at)
 		) ENGINE=InnoDB {$charset_collate};";
 	}
 

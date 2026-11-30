@@ -2581,6 +2581,7 @@ class GetTicketsController extends WP_REST_Controller {
 		// (PAYMENT_HISTORY_MIGRATION.md §8.15). transaction_id keeps meaning
 		// the latest attempt.
 		$payment_history = \FairEvents\Services\PurchasePaymentHistory::for_signups( wp_list_pluck( $signups, 'id' ) );
+		$ticket_refunds  = \FairEvents\Services\TicketRefunds::for_signups( wp_list_pluck( $signups, 'id' ) );
 		$site_currency   = \FairEventsShared\Money::site_currency();
 
 		foreach ( $signups as $signup ) {
@@ -2670,8 +2671,15 @@ class GetTicketsController extends WP_REST_Controller {
 			);
 			// Each ticket's own type is authoritative: an administrator may
 			// have given one ticket of the purchase another type.
+			// Each ticket's latest refund, which says whether a refund holds
+			// its admission or completed (#2469).
+			$signup_refunds = $ticket_refunds[ (int) $signup->id ] ?? array();
+			$latest_refunds = array();
+			foreach ( $signup_refunds as $refund ) {
+				$latest_refunds[ $refund['ticket_id'] ] = $refund;
+			}
 			$signup->tickets = array_map(
-				function ( $ticket ) use ( $ticket_type_names, $ticket_activities, $signup, &$people ) {
+				function ( $ticket ) use ( $ticket_type_names, $ticket_activities, $signup, &$people, $latest_refunds ) {
 					$activity_ids           = array();
 					$confirmed_activity_ids = array();
 					foreach ( $ticket_activities[ (int) $ticket->id ] ?? array() as $row ) {
@@ -2700,6 +2708,7 @@ class GetTicketsController extends WP_REST_Controller {
 						'purchaser'              => $purchaser,
 						'holder'                 => $holder,
 						'holder_is_purchaser'    => $holder === $purchaser,
+						'refund'                 => $latest_refunds[ (int) $ticket->id ] ?? null,
 					);
 				},
 				$signup_tickets
@@ -2709,7 +2718,7 @@ class GetTicketsController extends WP_REST_Controller {
 			// consents to now, which the historical mailing_opt_in cannot tell.
 			$signup->newsletter_consent = $this->resolve_newsletter_consent( $signup->participant_id ?? null, $consents );
 			$signup->is_test_payment    = $this->resolve_test_payment( $signup->transaction_id ?? null, $test_payments );
-			$signup->payment_history    = $this->format_payment_history( $signup, $payment_history, $site_currency );
+			$signup->payment_history    = $this->format_payment_history( $signup, $payment_history, $site_currency, $signup_refunds );
 		}
 
 		if ( $request->get_param( 'include_answers' ) ) {
@@ -2819,12 +2828,18 @@ class GetTicketsController extends WP_REST_Controller {
 	 * A purchase's payment history for the list: every linked attempt,
 	 * oldest first, which one is the latest, and what the purchase has paid.
 	 *
+	 * Refunds of the purchase's tickets are listed apart from the payments,
+	 * each naming its ticket and original payment (#2469); `paid_amount`
+	 * stays what was paid, and `refunded_amount` is what completed refunds
+	 * returned in the site currency.
+	 *
 	 * @param object $signup   Purchase row.
 	 * @param array  $history  Result of PurchasePaymentHistory::for_signups().
 	 * @param string $currency Site currency.
-	 * @return array{payment_information: string, currency: string, paid_amount: float|null, payments: array[]}
+	 * @param array  $refunds  The purchase's refunds (TicketRefunds::format()).
+	 * @return array{payment_information: string, currency: string, paid_amount: float|null, refunded_amount: float, payments: array[], refunds: array[]}
 	 */
-	private function format_payment_history( $signup, array $history, $currency ) {
+	private function format_payment_history( $signup, array $history, $currency, array $refunds = array() ) {
 		$latest   = (int) ( $signup->transaction_id ?? 0 );
 		$payments = array_map(
 			static function ( $payment ) use ( $latest ) {
@@ -2839,7 +2854,16 @@ class GetTicketsController extends WP_REST_Controller {
 			'payment_information' => $history['payment_information'],
 			'currency'            => $currency,
 			'paid_amount'         => $readable ? \FairEvents\Services\PurchasePaymentHistory::paid_amount( $payments, $currency ) : null,
+			'refunded_amount'     => array_sum(
+				array_map(
+					static function ( $refund ) use ( $currency ) {
+						return 'refunded' === $refund['status'] && strtoupper( (string) $currency ) === $refund['currency'] ? (int) round( 100 * $refund['amount'] ) : 0;
+					},
+					$refunds
+				)
+			) / 100,
 			'payments'            => $payments,
+			'refunds'             => $refunds,
 		);
 	}
 
@@ -3076,6 +3100,15 @@ class GetTicketsController extends WP_REST_Controller {
 				'rest_signup_not_found',
 				__( 'Signup not found.', 'fair-events' ),
 				array( 'status' => 404 )
+			);
+		}
+
+		// A refund in progress still needs its ticket to apply its outcome.
+		if ( \FairEvents\Services\TicketRefunds::purchase_has_refund_in_progress( $id ) ) {
+			return new WP_Error(
+				'refund_in_progress',
+				__( 'A ticket of this registration has a refund in progress. Wait for its outcome before deleting the registration.', 'fair-events' ),
+				array( 'status' => 409 )
 			);
 		}
 

@@ -44,6 +44,7 @@ class SignupHookBridge {
 	 * @return void
 	 */
 	public static function init() {
+		add_action( 'fair_events_ticket_refunded', array( static::class, 'handle_ticket_refunded' ), 10, 1 );
 		add_filter( 'fair_events_signup_viewer_context', array( static::class, 'enrich_render_context' ), 10, 1 );
 		add_action( 'fair_events_signup_render_existing_signup', array( static::class, 'render_existing_signup' ), 10, 1 );
 		add_action( 'fair_events_signup_render_before_form', array( static::class, 'render_signed_up_card' ), 10, 1 );
@@ -1366,6 +1367,16 @@ class SignupHookBridge {
 
 		self::complete_confirmation( $signup, $transaction, $event_participant, $option_ids, $event_participant_repository );
 		( new TicketOperations( $event_participant_repository ) )->follow_signup_confirmation( $signup );
+	}
+
+	/**
+	 * A ticket Fair Events refunded stops admitting its purchaser (#2469).
+	 *
+	 * @param object $ticket Ticket row, now refunded.
+	 * @return void
+	 */
+	public static function handle_ticket_refunded( $ticket ) {
+		( new TicketOperations( new EventParticipantRepository() ) )->follow_ticket_refund( $ticket );
 	}
 
 	/**

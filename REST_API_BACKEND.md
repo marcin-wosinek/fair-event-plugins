@@ -1012,6 +1012,15 @@ sub-route) expose:
     source date still backs it; a relationship already on the target date is
     kept and the source one removed rather than duplicated.
 
+-   **`fair_events_ticket_refunded` action** — `TicketRefunds` fires it once,
+    after Mollie reported an organizer's refund of one ticket as completed
+    and the ticket was marked `refunded` (`$ticket, $refund`: the updated
+    `fair_events_tickets` row and its `fair_events_ticket_refunds` row,
+    #2469). The ticket no longer admits anyone and its places are released;
+    the purchase's other tickets are unchanged. fair-audience reconciles the
+    purchaser's relationship with the tickets they still hold, as for a
+    cancelled ticket.
+
 **`accepted_args` contract.** Register each hook with `accepted_args` matching
 what the call site above actually passes — not the callback's own parameter
 count, and never a value the callback can't accept. A callback that requires
@@ -1044,6 +1053,7 @@ unified-signup submission fatal'd):
 | `fair_events_tickets_deleting`         | 1           | `add_action( ..., 10, 1 )`                 |
 | `fair_events_signup_moved`             | 2           | `add_action( ..., 10, 2 )`                 |
 | `fair_events_signup_ticket_type_changed` | 2         | `add_action( ..., 10, 1 )` or `2`          |
+| `fair_events_ticket_refunded`          | 2           | `add_action( ..., 10, 1 )`                 |
 
 A registered `accepted_args` may be lower than "args passed" — the callback
 just won't receive the trailing ones — but never lower than the callback's own
