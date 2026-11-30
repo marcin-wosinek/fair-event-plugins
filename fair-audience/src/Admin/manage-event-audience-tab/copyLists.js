@@ -297,7 +297,8 @@ export function buildActivitySummary( participants, ticketOptions ) {
 }
 
 /**
- * Each signed-up participant with their ticket type and activities.
+ * Each signed-up participant with their ticket type and activities, and their
+ * ticket count when they hold two or more tickets.
  *
  * @param {Array} participants  Participants shown.
  * @param {Array} ticketOptions Activities of the date, in order.
@@ -312,7 +313,25 @@ export function buildCopyByParticipant( participants, ticketOptions ) {
 			)
 		)
 		.map( ( p ) => {
-			const lines = [ `*${ nameOf( p ) }*` ];
+			// Tickets shown for the participant across all activities; a
+			// search can narrow them. Participant-level activities are not
+			// tickets, and a single ticket needs no count.
+			const tickets = ( p.tickets || [] ).length;
+			const heading =
+				tickets >= 2
+					? sprintf(
+							/* translators: 1: participant name, 2: number of tickets */
+							_n(
+								'*%1$s* (%2$d ticket)',
+								'*%1$s* (%2$d tickets)',
+								tickets,
+								'fair-audience'
+							),
+							nameOf( p ),
+							tickets
+						)
+					: `*${ nameOf( p ) }*`;
+			const lines = [ heading ];
 			if ( p.ticket_type_name ) {
 				lines.push( p.ticket_type_name );
 			}

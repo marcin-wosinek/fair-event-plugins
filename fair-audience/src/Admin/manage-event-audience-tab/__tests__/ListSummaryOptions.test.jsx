@@ -69,7 +69,10 @@ const participant = ( id, name, label, tickets, extra = {} ) => {
 
 const PARTICIPANTS = [
 	participant( 1, 'Zoe Zed', 'signed_up', [ ticket( [ YOGA ] ) ] ),
-	participant( 2, 'Amy Ash', 'signed_up', [ ticket( [ YOGA, DANCE ] ) ] ),
+	participant( 2, 'Amy Ash', 'signed_up', [
+		ticket( [ YOGA, DANCE ] ),
+		ticket( [ YOGA ] ),
+	] ),
 	participant( 3, 'Cal Crew', 'collaborator', [] ),
 	participant( 4, 'Ivy Int', 'interested', [] ),
 	// A hold still running occupies a seat for the activity counts.
@@ -153,6 +156,8 @@ describe( 'ListSummaryOptions', () => {
 		expect( expected.Activity ).toContain(
 			'*Full Dance Workshop* (2 tickets)'
 		);
+		expect( expected.Participant ).toContain( '*Amy Ash* (2 tickets)\n' );
+		expect( expected.Participant ).toContain( '*Zoe Zed*\n' );
 
 		const { copy } = await renderOptions();
 

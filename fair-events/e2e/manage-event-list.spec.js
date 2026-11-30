@@ -861,16 +861,27 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 		return { date, tickets };
 	}
 
-	async function register( eventDate, tickets, name, activityNames = [] ) {
+	async function register(
+		eventDate,
+		tickets,
+		name,
+		activityNames = [],
+		quantity = 1
+	) {
 		await buyAsVisitor( {
 			event_date_id: eventDate,
 			name,
 			email: `${ name.replace( /\W+/g, '-' ).toLowerCase() }@example.test`,
 			ticket_type_id: tickets.ticket_types[ 0 ].id,
-			quantity: 1,
-			ticket_option_ids: tickets.options
-				.filter( ( option ) => activityNames.includes( option.name ) )
-				.map( ( option ) => option.id ),
+			quantity,
+			// Each ticket chooses the same activities.
+			ticket_activities: Array.from( { length: quantity }, () =>
+				tickets.options
+					.filter( ( option ) =>
+						activityNames.includes( option.name )
+					)
+					.map( ( option ) => option.id )
+			),
 		} );
 	}
 
@@ -961,10 +972,15 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 		seriesMasterId = series.date.id;
 		occurrenceId = series.date.generated_occurrences?.[ 0 ]?.id;
 		expect( occurrenceId ).toBeTruthy();
-		// The master's roster differs from its occurrence's.
-		await register( series.date.id, series.tickets, people.master, [
-			'Popup Yoga',
-		] );
+		// The master's roster differs from its occurrence's. Two tickets
+		// show a ticket count in the Participant list.
+		await register(
+			series.date.id,
+			series.tickets,
+			people.master,
+			[ 'Popup Yoga' ],
+			2
+		);
 		await register( occurrenceId, series.tickets, people.ann, [
 			'Popup Yoga',
 			'Popup Dance',
@@ -1080,6 +1096,9 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 			);
 		}
 		expect( expected.Activity ).toContain( people.master );
+		expect( expected.Participant ).toContain(
+			`*${ people.master }* (2 tickets)\n`
+		);
 
 		const { dialog, lists } = await openPopup( seriesMasterId );
 		for ( const { label, copied } of LISTS ) {
@@ -1092,6 +1111,27 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 			).toHaveText( copied );
 			expect( await readClipboard(), label ).toBe( expected[ label ] );
 		}
+	} );
+
+	test( 'counts only the tickets an Audience search shows', async () => {
+		const [ row ] = await apiFetch( page, {
+			path: `/fair-events/v1/get-tickets?event_date=${ seriesMasterId }`,
+		} );
+		expect( row.tickets ).toHaveLength( 2 );
+
+		const toolbar = await audienceToolbar( seriesMasterId );
+		await page
+			.getByRole( 'textbox', { name: 'Search' } )
+			.fill( row.tickets[ 1 ].reference );
+		await listButton( toolbar, 'Participant' ).click();
+		await expect(
+			page
+				.getByText( 'Copied list by participant', { exact: true } )
+				.first()
+		).toBeVisible();
+		const copied = await readClipboard();
+		expect( copied ).toContain( `*${ people.master }*\n` );
+		expect( copied ).not.toContain( 'tickets)' );
 	} );
 
 	test( 'follows the Audience availability rules', async () => {
