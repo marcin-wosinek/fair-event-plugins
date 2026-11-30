@@ -11,6 +11,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import { png } from '../../../../e2e/support/png.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -353,5 +354,166 @@ test.describe( 'QuestionnaireResponsesController — source form and page (#1324
 			`/wp-json/fair-form/v1/questionnaire-responses/${ submissionIds[ 0 ] }`
 		);
 		expect( res.status() ).toBe( 401 );
+	} );
+} );
+
+test.describe( 'QuestionnaireResponsesController — answer formatting (#2510)', () => {
+	test.describe.configure( { mode: 'serial' } );
+
+	let api;
+	const run = `${ Date.now() }-${ Math.floor( Math.random() * 1e6 ) }`;
+	const postId = Number( String( Date.now() ).slice( -9 ) ) + 7;
+	const formId = `api-spec-uploads-${ run }`;
+	const attachments = {};
+	let submissionId;
+
+	async function upload( name, bytes, type ) {
+		const res = await api.post( '/wp-json/wp/v2/media', {
+			headers: {
+				...adminHeaders,
+				'Content-Type': type,
+				'Content-Disposition': `attachment; filename="${ name }"`,
+			},
+			data: bytes,
+		} );
+		const body = await res.json();
+		expect( res.status(), JSON.stringify( body ) ).toBe( 201 );
+		return { id: body.id, url: body.source_url };
+	}
+
+	const uploadAnswer = ( key, value, order ) => ( {
+		question_key: key,
+		question_text: `Upload ${ key }?`,
+		question_type: 'file_upload',
+		answer_value: value,
+		display_order: order,
+	} );
+
+	function expectFormatted( answers ) {
+		expect( answers ).toEqual( [
+			{
+				question_key: 'email',
+				question_text: 'Email?',
+				question_type: 'email',
+				answer_value: `uploads-${ run }@example.test`,
+			},
+			{
+				question_key: 'photo',
+				question_text: 'Upload photo?',
+				question_type: 'file_upload',
+				answer_value: String( attachments.image.id ),
+				file_url: attachments.image.url,
+				is_image: true,
+			},
+			{
+				question_key: 'notes',
+				question_text: 'Upload notes?',
+				question_type: 'file_upload',
+				answer_value: String( attachments.text.id ),
+				file_url: attachments.text.url,
+				is_image: false,
+			},
+			{
+				question_key: 'missing',
+				question_text: 'Upload missing?',
+				question_type: 'file_upload',
+				answer_value: '999999999',
+			},
+		] );
+	}
+
+	test.beforeAll( async () => {
+		api = await request.newContext( { baseURL: BASE_URL } );
+		attachments.image = await upload(
+			`answer-${ run }.png`,
+			png( 4, 4 ),
+			'image/png'
+		);
+		attachments.text = await upload(
+			`answer-${ run }.txt`,
+			Buffer.from( 'notes' ),
+			'text/plain'
+		);
+
+		// Without file parts, the submit route stores the given values as is.
+		const res = await api.post( '/wp-json/fair-form/v1/fair-form-submit', {
+			data: {
+				post_id: postId,
+				form_id: formId,
+				questionnaire_answers: [
+					{
+						question_key: 'email',
+						question_text: 'Email?',
+						question_type: 'email',
+						answer_value: `uploads-${ run }@example.test`,
+						display_order: 0,
+					},
+					uploadAnswer( 'photo', String( attachments.image.id ), 1 ),
+					uploadAnswer( 'notes', String( attachments.text.id ), 2 ),
+					uploadAnswer( 'missing', '999999999', 3 ),
+				],
+			},
+		} );
+		expect( res.ok(), await res.text() ).toBeTruthy();
+	} );
+
+	test.afterAll( async () => {
+		if ( submissionId ) {
+			await api.delete(
+				`/wp-json/fair-form/v1/questionnaire-responses/${ submissionId }`,
+				{ headers: adminHeaders }
+			);
+		}
+		for ( const { id } of Object.values( attachments ) ) {
+			await api.delete( `/wp-json/wp/v2/media/${ id }`, {
+				headers: adminHeaders,
+				params: { force: true },
+			} );
+		}
+		await api.dispose();
+	} );
+
+	test( 'the list returns base fields, raw values and resolved upload metadata', async () => {
+		const res = await api.get(
+			'/wp-json/fair-form/v1/questionnaire-responses',
+			{ headers: adminHeaders, params: { form_id: formId } }
+		);
+		expect( res.status() ).toBe( 200 );
+		const submissions = await res.json();
+		expect( submissions ).toHaveLength( 1 );
+		submissionId = submissions[ 0 ].id;
+		expectFormatted( submissions[ 0 ].answers );
+	} );
+
+	test( 'the detail returns the same answers', async () => {
+		const res = await api.get(
+			`/wp-json/fair-form/v1/questionnaire-responses/${ submissionId }`,
+			{ headers: adminHeaders }
+		);
+		expect( res.status() ).toBe( 200 );
+		expectFormatted( ( await res.json() ).answers );
+	} );
+
+	test( 'anonymous reads stay rejected and a missing submission is a 404', async () => {
+		const anon = await request.newContext( { baseURL: BASE_URL } );
+		try {
+			const list = await anon.get(
+				'/wp-json/fair-form/v1/questionnaire-responses',
+				{ params: { form_id: formId } }
+			);
+			expect( list.status() ).toBe( 401 );
+			const detail = await anon.get(
+				`/wp-json/fair-form/v1/questionnaire-responses/${ submissionId }`
+			);
+			expect( detail.status() ).toBe( 401 );
+		} finally {
+			await anon.dispose();
+		}
+
+		const missing = await api.get(
+			'/wp-json/fair-form/v1/questionnaire-responses/999999999',
+			{ headers: adminHeaders }
+		);
+		expect( missing.status() ).toBe( 404 );
 	} );
 } );

@@ -947,8 +947,8 @@ class EventParticipantsController extends WP_REST_Controller {
 	 * on an event date that are not attached to a ticket. Answers come from
 	 * "Event Signup" questionnaire submissions (created by the Event Signup
 	 * blocks); those collected for a ticket are shown with the ticket
-	 * instead (see get_ticket_answers()). File-upload answers gain a
-	 * resolved URL, mirroring QuestionnaireResponsesController.
+	 * instead (see get_ticket_answers()). Answers are shaped by
+	 * format_signup_answer().
 	 *
 	 * @param int $event_date_id Event date ID.
 	 * @return array Map of participant_id => array{answers: array, needs_review: bool}.
@@ -1012,12 +1012,17 @@ class EventParticipantsController extends WP_REST_Controller {
 
 	/**
 	 * Shape one Fair Form answer for a response. File-upload answers gain a
-	 * resolved URL.
+	 * resolved URL. Uses Fair Form's own formatter when available; the local
+	 * copy keeps the same shape for Fair Form releases without it.
 	 *
 	 * @param \FairForm\Models\QuestionnaireAnswer $answer Answer model.
 	 * @return array
 	 */
 	private function format_signup_answer( $answer ) {
+		if ( is_callable( array( '\FairForm\Services\TicketAnswers', 'format_answer' ) ) ) {
+			return \FairForm\Services\TicketAnswers::format_answer( $answer );
+		}
+
 		$answer_item = array(
 			'question_key'  => $answer->question_key,
 			'question_text' => $answer->question_text,

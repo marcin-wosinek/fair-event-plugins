@@ -314,6 +314,42 @@ describe( 'SignupExportModal — Fair Form answers (#1568, #1708)', () => {
 		] );
 	} );
 
+	it( 'exports the stored value of upload answers, resolved or not (#2510)', async () => {
+		const upload = ( value, extra = {} ) => ( {
+			question_key: 'photo',
+			question_text: 'Photo',
+			question_type: 'file_upload',
+			answer_value: value,
+			...extra,
+		} );
+		apiFetch.mockResolvedValue(
+			answersResponse( {
+				201: {
+					answers: [
+						upload( '42', {
+							file_url: 'https://example.com/photo.png',
+							is_image: true,
+						} ),
+					],
+				},
+				202: { answers: [ upload( '999' ) ] },
+			} )
+		);
+		const writeText = mockClipboard();
+		renderModal();
+
+		await copyCsvWithAnswers( [ 'Ticket', 'Photo' ] );
+
+		await waitFor( () => expect( writeText ).toHaveBeenCalled() );
+		expect( writeText.mock.calls[ 0 ][ 0 ].split( '\r\n' ) ).toEqual( [
+			'Ticket,Photo',
+			'Ticket 1 (REF00101),',
+			'Ticket 1 (REF00201),42',
+			'Ticket 2 (REF00202),999',
+			'Ticket 3 (REF00203),',
+		] );
+	} );
+
 	it( 'puts answers kept with no ticket on the first ticket only, flagged for review', async () => {
 		apiFetch.mockResolvedValue(
 			answersResponse( {}, { 2: diet( 'Pescatarian' ) } )

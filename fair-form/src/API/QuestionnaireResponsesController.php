@@ -9,6 +9,7 @@ namespace FairForm\API;
 
 use FairForm\Database\QuestionnaireSubmissionRepository;
 use FairForm\Database\QuestionnaireAnswerRepository;
+use FairForm\Services\TicketAnswers;
 use WP_REST_Controller;
 use WP_REST_Server;
 use WP_REST_Request;
@@ -231,27 +232,7 @@ class QuestionnaireResponsesController extends WP_REST_Controller {
 			$participant = $participant_repo ? $participant_repo->get_by_id( $submission->participant_id ) : null;
 			$answers     = $answer_repo->get_by_submission( $submission->id );
 
-			$answers_data = array();
-			foreach ( $answers as $answer ) {
-				$answer_item = array(
-					'question_key'  => $answer->question_key,
-					'question_text' => $answer->question_text,
-					'question_type' => $answer->question_type,
-					'answer_value'  => $answer->answer_value,
-				);
-
-				if ( 'file_upload' === $answer->question_type && is_numeric( $answer->answer_value ) ) {
-					$attachment_id  = (int) $answer->answer_value;
-					$attachment_url = wp_get_attachment_url( $attachment_id );
-					if ( $attachment_url ) {
-						$answer_item['file_url'] = $attachment_url;
-						$mime                    = get_post_mime_type( $attachment_id );
-						$answer_item['is_image'] = $mime && 0 === strpos( $mime, 'image/' );
-					}
-				}
-
-				$answers_data[] = $answer_item;
-			}
+			$answers_data = array_map( array( TicketAnswers::class, 'format_answer' ), $answers );
 
 			$participant_name    = '';
 			$participant_email   = '';
@@ -454,28 +435,7 @@ class QuestionnaireResponsesController extends WP_REST_Controller {
 		$participant = $participant_repo ? $participant_repo->get_by_id( $submission->participant_id ) : null;
 		$answers     = $answer_repo->get_by_submission( $submission->id );
 
-		$answers_data = array();
-		foreach ( $answers as $answer ) {
-			$answer_item = array(
-				'question_key'  => $answer->question_key,
-				'question_text' => $answer->question_text,
-				'question_type' => $answer->question_type,
-				'answer_value'  => $answer->answer_value,
-			);
-
-			// For file uploads, include the attachment URL.
-			if ( 'file_upload' === $answer->question_type && is_numeric( $answer->answer_value ) ) {
-				$attachment_id  = (int) $answer->answer_value;
-				$attachment_url = wp_get_attachment_url( $attachment_id );
-				if ( $attachment_url ) {
-					$answer_item['file_url'] = $attachment_url;
-					$mime                    = get_post_mime_type( $attachment_id );
-					$answer_item['is_image'] = $mime && 0 === strpos( $mime, 'image/' );
-				}
-			}
-
-			$answers_data[] = $answer_item;
-		}
+		$answers_data = array_map( array( TicketAnswers::class, 'format_answer' ), $answers );
 
 		$participant_name  = '';
 		$participant_email = '';
