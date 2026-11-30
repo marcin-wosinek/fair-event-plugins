@@ -285,9 +285,55 @@ describe( 'public marketing assets', () => {
 			fireEvent.click( copyButton );
 		} );
 		const guidance = await screen.findByText(
-			/Select the text above, from its first word to its last/
+			/Select the text below, from its first word to its last/
 		);
 		expect( guidance ).toHaveClass( 'is-error' );
+	} );
+
+	it( 'puts the actions and copy feedback above the image and text', async () => {
+		setClipboard( jest.fn().mockResolvedValue() );
+		apiFetch.mockResolvedValue(
+			occurrence( [
+				asset( {
+					members: [ ANA ],
+					image: {
+						url: 'http://localhost/wp-content/uploads/poster.png',
+						mime_type: 'image/png',
+						alt: 'Poster with dates',
+					},
+				} ),
+			] )
+		);
+		render( <App view="occurrence" eventDateId={ 7 } /> );
+		const copyButton = await screen.findByRole( 'button', {
+			name: 'Copy text',
+		} );
+		await act( async () => {
+			fireEvent.click( copyButton );
+		} );
+		const status = await screen.findByText( 'Text copied.' );
+
+		const card = screen.getByRole( 'article', {
+			name: 'Instagram post',
+		} );
+		const order = [
+			screen.getByRole( 'heading', { name: 'Instagram post' } ),
+			screen.getByText( 'With Ana Ruiz' ),
+			copyButton,
+			screen.getByRole( 'link', { name: 'Download image' } ),
+			status,
+			screen.getByRole( 'img', { name: 'Poster with dates' } ),
+			card.querySelector( '.fair-marketing-assets__text' ),
+		];
+		order.reduce( ( previous, element ) => {
+			expect( card ).toContainElement( element );
+			expect(
+				// eslint-disable-next-line no-bitwise
+				previous.compareDocumentPosition( element ) &
+					window.Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
+			return element;
+		} );
 	} );
 
 	it( 'downloads images, opens cross-origin ones and flags missing ones', async () => {

@@ -203,11 +203,11 @@
 	text-decoration: underline;
 }
 
+/* Actions sit above the preview; copy feedback follows them directly. */
 .fair-marketing-assets__actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.5rem;
-	margin-top: auto;
 }
 
 .fair-marketing-assets__button {
@@ -231,7 +231,13 @@
 }
 
 .fair-marketing-assets__status {
+	margin-bottom: 0;
 	font-weight: 600;
+}
+
+/* The live region stays rendered; it takes space only with a message. */
+.fair-marketing-assets__status:not(:empty) {
+	margin-top: 0.5rem;
 }
 
 .fair-marketing-assets__status.is-error {

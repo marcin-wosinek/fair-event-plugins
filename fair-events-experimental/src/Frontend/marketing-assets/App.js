@@ -484,6 +484,76 @@ function AssetCard( { asset, copied, onCopied } ) {
 				</p>
 			) }
 
+			{ /* Actions and copy feedback precede the preview and text. */ }
+			{ ( hasText || saving ) && (
+				<div className="fair-marketing-assets__toolbar">
+					<div className="fair-marketing-assets__actions">
+						{ hasText && (
+							<button
+								type="button"
+								className="fair-marketing-assets__button wp-element-button"
+								onClick={ copy }
+							>
+								{ __(
+									'Copy text',
+									'fair-events-experimental'
+								) }
+							</button>
+						) }
+						{ saving &&
+							( saving.download ? (
+								<a
+									className="fair-marketing-assets__button wp-element-button"
+									href={ asset.image.url }
+									download={ saving.filename || true }
+								>
+									{ __(
+										'Download image',
+										'fair-events-experimental'
+									) }
+								</a>
+							) : (
+								<a
+									className="fair-marketing-assets__button wp-element-button"
+									href={ asset.image.url }
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									{ __(
+										'Open image',
+										'fair-events-experimental'
+									) }
+								</a>
+							) ) }
+					</div>
+					{ hasText && (
+						<p
+							className={ `fair-marketing-assets__status${
+								copied.startsWith( 'failed' ) ? ' is-error' : ''
+							}` }
+							role="status"
+							aria-live="polite"
+						>
+							{ 'copied' === copied &&
+								__(
+									'Text copied.',
+									'fair-events-experimental'
+								) }
+							{ 'failed' === copied &&
+								__(
+									'Couldn’t copy automatically. The text is selected: copy it with your device’s copy command.',
+									'fair-events-experimental'
+								) }
+							{ 'failed-unselected' === copied &&
+								__(
+									'Couldn’t copy automatically. Select the text below, from its first word to its last, then copy it with your device’s copy command.',
+									'fair-events-experimental'
+								) }
+						</p>
+					) }
+				</div>
+			) }
+
 			{ asset.image && (
 				<figure className="fair-marketing-assets__figure">
 					<img
@@ -532,65 +602,6 @@ function AssetCard( { asset, copied, onCopied } ) {
 					dangerouslySetInnerHTML={ { __html: asset.text } }
 				/>
 			) }
-
-			{ ( hasText || saving ) && (
-				<div className="fair-marketing-assets__actions">
-					{ hasText && (
-						<button
-							type="button"
-							className="fair-marketing-assets__button wp-element-button"
-							onClick={ copy }
-						>
-							{ __( 'Copy text', 'fair-events-experimental' ) }
-						</button>
-					) }
-					{ saving &&
-						( saving.download ? (
-							<a
-								className="fair-marketing-assets__button wp-element-button"
-								href={ asset.image.url }
-								download={ saving.filename || true }
-							>
-								{ __(
-									'Download image',
-									'fair-events-experimental'
-								) }
-							</a>
-						) : (
-							<a
-								className="fair-marketing-assets__button wp-element-button"
-								href={ asset.image.url }
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								{ __(
-									'Open image',
-									'fair-events-experimental'
-								) }
-							</a>
-						) ) }
-				</div>
-			) }
-			<p
-				className={ `fair-marketing-assets__status${
-					copied.startsWith( 'failed' ) ? ' is-error' : ''
-				}` }
-				role="status"
-				aria-live="polite"
-			>
-				{ 'copied' === copied &&
-					__( 'Text copied.', 'fair-events-experimental' ) }
-				{ 'failed' === copied &&
-					__(
-						'Couldn’t copy automatically. The text is selected: copy it with your device’s copy command.',
-						'fair-events-experimental'
-					) }
-				{ 'failed-unselected' === copied &&
-					__(
-						'Couldn’t copy automatically. Select the text above, from its first word to its last, then copy it with your device’s copy command.',
-						'fair-events-experimental'
-					) }
-			</p>
 		</article>
 	);
 }
