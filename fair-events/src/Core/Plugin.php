@@ -138,6 +138,7 @@ class Plugin {
 		\FairEvents\Hooks\SignupEmailHooks::init();
 		\FairEvents\Services\TicketBackfill::init();
 		\FairEvents\Services\PurchaseRecovery::init();
+		\FairEvents\Notifications\ThankYouDispatcher::init();
 	}
 
 	/**

@@ -17,7 +17,7 @@ class Schema {
 	/**
 	 * Database version
 	 */
-	const DB_VERSION = '3.59.0';
+	const DB_VERSION = '3.60.0';
 
 	/**
 	 * Get the SQL for creating the fair_event_dates table
@@ -60,6 +60,9 @@ class Schema {
 			publication_status ENUM('publish','draft') NOT NULL DEFAULT 'publish',
 			recurrence_mode ENUM('none','rule','manual') NOT NULL DEFAULT 'none',
 			booking_message LONGTEXT DEFAULT NULL,
+			thank_you_message LONGTEXT DEFAULT NULL,
+			thank_you_enabled_at DATETIME DEFAULT NULL,
+			thank_you_queued_at DATETIME DEFAULT NULL,
 			organizer_id CHAR(36) DEFAULT NULL,
 			image_brief LONGTEXT DEFAULT NULL,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -725,6 +728,46 @@ class Schema {
 			KEY idx_ticket_id (ticket_id),
 			KEY idx_from_participant_id (from_participant_id),
 			KEY idx_to_participant_id (to_participant_id)
+		) ENGINE=InnoDB {$charset_collate};";
+	}
+
+	/**
+	 * Get the SQL for creating the fair_events_thank_you_deliveries table
+	 *
+	 * One row per booking that is due a post-event thank-you email for one
+	 * event date (#2548). The unique (event_date_id, signup_id) key is the
+	 * deduplication record: queueing the same booking again adds nothing,
+	 * and only the worker whose update moves a row out of `queued` may send
+	 * it. A row moves `queued` → `claimed` → `sending` → `sent`, `failed`,
+	 * `uncertain` or `skipped`; a definite mail failure returns it to
+	 * `queued` with a later next_attempt_at until its attempts run out. Rows
+	 * hold IDs, a state and a reason code only: the address is read from the
+	 * booking when the email goes out. Times are UTC.
+	 *
+	 * @return string SQL statement for creating the table.
+	 */
+	public static function get_thank_you_deliveries_table_sql() {
+		global $wpdb;
+
+		$table_name      = $wpdb->prefix . 'fair_events_thank_you_deliveries';
+		$charset_collate = $wpdb->get_charset_collate();
+
+		return "CREATE TABLE {$table_name} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			event_date_id BIGINT UNSIGNED NOT NULL,
+			signup_id BIGINT UNSIGNED NOT NULL,
+			state VARCHAR(20) NOT NULL,
+			reason VARCHAR(40) NOT NULL DEFAULT '',
+			attempts INT UNSIGNED NOT NULL DEFAULT 0,
+			next_attempt_at DATETIME NOT NULL,
+			sent_at DATETIME DEFAULT NULL,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY idx_event_date_signup (event_date_id, signup_id),
+			KEY idx_state_next_attempt (state, next_attempt_at),
+			KEY idx_state_updated (state, updated_at),
+			KEY idx_signup_id (signup_id)
 		) ENGINE=InnoDB {$charset_collate};";
 	}
 

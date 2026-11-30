@@ -11,6 +11,8 @@ defined( 'WPINC' ) || die;
 
 use FairEvents\Models\EventDates;
 use FairEvents\Services\BookingMessage;
+use FairEvents\Services\ThankYouMessage;
+use FairEvents\Helpers\DateHelper;
 use FairEvents\Services\EventBudget;
 use FairEvents\Services\EventCopyService;
 use FairEvents\Services\EventPublication;
@@ -327,6 +329,43 @@ class EventDatesController extends WP_REST_Controller {
 						),
 						'message' => array(
 							'description' => __( 'Message HTML added to booking confirmation emails. An empty string clears it.', 'fair-events' ),
+							'type'        => 'string',
+							'required'    => true,
+						),
+					),
+				),
+			)
+		);
+
+		// GET, PUT /fair-events/v1/event-dates/{id}/thank-you-message - Read/update
+		// the post-event thank-you email (#2548). Same permissions and series
+		// ownership as the booking message.
+		register_rest_route(
+			$this->namespace,
+			'/event-dates/(?P<id>\d+)/thank-you-message',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_thank_you_message' ),
+					'permission_callback' => array( $this, 'booking_message_permissions_check' ),
+					'args'                => array(
+						'id' => array(
+							'description' => __( 'Unique identifier for the event date.', 'fair-events' ),
+							'type'        => 'integer',
+						),
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'update_thank_you_message' ),
+					'permission_callback' => array( $this, 'booking_message_permissions_check' ),
+					'args'                => array(
+						'id'      => array(
+							'description' => __( 'Unique identifier for the event date.', 'fair-events' ),
+							'type'        => 'integer',
+						),
+						'message' => array(
+							'description' => __( 'Message HTML emailed to confirmed attendees after the event ends. An empty string clears it.', 'fair-events' ),
 							'type'        => 'string',
 							'required'    => true,
 						),
@@ -2460,6 +2499,86 @@ class EventDatesController extends WP_REST_Controller {
 		return array(
 			'message'              => BookingMessage::get( (int) $event_date->id ),
 			'series_event_date_id' => $owner_id !== (int) $event_date->id ? $owner_id : null,
+		);
+	}
+
+	/**
+	 * Get the post-event thank-you message of an event date, with when and
+	 * whether it is delivered.
+	 *
+	 * @param WP_REST_Request $request Full data about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 */
+	public function get_thank_you_message( $request ) {
+		$event_date = EventDates::get_by_id( (int) $request->get_param( 'id' ) );
+		if ( ! $event_date ) {
+			return $this->booking_message_not_found();
+		}
+
+		return new WP_REST_Response( $this->thank_you_message_response( $event_date ), 200 );
+	}
+
+	/**
+	 * Save (or clear) the post-event thank-you message of an event date.
+	 *
+	 * A series occurrence is rejected: the series owns the message for all
+	 * its dates.
+	 *
+	 * @param WP_REST_Request $request Full data about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 */
+	public function update_thank_you_message( $request ) {
+		$event_date = EventDates::get_by_id( (int) $request->get_param( 'id' ) );
+		if ( ! $event_date ) {
+			return $this->booking_message_not_found();
+		}
+
+		if ( ThankYouMessage::owner_id( $event_date ) !== (int) $event_date->id ) {
+			return new WP_Error(
+				'rest_thank_you_message_on_series',
+				__( 'This date is part of a series. Edit the thank-you message on the series.', 'fair-events' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		if ( false === ThankYouMessage::save( (int) $event_date->id, (string) $request->get_param( 'message' ), time() ) ) {
+			return new WP_Error(
+				'rest_thank_you_message_save_failed',
+				__( 'The thank-you message could not be saved.', 'fair-events' ),
+				array( 'status' => 500 )
+			);
+		}
+
+		return new WP_REST_Response( $this->thank_you_message_response( $event_date ), 200 );
+	}
+
+	/**
+	 * Build the thank-you message response for an event date.
+	 *
+	 * `delivery.status` says whether the date's timing allows automatic
+	 * delivery (see ThankYouMessage::availability()); `due_at` is when it
+	 * becomes due, in ISO 8601 with the site offset, `due_display` the
+	 * event's end as organizers read it, and `ended` whether the due time
+	 * has passed.
+	 *
+	 * @param EventDates $event_date Requested event date row.
+	 * @return array
+	 */
+	private function thank_you_message_response( EventDates $event_date ) {
+		$owner_id = ThankYouMessage::owner_id( $event_date );
+		$stored   = ThankYouMessage::get( (int) $event_date->id );
+		$due      = ThankYouMessage::due_local( $event_date->get_timing() );
+		$due_ts   = ThankYouMessage::due_timestamp( $event_date->get_timing() );
+
+		return array(
+			'message'              => $stored['message'],
+			'series_event_date_id' => $owner_id !== (int) $event_date->id ? $owner_id : null,
+			'delivery'             => array(
+				'status'      => ThankYouMessage::availability( $event_date ),
+				'due_at'      => null === $due ? null : DateHelper::local_to_iso8601( $due ),
+				'due_display' => ThankYouMessage::end_display( $event_date->get_timing() ),
+				'ended'       => null !== $due_ts && $due_ts <= time(),
+			),
 		);
 	}
 
