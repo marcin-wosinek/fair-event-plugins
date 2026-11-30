@@ -7,6 +7,8 @@
  *     tickets for one activity adds two, while appearing once in its roster.
  *   - Participant-level selections without a ticket never add to the count.
  *   - A configured activity without eligible tickets reports zero.
+ *   - In the Activity list, a participant holding several eligible tickets
+ *     for an activity shows their own count beside their name.
  */
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -70,7 +72,7 @@ const participant = ( id, name, tickets, scopeOptions = [] ) => {
 
 // Ticket totals: Yoga 2, Dance 1, Meditation 8, Pottery 3, Painting 0.
 // Jane holds two Yoga tickets; Sam's Dance selection has no ticket.
-const PARTICIPANTS = [
+const DEFAULT_PARTICIPANTS = [
 	participant( 1, 'Jane Doe', [
 		ticket( 'AAAA1111', [ YOGA, MEDITATION ] ),
 		ticket( 'BBBB2222', [ YOGA, MEDITATION, POTTERY ] ),
@@ -88,6 +90,8 @@ const PARTICIPANTS = [
 	participant( 4, 'Sam Walkin', [], [ DANCE ] ),
 ];
 
+let participants = DEFAULT_PARTICIPANTS;
+
 beforeEach( () => {
 	Object.defineProperty( navigator, 'clipboard', {
 		configurable: true,
@@ -96,7 +100,7 @@ beforeEach( () => {
 
 	apiFetch.mockImplementation( ( { path } ) => {
 		if ( path.endsWith( '/participants' ) ) {
-			return Promise.resolve( PARTICIPANTS );
+			return Promise.resolve( participants );
 		}
 		if ( path.includes( '/tickets' ) ) {
 			return Promise.resolve( {
@@ -109,6 +113,7 @@ beforeEach( () => {
 } );
 
 afterEach( () => {
+	participants = DEFAULT_PARTICIPANTS;
 	jest.clearAllMocks();
 } );
 
@@ -157,9 +162,9 @@ it( 'copies the ticket totals the table shows', async () => {
 
 	expect( await copied( 'Activity' ) ).toBe(
 		[
-			'*Full Yoga Workshop* (2 tickets)\n- Jane Doe',
+			'*Full Yoga Workshop* (2 tickets)\n- Jane Doe (2 tickets)',
 			'*Full Dance Workshop* (1 ticket)\n- Kim Kay\n- Sam Walkin',
-			'*Evening Meditation* (8 tickets)\n- Jane Doe\n- Kim Kay\n- Lee Lu',
+			'*Evening Meditation* (8 tickets)\n- Jane Doe (2 tickets)\n- Kim Kay (3 tickets)\n- Lee Lu (3 tickets)',
 			'*Pottery Studio* (3 tickets)\n- Jane Doe\n- Kim Kay\n- Lee Lu',
 			'*Painting Class* (0 tickets)\n- (none)',
 		].join( '\n\n' )
@@ -195,4 +200,87 @@ it( 'follows the footer when a search leaves one of two tickets', async () => {
 			'*Painting Class* (0 tickets)\n- (none)',
 		].join( '\n\n' )
 	);
+} );
+
+describe( 'participant ticket counts in the Activity list', () => {
+	beforeEach( () => {
+		// Yoga: First holds one ticket, Second two. Second's participant-level
+		// Yoga selection and tickets for other activities add nothing.
+		participants = [
+			participant(
+				11,
+				'Second Participant',
+				[
+					ticket( 'SSSS0001', [ YOGA, MEDITATION ] ),
+					ticket( 'SSSS0002', [ YOGA ] ),
+					ticket( 'SSSS0003', [ POTTERY ] ),
+				],
+				[ YOGA ]
+			),
+			participant( 12, 'First Participant', [
+				ticket( 'FFFF0001', [ YOGA ] ),
+				ticket( 'FFFF0002', [ MEDITATION ] ),
+			] ),
+		];
+	} );
+
+	it( 'shows a count beside participants holding several tickets', async () => {
+		renderAudience();
+		await screen.findByText( 'Second Participant' );
+
+		expect( ticketTotals() ).toEqual( [ '3', '0', '2', '1', '0' ] );
+
+		expect( await copied( 'Activity' ) ).toBe(
+			[
+				'*Full Yoga Workshop* (3 tickets)\n- First Participant\n- Second Participant (2 tickets)',
+				'*Full Dance Workshop* (0 tickets)\n- (none)',
+				'*Evening Meditation* (2 tickets)\n- First Participant\n- Second Participant',
+				'*Pottery Studio* (1 ticket)\n- Second Participant',
+				'*Painting Class* (0 tickets)\n- (none)',
+			].join( '\n\n' )
+		);
+
+		expect( await copied( 'Activity summary' ) ).toBe(
+			[
+				'- Yoga: 3',
+				'- Full Dance Workshop: 0',
+				'- Meditation: 2',
+				'- Clay: 1',
+				'- Painting Class: 0',
+			].join( '\n' )
+		);
+	} );
+
+	it( 'drops the count when a filter leaves one eligible ticket', async () => {
+		renderAudience();
+		await screen.findByText( 'Second Participant' );
+
+		fireEvent.change( screen.getByLabelText( 'Search' ), {
+			target: { value: 'ssss0002' },
+		} );
+
+		expect( ticketTotals() ).toEqual( [ '1', '0', '0', '0', '0' ] );
+
+		expect( await copied( 'Activity' ) ).toBe(
+			[
+				'*Full Yoga Workshop* (1 ticket)\n- Second Participant',
+				'*Full Dance Workshop* (0 tickets)\n- (none)',
+				// The roster keeps the participant's other activities; only
+				// the counts follow the filtered tickets.
+				'*Evening Meditation* (0 tickets)\n- Second Participant',
+				'*Pottery Studio* (0 tickets)\n- Second Participant',
+				'*Painting Class* (0 tickets)\n- (none)',
+			].join( '\n\n' )
+		);
+
+		expect( await copied( 'Activity summary' ) ).toBe(
+			[
+				'- Yoga: 1',
+				'- Full Dance Workshop: 0',
+				'- Meditation: 0',
+				'- Clay: 0',
+				'- Painting Class: 0',
+			].join( '\n' )
+		);
+	} );
 } );
