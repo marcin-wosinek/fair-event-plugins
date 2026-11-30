@@ -19,23 +19,15 @@
  * inserted by the fixture. Mail is read back from fair-e2e/v1/captured-mail.
  */
 
-import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { test, expect, request } from '@playwright/test';
-
-const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
-const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
-const GET_TICKETS = '/wp-json/fair-events/v1/get-tickets';
-
-const basic = ( user, password ) => ( {
-	Authorization:
-		'Basic ' +
-		Buffer.from( `${ user }:${ password }` ).toString( 'base64' ),
-} );
-
-const adminHeaders = basic( ADMIN_USER, ADMIN_PASSWORD );
+import {
+	BASE_URL,
+	adminHeaders,
+	bookTicket,
+	createUser as createSharedUser,
+} from './helpers/event-message-requests.js';
 
 const messagePath = ( id ) =>
 	`/wp-json/fair-events/v1/event-dates/${ id }/thank-you-message`;
@@ -90,22 +82,8 @@ test.describe.serial( 'Post-event thank-you message', () => {
 	const userIds = [];
 	let subscriberHeaders;
 
-	const createUser = async ( role ) => {
-		const login = `thank-you-${ role }-${ Date.now() }`;
-		const password = 'Test-password-2548!';
-		const res = await api.post( '/wp-json/wp/v2/users', {
-			headers: adminHeaders,
-			data: {
-				username: login,
-				email: `${ login }@example.com`,
-				password,
-				roles: [ role ],
-			},
-		} );
-		expect( res.ok(), await res.text() ).toBeTruthy();
-		userIds.push( ( await res.json() ).id );
-		return basic( login, password );
-	};
+	const createUser = ( role ) =>
+		createSharedUser( api, 'thank-you', role, userIds );
 
 	/**
 	 * Create an event date, optionally a series and bookable for free.
@@ -193,22 +171,13 @@ test.describe.serial( 'Post-event thank-you message', () => {
 		api.put( messagePath( id ), { headers, data: { message } } );
 
 	const book = async ( eventDateId, typeId, email ) => {
-		const visitor = await request.newContext( { baseURL: BASE_URL } );
-		const res = await visitor.post( GET_TICKETS, {
-			data: {
-				name: 'Thanks Buyer',
-				_honeypot: '',
-				email,
-				event_date_id: eventDateId,
-				ticket_type_id: typeId,
-				quantity: 1,
-				idempotency_key: randomUUID(),
-			},
+		const body = await bookTicket( {
+			eventDateId,
+			typeId,
+			email,
+			name: 'Thanks Buyer',
 		} );
-		const text = await res.text();
-		await visitor.dispose();
-		expect( res.ok(), text ).toBeTruthy();
-		expect( JSON.parse( text ).status ).toBe( 'confirmed' );
+		expect( body.status ).toBe( 'confirmed' );
 	};
 
 	const insertSignup = async ( data ) => {

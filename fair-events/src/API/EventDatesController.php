@@ -303,75 +303,19 @@ class EventDatesController extends WP_REST_Controller {
 		// GET, PUT /fair-events/v1/event-dates/{id}/booking-message - Read/update
 		// the message added to booking confirmation emails (#2126). Kept out
 		// of the event date responses, which public-facing code also reads.
-		register_rest_route(
-			$this->namespace,
-			'/event-dates/(?P<id>\d+)/booking-message',
-			array(
-				array(
-					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'get_booking_message' ),
-					'permission_callback' => array( $this, 'booking_message_permissions_check' ),
-					'args'                => array(
-						'id' => array(
-							'description' => __( 'Unique identifier for the event date.', 'fair-events' ),
-							'type'        => 'integer',
-						),
-					),
-				),
-				array(
-					'methods'             => WP_REST_Server::EDITABLE,
-					'callback'            => array( $this, 'update_booking_message' ),
-					'permission_callback' => array( $this, 'booking_message_permissions_check' ),
-					'args'                => array(
-						'id'      => array(
-							'description' => __( 'Unique identifier for the event date.', 'fair-events' ),
-							'type'        => 'integer',
-						),
-						'message' => array(
-							'description' => __( 'Message HTML added to booking confirmation emails. An empty string clears it.', 'fair-events' ),
-							'type'        => 'string',
-							'required'    => true,
-						),
-					),
-				),
-			)
+		$this->register_message_route(
+			'booking-message',
+			'booking_message',
+			__( 'Message HTML added to booking confirmation emails. An empty string clears it.', 'fair-events' )
 		);
 
 		// GET, PUT /fair-events/v1/event-dates/{id}/thank-you-message - Read/update
 		// the post-event thank-you email (#2548). Same permissions and series
 		// ownership as the booking message.
-		register_rest_route(
-			$this->namespace,
-			'/event-dates/(?P<id>\d+)/thank-you-message',
-			array(
-				array(
-					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'get_thank_you_message' ),
-					'permission_callback' => array( $this, 'booking_message_permissions_check' ),
-					'args'                => array(
-						'id' => array(
-							'description' => __( 'Unique identifier for the event date.', 'fair-events' ),
-							'type'        => 'integer',
-						),
-					),
-				),
-				array(
-					'methods'             => WP_REST_Server::EDITABLE,
-					'callback'            => array( $this, 'update_thank_you_message' ),
-					'permission_callback' => array( $this, 'booking_message_permissions_check' ),
-					'args'                => array(
-						'id'      => array(
-							'description' => __( 'Unique identifier for the event date.', 'fair-events' ),
-							'type'        => 'integer',
-						),
-						'message' => array(
-							'description' => __( 'Message HTML emailed to confirmed attendees after the event ends. An empty string clears it.', 'fair-events' ),
-							'type'        => 'string',
-							'required'    => true,
-						),
-					),
-				),
-			)
+		$this->register_message_route(
+			'thank-you-message',
+			'thank_you_message',
+			__( 'Message HTML emailed to confirmed attendees after the event ends. An empty string clears it.', 'fair-events' )
 		);
 
 		// GET /fair-events/v1/event-dates/{id}/siblings - List sibling occurrences.
@@ -2499,6 +2443,49 @@ class EventDatesController extends WP_REST_Controller {
 		return array(
 			'message'              => BookingMessage::get( (int) $event_date->id ),
 			'series_event_date_id' => $owner_id !== (int) $event_date->id ? $owner_id : null,
+		);
+	}
+
+	/**
+	 * Register the GET and PUT routes of an organizer message on an event
+	 * date. Both use the booking message permissions: editors of the event
+	 * itself.
+	 *
+	 * @param string $route       Route segment after the event date ID.
+	 * @param string $name        Callback suffix: get_{$name} and update_{$name}.
+	 * @param string $description Description of the `message` argument.
+	 * @return void
+	 */
+	private function register_message_route( $route, $name, $description ) {
+		$id_arg = array(
+			'description' => __( 'Unique identifier for the event date.', 'fair-events' ),
+			'type'        => 'integer',
+		);
+
+		register_rest_route(
+			$this->namespace,
+			'/event-dates/(?P<id>\d+)/' . $route,
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_' . $name ),
+					'permission_callback' => array( $this, 'booking_message_permissions_check' ),
+					'args'                => array( 'id' => $id_arg ),
+				),
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'update_' . $name ),
+					'permission_callback' => array( $this, 'booking_message_permissions_check' ),
+					'args'                => array(
+						'id'      => $id_arg,
+						'message' => array(
+							'description' => $description,
+							'type'        => 'string',
+							'required'    => true,
+						),
+					),
+				),
+			)
 		);
 	}
 

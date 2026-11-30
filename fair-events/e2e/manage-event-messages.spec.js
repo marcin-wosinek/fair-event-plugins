@@ -52,7 +52,13 @@ async function login( page ) {
 		await page.click( '#wp-submit' );
 	}
 	await page.waitForSelector( '#wpadminbar' );
-	// The dashboard does not always load wp-api-fetch; the fixtures need it.
+}
+
+// The admin bar renders before the page's scripts, and the dashboard does
+// not always load wp-api-fetch; open a page that does before the fixtures
+// call it.
+async function loginForApi( page ) {
+	await login( page );
 	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
 	await page.waitForFunction(
 		() => typeof window.wp?.apiFetch === 'function'
@@ -66,7 +72,7 @@ test.describe( 'Manage Event Messages tab', () => {
 	let eventDateId;
 
 	test.beforeEach( async ( { page } ) => {
-		await login( page );
+		await loginForApi( page );
 		const eventDate = await apiFetch( page, {
 			path: '/fair-events/v1/event-dates',
 			method: 'POST',
@@ -396,7 +402,7 @@ test.describe( 'Manage Event post-event thank-you message', () => {
 	};
 
 	test.beforeEach( async ( { page } ) => {
-		await login( page );
+		await loginForApi( page );
 	} );
 
 	test.afterEach( async ( { page } ) => {
