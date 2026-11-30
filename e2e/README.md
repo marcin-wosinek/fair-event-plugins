@@ -25,6 +25,7 @@ e2e/
 └── mu-plugins/                           # mounted into wp-env only (see .wp-env.json)
     ├── fair-e2e-support.php              # auto-loaded mu-plugin (mail capture + Mollie test creds + loads the double)
     ├── fair-e2e-settlements.php          # resets saved settlements and steers the double's settlement responses
+    ├── fair-e2e-ticket-refunds.php       # Mollie refund scopes and the double's refund outcomes (#2469)
     ├── fair-e2e-mollie-credentials.php   # stored (encrypted) Mollie tokens, encryption on/off, token-refresh double
     ├── fair-e2e-protected-credentials.php # stored (encrypted) Instagram and Telegram tokens, Instagram API double
     ├── fair-e2e-external-http-guard.php  # refuses non-local HTTP while fair_e2e_block_external_http is set
@@ -94,6 +95,7 @@ Canned behaviour, enough to complete a purchase:
 | --- | --- |
 | `POST /v2/payments` | payment `status: open`, `checkout` link = the request's `redirectUrl`; counted in `fair_e2e_mollie_create_count`, and failing like an outage while `fair_e2e_mollie_fail_creates` is above zero (armed through `fair-e2e/v1/checkout-keys/faults`) |
 | `GET /v2/payments/{id}` | the same payment, `status: paid` |
+| `POST`/`GET /v2/payments/{id}/refunds[/{refund}]` | refunds kept in `fair_e2e_mollie_refunds`, steered through `fair-e2e/v1/ticket-refunds` (`fair-e2e-ticket-refunds.php`: refund scopes, a refused or lost creation, the status every refund reports) |
 | `GET /v2/methods` | empty list (no method allowlist applied) |
 | `GET /v2/balances…` | empty list (fee capture finds nothing) |
 

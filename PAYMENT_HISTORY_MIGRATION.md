@@ -2077,6 +2077,14 @@ Run locally only the focused specs named here, as
   preserved as a `legacy_refund_record` link with its provenance unchanged,
   is not counted as revenue or attributed further, and is reported as
   `unsupported_refund_record`.
+
+  Since #2469, an organizer can refund one ticket's base price through its
+  original Mollie payment (`Services\TicketRefunds`, the
+  `fair_events_ticket_refunds` table). It is not part of this migration. It
+  writes no payment link and no ledger row, and allocations and Statistics
+  revenue are unchanged. The get-tickets list shows each refund in the
+  purchase's `payment_history.refunds`, with `refunded_amount`, beside the
+  unchanged charge.
 - Participant fee payments (`fee_payment_id`) and unrelated Fair Audience
   features.
 - Deleting source history (ledger, relationships, participant-scope options).
