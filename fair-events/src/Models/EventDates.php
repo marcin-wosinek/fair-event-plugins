@@ -1355,6 +1355,60 @@ class EventDates {
 	}
 
 	/**
+	 * Get the raw post-event thank-you message stored on an event date row
+	 * and when its delivery was enabled (#2548).
+	 *
+	 * Like the booking message, kept out of hydrate(); callers resolve a
+	 * series occurrence to its master first (see ThankYouMessage).
+	 *
+	 * @param int $id Event date row ID.
+	 * @return array{message: string, enabled_at: string|null} Stored HTML ('' when none) and the UTC enable time.
+	 */
+	public static function get_thank_you_message( $id ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT thank_you_message, thank_you_enabled_at FROM %i WHERE id = %d LIMIT 1',
+				$wpdb->prefix . 'fair_event_dates',
+				$id
+			)
+		);
+
+		return array(
+			'message'    => $row && null !== $row->thank_you_message ? (string) $row->thank_you_message : '',
+			'enabled_at' => $row && null !== $row->thank_you_enabled_at ? (string) $row->thank_you_enabled_at : null,
+		);
+	}
+
+	/**
+	 * Store (or clear) the post-event thank-you message on an event date row.
+	 *
+	 * @param int         $id         Event date row ID.
+	 * @param string      $message    Sanitized HTML. An empty string clears it.
+	 * @param string|null $enabled_at UTC time delivery was enabled; null with an empty message.
+	 * @return bool True on success, false on failure.
+	 */
+	public static function save_thank_you_message( $id, $message, $enabled_at ) {
+		global $wpdb;
+
+		$message = (string) $message;
+
+		$result = $wpdb->update(
+			$wpdb->prefix . 'fair_event_dates',
+			array(
+				'thank_you_message'    => '' === $message ? null : $message,
+				'thank_you_enabled_at' => '' === $message ? null : $enabled_at,
+			),
+			array( 'id' => $id ),
+			array( '%s', '%s' ),
+			array( '%d' )
+		);
+
+		return false !== $result;
+	}
+
+	/**
 	 * Get the organizer assignment stored on an event date row.
 	 *
 	 * Like the booking message, the assignment is kept out of hydrate(), and

@@ -65,6 +65,7 @@ class Cron {
 		\FairEvents\Hooks\PaymentHooks::unschedule();
 		\FairEvents\Services\TicketBackfill::unschedule();
 		\FairEvents\Services\PurchaseRecovery::unschedule();
+		\FairEvents\Notifications\ThankYouDispatcher::unschedule();
 	}
 
 	/**

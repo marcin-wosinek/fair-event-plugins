@@ -7,6 +7,11 @@
  * (#2232). Organizers can resize the editor by dragging its handle or with
  * the keyboard without losing the draft across Visual/Code switches and
  * saves (#2500).
+ *
+ * The post-event thank-you message (#2548) has its own card beside it: it
+ * is saved, reloaded, edited and cleared on desktop and mobile, both cards'
+ * drafts survive a tab switch, and a date of a series shows the series'
+ * message read-only with a link to edit it there.
  */
 
 import { test, expect } from '@playwright/test';
@@ -216,7 +221,10 @@ test.describe( 'Manage Event Messages tab', () => {
 		const visual = page.frameLocator( `#${ id }_ifr` ).locator( 'body' );
 		const toVisual = page.locator( `#${ id }-tmce` );
 		const toCode = page.locator( `#${ id }-html` );
-		const handle = page.getByRole( 'separator', {
+		const booking = page.getByRole( 'region', {
+			name: 'Booking confirmation message',
+		} );
+		const handle = booking.getByRole( 'separator', {
 			name: 'Resize the message editor',
 		} );
 		const messagesTab = page.getByRole( 'tab', { name: /^Messages/ } );
@@ -350,5 +358,194 @@ test.describe( 'Manage Event Messages tab', () => {
 		expect(
 			Math.abs( ( await height( iframe ) ) - visualDefault )
 		).toBeLessThan( 2 );
+	} );
+} );
+
+test.describe( 'Manage Event post-event thank-you message', () => {
+	const eventDateIds = [];
+
+	const createEvent = async ( page, extra = {} ) => {
+		const eventDate = await apiFetch( page, {
+			path: '/fair-events/v1/event-dates',
+			method: 'POST',
+			data: {
+				title: `Thank-you card ${ Date.now() }`,
+				start_date: '2036-04-01',
+				start_time: '10:00:00',
+				end_date: '2036-04-01',
+				end_time: '12:00:00',
+				...extra,
+			},
+		} );
+		eventDateIds.push(
+			eventDate.id,
+			...( eventDate.generated_occurrences || [] ).map( ( o ) => o.id )
+		);
+		return eventDate;
+	};
+
+	const thankYouCard = ( page ) =>
+		page.getByRole( 'region', { name: 'Post-event thank-you message' } );
+
+	// Write HTML in an editor's Code view.
+	const writeCode = async ( page, id, html ) => {
+		await page.locator( `#${ id }-html` ).click();
+		await page.locator( `#${ id }` ).fill( html );
+		// The Code view fires no React event for programmatic fills.
+		await page.locator( `#${ id }` ).dispatchEvent( 'input' );
+	};
+
+	test.beforeEach( async ( { page } ) => {
+		await login( page );
+	} );
+
+	test.afterEach( async ( { page } ) => {
+		while ( eventDateIds.length ) {
+			const id = eventDateIds.pop();
+			await page
+				.evaluate(
+					( path ) =>
+						// eslint-disable-next-line no-undef
+						wp.apiFetch( { path, method: 'DELETE' } ),
+					`/fair-events/v1/event-dates/${ id }`
+				)
+				.catch( () => {} );
+		}
+	} );
+
+	for ( const viewport of [
+		{ name: 'desktop', width: 1280, height: 900 },
+		{ name: 'mobile', width: 375, height: 812 },
+	] ) {
+		test( `saves, reloads, edits and clears the message on ${ viewport.name }`, async ( {
+			page,
+		} ) => {
+			await page.setViewportSize( viewport );
+			const { id: eventDateId } = await createEvent( page );
+			const id = `fair-events-thank-you-message-${ eventDateId }`;
+			const card = thankYouCard( page );
+			const save = card.getByRole( 'button', {
+				name: 'Save thank-you message',
+			} );
+			const readSaved = async () =>
+				(
+					await apiFetch( page, {
+						path: `/fair-events/v1/event-dates/${ eventDateId }/thank-you-message`,
+					} )
+				).message;
+
+			await page.goto( messagesUrl( eventDateId ) );
+			await expect(
+				page.getByRole( 'region', {
+					name: 'Booking confirmation message',
+				} )
+			).toBeVisible();
+			await expect( card ).toBeVisible();
+			await expect( page.locator( `#${ id }_ifr` ) ).toBeVisible();
+			expect( await readSaved() ).toBe( '' );
+
+			await writeCode( page, id, '<p>Thanks for coming!</p>' );
+			await expect(
+				page.getByRole( 'tab', { name: /^Messages/ } )
+			).toHaveText( 'Messages •' );
+			await save.click();
+			await expect(
+				card.locator( '.components-notice__content', {
+					hasText:
+						'Thank-you message saved. It will be emailed to confirmed attendees after the event ends.',
+				} )
+			).toBeVisible();
+			await expect(
+				card.getByText(
+					/Emailed to confirmed attendees after the event ends \(/
+				)
+			).toBeVisible();
+			expect( await readSaved() ).toBe( '<p>Thanks for coming!</p>' );
+
+			// Fits the viewport: nothing scrolls sideways.
+			expect(
+				await page.evaluate(
+					() =>
+						document.documentElement.scrollWidth <=
+						window.innerWidth
+				)
+			).toBe( true );
+
+			await page.reload();
+			await page.locator( `#${ id }-html` ).click();
+			await expect( page.locator( `#${ id }` ) ).toHaveValue(
+				'<p>Thanks for coming!</p>'
+			);
+
+			await writeCode( page, id, '<p>Thanks again!</p>' );
+			await save.click();
+			await expect.poll( readSaved ).toBe( '<p>Thanks again!</p>' );
+
+			await writeCode( page, id, '' );
+			await save.click();
+			await expect(
+				card.locator( '.components-notice__content', {
+					hasText:
+						'Thank-you message removed. Nothing is sent after the event.',
+				} )
+			).toBeVisible();
+			expect( await readSaved() ).toBe( '' );
+		} );
+	}
+
+	test( 'keeps both drafts across a tab switch', async ( { page } ) => {
+		const { id: eventDateId } = await createEvent( page );
+		const bookingId = `fair-events-booking-message-${ eventDateId }`;
+		const thankYouId = `fair-events-thank-you-message-${ eventDateId }`;
+
+		await page.goto( messagesUrl( eventDateId ) );
+		await expect( page.locator( `#${ thankYouId }_ifr` ) ).toBeVisible();
+		await writeCode( page, bookingId, '<p>Booking draft</p>' );
+		await writeCode( page, thankYouId, '<p>Thank-you draft</p>' );
+
+		await page.getByRole( 'tab', { name: /^Statistics/ } ).click();
+		await expect( page.locator( `#${ thankYouId }` ) ).toHaveCount( 0 );
+		await page.getByRole( 'tab', { name: /^Messages/ } ).click();
+
+		await expect(
+			page.getByRole( 'tab', { name: /^Messages/ } )
+		).toHaveText( 'Messages •' );
+		await page.locator( `#${ bookingId }-html` ).click();
+		await expect( page.locator( `#${ bookingId }` ) ).toHaveValue(
+			'<p>Booking draft</p>'
+		);
+		await page.locator( `#${ thankYouId }-html` ).click();
+		await expect( page.locator( `#${ thankYouId }` ) ).toHaveValue(
+			'<p>Thank-you draft</p>'
+		);
+	} );
+
+	test( 'a series date shows the series message read-only', async ( {
+		page,
+	} ) => {
+		const series = await createEvent( page, {
+			rrule: 'FREQ=WEEKLY;COUNT=2',
+		} );
+		const occurrenceId = series.generated_occurrences[ 0 ].id;
+		await apiFetch( page, {
+			path: `/fair-events/v1/event-dates/${ series.id }/thank-you-message`,
+			method: 'PUT',
+			data: { message: '<p>Thanks, series!</p>' },
+		} );
+
+		await page.goto( messagesUrl( occurrenceId ) );
+		const card = thankYouCard( page );
+		await expect( card.getByText( 'Thanks, series!' ) ).toBeVisible();
+		await expect(
+			card.getByRole( 'button', { name: 'Save thank-you message' } )
+		).toHaveCount( 0 );
+		await expect(
+			card.getByRole( 'link', {
+				name: 'Edit the thank-you message on the series',
+			} )
+		).toHaveAttribute(
+			'href',
+			new RegExp( `event_date_id=${ series.id }&tab=messages$` )
+		);
 	} );
 } );

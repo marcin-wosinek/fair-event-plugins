@@ -120,7 +120,10 @@ class Installer {
 	 * organizer, so existing events need no update (#2305). The 3.58.0
 	 * event date image_brief column starts NULL too: existing dates have
 	 * no image brief (#2524). 3.59.0 creates no table: it rewrites sale
-	 * alert settings saved in their former format (#2525).
+	 * alert settings saved in their former format (#2525). The 3.60.0
+	 * thank-you message columns start NULL, so existing events have no
+	 * message and nothing is sent for them, and the thank-you deliveries
+	 * table starts empty (#2548).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */
@@ -151,6 +154,7 @@ class Installer {
 			Schema::get_payment_history_findings_table_sql(),
 			Schema::get_payment_history_audit_table_sql(),
 			Schema::get_ticket_transfers_table_sql(),
+			Schema::get_thank_you_deliveries_table_sql(),
 		);
 	}
 
