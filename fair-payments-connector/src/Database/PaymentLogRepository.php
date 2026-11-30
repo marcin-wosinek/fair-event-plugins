@@ -48,6 +48,7 @@ class PaymentLogRepository {
 		'error_code'             => 'code',
 		'credential_status'      => 'code',
 		'mollie_payment_id'      => 'mollie_id',
+		'mollie_refund_id'       => 'mollie_id',
 		'exception_class'        => 'class',
 		'testmode'               => 'bool',
 		'has_profile'            => 'bool',

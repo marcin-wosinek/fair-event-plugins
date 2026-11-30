@@ -30,6 +30,16 @@ class GrantedScopes {
 	const SETTLEMENTS_READ = 'settlements.read';
 
 	/**
+	 * Permission needed to create refunds.
+	 */
+	const REFUNDS_WRITE = 'refunds.write';
+
+	/**
+	 * Permission needed to read refunds back.
+	 */
+	const REFUNDS_READ = 'refunds.read';
+
+	/**
 	 * Turn Mollie's space-separated scope string into a clean list.
 	 *
 	 * @param mixed $scope Scope string as returned by Mollie.
@@ -106,6 +116,35 @@ class GrantedScopes {
 		$scopes = self::get();
 
 		return null !== $scopes && in_array( self::SETTLEMENTS_READ, $scopes, true );
+	}
+
+	/**
+	 * Refund permissions an active connection still lacks. Refunds need both
+	 * `refunds.write` and `refunds.read`: a refund whose outcome can't be
+	 * read back can't be tracked. Unknown permissions (a connection made
+	 * before scopes were recorded) lack both.
+	 *
+	 * @return string[] Missing scopes; empty when refunds are allowed.
+	 */
+	public static function missing_refund_scopes() {
+		$required = array( self::REFUNDS_WRITE, self::REFUNDS_READ );
+		$scopes   = self::get();
+
+		if ( null === $scopes ) {
+			return $required;
+		}
+
+		return array_values( array_diff( $required, $scopes ) );
+	}
+
+	/**
+	 * Whether refunds may be created and read: an active connection whose
+	 * recorded scopes include both refund permissions.
+	 *
+	 * @return bool
+	 */
+	public static function has_refund_access() {
+		return (bool) get_option( 'fair_payment_mollie_connected', false ) && empty( self::missing_refund_scopes() );
 	}
 
 	/**

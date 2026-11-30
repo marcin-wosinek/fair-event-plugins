@@ -83,4 +83,27 @@ class GrantedScopesTest extends TestCase {
 	public function test_settlement_access_is_not_requested_by_default() {
 		$this->assertFalse( GrantedScopes::is_settlement_access_requested() );
 	}
+
+	/** Refunds need both refund scopes on an active connection. */
+	public function test_refund_access_requires_both_scopes() {
+		$GLOBALS['_fair_test_options']['fair_payment_mollie_connected'] = true;
+
+		$this->assertSame( array( 'refunds.write', 'refunds.read' ), GrantedScopes::missing_refund_scopes() );
+		$this->assertFalse( GrantedScopes::has_refund_access() );
+
+		GrantedScopes::store( 'payments.read refunds.write' );
+		$this->assertSame( array( 'refunds.read' ), GrantedScopes::missing_refund_scopes() );
+		$this->assertFalse( GrantedScopes::has_refund_access() );
+
+		GrantedScopes::store( 'payments.read refunds.write refunds.read' );
+		$this->assertSame( array(), GrantedScopes::missing_refund_scopes() );
+		$this->assertTrue( GrantedScopes::has_refund_access() );
+	}
+
+	/** A disconnected site has no refund access, whatever was recorded. */
+	public function test_refund_access_requires_connection() {
+		GrantedScopes::store( 'refunds.write refunds.read' );
+
+		$this->assertFalse( GrantedScopes::has_refund_access() );
+	}
 }
