@@ -12,7 +12,6 @@
 
 import { test, expect, request } from '@playwright/test';
 
-const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
 
@@ -163,9 +162,10 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 		return posts;
 	};
 
-	test.beforeAll( async () => {
-		api = await request.newContext( { baseURL: BASE_URL } );
-		visitor = await request.newContext( { baseURL: BASE_URL } );
+	// The config's baseURL, so both contexts reach the same site as `page`.
+	test.beforeAll( async ( { baseURL } ) => {
+		api = await request.newContext( { baseURL } );
+		visitor = await request.newContext( { baseURL } );
 	} );
 
 	test.afterEach( async () => {
@@ -291,12 +291,31 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 		const held = new Promise( ( resolve ) => {
 			release = resolve;
 		} );
+		let postHeld;
+		const postSeen = new Promise( ( resolve ) => {
+			postHeld = resolve;
+		} );
 		await page.route( '**/*manage_subscription=*', async ( route ) => {
 			if ( route.request().method() === 'POST' ) {
+				postHeld();
 				await held;
 			}
 			await route.continue();
 		} );
+		// Answered once the deletion request is in flight.
+		await page.route( '**/fair-e2e-deletion-in-flight', async ( route ) => {
+			await postSeen;
+			await route.fulfill( { body: '' } );
+		} );
+
+		// While the navigation is pending, Playwright calls into the page
+		// (evaluate, locators) can stall, so the page waits and reports back
+		// on its own.
+		let report;
+		const reported = new Promise( ( resolve ) => {
+			report = resolve;
+		} );
+		await page.exposeFunction( 'fairE2eReportWhileSending', report );
 
 		await page.goto( subscriber.url );
 		const dialog = await openDialog( page );
@@ -304,32 +323,46 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 			'.fair-audience-delete-confirmation-submit'
 		);
 
-		// The held response keeps the navigation pending, and locators wait
-		// for navigations: read and poke the page directly meanwhile.
-		await confirm.click( { noWaitAfter: true } );
-		const whileSending = await page.evaluate( () => {
+		// After the confirmed submission, read the dialog and poke it with a
+		// second click, a keyboard submission and Escape.
+		await page.evaluate( () => {
 			const element = document.querySelector(
 				'[data-fair-audience-delete-dialog]'
 			);
-			const submit = element.querySelector( 'button[type="submit"]' );
-			const state = {
-				submitDisabled: submit.disabled,
-				submitLabel: submit.textContent.trim(),
-				cancelDisabled: element.querySelector(
-					'[data-fair-audience-delete-cancel]'
-				).disabled,
-			};
+			const form = element.querySelector( 'form' );
+			form.addEventListener(
+				'submit',
+				() =>
+					fetch( '/fair-e2e-deletion-in-flight' ).then( () => {
+						const submit = form.querySelector(
+							'button[type="submit"]'
+						);
+						const state = {
+							submitDisabled: submit.disabled,
+							submitLabel: submit.textContent.trim(),
+							cancelDisabled: element.querySelector(
+								'[data-fair-audience-delete-cancel]'
+							).disabled,
+						};
 
-			// A second click, a keyboard submission and Escape.
-			submit.click();
-			element.querySelector( 'form' ).requestSubmit();
-			element.dispatchEvent(
-				new Event( 'cancel', { cancelable: true } )
+						submit.click();
+						form.requestSubmit();
+						element.dispatchEvent(
+							new Event( 'cancel', { cancelable: true } )
+						);
+
+						window.fairE2eReportWhileSending( {
+							...state,
+							open: element.open,
+						} );
+					} ),
+				{ once: true }
 			);
-
-			return { ...state, open: element.open };
 		} );
-		expect( whileSending ).toEqual( {
+
+		await confirm.click( { noWaitAfter: true } );
+		await postSeen;
+		expect( await reported ).toEqual( {
 			submitDisabled: true,
 			submitLabel: 'Deleting…',
 			cancelDisabled: true,
