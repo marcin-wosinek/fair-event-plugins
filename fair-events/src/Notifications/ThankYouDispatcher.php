@@ -37,7 +37,7 @@ defined( 'WPINC' ) || die;
 class ThankYouDispatcher {
 
 	public const CRON_HOOK     = 'fair_events_thank_you_send';
-	public const CRON_SCHEDULE = 'fair_events_fifteen_minutes';
+	public const CRON_SCHEDULE = Cron::FIFTEEN_MINUTES;
 
 	public const OCCURRENCE_BATCH = 20;
 	public const SEND_BATCH       = 50;
@@ -96,25 +96,10 @@ class ThankYouDispatcher {
 	 * @return void
 	 */
 	public static function init() {
-		add_filter( 'cron_schedules', array( self::class, 'add_cron_schedule' ) );
+		// phpcs:ignore WordPress.WP.CronInterval.ChangeDetected -- Cron::add_fifteen_minutes() registers a fifteen-minute interval.
+		add_filter( 'cron_schedules', array( Cron::class, 'add_fifteen_minutes' ) );
 		add_action( self::CRON_HOOK, array( self::class, 'run_scheduled' ) );
 		add_action( 'init', array( self::class, 'maybe_schedule' ), 20 );
-	}
-
-	/**
-	 * Add the fifteen-minute recurrence.
-	 *
-	 * @param array $schedules Schedules.
-	 * @return array
-	 */
-	public static function add_cron_schedule( $schedules ) {
-		if ( ! isset( $schedules[ self::CRON_SCHEDULE ] ) ) {
-			$schedules[ self::CRON_SCHEDULE ] = array(
-				'interval' => 15 * MINUTE_IN_SECONDS,
-				'display'  => 'Every fifteen minutes',
-			);
-		}
-		return $schedules;
 	}
 
 	/**
