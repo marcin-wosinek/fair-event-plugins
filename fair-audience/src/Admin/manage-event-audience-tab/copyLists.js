@@ -137,6 +137,24 @@ export function sortParticipants(
 }
 
 /**
+ * Eligible tickets one participant holds for an activity: those counted in
+ * the activity's ticket total. Participant-level selections never count, and
+ * a participant not occupying a seat holds none.
+ *
+ * @param {Object} p   Participant, with the tickets left by active filters.
+ * @param {Object} opt Activity.
+ * @return {number} Ticket count
+ */
+export function participantActivityTickets( p, opt ) {
+	if ( ! occupiesSeat( p ) ) {
+		return 0;
+	}
+	return ( p.tickets || [] ).filter( ( t ) =>
+		holdsOption( t.activity_ids, t.activity_names, opt )
+	).length;
+}
+
+/**
  * Activity totals for the given participants. Each ticket counts on its own,
  * so a purchaser whose two tickets include an activity adds two. Only
  * participants occupying a seat count, including a non-stale pending payment.
@@ -157,11 +175,7 @@ export function activityTotalsFor( ticketOptions, participants ) {
 			if ( ! occupiesSeat( p ) ) {
 				return;
 			}
-			( p.tickets || [] ).forEach( ( t ) => {
-				if ( holdsOption( t.activity_ids, t.activity_names, opt ) ) {
-					byTicket[ opt.id ]++;
-				}
-			} );
+			byTicket[ opt.id ] += participantActivityTickets( p, opt );
 			if (
 				holdsOption(
 					participantScopeIds( p ),
@@ -232,8 +246,29 @@ export function buildCopyByTicketType( participants ) {
 		.join( '\n\n' );
 }
 
+// A roster name, with the participant's ticket count when they hold several
+// eligible tickets for the activity.
+const rosterLine = ( p, opt ) => {
+	const tickets = participantActivityTickets( p, opt );
+	if ( tickets < 2 ) {
+		return nameOf( p );
+	}
+	return sprintf(
+		/* translators: 1: participant name, 2: number of tickets (two or more) */
+		_n(
+			'%1$s (%2$d ticket)',
+			'%1$s (%2$d tickets)',
+			tickets,
+			'fair-audience'
+		),
+		nameOf( p ),
+		tickets
+	);
+};
+
 /**
- * Registered names under each activity, with the activity's ticket count.
+ * Registered names under each activity, with the activity's ticket count and,
+ * for participants holding several of its tickets, their own count.
  *
  * @param {Array} participants  Participants shown.
  * @param {Array} ticketOptions Activities of the date, in order.
@@ -253,8 +288,8 @@ export function buildCopyByActivity( participants, ticketOptions ) {
 							p.label === 'collaborator' ) &&
 						participantHasOption( p, opt )
 				)
-				.map( nameOf )
-				.sort( ( a, b ) => a.localeCompare( b ) );
+				.sort( ( a, b ) => nameOf( a ).localeCompare( nameOf( b ) ) )
+				.map( ( p ) => rosterLine( p, opt ) );
 			const tickets = totals.byTicket[ opt.id ] || 0;
 			const heading = sprintf(
 				/* translators: 1: activity name, 2: number of tickets */
