@@ -4,8 +4,9 @@
  * marked as unsaved, saves it, and finds it again after reloading the page.
  * Saving from the Code view captures quicktag edits that fire no input event,
  * and the editor keeps working after switching to another tab and back
- * (#2232). Organizers can expand the editor and restore its size without
- * losing the draft across Visual/Code switches and saves (#2500).
+ * (#2232). Organizers can resize the editor by dragging its handle or with
+ * the keyboard without losing the draft across Visual/Code switches and
+ * saves (#2500).
  */
 
 import { test, expect } from '@playwright/test';
@@ -46,6 +47,11 @@ async function login( page ) {
 		await page.click( '#wp-submit' );
 	}
 	await page.waitForSelector( '#wpadminbar' );
+	// The dashboard does not always load wp-api-fetch; the fixtures need it.
+	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
+	await page.waitForFunction(
+		() => typeof window.wp?.apiFetch === 'function'
+	);
 }
 
 const messagesUrl = ( eventDateId ) =>
@@ -201,7 +207,7 @@ test.describe( 'Manage Event Messages tab', () => {
 		expect( saved ).toContain( '<p>And a hat.</p>' );
 	} );
 
-	test( 'expands the editor across mode switches and saves the latest edits', async ( {
+	test( 'resizes the editor across mode switches and saves the latest edits', async ( {
 		page,
 	} ) => {
 		const id = `fair-events-booking-message-${ eventDateId }`;
@@ -210,13 +216,27 @@ test.describe( 'Manage Event Messages tab', () => {
 		const visual = page.frameLocator( `#${ id }_ifr` ).locator( 'body' );
 		const toVisual = page.locator( `#${ id }-tmce` );
 		const toCode = page.locator( `#${ id }-html` );
-		const expand = page.getByRole( 'button', { name: 'Expand editor' } );
-		const restore = page.getByRole( 'button', {
-			name: 'Restore editor size',
+		const handle = page.getByRole( 'separator', {
+			name: 'Resize the message editor',
 		} );
 		const messagesTab = page.getByRole( 'tab', { name: /^Messages/ } );
 		const height = async ( locator ) =>
-			( await locator.boundingBox() ).height;
+			Math.round( ( await locator.boundingBox() ).height );
+		const chosen = async () =>
+			Number( await handle.getAttribute( 'aria-valuenow' ) );
+		const drag = async ( dy ) => {
+			// Leave room on screen for the pointer in both directions.
+			await handle.evaluate( ( el ) =>
+				el.scrollIntoView( { block: 'center' } )
+			);
+			const box = await handle.boundingBox();
+			const x = box.x + box.width / 2;
+			const y = box.y + box.height / 2;
+			await page.mouse.move( x, y );
+			await page.mouse.down();
+			await page.mouse.move( x, y + dy, { steps: 8 } );
+			await page.mouse.up();
+		};
 
 		await apiFetch( page, {
 			path: `/fair-events/v1/event-dates/${ eventDateId }/booking-message`,
@@ -234,14 +254,9 @@ test.describe( 'Manage Event Messages tab', () => {
 		// WordPress reopens the last used view; start from Visual.
 		await toVisual.click();
 		await expect( visual.locator( 'strong' ) ).toHaveText( '9:30' );
-
-		// Default sizes of both views.
 		const visualDefault = await height( iframe );
-		await toCode.click();
-		const codeDefault = await height( code );
-		await toVisual.click();
 
-		// An unsaved edit at the end, then expand with the keyboard.
+		// An unsaved edit at the end.
 		await visual.click();
 		await page.evaluate( ( editorId ) => {
 			// eslint-disable-next-line no-undef
@@ -252,18 +267,22 @@ test.describe( 'Manage Event Messages tab', () => {
 		await page.keyboard.press( 'Enter' );
 		await page.keyboard.type( 'Unsaved note.' );
 		await expect( messagesTab ).toHaveText( 'Messages •' );
-		await expand.focus();
-		await page.keyboard.press( 'Enter' );
-		await expect( restore ).toBeFocused();
+
+		// Drag down to grow, then back up across the Visual iframe to an
+		// intermediate height below the viewport bound.
+		await drag( 220 );
 		await expect
 			.poll( () => height( iframe ) )
-			.toBeGreaterThan( visualDefault + 100 );
+			.toBeGreaterThan( visualDefault + 200 );
+		await drag( -80 );
+		const dragged = await chosen();
+		expect( dragged ).toBeGreaterThan( visualDefault + 120 );
+		expect( dragged ).toBeLessThan( visualDefault + 160 );
+		await expect.poll( () => height( iframe ) ).toBe( dragged );
 
-		// Visual → Code keeps the larger area and the whole draft.
+		// Visual → Code keeps the chosen height and the whole draft.
 		await toCode.click();
-		await expect
-			.poll( () => height( code ) )
-			.toBeGreaterThan( codeDefault + 100 );
+		await expect.poll( () => height( code ) ).toBe( dragged );
 		const draft = await code.inputValue();
 		expect( draft ).toContain( '<strong>9:30</strong>' );
 		expect( draft ).toContain(
@@ -273,9 +292,7 @@ test.describe( 'Manage Event Messages tab', () => {
 
 		// Code → Visual keeps it too.
 		await toVisual.click();
-		await expect
-			.poll( () => height( iframe ) )
-			.toBeGreaterThan( visualDefault + 100 );
+		await expect.poll( () => height( iframe ) ).toBe( dragged );
 		await expect( visual.locator( 'strong' ) ).toHaveText( '9:30' );
 		await expect(
 			visual.getByRole( 'link', { name: 'Venue details' } )
@@ -283,16 +300,20 @@ test.describe( 'Manage Event Messages tab', () => {
 		await expect( visual ).toContainText( 'Unsaved note.' );
 		await expect( messagesTab ).toHaveText( 'Messages •' );
 
-		// Restore the original size, then make a final quicktag edit in Code,
-		// which fires no input event, and save from there.
-		await restore.click();
-		await expect
-			.poll( () => height( iframe ) )
-			.toBeLessThan( visualDefault + 2 );
+		// The keyboard shrinks it from the visible height.
+		await handle.focus();
+		await page.keyboard.press( 'ArrowUp' );
+		await page.keyboard.press( 'ArrowUp' );
+		await expect.poll( chosen ).toBe( dragged - 80 );
+		await page.keyboard.press( 'ArrowDown' );
+		const keyed = dragged - 40;
+		await expect.poll( chosen ).toBe( keyed );
+		await expect.poll( () => height( iframe ) ).toBe( keyed );
+
+		// A final quicktag edit in Code, which fires no input event, then
+		// save from there.
 		await toCode.click();
-		await expect
-			.poll( () => height( code ) )
-			.toBeLessThan( codeDefault + 2 );
+		await expect.poll( () => height( code ) ).toBe( keyed );
 		await code.evaluate( ( el ) => {
 			const start = el.value.indexOf( 'towel' );
 			el.setSelectionRange( start, start + 'towel'.length );
@@ -306,6 +327,7 @@ test.describe( 'Manage Event Messages tab', () => {
 					'Message saved. It will be added to confirmation emails for new bookings.',
 			} )
 		).toBeVisible();
+		expect( await height( code ) ).toBe( keyed );
 
 		const saved = (
 			await apiFetch( page, {
@@ -319,12 +341,14 @@ test.describe( 'Manage Event Messages tab', () => {
 		);
 		expect( saved ).toContain( 'Unsaved note.' );
 
-		// After reloading, the saved message opens at the original size.
+		// After reloading, the saved message opens at the default size.
 		await page.reload();
 		await toVisual.click();
 		await expect( visual.locator( 'em' ) ).toHaveText( 'towel' );
 		await expect( visual ).toContainText( 'Unsaved note.' );
-		await expect( expand ).toBeVisible();
-		expect( await height( iframe ) ).toBeLessThan( visualDefault + 2 );
+		await expect( handle ).not.toHaveAttribute( 'aria-valuenow' );
+		expect(
+			Math.abs( ( await height( iframe ) ) - visualDefault )
+		).toBeLessThan( 2 );
 	} );
 } );

@@ -34,6 +34,29 @@ import './event-messages.css';
 
 const TAB_NAME = 'messages';
 
+// Editor resizing (#2500), in pixels.
+const MIN_HEIGHT = 120;
+const KEYBOARD_STEP = 40;
+// Start of a resize when no editing area can be measured.
+const FALLBACK_HEIGHT = 200;
+
+/**
+ * Tallest editor that leaves room for the toolbar and Save on screen.
+ *
+ * @return {number} Maximum height in pixels.
+ */
+const maxHeight = () =>
+	Math.max( MIN_HEIGHT, Math.round( window.innerHeight * 0.8 ) );
+
+/**
+ * Keep a requested height within usable bounds for the viewport.
+ *
+ * @param {number} next Requested height.
+ * @return {number} Height in pixels.
+ */
+const clampHeight = ( next ) =>
+	Math.round( Math.min( maxHeight(), Math.max( MIN_HEIGHT, next ) ) );
+
 /**
  * Classic WordPress editor (TinyMCE with a Code view, or a plain textarea
  * when the editor scripts are unavailable) reporting every edit through
@@ -43,12 +66,14 @@ const TAB_NAME = 'messages';
  * The ref exposes `read()`: the Code view can change the textarea without
  * an event, so saving reads the editor directly.
  *
- * Organizers can expand the editor for long messages (#2500). The size lives
- * in this component's state and reaches the Visual iframe and the Code
- * textarea through a class whose stylesheet rules win over the inline
- * heights WordPress writes when switching modes, so it holds across switches
- * and saves and resets when the tab is reopened. Resizing leaves the draft
- * and the editor instance untouched.
+ * Organizers can resize the editor for long messages (#2500) by dragging
+ * the handle below it (mouse, touch or pen) or with the Up and Down arrow
+ * keys while it has focus. The chosen height lives in this component's state
+ * and reaches the Visual iframe, the Code textarea and the plain textarea
+ * through a CSS variable whose stylesheet rules win over the inline heights
+ * WordPress writes when switching modes, so it holds across switches and
+ * saves and resets when the tab is reopened. Resizing leaves the draft and
+ * the editor instance untouched.
  *
  * The lifecycle is shared with fair-audience's custom-mail ContentEditor
  * through `useClassicEmailEditor`; the mailing-specific link placeholders
@@ -73,34 +98,101 @@ const MessageEditor = forwardRef( function MessageEditor(
 		disabled,
 	} );
 
-	const [ expanded, setExpanded ] = useState( false );
+	// Chosen height in pixels; null keeps WordPress's default size.
+	const [ height, setHeight ] = useState( null );
+	const [ resizing, setResizing ] = useState( false );
+	const wrapperRef = useRef( null );
+	// Pointer and starting point of the drag in progress.
+	const dragRef = useRef( null );
 
 	useImperativeHandle( ref, () => ( { read } ), [ read ] );
 
+	// Height of whichever editing area is showing, so a resize starts from
+	// what the organizer sees.
+	const visibleHeight = useCallback( () => {
+		const wrapper = wrapperRef.current;
+		const areas = wrapper
+			? [
+					wrapper.querySelector( '.mce-edit-area iframe' ),
+					wrapper.querySelector( 'textarea' ),
+				].filter( Boolean )
+			: [];
+		for ( const area of areas ) {
+			const areaHeight = area.getBoundingClientRect().height;
+			if ( areaHeight > 0 ) {
+				return areaHeight;
+			}
+		}
+		return height ?? FALLBACK_HEIGHT;
+	}, [ height ] );
+
+	const resizeTo = ( next ) => {
+		setHeight( clampHeight( next ) );
+	};
+
+	const handleKeyDown = ( event ) => {
+		const direction = { ArrowDown: 1, ArrowUp: -1 }[ event.key ];
+		if ( ! direction ) {
+			return;
+		}
+		event.preventDefault();
+		resizeTo( visibleHeight() + direction * KEYBOARD_STEP );
+	};
+
+	const handlePointerDown = ( event ) => {
+		if ( event.pointerType === 'mouse' && event.button !== 0 ) {
+			return;
+		}
+		event.preventDefault();
+		event.currentTarget.setPointerCapture?.( event.pointerId );
+		dragRef.current = {
+			pointerId: event.pointerId,
+			startY: event.clientY,
+			startHeight: visibleHeight(),
+		};
+		setResizing( true );
+	};
+
+	const handlePointerMove = ( event ) => {
+		const drag = dragRef.current;
+		if ( ! drag || drag.pointerId !== event.pointerId ) {
+			return;
+		}
+		resizeTo( drag.startHeight + event.clientY - drag.startY );
+	};
+
+	const endDrag = ( event ) => {
+		if ( dragRef.current?.pointerId !== event.pointerId ) {
+			return;
+		}
+		dragRef.current = null;
+		setResizing( false );
+	};
+
+	const classes = [ 'fair-events-booking-message__editor' ];
+	if ( height !== null ) {
+		classes.push( 'is-resized' );
+	}
+	if ( resizing ) {
+		classes.push( 'is-resizing' );
+	}
+
 	return (
 		<div
-			className={ `fair-events-booking-message__editor${
-				expanded ? ' is-expanded' : ''
-			}` }
+			ref={ wrapperRef }
+			className={ classes.join( ' ' ) }
+			style={
+				height === null
+					? undefined
+					: { '--fair-events-message-height': `${ height }px` }
+			}
 		>
-			<div className="fair-events-booking-message__editor-header">
-				<label
-					htmlFor={ id }
-					className="fair-events-booking-message__label"
-				>
-					{ __( 'Message', 'fair-events' ) }
-				</label>
-				<Button
-					variant="secondary"
-					size="compact"
-					aria-controls={ id }
-					onClick={ () => setExpanded( ( current ) => ! current ) }
-				>
-					{ expanded
-						? __( 'Restore editor size', 'fair-events' )
-						: __( 'Expand editor', 'fair-events' ) }
-				</Button>
-			</div>
+			<label
+				htmlFor={ id }
+				className="fair-events-booking-message__label"
+			>
+				{ __( 'Message', 'fair-events' ) }
+			</label>
 			<textarea
 				id={ id }
 				ref={ textareaRef }
@@ -111,6 +203,35 @@ const MessageEditor = forwardRef( function MessageEditor(
 				aria-describedby={ helpId }
 				style={ { width: '100%' } }
 			/>
+			{ /* A focusable separator is the ARIA pattern for a resize
+			     handle; it takes keyboard input by design. */ }
+			{ /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */ }
+			<div
+				className="fair-events-booking-message__resize-handle"
+				role="separator"
+				aria-orientation="horizontal"
+				aria-label={ __( 'Resize the message editor', 'fair-events' ) }
+				aria-controls={ id }
+				aria-valuemin={ MIN_HEIGHT }
+				aria-valuemax={ maxHeight() }
+				aria-valuenow={ height ?? undefined }
+				title={ __(
+					'Drag, or press the Up and Down arrow keys, to resize the editor.',
+					'fair-events'
+				) }
+				tabIndex={ 0 }
+				onKeyDown={ handleKeyDown }
+				onPointerDown={ handlePointerDown }
+				onPointerMove={ handlePointerMove }
+				onPointerUp={ endDrag }
+				onPointerCancel={ endDrag }
+				onLostPointerCapture={ endDrag }
+			>
+				<span
+					className="fair-events-booking-message__resize-grip"
+					aria-hidden="true"
+				/>
+			</div>
 		</div>
 	);
 } );
