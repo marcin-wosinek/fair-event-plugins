@@ -191,3 +191,71 @@ it( 'disables the Participant button when there are no signed-up participants at
 	} );
 	await waitFor( () => expect( button ).toBeDisabled() );
 } );
+
+describe( 'ticket count in the Participant list', () => {
+	const ticket = ( id, reference ) => ( {
+		id,
+		reference,
+		ticket_type_id: 3,
+		ticket_type_name: 'Paid ticket',
+		status: 'confirmed',
+		attended_at: null,
+		activity_ids: [],
+		activity_names: [],
+		confirmed_activity_ids: [],
+	} );
+
+	const ROSTER = [
+		{
+			...PARTICIPANTS[ 0 ],
+			tickets: [ ticket( 1, 'AAA11111' ), ticket( 2, 'BBB22222' ) ],
+		},
+		{ ...PARTICIPANTS[ 1 ], tickets: [ ticket( 3, 'CCC33333' ) ] },
+		{ ...PARTICIPANTS[ 2 ], tickets: [] },
+	];
+
+	const copyParticipants = async () => {
+		const button = await screen.findByRole( 'button', {
+			name: 'Participant',
+		} );
+		fireEvent.click( button );
+		await waitFor( () =>
+			expect( navigator.clipboard.writeText ).toHaveBeenCalled()
+		);
+		return navigator.clipboard.writeText.mock.calls.at( -1 )[ 0 ];
+	};
+
+	const renderAudience = () =>
+		render(
+			<EventAudience
+				eventId={ 1 }
+				eventDateId={ 5 }
+				audienceUrl="admin.php?page=fair-audience&event_date_id="
+				eventTitle="Workshop day"
+			/>
+		);
+
+	it( 'adds the ticket count only for two or more tickets', async () => {
+		mockApiFetch( ROSTER );
+		renderAudience();
+
+		expect( await copyParticipants() ).toBe(
+			[
+				'*Alex Paid* (2 tickets)\nPaid ticket',
+				'*Blair Free*\nFree ticket',
+				'*Casey Manual*',
+			].join( '\n\n' )
+		);
+	} );
+
+	it( 'drops the count when a ticket-reference search leaves one ticket', async () => {
+		mockApiFetch( ROSTER );
+		renderAudience();
+
+		fireEvent.change( await screen.findByLabelText( 'Search' ), {
+			target: { value: 'bbb22222' },
+		} );
+
+		expect( await copyParticipants() ).toBe( '*Alex Paid*\nPaid ticket' );
+	} );
+} );
