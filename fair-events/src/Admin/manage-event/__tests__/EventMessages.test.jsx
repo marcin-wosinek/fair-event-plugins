@@ -4,7 +4,7 @@
  * Tests for the Messages tab of Manage Event (#2126): loading and saving the
  * booking confirmation message, clearing it, a failed save that keeps the
  * edit, the unsaved-change report and draft kept across a tab switch, the
- * classic editor with link editing, expanding the editor (#2500), series
+ * classic editor with link editing, resizing the editor (#2500), series
  * dates and link-only events.
  */
 import '@testing-library/jest-dom';
@@ -13,6 +13,18 @@ import apiFetch from '@wordpress/api-fetch';
 import EventMessages from '../EventMessages.js';
 
 jest.mock( '@wordpress/api-fetch' );
+
+// jsdom has no PointerEvent; without it fireEvent drops clientY and the
+// pointer fields the resize handle reads.
+if ( ! window.PointerEvent ) {
+	window.PointerEvent = class PointerEvent extends window.MouseEvent {
+		constructor( name, init = {} ) {
+			super( name, init );
+			this.pointerId = init.pointerId;
+			this.pointerType = init.pointerType;
+		}
+	};
+}
 
 const eventDate = { id: 7, occurrence_type: 'single', link_type: 'post' };
 const PATH = '/fair-events/v1/event-dates/7/booking-message';
@@ -269,7 +281,7 @@ test( 'saves Code-view edits that fired no event', async () => {
 	expect( await editor() ).toHaveValue( '<p>From <strong>Code</strong></p>' );
 } );
 
-test( 'expands and restores the plain editor without touching the draft', async () => {
+test( 'resizes the plain editor by drag and keyboard without touching the draft', async () => {
 	apiFetch
 		.mockResolvedValueOnce( {
 			message: '<p>Saved</p>',
@@ -286,22 +298,68 @@ test( 'expands and restores the plain editor without touching the draft', async 
 	expect( setTabDirty ).toHaveBeenLastCalledWith( 'messages', true );
 	const field = await editor();
 	const wrapper = field.closest( '.fair-events-booking-message__editor' );
-	expect( wrapper ).not.toHaveClass( 'is-expanded' );
-
-	await act( async () => {
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Expand editor' } )
-		);
+	const handle = screen.getByRole( 'separator', {
+		name: 'Resize the message editor',
 	} );
-	expect( wrapper ).toHaveClass( 'is-expanded' );
-	expect(
-		screen.getByRole( 'button', { name: 'Restore editor size' } )
-	).toHaveAttribute( 'aria-controls', 'fair-events-booking-message-7' );
+	const chosenHeight = () =>
+		wrapper.style.getPropertyValue( '--fair-events-message-height' );
+
+	expect( handle ).toHaveAttribute(
+		'aria-controls',
+		'fair-events-booking-message-7'
+	);
+	expect( handle ).toHaveAttribute( 'tabindex', '0' );
+	expect( wrapper ).not.toHaveClass( 'is-resized' );
+
+	// The area measures 300px; dragging 150px down grows it from there.
+	field.getBoundingClientRect = () => ( { height: 300 } );
+	await act( async () => {
+		fireEvent.pointerDown( handle, {
+			pointerId: 1,
+			pointerType: 'touch',
+			clientY: 500,
+		} );
+		fireEvent.pointerMove( handle, { pointerId: 1, clientY: 650 } );
+	} );
+	expect( wrapper ).toHaveClass( 'is-resized', 'is-resizing' );
+	expect( chosenHeight() ).toBe( '450px' );
+	expect( handle ).toHaveAttribute( 'aria-valuenow', '450' );
+
+	// Dragging past the viewport stops at its bound (80% of 768px).
+	await act( async () => {
+		fireEvent.pointerMove( handle, { pointerId: 1, clientY: 5000 } );
+		fireEvent.pointerUp( handle, { pointerId: 1, clientY: 5000 } );
+	} );
+	expect( chosenHeight() ).toBe( '614px' );
+	expect( wrapper ).not.toHaveClass( 'is-resizing' );
+
+	// Moves after the drag ended change nothing.
+	await act( async () => {
+		fireEvent.pointerMove( handle, { pointerId: 1, clientY: 100 } );
+	} );
+	expect( chosenHeight() ).toBe( '614px' );
+
+	// The keyboard steps from the visible height and stops at the minimum.
+	field.getBoundingClientRect = () => ( { height: 450 } );
+	await act( async () => {
+		fireEvent.keyDown( handle, { key: 'ArrowUp' } );
+	} );
+	expect( chosenHeight() ).toBe( '410px' );
+	field.getBoundingClientRect = () => ( { height: 130 } );
+	await act( async () => {
+		fireEvent.keyDown( handle, { key: 'ArrowUp' } );
+	} );
+	expect( chosenHeight() ).toBe( '120px' );
+	await act( async () => {
+		fireEvent.keyDown( handle, { key: 'ArrowDown' } );
+	} );
+	expect( chosenHeight() ).toBe( '170px' );
+
 	expect( await editor() ).toBe( field );
 	expect( field ).toHaveValue( '<p>Edited</p>' );
 	expect( setTabDirty ).toHaveBeenLastCalledWith( 'messages', true );
 
-	// Saving keeps the expanded size.
+	// Saving keeps the chosen size.
 	await clickSave();
 	expect( apiFetch ).toHaveBeenLastCalledWith(
 		expect.objectContaining( { data: { message: '<p>Edited</p>' } } )
@@ -309,18 +367,7 @@ test( 'expands and restores the plain editor without touching the draft', async 
 	await noticeText(
 		'Message saved. It will be added to confirmation emails for new bookings.'
 	);
-	expect( wrapper ).toHaveClass( 'is-expanded' );
-
-	await act( async () => {
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Restore editor size' } )
-		);
-	} );
-	expect( wrapper ).not.toHaveClass( 'is-expanded' );
-	expect(
-		screen.getByRole( 'button', { name: 'Expand editor' } )
-	).toBeInTheDocument();
-	expect( field ).toHaveValue( '<p>Edited</p>' );
+	expect( chosenHeight() ).toBe( '170px' );
 } );
 
 test( 'a series date shows the series message read-only with a link to the series', async () => {
