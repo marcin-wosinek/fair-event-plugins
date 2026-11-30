@@ -267,9 +267,10 @@ const MessageEditor = forwardRef( function MessageEditor(
  * @param {string}       props.idPrefix       Prefix of the editor ID.
  * @param {MessageTexts} props.texts          Wording.
  * @param {string}       props.manageEventUrl Manage Event page URL.
- * @param {Function}     props.getDraft       Reads the edits parked for this card.
- * @param {Function}     props.setDraft       Parks this card's edits.
- * @param {Function}     props.setDirty       Reports whether this card holds edits.
+ * @param {string}       props.card           Key of this card's draft and unsaved state.
+ * @param {Function}     props.getDraftFor    Reads the edits parked for a card.
+ * @param {Function}     props.setDraftFor    Parks a card's edits.
+ * @param {Function}     props.setDirtyFor    Reports whether a card holds edits.
  * @param {Function}     props.renderStatus   Optional: extra content from the loaded data.
  * @return {JSX.Element} The card.
  */
@@ -280,11 +281,25 @@ function MessageCard( {
 	idPrefix,
 	texts,
 	manageEventUrl,
-	getDraft,
-	setDraft,
-	setDirty,
+	card,
+	getDraftFor,
+	setDraftFor,
+	setDirtyFor,
 	renderStatus,
 } ) {
+	const getDraft = useCallback(
+		() => getDraftFor( card ),
+		[ getDraftFor, card ]
+	);
+	const setDraft = useCallback(
+		( draft ) => setDraftFor( card, draft ),
+		[ setDraftFor, card ]
+	);
+	const setDirty = useCallback(
+		( isDirty ) => setDirtyFor( card, isDirty ),
+		[ setDirtyFor, card ]
+	);
+
 	const [ loading, setLoading ] = useState( true );
 	const [ loadError, setLoadError ] = useState( null );
 	const [ value, setValue ] = useState( '' );
@@ -621,6 +636,97 @@ function ThankYouStatus( { data, saved, isSeriesDate, isSeries } ) {
 }
 
 /**
+ * Wording of the booking confirmation message card.
+ *
+ * @return {MessageTexts} Wording.
+ */
+const bookingTexts = () => ( {
+	heading: __( 'Booking confirmation message', 'fair-events' ),
+	help: __(
+		'This message is added to the confirmation email people get after a successful booking: right away for free bookings, and once payment is confirmed for paid ones. Leave it empty to send the standard confirmation only.',
+		'fair-events'
+	),
+	footnote: __(
+		'Saving does not email anyone who has already booked; the message applies to bookings confirmed from now on.',
+		'fair-events'
+	),
+	linkOnly: __(
+		'This event links to a page elsewhere, so bookings are not made here and there is no confirmation email to add a message to.',
+		'fair-events'
+	),
+	saved: __(
+		'Message saved. It will be added to confirmation emails for new bookings.',
+		'fair-events'
+	),
+	removed: __(
+		'Message removed. New bookings get the standard confirmation email.',
+		'fair-events'
+	),
+	series: __(
+		'This date is part of a series. All its dates share the series’ message, which is edited on the series.',
+		'fair-events'
+	),
+	seriesEmpty: __(
+		'The series has no message. Bookings get the standard confirmation email.',
+		'fair-events'
+	),
+	seriesLink: __( 'Edit the message on the series', 'fair-events' ),
+	save: __( 'Save message', 'fair-events' ),
+	saveFailed: __(
+		'The message could not be saved. Try again.',
+		'fair-events'
+	),
+	loadFailed: __( 'The message could not be loaded.', 'fair-events' ),
+} );
+
+/**
+ * Wording of the post-event thank-you message card.
+ *
+ * @return {MessageTexts} Wording.
+ */
+const thankYouTexts = () => ( {
+	heading: __( 'Post-event thank-you message', 'fair-events' ),
+	help: __(
+		'This email is sent automatically to people with a confirmed booking after the event ends. Leave it empty to send nothing.',
+		'fair-events'
+	),
+	footnote: __(
+		'Saving applies to dates that have not ended yet. Attendees of dates that already ended are not emailed.',
+		'fair-events'
+	),
+	linkOnly: __(
+		'This event links to a page elsewhere, so bookings are not made here and there is nobody to send a thank-you email to.',
+		'fair-events'
+	),
+	saved: __(
+		'Thank-you message saved. It will be emailed to confirmed attendees after the event ends.',
+		'fair-events'
+	),
+	removed: __(
+		'Thank-you message removed. Nothing is sent after the event.',
+		'fair-events'
+	),
+	series: __(
+		'This date is part of a series. All its dates share the series’ thank-you message, which is edited on the series.',
+		'fair-events'
+	),
+	seriesEmpty: __(
+		'The series has no thank-you message. Nothing is sent after this date.',
+		'fair-events'
+	),
+	seriesLink: __( 'Edit the thank-you message on the series', 'fair-events' ),
+	save: __( 'Save thank-you message', 'fair-events' ),
+	saveFailed: __(
+		'The thank-you message could not be saved. Try again.',
+		'fair-events'
+	),
+	loadFailed: __(
+		'The thank-you message could not be loaded.',
+		'fair-events'
+	),
+} );
+
+/**
  * Messages tab of the Manage Event page.
  *
  * @param {Object}   props                Component props.
@@ -681,154 +787,41 @@ export default function EventMessages( {
 		[]
 	);
 
-	const bookingDraft = useCallback(
-		() => getDraftFor( 'booking' ),
-		[ getDraftFor ]
-	);
-	const parkBooking = useCallback(
-		( draft ) => setDraftFor( 'booking', draft ),
-		[ setDraftFor ]
-	);
-	const bookingDirty = useCallback(
-		( isDirty ) => setDirtyFor( 'booking', isDirty ),
-		[ setDirtyFor ]
-	);
-	const thankYouDraft = useCallback(
-		() => getDraftFor( 'thankYou' ),
-		[ getDraftFor ]
-	);
-	const parkThankYou = useCallback(
-		( draft ) => setDraftFor( 'thankYou', draft ),
-		[ setDraftFor ]
-	);
-	const thankYouDirty = useCallback(
-		( isDirty ) => setDirtyFor( 'thankYou', isDirty ),
-		[ setDirtyFor ]
-	);
-
 	const isSeries = eventDate?.occurrence_type === 'master';
 	const renderThankYouStatus = useCallback(
 		( status ) => <ThankYouStatus { ...status } isSeries={ isSeries } />,
 		[ isSeries ]
 	);
 
+	const cards = [
+		{
+			card: 'booking',
+			endpoint: 'booking-message',
+			texts: bookingTexts(),
+		},
+		{
+			card: 'thankYou',
+			endpoint: 'thank-you-message',
+			texts: thankYouTexts(),
+			renderStatus: renderThankYouStatus,
+		},
+	];
+
 	return (
 		<>
-			<MessageCard
-				eventDateId={ eventDateId }
-				eventDate={ eventDate }
-				endpoint="booking-message"
-				idPrefix="fair-events-booking-message"
-				manageEventUrl={ manageEventUrl }
-				getDraft={ bookingDraft }
-				setDraft={ parkBooking }
-				setDirty={ bookingDirty }
-				texts={ {
-					heading: __(
-						'Booking confirmation message',
-						'fair-events'
-					),
-					help: __(
-						'This message is added to the confirmation email people get after a successful booking: right away for free bookings, and once payment is confirmed for paid ones. Leave it empty to send the standard confirmation only.',
-						'fair-events'
-					),
-					footnote: __(
-						'Saving does not email anyone who has already booked; the message applies to bookings confirmed from now on.',
-						'fair-events'
-					),
-					linkOnly: __(
-						'This event links to a page elsewhere, so bookings are not made here and there is no confirmation email to add a message to.',
-						'fair-events'
-					),
-					saved: __(
-						'Message saved. It will be added to confirmation emails for new bookings.',
-						'fair-events'
-					),
-					removed: __(
-						'Message removed. New bookings get the standard confirmation email.',
-						'fair-events'
-					),
-					series: __(
-						'This date is part of a series. All its dates share the series’ message, which is edited on the series.',
-						'fair-events'
-					),
-					seriesEmpty: __(
-						'The series has no message. Bookings get the standard confirmation email.',
-						'fair-events'
-					),
-					seriesLink: __(
-						'Edit the message on the series',
-						'fair-events'
-					),
-					save: __( 'Save message', 'fair-events' ),
-					saveFailed: __(
-						'The message could not be saved. Try again.',
-						'fair-events'
-					),
-					loadFailed: __(
-						'The message could not be loaded.',
-						'fair-events'
-					),
-				} }
-			/>
-			<MessageCard
-				eventDateId={ eventDateId }
-				eventDate={ eventDate }
-				endpoint="thank-you-message"
-				idPrefix="fair-events-thank-you-message"
-				manageEventUrl={ manageEventUrl }
-				getDraft={ thankYouDraft }
-				setDraft={ parkThankYou }
-				setDirty={ thankYouDirty }
-				renderStatus={ renderThankYouStatus }
-				texts={ {
-					heading: __(
-						'Post-event thank-you message',
-						'fair-events'
-					),
-					help: __(
-						'This email is sent automatically to people with a confirmed booking after the event ends. Leave it empty to send nothing.',
-						'fair-events'
-					),
-					footnote: __(
-						'Saving applies to dates that have not ended yet. Attendees of dates that already ended are not emailed.',
-						'fair-events'
-					),
-					linkOnly: __(
-						'This event links to a page elsewhere, so bookings are not made here and there is nobody to send a thank-you email to.',
-						'fair-events'
-					),
-					saved: __(
-						'Thank-you message saved. It will be emailed to confirmed attendees after the event ends.',
-						'fair-events'
-					),
-					removed: __(
-						'Thank-you message removed. Nothing is sent after the event.',
-						'fair-events'
-					),
-					series: __(
-						'This date is part of a series. All its dates share the series’ thank-you message, which is edited on the series.',
-						'fair-events'
-					),
-					seriesEmpty: __(
-						'The series has no thank-you message. Nothing is sent after this date.',
-						'fair-events'
-					),
-					seriesLink: __(
-						'Edit the thank-you message on the series',
-						'fair-events'
-					),
-					save: __( 'Save thank-you message', 'fair-events' ),
-					saveFailed: __(
-						'The thank-you message could not be saved. Try again.',
-						'fair-events'
-					),
-					loadFailed: __(
-						'The thank-you message could not be loaded.',
-						'fair-events'
-					),
-				} }
-			/>
+			{ cards.map( ( props ) => (
+				<MessageCard
+					key={ props.card }
+					eventDateId={ eventDateId }
+					eventDate={ eventDate }
+					idPrefix={ `fair-events-${ props.endpoint }` }
+					manageEventUrl={ manageEventUrl }
+					getDraftFor={ getDraftFor }
+					setDraftFor={ setDraftFor }
+					setDirtyFor={ setDirtyFor }
+					{ ...props }
+				/>
+			) ) }
 		</>
 	);
 }

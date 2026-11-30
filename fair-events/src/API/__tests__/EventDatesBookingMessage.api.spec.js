@@ -12,21 +12,13 @@
  * e2e/mu-plugins).
  */
 
-import { randomUUID } from 'node:crypto';
 import { test, expect, request } from '@playwright/test';
-
-const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
-const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
-const GET_TICKETS = '/wp-json/fair-events/v1/get-tickets';
-
-const basic = ( user, password ) => ( {
-	Authorization:
-		'Basic ' +
-		Buffer.from( `${ user }:${ password }` ).toString( 'base64' ),
-} );
-
-const adminHeaders = basic( ADMIN_USER, ADMIN_PASSWORD );
+import {
+	BASE_URL,
+	adminHeaders,
+	bookTicket,
+	createUser as createSharedUser,
+} from './helpers/event-message-requests.js';
 
 const messagePath = ( id ) =>
 	`/wp-json/fair-events/v1/event-dates/${ id }/booking-message`;
@@ -44,22 +36,8 @@ test.describe( 'Booking confirmation message', () => {
 	let subscriberHeaders;
 	let authorHeaders;
 
-	const createUser = async ( role ) => {
-		const login = `booking-msg-${ role }-${ Date.now() }`;
-		const password = 'Test-password-2126!';
-		const res = await api.post( '/wp-json/wp/v2/users', {
-			headers: adminHeaders,
-			data: {
-				username: login,
-				email: `${ login }@example.com`,
-				password,
-				roles: [ role ],
-			},
-		} );
-		expect( res.ok(), await res.text() ).toBeTruthy();
-		userIds.push( ( await res.json() ).id );
-		return basic( login, password );
-	};
+	const createUser = ( role ) =>
+		createSharedUser( api, 'booking-msg', role, userIds );
 
 	/**
 	 * Create an event date, optionally linked to an admin-owned post, a
@@ -166,24 +144,8 @@ test.describe( 'Booking confirmation message', () => {
 	const saveMessage = async ( id, message, headers = adminHeaders ) =>
 		api.put( messagePath( id ), { headers, data: { message } } );
 
-	const book = async ( eventDateId, typeId, email ) => {
-		const visitor = await request.newContext( { baseURL: BASE_URL } );
-		const res = await visitor.post( GET_TICKETS, {
-			data: {
-				name: 'Message Buyer',
-				_honeypot: '',
-				email,
-				event_date_id: eventDateId,
-				ticket_type_id: typeId,
-				quantity: 1,
-				idempotency_key: randomUUID(),
-			},
-		} );
-		const text = await res.text();
-		await visitor.dispose();
-		expect( res.ok(), text ).toBeTruthy();
-		return JSON.parse( text );
-	};
+	const book = ( eventDateId, typeId, email ) =>
+		bookTicket( { eventDateId, typeId, email, name: 'Message Buyer' } );
 
 	const mailTo = async ( email ) => {
 		const res = await api.get(

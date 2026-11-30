@@ -64,7 +64,7 @@ switch ( $fixture_action ) {
 			$wpdb->insert(
 				$tickets_table,
 				array(
-					'reference'      => md5( 'thank-you-' . $signup_id . '-' . $position . '-' . wp_generate_password( 12, false ) ),
+					'reference'      => bin2hex( random_bytes( 16 ) ),
 					'signup_id'      => $signup_id,
 					'unit_position'  => $position + 1,
 					'event_date_id'  => (int) $ticket['eventDateId'],
