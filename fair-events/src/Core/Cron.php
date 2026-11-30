@@ -23,6 +23,27 @@ class Cron {
 	public const CODE_LENGTH = 40;
 
 	/**
+	 * Recurrence shared by the plugin's fifteen-minute workers.
+	 */
+	public const FIFTEEN_MINUTES = 'fair_events_fifteen_minutes';
+
+	/**
+	 * Register the fifteen-minute recurrence once, whichever worker asks.
+	 *
+	 * @param array $schedules Schedules.
+	 * @return array
+	 */
+	public static function add_fifteen_minutes( $schedules ) {
+		if ( ! isset( $schedules[ self::FIFTEEN_MINUTES ] ) ) {
+			$schedules[ self::FIFTEEN_MINUTES ] = array(
+				'interval' => 15 * MINUTE_IN_SECONDS,
+				'display'  => 'Every fifteen minutes',
+			);
+		}
+		return $schedules;
+	}
+
+	/**
 	 * Make sure a recurring event exists, without moving an existing one.
 	 *
 	 * @param string $hook       Cron hook.

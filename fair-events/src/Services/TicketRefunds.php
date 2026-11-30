@@ -7,6 +7,7 @@
 
 namespace FairEvents\Services;
 
+use FairEvents\Core\Cron;
 use FairEvents\Models\EventSignup;
 use FairEvents\Models\EventTicket;
 use FairEvents\Models\SignupPaymentLink;
@@ -40,9 +41,8 @@ defined( 'WPINC' ) || die;
  */
 class TicketRefunds {
 
-	const CRON_HOOK     = 'fair_events_ticket_refunds_sync';
-	const CRON_SCHEDULE = 'fair_events_fifteen_minutes';
-	const SYNC_BATCH    = 25;
+	const CRON_HOOK  = 'fair_events_ticket_refunds_sync';
+	const SYNC_BATCH = 25;
 
 	/**
 	 * How long an attempt with no answer is looked for before it counts as
@@ -61,25 +61,10 @@ class TicketRefunds {
 	 * @return void
 	 */
 	public static function init() {
-		add_filter( 'cron_schedules', array( self::class, 'add_cron_schedule' ) );
+		// phpcs:ignore WordPress.WP.CronInterval.ChangeDetected -- Cron::add_fifteen_minutes() registers a fifteen-minute interval.
+		add_filter( 'cron_schedules', array( Cron::class, 'add_fifteen_minutes' ) );
 		add_action( self::CRON_HOOK, array( self::class, 'sync' ) );
 		add_action( 'init', array( self::class, 'maybe_schedule' ), 20 );
-	}
-
-	/**
-	 * Add the fifteen-minute recurrence.
-	 *
-	 * @param array $schedules Schedules.
-	 * @return array
-	 */
-	public static function add_cron_schedule( $schedules ) {
-		if ( ! isset( $schedules[ self::CRON_SCHEDULE ] ) ) {
-			$schedules[ self::CRON_SCHEDULE ] = array(
-				'interval' => 15 * MINUTE_IN_SECONDS,
-				'display'  => 'Every fifteen minutes',
-			);
-		}
-		return $schedules;
 	}
 
 	/**
@@ -88,8 +73,8 @@ class TicketRefunds {
 	 * @return void
 	 */
 	public static function maybe_schedule() {
-		if ( TicketRefund::available() && ! wp_next_scheduled( self::CRON_HOOK ) ) {
-			wp_schedule_event( time() + MINUTE_IN_SECONDS, self::CRON_SCHEDULE, self::CRON_HOOK );
+		if ( TicketRefund::available() ) {
+			Cron::ensure_recurring( self::CRON_HOOK, Cron::FIFTEEN_MINUTES, time() + MINUTE_IN_SECONDS );
 		}
 	}
 
@@ -798,41 +783,28 @@ class TicketRefunds {
 	 * @return string
 	 */
 	public static function reason_message( string $reason ) {
-		switch ( $reason ) {
-			case 'refunds_unavailable':
-				return __( 'Refunds need an up-to-date Fair Payments Connector with Mollie connected.', 'fair-events' );
-			case 'already_refunded':
-				return __( 'This ticket was already refunded.', 'fair-events' );
-			case 'refund_in_progress':
-				return __( 'A refund of this ticket is already in progress.', 'fair-events' );
-			case 'ticket_inactive':
-				return __( 'Only a confirmed ticket can be refunded.', 'fair-events' );
-			case 'checked_in':
-				return __( 'This ticket was already checked in, so it can’t be refunded.', 'fair-events' );
-			case 'series_charge':
-				return __( 'Tickets paid for several dates of a series can’t be refunded here.', 'fair-events' );
-			case 'no_paid_charge':
-				return __( 'No paid online payment was found for this purchase.', 'fair-events' );
-			case 'multiple_paid_attempts':
-				return __( 'This purchase was paid more than once, so the amount to refund isn’t clear.', 'fair-events' );
-			case 'shared_charge':
-				return __( 'This purchase was paid together with other purchases, so the ticket’s share isn’t clear.', 'fair-events' );
-			case 'paid_extras':
-				return __( 'This purchase includes paid activities or add-ons, so the ticket’s own price isn’t clear.', 'fair-events' );
-			case 'upgrade_charge':
-				return __( 'This purchase includes a paid upgrade, so the ticket’s own price isn’t clear.', 'fair-events' );
-			case 'mixed_ticket_types':
-				return __( 'The tickets of this purchase have different types, so this ticket’s price isn’t clear.', 'fair-events' );
-			case 'quantity_mismatch':
-				return __( 'The payment doesn’t match the number of tickets in this purchase, so this ticket’s price isn’t clear.', 'fair-events' );
-			case 'provider_reference_missing':
-				return __( 'The payment has no Mollie payment to refund.', 'fair-events' );
-			case 'payment_already_refunded':
-				return __( 'The rest of this payment was already refunded.', 'fair-events' );
-			case 'reauthorization_required':
-				return __( 'The Mollie connection isn’t allowed to make refunds. A site administrator needs to reconnect Mollie in Fair Payments Connector.', 'fair-events' );
-			case 'payment_not_refundable':
-				return __( 'The payment can’t be refunded through Mollie.', 'fair-events' );
+		$messages = array(
+			'refunds_unavailable'        => __( 'Refunds need an up-to-date Fair Payments Connector with Mollie connected.', 'fair-events' ),
+			'already_refunded'           => __( 'This ticket was already refunded.', 'fair-events' ),
+			'refund_in_progress'         => __( 'A refund of this ticket is already in progress.', 'fair-events' ),
+			'ticket_inactive'            => __( 'Only a confirmed ticket can be refunded.', 'fair-events' ),
+			'checked_in'                 => __( 'This ticket was already checked in, so it can’t be refunded.', 'fair-events' ),
+			'series_charge'              => __( 'Tickets paid for several dates of a series can’t be refunded here.', 'fair-events' ),
+			'no_paid_charge'             => __( 'No paid online payment was found for this purchase.', 'fair-events' ),
+			'multiple_paid_attempts'     => __( 'This purchase was paid more than once, so the amount to refund isn’t clear.', 'fair-events' ),
+			'shared_charge'              => __( 'This purchase was paid together with other purchases, so the ticket’s share isn’t clear.', 'fair-events' ),
+			'paid_extras'                => __( 'This purchase includes paid activities or add-ons, so the ticket’s own price isn’t clear.', 'fair-events' ),
+			'upgrade_charge'             => __( 'This purchase includes a paid upgrade, so the ticket’s own price isn’t clear.', 'fair-events' ),
+			'mixed_ticket_types'         => __( 'The tickets of this purchase have different types, so this ticket’s price isn’t clear.', 'fair-events' ),
+			'quantity_mismatch'          => __( 'The payment doesn’t match the number of tickets in this purchase, so this ticket’s price isn’t clear.', 'fair-events' ),
+			'provider_reference_missing' => __( 'The payment has no Mollie payment to refund.', 'fair-events' ),
+			'payment_already_refunded'   => __( 'The rest of this payment was already refunded.', 'fair-events' ),
+			'reauthorization_required'   => __( 'The Mollie connection isn’t allowed to make refunds. A site administrator needs to reconnect Mollie in Fair Payments Connector.', 'fair-events' ),
+			'payment_not_refundable'     => __( 'The payment can’t be refunded through Mollie.', 'fair-events' ),
+		);
+
+		if ( isset( $messages[ $reason ] ) ) {
+			return $messages[ $reason ];
 		}
 
 		return __( 'The ticket’s price and payment can’t be determined reliably, so it can’t be refunded here.', 'fair-events' );
@@ -845,19 +817,19 @@ class TicketRefunds {
 	 * @return string
 	 */
 	private static function provider_message( string $code ) {
-		switch ( $code ) {
-			case 'refund_not_found':
-				return __( 'Mollie has no record of this refund, so nothing was refunded.', 'fair-events' );
-			case 'refund_mismatch':
-				return __( 'Mollie reported a refund that doesn’t match this request. Check the payment in Mollie.', 'fair-events' );
-			case 'refund_scopes_missing':
-				return self::reason_message( 'reauthorization_required' );
-			case 'refund_connection_unavailable':
-				return self::reason_message( 'refunds_unavailable' );
-			case 'refund_request_failed':
-			case 'refund_response_unreadable':
-			case 'refund_lookup_failed':
-				return __( 'Mollie didn’t confirm the refund. Its outcome is checked again automatically.', 'fair-events' );
+		$unconfirmed = __( 'Mollie didn’t confirm the refund. Its outcome is checked again automatically.', 'fair-events' );
+		$messages    = array(
+			'refund_not_found'              => __( 'Mollie has no record of this refund, so nothing was refunded.', 'fair-events' ),
+			'refund_mismatch'               => __( 'Mollie reported a refund that doesn’t match this request. Check the payment in Mollie.', 'fair-events' ),
+			'refund_scopes_missing'         => self::reason_message( 'reauthorization_required' ),
+			'refund_connection_unavailable' => self::reason_message( 'refunds_unavailable' ),
+			'refund_request_failed'         => $unconfirmed,
+			'refund_response_unreadable'    => $unconfirmed,
+			'refund_lookup_failed'          => $unconfirmed,
+		);
+
+		if ( isset( $messages[ $code ] ) ) {
+			return $messages[ $code ];
 		}
 
 		return class_exists( \FairPaymentsConnector\Payment\MollieRefunds::class )
