@@ -1434,6 +1434,13 @@ class EventParticipantsController extends WP_REST_Controller {
 			);
 		}
 
+		// A refund in progress holds the ticket: it admits no one and keeps
+		// its type and activities until the refund's outcome is known.
+		$refund_refusal = TicketOperations::refund_pending_refusal( $ticket_id );
+		if ( $refund_refusal ) {
+			return $refund_refusal;
+		}
+
 		if ( 'confirmed' !== (string) $ticket->status ) {
 			return new WP_Error(
 				'ticket_awaiting_payment',
@@ -1659,7 +1666,8 @@ class EventParticipantsController extends WP_REST_Controller {
 				}
 
 				if ( null !== $attended && ! \FairEvents\Models\EventTicket::set_attended( $ticket_id, $attended ) ) {
-					return $failed;
+					// A refund recorded since the check above wins.
+					return TicketOperations::refund_pending_refusal( $ticket_id ) ?? $failed;
 				}
 
 				foreach ( $exceeding as $exceeded ) {

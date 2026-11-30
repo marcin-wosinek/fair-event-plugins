@@ -858,7 +858,7 @@ test.describe.serial( 'Checkout diagnostics', () => {
 		expect( upgraded ).toEqual(
 			expect.objectContaining( {
 				availableBefore: false,
-				version: '3.61.0',
+				version: '3.62.0',
 				exists: true,
 				count: 0,
 			} )

@@ -401,7 +401,48 @@ class TicketOperations {
 	}
 
 	/**
-	 * Why a ticket that no longer admits anyone cannot be changed.
+	 * Follow a ticket Fair Events refunded (#2469): like a cancelled ticket,
+	 * it no longer admits its purchaser, so their relationship follows the
+	 * tickets they still hold.
+	 *
+	 * @param object $ticket Ticket row, now refunded.
+	 * @return void
+	 */
+	public function follow_ticket_refund( $ticket ) {
+		if ( ! is_object( $ticket ) ) {
+			return;
+		}
+
+		$purchaser_id = self::purchaser_id( $ticket );
+		if ( $purchaser_id ) {
+			$this->event_participant_repo->reconcile_ticket_admission( (int) $ticket->event_date_id, $purchaser_id );
+		}
+	}
+
+	/**
+	 * The refusal for a ticket whose refund is in progress (#2469), from
+	 * Fair Events, which enforces the hold when attendance is written.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return WP_Error|null
+	 */
+	public static function refund_pending_refusal( $ticket_id ) {
+		if ( ! method_exists( \FairEvents\Models\EventTicket::class, 'refund_hold' )
+			|| null === \FairEvents\Models\EventTicket::refund_hold( (int) $ticket_id )
+		) {
+			return null;
+		}
+
+		return new WP_Error(
+			'ticket_refund_pending',
+			__( 'Refund pending: this ticket can’t be checked in or changed until its refund is complete or has failed.', 'fair-audience' ),
+			array( 'status' => 409 )
+		);
+	}
+
+	/**
+	 * Why a ticket that no longer admits anyone, or whose refund is in
+	 * progress, cannot be changed.
 	 *
 	 * @param object $ticket Ticket row.
 	 * @return WP_Error|null
@@ -415,7 +456,7 @@ class TicketOperations {
 			);
 		}
 
-		return null;
+		return self::refund_pending_refusal( (int) $ticket->id );
 	}
 
 	/**

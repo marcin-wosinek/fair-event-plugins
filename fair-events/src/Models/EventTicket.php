@@ -191,23 +191,53 @@ class EventTicket {
 	 * Record or clear one unit's check-in. Checking in an already checked-in
 	 * unit keeps its first time; clearing sets it to null.
 	 *
+	 * A unit whose refund is in progress can't be checked in (#2469). The
+	 * condition is part of the same statement, so a check-in and a refund
+	 * request racing on one unit can't both succeed: the refund request
+	 * locks the unit before recording itself, and whichever commits first
+	 * wins.
+	 *
 	 * @param int         $ticket_id Ticket ID.
 	 * @param bool        $attended  Whether the holder has arrived.
 	 * @param string|null $at        Site-local check-in time; now when omitted.
-	 * @return bool
+	 * @return bool False when it could not be written or a refund holds the unit.
 	 */
 	public static function set_attended( int $ticket_id, bool $attended, $at = null ) {
 		global $wpdb;
 
 		if ( $attended ) {
+			if ( ! TicketRefund::available() ) {
+				$result = $wpdb->query(
+					$wpdb->prepare(
+						'UPDATE %i SET attended_at = COALESCE(attended_at, %s) WHERE id = %d',
+						self::table(),
+						$at ? (string) $at : current_time( 'mysql' ),
+						$ticket_id
+					)
+				);
+
+				return false !== $result;
+			}
+
 			$result = $wpdb->query(
 				$wpdb->prepare(
-					'UPDATE %i SET attended_at = COALESCE(attended_at, %s) WHERE id = %d',
+					'UPDATE %i SET attended_at = COALESCE(attended_at, %s) WHERE id = %d AND NOT EXISTS (SELECT 1 FROM %i AS r WHERE r.active_ticket_id = %d AND r.status IN (%s, %s, %s))',
 					self::table(),
 					$at ? (string) $at : current_time( 'mysql' ),
-					$ticket_id
+					$ticket_id,
+					TicketRefund::table(),
+					$ticket_id,
+					TicketRefund::STATUS_REQUESTED,
+					TicketRefund::STATUS_UNCERTAIN,
+					TicketRefund::STATUS_PENDING
 				)
 			);
+
+			// No row changed: either the unit was already checked in, or a
+			// refund holds it.
+			if ( 0 === $result && TicketRefund::holds_ticket( $ticket_id ) ) {
+				return false;
+			}
 		} else {
 			$result = $wpdb->query(
 				$wpdb->prepare( 'UPDATE %i SET attended_at = NULL WHERE id = %d', self::table(), $ticket_id )
@@ -215,6 +245,17 @@ class EventTicket {
 		}
 
 		return false !== $result;
+	}
+
+	/**
+	 * Why a unit can't be checked in or changed now, if a refund holds it.
+	 * Callers use it to explain a refusal; set_attended() enforces it.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return string|null `refund_pending`, or null.
+	 */
+	public static function refund_hold( int $ticket_id ) {
+		return TicketRefund::holds_ticket( $ticket_id ) ? 'refund_pending' : null;
 	}
 
 	/**
@@ -500,6 +541,26 @@ class EventTicket {
 			$wpdb->prepare(
 				'UPDATE %i SET status = %s WHERE id = %d AND status NOT IN (' . implode( ', ', array_fill( 0, count( self::INACTIVE_STATUSES ), '%s' ) ) . ')',
 				array_merge( array( self::table(), 'cancelled', $ticket_id ), self::INACTIVE_STATUSES )
+			)
+		);
+	}
+
+	/**
+	 * Mark one unit refunded after its refund completed (#2469). Like a
+	 * cancellation, it stops admitting anyone and releases its places, and
+	 * the status is final. Its purchase, siblings, activities and check-in
+	 * stay as they are.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return bool True when the unit was marked by this call.
+	 */
+	public static function mark_refunded( int $ticket_id ) {
+		global $wpdb;
+
+		return 1 === $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET status = %s WHERE id = %d AND status NOT IN (' . implode( ', ', array_fill( 0, count( self::INACTIVE_STATUSES ), '%s' ) ) . ')',
+				array_merge( array( self::table(), 'refunded', $ticket_id ), self::INACTIVE_STATUSES )
 			)
 		);
 	}

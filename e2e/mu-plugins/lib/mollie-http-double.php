@@ -25,6 +25,9 @@
  *                                 the real fair_payment_paid/fair_payment_failed
  *                                 chain fires accordingly. Each one is counted
  *                                 in `fair_e2e_mollie_get_count`.
+ *   - POST/GET /v2/payments/{id}/refunds[/{refund}] -> refunds kept in the
+ *                                 `fair_e2e_mollie_refunds` option and steered
+ *                                 by fair-e2e-ticket-refunds.php (#2469).
  *   - GET  /v2/methods         -> empty list (method allowlist stays unset).
  *   - GET  /v2/balances...     -> empty list (fee capture finds nothing).
  *   - GET  /v2/settlements...  -> three canned settlements over two pages, with
@@ -96,12 +99,18 @@ class CurlMollieHttpAdapter implements HttpAdapterContract {
 		} else {
 			$data = $this->canned_response( $method, $path, $payload );
 		}
+		// A canned error answer carries its HTTP status.
+		$status = 200;
+		if ( \is_array( $data ) && isset( $data['__status'] ) ) {
+			$status = (int) $data['__status'];
+			unset( $data['__status'] );
+		}
 		$json = \wp_json_encode( $data );
 
 		$fc = $pending_request->getFactoryCollection();
 		// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Mollie SDK field.
 		$psr_response = $fc->responseFactory
-			->createResponse( 200 )
+			->createResponse( $status )
 			->withHeader( 'Content-Type', 'application/json' )
 			// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Mollie SDK field.
 			->withBody( $fc->streamFactory->createStream( $json ) );
@@ -158,6 +167,11 @@ class CurlMollieHttpAdapter implements HttpAdapterContract {
 					'previous' => null,
 				),
 			);
+		}
+
+		// Refunds of a payment (#2469), steered by fair-e2e-ticket-refunds.php.
+		if ( \preg_match( '#/payments/([^/]+)/refunds(?:/([^/]+))?/?$#', $path, $m ) ) {
+			return $this->refund_response( $method, $m[1], $m[2] ?? '', $payload );
 		}
 
 		// Get single payment: GET /v2/payments/{id}. Status is settable via
@@ -462,6 +476,103 @@ class CurlMollieHttpAdapter implements HttpAdapterContract {
 	}
 
 	/**
+	 * Canned refunds, kept in the `fair_e2e_mollie_refunds` option:
+	 * `refunds` (created refunds by ID), `creates` (creation requests),
+	 * `create` (`ok`, `reject` for a 422 with nothing created, `uncertain`
+	 * for a refund created whose answer is a 503) and `status` (the status
+	 * every refund reports, default `pending`).
+	 *
+	 * @param string $method     HTTP verb.
+	 * @param string $payment_id Payment ID.
+	 * @param string $refund_id  Refund ID, or '' for the list.
+	 * @param array  $payload    Decoded request body.
+	 * @return array
+	 */
+	private function refund_response( string $method, string $payment_id, string $refund_id, array $payload ): array {
+		$state   = (array) \get_option( 'fair_e2e_mollie_refunds', array() );
+		$refunds = (array) ( $state['refunds'] ?? array() );
+		$status  = (string) ( $state['status'] ?? 'pending' );
+		$present = static function ( array $refund ) use ( $status ): array {
+			$refund['status'] = $status;
+			return $refund;
+		};
+
+		if ( 'POST' === $method ) {
+			$state['creates'] = (int) ( $state['creates'] ?? 0 ) + 1;
+			$create           = (string) ( $state['create'] ?? 'ok' );
+			if ( 'reject' === $create ) {
+				\update_option( 'fair_e2e_mollie_refunds', $state, false );
+				return array(
+					'__status' => 422,
+					'status'   => 422,
+					'title'    => 'Unprocessable Entity',
+					'detail'   => 'E2E: the refund was refused.',
+					'_links'   => array( 'documentation' => array( 'href' => 'https://docs.mollie.com/reference/create-refund' ) ),
+				);
+			}
+
+			$id               = 're_e2e' . \strtolower( \substr( \md5( \uniqid( '', true ) ), 0, 10 ) );
+			$refunds[ $id ]   = array(
+				'resource'    => 'refund',
+				'id'          => $id,
+				'mode'        => 'test',
+				'amount'      => $payload['amount'] ?? array(
+					'currency' => 'EUR',
+					'value'    => '0.00',
+				),
+				'description' => $payload['description'] ?? '',
+				'metadata'    => $payload['metadata'] ?? new \stdClass(),
+				'paymentId'   => $payment_id,
+				'createdAt'   => \gmdate( 'c' ),
+				'_links'      => new \stdClass(),
+			);
+			$state['refunds'] = $refunds;
+			\update_option( 'fair_e2e_mollie_refunds', $state, false );
+
+			if ( 'uncertain' === $create ) {
+				return array(
+					'__status' => 503,
+					'status'   => 503,
+					'title'    => 'Service Unavailable',
+					'detail'   => 'E2E: the refund answer was lost.',
+					'_links'   => new \stdClass(),
+				);
+			}
+
+			return $present( $refunds[ $id ] );
+		}
+
+		if ( '' !== $refund_id ) {
+			if ( ! isset( $refunds[ $refund_id ] ) ) {
+				return array(
+					'__status' => 404,
+					'status'   => 404,
+					'title'    => 'Not Found',
+					'detail'   => 'E2E: no such refund.',
+					'_links'   => new \stdClass(),
+				);
+			}
+			return $present( $refunds[ $refund_id ] );
+		}
+
+		$listed = array();
+		foreach ( \array_reverse( $refunds ) as $refund ) {
+			if ( $refund['paymentId'] === $payment_id ) {
+				$listed[] = $present( $refund );
+			}
+		}
+
+		return array(
+			'count'     => \count( $listed ),
+			'_embedded' => array( 'refunds' => $listed ),
+			'_links'    => array(
+				'next'     => null,
+				'previous' => null,
+			),
+		);
+	}
+
+	/**
 	 * Build a Mollie payment response array.
 	 *
 	 * @param array       $payload Decoded request body (create only).
@@ -484,6 +595,7 @@ class CurlMollieHttpAdapter implements HttpAdapterContract {
 			'id'          => $id,
 			'mode'        => 'test',
 			'status'      => $status,
+			'profileId'   => (string) \get_option( 'fair_payment_mollie_profile_id', 'pfl_e2e0000000' ),
 			'amount'      => $amount,
 			'description' => $payload['description'] ?? 'E2E payment',
 			'metadata'    => $payload['metadata'] ?? new \stdClass(),
