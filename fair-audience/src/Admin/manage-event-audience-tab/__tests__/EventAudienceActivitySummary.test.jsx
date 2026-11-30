@@ -144,30 +144,65 @@ async function copied( buttonName ) {
 	return navigator.clipboard.writeText.mock.calls[ 0 ][ 0 ];
 }
 
+// Activity summary labels: the short name when set, the full name otherwise.
+const SUMMARY_LABELS = [
+	'Yoga',
+	'Full Dance Workshop',
+	'Meditation',
+	'Clay',
+	'Painting Class',
+];
+
+/**
+ * Assert the footer and both copies for the current view.
+ *
+ * @param {number[]}   totals  Ticket total of each activity, in order.
+ * @param {string[][]} rosters Expected roster lines of each activity.
+ */
+async function expectCopies( totals, rosters ) {
+	expect( ticketTotals() ).toEqual( totals.map( String ) );
+
+	expect( await copied( 'Activity summary' ) ).toBe(
+		SUMMARY_LABELS.map(
+			( label, i ) => `- ${ label }: ${ totals[ i ] }`
+		).join( '\n' )
+	);
+
+	expect( await copied( 'Activity' ) ).toBe(
+		TICKET_OPTIONS.map( ( opt, i ) => {
+			const unit = totals[ i ] === 1 ? 'ticket' : 'tickets';
+			const lines = rosters[ i ].length > 0 ? rosters[ i ] : [ '(none)' ];
+			return [
+				`*${ opt.name }* (${ totals[ i ] } ${ unit })`,
+				...lines.map( ( line ) => `- ${ line }` ),
+			].join( '\n' );
+		} ).join( '\n\n' )
+	);
+}
+
+function search( value ) {
+	fireEvent.change( screen.getByLabelText( 'Search' ), {
+		target: { value },
+	} );
+}
+
 it( 'copies the ticket totals the table shows', async () => {
 	renderAudience();
 	await screen.findByText( 'Sam Walkin' );
 
-	expect( ticketTotals() ).toEqual( [ '2', '1', '8', '3', '0' ] );
-
-	expect( await copied( 'Activity summary' ) ).toBe(
+	await expectCopies(
+		[ 2, 1, 8, 3, 0 ],
 		[
-			'- Yoga: 2',
-			'- Full Dance Workshop: 1',
-			'- Meditation: 8',
-			'- Clay: 3',
-			'- Painting Class: 0',
-		].join( '\n' )
-	);
-
-	expect( await copied( 'Activity' ) ).toBe(
-		[
-			'*Full Yoga Workshop* (2 tickets)\n- Jane Doe (2 tickets)',
-			'*Full Dance Workshop* (1 ticket)\n- Kim Kay\n- Sam Walkin',
-			'*Evening Meditation* (8 tickets)\n- Jane Doe (2 tickets)\n- Kim Kay (3 tickets)\n- Lee Lu (3 tickets)',
-			'*Pottery Studio* (3 tickets)\n- Jane Doe\n- Kim Kay\n- Lee Lu',
-			'*Painting Class* (0 tickets)\n- (none)',
-		].join( '\n\n' )
+			[ 'Jane Doe (2 tickets)' ],
+			[ 'Kim Kay', 'Sam Walkin' ],
+			[
+				'Jane Doe (2 tickets)',
+				'Kim Kay (3 tickets)',
+				'Lee Lu (3 tickets)',
+			],
+			[ 'Jane Doe', 'Kim Kay', 'Lee Lu' ],
+			[],
+		]
 	);
 } );
 
@@ -175,30 +210,11 @@ it( 'follows the footer when a search leaves one of two tickets', async () => {
 	renderAudience();
 	await screen.findByText( 'Sam Walkin' );
 
-	fireEvent.change( screen.getByLabelText( 'Search' ), {
-		target: { value: 'bbbb2222' },
-	} );
+	search( 'bbbb2222' );
 
-	expect( ticketTotals() ).toEqual( [ '1', '0', '1', '1', '0' ] );
-
-	expect( await copied( 'Activity summary' ) ).toBe(
-		[
-			'- Yoga: 1',
-			'- Full Dance Workshop: 0',
-			'- Meditation: 1',
-			'- Clay: 1',
-			'- Painting Class: 0',
-		].join( '\n' )
-	);
-
-	expect( await copied( 'Activity' ) ).toBe(
-		[
-			'*Full Yoga Workshop* (1 ticket)\n- Jane Doe',
-			'*Full Dance Workshop* (0 tickets)\n- (none)',
-			'*Evening Meditation* (1 ticket)\n- Jane Doe',
-			'*Pottery Studio* (1 ticket)\n- Jane Doe',
-			'*Painting Class* (0 tickets)\n- (none)',
-		].join( '\n\n' )
+	await expectCopies(
+		[ 1, 0, 1, 1, 0 ],
+		[ [ 'Jane Doe' ], [], [ 'Jane Doe' ], [ 'Jane Doe' ], [] ]
 	);
 } );
 
@@ -228,26 +244,15 @@ describe( 'participant ticket counts in the Activity list', () => {
 		renderAudience();
 		await screen.findByText( 'Second Participant' );
 
-		expect( ticketTotals() ).toEqual( [ '3', '0', '2', '1', '0' ] );
-
-		expect( await copied( 'Activity' ) ).toBe(
+		await expectCopies(
+			[ 3, 0, 2, 1, 0 ],
 			[
-				'*Full Yoga Workshop* (3 tickets)\n- First Participant\n- Second Participant (2 tickets)',
-				'*Full Dance Workshop* (0 tickets)\n- (none)',
-				'*Evening Meditation* (2 tickets)\n- First Participant\n- Second Participant',
-				'*Pottery Studio* (1 ticket)\n- Second Participant',
-				'*Painting Class* (0 tickets)\n- (none)',
-			].join( '\n\n' )
-		);
-
-		expect( await copied( 'Activity summary' ) ).toBe(
-			[
-				'- Yoga: 3',
-				'- Full Dance Workshop: 0',
-				'- Meditation: 2',
-				'- Clay: 1',
-				'- Painting Class: 0',
-			].join( '\n' )
+				[ 'First Participant', 'Second Participant (2 tickets)' ],
+				[],
+				[ 'First Participant', 'Second Participant' ],
+				[ 'Second Participant' ],
+				[],
+			]
 		);
 	} );
 
@@ -255,32 +260,19 @@ describe( 'participant ticket counts in the Activity list', () => {
 		renderAudience();
 		await screen.findByText( 'Second Participant' );
 
-		fireEvent.change( screen.getByLabelText( 'Search' ), {
-			target: { value: 'ssss0002' },
-		} );
+		search( 'ssss0002' );
 
-		expect( ticketTotals() ).toEqual( [ '1', '0', '0', '0', '0' ] );
-
-		expect( await copied( 'Activity' ) ).toBe(
+		// The roster keeps the participant's other activities; only the
+		// counts follow the filtered tickets.
+		await expectCopies(
+			[ 1, 0, 0, 0, 0 ],
 			[
-				'*Full Yoga Workshop* (1 ticket)\n- Second Participant',
-				'*Full Dance Workshop* (0 tickets)\n- (none)',
-				// The roster keeps the participant's other activities; only
-				// the counts follow the filtered tickets.
-				'*Evening Meditation* (0 tickets)\n- Second Participant',
-				'*Pottery Studio* (0 tickets)\n- Second Participant',
-				'*Painting Class* (0 tickets)\n- (none)',
-			].join( '\n\n' )
-		);
-
-		expect( await copied( 'Activity summary' ) ).toBe(
-			[
-				'- Yoga: 1',
-				'- Full Dance Workshop: 0',
-				'- Meditation: 0',
-				'- Clay: 0',
-				'- Painting Class: 0',
-			].join( '\n' )
+				[ 'Second Participant' ],
+				[],
+				[ 'Second Participant' ],
+				[ 'Second Participant' ],
+				[],
+			]
 		);
 	} );
 } );
