@@ -19,6 +19,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import { createTicketedEvent } from '../../../../e2e/support/ticketed-event.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -58,90 +59,19 @@ test.describe( 'Ticket refunds (#2469)', () => {
 	}
 
 	async function createEvent( { price, activityPrice } ) {
-		const title = `Ticket refunds ${ Date.now() } ${ Math.random() }`;
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
+		const created = await createTicketedEvent( api, adminHeaders, {
+			title: `Ticket refunds ${ Date.now() } ${ Math.random() }`,
+			date: '2035-12-01',
+			price,
+			capacity: 10,
+			activities:
+				undefined === activityPrice
+					? []
+					: [ { name: 'Workshop', price: activityPrice } ],
 		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const postId = ( await postRes.json() ).id;
-		createdPostIds.push( postId );
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
-				title,
-				link_type: 'post',
-				start_date: '2035-12-01',
-				start_time: '10:00:00',
-				end_date: '2035-12-01',
-				end_time: '12:00:00',
-			},
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-		const eventDateId = edBody.id;
-		createdEventDateIds.push( eventDateId );
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{ headers: adminHeaders, data: { event_id: postId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			{
-				headers: adminHeaders,
-				data: {
-					capacity: null,
-					ticket_types: [
-						{
-							name: 'Standard',
-							capacity: 10,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							minimum_instances: 1,
-							group_ids: [],
-						},
-					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price,
-						},
-					],
-					options:
-						undefined === activityPrice
-							? []
-							: [
-									{
-										name: 'Workshop',
-										price: activityPrice,
-										capacity: null,
-									},
-								],
-					settings: {},
-				},
-			}
-		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
-
-		return {
-			eventDateId,
-			ticketTypeId: ticketsBody.ticket_types[ 0 ].id,
-			optionId: ( ticketsBody.options || [] )[ 0 ]?.id,
-		};
+		createdPostIds.push( created.postId );
+		createdEventDateIds.push( created.eventDateId );
+		return { ...created, optionId: created.optionIds[ 0 ] };
 	}
 
 	// A paid purchase: an anonymous checkout, then the payment synced from
