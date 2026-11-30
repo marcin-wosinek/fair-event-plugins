@@ -137,6 +137,37 @@ add_action('fair_payment_status_changed', function($payment, $transaction) {
 }, 10, 2);
 ```
 
+## Refunds
+
+Other plugins refund part or all of a paid transaction through
+`FairPaymentsConnector\API\RefundAPI` (check `class_exists()` and
+`RefundAPI::VERSION` first). The refund goes to the transaction's original
+Mollie payment, in the test or live mode that payment was created in, with the
+site's OAuth connection:
+
+- `availability( $transaction_id )`: local checks only. The transaction is
+  `paid`, has a Mollie payment, Mollie is connected with readable credentials,
+  and the connection was granted both `refunds.write` and `refunds.read`
+  (`GrantedScopes::missing_refund_scopes()`). Without them the error is
+  `refund_scopes_missing` with `missing_scopes`: a site administrator must
+  reconnect Mollie.
+- `create_refund( $transaction_id, $args )`: reads the payment first and
+  refuses a different mode, a different profile than the connected one, a
+  payment Mollie doesn't report as paid, another currency, or more than the
+  amount still refundable. The caller's `operation_id` is stored in the
+  refund's metadata.
+- `find_refund( $transaction_id, $operation_id )` and `get_refund()` read
+  refunds back.
+
+Every error's data has `outcome`. `not_created` means Mollie refused the
+request or it was never sent. `uncertain` means the request may have reached
+Mollie, for example after a timeout or a server error. After an uncertain
+outcome the caller must use `find_refund()` before trying again. Mollie's own
+idempotency keys are bound to the credential and expire after an hour, so the
+operation identifier is what finds a lost refund. Neither the transaction nor
+any other record is changed. The payment log records `mollie_refund_created`
+and `mollie_refund_failed`.
+
 ## Development & Testing
 
 ### Test Mode
