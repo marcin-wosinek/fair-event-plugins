@@ -17,7 +17,7 @@ class Schema {
 	/**
 	 * Database version
 	 */
-	const DB_VERSION = '3.60.0';
+	const DB_VERSION = '3.61.0';
 
 	/**
 	 * Get the SQL for creating the fair_event_dates table
@@ -843,6 +843,39 @@ class Schema {
 			PRIMARY KEY (id),
 			UNIQUE KEY idx_key_hash (key_hash),
 			KEY idx_created_at (created_at)
+		) ENGINE=InnoDB {$charset_collate};";
+	}
+
+	/**
+	 * Get the SQL for creating the fair_events_checkout_rejections table
+	 *
+	 * One row per blocked checkout attempt (#2583), for administrators
+	 * investigating a buyer's report: when it happened, at which stage, which
+	 * protection rejected it, and the event and occurrence the request named,
+	 * when it named a real one. Nothing else about the request or the buyer
+	 * is kept: no contact details, IP address, cookie, nonce, body or payment
+	 * data. Rows expire after CheckoutDiagnostics::RETENTION_DAYS and the
+	 * table never holds more than CheckoutDiagnostics::MAX_ROWS. Times are UTC.
+	 *
+	 * @return string SQL statement for creating the table.
+	 */
+	public static function get_checkout_rejections_table_sql() {
+		global $wpdb;
+
+		$table_name      = $wpdb->prefix . 'fair_events_checkout_rejections';
+		$charset_collate = $wpdb->get_charset_collate();
+
+		return "CREATE TABLE {$table_name} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			created_at DATETIME NOT NULL,
+			stage VARCHAR(20) NOT NULL,
+			reason VARCHAR(40) NOT NULL,
+			event_date_id BIGINT UNSIGNED DEFAULT NULL,
+			occurrence_id BIGINT UNSIGNED DEFAULT NULL,
+			PRIMARY KEY (id),
+			KEY idx_created_at (created_at, id),
+			KEY idx_event_created (event_date_id, created_at),
+			KEY idx_reason_created (reason, created_at)
 		) ENGINE=InnoDB {$charset_collate};";
 	}
 

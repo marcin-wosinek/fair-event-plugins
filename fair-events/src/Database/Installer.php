@@ -123,7 +123,8 @@ class Installer {
 	 * alert settings saved in their former format (#2525). The 3.60.0
 	 * thank-you message columns start NULL, so existing events have no
 	 * message and nothing is sent for them, and the thank-you deliveries
-	 * table starts empty (#2548).
+	 * table starts empty (#2548). The 3.61.0 checkout rejections table
+	 * starts empty too: nothing is recorded before the upgrade (#2583).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */
@@ -155,6 +156,7 @@ class Installer {
 			Schema::get_payment_history_audit_table_sql(),
 			Schema::get_ticket_transfers_table_sql(),
 			Schema::get_thank_you_deliveries_table_sql(),
+			Schema::get_checkout_rejections_table_sql(),
 		);
 	}
 
