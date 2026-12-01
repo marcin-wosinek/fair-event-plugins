@@ -434,7 +434,7 @@ export default function CheckoutDiagnosticsPage() {
 						options={ eventOptions( events, filters.eventDateId ) }
 						onChange={ ( value ) =>
 							updateFilters( {
-								eventDateId: parseInt( value, 10 ) || 0,
+								eventDateId: Number.parseInt( value, 10 ) || 0,
 							} )
 						}
 						__nextHasNoMarginBottom
