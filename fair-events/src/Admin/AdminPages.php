@@ -782,11 +782,77 @@ class AdminPages {
 			\FairEvents\Core\Features::script_translations_path()
 		);
 
+		$this->enqueue_shared_signup_blocks_tab();
+
 		// Lets extensions (e.g. fair-events-experimental) register extra
 		// settings tabs via the `fairEvents.settings.tabs` JS filter.
 		do_action( 'fair_events_settings_enqueue_assets', $hook );
 
 		wp_enqueue_style( 'wp-components' );
+	}
+
+	/**
+	 * Enqueue the Event Signup settings tab (#2577): a block editor for the
+	 * blocks shown in every signup form, with WordPress' text blocks and Fair
+	 * Form's question editors. A dependant of the host bundle, so its tab is
+	 * registered before the Settings app mounts.
+	 *
+	 * @return void
+	 */
+	private function enqueue_shared_signup_blocks_tab() {
+		$asset_path = FAIR_EVENTS_PLUGIN_DIR . 'build/admin/shared-signup-blocks/index.asset.php';
+		if ( ! file_exists( $asset_path ) ) {
+			return;
+		}
+		$asset_file = include $asset_path;
+
+		// Block metadata from block.json (API version, ancestors), as the
+		// post editor provides it (wp-admin/edit-form-blocks.php).
+		wp_add_inline_script(
+			'wp-blocks',
+			sprintf( 'wp.blocks.unstable__bootstrapServerSideBlockDefinitions( %s );', wp_json_encode( get_block_editor_server_block_settings() ) ),
+			'after'
+		);
+
+		// Fair Form registers each question block with its own editor
+		// script and styles; the post editor would load them for us.
+		$form_scripts = array();
+		$form_styles  = array();
+		foreach ( \WP_Block_Type_Registry::get_instance()->get_all_registered() as $name => $block_type ) {
+			if ( 0 !== strpos( $name, 'fair-form/' ) ) {
+				continue;
+			}
+			$form_scripts = array_merge( $form_scripts, (array) $block_type->editor_script_handles );
+			$form_styles  = array_merge( $form_styles, (array) $block_type->editor_style_handles, (array) $block_type->style_handles );
+		}
+		// A dependency that isn't registered here (core's wp-block-button
+		// style isn't, in admin) would drop the whole stylesheet.
+		$form_styles = array_filter(
+			$form_styles,
+			static function ( $handle ) {
+				return wp_style_is( $handle, 'registered' );
+			}
+		);
+
+		wp_enqueue_script(
+			'fair-events-shared-signup-blocks',
+			FAIR_EVENTS_PLUGIN_URL . 'build/admin/shared-signup-blocks/index.js',
+			array_values( array_unique( array_merge( $asset_file['dependencies'], array( 'fair-events-settings', 'wp-block-library', 'wp-format-library' ), $form_scripts ) ) ),
+			$asset_file['version'],
+			true
+		);
+		wp_set_script_translations(
+			'fair-events-shared-signup-blocks',
+			'fair-events',
+			\FairEvents\Core\Features::script_translations_path()
+		);
+
+		wp_enqueue_style(
+			'fair-events-shared-signup-blocks',
+			FAIR_EVENTS_PLUGIN_URL . 'build/admin/shared-signup-blocks/style-index.css',
+			array_values( array_unique( array_merge( array( 'wp-components', 'wp-block-editor', 'wp-edit-blocks', 'wp-format-library' ), $form_styles ) ) ),
+			$asset_file['version']
+		);
 	}
 
 	/**

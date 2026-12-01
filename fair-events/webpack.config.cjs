@@ -84,6 +84,10 @@ const scriptConfig = {
 			process.cwd(),
 			'src/Admin/settings/index.js'
 		),
+		'admin/shared-signup-blocks/index': path.resolve(
+			process.cwd(),
+			'src/Admin/shared-signup-blocks/index.js'
+		),
 		'admin/event-meta-box/index': path.resolve(
 			process.cwd(),
 			'src/Admin/event-meta-box/index.js'

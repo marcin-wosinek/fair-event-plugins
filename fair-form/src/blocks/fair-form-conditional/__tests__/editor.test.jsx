@@ -264,6 +264,47 @@ describe( 'Fair Form Conditional Edit', () => {
 		).toEqual( [ 'question', 'eventOption' ] );
 	} );
 
+	it( 'offers only question conditions over the shared questions inside Fair Events site-wide signup blocks', () => {
+		mockUseSelect.mockImplementation( ( callback ) =>
+			callback( ( store ) =>
+				store === 'core/block-editor'
+					? {
+							getBlockParents: () => [ 'shared-1' ],
+							getBlock: ( id ) =>
+								id === 'shared-1'
+									? {
+											name: 'fair-events/shared-signup-blocks',
+											attributes: {},
+										}
+									: undefined,
+							getBlocks: () => [
+								{
+									name: 'fair-form/fair-form-phone',
+									attributes: {
+										questionKey: 'phone',
+										questionText: 'Phone',
+									},
+									innerBlocks: [],
+								},
+							],
+						}
+					: {}
+			)
+		);
+		renderEdit();
+
+		expect(
+			screen.queryByLabelText( 'Condition source' )
+		).not.toBeInTheDocument();
+		const question = screen.getByLabelText( 'Show when question' );
+		expect(
+			Array.from( question.querySelectorAll( 'option' ) ).map(
+				( o ) => o.value
+			)
+		).toContain( 'phone' );
+		expect( apiFetch ).not.toHaveBeenCalled();
+	} );
+
 	it( 'renders fetched ticket types as checkboxes and toggles conditionTicketTypeIds', async () => {
 		mockFormParent( {
 			name: 'fair-events/event-signup',

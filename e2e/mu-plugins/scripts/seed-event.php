@@ -101,6 +101,8 @@ $is_paid            = true;
 // unified fair-events/event-signup block — the only signup block new content
 // uses. Override {"block":"get-tickets"} for specs that exercise the
 // fair-events standalone purchase path (with fair-audience deactivated).
+// Override {"block":"unified-with-shared-prefix-key"} for a question keyed
+// shared_mobile, which clashes with a site-wide question keyed mobile.
 // Override {"block":"unified-with-question"} for specs that exercise the
 // unified block with a nested fair-form question.
 // Override {"block":"saved-audience-signup"} for content saved with the
@@ -151,6 +153,17 @@ if ( isset( $overrides['block'] ) && 'saved-audience-signup' === $overrides['blo
 		array(
 			'<!-- wp:fair-events/event-signup -->',
 			'<!-- wp:fair-form/fair-form-phone {"questionKey":"mobile","questionText":"Mobile"} /-->',
+			'<!-- /wp:fair-events/event-signup -->',
+		)
+	);
+} elseif ( isset( $overrides['block'] ) && 'unified-with-shared-prefix-key' === $overrides['block'] ) {
+	// An older question whose key already carries the prefix of the
+	// site-wide questions' effective keys (#2577).
+	$block_content = implode(
+		"\n",
+		array(
+			'<!-- wp:fair-events/event-signup -->',
+			'<!-- wp:fair-form/fair-form-short-text {"questionKey":"shared_mobile","questionText":"Older mobile question"} /-->',
 			'<!-- /wp:fair-events/event-signup -->',
 		)
 	);

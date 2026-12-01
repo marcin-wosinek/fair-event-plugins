@@ -33,3 +33,18 @@
 	border: 1px dashed #ccc;
 	border-radius: 4px;
 }
+
+/* Site-wide blocks (#2577), shown read-only above the event's own content. */
+.fair-events-event-signup-shared-preview-label {
+	font-weight: 600;
+	font-size: 13px;
+	color: #757575;
+	margin-top: 12px;
+	margin-bottom: 4px;
+}
+
+.fair-events-event-signup-shared-preview .fair-events-event-signup-questions {
+	border-style: solid;
+	border-color: #e0e0e0;
+	background: #f6f7f7;
+}

@@ -632,9 +632,21 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 		?>
 	</div>
 <?php else : ?>
+	<?php
+	// Site-wide blocks from Settings → Event Signup come first (#2577).
+	// Their questions answer under prefixed keys; a key used twice in this
+	// form stops the form from submitting (data-question-key-conflict, read
+	// once by frontend.js) rather than letting one answer overwrite another.
+	$shared_blocks = \FairEvents\Services\SharedSignupBlocks::render(
+		isset( $block->parsed_block['innerBlocks'] ) && is_array( $block->parsed_block['innerBlocks'] ) ? $block->parsed_block['innerBlocks'] : array()
+	);
+	?>
 	<form
 		id="<?php echo esc_attr( $form_id ); ?>"
 		class="fair-events-get-tickets-form"
+		<?php if ( ! empty( $shared_blocks['conflicts'] ) ) : ?>
+			data-question-key-conflict="1"
+		<?php endif; ?>
 		data-currency="<?php echo esc_attr( \FairEventsShared\Money::site_currency() ); ?>"
 		data-event-date-id="<?php echo esc_attr( $event_date_id ); ?>"
 		data-min-activities="<?php echo esc_attr( (string) $minimum_activities ); ?>"
@@ -838,10 +850,43 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 			</div>
 		<?php endif; ?>
 
+		<?php if ( ! empty( $shared_blocks['conflicts'] ) ) : ?>
+			<div class="form-row fair-events-signup-question-key-conflict" role="alert">
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: %s: comma-separated question keys */
+						_n(
+							'This signup form can\'t be submitted: the question key %s is used by more than one question. Please let the organizer know.',
+							'This signup form can\'t be submitted: the question keys %s are used by more than one question. Please let the organizer know.',
+							count( $shared_blocks['conflicts'] ),
+							'fair-events'
+						),
+						implode( ', ', $shared_blocks['conflicts'] )
+					)
+				);
+				?>
+			</div>
+		<?php endif; ?>
 		<?php if ( ! empty( $attributes['isEditorPreview'] ) ) : ?>
+			<?php if ( '' !== trim( $shared_blocks['html'] ) ) : ?>
+				<div class="fair-events-event-signup-shared-preview">
+					<div class="fair-events-event-signup-shared-preview-label">
+						<?php esc_html_e( 'Shown in every signup form (edit in Fair Events → Settings → Event Signup)', 'fair-events' ); ?>
+					</div>
+					<div class="fair-events-event-signup-questions fair-events-event-signup-shared-blocks" inert>
+						<?php echo $shared_blocks['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered blocks, already escaped by their render callbacks. ?>
+					</div>
+				</div>
+			<?php endif; ?>
 			<div class="fair-events-event-signup-questions-slot"></div>
-		<?php elseif ( '' !== trim( $content ) ) : ?>
+		<?php elseif ( '' !== trim( $content ) || '' !== trim( $shared_blocks['html'] ) ) : ?>
 			<div class="fair-events-event-signup-questions">
+				<?php if ( '' !== trim( $shared_blocks['html'] ) ) : ?>
+					<div class="fair-events-event-signup-shared-blocks">
+						<?php echo $shared_blocks['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered blocks, already escaped by their render callbacks. ?>
+					</div>
+				<?php endif; ?>
 				<?php echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Inner blocks content is already escaped by WordPress. ?>
 			</div>
 		<?php endif; ?>
