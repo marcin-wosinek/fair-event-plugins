@@ -31,24 +31,46 @@ supporting workflows rather than additional test types.
 
 ### External integration discovery
 
-When a design depends on an unfamiliar provider, authentication flow,
-permission model, or external page format, check current official
-documentation and attempt the smallest representative operation before
-finalizing the implementation plan. Examples include reading the required
-data with the intended account or extracting event data from the supplied URL.
-Reuse recent evidence when it still applies to the account, permissions, and
-API or page format; routine changes do not need a new discovery exercise.
+A short technical spike is the default recommendation for third-party
+integration work, including changes to existing integrations such as
+Instagram, WhatsApp, and Mollie. It also applies when a design depends on an
+unfamiliar authentication flow, permission model, or external page format.
+Before finalizing the implementation plan, check current official
+documentation and validate the provider assumption with the smallest
+representative operation, using the intended account, permissions, and
+environment. Keep the spike proportionate: one read or one test-mode
+operation is often enough.
+
+Reuse recent evidence instead of repeating the spike when it covers the same
+operation, account, permissions, environment, and relevant API version or
+page format. Link that evidence in the plan. When any of those conditions
+differs, the old evidence does not cover the new assumption.
 
 Record the documentation links and date checked, the operation and relevant
-environment, its result, and remaining constraints. Distinguish documented
-behavior, behavior observed working, and unverified assumptions. Keep secrets
-and personal data out of published evidence.
+environment, its result, and remaining constraints. Distinguish what the
+provider documents, what the spike observed, and what remains unverified.
+Keep credentials, tokens, and personal data out of shared evidence.
+
+Examples:
+
+- **Instagram:** read the specific media or fields the feature needs with the
+  intended account and permissions, rather than relying on documented field
+  lists alone.
+- **WhatsApp:** in an authorized test environment, verify the specific
+  operation the feature depends on, such as the template or message type and
+  the status it reports. Do not message real recipients.
+- **Mollie:** the
+  [#2469 discovery result](https://github.com/marcin-wosinek/fair-event-plugins/issues/2469#issuecomment-7282354233)
+  read back an existing test-mode refund through the Connector's OAuth client
+  and observed its terminal `refunded` state with the expected amount and
+  operation metadata. That observation cleared the planning blocker for
+  organizer-initiated refunds without issuing a new refund.
 
 Timebox the initial investigation to about 30–60 minutes, proportional to the
 uncertainty. A timeout, unavailable account, or missing permission is a
 recorded blocker, not evidence of feasibility. Plan discovery separately if
-necessary; dependent implementation stays blocked until the assumption is
-resolved. Continue independent work where possible. Discovery does not
+necessary; dependent implementation stays blocked and out of Ready until the
+assumption is resolved. Continue independent work where possible. Discovery does not
 authorize production writes, sending messages, or account changes; use a
 read-only operation or an authorized test environment where appropriate.
 
