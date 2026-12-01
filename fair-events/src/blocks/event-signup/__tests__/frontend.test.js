@@ -916,6 +916,26 @@ describe( 'Event Signup frontend.js — total follows the submit button (#1730)'
 		} );
 	} );
 
+	test( 'a question key used twice keeps the form unavailable after loading (#2577)', async () => {
+		const form = buildGatedBlock( { minActivities: '0' } );
+		// render.php marks a form whose question keys clash.
+		form.dataset.questionKeyConflict = '1';
+		apiFetch.mockResolvedValue( noopResponse() );
+
+		initialize();
+		await settle();
+		expect( readState( form ) ).toMatchObject( {
+			totalHidden: true,
+			buttonDisabled: true,
+			buttonMarked: true,
+		} );
+
+		apiFetch.mockClear();
+		submit( form );
+		await settle();
+		expect( apiFetch ).not.toHaveBeenCalled();
+	} );
+
 	test( 'reveals the total when a viewer-context error releases the gate', async () => {
 		const form = buildGatedBlock( { minActivities: '0' } );
 		const consoleError = jest

@@ -133,14 +133,17 @@ registerFormBlockType( 'fair-form-conditional', {
 				// Find the nearest form-like parent: a Fair Form or an Event
 				// Signup (which accepts nested fair-form questions since #615).
 				// Both the legacy (fair-audience) and unified (fair-events)
-				// Event Signup blocks qualify.
+				// Event Signup blocks qualify, and so does the Settings-only
+				// parent of Fair Events' site-wide signup blocks — not an
+				// Event Signup itself, so its sections stay question-based.
 				const formParentId = parents.find( ( parentId ) => {
 					const parentBlock = getBlock( parentId );
 					return (
 						canonicalFairFormBlockName( parentBlock?.name ) ===
 							'fair-form/fair-form' ||
 						parentBlock?.name === 'fair-audience/event-signup' ||
-						parentBlock?.name === 'fair-events/event-signup'
+						parentBlock?.name === 'fair-events/event-signup' ||
+						parentBlock?.name === 'fair-events/shared-signup-blocks'
 					);
 				} );
 				if ( ! formParentId ) {

@@ -1209,6 +1209,8 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 			if (
 				state.processing ||
 				state.completed ||
+				// The form's own alert explains why it can't be sent.
+				state.questionKeyConflict ||
 				// Another person's form is never sent before the server
 				// resolved their own ticket types and prices.
 				( state.registeringAnother && state.viewerContextLoading ) ||
@@ -1358,7 +1360,7 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 	/**
 	 * The form's state model, created on first use.
 	 * @param {HTMLFormElement} form The get-tickets form.
-	 * @return {Object} State: viewerContextLoading, viewerContextApplied, processing, completed, registeringAnother, submitLabel, series, seriesRequest.
+	 * @return {Object} State: viewerContextLoading, viewerContextApplied, processing, completed, registeringAnother, submitLabel, series, seriesRequest, questionKeyConflict.
 	 */
 	function getFormState( form ) {
 		let state = formStates.get( form );
@@ -1377,6 +1379,10 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 				series: null,
 				// Tells the latest series-dates refresh from earlier ones.
 				seriesRequest: 0,
+				// A question key is used twice in this form (#2577): the
+				// server says so once in the markup, and the form never
+				// submits, so neither answer can overwrite the other.
+				questionKeyConflict: form.dataset.questionKeyConflict === '1',
 			};
 			formStates.set( form, state );
 		}
@@ -1750,6 +1756,7 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 		const state = getFormState( form );
 		const coverage = getSeriesCoverage( form );
 		return (
+			! state.questionKeyConflict &&
 			! state.viewerContextLoading &&
 			! state.processing &&
 			! state.completed &&

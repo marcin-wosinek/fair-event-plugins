@@ -18,6 +18,9 @@ Mirror the closest existing sibling under `fair-form/src/blocks/fair-form-{type}
     -   `fair-audience/event-signup` — not a block anyone can insert: the
         name survives only for content saved before the block was removed,
         which a render-only alias shows as `fair-events/event-signup`
+    -   `fair-events/shared-signup-blocks` — the Settings-only parent of
+        the site-wide signup blocks (Fair Events → Settings → Event
+        Signup, #2577); never saved in a post
 
     Omit a context only when the question type genuinely shouldn't appear
     there (e.g. file-upload is left out of Event Signup because there's no
@@ -84,6 +87,12 @@ The `event-signup` array is a genuine, deliberately smaller subset (e.g.
 file-upload and mailing-signup are excluded) and stays hardcoded — add
 `'fair-form-{type}'` to it directly, if the new type belongs
 there.
+
+The site-wide signup blocks (#2577) repeat that subset twice more —
+`QUESTION_BLOCKS` in `fair-events/src/Admin/shared-signup-blocks/parent-block.js`
+(the Settings editor) and `SharedSignupBlocks::QUESTION_BLOCKS` in
+`fair-events/src/Services/SharedSignupBlocks.php` (checked on save) — so a
+type added to Event Signup goes into both as well.
 
 A block with a correct `ancestor` array and no entry in these arrays will
 register cleanly, pass review, and simply never show up in the inserter.

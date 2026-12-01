@@ -330,6 +330,16 @@ class Plugin {
 				$controller->register_routes();
 			}
 		);
+
+		// Shared signup blocks — registers `/fair-events/v1/shared-signup-blocks`,
+		// the blocks shown in every Event Signup form, for administrators.
+		add_action(
+			'rest_api_init',
+			function () {
+				$controller = new \FairEvents\API\SharedSignupBlocksController();
+				$controller->register_routes();
+			}
+		);
 	}
 
 	/**

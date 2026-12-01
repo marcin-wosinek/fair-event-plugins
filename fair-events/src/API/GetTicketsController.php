@@ -2044,6 +2044,22 @@ class GetTicketsController extends WP_REST_Controller {
 		}
 		$service = new \FairForm\Services\QuestionnaireService();
 		$answers = $service->parse_answers( $request->get_param( 'questionnaire_answers' ) );
+
+		// A site-wide question answered twice would keep only one answer
+		// (#2577): refuse it, comparing keys as they will be stored.
+		$duplicate_key = \FairEvents\Services\SharedSignupBlocks::find_duplicate_shared_answer_key( $answers );
+		if ( null !== $duplicate_key ) {
+			return new WP_Error(
+				'duplicate_question_key',
+				sprintf(
+					/* translators: %s: question key */
+					__( 'The question key %s is answered more than once. Please let the organizer know.', 'fair-events' ),
+					$duplicate_key
+				),
+				array( 'status' => 400 )
+			);
+		}
+
 		return $service->sanitize_answers( $answers );
 	}
 

@@ -12,7 +12,8 @@
 	"ancestor": [
 		"fair-form/fair-form",
 		"fair-audience/event-signup",
-		"fair-events/event-signup"
+		"fair-events/event-signup",
+		"fair-events/shared-signup-blocks"
 	],
 	"supports": {
 		"html": false

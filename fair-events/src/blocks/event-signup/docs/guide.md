@@ -23,6 +23,14 @@ replaces `fair-events/get-tickets` and `fair-audience/event-signup`.
   own checkbox). Questions are answered once per signup and stored with it.
 - The block saves its inner blocks; with none it serializes as a
   self-closing comment.
+- **Site-wide blocks:** an administrator can add blocks shown in every
+  signup form on the site under Fair Events → Settings → Event Signup (the
+  same text blocks and questions, with conditions limited to other shared
+  questions). They render before the block's own inner blocks and are not
+  saved in the post. Shared questions answer under `shared_<key>`, so a
+  shared and an event question with the same key keep separate answers. A
+  form whose own question key equals a shared one's effective key shows an
+  error and cannot be submitted.
 
 ## Attributes
 
@@ -53,7 +61,8 @@ replaces `fair-events/get-tickets` and `fair-audience/event-signup`.
 ## Rendering
 
 Renders `.fair-events-get-tickets` containing the signup `form`, nested
-questions in `.fair-events-event-signup-questions`, and, after a payment
+questions in `.fair-events-event-signup-questions` (site-wide blocks first,
+in `.fair-events-event-signup-shared-blocks`), and, after a payment
 redirect, a payment-status card. The baseline markup is identical for every
 visitor (safe for full-page caches); per-visitor details are loaded by the
 frontend script from `GET /wp-json/fair-events/v1/get-tickets/viewer-context`.
