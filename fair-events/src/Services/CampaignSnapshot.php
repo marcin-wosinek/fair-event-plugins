@@ -103,6 +103,12 @@ class CampaignSnapshot {
 			ScheduleItem::get_table_name(),
 			$wpdb->prefix . 'fair_events_ticket_options',
 			$wpdb->prefix . 'fair_events_event_date_settings',
+			// Booking facts (#2593).
+			$wpdb->prefix . 'fair_events_ticket_types',
+			$wpdb->prefix . 'fair_events_ticket_sale_periods',
+			$wpdb->prefix . 'fair_events_ticket_prices',
+			$wpdb->prefix . 'fair_events_ticket_option_prices',
+			$wpdb->prefix . 'fair_events_ticket_type_group_restrictions',
 		);
 
 		/**

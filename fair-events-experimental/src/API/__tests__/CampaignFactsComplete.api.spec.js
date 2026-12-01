@@ -25,6 +25,12 @@
  * team association, unassigned members, the team directory turned off and
  * the provider missing, across the complete, base and public routes.
  *
+ * Booking (#2593): configured ticket types, sale periods, prices and
+ * extras for a standalone event and a generated occurrence, free versus
+ * missing prices, an event without tickets with Fair Audience inactive,
+ * snapshot reads of prices, failed pricing queries and a non-transactional
+ * pricing table.
+ *
  * The suite removes the events, posts, attachments, profiles and users it
  * creates, and restores the feature setting and timezone it found.
  */
@@ -911,6 +917,7 @@ test.describe( 'Complete campaign facts', () => {
 			const denied = await readComplete( id, author );
 			expect( denied.status, JSON.stringify( denied.body ) ).toBe( 403 );
 			expect( denied.body.code ).toBe( 'rest_forbidden' );
+			expect( denied.body ).not.toHaveProperty( 'booking' );
 		}
 
 		const editor = await createUser( 'editor' );
@@ -1389,5 +1396,427 @@ test.describe( 'Complete campaign facts', () => {
 				{ headers: adminHeaders }
 			);
 		}
+	} );
+
+	/**
+	 * Replace an event's ticket configuration.
+	 *
+	 * @param {number} id     Event date ID.
+	 * @param {Object} config Body of PUT /event-dates/{id}/tickets.
+	 * @return {Promise<Object>} The saved configuration.
+	 */
+	const saveTickets = async ( id, config ) => {
+		const saved = await call( 'put', `${ eventPath( id ) }/tickets`, {
+			capacity: null,
+			ticket_types: [],
+			sale_periods: [],
+			prices: [],
+			options: [],
+			...config,
+		} );
+		expect( saved.status, JSON.stringify( saved.body ) ).toBe( 200 );
+		return saved.body;
+	};
+
+	const ticketType = ( name, extra = {} ) => ( {
+		name,
+		capacity: null,
+		minimum_activities: 0,
+		maximum_activities: null,
+		activities_enabled: true,
+		disable_at: null,
+		recurrence_scope: 'single_instance',
+		minimum_instances: 1,
+		group_ids: [],
+		...extra,
+	} );
+
+	/** A standalone event with two sale periods, priced types and extras. */
+	const createPricedEvent = async () => {
+		const event = await createEvent( { schedule: false } );
+		const config = await saveTickets( event.id, {
+			ticket_types: [
+				ticketType( 'Regular', {
+					minimum_activities: 1,
+					maximum_activities: 2,
+				} ),
+				ticketType( 'Members', {
+					group_ids: [ 925930 ],
+					disabled: true,
+					disable_at: '2036-06-01 00:00:00',
+					activities_enabled: false,
+				} ),
+			],
+			sale_periods: [
+				{
+					name: 'Early',
+					sale_start: null,
+					sale_end: '2036-01-01 00:00:00',
+				},
+				{
+					name: ' Late ',
+					sale_start: '2036-01-01 00:00:00',
+					sale_end: null,
+				},
+			],
+			prices: [
+				// Regular is free early; Members has no Late price.
+				{ ticket_type_index: 0, sale_period_index: 0, price: 0 },
+				{ ticket_type_index: 0, sale_period_index: 1, price: 15.5 },
+				{ ticket_type_index: 1, sale_period_index: 0, price: 10 },
+			],
+			options: [
+				{ name: 'Acro workshop', price: 0, capacity: 0 },
+				{
+					name: 'Dinner',
+					short_name: 'Food',
+					price: 99,
+					derive_price_from_sale_period: true,
+					period_prices: [ { sale_period_index: 0, price: 12 } ],
+				},
+			],
+			settings: { minimum_activities: 1, schedule_enabled: true },
+		} );
+		const [ workshop, dinner ] = config.options;
+		// The workshop is on the programme, but not bookable.
+		const saved = await call(
+			'put',
+			`${ eventPath( event.id ) }/schedule`,
+			{
+				items: [
+					{
+						ticket_option_id: workshop.id,
+						bookable: false,
+						start_datetime: '2037-03-04 18:00:00',
+						end_datetime: '2037-03-04 19:30:00',
+					},
+				],
+			}
+		);
+		expect( saved.status, JSON.stringify( saved.body ) ).toBe( 200 );
+
+		return {
+			...event,
+			typeIds: config.ticket_types.map( ( t ) => t.id ),
+			periodIds: config.sale_periods.map( ( p ) => p.id ),
+			workshopOptionId: workshop.id,
+			dinnerOptionId: dinner.id,
+		};
+	};
+
+	const siteSettings = () =>
+		evalJson(
+			"echo 'JSON:' . wp_json_encode( array( 'currency' => \\FairEventsShared\\Money::site_currency(), 'timezone' => wp_timezone_string(), 'today' => current_time( 'Y-m-d' ) ) );"
+		);
+
+	test( 'booking: configured ticket types, sale periods, prices and extras of a standalone event', async () => {
+		const event = await createPricedEvent();
+		const site = await siteSettings();
+		const [ regular, members ] = event.typeIds;
+		const [ early, late ] = event.periodIds;
+
+		const { status, body } = await readComplete( event.id );
+		expect( status, JSON.stringify( body ) ).toBe( 200 );
+
+		expect( body.booking ).toEqual( {
+			configEventDateId: event.id,
+			currency: site.currency,
+			salesTimezone: site.timezone,
+			salePeriods: [
+				{
+					id: early,
+					name: 'Early',
+					// Inferred: the creation day, capped at today.
+					startsAtLocal: `${ site.today }T00:00:00`,
+					endsAtLocal: '2036-01-01T00:00:00',
+					startInferred: true,
+					endInferred: false,
+				},
+				{
+					id: late,
+					name: 'Late',
+					startsAtLocal: '2036-01-01T00:00:00',
+					// Inferred: the day after the event.
+					endsAtLocal: '2037-03-05T00:00:00',
+					startInferred: false,
+					endInferred: true,
+				},
+			],
+			ticketTypes: [
+				{
+					id: regular,
+					name: 'Regular',
+					disabled: false,
+					stopsSellingAtLocal: null,
+					recurrenceScope: 'single_instance',
+					minimumOccurrences: 1,
+					groupRestricted: false,
+					extraSelection: { enabled: true, minimum: 1, maximum: 2 },
+					prices: [
+						{ salePeriodId: early, price: 0 },
+						{ salePeriodId: late, price: 15.5 },
+					],
+				},
+				{
+					id: members,
+					name: 'Members',
+					disabled: true,
+					stopsSellingAtLocal: '2036-06-01T00:00:00',
+					recurrenceScope: 'single_instance',
+					minimumOccurrences: 1,
+					groupRestricted: true,
+					extraSelection: {
+						enabled: false,
+						minimum: 0,
+						maximum: null,
+					},
+					prices: [
+						{ salePeriodId: early, price: 10 },
+						{ salePeriodId: late, price: null },
+					],
+				},
+			],
+			extras: [
+				{
+					id: event.workshopOptionId,
+					name: 'Acro workshop',
+					shortName: null,
+					pricingMode: 'fixed',
+					price: 0,
+					prices: [],
+					// Sold out (capacity 0) is not configuration.
+					bookable: false,
+				},
+				{
+					id: event.dinnerOptionId,
+					name: 'Dinner',
+					shortName: 'Food',
+					pricingMode: 'salePeriod',
+					price: null,
+					prices: [
+						{ salePeriodId: early, price: 12 },
+						{ salePeriodId: late, price: null },
+					],
+					bookable: true,
+				},
+			],
+			extraSelectionWithoutTicketType: {
+				enabled: true,
+				minimum: 1,
+				maximum: null,
+			},
+		} );
+		// Programme references join the extras.
+		expect( body.schedule.items.map( ( i ) => i.ticketOptionId ) ).toEqual(
+			[ event.workshopOptionId ]
+		);
+		// Group IDs, capacities and sales stay out.
+		expect( JSON.stringify( body.booking ) ).not.toContain( '925930' );
+
+		// Base and public campaign facts are unchanged.
+		for ( const path of [ 'campaign-facts', 'public-campaign-facts' ] ) {
+			const res = await call(
+				'get',
+				`${ eventPath( event.id ) }/${ path }`
+			);
+			expect(
+				res.status,
+				`${ path } ${ JSON.stringify( res.body ) }`
+			).toBe( 200 );
+			expect( res.body ).not.toHaveProperty( 'booking' );
+		}
+	} );
+
+	test( 'booking: a generated occurrence reads its series catalogue and windows', async () => {
+		const series = await createEvent( { rrule: 'FREQ=WEEKLY;COUNT=3' } );
+		expect( series.occurrenceIds ).toHaveLength( 2 );
+		const config = await saveTickets( series.id, {
+			ticket_types: [ ticketType( 'Regular' ) ],
+			sale_periods: [
+				{
+					name: 'Open',
+					sale_start: '2030-01-01 00:00:00',
+					sale_end: null,
+				},
+			],
+			prices: [
+				{ ticket_type_index: 0, sale_period_index: 0, price: 20 },
+			],
+			options: [
+				{ id: series.optionId, name: 'Acro workshop', price: 5 },
+			],
+		} );
+		const periodId = config.sale_periods[ 0 ].id;
+
+		const occurrenceId = series.occurrenceIds[ 0 ];
+		const { status, body } = await readComplete( occurrenceId );
+		expect( status, JSON.stringify( body ) ).toBe( 200 );
+
+		expect( body.eventDateId ).toBe( occurrenceId );
+		expect( body.event.timing.startDate ).toBe( '2037-03-11' );
+		expect( body.booking.configEventDateId ).toBe( series.id );
+		// The series' last occurrence (2037-03-18) closes the open period.
+		expect( body.booking.salePeriods ).toEqual( [
+			{
+				id: periodId,
+				name: 'Open',
+				startsAtLocal: '2030-01-01T00:00:00',
+				endsAtLocal: '2037-03-19T00:00:00',
+				startInferred: false,
+				endInferred: true,
+			},
+		] );
+		expect( body.booking.ticketTypes ).toEqual( [
+			expect.objectContaining( {
+				id: config.ticket_types[ 0 ].id,
+				prices: [ { salePeriodId: periodId, price: 20 } ],
+			} ),
+		] );
+		expect( body.booking.extras ).toEqual( [
+			expect.objectContaining( {
+				id: series.optionId,
+				pricingMode: 'fixed',
+				price: 5,
+				bookable: true,
+			} ),
+		] );
+		const workshop = body.schedule.items.find( ( i ) => i.ticketOptionId );
+		expect( workshop.ticketOptionId ).toBe( body.booking.extras[ 0 ].id );
+
+		// The series itself reads the same catalogue.
+		const master = await readComplete( series.id );
+		expect( master.body.booking ).toEqual( body.booking );
+	} );
+
+	test( 'booking: an event without tickets or extras is complete and needs no Fair Audience', async () => {
+		const event = await createEvent( { schedule: false } );
+		const expected = {
+			configEventDateId: event.id,
+			salePeriods: [],
+			ticketTypes: [],
+			extras: [],
+			extraSelectionWithoutTicketType: {
+				enabled: true,
+				minimum: 0,
+				maximum: null,
+			},
+		};
+
+		const active = await readComplete( event.id );
+		expect( active.status, JSON.stringify( active.body ) ).toBe( 200 );
+		expect( active.body.booking ).toMatchObject( expected );
+
+		try {
+			await wp(
+				'plugin',
+				'deactivate',
+				'fair-audience-experimental',
+				'fair-audience'
+			);
+			const inactive = await readComplete( event.id );
+			expect( inactive.status, JSON.stringify( inactive.body ) ).toBe(
+				200
+			);
+			expect( inactive.body.booking ).toMatchObject( expected );
+		} finally {
+			await wp(
+				'plugin',
+				'activate',
+				'fair-audience',
+				'fair-audience-experimental'
+			);
+		}
+	} );
+
+	test( 'booking: prices are read in the snapshot, and unreadable pricing is an error', async () => {
+		const event = await createPricedEvent();
+		const [ regular ] = event.typeIds;
+		const [ early ] = event.periodIds;
+
+		// Pause at the sale-period read, after the programme's options were
+		// read. A second connection then raises the Regular early price and
+		// the Dinner early price.
+		const paused = await completeInProcess(
+			event.id,
+			`
+			$GLOBALS['cf2593_done'] = false;
+			add_filter( 'query', static function ( $q ) {
+				global $wpdb;
+				if ( $GLOBALS['cf2593_done'] || false === strpos( $q, 'fair_events_ticket_sale_periods' ) || false !== strpos( $q, 'information_schema' ) ) {
+					return $q;
+				}
+				$GLOBALS['cf2593_done'] = true;
+				$other = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+				$other->set_prefix( $wpdb->prefix );
+				$other->query( 'START TRANSACTION' );
+				$other->update( $wpdb->prefix . 'fair_events_ticket_prices', array( 'price' => 7 ), array( 'ticket_type_id' => ${ regular }, 'sale_period_id' => ${ early } ) );
+				$other->update( $wpdb->prefix . 'fair_events_ticket_option_prices', array( 'price' => 30 ), array( 'ticket_option_id' => ${ event.dinnerOptionId }, 'sale_period_id' => ${ early } ) );
+				$other->query( 'COMMIT' );
+				$GLOBALS['cf2593_seen'] = $other->get_var( $other->prepare( 'SELECT price FROM %i WHERE ticket_type_id = %d AND sale_period_id = %d', $wpdb->prefix . 'fair_events_ticket_prices', ${ regular }, ${ early } ) );
+				$other->close();
+				return $q;
+			} );
+			`,
+			"$extra = $GLOBALS['cf2593_seen'] ?? null;"
+		);
+		const earlyPrice = ( booking, list, id ) =>
+			booking[ list ]
+				.find( ( entry ) => entry.id === id )
+				.prices.find( ( p ) => p.salePeriodId === early ).price;
+
+		expect( Number( paused.extra ) ).toBe( 7 );
+		expect( paused.status, JSON.stringify( paused.body ) ).toBe( 200 );
+		expect(
+			earlyPrice( paused.body.booking, 'ticketTypes', regular )
+		).toBe( 0 );
+		expect(
+			earlyPrice( paused.body.booking, 'extras', event.dinnerOptionId )
+		).toBe( 12 );
+
+		const fresh = await readComplete( event.id );
+		expect( earlyPrice( fresh.body.booking, 'ticketTypes', regular ) ).toBe(
+			7
+		);
+		expect(
+			earlyPrice( fresh.body.booking, 'extras', event.dinnerOptionId )
+		).toBe( 30 );
+
+		const broken = ( needle ) =>
+			rewriteQuery( needle, "'SELECT broken FROM nowhere_2593'" );
+		const cases = [
+			[ 'sale periods', 'fair_events_ticket_sale_periods' ],
+			[ 'ticket types', 'FROM `wp_fair_events_ticket_types` WHERE' ],
+			[ 'ticket prices', 'fair_events_ticket_prices' ],
+			[ 'restrictions', 'fair_events_ticket_type_group_restrictions' ],
+			[ 'extra prices', 'fair_events_ticket_option_prices' ],
+			[ 'settings', 'SELECT setting_key, setting_value' ],
+			[ 'last occurrence', 'SELECT start_date, end_date FROM' ],
+			[ 'creation day', 'UNIX_TIMESTAMP( COALESCE' ],
+		];
+		for ( const [ label, needle ] of cases ) {
+			const result = await completeInProcess(
+				event.id,
+				broken( needle )
+			);
+			expect( [ label, result.status, result.body.code ] ).toEqual( [
+				label,
+				500,
+				'fair_events_source_unavailable',
+			] );
+		}
+
+		// A non-transactional pricing table refuses the read.
+		const myisam = await completeInProcess(
+			event.id,
+			`add_filter( 'query', static function ( $q ) { return false !== strpos( $q, 'information_schema' ) ? str_replace( 'ENGINE AS engine', "IF( TABLE_NAME LIKE '%fair_events_ticket_option_prices', 'MyISAM', ENGINE ) AS engine", $q ) : $q; } );`
+		);
+		expect( myisam.status ).toBe( 503 );
+		expect( myisam.body.data ).toMatchObject( {
+			reason: 'non_transactional_tables',
+			retryable: false,
+			tables: [
+				expect.stringMatching( /fair_events_ticket_option_prices$/ ),
+			],
+		} );
 	} );
 } );

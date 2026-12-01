@@ -2531,14 +2531,17 @@ class EventDates {
 	 * with UNIX_TIMESTAMP() rather than PHP guessing its zone. Found values
 	 * are memoized per request: a row's creation time never changes.
 	 *
-	 * @param int $event_date_id Event date ID.
+	 * @param int  $event_date_id Event date ID.
+	 * @param bool $use_memo      Whether to use the request-level memo. A
+	 *                            snapshot read passes false so the value comes
+	 *                            from its own snapshot (CampaignSnapshot).
 	 * @return int|null Unix timestamp, or null when the row doesn't exist or has no usable creation time.
 	 */
-	public static function get_creation_timestamp( $event_date_id ) {
+	public static function get_creation_timestamp( $event_date_id, $use_memo = true ) {
 		global $wpdb;
 
 		$event_date_id = (int) $event_date_id;
-		if ( isset( self::$creation_timestamps[ $event_date_id ] ) ) {
+		if ( $use_memo && isset( self::$creation_timestamps[ $event_date_id ] ) ) {
 			return self::$creation_timestamps[ $event_date_id ];
 		}
 
@@ -2560,7 +2563,9 @@ class EventDates {
 			return null;
 		}
 
-		self::$creation_timestamps[ $event_date_id ] = (int) $timestamp;
+		if ( $use_memo ) {
+			self::$creation_timestamps[ $event_date_id ] = (int) $timestamp;
+		}
 
 		return (int) $timestamp;
 	}
