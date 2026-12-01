@@ -203,6 +203,55 @@ class MolliePaymentHandlerTest extends TestCase {
 	}
 
 	/**
+	 * A supplied webhook URL reaches Mollie unchanged (#2576).
+	 */
+	public function test_create_payment_sends_supplied_webhook_url() {
+		$mollie = MollieApiClient::fake(
+			array(
+				CreatePaymentRequest::class => $this->payment_response( 'tr_webhook', 'open' ),
+			)
+		);
+
+		$handler = new MolliePaymentHandler( $mollie );
+		$handler->create_payment(
+			array(
+				'amount'      => '10.00',
+				'webhook_url' => 'https://example.org/wp-json/fair-payments-connector/v1/webhook',
+			)
+		);
+
+		$payload = $this->sent_request( $mollie, CreatePaymentRequest::class )->payload();
+		$this->assertTrue( $payload->has( 'webhookUrl' ) );
+		$this->assertSame(
+			'https://example.org/wp-json/fair-payments-connector/v1/webhook',
+			$payload->get( 'webhookUrl' )
+		);
+	}
+
+	/**
+	 * An explicit null webhook URL leaves `webhookUrl` out of the request, so
+	 * a local site Mollie cannot reach can still open checkout (#2576).
+	 */
+	public function test_create_payment_omits_webhook_url_when_null() {
+		$mollie = MollieApiClient::fake(
+			array(
+				CreatePaymentRequest::class => $this->payment_response( 'tr_no_webhook', 'open' ),
+			)
+		);
+
+		$handler = new MolliePaymentHandler( $mollie );
+		$handler->create_payment(
+			array(
+				'amount'      => '10.00',
+				'webhook_url' => null,
+			)
+		);
+
+		$payload = $this->sent_request( $mollie, CreatePaymentRequest::class )->payload();
+		$this->assertFalse( $payload->has( 'webhookUrl' ) );
+	}
+
+	/**
 	 * `fair_payment_mode = live` must set `testmode = false` on the create request.
 	 */
 	public function test_create_payment_in_live_mode_sets_testmode_false() {

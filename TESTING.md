@@ -1371,6 +1371,14 @@ which is the authoritative workspace list.
 
 ## Specialized workflows
 
+### Local Mollie checkout
+
+A local site cannot receive Mollie webhooks, so Mollie refuses its checkouts.
+To reach Mollie's sandbox checkout from the settings test payment and the
+ticket form on your machine, install the opt-in development helper described
+in [docs/local-mollie-checkout.md](./docs/local-mollie-checkout.md). It forces
+test mode, omits the webhook URL, and never ships in a plugin ZIP.
+
 ### Resetting the demo site
 
 `npm run demo:reset -- --acknowledge-reset` recreates the regular Docker
