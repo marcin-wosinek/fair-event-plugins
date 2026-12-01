@@ -343,9 +343,16 @@ class MolliePaymentHandler {
 				// built from event titles carry their entities (#2300).
 				'description' => DisplayText::decode( $args['description'] ),
 				'redirectUrl' => $args['redirect_url'],
-				'webhookUrl'  => $args['webhook_url'],
 				'metadata'    => $args['metadata'],
 			);
+
+			// Mollie rejects a webhook URL it cannot reach, and the webhook is
+			// optional. An explicit null (set through the
+			// fair_payment_before_initiate_payment filter, e.g. by a local
+			// development helper) leaves it out; any other value is sent.
+			if ( null !== $args['webhook_url'] ) {
+				$payment_data['webhookUrl'] = $args['webhook_url'];
+			}
 
 			// Add application fee if provided (for OAuth).
 			if ( ! empty( $args['application_fee'] ) && $args['application_fee'] > 0 ) {
