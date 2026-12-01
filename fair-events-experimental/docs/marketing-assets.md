@@ -292,7 +292,8 @@ On a date's page, visitors can:
 - **filter** by team member and by use case, alone or together, and clear
   the filters. A member filter keeps every asset showing that member,
   including assets shared with others. Two people with the same name are
-  separate choices;
+  separate choices. The address bar follows the selection, so the page
+  can be shared or reloaded with the same filters (see below);
 - **copy** a text with **Copy text**: plain text is copied exactly as
   stored, with Unicode, spacing and line breaks and without markup. HTML
   text is shown formatted and copied as one clipboard item, like selecting
@@ -306,6 +307,19 @@ On a date's page, visitors can:
   the site's own domain. When images are served from another domain (a
   CDN), browsers don't download cross-origin links, so the button reads
   **Open image** and opens it in a new tab to save from there.
+
+**Shared filters.** The selected filters are kept in the page URL as
+`fair_marketing_label` (the use case) and `fair_marketing_member` (a key
+from `filters.members`), e.g.
+`/?fair_marketing_assets=140&fair_marketing_label=Instagram+post`. The URL
+is updated in place (`history.replaceState`), so Back leaves the page as
+usual; clearing a filter removes its parameter, and the event, other
+parameters and the fragment are kept. When a filtered link is opened, each
+value is checked against what the date currently offers: one that is no
+longer offered (a renamed use case, a member whose link was removed) is
+dropped from the URL while the other still applies. A valid pair with no
+matching assets stays selected and shows the empty state. If the check
+cannot load, the URL is kept so **Try again** can retry it.
 
 The page shows a loading message, an empty state (no assets yet, or none
 matching the filters), and an error with **Try again**. An asset whose

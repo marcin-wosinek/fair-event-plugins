@@ -3,13 +3,14 @@
  *
  * Mounts the index or an occurrence's asset list into the page shell that
  * Frontend\MarketingAssetsPage renders. The shell's data attributes say
- * which view to show.
+ * which view to show; filters selected in a shared URL are restored.
  *
  * @package FairEventsExperimental
  */
 
 import { createRoot } from '@wordpress/element';
 import App from './App.js';
+import { filtersFromSearch } from './model.js';
 import './marketing-assets.css';
 
 export const ROOT_SELECTOR = '.fair-marketing-assets__app';
@@ -24,7 +25,11 @@ export function mount() {
 		const eventDateId =
 			Number.parseInt( root.dataset.eventDateId || '', 10 ) || null;
 		createRoot( root ).render(
-			<App view={ view } eventDateId={ eventDateId } />
+			<App
+				view={ view }
+				eventDateId={ eventDateId }
+				filters={ filtersFromSearch( window.location.search ) }
+			/>
 		);
 	} );
 }
