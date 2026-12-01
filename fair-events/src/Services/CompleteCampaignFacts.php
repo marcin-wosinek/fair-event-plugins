@@ -20,9 +20,9 @@ use WP_Error;
  * Assembles the source facts of Event Content Studio's campaign-facts v1
  * snapshot for one occurrence: CampaignFacts::read()'s event and venue
  * facts, the resolved programme, contributors, promotional profiles,
- * ordered media, the date's private image brief and the linked sections of
- * the event's articles (CampaignLinkedSections), all read inside one
- * CampaignSnapshot.
+ * ordered media, the date's private image brief, the linked sections of
+ * the event's articles (CampaignLinkedSections) and the configured booking
+ * options (CampaignBookingFacts), all read inside one CampaignSnapshot.
  *
  * Contributors, profiles and media come from optional providers, normally
  * Fair Events Experimental:
@@ -93,6 +93,12 @@ class CompleteCampaignFacts {
 			return $schedule;
 		}
 		$item_ids = array_keys( $schedule['items'] );
+
+		// The same option rows the programme references (#2593).
+		$booking = CampaignBookingFacts::read( $schedule['ownerId'], $schedule['options'], $schedule['notBookable'] );
+		if ( is_wp_error( $booking ) ) {
+			return $booking;
+		}
 
 		$unavailable = array();
 
@@ -180,6 +186,7 @@ class CompleteCampaignFacts {
 			),
 			'media'               => $registry,
 			'linkedSections'      => $linked_sections,
+			'booking'             => $booking,
 		);
 	}
 
@@ -189,7 +196,9 @@ class CompleteCampaignFacts {
 	 * resolves it, with every read checked.
 	 *
 	 * @param EventDates $event_date Selected occurrence.
-	 * @return array{ownerId: int, enabled: bool, items: array<int, array>}|WP_Error Items keyed by schedule item ID, in programme order.
+	 * @return array{ownerId: int, enabled: bool, items: array<int, array>, options: array<int, object>, notBookable: int[]}|WP_Error
+	 *         Items keyed by schedule item ID, in programme order; the owner's ticket options by ID, in display order; the
+	 *         option IDs the programme marks as not bookable.
 	 */
 	public static function schedule( EventDates $event_date ) {
 		global $wpdb;
@@ -232,19 +241,27 @@ class CompleteCampaignFacts {
 			return self::source_unavailable();
 		}
 
-		$items = array();
+		$items        = array();
+		$not_bookable = array();
 		foreach ( $stored as $item ) {
 			$projected = self::schedule_item( $item, $options, $date_shift );
 			if ( is_wp_error( $projected ) ) {
 				return $projected;
 			}
 			$items[ (int) $item->id ] = $projected;
+
+			// As EventSchedule::non_bookable_option_ids() reads it.
+			if ( null !== $projected['ticketOptionId'] && ! (bool) $item->bookable ) {
+				$not_bookable[] = $projected['ticketOptionId'];
+			}
 		}
 
 		return array(
-			'ownerId' => $owner_id,
-			'enabled' => '1' === (string) $enabled,
-			'items'   => $items,
+			'ownerId'     => $owner_id,
+			'enabled'     => '1' === (string) $enabled,
+			'items'       => $items,
+			'options'     => $options,
+			'notBookable' => array_values( array_unique( $not_bookable ) ),
 		);
 	}
 

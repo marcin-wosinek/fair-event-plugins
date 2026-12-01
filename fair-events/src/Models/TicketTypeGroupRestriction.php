@@ -84,7 +84,7 @@ class TicketTypeGroupRestriction {
 		);
 
 		$map = array();
-		foreach ( $results as $row ) {
+		foreach ( (array) $results as $row ) {
 			$type_id = (int) $row->ticket_type_id;
 			if ( ! isset( $map[ $type_id ] ) ) {
 				$map[ $type_id ] = array();

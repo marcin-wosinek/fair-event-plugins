@@ -1850,6 +1850,71 @@ authenticated requests.
     order and inherit the series' assignments. `mediaIds` keep attachment
     order, and each association has its own `focalRegions`. `team.members`
     and `media` hold each referenced entry once, sorted by `sourceId`.
+-   **Booking** (#2593). `booking` is the configured ticket catalogue that
+    applies to the selected occurrence, read by `CampaignBookingFacts` in the
+    same snapshot. It is configuration, not a checkout quote. There is no
+    live availability (remaining places, whether a period is on sale now),
+    no participant or group discount, and no sales data.
+
+    ```json
+    "booking": {
+    	"configEventDateId": 812,
+    	"currency": "EUR",
+    	"salesTimezone": "Europe/Madrid",
+    	"salePeriods": [
+    		{ "id": 3, "name": "Early", "startsAtLocal": "2036-11-02T00:00:00", "endsAtLocal": "2037-01-01T00:00:00", "startInferred": true, "endInferred": false },
+    		{ "id": 4, "name": "Late", "startsAtLocal": "2037-01-01T00:00:00", "endsAtLocal": "2037-03-19T00:00:00", "startInferred": false, "endInferred": true }
+    	],
+    	"ticketTypes": [
+    		{ "id": 5, "name": "Regular", "disabled": false, "stopsSellingAtLocal": null, "recurrenceScope": "single_instance", "minimumOccurrences": 1, "groupRestricted": false, "extraSelection": { "enabled": true, "minimum": 1, "maximum": 2 }, "prices": [ { "salePeriodId": 3, "price": 0 }, { "salePeriodId": 4, "price": 15.5 } ] }
+    	],
+    	"extras": [
+    		{ "id": 7, "name": "Acro workshop", "shortName": null, "pricingMode": "fixed", "price": 0, "prices": [], "bookable": true },
+    		{ "id": 8, "name": "Dinner", "shortName": "Food", "pricingMode": "salePeriod", "price": null, "prices": [ { "salePeriodId": 3, "price": 12 }, { "salePeriodId": 4, "price": null } ], "bookable": true }
+    	],
+    	"extraSelectionWithoutTicketType": { "enabled": true, "minimum": 0, "maximum": null }
+    }
+    ```
+
+    -   **Owner.** `configEventDateId` is the configuration owner, as at
+        checkout: the series master for a generated occurrence
+        (`EventSchedule::config_event_date_id()`, the same owner as
+        `scheduleEventDateId`), the date itself otherwise. The event facts
+        stay the selected occurrence's.
+    -   **Sale windows** are naive site-local times (`YYYY-MM-DDTHH:MM:SS`)
+        in `salesTimezone`, the site timezone, which can differ from the
+        programme's `event.timing.timezone`. Each window is half-open:
+        `endsAtLocal` is the first moment off sale. A first period without
+        a start and a last period without an end get `TicketAvailability`'s
+        defaults, anchored to the owner: the owner's creation day capped at
+        today, and the day after its final active occurrence. Those are
+        marked `startInferred` / `endInferred`. A boundary that cannot be
+        resolved is `null`. Every period is exported, including past and
+        future ones, in sort order.
+    -   **Prices** are base prices in `currency`, one entry per sale period
+        in period order. `0` is explicitly free; `null` means no price is
+        configured for that period. A `null` price is not on sale, never
+        free.
+    -   **Ticket types** keep the configured order and include disabled and
+        restricted types. `disabled` is the manual switch;
+        `stopsSellingAtLocal` is the scheduled stop (`disable_at`), or
+        `null`. `groupRestricted` means only members of some groups can
+        book the type. The group IDs are never exported. `recurrenceScope`
+        (`single_instance`, `whole_series`, `multiple_instances`) and
+        `minimumOccurrences` describe series bookings. `extraSelection` is
+        `ActivitySelection::selection_rule()` for the type, and
+        `extraSelectionWithoutTicketType` is the rule for a booking without
+        a ticket type.
+    -   **Extras** are the owner's ticket options in display order. Their
+        `id` joins `schedule.items[].ticketOptionId`, read from the same
+        rows. `pricingMode` is `fixed` (`price` set, `prices` empty) or
+        `salePeriod` (`price` `null`, `prices` per period). Both follow
+        `ActivityOptionPriceResolver::price_for_period()`. `bookable` is
+        `false` when the programme marks the extra as not bookable
+        (`EventSchedule::non_bookable_option_ids()`), regardless of
+        remaining places.
+    -   **Empty** collections are `[]`. Ticket configuration lives in Fair
+        Events, so Fair Audience is not required.
 -   **Never exported.** Contacts (email, phone), grammatical gender,
     credentials, attendee data, joining links and the other fields
     `CampaignFacts` leaves out. Sharing for marketing (#2396) is a separate
