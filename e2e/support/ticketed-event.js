@@ -23,14 +23,14 @@ export async function createTicketedEvent(
 	headers,
 	{ title, date, price, capacity = null, activities = [] }
 ) {
-	const post = await api.post( '/wp-json/wp/v2/fair_event', {
+	const post = await api.post('/wp-json/wp/v2/fair_event', {
 		headers,
 		data: { title, status: 'publish' },
-	} );
-	expect( post.ok() ).toBeTruthy();
-	const postId = ( await post.json() ).id;
+	});
+	expect(post.ok()).toBeTruthy();
+	const postId = (await post.json()).id;
 
-	const created = await api.post( '/wp-json/fair-events/v1/event-dates', {
+	const created = await api.post('/wp-json/fair-events/v1/event-dates', {
 		headers,
 		data: {
 			title,
@@ -40,18 +40,18 @@ export async function createTicketedEvent(
 			end_date: date,
 			end_time: '12:00:00',
 		},
-	} );
+	});
 	const eventDate = await created.json();
-	expect( created.ok(), JSON.stringify( eventDate ) ).toBeTruthy();
+	expect(created.ok(), JSON.stringify(eventDate)).toBeTruthy();
 
 	const linked = await api.put(
-		`/wp-json/fair-events/v1/event-dates/${ eventDate.id }`,
+		`/wp-json/fair-events/v1/event-dates/${eventDate.id}`,
 		{ headers, data: { event_id: postId } }
 	);
-	expect( linked.ok() ).toBeTruthy();
+	expect(linked.ok()).toBeTruthy();
 
 	const saved = await api.put(
-		`/wp-json/fair-events/v1/event-dates/${ eventDate.id }/tickets`,
+		`/wp-json/fair-events/v1/event-dates/${eventDate.id}/tickets`,
 		{
 			headers,
 			data: {
@@ -74,25 +74,23 @@ export async function createTicketedEvent(
 						sale_end: '2099-01-01 00:00:00',
 					},
 				],
-				prices: [
-					{ ticket_type_index: 0, sale_period_index: 0, price },
-				],
-				options: activities.map( ( activity ) => ( {
+				prices: [{ ticket_type_index: 0, sale_period_index: 0, price }],
+				options: activities.map((activity) => ({
 					name: activity.name,
 					price: activity.price,
 					capacity: null,
-				} ) ),
+				})),
 				settings: {},
 			},
 		}
 	);
 	const config = await saved.json();
-	expect( saved.ok(), JSON.stringify( config ) ).toBeTruthy();
+	expect(saved.ok(), JSON.stringify(config)).toBeTruthy();
 
 	return {
 		postId,
 		eventDateId: eventDate.id,
-		ticketTypeId: config.ticket_types[ 0 ].id,
-		optionIds: ( config.options || [] ).map( ( option ) => option.id ),
+		ticketTypeId: config.ticket_types[0].id,
+		optionIds: (config.options || []).map((option) => option.id),
 	};
 }

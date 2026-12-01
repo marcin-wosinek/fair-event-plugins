@@ -23,6 +23,7 @@ import {
 import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { signupFullName } from './signup-name.js';
+import { refundStatusLabel } from './ticket-refunds.js';
 
 /**
  * What a payment link pays for.
@@ -108,18 +109,43 @@ export function formatPaymentAmount( amount, currency ) {
 
 /**
  * One row per payment of each purchase that has any, newest purchase
- * first, each purchase's payments oldest first.
+ * first, each purchase's payments oldest first, then its ticket refunds
+ * (#2469), oldest first.
  *
  * @param {Object[]} signups Purchases from GET get-tickets.
- * @return {Object[]} Rows: { signup, payment }
+ * @return {Object[]} Rows: { signup, payment } or { signup, refund }
  */
 export function purchasePaymentRows( signups ) {
-	return ( signups || [] ).flatMap( ( signup ) =>
-		( signup.payment_history?.payments || [] ).map( ( payment ) => ( {
+	return ( signups || [] ).flatMap( ( signup ) => [
+		...( signup.payment_history?.payments || [] ).map( ( payment ) => ( {
 			signup,
 			payment,
-		} ) )
+		} ) ),
+		...( signup.payment_history?.refunds || [] ).map( ( refund ) => ( {
+			signup,
+			refund,
+		} ) ),
+	] );
+}
+
+/**
+ * What a ticket refund returns, in words: which ticket it was for.
+ *
+ * @param {Object} signup Purchase from GET get-tickets.
+ * @param {Object} refund Refund from its payment history.
+ * @return {string} Label
+ */
+export function refundForLabel( signup, refund ) {
+	const ticket = ( signup.tickets || [] ).find(
+		( candidate ) => Number( candidate.id ) === Number( refund.ticket_id )
 	);
+	return ticket?.reference
+		? sprintf(
+				/* translators: %s: ticket reference, e.g. AE2671B5 */
+				__( 'Refund of ticket %s', 'fair-events' ),
+				ticket.reference
+			)
+		: __( 'Ticket refund', 'fair-events' );
 }
 
 /**
@@ -289,99 +315,168 @@ export default function PurchasePayments( { eventDateId } ) {
 										</thead>
 										<tbody>
 											{ rows.map(
-												( { signup, payment } ) => (
-													<tr
-														key={ `${ signup.id }-${ payment.transaction_id }-${ payment.role }` }
-													>
-														<td>
-															{ signupFullName(
-																signup
-															) ||
-																sprintf(
-																	/* translators: %d: purchase ID */
+												( {
+													signup,
+													payment,
+													refund,
+												} ) =>
+													refund ? (
+														<tr
+															key={ `${ signup.id }-refund-${ refund.id }` }
+															className="fair-events-purchase-payments__refund"
+														>
+															<td>
+																{ signupFullName(
+																	signup
+																) ||
+																	sprintf(
+																		/* translators: %d: purchase ID */
+																		__(
+																			'Purchase #%d',
+																			'fair-events'
+																		),
+																		signup.id
+																	) }
+															</td>
+															<td>
+																<a
+																	href={ `admin.php?page=fair-payments-connector-transaction&transaction_id=${ refund.transaction_id }` }
+																>
+																	{ `#${ refund.transaction_id }` }
+																</a>
+															</td>
+															<td>
+																{ refundForLabel(
+																	signup,
+																	refund
+																) }
+															</td>
+															<td>
+																{ refund.created_at
+																	? refund.created_at.slice(
+																			0,
+																			10
+																		)
+																	: '—' }
+															</td>
+															<td>
+																{ refundStatusLabel(
+																	refund
+																) }
+															</td>
+															<td>
+																{ sprintf(
+																	/* translators: %s: refunded amount */
 																	__(
-																		'Purchase #%d',
+																		'−%s',
 																		'fair-events'
 																	),
-																	signup.id
-																) }
-														</td>
-														<td>
-															<a
-																href={ `admin.php?page=fair-payments-connector-transaction&transaction_id=${ payment.transaction_id }` }
-															>
-																{ `#${ payment.transaction_id }` }
-															</a>
-															{ payment.latest && (
-																<>
-																	{ ' ' }
-																	<em>
-																		{ __(
-																			'(latest attempt)',
-																			'fair-events'
-																		) }
-																	</em>
-																</>
-															) }
-														</td>
-														<td>
-															{ paymentRoleLabel(
-																payment.role
-															) }
-														</td>
-														<td>
-															{ payment.created_at
-																? payment.created_at.slice(
-																		0,
-																		10
+																	formatPaymentAmount(
+																		refund.amount,
+																		refund.currency
 																	)
-																: '—' }
-														</td>
-														<td>
-															{ paymentStatusLabel(
-																payment
-															) }
-														</td>
-														<td>
-															{ formatPaymentAmount(
-																payment.allocated_amount,
-																payment.currency
-															) }
-															{ payment.transaction &&
-																payment
-																	.transaction
-																	.amount !==
-																	payment.allocated_amount && (
-																	<div
-																		style={ {
-																			color: '#666',
-																		} }
-																	>
-																		{ sprintf(
-																			/* translators: %s: total amount of the payment */
-																			__(
-																				'of %s',
-																				'fair-events'
-																			),
-																			formatPaymentAmount(
-																				payment
-																					.transaction
-																					.amount,
-																				payment
-																					.transaction
-																					.currency
-																			)
-																		) }
-																	</div>
 																) }
-														</td>
-														<td>
-															{ paymentCountsLabel(
-																payment
-															) }
-														</td>
-													</tr>
-												)
+															</td>
+															<td>
+																{ __(
+																	'Not deducted',
+																	'fair-events'
+																) }
+															</td>
+														</tr>
+													) : (
+														<tr
+															key={ `${ signup.id }-${ payment.transaction_id }-${ payment.role }` }
+														>
+															<td>
+																{ signupFullName(
+																	signup
+																) ||
+																	sprintf(
+																		/* translators: %d: purchase ID */
+																		__(
+																			'Purchase #%d',
+																			'fair-events'
+																		),
+																		signup.id
+																	) }
+															</td>
+															<td>
+																<a
+																	href={ `admin.php?page=fair-payments-connector-transaction&transaction_id=${ payment.transaction_id }` }
+																>
+																	{ `#${ payment.transaction_id }` }
+																</a>
+																{ payment.latest && (
+																	<>
+																		{ ' ' }
+																		<em>
+																			{ __(
+																				'(latest attempt)',
+																				'fair-events'
+																			) }
+																		</em>
+																	</>
+																) }
+															</td>
+															<td>
+																{ paymentRoleLabel(
+																	payment.role
+																) }
+															</td>
+															<td>
+																{ payment.created_at
+																	? payment.created_at.slice(
+																			0,
+																			10
+																		)
+																	: '—' }
+															</td>
+															<td>
+																{ paymentStatusLabel(
+																	payment
+																) }
+															</td>
+															<td>
+																{ formatPaymentAmount(
+																	payment.allocated_amount,
+																	payment.currency
+																) }
+																{ payment.transaction &&
+																	payment
+																		.transaction
+																		.amount !==
+																		payment.allocated_amount && (
+																		<div
+																			style={ {
+																				color: '#666',
+																			} }
+																		>
+																			{ sprintf(
+																				/* translators: %s: total amount of the payment */
+																				__(
+																					'of %s',
+																					'fair-events'
+																				),
+																				formatPaymentAmount(
+																					payment
+																						.transaction
+																						.amount,
+																					payment
+																						.transaction
+																						.currency
+																				)
+																			) }
+																		</div>
+																	) }
+															</td>
+															<td>
+																{ paymentCountsLabel(
+																	payment
+																) }
+															</td>
+														</tr>
+													)
 											) }
 										</tbody>
 									</table>
