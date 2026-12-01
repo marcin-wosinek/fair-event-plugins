@@ -2,7 +2,7 @@
 Contributors: marcinwosinek
 Tags: events, calendar, recurring events, tickets, gutenberg
 Requires at least: 7.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 Stable tag: 2.5.0
 License: GPLv3 or later

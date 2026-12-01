@@ -2,7 +2,7 @@
 Contributors: marcinwosinek
 Tags: audience, experimental
 Requires at least: 7.0
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 1.7.0
 Requires PHP: 8.0
 License: GPLv3 or later

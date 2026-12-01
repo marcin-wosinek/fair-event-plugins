@@ -2,7 +2,7 @@
 Contributors: marcinwosinek
 Tags: payments, mollie, events, tickets, bookkeeping
 Requires at least: 6.7
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 2.8.3
 Requires PHP: 8.2
 License: GPLv2 or later

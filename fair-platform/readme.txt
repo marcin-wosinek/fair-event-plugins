@@ -2,7 +2,7 @@
 Contributors: marcinwosinek
 Tags: mollie, oauth, payment, platform
 Requires at least: 6.7
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.2
 Stable tag: 1.6.1
 License: Private
