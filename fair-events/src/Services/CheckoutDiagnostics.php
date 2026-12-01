@@ -73,7 +73,7 @@ class CheckoutDiagnostics {
 	public const MAX_BODY_BYTES = 65536;
 
 	/**
-	 * Lock serializing eviction and insertion; name() appends 33 characters
+	 * Lock serializing eviction and insertion; lock_name() appends 33 characters
 	 * and MySQL rejects names over 64.
 	 */
 	private const LOCK = 'fair_events_checkout_diag';
@@ -580,6 +580,6 @@ class CheckoutDiagnostics {
 	 */
 	public static function lock_name() {
 		global $wpdb;
-		return self::LOCK . '_' . md5( DB_NAME . $wpdb->prefix );
+		return self::LOCK . '_' . substr( hash( 'sha256', DB_NAME . $wpdb->prefix ), 0, 32 );
 	}
 }
