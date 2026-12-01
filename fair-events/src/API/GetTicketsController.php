@@ -15,6 +15,7 @@ use WP_REST_Request;
 use WP_REST_Response;
 use WP_Error;
 use FairEvents\Models\CheckoutKey;
+use FairEvents\Services\CheckoutDiagnostics;
 use FairEventsShared\LineItemTotals;
 use FairEventsShared\Money;
 
@@ -500,6 +501,7 @@ class GetTicketsController extends WP_REST_Controller {
 	public function create_signup( $request ) {
 		// Honeypot check — silently succeed to avoid enumeration.
 		if ( ! empty( $request->get_param( '_honeypot' ) ) ) {
+			CheckoutDiagnostics::record( CheckoutDiagnostics::STAGE_CHECKOUT, CheckoutDiagnostics::REASON_SPAM_TRAP, $request->get_param( 'event_date_id' ) );
 			return rest_ensure_response(
 				array(
 					'status'  => 'confirmed',
@@ -539,7 +541,10 @@ class GetTicketsController extends WP_REST_Controller {
 		// Server-side rate limit by IP and by email, counted separately: the
 		// IP counter takes every attempt that reaches a checkout, the email
 		// counter only checkouts that were created (see reserve_checkout()).
-		if ( $this->is_rate_limited( $email ) ) {
+		// The answer is the same for both; only diagnostics tell them apart.
+		$rate_limit = $this->rate_limit_reason( $email );
+		if ( null !== $rate_limit ) {
+			CheckoutDiagnostics::record( CheckoutDiagnostics::STAGE_CHECKOUT, $rate_limit, $event_date_id );
 			return new WP_Error(
 				'rate_limited',
 				__( 'Too many requests. Please try again later.', 'fair-events' ),
@@ -4103,12 +4108,13 @@ class GetTicketsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Check if the current IP or the submitted email has exceeded its rate limit.
+	 * Which rate limit the current IP or the submitted email has reached.
+	 * The IP's limit is checked first, so it is named when both apply.
 	 *
 	 * @param string $email Submitted email address.
-	 * @return bool
+	 * @return string|null CheckoutDiagnostics reason, or null when neither applies.
 	 */
-	private function is_rate_limited( $email ) {
+	private function rate_limit_reason( $email ) {
 		/**
 		 * Filters whether the per-IP portion of get-tickets rate limiting is
 		 * bypassed. The per-email limit below still applies.
@@ -4127,18 +4133,18 @@ class GetTicketsController extends WP_REST_Controller {
 			$ip_key   = 'fair_events_get_tickets_rl_ip_' . md5( $_SERVER['REMOTE_ADDR'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 			$ip_count = (int) get_transient( $ip_key );
 			if ( $ip_count >= self::RATE_LIMIT_MAX_PER_IP ) {
-				return true;
+				return CheckoutDiagnostics::REASON_RATE_LIMIT_IP;
 			}
 		}
 
 		if ( '' !== $email ) {
 			$email_count = (int) get_transient( self::email_rate_limit_key( $email ) );
 			if ( $email_count >= self::RATE_LIMIT_MAX_PER_EMAIL ) {
-				return true;
+				return CheckoutDiagnostics::REASON_RATE_LIMIT_EMAIL;
 			}
 		}
 
-		return false;
+		return null;
 	}
 
 	/**

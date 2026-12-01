@@ -139,6 +139,9 @@ class Plugin {
 		\FairEvents\Services\TicketBackfill::init();
 		\FairEvents\Services\PurchaseRecovery::init();
 		\FairEvents\Notifications\ThankYouDispatcher::init();
+		// Records blocked checkout attempts, including WordPress's own
+		// rejection of a checkout's nonce before the handler runs (#2583).
+		\FairEvents\Services\CheckoutDiagnostics::init();
 	}
 
 	/**
@@ -318,6 +321,16 @@ class Plugin {
 			'rest_api_init',
 			function () {
 				$controller = new \FairEvents\API\PaymentHistoryUpgradeController();
+				$controller->register_routes();
+			}
+		);
+
+		// Checkout diagnostics — registers `/fair-events/v1/checkout-diagnostics`
+		// for administrators: blocked checkout attempts and their reasons.
+		add_action(
+			'rest_api_init',
+			function () {
+				$controller = new \FairEvents\API\CheckoutDiagnosticsController();
 				$controller->register_routes();
 			}
 		);

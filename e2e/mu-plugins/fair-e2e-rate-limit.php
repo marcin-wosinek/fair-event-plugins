@@ -78,15 +78,23 @@ add_action(
 					'permission_callback' => $admin_only,
 					'callback'            => $state,
 				),
-				// { enforce_ip } switches the per-IP limit on or off.
+				// { enforce_ip } switches the per-IP limit on or off. An
+				// optional { ip_count } or { email, email_count } puts that
+				// counter at a value, e.g. its limit, without the requests.
 				array(
 					'methods'             => WP_REST_Server::EDITABLE,
 					'permission_callback' => $admin_only,
-					'callback'            => static function ( WP_REST_Request $request ) use ( $state ) {
+					'callback'            => static function ( WP_REST_Request $request ) use ( $state, $email_key, $ip_key ) {
 						if ( rest_sanitize_boolean( $request->get_param( 'enforce_ip' ) ) ) {
 							update_option( 'fair_e2e_enforce_ip_rate_limit', 1, false );
 						} else {
 							delete_option( 'fair_e2e_enforce_ip_rate_limit' );
+						}
+						if ( null !== $request->get_param( 'ip_count' ) ) {
+							set_transient( $ip_key(), absint( $request->get_param( 'ip_count' ) ), HOUR_IN_SECONDS );
+						}
+						if ( null !== $request->get_param( 'email_count' ) && '' !== $email_key( $request ) ) {
+							set_transient( $email_key( $request ), absint( $request->get_param( 'email_count' ) ), 15 * MINUTE_IN_SECONDS );
 						}
 
 						return $state( $request );

@@ -183,6 +183,17 @@ class AdminPages {
 			);
 		}
 
+		// Checkout diagnostics page: blocked checkout attempts and the
+		// protection that rejected each one (#2583).
+		$this->page_hooks['fair-events-checkout-diagnostics'] = add_submenu_page(
+			$parent,
+			__( 'Checkout Diagnostics', 'fair-events' ),
+			__( 'Checkout Diagnostics', 'fair-events' ),
+			'manage_options',
+			'fair-events-checkout-diagnostics',
+			array( $this, 'render_checkout_diagnostics_page' )
+		);
+
 		// Settings page.
 		$this->page_hooks['fair-events-settings'] = add_submenu_page(
 			$parent,
@@ -702,6 +713,36 @@ class AdminPages {
 			return;
 		}
 
+		// Checkout diagnostics page.
+		if ( 'fair-events-checkout-diagnostics' === $slug ) {
+			$asset_file = include FAIR_EVENTS_PLUGIN_DIR . 'build/admin/checkout-diagnostics/index.asset.php';
+
+			wp_enqueue_script(
+				'fair-events-checkout-diagnostics',
+				FAIR_EVENTS_PLUGIN_URL . 'build/admin/checkout-diagnostics/index.js',
+				$asset_file['dependencies'],
+				$asset_file['version'],
+				array(
+					'in_footer' => true,
+					'strategy'  => 'defer',
+				)
+			);
+
+			wp_enqueue_style(
+				'fair-events-checkout-diagnostics',
+				FAIR_EVENTS_PLUGIN_URL . 'build/admin/checkout-diagnostics/style-index.css',
+				array( 'wp-components' ),
+				$asset_file['version']
+			);
+
+			wp_set_script_translations(
+				'fair-events-checkout-diagnostics',
+				'fair-events',
+				\FairEvents\Core\Features::script_translations_path()
+			);
+			return;
+		}
+
 		// Event notifications page.
 		if ( 'fair-events-event-notifications' === $slug ) {
 			$asset_file = include FAIR_EVENTS_PLUGIN_DIR . 'build/admin/event-notifications/index.asset.php';
@@ -873,6 +914,17 @@ class AdminPages {
 	public function render_payment_history_page() {
 		?>
 		<div id="fair-events-payment-history-root"></div>
+		<?php
+	}
+
+	/**
+	 * Render the checkout diagnostics page
+	 *
+	 * @return void
+	 */
+	public function render_checkout_diagnostics_page() {
+		?>
+		<div id="fair-events-checkout-diagnostics-root"></div>
 		<?php
 	}
 

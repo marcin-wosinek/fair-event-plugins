@@ -112,6 +112,10 @@ const scriptConfig = {
 			process.cwd(),
 			'src/Admin/venues/index.js'
 		),
+		'admin/checkout-diagnostics/index': path.resolve(
+			process.cwd(),
+			'src/Admin/checkout-diagnostics/index.js'
+		),
 		'admin/event-notifications/index': path.resolve(
 			process.cwd(),
 			'src/Admin/event-notifications/index.js'
