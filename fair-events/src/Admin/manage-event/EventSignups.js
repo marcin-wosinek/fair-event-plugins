@@ -54,6 +54,14 @@ import SignupEditModal, {
 } from './SignupEditModal.js';
 import SignupNameModal from './SignupNameModal.js';
 import ConfirmActionModal from '../components/ConfirmActionModal.js';
+import TicketRefundModal from './TicketRefundModal.js';
+import {
+	canOfferRefund,
+	isRefundInProgress,
+	refundRowNote,
+	refundStatusHelp,
+	refundStatusLabel,
+} from './ticket-refunds.js';
 import { formatSiteLocalDate } from 'fair-events-shared/src/dateTime.js';
 
 // Ticket configuration before it loads: `status` is 'loading', 'ready' or
@@ -886,6 +894,10 @@ export default function EventSignups( {
 	const [ editingName, setEditingName ] = useState( null );
 	// Ticket ID while the ticket editor is open.
 	const [ editingTicketId, setEditingTicketId ] = useState( null );
+	// The ticket whose refund is being confirmed: { signup, ticket }.
+	const [ refunding, setRefunding ] = useState( null );
+	// Refund IDs whose status is being checked with Mollie.
+	const [ checkingRefunds, setCheckingRefunds ] = useState( [] );
 	// The last move, type change or ticket edit that went through:
 	// { message, leftList } where leftList says the edited row is gone.
 	const [ editNotice, setEditNotice ] = useState( null );
@@ -921,9 +933,84 @@ export default function EventSignups( {
 		}
 	}, [ deleteNotice, editNotice ] );
 
-	const showEditNotice = ( message, leftList = false ) => {
+	const showEditNotice = (
+		message,
+		leftList = false,
+		status = 'success'
+	) => {
 		setDeleteNotice( null );
-		setEditNotice( { message, leftList } );
+		setEditNotice( { message, leftList, status } );
+	};
+
+	// What the organizer is told once a refund was requested or checked.
+	const showRefundOutcome = ( refund, label ) => {
+		if ( refund.status === 'refunded' ) {
+			showEditNotice(
+				sprintf(
+					/* translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)" */
+					__(
+						'%s was refunded. It no longer admits anyone and its place was released.',
+						'fair-events'
+					),
+					label
+				),
+				true
+			);
+		} else if ( isRefundInProgress( refund ) ) {
+			showEditNotice(
+				sprintf(
+					/* translators: 1: ticket label, 2: what the pending state means */
+					__( 'Refund pending for %1$s. %2$s', 'fair-events' ),
+					label,
+					refundStatusHelp( refund )
+				),
+				false,
+				refund.status === 'pending' ? 'info' : 'warning'
+			);
+		} else {
+			showEditNotice(
+				sprintf(
+					/* translators: 1: ticket label, 2: refund state, 3: what it means */
+					__( '%1$s: %2$s. %3$s', 'fair-events' ),
+					label,
+					refundStatusLabel( refund ),
+					refundStatusHelp( refund )
+				),
+				false,
+				'warning'
+			);
+		}
+	};
+
+	const checkRefund = ( refund, label ) => {
+		if ( checkingRefunds.includes( refund.id ) ) {
+			return;
+		}
+		setCheckingRefunds( ( ids ) => [ ...ids, refund.id ] );
+		apiFetch( {
+			path: `/fair-events/v1/ticket-refunds/${ refund.id }/refresh`,
+			method: 'POST',
+		} )
+			.then( ( updated ) => {
+				showRefundOutcome( updated, label );
+				loadSignups();
+			} )
+			.catch( ( refreshError ) =>
+				showEditNotice(
+					refreshError?.message ||
+						__(
+							'The refund status could not be checked. Try again.',
+							'fair-events'
+						),
+					false,
+					'error'
+				)
+			)
+			.finally( () =>
+				setCheckingRefunds( ( ids ) =>
+					ids.filter( ( id ) => id !== refund.id )
+				)
+			);
 	};
 
 	useEffect( () => {
@@ -1266,6 +1353,44 @@ export default function EventSignups( {
 				) ) }
 				<td style={ cellStyle }>
 					<SignupStatus signup={ signup } />
+					{ ticket?.refund && (
+						<div
+							className="fair-events-signups__refund"
+							style={ {
+								marginTop: '4px',
+								fontSize: '12px',
+								minWidth: '12em',
+							} }
+						>
+							<strong>
+								{ refundStatusLabel( ticket.refund ) }
+							</strong>
+							{ refundRowNote( ticket.refund ) && (
+								<div style={ { color: '#757575' } }>
+									{ refundRowNote( ticket.refund ) }
+								</div>
+							) }
+							{ isRefundInProgress( ticket.refund ) && (
+								<Button
+									variant="link"
+									onClick={ () =>
+										checkRefund(
+											ticket.refund,
+											ticketRowLabel( ticket )
+										)
+									}
+									isBusy={ checkingRefunds.includes(
+										ticket.refund.id
+									) }
+								>
+									{ __(
+										'Check refund status',
+										'fair-events'
+									) }
+								</Button>
+							) }
+						</div>
+					) }
 				</td>
 				<td style={ cellStyle }>{ mailingLabel( signup ) }</td>
 				<td style={ cellStyle }>
@@ -1289,6 +1414,26 @@ export default function EventSignups( {
 								showTooltip={ false }
 							>
 								{ __( 'Edit ticket', 'fair-events' ) }
+							</Button>
+						</div>
+					) }
+					{ canOfferRefund( signup, ticket ) && (
+						<div style={ { marginTop: '4px' } }>
+							<Button
+								variant="link"
+								isDestructive
+								aria-haspopup="dialog"
+								onClick={ () =>
+									setRefunding( { signup, ticket } )
+								}
+								label={ sprintf(
+									/* translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)" */
+									__( 'Refund %s', 'fair-events' ),
+									ticketRowLabel( ticket )
+								) }
+								showTooltip={ false }
+							>
+								{ __( 'Refund ticket', 'fair-events' ) }
 							</Button>
 						</div>
 					) }
@@ -1466,7 +1611,7 @@ export default function EventSignups( {
 				) }
 				{ editNotice && (
 					<Notice
-						status="success"
+						status={ editNotice.status || 'success' }
 						onRemove={ () => setEditNotice( null ) }
 					>
 						{ editNotice.message }
@@ -1654,6 +1799,20 @@ export default function EventSignups( {
 					onSaved={ () => {
 						setEditingTicketId( null );
 						showEditNotice( __( 'Ticket saved.', 'fair-events' ) );
+						loadSignups();
+					} }
+				/>
+			) }
+			{ refunding && (
+				<TicketRefundModal
+					ticket={ refunding.ticket }
+					ticketLabel={ ticketRowLabel( refunding.ticket ) }
+					holderName={ ticketHolderName( refunding ) }
+					onClose={ () => setRefunding( null ) }
+					onRefunded={ ( refund ) => {
+						const label = ticketRowLabel( refunding.ticket );
+						setRefunding( null );
+						showRefundOutcome( refund, label );
 						loadSignups();
 					} }
 				/>
