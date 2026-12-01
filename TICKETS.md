@@ -28,6 +28,12 @@ grounding happens at planning time (`/plan-ticket`), not in the ticket.
    CLAUDE.md table (e.g. REST_API_BACKEND.md, PHP_PATTERNS.md) — docs are
    durable, code references aren't.
 
+   For any third-party integration work, new or existing (Instagram,
+   WhatsApp, Mollie, …), recommend a proportionate technical spike: name
+   the provider assumption the feature depends on and link any recent
+   evidence that may already cover it. Leave designing and running the spike
+   to planning ([TESTING.md § External integration discovery](./TESTING.md#external-integration-discovery)).
+
 4. **Surface decisions as Open Questions.** When a real fork exists (e.g.
    per-participant token vs. open public link), state the recommended option
    and why, and list the alternative — don't silently pick one.
