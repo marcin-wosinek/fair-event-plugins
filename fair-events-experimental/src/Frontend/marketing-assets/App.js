@@ -19,6 +19,7 @@ import {
 	isFiltered,
 	hasMore,
 	listPath,
+	urlWithFilters,
 	memberName,
 	imageSaving,
 	hasAssetText,
@@ -111,10 +112,10 @@ const occurrenceName = ( entry ) =>
 		entry.event_date_id
 	);
 
-export default function App( { view, eventDateId } ) {
+export default function App( { view, eventDateId, filters = null } ) {
 	const [ state, dispatch ] = useReducer(
 		reducer,
-		{ view, eventDateId },
+		{ view, eventDateId, filters },
 		initialState
 	);
 	// Only the latest request may change the list.
@@ -122,11 +123,13 @@ export default function App( { view, eventDateId } ) {
 
 	useEffect( () => {
 		const token = ++latest.current;
+		// Shared filters are first checked against the unfiltered page.
+		const type = state.validated ? 'load-success' : 'validate-success';
 		dispatch( { type: 'load-start' } );
 		apiFetch( { path: listPath( state, 1 ) } )
 			.then( ( list ) => {
 				if ( token === latest.current ) {
-					dispatch( { type: 'load-success', list } );
+					dispatch( { type, list } );
 				}
 			} )
 			.catch( ( err ) => {
@@ -146,6 +149,22 @@ export default function App( { view, eventDateId } ) {
 		// The request key changes whenever the filters or a retry ask for page 1.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [ state.requestKey ] );
+
+	// Keep the address bar on the selected filters so it can be shared.
+	// Until shared filters are checked, the URL keeps them as requested.
+	const { member, label } = state.selected;
+	useEffect( () => {
+		if ( 'occurrence' !== view || ! state.validated ) {
+			return;
+		}
+		const href = urlWithFilters( window.location.href, {
+			member,
+			label,
+		} );
+		if ( href !== window.location.href ) {
+			window.history.replaceState( window.history.state, '', href );
+		}
+	}, [ view, state.validated, member, label ] );
 
 	const loadMore = () => {
 		if ( state.loadingMore ) {
@@ -331,6 +350,10 @@ function Results( { state, dispatch } ) {
 
 function Filters( { state, dispatch } ) {
 	const { members, labels } = state.offered;
+	if ( ! state.validated && 'loading' === state.phase ) {
+		// Shared filters are being checked.
+		return null;
+	}
 	if ( ! members.length && labels.length < 2 && ! isFiltered( state ) ) {
 		return null;
 	}

@@ -7,6 +7,7 @@
  * loading, empty, filtered-empty and error states. HTML text (#2521):
  * rendered formatting, one rich clipboard item with an HTML and a plain
  * representation, and the manual-copy guidance when writing fails.
+ * Filters shared by URL (#2603): restoring, checking and updating them.
  */
 import '@testing-library/jest-dom';
 import {
@@ -88,7 +89,46 @@ afterEach( () => {
 	jest.restoreAllMocks();
 	setClipboard( undefined );
 	delete window.ClipboardItem;
+	window.history.replaceState( null, '', '/' );
 } );
+
+const EARLY_BIRD = 'WhatsApp Status · Early Bird';
+const PAGE = '/?fair_marketing_assets=7&utm_source=chat';
+
+/**
+ * Open the occurrence page at a URL, restoring its filters as index.js does.
+ *
+ * @param {string} href Page path and query.
+ * @return {Object} Render result.
+ */
+function openAt( href ) {
+	window.history.replaceState( null, '', href );
+	const params = new URLSearchParams( window.location.search );
+	return render(
+		<App
+			view="occurrence"
+			eventDateId={ 7 }
+			filters={ {
+				label: params.get( 'fair_marketing_label' ) || '',
+				member: params.get( 'fair_marketing_member' ) || '',
+			} }
+		/>
+	);
+}
+
+const sharedFilters = () => {
+	const params = new URLSearchParams( window.location.search );
+	return {
+		label: params.get( 'fair_marketing_label' ),
+		member: params.get( 'fair_marketing_member' ),
+	};
+};
+
+const withEarlyBird = ( items, overrides = {} ) =>
+	occurrence( items, {
+		filters: { members: [ ANA, ANA_TWIN ], labels: [ EARLY_BIRD, 'Post' ] },
+		...overrides,
+	} );
 
 describe( 'public marketing assets', () => {
 	it( 'lists every event, named by title or ID, and loads more', async () => {
@@ -503,5 +543,181 @@ describe( 'public marketing assets', () => {
 				screen.getByRole( 'heading', { name: 'Instagram post' } )
 			).toBeInTheDocument()
 		);
+	} );
+	it( 'restores a shared Unicode label and member after checking them', async () => {
+		apiFetch.mockImplementation( ( { path } ) =>
+			Promise.resolve(
+				path.includes( 'label=' )
+					? withEarlyBird( [
+							asset( {
+								id: 2,
+								label: EARLY_BIRD,
+								members: [ ANA ],
+							} ),
+						] )
+					: withEarlyBird( [
+							asset( { id: 1, label: 'Post' } ),
+							asset( {
+								id: 2,
+								label: EARLY_BIRD,
+								members: [ ANA ],
+							} ),
+						] )
+			)
+		);
+		const search = new URLSearchParams( {
+			fair_marketing_label: EARLY_BIRD,
+			fair_marketing_member: ANA.key,
+		} );
+		openAt( `${ PAGE }&${ search.toString() }#assets` );
+
+		expect(
+			await screen.findByText( '1 asset matches the filters.' )
+		).toBeInTheDocument();
+		expect( apiFetch.mock.calls.map( ( [ { path } ] ) => path ) ).toEqual( [
+			'/fair-events/v1/marketing-assets/7?per_page=50&page=1',
+			`/fair-events/v1/marketing-assets/7?per_page=50&page=1&label=WhatsApp+Status+%C2%B7+Early+Bird&member=${ ANA.key }`,
+		] );
+		expect( screen.getByLabelText( 'Use case' ) ).toHaveValue( EARLY_BIRD );
+		expect( screen.getByLabelText( 'Team member' ) ).toHaveValue( ANA.key );
+		expect( screen.queryByRole( 'heading', { name: 'Post' } ) ).toBeNull();
+		expect( window.location.hash ).toBe( '#assets' );
+		expect( sharedFilters() ).toEqual( {
+			label: EARLY_BIRD,
+			member: ANA.key,
+		} );
+	} );
+
+	it( 'drops a stale label and keeps a valid member', async () => {
+		apiFetch.mockResolvedValue( withEarlyBird( [ asset( { id: 1 } ) ] ) );
+		openAt(
+			`${ PAGE }&fair_marketing_label=Retired&fair_marketing_member=${ ANA.key }`
+		);
+
+		await screen.findByText( '1 asset matches the filters.' );
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: `/fair-events/v1/marketing-assets/7?per_page=50&page=1&member=${ ANA.key }`,
+		} );
+		expect( screen.getByLabelText( 'Use case' ) ).toHaveValue( '' );
+		expect( sharedFilters() ).toEqual( { label: null, member: ANA.key } );
+		expect( window.location.search ).toContain( 'utm_source=chat' );
+	} );
+
+	it( 'drops a malformed or removed member and keeps a valid label', async () => {
+		apiFetch.mockResolvedValue( withEarlyBird( [ asset( { id: 1 } ) ] ) );
+		// A member whose published name was removed is no longer offered.
+		openAt(
+			`${ PAGE }&fair_marketing_label=Post&fair_marketing_member=%3Cscript%3E`
+		);
+
+		await screen.findByText( '1 asset matches the filters.' );
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/fair-events/v1/marketing-assets/7?per_page=50&page=1&label=Post',
+		} );
+		expect( screen.getByLabelText( 'Team member' ) ).toHaveValue( '' );
+		expect( sharedFilters() ).toEqual( { label: 'Post', member: null } );
+	} );
+
+	it( 'reuses the unfiltered page when no shared filter applies', async () => {
+		apiFetch.mockResolvedValue( withEarlyBird( [ asset( { id: 1 } ) ] ) );
+		openAt(
+			`${ PAGE }&fair_marketing_label=&fair_marketing_member=${ 'f'.repeat(
+				16
+			) }`
+		);
+
+		expect( await screen.findByText( '1 asset' ) ).toBeInTheDocument();
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( window.location.search ).toBe(
+			'?fair_marketing_assets=7&utm_source=chat'
+		);
+	} );
+
+	it( 'keeps a valid pair with no matches selected', async () => {
+		apiFetch.mockImplementation( ( { path } ) =>
+			Promise.resolve(
+				withEarlyBird( path.includes( 'label=' ) ? [] : [ asset() ] )
+			)
+		);
+		openAt(
+			`${ PAGE }&fair_marketing_label=Post&fair_marketing_member=${ ANA_TWIN.key }`
+		);
+
+		expect(
+			await screen.findByText( 'No assets match these filters.' )
+		).toBeInTheDocument();
+		expect( screen.getByLabelText( 'Use case' ) ).toHaveValue( 'Post' );
+		expect( sharedFilters() ).toEqual( {
+			label: 'Post',
+			member: ANA_TWIN.key,
+		} );
+	} );
+
+	it( 'keeps the shared URL when checking it fails, and retries', async () => {
+		apiFetch
+			.mockRejectedValueOnce( { message: 'Offline' } )
+			.mockResolvedValue( withEarlyBird( [ asset( { id: 1 } ) ] ) );
+		const href = `${ PAGE }&fair_marketing_label=Post`;
+		openAt( href );
+
+		expect( await screen.findByText( 'Offline' ) ).toBeInTheDocument();
+		expect( window.location.pathname + window.location.search ).toBe(
+			href
+		);
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Try again' } )
+			);
+		} );
+		expect(
+			await screen.findByText( '1 asset matches the filters.' )
+		).toBeInTheDocument();
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/fair-events/v1/marketing-assets/7?per_page=50&page=1&label=Post',
+		} );
+	} );
+
+	it( 'puts selected filters in the URL and removes cleared ones', async () => {
+		apiFetch.mockResolvedValue( withEarlyBird( [ asset( { id: 1 } ) ] ) );
+		openAt( `${ PAGE }#assets` );
+		await screen.findByText( '1 asset' );
+		expect( sharedFilters() ).toEqual( { label: null, member: null } );
+
+		await act( async () => {
+			fireEvent.change( screen.getByLabelText( 'Use case' ), {
+				target: { value: EARLY_BIRD },
+			} );
+		} );
+		await act( async () => {
+			fireEvent.change( screen.getByLabelText( 'Team member' ), {
+				target: { value: ANA.key },
+			} );
+		} );
+		await screen.findByText( '1 asset matches the filters.' );
+		expect( sharedFilters() ).toEqual( {
+			label: EARLY_BIRD,
+			member: ANA.key,
+		} );
+
+		await act( async () => {
+			fireEvent.change( screen.getByLabelText( 'Team member' ), {
+				target: { value: '' },
+			} );
+		} );
+		expect( sharedFilters() ).toEqual( {
+			label: EARLY_BIRD,
+			member: null,
+		} );
+
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Clear filters' } )
+			);
+		} );
+		await screen.findByText( '1 asset' );
+		expect( window.location.search ).toBe(
+			'?fair_marketing_assets=7&utm_source=chat'
+		);
+		expect( window.location.hash ).toBe( '#assets' );
 	} );
 } );

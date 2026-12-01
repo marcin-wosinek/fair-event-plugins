@@ -16,6 +16,11 @@
  * the index, filters by member and use case, copies a text exactly and
  * downloads an image, at desktop, tablet and mobile widths.
  *
+ * Shared filters (#2603): selects a use case and a member, opens the copied
+ * URL in a fresh anonymous session, reloads, and clears one filter and then
+ * both, keeping the event, an unrelated parameter and the fragment. A member
+ * whose link is removed is dropped from the URL on the next visit.
+ *
  * HTML text (#2521): saves an HTML asset from the editor and reopens its
  * sanitized source, shows it formatted on the public page, copies one
  * clipboard item with rich HTML and readable plain text and pastes both,
@@ -51,7 +56,9 @@ test.describe('Marketing assets', () => {
 	let eventDateId;
 	let sharedEventDateId;
 	let htmlEventDateId;
+	let filterEventDateId;
 	let memberId;
+	let filterMemberId;
 
 	test.beforeAll(() => {
 		previous = setExperimentalFeature('marketing-assets', true);
@@ -65,6 +72,7 @@ test.describe('Marketing assets', () => {
 			eventDateId,
 			sharedEventDateId,
 			htmlEventDateId,
+			filterEventDateId,
 		].filter(Boolean)) {
 			wpCli(
 				`eval 'FairEvents\\Models\\EventDates::delete_by_id( ${Number(
@@ -73,12 +81,12 @@ test.describe('Marketing assets', () => {
 				{ allowFailure: true }
 			);
 		}
-		if (memberId) {
+		for (const id of [memberId, filterMemberId].filter(Boolean)) {
 			wpCli(
 				`eval 'global $wpdb; $wpdb->delete( $wpdb->prefix . "fair_events_team_memberships", array( "member_id" => ${Number(
-					memberId
+					id
 				)} ) ); $wpdb->delete( $wpdb->prefix . "fair_events_team_members", array( "id" => ${Number(
-					memberId
+					id
 				)} ) );'`,
 				{ allowFailure: true }
 			);
@@ -435,6 +443,149 @@ test.describe('Marketing assets', () => {
 			}
 		} finally {
 			await visitor.close();
+		}
+	});
+
+	test('filtered public page URLs can be shared', async ({
+		page,
+		browser,
+	}) => {
+		await loginAsAdmin(page);
+		await page.goto('/wp-admin/admin.php?page=fair-events-manage-event');
+		const created = await apiFetch(page, {
+			path: '/fair-events/v1/event-dates',
+			method: 'POST',
+			data: {
+				title: `Shared filters ${suffix}`,
+				start_date: '2035-07-15',
+				end_date: '2035-07-15',
+			},
+		});
+		filterEventDateId = created.id;
+		const member = await apiFetch(page, {
+			path: '/fair-events/v1/team-members',
+			method: 'POST',
+			data: { name: `Lía${suffix}`, surname: 'Núñez' },
+		});
+		filterMemberId = member.id;
+		await apiFetch(page, {
+			path: `/fair-events/v1/event-dates/${filterEventDateId}/team-members`,
+			method: 'POST',
+			data: { member_id: filterMemberId },
+		});
+		const memberName = `Lía${suffix} Núñez`;
+		const earlyBird = 'WhatsApp Status · Early Bird';
+		const assetsPath = `/fair-events/v1/event-dates/${filterEventDateId}/marketing-assets`;
+		const withMember = await apiFetch(page, {
+			path: assetsPath,
+			method: 'POST',
+			data: {
+				label: earlyBird,
+				text: 'Early bird with Lía',
+				member_ids: [filterMemberId],
+				publish_member_names: true,
+			},
+		});
+		await apiFetch(page, {
+			path: assetsPath,
+			method: 'POST',
+			data: { label: earlyBird, text: 'Early bird, no team' },
+		});
+		await apiFetch(page, {
+			path: assetsPath,
+			method: 'POST',
+			data: { label: 'Instagram post', text: 'Instagram with Lía' },
+		});
+
+		const eventParam = `fair_marketing_assets=${filterEventDateId}`;
+		const pageSearch = `?${eventParam}&utm_source=chat`;
+		const params = (pub) => new URL(pub.url()).searchParams;
+
+		// The sharer selects both filters; the address bar follows.
+		const sharer = await browser.newContext();
+		let sharedUrl;
+		try {
+			const pub = await sharer.newPage();
+			await pub.goto(`/${pageSearch}#assets`);
+			await expect(pub.getByText('3 assets')).toBeVisible();
+			await pub.getByLabel('Use case').selectOption({ label: earlyBird });
+			await expect(
+				pub.getByText('2 assets match the filters.')
+			).toBeVisible();
+			await pub
+				.getByLabel('Team member')
+				.selectOption({ label: memberName });
+			await expect(
+				pub.getByText('1 asset matches the filters.')
+			).toBeVisible();
+			expect(params(pub).get('fair_marketing_label')).toBe(earlyBird);
+			expect(params(pub).get('fair_marketing_member')).toMatch(
+				/^[0-9a-f]{16}$/
+			);
+			sharedUrl = pub.url();
+		} finally {
+			await sharer.close();
+		}
+
+		// A recipient in a fresh session sees the same selection.
+		const recipient = await browser.newContext();
+		try {
+			const pub = await recipient.newPage();
+			await pub.goto(sharedUrl);
+			for (const step of ['open', 'reload']) {
+				if ('reload' === step) {
+					await pub.reload();
+				}
+				await expect(
+					pub.getByText('1 asset matches the filters.')
+				).toBeVisible();
+				await expect(pub.getByLabel('Use case')).toHaveValue(earlyBird);
+				await expect(
+					pub.getByLabel('Team member').locator('option:checked')
+				).toHaveText(memberName);
+				await expect(pub.getByText('Early bird with Lía')).toBeVisible();
+				await expect(pub.getByText('Early bird, no team')).toHaveCount(
+					0
+				);
+			}
+
+			// Clearing one filter removes only its parameter.
+			await pub.getByLabel('Team member').selectOption({ value: '' });
+			await expect(
+				pub.getByText('2 assets match the filters.')
+			).toBeVisible();
+			expect(params(pub).get('fair_marketing_member')).toBeNull();
+			expect(params(pub).get('fair_marketing_label')).toBe(earlyBird);
+
+			// Clearing all restores the unfiltered view and the other parts.
+			await pub.getByRole('button', { name: 'Clear filters' }).click();
+			await expect(pub.getByText('3 assets')).toBeVisible();
+			const cleared = new URL(pub.url());
+			expect(cleared.search).toBe(pageSearch);
+			expect(cleared.hash).toBe('#assets');
+		} finally {
+			await recipient.close();
+		}
+
+		// Once the member's link is removed, the next visit drops them.
+		await apiFetch(page, {
+			path: `${assetsPath}/${withMember.id}`,
+			method: 'PUT',
+			data: { member_ids: [] },
+		});
+		const later = await browser.newContext();
+		try {
+			const pub = await later.newPage();
+			await pub.goto(sharedUrl);
+			await expect(
+				pub.getByText('2 assets match the filters.')
+			).toBeVisible();
+			await expect(pub.getByLabel('Team member')).toHaveCount(0);
+			expect(params(pub).get('fair_marketing_member')).toBeNull();
+			expect(params(pub).get('fair_marketing_label')).toBe(earlyBird);
+			expect(params(pub).get('utm_source')).toBe('chat');
+		} finally {
+			await later.close();
 		}
 	});
 

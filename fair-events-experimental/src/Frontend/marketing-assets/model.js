@@ -15,14 +15,90 @@ export const PER_PAGE = 50;
 const API_BASE = '/fair-events/v1/marketing-assets';
 
 /**
+ * Page URL parameters holding the selected filters, so a filtered page
+ * can be shared. Prefixed to stay clear of other WordPress query vars;
+ * REST requests use `label` and `member`.
+ */
+export const URL_PARAMS = {
+	label: 'fair_marketing_label',
+	member: 'fair_marketing_member',
+};
+
+const NO_FILTERS = { member: '', label: '' };
+
+/**
+ * Filters requested by a page URL's query string. Values are not checked
+ * here: the occurrence's offered filters decide which ones apply.
+ *
+ * @param {string} search Query string, e.g. `window.location.search`.
+ * @return {{ member: string, label: string }} Requested filters.
+ */
+export function filtersFromSearch( search ) {
+	const params = new URLSearchParams( search || '' );
+	return {
+		member: params.get( URL_PARAMS.member ) || '',
+		label: params.get( URL_PARAMS.label ) || '',
+	};
+}
+
+/**
+ * A page URL showing the given filters. Every other parameter and the
+ * fragment are kept; an empty filter removes its parameter.
+ *
+ * @param {string} href     Current URL.
+ * @param {Object} selected `{ member, label }`.
+ * @return {string} URL.
+ */
+export function urlWithFilters( href, selected ) {
+	const url = new URL( href );
+	Object.entries( URL_PARAMS ).forEach( ( [ name, param ] ) => {
+		if ( selected[ name ] ) {
+			url.searchParams.set( param, selected[ name ] );
+		} else {
+			url.searchParams.delete( param );
+		}
+	} );
+	return url.toString();
+}
+
+/**
+ * The requested filters that the occurrence still offers. Each filter is
+ * checked on its own, so an obsolete one falls back to its default while
+ * a valid one still applies.
+ *
+ * @param {Object} requested `{ member, label }`.
+ * @param {Object} offered   `{ members: [ { key } ], labels: [] }`.
+ * @return {{ member: string, label: string }} Valid filters.
+ */
+export function validFilters( requested, offered ) {
+	const members = offered?.members || [];
+	const labels = offered?.labels || [];
+	return {
+		member: members.some( ( member ) => member.key === requested.member )
+			? requested.member
+			: '',
+		label: labels.includes( requested.label ) ? requested.label : '',
+	};
+}
+
+/**
  * Initial state.
  *
  * @param {Object}      bootstrap
  * @param {string}      bootstrap.view        'index' or 'occurrence'.
  * @param {number|null} bootstrap.eventDateId Occurrence, for 'occurrence'.
+ * @param {Object}      bootstrap.filters     Filters requested by the page
+ *                                            URL, for 'occurrence'.
  * @return {Object} State.
  */
-export function initialState( { view, eventDateId = null } ) {
+export function initialState( { view, eventDateId = null, filters = null } ) {
+	const selected =
+		'occurrence' === view && filters
+			? {
+					member: filters.member || '',
+					label: filters.label || '',
+				}
+			: { ...NO_FILTERS };
 	return {
 		view,
 		eventDateId,
@@ -35,7 +111,10 @@ export function initialState( { view, eventDateId = null } ) {
 		total: 0,
 		page: 0,
 		offered: { members: [], labels: [] },
-		selected: { member: '', label: '' },
+		selected,
+		// False while filters from a shared URL await checking against the
+		// occurrence's current offer; page 1 is then loaded unfiltered.
+		validated: '' === selected.member && '' === selected.label,
 		// Asset ID → 'copied' | 'failed' | 'failed-unselected'.
 		copied: {},
 		// Bumped to load page 1 again.
@@ -70,6 +149,25 @@ export function reducer( state, action ) {
 				offered: action.list.filters || state.offered,
 				copied: {},
 			};
+		case 'validate-success': {
+			// The unfiltered page 1, fetched to check shared filters.
+			const offered = action.list.filters || state.offered;
+			const selected = validFilters( state.selected, offered );
+			if ( '' === selected.member && '' === selected.label ) {
+				// Nothing applies: the unfiltered page is the answer.
+				return reducer(
+					{ ...state, selected, validated: true },
+					{ type: 'load-success', list: action.list }
+				);
+			}
+			return {
+				...state,
+				offered,
+				selected,
+				validated: true,
+				requestKey: state.requestKey + 1,
+			};
+		}
 		case 'load-error':
 			return { ...state, phase: 'error', error: action.message };
 		case 'more-start':
@@ -89,12 +187,14 @@ export function reducer( state, action ) {
 			return {
 				...state,
 				selected: { ...state.selected, [ action.name ]: action.value },
+				validated: true,
 				requestKey: state.requestKey + 1,
 			};
 		case 'clear-filters':
 			return {
 				...state,
-				selected: { member: '', label: '' },
+				selected: { ...NO_FILTERS },
+				validated: true,
 				requestKey: state.requestKey + 1,
 			};
 		case 'retry':
@@ -144,10 +244,11 @@ export function listPath( state, page ) {
 	if ( 'index' === state.view ) {
 		return `${ API_BASE }?${ query.toString() }`;
 	}
-	if ( state.selected.label ) {
+	// Shared filters are checked against the unfiltered offer first.
+	if ( state.validated && state.selected.label ) {
 		query.set( 'label', state.selected.label );
 	}
-	if ( state.selected.member ) {
+	if ( state.validated && state.selected.member ) {
 		query.set( 'member', state.selected.member );
 	}
 	return `${ API_BASE }/${ state.eventDateId }?${ query.toString() }`;

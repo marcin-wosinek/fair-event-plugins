@@ -1,5 +1,6 @@
 /**
- * Tests for the public marketing assets page model (#2430).
+ * Tests for the public marketing assets page model (#2430), with filters
+ * shared by URL (#2603).
  */
 import {
 	initialState,
@@ -10,6 +11,9 @@ import {
 	memberName,
 	imageSaving,
 	hasMeaningfulText,
+	filtersFromSearch,
+	urlWithFilters,
+	validFilters,
 } from '../model.js';
 
 const list = ( overrides = {} ) => ( {
@@ -131,5 +135,133 @@ describe( 'public marketing assets model', () => {
 				'https://example.org'
 			)
 		).toEqual( { download: false, filename: 'poster.jpg' } );
+	} );
+} );
+
+describe( 'filters shared by URL', () => {
+	const KEY = '0123456789abcdef';
+	const offered = {
+		members: [ { key: KEY } ],
+		labels: [ 'WhatsApp Status · Early Bird', 'Post' ],
+	};
+
+	it( 'reads the filters from the query string, decoded', () => {
+		expect(
+			filtersFromSearch(
+				'?fair_marketing_assets=7&fair_marketing_label=WhatsApp+Status+%C2%B7+Early+Bird&fair_marketing_member=' +
+					KEY
+			)
+		).toEqual( { label: 'WhatsApp Status · Early Bird', member: KEY } );
+		expect( filtersFromSearch( '?fair_marketing_assets=7' ) ).toEqual( {
+			label: '',
+			member: '',
+		} );
+		expect( filtersFromSearch( '' ) ).toEqual( { label: '', member: '' } );
+	} );
+
+	it( 'writes the filters, keeping the event, other parameters and the fragment', () => {
+		const base = 'https://example.org/?fair_marketing_assets=7&utm=x#top';
+		const shared = urlWithFilters( base, {
+			label: 'WhatsApp Status · Early Bird',
+			member: KEY,
+		} );
+		const url = new URL( shared );
+		expect( url.searchParams.get( 'fair_marketing_assets' ) ).toBe( '7' );
+		expect( url.searchParams.get( 'utm' ) ).toBe( 'x' );
+		expect( url.hash ).toBe( '#top' );
+		expect( filtersFromSearch( url.search ) ).toEqual( {
+			label: 'WhatsApp Status · Early Bird',
+			member: KEY,
+		} );
+
+		const labelOnly = urlWithFilters( shared, {
+			label: 'Post',
+			member: '',
+		} );
+		expect( labelOnly ).toBe(
+			'https://example.org/?fair_marketing_assets=7&utm=x&fair_marketing_label=Post#top'
+		);
+		expect( urlWithFilters( labelOnly, { label: '', member: '' } ) ).toBe(
+			'https://example.org/?fair_marketing_assets=7&utm=x#top'
+		);
+	} );
+
+	it( 'keeps each requested filter only while it is offered', () => {
+		expect(
+			validFilters( { label: 'Post', member: KEY }, offered )
+		).toEqual( { label: 'Post', member: KEY } );
+		// A stale label falls back; the valid member still applies.
+		expect(
+			validFilters( { label: 'Retired', member: KEY }, offered )
+		).toEqual( { label: '', member: KEY } );
+		// A malformed or obsolete member falls back; the label still applies.
+		expect(
+			validFilters( { label: 'Post', member: 'not-a-key' }, offered )
+		).toEqual( { label: 'Post', member: '' } );
+		expect(
+			validFilters( { label: 'Post', member: 'f'.repeat( 16 ) }, offered )
+		).toEqual( { label: 'Post', member: '' } );
+		expect( validFilters( { label: 'Post', member: KEY }, null ) ).toEqual(
+			{ label: '', member: '' }
+		);
+	} );
+
+	it( 'checks shared filters against the unfiltered page before filtering', () => {
+		let state = initialState( {
+			view: 'occurrence',
+			eventDateId: 7,
+			filters: { label: 'Retired', member: KEY },
+		} );
+		expect( state.validated ).toBe( false );
+		expect( listPath( state, 1 ) ).toBe(
+			'/fair-events/v1/marketing-assets/7?per_page=50&page=1'
+		);
+		state = reducer( state, {
+			type: 'validate-success',
+			list: list( { filters: offered } ),
+		} );
+		expect( state ).toMatchObject( {
+			phase: 'loading',
+			validated: true,
+			selected: { label: '', member: KEY },
+			requestKey: 1,
+		} );
+		expect( listPath( state, 1 ) ).toBe(
+			`/fair-events/v1/marketing-assets/7?per_page=50&page=1&member=${ KEY }`
+		);
+	} );
+
+	it( 'reuses the unfiltered page when no shared filter applies', () => {
+		let state = initialState( {
+			view: 'occurrence',
+			eventDateId: 7,
+			filters: { label: 'Retired', member: '' },
+		} );
+		state = reducer( state, {
+			type: 'validate-success',
+			list: list( { filters: offered } ),
+		} );
+		expect( state ).toMatchObject( {
+			phase: 'ready',
+			validated: true,
+			selected: { label: '', member: '' },
+			requestKey: 0,
+			total: 3,
+		} );
+	} );
+
+	it( 'needs no check without shared filters, and ignores them on the index', () => {
+		expect(
+			initialState( {
+				view: 'occurrence',
+				filters: { label: '', member: '' },
+			} ).validated
+		).toBe( true );
+		const index = initialState( {
+			view: 'index',
+			filters: { label: 'Post', member: KEY },
+		} );
+		expect( index.validated ).toBe( true );
+		expect( isFiltered( index ) ).toBe( false );
 	} );
 } );
