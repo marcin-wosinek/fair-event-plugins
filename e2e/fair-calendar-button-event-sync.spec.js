@@ -1,8 +1,14 @@
 import { test, expect } from './support/plugin-state.js';
 import { loginAsAdmin } from './support/wp-cli.js';
+import {
+	apiFetch,
+	CALENDAR_BUTTON_BLOCK,
+	openEditor,
+	selectCalendarButton,
+} from './support/calendar-button.js';
 
 const CALENDAR_BUTTON = 'fair-calendar-button';
-const BLOCK_NAME = 'fair-calendar-button/calendar-button';
+const BLOCK_NAME = CALENDAR_BUTTON_BLOCK;
 // The server-rendered wrapper that carries the calendar data.
 const BUTTON = '.calendar-button-container';
 
@@ -22,59 +28,6 @@ const BUTTON = '.calendar-button-container';
  * Run: `npm run test:e2e:local -- e2e/fair-calendar-button-event-sync.spec.js`.
  */
 test.use({ timezoneId: 'UTC' });
-
-async function apiFetch(page, options) {
-	const result = await page.evaluate(async (opts) => {
-		try {
-			const res = await wp.apiFetch(opts);
-			return { ok: true, data: res };
-		} catch (err) {
-			return {
-				ok: false,
-				error: {
-					message: err && err.message,
-					code: err && err.code,
-				},
-			};
-		}
-	}, options);
-	if (!result.ok) {
-		throw new Error(
-			`apiFetch ${options.method || 'GET'} ${
-				options.path
-			} failed: ${JSON.stringify(result.error)}`
-		);
-	}
-	return result.data;
-}
-
-async function openEditor(page, postId) {
-	await page.goto(`/wp-admin/post.php?post=${postId}&action=edit`);
-	await page.waitForFunction(
-		() =>
-			window.wp?.data?.select('core/editor')?.getCurrentPostId() &&
-			window.wp.blocks.getBlockType(
-				'fair-calendar-button/calendar-button'
-			)
-	);
-	// The welcome guide of a fresh admin session covers the editor.
-	await page.evaluate(() => {
-		wp.data
-			.dispatch('core/preferences')
-			.set('core/edit-post', 'welcomeGuide', false);
-	});
-}
-
-async function selectCalendarButton(page) {
-	await page.evaluate((name) => {
-		const { select, dispatch } = wp.data;
-		const block = select('core/block-editor')
-			.getBlocks()
-			.find((candidate) => candidate.name === name);
-		dispatch('core/block-editor').selectBlock(block.clientId);
-		dispatch('core/edit-post').openGeneralSidebar('edit-post/block');
-	}, BLOCK_NAME);
-}
 
 function calendarButtonAttributes(page) {
 	return page.evaluate(
@@ -187,7 +140,10 @@ test.describe('Calendar Button synchronized with Fair Events', () => {
 			postId = post.event_id || post.post_id;
 
 			// A new button on the event post synchronizes on its own.
-			await openEditor(page, postId);
+			await openEditor(
+				page,
+				`/wp-admin/post.php?post=${postId}&action=edit`
+			);
 			await page.evaluate((name) => {
 				const { data, blocks } = window.wp;
 				data.dispatch('core/block-editor').insertBlock(
@@ -274,7 +230,10 @@ test.describe('Calendar Button synchronized with Fair Events', () => {
 			await allDayVisitor.close();
 
 			// Reopening the post refreshes the saved attributes.
-			await openEditor(page, postId);
+			await openEditor(
+				page,
+				`/wp-admin/post.php?post=${postId}&action=edit`
+			);
 			await expect
 				.poll(() => calendarButtonAttributes(page))
 				.toMatchObject({
@@ -296,7 +255,10 @@ test.describe('Calendar Button synchronized with Fair Events', () => {
 				},
 			});
 
-			await openEditor(page, postId);
+			await openEditor(
+				page,
+				`/wp-admin/post.php?post=${postId}&action=edit`
+			);
 			await selectCalendarButton(page);
 			await expect(
 				page.getByText(/both a start and an end time/).first()

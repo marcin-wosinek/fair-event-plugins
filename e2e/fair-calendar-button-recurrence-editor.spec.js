@@ -1,5 +1,10 @@
 import { test, expect } from './support/plugin-state.js';
 import { loginAsAdmin } from './support/wp-cli.js';
+import {
+	apiFetch,
+	openEditor,
+	selectCalendarButton,
+} from './support/calendar-button.js';
 
 const CALENDAR_BUTTON = 'fair-calendar-button';
 const FAIR_EVENTS = 'fair-events';
@@ -23,65 +28,6 @@ const FAIR_EVENTS_PLUGINS = ['fair-events-experimental', FAIR_EVENTS];
  * Run: `npm run test:e2e:local -- e2e/fair-calendar-button-recurrence-editor.spec.js`.
  */
 test.use({ timezoneId: 'America/Los_Angeles' });
-
-async function apiFetch(page, options) {
-	const result = await page.evaluate(async (opts) => {
-		try {
-			// eslint-disable-next-line no-undef
-			const res = await wp.apiFetch(opts);
-			return { ok: true, data: res };
-		} catch (err) {
-			return {
-				ok: false,
-				error: {
-					message: err && err.message,
-					code: err && err.code,
-				},
-			};
-		}
-	}, options);
-	if (!result.ok) {
-		throw new Error(
-			`apiFetch ${options.method || 'GET'} ${
-				options.path
-			} failed: ${JSON.stringify(result.error)}`
-		);
-	}
-	return result.data;
-}
-
-async function openEditor(page, url) {
-	await page.goto(url);
-	await page.waitForFunction(
-		() =>
-			window.wp?.data?.select('core/editor')?.getCurrentPostId() &&
-			window.wp.blocks.getBlockType(
-				'fair-calendar-button/calendar-button'
-			)
-	);
-	// The welcome guide of a fresh admin session covers the editor.
-	await page.evaluate(() => {
-		// eslint-disable-next-line no-undef
-		wp.data
-			.dispatch('core/preferences')
-			.set('core/edit-post', 'welcomeGuide', false);
-	});
-}
-
-async function selectCalendarButton(page) {
-	await page.evaluate(() => {
-		// eslint-disable-next-line no-undef
-		const { select, dispatch } = wp.data;
-		const block = select('core/block-editor')
-			.getBlocks()
-			.find(
-				(candidate) =>
-					candidate.name === 'fair-calendar-button/calendar-button'
-			);
-		dispatch('core/block-editor').selectBlock(block.clientId);
-		dispatch('core/edit-post').openGeneralSidebar('edit-post/block');
-	});
-}
 
 function calendarButtonBlocks(page) {
 	return page.evaluate(() =>
@@ -182,7 +128,10 @@ test.describe('Calendar Button recurrence editor', () => {
 						// eslint-disable-next-line no-undef
 						wp.blocks.createBlock(
 							'fair-calendar-button/calendar-button',
-							{ start, end }
+							{
+								start,
+								end,
+							}
 						)
 					);
 				},
