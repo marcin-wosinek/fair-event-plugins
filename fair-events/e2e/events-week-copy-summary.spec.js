@@ -128,4 +128,164 @@ test.describe( 'Events Week — Copy summary (Interactivity API)', () => {
 			method: 'DELETE',
 		} ).catch( () => {} );
 	} );
+
+	test( 'falls back and keeps feedback per block alongside the Calendar', async ( {
+		page,
+	} ) => {
+		test.setTimeout( 90_000 );
+
+		await page.setViewportSize( { width: 1200, height: 900 } );
+		await login( page );
+		await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
+		await page.waitForFunction( () => window.wp && window.wp.apiFetch );
+
+		const title = 'Copy Summary Week With Calendar';
+		const priorPages = await apiFetch( page, {
+			path: `/wp/v2/pages?search=${ encodeURIComponent(
+				title
+			) }&per_page=20`,
+		} );
+		for ( const p of priorPages ) {
+			await apiFetch( page, {
+				path: `/wp/v2/pages/${ p.id }?force=true`,
+				method: 'DELETE',
+			} ).catch( () => {} );
+		}
+
+		const bothPage = await apiFetch( page, {
+			path: '/wp/v2/pages',
+			method: 'POST',
+			data: {
+				title,
+				status: 'publish',
+				content:
+					'<!-- wp:fair-events/events-calendar /-->' +
+					'<!-- wp:fair-events/events-week {"showCopySummary":true} /-->',
+			},
+		} );
+
+		await page.goto( bothPage.link || `/?page_id=${ bothPage.id }` );
+
+		const weekButton = page.locator( '.fair-events-copy-summary-btn' );
+		const trigger = page.locator( '.fair-events-subscribe-trigger' );
+		const calendarButton = page.locator(
+			'.fair-events-subscribe-entry-copy'
+		);
+		await expect( weekButton ).toHaveCount( 1 );
+		await expect( calendarButton ).toHaveCount( 1 );
+		const summary = await weekButton.getAttribute( 'data-summary' );
+		expect( summary ).toContain( title );
+
+		/**
+		 * Replace the Clipboard API and the execCommand fallback with
+		 * recording stubs. Each fallback call records the text the
+		 * temporary textarea held.
+		 *
+		 * @param {string} clipboard   'unavailable' or 'rejects'.
+		 * @param {string} fallback    'succeeds', 'fails', or 'throws'.
+		 */
+		async function stubClipboard( clipboard, fallback ) {
+			await page.evaluate(
+				( [ clipboardMode, fallbackMode ] ) => {
+					window.__fallbackCopies = [];
+					Object.defineProperty( navigator, 'clipboard', {
+						configurable: true,
+						value:
+							clipboardMode === 'rejects'
+								? {
+										writeText: () =>
+											Promise.reject(
+												new Error( 'denied' )
+											),
+									}
+								: undefined,
+					} );
+					document.execCommand = ( command ) => {
+						window.__fallbackCopies.push( {
+							command,
+							text: document.activeElement.value,
+						} );
+						if ( fallbackMode === 'throws' ) {
+							throw new Error( 'not allowed' );
+						}
+						return fallbackMode === 'succeeds';
+					};
+				},
+				[ clipboard, fallback ]
+			);
+		}
+
+		const fallbackCopies = () =>
+			page.evaluate( () => window.__fallbackCopies );
+		const textareaCount = () =>
+			page.evaluate(
+				() => document.querySelectorAll( 'textarea' ).length
+			);
+
+		async function copyCalendarFeed() {
+			if (
+				( await trigger.getAttribute( 'aria-expanded' ) ) !== 'true'
+			) {
+				await trigger.click();
+			}
+			await calendarButton.click();
+		}
+
+		for ( const clipboard of [ 'unavailable', 'rejects' ] ) {
+			await test.step( `fallback when the Clipboard API ${ clipboard }`, async () => {
+				await stubClipboard( clipboard, 'succeeds' );
+
+				await weekButton.click();
+				await expect( weekButton ).toHaveText( '✓' );
+				await expect( calendarButton ).toHaveText( 'Copy feed URL' );
+
+				await copyCalendarFeed();
+				await expect( calendarButton ).toHaveText( '✓' );
+
+				const copies = await fallbackCopies();
+				expect( copies ).toHaveLength( 2 );
+				expect( copies[ 0 ] ).toEqual( {
+					command: 'copy',
+					text: summary,
+				} );
+				expect( copies[ 1 ].command ).toBe( 'copy' );
+				expect( copies[ 1 ].text ).toMatch( /^https?:\/\// );
+				expect( copies[ 1 ].text ).toContain(
+					'/fair-events/v1/calendar.ics'
+				);
+				expect( await textareaCount() ).toBe( 0 );
+
+				await expect( weekButton ).toHaveText( 'Copy summary', {
+					timeout: 3000,
+				} );
+				await expect( calendarButton ).toHaveText( 'Copy feed URL', {
+					timeout: 3000,
+				} );
+			} );
+		}
+
+		for ( const fallback of [ 'fails', 'throws' ] ) {
+			await test.step( `no success feedback when the fallback ${ fallback }`, async () => {
+				await stubClipboard( 'unavailable', fallback );
+
+				await weekButton.click();
+				await copyCalendarFeed();
+				// Both copy attempts have finished once the fallback
+				// recorded them.
+				await expect
+					.poll( async () => ( await fallbackCopies() ).length )
+					.toBe( 2 );
+
+				await expect( weekButton ).toHaveText( 'Copy summary' );
+				await expect( calendarButton ).toHaveText( 'Copy feed URL' );
+				expect( await textareaCount() ).toBe( 0 );
+			} );
+		}
+
+		// Cleanup.
+		await apiFetch( page, {
+			path: `/wp/v2/pages/${ bothPage.id }?force=true`,
+			method: 'DELETE',
+		} ).catch( () => {} );
+	} );
 } );
