@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ahora que hacemos | Prototipo web</title>
+<link rel="stylesheet" href="style.css">
+<script src="prototype.js" defer></script>
+</head>
+<body>
+<aside class="review" aria-label="Controles del prototipo">
+  <div class="frame review-inner">
+    <strong>Prototipo web</strong>
+    <nav aria-label="Etapas">
+      <a href="?fase=1" data-stage="1">1 · Presentación</a>
+      <a href="?fase=2" data-stage="2">2 · Encuentros</a>
+      <a href="?fase=3" data-stage="3">3 · Programa</a>
+    </nav>
+    <label class="photo-control">Imagen <select id="photo"><option value="original">Círculo en el olivar</option><option value="grove">Movimiento en parejas</option><option value="coast">Círculo junto al mar</option></select></label>
+    <div id="state-control" hidden><label><input id="empty" type="checkbox"> Vista sin fechas</label></div>
+  </div>
+</aside>
+<header class="frame site-head">
+  <a class="wordmark" id="home-link" href="?fase=1"><img src="assets/logo.svg" alt="Ahora que hacemos"></a>
+  <nav id="site-nav" aria-label="Navegación principal"></nav>
+</header>
+<main id="content"></main>
+<footer class="frame site-foot">Ahora que hacemos</footer>
+
+<template id="hero">
+  <section class="frame hero" id="nosotros">
+    <div class="hero-copy">
+      <h1>Encontrarnos en movimiento.</h1>
+      <p>En Ahora que hacemos conectamos personas a través del yoga, la danza y el movimiento, en contacto con la naturaleza. Creamos espacios para compartir y acompañar procesos de cambio y bienestar.</p>
+      <a class="button hero-action" href="#contacto">Contacto</a>
+    </div>
+    <figure class="hero-art">
+      <img src="assets/movimiento.jpg" alt="Un grupo comparte una práctica de movimiento al aire libre">
+      <figcaption>Imagen ilustrativa</figcaption>
+    </figure>
+  </section>
+</template>
+<template id="about">
+  <section class="frame story" aria-labelledby="about-title">
+    <h2 id="about-title">Sobre nosotros</h2>
+    <div>
+      <p>El movimiento es nuestro punto de encuentro: una forma de explorar cómo nos sentimos, prestar atención al cuerpo y relacionarnos con otras personas. Nos mueve la curiosidad por lo que podemos descubrir al respirar, movernos y compartir tiempo juntos.</p>
+      <p>La naturaleza forma parte de esta manera de encontrarnos. Queremos abrir un espacio en lo cotidiano para escuchar, conocer a otras personas y disfrutar de una experiencia compartida, respetando el ritmo de cada persona.</p>
+    </div>
+  </section>
+</template>
+<template id="contact">
+  <section id="contacto" class="contact">
+    <div class="frame contact-inner">
+      <div>
+        <h2>Contacto</h2>
+        <p>Si tienes preguntas sobre el proyecto o quieres proponernos algo, escríbenos.</p>
+        <p class="placeholder">Correo de contacto pendiente de confirmar</p>
+      </div>
+      <img class="brand-reference" src="assets/brand-reference.jpg" alt="Ahora que hacemos, referencia provisional de identidad" loading="eager">
+    </div>
+  </section>
+</template>
+<template id="event-card">
+  <article class="event-card">
+    <p class="pill">Ejemplo de encuentro</p>
+    <h3>Movimiento al aire libre</h3>
+    <p>Una sesión compartida de movimiento y exploración del entorno.</p>
+    <a class="text-link event-link" href="?fase=2&vista=encuentro">Ver el encuentro</a>
+  </article>
+</template>
+</body>
+</html>
