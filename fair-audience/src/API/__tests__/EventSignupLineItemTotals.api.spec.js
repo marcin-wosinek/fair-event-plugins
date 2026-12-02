@@ -14,22 +14,14 @@
  */
 
 import { test, expect, request } from '@playwright/test';
-
-const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
-const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
-const EVENT_SIGNUP = '/wp-json/fair-audience/v1/event-signup';
-
-const authHeaders = {
-	Authorization:
-		'Basic ' +
-		Buffer.from( `${ ADMIN_USER }:${ ADMIN_PASSWORD }` ).toString(
-			'base64'
-		),
-};
-
-// Whole cents of a stored decimal string or a response number.
-const cents = ( amount ) => Math.round( Number( amount ) * 100 );
+import {
+	BASE_URL,
+	EVENT_SIGNUP,
+	authHeaders,
+	cents,
+	createAdminParticipant,
+	createTicketedEvent,
+} from './support/signup-fixtures.js';
 
 test.describe( 'Line-item totals of fair-audience signups', () => {
 	// One participant, linked to the admin account, signs up for every
@@ -44,104 +36,16 @@ test.describe( 'Line-item totals of fair-audience signups', () => {
 	 * Create a post-linked event (optionally a series) with ticket types
 	 * and activities at ordinary prices.
 	 *
-	 * @param {Object}   options
-	 * @param {Object[]} [options.ticketTypes] { name, price, scope }.
-	 * @param {Object[]} [options.activities]  { name, price }.
-	 * @param {string}   [options.rrule]       Recurrence rule for a series.
+	 * @param {Object} [options] See createTicketedEvent().
 	 * @return {Promise<Object>} eventId, eventDateId, occurrenceIds, typeIds, optionIds.
 	 */
-	async function createEvent( {
-		ticketTypes = [],
-		activities = [],
-		rrule,
-	} = {} ) {
-		const title = `Audience totals ${ Date.now() } ${ Math.random() }`;
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: authHeaders,
-			data: { title, status: 'publish' },
+	async function createEvent( options = {} ) {
+		const event = await createTicketedEvent( api, {
+			title: `Audience totals ${ Date.now() } ${ Math.random() }`,
+			...options,
 		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const eventId = ( await postRes.json() ).id;
-		createdPostIds.push( eventId );
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: authHeaders,
-			data: {
-				title,
-				link_type: 'post',
-				start_date: '2035-11-01',
-				start_time: '10:00:00',
-				end_date: '2035-11-01',
-				end_time: '12:00:00',
-				...( rrule ? { rrule } : {} ),
-			},
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-		const eventDateId = edBody.id;
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{ headers: authHeaders, data: { event_id: eventId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const occurrenceIds = [
-			eventDateId,
-			...( edBody.generated_occurrences || [] ).map( ( o ) => o.id ),
-		].sort( ( a, b ) => a - b );
-
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			{
-				headers: authHeaders,
-				data: {
-					capacity: null,
-					ticket_types: ticketTypes.map( ( type ) => ( {
-						name: type.name,
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: type.scope || 'single_instance',
-						minimum_instances: 1,
-						group_ids: [],
-					} ) ),
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: ticketTypes.map( ( type, index ) => ( {
-						ticket_type_index: index,
-						sale_period_index: 0,
-						price: type.price || 0,
-					} ) ),
-					options: activities.map( ( activity ) => ( {
-						name: activity.name,
-						price: activity.price || 0,
-						capacity: null,
-					} ) ),
-					settings: {},
-				},
-			}
-		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
-
-		const optionIds = {};
-		for ( const option of ticketsBody.options || [] ) {
-			optionIds[ option.name ] = option.id;
-		}
-
-		return {
-			eventId,
-			eventDateId,
-			occurrenceIds,
-			typeIds: ticketsBody.ticket_types.map( ( type ) => type.id ),
-			optionIds,
-		};
+		createdPostIds.push( event.eventId );
+		return event;
 	}
 
 	/**
@@ -223,27 +127,11 @@ test.describe( 'Line-item totals of fair-audience signups', () => {
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 
-		const meRes = await api.get( '/wp-json/wp/v2/users/me', {
-			headers: authHeaders,
-		} );
-		expect( meRes.ok() ).toBeTruthy();
-
-		const participantRes = await api.post(
-			'/wp-json/fair-audience/v1/participants',
-			{
-				headers: authHeaders,
-				data: {
-					name: 'Totals Tester',
-					email: `audience-totals-${ Date.now() }@example.test`,
-					wp_user_id: ( await meRes.json() ).id,
-				},
-			}
+		participantId = await createAdminParticipant(
+			api,
+			'Totals Tester',
+			'audience-totals'
 		);
-		expect(
-			participantRes.ok(),
-			'admin must not be pre-linked to a participant'
-		).toBeTruthy();
-		participantId = ( await participantRes.json() ).id;
 	} );
 
 	test.afterEach( async () => {
