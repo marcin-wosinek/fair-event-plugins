@@ -1105,6 +1105,16 @@ The isolated instance mounts and activates only the plugins listed in
 `.wp-env.json`. A workspace that requires an unmounted plugin fails clearly;
 the runner does not silently alter provisioning.
 
+Fair Calendar Button and Fair Timetable are mounted through `mappings` but
+stay inactive, so unrelated specs keep the same baseline. A root spec that
+needs one of them, or needs an active plugin turned off, uses the
+`pluginState` fixture from `e2e/support/plugin-state.js`
+(`pluginState.activate('fair-timetable')`). It changes plugins through
+WP-CLI, records each plugin's status before its first change, and restores
+them in reverse order in teardown, with its own timeout, even when the test
+or the browser fails. Deactivate a dependent plugin before the plugin it
+requires, for example Fair Events Experimental before Fair Events.
+
 To add a root E2E test:
 
 1. Add a `*.spec.js` file under `e2e/`.
