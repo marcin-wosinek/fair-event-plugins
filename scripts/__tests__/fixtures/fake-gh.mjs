@@ -16,6 +16,7 @@
  */
 import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const SCRIPT = `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -79,4 +80,18 @@ export function releaseBody(assets, { id = 7 } = {}) {
 		tag_name: 'build',
 		assets: assets.map((asset) => ({ state: 'uploaded', ...asset })),
 	};
+}
+
+/**
+ * Writes `file`, a stand-in for scripts/release-asset.mjs that runs the real
+ * module at `modulePath` with `gh` set to the fake. The real command only
+ * runs gh from fixed system locations (S4036), so tests reach the fake
+ * through this wrapper rather than PATH.
+ */
+export function writeReleaseAssetWrapper(file, { modulePath, gh }) {
+	writeFileSync(
+		file,
+		`import { main } from ${JSON.stringify(pathToFileURL(modulePath).href)};\nmain(process.argv.slice(2), { gh: ${JSON.stringify(gh)} });\n`
+	);
+	return file;
 }

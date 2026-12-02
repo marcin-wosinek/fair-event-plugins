@@ -20,8 +20,17 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseArgs, parseIncludeOutput } from '../release-asset.mjs';
-import { installFakeGh, releaseBody } from './fixtures/fake-gh.mjs';
+import {
+	GH_CANDIDATES,
+	parseArgs,
+	parseIncludeOutput,
+	resolveGh,
+} from '../release-asset.mjs';
+import {
+	installFakeGh,
+	releaseBody,
+	writeReleaseAssetWrapper,
+} from './fixtures/fake-gh.mjs';
 import { VERSION, writeArchive } from './fixtures/svn-release.mjs';
 
 const SCRIPT = new URL('../release-asset.mjs', import.meta.url).pathname;
@@ -38,7 +47,13 @@ function lookup(scenario, { args } = {}) {
 	try {
 		const bin = join(dir, 'bin');
 		mkdirSync(bin);
-		installFakeGh(bin);
+		const wrapper = writeReleaseAssetWrapper(
+			join(dir, 'release-asset.mjs'),
+			{
+				modulePath: SCRIPT,
+				gh: installFakeGh(bin),
+			}
+		);
 		const zip = writeArchive(join(dir, 'fixture.zip'), undefined, {
 			plugin: PLUGIN,
 		});
@@ -60,7 +75,7 @@ function lookup(scenario, { args } = {}) {
 		const result = spawnSync(
 			process.execPath,
 			[
-				SCRIPT,
+				wrapper,
 				...(args || [
 					'--repo',
 					REPO,
@@ -76,7 +91,7 @@ function lookup(scenario, { args } = {}) {
 				cwd: dir,
 				encoding: 'utf8',
 				env: {
-					PATH: `${bin}:${process.env.PATH}`,
+					PATH: process.env.PATH,
 					GITHUB_OUTPUT: output,
 					FAKE_GH_SCENARIO: scenarioFile,
 					FAKE_GH_LOG: log,
@@ -376,4 +391,20 @@ test('parseIncludeOutput reads the status, headers and body', () => {
 	);
 	assert.equal(parseIncludeOutput('').status, null);
 	assert.equal(parseIncludeOutput('{"status":"404"}').status, null);
+});
+
+test('gh runs only from fixed system locations', () => {
+	assert.ok(GH_CANDIDATES.every((path) => path.startsWith('/')));
+	assert.ok(GH_CANDIDATES.includes('/usr/bin/gh'), 'the Ubuntu runner path');
+	const dir = mkdtempSync(join(tmpdir(), 'release-asset-gh-'));
+	try {
+		const present = installFakeGh(dir);
+		assert.equal(resolveGh([join(dir, 'missing'), present]), present);
+		assert.throws(
+			() => resolveGh([join(dir, 'missing')]),
+			/GitHub CLI was not found/
+		);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
