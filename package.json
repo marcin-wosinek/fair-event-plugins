@@ -139,6 +139,12 @@
 		"prettier": "npm:wp-prettier@3.9.x"
 	},
 	"overrides": {
+		"@php-wasm/node": {
+			"ws": "^8.23.1"
+		},
+		"@php-wasm/xdebug-bridge": {
+			"ws": "^8.23.1"
+		},
 		"@wp-playground/storage": {
 			"isomorphic-git": "^1.38.6"
 		},
@@ -160,7 +166,7 @@
 		"micromark-extension-math": {
 			"katex": "^0.18.2"
 		},
-		"minimatch@10": "^11.0.4",
+		"minimatch@10": "^11.0.10",
 		"postcss-selector-parser": "^7.1.6"
 	}
 }
