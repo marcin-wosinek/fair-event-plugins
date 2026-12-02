@@ -13,12 +13,14 @@
  * `post_content`) instead of a client-supplied request param, and the send
  * no longer depends on fair-audience. Answers are posted directly to the
  * REST endpoint — no inner question blocks are needed, since resolution only
- * reads the wrapper block's own attributes — and the deferred send is
- * flushed via WP-CLI cron before asserting on captured mail.
+ * reads the wrapper block's own attributes — and the deferred sends are run
+ * through their WP-CLI cron hooks before asserting on captured mail
+ * (support/cron-diagnostics.js explains why not `--due-now`).
  */
 
 import { test, expect } from '@playwright/test';
 import { wpCli, runScript, resetCapturedMail } from '../support/wp-cli.js';
+import { runScheduledHooks } from '../support/cron-diagnostics.js';
 
 /**
  * POST questionnaire answers to the public fair-form-submit endpoint.
@@ -39,6 +41,12 @@ async function submitForm(page, pageId, answers) {
 	);
 	expect(response.ok()).toBe(true);
 }
+
+/** The admin notification, and fair-audience's submitter confirmation. */
+const DEFERRED_MAIL_HOOKS = [
+	'fair_form_send_deferred_notification',
+	'fair_audience_send_deferred_email',
+];
 
 const shortTextAnswer = () => [
 	{
@@ -70,7 +78,10 @@ test.describe('Fair Form admin notification', () => {
 		);
 
 		await submitForm(page, seed.pageId, shortTextAnswer());
-		wpCli('cron event run --due-now');
+		await runScheduledHooks(DEFERRED_MAIL_HOOKS, {
+			label: 'no-email-question',
+			request: page.request,
+		});
 
 		const state = runScript(
 			'fair-form-notification-state.php',
@@ -108,7 +119,10 @@ test.describe('Fair Form admin notification', () => {
 				display_order: 0,
 			},
 		]);
-		wpCli('cron event run --due-now');
+		await runScheduledHooks(DEFERRED_MAIL_HOOKS, {
+			label: 'with-email-question',
+			request: page.request,
+		});
 
 		const notification = runScript(
 			'fair-form-notification-state.php',
@@ -142,7 +156,10 @@ test.describe('Fair Form admin notification', () => {
 		);
 
 		await submitForm(page, seed.pageId, shortTextAnswer());
-		wpCli('cron event run --due-now');
+		await runScheduledHooks(DEFERRED_MAIL_HOOKS, {
+			label: 'empty-recipient',
+			request: page.request,
+		});
 
 		const state = runScript(
 			'fair-form-notification-state.php',
@@ -167,7 +184,10 @@ test.describe('Fair Form admin notification', () => {
 		);
 
 		await submitForm(page, seed.pageId, shortTextAnswer());
-		wpCli('cron event run --due-now');
+		await runScheduledHooks(DEFERRED_MAIL_HOOKS, {
+			label: 'no-form-block',
+			request: page.request,
+		});
 
 		const state = runScript(
 			'fair-form-notification-state.php',

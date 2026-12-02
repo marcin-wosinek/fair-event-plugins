@@ -16,6 +16,9 @@ dotenv.config({ quiet: true });
 export default defineConfig({
 	testDir: './e2e',
 	testMatch: ['**/*.spec.js'],
+	// The tests site must run the pinned core before and after the run (#2616).
+	globalSetup: './e2e/global-setup.js',
+	globalTeardown: './e2e/global-teardown.js',
 
 	fullyParallel: false,
 	forbidOnly: !!process.env.CI,

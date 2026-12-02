@@ -416,6 +416,15 @@ for the same phase; each shard installs WordPress fresh from the pin. For a
 site you started yourself, run `npx wp-env run tests-cli wp core version`
 (or `cli`).
 
+**No automatic updates.** `e2e/mu-plugins/fair-e2e-pinned-core.php` turns
+off WordPress automatic updates on both wp-env sites, so a site pinned to a
+release candidate no longer updates itself to the next one mid-run (#2616).
+The E2E suite's global setup and teardown (`e2e/support/core-pin.js`)
+compare `wp core version` with the pin: in CI a mismatch fails the run,
+locally it prints a warning. A kept local site that updated itself before
+this change still runs the newer release; run
+`npx wp-env destroy` and start it again to reinstall the pinned one.
+
 **No WordPress.org lookup.** `@wordpress/env` 12.x resolves its built-in
 default `core: null` on every `wp-env start` and `wp-env run`, before the pin
 overrides it, which costs a stable-check request that a dropped connection
@@ -1106,6 +1115,16 @@ To add a root E2E test:
 
 Specs that capture outgoing mail or replace external services use the test-only
 support layer in `e2e/mu-plugins/`. See [`e2e/README.md`](./e2e/README.md).
+
+To run work a flow deferred to WP-Cron (a queued delivery, a deferred email),
+use `runScheduledHooks([hook, …])` from `e2e/support/cron-diagnostics.js`,
+not `wp cron event run --due-now`. Since WP-CLI 3.0, `--due-now` respects
+WordPress's `doing_cron` lock. While a web-spawned `wp-cron.php` holds it,
+the command skips everything with a stderr warning and still exits 0 (#2616).
+A named hook ignores the lock and runs every scheduled event of that hook
+through its registered callback. The helper also records allowlisted cron
+state around the run in the job log and in
+`e2e-results/cron-diagnostics.jsonl`.
 
 To test an installation where a plugin was **never** installed (no tables,
 options or history, which deactivation on the shared site leaves behind), use
