@@ -34,7 +34,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { installFakeGh, releaseBody } from './fixtures/fake-gh.mjs';
+import {
+	installFakeGh,
+	releaseBody,
+	writeReleaseAssetWrapper,
+} from './fixtures/fake-gh.mjs';
 import {
 	LISTING_ASSETS,
 	SIBLING_VERSION,
@@ -108,6 +112,12 @@ function createWorkspace(scenario, { servedZip } = {}) {
 	for (const file of TOOLS) {
 		copyFileSync(join(ROOT, 'scripts', file), join(toolsDir, file));
 	}
+	// The lookup runs gh only from fixed system paths. The step's
+	// `tools/scripts/release-asset.mjs` runs the copied module with the fake.
+	copyFileSync(
+		join(toolsDir, 'release-asset.mjs'),
+		join(toolsDir, 'release-asset-module.mjs')
+	);
 
 	const fixture = createReleaseRoot({
 		root: join(work, 'release'),
@@ -124,7 +134,10 @@ function createWorkspace(scenario, { servedZip } = {}) {
 
 	const bin = join(work, 'bin');
 	mkdirSync(bin);
-	installFakeGh(bin);
+	writeReleaseAssetWrapper(join(toolsDir, 'release-asset.mjs'), {
+		modulePath: join(toolsDir, 'release-asset-module.mjs'),
+		gh: installFakeGh(bin),
+	});
 	for (const name of ['npm', 'composer', 'wp']) {
 		writeFileSync(join(bin, name), RECORDER);
 		chmodSync(join(bin, name), 0o755);

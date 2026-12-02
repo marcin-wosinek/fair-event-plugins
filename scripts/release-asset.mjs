@@ -23,6 +23,7 @@ import { spawnSync } from 'node:child_process';
 import {
 	appendFileSync,
 	closeSync,
+	existsSync,
 	mkdirSync,
 	openSync,
 	renameSync,
@@ -143,34 +144,70 @@ function describeFailure(status, headers, stderr) {
 	return `the GitHub API answered HTTP ${status}`;
 }
 
-/** Runs `gh` with its output captured. */
-function defaultRunGh(args) {
-	const result = spawnSync('gh', args, {
-		encoding: 'utf8',
-		maxBuffer: 64 * 1024 * 1024,
-	});
-	return {
-		status: result.error ? null : result.status,
-		stdout: result.stdout || '',
-		stderr: result.error ? result.error.message : result.stderr || '',
-	};
+// Fixed, root-owned locations of the GitHub CLI. Running it from one of
+// these instead of searching PATH keeps a writable PATH entry from
+// substituting another binary (SonarCloud S4036; same approach as
+// resolveGit() in scripts/version-stamp.mjs). GitHub's Ubuntu runners have
+// /usr/bin/gh.
+export const GH_CANDIDATES = [
+	'/usr/bin/gh',
+	'/usr/local/bin/gh',
+	'/opt/homebrew/bin/gh',
+];
+
+/**
+ * Finds the GitHub CLI among fixed locations.
+ *
+ * @param {string[]} candidates Absolute paths to try, in order.
+ * @return {string} The first existing path.
+ */
+export function resolveGh(candidates = GH_CANDIDATES) {
+	const gh = candidates.find((path) => existsSync(path));
+	if (!gh) {
+		throw new ReleaseAssetError(
+			`The GitHub CLI was not found in ${candidates.join(', ')}.`
+		);
+	}
+	return gh;
 }
 
-/** Runs `gh` with stdout written to `file`. */
-function defaultDownloadGh(args, file) {
-	const fd = openSync(file, 'w');
-	try {
-		const result = spawnSync('gh', args, {
-			stdio: ['ignore', fd, 'pipe'],
-			encoding: 'utf8',
-		});
-		return {
-			status: result.error ? null : result.status,
-			stderr: result.error ? result.error.message : result.stderr || '',
-		};
-	} finally {
-		closeSync(fd);
-	}
+/**
+ * Runners for the `gh` executable at `gh` (an absolute path): one capturing
+ * output, one writing stdout to a file.
+ */
+export function createGh(gh) {
+	return {
+		runGh(args) {
+			const result = spawnSync(gh, args, {
+				encoding: 'utf8',
+				maxBuffer: 64 * 1024 * 1024,
+			});
+			return {
+				status: result.error ? null : result.status,
+				stdout: result.stdout || '',
+				stderr: result.error
+					? result.error.message
+					: result.stderr || '',
+			};
+		},
+		downloadGh(args, file) {
+			const fd = openSync(file, 'w');
+			try {
+				const result = spawnSync(gh, args, {
+					stdio: ['ignore', fd, 'pipe'],
+					encoding: 'utf8',
+				});
+				return {
+					status: result.error ? null : result.status,
+					stderr: result.error
+						? result.error.message
+						: result.stderr || '',
+				};
+			} finally {
+				closeSync(fd);
+			}
+		},
+	};
 }
 
 /**
@@ -183,6 +220,7 @@ function defaultDownloadGh(args, file) {
  * @param {string}   options.dir         Download directory.
  * @param {Function} options.runGh       (args) => {status, stdout, stderr}
  * @param {Function} options.downloadGh  (args, file) => {status, stderr}
+ *                                       Both default to createGh(resolveGh()).
  * @param {Function} options.log
  * @return {{mode: 'reuse'|'rebuild', file?: string, reason: string}}
  */
@@ -191,10 +229,13 @@ export function selectMode({
 	plugin,
 	version,
 	dir,
-	runGh = defaultRunGh,
-	downloadGh = defaultDownloadGh,
+	runGh,
+	downloadGh,
 	log = console.log,
 }) {
+	if (!runGh || !downloadGh) {
+		({ runGh, downloadGh } = createGh(resolveGh()));
+	}
 	const tag = `build-${version}`;
 	const assetName = `${plugin}.${version}.zip`;
 
@@ -291,10 +332,17 @@ export function selectMode({
 	};
 }
 
-function main() {
+/**
+ * Runs the command. `gh` is the GitHub CLI's absolute path; tests pass a
+ * fake's.
+ */
+export function main(argv = process.argv.slice(2), { gh } = {}) {
 	try {
-		const options = parseArgs(process.argv.slice(2));
-		const result = selectMode(options);
+		const options = parseArgs(argv);
+		const result = selectMode({
+			...options,
+			...createGh(gh || resolveGh()),
+		});
 		if (process.env.GITHUB_OUTPUT) {
 			appendFileSync(process.env.GITHUB_OUTPUT, `mode=${result.mode}\n`);
 		}
