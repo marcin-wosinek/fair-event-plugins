@@ -299,7 +299,54 @@ Manual only — **Actions → Publish to WordPress.org SVN → Run workflow**. I
 
 The first step validates both values, before checkout or any other side effect, and fails on anything else. Later steps read the inputs from environment variables, never from expressions inside a script, so a supplied value is never run as shell syntax.
 
-The workflow checks out the matching git tag (`<plugin>@<version>`) so the build matches the released commit, not whatever is on `main`.
+### Two checkouts
+
+The job uses two revisions of the repository:
+
+- **`release/`** — the matching git tag (`<plugin>@<version>`). The plugin
+  source, its lockfiles, the npm and Composer installs, the build, the
+  workspace's `svn:checkout`/`svn:copy` scripts and the SVN working copy
+  all come from here, so the release matches the tagged commit, not
+  whatever is on `main`.
+- **`tools/`** — a sparse checkout of `scripts/` at the revision the
+  workflow runs from. `release-asset.mjs`, `svn-tag.cjs` and
+  `verify-dist-archive.cjs` load from here and are pointed at the release
+  with `--dir release/dist` and `--root release`. These scripts use only
+  Node built-ins, so they run without any npm install.
+
+Older tags therefore publish with the current hardening. For example,
+`fair-events@2.5.0` predates #2503. Its own `scripts/svn-tag.cjs` has no
+`--version` or `--mode` option, and the workflow never runs it.
+
+### Reuse or rebuild
+
+`node tools/scripts/release-asset.mjs` runs before any build dependency is
+installed. It looks up the `build-<version>` release and its exact
+`<plugin>.<version>.zip` asset with the job's `contents: read` token:
+
+- **Reuse** — the asset exists. It is downloaded to `release/dist/`, and
+  its size is checked against the release metadata. The job installs no
+  npm or Composer dependencies, sets up no PHP or WP-CLI, and builds
+  nothing.
+- **Rebuild** — the release is confirmed absent (HTTP 404), or its asset
+  list has no asset with that exact name. The job runs
+  `npm ci --ignore-scripts --prefer-offline`, installs production Composer
+  dependencies and WP-CLI, and runs `npm run build -w <plugin>` explicitly
+  (which also runs the workspace's `prebuild` cleanup).
+- **Stop** — anything else stops the workflow with an `::error::`
+  diagnostic: an invalid token (401), a rate limit (403 with no remaining
+  quota, or 429), another 403, a server error, a network error, a
+  malformed response, an asset that is not fully uploaded, or a failed or
+  incomplete download. A lookup failure never falls back to a rebuild.
+
+Dependency lifecycle scripts stay disabled in the rebuild. All five
+dispatchable workspaces build from the script-disabled install, so no
+locked package's install script is allowed. Locked packages with install
+scripts (`@parcel/watcher`, `core-js`, `core-js-pure`,
+`fs-ext-extra-prebuilt`, `unrs-resolver`) are not needed for a production
+build. If a future dependency does need its script, name the exact locked
+package and hook here, show the failure it fixes, and run only that
+script with `npm rebuild <package>` after the install.
 
 ### Required secrets
 
@@ -328,8 +375,9 @@ English one.
 ### Preparation command
 
 The workflow prepares the SVN tag with
-`node scripts/svn-tag.cjs <plugin> --version <x.y.z> --mode <reuse|rebuild>`.
-Locally, `npm run svn:tag:<plugin>` runs it with only the plugin. That form
+`node tools/scripts/svn-tag.cjs <plugin> --version <x.y.z> --mode <reuse|rebuild> --root release`.
+`--root` names the checkout that holds the plugin source, `dist/` and
+`svn/`, and defaults to the script's own repository. Locally, `npm run svn:tag:<plugin>` runs it with only the plugin. That form
 takes the version from the plugin's `package.json` and uses rebuild mode;
 `SVN_TAG_REUSE_ZIP=1` still selects reuse when no `--mode` is given.
 
@@ -355,8 +403,12 @@ takes the version from the plugin's `package.json` and uses rebuild mode;
 
 `scripts/__tests__/svn-tag.test.mjs` covers both modes in a temporary
 local SVN working copy. Its synthetic plugin, version and archive manifest
-live in `scripts/__tests__/fixtures/svn-release.mjs` for reuse by workflow
-tests.
+live in `scripts/__tests__/fixtures/svn-release.mjs`.
+`scripts/__tests__/publish-workflow.test.mjs` uses the same fixture to run
+the workflow's steps in order, with their conditions and working
+directories, against a fake `gh`. It covers reuse, both rebuild cases, the
+lookup failures and an invalid downloaded ZIP, all as dry runs.
+`scripts/__tests__/release-asset.test.mjs` covers the lookup on its own.
 
 ### Optional hardening
 

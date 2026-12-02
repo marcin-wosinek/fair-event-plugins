@@ -11,8 +11,13 @@ const { verify: verifyDistArchive } = require('./verify-dist-archive.cjs');
  * dist archive.
  *
  * Usage:
- *   node scripts/svn-tag.cjs <plugin> [--version <x.y.z>] [--mode <reuse|rebuild>]
+ *   node scripts/svn-tag.cjs <plugin> [--version <x.y.z>] [--mode <reuse|rebuild>] [--root <dir>]
  *
+ * - `--root` is the repository checkout holding the plugin source, its
+ *   `dist/` and its `svn/` working copy. It defaults to this script's
+ *   repository. The publish workflow runs this script from the workflow
+ *   revision against the tagged release checkout, so older tags get the
+ *   current hardening (#2505).
  * - `--version` is the release the caller expects. It must match the
  *   plugin's package.json version, which is the default.
  * - `--mode rebuild` (the default) installs production Composer dependencies,
@@ -48,7 +53,7 @@ const MODES = ['reuse', 'rebuild'];
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 
 const USAGE =
-	'Usage: node scripts/svn-tag.cjs <plugin> [--version <x.y.z>] [--mode <reuse|rebuild>]';
+	'Usage: node scripts/svn-tag.cjs <plugin> [--version <x.y.z>] [--mode <reuse|rebuild>] [--root <dir>]';
 
 class SvnTagError extends Error {}
 
@@ -57,13 +62,13 @@ class SvnTagError extends Error {}
  * `resolveOptions` validates them against the plugin.
  *
  * @param {string[]} argv Arguments after the script path.
- * @return {{plugin: string, version: string|null, mode: string|null}}
+ * @return {{plugin: string, version: string|null, mode: string|null, root: string|null}}
  */
 function parseArgs(argv) {
-	const result = { plugin: null, version: null, mode: null };
+	const result = { plugin: null, version: null, mode: null, root: null };
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i];
-		const match = arg.match(/^--(version|mode)(?:=(.*))?$/s);
+		const match = arg.match(/^--(version|mode|root)(?:=(.*))?$/s);
 		if (match) {
 			const name = match[1];
 			let value = match[2];
@@ -421,7 +426,7 @@ async function prepareSvnTag({
 
 		const entries = listArchive(target.zipFile, exec);
 		checkArchiveEntries(entries, target);
-		const blockDocs = await import('./block-docs.mjs');
+		const blockDocs = await import('./block-docs-archive.mjs');
 		const verifyErrors = verifyDistArchive(
 			target.plugin,
 			target.zipFile,
@@ -500,7 +505,13 @@ async function prepareSvnTag({
 }
 
 async function main() {
-	const args = parseArgs(process.argv.slice(2));
+	const { root, ...args } = parseArgs(process.argv.slice(2));
+	if (root !== null) {
+		args.rootDir = path.resolve(root);
+		if (!isRealDirectory(args.rootDir)) {
+			throw new SvnTagError(`Root directory not found: ${args.rootDir}`);
+		}
+	}
 	await prepareSvnTag(args);
 }
 
