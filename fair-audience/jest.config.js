@@ -10,6 +10,7 @@ export default {
 		'/vendor/',
 		'/e2e/',
 		'\\.api\\.spec\\.js$',
+		'/__tests__/support/',
 	],
 	transformIgnorePatterns: [
 		'/node_modules/(?!(uuid|@wordpress/components|@wordpress/dataviews|@wordpress/ui|@wordpress/theme)/)',
