@@ -21,6 +21,7 @@
 
 import { test, expect } from '../support/fixtures.js';
 import { wpCli, runScript } from '../support/wp-cli.js';
+import { runScheduledHooks } from '../support/cron-diagnostics.js';
 
 const CAPTURE = /\/fair-events-experimental\/v1\/meta-engagement/;
 const PURCHASE_PATH = '/?e2e-purchase-page=1';
@@ -339,7 +340,10 @@ test.describe('Meta engagement button events', () => {
 		expect(state.requests).toHaveLength(1);
 
 		// The worker never retries an immediate send.
-		wpCli('cron event run --due-now');
+		await runScheduledHooks(['fair_events_experimental_meta_deliver'], {
+			label: 'engagement-no-retry',
+			request: page.request,
+		});
 		expect(deliveredState(event.eventId).requests).toHaveLength(1);
 	});
 

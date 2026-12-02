@@ -21,16 +21,19 @@
  * No real Meta or Mollie call happens. lib/meta-http-double.php intercepts
  * every graph.facebook.com request (pre_http_request) and captures its body;
  * lib/mollie-http-double.php does the same for Mollie. Delivery is
- * asynchronous (a scheduled single event), so specs flush it with
- * `wp cron event run --due-now` before reading outbox state.
+ * asynchronous (a scheduled single event), so specs run the delivery hook
+ * through WP-CLI before reading outbox state (support/cron-diagnostics.js
+ * explains why not `--due-now`).
  */
 
 import { test, expect } from '../support/fixtures.js';
 import { wpCli, runScript } from '../support/wp-cli.js';
+import { cronState, runScheduledHooks } from '../support/cron-diagnostics.js';
 
 const DATASET_ID = '1234567890123456';
 const ACCESS_TOKEN = 'e2e-meta-access-token';
 const TEST_EVENT_CODE = 'TEST12345';
+const DELIVERY_HOOK = 'fair_events_experimental_meta_deliver';
 
 /** Set the `fair_events_experimental_features` option to a `{bundle: bool}` map. */
 function setExperimentalFeatures(map) {
@@ -126,8 +129,12 @@ test.describe('Meta Conversions checkout/purchase reporting', () => {
 		);
 		expect(signup.transaction_id).toBeTruthy();
 
-		// Delivery is deferred to a scheduled single event; flush it.
-		wpCli('cron event run --due-now');
+		// Delivery is deferred to a scheduled single event; run it.
+		await runScheduledHooks([DELIVERY_HOOK], {
+			label: 'purchase',
+			transactionId: signup.transaction_id,
+			request: page.request,
+		});
 
 		const state = runScript(
 			'meta-conversions-state.php',
@@ -209,7 +216,11 @@ test.describe('Meta Conversions checkout/purchase reporting', () => {
 		);
 		expect(signup.transaction_id).toBeTruthy();
 
-		wpCli('cron event run --due-now');
+		await runScheduledHooks([DELIVERY_HOOK], {
+			label: 'failed-payment',
+			transactionId: signup.transaction_id,
+			request: page.request,
+		});
 
 		const state = runScript(
 			'meta-conversions-state.php',
@@ -252,7 +263,11 @@ test.describe('Meta Conversions checkout/purchase reporting', () => {
 			'E2E_STATE',
 			`${email} ${event.eventDateId}`
 		);
-		wpCli('cron event run --due-now');
+		await runScheduledHooks([DELIVERY_HOOK], {
+			label: 'first-webhook',
+			transactionId: signup.transaction_id,
+			request: page.request,
+		});
 
 		const transaction = runScript(
 			'transaction-state.php',
@@ -272,7 +287,11 @@ test.describe('Meta Conversions checkout/purchase reporting', () => {
 			{ form: { id: transaction.mollie_payment_id } }
 		);
 		expect(webhookResponse.ok()).toBe(true);
-		wpCli('cron event run --due-now');
+		await runScheduledHooks([DELIVERY_HOOK], {
+			label: 'repeated-webhook',
+			transactionId: signup.transaction_id,
+			request: page.request,
+		});
 
 		const state = runScript(
 			'meta-conversions-state.php',
@@ -341,22 +360,33 @@ test.describe('Meta Conversions checkout/purchase reporting', () => {
 				'pending',
 				'pending',
 			]);
+			// Delivery really was blocked: the failed schedule is recorded.
+			const blocked = await cronState({
+				transactionId: signup.transaction_id,
+			});
+			expect(blocked.meta_failure.active).toBe(true);
 		} finally {
 			wpCli('option delete fair_e2e_meta_block_schedule', {
 				allowFailure: true,
 			});
 		}
 
-		// The next WP-CLI request repairs the schedule; the worker then runs.
-		wpCli('cron event run --due-now');
-		wpCli('option delete fair_e2e_meta_hold_cron', {
-			allowFailure: true,
-		});
 		const signup = runScript(
 			'signup-state.php',
 			'E2E_STATE',
 			`${email} ${event.eventDateId}`
 		);
+		// The next WP-CLI request repairs the schedule; the worker then runs.
+		const recovery = await runScheduledHooks([DELIVERY_HOOK], {
+			label: 'recovery',
+			transactionId: signup.transaction_id,
+			request: page.request,
+		});
+		expect(recovery.before.scheduled).toContain(DELIVERY_HOOK);
+		expect(recovery.before.meta_failure.active).toBe(false);
+		wpCli('option delete fair_e2e_meta_hold_cron', {
+			allowFailure: true,
+		});
 		const delivered = runScript(
 			'meta-conversions-state.php',
 			'E2E_META_STATE',
