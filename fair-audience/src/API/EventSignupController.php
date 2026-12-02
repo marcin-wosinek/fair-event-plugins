@@ -775,7 +775,7 @@ class EventSignupController extends WP_REST_Controller {
 			$event_participant_ids[] = (int) $ep->id;
 		}
 
-		$transaction_id = \FairPaymentsConnector\API\TransactionAPI::create_transaction(
+		$checkout = $this->start_checkout(
 			$line_items,
 			array(
 				'currency'        => Money::site_currency(),
@@ -795,54 +795,17 @@ class EventSignupController extends WP_REST_Controller {
 					'participant_id'        => $participant->id,
 					'ticket_type_id'        => (int) $ticket_type->id,
 				),
-			)
-		);
-
-		if ( is_wp_error( $transaction_id ) ) {
-			return $transaction_id;
-		}
-
-		// After the payment history cutover Fair Events records the purchases
-		// and the attempt's links before the buyer is sent to pay.
-		$recorded = EventsLifecycle::record_attempt( (int) $transaction_id );
-		if ( is_wp_error( $recorded ) ) {
-			return $recorded;
-		}
-
-		$redirect_url = add_query_arg(
-			array(
-				'fair_payment_callback' => 'true',
-				'fair_signup_tx'        => $transaction_id,
-				'fst_sig'               => \FairAudience\Services\TransactionAccessToken::generate(
-					(int) $transaction_id,
-					(int) $participant->id
-				),
 			),
-			get_permalink( $event_id )
+			$event_id,
+			(int) $participant->id
 		);
-
-		$payment = \FairPaymentsConnector\API\TransactionAPI::initiate_payment(
-			$transaction_id,
-			array( 'redirect_url' => $redirect_url )
-		);
-
-		if ( is_wp_error( $payment ) ) {
-			return $payment;
+		if ( is_wp_error( $checkout ) ) {
+			return $checkout;
 		}
 
 		AudienceSession::set( (int) $participant->id );
 
-		return rest_ensure_response(
-			array(
-				'success'        => true,
-				'status'         => 'payment_required',
-				'message'        => __( 'Redirecting to payment…', 'fair-audience' ),
-				'checkout_url'   => esc_url_raw( $payment['checkout_url'] ),
-				'transaction_id' => $transaction_id,
-				'amount'         => $total_amount,
-				'currency'       => Money::site_currency(),
-			)
-		);
+		return $this->payment_required_response( $checkout, $total_amount, Money::site_currency() );
 	}
 
 	/**
@@ -1096,7 +1059,11 @@ class EventSignupController extends WP_REST_Controller {
 			return $held;
 		}
 
-		$transaction_id = \FairPaymentsConnector\API\TransactionAPI::create_transaction(
+		// Only this request's holds are released if the attempt can't be
+		// created or recorded. A failed checkout start keeps them: the
+		// recorded attempt stays linked and its hold lapses on its own.
+		$ticket_id = $ticket ? (int) $ticket->id : 0;
+		$checkout  = $this->start_checkout(
 			$line_items,
 			array(
 				'currency'        => Money::site_currency(),
@@ -1111,56 +1078,20 @@ class EventSignupController extends WP_REST_Controller {
 					'event_participant_id' => (int) $event_participant->id,
 					'participant_id'       => (int) $participant->id,
 					'ticket_option_ids'    => $new_option_ids,
-					'ticket_id'            => $ticket ? (int) $ticket->id : null,
-				),
-			)
-		);
-
-		if ( is_wp_error( $transaction_id ) ) {
-			$this->release_addon_holds( (int) $event_participant->id, $ticket ? (int) $ticket->id : 0, $new_option_ids );
-			return $transaction_id;
-		}
-
-		$recorded = EventsLifecycle::record_attempt( (int) $transaction_id );
-		if ( is_wp_error( $recorded ) ) {
-			$this->release_addon_holds( (int) $event_participant->id, $ticket ? (int) $ticket->id : 0, $new_option_ids );
-			return $recorded;
-		}
-
-		$redirect_url = add_query_arg(
-			array(
-				'fair_payment_callback' => 'true',
-				'fair_signup_tx'        => $transaction_id,
-				'fst_sig'               => \FairAudience\Services\TransactionAccessToken::generate(
-					(int) $transaction_id,
-					(int) $participant->id
+					'ticket_id'            => $ticket_id ? $ticket_id : null,
 				),
 			),
-			get_permalink( $event_id )
+			$event_id,
+			(int) $participant->id,
+			function () use ( $event_participant, $ticket_id, $new_option_ids ) {
+				$this->release_addon_holds( (int) $event_participant->id, $ticket_id, $new_option_ids );
+			}
 		);
-
-		$payment = \FairPaymentsConnector\API\TransactionAPI::initiate_payment(
-			$transaction_id,
-			array(
-				'redirect_url' => $redirect_url,
-			)
-		);
-
-		if ( is_wp_error( $payment ) ) {
-			return $payment;
+		if ( is_wp_error( $checkout ) ) {
+			return $checkout;
 		}
 
-		return rest_ensure_response(
-			array(
-				'success'        => true,
-				'status'         => 'payment_required',
-				'message'        => __( 'Redirecting to payment…', 'fair-audience' ),
-				'checkout_url'   => $payment['checkout_url'],
-				'transaction_id' => $transaction_id,
-				'amount'         => $total_amount,
-				'currency'       => Money::site_currency(),
-			)
-		);
+		return $this->payment_required_response( $checkout, $total_amount, Money::site_currency() );
 	}
 
 	/**
@@ -1889,7 +1820,7 @@ class EventSignupController extends WP_REST_Controller {
 			$option_items
 		);
 
-		$transaction_id = \FairPaymentsConnector\API\TransactionAPI::create_transaction(
+		$checkout = $this->start_checkout(
 			$line_items,
 			array(
 				'currency'        => Money::site_currency(),
@@ -1906,52 +1837,15 @@ class EventSignupController extends WP_REST_Controller {
 					'ticket_type_id'       => $ticket_type_id ? (int) $ticket_type_id : null,
 					'ticket_option_ids'    => $selected_option_ids,
 				),
-			)
-		);
-
-		if ( is_wp_error( $transaction_id ) ) {
-			return $transaction_id;
-		}
-
-		$recorded = EventsLifecycle::record_attempt( (int) $transaction_id );
-		if ( is_wp_error( $recorded ) ) {
-			return $recorded;
-		}
-
-		$redirect_url = add_query_arg(
-			array(
-				'fair_payment_callback' => 'true',
-				'fair_signup_tx'        => $transaction_id,
-				'fst_sig'               => \FairAudience\Services\TransactionAccessToken::generate(
-					(int) $transaction_id,
-					(int) $participant->id
-				),
 			),
-			get_permalink( $event_id )
+			$event_id,
+			(int) $participant->id
 		);
-
-		$payment = \FairPaymentsConnector\API\TransactionAPI::initiate_payment(
-			$transaction_id,
-			array(
-				'redirect_url' => $redirect_url,
-			)
-		);
-
-		if ( is_wp_error( $payment ) ) {
-			return $payment;
+		if ( is_wp_error( $checkout ) ) {
+			return $checkout;
 		}
 
-		return rest_ensure_response(
-			array(
-				'success'        => true,
-				'status'         => 'payment_required',
-				'message'        => __( 'Redirecting to payment…', 'fair-audience' ),
-				'checkout_url'   => $payment['checkout_url'],
-				'transaction_id' => $transaction_id,
-				'amount'         => $total_amount,
-				'currency'       => Money::site_currency(),
-			)
-		);
+		return $this->payment_required_response( $checkout, $total_amount, Money::site_currency() );
 	}
 
 	/**
@@ -2054,7 +1948,9 @@ class EventSignupController extends WP_REST_Controller {
 			);
 		}
 
-		$transaction_id = \FairPaymentsConnector\API\TransactionAPI::create_transaction(
+		// Deliberately do NOT touch $existing here: the seat and original payment
+		// remain valid whether or not the upgrade payment completes.
+		$checkout = $this->start_checkout(
 			$line_items,
 			array(
 				'currency'        => Money::site_currency(),
@@ -2074,53 +1970,15 @@ class EventSignupController extends WP_REST_Controller {
 					'participant_id'       => (int) $participant->id,
 					'ticket_type_id'       => (int) $ticket_type->id,
 				),
-			)
-		);
-
-		if ( is_wp_error( $transaction_id ) ) {
-			return $transaction_id;
-		}
-
-		$recorded = EventsLifecycle::record_attempt( (int) $transaction_id );
-		if ( is_wp_error( $recorded ) ) {
-			return $recorded;
-		}
-
-		// Deliberately do NOT touch $existing here: the seat and original payment
-		// remain valid whether or not the upgrade payment completes.
-
-		$redirect_url = add_query_arg(
-			array(
-				'fair_payment_callback' => 'true',
-				'fair_signup_tx'        => $transaction_id,
-				'fst_sig'               => \FairAudience\Services\TransactionAccessToken::generate(
-					(int) $transaction_id,
-					(int) $participant->id
-				),
 			),
-			get_permalink( $event_id )
+			$event_id,
+			(int) $participant->id
 		);
-
-		$payment = \FairPaymentsConnector\API\TransactionAPI::initiate_payment(
-			$transaction_id,
-			array( 'redirect_url' => $redirect_url )
-		);
-
-		if ( is_wp_error( $payment ) ) {
-			return $payment;
+		if ( is_wp_error( $checkout ) ) {
+			return $checkout;
 		}
 
-		return rest_ensure_response(
-			array(
-				'success'        => true,
-				'status'         => 'payment_required',
-				'message'        => __( 'Redirecting to payment…', 'fair-audience' ),
-				'checkout_url'   => esc_url_raw( $payment['checkout_url'] ),
-				'transaction_id' => $transaction_id,
-				'amount'         => $delta,
-				'currency'       => Money::site_currency(),
-			)
-		);
+		return $this->payment_required_response( $checkout, $delta, Money::site_currency() );
 	}
 
 	/**
@@ -2615,11 +2473,8 @@ class EventSignupController extends WP_REST_Controller {
 
 	/**
 	 * Hand a retry off to payment: create the new attempt with the original
-	 * currency, description and buyer, record it in Fair Events, then send
-	 * the buyer to pay with a signed callback. Each step stops on its error:
-	 * a creation failure records nothing, a recording failure starts no
-	 * payment, and a payment failure leaves the recorded attempt linked for
-	 * recovery.
+	 * currency, description and buyer, linked to the attempt it replaces,
+	 * and charge the original amount (see start_checkout()).
 	 *
 	 * @param object  $old_transaction The failed/expired transaction.
 	 * @param array[] $line_items      From original_line_items().
@@ -2633,7 +2488,7 @@ class EventSignupController extends WP_REST_Controller {
 	private function start_retry_payment( $old_transaction, array $line_items, $event_id, $event_date_id, $participant_id, array $metadata ) {
 		$user_id = isset( $old_transaction->user_id ) ? (int) $old_transaction->user_id : 0;
 
-		$new_transaction_id = \FairPaymentsConnector\API\TransactionAPI::create_transaction(
+		$checkout = $this->start_checkout(
 			$line_items,
 			array(
 				'currency'      => $old_transaction->currency,
@@ -2644,27 +2499,64 @@ class EventSignupController extends WP_REST_Controller {
 				'metadata'      => $metadata + array(
 					'retry_of_transaction_id' => (int) $old_transaction->id,
 				),
-			)
+			),
+			$event_id,
+			$participant_id
 		);
-
-		if ( is_wp_error( $new_transaction_id ) ) {
-			return $new_transaction_id;
+		if ( is_wp_error( $checkout ) ) {
+			return $checkout;
 		}
 
-		$recorded = EventsLifecycle::record_attempt( (int) $new_transaction_id );
+		return $this->payment_required_response( $checkout, $old_transaction->amount, $old_transaction->currency );
+	}
+
+	/**
+	 * Open checkout for a paid signup path: create the Connector
+	 * transaction, record the attempt in Fair Events, then send the buyer to
+	 * pay with a callback to the event signed for this transaction and
+	 * buyer. Each step stops on its error and returns it unchanged: a
+	 * creation failure records nothing, a recording failure starts no
+	 * payment, and a payment failure leaves the recorded attempt linked for
+	 * recovery.
+	 *
+	 * @param array[]       $line_items       Connector line-item arguments.
+	 * @param array         $transaction_args Connector transaction arguments.
+	 * @param int           $event_id         Event post the callback returns to.
+	 * @param int           $participant_id   Buyer the callback is signed for.
+	 * @param callable|null $on_unrecorded    Called when the transaction could
+	 *                                        not be created or recorded, before
+	 *                                        the error is returned, to undo the
+	 *                                        caller's request-scoped holds.
+	 * @return array|WP_Error `transaction_id` and `checkout_url`, or the failed step's error.
+	 */
+	private function start_checkout( array $line_items, array $transaction_args, $event_id, $participant_id, ?callable $on_unrecorded = null ) {
+		$transaction_id = \FairPaymentsConnector\API\TransactionAPI::create_transaction( $line_items, $transaction_args );
+		if ( is_wp_error( $transaction_id ) ) {
+			if ( $on_unrecorded ) {
+				$on_unrecorded();
+			}
+			return $transaction_id;
+		}
+
+		// After the payment history cutover Fair Events records the purchases
+		// and the attempt's links before the buyer is sent to pay.
+		$recorded = EventsLifecycle::record_attempt( (int) $transaction_id );
 		if ( is_wp_error( $recorded ) ) {
+			if ( $on_unrecorded ) {
+				$on_unrecorded();
+			}
 			return $recorded;
 		}
 
 		$payment = \FairPaymentsConnector\API\TransactionAPI::initiate_payment(
-			$new_transaction_id,
+			$transaction_id,
 			array(
 				'redirect_url' => add_query_arg(
 					array(
 						'fair_payment_callback' => 'true',
-						'fair_signup_tx'        => $new_transaction_id,
+						'fair_signup_tx'        => $transaction_id,
 						'fst_sig'               => \FairAudience\Services\TransactionAccessToken::generate(
-							(int) $new_transaction_id,
+							(int) $transaction_id,
 							(int) $participant_id
 						),
 					),
@@ -2672,20 +2564,35 @@ class EventSignupController extends WP_REST_Controller {
 				),
 			)
 		);
-
 		if ( is_wp_error( $payment ) ) {
 			return $payment;
 		}
 
+		return array(
+			'transaction_id' => (int) $transaction_id,
+			'checkout_url'   => $payment['checkout_url'],
+		);
+	}
+
+	/**
+	 * The response that sends the buyer to the checkout start_checkout()
+	 * opened.
+	 *
+	 * @param array     $checkout From start_checkout().
+	 * @param float|int $amount   Amount the attempt charges.
+	 * @param string    $currency Currency of the attempt.
+	 * @return WP_REST_Response
+	 */
+	private function payment_required_response( array $checkout, $amount, $currency ) {
 		return rest_ensure_response(
 			array(
 				'success'        => true,
 				'status'         => 'payment_required',
 				'message'        => __( 'Redirecting to payment…', 'fair-audience' ),
-				'checkout_url'   => $payment['checkout_url'],
-				'transaction_id' => (int) $new_transaction_id,
-				'amount'         => $old_transaction->amount,
-				'currency'       => $old_transaction->currency,
+				'checkout_url'   => esc_url_raw( $checkout['checkout_url'] ),
+				'transaction_id' => $checkout['transaction_id'],
+				'amount'         => $amount,
+				'currency'       => $currency,
 			)
 		);
 	}
