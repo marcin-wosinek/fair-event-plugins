@@ -6,34 +6,8 @@
 
 import { store, getContext, getElement } from '@wordpress/interactivity';
 
+import { copyText } from '../shared/clipboard.js';
 import { navigatePeriod } from '../shared/period-navigation.js';
-
-/**
- * Copy text to the clipboard via the throwaway-textarea + execCommand
- * trick, for browsers/contexts (plain HTTP, non-localhost) where the
- * modern Clipboard API isn't available.
- *
- * @param {string} text Text to copy.
- * @return {boolean} Whether the copy succeeded.
- */
-function fallbackCopy( text ) {
-	const textarea = document.createElement( 'textarea' );
-	textarea.value = text;
-	textarea.style.position = 'fixed';
-	textarea.style.opacity = '0';
-	document.body.appendChild( textarea );
-	textarea.focus();
-	textarea.select();
-
-	let success = false;
-	try {
-		success = document.execCommand( 'copy' );
-	} finally {
-		document.body.removeChild( textarea );
-	}
-
-	return success;
-}
 
 store( 'fair-events/copy-summary', {
 	state: {
@@ -56,18 +30,7 @@ store( 'fair-events/copy-summary', {
 				return;
 			}
 
-			let success = false;
-
-			if ( navigator.clipboard ) {
-				try {
-					yield navigator.clipboard.writeText( summary );
-					success = true;
-				} catch ( e ) {
-					success = fallbackCopy( summary );
-				}
-			} else {
-				success = fallbackCopy( summary );
-			}
+			const success = yield copyText( summary );
 
 			if ( ! success ) {
 				return;
