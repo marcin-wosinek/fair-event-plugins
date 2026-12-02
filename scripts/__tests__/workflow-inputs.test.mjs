@@ -23,8 +23,14 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArguments } from '../performance-runner.mjs';
+import {
+	ROOT,
+	runBlocks,
+	stepScript,
+	stepText,
+	workflowText,
+} from './fixtures/workflow-steps.mjs';
 
-const ROOT = new URL('../../', import.meta.url).pathname;
 const WORKFLOWS = [
 	'performance',
 	'publish-to-svn',
@@ -43,75 +49,6 @@ const HOSTILE = [
 	`x'; touch ${MARKER}; echo '`,
 	`x"; touch ${MARKER}; echo "`,
 ];
-
-function workflowText(name) {
-	return readFileSync(join(ROOT, `.github/workflows/${name}.yml`), 'utf8');
-}
-
-/** Returns the lines of the step whose `- name:` is exactly `stepName`. */
-function stepLines(workflow, stepName) {
-	const lines = workflowText(workflow).split('\n');
-	const start = lines.findIndex(
-		(line) => line.trim() === `- name: ${stepName}`
-	);
-	assert.notEqual(start, -1, `${workflow}: no step named "${stepName}"`);
-	const indent = lines[start].indexOf('-');
-	let end = start + 1;
-	while (end < lines.length) {
-		const line = lines[end];
-		const lineIndent = line.length - line.trimStart().length;
-		if (line.trim() !== '' && lineIndent <= indent) {
-			break;
-		}
-		end++;
-	}
-	return lines.slice(start, end);
-}
-
-/** Extracts the block-literal `run: |` scripts from lines of a workflow. */
-function runBlocks(lines) {
-	const blocks = [];
-	for (let i = 0; i < lines.length; i++) {
-		const match = lines[i].match(/^(\s*)run: \|\s*$/);
-		if (!match) {
-			continue;
-		}
-		const runIndent = match[1].length;
-		const body = [];
-		let j = i + 1;
-		for (; j < lines.length; j++) {
-			const line = lines[j];
-			const lineIndent = line.length - line.trimStart().length;
-			if (line.trim() !== '' && lineIndent <= runIndent) {
-				break;
-			}
-			body.push(line);
-		}
-		const bodyIndent = Math.min(
-			...body
-				.filter((line) => line.trim() !== '')
-				.map((line) => line.length - line.trimStart().length)
-		);
-		blocks.push(body.map((line) => line.slice(bodyIndent)).join('\n'));
-		i = j - 1;
-	}
-	return blocks;
-}
-
-function stepScript(workflow, stepName) {
-	const lines = stepLines(workflow, stepName);
-	const inline = lines.find((line) => /^\s*run: [^|]/.test(line));
-	if (inline) {
-		return inline.replace(/^\s*run: /, '');
-	}
-	const [script] = runBlocks(lines);
-	assert.ok(script, `${workflow}: step "${stepName}" has no run script`);
-	return script;
-}
-
-function stepText(workflow, stepName) {
-	return stepLines(workflow, stepName).join('\n');
-}
 
 const STUB = `#!/bin/bash
 {
@@ -383,34 +320,35 @@ test('publish: invalid or hostile inputs fail validation without echoing them', 
 	}
 });
 
-test('publish: release asset reuse passes the inputs as data', () => {
-	for (const exit of ['0', '1']) {
+test('publish: the release lookup passes the inputs as data', () => {
+	for (const value of ['fair-events', HOSTILE[0], HOSTILE[5]]) {
 		const run = runStep(
 			'publish-to-svn',
-			'Try to reuse pre-built release artifact',
-			{ PLUGIN: 'fair-events', VERSION: '1.2.3', STUB_EXIT: exit },
-			{ stubs: ['gh'] }
+			'Look up pre-built release archive',
+			{ PLUGIN: value, VERSION: value },
+			{ stubs: ['node'] }
 		);
 		assert.equal(run.status, 0, run.stderr);
+		assert.equal(run.pwned, false, value);
 		assert.deepEqual(run.calls, [
 			[
-				'gh',
-				'release',
-				'download',
-				'build-1.2.3',
+				'node',
+				'tools/scripts/release-asset.mjs',
 				'--repo',
 				'example/repo',
-				'--pattern',
-				'fair-events.1.2.3.zip',
+				'--plugin',
+				value,
+				'--version',
+				value,
 				'--dir',
-				'dist',
+				'release/dist',
 			],
 		]);
-		assert.equal(
-			outputsOf(run.outputs).reuse,
-			exit === '0' ? 'true' : 'false'
-		);
 	}
+	assert.match(
+		stepText('publish-to-svn', 'Look up pre-built release archive'),
+		/id: asset\n\s+env:\n\s+GH_TOKEN: \$\{\{ github\.token \}\}/
+	);
 });
 
 test('publish: later steps quote every input even past validation', () => {
@@ -425,12 +363,14 @@ test('publish: later steps quote every input even past validation', () => {
 			'Create SVN tag from dist archive',
 			[
 				'node',
-				'scripts/svn-tag.cjs',
+				'tools/scripts/svn-tag.cjs',
 				value,
 				'--version',
 				value,
 				'--mode',
 				value,
+				'--root',
+				'release',
 			],
 		],
 		['Refresh trunk and assets', ['npm', 'run', 'svn:copy', '-w', value]],
@@ -472,11 +412,119 @@ test('publish: later steps quote every input even past validation', () => {
 
 test('publish: the SVN tag step passes an explicit mode for each branch', () => {
 	const text = stepText('publish-to-svn', 'Create SVN tag from dist archive');
-	assert.match(
-		text,
-		/SVN_TAG_MODE: \$\{\{ steps\.reuse\.outputs\.reuse == 'true' && 'reuse' \|\| 'rebuild' \}\}/
-	);
+	assert.match(text, /SVN_TAG_MODE: \$\{\{ steps\.asset\.outputs\.mode \}\}/);
 	assert.doesNotMatch(text, /SVN_TAG_REUSE_ZIP/);
+});
+
+/** `[name, if-condition or null, uses or null]` for every publish step. */
+function publishSteps() {
+	const text = workflowText('publish-to-svn');
+	return [...text.matchAll(/^ {12}- name: (.+)$/gm)].map(([, name]) => {
+		const step = stepText('publish-to-svn', name);
+		const condition = step.match(/^\s+if: \$\{\{ (.+) \}\}$/m);
+		const uses = step.match(/^\s+uses: (\S+)/m);
+		return [name, condition && condition[1], uses && uses[1]];
+	});
+}
+
+const REBUILD = "steps.asset.outputs.mode == 'rebuild'";
+const REUSE = "steps.asset.outputs.mode == 'reuse'";
+
+test('publish: the release lookup runs before any build dependency installs', () => {
+	const steps = publishSteps();
+	const names = steps.map(([name]) => name);
+	const lookup = names.indexOf('Look up pre-built release archive');
+	assert.ok(lookup > 0);
+	for (const name of [
+		'Install npm dependencies',
+		'Setup PHP',
+		'Install production PHP dependencies in all plugins',
+		'Install WP-CLI',
+		'Install WP-CLI dist-archive command',
+		'Build plugin assets',
+	]) {
+		assert.ok(names.indexOf(name) > lookup, name);
+		assert.equal(
+			steps.find(([step]) => step === name)[1],
+			REBUILD,
+			`${name} runs only when rebuilding`
+		);
+	}
+	assert.equal(
+		steps.find(([step]) => step === 'Refresh trunk and assets')[1],
+		REBUILD
+	);
+	assert.equal(steps.find(([step]) => step === 'Refresh assets')[1], REUSE);
+	// Every other conditional step is one of the two dry-run gates.
+	for (const [name, condition] of steps) {
+		if (condition) {
+			assert.match(
+				condition,
+				/^(steps\.asset\.outputs\.mode == '(reuse|rebuild)'|inputs\.dry_run == (true|false))$/,
+				name
+			);
+		}
+	}
+});
+
+test('publish: npm installs never run dependency lifecycle scripts', () => {
+	const text = workflowText('publish-to-svn');
+	const scripts = [
+		...runBlocks(text.split('\n')),
+		...text
+			.split('\n')
+			.filter((line) => /^\s*run: [^|]/.test(line))
+			.map((line) => line.replace(/^\s*run: /, '')),
+	];
+	const installs = scripts
+		.flatMap((script) => script.split('\n'))
+		.filter((line) => /\bnpm\s+(ci|install|i|add)\b/.test(line));
+	assert.deepEqual(installs, ['npm ci --ignore-scripts --prefer-offline']);
+	assert.equal(
+		stepScript('publish-to-svn', 'Build plugin assets'),
+		'npm run build -w "$PLUGIN"'
+	);
+});
+
+test('publish: the tag source and the tooling come from separate checkouts', () => {
+	const tag = stepText(
+		'publish-to-svn',
+		'Checkout tag ${{ inputs.plugin }}@${{ inputs.version }}'
+	);
+	assert.match(
+		tag,
+		/ref: \$\{\{ inputs\.plugin \}\}@\$\{\{ inputs\.version \}\}/
+	);
+	assert.match(tag, /path: release\n/);
+	const tools = stepText('publish-to-svn', 'Checkout release tooling');
+	assert.doesNotMatch(tools, /ref:/, 'the tooling is the workflow revision');
+	assert.match(tools, /path: tools\n/);
+	for (const step of [tag, tools]) {
+		assert.match(step, /persist-credentials: false/);
+	}
+	// Scripts load from tools/; npm and SVN steps run in the tagged checkout.
+	const text = workflowText('publish-to-svn');
+	assert.doesNotMatch(text, /node scripts\//);
+	for (const name of [
+		'Install npm dependencies',
+		'Install production PHP dependencies in all plugins',
+		'Build plugin assets',
+		'Checkout WordPress.org SVN repo',
+		'Refresh trunk and assets',
+	]) {
+		assert.match(
+			stepText('publish-to-svn', name),
+			/working-directory: release\n/,
+			name
+		);
+	}
+	for (const name of ['Stage SVN changes', 'Commit to WordPress.org SVN']) {
+		assert.match(
+			stepText('publish-to-svn', name),
+			/working-directory: release\/\$\{\{ inputs\.plugin \}\}\/svn\n/,
+			name
+		);
+	}
 });
 
 test('publish: dry run stays the default and gates the SVN commit', () => {

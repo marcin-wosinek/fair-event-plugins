@@ -92,10 +92,23 @@ test('parseArgs: one argument keeps the package-version and mode defaults', () =
 		plugin: 'fair-events',
 		version: null,
 		mode: null,
+		root: null,
 	});
 	assert.deepEqual(
-		parseArgs(['fair-events', '--version', '1.2.3', '--mode=reuse']),
-		{ plugin: 'fair-events', version: '1.2.3', mode: 'reuse' }
+		parseArgs([
+			'fair-events',
+			'--version',
+			'1.2.3',
+			'--mode=reuse',
+			'--root',
+			'release',
+		]),
+		{
+			plugin: 'fair-events',
+			version: '1.2.3',
+			mode: 'reuse',
+			root: 'release',
+		}
 	);
 	for (const argv of [
 		[],
@@ -104,6 +117,8 @@ test('parseArgs: one argument keeps the package-version and mode defaults', () =
 		['fair-events', '--force'],
 		['fair-events', 'extra'],
 		['fair-events', '--mode', 'reuse', '--mode', 'rebuild'],
+		['fair-events', '--root'],
+		['fair-events', '--root', 'a', '--root=b'],
 	]) {
 		assert.throws(() => parseArgs(argv), JSON.stringify(argv));
 	}
@@ -136,6 +151,7 @@ test('CLI: invalid input fails before any change, without echoing it', () => {
 			[['fair-events', '--version', 'v1.2.3'], /MAJOR/],
 			[['fair-events', '--version', '0.0.0'], /Version mismatch/],
 			[['fair-events', '--bogus'], /Unknown option/],
+			[['fair-events', '--root', 'missing'], /Root directory not found/],
 		];
 		for (const [args, pattern] of cases) {
 			const result = spawnSync(process.execPath, [SCRIPT, ...args], {

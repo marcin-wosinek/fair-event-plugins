@@ -16,7 +16,7 @@ const path = require('path');
  * For plugins that supply blocks, also verifies the ZIP ships complete,
  * release-matched block documentation (block-docs/index.json and every
  * guide, example, and block.json it references, recording the version in
- * the shipped plugin header; see scripts/block-docs.mjs and #1682).
+ * the shipped plugin header; see scripts/block-docs-archive.mjs and #1682).
  *
  * For the plugins in DEV_ARTIFACT_PLUGINS, also rejects development test
  * artifacts — test suites, PHPUnit configuration, and test-result caches —
@@ -25,10 +25,16 @@ const path = require('path');
  * Usage:
  *   node scripts/verify-dist-archive.cjs <plugin> <zipPath>   # targeted
  *   node scripts/verify-dist-archive.cjs                      # every dist/*.zip
+ *
+ * `--root <dir>` points either form at another checkout of the repository,
+ * whose plugin source (and `dist/`) is checked instead of this script's own.
+ * The publish workflow uses it to check a tagged release with the workflow
+ * revision's verifier (#2505).
  */
 
 const rootDir = path.join(__dirname, '..');
-const distDir = path.join(rootDir, 'dist');
+const USAGE =
+	'Usage: node scripts/verify-dist-archive.cjs [<plugin> <zipPath>] [--root <dir>]';
 
 const DEV_ARTIFACT_PLUGINS = [
 	'fair-events-experimental',
@@ -131,7 +137,7 @@ function verifyComposer(pluginName, zipPath, entries, root = rootDir) {
  * @param {string}   pluginName
  * @param {string}   zipPath
  * @param {string[]} entries    Every file path in the archive.
- * @param {object}   blockDocs  The scripts/block-docs.mjs module.
+ * @param {object}   blockDocs  The scripts/block-docs-archive.mjs module.
  * @param {string}   root       Repository root holding the plugin source.
  * @returns {string[]} error messages.
  */
@@ -160,7 +166,7 @@ function verifyBlockDocs(pluginName, zipPath, entries, blockDocs, root) {
 /**
  * @param {string} pluginName
  * @param {string} zipPath
- * @param {object} blockDocs The scripts/block-docs.mjs module.
+ * @param {object} blockDocs The scripts/block-docs-archive.mjs module.
  * @param {string} root      Repository root holding the plugin source.
  * @returns {string[]} error messages.
  */
@@ -196,14 +202,12 @@ function verify(pluginName, zipPath, blockDocs, root = rootDir) {
  * itself can contain dots and dashes (e.g. git-describe output), so a
  * naive split on the first "." isn't reliable.
  */
-function inferPlugin(zipFileName) {
+function inferPlugin(zipFileName, root = rootDir) {
 	const candidates = fs
-		.readdirSync(rootDir, { withFileTypes: true })
+		.readdirSync(root, { withFileTypes: true })
 		.filter((entry) => entry.isDirectory())
 		.map((entry) => entry.name)
-		.filter((name) =>
-			fs.existsSync(path.join(rootDir, name, 'package.json'))
-		)
+		.filter((name) => fs.existsSync(path.join(root, name, 'package.json')))
 		// Longest first, so "fair-events-experimental.1.0.0.zip" is not
 		// claimed by "fair-events".
 		.sort((a, b) => b.length - a.length);
@@ -213,20 +217,56 @@ function inferPlugin(zipFileName) {
 	);
 }
 
+/**
+ * @param {string[]} argv Arguments after the script path.
+ * @return {{plugin: ?string, zipPath: ?string, root: string}|null} null when
+ *         the arguments are invalid.
+ */
+function parseArgs(argv) {
+	const positional = [];
+	let root = null;
+	for (let i = 0; i < argv.length; i++) {
+		const match = argv[i].match(/^--root(?:=(.*))?$/s);
+		if (match) {
+			const value = match[1] === undefined ? argv[++i] : match[1];
+			if (!value || root !== null) {
+				return null;
+			}
+			root = value;
+		} else if (argv[i].startsWith('-')) {
+			return null;
+		} else {
+			positional.push(argv[i]);
+		}
+	}
+	if (positional.length === 1 || positional.length > 2) {
+		return null;
+	}
+	return {
+		plugin: positional[0] || null,
+		zipPath: positional[1] || null,
+		root: root === null ? rootDir : path.resolve(root),
+	};
+}
+
 async function main() {
-	const blockDocs = await import('./block-docs.mjs');
-	const [pluginArg, zipArg] = process.argv.slice(2);
+	const blockDocs = await import('./block-docs-archive.mjs');
+	const args = parseArgs(process.argv.slice(2));
+	if (!args) {
+		console.error(USAGE);
+		process.exit(1);
+	}
+	const { plugin: pluginArg, zipPath: zipArg, root } = args;
+	if (!fs.existsSync(path.join(root, 'package.json'))) {
+		console.error(`Error: no repository checkout at ${root}`);
+		process.exit(1);
+	}
+	const distDir = path.join(root, 'dist');
 
 	const errors = [];
 
 	if (pluginArg) {
-		if (!zipArg) {
-			console.error(
-				'Usage: node scripts/verify-dist-archive.cjs <plugin> <zipPath>'
-			);
-			process.exit(1);
-		}
-		errors.push(...verify(pluginArg, zipArg, blockDocs));
+		errors.push(...verify(pluginArg, zipArg, blockDocs, root));
 	} else {
 		if (!fs.existsSync(distDir)) {
 			console.error(`Error: dist directory not found: ${distDir}`);
@@ -242,7 +282,7 @@ async function main() {
 		}
 
 		for (const zipFile of zipFiles) {
-			const pluginName = inferPlugin(zipFile);
+			const pluginName = inferPlugin(zipFile, root);
 			if (!pluginName) {
 				errors.push(
 					`${zipFile}: could not infer plugin name from filename`
@@ -250,7 +290,12 @@ async function main() {
 				continue;
 			}
 			errors.push(
-				...verify(pluginName, path.join(distDir, zipFile), blockDocs)
+				...verify(
+					pluginName,
+					path.join(distDir, zipFile),
+					blockDocs,
+					root
+				)
 			);
 		}
 	}
@@ -266,7 +311,7 @@ async function main() {
 	console.log('\n✓ Dist archive verification passed.');
 }
 
-module.exports = { verify };
+module.exports = { parseArgs, verify };
 
 if (require.main === module) {
 	main().catch((error) => {

@@ -53,47 +53,55 @@ jobs:
                       exit 1
                   fi
 
+            # The release source and its lockfiles come from the tag. The
+            # preparation and archive-check tools come from this workflow's
+            # revision, so older tags get the current hardening (#2505).
             - name: Checkout tag ${{ inputs.plugin }}@${{ inputs.version }}
               uses: actions/checkout@v7
               with:
                   ref: ${{ inputs.plugin }}@${{ inputs.version }}
+                  path: release
                   fetch-depth: 1
+                  persist-credentials: false
+
+            - name: Checkout release tooling
+              uses: actions/checkout@v7
+              with:
+                  path: tools
+                  fetch-depth: 1
+                  persist-credentials: false
+                  sparse-checkout: scripts
 
             - name: Setup Node.js
               uses: actions/setup-node@v7
               with:
                   node-version: '24'
 
+            # Runs before any build dependency is installed. Prefers the ZIP
+            # CI already built, stamped and tested (the `build-<version>`
+            # release asset, #729) and only rebuilds when the release or the
+            # asset is confirmed absent. Any other failure (authentication,
+            # rate limit, network, malformed response, failed download)
+            # stops the workflow (#2505).
+            - name: Look up pre-built release archive
+              id: asset
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: node tools/scripts/release-asset.mjs --repo "$GITHUB_REPOSITORY" --plugin "$PLUGIN" --version "$VERSION" --dir release/dist
+
             - name: Install Subversion
               run: sudo apt-get update && sudo apt-get install -y subversion
 
+            # Dependency lifecycle scripts stay disabled; the build below runs
+            # explicitly. No locked package needs its install script for the
+            # build (DEPLOYMENT.md).
             - name: Install npm dependencies
-              run: npm ci --prefer-offline
-
-            # Prefer the ZIP CI already built, stamped and tested (the
-            # `build-<version>` release asset) over rebuilding from the source
-            # tag. Ships exactly what CI tested and sidesteps the stale source
-            # header bug (#728). Falls back to a source rebuild when no matching
-            # release asset exists. See #729.
-            - name: Try to reuse pre-built release artifact
-              id: reuse
-              env:
-                  GH_TOKEN: ${{ github.token }}
-              run: |
-                  mkdir -p dist
-                  if gh release download "build-$VERSION" \
-                      --repo "$GITHUB_REPOSITORY" \
-                      --pattern "$PLUGIN.$VERSION.zip" \
-                      --dir dist; then
-                      echo "reuse=true" >> "$GITHUB_OUTPUT"
-                      echo "::notice::Reusing $PLUGIN.$VERSION.zip from release build-$VERSION."
-                  else
-                      echo "reuse=false" >> "$GITHUB_OUTPUT"
-                      echo "::notice::No matching release asset; rebuilding $PLUGIN $VERSION from source."
-                  fi
+              if: ${{ steps.asset.outputs.mode == 'rebuild' }}
+              working-directory: release
+              run: npm ci --ignore-scripts --prefer-offline
 
             - name: Setup PHP
-              if: ${{ steps.reuse.outputs.reuse != 'true' }}
+              if: ${{ steps.asset.outputs.mode == 'rebuild' }}
               uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
               with:
                   php-version: '8.5'
@@ -101,11 +109,12 @@ jobs:
                   coverage: none
 
             - name: Install production PHP dependencies in all plugins
-              if: ${{ steps.reuse.outputs.reuse != 'true' }}
+              if: ${{ steps.asset.outputs.mode == 'rebuild' }}
+              working-directory: release
               run: npm run composer:install:prod
 
             - name: Install WP-CLI
-              if: ${{ steps.reuse.outputs.reuse != 'true' }}
+              if: ${{ steps.asset.outputs.mode == 'rebuild' }}
               run: |
                   curl --fail --location --show-error \
                       --retry 5 --retry-all-errors --retry-delay 3 \
@@ -118,7 +127,7 @@ jobs:
                   wp --info
 
             - name: Install WP-CLI dist-archive command
-              if: ${{ steps.reuse.outputs.reuse != 'true' }}
+              if: ${{ steps.asset.outputs.mode == 'rebuild' }}
               env:
                   COMPOSER_HOME: ${{ runner.temp }}/wp-cli-composer
               run: |
@@ -132,46 +141,50 @@ jobs:
                   fi
                   wp dist-archive --help
 
+            # `npm run` also runs the workspace's `prebuild` cleanup.
             - name: Build plugin assets
-              if: ${{ steps.reuse.outputs.reuse != 'true' }}
+              if: ${{ steps.asset.outputs.mode == 'rebuild' }}
+              working-directory: release
               run: npm run build -w "$PLUGIN"
 
             - name: Checkout WordPress.org SVN repo
+              working-directory: release
               run: npm run svn:checkout -w "$PLUGIN"
 
-            # Passes the plugin, dispatch version and mode explicitly. The
-            # command rejects a version that differs from the checked-out
-            # package.json before changing anything (#2503).
+            # Passes the plugin, dispatch version, selected mode and release
+            # checkout explicitly. The command rejects a version that differs
+            # from the tagged package.json before changing anything (#2503).
             - name: Create SVN tag from dist archive
               env:
                   COMPOSER_HOME: ${{ runner.temp }}/wp-cli-composer
-                  SVN_TAG_MODE: ${{ steps.reuse.outputs.reuse == 'true' && 'reuse' || 'rebuild' }}
-              run: node scripts/svn-tag.cjs "$PLUGIN" --version "$VERSION" --mode "$SVN_TAG_MODE"
+                  SVN_TAG_MODE: ${{ steps.asset.outputs.mode }}
+              run: node tools/scripts/svn-tag.cjs "$PLUGIN" --version "$VERSION" --mode "$SVN_TAG_MODE" --root release
 
             # Guards both the reuse and rebuild branches against shipping a
             # ZIP whose entry point requires a file the archive doesn't
             # contain (e.g. a missing vendor/ from a swallowed composer
             # failure). See #1434.
             - name: Verify dist archive includes composer dependencies and block docs
-              run: node scripts/verify-dist-archive.cjs "$PLUGIN" "dist/$PLUGIN.$VERSION.zip"
+              run: node tools/scripts/verify-dist-archive.cjs "$PLUGIN" "release/dist/$PLUGIN.$VERSION.zip" --root release
 
             # Rebuild path: refresh trunk + assets from source. Reuse path: trunk
             # is already populated from the extracted build by svn:tag, so only
             # the wordpress.org assets (banners/screenshots) need copying.
             - name: Refresh trunk and assets
-              if: ${{ steps.reuse.outputs.reuse != 'true' }}
+              if: ${{ steps.asset.outputs.mode == 'rebuild' }}
+              working-directory: release
               run: npm run svn:copy -w "$PLUGIN"
 
             - name: Refresh assets
-              if: ${{ steps.reuse.outputs.reuse == 'true' }}
-              working-directory: ${{ inputs.plugin }}
+              if: ${{ steps.asset.outputs.mode == 'reuse' }}
+              working-directory: release/${{ inputs.plugin }}
               run: |
                   if [ -d assets ]; then
                       cp assets/* svn/assets/
                   fi
 
             - name: Stage SVN changes
-              working-directory: ${{ inputs.plugin }}/svn
+              working-directory: release/${{ inputs.plugin }}/svn
               run: |
                   svn add --force trunk assets "tags/$VERSION"
                   echo "=== svn status ==="
@@ -179,7 +192,7 @@ jobs:
 
             - name: Commit to WordPress.org SVN
               if: ${{ inputs.dry_run == false }}
-              working-directory: ${{ inputs.plugin }}/svn
+              working-directory: release/${{ inputs.plugin }}/svn
               env:
                   SVN_USER: ${{ secrets.WPORG_SVN_USERNAME }}
                   SVN_PASS: ${{ secrets.WPORG_SVN_PASSWORD }}

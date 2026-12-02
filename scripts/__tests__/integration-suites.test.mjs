@@ -48,6 +48,7 @@ const SCENARIOS = [
 		scripts/integration-build.mjs
 		scripts/integration-suites.mjs
 		scripts/block-docs.mjs
+		scripts/block-docs-archive.mjs
 		scripts/php-diagnostics.mjs
 		scripts/shard-assignment.mjs
 		scripts/shard-timings.mjs

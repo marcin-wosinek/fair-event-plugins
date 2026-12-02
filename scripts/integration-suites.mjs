@@ -58,6 +58,7 @@ const SHARED = [
 	'scripts/php-diagnostics.mjs',
 	'scripts/__tests__/php-diagnostics.test.mjs',
 	'scripts/block-docs.mjs',
+	'scripts/block-docs-archive.mjs',
 	'scripts/__tests__/block-docs.test.mjs',
 	'scripts/shard-assignment.mjs',
 	'scripts/shard-timings.mjs',

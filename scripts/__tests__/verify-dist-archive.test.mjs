@@ -133,3 +133,64 @@ test('rejects a shared-library consumer without the selection bootstrap', () => 
 		/fair-platform\/vendor\/fair-events\/shared\/bootstrap\.php/
 	);
 });
+
+test('--root checks the plugin source of another checkout', () => {
+	const root = mkdtempSync(join(tmpdir(), 'verify-dist-archive-root-'));
+	const { dir, zipPath } = makeZip('fair-example', ['fair-example.php']);
+	try {
+		writeFileSync(
+			join(root, 'package.json'),
+			JSON.stringify({ workspaces: ['fair-example'] })
+		);
+		mkdirSync(join(root, 'fair-example'));
+		writeFileSync(join(root, 'fair-example', 'composer.json'), '{}');
+
+		// This repository has no fair-example/composer.json to require it.
+		const own = spawnSync(
+			process.execPath,
+			[SCRIPT, 'fair-example', zipPath],
+			{ encoding: 'utf8' }
+		);
+		assert.equal(own.status, 0, own.stderr);
+
+		for (const args of [['--root', root], [`--root=${root}`]]) {
+			const other = spawnSync(
+				process.execPath,
+				[SCRIPT, 'fair-example', zipPath, ...args],
+				{ encoding: 'utf8' }
+			);
+			assert.equal(other.status, 1);
+			assert.match(
+				other.stderr,
+				/missing fair-example\/vendor\/autoload\.php/
+			);
+		}
+
+		const missing = spawnSync(
+			process.execPath,
+			[SCRIPT, 'fair-example', zipPath, '--root', join(root, 'none')],
+			{ encoding: 'utf8' }
+		);
+		assert.equal(missing.status, 1);
+		assert.match(missing.stderr, /no repository checkout/);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test('invalid arguments print the usage', () => {
+	for (const args of [
+		['fair-example'],
+		['a', 'b', 'c'],
+		['a', 'b', '--root'],
+		['a', 'b', '--root', 'x', '--root', 'y'],
+		['a', 'b', '--bogus'],
+	]) {
+		const result = spawnSync(process.execPath, [SCRIPT, ...args], {
+			encoding: 'utf8',
+		});
+		assert.equal(result.status, 1, JSON.stringify(args));
+		assert.match(result.stderr, /^Usage: /m, JSON.stringify(args));
+	}
+});
