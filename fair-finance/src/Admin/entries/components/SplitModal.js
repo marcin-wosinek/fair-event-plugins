@@ -1,7 +1,7 @@
 /**
  * WordPress dependencies
  */
-import { useState, useEffect } from '@wordpress/element';
+import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
 import apiFetch from '@wordpress/api-fetch';
@@ -21,44 +21,19 @@ import {
  */
 import { bankOriginLabel } from './bankOrigin.js';
 import TagField from './TagField.js';
+import useEventLinkLookup from './useEventLinkLookup.js';
 
-const isUrl = ( text ) => /^https?:\/\//i.test( text.trim() );
-
-const SplitEventUrlField = ( { value, eventDateId, onChange } ) => {
-	const [ searchTerm, setSearchTerm ] = useState( '' );
-	const [ searchResults, setSearchResults ] = useState( [] );
-	const [ isSearching, setIsSearching ] = useState( false );
-
-	useEffect( () => {
-		if ( searchTerm.length < 2 || isUrl( searchTerm ) ) {
-			setSearchResults( [] );
-			return;
-		}
-
-		const timeout = setTimeout( async () => {
-			setIsSearching( true );
-			try {
-				const params = new URLSearchParams();
-				params.append( 'search', searchTerm );
-				params.append( 'per_page', 10 );
-				params.append( 'include_sources', true );
-				const data = await apiFetch( {
-					path: `/fair-events/v1/event-dates?${ params.toString() }`,
-				} );
-				setSearchResults(
-					( Array.isArray( data ) ? data : [] ).filter(
-						( ed ) => ed.display_url
-					)
-				);
-			} catch {
-				setSearchResults( [] );
-			} finally {
-				setIsSearching( false );
-			}
-		}, 300 );
-
-		return () => clearTimeout( timeout );
-	}, [ searchTerm ] );
+const SplitEventUrlField = ( { value, onChange } ) => {
+	const {
+		searchTerm,
+		setSearchTerm,
+		results,
+		isSearching,
+		hasTypedUrl,
+		applyTypedUrl,
+		clear,
+		getResultProps,
+	} = useEventLinkLookup( onChange );
 
 	if ( value ) {
 		return (
@@ -76,7 +51,7 @@ const SplitEventUrlField = ( { value, eventDateId, onChange } ) => {
 					variant="tertiary"
 					size="small"
 					isDestructive
-					onClick={ () => onChange( '', null ) }
+					onClick={ clear }
 				>
 					{ __( 'Clear', 'fair-finance' ) }
 				</Button>
@@ -95,21 +70,18 @@ const SplitEventUrlField = ( { value, eventDateId, onChange } ) => {
 				) }
 				autoComplete="off"
 			/>
-			{ isUrl( searchTerm ) && (
+			{ hasTypedUrl && (
 				<Button
 					variant="primary"
 					size="compact"
 					style={ { marginBottom: '4px' } }
-					onClick={ () => {
-						onChange( searchTerm.trim(), null );
-						setSearchTerm( '' );
-					} }
+					onClick={ applyTypedUrl }
 				>
 					{ __( 'Use this URL', 'fair-finance' ) }
 				</Button>
 			) }
 			{ isSearching && <Spinner /> }
-			{ searchResults.length > 0 && (
+			{ results.length > 0 && (
 				<div
 					style={ {
 						border: '1px solid #ddd',
@@ -118,7 +90,7 @@ const SplitEventUrlField = ( { value, eventDateId, onChange } ) => {
 						overflowY: 'auto',
 					} }
 				>
-					{ searchResults.map( ( event ) => (
+					{ results.map( ( event ) => (
 						<div
 							key={ event.id }
 							style={ {
@@ -127,32 +99,7 @@ const SplitEventUrlField = ( { value, eventDateId, onChange } ) => {
 								borderBottom: '1px solid #eee',
 								fontSize: '13px',
 							} }
-							onClick={ () => {
-								const isExternalSource = String(
-									event.id
-								).startsWith( 'source_' );
-								onChange(
-									event.display_url,
-									isExternalSource ? null : event.id
-								);
-								setSearchTerm( '' );
-								setSearchResults( [] );
-							} }
-							onKeyDown={ ( e ) => {
-								if ( e.key === 'Enter' ) {
-									const isExternalSource = String(
-										event.id
-									).startsWith( 'source_' );
-									onChange(
-										event.display_url,
-										isExternalSource ? null : event.id
-									);
-									setSearchTerm( '' );
-									setSearchResults( [] );
-								}
-							} }
-							role="button"
-							tabIndex={ 0 }
+							{ ...getResultProps( event ) }
 						>
 							<strong>{ decodeEntityText( event.title ) }</strong>
 							<span
@@ -466,7 +413,6 @@ const SplitModal = ( {
 									</div>
 									<SplitEventUrlField
 										value={ allocation.event_url }
-										eventDateId={ allocation.event_date_id }
 										onChange={ ( url, dateId ) => {
 											setAllocations( ( prev ) => {
 												const updated = [ ...prev ];

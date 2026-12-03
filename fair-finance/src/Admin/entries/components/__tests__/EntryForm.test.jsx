@@ -3,9 +3,27 @@
  */
 import '@testing-library/jest-dom';
 import { Profiler } from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+	act,
+	render,
+	screen,
+	fireEvent,
+	waitFor,
+} from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import EntryForm from '../EntryForm.js';
+import {
+	SEARCH_PLACEHOLDER,
+	LOCAL_RESULT,
+	EXTERNAL_RESULT,
+	RESULT_WITHOUT_URL,
+	deferred,
+	isLookup,
+	lookupCalls,
+	respondWithResults,
+	savedData,
+	searchIn,
+} from './helpers/eventLinkLookup.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -255,6 +273,176 @@ describe( 'EntryForm', () => {
 			event_date_id: null,
 			amount: 125.5,
 			budget_id: 1,
+		} );
+	} );
+
+	describe( 'event links', () => {
+		const search = ( term ) =>
+			searchIn( screen.getByPlaceholderText( SEARCH_PLACEHOLDER ), term );
+
+		const save = async ( onSave ) => {
+			await act( async () => {
+				fireEvent.click(
+					screen.getByRole( 'button', { name: 'Update Entry' } )
+				);
+			} );
+			expect( onSave ).toHaveBeenCalled();
+		};
+
+		beforeEach( () => {
+			jest.useFakeTimers();
+		} );
+
+		afterEach( () => {
+			jest.useRealTimers();
+		} );
+
+		it( 'links a local event date picked with a click', async () => {
+			respondWithResults( [
+				LOCAL_RESULT,
+				EXTERNAL_RESULT,
+				RESULT_WITHOUT_URL,
+			] );
+			const onSave = jest.fn();
+			renderForm( { entry: OTHER_ENTRY, onSave } );
+
+			await search( 'Work' );
+
+			const [ [ lookup ] ] = lookupCalls();
+			expect( lookup.path ).toBe(
+				'/fair-events/v1/event-dates?search=Work&per_page=10&include_sources=true'
+			);
+			// Decoded once; results without a link target are left out.
+			expect(
+				screen.getByRole( 'button', { name: /Workshop & Jam/ } )
+			).toBeInTheDocument();
+			expect( screen.queryByText( 'Workshop draft' ) ).toBeNull();
+
+			fireEvent.click(
+				screen.getByRole( 'button', { name: /Workshop & Jam/ } )
+			);
+
+			expect(
+				screen.getByRole( 'link', { name: LOCAL_RESULT.display_url } )
+			).toHaveAttribute( 'href', LOCAL_RESULT.display_url );
+
+			await save( onSave );
+			expect( savedData() ).toMatchObject( {
+				event_url: LOCAL_RESULT.display_url,
+				event_date_id: 31,
+			} );
+		} );
+
+		it( 'replaces a saved local link with an external result picked with Enter', async () => {
+			respondWithResults( [ LOCAL_RESULT, EXTERNAL_RESULT ] );
+			const onSave = jest.fn();
+			renderForm( { onSave } );
+
+			fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
+			// Clearing a saved link returns the field to search.
+			await search( 'park' );
+			fireEvent.keyDown(
+				screen.getByRole( 'button', { name: /Workshop in the park/ } ),
+				{ key: 'Enter' }
+			);
+
+			expect(
+				screen.getByRole( 'link', {
+					name: EXTERNAL_RESULT.display_url,
+				} )
+			).toBeInTheDocument();
+
+			await save( onSave );
+			expect( savedData() ).toMatchObject( {
+				event_url: EXTERNAL_RESULT.display_url,
+				event_date_id: null,
+			} );
+		} );
+
+		it( 'replaces a saved link with a pasted URL without searching', async () => {
+			respondWithResults( [ LOCAL_RESULT ] );
+			const onSave = jest.fn();
+			renderForm( { onSave } );
+
+			fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
+			await search( '  https://example.org/meetup ' );
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Use this URL' } )
+			);
+
+			expect( lookupCalls() ).toHaveLength( 0 );
+			await save( onSave );
+			expect( savedData() ).toMatchObject( {
+				event_url: 'https://example.org/meetup',
+				event_date_id: null,
+			} );
+		} );
+
+		it( 'clears a link picked in this session', async () => {
+			respondWithResults( [ LOCAL_RESULT ] );
+			const onSave = jest.fn();
+			renderForm( { entry: OTHER_ENTRY, onSave } );
+
+			await search( 'Work' );
+			fireEvent.click(
+				screen.getByRole( 'button', { name: /Workshop & Jam/ } )
+			);
+			fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
+
+			expect(
+				screen.getByPlaceholderText( SEARCH_PLACEHOLDER )
+			).toHaveValue( '' );
+			await save( onSave );
+			expect( savedData() ).toMatchObject( {
+				event_url: null,
+				event_date_id: null,
+			} );
+		} );
+
+		it( 'ignores responses to superseded searches', async () => {
+			const older = deferred();
+			const newer = deferred();
+			const pending = [ older, newer ];
+			apiFetch.mockImplementation( ( options ) =>
+				isLookup( options )
+					? pending.shift().promise
+					: Promise.resolve( {} )
+			);
+			const onSave = jest.fn();
+			renderForm( { entry: OTHER_ENTRY, onSave } );
+
+			await search( 'Wo' );
+			await search( 'Workshop in' );
+			expect( lookupCalls() ).toHaveLength( 2 );
+
+			await act( async () => {
+				newer.resolve( [ EXTERNAL_RESULT ] );
+			} );
+			await act( async () => {
+				older.resolve( [ LOCAL_RESULT ] );
+			} );
+
+			expect( screen.queryByText( 'Workshop & Jam' ) ).toBeNull();
+			expect(
+				screen.getByRole( 'button', { name: /Workshop in the park/ } )
+			).toBeInTheDocument();
+
+			// A response arriving after a selection does not bring the
+			// results back once the link is cleared.
+			const late = deferred();
+			pending.push( late );
+			await search( 'Workshop' );
+			fireEvent.click(
+				screen.getByRole( 'button', { name: /Workshop in the park/ } )
+			);
+			fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
+			await act( async () => {
+				late.resolve( [ LOCAL_RESULT ] );
+			} );
+
+			expect(
+				screen.queryByRole( 'button', { name: /Workshop/ } )
+			).toBeNull();
 		} );
 	} );
 

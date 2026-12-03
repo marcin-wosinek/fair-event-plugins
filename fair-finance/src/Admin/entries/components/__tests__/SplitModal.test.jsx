@@ -6,6 +6,16 @@ import { Profiler } from 'react';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import SplitModal from '../SplitModal.js';
+import {
+	SEARCH_PLACEHOLDER,
+	LOCAL_RESULT,
+	EXTERNAL_RESULT,
+	lookupCalls,
+	respondWithResults,
+	savedData,
+	searchIn,
+	resultButton,
+} from './helpers/eventLinkLookup.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -307,6 +317,144 @@ describe( 'SplitModal', () => {
 
 			expect( sentTags( 1 ) ).toEqual( [ 'venue', 'travel' ] );
 			expect( onSplit ).toHaveBeenCalled();
+		} );
+	} );
+
+	describe( 'allocation event links', () => {
+		const searchInputs = () =>
+			screen.queryAllByPlaceholderText( SEARCH_PLACEHOLDER );
+		const sentLinks = () =>
+			savedData().allocations.map( ( a ) => [
+				a.event_url,
+				a.event_date_id,
+			] );
+		const submit = ( name ) =>
+			act( async () => {
+				fireEvent.click( screen.getByRole( 'button', { name } ) );
+			} );
+
+		const renderLinked = ( entry ) =>
+			render(
+				<SplitModal
+					entry={ entry }
+					budgets={ BUDGETS }
+					eventsEnabled
+					onSplit={ jest.fn() }
+					onCancel={ jest.fn() }
+					onUnsplit={ jest.fn() }
+				/>
+			);
+
+		beforeEach( () => {
+			jest.useFakeTimers();
+		} );
+
+		afterEach( () => {
+			jest.useRealTimers();
+			apiFetch.mockReset();
+		} );
+
+		it( 'keeps each row’s lookup and selection separate', async () => {
+			respondWithResults( [ LOCAL_RESULT, EXTERNAL_RESULT ] );
+			renderLinked( TAGGED_ENTRY );
+
+			expect( searchInputs() ).toHaveLength( 2 );
+			await searchIn( searchInputs()[ 0 ], 'Work' );
+
+			// Only the row being searched lists results.
+			expect( searchInputs()[ 1 ] ).toHaveValue( '' );
+			expect(
+				screen.getAllByRole( 'button', { name: /Workshop & Jam/ } )
+			).toHaveLength( 1 );
+
+			fireEvent.click( resultButton( /Workshop & Jam/ ) );
+			expect( searchInputs() ).toHaveLength( 1 );
+
+			await searchIn( searchInputs()[ 0 ], 'park' );
+			fireEvent.keyDown( resultButton( /Workshop in the park/ ), {
+				key: 'Enter',
+			} );
+
+			expect(
+				screen.getByText( LOCAL_RESULT.display_url )
+			).toBeInTheDocument();
+			expect(
+				screen.getByText( EXTERNAL_RESULT.display_url )
+			).toBeInTheDocument();
+
+			screen.getAllByLabelText( 'Amount' ).forEach( ( el, i ) =>
+				fireEvent.change( el, {
+					target: { value: [ '60', '40' ][ i ] },
+				} )
+			);
+			await submit( 'Split Entry' );
+
+			expect( lookupCalls() ).toHaveLength( 2 );
+			expect( sentLinks() ).toEqual( [
+				[ LOCAL_RESULT.display_url, 31 ],
+				[ EXTERNAL_RESULT.display_url, null ],
+			] );
+		} );
+
+		it( 'replaces and clears saved links without touching the sibling', async () => {
+			respondWithResults( [ LOCAL_RESULT ] );
+			renderLinked( {
+				...SPLIT_ENTRY,
+				children: [
+					{
+						...SPLIT_ENTRY.children[ 0 ],
+						event_url: 'https://example.com/events/room',
+						event_date_id: 7,
+					},
+					{
+						...SPLIT_ENTRY.children[ 1 ],
+						event_url: 'https://partner.example.org/snacks',
+						event_date_id: null,
+					},
+				],
+			} );
+
+			const clearButtons = () =>
+				screen.getAllByRole( 'button', { name: 'Clear' } );
+			expect( clearButtons() ).toHaveLength( 2 );
+
+			// Clear the first row and paste a URL in its place.
+			fireEvent.click( clearButtons()[ 0 ] );
+			await searchIn( searchInputs()[ 0 ], 'https://example.org/meetup' );
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Use this URL' } )
+			);
+			await submit( 'Update Split' );
+
+			expect( lookupCalls() ).toHaveLength( 0 );
+			expect( sentLinks() ).toEqual( [
+				[ 'https://example.org/meetup', null ],
+				[ 'https://partner.example.org/snacks', null ],
+			] );
+		} );
+
+		it( 'sends a cleared link as null', async () => {
+			respondWithResults( [ LOCAL_RESULT ] );
+			renderLinked( {
+				...SPLIT_ENTRY,
+				children: [
+					{
+						...SPLIT_ENTRY.children[ 0 ],
+						event_url: 'https://example.com/events/room',
+						event_date_id: 7,
+					},
+					SPLIT_ENTRY.children[ 1 ],
+				],
+			} );
+
+			fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
+			expect( searchInputs() ).toHaveLength( 2 );
+			await submit( 'Update Split' );
+
+			expect( sentLinks() ).toEqual( [
+				[ null, null ],
+				[ null, null ],
+			] );
 		} );
 	} );
 
