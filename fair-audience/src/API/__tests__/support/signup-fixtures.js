@@ -67,6 +67,54 @@ export async function lifecycle( action, data = {} ) {
 	return JSON.parse( match[ 1 ] );
 }
 
+// One sale period that is open for every test run.
+const ALWAYS_ON_SALE_PERIOD = {
+	name: 'Always on',
+	sale_start: '2020-01-01 00:00:00',
+	sale_end: '2099-01-01 00:00:00',
+};
+
+const ticketTypeRow = ( { name, scope = 'single_instance' } ) => ( {
+	name,
+	capacity: null,
+	minimum_activities: 0,
+	disable_at: null,
+	recurrence_scope: scope,
+	minimum_instances: 1,
+	group_ids: [],
+} );
+
+const ticketPriceRow = ( { price = 0 }, ticketTypeIndex ) => ( {
+	ticket_type_index: ticketTypeIndex,
+	sale_period_index: 0,
+	price,
+} );
+
+const activityRow = ( { name, price = 0, capacity = null } ) => ( {
+	name,
+	price,
+	capacity,
+} );
+
+/**
+ * Body for PUT /event-dates/{id}/tickets: uncapped ticket types and
+ * activities, each type priced in the single always-on sale period.
+ *
+ * @param {Object[]} ticketTypes { name, price, scope }.
+ * @param {Object[]} activities  { name, price, capacity }.
+ * @return {Object} Request body.
+ */
+function ticketsPayload( ticketTypes, activities ) {
+	return {
+		capacity: null,
+		ticket_types: ticketTypes.map( ticketTypeRow ),
+		sale_periods: [ ALWAYS_ON_SALE_PERIOD ],
+		prices: ticketTypes.map( ticketPriceRow ),
+		options: activities.map( activityRow ),
+		settings: {},
+	};
+}
+
 /**
  * Create a published, post-linked event (optionally a series) with ticket
  * types and activities on sale.
@@ -116,45 +164,15 @@ export async function createTicketedEvent(
 		`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
 		{
 			headers: authHeaders,
-			data: {
-				capacity: null,
-				ticket_types: ticketTypes.map( ( type ) => ( {
-					name: type.name,
-					capacity: null,
-					minimum_activities: 0,
-					disable_at: null,
-					recurrence_scope: type.scope || 'single_instance',
-					minimum_instances: 1,
-					group_ids: [],
-				} ) ),
-				sale_periods: [
-					{
-						name: 'Always on',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: ticketTypes.map( ( type, index ) => ( {
-					ticket_type_index: index,
-					sale_period_index: 0,
-					price: type.price || 0,
-				} ) ),
-				options: activities.map( ( activity ) => ( {
-					name: activity.name,
-					price: activity.price || 0,
-					capacity: activity.capacity ?? null,
-				} ) ),
-				settings: {},
-			},
+			data: ticketsPayload( ticketTypes, activities ),
 		}
 	);
 	const ticketsBody = await ticketsRes.json();
 	expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
 
-	const optionIds = {};
-	for ( const option of ticketsBody.options || [] ) {
-		optionIds[ option.name ] = option.id;
-	}
+	const optionIds = Object.fromEntries(
+		( ticketsBody.options || [] ).map( ( { name, id } ) => [ name, id ] )
+	);
 	return {
 		eventId: post.id,
 		link: post.link,
