@@ -105,14 +105,13 @@ add_action(
 
 		// Pending-signup transient keys, computed independently of
 		// PendingSignupStash so the specs check its storage format (#2506).
-		$pending_signup_key = static function ( string $format, string $resume ) {
-			$digest = 'legacy' === $format ? sha1( $resume ) : hash( 'sha256', $resume );
-			return 'fair_audience_pending_signup_' . $digest;
+		$pending_signup_key = static function ( string $resume ) {
+			return 'fair_audience_pending_signup_' . hash( 'sha256', $resume );
 		};
 
-		// Seed a pending signup the way a build stored it, optionally
-		// already expired: "legacy" reproduces links emailed before the
-		// switch to SHA-256.
+		// Seed a pending signup, optionally already expired. A `digest`
+		// stores it under that key suffix instead, reproducing an entry a
+		// pre-SHA-256 build wrote for the given `resume` token.
 		register_rest_route(
 			'fair-e2e/v1',
 			'/pending-signup/seed',
@@ -120,8 +119,12 @@ add_action(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'permission_callback' => $admin_only,
 				'callback'            => static function ( WP_REST_Request $request ) use ( $pending_signup_key ) {
-					$resume = wp_generate_password( 32, false );
-					$key    = $pending_signup_key( (string) $request->get_param( 'format' ), $resume );
+					$resume = sanitize_text_field( (string) $request->get_param( 'resume' ) );
+					if ( '' === $resume ) {
+						$resume = wp_generate_password( 32, false );
+					}
+					$digest = preg_replace( '/[^a-f0-9]/', '', (string) $request->get_param( 'digest' ) );
+					$key    = '' !== $digest ? 'fair_audience_pending_signup_' . $digest : $pending_signup_key( $resume );
 					set_transient(
 						$key,
 						array(
@@ -135,13 +138,19 @@ add_action(
 						update_option( '_transient_timeout_' . $key, time() - MINUTE_IN_SECONDS, false );
 					}
 
-					return rest_ensure_response( array( 'resume' => $resume ) );
+					return rest_ensure_response(
+						array(
+							'resume' => $resume,
+							'key'    => $key,
+						)
+					);
 				},
 			)
 		);
 
-		// Which keys hold a pending signup for a resume token, and whether
-		// the raw token appears anywhere in pending-signup storage.
+		// Whether the SHA-256 key holds a pending signup for a resume token
+		// (or the given transient key still exists), and whether the raw
+		// token appears anywhere in pending-signup storage.
 		register_rest_route(
 			'fair-e2e/v1',
 			'/pending-signup/storage',
@@ -166,11 +175,12 @@ add_action(
 							$raw_stored = true;
 						}
 					}
+					$key = sanitize_key( (string) $request->get_param( 'key' ) );
 
 					return rest_ensure_response(
 						array(
-							'current'          => false !== get_option( '_transient_' . $pending_signup_key( 'current', $resume ) ),
-							'legacy'           => false !== get_option( '_transient_' . $pending_signup_key( 'legacy', $resume ) ),
+							'current'          => false !== get_option( '_transient_' . $pending_signup_key( $resume ) ),
+							'key_exists'       => '' !== $key && false !== get_option( '_transient_' . $key ),
 							'raw_token_stored' => $raw_stored,
 						)
 					);
