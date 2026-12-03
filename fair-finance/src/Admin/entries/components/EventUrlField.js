@@ -1,10 +1,8 @@
 /**
  * WordPress dependencies
  */
-import { useState, useEffect } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
-import apiFetch from '@wordpress/api-fetch';
 import {
 	TextControl,
 	Button,
@@ -12,48 +10,22 @@ import {
 	__experimentalHStack as HStack,
 } from '@wordpress/components';
 
-const isUrl = ( text ) => /^https?:\/\//i.test( text.trim() );
+/**
+ * Internal dependencies
+ */
+import useEventLinkLookup from './useEventLinkLookup.js';
 
-const EventUrlField = ( { value, eventDateId, onChange } ) => {
-	const [ mode, setMode ] = useState( value ? 'manual' : 'search' );
-	const [ searchTerm, setSearchTerm ] = useState( '' );
-	const [ searchResults, setSearchResults ] = useState( [] );
-	const [ isSearching, setIsSearching ] = useState( false );
-
-	useEffect( () => {
-		if (
-			mode !== 'search' ||
-			searchTerm.length < 2 ||
-			isUrl( searchTerm )
-		) {
-			setSearchResults( [] );
-			return;
-		}
-
-		const timeout = setTimeout( async () => {
-			setIsSearching( true );
-			try {
-				const params = new URLSearchParams();
-				params.append( 'search', searchTerm );
-				params.append( 'per_page', 10 );
-				params.append( 'include_sources', true );
-				const data = await apiFetch( {
-					path: `/fair-events/v1/event-dates?${ params.toString() }`,
-				} );
-				setSearchResults(
-					( Array.isArray( data ) ? data : [] ).filter(
-						( ed ) => ed.display_url
-					)
-				);
-			} catch {
-				setSearchResults( [] );
-			} finally {
-				setIsSearching( false );
-			}
-		}, 300 );
-
-		return () => clearTimeout( timeout );
-	}, [ searchTerm, mode ] );
+const EventUrlField = ( { value, onChange } ) => {
+	const {
+		searchTerm,
+		setSearchTerm,
+		results,
+		isSearching,
+		hasTypedUrl,
+		applyTypedUrl,
+		clear,
+		getResultProps,
+	} = useEventLinkLookup( onChange );
 
 	if ( value ) {
 		return (
@@ -74,7 +46,7 @@ const EventUrlField = ( { value, eventDateId, onChange } ) => {
 						variant="tertiary"
 						size="small"
 						isDestructive
-						onClick={ () => onChange( '', null ) }
+						onClick={ clear }
 					>
 						{ __( 'Clear', 'fair-finance' ) }
 					</Button>
@@ -88,92 +60,56 @@ const EventUrlField = ( { value, eventDateId, onChange } ) => {
 			<div style={ { marginBottom: '4px', fontWeight: '600' } }>
 				{ __( 'Link', 'fair-finance' ) }
 			</div>
-			{ mode === 'search' && (
-				<div>
-					<TextControl
-						value={ searchTerm }
-						onChange={ setSearchTerm }
-						placeholder={ __(
-							'Search events or paste a URL...',
-							'fair-finance'
-						) }
-						autoComplete="off"
-					/>
-					{ isUrl( searchTerm ) && (
-						<Button
-							variant="primary"
-							size="small"
-							style={ { marginBottom: '8px' } }
-							onClick={ () => {
-								onChange( searchTerm.trim(), null );
-								setSearchTerm( '' );
-							} }
-						>
-							{ __( 'Use this URL', 'fair-finance' ) }
-						</Button>
-					) }
-					{ isSearching && <Spinner /> }
-					{ searchResults.length > 0 && (
+			<TextControl
+				value={ searchTerm }
+				onChange={ setSearchTerm }
+				placeholder={ __(
+					'Search events or paste a URL...',
+					'fair-finance'
+				) }
+				autoComplete="off"
+			/>
+			{ hasTypedUrl && (
+				<Button
+					variant="primary"
+					size="small"
+					style={ { marginBottom: '8px' } }
+					onClick={ applyTypedUrl }
+				>
+					{ __( 'Use this URL', 'fair-finance' ) }
+				</Button>
+			) }
+			{ isSearching && <Spinner /> }
+			{ results.length > 0 && (
+				<div
+					style={ {
+						border: '1px solid #ddd',
+						borderRadius: '4px',
+						maxHeight: '200px',
+						overflowY: 'auto',
+					} }
+				>
+					{ results.map( ( event ) => (
 						<div
+							key={ event.id }
 							style={ {
-								border: '1px solid #ddd',
-								borderRadius: '4px',
-								maxHeight: '200px',
-								overflowY: 'auto',
+								padding: '8px 12px',
+								cursor: 'pointer',
+								borderBottom: '1px solid #eee',
 							} }
+							{ ...getResultProps( event ) }
 						>
-							{ searchResults.map( ( event ) => (
-								<div
-									key={ event.id }
-									style={ {
-										padding: '8px 12px',
-										cursor: 'pointer',
-										borderBottom: '1px solid #eee',
-									} }
-									onClick={ () => {
-										const isExternalSource = String(
-											event.id
-										).startsWith( 'source_' );
-										onChange(
-											event.display_url,
-											isExternalSource ? null : event.id
-										);
-										setSearchTerm( '' );
-										setSearchResults( [] );
-									} }
-									onKeyDown={ ( e ) => {
-										if ( e.key === 'Enter' ) {
-											const isExternalSource = String(
-												event.id
-											).startsWith( 'source_' );
-											onChange(
-												event.display_url,
-												isExternalSource
-													? null
-													: event.id
-											);
-											setSearchTerm( '' );
-											setSearchResults( [] );
-										}
-									} }
-									role="button"
-									tabIndex={ 0 }
-								>
-									<strong>
-										{ decodeEntityText( event.title ) }
-									</strong>
-									<div
-										style={ {
-											fontSize: '12px',
-											color: '#666',
-										} }
-									>
-										{ event.start_date }
-									</div>
-								</div>
-							) ) }
+							<strong>{ decodeEntityText( event.title ) }</strong>
+							<div
+								style={ {
+									fontSize: '12px',
+									color: '#666',
+								} }
+							>
+								{ event.start_date }
+							</div>
 						</div>
-					) }
+					) ) }
 				</div>
 			) }
 		</div>
