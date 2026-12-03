@@ -110,6 +110,36 @@ async function resumeLink( api, email ) {
 	return res.json();
 }
 
+async function pendingStorage( api, resume ) {
+	const res = await api.get( '/wp-json/fair-e2e/v1/pending-signup/storage', {
+		headers: authHeaders,
+		params: { resume },
+	} );
+	expect( res.ok(), await res.text() ).toBeTruthy();
+	return res.json();
+}
+
+async function seedPendingSignup( api, data ) {
+	const res = await api.post( '/wp-json/fair-e2e/v1/pending-signup/seed', {
+		headers: authHeaders,
+		data,
+	} );
+	expect( res.ok(), await res.text() ).toBeTruthy();
+	return ( await res.json() ).resume;
+}
+
+async function participantToken( api, participantId, eventDateId ) {
+	const res = await api.post(
+		'/wp-json/fair-e2e/v1/event-signup/participant-token',
+		{
+			headers: authHeaders,
+			data: { participant_id: participantId, event_date_id: eventDateId },
+		}
+	);
+	expect( res.ok(), await res.text() ).toBeTruthy();
+	return ( await res.json() ).token;
+}
+
 test.describe( 'Resume a signup on a recognised email — create route', () => {
 	let api;
 	let event;
@@ -194,6 +224,14 @@ test.describe( 'Resume a signup on a recognised email — create route', () => {
 
 		const { count, link } = await resumeLink( api, email );
 		expect( count, 'one link was emailed' ).toBe( 1 );
+
+		// Only a SHA-256-derived key holds the submission; the raw token
+		// is stored nowhere (#2506).
+		expect( await pendingStorage( api, link.resume ) ).toEqual( {
+			current: true,
+			legacy: false,
+			raw_token_stored: false,
+		} );
 
 		// Someone else's valid participant token does not unlock the stash,
 		// and trying does not use the link up.
@@ -340,6 +378,92 @@ test.describe( 'Resume a signup on a recognised email — create route', () => {
 			await anon.dispose();
 		}
 	} );
+} );
+
+test.describe( 'Resume a signup — key formats across the SHA-256 switch', () => {
+	let api;
+	let event;
+	let ownerId;
+	let otherId;
+	let ownerToken;
+	let otherToken;
+
+	test.beforeAll( async () => {
+		api = await request.newContext( { baseURL: BASE_URL } );
+		event = await createEventWithDates(
+			api,
+			`Resume Key Format Test ${ Date.now() }`
+		);
+		ownerId = await createParticipant(
+			api,
+			'Key Owner',
+			uniqueEmail( 'resume-key-owner' )
+		);
+		otherId = await createParticipant(
+			api,
+			'Key Stranger',
+			uniqueEmail( 'resume-key-stranger' )
+		);
+		ownerToken = await participantToken( api, ownerId, event.eventDateId );
+		otherToken = await participantToken( api, otherId, event.eventDateId );
+	} );
+
+	test.afterAll( async () => {
+		await deleteParticipant( api, ownerId );
+		await deleteParticipant( api, otherId );
+		await deleteEvent( api, event?.eventId );
+		await api.dispose();
+	} );
+
+	for ( const format of [ 'current', 'legacy' ] ) {
+		test( `a ${ format } entry resists another participant, then resumes once for its owner`, async () => {
+			const resume = await seedPendingSignup( api, {
+				format,
+				participant_id: ownerId,
+				event_date_id: event.eventDateId,
+				name: `Seeded ${ format }`,
+			} );
+
+			const strangerRes = await api.get( RESUME_ROUTE, {
+				params: { participant_token: otherToken, resume },
+			} );
+			expect( strangerRes.status() ).toBe( 404 );
+
+			const res = await api.get( RESUME_ROUTE, {
+				params: { participant_token: ownerToken, resume },
+			} );
+			expect( res.ok(), await res.text() ).toBeTruthy();
+			const { payload } = await res.json();
+			expect( payload ).toEqual( {
+				event_date_id: event.eventDateId,
+				name: `Seeded ${ format }`,
+			} );
+
+			const againRes = await api.get( RESUME_ROUTE, {
+				params: { participant_token: ownerToken, resume },
+			} );
+			expect( againRes.status() ).toBe( 404 );
+			expect( await pendingStorage( api, resume ) ).toMatchObject( {
+				current: false,
+				legacy: false,
+			} );
+		} );
+
+		test( `an expired ${ format } entry 404s for its owner`, async () => {
+			const resume = await seedPendingSignup( api, {
+				format,
+				participant_id: ownerId,
+				event_date_id: event.eventDateId,
+				name: 'Expired',
+				expired: true,
+			} );
+
+			const res = await api.get( RESUME_ROUTE, {
+				params: { participant_token: ownerToken, resume },
+			} );
+			expect( res.status() ).toBe( 404 );
+		} );
+	}
 } );
 
 test.describe( 'Resume a signup on a recognised email — resume endpoint', () => {

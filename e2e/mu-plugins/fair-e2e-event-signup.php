@@ -103,6 +103,81 @@ add_action(
 			)
 		);
 
+		// Pending-signup transient keys, computed independently of
+		// PendingSignupStash so the specs check its storage format (#2506).
+		$pending_signup_key = static function ( string $format, string $resume ) {
+			$digest = 'legacy' === $format ? sha1( $resume ) : hash( 'sha256', $resume );
+			return 'fair_audience_pending_signup_' . $digest;
+		};
+
+		// Seed a pending signup the way a build stored it, optionally
+		// already expired: "legacy" reproduces links emailed before the
+		// switch to SHA-256.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/pending-signup/seed',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => $admin_only,
+				'callback'            => static function ( WP_REST_Request $request ) use ( $pending_signup_key ) {
+					$resume = wp_generate_password( 32, false );
+					$key    = $pending_signup_key( (string) $request->get_param( 'format' ), $resume );
+					set_transient(
+						$key,
+						array(
+							'participant_id' => absint( $request->get_param( 'participant_id' ) ),
+							'event_date_id'  => absint( $request->get_param( 'event_date_id' ) ),
+							'name'           => sanitize_text_field( (string) $request->get_param( 'name' ) ),
+						),
+						DAY_IN_SECONDS
+					);
+					if ( $request->get_param( 'expired' ) ) {
+						update_option( '_transient_timeout_' . $key, time() - MINUTE_IN_SECONDS, false );
+					}
+
+					return rest_ensure_response( array( 'resume' => $resume ) );
+				},
+			)
+		);
+
+		// Which keys hold a pending signup for a resume token, and whether
+		// the raw token appears anywhere in pending-signup storage.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/pending-signup/storage',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => $admin_only,
+				'callback'            => static function ( WP_REST_Request $request ) use ( $pending_signup_key ) {
+					global $wpdb;
+
+					$resume = (string) $request->get_param( 'resume' );
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- test-only storage inspection.
+					$rows = $wpdb->get_results(
+						$wpdb->prepare(
+							'SELECT option_name, option_value FROM %i WHERE option_name LIKE %s',
+							$wpdb->options,
+							'%' . $wpdb->esc_like( 'fair_audience_pending_signup_' ) . '%'
+						)
+					);
+					$raw_stored = false;
+					foreach ( $rows as $row ) {
+						if ( false !== strpos( $row->option_name . $row->option_value, $resume ) ) {
+							$raw_stored = true;
+						}
+					}
+
+					return rest_ensure_response(
+						array(
+							'current'          => false !== get_option( '_transient_' . $pending_signup_key( 'current', $resume ) ),
+							'legacy'           => false !== get_option( '_transient_' . $pending_signup_key( 'legacy', $resume ) ),
+							'raw_token_stored' => $raw_stored,
+						)
+					);
+				},
+			)
+		);
+
 		// A participant token, as an emailed signup link would carry.
 		register_rest_route(
 			'fair-e2e/v1',
