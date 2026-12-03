@@ -95,6 +95,10 @@ class FeaturesTest extends TestCase {
 			),
 			$all['bundled-translations']
 		);
+		foreach ( array( 'core', 'venues', 'ticketing' ) as $key ) {
+			$this->assertSame( array( 'label', 'description', 'default', 'always_on', 'central', 'enabled', 'forced' ), array_keys( $all[ $key ] ) );
+			$this->assertFalse( $all[ $key ]['central'] );
+		}
 		$this->assertTrue( $all['core']['always_on'] );
 		$this->assertTrue( $all['core']['forced'] );
 		$this->assertTrue( $all['ticketing']['always_on'] );

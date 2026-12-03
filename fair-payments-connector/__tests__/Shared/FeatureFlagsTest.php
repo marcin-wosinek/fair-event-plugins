@@ -356,4 +356,189 @@ class FeatureFlagsTest extends TestCase {
 		unset( $GLOBALS['_fair_test_filters']['fair_other_flag_enabled'] );
 		$this->assertTrue( $other->is_enabled( 'bundled-translations' ) );
 	}
+
+	/**
+	 * Resolver whose registry carries settings copy and a central marker.
+	 *
+	 * @return FeatureFlags
+	 */
+	private function snapshot_flags() {
+		return new FeatureFlags(
+			array(
+				'core'                 => array(
+					'label'       => 'Core',
+					'description' => 'Always on.',
+					'default'     => true,
+					'always_on'   => true,
+				),
+				'bundled-translations' => array(
+					'label'       => 'Bundled translations',
+					'description' => 'Shipped files.',
+					'default'     => false,
+					'central'     => true,
+				),
+				'ticketing'            => array( 'default' => true ),
+			),
+			self::OPTION,
+			'FAIR_TEST_FEATURE_',
+			'FAIR_TEST_INTERNAL',
+			self::FILTER
+		);
+	}
+
+	/**
+	 * Expected snapshot row.
+	 *
+	 * @param string $label       Label.
+	 * @param string $description Description.
+	 * @param bool   $by_default  Registry default.
+	 * @param bool   $always_on   Always-on entry.
+	 * @param bool   $enabled     Resolved value.
+	 * @param bool   $forced      Forced state.
+	 * @return array<string,mixed>
+	 */
+	private function row( $label, $description, $by_default, $always_on, $enabled, $forced ) {
+		return array(
+			'label'       => $label,
+			'description' => $description,
+			'default'     => $by_default,
+			'always_on'   => $always_on,
+			'enabled'     => $enabled,
+			'forced'      => $forced,
+		);
+	}
+
+	/**
+	 * With nothing stored, rows follow registry order and defaults, use the
+	 * registry copy (or an empty string), and carry no central marker.
+	 *
+	 * @return void
+	 */
+	public function test_snapshot_defaults() {
+		$this->assertSame(
+			array(
+				'core'                 => $this->row( 'Core', 'Always on.', true, true, true, true ),
+				'bundled-translations' => $this->row( 'Bundled translations', 'Shipped files.', false, false, false, false ),
+				'ticketing'            => $this->row( '', '', true, false, true, false ),
+			),
+			$this->snapshot_flags()->settings_snapshot()
+		);
+	}
+
+	/**
+	 * Translated copy wins field by field; a missing field falls back to the
+	 * registry value.
+	 *
+	 * @return void
+	 */
+	public function test_snapshot_uses_translated_copy_with_per_field_fallback() {
+		$snapshot = $this->snapshot_flags()->settings_snapshot(
+			array(
+				'core'                 => array(
+					'label'       => 'Núcleo',
+					'description' => 'Siempre activo.',
+				),
+				'bundled-translations' => array( 'label' => 'Traducciones incluidas' ),
+				'ticketing'            => array( 'description' => 'Entradas.' ),
+			)
+		);
+
+		$this->assertSame( 'Núcleo', $snapshot['core']['label'] );
+		$this->assertSame( 'Siempre activo.', $snapshot['core']['description'] );
+		$this->assertSame( 'Traducciones incluidas', $snapshot['bundled-translations']['label'] );
+		$this->assertSame( 'Shipped files.', $snapshot['bundled-translations']['description'] );
+		$this->assertSame( '', $snapshot['ticketing']['label'] );
+		$this->assertSame( 'Entradas.', $snapshot['ticketing']['description'] );
+	}
+
+	/**
+	 * Saved values drive `enabled` and leave rows editable; always-on rows
+	 * stay enabled and forced despite a stored false and the filter.
+	 *
+	 * @return void
+	 */
+	public function test_snapshot_saved_values_and_always_on() {
+		$GLOBALS['_fair_test_options'][ self::OPTION ] = array(
+			'core'                 => false,
+			'bundled-translations' => true,
+			'ticketing'            => false,
+		);
+		$GLOBALS['_fair_test_filters'][ self::FILTER ] = static function ( $enabled ) {
+			return $enabled;
+		};
+
+		$this->assertSame(
+			array(
+				'core'                 => $this->row( 'Core', 'Always on.', true, true, true, true ),
+				'bundled-translations' => $this->row( 'Bundled translations', 'Shipped files.', false, false, true, false ),
+				'ticketing'            => $this->row( '', '', true, false, false, false ),
+			),
+			$this->snapshot_flags()->settings_snapshot()
+		);
+	}
+
+	/**
+	 * Opting in gives every row a Boolean central marker, placed before the
+	 * resolved state.
+	 *
+	 * @return void
+	 */
+	public function test_snapshot_central_marker_opt_in() {
+		$snapshot = $this->snapshot_flags()->settings_snapshot( array(), true );
+
+		$this->assertSame(
+			array( 'label', 'description', 'default', 'always_on', 'central', 'enabled', 'forced' ),
+			array_keys( $snapshot['ticketing'] )
+		);
+		$this->assertFalse( $snapshot['core']['central'] );
+		$this->assertTrue( $snapshot['bundled-translations']['central'] );
+		$this->assertFalse( $snapshot['ticketing']['central'] );
+	}
+
+	/**
+	 * Per-feature constants force their own row on or off over the saved
+	 * value and lock it; other rows stay editable.
+	 *
+	 * @return void
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_snapshot_per_feature_constants_force_rows() {
+		define( 'FAIR_TEST_FEATURE_BUNDLED_TRANSLATIONS', true );
+		define( 'FAIR_TEST_FEATURE_TICKETING', false );
+		$GLOBALS['_fair_test_options'][ self::OPTION ] = array(
+			'bundled-translations' => false,
+			'ticketing'            => true,
+		);
+
+		$snapshot = $this->snapshot_flags()->settings_snapshot();
+
+		$this->assertSame( $this->row( 'Bundled translations', 'Shipped files.', false, false, true, true ), $snapshot['bundled-translations'] );
+		$this->assertSame( $this->row( '', '', true, false, false, true ), $snapshot['ticketing'] );
+		$this->assertSame( $this->row( 'Core', 'Always on.', true, true, true, true ), $snapshot['core'] );
+	}
+
+	/**
+	 * Under the master switch every row is forced; a filter can still turn
+	 * one off, and that row stays forced.
+	 *
+	 * @return void
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_snapshot_master_switch_with_filter_override() {
+		define( 'FAIR_TEST_INTERNAL', true );
+		$GLOBALS['_fair_test_filters'][ self::FILTER ] = static function ( $enabled, $key ) {
+			return 'ticketing' === $key ? false : $enabled;
+		};
+
+		$this->assertSame(
+			array(
+				'core'                 => $this->row( 'Core', 'Always on.', true, true, true, true ),
+				'bundled-translations' => $this->row( 'Bundled translations', 'Shipped files.', false, false, true, true ),
+				'ticketing'            => $this->row( '', '', true, false, false, true ),
+			),
+			$this->snapshot_flags()->settings_snapshot()
+		);
+	}
 }

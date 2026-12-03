@@ -94,18 +94,7 @@ class Features {
 			),
 		);
 
-		$out = array();
-		foreach ( self::registry() as $key => $entry ) {
-			$out[ $key ] = array(
-				'label'       => $translated[ $key ]['label'] ?? $entry['label'],
-				'description' => $translated[ $key ]['description'] ?? $entry['description'],
-				'default'     => (bool) $entry['default'],
-				'always_on'   => ! empty( $entry['always_on'] ),
-				'enabled'     => self::is_enabled( $key ),
-				'forced'      => self::is_forced( $key ),
-			);
-		}
-		return $out;
+		return self::flags()->settings_snapshot( $translated );
 	}
 
 	/**

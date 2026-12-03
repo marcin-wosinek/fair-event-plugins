@@ -132,11 +132,11 @@ class Features {
 
 	/**
 	 * Full snapshot for the Settings UI: registry entries + resolved state.
+	 * Every row carries a Boolean `central` marker.
 	 *
-	 * @return array<string,array{label:string,description:string,default:bool,always_on:bool,enabled:bool,forced:bool}>
+	 * @return array<string,array{label:string,description:string,default:bool,always_on:bool,central:bool,enabled:bool,forced:bool}>
 	 */
 	public static function all() {
-		$out = array();
 		// Translation happens here (not in `registry()`) so the textdomain is
 		// only loaded when a consumer needs labels — by then `init` has fired.
 		// Literal strings are required for makepot extraction; the registry's
@@ -160,18 +160,7 @@ class Features {
 			),
 		);
 
-		foreach ( self::registry() as $key => $entry ) {
-			$out[ $key ] = array(
-				'label'       => $translated[ $key ]['label'] ?? $entry['label'],
-				'description' => $translated[ $key ]['description'] ?? $entry['description'],
-				'default'     => (bool) $entry['default'],
-				'always_on'   => ! empty( $entry['always_on'] ),
-				'central'     => ! empty( $entry['central'] ),
-				'enabled'     => self::is_enabled( $key ),
-				'forced'      => self::is_forced( $key ),
-			);
-		}
-		return $out;
+		return self::flags()->settings_snapshot( $translated, true );
 	}
 
 	/**

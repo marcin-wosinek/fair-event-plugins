@@ -186,6 +186,42 @@ class FeatureFlags {
 	}
 
 	/**
+	 * Settings UI snapshot: one row per registry entry, in registry order.
+	 *
+	 * `label` and `description` come from `$translated[ $key ]` field by
+	 * field, falling back to the registry entry's untranslated value (then an
+	 * empty string). Callers translate with literal `__()` calls so string
+	 * extraction still finds them. `enabled` and `forced` use is_enabled()
+	 * and is_forced(), so the option, constants, and filter keep their
+	 * precedence.
+	 *
+	 * @param array<string,array{label?:string,description?:string}> $translated      Translated copy by key.
+	 * @param bool                                                   $include_central Whether every row gets a Boolean `central` field from the registry entry.
+	 * @return array<string,array{label:string,description:string,default:bool,always_on:bool,central?:bool,enabled:bool,forced:bool}>
+	 */
+	public function settings_snapshot( array $translated = array(), $include_central = false ) {
+		$out = array();
+		foreach ( $this->registry as $key => $entry ) {
+			$copy = isset( $translated[ $key ] ) && is_array( $translated[ $key ] ) ? $translated[ $key ] : array();
+
+			$row = array(
+				'label'       => $copy['label'] ?? ( $entry['label'] ?? '' ),
+				'description' => $copy['description'] ?? ( $entry['description'] ?? '' ),
+				'default'     => ! empty( $entry['default'] ),
+				'always_on'   => ! empty( $entry['always_on'] ),
+			);
+			if ( $include_central ) {
+				$row['central'] = ! empty( $entry['central'] );
+			}
+			$row['enabled'] = $this->is_enabled( $key );
+			$row['forced']  = $this->is_forced( $key );
+
+			$out[ $key ] = $row;
+		}
+		return $out;
+	}
+
+	/**
 	 * Per-feature constant name, e.g. `bundled-translations` →
 	 * `<prefix>BUNDLED_TRANSLATIONS`.
 	 *
