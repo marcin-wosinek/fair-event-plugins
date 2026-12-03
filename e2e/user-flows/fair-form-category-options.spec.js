@@ -98,6 +98,30 @@ test.describe.serial('Fair Form category-based choices', () => {
 				a.localeCompare(b, undefined, { sensitivity: 'base' })
 			)
 		);
+
+		// Typed options saved without an option source keep their order,
+		// including a legacy-named option block, and never show the
+		// category-only empty message (#2514).
+		expect(await choicesOf(page, 'manual_size')).toEqual([
+			'Small',
+			'Medium',
+			'Large',
+		]);
+		expect(await choicesOf(page, 'manual_extras')).toEqual([
+			'Tea',
+			'Coffee',
+			'Cake',
+		]);
+		for (const key of ['manual_size', 'manual_extras']) {
+			await expect(
+				page.locator(
+					`[data-question-key="${key}"] .fair-form-question-empty`
+				)
+			).toHaveCount(0);
+		}
+		await expect(
+			page.getByLabel('Which size?', { exact: false })
+		).toHaveAttribute('name', 'fair_form_q_manual_size');
 	});
 
 	test('validates, reveals conditional fields and stores category names', async ({
@@ -128,6 +152,14 @@ test.describe.serial('Fair Form category-based choices', () => {
 		await topics.getByLabel(names.beta).check();
 		await topics.getByLabel(names.gamma).check();
 
+		await page.selectOption(
+			'[data-question-key="manual_size"] select',
+			'Medium'
+		);
+		const extras = page.locator('[data-question-key="manual_extras"]');
+		await extras.getByLabel('Coffee').check();
+		await extras.getByLabel('Cake').check();
+
 		await page.click('.fair-form-submit-button');
 		await expect(message).toHaveText('Thank you for your submission!');
 
@@ -142,6 +174,11 @@ test.describe.serial('Fair Form category-based choices', () => {
 			names.gamma,
 		]);
 		expect(state.answers.alpha_note).toBe('Bring juggling balls');
+		expect(state.answers.manual_size).toBe('Medium');
+		expect(JSON.parse(state.answers.manual_extras)).toEqual([
+			'Coffee',
+			'Cake',
+		]);
 	});
 
 	test('follows renamed and deleted categories while stored answers stay readable', async ({

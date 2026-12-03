@@ -16,7 +16,9 @@
  *   subcategories of "E2E Cats" (with a typed option that must stay hidden),
  *   a Conditional Section shown when it equals "Alpha", a required
  *   Multiselect over the same scope, an empty-group Multiselect, a Select One
- *   whose parent no longer exists, and a Select One over every category;
+ *   whose parent no longer exists, a Select One over every category, and a
+ *   Select One and a Multiselect with typed options and no optionSource,
+ *   each with one legacy-named option block;
  * - a free event whose Event Signup nests a Multiselect over the same scope
  *   and a Conditional Section shown when it contains "Alpha".
  *
@@ -149,6 +151,28 @@ $page_content = $block(
 					'questionText' => 'Any category',
 					'optionSource' => 'categories',
 				)
+			),
+			// Typed options saved before optionSource existed (#2514), one
+			// option block under its legacy name.
+			$block(
+				'fair-form/fair-form-select-one',
+				array(
+					'questionKey'  => 'manual_size',
+					'questionText' => 'Which size?',
+				),
+				$block( 'fair-form/fair-form-option', array( 'value' => 'Small' ) )
+				. $block( 'fair-audience/fair-form-option', array( 'value' => 'Medium' ) )
+				. $block( 'fair-form/fair-form-option', array( 'value' => 'Large' ) )
+			),
+			$block(
+				'fair-form/fair-form-multiselect',
+				array(
+					'questionKey'  => 'manual_extras',
+					'questionText' => 'Which extras?',
+				),
+				$block( 'fair-form/fair-form-option', array( 'value' => 'Tea' ) )
+				. $block( 'fair-audience/fair-form-option', array( 'value' => 'Coffee' ) )
+				. $block( 'fair-form/fair-form-option', array( 'value' => 'Cake' ) )
 			),
 		)
 	)
