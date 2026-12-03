@@ -26,6 +26,17 @@ test.describe('Timetable Length E2E Tests', () => {
 		const editorFrame = page.frameLocator('[name="editor-canvas"]');
 		await editorFrame.locator('.block-editor-iframe__body').waitFor();
 
+		// The welcome guide of a fresh admin session is a modal that hides
+		// the editor's toolbar from role queries.
+		await page.evaluate(() => {
+			window.wp.data
+				.dispatch('core/preferences')
+				.set('core/edit-post', 'welcomeGuide', false);
+		});
+		await expect(
+			page.getByRole('dialog', { name: 'Welcome to the editor' })
+		).toHaveCount(0);
+
 		// Wait for editor to fully initialize
 		await page.waitForTimeout(2000);
 
