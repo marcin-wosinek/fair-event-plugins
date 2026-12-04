@@ -14,6 +14,7 @@ e2e/
 ├── smoke.spec.js                         # harness sanity check
 ├── support/                              # Playwright fixtures + WP-CLI plumbing (Node side)
 │   ├── fixtures.js                       # `seedEvent` fixture with per-test cleanup
+│   ├── fixture-records.js                # `records` fixture: deletes tracked records, restores options
 │   └── wp-cli.js                         # wpCli / runScript / resetCapturedMail / loginAsAdmin
 ├── user-flows/                           # functional specs
 │   └── ticket-purchase-confirmation.spec.js
@@ -277,6 +278,32 @@ teardown**, runs `cleanup-event.php` for each and resets captured mail. So each
 call yields a fresh, isolated event — specs run in any order, any number of
 times, without colliding or accumulating rows. `support/wp-cli.js` also exports
 `loginAsAdmin(page)` for specs that need to drive wp-admin.
+
+## Playwright fixture: `records`
+
+Specs that create pages, events, terms, users or venues through the REST API,
+or change site options, track them so teardown removes exactly those records:
+
+```js
+import { test, expect } from './support/fixture-records.js';
+
+test('…', async ({ page, records }) => {
+	records.keepOptions(['fair_events_organizer']);
+	const listPage = records.post(await apiFetch(page, { … }));
+	// …
+});
+```
+
+`records.post`, `eventDate`, `term(record, taxonomy)`, `user` and `venue` take
+a REST response or an ID and return it. After the test, even a failed one,
+`scripts/fixture-records.php` deletes the tracked event dates (with their
+ticket configuration and generated occurrences), the dates whose primary post
+is a tracked post, then the posts, terms, users and venues, by ID only.
+`keepOptions(names)` reads options before the test changes them and returns
+their state; teardown restores each value, or deletes an option that did not
+exist. The cleanup runs through WP-CLI, so it doesn't depend on the browser
+state. For records shared by a `describe` block, create a tracker with
+`recordTracker()` and call its `cleanup()` from `afterAll`.
 
 ## Fresh-install sites
 
