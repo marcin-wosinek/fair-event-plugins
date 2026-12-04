@@ -7,41 +7,12 @@
  */
 
 import { test, expect } from '@playwright/test';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			return { ok: true, data: await wp.apiFetch( opts ) };
-		} catch ( error ) {
-			return {
-				ok: false,
-				error: { code: error?.code, message: error?.message },
-			};
-		}
-	}, options );
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
+import { apiFetch } from './support/wp-admin.js';
+import {
+	eventFixtures,
+	openAdminPage,
+	runTeardown,
+} from './support/event-fixtures.js';
 
 test.describe( 'Manage Event — pricing editor layout', () => {
 	test.setTimeout( 90_000 );
@@ -49,19 +20,17 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 	let adminContext;
 	let adminPage;
 	let eventDateId;
+	const fixtures = eventFixtures();
 	const stamp = Date.now();
 	const longName = `General admission with access to every workshop ${ stamp }`;
 
 	test.beforeAll( async ( { browser } ) => {
-		adminContext = await browser.newContext( {
-			viewport: { width: 1024, height: 900 },
-		} );
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction( () => window.wp?.apiFetch );
+		( { context: adminContext, page: adminPage } = await openAdminPage(
+			browser,
+			{
+				viewport: { width: 1024, height: 900 },
+			}
+		) );
 
 		const eventDate = await apiFetch( adminPage, {
 			path: '/fair-events/v1/event-dates',
@@ -76,6 +45,7 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 			},
 		} );
 		eventDateId = eventDate.id;
+		fixtures.eventDate( eventDateId );
 
 		const ticketType = ( name ) => ( {
 			name,
@@ -121,15 +91,12 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 		} );
 	} );
 
-	test.afterAll( async () => {
-		if ( eventDateId ) {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDateId }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	test( 'settings collapse, follow their ticket, save, and the table scrolls in place', async () => {
 		const page = adminPage;

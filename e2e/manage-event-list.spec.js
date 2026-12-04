@@ -15,56 +15,26 @@
 
 import { readFile } from 'node:fs/promises';
 import { test, expect, request } from '@playwright/test';
+import { apiFetch, openAdminApi } from './support/wp-admin.js';
+import { loginAsAdmin } from './support/wp-cli.js';
+import {
+	createLinkedEvent,
+	eventFixtures,
+	openAdminPage,
+	pluginStatusSnapshot,
+	restorePluginStatuses,
+	runTeardown,
+	saveFreeTickets,
+} from './support/event-fixtures.js';
 
-const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
 const FAIR_AUDIENCE_PLUGIN = 'fair-audience/fair-audience';
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			const data = await wp.apiFetch( opts );
-			return { ok: true, data };
-		} catch ( error ) {
-			return {
-				ok: false,
-				error: {
-					message: error?.message,
-					code: error?.code,
-					data: error?.data,
-				},
-			};
-		}
-	}, options );
-
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
 
 // A separate visitor, so fair-audience's session cookie does not tie the
 // purchase to an earlier buyer.
 async function buyAsVisitor( data ) {
-	const visitor = await request.newContext( { baseURL: BASE_URL } );
+	const visitor = await request.newContext( {
+		baseURL: test.info().project.use.baseURL,
+	} );
 	const res = await visitor.post( '/wp-json/fair-events/v1/get-tickets', {
 		data: { _honeypot: '', ...data },
 	} );
@@ -86,9 +56,9 @@ test.describe( 'Manage Event — List tab', () => {
 
 	let adminContext;
 	let adminPage;
-	let eventPostId;
 	let eventDateId;
-	let originalAudienceStatus;
+	const fixtures = eventFixtures();
+	let pluginSnapshot;
 	const signup = {
 		// Sorts before the group, so it stays the first numbered row (#2217).
 		name: `List Tab Attendee ${ Date.now() }`,
@@ -104,41 +74,18 @@ test.describe( 'Manage Event — List tab', () => {
 	let groupReferences = [];
 
 	test.beforeAll( async ( { browser } ) => {
-		adminContext = await browser.newContext();
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction(
-			() => window.wp && window.wp.apiFetch
-		);
+		( { context: adminContext, page: adminPage } =
+			await openAdminPage( browser ) );
 
-		const plugins = await apiFetch( adminPage, {
-			path: '/wp/v2/plugins',
-		} );
-		const fairAudience = plugins.find(
-			( plugin ) => plugin.plugin === FAIR_AUDIENCE_PLUGIN
-		);
-		expect( fairAudience ).toBeDefined();
-		originalAudienceStatus = fairAudience.status;
+		pluginSnapshot = pluginStatusSnapshot();
+		expect( pluginSnapshot[ 'fair-audience' ] ).toBeDefined();
+		fixtures.participantEmail( signup.email );
+		fixtures.participantEmail( group.email );
 
-		const eventPost = await apiFetch( adminPage, {
-			path: '/wp/v2/fair_event',
-			method: 'POST',
-			data: {
-				title: `Manage Event List e2e ${ Date.now() }`,
-				status: 'publish',
-			},
-		} );
-		eventPostId = eventPost.id;
-
-		const eventDate = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
+		const { eventDate } = await createLinkedEvent( adminPage, fixtures, {
+			title: `Manage Event List e2e ${ Date.now() }`,
+			date: {
 				title: 'Manage Event List e2e',
-				link_type: 'post',
 				start_date: '2036-02-01',
 				start_time: '10:00:00',
 				end_date: '2036-02-01',
@@ -147,46 +94,12 @@ test.describe( 'Manage Event — List tab', () => {
 		} );
 		eventDateId = eventDate.id;
 
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }`,
-			method: 'PUT',
-			data: { event_id: eventPostId },
-		} );
-
-		const tickets = await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: signup.ticketType,
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Always available',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{
-						ticket_type_index: 0,
-						sale_period_index: 0,
-						price: 0,
-					},
-				],
-				settings: {},
-				options: [
-					{ name: signup.selectedExtra, price: 0 },
-					{ name: signup.otherExtra, price: 0 },
-				],
-			},
+		const tickets = await saveFreeTickets( adminPage, eventDateId, {
+			types: [ { name: signup.ticketType } ],
+			options: [
+				{ name: signup.selectedExtra, price: 0 },
+				{ name: signup.otherExtra, price: 0 },
+			],
 		} );
 		const ticketTypeId = tickets.ticket_types?.[ 0 ]?.id;
 		expect( ticketTypeId ).toBeTruthy();
@@ -235,38 +148,20 @@ test.describe( 'Manage Event — List tab', () => {
 		expect( groupReferences ).toHaveLength( 3 );
 	} );
 
-	test.afterAll( async () => {
-		if ( originalAudienceStatus ) {
-			await setPluginStatus( adminPage, originalAudienceStatus ).catch(
-				() => {}
-			);
-		}
-		if ( eventDateId ) {
-			const signups = await apiFetch( adminPage, {
-				path: `/fair-events/v1/get-tickets?event_date=${ eventDateId }`,
-			} ).catch( () => [] );
-			for ( const row of signups ) {
-				await apiFetch( adminPage, {
-					path: `/fair-events/v1/get-tickets/${ row.id }`,
-					method: 'DELETE',
-				} ).catch( () => {} );
-			}
-		}
-		if ( eventPostId ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/fair_event/${ eventPostId }`,
-				method: 'DELETE',
-				data: { force: true },
-			} ).catch( () => {} );
-		}
-		if ( eventDateId ) {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDateId }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[
+				'restore Fair Audience',
+				() =>
+					pluginSnapshot &&
+					restorePluginStatuses( pluginSnapshot, [
+						'fair-audience',
+					] ),
+			],
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	for ( const audienceStatus of [ 'active', 'inactive' ] ) {
 		test( `loads existing signups with fair-audience ${ audienceStatus }`, async () => {
@@ -439,7 +334,7 @@ test.describe( 'Manage Event — List tab', () => {
 		} );
 		const page = await context.newPage();
 		try {
-			await login( page );
+			await loginAsAdmin( page );
 			await page.goto(
 				`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }&tab=list`
 			);
@@ -598,8 +493,9 @@ test.describe( 'Manage Event — List tab alphabetical order (#2217)', () => {
 
 	let adminContext;
 	let adminPage;
-	let eventPostId;
 	let eventDateId;
+	const fixtures = eventFixtures();
+	const stamp = Date.now();
 	// Bought in this order, so the API's order is not alphabetical. The two
 	// spellings of Ana López tie and keep their registration order.
 	const purchases = [
@@ -629,31 +525,16 @@ test.describe( 'Manage Event — List tab alphabetical order (#2217)', () => {
 			);
 
 	test.beforeAll( async ( { browser } ) => {
-		adminContext = await browser.newContext();
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction(
-			() => window.wp && window.wp.apiFetch
-		);
+		( { context: adminContext, page: adminPage } =
+			await openAdminPage( browser ) );
 
-		const eventPost = await apiFetch( adminPage, {
-			path: '/wp/v2/fair_event',
-			method: 'POST',
-			data: {
-				title: `Manage Event List order e2e ${ Date.now() }`,
-				status: 'publish',
-			},
-		} );
-		eventPostId = eventPost.id;
-		const eventDate = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
+		fixtures.participantEmail(
+			`manage-event-order-${ stamp }-%@example.test`
+		);
+		const { eventDate } = await createLinkedEvent( adminPage, fixtures, {
+			title: `Manage Event List order e2e ${ Date.now() }`,
+			date: {
 				title: 'Manage Event List order e2e',
-				link_type: 'post',
 				start_date: '2036-03-01',
 				start_time: '10:00:00',
 				end_date: '2036-03-01',
@@ -661,48 +542,13 @@ test.describe( 'Manage Event — List tab alphabetical order (#2217)', () => {
 			},
 		} );
 		eventDateId = eventDate.id;
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }`,
-			method: 'PUT',
-			data: { event_id: eventPostId },
-		} );
 
-		const tickets = await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: 'Order Admission',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Always available',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{
-						ticket_type_index: 0,
-						sale_period_index: 0,
-						price: 0,
-					},
-				],
-				settings: {},
-				options: [],
-			},
+		const tickets = await saveFreeTickets( adminPage, eventDateId, {
+			types: [ { name: 'Order Admission' } ],
 		} );
 		const ticketTypeId = tickets.ticket_types?.[ 0 ]?.id;
 		expect( ticketTypeId ).toBeTruthy();
 
-		const stamp = Date.now();
 		for ( const [ index, purchase ] of purchases.entries() ) {
 			await buyAsVisitor( {
 				event_date_id: eventDateId,
@@ -715,33 +561,12 @@ test.describe( 'Manage Event — List tab alphabetical order (#2217)', () => {
 		}
 	} );
 
-	test.afterAll( async () => {
-		if ( eventDateId ) {
-			const signups = await apiFetch( adminPage, {
-				path: `/fair-events/v1/get-tickets?event_date=${ eventDateId }`,
-			} ).catch( () => [] );
-			for ( const row of signups ) {
-				await apiFetch( adminPage, {
-					path: `/fair-events/v1/get-tickets/${ row.id }`,
-					method: 'DELETE',
-				} ).catch( () => {} );
-			}
-		}
-		if ( eventPostId ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/fair_event/${ eventPostId }`,
-				method: 'DELETE',
-				data: { force: true },
-			} ).catch( () => {} );
-		}
-		if ( eventDateId ) {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDateId }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	test( 'lists registrations by name before and after filtering and reloading', async () => {
 		const listUrl = `/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }&tab=list`;
@@ -794,9 +619,8 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 
 	let context;
 	let page;
-	let originalAudienceStatus;
-	const eventDateIds = [];
-	const postIds = [];
+	let pluginSnapshot;
+	const fixtures = eventFixtures();
 	let seriesMasterId;
 	let occurrenceId;
 	let noActivitiesId;
@@ -827,31 +651,9 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 
 	// A post-linked date with ticket types and the given add-ons.
 	async function createDate( title, data, options ) {
-		const post = await apiFetch( page, {
-			path: '/wp/v2/fair_event',
-			method: 'POST',
-			data: { title, status: 'publish' },
-		} );
-		postIds.push( post.id );
-		const date = await apiFetch( page, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title,
-				link_type: 'post',
-				start_time: '10:00:00',
-				end_time: '12:00:00',
-				...data,
-			},
-		} );
-		eventDateIds.push(
-			date.id,
-			...( date.generated_occurrences || [] ).map( ( o ) => o.id )
-		);
-		await apiFetch( page, {
-			path: `/fair-events/v1/event-dates/${ date.id }`,
-			method: 'PUT',
-			data: { event_id: post.id },
+		const { eventDate: date } = await createLinkedEvent( page, fixtures, {
+			title,
+			date: { start_time: '10:00:00', end_time: '12:00:00', ...data },
 		} );
 		const tickets = await apiFetch( page, {
 			path: `/fair-events/v1/event-dates/${ date.id }/tickets`,
@@ -946,14 +748,14 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 			permissions: [ 'clipboard-read', 'clipboard-write' ],
 		} );
 		page = await context.newPage();
-		await login( page );
-		await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-		await page.waitForFunction( () => window.wp && window.wp.apiFetch );
+		await openAdminApi( page );
 
-		const plugins = await apiFetch( page, { path: '/wp/v2/plugins' } );
-		originalAudienceStatus = plugins.find(
-			( plugin ) => plugin.plugin === FAIR_AUDIENCE_PLUGIN
-		)?.status;
+		pluginSnapshot = pluginStatusSnapshot();
+		for ( const name of Object.values( people ) ) {
+			fixtures.participantEmail(
+				`${ name.replace( /\W+/g, '-' ).toLowerCase() }@example.test`
+			);
+		}
 		await setPluginStatus( page, 'active' );
 
 		const activities = [
@@ -1003,38 +805,20 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 		emptyId = empty.date.id;
 	} );
 
-	test.afterAll( async () => {
-		if ( originalAudienceStatus ) {
-			await setPluginStatus( page, originalAudienceStatus ).catch(
-				() => {}
-			);
-		}
-		for ( const id of [ ...eventDateIds ].reverse() ) {
-			const signups = await apiFetch( page, {
-				path: `/fair-events/v1/get-tickets?event_date=${ id }`,
-			} ).catch( () => [] );
-			for ( const row of signups ) {
-				await apiFetch( page, {
-					path: `/fair-events/v1/get-tickets/${ row.id }`,
-					method: 'DELETE',
-				} ).catch( () => {} );
-			}
-		}
-		for ( const id of postIds ) {
-			await apiFetch( page, {
-				path: `/wp/v2/fair_event/${ id }`,
-				method: 'DELETE',
-				data: { force: true },
-			} ).catch( () => {} );
-		}
-		for ( const id of [ ...eventDateIds ].reverse() ) {
-			await apiFetch( page, {
-				path: `/fair-events/v1/event-dates/${ id }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		await context?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[
+				'restore Fair Audience',
+				() =>
+					pluginSnapshot &&
+					restorePluginStatuses( pluginSnapshot, [
+						'fair-audience',
+					] ),
+			],
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'close context', () => context?.close() ],
+		] )
+	);
 
 	test( 'copies the Audience lists of a generated occurrence', async () => {
 		const expected = {};

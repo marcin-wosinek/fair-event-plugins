@@ -1,30 +1,36 @@
 import { test, expect } from '@playwright/test';
+import { openAdminApi } from './support/wp-admin.js';
+import {
+	eventFixtures,
+	restoreOptions,
+	runTeardown,
+} from './support/event-fixtures.js';
 
-test( 'editor retains categories from both languages after save and reopen', async ( {
-	page,
-} ) => {
-	test.setTimeout( 90_000 );
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.locator( 'input[name="log"]' ).fill( 'admin' );
-		await page.locator( 'input[name="pwd"]' ).fill( 'password' );
-		await expect( page.locator( 'input[name="log"]' ) ).toHaveValue(
-			'admin'
-		);
-		await expect( page.locator( 'input[name="pwd"]' ) ).toHaveValue(
-			'password'
-		);
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
-	const api = async ( path, method = 'GET', data ) =>
+// The test-only Polylang term-language map and category-assignment override
+// (fair-e2e-support.php) the cases set. Teardown deletes both and checks
+// they are gone, so no later spec sees translated categories.
+const CLEARED_LANGUAGE_FIXTURES = {
+	fair_e2e_polylang_term_languages: undefined,
+	fair_e2e_category_assignment: undefined,
+};
+
+// Opens an admin page with wp.apiFetch and returns a caller for it.
+async function openApi( page ) {
+	await openAdminApi( page );
+	return async ( path, method = 'GET', data ) =>
 		page.evaluate( ( options ) => window.wp.apiFetch( options ), {
 			path,
 			method,
 			data,
 		} );
+}
+
+test( 'editor retains categories from both languages after save and reopen', async ( {
+	page,
+} ) => {
+	test.setTimeout( 90_000 );
+	const fixtures = eventFixtures();
+	const api = await openApi( page );
 	const suffix = Date.now();
 	const cats = [];
 	let post;
@@ -33,11 +39,11 @@ test( 'editor retains categories from both languages after save and reopen', asy
 	let created;
 	try {
 		for ( let index = 0; index < 4; index++ ) {
-			cats.push(
-				await api( '/wp/v2/categories', 'POST', {
-					name: `Editor category ${ index } ${ suffix }`,
-				} )
-			);
+			const cat = await api( '/wp/v2/categories', 'POST', {
+				name: `Editor category ${ index } ${ suffix }`,
+			} );
+			fixtures.term( 'category', cat.id );
+			cats.push( cat );
 		}
 		await api( '/fair-e2e/v1/term-languages', 'POST', {
 			languages: Object.fromEntries(
@@ -63,6 +69,7 @@ test( 'editor retains categories from both languages after save and reopen', asy
 			title: `Editor post ${ suffix }`,
 			status: 'publish',
 		} );
+		fixtures.post( post.id );
 		date = await api( '/fair-events/v1/event-dates', 'POST', {
 			title: `Editor event ${ suffix }`,
 			start_date: '2031-02-01',
@@ -70,6 +77,7 @@ test( 'editor retains categories from both languages after save and reopen', asy
 			end_date: '2031-02-01',
 			end_time: '12:00:00',
 		} );
+		fixtures.eventDate( date.id );
 		await api( `/fair-events/v1/event-dates/${ date.id }`, 'PUT', {
 			event_id: post.id,
 		} );
@@ -137,6 +145,9 @@ test( 'editor retains categories from both languages after save and reopen', asy
 					) }`
 				);
 				created = found.find( ( cat ) => cat.name === createdName );
+				if ( created ) {
+					fixtures.term( 'category', created.id );
+				}
 				return !! created;
 			} )
 			.toBe( true );
@@ -173,25 +184,13 @@ test( 'editor retains categories from both languages after save and reopen', asy
 				.filter( { hasText: labels[ 3 ] } )
 		).toHaveCount( 0 );
 	} finally {
-		await api( '/fair-e2e/v1/category-assignment', 'POST', {
-			post_id: 0,
-			allowed_ids: [],
-		} ).catch( () => {} );
-		if ( date )
-			await api(
-				`/fair-events/v1/event-dates/${ date.id }`,
-				'DELETE'
-			).catch( () => {} );
-		if ( post )
-			await api(
-				`/wp/v2/fair_event/${ post.id }?force=true`,
-				'DELETE'
-			).catch( () => {} );
-		for ( const cat of created ? [ ...cats, created ] : cats )
-			await api(
-				`/wp/v2/categories/${ cat.id }?force=true`,
-				'DELETE'
-			).catch( () => {} );
+		await runTeardown( [
+			[
+				'clear language fixtures',
+				() => restoreOptions( CLEARED_LANGUAGE_FIXTURES ),
+			],
+			[ 'remove fixtures', () => fixtures.remove() ],
+		] );
 	}
 } );
 
@@ -199,21 +198,8 @@ test( 'quick add saves the chosen one of two same-named categories', async ( {
 	page,
 } ) => {
 	test.setTimeout( 90_000 );
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.locator( 'input[name="log"]' ).fill( 'admin' );
-		await page.locator( 'input[name="pwd"]' ).fill( 'password' );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
-	const api = async ( path, method = 'GET', data ) =>
-		page.evaluate( ( options ) => window.wp.apiFetch( options ), {
-			path,
-			method,
-			data,
-		} );
+	const fixtures = eventFixtures();
+	const api = await openApi( page );
 	const suffix = Date.now();
 	const name = `Quick same ${ suffix }`;
 	const cats = [];
@@ -225,13 +211,16 @@ test( 'quick add saves the chosen one of two same-named categories', async ( {
 			name: `Quick parent ${ suffix }`,
 		} );
 		cats.push( parent );
+		fixtures.term( 'category', parent.id );
 		const english = await api( '/wp/v2/categories', 'POST', { name } );
 		cats.push( english );
+		fixtures.term( 'category', english.id );
 		const spanish = await api( '/wp/v2/categories', 'POST', {
 			name,
 			parent: parent.id,
 		} );
 		cats.push( spanish );
+		fixtures.term( 'category', spanish.id );
 		await api( '/fair-e2e/v1/term-languages', 'POST', {
 			languages: {
 				[ english.id ]: { slug: 'en', name: 'English' },
@@ -274,23 +263,21 @@ test( 'quick add saves the chosen one of two same-named categories', async ( {
 		);
 		await page.getByRole( 'button', { name: 'Create Event' } ).click();
 		date = await ( await responsePromise ).json();
+		fixtures.eventDate( date.id );
+		if ( date.event_id ) {
+			fixtures.post( date.event_id );
+		}
 		const saved = await api( `/fair-events/v1/event-dates/${ date.id }` );
 		expect( saved.categories.map( ( cat ) => cat.id ) ).toEqual( [
 			spanish.id,
 		] );
 	} finally {
-		if ( date )
-			await api(
-				`/fair-events/v1/event-dates/${ date.id }`,
-				'DELETE'
-			).catch( () => {} );
-		await api( '/fair-e2e/v1/term-languages', 'POST', {
-			languages: {},
-		} ).catch( () => {} );
-		for ( const cat of cats.reverse() )
-			await api(
-				`/wp/v2/categories/${ cat.id }?force=true`,
-				'DELETE'
-			).catch( () => {} );
+		await runTeardown( [
+			[
+				'clear language fixtures',
+				() => restoreOptions( CLEARED_LANGUAGE_FIXTURES ),
+			],
+			[ 'remove fixtures', () => fixtures.remove() ],
+		] );
 	}
 } );

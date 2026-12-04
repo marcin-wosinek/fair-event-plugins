@@ -1,0 +1,349 @@
+/**
+ * Teardown helpers for specs that build their own events through the admin
+ * REST API (the Manage Event specs).
+ *
+ * Those specs share one tests site with every spec of their shard, so their
+ * fixtures must not outlive them. The REST routes they create records with
+ * delete less than they create: removing a signup keeps its tickets,
+ * participant and transaction, and removing an event date keeps its ticket
+ * types. `eventFixtures()` records each post, event date, term and
+ * participant address as setup creates it, and `remove()` deletes all of it
+ * with `cleanup-event-fixtures.php`, then fails if anything is left. Because
+ * ids are recorded one by one, a setup that failed half-way is cleaned up
+ * too, and running the cleanup again is harmless.
+ *
+ * Site-wide state goes back through WP-CLI, which needs no browser:
+ * `restorePluginStatuses()` for plugins a spec switched, `restoreOptions()`
+ * for options it changed. Both read the state back and fail on a mismatch.
+ *
+ * Usage:
+ *   const fixtures = eventFixtures();
+ *   test.beforeAll(async () => {
+ *     fixtures.participantEmail(`%-${stamp}@example.test`);
+ *     const { eventDate } = await createLinkedEvent(page, fixtures, {...});
+ *   });
+ *   test.afterAll(() =>
+ *     runTeardown([
+ *       ['remove fixtures', () => fixtures.remove()],
+ *       ['close admin context', () => adminContext?.close()],
+ *     ])
+ *   );
+ */
+
+import { runScript, wpCli } from './wp-cli.js';
+import { apiFetch, openAdminApi } from './wp-admin.js';
+
+/**
+ * Delete fixtures and everything that hangs off them, and fail when the
+ * readback still finds any of them.
+ *
+ * @param {Object}                   ids
+ * @param {number[]}                 [ids.postIds]           Posts of any type.
+ * @param {number[]}                 [ids.eventDateIds]      Event dates (occurrences included).
+ * @param {string[]}                 [ids.participantEmails] Participant addresses, `%` allowed.
+ * @param {Object<string, number[]>} [ids.terms]             Term ids by taxonomy.
+ * @return {Object|null} The script's report, or null when nothing was tracked.
+ */
+export function cleanupEventFixtures({
+	postIds = [],
+	eventDateIds = [],
+	participantEmails = [],
+	terms = {},
+}) {
+	const tracked = { postIds, eventDateIds, participantEmails, terms };
+	if (
+		!postIds.length &&
+		!eventDateIds.length &&
+		!participantEmails.length &&
+		!Object.keys(terms).length
+	) {
+		return null;
+	}
+	const report = runScript(
+		'cleanup-event-fixtures.php',
+		'E2E_FIXTURE_CLEANUP',
+		Buffer.from(JSON.stringify(tracked)).toString('base64')
+	);
+	if (Object.keys(report.remaining).length) {
+		throw new Error(
+			`Fixture cleanup left records behind: ${JSON.stringify(report.remaining)}`
+		);
+	}
+	return report;
+}
+
+/**
+ * Record the fixtures a spec creates, as it creates them.
+ *
+ * @return {Object} Tracker with `post`, `eventDate`, `term`,
+ *                  `participantEmail`, `ids` and `remove`.
+ */
+export function eventFixtures() {
+	const ids = {
+		postIds: [],
+		eventDateIds: [],
+		participantEmails: [],
+		terms: {},
+	};
+	return {
+		ids,
+		/** @param {number} id Post id of any type. */
+		post: (id) => ids.postIds.push(id),
+		/** @param {number} id Event date id. */
+		eventDate: (id) => ids.eventDateIds.push(id),
+		/**
+		 * @param {string} taxonomy Taxonomy.
+		 * @param {number} id       Term id.
+		 */
+		term: (taxonomy, id) => (ids.terms[taxonomy] ||= []).push(id),
+		/** @param {string} email Participant address, `%` allowed. */
+		participantEmail: (email) => ids.participantEmails.push(email),
+		remove: () => cleanupEventFixtures(ids),
+	};
+}
+
+/**
+ * Create a `fair_event` post and an event date linked to it.
+ *
+ * @param {import('@playwright/test').Page} page             Admin page with `wp.apiFetch`.
+ * @param {Object}                          fixtures         Tracker from `eventFixtures()`.
+ * @param {Object}                          options
+ * @param {string}                          options.title    Post title.
+ * @param {string}                          [options.status] Post status.
+ * @param {Object}                          options.date     Event date fields; `title` defaults to the post's.
+ * @return {Promise<{post: Object, eventDate: Object}>} Created records.
+ */
+export async function createLinkedEvent(
+	page,
+	fixtures,
+	{ title, status = 'publish', date }
+) {
+	const post = await apiFetch(page, {
+		path: '/wp/v2/fair_event',
+		method: 'POST',
+		data: { title, status },
+	});
+	fixtures.post(post.id);
+	const eventDate = await apiFetch(page, {
+		path: '/fair-events/v1/event-dates',
+		method: 'POST',
+		data: { title, link_type: 'post', ...date },
+	});
+	fixtures.eventDate(eventDate.id);
+	await apiFetch(page, {
+		path: `/fair-events/v1/event-dates/${eventDate.id}`,
+		method: 'PUT',
+		data: { event_id: post.id },
+	});
+	return { post, eventDate };
+}
+
+/**
+ * Open a logged-in admin page in a new context, on a page with
+ * `wp.apiFetch`.
+ *
+ * @param {import('@playwright/test').Browser} browser          Browser.
+ * @param {Object}                             [contextOptions] Context options.
+ * @return {Promise<{context: Object, page: Object}>} Context and page.
+ */
+export async function openAdminPage(browser, contextOptions = {}) {
+	const context = await browser.newContext(contextOptions);
+	const page = await context.newPage();
+	await openAdminApi(page);
+	return { context, page };
+}
+
+/**
+ * Save free tickets on an event date: the given ticket types, each at
+ * price 0 in one sale period that is always open.
+ *
+ * @param {import('@playwright/test').Page} page                       Admin page.
+ * @param {number}                          eventDateId                Event date.
+ * @param {Object}                          config
+ * @param {Object[]}                        config.types               Ticket type fields; defaults fill the rest.
+ * @param {Object[]}                        [config.options]           Add-ons.
+ * @param {string}                          [config.salePeriodName]    Sale period name.
+ * @param {Object}                          [config.settings]          Ticket settings.
+ * @param {Object}                          [config.extra]             Other request fields, e.g. `capacity`.
+ * @return {Promise<Object>} The saved ticket configuration.
+ */
+export function saveFreeTickets(
+	page,
+	eventDateId,
+	{
+		types,
+		options = [],
+		salePeriodName = 'Always available',
+		settings = {},
+		extra = {},
+	}
+) {
+	return apiFetch(page, {
+		path: `/fair-events/v1/event-dates/${eventDateId}/tickets`,
+		method: 'PUT',
+		data: {
+			...extra,
+			ticket_types: types.map((type) => ({
+				capacity: null,
+				minimum_activities: 0,
+				disable_at: null,
+				recurrence_scope: 'single_instance',
+				group_ids: [],
+				...type,
+			})),
+			sale_periods: [
+				{
+					name: salePeriodName,
+					sale_start: '2020-01-01 00:00:00',
+					sale_end: '2099-01-01 00:00:00',
+				},
+			],
+			prices: types.map((_type, index) => ({
+				ticket_type_index: index,
+				sale_period_index: 0,
+				price: 0,
+			})),
+			options,
+			settings,
+		},
+	});
+}
+
+/**
+ * Publish a page with the event signup block for an event date.
+ *
+ * @param {import('@playwright/test').Page} page        Admin page.
+ * @param {Object}                          fixtures    Tracker from `eventFixtures()`.
+ * @param {string}                          title       Page title.
+ * @param {number}                          eventDateId Event date.
+ * @return {Promise<Object>} The created page.
+ */
+export async function createSignupPage(page, fixtures, title, eventDateId) {
+	const signupPage = await apiFetch(page, {
+		path: '/wp/v2/pages',
+		method: 'POST',
+		data: {
+			title,
+			status: 'publish',
+			content: `<!-- wp:fair-events/event-signup {"eventDateId":${eventDateId}} /-->`,
+		},
+	});
+	fixtures.post(signupPage.id);
+	return signupPage;
+}
+
+/**
+ * Read every installed plugin's status with WP-CLI.
+ *
+ * @return {Object<string, string>} Status by plugin slug.
+ */
+export function pluginStatusSnapshot() {
+	const plugins = JSON.parse(
+		wpCli('plugin list --fields=name,status --format=json')
+	);
+	return Object.fromEntries(
+		plugins.map(({ name, status }) => [name, status])
+	);
+}
+
+/**
+ * Put the given plugins back to their snapshot status, then check that
+ * every plugin matches the snapshot.
+ *
+ * @param {Object<string, string>} snapshot From `pluginStatusSnapshot()`.
+ * @param {string[]}               plugins  Slugs the spec changed, dependencies first.
+ */
+export function restorePluginStatuses(snapshot, plugins) {
+	for (const plugin of plugins) {
+		const active = snapshot[plugin] === 'active';
+		wpCli(`plugin ${active ? 'activate' : 'deactivate'} ${plugin}`);
+	}
+	const current = pluginStatusSnapshot();
+	const changed = Object.keys(snapshot).filter(
+		(plugin) => current[plugin] !== snapshot[plugin]
+	);
+	if (changed.length) {
+		throw new Error(
+			`Plugin status not restored: ${changed
+				.map(
+					(plugin) =>
+						`${plugin} is ${current[plugin]}, was ${snapshot[plugin]}`
+				)
+				.join('; ')}`
+		);
+	}
+}
+
+/**
+ * Read options as JSON with WP-CLI; a missing option reads as `undefined`.
+ *
+ * @param {string[]} names Option names.
+ * @return {Object<string, unknown>} Value by option name.
+ */
+export function optionSnapshot(names) {
+	return Object.fromEntries(
+		names.map((name) => {
+			const out = wpCli(`option get ${name} --format=json`, {
+				allowFailure: true,
+			}).trim();
+			return [name, out === '' ? undefined : JSON.parse(out)];
+		})
+	);
+}
+
+/**
+ * Put options back to their snapshot values (deleting those that did not
+ * exist), then read them back and fail on a mismatch.
+ *
+ * @param {Object<string, unknown>} snapshot From `optionSnapshot()`.
+ */
+export function restoreOptions(snapshot) {
+	for (const [name, value] of Object.entries(snapshot)) {
+		if (value === undefined) {
+			wpCli(`option delete ${name}`, { allowFailure: true });
+		} else {
+			const json = Buffer.from(JSON.stringify(value)).toString('base64');
+			wpCli(
+				`eval 'update_option( "${name}", json_decode( base64_decode( "${json}" ), true ) );'`
+			);
+		}
+	}
+	const current = optionSnapshot(Object.keys(snapshot));
+	const changed = Object.keys(snapshot).filter(
+		(name) =>
+			JSON.stringify(current[name]) !== JSON.stringify(snapshot[name])
+	);
+	if (changed.length) {
+		throw new Error(
+			`Options not restored: ${changed
+				.map(
+					(name) =>
+						`${name} is ${JSON.stringify(current[name])}, was ${JSON.stringify(snapshot[name])}`
+				)
+				.join('; ')}`
+		);
+	}
+}
+
+/**
+ * Run every teardown step, even after one fails, and then fail with all
+ * errors together.
+ *
+ * @param {Array<[string, function(): unknown]>} steps Label and step, in order.
+ */
+export async function runTeardown(steps) {
+	const errors = [];
+	for (const [label, step] of steps) {
+		try {
+			await step();
+		} catch (err) {
+			errors.push(new Error(`${label}: ${err.message}`));
+		}
+	}
+	if (errors.length) {
+		throw new AggregateError(
+			errors,
+			errors.map(({ message }) => message).join('\n')
+		);
+	}
+}

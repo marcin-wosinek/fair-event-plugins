@@ -9,48 +9,14 @@
  */
 
 import { test, expect } from '@playwright/test';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			const data = await wp.apiFetch( opts );
-			return { ok: true, data };
-		} catch ( error ) {
-			return {
-				ok: false,
-				error: {
-					message: error?.message,
-					code: error?.code,
-					data: error?.data,
-				},
-			};
-		}
-	}, options );
-
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
+import { apiFetch } from './support/wp-admin.js';
+import {
+	createLinkedEvent,
+	eventFixtures,
+	openAdminPage,
+	runTeardown,
+	saveFreeTickets,
+} from './support/event-fixtures.js';
 
 // apiFetch sends DELETE as POST with an X-HTTP-Method-Override header.
 const isRemoval = ( request ) =>
@@ -61,11 +27,13 @@ const isRemoval = ( request ) =>
 		request.headers()[ 'x-http-method-override' ] === 'DELETE' );
 
 test.describe( 'Manage Event — remove a participant from the audience', () => {
+	// The cases build on each other's removals, so a retry reruns them all.
+	test.describe.configure( { mode: 'serial' } );
 	test.setTimeout( 90_000 );
 
 	let adminContext;
 	let adminPage;
-	let eventPostId;
+	const fixtures = eventFixtures();
 	let eventDateId;
 	const participantIds = [];
 	const stamp = Date.now();
@@ -79,29 +47,13 @@ test.describe( 'Manage Event — remove a participant from the audience', () => 
 	const [ kept, removed, retried ] = guests;
 
 	test.beforeAll( async ( { browser } ) => {
-		adminContext = await browser.newContext();
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction(
-			() => window.wp && window.wp.apiFetch
-		);
+		( { context: adminContext, page: adminPage } =
+			await openAdminPage( browser ) );
 
-		const eventPost = await apiFetch( adminPage, {
-			path: '/wp/v2/fair_event',
-			method: 'POST',
-			data: { title, status: 'publish' },
-		} );
-		eventPostId = eventPost.id;
-
-		const eventDate = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title,
-				link_type: 'post',
+		fixtures.participantEmail( `%-${ stamp }@example.test` );
+		const { eventDate } = await createLinkedEvent( adminPage, fixtures, {
+			title,
+			date: {
 				start_date: '2036-04-04',
 				start_time: '10:00:00',
 				end_date: '2036-04-04',
@@ -110,44 +62,9 @@ test.describe( 'Manage Event — remove a participant from the audience', () => 
 		} );
 		eventDateId = eventDate.id;
 
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }`,
-			method: 'PUT',
-			data: { event_id: eventPostId },
-		} );
-
 		// No activities: the event offers nothing to edit on a participant.
-		const tickets = await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: 'Admission',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Always available',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{
-						ticket_type_index: 0,
-						sale_period_index: 0,
-						price: 0,
-					},
-				],
-				options: [],
-				settings: {},
-			},
+		const tickets = await saveFreeTickets( adminPage, eventDateId, {
+			types: [ { name: 'Admission' } ],
 		} );
 
 		// Blocked fixture: a registration with its ticket.
@@ -183,31 +100,12 @@ test.describe( 'Manage Event — remove a participant from the audience', () => 
 		}
 	} );
 
-	test.afterAll( async () => {
-		const signups = await apiFetch( adminPage, {
-			path: `/fair-events/v1/get-tickets?event_date=${ eventDateId }`,
-		} ).catch( () => [] );
-		for ( const row of signups ) {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/get-tickets/${ row.id }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		for ( const participantId of participantIds ) {
-			await apiFetch( adminPage, {
-				path: `/fair-audience/v1/participants/${ participantId }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		if ( eventPostId ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/fair_event/${ eventPostId }`,
-				method: 'DELETE',
-				data: { force: true },
-			} ).catch( () => {} );
-		}
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	const groupOf = ( name ) =>
 		// By text: a popup hides the rows behind it from role queries.
@@ -404,12 +302,13 @@ test.describe( 'Manage Event — remove a participant from the audience', () => 
 		};
 		adminPage.on( 'dialog', countDialog );
 
-		const boxes = rows.locator( '.dataviews-selection-checkbox input' );
-		await boxes.nth( 0 ).check( { force: true } );
-		await boxes.nth( 1 ).check( { force: true } );
+		// Each row's accessible selection checkbox.
+		await rows.nth( 0 ).getByRole( 'checkbox' ).check( { force: true } );
+		await rows.nth( 1 ).getByRole( 'checkbox' ).check( { force: true } );
+		// The bulk action, beside "2 items selected".
+		await expect( adminPage.getByText( '2 items selected' ) ).toBeVisible();
 		await adminPage
-			.locator( '.dataviews-bulk-actions-footer__container' )
-			.getByRole( 'button', { name: 'Remove' } )
+			.getByRole( 'button', { name: 'Remove', exact: true } )
 			.click();
 
 		const dialog = adminPage.getByRole( 'dialog', {

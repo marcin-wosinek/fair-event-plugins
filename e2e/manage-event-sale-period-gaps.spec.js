@@ -9,84 +9,35 @@
  */
 
 import { test, expect } from '@playwright/test';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			const data = await wp.apiFetch( opts );
-			return { ok: true, data };
-		} catch ( error ) {
-			return {
-				ok: false,
-				error: { message: error?.message, code: error?.code },
-			};
-		}
-	}, options );
-
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
+import { apiFetch } from './support/wp-admin.js';
+import {
+	createLinkedEvent,
+	eventFixtures,
+	openAdminPage,
+	runTeardown,
+} from './support/event-fixtures.js';
 
 test.describe( 'Manage Event — sale periods with no tickets on sale', () => {
 	test.setTimeout( 90_000 );
 
 	let adminContext;
 	let adminPage;
-	let eventPostId;
+	const fixtures = eventFixtures();
 	let eventDateId;
 	const stamp = Date.now();
 
 	test.beforeAll( async ( { browser } ) => {
-		adminContext = await browser.newContext( {
-			locale: 'en-US',
-			timezoneId: 'Pacific/Kiritimati',
-		} );
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction(
-			() => window.wp && window.wp.apiFetch
-		);
+		( { context: adminContext, page: adminPage } = await openAdminPage(
+			browser,
+			{
+				locale: 'en-US',
+				timezoneId: 'Pacific/Kiritimati',
+			}
+		) );
 
-		const eventPost = await apiFetch( adminPage, {
-			path: '/wp/v2/fair_event',
-			method: 'POST',
-			data: {
-				title: `Sale period gaps e2e ${ stamp }`,
-				status: 'publish',
-			},
-		} );
-		eventPostId = eventPost.id;
-
-		const eventDate = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title: `Sale period gaps e2e ${ stamp }`,
-				link_type: 'post',
+		const { eventDate } = await createLinkedEvent( adminPage, fixtures, {
+			title: `Sale period gaps e2e ${ stamp }`,
+			date: {
 				start_date: '2036-05-10',
 				start_time: '18:00:00',
 				end_date: '2036-05-10',
@@ -94,12 +45,6 @@ test.describe( 'Manage Event — sale periods with no tickets on sale', () => {
 			},
 		} );
 		eventDateId = eventDate.id;
-
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }`,
-			method: 'PUT',
-			data: { event_id: eventPostId },
-		} );
 
 		// "Regular" is priced in the advance period only, so the event-day
 		// period has no ticket on sale.
@@ -142,16 +87,12 @@ test.describe( 'Manage Event — sale periods with no tickets on sale', () => {
 		} );
 	} );
 
-	test.afterAll( async () => {
-		if ( eventPostId ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/fair_event/${ eventPostId }`,
-				method: 'DELETE',
-				data: { force: true },
-			} ).catch( () => {} );
-		}
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	const openSalePeriods = async () => {
 		await adminPage.goto(
