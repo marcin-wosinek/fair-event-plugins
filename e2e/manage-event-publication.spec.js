@@ -11,48 +11,21 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { timingFields } from '../../e2e/support/event-timing.js';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
+import { apiFetch } from './support/wp-admin.js';
+import {
+	eventFixtures,
+	openAdminPage,
+	optionSnapshot,
+	restoreOptions,
+	runTeardown,
+} from './support/event-fixtures.js';
+import { timingFields } from './support/event-timing.js';
 
 const VIEWPORTS = {
 	desktop: { width: 1280, height: 900 },
 	tablet: { width: 768, height: 1024 },
 	mobile: { width: 375, height: 812 },
 };
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			return { ok: true, data: await wp.apiFetch( opts ) };
-		} catch ( error ) {
-			return {
-				ok: false,
-				error: { code: error?.code, message: error?.message },
-			};
-		}
-	}, options );
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
 
 const manageEventUrl = ( eventDateId ) =>
 	`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }`;
@@ -72,7 +45,8 @@ test.describe( 'Manage Event — draft and publish an event', () => {
 		calendarOnly: `Publication calendar-only event ${ stamp }`,
 		draftPage: `Publication draft-page event ${ stamp }`,
 	};
-	const created = { eventDates: [], posts: [], pages: [] };
+	const fixtures = eventFixtures();
+	let savedSettings;
 	let category;
 	let pattern;
 	let linkedEvent;
@@ -84,13 +58,12 @@ test.describe( 'Manage Event — draft and publish an event', () => {
 	let calendarMonth;
 
 	test.beforeAll( async ( { browser } ) => {
-		adminContext = await browser.newContext();
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction( () => window.wp?.apiFetch );
+		( { context: adminContext, page: adminPage } =
+			await openAdminPage( browser ) );
+		savedSettings = optionSnapshot( [
+			'fair_events_register_post_type',
+			'fair_events_enabled_post_types',
+		] );
 		await apiFetch( adminPage, {
 			path: '/wp/v2/settings',
 			method: 'POST',
@@ -115,6 +88,7 @@ test.describe( 'Manage Event — draft and publish an event', () => {
 			method: 'POST',
 			data: { name: `Publication category ${ stamp }` },
 		} );
+		fixtures.term( 'category', category.id );
 
 		const createPostEvent = async ( title, status ) => {
 			const post = await apiFetch( adminPage, {
@@ -122,13 +96,13 @@ test.describe( 'Manage Event — draft and publish an event', () => {
 				method: 'POST',
 				data: { title, status, categories: [ category.id ] },
 			} );
-			created.posts.push( post.id );
+			fixtures.post( post.id );
 			const ensured = await apiFetch( adminPage, {
 				path: '/fair-events/v1/event-dates/ensure-for-post',
 				method: 'POST',
 				data: { post_id: post.id },
 			} );
-			created.eventDates.push( ensured.id );
+			fixtures.eventDate( ensured.id );
 			const eventDate = await apiFetch( adminPage, {
 				path: `/fair-events/v1/event-dates/${ ensured.id }`,
 				method: 'PUT',
@@ -159,7 +133,7 @@ test.describe( 'Manage Event — draft and publish an event', () => {
 				categories: [ category.id ],
 			},
 		} );
-		created.eventDates.push( calendarOnlyEvent.id );
+		fixtures.eventDate( calendarOnlyEvent.id );
 
 		pattern = await apiFetch( adminPage, {
 			path: '/wp/v2/blocks',
@@ -171,6 +145,7 @@ test.describe( 'Manage Event — draft and publish an event', () => {
 					'<!-- wp:html --><div class="per-event-fixture">{{title}}</div><!-- /wp:html -->',
 			},
 		} );
+		fixtures.post( pattern.id );
 
 		const createPage = async ( title, content ) => {
 			const page = await apiFetch( adminPage, {
@@ -178,7 +153,7 @@ test.describe( 'Manage Event — draft and publish an event', () => {
 				method: 'POST',
 				data: { title, status: 'publish', content },
 			} );
-			created.pages.push( page.id );
+			fixtures.post( page.id );
 			return page;
 		};
 		perEventPage = await createPage(
@@ -198,36 +173,17 @@ test.describe( 'Manage Event — draft and publish an event', () => {
 		visitorPage = await visitorContext.newPage();
 	} );
 
-	test.afterAll( async () => {
-		if ( adminPage ) {
-			await adminPage.setViewportSize( VIEWPORTS.desktop );
-			await adminPage.goto(
-				'/wp-admin/admin.php?page=fair-events-all-events'
-			);
-			await adminPage.waitForFunction( () => window.wp?.apiFetch );
-			const remove = ( path ) =>
-				apiFetch( adminPage, { path, method: 'DELETE' } ).catch(
-					() => {}
-				);
-			for ( const id of created.eventDates ) {
-				await remove( `/fair-events/v1/event-dates/${ id }` );
-			}
-			for ( const id of created.posts ) {
-				await remove( `/wp/v2/fair_event/${ id }?force=true` );
-			}
-			for ( const id of created.pages ) {
-				await remove( `/wp/v2/pages/${ id }?force=true` );
-			}
-			if ( pattern ) {
-				await remove( `/wp/v2/blocks/${ pattern.id }?force=true` );
-			}
-			if ( category ) {
-				await remove( `/wp/v2/categories/${ category.id }?force=true` );
-			}
-		}
-		await visitorContext?.close();
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[
+				'restore Fair Events settings',
+				() => savedSettings && restoreOptions( savedSettings ),
+			],
+			[ 'close visitor context', () => visitorContext?.close() ],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	// What an anonymous visitor finds on each public surface.
 	const visitorSees = async () => {

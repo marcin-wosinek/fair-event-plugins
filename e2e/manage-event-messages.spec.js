@@ -15,64 +15,22 @@
  */
 
 import { test, expect } from '@playwright/test';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			const data = await wp.apiFetch( opts );
-			return { ok: true, data };
-		} catch ( error ) {
-			return {
-				ok: false,
-				error: { message: error?.message, code: error?.code },
-			};
-		}
-	}, options );
-
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
-
-// The admin bar renders before the page's scripts, and the dashboard does
-// not always load wp-api-fetch; open a page that does before the fixtures
-// call it.
-async function loginForApi( page ) {
-	await login( page );
-	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction(
-		() => typeof window.wp?.apiFetch === 'function'
-	);
-}
+import { apiFetch, openAdminApi } from './support/wp-admin.js';
+import { eventFixtures } from './support/event-fixtures.js';
 
 const messagesUrl = ( eventDateId ) =>
 	`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }&tab=messages`;
 
 test.describe( 'Manage Event Messages tab', () => {
 	let eventDateId;
+	let fixtures;
 
 	test.beforeEach( async ( { page } ) => {
-		await loginForApi( page );
+		fixtures = eventFixtures();
+		// The admin bar renders before the page's scripts, and the dashboard
+		// does not always load wp-api-fetch; open a page that does before
+		// the fixtures call it.
+		await openAdminApi( page );
 		const eventDate = await apiFetch( page, {
 			path: '/fair-events/v1/event-dates',
 			method: 'POST',
@@ -85,16 +43,10 @@ test.describe( 'Manage Event Messages tab', () => {
 			},
 		} );
 		eventDateId = eventDate.id;
+		fixtures.eventDate( eventDateId );
 	} );
 
-	test.afterEach( async ( { page } ) => {
-		if ( eventDateId ) {
-			await apiFetch( page, {
-				path: `/fair-events/v1/event-dates/${ eventDateId }`,
-				method: 'DELETE',
-			} );
-		}
-	} );
+	test.afterEach( () => fixtures.remove() );
 
 	test( 'writes, saves and reloads a message with a link', async ( {
 		page,
@@ -328,6 +280,9 @@ test.describe( 'Manage Event Messages tab', () => {
 		// save from there.
 		await toCode.click();
 		await expect.poll( () => height( code ) ).toBe( keyed );
+		// Focus first: a late focus from the mode switch would otherwise
+		// move the caret and drop the selection.
+		await code.focus();
 		await code.evaluate( ( el ) => {
 			const start = el.value.indexOf( 'towel' );
 			el.setSelectionRange( start, start + 'towel'.length );
@@ -368,7 +323,7 @@ test.describe( 'Manage Event Messages tab', () => {
 } );
 
 test.describe( 'Manage Event post-event thank-you message', () => {
-	const eventDateIds = [];
+	let fixtures;
 
 	const createEvent = async ( page, extra = {} ) => {
 		const eventDate = await apiFetch( page, {
@@ -383,10 +338,8 @@ test.describe( 'Manage Event post-event thank-you message', () => {
 				...extra,
 			},
 		} );
-		eventDateIds.push(
-			eventDate.id,
-			...( eventDate.generated_occurrences || [] ).map( ( o ) => o.id )
-		);
+		// Generated occurrences go with their series.
+		fixtures.eventDate( eventDate.id );
 		return eventDate;
 	};
 
@@ -402,22 +355,11 @@ test.describe( 'Manage Event post-event thank-you message', () => {
 	};
 
 	test.beforeEach( async ( { page } ) => {
-		await loginForApi( page );
+		fixtures = eventFixtures();
+		await openAdminApi( page );
 	} );
 
-	test.afterEach( async ( { page } ) => {
-		while ( eventDateIds.length ) {
-			const id = eventDateIds.pop();
-			await page
-				.evaluate(
-					( path ) =>
-						// eslint-disable-next-line no-undef
-						wp.apiFetch( { path, method: 'DELETE' } ),
-					`/fair-events/v1/event-dates/${ id }`
-				)
-				.catch( () => {} );
-		}
-	} );
+	test.afterEach( () => fixtures.remove() );
 
 	for ( const viewport of [
 		{ name: 'desktop', width: 1280, height: 900 },

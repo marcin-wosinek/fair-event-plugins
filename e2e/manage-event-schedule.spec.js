@@ -8,41 +8,14 @@
  */
 
 import { test, expect } from '@playwright/test';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			return { ok: true, data: await wp.apiFetch( opts ) };
-		} catch ( error ) {
-			return {
-				ok: false,
-				error: { code: error?.code, message: error?.message },
-			};
-		}
-	}, options );
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
+import {
+	createLinkedEvent,
+	createSignupPage,
+	eventFixtures,
+	openAdminPage,
+	runTeardown,
+	saveFreeTickets,
+} from './support/event-fixtures.js';
 
 test.describe( 'Manage Event — workshop schedule', () => {
 	test.describe.configure( { mode: 'serial' } );
@@ -50,7 +23,7 @@ test.describe( 'Manage Event — workshop schedule', () => {
 
 	let adminContext;
 	let adminPage;
-	let eventPostId;
+	const fixtures = eventFixtures();
 	let eventDateId;
 	let signupPageId;
 	const stamp = Date.now();
@@ -93,27 +66,13 @@ test.describe( 'Manage Event — workshop schedule', () => {
 	};
 
 	test.beforeAll( async ( { browser } ) => {
-		adminContext = await browser.newContext();
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction( () => window.wp?.apiFetch );
+		( { context: adminContext, page: adminPage } =
+			await openAdminPage( browser ) );
 
 		const title = `Schedule e2e ${ stamp }`;
-		const eventPost = await apiFetch( adminPage, {
-			path: '/wp/v2/fair_event',
-			method: 'POST',
-			data: { title, status: 'publish' },
-		} );
-		eventPostId = eventPost.id;
-		const eventDate = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title,
-				link_type: 'post',
+		const { eventDate } = await createLinkedEvent( adminPage, fixtures, {
+			title,
+			date: {
 				start_date: '2039-05-14',
 				start_time: '09:00:00',
 				end_date: '2039-05-15',
@@ -121,86 +80,39 @@ test.describe( 'Manage Event — workshop schedule', () => {
 			},
 		} );
 		eventDateId = eventDate.id;
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }`,
-			method: 'PUT',
-			data: { event_id: eventPostId },
+
+		await saveFreeTickets( adminPage, eventDateId, {
+			types: [
+				{
+					name: 'Standard',
+					activities_enabled: true,
+					maximum_activities: null,
+				},
+			],
+			salePeriodName: 'Always',
+			options: [ 'Acro', 'Handstands', 'Juggling' ].map( ( name ) => ( {
+				name,
+				price: 0,
+				capacity: null,
+			} ) ),
 		} );
 
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: 'Standard',
-						capacity: null,
-						activities_enabled: true,
-						minimum_activities: 0,
-						maximum_activities: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Always',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{ ticket_type_index: 0, sale_period_index: 0, price: 0 },
-				],
-				options: [ 'Acro', 'Handstands', 'Juggling' ].map(
-					( name ) => ( {
-						name,
-						price: 0,
-						capacity: null,
-					} )
-				),
-				settings: {},
-			},
-		} );
-
-		const signupPage = await apiFetch( adminPage, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: `Schedule page ${ stamp }`,
-				status: 'publish',
-				content: `<!-- wp:fair-events/event-signup {"eventDateId":${ eventDateId }} /-->`,
-			},
-		} );
-		signupPageId = signupPage.id;
+		signupPageId = (
+			await createSignupPage(
+				adminPage,
+				fixtures,
+				`Schedule page ${ stamp }`,
+				eventDateId
+			)
+		).id;
 	} );
 
-	test.afterAll( async () => {
-		adminPage.on( 'dialog', ( dialog ) => dialog.accept() );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction( () => window.wp?.apiFetch );
-		if ( signupPageId ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/pages/${ signupPageId }?force=true`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		if ( eventDateId ) {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDateId }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		if ( eventPostId ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/fair_event/${ eventPostId }?force=true`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	test( 'the Schedule tab appears once it is enabled in Prices', async () => {
 		const page = adminPage;

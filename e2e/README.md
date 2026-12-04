@@ -13,6 +13,7 @@ any production plugin code.
 e2e/
 ├── smoke.spec.js                         # harness sanity check
 ├── support/                              # Playwright fixtures + WP-CLI plumbing (Node side)
+│   ├── event-fixtures.js                 # tracked REST-built events, teardown and restore helpers
 │   ├── fixtures.js                       # `seedEvent` fixture with per-test cleanup
 │   ├── fixture-records.js                # `records` fixture: deletes tracked records, restores options
 │   └── wp-cli.js                         # wpCli / runScript / resetCapturedMail / loginAsAdmin
@@ -40,6 +41,7 @@ e2e/
     └── scripts/                          # WP-CLI eval-file helpers (NOT auto-loaded — subdir)
         ├── seed-event.php
         ├── cleanup-event.php
+        ├── cleanup-event-fixtures.php
         └── signup-state.php
 ```
 
@@ -201,6 +203,14 @@ Each prints a single `MARKER:{json}` line (`E2E_SEED`, `E2E_STATE`,
   the post), by id. Emits `E2E_CLEANUP` row counts. Pass `0` as the
   `eventDateId` when the teardown doesn't know it: the script then uses the
   post's first linked event date, or deletes only the post.
+- **`cleanup-event-fixtures.php <base64-json>`** — deletes what a spec built
+  through the admin REST API: `postIds` (any post type, with their linked
+  event dates), `eventDateIds` (with generated occurrences), `terms` by
+  taxonomy, and the participants matching `participantEmails` (`%`
+  wildcards allowed). It removes the rows that hang off them too (tickets,
+  signups, attendance, transactions, ticket configuration), which the REST
+  delete routes keep. Emits `E2E_FIXTURE_CLEANUP` with deleted counts and
+  the records still `remaining`. Driven by `support/event-fixtures.js`.
 - **`signup-state.php <email> <event_date_id>`** — reports the participant's
   `email_profile`/`status`, their `confirmation_tokens` count (mailing double
   opt-in), the event-participant `label`, and the mail captured for that buyer.
@@ -306,6 +316,42 @@ their state; teardown restores each value, or deletes an option that did not
 exist. The cleanup runs through WP-CLI, so it doesn't depend on the browser
 state. For records shared by a `describe` block, create a tracker with
 `recordTracker()` and call its `cleanup()` from `afterAll`.
+
+## Specs that build their own events
+
+The Manage Event specs create events, tickets and signups through the admin
+REST API instead of `seedEvent`, and some switch plugins or options for a
+whole `describe`. `support/event-fixtures.js` keeps them from leaving state
+for later specs in the same shard:
+
+```js
+import { createLinkedEvent, eventFixtures, runTeardown } from './support/event-fixtures.js';
+
+const fixtures = eventFixtures();
+test.beforeAll(async () => {
+	fixtures.participantEmail(`%-${stamp}@example.test`);
+	const { eventDate } = await createLinkedEvent(page, fixtures, { title, date: {...} });
+});
+test.afterAll(() =>
+	runTeardown([
+		['remove fixtures', () => fixtures.remove()],
+		['close admin context', () => adminContext?.close()],
+	])
+);
+```
+
+- `eventFixtures()` records each post, event date, term and participant
+  address as setup creates it, so a setup that fails half-way is still
+  cleaned up. `remove()` runs `cleanup-event-fixtures.php` and fails when
+  any record remains; running it twice is harmless.
+- `pluginStatusSnapshot()` / `restorePluginStatuses(snapshot, slugs)` put
+  plugins a spec switched over REST back through WP-CLI, then check every
+  plugin's status against the snapshot.
+- `optionSnapshot(names)` / `restoreOptions(snapshot)` do the same for
+  options; an `undefined` value deletes the option and checks it is gone.
+- `runTeardown(steps)` runs every step even after one fails, then fails with
+  all errors together, so contexts are closed and the remaining cleanup still
+  runs.
 
 ## Fresh-install sites
 

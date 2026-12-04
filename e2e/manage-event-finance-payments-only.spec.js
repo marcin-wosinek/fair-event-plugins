@@ -13,45 +13,17 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { apiFetch } from './support/wp-admin.js';
+import {
+	createLinkedEvent,
+	eventFixtures,
+	openAdminPage,
+	pluginStatusSnapshot,
+	restorePluginStatuses,
+	runTeardown,
+} from './support/event-fixtures.js';
 
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
 const FAIR_FINANCE_PLUGIN = 'fair-finance/fair-finance';
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			const data = await wp.apiFetch( opts );
-			return { ok: true, data };
-		} catch ( error ) {
-			return {
-				ok: false,
-				error: { message: error?.message, code: error?.code },
-			};
-		}
-	}, options );
-
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
 
 async function setFinanceStatus( page, status ) {
 	return apiFetch( page, {
@@ -61,28 +33,15 @@ async function setFinanceStatus( page, status ) {
 	} );
 }
 
-async function createEventDate( page, title ) {
-	const post = await apiFetch( page, {
-		path: '/wp/v2/fair_event',
-		method: 'POST',
-		data: { title, status: 'publish' },
-	} );
-	const eventDate = await apiFetch( page, {
-		path: '/fair-events/v1/event-dates',
-		method: 'POST',
-		data: {
-			title,
-			link_type: 'post',
+async function createEventDate( page, fixtures, title ) {
+	const { post, eventDate } = await createLinkedEvent( page, fixtures, {
+		title,
+		date: {
 			start_date: '2036-03-01',
 			start_time: '10:00:00',
 			end_date: '2036-03-01',
 			end_time: '12:00:00',
 		},
-	} );
-	await apiFetch( page, {
-		path: `/fair-events/v1/event-dates/${ eventDate.id }`,
-		method: 'PUT',
-		data: { event_id: post.id },
 	} );
 	return { postId: post.id, eventDateId: eventDate.id };
 }
@@ -96,36 +55,29 @@ test.describe( 'Manage Event — Finance tab without Fair Finance', () => {
 	const fixtureKey = `fpo${ Date.now() }`;
 	let adminContext;
 	let adminPage;
-	let originalFinanceStatus;
-	const events = [];
+	let pluginSnapshot;
+	const fixtures = eventFixtures();
 	let paidEvent;
 	let emptyEvent;
 
 	test.beforeAll( async ( { browser } ) => {
-		adminContext = await browser.newContext();
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction(
-			() => window.wp && window.wp.apiFetch
-		);
+		( { context: adminContext, page: adminPage } =
+			await openAdminPage( browser ) );
 
-		const plugins = await apiFetch( adminPage, { path: '/wp/v2/plugins' } );
-		originalFinanceStatus = plugins.find(
-			( plugin ) => plugin.plugin === FAIR_FINANCE_PLUGIN
-		)?.status;
+		pluginSnapshot = pluginStatusSnapshot();
+		// The seeded participants' addresses (fair-e2e-transaction-filters.php).
+		fixtures.participantEmail( `tf${ fixtureKey }-p%@example.com` );
 
 		paidEvent = await createEventDate(
 			adminPage,
+			fixtures,
 			`Finance payments-only e2e ${ fixtureKey }`
 		);
 		emptyEvent = await createEventDate(
 			adminPage,
+			fixtures,
 			`Finance payments-only empty e2e ${ fixtureKey }`
 		);
-		events.push( paidEvent, emptyEvent );
 
 		const eventDateId = paidEvent.eventDateId;
 		await apiFetch( adminPage, {
@@ -174,29 +126,28 @@ test.describe( 'Manage Event — Finance tab without Fair Finance', () => {
 		expect( finance.status ).toBe( 'inactive' );
 	} );
 
-	test.afterAll( async () => {
-		if ( originalFinanceStatus ) {
-			await setFinanceStatus( adminPage, originalFinanceStatus ).catch(
-				() => {}
-			);
-		}
-		await apiFetch( adminPage, {
-			path: `/fair-e2e/v1/transaction-filters/seed?key=${ fixtureKey }`,
-			method: 'DELETE',
-		} ).catch( () => {} );
-		for ( const { postId, eventDateId } of events ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/fair_event/${ postId }`,
-				method: 'DELETE',
-				data: { force: true },
-			} ).catch( () => {} );
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDateId }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[
+				'restore Fair Finance',
+				() =>
+					pluginSnapshot &&
+					restorePluginStatuses( pluginSnapshot, [ 'fair-finance' ] ),
+			],
+			[
+				'remove seeded transactions',
+				() =>
+					apiFetch( adminPage, {
+						path: `/fair-e2e/v1/transaction-filters/seed?key=${ fixtureKey }`,
+						method: 'DELETE',
+					} ),
+			],
+			// Also reads back that the seeded transactions (all on the paid
+			// event's date) and participants are gone.
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	const headline = ( page, label ) =>
 		page
