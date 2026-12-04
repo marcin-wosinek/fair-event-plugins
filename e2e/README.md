@@ -197,7 +197,9 @@ Each prints a single `MARKER:{json}` line (`E2E_SEED`, `E2E_STATE`,
 - **`cleanup-event.php <eventId> <eventDateId>`** — deletes a seeded event and
   everything off it (signed-up participants + their option rows, the
   event-participant rows, ticket types/prices/options/sale periods/dates, and
-  the post), by id. Emits `E2E_CLEANUP` row counts.
+  the post), by id. Emits `E2E_CLEANUP` row counts. Pass `0` as the
+  `eventDateId` when the teardown doesn't know it: the script then uses the
+  post's first linked event date, or deletes only the post.
 - **`signup-state.php <email> <event_date_id>`** — reports the participant's
   `email_profile`/`status`, their `confirmation_tokens` count (mailing double
   opt-in), the event-participant `label`, and the mail captured for that buyer.
