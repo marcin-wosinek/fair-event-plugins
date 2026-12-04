@@ -2,6 +2,27 @@ import { test, expect, recordTracker } from './support/fixture-records.js';
 import { timingFields } from './support/event-timing.js';
 import { apiFetch, openAdminApi } from './support/wp-admin.js';
 
+const iso = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
+
+/**
+ * Create a record through the REST API and track it for cleanup.
+ *
+ * @param {import('@playwright/test').Page} page    Admin page.
+ * @param {Function}                        track   Tracker method.
+ * @param {string}                          path    Collection route.
+ * @param {Object}                          data    Request body.
+ * @return {Promise<Object>} Created record.
+ */
+async function create(page, track, path, data) {
+	return track(await apiFetch(page, { path, method: 'POST', data }));
+}
+
+const createCategory = (page, records, name) =>
+	create(page, (term) => records.term(term), '/wp/v2/categories', { name });
+
+const createPublished = (page, records, path, title, content) =>
+	create(page, records.post, path, { title, status: 'publish', content });
+
 /**
  * Events List block: Query Loop layouts (post-backed events only), per-event
  * layouts (every occurrence source, via {{token}} placeholders), and the
@@ -47,18 +68,16 @@ test.describe('Events List block', () => {
 		test.setTimeout(120_000);
 
 		const now = new Date();
-		const iso = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
 
 		// The bundled patterns cap at perPage:10, and this shared --reuse
 		// instance accumulates many other specs' near-future fixtures (see
 		// TESTING.md's note on stale wp-env data) — a unique category keeps
 		// this event the only match regardless of what else is seeded.
-		const category = await apiFetch(page, {
-			path: '/wp/v2/categories',
-			method: 'POST',
-			data: { name: `Events List Query Loop Category ${Date.now()}` },
-		});
-		records.term(category);
+		const category = await createCategory(
+			page,
+			records,
+			`Events List Query Loop Category ${Date.now()}`
+		);
 
 		const event = await apiFetch(page, {
 			path: '/wp/v2/fair_event',
@@ -94,27 +113,21 @@ test.describe('Events List block', () => {
 			},
 		});
 
-		const listPage = await apiFetch(page, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: 'Events List Query Loop Page',
-				status: 'publish',
-				content: `<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"fair-events/event-list","categories":[${category.id}]} /-->`,
-			},
-		});
-		records.post(listPage);
+		const listPage = await createPublished(
+			page,
+			records,
+			'/wp/v2/pages',
+			'Events List Query Loop Page',
+			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"fair-events/event-list","categories":[${category.id}]} /-->`
+		);
 
-		const gridPage = await apiFetch(page, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: 'Events List Query Loop Grid Page',
-				status: 'publish',
-				content: `<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"fair-events/event-grid","categories":[${category.id}]} /-->`,
-			},
-		});
-		records.post(gridPage);
+		const gridPage = await createPublished(
+			page,
+			records,
+			'/wp/v2/pages',
+			'Events List Query Loop Grid Page',
+			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"fair-events/event-grid","categories":[${category.id}]} /-->`
+		);
 
 		await page.goto(listPage.link);
 		await expect(
@@ -134,17 +147,15 @@ test.describe('Events List block', () => {
 		test.setTimeout(120_000);
 
 		const now = new Date();
-		const iso = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
 
 		// A unique category keeps this the only match on the page,
 		// regardless of other specs' leftover fixtures in this shared
 		// --reuse instance (see TESTING.md's note on stale wp-env data).
-		const category = await apiFetch(page, {
-			path: '/wp/v2/categories',
-			method: 'POST',
-			data: { name: `Events List Per-Event Category ${Date.now()}` },
-		});
-		records.term(category);
+		const category = await createCategory(
+			page,
+			records,
+			`Events List Per-Event Category ${Date.now()}`
+		);
 
 		// No external_url/link_type is set, so this standalone event has no
 		// URL — exercises the unlinked-title fallback. (The title itself
@@ -166,28 +177,21 @@ test.describe('Events List block', () => {
 		});
 		records.eventDate(standalone);
 
-		const pattern = await apiFetch(page, {
-			path: '/wp/v2/blocks',
-			method: 'POST',
-			data: {
-				title: 'Events List Per-Event Pattern',
-				status: 'publish',
-				content:
-					'<!-- wp:html --><div class="per-event-fixture">{{title_link_open}}{{title}}{{title_link_close}}</div><!-- /wp:html -->',
-			},
-		});
-		records.post(pattern);
+		const pattern = await createPublished(
+			page,
+			records,
+			'/wp/v2/blocks',
+			'Events List Per-Event Pattern',
+			'<!-- wp:html --><div class="per-event-fixture">{{title_link_open}}{{title}}{{title_link_close}}</div><!-- /wp:html -->'
+		);
 
-		const listPage = await apiFetch(page, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: 'Events List Per-Event Page',
-				status: 'publish',
-				content: `<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${pattern.id}","categories":[${category.id}]} /-->`,
-			},
-		});
-		records.post(listPage);
+		const listPage = await createPublished(
+			page,
+			records,
+			'/wp/v2/pages',
+			'Events List Per-Event Page',
+			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${pattern.id}","categories":[${category.id}]} /-->`
+		);
 
 		await page.goto(listPage.link);
 
@@ -206,17 +210,13 @@ test.describe('Events List block', () => {
 	}) => {
 		test.setTimeout(60_000);
 
-		const listPage = await apiFetch(page, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: 'Events List Unavailable Pattern Page',
-				status: 'publish',
-				content:
-					'<!-- wp:fair-events/events-list {"displayPattern":"wp_block:999999"} /-->',
-			},
-		});
-		records.post(listPage);
+		const listPage = await createPublished(
+			page,
+			records,
+			'/wp/v2/pages',
+			'Events List Unavailable Pattern Page',
+			'<!-- wp:fair-events/events-list {"displayPattern":"wp_block:999999"} /-->'
+		);
 
 		await page.goto(listPage.link);
 		await expect(
@@ -236,23 +236,19 @@ test.describe('Events List block', () => {
 		// regardless of other specs' leftover fixtures in this shared
 		// --reuse instance (see TESTING.md's note on stale wp-env data) —
 		// more robust than relying on a time-boundary filter alone.
-		const category = await apiFetch(page, {
-			path: '/wp/v2/categories',
-			method: 'POST',
-			data: { name: `Events List Empty State Category ${Date.now()}` },
-		});
-		records.term(category);
+		const category = await createCategory(
+			page,
+			records,
+			`Events List Empty State Category ${Date.now()}`
+		);
 
-		const listPage = await apiFetch(page, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: 'Events List Empty State Page',
-				status: 'publish',
-				content: `<!-- wp:fair-events/events-list {"timeFilter":"all","displayPattern":"fair-events/event-list","categories":[${category.id}]} /-->`,
-			},
-		});
-		records.post(listPage);
+		const listPage = await createPublished(
+			page,
+			records,
+			'/wp/v2/pages',
+			'Events List Empty State Page',
+			`<!-- wp:fair-events/events-list {"timeFilter":"all","displayPattern":"fair-events/event-list","categories":[${category.id}]} /-->`
+		);
 
 		await page.goto(listPage.link);
 		await expect(page.getByText('No events found.')).toBeVisible();
@@ -265,16 +261,14 @@ test.describe('Events List block', () => {
 		test.setTimeout(120_000);
 
 		const now = new Date();
-		const iso = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
 
 		// Unique per run so retries/re-runs never collide with a leftover
 		// category from a previous attempt (term names must be unique).
-		const category = await apiFetch(page, {
-			path: '/wp/v2/categories',
-			method: 'POST',
-			data: { name: `Events List Fixture Category ${Date.now()}` },
-		});
-		records.term(category);
+		const category = await createCategory(
+			page,
+			records,
+			`Events List Fixture Category ${Date.now()}`
+		);
 
 		const matching = await apiFetch(page, {
 			path: '/fair-events/v1/event-dates',
@@ -305,27 +299,21 @@ test.describe('Events List block', () => {
 		});
 		records.eventDate(nonMatching);
 
-		const pattern = await apiFetch(page, {
-			path: '/wp/v2/blocks',
-			method: 'POST',
-			data: {
-				title: 'Events List Category Filter Pattern',
-				status: 'publish',
-				content: '<!-- wp:html -->{{title}}<!-- /wp:html -->',
-			},
-		});
-		records.post(pattern);
+		const pattern = await createPublished(
+			page,
+			records,
+			'/wp/v2/blocks',
+			'Events List Category Filter Pattern',
+			'<!-- wp:html -->{{title}}<!-- /wp:html -->'
+		);
 
-		const listPage = await apiFetch(page, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: 'Events List Category Filter Page',
-				status: 'publish',
-				content: `<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${pattern.id}","categories":[${category.id}]} /-->`,
-			},
-		});
-		records.post(listPage);
+		const listPage = await createPublished(
+			page,
+			records,
+			'/wp/v2/pages',
+			'Events List Category Filter Page',
+			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${pattern.id}","categories":[${category.id}]} /-->`
+		);
 
 		await page.goto(listPage.link);
 		await expect(
@@ -343,7 +331,6 @@ test.describe('Events List block', () => {
 		test.setTimeout(120_000);
 
 		const now = new Date();
-		const iso = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
 		const at = (days, hours = 0) =>
 			iso(
 				new Date(
@@ -356,12 +343,11 @@ test.describe('Events List block', () => {
 
 		// A unique category keeps these fixtures the only matches, regardless
 		// of other specs' leftovers in a shared --reuse instance.
-		const category = await apiFetch(page, {
-			path: '/wp/v2/categories',
-			method: 'POST',
-			data: { name: `Events List Series Category ${suffix}` },
-		});
-		records.term(category);
+		const category = await createCategory(
+			page,
+			records,
+			`Events List Series Category ${suffix}`
+		);
 
 		// Weekly standalone series: +2d, +9d, +16d.
 		const series = await apiFetch(page, {
@@ -417,17 +403,13 @@ test.describe('Events List block', () => {
 			},
 		});
 
-		const pattern = await apiFetch(page, {
-			path: '/wp/v2/blocks',
-			method: 'POST',
-			data: {
-				title: `Events List Series Pattern ${suffix}`,
-				status: 'publish',
-				content:
-					'<!-- wp:html --><p class="series-fixture">{{title}} | {{date_range}}</p><!-- /wp:html -->',
-			},
-		});
-		records.post(pattern);
+		const pattern = await createPublished(
+			page,
+			records,
+			'/wp/v2/blocks',
+			`Events List Series Pattern ${suffix}`,
+			'<!-- wp:html --><p class="series-fixture">{{title}} | {{date_range}}</p><!-- /wp:html -->'
+		);
 
 		const perEventBlock = (timeFilter) =>
 			`<!-- wp:fair-events/events-list {"timeFilter":"${timeFilter}","displayPattern":"wp_block:${pattern.id}","categories":[${category.id}],"className":"list-${timeFilter}"} /-->`;
@@ -510,17 +492,15 @@ test.describe('Events List block', () => {
 		test.setTimeout(120_000);
 
 		const now = new Date();
-		const iso = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
 		const at = (days) =>
 			iso(new Date(now.getTime() + days * 24 * 60 * 60 * 1000));
 		const suffix = Date.now();
 
-		const category = await apiFetch(page, {
-			path: '/wp/v2/categories',
-			method: 'POST',
-			data: { name: `Events List Next Date Category ${suffix}` },
-		});
-		records.term(category);
+		const category = await createCategory(
+			page,
+			records,
+			`Events List Next Date Category ${suffix}`
+		);
 
 		// The Query Loop looks up every rendered post's next date together
 		// (#1669): a single event, a series whose next date is a generated
@@ -534,17 +514,13 @@ test.describe('Events List block', () => {
 		];
 		const created = [];
 
-		const pattern = await apiFetch(page, {
-			path: '/wp/v2/blocks',
-			method: 'POST',
-			data: {
-				title: `Events List Next Date Pattern ${suffix}`,
-				status: 'publish',
-				content:
-					'<!-- wp:html --><p class="next-date-fixture">{{title}} | {{date_range}}</p><!-- /wp:html -->',
-			},
-		});
-		records.post(pattern);
+		const pattern = await createPublished(
+			page,
+			records,
+			'/wp/v2/blocks',
+			`Events List Next Date Pattern ${suffix}`,
+			'<!-- wp:html --><p class="next-date-fixture">{{title}} | {{date_range}}</p><!-- /wp:html -->'
+		);
 
 		for (const fixture of fixtures) {
 			const title = `Next Date ${fixture.name} ${suffix}`;

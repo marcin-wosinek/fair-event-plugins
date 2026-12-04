@@ -14,6 +14,23 @@ import { test, expect, recordTracker } from './support/fixture-records.js';
 import { apiFetch, openAdminApi } from './support/wp-admin.js';
 
 /**
+ * A single-instance ticket type for the Prices tab payload.
+ *
+ * @param {string} name  Ticket type name.
+ * @param {Object} extra Fields to override, e.g. disabled or disable_at.
+ * @return {Object} Ticket type.
+ */
+const ticketType = (name, extra = {}) => ({
+	name,
+	recurrence_scope: 'single_instance',
+	capacity: null,
+	minimum_activities: 0,
+	disable_at: null,
+	group_ids: [],
+	...extra,
+});
+
+/**
  * Creates a published event date + page rendering the Event Prices block,
  * with the given tickets payload (ticket_types/sale_periods/prices) saved
  * through the Prices tab endpoint. Tracks the created records for cleanup
@@ -130,16 +147,7 @@ test.describe('Event Prices block', () => {
 			records,
 			'Flat pricing e2e',
 			{
-				ticket_types: [
-					{
-						name: 'General admission',
-						recurrence_scope: 'single_instance',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						group_ids: [],
-					},
-				],
+				ticket_types: [ticketType('General admission')],
 				sale_periods: [
 					{
 						name: 'Always on',
@@ -176,24 +184,7 @@ test.describe('Event Prices block', () => {
 			records,
 			'Multi period e2e',
 			{
-				ticket_types: [
-					{
-						name: 'Early bird',
-						recurrence_scope: 'single_instance',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						group_ids: [],
-					},
-					{
-						name: 'RSVP',
-						recurrence_scope: 'single_instance',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						group_ids: [],
-					},
-				],
+				ticket_types: [ticketType('Early bird'), ticketType('RSVP')],
 				sale_periods: [
 					{
 						name: 'Early bird window',
@@ -265,23 +256,8 @@ test.describe('Event Prices block', () => {
 			'Disabled type e2e',
 			{
 				ticket_types: [
-					{
-						name: 'Active tier',
-						recurrence_scope: 'single_instance',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						group_ids: [],
-					},
-					{
-						name: 'Retired tier',
-						recurrence_scope: 'single_instance',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						disabled: true,
-						group_ids: [],
-					},
+					ticketType('Active tier'),
+					ticketType('Retired tier', { disabled: true }),
 				],
 				sale_periods: [
 					{
@@ -319,16 +295,7 @@ test.describe('Event Prices block', () => {
 			records,
 			'Empty state e2e',
 			{
-				ticket_types: [
-					{
-						name: 'Unpriced tier',
-						recurrence_scope: 'single_instance',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						group_ids: [],
-					},
-				],
+				ticket_types: [ticketType('Unpriced tier')],
 				sale_periods: [
 					{
 						name: 'Always on',
@@ -362,16 +329,7 @@ test.describe('Event Prices block', () => {
 			records,
 			'Recurring pricing e2e',
 			{
-				ticket_types: [
-					{
-						name: 'Series pass',
-						recurrence_scope: 'single_instance',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						group_ids: [],
-					},
-				],
+				ticket_types: [ticketType('Series pass')],
 				sale_periods: [
 					{
 						name: 'Always on',
@@ -414,14 +372,7 @@ test.describe('Event Prices block', () => {
 
 	test.describe('per-block visibility', () => {
 		const festivalTickets = () => {
-			const type = (name) => ({
-				name,
-				recurrence_scope: 'single_instance',
-				capacity: null,
-				minimum_activities: 0,
-				disable_at: null,
-				group_ids: [],
-			});
+			const type = (name) => ticketType(name);
 			return {
 				ticket_types: [
 					type('Full Pass'),
@@ -760,14 +711,8 @@ test.describe('Event Prices block', () => {
 		});
 
 		const deadlineTickets = () => {
-			const type = (name, disableAt) => ({
-				name,
-				recurrence_scope: 'single_instance',
-				capacity: null,
-				minimum_activities: 0,
-				disable_at: disableAt,
-				group_ids: [],
-			});
+			const type = (name, disableAt) =>
+				ticketType(name, { disable_at: disableAt });
 			return {
 				ticket_types: [
 					type('Expired tier', '2020-01-15 18:30:00'),
