@@ -14,6 +14,11 @@
  * The optional third arg deletes a venue created for the test (0/omitted =
  * no venue to clean up — backward compatible with every existing caller).
  *
+ * An eventDateId of 0 means the caller does not know it, for example a
+ * teardown that runs before a failed test could read it: the script then
+ * uses the event's first linked event date, or deletes only the post when
+ * none is linked.
+ *
  * Prints a single `E2E_CLEANUP:{json}` line with row counts for debuggability.
  *
  * @package FairEventsE2E
@@ -25,7 +30,7 @@ $event_id      = isset( $args[0] ) ? (int) $args[0] : 0;
 $event_date_id = isset( $args[1] ) ? (int) $args[1] : 0;
 $venue_id      = isset( $args[2] ) ? (int) $args[2] : 0;
 
-if ( ! $event_id || ! $event_date_id ) {
+if ( ! $event_id || ! isset( $args[1] ) ) {
 	WP_CLI::error( 'Usage: cleanup-event.php <eventId> <eventDateId> [venueId]' );
 }
 
@@ -49,6 +54,14 @@ $deleted = array();
 $series_event_date_ids = $wpdb->get_col(
 	$wpdb->prepare( 'SELECT id FROM %i WHERE event_id = %d', $dates_table, $event_id )
 );
+if ( ! $event_date_id && ! $series_event_date_ids ) {
+	$deleted['post'] = wp_delete_post( $event_id, true ) ? 1 : 0;
+	echo 'E2E_CLEANUP:' . wp_json_encode( $deleted ) . "\n";
+	return;
+}
+if ( ! $event_date_id ) {
+	$event_date_id = (int) $series_event_date_ids[0];
+}
 if ( ! in_array( $event_date_id, array_map( 'intval', $series_event_date_ids ), true ) ) {
 	$series_event_date_ids[] = $event_date_id;
 }
