@@ -1,5 +1,19 @@
 # fair-payments-connector
 
+## 2.9.0
+
+### Minor Changes
+
+- 9120435: Let other plugins refund a paid transaction through its original Mollie payment, in that payment's own test or live mode. The Mollie connection must allow creating and reading refunds, and every refund can be found again by the operation that requested it.
+
+### Patch Changes
+
+- 8108691: Let integrations create a Mollie payment without a webhook URL by setting `webhook_url` to `null` in the `fair_payment_before_initiate_payment` filter. Payments keep sending the configured webhook URL otherwise.
+- ccf96e2: Feature settings screens now build their list of features through one shared implementation. Labels, descriptions, defaults, and locked features forced by `wp-config.php` or always on are unchanged.
+- 6fb60c0: Declare compatibility with WordPress 7.2 in the "Tested up to" headers.
+- Updated dependencies [ccf96e2]
+    - fair-events-shared@0.9.3
+
 ## 2.8.3
 
 ### Patch Changes
