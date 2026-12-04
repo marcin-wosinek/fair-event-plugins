@@ -4,7 +4,7 @@ Tags: calendar, events, gutenberg, block
 Requires at least: 6.7
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 Text Domain: fair-calendar-button
@@ -91,6 +91,14 @@ Every release ships `block-docs/index.json` in the plugin folder. It lists each 
 5. Block settings panel in the editor
 
 == Changelog ==
+
+## 1.6.1
+
+### Patch Changes
+
+- 6fb60c0: Declare compatibility with WordPress 7.2 in the "Tested up to" headers.
+- Updated dependencies [ccf96e2]
+    - fair-events-shared@0.9.3
 
 ## 1.6.0
 

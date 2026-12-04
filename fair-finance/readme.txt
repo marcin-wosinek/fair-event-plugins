@@ -4,7 +4,7 @@ Tags: finance, budgeting, events
 Requires at least: 6.7
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.8.0
+Stable tag: 1.9.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,6 +20,26 @@ Fair Finance provides budgeting, financial entries, and reconciliation features 
 2. Activate the plugin through the **Plugins** screen in WordPress.
 
 == Changelog ==
+
+## 1.9.0
+
+### Minor Changes
+
+- 3d543c9: Record who created each budget transfer and when, and show "Created by" and "Created at" in the Edit Transfer dialog. The date field is now labelled "Accounting date". Existing transfers keep their creation time and show the creator as "Unknown".
+- 00ba77a: Add a Tag field to the New Transfer and Edit Transfer dialogs. The Entries tag filter lists a tagged transfer once under its tag, or under "No tag" when it has none, and the tag chart no longer counts transfers as income or expenses.
+
+### Patch Changes
+
+- 43f101f: Show the event search again after clearing an entry's saved link, so it can be replaced right away, and keep a slow event search from replacing newer results in the entry form and split dialog.
+- e3781a0: Reconciliation now keeps Mollie fees with their transactions in payouts that include refunds. When a settlement report lists the rounding Mollie withheld with the payment fees, each payment is allocated at its recorded net amount, and each refund absorbs its share of the refund fees, without a separate costs line. When the fee evidence doesn't support this, the existing split with one settlement-costs line is kept, and the reason is shown.
+- 6fb60c0: Declare compatibility with WordPress 7.2 in the "Tested up to" headers.
+- 7180dac: Open the transfer editor, with its source budget, target budget and single amount, when editing one leg of a transfer shown on its own, instead of the split editor. Saving a transfer now updates its existing legs in place and keeps its tag, and on sites without Fair Events its event link.
+- Updated dependencies [9120435]
+- Updated dependencies [8108691]
+- Updated dependencies [ccf96e2]
+- Updated dependencies [6fb60c0]
+    - fair-payments-connector@2.9.0
+    - fair-events-shared@0.9.3
 
 ## 1.8.0
 

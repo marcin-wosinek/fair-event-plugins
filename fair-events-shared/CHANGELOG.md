@@ -1,5 +1,11 @@
 # fair-events-shared
 
+## 0.9.3
+
+### Patch Changes
+
+- ccf96e2: Feature settings screens now build their list of features through one shared implementation. Labels, descriptions, defaults, and locked features forced by `wp-config.php` or always on are unchanged.
+
 ## 0.9.2
 
 ### Patch Changes
