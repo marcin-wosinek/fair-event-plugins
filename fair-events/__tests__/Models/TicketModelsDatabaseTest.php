@@ -634,10 +634,15 @@ class TicketModelsDatabaseTest extends TestCase {
 	}
 
 	/**
-	 * Price deletion by event date follows the ticket-type join and returns nothing.
+	 * Price deletion by event date follows the ticket-type join.
 	 */
 	public function test_price_delete_by_event_date_follows_ticket_types() {
-		$this->assertNull( TicketPrice::delete_by_event_date_id( 10 ) );
+		TicketPrice::delete_by_event_date_id( 10 );
+
+		$this->assertSame(
+			array( 'DELETE p FROM %i p INNER JOIN %i t ON p.ticket_type_id = t.id WHERE t.event_date_id = %d' ),
+			$this->wpdb->queries
+		);
 		$this->assertSame( array( 25 ), $this->remaining_ids( self::PRICES ) );
 		$this->assertSame( array( 1, 2, 3 ), $this->remaining_ids( self::TYPES ) );
 	}
