@@ -27,7 +27,10 @@ defined( 'WPINC' ) || die;
  * the same address claim separately, so both send.
  */
 class IndividualEmailDispatcher {
+	use WeeklyEmailCron;
+
 	public const HOOK = 'fair_events_notification_individual_email';
+
 	// Where the single configuration kept its state before configurations had
 	// IDs. Read only when migrating it.
 	public const LEGACY_NEXT_RUN_OPTION  = 'fair_events_notification_individual_email_next_run';
@@ -36,6 +39,12 @@ class IndividualEmailDispatcher {
 	public const PROVIDER                = 'individual_email';
 	public const DESTINATION             = 'recipient';
 	private const RUN_HISTORY_MAX        = 10;
+
+	/** Notification type. */
+	private const TYPE = Configurations::INDIVIDUAL_EMAIL;
+
+	/** Settings class. */
+	private const SETTINGS = IndividualEmailSettings::class;
 
 	/**
 	 * Delivery record.
@@ -103,76 +112,6 @@ class IndividualEmailDispatcher {
 	}
 
 	/**
-	 * Cron callback.
-	 *
-	 * @param string $send_week ISO week the email was scheduled for, fixed at scheduling time.
-	 * @param string $config_id Configuration ID; absent on sends queued before configurations had IDs.
-	 * @return void
-	 */
-	public static function handle( $send_week, $config_id = '' ) {
-		self::schedule()->run(
-			$send_week,
-			$config_id,
-			array( IndividualEmailSettings::class, 'get' ),
-			static function ( $config_id, $send_week, array $settings, \DateTimeImmutable $now ) {
-				( new self() )->process( $config_id, $send_week, $settings, $now );
-			}
-		);
-	}
-
-	/**
-	 * Replace one configuration's scheduled send after its settings change.
-	 *
-	 * @param string $config_id Configuration ID.
-	 * @param array  $settings  Its settings.
-	 * @return void
-	 */
-	public static function reschedule( $config_id, array $settings ) {
-		self::schedule()->reschedule( $config_id, $settings );
-	}
-
-	/**
-	 * Remove one configuration's scheduled sends.
-	 *
-	 * @param string $config_id Configuration ID.
-	 * @return void
-	 */
-	public static function unschedule( $config_id ) {
-		self::schedule()->unschedule( $config_id );
-	}
-
-	/**
-	 * Remove every configuration's scheduled sends.
-	 *
-	 * @return void
-	 */
-	public static function unschedule_all() {
-		self::schedule()->unschedule_all();
-	}
-
-	/**
-	 * A configuration's scheduled send, if its cron event still exists.
-	 *
-	 * @param string $config_id Configuration ID.
-	 * @return array{timestamp: int, send_week: string}|null
-	 */
-	public static function next_run( $config_id ) {
-		return self::schedule()->next_run( $config_id );
-	}
-
-	/**
-	 * The first send moment after a moment whose send week is still open.
-	 *
-	 * @param array              $settings  Individual email settings.
-	 * @param \DateTimeImmutable $after     Reference moment, in the site timezone.
-	 * @param string             $last_sent Send week already used, or ''.
-	 * @return \DateTimeImmutable
-	 */
-	public static function next_due( array $settings, \DateTimeImmutable $after, $last_sent ) {
-		return WeeklySendSchedule::next_due( $settings, $after, $last_sent );
-	}
-
-	/**
 	 * Monday-to-Sunday boundaries of the week an email sent at a moment lists.
 	 *
 	 * @param string             $week_scope 'current' or 'next'.
@@ -181,15 +120,6 @@ class IndividualEmailDispatcher {
 	 */
 	public static function event_week( $week_scope, \DateTimeImmutable $now ) {
 		return BulkEmailDispatcher::event_boundaries( $week_scope, $now );
-	}
-
-	/**
-	 * The type's send schedule.
-	 *
-	 * @return WeeklySendSchedule
-	 */
-	private static function schedule() {
-		return new WeeklySendSchedule( self::HOOK, Configurations::INDIVIDUAL_EMAIL );
 	}
 
 	/**
