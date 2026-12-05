@@ -122,19 +122,14 @@ class BulkEmailDispatcher {
 	 * @return void
 	 */
 	public static function handle( $send_week, $config_id = '' ) {
-		$schedule  = self::schedule();
-		$config_id = $schedule->config_id( $config_id );
-		if ( ! Configurations::exists( $config_id, Configurations::BULK_EMAIL ) ) {
-			return;
-		}
-		$settings = BulkEmailSettings::get( $config_id );
-		$now      = self::now();
-
-		if ( ! $schedule->advance( $config_id, $settings, $now ) ) {
-			return;
-		}
-
-		( new self() )->process( $config_id, (string) $send_week, $settings, $now );
+		self::schedule()->run(
+			$send_week,
+			$config_id,
+			array( BulkEmailSettings::class, 'get' ),
+			static function ( $config_id, $send_week, array $settings, \DateTimeImmutable $now ) {
+				( new self() )->process( $config_id, $send_week, $settings, $now );
+			}
+		);
 	}
 
 	/**

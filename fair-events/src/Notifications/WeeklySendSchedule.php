@@ -82,6 +82,35 @@ class WeeklySendSchedule {
 	}
 
 	/**
+	 * Run a queued send: resolve its configuration, load its current
+	 * settings, queue the following send, then deliver.
+	 *
+	 * Delivery never starts for a configuration of another type or one that
+	 * is deleted, also when the deletion finishes while the following send is
+	 * queued. Delivery does start when the following send cannot be queued.
+	 *
+	 * @param string   $send_week     ISO week the send was queued for.
+	 * @param string   $config_id     Configuration ID; '' on sends queued before configurations had IDs.
+	 * @param callable $load_settings Returns a configuration's settings: `function ( string $config_id ): array`.
+	 * @param callable $deliver       Sends it: `function ( string $config_id, string $send_week, array $settings, \DateTimeImmutable $now )`.
+	 * @return void
+	 */
+	public function run( $send_week, $config_id, callable $load_settings, callable $deliver ) {
+		$config_id = $this->config_id( $config_id );
+		if ( ! Configurations::exists( $config_id, $this->type ) ) {
+			return;
+		}
+		$settings = $load_settings( $config_id );
+		$now      = self::now();
+
+		if ( ! $this->advance( $config_id, $settings, $now ) ) {
+			return;
+		}
+
+		$deliver( $config_id, (string) $send_week, $settings, $now );
+	}
+
+	/**
 	 * Start a queued send: queue the following one first, so a failure while
 	 * sending never stops the weekly cycle.
 	 *
