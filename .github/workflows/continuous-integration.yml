@@ -222,6 +222,13 @@ jobs:
             - name: Check release scripts cover every plugin workspace
               run: npm run validate:plugin-coverage
 
+            # Behavioral browser specs belong in root e2e/, which standard CI
+            # runs. Independent of the integration-suite filters, so a misplaced
+            # spec fails even when E2E is skipped. Compares the migration
+            # manifest with the base branch (full history above).
+            - name: Check E2E spec placement
+              run: npm run validate:e2e-placement
+
     js-tests:
         name: JavaScript tests
         # Independent of build: a failing suite must not stop the plugins

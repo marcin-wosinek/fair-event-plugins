@@ -21,8 +21,11 @@ supporting workflows rather than additional test types.
 - Match unit and component test names to their source files.
 - Use uppercase `API/` for REST controllers and keep API specs beside them in
   `src/API/__tests__/`.
-- Put browser tests in `e2e/`; use subdirectories when they make a suite easier
-  to navigate.
+- Put new behavioral browser specs in the repository-root `e2e/` suite, the
+  only browser suite standard CI runs. Use subdirectories when they make the
+  suite easier to navigate. Workspace `e2e/` folders hold only dedicated
+  screenshot generators and existing specs awaiting their move; see
+  [Spec placement check](#spec-placement-check).
 - Use `.api.spec.js` only for REST API specs and `.spec.js` for E2E specs. This
   keeps Playwright discovery unambiguous.
 - Shared helpers may live in a nearby `__tests__/helpers/` directory.
@@ -92,6 +95,25 @@ check. Follow the local test scope limits in `AGENTS.md`.
 The implementation report maps these scenarios to evidence and names any
 unverified cases. When a testing follow-up exposes a missed scenario, reproduce
 it before changing code and add regression coverage where appropriate.
+
+### Browser spec placement and discovery
+
+A plan that adds or moves a behavioral browser spec names its root path
+(`e2e/<name>.spec.js`) and the focused local command,
+`npm run test:e2e:local -- e2e/<name>.spec.js`, adding
+`--grep "<test title>"` when only one case needs to run. The implementer runs
+that exact command and reports its result.
+
+Before opening or updating a PR with a new or moved spec, record the test
+titles standard CI discovers, without starting WordPress:
+
+```bash
+CI=1 npm run test:e2e -- --list --reporter=list --project=chromium e2e/<name>.spec.js
+```
+
+Then report the standard `E2E` status for the tested PR revision, including
+the `E2E shard inventory` check. The listing establishes discovery; the CI
+result establishes execution.
 
 ### Testing handoff
 
@@ -249,9 +271,10 @@ The **Repository validation** CI job (`validation`) runs the source-level
 documentation and policy checks, each as its own step:
 `composer:validate`, `node scripts/block-docs.mjs check`, `lint:docs`,
 `node scripts/validate-agent-workflows.mjs`, `validate:native-popups`,
-`validate:text-domains`, `validate:php-compat`, `validate:shared-version`
-and `validate:plugin-coverage` (release scripts cover every plugin workspace;
-see [RELEASES.md § Plugin discovery](./RELEASES.md#-plugin-discovery)).
+`validate:text-domains`, `validate:php-compat`, `validate:shared-version`,
+`validate:plugin-coverage` (release scripts cover every plugin workspace;
+see [RELEASES.md § Plugin discovery](./RELEASES.md#-plugin-discovery)) and
+`validate:e2e-placement` ([Spec placement check](#spec-placement-check)).
 Like the test jobs it doesn't wait for the build, and both release jobs
 require it; see [DEPLOYMENT.md](./DEPLOYMENT.md). It installs only npm
 dependencies and PHP (for `composer validate`), so these checks may not
@@ -1117,7 +1140,8 @@ requires, for example Fair Events Experimental before Fair Events.
 
 To add a root E2E test:
 
-1. Add a `*.spec.js` file under `e2e/`.
+1. Add a `*.spec.js` file under `e2e/`. New behavioral specs go here, never
+   under a workspace ([Spec placement check](#spec-placement-check)).
 2. Import from `@playwright/test`.
 3. Navigate with paths such as `page.goto('/wp-admin')`; `baseURL` is supplied.
 4. For admin flows, log in through `/wp-login.php` with `WP_ADMIN_USER` and
@@ -1148,6 +1172,33 @@ an already-published item, not "Update" — and the screen has a second,
 unrelated "Save"/"Open save panel" element, so
 `getByRole('button', { name: 'Save', exact: true })` is required to avoid a
 strict-mode violation.
+
+#### Spec placement check
+
+`npm run validate:e2e-placement` (`scripts/validate-e2e-placement.mjs`) runs
+in **Repository validation**, independently of the integration-suite filters,
+so a misplaced spec fails even when E2E is skipped. It reads the workspace
+list from the root `package.json` and checks every Playwright spec
+(`*.spec.js` and its variants) inside a workspace. A workspace spec passes
+only if it is:
+
+- a REST API spec at `<workspace>/src/API/__tests__/**/*.api.spec.js`;
+- a dedicated screenshot generator: the exact file a workspace `screenshots`
+  or `screenshots:*` script passes to `playwright test`
+  ([WordPress.org screenshots](#wordpressorg-screenshots)); or
+- listed in the migration manifest, `scripts/e2e-placement-exceptions.json`.
+
+Anything else fails with the path and the root location to move it to.
+
+The manifest lists, by exact path, the workspace behavioral specs that existed
+before the rule. It may only shrink. When a PR moves a spec under root `e2e/`,
+it removes that entry; an entry whose file is gone is stale and fails. The
+check compares the manifest with the base branch (`--base=<ref>`, default
+`origin/$GITHUB_BASE_REF`, else `origin/main`). Once the base has the
+manifest, an added entry fails, so a new or renamed workspace spec cannot
+borrow an exception. Before that, each entry must name a file that exists on
+the base. If the base cannot be resolved, fetch it (`git fetch origin main`);
+CI checks out full history for this job.
 
 #### Calling `wp.apiFetch` from a spec
 
@@ -1487,7 +1538,13 @@ their own isolated wp-env instance and need no reset.
 ### WordPress.org screenshots
 
 `fair-events/e2e/wordpress-org.spec.js` generates the plugin-directory images
-at a consistent 1200×900 viewport. These scripts remain separate from the
+at a consistent 1200×900 viewport. Fair Timetable and Fair Calendar Button
+have their own `e2e/wordpress-org.spec.js`. Each is registered as the exact
+target of its workspace's `screenshots` scripts, which exempts it from the
+[Spec placement check](#spec-placement-check). Review a new registration as an
+artifact generator: it captures images and asserts only what framing needs.
+A `wordpress-org.spec.js` filename or a `page.screenshot()` call alone earns
+no exemption, and a directory target is rejected. These scripts remain separate from the
 behavioral E2E lifecycle because they use locale assets and the regular
 development stack. Start from a clean site with
 `npm run demo:reset -- --acknowledge-reset` ([Resetting the demo site](#resetting-the-demo-site)),
