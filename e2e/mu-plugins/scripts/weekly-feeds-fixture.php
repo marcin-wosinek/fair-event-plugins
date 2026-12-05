@@ -25,7 +25,9 @@
  * conversion of the legacy 'all' feed mode (#2239) until it finishes, as the
  * upgrade would. `cleanup` takes
  * comma-separated lists and removes the participants (with their tokens,
- * feeds and signup rate limits), configurations and feeds.
+ * feeds and signup rate limits), configurations and feeds, and the captured
+ * mail sent to those addresses; other captured mail stays. It reports how
+ * many captured messages to those addresses are left.
  *
  * Prints a single `E2E_WEEKLY_FEEDS:{json}` line.
  *
@@ -217,10 +219,11 @@ if ( 'seed' === $fixture_action ) {
 		'runs' => $fixture_runs,
 	);
 } elseif ( 'cleanup' === $fixture_action ) {
-	$fixture_list = static function ( $value ) {
+	$fixture_list   = static function ( $value ) {
 		return array_values( array_filter( explode( ',', (string) $value ) ) );
 	};
-	foreach ( $fixture_list( $args[3] ?? '' ) as $fixture_email ) {
+	$fixture_emails = $fixture_list( $args[3] ?? '' );
+	foreach ( $fixture_emails as $fixture_email ) {
 		$fixture_id = (int) $wpdb->get_var(
 			$wpdb->prepare( 'SELECT id FROM %i WHERE email = %s', $wpdb->prefix . 'fair_audience_participants', $fixture_email )
 		);
@@ -252,7 +255,25 @@ if ( 'seed' === $fixture_action ) {
 		( new EventSourceRepository() )->delete( (int) $fixture_source );
 	}
 	BulkEmailSettings::refresh_summary();
-	$fixture_out = array( 'cleaned' => true );
+	$fixture_to_cleaned = static function ( $entry ) use ( $fixture_emails ) {
+		return (bool) array_intersect( $fixture_emails, (array) ( $entry['to'] ?? array() ) );
+	};
+	$fixture_mail       = (array) get_option( 'fair_e2e_captured_mail', array() );
+	$fixture_kept       = array_values(
+		array_filter(
+			$fixture_mail,
+			static function ( $entry ) use ( $fixture_to_cleaned ) {
+				return ! $fixture_to_cleaned( $entry );
+			}
+		)
+	);
+	if ( count( $fixture_kept ) !== count( $fixture_mail ) ) {
+		update_option( 'fair_e2e_captured_mail', $fixture_kept, false );
+	}
+	$fixture_out = array(
+		'cleaned'   => true,
+		'mail_left' => count( array_filter( (array) get_option( 'fair_e2e_captured_mail', array() ), $fixture_to_cleaned ) ),
+	);
 } else {
 	WP_CLI::error( 'Usage: weekly-feeds-fixture.php seed|state|confirmation-link|choose|status|deliver|convert|cleanup …' );
 }
