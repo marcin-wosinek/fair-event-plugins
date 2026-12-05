@@ -401,6 +401,140 @@ class WeeklySendScheduleTest extends TestCase {
 	}
 
 	/**
+	 * Run a queued send the way its dispatcher's cron callback does, with a
+	 * delivery that only records its arguments.
+	 *
+	 * @param string        $dispatcher     Dispatcher class.
+	 * @param string        $settings_class Settings class.
+	 * @param string        $type           Notification type.
+	 * @param string        $send_week      ISO week the send was queued for.
+	 * @param string        $config_id      Configuration ID.
+	 * @param callable|null $at_delivery    Called at delivery with the configuration ID.
+	 * @return array[] Arguments of each delivery.
+	 */
+	private static function run_send( $dispatcher, $settings_class, $type, $send_week, $config_id, $at_delivery = null ) {
+		$deliveries = array();
+		self::schedule( $dispatcher, $type )->run(
+			$send_week,
+			$config_id,
+			array( $settings_class, 'get' ),
+			static function ( $config_id, $send_week, array $settings, \DateTimeImmutable $now ) use ( &$deliveries, $at_delivery ) {
+				if ( $at_delivery ) {
+					$at_delivery( $config_id );
+				}
+				$deliveries[] = array( $config_id, $send_week, $settings, $now );
+			}
+		);
+
+		return $deliveries;
+	}
+
+	/**
+	 * A run queues the configuration's following send before delivering
+	 * with its current settings, and leaves other configurations' sends alone.
+	 *
+	 * @param string $dispatcher     Dispatcher class.
+	 * @param string $settings_class Settings class.
+	 * @param string $type           Notification type.
+	 */
+	#[DataProvider( 'dispatchers' )]
+	public function test_run_queues_the_following_send_before_delivery( $dispatcher, $settings_class, $type ) {
+		$record = Configurations::create( $type, '', self::settings( $settings_class, array( 'time_of_day' => '21:30' ) ) );
+		$other  = Configurations::create( $type, '', self::settings( $settings_class ) );
+		$dispatcher::reschedule( $other['id'], self::settings( $settings_class ) );
+		$other_next = $dispatcher::next_run( $other['id'] );
+		$this->assertNull( $dispatcher::next_run( $record['id'] ) );
+		$seen = array();
+
+		$deliveries = self::run_send(
+			$dispatcher,
+			$settings_class,
+			$type,
+			'2026-W42',
+			$record['id'],
+			static function ( $config_id ) use ( $dispatcher, $other, &$seen ) {
+				$seen = array(
+					'next'   => $dispatcher::next_run( $config_id ),
+					'option' => get_option( Configurations::option( $config_id, 'next_run' ) ),
+					'queued' => array_column( ScheduledSends::events( $dispatcher::HOOK ), 1 ),
+					'other'  => $dispatcher::next_run( $other['id'] ),
+				);
+			}
+		);
+
+		$this->assertCount( 1, $deliveries );
+		$this->assertSame( array( $record['id'], '2026-W42', $settings_class::get( $record['id'] ) ), array_slice( $deliveries[0], 0, 3 ) );
+		$this->assertNotNull( $seen['next'] );
+		$this->assertSame( $seen['next'], $seen['option'] );
+		$this->assertSame( '21:30', self::moment( '@' . $seen['next']['timestamp'] )->format( 'H:i' ) );
+		$this->assertContains( array( $seen['next']['send_week'], $record['id'] ), $seen['queued'] );
+		$this->assertContains( array( $other_next['send_week'], $other['id'] ), $seen['queued'] );
+		$this->assertCount( 2, $seen['queued'] );
+		$this->assertSame( $other_next, $seen['other'] );
+	}
+
+	/**
+	 * A send queued before configurations had IDs runs for the type's first
+	 * configuration; a send for another type's configuration does not run.
+	 *
+	 * @param string $dispatcher     Dispatcher class.
+	 * @param string $settings_class Settings class.
+	 * @param string $type           Notification type.
+	 */
+	#[DataProvider( 'dispatchers' )]
+	public function test_run_resolves_the_configuration_of_its_type( $dispatcher, $settings_class, $type ) {
+		$legacy = Configurations::create( $type, '', self::settings( $settings_class ), Configurations::legacy_id( $type ) );
+		$other  = Configurations::create( Configurations::BULK_EMAIL === $type ? Configurations::INDIVIDUAL_EMAIL : Configurations::BULK_EMAIL, '', self::settings( $settings_class ) );
+
+		$deliveries = self::run_send( $dispatcher, $settings_class, $type, '2026-W42', '' );
+
+		$this->assertSame( array( $legacy['id'] ), array_column( $deliveries, 0 ) );
+		$this->assertSame( array(), self::run_send( $dispatcher, $settings_class, $type, '2026-W42', $other['id'] ) );
+		$this->assertNull( $dispatcher::next_run( $other['id'] ) );
+	}
+
+	/**
+	 * A run whose following send cannot be queued still delivers.
+	 *
+	 * @param string $dispatcher     Dispatcher class.
+	 * @param string $settings_class Settings class.
+	 * @param string $type           Notification type.
+	 */
+	#[DataProvider( 'dispatchers' )]
+	public function test_run_delivers_when_the_following_send_cannot_be_queued( $dispatcher, $settings_class, $type ) {
+		ini_set( 'error_log', '/dev/null' ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- keeps the expected failure log out of the test output.
+		$record = Configurations::create( $type, '', self::settings( $settings_class ) );
+		$GLOBALS['_fair_test_cron_fail'][ $dispatcher::HOOK ] = true;
+
+		$deliveries = self::run_send( $dispatcher, $settings_class, $type, '2026-W42', $record['id'] );
+
+		$this->assertSame( array( $record['id'] ), array_column( $deliveries, 0 ) );
+		$this->assertSame( array(), self::queued( $dispatcher::HOOK ) );
+		$this->assertNull( $dispatcher::next_run( $record['id'] ) );
+	}
+
+	/**
+	 * A configuration deleted while its following send is queued is not
+	 * delivered, and leaves nothing queued.
+	 *
+	 * @param string $dispatcher     Dispatcher class.
+	 * @param string $settings_class Settings class.
+	 * @param string $type           Notification type.
+	 */
+	#[DataProvider( 'dispatchers' )]
+	public function test_run_does_not_deliver_after_deletion_during_advancement( $dispatcher, $settings_class, $type ) {
+		$record                                 = Configurations::create( $type, '', self::settings( $settings_class ) );
+		$GLOBALS['_fair_test_cron_on_schedule'] = static function () use ( $record, $dispatcher, $type ) {
+			Configurations::delete( $record['id'] );
+			ScheduledSends::clear_deleted( $dispatcher::HOOK, $record['id'], $type );
+		};
+
+		$this->assertSame( array(), self::run_send( $dispatcher, $settings_class, $type, '2026-W42', $record['id'] ) );
+		$this->assertSame( array(), self::queued( $dispatcher::HOOK ) );
+		$this->assertFalse( get_option( Configurations::option( $record['id'], 'next_run' ) ) );
+	}
+
+	/**
 	 * Send weeks across the ISO year boundary, and a used one skipped there.
 	 */
 	public function test_send_weeks_across_the_iso_year_boundary() {
