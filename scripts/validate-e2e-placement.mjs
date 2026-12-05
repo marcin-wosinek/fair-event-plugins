@@ -26,6 +26,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { resolveGit } from './version-stamp.mjs';
+
 export const ROOT = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
 	'..'
@@ -183,8 +185,9 @@ export function findProblems({
 	return problems;
 }
 
+// git from a fixed location, not PATH (SonarCloud S4036).
 function git(root, args) {
-	return execFileSync('git', args, {
+	return execFileSync(resolveGit(), args, {
 		cwd: root,
 		encoding: 'utf8',
 		stdio: ['ignore', 'pipe', 'pipe'],
