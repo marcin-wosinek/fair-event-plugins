@@ -7,6 +7,8 @@
 
 namespace FairEvents\Models;
 
+use FairEvents\Database\TableOperations;
+
 defined( 'WPINC' ) || die;
 
 /**
@@ -82,23 +84,9 @@ class TicketPrice {
 	 * @return TicketPrice|null Price object or null if not found.
 	 */
 	public static function get_by_id( $id ) {
-		global $wpdb;
+		$row = TableOperations::get_row_by_id( self::get_table_name(), $id );
 
-		$table_name = self::get_table_name();
-
-		$result = $wpdb->get_row(
-			$wpdb->prepare(
-				'SELECT * FROM %i WHERE id = %d LIMIT 1',
-				$table_name,
-				$id
-			)
-		);
-
-		if ( ! $result ) {
-			return null;
-		}
-
-		return self::hydrate( $result );
+		return null === $row ? null : self::hydrate( $row );
 	}
 
 	/**
@@ -272,17 +260,7 @@ class TicketPrice {
 	 * @return bool True on success, false on failure.
 	 */
 	public static function delete( $id ) {
-		global $wpdb;
-
-		$table_name = self::get_table_name();
-
-		$result = $wpdb->delete(
-			$table_name,
-			array( 'id' => $id ),
-			array( '%d' )
-		);
-
-		return false !== $result;
+		return TableOperations::delete_where( self::get_table_name(), 'id', $id );
 	}
 
 	/**
@@ -292,17 +270,7 @@ class TicketPrice {
 	 * @return bool True on success, false on failure.
 	 */
 	public static function delete_by_ticket_type_id( $ticket_type_id ) {
-		global $wpdb;
-
-		$table_name = self::get_table_name();
-
-		$result = $wpdb->delete(
-			$table_name,
-			array( 'ticket_type_id' => $ticket_type_id ),
-			array( '%d' )
-		);
-
-		return false !== $result;
+		return TableOperations::delete_where( self::get_table_name(), 'ticket_type_id', $ticket_type_id );
 	}
 
 	/**
@@ -312,17 +280,7 @@ class TicketPrice {
 	 * @return bool True on success, false on failure.
 	 */
 	public static function delete_by_sale_period_id( $sale_period_id ) {
-		global $wpdb;
-
-		$table_name = self::get_table_name();
-
-		$result = $wpdb->delete(
-			$table_name,
-			array( 'sale_period_id' => $sale_period_id ),
-			array( '%d' )
-		);
-
-		return false !== $result;
+		return TableOperations::delete_where( self::get_table_name(), 'sale_period_id', $sale_period_id );
 	}
 
 	/**
