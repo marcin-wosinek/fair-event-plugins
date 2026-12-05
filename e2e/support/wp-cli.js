@@ -6,8 +6,11 @@
  * everywhere.
  */
 
-import { execSync } from 'node:child_process';
+import { execFile, execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 /** wp-env defaults; overridable per the API-test convention. */
 export const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -25,7 +28,7 @@ export const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
 export function wpCli(args, { allowFailure = false } = {}) {
 	try {
 		return execSync(`npx wp-env run tests-cli wp ${args}`, {
-			cwd: fileURLToPath(new URL('../../', import.meta.url)),
+			cwd: REPO_ROOT,
 			encoding: 'utf8',
 			stdio: ['ignore', 'pipe', 'pipe'],
 		});
@@ -49,6 +52,45 @@ export function runScript(file, marker, extraArgs = '') {
 	const out = wpCli(
 		`eval-file wp-content/mu-plugins/scripts/${file} ${extraArgs}`.trim()
 	);
+	const match = out.match(new RegExp(`${marker}:(\\{.*\\})`));
+	if (!match) {
+		throw new Error(`Expected ${marker} in WP-CLI output, got:\n${out}`);
+	}
+	return JSON.parse(match[1]);
+}
+
+/**
+ * Run a WP-CLI command against the wp-env `tests` instance without blocking
+ * the event loop, so open request contexts keep their connections alive.
+ * Arguments go to WP-CLI as they are, without a shell, so names with spaces
+ * or non-ASCII letters and PHP code need no quoting.
+ *
+ * @param {string[]} args WP-CLI arguments (everything after `wp`).
+ * @return {Promise<string>} Command stdout.
+ */
+export async function wpCliAsync(args) {
+	const { stdout } = await promisify(execFile)(
+		'npx',
+		['wp-env', 'run', 'tests-cli', 'wp', ...args],
+		{ cwd: REPO_ROOT, encoding: 'utf8' }
+	);
+	return stdout;
+}
+
+/**
+ * `runScript` without blocking the event loop.
+ *
+ * @param {string}   file   Script filename under mu-plugins/scripts/.
+ * @param {string}   marker Output marker (e.g. 'E2E_WEEKLY_FEEDS').
+ * @param {string[]} args   Positional args passed to the script.
+ * @return {Promise<Object>} Parsed JSON payload.
+ */
+export async function runScriptAsync(file, marker, args = []) {
+	const out = await wpCliAsync([
+		'eval-file',
+		`wp-content/mu-plugins/scripts/${file}`,
+		...args,
+	]);
 	const match = out.match(new RegExp(`${marker}:(\\{.*\\})`));
 	if (!match) {
 		throw new Error(`Expected ${marker} in WP-CLI output, got:\n${out}`);

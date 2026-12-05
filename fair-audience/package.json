@@ -25,7 +25,6 @@
 		"test": "npm-run-all test:js test:php",
 		"test:js": "jest",
 		"test:php": "node ../scripts/php-test-runner.mjs",
-		"test:e2e": "node ../scripts/workspace-e2e-runner.mjs",
 		"test:api": "playwright test src/API/__tests__/",
 		"playwright:run": "playwright test --headed",
 		"playwright:up": "playwright test --headed --ui",

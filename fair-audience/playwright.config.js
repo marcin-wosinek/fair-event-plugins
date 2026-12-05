@@ -5,7 +5,7 @@ dotenv.config( { quiet: true } );
 
 export default defineConfig( {
 	testDir: './',
-	testMatch: [ 'e2e/**/*.spec.js', 'src/API/__tests__/**/*.api.spec.js' ],
+	testMatch: [ 'src/API/__tests__/**/*.api.spec.js' ],
 	fullyParallel: false,
 	forbidOnly: !! process.env.CI,
 	retries: process.env.CI ? 2 : 0,

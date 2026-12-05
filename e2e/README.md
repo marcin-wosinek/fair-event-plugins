@@ -16,7 +16,8 @@ e2e/
 │   ├── event-fixtures.js                 # tracked REST-built events, teardown and restore helpers
 │   ├── fixtures.js                       # `seedEvent` fixture with per-test cleanup
 │   ├── fixture-records.js                # `records` fixture: deletes tracked records, restores options
-│   └── wp-cli.js                         # wpCli / runScript / resetCapturedMail / loginAsAdmin
+│   ├── weekly-feeds.js                   # seeded weekly event feeds, cleanup with mail and settings checks
+│   └── wp-cli.js                         # wpCli / runScript (+ async variants) / resetCapturedMail / loginAsAdmin
 ├── user-flows/                           # functional specs
 │   └── ticket-purchase-confirmation.spec.js
 ├── screenshots/                          # visual-review captures (no behavioural assertions)
@@ -352,6 +353,17 @@ test.afterAll(() =>
 - `runTeardown(steps)` runs every step even after one fails, then fails with
   all errors together, so contexts are closed and the remaining cleanup still
   runs.
+
+The Fair Audience specs reuse `eventFixtures()` for the participants and
+pages they create. Those that seed weekly event feeds use
+`support/weekly-feeds.js`: `weeklyFeeds().seed(suffix)` records the
+notification configuration index and bulk email summary, then runs
+`weekly-feeds-fixture.php seed`. `cleanup(emails)` removes the feeds and
+configurations and the given participants, and drops only the captured mail
+sent to those addresses. It fails if any of that mail is left or the index
+reads back changed, then restores the recomputed summary to its earlier
+value. Fixture steps run through `runScriptAsync`, which does not block the
+event loop, so an open API request context keeps its connections.
 
 ## Fresh-install sites
 
