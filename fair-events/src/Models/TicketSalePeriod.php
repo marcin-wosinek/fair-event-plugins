@@ -7,6 +7,8 @@
 
 namespace FairEvents\Models;
 
+use FairEvents\Database\TableOperations;
+
 defined( 'WPINC' ) || die;
 
 /**
@@ -89,23 +91,9 @@ class TicketSalePeriod {
 	 * @return TicketSalePeriod|null Sale period object or null if not found.
 	 */
 	public static function get_by_id( $id ) {
-		global $wpdb;
+		$row = TableOperations::get_row_by_id( self::get_table_name(), $id );
 
-		$table_name = self::get_table_name();
-
-		$result = $wpdb->get_row(
-			$wpdb->prepare(
-				'SELECT * FROM %i WHERE id = %d LIMIT 1',
-				$table_name,
-				$id
-			)
-		);
-
-		if ( ! $result ) {
-			return null;
-		}
-
-		return self::hydrate( $result );
+		return null === $row ? null : self::hydrate( $row );
 	}
 
 	/**
@@ -115,25 +103,9 @@ class TicketSalePeriod {
 	 * @return TicketSalePeriod[] Array of TicketSalePeriod objects.
 	 */
 	public static function get_all_by_event_date_id( $event_date_id ) {
-		global $wpdb;
-
-		$table_name = self::get_table_name();
-
-		$results = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT * FROM %i WHERE event_date_id = %d ORDER BY sort_order ASC, id ASC',
-				$table_name,
-				$event_date_id
-			)
-		);
-
-		if ( ! $results ) {
-			return array();
-		}
-
 		$items = array();
-		foreach ( $results as $result ) {
-			$items[] = self::hydrate( $result );
+		foreach ( TableOperations::get_rows_by_event_date_id( self::get_table_name(), $event_date_id ) as $row ) {
+			$items[] = self::hydrate( $row );
 		}
 
 		return $items;
@@ -230,17 +202,7 @@ class TicketSalePeriod {
 	 * @return bool True on success, false on failure.
 	 */
 	public static function delete( $id ) {
-		global $wpdb;
-
-		$table_name = self::get_table_name();
-
-		$result = $wpdb->delete(
-			$table_name,
-			array( 'id' => $id ),
-			array( '%d' )
-		);
-
-		return false !== $result;
+		return TableOperations::delete_where( self::get_table_name(), 'id', $id );
 	}
 
 	/**
@@ -250,17 +212,7 @@ class TicketSalePeriod {
 	 * @return bool True on success, false on failure.
 	 */
 	public static function delete_by_event_date_id( $event_date_id ) {
-		global $wpdb;
-
-		$table_name = self::get_table_name();
-
-		$result = $wpdb->delete(
-			$table_name,
-			array( 'event_date_id' => $event_date_id ),
-			array( '%d' )
-		);
-
-		return false !== $result;
+		return TableOperations::delete_where( self::get_table_name(), 'event_date_id', $event_date_id );
 	}
 
 	/**
