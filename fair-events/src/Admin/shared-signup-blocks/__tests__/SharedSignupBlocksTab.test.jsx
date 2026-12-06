@@ -4,7 +4,12 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import SharedSignupBlocksTab from '../SharedSignupBlocksTab.js';
-import { loadSharedSignupBlocks, saveSharedSignupBlocks } from '../api.js';
+import {
+	clearLanguageSharedSignupBlocks,
+	loadSharedSignupBlocks,
+	saveLanguageSharedSignupBlocks,
+	saveSharedSignupBlocks,
+} from '../api.js';
 
 jest.mock( '../api.js' );
 
@@ -48,6 +53,14 @@ jest.mock( '@wordpress/block-editor', () => ( {
 			>
 				Simulate edit
 			</button>
+			<button
+				type="button"
+				onClick={ () =>
+					onChange( [ { ...value[ 0 ], innerBlocks: [] } ] )
+				}
+			>
+				Simulate clear
+			</button>
 			<output data-testid="blocks">
 				{ value[ 0 ].innerBlocks
 					.map( ( block ) => block.text )
@@ -68,6 +81,8 @@ jest.mock( '@wordpress/block-editor', () => ( {
 
 // Notices also speak through an a11y live region; match the visible one.
 const NOTICE = { selector: '.components-notice__content' };
+// A notice's heading, above its explanation.
+const NOTICE_HEADING = { selector: '.components-notice__content strong' };
 
 const saveButton = () =>
 	screen.getByRole( 'button', { name: 'Save shared signup blocks' } );
@@ -181,4 +196,247 @@ test( 'shows a load error instead of an empty editor', async () => {
 	expect(
 		screen.queryByRole( 'button', { name: 'Save shared signup blocks' } )
 	).not.toBeInTheDocument();
+} );
+
+describe( 'Polylang language variants (#2635)', () => {
+	const LANGUAGES = [
+		{ slug: 'en', name: 'English', content: 'Hello' },
+		{ slug: 'es', name: 'Español', content: null },
+		{ slug: 'de', name: 'Deutsch', content: '' },
+	];
+
+	const select = () =>
+		screen.getByRole( 'combobox', { name: 'Edit shared blocks for' } );
+
+	const choose = ( slug ) =>
+		fireEvent.change( select(), { target: { value: slug } } );
+
+	const load = () =>
+		renderLoaded( {
+			content: 'Site',
+			questions_available: true,
+			languages: LANGUAGES,
+		} );
+
+	test( 'offers no language choice without Polylang languages', async () => {
+		await renderLoaded( { content: 'Site', questions_available: true } );
+		expect(
+			screen.queryByRole( 'combobox', {
+				name: 'Edit shared blocks for',
+			} )
+		).not.toBeInTheDocument();
+	} );
+
+	test( 'keeps each draft when switching and saves only the selected language', async () => {
+		await load();
+		saveLanguageSharedSignupBlocks.mockResolvedValue( {
+			slug: 'en',
+			name: 'English',
+			content: 'Hello|Added',
+			questions_available: true,
+		} );
+
+		// An unsaved site-wide edit…
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Simulate edit' } )
+		);
+		expect(
+			screen.getByRole( 'option', {
+				name: 'Site-wide default (unsaved changes)',
+			} )
+		).toBeInTheDocument();
+
+		// …survives editing English.
+		choose( 'en' );
+		expect( screen.getByTestId( 'blocks' ) ).toHaveTextContent( 'Hello' );
+		expect( screen.getByText( 'No unsaved changes.' ) ).toBeVisible();
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Simulate edit' } )
+		);
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', {
+					name: 'Save shared signup blocks for English',
+				} )
+			);
+		} );
+
+		expect( saveLanguageSharedSignupBlocks ).toHaveBeenCalledWith(
+			'en',
+			'Hello|Added'
+		);
+		expect( saveSharedSignupBlocks ).not.toHaveBeenCalled();
+		expect( screen.getByText( 'No unsaved changes.' ) ).toBeVisible();
+
+		choose( '' );
+		expect( screen.getByTestId( 'blocks' ) ).toHaveTextContent(
+			'Site|Added'
+		);
+		expect( screen.getByText( 'You have unsaved changes.' ) ).toBeVisible();
+	} );
+
+	test( 'a language without its own blocks uses the site-wide ones until customized', async () => {
+		await load();
+		saveLanguageSharedSignupBlocks.mockResolvedValue( {
+			slug: 'es',
+			name: 'Español',
+			content: 'Site',
+			questions_available: true,
+		} );
+
+		choose( 'es' );
+		expect(
+			screen.getByText( 'Using site-wide shared blocks', NOTICE_HEADING )
+		).toBeVisible();
+		expect( screen.queryByTestId( 'blocks' ) ).not.toBeInTheDocument();
+
+		fireEvent.click(
+			screen.getByRole( 'button', {
+				name: 'Customize for this language',
+			} )
+		);
+		// Starts from a copy of the site-wide blocks.
+		expect( screen.getByTestId( 'blocks' ) ).toHaveTextContent( 'Site' );
+		expect( screen.getByText( 'You have unsaved changes.' ) ).toBeVisible();
+
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', {
+					name: 'Save shared signup blocks for Español',
+				} )
+			);
+		} );
+		expect( saveLanguageSharedSignupBlocks ).toHaveBeenCalledWith(
+			'es',
+			'Site'
+		);
+		expect( screen.getByText( 'No unsaved changes.' ) ).toBeVisible();
+	} );
+
+	test( 'choosing the site-wide blocks clears the variant only on save', async () => {
+		await load();
+		clearLanguageSharedSignupBlocks.mockResolvedValue( {
+			slug: 'en',
+			name: 'English',
+			content: null,
+			questions_available: true,
+		} );
+
+		choose( 'en' );
+		fireEvent.click(
+			screen.getByRole( 'button', {
+				name: 'Use site-wide shared blocks',
+			} )
+		);
+		expect( clearLanguageSharedSignupBlocks ).not.toHaveBeenCalled();
+		expect( screen.getByText( 'You have unsaved changes.' ) ).toBeVisible();
+		expect(
+			screen.getByRole( 'button', {
+				name: 'Keep this language’s own blocks',
+			} )
+		).toBeVisible();
+
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', {
+					name: 'Save shared signup blocks for English',
+				} )
+			);
+		} );
+		expect( clearLanguageSharedSignupBlocks ).toHaveBeenCalledWith( 'en' );
+		expect(
+			screen.getByText( 'Using site-wide shared blocks', NOTICE_HEADING )
+		).toBeVisible();
+		expect( screen.getByText( 'No unsaved changes.' ) ).toBeVisible();
+		expect(
+			screen.getByRole( 'button', {
+				name: 'Customize for this language',
+			} )
+		).toBeVisible();
+	} );
+
+	test( 'an empty variant says it has no shared blocks, and removing every block saves one', async () => {
+		await load();
+		choose( 'de' );
+		expect(
+			screen.getByText(
+				'No shared blocks for this language',
+				NOTICE_HEADING
+			)
+		).toBeVisible();
+
+		saveLanguageSharedSignupBlocks.mockResolvedValue( {
+			slug: 'en',
+			name: 'English',
+			content: '',
+			questions_available: true,
+		} );
+		choose( 'en' );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Simulate clear' } )
+		);
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', {
+					name: 'Save shared signup blocks for English',
+				} )
+			);
+		} );
+		expect( saveLanguageSharedSignupBlocks ).toHaveBeenCalledWith(
+			'en',
+			''
+		);
+		expect(
+			screen.getByText(
+				'No shared blocks for this language',
+				NOTICE_HEADING
+			)
+		).toBeVisible();
+	} );
+
+	test( 'a failed language save keeps the draft', async () => {
+		await load();
+		saveLanguageSharedSignupBlocks.mockRejectedValue( {
+			message: 'The "core/image" block can\'t be used.',
+		} );
+
+		choose( 'en' );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Simulate edit' } )
+		);
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', {
+					name: 'Save shared signup blocks for English',
+				} )
+			);
+		} );
+
+		expect(
+			await screen.findByText(
+				'The "core/image" block can\'t be used.',
+				NOTICE
+			)
+		).toBeVisible();
+		expect( screen.getByTestId( 'blocks' ) ).toHaveTextContent(
+			'Hello|Added'
+		);
+		expect( screen.getByText( 'You have unsaved changes.' ) ).toBeVisible();
+	} );
+
+	test( 'guards an unsaved language draft while another selection is shown', async () => {
+		await load();
+		choose( 'en' );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Simulate edit' } )
+		);
+		choose( '' );
+
+		const event = new Event( 'beforeunload', { cancelable: true } );
+		window.dispatchEvent( event );
+		expect( event.defaultPrevented ).toBe( true );
+		expect(
+			screen.getByRole( 'option', { name: 'English (unsaved changes)' } )
+		).toBeInTheDocument();
+	} );
 } );

@@ -2971,6 +2971,11 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 		data._honeypot = honeypotField ? honeypotField.value : '';
 
 		data.questionnaire_answers = collectQuestionAnswers( form );
+		// Server-issued (#2635): tells the server which shared questions
+		// this form showed, so it checks the answers against the same ones.
+		if ( form.dataset.formContext ) {
+			data.form_context = form.dataset.formContext;
+		}
 		if ( getFormState( form ).registeringAnother ) {
 			// The other person's own purchase: no credential of the viewer's
 			// travels with it.

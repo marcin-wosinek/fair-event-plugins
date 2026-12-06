@@ -16,7 +16,12 @@ use WP_Error;
  * per site for every Event Signup form.
  *
  * The blocks are kept as serialized block markup in one per-site option,
- * empty by default. They render before each form's own blocks. Shared
+ * empty by default. With Polylang, each configured language may have its own
+ * variant in an option of its own (#2635): an absent option means the
+ * language uses the site-wide blocks, a saved empty string means it has no
+ * shared blocks, and saved markup is its own set. A page's language picks
+ * the variant; a page without one, or a site without Polylang, gets the
+ * site-wide blocks. They render before each form's own blocks. Shared
  * questions answer under an effective key prefixed with KEY_PREFIX, so a
  * shared and an event-specific question with the same key never overwrite
  * each other's answer; any remaining clash is reported by render() so the
@@ -31,6 +36,34 @@ class SharedSignupBlocks {
 	 * @var string
 	 */
 	const OPTION = 'fair_events_shared_signup_blocks';
+
+	/**
+	 * Prefix of the option holding one language's variant, followed by the
+	 * Polylang language slug. Not autoloaded, like OPTION.
+	 *
+	 * @var string
+	 */
+	const LANGUAGE_OPTION_PREFIX = 'fair_events_shared_signup_blocks_lang_';
+
+	/**
+	 * Data type each shared question answers with, as its render callback
+	 * reports it in data-question-type.
+	 *
+	 * @var array<string, string>
+	 */
+	const QUESTION_TYPES = array(
+		'fair-form/fair-form-short-text'  => 'short_text',
+		'fair-form/fair-form-long-text'   => 'long_text',
+		'fair-form/fair-form-email'       => 'email',
+		'fair-form/fair-form-phone'       => 'phone',
+		'fair-form/fair-form-url'         => 'url',
+		'fair-form/fair-form-date'        => 'date',
+		'fair-form/fair-form-datetime'    => 'datetime',
+		'fair-form/fair-form-select-one'  => 'select',
+		'fair-form/fair-form-radio'       => 'radio',
+		'fair-form/fair-form-multiselect' => 'multiselect',
+		'fair-form/fair-form-consent'     => 'checkbox',
+	);
 
 	/**
 	 * Prefix of a shared question's effective key.
@@ -116,6 +149,151 @@ class SharedSignupBlocks {
 	}
 
 	/**
+	 * Polylang languages configured on this site, in Polylang's order.
+	 * Empty without Polylang.
+	 *
+	 * @return array<int, array{slug: string, name: string}>
+	 */
+	public static function languages() {
+		if ( ! function_exists( 'pll_languages_list' ) ) {
+			return array();
+		}
+		$slugs = pll_languages_list( array( 'fields' => 'slug' ) );
+		$names = pll_languages_list( array( 'fields' => 'name' ) );
+		if ( ! is_array( $slugs ) ) {
+			return array();
+		}
+
+		$languages = array();
+		foreach ( array_values( $slugs ) as $index => $slug ) {
+			$slug = sanitize_key( (string) $slug );
+			if ( '' === $slug ) {
+				continue;
+			}
+			$name        = is_array( $names ) && isset( $names[ $index ] ) ? (string) $names[ $index ] : '';
+			$languages[] = array(
+				'slug' => $slug,
+				'name' => '' !== $name ? $name : $slug,
+			);
+		}
+		return $languages;
+	}
+
+	/**
+	 * Whether a slug names a language configured in Polylang right now.
+	 *
+	 * @param mixed $slug Language slug.
+	 * @return bool
+	 */
+	public static function is_configured_language( $slug ) {
+		if ( ! is_string( $slug ) || '' === $slug ) {
+			return false;
+		}
+		foreach ( self::languages() as $language ) {
+			if ( $language['slug'] === $slug ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Saved variant of one language: null when the language has none (it
+	 * uses the site-wide blocks), '' for a saved empty variant.
+	 *
+	 * @param string $slug Language slug.
+	 * @return string|null
+	 */
+	public static function get_language_content( $slug ) {
+		$content = get_option( self::language_option( $slug ), null );
+		if ( null === $content || false === $content ) {
+			return null;
+		}
+		return is_string( $content ) ? $content : '';
+	}
+
+	/**
+	 * Validate, normalize and save one language's variant. Unlike the
+	 * site-wide blocks, an empty value is kept: the language then has no
+	 * shared blocks instead of falling back.
+	 *
+	 * @param string $slug    Language slug, already checked to be configured.
+	 * @param mixed  $content Serialized block markup.
+	 * @return string|WP_Error The stored markup, or why it was refused.
+	 */
+	public static function save_language( $slug, $content ) {
+		$normalized = self::normalize( $content );
+		if ( is_wp_error( $normalized ) ) {
+			return $normalized;
+		}
+
+		if ( self::get_language_content( $slug ) !== $normalized
+			&& ! update_option( self::language_option( $slug ), $normalized, false )
+		) {
+			return new WP_Error(
+				'shared_signup_blocks_not_saved',
+				__( 'The shared signup blocks could not be saved. Please try again.', 'fair-events' ),
+				array( 'status' => 500 )
+			);
+		}
+
+		return $normalized;
+	}
+
+	/**
+	 * Remove one language's variant, so it uses the site-wide blocks again.
+	 *
+	 * @param string $slug Language slug.
+	 * @return true|WP_Error
+	 */
+	public static function clear_language( $slug ) {
+		if ( null === self::get_language_content( $slug ) || delete_option( self::language_option( $slug ) ) ) {
+			return true;
+		}
+		return new WP_Error(
+			'shared_signup_blocks_not_saved',
+			__( 'The shared signup blocks could not be saved. Please try again.', 'fair-events' ),
+			array( 'status' => 500 )
+		);
+	}
+
+	/**
+	 * Polylang language of the post hosting a signup form, when it is one
+	 * of the configured languages; '' otherwise (no post, no language
+	 * assigned, or Polylang inactive).
+	 *
+	 * @param int $post_id Host post ID.
+	 * @return string
+	 */
+	public static function language_for_post( $post_id ) {
+		$post_id = (int) $post_id;
+		if ( ! $post_id || ! function_exists( 'pll_get_post_language' ) ) {
+			return '';
+		}
+		$language = pll_get_post_language( $post_id, 'slug' );
+		return is_string( $language ) && self::is_configured_language( $language ) ? $language : '';
+	}
+
+	/**
+	 * Shared content that applies to the signup form on a post: its
+	 * language's saved variant (possibly empty), otherwise the site-wide
+	 * blocks.
+	 *
+	 * @param int $post_id Host post ID; 0 for none.
+	 * @return string
+	 */
+	public static function content_for_post( $post_id ) {
+		$language = self::language_for_post( $post_id );
+		if ( '' !== $language ) {
+			$variant = self::get_language_content( $language );
+			if ( null !== $variant ) {
+				return $variant;
+			}
+		}
+		return self::get_content();
+	}
+
+	/**
 	 * Validate, normalize and save shared content. An empty value clears the
 	 * option.
 	 *
@@ -192,11 +370,12 @@ class SharedSignupBlocks {
 	 * Form, questions and conditional sections are left out (and kept in the
 	 * option) while text still renders.
 	 *
-	 * @param array[] $form_blocks The form's own parsed inner blocks, to look for key clashes.
+	 * @param array[]     $form_blocks The form's own parsed inner blocks, to look for key clashes.
+	 * @param string|null $content     Shared content to render (see content_for_post()); null for the site-wide blocks.
 	 * @return array{html: string, conflicts: string[]} Markup, and every effective key used more than once in the form.
 	 */
-	public static function render( array $form_blocks = array() ) {
-		$content = self::get_content();
+	public static function render( array $form_blocks = array(), $content = null ) {
+		$content = null === $content ? self::get_content() : (string) $content;
 		if ( '' === $content ) {
 			return array(
 				'html'      => '',
@@ -276,6 +455,230 @@ class SharedSignupBlocks {
 			$seen[ $key ] = true;
 		}
 		return null;
+	}
+
+	/**
+	 * Check a submission's shared answers against the shared questions its
+	 * form showed (#2635), before anything is saved.
+	 *
+	 * Every required shared question that the answers make visible must be
+	 * answered, following the same conditional rules as the form. Shared
+	 * answers keep only questions that are defined and visible, and take
+	 * their stored label and type from the definition, so an answer to a
+	 * question of another variant is dropped rather than stored or required.
+	 * Answers to the form's own questions pass through unchanged.
+	 *
+	 * @param array[] $answers Parsed answers, each with a `question_key`.
+	 * @param string  $content Shared content the form rendered.
+	 * @return array[]|WP_Error Answers to keep, in their submitted order, or why they were refused.
+	 */
+	public static function validate_answers( array $answers, $content ) {
+		$definitions = self::questions_available() ? self::question_definitions( (string) $content ) : array();
+
+		$values = array();
+		foreach ( $answers as $answer ) {
+			if ( ! is_array( $answer ) ) {
+				continue;
+			}
+			$key = sanitize_key( (string) ( $answer['question_key'] ?? '' ) );
+			if ( isset( $definitions[ $key ] ) ) {
+				$values[ $key ] = self::answer_string( $answer['answer_value'] ?? '' );
+			}
+		}
+
+		$visible = array();
+		foreach ( array_keys( $definitions ) as $key ) {
+			$visible[ $key ] = self::is_question_visible( $key, $definitions, $values, array() );
+		}
+
+		foreach ( $definitions as $key => $definition ) {
+			if ( $visible[ $key ] && $definition['required'] && ! self::has_answer( $definition['type'], $values[ $key ] ?? '' ) ) {
+				return new WP_Error(
+					'required_question_missing',
+					sprintf(
+						/* translators: %s: question text */
+						__( 'Please answer the required question: %s', 'fair-events' ),
+						$definition['text']
+					),
+					array( 'status' => 400 )
+				);
+			}
+		}
+
+		$kept = array();
+		foreach ( $answers as $answer ) {
+			if ( ! is_array( $answer ) ) {
+				continue;
+			}
+			$key = sanitize_key( (string) ( $answer['question_key'] ?? '' ) );
+			if ( 0 !== strpos( $key, self::KEY_PREFIX ) ) {
+				$kept[] = $answer;
+				continue;
+			}
+			if ( ! isset( $definitions[ $key ] ) || ! $visible[ $key ] ) {
+				continue;
+			}
+			$answer['question_key']  = $key;
+			$answer['question_text'] = $definitions[ $key ]['text'];
+			$answer['question_type'] = $definitions[ $key ]['type'];
+			$kept[]                  = $answer;
+		}
+
+		return $kept;
+	}
+
+	/**
+	 * Shared questions a form renders from some shared content, keyed by
+	 * effective key: label, answer type, whether it is required, and the
+	 * conditions (outermost first) that must hold for it to show. A question
+	 * without text is left out, as its block does not render.
+	 *
+	 * @param string $content Shared content.
+	 * @return array<string, array{text: string, type: string, required: bool, conditions: array[]}>
+	 */
+	public static function question_definitions( $content ) {
+		if ( '' === trim( (string) $content ) ) {
+			return array();
+		}
+		$definitions = array();
+		self::collect_definitions( parse_blocks( (string) $content ), array(), $definitions );
+		return $definitions;
+	}
+
+	/**
+	 * Walk parsed shared blocks, collecting question definitions.
+	 *
+	 * @param array[] $blocks      Parsed blocks.
+	 * @param array[] $conditions  Conditions of the enclosing sections.
+	 * @param array   $definitions Collected definitions, by effective key.
+	 * @return void
+	 */
+	private static function collect_definitions( array $blocks, array $conditions, array &$definitions ) {
+		foreach ( $blocks as $block ) {
+			$name  = self::canonical_name( $block['blockName'] ?? null );
+			$attrs = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
+			$inner = isset( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ? $block['innerBlocks'] : array();
+
+			if ( isset( self::QUESTION_TYPES[ $name ] ) ) {
+				$key  = sanitize_key( (string) ( $attrs['questionKey'] ?? '' ) );
+				$text = sanitize_text_field( (string) ( $attrs['questionText'] ?? '' ) );
+				if ( '' !== $key && '' !== $text ) {
+					$definitions[ self::effective_key( $key ) ] = array(
+						'text'       => $text,
+						'type'       => self::QUESTION_TYPES[ $name ],
+						// The consent block is required unless unticked.
+						'required'   => (bool) ( $attrs['required'] ?? ( 'fair-form/fair-form-consent' === $name ) ),
+						'conditions' => $conditions,
+					);
+				}
+				continue;
+			}
+
+			if ( self::CONDITIONAL_BLOCK === $name ) {
+				$key          = sanitize_key( (string) ( $attrs['conditionQuestionKey'] ?? '' ) );
+				$conditions[] = array(
+					// A section without a controlling question never shows.
+					'key'      => '' !== $key ? self::effective_key( $key ) : '',
+					'operator' => (string) ( $attrs['conditionOperator'] ?? 'equals' ),
+					'value'    => (string) ( $attrs['conditionValue'] ?? '' ),
+				);
+				self::collect_definitions( $inner, $conditions, $definitions );
+				array_pop( $conditions );
+				continue;
+			}
+
+			self::collect_definitions( $inner, $conditions, $definitions );
+		}
+	}
+
+	/**
+	 * Whether a shared question shows, given the submitted answers: every
+	 * enclosing section's controlling question shows and meets its
+	 * condition. Mirrors evaluateConditionals() in fair-events-shared.
+	 *
+	 * @param string $key         Effective key.
+	 * @param array  $definitions Question definitions.
+	 * @param array  $values      Submitted answer values, by effective key.
+	 * @param array  $visiting    Keys being resolved, to stop a circular condition.
+	 * @return bool
+	 */
+	private static function is_question_visible( $key, array $definitions, array $values, array $visiting ) {
+		if ( ! isset( $definitions[ $key ] ) || isset( $visiting[ $key ] ) ) {
+			return false;
+		}
+		$visiting[ $key ] = true;
+
+		foreach ( $definitions[ $key ]['conditions'] as $condition ) {
+			$source = $condition['key'];
+			if ( ! isset( $definitions[ $source ] ) || ! self::is_question_visible( $source, $definitions, $values, $visiting ) ) {
+				return false;
+			}
+			if ( ! self::condition_met( $values[ $source ] ?? '', $condition['operator'], $condition['value'] ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Evaluate one conditional rule, as evaluateCondition() does in the form.
+	 *
+	 * @param string $current  Current answer value.
+	 * @param string $operator Comparison operator.
+	 * @param string $expected Value compared against.
+	 * @return bool
+	 */
+	private static function condition_met( $current, $operator, $expected ) {
+		switch ( $operator ) {
+			case 'equals':
+				return $current === $expected;
+			case 'not_equals':
+				return $current !== $expected;
+			case 'contains':
+				return '' === $expected || false !== strpos( $current, $expected );
+			case 'not_empty':
+				return '' !== trim( $current );
+			default:
+				return false;
+		}
+	}
+
+	/**
+	 * Whether a value answers a question of some type.
+	 *
+	 * @param string $type  Question type.
+	 * @param string $value Submitted value.
+	 * @return bool
+	 */
+	private static function has_answer( $type, $value ) {
+		if ( 'multiselect' === $type ) {
+			$decoded = json_decode( $value, true );
+			return is_array( $decoded ) && ! empty( $decoded );
+		}
+		if ( 'checkbox' === $type ) {
+			return '1' === $value;
+		}
+		return '' !== trim( $value );
+	}
+
+	/**
+	 * A submitted answer value as a string ('' for anything not scalar).
+	 *
+	 * @param mixed $value Submitted value.
+	 * @return string
+	 */
+	private static function answer_string( $value ) {
+		return is_scalar( $value ) ? (string) $value : '';
+	}
+
+	/**
+	 * Option holding one language's variant.
+	 *
+	 * @param string $slug Language slug.
+	 * @return string
+	 */
+	private static function language_option( $slug ) {
+		return self::LANGUAGE_OPTION_PREFIX . sanitize_key( (string) $slug );
 	}
 
 	/**

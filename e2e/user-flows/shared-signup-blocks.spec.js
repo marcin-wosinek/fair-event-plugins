@@ -9,6 +9,14 @@
  * shared key next to the event's own answer, an optional shared question can
  * be left blank, and removing the shared blocks takes them off the forms
  * while earlier answers stay.
+ *
+ * Polylang language variants (#2635), with the test-only Polylang stubs in
+ * e2e/mu-plugins/fair-e2e-support.php: an English and a Spanish page sell
+ * the same event date. Each language gets its own shared blocks in Settings;
+ * each page shows and requires only its own, before the event's own question,
+ * on mobile and desktop. Spanish is then saved empty (only the event's
+ * question remains) and finally returned to the site-wide blocks, whose later
+ * edits it follows while English keeps its own.
  */
 
 import { test, expect } from '@playwright/test';
@@ -349,5 +357,318 @@ test.describe.serial('site-wide Event Signup blocks', () => {
 		expect(submission.answers.map((a) => a.question_key)).toContain(
 			SHARED_KEY
 		);
+	});
+});
+
+test.describe.serial('Polylang language variants of the shared blocks', () => {
+	const SETTINGS =
+		'/wp-admin/admin.php?page=fair-events-settings&tab=event-signup';
+	const EN_KEY = 'shared_en_name';
+	const ES_KEY = 'shared_es_name';
+	let event;
+	let pages;
+
+	const status = (page, text) =>
+		page.locator('.fair-events-shared-signup-status', { hasText: text });
+
+	/**
+	 * Open the Event Signup settings for one selection.
+	 *
+	 * @param {import('@playwright/test').Page} page  Admin page.
+	 * @param {string}                          value '' for site-wide, or a language slug.
+	 */
+	async function openSettings(page, value) {
+		await page.goto(SETTINGS);
+		await expect(status(page, 'No unsaved changes.')).toBeVisible();
+		await page.getByLabel('Edit shared blocks for').selectOption(value);
+	}
+
+	/**
+	 * Delete every block of a type from the Settings editor.
+	 *
+	 * @param {import('@playwright/test').Page} page Admin page.
+	 * @param {string}                          type Block name.
+	 */
+	async function deleteBlocks(page, type) {
+		const blocks = page.locator(
+			`.fair-events-shared-signup-editor [data-type="${type}"]`
+		);
+		while ((await blocks.count()) > 0) {
+			await blocks.first().click();
+			await page
+				.getByRole('toolbar', { name: 'Block tools' })
+				.getByRole('button', { name: 'Options' })
+				.click();
+			await page.getByRole('menuitem', { name: /^Delete/ }).click();
+		}
+	}
+
+	/**
+	 * Customize a language: start from the site-wide blocks, replace them
+	 * with one required short-text question, and save.
+	 *
+	 * @param {import('@playwright/test').Page} page Admin page.
+	 * @param {Object}                          lang { slug, name, key, text }.
+	 */
+	async function customizeLanguage(page, { slug, name, key, text }) {
+		await openSettings(page, slug);
+		await expect(
+			page.getByText('Using site-wide shared blocks', { exact: true })
+		).toBeVisible();
+		await page
+			.getByRole('button', { name: 'Customize for this language' })
+			.click();
+		// The copy starts from the site-wide phone question.
+		await expect(
+			page.locator(
+				'.fair-events-shared-signup-editor [data-type="fair-form/fair-form-phone"]'
+			)
+		).toHaveCount(1);
+		// Add the language's own question, then drop the copied one (an
+		// emptied editor shows no block appender).
+		await insertBlock(page, 'short text', /^Short Text Question$/);
+		await page.keyboard.type(text);
+		await page.getByLabel('Question key').fill(key);
+		await page.getByLabel('Required').check();
+		await deleteBlocks(page, 'fair-form/fair-form-phone');
+		await page
+			.getByRole('button', {
+				name: `Save shared signup blocks for ${name}`,
+			})
+			.click();
+		await expect(
+			page.locator('.components-notice', {
+				hasText: 'Shared signup blocks saved.',
+			})
+		).toBeVisible();
+	}
+
+	test.beforeAll(() => {
+		event = runScript('seed-event.php', 'E2E_SEED', 'free');
+		pages = runScript(
+			'shared-signup-language-pages.php',
+			'E2E_LANG_PAGES',
+			`setup ${event.eventDateId}`
+		);
+		wpCli(
+			`option update ${OPTION} '<!-- wp:fair-form/fair-form-phone {"questionText":"Site phone","questionKey":"site_phone","required":true} /-->'`
+		);
+	});
+
+	test.afterAll(() => {
+		wpCli(`option delete ${OPTION}`, { allowFailure: true });
+		if (pages) {
+			runScript(
+				'shared-signup-language-pages.php',
+				'E2E_LANG_PAGES',
+				`cleanup ${pages.en.id} ${pages.es.id}`
+			);
+		}
+		if (event) {
+			runScript(
+				'cleanup-event.php',
+				'E2E_CLEANUP',
+				`${event.eventId} ${event.eventDateId} 0`
+			);
+		}
+	});
+
+	test('an administrator saves a variant for each language', async ({
+		page,
+	}) => {
+		await loginAsAdmin(page);
+		await customizeLanguage(page, {
+			slug: 'en',
+			name: 'English',
+			key: 'en_name',
+			text: 'Your name in English',
+		});
+		await customizeLanguage(page, {
+			slug: 'es',
+			name: 'Español',
+			key: 'es_name',
+			text: 'Tu nombre',
+		});
+
+		// Both come back on reload, each with its own question.
+		await openSettings(page, 'en');
+		const canvas = page.locator(
+			'.fair-events-shared-signup-editor__canvas'
+		);
+		await expect(canvas.getByText('Your name in English')).toBeVisible();
+		await expect(canvas.getByText('Tu nombre')).toHaveCount(0);
+		await page.getByLabel('Edit shared blocks for').selectOption('es');
+		await expect(canvas.getByText('Tu nombre')).toBeVisible();
+		await page.getByLabel('Edit shared blocks for').selectOption('');
+		await expect(canvas.getByText('Site phone')).toBeVisible();
+	});
+
+	for (const viewport of [
+		{ name: 'mobile', width: 390, height: 844 },
+		{ name: 'desktop', width: 1280, height: 900 },
+	]) {
+		test(`each translated page shows its own variant before the event question (${viewport.name})`, async ({
+			page,
+		}) => {
+			await page.setViewportSize(viewport);
+			for (const [slug, own, other] of [
+				['en', EN_KEY, ES_KEY],
+				['es', ES_KEY, EN_KEY],
+			]) {
+				await page.goto(pages[slug].url);
+				const form = page.locator('.fair-events-get-tickets-form');
+				const shared = form.locator(`[data-question-key="${own}"]`);
+				const eventQuestion = form.locator(
+					'[data-question-key="own_q"]'
+				);
+				await expect(shared).toBeVisible();
+				await expect(eventQuestion).toBeVisible();
+				await expect(
+					form.locator(`[data-question-key="${other}"]`)
+				).toHaveCount(0);
+				await expect(
+					form.locator('[data-question-key="shared_site_phone"]')
+				).toHaveCount(0);
+				expect((await shared.boundingBox()).y).toBeLessThan(
+					(await eventQuestion.boundingBox()).y
+				);
+			}
+		});
+	}
+
+	test('a signup requires and stores only its own language’s question', async ({
+		page,
+	}) => {
+		await page.goto(pages.en.url);
+		const form = page.locator('.fair-events-get-tickets-form');
+		await form.locator('input[name="name"]').fill('Language Visitor');
+		await form
+			.locator('input[name="email"]')
+			.fill(`lang.variant.${Date.now()}@example.test`);
+		const sharedInput = form.locator(
+			`[data-question-key="${EN_KEY}"] input`
+		);
+		await form.locator('.form-button').click();
+		await expect(sharedInput).toHaveJSProperty(
+			'validity.valueMissing',
+			true
+		);
+
+		await sharedInput.fill('Ada English');
+		await form.locator('.form-button').click();
+		await expect(
+			page.getByText('You have successfully registered', { exact: false })
+		).toBeVisible();
+
+		const [submission] = storedSubmissions(event.eventDateId);
+		const keys = submission.answers.map((a) => a.question_key);
+		expect(keys).toContain(EN_KEY);
+		expect(keys).not.toContain(ES_KEY);
+		expect(keys).not.toContain('shared_site_phone');
+	});
+
+	test('an empty variant stays empty and its page submits with only the event question', async ({
+		page,
+	}) => {
+		await loginAsAdmin(page);
+		await openSettings(page, 'es');
+		await deleteBlocks(page, 'fair-form/fair-form-short-text');
+		await expect(
+			page.getByText('No shared blocks for this language', {
+				exact: true,
+			})
+		).toBeVisible();
+		await page
+			.getByRole('button', {
+				name: 'Save shared signup blocks for Español',
+			})
+			.click();
+		await expect(
+			page.locator('.components-notice', {
+				hasText: 'Shared signup blocks saved.',
+			})
+		).toBeVisible();
+
+		await openSettings(page, 'es');
+		await expect(
+			page.getByText('No shared blocks for this language', {
+				exact: true,
+			})
+		).toBeVisible();
+
+		await page.context().clearCookies();
+		await page.goto(pages.es.url);
+		const form = page.locator('.fair-events-get-tickets-form');
+		await expect(form.locator('[data-question-key="own_q"]')).toBeVisible();
+		await expect(
+			form.locator('[data-question-key^="shared_"]')
+		).toHaveCount(0);
+		await form.locator('input[name="name"]').fill('Empty Variant Visitor');
+		await form
+			.locator('input[name="email"]')
+			.fill(`lang.empty.${Date.now()}@example.test`);
+		await form.locator('.form-button').click();
+		await expect(
+			page.getByText('You have successfully registered', { exact: false })
+		).toBeVisible();
+	});
+
+	test('restoring the site-wide blocks follows later site-wide edits', async ({
+		page,
+	}) => {
+		await loginAsAdmin(page);
+		await openSettings(page, 'es');
+		await page
+			.getByRole('button', { name: 'Use site-wide shared blocks' })
+			.click();
+		await expect(status(page, 'You have unsaved changes.')).toBeVisible();
+		await page
+			.getByRole('button', {
+				name: 'Save shared signup blocks for Español',
+			})
+			.click();
+		await expect(
+			page.locator('.components-notice', {
+				hasText: 'Shared signup blocks saved.',
+			})
+		).toBeVisible();
+		await openSettings(page, 'es');
+		await expect(
+			page.getByText('Using site-wide shared blocks', { exact: true })
+		).toBeVisible();
+
+		// A later site-wide edit reaches the Spanish page, not the English one.
+		await openSettings(page, '');
+		await insertBlock(page, 'paragraph', /^Paragraph$/);
+		await page.keyboard.type('Site-wide note');
+		await page
+			.getByRole('button', { name: 'Save shared signup blocks' })
+			.click();
+		await expect(
+			page.locator('.components-notice', {
+				hasText: 'Shared signup blocks saved.',
+			})
+		).toBeVisible();
+
+		await page.context().clearCookies();
+		await page.goto(pages.es.url);
+		const esForm = page.locator('.fair-events-get-tickets-form');
+		await expect(esForm.getByText('Site-wide note')).toBeVisible();
+		await expect(
+			esForm.locator('[data-question-key="shared_site_phone"]')
+		).toBeVisible();
+
+		await page.goto(pages.en.url);
+		const enForm = page.locator('.fair-events-get-tickets-form');
+		await expect(
+			enForm.locator(`[data-question-key="${EN_KEY}"]`)
+		).toBeVisible();
+		await expect(enForm.getByText('Site-wide note')).toHaveCount(0);
+
+		// The English answer given earlier is still stored.
+		const keys = storedSubmissions(event.eventDateId).flatMap((s) =>
+			s.answers.map((a) => a.question_key)
+		);
+		expect(keys).toContain(EN_KEY);
 	});
 });
