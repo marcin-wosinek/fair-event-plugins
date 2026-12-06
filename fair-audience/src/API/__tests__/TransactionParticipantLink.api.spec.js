@@ -14,6 +14,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+	trackInto,
+} from '../../../../e2e/support/ticketed-event.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -45,61 +50,30 @@ test.describe
 	let seriesPurchase;
 
 	async function createEvent( title, eventDateData, ticketType, price ) {
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const postId = ( await postRes.json() ).id;
-		postIds.push( postId );
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: { title, link_type: 'post', ...eventDateData },
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ edBody.id }`,
-			{ headers: adminHeaders, data: { event_id: postId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ edBody.id }/tickets`,
+		const event = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [ ticketType ],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price,
-						},
-					],
-					settings: {},
+				title,
+				date: eventDateData,
+				track: trackInto( postIds ),
+				tickets: {
+					capacity: undefined,
+					typeDefaults: {},
+					types: [ { ...ticketType, price } ],
+					activities: undefined,
 				},
 			}
 		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
 
 		return {
-			eventDateId: edBody.id,
+			eventDateId: event.eventDateId,
 			occurrenceIds: [
-				edBody.id,
-				...( edBody.generated_occurrences || [] ).map( ( o ) => o.id ),
+				event.eventDateId,
+				...( event.eventDate.generated_occurrences || [] ).map(
+					( o ) => o.id
+				),
 			],
-			typeId: ticketsBody.ticket_types[ 0 ].id,
+			typeId: event.typeIds[ 0 ],
 		};
 	}
 

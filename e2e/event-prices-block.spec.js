@@ -12,6 +12,7 @@
 
 import { test, expect, recordTracker } from './support/fixture-records.js';
 import { apiFetch, openAdminApi } from './support/wp-admin.js';
+import { createLinkedEvent } from './support/event-fixtures.js';
 
 /**
  * A single-instance ticket type for the Prices tab payload.
@@ -44,47 +45,21 @@ async function setUpPricesPage(
 	ticketsPayload,
 	eventDateOverrides = {}
 ) {
-	const eventPost = records.post(
-		await apiFetch(adminPage, {
-			path: '/wp/v2/fair_event',
-			method: 'POST',
-			data: {
-				title: `${label} ${Date.now()}`,
-				status: 'publish',
-			},
-		})
-	);
-	// Publishing made an empty event date for the post; relinking below
-	// detaches it from the post, so track it now.
-	records.eventDate(
-		await apiFetch(adminPage, {
-			path: '/fair-events/v1/event-dates/ensure-for-post',
-			method: 'POST',
-			data: { post_id: eventPost.id },
-		})
-	);
-
-	const eventDate = records.eventDate(
-		await apiFetch(adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
+	const { post: eventPost, eventDate } = await createLinkedEvent(
+		adminPage,
+		records,
+		{
+			title: `${label} ${Date.now()}`,
+			date: {
 				title: label,
-				link_type: 'post',
 				start_date: '2036-01-01',
 				start_time: '10:00:00',
 				end_date: '2036-01-01',
 				end_time: '12:00:00',
 				...eventDateOverrides,
 			},
-		})
+		}
 	);
-
-	await apiFetch(adminPage, {
-		path: `/fair-events/v1/event-dates/${eventDate.id}`,
-		method: 'PUT',
-		data: { event_id: eventPost.id },
-	});
 
 	await apiFetch(adminPage, {
 		path: `/fair-events/v1/event-dates/${eventDate.id}/tickets`,

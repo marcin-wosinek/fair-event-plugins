@@ -19,7 +19,10 @@
  */
 
 import { test, expect, request } from '@playwright/test';
-import { createTicketedEvent } from '../../../../e2e/support/ticketed-event.js';
+import {
+	createTicketedEvent,
+	requestSender,
+} from '../../../../e2e/support/ticketed-event.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -59,19 +62,29 @@ test.describe( 'Ticket refunds (#2469)', () => {
 	}
 
 	async function createEvent( { price, activityPrice } ) {
-		const created = await createTicketedEvent( api, adminHeaders, {
-			title: `Ticket refunds ${ Date.now() } ${ Math.random() }`,
-			date: '2035-12-01',
-			price,
-			capacity: 10,
-			activities:
-				undefined === activityPrice
-					? []
-					: [ { name: 'Workshop', price: activityPrice } ],
-		} );
-		createdPostIds.push( created.postId );
-		createdEventDateIds.push( created.eventDateId );
-		return { ...created, optionId: created.optionIds[ 0 ] };
+		const created = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
+			{
+				title: `Ticket refunds ${ Date.now() } ${ Math.random() }`,
+				date: { start_date: '2035-12-01' },
+				tickets: {
+					types: [ { name: 'Standard', capacity: 10, price } ],
+					activities:
+						undefined === activityPrice
+							? []
+							: [ { name: 'Workshop', price: activityPrice } ],
+				},
+				track: {
+					post: ( id ) => createdPostIds.push( id ),
+					eventDate: ( id ) => createdEventDateIds.push( id ),
+				},
+			}
+		);
+		return {
+			...created,
+			ticketTypeId: created.typeIds[ 0 ],
+			optionId: created.optionIds.Workshop,
+		};
 	}
 
 	// A paid purchase: an anonymous checkout, then the payment synced from

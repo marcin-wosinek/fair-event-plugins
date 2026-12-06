@@ -626,39 +626,15 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 	let noActivitiesId;
 	let emptyId;
 
-	const ticketConfig = ( options ) => ( {
-		ticket_types: [
-			{
-				name: 'Popup Admission',
-				capacity: null,
-				minimum_activities: 0,
-				disable_at: null,
-				recurrence_scope: 'single_instance',
-				group_ids: [],
-			},
-		],
-		sale_periods: [
-			{
-				name: 'Always available',
-				sale_start: '2020-01-01 00:00:00',
-				sale_end: '2099-01-01 00:00:00',
-			},
-		],
-		prices: [ { ticket_type_index: 0, sale_period_index: 0, price: 0 } ],
-		settings: {},
-		options,
-	} );
-
 	// A post-linked date with ticket types and the given add-ons.
 	async function createDate( title, data, options ) {
 		const { eventDate: date } = await createLinkedEvent( page, fixtures, {
 			title,
 			date: { start_time: '10:00:00', end_time: '12:00:00', ...data },
 		} );
-		const tickets = await apiFetch( page, {
-			path: `/fair-events/v1/event-dates/${ date.id }/tickets`,
-			method: 'PUT',
-			data: ticketConfig( options ),
+		const tickets = await saveFreeTickets( page, date.id, {
+			types: [ { name: 'Popup Admission' } ],
+			options,
 		} );
 		return { date, tickets };
 	}

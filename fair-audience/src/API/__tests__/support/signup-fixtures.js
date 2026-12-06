@@ -7,6 +7,11 @@
 import { expect } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import {
+	createTicketedEvent as createSharedTicketedEvent,
+	requestSender,
+	scopedTypes,
+} from '../../../../../e2e/support/ticketed-event.js';
 
 export const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -67,57 +72,9 @@ export async function lifecycle( action, data = {} ) {
 	return JSON.parse( match[ 1 ] );
 }
 
-// One sale period that is open for every test run.
-const ALWAYS_ON_SALE_PERIOD = {
-	name: 'Always on',
-	sale_start: '2020-01-01 00:00:00',
-	sale_end: '2099-01-01 00:00:00',
-};
-
-const ticketTypeRow = ( { name, scope = 'single_instance' } ) => ( {
-	name,
-	capacity: null,
-	minimum_activities: 0,
-	disable_at: null,
-	recurrence_scope: scope,
-	minimum_instances: 1,
-	group_ids: [],
-} );
-
-const ticketPriceRow = ( { price = 0 }, ticketTypeIndex ) => ( {
-	ticket_type_index: ticketTypeIndex,
-	sale_period_index: 0,
-	price,
-} );
-
-const activityRow = ( { name, price = 0, capacity = null } ) => ( {
-	name,
-	price,
-	capacity,
-} );
-
-/**
- * Body for PUT /event-dates/{id}/tickets: uncapped ticket types and
- * activities, each type priced in the single always-on sale period.
- *
- * @param {Object[]} ticketTypes { name, price, scope }.
- * @param {Object[]} activities  { name, price, capacity }.
- * @return {Object} Request body.
- */
-function ticketsPayload( ticketTypes, activities ) {
-	return {
-		capacity: null,
-		ticket_types: ticketTypes.map( ticketTypeRow ),
-		sale_periods: [ ALWAYS_ON_SALE_PERIOD ],
-		prices: ticketTypes.map( ticketPriceRow ),
-		options: activities.map( activityRow ),
-		settings: {},
-	};
-}
-
 /**
  * Create a published, post-linked event (optionally a series) with ticket
- * types and activities on sale.
+ * types and activities on sale, through the shared ticketed-event fixture.
  *
  * @param {Object}   api                   Admin request context.
  * @param {Object}   options
@@ -131,59 +88,18 @@ export async function createTicketedEvent(
 	api,
 	{ title, ticketTypes = [], activities = [], rrule }
 ) {
-	const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-		headers: authHeaders,
-		data: { title, status: 'publish' },
-	} );
-	expect( postRes.ok() ).toBeTruthy();
-	const post = await postRes.json();
-
-	const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-		headers: authHeaders,
-		data: {
-			title,
-			link_type: 'post',
-			start_date: '2035-11-01',
-			start_time: '10:00:00',
-			end_date: '2035-11-01',
-			end_time: '12:00:00',
-			...( rrule ? { rrule } : {} ),
-		},
-	} );
-	const edBody = await edRes.json();
-	expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-	const eventDateId = edBody.id;
-
-	const linkRes = await api.put(
-		`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-		{ headers: authHeaders, data: { event_id: post.id } }
-	);
-	expect( linkRes.ok() ).toBeTruthy();
-
-	const ticketsRes = await api.put(
-		`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+	const event = await createSharedTicketedEvent(
+		requestSender( api, authHeaders ),
 		{
-			headers: authHeaders,
-			data: ticketsPayload( ticketTypes, activities ),
+			title,
+			date: rrule ? { rrule } : {},
+			tickets: {
+				types: scopedTypes( ticketTypes ),
+				activities,
+			},
 		}
 	);
-	const ticketsBody = await ticketsRes.json();
-	expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
-
-	const optionIds = Object.fromEntries(
-		( ticketsBody.options || [] ).map( ( { name, id } ) => [ name, id ] )
-	);
-	return {
-		eventId: post.id,
-		link: post.link,
-		eventDateId,
-		occurrenceIds: [
-			eventDateId,
-			...( edBody.generated_occurrences || [] ).map( ( o ) => o.id ),
-		].sort( ( a, b ) => a - b ),
-		typeIds: ( ticketsBody.ticket_types || [] ).map( ( type ) => type.id ),
-		optionIds,
-	};
+	return { ...event, eventId: event.postId };
 }
 
 /**

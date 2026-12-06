@@ -27,6 +27,11 @@
 
 import { randomUUID } from 'node:crypto';
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+	trackInto,
+} from '../../../../e2e/support/ticketed-event.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -72,79 +77,31 @@ test.describe( 'SignupHookBridge — base get-tickets route links a Participant'
 			return;
 		}
 
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: {
-				title: `Signup hook bridge test ${ Date.now() }`,
-				status: 'publish',
-			},
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		eventPostId = ( await postRes.json() ).id;
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
-				title: `Signup hook bridge test ${ Date.now() }`,
-				link_type: 'post',
-				start_date: '2035-07-01',
-				start_time: '10:00:00',
-				end_date: '2035-07-01',
-				end_time: '12:00:00',
-			},
-		} );
-		expect( edRes.ok() ).toBeTruthy();
-		eventDateId = ( await edRes.json() ).id;
-
-		// The create endpoint doesn't wire event_id through — a PUT is needed
-		// to actually link the post (see CalendarFeedController.api.spec.js
-		// for the same quirk). Needed here so link_participant()'s
-		// get_resolved_event_id() resolves to a real post.
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{
-				headers: adminHeaders,
-				data: { event_id: eventPostId },
-			}
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
 		// A free ticket type, on sale, for the repeat-purchase test (#1534).
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+		// The post is linked so link_participant()'s get_resolved_event_id()
+		// resolves to a real post.
+		const event = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
+				title: `Signup hook bridge test ${ Date.now() }`,
+				date: { start_date: '2035-07-01' },
+				track: {
+					post: ( id ) => ( eventPostId = id ),
+					eventDate: ( id ) => ( eventDateId = id ),
+				},
+				tickets: {
+					capacity: undefined,
+					types: [
 						{
 							name: 'General admission',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							group_ids: [],
+							minimum_instances: undefined,
 						},
 					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 0,
-						},
-					],
-					settings: {},
+					activities: undefined,
 				},
 			}
 		);
-		expect( ticketsRes.ok() ).toBeTruthy();
-		ticketTypeId = ( await ticketsRes.json() ).ticket_types?.[ 0 ]?.id;
+		ticketTypeId = event.typeIds[ 0 ];
 		expect( ticketTypeId ).toBeTruthy();
 	} );
 
@@ -1071,91 +1028,30 @@ test.describe( 'SignupHookBridge — confirmation email lists the booking’s ex
 	 */
 	const createEvent = async ( ticketPrice = 0 ) => {
 		const title = `Booking extras ${ Date.now() } ${ Math.random() }`;
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const postId = ( await postRes.json() ).id;
-		postIds.push( postId );
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
+		const event = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
+			{
 				title,
-				start_date: '2035-11-01',
-				start_time: '10:00:00',
-				end_date: '2035-11-01',
-				end_time: '12:00:00',
-			},
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-		const eventDateId = edBody.id;
-		eventDateIds.push( eventDateId );
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{
-				headers: adminHeaders,
-				data: { event_id: postId, link_type: 'post' },
-			}
-		);
-		expect( linkRes.ok(), await linkRes.text() ).toBeTruthy();
-
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			{
-				headers: adminHeaders,
-				data: {
-					capacity: null,
-					ticket_types: [
-						{
-							name: 'Entry',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							minimum_instances: 1,
-							group_ids: [],
-						},
+				date: { link_type: undefined },
+				link: { link_type: 'post' },
+				track: trackInto( postIds, eventDateIds ),
+				tickets: {
+					types: [ { name: 'Entry', price: ticketPrice } ],
+					activities: [
+						{ name: 'Morning workshop', price: 15 },
+						{ name: 'Welcome drink' },
+						{ name: 'Tea & "Biscuits"' },
+						{ name: 'Dinner' },
 					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: ticketPrice,
-						},
-					],
-					options: [
-						{ name: 'Morning workshop', price: 15, capacity: null },
-						{ name: 'Welcome drink', price: 0, capacity: null },
-						{ name: 'Tea & "Biscuits"', price: 0, capacity: null },
-						{ name: 'Dinner', price: 0, capacity: null },
-					],
-					settings: {},
 				},
 			}
 		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
-
-		const options = {};
-		for ( const option of ticketsBody.options || [] ) {
-			options[ option.name ] = option.id;
-		}
+		const { eventDateId, optionIds: options } = event;
 		expect( Object.keys( options ) ).toHaveLength( 4 );
 
 		return {
 			eventDateId,
-			typeId: ticketsBody.ticket_types[ 0 ].id,
+			typeId: event.typeIds[ 0 ],
 			options,
 		};
 	};

@@ -32,6 +32,17 @@
 
 import { runScript, wpCli } from './wp-cli.js';
 import { apiFetch, openAdminApi } from './wp-admin.js';
+import {
+	TICKET_TYPE_DEFAULTS,
+	createEventDate as createSharedEventDate,
+	createEventPost as createSharedEventPost,
+	linkEventDate,
+	pageSender,
+	saveTickets as saveSharedTickets,
+} from './ticketed-event.js';
+
+/** Ticket type fields these specs send: the shared ones but `minimum_instances`. */
+const TYPE_DEFAULTS = { ...TICKET_TYPE_DEFAULTS, minimum_instances: undefined };
 
 /**
  * Delete fixtures and everything that hangs off them, and fail when the
@@ -110,14 +121,8 @@ export function eventFixtures() {
  * @param {Object}                          data     Event date fields.
  * @return {Promise<Object>} The created event date.
  */
-export async function createEventDate(page, fixtures, data) {
-	const eventDate = await apiFetch(page, {
-		path: '/fair-events/v1/event-dates',
-		method: 'POST',
-		data,
-	});
-	fixtures.eventDate(eventDate.id);
-	return eventDate;
+export function createEventDate(page, fixtures, data) {
+	return createSharedEventDate(pageSender(page, apiFetch), data, fixtures);
 }
 
 /**
@@ -131,12 +136,11 @@ export async function createEventDate(page, fixtures, data) {
  * @return {Promise<Object>} The created post.
  */
 export async function createEventPost(page, fixtures, data) {
-	const post = await apiFetch(page, {
-		path: '/wp/v2/fair_event',
-		method: 'POST',
+	const post = await createSharedEventPost(
+		pageSender(page, apiFetch),
 		data,
-	});
-	fixtures.post(post.id);
+		fixtures
+	);
 	const placeholder = await apiFetch(page, {
 		path: '/fair-events/v1/event-dates/ensure-for-post',
 		method: 'POST',
@@ -173,11 +177,7 @@ export async function createLinkedEvent(
 		link_type: 'post',
 		...date,
 	});
-	await apiFetch(page, {
-		path: `/fair-events/v1/event-dates/${eventDate.id}`,
-		method: 'PUT',
-		data: { event_id: post.id },
-	});
+	await linkEventDate(pageSender(page, apiFetch), eventDate.id, post.id);
 	return { post, eventDate };
 }
 
@@ -198,59 +198,47 @@ export async function openAdminPage(browser, contextOptions = {}) {
 
 /**
  * Save tickets on an event date: the given ticket types, each priced in one
- * sale period that is always open.
+ * sale period that is always open unless `salePeriods` and `priceRows` say
+ * otherwise. Built by `ticketsPayload` in ticketed-event.js.
  *
  * @param {import('@playwright/test').Page} page                    Admin page.
  * @param {number}                          eventDateId             Event date.
  * @param {Object}                          config
  * @param {Object[]}                        config.types            Ticket type fields; defaults fill the rest.
  * @param {number[]}                        [config.prices]         Price of each type; 0 when missing.
- * @param {Object[]}                        [config.options]        Add-ons.
+ * @param {Object[]}                        [config.options]        Add-ons; `undefined` sends none.
  * @param {string}                          [config.salePeriodName] Sale period name.
+ * @param {Object[]}                        [config.salePeriods]    Sale periods, replacing the always-open one.
+ * @param {Object[]}                        [config.priceRows]      Price rows, replacing `prices`.
  * @param {Object}                          [config.settings]       Ticket settings.
  * @param {Object}                          [config.extra]          Other request fields, e.g. `capacity`.
  * @return {Promise<Object>} The saved ticket configuration.
  */
-export function saveTickets(
-	page,
-	eventDateId,
-	{
+export function saveTickets(page, eventDateId, config) {
+	const {
 		types,
 		prices = [],
-		options = [],
 		salePeriodName = 'Always available',
+		salePeriods,
+		priceRows,
 		settings = {},
 		extra = {},
-	}
-) {
-	return apiFetch(page, {
-		path: `/fair-events/v1/event-dates/${eventDateId}/tickets`,
-		method: 'PUT',
-		data: {
-			...extra,
-			ticket_types: types.map((type) => ({
-				capacity: null,
-				minimum_activities: 0,
-				disable_at: null,
-				recurrence_scope: 'single_instance',
-				group_ids: [],
-				...type,
-			})),
-			sale_periods: [
-				{
-					name: salePeriodName,
-					sale_start: '2020-01-01 00:00:00',
-					sale_end: '2099-01-01 00:00:00',
-				},
-			],
-			prices: types.map((_type, index) => ({
-				ticket_type_index: index,
-				sale_period_index: 0,
-				price: prices[index] ?? 0,
-			})),
-			options,
-			settings,
-		},
+	} = config;
+	return saveSharedTickets(pageSender(page, apiFetch), eventDateId, {
+		capacity: undefined,
+		...(salePeriods ? { salePeriods } : {}),
+		...(priceRows ? { prices: priceRows } : {}),
+		typeDefaults: TYPE_DEFAULTS,
+		types: types.map((type, index) => ({
+			...type,
+			price: prices[index] ?? 0,
+		})),
+		salePeriodName,
+		// An `options: undefined` leaves add-ons out of the request.
+		activities: 'options' in config ? config.options : [],
+		activityDefaults: {},
+		settings,
+		extra,
 	});
 }
 
