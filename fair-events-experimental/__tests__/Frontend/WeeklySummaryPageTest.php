@@ -8,6 +8,7 @@
 namespace FairEventsExperimental\Tests\Frontend;
 
 use FairEventsExperimental\Frontend\WeeklySummaryPage;
+use FairEventsExperimental\Services\SummaryWording;
 use FairEventsExperimental\Services\WeeklySummary;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -149,6 +150,114 @@ class WeeklySummaryPageTest extends TestCase {
 		$this->assertSame(
 			'https://example.test/?fair_weekly_summary=barcelona&week=2032-W53',
 			WeeklySummaryPage::url( 'barcelona', '2032-W53' )
+		);
+	}
+
+	/**
+	 * A generated summary as SummaryBuilder returns it: titles in the text
+	 * as WordPress stores them, entities included.
+	 *
+	 * @param bool $with_events Whether the week has events.
+	 * @return array{0: array, 1: string} Summary and its raw heading.
+	 */
+	private static function generated( $with_events = true ) {
+		$heading = 'Acro &#8216;agenda&#8217; (https://example.test/agenda/), 11–17 May 2036:';
+		$text    = $heading;
+		if ( $with_events ) {
+			$text .= "\n* Tue, 18:00, Rock &amp; Roll jam: https://example.test/jam/\n* Wed, 19:30, Show &amp;lt;b&amp;gt; literally";
+		}
+		return array(
+			array(
+				'text'  => $text,
+				'title' => 'Acro ‘agenda’',
+				'url'   => 'https://example.test/agenda/',
+				'range' => '11–17 May 2036',
+			),
+			$heading,
+		);
+	}
+
+	/**
+	 * Without wording the message is the generated text, decoded once.
+	 *
+	 * @return void
+	 */
+	public function test_default_wording_keeps_the_generated_message() {
+		list( $summary, $heading ) = self::generated();
+
+		$message = WeeklySummary::compose( $summary, SummaryWording::DEFAULTS, $heading );
+
+		$this->assertSame(
+			"Acro ‘agenda’ (https://example.test/agenda/), 11–17 May 2036:\n* Tue, 18:00, Rock & Roll jam: https://example.test/jam/\n* Wed, 19:30, Show &lt;b&gt; literally",
+			$message['text']
+		);
+		$this->assertSame( 'Acro ‘agenda’', $message['title'] );
+		$this->assertSame( '', $message['header'] );
+		$this->assertSame( '', $message['footer'] );
+	}
+
+	/**
+	 * The title replaces the page title, keeping the link and week; the
+	 * header and footer surround the events. The organizer's text is never
+	 * decoded.
+	 *
+	 * @return void
+	 */
+	public function test_custom_wording_orders_title_header_events_footer() {
+		list( $summary, $heading ) = self::generated();
+
+		$message = WeeklySummary::compose(
+			$summary,
+			array(
+				'title'  => 'This week in Valencia',
+				'header' => "Hi all!\nBring water &amp; snacks.",
+				'footer' => 'See you there <3',
+			),
+			$heading
+		);
+
+		$this->assertSame(
+			"This week in Valencia (https://example.test/agenda/), 11–17 May 2036:\n\nHi all!\nBring water &amp; snacks.\n\n* Tue, 18:00, Rock & Roll jam: https://example.test/jam/\n* Wed, 19:30, Show &lt;b&gt; literally\n\nSee you there <3",
+			$message['text']
+		);
+		$this->assertSame( 'This week in Valencia', $message['title'] );
+	}
+
+	/**
+	 * Empty parts are left out: a footer alone follows the events, and an
+	 * empty week keeps the heading and the organizer's text.
+	 *
+	 * @return void
+	 */
+	public function test_empty_parts_are_omitted() {
+		list( $summary, $heading ) = self::generated();
+		$footer_only               = WeeklySummary::compose(
+			$summary,
+			array(
+				'title'  => '',
+				'header' => '',
+				'footer' => 'Bye',
+			),
+			$heading
+		);
+		$this->assertSame(
+			"Acro ‘agenda’ (https://example.test/agenda/), 11–17 May 2036:\n* Tue, 18:00, Rock & Roll jam: https://example.test/jam/\n* Wed, 19:30, Show &lt;b&gt; literally\n\nBye",
+			$footer_only['text']
+		);
+
+		list( $empty, $empty_heading ) = self::generated( false );
+		$empty_week                    = WeeklySummary::compose(
+			$empty,
+			array(
+				'title'  => 'Valencia',
+				'header' => 'Hello',
+				'footer' => 'Bye',
+			),
+			$empty_heading
+		);
+		$this->assertSame(
+			"Valencia (https://example.test/agenda/), 11–17 May 2036:\n\nHello\n\nBye",
+			$empty_week['text']
 		);
 	}
 }

@@ -12,6 +12,10 @@
  * `fair_e2e_whatsapp_extra_templates` option. Runs are started through
  * e2e/mu-plugins/scripts/whatsapp-reminders-fixture.php for weeks far from
  * other fixtures, as WP-Cron would start them.
+ *
+ * Each feed's summary wording (#2580) is saved apart from its reminder,
+ * also while the WhatsApp feature is off, and only that feed's public
+ * summary uses it.
  */
 
 import { test, expect, request } from '@playwright/test';
@@ -31,6 +35,8 @@ const WABA = '100000000000001';
 const PHONE = '200000000000002';
 const FIXTURE = 'wp-content/mu-plugins/scripts/whatsapp-reminders-fixture.php';
 const FEATURES_OPTION = 'fair_events_experimental_features';
+const WORDING_OPTION = 'fair_events_experimental_summary_wording_';
+const NO_WORDING = { title: '', header: '', footer: '' };
 
 const ANA = '+34 600 000 401';
 const BEA = '+34 600 000 402';
@@ -131,6 +137,28 @@ const buttonTemplate = ( name, url ) => ( {
 	],
 } );
 
+/** The public summary page of a feed for a week. */
+async function summaryPage( api, feed, week = WEEK ) {
+	const url = new URL( feed.summaryUrl );
+	url.searchParams.set( 'week', week );
+	const res = await api.get( url.toString() );
+	expect( res.status() ).toBe( 200 );
+	return res.text();
+}
+
+/** The copy textarea's message, as the browser shows it. */
+function messageOf( html ) {
+	const match = html.match(
+		/<textarea class="fair-weekly-summary__text"[^>]*>([\s\S]*?)<\/textarea>/
+	);
+	return match[ 1 ]
+		.replace( /&lt;/g, '<' )
+		.replace( /&gt;/g, '>' )
+		.replace( /&quot;/g, '"' )
+		.replace( /&#0?39;/g, "'" )
+		.replace( /&amp;/g, '&' );
+}
+
 test.describe( 'WhatsApp sharing reminders', () => {
 	test.describe.configure( { mode: 'serial' } );
 	test.setTimeout( 180_000 );
@@ -172,6 +200,13 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		number,
 	} );
 	const run = ( week, feed ) => fixture( 'run', week, feed.sourceId );
+	const summaryText = async ( feed ) =>
+		messageOf( await summaryPage( api, feed ) );
+	const putWording = ( feed, data, headers = adminHeaders ) =>
+		api.put( `${ PATH }/${ feed.sourceId }/summary`, {
+			headers,
+			data: { ...NO_WORDING, ...data },
+		} );
 
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
@@ -665,7 +700,11 @@ test.describe( 'WhatsApp sharing reminders', () => {
 			( await api.get( feeds.madrid.summaryUrl ) ).status();
 
 		const open = await summary();
-		expect( open.summary ).toEqual( { available: true, reason: null } );
+		expect( open.summary ).toEqual( {
+			available: true,
+			reason: null,
+			wording: NO_WORDING,
+		} );
 		expect( open.summary_url ).toBe( feeds.madrid.summaryUrl );
 		expect( open.feed_url ).toContain(
 			`source_id=${ feeds.madrid.sourceId }`
@@ -683,6 +722,7 @@ test.describe( 'WhatsApp sharing reminders', () => {
 				expect( shown.summary ).toEqual( {
 					available: false,
 					reason: 'page_not_public',
+					wording: NO_WORDING,
 				} );
 				// The canonical link stays, for template matching.
 				expect( shown.summary_url ).toBe( feeds.madrid.summaryUrl );
@@ -709,6 +749,180 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		expect( await sends() ).toHaveLength( 0 );
 	} );
 
+	test( 'each feed’s summary wording is saved apart from its reminder and shown only on its summary (#2580)', async () => {
+		const header =
+			'Hi all! 👋\r\nBring water &amp; snacks — <b>"acro"</b> & more.';
+		const defaultMadrid = await summaryText( feeds.madrid );
+		const defaultValencia = await summaryText( feeds.valencia );
+		expect( defaultValencia ).toMatch( /\n\* .*E2E reminder event/ );
+
+		// Only administrators word a summary.
+		const anon = await request.newContext( { baseURL: BASE_URL } );
+		for ( const [ headers, status ] of [
+			[ {}, 401 ],
+			[ subscriberHeaders, 403 ],
+		] ) {
+			expect(
+				(
+					await anon.put(
+						`${ PATH }/${ feeds.valencia.sourceId }/summary`,
+						{ headers, data: NO_WORDING }
+					)
+				).status()
+			).toBe( status );
+		}
+		await anon.dispose();
+
+		// Invalid wording and unknown feeds are refused.
+		expect(
+			(
+				await putWording( feeds.valencia, {
+					title: 'x'.repeat( 201 ),
+				} )
+			).status()
+		).toBe( 400 );
+		expect(
+			(
+				await api.put(
+					`${ PATH }/${ feeds.valencia.sourceId }/summary`,
+					{
+						headers: adminHeaders,
+						data: { title: 'Only a title' },
+					}
+				)
+			).status()
+		).toBe( 400 );
+		expect(
+			(
+				await api.put( `${ PATH }/999999/summary`, {
+					headers: adminHeaders,
+					data: NO_WORDING,
+				} )
+			).status()
+		).toBe( 404 );
+
+		// A reminder whose settings must survive the wording.
+		expect(
+			(
+				await put( feeds.valencia, {
+					recipient: standalone( 'Ana', ANA ),
+					consent: true,
+				} )
+			).status()
+		).toBe( 200 );
+		const reminderBefore = ( await listed( feeds.valencia ) ).feed.reminder;
+
+		const res = await putWording( feeds.valencia, {
+			title: '  Acro this week  ',
+			header,
+			footer: 'See you there.\n',
+		} );
+		expect( res.status() ).toBe( 200 );
+		const saved = await res.json();
+		expect( saved.summary.wording ).toEqual( {
+			title: 'Acro this week',
+			header: 'Hi all! 👋\nBring water &amp; snacks — <b>"acro"</b> & more.',
+			footer: 'See you there.',
+		} );
+		expect( saved.reminder ).toEqual( reminderBefore );
+		expect(
+			( await listed( feeds.valencia ) ).feed.summary.wording
+		).toEqual( saved.summary.wording );
+		expect( ( await listed( feeds.madrid ) ).feed.summary.wording ).toEqual(
+			NO_WORDING
+		);
+
+		// The title replaces the page title; the header and footer surround
+		// the same generated events. The organizer's text stays literal.
+		const html = await summaryPage( api, feeds.valencia );
+		const [ heading, ...events ] = defaultValencia.split( '\n' );
+		expect( messageOf( html ) ).toBe(
+			heading.replace( /^.* \(/, 'Acro this week (' ) +
+				'\n\n' +
+				saved.summary.wording.header +
+				'\n\n' +
+				events.join( '\n' ) +
+				'\n\nSee you there.'
+		);
+		expect( html ).toContain(
+			'<h1 class="fair-weekly-summary__title">Acro this week</h1>'
+		);
+		expect( html ).toContain(
+			'Bring water &amp;amp; snacks — &lt;b&gt;&quot;acro&quot;&lt;/b&gt; &amp; more.'
+		);
+		expect( await summaryText( feeds.madrid ) ).toBe( defaultMadrid );
+
+		// An empty week keeps the heading and the organizer's text.
+		const empty = await summaryPage( api, feeds.valencia, EMPTY_WEEK );
+		expect( messageOf( empty ) ).toMatch(
+			/^Acro this week \(.*:\n\nHi all! 👋\n.*\n\nSee you there\.$/
+		);
+		expect( empty ).toContain( 'without a list of events' );
+
+		// Clearing every field restores the exact default and the option goes.
+		expect(
+			(
+				await putWording( feeds.valencia, { title: ' ', header: '\n' } )
+			).status()
+		).toBe( 200 );
+		expect( await summaryText( feeds.valencia ) ).toBe( defaultValencia );
+		await expect(
+			wp( 'option', 'get', WORDING_OPTION + feeds.valencia.sourceId )
+		).rejects.toThrow();
+		expect( ( await listed( feeds.valencia ) ).feed.reminder ).toEqual(
+			reminderBefore
+		);
+
+		// Saving the reminder keeps the wording.
+		await putWording( feeds.valencia, { footer: 'Kept' } );
+		expect(
+			(
+				await put( feeds.valencia, {
+					recipient: standalone( 'Ana', ANA ),
+					consent: true,
+					day_of_week: 5,
+				} )
+			).status()
+		).toBe( 200 );
+		expect(
+			( await listed( feeds.valencia ) ).feed.summary.wording.footer
+		).toBe( 'Kept' );
+		await putWording( feeds.valencia, {} );
+		await api.delete( `${ PATH }/${ feeds.valencia.sourceId }`, {
+			headers: adminHeaders,
+		} );
+		expect( await sends() ).toHaveLength( 0 );
+	} );
+
+	test( 'a deleted feed’s summary wording goes with it, and a new feed starts with none (#2580)', async () => {
+		const extra = await fixture( 'feed', 'deleted' );
+		created.termIds.push( extra.termId );
+		created.pageIds.push( extra.pageId );
+		expect(
+			( await putWording( extra, { title: 'Soon gone' } ) ).status()
+		).toBe( 200 );
+		expect(
+			await wp( 'option', 'get', WORDING_OPTION + extra.sourceId )
+		).toContain( 'Soon gone' );
+
+		const deleted = await api.delete(
+			`/wp-json/fair-events/v1/sources/${ extra.sourceId }`,
+			{ headers: adminHeaders }
+		);
+		expect( deleted.status() ).toBe( 200 );
+		await expect(
+			wp( 'option', 'get', WORDING_OPTION + extra.sourceId )
+		).rejects.toThrow();
+
+		const fresh = await fixture( 'feed', 'fresh' );
+		created.termIds.push( fresh.termId );
+		created.pageIds.push( fresh.pageId );
+		created.sourceIds.push( fresh.sourceId );
+		expect( ( await listed( fresh ) ).feed.summary.wording ).toEqual(
+			NO_WORDING
+		);
+	} );
+
 	test( 'turning WhatsApp off leaves only the feeds and their summaries', async () => {
 		await setJsonOption( FEATURES_OPTION, {
 			...( previousFeatures || {} ),
@@ -725,8 +939,27 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		const feed = body.feeds.find(
 			( { source_id: id } ) => id === feeds.valencia.sourceId
 		);
-		expect( feed.summary ).toEqual( { available: true, reason: null } );
+		expect( feed.summary ).toMatchObject( {
+			available: true,
+			reason: null,
+		} );
 		expect( feed ).not.toHaveProperty( 'reminder' );
+
+		// The summary's wording needs no WhatsApp.
+		const wordingRes = await api.put(
+			`${ PATH }/${ feeds.valencia.sourceId }/summary`,
+			{
+				headers: adminHeaders,
+				data: { title: 'Off but worded', header: '', footer: '' },
+			}
+		);
+		expect( wordingRes.status() ).toBe( 200 );
+		const worded = await wordingRes.json();
+		expect( worded.summary.wording.title ).toBe( 'Off but worded' );
+		expect( worded ).not.toHaveProperty( 'reminder' );
+		expect( await summaryText( feeds.valencia ) ).toMatch(
+			/^Off but worded \(/
+		);
 		expect(
 			(
 				await api.put( `${ PATH }/${ feeds.valencia.sourceId }`, {
@@ -742,6 +975,7 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		const anon = await request.newContext( { baseURL: BASE_URL } );
 		expect( ( await anon.get( PATH ) ).status() ).toBe( 401 );
 		await anon.dispose();
+		await putWording( feeds.valencia, {} );
 		await setJsonOption( FEATURES_OPTION, {
 			...( previousFeatures || {} ),
 			whatsapp: true,

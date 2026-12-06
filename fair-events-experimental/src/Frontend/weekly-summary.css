@@ -87,6 +87,15 @@
 	background: rgba(127, 127, 127, 0.12);
 }
 
+/* The organizer's text around the events keeps its line breaks. */
+.fair-weekly-summary__wording {
+	white-space: pre-line;
+}
+
+.fair-weekly-summary__wording--footer {
+	margin-top: 1rem;
+}
+
 .fair-weekly-summary__events {
 	margin: 0;
 	padding: 0;

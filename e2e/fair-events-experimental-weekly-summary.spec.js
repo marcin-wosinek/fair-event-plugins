@@ -607,6 +607,133 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 		expect( requests ).toEqual( [] );
 	} );
 
+	test( 'saves and copies a customized WhatsApp summary', async ( {
+		page,
+		context,
+	} ) => {
+		await context.grantPermissions( [
+			'clipboard-read',
+			'clipboard-write',
+		] );
+		const { slug, feed } = fixtures.madrid;
+		const generated = await blockSummary( page, slug, WEEK );
+		const untouched = await blockSummary(
+			page,
+			fixtures.valencia.slug,
+			WEEK
+		);
+		const title = `Acro & friends ${ suffix }`;
+		const header = 'Hi all! 👋\nBring water &amp; snacks — <3';
+		const footer = 'See you there.\n“Questions?” Ask in the group.';
+
+		await loginAsAdmin( page );
+		const openFeed = async () => {
+			await page.goto(
+				'/wp-admin/admin.php?page=fair-events-event-notifications'
+			);
+			await page
+				.getByRole( 'table', { name: 'WhatsApp feeds' } )
+				.getByRole( 'link', {
+					name: `Weekly feed ${ feed }`,
+					exact: true,
+				} )
+				.click();
+			await expect(
+				page.getByRole( 'heading', {
+					name: `WhatsApp — Weekly feed ${ feed }`,
+				} )
+			).toBeVisible();
+		};
+		const fields = {
+			title: () => page.getByLabel( 'Message title' ),
+			header: () => page.getByLabel( 'Text above the list of events' ),
+			footer: () => page.getByLabel( 'Text below the list of events' ),
+		};
+
+		try {
+			await openFeed();
+			await fields.title().fill( title );
+			await fields.header().fill( header );
+			await fields.footer().fill( footer );
+			await page
+				.getByRole( 'button', { name: 'Save summary wording' } )
+				.click();
+			await expect(
+				page
+					.locator( '.components-notice' )
+					.getByText( /Summary wording saved/ )
+			).toBeVisible();
+
+			// The saved wording is there after reloading.
+			await page.reload();
+			await expect(
+				page.getByRole( 'heading', {
+					name: `WhatsApp — Weekly feed ${ feed }`,
+				} )
+			).toBeVisible();
+			await expect( fields.title() ).toHaveValue( title );
+			await expect( fields.header() ).toHaveValue( header );
+			await expect( fields.footer() ).toHaveValue( footer );
+
+			const href = await page
+				.getByRole( 'link', { name: /Open WhatsApp summary/ } )
+				.getAttribute( 'href' );
+			const url = new URL( href );
+			url.searchParams.set( 'week', WEEK );
+
+			// The original link opens the customized summary, anonymously.
+			const anonymous = await page.context().browser().newContext();
+			await anonymous.grantPermissions(
+				[ 'clipboard-read', 'clipboard-write' ],
+				{ origin: url.origin }
+			);
+			const visitor = await anonymous.newPage();
+			await visitor.goto( url.toString() );
+			await expect(
+				visitor.getByRole( 'heading', { level: 1 } )
+			).toHaveText( title );
+			await expect(
+				visitor.locator( '.fair-weekly-summary__wording--header' )
+			).toHaveText( header );
+			await expect(
+				visitor.locator( '.fair-weekly-summary__wording--footer' )
+			).toHaveText( footer );
+
+			const [ heading, ...events ] = generated.split( '\n' );
+			const expected = [
+				heading.replace( /^.* \(/, `${ title } (` ),
+				header,
+				events.join( '\n' ),
+				footer,
+			].join( '\n\n' );
+			await visitor
+				.getByRole( 'button', { name: 'Copy WhatsApp message' } )
+				.click();
+			await expect( visitor.getByRole( 'status' ) ).toHaveText(
+				'Message copied. Paste it into WhatsApp.'
+			);
+			expect(
+				await visitor.evaluate( () => navigator.clipboard.readText() )
+			).toBe( expected );
+			await anonymous.close();
+
+			// Another feed keeps its default message.
+			expect(
+				await operatorSummary( page, fixtures.valencia.feed, WEEK )
+			).toBe( untouched );
+		} finally {
+			await page.goto( ADMIN_PAGE );
+			await page.waitForFunction( () => window.wp?.apiFetch );
+			const id = created.feeds[ COMMUNITIES.indexOf( 'madrid' ) ];
+			await adminApiFetch( page, {
+				path: `/fair-events-experimental/v1/whatsapp/reminders/${ id }/summary`,
+				method: 'PUT',
+				data: { title: '', header: '', footer: '' },
+			} );
+		}
+		expect( await operatorSummary( page, feed, WEEK ) ).toBe( generated );
+	} );
+
 	test( 'offers manual copying when the clipboard is unavailable', async ( {
 		page,
 	} ) => {
