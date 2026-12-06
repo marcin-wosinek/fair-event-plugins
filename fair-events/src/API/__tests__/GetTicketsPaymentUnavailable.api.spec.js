@@ -14,6 +14,13 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	createEventPost,
+	linkEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -56,19 +63,15 @@ test.describe( 'GetTicketsController — payments unavailable (fail closed)', ()
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: {
-				title: `Get-tickets payments-unavailable test ${ Date.now() }`,
-				status: 'publish',
-			},
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		eventPostId = ( await postRes.json() ).id;
+		const postRes = await createEventPost(
+			requestSender( api, adminHeaders ),
+			{ title: `Get-tickets payments-unavailable test ${ Date.now() }` }
+		);
+		eventPostId = postRes.id;
 
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
+		const edBody = await createEventDate(
+			requestSender( api, adminHeaders ),
+			{
 				title: `Get-tickets payments-unavailable test ${ Date.now() }`,
 				link_type: 'post',
 				start_date: '2035-05-01',
@@ -76,23 +79,18 @@ test.describe( 'GetTicketsController — payments unavailable (fail closed)', ()
 				end_date: '2035-05-01',
 				end_time: '12:00:00',
 				rrule: 'FREQ=WEEKLY;COUNT=3',
-			},
-		} );
-		expect( edRes.ok() ).toBeTruthy();
-		const edBody = await edRes.json();
+			}
+		);
 		masterEventDateId = edBody.id;
 
 		// The create endpoint doesn't wire event_id through — a PUT is
 		// needed to actually link the post (see CalendarFeedController.api.spec.js
 		// for the same quirk).
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ masterEventDateId }`,
-			{
-				headers: adminHeaders,
-				data: { event_id: eventPostId },
-			}
+		await linkEventDate(
+			requestSender( api, adminHeaders ),
+			masterEventDateId,
+			eventPostId
 		);
-		expect( linkRes.ok() ).toBeTruthy();
 
 		// generated_occurrences comes straight off the create response
 		// (master + 2 generated for COUNT=3 / 3 manual dates) — the
@@ -106,65 +104,33 @@ test.describe( 'GetTicketsController — payments unavailable (fail closed)', ()
 
 		// Three priced ticket types — one per purchase path — plus an
 		// always-on sale period so each price resolves server-side.
-		const baseType = {
-			capacity: null,
-			minimum_activities: 0,
-			disable_at: null,
-			group_ids: [],
-		};
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ masterEventDateId }/tickets`,
+		const { ticket_types: types = [] } = await saveTickets(
+			requestSender( api, adminHeaders ),
+			masterEventDateId,
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
-						{
-							...baseType,
-							name: 'Single session',
-							recurrence_scope: 'single_instance',
-						},
-						{
-							...baseType,
-							name: 'Series pass',
-							recurrence_scope: 'whole_series',
-						},
-						{
-							...baseType,
-							name: 'Pick your sessions',
-							recurrence_scope: 'multiple_instances',
-							minimum_instances: 2,
-						},
-					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 20,
-						},
-						{
-							ticket_type_index: 1,
-							sale_period_index: 0,
-							price: 30,
-						},
-						{
-							ticket_type_index: 2,
-							sale_period_index: 0,
-							price: 10,
-						},
-					],
-					settings: {},
-				},
+				capacity: undefined,
+				activities: undefined,
+				types: [
+					{
+						name: 'Single session',
+						minimum_instances: undefined,
+						price: 20,
+					},
+					{
+						name: 'Series pass',
+						recurrence_scope: 'whole_series',
+						minimum_instances: undefined,
+						price: 30,
+					},
+					{
+						name: 'Pick your sessions',
+						recurrence_scope: 'multiple_instances',
+						minimum_instances: 2,
+						price: 10,
+					},
+				],
 			}
 		);
-		expect( ticketsRes.ok() ).toBeTruthy();
-		const types = ( await ticketsRes.json() ).ticket_types || [];
 		singleTypeId = types.find(
 			( t ) => t.recurrence_scope === 'single_instance'
 		)?.id;

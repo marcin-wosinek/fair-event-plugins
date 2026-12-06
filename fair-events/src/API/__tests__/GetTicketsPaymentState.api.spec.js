@@ -19,6 +19,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	createEventPost,
+	requestSender,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -180,29 +185,23 @@ test.describe( 'GetTicketsController — cancel-payment on an owned attempt', ()
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: {
-				title: `Cancel payment ${ Date.now() }`,
-				status: 'publish',
-			},
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		eventPostId = ( await postRes.json() ).id;
+		const postRes = await createEventPost(
+			requestSender( api, adminHeaders ),
+			{ title: `Cancel payment ${ Date.now() }` }
+		);
+		eventPostId = postRes.id;
 
-		const dateRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
+		const dateBody = await createEventDate(
+			requestSender( api, adminHeaders ),
+			{
 				title: 'Cancel payment',
 				start_date: '2035-10-01',
 				start_time: '10:00:00',
 				end_date: '2035-10-01',
 				end_time: '12:00:00',
 				link_type: 'post',
-			},
-		} );
-		const dateBody = await dateRes.json();
-		expect( dateRes.ok(), JSON.stringify( dateBody ) ).toBeTruthy();
+			}
+		);
 		eventDateId = dateBody.id;
 	} );
 

@@ -16,6 +16,10 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -35,80 +39,52 @@ const VIEWER_CONTEXT_PATH =
 test.describe( 'GetTicketsController — viewer-context', () => {
 	let api;
 	let eventDateId;
+	let eventPostId;
 
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: {
+		await createTicketedEvent( requestSender( api, adminHeaders ), {
+			title: `Get-tickets viewer-context test ${ Date.now() }`,
+			date: {
 				title: `Get-tickets viewer-context test ${ Date.now() }`,
-				status: 'publish',
-			},
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const eventPostId = ( await postRes.json() ).id;
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
-				title: `Get-tickets viewer-context test ${ Date.now() }`,
-				link_type: 'post',
 				start_date: '2035-06-01',
-				start_time: '10:00:00',
-				end_date: '2035-06-01',
-				end_time: '12:00:00',
+			},
+			tickets: {
+				capacity: undefined,
+				types: [
+					{
+						name: 'General',
+						minimum_instances: undefined,
+						price: 15,
+					},
+				],
+				activities: undefined,
+			},
+			track: {
+				post: ( id ) => {
+					eventPostId = id;
+				},
+				eventDate: ( id ) => {
+					eventDateId = id;
+				},
 			},
 		} );
-		expect( edRes.ok() ).toBeTruthy();
-		eventDateId = ( await edRes.json() ).id;
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{
-				headers: adminHeaders,
-				data: { event_id: eventPostId },
-			}
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
-						{
-							name: 'General',
-							recurrence_scope: 'single_instance',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							group_ids: [],
-						},
-					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 15,
-						},
-					],
-					settings: {},
-				},
-			}
-		);
-		expect( ticketsRes.ok() ).toBeTruthy();
 	} );
 
 	test.afterAll( async () => {
+		if ( eventDateId ) {
+			await api.delete(
+				`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
+				{ headers: adminHeaders }
+			);
+		}
+		if ( eventPostId ) {
+			await api.delete(
+				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,
+				{ headers: adminHeaders }
+			);
+		}
 		await api.dispose();
 	} );
 

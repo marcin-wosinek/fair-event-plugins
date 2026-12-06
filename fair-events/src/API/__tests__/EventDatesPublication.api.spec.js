@@ -15,6 +15,10 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -595,41 +599,19 @@ test.describe( 'EventDatesController — draft and publish an event', () => {
 		);
 		expect( cancelled.ok(), await cancelled.text() ).toBeTruthy();
 
-		const tickets = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ master.id }/tickets`,
+		const tickets = await saveTickets(
+			requestSender( api, adminHeaders ),
+			master.id,
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
-						{
-							name: 'General Admission',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							group_ids: [],
-						},
-					],
-					sale_periods: [
-						{
-							name: 'Always available',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 0,
-						},
-					],
-					settings: {},
-				},
+				capacity: undefined,
+				activities: undefined,
+				types: [
+					{ name: 'General Admission', minimum_instances: undefined },
+				],
+				salePeriodName: 'Always available',
 			}
 		);
-		expect( tickets.ok(), await tickets.text() ).toBeTruthy();
-		const ticketTypeId = ( await tickets.json() ).ticket_types[ 0 ].id;
+		const ticketTypeId = tickets.ticket_types[ 0 ].id;
 
 		const signup = await api.post( '/wp-json/fair-events/v1/get-tickets', {
 			data: {

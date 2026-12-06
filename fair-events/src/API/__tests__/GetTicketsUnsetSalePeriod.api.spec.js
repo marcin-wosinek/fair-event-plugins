@@ -15,6 +15,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
 import { timingFields } from '../../../../e2e/support/event-timing.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -43,49 +48,34 @@ async function createEventWithUnsetWindow(
 	};
 	if ( rrule ) data.rrule = rrule;
 
-	const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-		headers: adminHeaders,
-		data,
-	} );
-	expect( edRes.ok() ).toBeTruthy();
-	const eventDateId = ( await edRes.json() ).id;
+	const edRes = await createEventDate(
+		requestSender( api, adminHeaders ),
+		data
+	);
+	const eventDateId = edRes.id;
 
-	const ticketsRes = await api.put(
-		`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+	const body = await saveTickets(
+		requestSender( api, adminHeaders ),
+		eventDateId,
 		{
-			headers: adminHeaders,
-			data: {
-				ticket_types: [
-					{
-						name: 'General admission',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				// Unset window: no sale_start/sale_end stored at all.
-				sale_periods: [
-					{
-						name: '',
-						sale_start: '',
-						sale_end: '',
-					},
-				],
-				prices: [
-					{
-						ticket_type_index: 0,
-						sale_period_index: 0,
-						price: 9,
-					},
-				],
-				settings: {},
-			},
+			capacity: undefined,
+			types: [
+				{
+					name: 'General admission',
+					minimum_instances: undefined,
+					price: 9,
+				},
+			],
+			salePeriods: [
+				{
+					name: '',
+					sale_start: '',
+					sale_end: '',
+				},
+			],
+			activities: undefined,
 		}
 	);
-	expect( ticketsRes.ok() ).toBeTruthy();
-	const body = await ticketsRes.json();
 	const ticketTypeId = body.ticket_types?.[ 0 ]?.id;
 	expect( ticketTypeId ).toBeTruthy();
 	// The stored window really is unset — no eager persistence of a computed date.
@@ -175,38 +165,23 @@ test.describe( 'GetTicketsController — lazy default sale-period resolution', (
 		const eventDateId = ( await eventRes.json() ).id;
 		createdEventDateIds.push( eventDateId );
 
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+		const ticketsRes = await saveTickets(
+			requestSender( api, adminHeaders ),
+			eventDateId,
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
-						{
-							name: 'General admission',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							group_ids: [],
-						},
-					],
-					sale_periods: [
-						{ name: '', sale_start: '', sale_end: '' },
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 9,
-						},
-					],
-					settings: {},
-				},
+				capacity: undefined,
+				types: [
+					{
+						name: 'General admission',
+						minimum_instances: undefined,
+						price: 9,
+					},
+				],
+				salePeriods: [ { name: '', sale_start: '', sale_end: '' } ],
+				activities: undefined,
 			}
 		);
-		expect( ticketsRes.ok() ).toBeTruthy();
-		const ticketTypeId = ( await ticketsRes.json() ).ticket_types?.[ 0 ]
-			?.id;
+		const ticketTypeId = ticketsRes.ticket_types?.[ 0 ]?.id;
 		expect( ticketTypeId ).toBeTruthy();
 
 		const res = await purchase( api, eventDateId, ticketTypeId );

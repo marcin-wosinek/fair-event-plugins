@@ -10,6 +10,13 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	createEventPost,
+	linkEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -33,19 +40,15 @@ test.describe( 'GetTicketsController — multiple_instances signup', () => {
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: {
-				title: `Get-tickets multi-instance test ${ Date.now() }`,
-				status: 'publish',
-			},
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		eventPostId = ( await postRes.json() ).id;
+		const postRes = await createEventPost(
+			requestSender( api, adminHeaders ),
+			{ title: `Get-tickets multi-instance test ${ Date.now() }` }
+		);
+		eventPostId = postRes.id;
 
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
+		const edBody = await createEventDate(
+			requestSender( api, adminHeaders ),
+			{
 				title: `Get-tickets multi-instance test ${ Date.now() }`,
 				link_type: 'post',
 				start_date: '2035-05-01',
@@ -53,23 +56,18 @@ test.describe( 'GetTicketsController — multiple_instances signup', () => {
 				end_date: '2035-05-01',
 				end_time: '12:00:00',
 				rrule: 'FREQ=WEEKLY;COUNT=3',
-			},
-		} );
-		expect( edRes.ok() ).toBeTruthy();
-		const edBody = await edRes.json();
+			}
+		);
 		masterEventDateId = edBody.id;
 
 		// The create endpoint doesn't wire event_id through — a PUT is
 		// needed to actually link the post (see CalendarFeedController.api.spec.js
 		// for the same quirk).
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ masterEventDateId }`,
-			{
-				headers: adminHeaders,
-				data: { event_id: eventPostId },
-			}
+		await linkEventDate(
+			requestSender( api, adminHeaders ),
+			masterEventDateId,
+			eventPostId
 		);
-		expect( linkRes.ok() ).toBeTruthy();
 
 		// generated_occurrences comes straight off the create response
 		// (master + 2 generated for COUNT=3 / 3 manual dates) — the
@@ -81,30 +79,23 @@ test.describe( 'GetTicketsController — multiple_instances signup', () => {
 		].sort();
 		expect( occurrenceIds.length ).toBe( 3 );
 
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ masterEventDateId }/tickets`,
+		const ticketsBody = await saveTickets(
+			requestSender( api, adminHeaders ),
+			masterEventDateId,
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
-						{
-							name: 'Pick your sessions',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'multiple_instances',
-							minimum_instances: 2,
-							group_ids: [],
-						},
-					],
-					sale_periods: [],
-					prices: [],
-					settings: {},
-				},
+				capacity: undefined,
+				types: [
+					{
+						name: 'Pick your sessions',
+						recurrence_scope: 'multiple_instances',
+						minimum_instances: 2,
+					},
+				],
+				salePeriods: [],
+				prices: [],
+				activities: undefined,
 			}
 		);
-		expect( ticketsRes.ok() ).toBeTruthy();
-		const ticketsBody = await ticketsRes.json();
 		ticketTypeId = ticketsBody.ticket_types?.[ 0 ]?.id;
 		expect( ticketTypeId ).toBeTruthy();
 	} );

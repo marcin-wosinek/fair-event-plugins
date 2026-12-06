@@ -17,6 +17,10 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -116,69 +120,33 @@ test.describe( 'GetTicketsController — newsletter consent of the List (#1842)'
 		api = await request.newContext( { baseURL: BASE_URL } );
 		const title = `Newsletter consent ${ stamp }`;
 
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		eventPostId = ( await postRes.json() ).id;
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
-				title,
-				link_type: 'post',
-				start_date: '2035-06-01',
-				start_time: '10:00:00',
-				end_date: '2035-06-01',
-				end_time: '12:00:00',
-			},
-		} );
-		expect( edRes.ok() ).toBeTruthy();
-		eventDateId = ( await edRes.json() ).id;
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{ headers: adminHeaders, data: { event_id: eventPostId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+		const { typeIds } = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
+				title: title,
+				date: { start_date: '2035-06-01' },
+				tickets: {
+					capacity: undefined,
+					activities: undefined,
+					types: [
 						{
 							name: 'General Admission',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							group_ids: [],
+							minimum_instances: undefined,
 						},
 					],
-					sale_periods: [
-						{
-							name: 'Always available',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 0,
-						},
-					],
-					settings: {},
+					salePeriodName: 'Always available',
+				},
+				track: {
+					post: ( id ) => {
+						eventPostId = id;
+					},
+					eventDate: ( id ) => {
+						eventDateId = id;
+					},
 				},
 			}
 		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
-		const ticketTypeId = ticketsBody.ticket_types[ 0 ].id;
+		const ticketTypeId = typeIds[ 0 ];
 
 		optedIn = await register( 'opted-in', true, ticketTypeId );
 		optedOut = await register( 'opted-out', false, ticketTypeId );

@@ -8,6 +8,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+	trackInto,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -43,81 +48,20 @@ test.describe( 'Signup admin edits', () => {
 	 */
 	async function createEvent( { capacity, ticketTypes, rrule } ) {
 		const title = `Admin edit ${ Date.now() } ${ Math.random() }`;
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const postId = ( await postRes.json() ).id;
-		createdPostIds.push( postId );
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
-				title,
-				link_type: 'post',
-				start_date: '2035-10-01',
-				start_time: '10:00:00',
-				end_date: '2035-10-01',
-				end_time: '12:00:00',
-				...( rrule ? { rrule } : {} ),
+		return createTicketedEvent( requestSender( api, adminHeaders ), {
+			title,
+			date: { start_date: '2035-10-01', rrule: rrule || undefined },
+			tickets: {
+				capacity,
+				activities: undefined,
+				types: ticketTypes.map( ( type ) => ( {
+					name: type.name,
+					capacity: type.capacity ?? null,
+					recurrence_scope: type.scope || 'single_instance',
+				} ) ),
 			},
+			track: trackInto( createdPostIds, createdEventDateIds ),
 		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-		const eventDateId = edBody.id;
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{ headers: adminHeaders, data: { event_id: postId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const occurrenceIds = [
-			eventDateId,
-			...( edBody.generated_occurrences || [] ).map( ( o ) => o.id ),
-		].sort( ( a, b ) => a - b );
-		createdEventDateIds.push( ...occurrenceIds );
-
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			{
-				headers: adminHeaders,
-				data: {
-					capacity,
-					ticket_types: ticketTypes.map( ( type ) => ( {
-						name: type.name,
-						capacity: type.capacity ?? null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: type.scope || 'single_instance',
-						minimum_instances: 1,
-						group_ids: [],
-					} ) ),
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: ticketTypes.map( ( type, index ) => ( {
-						ticket_type_index: index,
-						sale_period_index: 0,
-						price: 0,
-					} ) ),
-					settings: {},
-				},
-			}
-		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
-
-		return {
-			eventDateId,
-			occurrenceIds,
-			typeIds: ticketsBody.ticket_types.map( ( type ) => type.id ),
-		};
 	}
 
 	// Each purchase is a separate visitor, so each gets its own participant.

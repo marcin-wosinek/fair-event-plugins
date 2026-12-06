@@ -14,6 +14,10 @@
 
 import { randomUUID } from 'node:crypto';
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+} from '../../../../e2e/support/ticketed-event';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -86,73 +90,27 @@ test.describe.serial( 'Purchase recovery', () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 
 		const title = `Purchase recovery ${ Date.now() }`;
-		const post = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( post.ok() ).toBeTruthy();
-		eventId = ( await post.json() ).id;
-
-		const date = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
-				title,
-				link_type: 'post',
-				start_date: '2035-11-12',
-				start_time: '10:00:00',
-				end_date: '2035-11-12',
-				end_time: '12:00:00',
-			},
-		} );
-		const dateBody = await date.json();
-		expect( date.ok(), JSON.stringify( dateBody ) ).toBeTruthy();
-		eventDateId = dateBody.id;
-		expect(
-			(
-				await api.put(
-					`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-					{ headers: adminHeaders, data: { event_id: eventId } }
-				)
-			).ok()
-		).toBeTruthy();
-
-		const tickets = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+		const { typeIds } = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
-						{
-							name: 'Standard',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							minimum_instances: 1,
-							group_ids: [],
-						},
-					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 20,
-						},
-					],
-					settings: {},
+				title: title,
+				date: { start_date: '2035-11-12' },
+				tickets: {
+					capacity: undefined,
+					activities: undefined,
+					types: [ { name: 'Standard', price: 20 } ],
+				},
+				track: {
+					post: ( id ) => {
+						eventId = id;
+					},
+					eventDate: ( id ) => {
+						eventDateId = id;
+					},
 				},
 			}
 		);
-		const ticketsBody = await tickets.json();
-		expect( tickets.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
-		ticketTypeId = ticketsBody.ticket_types[ 0 ].id;
+		ticketTypeId = typeIds[ 0 ];
 	} );
 
 	test.afterAll( async () => {

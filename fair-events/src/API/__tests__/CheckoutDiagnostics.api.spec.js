@@ -18,6 +18,13 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { test, expect, request } from '@playwright/test';
 import {
+	createEventDate,
+	createEventPost,
+	linkEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
+import {
 	BASE_URL,
 	adminHeaders,
 	basic,
@@ -129,17 +136,16 @@ test.describe.serial( 'Checkout diagnostics', () => {
 
 	async function createEvent( { series = false } = {} ) {
 		const title = `Diagnostics ${ Date.now() } ${ Math.random() }`;
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const postId = ( await postRes.json() ).id;
+		const postRes = await createEventPost(
+			requestSender( api, adminHeaders ),
+			{ title }
+		);
+		const postId = postRes.id;
 		postIds.push( postId );
 
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
+		const edBody = await createEventDate(
+			requestSender( api, adminHeaders ),
+			{
 				title,
 				link_type: 'post',
 				start_date: '2035-11-01',
@@ -147,59 +153,24 @@ test.describe.serial( 'Checkout diagnostics', () => {
 				end_date: '2035-11-01',
 				end_time: '12:00:00',
 				...( series ? { rrule: 'FREQ=WEEKLY;COUNT=3' } : {} ),
-			},
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
+			}
+		);
 		const occurrenceIds = ( edBody.generated_occurrences || [] ).map(
 			( o ) => o.id
 		);
 		eventDateIds.push( edBody.id, ...occurrenceIds );
 
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ edBody.id }`,
-			{ headers: adminHeaders, data: { event_id: postId } }
+		await linkEventDate(
+			requestSender( api, adminHeaders ),
+			edBody.id,
+			postId
 		);
-		expect( linkRes.ok() ).toBeTruthy();
 
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ edBody.id }/tickets`,
-			{
-				headers: adminHeaders,
-				data: {
-					capacity: null,
-					ticket_types: [
-						{
-							name: 'Entry',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							minimum_instances: 1,
-							group_ids: [],
-						},
-					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 0,
-						},
-					],
-					options: [],
-					settings: {},
-				},
-			}
+		const ticketsBody = await saveTickets(
+			requestSender( api, adminHeaders ),
+			edBody.id,
+			{ types: [ { name: 'Entry' } ] }
 		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
 
 		return {
 			id: edBody.id,
