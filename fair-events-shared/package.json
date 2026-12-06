@@ -27,12 +27,12 @@
 	"author": "",
 	"license": "GPL-2.0-or-later",
 	"dependencies": {
-		"@wordpress/components": "45.0.0",
-		"@wordpress/date": "6.2.0",
-		"@wordpress/html-entities": "5.2.0",
-		"@wordpress/icons": "21.0.0",
-		"@wordpress/scripts": "37.2.0",
-		"@wordpress/ui": "0.27.0",
+		"@wordpress/components": "45.1.0",
+		"@wordpress/date": "6.3.0",
+		"@wordpress/html-entities": "5.3.0",
+		"@wordpress/icons": "21.1.0",
+		"@wordpress/scripts": "37.3.0",
+		"@wordpress/ui": "0.28.0",
 		"date-fns": "^4.0.0"
 	}
 }
