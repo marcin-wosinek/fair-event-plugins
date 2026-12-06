@@ -1,19 +1,4 @@
 {
 	"description": "Workspace behavioral Playwright specs that predate the root-e2e placement rule (#2572). Standard CI does not run them. Remove an entry when its spec moves to the repository-root e2e/; new entries are rejected. See TESTING.md § Spec placement check.",
-	"exceptions": [
-		"fair-events/e2e/event-signup-active-sale-period.spec.js",
-		"fair-events/e2e/event-signup-activities-per-ticket.spec.js",
-		"fair-events/e2e/event-signup-add-activities-layout.spec.js",
-		"fair-events/e2e/event-signup-anchor.spec.js",
-		"fair-events/e2e/event-signup-checkout-total.spec.js",
-		"fair-events/e2e/event-signup-extension-rules.spec.js",
-		"fair-events/e2e/event-signup-mailing-consent.spec.js",
-		"fair-events/e2e/event-signup-rejected-checkout-recovery.spec.js",
-		"fair-events/e2e/event-signup-surname.spec.js",
-		"fair-events/e2e/event-signup-translations.spec.js",
-		"fair-events/e2e/event-signup-viewer-context.spec.js",
-		"fair-events/e2e/group-ticket-restrictions.spec.js",
-		"fair-events/e2e/payment-history-reconciliation.spec.js",
-		"fair-events/e2e/sale-period-creation-start.spec.js"
-	]
+	"exceptions": []
 }

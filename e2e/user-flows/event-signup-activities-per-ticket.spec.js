@@ -7,81 +7,43 @@
  */
 
 import { test, expect } from '@playwright/test';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			return { ok: true, data: await wp.apiFetch( opts ) };
-		} catch ( error ) {
-			return {
-				ok: false,
-				error: { code: error?.code, message: error?.message },
-			};
-		}
-	}, options );
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
+import { wpCli } from '../support/wp-cli.js';
+import { apiFetch } from '../support/wp-admin.js';
+import {
+	createLinkedEvent,
+	createSignupPage,
+	eventFixtures,
+	openAdminPage,
+	pluginStatusSnapshot,
+	restorePluginStatuses,
+	runTeardown,
+	saveFreeTickets,
+} from '../support/event-fixtures.js';
 
 test.describe( 'Event Signup — activities for each ticket', () => {
 	test.setTimeout( 90_000 );
 
 	let adminContext;
 	let adminPage;
-	let eventPostId;
 	let eventDateId;
 	let ticketTypeId;
 	let signupPageId;
+	let plugins;
+	const fixtures = eventFixtures();
 	const stamp = Date.now();
 	const buyer = `Per ticket ${ stamp }`;
 	const buyerEmail = `per-ticket-e2e-${ stamp }@example.test`;
 
 	test.beforeAll( async ( { browser } ) => {
-		adminContext = await browser.newContext();
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction( () => window.wp?.apiFetch );
-		await apiFetch( adminPage, {
-			path: '/wp/v2/plugins/fair-events-experimental/fair-events-experimental',
-			method: 'PUT',
-			data: { status: 'active' },
-		} );
+		fixtures.participantEmail( `%-${ stamp }@example.test` );
+		plugins = pluginStatusSnapshot();
+		wpCli( 'plugin activate fair-events-experimental' );
+		( { context: adminContext, page: adminPage } =
+			await openAdminPage( browser ) );
 
-		const eventPost = await apiFetch( adminPage, {
-			path: '/wp/v2/fair_event',
-			method: 'POST',
-			data: { title: `Per ticket e2e ${ stamp }`, status: 'publish' },
-		} );
-		eventPostId = eventPost.id;
-		const eventDate = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title: `Per ticket e2e ${ stamp }`,
-				link_type: 'post',
+		const { eventDate } = await createLinkedEvent( adminPage, fixtures, {
+			title: `Per ticket e2e ${ stamp }`,
+			date: {
 				start_date: '2039-02-02',
 				start_time: '10:00:00',
 				end_date: '2039-02-02',
@@ -89,88 +51,45 @@ test.describe( 'Event Signup — activities for each ticket', () => {
 			},
 		} );
 		eventDateId = eventDate.id;
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }`,
-			method: 'PUT',
-			data: { event_id: eventPostId },
-		} );
 
-		const tickets = await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: 'Regular',
-						capacity: null,
-						activities_enabled: true,
-						minimum_activities: 0,
-						maximum_activities: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Always',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{ ticket_type_index: 0, sale_period_index: 0, price: 0 },
-				],
-				options: [
-					{ name: 'Workshop', price: 0, capacity: 2 },
-					{ name: 'Show', price: 0, capacity: null },
-				],
-				settings: {},
-			},
+		const tickets = await saveFreeTickets( adminPage, eventDateId, {
+			types: [
+				{
+					name: 'Regular',
+					activities_enabled: true,
+					maximum_activities: null,
+				},
+			],
+			salePeriodName: 'Always',
+			options: [
+				{ name: 'Workshop', price: 0, capacity: 2 },
+				{ name: 'Show', price: 0, capacity: null },
+			],
 		} );
 		ticketTypeId = tickets.ticket_types[ 0 ].id;
 
-		const signupPage = await apiFetch( adminPage, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: `Per ticket page ${ stamp }`,
-				status: 'publish',
-				content: `<!-- wp:fair-events/event-signup {"eventDateId":${ eventDateId }} /-->`,
-			},
-		} );
+		const signupPage = await createSignupPage(
+			adminPage,
+			fixtures,
+			`Per ticket page ${ stamp }`,
+			eventDateId
+		);
 		signupPageId = signupPage.id;
 	} );
 
-	test.afterAll( async () => {
-		const signups = await apiFetch( adminPage, {
-			path: `/fair-events/v1/get-tickets?event_date=${ eventDateId }`,
-		} ).catch( () => [] );
-		for ( const row of signups ) {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/get-tickets/${ row.id }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		if ( signupPageId ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/pages/${ signupPageId }?force=true`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		if ( eventPostId ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/fair_event/${ eventPostId }?force=true`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		if ( eventDateId ) {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDateId }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[
+				'restore plugins',
+				() =>
+					restorePluginStatuses( plugins, [
+						'fair-events-experimental',
+					] ),
+			],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	test( 'a buyer of two tickets chooses each ticket’s activities', async ( {
 		browser,

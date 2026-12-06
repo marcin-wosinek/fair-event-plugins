@@ -31,7 +31,7 @@
  *                    what they were, so a spec can put them back.
  *   state            {transactionIds}  Links per payment.
  *   cleanup          {seed}  Remove what seed created and every audit
- *                    record about it.
+ *                    record about it; `remaining` counts what is left.
  *
  * Prints one `E2E_PAYMENT_FINDINGS:{json}` line.
  *
@@ -301,7 +301,34 @@ switch ( $fixture_action ) {
 			$wpdb->delete( $t['line_items'], array( 'transaction_id' => $transaction_id ) );
 			$wpdb->delete( $t['transactions'], array( 'id' => $transaction_id ) );
 		}
-		$result = array( 'ok' => true );
+
+		// Read back what should be gone: the seeded findings, purchases and
+		// payments, and every link or audit record about them.
+		$count_in   = static function ( $table, $column, $ids ) use ( $wpdb ) {
+			$ids = array_values( array_filter( array_map( 'intval', $ids ) ) );
+			if ( ! $ids ) {
+				return 0;
+			}
+			$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- generated %d list.
+			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE %i IN ({$placeholders})", array_merge( array( $table, $column ), $ids ) ) );
+		};
+		$signup_ids = (array) ( $seed['signups'] ?? array() );
+		$remaining  = array_filter(
+			array(
+				'findings'          => $count_in( $t['findings'], 'id', $findings ),
+				'finding_audit'     => $count_in( $t['audit'], 'finding_id', $findings ),
+				'signups'           => $count_in( $t['signups'], 'id', $signup_ids ),
+				'signup_links'      => $count_in( $t['links'], 'signup_id', $signup_ids ),
+				'transactions'      => $count_in( $t['transactions'], 'id', $transactions ),
+				'transaction_links' => $count_in( $t['links'], 'transaction_id', $transactions ),
+				'transaction_audit' => $count_in( $t['audit'], 'transaction_id', $transactions ),
+			)
+		);
+		$result     = array(
+			'ok'        => true,
+			'remaining' => (object) $remaining,
+		);
 		break;
 
 	default:

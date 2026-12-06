@@ -1,7 +1,14 @@
 import { test, expect } from '@playwright/test';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
+import { apiFetch } from '../support/wp-admin.js';
+import {
+	closeContexts,
+	createLinkedEvent,
+	createSignupPage,
+	eventFixtures,
+	openAdminPage,
+	runTeardown,
+	saveFreeTickets,
+} from '../support/event-fixtures.js';
 
 /**
  * E2E coverage for #1300: the Event Signup form's cache-safe baseline must
@@ -17,43 +24,6 @@ const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
  * the same leak. A free ticket type is used so the flow completes without a
  * configured payment connector.
  */
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			const res = await wp.apiFetch( opts );
-			return { ok: true, data: res };
-		} catch ( err ) {
-			return {
-				ok: false,
-				error: {
-					message: err && err.message,
-					code: err && err.code,
-					data: err && err.data,
-				},
-			};
-		}
-	}, options );
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
 
 function parseRgb( color ) {
 	const channels = color.match( /[\d.]+/g );
@@ -99,46 +69,36 @@ test.describe( 'Event Signup — cache-safe baseline + viewer-context hydration'
 		browser,
 	} ) => {
 		test.setTimeout( 60_000 );
-		const adminContext = await browser.newContext();
-		const adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction(
-			() => window.wp && window.wp.apiFetch
-		);
-
-		const eventPost = await apiFetch( adminPage, {
-			path: '/wp/v2/fair_event',
-			method: 'POST',
-			data: {
-				title: `Viewer-context e2e ${ Date.now() }`,
-				status: 'publish',
-			},
-		} );
-
-		const eventDate = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title: 'Viewer-context e2e',
-				link_type: 'post',
-				start_date: '2036-01-01',
-				start_time: '10:00:00',
-				end_date: '2036-01-01',
-				end_time: '12:00:00',
-				rrule: 'FREQ=WEEKLY;COUNT=10',
-			},
-		} );
-		const generatedOccurrence = eventDate.generated_occurrences[ 0 ];
+		const stamp = Date.now();
+		const fixtures = eventFixtures();
+		fixtures.participantEmail( `%-${ stamp }@example.test` );
+		const contexts = [];
+		const { context: adminContext, page: adminPage } =
+			await openAdminPage( browser );
+		contexts.push( adminContext );
+		const newVisitorContext = async () => {
+			const context = await browser.newContext();
+			contexts.push( context );
+			return context;
+		};
 
 		try {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDate.id }`,
-				method: 'PUT',
-				data: { event_id: eventPost.id },
-			} );
+			const { post: eventPost, eventDate } = await createLinkedEvent(
+				adminPage,
+				fixtures,
+				{
+					title: `Viewer-context e2e ${ stamp }`,
+					date: {
+						title: 'Viewer-context e2e',
+						start_date: '2036-01-01',
+						start_time: '10:00:00',
+						end_date: '2036-01-01',
+						end_time: '12:00:00',
+						rrule: 'FREQ=WEEKLY;COUNT=10',
+					},
+				}
+			);
+			const generatedOccurrence = eventDate.generated_occurrences[ 0 ];
 			await apiFetch( adminPage, {
 				path: `/wp/v2/fair_event/${ eventPost.id }`,
 				method: 'PUT',
@@ -147,63 +107,27 @@ test.describe( 'Event Signup — cache-safe baseline + viewer-context hydration'
 				},
 			} );
 
-			const ticketSettings = await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDate.id }/tickets`,
-				method: 'PUT',
-				data: {
-					ticket_types: [
-						{
-							name: 'Free entry',
-							recurrence_scope: 'single_instance',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							group_ids: [],
-						},
-						{
-							name: 'All dates',
-							recurrence_scope: 'whole_series',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							group_ids: [],
-						},
+			const ticketSettings = await saveFreeTickets(
+				adminPage,
+				eventDate.id,
+				{
+					types: [
+						{ name: 'Free entry' },
+						{ name: 'All dates', recurrence_scope: 'whole_series' },
 					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 0,
-						},
-						{
-							ticket_type_index: 1,
-							sale_period_index: 0,
-							price: 0,
-						},
-					],
-					settings: {},
-				},
-			} );
+					salePeriodName: 'Always on',
+				}
+			);
 
-			const signupPage = await apiFetch( adminPage, {
-				path: '/wp/v2/pages',
-				method: 'POST',
-				data: {
-					title: `Viewer-context e2e page ${ Date.now() }`,
-					status: 'publish',
-					content: `<!-- wp:fair-events/event-signup {"eventDateId":${ eventDate.id }} /-->`,
-				},
-			} );
+			const signupPage = await createSignupPage(
+				adminPage,
+				fixtures,
+				`Viewer-context e2e page ${ stamp }`,
+				eventDate.id
+			);
 
 			// Context B: the visitor who will sign up.
-			const visitorContext = await browser.newContext();
+			const visitorContext = await newVisitorContext();
 			const visitorPage = await visitorContext.newPage();
 			await visitorPage.goto( `/?page_id=${ signupPage.id }` );
 
@@ -223,7 +147,7 @@ test.describe( 'Event Signup — cache-safe baseline + viewer-context hydration'
 			await form.locator( 'input[name="name"]' ).fill( 'Ada Lovelace' );
 			await form
 				.locator( 'input[name="email"]' )
-				.fill( `ada-e2e-${ Date.now() }@example.test` );
+				.fill( `ada-e2e-${ stamp }@example.test` );
 			await form.locator( 'button[type="submit"]' ).click();
 			await expect(
 				visitorPage.locator(
@@ -441,7 +365,7 @@ test.describe( 'Event Signup — cache-safe baseline + viewer-context hydration'
 			// Context C: a second, unrelated visitor loading the exact same
 			// page (same cached markup) must never see the first visitor's
 			// signed-up state or identity — the core of #1300's guarantee.
-			const strangerContext = await browser.newContext();
+			const strangerContext = await newVisitorContext();
 			const strangerPage = await strangerContext.newPage();
 			await strangerPage.goto( `/?page_id=${ signupPage.id }` );
 
@@ -466,7 +390,7 @@ test.describe( 'Event Signup — cache-safe baseline + viewer-context hydration'
 			const adminUser = await apiFetch( adminPage, {
 				path: '/wp/v2/users/me',
 			} );
-			const adminEmail = `admin-viewer-${ Date.now() }@example.test`;
+			const adminEmail = `admin-viewer-${ stamp }@example.test`;
 			const adminForm = adminPage.locator(
 				'.fair-events-get-tickets-form'
 			);
@@ -486,10 +410,17 @@ test.describe( 'Event Signup — cache-safe baseline + viewer-context hydration'
 				( participant ) => participant.email === adminEmail
 			);
 			expect( adminParticipant ).toBeTruthy();
+			// Send the participant back without its weekly email preferences,
+			// which the update would validate as a new choice.
+			const participantFields = Object.fromEntries(
+				Object.entries( adminParticipant ).filter(
+					( [ key ] ) => ! key.startsWith( 'weekly_feed' )
+				)
+			);
 			await apiFetch( adminPage, {
 				path: `/fair-audience/v1/participants/${ adminParticipant.id }`,
 				method: 'PUT',
-				data: { ...adminParticipant, wp_user_id: adminUser.id },
+				data: { ...participantFields, wp_user_id: adminUser.id },
 			} );
 			await adminPage.reload();
 			await expect(
@@ -512,12 +443,12 @@ test.describe( 'Event Signup — cache-safe baseline + viewer-context hydration'
 			await apiFetch( adminPage, {
 				path: `/fair-audience/v1/participants/${ adminParticipant.id }`,
 				method: 'PUT',
-				data: { ...adminParticipant, wp_user_id: null },
+				data: { ...participantFields, wp_user_id: null },
 			} );
 
 			// A whole-series signup covers every upcoming occurrence, so every
 			// selector option carries the registered-state suffix.
-			const seriesContext = await browser.newContext();
+			const seriesContext = await newVisitorContext();
 			const seriesPage = await seriesContext.newPage();
 			await seriesPage.goto( `/?page_id=${ signupPage.id }` );
 			await seriesPage.waitForFunction( () => window.wp?.apiFetch );
@@ -530,7 +461,7 @@ test.describe( 'Event Signup — cache-safe baseline + viewer-context hydration'
 				data: {
 					event_date_id: eventDate.id,
 					name: 'Grace Hopper',
-					email: `grace-e2e-${ Date.now() }@example.test`,
+					email: `grace-e2e-${ stamp }@example.test`,
 					ticket_type_id: wholeSeriesTicket.id,
 					quantity: 1,
 				},
@@ -555,43 +486,35 @@ test.describe( 'Event Signup — cache-safe baseline + viewer-context hydration'
 			).toBeVisible();
 			await seriesContext.close();
 
-			// An admission without tickets — here from fair-audience's own
-			// signup route, opened through a signed link — still offers the
-			// broad cancellation, in its destructive styling.
-			const legacyParticipant = await apiFetch( adminPage, {
-				path: '/fair-audience/v1/participants',
-				method: 'POST',
-				data: {
-					name: 'Legacy',
-					surname: 'Admission',
-					email: `legacy-e2e-${ Date.now() }@example.test`,
-				},
-			} );
+			// An admission without tickets — an organizer's or one from before
+			// ticket units, since fair-audience's own signup route now records
+			// a purchase (#2251) — opened through a signed link still offers
+			// the broad cancellation, in its destructive styling.
+			const { participant_id: legacyParticipantId } = await apiFetch(
+				adminPage,
+				{
+					path: '/fair-e2e/v1/ticket-capacity/legacy-admission',
+					method: 'POST',
+					data: {
+						event_date_id: eventDate.id,
+						ticket_type_id: ticketSettings.ticket_types[ 0 ].id,
+						email: `legacy-e2e-${ stamp }@example.test`,
+					},
+				}
+			);
 			const { token: legacyToken } = await apiFetch( adminPage, {
 				path: '/fair-e2e/v1/event-signup/participant-token',
 				method: 'POST',
 				data: {
-					participant_id: legacyParticipant.id,
+					participant_id: legacyParticipantId,
 					event_date_id: eventDate.id,
 				},
 			} );
-			const legacyContext = await browser.newContext();
+			const legacyContext = await newVisitorContext();
 			const legacyPage = await legacyContext.newPage();
 			await legacyPage.goto(
 				`/?page_id=${ signupPage.id }&participant_token=${ legacyToken }`
 			);
-			await legacyPage.waitForFunction( () => window.wp?.apiFetch );
-			await apiFetch( legacyPage, {
-				path: '/fair-audience/v1/event-signup',
-				method: 'POST',
-				data: {
-					event_id: eventPost.id,
-					event_date_id: eventDate.id,
-					ticket_type_id: ticketSettings.ticket_types[ 0 ].id,
-					participant_token: legacyToken,
-				},
-			} );
-			await legacyPage.reload();
 			await expect(
 				legacyPage.getByRole( 'heading', {
 					name: 'Buy another ticket for yourself',
@@ -635,28 +558,11 @@ test.describe( 'Event Signup — cache-safe baseline + viewer-context hydration'
 			await cancelButton.evaluate( ( element ) => {
 				element.disabled = false;
 			} );
-			await legacyContext.close();
-			await apiFetch( adminPage, {
-				path: `/fair-audience/v1/participants/${ legacyParticipant.id }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-			await visitorContext.close();
-			await apiFetch( adminPage, {
-				path: `/wp/v2/pages/${ signupPage.id }`,
-				method: 'DELETE',
-				data: { force: true },
-			} ).catch( () => {} );
 		} finally {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/fair_event/${ eventPost.id }`,
-				method: 'DELETE',
-				data: { force: true },
-			} ).catch( () => {} );
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDate.id }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-			await adminContext.close();
+			await runTeardown( [
+				[ 'close contexts', () => closeContexts( contexts ) ],
+				[ 'remove fixtures', () => fixtures.remove() ],
+			] );
 		}
 	} );
 } );

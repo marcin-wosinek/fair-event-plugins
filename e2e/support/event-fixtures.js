@@ -103,33 +103,76 @@ export function eventFixtures() {
 }
 
 /**
+ * Create an event date and record it.
+ *
+ * @param {import('@playwright/test').Page} page     Admin page with `wp.apiFetch`.
+ * @param {Object}                          fixtures Tracker from `eventFixtures()`.
+ * @param {Object}                          data     Event date fields.
+ * @return {Promise<Object>} The created event date.
+ */
+export async function createEventDate(page, fixtures, data) {
+	const eventDate = await apiFetch(page, {
+		path: '/fair-events/v1/event-dates',
+		method: 'POST',
+		data,
+	});
+	fixtures.eventDate(eventDate.id);
+	return eventDate;
+}
+
+/**
+ * Create a `fair_event` post and record it with the undated placeholder
+ * date WordPress adds for it. Linking another date to the post detaches the
+ * placeholder, so the post's own cleanup would no longer find it.
+ *
+ * @param {import('@playwright/test').Page} page     Admin page with `wp.apiFetch`.
+ * @param {Object}                          fixtures Tracker from `eventFixtures()`.
+ * @param {Object}                          data     Post fields.
+ * @return {Promise<Object>} The created post.
+ */
+export async function createEventPost(page, fixtures, data) {
+	const post = await apiFetch(page, {
+		path: '/wp/v2/fair_event',
+		method: 'POST',
+		data,
+	});
+	fixtures.post(post.id);
+	const placeholder = await apiFetch(page, {
+		path: '/fair-events/v1/event-dates/ensure-for-post',
+		method: 'POST',
+		data: { post_id: post.id },
+	});
+	fixtures.eventDate(placeholder.id);
+	return post;
+}
+
+/**
  * Create a `fair_event` post and an event date linked to it.
  *
- * @param {import('@playwright/test').Page} page             Admin page with `wp.apiFetch`.
- * @param {Object}                          fixtures         Tracker from `eventFixtures()`.
+ * @param {import('@playwright/test').Page} page              Admin page with `wp.apiFetch`.
+ * @param {Object}                          fixtures          Tracker from `eventFixtures()`.
  * @param {Object}                          options
- * @param {string}                          options.title    Post title.
- * @param {string}                          [options.status] Post status.
- * @param {Object}                          options.date     Event date fields; `title` defaults to the post's.
+ * @param {string}                          options.title     Post title.
+ * @param {string}                          [options.status]  Post status.
+ * @param {string}                          [options.content] Post content.
+ * @param {Object}                          options.date      Event date fields; `title` defaults to the post's.
  * @return {Promise<{post: Object, eventDate: Object}>} Created records.
  */
 export async function createLinkedEvent(
 	page,
 	fixtures,
-	{ title, status = 'publish', date }
+	{ title, status = 'publish', content, date }
 ) {
-	const post = await apiFetch(page, {
-		path: '/wp/v2/fair_event',
-		method: 'POST',
-		data: { title, status },
+	const post = await createEventPost(page, fixtures, {
+		title,
+		status,
+		...(content === undefined ? {} : { content }),
 	});
-	fixtures.post(post.id);
-	const eventDate = await apiFetch(page, {
-		path: '/fair-events/v1/event-dates',
-		method: 'POST',
-		data: { title, link_type: 'post', ...date },
+	const eventDate = await createEventDate(page, fixtures, {
+		title,
+		link_type: 'post',
+		...date,
 	});
-	fixtures.eventDate(eventDate.id);
 	await apiFetch(page, {
 		path: `/fair-events/v1/event-dates/${eventDate.id}`,
 		method: 'PUT',
@@ -154,24 +197,26 @@ export async function openAdminPage(browser, contextOptions = {}) {
 }
 
 /**
- * Save free tickets on an event date: the given ticket types, each at
- * price 0 in one sale period that is always open.
+ * Save tickets on an event date: the given ticket types, each priced in one
+ * sale period that is always open.
  *
- * @param {import('@playwright/test').Page} page                       Admin page.
- * @param {number}                          eventDateId                Event date.
+ * @param {import('@playwright/test').Page} page                    Admin page.
+ * @param {number}                          eventDateId             Event date.
  * @param {Object}                          config
- * @param {Object[]}                        config.types               Ticket type fields; defaults fill the rest.
- * @param {Object[]}                        [config.options]           Add-ons.
- * @param {string}                          [config.salePeriodName]    Sale period name.
- * @param {Object}                          [config.settings]          Ticket settings.
- * @param {Object}                          [config.extra]             Other request fields, e.g. `capacity`.
+ * @param {Object[]}                        config.types            Ticket type fields; defaults fill the rest.
+ * @param {number[]}                        [config.prices]         Price of each type; 0 when missing.
+ * @param {Object[]}                        [config.options]        Add-ons.
+ * @param {string}                          [config.salePeriodName] Sale period name.
+ * @param {Object}                          [config.settings]       Ticket settings.
+ * @param {Object}                          [config.extra]          Other request fields, e.g. `capacity`.
  * @return {Promise<Object>} The saved ticket configuration.
  */
-export function saveFreeTickets(
+export function saveTickets(
 	page,
 	eventDateId,
 	{
 		types,
+		prices = [],
 		options = [],
 		salePeriodName = 'Always available',
 		settings = {},
@@ -201,12 +246,24 @@ export function saveFreeTickets(
 			prices: types.map((_type, index) => ({
 				ticket_type_index: index,
 				sale_period_index: 0,
-				price: 0,
+				price: prices[index] ?? 0,
 			})),
 			options,
 			settings,
 		},
 	});
+}
+
+/**
+ * Save free tickets on an event date: `saveTickets` with every price 0.
+ *
+ * @param {import('@playwright/test').Page} page        Admin page.
+ * @param {number}                          eventDateId Event date.
+ * @param {Object}                          config      As for `saveTickets`, without `prices`.
+ * @return {Promise<Object>} The saved ticket configuration.
+ */
+export function saveFreeTickets(page, eventDateId, config) {
+	return saveTickets(page, eventDateId, { ...config, prices: [] });
 }
 
 /**
@@ -322,6 +379,24 @@ export function restoreOptions(snapshot) {
 				)
 				.join('; ')}`
 		);
+	}
+}
+
+/**
+ * Close browser contexts, skipping those already closed: after a test
+ * timeout Playwright may have closed the browser before the teardown runs.
+ *
+ * @param {import('@playwright/test').BrowserContext[]} contexts Contexts.
+ */
+export async function closeContexts(contexts) {
+	for (const context of contexts) {
+		try {
+			await context.close();
+		} catch (err) {
+			if (!/has been closed/.test(err.message)) {
+				throw err;
+			}
+		}
 	}
 }
 

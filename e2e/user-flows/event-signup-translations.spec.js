@@ -14,10 +14,20 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { runScript } from '../../e2e/support/wp-cli.js';
+import { runScript } from '../support/wp-cli.js';
+import {
+	createEventDate,
+	createSignupPage,
+	eventFixtures,
+	openAdminPage,
+	optionSnapshot,
+	restoreOptions,
+	runTeardown,
+	saveTickets,
+} from '../support/event-fixtures.js';
 
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
+// The site locale and the bundled-translations flag the fixture switches.
+const TRANSLATION_OPTIONS = [ 'WPLANG', 'fair_events_features' ];
 
 const MESSAGES = {
 	en: {
@@ -32,116 +42,67 @@ const MESSAGES = {
 	},
 };
 
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( request ) => {
-		try {
-			return { data: await wp.apiFetch( request ) }; // eslint-disable-line no-undef
-		} catch ( error ) {
-			return { error: { code: error.code, message: error.message } };
-		}
-	}, options );
-	if ( result.error ) {
-		throw new Error( JSON.stringify( result.error ) );
-	}
-	return result.data;
-}
-
 test.describe( 'Event Signup public messages — translations', () => {
 	test.setTimeout( 120_000 );
 
 	let adminContext;
-	let adminPage;
-	let eventDateId;
 	let signupPageId;
+	let translationOptions;
+	const fixtures = eventFixtures();
 	const stamp = Date.now();
 
 	test.beforeAll( async ( { browser } ) => {
+		translationOptions = optionSnapshot( TRANSLATION_OPTIONS );
 		runScript( 'translation-delivery.php', 'E2E_TRANSLATIONS', 'reset' );
 
-		adminContext = await browser.newContext( { locale: 'en-US' } );
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
+		let adminPage;
+		( { context: adminContext, page: adminPage } = await openAdminPage(
+			browser,
+			{ locale: 'en-US' }
+		) );
+
+		const eventDate = await createEventDate( adminPage, fixtures, {
+			title: `Signup translations e2e ${ stamp }`,
+			start_date: '2039-02-01',
+			start_time: '10:00:00',
+			end_date: '2039-02-01',
+			end_time: '12:00:00',
+		} );
+
+		await saveTickets( adminPage, eventDate.id, {
+			types: [ { name: 'Standard' } ],
+			prices: [ 10 ],
+			salePeriodName: 'Always',
+		} );
+
+		const signupPage = await createSignupPage(
+			adminPage,
+			fixtures,
+			`Signup translations page ${ stamp }`,
+			eventDate.id
 		);
-		await adminPage.waitForFunction(
-			() => window.wp && window.wp.apiFetch
-		);
-
-		const eventDate = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title: `Signup translations e2e ${ stamp }`,
-				start_date: '2039-02-01',
-				start_time: '10:00:00',
-				end_date: '2039-02-01',
-				end_time: '12:00:00',
-			},
-		} );
-		eventDateId = eventDate.id;
-
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{ name: 'Standard', recurrence_scope: 'single_instance' },
-				],
-				sale_periods: [
-					{
-						name: 'Always',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{ ticket_type_index: 0, sale_period_index: 0, price: 10 },
-				],
-				options: [],
-				settings: {},
-			},
-		} );
-
-		const signupPage = await apiFetch( adminPage, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: `Signup translations page ${ stamp }`,
-				status: 'publish',
-				content: `<!-- wp:fair-events/event-signup {"eventDateId":${ eventDateId }} /-->`,
-			},
-		} );
 		signupPageId = signupPage.id;
 	} );
 
-	test.afterAll( async () => {
-		runScript( 'translation-delivery.php', 'E2E_TRANSLATIONS', 'reset' );
-		if ( signupPageId ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/pages/${ signupPageId }`,
-				method: 'DELETE',
-				data: { force: true },
-			} ).catch( () => {} );
-		}
-		if ( eventDateId ) {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDateId }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[
+				'reset translation delivery',
+				() =>
+					runScript(
+						'translation-delivery.php',
+						'E2E_TRANSLATIONS',
+						'reset'
+					),
+			],
+			[
+				'restore locale and feature flags',
+				() => restoreOptions( translationOptions ),
+			],
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	async function expectPublicMessages( browser, messages ) {
 		const context = await browser.newContext( {

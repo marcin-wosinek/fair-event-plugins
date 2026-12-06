@@ -13,8 +13,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { paymentHistoryFindings } from '../../../../e2e/support/payment-history-findings.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -28,34 +27,6 @@ const adminHeaders = {
 			'base64'
 		),
 };
-
-async function findings( action, data = {} ) {
-	const { stdout } = await promisify( execFile )(
-		'npx',
-		[
-			'wp-env',
-			'run',
-			'tests-cli',
-			'wp',
-			'eval-file',
-			'wp-content/mu-plugins/scripts/payment-history-findings.php',
-			action,
-			JSON.stringify( data ),
-		],
-		{
-			cwd: new URL( '../../../../', import.meta.url ),
-			encoding: 'utf8',
-			maxBuffer: 16 * 1024 * 1024,
-		}
-	);
-	const match = stdout.match( /E2E_PAYMENT_FINDINGS:(\{.*\})/ );
-	if ( ! match ) {
-		throw new Error(
-			`Expected E2E_PAYMENT_FINDINGS output, got:\n${ stdout }`
-		);
-	}
-	return JSON.parse( match[ 1 ] );
-}
 
 async function login( api, user, password ) {
 	await api.post( '/wp-login.php', {
@@ -79,7 +50,7 @@ test.describe.serial( 'Payment history reconciliation', () => {
 	let seed;
 
 	async function state() {
-		return findings( 'state', {
+		return paymentHistoryFindings( 'state', {
 			transactionIds: Object.values( seed.transactions ),
 		} );
 	}
@@ -151,7 +122,7 @@ test.describe.serial( 'Payment history reconciliation', () => {
 			dates[ letter ] = body.id;
 		}
 
-		seed = await findings( 'seed', {
+		seed = await paymentHistoryFindings( 'seed', {
 			dateA: dates.A,
 			dateB: dates.B,
 			dateC: dates.C,
@@ -176,7 +147,7 @@ test.describe.serial( 'Payment history reconciliation', () => {
 
 	test.afterAll( async () => {
 		if ( seed ) {
-			await findings( 'cleanup', { seed } );
+			await paymentHistoryFindings( 'cleanup', { seed } );
 		}
 		for ( const id of Object.values( dates ) ) {
 			await api.delete( `/wp-json/fair-events/v1/event-dates/${ id }`, {
@@ -297,7 +268,7 @@ test.describe.serial( 'Payment history reconciliation', () => {
 		const T13b = seed.transactions.T13b;
 		// T10 canceled, T7 expired, T13b live; every other seeded payment
 		// stays a paid test one.
-		const { previous } = await findings( 'set-transactions', {
+		const { previous } = await paymentHistoryFindings( 'set-transactions', {
 			transactions: {
 				[ T7 ]: { status: 'expired' },
 				[ T10 ]: { status: 'canceled' },
@@ -450,7 +421,9 @@ test.describe.serial( 'Payment history reconciliation', () => {
 			// Filtering is read-only.
 			expect( await state() ).toEqual( before );
 		} finally {
-			await findings( 'set-transactions', { transactions: previous } );
+			await paymentHistoryFindings( 'set-transactions', {
+				transactions: previous,
+			} );
 		}
 	} );
 	test( 'a decision needs a note and a valid allocation', async () => {

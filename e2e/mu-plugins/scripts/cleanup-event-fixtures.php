@@ -17,6 +17,9 @@
  *                        existing participant leaves that participant alone.
  *   - terms:             `{ "<taxonomy>": [ termIds ] }`.
  *
+ * The get-tickets checkout counters of the deleted signups' and
+ * participants' addresses are cleared too.
+ *
  * The REST routes the specs use delete a signup without its tickets,
  * participant or transaction, and an event date without its ticket types,
  * so this works on the tables directly, children first. Every id list may
@@ -165,6 +168,34 @@ $fair_e2e_transaction_ids = $fair_e2e_ids(
 		$fair_e2e_select( 'fair_payment_transactions', 'participant_id', $fair_e2e_participant_ids )
 	)
 );
+
+// Checkout counters (GetTicketsController's per-email rate limit) of the
+// buyers about to be deleted, so they don't outlive the fixtures.
+$fair_e2e_buyer_emails = array();
+if ( $fair_e2e_has_column( 'fair_events_signups', 'email' ) && $fair_e2e_signup_ids ) {
+	$fair_e2e_buyer_emails = $wpdb->get_col(
+		$wpdb->prepare(
+			'SELECT email FROM %i WHERE id IN (' . implode( ', ', array_fill( 0, count( $fair_e2e_signup_ids ), '%d' ) ) . ')',
+			array_merge( array( $wpdb->prefix . 'fair_events_signups' ), $fair_e2e_signup_ids )
+		)
+	);
+}
+if ( $fair_e2e_participant_ids ) {
+	$fair_e2e_buyer_emails = array_merge(
+		$fair_e2e_buyer_emails,
+		$wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT email FROM %i WHERE id IN (' . implode( ', ', array_fill( 0, count( $fair_e2e_participant_ids ), '%d' ) ) . ')',
+				array_merge( array( $wpdb->prefix . 'fair_audience_participants' ), $fair_e2e_participant_ids )
+			)
+		)
+	);
+}
+foreach ( array_unique( array_filter( array_map( 'strval', $fair_e2e_buyer_emails ) ) ) as $fair_e2e_buyer_email ) {
+	if ( delete_transient( 'fair_events_get_tickets_checkout_email_' . md5( strtolower( $fair_e2e_buyer_email ) ) ) ) {
+		$fair_e2e_deleted['checkout_counters'] = ( $fair_e2e_deleted['checkout_counters'] ?? 0 ) + 1;
+	}
+}
 
 // Tickets and what refers to them.
 foreach ( array( 'fair_events_ticket_activities', 'fair_events_ticket_transfers', 'fair_events_ticket_refunds', 'fair_events_capacity_overrides', 'fair_audience_event_participant_options' ) as $fair_e2e_table ) {
