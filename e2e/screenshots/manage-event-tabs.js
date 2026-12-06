@@ -56,9 +56,10 @@ export const MANAGE_EVENT_TABS = [
 			'Fair Events Ticketing feature on.',
 			'Not a generated series occurrence or a link-only event.',
 		],
+		// Period headers carry their sale dates too (#2634): match by name.
 		ready: ( panel ) => [
-			panel.getByRole( 'columnheader', { name: 'Early bird' } ),
-			panel.getByRole( 'columnheader', { name: 'Regular' } ),
+			panel.getByRole( 'columnheader', { name: /^Early bird\b/ } ),
+			panel.getByRole( 'columnheader', { name: /^Regular\b/ } ),
 		],
 	},
 	{

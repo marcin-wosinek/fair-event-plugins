@@ -24,6 +24,7 @@ import apiFetch from '@wordpress/api-fetch';
 import EventTickets, {
 	exclusiveEndToInclusiveDate,
 	inclusiveEndToExclusiveDate,
+	formatSalePeriodRange,
 	moveToTop,
 	duplicateOption,
 } from '../EventTickets.js';
@@ -3671,5 +3672,170 @@ describe( 'EventTickets — per-ticket settings panel (#2062)', () => {
 			[ undefined, 'Kids', '2' ],
 			[ 31, 'Standard', 1 ],
 		] );
+	} );
+} );
+
+describe( 'formatSalePeriodRange (#2634)', () => {
+	// ICU puts thin spaces around the range dash; compare with plain spaces.
+	const range = ( ...args ) =>
+		formatSalePeriodRange( ...args ).replace( /\s/g, ' ' );
+
+	it( 'formats compact ranges within a month, across months and across years', () => {
+		expect( range( '2027-03-03', '2027-03-15', 'en-US' ) ).toBe(
+			'Mar 3 – 15, 2027'
+		);
+		expect( range( '2027-03-25', '2027-04-05', 'en-US' ) ).toBe(
+			'Mar 25 – Apr 5, 2027'
+		);
+		expect( range( '2027-12-20', '2028-01-10', 'en-US' ) ).toBe(
+			'Dec 20, 2027 – Jan 10, 2028'
+		);
+	} );
+
+	it( 'reads stored datetimes as calendar days without shifting them', () => {
+		expect(
+			range( '2027-03-31 00:00:00', '2027-04-01T00:00:00', 'en-US' )
+		).toBe( 'Mar 31 – Apr 1, 2027' );
+	} );
+
+	it( 'shows an em dash for an unresolved boundary and keeps the known date', () => {
+		expect( range( '', '2027-03-15', 'en-US' ) ).toBe( '— – Mar 15, 2027' );
+		expect( range( '2027-12-20', null, 'en-US' ) ).toBe(
+			'Dec 20, 2027 – —'
+		);
+	} );
+} );
+
+describe( 'EventTickets — sale period dates beneath the column names (#2634)', () => {
+	const originalManageEventData = window.fairEventsManageEventData;
+
+	afterEach( () => {
+		window.fairEventsManageEventData = originalManageEventData;
+	} );
+
+	// Automatic first start and last end; two shared boundaries.
+	const initialDataWithThreePeriods = {
+		...initialDataWithTicketType,
+		sale_periods: [
+			{
+				id: 801,
+				name: 'Early bird',
+				sale_start: '',
+				sale_end: '2027-03-16',
+			},
+			{
+				id: 802,
+				name: 'Regular',
+				sale_start: '2027-03-16',
+				sale_end: '2027-12-20',
+			},
+			{
+				id: 803,
+				name: 'Last minute',
+				sale_start: '2027-12-20',
+				sale_end: '',
+			},
+		],
+		prices: [
+			{ ticket_type_id: 1, sale_period_id: 801, price: '10' },
+			{ ticket_type_id: 1, sale_period_id: 802, price: '15' },
+			{ ticket_type_id: 1, sale_period_id: 803, price: '20' },
+		],
+		settings: { multiple_pricing_periods: true },
+	};
+
+	const datesUnder = ( periodName ) =>
+		screen
+			.getByText( periodName, {
+				selector: '.fair-events-tickets__period-name',
+			} )
+			.closest( 'th' )
+			.querySelector( '.fair-events-tickets__period-dates' ).textContent;
+
+	it( "shows each period's days on sale, including automatic outer boundaries", async () => {
+		window.fairEventsManageEventData = { siteToday: '2027-03-03' };
+		await renderTickets( {
+			initialData: initialDataWithThreePeriods,
+			startDate: '2028-01-10',
+			endDate: '2028-01-10',
+		} );
+
+		expect( datesUnder( 'Early bird' ) ).toBe(
+			formatSalePeriodRange( '2027-03-03', '2027-03-15' )
+		);
+		expect( datesUnder( 'Regular' ) ).toBe(
+			formatSalePeriodRange( '2027-03-16', '2027-12-19' )
+		);
+		// The automatic end is the day after the event; the last day on
+		// sale is the event day itself.
+		expect( datesUnder( 'Last minute' ) ).toBe(
+			formatSalePeriodRange( '2027-12-20', '2028-01-10' )
+		);
+	} );
+
+	it( 'editing a shared boundary updates both adjacent headers immediately', async () => {
+		window.fairEventsManageEventData = { siteToday: '2027-03-03' };
+		const { container } = await renderTickets( {
+			initialData: initialDataWithThreePeriods,
+			startDate: '2028-01-10',
+			endDate: '2028-01-10',
+		} );
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: /Sale Periods/i } )
+		);
+		// Rows hold From then Until; Early bird's Until is the second input.
+		const dateInputs = container.querySelectorAll( 'input[type="date"]' );
+		fireEvent.change( dateInputs[ 1 ], {
+			target: { value: '2027-03-31' },
+		} );
+
+		expect( datesUnder( 'Early bird' ) ).toBe(
+			formatSalePeriodRange( '2027-03-03', '2027-03-31' )
+		);
+		expect( datesUnder( 'Regular' ) ).toBe(
+			formatSalePeriodRange( '2027-04-01', '2027-12-19' )
+		);
+	} );
+
+	it( 'shows an em dash for boundaries that cannot be resolved', async () => {
+		window.fairEventsManageEventData = {};
+		await renderTickets( { initialData: initialDataWithThreePeriods } );
+
+		expect( datesUnder( 'Early bird' ) ).toBe(
+			formatSalePeriodRange( '', '2027-03-15' )
+		);
+		expect( datesUnder( 'Early bird' ) ).toMatch( /^— / );
+		expect( datesUnder( 'Last minute' ) ).toBe(
+			formatSalePeriodRange( '2027-12-20', '' )
+		);
+		expect( datesUnder( 'Last minute' ) ).toMatch( / —$/ );
+	} );
+
+	it( 'single-period pricing keeps the Price header without dates', async () => {
+		window.fairEventsManageEventData = { siteToday: '2027-03-03' };
+		const { container } = await renderTickets( {
+			initialData: {
+				...initialDataWithTicketType,
+				sale_periods: [
+					{
+						id: 811,
+						name: '',
+						sale_start: '2027-03-01',
+						sale_end: '2027-04-01',
+					},
+				],
+				prices: [
+					{ ticket_type_id: 1, sale_period_id: 811, price: '12' },
+				],
+			},
+		} );
+
+		expect(
+			screen.getAllByRole( 'columnheader', { name: 'Price' } )
+		).toHaveLength( 1 );
+		expect(
+			container.querySelector( '.fair-events-tickets__period-dates' )
+		).toBeNull();
 	} );
 } );
