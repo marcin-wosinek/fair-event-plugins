@@ -127,7 +127,70 @@ class Plugin {
 			if ( self::team_members_available() ) {
 				add_action( 'fair_events_manage_event_enqueue_assets', array( $this, 'enqueue_manage_event_team_members_assets' ) );
 			}
+
+			// Each feed's WhatsApp summary and sharing reminder, inside
+			// Event notifications; an older Fair Events never fires this.
+			add_action( 'fair_events_event_notifications_enqueue_assets', array( $this, 'enqueue_event_notifications_whatsapp_assets' ) );
 		}
+	}
+
+	/**
+	 * Whether the active Fair Events shows the WhatsApp feeds of this plugin
+	 * in Event notifications, so the feeds' weekly summary and sharing
+	 * reminders are managed there rather than on this plugin's own screens.
+	 *
+	 * @return bool
+	 */
+	public static function notifications_host_available() {
+		return defined( 'FairEvents\Admin\AdminPages::NOTIFICATIONS_EXTENSIONS' );
+	}
+
+	/**
+	 * Enqueue the WhatsApp feeds of Event notifications: each feed's weekly
+	 * summary and, with the `whatsapp` bundle, its sharing reminder.
+	 *
+	 * Declares `fair-events-event-notifications` as a script dependency so
+	 * its `addFilter()` call runs before the host bundle mounts.
+	 *
+	 * @return void
+	 */
+	public function enqueue_event_notifications_whatsapp_assets() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$asset_file = include FAIR_EVENTS_EXPERIMENTAL_PLUGIN_DIR . 'build/admin/event-notifications-whatsapp/index.asset.php';
+
+		wp_enqueue_script(
+			'fair-events-experimental-notifications-whatsapp',
+			FAIR_EVENTS_EXPERIMENTAL_PLUGIN_URL . 'build/admin/event-notifications-whatsapp/index.js',
+			array_merge( $asset_file['dependencies'], array( 'fair-events-event-notifications' ) ),
+			$asset_file['version'],
+			array(
+				'in_footer' => true,
+				'strategy'  => 'defer',
+			)
+		);
+
+		wp_enqueue_style(
+			'fair-events-experimental-notifications-whatsapp',
+			FAIR_EVENTS_EXPERIMENTAL_PLUGIN_URL . 'build/admin/event-notifications-whatsapp/style-index.css',
+			array( 'wp-components' ),
+			$asset_file['version']
+		);
+
+		wp_set_script_translations( 'fair-events-experimental-notifications-whatsapp', 'fair-events-experimental', Features::script_translations_path() );
+
+		wp_add_inline_script(
+			'fair-events-experimental-notifications-whatsapp',
+			'window.fairEventsNotificationsWhatsAppData = ' . wp_json_encode(
+				array(
+					'teamMembersUrl' => self::team_members_available() ? admin_url( 'admin.php?page=fair-events-team-members' ) : null,
+					'sourcesUrl'     => Features::is_enabled( 'sources' ) ? admin_url( 'admin.php?page=fair-events-sources' ) : null,
+					'settingsUrl'    => admin_url( 'admin.php?page=fair-events-settings&tab=experimental' ),
+				)
+			) . ';',
+			'before'
+		);
 	}
 
 	/**
@@ -474,6 +537,14 @@ class Plugin {
 					Cron::unschedule( array( \FairEventsExperimental\WhatsApp\Deliveries::CLEANUP_HOOK, \FairEventsExperimental\WhatsApp\ReminderSchedule::HOOK ) );
 				},
 				11
+			);
+			// Event notifications still lists each feed's weekly summary,
+			// which needs no WhatsApp connection (#2579).
+			add_action(
+				'rest_api_init',
+				static function () {
+					( new \FairEventsExperimental\API\WhatsAppRemindersController( false ) )->register_routes();
+				}
 			);
 			return;
 		}

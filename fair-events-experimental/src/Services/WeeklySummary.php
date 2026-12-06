@@ -41,6 +41,30 @@ class WeeklySummary {
 	}
 
 	/**
+	 * Why an event feed's weekly summary is unavailable, or '' when its link
+	 * opens a summary. The public page and the administrator's editor use
+	 * the same rules.
+	 *
+	 * @param array $source Event feed with `enabled` and `page_id`.
+	 * @return string '', `feed_disabled`, `no_page` (none chosen) or
+	 *                `page_not_public` (deleted, unpublished, private or
+	 *                password-protected).
+	 */
+	public static function unavailable_reason( array $source ) {
+		if ( empty( $source['enabled'] ) ) {
+			return 'feed_disabled';
+		}
+		if ( empty( $source['page_id'] ) ) {
+			return 'no_page';
+		}
+		$page = get_post( (int) $source['page_id'] );
+		if ( ! $page || 'page' !== $page->post_type || 'publish' !== $page->post_status || ! empty( $page->post_password ) || ! is_post_publicly_viewable( $page ) ) {
+			return 'page_not_public';
+		}
+		return '';
+	}
+
+	/**
 	 * Build the summary of an event feed for a week.
 	 *
 	 * @param string $slug     Event feed slug.
@@ -73,10 +97,11 @@ class WeeklySummary {
 		}
 
 		$source = self::is_valid_slug( $slug ) ? ( new \FairEvents\Database\EventSourceRepository() )->get_by_slug( $slug ) : null;
-		if ( ! $source || empty( $source['enabled'] ) ) {
+		$reason = $source ? self::unavailable_reason( $source ) : 'feed_disabled';
+		if ( 'feed_disabled' === $reason ) {
 			return new \WP_Error( 'not_found', __( 'This weekly summary link doesn’t match an enabled event feed. Check the link with the site organizer.', 'fair-events-experimental' ) );
 		}
-		if ( empty( $source['page_id'] ) ) {
+		if ( 'no_page' === $reason ) {
 			return new \WP_Error( 'missing_page', __( 'This event feed has no page, which gives the summary its title and link. Choose the feed’s page in Event Feeds to use this link.', 'fair-events-experimental' ) );
 		}
 

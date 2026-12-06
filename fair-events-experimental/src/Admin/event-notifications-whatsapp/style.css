@@ -1,0 +1,37 @@
+.fair-whatsapp-feeds {
+	margin-bottom: 24px;
+}
+
+.fair-whatsapp-feeds .components-card__header h2,
+.fair-whatsapp-feed__summary h3 {
+	margin: 0;
+	font-size: 1.2em;
+}
+
+.fair-whatsapp-feed__summary {
+	margin-bottom: 24px;
+}
+
+.fair-whatsapp-feed__summary-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.fair-whatsapp-feed__summary-note {
+	color: #996800;
+}
+
+.fair-whatsapp-feed__summary-url,
+.fair-whatsapp-feed h2 {
+	overflow-wrap: anywhere;
+}
+
+.fair-whatsapp-feed > .components-notice {
+	margin: 0 0 16px;
+}
+
+.fair-whatsapp-feeds__reminder p {
+	margin: 4px 0 0;
+}

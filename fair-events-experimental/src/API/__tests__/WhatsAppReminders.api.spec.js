@@ -654,14 +654,94 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		expect( await sends() ).toHaveLength( 0 );
 	} );
 
-	test( 'turning WhatsApp off removes the routes', async () => {
+	test( 'each feed says whether its weekly summary opens, by the public page rules (#2579)', async () => {
+		const page = `/wp-json/wp/v2/pages/${ feeds.madrid.pageId }`;
+		const setPage = async ( data ) =>
+			expect(
+				( await api.post( page, { headers: adminHeaders, data } ) ).ok()
+			).toBeTruthy();
+		const summary = async () => ( await listed( feeds.madrid ) ).feed;
+		const publicStatus = async () =>
+			( await api.get( feeds.madrid.summaryUrl ) ).status();
+
+		const open = await summary();
+		expect( open.summary ).toEqual( { available: true, reason: null } );
+		expect( open.summary_url ).toBe( feeds.madrid.summaryUrl );
+		expect( open.feed_url ).toContain(
+			`source_id=${ feeds.madrid.sourceId }`
+		);
+		expect( await publicStatus() ).toBe( 200 );
+
+		try {
+			for ( const data of [
+				{ status: 'draft' },
+				{ status: 'private' },
+				{ status: 'publish', password: 'secret' },
+			] ) {
+				await setPage( data );
+				const shown = await summary();
+				expect( shown.summary ).toEqual( {
+					available: false,
+					reason: 'page_not_public',
+				} );
+				// The canonical link stays, for template matching.
+				expect( shown.summary_url ).toBe( feeds.madrid.summaryUrl );
+				expect( await publicStatus() ).toBe( 404 );
+				await setPage( { status: 'publish', password: '' } );
+			}
+
+			await wp(
+				'eval',
+				`$r = new \\FairEvents\\Database\\EventSourceRepository(); $s = $r->get_by_id( ${ feeds.madrid.sourceId } ); $r->update( (int) $s['id'], $s['name'], $s['slug'], $s['data_sources'], false, $s['page_id'] );`
+			);
+			expect( ( await summary() ).summary.reason ).toBe(
+				'feed_disabled'
+			);
+			expect( await publicStatus() ).toBe( 404 );
+		} finally {
+			await setPage( { status: 'publish', password: '' } );
+			await wp(
+				'eval',
+				`$r = new \\FairEvents\\Database\\EventSourceRepository(); $s = $r->get_by_id( ${ feeds.madrid.sourceId } ); $r->update( (int) $s['id'], $s['name'], $s['slug'], $s['data_sources'], true, $s['page_id'] );`
+			);
+		}
+		expect( ( await summary() ).summary.available ).toBe( true );
+		expect( await sends() ).toHaveLength( 0 );
+	} );
+
+	test( 'turning WhatsApp off leaves only the feeds and their summaries', async () => {
 		await setJsonOption( FEATURES_OPTION, {
 			...( previousFeatures || {} ),
 			whatsapp: false,
 		} );
+		const res = await api.get( PATH, { headers: adminHeaders } );
+		expect( res.status() ).toBe( 200 );
+		const body = await res.json();
+		expect( body.whatsapp_enabled ).toBe( false );
+		expect( Object.keys( body ).sort() ).toEqual( [
+			'feeds',
+			'whatsapp_enabled',
+		] );
+		const feed = body.feeds.find(
+			( { source_id: id } ) => id === feeds.valencia.sourceId
+		);
+		expect( feed.summary ).toEqual( { available: true, reason: null } );
+		expect( feed ).not.toHaveProperty( 'reminder' );
 		expect(
-			( await api.get( PATH, { headers: adminHeaders } ) ).status()
+			(
+				await api.put( `${ PATH }/${ feeds.valencia.sourceId }`, {
+					headers: adminHeaders,
+					data: {
+						enabled: false,
+						day_of_week: 1,
+						time_of_day: '10:00',
+					},
+				} )
+			).status()
 		).toBe( 404 );
+		const anon = await request.newContext( { baseURL: BASE_URL } );
+		expect( ( await anon.get( PATH ) ).status() ).toBe( 401 );
+		await anon.dispose();
 		await setJsonOption( FEATURES_OPTION, {
 			...( previousFeatures || {} ),
 			whatsapp: true,

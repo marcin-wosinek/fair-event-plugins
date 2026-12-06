@@ -91,3 +91,31 @@ describe( 'feedOf', () => {
 		).toBe( '' );
 	} );
 } );
+
+describe( 'WhatsApp feed views', () => {
+	it( 'reads a feed by its ID and the reminders history', () => {
+		expect( parseLocation( '?whatsapp=7' ) ).toMatchObject( {
+			view: 'whatsapp',
+			whatsappFeed: 7,
+		} );
+		expect( parseLocation( '?view=whatsapp-history' ).view ).toBe(
+			'whatsapp-history'
+		);
+		expect( parseLocation( '?whatsapp=abc' ) ).toMatchObject( {
+			view: 'list',
+			whatsappFeed: 0,
+		} );
+	} );
+
+	it( 'writes a feed by its ID and the reminders history', () => {
+		expect(
+			query( locationUrl( { view: 'whatsapp', whatsappFeed: 7 } ) )
+		).toEqual( { page: 'fair-events-event-notifications', whatsapp: '7' } );
+		expect( query( locationUrl( { view: 'whatsapp-history' } ) ) ).toEqual(
+			{
+				page: 'fair-events-event-notifications',
+				view: 'whatsapp-history',
+			}
+		);
+	} );
+} );

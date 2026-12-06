@@ -7,9 +7,11 @@
 
 namespace FairEventsExperimental\API;
 
+use FairEventsExperimental\Core\Features;
 use FairEventsExperimental\Core\Plugin;
 use FairEventsExperimental\Frontend\WeeklySummaryPage;
 use FairEventsExperimental\Models\TeamMemberRepository;
+use FairEventsExperimental\Services\WeeklySummary;
 use FairEventsExperimental\WhatsApp\Client;
 use FairEventsExperimental\WhatsApp\Configuration;
 use FairEventsExperimental\WhatsApp\Connector;
@@ -31,6 +33,10 @@ defined( 'WPINC' ) || die;
  *
  * Administrator only. Collaborator numbers are returned only here, to the
  * editor; the history shows them masked.
+ *
+ * While the `whatsapp` bundle is off, only the list is served, with each
+ * feed's identity and whether its weekly summary opens: organizers still
+ * open and copy the summary by hand from Event notifications.
  */
 class WhatsAppRemindersController extends WP_REST_Controller {
 	protected $namespace = 'fair-events-experimental/v1';
@@ -38,6 +44,14 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 
 	/** Runs listed in the history. */
 	private const HISTORY_SIZE = 30;
+
+	/** @var bool Whether the `whatsapp` bundle is on. */
+	private $whatsapp_enabled;
+
+	/** @param bool $whatsapp_enabled Whether the `whatsapp` bundle is on. */
+	public function __construct( $whatsapp_enabled = true ) {
+		$this->whatsapp_enabled = (bool) $whatsapp_enabled;
+	}
 
 	/** Register routes. */
 	public function register_routes() {
@@ -50,6 +64,9 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 				'permission_callback' => array( $this, 'permissions_check' ),
 			)
 		);
+		if ( ! $this->whatsapp_enabled ) {
+			return;
+		}
 		register_rest_route(
 			$this->namespace,
 			'/' . $this->rest_base . '/(?P<source_id>\d+)',
@@ -132,11 +149,21 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 
 		$feeds = array();
 		foreach ( ( new \FairEvents\Database\EventSourceRepository() )->get_all() as $source ) {
-			$feeds[] = $this->present_feed( $source );
+			$feeds[] = $this->whatsapp_enabled ? $this->present_feed( $source ) : self::present_feed_summary( $source );
+		}
+
+		if ( ! $this->whatsapp_enabled ) {
+			return rest_ensure_response(
+				array(
+					'whatsapp_enabled' => false,
+					'feeds'            => $feeds,
+				)
+			);
 		}
 
 		return rest_ensure_response(
 			array(
+				'whatsapp_enabled'       => true,
 				'feeds'                  => $feeds,
 				'connection'             => self::connection(),
 				'team_members_available' => Plugin::team_members_available(),
@@ -414,26 +441,49 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 	}
 
 	/**
-	 * A feed with its reminder.
+	 * A feed's identity and its weekly summary: the canonical link, which
+	 * templates are matched against, and whether that link opens a summary
+	 * now, which is kept apart from it.
 	 *
 	 * @param array $source Event feed.
 	 * @return array
 	 */
-	private function present_feed( array $source ) {
-		$source_id    = (int) $source['id'];
-		$reminder     = SharingReminders::get( $source_id );
-		$expected_url = WeeklySummaryPage::url( (string) $source['slug'] );
-		$next         = $reminder && $reminder['enabled'] ? ReminderSchedule::next_run( $source_id ) : null;
-
+	private static function present_feed_summary( array $source ) {
+		$source_id = (int) $source['id'];
+		$reason    = WeeklySummary::unavailable_reason( $source );
 		return array(
 			'source_id'    => $source_id,
 			'name'         => (string) $source['name'],
 			'slug'         => (string) $source['slug'],
 			'feed_enabled' => ! empty( $source['enabled'] ),
 			'has_page'     => ! empty( $source['page_id'] ),
-			'summary_url'  => $expected_url,
-			'reminder'     => $reminder ? $this->present_reminder( $reminder, $expected_url ) : null,
-			'next_run'     => $next ? self::local_time( gmdate( 'Y-m-d H:i:s', $next['timestamp'] ) ) : null,
+			'summary_url'  => WeeklySummaryPage::url( (string) $source['slug'] ),
+			'summary'      => array(
+				'available' => '' === $reason,
+				'reason'    => '' === $reason ? null : $reason,
+			),
+			// Where the feed's state and page are changed, while Event Feeds is on.
+			'feed_url'     => Features::is_enabled( 'sources' ) ? admin_url( 'admin.php?page=fair-events-source-view&source_id=' . $source_id ) : null,
+		);
+	}
+
+	/**
+	 * A feed with its summary and its reminder.
+	 *
+	 * @param array $source Event feed.
+	 * @return array
+	 */
+	private function present_feed( array $source ) {
+		$feed     = self::present_feed_summary( $source );
+		$reminder = SharingReminders::get( $feed['source_id'] );
+		$next     = $reminder && $reminder['enabled'] ? ReminderSchedule::next_run( $feed['source_id'] ) : null;
+
+		return array_merge(
+			$feed,
+			array(
+				'reminder' => $reminder ? $this->present_reminder( $reminder, $feed['summary_url'] ) : null,
+				'next_run' => $next ? self::local_time( gmdate( 'Y-m-d H:i:s', $next['timestamp'] ) ) : null,
+			)
 		);
 	}
 

@@ -15,6 +15,8 @@ import {
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { Profiler } from 'react';
 import apiFetch from '@wordpress/api-fetch';
+import { addFilter, removeFilter } from '@wordpress/hooks';
+import { useState } from '@wordpress/element';
 import { getSettings, setSettings } from '@wordpress/date';
 import EventNotifications, { mergeRead } from '../EventNotifications.js';
 import { tokenStatus } from '../TelegramChannel.js';
@@ -813,6 +815,158 @@ describe( 'EventNotifications', () => {
 				name: 'Manage WhatsApp sharing reminders',
 			} )
 		).not.toBeInTheDocument();
+	} );
+
+	describe( 'WhatsApp feeds added by a companion plugin', () => {
+		const FILTER = 'fairEvents.eventNotifications.whatsapp';
+		const NAMESPACE = 'test/whatsapp-feeds';
+
+		// Stand-ins for Fair Events Experimental's components, built only
+		// on the context the page gives them.
+		function List( { context } ) {
+			return (
+				<section aria-label="WhatsApp feeds">
+					<a { ...context.links.feed( 7 ) }>Open feed 7</a>
+					{ context.drafts.isDirty( 7 ) && (
+						<span>Feed 7 unsaved</span>
+					) }
+					<a { ...context.links.history() }>Reminder history</a>
+				</section>
+			);
+		}
+		function Feed( { feedId, context } ) {
+			const [ value, setValue ] = useState(
+				() => context.drafts.get( feedId ) || ''
+			);
+			return (
+				<label>
+					{ `Schedule of feed ${ feedId }` }
+					<input
+						value={ value }
+						onChange={ ( event ) => {
+							setValue( event.target.value );
+							context.drafts.set(
+								feedId,
+								event.target.value,
+								'' !== event.target.value
+							);
+						} }
+					/>
+				</label>
+			);
+		}
+		function History() {
+			return <p>Every reminder run</p>;
+		}
+
+		beforeEach( () => {
+			addFilter( FILTER, NAMESPACE, () => ( { List, Feed, History } ) );
+		} );
+		afterEach( () => {
+			removeFilter( FILTER, NAMESPACE );
+		} );
+
+		it( 'shows the feeds instead of the older reminders entry', async () => {
+			mockApi( payload() );
+			render(
+				<EventNotifications
+					sourcesUrl={ null }
+					whatsappRemindersUrl="/wp-admin/reminders"
+				/>
+			);
+			expect(
+				await screen.findByRole( 'region', { name: 'WhatsApp feeds' } )
+			).toBeInTheDocument();
+			expect(
+				screen.queryByRole( 'link', {
+					name: 'Manage WhatsApp sharing reminders',
+				} )
+			).not.toBeInTheDocument();
+		} );
+
+		it( 'opens a feed by its ID in the URL and keeps its unsaved edit', async () => {
+			mockApi( payload() );
+			render( <EventNotifications sourcesUrl={ null } /> );
+			const link = await screen.findByRole( 'link', {
+				name: 'Open feed 7',
+			} );
+			expect( link.getAttribute( 'href' ) ).toContain( 'whatsapp=7' );
+
+			fireEvent.click( link );
+			expect( window.location.search ).toContain( 'whatsapp=7' );
+			const field = screen.getByLabelText( 'Schedule of feed 7' );
+			fireEvent.change( field, { target: { value: 'Wednesday' } } );
+
+			// Leaving the page with the edit is warned about.
+			const leave = new Event( 'beforeunload', { cancelable: true } );
+			window.dispatchEvent( leave );
+			expect( leave.defaultPrevented ).toBe( true );
+
+			// Back to the list, which marks the feed, and to the feed again.
+			fireEvent.click(
+				screen.getByRole( 'link', { name: '← All notifications' } )
+			);
+			expect(
+				await screen.findByText( 'Feed 7 unsaved' )
+			).toBeInTheDocument();
+			fireEvent.click(
+				screen.getByRole( 'link', { name: 'Open feed 7' } )
+			);
+			expect( screen.getByLabelText( 'Schedule of feed 7' ) ).toHaveValue(
+				'Wednesday'
+			);
+
+			// Browser Back returns to the list.
+			act( () => {
+				window.history.back();
+			} );
+			await waitFor( () =>
+				expect(
+					screen.queryByLabelText( 'Schedule of feed 7' )
+				).not.toBeInTheDocument()
+			);
+		} );
+
+		it( 'restores a feed and the reminders history from a direct link', async () => {
+			mockApi( payload() );
+			window.history.replaceState(
+				null,
+				'',
+				'/wp-admin/admin.php?page=fair-events-event-notifications&whatsapp=12'
+			);
+			const { unmount } = render(
+				<EventNotifications sourcesUrl={ null } />
+			);
+			expect(
+				await screen.findByLabelText( 'Schedule of feed 12' )
+			).toBeInTheDocument();
+			unmount();
+
+			window.history.replaceState(
+				null,
+				'',
+				'/wp-admin/admin.php?page=fair-events-event-notifications&view=whatsapp-history'
+			);
+			render( <EventNotifications sourcesUrl={ null } /> );
+			expect(
+				await screen.findByText( 'Every reminder run' )
+			).toBeInTheDocument();
+		} );
+	} );
+
+	it( 'explains a WhatsApp feed link once no plugin adds the feeds', async () => {
+		mockApi( payload() );
+		window.history.replaceState(
+			null,
+			'',
+			'/wp-admin/admin.php?page=fair-events-event-notifications&whatsapp=7'
+		);
+		render( <EventNotifications sourcesUrl={ null } /> );
+		expect(
+			await screen.findByText(
+				'WhatsApp feeds are added by the Fair Events Experimental plugin, which is not active.'
+			)
+		).toBeInTheDocument();
 	} );
 
 	it( 'reports a failed load and loads again on request', async () => {

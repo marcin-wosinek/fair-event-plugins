@@ -25,6 +25,10 @@ module.exports = {
 			process.cwd(),
 			'src/Admin/whatsapp-reminders/index.js'
 		),
+		'admin/event-notifications-whatsapp/index': path.resolve(
+			process.cwd(),
+			'src/Admin/event-notifications-whatsapp/index.js'
+		),
 		'admin/compare-events/index': path.resolve(
 			process.cwd(),
 			'src/Admin/compare-events/index.js'
