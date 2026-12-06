@@ -12,6 +12,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import { cleanupEventPost } from './helpers/event-fixture-cleanup.js';
 import {
 	createTicketedEvent,
 	requestSender,
@@ -72,16 +73,7 @@ test.describe( 'GetTicketsController — recurring series master pivot', () => {
 		expect( ticketTypeId ).toBeTruthy();
 	} );
 
-	test.afterAll( async () => {
-		const { postId: eventPostId } = event;
-		if ( eventPostId ) {
-			await api.delete(
-				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,
-				{ headers: adminHeaders }
-			);
-		}
-		await api.dispose();
-	} );
+	test.afterAll( () => cleanupEventPost( api, adminHeaders, event ) );
 
 	test( 'master-owned ticket type is accepted for a child occurrence and priced', async () => {
 		const res = await api.post( '/wp-json/fair-events/v1/get-tickets', {

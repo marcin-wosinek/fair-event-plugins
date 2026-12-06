@@ -11,6 +11,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import { cleanupEventPost } from './helpers/event-fixture-cleanup.js';
 import {
 	createTicketedEvent,
 	requestSender,
@@ -71,16 +72,7 @@ test.describe( 'GetTicketsController — irregular (manual) series whole_series 
 		expect( ticketTypeId ).toBeTruthy();
 	} );
 
-	test.afterAll( async () => {
-		const { postId: eventPostId } = event;
-		if ( eventPostId ) {
-			await api.delete(
-				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,
-				{ headers: adminHeaders }
-			);
-		}
-		await api.dispose();
-	} );
+	test.afterAll( () => cleanupEventPost( api, adminHeaders, event ) );
 
 	test( 'whole_series ticket type on a manual master is accepted for a generated occurrence', async () => {
 		const res = await api.post( '/wp-json/fair-events/v1/get-tickets', {

@@ -27,6 +27,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import { cleanupEventPost } from './helpers/event-fixture-cleanup.js';
 import { trackEvent } from '../../../../e2e/support/ticketed-event';
 import { createSignupAnswersEvent } from './helpers/signup-answers-fixture.js';
 import { png } from '../../../../e2e/support/png.js';
@@ -107,16 +108,7 @@ test.describe( 'GetTicketsController — include_answers', () => {
 			} ) );
 	} );
 
-	test.afterAll( async () => {
-		const { postId: eventPostId } = event;
-		if ( eventPostId ) {
-			await api.delete(
-				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,
-				{ headers: adminHeaders }
-			);
-		}
-		await api.dispose();
-	} );
+	test.afterAll( () => cleanupEventPost( api, adminHeaders, event ) );
 
 	test( 'requires authentication regardless of include_answers', async () => {
 		const res = await api.get( '/wp-json/fair-events/v1/get-tickets', {
