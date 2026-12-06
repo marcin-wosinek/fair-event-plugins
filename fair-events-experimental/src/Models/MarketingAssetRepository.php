@@ -18,7 +18,8 @@ defined( 'WPINC' ) || die;
  * it belongs to (a generated occurrence has its own assets, never its
  * series'), and one row per linked team member, unique on
  * `(asset_id, member_id)`. An asset carries a required use-case label,
- * plain text, an optional attachment and an optional schedule item.
+ * plain text, an optional attachment, an optional SVG source attachment
+ * (schema version 4, #2599) and an optional schedule item.
  *
  * Each member link records the version of the public-name disclosure an
  * administrator accepted when saving it (#2430). 0, the default (and the
@@ -50,7 +51,7 @@ class MarketingAssetRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '3';
+	public const DB_VERSION = '4';
 
 	/**
 	 * Option holding the installed schema version.
@@ -88,6 +89,17 @@ class MarketingAssetRepository {
 	}
 
 	/**
+	 * Whether the installed tables have the SVG source column (schema
+	 * version 4). A site that turned the bundle off before upgrading keeps
+	 * its older tables until the bundle is on again.
+	 *
+	 * @return bool
+	 */
+	public static function has_source_column() {
+		return (int) get_option( self::DB_VERSION_OPTION, '0' ) >= 4;
+	}
+
+	/**
 	 * Install or upgrade the tables when the stored version differs.
 	 *
 	 * @return void
@@ -119,12 +131,14 @@ class MarketingAssetRepository {
 				text_format varchar(10) NOT NULL DEFAULT 'plain',
 				attachment_id bigint(20) unsigned DEFAULT NULL,
 				image_removed tinyint(1) unsigned NOT NULL DEFAULT 0,
+				source_attachment_id bigint(20) unsigned DEFAULT NULL,
 				schedule_item_id bigint(20) unsigned DEFAULT NULL,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				KEY event_date_id (event_date_id),
 				KEY attachment_id (attachment_id),
+				KEY source_attachment_id (source_attachment_id),
 				KEY schedule_item_id (schedule_item_id)
 			) {$charset};"
 		);
@@ -220,7 +234,7 @@ class MarketingAssetRepository {
 	/**
 	 * Insert an asset row.
 	 *
-	 * @param array $data `event_date_id`, `label`, `text`, `text_format`, `attachment_id` (int|null), `schedule_item_id` (int|null).
+	 * @param array $data `event_date_id`, `label`, `text`, `text_format`, `attachment_id` (int|null), `source_attachment_id` (int|null), `schedule_item_id` (int|null).
 	 * @return int New asset ID, 0 on failure.
 	 */
 	public function insert( array $data ) {
@@ -230,17 +244,18 @@ class MarketingAssetRepository {
 		$ok  = $wpdb->insert(
 			self::assets_table(),
 			array(
-				'event_date_id'    => (int) $data['event_date_id'],
-				'label'            => (string) $data['label'],
-				'text'             => (string) $data['text'],
-				'text_format'      => self::format( $data['text_format'] ?? null ),
-				'attachment_id'    => $data['attachment_id'] ? (int) $data['attachment_id'] : null,
-				'image_removed'    => 0,
-				'schedule_item_id' => $data['schedule_item_id'] ? (int) $data['schedule_item_id'] : null,
-				'created_at'       => $now,
-				'updated_at'       => $now,
+				'event_date_id'        => (int) $data['event_date_id'],
+				'label'                => (string) $data['label'],
+				'text'                 => (string) $data['text'],
+				'text_format'          => self::format( $data['text_format'] ?? null ),
+				'attachment_id'        => $data['attachment_id'] ? (int) $data['attachment_id'] : null,
+				'image_removed'        => 0,
+				'source_attachment_id' => ! empty( $data['source_attachment_id'] ) ? (int) $data['source_attachment_id'] : null,
+				'schedule_item_id'     => $data['schedule_item_id'] ? (int) $data['schedule_item_id'] : null,
+				'created_at'           => $now,
+				'updated_at'           => $now,
 			),
-			array( '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%s', '%s' )
+			array( '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s', '%s' )
 		);
 
 		return $ok ? (int) $wpdb->insert_id : 0;
@@ -251,7 +266,7 @@ class MarketingAssetRepository {
 	 * "image removed" marker.
 	 *
 	 * @param int   $id   Asset ID.
-	 * @param array $data `label`, `text`, `text_format`, `attachment_id` (int|null), `schedule_item_id` (int|null).
+	 * @param array $data `label`, `text`, `text_format`, `attachment_id` (int|null), `source_attachment_id` (int|null), `schedule_item_id` (int|null).
 	 * @return bool
 	 */
 	public function update( $id, array $data ) {
@@ -260,16 +275,17 @@ class MarketingAssetRepository {
 		return false !== $wpdb->update(
 			self::assets_table(),
 			array(
-				'label'            => (string) $data['label'],
-				'text'             => (string) $data['text'],
-				'text_format'      => self::format( $data['text_format'] ?? null ),
-				'attachment_id'    => $data['attachment_id'] ? (int) $data['attachment_id'] : null,
-				'image_removed'    => 0,
-				'schedule_item_id' => $data['schedule_item_id'] ? (int) $data['schedule_item_id'] : null,
-				'updated_at'       => current_time( 'mysql', true ),
+				'label'                => (string) $data['label'],
+				'text'                 => (string) $data['text'],
+				'text_format'          => self::format( $data['text_format'] ?? null ),
+				'attachment_id'        => $data['attachment_id'] ? (int) $data['attachment_id'] : null,
+				'image_removed'        => 0,
+				'source_attachment_id' => ! empty( $data['source_attachment_id'] ) ? (int) $data['source_attachment_id'] : null,
+				'schedule_item_id'     => $data['schedule_item_id'] ? (int) $data['schedule_item_id'] : null,
+				'updated_at'           => current_time( 'mysql', true ),
 			),
 			array( 'id' => (int) $id ),
-			array( '%s', '%s', '%s', '%d', '%d', '%d', '%s' ),
+			array( '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s' ),
 			array( '%d' )
 		);
 	}
@@ -406,6 +422,26 @@ class MarketingAssetRepository {
 		return false !== $wpdb->query(
 			$wpdb->prepare(
 				'UPDATE %i SET attachment_id = NULL, image_removed = 1, updated_at = %s WHERE attachment_id = %d',
+				self::assets_table(),
+				current_time( 'mysql', true ),
+				(int) $attachment_id
+			)
+		);
+	}
+
+	/**
+	 * Clear a deleted attachment from every asset using it as its SVG
+	 * source. The raster image is not touched.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return bool
+	 */
+	public function clear_source_attachment( $attachment_id ) {
+		global $wpdb;
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET source_attachment_id = NULL, updated_at = %s WHERE source_attachment_id = %d',
 				self::assets_table(),
 				current_time( 'mysql', true ),
 				(int) $attachment_id
@@ -564,18 +600,19 @@ class MarketingAssetRepository {
 		foreach ( $rows as $row ) {
 			$id    = (int) $row['id'];
 			$out[] = array(
-				'id'               => $id,
-				'event_date_id'    => (int) $row['event_date_id'],
-				'label'            => (string) $row['label'],
-				'text'             => (string) $row['text'],
-				'text_format'      => self::format( $row['text_format'] ?? null ),
-				'attachment_id'    => $row['attachment_id'] ? (int) $row['attachment_id'] : null,
-				'image_removed'    => (bool) (int) $row['image_removed'],
-				'schedule_item_id' => $row['schedule_item_id'] ? (int) $row['schedule_item_id'] : null,
-				'member_ids'       => array_keys( $by_asset[ $id ] ?? array() ),
-				'disclosures'      => $by_asset[ $id ] ?? array(),
-				'created_at'       => (string) $row['created_at'],
-				'updated_at'       => (string) $row['updated_at'],
+				'id'                   => $id,
+				'event_date_id'        => (int) $row['event_date_id'],
+				'label'                => (string) $row['label'],
+				'text'                 => (string) $row['text'],
+				'text_format'          => self::format( $row['text_format'] ?? null ),
+				'attachment_id'        => $row['attachment_id'] ? (int) $row['attachment_id'] : null,
+				'image_removed'        => (bool) (int) $row['image_removed'],
+				'source_attachment_id' => ! empty( $row['source_attachment_id'] ) ? (int) $row['source_attachment_id'] : null,
+				'schedule_item_id'     => $row['schedule_item_id'] ? (int) $row['schedule_item_id'] : null,
+				'member_ids'           => array_keys( $by_asset[ $id ] ?? array() ),
+				'disclosures'          => $by_asset[ $id ] ?? array(),
+				'created_at'           => (string) $row['created_at'],
+				'updated_at'           => (string) $row['updated_at'],
 			);
 		}
 		return $out;

@@ -35,7 +35,10 @@ defined( 'WPINC' ) || die;
  *
  * Images are ordinary WordPress attachments. Unlinking an image or
  * deleting an asset never deletes the attachment, and nothing here changes
- * who can open its file. See docs/marketing-assets.md.
+ * who can open its file. An asset may also link an SVG source (#2599): an
+ * attachment uploaded through {@see MarketingAssetSvg}, never public on the
+ * asset page, with the same Media Library lifecycle. See
+ * docs/marketing-assets.md.
  *
  * Asset content is public on the occurrence's asset page (#2430). A linked
  * member's name is published only once an administrator saves the link
@@ -131,7 +134,8 @@ class MarketingAssets {
 
 	/**
 	 * Clear a deleted attachment from the assets using it. Label, text and
-	 * associations stay; the asset is marked "image removed".
+	 * associations stay; an asset that used it as its image is marked
+	 * "image removed", one that used it as its SVG source loses the source.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return void
@@ -139,6 +143,9 @@ class MarketingAssets {
 	public function handle_attachment_deleted( $attachment_id ) {
 		if ( MarketingAssetRepository::is_installed() ) {
 			$this->repository->clear_attachment( (int) $attachment_id );
+			if ( MarketingAssetRepository::has_source_column() ) {
+				$this->repository->clear_source_attachment( (int) $attachment_id );
+			}
 		}
 	}
 
@@ -280,6 +287,8 @@ class MarketingAssets {
 			'share_url'            => \FairEventsExperimental\Frontend\MarketingAssetsPage::url( (int) $event_date->id ),
 			'index_url'            => \FairEventsExperimental\Frontend\MarketingAssetsPage::index_url(),
 			'supported_mime_types' => self::MIME_TYPES,
+			'source_mime_type'     => MarketingAssetSvg::MIME_TYPE,
+			'max_source_bytes'     => MarketingAssetSvg::MAX_BYTES,
 			'max_label_length'     => self::MAX_LABEL_LENGTH,
 			'max_text_length'      => self::MAX_TEXT_LENGTH,
 			'max_members'          => self::MAX_MEMBERS,
@@ -382,7 +391,8 @@ class MarketingAssets {
 	 *
 	 * `$params` holds only the submitted fields: `label` (string), `text`
 	 * (string), `text_format` (`plain`|`html`), `attachment_id` (int|null),
-	 * `member_ids` (int[]|null), `schedule_item_id` (int|null) and
+	 * `source_attachment_id` (int|null), `member_ids` (int[]|null),
+	 * `schedule_item_id` (int|null) and
 	 * `publish_member_names` (bool). A null or empty value clears an
 	 * optional field.
 	 *
@@ -436,12 +446,13 @@ class MarketingAssets {
 		}
 
 		$final = array(
-			'label'            => array_key_exists( 'label', $params ) ? (string) $params['label'] : ( $stored['label'] ?? '' ),
-			'text'             => array_key_exists( 'text', $params ) ? (string) $params['text'] : ( $stored['text'] ?? '' ),
-			'text_format'      => array_key_exists( 'text_format', $params ) ? (string) $params['text_format'] : ( $stored['text_format'] ?? self::FORMAT_PLAIN ),
-			'attachment_id'    => array_key_exists( 'attachment_id', $params ) ? self::positive_or_null( $params['attachment_id'] ) : ( $stored['attachment_id'] ?? null ),
-			'schedule_item_id' => array_key_exists( 'schedule_item_id', $params ) ? self::positive_or_null( $params['schedule_item_id'] ) : ( $stored['schedule_item_id'] ?? null ),
-			'member_ids'       => array_key_exists( 'member_ids', $params ) ? self::id_list( $params['member_ids'] ) : ( $stored['member_ids'] ?? array() ),
+			'label'                => array_key_exists( 'label', $params ) ? (string) $params['label'] : ( $stored['label'] ?? '' ),
+			'text'                 => array_key_exists( 'text', $params ) ? (string) $params['text'] : ( $stored['text'] ?? '' ),
+			'text_format'          => array_key_exists( 'text_format', $params ) ? (string) $params['text_format'] : ( $stored['text_format'] ?? self::FORMAT_PLAIN ),
+			'attachment_id'        => array_key_exists( 'attachment_id', $params ) ? self::positive_or_null( $params['attachment_id'] ) : ( $stored['attachment_id'] ?? null ),
+			'source_attachment_id' => array_key_exists( 'source_attachment_id', $params ) ? self::positive_or_null( $params['source_attachment_id'] ) : ( $stored['source_attachment_id'] ?? null ),
+			'schedule_item_id'     => array_key_exists( 'schedule_item_id', $params ) ? self::positive_or_null( $params['schedule_item_id'] ) : ( $stored['schedule_item_id'] ?? null ),
+			'member_ids'           => array_key_exists( 'member_ids', $params ) ? self::id_list( $params['member_ids'] ) : ( $stored['member_ids'] ?? array() ),
 		);
 
 		// HTML is sanitized whenever its text or format is submitted, so a
@@ -465,6 +476,21 @@ class MarketingAssets {
 				$errors['attachment_id'] = array(
 					'code'    => 'marketing_asset_attachment_forbidden',
 					'message' => __( 'You cannot use this image. Choose another one from the Media Library.', 'fair-events-experimental' ),
+				);
+			}
+		}
+
+		// SVG source: a new one must be an SVG checked on upload, with its
+		// bytes unchanged since. It never counts as content.
+		$stored_source = $stored ? $stored['source_attachment_id'] : null;
+		if ( $final['source_attachment_id'] && $final['source_attachment_id'] !== $stored_source ) {
+			$source = MarketingAssetSvg::describe( $final['source_attachment_id'], true );
+			if ( ! $source['available'] ) {
+				$errors['source_attachment_id'] = MarketingAssetSvg::link_error( $source['unavailable_reason'] );
+			} elseif ( ! current_user_can( 'read_post', $final['source_attachment_id'] ) ) {
+				$errors['source_attachment_id'] = array(
+					'code'    => 'marketing_asset_source_forbidden',
+					'message' => __( 'You cannot use this SVG source. Choose or upload another one.', 'fair-events-experimental' ),
 				);
 			}
 		}
@@ -818,23 +844,30 @@ class MarketingAssets {
 			$image_removed = true;
 		}
 
+		$source = ! empty( $row['source_attachment_id'] ) ? MarketingAssetSvg::describe( $row['source_attachment_id'] ) : null;
+		if ( $source && 'missing' === $source['unavailable_reason'] ) {
+			$source = null;
+		}
+
 		$item = $row['schedule_item_id'] && isset( $schedule[ $row['schedule_item_id'] ] ) ? $schedule[ $row['schedule_item_id'] ] : null;
 
 		return array(
-			'id'               => $row['id'],
-			'event_date_id'    => $row['event_date_id'],
-			'label'            => $row['label'],
-			'text'             => $row['text'],
-			'text_format'      => $row['text_format'],
-			'attachment_id'    => $image ? $image['attachment_id'] : null,
-			'image'            => $image,
-			'image_removed'    => $image_removed,
-			'member_ids'       => array_map( 'intval', wp_list_pluck( $members, 'id' ) ),
-			'members'          => $members,
-			'schedule_item_id' => $item ? $item['id'] : null,
-			'schedule_item'    => $item,
-			'created_at'       => self::utc( $row['created_at'] ),
-			'updated_at'       => self::utc( $row['updated_at'] ),
+			'id'                   => $row['id'],
+			'event_date_id'        => $row['event_date_id'],
+			'label'                => $row['label'],
+			'text'                 => $row['text'],
+			'text_format'          => $row['text_format'],
+			'attachment_id'        => $image ? $image['attachment_id'] : null,
+			'image'                => $image,
+			'image_removed'        => $image_removed,
+			'source_attachment_id' => $source ? $source['attachment_id'] : null,
+			'source'               => $source,
+			'member_ids'           => array_map( 'intval', wp_list_pluck( $members, 'id' ) ),
+			'members'              => $members,
+			'schedule_item_id'     => $item ? $item['id'] : null,
+			'schedule_item'        => $item,
+			'created_at'           => self::utc( $row['created_at'] ),
+			'updated_at'           => self::utc( $row['updated_at'] ),
 		);
 	}
 

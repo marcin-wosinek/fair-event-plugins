@@ -6,6 +6,9 @@
  * request body a save sends. The form keeps text exactly as typed, in its
  * text format: plain text, or HTML source the server sanitizes on save.
  *
+ * An asset may also carry an SVG source (#2599): uploaded separately, then
+ * linked with the save like the image. It is never shown on the public page.
+ *
  * Linking a team member publishes their name on the public asset page, so
  * a save that adds one needs `publishMemberNames`; members linked before
  * that confirmation existed stay private until a save publishes them.
@@ -68,6 +71,7 @@ export function emptyForm() {
 		text: '',
 		textFormat: FORMAT_PLAIN,
 		image: null,
+		source: null,
 		memberIds: [],
 		scheduleItemId: null,
 		publishMemberNames: false,
@@ -87,6 +91,7 @@ export function formFromAsset( asset ) {
 		textFormat:
 			FORMAT_HTML === asset.text_format ? FORMAT_HTML : FORMAT_PLAIN,
 		image: asset.image || null,
+		source: asset.source || null,
 		memberIds: [ ...( asset.member_ids || [] ) ],
 		scheduleItemId: asset.schedule_item_id || null,
 		publishMemberNames: false,
@@ -115,6 +120,29 @@ export function imageFromAttachment( attachment, mimeTypes ) {
 	};
 }
 
+/**
+ * SVG source state from a Media Library attachment. The server decides
+ * finally whether it was checked on upload.
+ *
+ * @param {Object} attachment Attachment from `wp.media` (`toJSON()`).
+ * @param {string} mimeType   Accepted MIME type.
+ * @return {Object} Source, `available: false` for another type.
+ */
+export function sourceFromAttachment( attachment, mimeType ) {
+	const supported = mimeType === attachment.mime;
+	return {
+		attachment_id: attachment.id,
+		available: supported,
+		unavailable_reason: supported ? null : 'unsupported_type',
+		url: attachment.url || null,
+		filename: attachment.filename || null,
+		filesize: attachment.filesizeInBytes || null,
+		title: attachment.title || '',
+	};
+}
+
+const sourceId = ( form ) => form.source?.attachment_id || null;
+
 const byNumber = ( x, y ) => x - y;
 
 const sameIds = ( a, b ) => {
@@ -139,6 +167,7 @@ export function isFormDirty( form, original ) {
 		form.textFormat !== original.textFormat ||
 		( form.image?.attachment_id || null ) !==
 			( original.image?.attachment_id || null ) ||
+		sourceId( form ) !== sourceId( original ) ||
 		form.scheduleItemId !== original.scheduleItemId ||
 		form.publishMemberNames !== original.publishMemberNames ||
 		! sameIds( form.memberIds, original.memberIds )
@@ -175,6 +204,7 @@ export function publicationNeeds( form, original, linkedMembers = [] ) {
  * @param {string}   messages.label   No use case.
  * @param {string}   messages.content Neither text nor a usable image.
  * @param {string}   messages.image   The chosen image cannot be used.
+ * @param {string}   [messages.source] The chosen SVG source cannot be used.
  * @param {string}   [messages.tooLong] Text or label over the limit.
  * @param {string}   [messages.publication] Members added without confirming their names are public.
  * @param {Object}   limits     `{ maxLabel, maxText }`.
@@ -193,6 +223,9 @@ export function saveBlocker( form, messages, limits = {}, needs = null ) {
 	}
 	if ( form.image && ! form.image.available ) {
 		return messages.image;
+	}
+	if ( form.source && ! form.source.available ) {
+		return messages.source || '';
 	}
 	if ( ! hasFormText( form ) && ! form.image ) {
 		return messages.content;
@@ -218,6 +251,7 @@ export function toPayload( form, original = null ) {
 		text: form.text,
 		text_format: form.textFormat,
 		attachment_id: form.image ? form.image.attachment_id : null,
+		source_attachment_id: sourceId( form ),
 		member_ids: form.memberIds,
 		schedule_item_id: form.scheduleItemId,
 	};
@@ -242,6 +276,9 @@ export function toPayload( form, original = null ) {
 		( original.image?.attachment_id || null )
 	) {
 		body.attachment_id = full.attachment_id;
+	}
+	if ( sourceId( form ) !== sourceId( original ) ) {
+		body.source_attachment_id = full.source_attachment_id;
 	}
 	if (
 		form.publishMemberNames ||
