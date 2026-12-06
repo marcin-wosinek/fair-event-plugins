@@ -25,10 +25,13 @@ defined( 'WPINC' ) || die;
  * without the Statistics tab.
  */
 class SalesSummaryRenderer {
-	private const CELL        = 'padding: 6px 8px; border-bottom: 1px solid #dddddd; vertical-align: top;';
-	private const CELL_NUMBER = 'padding: 6px 8px; border-bottom: 1px solid #dddddd; vertical-align: top; text-align: right; white-space: nowrap;';
-	private const HEAD        = 'padding: 6px 8px; border-bottom: 2px solid #cccccc; text-align: left; font-size: 13px;';
-	private const HEAD_NUMBER = 'padding: 6px 8px; border-bottom: 2px solid #cccccc; text-align: right; font-size: 13px;';
+	// Words wrap whole: the layout's `word-break: break-word` would split
+	// labels and amounts letter by letter in narrow table cells.
+	private const WRAP  = 'word-break: normal; overflow-wrap: break-word; word-wrap: break-word;';
+	private const TABLE = 'width: 100%; max-width: 420px; border-collapse: collapse; table-layout: fixed; margin: 0 0 20px 0; font-size: 14px; line-height: 1.4;';
+	private const EVENT = 'padding: 14px 0 6px 0; border-bottom: 1px solid #dddddd; text-align: left; font-size: 15px; font-weight: bold; overflow-wrap: anywhere; word-wrap: break-word;';
+	private const LABEL = 'padding: 3px 8px 3px 0; text-align: left; vertical-align: top; font-weight: normal; color: #555555; ' . self::WRAP;
+	private const VALUE = 'padding: 3px 0 3px 0; text-align: right; vertical-align: top; ' . self::WRAP;
 
 	/**
 	 * Render a report.
@@ -130,36 +133,50 @@ class SalesSummaryRenderer {
 	}
 
 	/**
-	 * One organizer's events as a table.
+	 * One organizer's events: per event, its name on a full-width row and
+	 * then a label and value per row, the period pair before the to-date
+	 * pair (#2615). One layout at every width, because email clients strip
+	 * responsive styles; sharing one table keeps values aligned across
+	 * events.
 	 *
 	 * @param array[] $events Events.
 	 * @return string HTML.
 	 */
 	private static function table( array $events ) {
-		$html  = '<table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; margin: 0 0 20px 0; font-size: 14px;">';
-		$html .= '<tr>'
-			. '<th style="' . self::HEAD . '">' . esc_html__( 'Event', 'fair-events' ) . '</th>'
-			. '<th style="' . self::HEAD_NUMBER . '">' . esc_html__( 'Tickets sold', 'fair-events' ) . '</th>'
-			. '<th style="' . self::HEAD_NUMBER . '">' . esc_html__( 'Paid revenue', 'fair-events' ) . '</th>'
-			. '<th style="' . self::HEAD_NUMBER . '">' . esc_html__( 'Tickets to date', 'fair-events' ) . '</th>'
-			. '<th style="' . self::HEAD_NUMBER . '">' . esc_html__( 'Revenue to date', 'fair-events' ) . '</th>'
-			. '</tr>';
-
+		$html = '<table cellpadding="0" cellspacing="0" style="' . self::TABLE . '">'
+			. '<colgroup><col style="width: 55%;"><col style="width: 45%;"></colgroup>';
 		foreach ( $events as $event ) {
 			$name = DisplayText::html( (string) $event['title'] );
 			if ( $event['is_series'] ) {
-				$name .= ' <span style="color: #666666;">' . esc_html__( '(series)', 'fair-events' ) . '</span>';
+				$name .= ' <span style="font-weight: normal; color: #666666;">' . esc_html__( '(series)', 'fair-events' ) . '</span>';
 			}
-			$html .= '<tr>'
-				. '<td style="' . self::CELL . ' overflow-wrap: anywhere;">' . $name . '</td>'
-				. '<td style="' . self::CELL_NUMBER . '">' . esc_html( number_format_i18n( (int) $event['period_tickets'] ) ) . '</td>'
-				. '<td style="' . self::CELL_NUMBER . '">' . esc_html( self::revenue( $event['period_revenue'] ) ) . '</td>'
-				. '<td style="' . self::CELL_NUMBER . '">' . esc_html( number_format_i18n( (int) $event['total_tickets'] ) ) . '</td>'
-				. '<td style="' . self::CELL_NUMBER . '">' . esc_html( self::revenue( $event['total_revenue'] ) ) . '</td>'
-				. '</tr>';
+
+			$html .= '<tbody>'
+				. '<tr><th colspan="2" scope="rowgroup" style="' . self::EVENT . '">' . $name . '</th></tr>'
+				. self::row( __( 'Tickets sold', 'fair-events' ), number_format_i18n( (int) $event['period_tickets'] ) )
+				. self::row( __( 'Paid revenue', 'fair-events' ), self::revenue( $event['period_revenue'] ) )
+				. self::row( __( 'Tickets to date', 'fair-events' ), number_format_i18n( (int) $event['total_tickets'] ), true )
+				. self::row( __( 'Revenue to date', 'fair-events' ), self::revenue( $event['total_revenue'] ) )
+				. '</tbody>';
 		}
 
 		return $html . '</table>';
+	}
+
+	/**
+	 * A labelled figure.
+	 *
+	 * @param string $label    Plain-text label.
+	 * @param string $value    Plain-text value.
+	 * @param bool   $to_date  Whether this row starts the to-date pair.
+	 * @return string HTML.
+	 */
+	private static function row( $label, $value, $to_date = false ) {
+		$gap = $to_date ? ' padding-top: 8px; border-top: 1px dotted #cccccc;' : '';
+		return '<tr>'
+			. '<th scope="row" style="' . self::LABEL . $gap . '">' . esc_html( $label ) . '</th>'
+			. '<td style="' . self::VALUE . $gap . '">' . esc_html( $value ) . '</td>'
+			. '</tr>';
 	}
 
 	/**
