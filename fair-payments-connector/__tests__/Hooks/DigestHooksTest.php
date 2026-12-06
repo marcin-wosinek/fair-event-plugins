@@ -42,6 +42,13 @@ class DigestHooksTest extends TestCase {
 	private $hooks;
 
 	/**
+	 * Current time the hooks see, as a Unix timestamp.
+	 *
+	 * @var int
+	 */
+	private $now;
+
+	/**
 	 * Reset cron state and build the hooks over the fakes.
 	 */
 	protected function setUp(): void {
@@ -50,12 +57,35 @@ class DigestHooksTest extends TestCase {
 
 		$this->queue   = new FakeNotificationQueue();
 		$this->channel = new FakeChannel();
+		$this->now     = time();
 		$this->hooks   = new DigestHooks(
 			$this->queue,
 			function () {
 				return $this->channel;
+			},
+			function () {
+				return $this->now;
 			}
 		);
+	}
+
+	/**
+	 * Restore the default site timezone and date format.
+	 */
+	protected function tearDown(): void {
+		unset( $GLOBALS['_fair_test_timezone'], $GLOBALS['_fair_test_options']['date_format'] );
+	}
+
+	/**
+	 * Run in a Madrid-timezone site at a UTC time.
+	 *
+	 * @param string $utc UTC datetime.
+	 * @return void
+	 */
+	private function madrid_at( string $utc ) {
+		$GLOBALS['_fair_test_timezone']               = 'Europe/Madrid';
+		$GLOBALS['_fair_test_options']['date_format'] = 'F j, Y';
+		$this->now                                    = strtotime( $utc . ' UTC' );
 	}
 
 	/**
@@ -183,6 +213,9 @@ class DigestHooksTest extends TestCase {
 	 * and per-currency totals, each transaction body exactly once.
 	 */
 	public function test_sends_one_digest_per_route_group() {
+		// The day after the fake rows were recorded, so they form the reported day.
+		$this->now = strtotime( '2026-09-21 08:00:00 UTC' );
+
 		$this->queue->add(
 			array(
 				'rendered_text' => 'Sale one',
@@ -216,9 +249,7 @@ class DigestHooksTest extends TestCase {
 
 		list( $destination, $text ) = $this->channel->sent[0];
 		$this->assertSame( 'owner@example.test', $destination );
-		$this->assertStringContainsString( '3 sales', $text );
-		$this->assertStringContainsString( '15.50 EUR', $text );
-		$this->assertStringContainsString( '20.00 USD', $text );
+		$this->assertStringContainsString( '3 payments, totalling 15.50 EUR, 20.00 USD.', $text );
 		foreach ( array( 'Sale one', 'Sale two', 'Sale three' ) as $body ) {
 			$this->assertSame( 1, substr_count( $text, $body ), $body );
 		}
@@ -226,7 +257,7 @@ class DigestHooksTest extends TestCase {
 
 		list( $destination, $text ) = $this->channel->sent[1];
 		$this->assertSame( 'other@example.test', $destination );
-		$this->assertStringContainsString( '1 sale', $text );
+		$this->assertStringContainsString( '1 payment, totalling 10.00 EUR.', $text );
 		$this->assertStringContainsString( 'Other route sale', $text );
 	}
 
@@ -363,5 +394,119 @@ class DigestHooksTest extends TestCase {
 		$this->assertCount( 1, $this->channel->sent );
 		$this->assertSame( NotificationQueue::STATUS_SENT, $row->status );
 		$this->assertSame( 1, $row->attempts );
+	}
+
+	/**
+	 * The reporting window is the previous calendar day in the site timezone,
+	 * switching at site-local midnight (23:00 UTC in a Madrid winter).
+	 */
+	public function test_reporting_window_switches_at_site_local_midnight() {
+		$GLOBALS['_fair_test_timezone'] = 'Europe/Madrid';
+
+		list( $start, $end ) = DigestHooks::reporting_window( strtotime( '2026-12-01 22:59:59 UTC' ) );
+		$this->assertSame( '2026-11-29 23:00:00', gmdate( 'Y-m-d H:i:s', $start->getTimestamp() ) );
+		$this->assertSame( '2026-11-30 23:00:00', gmdate( 'Y-m-d H:i:s', $end->getTimestamp() ) );
+
+		list( $start, $end ) = DigestHooks::reporting_window( strtotime( '2026-12-01 23:00:00 UTC' ) );
+		$this->assertSame( '2026-11-30 23:00:00', gmdate( 'Y-m-d H:i:s', $start->getTimestamp() ) );
+		$this->assertSame( '2026-12-01 23:00:00', gmdate( 'Y-m-d H:i:s', $end->getTimestamp() ) );
+	}
+
+	/**
+	 * Daylight saving days keep their real length: 23 hours in spring,
+	 * 25 in autumn.
+	 */
+	public function test_reporting_window_across_daylight_saving_changes() {
+		$GLOBALS['_fair_test_timezone'] = 'Europe/Madrid';
+
+		list( $start, $end ) = DigestHooks::reporting_window( strtotime( '2026-03-30 06:00:00 UTC' ) );
+		$this->assertSame( '2026-03-28 23:00:00', gmdate( 'Y-m-d H:i:s', $start->getTimestamp() ) );
+		$this->assertSame( 23 * HOUR_IN_SECONDS, $end->getTimestamp() - $start->getTimestamp() );
+
+		list( $start, $end ) = DigestHooks::reporting_window( strtotime( '2026-10-26 06:00:00 UTC' ) );
+		$this->assertSame( '2026-10-24 22:00:00', gmdate( 'Y-m-d H:i:s', $start->getTimestamp() ) );
+		$this->assertSame( 25 * HOUR_IN_SECONDS, $end->getTimestamp() - $start->getTimestamp() );
+	}
+
+	/**
+	 * Daily email digests are split by recorded date; Telegram and other
+	 * frequencies keep the plain summary.
+	 */
+	public function test_only_daily_email_uses_dated_sections() {
+		$this->madrid_at( '2026-12-02 07:00:00' );
+		$this->queue->add( array( 'created_at' => '2026-12-01 10:00:00' ) );
+		$this->queue->add(
+			array(
+				'channel'    => 'telegram',
+				'created_at' => '2026-12-01 10:00:00',
+			)
+		);
+		$this->queue->add(
+			array(
+				'frequency'  => 'hourly',
+				'created_at' => '2026-12-01 10:00:00',
+			)
+		);
+
+		$this->hooks->flush_due( 'daily' );
+		$this->hooks->flush_due( 'hourly' );
+
+		$this->assertCount( 3, $this->channel->sent );
+		$texts = array_column( $this->channel->sent, 1 );
+		$this->assertStringStartsWith( '<b>Payments recorded on December 1, 2026</b>' . "\n" . '1 payment, totalling 10.00 EUR.', $texts[0] );
+		$this->assertStringStartsWith( '1 sale · 10.00 EUR', $texts[1] );
+		$this->assertStringStartsWith( '1 sale · 10.00 EUR', $texts[2] );
+	}
+
+	/**
+	 * A failed send keeps the rows; a retry after midnight uses the new day,
+	 * shows the aged-out rows as late deliveries, includes each row once, and
+	 * the next run sends nothing more.
+	 */
+	public function test_retry_across_midnight_reports_against_the_new_day() {
+		$this->madrid_at( '2026-12-02 07:00:00' );
+		$rows = array(
+			$this->queue->add(
+				array(
+					'rendered_text' => 'Sale A',
+					'amount'        => '20.00',
+					'created_at'    => '2026-12-01 09:00:00',
+				)
+			),
+			$this->queue->add(
+				array(
+					'rendered_text' => 'Sale B',
+					'amount'        => '20.00',
+					'created_at'    => '2026-12-01 17:00:00',
+				)
+			),
+		);
+
+		$this->channel->result = false;
+		$this->hooks->flush_due( 'daily' );
+
+		$this->assertStringStartsWith( '<b>Payments recorded on December 1, 2026</b>' . "\n" . '2 payments, totalling 40.00 EUR.', $this->channel->sent[0][1] );
+		foreach ( $rows as $row ) {
+			$this->assertSame( NotificationQueue::STATUS_PENDING, $row->status );
+		}
+
+		// The retry runs a day later, after midnight.
+		$this->madrid_at( '2026-12-03 07:00:00' );
+		$this->channel->result = true;
+		$this->hooks->flush_due( 'daily' );
+
+		$text = $this->channel->sent[1][1];
+		$this->assertStringStartsWith( '<b>Payments recorded on December 2, 2026</b>' . "\n" . '0 payments.', $text );
+		$this->assertStringContainsString( '<b>Late deliveries</b>' . "\n" . '2 payments, totalling 40.00 EUR.', $text );
+		$this->assertStringContainsString( 'Recorded on December 1, 2026' . "\n" . 'Sale A', $text );
+		$this->assertSame( 1, substr_count( $text, 'Sale A' ) );
+		$this->assertSame( 1, substr_count( $text, 'Sale B' ) );
+		foreach ( $rows as $row ) {
+			$this->assertSame( NotificationQueue::STATUS_SENT, $row->status );
+			$this->assertSame( 2, $row->attempts );
+		}
+
+		$this->hooks->flush_due( 'daily' );
+		$this->assertCount( 2, $this->channel->sent );
 	}
 }
