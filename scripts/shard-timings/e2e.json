@@ -3,105 +3,110 @@
 	"about": "Median clean seconds per spec file. Refresh with: node scripts/shard-timings.mjs refresh (TESTING.md § Rebalancing shards).",
 	"runs": [
 		{
-			"run": 47632738869,
+			"run": 47667968059,
 			"attempt": 1,
-			"headSha": "55facbc9be908ef5ea2394e18492591e52f5d172",
-			"createdAt": "2026-12-06T09:22:08Z",
+			"headSha": "7680ebe6173acbbd856ee997e36ec54ffd2079ab",
+			"createdAt": "2026-12-06T15:36:33Z",
 			"conclusion": "success"
 		},
 		{
-			"run": 47631109127,
+			"run": 47667970520,
 			"attempt": 1,
-			"headSha": "026a6dadea5d6271c3aca3e82370fea050786ad0",
-			"createdAt": "2026-12-06T09:03:55Z",
+			"headSha": "7680ebe6173acbbd856ee997e36ec54ffd2079ab",
+			"createdAt": "2026-12-06T15:36:35Z",
 			"conclusion": "success"
 		},
 		{
-			"run": 47570510331,
+			"run": 47667973666,
 			"attempt": 1,
-			"headSha": "194452beaf3f656029510474348916f08931a4b6",
-			"createdAt": "2026-12-05T21:19:30Z",
+			"headSha": "7680ebe6173acbbd856ee997e36ec54ffd2079ab",
+			"createdAt": "2026-12-06T15:36:36Z",
 			"conclusion": "success"
 		}
 	],
 	"files": {
 		"e2e/admin-calendar-category-filter.spec.js": {
-			"seconds": 5.7,
+			"seconds": 5.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/admin-calendar-past-days.spec.js": {
-			"seconds": 4.1,
+			"seconds": 2.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/admin-login.spec.js": {
-			"seconds": 10.2,
+			"seconds": 11.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/admin-table-example.spec.js": {
-			"seconds": 14.8,
+			"seconds": 13.2,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/block-docs-api-fetch.spec.js": {
-			"seconds": 3.7,
+			"seconds": 3.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/block-docs-examples.spec.js": {
-			"seconds": 429.5,
+			"seconds": 426,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/calendar-navigation-scroll-position.spec.js": {
-			"seconds": 19,
+			"seconds": 15.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/confirmation-dialogs.spec.js": {
-			"seconds": 29.7,
+			"seconds": 27.2,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/deferred-script-loading.spec.js": {
-			"seconds": 11.5,
+			"seconds": 10.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/duration-options-translations.spec.js": {
-			"seconds": 15.3,
+			"seconds": 13.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/event-cash-operations.spec.js": {
-			"seconds": 6.3,
+			"seconds": 5.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/event-copy.spec.js": {
-			"seconds": 41.8,
+			"seconds": 35.2,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/event-editor-recovery.spec.js": {
-			"seconds": 6.5,
+			"seconds": 6.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/event-info-selected-session.spec.js": {
-			"seconds": 3.8,
+			"seconds": 2.7,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/event-list-jsonld.spec.js": {
-			"seconds": 3.9,
+			"seconds": 3.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/event-prices-block.spec.js": {
-			"seconds": 27.3,
+			"seconds": 18.6,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/event-signup-closed-sales-pattern.spec.js": {
+			"seconds": 5.7,
 			"samples": 3,
 			"excluded": 0
 		},
@@ -111,17 +116,17 @@
 			"excluded": 0
 		},
 		"e2e/events-calendar-multilingual-categories.spec.js": {
-			"seconds": 8.8,
+			"seconds": 7.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/events-calendar-subscribe.spec.js": {
-			"seconds": 8.3,
+			"seconds": 7,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/events-list-block.spec.js": {
-			"seconds": 45,
+			"seconds": 31.1,
 			"samples": 3,
 			"excluded": 0
 		},
@@ -131,162 +136,162 @@
 			"excluded": 0
 		},
 		"e2e/fair-audience-audience-csv-migration.spec.js": {
-			"seconds": 4,
+			"seconds": 3.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-audience-custom-mail-history-view.spec.js": {
-			"seconds": 5.3,
+			"seconds": 3.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-audience-experimental-feature-flags.spec.js": {
-			"seconds": 30.8,
+			"seconds": 28.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-audience-experimental-translations.spec.js": {
-			"seconds": 9.7,
+			"seconds": 7,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-audience-mailing-signup-weekly-feeds.spec.js": {
-			"seconds": 17.8,
+			"seconds": 15.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-audience-manage-subscription-deletion.spec.js": {
-			"seconds": 14.4,
+			"seconds": 14.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-audience-manage-subscription-weekly-summary.spec.js": {
-			"seconds": 8.3,
+			"seconds": 7.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-audience-participant-deletion.spec.js": {
-			"seconds": 6.5,
+			"seconds": 6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-audience-participant-list-url.spec.js": {
-			"seconds": 5.8,
+			"seconds": 5.2,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-audience-participant-weekly-preferences.spec.js": {
-			"seconds": 4.6,
+			"seconds": 4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-calendar-button-event-sync.spec.js": {
-			"seconds": 10.1,
+			"seconds": 9.2,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-calendar-button-recurrence-editor.spec.js": {
-			"seconds": 16.5,
+			"seconds": 15.2,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-events-admin-menu.spec.js": {
-			"seconds": 22,
+			"seconds": 15.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-events-event-address.spec.js": {
-			"seconds": 13.5,
+			"seconds": 10.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-events-event-info-session.spec.js": {
-			"seconds": 4.1,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-events-experimental-event-images.spec.js": {
-			"seconds": 11.7,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-events-experimental-event-organizer.spec.js": {
-			"seconds": 27.4,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-events-experimental-feeds-list.spec.js": {
-			"seconds": 12,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-events-experimental-group-event-link.spec.js": {
-			"seconds": 47.2,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-events-experimental-instagram-connect.spec.js": {
-			"seconds": 19.1,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-events-experimental-marketing-assets.spec.js": {
-			"seconds": 26,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-events-experimental-organizers.spec.js": {
-			"seconds": 64.2,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-events-experimental-settings-tab.spec.js": {
-			"seconds": 27.3,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-events-experimental-source-preview.spec.js": {
-			"seconds": 10.7,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-events-experimental-team-members.spec.js": {
 			"seconds": 3.6,
 			"samples": 3,
 			"excluded": 0
 		},
+		"e2e/fair-events-experimental-event-images.spec.js": {
+			"seconds": 9.2,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-events-experimental-event-organizer.spec.js": {
+			"seconds": 29,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-events-experimental-feeds-list.spec.js": {
+			"seconds": 9.2,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-events-experimental-group-event-link.spec.js": {
+			"seconds": 41.9,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-events-experimental-instagram-connect.spec.js": {
+			"seconds": 16.3,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-events-experimental-marketing-assets.spec.js": {
+			"seconds": 27.3,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-events-experimental-organizers.spec.js": {
+			"seconds": 49,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-events-experimental-settings-tab.spec.js": {
+			"seconds": 24.8,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-events-experimental-source-preview.spec.js": {
+			"seconds": 7.6,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-events-experimental-team-members.spec.js": {
+			"seconds": 2.9,
+			"samples": 3,
+			"excluded": 0
+		},
 		"e2e/fair-events-experimental-translations.spec.js": {
-			"seconds": 8.1,
+			"seconds": 8.7,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-events-experimental-weekly-summary.spec.js": {
-			"seconds": 12.8,
+			"seconds": 10.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-events-feature-flags.spec.js": {
-			"seconds": 40.4,
+			"seconds": 30.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-events-other-sessions.spec.js": {
-			"seconds": 6.9,
+			"seconds": 5.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-events-source-calendar-date-shift.spec.js": {
-			"seconds": 3,
+			"seconds": 2.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-events-start-time-shift.spec.js": {
-			"seconds": 1.9,
+			"seconds": 2.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-finance-entries-table.spec.js": {
-			"seconds": 16.9,
+			"seconds": 14.7,
 			"samples": 3,
 			"excluded": 0
 		},
@@ -296,17 +301,17 @@
 			"excluded": 0
 		},
 		"e2e/fair-finance-event-filter.spec.js": {
-			"seconds": 1.8,
+			"seconds": 1.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-finance-imports.spec.js": {
-			"seconds": 10.4,
+			"seconds": 9.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-finance-settlements.spec.js": {
-			"seconds": 70.5,
+			"seconds": 68.4,
 			"samples": 3,
 			"excluded": 0
 		},
@@ -316,262 +321,262 @@
 			"excluded": 0
 		},
 		"e2e/fair-finance-transfer-tags.spec.js": {
-			"seconds": 4.6,
+			"seconds": 4.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-finance-translations.spec.js": {
-			"seconds": 11.8,
+			"seconds": 8.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-finance-unbudgeted-count.spec.js": {
-			"seconds": 2.9,
+			"seconds": 3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-form-admin-menu.spec.js": {
-			"seconds": 5.8,
+			"seconds": 4.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-form-translations.spec.js": {
-			"seconds": 20.2,
+			"seconds": 17.7,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-payments-connector-admin-menu.spec.js": {
-			"seconds": 5.9,
+			"seconds": 4.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-payments-connector-api-tokens.spec.js": {
-			"seconds": 13.3,
+			"seconds": 13.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-payments-connector-confirmations.spec.js": {
-			"seconds": 5.6,
+			"seconds": 5.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-payments-connector-connected-sites-enabled.spec.js": {
-			"seconds": 2.9,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-payments-connector-connected-sites-test.spec.js": {
-			"seconds": 1.6,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-payments-connector-credential-encryption.spec.js": {
-			"seconds": 5.1,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-payments-connector-external-updates.spec.js": {
-			"seconds": 17.2,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-payments-connector-fee-dashboard.spec.js": {
-			"seconds": 4,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/fair-payments-connector-notifications.spec.js": {
 			"seconds": 2.8,
 			"samples": 3,
 			"excluded": 0
 		},
+		"e2e/fair-payments-connector-connected-sites-test.spec.js": {
+			"seconds": 1.4,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-payments-connector-credential-encryption.spec.js": {
+			"seconds": 4.3,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-payments-connector-external-updates.spec.js": {
+			"seconds": 12.7,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-payments-connector-fee-dashboard.spec.js": {
+			"seconds": 3.5,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/fair-payments-connector-notifications.spec.js": {
+			"seconds": 2.4,
+			"samples": 3,
+			"excluded": 0
+		},
 		"e2e/fair-payments-connector-reconnect.spec.js": {
-			"seconds": 12.4,
+			"seconds": 10.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-settings-page.spec.js": {
-			"seconds": 27.3,
+			"seconds": 24.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fair-timetable-length.spec.js": {
-			"seconds": 10,
+			"seconds": 9.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fee-budget-selection.spec.js": {
-			"seconds": 18.6,
+			"seconds": 17.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/fee-transfer.spec.js": {
-			"seconds": 5.7,
+			"seconds": 5.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/inline-venue-creation.spec.js": {
 			"seconds": 2.1,
-			"samples": 3,
-			"excluded": 0
+			"samples": 2,
+			"excluded": 1
 		},
 		"e2e/manage-event-addon-duplicate.spec.js": {
-			"seconds": 6.9,
+			"seconds": 5.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-addon-order.spec.js": {
-			"seconds": 12.4,
+			"seconds": 9.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-audience-remove-participant.spec.js": {
-			"seconds": 9.2,
+			"seconds": 8.2,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-audience-tickets.spec.js": {
-			"seconds": 6.4,
+			"seconds": 6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-finance-payments-only.spec.js": {
-			"seconds": 4.5,
+			"seconds": 3.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-gate-sheet.spec.js": {
-			"seconds": 3.9,
+			"seconds": 3.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-list-move.spec.js": {
-			"seconds": 1.7,
+			"seconds": 1.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-list.spec.js": {
-			"seconds": 23.3,
+			"seconds": 20.7,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-messages.spec.js": {
-			"seconds": 29.5,
+			"seconds": 25.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-multilingual-categories.spec.js": {
-			"seconds": 15.9,
-			"samples": 3,
-			"excluded": 0
+			"seconds": 15.5,
+			"samples": 2,
+			"excluded": 1
 		},
 		"e2e/manage-event-pricing-layout.spec.js": {
-			"seconds": 1.8,
+			"seconds": 3.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-publication.spec.js": {
-			"seconds": 10.4,
+			"seconds": 10.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-sale-period-gaps.spec.js": {
-			"seconds": 1.7,
+			"seconds": 1.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-schedule.spec.js": {
-			"seconds": 8.6,
+			"seconds": 6.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-ticket-editor.spec.js": {
-			"seconds": 7.1,
+			"seconds": 6.2,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manage-event-ticket-type-order.spec.js": {
-			"seconds": 1.3,
+			"seconds": 1.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/manual-series-master-date-edit.spec.js": {
-			"seconds": 1.9,
+			"seconds": 1.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/native-popup-replacements.spec.js": {
-			"seconds": 5,
+			"seconds": 4.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/notification-startup.spec.js": {
-			"seconds": 38.6,
+			"seconds": 35,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/opengraph-jsonld.spec.js": {
-			"seconds": 21.1,
+			"seconds": 18.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/optional-event-times.spec.js": {
-			"seconds": 29.4,
+			"seconds": 20.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/organizer-jsonld.spec.js": {
-			"seconds": 13.8,
+			"seconds": 14.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/payment-transaction-entry-link.spec.js": {
-			"seconds": 2.4,
+			"seconds": 1.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/payment-transactions-filters.spec.js": {
-			"seconds": 10.2,
+			"seconds": 9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/payment-transactions-import-retry.spec.js": {
-			"seconds": 2.3,
+			"seconds": 1.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/platform-connections.spec.js": {
-			"seconds": 12.8,
+			"seconds": 11.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/plugin-check.spec.js": {
-			"seconds": 162.4,
+			"seconds": 133.7,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/quick-event-url-lookup.spec.js": {
-			"seconds": 12.7,
+			"seconds": 10.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/retired-collaborators.spec.js": {
-			"seconds": 17,
+			"seconds": 13.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/retired-gallery.spec.js": {
-			"seconds": 10.6,
+			"seconds": 9.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/retired-photo-upload.spec.js": {
-			"seconds": 12.1,
+			"seconds": 10.2,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/screenshots/event-signup-combinations.spec.js": {
-			"seconds": 14.4,
+			"seconds": 14,
 			"samples": 3,
 			"excluded": 0
 		},
@@ -581,382 +586,382 @@
 			"excluded": 0
 		},
 		"e2e/series-modal-two-month-calendar.spec.js": {
-			"seconds": 6.9,
+			"seconds": 6.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/shared-confirm-action-modal.spec.js": {
-			"seconds": 17.1,
+			"seconds": 15.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/shared-library-notices.spec.js": {
-			"seconds": 11.7,
+			"seconds": 10.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/smoke.spec.js": {
-			"seconds": 1.2,
+			"seconds": 1.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/addon-abandon-and-return.spec.js": {
-			"seconds": 9.8,
+			"seconds": 9.2,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/addon-pricing-standalone.spec.js": {
-			"seconds": 27.2,
+			"seconds": 21.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/audience-assign-ticket.spec.js": {
-			"seconds": 22.8,
+			"seconds": 20,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/audience-ticket-operations.spec.js": {
-			"seconds": 10.4,
+			"seconds": 10.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/bulk-email-preview-weeks.spec.js": {
 			"seconds": 10.4,
-			"samples": 2,
-			"excluded": 1
+			"samples": 3,
+			"excluded": 0
 		},
 		"e2e/user-flows/compare-events.spec.js": {
-			"seconds": 10.9,
+			"seconds": 9.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/conditional-signup-fields.spec.js": {
-			"seconds": 1.6,
+			"seconds": 1.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/conditional-ticket-type-fields.spec.js": {
-			"seconds": 0.4,
+			"seconds": 0.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/credential-recovery.spec.js": {
-			"seconds": 10.9,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/custom-mail.spec.js": {
-			"seconds": 24.1,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/daily-sales-digest.spec.js": {
-			"seconds": 7.3,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-invitations.spec.js": {
-			"seconds": 24.9,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-active-sale-period.spec.js": {
-			"seconds": 7,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-activities-per-ticket.spec.js": {
-			"seconds": 7.4,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-add-activities-layout.spec.js": {
-			"seconds": 1.6,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-anchor.spec.js": {
-			"seconds": 13.3,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-checkout-total.spec.js": {
-			"seconds": 9.3,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-editor-form-content.spec.js": {
-			"seconds": 25,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-extension-rules.spec.js": {
-			"seconds": 4.7,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-mailing-checkbox.spec.js": {
-			"seconds": 29.5,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-mailing-consent.spec.js": {
-			"seconds": 8.3,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-rejected-checkout-recovery.spec.js": {
-			"seconds": 5.1,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-surname.spec.js": {
-			"seconds": 4,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-signup-translations.spec.js": {
-			"seconds": 14.8,
-			"samples": 0,
-			"excluded": 2
-		},
-		"e2e/user-flows/event-signup-viewer-context.spec.js": {
-			"seconds": 7.2,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-statistics-fresh-install.spec.js": {
-			"seconds": 44.7,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/event-statistics-tab.spec.js": {
-			"seconds": 28.7,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/fair-form-add-to-group.spec.js": {
-			"seconds": 4.2,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/fair-form-category-options.spec.js": {
-			"seconds": 18.1,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/fair-form-event-selector.spec.js": {
-			"seconds": 6.9,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/fair-form-input-questions.spec.js": {
-			"seconds": 22.1,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/fair-form-notification-email.spec.js": {
-			"seconds": 29.8,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/fair-form-standalone-responses.spec.js": {
-			"seconds": 2.2,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/fair-form-submission-detail.spec.js": {
-			"seconds": 15.9,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/fair-form-submission-dialogs.spec.js": {
-			"seconds": 9.9,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/fair-form-url-extraction.spec.js": {
-			"seconds": 5.1,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/fee-payment-reminder.spec.js": {
-			"seconds": 6.7,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/get-tickets-cancel-and-restart.spec.js": {
-			"seconds": 33.9,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/get-tickets-form-layout.spec.js": {
-			"seconds": 7.1,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/get-tickets-idempotent-submit.spec.js": {
-			"seconds": 9.4,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/get-tickets-occurrence-dropdown.spec.js": {
-			"seconds": 15.9,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/get-tickets-purchase.spec.js": {
-			"seconds": 27.4,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/get-tickets-return-and-retry.spec.js": {
-			"seconds": 10.8,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/group-discount-note-accuracy.spec.js": {
-			"seconds": 10.7,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/group-ticket-restrictions.spec.js": {
-			"seconds": 12.8,
-			"samples": 2,
-			"excluded": 0
-		},
-		"e2e/user-flows/groups-tab-availability.spec.js": {
-			"seconds": 32.9,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/individual-email-notifications.spec.js": {
-			"seconds": 27.8,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/instagram-notifications.spec.js": {
-			"seconds": 6.4,
-			"samples": 3,
-			"excluded": 0
-		},
-		"e2e/user-flows/line-item-totals.spec.js": {
 			"seconds": 8.6,
 			"samples": 3,
 			"excluded": 0
 		},
-		"e2e/user-flows/list-print.spec.js": {
-			"seconds": 38.6,
+		"e2e/user-flows/custom-mail.spec.js": {
+			"seconds": 21,
 			"samples": 3,
 			"excluded": 0
 		},
-		"e2e/user-flows/mailing-signup-submit.spec.js": {
-			"seconds": 0.7,
+		"e2e/user-flows/daily-sales-digest.spec.js": {
+			"seconds": 10.7,
 			"samples": 3,
 			"excluded": 0
 		},
-		"e2e/user-flows/meta-access-token-connector.spec.js": {
+		"e2e/user-flows/event-invitations.spec.js": {
+			"seconds": 21.6,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-active-sale-period.spec.js": {
+			"seconds": 6.4,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-activities-per-ticket.spec.js": {
+			"seconds": 8.3,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-add-activities-layout.spec.js": {
+			"seconds": 1.8,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-anchor.spec.js": {
+			"seconds": 8.7,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-checkout-total.spec.js": {
+			"seconds": 9.1,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-editor-form-content.spec.js": {
+			"seconds": 21.3,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-extension-rules.spec.js": {
+			"seconds": 4.5,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-mailing-checkbox.spec.js": {
+			"seconds": 27.4,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-mailing-consent.spec.js": {
+			"seconds": 8.4,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-rejected-checkout-recovery.spec.js": {
+			"seconds": 5.1,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-surname.spec.js": {
+			"seconds": 3.9,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-translations.spec.js": {
+			"seconds": 6,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-signup-viewer-context.spec.js": {
+			"seconds": 6.3,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-statistics-fresh-install.spec.js": {
+			"seconds": 42.2,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/event-statistics-tab.spec.js": {
+			"seconds": 26.4,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/fair-form-add-to-group.spec.js": {
+			"seconds": 3.6,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/fair-form-category-options.spec.js": {
+			"seconds": 15.7,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/fair-form-event-selector.spec.js": {
+			"seconds": 7.9,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/fair-form-input-questions.spec.js": {
+			"seconds": 19.2,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/fair-form-notification-email.spec.js": {
+			"seconds": 25,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/fair-form-standalone-responses.spec.js": {
+			"seconds": 1.9,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/fair-form-submission-detail.spec.js": {
+			"seconds": 12.3,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/fair-form-submission-dialogs.spec.js": {
+			"seconds": 7.4,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/fair-form-url-extraction.spec.js": {
+			"seconds": 6,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/fee-payment-reminder.spec.js": {
+			"seconds": 5.4,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/get-tickets-cancel-and-restart.spec.js": {
+			"seconds": 23.1,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/get-tickets-form-layout.spec.js": {
+			"seconds": 6.3,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/get-tickets-idempotent-submit.spec.js": {
+			"seconds": 9.5,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/get-tickets-occurrence-dropdown.spec.js": {
+			"seconds": 14.4,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/get-tickets-purchase.spec.js": {
+			"seconds": 25.6,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/get-tickets-return-and-retry.spec.js": {
+			"seconds": 11.3,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/group-discount-note-accuracy.spec.js": {
+			"seconds": 9.5,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/group-ticket-restrictions.spec.js": {
 			"seconds": 10.9,
 			"samples": 3,
 			"excluded": 0
 		},
+		"e2e/user-flows/groups-tab-availability.spec.js": {
+			"seconds": 26.9,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/individual-email-notifications.spec.js": {
+			"seconds": 20.7,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/instagram-notifications.spec.js": {
+			"seconds": 5.8,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/line-item-totals.spec.js": {
+			"seconds": 7.4,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/list-print.spec.js": {
+			"seconds": 33.4,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/mailing-signup-submit.spec.js": {
+			"seconds": 0.6,
+			"samples": 3,
+			"excluded": 0
+		},
+		"e2e/user-flows/meta-access-token-connector.spec.js": {
+			"seconds": 9.1,
+			"samples": 3,
+			"excluded": 0
+		},
 		"e2e/user-flows/meta-admin-page.spec.js": {
-			"seconds": 37.5,
+			"seconds": 27.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/meta-calendar-test.spec.js": {
-			"seconds": 35.5,
+			"seconds": 33.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/meta-conversions-purchase.spec.js": {
-			"seconds": 60.3,
+			"seconds": 46,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/meta-engagement-buttons.spec.js": {
-			"seconds": 66.4,
+			"seconds": 50.7,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/meta-sent-requests.spec.js": {
-			"seconds": 3.1,
+			"seconds": 4.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/multi-instance-purchase.spec.js": {
-			"seconds": 16.7,
+			"seconds": 14.7,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/notification-configurations.spec.js": {
-			"seconds": 53.3,
+			"seconds": 48,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/payment-history-reconciliation.spec.js": {
-			"seconds": 11,
-			"samples": 2,
+			"seconds": 10,
+			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/payment-return-notification.spec.js": {
-			"seconds": 12.8,
+			"seconds": 13.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/phone-question-placeholder.spec.js": {
-			"seconds": 8.2,
+			"seconds": 6.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/register-another-person.spec.js": {
-			"seconds": 12,
+			"seconds": 11.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/restricted-tiers-membership-unavailable.spec.js": {
-			"seconds": 46.1,
+			"seconds": 40.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/resume-signup-recognised-email.spec.js": {
-			"seconds": 12.4,
+			"seconds": 10.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/sale-period-creation-start.spec.js": {
-			"seconds": 5.5,
-			"samples": 2,
+			"seconds": 4.2,
+			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/saved-audience-signup-block.spec.js": {
-			"seconds": 3.1,
+			"seconds": 4.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/shared-signup-blocks.spec.js": {
-			"seconds": 19.7,
+			"seconds": 17.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/signup-confirmation-capacity.spec.js": {
-			"seconds": 27.1,
+			"seconds": 19.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/signup-export-with-answers.spec.js": {
-			"seconds": 2.8,
+			"seconds": 2.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/signup-occurrence-pickers.spec.js": {
-			"seconds": 13.5,
+			"seconds": 14.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/signups-list-permission.spec.js": {
-			"seconds": 1.1,
+			"seconds": 1.3,
 			"samples": 3,
 			"excluded": 0
 		},
@@ -966,37 +971,37 @@
 			"excluded": 0
 		},
 		"e2e/user-flows/simple-payment-multi-block.spec.js": {
-			"seconds": 1.4,
+			"seconds": 1.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/simple-payment-purchase.spec.js": {
-			"seconds": 8.5,
+			"seconds": 7.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/ticket-purchase-confirmation.spec.js": {
-			"seconds": 12.9,
+			"seconds": 10.7,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/ticket-refund.spec.js": {
-			"seconds": 14.2,
+			"seconds": 11.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/unfinished-purchase-rosters.spec.js": {
-			"seconds": 13.4,
+			"seconds": 12,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/unified-signup-activities.spec.js": {
-			"seconds": 4.2,
+			"seconds": 3.6,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/unified-signup-date-fields.spec.js": {
-			"seconds": 3,
+			"seconds": 2.8,
 			"samples": 3,
 			"excluded": 0
 		},
@@ -1006,47 +1011,47 @@
 			"excluded": 0
 		},
 		"e2e/user-flows/unified-signup-participant-token.spec.js": {
-			"seconds": 9.2,
+			"seconds": 8.1,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/unified-signup-phone-question.spec.js": {
-			"seconds": 3.5,
+			"seconds": 2.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/unified-signup-url-question.spec.js": {
-			"seconds": 3.4,
+			"seconds": 2.4,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/weekly-telegram-notifications.spec.js": {
-			"seconds": 28.7,
+			"seconds": 25.3,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/whatsapp-connection.spec.js": {
-			"seconds": 63.8,
+			"seconds": 60.5,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/user-flows/whatsapp-sharing-reminders.spec.js": {
-			"seconds": 10.4,
+			"seconds": 8.9,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/venue-editors.spec.js": {
-			"seconds": 7.7,
+			"seconds": 7.8,
 			"samples": 3,
 			"excluded": 0
 		},
 		"e2e/venue-info-block.spec.js": {
-			"seconds": 7.7,
-			"samples": 1,
-			"excluded": 2
+			"seconds": 8.9,
+			"samples": 3,
+			"excluded": 0
 		},
 		"e2e/venue-maps-preview.spec.js": {
-			"seconds": 3.6,
+			"seconds": 3.1,
 			"samples": 3,
 			"excluded": 0
 		},

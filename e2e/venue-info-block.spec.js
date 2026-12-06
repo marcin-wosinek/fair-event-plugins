@@ -145,11 +145,23 @@ test.describe('Venue Info block', () => {
 			.locator('[data-type="core/paragraph"][contenteditable="true"]')
 			.last()
 			.focus();
+		const venueBlocks = editorFrame.locator(
+			'[data-type="fair-events/venue-info"]'
+		);
+		const countBefore = await venueBlocks.count();
 		await adminPage.keyboard.type('/Venue Info');
+		// The slash menu filters as it is typed: while it still lists an
+		// earlier match (Video for "/V"), that option is the active one and
+		// Enter inserts it. Press Enter only once Venue Info is active.
 		await expect(
-			adminPage.getByRole('option', { name: /Venue Info/ }).first()
+			adminPage.getByRole('option', {
+				// The name starts with the block icon's glyph.
+				name: /Venue Info$/,
+				selected: true,
+			})
 		).toBeVisible();
 		await adminPage.keyboard.press('Enter');
+		await expect(venueBlocks).toHaveCount(countBefore + 1);
 	}
 
 	test.beforeAll(async ({ browser }) => {

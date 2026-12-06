@@ -359,9 +359,13 @@ export function restoreOptions(snapshot) {
 		if (value === undefined) {
 			wpCli(`option delete ${name}`, { allowFailure: true });
 		} else {
+			// Store the snapshot as is: sanitizing can rewrite it (core
+			// drops an uninstalled WPLANG locale; fair_events_features keeps
+			// stored flags the snapshot lacks). A last filter returns the
+			// original value, as translation-delivery.php does for WPLANG.
 			const json = Buffer.from(JSON.stringify(value)).toString('base64');
 			wpCli(
-				`eval 'update_option( "${name}", json_decode( base64_decode( "${json}" ), true ) );'`
+				`eval 'add_filter( "sanitize_option_${name}", function ( $value, $option, $original ) { return $original; }, PHP_INT_MAX, 3 ); update_option( "${name}", json_decode( base64_decode( "${json}" ), true ) );'`
 			);
 		}
 	}
