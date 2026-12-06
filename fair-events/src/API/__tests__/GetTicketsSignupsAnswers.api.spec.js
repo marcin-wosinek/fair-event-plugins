@@ -28,10 +28,9 @@
 
 import { test, expect, request } from '@playwright/test';
 import {
-	createEventDate,
-	createEventPost,
-	linkEventDate,
+	createTicketedEvent,
 	requestSender,
+	trackEvent,
 } from '../../../../e2e/support/ticketed-event';
 import { png } from '../../../../e2e/support/png.js';
 
@@ -90,7 +89,7 @@ test.describe( 'GetTicketsController — include_answers', () => {
 	let api;
 	let fairFormActive = false;
 	let fairAudienceActive = false;
-	let eventPostId;
+	const event = trackEvent();
 	let eventDateId;
 
 	async function getSignups( params = {} ) {
@@ -119,33 +118,20 @@ test.describe( 'GetTicketsController — include_answers', () => {
 			);
 		}
 
-		const postRes = await createEventPost(
-			requestSender( api, adminHeaders ),
-			{ title: `Get-tickets include_answers test ${ Date.now() }` }
-		);
-		eventPostId = postRes.id;
-
-		const edRes = await createEventDate(
-			requestSender( api, adminHeaders ),
-			{
-				title: `Get-tickets include_answers test ${ Date.now() }`,
-				link_type: 'post',
+		await createTicketedEvent( requestSender( api, adminHeaders ), {
+			title: `Get-tickets include_answers test ${ Date.now() }`,
+			date: {
 				start_date: '2035-07-01',
-				start_time: '10:00:00',
-				end_date: '2035-07-01',
-				end_time: '12:00:00',
-			}
-		);
-		eventDateId = edRes.id;
-
-		await linkEventDate(
-			requestSender( api, adminHeaders ),
-			eventDateId,
-			eventPostId
-		);
+				title: `Get-tickets include_answers test ${ Date.now() }`,
+			},
+			tickets: false,
+			track: event,
+		} );
+		eventDateId = event.eventDateId;
 	} );
 
 	test.afterAll( async () => {
+		const { postId: eventPostId } = event;
 		if ( eventPostId ) {
 			await api.delete(
 				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,

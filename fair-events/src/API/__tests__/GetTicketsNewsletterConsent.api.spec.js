@@ -18,8 +18,10 @@
 
 import { test, expect, request } from '@playwright/test';
 import {
+	GENERAL_ADMISSION_TICKETS,
 	createTicketedEvent,
 	requestSender,
+	trackEvent,
 } from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -36,7 +38,7 @@ const adminHeaders = {
 
 test.describe( 'GetTicketsController — newsletter consent of the List (#1842)', () => {
 	let api;
-	let eventPostId;
+	const event = trackEvent();
 	let eventDateId;
 	// Registrations by the opt-in they recorded.
 	let optedIn;
@@ -123,29 +125,13 @@ test.describe( 'GetTicketsController — newsletter consent of the List (#1842)'
 		const { typeIds } = await createTicketedEvent(
 			requestSender( api, adminHeaders ),
 			{
-				title: title,
+				title,
 				date: { start_date: '2035-06-01' },
-				tickets: {
-					capacity: undefined,
-					activities: undefined,
-					types: [
-						{
-							name: 'General Admission',
-							minimum_instances: undefined,
-						},
-					],
-					salePeriodName: 'Always available',
-				},
-				track: {
-					post: ( id ) => {
-						eventPostId = id;
-					},
-					eventDate: ( id ) => {
-						eventDateId = id;
-					},
-				},
+				tickets: GENERAL_ADMISSION_TICKETS,
+				track: event,
 			}
 		);
+		eventDateId = event.eventDateId;
 		const ticketTypeId = typeIds[ 0 ];
 
 		optedIn = await register( 'opted-in', true, ticketTypeId );
@@ -171,12 +157,14 @@ test.describe( 'GetTicketsController — newsletter consent of the List (#1842)'
 				{ headers: adminHeaders }
 			);
 		}
+		const { eventDateId } = event;
 		if ( eventDateId ) {
 			await api.delete(
 				`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
 				{ headers: adminHeaders }
 			);
 		}
+		const { postId: eventPostId } = event;
 		if ( eventPostId ) {
 			await api.delete(
 				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,

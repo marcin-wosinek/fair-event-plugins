@@ -43,6 +43,14 @@ export const TICKET_TYPE_DEFAULTS = {
 /** Activity (ticket option) fields sent when a spec does not give them. */
 export const ACTIVITY_DEFAULTS = { price: 0, capacity: null };
 
+/** One free General Admission ticket, using the existing API fixture shape. */
+export const GENERAL_ADMISSION_TICKETS = {
+	capacity: undefined,
+	types: [{ name: 'General Admission', minimum_instances: undefined }],
+	salePeriodName: 'Always available',
+	activities: undefined,
+};
+
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 /**
@@ -56,6 +64,24 @@ export function trackInto(postIds, eventDateIds) {
 	return {
 		post: (id) => postIds.push(id),
 		eventDate: (id) => eventDateIds?.push(id),
+	};
+}
+
+/**
+ * Track a single fixture's IDs for cleanup, including partial setup.
+ *
+ * @return {Object} Tracker with the recorded post and event date IDs.
+ */
+export function trackEvent() {
+	return {
+		postId: undefined,
+		eventDateId: undefined,
+		post(id) {
+			this.postId = id;
+		},
+		eventDate(id) {
+			this.eventDateId = id;
+		},
 	};
 }
 

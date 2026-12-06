@@ -24,10 +24,9 @@
 
 import { test, expect, request } from '@playwright/test';
 import {
-	createEventDate,
-	createEventPost,
-	linkEventDate,
+	createTicketedEvent,
 	requestSender,
+	trackEvent,
 } from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -80,7 +79,7 @@ async function anonymousPost( path, data ) {
 test.describe( 'Fair Form answers per ticket', () => {
 	let api;
 	let active = false;
-	let eventPostId;
+	const event = trackEvent();
 	let eventDateId;
 
 	async function signups() {
@@ -172,36 +171,23 @@ test.describe( 'Fair Form answers per ticket', () => {
 			active = isActive( 'fair-form' ) && isActive( 'fair-audience' );
 		}
 
-		const postRes = await createEventPost(
-			requestSender( api, adminHeaders ),
-			{ title: `Ticket answers test ${ Date.now() }` }
-		);
-		eventPostId = postRes.id;
-
-		const edRes = await createEventDate(
-			requestSender( api, adminHeaders ),
-			{
-				title: `Ticket answers test ${ Date.now() }`,
-				link_type: 'post',
+		await createTicketedEvent( requestSender( api, adminHeaders ), {
+			title: `Ticket answers test ${ Date.now() }`,
+			date: {
 				start_date: '2036-03-01',
-				start_time: '10:00:00',
-				end_date: '2036-03-01',
-				end_time: '12:00:00',
-			}
-		);
-		eventDateId = edRes.id;
-
-		await linkEventDate(
-			requestSender( api, adminHeaders ),
-			eventDateId,
-			eventPostId
-		);
+				title: `Ticket answers test ${ Date.now() }`,
+			},
+			tickets: false,
+			track: event,
+		} );
+		eventDateId = event.eventDateId;
 	} );
 
 	test.afterAll( async () => {
 		for ( const visitor of visitors.values() ) {
 			await visitor.dispose();
 		}
+		const { postId: eventPostId } = event;
 		if ( eventPostId ) {
 			await api.delete(
 				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,
