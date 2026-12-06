@@ -8,12 +8,35 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { apiFetch } from './support/wp-admin.js';
 import {
+	createEventDate,
 	eventFixtures,
 	openAdminPage,
 	runTeardown,
+	saveTickets,
 } from './support/event-fixtures.js';
+
+/** An unlinked event date on 2039-05-05, after every sale period starts. */
+const NO_LINK_DATE = {
+	link_type: 'none',
+	start_date: '2039-05-05',
+	start_time: '10:00:00',
+	end_date: '2039-05-05',
+	end_time: '12:00:00',
+};
+
+/**
+ * A ticket type with activities on, in the shape the editor saves.
+ *
+ * @param {string} name Ticket type name.
+ * @return {Object} Ticket type fields.
+ */
+const ticketType = ( name ) => ( {
+	name,
+	activities_enabled: true,
+	maximum_activities: null,
+	disable_at: undefined,
+} );
 
 test.describe( 'Manage Event — pricing editor layout', () => {
 	test.setTimeout( 90_000 );
@@ -33,61 +56,36 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 			}
 		) );
 
-		const eventDate = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title: `Pricing layout e2e ${ stamp }`,
-				link_type: 'none',
-				start_date: '2039-05-05',
-				start_time: '10:00:00',
-				end_date: '2039-05-05',
-				end_time: '12:00:00',
-			},
+		const eventDate = await createEventDate( adminPage, fixtures, {
+			title: `Pricing layout e2e ${ stamp }`,
+			...NO_LINK_DATE,
 		} );
 		eventDateId = eventDate.id;
-		fixtures.eventDate( eventDateId );
 
-		const ticketType = ( name ) => ( {
-			name,
-			capacity: null,
-			activities_enabled: true,
-			minimum_activities: 0,
-			maximum_activities: null,
-			recurrence_scope: 'single_instance',
-			group_ids: [],
-		} );
 		const periods = [
 			[ 'Early bird', '2020-01-01', '2039-01-01' ],
 			[ 'Advance', '2039-01-01', '2039-03-01' ],
 			[ 'Regular', '2039-03-01', '2039-04-20' ],
 			[ 'Last minute', '2039-04-20', '2039-05-06' ],
 		];
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					ticketType( longName ),
-					ticketType( 'Supporter' ),
-				],
-				sale_periods: periods.map( ( [ name, start, end ] ) => ( {
-					name,
-					sale_start: `${ start } 00:00:00`,
-					sale_end: `${ end } 00:00:00`,
-				} ) ),
-				prices: [ 0, 1 ].flatMap( ( t ) =>
-					periods.map( ( _period, p ) => ( {
-						ticket_type_index: t,
-						sale_period_index: p,
-						price: 10 * ( t + 1 ) + p,
-					} ) )
-				),
-				options: [ { name: 'Lunch', price: 5 } ],
-				settings: {
-					multiple_pricing_periods: true,
-					show_ticket_type_end_date: true,
-				},
+		await saveTickets( adminPage, eventDateId, {
+			types: [ ticketType( longName ), ticketType( 'Supporter' ) ],
+			salePeriods: periods.map( ( [ name, start, end ] ) => ( {
+				name,
+				sale_start: `${ start } 00:00:00`,
+				sale_end: `${ end } 00:00:00`,
+			} ) ),
+			priceRows: [ 0, 1 ].flatMap( ( t ) =>
+				periods.map( ( _period, p ) => ( {
+					ticket_type_index: t,
+					sale_period_index: p,
+					price: 10 * ( t + 1 ) + p,
+				} ) )
+			),
+			options: [ { name: 'Lunch', price: 5 } ],
+			settings: {
+				multiple_pricing_periods: true,
+				show_ticket_type_end_date: true,
 			},
 		} );
 	} );
@@ -211,52 +209,30 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 	test( 'sale period date ranges update and persist', async () => {
 		const page = adminPage;
 		// Automatic first start and last end; one saved shared boundary.
-		const rangeEvent = await apiFetch( page, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title: `Sale period dates e2e ${ stamp }`,
-				link_type: 'none',
-				start_date: '2039-05-05',
-				start_time: '10:00:00',
-				end_date: '2039-05-05',
-				end_time: '12:00:00',
-			},
+		const rangeEvent = await createEventDate( page, fixtures, {
+			title: `Sale period dates e2e ${ stamp }`,
+			...NO_LINK_DATE,
 		} );
-		fixtures.eventDate( rangeEvent.id );
-		await apiFetch( page, {
-			path: `/fair-events/v1/event-dates/${ rangeEvent.id }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: 'Standard',
-						capacity: null,
-						activities_enabled: true,
-						minimum_activities: 0,
-						maximum_activities: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Early bird',
-						sale_start: null,
-						sale_end: '2039-03-16 00:00:00',
-					},
-					{
-						name: 'Regular',
-						sale_start: '2039-03-16 00:00:00',
-						sale_end: null,
-					},
-				],
-				prices: [
-					{ ticket_type_index: 0, sale_period_index: 0, price: 10 },
-					{ ticket_type_index: 0, sale_period_index: 1, price: 15 },
-				],
-				settings: { multiple_pricing_periods: true },
-			},
+		await saveTickets( page, rangeEvent.id, {
+			types: [ ticketType( 'Standard' ) ],
+			salePeriods: [
+				{
+					name: 'Early bird',
+					sale_start: null,
+					sale_end: '2039-03-16 00:00:00',
+				},
+				{
+					name: 'Regular',
+					sale_start: '2039-03-16 00:00:00',
+					sale_end: null,
+				},
+			],
+			priceRows: [
+				{ ticket_type_index: 0, sale_period_index: 0, price: 10 },
+				{ ticket_type_index: 0, sale_period_index: 1, price: 15 },
+			],
+			settings: { multiple_pricing_periods: true },
+			options: undefined,
 		} );
 
 		await page.goto(

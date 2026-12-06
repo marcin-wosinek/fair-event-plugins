@@ -24,6 +24,7 @@ import {
 	runScript,
 	wpCli,
 } from '../support/wp-cli.js';
+import { requestSender, saveTickets } from '../support/ticketed-event.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8889';
 const MISSING_GROUP_ID = 987654321;
@@ -62,49 +63,23 @@ test.describe( 'Restricted tiers without membership support', () => {
 
 	/** Save the event's tiers: one restricted to a group, one open to all. */
 	async function saveTiers( restrictedGroupIds ) {
-		const res = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ event.eventDateId }/tickets`,
+		const saved = await saveTickets(
+			requestSender( api ),
+			event.eventDateId,
 			{
-				data: {
-					ticket_types: [
-						{
-							name: 'Members Only',
-							capacity: null,
-							recurrence_scope: 'single_instance',
-							group_ids: restrictedGroupIds,
-						},
-						{
-							name: 'Everyone',
-							capacity: null,
-							recurrence_scope: 'single_instance',
-							group_ids: [],
-						},
-					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 0,
-						},
-						{
-							ticket_type_index: 1,
-							sale_period_index: 0,
-							price: 0,
-						},
-					],
-					settings: {},
+				capacity: undefined,
+				typeDefaults: {
+					capacity: null,
+					recurrence_scope: 'single_instance',
 				},
+				types: [
+					{ name: 'Members Only', group_ids: restrictedGroupIds },
+					{ name: 'Everyone', group_ids: [] },
+				],
+				activities: undefined,
 			}
 		);
-		expect( res.ok(), await res.text() ).toBeTruthy();
-		return ( await res.json() ).ticket_types;
+		return saved.ticket_types;
 	}
 
 	async function expectRestrictedTierHidden( page ) {

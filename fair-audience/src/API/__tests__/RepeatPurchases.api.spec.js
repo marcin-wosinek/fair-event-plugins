@@ -12,6 +12,10 @@
 
 import { randomUUID } from 'node:crypto';
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+} from '../../../../e2e/support/ticketed-event.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -115,77 +119,26 @@ test.describe.serial( 'A participant buys again for the same date', () => {
 		visitor = await request.newContext( { baseURL: BASE_URL } );
 
 		const title = `Repeat purchases ${ Date.now() }`;
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		postId = ( await postRes.json() ).id;
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
-				title,
-				link_type: 'post',
-				start_date: '2035-11-05',
-				start_time: '10:00:00',
-				end_date: '2035-11-05',
-				end_time: '12:00:00',
-			},
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-		eventDateId = edBody.id;
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{ headers: adminHeaders, data: { event_id: postId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const type = ( name ) => ( {
-			name,
-			capacity: null,
-			minimum_activities: 0,
-			disable_at: null,
-			recurrence_scope: 'single_instance',
-			minimum_instances: 1,
-			group_ids: [],
-		} );
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+		const event = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [ type( 'Standard' ), type( 'Supporter' ) ],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
+				title,
+				date: { start_date: '2035-11-05' },
+				track: {
+					post: ( id ) => ( postId = id ),
+					eventDate: ( id ) => ( eventDateId = id ),
+				},
+				tickets: {
+					capacity: undefined,
+					types: [
+						{ name: 'Standard', price: 15 },
+						{ name: 'Supporter', price: 30 },
 					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 15,
-						},
-						{
-							ticket_type_index: 1,
-							sale_period_index: 0,
-							price: 30,
-						},
-					],
-					settings: {},
+					activities: undefined,
 				},
 			}
 		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
-		[ standardId, supporterId ] = ticketsBody.ticket_types.map(
-			( ticketType ) => ticketType.id
-		);
+		[ standardId, supporterId ] = event.typeIds;
 	} );
 
 	test.afterAll( async () => {

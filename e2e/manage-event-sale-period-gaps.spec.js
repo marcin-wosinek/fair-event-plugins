@@ -9,12 +9,12 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { apiFetch } from './support/wp-admin.js';
 import {
 	createLinkedEvent,
 	eventFixtures,
 	openAdminPage,
 	runTeardown,
+	saveTickets,
 } from './support/event-fixtures.js';
 
 test.describe( 'Manage Event — sale periods with no tickets on sale', () => {
@@ -48,42 +48,24 @@ test.describe( 'Manage Event — sale periods with no tickets on sale', () => {
 
 		// "Regular" is priced in the advance period only, so the event-day
 		// period has no ticket on sale.
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: 'Regular',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Advance ticket',
-						sale_start: '2036-05-01 00:00:00',
-						sale_end: '2036-05-10 00:00:00',
-					},
-					{
-						name: 'Day of event',
-						sale_start: '2036-05-10 00:00:00',
-						sale_end: '2036-05-11 00:00:00',
-					},
-				],
-				prices: [
-					{
-						ticket_type_index: 0,
-						sale_period_index: 0,
-						price: 10,
-					},
-				],
-				options: [],
-				settings: { multiple_pricing_periods: true },
-			},
+		await saveTickets( adminPage, eventDateId, {
+			types: [ { name: 'Regular' } ],
+			salePeriods: [
+				{
+					name: 'Advance ticket',
+					sale_start: '2036-05-01 00:00:00',
+					sale_end: '2036-05-10 00:00:00',
+				},
+				{
+					name: 'Day of event',
+					sale_start: '2036-05-10 00:00:00',
+					sale_end: '2036-05-11 00:00:00',
+				},
+			],
+			priceRows: [
+				{ ticket_type_index: 0, sale_period_index: 0, price: 10 },
+			],
+			settings: { multiple_pricing_periods: true },
 		} );
 	} );
 
