@@ -59,7 +59,7 @@ function parseDateKey( key ) {
 function occupiedKeys( events, from, to ) {
 	return Object.keys( groupEventsByDate( events ) )
 		.filter( ( key ) => key >= from && key <= to )
-		.sort();
+		.sort( ( a, b ) => a.localeCompare( b ) );
 }
 
 /**
