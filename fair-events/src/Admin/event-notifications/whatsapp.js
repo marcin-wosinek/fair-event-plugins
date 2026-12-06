@@ -16,11 +16,34 @@ import { linkTo } from './navigation.js';
  * each event feed's WhatsApp summary and sharing reminder to the page.
  *
  * A callback returns `{ List, Feed, History }`, three components that
- * receive the context built by `whatsappContext()`:
+ * receive the context built by `whatsappContext()`, and optionally
+ * `useRows`, a hook that receives the same context:
  *
+ * - `useRows( context )` lists each feed as a row of the notification
+ *   list, so WhatsApp is searched, filtered by event feed and paged with
+ *   the other channels. It returns `{ rows, error, reload,
+ *   historyAvailable }`: `rows` is null until the first read, `error` the
+ *   last read's failure, `reload()` reads again and `historyAvailable`
+ *   says whether reminders run, so their history is worth a link. Each row
+ *   is described by:
+ *   - `key`: unique among the rows;
+ *   - `feed`: the event feed's slug, for the feed filter;
+ *   - `name`: the feed's name ('' for an untitled one);
+ *   - `audience`: who the reminder goes to;
+ *   - `status`: `{ tone, label }`, the reminder's state;
+ *   - `problem`: what keeps it from sending or the summary from opening,
+ *     or null;
+ *   - `nextSend`: the next send's local time, or null;
+ *   - `latest`: the newest run, `{ text, tone, label, link }`, or null;
+ *   - `isDirty`: whether the feed has unsaved changes;
+ *   - `primary`: `{ label, accessibleLabel, link }`, the row's main action;
+ *   - `history`: link to the feed's reminder history, or null.
+ *   Links are the props of an `<a>` from `context.links`.
  * - `List` takes the place of the WhatsApp section in the notification
- *   list, with a link to each feed.
- * - `Feed`, with `feedId`, is one feed's view.
+ *   list, with a link to each feed. It is shown only when there is no
+ *   `useRows`, i.e. for a companion plugin older than the shared rows.
+ * - `Feed`, with `feedId` and `section` (`history` to bring the
+ *   reminder's history into view), is one feed's view.
  * - `History` is the history of every feed's reminder.
  *
  * The page keeps the view in the URL; the components build links with
@@ -28,6 +51,29 @@ import { linkTo } from './navigation.js';
  * against leaving.
  */
 export const WHATSAPP_FILTER = 'fairEvents.eventNotifications.whatsapp';
+
+/**
+ * The channel's name in the notification list.
+ */
+export const WHATSAPP_LABEL = __( 'WhatsApp', 'fair-events' );
+
+/**
+ * Whether a WhatsApp row matches a search, by its feed's name, the
+ * channel's name or its collaborator.
+ *
+ * @param {Object} row    Row from the companion plugin's `useRows`.
+ * @param {string} search Typed search.
+ * @return {boolean} Whether it matches.
+ */
+export function rowMatchesSearch( row, search ) {
+	const needle = search.trim().toLowerCase();
+	if ( ! needle ) {
+		return true;
+	}
+	return [ row.name, WHATSAPP_LABEL, row.audience ].some( ( text ) =>
+		( text || '' ).toLowerCase().includes( needle )
+	);
+}
 
 /**
  * The WhatsApp section a companion plugin added, if any.
@@ -47,6 +93,35 @@ export function useWhatsAppExtension() {
 }
 
 /**
+ * Rows of a companion plugin without `useRows`: none.
+ *
+ * @return {null} No rows.
+ */
+function useNoRows() {
+	return null;
+}
+
+/**
+ * The WhatsApp feeds as rows of the notification list, when the companion
+ * plugin offers them (see WHATSAPP_FILTER).
+ *
+ * The extension never changes while the page is open, so the same hook
+ * runs on every render.
+ *
+ * @param {Object|null} extension From useWhatsAppExtension().
+ * @param {Object}      context   From whatsappContext().
+ * @return {Object|null} `{ rows, error, reload, historyAvailable }`, or
+ *     null when the feeds are not offered as rows.
+ */
+export function useWhatsAppRows( extension, context ) {
+	const useRows =
+		'function' === typeof extension?.useRows
+			? extension.useRows
+			: useNoRows;
+	return useRows( context ) || null;
+}
+
+/**
  * Prefix of the WhatsApp feeds' keys in the page's draft store, so they
  * never meet a notification's ID.
  */
@@ -61,13 +136,19 @@ const DRAFT_PREFIX = 'whatsapp:';
  * @param {Function} options.navigate Changes the view.
  * @return {Object} `drafts` (`get( feedId )`, `set( feedId, draft, isDirty )`,
  *     `isDirty( feedId )`), `links` (`list()`, `feed( feedId )`,
- *     `history()`, each the props of an `<a>`) and `open` (`list()`,
- *     `feed( feedId )`), which change the view from code.
+ *     `feedHistory( feedId )`, `history()`, each the props of an `<a>`)
+ *     and `open` (`list()`, `feed( feedId )`), which change the view from
+ *     code.
  */
 export function whatsappContext( { store, dirty, navigate } ) {
 	const views = {
 		list: () => ( { view: 'list' } ),
 		feed: ( feedId ) => ( { view: 'whatsapp', whatsappFeed: feedId } ),
+		feedHistory: ( feedId ) => ( {
+			view: 'whatsapp',
+			whatsappFeed: feedId,
+			tab: 'history',
+		} ),
 		history: () => ( { view: 'whatsapp-history' } ),
 	};
 	return {
@@ -80,6 +161,8 @@ export function whatsappContext( { store, dirty, navigate } ) {
 		links: {
 			list: () => linkTo( navigate, views.list() ),
 			feed: ( feedId ) => linkTo( navigate, views.feed( feedId ) ),
+			feedHistory: ( feedId ) =>
+				linkTo( navigate, views.feedHistory( feedId ) ),
 			history: () => linkTo( navigate, views.history() ),
 		},
 		open: {
@@ -133,6 +216,7 @@ export function WhatsAppView( { extension, location, navigate, context } ) {
 				<Feed
 					key={ location.whatsappFeed }
 					feedId={ location.whatsappFeed }
+					section={ location.tab }
 					context={ context }
 				/>
 			) }

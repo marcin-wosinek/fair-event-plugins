@@ -502,10 +502,16 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 			'/wp-admin/admin.php?page=fair-events-event-notifications';
 		const summaryLink = { name: /Open WhatsApp summary/ };
 		const openFeed = async ( feed ) => {
-			await page.goto( NOTIFICATIONS );
+			// Each feed's WhatsApp row is in the notification list, found by
+			// its name: a disabled feed is not offered by the feed filter.
+			await page.goto(
+				`${ NOTIFICATIONS }&s=${ encodeURIComponent(
+					`Weekly feed ${ feed }`
+				) }`
+			);
 			// The view changes in place, without loading another page.
 			await page
-				.getByRole( 'table', { name: 'WhatsApp feeds' } )
+				.getByRole( 'table', { name: 'Notifications' } )
 				.getByRole( 'link', {
 					name: `Weekly feed ${ feed }`,
 					exact: true,
@@ -629,10 +635,12 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 		await loginAsAdmin( page );
 		const openFeed = async () => {
 			await page.goto(
-				'/wp-admin/admin.php?page=fair-events-event-notifications'
+				`/wp-admin/admin.php?page=fair-events-event-notifications&s=${ encodeURIComponent(
+					`Weekly feed ${ feed }`
+				) }`
 			);
 			await page
-				.getByRole( 'table', { name: 'WhatsApp feeds' } )
+				.getByRole( 'table', { name: 'Notifications' } )
 				.getByRole( 'link', {
 					name: `Weekly feed ${ feed }`,
 					exact: true,

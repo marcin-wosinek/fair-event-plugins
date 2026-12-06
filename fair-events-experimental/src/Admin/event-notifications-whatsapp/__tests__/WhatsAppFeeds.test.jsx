@@ -15,6 +15,7 @@ import '../index.js';
 import FeedList from '../FeedList.js';
 import FeedView from '../FeedView.js';
 import HistoryView from '../HistoryView.js';
+import useFeedRows from '../rows.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -111,6 +112,10 @@ function makeContext() {
 				href: `?page=n&whatsapp=${ id }`,
 				onClick: jest.fn(),
 			} ),
+			feedHistory: ( id ) => ( {
+				href: `?page=n&whatsapp=${ id }&tab=history`,
+				onClick: jest.fn(),
+			} ),
 			history: () => ( {
 				href: '?page=n&view=whatsapp-history',
 				onClick: jest.fn(),
@@ -144,10 +149,167 @@ beforeEach( () => {
 	};
 } );
 
-it( 'adds its list, feed and history views to Event notifications', () => {
+it( 'adds its rows, list, feed and history views to Event notifications', () => {
 	expect(
 		applyFilters( 'fairEvents.eventNotifications.whatsapp', null )
-	).toEqual( { List: FeedList, Feed: FeedView, History: HistoryView } );
+	).toEqual( {
+		List: FeedList,
+		Feed: FeedView,
+		History: HistoryView,
+		useRows: useFeedRows,
+	} );
+} );
+
+/** Renders useFeedRows() and keeps its latest result. */
+function renderRows( context = makeContext() ) {
+	const result = {};
+	function Rows() {
+		Object.assign( result, useFeedRows( context ) );
+		return null;
+	}
+	render( <Rows /> );
+	return result;
+}
+
+describe( 'rows of the notification list', () => {
+	it( 'describes each feed’s reminder in the list’s columns', async () => {
+		serve(
+			page( {
+				connection: { ready: true, whatsapp_url: '' },
+				feeds: [
+					feedFixture( {
+						reminder: {
+							...REMINDER,
+							template: {
+								name: 'summary',
+								language: 'es_ES',
+								url: URL,
+								matches_feed: true,
+							},
+						},
+						next_run: 'December 9, 2026 10:00 am',
+						latest_run: run( 4, 7, 'Valencia' ),
+					} ),
+					feedFixture( {
+						source_id: 8,
+						name: 'Madrid',
+						slug: 'madrid',
+						reminder: { ...REMINDER, enabled: false },
+					} ),
+					feedFixture( { source_id: 9, name: '', slug: 'nine' } ),
+				],
+			} )
+		);
+		const result = renderRows();
+		expect( result.rows ).toBeNull();
+		await flush();
+
+		const [ on, paused, unconfigured ] = result.rows;
+		expect( result.historyAvailable ).toBe( true );
+		expect( on ).toMatchObject( {
+			key: 'whatsapp:7',
+			feed: 'valencia',
+			name: 'Valencia',
+			audience: 'Ana Demo',
+			status: { tone: 'success', label: 'On' },
+			problem: null,
+			nextSend: 'December 9, 2026 10:00 am',
+			latest: {
+				text: 'December 1, 2026 10:00 am',
+				label: 'Skipped',
+				tone: 'neutral',
+			},
+			isDirty: false,
+			primary: {
+				label: 'Edit',
+				accessibleLabel: 'Edit the WhatsApp reminder of “Valencia”',
+			},
+		} );
+		expect( on.primary.link.href ).toBe( '?page=n&whatsapp=7' );
+		expect( on.history.href ).toBe( '?page=n&whatsapp=7&tab=history' );
+		expect( on.latest.link.href ).toBe( '?page=n&whatsapp=7&tab=history' );
+
+		expect( paused.status ).toEqual( {
+			tone: 'neutral',
+			label: 'Paused',
+		} );
+		expect( paused.latest ).toBeNull();
+		expect( paused.nextSend ).toBeNull();
+
+		expect( unconfigured ).toMatchObject( {
+			name: '',
+			audience: 'No collaborator yet',
+			status: { tone: 'neutral', label: 'Not set up' },
+		} );
+	} );
+
+	it( 'says what keeps a reminder from sending or the summary from opening', async () => {
+		serve(
+			page( {
+				feeds: [
+					feedFixture( { reminder: REMINDER } ),
+					feedFixture( {
+						source_id: 8,
+						slug: 'madrid',
+						summary: { available: false, reason: 'no_page' },
+					} ),
+				],
+			} )
+		);
+		const result = renderRows();
+		await flush();
+
+		expect( result.rows[ 0 ].status.label ).toBe( 'On, not sending' );
+		expect( result.rows[ 0 ].problem ).toBe( 'No template is chosen.' );
+		expect( result.rows[ 1 ].problem ).toMatch(
+			/The event feed has no page/
+		);
+	} );
+
+	it( 'keeps the summary reachable while reminders are disabled', async () => {
+		serve( {
+			whatsapp_enabled: false,
+			feeds: [
+				feedFixture( {
+					summary: { available: false, reason: 'page_not_public' },
+				} ),
+			],
+		} );
+		const result = renderRows();
+		await flush();
+
+		const [ row ] = result.rows;
+		expect( result.historyAvailable ).toBe( false );
+		expect( row ).toMatchObject( {
+			status: { tone: 'neutral', label: 'Reminders disabled' },
+			nextSend: null,
+			latest: null,
+			history: null,
+			primary: {
+				label: 'Open',
+				accessibleLabel: 'Open the WhatsApp summary of “Valencia”',
+			},
+		} );
+		expect( row.problem ).toMatch( /page is no longer public/ );
+		expect( row.primary.link.href ).toBe( '?page=n&whatsapp=7' );
+	} );
+
+	it( 'marks a feed with an unsaved reminder and reports a failed read', async () => {
+		const context = makeContext();
+		context.drafts.set( 7, { enabled: true }, true );
+		apiFetch.mockRejectedValueOnce( { message: 'Sorry, not allowed.' } );
+		const result = renderRows( context );
+		await flush();
+		expect( result.rows ).toBeNull();
+		expect( result.error ).toBe( 'Sorry, not allowed.' );
+
+		serve( page() );
+		await act( async () => {
+			await result.reload();
+		} );
+		expect( result.error ).toBeNull();
+		expect( result.rows[ 0 ].isDirty ).toBe( true );
+	} );
 } );
 
 it( 'lists each feed with its summary availability, reminder and a link to it', async () => {
@@ -315,6 +477,41 @@ it( 'shows only the selected feed’s reminder history', async () => {
 	await flush();
 	expect( screen.getAllByText( 'Valencia' ).length ).toBeGreaterThan( 0 );
 	expect( screen.queryByText( 'Madrid' ) ).not.toBeInTheDocument();
+} );
+
+it( 'shows a quieter feed’s newest run left out of the recent history', async () => {
+	serve(
+		page( {
+			feeds: [
+				feedFixture( {
+					reminder: REMINDER,
+					latest_run: {
+						...run( 1, 7, 'Valencia' ),
+						message:
+							'Not sent: the feed has no public events this week.',
+					},
+				} ),
+			],
+			history: [ run( 3, 8, 'Madrid' ), run( 2, 8, 'Madrid' ) ],
+		} )
+	);
+	render( <FeedView feedId={ 7 } context={ makeContext() } /> );
+	await flush();
+	expect(
+		screen.getByText( 'Not sent: the feed has no public events this week.' )
+	).toBeInTheDocument();
+	expect( screen.queryByText( 'Madrid' ) ).not.toBeInTheDocument();
+} );
+
+it( 'brings the reminder history into view when opened from History', async () => {
+	serve( page( { feeds: [ feedFixture( { reminder: REMINDER } ) ] } ) );
+	render(
+		<FeedView feedId={ 7 } section="history" context={ makeContext() } />
+	);
+	await flush();
+	expect(
+		screen.getByRole( 'region', { name: 'Reminder history' } )
+	).toHaveFocus();
 } );
 
 it( 'keeps every feed’s runs in the reminders history', async () => {

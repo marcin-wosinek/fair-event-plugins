@@ -29,8 +29,10 @@ import {
  * Internal dependencies
  */
 import NotificationRow from './NotificationRow.js';
+import WhatsAppRow from './WhatsAppRow.js';
 import { tokenStatus } from './TelegramChannel.js';
 import { linkTo } from './navigation.js';
+import { rowMatchesSearch } from './whatsapp.js';
 import { TYPE_LABELS } from './shared.js';
 
 const PER_PAGE = 20;
@@ -246,6 +248,11 @@ function emptyMessage( { total, inFeed, feedName, search } ) {
  * Membership follows saved settings: a draft that changes a notification's
  * feed moves it only once it is saved.
  *
+ * When a companion plugin lists its WhatsApp feeds as rows (see
+ * WHATSAPP_FILTER), each feed's WhatsApp row follows the notifications and
+ * is searched, filtered by its feed and paged with them. Until the rows
+ * are read, or when reading them fails, a message below the list says so.
+ *
  * @param {Object}   props
  * @param {Array}    props.configurations     Configuration payloads.
  * @param {Array}    props.sources            Enabled event feeds.
@@ -257,6 +264,7 @@ function emptyMessage( { total, inFeed, feedName, search } ) {
  * @param {Object}   [props.deleted]          The last deletion's report, `{ message }`, or null.
  * @param {Function} [props.onDismissDeleted] Hides the deletion report.
  * @param {Function} [props.onAdd]            Moves to the Add a notification form.
+ * @param {Object}   [props.whatsapp]         From useWhatsAppRows(), or null.
  * @return {JSX.Element} The list.
  */
 export default function NotificationList( {
@@ -270,6 +278,7 @@ export default function NotificationList( {
 	deleted = null,
 	onDismissDeleted,
 	onAdd,
+	whatsapp = null,
 } ) {
 	const searchField = useRef();
 	// The deleted row and its dialog are gone; keep focus in the list.
@@ -284,13 +293,26 @@ export default function NotificationList( {
 		? sources.find( ( source ) => source.slug === feed )
 		: null;
 	const unavailable = !! feed && ! selectedFeed;
+	// Every row of the list: the notifications, then the WhatsApp feeds.
+	const items = [
+		...configurations.map( ( configuration ) => ( {
+			key: configuration.id,
+			feed: feedOf( configuration ),
+			configuration,
+		} ) ),
+		...( whatsapp?.rows || [] ).map( ( row ) => ( {
+			key: row.key,
+			feed: row.feed,
+			whatsapp: row,
+		} ) ),
+	];
 	const inFeed = unavailable
 		? []
-		: configurations.filter(
-				( configuration ) => ! feed || feedOf( configuration ) === feed
-			);
-	const matching = inFeed.filter( ( configuration ) =>
-		matchesSearch( configuration, location.search )
+		: items.filter( ( item ) => ! feed || item.feed === feed );
+	const matching = inFeed.filter( ( item ) =>
+		item.configuration
+			? matchesSearch( item.configuration, location.search )
+			: rowMatchesSearch( item.whatsapp, location.search )
 	);
 	const selectFeed = ( slug ) =>
 		navigate( { ...location, feed: slug, listPage: 1 } );
@@ -306,6 +328,26 @@ export default function NotificationList( {
 		navigate( { ...location, search: '', feed: '', listPage: 1 } );
 		searchField.current?.focus();
 	};
+	let whatsappError = null;
+	if ( whatsapp?.error && whatsapp.rows ) {
+		whatsappError = sprintf(
+			/* translators: %s: error message */
+			__(
+				'The WhatsApp feeds could not be refreshed, so what is shown may be out of date. %s',
+				'fair-events'
+			),
+			whatsapp.error
+		);
+	} else if ( whatsapp?.error ) {
+		whatsappError = sprintf(
+			/* translators: %s: error message */
+			__(
+				'The WhatsApp feeds could not be loaded, so they are missing from the list. %s',
+				'fair-events'
+			),
+			whatsapp.error
+		);
+	}
 	const applied = [];
 	if ( location.search.trim() ) {
 		applied.push(
@@ -415,9 +457,7 @@ export default function NotificationList( {
 
 			{ ! unavailable && 0 === matching.length && (
 				<TableMessage
-					status={
-						0 === configurations.length ? 'empty' : 'no-results'
-					}
+					status={ 0 === items.length ? 'empty' : 'no-results' }
 					onClear={ hasCriteria ? clearFilters : undefined }
 					clearLabel={ __( 'Clear filters', 'fair-events' ) }
 					actions={
@@ -432,7 +472,7 @@ export default function NotificationList( {
 					}
 				>
 					{ emptyMessage( {
-						total: configurations.length,
+						total: items.length,
 						inFeed: inFeed.length,
 						feedName: selectedFeed
 							? selectedFeed.name || selectedFeed.slug
@@ -470,20 +510,46 @@ export default function NotificationList( {
 						</tr>
 					</thead>
 					<tbody>
-						{ shown.map( ( configuration ) => (
-							<NotificationRow
-								key={ configuration.id }
-								configuration={ configuration }
-								audience={ audienceSummary( configuration ) }
-								problem={ integrationProblem( configuration ) }
-								isDirty={ dirty.includes( configuration.id ) }
-								navigate={ navigate }
-								onDuplicated={ onDuplicated }
-								onDeleted={ onDeleted }
-							/>
-						) ) }
+						{ shown.map(
+							( { key, configuration, whatsapp: row } ) =>
+								configuration ? (
+									<NotificationRow
+										key={ key }
+										configuration={ configuration }
+										audience={ audienceSummary(
+											configuration
+										) }
+										problem={ integrationProblem(
+											configuration
+										) }
+										isDirty={ dirty.includes(
+											configuration.id
+										) }
+										navigate={ navigate }
+										onDuplicated={ onDuplicated }
+										onDeleted={ onDeleted }
+									/>
+								) : (
+									<WhatsAppRow key={ key } row={ row } />
+								)
+						) }
 					</tbody>
 				</AdminTable>
+			) }
+
+			{ whatsappError && (
+				<TableMessage
+					status="error"
+					onRetry={ whatsapp.reload }
+					retryLabel={ __( 'Try again', 'fair-events' ) }
+				>
+					{ whatsappError }
+				</TableMessage>
+			) }
+			{ whatsapp && ! whatsapp.rows && ! whatsapp.error && (
+				<TableMessage status="loading">
+					{ __( 'Loading WhatsApp feeds…', 'fair-events' ) }
+				</TableMessage>
 			) }
 
 			<ListPagination

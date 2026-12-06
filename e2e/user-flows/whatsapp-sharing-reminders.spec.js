@@ -2,18 +2,23 @@
  * E2E: per-feed WhatsApp sharing reminders (#2136), edited in Event
  * notifications (#2579).
  *
- * In Event notifications, an administrator opens an event feed from the
- * WhatsApp section, finds its weekly summary link at the top, designates a
- * collaborator with their consent, chooses the approved template whose
- * button opens the feed's weekly summary, saves, reloads, changes the
- * number (which asks for consent again) and removes the collaborator after
- * a confirmation. The former reminders page sends its bookmarks to Event
- * notifications. The same form is also driven at a phone-sized viewport.
+ * In Event notifications, an administrator selects an event feed that also
+ * has a Telegram notification and finds the feed's WhatsApp row next to it
+ * in the same list (#2579). From that row they open the feed, find its
+ * weekly summary link at the top, designate a collaborator with their
+ * consent, choose the approved template whose button opens the feed's
+ * weekly summary, save and reload. A scheduled run then shows as the row's
+ * latest send, and the row's History action opens that feed's reminder
+ * history. They change the number (which asks for consent again) and
+ * remove the collaborator after a confirmation. The former reminders page
+ * sends its bookmarks to Event notifications. The same form is also driven
+ * at a phone-sized viewport.
  *
  * The WhatsApp connection is stored as validated through WP-CLI;
  * lib/whatsapp-http-double.php answers the template list, with the feed's
  * template stored in its `fair_e2e_whatsapp_extra_templates` option.
- * Nothing is sent: no scheduled run happens during the spec.
+ * Nothing is sent: the one scheduled run is for a week without events, so
+ * it is skipped.
  *
  * Run: `npm run test:e2e:local -- e2e/user-flows/whatsapp-sharing-reminders.spec.js`.
  */
@@ -36,8 +41,12 @@ const OPTIONS = [
 	'fair_e2e_whatsapp_requests',
 ];
 
+// A week without events: its run is skipped, so nothing is sent.
+const EMPTY_WEEK = '2039-W05';
+
 let previousFeature;
 let feed;
+let telegramId;
 const created = { termIds: [], pageIds: [], sourceIds: [], eventIds: [] };
 
 function templateFor(name, url) {
@@ -66,21 +75,36 @@ function sendCount() {
 	return log.filter((entry) => 'POST' === entry.method).length;
 }
 
-/** The feed's row in Event notifications' WhatsApp section. */
+/** The notification list. */
+function list(page) {
+	return page.getByRole('table', { name: 'Notifications' });
+}
+
+/** The feed's WhatsApp row in the notification list. */
 function feedRow(page) {
-	return page
-		.getByRole('table', { name: 'WhatsApp feeds' })
-		.getByRole('row', { name: new RegExp(feed.name) });
+	return list(page)
+		.getByRole('row')
+		.filter({
+			has: page.getByRole('link', { name: feed.name, exact: true }),
+		});
+}
+
+/** Narrow the list to the feed with the event feed filter. */
+async function selectFeed(page) {
+	await page.getByLabel('Event feed').selectOption(feed.slug);
+	await expect(feedRow(page)).toBeVisible();
 }
 
 async function openReminders(page) {
 	await page.goto(NOTIFICATIONS_URL);
-	await expect(feedRow(page)).toBeVisible();
+	await selectFeed(page);
 }
 
 async function openEditor(page) {
 	await feedRow(page)
-		.getByRole('link', { name: `Open the WhatsApp feed “${feed.name}”` })
+		.getByRole('link', {
+			name: `Edit the WhatsApp reminder of “${feed.name}”`,
+		})
 		.click();
 	await expect(page).toHaveURL(new RegExp(`whatsapp=${feed.sourceId}`));
 	await expect(
@@ -109,9 +133,20 @@ test.describe('WhatsApp sharing reminders', () => {
 		wpCli('option delete fair_e2e_whatsapp_requests', {
 			allowFailure: true,
 		});
+		// A second channel of the same feed, listed with its WhatsApp row.
+		const out = wpCli(
+			`eval '$c = \\FairEvents\\Notifications\\Configurations::create( "telegram", "E2E reminders Telegram", array( "source_slug" => "${made.slug}", "page_id" => ${made.pageId}, "chat_ids" => array( "@e2e_reminders" ) ) ); echo "E2E_TELEGRAM:" . $c["id"];'`
+		);
+		telegramId = out.match(/E2E_TELEGRAM:([a-z0-9-]+)/)[1];
 	});
 
 	test.afterAll(() => {
+		if (telegramId) {
+			wpCli(
+				`eval '\\FairEvents\\Notifications\\Configurations::delete( "${telegramId}" );'`,
+				{ allowFailure: true }
+			);
+		}
 		runScript(FIXTURE, MARKER, `cleanup '${JSON.stringify(created)}'`);
 		wpCli(`option delete ${OPTIONS.join(' ')}`, {
 			allowFailure: true,
@@ -125,8 +160,16 @@ test.describe('WhatsApp sharing reminders', () => {
 		await loginAsAdmin(page);
 		await openReminders(page);
 		const row = feedRow(page);
+		// One list: the feed's Telegram notification and its WhatsApp row.
+		await expect(
+			list(page).getByRole('link', {
+				name: 'E2E reminders Telegram',
+				exact: true,
+			})
+		).toBeVisible();
+		await expect(row.getByText('WhatsApp', { exact: true })).toBeVisible();
 		await expect(row.getByText('Not set up')).toBeVisible();
-		await expect(row.getByText('Available')).toBeVisible();
+		await expect(row.getByText('Nothing sent yet')).toBeVisible();
 
 		await openEditor(page);
 		// The feed's own summary comes first, ready to open or copy.
@@ -173,6 +216,32 @@ test.describe('WhatsApp sharing reminders', () => {
 		await expect(page.getByLabel('Send on')).toHaveValue('3');
 		await expect(page.getByLabel('Send at')).toHaveValue('09:30');
 
+		// A scheduled run shows in the feed's row, whose History action
+		// opens that feed's reminder history.
+		expect(
+			runScript(FIXTURE, MARKER, `run ${EMPTY_WEEK} ${feed.sourceId}`)
+		).toMatchObject({ state: 'skipped', reason: 'empty_week' });
+		await page.getByRole('link', { name: '← All notifications' }).click();
+		await selectFeed(page);
+		await expect(row.getByText('Ana Demo')).toBeVisible();
+		await expect(row.getByText('Skipped')).toBeVisible();
+		await row
+			.getByRole('button', {
+				name: `More actions for WhatsApp of “${feed.name}”`,
+			})
+			.click();
+		await page.getByRole('menuitem', { name: 'History' }).click();
+		await expect(page).toHaveURL(
+			new RegExp(`whatsapp=${feed.sourceId}&tab=history`)
+		);
+		const history = page.getByRole('region', { name: 'Reminder history' });
+		await expect(history).toBeFocused();
+		await expect(
+			history.getByText(
+				'Not sent: the feed has no public events this week.'
+			)
+		).toBeVisible();
+
 		// Another number needs consent again.
 		await page.getByLabel('WhatsApp number').fill('+34 600 000 502');
 		await expect(page.getByText('Unsaved changes').first()).toBeVisible();
@@ -206,6 +275,7 @@ test.describe('WhatsApp sharing reminders', () => {
 
 		// The list shows the saved state.
 		await page.getByRole('link', { name: '← All notifications' }).click();
+		await selectFeed(page);
 		await expect(row.getByText('On, not sending')).toBeVisible();
 		await expect(row.getByText('No collaborator is designated.')).toBeVisible();
 
@@ -220,7 +290,7 @@ test.describe('WhatsApp sharing reminders', () => {
 			'/wp-admin/admin.php?page=fair-events-whatsapp-reminders'
 		);
 		await expect(page).toHaveURL(/page=fair-events-event-notifications/);
-		await expect(feedRow(page)).toBeVisible();
+		await selectFeed(page);
 	});
 
 	test('the form works on a phone-sized screen', async ({ page }) => {

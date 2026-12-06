@@ -87,18 +87,31 @@ const differs = ( draft, saved ) =>
  * page warns before they are lost. Each card saves only its own draft and
  * keeps the other's.
  *
+ * Opened from a row's History action (`section` `history`), the reminder's
+ * history is brought into view and focused once it is loaded.
+ *
  * @param {Object} props
- * @param {number} props.feedId  Event feed ID.
- * @param {Object} props.context From Fair Events' whatsappContext().
+ * @param {number} props.feedId    Event feed ID.
+ * @param {string} [props.section] `history` to bring the history into view.
+ * @param {Object} props.context   From Fair Events' whatsappContext().
  * @return {JSX.Element} The view.
  */
-export default function FeedView( { feedId, context } ) {
+export default function FeedView( { feedId, section = '', context } ) {
 	const { data, error, refreshing, load, replaceFeed } = useReminders();
 	const { sourcesUrl, teamMembersUrl, settingsUrl } = settings();
 	const remindersOn = !! data?.whatsapp_enabled;
 	const ready = !! data?.connection?.ready;
 	const templates = useTemplates( remindersOn && ready );
 	const feed = data?.feeds.find( ( shown ) => shown.source_id === feedId );
+	const historyRef = useRef();
+	const showHistory = 'history' === section && !! feed && remindersOn;
+
+	useEffect( () => {
+		if ( showHistory && historyRef.current ) {
+			historyRef.current.scrollIntoView?.( { block: 'start' } );
+			historyRef.current.focus();
+		}
+	}, [ showHistory ] );
 
 	// The drafts are kept here to render and in the page's store to survive
 	// other views; a saved state that changes underneath resets nothing.
@@ -198,6 +211,14 @@ export default function FeedView( { feedId, context } ) {
 	const runs = ( data.history || [] ).filter(
 		( run ) => run.source_id === feed.source_id
 	);
+	// The recent history is shared by every feed; a quieter feed's newest
+	// run may be left out of it.
+	if (
+		feed.latest_run &&
+		! runs.some( ( run ) => run.id === feed.latest_run.id )
+	) {
+		runs.unshift( feed.latest_run );
+	}
 
 	return (
 		<div className="fair-whatsapp-reminders fair-whatsapp-feed">
@@ -284,12 +305,23 @@ export default function FeedView( { feedId, context } ) {
 			) }
 
 			{ remindersOn && (
-				<RunHistory
-					runs={ runs }
-					retentionDays={ data.retention_days }
-					onRefresh={ load }
-					refreshing={ refreshing }
-				/>
+				<div
+					ref={ historyRef }
+					tabIndex={ -1 }
+					className="fair-whatsapp-feed__history"
+					aria-label={ __(
+						'Reminder history',
+						'fair-events-experimental'
+					) }
+					role="region"
+				>
+					<RunHistory
+						runs={ runs }
+						retentionDays={ data.retention_days }
+						onRefresh={ load }
+						refreshing={ refreshing }
+					/>
+				</div>
 			) }
 		</div>
 	);
