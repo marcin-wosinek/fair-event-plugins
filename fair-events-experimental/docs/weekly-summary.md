@@ -21,21 +21,27 @@ Each community is an **event feed** in Fair Events → Event Feeds:
    and link) and, on a Polylang site, its language. It must be published and
    public: not a draft, private or password-protected.
 3. Make sure the feed is enabled.
-4. In the Event Feeds list, the feed's **WhatsApp** column shows **Open
-   WhatsApp summary**, which opens the page for the current week.
-5. To share the link with the operator, open the feed's view. **WhatsApp
-   summary link** shows the link, with a **Copy link** button.
-
-6. To remind the operator on WhatsApp every week, designate them in Fair
-   Events → Event notifications → **WhatsApp sharing reminders** (needs the
-   WhatsApp bundle). The reminder's template button opens this link; see
+4. In Fair Events → Event notifications, the **WhatsApp** section lists
+   every feed with whether its summary is available. Open the feed:
+   **Open WhatsApp summary** opens the page for the current week, and
+   **Copy link** copies the link to share with the operator. This works
+   without the WhatsApp connection and with the WhatsApp bundle off.
+5. To remind the operator on WhatsApp every week, designate them in the
+   same feed view, below the summary (needs the WhatsApp bundle). The
+   reminder's template button opens this link; see
    [WHATSAPP.md § Sharing reminders](../WHATSAPP.md#sharing-reminders).
    Changing the feed's slug changes the link and pauses its reminder until
    a template with the new link is chosen.
 
-A feed without a page shows a hint instead of the link, in both places. In
-the list, a disabled feed shows a hint to enable it. There is nothing
-else to configure: change the feed's inputs and the summary follows.
+When the summary is unavailable — the feed is disabled, has no page, or
+its page is no longer public — the feed view says which, with a link to the
+feed in Event Feeds to fix it. The rules are the public page's own. There
+is nothing else to configure: change the feed's inputs and the summary
+follows.
+
+With a Fair Events older than this plugin's Event notifications section,
+the Event Feeds list keeps a **WhatsApp** column with **Open WhatsApp
+summary**, and each feed's view a **Weekly summary** section, instead.
 
 ## Share the link
 
@@ -101,12 +107,18 @@ another feed's, when:
 - `src/Services/WeeklySummary.php` resolves the feed and builds the
   summary with Fair Events' `Notifications\SummaryBuilder`.
 - `src/Frontend/weekly-summary.js` handles copying.
-- `src/Admin/sources/SourcesList.js` opens each feed's summary from the
-  Event Feeds list; `src/Admin/source-view/SourceViewApp.js` shows its
-  link with a copy button.
+- `WeeklySummary::unavailable_reason()` decides whether a feed's link
+  opens a summary; the public page and the
+  `GET /whatsapp/reminders` list share it.
+- `src/Admin/event-notifications-whatsapp/` adds the WhatsApp section and
+  feed views to Event notifications (`SummaryPanel.js` opens and copies the
+  summary). With an older Fair Events, `src/Admin/sources/SourcesList.js`
+  and `src/Admin/source-view/SourceViewApp.js` show it instead.
 - Tests: `__tests__/Frontend/WeeklySummaryPageTest.php`,
   `src/Frontend/__tests__/weekly-summary.test.js`,
+  `src/Admin/event-notifications-whatsapp/__tests__/WhatsAppFeeds.test.jsx`,
   `src/Admin/sources/__tests__/SourcesList.test.jsx`,
-  `src/Admin/source-view/__tests__/SourceViewApp.test.jsx` and
+  `src/Admin/source-view/__tests__/SourceViewApp.test.jsx`,
+  `src/API/__tests__/WhatsAppReminders.api.spec.js` and
   `e2e/fair-events-experimental-weekly-summary.spec.js` at the repository
   root.

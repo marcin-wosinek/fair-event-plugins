@@ -6,6 +6,7 @@ import {
 	payloadFromDraft,
 	runTone,
 	sameUrl,
+	summaryProblem,
 	templatesForFeed,
 	updateDraft,
 } from '../model.js';
@@ -183,6 +184,13 @@ describe( 'feedStatus', () => {
 			],
 			[
 				feed( {
+					summary: { available: false, reason: 'page_not_public' },
+				} ),
+				true,
+				'page is not public',
+			],
+			[
+				feed( {
 					reminder: reminder( {
 						destination_status: 'needs_confirmation',
 					} ),
@@ -228,5 +236,23 @@ describe( 'runTone', () => {
 		expect(
 			runTone( { state: 'accepted', delivery: { outcome: 'failed' } } )
 		).toBe( 'error' );
+	} );
+} );
+
+describe( 'summaryProblem', () => {
+	it( 'is null while the summary opens', () => {
+		expect(
+			summaryProblem(
+				feed( { summary: { available: true, reason: null } } )
+			)
+		).toBeNull();
+	} );
+
+	it( 'names each reason the summary is unavailable', () => {
+		const text = ( reason ) =>
+			summaryProblem( feed( { summary: { available: false, reason } } ) );
+		expect( text( 'feed_disabled' ) ).toContain( 'disabled' );
+		expect( text( 'no_page' ) ).toContain( 'has no page' );
+		expect( text( 'page_not_public' ) ).toContain( 'no longer public' );
 	} );
 } );

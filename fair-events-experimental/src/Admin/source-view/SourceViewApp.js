@@ -264,7 +264,11 @@ export default function SourceViewApp() {
 				onEdit={ () => setIsEditOpen( true ) }
 			/>
 
-			<WeeklySummarySection source={ source } />
+			{ /* A Fair Events that shows each feed's weekly summary in Event
+			notifications (#2579) takes this section's place. */ }
+			{ ! window.fairEventsSourceViewData?.summaryInNotifications && (
+				<WeeklySummarySection source={ source } />
+			) }
 
 			<IntegrationsSection
 				source={ source }

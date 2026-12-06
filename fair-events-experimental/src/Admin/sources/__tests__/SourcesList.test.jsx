@@ -474,6 +474,24 @@ describe( 'SourcesList', () => {
 			).not.toBeInTheDocument();
 		} );
 
+		it( 'leaves the column to Event notifications when Fair Events shows the summaries there', async () => {
+			window.fairEventsSourcesData = { summaryInNotifications: true };
+			try {
+				render( <SourcesList /> );
+				await screen.findByRole( 'link', { name: 'Club nights' } );
+				expect(
+					screen.queryByRole( 'columnheader', { name: 'WhatsApp' } )
+				).not.toBeInTheDocument();
+				expect(
+					screen.queryByRole( 'link', {
+						name: 'Open WhatsApp summary',
+					} )
+				).not.toBeInTheDocument();
+			} finally {
+				delete window.fairEventsSourcesData;
+			}
+		} );
+
 		it( 'asks to enable a disabled feed instead of linking it', async () => {
 			render( <SourcesList /> );
 			await screen.findByRole( 'link', { name: 'Workshops' } );

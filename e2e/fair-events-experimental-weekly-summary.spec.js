@@ -481,50 +481,79 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 		await expect( page.getByText( 'Week 20, 2036' ) ).toBeVisible();
 	} );
 
-	test( 'opens each feed’s WhatsApp summary from the Event Feeds list', async ( {
+	test( 'opens each feed’s WhatsApp summary from Event notifications', async ( {
 		page,
 	} ) => {
 		await loginAsAdmin( page );
-		await page.goto( '/wp-admin/admin.php?page=fair-events-sources' );
-		const row = ( feed ) =>
-			page.getByRole( 'row' ).filter( {
-				has: page.getByRole( 'link', {
-					name: `Weekly feed ${ feed }`,
-					exact: true,
-				} ),
-			} );
-		const summaryLink = { name: 'Open WhatsApp summary' };
 
+		// Event Feeds leaves the summary to Event notifications (#2579).
+		await page.goto( '/wp-admin/admin.php?page=fair-events-sources' );
+		await expect(
+			page.getByRole( 'link', {
+				name: `Weekly feed ${ fixtures.barcelona.feed }`,
+				exact: true,
+			} )
+		).toBeVisible();
 		await expect(
 			page.getByRole( 'columnheader', { name: 'WhatsApp' } )
-		).toBeVisible();
-		await expect(
-			row( fixtures.pageless ).getByText(
-				'Choose a page to enable the WhatsApp summary.'
-			)
-		).toBeVisible();
-		await expect(
-			row( fixtures.disabled ).getByText(
-				'Enable this feed to use its WhatsApp summary.'
-			)
-		).toBeVisible();
-		await expect(
-			row( fixtures.disabled ).getByRole( 'link', summaryLink )
 		).toHaveCount( 0 );
+
+		const NOTIFICATIONS =
+			'/wp-admin/admin.php?page=fair-events-event-notifications';
+		const summaryLink = { name: /Open WhatsApp summary/ };
+		const openFeed = async ( feed ) => {
+			await page.goto( NOTIFICATIONS );
+			// The view changes in place, without loading another page.
+			await page
+				.getByRole( 'table', { name: 'WhatsApp feeds' } )
+				.getByRole( 'link', {
+					name: `Weekly feed ${ feed }`,
+					exact: true,
+				} )
+				.click();
+			await expect(
+				page.getByRole( 'heading', {
+					name: `WhatsApp — Weekly feed ${ feed }`,
+				} )
+			).toBeVisible();
+		};
 
 		const hrefs = {};
 		for ( const community of COMMUNITIES ) {
 			const { feed } = fixtures[ community ];
-			hrefs[ community ] = await row( feed )
+			await openFeed( feed );
+			hrefs[ community ] = await page
 				.getByRole( 'link', summaryLink )
 				.getAttribute( 'href' );
 			expect( new URL( hrefs[ community ] ).pathname ).toBe(
 				`/fair-events-weekly-summary/${ feed }/`
 			);
+			await expect(
+				page.getByRole( 'button', { name: /Copy link/ } )
+			).toBeVisible();
 		}
 
-		// Clicking an in-page link stalls headless rendering on the next
-		// page, so follow the link's href.
+		for ( const [ feed, reason ] of [
+			[ fixtures.disabled, 'The event feed is disabled' ],
+			[ fixtures.pageless, 'The event feed has no page' ],
+			[ fixtures.privateFeed, 'page is no longer public' ],
+			[ fixtures.protectedFeed, 'page is no longer public' ],
+		] ) {
+			await openFeed( feed );
+			await expect( page.getByRole( 'link', summaryLink ) ).toHaveCount(
+				0
+			);
+			await expect(
+				page.getByRole( 'button', { name: 'Open WhatsApp summary' } )
+			).toHaveAccessibleDescription( new RegExp( reason ) );
+			await expect(
+				page.getByRole( 'link', {
+					name: 'Open the feed in Event Feeds',
+				} )
+			).toHaveAttribute( 'href', /page=fair-events-source-view/ );
+		}
+
+		// The summary itself opens as before.
 		const { slug, feed } = fixtures.barcelona;
 		await page.goto( hrefs.barcelona );
 		await expect( page.locator( '.fair-weekly-summary__feed' ) ).toHaveText(

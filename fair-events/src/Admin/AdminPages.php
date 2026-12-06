@@ -19,6 +19,16 @@ defined( 'WPINC' ) || die;
  */
 class AdminPages {
 	/**
+	 * Version of the Event notifications extension points: the
+	 * `fair_events_event_notifications_enqueue_assets` action and the
+	 * `fairEvents.eventNotifications.whatsapp` script filter. Companion
+	 * plugins check that it is defined before moving their screens there.
+	 *
+	 * @var int
+	 */
+	const NOTIFICATIONS_EXTENSIONS = 1;
+
+	/**
 	 * Map of page slug => admin page hook name, captured at registration.
 	 *
 	 * WordPress derives admin page hook names from the parent slug, so the
@@ -772,12 +782,19 @@ class AdminPages {
 					// Event sources are created on a Fair Events Experimental
 					// page; null while it is not there.
 					'sourcesUrl'           => menu_page_url( 'fair-events-sources', false ) ? admin_url( 'admin.php?page=fair-events-sources' ) : null,
-					// WhatsApp sharing reminders are managed on a Fair Events
-					// Experimental page, registered only while its WhatsApp
-					// feature is on; null otherwise, which hides the entry.
+					// An older Fair Events Experimental manages WhatsApp
+					// sharing reminders on its own page, registered only
+					// while its WhatsApp feature is on. A current one adds
+					// its WhatsApp feeds through the action below instead,
+					// which hides this entry.
 					'whatsappRemindersUrl' => menu_page_url( 'fair-events-whatsapp-reminders', false ) ? admin_url( 'admin.php?page=fair-events-whatsapp-reminders' ) : null,
 				)
 			);
+
+			// Companion plugins add sections to the page here; their
+			// scripts depend on this one, so their filters are added
+			// before it mounts.
+			do_action( 'fair_events_event_notifications_enqueue_assets', $hook );
 
 			wp_set_script_translations(
 				'fair-events-event-notifications',

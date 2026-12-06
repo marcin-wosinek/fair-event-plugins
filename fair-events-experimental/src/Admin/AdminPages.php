@@ -171,9 +171,29 @@ class AdminPages {
 				'fair-events-whatsapp',
 				array( $this, 'render_whatsapp_page' )
 			);
+		}
 
-			// Sharing reminders (#2136): opened from Event notifications,
-			// which shows its entry only while this page is registered.
+		// Sharing reminders (#2136). A Fair Events that shows the feeds in
+		// Event notifications (#2579) gets former bookmarks of this page
+		// sent there; an older one opens this page from its entry, which it
+		// shows only while the page is registered.
+		if ( \FairEventsExperimental\Core\Plugin::notifications_host_available() ) {
+			$this->page_hooks['fair-events-whatsapp-reminders'] = add_submenu_page(
+				'',
+				__( 'WhatsApp sharing reminders', 'fair-events-experimental' ),
+				__( 'WhatsApp sharing reminders', 'fair-events-experimental' ),
+				'manage_options',
+				'fair-events-whatsapp-reminders',
+				'__return_null'
+			);
+			add_action(
+				'load-' . $this->page_hooks['fair-events-whatsapp-reminders'],
+				static function () {
+					wp_safe_redirect( admin_url( 'admin.php?page=fair-events-event-notifications' ), 302 );
+					exit;
+				}
+			);
+		} elseif ( \FairEventsExperimental\Core\Features::is_enabled( 'whatsapp' ) ) {
 			$this->page_hooks['fair-events-whatsapp-reminders'] = add_submenu_page(
 				'',
 				__( 'WhatsApp sharing reminders', 'fair-events-experimental' ),
@@ -420,8 +440,10 @@ class AdminPages {
 					'fair-events-sources',
 					'fairEventsSourcesData',
 					array(
-						'icalUrlTemplate' => rest_url( 'fair-events/v1/sources/{slug}/ical' ),
-						'jsonUrlTemplate' => rest_url( 'fair-events/v1/sources/{slug}/json' ),
+						'icalUrlTemplate'        => rest_url( 'fair-events/v1/sources/{slug}/ical' ),
+						'jsonUrlTemplate'        => rest_url( 'fair-events/v1/sources/{slug}/json' ),
+						// Event notifications shows each feed's weekly summary (#2579).
+						'summaryInNotifications' => \FairEventsExperimental\Core\Plugin::notifications_host_available(),
 					)
 				);
 				wp_set_script_translations( 'fair-events-sources', 'fair-events-experimental', \FairEventsExperimental\Core\Features::script_translations_path() );
@@ -440,13 +462,15 @@ class AdminPages {
 					'fair-events-source-view',
 					'fairEventsSourceViewData',
 					array(
-						'sourceId'        => $source_id,
-						'startOfWeek'     => (int) get_option( 'start_of_week', 1 ),
+						'sourceId'               => $source_id,
+						'startOfWeek'            => (int) get_option( 'start_of_week', 1 ),
 						// The user's admin language for month/weekday names (#2523).
-						'locale'          => determine_locale(),
-						'sourcesListUrl'  => admin_url( 'admin.php?page=fair-events-sources' ),
-						'icalUrlTemplate' => rest_url( 'fair-events/v1/sources/{slug}/ical' ),
-						'jsonUrlTemplate' => rest_url( 'fair-events/v1/sources/{slug}/json' ),
+						'locale'                 => determine_locale(),
+						'sourcesListUrl'         => admin_url( 'admin.php?page=fair-events-sources' ),
+						'icalUrlTemplate'        => rest_url( 'fair-events/v1/sources/{slug}/ical' ),
+						'jsonUrlTemplate'        => rest_url( 'fair-events/v1/sources/{slug}/json' ),
+						// Event notifications shows each feed's weekly summary (#2579).
+						'summaryInNotifications' => \FairEventsExperimental\Core\Plugin::notifications_host_available(),
 					)
 				);
 				wp_set_script_translations( 'fair-events-source-view', 'fair-events-experimental', \FairEventsExperimental\Core\Features::script_translations_path() );

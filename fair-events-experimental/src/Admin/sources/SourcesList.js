@@ -231,6 +231,10 @@ const SourcesList = () => {
 		setEditingSource( null );
 	};
 
+	// A Fair Events that shows each feed's weekly summary in Event
+	// notifications (#2579) takes the column's place.
+	const showSummary = ! window.fairEventsSourcesData?.summaryInNotifications;
+
 	const getWhatsAppSummary = ( source ) => {
 		if ( ! source.weekly_summary_url ) {
 			return __(
@@ -287,9 +291,11 @@ const SourcesList = () => {
 						inputCount
 					) }
 				</AdminTableCell>
-				<AdminTableCell label={ columns.whatsapp }>
-					{ getWhatsAppSummary( source ) }
-				</AdminTableCell>
+				{ showSummary && (
+					<AdminTableCell label={ columns.whatsapp }>
+						{ getWhatsAppSummary( source ) }
+					</AdminTableCell>
+				) }
 				<AdminTableCell label={ columns.status } variant="status">
 					{ source.enabled ? (
 						<StatusLabel tone="success">
@@ -420,9 +426,11 @@ const SourcesList = () => {
 									<AdminTableHeaderCell>
 										{ columns.inputs }
 									</AdminTableHeaderCell>
-									<AdminTableHeaderCell>
-										{ columns.whatsapp }
-									</AdminTableHeaderCell>
+									{ showSummary && (
+										<AdminTableHeaderCell>
+											{ columns.whatsapp }
+										</AdminTableHeaderCell>
+									) }
 									<AdminTableHeaderCell variant="status">
 										{ columns.status }
 									</AdminTableHeaderCell>

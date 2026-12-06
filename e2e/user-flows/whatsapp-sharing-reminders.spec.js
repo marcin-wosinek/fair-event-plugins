@@ -1,12 +1,14 @@
 /**
- * E2E: per-feed WhatsApp sharing reminders (#2136).
+ * E2E: per-feed WhatsApp sharing reminders (#2136), edited in Event
+ * notifications (#2579).
  *
- * From Event notifications, an administrator opens WhatsApp sharing
- * reminders, designates a collaborator for an event feed with their
- * consent, chooses the approved template whose button opens the feed's
- * weekly summary, saves, reloads, changes the number (which asks for
- * consent again) and removes the collaborator after a confirmation. The
- * same form is also driven at a phone-sized viewport.
+ * In Event notifications, an administrator opens an event feed from the
+ * WhatsApp section, finds its weekly summary link at the top, designates a
+ * collaborator with their consent, chooses the approved template whose
+ * button opens the feed's weekly summary, saves, reloads, changes the
+ * number (which asks for consent again) and removes the collaborator after
+ * a confirmation. The former reminders page sends its bookmarks to Event
+ * notifications. The same form is also driven at a phone-sized viewport.
  *
  * The WhatsApp connection is stored as validated through WP-CLI;
  * lib/whatsapp-http-double.php answers the template list, with the feed's
@@ -64,24 +66,23 @@ function sendCount() {
 	return log.filter((entry) => 'POST' === entry.method).length;
 }
 
+/** The feed's row in Event notifications' WhatsApp section. */
+function feedRow(page) {
+	return page
+		.getByRole('table', { name: 'WhatsApp feeds' })
+		.getByRole('row', { name: new RegExp(feed.name) });
+}
+
 async function openReminders(page) {
 	await page.goto(NOTIFICATIONS_URL);
-	const entry = page.getByRole('link', {
-		name: 'Manage WhatsApp sharing reminders',
-	});
-	await expect(entry).toBeVisible();
-	await page.goto(await entry.getAttribute('href'));
-	await expect(
-		page.getByRole('heading', { name: 'WhatsApp sharing reminders' })
-	).toBeVisible();
+	await expect(feedRow(page)).toBeVisible();
 }
 
 async function openEditor(page) {
-	await page
-		.getByRole('button', {
-			name: `Edit the reminder for ${feed.name}`,
-		})
+	await feedRow(page)
+		.getByRole('link', { name: `Open the WhatsApp feed “${feed.name}”` })
 		.click();
+	await expect(page).toHaveURL(new RegExp(`whatsapp=${feed.sourceId}`));
 	await expect(
 		page.getByRole('heading', { name: `Reminder for ${feed.name}` })
 	).toBeVisible();
@@ -123,10 +124,19 @@ test.describe('WhatsApp sharing reminders', () => {
 	}) => {
 		await loginAsAdmin(page);
 		await openReminders(page);
-		const row = page.getByRole('row', { name: new RegExp(feed.name) });
+		const row = feedRow(page);
 		await expect(row.getByText('Not set up')).toBeVisible();
+		await expect(row.getByText('Available')).toBeVisible();
 
 		await openEditor(page);
+		// The feed's own summary comes first, ready to open or copy.
+		await expect(
+			page.getByRole('link', { name: /Open WhatsApp summary/ })
+		).toHaveAttribute('href', feed.summaryUrl);
+		await expect(
+			page.getByRole('button', { name: /Copy link/ })
+		).toBeVisible();
+
 		await page.getByLabel('Send the weekly reminder').check();
 		await page.getByLabel('Someone else').check();
 		await page.getByLabel('Name', { exact: true }).fill('Ana Demo');
@@ -149,11 +159,11 @@ test.describe('WhatsApp sharing reminders', () => {
 			})
 		).toBeVisible();
 
-		// The saved reminder survives a reload.
+		// The saved reminder survives a reload of the feed's own URL.
 		await page.reload();
-		await expect(row.getByText('On', { exact: true })).toBeVisible();
-		await expect(row.getByText('Ana Demo')).toBeVisible();
-		await openEditor(page);
+		await expect(
+			page.getByRole('heading', { name: `Reminder for ${feed.name}` })
+		).toBeVisible();
 		await expect(page.getByLabel('WhatsApp number')).toHaveValue(
 			'+34600000501'
 		);
@@ -161,6 +171,7 @@ test.describe('WhatsApp sharing reminders', () => {
 			'browser_summary|es_ES'
 		);
 		await expect(page.getByLabel('Send on')).toHaveValue('3');
+		await expect(page.getByLabel('Send at')).toHaveValue('09:30');
 
 		// Another number needs consent again.
 		await page.getByLabel('WhatsApp number').fill('+34 600 000 502');
@@ -186,12 +197,30 @@ test.describe('WhatsApp sharing reminders', () => {
 			.getByRole('button', { name: 'Remove collaborator' })
 			.click();
 		await expect(dialog).toBeHidden();
-		await expect(row.getByText('Nobody yet')).toBeVisible();
 		await expect(
-			row.getByText('No collaborator is designated.')
+			page.locator('.components-notice__content', {
+				hasText:
+					'This reminder is on but is not sent: No collaborator is designated.',
+			})
 		).toBeVisible();
 
+		// The list shows the saved state.
+		await page.getByRole('link', { name: '← All notifications' }).click();
+		await expect(row.getByText('On, not sending')).toBeVisible();
+		await expect(row.getByText('No collaborator is designated.')).toBeVisible();
+
 		expect(sendCount()).toBe(0);
+	});
+
+	test('the former reminders page opens Event notifications', async ({
+		page,
+	}) => {
+		await loginAsAdmin(page);
+		await page.goto(
+			'/wp-admin/admin.php?page=fair-events-whatsapp-reminders'
+		);
+		await expect(page).toHaveURL(/page=fair-events-event-notifications/);
+		await expect(feedRow(page)).toBeVisible();
 	});
 
 	test('the form works on a phone-sized screen', async ({ page }) => {

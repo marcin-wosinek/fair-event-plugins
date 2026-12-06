@@ -30,6 +30,9 @@ function positive( value ) {
  * - `configuration`: one notification by `configuration`, on its `tab`
  *   (`editor` or `history`).
  * - `history`: the history of every notification.
+ * - `whatsapp`: one event feed's WhatsApp summary and sharing reminder, by
+ *   the feed's ID in `whatsappFeed`, when a companion plugin adds them.
+ * - `whatsapp-history`: the history of every WhatsApp sharing reminder.
  *
  * Both history views keep their `filters` and `historyPage`, and open
  * an execution's details with `execution` and `deliveriesPage`.
@@ -40,9 +43,14 @@ function positive( value ) {
 export function parseLocation( search ) {
 	const params = new URLSearchParams( search );
 	const configuration = params.get( 'configuration' ) || '';
+	const whatsappFeed = Number.parseInt( params.get( 'whatsapp' ), 10 ) || 0;
 	let view = params.get( 'view' );
-	if ( 'history' !== view ) {
-		view = configuration ? 'configuration' : 'list';
+	if ( 'history' !== view && 'whatsapp-history' !== view ) {
+		if ( configuration ) {
+			view = 'configuration';
+		} else {
+			view = whatsappFeed > 0 ? 'whatsapp' : 'list';
+		}
 	}
 	const filters = {};
 	FILTERS.forEach( ( filter ) => {
@@ -55,6 +63,7 @@ export function parseLocation( search ) {
 	return {
 		view,
 		configuration: 'configuration' === view ? configuration : '',
+		whatsappFeed: 'whatsapp' === view ? whatsappFeed : 0,
 		tab: 'history' === params.get( 'tab' ) ? 'history' : 'editor',
 		execution: Number.parseInt( params.get( 'execution' ), 10 ) || 0,
 		search: params.get( 's' ) || '',
@@ -84,8 +93,10 @@ export function locationUrl( state ) {
 		}
 	};
 
-	if ( 'history' === state.view ) {
-		params.set( 'view', 'history' );
+	if ( 'history' === state.view || 'whatsapp-history' === state.view ) {
+		params.set( 'view', state.view );
+	} else if ( 'whatsapp' === state.view ) {
+		params.set( 'whatsapp', String( state.whatsappFeed ) );
 	} else if ( 'configuration' === state.view ) {
 		params.set( 'configuration', state.configuration );
 		set( 'tab', state.tab, 'editor' );

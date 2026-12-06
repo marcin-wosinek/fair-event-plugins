@@ -451,6 +451,22 @@ describe( 'weekly summary (#2045, #2083)', () => {
 		expectNoCopyControls();
 	} );
 
+	it( 'leaves the summary to Event notifications when Fair Events shows it there', async () => {
+		withSource( { weekly_summary_url: LINK, page_id: 7 } );
+		window.fairEventsSourceViewData.summaryInNotifications = true;
+		try {
+			await renderApp();
+			expect(
+				screen.queryByRole( 'heading', { name: 'Weekly summary' } )
+			).not.toBeInTheDocument();
+			expect(
+				screen.queryByRole( 'link', { name: /Open weekly summary/ } )
+			).not.toBeInTheDocument();
+		} finally {
+			delete window.fairEventsSourceViewData.summaryInNotifications;
+		}
+	} );
+
 	it( 'explains why a disabled feed cannot open its summary', async () => {
 		withSource( { weekly_summary_url: LINK, page_id: 7, enabled: false } );
 		await renderApp();

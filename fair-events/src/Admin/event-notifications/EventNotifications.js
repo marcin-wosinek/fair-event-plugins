@@ -26,6 +26,11 @@ import WhatsAppRemindersEntry from './WhatsAppRemindersEntry.js';
 import { DraftsContext, useDraftStore } from './drafts.js';
 import { linkTo, useLocationState } from './navigation.js';
 import {
+	WhatsAppView,
+	useWhatsAppExtension,
+	whatsappContext,
+} from './whatsapp.js';
+import {
 	PATH,
 	TYPE_LABELS,
 	errorMessage,
@@ -91,7 +96,7 @@ export function mergeRead( current, read, requested, saved, deleted = {} ) {
  *
  * @param {Object}      props
  * @param {string|null} props.sourcesUrl           Event Sources admin page, when it exists.
- * @param {string|null} props.whatsappRemindersUrl WhatsApp sharing reminders page, when it exists.
+ * @param {string|null} props.whatsappRemindersUrl Page of an older Fair Events Experimental's WhatsApp sharing reminders, when it exists. A current one adds its WhatsApp feeds to this page instead.
  * @return {JSX.Element} The page.
  */
 export default function EventNotifications( {
@@ -108,6 +113,8 @@ export default function EventNotifications( {
 	// The last deletion's report, shown above the list.
 	const [ deleted, setDeleted ] = useState( null );
 	useUnsavedWarning( dirty.length > 0 );
+	const whatsapp = useWhatsAppExtension();
+	const whatsappLinks = whatsappContext( { store, dirty, navigate } );
 
 	// Orders reads against saves. `issued` numbers every read and save as it
 	// happens, `applied` is the newest read shown, `saved` the number of
@@ -320,8 +327,19 @@ export default function EventNotifications( {
 		</Notice>
 	);
 
+	const whatsappView = 'whatsapp' === view || 'whatsapp-history' === view;
 	let content = null;
-	if ( data && 'configuration' === view ) {
+	if ( whatsappView ) {
+		// Fair Events Experimental reads its own data.
+		content = (
+			<WhatsAppView
+				extension={ whatsapp }
+				location={ location }
+				navigate={ navigate }
+				context={ whatsappLinks }
+			/>
+		);
+	} else if ( data && 'configuration' === view ) {
 		content = (
 			<>
 				{ noFeed }
@@ -392,7 +410,8 @@ export default function EventNotifications( {
 					onAdd={ goToAdd }
 				/>
 				<AddNotification types={ data.types } onAdded={ onAdded } />
-				{ whatsappRemindersUrl && (
+				{ whatsapp && <whatsapp.List context={ whatsappLinks } /> }
+				{ ! whatsapp && whatsappRemindersUrl && (
 					<WhatsAppRemindersEntry url={ whatsappRemindersUrl } />
 				) }
 				<SaleAlertsSection />
@@ -442,7 +461,7 @@ export default function EventNotifications( {
 							: loadError }
 					</TableMessage>
 				) }
-				{ ! data && ! loadError && (
+				{ ! data && ! loadError && ! whatsappView && (
 					<TableMessage status="loading">
 						{ __( 'Loading notifications…', 'fair-events' ) }
 					</TableMessage>

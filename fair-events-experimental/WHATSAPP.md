@@ -319,9 +319,30 @@ messages, and nothing subscribes to the hook yet.
 
 ## Sharing reminders
 
-Built in #2136. Fair Events → Event notifications shows a **WhatsApp sharing
-reminders** entry while this plugin is active and the WhatsApp bundle is on;
-it opens the hidden page `admin.php?page=fair-events-whatsapp-reminders`.
+Built in #2136; edited in Event notifications since #2579. Fair Events →
+Event notifications lists every event feed in its **WhatsApp** section.
+Opening a feed (`admin.php?page=fair-events-event-notifications&whatsapp={feed
+ID}`) shows, at the top, **Open WhatsApp summary** and **Copy link** for the
+feed's weekly summary, or why it is unavailable (feed disabled, no page, page
+no longer public) with a link to the feed in Event Feeds. Below are the
+feed's reminder editor and that reminder's history; **WhatsApp reminder
+history** (`&view=whatsapp-history`) lists every feed's runs. Unsaved edits
+are kept per feed while other views are open, and leaving the page with them
+is warned about.
+
+To share a feed's summary by hand, open the feed and copy its link: that
+needs neither the WhatsApp connection nor a reminder, and works with the
+WhatsApp bundle off. A missing connection or a paused reminder only stops
+the weekly message to the collaborator.
+
+The section is added through Fair Events' `fairEvents.eventNotifications.whatsapp`
+script filter, from the `event-notifications-whatsapp` bundle enqueued on
+`fair_events_event_notifications_enqueue_assets`. With a Fair Events that
+has neither (no `AdminPages::NOTIFICATIONS_EXTENSIONS`), Event notifications
+shows a **WhatsApp sharing reminders** entry instead, which opens the
+legacy page `admin.php?page=fair-events-whatsapp-reminders` while the
+WhatsApp bundle is on, and Event Feeds keeps its summary links. With a
+current Fair Events, that legacy URL redirects to Event notifications.
 
 - **One reminder per event feed**, keyed by the feed's ID, in its own
   option (`fair_events_experimental_whatsapp_reminder_{id}`, never
@@ -361,11 +382,16 @@ it opens the hidden page `admin.php?page=fair-events-whatsapp-reminders`.
   offered, send not recorded) runs make no request to send. Sent runs link
   to their delivery row, so the history shows acceptance, uncertainty and
   webhook-confirmed delivery or read separately.
-- **REST** (administrators only): `GET /whatsapp/reminders` (feeds,
+- **REST** (administrators only): `GET /whatsapp/reminders` (feeds with
+  their summary link and its availability, `summary: {available, reason}`,
   reminders, team members, connection state, history), `PUT` and `DELETE
-  /whatsapp/reminders/{feed ID}`. Turning the bundle off removes the page,
-  the entry and the routes and unschedules the runs; the reminders and
-  their history stay.
+  /whatsapp/reminders/{feed ID}`. The availability uses the public page's
+  rules (`WeeklySummary::unavailable_reason()`); `summary_url` stays the
+  canonical link templates are checked against, whether or not it opens.
+  Turning the bundle off removes the `PUT` and `DELETE` routes and the
+  reminder editor and unschedules the runs: `GET` then lists only each
+  feed's identity and summary (`whatsapp_enabled: false`), so the summary
+  can still be opened and copied. The reminders and their history stay.
 
 ## Sources
 

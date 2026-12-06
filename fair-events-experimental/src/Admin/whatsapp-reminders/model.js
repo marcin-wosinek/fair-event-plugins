@@ -269,6 +269,35 @@ export function feedStatus( feed, ready ) {
 }
 
 /**
+ * Why a feed's weekly summary link does not open a summary now, or null
+ * when it does. The link stays the same; it works again once the cause is
+ * fixed in Event Feeds.
+ *
+ * @param {Object} feed Feed from the API, with `summary`.
+ * @return {string|null} Explanation, or null.
+ */
+export function summaryProblem( feed ) {
+	switch ( feed.summary?.reason ) {
+		case 'feed_disabled':
+			return __(
+				'The event feed is disabled, so its weekly summary link shows an “unavailable” page. Enable the feed in Event Feeds.',
+				'fair-events-experimental'
+			);
+		case 'no_page':
+			return __(
+				'The event feed has no page. The page gives the summary its title and link: choose a published, public page for the feed in Event Feeds.',
+				'fair-events-experimental'
+			);
+		case 'page_not_public':
+			return __(
+				'The event feed’s page is no longer public: it was deleted, unpublished, made private or protected with a password. Publish it, or choose another public page for the feed in Event Feeds.',
+				'fair-events-experimental'
+			);
+	}
+	return null;
+}
+
+/**
  * What keeps a saved, enabled reminder from sending.
  *
  * @param {Object}  feed  Feed from the API.
@@ -283,6 +312,12 @@ export function reminderProblem( feed, ready ) {
 	if ( ! feed.has_page ) {
 		return __(
 			'The event feed has no page, so its weekly summary is unavailable.',
+			'fair-events-experimental'
+		);
+	}
+	if ( feed.summary && ! feed.summary.available ) {
+		return __(
+			'The event feed’s page is not public, so its weekly summary is unavailable.',
 			'fair-events-experimental'
 		);
 	}
