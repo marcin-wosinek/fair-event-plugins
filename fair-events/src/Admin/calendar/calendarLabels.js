@@ -27,6 +27,12 @@ export function getCalendarLabels() {
 				_n( '+%d more', '+%d more', count, 'fair-events' ),
 				count
 			),
+		addEventOn: ( date ) =>
+			sprintf(
+				/* translators: %s: full date, e.g. "Wednesday, January 13, 2027" */
+				__( 'Add event on %s', 'fair-events' ),
+				date
+			),
 		showMore: ( count, date ) =>
 			sprintf(
 				/* translators: 1: number of hidden events, 2: full date, e.g. "Wednesday, January 13, 2027" */

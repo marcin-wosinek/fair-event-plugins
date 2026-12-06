@@ -13,17 +13,30 @@ import {
 	fireEvent,
 	act,
 	within,
+	cleanup,
 } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import CalendarApp, { EVENTS_PER_PAGE } from '../CalendarApp.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
-jest.mock( '../components/QuickEventModal.js', () => ( { onSuccess } ) => (
-	<button onClick={ () => onSuccess( { id: 7, title: 'Created' } ) }>
-		Finish quick event
-	</button>
-) );
+jest.mock(
+	'../components/QuickEventModal.js',
+	() =>
+		( { date, onClose, onSuccess } ) => (
+			<div role="dialog" aria-label="Quick Add Event">
+				<span data-testid="quick-add-date">
+					{ `${ date.getFullYear() }-${ date.getMonth() + 1 }-${ date.getDate() }` }
+				</span>
+				<button
+					onClick={ () => onSuccess( { id: 7, title: 'Created' } ) }
+				>
+					Finish quick event
+				</button>
+				<button onClick={ onClose }>Cancel quick event</button>
+			</div>
+		)
+);
 
 const BASE_PATH = '/wp-admin/admin.php';
 
@@ -55,11 +68,33 @@ function eventsPathParams( path ) {
 	return new URLSearchParams( path.split( '?' )[ 1 ] );
 }
 
-function eventsCalls() {
+function allEventsCalls() {
 	return apiFetch.mock.calls
 		.map( ( [ options ] ) => options.path )
 		.filter( ( path ) => path.startsWith( '/fair-events/v1/events?' ) )
 		.map( eventsPathParams );
+}
+
+// The grid's request covers at most six weeks; the lookahead covers three
+// calendar months (#2654).
+function spanDays( params ) {
+	return (
+		( new Date( params.get( 'end_date' ) ) -
+			new Date( params.get( 'start_date' ) ) ) /
+		86400000
+	);
+}
+
+function isLookahead( params ) {
+	return spanDays( params ) > 45;
+}
+
+function eventsCalls() {
+	return allEventsCalls().filter( ( params ) => ! isLookahead( params ) );
+}
+
+function lookaheadCalls() {
+	return allEventsCalls().filter( isLookahead );
 }
 
 function setUrl( search ) {
@@ -292,9 +327,9 @@ it( 'keeps the selection when categories fail to load', async () => {
 	expect( urlParams().get( 'category' ) ).toBe( '3' );
 	expect( categorySelect() ).toHaveValue( '3' );
 	expect(
-		screen.queryByText( 'No events match this category.' )
+		document.querySelector( '.fair-events-calendar-schedule-message' )
 	).not.toBeInTheDocument();
-	expect( eventsCalls() ).toHaveLength( 0 );
+	expect( allEventsCalls() ).toHaveLength( 0 );
 } );
 
 it( 'shows a message and keeps the dated grid when a category has no matches', async () => {
@@ -302,7 +337,9 @@ it( 'shows a message and keeps the dated grid when a category has no matches', a
 	await renderApp();
 
 	expect(
-		await screen.findByText( 'No events match this category.' )
+		await screen.findByText(
+			/No events in "Música — Español" are scheduled/
+		)
 	).toBeInTheDocument();
 	const grid = document.querySelector( '.fair-events-calendar-grid' );
 	expect( grid ).toHaveClass( 'is-grid-forced' );
@@ -315,35 +352,45 @@ it( 'shows a message and keeps the dated grid when a category has no matches', a
 	).not.toBeInTheDocument();
 } );
 
-it( 'does not show the no-matches message while loading or after an error', async () => {
+it( 'does not show the empty message while loading or after an error', async () => {
 	setUrl( '?page=fair-events-calendar&month=2026-07&category=5' );
 	let rejectEvents;
-	eventsResponder = () =>
-		new Promise( ( _resolve, reject ) => {
-			rejectEvents = reject;
-		} );
+	eventsResponder = ( params ) =>
+		isLookahead( params )
+			? Promise.resolve( { events: [] } )
+			: new Promise( ( _resolve, reject ) => {
+					rejectEvents = reject;
+				} );
 	render( <CalendarApp /> );
 	await waitFor( () => expect( rejectEvents ).toBeDefined() );
-	expect(
-		screen.queryByText( 'No events match this category.' )
-	).not.toBeInTheDocument();
+	expect( screen.queryByText( /No events/ ) ).not.toBeInTheDocument();
 
 	await act( async () => rejectEvents( new Error( 'Server error' ) ) );
 
 	expect( await screen.findByText( 'Server error' ) ).toBeInTheDocument();
+	expect( screen.queryByText( /No events/ ) ).not.toBeInTheDocument();
 	expect(
-		screen.queryByText( 'No events match this category.' )
+		screen.queryByRole( 'button', { name: 'Show all categories' } )
 	).not.toBeInTheDocument();
 } );
 
-it( 'does not show the no-matches message for an empty unfiltered month', async () => {
+it( 'names the empty range of an empty unfiltered month and keeps its grid', async () => {
 	eventsBySlug[ '' ] = [];
 	await renderApp();
 	expect(
-		await screen.findByText( 'No events this month.' )
+		await screen.findByText(
+			'No events are scheduled from July 1 through October 31.'
+		)
 	).toBeInTheDocument();
 	expect(
-		screen.queryByText( 'No events match this category.' )
+		document.querySelector( '.fair-events-calendar-grid' )
+	).toHaveClass( 'is-grid-forced' );
+	// The agenda's own empty state is not shown alongside it.
+	expect(
+		document.querySelector( '.fair-events-calendar-empty' )
+	).not.toBeInTheDocument();
+	expect(
+		screen.queryByRole( 'button', { name: 'Show all categories' } )
 	).not.toBeInTheDocument();
 } );
 
@@ -421,10 +468,14 @@ it( 'keeps creation actions and management links on the shared calendar', async 
 		'/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=42'
 	);
 	expect( screen.getByText( '(untitled event)' ) ).toBeInTheDocument();
-	// The header's Add event button plus one per visible day.
+	// The heading's Add event button, a "+" on the two event days and the
+	// four adjacent-month days, and a date button on each empty July day.
 	expect(
 		screen.getAllByRole( 'button', { name: 'Add event' } )
-	).toHaveLength( 36 );
+	).toHaveLength( 7 );
+	expect(
+		screen.getAllByRole( 'button', { name: /^Add event on / } )
+	).toHaveLength( 29 );
 } );
 
 it( 'reveals the hidden events of a busy filtered date in a dialog (#2550)', async () => {
@@ -550,7 +601,7 @@ it( 'refreshes the filtered view after creating an event', async () => {
 
 	fireEvent.click(
 		within(
-			document.querySelector( '.fair-events-calendar-nav' )
+			document.querySelector( '.fair-events-calendar-page-header' )
 		).getByRole( 'button', { name: 'Add event' } )
 	);
 	fireEvent.click(
@@ -561,6 +612,9 @@ it( 'refreshes the filtered view after creating an event', async () => {
 		expect( eventsCalls().length ).toBe( callsBefore + 1 )
 	);
 	expect( eventsCalls().at( -1 ).get( 'categories' ) ).toBe( 'music' );
+	await waitFor( () =>
+		expect( lookaheadCalls().at( -1 ).get( 'categories' ) ).toBe( 'music' )
+	);
 	expect(
 		screen.getAllByText( /Event "Created" created\./ ).length
 	).toBeGreaterThan( 0 );
@@ -689,5 +743,438 @@ describe( 'past days on the mobile agenda (#2446)', () => {
 		await waitFor( () => expect( pastDisclosure() ).toBeInTheDocument() );
 		expect( pastDisclosure() ).not.toHaveAttribute( 'open' );
 		expect( pastDisclosure() ).toHaveTextContent( 'Past concert' );
+	} );
+} );
+
+describe( 'schedule lookahead (#2654)', () => {
+	// Events per slug for the lookahead request, keyed like eventsBySlug.
+	let lookaheadBySlug;
+
+	function dayEvent( title, date, extra = {} ) {
+		return {
+			uid: `standalone_${ title.length }_${ date }@example.com`,
+			title,
+			start: `${ date }T10:00:00`,
+			end: `${ date }T12:00:00`,
+			start_date: date,
+			end_date: date,
+			url: '',
+			...extra,
+		};
+	}
+
+	// Unmount and forget earlier requests before a second scenario.
+	function cleanupAndRender() {
+		cleanup();
+		apiFetch.mockClear();
+	}
+
+	function scheduleMessage() {
+		return document.querySelector(
+			'.fair-events-calendar-schedule-message'
+		);
+	}
+
+	beforeEach( () => {
+		// Fake only the clock, so December 2026 is not the current month.
+		jest.useFakeTimers( {
+			now: new Date( 2026, 10, 22, 12, 0 ),
+			doNotFake: [
+				'setTimeout',
+				'clearTimeout',
+				'setInterval',
+				'clearInterval',
+				'setImmediate',
+				'clearImmediate',
+				'queueMicrotask',
+				'nextTick',
+				'requestAnimationFrame',
+				'cancelAnimationFrame',
+			],
+		} );
+		setUrl( '?page=fair-events-calendar&month=2026-12' );
+		eventsBySlug = {
+			'': [
+				dayEvent( 'Yoga', '2026-12-05' ),
+				dayEvent( 'Ceramics', '2026-12-30' ),
+			],
+			music: [ dayEvent( 'Concert', '2026-12-12' ) ],
+			sports: [],
+			musica: [],
+			uncategorized: [],
+		};
+		lookaheadBySlug = {};
+		eventsResponder = ( params ) => {
+			const slug = params.get( 'categories' ) || '';
+			const source = isLookahead( params )
+				? lookaheadBySlug
+				: eventsBySlug;
+			return Promise.resolve( { events: source[ slug ] || [] } );
+		};
+	} );
+
+	it( 'checks January through March for December and names the gap', async () => {
+		await renderApp();
+
+		expect(
+			await screen.findByText(
+				'After December 30, no events are scheduled through March 31.'
+			)
+		).toBeInTheDocument();
+		const [ params ] = lookaheadCalls();
+		expect( params.get( 'start_date' ) ).toBe( '2027-01-01' );
+		expect( params.get( 'end_date' ) ).toBe( '2027-03-31' );
+		expect( params.get( 'context' ) ).toBe( 'edit' );
+		expect( params.get( 'categories' ) ).toBeNull();
+	} );
+
+	it( 'treats March 31 as scheduled and April 1 as outside the window', async () => {
+		lookaheadBySlug[ '' ] = [ dayEvent( 'Spring', '2027-03-31' ) ];
+		await renderApp();
+		await waitFor( () => expect( lookaheadCalls() ).toHaveLength( 1 ) );
+		// The month has events and March 31 is inside the window.
+		await waitFor( () =>
+			expect(
+				screen.queryByText( /Checking the next three months/ )
+			).not.toBeInTheDocument()
+		);
+		expect( scheduleMessage() ).not.toBeInTheDocument();
+
+		cleanupAndRender();
+		lookaheadBySlug[ '' ] = [ dayEvent( 'April', '2027-04-01' ) ];
+		await renderApp();
+		expect(
+			await screen.findByText(
+				'After December 30, no events are scheduled through March 31.'
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'ignores adjacent-month cells for the month but finds them ahead', async () => {
+		// 2027-01-02 is a trailing cell of the December grid.
+		eventsBySlug[ '' ] = [ dayEvent( 'Early January', '2027-01-02' ) ];
+		await renderApp();
+
+		const message = await screen.findByText(
+			'No events this month. The next event is on January 2.'
+		);
+		expect( message ).toBeInTheDocument();
+		expect(
+			screen.getByRole( 'button', { name: 'Go to January 2027' } )
+		).toBeInTheDocument();
+		expect(
+			document.querySelector( '.fair-events-calendar-grid' )
+		).toHaveClass( 'is-grid-forced' );
+	} );
+
+	it( 'uses the last occupied day of a spanning event and counts one continuing ahead', async () => {
+		eventsBySlug[ '' ] = [
+			dayEvent( 'Retreat', '2026-11-28', { end_date: '2026-12-02' } ),
+		];
+		await renderApp();
+		expect(
+			await screen.findByText(
+				'After December 2, no events are scheduled through March 31.'
+			)
+		).toBeInTheDocument();
+
+		cleanupAndRender();
+		eventsBySlug[ '' ] = [
+			dayEvent( 'Festival', '2026-12-28', { end_date: '2027-01-03' } ),
+		];
+		await renderApp();
+		await waitFor( () => expect( lookaheadCalls() ).toHaveLength( 1 ) );
+		await waitFor( () =>
+			expect(
+				screen.queryByText( /Checking the next three months/ )
+			).not.toBeInTheDocument()
+		);
+		expect( scheduleMessage() ).not.toBeInTheDocument();
+	} );
+
+	it( 'names the category and considers only matching events', async () => {
+		setUrl( '?page=fair-events-calendar&month=2026-12&category=3' );
+		// Another category's event in the window must not hide the gap.
+		lookaheadBySlug[ '' ] = [ dayEvent( 'Match', '2027-02-10' ) ];
+		await renderApp();
+
+		expect(
+			await screen.findByText(
+				'After December 12, no events in "Music" are scheduled through March 31.'
+			)
+		).toBeInTheDocument();
+		expect( lookaheadCalls().at( -1 ).get( 'categories' ) ).toBe( 'music' );
+		// The month has matching events, so the filter isn't offered back.
+		expect(
+			screen.queryByRole( 'button', { name: 'Show all categories' } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'jumps to the next matching month, keeping the category and history', async () => {
+		setUrl( '?page=fair-events-calendar&month=2026-12&category=4' );
+		lookaheadBySlug.sports = [ dayEvent( 'Cup final', '2027-03-14' ) ];
+		await renderApp();
+
+		expect(
+			await screen.findByText(
+				'No events in "Sports" this month. The next event in "Sports" is on March 14.'
+			)
+		).toBeInTheDocument();
+		const historyLength = window.history.length;
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Go to March 2027' } )
+		);
+
+		await waitFor( () =>
+			expect( urlParams().get( 'month' ) ).toBe( '2027-03' )
+		);
+		expect( urlParams().get( 'category' ) ).toBe( '4' );
+		expect( window.history.length ).toBe( historyLength + 1 );
+
+		goBackTo( '?page=fair-events-calendar&month=2026-12&category=4' );
+		expect(
+			await screen.findByRole( 'heading', { name: 'December 2026' } )
+		).toBeInTheDocument();
+	} );
+
+	it( 'offers Add event and Show all categories for a confirmed empty filtered range', async () => {
+		setUrl( '?page=fair-events-calendar&month=2026-12&category=4' );
+		await renderApp();
+
+		expect(
+			await screen.findByText(
+				'No events in "Sports" are scheduled from December 1 through March 31.'
+			)
+		).toBeInTheDocument();
+		const actions = within(
+			document.querySelector( '.fair-events-calendar-schedule-actions' )
+		);
+		fireEvent.click( actions.getByRole( 'button', { name: 'Add event' } ) );
+		expect( screen.getByTestId( 'quick-add-date' ) ).toBeInTheDocument();
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Cancel quick event' } )
+		);
+
+		fireEvent.click(
+			actions.getByRole( 'button', { name: 'Show all categories' } )
+		);
+		await waitFor( () =>
+			expect( urlParams().has( 'category' ) ).toBe( false )
+		);
+		expect( urlParams().get( 'month' ) ).toBe( '2026-12' );
+		expect( categorySelect() ).toHaveValue( '' );
+		expect( await screen.findByText( 'Ceramics' ) ).toBeInTheDocument();
+	} );
+
+	it( 'follows lookahead pages until a short page', async () => {
+		eventsBySlug[ '' ] = [];
+		const fullPage = Array.from( { length: EVENTS_PER_PAGE }, ( _, i ) =>
+			dayEvent( `Bulk ${ i }`, '2027-04-01' )
+		);
+		eventsResponder = ( params ) => {
+			if ( ! isLookahead( params ) ) {
+				return Promise.resolve( { events: [] } );
+			}
+			return Promise.resolve( {
+				events:
+					params.get( 'page' ) === '1'
+						? fullPage
+						: [ dayEvent( 'Late', '2027-02-20' ) ],
+			} );
+		};
+		await renderApp();
+
+		expect(
+			await screen.findByText(
+				'No events this month. The next event is on February 20.'
+			)
+		).toBeInTheDocument();
+		expect(
+			lookaheadCalls().map( ( params ) => params.get( 'page' ) )
+		).toEqual( [ '1', '2' ] );
+	} );
+
+	it( 'keeps the grid usable and makes no claim when the lookahead fails', async () => {
+		let failLookahead = true;
+		eventsResponder = ( params ) => {
+			if ( isLookahead( params ) ) {
+				return failLookahead
+					? Promise.reject( new Error( 'Timeout' ) )
+					: Promise.resolve( { events: [] } );
+			}
+			return Promise.resolve( { events: eventsBySlug[ '' ] } );
+		};
+		await renderApp();
+
+		expect(
+			await screen.findByText( /Could not check the next three months/ )
+		).toBeInTheDocument();
+		expect( screen.getByText( 'Ceramics' ) ).toBeInTheDocument();
+		expect( screen.queryByText( /no events/i ) ).not.toBeInTheDocument();
+
+		failLookahead = false;
+		fireEvent.click( screen.getByRole( 'button', { name: 'Try again' } ) );
+		expect(
+			await screen.findByText(
+				'After December 30, no events are scheduled through March 31.'
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'ignores a lookahead answer for a month that is no longer shown', async () => {
+		const pending = [];
+		eventsResponder = ( params ) => {
+			if ( isLookahead( params ) ) {
+				return new Promise( ( resolve ) => pending.push( resolve ) );
+			}
+			return Promise.resolve( {
+				events:
+					params.get( 'start_date' ) === '2026-11-30'
+						? eventsBySlug[ '' ]
+						: [],
+			} );
+		};
+		await renderApp();
+		await waitFor( () => expect( pending ).toHaveLength( 1 ) );
+		expect(
+			screen.getByText( 'Checking the next three months…' )
+		).toBeInTheDocument();
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Next' } ) );
+		await waitFor( () => expect( pending ).toHaveLength( 2 ) );
+
+		// December's answer arrives after January was requested.
+		await act( async () => pending[ 0 ]( { events: [] } ) );
+		expect(
+			screen.queryByText( /After December 30/ )
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByText( /No events are scheduled/ )
+		).not.toBeInTheDocument();
+
+		await act( async () =>
+			pending[ 1 ]( { events: [ dayEvent( 'Feb', '2027-02-03' ) ] } )
+		);
+		expect(
+			await screen.findByText(
+				'No events this month. The next event is on February 3.'
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'makes no claim while a category slug is still resolving', async () => {
+		setUrl( '?page=fair-events-calendar&month=2026-12&category=4' );
+		let resolveCategories;
+		categoriesResponse = () =>
+			new Promise( ( resolve ) => {
+				resolveCategories = resolve;
+			} );
+		render( <CalendarApp /> );
+		await waitFor( () => expect( resolveCategories ).toBeDefined() );
+		expect( scheduleMessage() ).not.toBeInTheDocument();
+		expect( allEventsCalls() ).toHaveLength( 0 );
+
+		await act( async () => resolveCategories( categories ) );
+		expect(
+			await screen.findByText( /No events in "Sports" are scheduled/ )
+		).toBeInTheDocument();
+	} );
+
+	it( 'refreshes the message after an event is created', async () => {
+		await renderApp();
+		await screen.findByText(
+			'After December 30, no events are scheduled through March 31.'
+		);
+
+		lookaheadBySlug[ '' ] = [ dayEvent( 'Created', '2027-01-15' ) ];
+		fireEvent.click(
+			within(
+				document.querySelector( '.fair-events-calendar-page-header' )
+			).getByRole( 'button', { name: 'Add event' } )
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Finish quick event' } )
+		);
+
+		await waitFor( () => expect( lookaheadCalls() ).toHaveLength( 2 ) );
+		await waitFor( () =>
+			expect(
+				screen.queryByText( /After December 30/ )
+			).not.toBeInTheDocument()
+		);
+		expect(
+			screen.queryByText( /Checking the next three months/ )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'opens Quick Add for an empty day with that date and restores focus', async () => {
+		await renderApp();
+		await screen.findByText( 'Ceramics' );
+
+		const dayButton = screen.getByRole( 'button', {
+			name: /^Add event on .*December 9, 2026/,
+		} );
+		dayButton.focus();
+		fireEvent.click( dayButton );
+		expect( screen.getByTestId( 'quick-add-date' ) ).toHaveTextContent(
+			'2026-12-9'
+		);
+		screen.getByRole( 'button', { name: 'Cancel quick event' } ).focus();
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Cancel quick event' } )
+		);
+		expect(
+			screen.queryByTestId( 'quick-add-date' )
+		).not.toBeInTheDocument();
+		expect( dayButton ).toHaveFocus();
+		// Days with events keep their link and "+" instead.
+		expect(
+			screen.queryByRole( 'button', {
+				name: /^Add event on .*December 30, 2026/,
+			} )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'prefills the heading action with the first day of another month', async () => {
+		await renderApp();
+		fireEvent.click(
+			within(
+				document.querySelector( '.fair-events-calendar-page-header' )
+			).getByRole( 'button', { name: 'Add event' } )
+		);
+		expect( screen.getByTestId( 'quick-add-date' ) ).toHaveTextContent(
+			'2026-12-1'
+		);
+	} );
+
+	it( 'disables Today only while the current month is shown', async () => {
+		await renderApp();
+		expect(
+			screen.getByRole( 'button', { name: 'Today' } )
+		).not.toHaveAttribute( 'aria-disabled', 'true' );
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Today' } ) );
+		await waitFor( () =>
+			expect( urlParams().get( 'month' ) ).toBe( '2026-11' )
+		);
+		const today = screen.getByRole( 'button', { name: 'Today' } );
+		expect( today ).toHaveAttribute( 'aria-disabled', 'true' );
+		// Still focusable, so its state is discoverable by keyboard.
+		today.focus();
+		expect( today ).toHaveFocus();
+	} );
+
+	it( 'prefills the heading action with today in the current month', async () => {
+		setUrl( '?page=fair-events-calendar&month=2026-11' );
+		await renderApp();
+		fireEvent.click(
+			within(
+				document.querySelector( '.fair-events-calendar-page-header' )
+			).getByRole( 'button', { name: 'Add event' } )
+		);
+		expect( screen.getByTestId( 'quick-add-date' ) ).toHaveTextContent(
+			'2026-11-22'
+		);
 	} );
 } );

@@ -4,7 +4,8 @@
  * 7-column CSS grid of day cells for one month. Below 600px the same markup
  * collapses into an agenda list of the days that have events (style.css).
  * With `collapsePastDays`, the current month's agenda groups earlier days into
- * a collapsed "Past events" disclosure.
+ * a collapsed "Past events" disclosure. With `onSelectDate`, empty days of
+ * the month are buttons that start creating an event on that date.
  *
  * @package FairEventsShared
  */
@@ -33,6 +34,7 @@ export default function CalendarGrid( {
 	events,
 	startOfWeek = 1,
 	onAddEvent,
+	onSelectDate,
 	manageEventUrl,
 	forceGrid = false,
 	showEmptyMessage = false,
@@ -71,6 +73,7 @@ export default function CalendarGrid( {
 					isToday={ isToday }
 					isPast={ isPast }
 					onAddEvent={ onAddEvent }
+					onSelectDate={ onSelectDate }
 					manageEventUrl={ manageEventUrl }
 					revealHiddenEvents={ revealHiddenEvents }
 					labels={ labels }

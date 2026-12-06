@@ -3,7 +3,8 @@
  *
  * Individual day cell with day number, optional add button, and event list.
  * With `revealHiddenEvents`, "+N more" opens a dialog listing the events the
- * grid hides.
+ * grid hides. With `onSelectDate`, an empty day of the displayed month is
+ * one date-labelled button that starts creating an event on that date.
  *
  * @package FairEventsShared
  */
@@ -37,6 +38,7 @@ export default function DayCell( {
 	isToday,
 	isPast,
 	onAddEvent,
+	onSelectDate,
 	manageEventUrl,
 	revealHiddenEvents = false,
 	labels,
@@ -55,9 +57,13 @@ export default function DayCell( {
 	const hiddenEvents = events.slice( MAX_VISIBLE_EVENTS );
 	const hiddenCount = hiddenEvents.length;
 	const showMoreDialog = revealHiddenEvents && isMoreOpen && hiddenCount > 0;
-	const fullDate = revealHiddenEvents
-		? formatDateLabel( date, locale, FULL_DATE_OPTIONS )
-		: '';
+	// The whole empty cell is the control, so it replaces the "+" button
+	// there instead of adding a second tab stop for the same action.
+	const isSelectable = !! onSelectDate && isCurrentMonth && ! hasEvents;
+	const fullDate =
+		revealHiddenEvents || isSelectable
+			? formatDateLabel( date, locale, FULL_DATE_OPTIONS )
+			: '';
 
 	const cellClasses = [
 		'fair-events-calendar-day',
@@ -65,6 +71,7 @@ export default function DayCell( {
 		isToday ? 'today' : '',
 		isPast ? 'past' : '',
 		hasEvents ? 'has-events' : '',
+		isSelectable ? 'is-selectable' : '',
 	]
 		.filter( Boolean )
 		.join( ' ' );
@@ -90,6 +97,32 @@ export default function DayCell( {
 			<span className="fair-events-calendar-more">
 				{ labels.more( hiddenCount ) }
 			</span>
+		);
+	}
+
+	if ( isSelectable ) {
+		return (
+			<div className={ cellClasses }>
+				<button
+					type="button"
+					className="fair-events-calendar-day-select"
+					aria-label={ labels.addEventOn( fullDate ) }
+					onClick={ () => onSelectDate( date ) }
+				>
+					<span
+						className="fair-events-calendar-day-number"
+						data-month-name={ monthName }
+					>
+						{ dayNumber }
+					</span>
+					<span
+						className="fair-events-calendar-day-select-icon"
+						aria-hidden="true"
+					>
+						+
+					</span>
+				</button>
+			</div>
 		);
 	}
 
