@@ -11,6 +11,7 @@ use FairEventsExperimental\Core\Features;
 use FairEventsExperimental\Core\Plugin;
 use FairEventsExperimental\Frontend\WeeklySummaryPage;
 use FairEventsExperimental\Models\TeamMemberRepository;
+use FairEventsExperimental\Services\SummaryWording;
 use FairEventsExperimental\Services\WeeklySummary;
 use FairEventsExperimental\WhatsApp\Client;
 use FairEventsExperimental\WhatsApp\Configuration;
@@ -34,9 +35,10 @@ defined( 'WPINC' ) || die;
  * Administrator only. Collaborator numbers are returned only here, to the
  * editor; the history shows them masked.
  *
- * While the `whatsapp` bundle is off, only the list is served, with each
- * feed's identity and whether its weekly summary opens: organizers still
- * open and copy the summary by hand from Event notifications.
+ * While the `whatsapp` bundle is off, only the list and the summaries'
+ * wording are served, with each feed's identity and whether its weekly
+ * summary opens: organizers still word, open and copy the summary by hand
+ * from Event notifications.
  */
 class WhatsAppRemindersController extends WP_REST_Controller {
 	protected $namespace = 'fair-events-experimental/v1';
@@ -62,6 +64,30 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( $this, 'get_items' ),
 				'permission_callback' => array( $this, 'permissions_check' ),
+			)
+		);
+		// The summary's wording needs no WhatsApp connection or reminder.
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/(?P<source_id>\d+)/summary',
+			array(
+				'args' => array(
+					'source_id' => array(
+						'type'              => 'integer',
+						'minimum'           => 1,
+						'sanitize_callback' => 'absint',
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'update_summary' ),
+					'permission_callback' => array( $this, 'permissions_check' ),
+					'args'                => array(
+						'title'  => self::wording_arg( SummaryWording::MAX_TITLE_LENGTH ),
+						'header' => self::wording_arg( SummaryWording::MAX_TEXT_LENGTH ),
+						'footer' => self::wording_arg( SummaryWording::MAX_TEXT_LENGTH ),
+					),
+				),
 			)
 		);
 		if ( ! $this->whatsapp_enabled ) {
@@ -122,6 +148,34 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 					'permission_callback' => array( $this, 'permissions_check' ),
 				),
 			)
+		);
+	}
+
+	/**
+	 * A wording field: text of at most a length, '' to use the default.
+	 *
+	 * @param int $max_length Longest allowed, in characters.
+	 * @return array
+	 */
+	private static function wording_arg( $max_length ) {
+		return array(
+			'type'              => 'string',
+			'required'          => true,
+			// Schema bounds alone are not enforced on hand-written args.
+			'validate_callback' => static function ( $value ) use ( $max_length ) {
+				if ( SummaryWording::valid( $value, $max_length ) ) {
+					return true;
+				}
+				return new WP_Error(
+					'rest_invalid_param',
+					sprintf(
+						/* translators: %d: maximum number of characters */
+						__( 'Enter text of at most %d characters.', 'fair-events-experimental' ),
+						$max_length
+					),
+					array( 'status' => 400 )
+				);
+			},
 		);
 	}
 
@@ -236,6 +290,40 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 		ReminderSchedule::reschedule( $source_id, $reminder );
 
 		return rest_ensure_response( $this->present_feed( $source ) );
+	}
+
+	/**
+	 * Save the wording of a feed's weekly summary: its title, header and
+	 * footer. Empty fields use the defaults. Allowed whatever the summary's
+	 * availability, which the public page checks on its own.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|WP_Error
+	 */
+	public function update_summary( $request ) {
+		$source_id = (int) $request->get_param( 'source_id' );
+		$source    = $this->find_source( $source_id );
+		if ( is_wp_error( $source ) ) {
+			return $source;
+		}
+
+		$saved = SummaryWording::save(
+			$source_id,
+			array(
+				'title'  => $request->get_param( 'title' ),
+				'header' => $request->get_param( 'header' ),
+				'footer' => $request->get_param( 'footer' ),
+			)
+		);
+		if ( null === $saved ) {
+			return new WP_Error(
+				'summary_wording_not_saved',
+				__( 'The summary wording could not be saved. Try again; if it keeps failing, check the site\'s database.', 'fair-events-experimental' ),
+				array( 'status' => 500 )
+			);
+		}
+
+		return rest_ensure_response( $this->whatsapp_enabled ? $this->present_feed( $source ) : self::present_feed_summary( $source ) );
 	}
 
 	/**
@@ -461,6 +549,8 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 			'summary'      => array(
 				'available' => '' === $reason,
 				'reason'    => '' === $reason ? null : $reason,
+				// The organizer's wording; '' uses the default.
+				'wording'   => SummaryWording::get( $source_id ),
 			),
 			// Where the feed's state and page are changed, while Event Feeds is on.
 			'feed_url'     => Features::is_enabled( 'sources' ) ? admin_url( 'admin.php?page=fair-events-source-view&source_id=' . $source_id ) : null,

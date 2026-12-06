@@ -3,7 +3,7 @@
  */
 import apiFetch from '@wordpress/api-fetch';
 import { __, sprintf } from '@wordpress/i18n';
-import { useCallback, useEffect, useState } from '@wordpress/element';
+import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { Notice } from '@wordpress/components';
 
 /**
@@ -20,7 +20,7 @@ import {
 	TEMPLATES_PATH,
 	draftFromReminder,
 } from '../whatsapp-reminders/model.js';
-import SummaryPanel from './SummaryPanel.js';
+import SummaryPanel, { wordingFromFeed } from './SummaryPanel.js';
 import useReminders from './useReminders.js';
 
 const settings = () => window.fairEventsNotificationsWhatsAppData || {};
@@ -69,11 +69,23 @@ function useTemplates( ready ) {
 }
 
 /**
+ * Whether a draft differs from what is saved.
+ *
+ * @param {Object|null} draft Draft, or null when there is none.
+ * @param {Object|null} saved Saved state.
+ * @return {boolean} Whether there are unsaved changes.
+ */
+const differs = ( draft, saved ) =>
+	!! draft && !! saved && JSON.stringify( draft ) !== JSON.stringify( saved );
+
+/**
  * One event feed on Event notifications: its weekly summary first, then its
  * sharing reminder and that reminder's history.
  *
- * The unsaved reminder is kept by the page, by feed, so it survives
- * opening another view; the page warns before it is lost.
+ * The unsaved summary wording and reminder are kept by the page, by feed,
+ * as `{ summary, reminder }`, so they survive opening another view; the
+ * page warns before they are lost. Each card saves only its own draft and
+ * keeps the other's.
  *
  * @param {Object} props
  * @param {number} props.feedId  Event feed ID.
@@ -88,36 +100,65 @@ export default function FeedView( { feedId, context } ) {
 	const templates = useTemplates( remindersOn && ready );
 	const feed = data?.feeds.find( ( shown ) => shown.source_id === feedId );
 
-	// The draft is kept here to render and in the page's store to survive
+	// The drafts are kept here to render and in the page's store to survive
 	// other views; a saved state that changes underneath resets nothing.
-	const [ draft, setDraft ] = useState(
-		() => context.drafts.get( feedId ) || null
-	);
+	const [ drafts, setDrafts ] = useState( () => ( {
+		summary: null,
+		reminder: null,
+		...context.drafts.get( feedId ),
+	} ) );
 	const saved = feed ? draftFromReminder( feed.reminder ) : null;
-	const shown = draft || saved;
-	const dirty =
-		!! draft &&
-		!! saved &&
-		JSON.stringify( draft ) !== JSON.stringify( saved );
+	const savedWording = feed ? wordingFromFeed( feed ) : null;
+	const shown = drafts.reminder || saved;
+	const shownWording = drafts.summary || savedWording;
+	const dirty = differs( drafts.reminder, saved );
+	const wordingDirty = differs( drafts.summary, savedWording );
 
-	const onDraft = ( next ) => {
-		setDraft( next );
-		context.drafts.set(
-			feedId,
-			next,
-			JSON.stringify( next ) !== JSON.stringify( saved )
-		);
-	};
+	// The latest drafts and saved states, for changes made after a save
+	// answers, when this render's values may be out of date.
+	const latest = useRef( {} );
+	latest.current.saved = saved;
+	latest.current.savedWording = savedWording;
+	if ( ! latest.current.drafts ) {
+		latest.current.drafts = drafts;
+	}
+
+	// Every change goes through here, so the page's store always holds
+	// both drafts and knows whether either is unsaved.
+	const storeDrafts = useCallback(
+		( update ) => {
+			const next = { ...latest.current.drafts, ...update };
+			latest.current.drafts = next;
+			setDrafts( next );
+			context.drafts.set(
+				feedId,
+				next.reminder || next.summary ? next : undefined,
+				differs( next.reminder, latest.current.saved ) ||
+					differs( next.summary, latest.current.savedWording )
+			);
+		},
+		[ context.drafts, feedId ]
+	);
+
+	const onDraft = ( next ) => storeDrafts( { reminder: next } );
+	const onWording = ( next ) => storeDrafts( { summary: next } );
 
 	const onSaved = useCallback(
 		( next ) => {
 			replaceFeed( next );
-			setDraft( null );
-			context.drafts.set( feedId, undefined, false );
+			storeDrafts( { reminder: null } );
 			// The history and next send reflect the saved state.
 			load();
 		},
-		[ context.drafts, feedId, load, replaceFeed ]
+		[ load, replaceFeed, storeDrafts ]
+	);
+
+	const onWordingSaved = useCallback(
+		( next ) => {
+			replaceFeed( next );
+			storeDrafts( { summary: null } );
+		},
+		[ replaceFeed, storeDrafts ]
 	);
 
 	if ( error && ! data ) {
@@ -166,7 +207,7 @@ export default function FeedView( { feedId, context } ) {
 					__( 'WhatsApp — %s', 'fair-events-experimental' ),
 					name
 				) }{ ' ' }
-				{ dirty && (
+				{ ( dirty || wordingDirty ) && (
 					<span className="fair-whatsapp-reminders__unsaved">
 						{ __( 'Unsaved changes', 'fair-events-experimental' ) }
 					</span>
@@ -185,7 +226,14 @@ export default function FeedView( { feedId, context } ) {
 				</Notice>
 			) }
 
-			<SummaryPanel feed={ feed } sourcesUrl={ sourcesUrl } />
+			<SummaryPanel
+				feed={ feed }
+				sourcesUrl={ sourcesUrl }
+				wording={ shownWording }
+				dirty={ wordingDirty }
+				onWording={ onWording }
+				onSaved={ onWordingSaved }
+			/>
 
 			{ ! remindersOn && (
 				<Notice status="info" isDismissible={ false }>

@@ -321,6 +321,9 @@ class EventSourceController extends WP_REST_Controller {
 			);
 		}
 
+		// The feed's weekly-summary wording goes with it.
+		\FairEventsExperimental\Services\SummaryWording::delete( $id );
+
 		return new WP_REST_Response(
 			array(
 				'deleted' => true,

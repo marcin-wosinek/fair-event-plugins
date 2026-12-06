@@ -35,3 +35,22 @@
 .fair-whatsapp-feeds__reminder p {
 	margin: 4px 0 0;
 }
+
+.fair-whatsapp-feed__wording {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	max-width: 640px;
+	margin-top: 24px;
+	padding-top: 16px;
+	border-top: 1px solid #e0e0e0;
+}
+
+.fair-whatsapp-feed__wording h4,
+.fair-whatsapp-feed__wording p.description {
+	margin: 0;
+}
+
+.fair-whatsapp-feed__wording .components-notice {
+	margin: 0;
+}

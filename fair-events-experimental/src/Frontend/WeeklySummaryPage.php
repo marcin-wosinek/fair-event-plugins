@@ -171,14 +171,16 @@ class WeeklySummaryPage {
 		);
 		$prev_url = self::url( $slug, sprintf( '%04d-W%02d', $summary['prev']['year'], $summary['prev']['week'] ) );
 		$next_url = self::url( $slug, sprintf( '%04d-W%02d', $summary['next']['year'], $summary['next']['week'] ) );
-		$title    = sprintf(
-			/* translators: 1: page title, 2: date range of the week */
+		// The title, the organizer's or the page's, arrives decoded: it is
+		// escaped once, never through esc_html()'s entity pass-through.
+		$title = sprintf(
+			/* translators: 1: message title, 2: date range of the week */
 			__( 'Weekly summary: %1$s, %2$s', 'fair-events-experimental' ),
-			wp_strip_all_tags( $summary['title'] ),
+			$summary['title'],
 			$summary['range']
 		);
 
-		self::open_document( $title );
+		self::open_document( DisplayText::html( $title ) );
 		?>
 	<main class="fair-weekly-summary">
 		<header class="fair-weekly-summary__header">
@@ -194,7 +196,7 @@ class WeeklySummaryPage {
 				);
 				?>
 			</p>
-			<h1 class="fair-weekly-summary__title"><?php echo esc_html( wp_strip_all_tags( $summary['title'] ) ); ?></h1>
+			<h1 class="fair-weekly-summary__title"><?php echo DisplayText::html( $summary['title'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- DisplayText::html() escapes decoded text. ?></h1>
 			<p class="fair-weekly-summary__source"><a href="<?php echo esc_url( $summary['url'] ); ?>"><?php echo esc_html( $summary['url'] ); ?></a></p>
 		</header>
 
@@ -223,9 +225,16 @@ class WeeklySummaryPage {
 
 		<section class="fair-weekly-summary__section" aria-labelledby="fair-weekly-summary-events">
 			<h2 id="fair-weekly-summary-events"><?php esc_html_e( 'Events this week', 'fair-events-experimental' ); ?></h2>
+			<?php self::render_wording( $summary['header'], 'header' ); ?>
 			<?php if ( empty( $summary['events'] ) ) : ?>
 				<p class="fair-weekly-summary__notice fair-weekly-summary__empty">
-					<?php esc_html_e( 'There are no public events this week. The message below has only its heading.', 'fair-events-experimental' ); ?>
+					<?php
+					if ( '' === $summary['header'] && '' === $summary['footer'] ) {
+						esc_html_e( 'There are no public events this week. The message below has only its heading.', 'fair-events-experimental' );
+					} else {
+						esc_html_e( 'There are no public events this week. The message below has its heading and your text, without a list of events.', 'fair-events-experimental' );
+					}
+					?>
 				</p>
 			<?php else : ?>
 				<ol class="fair-weekly-summary__events">
@@ -247,6 +256,7 @@ class WeeklySummaryPage {
 					<?php endforeach; ?>
 				</ol>
 			<?php endif; ?>
+			<?php self::render_wording( $summary['footer'], 'footer' ); ?>
 		</section>
 
 		<section
@@ -260,15 +270,35 @@ class WeeklySummaryPage {
 			<button type="button" class="fair-weekly-summary__button wp-element-button"><?php esc_html_e( 'Copy WhatsApp message', 'fair-events-experimental' ); ?></button>
 			<p class="fair-weekly-summary__status" role="status" aria-live="polite"></p>
 			<?php
-			// esc_html(), unlike esc_textarea(), keeps entities WordPress
-			// already encoded in titles, so the browser shows the text the
-			// block's own Copy summary button copies.
+			// The message arrives decoded once (WeeklySummary::compose()), so
+			// DisplayText::html() escapes it without a second decode: the
+			// browser shows the text the block's own Copy summary button
+			// copies, and the organizer's text exactly as typed.
 			?>
-			<textarea class="fair-weekly-summary__text" aria-labelledby="fair-weekly-summary-text-label" readonly rows="<?php echo esc_attr( (string) min( 16, count( $summary['events'] ) + 2 ) ); ?>"><?php echo esc_html( $summary['text'] ); ?></textarea>
+			<textarea class="fair-weekly-summary__text" aria-labelledby="fair-weekly-summary-text-label" readonly rows="<?php echo esc_attr( (string) min( 16, substr_count( $summary['text'], "\n" ) + 2 ) ); ?>"><?php echo DisplayText::html( $summary['text'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- DisplayText::html() escapes decoded text. ?></textarea>
 		</section>
 	</main>
 		<?php
 		self::close_document();
+	}
+
+	/**
+	 * Output the organizer's text above or below the list of events, with
+	 * its line breaks, or nothing when it is empty.
+	 *
+	 * @param string $text Plain text.
+	 * @param string $kind `header` or `footer`.
+	 * @return void
+	 */
+	private static function render_wording( $text, $kind ) {
+		if ( '' === $text ) {
+			return;
+		}
+		printf(
+			'<p class="fair-weekly-summary__wording fair-weekly-summary__wording--%1$s">%2$s</p>',
+			esc_attr( $kind ),
+			DisplayText::html( $text ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- DisplayText::html() escapes plain text.
+		);
 	}
 
 	/**

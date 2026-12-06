@@ -7,9 +7,9 @@ community's WhatsApp group or community can review the week, copy the text
 and paste it by hand. Opening the page or copying sends nothing anywhere.
 
 The copied text is built by the same Fair Events code as the weekly
-notification. It is exactly what an Events Week View block on the feed's
-page, showing only that feed, copies for the same week: the same events,
-page title, page URL and language.
+notification. Until an organizer words it, it is exactly what an Events
+Week View block on the feed's page, showing only that feed, copies for the
+same week: the same events, page title, page URL and language.
 
 ## Set up a community
 
@@ -26,7 +26,10 @@ Each community is an **event feed** in Fair Events → Event Feeds:
    **Open WhatsApp summary** opens the page for the current week, and
    **Copy link** copies the link to share with the operator. This works
    without the WhatsApp connection and with the WhatsApp bundle off.
-5. To remind the operator on WhatsApp every week, designate them in the
+5. Optionally, word the message in the same card, under **Message
+   wording**, and **Save summary wording**: see
+   [Word the message](#word-the-message).
+6. To remind the operator on WhatsApp every week, designate them in the
    same feed view, below the summary (needs the WhatsApp bundle). The
    reminder's template button opens this link; see
    [WHATSAPP.md § Sharing reminders](../WHATSAPP.md#sharing-reminders).
@@ -42,6 +45,29 @@ follows.
 With a Fair Events older than this plugin's Event notifications section,
 the Event Feeds list keeps a **WhatsApp** column with **Open WhatsApp
 summary**, and each feed's view a **Weekly summary** section, instead.
+
+## Word the message
+
+Each feed's message can carry the organizer's own wording, saved with
+**Save summary wording** in the feed's weekly summary card, apart from
+its reminder:
+
+- **Message title** replaces the page title in the message's first
+  line and the page's heading. The page link and the week's dates stay.
+  Leave it empty to use the page's current title.
+- **Text above the list of events** and **Text below the list of
+  events** are optional plain text; line breaks are kept.
+
+The message is then: the first line, the text above, the week's events
+and the text below, separated by blank lines. Empty parts are left out,
+so a feed without wording keeps the message it always had. Save, then
+**Open WhatsApp summary** to see the result.
+
+The wording belongs to that feed only and is saved even while the
+summary is unavailable or the WhatsApp feature is off. Clearing every
+field restores the default message. Deleting the feed deletes its
+wording. The weekly WhatsApp reminder to the collaborator keeps its own
+template and wording.
 
 ## Share the link
 
@@ -75,15 +101,16 @@ it.
 
 ## What the page shows
 
-- The feed's name, its page's title and URL, the week's date range and its
-  ISO week.
-- The week's events in order, with day and time.
+- The feed's name, the message title (the page's title by default), the
+  page's URL, the week's date range and its ISO week.
+- The organizer's text above and below the week's events, if any, and the
+  events in order, with day and time.
 - The WhatsApp message in a box, selectable for copying by hand.
 - After copying, a confirmation. If the browser blocks the clipboard, the
   page says so and selects the text, so it can be copied with the device's
   own copy command.
 - For a week without events, a note. The message then has only its
-  heading line, like the calendar's.
+  heading line, like the calendar's, and the organizer's text, if any.
 
 ## What stays private
 
@@ -105,7 +132,12 @@ another feed's, when:
 - `src/Frontend/WeeklySummaryPage.php` registers the link's rewrite rule,
   builds links and renders the page.
 - `src/Services/WeeklySummary.php` resolves the feed and builds the
-  summary with Fair Events' `Notifications\SummaryBuilder`.
+  summary with Fair Events' `Notifications\SummaryBuilder`, then applies
+  the feed's wording (`WeeklySummary::compose()`).
+- `src/Services/SummaryWording.php` stores each feed's wording in its own
+  non-autoloaded option, `fair_events_experimental_summary_wording_{id}`;
+  `PUT /fair-events-experimental/v1/whatsapp/reminders/{id}/summary`
+  saves it.
 - `src/Frontend/weekly-summary.js` handles copying.
 - `WeeklySummary::unavailable_reason()` decides whether a feed's link
   opens a summary; the public page and the
@@ -115,6 +147,7 @@ another feed's, when:
   summary). With an older Fair Events, `src/Admin/sources/SourcesList.js`
   and `src/Admin/source-view/SourceViewApp.js` show it instead.
 - Tests: `__tests__/Frontend/WeeklySummaryPageTest.php`,
+  `__tests__/Services/SummaryWordingTest.php`,
   `src/Frontend/__tests__/weekly-summary.test.js`,
   `src/Admin/event-notifications-whatsapp/__tests__/WhatsAppFeeds.test.jsx`,
   `src/Admin/sources/__tests__/SourcesList.test.jsx`,

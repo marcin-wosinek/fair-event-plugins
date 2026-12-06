@@ -111,6 +111,7 @@ if ( 'feed' === $fixture_step ) {
 	foreach ( (array) ( $created['sourceIds'] ?? array() ) as $source_id ) {
 		ReminderSchedule::unschedule( (int) $source_id );
 		SharingReminders::delete( (int) $source_id );
+		\FairEventsExperimental\Services\SummaryWording::delete( (int) $source_id );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off teardown script.
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', ReminderRuns::table_name() ) ) ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off teardown script.

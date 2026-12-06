@@ -588,6 +588,63 @@ if ( ! function_exists( 'apply_filters' ) ) {
 	}
 }
 
+if ( ! function_exists( 'absint' ) ) {
+	/**
+	 * Stub of WordPress absint().
+	 *
+	 * @param mixed $value Value.
+	 * @return int
+	 */
+	function absint( $value ) {
+		return abs( (int) $value );
+	}
+}
+
+if ( ! function_exists( 'wp_check_invalid_utf8' ) ) {
+	/**
+	 * Stub of WordPress wp_check_invalid_utf8(): '' for invalid UTF-8.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	function wp_check_invalid_utf8( $text ) {
+		return mb_check_encoding( (string) $text, 'UTF-8' ) ? (string) $text : '';
+	}
+}
+
+if ( ! function_exists( 'add_option' ) ) {
+	/**
+	 * Stub of WordPress add_option() backed by $GLOBALS['_fair_test_options'],
+	 * recording whether each option is autoloaded.
+	 *
+	 * @param string $name     Option name.
+	 * @param mixed  $value    Value to store.
+	 * @param string $unused   Deprecated argument.
+	 * @param mixed  $autoload Whether to autoload.
+	 * @return bool
+	 */
+	function add_option( $name, $value, $unused = '', $autoload = null ) {
+		unset( $unused );
+		if ( array_key_exists( $name, $GLOBALS['_fair_test_options'] ?? array() ) ) {
+			return false;
+		}
+		$GLOBALS['_fair_test_options'][ $name ]  = $value;
+		$GLOBALS['_fair_test_autoload'][ $name ] = $autoload;
+		return true;
+	}
+}
+
+if ( ! function_exists( 'wp_cache_delete' ) ) {
+	/**
+	 * Stub of WordPress wp_cache_delete(); the test options have no cache.
+	 *
+	 * @return bool
+	 */
+	function wp_cache_delete() {
+		return true;
+	}
+}
+
 require_once __DIR__ . '/Fair_Test_WP_Error.php';
 
 if ( ! function_exists( 'delete_transient' ) ) {

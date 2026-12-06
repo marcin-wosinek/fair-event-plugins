@@ -9,6 +9,8 @@ namespace FairEventsExperimental\Services;
 
 defined( 'WPINC' ) || die;
 
+use FairEventsShared\Helpers\DisplayText;
+
 /**
  * Builds the weekly summary an operator copies for an event feed.
  *
@@ -72,8 +74,10 @@ class WeeklySummary {
 	 *                         shows the current week, as Events Week does.
 	 * @return array|\WP_Error {
 	 *     @type string  $feed        Event feed name.
-	 *     @type string  $text        Summary text.
-	 *     @type string  $title       Feed page title.
+	 *     @type string  $text        Message to copy, as plain text: decoded once, to escape for its output.
+	 *     @type string  $title       Message title: the organizer's, or the feed page's.
+	 *     @type string  $header      Organizer text above the events, or ''.
+	 *     @type string  $footer      Organizer text below the events, or ''.
 	 *     @type string  $url         Feed page permalink.
 	 *     @type string  $range       Localized date range of the week.
 	 *     @type string  $start       First 'Y-m-d' date of the week.
@@ -130,10 +134,18 @@ class WeeklySummary {
 			return $summary;
 		}
 
+		$message = self::compose(
+			$summary,
+			SummaryWording::get( (int) $source['id'] ),
+			\FairEvents\Services\EventsWeekSummary::page_label( (int) $source['page_id'] ) . ', ' . $summary['range'] . ':'
+		);
+
 		return array(
 			'feed'       => (string) $source['name'],
-			'text'       => $summary['text'],
-			'title'      => $summary['title'],
+			'text'       => $message['text'],
+			'title'      => $message['title'],
+			'header'     => $message['header'],
+			'footer'     => $message['footer'],
 			'url'        => $summary['url'],
 			'range'      => $summary['range'],
 			'start'      => $week['start'],
@@ -144,6 +156,62 @@ class WeeklySummary {
 			'prev'       => \FairEvents\Services\EventsWeekSummary::offset_iso_week( $iso['year'], $iso['week'], -1 ),
 			'next'       => \FairEvents\Services\EventsWeekSummary::offset_iso_week( $iso['year'], $iso['week'], 1 ),
 			'events'     => $summary['events'],
+		);
+	}
+
+	/**
+	 * The message an organizer's wording makes of a generated summary: the
+	 * heading, with the custom title in place of the page title, then the
+	 * header, the generated events and the footer. Empty parts are left
+	 * out; without any wording the text is the generated one.
+	 *
+	 * The generated text carries titles as WordPress stores them, HTML
+	 * entities included; it is decoded here, once, like the event titles.
+	 * The organizer's wording is plain text and is never decoded.
+	 *
+	 * @param array  $summary     SummaryBuilder::build() result: `text`, `title`, `url`, `range`.
+	 * @param array  $wording     SummaryWording::get() result.
+	 * @param string $raw_heading The generated text's first line, as SummaryBuilder writes it.
+	 * @return array{text: string, title: string, header: string, footer: string}
+	 */
+	public static function compose( array $summary, array $wording, $raw_heading ) {
+		$wording = SummaryWording::normalize( $wording );
+		$text    = (string) $summary['text'];
+
+		if ( '' !== $raw_heading && 0 === strpos( $text, $raw_heading ) ) {
+			$heading = $raw_heading;
+			$events  = ltrim( substr( $text, strlen( $raw_heading ) ), "\n" );
+		} else {
+			$lines   = explode( "\n", $text, 2 );
+			$heading = $lines[0];
+			$events  = $lines[1] ?? '';
+		}
+
+		if ( '' === $wording['title'] ) {
+			$title   = (string) $summary['title'];
+			$heading = DisplayText::decode( $heading );
+		} else {
+			$title   = $wording['title'];
+			$label   = '' !== (string) $summary['url'] ? $title . ' (' . $summary['url'] . ')' : $title;
+			$heading = $label . ', ' . $summary['range'] . ':';
+		}
+
+		$message = $heading;
+		if ( '' !== $wording['header'] ) {
+			$message .= "\n\n" . $wording['header'];
+		}
+		if ( '' !== $events ) {
+			$message .= ( '' !== $wording['header'] ? "\n\n" : "\n" ) . DisplayText::decode( $events );
+		}
+		if ( '' !== $wording['footer'] ) {
+			$message .= "\n\n" . $wording['footer'];
+		}
+
+		return array(
+			'text'   => $message,
+			'title'  => $title,
+			'header' => $wording['header'],
+			'footer' => $wording['footer'],
 		);
 	}
 }

@@ -357,3 +357,217 @@ it( 'says when the feed no longer exists', async () => {
 		screen.getByText( /This event feed does not exist/ )
 	).toBeInTheDocument();
 } );
+
+const WORDING_PATH =
+	'/fair-events-experimental/v1/whatsapp/reminders/7/summary';
+const HEADER = 'Hi all! 👋\nBring water &amp; snacks — <3 "acro" & more.';
+
+it( 'shows each feed’s saved summary wording, empty fields for defaults', async () => {
+	serve(
+		page( {
+			feeds: [
+				feedFixture( {
+					summary: {
+						available: true,
+						reason: null,
+						wording: {
+							title: 'Acro this week',
+							header: HEADER,
+							footer: '',
+						},
+					},
+				} ),
+				feedFixture( { source_id: 8, name: 'Madrid' } ),
+			],
+		} )
+	);
+	const { unmount } = render(
+		<FeedView feedId={ 7 } context={ makeContext() } />
+	);
+	await flush();
+	expect( screen.getByLabelText( 'Message title' ) ).toHaveValue(
+		'Acro this week'
+	);
+	expect(
+		screen.getByLabelText( 'Text above the list of events' )
+	).toHaveValue( HEADER );
+	unmount();
+
+	render( <FeedView feedId={ 8 } context={ makeContext() } /> );
+	await flush();
+	expect( screen.getByLabelText( 'Message title' ) ).toHaveValue( '' );
+	expect(
+		screen.getByLabelText( 'Text above the list of events' )
+	).toHaveValue( '' );
+	expect(
+		screen.getByLabelText( 'Text below the list of events' )
+	).toHaveValue( '' );
+} );
+
+it( 'saves the summary wording without WhatsApp, keeping it after a failed save', async () => {
+	let attempt = 0;
+	let body;
+	serve(
+		{ whatsapp_enabled: false, feeds: [ feedFixture() ] },
+		( options ) => {
+			attempt++;
+			if ( 1 === attempt ) {
+				return Promise.reject( {} );
+			}
+			body = options.data;
+			return Promise.resolve(
+				feedFixture( {
+					summary: {
+						available: true,
+						reason: null,
+						wording: { ...options.data },
+					},
+				} )
+			);
+		}
+	);
+	const context = makeContext();
+	render( <FeedView feedId={ 7 } context={ context } /> );
+	await flush();
+
+	fireEvent.change( screen.getByLabelText( 'Message title' ), {
+		target: { value: 'Acro this week' },
+	} );
+	fireEvent.change(
+		screen.getByLabelText( 'Text above the list of events' ),
+		{
+			target: { value: HEADER },
+		}
+	);
+	fireEvent.change(
+		screen.getByLabelText( 'Text below the list of events' ),
+		{
+			target: { value: 'See you!' },
+		}
+	);
+	expect( context.drafts.isDirty( 7 ) ).toBe( true );
+	expect( screen.getAllByText( 'Unsaved changes' ).length ).toBeGreaterThan(
+		0
+	);
+
+	const save = screen.getByRole( 'button', { name: 'Save summary wording' } );
+	await act( async () => fireEvent.click( save ) );
+	await flush();
+	expect(
+		screen.getByText(
+			'The summary wording could not be saved. Your changes are kept; try again.'
+		)
+	).toBeInTheDocument();
+	expect( screen.getByLabelText( 'Message title' ) ).toHaveValue(
+		'Acro this week'
+	);
+	expect( context.drafts.isDirty( 7 ) ).toBe( true );
+
+	await act( async () => fireEvent.click( save ) );
+	await flush();
+	expect( apiFetch ).toHaveBeenCalledWith(
+		expect.objectContaining( { path: WORDING_PATH, method: 'PUT' } )
+	);
+	expect( body ).toEqual( {
+		title: 'Acro this week',
+		header: HEADER,
+		footer: 'See you!',
+	} );
+	expect( screen.getByText( /Summary wording saved/ ) ).toBeInTheDocument();
+	expect( context.drafts.isDirty( 7 ) ).toBe( false );
+	expect( screen.queryByText( 'Unsaved changes' ) ).not.toBeInTheDocument();
+	expect(
+		screen.getByLabelText( 'Text above the list of events' )
+	).toHaveValue( HEADER );
+} );
+
+it( 'saves the summary wording and the reminder independently', async () => {
+	const data = page( { feeds: [ feedFixture( { reminder: REMINDER } ) ] } );
+	const puts = [];
+	serve(
+		() => data,
+		( options ) => {
+			puts.push( options );
+			return Promise.resolve(
+				options.path === WORDING_PATH
+					? feedFixture( {
+							reminder: REMINDER,
+							summary: {
+								available: true,
+								reason: null,
+								wording: { ...options.data },
+							},
+						} )
+					: feedFixture( {
+							reminder: { ...REMINDER, day_of_week: 3 },
+						} )
+			);
+		}
+	);
+	const context = makeContext();
+	render( <FeedView feedId={ 7 } context={ context } /> );
+	await flush();
+
+	fireEvent.change( screen.getByLabelText( 'Send on' ), {
+		target: { value: '3' },
+	} );
+	fireEvent.change( screen.getByLabelText( 'Message title' ), {
+		target: { value: 'Acro this week' },
+	} );
+
+	await act( async () =>
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save summary wording' } )
+		)
+	);
+	await flush();
+	expect( puts ).toHaveLength( 1 );
+	expect( puts[ 0 ].path ).toBe( WORDING_PATH );
+	// The reminder's unsaved change is kept and still guarded.
+	expect( screen.getByLabelText( 'Send on' ) ).toHaveValue( '3' );
+	expect( context.drafts.isDirty( 7 ) ).toBe( true );
+
+	fireEvent.change(
+		screen.getByLabelText( 'Text below the list of events' ),
+		{
+			target: { value: 'See you!' },
+		}
+	);
+	await act( async () =>
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save reminder' } )
+		)
+	);
+	await flush();
+	expect( puts ).toHaveLength( 2 );
+	expect( puts[ 1 ].path ).toBe(
+		'/fair-events-experimental/v1/whatsapp/reminders/7'
+	);
+	expect( puts[ 1 ].data ).not.toHaveProperty( 'footer' );
+	// The summary's unsaved change is kept and still guarded.
+	expect(
+		screen.getByLabelText( 'Text below the list of events' )
+	).toHaveValue( 'See you!' );
+	expect( context.drafts.isDirty( 7 ) ).toBe( true );
+} );
+
+it( 'finds the unsaved summary wording again when the feed is reopened', async () => {
+	serve( { whatsapp_enabled: false, feeds: [ feedFixture() ] } );
+	const context = makeContext();
+	const { unmount } = render( <FeedView feedId={ 7 } context={ context } /> );
+	await flush();
+	fireEvent.change(
+		screen.getByLabelText( 'Text below the list of events' ),
+		{
+			target: { value: 'See you!' },
+		}
+	);
+	unmount();
+
+	render( <FeedView feedId={ 7 } context={ context } /> );
+	await flush();
+	expect(
+		screen.getByLabelText( 'Text below the list of events' )
+	).toHaveValue( 'See you!' );
+	expect( context.drafts.isDirty( 7 ) ).toBe( true );
+} );
