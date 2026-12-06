@@ -4,7 +4,7 @@
  * A focused popup for arranging the add-on options of the Prices tab (#1765).
  * Every move is applied to the caller's unsaved options straight away; nothing
  * is persisted here — the order is saved with the rest of the tab through
- * "Save tickets".
+ * "Save changes".
  *
  * @package FairEvents
  */
@@ -206,7 +206,7 @@ export default function ReorderAddonsModal( { options, onReorder, onClose } ) {
 			<VStack spacing={ 4 }>
 				<p style={ { margin: 0 } }>
 					{ __(
-						'Drag an add-on by its handle, or use the arrow buttons, to change its position. Save tickets to save this order.',
+						'Drag an add-on by its handle, or use the arrow buttons, to change its position. Select Save changes to save this order.',
 						'fair-events'
 					) }
 				</p>

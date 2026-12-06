@@ -1708,7 +1708,7 @@ describe( 'per-tab save model (#987)', () => {
 			screen.queryByRole( 'button', { name: 'Save event details' } )
 		).not.toBeInTheDocument();
 		expect(
-			screen.queryByRole( 'button', { name: 'Save tickets' } )
+			screen.queryByRole( 'button', { name: 'Save changes' } )
 		).not.toBeInTheDocument();
 	} );
 
@@ -1720,7 +1720,7 @@ describe( 'per-tab save model (#987)', () => {
 			await screen.findByRole( 'button', { name: 'Save event details' } )
 		).toBeInTheDocument();
 		expect(
-			screen.queryByRole( 'button', { name: 'Save tickets' } )
+			screen.queryByRole( 'button', { name: 'Save changes' } )
 		).not.toBeInTheDocument();
 		// The old tab-dependent global button is gone.
 		expect(

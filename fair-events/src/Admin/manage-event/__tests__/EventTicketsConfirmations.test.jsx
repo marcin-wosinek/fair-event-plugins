@@ -338,7 +338,7 @@ describe( 'EventTickets — merge sale periods confirmation (#1772)', () => {
 			'The merged window starts when the first period starts and ends when the last period ends.'
 		);
 		expect( dialog ).toHaveTextContent(
-			'Nothing is saved until you select Save tickets.'
+			'Nothing is saved until you select Save changes.'
 		);
 		expect( dialog ).not.toHaveTextContent( 'Add-on prices' );
 		expect(

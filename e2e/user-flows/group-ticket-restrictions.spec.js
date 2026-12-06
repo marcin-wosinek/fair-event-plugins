@@ -106,13 +106,14 @@ test( 'organizer restrictions survive reload and control public availability', a
 		await adminPage.goto(
 			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }&tab=prices`
 		);
-		const memberRow = adminPage.getByRole( 'row' ).filter( {
-			has: adminPage.locator( 'input[value="Members Only"]' ),
-		} );
-		const groupInput = memberRow.getByPlaceholder( 'All participants' );
+		// The group picker lives in the ticket's settings panel (#2653).
+		await adminPage
+			.getByRole( 'button', { name: 'Ticket settings: Members Only' } )
+			.click();
+		const groupInput = adminPage.getByLabel( 'Limit to groups' );
 		await groupInput.fill( groupName );
 		await groupInput.press( 'Enter' );
-		await adminPage.getByRole( 'button', { name: 'Save tickets' } ).click();
+		await adminPage.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			adminPage
 				.locator( '.components-notice' )
@@ -126,7 +127,7 @@ test( 'organizer restrictions survive reload and control public availability', a
 				.filter( {
 					has: adminPage.locator( 'input[value="Members Only"]' ),
 				} )
-				.getByText( groupName, { exact: true } )
+				.getByText( `Group: ${ groupName }`, { exact: true } )
 		).toBeVisible();
 
 		const anonymousContext = await browser.newContext();

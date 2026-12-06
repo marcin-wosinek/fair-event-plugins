@@ -1,7 +1,7 @@
 /**
  * E2E: an organizer duplicates add-ons in the Prices tab (#1785). The copy
  * appears right after its source with the source's current values, nothing is
- * saved until Save tickets, and after a reload the copy is a distinct add-on
+ * saved until Save changes, and after a reload the copy is a distinct add-on
  * while an earlier signup stays with the original. The action also works from
  * the keyboard and by touch at mobile width.
  */
@@ -40,7 +40,7 @@ test.describe( 'Manage Event — duplicate an add-on', () => {
 			.filter( { has: page.getByPlaceholder( 'Add-on name' ) } )
 			.nth( index );
 	const saveTickets = async ( page ) => {
-		await page.getByRole( 'button', { name: 'Save tickets' } ).click();
+		await page.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			page
 				.locator( '.components-notice' )
@@ -127,7 +127,7 @@ test.describe( 'Manage Event — duplicate an add-on', () => {
 		] )
 	);
 
-	test( 'a duplicate is edited, saved by Save tickets and reloaded as a distinct add-on', async () => {
+	test( 'a duplicate is edited, saved by Save changes and reloaded as a distinct add-on', async () => {
 		const savedBodies = [];
 		adminPage.on( 'request', ( req ) => {
 			if (
@@ -184,7 +184,7 @@ test.describe( 'Manage Event — duplicate an add-on', () => {
 			addonRow( adminPage, 3 ).locator( 'input[type="number"]' ).first()
 		).toHaveValue( '18' );
 
-		// Nothing is saved until Save tickets.
+		// Nothing is saved until Save changes.
 		expect( savedBodies ).toEqual( [] );
 		expect( ( await storedOptions() ).map( ( o ) => o.name ) ).toEqual( [
 			'Yoga',

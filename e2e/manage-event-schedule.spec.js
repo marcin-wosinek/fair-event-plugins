@@ -127,7 +127,7 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		// Not until it is saved.
 		await expect( tab( page, 'Schedule' ) ).toHaveCount( 0 );
 
-		await page.getByRole( 'button', { name: 'Save tickets' } ).click();
+		await page.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			page
 				.locator( '.components-notice' )

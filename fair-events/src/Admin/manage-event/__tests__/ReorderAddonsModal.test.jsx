@@ -171,7 +171,7 @@ describe( 'ReorderAddonsModal', () => {
 		).toBeInTheDocument();
 		expect( rowNames() ).toEqual( [ 'Yoga', 'Dinner', 'Hike', 'Sauna' ] );
 		expect(
-			screen.getByText( /Save tickets to save this order\./ )
+			screen.getByText( /Select Save changes to save this order\./ )
 		).toBeInTheDocument();
 	} );
 

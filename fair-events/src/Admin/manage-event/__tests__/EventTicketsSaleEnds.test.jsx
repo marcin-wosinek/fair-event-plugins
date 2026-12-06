@@ -50,7 +50,10 @@ async function renderEditor( onSaveRef = { current: null } ) {
 			<EventTickets eventDateId={ 99 } onSaveRef={ onSaveRef } />
 		);
 	} );
-	fireEvent.click( screen.getByRole( 'button', { name: /Sale Periods/i } ) );
+	const toggle = screen.getByRole( 'button', { name: /Sale Periods/i } );
+	if ( toggle.getAttribute( 'aria-expanded' ) !== 'true' ) {
+		fireEvent.click( toggle );
+	}
 	return result.container.querySelectorAll( 'input[type="date"]' );
 }
 

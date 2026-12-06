@@ -1,7 +1,7 @@
 /**
  * E2E: an organizer arranges add-ons in the "Reorder add-ons" popup of the
  * Prices tab (#1765). Dragging and the arrow buttons both move an add-on, the
- * editor follows at once, and nothing is saved until Save tickets. After a
+ * editor follows at once, and nothing is saved until Save changes. After a
  * reload the editor and the signup form show the saved order, and an earlier
  * signup keeps the add-on it picked. The popup also works by touch at mobile
  * width.
@@ -60,7 +60,7 @@ test.describe( 'Manage Event — reorder add-ons in a popup', () => {
 			.filter( { hasText: name } )
 			.boundingBox();
 	const saveTickets = async ( page ) => {
-		await page.getByRole( 'button', { name: 'Save tickets' } ).click();
+		await page.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			page
 				.locator( '.components-notice' )
@@ -167,7 +167,7 @@ test.describe( 'Manage Event — reorder add-ons in a popup', () => {
 		] )
 	);
 
-	test( 'drag and keyboard moves are saved by Save tickets and used by the signup form', async ( {
+	test( 'drag and keyboard moves are saved by Save changes and used by the signup form', async ( {
 		browser,
 	} ) => {
 		const saveRequests = [];
@@ -196,7 +196,7 @@ test.describe( 'Manage Event — reorder add-ons in a popup', () => {
 			'Sauna',
 		] );
 		await expect(
-			dialog.getByText( 'Save tickets to save this order.', {
+			dialog.getByText( 'Select Save changes to save this order.', {
 				exact: false,
 			} )
 		).toBeVisible();

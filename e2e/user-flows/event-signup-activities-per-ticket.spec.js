@@ -229,7 +229,7 @@ test.describe( 'Event Signup — activities for each ticket', () => {
 			.click();
 		await expect.poll( activityNames ).toEqual( [ 'Show', 'Workshop' ] );
 
-		await adminPage.getByRole( 'button', { name: 'Save tickets' } ).click();
+		await adminPage.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			adminPage
 				.locator( '.components-notice' )

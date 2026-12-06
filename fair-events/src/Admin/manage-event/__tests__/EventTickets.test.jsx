@@ -68,6 +68,17 @@ function openTicketSettings( ticketName ) {
 	);
 }
 
+/**
+ * Expands the "Sale Periods" panel unless it already opened by itself
+ * (it does for periods that need attention, #2653).
+ */
+function openSalePeriods() {
+	const toggle = screen.getByRole( 'button', { name: /Sale Periods/i } );
+	if ( toggle.getAttribute( 'aria-expanded' ) !== 'true' ) {
+		fireEvent.click( toggle );
+	}
+}
+
 describe( 'sale-period calendar date conversion (#1500)', () => {
 	it( 'crosses month, year, and DST boundaries without shifting', async () => {
 		expect( exclusiveEndToInclusiveDate( '2026-09-01' ) ).toBe(
@@ -155,8 +166,8 @@ describe( 'EventTickets — extension selection rules (#1521)', () => {
 		);
 	} );
 
-	it( 'retains values while disabling their inputs', async () => {
-		await renderTickets( {
+	it( 'hides the limits while extensions are off, keeping and saving their values (#2653)', async () => {
+		const { onSaveRef } = await renderTickets( {
 			initialData: {
 				...initialDataWithTicketType,
 				ticket_types: [
@@ -171,16 +182,52 @@ describe( 'EventTickets — extension selection rules (#1521)', () => {
 			},
 		} );
 		openTicketSettings();
-		fireEvent.click(
-			screen.getByRole( 'checkbox', { name: 'Enable extensions' } )
-		);
-		expect( screen.getByLabelText( 'Minimum selections' ) ).toBeDisabled();
+		const toggle = screen.getByRole( 'checkbox', {
+			name: 'Enable extensions',
+		} );
+		fireEvent.click( toggle );
+		expect(
+			screen.queryByLabelText( 'Minimum selections' )
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByLabelText( 'Maximum selections' )
+		).not.toBeInTheDocument();
+		expect( savePayload( onSaveRef ).ticket_types[ 0 ] ).toMatchObject( {
+			activities_enabled: false,
+			minimum_activities: 1,
+			maximum_activities: 2,
+		} );
+
+		fireEvent.click( toggle );
 		expect( screen.getByLabelText( 'Minimum selections' ) ).toHaveValue(
 			1
 		);
 		expect( screen.getByLabelText( 'Maximum selections' ) ).toHaveValue(
 			2
 		);
+	} );
+
+	it( 'hides the limits for a ticket whose scope locks extensions off', async () => {
+		await renderTickets( {
+			isSeries: true,
+			initialData: {
+				...initialDataWithTicketType,
+				ticket_types: [
+					{
+						...initialDataWithTicketType.ticket_types[ 0 ],
+						recurrence_scope: 'multiple_instances',
+						minimum_activities: 1,
+					},
+				],
+			},
+		} );
+		openTicketSettings();
+		expect(
+			screen.getByRole( 'checkbox', { name: 'Enable extensions' } )
+		).toBeDisabled();
+		expect(
+			screen.queryByLabelText( 'Minimum selections' )
+		).not.toBeInTheDocument();
 	} );
 
 	it( 'prevents saving a maximum below the minimum', async () => {
@@ -203,7 +250,7 @@ describe( 'EventTickets — extension selection rules (#1521)', () => {
 			)
 		).toBeInTheDocument();
 		expect(
-			screen.getByRole( 'button', { name: 'Save tickets' } )
+			screen.getByRole( 'button', { name: 'Save changes' } )
 		).toBeDisabled();
 	} );
 } );
@@ -667,10 +714,10 @@ describe( 'EventTickets — disable/enable when has_sales', () => {
 } );
 
 describe( 'EventTickets — save button and dirty tracking (#987)', () => {
-	it( 'renders its own "Save tickets" button', async () => {
+	it( 'renders its own "Save changes" button', async () => {
 		await renderTickets( { initialData: emptyInitialData } );
 		expect(
-			screen.getByRole( 'button', { name: 'Save tickets' } )
+			screen.getByRole( 'button', { name: 'Save changes' } )
 		).toBeInTheDocument();
 	} );
 
@@ -706,7 +753,7 @@ describe( 'EventTickets — save button and dirty tracking (#987)', () => {
 		} );
 
 		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Save tickets' } )
+			screen.getByRole( 'button', { name: 'Save changes' } )
 		);
 
 		await waitFor( () =>
@@ -974,7 +1021,9 @@ describe( 'EventTickets — single pricing period by default (#1138)', () => {
 		expect(
 			screen.getAllByRole( 'columnheader', { name: 'Price' } )
 		).toHaveLength( 1 );
-		expect( screen.queryByText( 'Available' ) ).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'checkbox', { name: / available in / } )
+		).not.toBeInTheDocument();
 	} );
 
 	it( 'adding a ticket type leaves the sale window unset (#1189) — no concrete dates are seeded', async () => {
@@ -988,9 +1037,7 @@ describe( 'EventTickets — single pricing period by default (#1138)', () => {
 		fireEvent.click(
 			screen.getByRole( 'button', { name: '+ Add Ticket Type' } )
 		);
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		// Nothing is frozen into the "From" field — the window stays unset
 		// until the organiser explicitly picks a date.
@@ -1067,9 +1114,7 @@ describe( 'EventTickets — unset sale window shows the resolved default (#1189)
 			endDate: '2026-08-01',
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		// formatSaleDateLabel() renders a locale-formatted weekday/day/month —
 		// assert on the "(default)" marker and August, not an exact ISO string.
@@ -1087,9 +1132,7 @@ describe( 'EventTickets — unset sale window shows the resolved default (#1189)
 			isSeries: true,
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect(
 			screen.getByText( /until .*August.*\(default\)/ )
@@ -1117,9 +1160,7 @@ describe( 'EventTickets — unset sale window shows the resolved default (#1189)
 			lastOccurrenceDate: '2026-08-22',
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect( screen.getByText( /until .*August/ ) ).toBeInTheDocument();
 		expect( screen.queryByText( /\(default\)/ ) ).not.toBeInTheDocument();
@@ -1216,9 +1257,7 @@ describe( 'EventTickets — sale end tracks the series across conversion (#1203)
 				name: /Multiple pricing periods/i,
 			} )
 		);
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		const dateInputs = container.querySelectorAll( 'input[type="date"]' );
 		const lastUntilInput = dateInputs[ dateInputs.length - 1 ];
@@ -1261,9 +1300,7 @@ describe( 'EventTickets — sale end tracks the series across conversion (#1203)
 			payloadSaveRef,
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		fireEvent.click(
 			screen.getByRole( 'button', { name: 'Reset to automatic' } )
@@ -1355,7 +1392,9 @@ describe( 'EventTickets — pricing an event with no stored prices (#1175)', () 
 		} );
 
 		// Single-period mode renders no "Available" checkbox.
-		expect( screen.queryByText( 'Available' ) ).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'checkbox', { name: / available in / } )
+		).not.toBeInTheDocument();
 
 		const priceInput = getPriceInput();
 		expect( priceInput ).toBeTruthy();
@@ -1378,7 +1417,9 @@ describe( 'EventTickets — pricing an event with no stored prices (#1175)', () 
 		} );
 
 		// The checkbox renders unchecked and hides the price input.
-		const available = screen.getByRole( 'checkbox', { name: 'Available' } );
+		const available = screen.getByRole( 'checkbox', {
+			name: / available in /,
+		} );
 		expect( available ).not.toBeChecked();
 		expect( getPriceInput() ).toBeUndefined();
 
@@ -1394,7 +1435,7 @@ describe( 'EventTickets — pricing an event with no stored prices (#1175)', () 
 		} );
 
 		fireEvent.click(
-			screen.getByRole( 'checkbox', { name: 'Available' } )
+			screen.getByRole( 'checkbox', { name: / available in / } )
 		);
 
 		const priceInput = getPriceInput();
@@ -1531,9 +1572,7 @@ describe( 'EventTickets — SalePeriodsCalendar wiring (#1197)', () => {
 			endDate: '2026-02-01',
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect( screen.queryByText( /Event day/i ) ).not.toBeInTheDocument();
 	} );
@@ -1545,9 +1584,7 @@ describe( 'EventTickets — SalePeriodsCalendar wiring (#1197)', () => {
 			endDate: '2026-02-01',
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect( screen.getByText( /Event day/i ) ).toBeInTheDocument();
 	} );
@@ -1559,9 +1596,7 @@ describe( 'EventTickets — SalePeriodsCalendar wiring (#1197)', () => {
 			endDate: '2026-02-01',
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 		expect( screen.queryByText( /Event day/i ) ).not.toBeInTheDocument();
 
 		fireEvent.click(
@@ -1583,9 +1618,7 @@ describe( 'EventTickets — SalePeriodsCalendar wiring (#1197)', () => {
 			endDate: '2026-02-01',
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 		expect( screen.getByText( /Event day/i ) ).toBeInTheDocument();
 
 		fireEvent.click(
@@ -1670,9 +1703,7 @@ describe( 'EventTickets — persisted editing', () => {
 			lastOccurrenceDate: '2026-01-10',
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		// The day after lastOccurrenceDate (2026-01-11), not endDate
 		// (unset here) — formatSaleDateLabel() renders a locale-formatted
@@ -1702,9 +1733,7 @@ describe( 'EventTickets — automatic first start from site-local today (#1582)'
 		window.fairEventsManageEventData = { siteToday: '2026-07-15' };
 		await renderTickets( { initialData: initialDataWithUnsetStart } );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect(
 			screen.getByText( /From .*July.*\(default\)/ )
@@ -1715,9 +1744,7 @@ describe( 'EventTickets — automatic first start from site-local today (#1582)'
 		window.fairEventsManageEventData = { siteToday: '2026-08-01' };
 		await renderTickets( { initialData: initialDataWithUnsetStart } );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect( screen.getByText( '—' ) ).toBeInTheDocument();
 	} );
@@ -1726,9 +1753,7 @@ describe( 'EventTickets — automatic first start from site-local today (#1582)'
 		window.fairEventsManageEventData = { siteToday: '2026-07-15' };
 		await renderTickets( { initialData: initialDataWithUnsetStart } );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		const fromInput = screen.getByLabelText( 'From' );
 		expect( fromInput.value ).toBe( '' );
@@ -1744,9 +1769,7 @@ describe( 'EventTickets — automatic first start from site-local today (#1582)'
 			},
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect(
 			screen.getByText( /From .*\b(1 June|June 1)\b.*\(default\)/ )
@@ -1770,9 +1793,7 @@ describe( 'EventTickets — automatic first start from site-local today (#1582)'
 			},
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect(
 			screen.getByText( /From .*\b(1 June|June 1)\b.*\(default\)/ )
@@ -1788,9 +1809,7 @@ describe( 'EventTickets — automatic first start from site-local today (#1582)'
 			},
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect( screen.getByLabelText( 'From' ).placeholder ).toBe(
 			'2026-07-15'
@@ -1835,9 +1854,7 @@ describe( 'EventTickets — automatic first start from site-local today (#1582)'
 			// nothing to anchor a default end to.
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect(
 			within( container ).getByText( /no usable schedule/i )
@@ -3174,9 +3191,7 @@ describe( 'EventTickets — sale periods with no tickets on sale (#1840)', () =>
 			endDate: '2026-01-31',
 			...extraProps,
 		} );
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 		return result;
 	};
 
@@ -3228,7 +3243,7 @@ describe( 'EventTickets — sale periods with no tickets on sale (#1840)', () =>
 		await renderGaps( gapData(), { onDirtyChange } );
 
 		const available = screen.getAllByRole( 'checkbox', {
-			name: 'Available',
+			name: / available in /,
 		} )[ 1 ];
 		fireEvent.click( available );
 		// Ticked but still wholly empty: nothing would be saved for it.
@@ -3252,7 +3267,7 @@ describe( 'EventTickets — sale periods with no tickets on sale (#1840)', () =>
 		expect( warning( 'Day of event' ) ).not.toBeInTheDocument();
 
 		fireEvent.click(
-			screen.getAllByRole( 'checkbox', { name: 'Available' } )[ 1 ]
+			screen.getAllByRole( 'checkbox', { name: / available in / } )[ 1 ]
 		);
 
 		expect( warning( 'Day of event' ) ).toBeInTheDocument();
@@ -3303,7 +3318,7 @@ describe( 'EventTickets — sale periods with no tickets on sale (#1840)', () =>
 
 		// Second row, second period.
 		const available = screen.getAllByRole( 'checkbox', {
-			name: 'Available',
+			name: / available in /,
 		} )[ 3 ];
 		fireEvent.change( priceInputIn( available ), {
 			target: { value: '8' },
@@ -3360,9 +3375,7 @@ describe( 'EventTickets — sale periods with no tickets on sale (#1840)', () =>
 				],
 			} ),
 		} );
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 
 		expect( legendEntry() ).not.toBeInTheDocument();
 	} );
@@ -3567,7 +3580,7 @@ describe( 'EventTickets — per-ticket settings panel (#2062)', () => {
 			)
 		).toBeInTheDocument();
 		expect(
-			screen.getByRole( 'button', { name: 'Save tickets' } )
+			screen.getByRole( 'button', { name: 'Save changes' } )
 		).toBeDisabled();
 		expect(
 			screen.getByText(
@@ -3603,7 +3616,7 @@ describe( 'EventTickets — per-ticket settings panel (#2062)', () => {
 
 		fireEvent.change( maximum, { target: { value: '2' } } );
 		expect(
-			screen.getByRole( 'button', { name: 'Save tickets' } )
+			screen.getByRole( 'button', { name: 'Save changes' } )
 		).toBeEnabled();
 	} );
 
@@ -3781,9 +3794,7 @@ describe( 'EventTickets — sale period dates beneath the column names (#2634)',
 			endDate: '2028-01-10',
 		} );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /Sale Periods/i } )
-		);
+		openSalePeriods();
 		// Rows hold From then Until; Early bird's Until is the second input.
 		const dateInputs = container.querySelectorAll( 'input[type="date"]' );
 		fireEvent.change( dateInputs[ 1 ], {
@@ -3837,5 +3848,482 @@ describe( 'EventTickets — sale period dates beneath the column names (#2634)',
 		expect(
 			container.querySelector( '.fair-events-tickets__period-dates' )
 		).toBeNull();
+	} );
+} );
+
+describe( 'EventTickets — comparing and editing prices (#2653)', () => {
+	const originalManageEventData = window.fairEventsManageEventData;
+
+	beforeEach( () => {
+		window.fairEventsManageEventData = { siteToday: '2039-01-10' };
+	} );
+
+	afterEach( () => {
+		window.fairEventsManageEventData = originalManageEventData;
+	} );
+
+	const groups = [
+		{ id: 7, name: 'Teachers' },
+		{ id: 8, name: 'Volunteers' },
+	];
+
+	const periods = [
+		{
+			id: 21,
+			name: 'Early bird',
+			sale_start: '2039-01-01 00:00:00',
+			sale_end: '2039-03-01 00:00:00',
+		},
+		{
+			id: 22,
+			name: 'Regular',
+			sale_start: '2039-03-01 00:00:00',
+			sale_end: '2039-05-06 00:00:00',
+		},
+	];
+
+	const pricingData = ( overrides = {} ) => ( {
+		...emptyInitialData,
+		ticket_types: [
+			{
+				id: 1,
+				name: 'Full pass',
+				activities_enabled: true,
+				minimum_activities: 0,
+				recurrence_scope: 'single_instance',
+				group_ids: [],
+			},
+			{
+				id: 2,
+				name: 'Staff pass',
+				activities_enabled: true,
+				minimum_activities: 0,
+				recurrence_scope: 'single_instance',
+				group_ids: [ 7, 8 ],
+			},
+		],
+		sale_periods: periods,
+		prices: [
+			{ ticket_type_id: 1, sale_period_id: 21, price: '40' },
+			{ ticket_type_id: 1, sale_period_id: 22, price: '50' },
+			{ ticket_type_id: 2, sale_period_id: 21, price: '0' },
+		],
+		settings: { multiple_pricing_periods: true },
+		...overrides,
+	} );
+
+	/**
+	 * Render with the tickets response, and the group list (or a failing
+	 * group request) for the Fair Audience lookup.
+	 */
+	async function renderPricing( {
+		data = pricingData(),
+		groupList = groups,
+		onPut,
+		...props
+	} = {} ) {
+		const onSaveRef = { current: null };
+		apiFetch.mockImplementation( ( { path, method, data: body } ) => {
+			if ( method === 'PUT' ) {
+				return onPut ? onPut( body ) : new Promise( () => {} );
+			}
+			if ( path === '/fair-audience/v1/groups' ) {
+				return groupList
+					? Promise.resolve( groupList )
+					: Promise.reject( new Error( 'No route' ) );
+			}
+			return Promise.resolve( data );
+		} );
+		await act( async () => {
+			render(
+				<EventTickets
+					eventDateId={ 99 }
+					onSaveRef={ onSaveRef }
+					startDate="2039-05-05"
+					endDate="2039-05-05"
+					{ ...props }
+				/>
+			);
+		} );
+		return { onSaveRef };
+	}
+
+	// toHaveTextContent collapses the thin spaces Intl puts in ranges.
+	const normalize = ( text ) => text.replace( /\s+/g, ' ' );
+
+	const salePeriodsToggle = () =>
+		screen.getByRole( 'button', { name: /Sale Periods/ } );
+
+	describe( 'groups', () => {
+		it( 'moves the picker into Ticket settings and summarizes groups beneath the name', async () => {
+			await renderPricing();
+
+			expect(
+				screen.queryByRole( 'columnheader', { name: 'Groups' } )
+			).not.toBeInTheDocument();
+			expect(
+				screen.queryByLabelText( 'Limit to groups' )
+			).not.toBeInTheDocument();
+			expect(
+				screen.getByText( 'Groups: Teachers, Volunteers' )
+			).toBeInTheDocument();
+			// A ticket for everyone has no group line.
+			expect( screen.getAllByText( /^Groups?: / ) ).toHaveLength( 1 );
+
+			openTicketSettings( 'Staff pass' );
+			expect(
+				screen.getByLabelText( 'Limit to groups' )
+			).toBeInTheDocument();
+			expect(
+				screen.getByText(
+					'Only members of these groups can buy this ticket. Leave empty to offer it to all participants.'
+				)
+			).toBeInTheDocument();
+			// Expanded settings show the picker instead of the summary.
+			expect(
+				screen.queryByText( 'Groups: Teachers, Volunteers' )
+			).not.toBeInTheDocument();
+		} );
+
+		it( 'keeps saved group assignments when the group list is unavailable', async () => {
+			const { onSaveRef } = await renderPricing( { groupList: null } );
+
+			expect(
+				screen.getByText( 'Groups: Group #7, Group #8' )
+			).toBeInTheDocument();
+			openTicketSettings( 'Staff pass' );
+			expect(
+				screen.queryByLabelText( 'Limit to groups' )
+			).not.toBeInTheDocument();
+			expect(
+				savePayload( onSaveRef ).ticket_types[ 1 ].group_ids
+			).toEqual( [ 7, 8 ] );
+		} );
+
+		it( 'keeps a group missing from the list when another is removed', async () => {
+			const { onSaveRef } = await renderPricing( {
+				groupList: [ groups[ 0 ] ],
+			} );
+			openTicketSettings( 'Staff pass' );
+			fireEvent.click(
+				// The first token is Teachers; Group #8 has no list entry.
+				screen.getAllByRole( 'button', { name: 'Remove item' } )[ 0 ]
+			);
+			expect(
+				savePayload( onSaveRef ).ticket_types[ 1 ].group_ids
+			).toEqual( [ 8 ] );
+		} );
+	} );
+
+	describe( 'price cells', () => {
+		it( 'shows Price once per sale period heading', async () => {
+			await renderPricing();
+			const headers = screen.getAllByRole( 'columnheader' );
+			const earlyBird = headers.find( ( h ) =>
+				h.textContent.startsWith( 'Early bird' )
+			);
+			expect( earlyBird ).toHaveTextContent( /Price$/ );
+			expect(
+				document.querySelectorAll(
+					'.fair-events-tickets__period-price-label'
+				)
+			).toHaveLength( 2 );
+			expect(
+				document.querySelectorAll(
+					'.fair-events-tickets__price-cell .components-base-control__label:not(.components-visually-hidden)'
+				)
+			).toHaveLength( 0 );
+		} );
+
+		it( 'names both controls by ticket and period', async () => {
+			await renderPricing();
+			expect(
+				screen.getByRole( 'checkbox', {
+					name: 'Full pass available in Regular',
+				} )
+			).toBeChecked();
+			expect(
+				screen.getByRole( 'spinbutton', {
+					name: 'Price of Full pass in Regular',
+				} )
+			).toHaveValue( 50 );
+		} );
+
+		it( 'falls back to placeholder names for unnamed tickets and periods', async () => {
+			await renderPricing( {
+				data: pricingData( {
+					ticket_types: [
+						{
+							id: 1,
+							name: '',
+							recurrence_scope: 'single_instance',
+						},
+					],
+					sale_periods: periods.map( ( p ) => ( {
+						...p,
+						name: '',
+					} ) ),
+				} ),
+			} );
+			expect(
+				screen.getByRole( 'spinbutton', {
+					name: 'Price of (unnamed) in Period 2',
+				} )
+			).toBeInTheDocument();
+		} );
+
+		it( 'names the price by ticket alone with a single sale period', async () => {
+			await renderPricing( {
+				data: pricingData( {
+					sale_periods: [ { ...periods[ 0 ], sale_end: null } ],
+					settings: { multiple_pricing_periods: false },
+				} ),
+			} );
+			expect(
+				screen.getByRole( 'spinbutton', { name: 'Price of Full pass' } )
+			).toHaveValue( 40 );
+			expect(
+				screen.queryByRole( 'checkbox', { name: / available in / } )
+			).not.toBeInTheDocument();
+		} );
+
+		it( 'shows Unavailable in place of the amount and restores the draft amount', async () => {
+			const { onSaveRef } = await renderPricing();
+			// A seeded, unpriced cell starts unavailable.
+			expect(
+				screen.getByRole( 'checkbox', {
+					name: 'Staff pass available in Regular',
+				} )
+			).not.toBeChecked();
+			expect( screen.getAllByText( 'Unavailable' ) ).toHaveLength( 1 );
+
+			const available = screen.getByRole( 'checkbox', {
+				name: 'Full pass available in Early bird',
+			} );
+			fireEvent.change(
+				screen.getByRole( 'spinbutton', {
+					name: 'Price of Full pass in Early bird',
+				} ),
+				{ target: { value: '35' } }
+			);
+			fireEvent.click( available );
+			expect(
+				screen.queryByRole( 'spinbutton', {
+					name: 'Price of Full pass in Early bird',
+				} )
+			).not.toBeInTheDocument();
+			expect( screen.getAllByText( 'Unavailable' ) ).toHaveLength( 2 );
+			expect(
+				savePayload( onSaveRef ).prices.filter(
+					( row ) => row.ticket_type_index === 0
+				)
+			).toEqual( [
+				expect.objectContaining( { sale_period_index: 1, price: 50 } ),
+			] );
+
+			fireEvent.click( available );
+			expect(
+				screen.getByRole( 'spinbutton', {
+					name: 'Price of Full pass in Early bird',
+				} )
+			).toHaveValue( 35 );
+		} );
+	} );
+
+	describe( 'sale periods disclosure', () => {
+		it( 'starts collapsed for valid periods and summarizes them in the header', async () => {
+			await renderPricing();
+			const toggle = salePeriodsToggle();
+			expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
+			expect( toggle ).toHaveTextContent(
+				normalize(
+					`2 periods · ${ formatSalePeriodRange(
+						'2039-01-01',
+						'2039-05-05'
+					) }`
+				)
+			);
+
+			fireEvent.click( toggle );
+			expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
+			expect( screen.getByDisplayValue( 'Early bird' ) ).toBeVisible();
+		} );
+
+		it( 'starts collapsed when automatic boundaries resolve', async () => {
+			await renderPricing( {
+				data: pricingData( {
+					sale_periods: [
+						{ ...periods[ 0 ], sale_start: null },
+						{ ...periods[ 1 ], sale_end: null },
+					],
+				} ),
+			} );
+			const toggle = salePeriodsToggle();
+			expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
+			// Today through the event day (the automatic end's last day).
+			expect( toggle ).toHaveTextContent(
+				normalize( formatSalePeriodRange( '2039-01-10', '2039-05-05' ) )
+			);
+		} );
+
+		it( 'opens when dates are out of order', async () => {
+			await renderPricing( {
+				data: pricingData( {
+					sale_periods: [
+						{ ...periods[ 0 ], sale_end: '2039-06-01 00:00:00' },
+						{ ...periods[ 1 ], sale_start: '2039-06-01 00:00:00' },
+					],
+				} ),
+			} );
+			expect( salePeriodsToggle() ).toHaveAttribute(
+				'aria-expanded',
+				'true'
+			);
+		} );
+
+		it( 'opens when a required boundary is missing', async () => {
+			await renderPricing( {
+				data: pricingData( {
+					sale_periods: [
+						periods[ 0 ],
+						{ ...periods[ 1 ], sale_end: null },
+					],
+				} ),
+				// No schedule to resolve an automatic end from.
+				startDate: undefined,
+				endDate: undefined,
+			} );
+			expect( salePeriodsToggle() ).toHaveAttribute(
+				'aria-expanded',
+				'true'
+			);
+		} );
+
+		it( 'keeps the organizer’s choice after saving', async () => {
+			const data = pricingData();
+			await renderPricing( {
+				data,
+				onPut: () => Promise.resolve( data ),
+			} );
+			fireEvent.click( salePeriodsToggle() );
+			await act( async () => {
+				fireEvent.click(
+					screen.getByRole( 'button', { name: 'Save changes' } )
+				);
+			} );
+			expect( salePeriodsToggle() ).toHaveAttribute(
+				'aria-expanded',
+				'true'
+			);
+		} );
+	} );
+
+	describe( 'saving', () => {
+		const status = () =>
+			document.querySelector( '.fair-events-tickets__unsaved' );
+
+		it( 'shows Unsaved changes in a status region beside Save changes', async () => {
+			await renderPricing();
+			expect( status() ).toHaveAttribute( 'role', 'status' );
+			expect( status() ).toBeEmptyDOMElement();
+
+			fireEvent.change( screen.getByDisplayValue( 'Full pass' ), {
+				target: { value: 'Full pass (edited)' },
+			} );
+			expect( status() ).toHaveTextContent( 'Unsaved changes' );
+			expect( status().parentElement ).toContainElement(
+				screen.getByRole( 'button', { name: 'Save changes' } )
+			);
+		} );
+
+		it( 'locks the editor while saving and sends one request for a double click', async () => {
+			let resolvePut;
+			const data = pricingData();
+			await renderPricing( {
+				data,
+				onPut: () =>
+					new Promise( ( resolve ) => {
+						resolvePut = resolve;
+					} ),
+			} );
+			fireEvent.change( screen.getByDisplayValue( 'Full pass' ), {
+				target: { value: 'Full pass (edited)' },
+			} );
+			const save = screen.getByRole( 'button', { name: 'Save changes' } );
+			fireEvent.click( save );
+			fireEvent.click( save );
+
+			expect(
+				apiFetch.mock.calls.filter(
+					( [ request ] ) => request.method === 'PUT'
+				)
+			).toHaveLength( 1 );
+			expect( save ).toBeDisabled();
+			expect(
+				screen.getByDisplayValue( 'Full pass (edited)' )
+			).toBeDisabled();
+
+			await act( async () => {
+				resolvePut( {
+					...data,
+					ticket_types: [
+						{
+							...data.ticket_types[ 0 ],
+							name: 'Full pass (edited)',
+						},
+						data.ticket_types[ 1 ],
+					],
+				} );
+			} );
+			expect( status() ).toBeEmptyDOMElement();
+			// The notice also speaks its text through a live region.
+			expect(
+				screen.getAllByText( 'Tickets saved successfully.' )[ 0 ]
+			).toBeInTheDocument();
+			expect(
+				screen.getByDisplayValue( 'Full pass (edited)' )
+			).toBeEnabled();
+		} );
+
+		it( 'keeps the edits, the error and the indicator after a failed save, and retries', async () => {
+			const data = pricingData();
+			const onPut = jest
+				.fn()
+				.mockRejectedValueOnce( new Error( 'Server unavailable.' ) )
+				.mockImplementationOnce( ( body ) =>
+					Promise.resolve( {
+						...data,
+						ticket_types: body.ticket_types,
+					} )
+				);
+			await renderPricing( { data, onPut } );
+			fireEvent.change( screen.getByDisplayValue( 'Full pass' ), {
+				target: { value: 'Full pass (edited)' },
+			} );
+
+			await act( async () => {
+				fireEvent.click(
+					screen.getByRole( 'button', { name: 'Save changes' } )
+				);
+			} );
+			expect(
+				screen.getAllByText( 'Server unavailable.' )[ 0 ]
+			).toBeInTheDocument();
+			expect(
+				screen.getByDisplayValue( 'Full pass (edited)' )
+			).toBeEnabled();
+			expect( status() ).toHaveTextContent( 'Unsaved changes' );
+
+			await act( async () => {
+				fireEvent.click(
+					screen.getByRole( 'button', { name: 'Save changes' } )
+				);
+			} );
+			expect( onPut ).toHaveBeenCalledTimes( 2 );
+			expect( onPut.mock.calls[ 1 ][ 0 ].ticket_types[ 0 ].name ).toBe(
+				'Full pass (edited)'
+			);
+			expect( status() ).toBeEmptyDOMElement();
+		} );
 	} );
 } );

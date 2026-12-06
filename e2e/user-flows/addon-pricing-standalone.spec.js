@@ -115,7 +115,7 @@ test.describe('Add-ons sold by fair-events alone', () => {
 		});
 		await row.getByPlaceholder('Add-on name').fill('Dinner');
 		await row.locator('input[type="number"]').first().fill('12.5');
-		await page.getByRole('button', { name: 'Save tickets' }).click();
+		await page.getByRole('button', { name: 'Save changes' }).click();
 		await expect(
 			page
 				.locator('.components-notice__content')
@@ -162,7 +162,7 @@ test.describe('Add-ons sold by fair-events alone', () => {
 		await row.getByPlaceholder('Add-on name').fill('Workshop');
 		// One price input per sale period; the seeded event has one period.
 		await row.locator('input[type="number"]').first().fill('7.25');
-		await page.getByRole('button', { name: 'Save tickets' }).click();
+		await page.getByRole('button', { name: 'Save changes' }).click();
 		await expect(
 			page
 				.locator('.components-notice__content')
@@ -203,7 +203,7 @@ test.describe('Add-ons sold by fair-events alone', () => {
 		await page.getByRole('button', { name: '+ Add Option' }).click();
 		// Named, but its price for the period on sale is left blank.
 		await page.getByPlaceholder('Add-on name').fill('Unpriced');
-		await page.getByRole('button', { name: 'Save tickets' }).click();
+		await page.getByRole('button', { name: 'Save changes' }).click();
 		await expect(
 			page
 				.locator('.components-notice__content')
