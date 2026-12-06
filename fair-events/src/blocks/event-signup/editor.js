@@ -36,6 +36,7 @@ import {
 	LEGACY_FAIR_FORM_BLOCK_NAMESPACE,
 } from 'fair-events-shared/src/question-utils.js';
 import metadata from './block.json';
+import ClosedSalesPatternControl from './closed-sales-pattern-control.js';
 import './editor.css';
 
 const UNIFIED_NAME = 'fair-events/event-signup';
@@ -203,6 +204,14 @@ registerBlockType( metadata.name, {
 							checked={ attributes.showKeepInformed }
 							onChange={ ( value ) =>
 								setAttributes( { showKeepInformed: value } )
+							}
+						/>
+						<ClosedSalesPatternControl
+							value={ attributes.closedSalesPatternId }
+							onChange={ ( value ) =>
+								setAttributes( {
+									closedSalesPatternId: value,
+								} )
 							}
 						/>
 						{ ticketingEnabled &&

@@ -43,6 +43,10 @@ replaces `fair-events/get-tickets` and `fair-audience/event-signup`.
 - `showOptionPrices` — show prices next to add-on options/activities.
 - `showKeepInformed` — show the "Keep me informed about future events"
   checkbox. When hidden, the signup grants no mailing consent.
+- `closedSalesPatternId` — the synced pattern shown in place of the form
+  once online ticket sales have closed. `0` (default) shows the standard
+  "Online ticket sales for this event have closed." notice. Set it in the
+  block settings under **Form Settings → Closed sales pattern**.
 - `isEditorPreview` — internal; the editor sets it on its server-side preview.
   Never set it in saved content.
 
@@ -66,3 +70,21 @@ in `.fair-events-event-signup-shared-blocks`), and, after a payment
 redirect, a payment-status card. The baseline markup is identical for every
 visitor (safe for full-page caches); per-visitor details are loaded by the
 frontend script from `GET /wp-json/fair-events/v1/get-tickets/viewer-context`.
+
+## Closed sales pattern
+
+Once online ticket sales for the event date have definitively ended (every
+sale period is over), the block shows the selected pattern instead of the
+standard closed-sales notice — for example a waitlist link or door-sale
+details. Future sale periods, gaps between periods, and temporary payment
+problems keep their own notices, and a visitor returning from a payment still
+sees their transaction status first.
+
+- Only published, synced patterns without a password can be chosen. The
+  block stores a reference, so editing the pattern updates every page that
+  uses it the next time the page is rendered.
+- Each block chooses its own pattern; select **Standard notice** to clear it.
+- When the selected pattern is deleted, unpublished, password-protected,
+  switched to unsynced, or left empty, visitors see the standard notice. The
+  block settings keep showing the saved choice as unavailable so it can be
+  replaced or cleared.
