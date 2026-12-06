@@ -1,20 +1,20 @@
 msgid ""
 msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr_FR\n"
+"Language-Team: French\n"
+"Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: 2026-12-06T08:38:16+00:00\n"
+"POT-Creation-Date: 2026-10-20T18:42:50+00:00\n"
 "Project-Id-Version: Fair Form 0.2.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-form\n"
-"Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
-"Language-Team: French\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-20T18:42:50+00:00\n"
-"PO-Revision-Date: 2026-06-25 00:00+0000\n"
-"Language: fr_FR\n"
-"X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: fair-form\n"
+"X-Generator: WP-CLI 2.12.0\n"
 
 #. Plugin Name of the plugin
-#: fair-form.php
+#: fair-form.php:3
 #: src/Admin/AdminHooks.php:132
 #: src/Admin/AdminHooks.php:133
 #: src/API/FairFormController.php:237
@@ -24,22 +24,22 @@ msgid "Fair Form"
 msgstr "Fair Form"
 
 #. Plugin URI of the plugin
-#: fair-form.php
+#: fair-form.php:4
 msgid "https://github.com/marcin-wosinek/fair-event-plugins"
 msgstr ""
 
 #. Description of the plugin
-#: fair-form.php
+#: fair-form.php:5
 msgid "Form blocks and answer data layer for Fair Event Plugins."
 msgstr "Blocs de formulaire et couche de données de réponses pour les plugins Fair Event."
 
 #. Author of the plugin
-#: fair-form.php
+#: fair-form.php:7
 msgid "Marcin Wosinek"
 msgstr ""
 
 #. Author URI of the plugin
-#: fair-form.php
+#: fair-form.php:8
 msgid "https://github.com/marcin-wosinek"
 msgstr ""
 
@@ -73,49 +73,49 @@ msgid "Guest"
 msgstr "Invité"
 
 #. translators: %d: WordPress post ID.
-#: src/API/QuestionnaireResponsesController.php:324
-#: src/API/QuestionnaireResponsesController.php:570
+#: src/API/QuestionnaireResponsesController.php:305
+#: src/API/QuestionnaireResponsesController.php:530
 #, php-format
 msgid "Post #%d"
 msgstr "Article n°%d"
 
-#: src/API/QuestionnaireResponsesController.php:327
+#: src/API/QuestionnaireResponsesController.php:308
 #: src/Admin/submission-detail/SubmissionDetail.js:66
 msgid "No page"
 msgstr "Pas de page"
 
 #. translators: %d: event date ID.
 #. translators: %d: event date ID
-#: src/API/QuestionnaireResponsesController.php:347
+#: src/API/QuestionnaireResponsesController.php:328
 #: src/Admin/form-answers/FormAnswers.js:250
-#, php-format,js-format
+#, js-format,php-format
 msgid "Event date #%d"
 msgstr "Date d'événement n°%d"
 
-#: src/API/QuestionnaireResponsesController.php:349
+#: src/API/QuestionnaireResponsesController.php:330
 msgid "No event"
 msgstr "Pas d'événement"
 
-#: src/API/QuestionnaireResponsesController.php:359
+#: src/API/QuestionnaireResponsesController.php:340
 #: src/Admin/utils/source-form.js:10
 msgid "Legacy (no form id)"
 msgstr "Hérité (pas d'ID de formulaire)"
 
-#: src/API/QuestionnaireResponsesController.php:449
-#: src/API/QuestionnaireResponsesController.php:621
+#: src/API/QuestionnaireResponsesController.php:430
+#: src/API/QuestionnaireResponsesController.php:581
 #: src/Admin/submission-detail/SubmissionDetail.js:337
 msgid "Submission not found."
 msgstr "Soumission introuvable."
 
-#: src/API/QuestionnaireResponsesController.php:634
+#: src/API/QuestionnaireResponsesController.php:594
 msgid "Event date not found."
 msgstr "Date d'événement introuvable."
 
-#: src/API/QuestionnaireResponsesController.php:648
+#: src/API/QuestionnaireResponsesController.php:608
 msgid "Failed to update submission."
 msgstr "Échec de la mise à jour de la soumission."
 
-#: src/API/QuestionnaireResponsesController.php:681
+#: src/API/QuestionnaireResponsesController.php:641
 msgid "Response not found."
 msgstr "Réponse introuvable."
 
@@ -146,10 +146,6 @@ msgstr "Je suis intéressé(e) par :"
 msgid "Include the country code, starting with \"+\" — spaces, dashes and brackets are fine (for example +49 170 123 45 67)."
 msgstr "Incluez l'indicatif du pays, commençant par « + » — les espaces, tirets et crochets sont acceptés (par exemple +49 170 123 45 67)."
 
-#: src/blocks/fair-form-select-one/render.php:59
-msgid "Select an option..."
-msgstr "Sélectionnez une option..."
-
 #: src/blocks/fair-form/render.php:17
 #: src/blocks/fair-form/editor.js:162
 #: src/blocks/fair-form/editor.js:227
@@ -167,6 +163,38 @@ msgstr "Charger les fichiers .mo/.json fournis avec l'extension au lieu de dépe
 #: src/Core/Plugin.php:139
 msgid "Forced by a wp-config constant — change it there."
 msgstr "Forcé par une constante wp-config — modifiez-la là-bas."
+
+#. translators: 1: paused plugin names, e.g. "Fair Events", 2: names of the plugins whose outdated copy loaded first, e.g. "Fair Timetable".
+#: src/Core/SharedLibraryMessages.php:33
+#, php-format
+msgid "%1$s is paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
+msgid_plural "%1$s are paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
+msgstr[0] "%1$s est en pause sur cette page car %2$s a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour %2$s, puis rechargez cette page."
+msgstr[1] "%1$s sont en pause sur cette page car %2$s a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour %2$s, puis rechargez cette page."
+
+#. translators: %1$s: paused plugin names, e.g. "Fair Events".
+#: src/Core/SharedLibraryMessages.php:41
+#, php-format
+msgid "%1$s is paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
+msgid_plural "%1$s are paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
+msgstr[0] "%1$s est en pause sur cette page car une autre extension a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour toutes les extensions Fair, puis rechargez cette page."
+msgstr[1] "%1$s sont en pause sur cette page car une autre extension a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour toutes les extensions Fair, puis rechargez cette page."
+
+#. translators: %1$s: plugin name, e.g. "Fair Timetable".
+#: src/Core/SharedLibraryMessages.php:49
+#, php-format
+msgid "%1$s includes an outdated copy of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
+msgid_plural "%1$s include outdated copies of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
+msgstr[0] "%1$s inclut une copie obsolète de la bibliothèque partagée Fair Event Plugins. Mettez à jour %1$s pour que toutes les extensions Fair fonctionnent correctement."
+msgstr[1] "%1$s incluent des copies obsolètes de la bibliothèque partagée Fair Event Plugins. Mettez à jour %1$s pour que toutes les extensions Fair fonctionnent correctement."
+
+#: src/Services/ChoiceQuestionRenderer.php:40
+msgid "Select an option..."
+msgstr "Sélectionnez une option..."
+
+#: src/Services/ChoiceQuestionRenderer.php:107
+msgid "There are no choices to pick from yet."
+msgstr "Il n'y a pas encore de choix à sélectionner."
 
 #. translators: %s: site name
 #: src/Services/FormNotificationService.php:215
@@ -404,6 +432,185 @@ msgstr "Réessayer"
 msgid "Save"
 msgstr "Enregistrer"
 
+#. translators: %d: participant ID
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:90
+#, js-format
+msgid "ID %d"
+msgstr "ID %d"
+
+#. translators: %d: participant ID
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:102
+#, js-format
+msgid "Participant #%d"
+msgstr "Participant #%d"
+
+#. translators: %d: number of participants
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:162
+#, js-format
+msgid "%d participant was added to the group."
+msgid_plural "%d participants were added to the group."
+msgstr[0] "%d participant a été ajouté au groupe."
+msgstr[1] "%d participants ont été ajoutés au groupe."
+
+#. translators: %d: number of participants
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:176
+#, js-format
+msgid "%d participant was already in the group and was skipped."
+msgid_plural "%d participants were already in the group and were skipped."
+msgstr[0] "%d participant était déjà dans le groupe et a été ignoré."
+msgstr[1] "%d participants étaient déjà dans le groupe et ont été ignorés."
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:254
+msgid "Added"
+msgstr "Ajouté"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:255
+msgid "Already in the group — skipped"
+msgstr "Déjà dans le groupe — ignoré"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:271
+msgid "Select a group to add the participants to."
+msgstr "Sélectionnez un groupe pour y ajouter les participants."
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:276
+msgid "Enter a name for the new group."
+msgstr "Entrez un nom pour le nouveau groupe."
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:315
+msgid "The group could not be created. Try again."
+msgstr "Le groupe n'a pas pu être créé. Réessayez."
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:343
+msgid "The participant could not be added to the group."
+msgstr "Le participant n'a pas pu être ajouté au groupe."
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:392
+msgid "Add to group"
+msgstr "Ajouter au groupe"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:394
+msgid "Adding…"
+msgstr "Ajout en cours…"
+
+#. translators: %d: number of participants
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:398
+#, js-format
+msgid "Try again for %d participant"
+msgid_plural "Try again for %d participants"
+msgstr[0] "Réessayer pour %d participant"
+msgstr[1] "Réessayer pour %d participants"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:407
+msgid "Create group and add"
+msgstr "Créer le groupe et ajouter"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:412
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:497
+msgid "Add participants to group"
+msgstr "Ajouter des participants au groupe"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:427
+msgid "Participants already handled"
+msgstr "Participants déjà traités"
+
+#. translators: %d: number of participants
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:441
+#, js-format
+msgid "%d participant could not be added. Try again:"
+msgid_plural "%d participants could not be added. Try again:"
+msgstr[0] "%d participant n'a pas pu être ajouté. Réessayez :"
+msgstr[1] "%d participants n'ont pas pu être ajoutés. Réessayez :"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:451
+msgid "Participants that could not be added"
+msgstr "Participants qui n'ont pas pu être ajoutés"
+
+#. translators: %d: number of participants
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:471
+#, js-format
+msgid "%d participant will be added:"
+msgid_plural "%d participants will be added:"
+msgstr[0] "%d participant sera ajouté :"
+msgstr[1] "%d participants seront ajoutés :"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:481
+msgid "Participants to add"
+msgstr "Participants à ajouter"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:488
+msgid "Everyone who answered this questionnaire is included, regardless of the table’s filters and pages."
+msgstr "Tous les participants qui ont répondu à ce questionnaire sont inclus, indépendamment des filtres et des pages du tableau."
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:492
+msgid "Participants who are already in the group are skipped."
+msgstr "Les participants qui sont déjà dans le groupe sont ignorés."
+
+#. translators: %d: number of responses
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:501
+#, js-format
+msgid "%d response is not linked to a participant and is left out."
+msgid_plural "%d responses are not linked to a participant and are left out."
+msgstr[0] "%d réponse n'est pas liée à un participant et est omise."
+msgstr[1] "%d réponses ne sont pas liées à un participant et sont omises."
+
+#. translators: %d: number of responses
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:515
+#, js-format
+msgid "%d more response comes from a participant listed above; each participant is added once."
+msgid_plural "%d more responses come from participants listed above; each participant is added once."
+msgstr[0] "%d réponse supplémentaire provient d'un participant listé ci-dessus ; chaque participant est ajouté une fois."
+msgstr[1] "%d réponses supplémentaires proviennent de participants listés ci-dessus ; chaque participant est ajouté une fois."
+
+#. translators: %s: group name
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:530
+#, js-format
+msgid "Target group: %s"
+msgstr "Groupe cible : %s"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:537
+msgid "Target group"
+msgstr "Groupe cible"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:541
+msgid "Use existing group"
+msgstr "Utiliser un groupe existant"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:548
+msgid "Create new group"
+msgstr "Créer un nouveau groupe"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:566
+#: src/blocks/fair-form-conditional/editor.js:606
+#: src/blocks/shared/OptionSourceControls.js:151
+msgid "Try again"
+msgstr "Réessayer"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:574
+msgid "The groups could not be loaded."
+msgstr "Les groupes n'ont pas pu être chargés."
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:584
+msgid "Group"
+msgstr "Groupe"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:591
+msgid "Loading…"
+msgstr "Chargement…"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:595
+msgid "— Select a group —"
+msgstr "— Sélectionner un groupe —"
+
+#. translators: 1: group name, 2: number of members
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:604
+#, js-format
+msgid "%1$s (%2$d)"
+msgstr "%1$s (%2$d)"
+
+#: src/Admin/questionnaire-responses/AddToGroupModal.js:630
+msgid "Description (optional)"
+msgstr "Description (facultatif)"
+
 #: src/Admin/questionnaire-responses/QuestionnaireResponses.js:165
 msgid "Status"
 msgstr "Statut"
@@ -474,47 +681,24 @@ msgstr "Page d'édition de l'événement"
 msgid "Post entry"
 msgstr "Entrée de publication"
 
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:412
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:497
-msgid "Add participants to group"
-msgstr "Ajouter des participants au groupe"
-
 #: src/Admin/questionnaire-responses/QuestionnaireResponses.js:505
 #: src/Admin/questionnaire-responses/QuestionnaireResponses.js:572
 msgid "Export"
 msgstr "Exporter"
 
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:537
-msgid "Target group"
-msgstr "Groupe cible"
+#. translators: %s: group name
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:519
+#, js-format
+msgid "Group: %s"
+msgstr "Groupe : %s"
 
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:541
-msgid "Use existing group"
-msgstr "Utiliser un groupe existant"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:548
-msgid "Create new group"
-msgstr "Créer un nouveau groupe"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:584
-msgid "Group"
-msgstr "Groupe"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:595
-msgid "— Select a group —"
-msgstr "— Sélectionner un groupe —"
-
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:647
-msgid "Close"
-msgstr "Fermer"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:407
-msgid "Create group and add"
-msgstr "Créer le groupe et ajouter"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:392
-msgid "Add to group"
-msgstr "Ajouter au groupe"
+#. translators: %d: number of participants
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:534
+#, js-format
+msgid "%d participant could not be added."
+msgid_plural "%d participants could not be added."
+msgstr[0] "%d participant n'a pas pu être ajouté."
+msgstr[1] "%d participants n'ont pas pu être ajoutés."
 
 #: src/Admin/questionnaire-responses/QuestionnaireResponses.js:577
 msgid "Columns"
@@ -543,6 +727,10 @@ msgstr "CSV"
 #: src/Admin/questionnaire-responses/QuestionnaireResponses.js:619
 msgid "One line per person"
 msgstr "Une ligne par personne"
+
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:647
+msgid "Close"
+msgstr "Fermer"
 
 #: src/Admin/questionnaire-responses/QuestionnaireResponses.js:655
 msgid "Download CSV"
@@ -656,14 +844,14 @@ msgid "is not empty"
 msgstr "n'est pas vide"
 
 #: src/blocks/fair-form-conditional/editor.js:52
-#: src/blocks/fair-form-conditional/editor.js:337
-#: src/blocks/fair-form-conditional/editor.js:352
+#: src/blocks/fair-form-conditional/editor.js:340
+#: src/blocks/fair-form-conditional/editor.js:355
 msgid "is selected"
 msgstr "est sélectionné"
 
 #: src/blocks/fair-form-conditional/editor.js:53
-#: src/blocks/fair-form-conditional/editor.js:336
-#: src/blocks/fair-form-conditional/editor.js:351
+#: src/blocks/fair-form-conditional/editor.js:339
+#: src/blocks/fair-form-conditional/editor.js:354
 msgid "is not selected"
 msgstr "n'est pas sélectionné"
 
@@ -675,52 +863,74 @@ msgstr "Option d'événement"
 msgid "Ticket type"
 msgstr "Type de billet"
 
-#: src/blocks/fair-form-conditional/editor.js:280
+#: src/blocks/fair-form-conditional/editor.js:283
 msgid "— Select a question —"
 msgstr "— Sélectionner une question —"
 
-#: src/blocks/fair-form-conditional/editor.js:332
+#: src/blocks/fair-form-conditional/editor.js:335
 msgid "No condition set"
 msgstr "Aucune condition définie"
 
-#: src/blocks/fair-form-conditional/editor.js:382
+#: src/blocks/fair-form-conditional/editor.js:385
 msgid "Condition Settings"
 msgstr "Paramètres de condition"
 
-#: src/blocks/fair-form-conditional/editor.js:386
+#: src/blocks/fair-form-conditional/editor.js:389
 msgid "Condition source"
 msgstr "Source de la condition"
 
-#: src/blocks/fair-form-conditional/editor.js:406
+#: src/blocks/fair-form-conditional/editor.js:409
 msgid "Option short name"
 msgstr "Nom court de l'option"
 
-#: src/blocks/fair-form-conditional/editor.js:416
+#: src/blocks/fair-form-conditional/editor.js:419
 msgid "Enter the option's short name (set it in the event's Tickets tab). Options can't be listed here because they come from the selected event date at render time."
 msgstr "Entrez le nom court de l'option (définissez-le dans l'onglet Billets de l'événement). Les options ne peuvent pas être listées ici car elles proviennent de la date d'événement sélectionnée au moment du rendu."
 
-#: src/blocks/fair-form-conditional/editor.js:422
-#: src/blocks/fair-form-conditional/editor.js:458
-#: src/blocks/fair-form-conditional/editor.js:496
+#: src/blocks/fair-form-conditional/editor.js:425
+#: src/blocks/fair-form-conditional/editor.js:461
+#: src/blocks/fair-form-conditional/editor.js:499
 msgid "Operator"
 msgstr "Opérateur"
 
-#: src/blocks/fair-form-conditional/editor.js:471
+#: src/blocks/fair-form-conditional/editor.js:474
 msgid "Show when question"
 msgstr "Afficher quand la question"
 
-#: src/blocks/fair-form-conditional/editor.js:508
-#: src/blocks/fair-form-conditional/editor.js:548
+#: src/blocks/fair-form-conditional/editor.js:511
+#: src/blocks/fair-form-conditional/editor.js:551
 msgid "Value"
 msgstr "Valeur"
 
-#: src/blocks/fair-form-conditional/editor.js:512
+#: src/blocks/fair-form-conditional/editor.js:515
 msgid "— Select a value —"
 msgstr "— Sélectionner une valeur —"
 
-#: src/blocks/fair-form-conditional/editor.js:555
+#. translators: %s: saved condition value
+#: src/blocks/fair-form-conditional/editor.js:526
+#, js-format
+msgid "%s (no longer a choice)"
+msgstr "%s (n'est plus un choix)"
+
+#: src/blocks/fair-form-conditional/editor.js:558
 msgid "The value to compare against."
 msgstr "La valeur à comparer."
+
+#. translators: %s: saved condition value
+#: src/blocks/fair-form-conditional/editor.js:572
+#, js-format
+msgid "“%s” is no longer one of this question’s choices. Pick a current choice or update the condition."
+msgstr "« %s » n'est plus l'un des choix de cette question. Choisissez un choix actuel ou mettez à jour la condition."
+
+#: src/blocks/fair-form-conditional/editor.js:584
+#: src/blocks/shared/OptionSourceControls.js:158
+msgid "Loading categories…"
+msgstr "Chargement des catégories…"
+
+#: src/blocks/fair-form-conditional/editor.js:596
+#: src/blocks/shared/OptionSourceControls.js:146
+msgid "The categories could not be loaded. Check your connection and try again."
+msgstr "Les catégories n'ont pas pu être chargées. Vérifiez votre connexion et réessayez."
 
 #: src/blocks/fair-form-consent/editor.js:32
 #: src/blocks/fair-form-file-upload/editor.js:43
@@ -765,22 +975,6 @@ msgstr "J'ai lu et j'accepte les conditions générales"
 msgid "A unique identifier for this question (e.g. \"birthdate\"). Used internally."
 msgstr "Un identifiant unique pour cette question (par exemple « birthdate »). Utilisé en interne."
 
-#: src/blocks/fair-form-long-text/editor.js:73
-#: src/blocks/fair-form-phone/editor.js:74
-#: src/blocks/fair-form-url/editor.js:72
-#: src/blocks/shared/InputQuestionEdit.js:74
-msgid "Placeholder"
-msgstr "Espace réservé"
-
-#: src/blocks/fair-form-file-upload/editor.js:99
-#: src/blocks/fair-form-long-text/editor.js:102
-#: src/blocks/fair-form-phone/editor.js:99
-#: src/blocks/fair-form-url/editor.js:103
-#: src/blocks/shared/ChoiceQuestionEdit.js:107
-#: src/blocks/shared/InputQuestionEdit.js:47
-msgid "Enter your question..."
-msgstr "Entrez votre question..."
-
 #: src/blocks/fair-form-datetime/editor.js:14
 msgid "A unique identifier for this question (e.g. \"appointment_slot\"). Used internally."
 msgstr "Un identifiant unique pour cette question (par exemple « appointment_slot »). Utilisé en interne."
@@ -809,6 +1003,15 @@ msgstr "Types MIME ou extensions (par exemple « image/* », « .pdf,.doc », «
 msgid "Max File Size (MB)"
 msgstr "Taille maximale du fichier (Mo)"
 
+#: src/blocks/fair-form-file-upload/editor.js:99
+#: src/blocks/fair-form-long-text/editor.js:102
+#: src/blocks/fair-form-phone/editor.js:99
+#: src/blocks/fair-form-url/editor.js:103
+#: src/blocks/shared/ChoiceQuestionEdit.js:107
+#: src/blocks/shared/InputQuestionEdit.js:47
+msgid "Enter your question..."
+msgstr "Entrez votre question..."
+
 #: src/blocks/fair-form-file-upload/editor.js:110
 msgid "Max file size:"
 msgstr "Taille maximale du fichier :"
@@ -816,6 +1019,13 @@ msgstr "Taille maximale du fichier :"
 #: src/blocks/fair-form-long-text/editor.js:60
 msgid "A unique identifier for this question (e.g. \"comments\"). Used internally."
 msgstr "Un identifiant unique pour cette question (par exemple « comments »). Utilisé en interne."
+
+#: src/blocks/fair-form-long-text/editor.js:73
+#: src/blocks/fair-form-phone/editor.js:74
+#: src/blocks/fair-form-url/editor.js:72
+#: src/blocks/shared/InputQuestionEdit.js:74
+msgid "Placeholder"
+msgstr "Espace réservé"
 
 #: src/blocks/fair-form-long-text/editor.js:80
 msgid "Rows"
@@ -857,10 +1067,6 @@ msgstr "Catégories cochées par défaut au chargement du formulaire."
 #: src/blocks/fair-form-mailing-signup/editor.js:163
 msgid "Category preferences will be shown here"
 msgstr "Les préférences de catégorie s'afficheront ici"
-
-#: src/blocks/shared/ChoiceQuestionEdit.js:75
-msgid "A unique identifier for this question. Used internally."
-msgstr "Un identifiant unique pour cette question. Utilisé en interne."
 
 #: src/blocks/fair-form-option/editor.js:21
 msgid "Enter option text..."
@@ -937,6 +1143,82 @@ msgstr "Envoi en cours..."
 #: src/blocks/fair-form/frontend.js:154
 msgid "An error occurred. Please try again."
 msgstr "Une erreur s'est produite. Veuillez réessayer."
+
+#: src/blocks/shared/ChoiceQuestionEdit.js:75
+msgid "A unique identifier for this question. Used internally."
+msgstr "Un identifiant unique pour cette question. Utilisé en interne."
+
+#: src/blocks/shared/OptionSourceControls.js:36
+msgid "Options typed in the question"
+msgstr "Options saisies dans la question"
+
+#: src/blocks/shared/OptionSourceControls.js:40
+msgid "All post categories"
+msgstr "Toutes les catégories d'articles"
+
+#: src/blocks/shared/OptionSourceControls.js:44
+msgid "Subcategories of one category"
+msgstr "Sous-catégories d'une catégorie"
+
+#: src/blocks/shared/OptionSourceControls.js:72
+msgid "Choices"
+msgstr "Choix"
+
+#: src/blocks/shared/OptionSourceControls.js:74
+msgid "Where do the choices come from?"
+msgstr "D'où proviennent les choix ?"
+
+#: src/blocks/shared/OptionSourceControls.js:82
+msgid "Choices follow your categories as they are added, renamed or removed. Each answer keeps the category name the visitor picked. To turn this question into radio buttons, switch back to typed options first."
+msgstr "Les choix suivent vos catégories au fur et à mesure qu'elles sont ajoutées, renommées ou supprimées. Chaque réponse conserve le nom de la catégorie que le visiteur a choisi. Pour transformer cette question en boutons radio, revenez d'abord aux options saisies."
+
+#: src/blocks/shared/OptionSourceControls.js:91
+msgid "Parent category"
+msgstr "Catégorie parent"
+
+#: src/blocks/shared/OptionSourceControls.js:101
+msgid "All of its subcategories, at every level, become choices. The parent itself is not one."
+msgstr "Toutes ses sous-catégories, à tous les niveaux, deviennent des choix. Le parent lui-même n'en est pas un."
+
+#. translators: %d: number of typed options
+#: src/blocks/shared/OptionSourceControls.js:131
+#, js-format
+msgid "Your %d typed option is kept. Switch back to typed options to use it again."
+msgid_plural "Your %d typed options are kept. Switch back to typed options to use them again."
+msgstr[0] "Votre %d option saisie est conservée. Revenez aux options saisies pour l'utiliser à nouveau."
+msgstr[1] "Vos %d options saisies sont conservées. Revenez aux options saisies pour les utiliser à nouveau."
+
+#: src/blocks/shared/OptionSourceControls.js:169
+msgid "Choose a parent category in the block settings. Until then, visitors see no choices."
+msgstr "Choisissez une catégorie parent dans les paramètres du bloc. Jusqu'à présent, les visiteurs ne voient aucun choix."
+
+#: src/blocks/shared/OptionSourceControls.js:178
+msgid "The parent category of this question no longer exists. Choose another one in the block settings; until then, visitors see no choices."
+msgstr "La catégorie parent de cette question n'existe plus. Choisissez-en une autre dans les paramètres du bloc ; jusqu'à présent, les visiteurs ne voient aucun choix."
+
+#: src/blocks/shared/OptionSourceControls.js:188
+msgid "This category has no subcategories yet. Visitors see no choices until you add some."
+msgstr "Cette catégorie n'a pas encore de sous-catégories. Les visiteurs ne voient aucun choix jusqu'à ce que vous en ajoutiez."
+
+#: src/blocks/shared/OptionSourceControls.js:192
+msgid "There are no categories yet. Visitors see no choices until you add some."
+msgstr "Il n'y a pas encore de catégories. Les visiteurs ne voient aucun choix jusqu'à ce que vous en ajoutiez."
+
+#. translators: %d: number of choices
+#: src/blocks/shared/OptionSourceControls.js:205
+#, js-format
+msgid "%d choice from categories:"
+msgid_plural "%d choices from categories:"
+msgstr[0] "%d choix parmi les catégories :"
+msgstr[1] "%d choix parmi les catégories :"
+
+#. translators: %d: number of choices not listed in the preview
+#: src/blocks/shared/OptionSourceControls.js:223
+#, js-format
+msgid "…and %d more."
+msgid_plural "…and %d more."
+msgstr[0] "…et %d de plus."
+msgstr[1] "…et %d de plus."
 
 #: src/blocks/fair-form-conditional/block.json
 msgctxt "block title"
@@ -1175,6 +1457,12 @@ msgctxt "block keyword"
 msgid "multiple"
 msgstr "multiple"
 
+#: src/blocks/fair-form-multiselect/block.json
+#: src/blocks/fair-form-select-one/block.json
+msgctxt "block keyword"
+msgid "category"
+msgstr "catégorie"
+
 #: src/blocks/fair-form-option/block.json
 msgctxt "block title"
 msgid "Form Option"
@@ -1337,292 +1625,3 @@ msgstr "Lire à partir de la page liée :"
 #: ../fair-events-shared/src/questionnaire.js:764
 msgid "%1$s – %2$s"
 msgstr "%1$s – %2$s"
-
-#: src/blocks/fair-form-multiselect/render.php:65
-#: src/blocks/fair-form-select-one/render.php:67
-msgid "There are no choices to pick from yet."
-msgstr "Il n'y a pas encore de choix à sélectionner."
-
-#. translators: %d: participant ID
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:90
-#, js-format
-msgid "ID %d"
-msgstr "ID %d"
-
-#. translators: %d: participant ID
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:102
-#, js-format
-msgid "Participant #%d"
-msgstr "Participant #%d"
-
-#. translators: %d: number of participants
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:162
-#, js-format
-msgid "%d participant was added to the group."
-msgid_plural "%d participants were added to the group."
-msgstr[0] "%d participant a été ajouté au groupe."
-msgstr[1] "%d participants ont été ajoutés au groupe."
-
-#. translators: %d: number of participants
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:176
-#, js-format
-msgid "%d participant was already in the group and was skipped."
-msgid_plural "%d participants were already in the group and were skipped."
-msgstr[0] "%d participant était déjà dans le groupe et a été ignoré."
-msgstr[1] "%d participants étaient déjà dans le groupe et ont été ignorés."
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:254
-msgid "Added"
-msgstr "Ajouté"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:255
-msgid "Already in the group — skipped"
-msgstr "Déjà dans le groupe — ignoré"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:271
-msgid "Select a group to add the participants to."
-msgstr "Sélectionnez un groupe pour y ajouter les participants."
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:276
-msgid "Enter a name for the new group."
-msgstr "Entrez un nom pour le nouveau groupe."
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:315
-msgid "The group could not be created. Try again."
-msgstr "Le groupe n'a pas pu être créé. Réessayez."
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:343
-msgid "The participant could not be added to the group."
-msgstr "Le participant n'a pas pu être ajouté au groupe."
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:394
-msgid "Adding…"
-msgstr "Ajout en cours…"
-
-#. translators: %d: number of participants
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:398
-#, js-format
-msgid "Try again for %d participant"
-msgid_plural "Try again for %d participants"
-msgstr[0] "Réessayer pour %d participant"
-msgstr[1] "Réessayer pour %d participants"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:427
-msgid "Participants already handled"
-msgstr "Participants déjà traités"
-
-#. translators: %d: number of participants
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:441
-#, js-format
-msgid "%d participant could not be added. Try again:"
-msgid_plural "%d participants could not be added. Try again:"
-msgstr[0] "%d participant n'a pas pu être ajouté. Réessayez :"
-msgstr[1] "%d participants n'ont pas pu être ajoutés. Réessayez :"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:451
-msgid "Participants that could not be added"
-msgstr "Participants qui n'ont pas pu être ajoutés"
-
-#. translators: %d: number of participants
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:471
-#, js-format
-msgid "%d participant will be added:"
-msgid_plural "%d participants will be added:"
-msgstr[0] "%d participant sera ajouté :"
-msgstr[1] "%d participants seront ajoutés :"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:481
-msgid "Participants to add"
-msgstr "Participants à ajouter"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:488
-msgid "Everyone who answered this questionnaire is included, regardless of the table’s filters and pages."
-msgstr "Tous les participants qui ont répondu à ce questionnaire sont inclus, indépendamment des filtres et des pages du tableau."
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:492
-msgid "Participants who are already in the group are skipped."
-msgstr "Les participants qui sont déjà dans le groupe sont ignorés."
-
-#. translators: %d: number of responses
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:501
-#, js-format
-msgid "%d response is not linked to a participant and is left out."
-msgid_plural "%d responses are not linked to a participant and are left out."
-msgstr[0] "%d réponse n'est pas liée à un participant et est omise."
-msgstr[1] "%d réponses ne sont pas liées à un participant et sont omises."
-
-#. translators: %d: number of responses
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:515
-#, js-format
-msgid "%d more response comes from a participant listed above; each participant is added once."
-msgid_plural "%d more responses come from participants listed above; each participant is added once."
-msgstr[0] "%d réponse supplémentaire provient d'un participant listé ci-dessus ; chaque participant est ajouté une fois."
-msgstr[1] "%d réponses supplémentaires proviennent de participants listés ci-dessus ; chaque participant est ajouté une fois."
-
-#. translators: %s: group name
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:530
-#, js-format
-msgid "Target group: %s"
-msgstr "Groupe cible : %s"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:566
-#: src/blocks/fair-form-conditional/editor.js:603
-#: src/blocks/shared/OptionSourceControls.js:151
-msgid "Try again"
-msgstr "Réessayer"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:574
-msgid "The groups could not be loaded."
-msgstr "Les groupes n'ont pas pu être chargés."
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:591
-msgid "Loading…"
-msgstr "Chargement…"
-
-#. translators: 1: group name, 2: number of members
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:604
-#, js-format
-msgid "%1$s (%2$d)"
-msgstr "%1$s (%2$d)"
-
-#: src/Admin/questionnaire-responses/AddToGroupModal.js:630
-msgid "Description (optional)"
-msgstr "Description (facultatif)"
-
-#. translators: %s: group name
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:519
-#, js-format
-msgid "Group: %s"
-msgstr "Groupe : %s"
-
-#. translators: %d: number of participants
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:534
-#, js-format
-msgid "%d participant could not be added."
-msgid_plural "%d participants could not be added."
-msgstr[0] "%d participant n'a pas pu être ajouté."
-msgstr[1] "%d participants n'ont pas pu être ajoutés."
-
-#. translators: %s: saved condition value
-#: src/blocks/fair-form-conditional/editor.js:523
-#, js-format
-msgid "%s (no longer a choice)"
-msgstr "%s (n'est plus un choix)"
-
-#. translators: %s: saved condition value
-#: src/blocks/fair-form-conditional/editor.js:569
-#, js-format
-msgid "“%s” is no longer one of this question’s choices. Pick a current choice or update the condition."
-msgstr "« %s » n'est plus l'un des choix de cette question. Choisissez un choix actuel ou mettez à jour la condition."
-
-#: src/blocks/fair-form-conditional/editor.js:581
-#: src/blocks/shared/OptionSourceControls.js:158
-msgid "Loading categories…"
-msgstr "Chargement des catégories…"
-
-#: src/blocks/fair-form-conditional/editor.js:593
-#: src/blocks/shared/OptionSourceControls.js:146
-msgid "The categories could not be loaded. Check your connection and try again."
-msgstr "Les catégories n'ont pas pu être chargées. Vérifiez votre connexion et réessayez."
-
-#: src/blocks/shared/OptionSourceControls.js:36
-msgid "Options typed in the question"
-msgstr "Options saisies dans la question"
-
-#: src/blocks/shared/OptionSourceControls.js:40
-msgid "All post categories"
-msgstr "Toutes les catégories d'articles"
-
-#: src/blocks/shared/OptionSourceControls.js:44
-msgid "Subcategories of one category"
-msgstr "Sous-catégories d'une catégorie"
-
-#: src/blocks/shared/OptionSourceControls.js:72
-msgid "Choices"
-msgstr "Choix"
-
-#: src/blocks/shared/OptionSourceControls.js:74
-msgid "Where do the choices come from?"
-msgstr "D'où proviennent les choix ?"
-
-#: src/blocks/shared/OptionSourceControls.js:82
-msgid "Choices follow your categories as they are added, renamed or removed. Each answer keeps the category name the visitor picked. To turn this question into radio buttons, switch back to typed options first."
-msgstr "Les choix suivent vos catégories au fur et à mesure qu'elles sont ajoutées, renommées ou supprimées. Chaque réponse conserve le nom de la catégorie que le visiteur a choisi. Pour transformer cette question en boutons radio, revenez d'abord aux options saisies."
-
-#: src/blocks/shared/OptionSourceControls.js:91
-msgid "Parent category"
-msgstr "Catégorie parent"
-
-#: src/blocks/shared/OptionSourceControls.js:101
-msgid "All of its subcategories, at every level, become choices. The parent itself is not one."
-msgstr "Toutes ses sous-catégories, à tous les niveaux, deviennent des choix. Le parent lui-même n'en est pas un."
-
-#. translators: %d: number of typed options
-#: src/blocks/shared/OptionSourceControls.js:131
-#, js-format
-msgid "Your %d typed option is kept. Switch back to typed options to use it again."
-msgid_plural "Your %d typed options are kept. Switch back to typed options to use them again."
-msgstr[0] "Votre %d option saisie est conservée. Revenez aux options saisies pour l'utiliser à nouveau."
-msgstr[1] "Vos %d options saisies sont conservées. Revenez aux options saisies pour les utiliser à nouveau."
-
-#: src/blocks/shared/OptionSourceControls.js:169
-msgid "Choose a parent category in the block settings. Until then, visitors see no choices."
-msgstr "Choisissez une catégorie parent dans les paramètres du bloc. Jusqu'à présent, les visiteurs ne voient aucun choix."
-
-#: src/blocks/shared/OptionSourceControls.js:178
-msgid "The parent category of this question no longer exists. Choose another one in the block settings; until then, visitors see no choices."
-msgstr "La catégorie parent de cette question n'existe plus. Choisissez-en une autre dans les paramètres du bloc ; jusqu'à présent, les visiteurs ne voient aucun choix."
-
-#: src/blocks/shared/OptionSourceControls.js:188
-msgid "This category has no subcategories yet. Visitors see no choices until you add some."
-msgstr "Cette catégorie n'a pas encore de sous-catégories. Les visiteurs ne voient aucun choix jusqu'à ce que vous en ajoutiez."
-
-#: src/blocks/shared/OptionSourceControls.js:192
-msgid "There are no categories yet. Visitors see no choices until you add some."
-msgstr "Il n'y a pas encore de catégories. Les visiteurs ne voient aucun choix jusqu'à ce que vous en ajoutiez."
-
-#. translators: %d: number of choices
-#: src/blocks/shared/OptionSourceControls.js:205
-#, js-format
-msgid "%d choice from categories:"
-msgid_plural "%d choices from categories:"
-msgstr[0] "%d choix parmi les catégories :"
-msgstr[1] "%d choix parmi les catégories :"
-
-#. translators: %d: number of choices not listed in the preview
-#: src/blocks/shared/OptionSourceControls.js:223
-#, js-format
-msgid "…and %d more."
-msgid_plural "…and %d more."
-msgstr[0] "…et %d de plus."
-msgstr[1] "…et %d de plus."
-
-#: src/blocks/fair-form-multiselect/block.json
-#: src/blocks/fair-form-select-one/block.json
-msgctxt "block keyword"
-msgid "category"
-msgstr "catégorie"
-
-#. translators: 1: paused plugin names, e.g. "Fair Events", 2: names of the plugins whose outdated copy loaded first, e.g. "Fair Timetable".
-#: src/Core/SharedLibraryMessages.php:33
-#, php-format
-msgid "%1$s is paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
-msgid_plural "%1$s are paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
-msgstr[0] "%1$s est en pause sur cette page car %2$s a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour %2$s, puis rechargez cette page."
-msgstr[1] "%1$s sont en pause sur cette page car %2$s a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour %2$s, puis rechargez cette page."
-
-#. translators: %1$s: paused plugin names, e.g. "Fair Events".
-#: src/Core/SharedLibraryMessages.php:41
-#, php-format
-msgid "%1$s is paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
-msgid_plural "%1$s are paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
-msgstr[0] "%1$s est en pause sur cette page car une autre extension a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour toutes les extensions Fair, puis rechargez cette page."
-msgstr[1] "%1$s sont en pause sur cette page car une autre extension a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour toutes les extensions Fair, puis rechargez cette page."
-
-#. translators: %1$s: plugin name, e.g. "Fair Timetable".
-#: src/Core/SharedLibraryMessages.php:49
-#, php-format
-msgid "%1$s includes an outdated copy of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
-msgid_plural "%1$s include outdated copies of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
-msgstr[0] "%1$s inclut une copie obsolète de la bibliothèque partagée Fair Event Plugins. Mettez à jour %1$s pour que toutes les extensions Fair fonctionnent correctement."
-msgstr[1] "%1$s incluent des copies obsolètes de la bibliothèque partagée Fair Event Plugins. Mettez à jour %1$s pour que toutes les extensions Fair fonctionnent correctement."

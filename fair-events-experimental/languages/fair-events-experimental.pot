@@ -2,40 +2,40 @@
 # This file is distributed under the GPLv3 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Fair Events Experimental 2.3.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-events-experimental\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-27T07:21:34+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
+"POT-Creation-Date: 2026-12-06T08:38:07+00:00\n"
+"Project-Id-Version: Fair Events Experimental 2.4.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-events-experimental\n"
 "X-Domain: fair-events-experimental\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: fair-events-experimental.php
+#: fair-events-experimental.php:3
 msgid "Fair Events Experimental"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: fair-events-experimental.php
+#: fair-events-experimental.php:4
 msgid "https://github.com/marcin-wosinek/fair-event-plugins"
 msgstr ""
 
 #. Description of the plugin
-#: fair-events-experimental.php
+#: fair-events-experimental.php:5
 msgid "Event feeds, group pricing, schedule editing, comparisons and optional Meta conversions for Fair Events."
 msgstr ""
 
 #. Author of the plugin
-#: fair-events-experimental.php
+#: fair-events-experimental.php:10
 msgid "Marcin Wosinek"
 msgstr ""
 
 #. Author URI of the plugin
-#: fair-events-experimental.php
+#: fair-events-experimental.php:11
 msgid "https://github.com/marcin-wosinek"
 msgstr ""
 
@@ -74,14 +74,14 @@ msgstr ""
 
 #: src/Admin/AdminPages.php:128
 #: src/Admin/AdminPages.php:129
-#: src/Core/Features.php:164
+#: src/Core/Features.php:163
 #: src/Admin/instagram/InstagramPage.js:380
 msgid "Instagram"
 msgstr ""
 
 #: src/Admin/AdminPages.php:142
 #: src/Admin/AdminPages.php:143
-#: src/Core/Features.php:160
+#: src/Core/Features.php:159
 #: src/Admin/organizers/OrganizersPage.js:242
 #: src/Admin/organizers/OrganizersPage.js:344
 msgid "Organizers"
@@ -89,17 +89,18 @@ msgstr ""
 
 #: src/Admin/AdminPages.php:155
 #: src/Admin/AdminPages.php:156
-#: src/Core/Features.php:172
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:337
+#: src/Core/Features.php:171
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:383
 #: src/Admin/manage-event-team-members/EventTeamMembers.js:199
 #: src/Admin/team-members/TeamMembersPage.js:473
 #: src/Admin/team-members/TeamMembersPage.js:661
+#: src/Editor/group-event-link/EventLinkPanel.js:216
 msgid "Team members"
 msgstr ""
 
 #: src/Admin/AdminPages.php:168
 #: src/Admin/AdminPages.php:169
-#: src/Core/Features.php:168
+#: src/Core/Features.php:167
 #: src/WhatsApp/Connector.php:70
 #: src/Admin/sources/SourcesList.js:257
 #: src/Admin/whatsapp/WhatsAppPage.js:25
@@ -147,8 +148,9 @@ msgstr ""
 #: src/API/GroupPermissionRulesController.php:183
 #: src/API/GroupPricingRulesController.php:177
 #: src/API/GroupPricingRulesController.php:207
-#: src/API/MarketingAssetsController.php:430
-#: src/Services/TeamMembership.php:265
+#: src/API/ImageBriefController.php:287
+#: src/API/MarketingAssetsController.php:435
+#: src/Services/TeamMembership.php:301
 msgid "Event date not found."
 msgstr ""
 
@@ -507,6 +509,45 @@ msgstr ""
 msgid "Failed to delete pricing rule."
 msgstr ""
 
+#: src/API/ImageBriefController.php:76
+msgid "Event date (occurrence) the brief belongs to."
+msgstr ""
+
+#: src/API/ImageBriefController.php:91
+msgid "Plain text; line breaks and punctuation are kept, surrounding whitespace is removed. Empty or null clears it."
+msgstr ""
+
+#: src/API/ImageBriefController.php:132
+msgid "You must be logged in to manage image briefs."
+msgstr ""
+
+#: src/API/ImageBriefController.php:184
+msgid "Send the image brief, or an empty one to clear it."
+msgstr ""
+
+#: src/API/ImageBriefController.php:200
+msgid "The image brief could not be saved. Try again."
+msgstr ""
+
+#: src/API/ImageBriefController.php:223
+msgid "The image brief could not be read. Paste it again as plain text."
+msgstr ""
+
+#. translators: %d: maximum number of characters
+#: src/API/ImageBriefController.php:235
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:224
+#, js-format,php-format
+msgid "The image brief can be up to %d characters long."
+msgstr ""
+
+#: src/API/ImageBriefController.php:278
+msgid "Update Fair Events to add an image brief."
+msgstr ""
+
+#: src/API/ImageBriefController.php:303
+msgid "You do not have permission to manage this event's image brief."
+msgstr ""
+
 #: src/API/InstagramConnectionController.php:320
 msgid "This site’s Fair Audience is older than this plugin and still manages the Instagram connection. Update Fair Audience to manage it here; until then, use Fair Audience → Settings → Instagram."
 msgstr ""
@@ -546,30 +587,34 @@ msgid "What the asset is for, such as \"Instagram post\". Required on create; pl
 msgstr ""
 
 #: src/API/MarketingAssetsController.php:181
-msgid "Plain text, stored exactly as sent: Unicode, whitespace and line breaks are kept. Empty or null clears it."
+msgid "The asset text. As plain text it is stored exactly as sent: Unicode, whitespace and line breaks are kept. As HTML it is sanitized: headings, paragraphs, lists, emphasis, quotes and safe links are kept, everything else is removed. Empty or null clears it."
 msgstr ""
 
 #: src/API/MarketingAssetsController.php:185
-msgid "PNG or JPEG attachment from the Media Library (upload with POST /wp/v2/media). Null or 0 unlinks it; the attachment stays in the Media Library."
+msgid "How the text is read: \"plain\" (the default) or \"html\". Omitted on update, the stored format is kept; a change of format alone applies to the stored text."
 msgstr ""
 
 #: src/API/MarketingAssetsController.php:190
+msgid "PNG or JPEG attachment from the Media Library (upload with POST /wp/v2/media). Null or 0 unlinks it; the attachment stays in the Media Library."
+msgstr ""
+
+#: src/API/MarketingAssetsController.php:195
 msgid "Team members of this event to link. Replaces the linked set; [] or null removes every link. Linked members' names and surnames are shown on the public asset page once published with publish_member_names."
 msgstr ""
 
-#: src/API/MarketingAssetsController.php:198
+#: src/API/MarketingAssetsController.php:203
 msgid "Schedule item of this event to link. Null or 0 removes the link."
 msgstr ""
 
-#: src/API/MarketingAssetsController.php:203
+#: src/API/MarketingAssetsController.php:208
 msgid "Confirms that the names and surnames of every member in member_ids are published on the public asset page and offered there as filters. Required, together with member_ids, to add a member; send it with the current member_ids to publish members linked without it. Contact details are never published."
 msgstr ""
 
-#: src/API/MarketingAssetsController.php:271
+#: src/API/MarketingAssetsController.php:276
 msgid "You must be logged in to manage marketing assets."
 msgstr ""
 
-#: src/API/MarketingAssetsController.php:445
+#: src/API/MarketingAssetsController.php:450
 msgid "You do not have permission to manage this event's marketing assets."
 msgstr ""
 
@@ -586,7 +631,7 @@ msgstr ""
 #. translators: %s: Meta event name, such as PageView or FairEventCalendarClick
 #: src/API/MetaConversionsController.php:314
 #: src/Admin/meta/MetaConversions.js:570
-#, php-format,js-format
+#, js-format,php-format
 msgid "Meta rejected the %s test event. Check the configuration and try again."
 msgstr ""
 
@@ -658,7 +703,7 @@ msgstr ""
 #. translators: %s: comma-separated list of field names
 #: src/API/OrganizersController.php:287
 #: src/API/TeamMembersController.php:433
-#: src/Services/MarketingAssets.php:892
+#: src/Services/MarketingAssets.php:938
 #, php-format
 msgid "Invalid parameter(s): %s"
 msgstr ""
@@ -1058,75 +1103,75 @@ msgstr ""
 msgid "The callback could not be stored. Meta will send it again."
 msgstr ""
 
-#: src/Core/Features.php:144
+#: src/Core/Features.php:143
 #: src/Admin/sources/SourcesList.js:410
 msgid "Event feeds"
 msgstr ""
 
-#: src/Core/Features.php:145
+#: src/Core/Features.php:144
 msgid "Event feeds with iCal/JSON output, external calendar imports, Facebook import, event proposals."
 msgstr ""
 
-#: src/Core/Features.php:148
+#: src/Core/Features.php:147
 msgid "Ticketing extensions"
 msgstr ""
 
-#: src/Core/Features.php:149
+#: src/Core/Features.php:148
 msgid "Group pricing and group permission rules for tickets. Requires Ticketing in the Fair Events features and Fair Audience. Turning this off keeps base ticketing and stored rules."
 msgstr ""
 
-#: src/Core/Features.php:152
+#: src/Core/Features.php:151
 msgid "Mailings"
 msgstr ""
 
-#: src/Core/Features.php:153
+#: src/Core/Features.php:152
 msgid "Scheduled email mailings for event attendees. Requires fair-audience."
 msgstr ""
 
-#: src/Core/Features.php:156
+#: src/Core/Features.php:155
 #: src/Admin/meta/MetaConversions.js:606
 #: src/Admin/settings/MetaMoved.js:17
 msgid "Meta Conversions"
 msgstr ""
 
-#: src/Core/Features.php:157
+#: src/Core/Features.php:156
 msgid "Consent-gated server-side Meta measurement of event-button clicks, checkouts and purchases. Requires explicit credentials; checkout and purchase measurement also requires Fair Payments Connector."
 msgstr ""
 
-#: src/Core/Features.php:161
+#: src/Core/Features.php:160
 msgid "Manage additional organizers, each with its own identity and private notification addresses, next to the sitewide organizer. Turning this off keeps every organizer."
 msgstr ""
 
-#: src/Core/Features.php:165
+#: src/Core/Features.php:164
 msgid "Connect an Instagram professional account in Fair Events → Instagram. Turning this off keeps the stored connection; Fair Audience then manages it again."
 msgstr ""
 
-#: src/Core/Features.php:169
+#: src/Core/Features.php:168
 msgid "Connect a WhatsApp Business account in Fair Events → WhatsApp and send test templates. Turning this off keeps the saved connection, credentials and delivery history."
 msgstr ""
 
-#: src/Core/Features.php:173
+#: src/Core/Features.php:172
 msgid "Keep a sitewide directory of team members in Fair Events → Team members and add them to events. Contact details stay private to administrators. Turning this off keeps every profile and event team."
 msgstr ""
 
-#: src/Core/Features.php:176
+#: src/Core/Features.php:175
 #: src/Admin/manage-event-images/EventImages.js:448
 msgid "Event images"
 msgstr ""
 
-#: src/Core/Features.php:177
+#: src/Core/Features.php:176
 msgid "Ordered images for an event and its programme items, each with an optional circle marking what matters when the image is cropped. Turning this off hides the Images tab and its API and keeps every saved image link."
 msgstr ""
 
-#: src/Core/Features.php:180
+#: src/Core/Features.php:179
 #: src/Frontend/MarketingAssetsPage.php:163
 #: src/Frontend/MarketingAssetsPage.php:168
 #: src/Frontend/MarketingAssetsPage.php:207
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:347
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:372
 msgid "Marketing assets"
 msgstr ""
 
-#: src/Core/Features.php:181
+#: src/Core/Features.php:180
 msgid "Text and PNG/JPEG images for promoting each event date, managed in the Marketing tab of Manage Event and through an authenticated API, and shared on a public page for each date that anyone can open without an account. Images are ordinary Media Library files: anyone with an image's link can open it. Turning this off hides the tab, the public pages and their APIs and keeps every asset; it does not remove images or their links."
 msgstr ""
 
@@ -1234,8 +1279,8 @@ msgstr ""
 
 #. translators: %d: event date ID
 #: src/Frontend/MarketingAssetsPage.php:190
-#: src/Frontend/marketing-assets/App.js:60
-#, php-format,js-format
+#: src/Frontend/marketing-assets/App.js:111
+#, js-format,php-format
 msgid "Event #%d"
 msgstr ""
 
@@ -1293,7 +1338,7 @@ msgstr ""
 #. translators: %s: event feed name
 #: src/Frontend/WeeklySummaryPage.php:191
 #: src/Admin/source-view/FeedHeader.js:44
-#, php-format,js-format
+#, js-format,php-format
 msgid "Event feed: %s"
 msgstr ""
 
@@ -1541,30 +1586,30 @@ msgid "Report consented checkouts, purchases and event-page button clicks to Met
 msgstr ""
 
 #. translators: %s: environment variable name
-#: src/Meta/Connector.php:74
+#: src/Meta/Connector.php:75
 #, php-format
 msgid "The token in use comes from the %s environment variable, so removing a saved token here does not stop delivery."
 msgstr ""
 
 #. translators: %s: PHP constant name
-#: src/Meta/Connector.php:77
+#: src/Meta/Connector.php:78
 #, php-format
 msgid "The token in use comes from the %s constant, so removing a saved token here does not stop delivery."
 msgstr ""
 
-#: src/Meta/Connector.php:94
+#: src/Meta/Connector.php:95
 msgid "Meta access token"
 msgstr ""
 
-#: src/Meta/Connector.php:95
+#: src/Meta/Connector.php:96
 msgid "Access token for the Meta Conversions API."
 msgstr ""
 
-#: src/Meta/Connector.php:179
+#: src/Meta/Connector.php:180
 msgid "That does not look like a Meta access token. Paste the full token generated in Events Manager, without spaces. The saved token was not changed."
 msgstr ""
 
-#: src/Models/TeamMemberRepository.php:638
+#: src/Models/TeamMemberRepository.php:676
 msgid "Team member profiles could not be read."
 msgstr ""
 
@@ -1572,89 +1617,93 @@ msgstr ""
 msgid "You do not have permission to choose an organizer for this event."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:356
+#: src/Services/MarketingAssets.php:371
 msgid "The asset could not be deleted. Nothing was changed — try again."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:443
+#: src/Services/MarketingAssets.php:467
 msgid "You cannot use this image. Choose another one from the Media Library."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:451
+#: src/Services/MarketingAssets.php:475
 msgid "Add text, an image, or both."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:474
+#: src/Services/MarketingAssets.php:498
 msgid "Team members cannot be added while team management is turned off. You can still remove the ones already linked."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:475
+#: src/Services/MarketingAssets.php:499
 msgid "Team member names cannot be published while team management is turned off. You can still remove the members already linked."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:482
+#: src/Services/MarketingAssets.php:506
 msgid "Send the team members whose names you publish."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:487
+#: src/Services/MarketingAssets.php:511
 msgid "Linked team members' names are shown on the public asset page. Confirm that their names will be public to link them."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:497
+#: src/Services/MarketingAssets.php:521
 msgid "Only members of this event's team can be linked. Reload the page to see the current team."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:514
+#: src/Services/MarketingAssets.php:538
 msgid "A schedule item cannot be linked while this event's schedule is turned off. You can still remove the one already linked."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:521
+#: src/Services/MarketingAssets.php:545
 msgid "This schedule item is not on this event's schedule. Reload the page to see the current schedule."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:571
+#: src/Services/MarketingAssets.php:595
 msgid "Enter what the asset is for, such as \"Instagram post\"."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:576
+#: src/Services/MarketingAssets.php:600
 msgid "The use case must be a single line of plain text."
 msgstr ""
 
 #. translators: %d: maximum number of characters
-#: src/Services/MarketingAssets.php:583
+#: src/Services/MarketingAssets.php:607
 #, php-format
 msgid "The use case can be up to %d characters long."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:595
+#: src/Services/MarketingAssets.php:619
 msgid "The text could not be read. Paste it again as plain text."
 msgstr ""
 
 #. translators: %d: maximum number of characters
-#: src/Services/MarketingAssets.php:602
+#: src/Services/MarketingAssets.php:626
 #, php-format
 msgid "The text can be up to %d characters long."
 msgstr ""
 
+#: src/Services/MarketingAssets.php:636
+msgid "Choose plain text or HTML as the text format."
+msgstr ""
+
 #. translators: %d: maximum number of team members
-#: src/Services/MarketingAssets.php:614
+#: src/Services/MarketingAssets.php:645
 #, php-format
 msgid "An asset can link up to %d team members."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:872
+#: src/Services/MarketingAssets.php:918
 msgid "Only PNG and JPEG images can be used."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:877
+#: src/Services/MarketingAssets.php:923
 msgid "This image is not available in the Media Library. Choose or upload another one."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:911
+#: src/Services/MarketingAssets.php:957
 msgid "This marketing asset does not exist on this date. Reload the page to see the current list."
 msgstr ""
 
-#: src/Services/MarketingAssets.php:924
+#: src/Services/MarketingAssets.php:970
 msgid "The asset could not be saved. Nothing was changed — try again."
 msgstr ""
 
@@ -1674,11 +1723,11 @@ msgstr ""
 msgid "A team member of this event could not be found."
 msgstr ""
 
-#: src/Services/TeamMembership.php:332
+#: src/Services/TeamMembership.php:368
 msgid "The contributors of this event could not be read."
 msgstr ""
 
-#: src/Services/TeamMembership.php:345
+#: src/Services/TeamMembership.php:381
 msgid "A contributor of this event refers to a team member who no longer exists."
 msgstr ""
 
@@ -1704,26 +1753,26 @@ msgid "Send test WhatsApp templates from Fair Events → WhatsApp. Removing the 
 msgstr ""
 
 #. translators: %s: environment variable name
-#: src/WhatsApp/Connector.php:89
+#: src/WhatsApp/Connector.php:90
 #, php-format
 msgid "The token in use comes from the %s environment variable, so removing a saved token here does not stop test sends."
 msgstr ""
 
 #. translators: %s: PHP constant name
-#: src/WhatsApp/Connector.php:92
+#: src/WhatsApp/Connector.php:93
 #, php-format
 msgid "The token in use comes from the %s constant, so removing a saved token here does not stop test sends."
 msgstr ""
 
-#: src/WhatsApp/Connector.php:109
+#: src/WhatsApp/Connector.php:110
 msgid "WhatsApp access token"
 msgstr ""
 
-#: src/WhatsApp/Connector.php:110
+#: src/WhatsApp/Connector.php:111
 msgid "Access token for the WhatsApp Cloud API."
 msgstr ""
 
-#: src/WhatsApp/Connector.php:192
+#: src/WhatsApp/Connector.php:193
 msgid "That does not look like a WhatsApp access token. Paste the full token generated in Meta Business Settings, without spaces. The saved token was not changed."
 msgstr ""
 
@@ -1739,7 +1788,8 @@ msgstr ""
 #: src/Admin/calendar-organizer/CalendarOrganizerField.js:101
 #: src/Admin/compare-events/CompareEventsPage.js:154
 #: src/Admin/compare-events/CompareEventsPage.js:558
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:193
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:205
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:215
 #: src/Admin/manage-event-organizer/EventOrganizer.js:197
 #: src/Admin/manage-event-schedule/ScheduleContributors.js:173
 #: src/Admin/manage-event-team-members/EventTeamMembers.js:220
@@ -1748,7 +1798,7 @@ msgstr ""
 #: src/Admin/sources/SourcesList.js:357
 #: src/Admin/team-members/TeamMembersPage.js:424
 #: src/Admin/whatsapp-reminders/RemindersPage.js:187
-#: src/Frontend/marketing-assets/App.js:193
+#: src/Frontend/marketing-assets/App.js:262
 msgid "Try again"
 msgstr ""
 
@@ -1929,7 +1979,7 @@ msgstr ""
 #: src/Admin/components/ConfirmActionModal.js:24
 #: src/Admin/instagram/AccountChoice.js:219
 #: src/Admin/instagram/InstagramPage.js:767
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:551
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:597
 #: src/Admin/manage-event-schedule/EventSchedule.js:775
 #: src/Admin/sources/components/SourceForm.js:251
 msgid "Cancel"
@@ -2345,7 +2395,7 @@ msgid "the event"
 msgstr ""
 
 #: src/Admin/manage-event-images/EventImages.js:264
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:325
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:348
 #: src/Admin/team-members/PortraitField.js:139
 msgid "The Media Library could not be opened. Reload the page and try again."
 msgstr ""
@@ -2384,12 +2434,12 @@ msgid "A list can hold up to %d images; the rest were not added."
 msgstr ""
 
 #: src/Admin/manage-event-images/EventImages.js:346
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:305
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:351
 msgid "Replace image"
 msgstr ""
 
 #: src/Admin/manage-event-images/EventImages.js:347
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:144
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:146
 msgid "Use this image"
 msgstr ""
 
@@ -2467,7 +2517,7 @@ msgid "No event images yet. Add images from the Media Library or upload new ones
 msgstr ""
 
 #: src/Admin/manage-event-images/EventImages.js:647
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:285
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:331
 msgid "(untitled image)"
 msgstr ""
 
@@ -2547,292 +2597,364 @@ msgstr ""
 msgid "Images"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:64
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:66
 msgid "Only PNG and JPEG images can be used. Choose another image."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:70
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:72
 msgid "This image is in the Media Library trash. Restore it there or choose another image."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:75
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:77
 msgid "This image is no longer available in the Media Library. Choose another image or remove it."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:108
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:110
 msgid "Enter what the asset is for to save it."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:113
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:115
 msgid "The image of this asset was deleted from the Media Library. Add text or choose another image to save it."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:117
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:119
 msgid "Add text, an image, or both to save the asset."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:121
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:123
 msgid "Replace or remove the image that cannot be used to save the asset."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:125
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:127
 msgid "Shorten the use case or the text to save the asset."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:129
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:131
 msgid "Confirm that the names of the team members you added will be public to save the asset, or remove them."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:143
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:145
 msgid "Choose an image"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:180
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:182
 msgid "No schedule item"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:186
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:659
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:188
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:694
 msgid "(untitled schedule item)"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:198
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:200
 msgid "New marketing asset"
 msgstr ""
 
 #. translators: %s: asset use case
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:204
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:546
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:206
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:571
 #, js-format
 msgid "Edit %s"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:206
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:44
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:208
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:47
 msgid "(no use case)"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:216
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:218
 msgid "Everything in this asset — its use case, text and image — is shown on this date’s public marketing assets page as soon as it is saved, even before the event is published. Anyone can open that page without an account."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:223
-#: src/Frontend/marketing-assets/App.js:323
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:225
+#: src/Frontend/marketing-assets/App.js:396
 msgid "Use case"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:228
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:230
 msgid "What the asset is for, such as \"Instagram post\", \"WhatsApp status\" or \"WhatsApp group message\"."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:240
-#: src/Frontend/marketing-assets/App.js:458
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:242
+msgid "Text format"
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:250
+msgid "Plain text"
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:257
+msgid "HTML"
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:263
+msgid "How the text is shown and copied on the public page. Switching keeps what you typed."
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:276
+msgid "Text (HTML source)"
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:280
+#: src/Frontend/marketing-assets/App.js:612
+#: src/Frontend/marketing-assets/App.js:621
 msgid "Text"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:245
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:287
+msgid "Shown formatted and copied with its formatting. Headings, paragraphs, lists, bold, italics, quotes and links are kept; saving removes scripts, styles, images, other markup and unsafe links."
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:291
 msgid "Plain text, saved exactly as typed: emoji, spacing and line breaks are kept."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:258
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:304
 msgid "Image"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:261
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:307
 msgid "Images are ordinary Media Library files. Anyone with an image’s link can open it as soon as it is uploaded, even before the event is published. Removing the image, deleting this asset or turning off marketing assets keeps the file and its link working; delete it in the Media Library to remove it."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:268
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:583
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:314
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:608
 msgid "Image removed: the image was deleted from the Media Library."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:309
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:355
 msgid "Choose or upload image"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:321
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:367
 msgid "Remove image"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:343
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:389
 msgid "The name and surname of each linked team member are shown on the public marketing assets page, and visitors can filter the assets by them. You confirm this when you save. Contact details are never shown."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:350
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:396
 msgid "Team management is turned off, so no team members can be added. Members already linked can be removed."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:358
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:404
 msgid "This event has no team yet. Add team members in Event Details to link them here."
 msgstr ""
 
 #. translators: %s: team member name
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:392
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:638
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:438
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:673
 #, js-format
 msgid "%s (name not public)"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:426
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:472
 msgid "Show these names on the public marketing assets page"
 msgstr ""
 
 #. translators: %s: comma-separated team member names
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:434
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:480
 #, js-format
 msgid "Required to link new team members. Becomes public: %s."
 msgstr ""
 
 #. translators: %s: comma-separated team member names
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:444
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:490
 #, js-format
 msgid "Optional. Becomes public: %s. Leave it unchecked to keep these names private."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:463
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:509
 msgid "Names that are not public cannot be published while team management is turned off."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:477
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:523
 #: src/Admin/manage-event-schedule/EventSchedule.js:459
 msgid "Schedule item"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:503
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:549
 msgid "Optional: the workshop or programme item this asset promotes."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:507
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:553
 msgid "This event’s schedule is turned off, so no schedule item can be linked. A linked item can be removed."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:537
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:583
 msgid "Create asset"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/AssetEditor.js:541
+#: src/Admin/manage-event-marketing-assets/AssetEditor.js:587
 msgid "Save asset"
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:80
+msgid "The image brief could not be loaded."
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:128
+msgid "Image brief cleared."
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:129
+msgid "Image brief saved."
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:134
+msgid "The image brief could not be saved. Your text is still here — try again."
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:176
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:213
+msgid "Image brief"
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:178
+msgid "Instructions for this date’s campaign images, such as wording every poster must include. Other dates of a series have their own."
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:184
+msgid "Private: it is not shown on the public marketing assets page. Campaign tools that read this event’s facts receive it."
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:194
+msgid "Update Fair Events to add an image brief. The marketing assets below work as before."
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:230
+msgid "Optional. Plain text: line breaks and punctuation are kept. Save an empty brief to clear it."
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:262
+#: src/Admin/manage-event-organizer/EventOrganizer.js:291
+#: src/Admin/team-members/TeamMemberForm.js:281
+msgid "Saving…"
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/ImageBrief.js:266
+msgid "Save image brief"
 msgstr ""
 
 #: src/Admin/manage-event-marketing-assets/index.js:22
 msgid "Marketing"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:118
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:125
 msgid "The marketing assets could not be loaded."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:164
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:184
 msgid "More assets could not be loaded. Try again."
 msgstr ""
 
 #. translators: %s: asset use case
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:245
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:268
 #, js-format
 msgid "Created %s."
 msgstr ""
 
 #. translators: %s: asset use case
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:250
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:273
 #, js-format
 msgid "Saved %s."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:259
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:282
 msgid "The asset could not be saved. Your changes are still here — try again."
 msgstr ""
 
 #. translators: %s: asset use case
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:289
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:312
 #, js-format
 msgid "Deleted %s. Its image stays in the Media Library."
 msgstr ""
 
 #. translators: %s: asset use case
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:297
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:320
 #, js-format
 msgid "Deleted %s."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:302
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:325
 msgid "The asset could not be deleted. Try again."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:353
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:378
 msgid "Text and images for promoting this date. They belong to this date only: other dates of a series have their own."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:359
-msgid "Everything here is public on this date’s marketing assets page as soon as it is saved, even before the event is published. Share the page with the people who help you promote it: they need no account."
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:384
+msgid "Every asset is public on this date’s marketing assets page as soon as it is saved, even before the event is published. Share the page with the people who help you promote it: they need no account."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:372
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:397
 #: src/Admin/source-view/FeedHeader.js:109
 msgid "Open public page"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:379
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:404
 msgid "Copy public page link"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:391
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:416
 msgid "All events’ public pages"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:406
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:431
 msgid "Add asset"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:411
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:436
 msgid "Save or cancel the open asset to add or edit another one."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:436
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:461
 msgid "No marketing assets for this date yet. Add one for each place you promote it, such as an Instagram post or a WhatsApp status."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:467
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:492
 msgid "Show more assets"
 msgstr ""
 
 #. translators: %s: asset use case
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:476
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:501
 #, js-format
 msgid "Delete marketing asset — %s"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:482
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:507
 msgid "Delete asset"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:486
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:511
 #: src/Admin/sources/SourcesList.js:480
 #: src/Admin/team-members/TeamMembersPage.js:598
 msgid "Deleting…"
 msgstr ""
 
 #. translators: %s: asset use case
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:496
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:521
 #, js-format
 msgid "Delete “%s” from this date? Its text and its links to team members and the schedule are deleted. This cannot be undone."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:505
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:530
 msgid "The image stays in the Media Library, and anyone with its link can still open it."
 msgstr ""
 
 #. translators: %s: asset use case
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:538
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:563
 #, js-format
 msgid "Repair %s"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:555
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:580
 msgid "Repair"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:556
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:581
 #: src/Admin/organizers/OrganizersPage.js:314
 #: src/Admin/sources/SourcesList.js:307
 #: src/Admin/team-members/TeamMembersPage.js:544
@@ -2841,41 +2963,45 @@ msgid "Edit"
 msgstr ""
 
 #. translators: %s: asset use case
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:567
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:592
 #, js-format
 msgid "Delete %s"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:571
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:596
 #: src/Admin/sources/SourcesList.js:331
 #: src/Admin/team-members/TeamMembersPage.js:560
 msgid "Delete"
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:579
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:604
 msgid "Image removed: the image was deleted from the Media Library, and this asset has no text. Repair it with text or another image, or delete it."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:593
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:618
 msgid "The image is in the Media Library trash. Restore it there or choose another one."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:597
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:622
 msgid "The image can no longer be used. Choose another one."
 msgstr ""
 
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:618
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:641
+msgid "HTML source, shown formatted on the public page:"
+msgstr ""
+
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:653
 msgid "No text."
 msgstr ""
 
 #. translators: %s: comma-separated team member names
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:629
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:664
 #, js-format
 msgid "Team: %s"
 msgstr ""
 
 #. translators: %s: schedule item title
-#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:654
+#: src/Admin/manage-event-marketing-assets/MarketingAssets.js:689
 #, js-format
 msgid "Schedule item: %s"
 msgstr ""
@@ -2913,11 +3039,6 @@ msgstr ""
 
 #: src/Admin/manage-event-organizer/EventOrganizer.js:267
 msgid "The organizer named for this event in search results and other public event information. All dates of a series share it. Saved separately from the other event details."
-msgstr ""
-
-#: src/Admin/manage-event-organizer/EventOrganizer.js:291
-#: src/Admin/team-members/TeamMemberForm.js:281
-msgid "Saving…"
 msgstr ""
 
 #: src/Admin/manage-event-organizer/EventOrganizer.js:292
@@ -3058,6 +3179,7 @@ msgid "Remove from schedule"
 msgstr ""
 
 #: src/Admin/manage-event-schedule/index.js:34
+#: src/Editor/group-event-link/EventLinkPanel.js:199
 msgid "Schedule"
 msgstr ""
 
@@ -3703,6 +3825,7 @@ msgid "(unnamed event)"
 msgstr ""
 
 #: src/Admin/meta/SentRequests.js:487
+#: src/Editor/group-event-link/EventLinkPanel.js:194
 msgid "Unavailable"
 msgstr ""
 
@@ -3773,7 +3896,7 @@ msgid "Sent by"
 msgstr ""
 
 #: src/Admin/meta/SentRequests.js:760
-#: src/Frontend/marketing-assets/App.js:310
+#: src/Frontend/marketing-assets/App.js:383
 msgid "Everyone"
 msgstr ""
 
@@ -4181,24 +4304,24 @@ msgstr ""
 msgid "Copy JSON API URL"
 msgstr ""
 
-#: src/Admin/source-view/SourceViewApp.js:82
+#: src/Admin/source-view/SourceViewApp.js:89
 msgid "Failed to load event feed."
 msgstr ""
 
-#: src/Admin/source-view/SourceViewApp.js:96
+#: src/Admin/source-view/SourceViewApp.js:103
 msgid "No event feed ID provided."
 msgstr ""
 
-#: src/Admin/source-view/SourceViewApp.js:167
+#: src/Admin/source-view/SourceViewApp.js:174
 msgid "Failed to load events."
 msgstr ""
 
-#: src/Admin/source-view/SourceViewApp.js:232
-#: src/Admin/source-view/SourceViewApp.js:250
+#: src/Admin/source-view/SourceViewApp.js:240
+#: src/Admin/source-view/SourceViewApp.js:258
 msgid "Back to Event Feeds"
 msgstr ""
 
-#: src/Admin/source-view/SourceViewApp.js:304
+#: src/Admin/source-view/SourceViewApp.js:314
 #: src/Admin/sources/SourcesList.js:510
 msgid "Edit Event Feed"
 msgstr ""
@@ -4706,7 +4829,7 @@ msgstr ""
 
 #. translators: %d: number of events
 #: src/Admin/team-members/TeamMembersPage.js:528
-#: src/Frontend/marketing-assets/App.js:243
+#: src/Frontend/marketing-assets/App.js:312
 #, js-format
 msgid "%d event"
 msgid_plural "%d events"
@@ -4783,6 +4906,7 @@ msgid "Discard the team member you started adding? Nothing has been saved yet."
 msgstr ""
 
 #: src/Admin/team-members/utils.js:69
+#: src/Editor/group-event-link/targets.js:37
 msgid "(unnamed team member)"
 msgstr ""
 
@@ -4956,7 +5080,7 @@ msgid "Collaborator"
 msgstr ""
 
 #: src/Admin/whatsapp-reminders/ReminderEditor.js:308
-#: src/Frontend/marketing-assets/App.js:302
+#: src/Frontend/marketing-assets/App.js:375
 msgid "Team member"
 msgstr ""
 
@@ -5688,49 +5812,123 @@ msgstr ""
 msgid "Connect a WhatsApp Business sender and send a test template. Weekly sharing reminders to event feed collaborators are set up in Event notifications → WhatsApp sharing reminders; nothing else is sent automatically."
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:88
+#: src/Editor/group-event-link/EventLinkPanel.js:25
+msgid "Event link unavailable"
+msgstr ""
+
+#. translators: %s: schedule item title or team member name
+#: src/Editor/group-event-link/EventLinkPanel.js:30
+#, js-format
+msgid "Event link: %s (also linked from another group)"
+msgstr ""
+
+#. translators: %s: schedule item title or team member name
+#: src/Editor/group-event-link/EventLinkPanel.js:39
+#, js-format
+msgid "Event link: %s"
+msgstr ""
+
+#. translators: %s: schedule item title or team member name
+#: src/Editor/group-event-link/EventLinkPanel.js:123
+#, js-format
+msgid "%s is already linked from another group in this article. Choose something else or remove that link first."
+msgstr ""
+
+#: src/Editor/group-event-link/EventLinkPanel.js:143
+msgid "Event link"
+msgstr ""
+
+#: src/Editor/group-event-link/EventLinkPanel.js:147
+msgid "Link this group to a schedule item or team member of this event. Each one can be linked from one group in this article."
+msgstr ""
+
+#: src/Editor/group-event-link/EventLinkPanel.js:155
+msgid "The linked schedule item or team member is no longer part of this event. Choose another one or remove the link. The group’s content stays as it is."
+msgstr ""
+
+#. translators: %s: schedule item title or team member name
+#: src/Editor/group-event-link/EventLinkPanel.js:166
+#, js-format
+msgid "Another group in this article is already linked to %s. Choose something else for this group or remove its link."
+msgstr ""
+
+#: src/Editor/group-event-link/EventLinkPanel.js:185
+msgid "Linked to"
+msgstr ""
+
+#: src/Editor/group-event-link/EventLinkPanel.js:190
+msgid "Not linked"
+msgstr ""
+
+#: src/Editor/group-event-link/EventLinkPanel.js:235
+msgid "This event has no schedule entries or team members to link yet."
+msgstr ""
+
+#: src/Editor/group-event-link/EventLinkPanel.js:239
+msgid "This event has no schedule entries to link yet."
+msgstr ""
+
+#: src/Editor/group-event-link/EventLinkPanel.js:249
+msgid "Show this link in public campaign facts"
+msgstr ""
+
+#. translators: %s: team member name
+#: src/Editor/group-event-link/EventLinkPanel.js:255
+#, js-format
+msgid "When on, the public campaign facts of this event say that this group is about %s and include its text, once the article is published. Off by default."
+msgstr ""
+
+#: src/Editor/group-event-link/EventLinkPanel.js:272
+msgid "Remove link"
+msgstr ""
+
+#: src/Editor/group-event-link/targets.js:31
+msgid "(untitled schedule entry)"
+msgstr ""
+
+#: src/Frontend/marketing-assets/App.js:141
 msgid "The marketing assets could not be loaded. Check your connection and try again."
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:118
+#: src/Frontend/marketing-assets/App.js:187
 msgid "More entries could not be loaded. Try again."
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:150
+#: src/Frontend/marketing-assets/App.js:219
 msgid "Loading…"
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:151
+#: src/Frontend/marketing-assets/App.js:220
 msgid "Show more"
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:172
+#: src/Frontend/marketing-assets/App.js:241
 msgid "Loading events…"
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:173
+#: src/Frontend/marketing-assets/App.js:242
 msgid "Loading marketing assets…"
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:203
+#: src/Frontend/marketing-assets/App.js:272
 msgid "There are no events yet."
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:214
+#: src/Frontend/marketing-assets/App.js:283
 msgid "No assets match these filters."
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:224
-#: src/Frontend/marketing-assets/App.js:350
+#: src/Frontend/marketing-assets/App.js:293
+#: src/Frontend/marketing-assets/App.js:423
 msgid "Clear filters"
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:231
+#: src/Frontend/marketing-assets/App.js:300
 msgid "There are no marketing assets for this event yet. Check again later."
 msgstr ""
 
 #. translators: %d: number of assets
-#: src/Frontend/marketing-assets/App.js:254
+#: src/Frontend/marketing-assets/App.js:323
 #, js-format
 msgid "%d asset matches the filters."
 msgid_plural "%d assets match the filters."
@@ -5738,53 +5936,57 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of assets
-#: src/Frontend/marketing-assets/App.js:265
+#: src/Frontend/marketing-assets/App.js:334
 #, js-format
 msgid "%d asset"
 msgid_plural "%d assets"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Frontend/marketing-assets/App.js:296
+#: src/Frontend/marketing-assets/App.js:369
 msgid "Filter assets"
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:331
+#: src/Frontend/marketing-assets/App.js:404
 msgid "All use cases"
 msgstr ""
 
 #. translators: %s: comma-separated team member names
-#: src/Frontend/marketing-assets/App.js:420
+#: src/Frontend/marketing-assets/App.js:504
 #, js-format
 msgid "With %s"
 msgstr ""
 
+#: src/Frontend/marketing-assets/App.js:520
+msgid "Copy text"
+msgstr ""
+
+#: src/Frontend/marketing-assets/App.js:533
+msgid "Download image"
+msgstr ""
+
+#: src/Frontend/marketing-assets/App.js:545
+msgid "Open image"
+msgstr ""
+
+#: src/Frontend/marketing-assets/App.js:561
+msgid "Text copied."
+msgstr ""
+
+#: src/Frontend/marketing-assets/App.js:566
+msgid "Couldn’t copy automatically. The text is selected: copy it with your device’s copy command."
+msgstr ""
+
+#: src/Frontend/marketing-assets/App.js:571
+msgid "Couldn’t copy automatically. Select the text below, from its first word to its last, then copy it with your device’s copy command."
+msgstr ""
+
 #. translators: %s: asset use case
-#: src/Frontend/marketing-assets/App.js:434
+#: src/Frontend/marketing-assets/App.js:588
 #, js-format
 msgid "Image for %s"
 msgstr ""
 
-#: src/Frontend/marketing-assets/App.js:447
+#: src/Frontend/marketing-assets/App.js:601
 msgid "The image of this asset is no longer available."
-msgstr ""
-
-#: src/Frontend/marketing-assets/App.js:472
-msgid "Copy text"
-msgstr ""
-
-#: src/Frontend/marketing-assets/App.js:482
-msgid "Download image"
-msgstr ""
-
-#: src/Frontend/marketing-assets/App.js:494
-msgid "Open image"
-msgstr ""
-
-#: src/Frontend/marketing-assets/App.js:510
-msgid "Text copied."
-msgstr ""
-
-#: src/Frontend/marketing-assets/App.js:512
-msgid "Couldn’t copy automatically. The text is selected: copy it with your device’s copy command."
 msgstr ""
