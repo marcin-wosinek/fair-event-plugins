@@ -14,6 +14,22 @@ import { runScript, ADMIN_USER, ADMIN_PASSWORD } from '../support/wp-cli.js';
 
 const flow = (args) => runScript('digest-flow.php', 'E2E_DIGEST', args);
 
+/**
+ * One digest section's HTML, from its bold heading to the next digest
+ * heading (payment bodies have bold lines of their own).
+ *
+ * @param {string} body    Captured mail body.
+ * @param {string} heading Section heading text.
+ * @return {string} The section.
+ */
+const section = (body, heading) => {
+	const start = body.indexOf(`<b>${heading}</b>`);
+	expect(start, `section "${heading}"`).toBeGreaterThanOrEqual(0);
+	const rest = body.slice(start + heading.length + 7);
+	const next = rest.search(/<b>(Payments recorded on |Late deliveries<)/);
+	return body.slice(start, next === -1 ? undefined : start + heading.length + 7 + next);
+};
+
 test.describe('daily sales digest', () => {
 	test.afterAll(() => {
 		flow('cleanup');
@@ -56,14 +72,19 @@ test.describe('daily sales digest', () => {
 			expect(row.last_error).toBe('Channel reported a failed send.');
 		}
 
-		// The next run delivers a single digest covering every sale once.
+		// The next run delivers a single digest covering every sale once. The
+		// sales were recorded today, so they are dated outside yesterday's total.
 		const sent = flow('flush daily');
 		expect(sent.mail).toHaveLength(1);
 		const [mail] = sent.mail;
+		const [today, yesterday] = sent.dates;
 		expect(mail.to).toBe('owner@example.test');
-		expect(mail.body).toContain('3 sales');
-		expect(mail.body).toContain('15.50 EUR');
-		expect(mail.body).toContain('20.00 USD');
+		expect(section(mail.body, `Payments recorded on ${yesterday}`)).toContain(
+			'0 payments.'
+		);
+		expect(section(mail.body, `Payments recorded on ${today}`)).toContain(
+			`3 payments, totalling 15.50 EUR, 20.00 USD. Not included in the ${yesterday} total.`
+		);
 		expect(mail.body).toContain('Jane D.');
 		expect(mail.body).not.toContain('Doe');
 		expect(mail.body).not.toMatch(/jane\.\d+@example\.test/);
@@ -120,6 +141,69 @@ test.describe('daily sales digest', () => {
 		expect(after.rows).toEqual(queued.rows);
 		expect(after.mail).toHaveLength(1);
 		expect(after.mail[0].subject).toContain('Payment notification');
-		expect(after.mail[0].body).not.toContain('3 sales');
+		expect(after.mail[0].body).not.toContain('Payments recorded on');
+	});
+
+	test('an older signup paid yesterday counts toward yesterday', () => {
+		// Signed up three days ago, paid yesterday.
+		const queued = flow('enqueue-sales 9101:25.00:EUR:3:1');
+		expect(queued.rows).toHaveLength(1);
+
+		const sent = flow('flush daily');
+		expect(sent.mail).toHaveLength(1);
+		const [, yesterday] = sent.dates;
+		const day = section(sent.mail[0].body, `Payments recorded on ${yesterday}`);
+		expect(day).toContain('1 payment, totalling 25.00 EUR.');
+		expect(day).toContain('Event 9101');
+		expect(sent.mail[0].body).not.toContain('Late deliveries');
+	});
+
+	test('a late payment is marked and kept out of yesterday’s subtotal, through a failed send and retry', () => {
+		const queued = flow(
+			'enqueue-sales 9201:20.00:EUR:1:1 9202:20.00:EUR:2:1 9203:25.00:EUR:5:2 9204:10.00:EUR:0:0'
+		);
+		expect(queued.rows).toHaveLength(4);
+
+		// A failed send keeps every payment pending.
+		const failed = flow('flush daily fail');
+		expect(failed.mail).toHaveLength(0);
+		for (const row of failed.rows) {
+			expect(row.status).toBe('pending');
+			expect(Number(row.attempts)).toBe(1);
+		}
+
+		const sent = flow('flush daily');
+		expect(sent.mail).toHaveLength(1);
+		const body = sent.mail[0].body;
+		const [today, yesterday, twoDaysAgo] = sent.dates;
+
+		const day = section(body, `Payments recorded on ${yesterday}`);
+		expect(day).toContain('2 payments, totalling 40.00 EUR.');
+		expect(day).toContain('Event 9201');
+		expect(day).toContain('Event 9202');
+
+		const late = section(body, 'Late deliveries');
+		expect(late).toContain(
+			`1 payment, totalling 25.00 EUR. Recorded before ${yesterday} and delivered late. Not included in the ${yesterday} total.`
+		);
+		expect(late).toContain(`Recorded on ${twoDaysAgo}`);
+		expect(late).toContain('Event 9203');
+
+		const sameDay = section(body, `Payments recorded on ${today}`);
+		expect(sameDay).toContain(
+			`1 payment, totalling 10.00 EUR. Not included in the ${yesterday} total.`
+		);
+		expect(sameDay).toContain('Event 9204');
+
+		for (const id of [9201, 9202, 9203, 9204]) {
+			expect(body.split(`Event ${id}`).length - 1).toBe(1);
+		}
+		for (const row of sent.rows) {
+			expect(row.status).toBe('sent');
+			expect(Number(row.attempts)).toBe(2);
+		}
+
+		// Nothing is sent twice.
+		expect(flow('flush daily').mail).toHaveLength(1);
 	});
 });

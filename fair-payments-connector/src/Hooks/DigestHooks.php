@@ -58,14 +58,23 @@ class DigestHooks {
 	private $channel_factory;
 
 	/**
+	 * Returns the current Unix timestamp.
+	 *
+	 * @var callable
+	 */
+	private $clock;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param NotificationQueue|null $queue           Queue storage; defaults to the database-backed queue.
 	 * @param callable|null          $channel_factory Receives a channel name, returns a NotificationChannel or null.
+	 * @param callable|null          $clock           Returns the current Unix timestamp; defaults to time().
 	 */
-	public function __construct( ?NotificationQueue $queue = null, ?callable $channel_factory = null ) {
+	public function __construct( ?NotificationQueue $queue = null, ?callable $channel_factory = null, ?callable $clock = null ) {
 		$this->queue           = $queue ?? new NotificationQueue();
 		$this->channel_factory = $channel_factory ?? array( NotificationHooks::class, 'make_channel' );
+		$this->clock           = $clock ?? 'time';
 	}
 
 	/**
@@ -153,6 +162,11 @@ class DigestHooks {
 	 * claim left in `sending` for over STUCK_MINUTES (a run that died mid-send)
 	 * becomes claimable again.
 	 *
+	 * A daily run fixes its reporting window once, before claiming: the
+	 * previous calendar day in the site timezone. Daily email digests are
+	 * split by that window, so a retry after midnight reports against the new
+	 * day and shows rows that have aged out as late deliveries.
+	 *
 	 * @param string $frequency Digest frequency: hourly, daily or weekly.
 	 * @return void
 	 */
@@ -162,19 +176,36 @@ class DigestHooks {
 			return;
 		}
 
-		$stale_before = gmdate( 'Y-m-d H:i:s', time() - self::STUCK_MINUTES * MINUTE_IN_SECONDS );
+		$now          = (int) call_user_func( $this->clock );
+		$stale_before = gmdate( 'Y-m-d H:i:s', $now - self::STUCK_MINUTES * MINUTE_IN_SECONDS );
+		$window       = 'daily' === $frequency ? self::reporting_window( $now ) : null;
 
 		foreach ( $this->queue->due_groups( $frequency, $stale_before ) as $group ) {
 			$token = bin2hex( random_bytes( 16 ) );
-			$rows  = $this->queue->claim_group( $group, $frequency, $stale_before, $token, gmdate( 'Y-m-d H:i:s' ) );
+			$rows  = $this->queue->claim_group( $group, $frequency, $stale_before, $token, gmdate( 'Y-m-d H:i:s', $now ) );
 
 			if ( empty( $rows ) ) {
 				// Another run claimed this group first.
 				continue;
 			}
 
-			$this->deliver( $group, $rows, $token );
+			$this->deliver( $group, $rows, $token, $window );
 		}
+	}
+
+	/**
+	 * The previous calendar day in the site timezone, relative to $now.
+	 *
+	 * Midnights are found on the site's wall clock, so a day that gains or
+	 * loses an hour to a daylight saving change keeps its real length.
+	 *
+	 * @param int $now Unix timestamp of the run.
+	 * @return \DateTimeImmutable[] Yesterday's midnight (inclusive) and today's (exclusive).
+	 */
+	public static function reporting_window( int $now ): array {
+		$today = ( new \DateTimeImmutable( '@' . $now ) )->setTimezone( wp_timezone() )->setTime( 0, 0 );
+
+		return array( $today->modify( '-1 day' ), $today );
 	}
 
 	/**
@@ -183,12 +214,13 @@ class DigestHooks {
 	 * Uses the channel and destination captured when the sales were queued, and
 	 * keeps message bodies and recipients out of the stored failure text.
 	 *
-	 * @param object   $group Group with channel and destination.
-	 * @param object[] $rows  Claimed queue rows.
-	 * @param string   $token Claim token.
+	 * @param object                    $group  Group with channel and destination.
+	 * @param object[]                  $rows   Claimed queue rows.
+	 * @param string                    $token  Claim token.
+	 * @param \DateTimeImmutable[]|null $window Daily reporting window, or null for other frequencies.
 	 * @return void
 	 */
-	private function deliver( $group, array $rows, string $token ) {
+	private function deliver( $group, array $rows, string $token, ?array $window = null ) {
 		$channel = call_user_func( $this->channel_factory, (string) $group->channel );
 
 		if ( null === $channel ) {
@@ -199,14 +231,18 @@ class DigestHooks {
 		$error = 'Channel reported a failed send.';
 
 		try {
-			$sent = $channel->send( (string) $group->destination, ( new DigestBuilder() )->build( $rows ) );
+			$builder = new DigestBuilder();
+			$text    = null !== $window && 'email' === (string) $group->channel
+				? $builder->build_daily( $rows, $window[0], $window[1] )
+				: $builder->build( $rows );
+			$sent    = $channel->send( (string) $group->destination, $text );
 		} catch ( \Throwable $e ) {
 			$sent  = false;
 			$error = 'Send raised ' . get_class( $e ) . '.';
 		}
 
 		if ( true === $sent ) {
-			$this->queue->mark_sent( $token, gmdate( 'Y-m-d H:i:s' ) );
+			$this->queue->mark_sent( $token, gmdate( 'Y-m-d H:i:s', (int) call_user_func( $this->clock ) ) );
 			return;
 		}
 

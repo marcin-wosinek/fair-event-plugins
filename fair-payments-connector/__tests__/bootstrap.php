@@ -189,6 +189,21 @@ if ( ! function_exists( 'wp_timezone' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_date' ) ) {
+	/**
+	 * Stub of WordPress wp_date(): formats a timestamp in the site timezone
+	 * (wp_timezone()), without translating month or day names.
+	 *
+	 * @param string   $format    PHP date format.
+	 * @param int|null $timestamp Unix timestamp; defaults to now.
+	 * @return string
+	 */
+	function wp_date( $format, $timestamp = null ) {
+		$date = new DateTimeImmutable( '@' . ( null === $timestamp ? time() : (int) $timestamp ) );
+		return $date->setTimezone( wp_timezone() )->format( $format );
+	}
+}
+
 if ( ! function_exists( 'wp_salt' ) ) {
 	/**
 	 * Stub of WordPress wp_salt() backed by $GLOBALS['_fair_test_salt'], so a
