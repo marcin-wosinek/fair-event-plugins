@@ -77,15 +77,23 @@ class TransactionPurchases {
 	 * What the purchases share, for the notification fields that name one
 	 * thing: the event and the purchaser only when every purchase agrees.
 	 *
+	 * Ticket quantities count only initial charges (#2650): an upgrade or
+	 * add-on payment can reference a multi-ticket purchase without buying
+	 * its tickets. A type is left out when any of its purchases is not a
+	 * charge or has no known quantity.
+	 *
 	 * @param object[] $purchases Resolved purchases.
-	 * @return array{event_id: int, participant_id: int, ticket_type_ids: int[]}
+	 * @return array{event_id: int, participant_id: int, ticket_type_ids: int[], ticket_quantities: array<int, int>}
 	 *               event_id and participant_id are 0 unless shared;
-	 *               ticket_type_ids are the distinct types, in order.
+	 *               ticket_type_ids are the distinct types, in order;
+	 *               ticket_quantities maps a type ID to the tickets of it
+	 *               the transaction bought, when known.
 	 */
 	public static function summary( array $purchases ) {
 		$event_ids       = array();
 		$participant_ids = array();
 		$ticket_type_ids = array();
+		$quantities      = array();
 
 		foreach ( $purchases as $purchase ) {
 			$event_ids[]       = (int) ( $purchase->event_id ?? 0 );
@@ -93,14 +101,61 @@ class TransactionPurchases {
 			$ticket_type_id    = (int) ( $purchase->ticket_type_id ?? 0 );
 			if ( $ticket_type_id > 0 ) {
 				$ticket_type_ids[ $ticket_type_id ] = $ticket_type_id;
+				$quantities[ $ticket_type_id ]      = self::add_quantity( $quantities[ $ticket_type_id ] ?? 0, $purchase );
 			}
 		}
 
 		return array(
-			'event_id'        => self::shared_id( $event_ids ),
-			'participant_id'  => self::shared_id( $participant_ids ),
-			'ticket_type_ids' => array_values( $ticket_type_ids ),
+			'event_id'          => self::shared_id( $event_ids ),
+			'participant_id'    => self::shared_id( $participant_ids ),
+			'ticket_type_ids'   => array_values( $ticket_type_ids ),
+			'ticket_quantities' => array_filter(
+				$quantities,
+				function ( $quantity ) {
+					return $quantity > 0;
+				}
+			),
 		);
+	}
+
+	/**
+	 * The ticket labels of a summary, in its order: each type's name,
+	 * prefixed with its quantity when more than one (`2 x Full pass`).
+	 * Types without a name are skipped; identical labels are listed once.
+	 *
+	 * @param array              $summary Result of summary().
+	 * @param array<int, string> $names  Ticket type ID => name.
+	 * @return string[]
+	 */
+	public static function ticket_labels( array $summary, array $names ) {
+		$labels = array();
+		foreach ( $summary['ticket_type_ids'] as $ticket_type_id ) {
+			$name = (string) ( $names[ $ticket_type_id ] ?? '' );
+			if ( '' === $name ) {
+				continue;
+			}
+			$quantity = (int) ( $summary['ticket_quantities'][ $ticket_type_id ] ?? 0 );
+			$labels[] = $quantity > 1 ? $quantity . ' x ' . $name : $name;
+		}
+
+		return array_values( array_unique( $labels ) );
+	}
+
+	/**
+	 * A type's running quantity with one more purchase of it; -1 once
+	 * any purchase leaves it unknown.
+	 *
+	 * @param int    $total    Quantity so far; -1 when unknown.
+	 * @param object $purchase Resolved purchase.
+	 * @return int
+	 */
+	private static function add_quantity( $total, $purchase ) {
+		$quantity = (int) ( $purchase->quantity ?? 0 );
+		if ( $total < 0 || 'charge' !== ( $purchase->role ?? '' ) || $quantity <= 0 ) {
+			return -1;
+		}
+
+		return $total + $quantity;
 	}
 
 	/**

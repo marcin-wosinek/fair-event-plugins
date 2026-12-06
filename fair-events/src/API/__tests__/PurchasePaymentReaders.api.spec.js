@@ -482,7 +482,7 @@ test.describe.serial( 'Purchase payments from Fair Events records', () => {
 		} );
 		expect( context ).toMatchObject( {
 			event_title: eventTitle,
-			ticket_label: 'Regular',
+			ticket_label: '2 x Regular',
 			activities: 'Workshop',
 			participant_name: 'Purchase Buyer',
 		} );

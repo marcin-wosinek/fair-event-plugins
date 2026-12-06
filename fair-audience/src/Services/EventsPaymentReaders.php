@@ -51,7 +51,8 @@ class EventsPaymentReaders {
 	 *
 	 * @param int $transaction_id Connector transaction ID.
 	 * @return object[] event_id, event_date_id, participant_id (the
-	 *                  purchaser), ticket_type_id, role, activity_rows.
+	 *                  purchaser), ticket_type_id, quantity (0 when
+	 *                  unknown), role, activity_rows.
 	 */
 	public static function transaction_purchases( $transaction_id ) {
 		$transaction_id = (int) $transaction_id;
@@ -100,6 +101,7 @@ class EventsPaymentReaders {
 				'event_date_id'  => (int) $signup->event_date_id,
 				'participant_id' => (int) ( $signup->participant_id ?? 0 ),
 				'ticket_type_id' => (int) ( $signup->ticket_type_id ?? 0 ),
+				'quantity'       => max( 0, (int) ( $signup->quantity ?? 0 ) ),
 				'role'           => (string) $role,
 				'activity_rows'  => $rows,
 			);

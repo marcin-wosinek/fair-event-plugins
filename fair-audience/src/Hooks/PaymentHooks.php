@@ -238,8 +238,9 @@ class PaymentHooks {
 		}
 
 		// Ticket types (Regular, Student, Early bird, ...) of every purchase
-		// the transaction paid for.
-		$ticket_labels = array();
+		// the transaction paid for; a type bought more than once in this
+		// charge is prefixed with its quantity (#2650).
+		$ticket_type_names = array();
 		foreach ( $summary['ticket_type_ids'] as $ticket_type_id ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$ticket_type_name = $wpdb->get_var(
@@ -250,10 +251,10 @@ class PaymentHooks {
 				)
 			);
 			if ( $ticket_type_name ) {
-				$ticket_labels[] = (string) $ticket_type_name;
+				$ticket_type_names[ $ticket_type_id ] = (string) $ticket_type_name;
 			}
 		}
-		$ticket_labels = array_values( array_unique( $ticket_labels ) );
+		$ticket_labels = TransactionPurchases::ticket_labels( $summary, $ticket_type_names );
 		if ( ! empty( $ticket_labels ) ) {
 			$context['ticket_label'] = implode( ', ', $ticket_labels );
 		}

@@ -113,6 +113,47 @@ class TelegramServiceTest extends TestCase {
 	}
 
 	/**
+	 * Ticket and total lines of single- and multi-ticket payments: Fair
+	 * Audience prefixes the ticket label with its quantity when more than
+	 * one was bought, and the total is the full charge (#2650).
+	 *
+	 * @return array<string, array{string, string, string, string}>
+	 */
+	public static function ticket_quantity_payments(): array {
+		return array(
+			'single ticket'  => array( 'Entrada completa | Full pass', '85.00', 'Ticket: Entrada completa | Full pass', 'Total: 85.00 EUR' ),
+			'two tickets'    => array( '2 x Entrada completa | Full pass', '170.00', 'Ticket: 2 x Entrada completa | Full pass', 'Total: 170.00 EUR' ),
+			'escaped markup' => array( '2 x <b>VIP</b> & co', '170.00', 'Ticket: 2 x &lt;b&gt;VIP&lt;/b&gt; &amp; co', 'Total: 170.00 EUR' ),
+		);
+	}
+
+	/**
+	 * The quantity prefix renders as plain text in the ticket line, which
+	 * is followed by the unchanged total line.
+	 *
+	 * @param string $ticket_label Ticket label from the context filter.
+	 * @param string $amount       Charged amount.
+	 * @param string $ticket_line  Expected ticket line.
+	 * @param string $total_line   Expected total line.
+	 */
+	#[DataProvider( 'ticket_quantity_payments' )]
+	public function test_ticket_quantity_and_total_lines( string $ticket_label, string $amount, string $ticket_line, string $total_line ) {
+		$result = $this->service->render_template(
+			$this->template,
+			$this->context(
+				array(
+					'ticket_label' => $ticket_label,
+					'amount'       => $amount,
+				)
+			)
+		);
+
+		$lines = explode( "\n", $result );
+		$this->assertContains( $ticket_line, $lines );
+		$this->assertSame( $total_line, end( $lines ) );
+	}
+
+	/**
 	 * A signup with selected activities shows both the ticket and
 	 * activities lines, and no discounts/group/fee lines.
 	 */
