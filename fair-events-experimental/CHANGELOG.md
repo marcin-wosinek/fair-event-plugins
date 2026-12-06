@@ -1,5 +1,45 @@
 # fair-events-experimental
 
+## 2.5.0
+
+### Minor Changes
+
+- 16c49ed: Campaign facts now include the editorial copy of linked event article sections. When an editor links a Group block in an event article to a schedule item or team member, the base, public and complete campaign facts list that Group's plain text under `linkedSections`, with its source article and its target (`schedule-item:<id>` or `team-member:<id>`). The primary and secondary articles of an event are read, nested Groups included. Changes show on the next read, and links to removed schedule entries or members no longer on the event are left out. Only text from paragraphs, headings, lists, quotes and similar static blocks is exported, and no block or shortcode runs. Public campaign facts include only published, public articles without a password, schedule items only while the schedule is shown, and a team member only when the Group's new **Show this link in public campaign facts** toggle is on. The toggle is off for existing and new links and is cleared when the Group is linked to another target. Events without linked sections return an empty list.
+- 9264e2d: Organizers can write a private image brief for each event date: instructions for its campaign images, such as wording every poster must include. With Fair Events Experimental's Marketing assets bundle on, the Marketing tab of Manage Event has an Image brief field above the assets, saved with its own button; saving an empty brief clears it. Unsaved text is kept when switching tabs and is covered by the leave-page warning. Each date has its own brief, including the dates of a series. The brief is never shown on the public marketing assets page or in public campaign facts; authorized callers of the complete campaign facts read receive it as `event.imageBrief` (`null` when a date has none), also while the Marketing assets bundle is off. Fair Events stores it in a new event date column (database version 3.58.0); existing dates start without a brief. If Fair Events Experimental is updated before Fair Events, the tab says Fair Events needs an update and the assets keep working.
+- 6a240a0: With Marketing assets on, editors can link a Group block in an event article to one of the event's schedule items or team members from the new **Event link** panel in the Group settings, and change or remove the link. The editor shows each linked Group's target; links whose target left the event are marked unavailable and can be cleared or replaced. Each schedule item or team member can be linked from one Group per article, so a duplicated or pasted Group starts unlinked. The public page is unchanged.
+- 05a56e5: Marketing assets can save their text as plain text or HTML. HTML text is sanitized when saved and when shown, appears formatted on the public marketing assets page, and Copy text puts both rich HTML and readable plain text on the clipboard. When copying fails, the page selects the text where it can and explains how to copy it by hand.
+- e70e355: Keep the selected team member and use case in the public marketing assets page's address, so a filtered page can be shared or reloaded with the same filters. Filters that no longer apply are dropped when the link is opened.
+
+### Patch Changes
+
+- 0a60bd6: Show month and weekday names on the admin events calendar and the event feed calendar in the user's WordPress admin language instead of the browser's language.
+- aa7c2ee: Pages load with fewer database queries. Notification and alert features no longer look up their settings on every request when they have nothing to do, whether or not they were ever configured: weekly Telegram, bulk and individual emails, Instagram posts, sales summaries, ticket sale alerts, the paused-site email, team members, and the Meta Conversions API and WhatsApp connectors. Configured features work as before. Saving settings still schedules the next send right away. An hourly check, which also runs on activation, re-queues a send whose scheduled event went missing and resumes unfinished Instagram posts. Ticket sale alert settings saved in the format used before per-organizer switches are rewritten once during the database upgrade (version 3.59.0). Uninstalling either plugin removes only the small defaults this release adds.
+- 5903770: Show the Copy text, Download image and Open image buttons at the top of each card on the public marketing assets page, above the image and text, with copy feedback right below them, so visitors no longer scroll past a tall preview to reach them.
+- ccf96e2: Feature settings screens now build their list of features through one shared implementation. Labels, descriptions, defaults, and locked features forced by `wp-config.php` or always on are unchanged.
+- 6fb60c0: Declare compatibility with WordPress 7.2 in the "Tested up to" headers.
+- c2d0c60: Make Ticketing always available in Fair Events. The Ticketing card is gone from Fair Events → Settings → General, and Prices, List, and Messages on Manage Event follow only each event's own eligibility. Upgrading a site that turned Ticketing off brings it back: a stored `fair_events_features.ticketing = false`, `define( 'FAIR_EVENTS_FEATURE_TICKETING', false )` in wp-config.php, and a `fair_events_feature_enabled` filter returning false no longer disable it. Existing ticket types, prices, sale periods, and booking confirmation messages are kept unchanged, and each event keeps its own sale periods. Fair Events Experimental's Ticketing extensions setting still controls only group pricing and permission rules.
+- Updated dependencies [0a60bd6]
+- Updated dependencies [73adedc]
+- Updated dependencies [0d7a991]
+- Updated dependencies [16c49ed]
+- Updated dependencies [9d7bbe1]
+- Updated dependencies [9264e2d]
+- Updated dependencies [d56ddd0]
+- Updated dependencies [aa7c2ee]
+- Updated dependencies [1fdc484]
+- Updated dependencies [c4e72f2]
+- Updated dependencies [55d6d66]
+- Updated dependencies [7f4c5e7]
+- Updated dependencies [ccf96e2]
+- Updated dependencies [65475cd]
+- Updated dependencies [188e5d9]
+- Updated dependencies [6fb60c0]
+- Updated dependencies [868f0e0]
+- Updated dependencies [c2d0c60]
+- Updated dependencies [c4d432c]
+    - fair-events@2.6.0
+    - fair-events-shared@0.9.3
+
 ## 2.4.0
 
 ### Minor Changes

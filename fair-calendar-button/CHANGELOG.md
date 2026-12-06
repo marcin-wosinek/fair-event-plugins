@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.1
+
+### Patch Changes
+
+- 6fb60c0: Declare compatibility with WordPress 7.2 in the "Tested up to" headers.
+- Updated dependencies [ccf96e2]
+    - fair-events-shared@0.9.3
+
 ## 1.6.0
 
 ### Minor Changes

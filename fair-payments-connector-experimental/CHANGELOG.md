@@ -1,3 +1,11 @@
+## 0.6.4
+
+### Patch Changes
+
+- 6fb60c0: Declare compatibility with WordPress 7.2 in the "Tested up to" headers.
+- Updated dependencies [ccf96e2]
+    - fair-events-shared@0.9.3
+
 ## 0.6.3
 
 ### Patch Changes

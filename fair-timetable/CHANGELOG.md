@@ -1,5 +1,12 @@
 # fair-timetable
 
+## 0.8.2
+
+### Patch Changes
+
+- ccf96e2: Feature settings screens now build their list of features through one shared implementation. Labels, descriptions, defaults, and locked features forced by `wp-config.php` or always on are unchanged.
+- 6fb60c0: Declare compatibility with WordPress 7.2 in the "Tested up to" headers.
+
 ## 0.8.1
 
 ### Patch Changes

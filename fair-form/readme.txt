@@ -4,7 +4,7 @@ Tags: form, events, fair
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.8.3
+Stable tag: 1.8.4
 License: Private
 License URI: https://fair-event-plugins.com
 
@@ -21,6 +21,16 @@ Fair Form provides the form block family (`fair-form*`) and the questionnaire an
 Every release ships `block-docs/index.json` in the plugin folder. It lists each block the plugin supplies (its blocks use the `fair-audience/` namespace; the index records Fair Form as their owner), with its block.json, a usage guide, and serialized examples that match this release. To check which blocks are registered on a particular site, use the authenticated WordPress endpoint `/wp-json/wp/v2/block-types` (it requires the `edit_posts` capability). `block-docs/README.md` explains the difference between shipped, registered, and insertable blocks.
 
 == Changelog ==
+
+## 1.8.4
+
+### Patch Changes
+
+- ddc9b4c: The Select One and Multiselect questions now share one public renderer with the other question types. Saved forms open and submit exactly as before: labels, question keys, required settings, typed and category-based choices, and the message shown when a category has no choices are unchanged.
+- 65475cd: Add site-wide blocks to Event Signup: under Fair Events → Settings → Event Signup, administrators can add text and Fair Form questions (for example a phone number) once, and every signup form on the site shows them before its own content. Shared questions keep their answers separate from an event's own question with the same key.
+- 6fb60c0: Declare compatibility with WordPress 7.2 in the "Tested up to" headers.
+- Updated dependencies [ccf96e2]
+    - fair-events-shared@0.9.3
 
 ## 1.8.3
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.3.0
+
+### Minor Changes
+
+- 1fdc484: The List tab's Summary button now opens a popup to choose what to copy. Besides the ticket and add-on counts, it offers the Audience tab's Ticket type, Activity, Activity summary and Participant lists when Fair Audience is active, with the same availability and the same copied text as on the Audience tab.
+
+### Patch Changes
+
+- 1321d34: Show each participant's ticket count in the Audience tab's Activity copy list when they hold several tickets for an activity.
+- 460f7b4: Count tickets in the Audience tab's Activity and Activity summary copy lists, matching the table's ticket totals.
+- b27d73c: The Event dropdown in Custom Mail shows event names with their characters instead of HTML codes such as `&nbsp;`, both in the list and once an event is selected.
+- 701dd2f: Show a participant's ticket count, such as "(2 tickets)", in the Participant copy list when they hold two or more tickets, in the Audience tab and in the List tab's Summary popup.
+- 5346ffb: The All Participants list keeps its search and filters in the page address. After opening a participant, the browser's Back button returns to the same search, filters and matching participants, and reloading or opening a saved link shows them again. Filters set from the summary tiles and from the filter menu are both kept, and changing them replaces the current address instead of adding a Back step for every keystroke. The plain list address still opens with no search or filters. The address holds the typed search, which can be a name or an email address, so take care when sharing a filtered link.
+- 2a21d1c: Store pending signup resume data under a SHA-256 key instead of SHA-1. A "continue registering" link emailed in the day before the update no longer works; the visitor is asked to fill in the form again.
+- ccf96e2: Feature settings screens now build their list of features through one shared implementation. Labels, descriptions, defaults, and locked features forced by `wp-config.php` or always on are unchanged.
+- 6fb60c0: Declare compatibility with WordPress 7.2 in the "Tested up to" headers.
+- 868f0e0: Refund one paid ticket through its original Mollie payment. Fair Events checks that the ticket's price can be determined from the purchase's own payment and records the refund before contacting Mollie, so a lost answer is looked up instead of being sent twice. While the outcome is unknown, the ticket shows Refund pending and can't be checked in. A completed refund invalidates only that ticket and releases its place. A failed one restores its admission. The purchase's payment history lists the refund next to the original charge. Fair Audience refuses check-in and ticket changes while a refund is pending, and updates the purchaser's registration once a refund completes.
+- Updated dependencies [ccf96e2]
+    - fair-events-shared@0.9.3
+
 ## 2.2.1
 
 ### Patch Changes
