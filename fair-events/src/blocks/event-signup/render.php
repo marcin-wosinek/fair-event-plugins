@@ -646,13 +646,23 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 	</div>
 <?php else : ?>
 	<?php
-	// Site-wide blocks from Settings → Event Signup come first (#2577).
-	// Their questions answer under prefixed keys; a key used twice in this
-	// form stops the form from submitting (data-question-key-conflict, read
-	// once by frontend.js) rather than letting one answer overwrite another.
+	// Site-wide blocks from Settings → Event Signup come first (#2577),
+	// in the variant of the hosting post's Polylang language when it has
+	// one (#2635). Their questions answer under prefixed keys; a key used
+	// twice in this form stops the form from submitting
+	// (data-question-key-conflict, read once by frontend.js) rather than
+	// letting one answer overwrite another.
+	$shared_host_post_id = (int) get_the_ID();
+	if ( ! $shared_host_post_id ) {
+		$shared_host_post_id = (int) get_queried_object_id();
+	}
 	$shared_blocks = \FairEvents\Services\SharedSignupBlocks::render(
-		isset( $block->parsed_block['innerBlocks'] ) && is_array( $block->parsed_block['innerBlocks'] ) ? $block->parsed_block['innerBlocks'] : array()
+		isset( $block->parsed_block['innerBlocks'] ) && is_array( $block->parsed_block['innerBlocks'] ) ? $block->parsed_block['innerBlocks'] : array(),
+		\FairEvents\Services\SharedSignupBlocks::content_for_post( $shared_host_post_id )
 	);
+	// Names the post and event this form was rendered for, so the server
+	// checks the answers against the same shared blocks (#2635).
+	$signup_form_context = \FairEvents\Services\SignupFormContext::issue( $shared_host_post_id, $event_date_id );
 	?>
 	<form
 		id="<?php echo esc_attr( $form_id ); ?>"
@@ -662,6 +672,9 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 		<?php endif; ?>
 		data-currency="<?php echo esc_attr( \FairEventsShared\Money::site_currency() ); ?>"
 		data-event-date-id="<?php echo esc_attr( $event_date_id ); ?>"
+		<?php if ( '' !== $signup_form_context ) : ?>
+			data-form-context="<?php echo esc_attr( $signup_form_context ); ?>"
+		<?php endif; ?>
 		data-min-activities="<?php echo esc_attr( (string) $minimum_activities ); ?>"
 		<?php if ( $series_coverage ) : ?>
 			data-series-coverage="<?php echo esc_attr( wp_json_encode( $series_coverage ) ); ?>"

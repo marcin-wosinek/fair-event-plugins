@@ -375,6 +375,51 @@ describe( 'Event Signup frontend.js — viewer-context hydration', () => {
 		window.history.replaceState( {}, '', '/' );
 	} );
 
+	test( 'sends the server-issued form context with the signup (#2635)', async () => {
+		const block = buildBlock();
+		block
+			.querySelector( 'form' )
+			.setAttribute( 'data-form-context', 'v1.12.42.signature' );
+		apiFetch.mockResolvedValue( noopResponse() );
+
+		initialize();
+		await Promise.resolve();
+		await Promise.resolve();
+		block.querySelector( 'input[name="name"]' ).value = 'Ada';
+		block.querySelector( 'input[name="email"]' ).value = 'ada@example.test';
+		block.querySelector( 'form' ).dispatchEvent(
+			new window.Event( 'submit', {
+				bubbles: true,
+				cancelable: true,
+			} )
+		);
+
+		expect( initiatePayment.mock.calls[ 0 ][ 0 ].data.form_context ).toBe(
+			'v1.12.42.signature'
+		);
+	} );
+
+	test( 'a form without a context sends none', async () => {
+		const block = buildBlock();
+		apiFetch.mockResolvedValue( noopResponse() );
+
+		initialize();
+		await Promise.resolve();
+		await Promise.resolve();
+		block.querySelector( 'input[name="name"]' ).value = 'Ada';
+		block.querySelector( 'input[name="email"]' ).value = 'ada@example.test';
+		block.querySelector( 'form' ).dispatchEvent(
+			new window.Event( 'submit', {
+				bubbles: true,
+				cancelable: true,
+			} )
+		);
+
+		expect( initiatePayment.mock.calls[ 0 ][ 0 ].data ).not.toHaveProperty(
+			'form_context'
+		);
+	} );
+
 	test( 'anonymous (viewer_resolved: false) response leaves the baseline markup untouched', async () => {
 		const block = buildBlock();
 		const nameField = block.querySelector( 'input[name="name"]' );

@@ -1,13 +1,14 @@
 /**
- * Event Signup settings tab: blocks shown in every signup form (#2577).
+ * Event Signup settings tab: blocks shown in every signup form (#2577), and
+ * each Polylang language's own variant of them (#2635).
  *
- * @package FairEvents
+ * @package
  */
 
 /**
  * WordPress dependencies
  */
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import {
 	useCallback,
 	useEffect,
@@ -21,6 +22,7 @@ import {
 	CardBody,
 	Notice,
 	Popover,
+	SelectControl,
 	SlotFillProvider,
 	Spinner,
 } from '@wordpress/components';
@@ -37,7 +39,12 @@ import { createBlock, parse, serialize } from '@wordpress/blocks';
 /**
  * Internal dependencies
  */
-import { loadSharedSignupBlocks, saveSharedSignupBlocks } from './api.js';
+import {
+	clearLanguageSharedSignupBlocks,
+	loadSharedSignupBlocks,
+	saveLanguageSharedSignupBlocks,
+	saveSharedSignupBlocks,
+} from './api.js';
 import { PARENT_BLOCK_NAME } from './parent-block.js';
 
 // The block toolbar floats beside the selected block (BlockTools), giving
@@ -71,6 +78,55 @@ export function toContent( blocks ) {
 		: '';
 }
 
+// Selection key of the site-wide blocks; languages use their slug.
+const SITE = '';
+
+/**
+ * Saved state of one selection, as this editor serializes it, so an
+ * untouched editor never counts as changed.
+ *
+ * @param {string|null} content Stored markup; null when a language has no variant.
+ * @return {{mode: string, content: string}} 'inherit' (uses the site-wide blocks) or 'custom'.
+ */
+function savedEntry( content ) {
+	if ( content === null || content === undefined ) {
+		return { mode: 'inherit', content: '' };
+	}
+	return { mode: 'custom', content: toContent( toEditorBlocks( content ) ) };
+}
+
+/**
+ * Editor draft of one selection, starting from its stored markup.
+ *
+ * @param {string|null} content Stored markup; null when a language has no variant.
+ * @return {{mode: string, blocks: Array}} Draft.
+ */
+function draftEntry( content ) {
+	return {
+		mode: content === null || content === undefined ? 'inherit' : 'custom',
+		blocks: toEditorBlocks( content || '' ),
+	};
+}
+
+/**
+ * Whether a draft differs from what is saved.
+ *
+ * @param {{mode: string, blocks: Array}}   draft Draft.
+ * @param {{mode: string, content: string}} saved Saved state.
+ * @return {boolean} True with unsaved changes.
+ */
+function isDraftDirty( draft, saved ) {
+	if ( ! draft || ! saved ) {
+		return false;
+	}
+	if ( draft.mode !== saved.mode ) {
+		return true;
+	}
+	return (
+		draft.mode === 'custom' && toContent( draft.blocks ) !== saved.content
+	);
+}
+
 /**
  * The Event Signup tab.
  *
@@ -79,27 +135,50 @@ export function toContent( blocks ) {
 export default function SharedSignupBlocksTab() {
 	const [ status, setStatus ] = useState( 'loading' );
 	const [ loadError, setLoadError ] = useState( null );
-	const [ blocks, setBlocks ] = useState( [] );
-	// What the server holds, as this editor serializes it, so an untouched
-	// editor never counts as changed.
-	const [ savedContent, setSavedContent ] = useState( '' );
+	// Polylang languages, in Polylang's order: [{ slug, name }].
+	const [ languages, setLanguages ] = useState( [] );
+	// What the server holds and what the editor has, by selection (SITE or
+	// a language slug), so switching languages keeps every draft.
+	const [ saved, setSaved ] = useState( {} );
+	const [ drafts, setDrafts ] = useState( {} );
+	const [ selection, setSelection ] = useState( SITE );
 	const [ questionsAvailable, setQuestionsAvailable ] = useState( true );
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ saveError, setSaveError ] = useState( null );
 	const [ savedNotice, setSavedNotice ] = useState( false );
 	const savingRef = useRef( false );
 
-	const applyServerState = useCallback( ( response ) => {
-		const editorBlocks = toEditorBlocks( response.content );
-		setBlocks( editorBlocks );
-		setSavedContent( toContent( editorBlocks ) );
-		setQuestionsAvailable( response.questions_available !== false );
+	const applyEntry = useCallback( ( key, content ) => {
+		setSaved( ( previous ) => ( {
+			...previous,
+			[ key ]: savedEntry( content ),
+		} ) );
+		setDrafts( ( previous ) => ( {
+			...previous,
+			[ key ]: draftEntry( content ),
+		} ) );
 	}, [] );
 
 	useEffect( () => {
 		loadSharedSignupBlocks()
 			.then( ( response ) => {
-				applyServerState( response );
+				const list = Array.isArray( response.languages )
+					? response.languages
+					: [];
+				const nextSaved = { [ SITE ]: savedEntry( response.content ) };
+				const nextDrafts = { [ SITE ]: draftEntry( response.content ) };
+				list.forEach( ( language ) => {
+					nextSaved[ language.slug ] = savedEntry( language.content );
+					nextDrafts[ language.slug ] = draftEntry(
+						language.content
+					);
+				} );
+				setLanguages(
+					list.map( ( { slug, name } ) => ( { slug, name } ) )
+				);
+				setSaved( nextSaved );
+				setDrafts( nextDrafts );
+				setQuestionsAvailable( response.questions_available !== false );
 				setStatus( 'ready' );
 			} )
 			.catch( ( error ) => {
@@ -112,14 +191,21 @@ export default function SharedSignupBlocksTab() {
 				);
 				setStatus( 'error' );
 			} );
-	}, [ applyServerState ] );
+	}, [] );
 
-	const content = useMemo( () => toContent( blocks ), [ blocks ] );
-	const isDirty = status === 'ready' && content !== savedContent;
+	const dirtyKeys = useMemo(
+		() =>
+			Object.keys( drafts ).filter( ( key ) =>
+				isDraftDirty( drafts[ key ], saved[ key ] )
+			),
+		[ drafts, saved ]
+	);
+	const isDirty = status === 'ready' && dirtyKeys.includes( selection );
+	const hasAnyDirty = status === 'ready' && dirtyKeys.length > 0;
 
-	// Warn before leaving with unsaved edits.
+	// Warn before leaving with unsaved edits in any selection.
 	useEffect( () => {
-		if ( ! isDirty ) {
+		if ( ! hasAnyDirty ) {
 			return undefined;
 		}
 		const onBeforeUnload = ( event ) => {
@@ -129,12 +215,50 @@ export default function SharedSignupBlocksTab() {
 		window.addEventListener( 'beforeunload', onBeforeUnload );
 		return () =>
 			window.removeEventListener( 'beforeunload', onBeforeUnload );
-	}, [ isDirty ] );
+	}, [ hasAnyDirty ] );
 
-	const onEdit = useCallback( ( next ) => {
-		setBlocks( next );
+	const updateDraft = useCallback(
+		( changes ) => {
+			setDrafts( ( previous ) => ( {
+				...previous,
+				[ selection ]: { ...previous[ selection ], ...changes },
+			} ) );
+			setSavedNotice( false );
+		},
+		[ selection ]
+	);
+
+	const onEdit = useCallback(
+		( next ) => updateDraft( { blocks: next } ),
+		[ updateDraft ]
+	);
+
+	const selectedLanguage = languages.find(
+		( language ) => language.slug === selection
+	);
+	const draft = drafts[ selection ] || draftEntry( '' );
+	const savedState = saved[ selection ] || savedEntry( '' );
+	const content = toContent( draft.blocks );
+
+	// A language starts its own blocks from the site-wide ones (or, when a
+	// pending switch to the site-wide blocks is undone, from its own).
+	const customize = () => {
+		const source =
+			savedState.mode === 'custom'
+				? savedState.content
+				: saved[ SITE ]?.content || '';
+		updateDraft( { mode: 'custom', blocks: toEditorBlocks( source ) } );
+	};
+
+	const switchToSiteWide = () => {
+		updateDraft( { mode: 'inherit' } );
+	};
+
+	const changeSelection = ( next ) => {
+		setSelection( next );
+		setSaveError( null );
 		setSavedNotice( false );
-	}, [] );
+	};
 
 	const handleSave = () => {
 		if ( savingRef.current ) {
@@ -145,9 +269,21 @@ export default function SharedSignupBlocksTab() {
 		setSaveError( null );
 		setSavedNotice( false );
 
-		saveSharedSignupBlocks( content )
+		const key = selection;
+		let request;
+		if ( key === SITE ) {
+			request = saveSharedSignupBlocks( content );
+		} else if ( draft.mode === 'inherit' ) {
+			request = clearLanguageSharedSignupBlocks( key );
+		} else {
+			request = saveLanguageSharedSignupBlocks( key, content );
+		}
+
+		request
 			.then( ( response ) => {
-				applyServerState( response );
+				// Only the saved selection changes; other drafts stay.
+				applyEntry( key, response.content );
+				setQuestionsAvailable( response.questions_available !== false );
 				setSavedNotice( true );
 			} )
 			.catch( ( error ) => {
@@ -178,14 +314,77 @@ export default function SharedSignupBlocksTab() {
 		);
 	}
 
+	// A selection holding unsaved changes says so in the list.
+	const optionLabel = ( key, name ) =>
+		dirtyKeys.includes( key )
+			? sprintf(
+					/* translators: %s: what the blocks are for, e.g. a language name */
+					__( '%s (unsaved changes)', 'fair-events' ),
+					name
+				)
+			: name;
+	const selectionOptions = [
+		{
+			value: SITE,
+			label: optionLabel(
+				SITE,
+				__( 'Site-wide default', 'fair-events' )
+			),
+		},
+		...languages.map( ( language ) => ( {
+			value: language.slug,
+			label: optionLabel( language.slug, language.name ),
+		} ) ),
+	];
+
+	const showEditor = ! selectedLanguage || draft.mode === 'custom';
+
+	let intro = __(
+		'These blocks appear at the top of the form content in every Event Signup form on this site, before each event’s own blocks. Changes apply to all forms when you save.',
+		'fair-events'
+	);
+	if ( languages.length > 0 && ! selectedLanguage ) {
+		intro = __(
+			'These blocks appear at the top of the form content in every Event Signup form, before each event’s own blocks, on pages whose language has no blocks of its own. Changes apply to those forms when you save.',
+			'fair-events'
+		);
+	} else if ( selectedLanguage ) {
+		intro = sprintf(
+			/* translators: %s: language name */
+			__(
+				'These blocks appear at the top of the form content in Event Signup forms on %s pages, before each event’s own blocks. Changes apply to those forms when you save.',
+				'fair-events'
+			),
+			selectedLanguage.name
+		);
+	}
+
+	let saveLabel = __( 'Save shared signup blocks', 'fair-events' );
+	if ( selectedLanguage ) {
+		saveLabel = sprintf(
+			/* translators: %s: language name */
+			__( 'Save shared signup blocks for %s', 'fair-events' ),
+			selectedLanguage.name
+		);
+	}
+
 	return (
 		<div className="fair-events-shared-signup-tab">
-			<p className="fair-events-shared-signup-intro">
-				{ __(
-					'These blocks appear at the top of the form content in every Event Signup form on this site, before each event’s own blocks. Changes apply to all forms when you save.',
-					'fair-events'
-				) }
-			</p>
+			{ languages.length > 0 && (
+				<div className="fair-events-shared-signup-language">
+					<SelectControl
+						label={ __( 'Edit shared blocks for', 'fair-events' ) }
+						value={ selection }
+						options={ selectionOptions }
+						onChange={ changeSelection }
+						disabled={ isSaving }
+						__next40pxDefaultSize
+						__nextHasNoMarginBottom
+					/>
+				</div>
+			) }
+
+			<p className="fair-events-shared-signup-intro">{ intro }</p>
 
 			{ ! questionsAvailable && (
 				<Notice status="warning" isDismissible={ false }>
@@ -215,41 +414,120 @@ export default function SharedSignupBlocksTab() {
 				</Notice>
 			) }
 
-			<Card>
-				<CardBody>
-					<SlotFillProvider>
-						<BlockEditorProvider
-							value={ blocks }
-							onInput={ onEdit }
-							onChange={ onEdit }
-							settings={ EDITOR_SETTINGS }
-						>
-							<div className="fair-events-shared-signup-editor">
-								<div className="fair-events-shared-signup-editor__canvas editor-styles-wrapper">
-									<BlockTools>
-										<WritingFlow>
-											<ObserveTyping>
-												<BlockList />
-											</ObserveTyping>
-										</WritingFlow>
-									</BlockTools>
-								</div>
-								<div
-									className="fair-events-shared-signup-editor__sidebar"
-									aria-label={ __(
-										'Block settings',
+			{ selectedLanguage && draft.mode === 'inherit' && (
+				<Notice
+					status="info"
+					isDismissible={ false }
+					className="fair-events-shared-signup-fallback"
+				>
+					<p>
+						<strong>
+							{ __(
+								'Using site-wide shared blocks',
+								'fair-events'
+							) }
+						</strong>
+					</p>
+					<p>
+						{ savedState.mode === 'custom'
+							? sprintf(
+									/* translators: %s: language name */
+									__(
+										'When you save, signup forms on %s pages show the site-wide shared blocks and follow later changes to them. This language’s own blocks are removed.',
 										'fair-events'
-									) }
-									role="region"
-								>
-									<BlockInspector />
+									),
+									selectedLanguage.name
+								)
+							: sprintf(
+									/* translators: %s: language name */
+									__(
+										'Signup forms on %s pages show the site-wide shared blocks and follow later changes to them.',
+										'fair-events'
+									),
+									selectedLanguage.name
+								) }
+					</p>
+					<Button variant="secondary" onClick={ customize }>
+						{ savedState.mode === 'custom'
+							? __(
+									'Keep this language’s own blocks',
+									'fair-events'
+								)
+							: __(
+									'Customize for this language',
+									'fair-events'
+								) }
+					</Button>
+				</Notice>
+			) }
+
+			{ selectedLanguage && draft.mode === 'custom' && content === '' && (
+				<Notice
+					status="info"
+					isDismissible={ false }
+					className="fair-events-shared-signup-empty"
+				>
+					<p>
+						<strong>
+							{ __(
+								'No shared blocks for this language',
+								'fair-events'
+							) }
+						</strong>
+					</p>
+					<p>
+						{ sprintf(
+							/* translators: %s: language name */
+							__(
+								'Signup forms on %s pages show only each event’s own blocks.',
+								'fair-events'
+							),
+							selectedLanguage.name
+						) }
+					</p>
+				</Notice>
+			) }
+
+			{ showEditor && (
+				<Card>
+					<CardBody>
+						<SlotFillProvider>
+							<BlockEditorProvider
+								// One editor per selection: switching
+								// languages never mixes their histories.
+								key={ selection }
+								value={ draft.blocks }
+								onInput={ onEdit }
+								onChange={ onEdit }
+								settings={ EDITOR_SETTINGS }
+							>
+								<div className="fair-events-shared-signup-editor">
+									<div className="fair-events-shared-signup-editor__canvas editor-styles-wrapper">
+										<BlockTools>
+											<WritingFlow>
+												<ObserveTyping>
+													<BlockList />
+												</ObserveTyping>
+											</WritingFlow>
+										</BlockTools>
+									</div>
+									<div
+										className="fair-events-shared-signup-editor__sidebar"
+										aria-label={ __(
+											'Block settings',
+											'fair-events'
+										) }
+										role="region"
+									>
+										<BlockInspector />
+									</div>
 								</div>
-							</div>
-							<Popover.Slot />
-						</BlockEditorProvider>
-					</SlotFillProvider>
-				</CardBody>
-			</Card>
+								<Popover.Slot />
+							</BlockEditorProvider>
+						</SlotFillProvider>
+					</CardBody>
+				</Card>
+			) }
 
 			<div className="fair-events-shared-signup-actions">
 				<Button
@@ -259,10 +537,18 @@ export default function SharedSignupBlocksTab() {
 					disabled={ isSaving || ! isDirty }
 					accessibleWhenDisabled
 				>
-					{ isSaving
-						? __( 'Saving…', 'fair-events' )
-						: __( 'Save shared signup blocks', 'fair-events' ) }
+					{ isSaving ? __( 'Saving…', 'fair-events' ) : saveLabel }
 				</Button>
+				{ selectedLanguage && draft.mode === 'custom' && (
+					<Button
+						variant="secondary"
+						onClick={ switchToSiteWide }
+						disabled={ isSaving }
+						accessibleWhenDisabled
+					>
+						{ __( 'Use site-wide shared blocks', 'fair-events' ) }
+					</Button>
+				) }
 				<span className="fair-events-shared-signup-status">
 					{ isDirty
 						? __( 'You have unsaved changes.', 'fair-events' )

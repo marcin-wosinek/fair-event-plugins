@@ -31,6 +31,14 @@ replaces `fair-events/get-tickets` and `fair-audience/event-signup`.
   shared and an event question with the same key keep separate answers. A
   form whose own question key equals a shared one's effective key shows an
   error and cannot be submitted.
+- **Language variants (Polylang):** each configured Polylang language may
+  have its own shared blocks, picked by the language of the post the form
+  is rendered on. A language without a variant, a post without a language,
+  and a site without Polylang use the site-wide blocks; a saved empty
+  variant shows none. The form carries a signed `data-form-context`
+  (host post and event), sent as `form_context`, so the server requires
+  and labels shared answers from the same variant the form showed. Requests
+  without it keep the earlier behaviour.
 
 ## Attributes
 

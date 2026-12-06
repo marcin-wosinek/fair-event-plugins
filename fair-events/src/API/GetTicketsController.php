@@ -234,6 +234,19 @@ class GetTicketsController extends WP_REST_Controller {
 								return '' === $value || ( is_string( $value ) && (bool) preg_match( '/^[A-Za-z0-9_-]{16,128}$/', $value ) );
 							},
 						),
+						// Server-issued context of the rendered form (#2635):
+						// the post it was shown on, whose language picks the
+						// shared questions the answers are checked against.
+						// Optional, so cached forms and other callers sent
+						// without one keep working as before.
+						'form_context'            => array(
+							'type'              => 'string',
+							'required'          => false,
+							'default'           => '',
+							'validate_callback' => static function ( $value ) {
+								return is_string( $value ) && strlen( $value ) <= 200;
+							},
+						),
 						// No 'type' declared: QuestionnaireService::parse_answers()
 						// handles both a decoded array and a raw JSON string.
 						// Capped at 50 answers, mirroring the event_date_ids cap above.
@@ -675,7 +688,7 @@ class GetTicketsController extends WP_REST_Controller {
 			// path that creates one signup row per chosen occurrence.
 			if ( $ticket_type->is_multiple_instances() ) {
 				$this->increment_ip_rate_limit();
-				return $this->create_multi_instance_signup( $request, $ticket_type, $event_date_id, $name, $email, $mailing_opt_in, $idempotency_key, $fingerprint );
+				return $this->create_multi_instance_signup( $request, $ticket_type, $event_date_id, $name, $email, $mailing_opt_in, $idempotency_key, $fingerprint, $questionnaire_answers );
 			}
 
 			// Resolve price from the active sale period (server-side; client amount is ignored).
@@ -813,6 +826,9 @@ class GetTicketsController extends WP_REST_Controller {
 				'amount'           => $amount,
 				'payment'          => $payment,
 				'shared'           => false,
+				// The answers accepted now are the ones saved, whatever the
+				// shared blocks look like when the checkout completes.
+				'answers'          => $questionnaire_answers,
 			),
 			array(
 				array(
@@ -927,6 +943,13 @@ class GetTicketsController extends WP_REST_Controller {
 			$details['surname'] = $surname;
 		}
 
+		// The form the answers were checked against (#2635), added only
+		// when sent, like the surname.
+		$form_context = (string) $request->get_param( 'form_context' );
+		if ( '' !== $form_context ) {
+			$details['form_context'] = $form_context;
+		}
+
 		return hash( 'sha256', (string) wp_json_encode( $details ) );
 	}
 
@@ -992,7 +1015,8 @@ class GetTicketsController extends WP_REST_Controller {
 	 * @param string   $fingerprint     Fingerprint of the purchase details.
 	 * @param array    $context         What finishing the checkout needs: 'ticket_selection', 'amount',
 	 *                                  'payment' (line_items, description, currency, event_date_id; null when
-	 *                                  free) and 'shared' (several signups under one transaction).
+	 *                                  free), 'shared' (several signups under one transaction) and
+	 *                                  'answers' (the custom-question answers accepted for the purchase).
 	 * @param array[]  $demands         Places needed, see TicketCapacity::reserve().
 	 * @param callable $save            Saves the signup rows; returns their IDs or false.
 	 * @return array|WP_Error The new checkout, array( 'replay' => record ) when the key already
@@ -1405,7 +1429,12 @@ class GetTicketsController extends WP_REST_Controller {
 		$ticket_selection  = $checkout['context']['ticket_selection'] ?? array();
 		$participant_token = (string) $request->get_param( 'participant_token' );
 		$request_context   = $this->signup_request_context( $request );
-		$answers           = $this->prepare_questionnaire_answers( $request );
+		// The answers accepted when the checkout was created. A checkout
+		// recorded before they were kept with it reads them from the request.
+		$answers = $checkout['context']['answers'] ?? null;
+		if ( ! is_array( $answers ) ) {
+			$answers = $this->prepare_questionnaire_answers( $request );
+		}
 		if ( is_wp_error( $answers ) ) {
 			$answers = array();
 		}
@@ -2065,6 +2094,25 @@ class GetTicketsController extends WP_REST_Controller {
 			);
 		}
 
+		// A form that says where it was rendered (#2635) is checked against
+		// the shared questions it showed: its post's language variant, or
+		// the site-wide blocks. Without a context the shared answers are
+		// kept as sent, as before.
+		$form_context = (string) $request->get_param( 'form_context' );
+		if ( '' !== $form_context ) {
+			$host_post_id = \FairEvents\Services\SignupFormContext::verify( $form_context, (int) $request->get_param( 'event_date_id' ) );
+			if ( is_wp_error( $host_post_id ) ) {
+				return $host_post_id;
+			}
+			$answers = \FairEvents\Services\SharedSignupBlocks::validate_answers(
+				$answers,
+				\FairEvents\Services\SharedSignupBlocks::content_for_post( $host_post_id )
+			);
+			if ( is_wp_error( $answers ) ) {
+				return $answers;
+			}
+		}
+
 		return $service->sanitize_answers( $answers );
 	}
 
@@ -2214,9 +2262,10 @@ class GetTicketsController extends WP_REST_Controller {
 	 * @param bool                          $mailing_opt_in Whether the buyer opted into mailings.
 	 * @param string                        $idempotency_key Idempotency key of the checkout, or '' for none.
 	 * @param string                        $fingerprint    Fingerprint of the purchase details, or '' without a key.
+	 * @param array                         $questionnaire_answers Answers accepted for the purchase.
 	 * @return WP_REST_Response|WP_Error
 	 */
-	private function create_multi_instance_signup( $request, $ticket_type, $series_page_id, $name, $email, $mailing_opt_in, $idempotency_key = '', $fingerprint = '' ) {
+	private function create_multi_instance_signup( $request, $ticket_type, $series_page_id, $name, $email, $mailing_opt_in, $idempotency_key = '', $fingerprint = '', array $questionnaire_answers = array() ) {
 		$surname = $this->request_surname( $request );
 		$raw_ids = $request->get_param( 'event_date_ids' ) ?? array();
 		$raw_ids = array_slice( array_values( array_unique( array_map( 'absint', (array) $raw_ids ) ) ), 0, 50 );
@@ -2377,6 +2426,7 @@ class GetTicketsController extends WP_REST_Controller {
 				'payment'          => $payment,
 				// One key and one transaction pay for every occurrence's row.
 				'shared'           => true,
+				'answers'          => $questionnaire_answers,
 			),
 			$demands,
 			static function () use ( $occurrences, $ticket_type, $name, $surname, $email, $mailing_opt_in, $occurrence_amount, $total_amount ) {

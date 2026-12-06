@@ -70,3 +70,13 @@
 		border-top: 1px solid #ddd;
 	}
 }
+
+/* Which blocks are being edited: site-wide or one language's (#2635). */
+.fair-events-shared-signup-language {
+	max-width: 360px;
+	margin-bottom: 12px;
+}
+
+.fair-events-shared-signup-tab .components-notice p {
+	margin: 0 0 8px;
+}

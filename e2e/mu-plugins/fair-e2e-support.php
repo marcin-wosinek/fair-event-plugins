@@ -74,6 +74,62 @@ function pll_get_term_language( $term_id, $field = 'slug' ) {
 	return $languages[ $term_id ][ $field ];
 }
 
+/**
+ * Test-only Polylang language list, backing the per-language shared signup
+ * blocks (#2635). Reads the fair_e2e_polylang_languages option (set through
+ * the fair-e2e/v1/polylang-languages route below): a list of
+ * { slug, name, locale }. Empty by default, like a site without Polylang
+ * languages.
+ *
+ * @param array $args Polylang arguments; only `fields` is honoured.
+ * @return array Language slugs, names or locales, or language objects.
+ */
+function pll_languages_list( $args = array() ) {
+	$languages = get_option( 'fair_e2e_polylang_languages', array() );
+	$languages = is_array( $languages ) ? array_values( $languages ) : array();
+	$field     = is_array( $args ) ? (string) ( $args['fields'] ?? '' ) : '';
+	if ( '' === $field ) {
+		return array_map(
+			static function ( $language ) {
+				return (object) $language;
+			},
+			$languages
+		);
+	}
+	return array_map(
+		static function ( $language ) use ( $field ) {
+			return (string) ( $language[ $field ] ?? '' );
+		},
+		$languages
+	);
+}
+
+/**
+ * Test-only Polylang post language, from the fair_e2e_polylang_post_languages
+ * option (post ID => language slug). An unmapped post returns false, like a
+ * post Polylang has no language for.
+ *
+ * @param int    $post_id Post ID.
+ * @param string $field   Language field: slug, name or locale.
+ * @return string|false
+ */
+function pll_get_post_language( $post_id, $field = 'slug' ) {
+	$map  = get_option( 'fair_e2e_polylang_post_languages', array() );
+	$slug = is_array( $map ) && isset( $map[ (int) $post_id ] ) ? (string) $map[ (int) $post_id ] : '';
+	if ( '' === $slug ) {
+		return false;
+	}
+	if ( 'slug' === $field ) {
+		return $slug;
+	}
+	foreach ( (array) get_option( 'fair_e2e_polylang_languages', array() ) as $language ) {
+		if ( is_array( $language ) && ( $language['slug'] ?? '' ) === $slug ) {
+			return isset( $language[ $field ] ) ? (string) $language[ $field ] : false;
+		}
+	}
+	return false;
+}
+
 // Reproduce Polylang's set_object_terms cleanup for a configured post.
 add_action(
 	'set_object_terms',
@@ -187,6 +243,30 @@ add_action(
 				},
 				'callback'            => static function ( WP_REST_Request $request ) {
 					update_option( 'fair_e2e_fail_post_update', absint( $request->get_param( 'post_id' ) ), false );
+
+					return rest_ensure_response( array( 'updated' => true ) );
+				},
+			)
+		);
+
+		// Configure the test-only Polylang languages and post languages
+		// (#2635). An empty `languages` list stands for Polylang being
+		// inactive; saved shared-block variants stay untouched.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/polylang-languages',
+			array(
+				'methods'             => WP_REST_Server::EDITABLE,
+				'permission_callback' => static function () {
+					return current_user_can( 'manage_options' );
+				},
+				'callback'            => static function ( WP_REST_Request $request ) {
+					$languages = $request->get_param( 'languages' );
+					update_option( 'fair_e2e_polylang_languages', is_array( $languages ) ? array_values( $languages ) : array(), false );
+					if ( $request->has_param( 'post_languages' ) ) {
+						$post_languages = $request->get_param( 'post_languages' );
+						update_option( 'fair_e2e_polylang_post_languages', is_array( $post_languages ) ? $post_languages : array(), false );
+					}
 
 					return rest_ensure_response( array( 'updated' => true ) );
 				},
