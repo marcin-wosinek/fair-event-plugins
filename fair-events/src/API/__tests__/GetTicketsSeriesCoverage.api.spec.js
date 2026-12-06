@@ -12,6 +12,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+	trackInto,
+} from '../../../../e2e/support/ticketed-event';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -113,86 +118,37 @@ for ( const audienceActive of [ true, false ] ) {
 			content = '',
 		} ) {
 			const title = `Coverage ${ Date.now() } ${ Math.random() }`;
-			const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-				headers: adminHeaders,
-				data: { title, status: 'publish', content },
-			} );
-			expect( postRes.ok() ).toBeTruthy();
-			const postId = ( await postRes.json() ).id;
-			createdPostIds.push( postId );
-
-			const edRes = await api.post(
-				'/wp-json/fair-events/v1/event-dates',
+			const event = await createTicketedEvent(
+				requestSender( api, adminHeaders ),
 				{
-					headers: adminHeaders,
-					data: {
-						title,
-						link_type: 'post',
-						start_date: FIRST_DATE,
-						start_time: '10:00:00',
-						end_date: FIRST_DATE,
-						end_time: '12:00:00',
-						...( rrule ? { rrule } : {} ),
-					},
-				}
-			);
-			const edBody = await edRes.json();
-			expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-			const eventDateId = edBody.id;
-
-			const linkRes = await api.put(
-				`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-				{ headers: adminHeaders, data: { event_id: postId } }
-			);
-			expect( linkRes.ok() ).toBeTruthy();
-
-			const ticketsRes = await api.put(
-				`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-				{
-					headers: adminHeaders,
-					data: {
+					title,
+					post: { content },
+					date: { start_date: FIRST_DATE, rrule: rrule || undefined },
+					tickets: {
 						capacity,
-						ticket_types: scopes.map( ( scope ) => ( {
+						types: scopes.map( ( scope ) => ( {
 							name: scope,
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
 							recurrence_scope: scope,
-							minimum_instances: 1,
-							group_ids: [],
+							price,
 						} ) ),
-						sale_periods: [
-							{
-								name: 'Always on',
-								sale_start: '2020-01-01 00:00:00',
-								sale_end: '2099-01-01 00:00:00',
-							},
-						],
 						prices: scopes.map( ( _scope, index ) => ( {
 							ticket_type_index: index,
 							sale_period_index: 0,
 							price,
 						} ) ),
-						settings: {},
+						activities: undefined,
 					},
+					track: trackInto( createdPostIds ),
 				}
 			);
-			const ticketsBody = await ticketsRes.json();
-			expect(
-				ticketsRes.ok(),
-				JSON.stringify( ticketsBody )
-			).toBeTruthy();
-
 			return {
-				postId,
-				eventDateId,
+				...event,
 				occurrenceIds: [
-					eventDateId,
-					...( edBody.generated_occurrences || [] ).map(
-						( o ) => o.id
+					event.eventDateId,
+					...( event.eventDate.generated_occurrences || [] ).map(
+						( occurrence ) => occurrence.id
 					),
 				],
-				typeIds: ticketsBody.ticket_types.map( ( type ) => type.id ),
 			};
 		}
 

@@ -11,6 +11,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+	trackInto,
+} from '../../../../e2e/support/ticketed-event';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -135,85 +140,45 @@ for ( const combination of COMBINATIONS ) {
 			addons,
 		} ) {
 			const title = `Add-on pricing ${ Date.now() } ${ Math.random() }`;
-			const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-				headers: adminHeaders,
-				data: { title, status: 'publish' },
-			} );
-			expect( postRes.ok() ).toBeTruthy();
-			const postId = ( await postRes.json() ).id;
-			createdPostIds.push( postId );
-
-			const edRes = await api.post(
-				'/wp-json/fair-events/v1/event-dates',
-				{
-					headers: adminHeaders,
-					data: {
-						title,
-						link_type: 'post',
-						start_date: '2035-12-01',
-						start_time: '10:00:00',
-						end_date: '2035-12-01',
-						end_time: '12:00:00',
+			const { eventDateId, typeIds, optionIds, tickets } =
+				await createTicketedEvent( requestSender( api, adminHeaders ), {
+					title,
+					date: { start_date: '2035-12-01' },
+					tickets: {
+						types: [
+							{
+								name: 'Regular',
+								maximum_activities: null,
+								activities_enabled: true,
+							},
+						],
+						salePeriods,
+						prices: salePeriods.map( ( _period, index ) => ( {
+							ticket_type_index: 0,
+							sale_period_index: index,
+							price: ticketPrice,
+						} ) ),
+						activities: addons.map( ( addon ) => ( {
+							name: addon.name,
+							price: addon.price ?? 0,
+							capacity: addon.capacity ?? null,
+							derive_price_from_sale_period:
+								!! addon.periodPrices,
+							period_prices: Object.entries(
+								addon.periodPrices || {}
+							).map( ( [ index, price ] ) => ( {
+								sale_period_index: Number( index ),
+								price,
+							} ) ),
+						} ) ),
 					},
-				}
-			);
-			const edBody = await edRes.json();
-			expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-			const eventDateId = edBody.id;
-			createdEventDateIds.push( eventDateId );
-
-			const linkRes = await api.put(
-				`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-				{ headers: adminHeaders, data: { event_id: postId } }
-			);
-			expect( linkRes.ok() ).toBeTruthy();
-
-			const config = await saveTickets( eventDateId, {
-				capacity: null,
-				ticket_types: [
-					{
-						name: 'Regular',
-						capacity: null,
-						minimum_activities: 0,
-						maximum_activities: null,
-						activities_enabled: true,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						minimum_instances: 1,
-						group_ids: [],
-					},
-				],
-				sale_periods: salePeriods,
-				prices: salePeriods.map( ( period, index ) => ( {
-					ticket_type_index: 0,
-					sale_period_index: index,
-					price: ticketPrice,
-				} ) ),
-				options: addons.map( ( addon ) => ( {
-					name: addon.name,
-					price: addon.price ?? 0,
-					capacity: addon.capacity ?? null,
-					derive_price_from_sale_period: !! addon.periodPrices,
-					period_prices: Object.entries(
-						addon.periodPrices || {}
-					).map( ( [ index, price ] ) => ( {
-						sale_period_index: Number( index ),
-						price,
-					} ) ),
-				} ) ),
-				settings: {},
-			} );
-
-			const optionIds = {};
-			for ( const option of config.options ) {
-				optionIds[ option.name ] = option.id;
-			}
-
+					track: trackInto( createdPostIds, createdEventDateIds ),
+				} );
 			return {
 				eventDateId,
-				typeId: config.ticket_types[ 0 ].id,
+				typeId: typeIds[ 0 ],
 				optionIds,
-				config,
+				config: tickets,
 			};
 		}
 

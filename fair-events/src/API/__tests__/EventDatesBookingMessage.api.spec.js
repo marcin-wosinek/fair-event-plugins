@@ -14,6 +14,14 @@
 
 import { test, expect, request } from '@playwright/test';
 import {
+	createEventDate,
+	createEventPost,
+	linkEventDate,
+	requestSender,
+	saveTickets,
+	trackInto,
+} from '../../../../e2e/support/ticketed-event';
+import {
 	BASE_URL,
 	adminHeaders,
 	bookTicket,
@@ -55,9 +63,11 @@ test.describe( 'Booking confirmation message', () => {
 		price = null,
 	} = {} ) => {
 		const title = `Booking message ${ Date.now() } ${ Math.random() }`;
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
+		const send = requestSender( api, adminHeaders );
+		const track = trackInto( postIds, eventDateIds );
+		const eventDate = await createEventDate(
+			send,
+			{
 				title,
 				start_date: '2035-10-01',
 				start_time: '10:00:00',
@@ -65,77 +75,25 @@ test.describe( 'Booking confirmation message', () => {
 				end_time: '12:00:00',
 				...( rrule ? { rrule } : {} ),
 			},
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-		const eventDateId = edBody.id;
-		const occurrenceIds = ( edBody.generated_occurrences || [] ).map(
-			( o ) => o.id
+			track
 		);
-		eventDateIds.push( eventDateId, ...occurrenceIds );
-
+		const eventDateId = eventDate.id;
+		const occurrenceIds = ( eventDate.generated_occurrences || [] ).map(
+			( occurrence ) => occurrence.id
+		);
+		eventDateIds.push( ...occurrenceIds );
 		if ( linked ) {
-			const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-				headers: adminHeaders,
-				data: { title, status: 'publish' },
+			const post = await createEventPost( send, { title }, track );
+			await linkEventDate( send, eventDateId, post.id, {
+				link_type: 'post',
 			} );
-			expect( postRes.ok() ).toBeTruthy();
-			const postId = ( await postRes.json() ).id;
-			postIds.push( postId );
-			const linkRes = await api.put(
-				`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-				{
-					headers: adminHeaders,
-					data: { event_id: postId, link_type: 'post' },
-				}
-			);
-			expect( linkRes.ok(), await linkRes.text() ).toBeTruthy();
 		}
-
 		let typeId = null;
 		if ( price !== null ) {
-			const ticketsRes = await api.put(
-				`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-				{
-					headers: adminHeaders,
-					data: {
-						capacity: null,
-						ticket_types: [
-							{
-								name: 'Entry',
-								capacity: null,
-								minimum_activities: 0,
-								disable_at: null,
-								recurrence_scope: 'single_instance',
-								minimum_instances: 1,
-								group_ids: [],
-							},
-						],
-						sale_periods: [
-							{
-								name: 'Always on',
-								sale_start: '2020-01-01 00:00:00',
-								sale_end: '2099-01-01 00:00:00',
-							},
-						],
-						prices: [
-							{
-								ticket_type_index: 0,
-								sale_period_index: 0,
-								price,
-							},
-						],
-						options: [],
-						settings: {},
-					},
-				}
-			);
-			const ticketsBody = await ticketsRes.json();
-			expect(
-				ticketsRes.ok(),
-				JSON.stringify( ticketsBody )
-			).toBeTruthy();
-			typeId = ticketsBody.ticket_types[ 0 ].id;
+			const tickets = await saveTickets( send, eventDateId, {
+				types: [ { name: 'Entry', price } ],
+			} );
+			typeId = tickets.ticket_types[ 0 ].id;
 		}
 
 		return { eventDateId, occurrenceIds, typeId };

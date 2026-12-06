@@ -7,6 +7,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -29,59 +34,35 @@ const adminHeaders = {
  * @return {Promise<{eventDateId: number, expiredTypeId: number, currentTypeId: number}>} Created IDs.
  */
 async function createEventWithExpiredType( api ) {
-	const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-		headers: adminHeaders,
-		data: {
-			title: `Expired ticket type test ${ Date.now() }-${ Math.random() }`,
-			start_date: '2035-06-01',
-			start_time: '10:00:00',
-			end_date: '2035-06-01',
-			end_time: '12:00:00',
-		},
+	const edRes = await createEventDate( requestSender( api, adminHeaders ), {
+		title: `Expired ticket type test ${ Date.now() }-${ Math.random() }`,
+		start_date: '2035-06-01',
+		start_time: '10:00:00',
+		end_date: '2035-06-01',
+		end_time: '12:00:00',
 	} );
-	expect( edRes.ok() ).toBeTruthy();
-	const eventDateId = ( await edRes.json() ).id;
+	const eventDateId = edRes.id;
 
-	const ticketsRes = await api.put(
-		`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+	const body = await saveTickets(
+		requestSender( api, adminHeaders ),
+		eventDateId,
 		{
-			headers: adminHeaders,
-			data: {
-				ticket_types: [
-					{
-						name: 'Expired',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: '2020-01-15 18:30:00',
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-					{
-						name: 'Current',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: '2099-01-01 00:00:00',
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Always on',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{ ticket_type_index: 0, sale_period_index: 0, price: 0 },
-					{ ticket_type_index: 1, sale_period_index: 0, price: 0 },
-				],
-				settings: {},
-			},
+			capacity: undefined,
+			types: [
+				{
+					name: 'Expired',
+					disable_at: '2020-01-15 18:30:00',
+					minimum_instances: undefined,
+				},
+				{
+					name: 'Current',
+					disable_at: '2099-01-01 00:00:00',
+					minimum_instances: undefined,
+				},
+			],
+			activities: undefined,
 		}
 	);
-	expect( ticketsRes.ok() ).toBeTruthy();
-	const body = await ticketsRes.json();
 	const expiredTypeId = body.ticket_types?.[ 0 ]?.id;
 	const currentTypeId = body.ticket_types?.[ 1 ]?.id;
 	expect( expiredTypeId ).toBeTruthy();

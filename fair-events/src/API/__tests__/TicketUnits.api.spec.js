@@ -8,6 +8,13 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	createEventPost,
+	linkEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -36,26 +43,23 @@ test.describe( 'Ticket units', () => {
 	let seriesTicketTypeId;
 
 	async function createPostLinkedEventDate( data ) {
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title: data.title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const postId = ( await postRes.json() ).id;
+		const postRes = await createEventPost(
+			requestSender( api, adminHeaders ),
+			{ title: data.title }
+		);
+		const postId = postRes.id;
 
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: { ...data, link_type: 'post' },
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
+		const edBody = await createEventDate(
+			requestSender( api, adminHeaders ),
+			{ ...data, link_type: 'post' }
+		);
 
 		// The create endpoint doesn't wire event_id through; link with a PUT.
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ edBody.id }`,
-			{ headers: adminHeaders, data: { event_id: postId } }
+		await linkEventDate(
+			requestSender( api, adminHeaders ),
+			edBody.id,
+			postId
 		);
-		expect( linkRes.ok() ).toBeTruthy();
 
 		return { postId, eventDate: edBody };
 	}
@@ -180,42 +184,21 @@ test.describe( 'Ticket units', () => {
 			...series.eventDate.generated_occurrences.map( ( o ) => o.id ),
 		].sort( ( a, b ) => a - b );
 
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ seriesMasterId }/tickets`,
+		const ticketsBody = await saveTickets(
+			requestSender( api, adminHeaders ),
+			seriesMasterId,
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
-						{
-							name: 'Pick your sessions',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'multiple_instances',
-							minimum_instances: 2,
-							group_ids: [],
-						},
-					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 0,
-						},
-					],
-					settings: {},
-				},
+				capacity: undefined,
+				types: [
+					{
+						name: 'Pick your sessions',
+						recurrence_scope: 'multiple_instances',
+						minimum_instances: 2,
+					},
+				],
+				activities: undefined,
 			}
 		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
 		seriesTicketTypeId = ticketsBody.ticket_types?.[ 0 ]?.id;
 		expect( seriesTicketTypeId ).toBeTruthy();
 	} );

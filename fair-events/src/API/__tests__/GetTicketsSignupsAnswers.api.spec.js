@@ -27,6 +27,12 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	createEventPost,
+	linkEventDate,
+	requestSender,
+} from '../../../../e2e/support/ticketed-event';
 import { png } from '../../../../e2e/support/png.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -113,35 +119,30 @@ test.describe( 'GetTicketsController — include_answers', () => {
 			);
 		}
 
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: {
-				title: `Get-tickets include_answers test ${ Date.now() }`,
-				status: 'publish',
-			},
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		eventPostId = ( await postRes.json() ).id;
+		const postRes = await createEventPost(
+			requestSender( api, adminHeaders ),
+			{ title: `Get-tickets include_answers test ${ Date.now() }` }
+		);
+		eventPostId = postRes.id;
 
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
+		const edRes = await createEventDate(
+			requestSender( api, adminHeaders ),
+			{
 				title: `Get-tickets include_answers test ${ Date.now() }`,
 				link_type: 'post',
 				start_date: '2035-07-01',
 				start_time: '10:00:00',
 				end_date: '2035-07-01',
 				end_time: '12:00:00',
-			},
-		} );
-		expect( edRes.ok() ).toBeTruthy();
-		eventDateId = ( await edRes.json() ).id;
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{ headers: adminHeaders, data: { event_id: eventPostId } }
+			}
 		);
-		expect( linkRes.ok() ).toBeTruthy();
+		eventDateId = edRes.id;
+
+		await linkEventDate(
+			requestSender( api, adminHeaders ),
+			eventDateId,
+			eventPostId
+		);
 	} );
 
 	test.afterAll( async () => {

@@ -9,6 +9,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -30,75 +35,54 @@ const adminHeaders = {
  * windows" scenario from the ticket.
  */
 async function createEventWithInactiveType( api ) {
-	const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-		headers: adminHeaders,
-		data: {
-			title: `Inactive sale-period test ${ Date.now() }-${ Math.random() }`,
-			start_date: '2035-06-01',
-			start_time: '10:00:00',
-			end_date: '2035-06-01',
-			end_time: '12:00:00',
-		},
+	const edRes = await createEventDate( requestSender( api, adminHeaders ), {
+		title: `Inactive sale-period test ${ Date.now() }-${ Math.random() }`,
+		start_date: '2035-06-01',
+		start_time: '10:00:00',
+		end_date: '2035-06-01',
+		end_time: '12:00:00',
 	} );
-	expect( edRes.ok() ).toBeTruthy();
-	const eventDateId = ( await edRes.json() ).id;
+	const eventDateId = edRes.id;
 
-	const ticketsRes = await api.put(
-		`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+	const body = await saveTickets(
+		requestSender( api, adminHeaders ),
+		eventDateId,
 		{
-			headers: adminHeaders,
-			data: {
-				ticket_types: [
-					{
-						name: 'Early bird',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-					{
-						name: 'Regular',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Early bird window (closed)',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2020-02-01 00:00:00',
-					},
-					{
-						name: 'Regular window (active)',
-						sale_start: '2020-02-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{
-						ticket_type_index: 0,
-						sale_period_index: 0,
-						price: 5,
-					},
-					// Free, so acceptance doesn't depend on a configured payment
-					// connector — this test isolates the sale-period filtering,
-					// not payment availability (covered elsewhere).
-					{
-						ticket_type_index: 1,
-						sale_period_index: 1,
-						price: 0,
-					},
-				],
-				settings: {},
-			},
+			capacity: undefined,
+			types: [
+				{ name: 'Early bird', minimum_instances: undefined },
+				{ name: 'Regular', minimum_instances: undefined },
+			],
+			salePeriods: [
+				{
+					name: 'Early bird window (closed)',
+					sale_start: '2020-01-01 00:00:00',
+					sale_end: '2020-02-01 00:00:00',
+				},
+				{
+					name: 'Regular window (active)',
+					sale_start: '2020-02-01 00:00:00',
+					sale_end: '2099-01-01 00:00:00',
+				},
+			],
+			prices: [
+				{
+					ticket_type_index: 0,
+					sale_period_index: 0,
+					price: 5,
+				},
+				// Free, so acceptance doesn't depend on a configured payment
+				// connector — this test isolates the sale-period filtering,
+				// not payment availability (covered elsewhere).
+				{
+					ticket_type_index: 1,
+					sale_period_index: 1,
+					price: 0,
+				},
+			],
+			activities: undefined,
 		}
 	);
-	expect( ticketsRes.ok() ).toBeTruthy();
-	const body = await ticketsRes.json();
 	const earlyBirdTypeId = body.ticket_types?.[ 0 ]?.id;
 	const regularTypeId = body.ticket_types?.[ 1 ]?.id;
 	expect( earlyBirdTypeId ).toBeTruthy();

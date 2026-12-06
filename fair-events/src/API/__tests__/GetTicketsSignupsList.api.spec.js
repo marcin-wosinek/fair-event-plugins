@@ -15,6 +15,14 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	createEventPost,
+	createTicketedEvent,
+	linkEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -39,72 +47,37 @@ test.describe( 'GetTicketsController — admin signups list ticket_type_name', (
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: {
-				title: `Get-tickets signups list test ${ Date.now() }`,
-				status: 'publish',
-			},
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		eventPostId = ( await postRes.json() ).id;
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
-				title: `Get-tickets signups list test ${ Date.now() }`,
-				link_type: 'post',
-				start_date: '2035-06-01',
-				start_time: '10:00:00',
-				end_date: '2035-06-01',
-				end_time: '12:00:00',
-			},
-		} );
-		expect( edRes.ok() ).toBeTruthy();
-		eventDateId = ( await edRes.json() ).id;
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{ headers: adminHeaders, data: { event_id: eventPostId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+		const { typeIds } = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
+				title: `Get-tickets signups list test ${ Date.now() }`,
+				date: {
+					start_date: '2035-06-01',
+					title: `Get-tickets signups list test ${ Date.now() }`,
+				},
+				tickets: {
+					capacity: undefined,
+					activities: undefined,
+					types: [
 						{
 							name: 'General Admission',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							group_ids: [],
+							minimum_instances: undefined,
 						},
 					],
-					sale_periods: [
-						{
-							name: 'Always available',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 0,
-						},
-					],
-					settings: {},
+					salePeriodName: 'Always available',
+				},
+				track: {
+					post: ( id ) => {
+						eventPostId = id;
+					},
+					eventDate: ( id ) => {
+						eventDateId = id;
+					},
 				},
 			}
 		);
-		expect( ticketsRes.ok() ).toBeTruthy();
-		const ticketsBody = await ticketsRes.json();
-		ticketTypeId = ticketsBody.ticket_types?.[ 0 ]?.id;
+		ticketTypeId = typeIds[ 0 ];
+
 		expect( ticketTypeId ).toBeTruthy();
 
 		signupEmails = {
@@ -337,16 +310,15 @@ test.describe( 'GetTicketsController — tickets listed under their own date (#1
 		api = await request.newContext( { baseURL: BASE_URL } );
 		const title = `Listed tickets ${ Date.now() }`;
 
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		postId = ( await postRes.json() ).id;
+		const postRes = await createEventPost(
+			requestSender( api, adminHeaders ),
+			{ title }
+		);
+		postId = postRes.id;
 
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
+		const edBody = await createEventDate(
+			requestSender( api, adminHeaders ),
+			{
 				title,
 				link_type: 'post',
 				start_date: '2035-06-10',
@@ -354,57 +326,33 @@ test.describe( 'GetTicketsController — tickets listed under their own date (#1
 				end_date: '2035-06-10',
 				end_time: '22:00:00',
 				rrule: 'FREQ=WEEKLY;COUNT=3',
-			},
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
+			}
+		);
 		[ first, second, third ] = [
 			edBody.id,
 			...( edBody.generated_occurrences || [] ).map( ( o ) => o.id ),
 		].sort( ( a, b ) => a - b );
 
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ edBody.id }`,
-			{ headers: adminHeaders, data: { event_id: postId } }
+		await linkEventDate(
+			requestSender( api, adminHeaders ),
+			edBody.id,
+			postId
 		);
-		expect( linkRes.ok() ).toBeTruthy();
 
 		const scopes = [ 'single_instance', 'whole_series' ];
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ edBody.id }/tickets`,
+		const tickets = await saveTickets(
+			requestSender( api, adminHeaders ),
+			edBody.id,
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: scopes.map( ( scope ) => ( {
-						name: scope,
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: scope,
-						minimum_instances: 1,
-						group_ids: [],
-					} ) ),
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: scopes.map( ( scope, index ) => ( {
-						ticket_type_index: index,
-						sale_period_index: 0,
-						price: 0,
-					} ) ),
-					settings: {},
-				},
+				capacity: undefined,
+				activities: undefined,
+				types: scopes.map( ( scope ) => ( {
+					name: scope,
+					recurrence_scope: scope,
+				} ) ),
 			}
 		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
-		[ singleId, wholeId ] = ticketsBody.ticket_types.map(
-			( type ) => type.id
-		);
+		[ singleId, wholeId ] = tickets.ticket_types.map( ( type ) => type.id );
 	} );
 
 	test.afterAll( async () => {
@@ -629,66 +577,40 @@ test.describe
 		api = await request.newContext( { baseURL: BASE_URL } );
 		const title = `List holders ${ stamp }`;
 
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		postId = ( await postRes.json() ).id;
+		const postRes = await createEventPost(
+			requestSender( api, adminHeaders ),
+			{ title }
+		);
+		postId = postRes.id;
 
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
+		const edRes = await createEventDate(
+			requestSender( api, adminHeaders ),
+			{
 				title,
 				link_type: 'post',
 				start_date: '2035-07-01',
 				start_time: '10:00:00',
 				end_date: '2035-07-01',
 				end_time: '12:00:00',
-			},
-		} );
-		expect( edRes.ok() ).toBeTruthy();
-		eventDateId = ( await edRes.json() ).id;
+			}
+		);
+		eventDateId = edRes.id;
 		await api.put( `/wp-json/fair-events/v1/event-dates/${ eventDateId }`, {
 			headers: adminHeaders,
 			data: { event_id: postId },
 		} );
 
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+		const ticketsRes = await saveTickets(
+			requestSender( api, adminHeaders ),
+			eventDateId,
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [
-						{
-							name: 'General',
-							capacity: null,
-							minimum_activities: 0,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							group_ids: [],
-						},
-					],
-					sale_periods: [
-						{
-							name: 'Always',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 0,
-						},
-					],
-					settings: {},
-				},
+				capacity: undefined,
+				types: [ { name: 'General', minimum_instances: undefined } ],
+				salePeriodName: 'Always',
+				activities: undefined,
 			}
 		);
-		expect( ticketsRes.ok() ).toBeTruthy();
-		const ticketTypeId = ( await ticketsRes.json() ).ticket_types[ 0 ].id;
+		const ticketTypeId = ticketsRes.ticket_types[ 0 ].id;
 
 		// A separate visitor, so no audience session carries over.
 		buyerEmail = emailOf( 'buyer' );

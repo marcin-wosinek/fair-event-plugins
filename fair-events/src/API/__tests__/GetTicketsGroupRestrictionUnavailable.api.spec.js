@@ -17,6 +17,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+	saveTickets as seedTickets,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -73,64 +78,42 @@ async function setCompanions( api, { audience, audienceExperimental } ) {
 }
 
 async function createEventDate( api, title, extra = {} ) {
-	const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-		headers: adminHeaders,
-		data: { title, status: 'publish' },
-	} );
-	expect( postRes.ok() ).toBeTruthy();
-	const eventId = ( await postRes.json() ).id;
-
-	const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-		headers: adminHeaders,
-		data: {
+	const { postId, eventDate } = await createTicketedEvent(
+		requestSender( api, adminHeaders ),
+		{
 			title,
-			link_type: 'post',
-			start_date: '2035-05-01',
-			start_time: '10:00:00',
-			end_date: '2035-05-01',
-			end_time: '12:00:00',
-			...extra,
-		},
-	} );
-	expect( edRes.ok(), await edRes.text() ).toBeTruthy();
-	const edBody = await edRes.json();
-
-	// The create endpoint doesn't link the post; a PUT does.
-	const linkRes = await api.put(
-		`/wp-json/fair-events/v1/event-dates/${ edBody.id }`,
-		{ headers: adminHeaders, data: { event_id: eventId } }
+			date: {
+				start_date: '2035-05-01',
+				end_date: '2035-05-01',
+				...extra,
+			},
+			tickets: false,
+		}
 	);
-	expect( linkRes.ok() ).toBeTruthy();
-
 	return {
-		eventId,
-		eventDateId: edBody.id,
+		eventId: postId,
+		eventDateId: eventDate.id,
 		occurrenceIds: [
-			edBody.id,
-			...( edBody.generated_occurrences || [] ).map( ( o ) => o.id ),
+			eventDate.id,
+			...( eventDate.generated_occurrences || [] ).map(
+				( occurrence ) => occurrence.id
+			),
 		],
 	};
 }
 
 async function saveTickets( api, eventDateId, ticketTypes ) {
-	const res = await api.put(
-		`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+	const { ticket_types: types = [] } = await seedTickets(
+		requestSender( api, adminHeaders ),
+		eventDateId,
 		{
-			headers: adminHeaders,
-			data: {
-				ticket_types: ticketTypes,
-				sale_periods: [ ALWAYS_ON ],
-				prices: ticketTypes.map( ( _, index ) => ( {
-					ticket_type_index: index,
-					sale_period_index: 0,
-					price: 0,
-				} ) ),
-				settings: {},
-			},
+			capacity: undefined,
+			activities: undefined,
+			types: ticketTypes,
+			typeDefaults: {},
+			salePeriods: [ ALWAYS_ON ],
 		}
 	);
-	expect( res.ok(), await res.text() ).toBeTruthy();
-	const types = ( await res.json() ).ticket_types || [];
 	return Object.fromEntries( types.map( ( t ) => [ t.name, t.id ] ) );
 }
 

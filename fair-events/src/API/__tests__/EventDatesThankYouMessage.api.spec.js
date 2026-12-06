@@ -23,6 +23,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { test, expect, request } from '@playwright/test';
 import {
+	createEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
+import {
 	BASE_URL,
 	adminHeaders,
 	bookTicket,
@@ -107,63 +112,23 @@ test.describe.serial( 'Post-event thank-you message', () => {
 		scope = 'single_instance',
 	} = {} ) => {
 		const title = `Thank you ${ Date.now() } ${ Math.random() }`;
-		const res = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: { title, ...timing, ...( rrule ? { rrule } : {} ) },
+		const send = requestSender( api, adminHeaders );
+		const body = await createEventDate( send, {
+			title,
+			...timing,
+			...( rrule ? { rrule } : {} ),
 		} );
-		const body = await res.json();
-		expect( res.ok(), JSON.stringify( body ) ).toBeTruthy();
 		const occurrenceIds = ( body.generated_occurrences || [] ).map(
-			( o ) => o.id
+			( occurrence ) => occurrence.id
 		);
 		eventDateIds.push( body.id, ...occurrenceIds );
-
 		let typeId = null;
 		if ( free ) {
-			const ticketsRes = await api.put(
-				`/wp-json/fair-events/v1/event-dates/${ body.id }/tickets`,
-				{
-					headers: adminHeaders,
-					data: {
-						capacity: null,
-						ticket_types: [
-							{
-								name: 'Entry',
-								capacity: null,
-								minimum_activities: 0,
-								disable_at: null,
-								recurrence_scope: scope,
-								minimum_instances: 1,
-								group_ids: [],
-							},
-						],
-						sale_periods: [
-							{
-								name: 'Always on',
-								sale_start: '2020-01-01 00:00:00',
-								sale_end: '2099-01-01 00:00:00',
-							},
-						],
-						prices: [
-							{
-								ticket_type_index: 0,
-								sale_period_index: 0,
-								price: 0,
-							},
-						],
-						options: [],
-						settings: {},
-					},
-				}
-			);
-			const ticketsBody = await ticketsRes.json();
-			expect(
-				ticketsRes.ok(),
-				JSON.stringify( ticketsBody )
-			).toBeTruthy();
-			typeId = ticketsBody.ticket_types[ 0 ].id;
+			const tickets = await saveTickets( send, body.id, {
+				types: [ { name: 'Entry', recurrence_scope: scope } ],
+			} );
+			typeId = tickets.ticket_types[ 0 ].id;
 		}
-
 		return { eventDateId: body.id, occurrenceIds, typeId, title };
 	};
 

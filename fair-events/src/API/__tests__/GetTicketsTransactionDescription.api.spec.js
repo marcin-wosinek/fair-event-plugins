@@ -15,6 +15,13 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	createEventPost as seedEventPost,
+	linkEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -49,12 +56,11 @@ test.describe( 'GetTicketsController — transaction describes and links the eve
 	} );
 
 	async function createEventPost( title ) {
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		return ( await postRes.json() ).id;
+		const postRes = await seedEventPost(
+			requestSender( api, adminHeaders ),
+			{ title }
+		);
+		return postRes.id;
 	}
 
 	async function deleteEventPost( postId ) {
@@ -64,50 +70,35 @@ test.describe( 'GetTicketsController — transaction describes and links the eve
 	}
 
 	async function createLinkedEventDate( title, eventPostId, data ) {
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: { title, link_type: 'post', ...data },
-		} );
-		expect( edRes.ok() ).toBeTruthy();
-		const edBody = await edRes.json();
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ edBody.id }`,
-			{ headers: adminHeaders, data: { event_id: eventPostId } }
+		const edBody = await createEventDate(
+			requestSender( api, adminHeaders ),
+			{ title, link_type: 'post', ...data }
 		);
-		expect( linkRes.ok() ).toBeTruthy();
+
+		await linkEventDate(
+			requestSender( api, adminHeaders ),
+			edBody.id,
+			eventPostId
+		);
 
 		return edBody;
 	}
 
 	async function putTickets( eventDateId, ticketType, price, extra = {} ) {
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+		const body = await saveTickets(
+			requestSender( api, adminHeaders ),
+			eventDateId,
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: [ ticketType ],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price,
-						},
-					],
-					settings: {},
-					...extra,
-				},
+				capacity: undefined,
+				activities: undefined,
+				types: [ ticketType ],
+				typeDefaults: {},
+				prices: [
+					{ ticket_type_index: 0, sale_period_index: 0, price },
+				],
+				extra,
 			}
 		);
-		expect( ticketsRes.ok() ).toBeTruthy();
-		const body = await ticketsRes.json();
 		expect( body.ticket_types?.[ 0 ]?.id ).toBeTruthy();
 		return body;
 	}

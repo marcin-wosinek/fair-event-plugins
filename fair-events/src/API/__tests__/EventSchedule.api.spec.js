@@ -6,6 +6,12 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+	ticketsPayload as buildTicketsPayload,
+	trackInto,
+} from '../../../../e2e/support/ticketed-event';
 import { timingFields } from '../../../../e2e/support/event-timing.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -30,39 +36,28 @@ test.describe( 'Event schedule', () => {
 	const createdPostIds = [];
 	const createdEventDateIds = [];
 
-	const ticketsPayload = ( {
+	const ticketConfig = ( {
 		activities,
 		price = 0,
 		scheduleEnabled,
 		typeId,
 	} ) => ( {
-		capacity: null,
-		ticket_types: [
+		types: [
 			{
 				// Without its ID the saved type would be replaced by a new one.
 				...( typeId ? { id: typeId } : {} ),
 				name: 'Regular',
-				capacity: null,
-				minimum_activities: 0,
 				maximum_activities: null,
 				activities_enabled: true,
-				disable_at: null,
-				recurrence_scope: 'single_instance',
-				minimum_instances: 1,
-				group_ids: [],
-			},
-		],
-		sale_periods: [
-			{
-				name: 'Always on',
-				sale_start: '2020-01-01 00:00:00',
-				sale_end: '2099-01-01 00:00:00',
 			},
 		],
 		prices: [ { ticket_type_index: 0, sale_period_index: 0, price } ],
-		options: activities,
+		activities,
+		activityDefaults: {},
 		settings: { schedule_enabled: scheduleEnabled },
 	} );
+	const ticketsPayload = ( options ) =>
+		buildTicketsPayload( ticketConfig( options ) );
 
 	/**
 	 * Create a post-linked event with one ticket type and its activities.
@@ -85,64 +80,30 @@ test.describe( 'Event schedule', () => {
 		end = '2035-12-02 18:00:00',
 	} ) {
 		const title = `Event schedule ${ Date.now() } ${ Math.random() }`;
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const postId = ( await postRes.json() ).id;
-		createdPostIds.push( postId );
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
+		const { eventDateId, occurrenceIds, typeIds, optionIds, tickets } =
+			await createTicketedEvent( requestSender( api, adminHeaders ), {
 				title,
-				link_type: 'post',
-				...timingFields( start, end ),
-				...( rrule ? { rrule } : {} ),
-			},
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-		const eventDateId = edBody.id;
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{ headers: adminHeaders, data: { event_id: postId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const occurrenceIds = [
-			eventDateId,
-			...( edBody.generated_occurrences || [] ).map( ( o ) => o.id ),
-		].sort( ( a, b ) => a - b );
-		createdEventDateIds.push( ...occurrenceIds );
-
-		const config = await saveTickets(
-			eventDateId,
-			ticketsPayload( {
-				activities: activities.map( ( name ) => ( {
-					name,
-					price: 0,
-					capacity: null,
-				} ) ),
-				price,
-				scheduleEnabled,
-			} )
-		);
-		expect( config.status, JSON.stringify( config.body ) ).toBe( 200 );
-
-		const optionIds = {};
-		for ( const option of config.body.options ) {
-			optionIds[ option.name ] = option.id;
-		}
-
+				date: {
+					...timingFields( start, end ),
+					...( rrule ? { rrule } : {} ),
+				},
+				tickets: ticketConfig( {
+					activities: activities.map( ( name ) => ( {
+						name,
+						price: 0,
+						capacity: null,
+					} ) ),
+					price,
+					scheduleEnabled,
+				} ),
+				track: trackInto( createdPostIds, createdEventDateIds ),
+			} );
 		return {
 			eventDateId,
 			occurrenceIds,
-			typeId: config.body.ticket_types[ 0 ].id,
+			typeId: typeIds[ 0 ],
 			optionIds,
-			config: config.body,
+			config: tickets,
 		};
 	}
 
