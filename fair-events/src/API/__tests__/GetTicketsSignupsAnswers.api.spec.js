@@ -27,11 +27,8 @@
  */
 
 import { test, expect, request } from '@playwright/test';
-import {
-	createTicketedEvent,
-	requestSender,
-	trackEvent,
-} from '../../../../e2e/support/ticketed-event';
+import { trackEvent } from '../../../../e2e/support/ticketed-event';
+import { createSignupAnswersEvent } from './helpers/signup-answers-fixture.js';
 import { png } from '../../../../e2e/support/png.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -102,32 +99,12 @@ test.describe( 'GetTicketsController — include_answers', () => {
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 
-		const pluginsRes = await api.get( '/wp-json/wp/v2/plugins', {
-			headers: adminHeaders,
-		} );
-		if ( pluginsRes.ok() ) {
-			const plugins = await pluginsRes.json();
-			fairFormActive = plugins.some(
-				( p ) =>
-					p.plugin?.includes( 'fair-form' ) && p.status === 'active'
-			);
-			fairAudienceActive = plugins.some(
-				( p ) =>
-					p.plugin?.includes( 'fair-audience' ) &&
-					p.status === 'active'
-			);
-		}
-
-		await createTicketedEvent( requestSender( api, adminHeaders ), {
-			title: `Get-tickets include_answers test ${ Date.now() }`,
-			date: {
-				start_date: '2035-07-01',
+		( { eventDateId, fairFormActive, fairAudienceActive } =
+			await createSignupAnswersEvent( api, adminHeaders, {
 				title: `Get-tickets include_answers test ${ Date.now() }`,
-			},
-			tickets: false,
-			track: event,
-		} );
-		eventDateId = event.eventDateId;
+				startDate: '2035-07-01',
+				track: event,
+			} ) );
 	} );
 
 	test.afterAll( async () => {
