@@ -1,5 +1,18 @@
 # fair-events
 
+## 2.7.0
+
+### Minor Changes
+
+- dc6c67f: Event Signup block: choose a synced pattern to show in place of the standard notice once online ticket sales have closed, for example a waitlist link or door-sale details.
+- fe4387f: Show each sale period's dates beneath its name in the Manage Event → Prices table.
+- 0ae7f81: Event Signup: with Polylang, administrators can give each language its own shared signup blocks under Fair Events → Settings → Event Signup. Each signup page shows and requires the blocks of its own language; a language without its own blocks keeps using the site-wide ones, and an emptied language shows none.
+- aa369b0: Manage WhatsApp feeds in Event notifications: each event feed opens its own view with its copy-and-paste weekly summary (open or copy the link, or why it is unavailable) and its sharing reminder and history. Event Feeds no longer shows the summary links, and the former WhatsApp sharing reminders page now opens Event notifications.
+
+### Patch Changes
+
+- d107e78: Sales summary emails are now readable on phones. Each event's name appears above its tickets and revenue, with the reporting-period figures listed before the totals to date, so labels and amounts no longer wrap letter by letter.
+
 ## 2.6.0
 
 ### Minor Changes

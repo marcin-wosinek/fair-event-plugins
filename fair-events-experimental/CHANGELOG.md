@@ -1,5 +1,21 @@
 # fair-events-experimental
 
+## 2.6.0
+
+### Minor Changes
+
+- d35fa71: Marketing assets can carry an optional SVG source next to their PNG or JPEG image, for the event team to download and edit. Organizers upload, download, replace or remove it in the asset editor; uploads are checked for scripts, animation and links to other files before they are stored, and the source is never shown on the public marketing page.
+- aa369b0: Manage WhatsApp feeds in Event notifications: each event feed opens its own view with its copy-and-paste weekly summary (open or copy the link, or why it is unavailable) and its sharing reminder and history. Event Feeds no longer shows the summary links, and the former WhatsApp sharing reminders page now opens Event notifications.
+
+### Patch Changes
+
+- Updated dependencies [dc6c67f]
+- Updated dependencies [fe4387f]
+- Updated dependencies [d107e78]
+- Updated dependencies [0ae7f81]
+- Updated dependencies [aa369b0]
+    - fair-events@2.7.0
+
 ## 2.5.0
 
 ### Minor Changes
