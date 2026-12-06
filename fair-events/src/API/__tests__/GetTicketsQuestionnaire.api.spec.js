@@ -10,6 +10,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import { cleanupEventPost } from './helpers/event-fixture-cleanup.js';
 import {
 	createEventDate,
 	requestSender,
@@ -93,16 +94,7 @@ test.describe( 'GetTicketsController — questionnaire_answers', () => {
 			} ) );
 	} );
 
-	test.afterAll( async () => {
-		const { postId: eventPostId } = event;
-		if ( eventPostId ) {
-			await api.delete(
-				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,
-				{ headers: adminHeaders }
-			);
-		}
-		await api.dispose();
-	} );
+	test.afterAll( () => cleanupEventPost( api, adminHeaders, event ) );
 
 	test( 'answers are stored with participant_id 0 (anonymous) when fair-audience is inactive', async () => {
 		test.skip( ! fairFormActive, 'fair-form not active' );

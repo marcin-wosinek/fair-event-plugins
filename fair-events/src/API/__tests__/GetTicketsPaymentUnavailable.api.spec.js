@@ -14,6 +14,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import { cleanupEventPost } from './helpers/event-fixture-cleanup.js';
 import {
 	createTicketedEvent,
 	requestSender,
@@ -114,16 +115,7 @@ test.describe( 'GetTicketsController — payments unavailable (fail closed)', ()
 		expect( multiTypeId ).toBeTruthy();
 	} );
 
-	test.afterAll( async () => {
-		const { postId: eventPostId } = event;
-		if ( eventPostId ) {
-			await api.delete(
-				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,
-				{ headers: adminHeaders }
-			);
-		}
-		await api.dispose();
-	} );
+	test.afterAll( () => cleanupEventPost( api, adminHeaders, event ) );
 
 	test( 'a paid single-instance signup is rejected 503 and writes nothing', async () => {
 		test.skip(
