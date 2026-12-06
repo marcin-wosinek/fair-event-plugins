@@ -2,8 +2,8 @@
  * Marketing assets - Manage Event tab
  *
  * Lists the marketing assets of this date and edits one at a time: a use
- * case, plain or HTML text, an optional image and links to the team and
- * schedule. Above them, the date's private image brief (#2524) loads and
+ * case, plain or HTML text, an optional image, an optional SVG source for
+ * the team (#2599) and links to the team and schedule. Above them, the date's private image brief (#2524) loads and
  * saves on its own. Unsaved edits of both are parked with the host page
  * while another tab is open.
  *
@@ -39,6 +39,8 @@ import {
 export const TAB_NAME = 'marketing-assets';
 
 const PER_PAGE = 100;
+
+const IDLE_UPLOAD = { busy: false, error: null };
 
 const basePath = ( eventDateId ) =>
 	`/fair-events/v1/event-dates/${ eventDateId }/marketing-assets`;
@@ -82,6 +84,7 @@ export default function MarketingAssets( {
 	const [ saving, setSaving ] = useState( false );
 	const [ saveError, setSaveError ] = useState( null );
 	const [ notice, setNotice ] = useState( null );
+	const [ sourceUpload, setSourceUpload ] = useState( IDLE_UPLOAD );
 	const deletion = useConfirmAction();
 	const brief = useImageBrief(
 		eventDateId,
@@ -223,12 +226,49 @@ export default function MarketingAssets( {
 	const open = ( asset ) => {
 		setNotice( null );
 		setSaveError( null );
+		setSourceUpload( IDLE_UPLOAD );
 		setEditing( startEditing( asset ) );
 	};
 
 	const close = () => {
 		setSaveError( null );
+		setSourceUpload( IDLE_UPLOAD );
 		setEditing( null );
+	};
+
+	// Uploads the SVG to the Media Library; the asset links it on save. A
+	// failed upload keeps the source the form had.
+	const uploadSource = async ( file ) => {
+		if ( sourceUpload.busy || ! editing ) {
+			return;
+		}
+		const assetId = editing.assetId;
+		setSourceUpload( { busy: true, error: null } );
+		const body = new window.FormData();
+		body.append( 'file', file, file.name );
+		try {
+			const source = await apiFetch( {
+				path: `${ basePath( eventDateId ) }/sources`,
+				method: 'POST',
+				body,
+			} );
+			setEditing( ( current ) =>
+				current && current.assetId === assetId
+					? { ...current, form: { ...current.form, source } }
+					: current
+			);
+			setSourceUpload( IDLE_UPLOAD );
+		} catch ( err ) {
+			setSourceUpload( {
+				busy: false,
+				error:
+					err?.message ||
+					__(
+						'The SVG source could not be uploaded. Try again.',
+						'fair-events-experimental'
+					),
+			} );
+		}
 	};
 
 	const save = async () => {
@@ -342,7 +382,9 @@ export default function MarketingAssets( {
 			linkedScheduleItem={ editing.linkedScheduleItem }
 			saving={ saving }
 			error={ saveError }
+			sourceUpload={ sourceUpload }
 			onChange={ ( form ) => setEditing( { ...editing, form } ) }
+			onUploadSource={ uploadSource }
 			onMediaUnavailable={ () =>
 				setSaveError( {
 					message: __(
@@ -533,6 +575,14 @@ export default function MarketingAssets( {
 							) }
 						</p>
 					) }
+					{ deletion.target.source && (
+						<p>
+							{ __(
+								'The SVG source stays in the Media Library, and anyone with its link can still open it.',
+								'fair-events-experimental'
+							) }
+						</p>
+					) }
 				</ConfirmActionModal>
 			) }
 		</VStack>
@@ -655,8 +705,42 @@ function AssetCard( { asset, actionsDisabled, onEdit, onDelete } ) {
 					) }
 				</div>
 
-				{ ( asset.members.length > 0 || asset.schedule_item ) && (
+				{ ( asset.members.length > 0 ||
+					asset.schedule_item ||
+					asset.source ) && (
 					<ul className="fair-events-marketing-links">
+						{ asset.source && (
+							<li>
+								{ sprintf(
+									/* translators: %s: SVG file name */
+									__(
+										'SVG source: %s',
+										'fair-events-experimental'
+									),
+									asset.source.filename ||
+										asset.source.title ||
+										__(
+											'(untitled SVG)',
+											'fair-events-experimental'
+										)
+								) }{ ' ' }
+								{ asset.source.available &&
+									asset.source.url && (
+										<Button
+											variant="link"
+											href={ asset.source.url }
+											download={
+												asset.source.filename || true
+											}
+										>
+											{ __(
+												'Download',
+												'fair-events-experimental'
+											) }
+										</Button>
+									) }
+							</li>
+						) }
 						{ asset.members.length > 0 && (
 							<li>
 								{ sprintf(

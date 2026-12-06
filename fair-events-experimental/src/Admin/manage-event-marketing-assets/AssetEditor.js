@@ -2,7 +2,8 @@
  * Marketing assets - editor
  *
  * Form for one asset: use case, text (plain or HTML), an optional PNG/JPEG image from
- * the Media Library, team members and a schedule item. The parent owns the
+ * the Media Library, an optional SVG source, team members and a schedule
+ * item. The parent owns the
  * form state so an unsaved edit can be parked while another tab is open.
  *
  * @package FairEventsExperimental
@@ -20,6 +21,7 @@ import {
 	SelectControl,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
+import { useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	FORMAT_HTML,
@@ -28,6 +30,7 @@ import {
 	memberName,
 	publicationNeeds,
 	saveBlocker,
+	sourceFromAttachment,
 } from './assetsModel.js';
 
 /**
@@ -80,6 +83,31 @@ const imageProblem = ( image ) => {
 	);
 };
 
+const sourceProblem = ( source ) => {
+	if ( source.unavailable_reason === 'unsupported_type' ) {
+		return __(
+			'Only SVG files can be used as the source. Choose or upload an SVG file.',
+			'fair-events-experimental'
+		);
+	}
+	if ( source.unavailable_reason === 'unvalidated' ) {
+		return __(
+			'This SVG file was not checked for unsafe content. Upload it with Upload SVG source instead.',
+			'fair-events-experimental'
+		);
+	}
+	if ( source.unavailable_reason === 'trashed' ) {
+		return __(
+			'This SVG source is in the Media Library trash. Restore it there or choose another one.',
+			'fair-events-experimental'
+		);
+	}
+	return __(
+		'This SVG source is no longer available in the Media Library. Choose another one or remove it.',
+		'fair-events-experimental'
+	);
+};
+
 export default function AssetEditor( {
 	form,
 	original,
@@ -90,12 +118,18 @@ export default function AssetEditor( {
 	linkedScheduleItem,
 	saving,
 	error,
+	sourceUpload = { busy: false, error: null },
 	onChange,
 	onMediaUnavailable,
+	onUploadSource,
 	onSave,
 	onCancel,
 } ) {
 	const mimeTypes = options.supported_mime_types;
+	const sourceMimeType = options.source_mime_type || 'image/svg+xml';
+	const sourceInput = useRef( null );
+	const uploading = sourceUpload.busy;
+	const busy = saving || uploading;
 	const set = ( changes ) => onChange( { ...form, ...changes } );
 	const canAddMembers = options.team.available;
 	const needs = publicationNeeds(
@@ -124,6 +158,10 @@ export default function AssetEditor( {
 				'Replace or remove the image that cannot be used to save the asset.',
 				'fair-events-experimental'
 			),
+			source: __(
+				'Replace or remove the SVG source that cannot be used to save the asset.',
+				'fair-events-experimental'
+			),
 			tooLong: __(
 				'Shorten the use case or the text to save the asset.',
 				'fair-events-experimental'
@@ -150,6 +188,40 @@ export default function AssetEditor( {
 		} );
 		if ( ! opened ) {
 			onMediaUnavailable();
+		}
+	};
+
+	const chooseSource = () => {
+		const opened = openMediaFrame( {
+			title: __( 'Choose an SVG source', 'fair-events-experimental' ),
+			button: __( 'Use this SVG', 'fair-events-experimental' ),
+			mimeTypes: [ sourceMimeType ],
+			onSelect: ( attachment ) =>
+				set( {
+					source: sourceFromAttachment( attachment, sourceMimeType ),
+				} ),
+		} );
+		if ( ! opened ) {
+			onMediaUnavailable();
+		}
+	};
+
+	let uploadLabel = __( 'Upload SVG source', 'fair-events-experimental' );
+	if ( uploading ) {
+		uploadLabel = __( 'Uploading SVG…', 'fair-events-experimental' );
+	} else if ( form.source ) {
+		uploadLabel = __(
+			'Upload replacement SVG',
+			'fair-events-experimental'
+		);
+	}
+
+	const onSourceFile = ( event ) => {
+		const file = event.target.files?.[ 0 ];
+		// Let the same file be picked again after an error.
+		event.target.value = '';
+		if ( file ) {
+			onUploadSource( file );
 		}
 	};
 
@@ -380,6 +452,101 @@ export default function AssetEditor( {
 
 					<fieldset className="fair-events-marketing-fieldset">
 						<legend>
+							{ __( 'SVG source', 'fair-events-experimental' ) }
+						</legend>
+						<p className="fair-events-marketing-hint">
+							{ __(
+								'Optional: the editable original of the image, for the event team. It is not shown on the public marketing assets page. Like images, it is an ordinary Media Library file that anyone with its link can open. Only static SVG files are accepted: no scripts, animation or links to other files.',
+								'fair-events-experimental'
+							) }
+						</p>
+						{ form.source && (
+							<div className="fair-events-marketing-source">
+								<p className="fair-events-marketing-image-name">
+									{ form.source.filename ||
+										form.source.title ||
+										__(
+											'(untitled SVG)',
+											'fair-events-experimental'
+										) }
+								</p>
+								{ form.source.available && form.source.url && (
+									<Button
+										variant="link"
+										href={ form.source.url }
+										download={
+											form.source.filename || true
+										}
+									>
+										{ __(
+											'Download SVG source',
+											'fair-events-experimental'
+										) }
+									</Button>
+								) }
+								{ ! form.source.available && (
+									<p className="fair-events-marketing-problem">
+										{ sourceProblem( form.source ) }
+									</p>
+								) }
+							</div>
+						) }
+						<input
+							ref={ sourceInput }
+							type="file"
+							accept=".svg,image/svg+xml"
+							hidden
+							onChange={ onSourceFile }
+							data-testid="fair-events-marketing-source-file"
+						/>
+						<div className="fair-events-marketing-buttons">
+							<Button
+								variant="secondary"
+								onClick={ () => sourceInput.current?.click() }
+								isBusy={ uploading }
+								disabled={ busy }
+								accessibleWhenDisabled
+							>
+								{ uploadLabel }
+							</Button>
+							<Button
+								variant="tertiary"
+								onClick={ chooseSource }
+								disabled={ busy }
+							>
+								{ __(
+									'Choose SVG from Media Library',
+									'fair-events-experimental'
+								) }
+							</Button>
+							{ form.source && (
+								<Button
+									variant="tertiary"
+									isDestructive
+									onClick={ () => set( { source: null } ) }
+									disabled={ busy }
+								>
+									{ __(
+										'Remove SVG source',
+										'fair-events-experimental'
+									) }
+								</Button>
+							) }
+						</div>
+						{ ( sourceUpload.error ||
+							fieldErrors.source_attachment_id ) && (
+							<p
+								className="fair-events-marketing-problem"
+								role="alert"
+							>
+								{ sourceUpload.error ||
+									fieldErrors.source_attachment_id }
+							</p>
+						) }
+					</fieldset>
+
+					<fieldset className="fair-events-marketing-fieldset">
+						<legend>
 							{ __( 'Team members', 'fair-events-experimental' ) }
 						</legend>
 						<p
@@ -571,7 +738,7 @@ export default function AssetEditor( {
 							variant="primary"
 							onClick={ onSave }
 							isBusy={ saving }
-							disabled={ saving || !! blocker }
+							disabled={ busy || !! blocker }
 							accessibleWhenDisabled
 							aria-describedby={
 								blocker
@@ -592,7 +759,7 @@ export default function AssetEditor( {
 						<Button
 							variant="tertiary"
 							onClick={ onCancel }
-							disabled={ saving }
+							disabled={ busy }
 						>
 							{ __( 'Cancel', 'fair-events-experimental' ) }
 						</Button>

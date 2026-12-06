@@ -9,6 +9,7 @@ namespace FairEventsExperimental\API;
 
 use FairEvents\Models\EventDates;
 use FairEventsExperimental\Services\MarketingAssets;
+use FairEventsExperimental\Services\MarketingAssetSvg;
 use WP_Error;
 use WP_REST_Controller;
 use WP_REST_Request;
@@ -24,6 +25,9 @@ defined( 'WPINC' ) || die;
  * - `GET`, `PUT`/`PATCH`, `DELETE …/marketing-assets/{asset_id}`
  * - `GET …/marketing-assets/options` — the team members and schedule items
  *   the date's assets can link, and whether each can be added now.
+ * - `POST …/marketing-assets/sources` — upload an SVG source (#2599),
+ *   checked for unsafe content before it is stored, to link by attachment
+ *   ID with `source_attachment_id`.
  *
  * Registered only while the `marketing-assets` bundle is on. Every route
  * requires `manage_options` and, for an event linked to a post, `edit_post`
@@ -111,6 +115,19 @@ class MarketingAssetsController extends WP_REST_Controller {
 
 		register_rest_route(
 			$this->namespace,
+			$base . '/sources',
+			array(
+				'args' => array( 'event_date_id' => $event_date_arg ),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'upload_source' ),
+					'permission_callback' => array( $this, 'upload_source_permissions_check' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
 			$base . '/(?P<asset_id>\d+)',
 			array(
 				'args' => array(
@@ -191,6 +208,11 @@ class MarketingAssetsController extends WP_REST_Controller {
 				'type'        => array( 'integer', 'null' ),
 				'minimum'     => 0,
 			),
+			'source_attachment_id' => array(
+				'description' => __( 'SVG source uploaded with POST …/marketing-assets/sources. Omitted, the current source is kept; null or 0 unlinks it, and the attachment stays in the Media Library. Never shown on the public asset page.', 'fair-events-experimental' ),
+				'type'        => array( 'integer', 'null' ),
+				'minimum'     => 0,
+			),
 			'member_ids'           => array(
 				'description' => __( 'Team members of this event to link. Replaces the linked set; [] or null removes every link. Linked members\' names and surnames are shown on the public asset page once published with publish_member_names.', 'fair-events-experimental' ),
 				'type'        => array( 'array', 'null' ),
@@ -259,6 +281,21 @@ class MarketingAssetsController extends WP_REST_Controller {
 	 */
 	public function delete_item_permissions_check( $request ) {
 		return $this->check_permission( $request );
+	}
+
+	/**
+	 * Check permission to upload an SVG source: the asset permission, and
+	 * the right to upload files.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return true|WP_Error
+	 */
+	public function upload_source_permissions_check( $request ) {
+		$allowed = $this->check_permission( $request );
+		if ( true !== $allowed ) {
+			return $allowed;
+		}
+		return current_user_can( 'upload_files' ) ? true : $this->forbidden();
 	}
 
 	/**
@@ -380,6 +417,28 @@ class MarketingAssetsController extends WP_REST_Controller {
 	}
 
 	/**
+	 * Upload an SVG source to the Media Library. It is linked to no asset
+	 * until a save sends its ID as `source_attachment_id`.
+	 *
+	 * @param WP_REST_Request $request Request object (multipart, field `file`).
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function upload_source( $request ) {
+		$event_date = $this->event_date( $request );
+		if ( is_wp_error( $event_date ) ) {
+			return $event_date;
+		}
+
+		$files  = $request->get_file_params();
+		$result = MarketingAssetSvg::upload( isset( $files['file'] ) && is_array( $files['file'] ) ? $files['file'] : array() );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return new WP_REST_Response( $result, 201 );
+	}
+
+	/**
 	 * Delete an asset. The attachment stays in the Media Library.
 	 *
 	 * @param WP_REST_Request $request Request object.
@@ -413,7 +472,7 @@ class MarketingAssetsController extends WP_REST_Controller {
 	 */
 	private function submitted( $request ) {
 		$params = array();
-		foreach ( array( 'label', 'text', 'text_format', 'attachment_id', 'member_ids', 'schedule_item_id', 'publish_member_names' ) as $key ) {
+		foreach ( array( 'label', 'text', 'text_format', 'attachment_id', 'source_attachment_id', 'member_ids', 'schedule_item_id', 'publish_member_names' ) as $key ) {
 			if ( $request->has_param( $key ) ) {
 				$params[ $key ] = $request->get_param( $key );
 			}

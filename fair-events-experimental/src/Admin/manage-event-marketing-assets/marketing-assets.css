@@ -131,6 +131,14 @@
 	margin-bottom: 12px;
 }
 
+.fair-events-marketing-source {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	align-items: baseline;
+	margin: 12px 0;
+}
+
 .fair-events-marketing-image-name {
 	margin: 0;
 	overflow-wrap: anywhere;

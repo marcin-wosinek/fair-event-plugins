@@ -27,6 +27,10 @@
  * and, when writing to the clipboard fails, selects the text and explains
  * how to copy it by hand at desktop, tablet and mobile widths.
  *
+ * SVG source (#2599): uploads an SVG source to an asset, reloads and
+ * downloads it, keeps it when an unsafe SVG is refused, replaces it,
+ * removes it, and never shows it on the public page.
+ *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-marketing-assets.spec.js`.
  */
 
@@ -57,6 +61,7 @@ test.describe('Marketing assets', () => {
 	let sharedEventDateId;
 	let htmlEventDateId;
 	let filterEventDateId;
+	let svgEventDateId;
 	let memberId;
 	let filterMemberId;
 
@@ -73,6 +78,7 @@ test.describe('Marketing assets', () => {
 			sharedEventDateId,
 			htmlEventDateId,
 			filterEventDateId,
+			svgEventDateId,
 		].filter(Boolean)) {
 			wpCli(
 				`eval 'FairEvents\\Models\\EventDates::delete_by_id( ${Number(
@@ -91,10 +97,16 @@ test.describe('Marketing assets', () => {
 				{ allowFailure: true }
 			);
 		}
-		wpCli(
-			`eval 'foreach ( get_posts( array( "post_type" => "attachment", "post_status" => "any", "title" => "${imageName}", "fields" => "ids" ) ) as $id ) { wp_delete_attachment( $id, true ); }'`,
-			{ allowFailure: true }
-		);
+		for (const title of [
+			imageName,
+			`${imageName}-svg-a`,
+			`${imageName}-svg-b`,
+		]) {
+			wpCli(
+				`eval 'foreach ( get_posts( array( "post_type" => "attachment", "post_status" => "any", "title" => "${title}", "fields" => "ids" ) ) as $id ) { wp_delete_attachment( $id, true ); }'`,
+				{ allowFailure: true }
+			);
+		}
 	});
 
 	test('create, edit and delete assets with text and an image', async ({
@@ -780,6 +792,96 @@ test.describe('Marketing assets', () => {
 			await denied.close();
 		}
 		expect(dialogs).toEqual([]);
+	});
+
+	test('save, replace and remove an SVG source', async ({ page }) => {
+		const svg = (body) =>
+			Buffer.from(
+				`<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${body}</svg>`
+			);
+		const svgFile = (name, body) => ({
+			name,
+			mimeType: 'image/svg+xml',
+			buffer: svg(body),
+		});
+
+		await loginAsAdmin(page);
+		await page.goto('/wp-admin/admin.php?page=fair-events-manage-event');
+		const created = await apiFetch(page, {
+			path: '/fair-events/v1/event-dates',
+			method: 'POST',
+			data: {
+				title: `Marketing SVG event ${suffix}`,
+				start_date: '2035-07-04',
+				end_date: '2035-07-04',
+			},
+		});
+		svgEventDateId = created.id;
+		await apiFetch(page, {
+			path: `/fair-events/v1/event-dates/${svgEventDateId}/marketing-assets`,
+			method: 'POST',
+			data: { label: 'Poster', text: 'See you there' },
+		});
+
+		await page.goto(manageUrl(svgEventDateId));
+		await page.getByRole('button', { name: 'Edit Poster' }).click();
+		const input = page.getByTestId('fair-events-marketing-source-file');
+		await input.setInputFiles(
+			svgFile(`${imageName}-svg-a.svg`, '<rect width="10" height="10"/>')
+		);
+		await expect(page.getByText(`${imageName}-svg-a.svg`)).toBeVisible();
+		await page.getByRole('button', { name: 'Save asset' }).click();
+		await expect(notice(page, 'Saved Poster.')).toBeVisible();
+
+		// Reopened after a reload, the source can be downloaded.
+		await page.reload();
+		await expect(
+			page.getByText(`SVG source: ${imageName}-svg-a.svg`)
+		).toBeVisible();
+		await page.getByRole('button', { name: 'Edit Poster' }).click();
+		const download = page.getByRole('link', {
+			name: 'Download SVG source',
+		});
+		const href = await download.getAttribute('href');
+		const file = await page.request.get(href);
+		expect(file.status()).toBe(200);
+		expect(await file.text()).toContain('<rect');
+
+		// An unsafe SVG is refused and the saved source stays.
+		await input.setInputFiles(
+			svgFile('unsafe.svg', '<script>alert(1)</script>')
+		);
+		await expect(
+			page.getByRole('alert').filter({ hasText: 'contains scripts' })
+		).toBeVisible();
+		await expect(download).toHaveAttribute('href', href);
+
+		// Replace.
+		await input.setInputFiles(
+			svgFile(`${imageName}-svg-b.svg`, '<circle r="4"/>')
+		);
+		await expect(page.getByText(`${imageName}-svg-b.svg`)).toBeVisible();
+		await page.getByRole('button', { name: 'Save asset' }).click();
+		await expect(notice(page, 'Saved Poster.')).toBeVisible();
+		await expect(
+			page.getByText(`SVG source: ${imageName}-svg-b.svg`)
+		).toBeVisible();
+
+		// The public page never offers the source.
+		const publicBody = await (
+			await page.request.get(
+				`/wp-json/fair-events/v1/marketing-assets/${svgEventDateId}`
+			)
+		).text();
+		expect(publicBody).not.toContain(`${imageName}-svg-b`);
+
+		// Remove.
+		await page.getByRole('button', { name: 'Edit Poster' }).click();
+		await page.getByRole('button', { name: 'Remove SVG source' }).click();
+		await page.getByRole('button', { name: 'Save asset' }).click();
+		await expect(notice(page, 'Saved Poster.')).toBeVisible();
+		await page.reload();
+		await expect(page.getByText(/SVG source:/)).toHaveCount(0);
 	});
 
 	test('the tab is absent while the bundle is off', async ({ page }) => {

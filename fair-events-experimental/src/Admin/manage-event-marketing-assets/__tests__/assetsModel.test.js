@@ -81,6 +81,7 @@ describe( 'toPayload', () => {
 			label: 'Post',
 			text: 'A\r\nB',
 			attachment_id: 5,
+			source_attachment_id: null,
 			member_ids: [ 2, 3 ],
 			schedule_item_id: 31,
 		} );
@@ -101,6 +102,44 @@ describe( 'toPayload', () => {
 		expect(
 			isFormDirty( { ...original, memberIds: [ 3, 2 ] }, original )
 		).toBe( false );
+	} );
+} );
+
+describe( 'SVG source (#2599)', () => {
+	const original = {
+		label: 'Post',
+		text: 'Hi',
+		image: { attachment_id: 5, available: true },
+		source: { attachment_id: 8, available: true },
+		memberIds: [],
+		scheduleItemId: null,
+	};
+
+	it( 'sends only the source when replaced or removed, keeping the image', () => {
+		const replaced = {
+			...original,
+			source: { attachment_id: 9, available: true },
+		};
+		expect( isFormDirty( replaced, original ) ).toBe( true );
+		expect( toPayload( replaced, original ) ).toEqual( {
+			source_attachment_id: 9,
+		} );
+		expect( toPayload( { ...original, source: null }, original ) ).toEqual(
+			{
+				source_attachment_id: null,
+			}
+		);
+		expect( toPayload( { ...original }, original ) ).toEqual( {} );
+	} );
+
+	it( 'blocks saving an unusable source', () => {
+		const form = {
+			...original,
+			source: { attachment_id: 9, available: false },
+		};
+		expect( saveBlocker( form, { ...messages, source: 'source' } ) ).toBe(
+			'source'
+		);
 	} );
 } );
 

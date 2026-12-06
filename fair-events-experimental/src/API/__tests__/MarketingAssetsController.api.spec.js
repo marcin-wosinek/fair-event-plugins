@@ -18,6 +18,12 @@
  * format-only switch applied to the stored text, an unknown format refused
  * and markup without readable content treated as no text.
  *
+ * SVG sources (#2599): uploads checked for unsafe content before they are
+ * stored, an organizer-only upload, save, replace and remove keeping the
+ * image, a changed or foreign SVG refused when linked, Media Library
+ * deletion, public responses without the source, and the standard direct
+ * file URL.
+ *
  * Linking a member needs `publish_member_names` since #2430; the public
  * side is covered by PublicMarketingAssetsController.api.spec.js.
  *
@@ -756,6 +762,200 @@ test.describe( 'MarketingAssetsController', () => {
 				'marketing-assets': true,
 				'team-members': true,
 			} );
+		}
+	} );
+
+	test( 'save, replace and remove an SVG source', async () => {
+		const svg = ( body ) =>
+			`<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${ body }</svg>`;
+		const uploadSource = async (
+			name,
+			content,
+			headers = adminHeaders
+		) => {
+			const res = await api.post( `${ assetsPath( id ) }/sources`, {
+				headers,
+				multipart: {
+					file: {
+						name,
+						mimeType: 'image/svg+xml',
+						buffer: Buffer.from( content ),
+					},
+				},
+			} );
+			const body = await res.json();
+			if ( res.ok() ) {
+				attachmentIds.push( body.attachment_id );
+			}
+			return { res, body };
+		};
+
+		const { id } = await createEvent();
+		const { body: image } = await upload(
+			`ma-svg-${ Date.now() }.png`,
+			png( 10, 10 ),
+			'image/png'
+		);
+
+		// Only administrators may upload.
+		const anonymous = await anon.post( `${ assetsPath( id ) }/sources`, {
+			multipart: {
+				file: {
+					name: 'a.svg',
+					mimeType: 'image/svg+xml',
+					buffer: Buffer.from( svg( '<rect/>' ) ),
+				},
+			},
+		} );
+		expect( anonymous.status() ).toBe( 401 );
+		const editor = await uploadSource(
+			'a.svg',
+			svg( '<rect/>' ),
+			editorHeaders
+		);
+		expect( editor.res.status() ).toBe( 403 );
+
+		// Unsafe or invalid files never reach the Media Library.
+		for ( const [ content, code ] of [
+			[
+				svg( '<script>alert(1)</script>' ),
+				'marketing_asset_source_unsafe',
+			],
+			[
+				svg( '<rect onclick="alert(1)"/>' ),
+				'marketing_asset_source_unsafe',
+			],
+			[
+				svg( '<image href="https://example.com/a.png"/>' ),
+				'marketing_asset_source_unsafe',
+			],
+			[ '<html><body>x</body></html>', 'marketing_asset_source_invalid' ],
+			[ svg( '<rect>' ), 'marketing_asset_source_invalid' ],
+		] ) {
+			const refused = await uploadSource( 'bad.svg', content );
+			expect( refused.res.status(), content ).toBe( 400 );
+			expect( refused.body.code ).toBe( code );
+		}
+
+		const { res: firstRes, body: first } = await uploadSource(
+			'design.svg',
+			svg( '<rect width="10" height="10" fill="#f00"/>' )
+		);
+		expect( firstRes.status() ).toBe( 201 );
+		expect( first ).toMatchObject( {
+			available: true,
+			filename: expect.stringMatching( /\.svg$/ ),
+		} );
+
+		const asset = await createOk( id, {
+			label: 'Instagram post',
+			attachment_id: image.id,
+			source_attachment_id: first.attachment_id,
+		} );
+		expect( asset.source ).toMatchObject( {
+			attachment_id: first.attachment_id,
+			url: first.url,
+		} );
+
+		// Reopened, the source is there; omitting it keeps it.
+		const relabeled = await patch( id, asset.id, { label: 'Post' } );
+		expect( ( await relabeled.json() ).source_attachment_id ).toBe(
+			first.attachment_id
+		);
+
+		// The direct file URL is a standard Media Library URL.
+		expect( await anonymousFileStatus( first.url ) ).toBe( 200 );
+
+		// Public responses never carry the source.
+		const publicRes = await anon.get(
+			`/wp-json/fair-events/v1/marketing-assets/${ id }`
+		);
+		expect( publicRes.status() ).toBe( 200 );
+		const publicText = await publicRes.text();
+		expect( publicText ).not.toContain( first.url );
+		expect( publicText ).not.toContain( 'source' );
+
+		// A file changed after upload, or one never checked, is refused and
+		// the saved source is kept.
+		const { body: second } = await uploadSource(
+			'second.svg',
+			svg( '<circle r="4"/>' )
+		);
+		await wp(
+			'eval',
+			`file_put_contents( get_attached_file( ${ Number(
+				second.attachment_id
+			) } ), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>' );`
+		);
+		const changed = await patch( id, asset.id, {
+			source_attachment_id: second.attachment_id,
+		} );
+		expect( changed.status() ).toBe( 400 );
+		expect(
+			( await changed.json() ).data.details.source_attachment_id.code
+		).toBe( 'marketing_asset_source_unvalidated' );
+		const notSvg = await patch( id, asset.id, {
+			source_attachment_id: image.id,
+		} );
+		expect(
+			( await notSvg.json() ).data.details.source_attachment_id.code
+		).toBe( 'marketing_asset_source_type' );
+		expect(
+			( await ( await read( id, asset.id ) ).json() ).source_attachment_id
+		).toBe( first.attachment_id );
+
+		// Replace, then remove; the image stays.
+		const { body: third } = await uploadSource(
+			'third.svg',
+			svg( '<ellipse rx="3" ry="2"/>' )
+		);
+		const replaced = await (
+			await patch( id, asset.id, {
+				source_attachment_id: third.attachment_id,
+			} )
+		).json();
+		expect( replaced ).toMatchObject( {
+			attachment_id: image.id,
+			source_attachment_id: third.attachment_id,
+		} );
+		const removed = await (
+			await patch( id, asset.id, { source_attachment_id: null } )
+		).json();
+		expect( removed ).toMatchObject( {
+			attachment_id: image.id,
+			source_attachment_id: null,
+			source: null,
+		} );
+		// Detaching keeps the Media Library file.
+		expect( await anonymousFileStatus( third.url ) ).toBe( 200 );
+
+		// Deleting the file in the Media Library clears the association.
+		await patch( id, asset.id, {
+			source_attachment_id: third.attachment_id,
+		} );
+		await wp( 'post', 'delete', String( third.attachment_id ), '--force' );
+		const cleared = await ( await read( id, asset.id ) ).json();
+		expect( cleared ).toMatchObject( {
+			attachment_id: image.id,
+			source_attachment_id: null,
+			image_removed: false,
+		} );
+
+		// An SVG uploaded outside the source upload (core refuses it, but
+		// another plugin may allow it) cannot be linked.
+		const core = await upload(
+			`core-${ Date.now() }.svg`,
+			svg( '<rect/>' ),
+			'image/svg+xml'
+		);
+		if ( core.res.ok() ) {
+			const foreign = await patch( id, asset.id, {
+				source_attachment_id: core.body.id,
+			} );
+			expect( foreign.status() ).toBe( 400 );
+			expect(
+				( await foreign.json() ).data.details.source_attachment_id.code
+			).toBe( 'marketing_asset_source_unvalidated' );
 		}
 	} );
 

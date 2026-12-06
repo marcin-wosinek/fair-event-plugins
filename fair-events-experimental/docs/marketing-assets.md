@@ -34,8 +34,9 @@ Two site-scoped tables, installed by `Models\MarketingAssetRepository` on
 - `fair_events_marketing_assets` — one row per asset: the exact
   `event_date_id`, `label`, `text`, `text_format` (`plain` or `html`;
   schema version 3, #2521, where every earlier row reads `plain`),
-  `attachment_id` (nullable), `image_removed`, `schedule_item_id`
-  (nullable).
+  `attachment_id` (nullable), `image_removed`, `source_attachment_id`
+  (nullable; schema version 4, #2599, where every earlier row has none),
+  `schedule_item_id` (nullable).
 - `fair_events_marketing_asset_members` — one row per linked team member,
   unique on `(asset_id, member_id)`, with `disclosure_version`: the version
   of the public-name disclosure accepted when the link was saved, 0 when
@@ -70,6 +71,7 @@ All in `fair-events/v1`, under `/event-dates/{event_date_id}/marketing-assets`:
 | `` (collection) | GET        | `page` (from 1), `per_page` (1–100, default 50). Returns `{ items, total, page, per_page, total_pages }`, oldest first, plus `X-WP-Total` / `X-WP-TotalPages`. |
 | `` (collection) | POST       | Create. 201 with the asset.                                                                                                                                    |
 | `/options`      | GET        | What the date's assets can link (see below).                                                                                                                   |
+| `/sources`      | POST       | Upload an SVG source (multipart, field `file`); 201 with the source. Also needs `upload_files`. See [SVG sources](#svg-sources).                               |
 | `/{asset_id}`   | GET        | One asset.                                                                                                                                                     |
 | `/{asset_id}`   | PUT, PATCH | Update. Omitted fields keep their value; `null` (or `[]`, `0`, `""` where it applies) clears an optional one.                                                  |
 | `/{asset_id}`   | DELETE     | `{ deleted: true, previous }`. The attachment stays in the Media Library.                                                                                      |
@@ -88,6 +90,7 @@ Request fields (POST requires `label`):
 | `text`                 | string \| null    | Up to 10 000 characters as sent. As plain text it is stored and returned byte for byte: Unicode, whitespace, CRLF or LF line breaks and markup-like text are never changed or interpreted. As HTML it is sanitized; see [HTML text](#html-text). |
 | `text_format`          | string            | `plain` (the default) or `html`. Omitted on update, the stored format is kept. A change of format alone applies to the stored text: to `html` it is sanitized, to `plain` the saved source becomes literal text.                                 |
 | `attachment_id`        | integer \| null   | A PNG or JPEG attachment the user can read.                                                                                                                                                                                                      |
+| `source_attachment_id` | integer \| null   | An SVG source from `POST …/sources`. Omitted, the current source is kept; `null` or `0` unlinks it. Never public, and never counts as content.                                                                                                   |
 | `member_ids`           | integer[] \| null | Members of the date's team (the series' team for a generated occurrence). Replaces the linked set. Up to 50. Adding a member needs `publish_member_names`.                                                                                       |
 | `schedule_item_id`     | integer \| null   | An entry of the date's schedule (the series' schedule for a generated occurrence). Never public.                                                                                                                                                 |
 | `publish_member_names` | boolean           | Confirms that the name and surname of every member in `member_ids` are shown on the public page and offered as filters. See [Publishing team member names](#publishing-team-member-names).                                                       |
@@ -138,6 +141,16 @@ Response (one asset):
 		"title": "poster"
 	},
 	"image_removed": false,
+	"source_attachment_id": 61,
+	"source": {
+		"attachment_id": 61,
+		"available": true,
+		"unavailable_reason": null,
+		"url": "https://example.org/wp-content/uploads/2026/11/poster.svg",
+		"filename": "poster.svg",
+		"filesize": 48210,
+		"title": "poster"
+	},
 	"member_ids": [ 2 ],
 	"members": [
 		{ "id": 2, "name": "Ana", "surname": "Ruiz", "public": true }
@@ -160,6 +173,9 @@ Response (one asset):
 - `image_removed` is true after WordPress deleted the attachment. The
   label, text and links stay; an asset left without text must be repaired
   (text or another image) before any other change is saved, or deleted.
+- `source` is null when there is none. `source.available` is false (with
+  `unavailable_reason` `trashed`, `unsupported_type`, `missing_file` or
+  `unvalidated`) when the attachment still exists but cannot be used.
 - `members` and `schedule_item` hold only links that still resolve. Names
   are the only profile fields returned; `public` says whether the name is
   published on the public page. `schedule_item` dates are naive
@@ -190,6 +206,8 @@ Response (one asset):
 	"share_url": "https://example.org/?fair_marketing_assets=140",
 	"index_url": "https://example.org/?fair_marketing_assets=all",
 	"supported_mime_types": [ "image/jpeg", "image/png" ],
+	"source_mime_type": "image/svg+xml",
+	"max_source_bytes": 10485760,
 	"max_label_length": 191,
 	"max_text_length": 10000,
 	"max_members": 50
@@ -203,24 +221,25 @@ the event's schedule is not enabled. Their lists are then empty.
 
 ### Errors
 
-| Status    | Code                                                                                                              | When                                                                                                        |
-| --------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 400       | `rest_invalid_param`                                                                                              | Validation. `data.params` has one message per field; `data.details.<field>.code` is one of the codes below. |
-|           | `marketing_asset_label_required`, `marketing_asset_label_invalid`, `marketing_asset_label_too_long`               | `label`                                                                                                     |
-|           | `marketing_asset_text_invalid` (not UTF-8), `marketing_asset_text_too_long`                                       | `text`                                                                                                      |
-|           | `marketing_asset_text_format_invalid`                                                                             | `text_format`: neither `plain` nor `html`                                                                   |
-|           | `marketing_asset_content_required`                                                                                | `content`: neither text nor a usable image                                                                  |
-|           | `marketing_asset_attachment_not_found`, `marketing_asset_attachment_type`, `marketing_asset_attachment_forbidden` | `attachment_id`                                                                                             |
-|           | `marketing_asset_member_not_on_team` (with `ids`), `marketing_asset_too_many_members`                             | `member_ids`                                                                                                |
-|           | `marketing_asset_publication_unconfirmed` (with `ids`)                                                            | `member_ids`: a member added without `publish_member_names`                                                 |
-|           | `marketing_asset_publication_needs_members`                                                                       | `member_ids`: `publish_member_names` sent without `member_ids`                                              |
-|           | `marketing_asset_schedule_item_not_found`                                                                         | `schedule_item_id`                                                                                          |
-| 401 / 403 | `rest_forbidden`                                                                                                  | Not logged in / not allowed.                                                                                |
-| 404       | `rest_no_route`                                                                                                   | The bundle is off.                                                                                          |
-| 404       | `rest_event_date_not_found`, `marketing_asset_not_found`                                                          | See above.                                                                                                  |
-| 409       | `marketing_asset_team_unavailable`                                                                                | Adding a member, or publishing a name not yet public, while team management is off.                         |
-| 409       | `marketing_asset_schedule_unavailable`                                                                            | Linking a new schedule item while the schedule is off.                                                      |
-| 500       | `marketing_asset_save_failed`, `marketing_asset_delete_failed`                                                    | Nothing was changed.                                                                                        |
+| Status    | Code                                                                                                                                        | When                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 400       | `rest_invalid_param`                                                                                                                        | Validation. `data.params` has one message per field; `data.details.<field>.code` is one of the codes below. |
+|           | `marketing_asset_label_required`, `marketing_asset_label_invalid`, `marketing_asset_label_too_long`                                         | `label`                                                                                                     |
+|           | `marketing_asset_text_invalid` (not UTF-8), `marketing_asset_text_too_long`                                                                 | `text`                                                                                                      |
+|           | `marketing_asset_text_format_invalid`                                                                                                       | `text_format`: neither `plain` nor `html`                                                                   |
+|           | `marketing_asset_content_required`                                                                                                          | `content`: neither text nor a usable image                                                                  |
+|           | `marketing_asset_attachment_not_found`, `marketing_asset_attachment_type`, `marketing_asset_attachment_forbidden`                           | `attachment_id`                                                                                             |
+|           | `marketing_asset_source_not_found`, `marketing_asset_source_type`, `marketing_asset_source_unvalidated`, `marketing_asset_source_forbidden` | `source_attachment_id`                                                                                      |
+|           | `marketing_asset_member_not_on_team` (with `ids`), `marketing_asset_too_many_members`                                                       | `member_ids`                                                                                                |
+|           | `marketing_asset_publication_unconfirmed` (with `ids`)                                                                                      | `member_ids`: a member added without `publish_member_names`                                                 |
+|           | `marketing_asset_publication_needs_members`                                                                                                 | `member_ids`: `publish_member_names` sent without `member_ids`                                              |
+|           | `marketing_asset_schedule_item_not_found`                                                                                                   | `schedule_item_id`                                                                                          |
+| 401 / 403 | `rest_forbidden`                                                                                                                            | Not logged in / not allowed.                                                                                |
+| 404       | `rest_no_route`                                                                                                                             | The bundle is off.                                                                                          |
+| 404       | `rest_event_date_not_found`, `marketing_asset_not_found`                                                                                    | See above.                                                                                                  |
+| 409       | `marketing_asset_team_unavailable`                                                                                                          | Adding a member, or publishing a name not yet public, while team management is off.                         |
+| 409       | `marketing_asset_schedule_unavailable`                                                                                                      | Linking a new schedule item while the schedule is off.                                                      |
+| 500       | `marketing_asset_save_failed`, `marketing_asset_delete_failed`                                                                              | Nothing was changed.                                                                                        |
 
 While team or schedule management is off, existing links are kept and can
 be removed; only new links (and publishing names not yet public) are
@@ -451,6 +470,56 @@ other file WordPress accepts (a GIF, a PDF) is refused when linked, with
 `marketing_asset_attachment_type`. The admin tab opens the Media Library
 filtered to PNG and JPEG for choosing or uploading.
 
+## SVG sources
+
+An asset can carry an optional SVG source (#2599): the editable original
+of its image, for the event team. It is never on the public page or in the
+public API, which keeps offering the PNG or JPEG. It is stored as an
+ordinary Media Library attachment, so, like images, anyone with its direct
+URL can open it (a #2599 decision).
+
+Because a browser runs scripts in an SVG opened directly, uploads go
+through `POST …/marketing-assets/sources`, which accepts only static SVG:
+
+- well-formed XML whose root is `<svg>` in the SVG namespace, up to 10 MB;
+- no DOCTYPE or entity declarations, no processing instructions;
+- only static SVG elements (shapes, text, gradients, patterns, masks,
+  filters, `use`, `style`…), plus editor metadata (Inkscape, Sodipodi,
+  RDF, Adobe Illustrator…); no `script`, `foreignObject`, animation or
+  `a`, and no element from another namespace such as XHTML;
+- no event-handler attributes and no `xml:base`;
+- references only inside the file (`#id`), or raster images embedded as
+  `data:image/png|jpeg|gif|webp` on `image`/`feImage`; no `@import`,
+  `url()` to another file, `javascript:` or CSS expressions.
+
+The file is checked before WordPress moves it into the uploads folder and
+again once stored (another plugin's upload filter may rewrite it), and the
+SHA-256 of the stored file is kept on the attachment. Linking a source
+needs that hash to still match, so an SVG uploaded any other way, or
+changed since, is refused with `marketing_asset_source_unvalidated`. The
+upload enables SVG for itself only; it changes nothing about the core media
+routes.
+
+```bash
+curl -u "admin:<application password>" \
+  -F "file=@poster.svg;type=image/svg+xml" \
+  https://example.org/wp-json/fair-events/v1/event-dates/140/marketing-assets/sources
+# → { "attachment_id": 61, "available": true, "url": "…", … }
+```
+
+Upload errors: 400 `marketing_asset_source_missing`,
+`marketing_asset_source_invalid` (not a well-formed SVG),
+`marketing_asset_source_unsafe` (active content or external references),
+`marketing_asset_source_too_large`; 500
+`marketing_asset_source_upload_failed` or
+`marketing_asset_source_unsupported` (no PHP DOM extension). A refused or
+failed upload changes no asset.
+
+In the admin editor, the **SVG source** section uploads, chooses (from the
+Media Library), downloads, replaces or removes it; **Save asset** saves the
+association. Removing or replacing a source, deleting the asset or turning
+the bundle off keeps the attachment in the Media Library.
+
 ## Image visibility
 
 Images are ordinary WordPress attachments. This feature adds no private
@@ -500,7 +569,7 @@ bundle is on:
   `\n` and surrounding whitespace is removed. `""` or `null` clears it.
   Omitting the field is 400 `rest_missing_callback_param`.
 - Response (both): `{ "event_date_id": 140, "image_brief": "…" | null,
-  "max_length": 10000 }`, read back from the database.
+"max_length": 10000 }`, read back from the database.
 - Errors: 400 `rest_image_brief_invalid` (not a string or not UTF-8) and
   `rest_image_brief_too_long`; 404 `rest_event_date_not_found`; 500
   `rest_image_brief_save_failed` or `fair_events_source_unavailable`; 501
@@ -519,7 +588,7 @@ exist (`Services\MarketingAssets::register_lifecycle_hooks()`):
 | Event                                           | Effect                                                                                                                     |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `fair_events_event_date_deleted`                | The date's assets and their links are deleted.                                                                             |
-| `delete_attachment`                             | Assets using it lose the image and are marked `image_removed`; label, text and links stay.                                 |
+| `delete_attachment`                             | Assets using it lose the image and are marked `image_removed`, or lose the SVG source; label, text and links stay.         |
 | `fair_events_experimental_team_member_unlinked` | Links to that member are removed from the assets of every date sharing the team (the owner and its generated occurrences). |
 | `fair_events_schedule_item_deleted`             | Links to that schedule entry are cleared, inside the schedule save's transaction.                                          |
 

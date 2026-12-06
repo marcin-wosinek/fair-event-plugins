@@ -11,6 +11,8 @@
  * HTML text (#2521): choosing the format, reopening the saved source,
  * switching formats without losing the draft, and markup with nothing
  * readable.
+ * SVG sources (#2599): upload, a refused upload keeping the stored source,
+ * replace and remove without touching the image.
  * Also (#2524) the private image brief: saving exact multi-line text,
  * clearing it, a failed save, a Fair Events too old to store it, the
  * length limit and its draft parked together with an asset edit.
@@ -293,6 +295,7 @@ describe( 'Marketing tab', () => {
 				text,
 				text_format: 'plain',
 				attachment_id: null,
+				source_attachment_id: null,
 				member_ids: [ 3 ],
 				schedule_item_id: 31,
 				publish_member_names: true,
@@ -392,6 +395,117 @@ describe( 'Marketing tab', () => {
 		expect(
 			screen.getByRole( 'button', { name: 'Create asset' } )
 		).toHaveAttribute( 'aria-disabled', 'true' );
+	} );
+
+	it( 'uploads, replaces and removes an SVG source, keeping the image', async () => {
+		const stored = {
+			attachment_id: 80,
+			available: true,
+			unavailable_reason: null,
+			url: 'https://example.test/old.svg',
+			filename: 'old.svg',
+			filesize: 100,
+			title: 'old',
+		};
+		const uploaded = {
+			...stored,
+			attachment_id: 81,
+			url: 'https://example.test/new.svg',
+			filename: 'new.svg',
+			title: 'new',
+		};
+		const image = {
+			attachment_id: 55,
+			available: true,
+			url: 'https://example.test/poster.png',
+			title: 'Poster',
+		};
+		const writes = jest.fn( ( req ) => {
+			if ( req.path === `${ BASE }/sources` ) {
+				return writes.mock.calls.length === 1
+					? Promise.reject( {
+							message:
+								'This SVG contains scripts, animation, embedded web content or links to other files, which are not allowed.',
+						} )
+					: Promise.resolve( uploaded );
+			}
+			return Promise.resolve(
+				asset( {
+					attachment_id: 55,
+					image,
+					source_attachment_id: req.data.source_attachment_id,
+					source: req.data.source_attachment_id ? uploaded : null,
+				} )
+			);
+		} );
+		mockApi( {
+			items: [
+				asset( {
+					attachment_id: 55,
+					image,
+					source_attachment_id: 80,
+					source: stored,
+				} ),
+			],
+			writes,
+		} );
+		renderTab();
+		expect(
+			await screen.findByText( 'SVG source: old.svg' )
+		).toBeInTheDocument();
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Edit Instagram post' } )
+		);
+		expect(
+			screen.getByRole( 'link', { name: 'Download SVG source' } )
+		).toHaveAttribute( 'href', 'https://example.test/old.svg' );
+
+		const input = screen.getByTestId( 'fair-events-marketing-source-file' );
+		const file = new window.File( [ '<svg/>' ], 'new.svg', {
+			type: 'image/svg+xml',
+		} );
+
+		// A refused upload keeps the stored source.
+		await act( async () => {
+			fireEvent.change( input, { target: { files: [ file ] } } );
+		} );
+		expect( await screen.findByRole( 'alert' ) ).toHaveTextContent(
+			/contains scripts/
+		);
+		expect( screen.getByText( 'old.svg' ) ).toBeInTheDocument();
+		expect( writes.mock.calls[ 0 ][ 0 ].body ).toBeInstanceOf(
+			window.FormData
+		);
+
+		await act( async () => {
+			fireEvent.change( input, { target: { files: [ file ] } } );
+		} );
+		expect( await screen.findByText( 'new.svg' ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'alert' ) ).not.toBeInTheDocument();
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Save asset' } ) );
+		await noticeText( 'Saved Instagram post.' );
+		expect( writes ).toHaveBeenLastCalledWith( {
+			path: `${ BASE }/11`,
+			method: 'PATCH',
+			data: { source_attachment_id: 81 },
+		} );
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Edit Instagram post' } )
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Remove SVG source' } )
+		);
+		expect( screen.getByText( 'Poster' ) ).toBeInTheDocument();
+		fireEvent.click( screen.getByRole( 'button', { name: 'Save asset' } ) );
+		await noticeText( 'Saved Instagram post.' );
+		expect( writes ).toHaveBeenLastCalledWith( {
+			path: `${ BASE }/11`,
+			method: 'PATCH',
+			data: { source_attachment_id: null },
+		} );
+		expect( screen.queryByText( /SVG source:/ ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'keeps edits after a failed save and sends only changed fields', async () => {

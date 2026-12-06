@@ -640,11 +640,13 @@ test.describe( 'PublicMarketingAssetsController', () => {
 			text: legacyText,
 			text_format: 'plain',
 		} );
-		expect(
-			await evalJson(
-				`echo 'JSON:' . wp_json_encode( get_option( FairEventsExperimental\\Models\\MarketingAssetRepository::DB_VERSION_OPTION ) );`
-			)
-		).toBe( '3' );
+		// The upgrade runs every later migration too, ending at the current
+		// schema version rather than a fixed number.
+		const versions = await evalJson(
+			`echo 'JSON:' . wp_json_encode( array( 'stored' => get_option( FairEventsExperimental\\Models\\MarketingAssetRepository::DB_VERSION_OPTION ), 'current' => FairEventsExperimental\\Models\\MarketingAssetRepository::DB_VERSION ) );`
+		);
+		expect( versions.stored ).toBe( versions.current );
+		expect( Number( versions.current ) ).toBeGreaterThan( 2 );
 	} );
 
 	test( 'direct image URLs stay reachable around publication changes', async () => {
