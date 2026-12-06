@@ -185,6 +185,40 @@ class ReminderRuns {
 		return $rows;
 	}
 
+	/**
+	 * Each feed's newest retained run, however busy the other feeds are,
+	 * with its delivery row when it started one.
+	 *
+	 * @param int $source_id Only this feed, or 0 for every feed.
+	 * @return array<int, array> Raw run rows with `delivery`, by feed ID.
+	 */
+	public function latest_by_source( $source_id = 0 ) {
+		global $wpdb;
+		$source_id = absint( $source_id );
+		if ( $source_id ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare( 'SELECT * FROM %i WHERE source_id = %d ORDER BY id DESC LIMIT 1', self::table_name(), $source_id ),
+				ARRAY_A
+			);
+		} else {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT runs.* FROM %i runs INNER JOIN ( SELECT MAX(id) AS id FROM %i GROUP BY source_id ) newest ON newest.id = runs.id',
+					self::table_name(),
+					self::table_name()
+				),
+				ARRAY_A
+			);
+		}
+		$latest     = array();
+		$deliveries = new Deliveries();
+		foreach ( $rows ? $rows : array() as $row ) {
+			$row['delivery']                   = $row['delivery_id'] ? $deliveries->get( (int) $row['delivery_id'] ) : null;
+			$latest[ (int) $row['source_id'] ] = $row;
+		}
+		return $latest;
+	}
+
 	/** Delete runs past {@see RETENTION_DAYS}. */
 	public function prune() {
 		global $wpdb;

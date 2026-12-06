@@ -59,6 +59,10 @@ export function summaryStatus( feed ) {
  * The WhatsApp feeds on Event notifications: every event feed with its
  * weekly summary and sharing reminder, each opening the feed's own view.
  *
+ * Shown in its own section only by a Fair Events older than the shared
+ * notification rows; a current one lists each feed as a row of its
+ * notification list instead (see rows.js).
+ *
  * @param {Object} props
  * @param {Object} props.context From Fair Events' whatsappContext().
  * @return {JSX.Element} The section.

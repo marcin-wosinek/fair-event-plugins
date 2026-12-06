@@ -923,6 +923,42 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		);
 	} );
 
+	test( 'each feed shows its newest run when a busier feed fills the recent history (#2579)', async () => {
+		const before = ( await listed( feeds.valencia ) ).feed.latest_run;
+		expect( before ).toMatchObject( {
+			source_id: feeds.valencia.sourceId,
+		} );
+
+		// More runs of another feed than the recent history lists.
+		await wp(
+			'eval',
+			`$runs = new \\FairEventsExperimental\\WhatsApp\\ReminderRuns(); for ( $week = 1; $week <= 31; $week++ ) { $id = $runs->claim( ${ feeds.madrid.sourceId }, sprintf( '2038-W%02d', $week ) ); $runs->update( $id, array( 'state' => 'skipped', 'reason' => 'empty_week' ) ); }`
+		);
+
+		const { body, feed } = await listed( feeds.valencia );
+		expect(
+			body.history.some(
+				( item ) => item.source_id === feeds.valencia.sourceId
+			)
+		).toBe( false );
+		expect( feed.latest_run ).toEqual( before );
+		const madrid = body.feeds.find(
+			( { source_id: id } ) => id === feeds.madrid.sourceId
+		);
+		expect( madrid.latest_run ).toEqual( body.history[ 0 ] );
+		expect( madrid.latest_run ).toMatchObject( {
+			send_week: '2038-W31',
+			state: 'skipped',
+			reason: 'empty_week',
+		} );
+
+		// A saved feed answers with its own newest run too.
+		const saved = await put( feeds.valencia, { enabled: false } );
+		expect( saved.status() ).toBe( 200 );
+		expect( ( await saved.json() ).latest_run ).toEqual( before );
+		expect( await sends() ).toHaveLength( 0 );
+	} );
+
 	test( 'turning WhatsApp off leaves only the feeds and their summaries', async () => {
 		await setJsonOption( FEATURES_OPTION, {
 			...( previousFeatures || {} ),
@@ -960,6 +996,7 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		expect( await summaryText( feeds.valencia ) ).toMatch(
 			/^Off but worded \(/
 		);
+		expect( feed ).not.toHaveProperty( 'latest_run' );
 		expect(
 			(
 				await api.put( `${ PATH }/${ feeds.valencia.sourceId }`, {

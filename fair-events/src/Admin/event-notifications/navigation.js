@@ -31,7 +31,8 @@ function positive( value ) {
  *   (`editor` or `history`).
  * - `history`: the history of every notification.
  * - `whatsapp`: one event feed's WhatsApp summary and sharing reminder, by
- *   the feed's ID in `whatsappFeed`, when a companion plugin adds them.
+ *   the feed's ID in `whatsappFeed`, when a companion plugin adds them;
+ *   `tab` `history` brings its reminder history into view.
  * - `whatsapp-history`: the history of every WhatsApp sharing reminder.
  *
  * Both history views keep their `filters` and `historyPage`, and open
@@ -97,6 +98,7 @@ export function locationUrl( state ) {
 		params.set( 'view', state.view );
 	} else if ( 'whatsapp' === state.view ) {
 		params.set( 'whatsapp', String( state.whatsappFeed ) );
+		set( 'tab', state.tab, 'editor' );
 	} else if ( 'configuration' === state.view ) {
 		params.set( 'configuration', state.configuration );
 		set( 'tab', state.tab, 'editor' );

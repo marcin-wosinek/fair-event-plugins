@@ -28,6 +28,7 @@ import { linkTo, useLocationState } from './navigation.js';
 import {
 	WhatsAppView,
 	useWhatsAppExtension,
+	useWhatsAppRows,
 	whatsappContext,
 } from './whatsapp.js';
 import {
@@ -115,6 +116,9 @@ export default function EventNotifications( {
 	useUnsavedWarning( dirty.length > 0 );
 	const whatsapp = useWhatsAppExtension();
 	const whatsappLinks = whatsappContext( { store, dirty, navigate } );
+	// A current companion plugin lists its WhatsApp feeds in the list.
+	const whatsappRows = useWhatsAppRows( whatsapp, whatsappLinks );
+	const reloadWhatsApp = whatsappRows?.reload;
 
 	// Orders reads against saves. `issued` numbers every read and save as it
 	// happens, `applied` is the newest read shown, `saved` the number of
@@ -180,9 +184,10 @@ export default function EventNotifications( {
 	useEffect( () => {
 		if ( 'list' === view && 'list' !== previousView.current ) {
 			reload();
+			reloadWhatsApp?.();
 		}
 		previousView.current = view;
-	}, [ view, reload ] );
+	}, [ view, reload, reloadWhatsApp ] );
 
 	// Credentials and plugins are changed on other screens, usually in
 	// another tab. Coming back re-reads availability and status; each
@@ -192,7 +197,10 @@ export default function EventNotifications( {
 			return;
 		}
 		reload();
-	}, [ reload ] );
+		if ( 'list' === view ) {
+			reloadWhatsApp?.();
+		}
+	}, [ reload, reloadWhatsApp, view ] );
 
 	useEffect( () => {
 		window.addEventListener( 'focus', refresh );
@@ -396,6 +404,17 @@ export default function EventNotifications( {
 					>
 						{ __( 'All notification history', 'fair-events' ) }
 					</a>
+					{ whatsappRows?.historyAvailable && (
+						<>
+							{ ' · ' }
+							<a { ...whatsappLinks.links.history() }>
+								{ __(
+									'WhatsApp reminder history',
+									'fair-events'
+								) }
+							</a>
+						</>
+					) }
 				</p>
 				<NotificationList
 					configurations={ data.configurations }
@@ -408,9 +427,12 @@ export default function EventNotifications( {
 					deleted={ deleted }
 					onDismissDeleted={ () => setDeleted( null ) }
 					onAdd={ goToAdd }
+					whatsapp={ whatsappRows }
 				/>
 				<AddNotification types={ data.types } onAdded={ onAdded } />
-				{ whatsapp && <whatsapp.List context={ whatsappLinks } /> }
+				{ whatsapp && ! whatsappRows && (
+					<whatsapp.List context={ whatsappLinks } />
+				) }
 				{ ! whatsapp && whatsappRemindersUrl && (
 					<WhatsAppRemindersEntry url={ whatsappRemindersUrl } />
 				) }

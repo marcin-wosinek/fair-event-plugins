@@ -54,3 +54,8 @@
 .fair-whatsapp-feed__wording .components-notice {
 	margin: 0;
 }
+
+.fair-whatsapp-feed__history:focus {
+	outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+	outline-offset: 2px;
+}

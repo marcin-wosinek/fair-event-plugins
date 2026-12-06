@@ -954,6 +954,263 @@ describe( 'EventNotifications', () => {
 		} );
 	} );
 
+	describe( 'WhatsApp feeds listed as notification rows', () => {
+		const FILTER = 'fairEvents.eventNotifications.whatsapp';
+		const NAMESPACE = 'test/whatsapp-rows';
+		// What the stand-in useRows answers; tests change it before render.
+		let source;
+		let reload;
+
+		function List() {
+			return <section aria-label="Older WhatsApp section" />;
+		}
+		function Feed( { feedId, section } ) {
+			return <p>{ `WhatsApp feed ${ feedId }, section ${ section }` }</p>;
+		}
+		function History() {
+			return <p>Every reminder run</p>;
+		}
+		function row( id, slug, name, overrides = {} ) {
+			return ( context ) => ( {
+				key: `whatsapp:${ id }`,
+				feed: slug,
+				name,
+				audience: 'Ana Demo',
+				status: { tone: 'success', label: 'On' },
+				problem: null,
+				nextSend: 'December 9, 2026 10:00 am',
+				latest: null,
+				isDirty: context.drafts.isDirty( id ),
+				primary: {
+					label: 'Edit',
+					accessibleLabel: `Edit the WhatsApp reminder of “${ name }”`,
+					link: context.links.feed( id ),
+				},
+				history: context.links.feedHistory( id ),
+				...overrides,
+			} );
+		}
+		function useRows( context ) {
+			return {
+				rows: source.rows
+					? source.rows.map( ( build ) => build( context ) )
+					: null,
+				error: source.error || null,
+				reload,
+				historyAvailable: true,
+			};
+		}
+
+		beforeEach( () => {
+			reload = jest.fn();
+			source = {
+				rows: [
+					row( 7, 'city', 'City events', {
+						latest: {
+							text: 'December 2, 2026 10:00 am',
+							tone: 'neutral',
+							label: 'Skipped',
+						},
+					} ),
+					row( 8, 'members', 'Member events', {
+						audience: 'No collaborator yet',
+						status: { tone: 'neutral', label: 'Not set up' },
+						nextSend: null,
+					} ),
+				],
+			};
+			addFilter( FILTER, NAMESPACE, () => ( {
+				List,
+				Feed,
+				History,
+				useRows,
+			} ) );
+		} );
+		afterEach( () => {
+			removeFilter( FILTER, NAMESPACE );
+		} );
+
+		function table() {
+			return screen.getByRole( 'table', { name: 'Notifications' } );
+		}
+		function rowOf( name ) {
+			return within( table() )
+				.getAllByRole( 'row' )
+				.find( ( shown ) =>
+					within( shown ).queryByRole( 'link', { name } )
+				);
+		}
+
+		it( 'lists each feed’s WhatsApp row with the other channels, not in a section of its own', async () => {
+			mockApi( payload() );
+			render( <EventNotifications sourcesUrl={ null } /> );
+			await screen.findByRole( 'table', { name: 'Notifications' } );
+
+			expect(
+				screen.queryByRole( 'region', {
+					name: 'Older WhatsApp section',
+				} )
+			).not.toBeInTheDocument();
+			expect( screen.getByText( '5 notifications' ) ).toBeInTheDocument();
+
+			const city = within( rowOf( 'City events' ) );
+			expect( city.getByText( 'WhatsApp' ) ).toBeInTheDocument();
+			expect( city.getByText( 'Ana Demo' ) ).toBeInTheDocument();
+			expect( city.getByText( 'On' ) ).toBeInTheDocument();
+			expect(
+				city.getByText( 'December 9, 2026 10:00 am' )
+			).toBeInTheDocument();
+			expect( city.getByText( 'Skipped' ) ).toBeInTheDocument();
+			const members = within( rowOf( 'Member events' ) );
+			expect( members.getByText( 'Not set up' ) ).toBeInTheDocument();
+			expect( members.getByText( 'Not scheduled' ) ).toBeInTheDocument();
+			expect(
+				members.getByText( 'Nothing sent yet' )
+			).toBeInTheDocument();
+
+			expect(
+				screen.getByRole( 'link', {
+					name: 'WhatsApp reminder history',
+				} )
+			).toHaveAttribute(
+				'href',
+				expect.stringContaining( 'view=whatsapp-history' )
+			);
+		} );
+
+		it( 'narrows the WhatsApp rows by event feed and search with the rest', async () => {
+			mockApi( payload() );
+			visit( '&feed=city' );
+			render( <EventNotifications sourcesUrl={ null } /> );
+			await screen.findByRole( 'table', { name: 'Notifications' } );
+
+			// The feed's Telegram notification and its WhatsApp row.
+			expect( screen.getByText( '2 notifications' ) ).toBeInTheDocument();
+			expect( rowOf( 'City events' ) ).toBeDefined();
+			expect(
+				within( table() ).queryByRole( 'link', {
+					name: 'Member events',
+				} )
+			).not.toBeInTheDocument();
+
+			fireEvent.change(
+				screen.getByRole( 'textbox', { name: 'Search notifications' } ),
+				{ target: { value: 'whatsapp' } }
+			);
+			expect( screen.getByText( '1 notification' ) ).toBeInTheDocument();
+			expect( rowOf( 'City events' ) ).toBeDefined();
+		} );
+
+		it( 'pages the WhatsApp rows with the notifications', async () => {
+			source.rows = Array.from( { length: 18 }, ( _, index ) =>
+				row( 100 + index, 'members', `Feed ${ 100 + index }` )
+			);
+			mockApi( payload() );
+			visit( '&list_page=2' );
+			render( <EventNotifications sourcesUrl={ null } /> );
+			await screen.findByRole( 'table', { name: 'Notifications' } );
+
+			expect(
+				screen.getByText( '21–21 of 21 notifications' )
+			).toBeInTheDocument();
+			expect( rowOf( 'Feed 117' ) ).toBeDefined();
+		} );
+
+		it( 'opens the feed from Edit and its history from the row menu', async () => {
+			mockApi( payload() );
+			render( <EventNotifications sourcesUrl={ null } /> );
+			await screen.findByRole( 'table', { name: 'Notifications' } );
+
+			fireEvent.click(
+				screen.getByRole( 'link', {
+					name: 'Edit the WhatsApp reminder of “City events”',
+				} )
+			);
+			expect( currentSearch() ).toMatchObject( { whatsapp: '7' } );
+			expect(
+				screen.getByText( 'WhatsApp feed 7, section editor' )
+			).toBeInTheDocument();
+
+			fireEvent.click(
+				screen.getByRole( 'link', { name: '← All notifications' } )
+			);
+			// Coming back reads the feeds again.
+			await waitFor( () => expect( reload ).toHaveBeenCalled() );
+			fireEvent.click(
+				await screen.findByRole( 'button', {
+					name: 'More actions for WhatsApp of “City events”',
+				} )
+			);
+			fireEvent.click(
+				screen.getByRole( 'menuitem', { name: 'History' } )
+			);
+			expect( currentSearch() ).toMatchObject( {
+				whatsapp: '7',
+				tab: 'history',
+			} );
+			expect(
+				screen.getByText( 'WhatsApp feed 7, section history' )
+			).toBeInTheDocument();
+		} );
+
+		it( 'offers only Open on a row without a reminder history', async () => {
+			source.rows = [
+				row( 7, 'city', 'City events', {
+					status: { tone: 'neutral', label: 'Reminders disabled' },
+					primary: {
+						label: 'Open',
+						accessibleLabel:
+							'Open the WhatsApp summary of “City events”',
+						link: { href: '?whatsapp=7', onClick: () => {} },
+					},
+					history: null,
+				} ),
+			];
+			mockApi( payload() );
+			render( <EventNotifications sourcesUrl={ null } /> );
+			await screen.findByRole( 'table', { name: 'Notifications' } );
+
+			const city = within( rowOf( 'City events' ) );
+			expect(
+				city.getByText( 'Reminders disabled' )
+			).toBeInTheDocument();
+			expect(
+				city.getByRole( 'link', {
+					name: 'Open the WhatsApp summary of “City events”',
+				} )
+			).toBeInTheDocument();
+			expect(
+				city.queryByRole( 'button', { name: /More actions/ } )
+			).not.toBeInTheDocument();
+		} );
+
+		it( 'says while the feeds load and when they fail, with a retry', async () => {
+			source.rows = null;
+			mockApi( payload() );
+			const { unmount } = render(
+				<EventNotifications sourcesUrl={ null } />
+			);
+			expect(
+				await screen.findByText( 'Loading WhatsApp feeds…' )
+			).toBeInTheDocument();
+			unmount();
+
+			source.error = 'Sorry, not allowed.';
+			mockApi( payload() );
+			render( <EventNotifications sourcesUrl={ null } /> );
+			expect(
+				await screen.findByText(
+					'The WhatsApp feeds could not be loaded, so they are missing from the list. Sorry, not allowed.'
+				)
+			).toBeInTheDocument();
+			reload.mockClear();
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Try again' } )
+			);
+			expect( reload ).toHaveBeenCalledTimes( 1 );
+		} );
+	} );
+
 	it( 'explains a WhatsApp feed link once no plugin adds the feeds', async () => {
 		mockApi( payload() );
 		window.history.replaceState(

@@ -201,9 +201,10 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 			);
 		}
 
-		$feeds = array();
+		$feeds  = array();
+		$latest = $this->whatsapp_enabled ? ( new ReminderRuns() )->latest_by_source() : array();
 		foreach ( ( new \FairEvents\Database\EventSourceRepository() )->get_all() as $source ) {
-			$feeds[] = $this->whatsapp_enabled ? $this->present_feed( $source ) : self::present_feed_summary( $source );
+			$feeds[] = $this->whatsapp_enabled ? $this->present_feed( $source, $latest[ (int) $source['id'] ] ?? false ) : self::present_feed_summary( $source );
 		}
 
 		if ( ! $this->whatsapp_enabled ) {
@@ -558,21 +559,29 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 	}
 
 	/**
-	 * A feed with its summary and its reminder.
+	 * A feed with its summary, its reminder and its newest retained run,
+	 * which the recent history may leave out when other feeds run more.
 	 *
-	 * @param array $source Event feed.
+	 * @param array            $source Event feed.
+	 * @param array|false|null $latest The feed's newest run row with
+	 *                                 `delivery`, false when it has none, or
+	 *                                 null to read it.
 	 * @return array
 	 */
-	private function present_feed( array $source ) {
+	private function present_feed( array $source, $latest = null ) {
 		$feed     = self::present_feed_summary( $source );
 		$reminder = SharingReminders::get( $feed['source_id'] );
 		$next     = $reminder && $reminder['enabled'] ? ReminderSchedule::next_run( $feed['source_id'] ) : null;
+		if ( null === $latest ) {
+			$latest = ( new ReminderRuns() )->latest_by_source( $feed['source_id'] )[ $feed['source_id'] ] ?? false;
+		}
 
 		return array_merge(
 			$feed,
 			array(
-				'reminder' => $reminder ? $this->present_reminder( $reminder, $feed['summary_url'] ) : null,
-				'next_run' => $next ? self::local_time( gmdate( 'Y-m-d H:i:s', $next['timestamp'] ) ) : null,
+				'reminder'   => $reminder ? $this->present_reminder( $reminder, $feed['summary_url'] ) : null,
+				'next_run'   => $next ? self::local_time( gmdate( 'Y-m-d H:i:s', $next['timestamp'] ) ) : null,
+				'latest_run' => $latest ? $this->present_run( $latest ) : null,
 			)
 		);
 	}
