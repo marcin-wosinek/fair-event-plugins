@@ -2,20 +2,20 @@
 # This file is distributed under the Private.
 msgid ""
 msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"POT-Creation-Date: 2026-12-06T08:38:09+00:00\n"
 "Project-Id-Version: Fair Form 1.8.3\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-form\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-27T07:21:37+00:00\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: fair-form\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: fair-form.php
+#: fair-form.php:3
 #: src/Admin/AdminHooks.php:132
 #: src/Admin/AdminHooks.php:133
 #: src/API/FairFormController.php:237
@@ -25,22 +25,22 @@ msgid "Fair Form"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: fair-form.php
+#: fair-form.php:4
 msgid "https://github.com/marcin-wosinek/fair-event-plugins"
 msgstr ""
 
 #. Description of the plugin
-#: fair-form.php
+#: fair-form.php:5
 msgid "Form blocks and answer data layer for Fair Event Plugins."
 msgstr ""
 
 #. Author of the plugin
-#: fair-form.php
+#: fair-form.php:7
 msgid "Marcin Wosinek"
 msgstr ""
 
 #. Author URI of the plugin
-#: fair-form.php
+#: fair-form.php:8
 msgid "https://github.com/marcin-wosinek"
 msgstr ""
 
@@ -74,49 +74,49 @@ msgid "Guest"
 msgstr ""
 
 #. translators: %d: WordPress post ID.
-#: src/API/QuestionnaireResponsesController.php:324
-#: src/API/QuestionnaireResponsesController.php:570
+#: src/API/QuestionnaireResponsesController.php:305
+#: src/API/QuestionnaireResponsesController.php:530
 #, php-format
 msgid "Post #%d"
 msgstr ""
 
-#: src/API/QuestionnaireResponsesController.php:327
+#: src/API/QuestionnaireResponsesController.php:308
 #: src/Admin/submission-detail/SubmissionDetail.js:66
 msgid "No page"
 msgstr ""
 
 #. translators: %d: event date ID.
 #. translators: %d: event date ID
-#: src/API/QuestionnaireResponsesController.php:347
+#: src/API/QuestionnaireResponsesController.php:328
 #: src/Admin/form-answers/FormAnswers.js:250
-#, php-format,js-format
+#, js-format,php-format
 msgid "Event date #%d"
 msgstr ""
 
-#: src/API/QuestionnaireResponsesController.php:349
+#: src/API/QuestionnaireResponsesController.php:330
 msgid "No event"
 msgstr ""
 
-#: src/API/QuestionnaireResponsesController.php:359
+#: src/API/QuestionnaireResponsesController.php:340
 #: src/Admin/utils/source-form.js:10
 msgid "Legacy (no form id)"
 msgstr ""
 
-#: src/API/QuestionnaireResponsesController.php:449
-#: src/API/QuestionnaireResponsesController.php:621
+#: src/API/QuestionnaireResponsesController.php:430
+#: src/API/QuestionnaireResponsesController.php:581
 #: src/Admin/submission-detail/SubmissionDetail.js:337
 msgid "Submission not found."
 msgstr ""
 
-#: src/API/QuestionnaireResponsesController.php:634
+#: src/API/QuestionnaireResponsesController.php:594
 msgid "Event date not found."
 msgstr ""
 
-#: src/API/QuestionnaireResponsesController.php:648
+#: src/API/QuestionnaireResponsesController.php:608
 msgid "Failed to update submission."
 msgstr ""
 
-#: src/API/QuestionnaireResponsesController.php:681
+#: src/API/QuestionnaireResponsesController.php:641
 msgid "Response not found."
 msgstr ""
 
@@ -143,17 +143,8 @@ msgstr ""
 msgid "I am interested in:"
 msgstr ""
 
-#: src/blocks/fair-form-multiselect/render.php:65
-#: src/blocks/fair-form-select-one/render.php:67
-msgid "There are no choices to pick from yet."
-msgstr ""
-
 #: src/blocks/fair-form-phone/render.php:47
 msgid "Include the country code, starting with \"+\" — spaces, dashes and brackets are fine (for example +49 170 123 45 67)."
-msgstr ""
-
-#: src/blocks/fair-form-select-one/render.php:59
-msgid "Select an option..."
 msgstr ""
 
 #: src/blocks/fair-form/render.php:17
@@ -197,6 +188,14 @@ msgid "%1$s includes an outdated copy of the Fair Event Plugins shared library. 
 msgid_plural "%1$s include outdated copies of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/Services/ChoiceQuestionRenderer.php:40
+msgid "Select an option..."
+msgstr ""
+
+#: src/Services/ChoiceQuestionRenderer.php:107
+msgid "There are no choices to pick from yet."
+msgstr ""
 
 #. translators: %s: site name
 #: src/Services/FormNotificationService.php:215
@@ -582,7 +581,7 @@ msgid "Create new group"
 msgstr ""
 
 #: src/Admin/questionnaire-responses/AddToGroupModal.js:566
-#: src/blocks/fair-form-conditional/editor.js:603
+#: src/blocks/fair-form-conditional/editor.js:606
 #: src/blocks/shared/OptionSourceControls.js:151
 msgid "Try again"
 msgstr ""
@@ -846,14 +845,14 @@ msgid "is not empty"
 msgstr ""
 
 #: src/blocks/fair-form-conditional/editor.js:52
-#: src/blocks/fair-form-conditional/editor.js:337
-#: src/blocks/fair-form-conditional/editor.js:352
+#: src/blocks/fair-form-conditional/editor.js:340
+#: src/blocks/fair-form-conditional/editor.js:355
 msgid "is selected"
 msgstr ""
 
 #: src/blocks/fair-form-conditional/editor.js:53
-#: src/blocks/fair-form-conditional/editor.js:336
-#: src/blocks/fair-form-conditional/editor.js:351
+#: src/blocks/fair-form-conditional/editor.js:339
+#: src/blocks/fair-form-conditional/editor.js:354
 msgid "is not selected"
 msgstr ""
 
@@ -865,71 +864,71 @@ msgstr ""
 msgid "Ticket type"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:280
+#: src/blocks/fair-form-conditional/editor.js:283
 msgid "— Select a question —"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:332
+#: src/blocks/fair-form-conditional/editor.js:335
 msgid "No condition set"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:382
+#: src/blocks/fair-form-conditional/editor.js:385
 msgid "Condition Settings"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:386
+#: src/blocks/fair-form-conditional/editor.js:389
 msgid "Condition source"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:406
+#: src/blocks/fair-form-conditional/editor.js:409
 msgid "Option short name"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:416
+#: src/blocks/fair-form-conditional/editor.js:419
 msgid "Enter the option's short name (set it in the event's Tickets tab). Options can't be listed here because they come from the selected event date at render time."
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:422
-#: src/blocks/fair-form-conditional/editor.js:458
-#: src/blocks/fair-form-conditional/editor.js:496
+#: src/blocks/fair-form-conditional/editor.js:425
+#: src/blocks/fair-form-conditional/editor.js:461
+#: src/blocks/fair-form-conditional/editor.js:499
 msgid "Operator"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:471
+#: src/blocks/fair-form-conditional/editor.js:474
 msgid "Show when question"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:508
-#: src/blocks/fair-form-conditional/editor.js:548
+#: src/blocks/fair-form-conditional/editor.js:511
+#: src/blocks/fair-form-conditional/editor.js:551
 msgid "Value"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:512
+#: src/blocks/fair-form-conditional/editor.js:515
 msgid "— Select a value —"
 msgstr ""
 
 #. translators: %s: saved condition value
-#: src/blocks/fair-form-conditional/editor.js:523
+#: src/blocks/fair-form-conditional/editor.js:526
 #, js-format
 msgid "%s (no longer a choice)"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:555
+#: src/blocks/fair-form-conditional/editor.js:558
 msgid "The value to compare against."
 msgstr ""
 
 #. translators: %s: saved condition value
-#: src/blocks/fair-form-conditional/editor.js:569
+#: src/blocks/fair-form-conditional/editor.js:572
 #, js-format
 msgid "“%s” is no longer one of this question’s choices. Pick a current choice or update the condition."
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:581
+#: src/blocks/fair-form-conditional/editor.js:584
 #: src/blocks/shared/OptionSourceControls.js:158
 msgid "Loading categories…"
 msgstr ""
 
-#: src/blocks/fair-form-conditional/editor.js:593
+#: src/blocks/fair-form-conditional/editor.js:596
 #: src/blocks/shared/OptionSourceControls.js:146
 msgid "The categories could not be loaded. Check your connection and try again."
 msgstr ""

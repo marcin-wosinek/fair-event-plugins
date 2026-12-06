@@ -1,41 +1,41 @@
 msgid ""
 msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr_FR\n"
+"Language-Team: French\n"
+"Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: 2026-12-06T08:38:15+00:00\n"
+"POT-Creation-Date: 2026-06-25T10:53:22+00:00\n"
 "Project-Id-Version: Fair Timetable 0.6.5\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-timetable\n"
-"Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
-"Language-Team: French\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-06-25T10:53:22+00:00\n"
-"PO-Revision-Date: 2026-06-25 00:00+0000\n"
-"Language: fr_FR\n"
-"X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: fair-timetable\n"
+"X-Generator: WP-CLI 2.12.0\n"
 
 #. Plugin Name of the plugin
-#: fair-timetable.php
+#: fair-timetable.php:3
 #: src/Core/Plugin.php:103
 msgid "Fair Timetable"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: fair-timetable.php
+#: fair-timetable.php:4
 msgid "https://github.com/marcin-wosinek/fair-event-plugins"
 msgstr ""
 
 #. Description of the plugin
-#: fair-timetable.php
+#: fair-timetable.php:5
 msgid "Timetable management plugin for events & weekly activities."
 msgstr "Plugin de gestion des horaires pour les événements et activités hebdomadaires."
 
 #. Author of the plugin
-#: fair-timetable.php
+#: fair-timetable.php:9
 msgid "Marcin Wosinek"
 msgstr ""
 
 #. Author URI of the plugin
-#: fair-timetable.php
+#: fair-timetable.php:10
 msgid "https://github.com/marcin-wosinek"
 msgstr ""
 
@@ -56,9 +56,37 @@ msgstr "Traductions intégrées"
 msgid "Load .mo/.json files shipped with the plugin instead of relying on WordPress.org language packs. Useful while a locale is below the 90% threshold on translate.wordpress.org or for in-progress strings."
 msgstr "Charger les fichiers .mo/.json fournis avec le plugin au lieu de dépendre des packs de langue de WordPress.org. Utile lorsqu'une locale est en dessous du seuil de 90% sur translate.wordpress.org ou pour les chaînes en cours de traduction."
 
+#: src/Core/Plugin.php:98
+msgid "Translations"
+msgstr "Traductions"
+
 #: src/Core/Plugin.php:107
 msgid "Forced by a wp-config constant — change it there."
 msgstr "Forcé par une constante wp-config — modifiez-la là."
+
+#. translators: 1: paused plugin names, e.g. "Fair Events", 2: names of the plugins whose outdated copy loaded first, e.g. "Fair Timetable".
+#: src/Core/SharedLibraryMessages.php:33
+#, php-format
+msgid "%1$s is paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
+msgid_plural "%1$s are paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
+msgstr[0] "%1$s est en pause sur cette page car %2$s a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour %2$s, puis rechargez cette page."
+msgstr[1] "%1$s sont en pause sur cette page car %2$s a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour %2$s, puis rechargez cette page."
+
+#. translators: %1$s: paused plugin names, e.g. "Fair Events".
+#: src/Core/SharedLibraryMessages.php:41
+#, php-format
+msgid "%1$s is paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
+msgid_plural "%1$s are paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
+msgstr[0] "%1$s est en pause sur cette page car une autre extension a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour toutes les extensions Fair, puis rechargez cette page."
+msgstr[1] "%1$s sont en pause sur cette page car une autre extension a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour toutes les extensions Fair, puis rechargez cette page."
+
+#. translators: %1$s: plugin name, e.g. "Fair Timetable".
+#: src/Core/SharedLibraryMessages.php:49
+#, php-format
+msgid "%1$s includes an outdated copy of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
+msgid_plural "%1$s include outdated copies of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
+msgstr[0] "%1$s inclut une copie obsolète de la bibliothèque partagée Fair Event Plugins. Mettez à jour %1$s pour que toutes les extensions Fair fonctionnent correctement."
+msgstr[1] "%1$s incluent des copies obsolètes de la bibliothèque partagée Fair Event Plugins. Mettez à jour %1$s pour que toutes les extensions Fair fonctionnent correctement."
 
 #: src/blocks/time-column/components/EditComponent.js:27
 msgid "Column Title"
@@ -178,31 +206,3 @@ msgstr "Calendrier"
 msgctxt "block description"
 msgid "A timetable block for displaying scheduled events"
 msgstr "Un bloc de calendrier pour afficher les événements programmés"
-
-#: src/Core/Plugin.php:98
-msgid "Translations"
-msgstr "Traductions"
-
-#. translators: 1: paused plugin names, e.g. "Fair Events", 2: names of the plugins whose outdated copy loaded first, e.g. "Fair Timetable".
-#: src/Core/SharedLibraryMessages.php:33
-#, php-format
-msgid "%1$s is paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
-msgid_plural "%1$s are paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
-msgstr[0] "%1$s est en pause sur cette page car %2$s a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour %2$s, puis rechargez cette page."
-msgstr[1] "%1$s sont en pause sur cette page car %2$s a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour %2$s, puis rechargez cette page."
-
-#. translators: %1$s: paused plugin names, e.g. "Fair Events".
-#: src/Core/SharedLibraryMessages.php:41
-#, php-format
-msgid "%1$s is paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
-msgid_plural "%1$s are paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
-msgstr[0] "%1$s est en pause sur cette page car une autre extension a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour toutes les extensions Fair, puis rechargez cette page."
-msgstr[1] "%1$s sont en pause sur cette page car une autre extension a chargé une copie obsolète de la bibliothèque partagée Fair Event Plugins en premier. Mettez à jour toutes les extensions Fair, puis rechargez cette page."
-
-#. translators: %1$s: plugin name, e.g. "Fair Timetable".
-#: src/Core/SharedLibraryMessages.php:49
-#, php-format
-msgid "%1$s includes an outdated copy of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
-msgid_plural "%1$s include outdated copies of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
-msgstr[0] "%1$s inclut une copie obsolète de la bibliothèque partagée Fair Event Plugins. Mettez à jour %1$s pour que toutes les extensions Fair fonctionnent correctement."
-msgstr[1] "%1$s incluent des copies obsolètes de la bibliothèque partagée Fair Event Plugins. Mettez à jour %1$s pour que toutes les extensions Fair fonctionnent correctement."

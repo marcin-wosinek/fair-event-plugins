@@ -2,40 +2,40 @@
 # This file is distributed under the Private.
 msgid ""
 msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"POT-Creation-Date: 2026-12-06T08:38:08+00:00\n"
 "Project-Id-Version: Fair Payments Connector Experimental 0.6.3\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-payments-connector-experimental\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-27T07:21:39+00:00\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: fair-payments-connector-experimental\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: fair-payments-connector-experimental.php
+#: fair-payments-connector-experimental.php:3
 msgid "Fair Payments Connector Experimental"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: fair-payments-connector-experimental.php
+#: fair-payments-connector-experimental.php:4
 msgid "https://github.com/marcin-wosinek/fair-event-plugins"
 msgstr ""
 
 #. Description of the plugin
-#: fair-payments-connector-experimental.php
+#: fair-payments-connector-experimental.php:5
 msgid "Experimental features for Fair Payments Connector: connected sites."
 msgstr ""
 
 #. Author of the plugin
-#: fair-payments-connector-experimental.php
+#: fair-payments-connector-experimental.php:7
 msgid "Marcin Wosinek"
 msgstr ""
 
 #. Author URI of the plugin
-#: fair-payments-connector-experimental.php
+#: fair-payments-connector-experimental.php:8
 msgid "https://github.com/marcin-wosinek"
 msgstr ""
 

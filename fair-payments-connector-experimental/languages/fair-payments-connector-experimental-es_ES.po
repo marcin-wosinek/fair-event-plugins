@@ -1,35 +1,40 @@
 msgid ""
 msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es_ES\n"
+"Language-Team: Spanish\n"
+"Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: 2026-12-06T08:38:15+00:00\n"
+"POT-Creation-Date: 2026-06-25T10:53:24+00:00\n"
 "Project-Id-Version: Fair Payments Connector Experimental 0.2.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-payments-connector-experimental\n"
-"Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
-"Language-Team: Spanish\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-06-25T10:53:24+00:00\n"
-"PO-Revision-Date: 2026-06-25 00:00+0000\n"
-"Language: es_ES\n"
-"X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: fair-payments-connector-experimental\n"
+"X-Generator: WP-CLI 2.12.0\n"
 
 #. Plugin Name of the plugin
-#: fair-payments-connector-experimental.php
+#: fair-payments-connector-experimental.php:3
 msgid "Fair Payments Connector Experimental"
 msgstr "Conector de pagos Fair Experimental"
 
 #. Plugin URI of the plugin
-#: fair-payments-connector-experimental.php
+#: fair-payments-connector-experimental.php:4
 msgid "https://github.com/marcin-wosinek/fair-event-plugins"
 msgstr ""
 
+#. Description of the plugin
+#: fair-payments-connector-experimental.php:5
+msgid "Experimental features for Fair Payments Connector: connected sites."
+msgstr "Funciones experimentales para Fair Payments Connector: sitios conectados."
+
 #. Author of the plugin
-#: fair-payments-connector-experimental.php
+#: fair-payments-connector-experimental.php:7
 msgid "Marcin Wosinek"
 msgstr ""
 
 #. Author URI of the plugin
-#: fair-payments-connector-experimental.php
+#: fair-payments-connector-experimental.php:8
 msgid "https://github.com/marcin-wosinek"
 msgstr ""
 
@@ -70,6 +75,18 @@ msgstr "No se pudo crear el token de API."
 msgid "API token not found."
 msgstr "Token de API no encontrado."
 
+#: src/API/ConnectedSitesController.php:55
+msgid "Linked Fair Finance budget id, or null to clear the association."
+msgstr "ID de presupuesto de Fair Finance vinculado, o nulo para borrar la asociación."
+
+#: src/API/ConnectedSitesController.php:65
+msgid "Whether the site is available as an import source."
+msgstr "Si el sitio está disponible como fuente de importación."
+
+#: src/API/ConnectedSitesController.php:127
+msgid "External Updates run this request belongs to."
+msgstr "Ejecución de actualizaciones externas a la que pertenece esta solicitud."
+
 #: src/API/ConnectedSitesController.php:178
 msgid "Label, base URL and token are all required."
 msgstr "Se requieren etiqueta, URL base y token."
@@ -88,6 +105,15 @@ msgstr "El sitio remoto rechazó el token."
 msgid "The remote site returned an unexpected response."
 msgstr "El sitio remoto devolvió una respuesta inesperada."
 
+#: src/API/ConnectedSitesController.php:337
+#: src/API/ConnectedSitesController.php:617
+msgid "Connected site not found."
+msgstr "Sitio conectado no encontrado."
+
+#: src/API/ConnectedSitesController.php:367
+msgid "Update Fair Payments Connector to record this import in the External Updates log."
+msgstr "Actualiza Fair Payments Connector para registrar esta importación en el registro de actualizaciones externas."
+
 #: src/API/ConnectedSitesController.php:439
 msgid "The remote site rejected the token, or it lacks the transactions:read scope."
 msgstr "El sitio remoto rechazó el token, o carece del alcance transactions:read."
@@ -98,10 +124,19 @@ msgstr "El sitio remoto rechazó el token, o carece del alcance transactions:rea
 msgid "Imported %1$d new, updated %2$d, skipped %3$d transaction(s) from %4$s."
 msgstr "Se importaron %1$d nuevas, se actualizaron %2$d, se omitieron %3$d transacción(es) de %4$s."
 
-#: src/API/ConnectedSitesController.php:337
-#: src/API/ConnectedSitesController.php:617
-msgid "Connected site not found."
-msgstr "Sitio conectado no encontrado."
+#. translators: 1: connected site label, 2: created count, 3: updated count, 4: skipped count, 5: reason the import stopped
+#: src/API/ConnectedSitesController.php:553
+#, php-format
+msgid "The import from %1$s stopped after %2$d new, %3$d updated and %4$d skipped transaction(s). %5$s"
+msgstr "La importación desde %1$s se detuvo tras %2$d transacción(es) nueva(s), %3$d actualizada(s) y %4$d omitida(s). %5$s"
+
+#: src/API/ConnectedSitesController.php:604
+msgid "This connected site is disabled and cannot be used to import transactions."
+msgstr "Este sitio conectado está deshabilitado y no se puede usar para importar transacciones."
+
+#: src/API/ConnectedSitesController.php:648
+msgid "Budget not found."
+msgstr "Presupuesto no encontrado."
 
 #: src/API/ExternalTransactionsController.php:51
 msgid "Filter by transaction date (created_at) from this date, e.g. 2026-01-01."
@@ -110,6 +145,30 @@ msgstr "Filtra por fecha de transacción (created_at) desde esta fecha, p. ej. 2
 #: src/API/ExternalTransactionsController.php:60
 msgid "Filter by transaction date (created_at) up to this date, e.g. 2026-12-31."
 msgstr "Filtra por fecha de transacción (created_at) hasta esta fecha, p. ej. 2026-12-31."
+
+#. translators: 1: paused plugin names, e.g. "Fair Events", 2: names of the plugins whose outdated copy loaded first, e.g. "Fair Timetable".
+#: src/Core/SharedLibraryMessages.php:33
+#, php-format
+msgid "%1$s is paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
+msgid_plural "%1$s are paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
+msgstr[0] "%1$s está pausado en esta página porque %2$s cargó una copia desactualizada de la biblioteca compartida Fair Event Plugins primero. Actualiza %2$s y luego recarga esta página."
+msgstr[1] "%1$s están pausados en esta página porque %2$s cargó una copia desactualizada de la biblioteca compartida Fair Event Plugins primero. Actualiza %2$s y luego recarga esta página."
+
+#. translators: %1$s: paused plugin names, e.g. "Fair Events".
+#: src/Core/SharedLibraryMessages.php:41
+#, php-format
+msgid "%1$s is paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
+msgid_plural "%1$s are paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
+msgstr[0] "%1$s está pausado en esta página porque otro plugin cargó una copia desactualizada de la biblioteca compartida Fair Event Plugins primero. Actualiza todos los plugins Fair y luego recarga esta página."
+msgstr[1] "%1$s están pausados en esta página porque otro plugin cargó una copia desactualizada de la biblioteca compartida Fair Event Plugins primero. Actualiza todos los plugins Fair y luego recarga esta página."
+
+#. translators: %1$s: plugin name, e.g. "Fair Timetable".
+#: src/Core/SharedLibraryMessages.php:49
+#, php-format
+msgid "%1$s includes an outdated copy of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
+msgid_plural "%1$s include outdated copies of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
+msgstr[0] "%1$s incluye una copia desactualizada de la biblioteca compartida Fair Event Plugins. Actualiza %1$s para mantener todos los plugins Fair funcionando correctamente."
+msgstr[1] "%1$s incluyen copias desactualizadas de la biblioteca compartida Fair Event Plugins. Actualiza %1$s para mantener todos los plugins Fair funcionando correctamente."
 
 #: src/Admin/api-tokens/ApiTokensApp.js:31
 msgid "Read transactions"
@@ -122,6 +181,16 @@ msgstr "No se pudieron cargar los tokens de API."
 #: src/Admin/api-tokens/ApiTokensApp.js:107
 msgid "API token created."
 msgstr "Token de API creado."
+
+#. translators: %s: API token label
+#: src/Admin/api-tokens/ApiTokensApp.js:137
+#, js-format
+msgid "API token “%s” revoked."
+msgstr "Token de API «%s» revocado."
+
+#: src/Admin/api-tokens/ApiTokensApp.js:146
+msgid "The API token could not be revoked. Try again."
+msgstr "No se pudo revocar el token de API. Inténtalo de nuevo."
 
 #: src/Admin/api-tokens/ApiTokensApp.js:181
 msgid "Generate Token"
@@ -187,6 +256,30 @@ msgstr "Revocado"
 msgid "Revoke"
 msgstr "Revocar"
 
+#. translators: %s: API token label
+#: src/Admin/api-tokens/ApiTokensApp.js:361
+#, js-format
+msgid "Revoke API token — %s"
+msgstr "Revocar token de API — %s"
+
+#: src/Admin/api-tokens/ApiTokensApp.js:367
+msgid "Revoke token"
+msgstr "Revocar token"
+
+#: src/Admin/api-tokens/ApiTokensApp.js:371
+msgid "Revoking…"
+msgstr "Revocando…"
+
+#. translators: %s: comma-separated token scopes
+#: src/Admin/api-tokens/ApiTokensApp.js:384
+#, js-format
+msgid "Any site using this token immediately loses access to: %s."
+msgstr "Cualquier sitio que use este token pierde acceso inmediatamente a: %s."
+
+#: src/Admin/api-tokens/ApiTokensApp.js:392
+msgid "The token stays listed as revoked and cannot be reactivated; generate a new token to restore access."
+msgstr "El token permanece listado como revocado y no se puede reactivar; genera un nuevo token para restaurar el acceso."
+
 #: src/Admin/api-tokens/ApiTokensApp.js:404
 msgid "Token created"
 msgstr "Token creado"
@@ -237,6 +330,14 @@ msgstr "Error"
 msgid "Unverified"
 msgstr "No verificado"
 
+#: src/Admin/connected-sites/ConnectedSitesApp.js:51
+msgid "Connection test failed."
+msgstr "La prueba de conexión falló."
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:91
+msgid "Budgets are unavailable."
+msgstr "Los presupuestos no están disponibles."
+
 #: src/Admin/connected-sites/ConnectedSitesApp.js:116
 msgid "Failed to load connected sites."
 msgstr "No se pudieron cargar los sitios conectados."
@@ -257,9 +358,57 @@ msgstr "No se pudo guardar el sitio conectado."
 msgid "no scopes"
 msgstr "sin permisos"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:51
-msgid "Connection test failed."
-msgstr "La prueba de conexión falló."
+#. translators: %s: comma-separated list of granted scopes
+#: src/Admin/connected-sites/ConnectedSitesApp.js:235
+#, js-format
+msgid "Connection succeeded. Granted scopes: %s"
+msgstr "Conexión exitosa. Permisos concedidos: %s"
+
+#. translators: 1: connected site label, 2: reason the test failed
+#: src/Admin/connected-sites/ConnectedSitesApp.js:247
+#, js-format
+msgid "Connection test failed for %1$s: %2$s"
+msgstr "La prueba de conexión de %1$s falló: %2$s"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:277
+msgid "Connected site disabled."
+msgstr "Sitio conectado deshabilitado."
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:281
+msgid "Connected site enabled."
+msgstr "Sitio conectado habilitado."
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:290
+msgid "Failed to update the connected site."
+msgstr "Error al actualizar el sitio conectado."
+
+#. translators: %s: connected site label
+#: src/Admin/connected-sites/ConnectedSitesApp.js:312
+#, js-format
+msgid "Connected site “%s” removed."
+msgstr "Sitio conectado «%s» eliminado."
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:321
+msgid "The connected site could not be removed. Try again."
+msgstr "No se pudo eliminar el sitio conectado. Inténtalo de nuevo."
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:347
+#: src/Admin/connected-sites/ConnectedSitesApp.js:490
+msgid "Enabled"
+msgstr "Habilitado"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:348
+msgid "Disabled"
+msgstr "Deshabilitado"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:358
+#: src/Admin/connected-sites/ConnectedSitesApp.js:770
+msgid "No budget"
+msgstr "Sin presupuesto"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:369
+msgid "Unlinked"
+msgstr "Sin vincular"
 
 #: src/Admin/connected-sites/ConnectedSitesApp.js:388
 #: src/Admin/connected-sites/ConnectedSitesApp.js:816
@@ -283,6 +432,11 @@ msgstr "Aún no hay sitios conectados. Añade uno para extraer datos de otro sit
 msgid "Base URL"
 msgstr "URL base"
 
+#: src/Admin/connected-sites/ConnectedSitesApp.js:478
+#: src/Admin/connected-sites/ConnectedSitesApp.js:763
+msgid "Budget"
+msgstr "Presupuesto"
+
 #: src/Admin/connected-sites/ConnectedSitesApp.js:496
 msgid "Last sync"
 msgstr "Última sincronización"
@@ -295,9 +449,41 @@ msgstr "Probar"
 msgid "Edit"
 msgstr "Editar"
 
+#: src/Admin/connected-sites/ConnectedSitesApp.js:609
+msgid "Disable"
+msgstr "Deshabilitar"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:613
+msgid "Enable"
+msgstr "Habilitar"
+
 #: src/Admin/connected-sites/ConnectedSitesApp.js:628
 msgid "Remove"
 msgstr "Eliminar"
+
+#. translators: %s: connected site label
+#: src/Admin/connected-sites/ConnectedSitesApp.js:649
+#, js-format
+msgid "Remove connected site — %s"
+msgstr "Eliminar sitio conectado — %s"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:655
+msgid "Remove site"
+msgstr "Eliminar sitio"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:659
+msgid "Removing…"
+msgstr "Eliminando…"
+
+#. translators: %s: connected site base URL
+#: src/Admin/connected-sites/ConnectedSitesApp.js:672
+#, js-format
+msgid "This site stops reading data from %s, and the token stored for it is deleted here. To add the site again you need its token."
+msgstr "Este sitio deja de leer datos de %s y el token almacenado para él se elimina aquí. Para añadir el sitio de nuevo necesitas su token."
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:680
+msgid "Transactions already imported from it are kept. The token is not revoked on the other site; revoke it there if it should stop working."
+msgstr "Las transacciones ya importadas se conservan. El token no se revoca en el otro sitio; revócalo allí si debe dejar de funcionar."
 
 #: src/Admin/connected-sites/ConnectedSitesApp.js:692
 msgid "Edit Connected Site"
@@ -327,41 +513,6 @@ msgstr "Déjalo en blanco para mantener el token existente."
 msgid "Paste the token from the other site’s API Tokens page."
 msgstr "Pega el token de la página de tokens de API del otro sitio."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:812
-msgid "Save"
-msgstr "Guardar"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:347
-#: src/Admin/connected-sites/ConnectedSitesApp.js:490
-msgid "Enabled"
-msgstr "Habilitado"
-
-#: src/API/ConnectedSitesController.php:55
-msgid "Linked Fair Finance budget id, or null to clear the association."
-msgstr "ID de presupuesto de Fair Finance vinculado, o nulo para borrar la asociación."
-
-#: src/API/ConnectedSitesController.php:648
-msgid "Budget not found."
-msgstr "Presupuesto no encontrado."
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:91
-msgid "Budgets are unavailable."
-msgstr "Los presupuestos no están disponibles."
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:358
-#: src/Admin/connected-sites/ConnectedSitesApp.js:770
-msgid "No budget"
-msgstr "Sin presupuesto"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:369
-msgid "Unlinked"
-msgstr "Sin vincular"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:478
-#: src/Admin/connected-sites/ConnectedSitesApp.js:763
-msgid "Budget"
-msgstr "Presupuesto"
-
 #: src/Admin/connected-sites/ConnectedSitesApp.js:756
 msgid "Budgets are unavailable right now; the site can still be saved without one."
 msgstr "Los presupuestos no están disponibles en este momento; el sitio aún se puede guardar sin uno."
@@ -370,157 +521,6 @@ msgstr "Los presupuestos no están disponibles en este momento; el sitio aún se
 msgid "Reconciliation proposes this budget for transactions imported from this site."
 msgstr "La reconciliación propone este presupuesto para las transacciones importadas desde este sitio."
 
-#: src/API/ConnectedSitesController.php:65
-msgid "Whether the site is available as an import source."
-msgstr "Si el sitio está disponible como fuente de importación."
-
-#: src/API/ConnectedSitesController.php:604
-msgid "This connected site is disabled and cannot be used to import transactions."
-msgstr "Este sitio conectado está deshabilitado y no se puede usar para importar transacciones."
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:277
-msgid "Connected site disabled."
-msgstr "Sitio conectado deshabilitado."
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:281
-msgid "Connected site enabled."
-msgstr "Sitio conectado habilitado."
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:290
-msgid "Failed to update the connected site."
-msgstr "Error al actualizar el sitio conectado."
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:348
-msgid "Disabled"
-msgstr "Deshabilitado"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:609
-msgid "Disable"
-msgstr "Deshabilitar"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:613
-msgid "Enable"
-msgstr "Habilitar"
-
-#: src/API/ConnectedSitesController.php:127
-msgid "External Updates run this request belongs to."
-msgstr "Ejecución de actualizaciones externas a la que pertenece esta solicitud."
-
-#: src/API/ConnectedSitesController.php:367
-msgid "Update Fair Payments Connector to record this import in the External Updates log."
-msgstr "Actualiza Fair Payments Connector para registrar esta importación en el registro de actualizaciones externas."
-
-#. translators: 1: connected site label, 2: created count, 3: updated count, 4: skipped count, 5: reason the import stopped
-#: src/API/ConnectedSitesController.php:553
-#, php-format
-msgid "The import from %1$s stopped after %2$d new, %3$d updated and %4$d skipped transaction(s). %5$s"
-msgstr "La importación desde %1$s se detuvo tras %2$d transacción(es) nueva(s), %3$d actualizada(s) y %4$d omitida(s). %5$s"
-
-#. Description of the plugin
-#: fair-payments-connector-experimental.php
-msgid "Experimental features for Fair Payments Connector: connected sites."
-msgstr "Funciones experimentales para Fair Payments Connector: sitios conectados."
-
-#. translators: %s: comma-separated list of granted scopes
-#: src/Admin/connected-sites/ConnectedSitesApp.js:235
-#, js-format
-msgid "Connection succeeded. Granted scopes: %s"
-msgstr "Conexión exitosa. Permisos concedidos: %s"
-
-#. translators: 1: connected site label, 2: reason the test failed
-#: src/Admin/connected-sites/ConnectedSitesApp.js:247
-#, js-format
-msgid "Connection test failed for %1$s: %2$s"
-msgstr "La prueba de conexión de %1$s falló: %2$s"
-
-#. translators: %s: API token label
-#: src/Admin/api-tokens/ApiTokensApp.js:137
-#, js-format
-msgid "API token “%s” revoked."
-msgstr "Token de API «%s» revocado."
-
-#: src/Admin/api-tokens/ApiTokensApp.js:146
-msgid "The API token could not be revoked. Try again."
-msgstr "No se pudo revocar el token de API. Inténtalo de nuevo."
-
-#. translators: %s: API token label
-#: src/Admin/api-tokens/ApiTokensApp.js:361
-#, js-format
-msgid "Revoke API token — %s"
-msgstr "Revocar token de API — %s"
-
-#: src/Admin/api-tokens/ApiTokensApp.js:367
-msgid "Revoke token"
-msgstr "Revocar token"
-
-#: src/Admin/api-tokens/ApiTokensApp.js:371
-msgid "Revoking…"
-msgstr "Revocando…"
-
-#. translators: %s: comma-separated token scopes
-#: src/Admin/api-tokens/ApiTokensApp.js:384
-#, js-format
-msgid "Any site using this token immediately loses access to: %s."
-msgstr "Cualquier sitio que use este token pierde acceso inmediatamente a: %s."
-
-#: src/Admin/api-tokens/ApiTokensApp.js:392
-msgid "The token stays listed as revoked and cannot be reactivated; generate a new token to restore access."
-msgstr "El token permanece listado como revocado y no se puede reactivar; genera un nuevo token para restaurar el acceso."
-
-#. translators: %s: connected site label
-#: src/Admin/connected-sites/ConnectedSitesApp.js:312
-#, js-format
-msgid "Connected site “%s” removed."
-msgstr "Sitio conectado «%s» eliminado."
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:321
-msgid "The connected site could not be removed. Try again."
-msgstr "No se pudo eliminar el sitio conectado. Inténtalo de nuevo."
-
-#. translators: %s: connected site label
-#: src/Admin/connected-sites/ConnectedSitesApp.js:649
-#, js-format
-msgid "Remove connected site — %s"
-msgstr "Eliminar sitio conectado — %s"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:655
-msgid "Remove site"
-msgstr "Eliminar sitio"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:659
-msgid "Removing…"
-msgstr "Eliminando…"
-
-#. translators: %s: connected site base URL
-#: src/Admin/connected-sites/ConnectedSitesApp.js:672
-#, js-format
-msgid "This site stops reading data from %s, and the token stored for it is deleted here. To add the site again you need its token."
-msgstr "Este sitio deja de leer datos de %s y el token almacenado para él se elimina aquí. Para añadir el sitio de nuevo necesitas su token."
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:680
-msgid "Transactions already imported from it are kept. The token is not revoked on the other site; revoke it there if it should stop working."
-msgstr "Las transacciones ya importadas se conservan. El token no se revoca en el otro sitio; revócalo allí si debe dejar de funcionar."
-
-#. translators: 1: paused plugin names, e.g. "Fair Events", 2: names of the plugins whose outdated copy loaded first, e.g. "Fair Timetable".
-#: src/Core/SharedLibraryMessages.php:33
-#, php-format
-msgid "%1$s is paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
-msgid_plural "%1$s are paused on this page because %2$s loaded an outdated copy of the Fair Event Plugins shared library first. Update %2$s, then reload this page."
-msgstr[0] "%1$s está pausado en esta página porque %2$s cargó una copia desactualizada de la biblioteca compartida Fair Event Plugins primero. Actualiza %2$s y luego recarga esta página."
-msgstr[1] "%1$s están pausados en esta página porque %2$s cargó una copia desactualizada de la biblioteca compartida Fair Event Plugins primero. Actualiza %2$s y luego recarga esta página."
-
-#. translators: %1$s: paused plugin names, e.g. "Fair Events".
-#: src/Core/SharedLibraryMessages.php:41
-#, php-format
-msgid "%1$s is paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
-msgid_plural "%1$s are paused on this page because another plugin loaded an outdated copy of the Fair Event Plugins shared library first. Update all Fair plugins, then reload this page."
-msgstr[0] "%1$s está pausado en esta página porque otro plugin cargó una copia desactualizada de la biblioteca compartida Fair Event Plugins primero. Actualiza todos los plugins Fair y luego recarga esta página."
-msgstr[1] "%1$s están pausados en esta página porque otro plugin cargó una copia desactualizada de la biblioteca compartida Fair Event Plugins primero. Actualiza todos los plugins Fair y luego recarga esta página."
-
-#. translators: %1$s: plugin name, e.g. "Fair Timetable".
-#: src/Core/SharedLibraryMessages.php:49
-#, php-format
-msgid "%1$s includes an outdated copy of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
-msgid_plural "%1$s include outdated copies of the Fair Event Plugins shared library. Update %1$s to keep all Fair plugins working correctly."
-msgstr[0] "%1$s incluye una copia desactualizada de la biblioteca compartida Fair Event Plugins. Actualiza %1$s para mantener todos los plugins Fair funcionando correctamente."
-msgstr[1] "%1$s incluyen copias desactualizadas de la biblioteca compartida Fair Event Plugins. Actualiza %1$s para mantener todos los plugins Fair funcionando correctamente."
+#: src/Admin/connected-sites/ConnectedSitesApp.js:812
+msgid "Save"
+msgstr "Guardar"

@@ -2,50 +2,50 @@
 # This file is distributed under the GPLv3 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Fair Events 2.4.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-events\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-27T07:21:23+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
+"POT-Creation-Date: 2026-12-06T08:38:00+00:00\n"
+"Project-Id-Version: Fair Events 2.5.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-events\n"
 "X-Domain: fair-events\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: fair-events.php
+#: fair-events.php:3
 #: src/Core/Plugin.php:115
 #: src/Patterns/Patterns.php:35
 msgid "Fair Events"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: fair-events.php
+#: fair-events.php:4
 msgid "https://github.com/marcin-wosinek/fair-event-plugins"
 msgstr ""
 
 #. Description of the plugin
-#: fair-events.php
+#: fair-events.php:5
 msgid "Recurring events, venues, calendar blocks, ticket configuration and signup for WordPress. Paid checkout requires Fair Payments Connector."
 msgstr ""
 
 #. Author of the plugin
-#: fair-events.php
+#: fair-events.php:9
 msgid "Marcin Wosinek"
 msgstr ""
 
 #. Author URI of the plugin
-#: fair-events.php
+#: fair-events.php:10
 msgid "https://github.com/marcin-wosinek"
 msgstr ""
 
-#: fair-events.php:203
+#: fair-events.php:205
 msgid "Fair Event: Start Date"
 msgstr ""
 
-#: fair-events.php:207
+#: fair-events.php:209
 msgid "Fair Event: End Date"
 msgstr ""
 
@@ -55,7 +55,7 @@ msgstr ""
 
 #: src/Admin/AdminPages.php:115
 #: src/Admin/AdminPages.php:132
-#: src/Admin/calendar/CalendarApp.js:340
+#: src/Admin/calendar/CalendarApp.js:348
 msgid "Events Calendar"
 msgstr ""
 
@@ -72,7 +72,7 @@ msgstr ""
 
 #: src/Admin/AdminPages.php:155
 #: src/Admin/AdminPages.php:156
-#: src/Core/Features.php:146
+#: src/Core/Features.php:150
 #: src/Admin/venues/VenuesApp.js:588
 msgid "Venues"
 msgstr ""
@@ -89,52 +89,58 @@ msgstr ""
 msgid "Payment history"
 msgstr ""
 
-#: src/Admin/AdminPages.php:189
+#: src/Admin/AdminPages.php:190
+#: src/Admin/AdminPages.php:191
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:359
+msgid "Checkout Diagnostics"
+msgstr ""
+
+#: src/Admin/AdminPages.php:200
 #: src/Admin/settings/SettingsApp.js:86
 msgid "Fair Events Settings"
 msgstr ""
 
-#: src/Admin/AdminPages.php:190
+#: src/Admin/AdminPages.php:201
 #: src/Admin/event-notifications/ConfigurationView.js:139
 #: src/blocks/other-sessions/components/EditComponent.js:83
 msgid "Settings"
 msgstr ""
 
-#: src/Admin/AdminPages.php:199
-#: src/Admin/AdminPages.php:200
-#: src/Admin/AdminPages.php:207
-#: src/Hooks/AdminBarHooks.php:59
-#: src/Admin/calendar/CalendarApp.js:367
+#: src/Admin/AdminPages.php:210
+#: src/Admin/AdminPages.php:211
+#: src/Admin/AdminPages.php:218
+#: src/Hooks/AdminBarHooks.php:60
+#: src/Admin/calendar/CalendarApp.js:375
 #: src/Admin/manage-event/ManageEventApp.js:1258
 #: src/Admin/manage-event/ManageEventApp.js:1578
 msgid "Manage Event"
 msgstr ""
 
-#: src/Admin/AdminPages.php:214
-#: src/Admin/AdminPages.php:215
-#: src/Admin/AdminPages.php:221
+#: src/Admin/AdminPages.php:225
+#: src/Admin/AdminPages.php:226
+#: src/Admin/AdminPages.php:232
 #: src/Admin/event-statistics/StatisticsPage.js:77
 msgid "Event Statistics"
 msgstr ""
 
-#: src/Admin/AdminPages.php:226
-#: src/Admin/AdminPages.php:227
-#: src/Admin/AdminPages.php:233
+#: src/Admin/AdminPages.php:237
+#: src/Admin/AdminPages.php:238
+#: src/Admin/AdminPages.php:244
 #: src/Admin/CopyEventPage.php:215
 msgid "Copy Event"
 msgstr ""
 
-#: src/Admin/AdminPages.php:294
+#: src/Admin/AdminPages.php:305
 #: src/PostTypes/Event.php:487
 #: src/Admin/all-events/AllEvents.js:390
 msgid "Copy"
 msgstr ""
 
-#: src/Admin/AdminPages.php:296
+#: src/Admin/AdminPages.php:307
 msgid "Copy this event"
 msgstr ""
 
-#: src/Admin/AdminPages.php:971
+#: src/Admin/AdminPages.php:1092
 msgid "Upcoming"
 msgstr ""
 
@@ -149,8 +155,8 @@ msgid "Security check failed. Please try again."
 msgstr ""
 
 #: src/Admin/CopyEventPage.php:51
-#: src/API/EventDatesController.php:1124
-#: src/API/EventDatesController.php:1660
+#: src/API/EventDatesController.php:1140
+#: src/API/EventDatesController.php:1676
 msgid "Event title is required."
 msgstr ""
 
@@ -280,7 +286,7 @@ msgstr ""
 #: src/Admin/components/InlineVenueCreator.js:95
 #: src/Admin/manage-event/CashOperationForm.js:401
 #: src/Admin/manage-event/EditInstancesModal.js:83
-#: src/Admin/manage-event/EventSignups.js:1738
+#: src/Admin/manage-event/EventSignups.js:1856
 #: src/Admin/manage-event/ManageEventApp.js:1765
 #: src/Admin/manage-event/SeriesModal.js:535
 #: src/Admin/manage-event/SignupEditModal.js:366
@@ -312,8 +318,8 @@ msgstr ""
 #: src/API/CampaignFactsController.php:53
 #: src/API/CampaignFactsController.php:73
 #: src/API/CampaignFactsController.php:96
-#: src/API/EventDatesController.php:170
-#: src/API/EventDatesController.php:194
+#: src/API/EventDatesController.php:173
+#: src/API/EventDatesController.php:197
 #: src/API/EventScheduleController.php:48
 #: src/API/EventScheduleController.php:60
 #: src/API/TicketsController.php:57
@@ -323,6 +329,7 @@ msgid "Event date ID."
 msgstr ""
 
 #: src/API/CampaignFactsController.php:116
+#: src/API/CheckoutDiagnosticsController.php:121
 #: src/API/EventFinanceSummaryController.php:74
 #: src/API/EventScheduleController.php:92
 #: src/API/EventStatisticsController.php:118
@@ -348,387 +355,407 @@ msgstr ""
 msgid "Category name is required."
 msgstr ""
 
-#: src/API/EventDatesController.php:64
+#: src/API/CheckoutDiagnosticsController.php:124
+msgid "You do not have permission to view checkout diagnostics."
+msgstr ""
+
+#: src/API/CheckoutDiagnosticsController.php:224
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:64
+msgid "The start date must be on or before the end date."
+msgstr ""
+
+#: src/API/EventDatesController.php:67
 msgid "Post ID that should have event data."
 msgstr ""
 
-#: src/API/EventDatesController.php:105
-#: src/API/EventDatesController.php:122
-#: src/API/EventDatesController.php:268
-#: src/API/EventDatesController.php:279
-#: src/API/EventDatesController.php:313
-#: src/API/EventDatesController.php:324
-#: src/API/EventDatesController.php:348
+#: src/API/EventDatesController.php:108
+#: src/API/EventDatesController.php:125
+#: src/API/EventDatesController.php:271
+#: src/API/EventDatesController.php:282
+#: src/API/EventDatesController.php:332
+#: src/API/EventDatesController.php:2461
 msgid "Unique identifier for the event date."
 msgstr ""
 
-#: src/API/EventDatesController.php:141
+#: src/API/EventDatesController.php:144
 msgid "Event date ID to link to."
 msgstr ""
 
-#: src/API/EventDatesController.php:145
+#: src/API/EventDatesController.php:148
 msgid "Post type for the new post."
 msgstr ""
 
-#: src/API/EventDatesController.php:150
+#: src/API/EventDatesController.php:153
 msgid "Status for the new post."
 msgstr ""
 
-#: src/API/EventDatesController.php:174
+#: src/API/EventDatesController.php:177
 msgid "Post ID to link."
 msgstr ""
 
-#: src/API/EventDatesController.php:198
+#: src/API/EventDatesController.php:201
 msgid "Post ID to unlink."
 msgstr ""
 
-#: src/API/EventDatesController.php:218
+#: src/API/EventDatesController.php:221
 msgid "Master event date ID."
 msgstr ""
 
-#: src/API/EventDatesController.php:222
+#: src/API/EventDatesController.php:225
 msgid "Date to toggle (Y-m-d format)."
 msgstr ""
 
-#: src/API/EventDatesController.php:243
+#: src/API/EventDatesController.php:246
 msgid "Event date ID. A date of a series applies to the whole series."
 msgstr ""
 
-#: src/API/EventDatesController.php:247
+#: src/API/EventDatesController.php:250
 msgid "Publication status to set (publish, draft)."
 msgstr ""
 
-#: src/API/EventDatesController.php:283
+#: src/API/EventDatesController.php:286
 msgid "Fair Finance budget ID to link, or null to clear."
 msgstr ""
 
-#: src/API/EventDatesController.php:328
+#: src/API/EventDatesController.php:309
 msgid "Message HTML added to booking confirmation emails. An empty string clears it."
 msgstr ""
 
-#: src/API/EventDatesController.php:367
+#: src/API/EventDatesController.php:318
+msgid "Message HTML emailed to confirmed attendees after the event ends. An empty string clears it."
+msgstr ""
+
+#: src/API/EventDatesController.php:351
 msgid "Comma-separated list of event date IDs."
 msgstr ""
 
-#: src/API/EventDatesController.php:388
+#: src/API/EventDatesController.php:372
 msgid "Current page of the collection."
 msgstr ""
 
-#: src/API/EventDatesController.php:394
+#: src/API/EventDatesController.php:378
 msgid "Maximum number of items per page."
 msgstr ""
 
-#: src/API/EventDatesController.php:401
+#: src/API/EventDatesController.php:385
 msgid "Sort collection by field."
 msgstr ""
 
-#: src/API/EventDatesController.php:407
+#: src/API/EventDatesController.php:391
 msgid "Order sort attribute ascending or descending."
 msgstr ""
 
-#: src/API/EventDatesController.php:413
+#: src/API/EventDatesController.php:397
 msgid "Limit results to those matching a string."
 msgstr ""
 
-#: src/API/EventDatesController.php:418
+#: src/API/EventDatesController.php:402
 msgid "Filter by link type."
 msgstr ""
 
-#: src/API/EventDatesController.php:423
+#: src/API/EventDatesController.php:407
 msgid "Filter by occurrence type."
 msgstr ""
 
-#: src/API/EventDatesController.php:428
+#: src/API/EventDatesController.php:412
 msgid "Filter by venue ID, or \"none\" for events with no venue."
 msgstr ""
 
-#: src/API/EventDatesController.php:452
+#: src/API/EventDatesController.php:436
 msgid "venue_id must be \"none\" or a numeric venue ID."
 msgstr ""
 
-#: src/API/EventDatesController.php:465
+#: src/API/EventDatesController.php:449
 msgid "Event title."
 msgstr ""
 
-#: src/API/EventDatesController.php:471
+#: src/API/EventDatesController.php:455
 msgid "Site-local start date (Y-m-d)."
 msgstr ""
 
-#: src/API/EventDatesController.php:476
+#: src/API/EventDatesController.php:460
 msgid "Site-local inclusive end date (Y-m-d). Defaults to the start date on create."
 msgstr ""
 
-#: src/API/EventDatesController.php:481
+#: src/API/EventDatesController.php:465
 msgid "Site-local start time (H:i or H:i:s), or null when not specified."
 msgstr ""
 
-#: src/API/EventDatesController.php:486
+#: src/API/EventDatesController.php:470
 msgid "Site-local end time (H:i or H:i:s), or null when not specified."
 msgstr ""
 
-#: src/API/EventDatesController.php:491
+#: src/API/EventDatesController.php:475
 msgid "Whether this is an all-day event."
 msgstr ""
 
-#: src/API/EventDatesController.php:496
+#: src/API/EventDatesController.php:480
 msgid "Venue ID."
 msgstr ""
 
-#: src/API/EventDatesController.php:501
+#: src/API/EventDatesController.php:485
 msgid "Free-text address, used as a fallback when no venue is selected."
 msgstr ""
 
-#: src/API/EventDatesController.php:507
+#: src/API/EventDatesController.php:491
 msgid "Link type (post, external, none)."
 msgstr ""
 
-#: src/API/EventDatesController.php:514
+#: src/API/EventDatesController.php:498
 msgid "External URL for the event."
 msgstr ""
 
-#: src/API/EventDatesController.php:520
+#: src/API/EventDatesController.php:504
 msgid "Attendance mode (in_person, online, hybrid)."
 msgstr ""
 
-#: src/API/EventDatesController.php:527
+#: src/API/EventDatesController.php:511
 msgid "Public joining URL for online/hybrid events. Falls back to the event page URL when empty."
 msgstr ""
 
-#: src/API/EventDatesController.php:534
+#: src/API/EventDatesController.php:518
 msgid "Recurrence rule in RRULE format."
 msgstr ""
 
-#: src/API/EventDatesController.php:540
+#: src/API/EventDatesController.php:524
 msgid "Recurrence shape: none (single date), rule (RRULE-based), or manual (hand-picked dates)."
 msgstr ""
 
-#: src/API/EventDatesController.php:546
+#: src/API/EventDatesController.php:530
 msgid "Hand-picked occurrence dates (Y-m-d) for a manual-mode series. The earliest date becomes the master."
 msgstr ""
 
-#: src/API/EventDatesController.php:556
+#: src/API/EventDatesController.php:540
 msgid "Category term IDs."
 msgstr ""
 
-#: src/API/EventDatesController.php:578
+#: src/API/EventDatesController.php:594
 msgid "Linked post ID."
 msgstr ""
 
-#: src/API/EventDatesController.php:585
+#: src/API/EventDatesController.php:601
 msgid "Timing groups of a date of a series to reset to the series values: \"dates\" (start and end date) and \"times\" (start time, end time and all-day)."
 msgstr ""
 
-#: src/API/EventDatesController.php:596
+#: src/API/EventDatesController.php:612
 msgid "Complete list of dates (Y-m-d) in the regular schedule to keep cancelled. An empty list restores every date."
 msgstr ""
 
-#: src/API/EventDatesController.php:623
+#: src/API/EventDatesController.php:639
 msgid "excluded_dates must be an array of Y-m-d dates."
 msgstr ""
 
-#: src/API/EventDatesController.php:635
+#: src/API/EventDatesController.php:651
 msgid "Each excluded date must be a valid calendar date in Y-m-d format."
 msgstr ""
 
-#: src/API/EventDatesController.php:660
+#: src/API/EventDatesController.php:676
 msgid "Excluded dates cannot be combined with hand-picked dates."
 msgstr ""
 
-#: src/API/EventDatesController.php:668
+#: src/API/EventDatesController.php:684
 msgid "Excluded dates can only be set on the series, not on one of its dates."
 msgstr ""
 
-#: src/API/EventDatesController.php:683
+#: src/API/EventDatesController.php:699
 msgid "Excluded dates need a regular schedule."
 msgstr ""
 
-#: src/API/EventDatesController.php:694
+#: src/API/EventDatesController.php:710
 msgid "The original event date cannot be excluded from the series."
 msgstr ""
 
 #. translators: %s: date in Y-m-d format.
-#: src/API/EventDatesController.php:703
+#: src/API/EventDatesController.php:719
 #, php-format
 msgid "%s is not part of this schedule."
 msgstr ""
 
-#: src/API/EventDatesController.php:730
+#: src/API/EventDatesController.php:746
 msgid "manual_dates must be an array of Y-m-d dates."
 msgstr ""
 
 #. translators: %d: maximum allowed occurrence count.
-#: src/API/EventDatesController.php:740
+#: src/API/EventDatesController.php:756
 #, php-format
 msgid "A series can have at most %d dates."
 msgstr ""
 
-#: src/API/EventDatesController.php:752
+#: src/API/EventDatesController.php:768
 msgid "Each manual date must be in Y-m-d format."
 msgstr ""
 
-#: src/API/EventDatesController.php:761
+#: src/API/EventDatesController.php:777
 msgid "Each manual date must be a valid calendar date."
 msgstr ""
 
-#: src/API/EventDatesController.php:769
+#: src/API/EventDatesController.php:785
 msgid "Manual dates must not contain duplicates — only one occurrence per day is supported."
 msgstr ""
 
-#: src/API/EventDatesController.php:796
+#: src/API/EventDatesController.php:812
 msgid "The joining link must be a valid URL."
 msgstr ""
 
 #. translators: %s: comma-separated list of request field names.
-#: src/API/EventDatesController.php:853
+#: src/API/EventDatesController.php:869
 #, php-format
 msgid "These fields are no longer supported: %s. Send start_date, end_date, start_time and end_time instead."
 msgstr ""
 
-#: src/API/EventDatesController.php:901
+#: src/API/EventDatesController.php:917
 msgid "Dates must be valid calendar dates in YYYY-MM-DD format."
 msgstr ""
 
-#: src/API/EventDatesController.php:902
+#: src/API/EventDatesController.php:918
 msgid "Times must be valid 24-hour times in HH:MM or HH:MM:SS format."
 msgstr ""
 
-#: src/API/EventDatesController.php:903
+#: src/API/EventDatesController.php:919
 msgid "A start date is required when an end date or a time is set."
 msgstr ""
 
-#: src/API/EventDatesController.php:904
+#: src/API/EventDatesController.php:920
 msgid "All-day events cannot have a start or end time."
 msgstr ""
 
-#: src/API/EventDatesController.php:905
+#: src/API/EventDatesController.php:921
 msgid "The end date cannot be before the start date."
 msgstr ""
 
-#: src/API/EventDatesController.php:906
+#: src/API/EventDatesController.php:922
 msgid "The end time cannot be before the start time."
 msgstr ""
 
-#: src/API/EventDatesController.php:944
+#: src/API/EventDatesController.php:960
 msgid "Only a date of a series can inherit its timing from the series."
 msgstr ""
 
-#: src/API/EventDatesController.php:967
+#: src/API/EventDatesController.php:983
 msgid "A timing group cannot be changed and reset to the series in the same request."
 msgstr ""
 
-#: src/API/EventDatesController.php:981
+#: src/API/EventDatesController.php:997
 msgid "The series of this date could not be found."
 msgstr ""
 
-#: src/API/EventDatesController.php:1067
+#: src/API/EventDatesController.php:1083
 msgid "Some dates of this series have their own timing that cannot be combined with this change. Change those dates, or reset their timing to the series, first."
 msgstr ""
 
-#: src/API/EventDatesController.php:1137
+#: src/API/EventDatesController.php:1153
 msgid "A start date is required."
 msgstr ""
 
-#: src/API/EventDatesController.php:1174
+#: src/API/EventDatesController.php:1190
 msgid "Failed to create event date."
 msgstr ""
 
-#: src/API/EventDatesController.php:1296
-#: src/API/EventDatesController.php:2043
+#: src/API/EventDatesController.php:1312
+#: src/API/EventDatesController.php:2059
 msgid "Post not found."
 msgstr ""
 
-#: src/API/EventDatesController.php:1304
-#: src/API/EventDatesController.php:1963
+#: src/API/EventDatesController.php:1320
+#: src/API/EventDatesController.php:1979
 msgid "The specified post type is not enabled."
 msgstr ""
 
-#: src/API/EventDatesController.php:1312
+#: src/API/EventDatesController.php:1328
 msgid "You do not have permission to edit this post."
 msgstr ""
 
-#: src/API/EventDatesController.php:1333
+#: src/API/EventDatesController.php:1349
 msgid "Failed to create event data."
 msgstr ""
 
-#: src/API/EventDatesController.php:1509
-#: src/API/EventDatesController.php:1540
-#: src/API/EventDatesController.php:1613
-#: src/API/EventDatesController.php:1913
-#: src/API/EventDatesController.php:1953
-#: src/API/EventDatesController.php:2034
-#: src/API/EventDatesController.php:2074
-#: src/API/EventDatesController.php:2172
-#: src/API/EventDatesController.php:2260
-#: src/API/EventDatesController.php:2290
-#: src/API/EventDatesController.php:2327
-#: src/API/EventDatesController.php:2441
+#: src/API/EventDatesController.php:1525
+#: src/API/EventDatesController.php:1556
+#: src/API/EventDatesController.php:1629
+#: src/API/EventDatesController.php:1929
+#: src/API/EventDatesController.php:1969
+#: src/API/EventDatesController.php:2050
+#: src/API/EventDatesController.php:2090
+#: src/API/EventDatesController.php:2188
+#: src/API/EventDatesController.php:2276
+#: src/API/EventDatesController.php:2306
+#: src/API/EventDatesController.php:2343
+#: src/API/EventDatesController.php:2580
 #: src/API/EventFinanceSummaryController.php:91
 #: src/API/EventScheduleController.php:120
 #: src/API/EventScheduleController.php:140
 #: src/API/EventStatisticsController.php:136
-#: src/API/GetTicketsController.php:569
-#: src/API/GetTicketsController.php:578
-#: src/API/GetTicketsController.php:1665
-#: src/API/GetTicketsController.php:1674
+#: src/API/GetTicketsController.php:574
+#: src/API/GetTicketsController.php:583
+#: src/API/GetTicketsController.php:1670
+#: src/API/GetTicketsController.php:1679
 #: src/API/TicketsController.php:121
 #: src/API/TicketsController.php:142
 #: src/API/TicketsController.php:296
-#: src/Services/CampaignFacts.php:231
-#: src/Services/CompleteCampaignFacts.php:86
+#: src/Services/CampaignFacts.php:255
+#: src/Services/CompleteCampaignFacts.php:88
 msgid "Event date not found."
 msgstr ""
 
-#: src/API/EventDatesController.php:1745
+#: src/API/EventDatesController.php:1761
 msgid "Failed to update event date."
 msgstr ""
 
-#: src/API/EventDatesController.php:1816
+#: src/API/EventDatesController.php:1832
 msgid "Failed to save the series dates."
 msgstr ""
 
-#: src/API/EventDatesController.php:1923
+#: src/API/EventDatesController.php:1939
 msgid "Failed to delete event date."
 msgstr ""
 
-#: src/API/EventDatesController.php:1980
+#: src/API/EventDatesController.php:1996
 #: src/Admin/event-meta-box/LinkOptions.js:53
 msgid "Untitled Event"
 msgstr ""
 
-#: src/API/EventDatesController.php:2180
+#: src/API/EventDatesController.php:2196
 msgid "Dates can only be cancelled on master events."
 msgstr ""
 
-#: src/API/EventDatesController.php:2189
+#: src/API/EventDatesController.php:2205
 msgid "Cannot cancel the master event date."
 msgstr ""
 
-#: src/API/EventDatesController.php:2206
+#: src/API/EventDatesController.php:2222
 msgid "Invalid date."
 msgstr ""
 
-#: src/API/EventDatesController.php:2298
-#: src/API/EventDatesController.php:2335
+#: src/API/EventDatesController.php:2314
+#: src/API/EventDatesController.php:2351
 msgid "The Fair Finance plugin is required to manage a budget link."
 msgstr ""
 
-#: src/API/EventDatesController.php:2345
+#: src/API/EventDatesController.php:2361
 msgid "Budget not found."
 msgstr ""
 
-#: src/API/EventDatesController.php:2354
+#: src/API/EventDatesController.php:2370
 msgid "This event has no linked page, so it cannot store a budget."
 msgstr ""
 
-#: src/API/EventDatesController.php:2402
+#: src/API/EventDatesController.php:2418
 msgid "This date is part of a series. Edit the message on the series."
 msgstr ""
 
-#: src/API/EventDatesController.php:2410
+#: src/API/EventDatesController.php:2426
 msgid "The message could not be saved."
 msgstr ""
 
-#: src/API/EventDatesController.php:2872
+#: src/API/EventDatesController.php:2526
+msgid "This date is part of a series. Edit the thank-you message on the series."
+msgstr ""
+
+#: src/API/EventDatesController.php:2534
+msgid "The thank-you message could not be saved."
+msgstr ""
+
+#: src/API/EventDatesController.php:3011
 msgid "You do not have permission to manage this event's booking message."
 msgstr ""
 
@@ -858,7 +885,7 @@ msgid "Choose an event feed before turning on the weekly email."
 msgstr ""
 
 #: src/API/EventNotificationsController.php:1103
-#: src/Notifications/BulkEmailDispatcher.php:260
+#: src/Notifications/BulkEmailDispatcher.php:194
 #: src/Notifications/SummaryBuilder.php:43
 #: src/Services/WeeklyEventsProvider.php:220
 msgid "The selected event feed does not exist or is disabled."
@@ -977,182 +1004,193 @@ msgstr ""
 msgid "%s day of the event"
 msgstr ""
 
-#: src/API/GetTicketsController.php:506
+#: src/API/GetTicketsController.php:508
 msgid "Thank you!"
 msgstr ""
 
-#: src/API/GetTicketsController.php:545
+#: src/API/GetTicketsController.php:550
 msgid "Too many requests. Please try again later."
 msgstr ""
 
-#: src/API/GetTicketsController.php:639
-#: src/API/GetTicketsController.php:2219
+#: src/API/GetTicketsController.php:644
+#: src/API/GetTicketsController.php:2240
 msgid "Invalid ticket type."
 msgstr ""
 
-#: src/API/GetTicketsController.php:646
+#: src/API/GetTicketsController.php:651
 msgid "This ticket type is no longer available."
 msgstr ""
 
-#: src/API/GetTicketsController.php:684
-#: src/API/GetTicketsController.php:2262
+#: src/API/GetTicketsController.php:689
+#: src/API/GetTicketsController.php:2283
 msgid "This ticket type is not currently on sale."
 msgstr ""
 
 #. translators: %s: event name
 #. translators: %s: occurrence date/time label
-#: src/API/GetTicketsController.php:729
-#: src/API/GetTicketsController.php:2277
+#: src/API/GetTicketsController.php:734
+#: src/API/GetTicketsController.php:2298
 #, php-format
 msgid "Ticket for %s"
 msgstr ""
 
 #. translators: %d: event date ID
-#: src/API/GetTicketsController.php:734
+#: src/API/GetTicketsController.php:739
 #, php-format
 msgid "Ticket for event #%d"
 msgstr ""
 
-#: src/API/GetTicketsController.php:768
-#: src/API/GetTicketsController.php:2292
-#: src/API/GetTicketsController.php:3824
+#: src/API/GetTicketsController.php:773
+#: src/API/GetTicketsController.php:2313
+#: src/API/GetTicketsController.php:3880
 msgid "Paid tickets are not available because online payments are not configured."
 msgstr ""
 
-#: src/API/GetTicketsController.php:973
+#: src/API/GetTicketsController.php:978
 msgid "Registering another person is not available from a personal link or while signed in."
 msgstr ""
 
-#: src/API/GetTicketsController.php:1045
+#: src/API/GetTicketsController.php:1050
 msgid "Failed to save signup. Please try again."
 msgstr ""
 
-#: src/API/GetTicketsController.php:1077
+#: src/API/GetTicketsController.php:1082
 msgid "This purchase was already submitted with different details. Reload the page and try again."
 msgstr ""
 
-#: src/API/GetTicketsController.php:1202
-#: src/blocks/event-signup/frontend.js:3040
+#: src/API/GetTicketsController.php:1207
+#: src/blocks/event-signup/frontend.js:3047
 msgid "You have successfully registered! A confirmation email is on its way."
 msgstr ""
 
-#: src/API/GetTicketsController.php:1310
+#: src/API/GetTicketsController.php:1315
 msgid "Your payment is being processed. You will receive a confirmation email once it is complete."
 msgstr ""
 
-#: src/API/GetTicketsController.php:1445
+#: src/API/GetTicketsController.php:1450
 msgid "Your purchase could not be recorded right now. Please try again in a moment."
 msgstr ""
 
-#: src/API/GetTicketsController.php:1462
+#: src/API/GetTicketsController.php:1467
 msgid "This purchase has ended and can no longer be paid. Submit the form again to start a new one."
 msgstr ""
 
-#: src/API/GetTicketsController.php:1475
+#: src/API/GetTicketsController.php:1480
 msgid "This purchase is still being processed. Please wait a moment and try again."
 msgstr ""
 
-#: src/API/GetTicketsController.php:1502
+#: src/API/GetTicketsController.php:1507
 msgid "Send activities either for each ticket or for a single ticket, not both."
 msgstr ""
 
-#: src/API/GetTicketsController.php:1509
-#: src/API/GetTicketsController.php:1520
+#: src/API/GetTicketsController.php:1514
+#: src/API/GetTicketsController.php:1525
 msgid "Choose the activities for each ticket."
 msgstr ""
 
-#: src/API/GetTicketsController.php:1558
+#: src/API/GetTicketsController.php:1563
 #: src/Services/ActivitySelection.php:166
 msgid "One of the selected activities is not available for this event."
 msgstr ""
 
 #. translators: %s: activity name
-#: src/API/GetTicketsController.php:1612
+#: src/API/GetTicketsController.php:1617
 #: src/Services/ActivitySelection.php:178
 #, php-format
 msgid "\"%s\" is not currently on sale. Reload the page and choose again."
 msgstr ""
 
-#: src/API/GetTicketsController.php:2093
+#. translators: %s: question key
+#: src/API/GetTicketsController.php:2061
+#, php-format
+msgid "The question key %s is answered more than once. Please let the organizer know."
+msgstr ""
+
+#: src/API/GetTicketsController.php:2114
+#: src/Admin/shared-signup-blocks/index.js:42
 msgid "Event Signup"
 msgstr ""
 
-#: src/API/GetTicketsController.php:2207
+#: src/API/GetTicketsController.php:2228
 msgid "Please select at least one occurrence."
 msgstr ""
 
-#: src/API/GetTicketsController.php:2230
+#: src/API/GetTicketsController.php:2251
 msgid "One of the selected occurrences is not valid for this ticket."
 msgstr ""
 
 #. translators: %d: minimum number of occurrences required
-#: src/API/GetTicketsController.php:2243
-#: src/blocks/event-signup/frontend.js:2809
-#, php-format,js-format
+#: src/API/GetTicketsController.php:2264
+#: src/blocks/event-signup/frontend.js:2816
+#, js-format,php-format
 msgid "Please select at least %d occurrence."
 msgid_plural "Please select at least %d occurrences."
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: event name
-#: src/API/GetTicketsController.php:2320
+#: src/API/GetTicketsController.php:2341
 #, php-format
 msgid "Tickets for %s"
 msgstr ""
 
 #. translators: %d: event date ID
-#: src/API/GetTicketsController.php:2325
+#: src/API/GetTicketsController.php:2346
 #, php-format
 msgid "Tickets for event #%d"
 msgstr ""
 
-#: src/API/GetTicketsController.php:3054
-#: src/API/GetTicketsController.php:3144
-#: src/API/GetTicketsController.php:3469
+#: src/API/GetTicketsController.php:3101
+#: src/API/GetTicketsController.php:3200
+#: src/API/GetTicketsController.php:3525
 msgid "Signup not found."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3062
+#: src/API/GetTicketsController.php:3110
+msgid "A ticket of this registration has a refund in progress. Wait for its outcome before deleting the registration."
+msgstr ""
+
+#: src/API/GetTicketsController.php:3118
 msgid "Failed to delete signup."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3091
+#: src/API/GetTicketsController.php:3147
 msgid "Change the name separately from the date or ticket type."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3100
+#: src/API/GetTicketsController.php:3156
 msgid "Enter a name."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3110
-#: src/API/GetTicketsController.php:3251
+#: src/API/GetTicketsController.php:3166
+#: src/API/GetTicketsController.php:3307
 #: src/Admin/manage-event/SignupEditModal.js:220
 msgid "Failed to update signup."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3163
+#: src/API/GetTicketsController.php:3219
 msgid "Choose either a new date or a new ticket type."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3174
+#: src/API/GetTicketsController.php:3230
 msgid "Enter a reason for going over capacity."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3202
+#: src/API/GetTicketsController.php:3258
 msgid "The chosen date is not another active date of this series."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3203
+#: src/API/GetTicketsController.php:3259
 msgid "The chosen ticket type is not available for this signup."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3244
-#: src/API/GetTicketsController.php:3527
+#: src/API/GetTicketsController.php:3300
+#: src/API/GetTicketsController.php:3583
 msgid "Only confirmed signups can be moved or given another ticket type."
 msgstr ""
 
 #. translators: 1: event date, ticket type or activity name, 2: places taken after the change, 3: capacity
-#: src/API/GetTicketsController.php:3297
+#: src/API/GetTicketsController.php:3353
 #, php-format
 #: ../fair-events-shared/src/TicketEditModal.js:101
 msgid "%1$s would have %2$d of %3$d place taken."
@@ -1160,63 +1198,63 @@ msgid_plural "%1$s would have %2$d of %3$d places taken."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/API/GetTicketsController.php:3514
+#: src/API/GetTicketsController.php:3570
 msgid "Tickets in this purchase have been given their own types. Edit each ticket instead."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3546
+#: src/API/GetTicketsController.php:3602
 msgid "A whole-series ticket covers every date and cannot be moved."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3565
+#: src/API/GetTicketsController.php:3621
 msgid "This event has no other dates to move the signup to."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3596
+#: src/API/GetTicketsController.php:3652
 msgid "This signup has no ticket type to change."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3630
-#: src/API/GetTicketsController.php:3723
-#: src/API/GetTicketsController.php:3755
-#: src/API/GetTicketsController.php:4019
+#: src/API/GetTicketsController.php:3686
+#: src/API/GetTicketsController.php:3779
+#: src/API/GetTicketsController.php:3811
+#: src/API/GetTicketsController.php:4075
 msgid "Transaction not found."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3764
-#: src/API/GetTicketsController.php:3858
+#: src/API/GetTicketsController.php:3820
+#: src/API/GetTicketsController.php:3914
 msgid "This payment cannot be retried."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3773
+#: src/API/GetTicketsController.php:3829
 msgid "This payment is not retriable from this endpoint."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3793
-#: src/API/GetTicketsController.php:3985
-#: src/API/GetTicketsController.php:3996
+#: src/API/GetTicketsController.php:3849
+#: src/API/GetTicketsController.php:4041
+#: src/API/GetTicketsController.php:4052
 msgid "This payment is missing context needed to retry."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3816
+#: src/API/GetTicketsController.php:3872
 msgid "This payment session has expired. Please start over."
 msgstr ""
 
-#: src/API/GetTicketsController.php:3868
+#: src/API/GetTicketsController.php:3924
 msgid "Original line items could not be loaded."
 msgstr ""
 
-#: src/API/GetTicketsController.php:4028
+#: src/API/GetTicketsController.php:4084
 msgid "This payment is not manageable from this endpoint."
 msgstr ""
 
-#: src/API/GetTicketsController.php:4037
-#: src/API/GetTicketsController.php:4071
-#: src/API/GetTicketsController.php:4080
+#: src/API/GetTicketsController.php:4093
+#: src/API/GetTicketsController.php:4127
+#: src/API/GetTicketsController.php:4136
 msgid "This payment could not be cancelled safely. Please try again."
 msgstr ""
 
-#: src/API/GetTicketsController.php:4049
+#: src/API/GetTicketsController.php:4105
 msgid "We could not verify the payment status. Please try again."
 msgstr ""
 
@@ -1301,7 +1339,7 @@ msgid "Enter a chat or channel to send the test message to."
 msgstr ""
 
 #: src/API/SaleAlertsController.php:188
-#: src/Notifications/SaleAlertSettings.php:198
+#: src/Notifications/SaleAlertSettings.php:218
 #: src/Admin/settings/SaleAlertCard.js:84
 msgid "Enter one chat ID (a number such as -1001234567890) or a public @channelname."
 msgstr ""
@@ -1338,13 +1376,13 @@ msgid "Your user account has no valid email address to send the test to."
 msgstr ""
 
 #: src/API/SalesSummaryController.php:297
-#: src/Notifications/SalesSummaryDispatcher.php:380
+#: src/Notifications/SalesSummaryDispatcher.php:394
 msgid "Sales summary: all organizers"
 msgstr ""
 
 #. translators: %s: organizer name
 #: src/API/SalesSummaryController.php:299
-#: src/Notifications/SalesSummaryDispatcher.php:384
+#: src/Notifications/SalesSummaryDispatcher.php:398
 #, php-format
 msgid "Sales summary: %s"
 msgstr ""
@@ -1355,6 +1393,18 @@ msgstr ""
 
 #: src/API/SalesSummaryController.php:344
 msgid "This sales summary is paused while organizer management is off. Its settings are kept."
+msgstr ""
+
+#: src/API/SharedSignupBlocksController.php:60
+msgid "Serialized block markup; an empty string removes every shared block."
+msgstr ""
+
+#: src/API/SharedSignupBlocksController.php:141
+msgid "Sorry, you are not allowed to manage shared signup blocks."
+msgstr ""
+
+#: src/API/TicketRefundsController.php:100
+msgid "You do not have permission to refund tickets."
 msgstr ""
 
 #: src/API/TicketsController.php:305
@@ -1567,7 +1617,7 @@ msgstr ""
 #. translators: 1: start date, 2: end date
 #: src/blocks/event-prices/render.php:117
 #: src/Admin/components/eventTiming.js:86
-#, php-format,js-format
+#, js-format,php-format
 msgid "%1$s – %2$s"
 msgstr ""
 
@@ -1615,12 +1665,12 @@ msgid "4 hours"
 msgstr ""
 
 #: src/blocks/event-proposal/render.php:58
-#: src/blocks/event-signup/render.php:765
+#: src/blocks/event-signup/render.php:777
 msgid "Your Name"
 msgstr ""
 
 #: src/blocks/event-proposal/render.php:73
-#: src/blocks/event-signup/render.php:798
+#: src/blocks/event-signup/render.php:810
 msgid "Your Email"
 msgstr ""
 
@@ -1676,7 +1726,7 @@ msgstr ""
 
 #: src/blocks/event-signup/render.php:510
 #: src/blocks/event-signup/frontend.js:1002
-#: src/blocks/event-signup/frontend.js:1831
+#: src/blocks/event-signup/frontend.js:1838
 msgid "Back to the signup form"
 msgstr ""
 
@@ -1741,47 +1791,59 @@ msgstr ""
 msgid "Retry payment"
 msgstr ""
 
-#: src/blocks/event-signup/render.php:691
+#: src/blocks/event-signup/render.php:703
 msgid "Choose a date"
 msgstr ""
 
-#: src/blocks/event-signup/render.php:699
-#: src/blocks/event-signup/render.php:725
+#: src/blocks/event-signup/render.php:711
+#: src/blocks/event-signup/render.php:737
 #: src/Services/SignupFieldsetRenderer.php:264
-#: src/blocks/event-signup/frontend.js:1480
+#: src/blocks/event-signup/frontend.js:1486
 msgid "full"
 msgstr ""
 
-#: src/blocks/event-signup/render.php:702
-#: src/blocks/event-signup/render.php:728
+#: src/blocks/event-signup/render.php:714
+#: src/blocks/event-signup/render.php:740
 #: src/blocks/event-signup/frontend.js:703
-#: src/blocks/event-signup/frontend.js:1483
+#: src/blocks/event-signup/frontend.js:1489
 msgid "already signed up"
 msgstr ""
 
-#: src/blocks/event-signup/render.php:717
+#: src/blocks/event-signup/render.php:729
 msgid "Choose your dates"
 msgstr ""
 
-#: src/blocks/event-signup/render.php:751
+#: src/blocks/event-signup/render.php:763
 msgid "Dates included"
 msgstr ""
 
-#: src/blocks/event-signup/render.php:782
+#: src/blocks/event-signup/render.php:794
 #: src/Admin/manage-event/gate-sheet-print.js:28
 #: src/Admin/manage-event/SignupNameModal.js:135
 msgid "Surname"
 msgstr ""
 
-#: src/blocks/event-signup/render.php:814
+#: src/blocks/event-signup/render.php:826
 msgid "Quantity"
 msgstr ""
 
-#: src/blocks/event-signup/render.php:836
+#: src/blocks/event-signup/render.php:848
 msgid "Keep me informed about future events"
 msgstr ""
 
-#: src/blocks/event-signup/render.php:908
+#. translators: %s: comma-separated question keys
+#: src/blocks/event-signup/render.php:859
+#, php-format
+msgid "This signup form can't be submitted: the question key %s is used by more than one question. Please let the organizer know."
+msgid_plural "This signup form can't be submitted: the question keys %s are used by more than one question. Please let the organizer know."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/blocks/event-signup/render.php:875
+msgid "Shown in every signup form (edit in Fair Events → Settings → Event Signup)"
+msgstr ""
+
+#: src/blocks/event-signup/render.php:953
 #: src/Admin/manage-event/gate-sheet-print.js:45
 msgid "Total"
 msgstr ""
@@ -1889,36 +1951,33 @@ msgstr ""
 msgid "All day"
 msgstr ""
 
-#: src/Core/Features.php:142
+#: src/Core/Features.php:146
 msgid "Core"
 msgstr ""
 
-#: src/Core/Features.php:143
+#: src/Core/Features.php:147
 msgid "Events, calendar, all-events, settings, core blocks. Always on."
 msgstr ""
 
-#: src/Core/Features.php:147
+#: src/Core/Features.php:151
 msgid "Venues admin page and REST controller. Always on."
 msgstr ""
 
-#: src/Core/Features.php:150
+#: src/Core/Features.php:154
 msgid "Bundled translations"
 msgstr ""
 
-#: src/Core/Features.php:151
+#: src/Core/Features.php:155
 #: src/Core/Plugin.php:116
 msgid "Load .mo/.json files shipped with the plugin instead of relying on WordPress.org language packs. Useful while a locale is below the 90% threshold on translate.wordpress.org or for in-progress strings."
 msgstr ""
 
-#: src/Core/Features.php:154
-#: src/Admin/settings/TicketingCard.js:54
-#: src/Admin/settings/TicketingCard.js:224
+#: src/Core/Features.php:158
 msgid "Ticketing"
 msgstr ""
 
-#: src/Core/Features.php:155
-#: src/Admin/settings/TicketingCard.js:34
-msgid "Ticket types, sale periods, and pricing."
+#: src/Core/Features.php:159
+msgid "Ticket types, sale periods, and pricing. Always on."
 msgstr ""
 
 #. translators: %s: site name
@@ -2055,6 +2114,9 @@ msgstr ""
 
 #: src/Helpers/OccurrenceFields.php:188
 #: src/Notifications/SalesSummaryRenderer.php:141
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:432
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:528
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:558
 #: src/Admin/event-notifications/SaleAlertsSection.js:314
 #: src/Admin/event-notifications/SaleAlertsSection.js:333
 #: src/Admin/payment-history/FindingModal.js:597
@@ -2203,18 +2265,22 @@ msgstr ""
 msgid "Both start and end times are required to add this event to a calendar."
 msgstr ""
 
-#: src/Models/EventDates.php:2217
-#: src/Services/CompleteCampaignFacts.php:192
-msgid "The series of this event date could not be found."
-msgstr ""
-
-#: src/Models/EventDates.php:2248
-#: src/Models/EventDates.php:2309
-#: src/Services/CompleteCampaignFacts.php:513
+#: src/Models/EventDates.php:1491
+#: src/Models/EventDates.php:2065
+#: src/Models/EventDates.php:2435
+#: src/Models/EventDates.php:2496
+#: src/Services/CampaignBookingFacts.php:290
+#: src/Services/CampaignLinkedSections.php:412
+#: src/Services/CompleteCampaignFacts.php:546
 msgid "Event data could not be read."
 msgstr ""
 
-#: src/Models/EventDates.php:2325
+#: src/Models/EventDates.php:2404
+#: src/Services/CompleteCampaignFacts.php:217
+msgid "The series of this event date could not be found."
+msgstr ""
+
+#: src/Models/EventDates.php:2512
 msgid "The page linked to this event could not be found."
 msgstr ""
 
@@ -2247,27 +2313,27 @@ msgstr ""
 msgid "Latitude and longitude must be 20 characters or fewer."
 msgstr ""
 
-#: src/Notifications/BulkEmailDispatcher.php:221
-#: src/Notifications/IndividualEmailDispatcher.php:212
+#: src/Notifications/BulkEmailDispatcher.php:155
+#: src/Notifications/IndividualEmailDispatcher.php:145
 msgid "Not sent: the scheduled week had already passed when the send ran."
 msgstr ""
 
-#: src/Notifications/BulkEmailDispatcher.php:227
+#: src/Notifications/BulkEmailDispatcher.php:161
 msgid "Not sent: Fair Audience was not available to send the email."
 msgstr ""
 
-#: src/Notifications/BulkEmailDispatcher.php:267
-#: src/Notifications/IndividualEmailDispatcher.php:247
+#: src/Notifications/BulkEmailDispatcher.php:201
+#: src/Notifications/IndividualEmailDispatcher.php:180
 msgid "No events that week, so nothing was sent."
 msgstr ""
 
 #. translators: 1: emails sent, 2: emails that failed, 3: subscribers skipped
-#: src/Notifications/BulkEmailDispatcher.php:287
+#: src/Notifications/BulkEmailDispatcher.php:221
 #, php-format
 msgid "Sent: %1$d. Failed: %2$d. Skipped: %3$d."
 msgstr ""
 
-#: src/Notifications/BulkEmailDispatcher.php:299
+#: src/Notifications/BulkEmailDispatcher.php:233
 msgid "The send stopped with an error. Some emails may have been sent; it is not repeated automatically."
 msgstr ""
 
@@ -2276,19 +2342,19 @@ msgstr ""
 msgid "This week’s events: {week_start} – {week_end}"
 msgstr ""
 
-#: src/Notifications/IndividualEmailDispatcher.php:231
+#: src/Notifications/IndividualEmailDispatcher.php:164
 msgid "Not sent: no valid email address is saved."
 msgstr ""
 
-#: src/Notifications/IndividualEmailDispatcher.php:256
+#: src/Notifications/IndividualEmailDispatcher.php:189
 msgid "The site could not hand the email over for delivery. It is not repeated automatically."
 msgstr ""
 
-#: src/Notifications/IndividualEmailDispatcher.php:263
+#: src/Notifications/IndividualEmailDispatcher.php:196
 msgid "Handed over to the site’s mail system. This does not confirm that it reached the inbox."
 msgstr ""
 
-#: src/Notifications/IndividualEmailDispatcher.php:271
+#: src/Notifications/IndividualEmailDispatcher.php:204
 msgid "The send stopped with an error. The email may have been sent; it is not repeated automatically."
 msgstr ""
 
@@ -2300,92 +2366,92 @@ msgstr ""
 msgid "Instagram posts need a newer Fair Events Experimental. Update it to manage and send them. The settings are kept."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:291
+#: src/Notifications/InstagramDispatcher.php:299
 msgid "Not posted: the week had already ended when the scheduled post ran."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:303
+#: src/Notifications/InstagramDispatcher.php:311
 #: src/Admin/event-notifications/NotificationList.js:121
 msgid "Instagram is not connected. Connect an account in Fair Events → Instagram."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:313
+#: src/Notifications/InstagramDispatcher.php:321
 msgid "No events this week, so nothing was posted."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:350
-#: src/Admin/event-notifications/historyFormat.js:123
+#: src/Notifications/InstagramDispatcher.php:358
+#: src/Admin/event-notifications/historyFormat.js:124
 msgid "The post could not be prepared. Nothing was published."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:364
-#: src/Admin/event-notifications/historyFormat.js:135
+#: src/Notifications/InstagramDispatcher.php:372
+#: src/Admin/event-notifications/historyFormat.js:136
 msgid "Instagram did not accept the image and caption. Nothing was published."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:371
+#: src/Notifications/InstagramDispatcher.php:379
 msgid "Prepared. Instagram is processing the image; the post is published once it is ready."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:374
+#: src/Notifications/InstagramDispatcher.php:382
 msgid "An error on this site stopped the post before it was published. Nothing was published."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:411
+#: src/Notifications/InstagramDispatcher.php:419
 msgid "Preparing the post stopped before Instagram answered. Nothing was published, and this week’s post is not retried automatically."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:436
+#: src/Notifications/InstagramDispatcher.php:444
 msgid "Not published: Instagram posting became unavailable while the image was processed."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:449
-#: src/Admin/event-notifications/historyFormat.js:139
+#: src/Notifications/InstagramDispatcher.php:457
+#: src/Admin/event-notifications/historyFormat.js:140
 msgid "Instagram could not process the image. Nothing was published."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:454
+#: src/Notifications/InstagramDispatcher.php:462
 msgid "Instagram did not finish processing the image in time. Nothing was published, and this week’s post is not retried automatically."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:485
-#: src/Admin/event-notifications/historyFormat.js:159
+#: src/Notifications/InstagramDispatcher.php:493
+#: src/Admin/event-notifications/historyFormat.js:160
 msgid "Instagram refused to publish the post. Nothing was published."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:494
+#: src/Notifications/InstagramDispatcher.php:502
 msgid "Instagram did not confirm the post. This site checks whether it was published; it is never posted a second time."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:517
+#: src/Notifications/InstagramDispatcher.php:525
 msgid "Instagram reports that the post was not published. It is not retried automatically."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:521
+#: src/Notifications/InstagramDispatcher.php:529
 msgid "It is not known whether the post was published: Instagram did not confirm it. Check the Instagram account. It is never posted a second time automatically."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:539
+#: src/Notifications/InstagramDispatcher.php:547
 msgid "Not published: the notification was deleted before the post was ready."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:545
+#: src/Notifications/InstagramDispatcher.php:553
 msgid "Not published: the notification was turned off before the post was ready. This week’s post is not retried automatically."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:552
+#: src/Notifications/InstagramDispatcher.php:560
 msgid "Not published: the Instagram connection cannot be used."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:558
+#: src/Notifications/InstagramDispatcher.php:566
 msgid "Not published: a different Instagram account was connected after the post was prepared for the previous one. This week’s post is not retried automatically."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:599
+#: src/Notifications/InstagramDispatcher.php:607
 msgid "Published on Instagram."
 msgstr ""
 
-#: src/Notifications/InstagramDispatcher.php:600
+#: src/Notifications/InstagramDispatcher.php:608
 msgid "Published on Instagram. Its link could not be read."
 msgstr ""
 
@@ -2403,7 +2469,7 @@ msgstr ""
 #: src/Notifications/SaleAlertFormatter.php:65
 #: src/Notifications/SaleAlertFormatter.php:138
 #: src/Services/SignupFieldsetRenderer.php:61
-#: src/Admin/manage-event/EventSignups.js:607
+#: src/Admin/manage-event/EventSignups.js:616
 #: src/Admin/manage-event/SignupExportModal.js:105
 #: src/blocks/event-signup/frontend.js:1046
 msgid "Ticket"
@@ -2469,46 +2535,44 @@ msgid_plural "and %d more"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Notifications/SaleAlertSettings.php:178
-#: src/Notifications/SaleAlertSettings.php:185
+#: src/Notifications/SaleAlertSettings.php:198
+#: src/Notifications/SaleAlertSettings.php:205
 msgid "The organizer settings could not be read."
 msgstr ""
 
-#: src/Notifications/SaleAlertSettings.php:191
+#: src/Notifications/SaleAlertSettings.php:211
 msgid "Turn the organizer’s alerts on or off."
 msgstr ""
 
-#: src/Notifications/SaleAlertSettings.php:201
+#: src/Notifications/SaleAlertSettings.php:221
 #: src/Admin/settings/SaleAlertCard.js:104
 msgid "Enter a chat or channel before turning the organizer’s alerts on."
 msgstr ""
 
-#: src/Notifications/SaleAlertSettings.php:236
+#: src/Notifications/SaleAlertSettings.php:256
 msgid "Choose how often the organizer’s sales are sent: immediately, daily or weekly."
 msgstr ""
 
-#: src/Notifications/SaleAlertSettings.php:242
+#: src/Notifications/SaleAlertSettings.php:262
 #: src/Notifications/SalesSummarySettings.php:150
 #: src/Admin/settings/SaleAlertCard.js:110
-#: src/Admin/settings/SalesSummaryCard.js:128
+#: src/Admin/settings/SalesSummaryCard.js:129
 msgid "Enter the delivery time as hours and minutes, for example 08:00."
 msgstr ""
 
-#: src/Notifications/SaleAlertSettings.php:248
+#: src/Notifications/SaleAlertSettings.php:268
 msgid "Choose the weekday for the weekly digest."
 msgstr ""
 
-#: src/Notifications/SalesSummaryDispatcher.php:319
+#: src/Notifications/SalesSummaryDispatcher.php:333
 msgid "Fallback address"
 msgstr ""
 
-#. translators: %s: reporting period, e.g. "9–15 Nov 2026"
 #: src/Notifications/SalesSummaryRenderer.php:45
 #, php-format
 msgid "Sales summary for all organizers: %s"
 msgstr ""
 
-#. translators: 1: organizer name, 2: reporting period, e.g. "9–15 Nov 2026"
 #: src/Notifications/SalesSummaryRenderer.php:47
 #, php-format
 msgid "Sales summary for %1$s: %2$s"
@@ -2524,13 +2588,11 @@ msgstr ""
 msgid "This is a test email. It was sent only to you and does not count as a scheduled summary."
 msgstr ""
 
-#. translators: %s: reporting week, e.g. "9–15 Nov 2026"
 #: src/Notifications/SalesSummaryRenderer.php:96
 #, php-format
 msgid "Ticket sales and paid revenue for the week of %s."
 msgstr ""
 
-#. translators: %s: reporting day, e.g. "November 17, 2026"
 #: src/Notifications/SalesSummaryRenderer.php:98
 #, php-format
 msgid "Ticket sales and paid revenue for %s."
@@ -2566,7 +2628,6 @@ msgstr ""
 msgid "Not available"
 msgstr ""
 
-#. translators: %s: amount with currency, e.g. "120.00 EUR"
 #: src/Notifications/SalesSummaryRenderer.php:180
 #, php-format
 msgid "%s (incomplete)"
@@ -2614,7 +2675,7 @@ msgid "Choose the weekday for the weekly summary."
 msgstr ""
 
 #: src/Notifications/SalesSummarySettings.php:162
-#: src/Admin/settings/SalesSummaryCard.js:116
+#: src/Admin/settings/SalesSummaryCard.js:117
 msgid "Enter one valid fallback email address."
 msgstr ""
 
@@ -2674,22 +2735,31 @@ msgstr ""
 msgid "The saved Telegram bot token is not a valid bot token. Replace it in Settings → Connectors with the full token from @BotFather."
 msgstr ""
 
-#: src/Notifications/TelegramDispatcher.php:240
+#: src/Notifications/TelegramDispatcher.php:248
 msgid "Not sent: the week had already ended when the scheduled send ran."
 msgstr ""
 
-#: src/Notifications/TelegramDispatcher.php:251
+#: src/Notifications/TelegramDispatcher.php:259
 msgid "No events this week, so nothing was sent."
 msgstr ""
 
-#: src/Notifications/TelegramDispatcher.php:280
+#: src/Notifications/TelegramDispatcher.php:288
 msgid "No delivery destination is enabled and configured."
 msgstr ""
 
 #. translators: 1: destinations delivered, 2: destinations failed, 3: destinations with an unknown outcome
-#: src/Notifications/TelegramDispatcher.php:298
+#: src/Notifications/TelegramDispatcher.php:306
 #, php-format
 msgid "Delivered: %1$d. Failed: %2$d. Unknown outcome: %3$d."
+msgstr ""
+
+#. translators: %s: attendee first name
+#. translators: %s: buyer first name
+#: src/Notifications/ThankYouDispatcher.php:367
+#: src/Services/EmailService.php:84
+#: src/Services/EmailService.php:172
+#, php-format
+msgid "Hi %s,"
 msgstr ""
 
 #. translators: 1: weekday, e.g. "Wednesday", 2: month, e.g. "October", 3: day of the month
@@ -2919,9 +2989,9 @@ msgstr ""
 #. translators: %d: minimum number of activities required
 #: src/Services/ActivitySelection.php:202
 #: src/Services/SignupFieldsetRenderer.php:241
-#: src/blocks/event-signup/frontend.js:2400
-#: src/blocks/event-signup/frontend.js:2849
-#, php-format,js-format
+#: src/blocks/event-signup/frontend.js:2407
+#: src/blocks/event-signup/frontend.js:2856
+#, js-format,php-format
 msgid "Please select at least %d activity to sign up."
 msgid_plural "Please select at least %d activities to sign up."
 msgstr[0] ""
@@ -2933,60 +3003,61 @@ msgstr[1] ""
 msgid "Powered by %s"
 msgstr ""
 
-#: src/Services/CampaignFacts.php:217
+#: src/Services/CampaignFacts.php:241
 msgid "The venue of this event could not be found."
 msgstr ""
 
-#: src/Services/CampaignFacts.php:246
+#: src/Services/CampaignFacts.php:270
 msgid "The event has no title."
 msgstr ""
 
-#: src/Services/CampaignFacts.php:266
+#: src/Services/CampaignFacts.php:290
 msgid "The event has an unsupported status or attendance mode."
 msgstr ""
 
-#: src/Services/CampaignFacts.php:303
+#: src/Services/CampaignFacts.php:327
 msgid "The event has inconsistent dates or times."
 msgstr ""
 
-#: src/Services/CampaignFacts.php:340
+#: src/Services/CampaignFacts.php:364
 msgid "The site timezone is missing or cannot be resolved."
 msgstr ""
 
-#: src/Services/CampaignFacts.php:355
+#: src/Services/CampaignFacts.php:379
 msgid "The venue of this event has no name."
 msgstr ""
 
-#: src/Services/CampaignSnapshot.php:181
+#: src/Services/CampaignSnapshot.php:187
 msgid "The event facts could not be read consistently. Try again later."
 msgstr ""
 
-#: src/Services/CompleteCampaignFacts.php:122
+#: src/Services/CompleteCampaignFacts.php:130
 msgid "Some event information is turned off on this site, so the event facts are incomplete."
 msgstr ""
 
-#: src/Services/CompleteCampaignFacts.php:249
+#: src/Services/CompleteCampaignFacts.php:282
 msgid "A workshop on the schedule refers to a ticket option that no longer exists."
 msgstr ""
 
-#: src/Services/CompleteCampaignFacts.php:263
+#: src/Services/CompleteCampaignFacts.php:296
 msgid "A programme item has no title."
 msgstr ""
 
-#: src/Services/CompleteCampaignFacts.php:276
+#: src/Services/CompleteCampaignFacts.php:309
 msgid "A programme item has an invalid start or end time."
 msgstr ""
 
-#: src/Services/CompleteCampaignFacts.php:421
+#: src/Services/CompleteCampaignFacts.php:454
 msgid "An image of this event has no usable address."
 msgstr ""
 
-#: src/Services/CompleteCampaignFacts.php:526
+#: src/Services/CompleteCampaignFacts.php:559
 msgid "The event facts changed while they were being read. Try again."
 msgstr ""
 
 #: src/Services/EmailService.php:38
 #: src/Services/EmailService.php:120
+#: src/Services/ThankYouMessage.php:244
 msgid "the event"
 msgstr ""
 
@@ -2994,13 +3065,6 @@ msgstr ""
 #: src/Services/EmailService.php:68
 #, php-format
 msgid "Your registration for %s is confirmed"
-msgstr ""
-
-#. translators: %s: buyer first name
-#: src/Services/EmailService.php:84
-#: src/Services/EmailService.php:172
-#, php-format
-msgid "Hi %s,"
 msgstr ""
 
 #. translators: %s: event title
@@ -3113,13 +3177,11 @@ msgstr ""
 msgid "“%1$s” is also linked to another event (%2$s), so changing it here would change that event too. Unlink it from one of the two events and try again. Nothing was changed."
 msgstr ""
 
-#. translators: %s: title of the linked page
 #: src/Services/EventPublication.php:183
 #, php-format
 msgid "You are not allowed to publish “%s”, which is linked to this event. Nothing was changed."
 msgstr ""
 
-#. translators: %s: title of the linked page
 #: src/Services/EventPublication.php:185
 #, php-format
 msgid "You are not allowed to move “%s”, which is linked to this event, to draft. Nothing was changed."
@@ -3391,6 +3453,53 @@ msgstr ""
 msgid "Read the upgrade guide"
 msgstr ""
 
+#: src/Services/SharedSignupBlocks.php:139
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:157
+msgid "The shared signup blocks could not be saved. Please try again."
+msgstr ""
+
+#: src/Services/SharedSignupBlocks.php:160
+msgid "The shared signup blocks must be sent as block markup."
+msgstr ""
+
+#: src/Services/SharedSignupBlocks.php:163
+msgid "The shared signup blocks are too long. Remove some blocks and try again."
+msgstr ""
+
+#: src/Services/SharedSignupBlocks.php:299
+msgid "The shared signup blocks contain content that is not a supported block. Remove it and try again."
+msgstr ""
+
+#. translators: %s: block name, e.g. core/image
+#: src/Services/SharedSignupBlocks.php:308
+#, php-format
+msgid "The \"%s\" block can't be used in shared signup blocks. Use text blocks and Fair Form questions only."
+msgstr ""
+
+#: src/Services/SharedSignupBlocks.php:316
+msgid "The shared signup blocks contain too many blocks. Remove some blocks and try again."
+msgstr ""
+
+#: src/Services/SharedSignupBlocks.php:324
+msgid "Every shared question needs a question key."
+msgstr ""
+
+#. translators: %s: question key
+#: src/Services/SharedSignupBlocks.php:330
+#, php-format
+msgid "Two shared questions use the key \"%s\". Give each question its own key."
+msgstr ""
+
+#: src/Services/SharedSignupBlocks.php:342
+msgid "Shared conditional sections can only depend on another shared question."
+msgstr ""
+
+#. translators: %s: question key
+#: src/Services/SharedSignupBlocks.php:424
+#, php-format
+msgid "A shared conditional section depends on \"%s\", which is not a shared question. Choose a shared question for it."
+msgstr ""
+
 #: src/Services/SignupFieldsetRenderer.php:57
 #: src/blocks/event-signup/frontend.js:1038
 msgid "This purchase:"
@@ -3451,6 +3560,12 @@ msgstr ""
 #: src/Services/SignupFieldsetRenderer.php:299
 #, php-format
 msgid "-%s"
+msgstr ""
+
+#. translators: %s: event title
+#: src/Services/ThankYouMessage.php:249
+#, php-format
+msgid "Thank you for joining %s"
 msgstr ""
 
 #. translators: 1: activity name, 2: event date and time
@@ -3539,6 +3654,118 @@ msgid_plural "The chosen ticket type requires at least %d activities per ticket.
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/Services/TicketRefunds.php:154
+msgid "Another refund of this payment is being recorded. Try again in a moment."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:183
+msgid "Refund not found."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:502
+msgid "The refund could not be recorded. Nothing was refunded."
+msgstr ""
+
+#. translators: %s: ticket reference
+#. translators: %s: ticket reference, e.g. AE2671B5
+#: src/Services/TicketRefunds.php:719
+#: src/Admin/manage-event/PurchasePayments.js:145
+#, js-format,php-format
+msgid "Refund of ticket %s"
+msgstr ""
+
+#: src/Services/TicketRefunds.php:774
+msgid "Ticket not found."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:787
+msgid "Refunds need an up-to-date Fair Payments Connector with Mollie connected."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:788
+msgid "This ticket was already refunded."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:789
+msgid "A refund of this ticket is already in progress."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:790
+msgid "Only a confirmed ticket can be refunded."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:791
+msgid "This ticket was already checked in, so it can’t be refunded."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:792
+msgid "Tickets paid for several dates of a series can’t be refunded here."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:793
+msgid "No paid online payment was found for this purchase."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:794
+msgid "This purchase was paid more than once, so the amount to refund isn’t clear."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:795
+msgid "This purchase was paid together with other purchases, so the ticket’s share isn’t clear."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:796
+msgid "This purchase includes paid activities or add-ons, so the ticket’s own price isn’t clear."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:797
+msgid "This purchase includes a paid upgrade, so the ticket’s own price isn’t clear."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:798
+msgid "The tickets of this purchase have different types, so this ticket’s price isn’t clear."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:799
+msgid "The payment doesn’t match the number of tickets in this purchase, so this ticket’s price isn’t clear."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:800
+msgid "The payment has no Mollie payment to refund."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:801
+msgid "The rest of this payment was already refunded."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:802
+msgid "The Mollie connection isn’t allowed to make refunds. A site administrator needs to reconnect Mollie in Fair Payments Connector."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:803
+msgid "The payment can’t be refunded through Mollie."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:810
+msgid "The ticket’s price and payment can’t be determined reliably, so it can’t be refunded here."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:820
+msgid "Mollie didn’t confirm the refund. Its outcome is checked again automatically."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:822
+msgid "Mollie has no record of this refund, so nothing was refunded."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:823
+msgid "Mollie reported a refund that doesn’t match this request. Check the payment in Mollie."
+msgstr ""
+
+#: src/Services/TicketRefunds.php:837
+msgid "The refund could not be processed."
+msgstr ""
+
 #: src/Services/VenueInfoRenderer.php:53
 #: src/blocks/venue-info/components/EditComponent.js:74
 msgid "(unnamed venue)"
@@ -3622,7 +3849,7 @@ msgstr ""
 #: src/Admin/all-events/AllEvents.js:109
 #: src/Admin/event-notifications/AddNotification.js:126
 #: src/Admin/event-notifications/NotificationEditor.js:74
-#: src/Admin/manage-event/EventSignups.js:606
+#: src/Admin/manage-event/EventSignups.js:615
 #: src/Admin/manage-event/EventTickets.js:1377
 #: src/Admin/manage-event/EventTickets.js:2540
 #: src/Admin/manage-event/EventTickets.js:2580
@@ -3685,41 +3912,41 @@ msgid "Edit"
 msgstr ""
 
 #. translators: 1: category name, 2: language name
-#: src/Admin/calendar/CalendarApp.js:94
+#: src/Admin/calendar/CalendarApp.js:101
 #: src/Admin/components/CategoryInput.js:34
 #: src/blocks/components/CategorySelector.js:85
 #, js-format
 msgid "%1$s — %2$s"
 msgstr ""
 
-#: src/Admin/calendar/CalendarApp.js:177
+#: src/Admin/calendar/CalendarApp.js:184
 #: src/blocks/components/CategorySelector.js:41
 msgid "Failed to load categories."
 msgstr ""
 
-#: src/Admin/calendar/CalendarApp.js:244
+#: src/Admin/calendar/CalendarApp.js:251
 msgid "Failed to load events."
 msgstr ""
 
-#: src/Admin/calendar/CalendarApp.js:316
+#: src/Admin/calendar/CalendarApp.js:323
 msgid "All categories"
 msgstr ""
 
-#: src/Admin/calendar/CalendarApp.js:326
+#: src/Admin/calendar/CalendarApp.js:333
 msgid "Selected category"
 msgstr ""
 
-#: src/Admin/calendar/CalendarApp.js:346
+#: src/Admin/calendar/CalendarApp.js:354
 msgid "Category"
 msgstr ""
 
 #. translators: %s: event title
-#: src/Admin/calendar/CalendarApp.js:362
+#: src/Admin/calendar/CalendarApp.js:370
 #, js-format
 msgid "Event \"%s\" created."
 msgstr ""
 
-#: src/Admin/calendar/CalendarApp.js:408
+#: src/Admin/calendar/CalendarApp.js:417
 msgid "No events match this category."
 msgstr ""
 
@@ -3749,6 +3976,14 @@ msgstr ""
 #, js-format
 msgid "+%d more"
 msgid_plural "+%d more"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: number of hidden events, 2: full date, e.g. "Wednesday, January 13, 2027"
+#: src/Admin/calendar/calendarLabels.js:33
+#, js-format
+msgid "Show %1$d more event on %2$s"
+msgid_plural "Show %1$d more events on %2$s"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -3910,6 +4145,299 @@ msgstr ""
 msgid "Create Event"
 msgstr ""
 
+#. translators: %d: number of blocked checkout attempts
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:113
+#, js-format
+msgid "%d blocked attempt"
+msgid_plural "%d blocked attempts"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: first shown position, 2: last shown position, 3: number of blocked attempts
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:125
+#, js-format
+msgid "%1$d–%2$d of %3$d blocked attempt"
+msgid_plural "%1$d–%2$d of %3$d blocked attempts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:154
+msgid "Blocked attempts by reason"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:204
+#: src/Admin/payment-history/FindingsPanel.js:315
+msgid "All events"
+msgstr ""
+
+#. translators: 1: event name and date, 2: number of blocked attempts
+#. translators: 1: reason, 2: number of records
+#. translators: 1: event and date, 2: number of records
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:211
+#: src/Admin/payment-history/FindingsPanel.js:308
+#: src/Admin/payment-history/FindingsPanel.js:320
+#, js-format
+msgid "%1$s (%2$d)"
+msgstr ""
+
+#. translators: %d: event ID
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:216
+#: src/Admin/checkout-diagnostics/labels.js:143
+#, js-format
+msgid "Deleted event (ID %d)"
+msgstr ""
+
+#. translators: %d: event ID
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:228
+#, js-format
+msgid "Event ID %d"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:275
+msgid "The blocked checkout attempts could not be loaded. Try again."
+msgstr ""
+
+#. translators: 1: start date, 2: end date
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:317
+#, js-format
+msgid "Dates: %1$s to %2$s"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:318
+msgid "oldest kept"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:319
+msgid "today"
+msgstr ""
+
+#. translators: %s: selected period, e.g. "Last 7 days"
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:326
+#, js-format
+msgid "Period: %s"
+msgstr ""
+
+#. translators: %s: event name and date
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:338
+#, js-format
+msgid "Event: %s"
+msgstr ""
+
+#. translators: %s: reason a checkout was blocked
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:349
+#, js-format
+msgid "Reason: %s"
+msgstr ""
+
+#. translators: %d: number of days blocked attempts are kept
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:363
+#, js-format
+msgid "Checkout attempts blocked by a protection in the last %d day, to help with buyers’ reports. No buyer details are kept. The event is the one the request named. Attempts stopped by the browser, an ad blocker or anything before WordPress leave no record."
+msgid_plural "Checkout attempts blocked by a protection in the last %d days, to help with buyers’ reports. No buyer details are kept. The event is the one the request named. Attempts stopped by the browser, an ad blocker or anything before WordPress leave no record."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:385
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:497
+#: src/Admin/event-notifications/HistoryView.js:246
+#: src/Admin/event-notifications/NotificationList.js:343
+#: src/Admin/event-notifications/NotificationList.js:422
+#: src/Admin/payment-history/FindingsPanel.js:470
+msgid "Clear filters"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:399
+msgid "Period"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:411
+#: src/Admin/manage-event/EventTickets.js:1383
+#: src/Admin/manage-event/EventTickets.js:1589
+msgid "From"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:422
+msgid "To"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:445
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:522
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:545
+#: src/Admin/manage-event/SignupEditModal.js:320
+#: src/Admin/payment-history/FindingsPanel.js:372
+msgid "Reason"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:450
+#: src/Admin/payment-history/FindingsPanel.js:301
+msgid "All reasons"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:470
+#: src/Admin/event-notifications/NotificationList.js:389
+msgid "Applied filters:"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:478
+#: src/Admin/event-notifications/EventNotifications.js:431
+#: src/Admin/event-notifications/ExecutionDetails.js:138
+#: src/Admin/event-notifications/ExecutionDetails.js:266
+#: src/Admin/event-notifications/HistoryView.js:264
+#: src/Admin/event-notifications/SaleAlertsSection.js:201
+#: src/Admin/event-notifications/useDuplicateAction.js:114
+#: src/Admin/event-statistics/EventStatistics.js:612
+#: src/Admin/manage-event/EventCashOperations.js:215
+#: src/Admin/manage-event/EventMessages.js:460
+#: src/Admin/manage-event/FinanceSummary.js:320
+#: src/Admin/payment-history/PaymentHistoryPage.js:69
+#: src/Admin/payment-history/UpgradePanel.js:281
+#: src/Admin/settings/SaleAlertCard.js:263
+#: src/Admin/settings/SalesSummaryCard.js:234
+#: src/blocks/event-prices/components/EditComponent.js:159
+msgid "Try again"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:486
+msgid "Loading blocked checkout attempts…"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:500
+msgid "No blocked checkout attempts match these filters."
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:504
+msgid "No checkout attempts were blocked in the last 7 days. Blocked attempts appear here as they happen."
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:513
+msgid "Blocked checkout attempts"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:519
+msgid "Time"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:525
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:550
+msgid "Stopped at"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:585
+msgid "Blocked attempt pages"
+msgstr ""
+
+#. translators: 1: current page number, 2: number of pages
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:588
+#: src/Admin/event-notifications/NotificationList.js:495
+#: src/Admin/event-notifications/Pagination.js:37
+#: src/Admin/payment-history/FindingsPanel.js:549
+#, js-format
+msgid "Page %1$d of %2$d"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:592
+#: src/Admin/event-notifications/NotificationList.js:499
+#: src/Admin/event-notifications/Pagination.js:32
+#: src/Admin/manage-event/EventCashOperations.js:379
+#: src/Admin/payment-history/FindingsPanel.js:544
+msgid "Previous page"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:593
+#: src/Admin/event-notifications/NotificationList.js:500
+#: src/Admin/event-notifications/Pagination.js:47
+#: src/Admin/manage-event/EventCashOperations.js:398
+#: src/Admin/payment-history/FindingsPanel.js:559
+msgid "Next page"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:20
+msgid "Cookie check failed"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:21
+msgid "WordPress refused the security token sent with the checkout, before the checkout itself ran. The buyer saw “Cookie check failed”."
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:28
+msgid "Spam trap"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:29
+msgid "A form field hidden from people was filled in, as bots do. The buyer saw a confirmation, but nothing was saved."
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:36
+msgid "Too many attempts from one network"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:37
+msgid "Too many checkout attempts came from the same network address within an hour. The buyer was asked to try again later."
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:44
+msgid "Too many checkouts for one email"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:45
+msgid "Too many checkouts used the same email address within 15 minutes. The buyer was asked to try again later."
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:72
+msgid "Before checkout (WordPress)"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:75
+msgid "Checkout"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:87
+msgid "Last 24 hours"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:88
+msgid "Last 7 days"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:89
+msgid "Last 30 days"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:90
+msgid "Choose dates"
+msgstr ""
+
+#. translators: 1: event title, 2: event start date and time
+#. translators: 1: date, 2: start time
+#. translators: 1: notification name, 2: date and time the send or test started
+#. translators: 1: "Scheduled" or "Test", 2: date and time it started
+#. translators: 1: event title, 2: event date.
+#: src/Admin/checkout-diagnostics/labels.js:116
+#: src/Admin/components/eventTiming.js:60
+#: src/Admin/event-notifications/ExecutionDetails.js:159
+#: src/Admin/event-notifications/NotificationRow.js:148
+#: src/Admin/event-statistics/EventStatistics.js:599
+#: src/Admin/payment-history/format.js:45
+#, js-format
+msgid "%1$s, %2$s"
+msgstr ""
+
+#: src/Admin/checkout-diagnostics/labels.js:134
+msgid "Unknown"
+msgstr ""
+
+#. translators: %s: occurrence start date and time
+#: src/Admin/checkout-diagnostics/labels.js:151
+#, js-format
+msgid "Date: %s"
+msgstr ""
+
+#. translators: %d: occurrence ID
+#: src/Admin/checkout-diagnostics/labels.js:157
+#, js-format
+msgid "Deleted date (ID %d)"
+msgstr ""
+
 #. translators: 1: category label, 2: category term ID
 #: src/Admin/components/CategoryInput.js:88
 #, js-format
@@ -3986,20 +4514,6 @@ msgstr ""
 #: src/Admin/components/eventTiming.js:53
 #, js-format
 msgid "%1$s %2$s – %3$s"
-msgstr ""
-
-#. translators: 1: date, 2: start time
-#. translators: 1: notification name, 2: date and time the send or test started
-#. translators: 1: "Scheduled" or "Test", 2: date and time it started
-#. translators: 1: event title, 2: event date.
-#. translators: 1: event title, 2: event start date and time
-#: src/Admin/components/eventTiming.js:60
-#: src/Admin/event-notifications/ExecutionDetails.js:159
-#: src/Admin/event-notifications/NotificationRow.js:148
-#: src/Admin/event-statistics/EventStatistics.js:599
-#: src/Admin/payment-history/format.js:45
-#, js-format
-msgid "%1$s, %2$s"
 msgstr ""
 
 #. translators: 1: start date, 2: end date, 3: end time. The event has no start time.
@@ -4253,8 +4767,7 @@ msgstr ""
 #: src/Admin/event-notifications/ConfigurationView.js:113
 #: src/Admin/event-notifications/NotificationRow.js:106
 #: src/Admin/settings/SaleAlertCard.js:626
-#: src/Admin/settings/SalesSummaryCard.js:443
-#: src/Admin/settings/TicketingCard.js:213
+#: src/Admin/settings/SalesSummaryCard.js:444
 msgid "Unsaved changes"
 msgstr ""
 
@@ -4323,7 +4836,7 @@ msgid "No email address is saved yet."
 msgstr ""
 
 #: src/Admin/event-notifications/EmailPreview.js:64
-#: src/Admin/settings/SalesSummaryCard.js:503
+#: src/Admin/settings/SalesSummaryCard.js:504
 msgid "Subject:"
 msgstr ""
 
@@ -4379,25 +4892,6 @@ msgstr ""
 
 #: src/Admin/event-notifications/EventNotifications.js:405
 msgid "How WordPress schedules tasks"
-msgstr ""
-
-#: src/Admin/event-notifications/EventNotifications.js:431
-#: src/Admin/event-notifications/ExecutionDetails.js:138
-#: src/Admin/event-notifications/ExecutionDetails.js:266
-#: src/Admin/event-notifications/HistoryView.js:264
-#: src/Admin/event-notifications/SaleAlertsSection.js:201
-#: src/Admin/event-notifications/useDuplicateAction.js:114
-#: src/Admin/event-statistics/EventStatistics.js:612
-#: src/Admin/manage-event/EventCashOperations.js:215
-#: src/Admin/manage-event/EventMessages.js:279
-#: src/Admin/manage-event/FinanceSummary.js:320
-#: src/Admin/payment-history/PaymentHistoryPage.js:69
-#: src/Admin/payment-history/UpgradePanel.js:281
-#: src/Admin/settings/SaleAlertCard.js:263
-#: src/Admin/settings/SalesSummaryCard.js:233
-#: src/Admin/settings/TicketingCard.js:174
-#: src/blocks/event-prices/components/EditComponent.js:159
-msgid "Try again"
 msgstr ""
 
 #. translators: %s: error message
@@ -4468,7 +4962,7 @@ msgstr ""
 #: src/Admin/event-notifications/ExecutionDetails.js:201
 #: src/Admin/event-notifications/HistoryView.js:301
 #: src/Admin/event-notifications/HistoryView.js:323
-#: src/Admin/manage-event/PurchasePayments.js:265
+#: src/Admin/manage-event/PurchasePayments.js:291
 msgid "Started"
 msgstr ""
 
@@ -4566,7 +5060,7 @@ msgstr ""
 #: src/Admin/event-notifications/shared.js:41
 #: src/Admin/event-notifications/TelegramPreview.js:15
 #: src/Admin/manage-event/OnlinePayments.js:72
-#: src/Admin/manage-event/PurchasePayments.js:66
+#: src/Admin/manage-event/PurchasePayments.js:67
 #: src/Admin/payment-history/labels.js:179
 #: src/Admin/settings/SalesSummaryCard.js:42
 msgid "Failed"
@@ -4608,167 +5102,171 @@ msgid "There were no events that week."
 msgstr ""
 
 #: src/Admin/event-notifications/historyFormat.js:58
-msgid "The week ended before it could be sent."
+msgid "There were no sales in the period."
 msgstr ""
 
 #: src/Admin/event-notifications/historyFormat.js:59
-msgid "The notification was paused."
+msgid "The week ended before it could be sent."
 msgstr ""
 
 #: src/Admin/event-notifications/historyFormat.js:60
+msgid "The notification was paused."
+msgstr ""
+
+#: src/Admin/event-notifications/historyFormat.js:61
 msgid "Paused while organizer management is off."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:64
+#: src/Admin/event-notifications/historyFormat.js:65
 msgid "The settings could not be used, for example a missing event feed or bot token."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:68
+#: src/Admin/event-notifications/historyFormat.js:69
 msgid "Nobody was eligible to receive it."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:69
+#: src/Admin/event-notifications/historyFormat.js:70
 msgid "Sending stopped before the outcome was recorded."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:73
+#: src/Admin/event-notifications/historyFormat.js:74
 msgid "An error on this site stopped the send."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:77
+#: src/Admin/event-notifications/historyFormat.js:78
 msgid "The mail system refused the message."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:78
+#: src/Admin/event-notifications/historyFormat.js:79
 msgid "The address could not be sent to."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:79
+#: src/Admin/event-notifications/historyFormat.js:80
 msgid "Not eligible, for example an unconfirmed address or a paused weekly summary."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:83
+#: src/Admin/event-notifications/historyFormat.js:84
 msgid "An earlier part of the message was not sent."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:87
+#: src/Admin/event-notifications/historyFormat.js:88
 msgid "Another run was already handling this week."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:91
+#: src/Admin/event-notifications/historyFormat.js:92
 msgid "Instagram posting was unavailable: Fair Events Experimental or its Instagram feature is off. Turn it on; the next scheduled week is posted."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:95
+#: src/Admin/event-notifications/historyFormat.js:96
 msgid "Instagram was not connected or the connection could not be used. Connect again in Fair Events → Instagram."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:99
+#: src/Admin/event-notifications/historyFormat.js:100
 msgid "The events did not fit readably in one image. Nothing was published. Choose an event feed with fewer events."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:103
+#: src/Admin/event-notifications/historyFormat.js:104
 msgid "The caption was longer than Instagram allows. Nothing was published. Choose an event feed with fewer events."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:107
+#: src/Admin/event-notifications/historyFormat.js:108
 msgid "The event names had more hashtags than Instagram allows. Nothing was published."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:111
+#: src/Admin/event-notifications/historyFormat.js:112
 msgid "The event names had more @mentions than Instagram allows. Nothing was published."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:115
+#: src/Admin/event-notifications/historyFormat.js:116
 msgid "This server cannot draw the image (GD with FreeType is missing). Nothing was published."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:119
+#: src/Admin/event-notifications/historyFormat.js:120
 msgid "The image could not be drawn. Nothing was published."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:127
+#: src/Admin/event-notifications/historyFormat.js:128
 msgid "The image could not be stored for Instagram to download. Check that the uploads folder is writable. Nothing was published."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:131
+#: src/Admin/event-notifications/historyFormat.js:132
 msgid "Instagram downloads the image from this site, which needs an HTTPS address. Nothing was published."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:143
+#: src/Admin/event-notifications/historyFormat.js:144
 msgid "Instagram did not finish processing the image in time. Nothing was published."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:147
+#: src/Admin/event-notifications/historyFormat.js:148
 msgid "The notification was deleted before the post was ready. Nothing was published."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:151
+#: src/Admin/event-notifications/historyFormat.js:152
 msgid "The notification was turned off before the post was ready. Nothing was published."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:155
+#: src/Admin/event-notifications/historyFormat.js:156
 msgid "A different Instagram account was connected after the post was prepared. Nothing was published."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:163
+#: src/Admin/event-notifications/historyFormat.js:164
 msgid "Instagram reports the post was not published. It is not retried automatically."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:167
+#: src/Admin/event-notifications/historyFormat.js:168
 msgid "Instagram did not confirm whether the post was published. Check the account; it is never posted twice automatically."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:171
+#: src/Admin/event-notifications/historyFormat.js:172
 msgid "Recorded before this history existed; the details were not kept."
 msgstr ""
 
 #. translators: %s: reason code recorded with a notification send
-#: src/Admin/event-notifications/historyFormat.js:192
+#: src/Admin/event-notifications/historyFormat.js:193
 #, js-format
 msgid "Reason code: %s"
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:221
+#: src/Admin/event-notifications/historyFormat.js:222
 msgid "The number of messages was not recorded."
 msgstr ""
 
-#: src/Admin/event-notifications/historyFormat.js:225
+#: src/Admin/event-notifications/historyFormat.js:226
 msgid "not recorded"
 msgstr ""
 
 #. translators: 1: accepted count, 2: failed count, 3: skipped count, 4: unknown count
-#: src/Admin/event-notifications/historyFormat.js:233
+#: src/Admin/event-notifications/historyFormat.js:234
 #, js-format
 msgid "Message parts: %1$s accepted, %2$s failed, %3$s skipped, %4$s unknown."
 msgstr ""
 
 #. translators: 1: accepted count, 2: failed count, 3: skipped count, 4: unknown count
-#: src/Admin/event-notifications/historyFormat.js:245
+#: src/Admin/event-notifications/historyFormat.js:246
 #, js-format
 msgid "Posts: %1$s published, %2$s failed, %3$s skipped, %4$s unknown."
 msgstr ""
 
 #. translators: 1: accepted count, 2: failed count, 3: skipped count, 4: unknown count
-#: src/Admin/event-notifications/historyFormat.js:257
+#: src/Admin/event-notifications/historyFormat.js:258
 #, js-format
 msgid "Recipients: %1$s accepted, %2$s failed, %3$s skipped, %4$s unknown."
 msgstr ""
 
 #. translators: 1: accepted count, 2: failed count, 3: skipped count, 4: unknown count
-#: src/Admin/event-notifications/historyFormat.js:269
+#: src/Admin/event-notifications/historyFormat.js:270
 #, js-format
 msgid "Chats: %1$s accepted, %2$s failed, %3$s skipped, %4$s unknown."
 msgstr ""
 
 #. translators: 1: accepted count, 2: failed count, 3: skipped count, 4: unknown count
-#: src/Admin/event-notifications/historyFormat.js:281
+#: src/Admin/event-notifications/historyFormat.js:282
 #, js-format
 msgid "%1$s accepted, %2$s failed, %3$s skipped, %4$s unknown."
 msgstr ""
 
 #. translators: %d: number of notification sends and tests
-#: src/Admin/event-notifications/historyFormat.js:302
+#: src/Admin/event-notifications/historyFormat.js:303
 #, js-format
 msgid "%d entry."
 msgid_plural "%d entries."
@@ -4782,7 +5280,7 @@ msgstr ""
 #. translators: 1: notification name, 2: its kind, e.g. "Telegram"
 #. translators: 1: registrant name, 2: short ticket reference
 #: src/Admin/event-notifications/HistoryView.js:65
-#: src/Admin/manage-event/EventSignups.js:88
+#: src/Admin/manage-event/EventSignups.js:97
 #, js-format
 #: ../fair-events-shared/src/TicketEditModal.js:253
 msgid "%1$s (%2$s)"
@@ -4824,13 +5322,6 @@ msgstr ""
 msgid "Failed to load the notification history."
 msgstr ""
 
-#: src/Admin/event-notifications/HistoryView.js:246
-#: src/Admin/event-notifications/NotificationList.js:343
-#: src/Admin/event-notifications/NotificationList.js:422
-#: src/Admin/payment-history/FindingsPanel.js:470
-msgid "Clear filters"
-msgstr ""
-
 #: src/Admin/event-notifications/HistoryView.js:252
 msgid "The first day is after the last day. Change one of them to see the history."
 msgstr ""
@@ -4865,7 +5356,7 @@ msgstr ""
 
 #. translators: %s: email address the test was sent to
 #: src/Admin/event-notifications/IndividualEmailChannel.js:118
-#: src/Admin/settings/SalesSummaryCard.js:294
+#: src/Admin/settings/SalesSummaryCard.js:295
 #, js-format
 msgid "Test email handed over for delivery to %s. The schedule is unchanged."
 msgstr ""
@@ -5124,10 +5615,6 @@ msgstr ""
 msgid "Shows the notifications that send events from this feed."
 msgstr ""
 
-#: src/Admin/event-notifications/NotificationList.js:389
-msgid "Applied filters:"
-msgstr ""
-
 #: src/Admin/event-notifications/NotificationList.js:399
 msgid "Show all feeds"
 msgstr ""
@@ -5155,9 +5642,9 @@ msgstr ""
 #: src/Admin/event-notifications/NotificationRow.js:122
 #: src/Admin/event-notifications/SaleAlertsSection.js:320
 #: src/Admin/event-notifications/SaleAlertsSection.js:354
-#: src/Admin/manage-event/EventSignups.js:614
+#: src/Admin/manage-event/EventSignups.js:623
 #: src/Admin/manage-event/OnlinePayments.js:382
-#: src/Admin/manage-event/PurchasePayments.js:271
+#: src/Admin/manage-event/PurchasePayments.js:297
 #: src/Admin/manage-event/SignupExportModal.js:135
 #: src/Admin/payment-history/FindingModal.js:599
 #: src/Admin/payment-history/FindingsPanel.js:353
@@ -5176,35 +5663,13 @@ msgstr ""
 
 #: src/Admin/event-notifications/NotificationList.js:468
 #: src/Admin/manage-event/EventCashOperations.js:253
-#: src/Admin/manage-event/EventSignups.js:1007
+#: src/Admin/manage-event/EventSignups.js:1094
 #: src/Admin/venues/VenuesApp.js:721
 msgid "Actions"
 msgstr ""
 
 #: src/Admin/event-notifications/NotificationList.js:492
 msgid "Notification pages"
-msgstr ""
-
-#. translators: 1: current page number, 2: number of pages
-#: src/Admin/event-notifications/NotificationList.js:495
-#: src/Admin/event-notifications/Pagination.js:37
-#: src/Admin/payment-history/FindingsPanel.js:549
-#, js-format
-msgid "Page %1$d of %2$d"
-msgstr ""
-
-#: src/Admin/event-notifications/NotificationList.js:499
-#: src/Admin/event-notifications/Pagination.js:32
-#: src/Admin/manage-event/EventCashOperations.js:379
-#: src/Admin/payment-history/FindingsPanel.js:544
-msgid "Previous page"
-msgstr ""
-
-#: src/Admin/event-notifications/NotificationList.js:500
-#: src/Admin/event-notifications/Pagination.js:47
-#: src/Admin/manage-event/EventCashOperations.js:398
-#: src/Admin/payment-history/FindingsPanel.js:559
-msgid "Next page"
 msgstr ""
 
 #: src/Admin/event-notifications/NotificationRow.js:127
@@ -5652,7 +6117,7 @@ msgstr ""
 
 #: src/Admin/event-notifications/useDeleteAction.js:104
 #: src/Admin/manage-event/EventCashOperations.js:330
-#: src/Admin/manage-event/EventSignups.js:1232
+#: src/Admin/manage-event/EventSignups.js:1288
 #: src/Admin/venues/VenuesApp.js:801
 msgid "Delete"
 msgstr ""
@@ -5780,7 +6245,7 @@ msgstr ""
 #: src/Admin/event-statistics/EventStatistics.js:331
 #: src/Admin/event-statistics/EventStatistics.js:822
 #: src/Admin/event-statistics/EventStatistics.js:951
-#: src/Admin/manage-event/PurchasePayments.js:36
+#: src/Admin/manage-event/PurchasePayments.js:37
 msgid "Tickets"
 msgstr ""
 
@@ -6035,9 +6500,10 @@ msgid "Save expense"
 msgstr ""
 
 #: src/Admin/manage-event/CashOperationForm.js:267
-#: src/Admin/manage-event/EventMessages.js:365
+#: src/Admin/manage-event/EventMessages.js:530
 #: src/Admin/payment-history/FindingModal.js:1007
 #: src/Admin/payment-history/UpgradePanel.js:509
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:263
 msgid "Saving…"
 msgstr ""
 
@@ -6508,66 +6974,152 @@ msgstr ""
 msgid "Link Post"
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:76
+#: src/Admin/manage-event/EventMessages.js:197
 msgid "Message"
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:164
-msgid "The message could not be loaded."
+#: src/Admin/manage-event/EventMessages.js:216
+msgid "Resize the message editor"
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:224
-msgid "Message saved. It will be added to confirmation emails for new bookings."
+#: src/Admin/manage-event/EventMessages.js:221
+msgid "Drag, or press the Up and Down arrow keys, to resize the editor."
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:228
-msgid "Message removed. New bookings get the standard confirmation email."
+#: src/Admin/manage-event/EventMessages.js:570
+msgid "This series has no end time, so its dates are not emailed automatically. Add an end time in Event details to send the thank-you email after each date ends."
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:236
-msgid "The message could not be saved. Try again."
+#: src/Admin/manage-event/EventMessages.js:574
+msgid "This event has no end time, so the thank-you email is not sent automatically. Add an end time in Event details to send it after the event ends."
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:256
-msgid "This event links to a page elsewhere, so bookings are not made here and there is no confirmation email to add a message to."
+#: src/Admin/manage-event/EventMessages.js:585
+msgid "This event has no date yet, so the thank-you email cannot be sent. Set its date in Event details."
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:290
-msgid "This date is part of a series. All its dates share the series’ message, which is edited on the series."
+#: src/Admin/manage-event/EventMessages.js:600
+msgid "Each date of the series is emailed after it ends. Dates that ended before the message was saved are not emailed."
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:301
-msgid "The series has no message. Bookings get the standard confirmation email."
+#: src/Admin/manage-event/EventMessages.js:612
+msgid "This date has ended. Its attendees were emailed if the message was saved before it ended."
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:310
-msgid "Edit the message on the series"
+#: src/Admin/manage-event/EventMessages.js:616
+msgid "This event has ended. Its attendees were emailed if the message was saved before it ended."
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:324
-msgid "This message is added to the confirmation email people get after a successful booking: right away for free bookings, and once payment is confirmed for paid ones. Leave it empty to send the standard confirmation only."
+#. translators: %s: when the event ends, e.g. a date and time
+#: src/Admin/manage-event/EventMessages.js:628
+#, js-format
+msgid "Emailed to confirmed attendees after the event ends (%s)."
 msgstr ""
 
-#: src/Admin/manage-event/EventMessages.js:338
-msgid "Saving does not email anyone who has already booked; the message applies to bookings confirmed from now on."
-msgstr ""
-
-#: src/Admin/manage-event/EventMessages.js:366
-msgid "Save message"
-msgstr ""
-
-#: src/Admin/manage-event/EventMessages.js:376
+#: src/Admin/manage-event/EventMessages.js:644
 msgid "Booking confirmation message"
 msgstr ""
 
+#: src/Admin/manage-event/EventMessages.js:645
+msgid "This message is added to the confirmation email people get after a successful booking: right away for free bookings, and once payment is confirmed for paid ones. Leave it empty to send the standard confirmation only."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:649
+msgid "Saving does not email anyone who has already booked; the message applies to bookings confirmed from now on."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:653
+msgid "This event links to a page elsewhere, so bookings are not made here and there is no confirmation email to add a message to."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:657
+msgid "Message saved. It will be added to confirmation emails for new bookings."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:661
+msgid "Message removed. New bookings get the standard confirmation email."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:665
+msgid "This date is part of a series. All its dates share the series’ message, which is edited on the series."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:669
+msgid "The series has no message. Bookings get the standard confirmation email."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:673
+msgid "Edit the message on the series"
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:674
+msgid "Save message"
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:675
+msgid "The message could not be saved. Try again."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:679
+msgid "The message could not be loaded."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:688
+msgid "Post-event thank-you message"
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:689
+msgid "This email is sent automatically to people with a confirmed booking after the event ends. Leave it empty to send nothing."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:693
+msgid "Saving applies to dates that have not ended yet. Attendees of dates that already ended are not emailed."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:697
+msgid "This event links to a page elsewhere, so bookings are not made here and there is nobody to send a thank-you email to."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:701
+msgid "Thank-you message saved. It will be emailed to confirmed attendees after the event ends."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:705
+msgid "Thank-you message removed. Nothing is sent after the event."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:709
+msgid "This date is part of a series. All its dates share the series’ thank-you message, which is edited on the series."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:713
+msgid "The series has no thank-you message. Nothing is sent after this date."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:717
+msgid "Edit the thank-you message on the series"
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:718
+msgid "Save thank-you message"
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:719
+msgid "The thank-you message could not be saved. Try again."
+msgstr ""
+
+#: src/Admin/manage-event/EventMessages.js:723
+msgid "The thank-you message could not be loaded."
+msgstr ""
+
 #. translators: 1: e.g. "1 ticket on this date", 2: e.g. "1 on another date"
-#: src/Admin/manage-event/EventSignups.js:256
+#: src/Admin/manage-event/EventSignups.js:265
 #, js-format
 msgid "%1$s; %2$s"
 msgstr ""
 
 #. translators: %d: number of tickets of the purchase on the date shown
-#: src/Admin/manage-event/EventSignups.js:259
+#: src/Admin/manage-event/EventSignups.js:268
 #, js-format
 msgid "%d ticket on this date"
 msgid_plural "%d tickets on this date"
@@ -6575,281 +7127,312 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of tickets of the purchase on other dates
-#: src/Admin/manage-event/EventSignups.js:269
+#: src/Admin/manage-event/EventSignups.js:278
 #, js-format
 msgid "%d on another date"
 msgid_plural "%d on other dates"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/manage-event/EventSignups.js:290
+#: src/Admin/manage-event/EventSignups.js:299
 msgid "Ticket not created yet"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:323
+#: src/Admin/manage-event/EventSignups.js:332
 msgid "Test payment"
 msgstr ""
 
 #. translators: %s: activity name
-#: src/Admin/manage-event/EventSignups.js:413
+#: src/Admin/manage-event/EventSignups.js:422
 #, js-format
 msgid "Activity %s added"
 msgstr ""
 
 #. translators: %s: activity name
-#: src/Admin/manage-event/EventSignups.js:421
+#: src/Admin/manage-event/EventSignups.js:430
 #, js-format
 msgid "Moved (activity %s over capacity)"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:424
+#: src/Admin/manage-event/EventSignups.js:433
 msgid "Moved"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:426
+#: src/Admin/manage-event/EventSignups.js:435
 msgid "Ticket type changed"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:437
+#: src/Admin/manage-event/EventSignups.js:446
 msgid "Confirmed — over capacity"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:438
+#: src/Admin/manage-event/EventSignups.js:447
 #: src/Admin/payment-history/labels.js:194
 #: ../fair-events-shared/src/TicketEditModal.js:55
 msgid "Confirmed"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:467
+#: src/Admin/manage-event/EventSignups.js:476
 msgid "Hide details"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:468
+#: src/Admin/manage-event/EventSignups.js:477
 #: src/Admin/manage-event/ManageEventApp.js:1278
 msgid "Details"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:474
+#: src/Admin/manage-event/EventSignups.js:483
 msgid "Paid after its hold expired"
 msgstr ""
 
 #. translators: 1: what the administrator did, 2: administrator name, 3: date and time, 4: reason given
-#: src/Admin/manage-event/EventSignups.js:484
+#: src/Admin/manage-event/EventSignups.js:493
 #, js-format
 msgid "%1$s by %2$s on %3$s: %4$s"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:490
+#: src/Admin/manage-event/EventSignups.js:499
 msgid "unknown user"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:545
+#: src/Admin/manage-event/EventSignups.js:554
 msgid "Selected"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:548
+#: src/Admin/manage-event/EventSignups.js:557
 msgid "Not selected"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:549
+#: src/Admin/manage-event/EventSignups.js:558
 msgid "Selection unavailable"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:608
+#: src/Admin/manage-event/EventSignups.js:617
 #: src/Admin/manage-event/EventTickets.js:1740
 #: src/Admin/manage-event/SignupExportModal.js:110
 msgid "Ticket Type"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:615
+#: src/Admin/manage-event/EventSignups.js:624
 msgid "Mailing"
 msgstr ""
 
 #. translators: %s: event date, e.g. "19:00—22:00, 10 June"
-#: src/Admin/manage-event/EventSignups.js:636
+#: src/Admin/manage-event/EventSignups.js:645
 #, js-format
 msgid "Purchase registered for %s"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:662
-#: src/Admin/manage-event/EventSignups.js:684
+#: src/Admin/manage-event/EventSignups.js:671
+#: src/Admin/manage-event/EventSignups.js:693
 msgid "(name unavailable)"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:679
+#: src/Admin/manage-event/EventSignups.js:688
 msgid "Ticket holder unavailable"
 msgstr ""
 
 #. translators: %s: name of the person who bought the ticket
-#: src/Admin/manage-event/EventSignups.js:700
+#: src/Admin/manage-event/EventSignups.js:709
 #, js-format
 msgid "Purchased by %s"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:713
+#: src/Admin/manage-event/EventSignups.js:722
 #: ../fair-events-shared/src/TicketEditModal.js:521
 msgid "Yes"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:714
+#: src/Admin/manage-event/EventSignups.js:723
 #: ../fair-events-shared/src/TicketEditModal.js:522
 msgid "No"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:803
+#: src/Admin/manage-event/EventSignups.js:812
 msgid "Unnamed period"
 msgstr ""
 
 #. translators: 1: pricing period name, 2: first day on sale, 3: last day on sale
-#: src/Admin/manage-event/EventSignups.js:807
+#: src/Admin/manage-event/EventSignups.js:816
 #, js-format
 msgid "%1$s (%2$s – %3$s)"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:809
-#: src/Admin/manage-event/EventSignups.js:810
+#: src/Admin/manage-event/EventSignups.js:818
+#: src/Admin/manage-event/EventSignups.js:819
 msgid "automatic"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:907
+#: src/Admin/manage-event/EventSignups.js:920
 msgid "Failed to load signups."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1039
+#. translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)"
+#: src/Admin/manage-event/EventSignups.js:951
+#, js-format
+msgid "%s was refunded. It no longer admits anyone and its place was released."
+msgstr ""
+
+#. translators: 1: ticket label, 2: what the pending state means
+#: src/Admin/manage-event/EventSignups.js:963
+#, js-format
+msgid "Refund pending for %1$s. %2$s"
+msgstr ""
+
+#. translators: 1: ticket label, 2: refund state, 3: what it means
+#: src/Admin/manage-event/EventSignups.js:974
+#, js-format
+msgid "%1$s: %2$s. %3$s"
+msgstr ""
+
+#: src/Admin/manage-event/EventSignups.js:1001
+msgid "The refund status could not be checked. Try again."
+msgstr ""
+
+#: src/Admin/manage-event/EventSignups.js:1126
 msgid "Some older registrations are still being split into individual tickets. They are listed as one row for now."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1049
-#: src/Admin/manage-event/EventSignups.js:1081
+#: src/Admin/manage-event/EventSignups.js:1136
+#: src/Admin/manage-event/EventSignups.js:1168
 msgid "Could not open the print window. Allow pop-ups for this site and try again."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1098
+#: src/Admin/manage-event/EventSignups.js:1185
 msgid "The gate sheet is unavailable because the prices of this event could not be loaded."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1120
+#: src/Admin/manage-event/EventSignups.js:1207
 msgid "The summary is unavailable because the ticket types and add-ons of this event could not be loaded. Reload this page and try again."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1140
-msgid "Could not copy the summary. Allow this site to use the clipboard and try again."
-msgstr ""
-
-#: src/Admin/manage-event/EventSignups.js:1154
-msgid "Summary copied to clipboard."
-msgstr ""
-
 #. translators: %d: number of confirmed tickets in the purchase, on every date
-#: src/Admin/manage-event/EventSignups.js:1185
+#: src/Admin/manage-event/EventSignups.js:1241
 #, js-format
 msgid "Entire purchase — %d ticket"
 msgid_plural "Entire purchase — %d tickets"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/manage-event/EventSignups.js:1202
+#: src/Admin/manage-event/EventSignups.js:1258
 msgid "Edit name"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1211
+#: src/Admin/manage-event/EventSignups.js:1267
 msgid "Move"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1224
+#: src/Admin/manage-event/EventSignups.js:1280
 #: src/Admin/manage-event/SignupEditModal.js:393
 msgid "Change ticket type"
 msgstr ""
 
+#: src/Admin/manage-event/EventSignups.js:1386
+msgid "Check refund status"
+msgstr ""
+
 #. translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)"
-#: src/Admin/manage-event/EventSignups.js:1317
+#: src/Admin/manage-event/EventSignups.js:1411
 #, js-format
 msgid "Edit %s"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1322
+#: src/Admin/manage-event/EventSignups.js:1416
 #: ../fair-events-shared/src/TicketEditModal.js:803
 msgid "Edit ticket"
 msgstr ""
 
+#. translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)"
+#: src/Admin/manage-event/EventSignups.js:1431
+#: src/Admin/manage-event/TicketRefundModal.js:126
+#, js-format
+msgid "Refund %s"
+msgstr ""
+
+#: src/Admin/manage-event/EventSignups.js:1436
+#: src/Admin/manage-event/TicketRefundModal.js:129
+msgid "Refund ticket"
+msgstr ""
+
 #. translators: %s: registrant name and ticket reference
-#: src/Admin/manage-event/EventSignups.js:1371
+#: src/Admin/manage-event/EventSignups.js:1485
 #, js-format
 msgid "Registration for %s deleted."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1378
+#: src/Admin/manage-event/EventSignups.js:1492
 msgid "The registration could not be deleted. Try again."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1393
+#: src/Admin/manage-event/EventSignups.js:1507
 #: src/Admin/manage-event/ManageEventApp.js:1054
 #: src/Admin/manage-event/signup-print.js:190
 msgid "List"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1404
+#: src/Admin/manage-event/EventSignups.js:1518
 msgid "Registration mailing opt-ins only"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1419
-msgid "Copy the number of tickets per ticket type and add-on, without participant details"
+#: src/Admin/manage-event/EventSignups.js:1531
+msgid "Choose a summary of this date to copy to the clipboard"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1424
+#: src/Admin/manage-event/EventSignups.js:1536
+#: src/Admin/manage-event/SignupSummaryModal.js:111
 msgid "Summary"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1433
+#: src/Admin/manage-event/EventSignups.js:1545
 #: src/Admin/manage-event/SignupExportModal.js:423
 msgid "Export"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1442
+#: src/Admin/manage-event/EventSignups.js:1554
 msgid "Print list"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1452
+#: src/Admin/manage-event/EventSignups.js:1564
 msgid "Print the prices and blank rows for people who register and pay at the event, without existing registrations"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1457
-#: src/Admin/manage-event/EventSignups.js:1744
+#: src/Admin/manage-event/EventSignups.js:1569
+#: src/Admin/manage-event/EventSignups.js:1862
 msgid "Print gate sheet"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1487
+#: src/Admin/manage-event/EventSignups.js:1591
 msgid "Load prices again"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1518
+#: src/Admin/manage-event/EventSignups.js:1622
 msgid "Some older registrations are still being split into individual tickets. They are listed as one row for now; reload this page in a few minutes to see their tickets."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1527
+#: src/Admin/manage-event/EventSignups.js:1631
 msgid "No confirmed registrations yet."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1531
+#: src/Admin/manage-event/EventSignups.js:1635
 msgid "Nothing to export — no registrations match the current filter."
 msgstr ""
 
 #. translators: %s: registrant name and ticket reference
-#: src/Admin/manage-event/EventSignups.js:1574
+#: src/Admin/manage-event/EventSignups.js:1678
 #, js-format
 msgid "Delete registration — %s"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1577
+#: src/Admin/manage-event/EventSignups.js:1681
 msgid "Delete registration"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1578
+#: src/Admin/manage-event/EventSignups.js:1682
 msgid "Deleting registration…"
 msgstr ""
 
 #. translators: 1: signup name, 2: number of tickets, 3: payment status
-#: src/Admin/manage-event/EventSignups.js:1589
+#: src/Admin/manage-event/EventSignups.js:1693
 #, js-format
 msgid "Delete the registration for %1$s, with its %2$d ticket? Its current payment status is %3$s."
 msgid_plural "Delete the registration for %1$s, with all %2$d of its tickets? Its current payment status is %3$s."
@@ -6857,7 +7440,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number of tickets on the date shown, 2: number of tickets on other dates
-#: src/Admin/manage-event/EventSignups.js:1604
+#: src/Admin/manage-event/EventSignups.js:1708
 #, js-format
 msgid "This deletes the entire purchase on every date: %1$d on this date and %2$d ticket on another date."
 msgid_plural "This deletes the entire purchase on every date: %1$d on this date and %2$d tickets on other dates."
@@ -6865,48 +7448,48 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of cancelled or otherwise inactive tickets
-#: src/Admin/manage-event/EventSignups.js:1619
+#: src/Admin/manage-event/EventSignups.js:1723
 #, js-format
 msgid "It also removes %d cancelled or otherwise inactive ticket of this purchase."
 msgid_plural "It also removes %d cancelled or otherwise inactive tickets of this purchase."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/manage-event/EventSignups.js:1630
+#: src/Admin/manage-event/EventSignups.js:1734
 msgid "This deletion is permanent. It removes only the local signup record and does not refund or cancel any payment-provider transaction."
 msgstr ""
 
 #. translators: %s: registrant name and ticket reference
-#: src/Admin/manage-event/EventSignups.js:1652
+#: src/Admin/manage-event/EventSignups.js:1756
 #, js-format
 msgid "Registration for %s moved to another date."
 msgstr ""
 
 #. translators: %s: registrant name and ticket reference
-#: src/Admin/manage-event/EventSignups.js:1660
+#: src/Admin/manage-event/EventSignups.js:1764
 #, js-format
 msgid "Ticket type changed for %s."
 msgstr ""
 
 #. translators: %s: registrant's new complete name
-#: src/Admin/manage-event/EventSignups.js:1681
+#: src/Admin/manage-event/EventSignups.js:1785
 #, js-format
 msgid "Name changed to %s."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1697
+#: src/Admin/manage-event/EventSignups.js:1801
 msgid "Ticket saved."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1704
+#: src/Admin/manage-event/EventSignups.js:1822
 msgid "Choose the prices for the gate sheet"
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1715
+#: src/Admin/manage-event/EventSignups.js:1833
 msgid "The event start is not within exactly one pricing period, so the gate sheet cannot pick its prices. Choose the pricing period to print; the sheet will say it was chosen manually."
 msgstr ""
 
-#: src/Admin/manage-event/EventSignups.js:1721
+#: src/Admin/manage-event/EventSignups.js:1839
 msgid "Pricing period"
 msgstr ""
 
@@ -7061,11 +7644,6 @@ msgstr ""
 msgid "This event has no usable schedule to automatically end ticket sales — set an explicit sale end date."
 msgstr ""
 
-#: src/Admin/manage-event/EventTickets.js:1383
-#: src/Admin/manage-event/EventTickets.js:1589
-msgid "From"
-msgstr ""
-
 #: src/Admin/manage-event/EventTickets.js:1389
 #: src/Admin/manage-event/EventTickets.js:1623
 msgid "Until"
@@ -7142,7 +7720,7 @@ msgstr ""
 #: src/Admin/manage-event/EventTickets.js:1813
 #: src/Admin/manage-event/EventTickets.js:2108
 #: src/Admin/manage-event/gate-sheet-print.js:158
-#: src/Admin/manage-event/gate-sheet-print.js:182
+#: src/Admin/manage-event/gate-sheet-print.js:187
 msgid "Price"
 msgstr ""
 
@@ -7618,7 +8196,7 @@ msgid "Email"
 msgstr ""
 
 #: src/Admin/manage-event/gate-sheet-print.js:32
-#: src/Admin/manage-event/gate-sheet-print.js:213
+#: src/Admin/manage-event/gate-sheet-print.js:218
 msgid "Mailing opt-in"
 msgstr ""
 
@@ -7630,7 +8208,7 @@ msgid "Ticket type"
 msgstr ""
 
 #: src/Admin/manage-event/gate-sheet-print.js:42
-#: src/Admin/manage-event/gate-sheet-print.js:179
+#: src/Admin/manage-event/gate-sheet-print.js:184
 msgid "Extra options"
 msgstr ""
 
@@ -7681,42 +8259,46 @@ msgstr ""
 msgid "Availability"
 msgstr ""
 
-#: src/Admin/manage-event/gate-sheet-print.js:175
+#: src/Admin/manage-event/gate-sheet-print.js:176
+msgid "No ticket types are available for this pricing period."
+msgstr ""
+
+#: src/Admin/manage-event/gate-sheet-print.js:180
 msgid "No ticket types are configured."
 msgstr ""
 
-#: src/Admin/manage-event/gate-sheet-print.js:181
+#: src/Admin/manage-event/gate-sheet-print.js:186
 msgid "Extra option"
 msgstr ""
 
-#: src/Admin/manage-event/gate-sheet-print.js:223
+#: src/Admin/manage-event/gate-sheet-print.js:228
 msgid "Tick the mailing opt-in box only when the person explicitly agrees to receive mailings. An empty box means no consent."
 msgstr ""
 
 #. translators: 1: number of this registration page, 2: number of registration pages
-#: src/Admin/manage-event/gate-sheet-print.js:230
+#: src/Admin/manage-event/gate-sheet-print.js:235
 #, js-format
 msgid "Gate registrations — page %1$d of %2$d"
 msgstr ""
 
-#: src/Admin/manage-event/gate-sheet-print.js:316
+#: src/Admin/manage-event/gate-sheet-print.js:321
 #: src/Admin/manage-event/signup-print.js:310
 msgid "Print"
 msgstr ""
 
-#: src/Admin/manage-event/gate-sheet-print.js:324
+#: src/Admin/manage-event/gate-sheet-print.js:329
 msgid "Prices at the gate"
 msgstr ""
 
-#: src/Admin/manage-event/gate-sheet-print.js:348
+#: src/Admin/manage-event/gate-sheet-print.js:353
 msgid "No pricing period applies, so ticket prices cannot be shown. Set the prices on the Prices tab before charging anyone."
 msgstr ""
 
-#: src/Admin/manage-event/gate-sheet-print.js:355
+#: src/Admin/manage-event/gate-sheet-print.js:360
 msgid "The event start is not within exactly one pricing period. These prices come from the period chosen when printing."
 msgstr ""
 
-#: src/Admin/manage-event/gate-sheet-print.js:363
+#: src/Admin/manage-event/gate-sheet-print.js:368
 msgid "Some prices are not configured. Do not treat them as free; check the Prices tab."
 msgstr ""
 
@@ -8094,14 +8676,14 @@ msgid "Your unsaved changes to the event details stay on this screen, but this a
 msgstr ""
 
 #: src/Admin/manage-event/OnlinePayments.js:74
-#: src/Admin/manage-event/PurchasePayments.js:70
+#: src/Admin/manage-event/PurchasePayments.js:71
 #: src/Admin/payment-history/labels.js:181
 #: src/Admin/payment-history/labels.js:197
 msgid "Expired"
 msgstr ""
 
 #: src/Admin/manage-event/OnlinePayments.js:76
-#: src/Admin/manage-event/PurchasePayments.js:68
+#: src/Admin/manage-event/PurchasePayments.js:69
 #: src/Admin/payment-history/labels.js:180
 msgid "Canceled"
 msgstr ""
@@ -8169,29 +8751,29 @@ msgstr ""
 msgid "Unsuccessful payment attempts"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:38
+#: src/Admin/manage-event/PurchasePayments.js:39
 msgid "Added activities"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:40
+#: src/Admin/manage-event/PurchasePayments.js:41
 #: src/Admin/payment-history/labels.js:148
 msgid "Series upgrade"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:42
+#: src/Admin/manage-event/PurchasePayments.js:43
 msgid "Refund record"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:56
+#: src/Admin/manage-event/PurchasePayments.js:57
 msgid "Missing in Fair Payments Connector"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:60
+#: src/Admin/manage-event/PurchasePayments.js:61
 #: src/Admin/payment-history/labels.js:178
 msgid "Paid"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:64
+#: src/Admin/manage-event/PurchasePayments.js:65
 #: src/Admin/payment-history/labels.js:174
 #: src/Admin/payment-history/labels.js:175
 #: src/Admin/payment-history/labels.js:195
@@ -8199,80 +8781,95 @@ msgstr ""
 msgid "Awaiting payment"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:84
+#: src/Admin/manage-event/PurchasePayments.js:85
 msgid "Not counted: refund record"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:87
+#: src/Admin/manage-event/PurchasePayments.js:88
 msgid "Counted"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:88
+#: src/Admin/manage-event/PurchasePayments.js:89
 msgid "Not counted: not paid"
 msgstr ""
 
+#: src/Admin/manage-event/PurchasePayments.js:148
+msgid "Ticket refund"
+msgstr ""
+
 #. translators: %s: error message from the server
-#: src/Admin/manage-event/PurchasePayments.js:160
+#: src/Admin/manage-event/PurchasePayments.js:186
 #, js-format
 msgid "Purchase payments could not be loaded. %s"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:166
+#: src/Admin/manage-event/PurchasePayments.js:192
 msgid "Purchase payments could not be loaded."
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:194
+#: src/Admin/manage-event/PurchasePayments.js:220
 msgid "Purchase attempt history"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:203
+#: src/Admin/manage-event/PurchasePayments.js:229
 msgid "Every payment attempt of the purchases listed for this date, from Fair Events records. A payment shared by several purchases shows only this purchase’s share."
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:222
+#: src/Admin/manage-event/PurchasePayments.js:248
 msgid "Payment statuses and totals aren’t available because payment information can’t be read."
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:234
+#: src/Admin/manage-event/PurchasePayments.js:260
 msgid "No purchase on this date has a payment."
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:247
+#: src/Admin/manage-event/PurchasePayments.js:273
 msgid "Purchase"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:253
+#: src/Admin/manage-event/PurchasePayments.js:279
 #: src/Admin/payment-history/FindingModal.js:211
 msgid "Payment"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:259
+#: src/Admin/manage-event/PurchasePayments.js:285
 #: src/Admin/payment-history/FindingModal.js:847
 msgid "For"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:277
+#: src/Admin/manage-event/PurchasePayments.js:303
 msgid "This purchase’s share"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:283
+#: src/Admin/manage-event/PurchasePayments.js:309
 msgid "Revenue"
 msgstr ""
 
 #. translators: %d: purchase ID
 #. translators: %d: purchase number
-#: src/Admin/manage-event/PurchasePayments.js:302
+#: src/Admin/manage-event/PurchasePayments.js:334
+#: src/Admin/manage-event/PurchasePayments.js:397
 #: src/Admin/payment-history/FindingsPanel.js:104
 #, js-format
 msgid "Purchase #%d"
 msgstr ""
 
-#: src/Admin/manage-event/PurchasePayments.js:319
+#. translators: %s: refunded amount
+#: src/Admin/manage-event/PurchasePayments.js:370
+#, js-format
+msgid "−%s"
+msgstr ""
+
+#: src/Admin/manage-event/PurchasePayments.js:381
+msgid "Not deducted"
+msgstr ""
+
+#: src/Admin/manage-event/PurchasePayments.js:414
 msgid "(latest attempt)"
 msgstr ""
 
 #. translators: %s: total amount of the payment
-#: src/Admin/manage-event/PurchasePayments.js:362
+#: src/Admin/manage-event/PurchasePayments.js:457
 #, js-format
 msgid "of %s"
 msgstr ""
@@ -8677,11 +9274,6 @@ msgstr ""
 msgid "The amount paid stays the same: no charge or refund is made for a price difference."
 msgstr ""
 
-#: src/Admin/manage-event/SignupEditModal.js:320
-#: src/Admin/payment-history/FindingsPanel.js:372
-msgid "Reason"
-msgstr ""
-
 #: src/Admin/manage-event/SignupEditModal.js:321
 #: ../fair-events-shared/src/TicketEditModal.js:741
 msgid "Required to go over capacity. It is kept with the signup."
@@ -8840,6 +9432,139 @@ msgstr ""
 
 #: src/Admin/manage-event/SignupNameModal.js:168
 msgid "Save name"
+msgstr ""
+
+#: src/Admin/manage-event/SignupSummaryModal.js:79
+msgid "Could not copy the summary. Allow this site to use the clipboard and try again."
+msgstr ""
+
+#: src/Admin/manage-event/SignupSummaryModal.js:98
+msgid "Summary copied to clipboard."
+msgstr ""
+
+#: src/Admin/manage-event/SignupSummaryModal.js:117
+msgid "Choose a summary to copy to the clipboard."
+msgstr ""
+
+#: src/Admin/manage-event/SignupSummaryModal.js:149
+msgid "Copy the number of tickets per ticket type and add-on, without participant details"
+msgstr ""
+
+#: src/Admin/manage-event/SignupSummaryModal.js:154
+msgid "Ticket and add-on counts"
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:64
+msgid "Refund pending"
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:66
+#: src/Admin/payment-history/labels.js:182
+msgid "Refunded"
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:68
+msgid "Refund failed"
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:70
+msgid "Refund canceled"
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:72
+msgid "Refund not made"
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:86
+msgid "Mollie hasn’t confirmed this refund yet. The ticket can’t be checked in until its outcome is known."
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:92
+msgid "Mollie is processing this refund. The ticket can’t be checked in, and keeps its place, until the refund completes."
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:98
+msgid "The ticket no longer admits anyone and its place was released."
+msgstr ""
+
+#. translators: %s: why the refund wasn't made
+#: src/Admin/manage-event/ticket-refunds.js:106
+#, js-format
+msgid "%s The ticket admits its holder again and can be refunded again."
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:112
+msgid "Nothing was refunded. The ticket admits its holder again and can be refunded again."
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:126
+msgid "Can’t be checked in until Mollie confirms."
+msgstr ""
+
+#: src/Admin/manage-event/ticket-refunds.js:134
+msgid "Nothing was refunded."
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:69
+msgid "The refund details could not be loaded. Try again."
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:107
+msgid "The refund could not be requested. Nothing was refunded. Try again."
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:130
+msgid "Requesting refund…"
+msgstr ""
+
+#. translators: %s: name of the ticket holder
+#: src/Admin/manage-event/TicketRefundModal.js:141
+#, js-format
+msgid "Held by %s."
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:149
+msgid "Checking whether this ticket can be refunded…"
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:159
+msgid "This ticket can’t be refunded here."
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:179
+msgid "Refund"
+msgstr ""
+
+#. translators: %s: ISO currency code, e.g. EUR
+#: src/Admin/manage-event/TicketRefundModal.js:184
+#, js-format
+msgid "(%s, the full price of this ticket)"
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:191
+msgid "Original payment"
+msgstr ""
+
+#. translators: 1: payment number, 2: payment total, 3: payment date
+#: src/Admin/manage-event/TicketRefundModal.js:195
+#, js-format
+msgid "#%1$d — %2$s on %3$s"
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:212
+msgid "(test payment)"
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:222
+msgid "Mollie returns the money to the original payment method. Until Mollie confirms the refund, the ticket shows Refund pending, can’t be checked in and keeps its place. Once it is refunded, the ticket no longer admits anyone and its place is released. If the refund fails, the ticket admits its holder again."
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:228
+msgid "Other tickets of this purchase aren’t affected."
+msgstr ""
+
+#: src/Admin/manage-event/TicketRefundModal.js:238
+msgid "The refund details could not be loaded, so nothing can be refunded yet. Close this dialog and try again."
 msgstr ""
 
 #: src/Admin/payment-history/FindingModal.js:116
@@ -9183,22 +9908,6 @@ msgstr ""
 msgid "The reported records couldn’t be loaded."
 msgstr ""
 
-#: src/Admin/payment-history/FindingsPanel.js:301
-msgid "All reasons"
-msgstr ""
-
-#. translators: 1: reason, 2: number of records
-#. translators: 1: event and date, 2: number of records
-#: src/Admin/payment-history/FindingsPanel.js:308
-#: src/Admin/payment-history/FindingsPanel.js:320
-#, js-format
-msgid "%1$s (%2$d)"
-msgstr ""
-
-#: src/Admin/payment-history/FindingsPanel.js:315
-msgid "All events"
-msgstr ""
-
 #: src/Admin/payment-history/FindingsPanel.js:323
 #: src/Admin/payment-history/format.js:38
 msgid "No event date"
@@ -9454,10 +10163,6 @@ msgstr ""
 msgid "Authorized"
 msgstr ""
 
-#: src/Admin/payment-history/labels.js:182
-msgid "Refunded"
-msgstr ""
-
 #: src/Admin/payment-history/labels.js:183
 msgid "Charged back"
 msgstr ""
@@ -9691,6 +10396,7 @@ msgid "Enter the Fair Events version staging ran."
 msgstr ""
 
 #: src/Admin/payment-history/UpgradePanel.js:533
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:268
 msgid "You have unsaved changes."
 msgstr ""
 
@@ -9758,102 +10464,101 @@ msgstr ""
 msgid "Not ready to remove Fair Audience’s old payment records. Being safe to upgrade isn’t enough:"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:80
+#: src/Admin/settings/GeneralTab.js:78
 msgid "Failed to load settings."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:107
+#: src/Admin/settings/GeneralTab.js:105
 msgid "Select at least one post type, or enable the Events post type."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:133
+#: src/Admin/settings/GeneralTab.js:131
 msgid "Settings saved successfully."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:143
+#: src/Admin/settings/GeneralTab.js:141
 msgid "Failed to save settings."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:153
+#: src/Admin/settings/GeneralTab.js:151
 msgid "Loading settings..."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:170
-#: src/Admin/settings/GeneralTab.js:174
+#: src/Admin/settings/GeneralTab.js:168
+#: src/Admin/settings/GeneralTab.js:172
 msgid "Event URL Slug"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:176
+#: src/Admin/settings/GeneralTab.js:174
 msgid "The URL slug used for event permalinks (e.g., /fair-events/event-name)"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:190
+#: src/Admin/settings/GeneralTab.js:188
 msgid "Enabled Post Types"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:195
+#: src/Admin/settings/GeneralTab.js:193
 msgid "Select which post types can have event data (dates, location)."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:202
+#: src/Admin/settings/GeneralTab.js:200
 msgid "Use the Events post type"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:210
+#: src/Admin/settings/GeneralTab.js:208
 msgid "Register the dedicated Events post type, whose entries are the event pages describing your events. Turn off to attach event data only to the post types selected below."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:238
+#: src/Admin/settings/GeneralTab.js:236
 msgid "Events API"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:242
+#: src/Admin/settings/GeneralTab.js:240
 msgid "Share your events with other Fair Events sites using the public JSON API."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:250
+#: src/Admin/settings/GeneralTab.js:248
 msgid "Events API URL:"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:267
+#: src/Admin/settings/GeneralTab.js:265
 msgid "Copy API URL"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:271
+#: src/Admin/settings/GeneralTab.js:269
 msgid "Copy Events API URL to clipboard"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:282
+#: src/Admin/settings/GeneralTab.js:280
 msgid "Open Events API"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:287
+#: src/Admin/settings/GeneralTab.js:285
 msgid "Optional parameters: start_date, end_date (Y-m-d format), categories (comma-separated slugs), per_page, page."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:297
+#: src/Admin/settings/GeneralTab.js:295
 msgid "Branding"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:301
+#: src/Admin/settings/GeneralTab.js:299
 msgid "Show 'Powered by Fair Event Plugins'"
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:309
+#: src/Admin/settings/GeneralTab.js:307
 msgid "Adds a subtle attribution line under public signup forms and at the bottom of participant emails. Off by default."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:316
+#: src/Admin/settings/GeneralTab.js:314
 msgid "The Events Calendar and Events Week View blocks follow the \"Week Starts On\" setting under Settings → General."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:332
+#: src/Admin/settings/GeneralTab.js:330
 #: src/Admin/settings/OrganizerForm.js:655
-#: src/Admin/settings/TicketingCard.js:208
 msgid "Saving..."
 msgstr ""
 
-#: src/Admin/settings/GeneralTab.js:333
+#: src/Admin/settings/GeneralTab.js:331
 msgid "Save Settings"
 msgstr ""
 
@@ -10190,17 +10895,17 @@ msgid "Enter a valid chat or channel to test it."
 msgstr ""
 
 #: src/Admin/settings/SaleAlertCard.js:532
-#: src/Admin/settings/SalesSummaryCard.js:347
+#: src/Admin/settings/SalesSummaryCard.js:348
 msgid "How often"
 msgstr ""
 
 #: src/Admin/settings/SaleAlertCard.js:546
-#: src/Admin/settings/SalesSummaryCard.js:373
+#: src/Admin/settings/SalesSummaryCard.js:374
 msgid "Weekday"
 msgstr ""
 
 #: src/Admin/settings/SaleAlertCard.js:568
-#: src/Admin/settings/SalesSummaryCard.js:385
+#: src/Admin/settings/SalesSummaryCard.js:386
 msgid "Delivery time"
 msgstr ""
 
@@ -10239,112 +10944,116 @@ msgid "Paused while organizer management is off"
 msgstr ""
 
 #: src/Admin/settings/SalesSummaryCard.js:45
+msgid "Not sent: there were no sales"
+msgstr ""
+
+#: src/Admin/settings/SalesSummaryCard.js:46
 msgid "Not sent: no valid address was saved"
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:119
+#: src/Admin/settings/SalesSummaryCard.js:120
 msgid "Add a fallback email address before turning the sales summary on."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:167
+#: src/Admin/settings/SalesSummaryCard.js:168
 msgid "The sales summary settings could not be loaded."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:239
+#: src/Admin/settings/SalesSummaryCard.js:240
 msgid "Loading sales summary settings…"
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:271
+#: src/Admin/settings/SalesSummaryCard.js:272
 msgid "Sales summary saved."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:274
+#: src/Admin/settings/SalesSummaryCard.js:275
 msgid "The sales summary was not saved. Try again."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:282
+#: src/Admin/settings/SalesSummaryCard.js:283
 msgid "The preview could not be built."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:301
+#: src/Admin/settings/SalesSummaryCard.js:302
 msgid "The test email could not be sent."
 msgstr ""
 
 #. translators: %d: number of notification email addresses
-#: src/Admin/settings/SalesSummaryCard.js:308
+#: src/Admin/settings/SalesSummaryCard.js:309
 #, js-format
 msgid "It is sent separately to the %d notification address saved for the organizer."
 msgid_plural "It is sent separately to each of the %d notification addresses saved for the organizer."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/settings/SalesSummaryCard.js:316
+#: src/Admin/settings/SalesSummaryCard.js:317
 msgid "The organizer has no notification address yet, so it is sent to the fallback address."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:338
+#: src/Admin/settings/SalesSummaryCard.js:339
 msgid "This sales summary is paused while organizer management is off. Its settings are kept and it resumes when organizer management is back."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:350
+#: src/Admin/settings/SalesSummaryCard.js:351
 msgid "Off"
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:353
+#: src/Admin/settings/SalesSummaryCard.js:354
 msgid "Daily — the previous day"
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:360
+#: src/Admin/settings/SalesSummaryCard.js:361
 msgid "Weekly — the previous Monday to Sunday"
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:386
+#: src/Admin/settings/SalesSummaryCard.js:387
 msgid "In the site’s timezone."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:399
+#: src/Admin/settings/SalesSummaryCard.js:400
 msgid "Fallback email address"
 msgstr ""
 
 #. translators: %s: sentence saying who receives the summary
-#: src/Admin/settings/SalesSummaryCard.js:402
+#: src/Admin/settings/SalesSummaryCard.js:403
 #, js-format
 msgid "%s Required to turn the summary on. Addresses are private and never shown on the site."
 msgstr ""
 
 #. translators: %s: date and time of the next send
-#: src/Admin/settings/SalesSummaryCard.js:416
+#: src/Admin/settings/SalesSummaryCard.js:417
 #, js-format
 msgid "Next send: %s"
 msgstr ""
 
 #. translators: 1: run status, 2: first day of the reported period, 3: last day of the reported period
-#: src/Admin/settings/SalesSummaryCard.js:425
+#: src/Admin/settings/SalesSummaryCard.js:426
 #, js-format
 msgid "Last send: %1$s (sales from %2$s to %3$s)."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:435
+#: src/Admin/settings/SalesSummaryCard.js:436
 msgid "It went to the fallback address."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:474
+#: src/Admin/settings/SalesSummaryCard.js:475
 msgid "Save sales summary"
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:482
+#: src/Admin/settings/SalesSummaryCard.js:483
 msgid "Preview"
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:490
+#: src/Admin/settings/SalesSummaryCard.js:491
 msgid "Send test email to me"
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:494
+#: src/Admin/settings/SalesSummaryCard.js:495
 msgid "The preview and the test show the last completed period as of now, with the saved schedule. The test goes only to your own email address and does not count as a scheduled send."
 msgstr ""
 
-#: src/Admin/settings/SalesSummaryCard.js:510
+#: src/Admin/settings/SalesSummaryCard.js:511
 msgid "Sales summary preview"
 msgstr ""
 
@@ -10352,40 +11061,41 @@ msgstr ""
 msgid "General"
 msgstr ""
 
-#: src/Admin/settings/TicketingCard.js:61
-msgid "Ticketing is on."
+#: src/Admin/shared-signup-blocks/parent-block.js:84
+msgid "Shared signup blocks"
 msgstr ""
 
-#: src/Admin/settings/TicketingCard.js:62
-msgid "Ticketing is off."
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:108
+msgid "The shared signup blocks could not be loaded. Reload the page to try again."
 msgstr ""
 
-#: src/Admin/settings/TicketingCard.js:66
-msgid "Your site configuration manages this setting, so it can’t be changed here."
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:184
+msgid "These blocks appear at the top of the form content in every Event Signup form on this site, before each event’s own blocks. Changes apply to all forms when you save."
 msgstr ""
 
-#: src/Admin/settings/TicketingCard.js:141
-msgid "Ticketing saved. Reload the page to apply the change across the admin."
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:192
+msgid "Fair Form is inactive, so shared questions are hidden from signup forms and can’t be added here. Text blocks still show. Saved questions are kept: activate Fair Form to show them again."
 msgstr ""
 
-#: src/Admin/settings/TicketingCard.js:150
-msgid "Ticketing could not be saved. Your change is kept, so you can try again."
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:197
+msgid "Manage plugins"
 msgstr ""
 
-#: src/Admin/settings/TicketingCard.js:167
-msgid "The Ticketing setting could not be loaded."
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:214
+msgid "Shared signup blocks saved."
 msgstr ""
 
-#: src/Admin/settings/TicketingCard.js:180
-msgid "Loading the Ticketing setting…"
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:239
+msgid "Block settings"
 msgstr ""
 
-#: src/Admin/settings/TicketingCard.js:185
-msgid "Enable ticketing"
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:264
+msgid "Save shared signup blocks"
 msgstr ""
 
-#: src/Admin/settings/TicketingCard.js:209
-msgid "Save Ticketing"
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:269
+#: ../fair-events-shared/src/TicketEditModal.js:543
+msgid "No unsaved changes."
 msgstr ""
 
 #: src/Admin/venues/VenuesApp.js:240
@@ -10786,7 +11496,7 @@ msgid "Could not start the retry. Please try again."
 msgstr ""
 
 #: src/blocks/event-signup/frontend.js:1136
-#: src/blocks/event-signup/frontend.js:2692
+#: src/blocks/event-signup/frontend.js:2699
 msgid "Cancelling…"
 msgstr ""
 
@@ -10794,32 +11504,32 @@ msgstr ""
 msgid "Could not cancel this payment. Please try again."
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:1549
+#: src/blocks/event-signup/frontend.js:1555
 msgid "Dates marked full have no places left and can’t be selected."
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:1575
+#: src/blocks/event-signup/frontend.js:1581
 msgid "Your ticket"
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:1584
+#: src/blocks/event-signup/frontend.js:1590
 msgid "This series has no upcoming dates left to cover."
 msgstr ""
 
 #. translators: %s: list of full dates
-#: src/blocks/event-signup/frontend.js:1591
+#: src/blocks/event-signup/frontend.js:1597
 #, js-format
 msgid "This ticket can’t be bought right now because a date it covers is full: %s."
 msgid_plural "This ticket can’t be bought right now because dates it covers are full: %s."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/blocks/event-signup/frontend.js:1620
+#: src/blocks/event-signup/frontend.js:1626
 msgid "Too few dates have places left for this ticket."
 msgstr ""
 
 #. translators: %d: minimum number of dates
-#: src/blocks/event-signup/frontend.js:1627
+#: src/blocks/event-signup/frontend.js:1633
 #, js-format
 msgid "No dates selected yet. Choose at least %d date."
 msgid_plural "No dates selected yet. Choose at least %d dates."
@@ -10827,104 +11537,104 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: minimum number of dates
-#: src/blocks/event-signup/frontend.js:1638
+#: src/blocks/event-signup/frontend.js:1644
 #, js-format
 msgid "Choose at least %d date to continue."
 msgid_plural "Choose at least %d dates to continue."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/blocks/event-signup/frontend.js:1659
+#: src/blocks/event-signup/frontend.js:1665
 msgid "Every date is full."
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:1698
+#: src/blocks/event-signup/frontend.js:1704
 msgid "Covers every upcoming date of the series. Dates that have already taken place are not included."
 msgstr ""
 
 #. translators: 1: ticket name, 2: number of dates
-#: src/blocks/event-signup/frontend.js:1720
+#: src/blocks/event-signup/frontend.js:1726
 #, js-format
 msgid "%1$s covers %2$d date:"
 msgid_plural "%1$s covers %2$d dates:"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/blocks/event-signup/frontend.js:1778
+#: src/blocks/event-signup/frontend.js:1785
 msgid "Processing…"
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:1927
+#: src/blocks/event-signup/frontend.js:1934
 msgid "Use the first ticket’s activities for all tickets"
 msgstr ""
 
 #. translators: %d: ticket number within the purchase
-#: src/blocks/event-signup/frontend.js:1963
+#: src/blocks/event-signup/frontend.js:1970
 #, js-format
 msgid "Ticket %d: select activities"
 msgstr ""
 
 #. translators: %d: minimum number of dates required
-#: src/blocks/event-signup/frontend.js:2230
+#: src/blocks/event-signup/frontend.js:2237
 #, js-format
 msgid "Choose at least %d date. Each date is priced separately."
 msgid_plural "Choose at least %d dates. Each date is priced separately."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/blocks/event-signup/frontend.js:2238
+#: src/blocks/event-signup/frontend.js:2245
 msgid "Choose one or more dates. Each date is priced separately."
 msgstr ""
 
 #. translators: %d: maximum number of activities allowed
-#: src/blocks/event-signup/frontend.js:2424
+#: src/blocks/event-signup/frontend.js:2431
 #, js-format
 msgid "You can select at most %d extension."
 msgid_plural "You can select at most %d extensions."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/blocks/event-signup/frontend.js:2503
+#: src/blocks/event-signup/frontend.js:2510
 msgid "Add activities"
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:2583
+#: src/blocks/event-signup/frontend.js:2590
 msgid "Adding…"
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:2604
+#: src/blocks/event-signup/frontend.js:2611
 msgid "Your activities have been added!"
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:2620
+#: src/blocks/event-signup/frontend.js:2627
 msgid "Failed to add activities. Please try again."
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:2703
+#: src/blocks/event-signup/frontend.js:2710
 msgid "Your signup has been cancelled."
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:2713
+#: src/blocks/event-signup/frontend.js:2720
 msgid "Failed to cancel signup. Please try again."
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:2762
+#: src/blocks/event-signup/frontend.js:2769
 msgid "Please fill in all required fields."
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:2775
+#: src/blocks/event-signup/frontend.js:2782
 msgid "Please enter a valid email address."
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:2831
+#: src/blocks/event-signup/frontend.js:2838
 msgid "Quantity must be between 1 and 10."
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:3001
+#: src/blocks/event-signup/frontend.js:3008
 msgid "Failed to submit. Please try again."
 msgstr ""
 
-#: src/blocks/event-signup/frontend.js:3027
+#: src/blocks/event-signup/frontend.js:3034
 msgid "We recognise this email — check your inbox to continue."
 msgstr ""
 
@@ -11528,10 +12238,6 @@ msgstr ""
 #: ../fair-events-shared/src/TicketEditModal.js:518
 #: ../fair-events-shared/src/TicketEditModal.js:710
 msgid "Checked in"
-msgstr ""
-
-#: ../fair-events-shared/src/TicketEditModal.js:543
-msgid "No unsaved changes."
 msgstr ""
 
 #: ../fair-events-shared/src/TicketEditModal.js:564
