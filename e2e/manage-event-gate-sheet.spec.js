@@ -7,12 +7,12 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { apiFetch } from './support/wp-admin.js';
 import {
 	createLinkedEvent,
 	eventFixtures,
 	openAdminPage,
 	runTeardown,
+	saveTickets,
 } from './support/event-fixtures.js';
 
 const VIEWPORTS = {
@@ -44,49 +44,31 @@ test.describe( 'Manage Event — gate sheet', () => {
 			},
 		} );
 		eventDateId = eventDate.id;
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: 'Gate Advance Only',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-					{
-						name: 'Gate Door Free',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Advance',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2036-06-20 00:00:00',
-					},
-					{
-						name: 'Day of event',
-						sale_start: '2036-06-20 00:00:00',
-						sale_end: null,
-					},
-				],
-				prices: [
-					// Advance only: unchecked for the event day.
-					{ ticket_type_index: 0, sale_period_index: 0, price: 20 },
-					// Event day only, explicitly free.
-					{ ticket_type_index: 1, sale_period_index: 1, price: 0 },
-				],
-				settings: { multiple_pricing_periods: true },
-				options: [ { name: 'Gate Dinner', price: 14.5 } ],
-			},
+		await saveTickets( adminPage, eventDateId, {
+			types: [
+				{ name: 'Gate Advance Only' },
+				{ name: 'Gate Door Free' },
+			],
+			salePeriods: [
+				{
+					name: 'Advance',
+					sale_start: '2020-01-01 00:00:00',
+					sale_end: '2036-06-20 00:00:00',
+				},
+				{
+					name: 'Day of event',
+					sale_start: '2036-06-20 00:00:00',
+					sale_end: null,
+				},
+			],
+			priceRows: [
+				// Advance only: unchecked for the event day.
+				{ ticket_type_index: 0, sale_period_index: 0, price: 20 },
+				// Event day only, explicitly free.
+				{ ticket_type_index: 1, sale_period_index: 1, price: 0 },
+			],
+			settings: { multiple_pricing_periods: true },
+			options: [ { name: 'Gate Dinner', price: 14.5 } ],
 		} );
 	} );
 

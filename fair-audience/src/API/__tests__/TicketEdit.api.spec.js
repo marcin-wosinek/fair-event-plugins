@@ -14,6 +14,10 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+} from '../../../../e2e/support/ticketed-event.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -51,72 +55,24 @@ test.describe.serial( 'Edit one ticket (#1709)', () => {
 	let reducedBuyerTicket;
 
 	async function createEvent( title, ticketTypes, options ) {
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const newPostId = ( await postRes.json() ).id;
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
-				title,
-				link_type: 'post',
-				start_date: '2035-12-01',
-				start_time: '10:00:00',
-				end_date: '2035-12-01',
-				end_time: '12:00:00',
-			},
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ edBody.id }`,
-			{ headers: adminHeaders, data: { event_id: newPostId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ edBody.id }/tickets`,
+		const event = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
 			{
-				headers: adminHeaders,
-				data: {
-					ticket_types: ticketTypes.map( ( ticketType ) => ( {
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						minimum_instances: 1,
-						group_ids: [],
-						...ticketType,
-					} ) ),
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: ticketTypes.map( ( _, index ) => ( {
-						ticket_type_index: index,
-						sale_period_index: 0,
-						price: 0,
-					} ) ),
-					options,
-					settings: {},
+				title,
+				date: { start_date: '2035-12-01' },
+				tickets: {
+					capacity: undefined,
+					types: ticketTypes,
+					activities: options,
 				},
 			}
 		);
-		const ticketsBody = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
 
 		return {
-			postId: newPostId,
-			eventDateId: edBody.id,
-			ticketTypes: ticketsBody.ticket_types,
-			options: ticketsBody.options || [],
+			postId: event.postId,
+			eventDateId: event.eventDateId,
+			ticketTypes: event.tickets.ticket_types,
+			options: event.tickets.options || [],
 		};
 	}
 

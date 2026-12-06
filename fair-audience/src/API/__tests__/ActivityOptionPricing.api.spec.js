@@ -10,6 +10,11 @@
 import { test, expect, request } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import {
+	createTicketedEvent,
+	requestSender,
+	trackInto,
+} from '../../../../e2e/support/ticketed-event.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -62,56 +67,21 @@ test.describe( 'Add-on pricing through fair-audience', () => {
 	 */
 	async function createEvent() {
 		const title = `Audience add-on pricing ${ Date.now() } ${ Math.random() }`;
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const eventId = ( await postRes.json() ).id;
-		createdPostIds.push( eventId );
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: adminHeaders,
-			data: {
-				title,
-				link_type: 'post',
-				start_date: '2035-12-01',
-				start_time: '10:00:00',
-				end_date: '2035-12-01',
-				end_time: '12:00:00',
-			},
-		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-		const eventDateId = edBody.id;
-		createdEventDateIds.push( eventDateId );
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
-			{ headers: adminHeaders, data: { event_id: eventId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
-
-		const ticketsRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+		const event = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
 			{
-				headers: adminHeaders,
-				data: {
-					capacity: null,
-					ticket_types: [
+				title,
+				date: { start_date: '2035-12-01' },
+				track: trackInto( createdPostIds, createdEventDateIds ),
+				tickets: {
+					types: [
 						{
 							name: 'Regular',
-							capacity: null,
-							minimum_activities: 0,
 							maximum_activities: null,
 							activities_enabled: true,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							minimum_instances: 1,
-							group_ids: [],
 						},
 					],
-					sale_periods: [
+					salePeriods: [
 						{
 							name: 'Early',
 							sale_start: '2020-01-01 00:00:00',
@@ -128,10 +98,11 @@ test.describe( 'Add-on pricing through fair-audience', () => {
 						sale_period_index: index,
 						price: 10,
 					} ) ),
-					options: [
+					activities: [
 						{
 							name: 'Workshop',
 							price: 99,
+							capacity: undefined,
 							derive_price_from_sale_period: true,
 							period_prices: [
 								{ sale_period_index: 0, price: 5 },
@@ -141,24 +112,19 @@ test.describe( 'Add-on pricing through fair-audience', () => {
 						{
 							name: 'Lapsed',
 							price: 7,
+							capacity: undefined,
 							derive_price_from_sale_period: true,
 							period_prices: [
 								{ sale_period_index: 0, price: 5 },
 							],
 						},
-						{ name: 'Dinner', price: 12 },
+						{ name: 'Dinner', price: 12, capacity: undefined },
 					],
-					settings: {},
 				},
 			}
 		);
-		const config = await ticketsRes.json();
-		expect( ticketsRes.ok(), JSON.stringify( config ) ).toBeTruthy();
-
-		const optionIds = {};
-		for ( const option of config.options ) {
-			optionIds[ option.name ] = option.id;
-		}
+		const { postId: eventId, eventDateId, optionIds } = event;
+		const config = event.tickets;
 
 		return {
 			eventId,

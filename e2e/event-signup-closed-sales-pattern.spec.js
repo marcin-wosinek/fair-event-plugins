@@ -7,6 +7,7 @@ import {
 	eventFixtures,
 	openAdminPage,
 	runTeardown,
+	saveTickets,
 } from './support/event-fixtures.js';
 
 /**
@@ -82,32 +83,16 @@ test.describe('Event Signup — closed sales pattern', () => {
 				end_time: '12:00:00',
 			},
 		});
-		await apiFetch(adminPage, {
-			path: `/fair-events/v1/event-dates/${eventDate.id}/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: 'Regular',
-						recurrence_scope: 'single_instance',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Ended',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2020-02-01 00:00:00',
-					},
-				],
-				prices: [
-					{ ticket_type_index: 0, sale_period_index: 0, price: 0 },
-				],
-				settings: {},
-			},
+		await saveTickets(adminPage, eventDate.id, {
+			types: [{ name: 'Regular' }],
+			salePeriods: [
+				{
+					name: 'Ended',
+					sale_start: '2020-01-01 00:00:00',
+					sale_end: '2020-02-01 00:00:00',
+				},
+			],
+			options: undefined,
 		});
 
 		const patternA = await createSyncedPattern(

@@ -15,6 +15,10 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+} from '../../../../e2e/support/ticketed-event.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -392,32 +396,12 @@ test.describe( 'multiple_instances ticket types — pick-N signup semantics (#93
 	let unpricedTtId;
 
 	async function createRecurringEvent( title, rrule ) {
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: authHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const eventId = ( await postRes.json() ).id;
-
-		const edRes = await api.post( '/wp-json/fair-events/v1/event-dates', {
-			headers: authHeaders,
-			data: {
+		const { postId: eventId, eventDateId: masterEventDateId } =
+			await createTicketedEvent( requestSender( api, authHeaders ), {
 				title,
-				start_date: '2035-04-02',
-				start_time: '10:00:00',
-				end_date: '2035-04-02',
-				end_time: '12:00:00',
-				rrule,
-			},
-		} );
-		expect( edRes.ok() ).toBeTruthy();
-		const masterEventDateId = ( await edRes.json() ).id;
-
-		const linkRes = await api.put(
-			`/wp-json/fair-events/v1/event-dates/${ masterEventDateId }`,
-			{ headers: authHeaders, data: { event_id: eventId } }
-		);
-		expect( linkRes.ok() ).toBeTruthy();
+				date: { start_date: '2035-04-02', link_type: undefined, rrule },
+				tickets: false,
+			} );
 
 		const occRes = await api.get(
 			`/wp-json/fair-events/v1/event-dates?event_id=${ eventId }`,

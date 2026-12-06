@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { loginAsAdmin } from './support/wp-cli.js';
 import { startOf } from './support/event-timing.js';
 import { setExperimentalFeature } from './support/experimental-features.js';
+import { saveFreeTickets } from './support/event-fixtures.js';
 
 // The tests site runs fair-events-experimental, whose `organizers` bundle
 // replaces the Organizer tab covered here; test the core tab on its own.
@@ -472,33 +473,8 @@ test.describe('Confirmation dialogs (#1772)', () => {
 		const eventDate = await createEventDate(page, {
 			title: `Registration target ${stamp}`,
 		});
-		const tickets = await apiFetch(page, {
-			path: `/fair-events/v1/event-dates/${eventDate.id}/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: 'Admission',
-						capacity: null,
-						minimum_activities: 0,
-						disable_at: null,
-						recurrence_scope: 'single_instance',
-						group_ids: [],
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Always available',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{ ticket_type_index: 0, sale_period_index: 0, price: 0 },
-				],
-				settings: {},
-				options: [],
-			},
+		const tickets = await saveFreeTickets(page, eventDate.id, {
+			types: [{ name: 'Admission' }],
 		});
 		const name = `Ana Ruiz ${stamp}`;
 		const email = `confirm-registration-${stamp}@example.test`;
