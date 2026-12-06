@@ -31,11 +31,18 @@
  * downloads it, keeps it when an unsafe SVG is refused, replaces it,
  * removes it, and never shows it on the public page.
  *
+ * Image versions (#2607): saves a PNG and a JPEG under one use case, each
+ * paired with its own SVG source, on a date that already has an asset.
+ * The second create is saved but its answer is lost; the row keeps its
+ * pairing and saving again replays it without a duplicate. The versions,
+ * their sources and the older asset stay individually editable, and
+ * another date is unaffected.
+ *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-marketing-assets.spec.js`.
  */
 
 import { test, expect } from '@playwright/test';
-import { png } from './support/png.js';
+import { jpeg, png } from './support/png.js';
 import { wpCli, loginAsAdmin } from './support/wp-cli.js';
 import { setExperimentalFeature } from './support/experimental-features.js';
 
@@ -62,6 +69,8 @@ test.describe('Marketing assets', () => {
 	let htmlEventDateId;
 	let filterEventDateId;
 	let svgEventDateId;
+	let versionsEventDateId;
+	let otherVersionsEventDateId;
 	let memberId;
 	let filterMemberId;
 
@@ -79,6 +88,8 @@ test.describe('Marketing assets', () => {
 			htmlEventDateId,
 			filterEventDateId,
 			svgEventDateId,
+			versionsEventDateId,
+			otherVersionsEventDateId,
 		].filter(Boolean)) {
 			wpCli(
 				`eval 'FairEvents\\Models\\EventDates::delete_by_id( ${Number(
@@ -101,6 +112,11 @@ test.describe('Marketing assets', () => {
 			imageName,
 			`${imageName}-svg-a`,
 			`${imageName}-svg-b`,
+			`${imageName}-original`,
+			`${imageName}-version-png`,
+			`${imageName}-version-jpeg`,
+			`${imageName}-version-png-svg`,
+			`${imageName}-version-jpeg-svg`,
 		]) {
 			wpCli(
 				`eval 'foreach ( get_posts( array( "post_type" => "attachment", "post_status" => "any", "title" => "${title}", "fields" => "ids" ) ) as $id ) { wp_delete_attachment( $id, true ); }'`,
@@ -555,7 +571,9 @@ test.describe('Marketing assets', () => {
 				await expect(
 					pub.getByLabel('Team member').locator('option:checked')
 				).toHaveText(memberName);
-				await expect(pub.getByText('Early bird with Lía')).toBeVisible();
+				await expect(
+					pub.getByText('Early bird with Lía')
+				).toBeVisible();
 				await expect(pub.getByText('Early bird, no team')).toHaveCount(
 					0
 				);
@@ -882,6 +900,240 @@ test.describe('Marketing assets', () => {
 		await expect(notice(page, 'Saved Poster.')).toBeVisible();
 		await page.reload();
 		await expect(page.getByText(/SVG source:/)).toHaveCount(0);
+	});
+
+	test('save image versions with paired SVG sources and retry a failed item', async ({
+		page,
+	}) => {
+		const label = 'Poster versions';
+		const svgFile = (name) => ({
+			name,
+			mimeType: 'image/svg+xml',
+			buffer: Buffer.from(
+				'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
+			),
+		});
+		const listOf = (id, query = '') =>
+			apiFetch(page, {
+				path: `/fair-events/v1/event-dates/${id}/marketing-assets${query}`,
+			});
+
+		await loginAsAdmin(page);
+		await page.goto('/wp-admin/admin.php?page=fair-events-manage-event');
+		const createDate = async (title, date) =>
+			(
+				await apiFetch(page, {
+					path: '/fair-events/v1/event-dates',
+					method: 'POST',
+					data: { title, start_date: date, end_date: date },
+				})
+			).id;
+		versionsEventDateId = await createDate(
+			`Marketing versions ${suffix}`,
+			'2035-07-05'
+		);
+		otherVersionsEventDateId = await createDate(
+			`Marketing versions other ${suffix}`,
+			'2035-07-06'
+		);
+
+		// The selected date already has a raster-only asset; the other date
+		// has one under the same use case.
+		const original = await page.evaluate(
+			async ({ bytes, name }) => {
+				const body = new window.FormData();
+				body.append(
+					'file',
+					new window.File([new Uint8Array(bytes)], name, {
+						type: 'image/png',
+					})
+				);
+				return window.wp.apiFetch({
+					path: '/wp/v2/media',
+					method: 'POST',
+					body,
+				});
+			},
+			{ bytes: [...png(40, 40)], name: `${imageName}-original.png` }
+		);
+		const originalAsset = await apiFetch(page, {
+			path: `/fair-events/v1/event-dates/${versionsEventDateId}/marketing-assets`,
+			method: 'POST',
+			data: { label: 'Story', attachment_id: original.id },
+		});
+		await apiFetch(page, {
+			path: `/fair-events/v1/event-dates/${otherVersionsEventDateId}/marketing-assets`,
+			method: 'POST',
+			data: { label, text: 'Other date' },
+		});
+
+		await page.goto(manageUrl(versionsEventDateId));
+		await page.getByRole('button', { name: 'Add image versions' }).click();
+		await expect(
+			page.getByText(`Event date: Marketing versions ${suffix}`, {
+				exact: false,
+			})
+		).toBeVisible();
+		await page.getByRole('textbox', { name: 'Use case' }).fill(label);
+
+		// Choose a PNG and a JPEG in one Media Library visit.
+		await page
+			.getByRole('button', { name: 'Choose or upload images' })
+			.click();
+		const modal = page.locator('.media-modal:visible');
+		await expect(modal).toBeVisible();
+		await modal.locator('input[type="file"]').setInputFiles([
+			{
+				name: `${imageName}-version-png.png`,
+				mimeType: 'image/png',
+				buffer: png(120, 60, [30, 160, 90]),
+			},
+			{
+				name: `${imageName}-version-jpeg.jpg`,
+				mimeType: 'image/jpeg',
+				buffer: jpeg(),
+			},
+		]);
+		await expect(
+			modal.locator('.attachments .attachment.selected:not(.uploading)')
+		).toHaveCount(2, { timeout: 30000 });
+		await modal.locator('.media-button-select').click();
+		await expect(page.getByText('2 images selected')).toBeVisible();
+
+		// Pair a distinct SVG with each image.
+		const row = (format) =>
+			page.getByRole('listitem', {
+				name: new RegExp(`${imageName}-version-${format}\\.`),
+			});
+		for (const format of ['png', 'jpeg']) {
+			await row(format)
+				.getByTestId('fair-events-marketing-version-source-file')
+				.setInputFiles(
+					svgFile(`${imageName}-version-${format}-svg.svg`)
+				);
+			await expect(
+				row(format).getByText(
+					`SVG source: ${imageName}-version-${format}-svg.svg`
+				)
+			).toBeVisible();
+		}
+
+		// The second create is saved, but its answer never arrives.
+		let creates = 0;
+		const createUrl = new RegExp(
+			`event-dates/${versionsEventDateId}/marketing-assets(\\?|&|$)`
+		);
+		await page.route(
+			(url) => createUrl.test(decodeURIComponent(url.toString())),
+			async (route) => {
+				if (route.request().method() !== 'POST') {
+					return route.continue();
+				}
+				creates++;
+				if (2 === creates) {
+					await route.fetch();
+					return route.abort('failed');
+				}
+				return route.continue();
+			}
+		);
+		await page
+			.getByRole('button', { name: 'Save 2 image versions' })
+			.click();
+		await expect(
+			page
+				.locator('.components-notice__content')
+				.getByText('Saved 1 of 2 image versions.', { exact: false })
+		).toBeVisible();
+		await expect(row('png')).toHaveCount(0);
+		await expect(
+			row('jpeg').getByText(
+				`SVG source: ${imageName}-version-jpeg-svg.svg`
+			)
+		).toBeVisible();
+		await expect(
+			row('jpeg').getByText('it may already be saved', { exact: false })
+		).toBeVisible();
+		await expect(
+			row('jpeg').getByRole('button', { name: /^Remove SVG source/ })
+		).toBeDisabled();
+		await expect(
+			page.getByRole('textbox', { name: 'Use case' })
+		).toBeDisabled();
+		await page.unroute((url) =>
+			createUrl.test(decodeURIComponent(url.toString()))
+		);
+
+		// Saving again replays the same request: no duplicate.
+		await page
+			.getByRole('button', { name: 'Save 1 image version' })
+			.click();
+		await expect(
+			notice(page, `Saved 1 image version as “${label}”.`)
+		).toBeVisible();
+		const saved = (await listOf(versionsEventDateId)).items.filter(
+			(asset) => asset.label === label
+		);
+		expect(saved).toHaveLength(2);
+		expect(new Set(saved.map((asset) => asset.id)).size).toBe(2);
+		for (const asset of saved) {
+			const format =
+				'image/png' === asset.image.mime_type ? 'png' : 'jpeg';
+			expect(asset.image.title).toBe(`${imageName}-version-${format}`);
+			expect(asset.source.filename).toBe(
+				`${imageName}-version-${format}-svg.svg`
+			);
+		}
+
+		// After a reload, the use case filter lists the versions together,
+		// each with its own source and edit action.
+		await page.reload();
+		await page
+			.getByRole('combobox', { name: 'Filter by use case' })
+			.selectOption(label);
+		const cards = page.locator('.fair-events-marketing-card');
+		await expect(cards).toHaveCount(2);
+		for (const format of ['png', 'jpeg']) {
+			await expect(
+				page.getByText(
+					`SVG source: ${imageName}-version-${format}-svg.svg`
+				)
+			).toBeVisible();
+		}
+		await expect(
+			page.getByRole('button', { name: `Edit ${label}` })
+		).toHaveCount(2);
+		await page
+			.getByRole('button', { name: `Edit ${label}` })
+			.first()
+			.click();
+		await page
+			.getByRole('textbox', { name: 'Text', exact: true })
+			.fill('A');
+		await page.getByRole('button', { name: 'Save asset' }).click();
+		await expect(notice(page, `Saved ${label}.`)).toBeVisible();
+
+		// The older asset is still editable on its own.
+		await page
+			.getByRole('combobox', { name: 'Filter by use case' })
+			.selectOption('');
+		await page.getByRole('button', { name: 'Edit Story' }).click();
+		await page
+			.getByRole('textbox', { name: 'Text', exact: true })
+			.fill('Story caption');
+		await page.getByRole('button', { name: 'Save asset' }).click();
+		await expect(notice(page, 'Saved Story.')).toBeVisible();
+		const stored = (await listOf(versionsEventDateId)).items;
+		expect(stored).toHaveLength(3);
+		const story = stored.find((asset) => asset.id === originalAsset.id);
+		expect(story.text).toBe('Story caption');
+		expect(story.attachment_id).toBe(original.id);
+		expect(story.source).toBeNull();
+
+		// The other date keeps its one asset.
+		const other = await listOf(otherVersionsEventDateId);
+		expect(other.total).toBe(1);
+		expect(other.items[0].text).toBe('Other date');
 	});
 
 	test('the tab is absent while the bundle is off', async ({ page }) => {

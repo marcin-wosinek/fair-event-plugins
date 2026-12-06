@@ -15,7 +15,17 @@ import './marketing-assets.css';
 addFilter(
 	'fairEvents.manageEvent.tabs',
 	'fair-events-experimental/marketing-assets-tab',
-	( tabs, { eventDateId, setTabDirty, getTabDraft, setTabDraft } ) => [
+	(
+		tabs,
+		{
+			eventDate,
+			eventDateId,
+			eventTitle,
+			setTabDirty,
+			getTabDraft,
+			setTabDraft,
+		}
+	) => [
 		...tabs,
 		{
 			name: TAB_NAME,
@@ -27,6 +37,8 @@ addFilter(
 			render: () => (
 				<MarketingAssets
 					eventDateId={ eventDateId }
+					eventDate={ eventDate }
+					eventTitle={ eventTitle }
 					setTabDirty={ setTabDirty }
 					getTabDraft={ getTabDraft }
 					setTabDraft={ setTabDraft }

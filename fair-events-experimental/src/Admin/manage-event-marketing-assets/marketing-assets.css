@@ -158,3 +158,60 @@
 .fair-events-marketing .components-notice {
 	margin: 0;
 }
+
+/* Image versions batch (#2607): one row per image, stacked on narrow screens. */
+.fair-events-marketing-batch-target {
+	margin: 0;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.fair-events-marketing-versions {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.fair-events-marketing-version {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 24px;
+	align-items: flex-start;
+	margin: 0;
+	padding: 12px;
+	border: 1px solid #dcdcde;
+	border-radius: 2px;
+}
+
+.fair-events-marketing-version .fair-events-marketing-image {
+	flex: 1 1 240px;
+	margin: 0;
+}
+
+.fair-events-marketing-version .fair-events-marketing-image img {
+	max-width: 96px;
+	max-height: 96px;
+}
+
+.fair-events-marketing-version-source {
+	display: flex;
+	flex: 1 1 280px;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.fair-events-marketing-version-source p {
+	overflow-wrap: anywhere;
+}
+
+.fair-events-marketing-version > .components-notice {
+	flex: 1 1 100%;
+}
+
+.fair-events-marketing-filter {
+	max-width: 360px;
+}
