@@ -214,3 +214,62 @@ describe( 'hidden events dialog (#2550)', () => {
 		expect( trigger ).toHaveFocus();
 	} );
 } );
+
+describe( 'empty-day date button (onSelectDate, #2654)', () => {
+	it( 'makes an empty in-month day one date-labelled button', () => {
+		const onSelectDate = jest.fn();
+		const date = new Date( 2026, 6, 15 );
+		renderCell( { onSelectDate, onAddEvent: jest.fn(), locale: 'en-US' } );
+
+		const button = screen.getByRole( 'button', {
+			name: 'Add event on Wednesday, July 15, 2026',
+		} );
+		expect( button ).toHaveTextContent( '15' );
+		// It replaces the "+" button rather than adding a second stop.
+		expect(
+			screen.queryByRole( 'button', { name: 'Add event' } )
+		).not.toBeInTheDocument();
+
+		fireEvent.click( button );
+		expect( onSelectDate ).toHaveBeenCalledWith( date );
+	} );
+
+	it( 'is a native button, so Enter and Space activate it', () => {
+		renderCell( { onSelectDate: jest.fn(), locale: 'en-US' } );
+		const button = screen.getByRole( 'button', {
+			name: /^Add event on /,
+		} );
+		expect( button.tagName ).toBe( 'BUTTON' );
+		expect( button ).toHaveAttribute( 'type', 'button' );
+	} );
+
+	it( 'keeps event rows and the "+" button on days with events', () => {
+		renderCell( {
+			onSelectDate: jest.fn(),
+			onAddEvent: jest.fn(),
+			events: makeEvents( 1 ),
+		} );
+		expect( screen.getByText( 'Event 1' ) ).toBeInTheDocument();
+		expect(
+			screen.getByRole( 'button', { name: 'Add event' } )
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'button', { name: /^Add event on / } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'leaves adjacent-month days and consumers without it unchanged', () => {
+		const { unmount } = renderCell( {
+			onSelectDate: jest.fn(),
+			onAddEvent: jest.fn(),
+			isCurrentMonth: false,
+		} );
+		expect(
+			screen.queryByRole( 'button', { name: /^Add event on / } )
+		).not.toBeInTheDocument();
+		unmount();
+
+		renderCell();
+		expect( screen.queryByRole( 'button' ) ).not.toBeInTheDocument();
+	} );
+} );

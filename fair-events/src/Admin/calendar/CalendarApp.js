@@ -6,6 +6,7 @@
 
 import { useState, useEffect, useRef } from '@wordpress/element';
 import {
+	Button,
 	Spinner,
 	Notice,
 	Card,
@@ -27,6 +28,12 @@ import {
 import { getCalendarLabels } from './calendarLabels.js';
 import CalendarLegend from './components/CalendarLegend.js';
 import QuickEventModal from './components/QuickEventModal.js';
+import ScheduleMessage from './components/ScheduleMessage.js';
+import {
+	getLookaheadRange,
+	hasEventsInMonth,
+	summarizeSchedule,
+} from './scheduleLookahead.js';
 import {
 	parseView,
 	buildViewUrl,
@@ -112,14 +119,30 @@ export default function CalendarApp() {
 		items: [],
 		error: null,
 	} );
+	// Each result carries the key of the view it was loaded for, so a result
+	// for an earlier month, category or refresh is never read as current,
+	// not even in the render before the new request starts.
 	const [ eventsState, setEventsState ] = useState( {
+		key: null,
+		status: 'loading',
+		events: [],
+		error: null,
+	} );
+	const [ lookahead, setLookahead ] = useState( {
+		key: null,
 		status: 'loading',
 		events: [],
 		error: null,
 	} );
 	const [ refreshKey, setRefreshKey ] = useState( 0 );
+	const [ lookaheadAttempt, setLookaheadAttempt ] = useState( 0 );
+	const [ showMonthGrid, setShowMonthGrid ] = useState( false );
 	const latestRequest = useRef( 0 );
+	const latestLookahead = useRef( 0 );
 	const [ modalDate, setModalDate ] = useState( null );
+	// The control that opened Quick Add. Its first field takes focus before
+	// Modal records the trigger, so Modal can't return focus by itself.
+	const quickAddTrigger = useRef( null );
 	const [ successNotice, setSuccessNotice ] = useState( null );
 
 	const currentDate = view.month;
@@ -139,6 +162,9 @@ export default function CalendarApp() {
 		categoryFilter =
 			categories.status === 'error' ? 'unavailable' : 'pending';
 	}
+	const viewKey = `${ monthKey }|${ categoryFilter }|${ refreshKey }`;
+	const canFetch =
+		'pending' !== categoryFilter && 'unavailable' !== categoryFilter;
 
 	// Normalize the initial URL (missing month, malformed category) in place.
 	useEffect( () => {
@@ -210,13 +236,11 @@ export default function CalendarApp() {
 		// fetch, so a late response can't overwrite the current view.
 		const requestId = ++latestRequest.current;
 
-		if (
-			'pending' === categoryFilter ||
-			'unavailable' === categoryFilter
-		) {
+		if ( ! canFetch ) {
 			// Waiting for categories, about to fall back, or unable to
 			// resolve the category's slug after a failed categories request.
 			setEventsState( {
+				key: viewKey,
 				status:
 					'pending' === categoryFilter ? 'loading' : 'unavailable',
 				events: [],
@@ -225,7 +249,12 @@ export default function CalendarApp() {
 			return;
 		}
 
-		setEventsState( { status: 'loading', events: [], error: null } );
+		setEventsState( {
+			key: viewKey,
+			status: 'loading',
+			events: [],
+			error: null,
+		} );
 		const { startDate, endDate } = getVisibleRange(
 			currentDate,
 			getStartOfWeek()
@@ -235,6 +264,7 @@ export default function CalendarApp() {
 			.then( ( events ) => {
 				if ( requestId === latestRequest.current ) {
 					setEventsState( {
+						key: viewKey,
 						status: 'success',
 						events,
 						error: null,
@@ -244,6 +274,7 @@ export default function CalendarApp() {
 			.catch( ( err ) => {
 				if ( requestId === latestRequest.current ) {
 					setEventsState( {
+						key: viewKey,
 						status: 'error',
 						events: [],
 						error:
@@ -252,10 +283,55 @@ export default function CalendarApp() {
 					} );
 				}
 			} );
-		// currentDate and selectedSlug are represented by monthKey and
-		// categoryFilter.
+		// currentDate, selectedSlug and canFetch are represented by viewKey.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [ monthKey, categoryFilter, refreshKey ] );
+	}, [ viewKey ] );
+
+	// The lookahead is a separate, bounded request, so the month renders as
+	// soon as its own request finishes and stays usable if this one fails.
+	useEffect( () => {
+		const requestId = ++latestLookahead.current;
+		if ( ! canFetch ) {
+			setLookahead( {
+				key: viewKey,
+				status: 'idle',
+				events: [],
+				error: null,
+			} );
+			return;
+		}
+
+		setLookahead( {
+			key: viewKey,
+			status: 'loading',
+			events: [],
+			error: null,
+		} );
+		const { startDate, endDate } = getLookaheadRange( currentDate );
+		fetchAllEvents( startDate, endDate, selectedSlug )
+			.then( ( events ) => {
+				if ( requestId === latestLookahead.current ) {
+					setLookahead( {
+						key: viewKey,
+						status: 'success',
+						events,
+						error: null,
+					} );
+				}
+			} )
+			.catch( ( err ) => {
+				if ( requestId === latestLookahead.current ) {
+					setLookahead( {
+						key: viewKey,
+						status: 'error',
+						events: [],
+						error: err.message || '',
+					} );
+				}
+			} );
+		// currentDate, selectedSlug and canFetch are represented by viewKey.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ viewKey, lookaheadAttempt ] );
 
 	const navigate = ( next ) => {
 		if ( isSameView( next, view ) ) {
@@ -281,9 +357,33 @@ export default function CalendarApp() {
 		navigate( { ...view, categoryId: value ? Number( value ) : null } );
 	};
 
+	// Jumping keeps the category; clearing the category keeps the month.
+	// Both go through navigate, so Back and Forward undo them.
+	const handleJumpToMonth = ( date ) => {
+		navigate( { ...view, month: startOfMonth( date ) } );
+	};
+
+	const handleShowAllCategories = () => {
+		navigate( { ...view, categoryId: null } );
+	};
+
 	const handleAddEvent = ( date ) => {
+		quickAddTrigger.current = window.document.activeElement;
 		setModalDate( date );
 	};
+
+	// After Quick Add closes, return focus to its trigger if it is still on
+	// the page (a reload after creating an event replaces the grid's days).
+	useEffect( () => {
+		if ( modalDate || ! quickAddTrigger.current ) {
+			return;
+		}
+		const trigger = quickAddTrigger.current;
+		quickAddTrigger.current = null;
+		if ( trigger.isConnected && trigger !== window.document.body ) {
+			trigger.focus();
+		}
+	}, [ modalDate ] );
 
 	const handleHeaderAddEvent = () => {
 		const today = new Date();
@@ -338,14 +438,41 @@ export default function CalendarApp() {
 	const calendarLabels = getCalendarLabels();
 	const calendarLocale = getCalendarLocale();
 
-	const hasNoMatches =
-		eventsState.status === 'success' &&
-		!! selectedCategory &&
-		eventsState.events.length === 0;
+	// Schedule claims come only from successful responses for this view.
+	const isMonthLoaded =
+		eventsState.key === viewKey && eventsState.status === 'success';
+	const isMonthLoading =
+		eventsState.key !== viewKey || eventsState.status === 'loading';
+	const monthHasEvents =
+		isMonthLoaded && hasEventsInMonth( currentDate, eventsState.events );
+	let lookaheadView = { status: 'idle' };
+	if ( lookahead.key !== viewKey || lookahead.status === 'loading' ) {
+		lookaheadView = { status: 'loading' };
+	} else if ( lookahead.status === 'error' ) {
+		lookaheadView = { status: 'error', error: lookahead.error };
+	} else if ( lookahead.status === 'success' && isMonthLoaded ) {
+		lookaheadView = {
+			status: 'success',
+			summary: summarizeSchedule(
+				currentDate,
+				eventsState.events,
+				lookahead.events
+			),
+		};
+	}
+	// Phones keep the compact agenda for months with events unless the
+	// organizer asks for the grid; an empty month shows its dated grid so
+	// empty days stay reachable.
+	const forceGrid = isMonthLoaded && ( ! monthHasEvents || showMonthGrid );
 
 	return (
 		<div className="wrap fair-events-calendar-wrap">
-			<h1>{ __( 'Events Calendar', 'fair-events' ) }</h1>
+			<div className="fair-events-calendar-page-header">
+				<h1>{ __( 'Events Calendar', 'fair-events' ) }</h1>
+				<Button variant="primary" onClick={ handleHeaderAddEvent }>
+					{ __( 'Add event', 'fair-events' ) }
+				</Button>
+			</div>
 
 			<div className="fair-events-calendar-filter">
 				<SelectControl
@@ -397,28 +524,61 @@ export default function CalendarApp() {
 						onPrevMonth={ handlePrevMonth }
 						onNextMonth={ handleNextMonth }
 						onToday={ handleToday }
-						onAddEvent={ handleHeaderAddEvent }
+						groupNavigation
 						labels={ calendarLabels }
 						locale={ calendarLocale }
 					/>
 				</CardHeader>
 				<CardBody className="fair-events-calendar-card-body">
-					{ eventsState.status === 'loading' ? (
+					<div
+						className="fair-events-calendar-schedule"
+						role="status"
+					>
+						{ isMonthLoaded && (
+							<ScheduleMessage
+								monthHasEvents={ monthHasEvents }
+								lookahead={ lookaheadView }
+								categoryName={
+									selectedCategory
+										? getCategoryLabel( selectedCategory )
+										: null
+								}
+								locale={ calendarLocale }
+								onRetry={ () =>
+									setLookaheadAttempt(
+										( attempt ) => attempt + 1
+									)
+								}
+								onJumpToMonth={ handleJumpToMonth }
+								onAddEvent={ handleHeaderAddEvent }
+								onShowAll={ handleShowAllCategories }
+							/>
+						) }
+					</div>
+					{ isMonthLoading ? (
 						<div className="fair-events-calendar-loading">
 							<Spinner />
 						</div>
 					) : (
 						<>
-							{ hasNoMatches && (
-								<p
-									className="fair-events-calendar-no-matches"
-									role="status"
-								>
-									{ __(
-										'No events match this category.',
-										'fair-events'
-									) }
-								</p>
+							{ monthHasEvents && (
+								<div className="fair-events-calendar-grid-toggle">
+									<Button
+										variant="secondary"
+										size="compact"
+										isPressed={ showMonthGrid }
+										onClick={ () =>
+											setShowMonthGrid(
+												( shown ) => ! shown
+											)
+										}
+									>
+										{ __(
+											'Show month grid',
+											'fair-events'
+										) }
+									</Button>
+								</div>
 							) }
 							<CalendarGrid
 								currentDate={ currentDate }
@@ -426,14 +586,13 @@ export default function CalendarApp() {
 								startOfWeek={ getStartOfWeek() }
 								locale={ calendarLocale }
 								onAddEvent={ handleAddEvent }
+								onSelectDate={ handleAddEvent }
 								manageEventUrl={
 									window.fairEventsCalendarData
 										?.manageEventUrl
 								}
-								forceGrid={ hasNoMatches }
-								showEmptyMessage={
-									eventsState.status === 'success'
-								}
+								forceGrid={ forceGrid }
+								showEmptyMessage={ isMonthLoaded }
 								collapsePastDays
 								revealHiddenEvents
 								labels={ calendarLabels }

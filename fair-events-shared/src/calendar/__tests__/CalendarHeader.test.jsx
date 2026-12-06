@@ -73,3 +73,50 @@ it( 'formats the month title in the passed locale (#2523)', () => {
 		screen.getByRole( 'heading', { name: 'julio de 2026' } )
 	).toBeInTheDocument();
 } );
+
+describe( 'groupNavigation (#2654)', () => {
+	beforeEach( () => {
+		jest.useFakeTimers( { now: new Date( 2026, 6, 20, 12, 0 ) } );
+	} );
+
+	afterEach( () => {
+		jest.useRealTimers();
+	} );
+
+	it( 'makes every month control secondary and disables Today in the current month', () => {
+		const onToday = jest.fn();
+		const { container } = renderHeader( {
+			groupNavigation: true,
+			onToday,
+		} );
+
+		expect(
+			container.querySelector( '.fair-events-calendar-header' )
+		).toHaveClass( 'is-nav-grouped' );
+		const today = screen.getByRole( 'button', { name: 'Today' } );
+		expect( today ).toHaveClass( 'is-secondary' );
+		expect( today ).toHaveAttribute( 'aria-disabled', 'true' );
+		fireEvent.click( today );
+		expect( onToday ).not.toHaveBeenCalled();
+	} );
+
+	it( 'enables Today in other months', () => {
+		const onToday = jest.fn();
+		renderHeader( {
+			groupNavigation: true,
+			onToday,
+			currentDate: new Date( 2026, 7, 1 ),
+		} );
+		const today = screen.getByRole( 'button', { name: 'Today' } );
+		expect( today ).not.toHaveAttribute( 'aria-disabled' );
+		fireEvent.click( today );
+		expect( onToday ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'keeps the default header unchanged without it', () => {
+		renderHeader();
+		const today = screen.getByRole( 'button', { name: 'Today' } );
+		expect( today ).toHaveClass( 'is-primary' );
+		expect( today ).not.toHaveAttribute( 'aria-disabled' );
+	} );
+} );

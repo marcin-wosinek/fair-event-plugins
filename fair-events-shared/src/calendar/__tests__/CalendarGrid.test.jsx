@@ -364,3 +364,14 @@ it( 'labels weekday columns in the passed locale and start of week (#2523)', () 
 		firstCurrent.querySelector( '.fair-events-calendar-day-number' )
 	).toHaveAttribute( 'data-month-name', 'julio' );
 } );
+
+it( 'passes onSelectDate to the empty days of the month only (#2654)', () => {
+	renderGrid( {
+		onSelectDate: jest.fn(),
+		events: [ makeEvent( new Date( 2026, 6, 15, 10, 0 ) ) ],
+	} );
+	// July 2026 has 31 days; one of them has an event.
+	expect(
+		screen.getAllByRole( 'button', { name: /^Add event on / } )
+	).toHaveLength( 30 );
+} );

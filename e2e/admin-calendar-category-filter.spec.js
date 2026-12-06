@@ -11,12 +11,16 @@ import {
  * Verifies the admin calendar's category filter (#1850): selecting and
  * clearing a category, keeping it through month navigation, restoring it from
  * the URL on reload and Back/Forward, the no-matches state, and that event
- * actions keep working on a filtered view.
+ * actions keep working on a filtered view. Also covers the empty-month
+ * lookahead shortcut and Quick Add from an empty day (#2654).
  */
 
 // A month far from any fixture data other specs create.
 const MONTH = '2036-03';
 const NEXT_MONTH = '2036-04';
+// An empty December whose only matching event falls in the following March.
+const EMPTY_MONTH = '2037-12';
+const EVENT_MONTH = '2038-03';
 
 test.describe('Admin calendar — category filter', () => {
 	test('filters, keeps the selection through navigation, and restores it from the URL', async ({
@@ -116,7 +120,9 @@ test.describe('Admin calendar — category filter', () => {
 			// A category without matches keeps the grid and says so.
 			await select.selectOption(String(empty.id));
 			await expect(
-				page.getByText('No events match this category.')
+				page.getByText(
+					`No events in "Empty filter ${suffix}" are scheduled from March 1 through June 30.`
+				)
 			).toBeVisible();
 			await expect(
 				page.locator('.fair-events-calendar-day').first()
@@ -125,28 +131,28 @@ test.describe('Admin calendar — category filter', () => {
 				page.locator('.fair-events-calendar-day')
 			).not.toHaveCount(0);
 
-			// The day-cell add action still opens the quick-add modal.
+			// An empty day still opens the quick-add modal.
 			await page
-				.locator('.fair-events-calendar-day.current-month')
+				.getByRole('button', { name: /^Add event on / })
 				.first()
-				.hover();
-			await page
-				.locator('.fair-events-calendar-day.current-month')
-				.first()
-				.getByRole('button', { name: 'Add event' })
 				.click();
 			await expect(
 				page.getByRole('dialog', { name: 'Quick Add Event' })
 			).toBeVisible();
 			await page.keyboard.press('Escape');
 
-			// Clearing restores every event and drops the URL parameter.
-			await select.selectOption('');
+			// Show all categories restores every event in the same month
+			// and drops the URL parameter.
+			await page
+				.getByRole('button', { name: 'Show all categories' })
+				.click();
 			await expect(calendar).toContainText(`Plain ${suffix}`);
 			await expect(calendar).toContainText(`Match ${suffix}`);
+			await expect(select).toHaveValue('');
 			expect(searchParam(page, 'category')).toBeNull();
+			expect(searchParam(page, 'month')).toBe(MONTH);
 			await expect(
-				page.getByText('No events match this category.')
+				page.getByText(/No events in "Empty filter/)
 			).toHaveCount(0);
 
 			// A deleted category in the URL falls back to All categories.
@@ -163,6 +169,64 @@ test.describe('Admin calendar — category filter', () => {
 			expect(searchParam(page, 'month')).toBe(MONTH);
 		} finally {
 			// Already-deleted fixtures (the Empty category) are skipped.
+			await fixtures.cleanup();
+		}
+	});
+
+	test('jumps to the next event month and opens Quick Add from an empty day', async ({
+		page,
+	}) => {
+		test.setTimeout(60_000);
+
+		await openCalendar(page);
+
+		const suffix = Date.now();
+		const fixtures = calendarFixtures(page);
+
+		try {
+			const category = await fixtures.createCategory(
+				`Lookahead ${suffix}`
+			);
+			await fixtures.createEventDate(
+				`Spring show ${suffix}`,
+				`${EVENT_MONTH}-17 10:00:00`,
+				`${EVENT_MONTH}-17 12:00:00`,
+				[category.id]
+			);
+
+			await page.goto(
+				`${CALENDAR_PATH}&month=${EMPTY_MONTH}&category=${category.id}`
+			);
+			await expect(
+				page.getByText(
+					`No events in "Lookahead ${suffix}" this month. The next event in "Lookahead ${suffix}" is on March 17.`
+				)
+			).toBeVisible();
+
+			// The shortcut keeps the category.
+			await page
+				.getByRole('button', { name: 'Go to March 2038' })
+				.click();
+			await expect(
+				page.locator('.fair-events-calendar-days')
+			).toContainText(`Spring show ${suffix}`);
+			expect(searchParam(page, 'month')).toBe(EVENT_MONTH);
+			expect(searchParam(page, 'category')).toBe(String(category.id));
+
+			// An empty March date opens Quick Add with that date.
+			await page
+				.getByRole('button', { name: /^Add event on .*March 9, 2038/ })
+				.click();
+			const dialog = page.getByRole('dialog', {
+				name: 'Quick Add Event',
+			});
+			await expect(dialog).toBeVisible();
+			await expect(dialog.getByLabel('Start date')).toHaveValue(
+				`${EVENT_MONTH}-09`
+			);
+			await page.keyboard.press('Escape');
+			await expect(dialog).toHaveCount(0);
+		} finally {
 			await fixtures.cleanup();
 		}
 	});
