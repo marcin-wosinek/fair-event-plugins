@@ -157,7 +157,7 @@ class TeamMembersController extends WP_REST_Controller {
 	 * @return WP_REST_Response
 	 */
 	public function get_items( $request ) {
-		return new WP_REST_Response( $this->repository->all(), 200 );
+		return new WP_REST_Response( array_map( array( self::class, 'with_user' ), $this->repository->all() ), 200 );
 	}
 
 	/**
@@ -174,7 +174,7 @@ class TeamMembersController extends WP_REST_Controller {
 
 		$profile['events'] = $this->linked_events( $profile['id'] );
 
-		return new WP_REST_Response( $profile, 200 );
+		return new WP_REST_Response( self::with_user( $profile ), 200 );
 	}
 
 	/**
@@ -200,7 +200,7 @@ class TeamMembersController extends WP_REST_Controller {
 
 		$profile['events'] = array();
 
-		return new WP_REST_Response( $profile, 201 );
+		return new WP_REST_Response( self::with_user( $profile ), 201 );
 	}
 
 	/**
@@ -232,7 +232,7 @@ class TeamMembersController extends WP_REST_Controller {
 
 		$profile['events'] = $this->linked_events( $id );
 
-		return new WP_REST_Response( $profile, 200 );
+		return new WP_REST_Response( self::with_user( $profile ), 200 );
 	}
 
 	/**
@@ -414,6 +414,26 @@ class TeamMembersController extends WP_REST_Controller {
 			}
 		}
 
+		if ( $is_create || array_key_exists( 'user_id', $params ) ) {
+			$user_id = (int) ( $params['user_id'] ?? 0 );
+			if ( $user_id <= 0 ) {
+				$data['user_id'] = 0;
+			} elseif ( ! get_userdata( $user_id ) ) {
+				$errors['user_id'] = __( 'This WordPress account does not exist. Choose another one, or leave the profile unlinked.', 'fair-events-experimental' );
+			} else {
+				$owner = $this->repository->find_by_user( $user_id );
+				if ( null !== $owner && ( null === $current || (int) $owner['id'] !== (int) $current['id'] ) ) {
+					$errors['user_id'] = sprintf(
+						/* translators: %s: name of the team member already linked to the account */
+						__( 'This WordPress account is already linked to %s. Unlink it there first.', 'fair-events-experimental' ),
+						trim( $owner['name'] . ' ' . $owner['surname'] )
+					);
+				} else {
+					$data['user_id'] = $user_id;
+				}
+			}
+		}
+
 		if ( $is_create || array_key_exists( 'gender', $params ) ) {
 			$gender = $params['gender'] ?? null;
 			if ( null === $gender || '' === $gender ) {
@@ -475,6 +495,22 @@ class TeamMembersController extends WP_REST_Controller {
 	}
 
 	/**
+	 * Add the linked WordPress account's display name and login, or null.
+	 *
+	 * @param array $profile Normalized profile.
+	 * @return array
+	 */
+	private static function with_user( array $profile ) {
+		$user            = ! empty( $profile['user_id'] ) ? get_userdata( (int) $profile['user_id'] ) : false;
+		$profile['user'] = $user ? array(
+			'id'           => (int) $user->ID,
+			'display_name' => (string) $user->display_name,
+			'user_login'   => (string) $user->user_login,
+		) : null;
+		return $profile;
+	}
+
+	/**
 	 * Error for an unknown profile ID.
 	 *
 	 * @return WP_Error
@@ -510,6 +546,10 @@ class TeamMembersController extends WP_REST_Controller {
 			),
 			'portrait_attachment_id' => array(
 				'type' => array( 'integer', 'null' ),
+			),
+			'user_id'                => array(
+				'description' => __( 'WordPress account of this team member, for signed-in design review (#2631). Null or 0 unlinks it. An account can belong to one profile only.', 'fair-events-experimental' ),
+				'type'        => array( 'integer', 'null' ),
 			),
 		);
 	}

@@ -710,9 +710,23 @@ class Plugin {
 		// Group block event links (#2507) register their attribute with the
 		// bundle off too, so links survive edits made meanwhile.
 		\FairEventsExperimental\Editor\GroupEventLink::init();
+		// Design feedback (#2631): revocation and cleanup run with any
+		// bundle state; the page answers 404 unless both bundles are on.
+		\FairEventsExperimental\Services\MarketingReviews::register_lifecycle_hooks();
+		\FairEventsExperimental\Frontend\MarketingReviewPage::init();
 
 		if ( ! self::marketing_assets_available() ) {
 			return;
+		}
+
+		if ( self::team_members_available() ) {
+			add_action( 'init', array( \FairEventsExperimental\Models\MarketingReviewRepository::class, 'maybe_install' ), 5 );
+			add_action(
+				'rest_api_init',
+				static function () {
+					( new \FairEventsExperimental\API\MarketingReviewsController() )->register_routes();
+				}
+			);
 		}
 
 		add_action( 'init', array( \FairEventsExperimental\Models\MarketingAssetRepository::class, 'maybe_install' ), 5 );

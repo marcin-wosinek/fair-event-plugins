@@ -17,7 +17,10 @@ query of its own):
   or NULL for unset), and the promotional `website_url`, `bio` (plain
   text with line breaks; NULL reads as blank) and `portrait_attachment_id`
   (a Media Library image, 0 for none). Schema 2 (#2421) added the last
-  three; upgrading keeps every row, ID and membership.
+  three; upgrading keeps every row, ID and membership. Schema 4 (#2631)
+  adds `user_id`, the WordPress account linked to the profile (NULL for
+  none, unique: an account belongs to one profile). Existing profiles stay
+  unlinked.
 - `fair_events_team_memberships` — one row per member of an owning event
   date, unique on `(owner_event_date_id, member_id)`. Roles and ordering
   are #2422's.
@@ -48,7 +51,12 @@ Validation errors are 400 `rest_invalid_param` with per-field messages in
 portrait trashed meanwhile doesn't block unrelated edits). A new or changed
 `instagram` must be blank or a valid handle once trimmed and stripped of one
 leading `@`; an older invalid value stays and can be saved unchanged.
-Removing a portrait detaches it and keeps the attachment. Writes on a generated occurrence are 409
+Removing a portrait detaches it and keeps the attachment. `user_id` must
+be an existing user not linked to another profile (the error names that
+profile); `0` or `null` unlinks. Responses add `user: { id, display_name,
+user_login }` or `null`. A linked account lets the person review their
+events' marketing assets while signed in (see
+[marketing-assets.md](marketing-assets.md#design-feedback)). Writes on a generated occurrence are 409
 `rest_team_managed_on_series` with `data.series_event_date_id`. Event routes
 also require `edit_post` on the event's linked post, like the organizer
 routes.
@@ -66,7 +74,8 @@ exist:
 - Removing a member from a team fires
   `fair_events_experimental_team_member_unlinked` (`$owner_id, $member_id`);
   marketing assets drop their links to that member on every date sharing
-  the team.
+  the team, and that member's design review links on those dates are
+  revoked for good.
 - Fair Events' `fair_events_event_copy_extensions` filter copies the
   source owner's memberships to the copy. A failure there fails the copy,
   which removes the partial copy and so its memberships. Later changes on

@@ -16,6 +16,7 @@ import {
  * Internal dependencies
  */
 import PortraitField from './PortraitField.js';
+import AccountField from './AccountField.js';
 
 /**
  * Help text, or the field's error in its place.
@@ -261,6 +262,12 @@ export default function TeamMemberForm( {
 							onChange={ set( 'portrait_attachment_id' ) }
 							disabled={ isSaving }
 							error={ errors.portrait_attachment_id }
+						/>
+						<AccountField
+							value={ value.user_id }
+							onChange={ set( 'user_id' ) }
+							disabled={ isSaving }
+							error={ errors.user_id }
 						/>
 						<p className="description" style={ { margin: 0 } }>
 							{ __(

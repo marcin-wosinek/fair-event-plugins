@@ -296,6 +296,7 @@ class MarketingAssets {
 			'max_label_length'     => self::MAX_LABEL_LENGTH,
 			'max_text_length'      => self::MAX_TEXT_LENGTH,
 			'max_members'          => self::MAX_MEMBERS,
+			'reviews_available'    => MarketingReviews::available(),
 		);
 	}
 
@@ -453,6 +454,15 @@ class MarketingAssets {
 		}
 		$wpdb->query( 'COMMIT' );
 
+		/**
+		 * Fires after a marketing asset was deleted.
+		 *
+		 * Design review removes it from requests, with its feedback (#2631).
+		 *
+		 * @param int $asset_id Deleted asset ID.
+		 */
+		do_action( 'fair_events_experimental_marketing_asset_deleted', (int) $asset_id );
+
 		return $previous;
 	}
 
@@ -532,6 +542,18 @@ class MarketingAssets {
 		// text is kept exactly as sent.
 		if ( self::FORMAT_HTML === $final['text_format'] && ( array_key_exists( 'text', $params ) || array_key_exists( 'text_format', $params ) ) ) {
 			$final['text'] = MarketingAssetHtml::sanitize( $final['text'] );
+		}
+
+		// A version sent for review keeps the files reviewers saw (#2631);
+		// its use case and text stay editable.
+		if ( $stored
+			&& ( $stored['attachment_id'] !== $final['attachment_id'] || $stored['source_attachment_id'] !== $final['source_attachment_id'] )
+			&& MarketingReviews::asset_files_locked( (int) $stored['id'] ) ) {
+			return new WP_Error(
+				'marketing_asset_files_in_review',
+				__( 'This version was sent for feedback, so its image and SVG source stay as reviewed. Add changed files as a new version with the same use case. You can still edit its use case and text.', 'fair-events-experimental' ),
+				array( 'status' => 409 )
+			);
 		}
 
 		$errors = array();
@@ -822,7 +844,7 @@ class MarketingAssets {
 	 * Describe an attachment for the editor and consumers.
 	 *
 	 * @param int $attachment_id Attachment ID.
-	 * @return array{attachment_id: int, available: bool, unavailable_reason: string|null, url: string|null, mime_type: string|null, width: int|null, height: int|null, alt: string|null, title: string}
+	 * @return array{attachment_id: int, available: bool, unavailable_reason: string|null, url: string|null, mime_type: string|null, width: int|null, height: int|null, alt: string|null, title: string, filename: string|null}
 	 */
 	public static function describe_attachment( $attachment_id ) {
 		$out = array(
@@ -835,6 +857,7 @@ class MarketingAssets {
 			'height'             => null,
 			'alt'                => null,
 			'title'              => '',
+			'filename'           => null,
 		);
 
 		$post = get_post( (int) $attachment_id );
@@ -874,6 +897,7 @@ class MarketingAssets {
 				'width'              => isset( $meta['width'] ) ? (int) $meta['width'] : null,
 				'height'             => isset( $meta['height'] ) ? (int) $meta['height'] : null,
 				'alt'                => '' === $alt ? null : $alt,
+				'filename'           => wp_basename( $file ),
 			)
 		);
 	}
@@ -889,11 +913,12 @@ class MarketingAssets {
 		if ( ! $rows ) {
 			return array();
 		}
-		$team     = self::team( $event_date );
-		$schedule = self::schedule( $event_date );
+		$team      = self::team( $event_date );
+		$schedule  = self::schedule( $event_date );
+		$in_review = MarketingReviews::assets_in_review( wp_list_pluck( $rows, 'id' ) );
 		return array_map(
-			function ( $row ) use ( $event_date, $team, $schedule ) {
-				return $this->shape( $event_date, $row, $team, $schedule );
+			function ( $row ) use ( $event_date, $team, $schedule, $in_review ) {
+				return $this->shape( $event_date, $row, $team, $schedule, $in_review );
 			},
 			$rows
 		);
@@ -908,11 +933,13 @@ class MarketingAssets {
 	 * @param array      $row        Hydrated row.
 	 * @param array|null $team       Team, keyed by member ID.
 	 * @param array|null $schedule   Schedule, keyed by item ID.
+	 * @param int[]|null $in_review  Asset IDs whose files are fixed by a review.
 	 * @return array
 	 */
-	private function shape( EventDates $event_date, array $row, $team = null, $schedule = null ) {
-		$team     = null === $team ? self::team( $event_date ) : $team;
-		$schedule = null === $schedule ? self::schedule( $event_date ) : $schedule;
+	private function shape( EventDates $event_date, array $row, $team = null, $schedule = null, $in_review = null ) {
+		$team      = null === $team ? self::team( $event_date ) : $team;
+		$schedule  = null === $schedule ? self::schedule( $event_date ) : $schedule;
+		$in_review = null === $in_review ? MarketingReviews::assets_in_review( array( (int) $row['id'] ) ) : $in_review;
 
 		$members = array();
 		foreach ( $row['member_ids'] as $member_id ) {
@@ -953,6 +980,7 @@ class MarketingAssets {
 			'members'              => $members,
 			'schedule_item_id'     => $item ? $item['id'] : null,
 			'schedule_item'        => $item,
+			'in_review'            => in_array( (int) $row['id'], $in_review, true ),
 			'created_at'           => self::utc( $row['created_at'] ),
 			'updated_at'           => self::utc( $row['updated_at'] ),
 		);

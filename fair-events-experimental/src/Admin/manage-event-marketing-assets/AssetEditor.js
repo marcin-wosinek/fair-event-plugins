@@ -132,6 +132,7 @@ export default function AssetEditor( {
 	options,
 	linkedMembers,
 	linkedScheduleItem,
+	filesLocked = false,
 	saving,
 	error,
 	sourceUpload = { busy: false, error: null },
@@ -397,6 +398,14 @@ export default function AssetEditor( {
 								'fair-events-experimental'
 							) }
 						</Notice>
+						{ filesLocked && (
+							<Notice status="info" isDismissible={ false }>
+								{ __(
+									'This version was sent for feedback, so its image and SVG source stay as reviewed. To change them, add a new version with the same use case under Add image versions.',
+									'fair-events-experimental'
+								) }
+							</Notice>
+						) }
 						{ imageRemoved && ! form.image && (
 							<Notice status="warning" isDismissible={ false }>
 								{ __(
@@ -433,7 +442,8 @@ export default function AssetEditor( {
 							<Button
 								variant="secondary"
 								onClick={ chooseImage }
-								disabled={ saving }
+								disabled={ saving || filesLocked }
+								accessibleWhenDisabled
 							>
 								{ form.image
 									? __(
@@ -450,7 +460,8 @@ export default function AssetEditor( {
 									variant="tertiary"
 									isDestructive
 									onClick={ () => set( { image: null } ) }
-									disabled={ saving }
+									disabled={ saving || filesLocked }
+									accessibleWhenDisabled
 								>
 									{ __(
 										'Remove image',
@@ -520,7 +531,7 @@ export default function AssetEditor( {
 								variant="secondary"
 								onClick={ () => sourceInput.current?.click() }
 								isBusy={ uploading }
-								disabled={ busy }
+								disabled={ busy || filesLocked }
 								accessibleWhenDisabled
 							>
 								{ uploadLabel }
@@ -528,7 +539,8 @@ export default function AssetEditor( {
 							<Button
 								variant="tertiary"
 								onClick={ chooseSource }
-								disabled={ busy }
+								disabled={ busy || filesLocked }
+								accessibleWhenDisabled
 							>
 								{ __(
 									'Choose SVG from Media Library',
@@ -540,7 +552,8 @@ export default function AssetEditor( {
 									variant="tertiary"
 									isDestructive
 									onClick={ () => set( { source: null } ) }
-									disabled={ busy }
+									disabled={ busy || filesLocked }
+									accessibleWhenDisabled
 								>
 									{ __(
 										'Remove SVG source',

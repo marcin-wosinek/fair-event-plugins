@@ -628,18 +628,84 @@ brief; complete campaign facts keep returning it.
 Registered whether or not the bundle is on, and a no-op until the tables
 exist (`Services\MarketingAssets::register_lifecycle_hooks()`):
 
-| Event                                           | Effect                                                                                                                     |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `fair_events_event_date_deleted`                | The date's assets and their links are deleted.                                                                             |
-| `delete_attachment`                             | Assets using it lose the image and are marked `image_removed`, or lose the SVG source; label, text and links stay.         |
-| `fair_events_experimental_team_member_unlinked` | Links to that member are removed from the assets of every date sharing the team (the owner and its generated occurrences). |
-| `fair_events_schedule_item_deleted`             | Links to that schedule entry are cleared, inside the schedule save's transaction.                                          |
+| Event                                              | Effect                                                                                                                                                               |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fair_events_event_date_deleted`                   | The date's assets and their links are deleted.                                                                                                                       |
+| `delete_attachment`                                | Assets using it lose the image and are marked `image_removed`, or lose the SVG source; label, text and links stay.                                                   |
+| `fair_events_experimental_team_member_unlinked`    | Links to that member are removed from the assets of every date sharing the team (the owner and its generated occurrences), and their review links there are revoked. |
+| `fair_events_experimental_marketing_asset_deleted` | Fired after an asset is deleted: it leaves every review request, and its comments and reactions are deleted.                                                         |
+| `fair_events_schedule_item_deleted`                | Links to that schedule entry are cleared, inside the schedule save's transaction.                                                                                    |
 
 Writes lock the asset row and the team and schedule rows they link, inside
 one transaction. A concurrent unlink or schedule save either happens first
 (and the new link is refused, or an existing one dropped) or waits for the
 write and then removes the link through the hooks above. Reads also leave
 out links that no longer resolve.
+
+## Design feedback
+
+Organizers ask team members for feedback on exact asset versions (#2631).
+Needs both the `marketing-assets` and `team-members` bundles
+(`Services\MarketingReviews::available()`); with either off every route,
+and the review page, is 404, and the stored history stays for when both
+are back on.
+
+### Data
+
+`Models\MarketingReviewRepository` installs five tables on `init` (schema
+version in `fair_events_experimental_marketing_reviews_db_version`):
+
+- `fair_events_marketing_reviews` — a request on one event date.
+- `fair_events_marketing_review_assets` — the versions (asset IDs) it covers.
+- `fair_events_marketing_review_invitations` — one personal link per
+  member: only the SHA-256 of its token is stored; `revoked_at` closes it.
+- `fair_events_marketing_feedback_comments` — append-only comments per
+  asset and member, unique on `(member_id, submission_key)` so a retried
+  send is stored once.
+- `fair_events_marketing_feedback_reactions` — one current `love` or
+  `dislike` per asset and member.
+
+Feedback belongs to the asset ID, so versions sharing a label keep their
+own. While an asset is in a request its image and SVG source can't change
+(409 `marketing_asset_files_in_review`); its label and text can. Asset
+responses carry `in_review`.
+
+### Access
+
+- **Personal link** — `/?fair_marketing_review=link#<token>`: 32 random
+  bytes, base64url, in the fragment so it never reaches server logs or
+  referrers. The page sends it in the `X-Fair-Marketing-Review-Token`
+  header. A link shows only its request's versions and acts as its member;
+  it stops working when revoked, replaced, or when the member leaves the
+  team (and stays closed if they are added back). Links are returned once,
+  at creation or replacement.
+- **Signed in** — `/?fair_marketing_review=<event_date_id>` (login
+  required): a user whose account is linked to a profile on the date's team
+  (the series team for a generated occurrence) sees every asset of that
+  exact date.
+
+Review responses and pages are `Cache-Control: no-store`, `noindex` and
+`Referrer-Policy: no-referrer`, and never include contact details.
+
+### Routes
+
+All in `fair-events/v1`, registered only while both bundles are on.
+
+| Route                                                                     | Methods                               | Access                                                                                                              |
+| ------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `/event-dates/{id}/marketing-reviews`                                     | GET, POST `{ asset_ids, member_ids }` | Organizer. GET: requests, invitations (`active`, `on_team`) and attributed feedback; POST: 201 `{ review, links }`. |
+| `/event-dates/{id}/marketing-reviews/invitations/{invitation_id}/revoke`  | POST                                  | Organizer.                                                                                                          |
+| `/event-dates/{id}/marketing-reviews/invitations/{invitation_id}/replace` | POST                                  | Organizer: revokes and returns a new link (201).                                                                    |
+| `/marketing-review/invitation`                                            | GET                                   | Link token.                                                                                                         |
+| `/marketing-review/invitation/assets/{asset_id}/comments`                 | POST `{ body, submission_key }`       | Link token. 201, or 200 for a replay.                                                                               |
+| `/marketing-review/invitation/assets/{asset_id}/reaction`                 | PUT `{ reaction }`                    | Link token. `null` clears.                                                                                          |
+| `/event-dates/{id}/marketing-review` (+ `/assets/…` as above)             | GET, POST, PUT                        | Signed-in team member.                                                                                              |
+
+Errors: 401 `marketing_review_token_missing` / `_token_invalid` (or not
+signed in), 403 `marketing_review_link_inactive`, `_no_profile`,
+`_not_on_team`, 404 for an asset outside the link's scope or date, 400
+`rest_invalid_param` with `data.params`. At most 100 versions and 50
+people per request, comments up to 5000 characters.
 
 ## Group block event links
 
