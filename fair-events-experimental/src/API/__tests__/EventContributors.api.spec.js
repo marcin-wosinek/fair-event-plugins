@@ -319,7 +319,7 @@ test.describe( 'Event contributors', () => {
 			echo 'JSON:' . wp_json_encode( compact( 'version', 'before', 'added', 'again', 'after' ) );
 		` );
 
-		expect( result.version ).toBe( '3' );
+		expect( result.version ).toBe( '4' );
 		// Kept IDs, numbered in the order the event showed them: by name.
 		expect(
 			result.before.map( ( a ) => [ a.id, a.member_id, a.role ] )

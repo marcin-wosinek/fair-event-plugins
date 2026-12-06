@@ -33,6 +33,11 @@ import CopyUrlButton from '../components/CopyUrlButton.js';
 import AssetEditor from './AssetEditor.js';
 import ImageBrief, { useImageBrief } from './ImageBrief.js';
 import VersionsBatch from './VersionsBatch.js';
+import ReviewRequests, {
+	AssetFeedback,
+	useMarketingReviews,
+} from './ReviewRequests.js';
+import { feedbackByAsset } from './reviewsModel.js';
 import {
 	IDLE_UPLOAD,
 	ROW_FAILED,
@@ -91,6 +96,7 @@ const startEditing = ( asset ) => {
 		imageRemoved: !! asset?.image_removed,
 		linkedMembers: asset?.members || [],
 		linkedScheduleItem: asset?.schedule_item || null,
+		filesLocked: !! asset?.in_review,
 	};
 };
 
@@ -127,6 +133,9 @@ export default function MarketingAssets( {
 		eventDateId,
 		getTabDraft?.( TAB_NAME )?.imageBrief
 	);
+	const reviewsAvailable = !! options?.reviews_available;
+	const reviews = useMarketingReviews( eventDateId, reviewsAvailable );
+	const feedback = feedbackByAsset( reviews.data );
 
 	useEffect( () => {
 		let cancelled = false;
@@ -611,6 +620,7 @@ export default function MarketingAssets( {
 					prev.filter( ( other ) => other.id !== asset.id )
 				);
 				setTotal( ( count ) => Math.max( 0, count - 1 ) );
+				reviews.reload();
 				if ( editing?.assetId === asset.id ) {
 					setEditing( null );
 				}
@@ -675,6 +685,7 @@ export default function MarketingAssets( {
 			options={ options }
 			linkedMembers={ editing.linkedMembers }
 			linkedScheduleItem={ editing.linkedScheduleItem }
+			filesLocked={ !! editing.filesLocked }
 			saving={ saving }
 			error={ saveError }
 			sourceUpload={ sourceUpload }
@@ -803,6 +814,14 @@ export default function MarketingAssets( {
 				</CardBody>
 			</Card>
 
+			{ reviewsAvailable && (
+				<ReviewRequests
+					eventDateId={ eventDateId }
+					options={ options }
+					reviews={ reviews }
+				/>
+			) }
+
 			{ notice && (
 				<Notice
 					status={ notice.status }
@@ -896,6 +915,7 @@ export default function MarketingAssets( {
 					<AssetCard
 						key={ asset.id }
 						asset={ asset }
+						feedback={ feedback[ asset.id ] }
 						actionsDisabled={ formOpen }
 						onEdit={ () => open( asset ) }
 						onDelete={ () => deletion.open( asset ) }
@@ -969,7 +989,7 @@ export default function MarketingAssets( {
 	);
 }
 
-function AssetCard( { asset, actionsDisabled, onEdit, onDelete } ) {
+function AssetCard( { asset, feedback, actionsDisabled, onEdit, onDelete } ) {
 	const name = labelOf( asset );
 	const hasText = hasMeaningfulText( asset.text );
 	const needsRepair = ! hasText && ! asset.image;
@@ -1164,6 +1184,8 @@ function AssetCard( { asset, actionsDisabled, onEdit, onDelete } ) {
 						) }
 					</ul>
 				) }
+
+				<AssetFeedback feedback={ feedback } />
 			</CardBody>
 		</Card>
 	);

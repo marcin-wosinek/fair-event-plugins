@@ -93,6 +93,10 @@ module.exports = {
 			process.cwd(),
 			'src/Frontend/marketing-assets/index.js'
 		),
+		'frontend/marketing-review': path.resolve(
+			process.cwd(),
+			'src/Frontend/marketing-review/index.js'
+		),
 	},
 	plugins: [
 		...defaultConfig.plugins,

@@ -310,7 +310,7 @@ class MarketingAssetsController extends WP_REST_Controller {
 		if ( true !== $allowed ) {
 			return $allowed;
 		}
-		return current_user_can( 'upload_files' ) ? true : $this->forbidden();
+		return current_user_can( 'upload_files' ) ? true : self::forbidden();
 	}
 
 	/**
@@ -322,6 +322,20 @@ class MarketingAssetsController extends WP_REST_Controller {
 	 * @return true|WP_Error
 	 */
 	private function check_permission( $request ) {
+		return self::organizer_permission( (int) $request['event_date_id'] );
+	}
+
+	/**
+	 * Whether the current user may manage an event date's marketing:
+	 * administrators who may also edit the event itself (the linked post's
+	 * edit_post for a linked event; an occurrence uses its series' post).
+	 * Shared with {@see MarketingReviewsController}. A missing event date
+	 * passes through to the callback's 404.
+	 *
+	 * @param int $event_date_id Event date ID.
+	 * @return true|WP_Error
+	 */
+	public static function organizer_permission( $event_date_id ) {
 		if ( ! is_user_logged_in() ) {
 			return new WP_Error(
 				'rest_forbidden',
@@ -331,17 +345,17 @@ class MarketingAssetsController extends WP_REST_Controller {
 		}
 
 		if ( ! current_user_can( 'manage_options' ) ) {
-			return $this->forbidden();
+			return self::forbidden();
 		}
 
-		$event_date = EventDates::get_by_id( (int) $request['event_date_id'] );
+		$event_date = EventDates::get_by_id( (int) $event_date_id );
 		if ( ! $event_date ) {
 			return true;
 		}
 
 		$post_id = (int) $event_date->get_resolved_event_id();
 		if ( $post_id > 0 && get_post( $post_id ) && ! current_user_can( 'edit_post', $post_id ) ) {
-			return $this->forbidden();
+			return self::forbidden();
 		}
 
 		return true;
@@ -523,7 +537,7 @@ class MarketingAssetsController extends WP_REST_Controller {
 	 *
 	 * @return WP_Error
 	 */
-	private function forbidden() {
+	private static function forbidden() {
 		return new WP_Error(
 			'rest_forbidden',
 			__( 'You do not have permission to manage this event\'s marketing assets.', 'fair-events-experimental' ),

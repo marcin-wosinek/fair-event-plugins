@@ -43,9 +43,10 @@ class TeamMemberRepository {
 	public const MEMBERSHIPS_TABLE = 'fair_events_team_memberships';
 
 	/**
-	 * Schema version. 3 adds roles, ordering and programme items (#2422).
+	 * Schema version. 3 adds roles, ordering and programme items (#2422);
+	 * 4 links a profile to at most one WordPress account (#2631).
 	 */
-	public const DB_VERSION = '3';
+	public const DB_VERSION = '4';
 
 	/**
 	 * Role of a #2394 membership, which has none.
@@ -229,10 +230,12 @@ class TeamMemberRepository {
 				website_url varchar(500) NOT NULL DEFAULT '',
 				bio text DEFAULT NULL,
 				portrait_attachment_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				user_id bigint(20) unsigned DEFAULT NULL,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
-				KEY name (name)
+				KEY name (name),
+				UNIQUE KEY user_id (user_id)
 			) {$charset};"
 		);
 
@@ -686,6 +689,65 @@ class TeamMemberRepository {
 	}
 
 	/**
+	 * The profile linked to a WordPress account (#2631).
+	 *
+	 * @param int $user_id WordPress user ID.
+	 * @return array|null Normalized profile, or null when none is linked.
+	 */
+	public function find_by_user( $user_id ) {
+		global $wpdb;
+
+		if ( (int) $user_id <= 0 ) {
+			return null;
+		}
+
+		$id = $wpdb->get_var(
+			$wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d', self::members_table(), (int) $user_id )
+		);
+
+		return null === $id ? null : $this->find( (int) $id );
+	}
+
+	/**
+	 * Whether a profile is on an event's team: assigned to the owning event
+	 * date itself, with or without a role.
+	 *
+	 * @param int  $owner_id   Owning event date ID.
+	 * @param int  $member_id  Profile ID.
+	 * @param bool $for_update Lock the membership rows (inside a transaction).
+	 * @return bool
+	 */
+	public function is_on_team( $owner_id, $member_id, $for_update = false ) {
+		global $wpdb;
+
+		if ( $for_update ) {
+			$found = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT ms.id FROM %i AS ms INNER JOIN %i AS m ON m.id = ms.member_id WHERE ms.owner_event_date_id = %d AND ms.schedule_item_id = %d AND ms.member_id = %d LIMIT 1 FOR UPDATE',
+					self::memberships_table(),
+					self::members_table(),
+					(int) $owner_id,
+					self::EVENT_TARGET,
+					(int) $member_id
+				)
+			);
+		} else {
+			$found = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT ms.id FROM %i AS ms INNER JOIN %i AS m ON m.id = ms.member_id WHERE ms.owner_event_date_id = %d AND ms.schedule_item_id = %d AND ms.member_id = %d LIMIT 1',
+					self::memberships_table(),
+					self::members_table(),
+					(int) $owner_id,
+					self::EVENT_TARGET,
+					(int) $member_id
+				)
+			);
+		}
+
+		return null !== $found;
+	}
+
+	/**
 	 * Link a member to an owning event date without a role, as #2394 did.
 	 * A repeated link is a no-op.
 	 *
@@ -1033,6 +1095,9 @@ class TeamMemberRepository {
 		if ( array_key_exists( 'portrait_attachment_id', $data ) ) {
 			$row['portrait_attachment_id'] = max( 0, (int) $data['portrait_attachment_id'] );
 		}
+		if ( array_key_exists( 'user_id', $data ) ) {
+			$row['user_id'] = (int) $data['user_id'] > 0 ? (int) $data['user_id'] : null;
+		}
 		return $row;
 	}
 
@@ -1080,6 +1145,7 @@ class TeamMemberRepository {
 		$portrait                          = isset( $row['portrait_attachment_id'] ) ? (int) $row['portrait_attachment_id'] : 0;
 		$profile['gender']                 = in_array( $row['gender'], self::GENDERS, true ) ? $row['gender'] : null;
 		$profile['portrait_attachment_id'] = $portrait > 0 ? $portrait : null;
+		$profile['user_id']                = empty( $row['user_id'] ) ? null : (int) $row['user_id'];
 		$profile['event_count']            = isset( $row['event_count'] ) ? (int) $row['event_count'] : 0;
 		return $profile;
 	}

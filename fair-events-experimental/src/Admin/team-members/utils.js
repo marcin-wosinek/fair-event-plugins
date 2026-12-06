@@ -17,6 +17,7 @@ export const EMPTY_TEAM_MEMBER = {
 	bio: '',
 	portrait_attachment_id: 0,
 	gender: '',
+	user_id: 0,
 };
 
 /**
@@ -39,8 +40,8 @@ export function toFormState( profile ) {
 }
 
 /**
- * Save payload for a form state: every field, an unset gender and a removed
- * portrait as null so clearing them is saved too.
+ * Save payload for a form state: every field, an unset gender, a removed
+ * portrait and an unlinked account as null so clearing them is saved too.
  *
  * @param {Object} state Form state.
  * @return {Object} Request body.
@@ -52,6 +53,7 @@ export function toSavePayload( state ) {
 		portrait_attachment_id: state.portrait_attachment_id
 			? state.portrait_attachment_id
 			: null,
+		user_id: state.user_id ? state.user_id : null,
 	};
 }
 

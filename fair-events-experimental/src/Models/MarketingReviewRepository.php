@@ -1,0 +1,708 @@
+<?php
+/**
+ * Marketing design review storage.
+ *
+ * @package FairEventsExperimental
+ */
+
+namespace FairEventsExperimental\Models;
+
+defined( 'WPINC' ) || die;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery
+
+/**
+ * Reads and writes design feedback requests on marketing assets and the
+ * responses team members leave (#2631).
+ *
+ * Five site-scoped tables:
+ *
+ * - reviews: one request, on the exact event date its assets belong to;
+ * - review assets: the asset versions a request includes;
+ * - invitations: one personal link per recipient of a request. Only the
+ *   SHA-256 hash of the link's token is stored. A revoked invitation keeps
+ *   its row (and `revoked_at`) and never becomes active again;
+ * - comments: written feedback on one asset version by one team member,
+ *   unique per member and client submission key, so a retried submission
+ *   stores one comment;
+ * - reactions: the current "I love it" / "Please don't" of one member on
+ *   one asset version, one row per pair.
+ *
+ * Responses belong to the marketing workflow only and are keyed by asset
+ * and team member: an invitation ID records which link a response came
+ * through, null for a signed-in team member. Nothing here is gated on a
+ * bundle; turning one off keeps every row.
+ */
+class MarketingReviewRepository {
+
+	/**
+	 * Schema version.
+	 */
+	public const DB_VERSION = '1';
+
+	/**
+	 * Option holding the installed schema version.
+	 */
+	public const DB_VERSION_OPTION = 'fair_events_experimental_marketing_reviews_db_version';
+
+	/**
+	 * Table suffixes.
+	 */
+	public const REVIEWS_TABLE     = 'fair_events_marketing_reviews';
+	public const ASSETS_TABLE      = 'fair_events_marketing_review_assets';
+	public const INVITATIONS_TABLE = 'fair_events_marketing_review_invitations';
+	public const COMMENTS_TABLE    = 'fair_events_marketing_feedback_comments';
+	public const REACTIONS_TABLE   = 'fair_events_marketing_feedback_reactions';
+
+	/**
+	 * Accepted reactions.
+	 */
+	public const REACTIONS = array( 'love', 'dislike' );
+
+	/**
+	 * Full table name.
+	 *
+	 * @param string $suffix Table suffix constant.
+	 * @return string
+	 */
+	public static function table( $suffix ) {
+		global $wpdb;
+		return $wpdb->prefix . $suffix;
+	}
+
+	/**
+	 * Whether the tables have been installed on this site.
+	 *
+	 * @return bool
+	 */
+	public static function is_installed() {
+		return '' !== (string) get_option( self::DB_VERSION_OPTION, '' );
+	}
+
+	/**
+	 * Install or upgrade the tables when the stored version differs.
+	 *
+	 * @return void
+	 */
+	public static function maybe_install() {
+		if ( self::DB_VERSION !== (string) get_option( self::DB_VERSION_OPTION, '' ) ) {
+			self::install();
+		}
+	}
+
+	/**
+	 * Install or upgrade the tables. dbDelta keeps existing rows.
+	 *
+	 * @return void
+	 */
+	public static function install() {
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		$charset     = $wpdb->get_charset_collate();
+		$reviews     = self::table( self::REVIEWS_TABLE );
+		$assets      = self::table( self::ASSETS_TABLE );
+		$invitations = self::table( self::INVITATIONS_TABLE );
+		$comments    = self::table( self::COMMENTS_TABLE );
+		$reactions   = self::table( self::REACTIONS_TABLE );
+
+		dbDelta(
+			"CREATE TABLE {$reviews} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				event_date_id bigint(20) unsigned NOT NULL,
+				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+				created_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				KEY event_date_id (event_date_id)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$assets} (
+				review_id bigint(20) unsigned NOT NULL,
+				asset_id bigint(20) unsigned NOT NULL,
+				PRIMARY KEY  (review_id,asset_id),
+				KEY asset_id (asset_id)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$invitations} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				review_id bigint(20) unsigned NOT NULL,
+				member_id bigint(20) unsigned NOT NULL,
+				token_hash char(64) NOT NULL,
+				created_at datetime NOT NULL,
+				revoked_at datetime DEFAULT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY token_hash (token_hash),
+				KEY review_member (review_id,member_id),
+				KEY member_id (member_id)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$comments} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				asset_id bigint(20) unsigned NOT NULL,
+				member_id bigint(20) unsigned NOT NULL,
+				invitation_id bigint(20) unsigned DEFAULT NULL,
+				body text NOT NULL,
+				submission_key char(36) NOT NULL,
+				created_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY member_submission (member_id,submission_key),
+				KEY asset_id (asset_id)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$reactions} (
+				asset_id bigint(20) unsigned NOT NULL,
+				member_id bigint(20) unsigned NOT NULL,
+				reaction varchar(16) NOT NULL,
+				invitation_id bigint(20) unsigned DEFAULT NULL,
+				updated_at datetime NOT NULL,
+				PRIMARY KEY  (asset_id,member_id),
+				KEY member_id (member_id)
+			) {$charset};"
+		);
+
+		update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
+	}
+
+	/**
+	 * Insert a review request.
+	 *
+	 * @param int $event_date_id Event date ID.
+	 * @param int $user_id       Organizer who created it.
+	 * @return int New review ID, 0 on failure.
+	 */
+	public function insert_review( $event_date_id, $user_id ) {
+		global $wpdb;
+
+		$ok = $wpdb->insert(
+			self::table( self::REVIEWS_TABLE ),
+			array(
+				'event_date_id' => (int) $event_date_id,
+				'created_by'    => (int) $user_id,
+				'created_at'    => current_time( 'mysql', true ),
+			),
+			array( '%d', '%d', '%s' )
+		);
+
+		return $ok ? (int) $wpdb->insert_id : 0;
+	}
+
+	/**
+	 * Add an asset version to a review request.
+	 *
+	 * @param int $review_id Review ID.
+	 * @param int $asset_id  Asset ID.
+	 * @return bool
+	 */
+	public function insert_review_asset( $review_id, $asset_id ) {
+		global $wpdb;
+
+		return (bool) $wpdb->insert(
+			self::table( self::ASSETS_TABLE ),
+			array(
+				'review_id' => (int) $review_id,
+				'asset_id'  => (int) $asset_id,
+			),
+			array( '%d', '%d' )
+		);
+	}
+
+	/**
+	 * Insert an active invitation.
+	 *
+	 * @param int    $review_id  Review ID.
+	 * @param int    $member_id  Team member ID.
+	 * @param string $token_hash SHA-256 hex of the token.
+	 * @return int New invitation ID, 0 on failure.
+	 */
+	public function insert_invitation( $review_id, $member_id, $token_hash ) {
+		global $wpdb;
+
+		$ok = $wpdb->insert(
+			self::table( self::INVITATIONS_TABLE ),
+			array(
+				'review_id'  => (int) $review_id,
+				'member_id'  => (int) $member_id,
+				'token_hash' => (string) $token_hash,
+				'created_at' => current_time( 'mysql', true ),
+			),
+			array( '%d', '%d', '%s', '%s' )
+		);
+
+		return $ok ? (int) $wpdb->insert_id : 0;
+	}
+
+	/**
+	 * One invitation with its review's event date.
+	 *
+	 * @param int  $id         Invitation ID.
+	 * @param bool $for_update Lock the row (inside a transaction).
+	 * @return array|null
+	 */
+	public function find_invitation( $id, $for_update = false ) {
+		global $wpdb;
+
+		if ( $for_update ) {
+			$row = $wpdb->get_row(
+				$wpdb->prepare(
+					'SELECT i.*, r.event_date_id FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.id = %d FOR UPDATE',
+					self::table( self::INVITATIONS_TABLE ),
+					self::table( self::REVIEWS_TABLE ),
+					(int) $id
+				),
+				ARRAY_A
+			);
+		} else {
+			$row = $wpdb->get_row(
+				$wpdb->prepare(
+					'SELECT i.*, r.event_date_id FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.id = %d',
+					self::table( self::INVITATIONS_TABLE ),
+					self::table( self::REVIEWS_TABLE ),
+					(int) $id
+				),
+				ARRAY_A
+			);
+		}
+
+		return $row ? self::invitation( $row ) : null;
+	}
+
+	/**
+	 * The invitation holding a token hash, with its review's event date.
+	 *
+	 * @param string $token_hash SHA-256 hex of the token.
+	 * @return array|null
+	 */
+	public function find_invitation_by_hash( $token_hash ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT i.*, r.event_date_id FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.token_hash = %s',
+				self::table( self::INVITATIONS_TABLE ),
+				self::table( self::REVIEWS_TABLE ),
+				(string) $token_hash
+			),
+			ARRAY_A
+		);
+
+		return $row ? self::invitation( $row ) : null;
+	}
+
+	/**
+	 * Revoke an invitation. Revoking a revoked one changes nothing.
+	 *
+	 * @param int $id Invitation ID.
+	 * @return bool
+	 */
+	public function revoke_invitation( $id ) {
+		global $wpdb;
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET revoked_at = %s WHERE id = %d AND revoked_at IS NULL',
+				self::table( self::INVITATIONS_TABLE ),
+				current_time( 'mysql', true ),
+				(int) $id
+			)
+		);
+	}
+
+	/**
+	 * Revoke every active invitation of a member on reviews of the given
+	 * event dates.
+	 *
+	 * @param int   $member_id      Team member ID.
+	 * @param int[] $event_date_ids Event dates.
+	 * @return bool
+	 */
+	public function revoke_member_on_event_dates( $member_id, array $event_date_ids ) {
+		global $wpdb;
+
+		$event_date_ids = array_values( array_filter( array_map( 'intval', $event_date_ids ) ) );
+		if ( ! $event_date_ids ) {
+			return true;
+		}
+
+		$placeholders = implode( ', ', array_fill( 0, count( $event_date_ids ), '%d' ) );
+		return false !== $wpdb->query(
+			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
+				"UPDATE %i AS i INNER JOIN %i AS r ON r.id = i.review_id SET i.revoked_at = %s WHERE i.member_id = %d AND i.revoked_at IS NULL AND r.event_date_id IN ( $placeholders )",
+				array_merge(
+					array(
+						self::table( self::INVITATIONS_TABLE ),
+						self::table( self::REVIEWS_TABLE ),
+						current_time( 'mysql', true ),
+						(int) $member_id,
+					),
+					$event_date_ids
+				)
+			)
+		);
+	}
+
+	/**
+	 * An event date's review requests, newest first, with their asset IDs
+	 * and invitations.
+	 *
+	 * @param int $event_date_id Event date ID.
+	 * @return array[] `{ id, created_at, created_by, asset_ids, invitations }`.
+	 */
+	public function reviews_for_event_date( $event_date_id ) {
+		global $wpdb;
+
+		$reviews = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE event_date_id = %d ORDER BY id DESC',
+				self::table( self::REVIEWS_TABLE ),
+				(int) $event_date_id
+			),
+			ARRAY_A
+		);
+		if ( ! $reviews ) {
+			return array();
+		}
+
+		$ids          = array_map( 'intval', wp_list_pluck( $reviews, 'id' ) );
+		$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+
+		$assets = (array) $wpdb->get_results(
+			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
+				"SELECT ra.review_id, ra.asset_id FROM %i AS ra INNER JOIN %i AS a ON a.id = ra.asset_id AND a.event_date_id = %d WHERE ra.review_id IN ( $placeholders ) ORDER BY ra.asset_id ASC",
+				array_merge(
+					array( self::table( self::ASSETS_TABLE ), MarketingAssetRepository::assets_table(), (int) $event_date_id ),
+					$ids
+				)
+			),
+			ARRAY_A
+		);
+
+		$invitations = (array) $wpdb->get_results(
+			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
+				"SELECT i.*, %d AS event_date_id FROM %i AS i WHERE i.review_id IN ( $placeholders ) ORDER BY i.id ASC",
+				array_merge( array( (int) $event_date_id, self::table( self::INVITATIONS_TABLE ) ), $ids )
+			),
+			ARRAY_A
+		);
+
+		$out = array();
+		foreach ( $reviews as $review ) {
+			$out[ (int) $review['id'] ] = array(
+				'id'          => (int) $review['id'],
+				'created_at'  => (string) $review['created_at'],
+				'created_by'  => (int) $review['created_by'],
+				'asset_ids'   => array(),
+				'invitations' => array(),
+			);
+		}
+		foreach ( $assets as $row ) {
+			$out[ (int) $row['review_id'] ]['asset_ids'][] = (int) $row['asset_id'];
+		}
+		foreach ( $invitations as $row ) {
+			$out[ (int) $row['review_id'] ]['invitations'][] = self::invitation( $row );
+		}
+
+		return array_values( $out );
+	}
+
+	/**
+	 * Asset IDs of a review request that still exist on its event date.
+	 *
+	 * @param int $review_id     Review ID.
+	 * @param int $event_date_id Event date ID.
+	 * @return int[]
+	 */
+	public function review_asset_ids( $review_id, $event_date_id ) {
+		global $wpdb;
+
+		return array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare(
+					'SELECT ra.asset_id FROM %i AS ra INNER JOIN %i AS a ON a.id = ra.asset_id WHERE ra.review_id = %d AND a.event_date_id = %d ORDER BY ra.asset_id ASC',
+					self::table( self::ASSETS_TABLE ),
+					MarketingAssetRepository::assets_table(),
+					(int) $review_id,
+					(int) $event_date_id
+				)
+			)
+		);
+	}
+
+	/**
+	 * Which of the given assets were sent for review or received feedback.
+	 *
+	 * @param int[] $asset_ids Asset IDs.
+	 * @return int[] The ones that did.
+	 */
+	public function assets_in_review( array $asset_ids ) {
+		global $wpdb;
+
+		$asset_ids = array_values( array_filter( array_map( 'intval', $asset_ids ) ) );
+		if ( ! $asset_ids ) {
+			return array();
+		}
+
+		$placeholders = implode( ', ', array_fill( 0, count( $asset_ids ), '%d' ) );
+		$ids          = $wpdb->get_col(
+			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
+				"SELECT asset_id FROM %i WHERE asset_id IN ( $placeholders ) UNION SELECT asset_id FROM %i WHERE asset_id IN ( $placeholders ) UNION SELECT asset_id FROM %i WHERE asset_id IN ( $placeholders )",
+				array_merge(
+					array( self::table( self::ASSETS_TABLE ) ),
+					$asset_ids,
+					array( self::table( self::COMMENTS_TABLE ) ),
+					$asset_ids,
+					array( self::table( self::REACTIONS_TABLE ) ),
+					$asset_ids
+				)
+			)
+		);
+
+		return array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
+	}
+
+	/**
+	 * Insert a comment. A repeated submission key of the same member fails
+	 * quietly: the caller looks up the stored comment instead.
+	 *
+	 * @param array $data `asset_id`, `member_id`, `invitation_id` (int|null), `body`, `submission_key`.
+	 * @return int New comment ID, 0 on failure.
+	 */
+	public function insert_comment( array $data ) {
+		global $wpdb;
+
+		$suppressed = $wpdb->suppress_errors( true );
+		$ok         = $wpdb->insert(
+			self::table( self::COMMENTS_TABLE ),
+			array(
+				'asset_id'       => (int) $data['asset_id'],
+				'member_id'      => (int) $data['member_id'],
+				'invitation_id'  => $data['invitation_id'] ? (int) $data['invitation_id'] : null,
+				'body'           => (string) $data['body'],
+				'submission_key' => (string) $data['submission_key'],
+				'created_at'     => current_time( 'mysql', true ),
+			),
+			array( '%d', '%d', '%d', '%s', '%s', '%s' )
+		);
+		$wpdb->suppress_errors( $suppressed );
+
+		return $ok ? (int) $wpdb->insert_id : 0;
+	}
+
+	/**
+	 * The comment a member stored with a submission key.
+	 *
+	 * @param int    $member_id      Team member ID.
+	 * @param string $submission_key Submission key, lowercase.
+	 * @return array|null
+	 */
+	public function find_comment_by_submission( $member_id, $submission_key ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE member_id = %d AND submission_key = %s',
+				self::table( self::COMMENTS_TABLE ),
+				(int) $member_id,
+				(string) $submission_key
+			),
+			ARRAY_A
+		);
+
+		return $row ? self::comment( $row ) : null;
+	}
+
+	/**
+	 * Store a member's current reaction on an asset, or clear it.
+	 *
+	 * @param int         $asset_id      Asset ID.
+	 * @param int         $member_id     Team member ID.
+	 * @param string|null $reaction      `love`, `dislike`, or null to clear.
+	 * @param int|null    $invitation_id Invitation it came through.
+	 * @return bool
+	 */
+	public function set_reaction( $asset_id, $member_id, $reaction, $invitation_id ) {
+		global $wpdb;
+
+		if ( null === $reaction ) {
+			return false !== $wpdb->delete(
+				self::table( self::REACTIONS_TABLE ),
+				array(
+					'asset_id'  => (int) $asset_id,
+					'member_id' => (int) $member_id,
+				),
+				array( '%d', '%d' )
+			);
+		}
+
+		return false !== $wpdb->replace(
+			self::table( self::REACTIONS_TABLE ),
+			array(
+				'asset_id'      => (int) $asset_id,
+				'member_id'     => (int) $member_id,
+				'reaction'      => (string) $reaction,
+				'invitation_id' => $invitation_id ? (int) $invitation_id : null,
+				'updated_at'    => current_time( 'mysql', true ),
+			),
+			array( '%d', '%d', '%s', '%d', '%s' )
+		);
+	}
+
+	/**
+	 * Comments and reactions on the given assets, oldest comment first.
+	 * With a member ID, only that member's.
+	 *
+	 * @param int[]    $asset_ids Asset IDs.
+	 * @param int|null $member_id Only this member's, or null for everyone's.
+	 * @return array{comments: array[], reactions: array[]}
+	 */
+	public function feedback_for_assets( array $asset_ids, $member_id = null ) {
+		global $wpdb;
+
+		$asset_ids = array_values( array_filter( array_map( 'intval', $asset_ids ) ) );
+		if ( ! $asset_ids ) {
+			return array(
+				'comments'  => array(),
+				'reactions' => array(),
+			);
+		}
+
+		$placeholders = implode( ', ', array_fill( 0, count( $asset_ids ), '%d' ) );
+		$any_member   = null === $member_id ? 1 : 0;
+
+		$comments = (array) $wpdb->get_results(
+			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
+				"SELECT * FROM %i WHERE ( %d = 1 OR member_id = %d ) AND asset_id IN ( $placeholders ) ORDER BY created_at ASC, id ASC",
+				array_merge( array( self::table( self::COMMENTS_TABLE ), $any_member, (int) $member_id ), $asset_ids )
+			),
+			ARRAY_A
+		);
+
+		$reactions = (array) $wpdb->get_results(
+			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
+				"SELECT * FROM %i WHERE ( %d = 1 OR member_id = %d ) AND asset_id IN ( $placeholders ) ORDER BY updated_at ASC, member_id ASC",
+				array_merge( array( self::table( self::REACTIONS_TABLE ), $any_member, (int) $member_id ), $asset_ids )
+			),
+			ARRAY_A
+		);
+
+		return array(
+			'comments'  => array_map( array( self::class, 'comment' ), $comments ),
+			'reactions' => array_map( array( self::class, 'reaction' ), $reactions ),
+		);
+	}
+
+	/**
+	 * Delete an event date's review requests with their asset lists and
+	 * invitations.
+	 *
+	 * @param int $event_date_id Event date ID.
+	 * @return bool
+	 */
+	public function delete_for_event_date( $event_date_id ) {
+		global $wpdb;
+
+		foreach ( array( self::ASSETS_TABLE, self::INVITATIONS_TABLE ) as $suffix ) {
+			$ok = $wpdb->query(
+				$wpdb->prepare(
+					'DELETE x FROM %i AS x INNER JOIN %i AS r ON r.id = x.review_id WHERE r.event_date_id = %d',
+					self::table( $suffix ),
+					self::table( self::REVIEWS_TABLE ),
+					(int) $event_date_id
+				)
+			);
+			if ( false === $ok ) {
+				return false;
+			}
+		}
+
+		return false !== $wpdb->delete( self::table( self::REVIEWS_TABLE ), array( 'event_date_id' => (int) $event_date_id ), array( '%d' ) );
+	}
+
+	/**
+	 * Delete review entries and feedback of assets that no longer exist.
+	 *
+	 * @return bool
+	 */
+	public function delete_orphaned_feedback() {
+		global $wpdb;
+
+		foreach ( array( self::ASSETS_TABLE, self::COMMENTS_TABLE, self::REACTIONS_TABLE ) as $suffix ) {
+			$ok = $wpdb->query(
+				$wpdb->prepare(
+					'DELETE x FROM %i AS x LEFT JOIN %i AS a ON a.id = x.asset_id WHERE a.id IS NULL',
+					self::table( $suffix ),
+					MarketingAssetRepository::assets_table()
+				)
+			);
+			if ( false === $ok ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Normalize an invitation row.
+	 *
+	 * @param array $row Row joined with `event_date_id`.
+	 * @return array
+	 */
+	private static function invitation( array $row ) {
+		return array(
+			'id'            => (int) $row['id'],
+			'review_id'     => (int) $row['review_id'],
+			'event_date_id' => (int) $row['event_date_id'],
+			'member_id'     => (int) $row['member_id'],
+			'created_at'    => (string) $row['created_at'],
+			'revoked_at'    => empty( $row['revoked_at'] ) ? null : (string) $row['revoked_at'],
+		);
+	}
+
+	/**
+	 * Normalize a comment row.
+	 *
+	 * @param array $row Row.
+	 * @return array
+	 */
+	private static function comment( array $row ) {
+		return array(
+			'id'             => (int) $row['id'],
+			'asset_id'       => (int) $row['asset_id'],
+			'member_id'      => (int) $row['member_id'],
+			'invitation_id'  => empty( $row['invitation_id'] ) ? null : (int) $row['invitation_id'],
+			'body'           => (string) $row['body'],
+			'submission_key' => (string) $row['submission_key'],
+			'created_at'     => (string) $row['created_at'],
+		);
+	}
+
+	/**
+	 * Normalize a reaction row.
+	 *
+	 * @param array $row Row.
+	 * @return array
+	 */
+	private static function reaction( array $row ) {
+		return array(
+			'asset_id'      => (int) $row['asset_id'],
+			'member_id'     => (int) $row['member_id'],
+			'reaction'      => (string) $row['reaction'],
+			'invitation_id' => empty( $row['invitation_id'] ) ? null : (int) $row['invitation_id'],
+			'updated_at'    => (string) $row['updated_at'],
+		);
+	}
+}
