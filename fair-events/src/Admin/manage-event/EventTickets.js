@@ -66,6 +66,49 @@ export const exclusiveEndToInclusiveDate = ( dateStr ) =>
 export const inclusiveEndToExclusiveDate = ( dateStr ) =>
 	shiftCalendarDate( dateStr, 1 );
 
+// Site-local calendar day at local midnight, so no timezone conversion
+// shifts the day (see UI_GUIDELINES.md "Dates and times").
+const toCalendarDay = ( dateStr ) => {
+	const [ year, month, day ] = dateStr
+		.split( /[ T]/ )[ 0 ]
+		.split( '-' )
+		.map( Number );
+	return new Date( year, month - 1, day );
+};
+
+/**
+ * Format a sale period's days on sale as a compact localized range, e.g.
+ * "Mar 3 – 15, 2027" or "Dec 20, 2027 – Jan 10, 2028" in English (US).
+ * An unresolved boundary shows as an em dash; the known date still shows.
+ *
+ * @param {string|null} start        First day on sale (Y-m-d[ H:i:s]), or empty.
+ * @param {string|null} inclusiveEnd Last day on sale (Y-m-d[ H:i:s]), or empty.
+ * @param {string}      [locale]     Intl locale; the browser locale by default.
+ * @return {string} The formatted range.
+ */
+export const formatSalePeriodRange = ( start, inclusiveEnd, locale ) => {
+	const formatter = new Intl.DateTimeFormat( locale, {
+		year: 'numeric',
+		month: 'short',
+		day: 'numeric',
+	} );
+	if ( start && inclusiveEnd && formatter.formatRange ) {
+		return formatter.formatRange(
+			toCalendarDay( start ),
+			toCalendarDay( inclusiveEnd )
+		);
+	}
+	const unknown = __( '—', 'fair-events' );
+	return sprintf(
+		/* translators: 1: first day of a ticket sale period, 2: last day of the sale period. Either may be "—" when not set. */
+		__( '%1$s – %2$s', 'fair-events' ),
+		start ? formatter.format( toCalendarDay( start ) ) : unknown,
+		inclusiveEnd
+			? formatter.format( toCalendarDay( inclusiveEnd ) )
+			: unknown
+	);
+};
+
 // Client-only React key for activity rows, so inputs stay attached to the
 // right activity when rows are reordered. Unsaved rows have no ID yet, so the
 // index can't serve as a stable key. Stripped before saving.
@@ -1768,52 +1811,52 @@ export default function EventTickets( {
 											) }
 											{ salePeriods.map(
 												( period, pIndex ) => {
-													const isFirst =
-														pIndex === 0;
-													const isLast =
-														pIndex ===
-														salePeriods.length - 1;
-													const fromValue = ! isFirst
-														? salePeriods[
-																pIndex - 1
-															]?.sale_end || ''
-														: resolvedSalePeriods[
-																pIndex
-															].effectiveStart ||
-															'';
-													const untilValue = isLast
-														? exclusiveEndToInclusiveDate(
-																resolvedSalePeriods[
+													const key =
+														period.id ||
+														`new-${ pIndex }`;
+													if ( ! effectiveMultiple ) {
+														return (
+															<th key={ key }>
+																{ __(
+																	'Price',
+																	'fair-events'
+																) }
+															</th>
+														);
+													}
+													// Later periods start where the
+													// preceding one ends, so editing a
+													// shared boundary updates both.
+													const firstDay =
+														pIndex === 0
+															? resolvedSalePeriods[
 																	pIndex
-																].effectiveEnd
-															)
-														: exclusiveEndToInclusiveDate(
-																period.sale_end
-															);
-													const dateTooltip = `${
-														fromValue || '?'
-													} → ${ untilValue || '?' }`;
+																].effectiveStart
+															: resolvedSalePeriods[
+																	pIndex - 1
+																].effectiveEnd;
+													const lastDay =
+														exclusiveEndToInclusiveDate(
+															resolvedSalePeriods[
+																pIndex
+															].effectiveEnd
+														);
 
 													return (
-														<th
-															key={
-																period.id ||
-																`new-${ pIndex }`
-															}
-															title={
-																dateTooltip
-															}
-														>
-															{ effectiveMultiple
-																? period.name ||
+														<th key={ key }>
+															<span className="fair-events-tickets__period-name">
+																{ period.name ||
 																	__(
 																		'(unnamed)',
 																		'fair-events'
-																	)
-																: __(
-																		'Price',
-																		'fair-events'
 																	) }
+															</span>
+															<span className="fair-events-tickets__period-dates">
+																{ formatSalePeriodRange(
+																	firstDay,
+																	lastDay
+																) }
+															</span>
 														</th>
 													);
 												}

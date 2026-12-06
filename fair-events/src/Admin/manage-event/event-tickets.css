@@ -8,6 +8,20 @@
 	vertical-align: top;
 }
 
+/* Sale period column header: name with its days on sale beneath. */
+.fair-events-tickets__period-name,
+.fair-events-tickets__period-dates {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+.fair-events-tickets__period-dates {
+	margin-top: 2px;
+	color: #50575e;
+	font-size: 12px;
+	font-weight: 400;
+}
+
 /* Each ticket is a tbody holding its main row and settings row, so stripe
    whole tickets instead of alternating table rows. */
 .fair-events-tickets__prices-table > tbody:nth-of-type(odd) > tr {
