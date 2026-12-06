@@ -107,7 +107,7 @@
 		"translation:ai": "node scripts/translation/ai-translate.js"
 	},
 	"dependencies": {
-		"@wordpress/scripts": "37.2.0",
+		"@wordpress/scripts": "37.3.0",
 		"husky": "^9.1.7",
 		"npm-run-all2": "^9.1.0"
 	},
