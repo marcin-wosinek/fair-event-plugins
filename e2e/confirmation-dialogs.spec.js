@@ -321,7 +321,7 @@ test.describe('Confirmation dialogs (#1772)', () => {
 		await page.getByRole('button', { name: 'More options' }).click();
 		const toggle = page.getByLabel('Multiple pricing periods');
 		await toggle.check();
-		await page.getByRole('button', { name: 'Save tickets' }).click();
+		await page.getByRole('button', { name: 'Save changes' }).click();
 		await expect
 			.poll(async () => {
 				const saved = await apiFetch(page, {
@@ -342,7 +342,7 @@ test.describe('Confirmation dialogs (#1772)', () => {
 			'Ticket prices from the first period, Advance ticket, are kept.'
 		);
 		await expect(dialog).toContainText(
-			'Nothing is saved until you select Save tickets.'
+			'Nothing is saved until you select Save changes.'
 		);
 		await dialog.getByRole('button', { name: 'Cancel' }).click();
 		await expect(dialog).toBeHidden();
@@ -371,7 +371,7 @@ test.describe('Confirmation dialogs (#1772)', () => {
 		expect(warned).toBe(true);
 		await expect(page).toHaveURL(/tab=prices/);
 
-		await page.getByRole('button', { name: 'Save tickets' }).click();
+		await page.getByRole('button', { name: 'Save changes' }).click();
 		await expect
 			.poll(async () => {
 				const saved = await apiFetch(page, {

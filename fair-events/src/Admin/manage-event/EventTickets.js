@@ -109,6 +109,53 @@ export const formatSalePeriodRange = ( start, inclusiveEnd, locale ) => {
 	);
 };
 
+/**
+ * Whether resolved sale periods need the organizer's attention: a boundary
+ * that is missing and cannot be resolved automatically, or a period whose
+ * days are out of order. Automatic boundaries count as set when they
+ * resolve. No periods at all is nothing to fix yet: adding the first
+ * ticket type creates an automatic period.
+ *
+ * @param {Object[]} resolvedPeriods Output of resolveEffectiveSalePeriods().
+ * @return {boolean} True when the sale periods should be shown expanded.
+ */
+export const salePeriodsNeedAttention = ( resolvedPeriods ) =>
+	resolvedPeriods.length > 0 &&
+	( ! hasUsableSalePeriodRange( resolvedPeriods ) ||
+		resolvedPeriods.some(
+			( period ) => period.effectiveStart >= period.effectiveEnd
+		) );
+
+/**
+ * The collapsed "Sale Periods" header: the period count and the days on
+ * sale, from the first effective start through the last inclusive day.
+ *
+ * @param {Object[]} resolvedPeriods Output of resolveEffectiveSalePeriods().
+ * @param {string}   [locale]        Intl locale; the browser locale by default.
+ * @return {string} The summary, or '' without any period.
+ */
+export const summarizeSalePeriods = ( resolvedPeriods, locale ) => {
+	if ( resolvedPeriods.length === 0 ) {
+		return '';
+	}
+	const lastEnd = resolvedPeriods.at( -1 ).effectiveEnd;
+	return sprintf(
+		/* translators: 1: number of ticket sale periods, 2: date range of the whole sale, e.g. "Jan 1 – May 5, 2039" */
+		_n(
+			'%1$d period · %2$s',
+			'%1$d periods · %2$s',
+			resolvedPeriods.length,
+			'fair-events'
+		),
+		resolvedPeriods.length,
+		formatSalePeriodRange(
+			resolvedPeriods[ 0 ].effectiveStart,
+			lastEnd ? exclusiveEndToInclusiveDate( lastEnd ) : '',
+			locale
+		)
+	);
+};
+
 // Client-only React key for activity rows, so inputs stay attached to the
 // right activity when rows are reordered. Unsaved rows have no ID yet, so the
 // index can't serve as a stable key. Stripped before saving.
@@ -216,7 +263,13 @@ export default function EventTickets( {
 	const [ openTicketSettings, setOpenTicketSettings ] = useState( {} );
 	// Settings field to focus once its panel has rendered open.
 	const [ settingsFocusTarget, setSettingsFocusTarget ] = useState( null );
+	// "Sale Periods" disclosure: null until the first load decides it from
+	// the loaded configuration, then whatever the organizer toggles.
+	const [ salePeriodsOpen, setSalePeriodsOpen ] = useState( null );
 	const fileInputRef = useRef( null );
+	// Blocks a second save before the first one's re-render disables the
+	// button (UI_GUIDELINES.md "Pending and error behaviour").
+	const savingRef = useRef( false );
 
 	// Dirty-state tracking (#987): snapshot the save payload right after it's
 	// loaded/saved so we can detect unsaved edits by re-serializing and
@@ -1093,6 +1146,9 @@ export default function EventTickets( {
 	}, [ dirty, onDirtyChange ] );
 
 	const handleSave = async () => {
+		if ( savingRef.current ) {
+			return;
+		}
 		if ( hasActivityRuleErrors ) {
 			setError(
 				__(
@@ -1102,6 +1158,9 @@ export default function EventTickets( {
 			);
 			return;
 		}
+		// The editor is read-only while saving (see the fieldset below), so
+		// the response always matches the draft it replaces.
+		savingRef.current = true;
 		setSaving( true );
 		setError( null );
 		setSuccess( null );
@@ -1121,6 +1180,7 @@ export default function EventTickets( {
 				err.message || __( 'Failed to save tickets.', 'fair-events' )
 			);
 		} finally {
+			savingRef.current = false;
 			setSaving( false );
 		}
 	};
@@ -1174,15 +1234,188 @@ export default function EventTickets( {
 			} )
 		: [];
 
-	// Name, optional capacity/groups/scope, one per sale period, and actions.
-	// The settings row and footer span all of them.
+	// Name, optional capacity/scope, one per sale period, and actions. The
+	// settings row and footer span all of them.
 	const priceTableColumnCount =
 		1 +
 		( settings.show_ticket_type_capacity ? 1 : 0 ) +
-		( hasGroups ? 1 : 0 ) +
 		( isSeries ? 1 : 0 ) +
 		salePeriods.length +
 		1;
+
+	const salePeriodsSummary = summarizeSalePeriods( resolvedSalePeriods );
+
+	// A saved group the group list does not include (Fair Audience inactive,
+	// or the group was deleted) keeps its ID under a fallback name.
+	const groupLabel = ( id ) =>
+		groupNameById[ id ] ||
+		sprintf(
+			/* translators: %d: ID of a participant group */
+			__( 'Group #%d', 'fair-events' ),
+			id
+		);
+
+	// Collapsed settings name the groups a ticket is limited to beneath its
+	// name; a ticket for everyone needs no line.
+	const renderGroupSummary = ( type ) => {
+		const ids = type.group_ids || [];
+		if ( ids.length === 0 ) {
+			return null;
+		}
+		return (
+			<span className="fair-events-tickets__group-summary">
+				{ sprintf(
+					/* translators: %s: list of participant group names */
+					_n( 'Group: %s', 'Groups: %s', ids.length, 'fair-events' ),
+					new Intl.ListFormat( undefined, {
+						style: 'short',
+						type: 'unit',
+					} ).format( ids.map( groupLabel ) )
+				) }
+			</span>
+		);
+	};
+
+	// Without the group list there is nothing to pick from; the saved
+	// group_ids stay in the draft and the save untouched.
+	const renderGroupPicker = ( type, tIndex ) => {
+		if ( ! hasGroups ) {
+			return null;
+		}
+		const ids = type.group_ids || [];
+		// Map tokens back to IDs, including saved groups shown under their
+		// fallback name, so editing never drops them.
+		const idByLabel = {
+			...Object.fromEntries(
+				ids.map( ( id ) => [ groupLabel( id ), id ] )
+			),
+			...groupIdByName,
+		};
+		return (
+			<div className="fair-events-tickets__settings-groups">
+				<FormTokenField
+					label={ __( 'Limit to groups', 'fair-events' ) }
+					value={ ids.map( groupLabel ) }
+					suggestions={ groupSuggestions }
+					onChange={ ( tokens ) =>
+						updateTicketType(
+							tIndex,
+							'group_ids',
+							tokens
+								.map(
+									( token ) =>
+										idByLabel[
+											typeof token === 'string'
+												? token
+												: token.value
+										]
+								)
+								.filter( Boolean )
+						)
+					}
+					__experimentalExpandOnFocus
+					__experimentalAutoSelectFirstMatch
+					placeholder={ __( 'All participants', 'fair-events' ) }
+					__nextHasNoMarginBottom
+				/>
+				<p className="fair-events-tickets__help">
+					{ __(
+						'Only members of these groups can buy this ticket. Leave empty to offer it to all participants.',
+						'fair-events'
+					) }
+				</p>
+			</div>
+		);
+	};
+
+	// One sale period's price for one ticket: the availability checkbox and
+	// the amount stay together, and both name the ticket and period.
+	const renderPriceCell = ( type, period, pIndex ) => {
+		const cell = getPrice( type, period );
+		const available = ! effectiveMultiple || cell.enabled !== false;
+		const ticketName = type.name || __( '(unnamed)', 'fair-events' );
+		const periodName =
+			period.name ||
+			sprintf(
+				/* translators: %d: sale period number */
+				__( 'Period %d', 'fair-events' ),
+				pIndex + 1
+			);
+		return (
+			<td
+				key={ period.id || `new-${ pIndex }` }
+				className="fair-events-tickets__price-cell"
+				// Core list-table CSS labels stacked cells with this on
+				// narrow screens.
+				data-colname={ periodName }
+			>
+				<div className="fair-events-tickets__price-control">
+					{ effectiveMultiple && (
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							aria-label={ sprintf(
+								/* translators: 1: ticket type name, 2: sale period name */
+								__( '%1$s available in %2$s', 'fair-events' ),
+								ticketName,
+								periodName
+							) }
+							checked={ available }
+							onChange={ ( v ) =>
+								updatePrice( type, period, 'enabled', v )
+							}
+						/>
+					) }
+					{ available ? (
+						<TextControl
+							className="fair-events-tickets__price-input"
+							label={
+								effectiveMultiple
+									? sprintf(
+											/* translators: 1: ticket type name, 2: sale period name */
+											__(
+												'Price of %1$s in %2$s',
+												'fair-events'
+											),
+											ticketName,
+											periodName
+										)
+									: sprintf(
+											/* translators: %s: ticket type name */
+											__( 'Price of %s', 'fair-events' ),
+											ticketName
+										)
+							}
+							hideLabelFromVision
+							type="number"
+							step="0.01"
+							min="0"
+							value={ cell.price }
+							onChange={ ( v ) =>
+								updatePrice( type, period, 'price', v )
+							}
+							__nextHasNoMarginBottom
+						/>
+					) : (
+						<span className="fair-events-tickets__unavailable">
+							{ __( 'Unavailable', 'fair-events' ) }
+						</span>
+					) }
+				</div>
+			</td>
+		);
+	};
+
+	// Decide the disclosure once the first load has committed (loadGen
+	// becomes 1 in the same batch as the loaded periods): collapsed for a
+	// valid configuration, open when it needs the organizer's attention.
+	// Later loads (save, import) keep the organizer's choice.
+	useEffect( () => {
+		if ( loadGen === 0 || salePeriodsOpen !== null ) {
+			return;
+		}
+		setSalePeriodsOpen( salePeriodsNeedAttention( resolvedSalePeriods ) );
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ loadGen ] );
 
 	if ( loading ) {
 		return (
@@ -1243,30 +1476,6 @@ export default function EventTickets( {
 						) }
 					</Notice>
 				) ) }
-			<Button
-				variant="primary"
-				onClick={ handleSave }
-				isBusy={ saving }
-				disabled={ saving || hasActivityRuleErrors }
-				aria-describedby={
-					hasActivityRuleErrors
-						? 'fair-events-tickets-save-blocked'
-						: undefined
-				}
-			>
-				{ __( 'Save tickets', 'fair-events' ) }
-			</Button>
-			{ hasActivityRuleErrors && (
-				<p
-					id="fair-events-tickets-save-blocked"
-					className="fair-events-tickets__error"
-				>
-					{ __(
-						'Fix the extension selection rules before saving.',
-						'fair-events'
-					) }
-				</p>
-			) }
 			<input
 				ref={ fileInputRef }
 				type="file"
@@ -1274,41 +1483,89 @@ export default function EventTickets( {
 				style={ { display: 'none' } }
 				onChange={ handleImportFile }
 			/>
-			<Card>
-				<Panel>
-					<PanelBody
-						title={ __( 'Sale Periods', 'fair-events' ) }
-						initialOpen={ false }
-					>
-						<VStack spacing={ 4 }>
-							{ salePeriods.length > 0 && (
-								<HStack spacing={ 4 } justify="flex-start">
-									<div>
-										<strong>
-											{ __(
-												'Sale start at:',
-												'fair-events'
-											) }
-										</strong>{ ' ' }
-										{ ( () => {
-											const start =
-												firstResolvedPeriod.effectiveStart;
-											if ( ! start ) {
-												return __( '—', 'fair-events' );
-											}
-											const days =
-												daysBeforeEvent( start );
-											const label =
-												formatSaleDateLabel( start );
-											if (
-												firstResolvedPeriod.isAutomaticStart
-											) {
+			{ /* Read-only while saving, so the response cannot replace edits
+			     made after the save started. */ }
+			<VStack
+				as="fieldset"
+				spacing={ 4 }
+				className="fair-events-tickets__form"
+				disabled={ saving }
+			>
+				<Card>
+					<Panel>
+						<PanelBody
+							title={
+								<span className="fair-events-tickets__periods-title">
+									<span>
+										{ __( 'Sale Periods', 'fair-events' ) }
+									</span>
+									{ salePeriodsSummary && (
+										<span className="fair-events-tickets__periods-summary">
+											{ salePeriodsSummary }
+										</span>
+									) }
+								</span>
+							}
+							opened={ !! salePeriodsOpen }
+							onToggle={ () =>
+								setSalePeriodsOpen( ( isOpen ) => ! isOpen )
+							}
+						>
+							<VStack spacing={ 4 }>
+								{ salePeriods.length > 0 && (
+									<HStack spacing={ 4 } justify="flex-start">
+										<div>
+											<strong>
+												{ __(
+													'Sale start at:',
+													'fair-events'
+												) }
+											</strong>{ ' ' }
+											{ ( () => {
+												const start =
+													firstResolvedPeriod.effectiveStart;
+												if ( ! start ) {
+													return __(
+														'—',
+														'fair-events'
+													);
+												}
+												const days =
+													daysBeforeEvent( start );
+												const label =
+													formatSaleDateLabel(
+														start
+													);
+												if (
+													firstResolvedPeriod.isAutomaticStart
+												) {
+													return days !== null
+														? sprintf(
+																/* translators: 1: formatted date, 2: number of days */
+																_n(
+																	'From %1$s (%2$d day before event, default)',
+																	'From %1$s (%2$d days before event, default)',
+																	days,
+																	'fair-events'
+																),
+																label,
+																days
+															)
+														: sprintf(
+																/* translators: %s: formatted date */
+																__(
+																	'From %s (default)',
+																	'fair-events'
+																),
+																label
+															);
+												}
 												return days !== null
 													? sprintf(
 															/* translators: 1: formatted date, 2: number of days */
 															_n(
-																'From %1$s (%2$d day before event, default)',
-																'From %1$s (%2$d days before event, default)',
+																'From %1$s (%2$d day before event)',
+																'From %1$s (%2$d days before event)',
 																days,
 																'fair-events'
 															),
@@ -1318,1431 +1575,643 @@ export default function EventTickets( {
 													: sprintf(
 															/* translators: %s: formatted date */
 															__(
-																'From %s (default)',
+																'From %s',
 																'fair-events'
 															),
 															label
 														);
-											}
-											return days !== null
-												? sprintf(
-														/* translators: 1: formatted date, 2: number of days */
-														_n(
-															'From %1$s (%2$d day before event)',
-															'From %1$s (%2$d days before event)',
-															days,
-															'fair-events'
-														),
-														label,
-														days
-													)
-												: sprintf(
-														/* translators: %s: formatted date */
-														__(
-															'From %s',
-															'fair-events'
-														),
-														label
+											} )() }
+										</div>
+										<div>
+											<strong>
+												{ __(
+													'Sale end at:',
+													'fair-events'
+												) }
+											</strong>{ ' ' }
+											{ ( () => {
+												const end =
+													lastResolvedPeriod.effectiveEnd;
+												if ( ! end )
+													return __(
+														'—',
+														'fair-events'
 													);
-										} )() }
-									</div>
-									<div>
-										<strong>
-											{ __(
-												'Sale end at:',
-												'fair-events'
-											) }
-										</strong>{ ' ' }
-										{ ( () => {
-											const end =
-												lastResolvedPeriod.effectiveEnd;
-											if ( ! end )
-												return __( '—', 'fair-events' );
-											const label = formatSaleDateLabel(
-												exclusiveEndToInclusiveDate(
-													end
-												)
-											);
-											return lastResolvedPeriod.isAutomaticEnd
-												? sprintf(
-														/* translators: %s: formatted date */
-														__(
-															'until %s (default)',
-															'fair-events'
-														),
-														label
-													)
-												: sprintf(
-														/* translators: %s: formatted date */
-														__(
-															'until %s',
-															'fair-events'
-														),
-														label
+												const label =
+													formatSaleDateLabel(
+														exclusiveEndToInclusiveDate(
+															end
+														)
 													);
-										} )() }
-									</div>
-								</HStack>
-							) }
-							{ missingScheduleWarning && (
-								<Notice
-									status="warning"
-									isDismissible={ false }
-								>
-									{ __(
-										'This event has no usable schedule to automatically end ticket sales — set an explicit sale end date.',
-										'fair-events'
-									) }
-								</Notice>
-							) }
-							{ showSalePeriodsCalendar && (
-								<SalePeriodsCalendar
-									salePeriods={ resolvedSalePeriods.map(
-										( period ) => ( {
-											...period,
-											sale_start: period.effectiveStart,
-											sale_end: period.effectiveEnd,
-										} )
-									) }
-									eventDay={ eventDay }
-									unavailableDates={ unavailableSaleDates }
-									embedded
-								/>
-							) }
-							{ effectiveMultiple ? (
-								<VStack spacing={ 3 }>
-									<div style={ { overflowX: 'auto' } }>
-										<table className="wp-list-table widefat striped">
-											<thead>
-												<tr>
-													<th />
-													<th>
-														{ __(
-															'Name',
-															'fair-events'
-														) }
-													</th>
-													<th>
-														{ __(
-															'From',
-															'fair-events'
-														) }
-													</th>
-													<th>
-														{ __(
-															'Until',
-															'fair-events'
-														) }
-													</th>
-													<th />
-												</tr>
-											</thead>
-											<tbody>
-												{ salePeriods.map(
-													( period, pIndex ) => {
-														const isFirst =
-															pIndex === 0;
-														const isLast =
-															pIndex ===
-															salePeriods.length -
-																1;
-														const fromValue =
-															! isFirst
-																? salePeriods[
-																		pIndex -
-																			1
-																	]
-																		?.sale_end ||
-																	''
-																: period.sale_start ||
-																	'';
-														const untilValue =
-															exclusiveEndToInclusiveDate(
-																period.sale_end
-															);
-														const untilPlaceholder =
-															isLast &&
-															! period.sale_end
-																? exclusiveEndToInclusiveDate(
-																		defaultSaleEnd()
-																	)
-																: undefined;
-														const fromPlaceholder =
-															isFirst &&
-															! period.sale_start
-																? resolvedSalePeriods[ 0 ]
-																		.effectiveStart ||
-																	undefined
-																: undefined;
+												return lastResolvedPeriod.isAutomaticEnd
+													? sprintf(
+															/* translators: %s: formatted date */
+															__(
+																'until %s (default)',
+																'fair-events'
+															),
+															label
+														)
+													: sprintf(
+															/* translators: %s: formatted date */
+															__(
+																'until %s',
+																'fair-events'
+															),
+															label
+														);
+											} )() }
+										</div>
+									</HStack>
+								) }
+								{ missingScheduleWarning && (
+									<Notice
+										status="warning"
+										isDismissible={ false }
+									>
+										{ __(
+											'This event has no usable schedule to automatically end ticket sales — set an explicit sale end date.',
+											'fair-events'
+										) }
+									</Notice>
+								) }
+								{ showSalePeriodsCalendar && (
+									<SalePeriodsCalendar
+										salePeriods={ resolvedSalePeriods.map(
+											( period ) => ( {
+												...period,
+												sale_start:
+													period.effectiveStart,
+												sale_end: period.effectiveEnd,
+											} )
+										) }
+										eventDay={ eventDay }
+										unavailableDates={
+											unavailableSaleDates
+										}
+										embedded
+									/>
+								) }
+								{ effectiveMultiple ? (
+									<VStack spacing={ 3 }>
+										<div style={ { overflowX: 'auto' } }>
+											<table className="wp-list-table widefat striped">
+												<thead>
+													<tr>
+														<th />
+														<th>
+															{ __(
+																'Name',
+																'fair-events'
+															) }
+														</th>
+														<th>
+															{ __(
+																'From',
+																'fair-events'
+															) }
+														</th>
+														<th>
+															{ __(
+																'Until',
+																'fair-events'
+															) }
+														</th>
+														<th />
+													</tr>
+												</thead>
+												<tbody>
+													{ salePeriods.map(
+														( period, pIndex ) => {
+															const isFirst =
+																pIndex === 0;
+															const isLast =
+																pIndex ===
+																salePeriods.length -
+																	1;
+															const fromValue =
+																! isFirst
+																	? salePeriods[
+																			pIndex -
+																				1
+																		]
+																			?.sale_end ||
+																		''
+																	: period.sale_start ||
+																		'';
+															const untilValue =
+																exclusiveEndToInclusiveDate(
+																	period.sale_end
+																);
+															const untilPlaceholder =
+																isLast &&
+																! period.sale_end
+																	? exclusiveEndToInclusiveDate(
+																			defaultSaleEnd()
+																		)
+																	: undefined;
+															const fromPlaceholder =
+																isFirst &&
+																! period.sale_start
+																	? resolvedSalePeriods[ 0 ]
+																			.effectiveStart ||
+																		undefined
+																	: undefined;
 
-														return (
-															<tr
-																key={
-																	period.id ||
-																	`new-${ pIndex }`
-																}
-															>
-																<td>
-																	<span
-																		style={ {
-																			display:
-																				'inline-block',
-																			width: '12px',
-																			height: '12px',
-																			background:
-																				salePeriodColor(
-																					pIndex
-																				),
-																			borderRadius:
-																				'2px',
-																		} }
-																	/>
-																</td>
-																<td>
-																	<TextControl
-																		placeholder={ __(
-																			'Period name',
-																			'fair-events'
-																		) }
-																		value={
-																			period.name ||
-																			''
-																		}
-																		onChange={ (
-																			v
-																		) =>
-																			updateSalePeriod(
-																				pIndex,
-																				'name',
+															return (
+																<tr
+																	key={
+																		period.id ||
+																		`new-${ pIndex }`
+																	}
+																>
+																	<td>
+																		<span
+																			style={ {
+																				display:
+																					'inline-block',
+																				width: '12px',
+																				height: '12px',
+																				background:
+																					salePeriodColor(
+																						pIndex
+																					),
+																				borderRadius:
+																					'2px',
+																			} }
+																		/>
+																	</td>
+																	<td>
+																		<TextControl
+																			placeholder={ __(
+																				'Period name',
+																				'fair-events'
+																			) }
+																			value={
+																				period.name ||
+																				''
+																			}
+																			onChange={ (
 																				v
-																			)
-																		}
-																		__nextHasNoMarginBottom
-																	/>
-																</td>
-																<td>
-																	<TextControl
-																		type="date"
-																		value={
-																			fromValue ||
-																			''
-																		}
-																		placeholder={
-																			fromPlaceholder
-																		}
-																		onChange={ (
-																			v
-																		) =>
-																			updateSalePeriod(
-																				pIndex,
-																				'sale_start',
-																				v
-																			)
-																		}
-																		__nextHasNoMarginBottom
-																	/>
-																</td>
-																<td>
-																	<TextControl
-																		type="date"
-																		value={
-																			untilValue
-																		}
-																		placeholder={
-																			untilPlaceholder
-																		}
-																		onChange={ (
-																			v
-																		) =>
-																			updateSalePeriod(
-																				pIndex,
-																				'sale_end',
-																				inclusiveEndToExclusiveDate(
+																			) =>
+																				updateSalePeriod(
+																					pIndex,
+																					'name',
 																					v
 																				)
-																			)
-																		}
-																		__nextHasNoMarginBottom
-																	/>
-																	{ isLast &&
-																		period.sale_end && (
-																			<Button
-																				variant="link"
-																				size="small"
-																				onClick={ () =>
-																					updateSalePeriod(
-																						pIndex,
-																						'sale_end',
-																						''
+																			}
+																			__nextHasNoMarginBottom
+																		/>
+																	</td>
+																	<td>
+																		<TextControl
+																			type="date"
+																			value={
+																				fromValue ||
+																				''
+																			}
+																			placeholder={
+																				fromPlaceholder
+																			}
+																			onChange={ (
+																				v
+																			) =>
+																				updateSalePeriod(
+																					pIndex,
+																					'sale_start',
+																					v
+																				)
+																			}
+																			__nextHasNoMarginBottom
+																		/>
+																	</td>
+																	<td>
+																		<TextControl
+																			type="date"
+																			value={
+																				untilValue
+																			}
+																			placeholder={
+																				untilPlaceholder
+																			}
+																			onChange={ (
+																				v
+																			) =>
+																				updateSalePeriod(
+																					pIndex,
+																					'sale_end',
+																					inclusiveEndToExclusiveDate(
+																						v
 																					)
-																				}
-																			>
-																				{ __(
-																					'Reset to automatic',
-																					'fair-events'
-																				) }
-																			</Button>
-																		) }
-																</td>
-																<td>
-																	<Button
-																		variant="tertiary"
-																		isDestructive
-																		size="small"
-																		onClick={ () =>
-																			removeSalePeriod(
-																				pIndex
-																			)
-																		}
-																	>
-																		{ __(
-																			'Remove',
-																			'fair-events'
-																		) }
-																	</Button>
-																</td>
-															</tr>
-														);
-													}
-												) }
-											</tbody>
-										</table>
-									</div>
-									<HStack justify="flex-start">
-										<Button
-											variant="secondary"
-											size="small"
-											onClick={ addSalePeriod }
-										>
-											{ __(
-												'+ Add Period',
-												'fair-events'
-											) }
-										</Button>
-									</HStack>
-								</VStack>
-							) : (
-								salePeriods.length > 0 && (
-									<HStack
-										alignment="flex-end"
-										spacing={ 3 }
-										justify="flex-start"
-									>
-										<TextControl
-											label={ __(
-												'From',
-												'fair-events'
-											) }
-											type="date"
-											value={
-												salePeriods[ 0 ].sale_start ||
-												''
-											}
-											placeholder={
-												salePeriods[ 0 ].sale_start
-													? undefined
-													: firstResolvedPeriod.effectiveStart ||
-														undefined
-											}
-											help={
-												! salePeriods[ 0 ].sale_start &&
-												firstResolvedPeriod.effectiveStart
-													? __(
-															'Starts automatically on the day this event was created.',
-															'fair-events'
-														)
-													: undefined
-											}
-											onChange={ ( v ) =>
-												updateSalePeriod(
-													0,
-													'sale_start',
-													v
-												)
-											}
-											__nextHasNoMarginBottom
-										/>
-										<TextControl
-											label={ __(
-												'Until',
-												'fair-events'
-											) }
-											type="date"
-											value={ exclusiveEndToInclusiveDate(
-												salePeriods[ 0 ].sale_end
-											) }
-											placeholder={
-												salePeriods[ 0 ].sale_end
-													? undefined
-													: exclusiveEndToInclusiveDate(
-															defaultSaleEnd()
-														)
-											}
-											help={
-												! salePeriods[ 0 ].sale_end &&
-												defaultSaleEnd()
-													? __(
-															'Includes the complete day of the last occurrence.',
-															'fair-events'
-														)
-													: undefined
-											}
-											onChange={ ( v ) =>
-												updateSalePeriod(
-													0,
-													'sale_end',
-													inclusiveEndToExclusiveDate(
-														v
-													)
-												)
-											}
-											__nextHasNoMarginBottom
-										/>
-										{ salePeriods[ 0 ].sale_end && (
+																				)
+																			}
+																			__nextHasNoMarginBottom
+																		/>
+																		{ isLast &&
+																			period.sale_end && (
+																				<Button
+																					variant="link"
+																					size="small"
+																					onClick={ () =>
+																						updateSalePeriod(
+																							pIndex,
+																							'sale_end',
+																							''
+																						)
+																					}
+																				>
+																					{ __(
+																						'Reset to automatic',
+																						'fair-events'
+																					) }
+																				</Button>
+																			) }
+																	</td>
+																	<td>
+																		<Button
+																			variant="tertiary"
+																			isDestructive
+																			size="small"
+																			onClick={ () =>
+																				removeSalePeriod(
+																					pIndex
+																				)
+																			}
+																		>
+																			{ __(
+																				'Remove',
+																				'fair-events'
+																			) }
+																		</Button>
+																	</td>
+																</tr>
+															);
+														}
+													) }
+												</tbody>
+											</table>
+										</div>
+										<HStack justify="flex-start">
 											<Button
-												variant="link"
+												variant="secondary"
 												size="small"
-												onClick={ () =>
-													updateSalePeriod(
-														0,
-														'sale_end',
-														''
-													)
-												}
+												onClick={ addSalePeriod }
 											>
 												{ __(
-													'Reset to automatic',
+													'+ Add Period',
 													'fair-events'
 												) }
 											</Button>
-										) }
-									</HStack>
-								)
-							) }
-						</VStack>
-					</PanelBody>
-				</Panel>
-			</Card>
-
-			<Card>
-				<CardHeader>
-					<strong>{ __( 'Prices', 'fair-events' ) }</strong>
-					<DropdownMenu
-						icon={ moreVertical }
-						label={ __( 'More actions', 'fair-events' ) }
-					>
-						{ ( { onClose } ) => (
-							<MenuGroup>
-								<MenuItem
-									onClick={ () => {
-										handleExport();
-										onClose();
-									} }
-									disabled={ importing || saving }
-								>
-									{ __(
-										'Export ticket settings',
-										'fair-events'
-									) }
-								</MenuItem>
-								<MenuItem
-									onClick={ () => {
-										fileInputRef.current?.click();
-										onClose();
-									} }
-									disabled={ importing || saving }
-								>
-									{ __(
-										'Import ticket settings',
-										'fair-events'
-									) }
-								</MenuItem>
-							</MenuGroup>
-						) }
-					</DropdownMenu>
-				</CardHeader>
-				<CardBody>
-					<VStack spacing={ 4 }>
-						<TextControl
-							label={ __( 'Total capacity', 'fair-events' ) }
-							type="number"
-							min="0"
-							value={ capacity }
-							onChange={ setCapacity }
-							help={ __(
-								'Leave empty for unlimited capacity.',
-								'fair-events'
-							) }
-						/>
-						<VStack spacing={ 4 }>
-							<div className="fair-events-tickets__prices-scroll">
-								<table className="wp-list-table widefat fair-events-tickets__prices-table">
-									<thead>
-										<tr>
-											<th>
-												{ __(
-													'Ticket Type',
+										</HStack>
+									</VStack>
+								) : (
+									salePeriods.length > 0 && (
+										<HStack
+											alignment="flex-end"
+											spacing={ 3 }
+											justify="flex-start"
+										>
+											<TextControl
+												label={ __(
+													'From',
 													'fair-events'
 												) }
-											</th>
-											{ settings.show_ticket_type_capacity && (
+												type="date"
+												value={
+													salePeriods[ 0 ]
+														.sale_start || ''
+												}
+												placeholder={
+													salePeriods[ 0 ].sale_start
+														? undefined
+														: firstResolvedPeriod.effectiveStart ||
+															undefined
+												}
+												help={
+													! salePeriods[ 0 ]
+														.sale_start &&
+													firstResolvedPeriod.effectiveStart
+														? __(
+																'Starts automatically on the day this event was created.',
+																'fair-events'
+															)
+														: undefined
+												}
+												onChange={ ( v ) =>
+													updateSalePeriod(
+														0,
+														'sale_start',
+														v
+													)
+												}
+												__nextHasNoMarginBottom
+											/>
+											<TextControl
+												label={ __(
+													'Until',
+													'fair-events'
+												) }
+												type="date"
+												value={ exclusiveEndToInclusiveDate(
+													salePeriods[ 0 ].sale_end
+												) }
+												placeholder={
+													salePeriods[ 0 ].sale_end
+														? undefined
+														: exclusiveEndToInclusiveDate(
+																defaultSaleEnd()
+															)
+												}
+												help={
+													! salePeriods[ 0 ]
+														.sale_end &&
+													defaultSaleEnd()
+														? __(
+																'Includes the complete day of the last occurrence.',
+																'fair-events'
+															)
+														: undefined
+												}
+												onChange={ ( v ) =>
+													updateSalePeriod(
+														0,
+														'sale_end',
+														inclusiveEndToExclusiveDate(
+															v
+														)
+													)
+												}
+												__nextHasNoMarginBottom
+											/>
+											{ salePeriods[ 0 ].sale_end && (
+												<Button
+													variant="link"
+													size="small"
+													onClick={ () =>
+														updateSalePeriod(
+															0,
+															'sale_end',
+															''
+														)
+													}
+												>
+													{ __(
+														'Reset to automatic',
+														'fair-events'
+													) }
+												</Button>
+											) }
+										</HStack>
+									)
+								) }
+							</VStack>
+						</PanelBody>
+					</Panel>
+				</Card>
+
+				<Card>
+					<CardHeader className="fair-events-tickets__prices-header">
+						<strong>{ __( 'Prices', 'fair-events' ) }</strong>
+						<div className="fair-events-tickets__prices-actions">
+							<span
+								role="status"
+								className="fair-events-tickets__unsaved"
+							>
+								{ dirty &&
+									__( 'Unsaved changes', 'fair-events' ) }
+							</span>
+							<Button
+								variant="primary"
+								onClick={ handleSave }
+								isBusy={ saving }
+								disabled={ saving || hasActivityRuleErrors }
+								aria-describedby={
+									hasActivityRuleErrors
+										? 'fair-events-tickets-save-blocked'
+										: undefined
+								}
+							>
+								{ __( 'Save changes', 'fair-events' ) }
+							</Button>
+							<DropdownMenu
+								icon={ moreVertical }
+								label={ __( 'More actions', 'fair-events' ) }
+							>
+								{ ( { onClose } ) => (
+									<MenuGroup>
+										<MenuItem
+											onClick={ () => {
+												handleExport();
+												onClose();
+											} }
+											disabled={ importing || saving }
+										>
+											{ __(
+												'Export ticket settings',
+												'fair-events'
+											) }
+										</MenuItem>
+										<MenuItem
+											onClick={ () => {
+												fileInputRef.current?.click();
+												onClose();
+											} }
+											disabled={ importing || saving }
+										>
+											{ __(
+												'Import ticket settings',
+												'fair-events'
+											) }
+										</MenuItem>
+									</MenuGroup>
+								) }
+							</DropdownMenu>
+						</div>
+					</CardHeader>
+					<CardBody>
+						<VStack spacing={ 4 }>
+							{ hasActivityRuleErrors && (
+								<p
+									id="fair-events-tickets-save-blocked"
+									className="fair-events-tickets__error"
+								>
+									{ __(
+										'Fix the extension selection rules before saving.',
+										'fair-events'
+									) }
+								</p>
+							) }
+							<TextControl
+								label={ __( 'Total capacity', 'fair-events' ) }
+								type="number"
+								min="0"
+								value={ capacity }
+								onChange={ setCapacity }
+								help={ __(
+									'Leave empty for unlimited capacity.',
+									'fair-events'
+								) }
+							/>
+							<VStack spacing={ 4 }>
+								<div className="fair-events-tickets__prices-scroll">
+									<table className="wp-list-table widefat fair-events-tickets__prices-table">
+										<thead>
+											<tr>
 												<th>
 													{ __(
-														'Capacity',
+														'Ticket Type',
 														'fair-events'
 													) }
 												</th>
-											) }
-											{ hasGroups && (
-												<th>
-													{ __(
-														'Groups',
-														'fair-events'
-													) }
-												</th>
-											) }
-											{ isSeries && (
-												<th>
-													{ __(
-														'Scope',
-														'fair-events'
-													) }
-												</th>
-											) }
-											{ salePeriods.map(
-												( period, pIndex ) => {
-													const key =
-														period.id ||
-														`new-${ pIndex }`;
-													if ( ! effectiveMultiple ) {
+												{ settings.show_ticket_type_capacity && (
+													<th>
+														{ __(
+															'Capacity',
+															'fair-events'
+														) }
+													</th>
+												) }
+												{ isSeries && (
+													<th>
+														{ __(
+															'Scope',
+															'fair-events'
+														) }
+													</th>
+												) }
+												{ salePeriods.map(
+													( period, pIndex ) => {
+														const key =
+															period.id ||
+															`new-${ pIndex }`;
+														if (
+															! effectiveMultiple
+														) {
+															return (
+																<th key={ key }>
+																	{ __(
+																		'Price',
+																		'fair-events'
+																	) }
+																</th>
+															);
+														}
+														// Later periods start where the
+														// preceding one ends, so editing a
+														// shared boundary updates both.
+														const firstDay =
+															pIndex === 0
+																? resolvedSalePeriods[
+																		pIndex
+																	]
+																		.effectiveStart
+																: resolvedSalePeriods[
+																		pIndex -
+																			1
+																	]
+																		.effectiveEnd;
+														const lastDay =
+															exclusiveEndToInclusiveDate(
+																resolvedSalePeriods[
+																	pIndex
+																].effectiveEnd
+															);
+
 														return (
 															<th key={ key }>
-																{ __(
-																	'Price',
-																	'fair-events'
-																) }
+																<span className="fair-events-tickets__period-name">
+																	{ period.name ||
+																		__(
+																			'(unnamed)',
+																			'fair-events'
+																		) }
+																</span>
+																<span className="fair-events-tickets__period-dates">
+																	{ formatSalePeriodRange(
+																		firstDay,
+																		lastDay
+																	) }
+																</span>
+																<span className="fair-events-tickets__period-price-label">
+																	{ __(
+																		'Price',
+																		'fair-events'
+																	) }
+																</span>
 															</th>
 														);
 													}
-													// Later periods start where the
-													// preceding one ends, so editing a
-													// shared boundary updates both.
-													const firstDay =
-														pIndex === 0
-															? resolvedSalePeriods[
-																	pIndex
-																].effectiveStart
-															: resolvedSalePeriods[
-																	pIndex - 1
-																].effectiveEnd;
-													const lastDay =
-														exclusiveEndToInclusiveDate(
-															resolvedSalePeriods[
-																pIndex
-															].effectiveEnd
-														);
-
-													return (
-														<th key={ key }>
-															<span className="fair-events-tickets__period-name">
-																{ period.name ||
-																	__(
-																		'(unnamed)',
-																		'fair-events'
-																	) }
-															</span>
-															<span className="fair-events-tickets__period-dates">
-																{ formatSalePeriodRange(
-																	firstDay,
-																	lastDay
-																) }
-															</span>
-														</th>
-													);
-												}
-											) }
-											<th />
-										</tr>
-									</thead>
-									{ ticketTypes.map( ( type, tIndex ) => {
-										const typeKey = ticketTypeKey( type );
-										const ruleError =
-											activityRuleErrors[ tIndex ];
-										const settingsOpen =
-											!! openTicketSettings[ typeKey ];
-										const extensionsLocked =
-											type.recurrence_scope ===
-											'multiple_instances';
-										const ruleErrorId = `fair-events-ticket-${ typeKey }-rule-error`;
-										// One tbody per ticket keeps its main and
-										// settings rows together when reordered.
-										return (
-											<tbody
-												key={ typeKey }
-												className="fair-events-tickets__ticket-group"
-											>
-												<tr>
-													<td className="fair-events-tickets__name-cell">
-														<TextControl
-															placeholder={ __(
-																'Type name',
-																'fair-events'
-															) }
-															value={
-																type.name || ''
-															}
-															onChange={ ( v ) =>
-																updateTicketType(
-																	tIndex,
-																	'name',
-																	v
-																)
-															}
-														/>
-														{ type.disabled && (
-															<span
-																style={ {
-																	color: '#757575',
-																	fontSize:
-																		'0.85em',
-																} }
-															>
-																{ __(
-																	'Disabled — no longer on sale',
-																	'fair-events'
-																) }
-															</span>
-														) }
-													</td>
-													{ settings.show_ticket_type_capacity && (
-														<td>
+												) }
+												<th />
+											</tr>
+										</thead>
+										{ ticketTypes.map( ( type, tIndex ) => {
+											const typeKey =
+												ticketTypeKey( type );
+											const ruleError =
+												activityRuleErrors[ tIndex ];
+											const settingsOpen =
+												!! openTicketSettings[
+													typeKey
+												];
+											const extensionsLocked =
+												type.recurrence_scope ===
+												'multiple_instances';
+											// Limits show only while extensions are
+											// on; switching off keeps their values
+											// in the draft and the save.
+											const extensionsOn =
+												type.activities_enabled !==
+													false && ! extensionsLocked;
+											const ruleErrorId = `fair-events-ticket-${ typeKey }-rule-error`;
+											// One tbody per ticket keeps its main and
+											// settings rows together when reordered.
+											return (
+												<tbody
+													key={ typeKey }
+													className="fair-events-tickets__ticket-group"
+												>
+													<tr>
+														<td className="fair-events-tickets__name-cell">
 															<TextControl
-																type="number"
-																min="0"
 																placeholder={ __(
-																	'Unlimited',
+																	'Type name',
 																	'fair-events'
 																) }
 																value={
-																	type.capacity !==
-																		null &&
-																	type.capacity !==
-																		undefined
-																		? String(
-																				type.capacity
-																			)
-																		: ''
+																	type.name ||
+																	''
 																}
 																onChange={ (
 																	v
 																) =>
 																	updateTicketType(
 																		tIndex,
-																		'capacity',
-																		v !== ''
-																			? Number.parseInt(
-																					v,
-																					10
-																				)
-																			: null
-																	)
-																}
-															/>
-														</td>
-													) }
-													{ hasGroups && (
-														<td>
-															<FormTokenField
-																value={ (
-																	type.group_ids ||
-																	[]
-																).map(
-																	( id ) =>
-																		groupNameById[
-																			id
-																		] ||
-																		`#${ id }`
-																) }
-																suggestions={
-																	groupSuggestions
-																}
-																onChange={ (
-																	tokens
-																) => {
-																	const ids =
-																		tokens
-																			.map(
-																				(
-																					name
-																				) =>
-																					groupIdByName[
-																						name
-																					]
-																			)
-																			.filter(
-																				Boolean
-																			);
-																	updateTicketType(
-																		tIndex,
-																		'group_ids',
-																		ids
-																	);
-																} }
-																__experimentalExpandOnFocus
-																__experimentalAutoSelectFirstMatch
-																placeholder={ __(
-																	'All participants',
-																	'fair-events'
-																) }
-															/>
-														</td>
-													) }
-													{ isSeries && (
-														<td>
-															{ type.has_sales ? (
-																<span>
-																	{ type.recurrence_scope ===
-																	'whole_series'
-																		? __(
-																				'Whole series',
-																				'fair-events'
-																			)
-																		: type.recurrence_scope ===
-																			  'multiple_instances'
-																			? __(
-																					'Multiple instances',
-																					'fair-events'
-																				)
-																			: __(
-																					'This instance',
-																					'fair-events'
-																				) }
-																</span>
-															) : (
-																<>
-																	<SelectControl
-																		value={
-																			type.recurrence_scope ||
-																			'single_instance'
-																		}
-																		options={ [
-																			{
-																				value: 'single_instance',
-																				label: __(
-																					'This instance',
-																					'fair-events'
-																				),
-																			},
-																			{
-																				value: 'whole_series',
-																				label: __(
-																					'Whole series',
-																					'fair-events'
-																				),
-																			},
-																			{
-																				value: 'multiple_instances',
-																				label: __(
-																					'Multiple instances',
-																					'fair-events'
-																				),
-																			},
-																		] }
-																		onChange={ (
-																			v
-																		) =>
-																			updateTicketType(
-																				tIndex,
-																				'recurrence_scope',
-																				v
-																			)
-																		}
-																		__nextHasNoMarginBottom
-																	/>
-																	{ type.recurrence_scope ===
-																		'multiple_instances' && (
-																		<TextControl
-																			type="number"
-																			min="0"
-																			placeholder="0"
-																			label={ __(
-																				'Minimum instances',
-																				'fair-events'
-																			) }
-																			value={ String(
-																				type.minimum_instances ||
-																					0
-																			) }
-																			onChange={ (
-																				v
-																			) =>
-																				updateTicketType(
-																					tIndex,
-																					'minimum_instances',
-																					v !==
-																						''
-																						? Math.max(
-																								0,
-																								Number.parseInt(
-																									v,
-																									10
-																								) ||
-																									0
-																							)
-																						: 0
-																				)
-																			}
-																			__next40pxDefaultSize
-																			__nextHasNoMarginBottom
-																		/>
-																	) }
-																</>
-															) }
-														</td>
-													) }
-													{ salePeriods.map(
-														( period, pIndex ) => {
-															const cell =
-																getPrice(
-																	type,
-																	period
-																);
-															return (
-																<td
-																	key={
-																		period.id ||
-																		`new-${ pIndex }`
-																	}
-																	className="fair-events-tickets__price-cell"
-																>
-																	<VStack
-																		spacing={
-																			1
-																		}
-																	>
-																		{ effectiveMultiple && (
-																			<CheckboxControl
-																				__nextHasNoMarginBottom
-																				label={ __(
-																					'Available',
-																					'fair-events'
-																				) }
-																				checked={
-																					cell.enabled !==
-																					false
-																				}
-																				onChange={ (
-																					v
-																				) =>
-																					updatePrice(
-																						type,
-																						period,
-																						'enabled',
-																						v
-																					)
-																				}
-																			/>
-																		) }
-																		{ ( ! effectiveMultiple ||
-																			cell.enabled !==
-																				false ) && (
-																			<TextControl
-																				className="fair-events-tickets__price-input"
-																				label={ __(
-																					'Price',
-																					'fair-events'
-																				) }
-																				hideLabelFromVision={
-																					! effectiveMultiple
-																				}
-																				type="number"
-																				step="0.01"
-																				min="0"
-																				value={
-																					cell.price
-																				}
-																				onChange={ (
-																					v
-																				) =>
-																					updatePrice(
-																						type,
-																						period,
-																						'price',
-																						v
-																					)
-																				}
-																				__nextHasNoMarginBottom
-																			/>
-																		) }
-																	</VStack>
-																</td>
-															);
-														}
-													) }
-													<td>
-														<HStack
-															justify="flex-end"
-															wrap
-														>
-															{ tIndex > 0 && (
-																<Button
-																	variant="tertiary"
-																	size="small"
-																	onClick={ () =>
-																		setTicketTypes(
-																			moveToTop(
-																				ticketTypes,
-																				tIndex
-																			)
-																		)
-																	}
-																>
-																	{ __(
-																		'Move to top',
-																		'fair-events'
-																	) }
-																</Button>
-															) }
-															{ type.has_sales ? (
-																<ToggleControl
-																	label={
-																		type.disabled
-																			? __(
-																					'Disabled',
-																					'fair-events'
-																				)
-																			: __(
-																					'Enabled',
-																					'fair-events'
-																				)
-																	}
-																	checked={
-																		! type.disabled
-																	}
-																	onChange={ (
+																		'name',
 																		v
-																	) =>
-																		updateTicketType(
-																			tIndex,
-																			'disabled',
-																			! v
-																		)
-																	}
-																/>
-															) : (
-																<Button
-																	variant="tertiary"
-																	isDestructive
-																	size="small"
-																	onClick={ () =>
-																		removeTicketType(
-																			tIndex
-																		)
-																	}
+																	)
+																}
+															/>
+															{ type.disabled && (
+																<span
+																	style={ {
+																		color: '#757575',
+																		fontSize:
+																			'0.85em',
+																	} }
 																>
 																	{ __(
-																		'Remove',
+																		'Disabled — no longer on sale',
 																		'fair-events'
 																	) }
-																</Button>
+																</span>
 															) }
-														</HStack>
-													</td>
-												</tr>
-												<tr className="fair-events-tickets__settings-row">
-													<td
-														colSpan={
-															priceTableColumnCount
-														}
-													>
-														<PanelBody
-															title={
-																// Every row's toggle reads the same; the
-																// hidden label names the ticket for
-																// screen-reader button lists.
-																<>
-																	<span aria-hidden="true">
-																		{ __(
-																			'Ticket settings',
-																			'fair-events'
-																		) }
-																	</span>
-																	<VisuallyHidden>
-																		{ sprintf(
-																			/* translators: %s: ticket type name */
-																			__(
-																				'Ticket settings: %s',
-																				'fair-events'
-																			),
-																			type.name ||
-																				__(
-																					'(unnamed)',
-																					'fair-events'
-																				)
-																		) }
-																	</VisuallyHidden>
-																</>
-															}
-															opened={
-																settingsOpen
-															}
-															onToggle={ () =>
-																setTicketSettingsOpen(
-																	type,
-																	! settingsOpen
-																)
-															}
-														>
-															<div className="fair-events-tickets__settings">
-																<VStack
-																	spacing={
-																		2
-																	}
-																	className="fair-events-tickets__settings-extensions"
-																>
-																	<CheckboxControl
-																		label={ __(
-																			'Enable extensions',
-																			'fair-events'
-																		) }
-																		checked={
-																			type.activities_enabled !==
-																				false &&
-																			! extensionsLocked
-																		}
-																		disabled={
-																			extensionsLocked
-																		}
-																		onChange={ (
-																			value
-																		) =>
-																			updateTicketType(
-																				tIndex,
-																				'activities_enabled',
-																				value
-																			)
-																		}
-																		__nextHasNoMarginBottom
-																	/>
-																	<HStack
-																		alignment="top"
-																		spacing={
-																			2
-																		}
-																		wrap
-																	>
-																		<TextControl
-																			id={ ticketSettingsFieldId(
-																				type,
-																				'minimum_activities'
-																			) }
-																			label={ __(
-																				'Minimum selections',
-																				'fair-events'
-																			) }
-																			type="number"
-																			min="0"
-																			step="1"
-																			value={ String(
-																				type.minimum_activities ??
-																					0
-																			) }
-																			disabled={
-																				type.activities_enabled ===
-																					false ||
-																				extensionsLocked
-																			}
-																			onChange={ (
-																				value
-																			) =>
-																				updateTicketType(
-																					tIndex,
-																					'minimum_activities',
-																					value
-																				)
-																			}
-																		/>
-																		<TextControl
-																			id={ ticketSettingsFieldId(
-																				type,
-																				'maximum_activities'
-																			) }
-																			label={ __(
-																				'Maximum selections',
-																				'fair-events'
-																			) }
-																			type="number"
-																			min="0"
-																			step="1"
-																			placeholder={ __(
-																				'Unlimited',
-																				'fair-events'
-																			) }
-																			value={
-																				type.maximum_activities ??
-																				''
-																			}
-																			disabled={
-																				type.activities_enabled ===
-																					false ||
-																				extensionsLocked
-																			}
-																			onChange={ (
-																				value
-																			) =>
-																				updateTicketType(
-																					tIndex,
-																					'maximum_activities',
-																					value ===
-																						''
-																						? null
-																						: value
-																				)
-																			}
-																		/>
-																	</HStack>
-																	{ ruleError && (
-																		<p className="fair-events-tickets__error">
-																			{
-																				ruleError.message
-																			}
-																		</p>
-																	) }
-																</VStack>
-																{ settings.show_ticket_type_end_date && (
-																	<TextControl
-																		className="fair-events-tickets__settings-deadline"
-																		label={ __(
-																			'Stop selling on',
-																			'fair-events'
-																		) }
-																		help={ __(
-																			'Leave empty to sell this ticket until its sale periods end.',
-																			'fair-events'
-																		) }
-																		type="datetime-local"
-																		value={
-																			type.disable_at
-																				? type.disable_at.replace(
-																						' ',
-																						'T'
-																					)
-																				: ''
-																		}
-																		onChange={ (
-																			v
-																		) =>
-																			updateTicketType(
-																				tIndex,
-																				'disable_at',
-																				v
-																					? v.replace(
-																							'T',
-																							' '
-																						)
-																					: null
-																			)
-																		}
-																	/>
+															{ ! settingsOpen &&
+																renderGroupSummary(
+																	type
 																) }
-															</div>
-														</PanelBody>
-														{ ruleError &&
-															! settingsOpen && (
-																<div className="fair-events-tickets__settings-alert">
-																	<p
-																		id={
-																			ruleErrorId
-																		}
-																		className="fair-events-tickets__error"
-																	>
-																		{
-																			ruleError.message
-																		}
-																	</p>
-																	<Button
-																		variant="link"
-																		aria-describedby={
-																			ruleErrorId
-																		}
-																		onClick={ () =>
-																			reviewTicketSettings(
-																				type,
-																				ruleError.field
-																			)
-																		}
-																	>
-																		{ __(
-																			'Review settings',
-																			'fair-events'
-																		) }
-																	</Button>
-																</div>
-															) }
-													</td>
-												</tr>
-											</tbody>
-										);
-									} ) }
-									<tfoot>
-										<tr>
-											<td
-												colSpan={
-													priceTableColumnCount
-												}
-											>
-												<VStack
-													spacing={ 2 }
-													alignment="flex-start"
-												>
-													{ ticketTypes.length ===
-														0 && (
-														<p
-															style={ {
-																margin: 0,
-															} }
-														>
-															{ __(
-																'No ticket types yet. Add one to start selling tickets for this event.',
-																'fair-events'
-															) }
-														</p>
-													) }
-													<Button
-														variant="secondary"
-														size="small"
-														onClick={
-															openAddTicketModal
-														}
-													>
-														{ __(
-															'+ Add Ticket Type',
-															'fair-events'
-														) }
-													</Button>
-												</VStack>
-											</td>
-										</tr>
-									</tfoot>
-								</table>
-							</div>
-						</VStack>
-					</VStack>
-				</CardBody>
-			</Card>
-			<Card>
-				<Panel>
-					<PanelBody
-						title={ __( 'Add-ons', 'fair-events' ) }
-						initialOpen={ false }
-					>
-						<VStack spacing={ 3 }>
-							<TextControl
-								label={ __(
-									'Minimum number of add-ons',
-									'fair-events'
-								) }
-								help={ __(
-									'Participants must select at least this many add-ons to sign up. Set to 0 to disable.',
-									'fair-events'
-								) }
-								type="number"
-								min="0"
-								value={ String(
-									settings.minimum_activities ?? 0
-								) }
-								onChange={ ( value ) =>
-									setSettings( ( prev ) => ( {
-										...prev,
-										minimum_activities:
-											value === ''
-												? 0
-												: Math.max(
-														0,
-														Number.parseInt(
-															value,
-															10
-														) || 0
-													),
-									} ) )
-								}
-								__nextHasNoMarginBottom
-							/>
-							<p>
-								{ __(
-									'Add selectable add-ons (checkboxes) shown to participants at signup. Each add-on has its own price added on top of the base price.',
-									'fair-events'
-								) }
-							</p>
-							{ options.length > 0 && (
-								<div style={ { overflowX: 'auto' } }>
-									<table className="wp-list-table widefat striped">
-										<thead>
-											<tr>
-												<th>
-													{ __(
-														'Name',
-														'fair-events'
-													) }
-												</th>
-												<th>
-													{ sprintf(
-														/* translators: %s: currency code */
-														__(
-															'Price (%s)',
-															'fair-events'
-														),
-														siteCurrency
-													) }
-												</th>
-												<th>
-													{ __(
-														'Capacity',
-														'fair-events'
-													) }
-												</th>
-												<th />
-											</tr>
-										</thead>
-										<tbody>
-											{ options.map(
-												( option, index ) => {
-													return (
-														<tr
-															key={
-																option.client_key
-															}
-														>
-															<td>
-																<VStack
-																	spacing={
-																		2
-																	}
-																>
-																	<TextControl
-																		label={ __(
-																			'Name',
-																			'fair-events'
-																		) }
-																		hideLabelFromVision
-																		placeholder={ __(
-																			'Add-on name',
-																			'fair-events'
-																		) }
-																		value={
-																			option.name ||
-																			''
-																		}
-																		onChange={ (
-																			v
-																		) => {
-																			const updated =
-																				[
-																					...options,
-																				];
-																			updated[
-																				index
-																			] =
-																				{
-																					...updated[
-																						index
-																					],
-																					name: v,
-																				};
-																			setOptions(
-																				updated
-																			);
-																		} }
-																		__nextHasNoMarginBottom
-																	/>
-																	<TextControl
-																		label={ __(
-																			'Short name',
-																			'fair-events'
-																		) }
-																		hideLabelFromVision
-																		placeholder={ __(
-																			'Short name',
-																			'fair-events'
-																		) }
-																		value={
-																			option.short_name ||
-																			''
-																		}
-																		onChange={ (
-																			v
-																		) => {
-																			const updated =
-																				[
-																					...options,
-																				];
-																			updated[
-																				index
-																			] =
-																				{
-																					...updated[
-																						index
-																					],
-																					short_name:
-																						v,
-																				};
-																			setOptions(
-																				updated
-																			);
-																		} }
-																		__nextHasNoMarginBottom
-																	/>
-																</VStack>
-															</td>
-															<td>
-																{ settings.activity_period_pricing ? (
-																	renderOptionPeriodPrices(
-																		option,
-																		index
-																	)
-																) : (
-																	<TextControl
-																		type="number"
-																		step="0.01"
-																		min="0"
-																		value={
-																			option.price !==
-																			undefined
-																				? String(
-																						option.price
-																					)
-																				: '0'
-																		}
-																		onChange={ (
-																			v
-																		) => {
-																			const updated =
-																				[
-																					...options,
-																				];
-																			updated[
-																				index
-																			] =
-																				{
-																					...updated[
-																						index
-																					],
-																					price:
-																						v !==
-																						''
-																							? Number.parseFloat(
-																									v
-																								)
-																							: 0,
-																				};
-																			setOptions(
-																				updated
-																			);
-																		} }
-																		__nextHasNoMarginBottom
-																	/>
-																) }
-															</td>
+														</td>
+														{ settings.show_ticket_type_capacity && (
 															<td>
 																<TextControl
 																	type="number"
@@ -2752,59 +2221,789 @@ export default function EventTickets( {
 																		'fair-events'
 																	) }
 																	value={
-																		option.capacity !==
+																		type.capacity !==
 																			null &&
-																		option.capacity !==
-																			undefined &&
-																		option.capacity !==
-																			''
+																		type.capacity !==
+																			undefined
 																			? String(
-																					option.capacity
+																					type.capacity
 																				)
 																			: ''
 																	}
 																	onChange={ (
 																		v
-																	) => {
-																		const updated =
-																			[
-																				...options,
-																			];
-																		updated[
-																			index
-																		] = {
-																			...updated[
-																				index
-																			],
-																			capacity:
-																				v ===
+																	) =>
+																		updateTicketType(
+																			tIndex,
+																			'capacity',
+																			v !==
 																				''
-																					? null
-																					: Number.parseInt(
-																							v,
-																							10
-																						),
-																		};
-																		setOptions(
-																			updated
-																		);
-																	} }
-																	__nextHasNoMarginBottom
+																				? Number.parseInt(
+																						v,
+																						10
+																					)
+																				: null
+																		)
+																	}
 																/>
 															</td>
+														) }
+														{ isSeries && (
 															<td>
-																<HStack
-																	justify="flex-end"
-																	wrap
-																>
-																	{ index >
-																		0 && (
+																{ type.has_sales ? (
+																	<span>
+																		{ type.recurrence_scope ===
+																		'whole_series'
+																			? __(
+																					'Whole series',
+																					'fair-events'
+																				)
+																			: type.recurrence_scope ===
+																				  'multiple_instances'
+																				? __(
+																						'Multiple instances',
+																						'fair-events'
+																					)
+																				: __(
+																						'This instance',
+																						'fair-events'
+																					) }
+																	</span>
+																) : (
+																	<>
+																		<SelectControl
+																			value={
+																				type.recurrence_scope ||
+																				'single_instance'
+																			}
+																			options={ [
+																				{
+																					value: 'single_instance',
+																					label: __(
+																						'This instance',
+																						'fair-events'
+																					),
+																				},
+																				{
+																					value: 'whole_series',
+																					label: __(
+																						'Whole series',
+																						'fair-events'
+																					),
+																				},
+																				{
+																					value: 'multiple_instances',
+																					label: __(
+																						'Multiple instances',
+																						'fair-events'
+																					),
+																				},
+																			] }
+																			onChange={ (
+																				v
+																			) =>
+																				updateTicketType(
+																					tIndex,
+																					'recurrence_scope',
+																					v
+																				)
+																			}
+																			__nextHasNoMarginBottom
+																		/>
+																		{ type.recurrence_scope ===
+																			'multiple_instances' && (
+																			<TextControl
+																				type="number"
+																				min="0"
+																				placeholder="0"
+																				label={ __(
+																					'Minimum instances',
+																					'fair-events'
+																				) }
+																				value={ String(
+																					type.minimum_instances ||
+																						0
+																				) }
+																				onChange={ (
+																					v
+																				) =>
+																					updateTicketType(
+																						tIndex,
+																						'minimum_instances',
+																						v !==
+																							''
+																							? Math.max(
+																									0,
+																									Number.parseInt(
+																										v,
+																										10
+																									) ||
+																										0
+																								)
+																							: 0
+																					)
+																				}
+																				__next40pxDefaultSize
+																				__nextHasNoMarginBottom
+																			/>
+																		) }
+																	</>
+																) }
+															</td>
+														) }
+														{ salePeriods.map(
+															(
+																period,
+																pIndex
+															) =>
+																renderPriceCell(
+																	type,
+																	period,
+																	pIndex
+																)
+														) }
+														<td>
+															<HStack
+																justify="flex-end"
+																wrap
+															>
+																{ tIndex >
+																	0 && (
+																	<Button
+																		variant="tertiary"
+																		size="small"
+																		onClick={ () =>
+																			setTicketTypes(
+																				moveToTop(
+																					ticketTypes,
+																					tIndex
+																				)
+																			)
+																		}
+																	>
+																		{ __(
+																			'Move to top',
+																			'fair-events'
+																		) }
+																	</Button>
+																) }
+																{ type.has_sales ? (
+																	<ToggleControl
+																		label={
+																			type.disabled
+																				? __(
+																						'Disabled',
+																						'fair-events'
+																					)
+																				: __(
+																						'Enabled',
+																						'fair-events'
+																					)
+																		}
+																		checked={
+																			! type.disabled
+																		}
+																		onChange={ (
+																			v
+																		) =>
+																			updateTicketType(
+																				tIndex,
+																				'disabled',
+																				! v
+																			)
+																		}
+																	/>
+																) : (
+																	<Button
+																		variant="tertiary"
+																		isDestructive
+																		size="small"
+																		onClick={ () =>
+																			removeTicketType(
+																				tIndex
+																			)
+																		}
+																	>
+																		{ __(
+																			'Remove',
+																			'fair-events'
+																		) }
+																	</Button>
+																) }
+															</HStack>
+														</td>
+													</tr>
+													<tr className="fair-events-tickets__settings-row">
+														<td
+															colSpan={
+																priceTableColumnCount
+															}
+														>
+															<PanelBody
+																title={
+																	// Every row's toggle reads the same; the
+																	// hidden label names the ticket for
+																	// screen-reader button lists.
+																	<>
+																		<span aria-hidden="true">
+																			{ __(
+																				'Ticket settings',
+																				'fair-events'
+																			) }
+																		</span>
+																		<VisuallyHidden>
+																			{ sprintf(
+																				/* translators: %s: ticket type name */
+																				__(
+																					'Ticket settings: %s',
+																					'fair-events'
+																				),
+																				type.name ||
+																					__(
+																						'(unnamed)',
+																						'fair-events'
+																					)
+																			) }
+																		</VisuallyHidden>
+																	</>
+																}
+																opened={
+																	settingsOpen
+																}
+																onToggle={ () =>
+																	setTicketSettingsOpen(
+																		type,
+																		! settingsOpen
+																	)
+																}
+															>
+																<div className="fair-events-tickets__settings">
+																	<VStack
+																		spacing={
+																			2
+																		}
+																		className="fair-events-tickets__settings-extensions"
+																	>
+																		<CheckboxControl
+																			label={ __(
+																				'Enable extensions',
+																				'fair-events'
+																			) }
+																			checked={
+																				type.activities_enabled !==
+																					false &&
+																				! extensionsLocked
+																			}
+																			disabled={
+																				extensionsLocked
+																			}
+																			onChange={ (
+																				value
+																			) =>
+																				updateTicketType(
+																					tIndex,
+																					'activities_enabled',
+																					value
+																				)
+																			}
+																			__nextHasNoMarginBottom
+																		/>
+																		{ extensionsOn && (
+																			<HStack
+																				alignment="top"
+																				spacing={
+																					2
+																				}
+																				wrap
+																			>
+																				<TextControl
+																					id={ ticketSettingsFieldId(
+																						type,
+																						'minimum_activities'
+																					) }
+																					label={ __(
+																						'Minimum selections',
+																						'fair-events'
+																					) }
+																					type="number"
+																					min="0"
+																					step="1"
+																					value={ String(
+																						type.minimum_activities ??
+																							0
+																					) }
+																					onChange={ (
+																						value
+																					) =>
+																						updateTicketType(
+																							tIndex,
+																							'minimum_activities',
+																							value
+																						)
+																					}
+																				/>
+																				<TextControl
+																					id={ ticketSettingsFieldId(
+																						type,
+																						'maximum_activities'
+																					) }
+																					label={ __(
+																						'Maximum selections',
+																						'fair-events'
+																					) }
+																					type="number"
+																					min="0"
+																					step="1"
+																					placeholder={ __(
+																						'Unlimited',
+																						'fair-events'
+																					) }
+																					value={
+																						type.maximum_activities ??
+																						''
+																					}
+																					onChange={ (
+																						value
+																					) =>
+																						updateTicketType(
+																							tIndex,
+																							'maximum_activities',
+																							value ===
+																								''
+																								? null
+																								: value
+																						)
+																					}
+																				/>
+																			</HStack>
+																		) }
+																		{ ruleError && (
+																			<p className="fair-events-tickets__error">
+																				{
+																					ruleError.message
+																				}
+																			</p>
+																		) }
+																	</VStack>
+																	{ settings.show_ticket_type_end_date && (
+																		<TextControl
+																			className="fair-events-tickets__settings-deadline"
+																			label={ __(
+																				'Stop selling on',
+																				'fair-events'
+																			) }
+																			help={ __(
+																				'Leave empty to sell this ticket until its sale periods end.',
+																				'fair-events'
+																			) }
+																			type="datetime-local"
+																			value={
+																				type.disable_at
+																					? type.disable_at.replace(
+																							' ',
+																							'T'
+																						)
+																					: ''
+																			}
+																			onChange={ (
+																				v
+																			) =>
+																				updateTicketType(
+																					tIndex,
+																					'disable_at',
+																					v
+																						? v.replace(
+																								'T',
+																								' '
+																							)
+																						: null
+																				)
+																			}
+																		/>
+																	) }
+																	{ renderGroupPicker(
+																		type,
+																		tIndex
+																	) }
+																</div>
+															</PanelBody>
+															{ ruleError &&
+																! settingsOpen && (
+																	<div className="fair-events-tickets__settings-alert">
+																		<p
+																			id={
+																				ruleErrorId
+																			}
+																			className="fair-events-tickets__error"
+																		>
+																			{
+																				ruleError.message
+																			}
+																		</p>
+																		<Button
+																			variant="link"
+																			aria-describedby={
+																				ruleErrorId
+																			}
+																			onClick={ () =>
+																				reviewTicketSettings(
+																					type,
+																					ruleError.field
+																				)
+																			}
+																		>
+																			{ __(
+																				'Review settings',
+																				'fair-events'
+																			) }
+																		</Button>
+																	</div>
+																) }
+														</td>
+													</tr>
+												</tbody>
+											);
+										} ) }
+										<tfoot>
+											<tr>
+												<td
+													colSpan={
+														priceTableColumnCount
+													}
+												>
+													<VStack
+														spacing={ 2 }
+														alignment="flex-start"
+													>
+														{ ticketTypes.length ===
+															0 && (
+															<p
+																style={ {
+																	margin: 0,
+																} }
+															>
+																{ __(
+																	'No ticket types yet. Add one to start selling tickets for this event.',
+																	'fair-events'
+																) }
+															</p>
+														) }
+														<Button
+															variant="secondary"
+															size="small"
+															onClick={
+																openAddTicketModal
+															}
+														>
+															{ __(
+																'+ Add Ticket Type',
+																'fair-events'
+															) }
+														</Button>
+													</VStack>
+												</td>
+											</tr>
+										</tfoot>
+									</table>
+								</div>
+							</VStack>
+						</VStack>
+					</CardBody>
+				</Card>
+				<Card>
+					<Panel>
+						<PanelBody
+							title={ __( 'Add-ons', 'fair-events' ) }
+							initialOpen={ false }
+						>
+							<VStack spacing={ 3 }>
+								<TextControl
+									label={ __(
+										'Minimum number of add-ons',
+										'fair-events'
+									) }
+									help={ __(
+										'Participants must select at least this many add-ons to sign up. Set to 0 to disable.',
+										'fair-events'
+									) }
+									type="number"
+									min="0"
+									value={ String(
+										settings.minimum_activities ?? 0
+									) }
+									onChange={ ( value ) =>
+										setSettings( ( prev ) => ( {
+											...prev,
+											minimum_activities:
+												value === ''
+													? 0
+													: Math.max(
+															0,
+															Number.parseInt(
+																value,
+																10
+															) || 0
+														),
+										} ) )
+									}
+									__nextHasNoMarginBottom
+								/>
+								<p>
+									{ __(
+										'Add selectable add-ons (checkboxes) shown to participants at signup. Each add-on has its own price added on top of the base price.',
+										'fair-events'
+									) }
+								</p>
+								{ options.length > 0 && (
+									<div style={ { overflowX: 'auto' } }>
+										<table className="wp-list-table widefat striped">
+											<thead>
+												<tr>
+													<th>
+														{ __(
+															'Name',
+															'fair-events'
+														) }
+													</th>
+													<th>
+														{ sprintf(
+															/* translators: %s: currency code */
+															__(
+																'Price (%s)',
+																'fair-events'
+															),
+															siteCurrency
+														) }
+													</th>
+													<th>
+														{ __(
+															'Capacity',
+															'fair-events'
+														) }
+													</th>
+													<th />
+												</tr>
+											</thead>
+											<tbody>
+												{ options.map(
+													( option, index ) => {
+														return (
+															<tr
+																key={
+																	option.client_key
+																}
+															>
+																<td>
+																	<VStack
+																		spacing={
+																			2
+																		}
+																	>
+																		<TextControl
+																			label={ __(
+																				'Name',
+																				'fair-events'
+																			) }
+																			hideLabelFromVision
+																			placeholder={ __(
+																				'Add-on name',
+																				'fair-events'
+																			) }
+																			value={
+																				option.name ||
+																				''
+																			}
+																			onChange={ (
+																				v
+																			) => {
+																				const updated =
+																					[
+																						...options,
+																					];
+																				updated[
+																					index
+																				] =
+																					{
+																						...updated[
+																							index
+																						],
+																						name: v,
+																					};
+																				setOptions(
+																					updated
+																				);
+																			} }
+																			__nextHasNoMarginBottom
+																		/>
+																		<TextControl
+																			label={ __(
+																				'Short name',
+																				'fair-events'
+																			) }
+																			hideLabelFromVision
+																			placeholder={ __(
+																				'Short name',
+																				'fair-events'
+																			) }
+																			value={
+																				option.short_name ||
+																				''
+																			}
+																			onChange={ (
+																				v
+																			) => {
+																				const updated =
+																					[
+																						...options,
+																					];
+																				updated[
+																					index
+																				] =
+																					{
+																						...updated[
+																							index
+																						],
+																						short_name:
+																							v,
+																					};
+																				setOptions(
+																					updated
+																				);
+																			} }
+																			__nextHasNoMarginBottom
+																		/>
+																	</VStack>
+																</td>
+																<td>
+																	{ settings.activity_period_pricing ? (
+																		renderOptionPeriodPrices(
+																			option,
+																			index
+																		)
+																	) : (
+																		<TextControl
+																			type="number"
+																			step="0.01"
+																			min="0"
+																			value={
+																				option.price !==
+																				undefined
+																					? String(
+																							option.price
+																						)
+																					: '0'
+																			}
+																			onChange={ (
+																				v
+																			) => {
+																				const updated =
+																					[
+																						...options,
+																					];
+																				updated[
+																					index
+																				] =
+																					{
+																						...updated[
+																							index
+																						],
+																						price:
+																							v !==
+																							''
+																								? Number.parseFloat(
+																										v
+																									)
+																								: 0,
+																					};
+																				setOptions(
+																					updated
+																				);
+																			} }
+																			__nextHasNoMarginBottom
+																		/>
+																	) }
+																</td>
+																<td>
+																	<TextControl
+																		type="number"
+																		min="0"
+																		placeholder={ __(
+																			'Unlimited',
+																			'fair-events'
+																		) }
+																		value={
+																			option.capacity !==
+																				null &&
+																			option.capacity !==
+																				undefined &&
+																			option.capacity !==
+																				''
+																				? String(
+																						option.capacity
+																					)
+																				: ''
+																		}
+																		onChange={ (
+																			v
+																		) => {
+																			const updated =
+																				[
+																					...options,
+																				];
+																			updated[
+																				index
+																			] =
+																				{
+																					...updated[
+																						index
+																					],
+																					capacity:
+																						v ===
+																						''
+																							? null
+																							: Number.parseInt(
+																									v,
+																									10
+																								),
+																				};
+																			setOptions(
+																				updated
+																			);
+																		} }
+																		__nextHasNoMarginBottom
+																	/>
+																</td>
+																<td>
+																	<HStack
+																		justify="flex-end"
+																		wrap
+																	>
+																		{ index >
+																			0 && (
+																			<Button
+																				variant="tertiary"
+																				size="small"
+																				onClick={ () =>
+																					setOptions(
+																						moveToTop(
+																							options,
+																							index
+																						)
+																					)
+																				}
+																			>
+																				{ __(
+																					'Move to top',
+																					'fair-events'
+																				) }
+																			</Button>
+																		) }
 																		<Button
 																			variant="tertiary"
 																			size="small"
 																			onClick={ () =>
 																				setOptions(
-																					moveToTop(
+																					duplicateOption(
 																						options,
 																						index
 																					)
@@ -2812,195 +3011,182 @@ export default function EventTickets( {
 																			}
 																		>
 																			{ __(
-																				'Move to top',
+																				'Duplicate',
 																				'fair-events'
 																			) }
 																		</Button>
-																	) }
-																	<Button
-																		variant="tertiary"
-																		size="small"
-																		onClick={ () =>
-																			setOptions(
-																				duplicateOption(
-																					options,
-																					index
-																				)
-																			)
-																		}
-																	>
-																		{ __(
-																			'Duplicate',
-																			'fair-events'
-																		) }
-																	</Button>
-																	<Button
-																		variant="tertiary"
-																		isDestructive
-																		size="small"
-																		onClick={ () => {
-																			setOptions(
-																				options.filter(
-																					(
-																						_,
-																						i
-																					) =>
-																						i !==
-																						index
-																				)
-																			);
-																		} }
-																	>
-																		{ __(
-																			'Remove',
-																			'fair-events'
-																		) }
-																	</Button>
-																</HStack>
-															</td>
-														</tr>
-													);
-												}
-											) }
-										</tbody>
-									</table>
-								</div>
-							) }
-							<HStack justify="flex-start" wrap>
-								<Button
-									variant="secondary"
-									size="small"
-									onClick={ () => {
-										setOptions( [
-											...options,
-											{
-												name: '',
-												short_name: '',
-												price: 0,
-												capacity: null,
-												derive_price_from_sale_period: false,
-												period_prices_map: {},
-												sort_order: options.length,
-												client_key:
-													newOptionClientKey(),
-											},
-										] );
-									} }
-								>
-									{ __( '+ Add Option', 'fair-events' ) }
-								</Button>
-								{ options.length > 1 && (
+																		<Button
+																			variant="tertiary"
+																			isDestructive
+																			size="small"
+																			onClick={ () => {
+																				setOptions(
+																					options.filter(
+																						(
+																							_,
+																							i
+																						) =>
+																							i !==
+																							index
+																					)
+																				);
+																			} }
+																		>
+																			{ __(
+																				'Remove',
+																				'fair-events'
+																			) }
+																		</Button>
+																	</HStack>
+																</td>
+															</tr>
+														);
+													}
+												) }
+											</tbody>
+										</table>
+									</div>
+								) }
+								<HStack justify="flex-start" wrap>
 									<Button
-										variant="tertiary"
+										variant="secondary"
 										size="small"
-										onClick={ () =>
-											setShowReorderModal( true )
-										}
+										onClick={ () => {
+											setOptions( [
+												...options,
+												{
+													name: '',
+													short_name: '',
+													price: 0,
+													capacity: null,
+													derive_price_from_sale_period: false,
+													period_prices_map: {},
+													sort_order: options.length,
+													client_key:
+														newOptionClientKey(),
+												},
+											] );
+										} }
 									>
-										{ __(
-											'Reorder add-ons',
-											'fair-events'
-										) }
+										{ __( '+ Add Option', 'fair-events' ) }
 									</Button>
-								) }
-							</HStack>
-						</VStack>
-					</PanelBody>
-				</Panel>
-			</Card>
-			<Card>
-				<Panel>
-					<PanelBody
-						title={ __( 'More options', 'fair-events' ) }
-						initialOpen={ false }
-					>
-						<VStack spacing={ 4 }>
-							<CheckboxControl
-								label={ __(
-									'Per-ticket-type capacity',
-									'fair-events'
-								) }
-								help={ __(
-									'Show a Capacity input on each ticket type to cap how many can be sold of that type.',
-									'fair-events'
-								) }
-								checked={ settings.show_ticket_type_capacity }
-								onChange={ ( value ) =>
-									setSettings( ( prev ) => ( {
-										...prev,
-										show_ticket_type_capacity: value,
-									} ) )
-								}
-							/>
-							<CheckboxControl
-								label={ __(
-									'Multiple pricing periods',
-									'fair-events'
-								) }
-								help={ __(
-									'Enable time-based pricing with multiple sale periods (e.g. early bird, regular, late). When off, a single flat price applies for the whole sale window.',
-									'fair-events'
-								) }
-								checked={ effectiveMultiple }
-								onChange={ handleToggleMultiplePeriods }
-							/>
-							<CheckboxControl
-								label={ __(
-									'Per-ticket-type end date',
-									'fair-events'
-								) }
-								help={ __(
-									'Show a date/time input on each ticket type to stop selling it after a fixed date, regardless of remaining capacity.',
-									'fair-events'
-								) }
-								checked={ settings.show_ticket_type_end_date }
-								onChange={ ( value ) =>
-									setSettings( ( prev ) => ( {
-										...prev,
-										show_ticket_type_end_date: value,
-									} ) )
-								}
-							/>
-							<CheckboxControl
-								label={ __(
-									'Price add-ons per sale period',
-									'fair-events'
-								) }
-								help={ __(
-									'Price every add-on per sale period instead of a single flat price. The Pricing column in the add-ons table becomes one input per sale period. Requires sale periods to be defined.',
-									'fair-events'
-								) }
-								checked={ settings.activity_period_pricing }
-								onChange={ ( value ) =>
-									setSettings( ( prev ) => ( {
-										...prev,
-										activity_period_pricing: value,
-									} ) )
-								}
-							/>
-							{ scheduleAvailable && (
+									{ options.length > 1 && (
+										<Button
+											variant="tertiary"
+											size="small"
+											onClick={ () =>
+												setShowReorderModal( true )
+											}
+										>
+											{ __(
+												'Reorder add-ons',
+												'fair-events'
+											) }
+										</Button>
+									) }
+								</HStack>
+							</VStack>
+						</PanelBody>
+					</Panel>
+				</Card>
+				<Card>
+					<Panel>
+						<PanelBody
+							title={ __( 'More options', 'fair-events' ) }
+							initialOpen={ false }
+						>
+							<VStack spacing={ 4 }>
 								<CheckboxControl
 									label={ __(
-										'Workshop schedule',
+										'Per-ticket-type capacity',
 										'fair-events'
 									) }
 									help={ __(
-										'Add a Schedule tab to plan when and where each add-on takes place, next to breaks and other program items. Turning it off hides the tab and keeps what you entered.',
+										'Show a Capacity input on each ticket type to cap how many can be sold of that type.',
 										'fair-events'
 									) }
-									checked={ !! settings.schedule_enabled }
+									checked={
+										settings.show_ticket_type_capacity
+									}
 									onChange={ ( value ) =>
 										setSettings( ( prev ) => ( {
 											...prev,
-											schedule_enabled: value,
+											show_ticket_type_capacity: value,
 										} ) )
 									}
 								/>
-							) }
-						</VStack>
-					</PanelBody>
-				</Panel>
-			</Card>
+								<CheckboxControl
+									label={ __(
+										'Multiple pricing periods',
+										'fair-events'
+									) }
+									help={ __(
+										'Enable time-based pricing with multiple sale periods (e.g. early bird, regular, late). When off, a single flat price applies for the whole sale window.',
+										'fair-events'
+									) }
+									checked={ effectiveMultiple }
+									onChange={ handleToggleMultiplePeriods }
+								/>
+								<CheckboxControl
+									label={ __(
+										'Per-ticket-type end date',
+										'fair-events'
+									) }
+									help={ __(
+										'Show a date/time input on each ticket type to stop selling it after a fixed date, regardless of remaining capacity.',
+										'fair-events'
+									) }
+									checked={
+										settings.show_ticket_type_end_date
+									}
+									onChange={ ( value ) =>
+										setSettings( ( prev ) => ( {
+											...prev,
+											show_ticket_type_end_date: value,
+										} ) )
+									}
+								/>
+								<CheckboxControl
+									label={ __(
+										'Price add-ons per sale period',
+										'fair-events'
+									) }
+									help={ __(
+										'Price every add-on per sale period instead of a single flat price. The Pricing column in the add-ons table becomes one input per sale period. Requires sale periods to be defined.',
+										'fair-events'
+									) }
+									checked={ settings.activity_period_pricing }
+									onChange={ ( value ) =>
+										setSettings( ( prev ) => ( {
+											...prev,
+											activity_period_pricing: value,
+										} ) )
+									}
+								/>
+								{ scheduleAvailable && (
+									<CheckboxControl
+										label={ __(
+											'Workshop schedule',
+											'fair-events'
+										) }
+										help={ __(
+											'Add a Schedule tab to plan when and where each add-on takes place, next to breaks and other program items. Turning it off hides the tab and keeps what you entered.',
+											'fair-events'
+										) }
+										checked={ !! settings.schedule_enabled }
+										onChange={ ( value ) =>
+											setSettings( ( prev ) => ( {
+												...prev,
+												schedule_enabled: value,
+											} ) )
+										}
+									/>
+								) }
+							</VStack>
+						</PanelBody>
+					</Panel>
+				</Card>
+			</VStack>
 			{ importFile && (
 				<ConfirmActionModal
 					title={ __( 'Import ticket settings?', 'fair-events' ) }
@@ -3123,7 +3309,7 @@ export default function EventTickets( {
 						) }
 					<p style={ { margin: 0 } }>
 						{ __(
-							'Nothing is saved until you select Save tickets.',
+							'Nothing is saved until you select Save changes.',
 							'fair-events'
 						) }
 					</p>

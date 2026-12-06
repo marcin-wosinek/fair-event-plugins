@@ -49,10 +49,6 @@
 	min-width: 120px;
 }
 
-.fair-events-tickets__price-input .components-base-control__label {
-	margin-bottom: 4px;
-}
-
 /* Settings row: a collapsible panel under its ticket. */
 .fair-events-tickets__settings-row > td {
 	padding-top: 0;
@@ -124,4 +120,124 @@
 .fair-events-tickets__error {
 	margin: 0;
 	color: #b32d2e;
+}
+
+/* The editor fieldset (disabled while saving) adds no box of its own, and
+   min-width: 0 lets the prices table scroll inside its wrapper. */
+.fair-events-tickets__form {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+/* Prices header: title on the left; unsaved state, Save changes and the
+   overflow menu on the right, wrapping beneath on narrow screens. */
+.fair-events-tickets__prices-header {
+	flex-wrap: wrap;
+	gap: 8px 16px;
+}
+
+.fair-events-tickets__prices-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	align-items: center;
+	margin-left: auto;
+}
+
+.fair-events-tickets__unsaved {
+	color: #50575e;
+	font-style: italic;
+}
+
+.fair-events-tickets__unsaved:empty {
+	display: none;
+}
+
+/* Sale Periods header: count and range after the title, wrapping. */
+.fair-events-tickets__periods-title {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+	align-items: baseline;
+}
+
+.fair-events-tickets__periods-summary {
+	color: #50575e;
+	font-weight: 400;
+}
+
+.fair-events-tickets__period-price-label {
+	display: block;
+	margin-top: 4px;
+	font-size: 11px;
+	font-weight: 500;
+	text-transform: uppercase;
+}
+
+/* Availability checkbox and amount side by side in each price cell. */
+.fair-events-tickets__price-control {
+	display: flex;
+	gap: 4px;
+	align-items: center;
+}
+
+.fair-events-tickets__price-control
+	.components-checkbox-control__input-container {
+	margin-right: 0;
+}
+
+.fair-events-tickets__price-input {
+	flex: 1 1 auto;
+	min-width: 64px;
+}
+
+.fair-events-tickets__unavailable {
+	color: #50575e;
+	font-style: italic;
+	line-height: 32px;
+}
+
+/* Group summary beneath a ticket name; long names wrap. */
+.fair-events-tickets__name-cell input {
+	text-overflow: ellipsis;
+}
+
+.fair-events-tickets__group-summary {
+	display: block;
+	margin-top: 4px;
+	color: #50575e;
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.fair-events-tickets__settings-groups {
+	flex: 0 1 320px;
+	min-width: 0;
+}
+
+.fair-events-tickets__help {
+	margin: 4px 0 0;
+	color: #50575e;
+	font-size: 12px;
+}
+
+.fair-events-tickets__price-control {
+	min-height: 40px;
+}
+
+/* Narrow screens stack the cells (core list-table CSS); keep room for the
+   period name core shows before each price cell from data-colname. */
+@media screen and (max-width: 782px) {
+	.fair-events-tickets__prices-table td.fair-events-tickets__price-cell {
+		padding-left: 35%;
+	}
+
+	.fair-events-tickets__prices-table
+		td.fair-events-tickets__price-cell::before {
+		top: 50%;
+		transform: translateY(-50%);
+		white-space: normal;
+	}
 }

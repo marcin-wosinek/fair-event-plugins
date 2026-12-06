@@ -1,6 +1,6 @@
 /**
  * E2E: an organizer moves a ticket type to the top in the Tickets editor
- * (#1757). The row moves immediately, the order is kept after Save tickets
+ * (#1757). The row moves immediately, the order is kept after Save changes
  * and a reload, the signup form offers the ticket choices in that order, and
  * an earlier signup stays on the type it bought.
  */
@@ -127,7 +127,7 @@ test.describe( 'Manage Event — move a ticket type to the top', () => {
 			.toEqual( [ 'Supporter', 'Standard', 'Student' ] );
 		await expect( moveToTop( 'Supporter' ) ).toHaveCount( 0 );
 
-		await adminPage.getByRole( 'button', { name: 'Save tickets' } ).click();
+		await adminPage.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			adminPage
 				.locator( '.components-notice' )

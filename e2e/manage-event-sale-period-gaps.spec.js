@@ -121,7 +121,7 @@ test.describe( 'Manage Event — sale periods with no tickets on sale', () => {
 		await expect( warning() ).toHaveCount( 0 );
 		await expect( legendEntry() ).toHaveCount( 0 );
 
-		await adminPage.getByRole( 'button', { name: 'Save tickets' } ).click();
+		await adminPage.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			adminPage.getByText( 'Tickets saved successfully.' ).first()
 		).toBeVisible();

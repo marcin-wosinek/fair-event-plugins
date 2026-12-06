@@ -370,7 +370,7 @@ async function saveBaseConfiguration(page) {
 	await page.getByRole('button', { name: 'Add-ons', exact: true }).click();
 	await page.getByRole('button', { name: '+ Add Option' }).click();
 	await page.getByPlaceholder('Add-on name').last().fill('Dinner');
-	await page.getByRole('button', { name: 'Save tickets' }).click();
+	await page.getByRole('button', { name: 'Save changes' }).click();
 	await expect(
 		page
 			.locator('.components-notice__content')

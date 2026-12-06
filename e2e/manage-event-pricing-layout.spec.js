@@ -4,7 +4,10 @@
  * Names and prices stay directly editable, settings edits survive
  * collapse/reopen and a reorder, everything is saved, and a wide table
  * scrolls inside its wrapper instead of the page. Each sale period column
- * shows its days on sale beneath its name (#2634).
+ * shows its days on sale beneath its name (#2634). Groups live in the
+ * ticket settings, each price cell pairs its amount with availability, and
+ * one Save changes beside the Prices heading persists group, amount and
+ * availability edits together (#2653).
  */
 
 import { test, expect } from '@playwright/test';
@@ -15,6 +18,7 @@ import {
 	runTeardown,
 	saveTickets,
 } from './support/event-fixtures.js';
+import { apiFetch } from './support/wp-admin.js';
 
 /** An unlinked event date on 2039-05-05, after every sale period starts. */
 const NO_LINK_DATE = {
@@ -44,6 +48,7 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 	let adminContext;
 	let adminPage;
 	let eventDateId;
+	let groupId;
 	const fixtures = eventFixtures();
 	const stamp = Date.now();
 	const longName = `General admission with access to every workshop ${ stamp }`;
@@ -92,6 +97,15 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 
 	test.afterAll( () =>
 		runTeardown( [
+			[
+				'delete group',
+				() =>
+					groupId &&
+					apiFetch( adminPage, {
+						path: `/fair-audience/v1/groups/${ groupId }`,
+						method: 'DELETE',
+					} ),
+			],
 			[ 'remove fixtures', () => fixtures.remove() ],
 			[ 'close admin context', () => adminContext?.close() ],
 		] )
@@ -132,7 +146,9 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 		).toBeGreaterThanOrEqual( 200 );
 		const supporterGroup = settingsOf( 'Supporter' );
 		await supporterGroup
-			.getByRole( 'spinbutton', { name: 'Price' } )
+			.getByRole( 'spinbutton', {
+				name: 'Price of Supporter in Early bird',
+			} )
 			.first()
 			.fill( '25' );
 
@@ -182,7 +198,7 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 			supporterGroup.getByLabel( 'Stop selling on' )
 		).toHaveValue( '2039-05-01T18:00' );
 
-		await page.getByRole( 'button', { name: 'Save tickets' } ).click();
+		await page.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			page
 				.locator( '.components-notice' )
@@ -203,7 +219,11 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 			supporterGroup.getByLabel( 'Stop selling on' )
 		).toHaveValue( '2039-05-01T18:00' );
 		await expect(
-			supporterGroup.getByRole( 'spinbutton', { name: 'Price' } ).first()
+			supporterGroup
+				.getByRole( 'spinbutton', {
+					name: 'Price of Supporter in Early bird',
+				} )
+				.first()
 		).toHaveValue( '25' );
 	} );
 	test( 'sale period date ranges update and persist', async () => {
@@ -297,7 +317,7 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 			.fill( '2039-03-31' );
 		await expectRanges( '2039-03-31', '2039-04-01' );
 
-		await page.getByRole( 'button', { name: 'Save tickets' } ).click();
+		await page.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			page
 				.locator( '.components-notice' )
@@ -326,5 +346,132 @@ test.describe( 'Manage Event — pricing editor layout', () => {
 					document.documentElement.clientWidth
 			)
 		).toBe( false );
+	} );
+
+	test( 'group, amount and availability save together; limits survive extensions off', async () => {
+		const page = adminPage;
+		const groupName = `Pricing members ${ stamp }`;
+		( { id: groupId } = await apiFetch( page, {
+			path: '/fair-audience/v1/groups',
+			method: 'POST',
+			data: { name: groupName },
+		} ) );
+		const event = await createEventDate( page, fixtures, {
+			title: `Pricing save e2e ${ stamp }`,
+			...NO_LINK_DATE,
+		} );
+		const periods = [
+			[ 'Early bird', '2020-01-01', '2039-03-01' ],
+			[ 'Regular', '2039-03-01', '2039-05-06' ],
+		];
+		await saveTickets( page, event.id, {
+			types: [
+				{
+					...ticketType( 'Members' ),
+					minimum_activities: 1,
+					maximum_activities: 2,
+				},
+				ticketType( 'Open' ),
+			],
+			salePeriods: periods.map( ( [ name, start, end ] ) => ( {
+				name,
+				sale_start: `${ start } 00:00:00`,
+				sale_end: `${ end } 00:00:00`,
+			} ) ),
+			priceRows: [ 0, 1 ].flatMap( ( t ) =>
+				periods.map( ( _period, p ) => ( {
+					ticket_type_index: t,
+					sale_period_index: p,
+					price: 10 * ( t + 1 ) + p,
+				} ) )
+			),
+			options: [
+				{ name: 'Lunch', price: 5 },
+				{ name: 'Dinner', price: 8 },
+			],
+			settings: { multiple_pricing_periods: true },
+		} );
+
+		await page.goto(
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ event.id }&tab=prices`
+		);
+		const settingsToggle = page.getByRole( 'button', {
+			name: 'Ticket settings: Members',
+		} );
+		const unsaved = page.getByRole( 'status' ).filter( {
+			hasText: 'Unsaved changes',
+		} );
+		const membersEarly = page.getByRole( 'spinbutton', {
+			name: 'Price of Members in Early bird',
+		} );
+		const openRegular = page.getByRole( 'checkbox', {
+			name: 'Open available in Regular',
+		} );
+
+		// Valid periods start collapsed with their summary in the header.
+		await expect(
+			page.getByRole( 'button', { name: /^Sale Periods 2 periods · / } )
+		).toHaveAttribute( 'aria-expanded', 'false' );
+		await expect( unsaved ).toHaveCount( 0 );
+
+		await settingsToggle.click();
+		const groupInput = page.getByLabel( 'Limit to groups' );
+		await groupInput.fill( groupName );
+		await groupInput.press( 'Enter' );
+		// Extensions off: the limits hide but keep their values.
+		await page
+			.getByRole( 'checkbox', { name: 'Enable extensions' } )
+			.first()
+			.uncheck();
+		await expect( page.getByLabel( 'Minimum selections' ) ).toHaveCount(
+			0
+		);
+		await settingsToggle.click();
+		await expect(
+			page.getByText( `Group: ${ groupName }`, { exact: true } )
+		).toBeVisible();
+		await membersEarly.fill( '33' );
+		await openRegular.uncheck();
+		await expect(
+			page
+				.locator( '.fair-events-tickets__price-cell', {
+					has: openRegular,
+				} )
+				.getByText( 'Unavailable' )
+		).toBeVisible();
+		await expect( unsaved ).toBeVisible();
+
+		await page.getByRole( 'button', { name: 'Save changes' } ).click();
+		await expect(
+			page
+				.locator( '.components-notice' )
+				.getByText( 'Tickets saved successfully.' )
+		).toBeVisible();
+		await expect( unsaved ).toHaveCount( 0 );
+
+		await page.reload();
+		await expect(
+			page.getByText( `Group: ${ groupName }`, { exact: true } )
+		).toBeVisible();
+		await expect( membersEarly ).toHaveValue( '33' );
+		await expect( openRegular ).not.toBeChecked();
+		await expect(
+			page.getByRole( 'spinbutton', {
+				name: 'Price of Open in Regular',
+			} )
+		).toHaveCount( 0 );
+
+		await settingsToggle.click();
+		const extensions = page
+			.getByRole( 'checkbox', { name: 'Enable extensions' } )
+			.first();
+		await expect( extensions ).not.toBeChecked();
+		await extensions.check();
+		await expect( page.getByLabel( 'Minimum selections' ) ).toHaveValue(
+			'1'
+		);
+		await expect( page.getByLabel( 'Maximum selections' ) ).toHaveValue(
+			'2'
+		);
 	} );
 } );
