@@ -75,6 +75,22 @@ jest.mock( '@wordpress/components', () => ( {
 		</label>
 	),
 	ExternalLink: ( { href, children } ) => <a href={ href }>{ children }</a>,
+	SelectControl: ( { label, value, options, onChange } ) => (
+		<label>
+			{ label }
+			<select
+				value={ value }
+				onChange={ ( e ) => onChange( e.target.value ) }
+			>
+				{ options.map( ( option ) => (
+					<option key={ option.value } value={ option.value }>
+						{ option.label }
+					</option>
+				) ) }
+			</select>
+		</label>
+	),
+	Notice: ( { children } ) => <div role="note">{ children }</div>,
 } ) );
 
 // Capture the block settings passed to registerBlockType so the edit
@@ -109,6 +125,8 @@ describe( 'Event Signup EditComponent', () => {
 		}[ fairForm ];
 		mockUseSelect.mockImplementation( ( callback ) =>
 			callback( () => ( {
+				getEntityRecords: () => [],
+				hasFinishedResolution: () => true,
 				getBlockType: ( name ) =>
 					namespaces.some( ( namespace ) =>
 						name.startsWith( `${ namespace }/` )
@@ -316,6 +334,27 @@ describe( 'Event Signup EditComponent', () => {
 			renderEdit( false, { showKeepInformed: false } );
 			const [ hidden ] = mockServerSideRender.mock.calls.at( -1 );
 			expect( hidden.attributes.showKeepInformed ).toBe( false );
+		} );
+	} );
+
+	describe( 'closed sales pattern', () => {
+		it( 'defaults to the standard notice, also for blocks saved before the setting existed', () => {
+			expect( capturedSettings.attributes.closedSalesPatternId ).toEqual(
+				{ type: 'integer', default: 0 }
+			);
+
+			renderEdit( false );
+
+			expect(
+				screen.getByLabelText( 'Closed sales pattern' )
+			).toHaveValue( '0' );
+		} );
+
+		it( 'passes the selection to the preview renderer', () => {
+			renderEdit( false, { closedSalesPatternId: 7 } );
+
+			const [ props ] = mockServerSideRender.mock.calls.at( -1 );
+			expect( props.attributes.closedSalesPatternId ).toBe( 7 );
 		} );
 	} );
 

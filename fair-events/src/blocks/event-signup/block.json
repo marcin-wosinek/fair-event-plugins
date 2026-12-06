@@ -36,6 +36,10 @@
 			"type": "boolean",
 			"default": true
 		},
+		"closedSalesPatternId": {
+			"type": "integer",
+			"default": 0
+		},
 		"isEditorPreview": {
 			"type": "boolean",
 			"default": false

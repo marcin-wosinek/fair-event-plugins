@@ -438,6 +438,15 @@ $all_purchases_blocked = $ticket_types_hidden_by_sale_period
 // unresolved configuration keep the "temporarily unavailable" wording.
 $online_sales_closed = $sales_closed && $ticket_types_hidden_by_sale_period;
 
+// An editor-selected synced pattern replaces the standard closed-sales notice
+// (#2621). Only the main closed-sales view uses it: transaction cards keep
+// priority above, and the retry card keeps its own notice. An unavailable
+// pattern renders as '' and the standard notice stays.
+$closed_sales_pattern_html = '';
+if ( ! $signup_state && $online_sales_closed && class_exists( \FairEvents\Helpers\ClosedSalesPattern::class ) ) {
+	$closed_sales_pattern_html = \FairEvents\Helpers\ClosedSalesPattern::render( (int) ( $attributes['closedSalesPatternId'] ?? 0 ) );
+}
+
 // Generate unique form ID.
 $form_id = 'fair-events-get-tickets-' . wp_unique_id();
 
@@ -600,6 +609,10 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 			<div class="fair-events-get-tickets-callback-message message-container" style="display: none;"></div>
 		</div>
 	<?php endif; ?>
+<?php elseif ( $online_sales_closed && '' !== $closed_sales_pattern_html ) : ?>
+	<div class="fair-events-get-tickets-closed-sales-pattern">
+		<?php echo $closed_sales_pattern_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- rendered by WordPress's core/block renderer, like any post content. ?>
+	</div>
 <?php elseif ( $online_sales_closed ) : ?>
 	<div class="message-container message-neutral" role="status">
 		<?php esc_html_e( 'Online ticket sales for this event have closed.', 'fair-events' ); ?>
