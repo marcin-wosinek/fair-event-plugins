@@ -16,6 +16,7 @@
 
 import { test, expect, request } from '@playwright/test';
 import {
+	GENERAL_ADMISSION_TICKETS,
 	createEventDate,
 	createEventPost,
 	createTicketedEvent,
@@ -55,17 +56,7 @@ test.describe( 'GetTicketsController — admin signups list ticket_type_name', (
 					start_date: '2035-06-01',
 					title: `Get-tickets signups list test ${ Date.now() }`,
 				},
-				tickets: {
-					capacity: undefined,
-					activities: undefined,
-					types: [
-						{
-							name: 'General Admission',
-							minimum_instances: undefined,
-						},
-					],
-					salePeriodName: 'Always available',
-				},
+				tickets: GENERAL_ADMISSION_TICKETS,
 				track: {
 					post: ( id ) => {
 						eventPostId = id;

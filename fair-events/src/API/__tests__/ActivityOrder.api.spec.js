@@ -8,10 +8,9 @@
 
 import { test, expect, request } from '@playwright/test';
 import {
-	createEventDate,
-	createEventPost,
-	linkEventDate,
+	createTicketedEvent,
 	requestSender,
+	trackEvent,
 } from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -28,7 +27,7 @@ const adminHeaders = {
 
 test.describe( 'Tickets — activity order (#1728)', () => {
 	let api;
-	let postId;
+	const event = trackEvent();
 	let eventDateId;
 	let typeId;
 	let ticketsPath;
@@ -68,34 +67,18 @@ test.describe( 'Tickets — activity order (#1728)', () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 		const title = `Activity order ${ Date.now() }`;
 
-		const postRes = await createEventPost(
-			requestSender( api, adminHeaders ),
-			{ title }
-		);
-		postId = postRes.id;
-
-		const edBody = await createEventDate(
-			requestSender( api, adminHeaders ),
-			{
-				title,
-				link_type: 'post',
-				start_date: '2035-12-01',
-				start_time: '10:00:00',
-				end_date: '2035-12-01',
-				end_time: '12:00:00',
-			}
-		);
-		eventDateId = edBody.id;
+		await createTicketedEvent( requestSender( api, adminHeaders ), {
+			title,
+			date: { start_date: '2035-12-01' },
+			tickets: false,
+			track: event,
+		} );
+		eventDateId = event.eventDateId;
 		ticketsPath = `/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`;
-
-		await linkEventDate(
-			requestSender( api, adminHeaders ),
-			eventDateId,
-			postId
-		);
 	} );
 
 	test.afterAll( async () => {
+		const { eventDateId } = event;
 		if ( eventDateId ) {
 			const res = await api.get( '/wp-json/fair-events/v1/get-tickets', {
 				headers: adminHeaders,
@@ -108,6 +91,7 @@ test.describe( 'Tickets — activity order (#1728)', () => {
 				);
 			}
 		}
+		const { postId } = event;
 		if ( postId ) {
 			await api.delete(
 				`/wp-json/wp/v2/fair_event/${ postId }?force=true`,

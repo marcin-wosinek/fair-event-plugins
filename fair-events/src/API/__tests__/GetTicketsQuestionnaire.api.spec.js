@@ -12,9 +12,9 @@
 import { test, expect, request } from '@playwright/test';
 import {
 	createEventDate,
-	createEventPost,
-	linkEventDate,
+	createTicketedEvent,
 	requestSender,
+	trackEvent,
 } from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -55,7 +55,7 @@ test.describe( 'GetTicketsController — questionnaire_answers', () => {
 	let api;
 	let fairFormActive = false;
 	let fairAudienceActive = false;
-	let eventPostId;
+	const event = trackEvent();
 	let eventDateId;
 
 	async function countSignups( eventDateIdToCount ) {
@@ -101,38 +101,20 @@ test.describe( 'GetTicketsController — questionnaire_answers', () => {
 			);
 		}
 
-		const postRes = await createEventPost(
-			requestSender( api, adminHeaders ),
-			{ title: `Get-tickets questionnaire test ${ Date.now() }` }
-		);
-		eventPostId = postRes.id;
-
-		const edRes = await createEventDate(
-			requestSender( api, adminHeaders ),
-			{
-				title: `Get-tickets questionnaire test ${ Date.now() }`,
-				link_type: 'post',
+		await createTicketedEvent( requestSender( api, adminHeaders ), {
+			title: `Get-tickets questionnaire test ${ Date.now() }`,
+			date: {
 				start_date: '2035-06-01',
-				start_time: '10:00:00',
-				end_date: '2035-06-01',
-				end_time: '12:00:00',
-			}
-		);
-		eventDateId = edRes.id;
-
-		// The create endpoint doesn't wire event_id through — a PUT is
-		// needed to actually link the post (see CalendarFeedController.api.spec.js
-		// for the same quirk). Needed here so the "linked to fair-audience
-		// participant" test's SignupHookBridge::link_participant() call can
-		// resolve a real event_id via get_resolved_event_id().
-		await linkEventDate(
-			requestSender( api, adminHeaders ),
-			eventDateId,
-			eventPostId
-		);
+				title: `Get-tickets questionnaire test ${ Date.now() }`,
+			},
+			tickets: false,
+			track: event,
+		} );
+		eventDateId = event.eventDateId;
 	} );
 
 	test.afterAll( async () => {
+		const { postId: eventPostId } = event;
 		if ( eventPostId ) {
 			await api.delete(
 				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,

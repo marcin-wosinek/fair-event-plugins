@@ -15,11 +15,9 @@
 
 import { test, expect, request } from '@playwright/test';
 import {
-	createEventDate,
-	createEventPost,
-	linkEventDate,
+	createTicketedEvent,
 	requestSender,
-	saveTickets,
+	trackEvent,
 } from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -42,7 +40,7 @@ function uniqueEmail( prefix ) {
 
 test.describe( 'GetTicketsController — payments unavailable (fail closed)', () => {
 	let api;
-	let eventPostId;
+	const event = trackEvent();
 	let masterEventDateId;
 	let occurrenceIds;
 	let singleTypeId;
@@ -63,82 +61,53 @@ test.describe( 'GetTicketsController — payments unavailable (fail closed)', ()
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 
-		const postRes = await createEventPost(
-			requestSender( api, adminHeaders ),
-			{ title: `Get-tickets payments-unavailable test ${ Date.now() }` }
-		);
-		eventPostId = postRes.id;
-
-		const edBody = await createEventDate(
+		const fixture = await createTicketedEvent(
 			requestSender( api, adminHeaders ),
 			{
 				title: `Get-tickets payments-unavailable test ${ Date.now() }`,
-				link_type: 'post',
-				start_date: '2035-05-01',
-				start_time: '10:00:00',
-				end_date: '2035-05-01',
-				end_time: '12:00:00',
-				rrule: 'FREQ=WEEKLY;COUNT=3',
+				date: {
+					start_date: '2035-05-01',
+					title: `Get-tickets payments-unavailable test ${ Date.now() }`,
+					rrule: 'FREQ=WEEKLY;COUNT=3',
+				},
+				tickets: {
+					capacity: undefined,
+					activities: undefined,
+					types: [
+						{
+							name: 'Single session',
+							minimum_instances: undefined,
+							price: 20,
+						},
+						{
+							name: 'Series pass',
+							recurrence_scope: 'whole_series',
+							minimum_instances: undefined,
+							price: 30,
+						},
+						{
+							name: 'Pick your sessions',
+							recurrence_scope: 'multiple_instances',
+							minimum_instances: 2,
+							price: 10,
+						},
+					],
+				},
+				track: event,
 			}
 		);
-		masterEventDateId = edBody.id;
-
-		// The create endpoint doesn't wire event_id through — a PUT is
-		// needed to actually link the post (see CalendarFeedController.api.spec.js
-		// for the same quirk).
-		await linkEventDate(
-			requestSender( api, adminHeaders ),
-			masterEventDateId,
-			eventPostId
-		);
-
-		// generated_occurrences comes straight off the create response
-		// (master + 2 generated for COUNT=3 / 3 manual dates) — the
-		// event_id query-filter on the list route doesn't actually filter
-		// (a separate pre-existing bug), so deriving from edRes avoids it.
-		occurrenceIds = [
-			masterEventDateId,
-			...edBody.generated_occurrences.map( ( o ) => o.id ),
-		].sort();
+		masterEventDateId = fixture.eventDateId;
+		occurrenceIds = fixture.occurrenceIds.sort();
 		expect( occurrenceIds.length ).toBe( 3 );
-
-		// Three priced ticket types — one per purchase path — plus an
-		// always-on sale period so each price resolves server-side.
-		const { ticket_types: types = [] } = await saveTickets(
-			requestSender( api, adminHeaders ),
-			masterEventDateId,
-			{
-				capacity: undefined,
-				activities: undefined,
-				types: [
-					{
-						name: 'Single session',
-						minimum_instances: undefined,
-						price: 20,
-					},
-					{
-						name: 'Series pass',
-						recurrence_scope: 'whole_series',
-						minimum_instances: undefined,
-						price: 30,
-					},
-					{
-						name: 'Pick your sessions',
-						recurrence_scope: 'multiple_instances',
-						minimum_instances: 2,
-						price: 10,
-					},
-				],
-			}
-		);
+		const types = fixture.tickets.ticket_types || [];
 		singleTypeId = types.find(
-			( t ) => t.recurrence_scope === 'single_instance'
+			( type ) => type.recurrence_scope === 'single_instance'
 		)?.id;
 		seriesTypeId = types.find(
-			( t ) => t.recurrence_scope === 'whole_series'
+			( type ) => type.recurrence_scope === 'whole_series'
 		)?.id;
 		multiTypeId = types.find(
-			( t ) => t.recurrence_scope === 'multiple_instances'
+			( type ) => type.recurrence_scope === 'multiple_instances'
 		)?.id;
 		expect( singleTypeId ).toBeTruthy();
 		expect( seriesTypeId ).toBeTruthy();
@@ -146,6 +115,7 @@ test.describe( 'GetTicketsController — payments unavailable (fail closed)', ()
 	} );
 
 	test.afterAll( async () => {
+		const { postId: eventPostId } = event;
 		if ( eventPostId ) {
 			await api.delete(
 				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,

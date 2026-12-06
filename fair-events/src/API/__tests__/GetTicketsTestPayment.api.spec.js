@@ -21,8 +21,10 @@
 
 import { test, expect, request } from '@playwright/test';
 import {
+	GENERAL_ADMISSION_TICKETS,
 	createTicketedEvent,
 	requestSender,
+	trackEvent,
 } from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -39,7 +41,7 @@ const adminHeaders = {
 
 test.describe( 'GetTicketsController — test-payment classification (#1866)', () => {
 	let api;
-	let eventPostId;
+	const event = trackEvent();
 	let eventDateId;
 	let ticketTypeId;
 	const signupIds = new Set();
@@ -126,29 +128,13 @@ test.describe( 'GetTicketsController — test-payment classification (#1866)', (
 		const { typeIds } = await createTicketedEvent(
 			requestSender( api, adminHeaders ),
 			{
-				title: title,
+				title,
 				date: { start_date: '2035-07-01' },
-				tickets: {
-					capacity: undefined,
-					activities: undefined,
-					types: [
-						{
-							name: 'General Admission',
-							minimum_instances: undefined,
-						},
-					],
-					salePeriodName: 'Always available',
-				},
-				track: {
-					post: ( id ) => {
-						eventPostId = id;
-					},
-					eventDate: ( id ) => {
-						eventDateId = id;
-					},
-				},
+				tickets: GENERAL_ADMISSION_TICKETS,
+				track: event,
 			}
 		);
+		eventDateId = event.eventDateId;
 		ticketTypeId = typeIds[ 0 ];
 	} );
 
@@ -166,12 +152,14 @@ test.describe( 'GetTicketsController — test-payment classification (#1866)', (
 				params: { id: transactionId },
 			} );
 		}
+		const { eventDateId } = event;
 		if ( eventDateId ) {
 			await api.delete(
 				`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
 				{ headers: adminHeaders }
 			);
 		}
+		const { postId: eventPostId } = event;
 		if ( eventPostId ) {
 			await api.delete(
 				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,

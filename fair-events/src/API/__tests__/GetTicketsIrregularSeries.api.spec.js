@@ -12,11 +12,9 @@
 
 import { test, expect, request } from '@playwright/test';
 import {
-	createEventDate,
-	createEventPost,
-	linkEventDate,
+	createTicketedEvent,
 	requestSender,
-	saveTickets,
+	trackEvent,
 } from '../../../../e2e/support/ticketed-event';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
@@ -33,8 +31,7 @@ const adminHeaders = {
 
 test.describe( 'GetTicketsController — irregular (manual) series whole_series scope', () => {
 	let api;
-	let eventPostId;
-	let masterEventDateId;
+	const event = trackEvent();
 	let occurrenceIds;
 	let childEventDateId;
 	let ticketTypeId;
@@ -42,69 +39,40 @@ test.describe( 'GetTicketsController — irregular (manual) series whole_series 
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
 
-		const postRes = await createEventPost(
-			requestSender( api, adminHeaders ),
-			{ title: `Get-tickets irregular series test ${ Date.now() }` }
-		);
-		eventPostId = postRes.id;
-
-		const edBody = await createEventDate(
+		const fixture = await createTicketedEvent(
 			requestSender( api, adminHeaders ),
 			{
 				title: `Get-tickets irregular series test ${ Date.now() }`,
-				link_type: 'post',
-				start_date: '2035-07-01',
-				start_time: '10:00:00',
-				end_date: '2035-07-01',
-				end_time: '12:00:00',
-				recurrence_mode: 'manual',
-				manual_dates: [ '2035-07-01', '2035-07-10', '2035-07-20' ],
+				date: {
+					start_date: '2035-07-01',
+					title: `Get-tickets irregular series test ${ Date.now() }`,
+					recurrence_mode: 'manual',
+					manual_dates: [ '2035-07-01', '2035-07-10', '2035-07-20' ],
+				},
+				tickets: {
+					capacity: undefined,
+					activities: undefined,
+					types: [
+						{
+							name: 'Season pass',
+							recurrence_scope: 'whole_series',
+							minimum_instances: undefined,
+							price: 25,
+						},
+					],
+				},
+				track: event,
 			}
 		);
-		masterEventDateId = edBody.id;
-
-		// The create endpoint doesn't wire event_id through — a PUT is
-		// needed to actually link the post (see CalendarFeedController.api.spec.js
-		// for the same quirk).
-		await linkEventDate(
-			requestSender( api, adminHeaders ),
-			masterEventDateId,
-			eventPostId
-		);
-
-		// generated_occurrences comes straight off the create response
-		// (master + 2 generated for COUNT=3 / 3 manual dates) — the
-		// event_id query-filter on the list route doesn't actually filter
-		// (a separate pre-existing bug), so deriving from edRes avoids it.
-		occurrenceIds = [
-			masterEventDateId,
-			...edBody.generated_occurrences.map( ( o ) => o.id ),
-		].sort();
+		occurrenceIds = fixture.occurrenceIds.sort();
 		expect( occurrenceIds.length ).toBe( 3 );
-		// A non-first occurrence — the case exercised for whole-series coverage.
 		childEventDateId = occurrenceIds[ 1 ];
-
-		const ticketsBody = await saveTickets(
-			requestSender( api, adminHeaders ),
-			masterEventDateId,
-			{
-				capacity: undefined,
-				types: [
-					{
-						name: 'Season pass',
-						recurrence_scope: 'whole_series',
-						minimum_instances: undefined,
-						price: 25,
-					},
-				],
-				activities: undefined,
-			}
-		);
-		ticketTypeId = ticketsBody.ticket_types?.[ 0 ]?.id;
+		ticketTypeId = fixture.typeIds[ 0 ];
 		expect( ticketTypeId ).toBeTruthy();
 	} );
 
 	test.afterAll( async () => {
+		const { postId: eventPostId } = event;
 		if ( eventPostId ) {
 			await api.delete(
 				`/wp-json/wp/v2/fair_event/${ eventPostId }?force=true`,
