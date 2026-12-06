@@ -36,7 +36,9 @@ Two site-scoped tables, installed by `Models\MarketingAssetRepository` on
   schema version 3, #2521, where every earlier row reads `plain`),
   `attachment_id` (nullable), `image_removed`, `source_attachment_id`
   (nullable; schema version 4, #2599, where every earlier row has none),
-  `schedule_item_id` (nullable).
+  `schedule_item_id` (nullable), `request_uuid` (nullable, unique per
+  `event_date_id`; schema version 5, #2607, where every earlier row and
+  every create without `request_id` has none).
 - `fair_events_marketing_asset_members` — one row per linked team member,
   unique on `(asset_id, member_id)`, with `disclosure_version`: the version
   of the public-name disclosure accepted when the link was saved, 0 when
@@ -66,15 +68,15 @@ The admin tab uses the logged-in cookie and REST nonce through `apiFetch`.
 
 All in `fair-events/v1`, under `/event-dates/{event_date_id}/marketing-assets`:
 
-| Route           | Methods    | Notes                                                                                                                                                          |
-| --------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `` (collection) | GET        | `page` (from 1), `per_page` (1–100, default 50). Returns `{ items, total, page, per_page, total_pages }`, oldest first, plus `X-WP-Total` / `X-WP-TotalPages`. |
-| `` (collection) | POST       | Create. 201 with the asset.                                                                                                                                    |
-| `/options`      | GET        | What the date's assets can link (see below).                                                                                                                   |
-| `/sources`      | POST       | Upload an SVG source (multipart, field `file`); 201 with the source. Also needs `upload_files`. See [SVG sources](#svg-sources).                               |
-| `/{asset_id}`   | GET        | One asset.                                                                                                                                                     |
-| `/{asset_id}`   | PUT, PATCH | Update. Omitted fields keep their value; `null` (or `[]`, `0`, `""` where it applies) clears an optional one.                                                  |
-| `/{asset_id}`   | DELETE     | `{ deleted: true, previous }`. The attachment stays in the Media Library.                                                                                      |
+| Route           | Methods    | Notes                                                                                                                                                                                                                                                                     |
+| --------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `` (collection) | GET        | `page` (from 1), `per_page` (1–100, default 50), optional `label` (exact use case). Returns `{ items, total, page, per_page, total_pages, labels }`, oldest first, plus `X-WP-Total` / `X-WP-TotalPages`. `labels` lists every use case of the date, whatever the filter. |
+| `` (collection) | POST       | Create. 201 with the asset; 200 with the asset already saved when `request_id` repeats one (see [Retrying a create](#retrying-a-create)).                                                                                                                                 |
+| `/options`      | GET        | What the date's assets can link (see below).                                                                                                                                                                                                                              |
+| `/sources`      | POST       | Upload an SVG source (multipart, field `file`); 201 with the source. Also needs `upload_files`. See [SVG sources](#svg-sources).                                                                                                                                          |
+| `/{asset_id}`   | GET        | One asset.                                                                                                                                                                                                                                                                |
+| `/{asset_id}`   | PUT, PATCH | Update. Omitted fields keep their value; `null` (or `[]`, `0`, `""` where it applies) clears an optional one.                                                                                                                                                             |
+| `/{asset_id}`   | DELETE     | `{ deleted: true, previous }`. The attachment stays in the Media Library.                                                                                                                                                                                                 |
 
 An `asset_id` that belongs to another event date is 404
 `marketing_asset_not_found`, also on another date of the same series. A
@@ -93,6 +95,7 @@ Request fields (POST requires `label`):
 | `source_attachment_id` | integer \| null   | An SVG source from `POST …/sources`. Omitted, the current source is kept; `null` or `0` unlinks it. Never public, and never counts as content.                                                                                                   |
 | `member_ids`           | integer[] \| null | Members of the date's team (the series' team for a generated occurrence). Replaces the linked set. Up to 50. Adding a member needs `publish_member_names`.                                                                                       |
 | `schedule_item_id`     | integer \| null   | An entry of the date's schedule (the series' schedule for a generated occurrence). Never public.                                                                                                                                                 |
+| `request_id`           | string            | POST only, optional. A UUID identifying this create; see [Retrying a create](#retrying-a-create).                                                                                                                                                |
 | `publish_member_names` | boolean           | Confirms that the name and surname of every member in `member_ids` are shown on the public page and offered as filters. See [Publishing team member names](#publishing-team-member-names).                                                       |
 
 An asset needs **text with at least one visible character, a usable image,
@@ -234,6 +237,7 @@ the event's schedule is not enabled. Their lists are then empty.
 |           | `marketing_asset_publication_unconfirmed` (with `ids`)                                                                                      | `member_ids`: a member added without `publish_member_names`                                                 |
 |           | `marketing_asset_publication_needs_members`                                                                                                 | `member_ids`: `publish_member_names` sent without `member_ids`                                              |
 |           | `marketing_asset_schedule_item_not_found`                                                                                                   | `schedule_item_id`                                                                                          |
+|           | `marketing_asset_request_id_invalid`                                                                                                        | `request_id`: not a UUID                                                                                    |
 | 401 / 403 | `rest_forbidden`                                                                                                                            | Not logged in / not allowed.                                                                                |
 | 404       | `rest_no_route`                                                                                                                             | The bundle is off.                                                                                          |
 | 404       | `rest_event_date_not_found`, `marketing_asset_not_found`                                                                                    | See above.                                                                                                  |
@@ -244,6 +248,19 @@ the event's schedule is not enabled. Their lists are then empty.
 While team or schedule management is off, existing links are kept and can
 be removed; only new links (and publishing names not yet public) are
 refused.
+
+### Retrying a create
+
+A create may send `request_id`, a UUID the client makes (#2607). The asset
+stores it, unique per event date, in the same transaction. A later create
+on the same date with the same UUID (case-insensitive) saves nothing and
+returns 200 with the asset the first request saved, unchanged, even if its
+other fields differ. Attempts that overlap save one asset: the unique index
+makes the others wait and then return that asset. So a client that lost
+the answer to a create can send it again without making a duplicate. The
+permission checks run first, so a replay without permission gets 401 or
+403 and learns nothing. The same UUID on another date creates that date's
+own asset. Creates without `request_id` work as before.
 
 ## Publishing team member names
 
@@ -519,6 +536,32 @@ In the admin editor, the **SVG source** section uploads, chooses (from the
 Media Library), downloads, replaces or removes it; **Save asset** saves the
 association. Removing or replacing a source, deleting the asset or turning
 the bundle off keeps the attachment in the Media Library.
+
+## Image versions
+
+**Add image versions** (#2607) adds several versions of one asset at once.
+The organizer enters the use case once, chooses or uploads several PNG or
+JPEG images in one Media Library visit and can attach an SVG source to each
+row (upload or choose, as above), seeing which source belongs to which
+image. Text, schedule and team links are left to the individual editor.
+
+**Save image versions** creates one asset per row, one after another, with
+the existing create route; each row sends its own `request_id`. A saved row
+leaves the batch and the list refreshes; the others stay with their image,
+source and reason:
+
+- **Refused** (a 4xx answer): nothing was saved. The row stays editable and
+  is sent again, as it is then, on the next save.
+- **No answer** (offline, timeout, server error): it may have been saved.
+  The row, and the use case, are locked, and the next save sends exactly
+  the same request, which returns the saved asset if there is one.
+
+An SVG upload error is shown separately from a save error. The batch is
+kept with the other unsaved edits while another Manage Event tab is open;
+a save interrupted by switching tabs comes back as unanswered. Afterwards
+every version is an ordinary asset with its own card and edit action. The
+**Filter by use case** list above the cards shows one use case's assets,
+for example all versions of a poster.
 
 ## Image visibility
 

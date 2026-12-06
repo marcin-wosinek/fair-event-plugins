@@ -117,6 +117,7 @@ export function imageFromAttachment( attachment, mimeTypes ) {
 		height: attachment.height || null,
 		alt: attachment.alt || null,
 		title: attachment.title || '',
+		filename: attachment.filename || null,
 	};
 }
 

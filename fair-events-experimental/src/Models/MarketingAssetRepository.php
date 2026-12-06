@@ -21,6 +21,11 @@ defined( 'WPINC' ) || die;
  * plain text, an optional attachment, an optional SVG source attachment
  * (schema version 4, #2599) and an optional schedule item.
  *
+ * A create may carry a request UUID (schema version 5, #2607), unique per
+ * event date, so a retried create whose response was lost finds the asset
+ * it already saved instead of saving it twice. Rows created without one,
+ * and every row from before version 5, hold NULL.
+ *
  * Each member link records the version of the public-name disclosure an
  * administrator accepted when saving it (#2430). 0, the default (and the
  * value of every link saved before #2430), means the member's name is not
@@ -51,7 +56,7 @@ class MarketingAssetRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '4';
+	public const DB_VERSION = '5';
 
 	/**
 	 * Option holding the installed schema version.
@@ -100,6 +105,16 @@ class MarketingAssetRepository {
 	}
 
 	/**
+	 * Whether the installed tables have the request UUID column (schema
+	 * version 5).
+	 *
+	 * @return bool
+	 */
+	public static function has_request_column() {
+		return (int) get_option( self::DB_VERSION_OPTION, '0' ) >= 5;
+	}
+
+	/**
 	 * Install or upgrade the tables when the stored version differs.
 	 *
 	 * @return void
@@ -133,13 +148,15 @@ class MarketingAssetRepository {
 				image_removed tinyint(1) unsigned NOT NULL DEFAULT 0,
 				source_attachment_id bigint(20) unsigned DEFAULT NULL,
 				schedule_item_id bigint(20) unsigned DEFAULT NULL,
+				request_uuid char(36) DEFAULT NULL,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				KEY event_date_id (event_date_id),
 				KEY attachment_id (attachment_id),
 				KEY source_attachment_id (source_attachment_id),
-				KEY schedule_item_id (schedule_item_id)
+				KEY schedule_item_id (schedule_item_id),
+				UNIQUE KEY event_date_request (event_date_id,request_uuid)
 			) {$charset};"
 		);
 
@@ -232,16 +249,43 @@ class MarketingAssetRepository {
 	}
 
 	/**
-	 * Insert an asset row.
+	 * The ID of the asset an event date's create with this request UUID
+	 * saved.
 	 *
-	 * @param array $data `event_date_id`, `label`, `text`, `text_format`, `attachment_id` (int|null), `source_attachment_id` (int|null), `schedule_item_id` (int|null).
+	 * @param int    $event_date_id Event date ID.
+	 * @param string $request_uuid  Request UUID, lowercase.
+	 * @return int Asset ID, 0 when none.
+	 */
+	public function find_id_by_request( $event_date_id, $request_uuid ) {
+		global $wpdb;
+
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE event_date_id = %d AND request_uuid = %s',
+				self::assets_table(),
+				(int) $event_date_id,
+				(string) $request_uuid
+			)
+		);
+	}
+
+	/**
+	 * Insert an asset row. With a request UUID another create of the same
+	 * event date already holds, the insert fails quietly: the caller looks
+	 * up that asset instead.
+	 *
+	 * @param array $data `event_date_id`, `label`, `text`, `text_format`, `attachment_id` (int|null), `source_attachment_id` (int|null), `schedule_item_id` (int|null), optional `request_uuid` (string|null).
 	 * @return int New asset ID, 0 on failure.
 	 */
 	public function insert( array $data ) {
 		global $wpdb;
 
-		$now = current_time( 'mysql', true );
-		$ok  = $wpdb->insert(
+		$now     = current_time( 'mysql', true );
+		$request = ! empty( $data['request_uuid'] ) ? (string) $data['request_uuid'] : null;
+		// A duplicate request is expected under concurrent retries; keep its
+		// database error out of the REST response.
+		$suppressed = $request ? $wpdb->suppress_errors( true ) : null;
+		$ok         = $wpdb->insert(
 			self::assets_table(),
 			array(
 				'event_date_id'        => (int) $data['event_date_id'],
@@ -252,11 +296,15 @@ class MarketingAssetRepository {
 				'image_removed'        => 0,
 				'source_attachment_id' => ! empty( $data['source_attachment_id'] ) ? (int) $data['source_attachment_id'] : null,
 				'schedule_item_id'     => $data['schedule_item_id'] ? (int) $data['schedule_item_id'] : null,
+				'request_uuid'         => $request,
 				'created_at'           => $now,
 				'updated_at'           => $now,
 			),
-			array( '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s', '%s' )
+			array( '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s', '%s', '%s' )
 		);
+		if ( $request ) {
+			$wpdb->suppress_errors( $suppressed );
+		}
 
 		return $ok ? (int) $wpdb->insert_id : 0;
 	}

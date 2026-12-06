@@ -16,6 +16,10 @@
  * Also (#2524) the private image brief: saving exact multi-line text,
  * clearing it, a failed save, a Fair Events too old to store it, the
  * length limit and its draft parked together with an asset edit.
+ * Image versions (#2607): several images under one use case, each saved as
+ * its own asset with its own SVG source; a refused row kept editable for a
+ * retry, an unanswered one replayed exactly and locked until then, the
+ * batch parked across a tab switch, and the use case filter.
  */
 import '@testing-library/jest-dom';
 import {
@@ -944,6 +948,358 @@ describe( 'Marketing tab', () => {
 		expect( await screen.findByLabelText( 'Text' ) ).toHaveValue(
 			'Draft text'
 		);
+	} );
+} );
+
+describe( 'Image versions', () => {
+	/** A Media Library frame whose selection holds the given attachments. */
+	const mediaFrame = ( attachments ) => {
+		const frame = {
+			on: ( event, cb ) => {
+				frame.select = cb;
+			},
+			open: jest.fn(),
+			state: () => ( {
+				get: () => ( {
+					map: ( fn ) =>
+						attachments.map( ( attachment ) =>
+							fn( { toJSON: () => attachment } )
+						),
+					first: () => ( { toJSON: () => attachments[ 0 ] } ),
+				} ),
+			} ),
+		};
+		window.wp = { media: jest.fn( () => frame ) };
+		return frame;
+	};
+
+	const images = [
+		{
+			id: 61,
+			mime: 'image/png',
+			url: 'https://example.test/a.png',
+			filename: 'poster-a.png',
+			title: 'poster-a',
+		},
+		{
+			id: 62,
+			mime: 'image/jpeg',
+			url: 'https://example.test/b.jpg',
+			filename: 'poster-b.jpg',
+			title: 'poster-b',
+		},
+	];
+
+	const svg = {
+		attachment_id: 71,
+		available: true,
+		unavailable_reason: null,
+		url: 'https://example.test/b.svg',
+		filename: 'poster-b.svg',
+		title: 'poster-b',
+	};
+
+	const row = ( name ) =>
+		screen.getByRole( 'listitem', { name: new RegExp( name ) } );
+
+	/** Open the batch, name it and choose both images. */
+	const startBatch = async () => {
+		const frame = mediaFrame( images );
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'Add image versions' } )
+		);
+		expect(
+			screen.getByText( 'Event date: Summer jam, July 10, 2035' )
+		).toBeInTheDocument();
+		fireEvent.change( screen.getByLabelText( 'Use case' ), {
+			target: { value: 'Poster' },
+		} );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Choose or upload images' } )
+		);
+		expect( window.wp.media ).toHaveBeenCalledWith(
+			expect.objectContaining( { multiple: 'add' } )
+		);
+		act( () => frame.select() );
+		expect( screen.getByText( '2 images selected' ) ).toBeInTheDocument();
+	};
+
+	const batchProps = {
+		eventTitle: 'Summer jam',
+		eventDate: { start_date: '2035-07-10', all_day: true },
+	};
+
+	const creates = ( writes ) =>
+		writes.mock.calls
+			.map( ( [ req ] ) => req )
+			.filter( ( req ) => req.path === BASE );
+
+	it( 'saves each image as its own asset and keeps a refused one for a retry', async () => {
+		let attempt = 0;
+		const writes = jest.fn( ( req ) => {
+			if ( req.path.endsWith( '/sources' ) ) {
+				return Promise.resolve( svg );
+			}
+			attempt++;
+			if ( 2 === attempt ) {
+				return Promise.reject( {
+					code: 'rest_invalid_param',
+					message: 'Invalid parameter(s): source_attachment_id',
+					data: {
+						status: 400,
+						params: {
+							source_attachment_id: 'This SVG file changed.',
+						},
+					},
+				} );
+			}
+			return Promise.resolve(
+				asset( { id: 80 + attempt, label: req.data.label } )
+			);
+		} );
+		mockApi( { writes } );
+		renderTab( batchProps );
+		await startBatch();
+
+		fireEvent.change(
+			within( row( 'poster-b.jpg' ) ).getByTestId(
+				'fair-events-marketing-version-source-file'
+			),
+			{
+				target: {
+					files: [
+						new window.File( [ '<svg/>' ], 'poster-b.svg', {
+							type: 'image/svg+xml',
+						} ),
+					],
+				},
+			}
+		);
+		expect(
+			await within( row( 'poster-b.jpg' ) ).findByText(
+				'SVG source: poster-b.svg'
+			)
+		).toBeInTheDocument();
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save 2 image versions' } )
+		);
+		await noticeText(
+			'Saved 1 of 2 image versions. The version still listed below was not saved: check its message and save it again.'
+		);
+		const [ first, second ] = creates( writes );
+		expect( first.data ).toEqual( {
+			label: 'Poster',
+			attachment_id: 61,
+			source_attachment_id: null,
+			request_id: expect.stringMatching(
+				/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+			),
+		} );
+		expect( second.data ).toMatchObject( {
+			attachment_id: 62,
+			source_attachment_id: 71,
+		} );
+		expect( second.data.request_id ).not.toBe( first.data.request_id );
+
+		// Only the refused row stays, with its pairing and its reason.
+		expect(
+			screen.queryByRole( 'listitem', { name: /poster-a/ } )
+		).not.toBeInTheDocument();
+		expect(
+			within( row( 'poster-b.jpg' ) ).getByText(
+				'This version was not saved: This SVG file changed.',
+				{ selector: '.components-notice__content' }
+			)
+		).toBeInTheDocument();
+		expect(
+			within( row( 'poster-b.jpg' ) ).getByText(
+				'SVG source: poster-b.svg'
+			)
+		).toBeInTheDocument();
+		// Nothing was saved, so it can still be changed.
+		expect(
+			within( row( 'poster-b.jpg' ) ).getByRole( 'button', {
+				name: 'Remove SVG source of poster-b.jpg',
+			} )
+		).toBeEnabled();
+		expect( screen.getByLabelText( 'Use case' ) ).toBeEnabled();
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save 1 image version' } )
+		);
+		await noticeText( 'Saved 1 image version as “Poster”.' );
+		const third = creates( writes )[ 2 ];
+		expect( third.data ).toEqual( second.data );
+		expect(
+			screen.queryByRole( 'heading', { name: 'New image versions' } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'replays an unanswered row exactly and locks it until then', async () => {
+		let attempt = 0;
+		const writes = jest.fn( ( req ) => {
+			attempt++;
+			if ( 2 === attempt ) {
+				return Promise.reject( {
+					code: 'fetch_error',
+					message: 'You are probably offline.',
+				} );
+			}
+			return Promise.resolve(
+				asset( { id: 90 + attempt, label: req.data.label } )
+			);
+		} );
+		mockApi( { writes } );
+		renderTab( batchProps );
+		await startBatch();
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save 2 image versions' } )
+		);
+		await noticeText(
+			'Saved 1 of 2 image versions. The version still listed below was not saved: check its message and save it again.'
+		);
+		expect(
+			within( row( 'poster-b.jpg' ) ).getByText(
+				/it may already be saved/,
+				{ selector: '.components-notice__content' }
+			)
+		).toBeInTheDocument();
+		expect( screen.getByLabelText( 'Use case' ) ).toBeDisabled();
+		expect(
+			within( row( 'poster-b.jpg' ) ).getByRole( 'button', {
+				name: 'Remove poster-b.jpg from this batch',
+			} )
+		).toBeDisabled();
+		expect(
+			within( row( 'poster-b.jpg' ) ).getByRole( 'button', {
+				name: 'Upload SVG source for poster-b.jpg',
+			} )
+		).toHaveAttribute( 'aria-disabled', 'true' );
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save 1 image version' } )
+		);
+		await noticeText( 'Saved 1 image version as “Poster”.' );
+		const sent = creates( writes );
+		expect( sent ).toHaveLength( 3 );
+		expect( sent[ 2 ].data ).toEqual( sent[ 1 ].data );
+	} );
+
+	it( 'parks a batch and restores it, an interrupted save as unanswered', async () => {
+		mockApi( { writes: jest.fn() } );
+		const setTabDirty = jest.fn();
+		const setTabDraft = jest.fn();
+		const { unmount } = renderTab( {
+			...batchProps,
+			setTabDirty,
+			setTabDraft,
+		} );
+		await startBatch();
+		await waitFor( () =>
+			expect( setTabDirty ).toHaveBeenLastCalledWith(
+				'marketing-assets',
+				true
+			)
+		);
+		const draft = setTabDraft.mock.calls.at( -1 )[ 1 ];
+		expect( draft.batch.label ).toBe( 'Poster' );
+		expect( draft.batch.rows ).toHaveLength( 2 );
+		unmount();
+
+		// The second row was being saved when the tab was left.
+		const parked = {
+			...draft,
+			batch: {
+				...draft.batch,
+				rows: [
+					draft.batch.rows[ 0 ],
+					{
+						...draft.batch.rows[ 1 ],
+						status: 'saving',
+						sent: {
+							label: 'Poster',
+							attachment_id: 62,
+							source_attachment_id: null,
+							request_id: draft.batch.rows[ 1 ].requestId,
+						},
+					},
+				],
+			},
+		};
+		renderTab( { ...batchProps, getTabDraft: () => parked } );
+		expect( await screen.findByLabelText( 'Use case' ) ).toHaveValue(
+			'Poster'
+		);
+		expect( screen.getByLabelText( 'Use case' ) ).toBeDisabled();
+		expect(
+			within( row( 'poster-b.jpg' ) ).getByText(
+				/it may already be saved/,
+				{ selector: '.components-notice__content' }
+			)
+		).toBeInTheDocument();
+		expect(
+			within( row( 'poster-a.png' ) ).getByRole( 'button', {
+				name: 'Remove poster-a.png from this batch',
+			} )
+		).toBeEnabled();
+		expect(
+			screen.getByRole( 'button', { name: 'Save 2 image versions' } )
+		).toBeEnabled();
+	} );
+
+	it( 'filters the list by use case', async () => {
+		apiFetch.mockImplementation( ( req ) => {
+			if ( req.path === BRIEF ) {
+				return Promise.resolve( briefResponse() );
+			}
+			if ( req.path.endsWith( '/options' ) ) {
+				return Promise.resolve( options() );
+			}
+			const all = [
+				asset( { id: 1, label: 'Poster' } ),
+				asset( { id: 2, label: 'Story' } ),
+			];
+			const label = new URLSearchParams( req.path.split( '?' )[ 1 ] ).get(
+				'label'
+			);
+			return Promise.resolve( {
+				...list(
+					label ? all.filter( ( a ) => a.label === label ) : all
+				),
+				labels: [ 'Poster', 'Story' ],
+			} );
+		} );
+		renderTab();
+		const filter = await screen.findByRole( 'combobox', {
+			name: 'Filter by use case',
+		} );
+		expect( screen.getAllByRole( 'heading', { level: 3 } ) ).toHaveLength(
+			2
+		);
+		fireEvent.change( filter, { target: { value: 'Story' } } );
+		await waitFor( () =>
+			expect(
+				screen.queryByRole( 'heading', { name: 'Poster' } )
+			).not.toBeInTheDocument()
+		);
+		expect(
+			screen.getByRole( 'heading', { name: 'Story' } )
+		).toBeVisible();
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: `${ BASE }?per_page=100&page=1&label=Story`,
+		} );
+
+		// Filtering waits while a form is open.
+		fireEvent.change( filter, { target: { value: '' } } );
+		await screen.findByRole( 'heading', { name: 'Poster' } );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Add image versions' } )
+		);
+		expect(
+			screen.getByRole( 'combobox', { name: 'Filter by use case' } )
+		).toBeDisabled();
 	} );
 } );
 

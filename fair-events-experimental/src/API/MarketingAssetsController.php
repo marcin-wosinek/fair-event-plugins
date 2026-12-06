@@ -22,6 +22,9 @@ defined( 'WPINC' ) || die;
  * Authenticated management of an occurrence's marketing assets (#2396).
  *
  * - `GET`, `POST /fair-events/v1/event-dates/{event_date_id}/marketing-assets`
+ *   — a list filtered by exact `label`, and a create that may carry a
+ *   `request_id` UUID (#2607): a retry with the same one returns the asset
+ *   it already saved (200) instead of creating another (201).
  * - `GET`, `PUT`/`PATCH`, `DELETE …/marketing-assets/{asset_id}`
  * - `GET …/marketing-assets/options` — the team members and schedule items
  *   the date's assets can link, and whether each can be added now.
@@ -95,7 +98,15 @@ class MarketingAssetsController extends WP_REST_Controller {
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'create_item' ),
 					'permission_callback' => array( $this, 'create_item_permissions_check' ),
-					'args'                => $this->write_args( true ),
+					'args'                => array_merge(
+						$this->write_args( true ),
+						array(
+							'request_id' => array(
+								'description' => __( 'Optional UUID identifying this create. Retrying with the same UUID on this date returns the asset it saved, unchanged, with status 200 instead of creating another one.', 'fair-events-experimental' ),
+								'type'        => 'string',
+							),
+						)
+					),
 				),
 			)
 		);
@@ -176,6 +187,10 @@ class MarketingAssetsController extends WP_REST_Controller {
 				'default'     => 50,
 				'minimum'     => 1,
 				'maximum'     => 100,
+			),
+			'label'    => array(
+				'description' => __( 'Only assets with exactly this use case.', 'fair-events-experimental' ),
+				'type'        => 'string',
 			),
 		);
 	}
@@ -344,7 +359,8 @@ class MarketingAssetsController extends WP_REST_Controller {
 			return $event_date;
 		}
 
-		$list     = $this->service->list_assets( $event_date, (int) $request['page'], (int) $request['per_page'] );
+		$label    = $request->has_param( 'label' ) && '' !== (string) $request['label'] ? (string) $request['label'] : null;
+		$list     = $this->service->list_assets( $event_date, (int) $request['page'], (int) $request['per_page'], $label );
 		$response = new WP_REST_Response( $list, 200 );
 		$response->header( 'X-WP-Total', (string) $list['total'] );
 		$response->header( 'X-WP-TotalPages', (string) $list['total_pages'] );
@@ -393,12 +409,16 @@ class MarketingAssetsController extends WP_REST_Controller {
 			return $event_date;
 		}
 
-		$result = $this->service->create_asset( $event_date, $this->submitted( $request ) );
+		$params = $this->submitted( $request );
+		if ( $request->has_param( 'request_id' ) ) {
+			$params['request_id'] = $request->get_param( 'request_id' );
+		}
+		$result = $this->service->create_or_replay( $event_date, $params );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
 
-		return new WP_REST_Response( $result, 201 );
+		return new WP_REST_Response( $result['asset'], $result['created'] ? 201 : 200 );
 	}
 
 	/**

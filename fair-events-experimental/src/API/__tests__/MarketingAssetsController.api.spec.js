@@ -24,6 +24,11 @@
  * deletion, public responses without the source, and the standard direct
  * file URL.
  *
+ * Image versions (#2607): a create retried with its request UUID, after a
+ * lost response or overlapping, returns the asset it saved; the UUID is
+ * scoped to its date, a replay without permission reveals nothing, and the
+ * list filters by exact use case.
+ *
  * Linking a member needs `publish_member_names` since #2430; the public
  * side is covered by PublicMarketingAssetsController.api.spec.js.
  *
@@ -31,6 +36,7 @@
  * and leaves both bundles off (their default).
  */
 
+import { randomUUID } from 'node:crypto';
 import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
 import {
@@ -957,6 +963,113 @@ test.describe( 'MarketingAssetsController', () => {
 				( await foreign.json() ).data.details.source_attachment_id.code
 			).toBe( 'marketing_asset_source_unvalidated' );
 		}
+	} );
+
+	test( 'a create retried with its request ID returns the saved asset', async () => {
+		const { id } = await createEvent();
+		const { id: otherId } = await createEvent( {
+			startDate: '2035-10-04',
+		} );
+		const storedWith = async ( requestId ) =>
+			Number(
+				await evalJson(
+					`global $wpdb; echo 'JSON:' . wp_json_encode( $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE request_uuid = %s', $wpdb->prefix . 'fair_events_marketing_assets', '${ requestId }' ) ) );`
+				)
+			);
+
+		// The first response is lost; the retry gets the asset it saved,
+		// unchanged, even when the retry's body differs.
+		const requestId = randomUUID();
+		const first = await createOk( id, {
+			label: 'Poster',
+			text: 'Version A',
+			request_id: requestId,
+		} );
+		const retry = await create( id, {
+			label: 'Poster',
+			text: 'Changed meanwhile',
+			request_id: requestId.toUpperCase(),
+		} );
+		expect( retry.status() ).toBe( 200 );
+		const replayed = await retry.json();
+		expect( replayed.id ).toBe( first.id );
+		expect( replayed.text ).toBe( 'Version A' );
+		expect( await storedWith( requestId ) ).toBe( 1 );
+
+		// Overlapping attempts save one asset and all get it back.
+		const concurrentId = randomUUID();
+		const attempts = await Promise.all(
+			[ 1, 2, 3 ].map( () =>
+				create( id, {
+					label: 'Poster',
+					text: 'Version B',
+					request_id: concurrentId,
+				} )
+			)
+		);
+		const bodies = await Promise.all(
+			attempts.map( ( res ) => res.json() )
+		);
+		expect(
+			attempts.map( ( res ) => res.status() ).sort(),
+			JSON.stringify( bodies )
+		).toEqual( [ 200, 200, 201 ] );
+		expect( new Set( bodies.map( ( body ) => body.id ) ).size ).toBe( 1 );
+		expect( await storedWith( concurrentId ) ).toBe( 1 );
+
+		// A request ID belongs to its date: another date creates its own.
+		const elsewhere = await createOk( otherId, {
+			label: 'Poster',
+			text: 'Other date',
+			request_id: requestId,
+		} );
+		expect( elsewhere.id ).not.toBe( first.id );
+		expect( elsewhere.event_date_id ).toBe( otherId );
+
+		// Without permission a replay reveals nothing.
+		const anonymousReplay = await anon.post( assetsPath( id ), {
+			data: { label: 'Poster', text: 'x', request_id: requestId },
+		} );
+		expect( anonymousReplay.status() ).toBe( 401 );
+		const editorReplay = await create(
+			id,
+			{ label: 'Poster', text: 'x', request_id: requestId },
+			editorHeaders
+		);
+		expect( editorReplay.status() ).toBe( 403 );
+		expect( await editorReplay.text() ).not.toContain( 'Version A' );
+
+		const invalid = await create( id, {
+			label: 'Poster',
+			text: 'x',
+			request_id: 'not-a-uuid',
+		} );
+		expect( invalid.status() ).toBe( 400 );
+		expect( ( await invalid.json() ).data.details.request_id.code ).toBe(
+			'marketing_asset_request_id_invalid'
+		);
+
+		// Creates without a request ID are unaffected.
+		await createOk( id, { label: 'Story', text: 'One' } );
+		await createOk( id, { label: 'Story', text: 'One' } );
+
+		// The list filters by exact use case and names every use case.
+		const filtered = await (
+			await api.get( `${ assetsPath( id ) }?label=Poster`, {
+				headers: adminHeaders,
+			} )
+		).json();
+		expect( filtered.total ).toBe( 2 );
+		expect(
+			filtered.items.every( ( asset ) => asset.label === 'Poster' )
+		).toBe( true );
+		expect( filtered.labels ).toEqual( [ 'Poster', 'Story' ] );
+		const prefix = await (
+			await api.get( `${ assetsPath( id ) }?label=Post`, {
+				headers: adminHeaders,
+			} )
+		).json();
+		expect( prefix.total ).toBe( 0 );
 	} );
 
 	test( 'paginates and deletes', async () => {

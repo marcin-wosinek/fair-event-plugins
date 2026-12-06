@@ -40,6 +40,10 @@ defined( 'WPINC' ) || die;
  * asset page, with the same Media Library lifecycle. See
  * docs/marketing-assets.md.
  *
+ * A create may send a request UUID (#2607). It is stored with the asset,
+ * unique per event date, so a retry whose first response was lost gets the
+ * asset that request already saved, even when both attempts overlap.
+ *
  * Asset content is public on the occurrence's asset page (#2430). A linked
  * member's name is published only once an administrator saves the link
  * with `publish_member_names`, which records {@see self::DISCLOSURE_VERSION}
@@ -298,16 +302,24 @@ class MarketingAssets {
 	/**
 	 * One page of a date's assets.
 	 *
-	 * @param EventDates $event_date Event date.
-	 * @param int        $page       Page, from 1.
-	 * @param int        $per_page   Page size.
-	 * @return array{items: array[], total: int, page: int, per_page: int, total_pages: int}
+	 * @param EventDates  $event_date Event date.
+	 * @param int         $page       Page, from 1.
+	 * @param int         $per_page   Page size.
+	 * @param string|null $label     Exact use case to list, null for all.
+	 * @return array{items: array[], total: int, page: int, per_page: int, total_pages: int, labels: string[]}
 	 */
-	public function list_assets( EventDates $event_date, $page, $per_page ) {
-		$total = $this->repository->count_for_event_date( (int) $event_date->id );
-		$rows  = $this->repository->page_for_event_date( (int) $event_date->id, $per_page, ( $page - 1 ) * $per_page );
+	public function list_assets( EventDates $event_date, $page, $per_page, $label = null ) {
+		$offset = ( $page - 1 ) * $per_page;
+		if ( null === $label ) {
+			$total = $this->repository->count_for_event_date( (int) $event_date->id );
+			$rows  = $this->repository->page_for_event_date( (int) $event_date->id, $per_page, $offset );
+		} else {
+			$total = $this->repository->count_filtered( (int) $event_date->id, $label, null, 0 );
+			$rows  = $this->repository->page_filtered( (int) $event_date->id, $label, null, 0, $per_page, $offset );
+		}
 
 		return array(
+			'labels'      => $this->repository->labels_for_event_date( (int) $event_date->id ),
 			'items'       => $this->shape_all( $event_date, $rows ),
 			'total'       => $total,
 			'page'        => (int) $page,
@@ -339,7 +351,65 @@ class MarketingAssets {
 	 * @return array|WP_Error The new asset.
 	 */
 	public function create_asset( EventDates $event_date, array $params ) {
-		return $this->write( $event_date, null, $params );
+		$result = $this->create_or_replay( $event_date, $params );
+		return is_wp_error( $result ) ? $result : $result['asset'];
+	}
+
+	/**
+	 * Create an asset, or, for a request UUID this date's assets already
+	 * hold, return the asset that request saved, unchanged.
+	 *
+	 * @param EventDates $event_date Event date.
+	 * @param array      $params     Submitted fields; see write(), plus
+	 *                               optional `request_id` (UUID).
+	 * @return array{asset: array, created: bool}|WP_Error
+	 */
+	public function create_or_replay( EventDates $event_date, array $params ) {
+		$errors = $this->validate_fields( $params, true );
+		if ( $errors ) {
+			return self::invalid( $errors );
+		}
+
+		$request = isset( $params['request_id'] ) && '' !== $params['request_id'] ? strtolower( (string) $params['request_id'] ) : null;
+		if ( $request ) {
+			$replayed = $this->replay( $event_date, $request );
+			if ( $replayed ) {
+				return $replayed;
+			}
+		}
+
+		$result = $this->write( $event_date, null, $params, $request );
+		if ( $request && is_wp_error( $result ) && 'marketing_asset_save_failed' === $result->get_error_code() ) {
+			// An overlapping attempt with the same UUID won the unique index.
+			$replayed = $this->replay( $event_date, $request );
+			if ( $replayed ) {
+				return $replayed;
+			}
+		}
+
+		return is_wp_error( $result ) ? $result : array(
+			'asset'   => $result,
+			'created' => true,
+		);
+	}
+
+	/**
+	 * The asset an earlier create of this date with this request UUID saved.
+	 *
+	 * @param EventDates $event_date Event date.
+	 * @param string     $request    Request UUID, lowercase.
+	 * @return array{asset: array, created: bool}|null
+	 */
+	private function replay( EventDates $event_date, $request ) {
+		$id  = $this->repository->find_id_by_request( (int) $event_date->id, $request );
+		$row = $id ? $this->repository->find( $id ) : null;
+		if ( ! $row ) {
+			return null;
+		}
+		return array(
+			'asset'   => $this->shape( $event_date, $row ),
+			'created' => false,
+		);
 	}
 
 	/**
@@ -396,13 +466,14 @@ class MarketingAssets {
 	 * `publish_member_names` (bool). A null or empty value clears an
 	 * optional field.
 	 *
-	 * @param EventDates $event_date Event date.
-	 * @param int|null   $asset_id   Asset to update, null to create.
-	 * @param array      $params     Submitted fields.
+	 * @param EventDates  $event_date Event date.
+	 * @param int|null    $asset_id   Asset to update, null to create.
+	 * @param array       $params     Submitted fields.
+	 * @param string|null $request    Request UUID stored with a new asset.
 	 * @return array|WP_Error
 	 * @throws \Throwable Re-thrown after rolling back.
 	 */
-	private function write( EventDates $event_date, $asset_id, array $params ) {
+	private function write( EventDates $event_date, $asset_id, array $params, $request = null ) {
 		global $wpdb;
 
 		$errors = $this->validate_fields( $params, null === $asset_id );
@@ -412,7 +483,7 @@ class MarketingAssets {
 
 		$wpdb->query( 'START TRANSACTION' );
 		try {
-			$result = $this->write_locked( $event_date, $asset_id, $params );
+			$result = $this->write_locked( $event_date, $asset_id, $params, $request );
 		} catch ( \Throwable $e ) {
 			$wpdb->query( 'ROLLBACK' );
 			throw $e;
@@ -431,12 +502,13 @@ class MarketingAssets {
 	/**
 	 * The transactional part of write().
 	 *
-	 * @param EventDates $event_date Event date.
-	 * @param int|null   $asset_id   Asset to update, null to create.
-	 * @param array      $params     Validated fields.
+	 * @param EventDates  $event_date Event date.
+	 * @param int|null    $asset_id   Asset to update, null to create.
+	 * @param array       $params     Validated fields.
+	 * @param string|null $request    Request UUID stored with a new asset.
 	 * @return int|WP_Error Asset ID.
 	 */
-	private function write_locked( EventDates $event_date, $asset_id, array $params ) {
+	private function write_locked( EventDates $event_date, $asset_id, array $params, $request = null ) {
 		$stored = null;
 		if ( null !== $asset_id ) {
 			$stored = $this->repository->find( $asset_id, true );
@@ -584,7 +656,15 @@ class MarketingAssets {
 			$ok = $this->repository->update( $stored['id'], $final );
 			$id = $stored['id'];
 		} else {
-			$id = $this->repository->insert( array_merge( $final, array( 'event_date_id' => (int) $event_date->id ) ) );
+			$id = $this->repository->insert(
+				array_merge(
+					$final,
+					array(
+						'event_date_id' => (int) $event_date->id,
+						'request_uuid'  => $request,
+					)
+				)
+			);
 			$ok = $id > 0;
 		}
 
@@ -654,6 +734,13 @@ class MarketingAssets {
 					),
 				);
 			}
+		}
+
+		if ( $creating && isset( $params['request_id'] ) && '' !== $params['request_id'] && ! ( is_string( $params['request_id'] ) && wp_is_uuid( strtolower( $params['request_id'] ) ) ) ) {
+			$errors['request_id'] = array(
+				'code'    => 'marketing_asset_request_id_invalid',
+				'message' => __( 'The request ID must be a UUID.', 'fair-events-experimental' ),
+			);
 		}
 
 		if ( array_key_exists( 'text_format', $params ) && ! in_array( $params['text_format'], self::TEXT_FORMATS, true ) ) {
