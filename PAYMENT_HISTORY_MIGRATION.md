@@ -2002,7 +2002,7 @@ Run locally only the focused specs named here, as
   linking and splitting examples 11 and 21, reviewing examples 9 and 14, the
   audit, removal, and a re-run keeping every decision), the component tests
   in `src/Admin/payment-history/__tests__/` and
-  `fair-events/e2e/payment-history-reconciliation.spec.js`.
+  `e2e/user-flows/payment-history-reconciliation.spec.js`.
 - **Stage 3 (#2139):** API specs with fixtures for examples 3, 4, 5, 7, 9, 11,
   13, 14, 16 and 20–22. Rerun and resume specs (examples 17, 18). The
   verification report, including the reasons in §6.2. Reconciliation

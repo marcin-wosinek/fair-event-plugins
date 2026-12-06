@@ -1,116 +1,67 @@
-import { test, expect } from '@playwright/test';
+/**
+ * E2E: the Event Signup form shows one checkout total above the submit
+ * button, only while the purchase can be made, and series tickets explain
+ * the dates they cover and their total (#1768).
+ */
 
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( request ) => {
-		try {
-			return { data: await wp.apiFetch( request ) }; // eslint-disable-line no-undef
-		} catch ( error ) {
-			return { error: { code: error.code, message: error.message } };
-		}
-	}, options );
-	if ( result.error ) {
-		throw new Error( JSON.stringify( result.error ) );
-	}
-	return result.data;
-}
+import { test, expect } from '../support/plugin-state.js';
+import { apiFetch, openAdminApi } from '../support/wp-admin.js';
+import {
+	closeContexts,
+	createEventDate,
+	createSignupPage,
+	eventFixtures,
+	runTeardown,
+	saveTickets,
+} from '../support/event-fixtures.js';
 
 test( 'shows one checkout total above the submit button only while it is enabled', async ( {
 	page,
 	browser,
+	pluginState,
 } ) => {
 	test.setTimeout( 60_000 );
-	await login( page );
-	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
-	await apiFetch( page, {
-		path: '/wp/v2/plugins/fair-events-experimental/fair-events-experimental',
-		method: 'PUT',
-		data: { status: 'active' },
-	} );
+	const fixtures = eventFixtures();
+	pluginState.activate( 'fair-events-experimental' );
+	await openAdminApi( page );
 
-	const eventDate = await apiFetch( page, {
-		path: '/fair-events/v1/event-dates',
-		method: 'POST',
-		data: {
+	const contexts = [];
+	try {
+		const eventDate = await createEventDate( page, fixtures, {
 			title: `Checkout total e2e ${ Date.now() }`,
 			start_date: '2039-01-01',
 			start_time: '10:00:00',
 			end_date: '2039-01-01',
 			end_time: '12:00:00',
-		},
-	} );
-	let signupPage;
-	try {
-		await apiFetch( page, {
-			path: `/fair-events/v1/event-dates/${ eventDate.id }/tickets`,
-			method: 'PUT',
-			data: {
-				ticket_types: [
-					{
-						name: 'Standard',
-						activities_enabled: true,
-						minimum_activities: 0,
-						maximum_activities: null,
-						recurrence_scope: 'single_instance',
-					},
-					{
-						name: 'Volunteer',
-						activities_enabled: true,
-						minimum_activities: 0,
-						maximum_activities: null,
-						recurrence_scope: 'single_instance',
-					},
-					{
-						name: 'Supporter',
-						activities_enabled: true,
-						minimum_activities: 1,
-						maximum_activities: null,
-						recurrence_scope: 'single_instance',
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Always',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{ ticket_type_index: 0, sale_period_index: 0, price: 15 },
-					{ ticket_type_index: 1, sale_period_index: 0, price: 0 },
-					{ ticket_type_index: 2, sale_period_index: 0, price: 25 },
-				],
-				options: [ { name: 'Workshop', price: 5.5 } ],
-				settings: {},
-			},
 		} );
-		signupPage = await apiFetch( page, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: `Checkout total page ${ Date.now() }`,
-				status: 'publish',
-				content: `<!-- wp:fair-events/event-signup {"eventDateId":${ eventDate.id }} /-->`,
-			},
+		const activityType = ( name, minimumActivities ) => ( {
+			name,
+			activities_enabled: true,
+			minimum_activities: minimumActivities,
+			maximum_activities: null,
 		} );
+		await saveTickets( page, eventDate.id, {
+			types: [
+				activityType( 'Standard', 0 ),
+				activityType( 'Volunteer', 0 ),
+				activityType( 'Supporter', 1 ),
+			],
+			prices: [ 15, 0, 25 ],
+			salePeriodName: 'Always',
+			options: [ { name: 'Workshop', price: 5.5 } ],
+		} );
+		const signupPage = await createSignupPage(
+			page,
+			fixtures,
+			`Checkout total page ${ Date.now() }`,
+			eventDate.id
+		);
 
 		// An anonymous visitor, so no viewer-context personalization applies.
 		const context = await browser.newContext( {
 			baseURL: test.info().project.use.baseURL,
 		} );
+		contexts.push( context );
 		const visitor = await context.newPage();
 
 		// Hold viewer-context hydration back so the loading state is
@@ -202,19 +153,11 @@ test( 'shows one checkout total above the submit button only while it is enabled
 			.fill( 'checkout-total@example.test' );
 		await visitor.getByLabel( /Standard/ ).check();
 		await expectTotal( '15.00' );
-
-		await context.close();
 	} finally {
-		if ( signupPage?.id ) {
-			await apiFetch( page, {
-				path: `/wp/v2/pages/${ signupPage.id }?force=true`,
-				method: 'DELETE',
-			} );
-		}
-		await apiFetch( page, {
-			path: `/fair-events/v1/event-dates/${ eventDate.id }`,
-			method: 'DELETE',
-		} );
+		await runTeardown( [
+			[ 'close visitor contexts', () => closeContexts( contexts ) ],
+			[ 'remove fixtures', () => fixtures.remove() ],
+		] );
 	}
 } );
 
@@ -223,65 +166,40 @@ test( 'explains each series ticket’s dates and total, and buys the choice made
 	browser,
 } ) => {
 	test.setTimeout( 90_000 );
-	await login( page );
-	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
+	const fixtures = eventFixtures();
+	const stamp = Date.now();
+	fixtures.participantEmail( `%-${ stamp }@example.test` );
+	await openAdminApi( page );
 
-	const series = await apiFetch( page, {
-		path: '/fair-events/v1/event-dates',
-		method: 'POST',
-		data: {
-			title: `Series coverage e2e ${ Date.now() }`,
+	const contexts = [];
+	try {
+		const series = await createEventDate( page, fixtures, {
+			title: `Series coverage e2e ${ stamp }`,
 			start_date: '2039-03-01',
 			start_time: '18:00:00',
 			end_date: '2039-03-01',
 			end_time: '19:30:00',
 			rrule: 'FREQ=WEEKLY;COUNT=3',
-		},
-	} );
-	const [ first, second, third ] = [
-		series.id,
-		...series.generated_occurrences.map( ( occurrence ) => occurrence.id ),
-	];
-	let signupPage;
-	try {
-		const tickets = await apiFetch( page, {
-			path: `/fair-events/v1/event-dates/${ series.id }/tickets`,
-			method: 'PUT',
-			data: {
-				capacity: 1,
-				ticket_types: [
-					{
-						name: 'Drop-in',
-						minimum_activities: 0,
-						recurrence_scope: 'single_instance',
-					},
-					{
-						name: 'Class pack',
-						minimum_activities: 0,
-						recurrence_scope: 'multiple_instances',
-						minimum_instances: 2,
-					},
-					{
-						name: 'Season pass',
-						minimum_activities: 0,
-						recurrence_scope: 'whole_series',
-					},
-				],
-				sale_periods: [
-					{
-						name: 'Always',
-						sale_start: '2020-01-01 00:00:00',
-						sale_end: '2099-01-01 00:00:00',
-					},
-				],
-				prices: [
-					{ ticket_type_index: 0, sale_period_index: 0, price: 12 },
-					{ ticket_type_index: 1, sale_period_index: 0, price: 10 },
-					{ ticket_type_index: 2, sale_period_index: 0, price: 40 },
-				],
-				settings: {},
-			},
+		} );
+		const [ first, second, third ] = [
+			series.id,
+			...series.generated_occurrences.map(
+				( occurrence ) => occurrence.id
+			),
+		];
+		const tickets = await saveTickets( page, series.id, {
+			extra: { capacity: 1 },
+			types: [
+				{ name: 'Drop-in' },
+				{
+					name: 'Class pack',
+					recurrence_scope: 'multiple_instances',
+					minimum_instances: 2,
+				},
+				{ name: 'Season pass', recurrence_scope: 'whole_series' },
+			],
+			prices: [ 12, 10, 40 ],
+			salePeriodName: 'Always',
 		} );
 		// The second date's only place is held by a purchase awaiting payment.
 		await apiFetch( page, {
@@ -291,24 +209,22 @@ test( 'explains each series ticket’s dates and total, and buys the choice made
 				event_date_id: second,
 				ticket_type_id: tickets.ticket_types[ 0 ].id,
 				name: 'Place Holder',
-				email: `series-holder-${ Date.now() }@example.test`,
+				email: `series-holder-${ stamp }@example.test`,
 				quantity: 1,
 				_honeypot: '',
 			},
 		} );
-		signupPage = await apiFetch( page, {
-			path: '/wp/v2/pages',
-			method: 'POST',
-			data: {
-				title: `Series coverage page ${ Date.now() }`,
-				status: 'publish',
-				content: `<!-- wp:fair-events/event-signup {"eventDateId":${ series.id }} /-->`,
-			},
-		} );
+		const signupPage = await createSignupPage(
+			page,
+			fixtures,
+			`Series coverage page ${ stamp }`,
+			series.id
+		);
 
 		const context = await browser.newContext( {
 			baseURL: test.info().project.use.baseURL,
 		} );
+		contexts.push( context );
 		const visitor = await context.newPage();
 		await visitor.goto( `/?page_id=${ signupPage.id }` );
 
@@ -383,7 +299,7 @@ test( 'explains each series ticket’s dates and total, and buys the choice made
 		await form.locator( 'input[name="name"]' ).fill( 'Series Buyer' );
 		await form
 			.locator( 'input[name="email"]' )
-			.fill( `series-buyer-${ Date.now() }@example.test` );
+			.fill( `series-buyer-${ stamp }@example.test` );
 
 		const purchase = visitor.waitForRequest(
 			( req ) =>
@@ -400,18 +316,10 @@ test( 'explains each series ticket’s dates and total, and buys the choice made
 			event_date_ids: [ first, third ],
 			quantity: 1,
 		} );
-
-		await context.close();
 	} finally {
-		if ( signupPage?.id ) {
-			await apiFetch( page, {
-				path: `/wp/v2/pages/${ signupPage.id }?force=true`,
-				method: 'DELETE',
-			} );
-		}
-		await apiFetch( page, {
-			path: `/fair-events/v1/event-dates/${ series.id }`,
-			method: 'DELETE',
-		} );
+		await runTeardown( [
+			[ 'close visitor contexts', () => closeContexts( contexts ) ],
+			[ 'remove fixtures', () => fixtures.remove() ],
+		] );
 	}
 } );

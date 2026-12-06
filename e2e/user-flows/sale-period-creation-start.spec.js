@@ -10,47 +10,17 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { runScript } from '../../e2e/support/wp-cli.js';
-
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
+import { runScript } from '../support/wp-cli.js';
+import { apiFetch } from '../support/wp-admin.js';
+import {
+	createEventDate,
+	createLinkedEvent,
+	eventFixtures,
+	openAdminPage,
+	runTeardown,
+} from '../support/event-fixtures.js';
 
 const DAYS_SINCE_CREATION = 20;
-
-async function apiFetch( page, options ) {
-	const result = await page.evaluate( async ( opts ) => {
-		try {
-			// eslint-disable-next-line no-undef
-			const data = await wp.apiFetch( opts );
-			return { ok: true, data };
-		} catch ( error ) {
-			return {
-				ok: false,
-				error: { message: error?.message, code: error?.code },
-			};
-		}
-	}, options );
-
-	if ( ! result.ok ) {
-		throw new Error(
-			`apiFetch ${ options.method || 'GET' } ${
-				options.path
-			} failed: ${ JSON.stringify( result.error ) }`
-		);
-	}
-
-	return result.data;
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
 
 /**
  * Shift a Y-m-d date by whole days, without any timezone conversion.
@@ -79,51 +49,34 @@ test.describe( 'Sale periods — empty first start uses the creation day', () =>
 
 	let adminContext;
 	let adminPage;
+	const fixtures = eventFixtures();
 	let eventPost;
 	let eventDateId;
 	let creation;
 	const stamp = Date.now();
 
 	test.beforeAll( async ( { browser } ) => {
-		adminContext = await browser.newContext( { locale: 'en-US' } );
-		adminPage = await adminContext.newPage();
-		await login( adminPage );
-		await adminPage.goto(
-			'/wp-admin/admin.php?page=fair-events-all-events'
-		);
-		await adminPage.waitForFunction(
-			() => window.wp && window.wp.apiFetch
-		);
+		( { context: adminContext, page: adminPage } = await openAdminPage(
+			browser,
+			{ locale: 'en-US' }
+		) );
 
-		eventPost = await apiFetch( adminPage, {
-			path: '/wp/v2/fair_event',
-			method: 'POST',
-			data: {
+		let eventDate;
+		( { post: eventPost, eventDate } = await createLinkedEvent(
+			adminPage,
+			fixtures,
+			{
 				title: `Sale start from creation e2e ${ stamp }`,
-				status: 'publish',
 				content: '<!-- wp:fair-events/event-prices /-->',
-			},
-		} );
-
-		const eventDate = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title: `Sale start from creation e2e ${ stamp }`,
-				link_type: 'post',
-				start_date: '2036-05-10',
-				start_time: '18:00:00',
-				end_date: '2036-05-10',
-				end_time: '22:00:00',
-			},
-		} );
+				date: {
+					start_date: '2036-05-10',
+					start_time: '18:00:00',
+					end_date: '2036-05-10',
+					end_time: '22:00:00',
+				},
+			}
+		) );
 		eventDateId = eventDate.id;
-
-		await apiFetch( adminPage, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }`,
-			method: 'PUT',
-			data: { event_id: eventPost.id },
-		} );
 
 		creation = runScript(
 			'event-date-creation-fixture.php',
@@ -132,22 +85,12 @@ test.describe( 'Sale periods — empty first start uses the creation day', () =>
 		);
 	} );
 
-	test.afterAll( async () => {
-		if ( eventPost?.id ) {
-			await apiFetch( adminPage, {
-				path: `/wp/v2/fair_event/${ eventPost.id }`,
-				method: 'DELETE',
-				data: { force: true },
-			} ).catch( () => {} );
-		}
-		if ( eventDateId ) {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ eventDateId }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
-		await adminContext?.close();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'close admin context', () => adminContext?.close() ],
+		] )
+	);
 
 	const saveTickets = ( salePeriods, prices, multiple ) =>
 		apiFetch( adminPage, {
@@ -302,45 +245,34 @@ test.describe( 'Sale periods — empty first start uses the creation day', () =>
 	} );
 
 	test( "a series occurrence uses its series' creation day", async () => {
-		const series = await apiFetch( adminPage, {
-			path: '/fair-events/v1/event-dates',
-			method: 'POST',
-			data: {
-				title: `Sale start series e2e ${ stamp }`,
-				start_date: '2036-06-03',
-				start_time: '18:00:00',
-				end_date: '2036-06-03',
-				end_time: '20:00:00',
-			},
+		const series = await createEventDate( adminPage, fixtures, {
+			title: `Sale start series e2e ${ stamp }`,
+			start_date: '2036-06-03',
+			start_time: '18:00:00',
+			end_date: '2036-06-03',
+			end_time: '20:00:00',
 		} );
 
-		try {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ series.id }`,
-				method: 'PUT',
-				data: { rrule: 'FREQ=WEEKLY;COUNT=3' },
-			} );
-			const seriesCreation = runScript(
-				'event-date-creation-fixture.php',
-				'E2E_CREATION',
-				`${ series.id } ${ DAYS_SINCE_CREATION }`
-			);
+		await apiFetch( adminPage, {
+			path: `/fair-events/v1/event-dates/${ series.id }`,
+			method: 'PUT',
+			data: { rrule: 'FREQ=WEEKLY;COUNT=3' },
+		} );
+		const seriesCreation = runScript(
+			'event-date-creation-fixture.php',
+			'E2E_CREATION',
+			`${ series.id } ${ DAYS_SINCE_CREATION }`
+		);
 
-			const master = await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ series.id }`,
-			} );
-			const occurrence = master.generated_occurrences.at( -1 );
-			expect( occurrence ).toBeTruthy();
+		const master = await apiFetch( adminPage, {
+			path: `/fair-events/v1/event-dates/${ series.id }`,
+		} );
+		const occurrence = master.generated_occurrences.at( -1 );
+		expect( occurrence ).toBeTruthy();
 
-			const tickets = await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ occurrence.id }/tickets`,
-			} );
-			expect( tickets.created_date ).toBe( seriesCreation.createdDate );
-		} finally {
-			await apiFetch( adminPage, {
-				path: `/fair-events/v1/event-dates/${ series.id }`,
-				method: 'DELETE',
-			} ).catch( () => {} );
-		}
+		const tickets = await apiFetch( adminPage, {
+			path: `/fair-events/v1/event-dates/${ occurrence.id }/tickets`,
+		} );
+		expect( tickets.created_date ).toBe( seriesCreation.createdDate );
 	} );
 } );

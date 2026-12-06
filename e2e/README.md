@@ -13,9 +13,11 @@ any production plugin code.
 e2e/
 ├── smoke.spec.js                         # harness sanity check
 ├── support/                              # Playwright fixtures + WP-CLI plumbing (Node side)
+│   ├── contested-ticket.js               # one-place ticket another buyer takes first
 │   ├── event-fixtures.js                 # tracked REST-built events, teardown and restore helpers
 │   ├── fixtures.js                       # `seedEvent` fixture with per-test cleanup
 │   ├── fixture-records.js                # `records` fixture: deletes tracked records, restores options
+│   ├── payment-history-findings.js       # runs payment-history-findings.php (E2E and API specs)
 │   ├── weekly-feeds.js                   # seeded weekly event feeds, cleanup with mail and settings checks
 │   └── wp-cli.js                         # wpCli / runScript (+ async variants) / resetCapturedMail / loginAsAdmin
 ├── user-flows/                           # functional specs
@@ -209,9 +211,10 @@ Each prints a single `MARKER:{json}` line (`E2E_SEED`, `E2E_STATE`,
   event dates), `eventDateIds` (with generated occurrences), `terms` by
   taxonomy, and the participants matching `participantEmails` (`%`
   wildcards allowed). It removes the rows that hang off them too (tickets,
-  signups, attendance, transactions, ticket configuration), which the REST
-  delete routes keep. Emits `E2E_FIXTURE_CLEANUP` with deleted counts and
-  the records still `remaining`. Driven by `support/event-fixtures.js`.
+  signups, attendance, transactions, ticket configuration, the buyers'
+  checkout counters), which the REST delete routes keep. Emits
+  `E2E_FIXTURE_CLEANUP` with deleted counts and the records still
+  `remaining`. Driven by `support/event-fixtures.js`.
 - **`signup-state.php <email> <event_date_id>`** — reports the participant's
   `email_profile`/`status`, their `confirmation_tokens` count (mailing double
   opt-in), the event-participant `label`, and the mail captured for that buyer.
@@ -345,6 +348,12 @@ test.afterAll(() =>
   address as setup creates it, so a setup that fails half-way is still
   cleaned up. `remove()` runs `cleanup-event-fixtures.php` and fails when
   any record remains; running it twice is harmless.
+- `createEventDate()`, `createLinkedEvent()` and `createSignupPage()`
+  create and record a standalone date, an event with its date, and a page
+  with the signup block. `createEventPost()` records a new `fair_event`
+  post together with the undated placeholder date WordPress adds for it,
+  which linking another date to the post would otherwise orphan. `saveTickets()` prices the given ticket types in
+  one always-open sale period (`saveFreeTickets()` at 0).
 - `pluginStatusSnapshot()` / `restorePluginStatuses(snapshot, slugs)` put
   plugins a spec switched over REST back through WP-CLI, then check every
   plugin's status against the snapshot.
@@ -364,6 +373,14 @@ sent to those addresses. It fails if any of that mail is left or the index
 reads back changed, then restores the recomputed summary to its earlier
 value. Fixture steps run through `runScriptAsync`, which does not block the
 event loop, so an open API request context keeps its connections.
+
+The Event Signup specs in `user-flows/` use the same helpers with the
+public signup flows: buyers' addresses end in the spec's timestamp
+(`%-<stamp>@example.test`, registered with `participantEmail()`), so their
+participants, signups and tickets go with the fixtures, and specs that
+switch plugins for one test use the `pluginState` fixture. The payment
+history spec seeds its records with `payment-history-findings.php`, whose
+`cleanup` action reports the seeded records still left in `remaining`.
 
 ## Fresh-install sites
 

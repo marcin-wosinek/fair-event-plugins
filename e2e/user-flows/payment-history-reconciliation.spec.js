@@ -1,6 +1,7 @@
 import { test, expect, request } from '@playwright/test';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { paymentHistoryFindings } from '../support/payment-history-findings.js';
+import { ADMIN_PASSWORD, ADMIN_USER, loginAsAdmin } from '../support/wp-cli.js';
+import { eventFixtures, runTeardown } from '../support/event-fixtures.js';
 
 /**
  * E2E: the Payment history page (#2139, stage 3 of #2111; migration
@@ -17,56 +18,15 @@ import { promisify } from 'node:util';
  * that no longer exists.
  */
 
-const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASSWORD || 'password';
 const PAGE = '/wp-admin/admin.php?page=fair-events-payment-history';
 
 const adminHeaders = {
 	Authorization:
 		'Basic ' +
-		Buffer.from( `${ WP_ADMIN_USER }:${ WP_ADMIN_PASS }` ).toString(
+		Buffer.from( `${ ADMIN_USER }:${ ADMIN_PASSWORD }` ).toString(
 			'base64'
 		),
 };
-
-async function findings( action, data = {} ) {
-	const { stdout } = await promisify( execFile )(
-		'npx',
-		[
-			'wp-env',
-			'run',
-			'tests-cli',
-			'wp',
-			'eval-file',
-			'wp-content/mu-plugins/scripts/payment-history-findings.php',
-			action,
-			JSON.stringify( data ),
-		],
-		{
-			cwd: new URL( '../../', import.meta.url ),
-			encoding: 'utf8',
-			maxBuffer: 16 * 1024 * 1024,
-		}
-	);
-	const match = stdout.match( /E2E_PAYMENT_FINDINGS:(\{.*\})/ );
-	if ( ! match ) {
-		throw new Error(
-			`Expected E2E_PAYMENT_FINDINGS output, got:\n${ stdout }`
-		);
-	}
-	return JSON.parse( match[ 1 ] );
-}
-
-async function login( page ) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', WP_ADMIN_USER );
-		await page.fill( '#user_pass', WP_ADMIN_PASS );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
 
 // The visible notice only: its text is mirrored in a screen-reader region.
 const notice = ( scope, text ) =>
@@ -87,46 +47,57 @@ test.describe.serial( 'Payment history reconciliation', () => {
 	test.setTimeout( 300_000 );
 
 	let api;
-	let eventId;
+	const fixtures = eventFixtures();
 	const dates = {};
 	let seed;
 	let purchases;
 
-	test.beforeAll( async () => {
-		api = await request.newContext( { baseURL: BASE_URL } );
+	test.beforeAll( async ( { baseURL } ) => {
+		api = await request.newContext( { baseURL } );
 		const title = `Reconcile ${ Date.now() }`;
-		const post = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
+		// Each record is checked as it is created, then tracked for cleanup.
+		const create = async ( path, data ) => {
+			const response = await api.post( `/wp-json${ path }`, {
+				headers: adminHeaders,
+				data,
+			} );
+			const body = await response.json();
+			expect(
+				response.ok(),
+				`${ path }: ${ JSON.stringify( body ) }`
+			).toBeTruthy();
+			return body;
+		};
+		const post = await create( '/wp/v2/fair_event', {
+			title,
+			status: 'publish',
 		} );
-		expect( post.ok() ).toBeTruthy();
-		eventId = ( await post.json() ).id;
+		fixtures.post( post.id );
+		// The post's undated placeholder date, so its cleanup finds it.
+		const placeholder = await create(
+			'/fair-events/v1/event-dates/ensure-for-post',
+			{ post_id: post.id }
+		);
+		fixtures.eventDate( placeholder.id );
 
-		for ( const [ letter, day ] of [
-			[ 'A', '10' ],
-			[ 'B', '11' ],
-			[ 'C', '12' ],
-		] ) {
-			const date = await api.post(
-				'/wp-json/fair-events/v1/event-dates',
-				{
-					headers: adminHeaders,
-					data: {
-						title: `${ title } ${ letter }`,
-						link_type: 'post',
-						start_date: `2036-02-${ day }`,
-						start_time: '19:00:00',
-						end_date: `2036-02-${ day }`,
-						end_time: '21:00:00',
-					},
-				}
-			);
-			const body = await date.json();
-			expect( date.ok(), JSON.stringify( body ) ).toBeTruthy();
-			dates[ letter ] = body.id;
+		for ( const [ letter, day ] of Object.entries( {
+			A: '10',
+			B: '11',
+			C: '12',
+		} ) ) {
+			const date = await create( '/fair-events/v1/event-dates', {
+				title: `${ title } ${ letter }`,
+				link_type: 'post',
+				start_date: `2036-02-${ day }`,
+				start_time: '19:00:00',
+				end_date: `2036-02-${ day }`,
+				end_time: '21:00:00',
+			} );
+			dates[ letter ] = date.id;
+			fixtures.eventDate( date.id );
 		}
 
-		seed = await findings( 'seed', {
+		seed = await paymentHistoryFindings( 'seed', {
 			dateA: dates.A,
 			dateB: dates.B,
 			dateC: dates.C,
@@ -134,33 +105,43 @@ test.describe.serial( 'Payment history reconciliation', () => {
 		purchases = { a: seed.signups.S21A, b: seed.signups.S21B };
 	} );
 
-	test.afterAll( async () => {
-		if ( seed ) {
-			await findings( 'cleanup', { seed } );
-		}
-		for ( const id of Object.values( dates ) ) {
-			await api.delete( `/wp-json/fair-events/v1/event-dates/${ id }`, {
-				headers: adminHeaders,
-			} );
-		}
-		if ( eventId ) {
-			await api.delete( `/wp-json/wp/v2/fair_event/${ eventId }`, {
-				headers: adminHeaders,
-				params: { force: true },
-			} );
-		}
-		await api?.dispose();
-	} );
+	test.afterAll( () =>
+		runTeardown( [
+			[
+				'remove seeded findings',
+				async () => {
+					if ( ! seed ) {
+						return;
+					}
+					const { remaining } = await paymentHistoryFindings(
+						'cleanup',
+						{
+							seed,
+						}
+					);
+					if ( Object.keys( remaining ).length ) {
+						throw new Error(
+							`Findings cleanup left records behind: ${ JSON.stringify(
+								remaining
+							) }`
+						);
+					}
+				},
+			],
+			[ 'remove fixtures', () => fixtures.remove() ],
+			[ 'dispose request context', () => api?.dispose() ],
+		] )
+	);
 
 	test( 'filters records by payment status and test/live mode (#2219)', async ( {
 		page,
 	} ) => {
 		const t10 = seed.transactions.T10;
-		const { previous } = await findings( 'set-transactions', {
+		const { previous } = await paymentHistoryFindings( 'set-transactions', {
 			transactions: { [ t10 ]: { status: 'canceled' } },
 		} );
 		try {
-			await login( page );
+			await loginAsAdmin( page );
 			await page.goto( PAGE );
 			const paymentStatus = page.getByLabel( 'Payment status', {
 				exact: true,
@@ -203,14 +184,16 @@ test.describe.serial( 'Payment history reconciliation', () => {
 				page.getByText( 'No records match these filters.' )
 			).toHaveCount( 0 );
 		} finally {
-			await findings( 'set-transactions', { transactions: previous } );
+			await paymentHistoryFindings( 'set-transactions', {
+				transactions: previous,
+			} );
 		}
 	} );
 
 	test( 'splits a shared payment, then removes one of its links', async ( {
 		page,
 	} ) => {
-		await login( page );
+		await loginAsAdmin( page );
 		await page.goto( PAGE );
 		await expect(
 			page.getByRole( 'heading', { name: 'Payment history', level: 1 } )
@@ -340,7 +323,7 @@ test.describe.serial( 'Payment history reconciliation', () => {
 		page,
 	} ) => {
 		await page.setViewportSize( { width: 375, height: 812 } );
-		await login( page );
+		await loginAsAdmin( page );
 		await page.goto( PAGE );
 
 		await page
