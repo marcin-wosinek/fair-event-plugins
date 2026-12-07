@@ -148,7 +148,9 @@ async function main() {
 	const byShard = new Map();
 	const missing = [];
 	const folders = latestShardFolders(await readdir(results));
-	for (const [shard, folder] of [...folders].sort()) {
+	for (const [shard, folder] of [...folders].sort(([a], [b]) =>
+		a.localeCompare(b, undefined, { numeric: true })
+	)) {
 		try {
 			const report = JSON.parse(
 				await readFile(
