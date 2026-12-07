@@ -11,6 +11,9 @@
  * @package FairEventsExperimental
  */
 
+import { __ } from '@wordpress/i18n';
+import apiFetch from '@wordpress/api-fetch';
+
 export const IDLE = 'idle';
 export const SAVING = 'saving';
 export const SAVED = 'saved';
@@ -73,6 +76,41 @@ export function basePath( access ) {
  */
 export function requestHeaders( access ) {
 	return 'link' === access.type ? { [ TOKEN_HEADER ]: access.token } : {};
+}
+
+/**
+ * Load a review and report the outcome to the page reducer. A personal
+ * link without its token fails at once with an actionable message.
+ *
+ * @param {Object}   access   `{ type, token, eventDateId }`.
+ * @param {string}   path     REST path of the review.
+ * @param {Function} dispatch Page reducer dispatch.
+ * @param {string}   fallback Message when the server gives none.
+ * @return {Promise<void>} Resolves once the outcome was dispatched.
+ */
+export async function loadReview( access, path, dispatch, fallback ) {
+	if ( 'link' === access.type && ! access.token ) {
+		dispatch( {
+			type: 'load-failed',
+			message: __(
+				'This review link is incomplete. Open the full link you were sent.',
+				'fair-events-experimental'
+			),
+		} );
+		return;
+	}
+	try {
+		const review = await apiFetch( {
+			path,
+			headers: requestHeaders( access ),
+		} );
+		dispatch( { type: 'loaded', review } );
+	} catch ( err ) {
+		dispatch( {
+			type: 'load-failed',
+			message: err?.message || fallback,
+		} );
+	}
 }
 
 /**

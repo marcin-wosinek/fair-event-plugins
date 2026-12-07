@@ -18,6 +18,7 @@ export {
 	TOKEN_HEADER,
 	canSendComment,
 	initialState,
+	loadReview,
 	newSubmissionKey,
 	reducer,
 	requestHeaders,
