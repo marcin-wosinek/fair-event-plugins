@@ -15,9 +15,7 @@
 /**
  * WordPress dependencies
  */
-import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import apiFetch from '@wordpress/api-fetch';
 import { Notice, Spinner } from '@wordpress/components';
 
 /**
@@ -25,13 +23,8 @@ import { Notice, Spinner } from '@wordpress/components';
  */
 import ConfirmActionModal from '../components/ConfirmActionModal.js';
 import { formatPaymentAmount } from './PurchasePayments.js';
+import useRefundDialog from './useRefundDialog.js';
 import { dateI18n, getSettings } from '@wordpress/date';
-
-/**
- * Phases: loading → ready | unavailable | load_failed; ready → sending →
- * (closed through onRefunded) | ready with an error.
- */
-const INITIAL = { phase: 'loading', preview: null, error: null };
 
 /**
  * @param {Object}   props
@@ -49,90 +42,11 @@ export default function TicketRefundModal( {
 	onClose,
 	onRefunded,
 } ) {
-	const [ state, setState ] = useState( INITIAL );
+	const { phase, preview, error, confirm } = useRefundDialog(
+		`/fair-events/v1/tickets/${ ticket.id }/refund`,
+		onRefunded
+	);
 
-	useEffect( () => {
-		let active = true;
-		apiFetch( { path: `/fair-events/v1/tickets/${ ticket.id }/refund` } )
-			.then( ( preview ) => {
-				if ( active ) {
-					setState( {
-						phase: preview.eligible ? 'ready' : 'unavailable',
-						preview,
-						error: null,
-					} );
-				}
-			} )
-			.catch( ( error ) => {
-				if ( active ) {
-					setState( {
-						phase: 'load_failed',
-						preview: null,
-						error:
-							error?.message ||
-							__(
-								'The refund details could not be loaded. Try again.',
-								'fair-events'
-							),
-					} );
-				}
-			} );
-		return () => {
-			active = false;
-		};
-	}, [ ticket.id ] );
-
-	const confirm = () => {
-		setState( ( current ) => ( {
-			...current,
-			phase: 'sending',
-			error: null,
-		} ) );
-		apiFetch( {
-			path: `/fair-events/v1/tickets/${ ticket.id }/refund`,
-			method: 'POST',
-			data: { expected_amount: state.preview?.amount },
-		} )
-			.then( ( refund ) => onRefunded( refund ) )
-			.catch( ( error ) => {
-				// The amount changed since this was shown: show the new one
-				// to confirm again instead of refunding it unseen.
-				if (
-					error?.code === 'refund_changed' &&
-					error?.data?.preview
-				) {
-					setState( {
-						phase: error.data.preview.eligible
-							? 'ready'
-							: 'unavailable',
-						preview: error.data.preview,
-						error: error.message,
-					} );
-					return;
-				}
-				setState( ( current ) => ( {
-					...current,
-					phase: error?.data?.reason ? 'unavailable' : 'ready',
-					preview: error?.data?.reason
-						? {
-								...current.preview,
-								eligible: false,
-								reason: error.data.reason,
-								message: error.message,
-							}
-						: current.preview,
-					error: error?.data?.reason
-						? null
-						: error?.message ||
-							__(
-								'The refund could not be requested. Nothing was refunded. Try again.',
-								'fair-events'
-							),
-				} ) );
-			} );
-	};
-
-	const { phase, preview, error } = state;
 	const transaction = preview?.transaction;
 	const amount =
 		preview?.amount !== null && preview?.amount !== undefined
