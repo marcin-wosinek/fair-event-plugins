@@ -22,6 +22,7 @@ import {
 import {
 	computeTicketTotal,
 	formatMoney,
+	formatMoneyInline,
 } from 'fair-events-shared/src/ticket-pricing.js';
 import {
 	collectQuestionAnswers,
@@ -315,6 +316,9 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 					getFormState( form ).seriesRequest++;
 					if ( setSeriesCoverage( form, response.series_coverage ) ) {
 						refreshSignupState( form );
+					}
+					if ( response.a_la_carta_quotes ) {
+						applyALaCartaQuotes( form, response.a_la_carta_quotes );
 					}
 				}
 				if ( registeringAnother ) {
@@ -1342,6 +1346,238 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 	}
 
 	/**
+	 * Normalize A la carta quotes (render.php's data-a-la-carta-quotes, a
+	 * viewer-context a_la_carta_quotes, or a quote_changed error's quote).
+	 * @param {Object|string|undefined} raw Quotes by ticket type ID, or their JSON.
+	 * @return {Object} { [ticketTypeId]: { revision, basePrice, activities: { [optionId]: number } } }
+	 */
+	function parseALaCartaQuotes( raw ) {
+		let quotes = raw;
+		if ( typeof raw === 'string' ) {
+			try {
+				quotes = JSON.parse( raw );
+			} catch {
+				return {};
+			}
+		}
+		if (
+			! quotes ||
+			typeof quotes !== 'object' ||
+			Array.isArray( quotes )
+		) {
+			return {};
+		}
+
+		const parsed = {};
+		Object.keys( quotes ).forEach( function ( typeId ) {
+			const quote = quotes[ typeId ];
+			if ( ! quote || typeof quote.revision !== 'string' ) {
+				return;
+			}
+			const activities = {};
+			Object.keys( quote.activities || {} ).forEach( function ( id ) {
+				activities[ id ] =
+					Number.parseFloat( quote.activities[ id ] ) || 0;
+			} );
+			parsed[ typeId ] = {
+				revision: quote.revision,
+				basePrice: Number.parseFloat( quote.base_price ) || 0,
+				activities,
+			};
+		} );
+		return parsed;
+	}
+
+	/**
+	 * The quote of the selected ticket type, when it is an A la carta ticket.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 * @return {Object|null} { revision, basePrice, activities }, or null for any other ticket.
+	 */
+	function getSelectedQuote( form ) {
+		const selected = getSelectedTicketTypeOption( form );
+		if ( ! selected || selected.dataset.kind !== 'a_la_carta' ) {
+			return null;
+		}
+		return getFormState( form ).aLaCarta.quotes[ selected.value ] || null;
+	}
+
+	/**
+	 * What an activity costs with the selected ticket. An A la carta ticket
+	 * sells only the activities its quote lists, at the quote's prices; any
+	 * other ticket sells the event-wide ones at their rendered prices.
+	 * @param {HTMLFormElement}  form  The get-tickets form.
+	 * @param {HTMLInputElement} input An activity checkbox.
+	 * @return {number|null} The price, or null when the ticket does not sell it.
+	 */
+	function getActivityPrice( form, input ) {
+		const selected = getSelectedTicketTypeOption( form );
+		if ( selected && selected.dataset.kind === 'a_la_carta' ) {
+			const quote = getSelectedQuote( form );
+			return quote && input.value in quote.activities
+				? quote.activities[ input.value ]
+				: null;
+		}
+		return input.dataset.legacyOffered === '0'
+			? null
+			: Number.parseFloat( input.dataset.optionPrice ) || 0;
+	}
+
+	/**
+	 * Replace the form's A la carta quotes with the server's current ones and
+	 * redraw everything priced from them.
+	 * @param {HTMLFormElement} form   The get-tickets form.
+	 * @param {Object}          quotes Quotes by ticket type ID, as the server sends them.
+	 */
+	function applyALaCartaQuotes( form, quotes ) {
+		getFormState( form ).aLaCarta.quotes = parseALaCartaQuotes( quotes );
+		refreshSignupState( form );
+	}
+
+	/**
+	 * Show each activity as the selected ticket sells it: only the ones it
+	 * offers, with the price it asks, and a per-ticket subtotal. A selection
+	 * the ticket no longer sells is dropped and named to the buyer.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 */
+	function syncALaCartaOptions( form ) {
+		const state = getFormState( form );
+		const quote = getSelectedQuote( form );
+		const block = form.closest( '.fair-events-get-tickets' );
+		const currency = block?.dataset.currency || 'EUR';
+		const showPrices = block?.dataset.showOptionPrices !== '0';
+
+		getActivityFieldsets( form ).forEach( function ( fieldset ) {
+			let total = quote ? quote.basePrice : 0;
+
+			fieldset
+				.querySelectorAll( 'input[type="checkbox"]' )
+				.forEach( function ( input ) {
+					const label = input.closest( 'label' );
+					const price = getActivityPrice( form, input );
+					const offered = price !== null;
+
+					if ( label ) {
+						label.hidden = ! offered;
+						label.classList.toggle(
+							'fair-events-ticket-option-unoffered',
+							! offered
+						);
+					}
+					if ( ! offered && input.checked ) {
+						input.checked = false;
+						const name = input.dataset.optionName || '';
+						if (
+							name &&
+							! state.aLaCarta.dropped.includes( name )
+						) {
+							state.aLaCarta.dropped.push( name );
+						}
+					}
+					if ( input.checked && offered && quote ) {
+						total += price;
+					}
+
+					syncALaCartaPriceTag(
+						label,
+						quote && offered ? price : null,
+						{
+							currency,
+							showPrices,
+						}
+					);
+				} );
+
+			syncALaCartaSubtotal( fieldset, quote ? total : null, currency );
+		} );
+
+		syncALaCartaNotice( form );
+	}
+
+	/**
+	 * The price an A la carta ticket asks for one activity, beside its name.
+	 * @param {HTMLElement|null} label  The activity's label.
+	 * @param {number|null}      price  The price, or null when the ticket is not an A la carta ticket.
+	 * @param {Object}           config { currency, showPrices }.
+	 */
+	function syncALaCartaPriceTag( label, price, { currency, showPrices } ) {
+		if ( ! label ) {
+			return;
+		}
+		const text = label.querySelector( '.fair-events-ticket-option-text' );
+		let tag = label.querySelector( '.fair-events-a-la-carta-price' );
+		const legacyTag = label.querySelector(
+			'.fair-events-ticket-option-addon'
+		);
+
+		if ( price === null || ! showPrices || ! text ) {
+			tag?.remove();
+			return;
+		}
+		if ( legacyTag ) {
+			legacyTag.style.display = 'none';
+		}
+		if ( ! tag ) {
+			tag = document.createElement( 'span' );
+			tag.className = 'fair-events-a-la-carta-price';
+			text.appendChild( tag );
+		}
+		tag.textContent =
+			price === 0
+				? __( 'Free', 'fair-events' )
+				: formatMoneyInline( price, currency );
+	}
+
+	/**
+	 * One ticket's subtotal: its base price plus the activities it selected.
+	 * @param {HTMLElement}  fieldset One ticket's activities fieldset.
+	 * @param {number|null}  total    The subtotal, or null when the ticket is not an A la carta ticket.
+	 * @param {string}       currency Currency code.
+	 */
+	function syncALaCartaSubtotal( fieldset, total, currency ) {
+		let line = fieldset.querySelector( '.fair-events-a-la-carta-subtotal' );
+		if ( total === null ) {
+			line?.remove();
+			return;
+		}
+		if ( ! line ) {
+			line = document.createElement( 'p' );
+			line.className = 'fair-events-a-la-carta-subtotal';
+			fieldset.appendChild( line );
+		}
+		line.textContent = sprintf(
+			/* translators: %s: formatted amount of one ticket with its activities */
+			__( 'Ticket subtotal: %s', 'fair-events' ),
+			formatMoneyInline( Math.round( total * 100 ) / 100, currency )
+		);
+	}
+
+	/**
+	 * Tell the buyer which of their activities the ticket no longer sells.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 */
+	function syncALaCartaNotice( form ) {
+		const { dropped } = getFormState( form ).aLaCarta;
+		const base = getBaseActivityFieldset( form );
+		let notice = form.querySelector( '.fair-events-a-la-carta-notice' );
+
+		if ( ! dropped.length || ! base ) {
+			notice?.remove();
+			return;
+		}
+		if ( ! notice ) {
+			notice = document.createElement( 'p' );
+			notice.className = 'fair-events-a-la-carta-notice';
+			notice.setAttribute( 'role', 'status' );
+			( base.closest( '.form-row' ) || base ).before( notice );
+		}
+		notice.textContent = sprintf(
+			/* translators: %s: names of the activities, separated by commas */
+			__( 'No longer available with this ticket: %s.', 'fair-events' ),
+			dropped.join( ', ' )
+		);
+	}
+
+	/**
 	 * Recompute every selection-dependent piece of UI (occurrence/instance
 	 * picker, ticket-options fieldset, submit gate) in one pass. Wired to every
 	 * input whose change can affect any of them, so the instance and activity
@@ -1352,6 +1588,7 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 		renderSeriesDates( form );
 		updateInstancePicker( form );
 		syncTicketActivityFieldsets( form );
+		syncALaCartaOptions( form );
 		updateTicketOptions( form );
 		updateCheckoutTotal( form );
 		renderFormState( form );
@@ -1383,6 +1620,19 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 				// server says so once in the markup, and the form never
 				// submits, so neither answer can overwrite the other.
 				questionKeyConflict: form.dataset.questionKeyConflict === '1',
+				// What each A la carta ticket costs right now (#2600), by
+				// ticket type ID: { revision, basePrice, activities }. Starts
+				// from the rendered page and is replaced by the server's
+				// current quotes, which a cached page may not match. The
+				// names of activities a refresh took away from the buyer's
+				// selection are kept until they have been told.
+				aLaCarta: {
+					quotes: parseALaCartaQuotes(
+						form.closest( '.fair-events-get-tickets' )?.dataset
+							.aLaCartaQuotes
+					),
+					dropped: [],
+				},
 			};
 			formStates.set( form, state );
 		}
@@ -2049,9 +2299,13 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 	 */
 	function computeCheckoutTotal( form ) {
 		const selected = getSelectedTicketTypeOption( form );
-		const unitPrice = selected
+		const quote = getSelectedQuote( form );
+		let unitPrice = selected
 			? Number.parseFloat( selected.dataset.ticketPrice ) || 0
 			: 0;
+		if ( quote ) {
+			unitPrice = quote.basePrice;
+		}
 
 		let count;
 		if ( isMultipleInstancesSelected( form ) ) {
@@ -2079,10 +2333,7 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 						fieldset.querySelectorAll(
 							'input[type="checkbox"]:checked'
 						)
-					).map(
-						( input ) =>
-							Number.parseFloat( input.dataset.optionPrice ) || 0
-					)
+					).map( ( input ) => getActivityPrice( form, input ) ?? 0 )
 				)
 			: [];
 
@@ -2393,7 +2644,7 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 		}
 
 		const selectableCount = fieldset.querySelectorAll(
-			'label:not(.fair-events-ticket-option-full) input[type="checkbox"]'
+			'label:not(.fair-events-ticket-option-full):not(.fair-events-ticket-option-unoffered) input[type="checkbox"]'
 		).length;
 		const impossible = ! hidden && effectiveMin > selectableCount;
 
@@ -2452,8 +2703,15 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 				const permanentlyFull = input
 					.closest( 'label' )
 					?.classList.contains( 'fair-events-ticket-option-full' );
+				const unoffered = input
+					.closest( 'label' )
+					?.classList.contains(
+						'fair-events-ticket-option-unoffered'
+					);
 				input.disabled =
-					permanentlyFull || ( maximumReached && ! input.checked );
+					permanentlyFull ||
+					unoffered ||
+					( maximumReached && ! input.checked );
 			} );
 
 		// Reveal the per-option "(+price)" add-on tag on unchecked options once
@@ -2472,7 +2730,10 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 				if ( ! addon ) {
 					return;
 				}
-				addon.style.display = meetsMin && ! input.checked ? '' : 'none';
+				addon.style.display =
+					meetsMin && ! input.checked && ! getSelectedQuote( form )
+						? ''
+						: 'none';
 			} );
 	}
 
@@ -2917,6 +3178,12 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 			data.ticket_type_id = Number.parseInt( ticketTypeField.value, 10 );
 		}
 
+		// The quote the buyer was shown; the server refuses a changed one.
+		const quote = getSelectedQuote( form );
+		if ( quote ) {
+			data.quote_revision = quote.revision;
+		}
+
 		if ( isMultipleInstancesSelected( form ) ) {
 			data.quantity = 1;
 			const instanceInputs = form.querySelectorAll(
@@ -3020,6 +3287,21 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 				// retry continues the same purchase.
 				if ( error && error.code === 'checkout_closed' ) {
 					checkoutKeys.reset();
+				}
+				// The prices changed since the form was drawn: show the
+				// current ones and let the buyer submit again (#2600).
+				if ( error && error.code === 'quote_changed' ) {
+					const quote = error.data?.quote;
+					if ( quote && quote.ticket_type_id ) {
+						const current = getFormState( form ).aLaCarta;
+						current.quotes = {
+							...current.quotes,
+							...parseALaCartaQuotes( {
+								[ quote.ticket_type_id ]: quote,
+							} ),
+						};
+						refreshSignupState( form );
+					}
 				}
 				showMessage( messageContainer, message, 'error', CSS_PREFIX );
 			},

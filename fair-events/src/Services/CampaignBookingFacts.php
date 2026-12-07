@@ -16,6 +16,7 @@ use FairEvents\Models\TicketOptionPrice;
 use FairEvents\Models\TicketPrice;
 use FairEvents\Models\TicketSalePeriod;
 use FairEvents\Models\TicketType;
+use FairEvents\Models\TicketTypeActivity;
 use FairEvents\Models\TicketTypeGroupRestriction;
 use FairEventsShared\Money;
 use WP_Error;
@@ -104,9 +105,21 @@ class CampaignBookingFacts {
 			$price_by_option[ (int) $row->ticket_option_id ][ (int) $row->sale_period_id ] = (float) $row->price;
 		}
 
+		// What each A la carta ticket offers, and at which prices (#2600).
+		$offered_by_type = TicketTypeActivity::get_offered_by_event_date_id( $owner_id );
+		$activity_prices = array();
+		foreach ( TicketTypeActivity::get_prices_by_event_date_id( $owner_id ) as $row ) {
+			$activity_prices[ $row['ticket_type_id'] ][ $row['ticket_option_id'] ][ $row['sale_period_id'] ] = $row['price'];
+		}
+
 		$ticket_types = array();
 		foreach ( $types as $type ) {
-			$ticket_types[] = self::ticket_type( $type, $periods, $price_by_type[ (int) $type->id ] ?? array(), ! empty( $restrictions[ (int) $type->id ] ) );
+			$ticket_type = self::ticket_type( $type, $periods, $price_by_type[ (int) $type->id ] ?? array(), ! empty( $restrictions[ (int) $type->id ] ) );
+			if ( ALaCartaPricing::is_a_la_carta( $type ) ) {
+				$ticket_type['kind']          = TicketType::KIND_A_LA_CARTA;
+				$ticket_type['offeredExtras'] = self::offered_extras( $offered_by_type[ (int) $type->id ] ?? array(), $periods, $activity_prices[ (int) $type->id ] ?? array() );
+			}
+			$ticket_types[] = $ticket_type;
 		}
 
 		$not_bookable = array_map( 'intval', $not_bookable );
@@ -203,6 +216,32 @@ class CampaignBookingFacts {
 				}
 			),
 		);
+	}
+
+	/**
+	 * The extras an A la carta ticket offers, each with its price in every
+	 * sale period; a period without a price is unavailable, not free.
+	 *
+	 * @param int[]              $option_ids Offered ticket option IDs.
+	 * @param TicketSalePeriod[] $periods    The owner's sale periods.
+	 * @param array              $prices     Prices by option ID, then sale period ID.
+	 * @return array[]
+	 */
+	private static function offered_extras( array $option_ids, array $periods, array $prices ) {
+		$extras = array();
+		foreach ( $option_ids as $option_id ) {
+			$extras[] = array(
+				'id'     => (int) $option_id,
+				'prices' => self::period_prices(
+					$periods,
+					static function ( $period ) use ( $option_id, $prices ) {
+						return $prices[ (int) $option_id ][ (int) $period->id ] ?? null;
+					}
+				),
+			);
+		}
+
+		return $extras;
 	}
 
 	/**

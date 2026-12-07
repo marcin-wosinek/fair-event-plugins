@@ -1080,6 +1080,32 @@ class EventSchemaTest extends TestCase {
 	}
 
 	/**
+	 * A ticket that sells its own activities (A la carta, #2600) is priced
+	 * with those, not with the event-wide ones the other tickets use.
+	 */
+	public function test_resolve_offer_prices_prices_a_ticket_with_its_own_extensions() {
+		$resolved = EventSchema::resolve_offer_prices(
+			array( $this->extension_type( 1, 1 ), $this->extension_type( 2, 1 ) ),
+			array(
+				1 => 10.0,
+				2 => 10.0,
+			),
+			array( 5.0, 12.0 ),
+			array(),
+			array(),
+			array( 2 => array( 20.0, 0.0 ) )
+		);
+
+		$this->assertSame(
+			array(
+				1 => 15.0,
+				2 => 10.0,
+			),
+			$resolved['prices']
+		);
+	}
+
+	/**
 	 * When places alone prevent the required selection, the type is sold
 	 * out at its cheapest configured selection — never zero.
 	 */

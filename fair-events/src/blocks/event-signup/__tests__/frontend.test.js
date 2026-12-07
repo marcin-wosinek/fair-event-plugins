@@ -40,6 +40,9 @@ jest.mock( 'fair-events-shared/src/ticket-pricing.js', () => ( {
 			optionPrices.reduce( ( sum, price ) => sum + price, 0 )
 	),
 	formatMoney: jest.fn( ( amount ) => String( amount ) ),
+	formatMoneyInline: jest.fn(
+		( amount, currency ) => `${ currency } ${ amount }`
+	),
 } ) );
 jest.mock( 'fair-events-shared/src/questionnaire.js', () => ( {
 	collectQuestionAnswers: jest.fn( () => ( {} ) ),
@@ -1298,6 +1301,224 @@ describe( 'Event Signup frontend.js — activities for each ticket (#1697)', () 
 		const data = initiatePayment.mock.calls[ 0 ][ 0 ].data;
 		expect( data.ticket_option_ids ).toEqual( [ 11 ] );
 		expect( data.ticket_activities ).toBeUndefined();
+	} );
+} );
+
+describe( 'Event Signup frontend.js — A la carta tickets (#2600)', () => {
+	const QUOTES = {
+		2: {
+			revision: 'rev-1',
+			base_price: '10.00',
+			activities: { 10: '15.00', 12: '20.00', 13: '0.00' },
+		},
+	};
+
+	function buildALaCartaBlock( { quotes = QUOTES } = {} ) {
+		document.body.innerHTML = `
+			<div class="fair-events-get-tickets" data-event-date-id="42" data-currency="EUR" data-show-option-prices="1" data-a-la-carta-quotes='${ JSON.stringify(
+				quotes
+			) }'>
+				<form class="fair-events-get-tickets-form" data-event-date-id="42" data-min-activities="0" data-currency="EUR">
+					<div class="form-row"><fieldset class="fair-events-ticket-fieldset">
+						<label><input type="radio" name="ticket_type_id" value="1" data-kind="standard" data-ticket-price="4.00" data-activities-enabled="1" data-min-activities="0" data-max-activities="" data-recurrence-scope="single_instance" checked>Standard</label>
+						<label><input type="radio" name="ticket_type_id" value="2" data-kind="a_la_carta" data-ticket-price="10.00" data-activities-enabled="1" data-min-activities="0" data-max-activities="" data-recurrence-scope="single_instance">A la carta</label>
+					</fieldset></div>
+					<div class="form-row"><fieldset class="fair-events-ticket-options">
+						<legend>Select activities</legend>
+						<p class="fair-events-ticket-options-min-hint"></p>
+						<p class="fair-events-ticket-options-max-hint"></p>
+						<p class="fair-events-ticket-options-unavailable"></p>
+						<label for="o-10"><input type="checkbox" id="o-10" name="ticket_option_ids[]" value="10" data-option-name="Dinner" data-option-price="5.00" data-legacy-offered="1"><span class="fair-events-ticket-option-text">Dinner</span></label>
+						<label for="o-11"><input type="checkbox" id="o-11" name="ticket_option_ids[]" value="11" data-option-name="Brunch" data-option-price="7.00" data-legacy-offered="1"><span class="fair-events-ticket-option-text">Brunch</span></label>
+						<label for="o-12"><input type="checkbox" id="o-12" name="ticket_option_ids[]" value="12" data-option-name="Workshop" data-option-price="0.00" data-legacy-offered="0"><span class="fair-events-ticket-option-text">Workshop</span></label>
+						<label for="o-13"><input type="checkbox" id="o-13" name="ticket_option_ids[]" value="13" data-option-name="Tour" data-option-price="0.00" data-legacy-offered="0"><span class="fair-events-ticket-option-text">Tour</span></label>
+					</fieldset></div>
+					<div class="form-row fair-events-quantity-row">
+						<input type="number" name="quantity" value="1" min="1" max="10" />
+					</div>
+					<div class="form-row fair-events-signup-checkout-total" data-amount="0.00" data-currency="EUR">
+						<span class="fair-events-signup-checkout-total-amount">0.00 EUR</span>
+					</div>
+					<div class="form-row"><input type="text" name="name" value="Buyer" required /></div>
+					<div class="form-row"><input type="email" name="email" value="buyer@example.test" required /></div>
+					<div class="form-row form-submit"><button type="submit">Get Tickets</button></div>
+				</form>
+				<div class="message-container"></div>
+			</div>`;
+		apiFetch.mockResolvedValue( noopResponse() );
+		initialize();
+		return document.querySelector( 'form' );
+	}
+
+	function chooseTicket( form, value ) {
+		const radio = form.querySelector(
+			`input[name="ticket_type_id"][value="${ value }"]`
+		);
+		radio.checked = true;
+		radio.dispatchEvent( new window.Event( 'change', { bubbles: true } ) );
+	}
+
+	function tick( root, value, checked = true ) {
+		const box = root.querySelector( `input[value="${ value }"]` );
+		box.checked = checked;
+		box.dispatchEvent( new window.Event( 'change', { bubbles: true } ) );
+	}
+
+	function visibleValues( fieldset ) {
+		return Array.from(
+			fieldset.querySelectorAll( 'input[type="checkbox"]' )
+		)
+			.filter( ( input ) => ! input.closest( 'label' ).hidden )
+			.map( ( input ) => input.value );
+	}
+
+	function total( form ) {
+		return form.querySelector( '.fair-events-signup-checkout-total' )
+			.dataset.amount;
+	}
+
+	function submit( form ) {
+		form.dispatchEvent(
+			new window.Event( 'submit', { cancelable: true } )
+		);
+		return initiatePayment.mock.calls.at( -1 )[ 0 ];
+	}
+
+	test( 'offers every standard activity until an A la carta ticket is chosen', () => {
+		const form = buildALaCartaBlock();
+		const fieldset = form.querySelector( '.fair-events-ticket-options' );
+		expect( visibleValues( fieldset ) ).toEqual( [ '10', '11' ] );
+
+		chooseTicket( form, 2 );
+		expect( visibleValues( fieldset ) ).toEqual( [ '10', '12', '13' ] );
+
+		chooseTicket( form, 1 );
+		expect( visibleValues( fieldset ) ).toEqual( [ '10', '11' ] );
+	} );
+
+	test( 'prices the base once and each chosen activity from the ticket’s quote', () => {
+		const form = buildALaCartaBlock();
+		const fieldset = form.querySelector( '.fair-events-ticket-options' );
+		chooseTicket( form, 2 );
+		expect( total( form ) ).toBe( '10.00' );
+
+		tick( fieldset, 10 );
+		expect( total( form ) ).toBe( '25.00' );
+		tick( fieldset, 12 );
+		expect( total( form ) ).toBe( '45.00' );
+		expect(
+			fieldset.querySelector( '.fair-events-a-la-carta-subtotal' )
+				.textContent
+		).toBe( 'Ticket subtotal: EUR 45' );
+
+		const tags = Array.from(
+			fieldset.querySelectorAll( '.fair-events-a-la-carta-price' )
+		).map( ( tag ) => tag.textContent );
+		expect( tags ).toEqual( [ 'EUR 15', 'EUR 20', 'Free' ] );
+	} );
+
+	test( 'charges the base for every ticket and each ticket’s own activities', () => {
+		const form = buildALaCartaBlock();
+		chooseTicket( form, 2 );
+		const quantity = form.querySelector( 'input[name="quantity"]' );
+		quantity.value = '2';
+		quantity.dispatchEvent(
+			new window.Event( 'input', { bubbles: true } )
+		);
+		const [ first, second ] = Array.from(
+			form.querySelectorAll( '.fair-events-ticket-options' )
+		);
+		tick( first, 10 );
+		tick( second, 12 );
+
+		expect( total( form ) ).toBe( '55.00' );
+		expect(
+			second.querySelector( '.fair-events-a-la-carta-subtotal' )
+				.textContent
+		).toBe( 'Ticket subtotal: EUR 30' );
+	} );
+
+	test( 'sends the quote revision the buyer was shown', () => {
+		const form = buildALaCartaBlock();
+		chooseTicket( form, 2 );
+		expect( submit( form ).data.quote_revision ).toBe( 'rev-1' );
+	} );
+
+	test( 'sends no quote revision for any other ticket', () => {
+		const form = buildALaCartaBlock();
+		expect( submit( form ).data.quote_revision ).toBeUndefined();
+	} );
+
+	test( 'shows the current quote from viewer-context and names what is no longer sold', async () => {
+		apiFetch.mockResolvedValue( {
+			...noopResponse(),
+			a_la_carta_quotes: {
+				2: {
+					revision: 'rev-2',
+					base_price: '12.00',
+					activities: { 10: '18.00' },
+				},
+			},
+		} );
+		const form = buildALaCartaBlock();
+		apiFetch.mockResolvedValue( {
+			...noopResponse(),
+			a_la_carta_quotes: {
+				2: {
+					revision: 'rev-2',
+					base_price: '12.00',
+					activities: { 10: '18.00' },
+				},
+			},
+		} );
+		chooseTicket( form, 2 );
+		const fieldset = form.querySelector( '.fair-events-ticket-options' );
+		tick( fieldset, 12 );
+		form.querySelector( 'input[name="name"]' ).value = 'Ada';
+
+		initialize();
+		await new Promise( ( resolve ) => setTimeout( resolve ) );
+
+		expect( visibleValues( fieldset ) ).toEqual( [ '10' ] );
+		expect( fieldset.querySelector( 'input[value="12"]' ).checked ).toBe(
+			false
+		);
+		expect(
+			form.querySelector( '.fair-events-a-la-carta-notice' ).textContent
+		).toBe( 'No longer available with this ticket: Workshop.' );
+		expect( total( form ) ).toBe( '12.00' );
+		expect( form.querySelector( 'input[name="name"]' ).value ).toBe(
+			'Ada'
+		);
+		expect( submit( form ).data.quote_revision ).toBe( 'rev-2' );
+	} );
+
+	test( 'a changed quote refused at submit is shown and needs another submit', async () => {
+		const form = buildALaCartaBlock();
+		chooseTicket( form, 2 );
+		tick( form.querySelector( '.fair-events-ticket-options' ), 10 );
+		expect( total( form ) ).toBe( '25.00' );
+
+		initiatePayment.mockImplementationOnce( ( { onError } ) => {
+			const error = {
+				code: 'quote_changed',
+				data: {
+					quote: {
+						ticket_type_id: 2,
+						revision: 'rev-3',
+						base_price: '11.00',
+						activities: { 10: '16.00' },
+					},
+				},
+			};
+			onError( 'The prices changed.', error );
+			return Promise.reject( error );
+		} );
+		expect( submit( form ).data.quote_revision ).toBe( 'rev-1' );
+		await new Promise( ( resolve ) => setTimeout( resolve ) );
+
+		expect( total( form ) ).toBe( '27.00' );
+		expect( submit( form ).data.quote_revision ).toBe( 'rev-3' );
 	} );
 } );
 

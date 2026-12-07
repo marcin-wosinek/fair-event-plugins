@@ -15,7 +15,9 @@ namespace FairEvents\Helpers;
 use FairEvents\Models\EventDates;
 use FairEvents\Models\TicketOption;
 use FairEvents\Models\TicketOptionPrice;
+use FairEvents\Models\TicketTypeActivity;
 use FairEvents\Services\ActivityOptionPriceResolver;
+use FairEvents\Services\ALaCartaPricing;
 use FairEvents\Services\ActivitySelection;
 use FairEvents\Services\EventSchedule;
 use FairEvents\Services\OfferCapacity;
@@ -489,8 +491,21 @@ class EventSchema {
 		// upcoming ticket price never mixes with today's extension prices.
 		$configured_extensions = null;
 		$available_extensions  = array();
+		$own_extensions        = array();
 		foreach ( $offer_types as $ticket_type ) {
 			if ( ! self::requires_extensions( $ticket_type ) ) {
+				continue;
+			}
+
+			// An A la carta ticket is priced with the activities it offers,
+			// not the event-wide ones (#2600).
+			if ( ALaCartaPricing::is_a_la_carta( $ticket_type ) ) {
+				$own_rows = self::a_la_carta_extension_options( $ticket_type, $selected_period );
+
+				$own_extensions[ (int) $ticket_type->id ] = array_column( $own_rows, 'price' );
+				if ( $capacity ) {
+					$available_extensions[ (int) $ticket_type->id ] = $capacity->available_extension_prices( $own_rows, $ticket_type );
+				}
 				continue;
 			}
 
@@ -508,7 +523,8 @@ class EventSchema {
 			$price_by_type_id,
 			array_column( $configured_extensions ?? array(), 'price' ),
 			$available_extensions,
-			$capacity ? $capacity->sold_out_type_ids( $offer_types ) : array()
+			$capacity ? $capacity->sold_out_type_ids( $offer_types ) : array(),
+			$own_extensions
 		);
 
 		// select_offer_period() only selects a period with a resolved start.
@@ -658,6 +674,47 @@ class EventSchema {
 	}
 
 	/**
+	 * The activities an A la carta ticket offers in the given sale period:
+	 * each has a price in that period for this ticket and the event schedule
+	 * keeps it bookable, whatever its places. Participant discounts are never
+	 * applied: structured data is public.
+	 *
+	 * @param object $ticket_type Ticket type (A la carta).
+	 * @param object $sale_period Selected JSON-LD sale period (needs id).
+	 * @return array[] Each: option (row with id, capacity) and price.
+	 */
+	public static function a_la_carta_extension_options( $ticket_type, $sale_period ) {
+		$offered = TicketTypeActivity::get_offered_by_event_date_id( (int) $ticket_type->event_date_id )[ (int) $ticket_type->id ] ?? array();
+		if ( ! $offered ) {
+			return array();
+		}
+
+		$prices = array();
+		foreach ( TicketTypeActivity::get_prices_by_event_date_id( (int) $ticket_type->event_date_id ) as $row ) {
+			if ( $row['ticket_type_id'] === (int) $ticket_type->id && $row['sale_period_id'] === (int) $sale_period->id ) {
+				$prices[ $row['ticket_option_id'] ] = $row['price'];
+			}
+		}
+
+		$not_bookable = EventSchedule::non_bookable_option_ids( (int) $ticket_type->event_date_id );
+
+		$rows = array();
+		foreach ( TicketOption::get_all_by_event_date_id( (int) $ticket_type->event_date_id ) as $option ) {
+			$option_id = (int) $option->id;
+			if ( ! in_array( $option_id, $offered, true ) || ! isset( $prices[ $option_id ] ) || in_array( $option_id, $not_bookable, true ) ) {
+				continue;
+			}
+
+			$rows[] = array(
+				'option' => $option,
+				'price'  => $prices[ $option_id ],
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
 	 * Add each ticket type's cheapest valid extension selection to its base
 	 * price. Pure, DB-free.
 	 *
@@ -695,9 +752,10 @@ class EventSchema {
 	 * @param float[][] $available_by_type_id  Ticket-type ID => extension prices with places for that type; a type
 	 *                                         without an entry uses the configured prices (no places counted).
 	 * @param int[]     $sold_out_type_ids     Types without an event or ticket-type place left.
+	 * @param float[][] $own_configured_by_type_id Ticket-type ID => configured extension prices of a type that offers its own (A la carta), used instead of $configured_extensions.
 	 * @return array{prices: float[], sold_out: int[]} Advertised prices by type ID, and the sold-out type IDs.
 	 */
-	public static function resolve_offer_prices( array $ticket_types, array $price_by_type_id, array $configured_extensions, array $available_by_type_id, array $sold_out_type_ids ) {
+	public static function resolve_offer_prices( array $ticket_types, array $price_by_type_id, array $configured_extensions, array $available_by_type_id, array $sold_out_type_ids, array $own_configured_by_type_id = array() ) {
 		$sold_out = array();
 
 		foreach ( $ticket_types as $ticket_type ) {
@@ -710,7 +768,7 @@ class EventSchema {
 
 			if ( self::requires_extensions( $ticket_type ) ) {
 				$rule       = ActivitySelection::selection_rule( 0, $ticket_type );
-				$configured = self::cheapest_extension_selection_cost( $configured_extensions, $rule['minimum'], $rule['maximum'] );
+				$configured = self::cheapest_extension_selection_cost( $own_configured_by_type_id[ $type_id ] ?? $configured_extensions, $rule['minimum'], $rule['maximum'] );
 				if ( null === $configured ) {
 					unset( $price_by_type_id[ $type_id ] );
 					continue;
