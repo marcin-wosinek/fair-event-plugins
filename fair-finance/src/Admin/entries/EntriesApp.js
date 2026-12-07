@@ -363,7 +363,7 @@ const EntriesApp = () => {
 			tagChartRequestRef.current++;
 			return;
 		}
-		loadTagTotals();
+		void loadTagTotals();
 	}, [ filters, focus ] );
 
 	/**
@@ -679,7 +679,7 @@ const EntriesApp = () => {
 	const reloadAfterRemoval = () => {
 		loadEntries( { quiet: true } );
 		loadTotals();
-		loadTagTotals();
+		void loadTagTotals();
 		loadUnbudgetedCount();
 		if ( eventsEnabled ) {
 			loadEventUrls();
@@ -719,7 +719,7 @@ const EntriesApp = () => {
 		);
 		loadEntries( { quiet: true } );
 		loadTotals();
-		loadTagTotals();
+		void loadTagTotals();
 		loadTags();
 		loadUnbudgetedCount();
 		if ( eventsEnabled ) {
@@ -773,7 +773,7 @@ const EntriesApp = () => {
 		setSuccess( __( 'Entries imported successfully.', 'fair-finance' ) );
 		loadEntries( { quiet: true } );
 		loadTotals();
-		loadTagTotals();
+		void loadTagTotals();
 		loadUnbudgetedCount();
 		if ( eventsEnabled ) {
 			loadEventUrls();
@@ -803,7 +803,7 @@ const EntriesApp = () => {
 		// Allocation tags feed the suggestions and the tag chart, which is
 		// hidden (and not loaded) while an entry is focused.
 		loadTags();
-		loadTagTotals();
+		void loadTagTotals();
 		loadUnbudgetedCount();
 		if ( eventsEnabled ) {
 			loadEventUrls();
@@ -856,7 +856,7 @@ const EntriesApp = () => {
 		);
 		loadEntries( { quiet: true } );
 		loadTotals();
-		loadTagTotals();
+		void loadTagTotals();
 		// A new or changed tag joins the suggestions and the tag filter.
 		// loadTags() reports its own errors.
 		void loadTags();
@@ -1237,7 +1237,7 @@ const EntriesApp = () => {
 	const retryLoad = () => {
 		loadEntries( { quiet: hasLoaded && entries.length > 0 } );
 		loadTotals();
-		loadTagTotals();
+		void loadTagTotals();
 	};
 
 	const columns = {
