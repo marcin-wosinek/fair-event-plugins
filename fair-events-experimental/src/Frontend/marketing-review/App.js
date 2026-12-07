@@ -19,6 +19,7 @@ import {
 	basePath,
 	canSendComment,
 	initialState,
+	loadReview,
 	memberName,
 	newSubmissionKey,
 	nextReaction,
@@ -33,33 +34,15 @@ export default function App( { access } ) {
 	const inFlight = useRef( {} );
 
 	useEffect( () => {
-		if ( 'link' === access.type && ! access.token ) {
-			dispatch( {
-				type: 'load-failed',
-				message: __(
-					'This review link is incomplete. Open the full link you were sent.',
-					'fair-events-experimental'
-				),
-			} );
-			return;
-		}
-		apiFetch( {
-			path: basePath( access ),
-			headers: requestHeaders( access ),
-		} )
-			.then( ( review ) => dispatch( { type: 'loaded', review } ) )
-			.catch( ( err ) =>
-				dispatch( {
-					type: 'load-failed',
-					message: errorMessage(
-						err,
-						__(
-							'The designs could not be loaded. Check your connection and reload the page.',
-							'fair-events-experimental'
-						)
-					),
-				} )
-			);
+		loadReview(
+			access,
+			basePath( access ),
+			dispatch,
+			__(
+				'The designs could not be loaded. Check your connection and reload the page.',
+				'fair-events-experimental'
+			)
+		);
 	}, [ access ] );
 
 	const sendComment = async ( assetId ) => {
