@@ -22,6 +22,11 @@
 import { test, expect, request } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import {
+	snapshotSpecState,
+	teardownSpec,
+	TEARDOWN_HOOK_TIMEOUT_MS,
+} from './helpers/api-spec-teardown.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -43,6 +48,7 @@ const BASIC_URL =
 	'https://developers.facebook.com/apps/500000000000005/settings/basic/';
 const WEBHOOK_URL =
 	'https://developers.facebook.com/apps/500000000000005/use_cases/customize/wa-settings/?use_case_enum=WHATSAPP_BUSINESS_MESSAGING&product_route=whatsapp-business&business_id=700000000000007&selected_tab=wa-settings';
+const TEST_RECIPIENT_META = '_fair_events_experimental_whatsapp_test_recipient';
 const LINK_TRANSIENTS = [
 	'fair_events_experimental_whatsapp_app_id',
 	'fair_events_experimental_whatsapp_business_id',
@@ -83,15 +89,6 @@ async function doubleRequests() {
 
 const FEATURES_OPTION = 'fair_events_experimental_features';
 
-/** The `whatsapp` bundle's stored state: true, false or null (unset). */
-async function storedWhatsAppFeature() {
-	const out = await wp(
-		'eval',
-		`$f = get_option( '${ FEATURES_OPTION }', array() ); echo wp_json_encode( is_array( $f ) && array_key_exists( 'whatsapp', $f ) ? (bool) $f['whatsapp'] : null );`
-	);
-	return JSON.parse( out.trim().split( '\n' ).pop() );
-}
-
 /**
  * Store the `whatsapp` bundle's state; null removes it so the default
  * applies. The option is rewritten because its sanitizer keeps keys a write
@@ -122,7 +119,7 @@ test.describe( 'WhatsAppController', () => {
 	let api;
 	let subscriberId;
 	let subscriberHeaders;
-	let previousFeature;
+	let snapshot;
 	let otherAdminId;
 	let otherAdminHeaders;
 
@@ -161,7 +158,20 @@ test.describe( 'WhatsAppController', () => {
 
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
-		previousFeature = await storedWhatsAppFeature();
+		// Before the first change: the teardown restores all of this.
+		snapshot = await snapshotSpecState( {
+			options: [
+				FEATURES_OPTION,
+				TOKEN_OPTION,
+				'fair_events_experimental_whatsapp_waba_id',
+				'fair_events_experimental_whatsapp_phone_number_id',
+				'fair_events_experimental_whatsapp_validation',
+				'fair_e2e_whatsapp_requests',
+				'fair_e2e_whatsapp_response',
+			],
+			transients: LINK_TRANSIENTS,
+			userMeta: [ { login: ADMIN_USER, key: TEST_RECIPIENT_META } ],
+		} );
 		await setWhatsAppFeature( true );
 		const userLogin = `whatsapp-${ Date.now() }`;
 		const userRes = await api.post( '/wp-json/wp/v2/users', {
@@ -207,30 +217,13 @@ test.describe( 'WhatsAppController', () => {
 	} );
 
 	test.afterAll( async () => {
-		await setWhatsAppFeature( true );
-		await saveDefault( '' );
-		await saveToken( '' );
-		await saveIds( '', '' );
-		await wp(
-			'option',
-			'delete',
-			'fair_events_experimental_whatsapp_validation',
-			'fair_e2e_whatsapp_response'
-		).catch( () => {} );
-		for ( const name of LINK_TRANSIENTS ) {
-			await wp( 'transient', 'delete', name ).catch( () => {} );
-		}
-		await clearDoubleRequests();
-		for ( const id of [ subscriberId, otherAdminId ] ) {
-			if ( id ) {
-				await api.delete(
-					`/wp-json/wp/v2/users/${ id }?force=true&reassign=1`,
-					{ headers: adminHeaders }
-				);
-			}
-		}
-		await setWhatsAppFeature( previousFeature );
-		await api.dispose();
+		test.setTimeout( TEARDOWN_HOOK_TIMEOUT_MS );
+		await teardownSpec( {
+			label: 'WhatsAppController',
+			userIds: [ subscriberId, otherAdminId ],
+			snapshot,
+			contexts: [ api ],
+		} );
 	} );
 
 	test( 'every route is restricted to administrators', async () => {

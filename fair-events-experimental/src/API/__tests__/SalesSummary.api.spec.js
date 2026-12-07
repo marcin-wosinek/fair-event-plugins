@@ -20,6 +20,12 @@
 import { test, expect, request } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import {
+	absentOptions,
+	snapshotSpecState,
+	teardownSpec,
+	TEARDOWN_HOOK_TIMEOUT_MS,
+} from './helpers/api-spec-teardown.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -35,6 +41,15 @@ const INDEX_OPTION = 'fair_events_experimental_organizer_ids';
 const OPTION_PREFIX = 'fair_events_experimental_organizer_';
 const FEATURES_OPTION = 'fair_events_experimental_features';
 const PREFERENCES_OPTION = 'fair_events_sales_summary';
+const SITEWIDE_OPTION = 'fair_events_organizer';
+const MAIL_FAILURE_OPTION = 'fair_e2e_fail_mail_to';
+const SUMMARY_HOOK = 'fair_events_sales_summary';
+const DELIVERIES_TABLE_SUFFIX = 'fair_events_weekly_notification_deliveries';
+const RUNTIME_FIELDS = [ 'next_run', 'last_sent', 'runs' ];
+const runtimeOptions = ( key ) =>
+	RUNTIME_FIELDS.map(
+		( field ) => `${ PREFERENCES_OPTION }_${ field }_${ key }`
+	);
 const EDITOR_PASSWORD = 'Test-password-2306!';
 // Delivery claims are permanent, and the central and default reports keep
 // their keys between runs, so their address is new each run.
@@ -71,8 +86,10 @@ test.describe( 'Sales summaries', () => {
 	let south;
 	let editorId;
 	let editorHeaders;
+	let snapshot;
 	const events = {};
 	const eventDateIds = [];
+	const signupIds = [];
 	const organizerIds = [];
 	const reportKeys = [ 'central', 'default' ];
 
@@ -147,13 +164,17 @@ test.describe( 'Sales summaries', () => {
 
 		// One purchase yesterday (the daily period) and one a week ago,
 		// always inside the previous Monday-to-Sunday week.
-		await wp(
+		const inserted = await wp(
 			'eval',
-			`global $wpdb; foreach ( array( 'yesterday 12:00', '-7 days 12:00' ) as $when ) { $wpdb->insert( $wpdb->prefix . 'fair_events_signups', array( 'event_date_id' => ${ Number(
+			`global $wpdb; $ids = array(); foreach ( array( 'yesterday 12:00', '-7 days 12:00' ) as $when ) { $wpdb->insert( $wpdb->prefix . 'fair_events_signups', array( 'event_date_id' => ${ Number(
 				body.id
 			) }, 'name' => 'Buyer', 'email' => 'buyer-2306@example.com', 'quantity' => ${ Number(
 				quantity
-			) }, 'status' => 'confirmed', 'created_at' => ( new DateTimeImmutable( $when, wp_timezone() ) )->format( 'Y-m-d H:i:s' ) ) ); }`
+			) }, 'status' => 'confirmed', 'created_at' => ( new DateTimeImmutable( $when, wp_timezone() ) )->format( 'Y-m-d H:i:s' ) ) ); $ids[] = (int) $wpdb->insert_id; } echo 'SIGNUPS:' . wp_json_encode( $ids );`
+		);
+		// Tracked by ID: the teardown must not match by email.
+		signupIds.push(
+			...JSON.parse( inserted.match( /SIGNUPS:(\[.*?\])/ )[ 1 ] )
 		);
 		return body.id;
 	};
@@ -167,6 +188,20 @@ test.describe( 'Sales summaries', () => {
 
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
+		// Before the first change: the teardown restores these.
+		snapshot = await snapshotSpecState( {
+			options: [
+				FEATURES_OPTION,
+				INDEX_OPTION,
+				PREFERENCES_OPTION,
+				SITEWIDE_OPTION,
+				MAIL_FAILURE_OPTION,
+				...runtimeOptions( 'central' ),
+				...runtimeOptions( 'default' ),
+			],
+			cron: { hook: SUMMARY_HOOK, keys: [ 'central', 'default' ] },
+			deliveries: { table_suffix: DELIVERIES_TABLE_SUFFIX },
+		} );
 		await setOrganizersBundle( true );
 		await api.post( SETTINGS_PATH, {
 			headers: adminHeaders,
@@ -212,54 +247,29 @@ test.describe( 'Sales summaries', () => {
 	} );
 
 	test.afterAll( async () => {
-		await api.post( MAIL_FAILURE, {
-			headers: adminHeaders,
-			data: { email: '' },
+		test.setTimeout( TEARDOWN_HOOK_TIMEOUT_MS );
+		await teardownSpec( {
+			label: 'SalesSummary',
+			eventDateIds,
+			signupIds,
+			userIds: [ editorId ],
+			snapshot,
+			options: absentOptions( [
+				...organizerIds.map( ( id ) => OPTION_PREFIX + id ),
+				...organizerIds.flatMap( runtimeOptions ),
+			] ),
+			cron: {
+				hook: SUMMARY_HOOK,
+				removeKeys: reportKeys,
+				restoreKeys: [ 'central', 'default' ],
+			},
+			deliveries: {
+				table_suffix: DELIVERIES_TABLE_SUFFIX,
+				config_ids: reportKeys,
+				providers: [ 'sales_daily', 'sales_weekly' ],
+			},
+			contexts: [ api ],
 		} );
-		// Report keys are 'central', 'default' or UUIDs: safe to inline.
-		const keys = reportKeys.map( ( key ) => `'${ key }'` ).join( ', ' );
-		await wp(
-			'eval',
-			`global $wpdb;
-			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE email = %s', $wpdb->prefix . 'fair_events_signups', 'buyer-2306@example.com' ) );
-			wp_unschedule_hook( 'fair_events_sales_summary' );
-			foreach ( array( ${ keys } ) as $key ) {
-				$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE config_id = %s AND provider IN ( %s, %s )', $wpdb->prefix . 'fair_events_weekly_notification_deliveries', $key, 'sales_daily', 'sales_weekly' ) );
-			}`
-		);
-		for ( const key of reportKeys ) {
-			for ( const field of [ 'next_run', 'last_sent', 'runs' ] ) {
-				await wp(
-					'option',
-					'delete',
-					`fair_events_sales_summary_${ field }_${ key }`
-				).catch( () => {} );
-			}
-		}
-		await wp( 'option', 'delete', PREFERENCES_OPTION ).catch( () => {} );
-		await wp( 'option', 'delete', FEATURES_OPTION ).catch( () => {} );
-		for ( const id of [ ...eventDateIds ].reverse() ) {
-			await api.delete( `${ EVENT_DATES_PATH }/${ id }`, {
-				headers: adminHeaders,
-			} );
-		}
-		for ( const id of organizerIds ) {
-			await wp( 'option', 'delete', OPTION_PREFIX + id ).catch(
-				() => {}
-			);
-		}
-		await wp( 'option', 'delete', INDEX_OPTION ).catch( () => {} );
-		await api.post( SETTINGS_PATH, {
-			headers: adminHeaders,
-			data: { fair_events_organizer: {} },
-		} );
-		if ( editorId ) {
-			await api.delete(
-				`/wp-json/wp/v2/users/${ editorId }?force=true&reassign=1`,
-				{ headers: adminHeaders }
-			);
-		}
-		await api.dispose();
 	} );
 
 	test( 'only administrators can read or change a sales summary', async () => {

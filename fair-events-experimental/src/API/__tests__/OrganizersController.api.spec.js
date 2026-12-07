@@ -14,6 +14,12 @@
 import { test, expect, request } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import {
+	absentOptions,
+	snapshotSpecState,
+	teardownSpec,
+	TEARDOWN_HOOK_TIMEOUT_MS,
+} from './helpers/api-spec-teardown.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -24,6 +30,7 @@ const SETTINGS_PATH = '/wp-json/wp/v2/settings';
 const INDEX_OPTION = 'fair_events_experimental_organizer_ids';
 const OPTION_PREFIX = 'fair_events_experimental_organizer_';
 const FEATURES_OPTION = 'fair_events_experimental_features';
+const SITEWIDE_OPTION = 'fair_events_organizer';
 const EDITOR_PASSWORD = 'Test-password-2304!';
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
@@ -53,6 +60,7 @@ test.describe( 'OrganizersController', () => {
 	let api;
 	let editorId;
 	let editorHeaders;
+	let snapshot;
 	const created = [];
 
 	const list = () => api.get( PATH, { headers: adminHeaders } );
@@ -72,6 +80,10 @@ test.describe( 'OrganizersController', () => {
 
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
+		// Before the first change: the teardown restores these.
+		snapshot = await snapshotSpecState( {
+			options: [ FEATURES_OPTION, INDEX_OPTION, SITEWIDE_OPTION ],
+		} );
 		// The bundle is off by default; this suite manages organizers.
 		await wp(
 			'option',
@@ -101,24 +113,16 @@ test.describe( 'OrganizersController', () => {
 	} );
 
 	test.afterAll( async () => {
-		await wp( 'option', 'delete', FEATURES_OPTION ).catch( () => {} );
-		for ( const id of created ) {
-			await wp( 'option', 'delete', OPTION_PREFIX + id ).catch(
-				() => {}
-			);
-		}
-		await wp( 'option', 'delete', INDEX_OPTION ).catch( () => {} );
-		await api.post( SETTINGS_PATH, {
-			headers: adminHeaders,
-			data: { fair_events_organizer: {} },
+		test.setTimeout( TEARDOWN_HOOK_TIMEOUT_MS );
+		await teardownSpec( {
+			label: 'OrganizersController',
+			userIds: [ editorId ],
+			snapshot,
+			options: absentOptions(
+				created.map( ( id ) => OPTION_PREFIX + id )
+			),
+			contexts: [ api ],
 		} );
-		if ( editorId ) {
-			await api.delete(
-				`/wp-json/wp/v2/users/${ editorId }?force=true&reassign=1`,
-				{ headers: adminHeaders }
-			);
-		}
-		await api.dispose();
 	} );
 
 	test( 'every route is restricted to administrators', async () => {

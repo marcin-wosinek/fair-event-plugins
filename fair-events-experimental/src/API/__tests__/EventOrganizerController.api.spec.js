@@ -21,6 +21,12 @@
 import { test, expect, request } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import {
+	absentOptions,
+	snapshotSpecState,
+	teardownSpec,
+	TEARDOWN_HOOK_TIMEOUT_MS,
+} from './helpers/api-spec-teardown.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -32,6 +38,7 @@ const SETTINGS_PATH = '/wp-json/wp/v2/settings';
 const INDEX_OPTION = 'fair_events_experimental_organizer_ids';
 const OPTION_PREFIX = 'fair_events_experimental_organizer_';
 const FEATURES_OPTION = 'fair_events_experimental_features';
+const SITEWIDE_OPTION = 'fair_events_organizer';
 const EDITOR_PASSWORD = 'Test-password-2305!';
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 const PRIVATE_EMAIL = 'north-board@example.com';
@@ -88,6 +95,7 @@ test.describe( 'EventOrganizerController', () => {
 	let editorHeaders;
 	let north;
 	let south;
+	let snapshot;
 	const organizerIds = [];
 	const eventDateIds = [];
 	const postIds = [];
@@ -222,6 +230,10 @@ test.describe( 'EventOrganizerController', () => {
 
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
+		// Before the first change: the teardown restores these.
+		snapshot = await snapshotSpecState( {
+			options: [ FEATURES_OPTION, INDEX_OPTION, SITEWIDE_OPTION ],
+		} );
 		// The bundle is off by default; this suite assigns organizers.
 		await setOrganizersBundle( true );
 		await api.post( SETTINGS_PATH, {
@@ -260,34 +272,18 @@ test.describe( 'EventOrganizerController', () => {
 	} );
 
 	test.afterAll( async () => {
-		await wp( 'option', 'delete', FEATURES_OPTION ).catch( () => {} );
-		for ( const id of [ ...eventDateIds ].reverse() ) {
-			await api.delete( `${ EVENT_DATES_PATH }/${ id }`, {
-				headers: adminHeaders,
-			} );
-		}
-		for ( const id of postIds ) {
-			await api.delete( `/wp-json/wp/v2/fair_event/${ id }?force=true`, {
-				headers: adminHeaders,
-			} );
-		}
-		for ( const id of organizerIds ) {
-			await wp( 'option', 'delete', OPTION_PREFIX + id ).catch(
-				() => {}
-			);
-		}
-		await wp( 'option', 'delete', INDEX_OPTION ).catch( () => {} );
-		await api.post( SETTINGS_PATH, {
-			headers: adminHeaders,
-			data: { fair_events_organizer: {} },
+		test.setTimeout( TEARDOWN_HOOK_TIMEOUT_MS );
+		await teardownSpec( {
+			label: 'EventOrganizerController',
+			eventDateIds,
+			postIds,
+			userIds: [ editorId ],
+			snapshot,
+			options: absentOptions(
+				organizerIds.map( ( id ) => OPTION_PREFIX + id )
+			),
+			contexts: [ api ],
 		} );
-		if ( editorId ) {
-			await api.delete(
-				`/wp-json/wp/v2/users/${ editorId }?force=true&reassign=1`,
-				{ headers: adminHeaders }
-			);
-		}
-		await api.dispose();
 	} );
 
 	test( 'an existing event uses the sitewide organizer, with name-only options', async () => {
