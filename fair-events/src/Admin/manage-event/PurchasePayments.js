@@ -139,6 +139,14 @@ export function refundForLabel( signup, refund ) {
 	const ticket = ( signup.tickets || [] ).find(
 		( candidate ) => Number( candidate.id ) === Number( refund.ticket_id )
 	);
+	if ( refund.scope === 'activity' ) {
+		return sprintf(
+			/* translators: 1: session name, 2: ticket reference, e.g. AE2671B5 */
+			__( 'Refund of session %1$s on ticket %2$s', 'fair-events' ),
+			refund.activity_name || '',
+			ticket?.reference || refund.ticket_id
+		);
+	}
 	return ticket?.reference
 		? sprintf(
 				/* translators: %s: ticket reference, e.g. AE2671B5 */

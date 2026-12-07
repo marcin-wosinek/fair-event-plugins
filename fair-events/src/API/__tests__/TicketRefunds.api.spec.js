@@ -16,6 +16,16 @@
  * hold while the outcome is unknown, duplicate submissions, a lost answer
  * found again by its operation, success applied once with sibling tickets
  * untouched, and failure and refusal lifting the hold.
+ *
+ * Sessions (#2637): GET /fair-events/v1/get-tickets/{date}/tickets/{id}
+ * reads one ticket with its sessions, and
+ * GET/POST /fair-events/v1/ticket-sessions/{id}/refund refund one
+ * reservation for the net amount its checkout recorded. Covered: the
+ * authorization and event scope of both, the whole-ticket block and stale
+ * confirmation while a session refund is undecided, success releasing only
+ * that reservation, the remainder after it, failure keeping everything, one
+ * winner between concurrent submissions, isolation between sessions and
+ * purchases without recorded amounts.
  */
 
 import { test, expect, request } from '@playwright/test';
@@ -61,7 +71,7 @@ test.describe( 'Ticket refunds (#2469)', () => {
 		return res.json();
 	}
 
-	async function createEvent( { price, activityPrice } ) {
+	async function createEvent( { price, activityPrice, activities } ) {
 		const created = await createTicketedEvent(
 			requestSender( api, adminHeaders ),
 			{
@@ -70,9 +80,10 @@ test.describe( 'Ticket refunds (#2469)', () => {
 				tickets: {
 					types: [ { name: 'Standard', capacity: 10, price } ],
 					activities:
-						undefined === activityPrice
+						activities ||
+						( undefined === activityPrice
 							? []
-							: [ { name: 'Workshop', price: activityPrice } ],
+							: [ { name: 'Workshop', price: activityPrice } ] ),
 				},
 				track: {
 					post: ( id ) => createdPostIds.push( id ),
@@ -84,6 +95,7 @@ test.describe( 'Ticket refunds (#2469)', () => {
 			...created,
 			ticketTypeId: created.typeIds[ 0 ],
 			optionId: created.optionIds.Workshop,
+			optionIds: created.optionIds,
 		};
 	}
 
@@ -162,6 +174,32 @@ test.describe( 'Ticket refunds (#2469)', () => {
 		);
 		expect( res.status(), await res.text() ).toBe( 200 );
 		return res.json();
+	}
+
+	async function ticketDetail( eventDateId, ticketId ) {
+		const res = await api.get(
+			`${ GET_TICKETS }/${ eventDateId }/tickets/${ ticketId }`,
+			{ headers: adminHeaders }
+		);
+		expect( res.status(), await res.text() ).toBe( 200 );
+		return res.json();
+	}
+
+	async function sessionPreview( activityId ) {
+		const res = await api.get(
+			`/wp-json/fair-events/v1/ticket-sessions/${ activityId }/refund`,
+			{ headers: adminHeaders }
+		);
+		expect( res.status() ).toBe( 200 );
+		return res.json();
+	}
+
+	async function sessionRefund( activityId, data ) {
+		const res = await api.post(
+			`/wp-json/fair-events/v1/ticket-sessions/${ activityId }/refund`,
+			{ headers: adminHeaders, data }
+		);
+		return { status: res.status(), body: await res.json() };
 	}
 
 	async function checkIn( eventDateId, ticketId ) {
@@ -452,7 +490,7 @@ test.describe( 'Ticket refunds (#2469)', () => {
 		await refresh( requested.body.id );
 	} );
 
-	test( 'a ticket with paid extras is not refundable', async () => {
+	test( 'a purchase without recorded session amounts keeps paid extras out of reach', async () => {
 		const withWorkshop = await createEvent( {
 			price: 15,
 			activityPrice: 5,
@@ -460,12 +498,34 @@ test.describe( 'Ticket refunds (#2469)', () => {
 		const signup = await buy( withWorkshop, 1, {
 			ticket_option_ids: [ withWorkshop.optionId ],
 		} );
+		const forget = await api.post(
+			'/wp-json/fair-e2e/v1/ticket-refunds/forget-session-charges',
+			{
+				headers: adminHeaders,
+				data: { transaction_id: Number( signup.transaction_id ) },
+			}
+		);
+		expect( forget.ok(), await forget.text() ).toBeTruthy();
 
 		const shown = await preview( signup.tickets[ 0 ].id );
 		expect( shown.eligible ).toBe( false );
 		expect( shown.reason ).toBe( 'paid_extras' );
 		expect( shown.transaction.id ).toBe( Number( signup.transaction_id ) );
 		expect( ( await refund( signup.tickets[ 0 ].id ) ).status ).toBe( 409 );
+
+		// The session shows every booked session, refundable by none.
+		const detail = await ticketDetail(
+			withWorkshop.eventDateId,
+			signup.tickets[ 0 ].id
+		);
+		expect( detail.sessions ).toHaveLength( 1 );
+		expect( detail.sessions[ 0 ].refundable.eligible ).toBe( false );
+		expect( detail.sessions[ 0 ].refundable.reason ).toBe(
+			'session_amount_unknown'
+		);
+		expect(
+			( await sessionRefund( detail.sessions[ 0 ].id ) ).status
+		).toBe( 409 );
 	} );
 
 	test( 'a checked-in ticket is not refundable', async () => {
@@ -479,6 +539,318 @@ test.describe( 'Ticket refunds (#2469)', () => {
 		const refused = await refund( ticketId );
 		expect( refused.status ).toBe( 409 );
 		expect( refused.body.data.reason ).toBe( 'checked_in' );
+	} );
+
+	test( 'a session refund holds its reservation, blocks a stale whole-ticket refund and then offers the rest', async () => {
+		const sessions = await createEvent( {
+			price: 70,
+			activities: [
+				{ name: 'Pottery', price: 30 },
+				{ name: 'Dinner', price: 0 },
+			],
+		} );
+		const signup = await buy( sessions, 2, {
+			ticket_activities: [
+				[ sessions.optionIds.Pottery, sessions.optionIds.Dinner ],
+				[ sessions.optionIds.Pottery ],
+			],
+		} );
+		const [ first, sibling ] = signup.tickets;
+		let detail = await ticketDetail( sessions.eventDateId, first.id );
+		const pottery = detail.sessions.find(
+			( row ) => row.name === 'Pottery'
+		);
+		const dinner = detail.sessions.find( ( row ) => row.name === 'Dinner' );
+
+		// Both sessions are listed; only the priced one can be refunded.
+		expect( detail.sessions ).toHaveLength( 2 );
+		expect( detail.purchaser.name ).toBe( 'Refund Buyer' );
+		expect( pottery.refundable ).toMatchObject( {
+			eligible: true,
+			amount: '30.00',
+			currency: 'EUR',
+		} );
+		expect( dinner.refundable.eligible ).toBe( false );
+		expect( detail.refund ).toMatchObject( {
+			eligible: true,
+			amount: '100.00',
+			refunded_amount: '0.00',
+		} );
+
+		// A stale amount is refused before anything is sent.
+		const createsBefore = ( await doubleState() ).creates;
+		const stale = await sessionRefund( pottery.id, {
+			expected_amount: '25.00',
+		} );
+		expect( stale.status ).toBe( 409 );
+		expect( stale.body.code ).toBe( 'refund_changed' );
+		expect( stale.body.data.preview.amount ).toBe( '30.00' );
+		expect( ( await doubleState() ).creates ).toBe( createsBefore );
+
+		await steer( { status: 'pending' } );
+		const requested = await sessionRefund( pottery.id, {
+			expected_amount: '30.00',
+		} );
+		expect( requested.status, JSON.stringify( requested.body ) ).toBe(
+			201
+		);
+		expect( requested.body ).toMatchObject( {
+			scope: 'activity',
+			activity_id: pottery.id,
+			ticket_id: first.id,
+			amount: 30,
+			status: 'pending',
+			holds_admission: false,
+			holds_session: true,
+		} );
+		const sent = ( await doubleState() ).refunds.slice( -1 )[ 0 ];
+		expect( sent.amount ).toEqual( { currency: 'EUR', value: '30.00' } );
+		expect( sent.metadata.activity_id ).toBe( pottery.id );
+
+		// Pending keeps the capacity and the ticket's admission; a repeated
+		// or stale whole-ticket request sends nothing.
+		expect( ( await sessionRefund( pottery.id ) ).status ).toBe( 409 );
+		const whole = await refund( first.id );
+		expect( whole.status ).toBe( 409 );
+		expect( whole.body.data.reason ).toBe( 'session_refund_in_progress' );
+		expect( ( await preview( first.id ) ).reason ).toBe(
+			'session_refund_in_progress'
+		);
+		expect( ( await doubleState() ).creates ).toBe( createsBefore + 1 );
+		detail = await ticketDetail( sessions.eventDateId, first.id );
+		expect(
+			detail.sessions.find( ( row ) => row.id === pottery.id ).status
+		).toBe( 'confirmed' );
+		let listed = await signupById( sessions.eventDateId, signup.id );
+		expect( listed.tickets[ 0 ].refund ).toBeNull();
+		expect( listed.tickets[ 0 ].confirmed_activity_ids ).toContain(
+			sessions.optionIds.Pottery
+		);
+
+		// Another session of the ticket and the sibling keep their own state.
+		expect(
+			( await checkIn( sessions.eventDateId, sibling.id ) ).status
+		).toBe( 200 );
+
+		// Completed: only that reservation is released, once.
+		await steer( { status: 'refunded' } );
+		const done = await refresh( requested.body.id );
+		expect( done.status ).toBe( 'refunded' );
+		expect( ( await refresh( requested.body.id ) ).status ).toBe(
+			'refunded'
+		);
+		detail = await ticketDetail( sessions.eventDateId, first.id );
+		expect(
+			detail.sessions.find( ( row ) => row.id === pottery.id ).status
+		).toBe( 'refunded' );
+		expect(
+			detail.sessions.find( ( row ) => row.id === dinner.id ).status
+		).toBe( 'confirmed' );
+		expect( detail.status ).toBe( 'confirmed' );
+		listed = await signupById( sessions.eventDateId, signup.id );
+		expect( listed.tickets[ 0 ].status ).toBe( 'confirmed' );
+		expect( listed.tickets[ 0 ].refund ).toBeNull();
+		expect( listed.tickets[ 0 ].confirmed_activity_ids ).not.toContain(
+			sessions.optionIds.Pottery
+		);
+		expect( listed.payment_history.refunded_amount ).toBe( 30 );
+		expect( listed.payment_history.refunds[ 0 ] ).toMatchObject( {
+			scope: 'activity',
+			activity_name: 'Pottery',
+			status: 'refunded',
+		} );
+
+		// The ticket now offers what is left, and refunds it as a whole.
+		expect( detail.refund ).toMatchObject( {
+			eligible: true,
+			amount: '70.00',
+			refunded_amount: '30.00',
+		} );
+		const staleWhole = await api.post(
+			`/wp-json/fair-events/v1/tickets/${ first.id }/refund`,
+			{ headers: adminHeaders, data: { expected_amount: '100.00' } }
+		);
+		expect( staleWhole.status() ).toBe( 409 );
+		expect( ( await staleWhole.json() ).code ).toBe( 'refund_changed' );
+		const final = await api.post(
+			`/wp-json/fair-events/v1/tickets/${ first.id }/refund`,
+			{ headers: adminHeaders, data: { expected_amount: '70.00' } }
+		);
+		expect( final.status() ).toBe( 201 );
+		const finalBody = await final.json();
+		expect( finalBody ).toMatchObject( { scope: 'ticket', amount: 70 } );
+		expect( ( await refresh( finalBody.id ) ).status ).toBe( 'refunded' );
+		listed = await signupById( sessions.eventDateId, signup.id );
+		expect( listed.payment_history.refunded_amount ).toBe( 100 );
+		// Whole-ticket status keeps its meaning: only the ticket refund set it.
+		expect(
+			listed.tickets.find( ( t ) => t.id === sibling.id ).status
+		).toBe( 'confirmed' );
+	} );
+
+	test( 'a failed session refund keeps the booking and the ticket offers the full amount again', async () => {
+		const sessions = await createEvent( {
+			price: 70,
+			activities: [ { name: 'Pottery', price: 30 } ],
+		} );
+		const signup = await buy( sessions, 1, {
+			ticket_option_ids: [ sessions.optionIds.Pottery ],
+		} );
+		const ticketId = signup.tickets[ 0 ].id;
+		const detail = await ticketDetail( sessions.eventDateId, ticketId );
+		const pottery = detail.sessions[ 0 ];
+
+		await steer( { status: 'pending' } );
+		const requested = await sessionRefund( pottery.id );
+		expect( requested.status ).toBe( 201 );
+		await steer( { status: 'failed' } );
+		const failed = await refresh( requested.body.id );
+		expect( failed.status ).toBe( 'failed' );
+
+		const after = await ticketDetail( sessions.eventDateId, ticketId );
+		expect( after.sessions[ 0 ].status ).toBe( 'confirmed' );
+		expect( after.sessions[ 0 ].refund.status ).toBe( 'failed' );
+		expect( after.sessions[ 0 ].refundable.eligible ).toBe( true );
+		expect( after.refund ).toMatchObject( {
+			eligible: true,
+			amount: '100.00',
+			refunded_amount: '0.00',
+		} );
+	} );
+
+	test( 'concurrent session and whole-ticket refunds cannot both proceed', async () => {
+		const sessions = await createEvent( {
+			price: 70,
+			activities: [ { name: 'Pottery', price: 30 } ],
+		} );
+		const signup = await buy( sessions, 1, {
+			ticket_option_ids: [ sessions.optionIds.Pottery ],
+		} );
+		const ticketId = signup.tickets[ 0 ].id;
+		const pottery = ( await ticketDetail( sessions.eventDateId, ticketId ) )
+			.sessions[ 0 ];
+		await steer( { status: 'pending' } );
+		const createsBefore = ( await doubleState() ).creates;
+
+		const results = await Promise.all( [
+			sessionRefund( pottery.id ),
+			refund( ticketId ),
+			sessionRefund( pottery.id ),
+		] );
+		expect(
+			results.filter( ( result ) => 201 === result.status )
+		).toHaveLength( 1 );
+		expect( ( await doubleState() ).creates ).toBe( createsBefore + 1 );
+
+		// Release it for the cleanup.
+		await steer( { status: 'failed' } );
+		for ( const result of results ) {
+			if ( 201 === result.status ) {
+				await refresh( result.body.id );
+			}
+		}
+	} );
+
+	test( 'a session refund is isolated from the sessions of the same ticket and from other tickets', async () => {
+		const sessions = await createEvent( {
+			price: 20,
+			activities: [
+				{ name: 'Pottery', price: 30 },
+				{ name: 'Weaving', price: 25 },
+			],
+		} );
+		const signup = await buy( sessions, 2, {
+			ticket_activities: [
+				[ sessions.optionIds.Pottery, sessions.optionIds.Weaving ],
+				[ sessions.optionIds.Pottery ],
+			],
+		} );
+		const [ first, second ] = signup.tickets;
+		const firstDetail = await ticketDetail(
+			sessions.eventDateId,
+			first.id
+		);
+		const secondDetail = await ticketDetail(
+			sessions.eventDateId,
+			second.id
+		);
+		const firstPottery = firstDetail.sessions.find(
+			( s ) => 'Pottery' === s.name
+		);
+		const weaving = firstDetail.sessions.find(
+			( s ) => 'Weaving' === s.name
+		);
+		const secondPottery = secondDetail.sessions[ 0 ];
+		expect( firstPottery.id ).not.toBe( secondPottery.id );
+		expect( weaving.refundable.amount ).toBe( '25.00' );
+
+		await steer( { status: 'refunded' } );
+		const done = await sessionRefund( firstPottery.id );
+		expect( done.status ).toBe( 201 );
+		expect( done.body.status ).toBe( 'refunded' );
+
+		// Its siblings still have their own refunds.
+		expect( ( await sessionPreview( weaving.id ) ).eligible ).toBe( true );
+		expect( ( await sessionPreview( secondPottery.id ) ).eligible ).toBe(
+			true
+		);
+		expect( ( await sessionPreview( firstPottery.id ) ).reason ).toBe(
+			'session_already_refunded'
+		);
+		const second2 = await sessionRefund( secondPottery.id );
+		expect( second2.status ).toBe( 201 );
+		const third = await sessionRefund( weaving.id );
+		expect( third.status ).toBe( 201 );
+
+		// Everything on the first ticket is refunded: the remainder is the
+		// ticket's own price.
+		const after = await ticketDetail( sessions.eventDateId, first.id );
+		expect( after.refund ).toMatchObject( {
+			eligible: true,
+			amount: '20.00',
+			refunded_amount: '55.00',
+		} );
+	} );
+
+	test( 'only administrators open a ticket or refund a session, and only through its own event', async () => {
+		const sessions = await createEvent( {
+			price: 10,
+			activities: [ { name: 'Pottery', price: 5 } ],
+		} );
+		const signup = await buy( sessions, 1, {
+			ticket_option_ids: [ sessions.optionIds.Pottery ],
+		} );
+		const ticketId = signup.tickets[ 0 ].id;
+		const pottery = ( await ticketDetail( sessions.eventDateId, ticketId ) )
+			.sessions[ 0 ];
+		const anonymous = await request.newContext( { baseURL: BASE_URL } );
+
+		for ( const res of [
+			await anonymous.get(
+				`${ GET_TICKETS }/${ sessions.eventDateId }/tickets/${ ticketId }`
+			),
+			await anonymous.get(
+				`/wp-json/fair-events/v1/ticket-sessions/${ pottery.id }/refund`
+			),
+			await anonymous.post(
+				`/wp-json/fair-events/v1/ticket-sessions/${ pottery.id }/refund`
+			),
+		] ) {
+			expect( res.status() ).toBe( 401 );
+		}
+		await anonymous.dispose();
+
+		// Another event's date doesn't expose the ticket.
+		const other = await api.get(
+			`${ GET_TICKETS }/${ event.eventDateId }/tickets/${ ticketId }`,
+			{ headers: adminHeaders }
+		);
+		expect( other.status() ).toBe( 404 );
+		const missing = await api.get(
+			'/wp-json/fair-events/v1/ticket-sessions/999999999/refund',
+			{ headers: adminHeaders }
+		);
+		expect( missing.status() ).toBe( 404 );
 	} );
 
 	test( 'an unknown ticket is not found', async () => {

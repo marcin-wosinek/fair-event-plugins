@@ -1,0 +1,237 @@
+/**
+ * E2E: an organizer refunds one session of a ticket from its detail page
+ * in Manage Event (#2637).
+ *
+ * A visitor pays €100 for one ticket (€40) with two €30 sessions through the
+ * Mollie double. In the List the organizer opens View ticket, sees who signed
+ * up and both sessions, and refunds one session: the dialog names the
+ * session, €30.00 and the original payment. While Mollie hasn't confirmed,
+ * Refund ticket is withheld with a reason. Once it completes, only that
+ * session is refunded and the ticket offers €70.00 with €30.00 already
+ * refunded; the other session stays booked. A refund Mollie reports failed
+ * leaves the booking in place and the ticket offers €100.00 again.
+ *
+ * Mollie's refund outcomes are steered through fair-e2e/v1/ticket-refunds
+ * (e2e/mu-plugins/fair-e2e-ticket-refunds.php).
+ */
+
+import { test, expect } from './support/fixtures.js';
+import { ADMIN_PASSWORD, ADMIN_USER, loginAsAdmin } from './support/wp-cli.js';
+
+const adminHeaders = {
+	Authorization:
+		'Basic ' +
+		Buffer.from(`${ADMIN_USER}:${ADMIN_PASSWORD}`).toString('base64'),
+};
+
+test.describe('Refund one session from a ticket in Manage Event', () => {
+	test.beforeEach(async ({ request }) => {
+		const res = await request.post('/wp-json/fair-e2e/v1/ticket-refunds', {
+			headers: adminHeaders,
+			data: { reset: true, scopes: 'granted', status: 'pending' },
+		});
+		expect(res.ok()).toBeTruthy();
+	});
+
+	test.afterEach(async ({ request }) => {
+		await request.post('/wp-json/fair-e2e/v1/ticket-refunds', {
+			headers: adminHeaders,
+			data: { reset: true },
+		});
+	});
+
+	async function steer(request, data) {
+		const res = await request.post('/wp-json/fair-e2e/v1/ticket-refunds', {
+			headers: adminHeaders,
+			data,
+		});
+		expect(res.ok()).toBeTruthy();
+	}
+
+	// A paid purchase of one ticket with both sessions, confirmed through the
+	// Mollie double.
+	async function buy({ playwright, baseURL, request }, event, name) {
+		const visitor = await playwright.request.newContext({ baseURL });
+		const response = await visitor.post(
+			'/wp-json/fair-events/v1/get-tickets',
+			{
+				data: {
+					event_date_id: event.eventDateId,
+					ticket_type_id: event.ticketTypeId,
+					name,
+					email: `session-refund-${Date.now()}@example.test`,
+					quantity: 1,
+					ticket_option_ids: event.optionIds,
+					_honeypot: '',
+				},
+			}
+		);
+		const body = await response.json();
+		await visitor.dispose();
+		expect(response.ok(), JSON.stringify(body)).toBeTruthy();
+
+		const synced = await request.post(
+			`/wp-json/fair-payments-connector/v1/transactions/${body.transaction_id}/sync-mollie`,
+			{ headers: adminHeaders }
+		);
+		expect(synced.ok()).toBeTruthy();
+	}
+
+	async function openTicket(page, event) {
+		await loginAsAdmin(page);
+		await page.goto(
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${event.eventDateId}&tab=list`
+		);
+		await page.getByRole('button', { name: /^View Ticket 1/ }).click();
+		await expect(page).toHaveURL(/tab=list&ticket=\d+/);
+		await expect(
+			page.getByRole('heading', { level: 2, name: /^Ticket / })
+		).toBeVisible();
+	}
+
+	const session = (page, name) =>
+		page.locator('li[data-session-id]').filter({ hasText: name });
+
+	const seed = (seedEvent) =>
+		seedEvent('paid-with-options', {
+			price: 40,
+			options: ['Pottery workshop', 'Dinner'],
+			optionPrice: 30,
+		});
+
+	test('a session refund completes alone and the ticket then offers what is left', async ({
+		page,
+		playwright,
+		baseURL,
+		request,
+		seedEvent,
+	}) => {
+		const event = seed(seedEvent);
+		await buy({ playwright, baseURL, request }, event, 'Sasha Session');
+		await openTicket(page, event);
+
+		await expect(page.getByText('Sasha Session')).toBeVisible();
+		await expect(session(page, 'Pottery workshop')).toBeVisible();
+		await expect(session(page, 'Dinner')).toBeVisible();
+
+		await session(page, 'Pottery workshop')
+			.getByRole('button', { name: /^Refund session/ })
+			.click();
+		const dialog = page.getByRole('dialog', {
+			name: /^Refund session Pottery workshop/,
+		});
+		await expect(dialog).toContainText('€30.00 to refund');
+		await expect(dialog).toContainText('Pottery workshop');
+		await expect(dialog).toContainText('€100.00');
+		await expect(dialog).toContainText(
+			'The ticket stays valid for its other sessions'
+		);
+		await dialog.getByRole('button', { name: 'Refund session' }).click();
+		await expect(dialog).toBeHidden();
+
+		// Pending: the booking stays, and the ticket can't be refunded whole.
+		await expect(session(page, 'Pottery workshop')).toContainText(
+			'Refund pending'
+		);
+		await expect(
+			page.locator('.fair-events-ticket-detail__reason')
+		).toContainText(
+			'A refund of one of this ticket’s sessions is in progress'
+		);
+		await expect(
+			page.getByRole('button', { name: /^Refund ticket/ })
+		).toHaveCount(0);
+		await expect(
+			session(page, 'Dinner').getByRole('button', {
+				name: /^Refund session/,
+			})
+		).toBeVisible();
+
+		await steer(request, { status: 'refunded' });
+		await session(page, 'Pottery workshop')
+			.getByRole('button', { name: 'Check refund status' })
+			.click();
+		await expect(session(page, 'Pottery workshop')).toContainText(
+			'Refunded'
+		);
+		await expect(
+			session(page, 'Dinner').getByRole('button', {
+				name: /^Refund session/,
+			})
+		).toBeVisible();
+
+		// The ticket offers the rest, naming what was refunded already.
+		await expect(page.getByText('€30.00 already refunded')).toBeVisible();
+		await page
+			.getByRole('button', { name: /^Refund ticket \(€70\.00\)/ })
+			.click();
+		const ticketDialog = page.getByRole('dialog', {
+			name: /^Refund Ticket /,
+		});
+		await expect(ticketDialog).toContainText('€70.00 to refund');
+		await expect(ticketDialog).toContainText('€30.00 already refunded');
+		await ticketDialog
+			.getByRole('button', { name: 'Refund ticket' })
+			.click();
+		await expect(ticketDialog).toBeHidden();
+		await expect(page.getByText('This ticket was refunded.')).toBeVisible();
+	});
+
+	test('a failed session refund keeps the booking and the ticket offers the full amount again', async ({
+		page,
+		playwright,
+		baseURL,
+		request,
+		seedEvent,
+	}) => {
+		const event = seed(seedEvent);
+		await buy({ playwright, baseURL, request }, event, 'Fay Failed');
+		await openTicket(page, event);
+
+		await session(page, 'Pottery workshop')
+			.getByRole('button', { name: /^Refund session/ })
+			.click();
+		await page
+			.getByRole('dialog', { name: /^Refund session/ })
+			.getByRole('button', { name: 'Refund session' })
+			.click();
+		await expect(session(page, 'Pottery workshop')).toContainText(
+			'Refund pending'
+		);
+
+		await steer(request, { status: 'failed' });
+		await session(page, 'Pottery workshop')
+			.getByRole('button', { name: 'Check refund status' })
+			.click();
+		await expect(session(page, 'Pottery workshop')).toContainText(
+			'Refund failed'
+		);
+		await expect(
+			session(page, 'Pottery workshop').getByRole('button', {
+				name: /^Refund session/,
+			})
+		).toBeVisible();
+		await expect(
+			page.getByRole('button', { name: /^Refund ticket \(€100\.00\)/ })
+		).toBeVisible();
+	});
+
+	test('the ticket page fits a narrow screen', async ({
+		page,
+		playwright,
+		baseURL,
+		request,
+		seedEvent,
+	}) => {
+		const event = seed(seedEvent);
+		await buy({ playwright, baseURL, request }, event, 'Nora Narrow');
+		await page.setViewportSize({ width: 375, height: 800 });
+		await openTicket(page, event);
+
+		await expect(session(page, 'Pottery workshop')).toBeVisible();
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth > window.innerWidth
+		);
+		expect(overflow).toBe(false);
+	});
+});

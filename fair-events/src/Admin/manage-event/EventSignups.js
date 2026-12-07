@@ -840,6 +840,9 @@ export function gatePeriodOptions( salePeriods ) {
  *                                           ticket configuration; undefined
  *                                           when only that event knows it (a
  *                                           date of a series), so it is loaded.
+ * @param {Function} props.onViewTicket      Opens a ticket's detail page; the
+ *                                           row's View ticket link is left out
+ *                                           without it.
  * @return {Element} List
  */
 export default function EventSignups( {
@@ -849,6 +852,7 @@ export default function EventSignups( {
 	eventDateLabel = '',
 	eventTiming = null,
 	finalOccurrenceDate,
+	onViewTicket,
 } ) {
 	const audienceActive = !! window.fairEventsManageEventData?.audienceUrl;
 	const [ signups, setSignups ] = useState( [] );
@@ -1414,6 +1418,22 @@ export default function EventSignups( {
 								showTooltip={ false }
 							>
 								{ __( 'Edit ticket', 'fair-events' ) }
+							</Button>
+						</div>
+					) }
+					{ ticket && onViewTicket && (
+						<div style={ { marginTop: '4px' } }>
+							<Button
+								variant="link"
+								onClick={ () => onViewTicket( ticket.id ) }
+								label={ sprintf(
+									/* translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)" */
+									__( 'View %s', 'fair-events' ),
+									ticketRowLabel( ticket )
+								) }
+								showTooltip={ false }
+							>
+								{ __( 'View ticket', 'fair-events' ) }
 							</Button>
 						</div>
 					) }

@@ -1,6 +1,10 @@
 /**
  * Confirm a refund of one ticket (#2469).
  *
+ * When sessions of the ticket were refunded on their own (#2637), the
+ * confirmation shows what remains to refund and what was already refunded,
+ * and sends the amount it showed so a stale screen can't refund another one.
+ *
  * Loads what the refund would be from the server, which decides
  * eligibility, then shows the amount, the original payment and what
  * happens to admission before the organizer confirms. One state object
@@ -87,9 +91,25 @@ export default function TicketRefundModal( {
 		apiFetch( {
 			path: `/fair-events/v1/tickets/${ ticket.id }/refund`,
 			method: 'POST',
+			data: { expected_amount: state.preview?.amount },
 		} )
 			.then( ( refund ) => onRefunded( refund ) )
 			.catch( ( error ) => {
+				// The amount changed since this was shown: show the new one
+				// to confirm again instead of refunding it unseen.
+				if (
+					error?.code === 'refund_changed' &&
+					error?.data?.preview
+				) {
+					setState( {
+						phase: error.data.preview.eligible
+							? 'ready'
+							: 'unavailable',
+						preview: error.data.preview,
+						error: error.message,
+					} );
+					return;
+				}
 				setState( ( current ) => ( {
 					...current,
 					phase: error?.data?.reason ? 'unavailable' : 'ready',
@@ -117,6 +137,13 @@ export default function TicketRefundModal( {
 	const amount =
 		preview?.amount !== null && preview?.amount !== undefined
 			? formatPaymentAmount( Number( preview.amount ), preview.currency )
+			: null;
+	const alreadyRefunded =
+		Number( preview?.refunded_amount ) > 0
+			? formatPaymentAmount(
+					Number( preview.refunded_amount ),
+					preview.currency
+				)
 			: null;
 
 	return (
@@ -178,16 +205,46 @@ export default function TicketRefundModal( {
 					>
 						<dt>{ __( 'Refund', 'fair-events' ) }</dt>
 						<dd style={ { margin: 0 } }>
-							<strong>{ amount }</strong>{ ' ' }
-							{ sprintf(
-								/* translators: %s: ISO currency code, e.g. EUR */
-								__(
-									'(%s, the full price of this ticket)',
-									'fair-events'
-								),
-								preview.currency
-							) }
+							<strong>
+								{ sprintf(
+									/* translators: %s: amount to refund, e.g. €70.00 */
+									__( '%s to refund', 'fair-events' ),
+									amount
+								) }
+							</strong>{ ' ' }
+							{ alreadyRefunded
+								? sprintf(
+										/* translators: %s: ISO currency code, e.g. EUR */
+										__(
+											'(%s, the rest of this ticket’s price)',
+											'fair-events'
+										),
+										preview.currency
+									)
+								: sprintf(
+										/* translators: %s: ISO currency code, e.g. EUR */
+										__(
+											'(%s, the full price of this ticket)',
+											'fair-events'
+										),
+										preview.currency
+									) }
 						</dd>
+						{ alreadyRefunded && (
+							<>
+								<dt>{ __( 'Refunded', 'fair-events' ) }</dt>
+								<dd style={ { margin: 0 } }>
+									{ sprintf(
+										/* translators: %s: amount refunded already, e.g. €30.00 */
+										__(
+											'%s already refunded',
+											'fair-events'
+										),
+										alreadyRefunded
+									) }
+								</dd>
+							</>
+						) }
 						<dt>{ __( 'Original payment', 'fair-events' ) }</dt>
 						<dd style={ { margin: 0 } }>
 							{ sprintf(

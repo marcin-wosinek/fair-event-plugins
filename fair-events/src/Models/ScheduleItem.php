@@ -119,6 +119,26 @@ class ScheduleItem {
 	}
 
 	/**
+	 * The schedule items linked to a ticket option.
+	 *
+	 * @param int $ticket_option_id Ticket option ID.
+	 * @return ScheduleItem[]
+	 */
+	public static function get_by_ticket_option_id( $ticket_option_id ) {
+		global $wpdb;
+
+		$results = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE ticket_option_id = %d ORDER BY id ASC',
+				self::get_table_name(),
+				(int) $ticket_option_id
+			)
+		);
+
+		return array_map( array( self::class, 'hydrate' ), (array) $results );
+	}
+
+	/**
 	 * The ticket options of an event date that its schedule marks as not
 	 * bookable.
 	 *

@@ -17,7 +17,9 @@ defined( 'WPINC' ) || die;
  * ticket's own status decides whether it counts, so a failed or lapsed
  * payment releases it with the ticket. An activity added later and paid on
  * its own is written 'pending_payment' with an expiry, and becomes
- * 'confirmed' once paid.
+ * 'confirmed' once paid. A reservation whose price was refunded on its own
+ * (#2637) is 'refunded': final, it takes no place and no later write
+ * restores it.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery
  */
@@ -32,6 +34,45 @@ class EventTicketActivity {
 		global $wpdb;
 
 		return $wpdb->prefix . 'fair_events_ticket_activities';
+	}
+
+	/**
+	 * One activity row.
+	 *
+	 * @param int  $id         Activity row ID.
+	 * @param bool $for_update Lock the row until the surrounding transaction ends.
+	 * @return object|null
+	 */
+	public static function get_by_id( int $id, bool $for_update = false ) {
+		global $wpdb;
+
+		if ( $for_update ) {
+			return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d FOR UPDATE', self::table(), $id ) );
+		}
+
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::table(), $id ) );
+	}
+
+	/**
+	 * Release one reservation after its own refund completed (#2637): it
+	 * stops taking a place and stays on the ticket as refunded. Only a
+	 * confirmed reservation moves, so repeating it changes nothing.
+	 *
+	 * @param int $id Activity row ID.
+	 * @return bool True when this call moved it.
+	 */
+	public static function mark_refunded( int $id ) {
+		global $wpdb;
+
+		return 1 === $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET status = %s, expires_at = NULL WHERE id = %d AND status = %s',
+				self::table(),
+				'refunded',
+				$id,
+				'confirmed'
+			)
+		);
 	}
 
 	/**
@@ -185,13 +226,15 @@ class EventTicketActivity {
 			$written = $wpdb->query(
 				$wpdb->prepare(
 					'INSERT INTO %i (ticket_id, ticket_option_id, ticket_option_name, status, expires_at, created_at) VALUES (%d, %d, %s, %s, NULL, %s)
-					ON DUPLICATE KEY UPDATE ticket_option_name = VALUES(ticket_option_name), status = VALUES(status), expires_at = NULL',
+					ON DUPLICATE KEY UPDATE ticket_option_name = VALUES(ticket_option_name), status = IF(status = %s, status, VALUES(status)), expires_at = IF(status = %s, expires_at, NULL)',
 					self::table(),
 					$ticket_id,
 					$option_id,
 					$option_name,
 					'confirmed',
-					current_time( 'mysql' )
+					current_time( 'mysql' ),
+					'refunded',
+					'refunded'
 				)
 			);
 			if ( false === $written ) {
@@ -279,13 +322,13 @@ class EventTicketActivity {
 		if ( $selected ) {
 			$removed = $wpdb->query(
 				$wpdb->prepare(
-					'DELETE FROM %i WHERE ticket_id = %d AND ticket_option_id NOT IN (' . implode( ', ', array_fill( 0, count( $selected ), '%d' ) ) . ')',
-					array_merge( array( self::table(), $ticket_id ), array_keys( $selected ) )
+					'DELETE FROM %i WHERE ticket_id = %d AND status <> %s AND ticket_option_id NOT IN (' . implode( ', ', array_fill( 0, count( $selected ), '%d' ) ) . ')',
+					array_merge( array( self::table(), $ticket_id, 'refunded' ), array_keys( $selected ) )
 				)
 			);
 		} else {
 			$removed = $wpdb->query(
-				$wpdb->prepare( 'DELETE FROM %i WHERE ticket_id = %d', self::table(), $ticket_id )
+				$wpdb->prepare( 'DELETE FROM %i WHERE ticket_id = %d AND status <> %s', self::table(), $ticket_id, 'refunded' )
 			);
 		}
 

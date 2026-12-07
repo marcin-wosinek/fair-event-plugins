@@ -10,6 +10,7 @@ namespace FairEvents\Services;
 use FairEvents\Core\Cron;
 use FairEvents\Models\EventSignup;
 use FairEvents\Models\EventTicket;
+use FairEvents\Models\EventTicketActivity;
 use FairEvents\Models\SignupPaymentLink;
 use FairEvents\Models\TicketRefund;
 use FairEvents\Models\TicketType;
@@ -36,6 +37,14 @@ defined( 'WPINC' ) || die;
  * `refunded` invalidates the ticket and releases its places, once; a
  * failed, canceled or refused one lifts the hold and leaves the places
  * held as they were.
+ *
+ * A ticket's paid sessions (#2637) are refunded the same way, one
+ * reservation at a time, each for the net amount its checkout recorded
+ * (see TicketSessionCharges). Such a refund holds only its reservation: it
+ * reserves its amount against the original payment, and its success marks
+ * that reservation refunded, releasing its place once, while the ticket and
+ * its other sessions stay valid. A whole-ticket refund then covers what
+ * remains, and waits while a session refund of the ticket is undecided.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery
  */
@@ -91,8 +100,9 @@ class TicketRefunds {
 	 * What refunding a ticket would do, or why it can't be refunded.
 	 *
 	 * @param int $ticket_id Ticket ID.
-	 * @return array{eligible: bool, reason: string|null, message: string|null, amount: string|null, currency: string|null, transaction: array|null, refund: array|null}|WP_Error
-	 *         WP_Error only when the ticket doesn't exist.
+	 * @return array{eligible: bool, reason: string|null, message: string|null, amount: string|null, currency: string|null, refunded_amount: string|null, transaction: array|null, refund: array|null}|WP_Error
+	 *         WP_Error only when the ticket doesn't exist. `refunded_amount`
+	 *         is what completed session refunds of the ticket returned.
 	 */
 	public static function preview( int $ticket_id ) {
 		$ticket = EventTicket::get_by_id( $ticket_id );
@@ -100,50 +110,118 @@ class TicketRefunds {
 			return self::not_found();
 		}
 
-		$plan    = self::plan( $ticket );
-		$current = self::current_refund( $ticket_id );
+		return self::describe( self::plan( $ticket ), self::current_refund( $ticket_id ), $ticket_id );
+	}
+
+	/**
+	 * What refunding one session (activity reservation) of a ticket would
+	 * do, or why it can't be refunded.
+	 *
+	 * @param int $activity_id Ticket activity row ID.
+	 * @return array|WP_Error Same shape as preview(); WP_Error only when the reservation doesn't exist.
+	 */
+	public static function preview_activity( int $activity_id ) {
+		$activity = EventTicketActivity::get_by_id( $activity_id );
+		$ticket   = $activity ? EventTicket::get_by_id( (int) $activity->ticket_id ) : null;
+		if ( ! $activity || ! $ticket ) {
+			return self::activity_not_found();
+		}
+
+		return self::describe( self::plan_activity( $ticket, $activity ), self::current_activity_refund( $activity_id ), (int) $ticket->id );
+	}
+
+	/**
+	 * A plan, or the reason there is none, as the preview returns it.
+	 *
+	 * @param array|WP_Error $plan      Result of plan() or plan_activity().
+	 * @param array|null     $current   Latest refund of the same scope.
+	 * @param int            $ticket_id Ticket ID.
+	 * @return array
+	 */
+	private static function describe( $plan, $current, int $ticket_id ) {
+		$refunded = number_format( TicketRefund::refunded_activity_cents( $ticket_id ) / 100, 2, '.', '' );
 
 		if ( is_wp_error( $plan ) ) {
 			return array(
-				'eligible'    => false,
-				'reason'      => $plan->get_error_code(),
-				'message'     => $plan->get_error_message(),
-				'amount'      => null,
-				'currency'    => null,
-				'transaction' => $plan->get_error_data()['transaction'] ?? null,
-				'refund'      => $current,
+				'eligible'        => false,
+				'reason'          => $plan->get_error_code(),
+				'message'         => $plan->get_error_message(),
+				'amount'          => null,
+				'currency'        => null,
+				'refunded_amount' => $refunded,
+				'transaction'     => $plan->get_error_data()['transaction'] ?? null,
+				'refund'          => $current,
 			);
 		}
 
 		return array(
-			'eligible'    => true,
-			'reason'      => null,
-			'message'     => null,
-			'amount'      => $plan['amount'],
-			'currency'    => $plan['currency'],
-			'transaction' => $plan['transaction'],
-			'refund'      => $current,
+			'eligible'        => true,
+			'reason'          => null,
+			'message'         => null,
+			'amount'          => $plan['amount'],
+			'currency'        => $plan['currency'],
+			'refunded_amount' => $refunded,
+			'transaction'     => $plan['transaction'],
+			'refund'          => $current,
 		);
 	}
 
 	/**
 	 * Refund a ticket: record the attempt, then ask Mollie.
 	 *
-	 * @param int $ticket_id Ticket ID.
-	 * @param int $user_id   Organizer requesting it.
+	 * @param int         $ticket_id       Ticket ID.
+	 * @param int         $user_id         Organizer requesting it.
+	 * @param string|null $expected_amount Amount the organizer confirmed. A different amount now refuses the request, so a stale screen can't refund more or less than it showed.
 	 * @return array|WP_Error The refund (see format()).
 	 */
-	public static function request( int $ticket_id, int $user_id ) {
-		global $wpdb;
-
+	public static function request( int $ticket_id, int $user_id, $expected_amount = null ) {
 		$ticket = EventTicket::get_by_id( $ticket_id );
 		if ( ! $ticket ) {
 			return self::not_found();
 		}
 
-		$plan = self::plan( $ticket );
+		return self::submit( $ticket, null, $user_id, $expected_amount );
+	}
+
+	/**
+	 * Refund one session of a ticket: record the attempt, then ask Mollie.
+	 *
+	 * @param int         $activity_id     Ticket activity row ID.
+	 * @param int         $user_id         Organizer requesting it.
+	 * @param string|null $expected_amount Amount the organizer confirmed.
+	 * @return array|WP_Error The refund (see format()).
+	 */
+	public static function request_activity( int $activity_id, int $user_id, $expected_amount = null ) {
+		$activity = EventTicketActivity::get_by_id( $activity_id );
+		$ticket   = $activity ? EventTicket::get_by_id( (int) $activity->ticket_id ) : null;
+		if ( ! $activity || ! $ticket ) {
+			return self::activity_not_found();
+		}
+
+		return self::submit( $ticket, $activity, $user_id, $expected_amount );
+	}
+
+	/**
+	 * Plan, lock by payment, record and send a refund of a ticket or of one
+	 * of its reservations.
+	 *
+	 * @param object      $ticket          Ticket row.
+	 * @param object|null $activity        Reservation row for a session refund.
+	 * @param int         $user_id         Organizer.
+	 * @param string|null $expected_amount Amount the organizer confirmed.
+	 * @return array|WP_Error
+	 */
+	private static function submit( $ticket, $activity, int $user_id, $expected_amount ) {
+		global $wpdb;
+
+		$ticket_id = (int) $ticket->id;
+		$plan      = $activity ? self::plan_activity( $ticket, $activity ) : self::plan( $ticket );
 		if ( is_wp_error( $plan ) ) {
 			return self::refusal( $plan );
+		}
+		$stale = self::stale_amount( $plan, $expected_amount, $ticket_id, $activity );
+		if ( $stale ) {
+			return $stale;
 		}
 
 		$transaction_id = (int) $plan['transaction']['id'];
@@ -157,7 +235,7 @@ class TicketRefunds {
 		}
 
 		try {
-			$recorded = self::record( $ticket_id, $user_id );
+			$recorded = self::record( $ticket_id, $user_id, $activity ? (int) $activity->id : 0, $expected_amount );
 		} finally {
 			$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
 		}
@@ -211,12 +289,17 @@ class TicketRefunds {
 		return array(
 			'id'              => (int) $refund->id,
 			'ticket_id'       => (int) $refund->ticket_id,
+			'scope'           => (string) ( $refund->scope ?? TicketRefund::SCOPE_TICKET ),
+			'activity_id'     => ! empty( $refund->activity_id ) ? (int) $refund->activity_id : null,
+			'activity_name'   => ! empty( $refund->activity_id ) ? self::activity_name( (int) $refund->activity_id ) : null,
 			'signup_id'       => (int) $refund->signup_id,
 			'transaction_id'  => (int) $refund->transaction_id,
 			'amount'          => LineItemTotals::normalize_amount( $refund->amount ),
 			'currency'        => (string) $refund->currency,
 			'status'          => (string) $refund->status,
-			'holds_admission' => in_array( (string) $refund->status, TicketRefund::HOLDING_STATUSES, true ),
+			// A session refund holds its reservation, never the ticket's admission.
+			'holds_admission' => TicketRefund::SCOPE_ACTIVITY !== (string) ( $refund->scope ?? '' ) && in_array( (string) $refund->status, TicketRefund::HOLDING_STATUSES, true ),
+			'holds_session'   => TicketRefund::SCOPE_ACTIVITY === (string) ( $refund->scope ?? '' ) && in_array( (string) $refund->status, TicketRefund::HOLDING_STATUSES, true ),
 			'provider_status' => null !== $refund->provider_status ? (string) $refund->provider_status : null,
 			'error_code'      => '' !== (string) $refund->error_code ? (string) $refund->error_code : null,
 			'error_message'   => '' !== (string) $refund->error_code ? self::provider_message( (string) $refund->error_code ) : null,
@@ -224,6 +307,18 @@ class TicketRefunds {
 			'updated_at'      => self::utc( $refund->updated_at ),
 			'completed_at'    => self::utc( $refund->completed_at ),
 		);
+	}
+
+	/**
+	 * The name stored with a reservation, for naming its refund.
+	 *
+	 * @param int $activity_id Ticket activity row ID.
+	 * @return string|null
+	 */
+	private static function activity_name( int $activity_id ) {
+		$activity = EventTicketActivity::get_by_id( $activity_id );
+
+		return $activity ? (string) $activity->ticket_option_name : null;
 	}
 
 	/**
@@ -276,6 +371,9 @@ class TicketRefunds {
 		if ( $active ) {
 			return self::ineligible( TicketRefund::STATUS_REFUNDED === $active->status ? 'already_refunded' : 'refund_in_progress' );
 		}
+		if ( TicketRefund::has_activity_refund_in_progress( (int) $ticket->id ) ) {
+			return self::ineligible( 'session_refund_in_progress' );
+		}
 		$ticket_refusal = self::ticket_refusal( $ticket );
 		if ( $ticket_refusal ) {
 			return self::ineligible( $ticket_refusal );
@@ -305,14 +403,25 @@ class TicketRefunds {
 			}
 		}
 
-		$line = self::ticket_line( $transaction, (int) $signup->quantity, count( $units ) );
+		// Paid sessions are part of the ticket's price only when the checkout
+		// recorded what each reservation cost and the lines add up to it.
+		$sessions = self::session_charges( $transaction, $units );
+		if ( is_wp_error( $sessions ) ) {
+			$sessions->add_data( array( 'transaction' => $summary ) );
+			return $sessions;
+		}
+
+		$line = self::ticket_line( $transaction, (int) $signup->quantity, count( $units ), $sessions['total_cents'] );
 		if ( is_wp_error( $line ) ) {
 			$line->add_data( array_merge( (array) $line->get_error_data(), array( 'transaction' => $summary ) ) );
 			return $line;
 		}
 
-		$amount_cents = (int) round( 100 * (float) $line->unit_amount );
-		$total_cents  = (int) round( 100 * (float) $transaction->amount );
+		$amount_cents = (int) round( 100 * (float) $line->unit_amount ) + ( $sessions['by_ticket'][ (int) $ticket->id ] ?? 0 ) - TicketRefund::refunded_activity_cents( (int) $ticket->id );
+		if ( $amount_cents <= 0 ) {
+			return self::ineligible( 'already_refunded', $summary );
+		}
+		$total_cents = (int) round( 100 * (float) $transaction->amount );
 		if ( TicketRefund::committed_cents( (int) $transaction->id ) + $amount_cents > $total_cents ) {
 			return self::ineligible( 'payment_already_refunded', $summary );
 		}
@@ -419,18 +528,23 @@ class TicketRefunds {
 	 * @param object $transaction Transaction row.
 	 * @param int    $quantity    Purchase quantity.
 	 * @param int    $units       Number of ticket units the purchase has.
+	 * @param int    $extras      Cents the other lines may add up to: the session charges the checkout recorded.
 	 * @return object|WP_Error The line item.
 	 */
-	private static function ticket_line( $transaction, int $quantity, int $units ) {
+	private static function ticket_line( $transaction, int $quantity, int $units, int $extras = 0 ) {
 		$lines = (array) \FairPaymentsConnector\Models\LineItem::get_by_transaction_id( (int) $transaction->id );
 
 		$ticket_lines = array();
+		$other_cents  = 0;
 		foreach ( $lines as $line ) {
 			if ( (string) $line->name === (string) $transaction->description ) {
 				$ticket_lines[] = $line;
-			} elseif ( 0 !== (int) round( 100 * (float) $line->total_amount ) ) {
-				return self::ineligible( 'paid_extras' );
+			} else {
+				$other_cents += (int) round( 100 * (float) $line->total_amount );
 			}
+		}
+		if ( $other_cents !== $extras ) {
+			return self::ineligible( 'paid_extras' );
 		}
 
 		if ( 1 !== count( $ticket_lines ) ) {
@@ -443,7 +557,7 @@ class TicketRefunds {
 		}
 		if ( (float) $line->unit_amount <= 0
 			|| ! LineItemTotals::amounts_match( LineItemTotals::line_total( (int) $line->quantity, $line->unit_amount ), $line->total_amount )
-			|| ! LineItemTotals::amounts_match( $line->total_amount, $transaction->amount )
+			|| (int) round( 100 * (float) $transaction->amount ) !== (int) round( 100 * (float) $line->total_amount ) + $extras
 		) {
 			return self::ineligible( 'unclear_charge' );
 		}
@@ -452,16 +566,182 @@ class TicketRefunds {
 	}
 
 	/**
+	 * The reservation charges the checkout recorded for a purchase, checked
+	 * against its tickets and reservations as they are now.
+	 *
+	 * @param object   $transaction Transaction row.
+	 * @param object[] $units       The purchase's ticket rows.
+	 * @return array{total_cents: int, by_ticket: array<int, int>, by_activity: array<int, array>}|WP_Error
+	 */
+	private static function session_charges( $transaction, array $units ) {
+		$unit_ids   = array_map( 'intval', wp_list_pluck( $units, 'id' ) );
+		$activities = array();
+		foreach ( EventTicketActivity::get_by_ticket_ids( $unit_ids ) as $rows ) {
+			foreach ( $rows as $row ) {
+				$activities[ (int) $row->id ] = $row;
+			}
+		}
+
+		$result = array(
+			'total_cents' => 0,
+			'by_ticket'   => array(),
+			'by_activity' => array(),
+		);
+		foreach ( TicketSessionCharges::for_transaction( $transaction ) as $entry ) {
+			$row = $activities[ $entry['activity_id'] ] ?? null;
+			if ( ! $row
+				|| (int) $row->ticket_id !== $entry['ticket_id']
+				|| (int) $row->ticket_option_id !== $entry['option_id']
+				|| $entry['amount'] <= 0
+				|| ! in_array( $entry['ticket_id'], $unit_ids, true )
+			) {
+				// A reservation that changed since checkout, or a record that
+				// names something else: nothing is inferred.
+				return self::ineligible( 'unclear_charge' );
+			}
+
+			$cents                                      = (int) round( 100 * $entry['amount'] );
+			$result['total_cents']                     += $cents;
+			$result['by_ticket'][ $entry['ticket_id'] ] = ( $result['by_ticket'][ $entry['ticket_id'] ] ?? 0 ) + $cents;
+			$result['by_activity'][ $entry['activity_id'] ] = $entry;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Decide what a refund of one reservation would be: the net amount its
+	 * checkout recorded, on the payment that was paid for it.
+	 *
+	 * @param object $ticket   Ticket row.
+	 * @param object $activity Reservation row.
+	 * @return array{amount: string, currency: string, transaction: array}|WP_Error
+	 *         The error code is the ineligibility reason.
+	 */
+	private static function plan_activity( $ticket, $activity ) {
+		if ( ! TicketRefund::available() || ! class_exists( \FairPaymentsConnector\API\RefundAPI::class ) || ! class_exists( \FairPaymentsConnector\Models\Transaction::class ) ) {
+			return self::ineligible( 'refunds_unavailable' );
+		}
+
+		$active = TicketRefund::get_active_for_activity( (int) $activity->id );
+		if ( $active ) {
+			return self::ineligible( TicketRefund::STATUS_REFUNDED === $active->status ? 'session_already_refunded' : 'refund_in_progress' );
+		}
+		if ( 'refunded' === $activity->status ) {
+			return self::ineligible( 'session_already_refunded' );
+		}
+		if ( 'confirmed' !== $activity->status ) {
+			return self::ineligible( 'session_not_booked' );
+		}
+
+		// The ticket's own refund, started or done, covers its sessions.
+		$ticket_refund = TicketRefund::get_active_for_ticket( (int) $ticket->id );
+		if ( $ticket_refund ) {
+			return self::ineligible( TicketRefund::STATUS_REFUNDED === $ticket_refund->status ? 'already_refunded' : 'refund_in_progress' );
+		}
+		$ticket_refusal = self::ticket_refusal( $ticket );
+		if ( $ticket_refusal ) {
+			return self::ineligible( $ticket_refusal );
+		}
+
+		$signup = EventSignup::get_by_id( (int) $ticket->signup_id );
+		if ( ! $signup ) {
+			return self::ineligible( 'unclear_charge' );
+		}
+		$ticket_type = $signup->ticket_type_id ? TicketType::get_by_id( (int) $signup->ticket_type_id ) : null;
+		if ( $ticket_type && 'single_instance' !== $ticket_type->recurrence_scope ) {
+			return self::ineligible( 'series_charge' );
+		}
+
+		$charge = self::paid_charge( (int) $signup->id );
+		if ( is_wp_error( $charge ) ) {
+			return 'no_paid_charge' === $charge->get_error_code() ? self::ineligible( 'session_amount_unknown' ) : $charge;
+		}
+		$transaction = $charge['transaction'];
+		$summary     = self::transaction_summary( $transaction );
+
+		$sessions = self::session_charges( $transaction, EventTicket::get_by_signup_id( (int) $signup->id ) );
+		$entry    = is_wp_error( $sessions ) ? null : ( $sessions['by_activity'][ (int) $activity->id ] ?? null );
+		if ( ! $entry || $entry['ticket_id'] !== (int) $ticket->id ) {
+			return self::ineligible( 'session_amount_unknown', $summary );
+		}
+
+		// The payment's lines must still add up to what was charged, and
+		// name this reservation's line at its recorded price: an order-level
+		// discount or a line changed since would make the amount unproven.
+		$lines       = (array) \FairPaymentsConnector\Models\LineItem::get_by_transaction_id( (int) $transaction->id );
+		$lines_cents = 0;
+		$line_found  = false;
+		foreach ( $lines as $line ) {
+			$lines_cents += (int) round( 100 * (float) $line->total_amount );
+			if ( (string) $line->name === $entry['name'] && LineItemTotals::amounts_match( $line->unit_amount, $entry['amount'] ) ) {
+				$line_found = true;
+			}
+		}
+		if ( ! $line_found || (int) round( 100 * (float) $transaction->amount ) !== $lines_cents ) {
+			return self::ineligible( 'session_amount_unknown', $summary );
+		}
+
+		$amount_cents = (int) round( 100 * $entry['amount'] );
+		$total_cents  = (int) round( 100 * (float) $transaction->amount );
+		if ( TicketRefund::committed_cents( (int) $transaction->id ) + $amount_cents > $total_cents ) {
+			return self::ineligible( 'payment_already_refunded', $summary );
+		}
+
+		$available = \FairPaymentsConnector\API\RefundAPI::availability( (int) $transaction->id );
+		if ( is_wp_error( $available ) ) {
+			$reason = 'refund_scopes_missing' === $available->get_error_code() ? 'reauthorization_required' : 'payment_not_refundable';
+			return self::ineligible( $reason, $summary, $available->get_error_message() );
+		}
+
+		return array(
+			'amount'      => number_format( $amount_cents / 100, 2, '.', '' ),
+			'currency'    => strtoupper( (string) $transaction->currency ),
+			'transaction' => $summary,
+		);
+	}
+
+	/**
+	 * A refusal when the amount the organizer confirmed is no longer the
+	 * amount the refund would be, with the preview to confirm again.
+	 *
+	 * @param array       $plan            Current plan.
+	 * @param string|null $expected_amount Amount the organizer confirmed.
+	 * @param int         $ticket_id       Ticket ID.
+	 * @param object|null $activity        Reservation row for a session refund.
+	 * @return WP_Error|null
+	 */
+	private static function stale_amount( array $plan, $expected_amount, int $ticket_id, $activity ) {
+		if ( null === $expected_amount || LineItemTotals::amounts_match( $expected_amount, $plan['amount'] ) ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'refund_changed',
+			__( 'The amount to refund changed since this was shown. Review the refund and confirm it again.', 'fair-events' ),
+			array(
+				'status'  => 409,
+				'preview' => $activity ? self::preview_activity( (int) $activity->id ) : self::preview( $ticket_id ),
+			)
+		);
+	}
+
+	/**
 	 * Lock the ticket, recheck it and record the attempt, all in one
 	 * database transaction. A check-in committed first makes the ticket
 	 * ineligible; one arriving later waits for the lock and then finds the
 	 * hold.
 	 *
-	 * @param int $ticket_id Ticket ID.
-	 * @param int $user_id   Organizer.
+	 * A session refund locks the ticket first and then its reservation, the
+	 * same order every path uses.
+	 *
+	 * @param int         $ticket_id       Ticket ID.
+	 * @param int         $user_id         Organizer.
+	 * @param int         $activity_id     Reservation row ID for a session refund, else 0.
+	 * @param string|null $expected_amount Amount the organizer confirmed.
 	 * @return object|WP_Error The recorded refund row.
 	 */
-	private static function record( int $ticket_id, int $user_id ) {
+	private static function record( int $ticket_id, int $user_id, int $activity_id = 0, $expected_amount = null ) {
 		global $wpdb;
 
 		$wpdb->query( 'START TRANSACTION' );
@@ -471,12 +751,25 @@ class TicketRefunds {
 			$wpdb->query( 'ROLLBACK' );
 			return self::not_found();
 		}
+		$activity = null;
+		if ( $activity_id ) {
+			$activity = EventTicketActivity::get_by_id( $activity_id, true );
+			if ( ! $activity || (int) $activity->ticket_id !== $ticket_id ) {
+				$wpdb->query( 'ROLLBACK' );
+				return self::activity_not_found();
+			}
+		}
 
 		// Everything decided before the lock is decided again under it.
-		$plan = self::plan( $locked );
+		$plan = $activity ? self::plan_activity( $locked, $activity ) : self::plan( $locked );
 		if ( is_wp_error( $plan ) ) {
 			$wpdb->query( 'ROLLBACK' );
 			return self::refusal( $plan );
+		}
+		$stale = self::stale_amount( $plan, $expected_amount, $ticket_id, $activity );
+		if ( $stale ) {
+			$wpdb->query( 'ROLLBACK' );
+			return $stale;
 		}
 
 		$id = TicketRefund::create(
@@ -488,6 +781,7 @@ class TicketRefunds {
 				'amount'         => $plan['amount'],
 				'currency'       => $plan['currency'],
 				'requested_by'   => $user_id,
+				'activity_id'    => $activity_id,
 			)
 		);
 		if ( ! $id ) {
@@ -521,10 +815,13 @@ class TicketRefunds {
 				'currency'     => (string) $refund->currency,
 				'operation_id' => (string) $refund->operation_id,
 				'description'  => self::description( $refund ),
-				'metadata'     => array(
-					'source'    => 'fair-events-ticket-refund',
-					'ticket_id' => (int) $refund->ticket_id,
-					'signup_id' => (int) $refund->signup_id,
+				'metadata'     => array_merge(
+					array(
+						'source'    => 'fair-events-ticket-refund',
+						'ticket_id' => (int) $refund->ticket_id,
+						'signup_id' => (int) $refund->signup_id,
+					),
+					! empty( $refund->activity_id ) ? array( 'activity_id' => (int) $refund->activity_id ) : array()
 				),
 			)
 		);
@@ -651,9 +948,29 @@ class TicketRefunds {
 		}
 
 		EventTicket::get_for_update( (int) $refund->ticket_id );
-		EventTicket::mark_refunded( (int) $refund->ticket_id );
+		if ( TicketRefund::SCOPE_ACTIVITY === (string) $refund->scope ) {
+			// One reservation: it stops taking its place, once. The ticket
+			// and its other sessions stay as they are.
+			EventTicketActivity::get_by_id( (int) $refund->activity_id, true );
+			EventTicketActivity::mark_refunded( (int) $refund->activity_id );
+		} else {
+			EventTicket::mark_refunded( (int) $refund->ticket_id );
+		}
 		if ( ! TicketRefund::mark_applied( $refund_id ) || false === $wpdb->query( 'COMMIT' ) ) {
 			$wpdb->query( 'ROLLBACK' );
+			return;
+		}
+
+		if ( TicketRefund::SCOPE_ACTIVITY === (string) $refund->scope ) {
+			/**
+			 * Fires once after a completed session refund released its
+			 * reservation. The ticket stays valid for its other sessions.
+			 *
+			 * @param object      $ticket   Ticket row.
+			 * @param object|null $activity Reservation row, now `refunded`.
+			 * @param object      $refund   Refund row.
+			 */
+			do_action( 'fair_events_ticket_session_refunded', EventTicket::get_by_id( (int) $refund->ticket_id ), EventTicketActivity::get_by_id( (int) $refund->activity_id ), TicketRefund::get( $refund_id ) );
 			return;
 		}
 
@@ -683,10 +1000,44 @@ class TicketRefunds {
 		}
 
 		$row = $wpdb->get_row(
-			$wpdb->prepare( 'SELECT * FROM %i WHERE ticket_id = %d ORDER BY id DESC LIMIT 1', TicketRefund::table(), $ticket_id )
+			$wpdb->prepare( 'SELECT * FROM %i WHERE ticket_id = %d AND scope = %s ORDER BY id DESC LIMIT 1', TicketRefund::table(), $ticket_id, TicketRefund::SCOPE_TICKET )
 		);
 
 		return $row ? self::format( $row ) : null;
+	}
+
+	/**
+	 * The latest refund of one reservation, for its preview.
+	 *
+	 * @param int $activity_id Ticket activity row ID.
+	 * @return array|null
+	 */
+	private static function current_activity_refund( int $activity_id ) {
+		global $wpdb;
+
+		if ( ! TicketRefund::available() ) {
+			return null;
+		}
+
+		$row = $wpdb->get_row(
+			$wpdb->prepare( 'SELECT * FROM %i WHERE activity_id = %d ORDER BY id DESC LIMIT 1', TicketRefund::table(), $activity_id )
+		);
+
+		return $row ? self::format( $row ) : null;
+	}
+
+	/**
+	 * The latest refund of each of a ticket's reservations, by reservation.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return array<int, array>
+	 */
+	public static function latest_activity_refunds( int $ticket_id ) {
+		$latest = array();
+		foreach ( TicketRefund::get_activity_refunds_for_ticket( $ticket_id ) as $row ) {
+			$latest[ (int) $row->activity_id ] = self::format( $row );
+		}
+		return $latest;
 	}
 
 	/**
@@ -714,10 +1065,23 @@ class TicketRefunds {
 	private static function description( $refund ) {
 		$ticket = EventTicket::get_by_id( (int) $refund->ticket_id );
 
+		$reference = $ticket ? strtoupper( substr( (string) $ticket->reference, 0, 8 ) ) : (string) $refund->ticket_id;
+
+		if ( ! empty( $refund->activity_id ) ) {
+			$activity = EventTicketActivity::get_by_id( (int) $refund->activity_id );
+
+			return sprintf(
+				/* translators: 1: session name, 2: ticket reference */
+				__( 'Refund of session %1$s on ticket %2$s', 'fair-events' ),
+				$activity ? (string) $activity->ticket_option_name : (string) $refund->activity_id,
+				$reference
+			);
+		}
+
 		return sprintf(
 			/* translators: %s: ticket reference */
 			__( 'Refund of ticket %s', 'fair-events' ),
-			$ticket ? strtoupper( substr( (string) $ticket->reference, 0, 8 ) ) : (string) $refund->ticket_id
+			$reference
 		);
 	}
 
@@ -777,6 +1141,19 @@ class TicketRefunds {
 	}
 
 	/**
+	 * Session not found.
+	 *
+	 * @return WP_Error
+	 */
+	private static function activity_not_found() {
+		return new WP_Error(
+			'session_not_found',
+			__( 'Session not found.', 'fair-events' ),
+			array( 'status' => 404 )
+		);
+	}
+
+	/**
 	 * Why a ticket can't be refunded, for the organizer.
 	 *
 	 * @param string $reason Reason code.
@@ -800,6 +1177,10 @@ class TicketRefunds {
 			'provider_reference_missing' => __( 'The payment has no Mollie payment to refund.', 'fair-events' ),
 			'payment_already_refunded'   => __( 'The rest of this payment was already refunded.', 'fair-events' ),
 			'reauthorization_required'   => __( 'The Mollie connection isn’t allowed to make refunds. A site administrator needs to reconnect Mollie in Fair Payments Connector.', 'fair-events' ),
+			'session_refund_in_progress' => __( 'A refund of one of this ticket’s sessions is in progress. Wait for its outcome before refunding the ticket.', 'fair-events' ),
+			'session_already_refunded'   => __( 'This session was already refunded.', 'fair-events' ),
+			'session_not_booked'         => __( 'This session isn’t booked on the ticket, so there is nothing to refund.', 'fair-events' ),
+			'session_amount_unknown'     => __( 'What was paid for this session can’t be established from the purchase records, so it can’t be refunded on its own.', 'fair-events' ),
 			'payment_not_refundable'     => __( 'The payment can’t be refunded through Mollie.', 'fair-events' ),
 		);
 

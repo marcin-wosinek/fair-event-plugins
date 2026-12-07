@@ -133,3 +133,48 @@ export function refundRowNote( refund ) {
 	}
 	return __( 'Nothing was refunded.', 'fair-events' );
 }
+
+/**
+ * Whether a refund is of one session (activity reservation) of a ticket
+ * rather than of the whole ticket (#2637).
+ *
+ * @param {Object|null} refund Refund from the API.
+ * @return {boolean} Whether it is a session refund
+ */
+export function isSessionRefund( refund ) {
+	return !! refund && refund.scope === 'activity';
+}
+
+/**
+ * What a session refund's state means for the session and the ticket.
+ *
+ * @param {Object} refund Session refund from the API.
+ * @return {string} Explanation
+ */
+export function sessionRefundHelp( refund ) {
+	if ( isRefundInProgress( refund ) ) {
+		return __(
+			'Mollie hasn’t confirmed this refund yet. The session keeps its place, and the ticket can’t be refunded as a whole, until the outcome is known.',
+			'fair-events'
+		);
+	}
+	if ( refund.status === 'refunded' ) {
+		return __(
+			'The session’s place was released. The ticket stays valid for its other sessions.',
+			'fair-events'
+		);
+	}
+	return refund.error_message
+		? sprintf(
+				/* translators: %s: why the refund wasn't made */
+				__(
+					'%s The session is still booked and can be refunded again.',
+					'fair-events'
+				),
+				refund.error_message
+			)
+		: __(
+				'Nothing was refunded. The session is still booked and can be refunded again.',
+				'fair-events'
+			);
+}

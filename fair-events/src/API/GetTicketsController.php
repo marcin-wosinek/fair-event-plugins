@@ -336,6 +336,31 @@ class GetTicketsController extends WP_REST_Controller {
 			)
 		);
 
+		// GET /fair-events/v1/get-tickets/{event_date}/tickets/{ticket_id} —
+		// one ticket of the List of an event date, with who signed up, who
+		// holds it and the sessions booked on it (#2637).
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/(?P<event_date>[\d]+)/tickets/(?P<ticket_id>[\d]+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_ticket_detail' ),
+				'permission_callback' => array( $this, 'admin_permissions_check' ),
+				'args'                => array(
+					'event_date' => array(
+						'type'              => 'integer',
+						'required'          => true,
+						'sanitize_callback' => 'absint',
+					),
+					'ticket_id'  => array(
+						'type'              => 'integer',
+						'required'          => true,
+						'sanitize_callback' => 'absint',
+					),
+				),
+			)
+		);
+
 		// GET /fair-events/v1/get-tickets/{id}/targets — the occurrences and
 		// ticket types a signup can be moved to, with the places left on each.
 		register_rest_route(
@@ -1398,6 +1423,9 @@ class GetTicketsController extends WP_REST_Controller {
 					// Kept with the payment, so a retry resolves its buyer
 					// the same way without the request that started it.
 					$request_context['register_another_person'] ? array( 'register_another_person' => true ) : array(),
+					// What each activity reservation cost, so one can be
+					// refunded on its own (#2637).
+					\FairEvents\Services\TicketSessionCharges::metadata( $payment['line_items'], $signup_ids ),
 					$this->get_meta_attribution( $request )
 				),
 			)
@@ -1612,7 +1640,7 @@ class GetTicketsController extends WP_REST_Controller {
 	 * @param int     $config_event_date_id Event date the catalogue belongs to.
 	 * @param string  $participant_token    Optional participant token sent with the request.
 	 * @param array   $request_context      See signup_request_context().
-	 * @return array[]|WP_Error List of [ name, quantity, amount ].
+	 * @return array[]|WP_Error List of [ name, quantity, amount, option_id ].
 	 */
 	private function option_line_items( array $unit_options, $config_event_date_id, $participant_token, array $request_context = array() ) {
 		$options  = array();
@@ -1653,9 +1681,12 @@ class GetTicketsController extends WP_REST_Controller {
 				continue;
 			}
 			$line_items[] = array(
-				'name'     => $option->name,
-				'quantity' => $selected[ $option_id ],
-				'amount'   => (float) $price,
+				'name'      => $option->name,
+				'quantity'  => $selected[ $option_id ],
+				'amount'    => (float) $price,
+				// Names the activity the line paid for, so the checkout can
+				// record what each reservation cost (#2637).
+				'option_id' => (int) $option_id,
 			);
 		}
 
@@ -2726,7 +2757,11 @@ class GetTicketsController extends WP_REST_Controller {
 			$signup_refunds = $ticket_refunds[ (int) $signup->id ] ?? array();
 			$latest_refunds = array();
 			foreach ( $signup_refunds as $refund ) {
-				$latest_refunds[ $refund['ticket_id'] ] = $refund;
+				// A session refund alone never marks its ticket refunded
+				// or holds its admission (#2637).
+				if ( 'ticket' === $refund['scope'] ) {
+					$latest_refunds[ $refund['ticket_id'] ] = $refund;
+				}
 			}
 			$signup->tickets = array_map(
 				function ( $ticket ) use ( $ticket_type_names, $ticket_activities, $signup, &$people, $latest_refunds ) {
@@ -2776,6 +2811,66 @@ class GetTicketsController extends WP_REST_Controller {
 		}
 
 		return rest_ensure_response( $signups );
+	}
+
+	/**
+	 * One ticket of the List of an event date (admin), for its detail page.
+	 *
+	 * The ticket must be one the List shows for the date: on that date, or a
+	 * whole-series pass bought for it. Anything else is a 404, so a ticket
+	 * can't be read through another event's date. A ticket that was refunded
+	 * stays readable with its outcome.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function get_ticket_detail( $request ) {
+		$event_date_id = (int) $request->get_param( 'event_date' );
+		$ticket        = \FairEvents\Models\EventTicket::get_by_id( (int) $request->get_param( 'ticket_id' ) );
+		$signup        = $ticket ? \FairEvents\Models\EventSignup::get_by_id( (int) $ticket->signup_id ) : null;
+
+		$listed = false;
+		if ( $ticket && $signup && ! \FairEvents\Models\EventTicket::is_deleted( $ticket ) ) {
+			$type   = $signup->ticket_type_id ? \FairEvents\Models\TicketType::get_by_id( (int) $signup->ticket_type_id ) : null;
+			$listed = (int) $ticket->event_date_id === $event_date_id
+				|| ( (int) $signup->event_date_id === $event_date_id && $type && 'whole_series' === $type->recurrence_scope );
+		}
+		if ( ! $listed ) {
+			return new WP_Error(
+				'ticket_not_found',
+				__( 'Ticket not found.', 'fair-events' ),
+				array( 'status' => 404 )
+			);
+		}
+
+		$people    = array();
+		$purchaser = $this->ticket_purchaser( $ticket, $signup, $people );
+		$holder    = $this->ticket_holder( $ticket, $purchaser, $people );
+		$type_name = '';
+		if ( $ticket->ticket_type_id ) {
+			$ticket_type = \FairEvents\Models\TicketType::get_by_id( (int) $ticket->ticket_type_id );
+			$type_name   = $ticket_type ? (string) $ticket_type->name : '';
+		}
+		$refund = \FairEvents\Services\TicketRefunds::preview( (int) $ticket->id );
+
+		return rest_ensure_response(
+			array(
+				'id'                  => (int) $ticket->id,
+				'reference'           => strtoupper( substr( (string) $ticket->reference, 0, 8 ) ),
+				'position'            => (int) $ticket->unit_position,
+				'status'              => (string) $ticket->status,
+				'attended_at'         => $ticket->attended_at,
+				'event_date_id'       => (int) $ticket->event_date_id,
+				'ticket_type_name'    => $type_name,
+				'signup_id'           => (int) $signup->id,
+				'signed_up_at'        => $signup->created_at ?? null,
+				'purchaser'           => $purchaser,
+				'holder'              => $holder,
+				'holder_is_purchaser' => $holder === $purchaser,
+				'sessions'            => \FairEvents\Services\TicketSessions::for_ticket( $ticket ),
+				'refund'              => is_wp_error( $refund ) ? null : $refund,
+			)
+		);
 	}
 
 	/**
@@ -3258,6 +3353,16 @@ class GetTicketsController extends WP_REST_Controller {
 
 		if ( 'confirmed' !== $signup->status ) {
 			return $this->signup_not_editable_error();
+		}
+
+		// A move or type change could remove or reassign a reservation
+		// whose refund is still undecided (#2637).
+		if ( \FairEvents\Services\TicketRefunds::purchase_has_refund_in_progress( $id ) ) {
+			return new WP_Error(
+				'refund_in_progress',
+				__( 'A ticket of this registration has a refund in progress. Wait for its outcome before changing the registration.', 'fair-events' ),
+				array( 'status' => 409 )
+			);
 		}
 
 		$target_event_date_id  = (int) $request->get_param( 'event_date_id' );
@@ -4020,7 +4125,7 @@ class GetTicketsController extends WP_REST_Controller {
 					),
 					array_intersect_key(
 						$metadata,
-						array_flip( array( 'meta_fbp', 'meta_fbc', 'meta_source_url', 'meta_consent', 'register_another_person' ) )
+						array_flip( array( 'meta_fbp', 'meta_fbc', 'meta_source_url', 'meta_consent', 'register_another_person', \FairEvents\Services\TicketSessionCharges::METADATA_KEY ) )
 					)
 				),
 			)

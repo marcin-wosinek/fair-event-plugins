@@ -51,6 +51,7 @@ import SeriesModal from './SeriesModal.js';
 import EditInstancesModal from './EditInstancesModal.js';
 import EventLinkModal from './EventLinkModal.js';
 import EventSignups from './EventSignups.js';
+import TicketDetail from './TicketDetail.js';
 import EventContextHeader from './EventContextHeader.js';
 import ConfirmActionModal from '../components/ConfirmActionModal.js';
 import EventStatistics from '../event-statistics/EventStatistics.js';
@@ -995,6 +996,45 @@ export default function ManageEventApp() {
 		return canonicalTab;
 	}, [] );
 
+	// The ticket open on the List tab (#2637), kept in the `ticket` query
+	// argument so its page can be linked and reloaded. It belongs to the
+	// List: selecting another tab drops it.
+	const [ openTicketId, setOpenTicketId ] = useState( () => {
+		const params = new URLSearchParams( window.location.search );
+		return ( params.get( 'tab' ) === 'list' ||
+			params.get( 'tab' ) === 'signups' ) &&
+			Number( params.get( 'ticket' ) ) > 0
+			? Number( params.get( 'ticket' ) )
+			: null;
+	} );
+
+	const showTicket = useCallback( ( ticketId ) => {
+		const url = new URL( window.location.href );
+		if ( ticketId ) {
+			url.searchParams.set( 'tab', 'list' );
+			url.searchParams.set( 'ticket', String( ticketId ) );
+		} else {
+			url.searchParams.delete( 'ticket' );
+		}
+		window.history.pushState( null, '', url.toString() );
+		setOpenTicketId( ticketId || null );
+	}, [] );
+
+	// Browser back and forward move between the List and a ticket.
+	useEffect( () => {
+		const onPopState = () => {
+			const params = new URLSearchParams( window.location.search );
+			setOpenTicketId(
+				params.get( 'tab' ) === 'list' &&
+					Number( params.get( 'ticket' ) ) > 0
+					? Number( params.get( 'ticket' ) )
+					: null
+			);
+		};
+		window.addEventListener( 'popstate', onPopState );
+		return () => window.removeEventListener( 'popstate', onPopState );
+	}, [] );
+
 	const handleTabSelect = useCallback( ( tabName ) => {
 		const url = new URL( window.location.href );
 		if ( tabName === 'event-details' ) {
@@ -1002,7 +1042,9 @@ export default function ManageEventApp() {
 		} else {
 			url.searchParams.set( 'tab', tabName );
 		}
+		url.searchParams.delete( 'ticket' );
 		window.history.replaceState( null, '', url.toString() );
+		setOpenTicketId( null );
 	}, [] );
 
 	const isGeneratedOccurrence = eventDate?.occurrence_type === 'generated';
@@ -1055,26 +1097,36 @@ export default function ManageEventApp() {
 			order: 25,
 			isVisible: ticketingEnabled,
 			disabled: isLinkOnlyEvent( eventDate ),
-			render: () => (
-				<EventSignups
-					eventDateId={ eventDateId }
-					// A date of a series sells the series' ticket types and
-					// extras.
-					configEventDateId={
-						isGeneratedOccurrence && eventDate.master_id
-							? eventDate.master_id
-							: eventDateId
-					}
-					eventTitle={ getEventDisplayTitle( title ) }
-					eventDateLabel={ formatTimingStart( eventDate ) }
-					// The gate sheet prices this date's own start; a date
-					// of a series loads the series' last date itself.
-					eventTiming={ eventDate }
-					finalOccurrenceDate={
-						isGeneratedOccurrence ? undefined : lastOccurrenceDate
-					}
-				/>
-			),
+			render: () =>
+				openTicketId ? (
+					<TicketDetail
+						eventDateId={ eventDateId }
+						ticketId={ openTicketId }
+						onBack={ () => showTicket( null ) }
+					/>
+				) : (
+					<EventSignups
+						onViewTicket={ showTicket }
+						eventDateId={ eventDateId }
+						// A date of a series sells the series' ticket types and
+						// extras.
+						configEventDateId={
+							isGeneratedOccurrence && eventDate.master_id
+								? eventDate.master_id
+								: eventDateId
+						}
+						eventTitle={ getEventDisplayTitle( title ) }
+						eventDateLabel={ formatTimingStart( eventDate ) }
+						// The gate sheet prices this date's own start; a date
+						// of a series loads the series' last date itself.
+						eventTiming={ eventDate }
+						finalOccurrenceDate={
+							isGeneratedOccurrence
+								? undefined
+								: lastOccurrenceDate
+						}
+					/>
+				),
 		},
 		{
 			name: 'messages',
