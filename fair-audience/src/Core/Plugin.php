@@ -102,9 +102,6 @@ class Plugin {
 		// Initialize admin.
 		$admin_hooks = new \FairAudience\Admin\AdminHooks();
 
-		// Initialize SVG upload support.
-		\FairAudience\Hooks\SvgUploadHooks::init();
-
 		// Initialize payment hooks (for fair-payments-connector webhook integration).
 		\FairAudience\Hooks\PaymentHooks::init();
 
