@@ -20,6 +20,13 @@ class FakeInstagramAdapter {
 	public $posts;
 
 	/**
+	 * Whether the companion composes custom content.
+	 *
+	 * @var bool
+	 */
+	public $supports_custom = true;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param FakeInstagramPosts|null $posts Posting.
@@ -54,5 +61,30 @@ class FakeInstagramAdapter {
 	 */
 	public function posts() {
 		return $this->posts;
+	}
+
+	/**
+	 * Compose, as the adapter does: default settings use the original call.
+	 *
+	 * @param FakeInstagramPosts $posts    Posting.
+	 * @param array              $summary  Summary.
+	 * @param array              $settings Settings.
+	 * @return array|\WP_Error
+	 */
+	public function compose( $posts, array $summary, array $settings ) {
+		if ( ! \FairEvents\Notifications\InstagramSettings::is_customized( $settings ) ) {
+			return $posts->compose( $summary );
+		}
+		if ( ! $this->supports_custom ) {
+			return new \WP_Error( 'instagram_custom_content_unsupported', 'Update Fair Events Experimental.' );
+		}
+		return $posts->compose_custom(
+			$summary,
+			array(
+				'image_heading'                 => $settings['image_heading'],
+				'caption_text'                  => $settings['caption_text'],
+				'include_event_list_in_caption' => $settings['include_event_list_in_caption'],
+			)
+		);
 	}
 }

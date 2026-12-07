@@ -279,6 +279,58 @@ class InstagramDispatcherTest extends TestCase {
 		$this->assertNull( $this->claim() );
 	}
 
+	/** A default configuration composes with the original call. */
+	public function test_a_default_configuration_uses_the_original_composition() {
+		$this->process();
+
+		$this->assertSame( array( 'compose' ), array_slice( $this->posts->calls, 0, 1 ) );
+		$this->assertNull( $this->posts->custom );
+	}
+
+	/** A customized configuration composes with its own content. */
+	public function test_a_customized_configuration_composes_its_own_content() {
+		$settings                                  = $this->settings();
+		$settings['image_heading']                 = 'Esta semana';
+		$settings['caption_text']                  = 'Ven con amigos';
+		$settings['include_event_list_in_caption'] = false;
+		$id                                        = Configurations::create( Configurations::INSTAGRAM, 'Custom', $settings )['id'];
+
+		$this->dispatcher()->process( $id, self::WEEK, InstagramSettings::get( $id ), $this->now() );
+
+		$this->assertSame( 'compose_custom', $this->posts->calls[0] );
+		$this->assertSame(
+			array(
+				'image_heading'                 => 'Esta semana',
+				'caption_text'                  => 'Ven con amigos',
+				'include_event_list_in_caption' => false,
+			),
+			$this->posts->custom
+		);
+	}
+
+	/** A customized configuration pauses on an older companion. */
+	public function test_a_customized_configuration_pauses_on_an_older_companion() {
+		$this->adapter->supports_custom = false;
+		$settings                       = $this->settings();
+		$settings['caption_text']       = 'Ven con amigos';
+
+		$run = $this->dispatcher()->process( $this->id, self::WEEK, InstagramSettings::normalize( $settings ), $this->now() );
+
+		$this->assertSame( 'configuration_error', $run['status'] );
+		$this->assertSame( 'instagram_custom_content_unsupported', $this->history->only()['reason_code'] );
+		$this->assertNull( $this->claim() );
+		$this->assertNotContains( 'create_container', $this->posts->calls );
+	}
+
+	/** A default configuration still posts on an older companion. */
+	public function test_a_default_configuration_still_posts_on_an_older_companion() {
+		$this->adapter->supports_custom = false;
+
+		$this->process();
+
+		$this->assertNotNull( $this->claim() );
+	}
+
 	/** A refused container is a failure without a post. */
 	public function test_a_refused_container_is_a_failure_without_a_post() {
 		$this->posts->container = array(

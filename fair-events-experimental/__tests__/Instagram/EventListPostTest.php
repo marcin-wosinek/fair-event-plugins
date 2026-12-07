@@ -52,6 +52,39 @@ class EventListPostTest extends TestCase {
 		);
 	}
 
+	/** Custom text comes first, then the list, then the link. */
+	public function test_caption_puts_custom_text_before_the_list_and_the_link_last() {
+		$caption = EventListCaption::format( $this->summary( 1 ), "Ven\ncon amigos", true );
+
+		$this->assertSame(
+			"Ven\ncon amigos\n\nAgenda — Łódź\n14 – 20 sep 2026\n\n• lun, 18:00, Taller de malabares 1\n\nhttps://example.test/agenda/",
+			$caption
+		);
+	}
+
+	/** Without the list the caption is the custom text and the link. */
+	public function test_caption_without_the_list_keeps_text_and_link() {
+		$caption = EventListCaption::format( $this->summary( 2 ), 'Ven con amigos', false );
+
+		$this->assertSame( "Ven con amigos\n\nhttps://example.test/agenda/", $caption );
+		$this->assertStringNotContainsString( 'malabares', $caption );
+	}
+
+	/** Without custom text and with the list, the legacy caption is unchanged. */
+	public function test_caption_without_custom_text_is_the_legacy_caption() {
+		$this->assertSame(
+			EventListCaption::format( $this->summary( 2 ) ),
+			EventListCaption::format( $this->summary( 2 ), '', true )
+		);
+	}
+
+	/** The limit applies to the final caption. */
+	public function test_caption_limit_counts_the_custom_text() {
+		$caption = EventListCaption::format( $this->summary( 1 ), str_repeat( 'a', 2200 ), false );
+
+		$this->assertSame( 'instagram_caption_too_long', $caption->get_error_code() );
+	}
+
 	/** Caption keeps decoded titles as they are. */
 	public function test_caption_keeps_decoded_titles_as_they_are() {
 		$summary                       = $this->summary( 1 );

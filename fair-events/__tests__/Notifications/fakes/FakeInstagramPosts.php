@@ -114,6 +114,26 @@ class FakeInstagramPosts {
 	}
 
 	/**
+	 * Content passed to the last compose_custom().
+	 *
+	 * @var array|null
+	 */
+	public $custom;
+
+	/**
+	 * Compose a customized post.
+	 *
+	 * @param array $summary Summary.
+	 * @param array $content Custom content.
+	 * @return array|\WP_Error
+	 */
+	public function compose_custom( array $summary, array $content ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- scripted fake.
+		$this->calls[] = 'compose_custom';
+		$this->custom  = $content;
+		return $this->post;
+	}
+
+	/**
 	 * Store an image.
 	 *
 	 * @param string $jpeg JPEG.

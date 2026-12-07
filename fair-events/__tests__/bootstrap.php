@@ -404,6 +404,18 @@ if ( ! function_exists( 'sanitize_text_field' ) ) {
 	}
 }
 
+if ( ! function_exists( 'sanitize_textarea_field' ) ) {
+	/**
+	 * Stub of WordPress sanitize_textarea_field() — trims, keeps line breaks.
+	 *
+	 * @param string $value Value to sanitize.
+	 * @return string Trimmed value.
+	 */
+	function sanitize_textarea_field( $value ) {
+		return trim( (string) $value );
+	}
+}
+
 if ( ! function_exists( 'current_time' ) ) {
 	/**
 	 * Stub of WordPress current_time() — tests override via $GLOBALS['_fair_test_now'].

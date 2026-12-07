@@ -34,6 +34,10 @@ function instagram( overrides ) {
 		day_of_week: 5,
 		time_of_day: '10:30',
 		week_scope: 'next',
+		image_heading: '',
+		caption_text: '',
+		include_event_list_in_caption: true,
+		supports_custom_content: true,
 		account: {
 			usable: true,
 			user_id: '1784',
@@ -193,6 +197,70 @@ describe( 'InstagramChannel', () => {
 			'ig-1',
 			expect.objectContaining( { enabled: true } )
 		);
+	} );
+
+	it( 'saves, edits and clears the custom heading and caption text', async () => {
+		apiFetch.mockResolvedValue( instagram() );
+		renderChannel(
+			instagram( { image_heading: 'Week', caption_text: 'Hello' } )
+		);
+
+		expect( screen.getByLabelText( 'Image heading' ) ).toHaveValue(
+			'Week'
+		);
+		expect( screen.getByLabelText( 'Caption text' ) ).toHaveValue(
+			'Hello'
+		);
+		fireEvent.change( screen.getByLabelText( 'Image heading' ), {
+			target: { value: '' },
+		} );
+		fireEvent.change( screen.getByLabelText( 'Caption text' ), {
+			target: { value: 'Line one\nLine two' },
+		} );
+		fireEvent.click(
+			screen.getByRole( 'checkbox', {
+				name: 'Include the event list in the caption',
+			} )
+		);
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', {
+					name: 'Save Instagram settings',
+				} )
+			);
+		} );
+
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				method: 'POST',
+				data: expect.objectContaining( {
+					image_heading: '',
+					caption_text: 'Line one\nLine two',
+					include_event_list_in_caption: false,
+				} ),
+			} )
+		);
+	} );
+
+	it( 'keeps the event list in the caption by default', () => {
+		renderChannel( instagram() );
+
+		expect(
+			screen.getByRole( 'checkbox', {
+				name: 'Include the event list in the caption',
+			} )
+		).toBeChecked();
+	} );
+
+	it( 'hides the custom controls and explains when the companion is too old', () => {
+		renderChannel( instagram( { supports_custom_content: false } ) );
+
+		expect(
+			screen.queryByLabelText( 'Image heading' )
+		).not.toBeInTheDocument();
+		expect(
+			screen.getByText( /need a newer Fair Events Experimental/ )
+		).toBeInTheDocument();
 	} );
 
 	it( 'warns when the connection cannot be used', () => {
