@@ -25,8 +25,8 @@ defined( 'WPINC' ) || die;
  * runs scripts in an SVG opened directly, only static drawings are
  * accepted: well-formed SVG without a DOCTYPE, processing instructions,
  * scripts, event handlers, animation, embedded HTML, or references to
- * anything outside the file (raster images embedded as `data:` URIs are
- * the one exception).
+ * anything outside the file (raster images and TrueType fonts embedded as
+ * `data:` URIs are the exceptions).
  *
  * The bytes are checked before WordPress moves the upload into the uploads
  * folder, and the stored file is checked again afterwards, since upload
@@ -314,19 +314,22 @@ class MarketingAssetSvg {
 	 */
 	private static function is_safe_css( $css ) {
 		// Undo CSS escapes so `u\72l(` can't hide a reference.
-		$plain = strtolower(
-			(string) preg_replace_callback(
-				'/\\\\([0-9a-fA-F]{1,6})\s?|\\\\(.)/s',
-				static function ( $m ) {
-					if ( isset( $m[1] ) && '' !== $m[1] ) {
-						return mb_chr( (int) hexdec( $m[1] ), 'UTF-8' );
-					}
-					return $m[2];
-				},
-				$css
-			)
+		$unescaped = (string) preg_replace_callback(
+			'/\\\\([0-9a-fA-F]{1,6})\s?|\\\\(.)/s',
+			static function ( $m ) {
+				if ( isset( $m[1] ) && '' !== $m[1] ) {
+					return mb_chr( (int) hexdec( $m[1] ), 'UTF-8' );
+				}
+				return $m[2];
+			},
+			$css
 		);
-		$plain = (string) preg_replace( '#/\*.*?\*/#s', '', $plain );
+		$unescaped = (string) preg_replace( '#/\*.*?\*/#s', '', $unescaped );
+
+		// Embedded TrueType fonts are checked on the original case, since
+		// Base64 is case sensitive, and replaced by a local reference.
+		$unescaped = self::replace_embedded_fonts( $unescaped );
+		$plain     = strtolower( $unescaped );
 
 		if ( preg_match( '/@import|expression\s*\(|javascript:|vbscript:|-moz-binding|behavior\s*:/', $plain ) ) {
 			return false;
@@ -342,6 +345,36 @@ class MarketingAssetSvg {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Replace valid embedded TrueType fonts in `@font-face` `src` lists with
+	 * a local reference, so the remaining reference check ignores them.
+	 * Anything else, including other font types, stays and is refused.
+	 *
+	 * @param string $css Unescaped CSS without comments.
+	 * @return string
+	 */
+	private static function replace_embedded_fonts( $css ) {
+		return (string) preg_replace_callback(
+			'/@font-face\s*\{[^}]*\}/i',
+			static function ( $block ) {
+				return (string) preg_replace_callback(
+					'/((?:\bsrc\s*:|,)\s*)url\(\s*([\'"]?)\s*data:font\/ttf;base64,([A-Za-z0-9+\/=\s]*?)\s*\2\s*\)/i',
+					static function ( $m ) {
+						// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Only the header of a font payload is read; nothing is executed.
+						$font = base64_decode( (string) preg_replace( '/\s+/', '', $m[3] ), true );
+						$head = false === $font ? '' : substr( $font, 0, 4 );
+						if ( "\x00\x01\x00\x00" !== $head && 'true' !== $head ) {
+							return $m[0];
+						}
+						return $m[1] . 'url(#font)';
+					},
+					$block[0]
+				);
+			},
+			$css
+		);
 	}
 
 	/**

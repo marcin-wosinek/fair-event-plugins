@@ -22,7 +22,8 @@
  * stored, an organizer-only upload, save, replace and remove keeping the
  * image, a changed or foreign SVG refused when linked, Media Library
  * deletion, public responses without the source, and the standard direct
- * file URL.
+ * file URL; embedded TrueType fonts accepted in `@font-face` and other
+ * font sources refused.
  *
  * Image versions (#2607): a create retried with its request UUID, after a
  * lost response or overlapping, returns the asset it saved; the UUID is
@@ -963,6 +964,79 @@ test.describe( 'MarketingAssetsController', () => {
 				( await foreign.json() ).data.details.source_attachment_id.code
 			).toBe( 'marketing_asset_source_unvalidated' );
 		}
+	} );
+
+	test( 'save an SVG source with an embedded TrueType font', async () => {
+		const { id } = await createEvent();
+		// A minimal TrueType header (sfnt version 1.0, no tables).
+		const ttf = Buffer.concat( [
+			Buffer.from( [ 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] ),
+			Buffer.from( 'font-fixture-bytes' ),
+		] ).toString( 'base64' );
+		const withFont = ( src ) =>
+			`<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>@font-face { font-family: "Brand"; src: ${ src }; } text { font-family: "Brand"; }</style><text y="5">Hi</text></svg>`;
+		const uploadSource = async ( content ) => {
+			const res = await api.post( `${ assetsPath( id ) }/sources`, {
+				headers: adminHeaders,
+				multipart: {
+					file: {
+						name: 'font.svg',
+						mimeType: 'image/svg+xml',
+						buffer: Buffer.from( content ),
+					},
+				},
+			} );
+			const body = await res.json();
+			if ( res.ok() ) {
+				attachmentIds.push( body.attachment_id );
+			}
+			return { res, body };
+		};
+
+		// Quoted and unquoted values are both accepted.
+		const quoted = withFont(
+			`url("data:font/ttf;base64,${ ttf }") format("truetype")`
+		);
+		const unquoted = withFont( `url(data:font/ttf;base64,${ ttf })` );
+		const { res: savedRes, body: saved } = await uploadSource( quoted );
+		expect( savedRes.status() ).toBe( 201 );
+		expect( ( await uploadSource( unquoted ) ).res.status() ).toBe( 201 );
+
+		const asset = await createOk( id, {
+			label: 'Branded post',
+			text: 'Hi',
+			source_attachment_id: saved.attachment_id,
+		} );
+		const reopened = await ( await read( id, asset.id ) ).json();
+		expect( reopened.source_attachment_id ).toBe( saved.attachment_id );
+
+		// The download keeps the embedded font payload exactly (other
+		// plugins' upload filters may re-serialize the surrounding XML).
+		const download = await anon.get(
+			`${ new URL( saved.url ).pathname }?nocache=${ Date.now() }`,
+			{ headers: { 'Cache-Control': 'no-cache' } }
+		);
+		expect( download.status() ).toBe( 200 );
+		expect( ( await download.body() ).toString() ).toContain(
+			`url("data:font/ttf;base64,${ ttf }") format("truetype")`
+		);
+
+		// Other sources, and payloads that are not TrueType, are refused.
+		const notFont = Buffer.from( 'not a font at all' ).toString( 'base64' );
+		for ( const src of [
+			'url("https://example.com/brand.ttf")',
+			`url("data:font/ttf;base64,${ notFont }")`,
+			'url("data:font/ttf;base64,@@@@")',
+			`url("data:font/woff2;base64,${ ttf }")`,
+			`url("data:font/otf;base64,${ ttf }")`,
+		] ) {
+			const refused = await uploadSource( withFont( src ) );
+			expect( refused.res.status(), src ).toBe( 400 );
+			expect( refused.body.code ).toBe( 'marketing_asset_source_unsafe' );
+		}
+		expect(
+			( await ( await read( id, asset.id ) ).json() ).source_attachment_id
+		).toBe( saved.attachment_id );
 	} );
 
 	test( 'a create retried with its request ID returns the saved asset', async () => {
