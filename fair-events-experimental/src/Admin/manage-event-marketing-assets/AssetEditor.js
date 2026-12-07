@@ -30,6 +30,7 @@ import {
 	memberName,
 	publicationNeeds,
 	saveBlocker,
+	useRangeError,
 	sourceFromAttachment,
 } from './assetsModel.js';
 
@@ -155,6 +156,11 @@ export default function AssetEditor( {
 		linkedMembers
 	);
 
+	const rangeMessage = __(
+		'The last day to use the asset cannot be before the first day.',
+		'fair-events-experimental'
+	);
+
 	const blocker = saveBlocker(
 		form,
 		{
@@ -179,6 +185,7 @@ export default function AssetEditor( {
 				'Replace or remove the SVG source that cannot be used to save the asset.',
 				'fair-events-experimental'
 			),
+			range: rangeMessage,
 			tooLong: __(
 				'Shorten the use case or the text to save the asset.',
 				'fair-events-experimental'
@@ -755,6 +762,43 @@ export default function AssetEditor( {
 						__next40pxDefaultSize
 						__nextHasNoMarginBottom
 					/>
+
+					<fieldset className="fair-events-marketing-dates-fields">
+						<legend>
+							{ __( 'Use between', 'fair-events-experimental' ) }
+						</legend>
+						<TextControl
+							label={ __( 'From', 'fair-events-experimental' ) }
+							type="date"
+							value={ form.useFrom }
+							onChange={ ( value ) =>
+								set( { useFrom: value || '' } )
+							}
+							help={ fieldErrors.use_from || undefined }
+							disabled={ saving }
+							__next40pxDefaultSize
+							__nextHasNoMarginBottom
+						/>
+						<TextControl
+							label={ __( 'To', 'fair-events-experimental' ) }
+							type="date"
+							value={ form.useTo }
+							onChange={ ( value ) =>
+								set( { useTo: value || '' } )
+							}
+							help={
+								useRangeError( form, rangeMessage ) ||
+								fieldErrors.use_to ||
+								__(
+									'Optional guidance for collaborators: the asset stays available on every day.',
+									'fair-events-experimental'
+								)
+							}
+							disabled={ saving }
+							__next40pxDefaultSize
+							__nextHasNoMarginBottom
+						/>
+					</fieldset>
 
 					{ error && (
 						<Notice status="error" isDismissible={ false }>

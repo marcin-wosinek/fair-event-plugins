@@ -38,7 +38,9 @@ Two site-scoped tables, installed by `Models\MarketingAssetRepository` on
   (nullable; schema version 4, #2599, where every earlier row has none),
   `schedule_item_id` (nullable), `request_uuid` (nullable, unique per
   `event_date_id`; schema version 5, #2607, where every earlier row and
-  every create without `request_id` has none).
+  every create without `request_id` has none), `use_from` and `use_to`
+  (nullable `DATE`s; schema version 6, #2602, where every earlier row has
+  both blank).
 - `fair_events_marketing_asset_members` — one row per linked team member,
   unique on `(asset_id, member_id)`, with `disclosure_version`: the version
   of the public-name disclosure accepted when the link was saved, 0 when
@@ -48,6 +50,24 @@ Assets belong to the exact event date they were created on. A generated
 occurrence of a series has its own list; the series' other dates and
 independent copies never show it. There is no series inheritance in this
 version.
+
+## Usage dates
+
+An asset may carry optional `use_from` (**From**) and `use_to` (**To**)
+calendar days, set in the single-asset editor. They tell collaborators
+when to use the asset and never restrict it: the asset stays listed,
+visible and usable before, during and after them. Assets created with
+**Add image versions** start blank and get dates when edited one by one.
+
+- Send `YYYY-MM-DD` strings. A real calendar day is required (`2026-02-30`
+  is rejected with a 400 on `use_from` or `use_to`). Dates carry no time
+  zone: the day saved is the day shown.
+- An empty string or `null` clears a date; omitting it on create leaves it
+  blank and omitting it on update keeps the stored day.
+- The same day is valid for both. A `use_to` before `use_from` is a 400 on
+  `use_to`, checked against the stored day when only one is sent.
+- Both are returned as `YYYY-MM-DD` or `null` by the organizer routes and
+  the public asset list, and shown on the Marketing tab and public cards.
 
 ## Authentication
 
@@ -793,5 +813,4 @@ the linked event) use `GET`/`POST event-dates/{id}/production-assets`,
 `upload_files`) and `GET`/`PUT`/`DELETE …/production-assets/{asset_id}`;
 reviewers use `GET event-dates/{id}/production-review` and
 `POST …/production-review/assets/{asset_id}/comments`. An asset ID is
-always resolved inside the date in the URL, so an ID of another date is a
-404.
+always resolved inside the date in the URL, so an ID of another date is a 404.

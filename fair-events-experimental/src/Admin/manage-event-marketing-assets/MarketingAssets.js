@@ -23,7 +23,10 @@ import {
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { formatTimingStart } from 'fair-events-shared/src/dateTime.js';
+import {
+	formatTimingStart,
+	formatDateOnly,
+} from 'fair-events-shared/src/dateTime.js';
 import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
 import apiFetch from '@wordpress/api-fetch';
 import ConfirmActionModal, {
@@ -1104,6 +1107,31 @@ function AssetCard( { asset, feedback, actionsDisabled, onEdit, onDelete } ) {
 						</p>
 					) }
 				</div>
+
+				{ ( asset.use_from || asset.use_to ) && (
+					<ul className="fair-events-marketing-dates">
+						{ [
+							[
+								__( 'From', 'fair-events-experimental' ),
+								asset.use_from,
+							],
+							[
+								__( 'To', 'fair-events-experimental' ),
+								asset.use_to,
+							],
+						].map(
+							( [ label, day ] ) =>
+								day && (
+									<li key={ label }>
+										{ label }:{ ' ' }
+										<time dateTime={ day }>
+											{ formatDateOnly( day ) }
+										</time>
+									</li>
+								)
+						) }
+					</ul>
+				) }
 
 				{ ( asset.members.length > 0 ||
 					asset.schedule_item ||

@@ -241,6 +241,14 @@ class MarketingAssetsController extends WP_REST_Controller {
 				'type'        => array( 'integer', 'null' ),
 				'minimum'     => 0,
 			),
+			'use_from'             => array(
+				'description' => __( 'First day to use the asset, as YYYY-MM-DD. Guidance only: the asset stays visible and usable on every day. Empty or null clears it; omitted on update, the stored day is kept.', 'fair-events-experimental' ),
+				'type'        => array( 'string', 'null' ),
+			),
+			'use_to'               => array(
+				'description' => __( 'Last day to use the asset, as YYYY-MM-DD, on or after use_from. Guidance only. Empty or null clears it; omitted on update, the stored day is kept.', 'fair-events-experimental' ),
+				'type'        => array( 'string', 'null' ),
+			),
 			'publish_member_names' => array(
 				'description' => __( 'Confirms that the names and surnames of every member in member_ids are published on the public asset page and offered there as filters. Required, together with member_ids, to add a member; send it with the current member_ids to publish members linked without it. Contact details are never published.', 'fair-events-experimental' ),
 				'type'        => 'boolean',
@@ -506,7 +514,7 @@ class MarketingAssetsController extends WP_REST_Controller {
 	 */
 	private function submitted( $request ) {
 		$params = array();
-		foreach ( array( 'label', 'text', 'text_format', 'attachment_id', 'source_attachment_id', 'member_ids', 'schedule_item_id', 'publish_member_names' ) as $key ) {
+		foreach ( array( 'label', 'text', 'text_format', 'attachment_id', 'source_attachment_id', 'member_ids', 'schedule_item_id', 'use_from', 'use_to', 'publish_member_names' ) as $key ) {
 			if ( $request->has_param( $key ) ) {
 				$params[ $key ] = $request->get_param( $key );
 			}

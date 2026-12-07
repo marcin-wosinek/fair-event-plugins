@@ -279,3 +279,26 @@
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
+
+.fair-events-marketing-dates-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	border: 0;
+	margin: 0;
+	padding: 0;
+}
+
+.fair-events-marketing-dates-fields legend {
+	font-weight: 600;
+	margin-bottom: 8px;
+}
+
+.fair-events-marketing-dates {
+	list-style: none;
+	margin: 0 0 8px;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+}

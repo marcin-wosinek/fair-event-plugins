@@ -472,8 +472,8 @@ class MarketingAssets {
 	 * `$params` holds only the submitted fields: `label` (string), `text`
 	 * (string), `text_format` (`plain`|`html`), `attachment_id` (int|null),
 	 * `source_attachment_id` (int|null), `member_ids` (int[]|null),
-	 * `schedule_item_id` (int|null) and
-	 * `publish_member_names` (bool). A null or empty value clears an
+	 * `schedule_item_id` (int|null), `use_from` and `use_to` (`YYYY-MM-DD`
+	 * string|null) and `publish_member_names` (bool). A null or empty value clears an
 	 * optional field.
 	 *
 	 * @param EventDates  $event_date Event date.
@@ -534,6 +534,8 @@ class MarketingAssets {
 			'attachment_id'        => array_key_exists( 'attachment_id', $params ) ? self::positive_or_null( $params['attachment_id'] ) : ( $stored['attachment_id'] ?? null ),
 			'source_attachment_id' => array_key_exists( 'source_attachment_id', $params ) ? self::positive_or_null( $params['source_attachment_id'] ) : ( $stored['source_attachment_id'] ?? null ),
 			'schedule_item_id'     => array_key_exists( 'schedule_item_id', $params ) ? self::positive_or_null( $params['schedule_item_id'] ) : ( $stored['schedule_item_id'] ?? null ),
+			'use_from'             => array_key_exists( 'use_from', $params ) ? self::day_or_null( $params['use_from'] ) : ( $stored['use_from'] ?? null ),
+			'use_to'               => array_key_exists( 'use_to', $params ) ? self::day_or_null( $params['use_to'] ) : ( $stored['use_to'] ?? null ),
 			'member_ids'           => array_key_exists( 'member_ids', $params ) ? self::id_list( $params['member_ids'] ) : ( $stored['member_ids'] ?? array() ),
 		);
 
@@ -557,6 +559,15 @@ class MarketingAssets {
 		}
 
 		$errors = array();
+
+		// Usage days: the pair is checked against the stored value of a day
+		// that was not submitted. Equal days are fine.
+		if ( $final['use_from'] && $final['use_to'] && $final['use_to'] < $final['use_from'] ) {
+			$errors['use_to'] = array(
+				'code'    => 'marketing_asset_use_range_invalid',
+				'message' => __( 'The last day to use the asset cannot be before the first day.', 'fair-events-experimental' ),
+			);
+		}
 
 		// Image: a new attachment must be a readable PNG or JPEG.
 		$image_ok = false;
@@ -783,7 +794,44 @@ class MarketingAssets {
 			);
 		}
 
+		foreach ( array( 'use_from', 'use_to' ) as $field ) {
+			if ( array_key_exists( $field, $params ) && ! self::is_valid_day_input( $params[ $field ] ) ) {
+				$errors[ $field ] = array(
+					'code'    => 'marketing_asset_' . $field . '_invalid',
+					'message' => 'use_from' === $field
+						? __( 'Enter the first day as a real date in YYYY-MM-DD format, or leave it blank.', 'fair-events-experimental' )
+						: __( 'Enter the last day as a real date in YYYY-MM-DD format, or leave it blank.', 'fair-events-experimental' ),
+				);
+			}
+		}
+
 		return $errors;
+	}
+
+	/**
+	 * Whether a submitted usage day is blank or a real YYYY-MM-DD day.
+	 *
+	 * @param mixed $value Submitted value.
+	 * @return bool
+	 */
+	private static function is_valid_day_input( $value ) {
+		if ( null === $value || '' === $value ) {
+			return true;
+		}
+		if ( ! is_string( $value ) || ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m ) ) {
+			return false;
+		}
+		return checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) && (int) $m[1] >= 1000;
+	}
+
+	/**
+	 * A validated usage day, or null for a blank one.
+	 *
+	 * @param mixed $value Value.
+	 * @return string|null
+	 */
+	private static function day_or_null( $value ) {
+		return is_string( $value ) && '' !== $value ? $value : null;
 	}
 
 	/**
@@ -980,6 +1028,8 @@ class MarketingAssets {
 			'members'              => $members,
 			'schedule_item_id'     => $item ? $item['id'] : null,
 			'schedule_item'        => $item,
+			'use_from'             => $row['use_from'] ?? null,
+			'use_to'               => $row['use_to'] ?? null,
 			'in_review'            => in_array( (int) $row['id'], $in_review, true ),
 			'created_at'           => self::utc( $row['created_at'] ),
 			'updated_at'           => self::utc( $row['updated_at'] ),

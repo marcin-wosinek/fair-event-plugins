@@ -330,6 +330,36 @@ describe( 'public marketing assets', () => {
 		expect( guidance ).toHaveClass( 'is-error' );
 	} );
 
+	it( 'shows saved usage days and nothing for undated assets (#2602)', async () => {
+		apiFetch.mockResolvedValue(
+			occurrence( [
+				asset( { use_from: '2001-01-01', use_to: '2001-01-31' } ),
+				asset( {
+					id: 2,
+					label: 'WhatsApp status',
+					use_to: '2999-12-31',
+				} ),
+				asset( { id: 3, label: 'Undated' } ),
+			] )
+		);
+		const { container } = render(
+			<App view="occurrence" eventDateId={ 7 } />
+		);
+		await screen.findByRole( 'heading', { name: 'Instagram post' } );
+		const lists = container.querySelectorAll(
+			'.fair-marketing-assets__dates'
+		);
+		expect( lists ).toHaveLength( 2 );
+		const first = lists[ 0 ].querySelectorAll( 'time' );
+		expect(
+			[ ...first ].map( ( t ) => t.getAttribute( 'datetime' ) )
+		).toEqual( [ '2001-01-01', '2001-01-31' ] );
+		expect( lists[ 0 ].textContent ).toMatch( /From:.*To:/ );
+		expect( lists[ 1 ].textContent ).toMatch( /^To:/ );
+		// Past, future and undated assets all stay listed.
+		expect( screen.getAllByRole( 'article' ) ).toHaveLength( 3 );
+	} );
+
 	it( 'puts the actions and copy feedback above the image and text', async () => {
 		setClipboard( jest.fn().mockResolvedValue() );
 		apiFetch.mockResolvedValue(

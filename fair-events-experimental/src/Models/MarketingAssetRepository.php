@@ -26,6 +26,11 @@ defined( 'WPINC' ) || die;
  * it already saved instead of saving it twice. Rows created without one,
  * and every row from before version 5, hold NULL.
  *
+ * An asset may carry optional `use_from` and `use_to` calendar days
+ * (schema version 6, #2602): plain `DATE` values with no time zone, NULL
+ * when blank, which every row from before version 6 is. They are guidance
+ * for collaborators and never restrict access.
+ *
  * Each member link records the version of the public-name disclosure an
  * administrator accepted when saving it (#2430). 0, the default (and the
  * value of every link saved before #2430), means the member's name is not
@@ -56,7 +61,7 @@ class MarketingAssetRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '5';
+	public const DB_VERSION = '6';
 
 	/**
 	 * Option holding the installed schema version.
@@ -115,6 +120,16 @@ class MarketingAssetRepository {
 	}
 
 	/**
+	 * Whether the installed tables have the usage date columns (schema
+	 * version 6).
+	 *
+	 * @return bool
+	 */
+	public static function has_use_dates() {
+		return (int) get_option( self::DB_VERSION_OPTION, '0' ) >= 6;
+	}
+
+	/**
 	 * Install or upgrade the tables when the stored version differs.
 	 *
 	 * @return void
@@ -149,6 +164,8 @@ class MarketingAssetRepository {
 				source_attachment_id bigint(20) unsigned DEFAULT NULL,
 				schedule_item_id bigint(20) unsigned DEFAULT NULL,
 				request_uuid char(36) DEFAULT NULL,
+				use_from date DEFAULT NULL,
+				use_to date DEFAULT NULL,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
@@ -297,10 +314,12 @@ class MarketingAssetRepository {
 				'source_attachment_id' => ! empty( $data['source_attachment_id'] ) ? (int) $data['source_attachment_id'] : null,
 				'schedule_item_id'     => $data['schedule_item_id'] ? (int) $data['schedule_item_id'] : null,
 				'request_uuid'         => $request,
+				'use_from'             => ! empty( $data['use_from'] ) ? (string) $data['use_from'] : null,
+				'use_to'               => ! empty( $data['use_to'] ) ? (string) $data['use_to'] : null,
 				'created_at'           => $now,
 				'updated_at'           => $now,
 			),
-			array( '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s', '%s', '%s' )
+			array( '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s' )
 		);
 		if ( $request ) {
 			$wpdb->suppress_errors( $suppressed );
@@ -314,7 +333,7 @@ class MarketingAssetRepository {
 	 * "image removed" marker.
 	 *
 	 * @param int   $id   Asset ID.
-	 * @param array $data `label`, `text`, `text_format`, `attachment_id` (int|null), `source_attachment_id` (int|null), `schedule_item_id` (int|null).
+	 * @param array $data `label`, `text`, `text_format`, `attachment_id` (int|null), `source_attachment_id` (int|null), `schedule_item_id` (int|null), `use_from` and `use_to` (`Y-m-d` string|null).
 	 * @return bool
 	 */
 	public function update( $id, array $data ) {
@@ -330,10 +349,12 @@ class MarketingAssetRepository {
 				'image_removed'        => 0,
 				'source_attachment_id' => ! empty( $data['source_attachment_id'] ) ? (int) $data['source_attachment_id'] : null,
 				'schedule_item_id'     => $data['schedule_item_id'] ? (int) $data['schedule_item_id'] : null,
+				'use_from'             => ! empty( $data['use_from'] ) ? (string) $data['use_from'] : null,
+				'use_to'               => ! empty( $data['use_to'] ) ? (string) $data['use_to'] : null,
 				'updated_at'           => current_time( 'mysql', true ),
 			),
 			array( 'id' => (int) $id ),
-			array( '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s' ),
+			array( '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s', '%s', '%s' ),
 			array( '%d' )
 		);
 	}
@@ -657,6 +678,8 @@ class MarketingAssetRepository {
 				'image_removed'        => (bool) (int) $row['image_removed'],
 				'source_attachment_id' => ! empty( $row['source_attachment_id'] ) ? (int) $row['source_attachment_id'] : null,
 				'schedule_item_id'     => $row['schedule_item_id'] ? (int) $row['schedule_item_id'] : null,
+				'use_from'             => ! empty( $row['use_from'] ) ? (string) $row['use_from'] : null,
+				'use_to'               => ! empty( $row['use_to'] ) ? (string) $row['use_to'] : null,
 				'member_ids'           => array_keys( $by_asset[ $id ] ?? array() ),
 				'disclosures'          => $by_asset[ $id ] ?? array(),
 				'created_at'           => (string) $row['created_at'],
