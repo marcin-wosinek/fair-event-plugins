@@ -8,7 +8,8 @@
 /**
  * WordPress dependencies
  */
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
+import { dateI18n, getSettings } from '@wordpress/date';
 import { Notice, Spinner } from '@wordpress/components';
 
 /**
@@ -16,6 +17,7 @@ import { Notice, Spinner } from '@wordpress/components';
  */
 import ConfirmActionModal from '../components/ConfirmActionModal.js';
 import useRefundDialog from './useRefundDialog.js';
+import { formatPaymentAmount } from './PurchasePayments.js';
 
 const flush = { margin: 0 };
 
@@ -103,5 +105,51 @@ export default function RefundDialog( {
 				</Notice>
 			) }
 		</ConfirmActionModal>
+	);
+}
+
+/**
+ * The "Original payment" row of the details list.
+ *
+ * @param {Object}  props
+ * @param {Object}  props.transaction Payment the refund goes back to.
+ * @param {boolean} props.withDate    Whether to name the payment's date.
+ * @return {Element} The `dt`/`dd` pair
+ */
+export function OriginalPaymentRow( { transaction, withDate = false } ) {
+	const total = formatPaymentAmount(
+		transaction.amount,
+		transaction.currency
+	);
+	const paidOn =
+		withDate && transaction.created_at
+			? dateI18n( getSettings().formats.date, transaction.created_at )
+			: '—';
+	return (
+		<>
+			<dt>{ __( 'Original payment', 'fair-events' ) }</dt>
+			<dd style={ flush }>
+				{ withDate
+					? sprintf(
+							/* translators: 1: payment number, 2: payment total, 3: payment date */
+							__( '#%1$d — %2$s on %3$s', 'fair-events' ),
+							transaction.id,
+							total,
+							paidOn
+						)
+					: sprintf(
+							/* translators: 1: payment number, 2: payment total */
+							__( '#%1$d — %2$s', 'fair-events' ),
+							transaction.id,
+							total
+						) }
+				{ transaction.mode === 'test' && (
+					<>
+						{ ' ' }
+						<em>{ __( '(test payment)', 'fair-events' ) }</em>
+					</>
+				) }
+			</dd>
+		</>
 	);
 }

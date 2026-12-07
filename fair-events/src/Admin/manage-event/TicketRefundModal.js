@@ -20,9 +20,8 @@ import { __, sprintf } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import RefundDialog from './RefundDialog.js';
+import RefundDialog, { OriginalPaymentRow } from './RefundDialog.js';
 import { formatPaymentAmount } from './PurchasePayments.js';
-import { dateI18n, getSettings } from '@wordpress/date';
 
 /**
  * @param {Object}   props
@@ -93,30 +92,10 @@ export default function TicketRefundModal( {
 						</dd>
 					</>
 				) }
-				<dt>{ __( 'Original payment', 'fair-events' ) }</dt>
-				<dd style={ { margin: 0 } }>
-					{ sprintf(
-						/* translators: 1: payment number, 2: payment total, 3: payment date */
-						__( '#%1$d — %2$s on %3$s', 'fair-events' ),
-						transaction.id,
-						formatPaymentAmount(
-							transaction.amount,
-							transaction.currency
-						),
-						transaction.created_at
-							? dateI18n(
-									getSettings().formats.date,
-									transaction.created_at
-								)
-							: '—'
-					) }
-					{ transaction.mode === 'test' && (
-						<>
-							{ ' ' }
-							<em>{ __( '(test payment)', 'fair-events' ) }</em>
-						</>
-					) }
-				</dd>
+				<OriginalPaymentRow
+					transaction={ transaction }
+					withDate={ true }
+				/>
 			</>
 		);
 	};
