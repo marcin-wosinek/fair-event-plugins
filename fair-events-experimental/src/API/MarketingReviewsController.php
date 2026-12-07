@@ -69,9 +69,11 @@ class MarketingReviewsController extends WP_REST_Controller {
 
 	/**
 	 * Constructor.
+	 *
+	 * @param MarketingReviews|null $service Service; the marketing workflow's by default.
 	 */
-	public function __construct() {
-		$this->service = new MarketingReviews();
+	public function __construct( $service = null ) {
+		$this->service = $service ? $service : new MarketingReviews();
 	}
 
 	/**
@@ -88,60 +90,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 			'description' => __( 'Marketing asset version.', 'fair-events-experimental' ),
 			'type'        => 'integer',
 		);
-		$organizer      = '/event-dates/(?P<event_date_id>\d+)/marketing-reviews';
-
-		register_rest_route(
-			$this->namespace,
-			$organizer,
-			array(
-				'args' => array( 'event_date_id' => $event_date_arg ),
-				array(
-					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'get_items' ),
-					'permission_callback' => array( $this, 'get_items_permissions_check' ),
-				),
-				array(
-					'methods'             => WP_REST_Server::CREATABLE,
-					'callback'            => array( $this, 'create_item' ),
-					'permission_callback' => array( $this, 'create_item_permissions_check' ),
-					'args'                => array(
-						'asset_ids'  => array(
-							'description' => __( 'Asset versions of this date to ask about.', 'fair-events-experimental' ),
-							'type'        => 'array',
-							'items'       => array( 'type' => 'integer' ),
-							'required'    => true,
-						),
-						'member_ids' => array(
-							'description' => __( 'Team members of this event who each get a personal link.', 'fair-events-experimental' ),
-							'type'        => 'array',
-							'items'       => array( 'type' => 'integer' ),
-							'required'    => true,
-						),
-					),
-				),
-			)
-		);
-
-		foreach ( array( 'revoke', 'replace' ) as $action ) {
-			register_rest_route(
-				$this->namespace,
-				$organizer . '/invitations/(?P<invitation_id>\d+)/' . $action,
-				array(
-					'args' => array(
-						'event_date_id' => $event_date_arg,
-						'invitation_id' => array(
-							'description' => __( 'Personal link (invitation) ID.', 'fair-events-experimental' ),
-							'type'        => 'integer',
-						),
-					),
-					array(
-						'methods'             => WP_REST_Server::CREATABLE,
-						'callback'            => array( $this, 'revoke' === $action ? 'revoke_invitation' : 'replace_invitation' ),
-						'permission_callback' => array( $this, 'update_item_permissions_check' ),
-					),
-				)
-			);
-		}
+		$this->register_organizer_routes( '/event-dates/(?P<event_date_id>\d+)/marketing-reviews', true );
 
 		$scopes = array(
 			'/marketing-review/invitation' => array(
@@ -208,6 +157,73 @@ class MarketingReviewsController extends WP_REST_Controller {
 								'default'     => null,
 							),
 						),
+					),
+				)
+			);
+		}
+	}
+
+	/**
+	 * Register the organizer routes of a workflow's requests under a base
+	 * path: create (and list, when asked) requests, and revoke or replace a
+	 * personal link. The production review registers its own base with this
+	 * controller's service (#2633).
+	 *
+	 * @param string $base      Route base, with the `event_date_id` group.
+	 * @param bool   $with_list Whether `GET` lists the date's requests.
+	 * @return void
+	 */
+	public function register_organizer_routes( $base, $with_list ) {
+		$event_date_arg = array(
+			'description' => __( 'Event date (occurrence) the assets belong to.', 'fair-events-experimental' ),
+			'type'        => 'integer',
+		);
+
+		$endpoints = array( 'args' => array( 'event_date_id' => $event_date_arg ) );
+		if ( $with_list ) {
+			$endpoints[] = array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_items' ),
+				'permission_callback' => array( $this, 'get_items_permissions_check' ),
+			);
+		}
+		$endpoints[] = array(
+			'methods'             => WP_REST_Server::CREATABLE,
+			'callback'            => array( $this, 'create_item' ),
+			'permission_callback' => array( $this, 'create_item_permissions_check' ),
+			'args'                => array(
+				'asset_ids'  => array(
+					'description' => __( 'Assets of this date to ask about.', 'fair-events-experimental' ),
+					'type'        => 'array',
+					'items'       => array( 'type' => 'integer' ),
+					'required'    => true,
+				),
+				'member_ids' => array(
+					'description' => __( 'Team members of this event who each get a personal link.', 'fair-events-experimental' ),
+					'type'        => 'array',
+					'items'       => array( 'type' => 'integer' ),
+					'required'    => true,
+				),
+			),
+		);
+		register_rest_route( $this->namespace, $base, $endpoints );
+
+		foreach ( array( 'revoke', 'replace' ) as $action ) {
+			register_rest_route(
+				$this->namespace,
+				$base . '/invitations/(?P<invitation_id>\d+)/' . $action,
+				array(
+					'args' => array(
+						'event_date_id' => $event_date_arg,
+						'invitation_id' => array(
+							'description' => __( 'Personal link (invitation) ID.', 'fair-events-experimental' ),
+							'type'        => 'integer',
+						),
+					),
+					array(
+						'methods'             => WP_REST_Server::CREATABLE,
+						'callback'            => array( $this, 'revoke' === $action ? 'revoke_invitation' : 'replace_invitation' ),
+						'permission_callback' => array( $this, 'update_item_permissions_check' ),
 					),
 				)
 			);

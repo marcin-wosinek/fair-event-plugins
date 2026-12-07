@@ -33,6 +33,18 @@ class ReviewPageShell {
 	}
 
 	/**
+	 * Personal link of a review page. The token is in the fragment, so it
+	 * never reaches the server, logs or referrers.
+	 *
+	 * @param string $query_var Query variable of the page.
+	 * @param string $token     Token.
+	 * @return string
+	 */
+	public static function invitation_url( $query_var, $token ) {
+		return add_query_arg( $query_var, 'link', home_url( '/' ) ) . '#' . rawurlencode( (string) $token );
+	}
+
+	/**
 	 * Keep the page out of search engines and caches, and send no referrer.
 	 *
 	 * @return void

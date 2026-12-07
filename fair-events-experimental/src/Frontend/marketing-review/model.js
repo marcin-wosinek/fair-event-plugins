@@ -36,6 +36,24 @@ export function tokenFromHash( hash ) {
 }
 
 /**
+ * How a review page is opened: a signed-in review of one event date, or a
+ * personal link whose token is in the URL fragment.
+ *
+ * @param {Object} dataset `data-*` attributes of the mount point.
+ * @param {string} hash    `window.location.hash`.
+ * @return {Object} `{ type: 'account', eventDateId }` or `{ type: 'link', token }`.
+ */
+export function accessFromPage( dataset, hash ) {
+	return 'account' === dataset.access
+		? {
+				type: 'account',
+				eventDateId:
+					Number.parseInt( dataset.eventDateId || '', 10 ) || 0,
+			}
+		: { type: 'link', token: tokenFromHash( hash ) };
+}
+
+/**
  * REST base path of a review.
  *
  * @param {Object} access `{ type: 'link'|'account', eventDateId }`.

@@ -10,7 +10,7 @@
 
 import { createRoot } from '@wordpress/element';
 import App from './App.js';
-import { tokenFromHash } from './model.js';
+import { accessFromPage } from './model.js';
 import './marketing-review.css';
 
 export const ROOT_SELECTOR = '.fair-marketing-review__app';
@@ -20,20 +20,7 @@ export const ROOT_SELECTOR = '.fair-marketing-review__app';
  */
 export function mount() {
 	document.querySelectorAll( ROOT_SELECTOR ).forEach( ( root ) => {
-		const access =
-			'account' === root.dataset.access
-				? {
-						type: 'account',
-						eventDateId:
-							Number.parseInt(
-								root.dataset.eventDateId || '',
-								10
-							) || 0,
-					}
-				: {
-						type: 'link',
-						token: tokenFromHash( window.location.hash ),
-					};
+		const access = accessFromPage( root.dataset, window.location.hash );
 		createRoot( root ).render( <App access={ access } /> );
 	} );
 }
