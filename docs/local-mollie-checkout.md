@@ -106,6 +106,36 @@ that settles later, an expiry, a refund or a chargeback. These need a webhook
 callback that Mollie can reach, such as a tunnel or a deployed staging site;
 this helper does not provide one.
 
+## Run due notifications in Docker
+
+The browser return can confirm a payment even when WordPress cannot start
+WP-Cron. In Docker, a public site URL such as `https://lamutable.es.localhost`
+can resolve to the container's own loopback address. The browser reaches the
+host proxy, but WordPress's request to its own `wp-cron.php` fails.
+
+On a development site, inspect the queue with WP-CLI:
+
+```bash
+docker compose run --rm wpcli wp cron event list --fields=hook,next_run_gmt
+```
+
+For La Mutable's wp-env stack, opt in to running the due jobs from the CLI
+container after completing the test checkout:
+
+```bash
+docker exec wp-env-lamutablees-61741f01-cli-1 wp cron event run --due-now
+```
+
+Use the current CLI container name from `docker ps` if it differs. For
+repeated testing, schedule that same command on the host at one-minute
+intervals while the local stack is running. WP-CLI runs the jobs directly
+inside WordPress and does not need the HTTPS loopback request.
+
+Check the site's Telegram and email destinations and review overdue jobs
+before enabling the runner. It processes all due WordPress jobs, including
+notifications left in the queue by earlier checkouts. Mollie test mode
+still uses the configured notification destinations.
+
 ## Turn it off
 
 Remove `wp-content/mu-plugins/fair-local-mollie-checkout.php`, or remove

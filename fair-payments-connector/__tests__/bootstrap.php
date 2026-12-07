@@ -505,11 +505,16 @@ if ( ! function_exists( 'apply_filters' ) ) {
 
 if ( ! function_exists( 'do_action' ) ) {
 	/**
-	 * Stub of WordPress do_action() — hooks are not run in unit tests.
+	 * Stub of WordPress do_action() with optional test listeners.
 	 *
+	 * @param string $hook_name Hook name.
+	 * @param mixed  ...$args   Hook arguments.
 	 * @return void
 	 */
-	function do_action() {
+	function do_action( $hook_name, ...$args ) {
+		if ( isset( $GLOBALS['_fair_test_actions'][ $hook_name ] ) ) {
+			$GLOBALS['_fair_test_actions'][ $hook_name ]( ...$args );
+		}
 	}
 }
 

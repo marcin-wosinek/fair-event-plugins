@@ -474,6 +474,11 @@ class TransactionAPI {
 	 * @return void
 	 */
 	public static function handle_payment_status_change( $payment, $transaction ) {
+		// Both callers dispatch after saving the transition. Give listeners that
+		// same status while preserving the previous snapshot for the caller.
+		$transaction         = clone $transaction;
+		$transaction->status = $payment->status;
+
 		switch ( $payment->status ) {
 			case 'paid':
 				self::capture_mollie_fee( $payment, $transaction );
