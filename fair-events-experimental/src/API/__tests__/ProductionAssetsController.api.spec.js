@@ -4,7 +4,10 @@
  * and written feedback, rejected and oversized uploads that leave saved
  * assets alone, access on a generated occurrence (signed-out, removed and
  * unrelated members), cross-date asset IDs, and a marketing version used
- * as a still without mixing the two workflows' feedback.
+ * as a still without mixing the two workflows' feedback, and personal
+ * review links for teammates without a WordPress account: selected assets
+ * only, other-date and other-workflow denial, replacement, revocation,
+ * team removal, and signed-in comments kept beside link comments.
  */
 import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
@@ -39,6 +42,14 @@ const MP4 = Buffer.concat( [
 const productionPath = ( id ) =>
 	`${ EVENT_DATES_PATH }/${ id }/production-assets`;
 const reviewPath = ( id ) => `${ EVENT_DATES_PATH }/${ id }/production-review`;
+const requestsPath = ( id ) =>
+	`${ EVENT_DATES_PATH }/${ id }/production-reviews`;
+const LINK_PATH = '/wp-json/fair-events/v1/production-review/invitation';
+const MARKETING_LINK_PATH =
+	'/wp-json/fair-events/v1/marketing-review/invitation';
+const TOKEN_HEADER = 'X-Fair-Marketing-Review-Token';
+const asLink = ( token ) => ( { [ TOKEN_HEADER ]: token } );
+const tokenOf = ( url ) => decodeURIComponent( url.split( '#' )[ 1 ] );
 
 test.describe( 'ProductionAssetsController', () => {
 	test.describe.configure( { mode: 'serial' } );
@@ -71,6 +82,18 @@ test.describe( 'ProductionAssetsController', () => {
 
 	const createEvent = ( options ) =>
 		createEventDate( api, eventDateIds, options );
+
+	/** A teammate without a WordPress account. */
+	const createMember = async ( name ) => {
+		const res = await api.post( '/wp-json/fair-events/v1/team-members', {
+			headers: adminHeaders,
+			data: { name, surname: 'Review' },
+		} );
+		const body = await res.json();
+		expect( res.status(), JSON.stringify( body ) ).toBe( 201 );
+		memberIds.push( body.id );
+		return body.id;
+	};
 
 	const upload = async ( eventDateId, kind, name, mimeType, buffer ) =>
 		api.post( `${ productionPath( eventDateId ) }/files`, {
@@ -652,5 +675,389 @@ test.describe( 'ProductionAssetsController', () => {
 			headers: adminHeaders,
 		} );
 		expect( after.status() ).toBe( 404 );
+	} );
+
+	test( 'personal links give a teammate without an account the selected assets only', async () => {
+		const { id } = await createEvent();
+		const other = await createEvent();
+		const maya = await createCollaborator( id, 'Maya' );
+		const jonas = await createMember( 'Jonas' );
+		await addToTeam( api, id, jonas );
+		const outsider = await createMember( 'Outsider' );
+
+		const videoId = await uploadOk(
+			id,
+			'video',
+			'final.mp4',
+			'video/mp4',
+			MP4
+		);
+		const pngA = await uploadOk(
+			id,
+			'png',
+			'a.png',
+			'image/png',
+			png( 20, 20 )
+		);
+		const pngB = await uploadOk(
+			id,
+			'png',
+			'b.png',
+			'image/png',
+			png( 22, 22 )
+		);
+		const video = await (
+			await create( id, {
+				kind: 'video',
+				video_attachment_id: videoId,
+			} )
+		).json();
+		const stillA = await (
+			await create( id, {
+				kind: 'still',
+				title: 'Poster',
+				attachment_id: pngA,
+			} )
+		).json();
+		const stillB = await (
+			await create( id, {
+				kind: 'still',
+				title: 'Banner',
+				attachment_id: pngB,
+			} )
+		).json();
+		const foreignPng = await uploadOk(
+			other.id,
+			'png',
+			'c.png',
+			'image/png',
+			png( 24, 24 )
+		);
+		const foreignStill = await (
+			await create( other.id, {
+				kind: 'still',
+				title: 'Elsewhere',
+				attachment_id: foreignPng,
+			} )
+		).json();
+
+		// Requests need existing assets of this date and current teammates.
+		const requestFor = ( eventDateId, assetIds, ids ) =>
+			api.post( requestsPath( eventDateId ), {
+				headers: adminHeaders,
+				data: { asset_ids: assetIds, member_ids: ids },
+			} );
+		expect(
+			( await requestFor( id, [ foreignStill.id ], [ jonas ] ) ).status()
+		).toBe( 400 );
+		expect(
+			( await requestFor( id, [ video.id ], [ outsider ] ) ).status()
+		).toBe( 400 );
+		expect( ( await requestFor( id, [], [ jonas ] ) ).status() ).toBe(
+			400
+		);
+		expect(
+			(
+				await anon.post( requestsPath( id ), {
+					data: { asset_ids: [ video.id ], member_ids: [ jonas ] },
+				} )
+			).status()
+		).toBe( 401 );
+
+		const created = await requestFor(
+			id,
+			[ video.id, stillA.id ],
+			[ jonas ]
+		);
+		const createdBody = await created.json();
+		expect( created.status(), JSON.stringify( createdBody ) ).toBe( 201 );
+		expect( createdBody.links ).toHaveLength( 1 );
+		expect( createdBody.links[ 0 ].url ).toContain(
+			'fair_production_review=link#'
+		);
+		const token = tokenOf( createdBody.links[ 0 ].url );
+		const link = createdBody.links[ 0 ];
+
+		// The link shows the selected assets, not the other still.
+		const view = await anon.get( LINK_PATH, { headers: asLink( token ) } );
+		expect( view.status() ).toBe( 200 );
+		const viewBody = await view.json();
+		expect( viewBody.access ).toBe( 'link' );
+		expect( viewBody.reviewer ).toBe( 'Jonas Review' );
+		expect( viewBody.assets.map( ( a ) => a.id ) ).toEqual( [
+			video.id,
+			stillA.id,
+		] );
+		expect( JSON.stringify( viewBody ) ).not.toContain( 'b.png' );
+
+		// Feedback outside the selection, or without a link, is refused.
+		const notSelected = await anon.post(
+			`${ LINK_PATH }/assets/${ stillB.id }/comments`,
+			{
+				headers: asLink( token ),
+				data: { body: 'Nope', submission_key: crypto.randomUUID() },
+			}
+		);
+		expect( notSelected.status() ).toBe( 404 );
+		const foreign = await anon.post(
+			`${ LINK_PATH }/assets/${ foreignStill.id }/comments`,
+			{
+				headers: asLink( token ),
+				data: { body: 'Nope', submission_key: crypto.randomUUID() },
+			}
+		);
+		expect( foreign.status() ).toBe( 404 );
+		expect( ( await anon.get( LINK_PATH ) ).status() ).toBe( 401 );
+		expect(
+			(
+				await anon.get( LINK_PATH, {
+					headers: asLink( token.slice( 0, -2 ) + 'xx' ),
+				} )
+			).status()
+		).toBe( 401 );
+
+		// Feedback is attributed to the invited teammate; a retry stores one.
+		const key = crypto.randomUUID();
+		const post = ( assetId, body, submissionKey ) =>
+			anon.post( `${ LINK_PATH }/assets/${ assetId }/comments`, {
+				headers: asLink( token ),
+				data: { body, submission_key: submissionKey || key },
+			} );
+		const first = await post( video.id, 'Trim the end' );
+		expect( first.status() ).toBe( 201 );
+		const firstBody = await first.json();
+		expect( firstBody.author ).toBe( 'Jonas Review' );
+		const replay = await post( video.id, 'Trim the end' );
+		expect( replay.status() ).toBe( 200 );
+		expect( ( await replay.json() ).id ).toBe( firstBody.id );
+		expect(
+			(
+				await post( stillA.id, 'Bigger logo', crypto.randomUUID() )
+			).status()
+		).toBe( 201 );
+
+		// A signed-in comment sits beside the link comments, unchanged.
+		const signed = await comment( id, maya.headers, video.id, 'Great cut' );
+		expect( signed.status() ).toBe( 201 );
+		expect( ( await signed.json() ).author ).toBeTruthy();
+
+		const organizer = await organizerView( id );
+		const videoComments = organizer.assets[ 0 ].comments;
+		expect( videoComments.map( ( c ) => [ c.body, c.via ] ) ).toEqual( [
+			[ 'Trim the end', 'link' ],
+			[ 'Great cut', 'account' ],
+		] );
+		expect( videoComments[ 0 ].author ).toBe( 'Jonas Review' );
+		expect( organizer.reviews ).toHaveLength( 1 );
+		expect( organizer.reviews[ 0 ].asset_ids ).toEqual( [
+			video.id,
+			stillA.id,
+		] );
+		expect( organizer.reviews[ 0 ].invitations[ 0 ].active ).toBe( true );
+
+		// The link reader sees only their own comments.
+		const own = await (
+			await anon.get( LINK_PATH, { headers: asLink( token ) } )
+		).json();
+		expect( own.assets[ 0 ].comments.map( ( c ) => c.body ) ).toEqual( [
+			'Trim the end',
+		] );
+
+		// A signed-in teammate's view is unchanged by link comments.
+		const signedView = await (
+			await anon.get( reviewPath( id ), { headers: maya.headers } )
+		).json();
+		expect( signedView.assets ).toHaveLength( 3 );
+		expect(
+			signedView.assets[ 0 ].comments.map( ( c ) => c.body )
+		).toEqual( [ 'Great cut' ] );
+
+		// Replacing closes the old link, keeps the feedback and the scope.
+		const replaced = await api.post(
+			`${ requestsPath( id ) }/invitations/${ link.invitation_id }/replace`,
+			{ headers: adminHeaders }
+		);
+		expect( replaced.status() ).toBe( 201 );
+		const fresh = await replaced.json();
+		const freshToken = tokenOf( fresh.url );
+		const closed = await anon.get( LINK_PATH, {
+			headers: asLink( token ),
+		} );
+		expect( closed.status() ).toBe( 403 );
+		expect( ( await closed.json() ).code ).toBe(
+			'marketing_review_link_inactive'
+		);
+		const reopened = await (
+			await anon.get( LINK_PATH, { headers: asLink( freshToken ) } )
+		).json();
+		expect( reopened.assets.map( ( a ) => a.id ) ).toEqual( [
+			video.id,
+			stillA.id,
+		] );
+		expect( reopened.assets[ 0 ].comments.map( ( c ) => c.body ) ).toEqual(
+			[ 'Trim the end' ]
+		);
+
+		// Another date cannot manage this link.
+		expect(
+			(
+				await api.post(
+					`${ requestsPath( other.id ) }/invitations/${ fresh.invitation_id }/revoke`,
+					{ headers: adminHeaders }
+				)
+			).status()
+		).toBe( 404 );
+
+		// Revoking closes review access; the feedback stays.
+		const revoked = await api.post(
+			`${ requestsPath( id ) }/invitations/${ fresh.invitation_id }/revoke`,
+			{ headers: adminHeaders }
+		);
+		expect( revoked.status() ).toBe( 200 );
+		expect(
+			(
+				await anon.get( LINK_PATH, { headers: asLink( freshToken ) } )
+			).status()
+		).toBe( 403 );
+		expect(
+			( await post( video.id, 'Late', crypto.randomUUID() ) ).status()
+		).toBe( 403 );
+		const afterRevoke = await organizerView( id );
+		expect( afterRevoke.assets[ 0 ].comments ).toHaveLength( 2 );
+		expect(
+			afterRevoke.reviews[ 0 ].invitations.map( ( i ) => i.active )
+		).toEqual( [ false, false ] );
+	} );
+
+	test( 'links work in their own workflow only, and leaving the team revokes them', async () => {
+		const { id } = await createEvent();
+		const jonas = await createMember( 'Jonas' );
+		await addToTeam( api, id, jonas );
+
+		const pngId = await uploadOk(
+			id,
+			'png',
+			'p.png',
+			'image/png',
+			png( 20, 20 )
+		);
+		const still = await (
+			await create( id, {
+				kind: 'still',
+				title: 'Poster',
+				attachment_id: pngId,
+			} )
+		).json();
+		const marketingAsset = await api.post( assetsPath( id ), {
+			headers: adminHeaders,
+			data: { label: 'Poster', text: 'Copy' },
+		} );
+		const marketing = await marketingAsset.json();
+		expect( marketingAsset.status(), JSON.stringify( marketing ) ).toBe(
+			201
+		);
+
+		const production = await (
+			await api.post( requestsPath( id ), {
+				headers: adminHeaders,
+				data: { asset_ids: [ still.id ], member_ids: [ jonas ] },
+			} )
+		).json();
+		const design = await api.post(
+			`${ EVENT_DATES_PATH }/${ id }/marketing-reviews`,
+			{
+				headers: adminHeaders,
+				data: { asset_ids: [ marketing.id ], member_ids: [ jonas ] },
+			}
+		);
+		const designBody = await design.json();
+		expect( design.status(), JSON.stringify( designBody ) ).toBe( 201 );
+		const productionToken = tokenOf( production.links[ 0 ].url );
+		const designToken = tokenOf( designBody.links[ 0 ].url );
+
+		// Each token only opens its own workflow, whatever IDs it lists.
+		expect(
+			(
+				await anon.get( MARKETING_LINK_PATH, {
+					headers: asLink( productionToken ),
+				} )
+			).status()
+		).toBe( 401 );
+		expect(
+			(
+				await anon.get( LINK_PATH, { headers: asLink( designToken ) } )
+			).status()
+		).toBe( 401 );
+		expect(
+			(
+				await anon.get( LINK_PATH, {
+					headers: asLink( productionToken ),
+				} )
+			).status()
+		).toBe( 200 );
+		expect(
+			(
+				await anon.get( MARKETING_LINK_PATH, {
+					headers: asLink( designToken ),
+				} )
+			).status()
+		).toBe( 200 );
+
+		// A request lists one workflow's assets: no cross-workflow IDs.
+		const crossed = await api.post( requestsPath( id ), {
+			headers: adminHeaders,
+			data: { asset_ids: [ marketing.id + 1000 ], member_ids: [ jonas ] },
+		} );
+		expect( crossed.status() ).toBe( 400 );
+
+		// Each workflow lists and manages only its own requests.
+		const designList = await (
+			await api.get( `${ EVENT_DATES_PATH }/${ id }/marketing-reviews`, {
+				headers: adminHeaders,
+			} )
+		).json();
+		expect( designList.reviews ).toHaveLength( 1 );
+		expect( ( await organizerView( id ) ).reviews ).toHaveLength( 1 );
+		expect(
+			(
+				await api.post(
+					`${ requestsPath( id ) }/invitations/${ designBody.links[ 0 ].invitation_id }/revoke`,
+					{ headers: adminHeaders }
+				)
+			).status()
+		).toBe( 404 );
+		expect(
+			(
+				await api.post(
+					`${ EVENT_DATES_PATH }/${ id }/marketing-reviews/invitations/${ production.links[ 0 ].invitation_id }/revoke`,
+					{ headers: adminHeaders }
+				)
+			).status()
+		).toBe( 404 );
+
+		// Removing the still takes it out of the request.
+		await api.delete( `${ productionPath( id ) }/${ still.id }`, {
+			headers: adminHeaders,
+		} );
+		const emptied = await (
+			await anon.get( LINK_PATH, { headers: asLink( productionToken ) } )
+		).json();
+		expect( emptied.assets ).toEqual( [] );
+
+		// Leaving the team revokes the link for good, even when added back.
+		await api.delete(
+			`${ EVENT_DATES_PATH }/${ id }/team-members/${ jonas }`,
+			{
+				headers: adminHeaders,
+			}
+		);
+		await addToTeam( api, id, jonas );
+		const back = await anon.get( LINK_PATH, {
+			headers: asLink( productionToken ),
+		} );
+		expect( back.status() ).toBe( 403 );
+		expect( ( await back.json() ).code ).toBe(
+			'marketing_review_link_inactive'
+		);
 	} );
 } );

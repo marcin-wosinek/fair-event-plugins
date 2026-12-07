@@ -11,7 +11,9 @@ use FairEvents\Models\EventDates;
 use FairEventsExperimental\Core\Plugin;
 use FairEventsExperimental\Frontend\ProductionReviewPage;
 use FairEventsExperimental\Models\MarketingAssetRepository;
+use FairEventsExperimental\Models\MarketingReviewRepository;
 use FairEventsExperimental\Models\ProductionAssetRepository;
+use FairEventsExperimental\Models\TeamMemberRepository;
 use FairEventsShared\Helpers\DisplayText;
 use WP_Error;
 
@@ -33,7 +35,11 @@ defined( 'WPINC' ) || die;
  *
  * Every operation is scoped to the exact event date: an asset ID of
  * another date is "not found". Production feedback is stored apart from
- * marketing design feedback and attributed to the signed-in author.
+ * marketing design feedback and attributed to its author: the signed-in
+ * user, or the invited teammate who reviewed through a personal link, who
+ * needs no WordPress account. Personal links reuse the marketing invitation
+ * workflow ({@see MarketingReviews::for_production()}) and scope a reviewer
+ * to the assets of their request.
  */
 class ProductionAssets {
 
@@ -151,34 +157,52 @@ class ProductionAssets {
 	public function organizer_view( EventDates $event_date ) {
 		$rows     = $this->repository->for_event_date( (int) $event_date->id );
 		$comments = $this->repository->comments_for_assets( wp_list_pluck( $rows, 'id' ) );
+		$requests = MarketingReviewRepository::is_installed() ? MarketingReviews::for_production()->requests_view( $event_date ) : array( 'reviews' => array() );
 
 		return array(
 			'assets'           => $this->shape_all( $rows, $comments ),
 			'max_upload_bytes' => self::max_upload_bytes(),
 			'review_url'       => ProductionReviewPage::url( (int) $event_date->id ),
+			'reviews'          => $requests['reviews'],
 		);
 	}
 
 	/**
-	 * What a reviewing team member sees: the assets, with their own
-	 * comments only.
+	 * What a reviewing team member sees: the assets in their scope, with
+	 * their own comments only.
 	 *
-	 * @param array $context Reviewer context: `{ event_date, user_id }`.
+	 * The context is one of:
+	 *
+	 * - signed in: `{ event_date, user_id, member_id: null, invitation_id: null, asset_ids: null }`,
+	 *   every asset of the date;
+	 * - personal link ({@see MarketingReviews::invitation_context()}):
+	 *   `{ event_date, member_id, invitation_id, asset_ids }`, the request's
+	 *   assets only.
+	 *
+	 * @param array $context Reviewer context.
 	 * @return array
 	 */
 	public function reviewer_view( array $context ) {
 		$event_date = $context['event_date'];
-		$rows       = $this->repository->for_event_date( (int) $event_date->id );
-		$comments   = $this->repository->comments_for_assets( wp_list_pluck( $rows, 'id' ), (int) $context['user_id'] );
+		$rows       = self::in_scope_rows( $this->repository->for_event_date( (int) $event_date->id ), $context );
+		$comments   = $this->repository->comments_for_assets(
+			wp_list_pluck( $rows, 'id' ),
+			self::is_link( $context ) ? null : (int) $context['user_id'],
+			self::is_link( $context ) ? (int) $context['member_id'] : null
+		);
+		$names      = self::member_names( $comments, self::is_link( $context ) ? array( (int) $context['member_id'] ) : array() );
 
 		return array(
+			'access'   => self::is_link( $context ) ? 'link' : 'account',
 			'event'    => array(
 				'event_date_id' => (int) $event_date->id,
 				'title'         => DisplayText::event_title( $event_date->get_display_title(), '' ),
 				'start_date'    => (string) $event_date->start_date,
 				'start_time'    => $event_date->start_time ? (string) $event_date->start_time : null,
 			),
-			'reviewer' => self::author_name( (int) $context['user_id'] ),
+			'reviewer' => self::is_link( $context )
+				? self::member_name( $names, (int) $context['member_id'] )
+				: self::author_name( (int) $context['user_id'] ),
 			'assets'   => $this->shape_all( $rows, $comments ),
 		);
 	}
@@ -195,7 +219,8 @@ class ProductionAssets {
 		if ( ! $row || (int) $row['event_date_id'] !== (int) $event_date->id ) {
 			return self::asset_not_found();
 		}
-		return $this->shape( $row, $this->repository->comments_for_assets( array( $row['id'] ) ) );
+		$comments = $this->repository->comments_for_assets( array( $row['id'] ) );
+		return $this->shape( $row, $comments, self::member_names( $comments, array() ) );
 	}
 
 	/**
@@ -505,6 +530,9 @@ class ProductionAssets {
 		if ( is_wp_error( $previous ) ) {
 			return $previous;
 		}
+		if ( MarketingReviewRepository::is_installed() ) {
+			( new MarketingReviewRepository() )->delete_production_asset( (int) $asset_id );
+		}
 		if ( ! $this->repository->delete( (int) $asset_id ) ) {
 			return new WP_Error(
 				'production_asset_delete_failed',
@@ -516,19 +544,22 @@ class ProductionAssets {
 	}
 
 	/**
-	 * Store a signed-in team member's comment on an asset of the date. A
-	 * repeated submission key returns the comment it stored.
+	 * Store a team member's comment on an asset in their scope. A repeated
+	 * submission key returns the comment it stored.
 	 *
-	 * @param EventDates $event_date Event date.
-	 * @param int        $user_id    Author.
-	 * @param int        $asset_id   Asset ID.
-	 * @param mixed      $body       Comment text.
-	 * @param mixed      $key        Submission key (UUID).
+	 * @param array $context  Reviewer context ({@see self::reviewer_view()}).
+	 * @param int   $asset_id Asset ID.
+	 * @param mixed $body     Comment text.
+	 * @param mixed $key      Submission key (UUID).
 	 * @return array|WP_Error `{ comment, created }`.
 	 */
-	public function add_comment( EventDates $event_date, $user_id, $asset_id, $body, $key ) {
+	public function add_comment( array $context, $asset_id, $body, $key ) {
 		$asset = $this->repository->find( (int) $asset_id );
-		if ( ! $asset || (int) $asset['event_date_id'] !== (int) $event_date->id ) {
+		if (
+			! $asset
+			|| (int) $asset['event_date_id'] !== (int) $context['event_date']->id
+			|| ( is_array( $context['asset_ids'] ?? null ) && ! in_array( (int) $asset_id, $context['asset_ids'], true ) )
+		) {
 			return self::asset_not_found();
 		}
 
@@ -552,11 +583,13 @@ class ProductionAssets {
 			return self::invalid( $errors );
 		}
 
-		$stored  = $this->repository->find_comment_by_submission( (int) $user_id, $key );
+		$stored  = $this->find_stored_comment( $context, $key );
 		$id      = $stored ? 0 : $this->repository->insert_comment(
 			array(
 				'asset_id'       => (int) $asset_id,
-				'user_id'        => (int) $user_id,
+				'user_id'        => self::is_link( $context ) ? 0 : (int) $context['user_id'],
+				'member_id'      => self::is_link( $context ) ? (int) $context['member_id'] : null,
+				'invitation_id'  => self::is_link( $context ) ? (int) $context['invitation_id'] : null,
 				'body'           => $body,
 				'submission_key' => $key,
 			)
@@ -564,7 +597,7 @@ class ProductionAssets {
 		$created = $id > 0;
 		if ( ! $created ) {
 			// A replay, or an overlapping attempt with the same key won.
-			$stored = $stored ? $stored : $this->repository->find_comment_by_submission( (int) $user_id, $key );
+			$stored = $stored ? $stored : $this->find_stored_comment( $context, $key );
 			if ( ! $stored ) {
 				return self::save_failed();
 			}
@@ -576,12 +609,57 @@ class ProductionAssets {
 				);
 			}
 		} else {
-			$stored = $this->repository->find_comment_by_submission( (int) $user_id, $key );
+			$stored = $this->find_stored_comment( $context, $key );
 		}
 
 		return array(
-			'comment' => self::shape_comment( $stored ),
+			'comment' => self::shape_comment( $stored, self::member_names( array( $stored ), array() ) ),
 			'created' => $created,
+		);
+	}
+
+	/**
+	 * The comment the reviewer stored with a submission key.
+	 *
+	 * @param array  $context Reviewer context.
+	 * @param string $key     Submission key.
+	 * @return array|null
+	 */
+	private function find_stored_comment( array $context, $key ) {
+		return self::is_link( $context )
+			? $this->repository->find_member_comment_by_submission( (int) $context['member_id'], $key )
+			: $this->repository->find_comment_by_submission( (int) $context['user_id'], $key );
+	}
+
+	/**
+	 * Whether a reviewer context is a personal link's.
+	 *
+	 * @param array $context Reviewer context.
+	 * @return bool
+	 */
+	private static function is_link( array $context ) {
+		return ! empty( $context['invitation_id'] );
+	}
+
+	/**
+	 * Rows a reviewer may see: all for a signed-in team member, the
+	 * request's assets for a personal link.
+	 *
+	 * @param array[] $rows    Asset rows of the date.
+	 * @param array   $context Reviewer context.
+	 * @return array[]
+	 */
+	private static function in_scope_rows( array $rows, array $context ) {
+		if ( ! is_array( $context['asset_ids'] ?? null ) ) {
+			return $rows;
+		}
+		return array_values(
+			array_filter(
+				$rows,
+				static function ( $row ) use ( $context ) {
+					return in_array( (int) $row['id'], $context['asset_ids'], true );
+				}
+			)
 		);
 	}
 
@@ -738,8 +816,9 @@ class ProductionAssets {
 	 * @return array[]
 	 */
 	private function shape_all( array $rows, array $comments ) {
+		$names = self::member_names( $comments, array() );
 		return array_map(
-			function ( $row ) use ( $comments ) {
+			function ( $row ) use ( $comments, $names ) {
 				return $this->shape(
 					$row,
 					array_values(
@@ -749,7 +828,8 @@ class ProductionAssets {
 								return (int) $comment['asset_id'] === (int) $row['id'];
 							}
 						)
-					)
+					),
+					$names
 				);
 			},
 			$rows
@@ -761,9 +841,10 @@ class ProductionAssets {
 	 *
 	 * @param array   $row      Asset row.
 	 * @param array[] $comments Its comment rows.
+	 * @param array   $names    Team member names by ID.
 	 * @return array
 	 */
-	private function shape( array $row, array $comments ) {
+	private function shape( array $row, array $comments, array $names = array() ) {
 		$file = static function ( $column, $id ) {
 			if ( ! $id ) {
 				return null;
@@ -792,25 +873,66 @@ class ProductionAssets {
 			'source'             => $file( 'source_attachment_id', $row['source_attachment_id'] ),
 			'marketing_asset_id' => $row['marketing_asset_id'],
 			'created_at'         => self::utc( $row['created_at'] ),
-			'comments'           => array_map( array( __CLASS__, 'shape_comment' ), $comments ),
+			'comments'           => array_map(
+				static function ( $comment ) use ( $names ) {
+					return self::shape_comment( $comment, $names );
+				},
+				$comments
+			),
 		);
 	}
 
 	/**
-	 * Shape a comment with its author.
+	 * Shape a comment with its author: the invited teammate, or the
+	 * signed-in user.
 	 *
 	 * @param array $comment Comment row.
+	 * @param array $names   Team member names by ID.
 	 * @return array
 	 */
-	private static function shape_comment( array $comment ) {
+	private static function shape_comment( array $comment, array $names = array() ) {
 		return array(
 			'id'             => (int) $comment['id'],
 			'asset_id'       => (int) $comment['asset_id'],
-			'author'         => self::author_name( (int) $comment['user_id'] ),
+			'author'         => $comment['member_id'] ? self::member_name( $names, (int) $comment['member_id'] ) : self::author_name( (int) $comment['user_id'] ),
+			'via'            => $comment['invitation_id'] ? 'link' : 'account',
 			'body'           => $comment['body'],
 			'submission_key' => $comment['submission_key'],
 			'created_at'     => self::utc( $comment['created_at'] ),
 		);
+	}
+
+	/**
+	 * Names of the teammates who wrote comments through a link, and of
+	 * the given extra members.
+	 *
+	 * @param array[] $comments   Comment rows.
+	 * @param int[]   $member_ids Further member IDs.
+	 * @return array `names_for()` result, keyed by ID.
+	 */
+	private static function member_names( array $comments, array $member_ids ) {
+		foreach ( $comments as $comment ) {
+			if ( ! empty( $comment['member_id'] ) ) {
+				$member_ids[] = (int) $comment['member_id'];
+			}
+		}
+		$member_ids = array_values( array_unique( array_filter( $member_ids ) ) );
+		return $member_ids ? ( new TeamMemberRepository() )->names_for( $member_ids ) : array();
+	}
+
+	/**
+	 * A team member's full name, with a fallback for a deleted profile.
+	 *
+	 * @param array $names     `names_for()` result.
+	 * @param int   $member_id Member ID.
+	 * @return string
+	 */
+	private static function member_name( array $names, $member_id ) {
+		if ( ! isset( $names[ $member_id ] ) ) {
+			return __( '(removed team member)', 'fair-events-experimental' );
+		}
+		$name = trim( $names[ $member_id ]['name'] . ' ' . $names[ $member_id ]['surname'] );
+		return '' !== $name ? $name : __( '(removed team member)', 'fair-events-experimental' );
 	}
 
 	/**

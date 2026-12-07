@@ -22,9 +22,12 @@ defined( 'WPINC' ) || die;
  *   IDs; a still taken from a marketing version also records that version's
  *   ID. `video_slot` is 1 for a video and NULL for a still, and its unique
  *   key with the event date allows one video per date;
- * - comments: written feedback by one signed-in WordPress user on one
- *   production asset, unique per user and client submission key so a
- *   retried submission stores one comment.
+ * - comments: written feedback on one production asset, unique per author
+ *   and client submission key so a retried submission stores one comment.
+ *   A signed-in WordPress user is the author by `user_id`. A teammate who
+ *   reviews through a personal link (#2633) is the author by `member_id`
+ *   (`user_id` 0) with the `invitation_id` of the link; they need no
+ *   WordPress account.
  *
  * Production feedback is separate from marketing design feedback: nothing
  * here reads or writes the marketing review tables. Nothing is gated on a
@@ -35,7 +38,7 @@ class ProductionAssetRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '1';
+	public const DB_VERSION = '2';
 
 	/**
 	 * Option holding the installed schema version.
@@ -121,11 +124,14 @@ class ProductionAssetRepository {
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				asset_id bigint(20) unsigned NOT NULL,
 				user_id bigint(20) unsigned NOT NULL,
+				member_id bigint(20) unsigned DEFAULT NULL,
+				invitation_id bigint(20) unsigned DEFAULT NULL,
 				body text NOT NULL,
 				submission_key char(36) NOT NULL,
 				created_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				UNIQUE KEY user_submission (user_id,submission_key),
+				UNIQUE KEY member_submission (member_id,submission_key),
 				KEY asset_id (asset_id)
 			) {$charset};"
 		);
@@ -329,10 +335,11 @@ class ProductionAssetRepository {
 	 * Comments on the given assets, oldest first.
 	 *
 	 * @param int[]    $asset_ids Asset IDs.
-	 * @param int|null $user_id   Only this author's comments.
+	 * @param int|null $user_id   Only this signed-in author's comments.
+	 * @param int|null $member_id Only this link reviewer's comments.
 	 * @return array[]
 	 */
-	public function comments_for_assets( array $asset_ids, $user_id = null ) {
+	public function comments_for_assets( array $asset_ids, $user_id = null, $member_id = null ) {
 		global $wpdb;
 
 		$ids = array_values( array_filter( array_map( 'intval', $asset_ids ) ) );
@@ -346,6 +353,9 @@ class ProductionAssetRepository {
 		if ( null !== $user_id ) {
 			$author = ' AND user_id = %d';
 			$args[] = (int) $user_id;
+		} elseif ( null !== $member_id ) {
+			$author = ' AND member_id = %d';
+			$args[] = (int) $member_id;
 		}
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Placeholders are generated above.
 		$sql = "SELECT * FROM %i WHERE asset_id IN ( {$placeholders} ){$author} ORDER BY id ASC";
@@ -380,9 +390,32 @@ class ProductionAssetRepository {
 	}
 
 	/**
+	 * The comment a team member stored through a link with a submission key.
+	 *
+	 * @param int    $member_id Author's team member ID.
+	 * @param string $key       Submission key.
+	 * @return array|null
+	 */
+	public function find_member_comment_by_submission( $member_id, $key ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE member_id = %d AND submission_key = %s',
+				self::table( self::COMMENTS_TABLE ),
+				(int) $member_id,
+				(string) $key
+			),
+			ARRAY_A
+		);
+
+		return $row ? $this->normalize_comment( $row ) : null;
+	}
+
+	/**
 	 * Insert a comment. A repeated submission key inserts nothing.
 	 *
-	 * @param array $data `asset_id`, `user_id`, `body`, `submission_key`.
+	 * @param array $data `asset_id`, `user_id` (0 for a link reviewer), `member_id` and `invitation_id` (link reviewers), `body`, `submission_key`.
 	 * @return int New ID, 0 when not stored.
 	 */
 	public function insert_comment( array $data ) {
@@ -394,11 +427,13 @@ class ProductionAssetRepository {
 			array(
 				'asset_id'       => (int) $data['asset_id'],
 				'user_id'        => (int) $data['user_id'],
+				'member_id'      => ! empty( $data['member_id'] ) ? (int) $data['member_id'] : null,
+				'invitation_id'  => ! empty( $data['invitation_id'] ) ? (int) $data['invitation_id'] : null,
 				'body'           => (string) $data['body'],
 				'submission_key' => (string) $data['submission_key'],
 				'created_at'     => current_time( 'mysql', true ),
 			),
-			array( '%d', '%d', '%s', '%s', '%s' )
+			array( '%d', '%d', '%d', '%d', '%s', '%s', '%s' )
 		);
 		$wpdb->suppress_errors( $suppress );
 
@@ -441,6 +476,8 @@ class ProductionAssetRepository {
 			'id'             => (int) $row['id'],
 			'asset_id'       => (int) $row['asset_id'],
 			'user_id'        => (int) $row['user_id'],
+			'member_id'      => empty( $row['member_id'] ) ? null : (int) $row['member_id'],
+			'invitation_id'  => empty( $row['invitation_id'] ) ? null : (int) $row['invitation_id'],
 			'body'           => (string) $row['body'],
 			'submission_key' => (string) $row['submission_key'],
 			'created_at'     => (string) $row['created_at'],

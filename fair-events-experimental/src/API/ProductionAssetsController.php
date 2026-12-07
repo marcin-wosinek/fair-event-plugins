@@ -31,12 +31,23 @@ defined( 'WPINC' ) || die;
  *   file to the Media Library, to attach by ID. Needs `upload_files`.
  * - `GET`, `PUT`/`PATCH`, `DELETE …/production-assets/{asset_id}`
  *
- * Reviewer routes, as a signed-in team member (an account linked to a
- * profile on the date's team, checked by
- * {@see MarketingReviews::member_context()}):
+ * - `POST …/production-reviews` — send a request: `asset_ids` (the video
+ *   and stills to review) and `member_ids` (current teammates), each of
+ *   whom gets a personal link, returned once.
+ * - `POST …/production-reviews/invitations/{invitation_id}/revoke` and
+ *   `…/replace` — close a link, or close it and issue a new one.
  *
- * - `GET …/production-review` — the assets and the reviewer's own comments.
- * - `POST …/production-review/assets/{asset_id}/comments`
+ * Reviewer routes, as one team member:
+ *
+ * - signed in, with an account linked to a profile on the date's team
+ *   ({@see MarketingReviews::member_context()}):
+ *   `GET …/production-review` — the assets and the reviewer's own comments,
+ *   and `POST …/production-review/assets/{asset_id}/comments`.
+ * - personal link, no WordPress account: `GET /fair-events/v1/production-review/invitation`
+ *   and `POST …/invitation/assets/{asset_id}/comments`. The token travels in
+ *   the `X-Fair-Marketing-Review-Token` header and is resolved by the
+ *   permission check, so a missing, invalid, revoked or other-workflow token
+ *   never reaches a callback. Only the request's assets are readable.
  *
  * An asset ID is always resolved inside the event date in the URL, so an
  * ID of another date is a 404. Registered only while both the marketing
@@ -66,10 +77,18 @@ class ProductionAssetsController extends WP_REST_Controller {
 	private $context = null;
 
 	/**
+	 * Invitation workflow: issues, replaces, revokes and resolves links.
+	 *
+	 * @var MarketingReviews
+	 */
+	private $invitations;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
-		$this->service = new ProductionAssets();
+		$this->service     = new ProductionAssets();
+		$this->invitations = MarketingReviews::for_production();
 	}
 
 	/**
@@ -147,47 +166,106 @@ class ProductionAssetsController extends WP_REST_Controller {
 			)
 		);
 
-		$review = '/event-dates/(?P<event_date_id>\d+)/production-review';
+		$requests = '/event-dates/(?P<event_date_id>\d+)/production-reviews';
 		register_rest_route(
 			$this->namespace,
-			$review,
+			$requests,
 			array(
 				'args' => array( 'event_date_id' => $event_date_arg ),
 				array(
-					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'get_review' ),
-					'permission_callback' => array( $this, 'member_permissions_check' ),
-				),
-			)
-		);
-
-		register_rest_route(
-			$this->namespace,
-			$review . '/assets/(?P<asset_id>\d+)/comments',
-			array(
-				'args' => array(
-					'event_date_id' => $event_date_arg,
-					'asset_id'      => $asset_arg,
-				),
-				array(
 					'methods'             => WP_REST_Server::CREATABLE,
-					'callback'            => array( $this, 'create_comment' ),
-					'permission_callback' => array( $this, 'member_permissions_check' ),
+					'callback'            => array( $this, 'create_review_request' ),
+					'permission_callback' => array( $this, 'organizer_permissions_check' ),
 					'args'                => array(
-						'body'           => array(
-							'description' => __( 'The written feedback.', 'fair-events-experimental' ),
-							'type'        => 'string',
+						'asset_ids'  => array(
+							'description' => __( 'Production assets (the video and stills) of this date to review.', 'fair-events-experimental' ),
+							'type'        => 'array',
+							'items'       => array( 'type' => 'integer' ),
 							'required'    => true,
 						),
-						'submission_key' => array(
-							'description' => __( 'UUID of this submission. Retrying with the same one returns the comment it stored.', 'fair-events-experimental' ),
-							'type'        => 'string',
+						'member_ids' => array(
+							'description' => __( 'Team members of this event who each get a personal link.', 'fair-events-experimental' ),
+							'type'        => 'array',
+							'items'       => array( 'type' => 'integer' ),
 							'required'    => true,
 						),
 					),
 				),
 			)
 		);
+
+		foreach ( array( 'revoke', 'replace' ) as $action ) {
+			register_rest_route(
+				$this->namespace,
+				$requests . '/invitations/(?P<invitation_id>\d+)/' . $action,
+				array(
+					'args' => array(
+						'event_date_id' => $event_date_arg,
+						'invitation_id' => array(
+							'description' => __( 'Personal link (invitation) ID.', 'fair-events-experimental' ),
+							'type'        => 'integer',
+						),
+					),
+					array(
+						'methods'             => WP_REST_Server::CREATABLE,
+						'callback'            => array( $this, 'revoke' === $action ? 'revoke_invitation' : 'replace_invitation' ),
+						'permission_callback' => array( $this, 'organizer_permissions_check' ),
+					),
+				)
+			);
+		}
+
+		$scopes = array(
+			'/production-review/invitation' => array(
+				'permission' => 'invitation_permissions_check',
+				'args'       => array(),
+			),
+			'/event-dates/(?P<event_date_id>\d+)/production-review' => array(
+				'permission' => 'member_permissions_check',
+				'args'       => array( 'event_date_id' => $event_date_arg ),
+			),
+		);
+
+		foreach ( $scopes as $base => $scope ) {
+			$permission = array( $this, $scope['permission'] );
+			register_rest_route(
+				$this->namespace,
+				$base,
+				array(
+					'args' => $scope['args'],
+					array(
+						'methods'             => WP_REST_Server::READABLE,
+						'callback'            => array( $this, 'get_review' ),
+						'permission_callback' => $permission,
+					),
+				)
+			);
+
+			register_rest_route(
+				$this->namespace,
+				$base . '/assets/(?P<asset_id>\d+)/comments',
+				array(
+					'args' => array_merge( $scope['args'], array( 'asset_id' => $asset_arg ) ),
+					array(
+						'methods'             => WP_REST_Server::CREATABLE,
+						'callback'            => array( $this, 'create_comment' ),
+						'permission_callback' => $permission,
+						'args'                => array(
+							'body'           => array(
+								'description' => __( 'The written feedback.', 'fair-events-experimental' ),
+								'type'        => 'string',
+								'required'    => true,
+							),
+							'submission_key' => array(
+								'description' => __( 'UUID of this submission. Retrying with the same one returns the comment it stored.', 'fair-events-experimental' ),
+								'type'        => 'string',
+								'required'    => true,
+							),
+						),
+					),
+				)
+			);
+		}
 	}
 
 	/**
@@ -290,10 +368,77 @@ class ProductionAssetsController extends WP_REST_Controller {
 		}
 
 		$this->context = array(
-			'event_date' => $context['event_date'],
-			'user_id'    => get_current_user_id(),
+			'event_date'    => $context['event_date'],
+			'user_id'       => get_current_user_id(),
+			'member_id'     => null,
+			'invitation_id' => null,
+			'asset_ids'     => null,
 		);
 		return true;
+	}
+
+	/**
+	 * Personal link: anyone holding an active production token of a current
+	 * team member. Deliberately open to anonymous visitors; the token is
+	 * the credential, checked here on every request.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return true|WP_Error
+	 */
+	public function invitation_permissions_check( $request ) {
+		$context = $this->invitations->invitation_context( (string) $request->get_header( MarketingReviews::TOKEN_HEADER ) );
+		if ( is_wp_error( $context ) ) {
+			return $context;
+		}
+
+		$context['user_id'] = 0;
+		$this->context      = $context;
+		return true;
+	}
+
+	/**
+	 * Send a request: one personal link per teammate.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function create_review_request( $request ) {
+		$event_date = $this->event_date( $request );
+		if ( is_wp_error( $event_date ) ) {
+			return $event_date;
+		}
+		$result = $this->invitations->create_review( $event_date, $request['asset_ids'], $request['member_ids'] );
+		return is_wp_error( $result ) ? $result : self::uncached( $result, 201 );
+	}
+
+	/**
+	 * Revoke a link.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function revoke_invitation( $request ) {
+		$event_date = $this->event_date( $request );
+		if ( is_wp_error( $event_date ) ) {
+			return $event_date;
+		}
+		$result = $this->invitations->revoke( $event_date, (int) $request['invitation_id'] );
+		return is_wp_error( $result ) ? $result : self::uncached( $result );
+	}
+
+	/**
+	 * Replace a link.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function replace_invitation( $request ) {
+		$event_date = $this->event_date( $request );
+		if ( is_wp_error( $event_date ) ) {
+			return $event_date;
+		}
+		$result = $this->invitations->replace( $event_date, (int) $request['invitation_id'] );
+		return is_wp_error( $result ) ? $result : self::uncached( $result, 201 );
 	}
 
 	/**
@@ -393,7 +538,7 @@ class ProductionAssetsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * The signed-in reviewer's view.
+	 * The reviewer's view: signed in, or the assets of a personal link.
 	 *
 	 * @return WP_REST_Response
 	 */
@@ -408,13 +553,7 @@ class ProductionAssetsController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function create_comment( $request ) {
-		$result = $this->service->add_comment(
-			$this->context['event_date'],
-			$this->context['user_id'],
-			(int) $request['asset_id'],
-			$request['body'],
-			$request['submission_key']
-		);
+		$result = $this->service->add_comment( $this->context, (int) $request['asset_id'], $request['body'], $request['submission_key'] );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}

@@ -10,8 +10,10 @@ namespace FairEventsExperimental\Services;
 use FairEvents\Models\EventDates;
 use FairEventsExperimental\Core\Plugin;
 use FairEventsExperimental\Frontend\MarketingReviewPage;
+use FairEventsExperimental\Frontend\ProductionReviewPage;
 use FairEventsExperimental\Models\MarketingAssetRepository;
 use FairEventsExperimental\Models\MarketingReviewRepository;
+use FairEventsExperimental\Models\ProductionAssetRepository;
 use FairEventsExperimental\Models\TeamMemberRepository;
 use FairEventsShared\Helpers\DisplayText;
 use WP_Error;
@@ -45,6 +47,13 @@ defined( 'WPINC' ) || die;
  * and asset version. An asset version that was sent for review or
  * received feedback keeps its image and SVG source ({@see self::asset_files_locked()}),
  * so feedback always describes the files the reviewer saw.
+ *
+ * The invitation workflow is shared with the production review (#2633): a
+ * service built for the `production` workflow issues, replaces, revokes and
+ * resolves links to the date's production assets with the same hashed
+ * tokens and team checks. A link only works in the workflow it was issued
+ * for, and its request lists that workflow's assets. Feedback on
+ * production assets is stored by {@see ProductionAssets}.
  */
 class MarketingReviews {
 
@@ -83,14 +92,43 @@ class MarketingReviews {
 	private $team;
 
 	/**
+	 * Workflow whose requests this service handles.
+	 *
+	 * @var string
+	 */
+	private $workflow;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param MarketingReviewRepository|null $repository Storage.
 	 * @param TeamMemberRepository|null      $team       Team storage.
+	 * @param string                         $workflow   `marketing` or `production`.
 	 */
-	public function __construct( $repository = null, $team = null ) {
+	public function __construct( $repository = null, $team = null, $workflow = MarketingReviewRepository::WORKFLOW_MARKETING ) {
 		$this->repository = $repository ? $repository : new MarketingReviewRepository();
 		$this->team       = $team ? $team : new TeamMemberRepository();
+		$this->workflow   = MarketingReviewRepository::WORKFLOW_PRODUCTION === $workflow
+			? MarketingReviewRepository::WORKFLOW_PRODUCTION
+			: MarketingReviewRepository::WORKFLOW_MARKETING;
+	}
+
+	/**
+	 * The service for production requests.
+	 *
+	 * @return self
+	 */
+	public static function for_production() {
+		return new self( null, null, MarketingReviewRepository::WORKFLOW_PRODUCTION );
+	}
+
+	/**
+	 * Whether this service handles production requests.
+	 *
+	 * @return bool
+	 */
+	private function is_production() {
+		return MarketingReviewRepository::WORKFLOW_PRODUCTION === $this->workflow;
 	}
 
 	/**
@@ -204,9 +242,15 @@ class MarketingReviews {
 	 * @return array
 	 */
 	public function organizer_view( EventDates $event_date ) {
-		$reviews   = $this->repository->reviews_for_event_date( (int) $event_date->id );
+		$reviews   = $this->repository->reviews_for_event_date( (int) $event_date->id, $this->workflow );
 		$asset_ids = $this->date_asset_ids( $event_date );
-		$feedback  = $this->repository->feedback_for_assets( $asset_ids );
+		// Marketing feedback tables are keyed by marketing asset ID.
+		$feedback = $this->is_production()
+			? array(
+				'comments'  => array(),
+				'reactions' => array(),
+			)
+			: $this->repository->feedback_for_assets( $asset_ids );
 
 		$member_ids = array();
 		foreach ( $reviews as $review ) {
@@ -217,33 +261,8 @@ class MarketingReviews {
 		foreach ( array_merge( $feedback['comments'], $feedback['reactions'] ) as $row ) {
 			$member_ids[] = $row['member_id'];
 		}
-		$names = $this->team->names_for( array_values( array_unique( $member_ids ) ) );
-		$team  = array();
-		foreach ( MarketingAssets::team( $event_date ) as $member ) {
-			$team[ (int) $member['id'] ] = true;
-		}
-
-		$out_reviews = array();
-		foreach ( $reviews as $review ) {
-			$invitations = array();
-			foreach ( $review['invitations'] as $invitation ) {
-				$invitations[] = array(
-					'id'         => $invitation['id'],
-					'member_id'  => $invitation['member_id'],
-					'member'     => self::member_label( $names, $invitation['member_id'] ),
-					'on_team'    => isset( $team[ $invitation['member_id'] ] ),
-					'active'     => null === $invitation['revoked_at'],
-					'created_at' => self::utc( $invitation['created_at'] ),
-					'revoked_at' => $invitation['revoked_at'] ? self::utc( $invitation['revoked_at'] ) : null,
-				);
-			}
-			$out_reviews[] = array(
-				'id'          => $review['id'],
-				'created_at'  => self::utc( $review['created_at'] ),
-				'asset_ids'   => $review['asset_ids'],
-				'invitations' => $invitations,
-			);
-		}
+		$names       = $this->team->names_for( array_values( array_unique( $member_ids ) ) );
+		$out_reviews = $this->shape_reviews( $event_date, $reviews, $names );
 
 		$by_asset = array();
 		foreach ( $feedback['comments'] as $comment ) {
@@ -283,6 +302,71 @@ class MarketingReviews {
 	}
 
 	/**
+	 * The date's requests of this workflow with each recipient's link
+	 * state, and the team review page. The production review shows its
+	 * comments with the assets, so this is all its organizer view needs.
+	 *
+	 * @param EventDates $event_date Event date.
+	 * @return array `{ reviews, team_review_url }`.
+	 */
+	public function requests_view( EventDates $event_date ) {
+		$reviews    = $this->repository->reviews_for_event_date( (int) $event_date->id, $this->workflow );
+		$member_ids = array();
+		foreach ( $reviews as $review ) {
+			foreach ( $review['invitations'] as $invitation ) {
+				$member_ids[] = $invitation['member_id'];
+			}
+		}
+		$names = $this->team->names_for( array_values( array_unique( $member_ids ) ) );
+
+		return array(
+			'reviews'         => $this->shape_reviews( $event_date, $reviews, $names ),
+			'team_review_url' => $this->is_production()
+				? ProductionReviewPage::url( (int) $event_date->id )
+				: MarketingReviewPage::url( (int) $event_date->id ),
+		);
+	}
+
+	/**
+	 * Shape stored requests for the organizer.
+	 *
+	 * @param EventDates $event_date Event date.
+	 * @param array[]    $reviews    Stored requests.
+	 * @param array      $names      `names_for()` result.
+	 * @return array[]
+	 */
+	private function shape_reviews( EventDates $event_date, array $reviews, array $names ) {
+		$team = array();
+		foreach ( MarketingAssets::team( $event_date ) as $member ) {
+			$team[ (int) $member['id'] ] = true;
+		}
+
+		$out_reviews = array();
+		foreach ( $reviews as $review ) {
+			$invitations = array();
+			foreach ( $review['invitations'] as $invitation ) {
+				$invitations[] = array(
+					'id'         => $invitation['id'],
+					'member_id'  => $invitation['member_id'],
+					'member'     => self::member_label( $names, $invitation['member_id'] ),
+					'on_team'    => isset( $team[ $invitation['member_id'] ] ),
+					'active'     => null === $invitation['revoked_at'],
+					'created_at' => self::utc( $invitation['created_at'] ),
+					'revoked_at' => $invitation['revoked_at'] ? self::utc( $invitation['revoked_at'] ) : null,
+				);
+			}
+			$out_reviews[] = array(
+				'id'          => $review['id'],
+				'created_at'  => self::utc( $review['created_at'] ),
+				'asset_ids'   => $review['asset_ids'],
+				'invitations' => $invitations,
+			);
+		}
+
+		return $out_reviews;
+	}
+
+	/**
 	 * Create a request with one invitation per recipient, atomically.
 	 *
 	 * @param EventDates $event_date Event date.
@@ -299,7 +383,9 @@ class MarketingReviews {
 		$member_ids = self::id_list( $member_ids );
 		$errors     = array();
 		if ( ! $asset_ids ) {
-			$errors['asset_ids'] = __( 'Select at least one asset version.', 'fair-events-experimental' );
+			$errors['asset_ids'] = $this->is_production()
+				? __( 'Select the video or at least one still.', 'fair-events-experimental' )
+				: __( 'Select at least one asset version.', 'fair-events-experimental' );
 		} elseif ( count( $asset_ids ) > self::MAX_ASSETS ) {
 			$errors['asset_ids'] = sprintf(
 				/* translators: %d: maximum number of asset versions */
@@ -333,7 +419,7 @@ class MarketingReviews {
 		}
 		$wpdb->query( 'COMMIT' );
 
-		$view = $this->organizer_view( $event_date );
+		$view = $this->requests_view( $event_date );
 		foreach ( $view['reviews'] as $review ) {
 			if ( $review['id'] === $result['review_id'] ) {
 				return array(
@@ -363,14 +449,16 @@ class MarketingReviews {
 				$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
 					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
 					"SELECT id FROM %i WHERE event_date_id = %d AND id IN ( $placeholders ) FOR UPDATE",
-					array_merge( array( MarketingAssetRepository::assets_table(), (int) $event_date->id ), $asset_ids )
+					array_merge( array( MarketingReviewRepository::asset_table( $this->workflow ), (int) $event_date->id ), $asset_ids )
 				)
 			)
 		);
 		$errors  = array();
 		$missing = array_values( array_diff( $asset_ids, $found ) );
 		if ( $missing ) {
-			$errors['asset_ids'] = __( 'Some selected assets are not on this date anymore. Reload the page to see the current list.', 'fair-events-experimental' );
+			$errors['asset_ids'] = $this->is_production()
+				? __( 'Some selected production assets were removed. Reload the page to see the current list.', 'fair-events-experimental' )
+				: __( 'Some selected assets are not on this date anymore. Reload the page to see the current list.', 'fair-events-experimental' );
 		}
 
 		$owner       = TeamMembership::owner_id( $event_date );
@@ -387,7 +475,7 @@ class MarketingReviews {
 			return self::invalid( $errors );
 		}
 
-		$review_id = $this->repository->insert_review( (int) $event_date->id, get_current_user_id() );
+		$review_id = $this->repository->insert_review( (int) $event_date->id, get_current_user_id(), $this->workflow );
 		if ( ! $review_id ) {
 			return self::save_failed();
 		}
@@ -422,7 +510,7 @@ class MarketingReviews {
 	 */
 	public function revoke( EventDates $event_date, $invitation_id ) {
 		$invitation = $this->repository->find_invitation( (int) $invitation_id );
-		if ( ! $invitation || $invitation['event_date_id'] !== (int) $event_date->id ) {
+		if ( ! $invitation || $invitation['event_date_id'] !== (int) $event_date->id || $invitation['workflow'] !== $this->workflow ) {
 			return self::invitation_not_found();
 		}
 		if ( ! $this->repository->revoke_invitation( $invitation['id'] ) ) {
@@ -447,7 +535,7 @@ class MarketingReviews {
 
 		$wpdb->query( 'START TRANSACTION' );
 		$invitation = $this->repository->find_invitation( (int) $invitation_id, true );
-		if ( ! $invitation || $invitation['event_date_id'] !== (int) $event_date->id ) {
+		if ( ! $invitation || $invitation['event_date_id'] !== (int) $event_date->id || $invitation['workflow'] !== $this->workflow ) {
 			$wpdb->query( 'ROLLBACK' );
 			return self::invitation_not_found();
 		}
@@ -496,7 +584,7 @@ class MarketingReviews {
 		return array(
 			'invitation_id' => $id,
 			'member_id'     => (int) $member_id,
-			'url'           => MarketingReviewPage::invitation_url( $token ),
+			'url'           => $this->is_production() ? ProductionReviewPage::invitation_url( $token ) : MarketingReviewPage::invitation_url( $token ),
 		);
 	}
 
@@ -517,6 +605,10 @@ class MarketingReviews {
 		}
 
 		$invitation = preg_match( '/^[A-Za-z0-9_-]{20,128}$/', $token ) ? $this->repository->find_invitation_by_hash( self::hash( $token ) ) : null;
+		// A link of the other workflow is as unknown here as a mistyped one.
+		if ( $invitation && $invitation['workflow'] !== $this->workflow ) {
+			$invitation = null;
+		}
 		if ( ! $invitation ) {
 			return new WP_Error(
 				'marketing_review_token_invalid',
@@ -537,7 +629,7 @@ class MarketingReviews {
 			'event_date'    => $event_date,
 			'member_id'     => $invitation['member_id'],
 			'invitation_id' => $invitation['id'],
-			'asset_ids'     => $this->repository->review_asset_ids( $invitation['review_id'], (int) $event_date->id ),
+			'asset_ids'     => $this->repository->review_asset_ids( $invitation['review_id'], (int) $event_date->id, $this->workflow ),
 		);
 	}
 
@@ -756,7 +848,8 @@ class MarketingReviews {
 	private function date_asset_ids( EventDates $event_date ) {
 		global $wpdb;
 
-		if ( ! MarketingAssetRepository::is_installed() ) {
+		$installed = $this->is_production() ? ProductionAssetRepository::is_installed() : MarketingAssetRepository::is_installed();
+		if ( ! $installed ) {
 			return array();
 		}
 
@@ -765,7 +858,7 @@ class MarketingReviews {
 			(array) $wpdb->get_col(
 				$wpdb->prepare(
 					'SELECT id FROM %i WHERE event_date_id = %d ORDER BY id ASC',
-					MarketingAssetRepository::assets_table(),
+					MarketingReviewRepository::asset_table( $this->workflow ),
 					(int) $event_date->id
 				)
 			)

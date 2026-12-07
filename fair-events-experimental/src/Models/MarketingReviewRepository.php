@@ -38,7 +38,7 @@ class MarketingReviewRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '1';
+	public const DB_VERSION = '2';
 
 	/**
 	 * Option holding the installed schema version.
@@ -53,6 +53,14 @@ class MarketingReviewRepository {
 	public const INVITATIONS_TABLE = 'fair_events_marketing_review_invitations';
 	public const COMMENTS_TABLE    = 'fair_events_marketing_feedback_comments';
 	public const REACTIONS_TABLE   = 'fair_events_marketing_feedback_reactions';
+
+	/**
+	 * Workflows a request belongs to: the marketing design review (#2631) or
+	 * the production review (#2633). Production requests list production
+	 * asset IDs; the rest of the storage is shared.
+	 */
+	public const WORKFLOW_MARKETING  = 'marketing';
+	public const WORKFLOW_PRODUCTION = 'production';
 
 	/**
 	 * Accepted reactions.
@@ -109,10 +117,11 @@ class MarketingReviewRepository {
 			"CREATE TABLE {$reviews} (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				event_date_id bigint(20) unsigned NOT NULL,
+				workflow varchar(16) NOT NULL DEFAULT 'marketing',
 				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
 				PRIMARY KEY  (id),
-				KEY event_date_id (event_date_id)
+				KEY event_date_workflow (event_date_id,workflow)
 			) {$charset};"
 		);
 
@@ -173,21 +182,23 @@ class MarketingReviewRepository {
 	/**
 	 * Insert a review request.
 	 *
-	 * @param int $event_date_id Event date ID.
-	 * @param int $user_id       Organizer who created it.
+	 * @param int    $event_date_id Event date ID.
+	 * @param int    $user_id       Organizer who created it.
+	 * @param string $workflow      Workflow the request belongs to.
 	 * @return int New review ID, 0 on failure.
 	 */
-	public function insert_review( $event_date_id, $user_id ) {
+	public function insert_review( $event_date_id, $user_id, $workflow = self::WORKFLOW_MARKETING ) {
 		global $wpdb;
 
 		$ok = $wpdb->insert(
 			self::table( self::REVIEWS_TABLE ),
 			array(
 				'event_date_id' => (int) $event_date_id,
+				'workflow'      => self::clean_workflow( $workflow ),
 				'created_by'    => (int) $user_id,
 				'created_at'    => current_time( 'mysql', true ),
 			),
-			array( '%d', '%d', '%s' )
+			array( '%d', '%s', '%d', '%s' )
 		);
 
 		return $ok ? (int) $wpdb->insert_id : 0;
@@ -251,7 +262,7 @@ class MarketingReviewRepository {
 		if ( $for_update ) {
 			$row = $wpdb->get_row(
 				$wpdb->prepare(
-					'SELECT i.*, r.event_date_id FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.id = %d FOR UPDATE',
+					'SELECT i.*, r.event_date_id, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.id = %d FOR UPDATE',
 					self::table( self::INVITATIONS_TABLE ),
 					self::table( self::REVIEWS_TABLE ),
 					(int) $id
@@ -261,7 +272,7 @@ class MarketingReviewRepository {
 		} else {
 			$row = $wpdb->get_row(
 				$wpdb->prepare(
-					'SELECT i.*, r.event_date_id FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.id = %d',
+					'SELECT i.*, r.event_date_id, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.id = %d',
 					self::table( self::INVITATIONS_TABLE ),
 					self::table( self::REVIEWS_TABLE ),
 					(int) $id
@@ -284,7 +295,7 @@ class MarketingReviewRepository {
 
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
-				'SELECT i.*, r.event_date_id FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.token_hash = %s',
+				'SELECT i.*, r.event_date_id, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.token_hash = %s',
 				self::table( self::INVITATIONS_TABLE ),
 				self::table( self::REVIEWS_TABLE ),
 				(string) $token_hash
@@ -352,17 +363,20 @@ class MarketingReviewRepository {
 	 * An event date's review requests, newest first, with their asset IDs
 	 * and invitations.
 	 *
-	 * @param int $event_date_id Event date ID.
+	 * @param int    $event_date_id Event date ID.
+	 * @param string $workflow      Workflow of the requests.
 	 * @return array[] `{ id, created_at, created_by, asset_ids, invitations }`.
 	 */
-	public function reviews_for_event_date( $event_date_id ) {
+	public function reviews_for_event_date( $event_date_id, $workflow = self::WORKFLOW_MARKETING ) {
 		global $wpdb;
 
-		$reviews = (array) $wpdb->get_results(
+		$workflow = self::clean_workflow( $workflow );
+		$reviews  = (array) $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT * FROM %i WHERE event_date_id = %d ORDER BY id DESC',
+				'SELECT * FROM %i WHERE event_date_id = %d AND workflow = %s ORDER BY id DESC',
 				self::table( self::REVIEWS_TABLE ),
-				(int) $event_date_id
+				(int) $event_date_id,
+				$workflow
 			),
 			ARRAY_A
 		);
@@ -378,7 +392,7 @@ class MarketingReviewRepository {
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
 				"SELECT ra.review_id, ra.asset_id FROM %i AS ra INNER JOIN %i AS a ON a.id = ra.asset_id AND a.event_date_id = %d WHERE ra.review_id IN ( $placeholders ) ORDER BY ra.asset_id ASC",
 				array_merge(
-					array( self::table( self::ASSETS_TABLE ), MarketingAssetRepository::assets_table(), (int) $event_date_id ),
+					array( self::table( self::ASSETS_TABLE ), self::asset_table( $workflow ), (int) $event_date_id ),
 					$ids
 				)
 			),
@@ -388,8 +402,8 @@ class MarketingReviewRepository {
 		$invitations = (array) $wpdb->get_results(
 			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
-				"SELECT i.*, %d AS event_date_id FROM %i AS i WHERE i.review_id IN ( $placeholders ) ORDER BY i.id ASC",
-				array_merge( array( (int) $event_date_id, self::table( self::INVITATIONS_TABLE ) ), $ids )
+				"SELECT i.*, %d AS event_date_id, %s AS workflow FROM %i AS i WHERE i.review_id IN ( $placeholders ) ORDER BY i.id ASC",
+				array_merge( array( (int) $event_date_id, $workflow, self::table( self::INVITATIONS_TABLE ) ), $ids )
 			),
 			ARRAY_A
 		);
@@ -417,11 +431,12 @@ class MarketingReviewRepository {
 	/**
 	 * Asset IDs of a review request that still exist on its event date.
 	 *
-	 * @param int $review_id     Review ID.
-	 * @param int $event_date_id Event date ID.
+	 * @param int    $review_id     Review ID.
+	 * @param int    $event_date_id Event date ID.
+	 * @param string $workflow      Workflow of the request.
 	 * @return int[]
 	 */
-	public function review_asset_ids( $review_id, $event_date_id ) {
+	public function review_asset_ids( $review_id, $event_date_id, $workflow = self::WORKFLOW_MARKETING ) {
 		global $wpdb;
 
 		return array_map(
@@ -430,7 +445,7 @@ class MarketingReviewRepository {
 				$wpdb->prepare(
 					'SELECT ra.asset_id FROM %i AS ra INNER JOIN %i AS a ON a.id = ra.asset_id WHERE ra.review_id = %d AND a.event_date_id = %d ORDER BY ra.asset_id ASC',
 					self::table( self::ASSETS_TABLE ),
-					MarketingAssetRepository::assets_table(),
+					self::asset_table( $workflow ),
 					(int) $review_id,
 					(int) $event_date_id
 				)
@@ -439,7 +454,8 @@ class MarketingReviewRepository {
 	}
 
 	/**
-	 * Which of the given assets were sent for review or received feedback.
+	 * Which of the given marketing assets were sent for review or received
+	 * feedback.
 	 *
 	 * @param int[] $asset_ids Asset IDs.
 	 * @return int[] The ones that did.
@@ -456,9 +472,9 @@ class MarketingReviewRepository {
 		$ids          = $wpdb->get_col(
 			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
-				"SELECT asset_id FROM %i WHERE asset_id IN ( $placeholders ) UNION SELECT asset_id FROM %i WHERE asset_id IN ( $placeholders ) UNION SELECT asset_id FROM %i WHERE asset_id IN ( $placeholders )",
+				"SELECT ra.asset_id FROM %i AS ra INNER JOIN %i AS r ON r.id = ra.review_id AND r.workflow = %s WHERE ra.asset_id IN ( $placeholders ) UNION SELECT asset_id FROM %i WHERE asset_id IN ( $placeholders ) UNION SELECT asset_id FROM %i WHERE asset_id IN ( $placeholders )",
 				array_merge(
-					array( self::table( self::ASSETS_TABLE ) ),
+					array( self::table( self::ASSETS_TABLE ), self::table( self::REVIEWS_TABLE ), self::WORKFLOW_MARKETING ),
 					$asset_ids,
 					array( self::table( self::COMMENTS_TABLE ) ),
 					$asset_ids,
@@ -632,14 +648,28 @@ class MarketingReviewRepository {
 	}
 
 	/**
-	 * Delete review entries and feedback of assets that no longer exist.
+	 * Delete marketing review entries and feedback of assets that no longer
+	 * exist. Production requests list production assets and are untouched.
 	 *
 	 * @return bool
 	 */
 	public function delete_orphaned_feedback() {
 		global $wpdb;
 
-		foreach ( array( self::ASSETS_TABLE, self::COMMENTS_TABLE, self::REACTIONS_TABLE ) as $suffix ) {
+		$ok = $wpdb->query(
+			$wpdb->prepare(
+				'DELETE x FROM %i AS x INNER JOIN %i AS r ON r.id = x.review_id AND r.workflow = %s LEFT JOIN %i AS a ON a.id = x.asset_id WHERE a.id IS NULL',
+				self::table( self::ASSETS_TABLE ),
+				self::table( self::REVIEWS_TABLE ),
+				self::WORKFLOW_MARKETING,
+				MarketingAssetRepository::assets_table()
+			)
+		);
+		if ( false === $ok ) {
+			return false;
+		}
+
+		foreach ( array( self::COMMENTS_TABLE, self::REACTIONS_TABLE ) as $suffix ) {
 			$ok = $wpdb->query(
 				$wpdb->prepare(
 					'DELETE x FROM %i AS x LEFT JOIN %i AS a ON a.id = x.asset_id WHERE a.id IS NULL',
@@ -656,6 +686,49 @@ class MarketingReviewRepository {
 	}
 
 	/**
+	 * Remove a deleted production asset from the production requests that
+	 * listed it.
+	 *
+	 * @param int $asset_id Production asset ID.
+	 * @return bool
+	 */
+	public function delete_production_asset( $asset_id ) {
+		global $wpdb;
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'DELETE x FROM %i AS x INNER JOIN %i AS r ON r.id = x.review_id AND r.workflow = %s WHERE x.asset_id = %d',
+				self::table( self::ASSETS_TABLE ),
+				self::table( self::REVIEWS_TABLE ),
+				self::WORKFLOW_PRODUCTION,
+				(int) $asset_id
+			)
+		);
+	}
+
+	/**
+	 * Table of the assets a workflow's requests list.
+	 *
+	 * @param string $workflow Workflow.
+	 * @return string
+	 */
+	public static function asset_table( $workflow ) {
+		return self::WORKFLOW_PRODUCTION === $workflow
+			? ProductionAssetRepository::table( ProductionAssetRepository::ASSETS_TABLE )
+			: MarketingAssetRepository::assets_table();
+	}
+
+	/**
+	 * A known workflow, marketing otherwise.
+	 *
+	 * @param string $workflow Workflow.
+	 * @return string
+	 */
+	private static function clean_workflow( $workflow ) {
+		return self::WORKFLOW_PRODUCTION === $workflow ? self::WORKFLOW_PRODUCTION : self::WORKFLOW_MARKETING;
+	}
+
+	/**
 	 * Normalize an invitation row.
 	 *
 	 * @param array $row Row joined with `event_date_id`.
@@ -666,6 +739,7 @@ class MarketingReviewRepository {
 			'id'            => (int) $row['id'],
 			'review_id'     => (int) $row['review_id'],
 			'event_date_id' => (int) $row['event_date_id'],
+			'workflow'      => self::clean_workflow( $row['workflow'] ?? '' ),
 			'member_id'     => (int) $row['member_id'],
 			'created_at'    => (string) $row['created_at'],
 			'revoked_at'    => empty( $row['revoked_at'] ) ? null : (string) $row['revoked_at'],

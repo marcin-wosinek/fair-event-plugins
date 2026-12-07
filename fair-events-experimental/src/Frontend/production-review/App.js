@@ -20,6 +20,7 @@ import {
 	initialState,
 	newSubmissionKey,
 	reducer,
+	requestHeaders,
 } from './model.js';
 
 const errorMessage = ( err, fallback ) => err?.message || fallback;
@@ -29,12 +30,25 @@ const unavailableNotice = __(
 	'fair-events-experimental'
 );
 
-export default function App( { eventDateId } ) {
+export default function App( { access } ) {
 	const [ state, dispatch ] = useReducer( reducer, undefined, initialState );
 	const inFlight = useRef( {} );
 
 	useEffect( () => {
-		apiFetch( { path: basePath( eventDateId ) } )
+		if ( 'link' === access.type && ! access.token ) {
+			dispatch( {
+				type: 'load-failed',
+				message: __(
+					'This review link is incomplete. Open the full link you were sent.',
+					'fair-events-experimental'
+				),
+			} );
+			return;
+		}
+		apiFetch( {
+			path: basePath( access ),
+			headers: requestHeaders( access ),
+		} )
 			.then( ( review ) => dispatch( { type: 'loaded', review } ) )
 			.catch( ( err ) =>
 				dispatch( {
@@ -48,7 +62,7 @@ export default function App( { eventDateId } ) {
 					),
 				} )
 			);
-	}, [ eventDateId ] );
+	}, [ access ] );
 
 	const sendComment = async ( assetId ) => {
 		const feedback = state.feedback[ assetId ];
@@ -61,8 +75,9 @@ export default function App( { eventDateId } ) {
 		dispatch( { type: 'comment-start', assetId, key } );
 		try {
 			const comment = await apiFetch( {
-				path: `${ basePath( eventDateId ) }/assets/${ assetId }/comments`,
+				path: `${ basePath( access ) }/assets/${ assetId }/comments`,
 				method: 'POST',
+				headers: requestHeaders( access ),
 				data: { body: feedback.draft, submission_key: key },
 			} );
 			dispatch( { type: 'comment-saved', assetId, comment } );
@@ -115,10 +130,15 @@ export default function App( { eventDateId } ) {
 				<p>
 					{ sprintf(
 						/* translators: %s: reviewer name */
-						__(
-							'Signed in as %s. Play or download the files and write what you think about each one. The organizers see your feedback.',
-							'fair-events-experimental'
-						),
+						'link' === access.type
+							? __(
+									'Reviewing as %s. Play or download the files and write what you think about each one. The organizers see your feedback.',
+									'fair-events-experimental'
+								)
+							: __(
+									'Signed in as %s. Play or download the files and write what you think about each one. The organizers see your feedback.',
+									'fair-events-experimental'
+								),
 						state.reviewer
 					) }
 				</p>
