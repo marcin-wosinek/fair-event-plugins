@@ -25,6 +25,56 @@ async function openApi( page ) {
 		} );
 }
 
+// Clicks Save Event and checks the PUT this click sent for the event date,
+// so a failed save names its selection, status, saved IDs and notice. The
+// trace is attached to the test report even when the test passes.
+async function saveEvent( page, dateId, selectedIds, step ) {
+	const root = page.locator( '#fair-events-manage-event-root' );
+	const responsePromise = page.waitForResponse(
+		( response ) =>
+			// apiFetch's http-v1 middleware sends PUT as an overridden POST.
+			response.request().method() !== 'GET' &&
+			new RegExp(
+				`fair-events(/|%2F)v1(/|%2F)event-dates(/|%2F)${ dateId }(\\?|$|&)`
+			).test( response.url() )
+	);
+	// An open suggestion list in the categories field takes layout space and
+	// closes when the field loses focus, which pulls the Save button up
+	// between the press and the release of the click. The release then lands
+	// on another element and no save is sent (#2667). Closing the list first
+	// leaves the button where Playwright found it.
+	await page.evaluate( () => document.activeElement?.blur() );
+	await page.getByRole( 'button', { name: 'Save Event' } ).click();
+	const response = await responsePromise;
+	const body = await response.json().catch( () => null );
+	const savedIds = ( body?.categories || [] ).map( ( cat ) => cat.id );
+	const notice = await root
+		.locator( '.components-notice__content' )
+		.allTextContents();
+	await test.info().attach( `save-${ step }`, {
+		contentType: 'application/json',
+		body: JSON.stringify(
+			{
+				step,
+				selectedIds,
+				status: response.status(),
+				savedIds,
+				notices: notice,
+			},
+			null,
+			2
+		),
+	} );
+	expect( response.status(), `${ step }: save status` ).toBe( 200 );
+	expect( [ ...savedIds ].sort(), `${ step }: saved IDs` ).toEqual(
+		[ ...selectedIds ].sort()
+	);
+	await expect(
+		root.getByText( 'Event updated successfully.' )
+		// Saving reassigns terms, which can be slow on a busy site.
+	).toBeVisible( { timeout: 15_000 } );
+}
+
 test( 'editor retains categories from both languages after save and reopen', async ( {
 	page,
 } ) => {
@@ -93,13 +143,12 @@ test( 'editor retains categories from both languages after save and reopen', asy
 			await field.fill( label );
 			await field.press( 'Enter' );
 		}
-		await page.getByRole( 'button', { name: 'Save Event' } ).click();
-		await expect(
-			page
-				.locator( '#fair-events-manage-event-root' )
-				.getByText( 'Event updated successfully.' )
-			// Saving reassigns terms, which can be slow on a busy site.
-		).toBeVisible( { timeout: 15_000 } );
+		await saveEvent(
+			page,
+			date.id,
+			cats.map( ( cat ) => cat.id ),
+			'first save'
+		);
 		const saved = await api( `/fair-events/v1/event-dates/${ date.id }` );
 		expect( saved.categories.map( ( cat ) => cat.id ).sort() ).toEqual(
 			cats.map( ( cat ) => cat.id ).sort()
@@ -151,13 +200,12 @@ test( 'editor retains categories from both languages after save and reopen', asy
 				return !! created;
 			} )
 			.toBe( true );
-		await page.getByRole( 'button', { name: 'Save Event' } ).click();
-		await expect(
-			page
-				.locator( '#fair-events-manage-event-root' )
-				.getByText( 'Event updated successfully.' )
-			// Saving reassigns terms, which can be slow on a busy site.
-		).toBeVisible( { timeout: 15_000 } );
+		await saveEvent(
+			page,
+			date.id,
+			[ ...cats.slice( 0, 3 ).map( ( cat ) => cat.id ), created.id ],
+			'second save'
+		);
 		const edited = await api( `/fair-events/v1/event-dates/${ date.id }` );
 		const expectedIds = [
 			...cats.slice( 0, 3 ).map( ( cat ) => cat.id ),

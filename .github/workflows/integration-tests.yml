@@ -323,6 +323,22 @@ jobs:
               id: environment
               run: node scripts/wp-env-images.mjs report --results=wp-env-prepare-artifacts
 
+            # Tests that failed a first attempt and passed on retry leave the
+            # run green; list them so new flakiness is noticed (#2667). Report
+            # only: it never fails the check.
+            - name: Download shard reports
+              if: ${{ !cancelled() && needs.e2e-suite.result != 'skipped' }}
+              continue-on-error: true
+              uses: actions/download-artifact@v8
+              with:
+                  pattern: playwright-report-shard-*
+                  path: e2e-report-artifacts
+
+            - name: Summarize retry recoveries
+              if: ${{ !cancelled() && needs.e2e-suite.result != 'skipped' }}
+              continue-on-error: true
+              run: node scripts/e2e-retry-summary.mjs --results=e2e-report-artifacts
+
             - name: Check preparation and shard results
               if: ${{ always() }}
               env:

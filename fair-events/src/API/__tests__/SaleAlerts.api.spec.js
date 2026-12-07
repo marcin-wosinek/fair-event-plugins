@@ -595,13 +595,15 @@ test.describe.serial( 'Telegram ticket sale alerts', () => {
 			).toBe( 'pending' );
 		}
 		expect( await telegram() ).toHaveLength( sent );
-		expect(
-			(
-				await api
-					.get( PATH, { headers: adminHeaders } )
-					.then( ( r ) => r.json() )
-			).organizers[ 0 ].pending
-		).toBe( 2 );
+		// The shared context sat idle through the fixture steps above, long
+		// enough for the server to close its keep-alive connection; a
+		// fresh context can't reuse a dead socket (#2667).
+		const fresh = await request.newContext( { baseURL: BASE_URL } );
+		const pendingPage = await fresh.get( PATH, { headers: adminHeaders } );
+		expect( ( await pendingPage.json() ).organizers[ 0 ].pending ).toBe(
+			2
+		);
+		await fresh.dispose();
 
 		expect(
 			( await alerts( 'fire', { organizer: 'default' } ) ).fired

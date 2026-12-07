@@ -320,14 +320,39 @@ export function restorePluginStatuses(snapshot, plugins) {
 }
 
 /**
- * Read options as JSON with WP-CLI; a missing option reads as `undefined`.
+ * Which options have a row in the options table. `get_option()` can't say:
+ * an option with a registered default reads as that default when its row is
+ * missing, so an option that never existed looks like one saved as empty.
+ *
+ * @param {string[]} names Option names.
+ * @return {Object<string, boolean>} Whether the row exists, by option name.
+ */
+function storedOptions(names) {
+	const json = Buffer.from(JSON.stringify(names)).toString('base64');
+	const out = wpCli(
+		`eval 'global $wpdb; $found = array(); foreach ( json_decode( base64_decode( "${json}" ), true ) as $name ) { $found[ $name ] = (bool) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE option_name = %s", $wpdb->options, $name ) ); } echo "E2E_OPTION_ROWS:" . wp_json_encode( $found );'`
+	);
+	const match = out.match(/E2E_OPTION_ROWS:(\{.*\})/);
+	if (!match) {
+		throw new Error(`Could not read option rows, got:\n${out}`);
+	}
+	return JSON.parse(match[1]);
+}
+
+/**
+ * Read options as JSON with WP-CLI; an option with no row reads as
+ * `undefined`, whatever default it registers.
  *
  * @param {string[]} names Option names.
  * @return {Object<string, unknown>} Value by option name.
  */
 export function optionSnapshot(names) {
+	const stored = storedOptions(names);
 	return Object.fromEntries(
 		names.map((name) => {
+			if (!stored[name]) {
+				return [name, undefined];
+			}
 			const out = wpCli(`option get ${name} --format=json`, {
 				allowFailure: true,
 			}).trim();
@@ -338,7 +363,7 @@ export function optionSnapshot(names) {
 
 /**
  * Put options back to their snapshot values (deleting those that did not
- * exist), then read them back and fail on a mismatch.
+ * exist), then read them back and fail on a mismatch in value or presence.
  *
  * @param {Object<string, unknown>} snapshot From `optionSnapshot()`.
  */
@@ -351,9 +376,12 @@ export function restoreOptions(snapshot) {
 			// drops an uninstalled WPLANG locale; fair_events_features keeps
 			// stored flags the snapshot lacks). A last filter returns the
 			// original value, as translation-delivery.php does for WPLANG.
+			// Delete first: update_option() writes nothing when the value
+			// equals the option's registered default, so an option that
+			// was saved as an empty list would stay without a row.
 			const json = Buffer.from(JSON.stringify(value)).toString('base64');
 			wpCli(
-				`eval 'add_filter( "sanitize_option_${name}", function ( $value, $option, $original ) { return $original; }, PHP_INT_MAX, 3 ); update_option( "${name}", json_decode( base64_decode( "${json}" ), true ) );'`
+				`eval 'add_filter( "sanitize_option_${name}", function ( $value, $option, $original ) { return $original; }, PHP_INT_MAX, 3 ); delete_option( "${name}" ); add_option( "${name}", json_decode( base64_decode( "${json}" ), true ) );'`
 			);
 		}
 	}

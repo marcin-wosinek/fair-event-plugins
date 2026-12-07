@@ -1236,7 +1236,11 @@ lifecycle on relevant pull requests, split into four Playwright shards:
   if the suite is empty or any test is missing from every shard or assigned to
   more than one (`scripts/check-e2e-shards.mjs`).
 - **`E2E`** is the single status: it fails unless the inventory check and all
-  four shards succeeded.
+  four shards succeeded. Its step summary also lists every test that failed a
+  first attempt and passed on retry, with the first error
+  (`scripts/e2e-retry-summary.mjs`, report only). Retries stay on; a green run
+  with entries there is hiding first-attempt failures (#2667). Reproduce one
+  with `--retries=0 --repeat-each=<n>` before choosing a fix.
 
 Every shard uploads `playwright-report-shard-N-of-4-attempt-A` (HTML report,
 traces and failure screenshots, plus `e2e-results/results.json` with stats),
