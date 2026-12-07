@@ -41,7 +41,7 @@ export async function wp( ...args ) {
  * @param {Object}   options Extra `execFile` options, e.g. `timeout`.
  * @return {Promise<string>} Standard output.
  */
-async function runWp( args, options = {} ) {
+export async function runWp( args, options = {} ) {
 	const { stdout } = await promisify( execFile )(
 		'npx',
 		[ 'wp-env', 'run', 'tests-cli', 'wp', ...args ],
@@ -99,7 +99,7 @@ const CLEANUP_SCRIPT =
  * @param {Array} list Tracked IDs.
  * @return {number[]} IDs.
  */
-const validIds = ( list = [] ) => [
+export const validIds = ( list = [] ) => [
 	...new Set(
 		list.map( Number ).filter( ( id ) => Number.isInteger( id ) && id > 0 )
 	),
