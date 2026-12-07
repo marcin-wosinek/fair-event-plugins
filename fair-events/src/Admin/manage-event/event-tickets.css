@@ -241,3 +241,43 @@
 		white-space: normal;
 	}
 }
+
+.fair-events-tickets__kind-badge {
+	display: inline-block;
+	margin-top: 4px;
+	padding: 1px 8px;
+	border-radius: 2px;
+	background: #f0f0f1;
+	color: #1d2327;
+	font-size: 12px;
+}
+
+.fair-events-tickets__alacarta {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.fair-events-tickets__alacarta legend {
+	padding: 0;
+	font-weight: 600;
+}
+
+.fair-events-tickets__alacarta-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 8px 16px;
+	padding: 8px 0;
+	border-top: 1px solid #dcdcde;
+}
+
+.fair-events-tickets__alacarta-prices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.fair-events-tickets__alacarta-prices .components-base-control {
+	min-width: 140px;
+}
