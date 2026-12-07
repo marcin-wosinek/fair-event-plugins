@@ -36,7 +36,7 @@ export default function App( { access } ) {
 	const inFlight = useRef( {} );
 
 	useEffect( () => {
-		loadReview(
+		void loadReview(
 			access,
 			basePath( access ),
 			dispatch,
