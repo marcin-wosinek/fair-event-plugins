@@ -166,54 +166,9 @@ class ProductionAssetsController extends WP_REST_Controller {
 			)
 		);
 
-		$requests = '/event-dates/(?P<event_date_id>\d+)/production-reviews';
-		register_rest_route(
-			$this->namespace,
-			$requests,
-			array(
-				'args' => array( 'event_date_id' => $event_date_arg ),
-				array(
-					'methods'             => WP_REST_Server::CREATABLE,
-					'callback'            => array( $this, 'create_review_request' ),
-					'permission_callback' => array( $this, 'organizer_permissions_check' ),
-					'args'                => array(
-						'asset_ids'  => array(
-							'description' => __( 'Production assets (the video and stills) of this date to review.', 'fair-events-experimental' ),
-							'type'        => 'array',
-							'items'       => array( 'type' => 'integer' ),
-							'required'    => true,
-						),
-						'member_ids' => array(
-							'description' => __( 'Team members of this event who each get a personal link.', 'fair-events-experimental' ),
-							'type'        => 'array',
-							'items'       => array( 'type' => 'integer' ),
-							'required'    => true,
-						),
-					),
-				),
-			)
-		);
-
-		foreach ( array( 'revoke', 'replace' ) as $action ) {
-			register_rest_route(
-				$this->namespace,
-				$requests . '/invitations/(?P<invitation_id>\d+)/' . $action,
-				array(
-					'args' => array(
-						'event_date_id' => $event_date_arg,
-						'invitation_id' => array(
-							'description' => __( 'Personal link (invitation) ID.', 'fair-events-experimental' ),
-							'type'        => 'integer',
-						),
-					),
-					array(
-						'methods'             => WP_REST_Server::CREATABLE,
-						'callback'            => array( $this, 'revoke' === $action ? 'revoke_invitation' : 'replace_invitation' ),
-						'permission_callback' => array( $this, 'organizer_permissions_check' ),
-					),
-				)
-			);
-		}
+		// Requests and personal links: the invitation workflow of the
+		// marketing review, on this workflow's assets.
+		( new MarketingReviewsController( $this->invitations ) )->register_organizer_routes( '/event-dates/(?P<event_date_id>\d+)/production-reviews', false );
 
 		$scopes = array(
 			'/production-review/invitation' => array(
@@ -394,51 +349,6 @@ class ProductionAssetsController extends WP_REST_Controller {
 		$context['user_id'] = 0;
 		$this->context      = $context;
 		return true;
-	}
-
-	/**
-	 * Send a request: one personal link per teammate.
-	 *
-	 * @param WP_REST_Request $request Request object.
-	 * @return WP_REST_Response|WP_Error
-	 */
-	public function create_review_request( $request ) {
-		$event_date = $this->event_date( $request );
-		if ( is_wp_error( $event_date ) ) {
-			return $event_date;
-		}
-		$result = $this->invitations->create_review( $event_date, $request['asset_ids'], $request['member_ids'] );
-		return is_wp_error( $result ) ? $result : self::uncached( $result, 201 );
-	}
-
-	/**
-	 * Revoke a link.
-	 *
-	 * @param WP_REST_Request $request Request object.
-	 * @return WP_REST_Response|WP_Error
-	 */
-	public function revoke_invitation( $request ) {
-		$event_date = $this->event_date( $request );
-		if ( is_wp_error( $event_date ) ) {
-			return $event_date;
-		}
-		$result = $this->invitations->revoke( $event_date, (int) $request['invitation_id'] );
-		return is_wp_error( $result ) ? $result : self::uncached( $result );
-	}
-
-	/**
-	 * Replace a link.
-	 *
-	 * @param WP_REST_Request $request Request object.
-	 * @return WP_REST_Response|WP_Error
-	 */
-	public function replace_invitation( $request ) {
-		$event_date = $this->event_date( $request );
-		if ( is_wp_error( $event_date ) ) {
-			return $event_date;
-		}
-		$result = $this->invitations->replace( $event_date, (int) $request['invitation_id'] );
-		return is_wp_error( $result ) ? $result : self::uncached( $result, 201 );
 	}
 
 	/**

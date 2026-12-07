@@ -67,7 +67,7 @@ class MarketingReviewPage {
 	 * @return string
 	 */
 	public static function invitation_url( $token ) {
-		return add_query_arg( self::QUERY_VAR, self::LINK, home_url( '/' ) ) . '#' . rawurlencode( (string) $token );
+		return ReviewPageShell::invitation_url( self::QUERY_VAR, $token );
 	}
 
 	/**
