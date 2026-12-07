@@ -49,6 +49,10 @@ module.exports = {
 			process.cwd(),
 			'src/Admin/manage-event-images/index.js'
 		),
+		'admin/manage-event-production/index': path.resolve(
+			process.cwd(),
+			'src/Admin/manage-event-production/index.js'
+		),
 		'admin/manage-event-marketing-assets/index': path.resolve(
 			process.cwd(),
 			'src/Admin/manage-event-marketing-assets/index.js'
@@ -96,6 +100,10 @@ module.exports = {
 		'frontend/marketing-review': path.resolve(
 			process.cwd(),
 			'src/Frontend/marketing-review/index.js'
+		),
+		'frontend/production-review': path.resolve(
+			process.cwd(),
+			'src/Frontend/production-review/index.js'
 		),
 	},
 	plugins: [

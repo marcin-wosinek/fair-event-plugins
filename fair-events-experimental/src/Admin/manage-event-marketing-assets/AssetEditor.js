@@ -401,7 +401,7 @@ export default function AssetEditor( {
 						{ filesLocked && (
 							<Notice status="info" isDismissible={ false }>
 								{ __(
-									'This version was sent for feedback, so its image and SVG source stay as reviewed. To change them, add a new version with the same use case under Add image versions.',
+									'This version was sent for feedback or is used in production, so its image and SVG source stay as they are. To change them, add a new version with the same use case under Add image versions.',
 									'fair-events-experimental'
 								) }
 							</Notice>
