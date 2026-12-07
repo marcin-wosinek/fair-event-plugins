@@ -24,7 +24,7 @@ describe( 'production review model', () => {
 		const state = loaded();
 		expect( state.phase ).toBe( 'ready' );
 		expect( state.feedback[ 6 ].comments ).toHaveLength( 1 );
-		expect( state.feedback[ 5 ].phase ).toBe( IDLE );
+		expect( state.feedback[ 5 ].commentPhase ).toBe( IDLE );
 	} );
 
 	it( 'keeps a draft and its key after a failed send, per asset', () => {
@@ -35,17 +35,17 @@ describe( 'production review model', () => {
 			assetId: 5,
 			key: 'k1',
 		} );
-		expect( state.feedback[ 5 ].phase ).toBe( SAVING );
+		expect( state.feedback[ 5 ].commentPhase ).toBe( SAVING );
 		state = reducer( state, {
 			type: 'comment-failed',
 			assetId: 5,
 			message: 'Offline',
 		} );
 		expect( state.feedback[ 5 ] ).toMatchObject( {
-			phase: FAILED,
+			commentPhase: FAILED,
 			draft: 'Trim',
 			pendingKey: 'k1',
-			error: 'Offline',
+			commentError: 'Offline',
 		} );
 		// The other asset is untouched.
 		expect( state.feedback[ 6 ].draft ).toBe( '' );
@@ -74,17 +74,17 @@ describe( 'production review model', () => {
 		const saved = { type: 'comment-saved', assetId: 6, comment: { id: 2 } };
 		state = reducer( reducer( state, saved ), saved );
 		expect( state.feedback[ 6 ] ).toMatchObject( {
-			phase: SAVED,
+			commentPhase: SAVED,
 			draft: '',
 		} );
 		expect( state.feedback[ 6 ].comments ).toHaveLength( 2 );
 	} );
 
 	it( 'only sends meaningful text while not saving', () => {
-		expect( canSendComment( { draft: '  ', phase: IDLE } ) ).toBe( false );
-		expect( canSendComment( { draft: 'Hi', phase: SAVING } ) ).toBe(
+		expect( canSendComment( { draft: '  ', commentPhase: IDLE } ) ).toBe( false );
+		expect( canSendComment( { draft: 'Hi', commentPhase: SAVING } ) ).toBe(
 			false
 		);
-		expect( canSendComment( { draft: 'Hi', phase: IDLE } ) ).toBe( true );
+		expect( canSendComment( { draft: 'Hi', commentPhase: IDLE } ) ).toBe( true );
 	} );
 } );

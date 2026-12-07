@@ -14,6 +14,7 @@
 import { test, expect } from '@playwright/test';
 import { png } from './support/png.js';
 import { wpCli, loginAsAdmin } from './support/wp-cli.js';
+import { removeEventTeamFixtures } from './support/event-team-fixtures.js';
 import { setExperimentalFeature } from './support/experimental-features.js';
 
 const SVG =
@@ -61,33 +62,12 @@ test.describe( 'Production assets and team feedback', () => {
 	test.afterAll( () => {
 		setExperimentalFeature( 'marketing-assets', previous );
 		setExperimentalFeature( 'team-members', previousTeam );
-		if ( eventDateId ) {
-			wpCli(
-				`eval 'FairEvents\\Models\\EventDates::delete_by_id( ${ Number(
-					eventDateId
-				) } );'`,
-				{ allowFailure: true }
-			);
-		}
-		if ( memberId ) {
-			wpCli(
-				`eval 'global $wpdb; $wpdb->delete( $wpdb->prefix . "fair_events_team_memberships", array( "member_id" => ${ Number(
-					memberId
-				) } ) ); $wpdb->delete( $wpdb->prefix . "fair_events_team_members", array( "id" => ${ Number(
-					memberId
-				) } ) );'`,
-				{ allowFailure: true }
-			);
-		}
-		if ( userId ) {
-			wpCli( `user delete ${ Number( userId ) } --yes`, {
-				allowFailure: true,
-			} );
-		}
-		wpCli(
-			`eval 'foreach ( get_posts( array( "post_type" => "attachment", "post_status" => "any", "s" => "${ stem }", "fields" => "ids", "posts_per_page" => -1 ) ) as $id ) { wp_delete_attachment( $id, true ); }'`,
-			{ allowFailure: true }
-		);
+		removeEventTeamFixtures( {
+			eventDateId,
+			memberId,
+			userId,
+			attachmentMarker: stem,
+		} );
 	} );
 
 	test( 'organizer uploads, a team member reviews and comments, the organizer reads it', async ( {

@@ -14,11 +14,16 @@ import {
 	EVENT_DATES_PATH,
 	adminHeaders,
 	assetsPath,
-	basic,
 	cleanupMarketingFixtures,
 	setBundles,
 	wp,
 } from './helpers/marketing-fixtures.js';
+import {
+	addToTeam,
+	createEventDate,
+	createLinkedMember,
+	createSubscriber,
+} from './helpers/team-event-fixtures.js';
 
 const USER_PASSWORD = 'Test-password-2633!';
 const SVG =
@@ -45,79 +50,27 @@ test.describe( 'ProductionAssetsController', () => {
 	const attachmentIds = [];
 	const userIds = [];
 
-	const createEvent = async ( { rrule } = {} ) => {
-		const res = await api.post( EVENT_DATES_PATH, {
-			headers: adminHeaders,
-			data: {
-				title: `Production event ${ Date.now() } ${ Math.random() }`,
-				start_date: '2035-11-03',
-				start_time: '18:00:00',
-				end_date: '2035-11-03',
-				end_time: '20:00:00',
-				...( rrule ? { rrule } : {} ),
-			},
-		} );
-		const body = await res.json();
-		expect( res.ok(), JSON.stringify( body ) ).toBeTruthy();
-		const occurrenceIds = ( body.generated_occurrences || [] ).map(
-			( o ) => o.id
-		);
-		eventDateIds.push( body.id, ...occurrenceIds );
-		return { id: body.id, occurrenceIds };
-	};
-
-	const createMember = async ( name ) => {
-		const res = await api.post( '/wp-json/fair-events/v1/team-members', {
-			headers: adminHeaders,
-			data: { name, surname: 'Production' },
-		} );
-		const body = await res.json();
-		expect( res.status(), JSON.stringify( body ) ).toBe( 201 );
-		memberIds.push( body.id );
-		return body.id;
-	};
-
-	const addToTeam = async ( eventDateId, memberId ) => {
-		const res = await api.post(
-			`${ EVENT_DATES_PATH }/${ eventDateId }/team-members`,
-			{ headers: adminHeaders, data: { member_id: memberId } }
-		);
-		expect( res.ok(), await res.text() ).toBeTruthy();
-	};
-
-	const createUser = async ( prefix ) => {
-		const login = `${ prefix }-${ Date.now() }`;
-		const id = Number(
-			(
-				await wp(
-					'user',
-					'create',
-					login,
-					`${ login }@example.com`,
-					'--role=subscriber',
-					`--user_pass=${ USER_PASSWORD }`,
-					'--porcelain'
-				)
-			).trim()
-		);
-		userIds.push( id );
-		return { id, headers: basic( login, USER_PASSWORD ) };
-	};
-
 	/** A signed-in collaborator linked to a profile on the event's team. */
 	const createCollaborator = async ( eventDateId, name ) => {
-		const user = await createUser( 'production-member' );
-		const memberId = await createMember( name );
-		const link = await api.patch(
-			`/wp-json/fair-events/v1/team-members/${ memberId }`,
-			{ headers: adminHeaders, data: { user_id: user.id } }
+		const user = await createSubscriber(
+			'production-member',
+			USER_PASSWORD,
+			userIds
 		);
-		expect( link.status(), await link.text() ).toBe( 200 );
+		const memberId = await createLinkedMember(
+			api,
+			name,
+			user.id,
+			memberIds
+		);
 		if ( eventDateId ) {
-			await addToTeam( eventDateId, memberId );
+			await addToTeam( api, eventDateId, memberId );
 		}
 		return { ...user, memberId };
 	};
+
+	const createEvent = ( options ) =>
+		createEventDate( api, eventDateIds, options );
 
 	const upload = async ( eventDateId, kind, name, mimeType, buffer ) =>
 		api.post( `${ productionPath( eventDateId ) }/files`, {

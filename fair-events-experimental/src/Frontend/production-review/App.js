@@ -254,7 +254,7 @@ function AssetReview( { asset, feedback, onDraft, onSend } ) {
 					id={ fieldId }
 					rows={ 4 }
 					value={ feedback.draft }
-					readOnly={ SAVING === feedback.phase }
+					readOnly={ SAVING === feedback.commentPhase }
 					onChange={ ( event ) => onDraft( event.target.value ) }
 				/>
 				<button
@@ -262,11 +262,11 @@ function AssetReview( { asset, feedback, onDraft, onSend } ) {
 					className="fair-production-review__send"
 					disabled={ ! canSendComment( feedback ) }
 				>
-					{ SAVING === feedback.phase
+					{ SAVING === feedback.commentPhase
 						? __( 'Sending…', 'fair-events-experimental' )
 						: __( 'Send feedback', 'fair-events-experimental' ) }
 				</button>
-				{ SAVED === feedback.phase && (
+				{ SAVED === feedback.commentPhase && (
 					<p className="fair-production-review__status" role="status">
 						{ __(
 							'Thanks — your feedback was sent.',
@@ -274,12 +274,12 @@ function AssetReview( { asset, feedback, onDraft, onSend } ) {
 						) }
 					</p>
 				) }
-				{ FAILED === feedback.phase && (
+				{ FAILED === feedback.commentPhase && (
 					<p
 						className="fair-production-review__status fair-production-review__status--error"
 						role="alert"
 					>
-						{ feedback.error }
+						{ feedback.commentError }
 					</p>
 				) }
 			</form>
