@@ -16,6 +16,7 @@ use FairEvents\Models\EventDateSetting;
 use FairEvents\Models\TicketType;
 use FairEvents\Models\TicketSalePeriod;
 use FairEvents\Models\TicketPrice;
+use FairEvents\Models\TicketTypeActivity;
 use FairEvents\Services\EventSchedule;
 use FairEvents\Services\TicketCapacity;
 use WP_REST_Controller;
@@ -153,6 +154,10 @@ class TicketsController extends WP_REST_Controller {
 		if ( is_wp_error( $periods_error ) ) {
 			return $periods_error;
 		}
+		$a_la_carta = $this->normalize_a_la_carta( $body, true );
+		if ( is_wp_error( $a_la_carta ) ) {
+			return $a_la_carta;
+		}
 		// An option left out of the save is deleted below; one the schedule
 		// links to has to leave the schedule first.
 		$kept_option_ids = array();
@@ -210,6 +215,7 @@ class TicketsController extends WP_REST_Controller {
 		$existing_ids     = array_map( fn( $o ) => $o->id, $existing_options );
 		$incoming_options = $body['options'] ?? array();
 		$kept_ids         = array();
+		$option_ids       = array();
 		foreach ( $incoming_options as $index => $option_data ) {
 			$name              = sanitize_text_field( $option_data['name'] ?? '' );
 			$short_name_raw    = $option_data['short_name'] ?? null;
@@ -246,6 +252,7 @@ class TicketsController extends WP_REST_Controller {
 
 			// Replace per-period prices for this option.
 			if ( $saved_option_id ) {
+				$option_ids[ $index ] = $saved_option_id;
 				\FairEvents\Models\TicketOptionPrice::delete_by_option_id( $saved_option_id );
 				if ( $derive ) {
 					foreach ( $period_prices_raw as $pp ) {
@@ -265,6 +272,7 @@ class TicketsController extends WP_REST_Controller {
 		$to_delete = array_diff( $existing_ids, $kept_ids );
 		foreach ( $to_delete as $del_id ) {
 			\FairEvents\Models\TicketOptionPrice::delete_by_option_id( (int) $del_id );
+			TicketTypeActivity::delete_by_option_id( (int) $del_id );
 			global $wpdb;
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->delete(
@@ -274,7 +282,12 @@ class TicketsController extends WP_REST_Controller {
 			);
 		}
 
-		// 7. Return refreshed response.
+		// 7. Store the "A la carta" configuration of the saved ticket types.
+		if ( ! $this->save_a_la_carta( $a_la_carta, $type_ids, $period_ids, $option_ids ) ) {
+			return $this->a_la_carta_save_error();
+		}
+
+		// 8. Return refreshed response.
 		$event_date = EventDates::get_by_id( $event_date_id );
 
 		return new WP_REST_Response( $this->build_response( $event_date_id, $event_date ), 200 );
@@ -314,6 +327,10 @@ class TicketsController extends WP_REST_Controller {
 		if ( is_wp_error( $periods_error ) ) {
 			return $periods_error;
 		}
+		$a_la_carta = $this->normalize_a_la_carta( $body, false );
+		if ( is_wp_error( $a_la_carta ) ) {
+			return $a_la_carta;
+		}
 		// An import replaces every option with a new one, which would leave
 		// the schedule's workshops pointing at options that are gone.
 		$schedule_error = EventSchedule::guard_option_removal( $event_date_id, array() );
@@ -334,6 +351,7 @@ class TicketsController extends WP_REST_Controller {
 
 		// 2. Wipe existing prices, types, and periods for a clean replace.
 		TicketPrice::delete_by_event_date_id( $event_date_id );
+		TicketTypeActivity::delete_by_event_date_id( $event_date_id );
 
 		$existing_types = TicketType::get_all_by_event_date_id( $event_date_id );
 		foreach ( $existing_types as $type ) {
@@ -369,7 +387,7 @@ class TicketsController extends WP_REST_Controller {
 				? absint( $item['maximum_activities'] )
 				: null;
 
-			$new_id = TicketType::create( $event_date_id, $name, $capacity, $index, $minimum_activities, $disable_at, $recurrence_scope, false, $minimum_instances, $activities_enabled, $maximum_activities );
+			$new_id = TicketType::create( $event_date_id, $name, $capacity, $index, $minimum_activities, $disable_at, $recurrence_scope, false, $minimum_instances, $activities_enabled, $maximum_activities, $this->incoming_kind( $item ) );
 			if ( $new_id ) {
 				$type_ids_by_index[ $index ] = (int) $new_id;
 
@@ -432,6 +450,7 @@ class TicketsController extends WP_REST_Controller {
 		// 7. Import ticket options.
 		\FairEvents\Models\TicketOptionPrice::delete_by_event_date_id( $event_date_id );
 		\FairEvents\Models\TicketOption::delete_by_event_date_id( $event_date_id );
+		$option_ids       = array();
 		$incoming_options = isset( $body['options'] ) && is_array( $body['options'] )
 			? $body['options']
 			: array();
@@ -451,6 +470,7 @@ class TicketsController extends WP_REST_Controller {
 			if ( '' !== $name ) {
 				$new_id = \FairEvents\Models\TicketOption::create( $event_date_id, $name, $price, $index, $short_name, $discounted_price, $capacity, $derive );
 				if ( $new_id ) {
+					$option_ids[ $index ] = (int) $new_id;
 					if ( $derive && isset( $option_data['period_prices'] ) && is_array( $option_data['period_prices'] ) ) {
 						foreach ( $option_data['period_prices'] as $pp ) {
 							$pp_period_index = (int) ( $pp['sale_period_index'] ?? -1 );
@@ -465,7 +485,12 @@ class TicketsController extends WP_REST_Controller {
 			}
 		}
 
-		// 8. Return refreshed response.
+		// 8. Store the "A la carta" configuration of the imported ticket types.
+		if ( ! $this->save_a_la_carta( $a_la_carta, $type_ids_by_index, $period_ids_by_index, $option_ids ) ) {
+			return $this->a_la_carta_save_error();
+		}
+
+		// 9. Return refreshed response.
 		$event_date = EventDates::get_by_id( $event_date_id );
 
 		return new WP_REST_Response( $this->build_response( $event_date_id, $event_date ), 200 );
@@ -497,6 +522,7 @@ class TicketsController extends WP_REST_Controller {
 					continue;
 				}
 				TicketPrice::delete_by_ticket_type_id( $eid );
+				TicketTypeActivity::delete_by_ticket_type_id( $eid );
 				TicketTypeGroupRestriction::delete_by_ticket_type_id( $eid );
 				TicketType::delete( $eid );
 			}
@@ -543,10 +569,13 @@ class TicketsController extends WP_REST_Controller {
 				if ( ! $has_sales ) {
 					$update['recurrence_scope'] = $recurrence_scope;
 				}
+				if ( array_key_exists( 'kind', $item ) ) {
+					$update['kind'] = $this->incoming_kind( $item );
+				}
 				TicketType::update( (int) $item['id'], $update );
 				TicketTypeGroupRestriction::sync_for_ticket_type( (int) $item['id'], $group_ids );
 			} else {
-				$new_id           = TicketType::create( $event_date_id, $name, $capacity, $sort_order, $minimum_activities, $disable_at, $recurrence_scope, ! empty( $item['disabled'] ), $minimum_instances, $activities_enabled, $maximum_activities );
+				$new_id           = TicketType::create( $event_date_id, $name, $capacity, $sort_order, $minimum_activities, $disable_at, $recurrence_scope, ! empty( $item['disabled'] ), $minimum_instances, $activities_enabled, $maximum_activities, $this->incoming_kind( $item ) );
 				$id_map[ $index ] = (int) $new_id;
 				if ( $new_id ) {
 					TicketTypeGroupRestriction::sync_for_ticket_type( (int) $new_id, $group_ids );
@@ -554,6 +583,229 @@ class TicketsController extends WP_REST_Controller {
 			}
 		}
 		return $id_map;
+	}
+
+	/**
+	 * The kind an incoming ticket type asks for.
+	 *
+	 * @param array $item Incoming ticket type.
+	 * @return string One of TicketType::KINDS.
+	 */
+	private function incoming_kind( $item ) {
+		return in_array( $item['kind'] ?? '', TicketType::KINDS, true ) ? $item['kind'] : TicketType::KIND_STANDARD;
+	}
+
+	/**
+	 * Find the position of an incoming record a reference points at.
+	 *
+	 * A reference names a record by its position in the saved list (`<name>_index`)
+	 * or by its stored ID (`<name>_id`).
+	 *
+	 * @param array  $row  Reference row.
+	 * @param string $name 'ticket_type', 'ticket_option' or 'sale_period'.
+	 * @param array  $list Incoming list the reference points into.
+	 * @return int|null Position in the list, or null when it does not exist.
+	 */
+	private function resolve_reference( $row, $name, $list ) {
+		$index_key = 'ticket_option' === $name ? 'option_index' : $name . '_index';
+		if ( isset( $row[ $index_key ] ) && is_numeric( $row[ $index_key ] ) ) {
+			return isset( $list[ (int) $row[ $index_key ] ] ) ? (int) $row[ $index_key ] : null;
+		}
+		$id = isset( $row[ $name . '_id' ] ) ? (int) $row[ $name . '_id' ] : 0;
+		if ( $id ) {
+			foreach ( $list as $position => $item ) {
+				if ( (int) ( $item['id'] ?? 0 ) === $id ) {
+					return (int) $position;
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Parse a money value: a non-negative finite number.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return float|null Amount, or null when invalid.
+	 */
+	private function parse_money( $value ) {
+		if ( ! is_numeric( $value ) || ! is_finite( (float) $value ) || (float) $value < 0 || (float) $value > 99999999.99 ) {
+			return null;
+		}
+
+		return round( (float) $value, 2 );
+	}
+
+	/**
+	 * Validate the "A la carta" configuration of a save or import, before
+	 * anything is stored, and resolve it to positions in the incoming lists.
+	 *
+	 * Ticket types, activities and sale periods are named by position
+	 * (`ticket_type_index`, `option_index`, `sale_period_index`) or by stored
+	 * ID, and only ones present in the same payload count: an ID from another
+	 * event is rejected. A blank activity price leaves the activity
+	 * unavailable in that period; zero is free.
+	 *
+	 * @param array $body            Request body.
+	 * @param bool  $check_existing  Compare against stored ticket types (a save), not a replace (an import).
+	 * @return array{kinds: array<int, string>, offered: array<int, int[]>, prices: array<int, array{0: int, 1: int, 2: int, 3: float}>}|WP_Error
+	 */
+	private function normalize_a_la_carta( $body, $check_existing ) {
+		$error = static function ( $message ) {
+			return new WP_Error( 'rest_invalid_a_la_carta', $message, array( 'status' => 400 ) );
+		};
+
+		$types   = is_array( $body['ticket_types'] ?? null ) ? $body['ticket_types'] : array();
+		$options = is_array( $body['options'] ?? null ) ? $body['options'] : array();
+		$periods = is_array( $body['sale_periods'] ?? null ) ? $body['sale_periods'] : array();
+
+		$stored = array();
+		if ( $check_existing ) {
+			foreach ( $types as $item ) {
+				$type = ! empty( $item['id'] ) ? TicketType::get_by_id( (int) $item['id'] ) : null;
+				if ( $type ) {
+					$stored[ $type->id ] = $type;
+				}
+			}
+		}
+
+		$kinds = array();
+		foreach ( $types as $index => $item ) {
+			$raw_kind = $item['kind'] ?? null;
+			if ( null !== $raw_kind && ! in_array( $raw_kind, TicketType::KINDS, true ) ) {
+				return $error( __( 'Unknown ticket kind.', 'fair-events' ) );
+			}
+			$current = $stored[ (int) ( $item['id'] ?? 0 ) ] ?? null;
+			$kind    = $raw_kind ?? ( $current ? $current->kind : TicketType::KIND_STANDARD );
+			if ( $current && $current->kind !== $kind && TicketCapacity::count_ticket_type( $current->id ) > 0 ) {
+				return $error( __( 'The kind of a ticket that already has sales cannot be changed.', 'fair-events' ) );
+			}
+			$kinds[ $index ] = $kind;
+			if ( TicketType::KIND_A_LA_CARTA !== $kind ) {
+				continue;
+			}
+			if ( 'single_instance' !== ( $item['recurrence_scope'] ?? 'single_instance' ) ) {
+				return $error( __( 'An A la carta ticket is for one occurrence only.', 'fair-events' ) );
+			}
+			if ( array_key_exists( 'activities_enabled', $item ) && empty( $item['activities_enabled'] ) ) {
+				return $error( __( 'An A la carta ticket needs activities.', 'fair-events' ) );
+			}
+		}
+
+		// Base prices of an A la carta ticket: a blank price is a free base.
+		foreach ( (array) ( $body['prices'] ?? array() ) as $price_data ) {
+			$type_index = isset( $price_data['ticket_type_index'] ) ? (int) $price_data['ticket_type_index'] : -1;
+			if ( TicketType::KIND_A_LA_CARTA !== ( $kinds[ $type_index ] ?? '' ) ) {
+				continue;
+			}
+			$raw = $price_data['price'] ?? null;
+			if ( null !== $raw && '' !== $raw && null === $this->parse_money( $raw ) ) {
+				return $error( __( 'Prices must be zero or more.', 'fair-events' ) );
+			}
+		}
+
+		$offered = array();
+		foreach ( (array) ( $body['ticket_type_activities'] ?? array() ) as $row ) {
+			$type_index   = is_array( $row ) ? $this->resolve_reference( $row, 'ticket_type', $types ) : null;
+			$option_index = is_array( $row ) ? $this->resolve_reference( $row, 'ticket_option', $options ) : null;
+			if ( null === $type_index || null === $option_index || '' === sanitize_text_field( $options[ $option_index ]['name'] ?? '' ) ) {
+				return $error( __( 'An offered activity does not exist on this event.', 'fair-events' ) );
+			}
+			if ( TicketType::KIND_A_LA_CARTA !== $kinds[ $type_index ] ) {
+				return $error( __( 'Only an A la carta ticket offers activities with their own prices.', 'fair-events' ) );
+			}
+			$offered[ $type_index ][ $option_index ] = $option_index;
+		}
+
+		$prices = array();
+		foreach ( (array) ( $body['activity_prices'] ?? array() ) as $row ) {
+			$type_index   = is_array( $row ) ? $this->resolve_reference( $row, 'ticket_type', $types ) : null;
+			$option_index = is_array( $row ) ? $this->resolve_reference( $row, 'ticket_option', $options ) : null;
+			$period_index = is_array( $row ) ? $this->resolve_reference( $row, 'sale_period', $periods ) : null;
+			if ( null === $type_index || null === $option_index || null === $period_index ) {
+				return $error( __( 'An activity price refers to a ticket, activity or sale period that does not exist on this event.', 'fair-events' ) );
+			}
+			if ( ! isset( $offered[ $type_index ][ $option_index ] ) ) {
+				return $error( __( 'An activity price needs the activity to be offered by that ticket.', 'fair-events' ) );
+			}
+			$raw = $row['price'] ?? null;
+			if ( null === $raw || '' === $raw ) {
+				continue; // Blank: unavailable in that period.
+			}
+			$price = $this->parse_money( $raw );
+			if ( null === $price ) {
+				return $error( __( 'Prices must be zero or more.', 'fair-events' ) );
+			}
+			$prices[ $type_index . ':' . $option_index . ':' . $period_index ] = array( $type_index, $option_index, $period_index, $price );
+		}
+
+		foreach ( $types as $index => $item ) {
+			if ( TicketType::KIND_A_LA_CARTA !== $kinds[ $index ] ) {
+				continue;
+			}
+			$minimum = (int) ( $item['minimum_activities'] ?? 0 );
+			if ( $minimum > count( $offered[ $index ] ?? array() ) ) {
+				return $error( __( 'Minimum selections cannot exceed the number of activities the ticket offers.', 'fair-events' ) );
+			}
+		}
+
+		return array(
+			'kinds'   => $kinds,
+			'offered' => array_map( 'array_values', $offered ),
+			'prices'  => array_values( $prices ),
+		);
+	}
+
+	/**
+	 * Store the validated "A la carta" configuration.
+	 *
+	 * Replaces the configuration of every ticket type the save kept, so
+	 * activities and prices removed in the editor are removed here too. A
+	 * ticket that is no longer A la carta keeps no activity rows.
+	 *
+	 * @param array $config       Result of normalize_a_la_carta().
+	 * @param array $type_ids     Ticket type IDs by incoming position.
+	 * @param array $period_ids   Sale period IDs by incoming position.
+	 * @param array $option_ids   Ticket option IDs by incoming position.
+	 * @return bool False when a row could not be written.
+	 */
+	private function save_a_la_carta( $config, $type_ids, $period_ids, $option_ids ) {
+		$offered = array();
+		foreach ( $config['offered'] as $type_index => $option_indexes ) {
+			foreach ( $option_indexes as $option_index ) {
+				if ( isset( $type_ids[ $type_index ], $option_ids[ $option_index ] ) ) {
+					$offered[ $type_ids[ $type_index ] ][] = $option_ids[ $option_index ];
+				}
+			}
+		}
+
+		$prices = array();
+		foreach ( $config['prices'] as $row ) {
+			if ( isset( $type_ids[ $row[0] ], $option_ids[ $row[1] ], $period_ids[ $row[2] ] ) ) {
+				$prices[] = array(
+					'ticket_type_id'   => $type_ids[ $row[0] ],
+					'ticket_option_id' => $option_ids[ $row[1] ],
+					'sale_period_id'   => $period_ids[ $row[2] ],
+					'price'            => $row[3],
+				);
+			}
+		}
+
+		return TicketTypeActivity::replace_for_ticket_types( array_values( array_filter( $type_ids ) ), $offered, $prices );
+	}
+
+	/**
+	 * Error for an A la carta configuration that could not be stored.
+	 *
+	 * @return WP_Error
+	 */
+	private function a_la_carta_save_error() {
+		return new WP_Error(
+			'rest_a_la_carta_save_failed',
+			__( 'The A la carta configuration could not be saved.', 'fair-events' ),
+			array( 'status' => 500 )
+		);
 	}
 
 	/**
@@ -686,6 +938,7 @@ class TicketsController extends WP_REST_Controller {
 		foreach ( $existing_ids as $eid ) {
 			if ( ! in_array( $eid, $incoming_ids, true ) ) {
 				TicketPrice::delete_by_sale_period_id( $eid );
+				TicketTypeActivity::delete_by_sale_period_id( $eid );
 				\FairEvents\Models\TicketOptionPrice::delete_by_sale_period_id( $eid );
 				TicketSalePeriod::delete( $eid );
 			}
@@ -765,6 +1018,16 @@ class TicketsController extends WP_REST_Controller {
 			);
 		}
 
+		$ticket_type_activities = array();
+		foreach ( TicketTypeActivity::get_offered_by_event_date_id( $event_date_id ) as $type_id => $offered_ids ) {
+			foreach ( $offered_ids as $offered_id ) {
+				$ticket_type_activities[] = array(
+					'ticket_type_id'   => $type_id,
+					'ticket_option_id' => $offered_id,
+				);
+			}
+		}
+
 		$settings = array();
 		foreach ( $raw_settings as $key => $value ) {
 			if ( in_array( $key, EventDateSetting::NUMERIC_KEYS, true ) ) {
@@ -779,10 +1042,10 @@ class TicketsController extends WP_REST_Controller {
 		$created_timestamp = EventDates::get_creation_timestamp( $event_date_id );
 
 		return array(
-			'capacity'     => $event_date->capacity,
-			'end_date'     => $event_date->end_date,
-			'created_date' => $created_timestamp ? wp_date( 'Y-m-d', $created_timestamp ) : null,
-			'ticket_types' => array_map(
+			'capacity'               => $event_date->capacity,
+			'end_date'               => $event_date->end_date,
+			'created_date'           => $created_timestamp ? wp_date( 'Y-m-d', $created_timestamp ) : null,
+			'ticket_types'           => array_map(
 				function ( $t ) use ( $restrictions ) {
 					$data              = $t->to_array();
 					$data['group_ids'] = $restrictions[ $t->id ] ?? array();
@@ -791,10 +1054,12 @@ class TicketsController extends WP_REST_Controller {
 				},
 				$ticket_types
 			),
-			'sale_periods' => array_map( fn( $p ) => $p->to_array(), $sale_periods ),
-			'prices'       => array_map( fn( $pr ) => $pr->to_array(), $prices ),
-			'settings'     => $settings,
-			'options'      => array_map(
+			'sale_periods'           => array_map( fn( $p ) => $p->to_array(), $sale_periods ),
+			'prices'                 => array_map( fn( $pr ) => $pr->to_array(), $prices ),
+			'settings'               => $settings,
+			'ticket_type_activities' => $ticket_type_activities,
+			'activity_prices'        => TicketTypeActivity::get_prices_by_event_date_id( $event_date_id ),
+			'options'                => array_map(
 				function ( $o ) use ( $option_prices_by_option ) {
 					\FairEvents\Services\ActivityOptionTranslation::register( $o );
 					$data = $o->to_array();

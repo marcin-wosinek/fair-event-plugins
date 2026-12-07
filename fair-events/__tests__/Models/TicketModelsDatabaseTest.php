@@ -492,6 +492,7 @@ class TicketModelsDatabaseTest extends TestCase {
 				'recurrence_scope'   => 'single_instance',
 				'minimum_instances'  => 0,
 				'disabled'           => false,
+				'kind'               => 'standard',
 				'sort_order'         => 0,
 				'created_at'         => '2026-01-01 10:00:00',
 				'updated_at'         => '2026-01-02 10:00:00',

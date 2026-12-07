@@ -128,7 +128,10 @@ class Installer {
 	 * The 3.62.0 ticket refunds table starts empty: no ticket was refunded
 	 * through Fair Events before (#2469). The 3.63.0 refund columns
 	 * (scope, activity_id, active_activity_id) default every existing row to
-	 * a whole-ticket refund, which is what each one is (#2637).
+	 * a whole-ticket refund, which is what each one is (#2637). The 3.64.0
+	 * ticket type kind column defaults to 'standard', so every existing ticket
+	 * type keeps its behaviour, and the "A la carta" activity tables start
+	 * empty (#2600).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */
@@ -148,6 +151,8 @@ class Installer {
 			Schema::get_ticket_options_table_sql(),
 			Schema::get_ticket_type_group_restrictions_table_sql(),
 			Schema::get_ticket_option_prices_table_sql(),
+			Schema::get_ticket_type_activities_table_sql(),
+			Schema::get_ticket_type_activity_prices_table_sql(),
 			Schema::get_signups_table_sql(),
 			Schema::get_tickets_table_sql(),
 			Schema::get_capacity_overrides_table_sql(),
