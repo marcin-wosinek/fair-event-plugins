@@ -261,7 +261,10 @@ $ticket_types_hidden_by_sale_period = ! empty( $ticket_types_before_pricing_filt
 // Activity options (ticket options) offered for this event date right now,
 // displayed as checkboxes — participants can select zero or more at signup.
 // An option without a price for the current sale period is left out.
-$ticket_options = \FairEvents\Services\ActivitySelection::offered_options( $pricing_event_date_id, (int) $event_date_id );
+// A la carta tickets sell their own activities at their own prices (#2600);
+// the quotes ride along so the form can show each ticket its own list.
+$a_la_carta_quotes = \FairEvents\Services\ALaCartaPricing::quotes_for_event_date( $pricing_event_date_id );
+$ticket_options    = \FairEvents\Services\ActivitySelection::offered_options( $pricing_event_date_id, (int) $event_date_id, $a_la_carta_quotes );
 
 // Minimum number of activities the participant must select. Capped at the
 // number of options actually available so the requirement is never
@@ -305,6 +308,7 @@ $context = apply_filters(
 		// aware resolution and adds 'addable_options'/'current_activity_names'
 		// for a recognised, already-signed-up viewer.
 		'ticket_options'         => $ticket_options,
+		'a_la_carta_quotes'      => $a_la_carta_quotes,
 		'minimum_activities'     => $minimum_activities,
 		'callback_status'        => $callback_status,
 		'callback_tx_id'         => $callback_tx_id,
@@ -343,6 +347,7 @@ $active_sale_period     = $context['active_sale_period'];
 $sale_period_count      = (int) $context['sale_period_count'];
 $occurrences_for_picker = $context['occurrences_for_picker'];
 $ticket_options         = $context['ticket_options'];
+$a_la_carta_quotes      = (array) $context['a_la_carta_quotes'];
 $minimum_activities     = $context['minimum_activities'];
 $callback_status        = $context['callback_status'];
 $signup_state           = $context['callback_state'];
@@ -473,6 +478,9 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 			'data-event-date-id'      => $event_date_id,
 			'data-show-ticket-price'  => $show_ticket_price ? '1' : '0',
 			'data-show-option-prices' => $show_option_prices ? '1' : '0',
+			// The A la carta quotes shown on this render; frontend.js
+			// replaces them with the current ones (#2600).
+			'data-a-la-carta-quotes'  => wp_json_encode( \FairEvents\Services\ALaCartaPricing::public_quotes( $a_la_carta_quotes ) ),
 		)
 	);
 }

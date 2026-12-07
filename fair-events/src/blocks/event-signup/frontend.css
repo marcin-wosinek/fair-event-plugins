@@ -721,3 +721,24 @@
 .fair-audience-powered-by a {
 	color: inherit;
 }
+
+/* An A la carta ticket shows only the activities it sells (#2600). */
+.fair-events-get-tickets .fair-events-ticket-option-unoffered {
+	display: none;
+}
+
+.fair-events-get-tickets .fair-events-a-la-carta-price {
+	margin-left: 0.4em;
+	font-weight: 600;
+}
+
+.fair-events-get-tickets .fair-events-a-la-carta-subtotal {
+	margin: 0.75em 0 0;
+	font-weight: 600;
+}
+
+.fair-events-get-tickets .fair-events-a-la-carta-notice {
+	margin: 0 0 1em;
+	padding: 0.5em 0.75em;
+	border-left: 3px solid currentColor;
+}

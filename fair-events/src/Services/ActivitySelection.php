@@ -65,18 +65,30 @@ class ActivitySelection {
 	 * price right now are left out — they are unavailable, not free — and so
 	 * are those the event's schedule marks as not bookable.
 	 *
-	 * @param int $pricing_event_date_id Event date the option catalogue belongs to.
-	 * @param int $event_date_id         Occurrence whose places are counted.
-	 * @return array[] Rows of [ id, name, short_name, price, is_full ], in display order.
+	 * @param int   $pricing_event_date_id Event date the option catalogue belongs to.
+	 * @param int   $event_date_id         Occurrence whose places are counted.
+	 * @param array $a_la_carta_quotes     Quotes of the event's A la carta tickets (ALaCartaPricing::quotes_for_event_date()).
+	 * @return array[] Rows of [ id, name, short_name, price, is_full, legacy ], in display order.
 	 */
-	public static function offered_options( $pricing_event_date_id, $event_date_id ) {
+	public static function offered_options( $pricing_event_date_id, $event_date_id, array $a_la_carta_quotes = array() ) {
 		$resolved     = ActivityOptionPriceResolver::resolve_for_event_date( (int) $pricing_event_date_id );
 		$not_bookable = EventSchedule::non_bookable_option_ids( (int) $pricing_event_date_id );
+
+		// Activities only an A la carta ticket sells: the form lists them
+		// beside the others and shows each ticket the ones it offers (#2600).
+		$a_la_carta_ids = array();
+		foreach ( $a_la_carta_quotes as $quote ) {
+			$a_la_carta_ids += array_fill_keys( array_keys( $quote['activities'] ), true );
+		}
 
 		$rows = array();
 		foreach ( $resolved['options'] as $option_id => $option ) {
 			$price = $resolved['price_by_option_id'][ $option_id ];
-			if ( null === $price || in_array( (int) $option_id, $not_bookable, true ) ) {
+			if ( in_array( (int) $option_id, $not_bookable, true ) ) {
+				continue;
+			}
+			$legacy = null !== $price;
+			if ( ! $legacy && ! isset( $a_la_carta_ids[ $option_id ] ) ) {
 				continue;
 			}
 
@@ -86,6 +98,8 @@ class ActivitySelection {
 				'short_name' => ActivityOptionTranslation::translate_short_name( $option ),
 				'price'      => (float) $price,
 				'is_full'    => self::is_full( $option, (int) $event_date_id ),
+				// False for an activity only A la carta tickets offer.
+				'legacy'     => $legacy,
 			);
 		}
 
@@ -111,6 +125,14 @@ class ActivitySelection {
 		$resolved      = ActivityOptionPriceResolver::resolve_for_event_date( (int) $pricing_event_date_id );
 		$options       = $resolved['options'];
 		$prices        = $resolved['price_by_option_id'];
+		$ticket_type   = $ticket_type_id ? TicketType::get_by_id( (int) $ticket_type_id ) : null;
+
+		// An A la carta ticket offers its own activities at its own prices
+		// (#2600); the event-wide prices do not apply to it.
+		$a_la_carta = ALaCartaPricing::is_a_la_carta( $ticket_type );
+		if ( $a_la_carta ) {
+			$prices = ALaCartaPricing::activity_prices( $ticket_type, array_keys( $options ) );
+		}
 
 		$not_bookable     = EventSchedule::non_bookable_option_ids( (int) $pricing_event_date_id );
 		$full_by_id       = array();
@@ -124,7 +146,7 @@ class ActivitySelection {
 
 		$rule = self::selection_rule(
 			(int) EventDateSetting::get( (int) $pricing_event_date_id, 'minimum_activities' ),
-			$ticket_type_id ? TicketType::get_by_id( (int) $ticket_type_id ) : null
+			$ticket_type
 		);
 
 		if ( ! $rule['enabled'] ) {
@@ -164,6 +186,17 @@ class ActivitySelection {
 				return new WP_Error(
 					'invalid_ticket_option',
 					__( 'One of the selected activities is not available for this event.', 'fair-events' ),
+					array( 'status' => 400 )
+				);
+			}
+			if ( $a_la_carta && ! ALaCartaPricing::offers( $ticket_type, (int) $option_id ) ) {
+				return new WP_Error(
+					'ticket_option_not_offered',
+					sprintf(
+						/* translators: %s: activity name */
+						__( '"%s" is not offered with this ticket. Reload the page and choose again.', 'fair-events' ),
+						$option->name
+					),
 					array( 'status' => 400 )
 				);
 			}

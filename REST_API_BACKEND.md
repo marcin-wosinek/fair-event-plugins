@@ -1905,6 +1905,11 @@ authenticated requests.
         `ActivitySelection::selection_rule()` for the type, and
         `extraSelectionWithoutTicketType` is the rule for a booking without
         a ticket type.
+        An A la carta ticket (#2600) also has `"kind": "a_la_carta"` and
+        `offeredExtras`: the extras it offers, each `{ id, prices }` with
+        its price per sale period (`null` is unavailable, `0` is free).
+        Its `extras` prices above do not apply to it; other types carry
+        neither key.
     -   **Extras** are the owner's ticket options in display order. Their
         `id` joins `schedule.items[].ticketOptionId`, read from the same
         rows. `pricingMode` is `fixed` (`price` set, `prices` empty) or

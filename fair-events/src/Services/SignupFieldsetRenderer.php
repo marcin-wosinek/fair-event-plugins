@@ -138,6 +138,7 @@ class SignupFieldsetRenderer {
 							data-min-instances="<?php echo esc_attr( (string) $ticket_type->minimum_instances ); ?>"
 							data-min-activities="<?php echo esc_attr( (string) $ticket_type->minimum_activities ); ?>"
 							data-activities-enabled="<?php echo ! isset( $ticket_type->activities_enabled ) || $ticket_type->activities_enabled ? '1' : '0'; ?>"
+							data-kind="<?php echo esc_attr( $ticket_type->kind ?? 'standard' ); ?>"
 							data-max-activities="<?php echo esc_attr( ! isset( $ticket_type->maximum_activities ) ? '' : (string) $ticket_type->maximum_activities ); ?>"
 							<?php echo $type_unavailable ? 'disabled' : ''; ?>
 							<?php echo $type_id === $first_enabled_type_id ? 'checked' : ''; ?>
@@ -277,6 +278,8 @@ class SignupFieldsetRenderer {
 							value="<?php echo (int) $opt['id']; ?>"
 							class="form-checkbox"
 							data-option-price="<?php echo esc_attr( \FairEventsShared\Money::format_value( $opt['price'] ) ); ?>"
+							data-option-name="<?php echo esc_attr( $opt['name'] ); ?>"
+							data-legacy-offered="<?php echo ! isset( $opt['legacy'] ) || $opt['legacy'] ? '1' : '0'; ?>"
 							data-option-short-name="<?php echo esc_attr( $opt['short_name'] ?? '' ); ?>"
 							<?php echo $opt_is_full ? 'disabled' : ''; ?>
 						/>

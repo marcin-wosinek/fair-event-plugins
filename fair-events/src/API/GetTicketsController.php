@@ -234,6 +234,17 @@ class GetTicketsController extends WP_REST_Controller {
 								return '' === $value || ( is_string( $value ) && (bool) preg_match( '/^[A-Za-z0-9_-]{16,128}$/', $value ) );
 							},
 						),
+						// The revision of the A la carta quote the buyer was
+						// shown (#2600). Required for an A la carta ticket;
+						// a changed quote is refused so the buyer confirms it.
+						'quote_revision'          => array(
+							'type'              => 'string',
+							'required'          => false,
+							'default'           => '',
+							'validate_callback' => static function ( $value ) {
+								return is_string( $value ) && strlen( $value ) <= 64;
+							},
+						),
 						// Server-issued context of the rendered form (#2635):
 						// the post it was shown on, whose language picks the
 						// shared questions the answers are checked against.
@@ -708,6 +719,15 @@ class GetTicketsController extends WP_REST_Controller {
 				return $restriction_error;
 			}
 
+			// An A la carta ticket is bought for one occurrence, at the quote
+			// the buyer was shown (#2600).
+			if ( \FairEvents\Services\ALaCartaPricing::is_a_la_carta( $ticket_type ) ) {
+				$quote_error = $this->a_la_carta_quote_error( $ticket_type, (string) $request->get_param( 'quote_revision' ) );
+				if ( is_wp_error( $quote_error ) ) {
+					return $quote_error;
+				}
+			}
+
 			// 'multiple_instances' ticket types pick several specific occurrences
 			// instead of the single event_date_id above — handled by a dedicated
 			// path that creates one signup row per chosen occurrence.
@@ -735,6 +755,7 @@ class GetTicketsController extends WP_REST_Controller {
 		if ( is_wp_error( $unit_options ) ) {
 			return $unit_options;
 		}
+		$priced_ticket_type = isset( $ticket_type ) ? $ticket_type : null;
 
 		// Validate each distinct selection among the tickets: the activities
 		// belong to the event, are on sale and have a place left, and the
@@ -761,7 +782,7 @@ class GetTicketsController extends WP_REST_Controller {
 		// Each activity is priced once and charged for every ticket that
 		// selected it, as its own line item so the finance ledger names what
 		// was bought instead of folding it into the ticket line.
-		$option_line_items = $this->option_line_items( $unit_options, (int) $config_event_date_id, $participant_token, $request_context );
+		$option_line_items = $this->option_line_items( $unit_options, (int) $config_event_date_id, $participant_token, $request_context, $priced_ticket_type );
 		if ( is_wp_error( $option_line_items ) ) {
 			return $option_line_items;
 		}
@@ -1630,19 +1651,63 @@ class GetTicketsController extends WP_REST_Controller {
 	}
 
 	/**
+	 * Refuse an A la carta purchase whose ticket cannot be bought as quoted:
+	 * a scope other than one occurrence, no price right now, or a quote that
+	 * changed since the buyer was shown it. The changed quote is returned
+	 * with the error so the form can show it and ask the buyer to submit
+	 * again; nothing is created.
+	 *
+	 * @param object $ticket_type    A la carta ticket type.
+	 * @param string $quote_revision Revision the buyer was shown.
+	 * @return WP_Error|null
+	 */
+	private function a_la_carta_quote_error( $ticket_type, $quote_revision ) {
+		if ( 'single_instance' !== $ticket_type->recurrence_scope ) {
+			return new WP_Error(
+				'ticket_type_unavailable',
+				__( 'This ticket type is not currently on sale.', 'fair-events' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		$quote = \FairEvents\Services\ALaCartaPricing::quote_for_ticket_type( $ticket_type );
+		if ( ! $quote ) {
+			return new WP_Error(
+				'ticket_type_unavailable',
+				__( 'This ticket type is not currently on sale.', 'fair-events' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		if ( ! hash_equals( $quote['revision'], $quote_revision ) ) {
+			return new WP_Error(
+				'quote_changed',
+				__( 'The prices changed while you were filling in the form. Check the updated prices and submit again.', 'fair-events' ),
+				array(
+					'status' => 409,
+					'quote'  => array( 'ticket_type_id' => (int) $ticket_type->id ) + \FairEvents\Services\ALaCartaPricing::public_quotes( array( (int) $ticket_type->id => $quote ) )[ (int) $ticket_type->id ],
+				)
+			);
+		}
+
+		return null;
+	}
+
+	/**
 	 * Build the payment line items for the activities chosen across the
 	 * tickets of a purchase: one line per activity, charged once for every
 	 * ticket that selected it, at the price resolved for this buyer. An
 	 * activity priced at zero is free and gets no line; one without a price
 	 * right now refuses the purchase rather than being given away.
 	 *
-	 * @param array[] $unit_options         One list of TicketOption objects per ticket.
-	 * @param int     $config_event_date_id Event date the catalogue belongs to.
-	 * @param string  $participant_token    Optional participant token sent with the request.
-	 * @param array   $request_context      See signup_request_context().
+	 * @param array[]     $unit_options         One list of TicketOption objects per ticket.
+	 * @param int         $config_event_date_id Event date the catalogue belongs to.
+	 * @param string      $participant_token    Optional participant token sent with the request.
+	 * @param array       $request_context      See signup_request_context().
+	 * @param object|null $ticket_type      Ticket type bought; an A la carta ticket prices its own activities.
 	 * @return array[]|WP_Error List of [ name, quantity, amount, option_id ].
 	 */
-	private function option_line_items( array $unit_options, $config_event_date_id, $participant_token, array $request_context = array() ) {
+	private function option_line_items( array $unit_options, $config_event_date_id, $participant_token, array $request_context = array(), $ticket_type = null ) {
 		$options  = array();
 		$selected = array();
 		foreach ( $unit_options as $ticket_options ) {
@@ -1656,7 +1721,10 @@ class GetTicketsController extends WP_REST_Controller {
 		}
 
 		$base_prices = \FairEvents\Services\ActivityOptionPriceResolver::resolve_for_event_date( (int) $config_event_date_id )['price_by_option_id'];
-		$prices      = \FairEvents\Services\ActivityOptionPriceResolver::charged_prices(
+		if ( \FairEvents\Services\ALaCartaPricing::is_a_la_carta( $ticket_type ) ) {
+			$base_prices = \FairEvents\Services\ALaCartaPricing::activity_prices( $ticket_type, array_keys( $options ) );
+		}
+		$prices = \FairEvents\Services\ActivityOptionPriceResolver::charged_prices(
 			array_intersect_key( $base_prices, $options ),
 			(int) $config_event_date_id,
 			$participant_token,
@@ -1804,8 +1872,12 @@ class GetTicketsController extends WP_REST_Controller {
 				: array();
 		}
 
+		// The A la carta quotes in force now, for every viewer: a cached page
+		// can hold a quote that has since changed (#2600).
+		$a_la_carta_quotes = \FairEvents\Services\ALaCartaPricing::quotes_for_event_date( $pricing_event_date_id );
+
 		// The same offered options, prices and availability render.php resolves.
-		$ticket_options = \FairEvents\Services\ActivitySelection::offered_options( $pricing_event_date_id, $event_date_id );
+		$ticket_options = \FairEvents\Services\ActivitySelection::offered_options( $pricing_event_date_id, $event_date_id, $a_la_carta_quotes );
 
 		$minimum_activities = 0;
 		if ( ! empty( $ticket_options ) && class_exists( \FairEvents\Models\EventDateSetting::class ) ) {
@@ -1844,6 +1916,7 @@ class GetTicketsController extends WP_REST_Controller {
 				'sale_period_count'            => $sale_period_count,
 				'occurrences_for_picker'       => $occurrences_for_picker,
 				'ticket_options'               => $ticket_options,
+				'a_la_carta_quotes'            => $a_la_carta_quotes,
 				'minimum_activities'           => $minimum_activities,
 				'prefill_name'                 => '',
 				'prefill_surname'              => '',
@@ -1880,6 +1953,9 @@ class GetTicketsController extends WP_REST_Controller {
 		// companion has marked the dates the viewer already holds.
 		$series_coverage = \FairEvents\Services\SeriesCoverage::for_event_date( $event_date_id, (array) ( $context['occurrences_for_picker'] ?? array() ) );
 
+		$a_la_carta_quotes = (array) ( $context['a_la_carta_quotes'] ?? array() );
+		$public_quotes     = \FairEvents\Services\ALaCartaPricing::public_quotes( $a_la_carta_quotes );
+
 		if ( $register_another_person ) {
 			$form_id  = 'fair-events-get-tickets-viewer-' . $event_date_id;
 			$response = array(
@@ -1898,6 +1974,7 @@ class GetTicketsController extends WP_REST_Controller {
 				'prefill_surname'              => '',
 				'prefill_email'                => '',
 				'series_coverage'              => $series_coverage,
+				'a_la_carta_quotes'            => $public_quotes,
 			);
 
 			if ( ! empty( $context['ticket_types'] ) ) {
@@ -1950,6 +2027,7 @@ class GetTicketsController extends WP_REST_Controller {
 			'prefill_surname'              => (string) ( $context['prefill_surname'] ?? '' ),
 			'prefill_email'                => (string) ( $context['prefill_email'] ?? '' ),
 			'series_coverage'              => $series_coverage,
+			'a_la_carta_quotes'            => $public_quotes,
 		);
 
 		// Anonymous majority case: no viewer was recognised, so there is
