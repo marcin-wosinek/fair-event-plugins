@@ -224,34 +224,22 @@ test.describe( 'A la carta checkout (#2600)', () => {
 	}
 
 	/**
-	 * Buy as a fresh, anonymous visitor.
+	 * Buy as an anonymous visitor (the context carries no login).
 	 *
 	 * @param {Object} data Request payload.
 	 * @return {Promise<{status: number, body: Object}>} Response.
 	 */
 	async function buy( data ) {
-		const visitor = await request.newContext( { baseURL: BASE_URL } );
-		try {
-			const res = await visitor.post( GET_TICKETS, {
-				data: {
-					name: 'Carta Buyer',
-					email: uniqueEmail( 'buyer' ),
-					quantity: 1,
-					_honeypot: '',
-					...data,
-				},
-			} );
-			const text = await res.text();
-			let body;
-			try {
-				body = JSON.parse( text );
-			} catch ( error ) {
-				body = { raw: text.slice( 0, 300 ) };
-			}
-			return { status: res.status(), body };
-		} finally {
-			await visitor.dispose();
-		}
+		const res = await api.post( GET_TICKETS, {
+			data: {
+				name: 'Carta Buyer',
+				email: uniqueEmail( 'buyer' ),
+				quantity: 1,
+				_honeypot: '',
+				...data,
+			},
+		} );
+		return { status: res.status(), body: await res.json() };
 	}
 
 	async function stored( event ) {
