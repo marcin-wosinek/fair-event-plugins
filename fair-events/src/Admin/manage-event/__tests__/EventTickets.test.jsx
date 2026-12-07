@@ -4327,3 +4327,164 @@ describe( 'EventTickets — comparing and editing prices (#2653)', () => {
 		} );
 	} );
 } );
+
+describe( 'EventTickets — A la carta ticket (#2600)', () => {
+	const aLaCartaData = {
+		...emptyInitialData,
+		ticket_types: [
+			{
+				id: 7,
+				name: 'Pick and mix',
+				capacity: null,
+				minimum_activities: 0,
+				maximum_activities: null,
+				disable_at: null,
+				recurrence_scope: 'single_instance',
+				activities_enabled: true,
+				kind: 'a_la_carta',
+				sort_order: 0,
+			},
+		],
+		sale_periods: [
+			{ id: 5, name: 'Early', sale_start: '', sale_end: '' },
+			{ id: 6, name: 'Late', sale_start: '', sale_end: '' },
+		],
+		prices: [
+			{ ticket_type_id: 7, sale_period_id: 5, price: 10, capacity: null },
+		],
+		settings: { multiple_pricing_periods: true },
+		options: [
+			{ id: 31, name: 'Dinner', price: 0, period_prices: [] },
+			{ id: 32, name: 'Workshop', price: 0, period_prices: [] },
+		],
+		ticket_type_activities: [
+			{ ticket_type_id: 7, ticket_option_id: 31 },
+			{ ticket_type_id: 7, ticket_option_id: 32 },
+		],
+		activity_prices: [
+			{
+				ticket_type_id: 7,
+				ticket_option_id: 31,
+				sale_period_id: 5,
+				price: 15,
+			},
+			{
+				ticket_type_id: 7,
+				ticket_option_id: 32,
+				sale_period_id: 5,
+				price: 0,
+			},
+		],
+	};
+
+	it( 'creates an A la carta ticket that offers no activities yet', async () => {
+		const { onSaveRef } = await renderTickets( {
+			initialData: {
+				...emptyInitialData,
+				options: [ { id: 31, name: 'Dinner', price: 0 } ],
+			},
+		} );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: '+ Add A la carta ticket' } )
+		);
+		fireEvent.change( screen.getByPlaceholderText( 'Type name' ), {
+			target: { value: 'Pick and mix' },
+		} );
+		openTicketSettings();
+		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Dinner' } ) );
+		const payload = savePayload( onSaveRef );
+		expect( payload.ticket_types[ 0 ].kind ).toBe( 'a_la_carta' );
+		expect( payload.ticket_types[ 0 ].offered_keys ).toBeUndefined();
+		expect( payload.ticket_type_activities ).toEqual( [
+			{ ticket_type_index: 0, option_index: 0 },
+		] );
+		// An available period with a blank base price saves as free.
+		expect( payload.prices ).toEqual( [
+			expect.objectContaining( { ticket_type_index: 0, price: 0 } ),
+		] );
+	} );
+
+	it( 'reopens base prices, a blank activity price and an explicit zero', async () => {
+		await renderTickets( { initialData: aLaCartaData } );
+		openTicketSettings( 'Pick and mix' );
+		const dinnerEarly = screen.getByLabelText( 'Price of Dinner in Early' );
+		const workshopEarly = screen.getByLabelText(
+			'Price of Workshop in Early'
+		);
+		const dinnerLate = screen.getByLabelText( 'Price of Dinner in Late' );
+		expect( dinnerEarly.value ).toBe( '15' );
+		expect( workshopEarly.value ).toBe( '0' );
+		expect( dinnerLate.value ).toBe( '' );
+	} );
+
+	it( 'saves the same prices it reopened, leaving blank unavailable', async () => {
+		const { onSaveRef } = await renderTickets( {
+			initialData: aLaCartaData,
+		} );
+		const payload = savePayload( onSaveRef );
+		expect( payload.activity_prices ).toEqual( [
+			{
+				ticket_type_index: 0,
+				option_index: 0,
+				sale_period_index: 0,
+				price: 15,
+			},
+			{
+				ticket_type_index: 0,
+				option_index: 1,
+				sale_period_index: 0,
+				price: 0,
+			},
+		] );
+		expect( payload.ticket_types[ 0 ].kind ).toBe( 'a_la_carta' );
+	} );
+
+	it( 'prevents saving a minimum above the activities offered', async () => {
+		const { onSaveRef } = await renderTickets( {
+			initialData: {
+				...aLaCartaData,
+				ticket_types: [
+					{
+						...aLaCartaData.ticket_types[ 0 ],
+						minimum_activities: 3,
+					},
+				],
+			},
+		} );
+		apiFetch.mockClear();
+		await act( async () => {
+			onSaveRef.current();
+		} );
+		expect(
+			apiFetch.mock.calls.filter( ( [ r ] ) => r.method === 'PUT' )
+		).toHaveLength( 0 );
+		expect(
+			screen.getAllByText(
+				'Minimum selections cannot exceed the number of activities this ticket offers.'
+			).length
+		).toBeGreaterThan( 0 );
+	} );
+
+	it( 'includes the configuration in an export', async () => {
+		await renderTickets( { initialData: aLaCartaData } );
+		let blobText = null;
+		const OriginalBlob = global.Blob;
+		global.Blob = class extends OriginalBlob {
+			constructor( parts, opts ) {
+				super( parts, opts );
+				blobText = parts[ 0 ];
+			}
+		};
+		global.URL.createObjectURL = jest.fn( () => 'blob:x' );
+		global.URL.revokeObjectURL = jest.fn();
+		await openMoreActions();
+		fireEvent.click(
+			await screen.findByRole( 'menuitem', { name: /export/i } )
+		);
+		global.Blob = OriginalBlob;
+		const exported = JSON.parse( blobText );
+		expect( exported.ticket_types[ 0 ].kind ).toBe( 'a_la_carta' );
+		expect( exported.ticket_type_activities ).toHaveLength( 2 );
+		expect( exported.activity_prices ).toHaveLength( 2 );
+	} );
+} );

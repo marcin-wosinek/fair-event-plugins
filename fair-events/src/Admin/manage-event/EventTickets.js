@@ -33,6 +33,16 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { moreVertical } from '@wordpress/icons';
 import apiFetch from '@wordpress/api-fetch';
+import {
+	KIND_A_LA_CARTA,
+	activityPriceKey,
+	isALaCarta,
+	offeredCount,
+	periodKey,
+	serializeALaCarta,
+	withALaCartaDraft,
+	withoutALaCartaDraft,
+} from './a-la-carta.js';
 import SalePeriodsCalendar, { salePeriodColor } from './SalePeriodsCalendar.js';
 import ReorderAddonsModal, { moveItem } from './ReorderAddonsModal.js';
 import ConfirmActionModal from '../components/ConfirmActionModal.js';
@@ -333,16 +343,26 @@ export default function EventTickets( {
 		}
 		// Display-only anchor of an empty first sale start; never saved.
 		setCreatedDate( data.created_date || null );
+		const loadedOptions = ( data.options || [] ).map( normalizeOption );
+		const optionKeyById = Object.fromEntries(
+			loadedOptions.map( ( o ) => [ o.id, o.client_key ] )
+		);
 		setTicketTypes(
-			( data.ticket_types || [] ).map( ( type ) => ( {
-				...type,
-				...( type.id ? {} : { client_key: newTicketTypeClientKey() } ),
-				activities_enabled:
-					type.recurrence_scope === 'multiple_instances'
-						? false
-						: type.activities_enabled !== false,
-				maximum_activities: type.maximum_activities ?? null,
-			} ) )
+			withALaCartaDraft(
+				( data.ticket_types || [] ).map( ( type ) => ( {
+					...type,
+					...( type.id
+						? {}
+						: { client_key: newTicketTypeClientKey() } ),
+					activities_enabled:
+						type.recurrence_scope === 'multiple_instances'
+							? false
+							: type.activities_enabled !== false,
+					maximum_activities: type.maximum_activities ?? null,
+				} ) ),
+				data,
+				optionKeyById
+			)
 		);
 		setSalePeriods(
 			( data.sale_periods || [] ).map( ( p ) => ( {
@@ -382,7 +402,7 @@ export default function EventTickets( {
 		if ( data.settings ) {
 			setSettings( ( prev ) => ( { ...prev, ...data.settings } ) );
 		}
-		setOptions( ( data.options || [] ).map( normalizeOption ) );
+		setOptions( loadedOptions );
 	}, [] );
 
 	const loadTickets = useCallback( async () => {
@@ -423,7 +443,20 @@ export default function EventTickets( {
 		ticketTypes.forEach( ( type, tIndex ) => {
 			salePeriods.forEach( ( period, pIndex ) => {
 				const cell = getPrice( type, period );
-				if ( cell.price === '' && cell.capacity === '' ) return;
+				if (
+					isALaCarta( type ) &&
+					effectiveMultiple &&
+					! cell.enabled
+				) {
+					return;
+				}
+				if (
+					cell.price === '' &&
+					cell.capacity === '' &&
+					! isALaCarta( type )
+				) {
+					return;
+				}
 				exportPrices.push( {
 					ticket_type_index: tIndex,
 					sale_period_index: pIndex,
@@ -455,7 +488,9 @@ export default function EventTickets( {
 				recurrence_scope: t.recurrence_scope || 'single_instance',
 				minimum_instances: t.minimum_instances || 0,
 				group_ids: t.group_ids || [],
+				kind: t.kind || 'standard',
 			} ) ),
+			...serializeALaCarta( ticketTypes, options, salePeriods ),
 			sale_periods: getEffectiveSalePeriods().map( ( p ) => ( {
 				name: p.name || '',
 				sale_start: p.sale_start || '',
@@ -614,7 +649,7 @@ export default function EventTickets( {
 		}
 	};
 
-	const addTicketType = ( scope = 'single_instance' ) => {
+	const addTicketType = ( scope = 'single_instance', kind = 'standard' ) => {
 		if ( salePeriods.length === 0 ) {
 			seedDefaultSalePeriods();
 		}
@@ -632,8 +667,40 @@ export default function EventTickets( {
 				group_ids: [],
 				sort_order: ticketTypes.length,
 				client_key: newTicketTypeClientKey(),
+				kind,
+				...( kind === KIND_A_LA_CARTA
+					? {
+							activities_enabled: true,
+							offered_keys: [],
+							activity_prices_map: {},
+						}
+					: {} ),
 			},
 		] );
+	};
+
+	const addALaCartaTicketType = () =>
+		addTicketType( 'single_instance', KIND_A_LA_CARTA );
+
+	// Offer or withdraw one activity for an A la carta ticket.
+	const setActivityOffered = ( tIndex, optionKey, offered ) => {
+		const type = ticketTypes[ tIndex ];
+		const keys = ( type.offered_keys || [] ).filter(
+			( k ) => k !== optionKey
+		);
+		updateTicketType(
+			tIndex,
+			'offered_keys',
+			offered ? [ ...keys, optionKey ] : keys
+		);
+	};
+
+	const setActivityPrice = ( tIndex, optionKey, periodKeyValue, value ) => {
+		const type = ticketTypes[ tIndex ];
+		updateTicketType( tIndex, 'activity_prices_map', {
+			...( type.activity_prices_map || {} ),
+			[ activityPriceKey( optionKey, periodKeyValue ) ]: value,
+		} );
 	};
 
 	const openAddTicketModal = () => {
@@ -1022,7 +1089,14 @@ export default function EventTickets( {
 				// typed price/capacity must always save — otherwise price-less
 				// cells (seeded enabled: false) silently drop their input.
 				if ( effectiveMultiple && ! val.enabled ) return;
-				if ( val.price === '' && val.capacity === '' ) return;
+				// An available A la carta period with a blank base is free.
+				if (
+					val.price === '' &&
+					val.capacity === '' &&
+					! isALaCarta( type )
+				) {
+					return;
+				}
 				pricesArray.push( {
 					ticket_type_index: tIndex,
 					sale_period_index: pIndex,
@@ -1039,10 +1113,11 @@ export default function EventTickets( {
 			capacity: capacity !== '' ? Number.parseInt( capacity, 10 ) : null,
 			ticket_types: ticketTypes.map(
 				( { client_key: _unusedKey, ...t }, i ) => ( {
-					...t,
+					...withoutALaCartaDraft( t ),
 					sort_order: i,
 				} )
 			),
+			...serializeALaCarta( ticketTypes, options, salePeriods ),
 			sale_periods: getEffectiveSalePeriods().map( ( p, i ) => ( {
 				...p,
 				sort_order: i,
@@ -1106,12 +1181,20 @@ export default function EventTickets( {
 				field: 'maximum_activities',
 			};
 		}
-		if ( minimum > options.length ) {
+		const available = isALaCarta( type )
+			? offeredCount( type, options )
+			: options.length;
+		if ( minimum > available ) {
 			return {
-				message: __(
-					'Minimum selections cannot exceed the number of configured extensions.',
-					'fair-events'
-				),
+				message: isALaCarta( type )
+					? __(
+							'Minimum selections cannot exceed the number of activities this ticket offers.',
+							'fair-events'
+						)
+					: __(
+							'Minimum selections cannot exceed the number of configured extensions.',
+							'fair-events'
+						),
 				field: 'minimum_activities',
 			};
 		}
@@ -1330,6 +1413,120 @@ export default function EventTickets( {
 
 	// One sale period's price for one ticket: the availability checkbox and
 	// the amount stay together, and both name the ticket and period.
+	// The activities an A la carta ticket offers, with one price per sale
+	// period. Blank means unavailable in that period; zero means free.
+	const renderALaCartaActivities = ( type, tIndex ) => {
+		const typeKey = ticketTypeKey( type );
+		if ( options.length === 0 ) {
+			return (
+				<p className="fair-events-tickets__alacarta-empty">
+					{ __(
+						'Add activities in the Add-ons section below, then choose the ones this ticket offers.',
+						'fair-events'
+					) }
+				</p>
+			);
+		}
+		return (
+			<fieldset className="fair-events-tickets__alacarta">
+				<legend>{ __( 'Activities offered', 'fair-events' ) }</legend>
+				<p className="description">
+					{ __(
+						'Leave an activity price blank to make it unavailable in that period. Enter 0 to make it free.',
+						'fair-events'
+					) }
+				</p>
+				<div className="fair-events-tickets__alacarta-list">
+					{ options.map( ( option ) => {
+						const offered = ( type.offered_keys || [] ).includes(
+							option.client_key
+						);
+						const optionName =
+							option.name || __( '(unnamed)', 'fair-events' );
+						return (
+							<div
+								key={ option.client_key }
+								className="fair-events-tickets__alacarta-row"
+							>
+								<CheckboxControl
+									label={ optionName }
+									checked={ offered }
+									onChange={ ( v ) =>
+										setActivityOffered(
+											tIndex,
+											option.client_key,
+											v
+										)
+									}
+									__nextHasNoMarginBottom
+								/>
+								{ offered && (
+									<div className="fair-events-tickets__alacarta-prices">
+										{ salePeriods.map( ( period, pIdx ) => {
+											const pKey = periodKey(
+												period,
+												pIdx
+											);
+											const periodName =
+												period.name ||
+												sprintf(
+													/* translators: %d: sale period number */
+													__(
+														'Period %d',
+														'fair-events'
+													),
+													pIdx + 1
+												);
+											return (
+												<TextControl
+													key={ `${ typeKey }-${ pKey }` }
+													label={ sprintf(
+														/* translators: 1: activity name, 2: sale period name */
+														__(
+															'Price of %1$s in %2$s',
+															'fair-events'
+														),
+														optionName,
+														periodName
+													) }
+													placeholder={ __(
+														'Unavailable',
+														'fair-events'
+													) }
+													type="number"
+													step="0.01"
+													min="0"
+													value={
+														type
+															.activity_prices_map?.[
+															activityPriceKey(
+																option.client_key,
+																pKey
+															)
+														] ?? ''
+													}
+													onChange={ ( v ) =>
+														setActivityPrice(
+															tIndex,
+															option.client_key,
+															pKey,
+															v
+														)
+													}
+													__nextHasNoMarginBottom
+												/>
+											);
+										} ) }
+									</div>
+								) }
+							</div>
+						);
+					} ) }
+				</div>
+			</fieldset>
+		);
+	};
+
 	const renderPriceCell = ( type, period, pIndex ) => {
 		const cell = getPrice( type, period );
 		const available = ! effectiveMultiple || cell.enabled !== false;
@@ -2206,6 +2403,16 @@ export default function EventTickets( {
 																	) }
 																</span>
 															) }
+															{ isALaCarta(
+																type
+															) && (
+																<span className="fair-events-tickets__kind-badge">
+																	{ __(
+																		'A la carta',
+																		'fair-events'
+																	) }
+																</span>
+															) }
 															{ ! settingsOpen &&
 																renderGroupSummary(
 																	type
@@ -2250,7 +2457,16 @@ export default function EventTickets( {
 														) }
 														{ isSeries && (
 															<td>
-																{ type.has_sales ? (
+																{ isALaCarta(
+																	type
+																) ? (
+																	<span>
+																		{ __(
+																			'This instance',
+																			'fair-events'
+																		) }
+																	</span>
+																) : type.has_sales ? (
 																	<span>
 																		{ type.recurrence_scope ===
 																		'whole_series'
@@ -2484,30 +2700,41 @@ export default function EventTickets( {
 																		}
 																		className="fair-events-tickets__settings-extensions"
 																	>
-																		<CheckboxControl
-																			label={ __(
-																				'Enable extensions',
-																				'fair-events'
+																		{ isALaCarta(
+																			type
+																		) &&
+																			renderALaCartaActivities(
+																				type,
+																				tIndex
 																			) }
-																			checked={
-																				type.activities_enabled !==
-																					false &&
-																				! extensionsLocked
-																			}
-																			disabled={
-																				extensionsLocked
-																			}
-																			onChange={ (
-																				value
-																			) =>
-																				updateTicketType(
-																					tIndex,
-																					'activities_enabled',
+																		{ ! isALaCarta(
+																			type
+																		) && (
+																			<CheckboxControl
+																				label={ __(
+																					'Enable extensions',
+																					'fair-events'
+																				) }
+																				checked={
+																					type.activities_enabled !==
+																						false &&
+																					! extensionsLocked
+																				}
+																				disabled={
+																					extensionsLocked
+																				}
+																				onChange={ (
 																					value
-																				)
-																			}
-																			__nextHasNoMarginBottom
-																		/>
+																				) =>
+																					updateTicketType(
+																						tIndex,
+																						'activities_enabled',
+																						value
+																					)
+																				}
+																				__nextHasNoMarginBottom
+																			/>
+																		) }
 																		{ extensionsOn && (
 																			<HStack
 																				alignment="top"
@@ -2700,6 +2927,29 @@ export default function EventTickets( {
 																'fair-events'
 															) }
 														</Button>
+														<Button
+															variant="secondary"
+															size="small"
+															onClick={
+																addALaCartaTicketType
+															}
+														>
+															{ __(
+																'+ Add A la carta ticket',
+																'fair-events'
+															) }
+														</Button>
+														<p
+															className="description"
+															style={ {
+																margin: 0,
+															} }
+														>
+															{ __(
+																'An A la carta ticket has a base price, and the buyer chooses activities that each have their own price. On a series it is sold for one date.',
+																'fair-events'
+															) }
+														</p>
 													</VStack>
 												</td>
 											</tr>
