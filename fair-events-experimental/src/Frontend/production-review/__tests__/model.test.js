@@ -81,10 +81,14 @@ describe( 'production review model', () => {
 	} );
 
 	it( 'only sends meaningful text while not saving', () => {
-		expect( canSendComment( { draft: '  ', commentPhase: IDLE } ) ).toBe( false );
+		expect( canSendComment( { draft: '  ', commentPhase: IDLE } ) ).toBe(
+			false
+		);
 		expect( canSendComment( { draft: 'Hi', commentPhase: SAVING } ) ).toBe(
 			false
 		);
-		expect( canSendComment( { draft: 'Hi', commentPhase: IDLE } ) ).toBe( true );
+		expect( canSendComment( { draft: 'Hi', commentPhase: IDLE } ) ).toBe(
+			true
+		);
 	} );
 } );
