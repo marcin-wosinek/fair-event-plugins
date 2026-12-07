@@ -12,6 +12,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createEventDate,
+	requestSender,
+	saveTickets,
+} from '../../../../e2e/support/ticketed-event';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -146,7 +151,8 @@ test.describe( 'Event contributors', () => {
 	 * @return {Promise<Object>} `{ id, occurrenceIds, workshopId, breakId }`.
 	 */
 	const createEvent = async ( { rrule, startDate = '2035-09-04' } = {} ) => {
-		const created = await call( 'post', EVENT_DATES_PATH, {
+		const send = requestSender( api, adminHeaders );
+		const created = await createEventDate( send, {
 			title: `Contributors ${ Date.now() } ${ Math.random() }`,
 			start_date: startDate,
 			start_time: '18:00:00',
@@ -154,47 +160,29 @@ test.describe( 'Event contributors', () => {
 			end_time: '21:00:00',
 			...( rrule ? { rrule } : {} ),
 		} );
-		expect( created.status, JSON.stringify( created.body ) ).toBe( 201 );
-		const id = created.body.id;
-		const occurrenceIds = ( created.body.generated_occurrences || [] ).map(
+		const id = created.id;
+		const occurrenceIds = ( created.generated_occurrences || [] ).map(
 			( o ) => o.id
 		);
 		eventDateIds.push( id, ...occurrenceIds );
 
-		const tickets = await call( 'put', `${ eventPath( id ) }/tickets`, {
-			capacity: null,
-			ticket_types: [
+		const tickets = await saveTickets( send, id, {
+			types: [
 				{
 					name: 'Regular',
-					capacity: null,
-					minimum_activities: 0,
 					maximum_activities: null,
 					activities_enabled: true,
-					disable_at: null,
-					recurrence_scope: 'single_instance',
-					minimum_instances: 1,
-					group_ids: [],
 				},
 			],
-			sale_periods: [
-				{
-					name: 'Always',
-					sale_start: '2020-01-01 00:00:00',
-					sale_end: '2099-01-01 00:00:00',
-				},
-			],
-			prices: [
-				{ ticket_type_index: 0, sale_period_index: 0, price: 0 },
-			],
-			options: [ { name: 'Salsa workshop', price: 0, capacity: null } ],
+			salePeriodName: 'Always',
+			activities: [ { name: 'Salsa workshop' } ],
 			settings: { schedule_enabled: true },
 		} );
-		expect( tickets.status, JSON.stringify( tickets.body ) ).toBe( 200 );
 
 		const schedule = await call( 'put', `${ eventPath( id ) }/schedule`, {
 			items: [
 				{
-					ticket_option_id: tickets.body.options[ 0 ].id,
+					ticket_option_id: tickets.options[ 0 ].id,
 					bookable: true,
 					start_datetime: `${ startDate } 18:00:00`,
 					end_datetime: `${ startDate } 19:30:00`,

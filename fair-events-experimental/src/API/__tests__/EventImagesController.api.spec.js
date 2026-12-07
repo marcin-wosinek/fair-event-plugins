@@ -19,6 +19,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+	trackInto,
+} from '../../../../e2e/support/ticketed-event';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -135,81 +140,36 @@ test.describe( 'EventImagesController', () => {
 	 */
 	const createEvent = async ( { rrule } = {} ) => {
 		const title = `Event images ${ Date.now() } ${ Math.random() }`;
-		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
-			headers: adminHeaders,
-			data: { title, status: 'publish' },
-		} );
-		expect( postRes.ok() ).toBeTruthy();
-		const postId = ( await postRes.json() ).id;
-		postIds.push( postId );
-
-		const edRes = await api.post( EVENT_DATES_PATH, {
-			headers: adminHeaders,
-			data: {
-				title,
-				link_type: 'post',
+		const {
+			postId,
+			eventDateId: id,
+			occurrenceIds: allIds,
+			optionIds,
+		} = await createTicketedEvent( requestSender( api, adminHeaders ), {
+			title,
+			date: {
 				start_date: '2035-10-06',
-				end_date: '2035-10-06',
 				start_time: '09:00:00',
 				end_time: '18:00:00',
 				...( rrule ? { rrule } : {} ),
 			},
+			tickets: {
+				types: [
+					{
+						name: 'Regular',
+						maximum_activities: null,
+						activities_enabled: true,
+					},
+				],
+				activities: [ { name: 'Acro' } ],
+				settings: { schedule_enabled: true },
+			},
+			track: trackInto( postIds, eventDateIds ),
 		} );
-		const edBody = await edRes.json();
-		expect( edRes.ok(), JSON.stringify( edBody ) ).toBeTruthy();
-		const id = edBody.id;
-		const occurrenceIds = ( edBody.generated_occurrences || [] ).map(
-			( o ) => o.id
-		);
-		eventDateIds.push( id, ...occurrenceIds );
-
-		const link = await api.put( `${ EVENT_DATES_PATH }/${ id }`, {
-			headers: adminHeaders,
-			data: { event_id: postId },
-		} );
-		expect( link.ok() ).toBeTruthy();
-
-		const tickets = await api.put(
-			`${ EVENT_DATES_PATH }/${ id }/tickets`,
-			{
-				headers: adminHeaders,
-				data: {
-					capacity: null,
-					ticket_types: [
-						{
-							name: 'Regular',
-							capacity: null,
-							minimum_activities: 0,
-							maximum_activities: null,
-							activities_enabled: true,
-							disable_at: null,
-							recurrence_scope: 'single_instance',
-							minimum_instances: 1,
-							group_ids: [],
-						},
-					],
-					sale_periods: [
-						{
-							name: 'Always on',
-							sale_start: '2020-01-01 00:00:00',
-							sale_end: '2099-01-01 00:00:00',
-						},
-					],
-					prices: [
-						{
-							ticket_type_index: 0,
-							sale_period_index: 0,
-							price: 0,
-						},
-					],
-					options: [ { name: 'Acro', price: 0, capacity: null } ],
-					settings: { schedule_enabled: true },
-				},
-			}
-		);
-		const ticketsBody = await tickets.json();
-		expect( tickets.ok(), JSON.stringify( ticketsBody ) ).toBeTruthy();
-		const optionId = ticketsBody.options[ 0 ].id;
+		// The shared fixture lists the date itself first; callers want the generated ones.
+		const occurrenceIds = allIds.filter( ( dateId ) => dateId !== id );
+		eventDateIds.push( ...occurrenceIds );
+		const optionId = optionIds.Acro;
 
 		const schedule = await api.put(
 			`${ EVENT_DATES_PATH }/${ id }/schedule`,
