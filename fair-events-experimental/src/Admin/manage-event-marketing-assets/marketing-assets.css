@@ -216,49 +216,8 @@
 	max-width: 360px;
 }
 
-/* Design feedback (#2631). */
-.fair-events-marketing-review-choices,
-.fair-events-marketing-review-links,
-.fair-events-marketing-review-requests,
-.fair-events-marketing-review-recipients {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-}
-
-.fair-events-marketing-review-choices li,
-.fair-events-marketing-review-links li,
-.fair-events-marketing-review-recipients li {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px 12px;
-	padding: 6px 0;
-	overflow-wrap: anywhere;
-}
-
-.fair-events-marketing-review-thumb {
-	width: 48px;
-	height: 48px;
-	object-fit: cover;
-	border: 1px solid #dcdcde;
-}
-
-.fair-events-marketing-review-requests > li {
-	padding: 12px 0;
-	border-top: 1px solid #dcdcde;
-}
-
-.fair-events-marketing-review-requests h3 {
-	margin: 0 0 4px;
-	font-size: 14px;
-}
-
-.fair-events-marketing-review-status {
-	color: #50575e;
-	font-size: 12px;
-}
-
+/* Design feedback (#2631). The request card's styles are shared:
+   components/review-requests.css. */
 .fair-events-marketing-feedback {
 	margin-top: 12px;
 	padding-top: 12px;

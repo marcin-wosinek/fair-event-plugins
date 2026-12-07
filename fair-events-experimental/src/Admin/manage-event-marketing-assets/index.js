@@ -11,6 +11,7 @@ import { __ } from '@wordpress/i18n';
 import { addFilter } from '@wordpress/hooks';
 import MarketingAssets, { TAB_NAME } from './MarketingAssets.js';
 import './marketing-assets.css';
+import '../components/review-requests.css';
 
 addFilter(
 	'fairEvents.manageEvent.tabs',

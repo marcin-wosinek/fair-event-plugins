@@ -12,6 +12,7 @@ import { __ } from '@wordpress/i18n';
 import { addFilter } from '@wordpress/hooks';
 import Production, { TAB_NAME } from './Production.js';
 import './production.css';
+import '../components/review-requests.css?production';
 
 addFilter(
 	'fairEvents.manageEvent.tabs',

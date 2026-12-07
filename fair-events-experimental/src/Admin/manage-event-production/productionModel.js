@@ -14,6 +14,29 @@ export const basePath = ( eventDateId ) =>
 	`/fair-events/v1/event-dates/${ eventDateId }/production-assets`;
 
 /**
+ * REST path of a date's production review requests.
+ *
+ * @param {number} eventDateId Event date ID.
+ * @return {string} Path.
+ */
+export const reviewsPath = ( eventDateId ) =>
+	`/fair-events/v1/event-dates/${ eventDateId }/production-reviews`;
+
+/**
+ * The assets a review request can include, as the request card lists
+ * them: the video first, then the stills.
+ *
+ * @param {Object[]} assets Production assets of the date.
+ * @return {Object[]} `{ id, label, thumb }`.
+ */
+export const reviewItems = ( assets ) =>
+	( assets || [] ).map( ( asset ) => ( {
+		id: asset.id,
+		label: asset.title,
+		thumb: asset.image?.available ? asset.image.url : null,
+	} ) );
+
+/**
  * The asset of a kind, if any.
  *
  * @param {Object[]} assets Assets.

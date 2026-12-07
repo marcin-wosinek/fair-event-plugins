@@ -5,6 +5,8 @@ import {
 	linkableVersions,
 	ofKind,
 	rememberUpload,
+	reviewItems,
+	reviewsPath,
 } from '../productionModel.js';
 
 describe( 'production tab model', () => {
@@ -58,5 +60,32 @@ describe( 'production tab model', () => {
 		expect( formatBytes( 64 * 1024 * 1024 ) ).toBe( '64 MB' );
 		expect( formatBytes( 2048 ) ).toBe( '2 KB' );
 		expect( formatBytes( 0 ) ).toBe( '' );
+	} );
+
+	it( 'lists the video and stills a review request can include', () => {
+		const assets = [
+			{ id: 1, kind: 'video', title: 'Final', image: null },
+			{
+				id: 2,
+				kind: 'still',
+				title: 'Poster',
+				image: { available: true, url: 'http://x/p.png' },
+			},
+			{
+				id: 3,
+				kind: 'still',
+				title: 'Gone',
+				image: { available: false, url: null },
+			},
+		];
+		expect( reviewItems( assets ) ).toEqual( [
+			{ id: 1, label: 'Final', thumb: null },
+			{ id: 2, label: 'Poster', thumb: 'http://x/p.png' },
+			{ id: 3, label: 'Gone', thumb: null },
+		] );
+		expect( reviewItems( undefined ) ).toEqual( [] );
+		expect( reviewsPath( 5 ) ).toBe(
+			'/fair-events/v1/event-dates/5/production-reviews'
+		);
 	} );
 } );

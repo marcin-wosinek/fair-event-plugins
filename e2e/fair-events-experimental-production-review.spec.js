@@ -8,6 +8,11 @@
  * comment beside the right asset. The review page stays usable at a phone
  * width, and a signed-out visitor is sent to log in.
  *
+ * Personal links: the organizer selects the assets and a teammate without a
+ * WordPress account in the Production tab, copies that teammate's link, and
+ * the teammate opens it signed out, sees only the selected asset and leaves
+ * feedback that the organizer then reads attributed to them.
+ *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-production-review.spec.js`.
  */
 
@@ -53,6 +58,7 @@ test.describe( 'Production assets and team feedback', () => {
 	let eventDateId;
 	let memberId;
 	let userId;
+	let guestId;
 
 	test.beforeAll( () => {
 		previous = setExperimentalFeature( 'marketing-assets', true );
@@ -68,6 +74,7 @@ test.describe( 'Production assets and team feedback', () => {
 			userId,
 			attachmentMarker: stem,
 		} );
+		removeEventTeamFixtures( { memberId: guestId } );
 	} );
 
 	test( 'organizer uploads, a team member reviews and comments, the organizer reads it', async ( {
@@ -264,5 +271,133 @@ test.describe( 'Production assets and team feedback', () => {
 			organizerVideo.getByText( 'Trim the intro' )
 		).toBeVisible();
 		await expect( organizerVideo.getByText( login ).first() ).toBeVisible();
+	} );
+
+	test( 'organizer copies a personal link; a teammate without an account reviews the selected asset', async ( {
+		page,
+		browser,
+	} ) => {
+		await loginAsAdmin( page );
+		await page.goto( '/wp-admin/admin.php?page=fair-events-manage-event' );
+		const guest = await apiFetch( page, {
+			path: '/fair-events/v1/team-members',
+			method: 'POST',
+			data: { name: 'Nia', surname: `Guest${ suffix }` },
+		} );
+		guestId = guest.id;
+		await apiFetch( page, {
+			path: `/fair-events/v1/event-dates/${ eventDateId }/team-members`,
+			method: 'POST',
+			data: { member_id: guestId },
+		} );
+
+		await page
+			.context()
+			.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
+		await page.goto( manageUrl( eventDateId ) );
+		await page.getByRole( 'button', { name: 'Request feedback' } ).click();
+		const dialog = page.getByRole( 'dialog', { name: 'Request feedback' } );
+		await expect(
+			dialog.getByRole( 'button', { name: 'Create links' } )
+		).toBeDisabled();
+
+		// Only the still goes in the request; the teammate has no account.
+		await dialog.getByLabel( 'Poster' ).check();
+		await dialog.getByLabel( `Nia Guest${ suffix }` ).check();
+		await dialog.getByRole( 'button', { name: 'Create links' } ).click();
+		await dialog
+			.getByRole( 'button', {
+				name: `Copy link for Nia Guest${ suffix }`,
+			} )
+			.click();
+		const link = await page.evaluate( () =>
+			window.navigator.clipboard.readText()
+		);
+		expect( link ).toContain( 'fair_production_review=link#' );
+		await dialog.getByRole( 'button', { name: 'Done' } ).click();
+		await expect(
+			page.getByText( `Nia Guest${ suffix }` ).first()
+		).toBeVisible();
+		await expect( page.getByText( 'Link active' ) ).toBeVisible();
+
+		// The teammate opens the link signed out.
+		const visitor = await browser.newContext();
+		const guestPage = await visitor.newPage();
+		try {
+			await guestPage.goto( link );
+			await expect(
+				guestPage.getByText( 'Reviewing as Nia' )
+			).toBeVisible();
+			await expect(
+				guestPage.locator( 'li.fair-production-review__card' )
+			).toHaveCount( 1 );
+			await expect( guestPage.locator( 'video' ) ).toHaveCount( 0 );
+			const still = guestPage.locator(
+				'li.fair-production-review__card',
+				{
+					hasText: 'Poster',
+				}
+			);
+			await expect(
+				still.getByRole( 'link', { name: 'Download PNG' } )
+			).toBeVisible();
+			await still
+				.getByLabel( 'Written feedback' )
+				.fill( 'Poster needs a date' );
+			await still
+				.getByRole( 'button', { name: 'Send feedback' } )
+				.click();
+			await expect(
+				still.getByText( 'Thanks — your feedback was sent.' )
+			).toBeVisible();
+
+			// Phone width: the link page does not scroll sideways.
+			await guestPage.setViewportSize( { width: 375, height: 800 } );
+			const overflow = await guestPage.evaluate(
+				() =>
+					document.documentElement.scrollWidth -
+					document.documentElement.clientWidth
+			);
+			expect( overflow ).toBeLessThanOrEqual( 0 );
+
+			// A link without its token shows an actionable message.
+			await guestPage.goto( link.split( '#' )[ 0 ] );
+			await expect(
+				guestPage.getByText( 'This review link is incomplete.' )
+			).toBeVisible();
+		} finally {
+			await visitor.close();
+		}
+
+		// The organizer sees the comment on the Poster, by the teammate.
+		await page.reload();
+		const organizerStill = page.locator( '.fair-events-production-card', {
+			hasText: 'Poster',
+		} );
+		await expect(
+			organizerStill.getByText( 'Poster needs a date' )
+		).toBeVisible();
+		await expect(
+			organizerStill.getByText( `Nia Guest${ suffix }` )
+		).toBeVisible();
+
+		// Revoking closes the link.
+		await page
+			.getByRole( 'button', {
+				name: `Revoke the link for Nia Guest${ suffix }`,
+			} )
+			.click();
+		await page.getByRole( 'button', { name: 'Revoke link' } ).click();
+		await expect( page.getByText( 'Link revoked' ) ).toBeVisible();
+		const closed = await browser.newContext();
+		try {
+			const closedPage = await closed.newPage();
+			await closedPage.goto( link );
+			await expect(
+				closedPage.getByText( 'This review link is no longer active.' )
+			).toBeVisible();
+		} finally {
+			await closed.close();
+		}
 	} );
 } );

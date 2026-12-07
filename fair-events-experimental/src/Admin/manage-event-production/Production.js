@@ -5,7 +5,9 @@
  * written feedback beside each asset (#2633). Files upload to the Media
  * Library first and are saved as an asset only once they validate; a still
  * can also reuse an exact marketing version of the same date. The page
- * team members review on is linked from the intro.
+ * signed-in team members review on is linked from the intro; personal
+ * links for teammates without an account are issued by the review request
+ * card, shared with the Marketing tab.
  *
  * @package FairEventsExperimental
  */
@@ -27,9 +29,12 @@ import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
 import CopyUrlButton from '../components/CopyUrlButton.js';
+import ReviewRequestsCard from '../components/ReviewRequestsCard.js';
 import {
 	basePath,
 	canAddStill,
+	reviewItems,
+	reviewsPath,
 	errorText,
 	formatBytes,
 	linkableVersions,
@@ -41,6 +46,49 @@ export const TAB_NAME = 'production';
 
 const marketingPath = ( eventDateId ) =>
 	`/fair-events/v1/event-dates/${ eventDateId }/marketing-assets?per_page=100`;
+
+const teamPath = ( eventDateId ) =>
+	`/fair-events/v1/event-dates/${ eventDateId }/marketing-assets/options`;
+
+/**
+ * Wording of the review request card for production.
+ */
+const reviewCopy = {
+	title: __( 'Review links', 'fair-events-experimental' ),
+	description: __(
+		'Send teammates a personal link to the video and stills you select. They can play and download them and leave written feedback without a WordPress account. Copy each link and send it yourself.',
+		'fair-events-experimental'
+	),
+	teamHint: __(
+		'Team members who are signed in with an account linked in Team members can review every asset on the team review page above.',
+		'fair-events-experimental'
+	),
+	legend: __( 'Production assets', 'fair-events-experimental' ),
+	noItems: __(
+		'Add the final video or a still before asking for feedback.',
+		'fair-events-experimental'
+	),
+	selectBlocker: __(
+		'Select the video or at least one still.',
+		'fair-events-experimental'
+	),
+	modalIntro: __(
+		'Each selected team member gets a personal link. With it they can play and download only the selected assets and leave feedback, without a WordPress account.',
+		'fair-events-experimental'
+	),
+	deletedItem: __( '(removed asset)', 'fair-events-experimental' ),
+	requestedItems: ( labels ) =>
+		sprintf(
+			/* translators: %s: comma-separated production assets */
+			__( 'Assets: %s', 'fair-events-experimental' ),
+			labels.join( ', ' ) ||
+				__( '(every asset was removed)', 'fair-events-experimental' )
+		),
+	replaceBody: __(
+		'%s gets a new link to the same assets. Their current link stops working. The feedback they already sent stays.',
+		'fair-events-experimental'
+	),
+};
 
 /**
  * Upload one file to the Media Library through the production route.
@@ -67,18 +115,21 @@ export default function Production( { eventDateId, eventTitle } ) {
 	const [ loadError, setLoadError ] = useState( null );
 	const [ data, setData ] = useState( null );
 	const [ versions, setVersions ] = useState( [] );
+	const [ team, setTeam ] = useState( [] );
 	const [ notice, setNotice ] = useState( null );
 	const removal = useConfirmAction();
 
 	const load = useCallback( async () => {
-		const [ production, marketing ] = await Promise.all( [
+		const [ production, marketing, options ] = await Promise.all( [
 			apiFetch( { path: basePath( eventDateId ) } ),
 			apiFetch( { path: marketingPath( eventDateId ) } ).catch( () => ( {
 				items: [],
 			} ) ),
+			apiFetch( { path: teamPath( eventDateId ) } ).catch( () => ( {} ) ),
 		] );
 		setData( production );
 		setVersions( marketing.items || [] );
+		setTeam( options.team?.members || [] );
 	}, [ eventDateId ] );
 
 	useEffect( () => {
@@ -181,7 +232,7 @@ export default function Production( { eventDateId, eventTitle } ) {
 								{ sprintf(
 									/* translators: %s: event title */
 									__(
-										'The final video and the stills used to produce “%s”. Team members who are signed in can play and download them on the review page and leave written feedback, shown beside each asset here.',
+										'The final video and the stills used to produce “%s”. Team members can play and download them on the review page, signed in or with a personal link, and leave written feedback, shown beside each asset here.',
 										'fair-events-experimental'
 									),
 									eventTitle || ''
@@ -220,6 +271,19 @@ export default function Production( { eventDateId, eventTitle } ) {
 					{ notice.text }
 				</Notice>
 			) }
+
+			<ReviewRequestsCard
+				config={ {
+					requestsPath: reviewsPath( eventDateId ),
+					items: reviewItems( data.assets ),
+					team,
+					copy: reviewCopy,
+				} }
+				data={ { reviews: data.reviews || [] } }
+				loading={ false }
+				error={ null }
+				reload={ refresh }
+			/>
 
 			<section aria-labelledby="fair-events-production-video">
 				<VStack spacing={ 3 }>

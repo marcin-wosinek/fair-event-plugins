@@ -3,9 +3,13 @@ import {
 	IDLE,
 	SAVED,
 	SAVING,
+	TOKEN_HEADER,
+	basePath,
 	canSendComment,
 	initialState,
 	reducer,
+	requestHeaders,
+	tokenFromHash,
 } from '../model.js';
 
 const review = {
@@ -89,6 +93,27 @@ describe( 'production review model', () => {
 		);
 		expect( canSendComment( { draft: 'Hi', commentPhase: IDLE } ) ).toBe(
 			true
+		);
+	} );
+} );
+
+describe( 'production review access', () => {
+	it( 'reads a personal link from the fragment and sends it as a header', () => {
+		const access = { type: 'link', token: tokenFromHash( '#abc_DEF-123' ) };
+		expect( access.token ).toBe( 'abc_DEF-123' );
+		expect( requestHeaders( access ) ).toEqual( {
+			[ TOKEN_HEADER ]: 'abc_DEF-123',
+		} );
+		expect( basePath( access ) ).toBe(
+			'/fair-events/v1/production-review/invitation'
+		);
+	} );
+
+	it( 'uses the event date and no token when signed in', () => {
+		const access = { type: 'account', eventDateId: 7 };
+		expect( requestHeaders( access ) ).toEqual( {} );
+		expect( basePath( access ) ).toBe(
+			'/fair-events/v1/event-dates/7/production-review'
 		);
 	} );
 } );
