@@ -43,6 +43,25 @@ import {
 const wrap = { overflowWrap: 'anywhere' };
 
 /**
+ * A ticket's status, in words.
+ *
+ * @param {string} status Ticket status from the API.
+ * @return {string} Label
+ */
+function ticketStatusLabel( status ) {
+	switch ( status ) {
+		case 'confirmed':
+			return __( 'Confirmed', 'fair-events' );
+		case 'refunded':
+			return __( 'Refunded', 'fair-events' );
+		case 'cancelled':
+			return __( 'Cancelled', 'fair-events' );
+		default:
+			return status;
+	}
+}
+
+/**
  * The date and time of a session, from its linked schedule item.
  *
  * @param {Object} session Session from the API.
@@ -303,9 +322,7 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 						) }
 						<dt>{ __( 'Ticket status', 'fair-events' ) }</dt>
 						<dd style={ { margin: 0 } }>
-							{ ticket.status === 'refunded'
-								? __( 'Refunded', 'fair-events' )
-								: ticket.status }
+							{ ticketStatusLabel( ticket.status ) }
 							{ ticket.attended_at &&
 								` — ${ __( 'checked in', 'fair-events' ) }` }
 						</dd>
@@ -332,6 +349,7 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 								listStyle: 'none',
 								margin: 0,
 								padding: 0,
+								width: '100%',
 							} }
 						>
 							{ ticket.sessions.map( ( session ) => {
