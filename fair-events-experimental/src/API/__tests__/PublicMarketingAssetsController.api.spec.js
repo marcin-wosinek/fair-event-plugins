@@ -331,7 +331,11 @@ test.describe( 'PublicMarketingAssetsController', () => {
 			'members',
 			'text',
 			'text_format',
+			'use_from',
+			'use_to',
 		] );
+		expect( first.use_from ).toBeNull();
+		expect( first.use_to ).toBeNull();
 		expect( first.text ).toBe( EXACT_TEXT );
 		expect( Object.keys( first.image ).sort() ).toEqual( [
 			'alt',
@@ -647,6 +651,47 @@ test.describe( 'PublicMarketingAssetsController', () => {
 		);
 		expect( versions.stored ).toBe( versions.current );
 		expect( Number( versions.current ) ).toBeGreaterThan( 2 );
+	} );
+
+	test( 'usage dates are guidance: past, current and future assets stay listed (#2602)', async () => {
+		const { id } = await createEvent();
+		await createAsset( id, {
+			label: 'Past',
+			text: 'Past',
+			use_from: '2001-01-01',
+			use_to: '2001-01-31',
+		} );
+		await createAsset( id, {
+			label: 'Current',
+			text: 'Current',
+			use_from: '2001-01-01',
+			use_to: '2999-12-31',
+		} );
+		await createAsset( id, {
+			label: 'Future',
+			text: 'Future',
+			use_from: '2998-01-01',
+		} );
+		await createAsset( id, { label: 'Undated', text: 'Undated' } );
+
+		const body = await publicList( id );
+		expect( body.total ).toBe( 4 );
+		const byLabel = Object.fromEntries(
+			body.items.map( ( item ) => [ item.label, item ] )
+		);
+		expect( byLabel.Past ).toMatchObject( {
+			use_from: '2001-01-01',
+			use_to: '2001-01-31',
+		} );
+		expect( byLabel.Current.use_to ).toBe( '2999-12-31' );
+		expect( byLabel.Future ).toMatchObject( {
+			use_from: '2998-01-01',
+			use_to: null,
+		} );
+		expect( byLabel.Undated ).toMatchObject( {
+			use_from: null,
+			use_to: null,
+		} );
 	} );
 
 	test( 'direct image URLs stay reachable around publication changes', async () => {

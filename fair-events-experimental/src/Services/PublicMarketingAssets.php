@@ -276,6 +276,8 @@ class PublicMarketingAssets {
 			'image'             => $image,
 			'image_unavailable' => null === $image && ( $row['image_removed'] || $row['attachment_id'] ),
 			'members'           => $linked,
+			'use_from'          => $row['use_from'] ?? null,
+			'use_to'            => $row['use_to'] ?? null,
 		);
 	}
 }

@@ -302,8 +302,76 @@ describe( 'Marketing tab', () => {
 				source_attachment_id: null,
 				member_ids: [ 3 ],
 				schedule_item_id: 31,
+				use_from: null,
+				use_to: null,
 				publish_member_names: true,
 			},
+		} );
+	} );
+
+	it( 'shows saved usage days on cards and saves, clears and validates them (#2602)', async () => {
+		const writes = jest.fn( ( req ) =>
+			Promise.resolve(
+				asset( {
+					id: 12,
+					label: 'Dated',
+					text: 'Hi',
+					use_from: req.data.use_from ?? null,
+					use_to: req.data.use_to ?? null,
+				} )
+			)
+		);
+		mockApi( {
+			items: [
+				asset( { use_from: '2035-10-01', use_to: null } ),
+				asset( { id: 13, label: 'Undated' } ),
+			],
+			writes,
+		} );
+		const { container } = renderTab();
+		await screen.findByRole( 'heading', { name: 'Instagram post' } );
+		const cards = container.querySelectorAll(
+			'.fair-events-marketing-dates'
+		);
+		expect( cards ).toHaveLength( 1 );
+		expect( cards[ 0 ].querySelector( 'time' ) ).toHaveAttribute(
+			'datetime',
+			'2035-10-01'
+		);
+		expect( cards[ 0 ].textContent ).toMatch( /^From:/ );
+		expect( cards[ 0 ].textContent ).not.toMatch( /To:/ );
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Add asset' } ) );
+		fireEvent.change( screen.getByLabelText( 'Use case' ), {
+			target: { value: 'Dated' },
+		} );
+		fireEvent.change( screen.getByLabelText( 'Text' ), {
+			target: { value: 'Hi' },
+		} );
+		fireEvent.change( screen.getByLabelText( 'From' ), {
+			target: { value: '2035-10-03' },
+		} );
+		fireEvent.change( screen.getByLabelText( 'To' ), {
+			target: { value: '2035-10-02' },
+		} );
+		const save = screen.getByRole( 'button', { name: 'Create asset' } );
+		expect( save ).toHaveAttribute( 'aria-disabled', 'true' );
+		expect(
+			screen.getAllByText(
+				'The last day to use the asset cannot be before the first day.'
+			).length
+		).toBeGreaterThan( 0 );
+		// Input is preserved while the error shows.
+		expect( screen.getByLabelText( 'To' ) ).toHaveValue( '2035-10-02' );
+
+		fireEvent.change( screen.getByLabelText( 'To' ), {
+			target: { value: '2035-10-03' },
+		} );
+		fireEvent.click( save );
+		await noticeText( 'Created Dated.' );
+		expect( writes.mock.calls[ 0 ][ 0 ].data ).toMatchObject( {
+			use_from: '2035-10-03',
+			use_to: '2035-10-03',
 		} );
 	} );
 

@@ -13,6 +13,7 @@
 import { useReducer, useEffect, useRef } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
+import { formatDateOnly } from 'fair-events-shared/src/dateTime.js';
 import {
 	initialState,
 	reducer,
@@ -505,6 +506,31 @@ function AssetCard( { asset, copied, onCopied } ) {
 						asset.members.map( memberName ).join( ', ' )
 					) }
 				</p>
+			) }
+
+			{ ( asset.use_from || asset.use_to ) && (
+				<ul className="fair-marketing-assets__dates">
+					{ [
+						[
+							__( 'From', 'fair-events-experimental' ),
+							asset.use_from,
+						],
+						[
+							__( 'To', 'fair-events-experimental' ),
+							asset.use_to,
+						],
+					].map(
+						( [ label, day ] ) =>
+							day && (
+								<li key={ label }>
+									{ label }:{ ' ' }
+									<time dateTime={ day }>
+										{ formatDateOnly( day ) }
+									</time>
+								</li>
+							)
+					) }
+				</ul>
 			) }
 
 			{ /* Actions and copy feedback precede the preview and text. */ }

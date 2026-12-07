@@ -1146,6 +1146,112 @@ test.describe( 'MarketingAssetsController', () => {
 		expect( prefix.total ).toBe( 0 );
 	} );
 
+	test( 'saves, clears and validates usage dates (#2602)', async () => {
+		const { id } = await createEvent();
+		const fieldCode = async ( res, field ) =>
+			( await res.json() ).data.details[ field ]?.code;
+
+		// Omitted on create: both blank.
+		const neither = await createOk( id, { label: 'None', text: 'Hi' } );
+		expect( neither ).toMatchObject( { use_from: null, use_to: null } );
+
+		// Both, either, and the same day twice.
+		const both = await createOk( id, {
+			label: 'Both',
+			text: 'Hi',
+			use_from: '2035-10-01',
+			use_to: '2035-10-03',
+		} );
+		expect( both ).toMatchObject( {
+			use_from: '2035-10-01',
+			use_to: '2035-10-03',
+		} );
+		const onlyTo = await createOk( id, {
+			label: 'To',
+			text: 'Hi',
+			use_to: '2035-10-03',
+		} );
+		expect( onlyTo ).toMatchObject( {
+			use_from: null,
+			use_to: '2035-10-03',
+		} );
+		const sameDay = await createOk( id, {
+			label: 'Same',
+			text: 'Hi',
+			use_from: '2035-10-02',
+			use_to: '2035-10-02',
+		} );
+		expect( sameDay.use_from ).toBe( sameDay.use_to );
+
+		// Reread: stored as calendar days.
+		const reread = await ( await read( id, both.id ) ).json();
+		expect( reread ).toMatchObject( {
+			use_from: '2035-10-01',
+			use_to: '2035-10-03',
+		} );
+
+		// Omitted on update keeps both; each clears independently.
+		const relabel = await patch( id, both.id, { label: 'Renamed' } );
+		expect( await relabel.json() ).toMatchObject( {
+			use_from: '2035-10-01',
+			use_to: '2035-10-03',
+		} );
+		const clearFrom = await patch( id, both.id, { use_from: '' } );
+		expect( await clearFrom.json() ).toMatchObject( {
+			use_from: null,
+			use_to: '2035-10-03',
+		} );
+		const clearTo = await patch( id, both.id, { use_to: null } );
+		expect( await clearTo.json() ).toMatchObject( {
+			use_from: null,
+			use_to: null,
+		} );
+
+		// Invalid days.
+		for ( const bad of [ '2035-02-30', '2035-13-01', '10/03/2035', 'x' ] ) {
+			const res = await create( id, {
+				label: 'Bad',
+				text: 'Hi',
+				use_from: bad,
+			} );
+			expect( res.status() ).toBe( 400 );
+			expect( await fieldCode( res, 'use_from' ) ).toBe(
+				'marketing_asset_use_from_invalid'
+			);
+		}
+		const badTo = await create( id, {
+			label: 'Bad',
+			text: 'Hi',
+			use_to: '2035-02-30',
+		} );
+		expect( badTo.status() ).toBe( 400 );
+		expect( await fieldCode( badTo, 'use_to' ) ).toBe(
+			'marketing_asset_use_to_invalid'
+		);
+
+		// Reversed ranges on create and on partial updates.
+		const reversed = await create( id, {
+			label: 'Rev',
+			text: 'Hi',
+			use_from: '2035-10-03',
+			use_to: '2035-10-02',
+		} );
+		expect( reversed.status() ).toBe( 400 );
+		expect( await fieldCode( reversed, 'use_to' ) ).toBe(
+			'marketing_asset_use_range_invalid'
+		);
+		const lateFrom = await patch( id, sameDay.id, {
+			use_from: '2035-10-03',
+		} );
+		expect( lateFrom.status() ).toBe( 400 );
+		const earlyTo = await patch( id, sameDay.id, { use_to: '2035-10-01' } );
+		expect( earlyTo.status() ).toBe( 400 );
+		expect( await ( await read( id, sameDay.id ) ).json() ).toMatchObject( {
+			use_from: '2035-10-02',
+			use_to: '2035-10-02',
+		} );
+	} );
+
 	test( 'paginates and deletes', async () => {
 		const { id } = await createEvent();
 		const ids = [];

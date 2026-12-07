@@ -84,6 +84,8 @@ describe( 'toPayload', () => {
 			source_attachment_id: null,
 			member_ids: [ 2, 3 ],
 			schedule_item_id: 31,
+			use_from: null,
+			use_to: null,
 		} );
 	} );
 
@@ -214,5 +216,60 @@ describe( 'member name publication (#2430)', () => {
 				publishMemberNames: true,
 			} )
 		).toMatchObject( { member_ids: [ 2 ], publish_member_names: true } );
+	} );
+} );
+
+describe( 'usage dates (#2602)', () => {
+	const stored = formFromAsset( {
+		label: 'Post',
+		text: 'Hi',
+		use_from: '2035-10-01',
+		use_to: '2035-10-03',
+	} );
+
+	it( 'hydrates saved days and blanks', () => {
+		expect( stored ).toMatchObject( {
+			useFrom: '2035-10-01',
+			useTo: '2035-10-03',
+		} );
+		expect( formFromAsset( { label: 'x' } ) ).toMatchObject( {
+			useFrom: '',
+			useTo: '',
+		} );
+		expect( emptyForm() ).toMatchObject( { useFrom: '', useTo: '' } );
+	} );
+
+	it( 'sends only the edited or cleared day, null to clear', () => {
+		expect( toPayload( stored, stored ) ).toEqual( {} );
+		expect( toPayload( { ...stored, useFrom: '' }, stored ) ).toEqual( {
+			use_from: null,
+		} );
+		expect(
+			toPayload( { ...stored, useTo: '2035-10-05' }, stored )
+		).toEqual( { use_to: '2035-10-05' } );
+		expect( isFormDirty( { ...stored, useTo: '' }, stored ) ).toBe( true );
+		expect( toPayload( emptyForm() ) ).toMatchObject( {
+			use_from: null,
+			use_to: null,
+		} );
+	} );
+
+	it( 'accepts equal days and blocks a range that ends first', () => {
+		const form = { ...stored, useFrom: '2035-10-03' };
+		expect( saveBlocker( form, { ...messages, range: 'range' } ) ).toBe(
+			''
+		);
+		expect(
+			saveBlocker(
+				{ ...form, useTo: '2035-10-02' },
+				{ ...messages, range: 'range' }
+			)
+		).toBe( 'range' );
+		expect(
+			saveBlocker(
+				{ ...form, useFrom: '' },
+				{ ...messages, range: 'range' }
+			)
+		).toBe( '' );
 	} );
 } );

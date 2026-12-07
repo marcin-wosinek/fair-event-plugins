@@ -74,6 +74,8 @@ export function emptyForm() {
 		source: null,
 		memberIds: [],
 		scheduleItemId: null,
+		useFrom: '',
+		useTo: '',
 		publishMemberNames: false,
 	};
 }
@@ -94,6 +96,8 @@ export function formFromAsset( asset ) {
 		source: asset.source || null,
 		memberIds: [ ...( asset.member_ids || [] ) ],
 		scheduleItemId: asset.schedule_item_id || null,
+		useFrom: asset.use_from || '',
+		useTo: asset.use_to || '',
 		publishMemberNames: false,
 	};
 }
@@ -170,6 +174,8 @@ export function isFormDirty( form, original ) {
 			( original.image?.attachment_id || null ) ||
 		sourceId( form ) !== sourceId( original ) ||
 		form.scheduleItemId !== original.scheduleItemId ||
+		form.useFrom !== original.useFrom ||
+		form.useTo !== original.useTo ||
 		form.publishMemberNames !== original.publishMemberNames ||
 		! sameIds( form.memberIds, original.memberIds )
 	);
@@ -198,6 +204,21 @@ export function publicationNeeds( form, original, linkedMembers = [] ) {
 }
 
 /**
+ * The message for a usage range that ends before it starts, or an empty
+ * string. Days are `YYYY-MM-DD`, so they compare as text; equal days are
+ * fine and a blank day never conflicts.
+ *
+ * @param {Object} form     Form.
+ * @param {string} message  Translated message.
+ * @return {string} Message, or an empty string.
+ */
+export function useRangeError( form, message ) {
+	return form.useFrom && form.useTo && form.useTo < form.useFrom
+		? message
+		: '';
+}
+
+/**
  * Why the form cannot be saved, or an empty string when it can.
  *
  * @param {Object}   form       Form.
@@ -207,6 +228,7 @@ export function publicationNeeds( form, original, linkedMembers = [] ) {
  * @param {string}   messages.image   The chosen image cannot be used.
  * @param {string}   [messages.source] The chosen SVG source cannot be used.
  * @param {string}   [messages.tooLong] Text or label over the limit.
+ * @param {string}   [messages.range] The last day is before the first.
  * @param {string}   [messages.publication] Members added without confirming their names are public.
  * @param {Object}   limits     `{ maxLabel, maxText }`.
  * @param {Object}   [needs]    From publicationNeeds().
@@ -221,6 +243,9 @@ export function saveBlocker( form, messages, limits = {}, needs = null ) {
 		( limits.maxText && [ ...form.text ].length > limits.maxText )
 	) {
 		return messages.tooLong || '';
+	}
+	if ( form.useFrom && form.useTo && form.useTo < form.useFrom ) {
+		return messages.range || '';
 	}
 	if ( form.image && ! form.image.available ) {
 		return messages.image;
@@ -255,6 +280,8 @@ export function toPayload( form, original = null ) {
 		source_attachment_id: sourceId( form ),
 		member_ids: form.memberIds,
 		schedule_item_id: form.scheduleItemId,
+		use_from: form.useFrom || null,
+		use_to: form.useTo || null,
 	};
 	if ( form.publishMemberNames ) {
 		full.publish_member_names = true;
@@ -292,6 +319,12 @@ export function toPayload( form, original = null ) {
 	}
 	if ( form.scheduleItemId !== original.scheduleItemId ) {
 		body.schedule_item_id = full.schedule_item_id;
+	}
+	if ( form.useFrom !== original.useFrom ) {
+		body.use_from = full.use_from;
+	}
+	if ( form.useTo !== original.useTo ) {
+		body.use_to = full.use_to;
 	}
 	return body;
 }

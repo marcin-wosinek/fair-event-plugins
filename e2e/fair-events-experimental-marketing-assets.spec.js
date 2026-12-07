@@ -38,6 +38,11 @@
  * their sources and the older asset stay individually editable, and
  * another date is unaffected.
  *
+ * Usage dates (#2602): saves From and To days in a browser and a site
+ * time zone far from UTC, reloads, sees the exact days on the Marketing
+ * card and the public page, rejects a reversed range keeping the input,
+ * and clears each day independently.
+ *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-marketing-assets.spec.js`.
  */
 
@@ -69,6 +74,7 @@ test.describe('Marketing assets', () => {
 	let htmlEventDateId;
 	let filterEventDateId;
 	let svgEventDateId;
+	let datesEventDateId;
 	let versionsEventDateId;
 	let otherVersionsEventDateId;
 	let memberId;
@@ -90,6 +96,7 @@ test.describe('Marketing assets', () => {
 			svgEventDateId,
 			versionsEventDateId,
 			otherVersionsEventDateId,
+			datesEventDateId,
 		].filter(Boolean)) {
 			wpCli(
 				`eval 'FairEvents\\Models\\EventDates::delete_by_id( ${Number(
@@ -1052,7 +1059,9 @@ test.describe('Marketing assets', () => {
 			)
 		).toBeVisible();
 		await expect(
-			row('jpeg').getByText('it may already be saved', { exact: false })
+			row('jpeg').getByText('it may already be saved', {
+				exact: false,
+			})
 		).toBeVisible();
 		await expect(
 			row('jpeg').getByRole('button', { name: /^Remove SVG source/ })
@@ -1134,6 +1143,138 @@ test.describe('Marketing assets', () => {
 		const other = await listOf(otherVersionsEventDateId);
 		expect(other.total).toBe(1);
 		expect(other.items[0].text).toBe('Other date');
+	});
+
+	test('save, clear and display marketing asset usage dates', async ({
+		browser,
+	}) => {
+		const previousTimezone = wpCli('option get timezone_string', {
+			allowFailure: true,
+		});
+		wpCli('option update timezone_string Pacific/Auckland');
+		const context = await browser.newContext({
+			timezoneId: 'America/Los_Angeles',
+		});
+		const page = await context.newPage();
+		try {
+			await loginAsAdmin(page);
+			await page.goto(
+				'/wp-admin/admin.php?page=fair-events-manage-event'
+			);
+			const created = await apiFetch(page, {
+				path: '/fair-events/v1/event-dates',
+				method: 'POST',
+				data: {
+					title: `Marketing dates event ${suffix}`,
+					start_date: '2035-09-01',
+					end_date: '2035-09-01',
+				},
+			});
+			datesEventDateId = created.id;
+
+			await page.goto(manageUrl(datesEventDateId));
+			await page.getByRole('button', { name: 'Add asset' }).click();
+			await page.getByLabel('Use case').fill('Dated poster');
+			await page.getByLabel('Text', { exact: true }).fill('Come along');
+			await page
+				.getByRole('textbox', { name: 'From', exact: true })
+				.fill('2035-03-01');
+			await page
+				.getByRole('textbox', { name: 'To', exact: true })
+				.fill('2035-02-28');
+			await expect(
+				page
+					.getByText(
+						'The last day to use the asset cannot be before the first day.'
+					)
+					.first()
+			).toBeVisible();
+			await expect(
+				page.getByRole('button', { name: 'Create asset' })
+			).toHaveAttribute('aria-disabled', 'true');
+			await expect(
+				page.getByRole('textbox', { name: 'To', exact: true })
+			).toHaveValue('2035-02-28');
+
+			await page
+				.getByRole('textbox', { name: 'To', exact: true })
+				.fill('2035-03-31');
+			await page.getByRole('button', { name: 'Create asset' }).click();
+			await expect(notice(page, 'Created Dated poster.')).toBeVisible();
+
+			// Exact days after a reload, on the card and in the editor.
+			await page.reload();
+			const times = page.locator('.fair-events-marketing-dates time');
+			await expect(times).toHaveCount(2);
+			await expect(times.nth(0)).toHaveAttribute(
+				'datetime',
+				'2035-03-01'
+			);
+			await expect(times.nth(1)).toHaveAttribute(
+				'datetime',
+				'2035-03-31'
+			);
+			await page
+				.getByRole('button', { name: 'Edit Dated poster' })
+				.click();
+			await expect(
+				page.getByRole('textbox', { name: 'From', exact: true })
+			).toHaveValue('2035-03-01');
+			await expect(
+				page.getByRole('textbox', { name: 'To', exact: true })
+			).toHaveValue('2035-03-31');
+
+			// The public page shows the same days.
+			const publicPage = await context.newPage();
+			await publicPage.goto(
+				`/?fair_marketing_assets=${datesEventDateId}`
+			);
+			const publicTimes = publicPage.locator(
+				'.fair-marketing-assets__dates time'
+			);
+			await expect(publicTimes).toHaveCount(2);
+			await expect(publicTimes.nth(0)).toHaveAttribute(
+				'datetime',
+				'2035-03-01'
+			);
+			await expect(publicTimes.nth(1)).toHaveAttribute(
+				'datetime',
+				'2035-03-31'
+			);
+			await publicPage.close();
+
+			// Clear To only, then From.
+			await page
+				.getByRole('textbox', { name: 'To', exact: true })
+				.fill('');
+			await page.getByRole('button', { name: 'Save asset' }).click();
+			await expect(notice(page, 'Saved Dated poster.')).toBeVisible();
+			await page.reload();
+			await expect(times).toHaveCount(1);
+			await expect(times.first()).toHaveAttribute(
+				'datetime',
+				'2035-03-01'
+			);
+			await page
+				.getByRole('button', { name: 'Edit Dated poster' })
+				.click();
+			await page
+				.getByRole('textbox', { name: 'From', exact: true })
+				.fill('');
+			await page.getByRole('button', { name: 'Save asset' }).click();
+			await expect(notice(page, 'Saved Dated poster.')).toBeVisible();
+			await page.reload();
+			await expect(times).toHaveCount(0);
+		} finally {
+			await context.close();
+			if (previousTimezone) {
+				wpCli(
+					`option update timezone_string '${previousTimezone.trim()}'`
+				);
+			} else {
+				wpCli("option update timezone_string ''");
+			}
+		}
 	});
 
 	test('the tab is absent while the bundle is off', async ({ page }) => {
