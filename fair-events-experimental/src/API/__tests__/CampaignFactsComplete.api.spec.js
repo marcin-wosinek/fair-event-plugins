@@ -36,6 +36,11 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import {
+	createTicketedEvent,
+	requestSender,
+	trackInto,
+} from '../../../../e2e/support/ticketed-event';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -217,68 +222,42 @@ test.describe( 'Complete campaign facts', () => {
 	 */
 	const createEvent = async ( { rrule, schedule = true } = {} ) => {
 		const title = `Complete facts ${ Date.now() } ${ Math.random() }`;
-		const post = await call( 'post', '/wp-json/wp/v2/fair_event', {
+		const {
+			postId,
+			eventDateId: id,
+			occurrenceIds: allIds,
+			optionIds,
+		} = await createTicketedEvent( requestSender( api, adminHeaders ), {
 			title,
-			status: 'publish',
+			date: {
+				start_date: '2037-03-04',
+				start_time: '18:00:00',
+				end_time: '22:00:00',
+				...( rrule ? { rrule } : {} ),
+			},
+			tickets: schedule && {
+				types: [
+					{
+						name: 'Regular',
+						maximum_activities: null,
+						activities_enabled: true,
+					},
+				],
+				salePeriodName: 'Always',
+				activities: [ { name: 'Acro workshop', capacity: 1 } ],
+				settings: { schedule_enabled: true },
+			},
+			track: trackInto( postIds, eventDateIds ),
 		} );
-		expect( post.status, JSON.stringify( post.body ) ).toBe( 201 );
-		postIds.push( post.body.id );
-
-		const created = await call( 'post', EVENT_DATES_PATH, {
-			title,
-			link_type: 'post',
-			start_date: '2037-03-04',
-			end_date: '2037-03-04',
-			start_time: '18:00:00',
-			end_time: '22:00:00',
-			...( rrule ? { rrule } : {} ),
-		} );
-		expect( created.status, JSON.stringify( created.body ) ).toBe( 201 );
-		const id = created.body.id;
-		const occurrenceIds = ( created.body.generated_occurrences || [] ).map(
-			( o ) => o.id
-		);
-		eventDateIds.push( id, ...occurrenceIds );
-
-		const link = await call( 'put', eventPath( id ), {
-			event_id: post.body.id,
-		} );
-		expect( link.status, JSON.stringify( link.body ) ).toBe( 200 );
+		// The shared fixture lists the date itself first; callers want the generated ones.
+		const occurrenceIds = allIds.filter( ( dateId ) => dateId !== id );
+		eventDateIds.push( ...occurrenceIds );
 
 		if ( ! schedule ) {
-			return { id, postId: post.body.id, occurrenceIds };
+			return { id, postId, occurrenceIds };
 		}
 
-		const tickets = await call( 'put', `${ eventPath( id ) }/tickets`, {
-			capacity: null,
-			ticket_types: [
-				{
-					name: 'Regular',
-					capacity: null,
-					minimum_activities: 0,
-					maximum_activities: null,
-					activities_enabled: true,
-					disable_at: null,
-					recurrence_scope: 'single_instance',
-					minimum_instances: 1,
-					group_ids: [],
-				},
-			],
-			sale_periods: [
-				{
-					name: 'Always',
-					sale_start: '2020-01-01 00:00:00',
-					sale_end: '2099-01-01 00:00:00',
-				},
-			],
-			prices: [
-				{ ticket_type_index: 0, sale_period_index: 0, price: 0 },
-			],
-			options: [ { name: 'Acro workshop', price: 0, capacity: 1 } ],
-			settings: { schedule_enabled: true },
-		} );
-		expect( tickets.status, JSON.stringify( tickets.body ) ).toBe( 200 );
-		const optionId = tickets.body.options[ 0 ].id;
+		const optionId = optionIds[ 'Acro workshop' ];
 
 		const saved = await call( 'put', `${ eventPath( id ) }/schedule`, {
 			items: [
@@ -309,7 +288,7 @@ test.describe( 'Complete campaign facts', () => {
 
 		return {
 			id,
-			postId: post.body.id,
+			postId,
 			occurrenceIds,
 			optionId,
 			workshopId: workshop.id,
