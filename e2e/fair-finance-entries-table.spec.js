@@ -407,3 +407,102 @@ test.describe( 'Fair Finance entries table', () => {
 		expect( visibleEmpty ).toBe( 0 );
 	} );
 } );
+
+test.describe( 'Fair Finance tag chart follows the entry filters (#2638)', () => {
+	// A date no other spec uses keeps the chart to our entries.
+	const DATE = '2034-03-04';
+	const TAG = `e2e-chart-${ STAMP }`;
+	const TAGGED_COUNT = 51;
+	let api;
+	const entryIds = [];
+
+	const chart = ( page ) => page.locator( 'svg[aria-label="Tag chart"]' );
+	const chartRequests = [];
+
+	test.beforeAll( async ( { baseURL } ) => {
+		api = await request.newContext( { baseURL } );
+		const create = async ( data ) => {
+			const res = await api.post( `${ API }/financial-entries`, {
+				headers: adminHeaders,
+				data: {
+					entry_type: 'cost',
+					entry_date: DATE,
+					description: `E2E chart ${ STAMP }`,
+					...data,
+				},
+			} );
+			expect( res.ok(), await res.text() ).toBeTruthy();
+			entryIds.push( ( await res.json() ).id );
+		};
+		// More tagged rows than fit on the first page of the list.
+		for ( let i = 0; i < TAGGED_COUNT; i += 5 ) {
+			await Promise.all(
+				Array.from( { length: Math.min( 5, TAGGED_COUNT - i ) }, () =>
+					create( { amount: 1, tag: TAG } )
+				)
+			);
+		}
+		await create( { amount: 3 } );
+		await create( { amount: 3 } );
+	} );
+
+	test.afterAll( async () => {
+		for ( const id of entryIds ) {
+			await api.delete( `${ API }/financial-entries/${ id }`, {
+				headers: adminHeaders,
+			} );
+		}
+		await api.dispose();
+	} );
+
+	test( 'tag chart follows entry filters across pages and sorting', async ( {
+		page,
+	} ) => {
+		page.on( 'request', ( req ) => {
+			if ( req.url().includes( 'totals-by-tag' ) ) {
+				chartRequests.push( req.url() );
+			}
+		} );
+		await loginAsAdmin( page );
+		await page.goto( ENTRIES_PAGE );
+
+		await page.getByRole( 'button', { name: /^More filters/ } ).click();
+		await page.getByLabel( 'From Date' ).fill( DATE );
+		await page.getByLabel( 'To Date' ).fill( DATE );
+
+		// Every row of the date, not just the first page, is in the chart.
+		await expect( chart( page ) ).toContainText(
+			`${ TAG } cost: ${ TAGGED_COUNT }.00`
+		);
+		await expect( chart( page ) ).toContainText( 'cost: 6.00' );
+
+		// Add the tag filter: the untagged group leaves the chart.
+		await page.getByLabel( 'Tag', { exact: true } ).selectOption( TAG );
+		await expect( chart( page ) ).toContainText(
+			`${ TAG } cost: ${ TAGGED_COUNT }.00`
+		);
+		await expect( chart( page ) ).not.toContainText( 'cost: 6.00' );
+
+		// Paging and sorting leave the chart, and its requests, alone.
+		const requestsBefore = chartRequests.length;
+		await page
+			.getByRole( 'navigation', { name: 'Entry pages' } )
+			.getByRole( 'button', { name: 'Next page' } )
+			.click();
+		await page
+			.getByRole( 'button', { name: /^Amount/ } )
+			.first()
+			.click();
+		await expect( chart( page ) ).toContainText(
+			`${ TAG } cost: ${ TAGGED_COUNT }.00`
+		);
+		expect( chartRequests ).toHaveLength( requestsBefore );
+
+		// Clearing the tag brings the untagged group back.
+		await page.getByLabel( 'Tag', { exact: true } ).selectOption( '' );
+		await expect( chart( page ) ).toContainText( 'cost: 6.00' );
+		await expect( chart( page ) ).toContainText(
+			`${ TAG } cost: ${ TAGGED_COUNT }.00`
+		);
+	} );
+} );

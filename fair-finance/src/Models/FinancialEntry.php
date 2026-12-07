@@ -363,16 +363,6 @@ class FinancialEntry {
 			$where_values[]  = (int) $filters['entry_id'];
 		}
 
-		if ( ! empty( $filters['date_from'] ) ) {
-			$where_clauses[] = 'entry_date >= %s';
-			$where_values[]  = $filters['date_from'];
-		}
-
-		if ( ! empty( $filters['date_to'] ) ) {
-			$where_clauses[] = 'entry_date <= %s';
-			$where_values[]  = $filters['date_to'];
-		}
-
 		if ( ! empty( $filters['budget_id'] ) ) {
 			if ( 'none' === $filters['budget_id'] ) {
 				// A split parent is awaiting a budget when any of its
@@ -393,7 +383,7 @@ class FinancialEntry {
 			}
 		}
 
-		self::add_event_clauses( $filters, $where_clauses, $where_values );
+		self::add_shared_clauses( $filters, $where_clauses, $where_values, false );
 
 		if ( ! empty( $filters['tag'] ) ) {
 			if ( 'none' === $filters['tag'] ) {
@@ -423,32 +413,6 @@ class FinancialEntry {
 					$table_name
 				);
 			}
-		}
-
-		if ( ! empty( $filters['entry_type'] ) && in_array( $filters['entry_type'], array( 'cost', 'income', 'transfer' ), true ) ) {
-			$where_clauses[] = 'entry_type = %s';
-			$where_values[]  = $filters['entry_type'];
-		}
-
-		if ( ! empty( $filters['classified'] ) ) {
-			$where_clauses[] = 'payment_source IS NOT NULL';
-		}
-
-		if ( ! empty( $filters['unmatched'] ) ) {
-			$where_clauses[] = $wpdb->prepare(
-				'NOT EXISTS (SELECT 1 FROM %i d WHERE d.entry_id = %i.id)',
-				Schema::reconciliation_table( 'decisions' ),
-				$table_name
-			);
-		}
-
-		if ( ! empty( $filters['unmatched'] ) && class_exists( '\\FairPaymentsConnector\\Database\\Schema' ) ) {
-			$junction_table  = \FairPaymentsConnector\Database\Schema::get_entry_transactions_table_name();
-			$where_clauses[] = $wpdb->prepare(
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- $table_name comes from Schema::get_*_table_name() and is not user input.
-				'NOT EXISTS (SELECT 1 FROM %i WHERE entry_id = ' . $table_name . '.id)',
-				$junction_table
-			);
 		}
 
 		$where_sql = '';
@@ -506,6 +470,73 @@ class FinancialEntry {
 			'total'   => $total,
 			'pages'   => (int) $pages,
 		);
+	}
+
+	/**
+	 * Add the filter conditions the entries list and the tag totals share.
+	 *
+	 * Covers dates, event, entry type, the classified flag and unmatched
+	 * status. Allocations carry their parent's date and type but not its
+	 * payment source or reconciliation records, so when `$by_owner` is true
+	 * those two checks look at the split parent an allocation belongs to.
+	 *
+	 * @param array $filters       Normalized filters.
+	 * @param array $where_clauses WHERE clauses, extended in place.
+	 * @param array $where_values  Placeholder values, extended in place.
+	 * @param bool  $by_owner      Evaluate classified and unmatched on the parent of an allocation.
+	 * @return void
+	 */
+	private static function add_shared_clauses( $filters, &$where_clauses, &$where_values, $by_owner ) {
+		global $wpdb;
+
+		$table_name = self::get_table_name();
+		$owner_id   = $by_owner ? 'COALESCE(' . $table_name . '.parent_entry_id, ' . $table_name . '.id)' : $table_name . '.id';
+
+		if ( ! empty( $filters['date_from'] ) ) {
+			$where_clauses[] = 'entry_date >= %s';
+			$where_values[]  = $filters['date_from'];
+		}
+
+		if ( ! empty( $filters['date_to'] ) ) {
+			$where_clauses[] = 'entry_date <= %s';
+			$where_values[]  = $filters['date_to'];
+		}
+
+		self::add_event_clauses( $filters, $where_clauses, $where_values );
+
+		if ( ! empty( $filters['entry_type'] ) && in_array( $filters['entry_type'], array( 'cost', 'income', 'transfer' ), true ) ) {
+			$where_clauses[] = 'entry_type = %s';
+			$where_values[]  = $filters['entry_type'];
+		}
+
+		if ( ! empty( $filters['classified'] ) ) {
+			if ( $by_owner ) {
+				$where_clauses[] = $wpdb->prepare(
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- $owner_id is built from Schema::get_*_table_name() and is not user input.
+					'EXISTS (SELECT 1 FROM %i o WHERE o.id = ' . $owner_id . ' AND o.payment_source IS NOT NULL)',
+					$table_name
+				);
+			} else {
+				$where_clauses[] = 'payment_source IS NOT NULL';
+			}
+		}
+
+		if ( ! empty( $filters['unmatched'] ) ) {
+			$where_clauses[] = $wpdb->prepare(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- $owner_id is built from Schema::get_*_table_name() and is not user input.
+				'NOT EXISTS (SELECT 1 FROM %i d WHERE d.entry_id = ' . $owner_id . ')',
+				Schema::reconciliation_table( 'decisions' )
+			);
+
+			if ( class_exists( '\\FairPaymentsConnector\\Database\\Schema' ) ) {
+				$junction_table  = \FairPaymentsConnector\Database\Schema::get_entry_transactions_table_name();
+				$where_clauses[] = $wpdb->prepare(
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- $owner_id is built from Schema::get_*_table_name() and is not user input.
+					'NOT EXISTS (SELECT 1 FROM %i WHERE entry_id = ' . $owner_id . ')',
+					$junction_table
+				);
+			}
+		}
 	}
 
 	/**
@@ -1826,32 +1857,72 @@ class FinancialEntry {
 	/**
 	 * Get totals grouped by tag
 	 *
+	 * Aggregates every matching entry across all pages. Standalone entries
+	 * and split allocations count once each; split parents, transfer parents
+	 * and transfer legs never count, because moving money between budgets is
+	 * neither income nor an expense. Under a budget filter only allocations
+	 * in that budget (or, for "none", without one) count, matching
+	 * get_totals().
+	 *
+	 * @param array $filters Same filters as get_filtered (excluding pagination).
 	 * @return array Array with tag as key and totals as value.
 	 */
-	public static function get_totals_by_tag() {
+	public static function get_totals_by_tag( $filters = array() ) {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
 
-		// Exclude parent entries that have children (to avoid double-counting
-		// splits), and every transfer with its legs: moving money between
-		// budgets is neither income nor an expense.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$results = $wpdb->get_results(
+		$where_clauses = array(
+			"entry_type <> 'transfer'",
 			$wpdb->prepare(
-				"SELECT tag, entry_type, SUM(amount) as total, COUNT(*) as count FROM %i e WHERE e.entry_type <> 'transfer'"
-				. ' AND e.id NOT IN (SELECT DISTINCT parent_entry_id FROM %i WHERE parent_entry_id IS NOT NULL)'
-				. " AND NOT EXISTS (SELECT 1 FROM %i p WHERE p.id = e.parent_entry_id AND p.entry_type = 'transfer')"
-				. ' GROUP BY tag, entry_type',
-				$table_name,
+				'NOT EXISTS (SELECT 1 FROM %i c WHERE c.parent_entry_id = %i.id)',
 				$table_name,
 				$table_name
-			)
+			),
+			$wpdb->prepare(
+				"NOT EXISTS (SELECT 1 FROM %i p WHERE p.id = %i.parent_entry_id AND p.entry_type = 'transfer')",
+				$table_name,
+				$table_name
+			),
 		);
+		$where_values  = array();
+
+		if ( ! empty( $filters['budget_id'] ) ) {
+			if ( 'none' === $filters['budget_id'] ) {
+				$where_clauses[] = 'budget_id IS NULL';
+			} else {
+				$where_clauses[] = 'budget_id = %d';
+				$where_values[]  = (int) $filters['budget_id'];
+			}
+		}
+
+		if ( ! empty( $filters['tag'] ) ) {
+			if ( 'none' === $filters['tag'] ) {
+				$where_clauses[] = 'tag IS NULL';
+			} else {
+				$where_clauses[] = 'tag = %s';
+				$where_values[]  = $filters['tag'];
+			}
+		}
+
+		self::add_shared_clauses( $filters, $where_clauses, $where_values, true );
+
+		$where_sql = 'WHERE ' . implode( ' AND ', $where_clauses );
+		$sql       = $wpdb->prepare( 'SELECT tag, entry_type, SUM(amount) as total, COUNT(*) as count FROM %i', $table_name );
+		if ( ! empty( $where_values ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- placeholder count is dynamic (one per $where_values entry).
+			$sql .= ' ' . $wpdb->prepare( str_replace( '%i', '%%i', $where_sql ), ...$where_values );
+		} else {
+			$sql .= ' ' . $where_sql;
+		}
+		$sql .= ' GROUP BY tag, entry_type';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+		$results = $wpdb->get_results( $sql );
 
 		$stats = array();
 
-		foreach ( $results as $row ) {
+		foreach ( (array) $results as $row ) {
 			$tag_key = null === $row->tag ? 'untagged' : $row->tag;
 
 			if ( ! isset( $stats[ $tag_key ] ) ) {

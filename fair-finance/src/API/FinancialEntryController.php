@@ -148,6 +148,7 @@ class FinancialEntryController extends WP_REST_Controller {
 					'methods'             => WP_REST_Server::READABLE,
 					'callback'            => array( $this, 'get_totals_by_tag' ),
 					'permission_callback' => array( $this, 'get_items_permissions_check' ),
+					'args'                => $this->get_filter_params(),
 				),
 			)
 		);
@@ -738,13 +739,16 @@ class FinancialEntryController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Get all entries with filters
+	 * Normalize the list's filter parameters from a request.
+	 *
+	 * Shared by the entries list and the tag totals, so both narrow the
+	 * same set of entries.
 	 *
 	 * @param WP_REST_Request $request Full data about the request.
-	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 * @return array Filters understood by FinancialEntry.
 	 */
-	public function get_items( $request ) {
-		$filters = array(
+	private function get_list_filters( $request ) {
+		return array(
 			'date_from'     => $request->get_param( 'date_from' ),
 			'date_to'       => $request->get_param( 'date_to' ),
 			'budget_id'     => $request->get_param( 'budget_id' ),
@@ -754,11 +758,25 @@ class FinancialEntryController extends WP_REST_Controller {
 			'entry_type'    => $request->get_param( 'entry_type' ),
 			'unmatched'     => $request->get_param( 'unmatched' ),
 			'classified'    => rest_sanitize_boolean( $request->get_param( 'classified' ) ),
-			'entry_id'      => $request->get_param( 'entry_id' ),
-			'per_page'      => $request->get_param( 'per_page' ),
-			'page'          => $request->get_param( 'page' ),
-			'orderby'       => $request->get_param( 'orderby' ),
-			'order'         => $request->get_param( 'order' ),
+		);
+	}
+
+	/**
+	 * Get all entries with filters
+	 *
+	 * @param WP_REST_Request $request Full data about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 */
+	public function get_items( $request ) {
+		$filters = array_merge(
+			$this->get_list_filters( $request ),
+			array(
+				'entry_id' => $request->get_param( 'entry_id' ),
+				'per_page' => $request->get_param( 'per_page' ),
+				'page'     => $request->get_param( 'page' ),
+				'orderby'  => $request->get_param( 'orderby' ),
+				'order'    => $request->get_param( 'order' ),
+			)
 		);
 
 		$result = FinancialEntry::get_filtered( $filters );
@@ -1248,7 +1266,7 @@ class FinancialEntryController extends WP_REST_Controller {
 	 * @return WP_REST_Response Response object.
 	 */
 	public function get_totals_by_tag( $request ) {
-		$stats = FinancialEntry::get_totals_by_tag();
+		$stats = FinancialEntry::get_totals_by_tag( $this->get_list_filters( $request ) );
 
 		return new WP_REST_Response( $stats, 200 );
 	}

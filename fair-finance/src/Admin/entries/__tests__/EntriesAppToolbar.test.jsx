@@ -355,3 +355,127 @@ describe( 'No tag filter (#2385)', () => {
 		expect( costs ).toHaveTextContent( '€40.00' );
 	} );
 } );
+
+describe( 'tag chart follows the entry filters (#2638)', () => {
+	const TAG_TOTALS = `${ LIST }/totals-by-tag`;
+
+	const tagRequests = () =>
+		apiFetch.mock.calls
+			.map( ( [ { path } ] ) => path )
+			.filter( ( path ) => path.split( '?' )[ 0 ] === TAG_TOTALS )
+			.map( ( path ) => new URLSearchParams( path.split( '?' )[ 1 ] ) );
+
+	const chartData = ( cost ) => ( {
+		Venue: {
+			total_cost: cost,
+			total_income: 0,
+			cost_count: 1,
+			income_count: 0,
+			balance: -cost,
+			total_count: 1,
+		},
+	} );
+
+	const respondWith = ( handler ) => {
+		const base = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation( ( options ) => {
+			const [ route, query = '' ] = options.path.split( '?' );
+			return route === TAG_TOTALS
+				? handler( new URLSearchParams( query ) )
+				: base( options );
+		} );
+	};
+
+	const chooseBudget = ( value ) =>
+		act( async () =>
+			fireEvent.change(
+				screen.getByRole( 'combobox', { name: 'Budget' } ),
+				{ target: { value } }
+			)
+		);
+
+	it( 'sends the list filters, keeps data across paging and restores the full chart on clearing', async () => {
+		respondWith( ( params ) =>
+			Promise.resolve( chartData( params.has( 'budget_id' ) ? 25 : 90 ) )
+		);
+		render( <EntriesApp /> );
+		await screen.findByText( 'Entry 101' );
+		await waitFor( () =>
+			expect( screen.getByLabelText( 'Tag chart' ) ).toBeInTheDocument()
+		);
+		expect( tagRequests().at( -1 ).has( 'budget_id' ) ).toBe( false );
+
+		await chooseBudget( '2' );
+		await waitFor( () =>
+			expect( tagRequests().at( -1 ).get( 'budget_id' ) ).toBe( '2' )
+		);
+		await waitFor( () =>
+			expect(
+				within( screen.getByLabelText( 'Tag chart' ) ).getByText(
+					/25\.00/
+				)
+			).toBeInTheDocument()
+		);
+
+		const before = tagRequests().length;
+		const pages = screen.getByRole( 'navigation', {
+			name: 'Entry pages',
+		} );
+		await act( async () =>
+			fireEvent.click(
+				within( pages ).getByRole( 'button', { name: 'Next page' } )
+			)
+		);
+		await screen.findByText( 'Entry 201' );
+		expect( tagRequests() ).toHaveLength( before );
+		expect( screen.getByLabelText( 'Tag chart' ) ).toBeInTheDocument();
+
+		await chooseBudget( '' );
+		await waitFor( () =>
+			expect( tagRequests().at( -1 ).has( 'budget_id' ) ).toBe( false )
+		);
+		await waitFor( () =>
+			expect(
+				within( screen.getByLabelText( 'Tag chart' ) ).getByText(
+					/90\.00/
+				)
+			).toBeInTheDocument()
+		);
+	} );
+
+	it( 'ignores a delayed response that arrives after a newer empty result', async () => {
+		let releaseSlow;
+		respondWith( ( params ) => {
+			if ( params.get( 'budget_id' ) === '2' && ! params.has( 'tag' ) ) {
+				return new Promise( ( resolve ) => {
+					releaseSlow = () => resolve( chartData( 25 ) );
+				} );
+			}
+			return Promise.resolve(
+				params.get( 'tag' ) === 'none' ? {} : chartData( 90 )
+			);
+		} );
+		render( <EntriesApp /> );
+		await screen.findByText( 'Entry 101' );
+		await screen.findByLabelText( 'Tag chart' );
+
+		await chooseBudget( '2' );
+		await waitFor( () => expect( releaseSlow ).toBeDefined() );
+		await act( async () =>
+			fireEvent.click(
+				screen.getByRole( 'button', { name: /^More filters/ } )
+			)
+		);
+		await act( async () =>
+			fireEvent.change( screen.getByRole( 'combobox', { name: 'Tag' } ), {
+				target: { value: 'none' },
+			} )
+		);
+		await waitFor( () =>
+			expect( screen.queryByLabelText( 'Tag chart' ) ).toBeNull()
+		);
+
+		await act( async () => releaseSlow() );
+		expect( screen.queryByLabelText( 'Tag chart' ) ).toBeNull();
+	} );
+} );
