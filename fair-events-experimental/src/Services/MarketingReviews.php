@@ -170,8 +170,8 @@ class MarketingReviews {
 	}
 
 	/**
-	 * Whether an asset version's files are fixed: it was sent for review
-	 * or received feedback.
+	 * Whether an asset version's files are fixed: it was sent for review,
+	 * received feedback, or is used as a production still.
 	 *
 	 * @param int $asset_id Asset ID.
 	 * @return bool
@@ -187,10 +187,13 @@ class MarketingReviews {
 	 * @return int[]
 	 */
 	public static function assets_in_review( array $asset_ids ) {
-		if ( ! MarketingReviewRepository::is_installed() ) {
-			return array();
-		}
-		return ( new MarketingReviewRepository() )->assets_in_review( $asset_ids );
+		$in_review = MarketingReviewRepository::is_installed()
+			? ( new MarketingReviewRepository() )->assets_in_review( $asset_ids )
+			: array();
+
+		// A version production references shares its files, so they stay
+		// as they were when it was added (#2633).
+		return array_values( array_unique( array_merge( $in_review, ProductionAssets::referenced_marketing_assets( $asset_ids ) ) ) );
 	}
 
 	/**

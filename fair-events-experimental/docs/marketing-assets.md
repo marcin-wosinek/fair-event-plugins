@@ -755,3 +755,43 @@ Nothing changes on the public page.
   target or removing the link clears it, so the permission never carries
   over to another target. It is separate from a marketing asset's
   disclosure permission, which applies only to that asset.
+
+## Production assets
+
+The **Production** tab of Manage Event (#2633) keeps an event date's final
+video and the stills used to produce it, and shows the team's written
+feedback beside each. It needs both the Marketing assets and Team members
+bundles; the tab, routes and review page are absent while either is off,
+and every stored row is kept.
+
+- **Video.** One final video per date in this release (a second is a 409
+  `production_video_exists`); replacing it and version history are
+  deferred. MP4, WebM, MOV or OGV, up to the site's upload limit.
+- **Stills.** A rendered PNG, an SVG source, or both, shown together as one
+  still. An SVG is checked with `MarketingAssetSvg` before it is stored.
+  A still can instead reference an exact marketing version of the same
+  date: the still copies that version's attachment IDs and records its ID.
+  While referenced, the marketing version's files stay fixed (the same
+  lock as a version sent for feedback). Removing the still from production
+  never touches the marketing version or its marketing feedback.
+- **Files** are Media Library attachments with ordinary attachment URLs.
+  Access control covers the Production page, its file actions and the
+  feedback API; anyone holding a copied attachment URL can fetch the file
+  after signing out or leaving the team.
+- **Feedback.** Signed-in team members (an account linked to a profile on
+  the date's team, the series team for a generated occurrence) review at
+  `?fair_production_review={event_date_id}`. Comments are attributed to the
+  signed-in user and stored apart from marketing feedback; a reviewer sees
+  only their own comments, organizers see all of them.
+- **Lifecycle.** A deleted attachment makes the file show as unavailable;
+  a deleted event date removes its production assets and comments; a
+  deleted marketing version detaches the still, which keeps its files.
+
+REST (`/fair-events/v1`): organizers (`manage_options` plus `edit_post` of
+the linked event) use `GET`/`POST event-dates/{id}/production-assets`,
+`POST …/production-assets/files` (`kind` = `video`, `png`, `svg`; needs
+`upload_files`) and `GET`/`PUT`/`DELETE …/production-assets/{asset_id}`;
+reviewers use `GET event-dates/{id}/production-review` and
+`POST …/production-review/assets/{asset_id}/comments`. An asset ID is
+always resolved inside the date in the URL, so an ID of another date is a
+404.

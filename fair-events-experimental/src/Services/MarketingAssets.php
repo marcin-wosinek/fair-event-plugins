@@ -551,7 +551,7 @@ class MarketingAssets {
 			&& MarketingReviews::asset_files_locked( (int) $stored['id'] ) ) {
 			return new WP_Error(
 				'marketing_asset_files_in_review',
-				__( 'This version was sent for feedback, so its image and SVG source stay as reviewed. Add changed files as a new version with the same use case. You can still edit its use case and text.', 'fair-events-experimental' ),
+				__( 'This version was sent for feedback or is used in production, so its image and SVG source stay as they are. Add changed files as a new version with the same use case. You can still edit its use case and text.', 'fair-events-experimental' ),
 				array( 'status' => 409 )
 			);
 		}
