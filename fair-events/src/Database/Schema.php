@@ -17,7 +17,7 @@ class Schema {
 	/**
 	 * Database version
 	 */
-	const DB_VERSION = '3.62.0';
+	const DB_VERSION = '3.63.0';
 
 	/**
 	 * Get the SQL for creating the fair_event_dates table
@@ -790,6 +790,13 @@ class Schema {
 	 * released its places, which happens once. Amounts are in the original
 	 * payment's currency; times are UTC.
 	 *
+	 * scope is `ticket` (a whole-ticket refund, also every row written before
+	 * 3.63.0) or `activity` (#2637): a refund of one activity reservation,
+	 * named by activity_id (the ticket activity row). An activity refund
+	 * leaves active_ticket_id NULL, so it never holds the ticket's admission
+	 * or blocks its whole-ticket key; active_activity_id plays the same role
+	 * for the reservation and its unique key allows one live refund each.
+	 *
 	 * @return string SQL statement for creating the table.
 	 */
 	public static function get_ticket_refunds_table_sql() {
@@ -807,6 +814,9 @@ class Schema {
 			transaction_id BIGINT UNSIGNED NOT NULL,
 			amount DECIMAL(10,2) NOT NULL,
 			currency CHAR(3) NOT NULL,
+			scope VARCHAR(10) NOT NULL DEFAULT 'ticket',
+			activity_id BIGINT UNSIGNED DEFAULT NULL,
+			active_activity_id BIGINT UNSIGNED DEFAULT NULL,
 			status VARCHAR(20) NOT NULL,
 			provider_refund_id VARCHAR(64) DEFAULT NULL,
 			provider_status VARCHAR(20) DEFAULT NULL,
@@ -819,6 +829,7 @@ class Schema {
 			PRIMARY KEY (id),
 			UNIQUE KEY idx_operation_id (operation_id),
 			UNIQUE KEY idx_active_ticket_id (active_ticket_id),
+			UNIQUE KEY idx_active_activity_id (active_activity_id),
 			KEY idx_ticket_id (ticket_id),
 			KEY idx_signup_id (signup_id),
 			KEY idx_transaction_id (transaction_id),

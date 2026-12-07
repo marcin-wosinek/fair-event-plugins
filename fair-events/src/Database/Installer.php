@@ -126,7 +126,9 @@ class Installer {
 	 * table starts empty (#2548). The 3.61.0 checkout rejections table
 	 * starts empty too: nothing is recorded before the upgrade (#2583).
 	 * The 3.62.0 ticket refunds table starts empty: no ticket was refunded
-	 * through Fair Events before (#2469).
+	 * through Fair Events before (#2469). The 3.63.0 refund columns
+	 * (scope, activity_id, active_activity_id) default every existing row to
+	 * a whole-ticket refund, which is what each one is (#2637).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */

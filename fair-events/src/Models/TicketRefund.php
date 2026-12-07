@@ -22,6 +22,13 @@ defined( 'WPINC' ) || die;
  */
 class TicketRefund {
 
+	/**
+	 * Refund scopes: the whole ticket (every row before 3.63.0) or one
+	 * activity reservation on it (#2637).
+	 */
+	const SCOPE_TICKET   = 'ticket';
+	const SCOPE_ACTIVITY = 'activity';
+
 	const STATUS_REQUESTED   = 'requested';
 	const STATUS_UNCERTAIN   = 'uncertain';
 	const STATUS_PENDING     = 'pending';
@@ -62,7 +69,9 @@ class TicketRefund {
 
 		static $available = null;
 		if ( null === $available ) {
-			$available = self::table() === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table() ) ) );
+			$available = self::table() === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table() ) ) )
+				// The scope columns arrive with the 3.63.0 upgrade (#2637).
+				&& null !== $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', self::table(), 'active_activity_id' ) );
 		}
 
 		return $available;
@@ -73,21 +82,28 @@ class TicketRefund {
 	 * ticket key refuses a second attempt for a ticket that has one holding
 	 * or completed it.
 	 *
-	 * @param array $data Keys: operation_id, ticket_id, signup_id, transaction_id, amount, currency, requested_by.
-	 * @return int|false Inserted ID, or false when the ticket already has one.
+	 * An activity refund (`activity_id` given) holds its reservation's key
+	 * instead of the ticket's.
+	 *
+	 * @param array $data Keys: operation_id, ticket_id, signup_id, transaction_id, amount, currency, requested_by; activity_id for a refund of one reservation.
+	 * @return int|false Inserted ID, or false when the ticket (or reservation) already has one.
 	 */
 	public static function create( array $data ) {
 		global $wpdb;
 
-		$now = current_time( 'mysql', true );
+		$now         = current_time( 'mysql', true );
+		$activity_id = (int) ( $data['activity_id'] ?? 0 );
 
 		$inserted = $wpdb->query(
 			$wpdb->prepare(
-				'INSERT IGNORE INTO %i (operation_id, ticket_id, active_ticket_id, signup_id, transaction_id, amount, currency, status, requested_by, created_at, updated_at) VALUES (%s, %d, %d, %d, %d, %s, %s, %s, %d, %s, %s)',
+				'INSERT IGNORE INTO %i (operation_id, ticket_id, active_ticket_id, scope, activity_id, active_activity_id, signup_id, transaction_id, amount, currency, status, requested_by, created_at, updated_at) VALUES (%s, %d, NULLIF(%d, 0), %s, NULLIF(%d, 0), NULLIF(%d, 0), %d, %d, %s, %s, %s, %d, %s, %s)',
 				self::table(),
 				(string) $data['operation_id'],
 				(int) $data['ticket_id'],
-				(int) $data['ticket_id'],
+				$activity_id ? 0 : (int) $data['ticket_id'],
+				$activity_id ? self::SCOPE_ACTIVITY : self::SCOPE_TICKET,
+				$activity_id,
+				$activity_id,
 				(int) $data['signup_id'],
 				(int) $data['transaction_id'],
 				(string) $data['amount'],
@@ -134,6 +150,86 @@ class TicketRefund {
 	}
 
 	/**
+	 * The refund holding or completing one activity reservation, if any.
+	 *
+	 * @param int $activity_id Ticket activity row ID.
+	 * @return object|null
+	 */
+	public static function get_active_for_activity( int $activity_id ) {
+		global $wpdb;
+
+		return $wpdb->get_row(
+			$wpdb->prepare( 'SELECT * FROM %i WHERE active_activity_id = %d', self::table(), $activity_id )
+		);
+	}
+
+	/**
+	 * Every activity refund of a ticket, oldest first, whatever its state.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return object[]
+	 */
+	public static function get_activity_refunds_for_ticket( int $ticket_id ) {
+		global $wpdb;
+
+		if ( ! self::available() ) {
+			return array();
+		}
+
+		return (array) $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE ticket_id = %d AND scope = %s ORDER BY id ASC',
+				self::table(),
+				$ticket_id,
+				self::SCOPE_ACTIVITY
+			)
+		);
+	}
+
+	/**
+	 * Whether an activity refund of the ticket is still undecided, which
+	 * keeps the ticket from being refunded as a whole.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return bool
+	 */
+	public static function has_activity_refund_in_progress( int $ticket_id ) {
+		global $wpdb;
+
+		if ( ! self::available() ) {
+			return false;
+		}
+
+		return null !== $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE ticket_id = %d AND scope = %s AND status IN (%s, %s, %s) LIMIT 1',
+				self::table(),
+				$ticket_id,
+				self::SCOPE_ACTIVITY,
+				self::STATUS_REQUESTED,
+				self::STATUS_UNCERTAIN,
+				self::STATUS_PENDING
+			)
+		);
+	}
+
+	/**
+	 * Amount of a ticket's completed activity refunds, in cents.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return int
+	 */
+	public static function refunded_activity_cents( int $ticket_id ) {
+		$cents = 0;
+		foreach ( self::get_activity_refunds_for_ticket( $ticket_id ) as $row ) {
+			if ( self::STATUS_REFUNDED === $row->status ) {
+				$cents += (int) round( 100 * (float) $row->amount );
+			}
+		}
+		return $cents;
+	}
+
+	/**
 	 * Every refund of the tickets of the purchases, oldest first.
 	 *
 	 * @param int[] $signup_ids Purchase IDs.
@@ -173,7 +269,7 @@ class TicketRefund {
 		return (int) round(
 			100 * (float) $wpdb->get_var(
 				$wpdb->prepare(
-					'SELECT COALESCE(SUM(amount), 0) FROM %i WHERE transaction_id = %d AND active_ticket_id IS NOT NULL',
+					'SELECT COALESCE(SUM(amount), 0) FROM %i WHERE transaction_id = %d AND ( active_ticket_id IS NOT NULL OR active_activity_id IS NOT NULL )',
 					self::table(),
 					$transaction_id
 				)
@@ -259,6 +355,7 @@ class TicketRefund {
 					provider_status = IF( %d, %s, provider_status ),
 					error_code = IF( %d, %s, error_code ),
 					active_ticket_id = IF( %d, NULL, active_ticket_id ),
+					active_activity_id = IF( %d, NULL, active_activity_id ),
 					completed_at = IF( %d, %s, completed_at )
 				WHERE id = %d AND status IN (' . implode( ', ', array_fill( 0, count( $from ), '%s' ) ) . ')',
 				array_merge(
@@ -272,6 +369,7 @@ class TicketRefund {
 						(string) ( $fields['provider_status'] ?? '' ),
 						(int) array_key_exists( 'error_code', $fields ),
 						(string) ( $fields['error_code'] ?? '' ),
+						(int) $released,
 						(int) $released,
 						(int) $completed,
 						current_time( 'mysql', true ),

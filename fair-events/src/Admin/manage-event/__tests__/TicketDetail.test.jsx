@@ -1,0 +1,421 @@
+/**
+ * @jest-environment jsdom
+ *
+ * Ticket detail with per-session refunds in Manage Event (#2637): who signed
+ * up and who holds the ticket, every booked session with its refund state,
+ * the session refund confirmation and the whole-ticket amounts that follow.
+ */
+import '@testing-library/jest-dom';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import apiFetch from '@wordpress/api-fetch';
+import TicketDetail, { sessionWhenLabel } from '../TicketDetail.js';
+import SessionRefundModal from '../SessionRefundModal.js';
+import TicketRefundModal from '../TicketRefundModal.js';
+import { refundForLabel } from '../PurchasePayments.js';
+
+jest.mock( '@wordpress/api-fetch' );
+
+const transaction = {
+	id: 77,
+	amount: 100,
+	currency: 'EUR',
+	created_at: '2026-11-30T10:00:00+00:00',
+	mode: 'test',
+};
+
+const sessionPreview = {
+	eligible: true,
+	reason: null,
+	message: null,
+	amount: '30.00',
+	currency: 'EUR',
+	refunded_amount: '0.00',
+	transaction,
+	refund: null,
+};
+
+const wholePreview = {
+	eligible: true,
+	reason: null,
+	message: null,
+	amount: '100.00',
+	currency: 'EUR',
+	refunded_amount: '0.00',
+	transaction,
+	refund: null,
+};
+
+const ada = {
+	participant_id: 4,
+	name: 'Ada Lovelace',
+	email: 'ada@example.com',
+	available: true,
+};
+
+function detail( overrides = {} ) {
+	return {
+		id: 1,
+		reference: 'AE2671B5',
+		position: 1,
+		status: 'confirmed',
+		attended_at: null,
+		event_date_id: 12,
+		ticket_type_name: 'Weekend',
+		signup_id: 5,
+		purchaser: ada,
+		holder: ada,
+		holder_is_purchaser: true,
+		sessions: [
+			{
+				id: 31,
+				option_id: 8,
+				name: 'Pottery workshop',
+				status: 'confirmed',
+				start: '2026-12-12 10:00:00',
+				end: '2026-12-12 12:00:00',
+				refund: null,
+				refundable: sessionPreview,
+			},
+			{
+				id: 32,
+				option_id: 9,
+				name: 'Dinner',
+				status: 'confirmed',
+				start: null,
+				end: null,
+				refund: null,
+				refundable: {
+					...sessionPreview,
+					eligible: false,
+					reason: 'session_amount_unknown',
+					message:
+						'What was paid for this session can’t be established from the purchase records, so it can’t be refunded on its own.',
+					amount: null,
+				},
+			},
+		],
+		refund: wholePreview,
+		...overrides,
+	};
+}
+
+const pendingSessionRefund = {
+	id: 9,
+	ticket_id: 1,
+	scope: 'activity',
+	activity_id: 31,
+	activity_name: 'Pottery workshop',
+	status: 'pending',
+	holds_admission: false,
+	holds_session: true,
+	error_message: null,
+};
+
+afterEach( () => {
+	jest.resetAllMocks();
+} );
+
+describe( 'sessionWhenLabel', () => {
+	it( 'gives no time for a session without a linked schedule item', () => {
+		expect( sessionWhenLabel( { start: null, end: null } ) ).toBe( '' );
+	} );
+} );
+
+describe( 'TicketDetail', () => {
+	function renderDetail() {
+		const onBack = jest.fn();
+		render(
+			<TicketDetail eventDateId={ 12 } ticketId={ 1 } onBack={ onBack } />
+		);
+		return { onBack };
+	}
+
+	it( 'lists who signed up, the holder when different, and every session', async () => {
+		apiFetch.mockResolvedValueOnce(
+			detail( {
+				holder: {
+					participant_id: 7,
+					name: 'Grace Hopper',
+					email: 'grace@example.com',
+					available: true,
+				},
+				holder_is_purchaser: false,
+			} )
+		);
+		renderDetail();
+
+		expect(
+			await screen.findByRole( 'heading', { name: 'Ticket AE2671B5' } )
+		).toBeInTheDocument();
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/fair-events/v1/get-tickets/12/tickets/1',
+		} );
+		expect( screen.getByText( /Ada Lovelace/ ) ).toBeInTheDocument();
+		expect( screen.getByText( /Grace Hopper/ ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Pottery workshop' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Dinner' ) ).toBeInTheDocument();
+		expect(
+			screen.getByText( 'Date and time not set' )
+		).toBeInTheDocument();
+	} );
+
+	it( 'offers a session refund where the amount is proven and a reason where it is not', async () => {
+		apiFetch.mockResolvedValueOnce( detail() );
+		renderDetail();
+		await screen.findByText( 'Pottery workshop' );
+
+		expect(
+			screen.getAllByRole( 'button', { name: /Refund session/ } )
+		).toHaveLength( 1 );
+		expect(
+			screen.getByText( /can’t be established from the purchase records/ )
+		).toBeInTheDocument();
+	} );
+
+	it( 'blocks the ticket refund while a session refund is in progress and says why', async () => {
+		apiFetch.mockResolvedValueOnce(
+			detail( {
+				sessions: [
+					{
+						...detail().sessions[ 0 ],
+						refund: pendingSessionRefund,
+					},
+				],
+				refund: {
+					...wholePreview,
+					eligible: false,
+					reason: 'session_refund_in_progress',
+					message:
+						'A refund of one of this ticket’s sessions is in progress. Wait for its outcome before refunding the ticket.',
+					amount: null,
+				},
+			} )
+		);
+		renderDetail();
+
+		expect(
+			await screen.findByText(
+				/A refund of one of this ticket’s sessions is in progress/
+			)
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'button', { name: /^Refund ticket/ } )
+		).not.toBeInTheDocument();
+		expect( screen.getByText( 'Refund pending' ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows what is left to refund after a session refund completed', async () => {
+		apiFetch.mockResolvedValueOnce(
+			detail( {
+				sessions: [
+					{
+						...detail().sessions[ 0 ],
+						status: 'refunded',
+						refund: { ...pendingSessionRefund, status: 'refunded' },
+						refundable: {
+							...sessionPreview,
+							eligible: false,
+							message: 'This session was already refunded.',
+						},
+					},
+				],
+				refund: {
+					...wholePreview,
+					amount: '70.00',
+					refunded_amount: '30.00',
+				},
+			} )
+		);
+		renderDetail();
+
+		expect(
+			await screen.findByRole( 'button', {
+				name: /Refund ticket \(.*70\.00\)/,
+			} )
+		).toBeInTheDocument();
+		expect(
+			screen.getByText( /30\.00.*already refunded/ )
+		).toBeInTheDocument();
+	} );
+
+	it( 'reloads the ticket after a session refund was requested', async () => {
+		apiFetch
+			.mockResolvedValueOnce( detail() )
+			.mockResolvedValueOnce( sessionPreview )
+			.mockResolvedValueOnce( pendingSessionRefund )
+			.mockResolvedValueOnce( detail() );
+		renderDetail();
+		await screen.findByText( 'Pottery workshop' );
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: /Refund session/ } )
+		);
+		const dialog = await screen.findByRole( 'dialog' );
+		await within( dialog ).findByText( /30\.00 to refund/ );
+		await act( async () => {
+			fireEvent.click(
+				within( dialog ).getByRole( 'button', {
+					name: 'Refund session',
+				} )
+			);
+		} );
+
+		const posts = apiFetch.mock.calls.filter(
+			( [ args ] ) => args.method === 'POST'
+		);
+		expect( posts ).toHaveLength( 1 );
+		expect( posts[ 0 ][ 0 ] ).toMatchObject( {
+			path: '/fair-events/v1/ticket-sessions/31/refund',
+			data: { expected_amount: '30.00' },
+		} );
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/fair-events/v1/get-tickets/12/tickets/1',
+		} );
+	} );
+
+	it( 'reports a ticket that can’t be loaded and returns to the List', async () => {
+		apiFetch.mockRejectedValueOnce( { message: 'Ticket not found.' } );
+		const { onBack } = renderDetail();
+
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: '← Back to List' } )
+		);
+		expect(
+			document.querySelector( '.components-notice__content' )
+		).toHaveTextContent( 'Ticket not found.' );
+		expect( onBack ).toHaveBeenCalled();
+	} );
+} );
+
+describe( 'SessionRefundModal', () => {
+	const session = detail().sessions[ 0 ];
+
+	function renderModal() {
+		const onRefunded = jest.fn();
+		const onClose = jest.fn();
+		render(
+			<SessionRefundModal
+				session={ session }
+				ticketLabel="AE2671B5"
+				holderName="Ada Lovelace"
+				whenLabel="Dec 12, 2026 10:00 am"
+				onClose={ onClose }
+				onRefunded={ onRefunded }
+			/>
+		);
+		return { onRefunded, onClose };
+	}
+
+	it( 'shows the session, amount, currency and effect before confirming', async () => {
+		apiFetch.mockResolvedValueOnce( sessionPreview );
+		renderModal();
+
+		const dialog = await screen.findByRole( 'dialog', {
+			name: 'Refund session Pottery workshop — ticket AE2671B5',
+		} );
+		await within( dialog ).findByText( /30\.00 to refund/ );
+		expect( dialog ).toHaveTextContent( 'Pottery workshop — Dec 12, 2026' );
+		expect( dialog ).toHaveTextContent( 'EUR' );
+		expect( dialog ).toHaveTextContent( 'the session’s place is released' );
+		expect( dialog ).toHaveTextContent(
+			'The ticket stays valid for its other sessions'
+		);
+	} );
+
+	it( 'shows the new amount instead of refunding a stale one', async () => {
+		apiFetch
+			.mockResolvedValueOnce( sessionPreview )
+			.mockRejectedValueOnce( {
+				code: 'refund_changed',
+				message: 'The amount to refund changed since this was shown.',
+				data: {
+					status: 409,
+					preview: { ...sessionPreview, amount: '20.00' },
+				},
+			} );
+		const { onRefunded } = renderModal();
+		await screen.findByText( /30\.00 to refund/ );
+
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Refund session' } )
+			);
+		} );
+
+		expect(
+			await screen.findByText( /20\.00 to refund/ )
+		).toBeInTheDocument();
+		expect(
+			document.querySelector( '.components-notice__content' )
+		).toHaveTextContent( /The amount to refund changed/ );
+		expect( onRefunded ).not.toHaveBeenCalled();
+	} );
+
+	it( 'explains an unavailable session without a confirmation', async () => {
+		apiFetch.mockResolvedValueOnce( {
+			...sessionPreview,
+			eligible: false,
+			message: 'This session was already refunded.',
+			amount: null,
+		} );
+		renderModal();
+
+		expect(
+			await screen.findByRole( 'button', { name: 'Refund session' } )
+		).toBeDisabled();
+		expect(
+			document.querySelector( '.components-notice__content' )
+		).toHaveTextContent( /This session was already refunded/ );
+	} );
+} );
+
+describe( 'TicketRefundModal after a session refund', () => {
+	it( 'shows what remains and what was already refunded, and sends that amount', async () => {
+		apiFetch
+			.mockResolvedValueOnce( {
+				...wholePreview,
+				amount: '70.00',
+				refunded_amount: '30.00',
+			} )
+			.mockResolvedValueOnce( {
+				id: 12,
+				status: 'pending',
+				scope: 'ticket',
+			} );
+		render(
+			<TicketRefundModal
+				ticket={ { id: 1 } }
+				ticketLabel="Ticket AE2671B5"
+				holderName="Ada Lovelace"
+				onClose={ jest.fn() }
+				onRefunded={ jest.fn() }
+			/>
+		);
+
+		const dialog = await screen.findByRole( 'dialog' );
+		await within( dialog ).findByText( /70\.00 to refund/ );
+		expect( dialog ).toHaveTextContent( /30\.00 already refunded/ );
+
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Refund ticket' } )
+			);
+		} );
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/fair-events/v1/tickets/1/refund',
+			method: 'POST',
+			data: { expected_amount: '70.00' },
+		} );
+	} );
+} );
+
+describe( 'purchase payment history', () => {
+	it( 'names a session refund by its session and ticket', () => {
+		expect(
+			refundForLabel(
+				{ tickets: [ { id: 1, reference: 'AE2671B5' } ] },
+				pendingSessionRefund
+			)
+		).toBe( 'Refund of session Pottery workshop on ticket AE2671B5' );
+	} );
+} );

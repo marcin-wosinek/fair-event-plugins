@@ -27,6 +27,12 @@ defined( 'WPINC' ) || die;
  *   ones hold the ticket's admission until their outcome is known.
  * - POST /fair-events/v1/ticket-refunds/{id}/refresh: check a refund's
  *   outcome with Mollie now.
+ * - GET/POST /fair-events/v1/ticket-sessions/{id}/refund: the same for one
+ *   session (activity reservation) of a ticket (#2637). {id} is the
+ *   reservation's own ID. A POST may carry `expected_amount`, the amount the
+ *   organizer confirmed; if the refund would now be another amount, nothing
+ *   is refunded and the answer is a 409 `refund_changed` with the fresh
+ *   preview.
  */
 class TicketRefundsController extends WP_REST_Controller {
 
@@ -52,6 +58,15 @@ class TicketRefundsController extends WP_REST_Controller {
 			),
 		);
 
+		$expected = array(
+			'expected_amount' => array(
+				'type'              => 'string',
+				'required'          => false,
+				'pattern'           => '^\\d+(\\.\\d{1,2})?$',
+				'sanitize_callback' => 'sanitize_text_field',
+			),
+		);
+
 		register_rest_route(
 			$this->namespace,
 			'/tickets/(?P<id>\d+)/refund',
@@ -66,7 +81,26 @@ class TicketRefundsController extends WP_REST_Controller {
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'create_item' ),
 					'permission_callback' => array( $this, 'permissions_check' ),
+					'args'                => array_merge( $id, $expected ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
+			'/ticket-sessions/(?P<id>\d+)/refund',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_session_item' ),
+					'permission_callback' => array( $this, 'permissions_check' ),
 					'args'                => $id,
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'create_session_item' ),
+					'permission_callback' => array( $this, 'permissions_check' ),
+					'args'                => array_merge( $id, $expected ),
 				),
 			)
 		);
@@ -121,7 +155,7 @@ class TicketRefundsController extends WP_REST_Controller {
 	 * @return \WP_REST_Response|WP_Error
 	 */
 	public function create_item( $request ) {
-		$refund = TicketRefunds::request( (int) $request['id'], get_current_user_id() );
+		$refund = TicketRefunds::request( (int) $request['id'], get_current_user_id(), $this->expected_amount( $request ) );
 		if ( is_wp_error( $refund ) ) {
 			return $refund;
 		}
@@ -130,6 +164,48 @@ class TicketRefundsController extends WP_REST_Controller {
 		$response->set_status( 201 );
 
 		return $response;
+	}
+
+	/**
+	 * What refunding one session would do.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|WP_Error
+	 */
+	public function get_session_item( $request ) {
+		$preview = TicketRefunds::preview_activity( (int) $request['id'] );
+
+		return is_wp_error( $preview ) ? $preview : rest_ensure_response( $preview );
+	}
+
+	/**
+	 * Refund one session.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|WP_Error
+	 */
+	public function create_session_item( $request ) {
+		$refund = TicketRefunds::request_activity( (int) $request['id'], get_current_user_id(), $this->expected_amount( $request ) );
+		if ( is_wp_error( $refund ) ) {
+			return $refund;
+		}
+
+		$response = rest_ensure_response( $refund );
+		$response->set_status( 201 );
+
+		return $response;
+	}
+
+	/**
+	 * The amount the organizer confirmed, if the request names one.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return string|null
+	 */
+	private function expected_amount( $request ) {
+		$amount = $request->get_param( 'expected_amount' );
+
+		return is_string( $amount ) && '' !== $amount ? $amount : null;
 	}
 
 	/**

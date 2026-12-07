@@ -17,6 +17,11 @@
  * `GET` returns the double's state: refunds (with their metadata) and the
  * number of creation requests.
  *
+ * `POST fair-e2e/v1/ticket-refunds/forget-session-charges` with
+ * `transaction_id` removes what the checkout recorded about each session's
+ * price from that payment (#2637), as a purchase made before it was recorded
+ * would look.
+ *
  * @package FairEventsE2E
  */
 
@@ -40,6 +45,33 @@ add_filter(
 add_action(
 	'rest_api_init',
 	static function () {
+		register_rest_route(
+			'fair-e2e/v1',
+			'/ticket-refunds/forget-session-charges',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => static function () {
+					return current_user_can( 'manage_options' );
+				},
+				'callback'            => static function ( WP_REST_Request $request ) {
+					global $wpdb;
+
+					$table       = \FairPaymentsConnector\Database\Schema::get_payments_table_name();
+					$transaction = \FairPaymentsConnector\Models\Transaction::get_by_id( (int) $request->get_param( 'transaction_id' ) );
+					if ( ! $transaction ) {
+						return new WP_Error( 'e2e_no_transaction', 'No such transaction.', array( 'status' => 404 ) );
+					}
+
+					$metadata = json_decode( (string) $transaction->metadata, true );
+					$metadata = is_array( $metadata ) ? $metadata : array();
+					unset( $metadata['session_charges'] );
+					$wpdb->update( $table, array( 'metadata' => wp_json_encode( $metadata ) ), array( 'id' => (int) $transaction->id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+					return rest_ensure_response( array( 'ok' => true ) );
+				},
+			)
+		);
+
 		register_rest_route(
 			'fair-e2e/v1',
 			'/ticket-refunds',
