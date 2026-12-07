@@ -85,7 +85,7 @@ video.fair-events-production-media {
 	gap: 12px;
 }
 
-.fair-events-production-form input[type='file'] {
+.fair-events-production-form input[type="file"] {
 	max-width: 100%;
 }
 
