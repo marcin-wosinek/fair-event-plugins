@@ -96,6 +96,13 @@ class TicketType {
 	public $disabled = false;
 
 	/**
+	 * Ticket kind: one of self::KINDS.
+	 *
+	 * @var string
+	 */
+	public $kind = 'standard';
+
+	/**
 	 * Sort order
 	 *
 	 * @var int
@@ -159,6 +166,14 @@ class TicketType {
 	const RECURRENCE_SCOPES = array( 'single_instance', 'whole_series', 'multiple_instances' );
 
 	/**
+	 * Ticket kinds. A 'standard' ticket has one price per sale period; an
+	 * 'a_la_carta' ticket adds a price per offered activity (#2600).
+	 */
+	const KIND_STANDARD   = 'standard';
+	const KIND_A_LA_CARTA = 'a_la_carta';
+	const KINDS           = array( self::KIND_STANDARD, self::KIND_A_LA_CARTA );
+
+	/**
 	 * Create a new ticket type
 	 *
 	 * @param int         $event_date_id      Event date ID.
@@ -172,9 +187,10 @@ class TicketType {
 	 * @param int         $minimum_instances  Minimum occurrences a buyer must choose when scope is 'multiple_instances'.
 	 * @param bool        $activities_enabled Whether activity selection is enabled.
 	 * @param int|null    $maximum_activities Maximum activities (null = unlimited).
+	 * @param string      $kind               Ticket kind: standard or a_la_carta.
 	 * @return int|false The ticket type ID on success, false on failure.
 	 */
-	public static function create( $event_date_id, $name, $capacity, $sort_order, $minimum_activities = 0, $disable_at = null, $recurrence_scope = 'single_instance', $disabled = false, $minimum_instances = 0, $activities_enabled = true, $maximum_activities = null ) {
+	public static function create( $event_date_id, $name, $capacity, $sort_order, $minimum_activities = 0, $disable_at = null, $recurrence_scope = 'single_instance', $disabled = false, $minimum_instances = 0, $activities_enabled = true, $maximum_activities = null, $kind = 'standard' ) {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
@@ -184,6 +200,9 @@ class TicketType {
 		}
 		if ( 'multiple_instances' === $recurrence_scope ) {
 			$activities_enabled = false;
+		}
+		if ( ! in_array( $kind, self::KINDS, true ) ) {
+			$kind = self::KIND_STANDARD;
 		}
 
 		$result = $wpdb->insert(
@@ -199,9 +218,10 @@ class TicketType {
 				'recurrence_scope'   => $recurrence_scope,
 				'minimum_instances'  => max( 0, (int) $minimum_instances ),
 				'disabled'           => $disabled ? 1 : 0,
+				'kind'               => $kind,
 				'sort_order'         => $sort_order,
 			),
-			array( '%d', '%s', '%d', '%d', '%d', '%d', '%s', '%s', '%d', '%d', '%d' )
+			array( '%d', '%s', '%d', '%d', '%d', '%d', '%s', '%s', '%d', '%d', '%s', '%d' )
 		);
 
 		if ( $result ) {
@@ -274,6 +294,11 @@ class TicketType {
 			$update_format[]         = '%d';
 		}
 
+		if ( isset( $data['kind'] ) && in_array( $data['kind'], self::KINDS, true ) ) {
+			$update_data['kind'] = $data['kind'];
+			$update_format[]     = '%s';
+		}
+
 		if ( isset( $data['sort_order'] ) ) {
 			$update_data['sort_order'] = $data['sort_order'];
 			$update_format[]           = '%d';
@@ -334,6 +359,7 @@ class TicketType {
 		$item->recurrence_scope   = in_array( $raw_scope, self::RECURRENCE_SCOPES, true ) ? $raw_scope : 'single_instance';
 		$item->minimum_instances  = isset( $row->minimum_instances ) ? (int) $row->minimum_instances : 0;
 		$item->disabled           = ! empty( $row->disabled );
+		$item->kind               = isset( $row->kind ) && in_array( $row->kind, self::KINDS, true ) ? $row->kind : self::KIND_STANDARD;
 		$item->sort_order         = (int) $row->sort_order;
 		$item->created_at         = $row->created_at;
 		$item->updated_at         = $row->updated_at;
@@ -360,6 +386,15 @@ class TicketType {
 	}
 
 	/**
+	 * Whether this is an "A la carta" ticket.
+	 *
+	 * @return bool
+	 */
+	public function is_a_la_carta() {
+		return self::KIND_A_LA_CARTA === $this->kind;
+	}
+
+	/**
 	 * Convert to array
 	 *
 	 * @return array Data as array.
@@ -377,6 +412,7 @@ class TicketType {
 			'recurrence_scope'   => $this->recurrence_scope,
 			'minimum_instances'  => $this->minimum_instances,
 			'disabled'           => (bool) $this->disabled,
+			'kind'               => $this->kind,
 			'sort_order'         => $this->sort_order,
 			'created_at'         => $this->created_at,
 			'updated_at'         => $this->updated_at,

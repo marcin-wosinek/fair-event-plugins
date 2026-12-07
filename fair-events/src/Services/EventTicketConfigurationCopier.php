@@ -14,6 +14,7 @@ use FairEvents\Models\EventDateSetting;
 use FairEvents\Models\TicketPrice;
 use FairEvents\Models\TicketSalePeriod;
 use FairEvents\Models\TicketType;
+use FairEvents\Models\TicketTypeActivity;
 use FairEvents\Models\TicketTypeGroupRestriction;
 
 /**
@@ -43,6 +44,7 @@ class EventTicketConfigurationCopier {
 		}
 
 		TicketPrice::delete_by_event_date_id( $event_date_id );
+		TicketTypeActivity::delete_by_event_date_id( $event_date_id );
 		foreach ( TicketType::get_all_by_event_date_id( $event_date_id ) as $type ) {
 			TicketTypeGroupRestriction::sync_for_ticket_type( $type->id, array() );
 		}
@@ -85,7 +87,8 @@ class EventTicketConfigurationCopier {
 			$sale_period_map = $this->copy_sale_periods( $source_event_date_id, $destination_event_date_id, $date_shift );
 			$this->copy_prices( $source_event_date_id, $type_map, $sale_period_map );
 			$option_map = $this->copy_experimental_options( $source_event_date_id, $destination_event_date_id, $sale_period_map );
-			$item_map   = EventSchedule::copy( $source_event_date_id, $destination_event_date_id, $option_map, $date_shift );
+			$this->copy_a_la_carta( $source_event_date_id, $type_map, $sale_period_map, $option_map );
+			$item_map = EventSchedule::copy( $source_event_date_id, $destination_event_date_id, $option_map, $date_shift );
 
 			$wpdb->query( 'COMMIT' );
 			return array(
@@ -123,7 +126,8 @@ class EventTicketConfigurationCopier {
 				$type->disabled,
 				$type->minimum_instances,
 				$type->activities_enabled,
-				$type->maximum_activities
+				$type->maximum_activities,
+				$type->kind
 			);
 
 			if ( ! $new_id ) {
@@ -227,6 +231,46 @@ class EventTicketConfigurationCopier {
 		}
 
 		return $option_map;
+	}
+
+	/**
+	 * Copy the offered activities and activity prices of A la carta tickets,
+	 * remapping ticket types, sale periods and activities to the copies.
+	 *
+	 * @param int             $source_id  Source event date ID.
+	 * @param array<int, int> $type_map   Ticket type ID map.
+	 * @param array<int, int> $period_map Sale-period ID map.
+	 * @param array<int, int> $option_map Ticket option ID map.
+	 * @return void
+	 * @throws \RuntimeException When a row cannot be remapped or copied.
+	 */
+	private function copy_a_la_carta( $source_id, $type_map, $period_map, $option_map ) {
+		$offered = array();
+		foreach ( TicketTypeActivity::get_offered_by_event_date_id( $source_id ) as $type_id => $option_ids ) {
+			foreach ( $option_ids as $option_id ) {
+				if ( ! isset( $type_map[ $type_id ], $option_map[ $option_id ] ) ) {
+					throw new \RuntimeException( 'Could not remap an offered activity.' );
+				}
+				$offered[ $type_map[ $type_id ] ][] = $option_map[ $option_id ];
+			}
+		}
+
+		$prices = array();
+		foreach ( TicketTypeActivity::get_prices_by_event_date_id( $source_id ) as $row ) {
+			if ( ! isset( $type_map[ $row['ticket_type_id'] ], $option_map[ $row['ticket_option_id'] ], $period_map[ $row['sale_period_id'] ] ) ) {
+				throw new \RuntimeException( 'Could not remap an activity price.' );
+			}
+			$prices[] = array(
+				'ticket_type_id'   => $type_map[ $row['ticket_type_id'] ],
+				'ticket_option_id' => $option_map[ $row['ticket_option_id'] ],
+				'sale_period_id'   => $period_map[ $row['sale_period_id'] ],
+				'price'            => $row['price'],
+			);
+		}
+
+		if ( ! TicketTypeActivity::replace_for_ticket_types( array(), $offered, $prices ) ) {
+			throw new \RuntimeException( 'Could not copy the A la carta configuration.' );
+		}
 	}
 
 	/**
