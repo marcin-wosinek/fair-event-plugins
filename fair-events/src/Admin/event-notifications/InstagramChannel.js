@@ -6,6 +6,8 @@ import {
 	ExternalLink,
 	Notice,
 	SelectControl,
+	TextareaControl,
+	TextControl,
 	ToggleControl,
 } from '@wordpress/components';
 
@@ -26,6 +28,9 @@ const EDITABLE_FIELDS = [
 	'day_of_week',
 	'time_of_day',
 	'week_scope',
+	'image_heading',
+	'caption_text',
+	'include_event_list_in_caption',
 ];
 
 /**
@@ -244,7 +249,7 @@ export default function InstagramChannel( {
 				<SelectControl
 					label={ __( 'Page linked in the caption', 'fair-events' ) }
 					help={ __(
-						'Any published, public page. Its title heads the image and its link ends the caption.',
+						'Any published, public page. Its title heads the image unless you set an image heading, and its link ends the caption.',
 						'fair-events'
 					) }
 					value={ String( form.page_id || 0 ) }
@@ -253,6 +258,69 @@ export default function InstagramChannel( {
 						setField( 'page_id', Number.parseInt( value, 10 ) || 0 )
 					}
 				/>
+
+				{ channel.supports_custom_content ? (
+					<>
+						<TextControl
+							className="is-wide"
+							label={ __( 'Image heading', 'fair-events' ) }
+							help={ __(
+								'Optional. Heads the image instead of the linked page’s title. Leave empty to use the page title.',
+								'fair-events'
+							) }
+							value={ form.image_heading || '' }
+							onChange={ ( value ) =>
+								setField( 'image_heading', value )
+							}
+						/>
+
+						<TextareaControl
+							className="is-wide"
+							label={ __( 'Caption text', 'fair-events' ) }
+							help={ __(
+								'Optional. Placed first in the caption. The linked page’s URL always ends the caption.',
+								'fair-events'
+							) }
+							value={ form.caption_text || '' }
+							onChange={ ( value ) =>
+								setField( 'caption_text', value )
+							}
+							rows={ 4 }
+						/>
+
+						<ToggleControl
+							className="is-wide"
+							label={ __(
+								'Include the event list in the caption',
+								'fair-events'
+							) }
+							help={ __(
+								'The image always shows the event list. Turn this off to keep it out of the caption.',
+								'fair-events'
+							) }
+							checked={
+								false !== form.include_event_list_in_caption
+							}
+							onChange={ ( value ) =>
+								setField(
+									'include_event_list_in_caption',
+									value
+								)
+							}
+						/>
+					</>
+				) : (
+					<Notice
+						className="is-wide"
+						status="warning"
+						isDismissible={ false }
+					>
+						{ __(
+							'Custom image headings and captions need a newer Fair Events Experimental. Update it to edit them. Saved customizations are kept, and previews and new posts for a customized configuration are paused until it is updated.',
+							'fair-events'
+						) }
+					</Notice>
+				) }
 
 				<ScheduleControls
 					values={ form }

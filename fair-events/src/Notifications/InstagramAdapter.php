@@ -22,6 +22,12 @@ class InstagramAdapter {
 	public const API         = '\FairEventsExperimental\Instagram\EventListPosts';
 	public const API_VERSION = 1;
 
+	/**
+	 * Companion composition version that accepts a custom image heading,
+	 * caption text and the caption's event-list switch.
+	 */
+	public const COMPOSITION_VERSION = 1;
+
 	public const ACTIVE      = 'active';
 	public const INACTIVE    = 'experimental_inactive';
 	public const OUTDATED    = 'experimental_outdated';
@@ -74,5 +80,54 @@ class InstagramAdapter {
 		}
 		$api = self::API;
 		return new $api();
+	}
+
+	/**
+	 * Whether the companion can compose a post with custom heading and caption.
+	 *
+	 * @return bool
+	 */
+	public function supports_custom_content() {
+		$api = self::API;
+		return class_exists( $api )
+			&& defined( $api . '::COMPOSITION_VERSION' )
+			&& (int) $api::COMPOSITION_VERSION >= self::COMPOSITION_VERSION;
+	}
+
+	/**
+	 * Administrator-facing note for a companion that cannot compose custom content.
+	 *
+	 * @return string
+	 */
+	public function custom_content_message() {
+		return __( 'Custom image headings and captions need a newer Fair Events Experimental. Update it to edit them. Saved customizations are kept, and previews and new posts for a customized configuration are paused until it is updated.', 'fair-events' );
+	}
+
+	/**
+	 * Compose a configuration's post from its summary and settings.
+	 *
+	 * Default configurations use the original composition, so they work with
+	 * any companion. Customized ones need {@see self::supports_custom_content()}.
+	 *
+	 * @param object $posts    Posting API from {@see self::posts()}.
+	 * @param array  $summary  Summary from SummaryBuilder.
+	 * @param array  $settings Normalized Instagram settings.
+	 * @return array|\WP_Error
+	 */
+	public function compose( $posts, array $summary, array $settings ) {
+		if ( ! InstagramSettings::is_customized( $settings ) ) {
+			return $posts->compose( $summary );
+		}
+		if ( ! $this->supports_custom_content() || ! method_exists( $posts, 'compose_custom' ) ) {
+			return new \WP_Error( 'instagram_custom_content_unsupported', $this->custom_content_message() );
+		}
+		return $posts->compose_custom(
+			$summary,
+			array(
+				'image_heading'                 => $settings['image_heading'],
+				'caption_text'                  => $settings['caption_text'],
+				'include_event_list_in_caption' => $settings['include_event_list_in_caption'],
+			)
+		);
 	}
 }

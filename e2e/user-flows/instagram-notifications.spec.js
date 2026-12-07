@@ -155,6 +155,29 @@ test.describe( 'Scheduled Instagram posts', () => {
 		await expect( editor.getByText( /was not published/ ) ).toBeVisible();
 		expect( graphRequests() ).toBe( before );
 
+		// A custom caption text leads the caption, and the list can be left out.
+		await editor.getByLabel( 'Caption text' ).fill( 'Join us this week' );
+		await editor
+			.getByRole( 'checkbox', {
+				name: 'Include the event list in the caption',
+			} )
+			.uncheck();
+		await editor
+			.getByRole( 'button', { name: 'Save Instagram settings' } )
+			.click();
+		await expect(
+			editor.getByText( 'Instagram settings saved.' ).first()
+		).toBeVisible();
+		await editor
+			.getByRole( 'button', { name: 'Preview next Instagram post' } )
+			.click();
+		const caption = editor.getByRole( 'group', {
+			name: 'Instagram caption',
+		} );
+		await expect( caption ).toContainText( 'Join us this week' );
+		await expect( caption ).not.toContainText( pageTitle );
+		expect( graphRequests() ).toBe( before );
+
 		// Turning it on says what it authorizes.
 		const toggle = editor.getByRole( 'checkbox', {
 			name: 'Publish the weekly post to Instagram automatically',

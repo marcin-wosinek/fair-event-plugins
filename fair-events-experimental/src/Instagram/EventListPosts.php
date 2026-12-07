@@ -33,6 +33,12 @@ class EventListPosts {
 	const VERSION = 1;
 
 	/**
+	 * Version of {@see self::compose_custom()}. Fair Events checks it before
+	 * sending a custom image heading or caption text.
+	 */
+	const COMPOSITION_VERSION = 1;
+
+	/**
 	 * Folder in uploads holding images while Instagram downloads them.
 	 */
 	const UPLOAD_FOLDER = 'fair-events-instagram';
@@ -110,9 +116,32 @@ class EventListPosts {
 	 * @return array{caption: string, jpeg: string, width: int, height: int}|WP_Error
 	 */
 	public function compose( array $summary ) {
-		$caption = EventListCaption::format( $summary );
+		return $this->compose_custom( $summary, array() );
+	}
+
+	/**
+	 * The post for a summary with a custom heading and caption text.
+	 *
+	 * The heading replaces the summary's title in the image only; the caption
+	 * is built from the original summary. Every event stays in the image.
+	 *
+	 * @param array $summary Summary from Fair Events' SummaryBuilder.
+	 * @param array $content Optional image_heading, caption_text and
+	 *                       include_event_list_in_caption (default true).
+	 * @return array{caption: string, jpeg: string, width: int, height: int}|WP_Error
+	 */
+	public function compose_custom( array $summary, array $content ) {
+		$caption = EventListCaption::format(
+			$summary,
+			(string) ( $content['caption_text'] ?? '' ),
+			(bool) ( $content['include_event_list_in_caption'] ?? true )
+		);
 		if ( is_wp_error( $caption ) ) {
 			return $caption;
+		}
+		$heading = trim( (string) ( $content['image_heading'] ?? '' ) );
+		if ( '' !== $heading ) {
+			$summary['title'] = $heading;
 		}
 		$image = $this->image->render( $summary );
 		if ( is_wp_error( $image ) ) {

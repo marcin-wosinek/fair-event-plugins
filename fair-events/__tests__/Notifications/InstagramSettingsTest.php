@@ -43,15 +43,53 @@ class InstagramSettingsTest extends TestCase {
 
 		$this->assertSame(
 			array(
-				'enabled'     => true,
-				'source_slug' => 'localfeed',
-				'page_id'     => 0,
-				'day_of_week' => 1,
-				'time_of_day' => '09:00',
-				'week_scope'  => 'current',
+				'enabled'                       => true,
+				'source_slug'                   => 'localfeed',
+				'page_id'                       => 0,
+				'day_of_week'                   => 1,
+				'time_of_day'                   => '09:00',
+				'week_scope'                    => 'current',
+				'image_heading'                 => '',
+				'caption_text'                  => '',
+				'include_event_list_in_caption' => true,
 			),
 			$settings
 		);
+	}
+
+	/** Existing configurations without the new keys keep their output. */
+	public function test_missing_content_keys_default_to_the_legacy_output() {
+		$settings = InstagramSettings::normalize( array( 'enabled' => true ) );
+
+		$this->assertSame( '', $settings['image_heading'] );
+		$this->assertSame( '', $settings['caption_text'] );
+		$this->assertTrue( $settings['include_event_list_in_caption'] );
+		$this->assertFalse( InstagramSettings::is_customized( $settings ) );
+	}
+
+	/** Heading and caption persist, keep line breaks and clear independently. */
+	public function test_content_persists_keeps_line_breaks_and_clears_independently() {
+		$id = Configurations::create( Configurations::INSTAGRAM, 'One', InstagramSettings::defaults() )['id'];
+
+		InstagramSettings::save(
+			$id,
+			array(
+				'image_heading'                 => ' Semana 1 ',
+				'caption_text'                  => "Hola\n\nAdiós",
+				'include_event_list_in_caption' => false,
+			)
+		);
+		$saved = InstagramSettings::get( $id );
+		$this->assertSame( 'Semana 1', $saved['image_heading'] );
+		$this->assertSame( "Hola\n\nAdiós", $saved['caption_text'] );
+		$this->assertFalse( $saved['include_event_list_in_caption'] );
+		$this->assertTrue( InstagramSettings::is_customized( $saved ) );
+
+		$saved['image_heading'] = '';
+		InstagramSettings::save( $id, $saved );
+		$cleared = InstagramSettings::get( $id );
+		$this->assertSame( '', $cleared['image_heading'] );
+		$this->assertSame( "Hola\n\nAdiós", $cleared['caption_text'] );
 	}
 
 	/** Configurations are independent. */

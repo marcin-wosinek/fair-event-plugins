@@ -27,13 +27,36 @@ class InstagramSettings {
 	 */
 	public static function defaults() {
 		return array(
-			'enabled'     => false,
-			'source_slug' => '',
-			'page_id'     => 0,
-			'day_of_week' => TelegramSettings::DEFAULT_DAY,
-			'time_of_day' => TelegramSettings::DEFAULT_TIME,
-			'week_scope'  => TelegramSettings::DEFAULT_SCOPE,
+			'enabled'                       => false,
+			'source_slug'                   => '',
+			'page_id'                       => 0,
+			'day_of_week'                   => TelegramSettings::DEFAULT_DAY,
+			'time_of_day'                   => TelegramSettings::DEFAULT_TIME,
+			'week_scope'                    => TelegramSettings::DEFAULT_SCOPE,
+			// Empty heading: the linked page's title. Empty caption text: none.
+			'image_heading'                 => '',
+			'caption_text'                  => '',
+			'include_event_list_in_caption' => true,
 		);
+	}
+
+	/**
+	 * Longest image heading and caption text kept. Instagram's own caption
+	 * limit is checked when the post is composed.
+	 */
+	const MAX_HEADING_LENGTH = 200;
+	const MAX_CAPTION_LENGTH = 2200;
+
+	/**
+	 * Whether a configuration changes the post's heading or caption.
+	 *
+	 * @param array $settings Normalized settings.
+	 * @return bool
+	 */
+	public static function is_customized( array $settings ) {
+		return '' !== ( $settings['image_heading'] ?? '' )
+			|| '' !== ( $settings['caption_text'] ?? '' )
+			|| false === ( $settings['include_event_list_in_caption'] ?? true );
 	}
 
 	/**
@@ -70,12 +93,21 @@ class InstagramSettings {
 		$scope    = isset( $settings['week_scope'] ) ? (string) $settings['week_scope'] : '';
 
 		return array(
-			'enabled'     => ! empty( $settings['enabled'] ),
-			'source_slug' => isset( $settings['source_slug'] ) ? sanitize_key( (string) $settings['source_slug'] ) : '',
-			'page_id'     => isset( $settings['page_id'] ) ? max( 0, (int) $settings['page_id'] ) : 0,
-			'day_of_week' => $day >= 1 && $day <= 7 ? $day : $defaults['day_of_week'],
-			'time_of_day' => TelegramSettings::valid_time( $time ) ? $time : $defaults['time_of_day'],
-			'week_scope'  => in_array( $scope, TelegramSettings::WEEK_SCOPES, true ) ? $scope : $defaults['week_scope'],
+			'enabled'                       => ! empty( $settings['enabled'] ),
+			'source_slug'                   => isset( $settings['source_slug'] ) ? sanitize_key( (string) $settings['source_slug'] ) : '',
+			'page_id'                       => isset( $settings['page_id'] ) ? max( 0, (int) $settings['page_id'] ) : 0,
+			'day_of_week'                   => $day >= 1 && $day <= 7 ? $day : $defaults['day_of_week'],
+			'time_of_day'                   => TelegramSettings::valid_time( $time ) ? $time : $defaults['time_of_day'],
+			'week_scope'                    => in_array( $scope, TelegramSettings::WEEK_SCOPES, true ) ? $scope : $defaults['week_scope'],
+			'image_heading'                 => isset( $settings['image_heading'] ) && is_scalar( $settings['image_heading'] )
+				? mb_substr( sanitize_text_field( (string) $settings['image_heading'] ), 0, self::MAX_HEADING_LENGTH )
+				: '',
+			'caption_text'                  => isset( $settings['caption_text'] ) && is_scalar( $settings['caption_text'] )
+				? mb_substr( trim( sanitize_textarea_field( (string) $settings['caption_text'] ) ), 0, self::MAX_CAPTION_LENGTH )
+				: '',
+			'include_event_list_in_caption' => array_key_exists( 'include_event_list_in_caption', $settings )
+				? (bool) $settings['include_event_list_in_caption']
+				: true,
 		);
 	}
 }

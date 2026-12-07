@@ -133,6 +133,12 @@ class EventNotificationsController extends WP_REST_Controller {
 				'sanitize_callback' => 'wp_kses_post',
 			),
 		);
+		$instagram_args  = array(
+			// Sanitized and bounded by InstagramSettings::normalize().
+			'image_heading'                 => array( 'type' => 'string' ),
+			'caption_text'                  => array( 'type' => 'string' ),
+			'include_event_list_in_caption' => array( 'type' => 'boolean' ),
+		);
 		$individual_args = array(
 			// Checked in the callback, so its message reaches the page.
 			'recipient'       => array( 'type' => 'string' ),
@@ -322,7 +328,7 @@ class EventNotificationsController extends WP_REST_Controller {
 					'callback'            => array( $this, 'update_configuration' ),
 					'permission_callback' => array( $this, 'permissions_check' ),
 					// Every type's fields; each type reads only its own.
-					'args'                => $schedule_args + $telegram_args + $email_args + $individual_args + array(
+					'args'                => $schedule_args + $telegram_args + $email_args + $instagram_args + $individual_args + array(
 						'name' => array( 'type' => 'string' ),
 						// Checked in the callback: a configuration's type never changes.
 						'type' => array( 'type' => 'string' ),
@@ -1329,7 +1335,7 @@ class EventNotificationsController extends WP_REST_Controller {
 			return rest_ensure_response( $response );
 		}
 
-		$post = $posts->compose( $summary );
+		$post = $adapter->compose( $posts, $summary, $settings );
 		if ( is_wp_error( $post ) ) {
 			return new WP_Error( $post->get_error_code(), $post->get_error_message(), array( 'status' => 400 ) );
 		}
@@ -1677,18 +1683,22 @@ class EventNotificationsController extends WP_REST_Controller {
 		$account  = $active ? $this->instagram_account() : null;
 
 		return array(
-			'state'               => $state['state'],
-			'state_message'       => $state['message'],
-			'enabled'             => $settings['enabled'],
-			'source_slug'         => $settings['source_slug'],
-			'page_id'             => $settings['page_id'],
-			'day_of_week'         => $settings['day_of_week'],
-			'time_of_day'         => $settings['time_of_day'],
-			'week_scope'          => $settings['week_scope'],
-			'account'             => $account,
-			'configuration_error' => is_wp_error( $check ) ? $check->get_error_message() : null,
-			'next_run'            => $next ? $this->telegram_next_run( $next ) : null,
-			'publishing'          => array_map(
+			'state'                         => $state['state'],
+			'state_message'                 => $state['message'],
+			'enabled'                       => $settings['enabled'],
+			'source_slug'                   => $settings['source_slug'],
+			'page_id'                       => $settings['page_id'],
+			'day_of_week'                   => $settings['day_of_week'],
+			'time_of_day'                   => $settings['time_of_day'],
+			'week_scope'                    => $settings['week_scope'],
+			'image_heading'                 => $settings['image_heading'],
+			'caption_text'                  => $settings['caption_text'],
+			'include_event_list_in_caption' => $settings['include_event_list_in_caption'],
+			'supports_custom_content'       => ( new InstagramAdapter() )->supports_custom_content(),
+			'account'                       => $account,
+			'configuration_error'           => is_wp_error( $check ) ? $check->get_error_message() : null,
+			'next_run'                      => $next ? $this->telegram_next_run( $next ) : null,
+			'publishing'                    => array_map(
 				static function ( $job ) {
 					return array(
 						'week_start' => $job['week_start'],
@@ -1697,7 +1707,7 @@ class EventNotificationsController extends WP_REST_Controller {
 				},
 				InstagramDispatcher::jobs( $id )
 			),
-			'runs'                => array_map( array( $this, 'with_local_time' ), InstagramDispatcher::runs( $id ) ),
+			'runs'                          => array_map( array( $this, 'with_local_time' ), InstagramDispatcher::runs( $id ) ),
 		);
 	}
 

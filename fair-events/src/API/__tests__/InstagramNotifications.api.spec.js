@@ -276,6 +276,96 @@ test.describe( 'Instagram notifications', () => {
 		expect( ( await testRes.json() ).code ).toBe( 'instagram_no_test' );
 	} );
 
+	test( 'saves, edits and clears the heading and caption text per configuration', async () => {
+		const first = await create( { name: 'First post' } );
+		const second = await create( { name: 'Second post' } );
+		expect( first.image_heading ).toBe( '' );
+		expect( first.caption_text ).toBe( '' );
+		expect( first.include_event_list_in_caption ).toBe( true );
+
+		const firstRoute = `${ CONFIGURATIONS }/${ first.id }`;
+		const save = ( route, data ) =>
+			api.post( route, { headers: adminHeaders, data } );
+		const read = async ( route ) =>
+			( await api.get( route, { headers: adminHeaders } ) ).json();
+
+		const saved = await save( firstRoute, {
+			image_heading: 'This week',
+			caption_text: 'Come along\n\nBring friends',
+			include_event_list_in_caption: false,
+		} );
+		expect( saved.status() ).toBe( 200 );
+		let loaded = await read( firstRoute );
+		expect( loaded.image_heading ).toBe( 'This week' );
+		expect( loaded.caption_text ).toBe( 'Come along\n\nBring friends' );
+		expect( loaded.include_event_list_in_caption ).toBe( false );
+
+		// An unrelated save keeps the content; the other configuration is untouched.
+		await save( firstRoute, { time_of_day: '11:00' } );
+		loaded = await read( firstRoute );
+		expect( loaded.image_heading ).toBe( 'This week' );
+		expect( loaded.include_event_list_in_caption ).toBe( false );
+		const other = await read( `${ CONFIGURATIONS }/${ second.id }` );
+		expect( other.image_heading ).toBe( '' );
+		expect( other.include_event_list_in_caption ).toBe( true );
+
+		// Each text clears on its own; the switch can return to on.
+		await save( firstRoute, { image_heading: '' } );
+		loaded = await read( firstRoute );
+		expect( loaded.image_heading ).toBe( '' );
+		expect( loaded.caption_text ).toBe( 'Come along\n\nBring friends' );
+		await save( firstRoute, {
+			caption_text: '',
+			include_event_list_in_caption: true,
+		} );
+		loaded = await read( firstRoute );
+		expect( loaded.caption_text ).toBe( '' );
+		expect( loaded.include_event_list_in_caption ).toBe( true );
+	} );
+
+	test( 'previews the caption with the event list on and off', async () => {
+		test.skip(
+			initial.connected,
+			'The site has an Instagram connection of its own.'
+		);
+		const configuration = await create();
+		const route = `${ CONFIGURATIONS }/${ configuration.id }`;
+		await api.post( route, {
+			headers: adminHeaders,
+			data: {
+				source_slug: source.sourceSlug,
+				page_id: Number( pageId ),
+				image_heading: 'Custom heading',
+				caption_text: 'Hello from the team',
+				include_event_list_in_caption: true,
+			},
+		} );
+		const before = graphRequests();
+
+		let preview = await (
+			await api.get( `${ route }/preview`, { headers: adminHeaders } )
+		).json();
+		expect( preview.image ).toMatch( /^data:image\/jpeg;base64,/ );
+		expect( preview.caption.startsWith( 'Hello from the team\n\n' ) ).toBe(
+			true
+		);
+		expect( preview.caption ).toContain( 'E2E *Weekly*' );
+
+		await api.post( route, {
+			headers: adminHeaders,
+			data: { include_event_list_in_caption: false },
+		} );
+		preview = await (
+			await api.get( `${ route }/preview`, { headers: adminHeaders } )
+		).json();
+		expect( preview.image ).toMatch( /^data:image\/jpeg;base64,/ );
+		expect( preview.caption ).not.toContain( 'E2E *Weekly*' );
+		expect( preview.caption ).toMatch(
+			/^Hello from the team\n\nhttps?:\/\/\S+$/
+		);
+		expect( graphRequests() ).toBe( before );
+	} );
+
 	test( 'keeps settings read-only while the Instagram feature is off', async () => {
 		const configuration = await create( { name: 'Paused post' } );
 		const route = `${ CONFIGURATIONS }/${ configuration.id }`;

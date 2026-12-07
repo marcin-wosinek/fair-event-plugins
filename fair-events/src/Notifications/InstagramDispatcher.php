@@ -321,7 +321,7 @@ class InstagramDispatcher {
 			return $this->record( $config_id, $week, 'skipped_empty', __( 'No events this week, so nothing was posted.', 'fair-events' ) );
 		}
 
-		$post = $posts->compose( $summary );
+		$post = $this->adapter->compose( $posts, $summary, $settings );
 		if ( is_wp_error( $post ) ) {
 			$recorder->finish( HistoryOutcome::FAILURE, self::code( $post->get_error_code(), 'instagram_render_failed' ) );
 			return $this->record( $config_id, $week, 'configuration_error', $post->get_error_message() );
