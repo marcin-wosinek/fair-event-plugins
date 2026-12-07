@@ -249,13 +249,20 @@ const EntriesApp = () => {
 	const isFocused = focus.id !== null || focus.invalid;
 	const entriesRequestRef = useRef( 0 );
 	const totalsRequestRef = useRef( 0 );
+	const tagChartRequestRef = useRef( 0 );
 	const unbudgetedRequestRef = useRef( 0 );
 	const [ entries, setEntries ] = useState( [] );
 	const [ budgets, setBudgets ] = useState( [] );
 	const [ eventUrls, setEventUrls ] = useState( [] );
 	const [ eventDates, setEventDates ] = useState( [] );
 	const [ tags, setTags ] = useState( [] );
-	const [ tagTotals, setTagTotals ] = useState( {} );
+	// Tag chart for the filters in `query`; it is only rendered while that
+	// query still matches the current filter selection.
+	const [ tagChart, setTagChart ] = useState( {
+		query: null,
+		status: 'loading',
+		data: {},
+	} );
 	// Entries awaiting a budget, across the whole ledger. Independent of the
 	// table's filters, pagination, sorting and focus.
 	const [ unbudgeted, setUnbudgeted ] = useState( {
@@ -343,11 +350,21 @@ const EntriesApp = () => {
 		}
 		loadEntries();
 		loadTotals();
-		// The tag chart shows global totals, so it is hidden while focused.
-		if ( focus.id === null ) {
-			loadTagTotals();
-		}
 	}, [ filters, pagination.page, sort, focus ] );
+
+	// The tag chart follows the filters only: paging and sorting leave it
+	// alone, and it is hidden while a single entry is focused.
+	useEffect( () => {
+		if ( focus.invalid ) {
+			return;
+		}
+		if ( focus.id !== null ) {
+			// Drop any response still in flight for the previous view.
+			tagChartRequestRef.current++;
+			return;
+		}
+		loadTagTotals();
+	}, [ filters, focus ] );
 
 	/**
 	 * Append the active filters to request params. A focused entry takes
@@ -376,6 +393,12 @@ const EntriesApp = () => {
 			params.append( 'entry_type', filters.entry_type );
 		if ( filters.unmatched ) params.append( 'unmatched', 'true' );
 	};
+
+	const tagChartQuery = ( () => {
+		const params = new URLSearchParams();
+		appendFilterParams( params, { includeEntryType: true } );
+		return params.toString();
+	} )();
 
 	const clearFocus = () => {
 		const url = new URL( window.location.href );
@@ -462,13 +485,34 @@ const EntriesApp = () => {
 	};
 
 	const loadTagTotals = async () => {
+		if ( focus.id !== null ) {
+			return;
+		}
+
+		// Only the latest request may update the chart, and its data is
+		// stored with the filters it was loaded for.
+		const requestId = ++tagChartRequestRef.current;
+		const query = tagChartQuery;
+		setTagChart( ( prev ) =>
+			prev.query === query && prev.status !== 'error'
+				? prev
+				: { query, status: 'loading', data: {} }
+		);
+
 		try {
 			const data = await apiFetch( {
-				path: '/fair-finance/v1/financial-entries/totals-by-tag',
+				path: `/fair-finance/v1/financial-entries/totals-by-tag?${ query }`,
 			} );
-			setTagTotals( data || {} );
+			if ( requestId !== tagChartRequestRef.current ) {
+				return;
+			}
+			setTagChart( { query, status: 'success', data: data || {} } );
 		} catch ( err ) {
+			if ( requestId !== tagChartRequestRef.current ) {
+				return;
+			}
 			console.error( 'Failed to load tag totals:', err );
+			setTagChart( { query, status: 'error', data: {} } );
 		}
 	};
 
@@ -635,6 +679,7 @@ const EntriesApp = () => {
 	const reloadAfterRemoval = () => {
 		loadEntries( { quiet: true } );
 		loadTotals();
+		loadTagTotals();
 		loadUnbudgetedCount();
 		if ( eventsEnabled ) {
 			loadEventUrls();
@@ -674,6 +719,7 @@ const EntriesApp = () => {
 		);
 		loadEntries( { quiet: true } );
 		loadTotals();
+		loadTagTotals();
 		loadTags();
 		loadUnbudgetedCount();
 		if ( eventsEnabled ) {
@@ -727,6 +773,7 @@ const EntriesApp = () => {
 		setSuccess( __( 'Entries imported successfully.', 'fair-finance' ) );
 		loadEntries( { quiet: true } );
 		loadTotals();
+		loadTagTotals();
 		loadUnbudgetedCount();
 		if ( eventsEnabled ) {
 			loadEventUrls();
@@ -756,9 +803,7 @@ const EntriesApp = () => {
 		// Allocation tags feed the suggestions and the tag chart, which is
 		// hidden (and not loaded) while an entry is focused.
 		loadTags();
-		if ( focus.id === null ) {
-			loadTagTotals();
-		}
+		loadTagTotals();
 		loadUnbudgetedCount();
 		if ( eventsEnabled ) {
 			loadEventUrls();
@@ -811,6 +856,7 @@ const EntriesApp = () => {
 		);
 		loadEntries( { quiet: true } );
 		loadTotals();
+		loadTagTotals();
 		// A new or changed tag joins the suggestions and the tag filter.
 		// loadTags() reports its own errors.
 		void loadTags();
@@ -1191,6 +1237,7 @@ const EntriesApp = () => {
 	const retryLoad = () => {
 		loadEntries( { quiet: hasLoaded && entries.length > 0 } );
 		loadTotals();
+		loadTagTotals();
 	};
 
 	const columns = {
@@ -1839,14 +1886,47 @@ const EntriesApp = () => {
 					</Card>
 				) }
 
-				{ /* Tag Chart (global totals, hidden while focused) */ }
-				{ ! isFocused && Object.keys( tagTotals ).length > 0 && (
-					<Card>
-						<CardBody>
-							<TagChart data={ tagTotals } />
-						</CardBody>
-					</Card>
-				) }
+				{ /* Tag Chart (follows the filters, hidden while focused) */ }
+				{ ! isFocused &&
+					( tagChart.query !== tagChartQuery ||
+						tagChart.status === 'loading' ) && (
+						<Card>
+							<CardBody>
+								<HStack justify="flex-start" spacing={ 2 }>
+									<Spinner />
+									<span>
+										{ __(
+											'Loading tag chart…',
+											'fair-finance'
+										) }
+									</span>
+								</HStack>
+							</CardBody>
+						</Card>
+					) }
+				{ ! isFocused &&
+					tagChart.query === tagChartQuery &&
+					tagChart.status === 'error' && (
+						<Notice status="error" isDismissible={ false }>
+							{ __(
+								'The tag chart could not be loaded.',
+								'fair-finance'
+							) }{ ' ' }
+							<Button variant="link" onClick={ loadTagTotals }>
+								{ __( 'Try again', 'fair-finance' ) }
+							</Button>
+						</Notice>
+					) }
+				{ ! isFocused &&
+					tagChart.query === tagChartQuery &&
+					tagChart.status === 'success' &&
+					Object.keys( tagChart.data ).length > 0 && (
+						<Card>
+							<CardBody>
+								<TagChart data={ tagChart.data } />
+							</CardBody>
+						</Card>
+					) }
 
 				{ /* Entries awaiting a budget (whole ledger) */ }
 				<UnbudgetedCount
