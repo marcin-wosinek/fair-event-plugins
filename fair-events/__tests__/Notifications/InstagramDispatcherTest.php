@@ -629,6 +629,207 @@ class InstagramDispatcherTest extends TestCase {
 		$this->assertSame( array(), $this->posts->calls );
 	}
 
+	/**
+	 * Switch the configuration to Stories.
+	 *
+	 * @return array Its settings.
+	 */
+	private function use_story() {
+		$settings           = $this->settings();
+		$settings['format'] = 'story';
+		InstagramSettings::save( $this->id, $settings );
+		return InstagramSettings::get( $this->id );
+	}
+
+	/**
+	 * A processed container.
+	 *
+	 * @return void
+	 */
+	private function finished() {
+		$this->posts->statuses = array(
+			array(
+				'state'       => 'ok',
+				'status_code' => 'FINISHED',
+			),
+		);
+	}
+
+	/** Older settings default to feed posts. */
+	public function test_older_settings_default_to_feed_posts() {
+		$this->assertSame( 'feed', InstagramSettings::normalize( array( 'enabled' => true ) )['format'] );
+		$this->assertSame( 'feed', InstagramSettings::normalize( array( 'format' => 'reel' ) )['format'] );
+	}
+
+	/** A Story is composed without a caption and published once. */
+	public function test_a_story_is_published_once() {
+		$settings = $this->use_story();
+		$this->finished();
+
+		$run = $this->dispatcher()->process( $this->id, self::WEEK, $settings, $this->now() );
+		$this->assertSame( 'processing', $run['status'] );
+		$this->assertSame( array( 'compose_story', 'store_image', 'create_story_container' ), $this->posts->calls );
+		$this->assertSame( 0, $this->posts->count( 'create_container' ) );
+		$this->assertSame( 'story', $this->dispatcher()->job( $this->id, self::WEEK )['format'] );
+
+		$run = $this->step();
+		$this->assertSame( 'sent', $run['status'] );
+		$this->assertSame( 1, $this->posts->count( 'publish' ) );
+		$this->assertSame( HistoryOutcome::ACCEPTED, $this->delivery()['outcome'] );
+		$this->assertSame( 'https://www.instagram.com/p/ABC123/', $run['permalink'] );
+	}
+
+	/** Duplicate callbacks never prepare a second Story. */
+	public function test_a_repeated_story_send_never_prepares_a_second_story() {
+		$settings = $this->use_story();
+		$this->dispatcher()->process( $this->id, self::WEEK, $settings, $this->now() );
+
+		$this->assertNull( $this->dispatcher()->process( $this->id, self::WEEK, $settings, $this->now() ) );
+		$this->assertSame( 1, $this->posts->count( 'create_story_container' ) );
+	}
+
+	/** An empty week is skipped before Instagram is contacted. */
+	public function test_an_empty_story_week_is_skipped() {
+		$settings                                  = $this->use_story();
+		$this->builder->result['occurrence_count'] = 0;
+		$this->builder->result['events']           = array();
+
+		$run = $this->dispatcher()->process( $this->id, self::WEEK, $settings, $this->now() );
+
+		$this->assertSame( 'skipped_empty', $run['status'] );
+		$this->assertSame( array(), $this->posts->calls );
+	}
+
+	/** A week that does not fit one frame is skipped with its reason. */
+	public function test_an_oversized_story_week_is_skipped() {
+		$settings           = $this->use_story();
+		$this->posts->story = new \WP_Error( 'instagram_list_too_long', 'Does not fit.' );
+
+		$run = $this->dispatcher()->process( $this->id, self::WEEK, $settings, $this->now() );
+
+		$this->assertSame( 'skipped_too_long', $run['status'] );
+		$this->assertSame( 'Does not fit.', $run['message'] );
+		$execution = $this->history->only();
+		$this->assertSame( HistoryOutcome::SKIPPED, $execution['outcome'] );
+		$this->assertSame( 'schedule_too_long', $execution['reason_code'] );
+		$this->assertSame( array( 'compose_story' ), $this->posts->calls );
+		$this->assertNull( $this->claim() );
+	}
+
+	/** A provider rejection explains what to check. */
+	public function test_a_story_the_provider_rejects_is_explained() {
+		$settings               = $this->use_story();
+		$this->posts->container = array(
+			'state'   => 'failed',
+			'id'      => '',
+			'code'    => 'meta_10',
+			'message' => 'Not allowed.',
+		);
+
+		$run = $this->dispatcher()->process( $this->id, self::WEEK, $settings, $this->now() );
+
+		$this->assertSame( 'failed', $run['status'] );
+		$this->assertStringContainsString( 'business account', $run['message'] );
+		$this->assertStringContainsString( 'Not allowed.', $run['message'] );
+		$this->assertSame( 'instagram_story_failed', $this->delivery()['reason_code'] );
+		$this->assertSame( 0, $this->posts->count( 'publish' ) );
+	}
+
+	/** A refused Story publication explains what to check. */
+	public function test_a_refused_story_publication_is_explained() {
+		$settings               = $this->use_story();
+		$this->posts->published = array(
+			'state'   => 'failed',
+			'id'      => '',
+			'code'    => 'meta_10',
+			'message' => 'Not allowed.',
+		);
+		$this->finished();
+		$this->dispatcher()->process( $this->id, self::WEEK, $settings, $this->now() );
+
+		$run = $this->step();
+
+		$this->assertSame( 'failed', $run['status'] );
+		$this->assertStringContainsString( 'Stories', $run['message'] );
+		$this->assertSame( 1, $this->posts->count( 'publish' ) );
+	}
+
+	/** An older companion pauses Stories without contacting Instagram. */
+	public function test_an_older_companion_pauses_stories() {
+		$settings                      = $this->use_story();
+		$this->adapter->supports_story = false;
+
+		$run = $this->dispatcher()->process( $this->id, self::WEEK, $settings, $this->now() );
+
+		$this->assertSame( 'configuration_error', $run['status'] );
+		$this->assertSame( 'instagram_story_unsupported', $this->history->only()['reason_code'] );
+		$this->assertSame( array(), $this->posts->calls );
+	}
+
+	/** A format change before publishing starts skips the pending job. */
+	public function test_a_format_change_before_publishing_skips_the_job() {
+		$this->finished();
+		$this->process();
+		$this->use_story();
+
+		$run = $this->step();
+
+		$this->assertSame( 'skipped_changed', $run['status'] );
+		$this->assertSame( 'instagram_format_changed', $this->delivery()['reason_code'] );
+		$this->assertSame( HistoryOutcome::SKIPPED, $this->delivery()['outcome'] );
+		$this->assertSame( HistoryOutcome::SKIPPED, $this->history->only()['outcome'] );
+		$this->assertSame( 0, $this->posts->count( 'publish' ) );
+	}
+
+	/** A format change after publish intent follows the reconciliation path. */
+	public function test_a_format_change_after_publish_intent_is_reconciled() {
+		$settings = $this->use_story();
+		$this->finished();
+		$this->posts->published = array(
+			'state'   => 'uncertain',
+			'id'      => '',
+			'code'    => 'transport_error',
+			'message' => '',
+		);
+		$this->dispatcher()->process( $this->id, self::WEEK, $settings, $this->now() );
+		$this->step();
+		$settings['format'] = 'feed';
+		InstagramSettings::save( $this->id, $settings );
+		$this->posts->statuses = array(
+			array(
+				'state'       => 'ok',
+				'status_code' => 'PUBLISHED',
+			),
+		);
+
+		$run = $this->step();
+
+		$this->assertSame( 'sent', $run['status'] );
+		$this->assertSame( 1, $this->posts->count( 'publish' ) );
+	}
+
+	/** An older job without a format publishes as a feed post. */
+	public function test_an_older_job_without_a_format_publishes() {
+		$this->finished();
+		$this->process();
+		$job = $this->dispatcher()->job( $this->id, self::WEEK );
+		unset( $job['format'] );
+		update_option( $this->job_option(), $job, false );
+
+		$run = $this->step();
+
+		$this->assertSame( 'sent', $run['status'] );
+	}
+
+	/**
+	 * Option holding the week's job.
+	 *
+	 * @return string
+	 */
+	private function job_option() {
+		return Configurations::option( $this->id, 'instagram_job_' . self::WEEK );
+	}
+
 	/** Configurations keep separate jobs. */
 	public function test_configurations_keep_separate_jobs() {
 		$other = Configurations::create( Configurations::INSTAGRAM, 'Other', $this->settings() )['id'];

@@ -30,6 +30,17 @@ class EventListImage {
 	const QUALITY = 90;
 
 	/**
+	 * Story format: one 1080 × 1920 (9:16) frame. Instagram covers the top
+	 * with the account bar and the bottom with the reply field, so no text is
+	 * drawn in the top and bottom bands.
+	 */
+	const FORMAT_FEED    = 'feed';
+	const FORMAT_STORY   = 'story';
+	const STORY_HEIGHT   = 1920;
+	const STORY_SAFE_TOP = 250;
+	const STORY_SAFE_LOW = 340;
+
+	/**
 	 * Sizes in points at full scale, and the scales tried from largest to
 	 * smallest. The smallest keeps event names at 26 pt, readable on a phone.
 	 */
@@ -79,10 +90,11 @@ class EventListImage {
 	/**
 	 * Draw the image.
 	 *
-	 * @param array $summary Summary with title, range and events (when, title).
+	 * @param array  $summary Summary with title, range and events (when, title).
+	 * @param string $format  'feed' (default) or 'story'.
 	 * @return array{jpeg: string, width: int, height: int, scale: float}|WP_Error
 	 */
-	public function render( array $summary ) {
+	public function render( array $summary, $format = self::FORMAT_FEED ) {
 		if ( ! $this->supported() ) {
 			return new WP_Error(
 				'instagram_image_unsupported',
@@ -90,12 +102,13 @@ class EventListImage {
 			);
 		}
 
-		$layout = $this->layout( $summary );
+		$layout = $this->layout( $summary, $format );
 		if ( is_wp_error( $layout ) ) {
 			return $layout;
 		}
+		$height = self::FORMAT_STORY === $format ? self::STORY_HEIGHT : self::HEIGHT;
 
-		$image = imagecreatetruecolor( self::WIDTH, self::HEIGHT );
+		$image = imagecreatetruecolor( self::WIDTH, $height );
 		if ( ! $image ) {
 			return new WP_Error( 'instagram_image_failed', __( 'The Instagram image could not be drawn. Nothing was published.', 'fair-events-experimental' ) );
 		}
@@ -116,7 +129,7 @@ class EventListImage {
 		return array(
 			'jpeg'   => $jpeg,
 			'width'  => self::WIDTH,
-			'height' => self::HEIGHT,
+			'height' => $height,
 			'scale'  => $layout['scale'],
 		);
 	}
@@ -124,15 +137,18 @@ class EventListImage {
 	/**
 	 * Lines and their positions at the largest scale where everything fits.
 	 *
-	 * @param array $summary Summary.
+	 * @param array  $summary Summary.
+	 * @param string $format  'feed' (default) or 'story'.
 	 * @return array{scale: float, lines: array[]}|WP_Error
 	 */
-	public function layout( array $summary ) {
+	public function layout( array $summary, $format = self::FORMAT_FEED ) {
 		$events = array_values( (array) ( $summary['events'] ?? array() ) );
-		$bottom = self::HEIGHT - self::MARGIN;
+		$story  = self::FORMAT_STORY === $format;
+		$top    = $story ? self::STORY_SAFE_TOP : self::MARGIN;
+		$bottom = ( $story ? self::STORY_HEIGHT - self::STORY_SAFE_LOW : self::HEIGHT - self::MARGIN );
 
 		foreach ( self::SCALES as $scale ) {
-			$lines = $this->lines( $summary, $events, $scale );
+			$lines = $this->lines( $summary, $events, $scale, $top );
 			$last  = end( $lines );
 			if ( false === $last || $last['bottom'] <= $bottom ) {
 				return array(
@@ -140,6 +156,22 @@ class EventListImage {
 					'lines' => $lines,
 				);
 			}
+		}
+
+		if ( $story ) {
+			return new WP_Error(
+				'instagram_list_too_long',
+				sprintf(
+					/* translators: %d: number of events in the week */
+					_n(
+						'The week’s %d event does not fit readably in one Instagram Story frame. No Story was published. Shorten the event name or choose an event feed with fewer events for this notification.',
+						'The week’s %d events do not fit readably in one Instagram Story frame. No Story was published. Choose an event feed with fewer events for this notification, or shorten the event names.',
+						count( $events ),
+						'fair-events-experimental'
+					),
+					count( $events )
+				)
+			);
 		}
 
 		return new WP_Error(
@@ -163,11 +195,12 @@ class EventListImage {
 	 * @param array   $summary Summary.
 	 * @param array[] $events  Events.
 	 * @param float   $scale   Scale.
+	 * @param int     $top     Top of the first line.
 	 * @return array[]
 	 */
-	private function lines( array $summary, array $events, $scale ) {
+	private function lines( array $summary, array $events, $scale, $top = self::MARGIN ) {
 		$lines  = array();
-		$cursor = (float) self::MARGIN;
+		$cursor = (float) $top;
 
 		$title = trim( (string) ( $summary['title'] ?? '' ) );
 		if ( '' !== $title ) {

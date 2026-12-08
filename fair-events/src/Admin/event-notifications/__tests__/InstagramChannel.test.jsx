@@ -38,6 +38,8 @@ function instagram( overrides ) {
 		caption_text: '',
 		include_event_list_in_caption: true,
 		supports_custom_content: true,
+		format: 'feed',
+		supports_story: true,
 		account: {
 			usable: true,
 			user_id: '1784',
@@ -159,6 +161,103 @@ describe( 'InstagramChannel', () => {
 
 		expect(
 			screen.getByText( 'The week’s 40 events do not fit readably.' )
+		).toBeInTheDocument();
+	} );
+
+	it( 'saves the Story format and shows the vertical preview', async () => {
+		apiFetch.mockResolvedValueOnce( instagram( { format: 'story' } ) );
+		renderChannel( instagram() );
+
+		expect( screen.getByLabelText( 'Publish as' ) ).toHaveValue( 'feed' );
+		fireEvent.change( screen.getByLabelText( 'Publish as' ), {
+			target: { value: 'story' },
+		} );
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', {
+					name: 'Save Instagram settings',
+				} )
+			);
+		} );
+
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				method: 'POST',
+				data: expect.objectContaining( { format: 'story' } ),
+			} )
+		);
+	} );
+
+	it( 'defaults an older configuration without a format to Feed post', () => {
+		renderChannel( instagram( { format: undefined } ) );
+
+		expect( screen.getByLabelText( 'Publish as' ) ).toHaveValue( 'feed' );
+	} );
+
+	it( 'previews a Story as one image without a caption', async () => {
+		apiFetch.mockResolvedValueOnce( {
+			week_title: '14 – 20 Sep 2026',
+			occurrence_count: 2,
+			caption: '',
+			image: 'data:image/jpeg;base64,BBBB',
+			width: 1080,
+			height: 1920,
+			format: 'story',
+			skip_reason: '',
+		} );
+		renderChannel( instagram( { format: 'story' } ) );
+
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', {
+					name: 'Preview next Instagram post',
+				} )
+			);
+		} );
+
+		expect(
+			screen.getByRole( 'img', {
+				name: 'Instagram Story image listing the events of 14 – 20 Sep 2026',
+			} )
+		).toHaveAttribute( 'height', '1920' );
+		expect(
+			screen.queryByRole( 'group', { name: 'Instagram caption' } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'explains why a crowded week would be skipped as a Story', async () => {
+		apiFetch.mockResolvedValueOnce( {
+			week_title: '14 – 20 Sep 2026',
+			occurrence_count: 40,
+			caption: '',
+			image: '',
+			format: 'story',
+			skip_reason: 'too_long',
+			skip_message: 'The week’s 40 events do not fit readably.',
+		} );
+		renderChannel( instagram( { format: 'story' } ) );
+
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', {
+					name: 'Preview next Instagram post',
+				} )
+			);
+		} );
+
+		expect( screen.getByText( /would be skipped/ ) ).toHaveTextContent(
+			'The week’s 40 events do not fit readably.'
+		);
+		expect( screen.queryByRole( 'img' ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'warns when Stories need a newer companion', () => {
+		renderChannel(
+			instagram( { format: 'story', supports_story: false } )
+		);
+
+		expect(
+			screen.getByText( /Instagram Stories need a newer Fair Events/ )
 		).toBeInTheDocument();
 	} );
 

@@ -115,6 +115,35 @@ class GraphClient {
 	}
 
 	/**
+	 * Create a Story container from an image. Nothing is published yet; the
+	 * container is processed and published like any other.
+	 *
+	 * @param string $image_url Public JPEG URL Instagram downloads.
+	 * @return array{state: string, id: string, code: string, message: string}
+	 */
+	public function create_story_container( $image_url ) {
+		$response = wp_remote_post(
+			$this->base . '/' . rawurlencode( $this->account ) . '/media',
+			$this->args(
+				60,
+				array(
+					'image_url'  => (string) $image_url,
+					'media_type' => 'STORIES',
+				)
+			)
+		);
+
+		$result = $this->interpret( $response );
+		if ( 'ok' === $result['state'] && '' === $result['id'] ) {
+			return self::result( 'failed', '', 'invalid_response', __( 'Instagram did not return a container ID.', 'fair-events-experimental' ) );
+		}
+		if ( 'uncertain' === $result['state'] ) {
+			$result['state'] = 'failed';
+		}
+		return $result;
+	}
+
+	/**
 	 * A container's processing status.
 	 *
 	 * @param string $container_id Container ID.

@@ -37,8 +37,14 @@ class InstagramSettings {
 			'image_heading'                 => '',
 			'caption_text'                  => '',
 			'include_event_list_in_caption' => true,
+			// Older configurations have no format: they publish feed posts.
+			'format'                        => self::FORMAT_FEED,
 		);
 	}
+
+	const FORMAT_FEED  = 'feed';
+	const FORMAT_STORY = 'story';
+	const FORMATS      = array( self::FORMAT_FEED, self::FORMAT_STORY );
 
 	/**
 	 * Longest image heading and caption text kept. Instagram's own caption
@@ -108,6 +114,9 @@ class InstagramSettings {
 			'include_event_list_in_caption' => array_key_exists( 'include_event_list_in_caption', $settings )
 				? (bool) $settings['include_event_list_in_caption']
 				: true,
+			'format'                        => isset( $settings['format'] ) && in_array( $settings['format'], self::FORMATS, true )
+				? $settings['format']
+				: self::FORMAT_FEED,
 		);
 	}
 }

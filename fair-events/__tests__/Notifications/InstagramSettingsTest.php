@@ -52,6 +52,7 @@ class InstagramSettingsTest extends TestCase {
 				'image_heading'                 => '',
 				'caption_text'                  => '',
 				'include_event_list_in_caption' => true,
+				'format'                        => 'feed',
 			),
 			$settings
 		);

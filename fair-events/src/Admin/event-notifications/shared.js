@@ -41,6 +41,8 @@ export const RUN_STATUS_LABELS = {
 	failed: __( 'Failed', 'fair-events' ),
 	skipped: __( 'Skipped — no events', 'fair-events' ),
 	skipped_empty: __( 'Skipped — no events', 'fair-events' ),
+	skipped_too_long: __( 'Skipped — schedule did not fit', 'fair-events' ),
+	skipped_changed: __( 'Skipped — format changed', 'fair-events' ),
 	expired: __( 'Skipped — week ended', 'fair-events' ),
 	suspended: __( 'Not sent — paused', 'fair-events' ),
 	configuration_error: __( 'Configuration error', 'fair-events' ),

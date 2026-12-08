@@ -178,6 +178,39 @@ test.describe( 'Scheduled Instagram posts', () => {
 		await expect( caption ).not.toContainText( pageTitle );
 		expect( graphRequests() ).toBe( before );
 
+		// A Story previews as one vertical image without a caption, and the
+		// choice persists; the rest of the flow publishes a feed post.
+		await editor.getByLabel( 'Publish as' ).selectOption( 'story' );
+		await editor
+			.getByRole( 'button', { name: 'Save Instagram settings' } )
+			.click();
+		await expect(
+			editor.getByText( 'Instagram settings saved.' ).first()
+		).toBeVisible();
+		await page.reload();
+		await expect( editor.getByLabel( 'Publish as' ) ).toHaveValue(
+			'story'
+		);
+		await editor
+			.getByRole( 'button', { name: 'Preview next Instagram post' } )
+			.click();
+		await expect(
+			editor.getByRole( 'img', {
+				name: /Instagram Story image listing the events of/,
+			} )
+		).toHaveAttribute( 'height', '1920' );
+		await expect(
+			editor.getByRole( 'group', { name: 'Instagram caption' } )
+		).toHaveCount( 0 );
+		expect( graphRequests() ).toBe( before );
+		await editor.getByLabel( 'Publish as' ).selectOption( 'feed' );
+		await editor
+			.getByRole( 'button', { name: 'Save Instagram settings' } )
+			.click();
+		await expect(
+			editor.getByText( 'Instagram settings saved.' ).first()
+		).toBeVisible();
+
 		// Turning it on says what it authorizes.
 		const toggle = editor.getByRole( 'checkbox', {
 			name: 'Publish the weekly post to Instagram automatically',

@@ -28,6 +28,11 @@ class InstagramAdapter {
 	 */
 	public const COMPOSITION_VERSION = 1;
 
+	/**
+	 * Companion Story version that can compose and create Stories.
+	 */
+	public const STORY_VERSION = 1;
+
 	public const ACTIVE      = 'active';
 	public const INACTIVE    = 'experimental_inactive';
 	public const OUTDATED    = 'experimental_outdated';
@@ -104,6 +109,29 @@ class InstagramAdapter {
 	}
 
 	/**
+	 * Whether the companion can compose and create Stories.
+	 *
+	 * @return bool
+	 */
+	public function supports_story() {
+		$api = self::API;
+		return class_exists( $api )
+			&& defined( $api . '::STORY_VERSION' )
+			&& (int) $api::STORY_VERSION >= self::STORY_VERSION
+			&& method_exists( $api, 'compose_story' )
+			&& method_exists( $api, 'create_story_container' );
+	}
+
+	/**
+	 * Administrator-facing note for a companion that cannot publish Stories.
+	 *
+	 * @return string
+	 */
+	public function story_message() {
+		return __( 'Instagram Stories need a newer Fair Events Experimental. Update it to preview and publish them. The settings are kept, and new Stories are paused until it is updated.', 'fair-events' );
+	}
+
+	/**
 	 * Compose a configuration's post from its summary and settings.
 	 *
 	 * Default configurations use the original composition, so they work with
@@ -115,6 +143,12 @@ class InstagramAdapter {
 	 * @return array|\WP_Error
 	 */
 	public function compose( $posts, array $summary, array $settings ) {
+		if ( InstagramSettings::FORMAT_STORY === ( $settings['format'] ?? '' ) ) {
+			if ( ! $this->supports_story() || ! method_exists( $posts, 'compose_story' ) ) {
+				return new \WP_Error( 'instagram_story_unsupported', $this->story_message() );
+			}
+			return $posts->compose_story( $summary, array( 'image_heading' => $settings['image_heading'] ) );
+		}
 		if ( ! InstagramSettings::is_customized( $settings ) ) {
 			return $posts->compose( $summary );
 		}

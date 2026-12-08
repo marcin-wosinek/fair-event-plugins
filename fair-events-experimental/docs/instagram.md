@@ -205,6 +205,29 @@ Each Instagram notification has its own schedule and history.
   under a random name in `uploads/fair-events-instagram/`, and removed once
   the post is published or has failed. Previews are never stored.
 
+### Stories
+
+**Publish as** chooses **Feed post** (the default; older notifications keep
+it) or **Story** (#2578). A Story is one 1080 × 1920 JPEG with the same
+events as the feed post and no caption. The text stays out of the top 250 px
+and bottom 340 px, where Instagram shows its own interface. The preview draws
+it locally and contacts no one.
+
+- **The whole list or no Story.** If the week does not fit readably in one
+  frame, the preview says why, the scheduled run publishes nothing, and the
+  history records a skip ("full schedule could not fit"). Empty weeks are
+  skipped too.
+- **Eligibility.** Meta documents Stories for Instagram business accounts.
+  The stored connection holds no reliable account-type evidence, so setup
+  never blocks Story scheduling; Meta's answer is reported in the history
+  ("Instagram did not accept the Story"), with a Story link when it publishes.
+- **Changing the format** applies from the next week. A job still waiting
+  for Instagram to process its image in the old format is skipped with a
+  history reason; one that already saved its intent to publish finishes
+  through the normal reconciliation.
+- **Compatibility.** Fair Events needs this plugin's `STORY_VERSION` 1; with an
+  older one, Story notifications keep their settings and are paused.
+
 ### How publishing avoids duplicates
 
 Fair Events keeps the settings, schedule and history; this plugin draws the

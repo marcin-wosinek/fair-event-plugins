@@ -138,6 +138,10 @@ class EventNotificationsController extends WP_REST_Controller {
 			'image_heading'                 => array( 'type' => 'string' ),
 			'caption_text'                  => array( 'type' => 'string' ),
 			'include_event_list_in_caption' => array( 'type' => 'boolean' ),
+			'format'                        => array(
+				'type' => 'string',
+				'enum' => InstagramSettings::FORMATS,
+			),
 		);
 		$individual_args = array(
 			// Checked in the callback, so its message reaches the page.
@@ -1330,12 +1334,26 @@ class EventNotificationsController extends WP_REST_Controller {
 			'image'            => '',
 			'width'            => 0,
 			'height'           => 0,
+			'format'           => $settings['format'],
+			'skip_reason'      => '',
 		);
 		if ( 0 === $summary['occurrence_count'] ) {
 			return rest_ensure_response( $response );
 		}
 
 		$post = $adapter->compose( $posts, $summary, $settings );
+		if ( is_wp_error( $post ) && InstagramSettings::FORMAT_STORY === $settings['format'] && 'instagram_list_too_long' === $post->get_error_code() ) {
+			// The scheduled run skips this week; say why instead of failing.
+			return rest_ensure_response(
+				array_merge(
+					$response,
+					array(
+						'skip_reason'  => 'too_long',
+						'skip_message' => $post->get_error_message(),
+					)
+				)
+			);
+		}
 		if ( is_wp_error( $post ) ) {
 			return new WP_Error( $post->get_error_code(), $post->get_error_message(), array( 'status' => 400 ) );
 		}
@@ -1694,6 +1712,8 @@ class EventNotificationsController extends WP_REST_Controller {
 			'image_heading'                 => $settings['image_heading'],
 			'caption_text'                  => $settings['caption_text'],
 			'include_event_list_in_caption' => $settings['include_event_list_in_caption'],
+			'format'                        => $settings['format'],
+			'supports_story'                => ( new InstagramAdapter() )->supports_story(),
 			'supports_custom_content'       => ( new InstagramAdapter() )->supports_custom_content(),
 			'account'                       => $account,
 			'configuration_error'           => is_wp_error( $check ) ? $check->get_error_message() : null,

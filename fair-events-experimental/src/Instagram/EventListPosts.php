@@ -39,6 +39,13 @@ class EventListPosts {
 	const COMPOSITION_VERSION = 1;
 
 	/**
+	 * Version of {@see self::compose_story()} and
+	 * {@see self::create_story_container()}. Fair Events checks it before
+	 * scheduling Stories.
+	 */
+	const STORY_VERSION = 1;
+
+	/**
 	 * Folder in uploads holding images while Instagram downloads them.
 	 */
 	const UPLOAD_FOLDER = 'fair-events-instagram';
@@ -157,6 +164,35 @@ class EventListPosts {
 	}
 
 	/**
+	 * The Story for a summary: one 1080 × 1920 JPEG, no caption.
+	 *
+	 * Uses the same events as the feed post. A week that does not fit
+	 * readably returns the `instagram_list_too_long` error and nothing is
+	 * drawn.
+	 *
+	 * @param array $summary Summary from Fair Events' SummaryBuilder.
+	 * @param array $content Optional image_heading.
+	 * @return array{caption: string, jpeg: string, width: int, height: int}|WP_Error
+	 */
+	public function compose_story( array $summary, array $content = array() ) {
+		$heading = trim( (string) ( $content['image_heading'] ?? '' ) );
+		if ( '' !== $heading ) {
+			$summary['title'] = $heading;
+		}
+		$image = $this->image->render( $summary, EventListImage::FORMAT_STORY );
+		if ( is_wp_error( $image ) ) {
+			return $image;
+		}
+
+		return array(
+			'caption' => '',
+			'jpeg'    => $image['jpeg'],
+			'width'   => $image['width'],
+			'height'  => $image['height'],
+		);
+	}
+
+	/**
 	 * Store an image where Instagram can download it.
 	 *
 	 * @param string $jpeg JPEG bytes.
@@ -219,6 +255,16 @@ class EventListPosts {
 	 */
 	public function create_container( $image_url, $caption ) {
 		return $this->client()->create_container( $image_url, $caption );
+	}
+
+	/**
+	 * Create a Story container. See {@see GraphClient::create_story_container()}.
+	 *
+	 * @param string $image_url Public image URL.
+	 * @return array
+	 */
+	public function create_story_container( $image_url ) {
+		return $this->client()->create_story_container( $image_url );
 	}
 
 	/**

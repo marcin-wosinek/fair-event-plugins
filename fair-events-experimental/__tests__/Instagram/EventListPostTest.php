@@ -158,6 +158,32 @@ class EventListPostTest extends TestCase {
 		$this->assertSame( 'instagram_list_too_long', $layout->get_error_code() );
 	}
 
+	/** A Story is one 1080 × 1920 frame that keeps clear of Instagram's interface. */
+	public function test_story_is_a_vertical_frame_inside_the_safe_zone() {
+		$image  = $this->image();
+		$result = $image->render( $this->summary( 8 ), EventListImage::FORMAT_STORY );
+
+		$this->assertIsArray( $result );
+		$size = getimagesizefromstring( $result['jpeg'] );
+		$this->assertSame( array( 1080, 1920 ), array( $size[0], $size[1] ) );
+
+		$layout = $image->layout( $this->summary( 8 ), EventListImage::FORMAT_STORY );
+		$lines  = $layout['lines'];
+		$this->assertGreaterThanOrEqual( 250, $lines[0]['baseline'] - $lines[0]['size'] * 1.3 * 0.78 );
+		$this->assertLessThanOrEqual( 1920 - 340, end( $lines )['bottom'] );
+	}
+
+	/** A Story shows every event the feed post shows, or refuses. */
+	public function test_story_refuses_a_list_that_does_not_fit() {
+		$image = $this->image();
+
+		$this->assertIsArray( $image->layout( $this->summary( 12 ), EventListImage::FORMAT_STORY ) );
+		$layout = $image->layout( $this->summary( 60 ), EventListImage::FORMAT_STORY );
+		$this->assertInstanceOf( \WP_Error::class, $layout );
+		$this->assertSame( 'instagram_list_too_long', $layout->get_error_code() );
+		$this->assertStringContainsString( 'Story', $layout->get_error_message() );
+	}
+
 	/** Long titles wrap without losing text. */
 	public function test_long_titles_wrap_without_losing_text() {
 		$image = $this->image();

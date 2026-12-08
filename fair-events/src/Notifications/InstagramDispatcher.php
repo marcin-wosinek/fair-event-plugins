@@ -322,6 +322,11 @@ class InstagramDispatcher {
 		}
 
 		$post = $this->adapter->compose( $posts, $summary, $settings );
+		if ( is_wp_error( $post ) && InstagramSettings::FORMAT_STORY === $settings['format'] && 'instagram_list_too_long' === $post->get_error_code() ) {
+			// A crowded week is skipped, never published with events left out.
+			$recorder->finish( HistoryOutcome::SKIPPED, 'schedule_too_long' );
+			return $this->record( $config_id, $week, 'skipped_too_long', $post->get_error_message() );
+		}
 		if ( is_wp_error( $post ) ) {
 			$recorder->finish( HistoryOutcome::FAILURE, self::code( $post->get_error_code(), 'instagram_render_failed' ) );
 			return $this->record( $config_id, $week, 'configuration_error', $post->get_error_message() );
@@ -341,6 +346,7 @@ class InstagramDispatcher {
 			'week_end'     => $week['end'],
 			'account_id'   => $account_id,
 			'username'     => (string) $account['username'],
+			'format'       => $settings['format'],
 			'caption'      => $post['caption'],
 			'image_path'   => '',
 			'container_id' => '',
@@ -367,9 +373,16 @@ class InstagramDispatcher {
 			// Queued before Instagram is contacted, so a stopped request is picked up.
 			$this->schedule_step( $job, self::POLL_INTERVAL );
 
-			$created = $posts->create_container( $asset['url'], $post['caption'] );
-			if ( 'ok' !== $created['state'] ) {
-				return $this->finalize( $job, 'failed', 'instagram_container_failed', self::detail( __( 'Instagram did not accept the image and caption. Nothing was published.', 'fair-events' ), $created['message'] ) );
+			if ( InstagramSettings::FORMAT_STORY === $settings['format'] ) {
+				$created = $posts->create_story_container( $asset['url'] );
+				if ( 'ok' !== $created['state'] ) {
+					return $this->finalize( $job, 'failed', 'instagram_story_failed', self::detail( __( 'Instagram did not accept the Story. Check that the connected account is an Instagram business account that can publish Stories. Nothing was published.', 'fair-events' ), $created['message'] ) );
+				}
+			} else {
+				$created = $posts->create_container( $asset['url'], $post['caption'] );
+				if ( 'ok' !== $created['state'] ) {
+					return $this->finalize( $job, 'failed', 'instagram_container_failed', self::detail( __( 'Instagram did not accept the image and caption. Nothing was published.', 'fair-events' ), $created['message'] ) );
+				}
 			}
 
 			$job['container_id'] = (string) $created['id'];
@@ -476,7 +489,7 @@ class InstagramDispatcher {
 	private function publish( array $job, $posts ) {
 		$blocked = $this->publish_blocker( $job, $posts );
 		if ( $blocked ) {
-			return $this->finalize( $job, 'failed', $blocked['code'], $blocked['message'] );
+			return $this->finalize( $job, $blocked['state'] ?? 'failed', $blocked['code'], $blocked['message'] );
 		}
 
 		// The intent is saved, and a check queued, before Instagram is asked:
@@ -490,7 +503,10 @@ class InstagramDispatcher {
 			return $this->finalize( $job, 'sent', '', '', $posts->permalink( $result['id'] ) );
 		}
 		if ( 'failed' === $result['state'] ) {
-			return $this->finalize( $job, 'failed', 'instagram_publish_failed', self::detail( __( 'Instagram refused to publish the post. Nothing was published.', 'fair-events' ), $result['message'] ) );
+			$refused = InstagramSettings::FORMAT_STORY === ( $job['format'] ?? '' )
+				? __( 'Instagram refused to publish the Story. Check that the connected account is an Instagram business account that can publish Stories. Nothing was published.', 'fair-events' )
+				: __( 'Instagram refused to publish the post. Nothing was published.', 'fair-events' );
+			return $this->finalize( $job, 'failed', 'instagram_publish_failed', self::detail( $refused, $result['message'] ) );
 		}
 
 		$job['phase'] = self::PHASE_UNCERTAIN;
@@ -553,6 +569,13 @@ class InstagramDispatcher {
 				'message' => __( 'Not published: the notification was turned off before the post was ready. This week’s post is not retried automatically.', 'fair-events' ),
 			);
 		}
+		if ( ( $job['format'] ?? InstagramSettings::FORMAT_FEED ) !== InstagramSettings::get( $job['config_id'] )['format'] ) {
+			return array(
+				'state'   => 'skipped',
+				'code'    => 'instagram_format_changed',
+				'message' => __( 'Skipped: the publishing format was changed before this week’s post was ready. The new format applies from the next week.', 'fair-events' ),
+			);
+		}
 		$account = $posts->account();
 		if ( empty( $account['usable'] ) ) {
 			return array(
@@ -596,7 +619,7 @@ class InstagramDispatcher {
 		if ( '' !== $permalink ) {
 			$this->history->name_delivery( $job['execution_id'], $job['delivery_id'], $permalink );
 		}
-		$this->history->conclude( $job['execution_id'] );
+		$this->history->conclude( $job['execution_id'], HistoryOutcome::SKIPPED, $code );
 
 		self::delete_image( $job['image_path'] );
 		$this->delete_job( $job );
@@ -607,7 +630,7 @@ class InstagramDispatcher {
 				? __( 'Published on Instagram.', 'fair-events' )
 				: __( 'Published on Instagram. Its link could not be read.', 'fair-events' );
 		}
-		return $this->record( $job['config_id'], self::week_of( $job ), 'sent' === $state ? 'sent' : $state, $message, $permalink );
+		return $this->record( $job['config_id'], self::week_of( $job ), 'sent' === $state ? 'sent' : ( 'skipped' === $state ? 'skipped_changed' : $state ), $message, $permalink );
 	}
 
 	/**

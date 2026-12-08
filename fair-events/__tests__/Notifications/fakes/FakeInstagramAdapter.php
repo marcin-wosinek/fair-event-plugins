@@ -27,6 +27,13 @@ class FakeInstagramAdapter {
 	public $supports_custom = true;
 
 	/**
+	 * Whether the companion composes Stories.
+	 *
+	 * @var bool
+	 */
+	public $supports_story = true;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param FakeInstagramPosts|null $posts Posting.
@@ -72,6 +79,12 @@ class FakeInstagramAdapter {
 	 * @return array|\WP_Error
 	 */
 	public function compose( $posts, array $summary, array $settings ) {
+		if ( 'story' === ( $settings['format'] ?? '' ) ) {
+			if ( ! $this->supports_story ) {
+				return new \WP_Error( 'instagram_story_unsupported', 'Update Fair Events Experimental.' );
+			}
+			return $posts->compose_story( $summary, array( 'image_heading' => $settings['image_heading'] ) );
+		}
 		if ( ! \FairEvents\Notifications\InstagramSettings::is_customized( $settings ) ) {
 			return $posts->compose( $summary );
 		}

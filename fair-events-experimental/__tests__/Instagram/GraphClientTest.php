@@ -64,6 +64,50 @@ class GraphClientTest extends TestCase {
 		$this->assertStringNotContainsString( self::TOKEN, $request['url'] );
 	}
 
+	/** Creates a Story container with the Stories media type and no caption. */
+	public function test_creates_a_story_container() {
+		$GLOBALS['_fair_test_remote_post_response'] = self::response( 200, array( 'id' => '777' ) );
+
+		$result = $this->client()->create_story_container( 'https://example.test/s.jpg' );
+
+		$this->assertSame( 'ok', $result['state'] );
+		$this->assertSame( '777', $result['id'] );
+		$request = $GLOBALS['_fair_test_remote_post_requests'][0];
+		$this->assertSame( 'https://graph.facebook.com/v27.0/1784/media', $request['url'] );
+		$this->assertSame(
+			array(
+				'image_url'  => 'https://example.test/s.jpg',
+				'media_type' => 'STORIES',
+			),
+			$request['args']['body']
+		);
+	}
+
+	/**
+	 * Meta's rejection of a Story.
+	 *
+	 * @return array
+	 */
+	private function story_error() {
+		return array(
+			'error' => array(
+				'code'    => 10,
+				'message' => 'Stories are not available.',
+			),
+		);
+	}
+
+	/** A Story provider rejection is a failure with Meta's message. */
+	public function test_a_rejected_story_container_is_a_failure() {
+		$GLOBALS['_fair_test_remote_post_response'] = self::response( 400, $this->story_error() );
+
+		$result = $this->client()->create_story_container( 'https://example.test/s.jpg' );
+
+		$this->assertSame( 'failed', $result['state'] );
+		$this->assertSame( 'meta_10', $result['code'] );
+		$this->assertSame( 'Stories are not available.', $result['message'] );
+	}
+
 	/** An unanswered container creation is a failure. */
 	public function test_an_unanswered_container_creation_is_a_failure() {
 		$GLOBALS['_fair_test_remote_post_response'] = new \WP_Error( 'http_request_failed', 'cURL error 28 access_token=' . self::TOKEN );

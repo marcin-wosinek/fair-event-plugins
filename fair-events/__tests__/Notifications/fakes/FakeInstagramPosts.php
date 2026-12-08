@@ -134,6 +134,49 @@ class FakeInstagramPosts {
 	}
 
 	/**
+	 * Content passed to the last compose_story().
+	 *
+	 * @var array|null
+	 */
+	public $story_content;
+
+	/**
+	 * Result of compose_story().
+	 *
+	 * @var array|\WP_Error
+	 */
+	public $story = array(
+		'caption' => '',
+		'jpeg'    => 'JPEG',
+		'width'   => 1080,
+		'height'  => 1920,
+	);
+
+	/**
+	 * Compose a Story.
+	 *
+	 * @param array $summary Summary.
+	 * @param array $content Content.
+	 * @return array|\WP_Error
+	 */
+	public function compose_story( array $summary, array $content = array() ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- scripted fake.
+		$this->calls[]       = 'compose_story';
+		$this->story_content = $content;
+		return $this->story;
+	}
+
+	/**
+	 * Create a Story container.
+	 *
+	 * @param string $url Image URL.
+	 * @return array
+	 */
+	public function create_story_container( $url ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- scripted fake.
+		$this->calls[] = 'create_story_container';
+		return $this->container;
+	}
+
+	/**
 	 * Store an image.
 	 *
 	 * @param string $jpeg JPEG.
