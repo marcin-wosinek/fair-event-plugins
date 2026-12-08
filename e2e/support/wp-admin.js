@@ -13,11 +13,11 @@ import { loginAsAdmin } from './wp-cli.js';
  * @param {Object}                          options apiFetch options.
  * @return {Promise<*>} Response data.
  */
-export async function apiFetch(page, options) {
-	const result = await page.evaluate(async (opts) => {
+export async function apiFetch( page, options ) {
+	const result = await page.evaluate( async ( opts ) => {
 		try {
-			return { ok: true, data: await window.wp.apiFetch(opts) };
-		} catch (err) {
+			return { ok: true, data: await window.wp.apiFetch( opts ) };
+		} catch ( err ) {
 			return {
 				ok: false,
 				error: {
@@ -27,12 +27,12 @@ export async function apiFetch(page, options) {
 				},
 			};
 		}
-	}, options);
-	if (!result.ok) {
+	}, options );
+	if ( ! result.ok ) {
 		throw new Error(
-			`apiFetch ${options.method || 'GET'} ${
+			`apiFetch ${ options.method || 'GET' } ${
 				options.path
-			} failed: ${JSON.stringify(result.error)}`
+			} failed: ${ JSON.stringify( result.error ) }`
 		);
 	}
 	return result.data;
@@ -46,14 +46,14 @@ export async function apiFetch(page, options) {
  * @param {string}                          username User login.
  * @param {string}                          password User password.
  */
-export async function loginAs(page, username, password) {
-	await page.goto('/wp-admin');
-	if (page.url().includes('wp-login.php')) {
-		await page.fill('#user_login', username);
-		await page.fill('#user_pass', password);
-		await page.click('#wp-submit');
+export async function loginAs( page, username, password ) {
+	await page.goto( '/wp-admin' );
+	if ( page.url().includes( 'wp-login.php' ) ) {
+		await page.fill( '#user_login', username );
+		await page.fill( '#user_pass', password );
+		await page.click( '#wp-submit' );
 	}
-	await page.waitForSelector('#wpadminbar');
+	await page.waitForSelector( '#wpadminbar' );
 }
 
 /**
@@ -67,9 +67,9 @@ export async function openAdminApi(
 	page,
 	path = '/wp-admin/admin.php?page=fair-events-all-events'
 ) {
-	await loginAsAdmin(page);
-	await page.goto(path);
-	await page.waitForFunction(() => window.wp?.apiFetch);
+	await loginAsAdmin( page );
+	await page.goto( path );
+	await page.waitForFunction( () => window.wp?.apiFetch );
 }
 
 /**
@@ -78,14 +78,16 @@ export async function openAdminApi(
  *
  * @param {import('@playwright/test').Page} page Block editor page.
  */
-export async function dismissWelcomeGuide(page) {
-	await page.waitForFunction(() => window.wp?.data?.select('core/editor'));
-	await page.evaluate(() => {
+export async function dismissWelcomeGuide( page ) {
+	await page.waitForFunction( () =>
+		window.wp?.data?.select( 'core/editor' )
+	);
+	await page.evaluate( () => {
 		window.wp.data
-			.dispatch('core/preferences')
-			.set('core/edit-post', 'welcomeGuide', false);
-	});
+			.dispatch( 'core/preferences' )
+			.set( 'core/edit-post', 'welcomeGuide', false );
+	} );
 	await expect(
-		page.getByRole('dialog', { name: 'Welcome to the editor' })
-	).toHaveCount(0);
+		page.getByRole( 'dialog', { name: 'Welcome to the editor' } )
+	).toHaveCount( 0 );
 }

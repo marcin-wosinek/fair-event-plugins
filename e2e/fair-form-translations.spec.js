@@ -21,7 +21,10 @@ import { test, expect } from '@playwright/test';
 import { loginAsAdmin, runScript, wpCli } from './support/wp-cli.js';
 
 const SAMPLE_IMAGE = fileURLToPath(
-	new URL('../fair-calendar-button/assets/icon-128x128.jpg', import.meta.url)
+	new URL(
+		'../fair-calendar-button/assets/icon-128x128.jpg',
+		import.meta.url
+	)
 );
 
 const TEXT = {
@@ -44,142 +47,146 @@ const TEXT = {
 	},
 };
 
-const setDelivery = (mode, locale = 'es_ES') =>
+const setDelivery = ( mode, locale = 'es_ES' ) =>
 	runScript(
 		'translation-delivery.php',
 		'E2E_TRANSLATIONS',
-		`${mode} ${locale} fair-form`
+		`${ mode } ${ locale } fair-form`
 	);
 
 let seeded = null;
 
-async function expectPublicForm(page, text) {
-	await page.goto(seeded.pageUrl);
-	const form = page.locator('.fair-form-form');
+async function expectPublicForm( page, text ) {
+	await page.goto( seeded.pageUrl );
+	const form = page.locator( '.fair-form-form' );
 	await expect(
-		form.locator('.fair-form-file-upload-help', {
+		form.locator( '.fair-form-file-upload-help', {
 			hasText: text.maxFileSize,
-		})
+		} )
 	).toBeVisible();
 
-	await form.locator('.fair-form-submit-button').click();
-	await expect(form.locator('.fair-form-message')).toHaveText(text.required);
+	await form.locator( '.fair-form-submit-button' ).click();
+	await expect( form.locator( '.fair-form-message' ) ).toHaveText(
+		text.required
+	);
 
-	await form.getByLabel('Your name').fill('E2E Translations');
+	await form.getByLabel( 'Your name' ).fill( 'E2E Translations' );
 	await form
-		.getByLabel('Your email')
-		.fill(`${seeded.formId}-${Date.now()}@example.com`);
-	await form.getByLabel('Your photo').setInputFiles({
+		.getByLabel( 'Your email' )
+		.fill( `${ seeded.formId }-${ Date.now() }@example.com` );
+	await form.getByLabel( 'Your photo' ).setInputFiles( {
 		name: 'photo.jpg',
 		mimeType: 'image/jpeg',
-		buffer: readFileSync(SAMPLE_IMAGE),
-	});
-	await form.locator('.fair-form-submit-button').click();
-	await expect(form.locator('.fair-form-message')).toHaveText(
+		buffer: readFileSync( SAMPLE_IMAGE ),
+	} );
+	await form.locator( '.fair-form-submit-button' ).click();
+	await expect( form.locator( '.fair-form-message' ) ).toHaveText(
 		'Thank you for your submission!'
 	);
 
 	const state = runScript(
 		'questionnaire-upload-state.php',
 		'E2E_STATE',
-		`${seeded.formId} cleanup`
+		`${ seeded.formId } cleanup`
 	);
-	expect(state.submissionFound).toBe(true);
-	expect(state.answerType).toBe('file_upload');
-	expect(state.attachmentExists).toBe(true);
+	expect( state.submissionFound ).toBe( true );
+	expect( state.answerType ).toBe( 'file_upload' );
+	expect( state.attachmentExists ).toBe( true );
 }
 
-async function expectEditor(page, text) {
-	await loginAsAdmin(page);
-	await page.goto(`/wp-admin/post.php?post=${seeded.pageId}&action=edit`);
+async function expectEditor( page, text ) {
+	await loginAsAdmin( page );
+	await page.goto( `/wp-admin/post.php?post=${ seeded.pageId }&action=edit` );
 
-	const editorFrame = page.frameLocator('[name="editor-canvas"]');
-	await editorFrame.locator('.block-editor-iframe__body').waitFor();
+	const editorFrame = page.frameLocator( '[name="editor-canvas"]' );
+	await editorFrame.locator( '.block-editor-iframe__body' ).waitFor();
 
-	const welcomeGuide = page.locator('.components-guide');
-	if (await welcomeGuide.isVisible().catch(() => false)) {
-		await page.getByRole('button', { name: 'Close' }).first().click();
+	const welcomeGuide = page.locator( '.components-guide' );
+	if ( await welcomeGuide.isVisible().catch( () => false ) ) {
+		await page.getByRole( 'button', { name: 'Close' } ).first().click();
 	}
 
-	const shortText = editorFrame.locator('.fair-form-question-short-text');
+	const shortText = editorFrame.locator( '.fair-form-question-short-text' );
 	await expect(
-		shortText.getByPlaceholder(text.answerPlaceholder)
-	).toBeVisible({ timeout: 20_000 });
+		shortText.getByPlaceholder( text.answerPlaceholder )
+	).toBeVisible( { timeout: 20_000 } );
 	// The saved fair-audience/* blocks load without a recovery warning and
 	// turn into the canonical fair-form/* blocks, nested ones included.
-	await expect(editorFrame.locator('.block-editor-warning')).toHaveCount(0);
+	await expect( editorFrame.locator( '.block-editor-warning' ) ).toHaveCount(
+		0
+	);
 	await expect
-		.poll(() =>
-			page.evaluate(() => {
+		.poll( () =>
+			page.evaluate( () => {
 				const names = [];
-				const collect = (blocks) =>
-					blocks.forEach((block) => {
-						names.push(block.name);
-						collect(block.innerBlocks);
-					});
+				const collect = ( blocks ) =>
+					blocks.forEach( ( block ) => {
+						names.push( block.name );
+						collect( block.innerBlocks );
+					} );
 				// eslint-disable-next-line no-undef
-				collect(wp.data.select('core/block-editor').getBlocks());
+				collect( wp.data.select( 'core/block-editor' ).getBlocks() );
 				return names;
-			})
+			} )
 		)
-		.toEqual([
+		.toEqual( [
 			'fair-form/fair-form',
 			'fair-form/fair-form-short-text',
 			'fair-form/fair-form-email',
 			'fair-form/fair-form-file-upload',
-		]);
+		] );
 
 	await shortText.click();
 	await expect(
-		page.locator('.block-editor-block-card__title', {
+		page.locator( '.block-editor-block-card__title', {
 			hasText: text.blockTitle,
-		})
+		} )
 	).toBeVisible();
 	await expect(
-		page.getByRole('button', { name: text.settingsPanel })
+		page.getByRole( 'button', { name: text.settingsPanel } )
 	).toBeVisible();
 }
 
-test.describe('Fair Form translations', () => {
-	test.setTimeout(120_000);
+test.describe( 'Fair Form translations', () => {
+	test.setTimeout( 120_000 );
 
-	test.beforeAll(() => {
-		setDelivery('reset');
+	test.beforeAll( () => {
+		setDelivery( 'reset' );
 		seeded = runScript(
 			'seed-fair-form-translations-page.php',
 			'E2E_FAIR_FORM_TRANSLATIONS_PAGE',
-			`e2e-translations-${Date.now()}`
+			`e2e-translations-${ Date.now() }`
 		);
-	});
+	} );
 
-	test.afterAll(() => {
-		setDelivery('reset');
-		if (seeded) {
+	test.afterAll( () => {
+		setDelivery( 'reset' );
+		if ( seeded ) {
 			runScript(
 				'questionnaire-upload-state.php',
 				'E2E_STATE',
-				`${seeded.formId} cleanup`
+				`${ seeded.formId } cleanup`
 			);
-			wpCli(`post delete ${seeded.pageId} --force`);
+			wpCli( `post delete ${ seeded.pageId } --force` );
 		}
-	});
+	} );
 
-	for (const mode of ['language-pack', 'bundled']) {
-		test(`Spanish form and editor from the ${mode} catalog`, async ({
+	for ( const mode of [ 'language-pack', 'bundled' ] ) {
+		test( `Spanish form and editor from the ${ mode } catalog`, async ( {
 			page,
-		}) => {
-			const result = setDelivery(mode);
-			expect(result.plugin).toBe('fair-form');
+		} ) => {
+			const result = setDelivery( mode );
+			expect( result.plugin ).toBe( 'fair-form' );
 
-			await expectPublicForm(page, TEXT.es);
-			await expectEditor(page, TEXT.es);
-		});
+			await expectPublicForm( page, TEXT.es );
+			await expectEditor( page, TEXT.es );
+		} );
 	}
 
-	test('English form and editor on an English site', async ({ page }) => {
-		setDelivery('reset');
+	test( 'English form and editor on an English site', async ( { page } ) => {
+		setDelivery( 'reset' );
 
-		await expectPublicForm(page, TEXT.en);
-		await expectEditor(page, TEXT.en);
-	});
-});
+		await expectPublicForm( page, TEXT.en );
+		await expectEditor( page, TEXT.en );
+	} );
+} );

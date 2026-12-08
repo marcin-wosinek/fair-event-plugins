@@ -12,7 +12,7 @@ import { loginAsAdmin } from './support/wp-cli.js';
 const SETTINGS_PATH =
 	'/wp-admin/admin.php?page=fair-payments-connector-settings';
 const FAKE_TRANSACTION_ID = 987654;
-const TRANSACTION_PATH = `/wp-admin/admin.php?page=fair-payments-connector-transaction&transaction_id=${FAKE_TRANSACTION_ID}`;
+const TRANSACTION_PATH = `/wp-admin/admin.php?page=fair-payments-connector-transaction&transaction_id=${ FAKE_TRANSACTION_ID }`;
 const CHECKOUT_URL = 'https://www.mollie.com/checkout/e2e-fake-1773';
 
 const LIVE_CONTEXT = {
@@ -32,9 +32,9 @@ const LIVE_CONTEXT = {
  * @param {string}                          fragment REST route fragment.
  * @param {Function}                        handler  Route handler.
  */
-function routeRest(page, fragment, handler) {
+function routeRest( page, fragment, handler ) {
 	return page.route(
-		(url) => decodeURIComponent(url.href).includes(fragment),
+		( url ) => decodeURIComponent( url.href ).includes( fragment ),
 		handler
 	);
 }
@@ -46,15 +46,15 @@ function routeRest(page, fragment, handler) {
  * @param {import('@playwright/test').Request} request Intercepted request.
  * @return {string} HTTP method
  */
-const methodOf = (request) =>
-	request.headers()['x-http-method-override'] || request.method();
+const methodOf = ( request ) =>
+	request.headers()[ 'x-http-method-override' ] || request.method();
 
-const json = (route, body, status = 200) =>
-	route.fulfill({
+const json = ( route, body, status = 200 ) =>
+	route.fulfill( {
 		status,
 		contentType: 'application/json',
-		body: JSON.stringify(body),
-	});
+		body: JSON.stringify( body ),
+	} );
 
 /**
  * Present the connected fake account as a live-mode site with a known
@@ -62,52 +62,52 @@ const json = (route, body, status = 200) =>
  *
  * @param {import('@playwright/test').Page} page Playwright page.
  */
-async function fakeLiveConnection(page) {
-	await routeRest(page, 'wp/v2/settings', async (route) => {
-		if (route.request().method() !== 'GET') {
+async function fakeLiveConnection( page ) {
+	await routeRest( page, 'wp/v2/settings', async ( route ) => {
+		if ( route.request().method() !== 'GET' ) {
 			return route.continue();
 		}
 		const response = await route.fetch();
-		return json(route, {
-			...(await response.json()),
+		return json( route, {
+			...( await response.json() ),
 			fair_payment_mollie_connected: true,
 			fair_payment_mode: 'live',
 			fair_payment_organization_id: LIVE_CONTEXT.organization_id,
 			fair_payment_mollie_profile_id: LIVE_CONTEXT.profile_id,
-		});
-	});
+		} );
+	} );
 	await routeRest(
 		page,
 		'fair-payments-connector/v1/connection/overview',
-		(route) =>
-			json(route, {
+		( route ) =>
+			json( route, {
 				profile_name: 'E2E Festival Shop',
 				profile_id: LIVE_CONTEXT.profile_id,
 				mode: 'live',
 				methods: [],
 				manage_url: 'https://my.mollie.com/dashboard/',
-			})
+			} )
 	);
 }
 
-test.describe('Fair Payments Connector confirmations (#1773)', () => {
-	test.beforeEach(async ({ page }) => {
-		await loginAsAdmin(page);
-	});
+test.describe( 'Fair Payments Connector confirmations (#1773)', () => {
+	test.beforeEach( async ( { page } ) => {
+		await loginAsAdmin( page );
+	} );
 
-	test('a live test payment is confirmed with its amount and account, and cancelling creates nothing', async ({
+	test( 'a live test payment is confirmed with its amount and account, and cancelling creates nothing', async ( {
 		page,
-	}) => {
-		await fakeLiveConnection(page);
+	} ) => {
+		await fakeLiveConnection( page );
 		const created = [];
 		await routeRest(
 			page,
 			'fair-payments-connector/v1/test-payment',
-			(route) => {
-				if (route.request().method() === 'GET') {
-					return json(route, LIVE_CONTEXT);
+			( route ) => {
+				if ( route.request().method() === 'GET' ) {
+					return json( route, LIVE_CONTEXT );
 				}
-				created.push(route.request().postDataJSON());
+				created.push( route.request().postDataJSON() );
 				return json(
 					route,
 					{
@@ -123,42 +123,48 @@ test.describe('Fair Payments Connector confirmations (#1773)', () => {
 			}
 		);
 		// The checkout would open in a new tab; keep it in this test.
-		await page.addInitScript(() => {
+		await page.addInitScript( () => {
 			window.open = () => null;
-		});
+		} );
 
-		await page.goto(SETTINGS_PATH);
-		await expect(page.getByText('E2E Festival Shop')).toBeVisible();
+		await page.goto( SETTINGS_PATH );
+		await expect( page.getByText( 'E2E Festival Shop' ) ).toBeVisible();
 
-		await page.getByRole('button', { name: 'Create test payment' }).click();
-		const dialog = page.getByRole('dialog');
-		await expect(
-			dialog.getByText('Create a live test payment of 1.00 PLN?')
-		).toBeVisible();
-		await expect(dialog.getByText('E2E Festival Shop')).toBeVisible();
-		await expect(dialog.getByText(LIVE_CONTEXT.profile_id)).toBeVisible();
-		await expect(
-			dialog.getByText(LIVE_CONTEXT.organization_id)
-		).toBeVisible();
-		await expect(
-			dialog.getByText(/real payment with real money and gateway fees/)
-		).toBeVisible();
-
-		await dialog.getByRole('button', { name: 'Cancel' }).click();
-		await expect(dialog).toHaveCount(0);
-		expect(created).toHaveLength(0);
-
-		await page.getByRole('button', { name: 'Create test payment' }).click();
 		await page
-			.getByRole('dialog')
-			.getByRole('button', { name: 'Create live test payment' })
+			.getByRole( 'button', { name: 'Create test payment' } )
+			.click();
+		const dialog = page.getByRole( 'dialog' );
+		await expect(
+			dialog.getByText( 'Create a live test payment of 1.00 PLN?' )
+		).toBeVisible();
+		await expect( dialog.getByText( 'E2E Festival Shop' ) ).toBeVisible();
+		await expect(
+			dialog.getByText( LIVE_CONTEXT.profile_id )
+		).toBeVisible();
+		await expect(
+			dialog.getByText( LIVE_CONTEXT.organization_id )
+		).toBeVisible();
+		await expect(
+			dialog.getByText( /real payment with real money and gateway fees/ )
+		).toBeVisible();
+
+		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+		await expect( dialog ).toHaveCount( 0 );
+		expect( created ).toHaveLength( 0 );
+
+		await page
+			.getByRole( 'button', { name: 'Create test payment' } )
+			.click();
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Create live test payment' } )
 			.click();
 
-		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect( page.getByRole( 'dialog' ) ).toHaveCount( 0 );
 		await expect(
-			page.getByRole('link', { name: 'open it here.' })
-		).toHaveAttribute('href', CHECKOUT_URL);
-		expect(created).toEqual([
+			page.getByRole( 'link', { name: 'open it here.' } )
+		).toHaveAttribute( 'href', CHECKOUT_URL );
+		expect( created ).toEqual( [
 			{
 				confirmed: {
 					mode: 'live',
@@ -167,18 +173,18 @@ test.describe('Fair Payments Connector confirmations (#1773)', () => {
 					organization_id: LIVE_CONTEXT.organization_id,
 				},
 			},
-		]);
-	});
+		] );
+	} );
 
-	test('disconnecting names the Mollie account and keeps a failure in the dialog', async ({
+	test( 'disconnecting names the Mollie account and keeps a failure in the dialog', async ( {
 		page,
-	}) => {
-		await fakeLiveConnection(page);
+	} ) => {
+		await fakeLiveConnection( page );
 		let attempts = 0;
 		await routeRest(
 			page,
 			'fair-payments-connector/v1/oauth/disconnect',
-			(route) => {
+			( route ) => {
 				attempts++;
 				return json(
 					route,
@@ -192,11 +198,11 @@ test.describe('Fair Payments Connector confirmations (#1773)', () => {
 			}
 		);
 
-		await page.goto(SETTINGS_PATH);
-		await expect(page.getByText('E2E Festival Shop')).toBeVisible();
+		await page.goto( SETTINGS_PATH );
+		await expect( page.getByText( 'E2E Festival Shop' ) ).toBeVisible();
 
-		await page.getByRole('button', { name: 'Disconnect Mollie' }).click();
-		const dialog = page.getByRole('dialog');
+		await page.getByRole( 'button', { name: 'Disconnect Mollie' } ).click();
+		const dialog = page.getByRole( 'dialog' );
 		await expect(
 			dialog.getByText(
 				'Disconnect this site from the Mollie profile "E2E Festival Shop"?'
@@ -208,34 +214,36 @@ test.describe('Fair Payments Connector confirmations (#1773)', () => {
 			)
 		).toBeVisible();
 
-		await dialog.getByRole('button', { name: 'Disconnect Mollie' }).click();
+		await dialog
+			.getByRole( 'button', { name: 'Disconnect Mollie' } )
+			.click();
 		await expect(
-			dialog.getByText('Mollie connection could not be removed.')
+			dialog.getByText( 'Mollie connection could not be removed.' )
 		).toBeVisible();
 		await expect(
-			dialog.getByRole('button', { name: 'Disconnect Mollie' })
+			dialog.getByRole( 'button', { name: 'Disconnect Mollie' } )
 		).toBeEnabled();
-		expect(attempts).toBe(1);
-	});
+		expect( attempts ).toBe( 1 );
+	} );
 
-	test('deleting a transaction names it and keeps a failure in the dialog', async ({
+	test( 'deleting a transaction names it and keeps a failure in the dialog', async ( {
 		page,
-	}) => {
+	} ) => {
 		await routeRest(
 			page,
-			`fair-payments-connector/v1/transactions/${FAKE_TRANSACTION_ID}/log`,
-			(route) => json(route, [])
+			`fair-payments-connector/v1/transactions/${ FAKE_TRANSACTION_ID }/log`,
+			( route ) => json( route, [] )
 		);
 		const deletions = [];
 		await routeRest(
 			page,
-			`fair-payments-connector/v1/transactions/${FAKE_TRANSACTION_ID}`,
-			(route) => {
-				if (route.request().url().includes('/log')) {
+			`fair-payments-connector/v1/transactions/${ FAKE_TRANSACTION_ID }`,
+			( route ) => {
+				if ( route.request().url().includes( '/log' ) ) {
 					return route.fallback();
 				}
-				if (methodOf(route.request()) === 'DELETE') {
-					deletions.push(route.request().url());
+				if ( methodOf( route.request() ) === 'DELETE' ) {
+					deletions.push( route.request().url() );
 					return json(
 						route,
 						{
@@ -246,7 +254,7 @@ test.describe('Fair Payments Connector confirmations (#1773)', () => {
 						500
 					);
 				}
-				return json(route, {
+				return json( route, {
 					id: FAKE_TRANSACTION_ID,
 					mollie_payment_id: 'tr_e2e_1773',
 					post_id: null,
@@ -272,34 +280,34 @@ test.describe('Fair Payments Connector confirmations (#1773)', () => {
 					line_items: [],
 					event_date_id: null,
 					event: null,
-				});
+				} );
 			}
 		);
 
-		await page.goto(TRANSACTION_PATH);
+		await page.goto( TRANSACTION_PATH );
 		await page
-			.getByRole('button', { name: 'Delete local transaction' })
+			.getByRole( 'button', { name: 'Delete local transaction' } )
 			.click();
 
-		const dialog = page.getByRole('dialog');
+		const dialog = page.getByRole( 'dialog' );
 		await expect(
 			dialog.getByText(
-				`Permanently delete transaction #${FAKE_TRANSACTION_ID} for 25.00 EUR? This cannot be undone.`
+				`Permanently delete transaction #${ FAKE_TRANSACTION_ID } for 25.00 EUR? This cannot be undone.`
 			)
 		).toBeVisible();
 		await expect(
-			dialog.getByText('Description: Summer Jam ticket')
+			dialog.getByText( 'Description: Summer Jam ticket' )
 		).toBeVisible();
 		await expect(
-			dialog.getByText(/not cancelled, refunded, or deleted/)
+			dialog.getByText( /not cancelled, refunded, or deleted/ )
 		).toBeVisible();
 
 		await dialog
-			.getByRole('button', { name: 'Delete local transaction' })
+			.getByRole( 'button', { name: 'Delete local transaction' } )
 			.click();
 		await expect(
-			dialog.getByText('The transaction could not be deleted.')
+			dialog.getByText( 'The transaction could not be deleted.' )
 		).toBeVisible();
-		expect(deletions).toHaveLength(1);
-	});
-});
+		expect( deletions ).toHaveLength( 1 );
+	} );
+} );

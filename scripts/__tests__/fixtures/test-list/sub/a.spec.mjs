@@ -1,3 +1,3 @@
 import { test } from '@playwright/test';
 
-test('sub/a', () => {});
+test( 'sub/a', () => {} );

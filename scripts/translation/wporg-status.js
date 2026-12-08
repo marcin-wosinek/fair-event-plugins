@@ -34,13 +34,13 @@ import {
 	selectPlugins,
 } from './lib/wporg-status.js';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const rootDir = join(__dirname, '../..');
+const __dirname = dirname( fileURLToPath( import.meta.url ) );
+const rootDir = join( __dirname, '../..' );
 
 /**
  * Parse CLI arguments
  */
-export function parseArgs(args) {
+export function parseArgs( args ) {
 	const options = {
 		plugin: null,
 		locale: null,
@@ -50,35 +50,35 @@ export function parseArgs(args) {
 		output: null,
 	};
 
-	for (const arg of args) {
-		if (arg.startsWith('--plugin=')) {
-			options.plugin = arg.substring('--plugin='.length);
-		} else if (arg.startsWith('--locale=')) {
-			options.locale = arg.substring('--locale='.length);
-		} else if (arg.startsWith('--set=')) {
-			options.set = arg.substring('--set='.length);
-		} else if (arg.startsWith('--output=')) {
-			options.output = arg.substring('--output='.length);
-		} else if (arg === '--all-locales') {
+	for ( const arg of args ) {
+		if ( arg.startsWith( '--plugin=' ) ) {
+			options.plugin = arg.substring( '--plugin='.length );
+		} else if ( arg.startsWith( '--locale=' ) ) {
+			options.locale = arg.substring( '--locale='.length );
+		} else if ( arg.startsWith( '--set=' ) ) {
+			options.set = arg.substring( '--set='.length );
+		} else if ( arg.startsWith( '--output=' ) ) {
+			options.output = arg.substring( '--output='.length );
+		} else if ( arg === '--all-locales' ) {
 			options.allLocales = true;
-		} else if (arg === '--json') {
+		} else if ( arg === '--json' ) {
 			options.json = true;
 		} else {
-			throw new UsageError(`Unknown argument: ${arg}`);
+			throw new UsageError( `Unknown argument: ${ arg }` );
 		}
 	}
 
-	if (options.set !== 'both' && !BRANCHES.includes(options.set)) {
+	if ( options.set !== 'both' && ! BRANCHES.includes( options.set ) ) {
 		throw new UsageError(
-			`Invalid --set: ${options.set} (expected stable, dev or both)`
+			`Invalid --set: ${ options.set } (expected stable, dev or both)`
 		);
 	}
-	for (const name of ['plugin', 'locale', 'output']) {
-		if (options[name] === '') {
-			throw new UsageError(`--${name} needs a value`);
+	for ( const name of [ 'plugin', 'locale', 'output' ] ) {
+		if ( options[ name ] === '' ) {
+			throw new UsageError( `--${ name } needs a value` );
 		}
 	}
-	resolveLocaleScope(options);
+	resolveLocaleScope( options );
 
 	return options;
 }
@@ -97,52 +97,52 @@ export async function run(
 	let options;
 	let plugins;
 	try {
-		options = parseArgs(args);
-		const registry = await loadPublishedPlugins(rootDir);
+		options = parseArgs( args );
+		const registry = await loadPublishedPlugins( rootDir );
 		plugins = selectPlugins(
 			registry.plugins,
 			registry.workspaces,
 			options.plugin
 		);
-	} catch (error) {
-		if (!(error instanceof UsageError)) {
+	} catch ( error ) {
+		if ( ! ( error instanceof UsageError ) ) {
 			throw error;
 		}
-		stderr.write(`❌ Error: ${error.message}\n`);
+		stderr.write( `❌ Error: ${ error.message }\n` );
 		return 2;
 	}
 
-	const branches = options.set === 'both' ? BRANCHES : [options.set];
+	const branches = options.set === 'both' ? BRANCHES : [ options.set ];
 	stderr.write(
-		`🌍 Reading WordPress.org translation status for ${plugins
-			.map((plugin) => plugin.name)
-			.join(', ')} (${branches.join(', ')})...\n`
+		`🌍 Reading WordPress.org translation status for ${ plugins
+			.map( ( plugin ) => plugin.name )
+			.join( ', ' ) } (${ branches.join( ', ' ) })...\n`
 	);
 
-	const report = await collectStatus({
+	const report = await collectStatus( {
 		plugins,
 		branches,
 		locale: options.locale,
 		allLocales: options.allLocales,
 		...overrides,
-	});
-	const json = JSON.stringify(report, null, 2);
+	} );
+	const json = JSON.stringify( report, null, 2 );
 
-	if (options.output) {
-		await writeFile(options.output, `${json}\n`, 'utf8');
-		stderr.write(`✅ JSON report saved to ${options.output}\n`);
+	if ( options.output ) {
+		await writeFile( options.output, `${ json }\n`, 'utf8' );
+		stderr.write( `✅ JSON report saved to ${ options.output }\n` );
 	}
-	stdout.write(`${options.json ? json : formatText(report)}\n`);
+	stdout.write( `${ options.json ? json : formatText( report ) }\n` );
 
 	// The text report already lists failures; with --json they go to stderr.
-	for (const error of options.json ? report.errors : []) {
+	for ( const error of options.json ? report.errors : [] ) {
 		stderr.write(
-			`❌ [${error.category}] ${error.plugin} ${error.branch}: ${error.message} (${error.url})\n`
+			`❌ [${ error.category }] ${ error.plugin } ${ error.branch }: ${ error.message } (${ error.url })\n`
 		);
 	}
-	if (report.errors.length > 0) {
+	if ( report.errors.length > 0 ) {
 		stderr.write(
-			`\n⚠️  ${report.errors.length} of ${
+			`\n⚠️  ${ report.errors.length } of ${
 				plugins.length * branches.length
 			} requests failed; ${
 				report.results.length
@@ -150,19 +150,19 @@ export async function run(
 		);
 	}
 
-	return exitCodeFor(report);
+	return exitCodeFor( report );
 }
 
 if (
-	process.argv[1] &&
-	import.meta.url === pathToFileURL(process.argv[1]).href
+	process.argv[ 1 ] &&
+	import.meta.url === pathToFileURL( process.argv[ 1 ] ).href
 ) {
-	run(process.argv.slice(2)).then(
-		(code) => {
+	run( process.argv.slice( 2 ) ).then(
+		( code ) => {
 			process.exitCode = code;
 		},
-		(error) => {
-			console.error(`❌ Error: ${error.message}`);
+		( error ) => {
+			console.error( `❌ Error: ${ error.message }` );
 			process.exitCode = 1;
 		}
 	);

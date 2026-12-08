@@ -13,28 +13,28 @@ import { runScript } from '../support/wp-cli.js';
 
 let seed;
 
-test.beforeAll(() => {
+test.beforeAll( () => {
 	seed = runScript(
 		'seed-payment-page-duplicate.php',
 		'E2E_PAYMENT_PAGE_DUPLICATE',
 		'12.50 45.00'
 	);
-});
+} );
 
-test.afterAll(() => {
-	if (seed) {
+test.afterAll( () => {
+	if ( seed ) {
 		runScript(
 			'cleanup-payment-page.php',
 			'E2E_PAYMENT_CLEANUP',
-			String(seed.pageId)
+			String( seed.pageId )
 		);
 	}
-});
+} );
 
-test.describe('two simple-payment blocks sharing one blockId', () => {
-	test('rejects the payment with 409 ambiguous_block instead of charging the first match', async ({
+test.describe( 'two simple-payment blocks sharing one blockId', () => {
+	test( 'rejects the payment with 409 ambiguous_block instead of charging the first match', async ( {
 		page,
-	}) => {
+	} ) => {
 		const nonceRes = await page.request.get(
 			'/wp-json/fair-payments-connector/v1/nonce'
 		);
@@ -44,7 +44,7 @@ test.describe('two simple-payment blocks sharing one blockId', () => {
 			'/wp-json/fair-payments-connector/v1/payments',
 			{
 				data: {
-					amount: String(seed.amounts[0]),
+					amount: String( seed.amounts[ 0 ] ),
 					currency: 'EUR',
 					post_id: seed.pageId,
 					block_id: seed.blockId,
@@ -53,8 +53,8 @@ test.describe('two simple-payment blocks sharing one blockId', () => {
 			}
 		);
 
-		expect(res.status()).toBe(409);
+		expect( res.status() ).toBe( 409 );
 		const body = await res.json();
-		expect(body.code).toBe('ambiguous_block');
-	});
-});
+		expect( body.code ).toBe( 'ambiguous_block' );
+	} );
+} );

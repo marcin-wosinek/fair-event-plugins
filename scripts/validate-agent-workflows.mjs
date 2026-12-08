@@ -37,178 +37,188 @@ const STATUS_TRANSITIONS = {
 	'make-pr': 'Implementation',
 };
 
-function read(root, relative) {
-	return readFileSync(path.join(root, relative), 'utf8');
+function read( root, relative ) {
+	return readFileSync( path.join( root, relative ), 'utf8' );
 }
 
-function hookCommands(value) {
-	if (Array.isArray(value)) {
-		return value.flatMap(hookCommands);
+function hookCommands( value ) {
+	if ( Array.isArray( value ) ) {
+		return value.flatMap( hookCommands );
 	}
-	if (value && typeof value === 'object') {
-		return Object.entries(value).flatMap(([key, child]) =>
+	if ( value && typeof value === 'object' ) {
+		return Object.entries( value ).flatMap( ( [ key, child ] ) =>
 			key === 'command' && typeof child === 'string'
-				? [child]
-				: hookCommands(child)
+				? [ child ]
+				: hookCommands( child )
 		);
 	}
 	return [];
 }
 
-export function validateAgentWorkflows(root) {
+export function validateAgentWorkflows( root ) {
 	const errors = [];
 
-	for (const workflow of WORKFLOWS) {
-		const skillPath = `.agents/skills/${workflow}/SKILL.md`;
-		const adapterPath = `.claude/commands/${workflow}.md`;
-		if (!existsSync(path.join(root, skillPath))) {
-			errors.push(`Missing canonical skill: ${skillPath}`);
+	for ( const workflow of WORKFLOWS ) {
+		const skillPath = `.agents/skills/${ workflow }/SKILL.md`;
+		const adapterPath = `.claude/commands/${ workflow }.md`;
+		if ( ! existsSync( path.join( root, skillPath ) ) ) {
+			errors.push( `Missing canonical skill: ${ skillPath }` );
 			continue;
 		}
-		const skill = read(root, skillPath);
-		const frontmatter = skill.match(/^---\n([\s\S]*?)\n---/);
+		const skill = read( root, skillPath );
+		const frontmatter = skill.match( /^---\n([\s\S]*?)\n---/ );
 		if (
-			!frontmatter ||
-			!new RegExp(`^name: ${workflow}$`, 'm').test(frontmatter[1])
+			! frontmatter ||
+			! new RegExp( `^name: ${ workflow }$`, 'm' ).test(
+				frontmatter[ 1 ]
+			)
 		) {
 			errors.push(
-				`Canonical skill frontmatter name must be ${workflow}: ${skillPath}`
+				`Canonical skill frontmatter name must be ${ workflow }: ${ skillPath }`
 			);
 		}
 
-		if (!existsSync(path.join(root, adapterPath))) {
-			errors.push(`Missing Claude adapter: ${adapterPath}`);
+		if ( ! existsSync( path.join( root, adapterPath ) ) ) {
+			errors.push( `Missing Claude adapter: ${ adapterPath }` );
 			continue;
 		}
-		const adapter = read(root, adapterPath);
-		const reference = `.agents/skills/${workflow}/SKILL.md`;
-		if (!adapter.includes(reference)) {
+		const adapter = read( root, adapterPath );
+		const reference = `.agents/skills/${ workflow }/SKILL.md`;
+		if ( ! adapter.includes( reference ) ) {
 			errors.push(
-				`Claude adapter must reference ${reference}: ${adapterPath}`
+				`Claude adapter must reference ${ reference }: ${ adapterPath }`
 			);
 		}
-		if (!adapter.includes('$ARGUMENTS')) {
-			errors.push(`Claude adapter must pass $ARGUMENTS: ${adapterPath}`);
-		}
-		const body = adapter.replace(/^---\n[\s\S]*?\n---\n?/, '').trim();
-		const bodyLines = body.split('\n').filter((line) => line.trim());
-		if (bodyLines.length > 3 || /^(?:#|[-*]|\d+\.)\s/m.test(body)) {
+		if ( ! adapter.includes( '$ARGUMENTS' ) ) {
 			errors.push(
-				`Claude adapter contains substantive workflow instructions: ${adapterPath}`
+				`Claude adapter must pass $ARGUMENTS: ${ adapterPath }`
+			);
+		}
+		const body = adapter.replace( /^---\n[\s\S]*?\n---\n?/, '' ).trim();
+		const bodyLines = body.split( '\n' ).filter( ( line ) => line.trim() );
+		if ( bodyLines.length > 3 || /^(?:#|[-*]|\d+\.)\s/m.test( body ) ) {
+			errors.push(
+				`Claude adapter contains substantive workflow instructions: ${ adapterPath }`
 			);
 		}
 	}
 
-	for (const legacyHook of LEGACY_HOOKS) {
-		if (existsSync(path.join(root, legacyHook))) {
-			errors.push(`Legacy hook implementation remains: ${legacyHook}`);
+	for ( const legacyHook of LEGACY_HOOKS ) {
+		if ( existsSync( path.join( root, legacyHook ) ) ) {
+			errors.push(
+				`Legacy hook implementation remains: ${ legacyHook }`
+			);
 		}
 	}
 
-	for (const documentationPath of [
+	for ( const documentationPath of [
 		'.agents/skills/write-ticket/SKILL.md',
 		'TICKETS.md',
-	]) {
+	] ) {
 		if (
-			!read(root, documentationPath).includes(
+			! read( root, documentationPath ).includes(
 				ITERATION_CONFIGURATION_GUARD
 			)
 		) {
 			errors.push(
-				`Missing iteration configuration safety guard: ${documentationPath}`
+				`Missing iteration configuration safety guard: ${ documentationPath }`
 			);
 		}
 	}
 
-	if (!read(root, 'TICKETS.md').includes(STATUS_TRANSITION_PROCEDURE)) {
-		errors.push('Missing project status transition procedure: TICKETS.md');
+	if (
+		! read( root, 'TICKETS.md' ).includes( STATUS_TRANSITION_PROCEDURE )
+	) {
+		errors.push(
+			'Missing project status transition procedure: TICKETS.md'
+		);
 	}
 
-	for (const [workflow, status] of Object.entries(STATUS_TRANSITIONS)) {
-		const skillPath = `.agents/skills/${workflow}/SKILL.md`;
-		if (!existsSync(path.join(root, skillPath))) {
+	for ( const [ workflow, status ] of Object.entries( STATUS_TRANSITIONS ) ) {
+		const skillPath = `.agents/skills/${ workflow }/SKILL.md`;
+		if ( ! existsSync( path.join( root, skillPath ) ) ) {
 			continue;
 		}
-		const skill = read(root, skillPath);
+		const skill = read( root, skillPath );
 		if (
-			!skill.includes(`project status to ${status}`) ||
-			!skill.includes('§ Project status transitions') ||
-			!skill.includes('read the item back to verify')
+			! skill.includes( `project status to ${ status }` ) ||
+			! skill.includes( '§ Project status transitions' ) ||
+			! skill.includes( 'read the item back to verify' )
 		) {
 			errors.push(
-				`Missing verified ${status} status transition: ${skillPath}`
+				`Missing verified ${ status } status transition: ${ skillPath }`
 			);
 		}
 	}
 
-	if (!read(root, 'TESTING.md').includes(SONAR_REVIEW_PROCEDURE)) {
-		errors.push('Missing SonarQube review procedure: TESTING.md');
+	if ( ! read( root, 'TESTING.md' ).includes( SONAR_REVIEW_PROCEDURE ) ) {
+		errors.push( 'Missing SonarQube review procedure: TESTING.md' );
 	}
 	const makePrPath = '.agents/skills/make-pr/SKILL.md';
 	if (
-		existsSync(path.join(root, makePrPath)) &&
-		!read(root, makePrPath).includes(SONAR_REVIEW_REFERENCE)
+		existsSync( path.join( root, makePrPath ) ) &&
+		! read( root, makePrPath ).includes( SONAR_REVIEW_REFERENCE )
 	) {
-		errors.push(`Missing SonarQube review step: ${makePrPath}`);
+		errors.push( `Missing SonarQube review step: ${ makePrPath }` );
 	}
-	if (!existsSync(path.join(root, 'scripts/sonar-review.mjs'))) {
+	if ( ! existsSync( path.join( root, 'scripts/sonar-review.mjs' ) ) ) {
 		errors.push(
 			'Missing SonarQube review helper: scripts/sonar-review.mjs'
 		);
 	}
 
 	const runnerPath = 'scripts/agent-hook.mjs';
-	if (!existsSync(path.join(root, runnerPath))) {
-		errors.push(`Missing shared hook runner: ${runnerPath}`);
+	if ( ! existsSync( path.join( root, runnerPath ) ) ) {
+		errors.push( `Missing shared hook runner: ${ runnerPath }` );
 	} else {
-		for (const [configPath, platform] of [
-			['.claude/settings.json', 'claude'],
-			['.codex/hooks.json', 'codex'],
-		]) {
-			const config = read(root, configPath);
-			const commands = hookCommands(JSON.parse(config)).filter(
-				(command) => command.includes('agent-hook.mjs')
+		for ( const [ configPath, platform ] of [
+			[ '.claude/settings.json', 'claude' ],
+			[ '.codex/hooks.json', 'codex' ],
+		] ) {
+			const config = read( root, configPath );
+			const commands = hookCommands( JSON.parse( config ) ).filter(
+				( command ) => command.includes( 'agent-hook.mjs' )
 			);
-			for (const action of ['guard', 'format']) {
+			for ( const action of [ 'guard', 'format' ] ) {
 				if (
-					!commands.some((command) =>
-						command.endsWith(` ${platform} ${action}`)
+					! commands.some( ( command ) =>
+						command.endsWith( ` ${ platform } ${ action }` )
 					)
 				) {
 					errors.push(
-						`${configPath} must invoke ${runnerPath} ${platform} ${action}`
+						`${ configPath } must invoke ${ runnerPath } ${ platform } ${ action }`
 					);
 				}
 			}
-			for (const command of commands) {
+			for ( const command of commands ) {
 				if (
-					!['guard', 'format'].some((action) =>
-						command.endsWith(` ${platform} ${action}`)
+					! [ 'guard', 'format' ].some( ( action ) =>
+						command.endsWith( ` ${ platform } ${ action }` )
 					)
 				) {
 					errors.push(
-						`Unsupported shared hook invocation in ${configPath}: ${command}`
+						`Unsupported shared hook invocation in ${ configPath }: ${ command }`
 					);
 				}
 			}
 		}
 	}
 
-	for (const configPath of [
+	for ( const configPath of [
 		'.claude/settings.json',
 		'.codex/hooks.json',
 		'.codex/config.toml',
-	]) {
-		const config = read(root, configPath);
-		if (/\/(?:Users|home)\/[^/\s"']+\//.test(config)) {
-			errors.push(`Personal absolute path in ${configPath}`);
+	] ) {
+		const config = read( root, configPath );
+		if ( /\/(?:Users|home)\/[^/\s"']+\//.test( config ) ) {
+			errors.push( `Personal absolute path in ${ configPath }` );
 		}
 		if (
 			/(?:api[_-]?key|token|password)\s*[=:]\s*["'][^"']+["']/i.test(
 				config
 			)
 		) {
-			errors.push(`Embedded credential in ${configPath}`);
+			errors.push( `Embedded credential in ${ configPath }` );
 		}
 	}
 
@@ -216,21 +226,21 @@ export function validateAgentWorkflows(root) {
 }
 
 function main() {
-	const root = process.argv[2]
-		? path.resolve(process.argv[2])
+	const root = process.argv[ 2 ]
+		? path.resolve( process.argv[ 2 ] )
 		: process.cwd();
-	const errors = validateAgentWorkflows(root);
-	if (errors.length > 0) {
-		process.stderr.write(`${errors.join('\n')}\n`);
+	const errors = validateAgentWorkflows( root );
+	if ( errors.length > 0 ) {
+		process.stderr.write( `${ errors.join( '\n' ) }\n` );
 		process.exitCode = 1;
 		return;
 	}
-	process.stdout.write('Agent workflow validation passed.\n');
+	process.stdout.write( 'Agent workflow validation passed.\n' );
 }
 
 if (
-	process.argv[1] &&
-	path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+	process.argv[ 1 ] &&
+	path.resolve( process.argv[ 1 ] ) === fileURLToPath( import.meta.url )
 ) {
 	main();
 }

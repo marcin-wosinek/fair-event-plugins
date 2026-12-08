@@ -46,12 +46,13 @@ export const ACTIVITY_DEFAULTS = { price: 0, capacity: null };
 /** One free General Admission ticket, using the existing API fixture shape. */
 export const GENERAL_ADMISSION_TICKETS = {
 	capacity: undefined,
-	types: [{ name: 'General Admission', minimum_instances: undefined }],
+	types: [ { name: 'General Admission', minimum_instances: undefined } ],
 	salePeriodName: 'Always available',
 	activities: undefined,
 };
 
-const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+const own = ( object, key ) =>
+	Object.prototype.hasOwnProperty.call( object, key );
 
 /**
  * A tracker that pushes created IDs onto a spec's cleanup lists.
@@ -60,10 +61,10 @@ const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
  * @param {number[]} [eventDateIds] Receives event date IDs; dropped when missing.
  * @return {{post: Function, eventDate: Function}} Tracker.
  */
-export function trackInto(postIds, eventDateIds) {
+export function trackInto( postIds, eventDateIds ) {
 	return {
-		post: (id) => postIds.push(id),
-		eventDate: (id) => eventDateIds?.push(id),
+		post: ( id ) => postIds.push( id ),
+		eventDate: ( id ) => eventDateIds?.push( id ),
 	};
 }
 
@@ -76,10 +77,10 @@ export function trackEvent() {
 	return {
 		postId: undefined,
 		eventDateId: undefined,
-		post(id) {
+		post( id ) {
 			this.postId = id;
 		},
-		eventDate(id) {
+		eventDate( id ) {
 			this.eventDateId = id;
 		},
 	};
@@ -92,18 +93,20 @@ export function trackEvent() {
  * @param {Object}                                       [headers] Auth headers.
  * @return {function(string, string, Object=): Promise<*>} Sender.
  */
-export function requestSender(api, headers = {}) {
-	return async (method, route, data) => {
-		const res = await api.fetch(`/wp-json${route}`, {
+export function requestSender( api, headers = {} ) {
+	return async ( method, route, data ) => {
+		const res = await api.fetch( `/wp-json${ route }`, {
 			method,
 			headers,
-			...(data === undefined ? {} : { data }),
-		});
+			...( data === undefined ? {} : { data } ),
+		} );
 		const text = await res.text();
-		if (!res.ok()) {
-			throw new Error(`${method} ${route} → ${res.status()}: ${text}`);
+		if ( ! res.ok() ) {
+			throw new Error(
+				`${ method } ${ route } → ${ res.status() }: ${ text }`
+			);
 		}
-		return text ? JSON.parse(text) : null;
+		return text ? JSON.parse( text ) : null;
 	};
 }
 
@@ -114,13 +117,13 @@ export function requestSender(api, headers = {}) {
  * @param {Function}                        apiFetch `apiFetch` from e2e/support/wp-admin.js.
  * @return {function(string, string, Object=): Promise<*>} Sender.
  */
-export function pageSender(page, apiFetch) {
-	return (method, path, data) =>
-		apiFetch(page, {
+export function pageSender( page, apiFetch ) {
+	return ( method, path, data ) =>
+		apiFetch( page, {
 			path,
 			method,
-			...(data === undefined ? {} : { data }),
-		});
+			...( data === undefined ? {} : { data } ),
+		} );
 }
 
 /**
@@ -144,38 +147,38 @@ export function pageSender(page, apiFetch) {
  * @param {Object}   [config.extra]          Other top-level fields.
  * @return {Object} Request body.
  */
-export function ticketsPayload(config = {}) {
+export function ticketsPayload( config = {} ) {
 	// A field the spec set to `undefined` stays out of the request.
-	const given = (key, fallback) =>
-		own(config, key) ? config[key] : fallback;
+	const given = ( key, fallback ) =>
+		own( config, key ) ? config[ key ] : fallback;
 	const types = config.types ?? [];
 	const typeDefaults = config.typeDefaults ?? TICKET_TYPE_DEFAULTS;
-	const salePeriods = given('salePeriods', [
+	const salePeriods = given( 'salePeriods', [
 		{ name: config.salePeriodName ?? 'Always on', ...ALWAYS_ON },
-	]);
+	] );
 	const prices = given(
 		'prices',
-		types.map((type, index) => ({
+		types.map( ( type, index ) => ( {
 			ticket_type_index: index,
 			sale_period_index: 0,
 			price: type.price ?? 0,
-		}))
+		} ) )
 	);
-	const activities = given('activities', []);
+	const activities = given( 'activities', [] );
 	return {
-		capacity: given('capacity', null),
-		ticket_types: types.map((type) => {
+		capacity: given( 'capacity', null ),
+		ticket_types: types.map( ( type ) => {
 			const row = { ...typeDefaults, ...type };
 			delete row.price; // Priced through `prices`, not a type field.
 			return row;
-		}),
+		} ),
 		sale_periods: salePeriods,
 		prices,
-		options: activities?.map((activity) => ({
-			...(config.activityDefaults ?? ACTIVITY_DEFAULTS),
+		options: activities?.map( ( activity ) => ( {
+			...( config.activityDefaults ?? ACTIVITY_DEFAULTS ),
 			...activity,
-		})),
-		settings: given('settings', {}),
+		} ) ),
+		settings: given( 'settings', {} ),
 		...config.extra,
 	};
 }
@@ -186,12 +189,12 @@ export function ticketsPayload(config = {}) {
  * @param {Object[]} list { name, price, scope }; scope defaults to 'single_instance'.
  * @return {Object[]} Ticket types.
  */
-export function scopedTypes(list) {
-	return list.map(({ name, price, scope }) => ({
+export function scopedTypes( list ) {
+	return list.map( ( { name, price, scope } ) => ( {
 		name,
 		price,
 		recurrence_scope: scope || 'single_instance',
-	}));
+	} ) );
 }
 
 /**
@@ -200,11 +203,11 @@ export function scopedTypes(list) {
  * @param {Object} tickets Response of the tickets route.
  * @return {{typeIds: number[], optionIds: Object<string, number>}} Ticket type IDs in order, activity IDs by name.
  */
-export function ticketIds(tickets) {
+export function ticketIds( tickets ) {
 	return {
-		typeIds: (tickets.ticket_types || []).map((type) => type.id),
+		typeIds: ( tickets.ticket_types || [] ).map( ( type ) => type.id ),
 		optionIds: Object.fromEntries(
-			(tickets.options || []).map(({ name, id }) => [name, id])
+			( tickets.options || [] ).map( ( { name, id } ) => [ name, id ] )
 		),
 	};
 }
@@ -217,11 +220,11 @@ export function ticketIds(tickets) {
  * @param {Object}   config      As for `ticketsPayload`.
  * @return {Promise<Object>} The saved configuration, as the route returns it.
  */
-export function saveTickets(send, eventDateId, config) {
+export function saveTickets( send, eventDateId, config ) {
 	return send(
 		'PUT',
-		`/fair-events/v1/event-dates/${eventDateId}/tickets`,
-		ticketsPayload(config)
+		`/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+		ticketsPayload( config )
 	);
 }
 
@@ -233,12 +236,12 @@ export function saveTickets(send, eventDateId, config) {
  * @param {Object}   [track]  Tracker with `post(id)`.
  * @return {Promise<Object>} The created post.
  */
-export async function createEventPost(send, data, track) {
-	const post = await send('POST', '/wp/v2/fair_event', {
+export async function createEventPost( send, data, track ) {
+	const post = await send( 'POST', '/wp/v2/fair_event', {
 		status: 'publish',
 		...data,
-	});
-	track?.post(post.id);
+	} );
+	track?.post( post.id );
 	return post;
 }
 
@@ -251,9 +254,9 @@ export async function createEventPost(send, data, track) {
  * @return {Promise<Object>} The created event date; a recurring one lists
  *                           its `generated_occurrences`.
  */
-export async function createEventDate(send, data, track) {
-	const eventDate = await send('POST', '/fair-events/v1/event-dates', data);
-	track?.eventDate(eventDate.id);
+export async function createEventDate( send, data, track ) {
+	const eventDate = await send( 'POST', '/fair-events/v1/event-dates', data );
+	track?.eventDate( eventDate.id );
 	return eventDate;
 }
 
@@ -264,7 +267,7 @@ export async function createEventDate(send, data, track) {
  * @param {Object} overrides Event date fields.
  * @return {Object} Event date fields.
  */
-export function eventDateFields(overrides) {
+export function eventDateFields( overrides ) {
 	const startDate = overrides.start_date ?? '2035-11-01';
 	return {
 		link_type: 'post',
@@ -285,11 +288,11 @@ export function eventDateFields(overrides) {
  * @param {Object}   [fields]    Other fields to update with the link.
  * @return {Promise<Object>} The updated event date.
  */
-export function linkEventDate(send, eventDateId, postId, fields = {}) {
-	return send('PUT', `/fair-events/v1/event-dates/${eventDateId}`, {
+export function linkEventDate( send, eventDateId, postId, fields = {} ) {
+	return send( 'PUT', `/fair-events/v1/event-dates/${ eventDateId }`, {
 		event_id: postId,
 		...fields,
-	});
+	} );
 }
 
 /**
@@ -312,15 +315,15 @@ export async function createTicketedEvent(
 	send,
 	{ title, post: postFields = {}, date = {}, link = {}, tickets = {}, track }
 ) {
-	const post = await createEventPost(send, { title, ...postFields }, track);
+	const post = await createEventPost( send, { title, ...postFields }, track );
 	const eventDate = await createEventDate(
 		send,
-		eventDateFields({ title, ...date }),
+		eventDateFields( { title, ...date } ),
 		track
 	);
-	await linkEventDate(send, eventDate.id, post.id, link);
+	await linkEventDate( send, eventDate.id, post.id, link );
 	const saved = tickets
-		? await saveTickets(send, eventDate.id, tickets)
+		? await saveTickets( send, eventDate.id, tickets )
 		: null;
 	return {
 		post,
@@ -330,9 +333,9 @@ export async function createTicketedEvent(
 		eventDateId: eventDate.id,
 		occurrenceIds: [
 			eventDate.id,
-			...(eventDate.generated_occurrences || []).map((o) => o.id),
-		].sort((a, b) => a - b),
+			...( eventDate.generated_occurrences || [] ).map( ( o ) => o.id ),
+		].sort( ( a, b ) => a - b ),
 		tickets: saved,
-		...ticketIds(saved || {}),
+		...ticketIds( saved || {} ),
 	};
 }

@@ -14,7 +14,7 @@
 		"block-docs": "node ../scripts/block-docs.mjs generate fair-payments-connector",
 		"clean": "rm -rf build",
 		"start": "webpack --mode=development --watch --config webpack.config.cjs",
-		"format": "wp-scripts format",
+		"format": "node ../scripts/format.mjs",
 		"test": "npm-run-all test:js test:php",
 		"test:js": "jest",
 		"test:api": "playwright test",

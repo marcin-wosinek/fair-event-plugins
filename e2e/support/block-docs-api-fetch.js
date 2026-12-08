@@ -16,8 +16,8 @@ export const READINESS_TIMEOUT = 10_000;
 
 const ADMIN_PATH = /\/wp-admin\//;
 
-const describeRequest = (options) =>
-	`${options.method || 'GET'} ${options.path}`;
+const describeRequest = ( options ) =>
+	`${ options.method || 'GET' } ${ options.path }`;
 
 /**
  * Report what the page holds instead of a callable client.
@@ -25,16 +25,16 @@ const describeRequest = (options) =>
  * @param {import('@playwright/test').Page} page Playwright page.
  * @return {Promise<string>} `typeof window.wp.apiFetch`, or why it is absent.
  */
-async function observeClient(page) {
+async function observeClient( page ) {
 	try {
-		return await page.evaluate(() => {
-			if (typeof window.wp !== 'object' || window.wp === null) {
-				return `window.wp is ${typeof window.wp}`;
+		return await page.evaluate( () => {
+			if ( typeof window.wp !== 'object' || window.wp === null ) {
+				return `window.wp is ${ typeof window.wp }`;
 			}
-			return `wp.apiFetch is ${typeof window.wp.apiFetch}`;
-		});
-	} catch (error) {
-		return `unavailable (${error.message.split('\n')[0]})`;
+			return `wp.apiFetch is ${ typeof window.wp.apiFetch }`;
+		} );
+	} catch ( error ) {
+		return `unavailable (${ error.message.split( '\n' )[ 0 ] })`;
 	}
 }
 
@@ -53,18 +53,18 @@ export async function waitForApiFetch(
 ) {
 	try {
 		await page.waitForFunction(
-			(adminPath) =>
-				new RegExp(adminPath).test(window.location.pathname) &&
+			( adminPath ) =>
+				new RegExp( adminPath ).test( window.location.pathname ) &&
 				typeof window.wp?.apiFetch === 'function',
 			ADMIN_PATH.source,
 			{ timeout }
 		);
-	} catch (error) {
-		const client = await observeClient(page);
+	} catch ( error ) {
+		const client = await observeClient( page );
 		throw new Error(
-			`wp.apiFetch not ready after ${timeout}ms during ${stage}` +
-				` (before ${describeRequest(request)}): url ${page.url()},` +
-				` ${client}. ${error.message.split('\n')[0]}`
+			`wp.apiFetch not ready after ${ timeout }ms during ${ stage }` +
+				` (before ${ describeRequest( request ) }): url ${ page.url() },` +
+				` ${ client }. ${ error.message.split( '\n' )[ 0 ] }`
 		);
 	}
 }
@@ -79,20 +79,20 @@ export async function waitForApiFetch(
  * @param {number}                          [context.timeout] Readiness budget in ms.
  * @return {Promise<unknown>} The response body.
  */
-export async function blockDocsApiFetch(page, options, { stage, timeout }) {
-	await waitForApiFetch(page, { stage, request: options, timeout });
-	const result = await page.evaluate(async (opts) => {
+export async function blockDocsApiFetch( page, options, { stage, timeout } ) {
+	await waitForApiFetch( page, { stage, request: options, timeout } );
+	const result = await page.evaluate( async ( opts ) => {
 		try {
-			return { ok: true, data: await window.wp.apiFetch(opts) };
-		} catch (error) {
+			return { ok: true, data: await window.wp.apiFetch( opts ) };
+		} catch ( error ) {
 			return { ok: false, message: error?.message, code: error?.code };
 		}
-	}, options);
-	if (!result.ok) {
+	}, options );
+	if ( ! result.ok ) {
 		throw new Error(
-			`apiFetch ${describeRequest(options)} failed during ${stage}: ${
+			`apiFetch ${ describeRequest( options ) } failed during ${ stage }: ${
 				result.code
-			} ${result.message}`
+			} ${ result.message }`
 		);
 	}
 	return result.data;

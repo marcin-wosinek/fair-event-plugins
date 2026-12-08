@@ -42,6 +42,7 @@ guessing which ones matter.
 | React admin pages                                  | [REACT_ADMIN_PATTERN.md](./REACT_ADMIN_PATTERN.md)             |
 | Admin UI / UX rules (labels, saves, dates, popups) | [UI_GUIDELINES.md](./UI_GUIDELINES.md)                         |
 | Event-name display (entities, escaping, inventory) | [EVENT_NAME_DISPLAY.md](./EVENT_NAME_DISPLAY.md)               |
+| Formatting scope and entry points                  | [FORMATTING.md](./FORMATTING.md)                               |
 | Testing                                            | [TESTING.md](./TESTING.md)                                     |
 | i18n build setup (hash mapping)                    | [I18N_SETUP.md](./I18N_SETUP.md)                               |
 | Translation tooling (`npm run translation:*`)      | [TRANSLATIONS.md](./TRANSLATIONS.md)                           |
@@ -55,8 +56,9 @@ guessing which ones matter.
 ## Formatting & Build
 
 - **Formatting is automatic.** Platform PostToolUse hooks call the shared
-  `scripts/agent-hook.mjs` runner, which runs `wp-scripts format`
-  (JS/CSS/JSON) or `phpcbf` (PHP) on each file you edit.
+  `scripts/agent-hook.mjs` runner, which formats each file you edit through
+  the shared `scripts/format.mjs` runner, the same one behind
+  `npm run format`. Scope and exclusions: [FORMATTING.md](./FORMATTING.md).
   Do **not** run `npm run format` manually after edits.
 
 ## Definition of Done

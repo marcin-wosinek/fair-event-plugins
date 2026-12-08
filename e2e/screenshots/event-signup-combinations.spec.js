@@ -30,7 +30,7 @@ import path from 'node:path';
 import { test, expect } from '../support/fixtures.js';
 import { wpCli } from '../support/wp-cli.js';
 
-const OUTPUT_DIR = path.join(process.cwd(), 'e2e/screenshots/output');
+const OUTPUT_DIR = path.join( process.cwd(), 'e2e/screenshots/output' );
 
 /** Reactivate the full default .wp-env.json plugin set. */
 function restoreDefaultPlugins() {
@@ -39,104 +39,104 @@ function restoreDefaultPlugins() {
 	);
 }
 
-test.describe('Event Signup screenshots: fair-events only', () => {
-	test.beforeAll(() => {
+test.describe( 'Event Signup screenshots: fair-events only', () => {
+	test.beforeAll( () => {
 		wpCli(
 			'plugin deactivate fair-audience fair-audience-experimental fair-events-experimental'
 		);
-	});
+	} );
 
-	test.afterAll(() => {
+	test.afterAll( () => {
 		restoreDefaultPlugins();
-	});
+	} );
 
-	test('renders the anonymous get-tickets form', async ({
+	test( 'renders the anonymous get-tickets form', async ( {
 		page,
 		seedEvent,
-	}, testInfo) => {
-		const event = seedEvent('three-ticket-scopes');
+	}, testInfo ) => {
+		const event = seedEvent( 'three-ticket-scopes' );
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 
 		const screenshotPath = path.join(
 			OUTPUT_DIR,
 			'signup-fair-events-only.png'
 		);
-		await page.screenshot({ path: screenshotPath });
-		await testInfo.attach('signup-fair-events-only', {
+		await page.screenshot( { path: screenshotPath } );
+		await testInfo.attach( 'signup-fair-events-only', {
 			path: screenshotPath,
 			contentType: 'image/png',
-		});
-	});
-});
+		} );
+	} );
+} );
 
-test.describe('Event Signup screenshots: fair-events + fair-audience', () => {
-	test.beforeAll(() => {
+test.describe( 'Event Signup screenshots: fair-events + fair-audience', () => {
+	test.beforeAll( () => {
 		wpCli(
 			'plugin deactivate fair-audience-experimental fair-events-experimental'
 		);
-		wpCli('plugin activate fair-audience');
-	});
+		wpCli( 'plugin activate fair-audience' );
+	} );
 
-	test.afterAll(() => {
+	test.afterAll( () => {
 		restoreDefaultPlugins();
-	});
+	} );
 
-	test('renders the participant-aware signup flow', async ({
+	test( 'renders the participant-aware signup flow', async ( {
 		page,
 		seedEvent,
-	}, testInfo) => {
-		const event = seedEvent('three-ticket-scopes');
+	}, testInfo ) => {
+		const event = seedEvent( 'three-ticket-scopes' );
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 
 		const screenshotPath = path.join(
 			OUTPUT_DIR,
 			'signup-fair-events-audience.png'
 		);
-		await page.screenshot({ path: screenshotPath });
-		await testInfo.attach('signup-fair-events-audience', {
+		await page.screenshot( { path: screenshotPath } );
+		await testInfo.attach( 'signup-fair-events-audience', {
 			path: screenshotPath,
 			contentType: 'image/png',
-		});
-	});
-});
+		} );
+	} );
+} );
 
-test.describe('Event Signup screenshots: fair-events + fair-audience + fair-events-experimental', () => {
-	test.beforeAll(() => {
-		wpCli('plugin deactivate fair-audience-experimental');
-		wpCli('plugin activate fair-audience fair-events-experimental');
-	});
+test.describe( 'Event Signup screenshots: fair-events + fair-audience + fair-events-experimental', () => {
+	test.beforeAll( () => {
+		wpCli( 'plugin deactivate fair-audience-experimental' );
+		wpCli( 'plugin activate fair-audience fair-events-experimental' );
+	} );
 
-	test.afterAll(() => {
+	test.afterAll( () => {
 		restoreDefaultPlugins();
-	});
+	} );
 
-	test('renders the participant-aware signup flow with the experimental layer active', async ({
+	test( 'renders the participant-aware signup flow with the experimental layer active', async ( {
 		page,
 		seedEvent,
-	}, testInfo) => {
-		const event = seedEvent('three-ticket-scopes');
+	}, testInfo ) => {
+		const event = seedEvent( 'three-ticket-scopes' );
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 
 		const screenshotPath = path.join(
 			OUTPUT_DIR,
 			'signup-fair-events-audience-experimental.png'
 		);
-		await page.screenshot({ path: screenshotPath });
-		await testInfo.attach('signup-fair-events-audience-experimental', {
+		await page.screenshot( { path: screenshotPath } );
+		await testInfo.attach( 'signup-fair-events-audience-experimental', {
 			path: screenshotPath,
 			contentType: 'image/png',
-		});
-	});
-});
+		} );
+	} );
+} );

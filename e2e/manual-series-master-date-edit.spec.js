@@ -10,13 +10,13 @@ import { apiFetch, openAdminApi } from './support/wp-admin.js';
  * null rrule as "series ended" and wiped every hand-picked date.
  */
 
-test.describe('Manual (irregular) series survives editing the master date', () => {
-	test('PUT with only the start and end keeps recurrence_mode=manual and the other dates', async ({
+test.describe( 'Manual (irregular) series survives editing the master date', () => {
+	test( 'PUT with only the start and end keeps recurrence_mode=manual and the other dates', async ( {
 		page,
-	}) => {
-		await openAdminApi(page);
+	} ) => {
+		await openAdminApi( page );
 
-		const master = await apiFetch(page, {
+		const master = await apiFetch( page, {
 			path: '/fair-events/v1/event-dates',
 			method: 'POST',
 			data: {
@@ -27,28 +27,28 @@ test.describe('Manual (irregular) series survives editing the master date', () =
 				end_time: '20:00:00',
 				all_day: false,
 			},
-		});
+		} );
 
 		try {
-			await apiFetch(page, {
-				path: `/fair-events/v1/event-dates/${master.id}`,
+			await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ master.id }`,
 				method: 'PUT',
 				data: {
 					recurrence_mode: 'manual',
-					manual_dates: ['2026-08-01', '2026-08-15', '2026-09-01'],
+					manual_dates: [ '2026-08-01', '2026-08-15', '2026-09-01' ],
 				},
-			});
+			} );
 
-			const afterCreate = await apiFetch(page, {
-				path: `/fair-events/v1/event-dates/${master.id}`,
-			});
-			expect(afterCreate.recurrence_mode).toBe('manual');
-			expect(afterCreate.generated_occurrences).toHaveLength(2);
+			const afterCreate = await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ master.id }`,
+			} );
+			expect( afterCreate.recurrence_mode ).toBe( 'manual' );
+			expect( afterCreate.generated_occurrences ).toHaveLength( 2 );
 
 			// Edit only the master's own start/end time — what the Event
 			// Details start-date field sends — with no rrule/manual_dates.
-			await apiFetch(page, {
-				path: `/fair-events/v1/event-dates/${master.id}`,
+			await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ master.id }`,
 				method: 'PUT',
 				data: {
 					start_date: '2026-08-01',
@@ -56,29 +56,29 @@ test.describe('Manual (irregular) series survives editing the master date', () =
 					end_date: '2026-08-01',
 					end_time: '21:00:00',
 				},
-			});
+			} );
 
-			const afterEdit = await apiFetch(page, {
-				path: `/fair-events/v1/event-dates/${master.id}`,
-			});
+			const afterEdit = await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ master.id }`,
+			} );
 
-			expect(afterEdit.recurrence_mode).toBe('manual');
-			expect(afterEdit.occurrence_type).toBe('master');
-			expect(startOf(afterEdit)).toBe('2026-08-01 19:00:00');
-			expect(afterEdit.generated_occurrences).toHaveLength(2);
+			expect( afterEdit.recurrence_mode ).toBe( 'manual' );
+			expect( afterEdit.occurrence_type ).toBe( 'master' );
+			expect( startOf( afterEdit ) ).toBe( '2026-08-01 19:00:00' );
+			expect( afterEdit.generated_occurrences ).toHaveLength( 2 );
 
 			const dates = afterEdit.generated_occurrences
-				.map((occ) => startOf(occ))
+				.map( ( occ ) => startOf( occ ) )
 				.sort();
-			expect(dates).toEqual([
+			expect( dates ).toEqual( [
 				'2026-08-15 19:00:00',
 				'2026-09-01 19:00:00',
-			]);
+			] );
 		} finally {
-			await apiFetch(page, {
-				path: `/fair-events/v1/event-dates/${master.id}`,
+			await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ master.id }`,
 				method: 'DELETE',
-			}).catch(() => {});
+			} ).catch( () => {} );
 		}
-	});
-});
+	} );
+} );

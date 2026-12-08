@@ -15,8 +15,8 @@ import { promisify } from 'node:util';
  * @param {Object} [data] JSON argument.
  * @return {Promise<Object>} The `E2E_PAYMENT_FINDINGS` payload.
  */
-export async function paymentHistoryFindings(action, data = {}) {
-	const { stdout } = await promisify(execFile)(
+export async function paymentHistoryFindings( action, data = {} ) {
+	const { stdout } = await promisify( execFile )(
 		'npx',
 		[
 			'wp-env',
@@ -26,19 +26,19 @@ export async function paymentHistoryFindings(action, data = {}) {
 			'eval-file',
 			'wp-content/mu-plugins/scripts/payment-history-findings.php',
 			action,
-			JSON.stringify(data),
+			JSON.stringify( data ),
 		],
 		{
-			cwd: new URL('../../', import.meta.url),
+			cwd: new URL( '../../', import.meta.url ),
 			encoding: 'utf8',
 			maxBuffer: 16 * 1024 * 1024,
 		}
 	);
-	const match = stdout.match(/E2E_PAYMENT_FINDINGS:(\{.*\})/);
-	if (!match) {
+	const match = stdout.match( /E2E_PAYMENT_FINDINGS:(\{.*\})/ );
+	if ( ! match ) {
 		throw new Error(
-			`Expected E2E_PAYMENT_FINDINGS output, got:\n${stdout}`
+			`Expected E2E_PAYMENT_FINDINGS output, got:\n${ stdout }`
 		);
 	}
-	return JSON.parse(match[1]);
+	return JSON.parse( match[ 1 ] );
 }

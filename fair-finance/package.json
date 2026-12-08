@@ -10,7 +10,7 @@
 		"build": "wp-scripts build --config webpack.config.cjs && npm run makejson",
 		"clean": "rm -rf build",
 		"start": "wp-scripts start --config webpack.config.cjs",
-		"format": "wp-scripts format",
+		"format": "node ../scripts/format.mjs",
 		"composer:install": "composer install",
 		"composer:install:prod": "composer install --no-dev",
 		"composer:update": "composer update",

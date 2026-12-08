@@ -17,47 +17,47 @@ import { runScript } from '../support/wp-cli.js';
 
 let event;
 
-test.beforeAll(() => {
-	event = runScript('seed-conditional-signup.php', 'E2E_SEED');
-});
+test.beforeAll( () => {
+	event = runScript( 'seed-conditional-signup.php', 'E2E_SEED' );
+} );
 
-test.describe('conditional signup fields by event-option short name', () => {
-	test('reveals the question only while the matching option is selected', async ({
+test.describe( 'conditional signup fields by event-option short name', () => {
+	test( 'reveals the question only while the matching option is selected', async ( {
 		page,
-	}) => {
-		await page.goto(event.pageUrl);
+	} ) => {
+		await page.goto( event.pageUrl );
 
 		// Anonymous visitors get the registration form by default.
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 
 		const dinner = form.locator(
 			'input[name="ticket_option_ids[]"][data-option-short-name="dinner"]'
 		);
-		await expect(dinner).toHaveCount(1);
+		await expect( dinner ).toHaveCount( 1 );
 
 		// The conditional wraps the "diet" question; it is display:none until
 		// the controlling option is checked.
-		const dietQuestion = form.locator('[data-question-key="diet"]');
+		const dietQuestion = form.locator( '[data-question-key="diet"]' );
 
 		// Hidden on load.
-		await expect(dietQuestion).toBeHidden();
+		await expect( dietQuestion ).toBeHidden();
 
 		// Selecting "dinner" reveals it.
 		await dinner.check();
-		await expect(dietQuestion).toBeVisible();
+		await expect( dietQuestion ).toBeVisible();
 
 		// Unselecting hides it again.
 		await dinner.uncheck();
-		await expect(dietQuestion).toBeHidden();
-	});
+		await expect( dietQuestion ).toBeHidden();
+	} );
 
-	test('sizes a revealed long-text question to fit its content instead of staying collapsed (#1352)', async ({
+	test( 'sizes a revealed long-text question to fit its content instead of staying collapsed (#1352)', async ( {
 		page,
-	}) => {
-		await page.goto(event.pageUrl);
+	} ) => {
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
+		const form = page.locator( '.fair-events-get-tickets-form' );
 		const dinner = form.locator(
 			'input[name="ticket_option_ids[]"][data-option-short-name="dinner"]'
 		);
@@ -71,9 +71,11 @@ test.describe('conditional signup fields by event-option short name', () => {
 		);
 
 		await dinner.check();
-		await expect(notesTextarea).toBeVisible();
+		await expect( notesTextarea ).toBeVisible();
 
-		const height = await notesTextarea.evaluate((el) => el.offsetHeight);
-		expect(height).toBeGreaterThan(40);
-	});
-});
+		const height = await notesTextarea.evaluate(
+			( el ) => el.offsetHeight
+		);
+		expect( height ).toBeGreaterThan( 40 );
+	} );
+} );

@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(
-	path.dirname(fileURLToPath(import.meta.url)),
+	path.dirname( fileURLToPath( import.meta.url ) ),
 	'..'
 );
 export const SHARED_DIR = 'fair-events-shared/php';
@@ -32,12 +32,12 @@ export const SHARED_DIR = 'fair-events-shared/php';
  * @param {string} b Version.
  * @return {number} Comparison.
  */
-export function compareVersions(a, b) {
-	const left = String(a).split('.').map(Number);
-	const right = String(b).split('.').map(Number);
-	for (let i = 0; i < Math.max(left.length, right.length); i++) {
-		const diff = (left[i] || 0) - (right[i] || 0);
-		if (diff !== 0) {
+export function compareVersions( a, b ) {
+	const left = String( a ).split( '.' ).map( Number );
+	const right = String( b ).split( '.' ).map( Number );
+	for ( let i = 0; i < Math.max( left.length, right.length ); i++ ) {
+		const diff = ( left[ i ] || 0 ) - ( right[ i ] || 0 );
+		if ( diff !== 0 ) {
 			return diff;
 		}
 	}
@@ -50,12 +50,12 @@ export function compareVersions(a, b) {
  * @param {string} file Repository-relative path.
  * @return {boolean} Shipped.
  */
-export function isShippedSharedFile(file) {
-	if (!file.startsWith(`${SHARED_DIR}/`)) {
+export function isShippedSharedFile( file ) {
+	if ( ! file.startsWith( `${ SHARED_DIR }/` ) ) {
 		return false;
 	}
-	const rest = file.slice(SHARED_DIR.length + 1);
-	return rest !== 'composer.lock' && !rest.startsWith('vendor/');
+	const rest = file.slice( SHARED_DIR.length + 1 );
+	return rest !== 'composer.lock' && ! rest.startsWith( 'vendor/' );
 }
 
 /**
@@ -68,105 +68,113 @@ export function isShippedSharedFile(file) {
  * @param {Object}   input.locks       Workspace => locked version (or null).
  * @return {string[]} Problems.
  */
-export function findProblems({ changed, baseVersion, version, locks }) {
+export function findProblems( { changed, baseVersion, version, locks } ) {
 	const problems = [];
-	const shipped = changed.filter(isShippedSharedFile);
+	const shipped = changed.filter( isShippedSharedFile );
 	if (
 		shipped.length > 0 &&
 		baseVersion !== '' &&
-		compareVersions(version, baseVersion) <= 0
+		compareVersions( version, baseVersion ) <= 0
 	) {
 		problems.push(
-			`Shared PHP changed (${shipped.join(
+			`Shared PHP changed (${ shipped.join(
 				', '
-			)}) but ${SHARED_DIR}/composer.json is still ${version} (base: ${baseVersion}). Bump the version and run \`npm run composer:update:shared\`.`
+			) }) but ${ SHARED_DIR }/composer.json is still ${ version } (base: ${ baseVersion }). Bump the version and run \`npm run composer:update:shared\`.`
 		);
 	}
-	for (const [workspace, locked] of Object.entries(locks)) {
-		if (locked !== version) {
+	for ( const [ workspace, locked ] of Object.entries( locks ) ) {
+		if ( locked !== version ) {
 			problems.push(
-				`${workspace}/composer.lock has fair-events/shared ${
+				`${ workspace }/composer.lock has fair-events/shared ${
 					locked ?? '(missing)'
-				}, expected ${version}. Run \`npm run composer:update:shared\`.`
+				}, expected ${ version }. Run \`npm run composer:update:shared\`.`
 			);
 		}
 	}
 	return problems;
 }
 
-function git(args) {
-	return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
+function git( args ) {
+	return execFileSync( 'git', args, { cwd: ROOT, encoding: 'utf8' } ).trim();
 }
 
 function workspacesRequiringShared() {
 	const { workspaces } = JSON.parse(
-		readFileSync(path.join(ROOT, 'package.json'), 'utf8')
+		readFileSync( path.join( ROOT, 'package.json' ), 'utf8' )
 	);
-	return workspaces.filter((workspace) => {
-		const file = path.join(ROOT, workspace, 'composer.json');
-		if (!existsSync(file)) {
+	return workspaces.filter( ( workspace ) => {
+		const file = path.join( ROOT, workspace, 'composer.json' );
+		if ( ! existsSync( file ) ) {
 			return false;
 		}
-		const { require = {} } = JSON.parse(readFileSync(file, 'utf8'));
+		const { require = {} } = JSON.parse( readFileSync( file, 'utf8' ) );
 		return 'fair-events/shared' in require;
-	});
+	} );
 }
 
-function lockedVersion(workspace) {
-	const file = path.join(ROOT, workspace, 'composer.lock');
-	if (!existsSync(file)) {
+function lockedVersion( workspace ) {
+	const file = path.join( ROOT, workspace, 'composer.lock' );
+	if ( ! existsSync( file ) ) {
 		return null;
 	}
-	const { packages = [] } = JSON.parse(readFileSync(file, 'utf8'));
-	const entry = packages.find(({ name }) => name === 'fair-events/shared');
+	const { packages = [] } = JSON.parse( readFileSync( file, 'utf8' ) );
+	const entry = packages.find(
+		( { name } ) => name === 'fair-events/shared'
+	);
 	return entry ? entry.version : null;
 }
 
-function main(argv) {
-	const baseArg = argv.find((arg) => arg.startsWith('--base='));
+function main( argv ) {
+	const baseArg = argv.find( ( arg ) => arg.startsWith( '--base=' ) );
 	const base = baseArg
-		? baseArg.slice('--base='.length)
-		: `origin/${process.env.GITHUB_BASE_REF || 'main'}`;
-	const mergeBase = git(['merge-base', base, 'HEAD']);
+		? baseArg.slice( '--base='.length )
+		: `origin/${ process.env.GITHUB_BASE_REF || 'main' }`;
+	const mergeBase = git( [ 'merge-base', base, 'HEAD' ] );
 
-	const changed = git(['diff', '--name-only', mergeBase, '--', SHARED_DIR])
-		.split('\n')
-		.filter(Boolean);
+	const changed = git( [
+		'diff',
+		'--name-only',
+		mergeBase,
+		'--',
+		SHARED_DIR,
+	] )
+		.split( '\n' )
+		.filter( Boolean );
 	let baseVersion = '';
 	try {
 		baseVersion = JSON.parse(
-			git(['show', `${mergeBase}:${SHARED_DIR}/composer.json`])
+			git( [ 'show', `${ mergeBase }:${ SHARED_DIR }/composer.json` ] )
 		).version;
 	} catch {
 		baseVersion = '';
 	}
 	const { version } = JSON.parse(
-		readFileSync(path.join(ROOT, SHARED_DIR, 'composer.json'), 'utf8')
+		readFileSync( path.join( ROOT, SHARED_DIR, 'composer.json' ), 'utf8' )
 	);
 
 	const locks = {};
-	for (const workspace of workspacesRequiringShared()) {
+	for ( const workspace of workspacesRequiringShared() ) {
 		// Untracked locks are local-only and never shipped from git.
-		const tracked = git(['ls-files', `${workspace}/composer.lock`]);
-		if (tracked) {
-			locks[workspace] = lockedVersion(workspace);
+		const tracked = git( [ 'ls-files', `${ workspace }/composer.lock` ] );
+		if ( tracked ) {
+			locks[ workspace ] = lockedVersion( workspace );
 		}
 	}
 
-	const problems = findProblems({ changed, baseVersion, version, locks });
-	if (problems.length > 0) {
-		for (const problem of problems) {
-			console.error(`✗ ${problem}`);
+	const problems = findProblems( { changed, baseVersion, version, locks } );
+	if ( problems.length > 0 ) {
+		for ( const problem of problems ) {
+			console.error( `✗ ${ problem }` );
 		}
-		process.exit(1);
+		process.exit( 1 );
 	}
 	console.log(
-		`✓ fair-events/shared ${version}: version bumped where needed; ${
-			Object.keys(locks).length
+		`✓ fair-events/shared ${ version }: version bumped where needed; ${
+			Object.keys( locks ).length
 		} consumer locks match.`
 	);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	main(process.argv.slice(2));
+if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
+	main( process.argv.slice( 2 ) );
 }

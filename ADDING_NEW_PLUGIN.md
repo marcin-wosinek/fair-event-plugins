@@ -163,7 +163,7 @@ When adding a new plugin, you must update these files in the monorepo root:
 
 **Quick reference** - files to update:
 
-1. `/package.json` - Add to workspaces, scripts (start, format:php, dist-archive, svn:tag, svn:rm)
+1. `/package.json` - Add to workspaces, scripts (start, dist-archive, svn:tag, svn:rm)
 2. `/.github/workflows/continuous-integration.yml` - Add vendor cache path
 3. `/.github/workflows/deploy-to-environment.yml` - Add to deployment plugin list (if applicable)
 4. `/compose.yml` - Add plugin volume mounts (wordpress and wpcli services)
@@ -188,7 +188,6 @@ Add plugin to:
 
 - `workspaces` array (line ~961-974)
 - `start` script - append `& npm run start --workspace=fair-plugin-name` (line ~27)
-- `format:php` script - append plugin path (line ~30)
 - Add `dist-archive:fair-plugin-name` script (after line ~58)
 - Add `svn:tag:fair-plugin-name` script (after line ~46)
 - Update `svn:rm` script to include `fair-plugin-name/svn` (line ~48)
@@ -397,7 +396,6 @@ Use this checklist when adding a new plugin:
 
 - [ ] Add to `/package.json` workspaces array
 - [ ] Add to `/package.json` start script
-- [ ] Add to `/package.json` format:php script
 - [ ] Add dist-archive script to `/package.json`
 - [ ] Add svn:tag script to `/package.json`
 - [ ] Add to svn:rm script in `/package.json`

@@ -13,41 +13,41 @@
 import { test, expect } from '../support/fixtures.js';
 import { runScript } from '../support/wp-cli.js';
 
-test.describe('Add-on checkout: abandon and return', () => {
-	test.afterEach(() => {
+test.describe( 'Add-on checkout: abandon and return', () => {
+	test.afterEach( () => {
 		// Leave the double reporting "paid" for every other spec's assumption.
-		runScript('set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'paid');
-	});
+		runScript( 'set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'paid' );
+	} );
 
-	test('an abandoned add-on stays on offer and can be bought on return', async ({
+	test( 'an abandoned add-on stays on offer and can be bought on return', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('unified-with-options', {
+	} ) => {
+		const event = seedEvent( 'unified-with-options', {
 			price: 0,
-			options: ['dinner'],
+			options: [ 'dinner' ],
 			optionPrice: 10,
-		});
-		const dinnerId = event.optionIds[0];
+		} );
+		const dinnerId = event.optionIds[ 0 ];
 		const stamp = Date.now();
-		const email = `addon.abandon.${stamp}@example.test`;
+		const email = `addon.abandon.${ stamp }@example.test`;
 
 		// Sign up without the add-on.
-		await page.goto(event.pageUrl);
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
-		await form.locator('input[name="name"]').fill('Add-on Returner');
-		await form.locator('input[name="email"]').fill(email);
-		await form.locator('.form-button').click();
+		await page.goto( event.pageUrl );
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
+		await form.locator( 'input[name="name"]' ).fill( 'Add-on Returner' );
+		await form.locator( 'input[name="email"]' ).fill( email );
+		await form.locator( '.form-button' ).click();
 		await expect(
-			page.getByText('You have successfully registered', {
+			page.getByText( 'You have successfully registered', {
 				exact: false,
-			})
+			} )
 		).toBeVisible();
 
-		const addActivities = page.locator('.fair-events-add-activities');
+		const addActivities = page.locator( '.fair-events-add-activities' );
 		const dinner = addActivities.locator(
-			`input[name="add_option_ids[]"][value="${dinnerId}"]`
+			`input[name="add_option_ids[]"][value="${ dinnerId }"]`
 		);
 		const addButton = addActivities.locator(
 			'.fair-events-add-activities-button'
@@ -60,58 +60,60 @@ test.describe('Add-on checkout: abandon and return', () => {
 		 * @return {Promise<number>} The add-on transaction ID.
 		 */
 		async function startDinnerCheckout() {
-			await expect(dinner).toBeEnabled();
+			await expect( dinner ).toBeEnabled();
 			await dinner.check();
 			await addButton.click();
-			await expect(page).toHaveURL(/fair_signup_tx=\d+/);
+			await expect( page ).toHaveURL( /fair_signup_tx=\d+/ );
 			return Number(
-				new URL(page.url()).searchParams.get('fair_signup_tx')
+				new URL( page.url() ).searchParams.get( 'fair_signup_tx' )
 			);
 		}
 
 		// The buyer leaves the checkout without paying.
-		runScript('set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'open');
-		await page.goto(event.pageUrl);
+		runScript( 'set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'open' );
+		await page.goto( event.pageUrl );
 		const abandoned = await startDinnerCheckout();
 
 		let state = runScript(
 			'signup-state.php',
 			'E2E_STATE',
-			`${email} ${event.eventDateId}`
+			`${ email } ${ event.eventDateId }`
 		);
-		expect(state.option_ids).toContain(dinnerId);
-		expect(state.confirmed_option_ids).not.toContain(dinnerId);
+		expect( state.option_ids ).toContain( dinnerId );
+		expect( state.confirmed_option_ids ).not.toContain( dinnerId );
 
 		// Coming back, the unpaid add-on is still on offer.
-		await page.goto(event.pageUrl);
-		await expect(dinner).toBeVisible();
+		await page.goto( event.pageUrl );
+		await expect( dinner ).toBeVisible();
 
 		// This time the payment goes through.
 		const returned = await startDinnerCheckout();
-		expect(returned).not.toBe(abandoned);
+		expect( returned ).not.toBe( abandoned );
 
-		runScript('set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'paid');
+		runScript( 'set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'paid' );
 		const transaction = runScript(
 			'transaction-state.php',
 			'E2E_TX_STATE',
-			String(returned)
+			String( returned )
 		);
 		const webhookResponse = await page.request.post(
 			'/wp-json/fair-payments-connector/v1/webhook',
 			{ form: { id: transaction.mollie_payment_id } }
 		);
-		expect(webhookResponse.ok()).toBe(true);
+		expect( webhookResponse.ok() ).toBe( true );
 
 		state = runScript(
 			'signup-state.php',
 			'E2E_STATE',
-			`${email} ${event.eventDateId}`
+			`${ email } ${ event.eventDateId }`
 		);
-		expect(state.confirmed_option_ids).toContain(dinnerId);
+		expect( state.confirmed_option_ids ).toContain( dinnerId );
 
 		// Bought now: no longer offered.
-		await page.goto(event.pageUrl);
-		await expect(page.locator('.fair-events-get-tickets')).toBeVisible();
-		await expect(dinner).toHaveCount(0);
-	});
-});
+		await page.goto( event.pageUrl );
+		await expect(
+			page.locator( '.fair-events-get-tickets' )
+		).toBeVisible();
+		await expect( dinner ).toHaveCount( 0 );
+	} );
+} );

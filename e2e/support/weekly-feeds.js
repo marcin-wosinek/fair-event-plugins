@@ -34,8 +34,8 @@ const SUMMARY_OPTION = 'fair_events_notification_bulk_email';
  * @param {...string} args Step and its arguments.
  * @return {Promise<Object>} The step's output.
  */
-export function weeklyFeedsFixture(...args) {
-	return runScriptAsync(SCRIPT, MARKER, args);
+export function weeklyFeedsFixture( ...args ) {
+	return runScriptAsync( SCRIPT, MARKER, args );
 }
 
 /**
@@ -52,42 +52,42 @@ export function weeklyFeeds() {
 		 * @param {string} suffix Unique suffix for feed names and slugs.
 		 * @return {Promise<{feeds: Object, configurations: Object}>} IDs by key.
 		 */
-		async seed(suffix) {
-			before = optionSnapshot([INDEX_OPTION, SUMMARY_OPTION]);
-			seeded = await weeklyFeedsFixture('seed', suffix);
+		async seed( suffix ) {
+			before = optionSnapshot( [ INDEX_OPTION, SUMMARY_OPTION ] );
+			seeded = await weeklyFeedsFixture( 'seed', suffix );
 			return seeded;
 		},
 
 		/**
 		 * @param {string[]} emails Participant addresses to remove with their mail.
 		 */
-		async cleanup(emails = []) {
-			if (!seeded) {
+		async cleanup( emails = [] ) {
+			if ( ! seeded ) {
 				return;
 			}
 			const { feeds, configurations } = seeded;
 			seeded = null;
 			const result = await weeklyFeedsFixture(
 				'cleanup',
-				Object.values(feeds).join(','),
-				Object.values(configurations).join(','),
-				emails.join(',')
+				Object.values( feeds ).join( ',' ),
+				Object.values( configurations ).join( ',' ),
+				emails.join( ',' )
 			);
-			if (result.mail_left !== 0) {
+			if ( result.mail_left !== 0 ) {
 				throw new Error(
-					`${result.mail_left} captured messages to the fixture addresses are left`
+					`${ result.mail_left } captured messages to the fixture addresses are left`
 				);
 			}
 			// The fixture saves the index even when it held no entry before.
-			const index = (snapshot) =>
-				JSON.stringify(snapshot[INDEX_OPTION] ?? []);
-			const after = optionSnapshot([INDEX_OPTION]);
-			if (index(after) !== index(before)) {
+			const index = ( snapshot ) =>
+				JSON.stringify( snapshot[ INDEX_OPTION ] ?? [] );
+			const after = optionSnapshot( [ INDEX_OPTION ] );
+			if ( index( after ) !== index( before ) ) {
 				throw new Error(
-					`Weekly feed cleanup left ${INDEX_OPTION} as ${index(after)}, was ${index(before)}`
+					`Weekly feed cleanup left ${ INDEX_OPTION } as ${ index( after ) }, was ${ index( before ) }`
 				);
 			}
-			restoreOptions({ [SUMMARY_OPTION]: before[SUMMARY_OPTION] });
+			restoreOptions( { [ SUMMARY_OPTION ]: before[ SUMMARY_OPTION ] } );
 		},
 	};
 }

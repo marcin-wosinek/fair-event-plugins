@@ -10,12 +10,14 @@ import { expect } from '@playwright/test';
  * @param {import('@playwright/test').Page} page        Admin page.
  * @param {number}                          eventDateId Event date.
  */
-export async function openAddonEditor(page, eventDateId) {
+export async function openAddonEditor( page, eventDateId ) {
 	await page.goto(
-		`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${eventDateId}&tab=prices`
+		`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }&tab=prices`
 	);
-	await page.getByRole('button', { name: 'Add-ons', exact: true }).click();
-	await expect(page.getByPlaceholder('Add-on name').first()).toBeVisible();
+	await page.getByRole( 'button', { name: 'Add-ons', exact: true } ).click();
+	await expect(
+		page.getByPlaceholder( 'Add-on name' ).first()
+	).toBeVisible();
 }
 
 /**
@@ -24,8 +26,8 @@ export async function openAddonEditor(page, eventDateId) {
  * @param {import('@playwright/test').Page} page Admin page.
  * @return {Promise<string[]>} Names.
  */
-export function addonEditorNames(page) {
+export function addonEditorNames( page ) {
 	return page
-		.getByPlaceholder('Add-on name')
-		.evaluateAll((inputs) => inputs.map((input) => input.value));
+		.getByPlaceholder( 'Add-on name' )
+		.evaluateAll( ( inputs ) => inputs.map( ( input ) => input.value ) );
 }

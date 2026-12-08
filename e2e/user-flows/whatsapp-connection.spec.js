@@ -71,8 +71,8 @@ function emptyDeliveries() {
  * @param {string}                                       status  Status.
  * @return {Promise<import('@playwright/test').APIResponse>} Response.
  */
-function postStatus(request, id, status) {
-	const raw = JSON.stringify({
+function postStatus( request, id, status ) {
+	const raw = JSON.stringify( {
 		object: 'whatsapp_business_account',
 		entry: [
 			{
@@ -88,7 +88,7 @@ function postStatus(request, id, status) {
 									id,
 									status,
 									timestamp: String(
-										Math.floor(Date.now() / 1000)
+										Math.floor( Date.now() / 1000 )
 									),
 								},
 							],
@@ -97,7 +97,7 @@ function postStatus(request, id, status) {
 				],
 			},
 		],
-	});
+	} );
 	return request.post(
 		'/wp-json/fair-events-experimental/v1/whatsapp/webhook',
 		{
@@ -105,7 +105,9 @@ function postStatus(request, id, status) {
 				'Content-Type': 'application/json',
 				'X-Hub-Signature-256':
 					'sha256=' +
-					createHmac('sha256', APP_SECRET).update(raw).digest('hex'),
+					createHmac( 'sha256', APP_SECRET )
+						.update( raw )
+						.digest( 'hex' ),
 			},
 			data: raw,
 		}
@@ -114,13 +116,15 @@ function postStatus(request, id, status) {
 
 /** Test sends the double received. */
 function sentMessages() {
-	const out = wpCli('option get fair_e2e_whatsapp_requests --format=json', {
+	const out = wpCli( 'option get fair_e2e_whatsapp_requests --format=json', {
 		allowFailure: true,
-	}).trim();
-	const start = out.indexOf('[');
+	} ).trim();
+	const start = out.indexOf( '[' );
 	return start < 0
 		? []
-		: JSON.parse(out.slice(start)).filter((r) => 'POST' === r.method);
+		: JSON.parse( out.slice( start ) ).filter(
+				( r ) => 'POST' === r.method
+			);
 }
 
 /**
@@ -129,8 +133,8 @@ function sentMessages() {
  * @param {import('@playwright/test').Page} page Playwright page.
  * @return {import('@playwright/test').Locator} Connector card.
  */
-function whatsappConnector(page) {
-	return page.getByRole('group', { name: 'WhatsApp' });
+function whatsappConnector( page ) {
+	return page.getByRole( 'group', { name: 'WhatsApp' } );
 }
 
 /**
@@ -139,65 +143,65 @@ function whatsappConnector(page) {
  * @param {import('@playwright/test').Page} page  Playwright page.
  * @param {string}                          token Token.
  */
-async function saveTokenInConnectors(page, token) {
-	await page.goto(CONNECTORS_URL);
-	const connector = whatsappConnector(page);
-	const edit = connector.getByRole('button', { name: 'Edit' });
+async function saveTokenInConnectors( page, token ) {
+	await page.goto( CONNECTORS_URL );
+	const connector = whatsappConnector( page );
+	const edit = connector.getByRole( 'button', { name: 'Edit' } );
 	// Wait for the card to render before choosing a path.
 	await expect(
-		connector.getByRole('button', { name: /^(Edit|Set up)$/ })
+		connector.getByRole( 'button', { name: /^(Edit|Set up)$/ } )
 	).toBeVisible();
-	if (await edit.isVisible()) {
+	if ( await edit.isVisible() ) {
 		await edit.click();
 		await connector
-			.getByRole('button', { name: 'Remove and replace' })
+			.getByRole( 'button', { name: 'Remove and replace' } )
 			.click();
-		await expect(connector.getByText('Connected')).toHaveCount(0);
+		await expect( connector.getByText( 'Connected' ) ).toHaveCount( 0 );
 	} else {
-		await connector.getByRole('button', { name: 'Set up' }).click();
+		await connector.getByRole( 'button', { name: 'Set up' } ).click();
 	}
-	if (token) {
-		await connector.getByLabel('API Key').fill(token);
-		await connector.getByRole('button', { name: 'Save' }).click();
-		await expect(connector.getByText('Connected')).toBeVisible();
+	if ( token ) {
+		await connector.getByLabel( 'API Key' ).fill( token );
+		await connector.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( connector.getByText( 'Connected' ) ).toBeVisible();
 	}
 }
 
-test.describe('WhatsApp connection', () => {
+test.describe( 'WhatsApp connection', () => {
 	const reset = () => {
-		for (const option of OPTIONS) {
-			wpCli(`option delete ${option}`, { allowFailure: true });
+		for ( const option of OPTIONS ) {
+			wpCli( `option delete ${ option }`, { allowFailure: true } );
 		}
-		for (const name of LINK_TRANSIENTS) {
-			wpCli(`transient delete ${name}`, { allowFailure: true });
+		for ( const name of LINK_TRANSIENTS ) {
+			wpCli( `transient delete ${ name }`, { allowFailure: true } );
 		}
 		emptyDeliveries();
-		wpCli(`user meta delete admin ${DEFAULT_META}`, {
+		wpCli( `user meta delete admin ${ DEFAULT_META }`, {
 			allowFailure: true,
-		});
+		} );
 	};
 
 	let previousFeature;
 
-	test.beforeAll(() => {
-		previousFeature = setExperimentalFeature('whatsapp', true);
+	test.beforeAll( () => {
+		previousFeature = setExperimentalFeature( 'whatsapp', true );
 		reset();
-	});
+	} );
 
-	test.afterAll(() => {
+	test.afterAll( () => {
 		reset();
-		setExperimentalFeature('whatsapp', previousFeature);
-	});
+		setExperimentalFeature( 'whatsapp', previousFeature );
+	} );
 
-	test('an administrator connects, validates and sends a test template', async ({
+	test( 'an administrator connects, validates and sends a test template', async ( {
 		page,
-	}) => {
-		await loginAsAdmin(page);
+	} ) => {
+		await loginAsAdmin( page );
 
 		// Without a token the page says where to add one.
-		await page.goto(PAGE_URL);
+		await page.goto( PAGE_URL );
 		await expect(
-			page.getByRole('heading', { name: 'WhatsApp', level: 1 })
+			page.getByRole( 'heading', { name: 'WhatsApp', level: 1 } )
 		).toBeVisible();
 		await expect(
 			page
@@ -206,27 +210,29 @@ test.describe('WhatsApp connection', () => {
 				)
 				.first()
 		).toBeVisible();
-		await expect(page.getByLabel(/access token/i)).toHaveCount(0);
+		await expect( page.getByLabel( /access token/i ) ).toHaveCount( 0 );
 
-		await saveTokenInConnectors(page, TOKEN);
-		expect(await page.content()).not.toContain(TOKEN);
+		await saveTokenInConnectors( page, TOKEN );
+		expect( await page.content() ).not.toContain( TOKEN );
 
 		// Save the IDs; they are saved, not validated yet.
-		await page.goto(PAGE_URL);
+		await page.goto( PAGE_URL );
 		await page
-			.getByLabel('WhatsApp Business Account ID')
-			.fill('100000000000001');
-		await page.getByLabel('Phone Number ID').fill('300000000000003');
+			.getByLabel( 'WhatsApp Business Account ID' )
+			.fill( '100000000000001' );
+		await page.getByLabel( 'Phone Number ID' ).fill( '300000000000003' );
 		await expect(
-			page.getByRole('button', { name: 'Validate connection' })
+			page.getByRole( 'button', { name: 'Validate connection' } )
 		).toBeDisabled();
-		await page.getByRole('button', { name: 'Save settings' }).click();
+		await page.getByRole( 'button', { name: 'Save settings' } ).click();
 		await expect(
-			page.getByText('Settings saved, not validated.')
+			page.getByText( 'Settings saved, not validated.' )
 		).toBeVisible();
 
 		// A number of another account is reported as a mismatch.
-		await page.getByRole('button', { name: 'Validate connection' }).click();
+		await page
+			.getByRole( 'button', { name: 'Validate connection' } )
+			.click();
 		await expect(
 			page
 				.getByText(
@@ -235,16 +241,18 @@ test.describe('WhatsApp connection', () => {
 				.first()
 		).toBeVisible();
 		await expect(
-			page.getByRole('button', { name: 'Send test template' })
+			page.getByRole( 'button', { name: 'Send test template' } )
 		).toBeDisabled();
 
 		// Fix the Phone Number ID and validate.
-		await page.getByLabel('Phone Number ID').fill('200000000000002');
-		await page.getByRole('button', { name: 'Save settings' }).click();
+		await page.getByLabel( 'Phone Number ID' ).fill( '200000000000002' );
+		await page.getByRole( 'button', { name: 'Save settings' } ).click();
 		await expect(
-			page.getByText('Settings saved, not validated.')
+			page.getByText( 'Settings saved, not validated.' )
 		).toBeVisible();
-		await page.getByRole('button', { name: 'Validate connection' }).click();
+		await page
+			.getByRole( 'button', { name: 'Validate connection' } )
+			.click();
 		await expect(
 			page
 				.getByText(
@@ -252,126 +260,126 @@ test.describe('WhatsApp connection', () => {
 				)
 				.first()
 		).toBeVisible();
-		expect(await page.content()).not.toContain(TOKEN);
+		expect( await page.content() ).not.toContain( TOKEN );
 
 		// Only parameterless approved templates are offered.
-		const templates = page.getByLabel('Template');
+		const templates = page.getByLabel( 'Template' );
 		await expect(
-			templates.getByRole('option', { name: 'hello_world (en_US)' })
+			templates.getByRole( 'option', { name: 'hello_world (en_US)' } )
 		).toBeAttached();
 		await expect(
-			templates.getByRole('option', { name: /event_reminder/ })
-		).toHaveCount(0);
+			templates.getByRole( 'option', { name: /event_reminder/ } )
+		).toHaveCount( 0 );
 
 		// The send waits for the recipient's authorization.
-		await templates.selectOption('hello_world|en_US');
-		await page.getByLabel('Recipient number').fill('+34 600 000 123');
-		const send = page.getByRole('button', { name: 'Send test template' });
-		await expect(send).toBeDisabled();
-		await page.getByLabel(AUTHORIZED).check();
+		await templates.selectOption( 'hello_world|en_US' );
+		await page.getByLabel( 'Recipient number' ).fill( '+34 600 000 123' );
+		const send = page.getByRole( 'button', { name: 'Send test template' } );
+		await expect( send ).toBeDisabled();
+		await page.getByLabel( AUTHORIZED ).check();
 		await send.click();
 		await expect(
-			page.getByRole('heading', { name: 'Accepted by WhatsApp' })
+			page.getByRole( 'heading', { name: 'Accepted by WhatsApp' } )
 		).toBeVisible();
 		await expect(
-			page.getByText(/This does not confirm delivery/)
+			page.getByText( /This does not confirm delivery/ )
 		).toBeVisible();
 		await expect(
-			page.getByText(/template for ••••••••123\./)
+			page.getByText( /template for ••••••••123\./ )
 		).toBeVisible();
-		await expect(page.getByLabel(AUTHORIZED)).not.toBeChecked();
-		await expect(send).toBeDisabled();
-		expect(sentMessages()).toEqual([
-			expect.objectContaining({
+		await expect( page.getByLabel( AUTHORIZED ) ).not.toBeChecked();
+		await expect( send ).toBeDisabled();
+		expect( sentMessages() ).toEqual( [
+			expect.objectContaining( {
 				to: '34600000123',
 				template: 'hello_world',
 				language: 'en_US',
-				token_suffix: TOKEN.slice(-4),
-			}),
-		]);
+				token_suffix: TOKEN.slice( -4 ),
+			} ),
+		] );
 
 		// Replacing the token invalidates the validation.
-		await saveTokenInConnectors(page, REPLACEMENT);
-		await page.goto(PAGE_URL);
+		await saveTokenInConnectors( page, REPLACEMENT );
+		await page.goto( PAGE_URL );
 		await expect(
-			page.getByText('Settings saved, not validated.')
+			page.getByText( 'Settings saved, not validated.' )
 		).toBeVisible();
 		await expect(
-			page.getByRole('button', { name: 'Send test template' })
+			page.getByRole( 'button', { name: 'Send test template' } )
 		).toBeDisabled();
 
 		// Removing it blocks validation and says why; the IDs stay.
-		await saveTokenInConnectors(page, '');
-		await page.goto(PAGE_URL);
+		await saveTokenInConnectors( page, '' );
+		await page.goto( PAGE_URL );
 		await expect(
 			page.getByText(
 				'Add a WhatsApp access token in Connectors before validating the connection.'
 			)
 		).toBeVisible();
 		await expect(
-			page.getByRole('button', { name: 'Validate connection' })
+			page.getByRole( 'button', { name: 'Validate connection' } )
 		).toBeDisabled();
-		await expect(page.getByLabel('Phone Number ID')).toHaveValue(
+		await expect( page.getByLabel( 'Phone Number ID' ) ).toHaveValue(
 			'200000000000002'
 		);
-	});
+	} );
 
-	test('an administrator sets up delivery updates and follows a send to delivery', async ({
+	test( 'an administrator sets up delivery updates and follows a send to delivery', async ( {
 		page,
-	}) => {
-		wpCli(`option update ${TOKEN_OPTION} ${TOKEN}`);
+	} ) => {
+		wpCli( `option update ${ TOKEN_OPTION } ${ TOKEN }` );
 		wpCli(
 			'option update fair_events_experimental_whatsapp_waba_id 100000000000001'
 		);
 		wpCli(
 			'option update fair_events_experimental_whatsapp_phone_number_id 200000000000002'
 		);
-		await loginAsAdmin(page);
-		await page.goto(PAGE_URL);
+		await loginAsAdmin( page );
+		await page.goto( PAGE_URL );
 
 		// Setup instructions with the callback URL; nothing verified yet.
 		await expect(
-			page.getByRole('heading', { name: 'Delivery updates' })
+			page.getByRole( 'heading', { name: 'Delivery updates' } )
 		).toBeVisible();
-		await expect(page.getByLabel('Callback URL')).toHaveValue(
+		await expect( page.getByLabel( 'Callback URL' ) ).toHaveValue(
 			/fair-events-experimental\/v1\/whatsapp\/webhook$/
 		);
 		await expect(
-			page.getByText(/^Not verified: Meta has not checked/).first()
+			page.getByText( /^Not verified: Meta has not checked/ ).first()
 		).toBeVisible();
 		await expect(
-			page.getByText(/^No updates received yet/).first()
+			page.getByText( /^No updates received yet/ ).first()
 		).toBeVisible();
 
 		// Each step links to its App Dashboard page, in a new tab.
-		const basic = page.getByRole('link', {
+		const basic = page.getByRole( 'link', {
 			name: /Open App settings → Basic/,
-		});
-		const configuration = page.getByRole('link', {
+		} );
+		const configuration = page.getByRole( 'link', {
 			name: /Open webhook configuration/,
-		});
-		await expect(basic).toHaveAttribute(
+		} );
+		await expect( basic ).toHaveAttribute(
 			'href',
 			'https://developers.facebook.com/apps/500000000000005/settings/basic/'
 		);
-		await expect(configuration).toHaveAttribute(
+		await expect( configuration ).toHaveAttribute(
 			'href',
 			'https://developers.facebook.com/apps/500000000000005/use_cases/customize/wa-settings/?use_case_enum=WHATSAPP_BUSINESS_MESSAGING&product_route=whatsapp-business&business_id=700000000000007&selected_tab=wa-settings'
 		);
-		await expect(configuration).toHaveAttribute('target', '_blank');
-		expect(await page.content()).not.toContain(TOKEN);
+		await expect( configuration ).toHaveAttribute( 'target', '_blank' );
+		expect( await page.content() ).not.toContain( TOKEN );
 
 		// Save both credentials; they are not shown back.
-		await page.getByLabel('App Secret').fill(APP_SECRET);
-		await page.getByLabel('Verify token').fill(VERIFY_TOKEN);
+		await page.getByLabel( 'App Secret' ).fill( APP_SECRET );
+		await page.getByLabel( 'Verify token' ).fill( VERIFY_TOKEN );
 		await page
-			.getByRole('button', { name: 'Save webhook settings' })
+			.getByRole( 'button', { name: 'Save webhook settings' } )
 			.click();
 		await expect(
-			page.getByText(/^Webhook settings saved\./).first()
+			page.getByText( /^Webhook settings saved\./ ).first()
 		).toBeVisible();
-		await expect(page.getByLabel('App Secret')).toHaveValue('');
-		expect(await page.content()).not.toContain(APP_SECRET);
+		await expect( page.getByLabel( 'App Secret' ) ).toHaveValue( '' );
+		expect( await page.content() ).not.toContain( APP_SECRET );
 
 		// Meta verifies the callback URL.
 		const verify = await page.request.get(
@@ -379,38 +387,42 @@ test.describe('WhatsApp connection', () => {
 				VERIFY_TOKEN +
 				'&hub.challenge=987654'
 		);
-		expect(await verify.text()).toBe('987654');
+		expect( await verify.text() ).toBe( '987654' );
 		await page.reload();
 		await expect(
-			page.getByText(/^Verified: Meta checked/).first()
+			page.getByText( /^Verified: Meta checked/ ).first()
 		).toBeVisible();
 		await expect(
-			page.getByText(/^No updates received yet/).first()
+			page.getByText( /^No updates received yet/ ).first()
 		).toBeVisible();
 
 		// Send a test template: it is listed as accepted, not delivered.
-		await page.getByRole('button', { name: 'Validate connection' }).click();
+		await page
+			.getByRole( 'button', { name: 'Validate connection' } )
+			.click();
 		await expect(
-			page.getByText(/Connection validated/).first()
+			page.getByText( /Connection validated/ ).first()
 		).toBeVisible();
-		await page.getByLabel('Template').selectOption('hello_world|en_US');
-		await page.getByLabel('Recipient number').fill('+34 600 000 125');
-		await page.getByLabel(AUTHORIZED).check();
-		await page.getByRole('button', { name: 'Send test template' }).click();
-		const messages = page.getByRole('list', { name: 'Recent messages' });
+		await page.getByLabel( 'Template' ).selectOption( 'hello_world|en_US' );
+		await page.getByLabel( 'Recipient number' ).fill( '+34 600 000 125' );
+		await page.getByLabel( AUTHORIZED ).check();
+		await page
+			.getByRole( 'button', { name: 'Send test template' } )
+			.click();
+		const messages = page.getByRole( 'list', { name: 'Recent messages' } );
 		await expect(
-			messages.getByText('Accepted', { exact: true })
+			messages.getByText( 'Accepted', { exact: true } )
 		).toBeVisible();
-		await expect(messages.getByText(/to ••••••••125/)).toBeVisible();
+		await expect( messages.getByText( /to ••••••••125/ ) ).toBeVisible();
 
 		// Meta reports delivery; the page picks it up without a reload.
 		const id = sentMessages().pop().message_id;
-		expect((await postStatus(page.request, id, 'delivered')).status()).toBe(
-			200
-		);
+		expect(
+			( await postStatus( page.request, id, 'delivered' ) ).status()
+		).toBe( 200 );
 		await expect(
-			messages.getByText('Delivered', { exact: true })
-		).toBeVisible({ timeout: 20000 });
+			messages.getByText( 'Delivered', { exact: true } )
+		).toBeVisible( { timeout: 20000 } );
 		await expect(
 			page
 				.getByText(
@@ -423,119 +435,135 @@ test.describe('WhatsApp connection', () => {
 		await page.reload();
 		await expect(
 			page
-				.getByRole('list', { name: 'Recent messages' })
-				.getByText('Delivered', { exact: true })
+				.getByRole( 'list', { name: 'Recent messages' } )
+				.getByText( 'Delivered', { exact: true } )
 		).toBeVisible();
-	});
+	} );
 
-	test('an administrator reuses a saved default test number', async ({
+	test( 'an administrator reuses a saved default test number', async ( {
 		page,
-	}) => {
-		wpCli(`option update ${TOKEN_OPTION} ${TOKEN}`);
+	} ) => {
+		wpCli( `option update ${ TOKEN_OPTION } ${ TOKEN }` );
 		wpCli(
 			'option update fair_events_experimental_whatsapp_waba_id 100000000000001'
 		);
 		wpCli(
 			'option update fair_events_experimental_whatsapp_phone_number_id 200000000000002'
 		);
-		wpCli('option delete fair_e2e_whatsapp_requests', {
+		wpCli( 'option delete fair_e2e_whatsapp_requests', {
 			allowFailure: true,
-		});
-		await loginAsAdmin(page);
-		await page.goto(PAGE_URL);
-		await page.getByRole('button', { name: 'Validate connection' }).click();
+		} );
+		await loginAsAdmin( page );
+		await page.goto( PAGE_URL );
+		await page
+			.getByRole( 'button', { name: 'Validate connection' } )
+			.click();
 		await expect(
-			page.getByText(/Connection validated/).first()
+			page.getByText( /Connection validated/ ).first()
 		).toBeVisible();
 
 		// Without a saved number the recipient starts empty.
-		const recipient = page.getByLabel('Recipient number');
-		const defaultNumber = page.getByLabel('My default test number');
-		await expect(defaultNumber).toBeEnabled();
-		await expect(recipient).toHaveValue('');
+		const recipient = page.getByLabel( 'Recipient number' );
+		const defaultNumber = page.getByLabel( 'My default test number' );
+		await expect( defaultNumber ).toBeEnabled();
+		await expect( recipient ).toHaveValue( '' );
 
 		// An invalid number is refused and nothing is saved.
-		await defaultNumber.fill('call me');
-		await page.getByRole('button', { name: 'Save default number' }).click();
+		await defaultNumber.fill( 'call me' );
+		await page
+			.getByRole( 'button', { name: 'Save default number' } )
+			.click();
 		await expect(
-			page.getByText(/Enter the recipient number in international format/)
-		).not.toHaveCount(0);
+			page.getByText(
+				/Enter the recipient number in international format/
+			)
+		).not.toHaveCount( 0 );
 
 		// Saving sends nothing and leaves the recipient as it is.
-		await defaultNumber.fill('+34 600 000 125');
-		await page.getByRole('button', { name: 'Save default number' }).click();
+		await defaultNumber.fill( '+34 600 000 125' );
+		await page
+			.getByRole( 'button', { name: 'Save default number' } )
+			.click();
 		await expect(
-			page.getByText(/Default test number saved/).first()
+			page.getByText( /Default test number saved/ ).first()
 		).toBeVisible();
-		await expect(recipient).toHaveValue('');
-		expect(sentMessages()).toEqual([]);
+		await expect( recipient ).toHaveValue( '' );
+		expect( sentMessages() ).toEqual( [] );
 
 		// Reopening the page fills in the saved number, unconfirmed.
-		await page.goto(PAGE_URL);
-		await expect(recipient).toHaveValue('+34600000125');
-		await expect(page.getByLabel(AUTHORIZED)).not.toBeChecked();
+		await page.goto( PAGE_URL );
+		await expect( recipient ).toHaveValue( '+34600000125' );
+		await expect( page.getByLabel( AUTHORIZED ) ).not.toBeChecked();
 
 		// Send once to another number.
-		await page.getByLabel('Template').selectOption('hello_world|en_US');
-		await recipient.fill('+34 600 000 126');
-		await page.getByLabel(AUTHORIZED).check();
-		await page.getByRole('button', { name: 'Send test template' }).click();
+		await page.getByLabel( 'Template' ).selectOption( 'hello_world|en_US' );
+		await recipient.fill( '+34 600 000 126' );
+		await page.getByLabel( AUTHORIZED ).check();
+		await page
+			.getByRole( 'button', { name: 'Send test template' } )
+			.click();
 		await expect(
-			page.getByRole('heading', { name: 'Accepted by WhatsApp' })
+			page.getByRole( 'heading', { name: 'Accepted by WhatsApp' } )
 		).toBeVisible();
-		expect(sentMessages().map((r) => r.to)).toEqual(['34600000126']);
+		expect( sentMessages().map( ( r ) => r.to ) ).toEqual( [
+			'34600000126',
+		] );
 
 		// The default is unchanged on the next visit.
-		await page.goto(PAGE_URL);
-		await expect(recipient).toHaveValue('+34600000125');
-		await expect(defaultNumber).toHaveValue('+34600000125');
+		await page.goto( PAGE_URL );
+		await expect( recipient ).toHaveValue( '+34600000125' );
+		await expect( defaultNumber ).toHaveValue( '+34600000125' );
 
 		// Clearing it keeps the shown recipient; the next visit starts empty.
 		await page
-			.getByRole('button', { name: 'Clear default number' })
+			.getByRole( 'button', { name: 'Clear default number' } )
 			.click();
 		await expect(
-			page.getByText('Default test number cleared.').first()
+			page.getByText( 'Default test number cleared.' ).first()
 		).toBeVisible();
-		await expect(recipient).toHaveValue('+34600000125');
-		await page.goto(PAGE_URL);
-		await expect(defaultNumber).toBeEnabled();
-		await expect(recipient).toHaveValue('');
-	});
+		await expect( recipient ).toHaveValue( '+34600000125' );
+		await page.goto( PAGE_URL );
+		await expect( defaultNumber ).toBeEnabled();
+		await expect( recipient ).toHaveValue( '' );
+	} );
 
-	for (const [viewport, width, height] of [
-		['desktop', 1280, 900],
-		['tablet', 768, 1024],
-		['mobile', 375, 812],
-	]) {
-		test(`the setup page works at ${viewport} size`, async ({ page }) => {
-			wpCli(`option update ${TOKEN_OPTION} ${TOKEN}`);
+	for ( const [ viewport, width, height ] of [
+		[ 'desktop', 1280, 900 ],
+		[ 'tablet', 768, 1024 ],
+		[ 'mobile', 375, 812 ],
+	] ) {
+		test( `the setup page works at ${ viewport } size`, async ( {
+			page,
+		} ) => {
+			wpCli( `option update ${ TOKEN_OPTION } ${ TOKEN }` );
 			wpCli(
 				'option update fair_events_experimental_whatsapp_waba_id 100000000000001'
 			);
 			wpCli(
 				'option update fair_events_experimental_whatsapp_phone_number_id 200000000000002'
 			);
-			await page.setViewportSize({ width, height });
-			await loginAsAdmin(page);
-			await page.goto(PAGE_URL);
+			await page.setViewportSize( { width, height } );
+			await loginAsAdmin( page );
+			await page.goto( PAGE_URL );
 
 			await expect(
-				page.getByRole('heading', {
+				page.getByRole( 'heading', {
 					name: 'Set up direct Cloud API access',
-				})
+				} )
 			).toBeVisible();
 			await expect(
-				page.getByText(/test senders can message only those recipients/)
+				page.getByText(
+					/test senders can message only those recipients/
+				)
 			).toBeVisible();
 			await expect(
-				page.getByText(/dashboard-generated test webhooks/)
+				page.getByText( /dashboard-generated test webhooks/ )
 			).toBeVisible();
 			await expect(
-				page.getByRole('link', { name: /Setup, credential rotation/ })
-			).toHaveAttribute('href', /whatsapp-cloud-api-setup.md$/);
+				page.getByRole( 'link', { name: /Setup, credential rotation/ } )
+			).toHaveAttribute( 'href', /whatsapp-cloud-api-setup.md$/ );
 			await page
-				.getByRole('button', { name: 'Validate connection' })
+				.getByRole( 'button', { name: 'Validate connection' } )
 				.click();
 			await expect(
 				page
@@ -544,17 +572,21 @@ test.describe('WhatsApp connection', () => {
 					)
 					.first()
 			).toBeVisible();
-			await page.getByLabel('Template').selectOption('hello_world|en_US');
-			await page.getByLabel('Recipient number').fill('+34 600 000 124');
-			await page.getByLabel(AUTHORIZED).check();
-			const send = page.getByRole('button', {
+			await page
+				.getByLabel( 'Template' )
+				.selectOption( 'hello_world|en_US' );
+			await page
+				.getByLabel( 'Recipient number' )
+				.fill( '+34 600 000 124' );
+			await page.getByLabel( AUTHORIZED ).check();
+			const send = page.getByRole( 'button', {
 				name: 'Send test template',
-			});
+			} );
 			await send.scrollIntoViewIfNeeded();
-			await expect(send).toBeInViewport();
+			await expect( send ).toBeInViewport();
 			await send.click();
 			await expect(
-				page.getByRole('heading', { name: 'Accepted by WhatsApp' })
+				page.getByRole( 'heading', { name: 'Accepted by WhatsApp' } )
 			).toBeVisible();
 
 			const overflow = await page.evaluate(
@@ -562,44 +594,44 @@ test.describe('WhatsApp connection', () => {
 					document.documentElement.scrollWidth -
 					document.documentElement.clientWidth
 			);
-			expect(overflow).toBeLessThanOrEqual(0);
-		});
+			expect( overflow ).toBeLessThanOrEqual( 0 );
+		} );
 	}
 
-	test('without resolved links the steps still read and webhook settings save', async ({
+	test( 'without resolved links the steps still read and webhook settings save', async ( {
 		page,
-	}) => {
-		wpCli(`option update ${TOKEN_OPTION} ${NO_APP_TOKEN}`);
+	} ) => {
+		wpCli( `option update ${ TOKEN_OPTION } ${ NO_APP_TOKEN }` );
 		wpCli(
 			'option update fair_events_experimental_whatsapp_waba_id 100000000000001'
 		);
-		await loginAsAdmin(page);
-		const lookup = page.waitForResponse((response) =>
-			response.url().includes('dashboard-links')
+		await loginAsAdmin( page );
+		const lookup = page.waitForResponse( ( response ) =>
+			response.url().includes( 'dashboard-links' )
 		);
-		await page.goto(PAGE_URL);
+		await page.goto( PAGE_URL );
 
 		await expect(
-			page.getByText(/Use cases → Customize → Configuration/)
+			page.getByText( /Use cases → Customize → Configuration/ )
 		).toBeVisible();
-		expect((await lookup).status()).toBe(200);
+		expect( ( await lookup ).status() ).toBe( 200 );
 		await expect(
-			page.getByRole('link', { name: /Open App settings/ })
-		).toHaveCount(0);
+			page.getByRole( 'link', { name: /Open App settings/ } )
+		).toHaveCount( 0 );
 		await expect(
-			page.getByRole('link', { name: /Open webhook configuration/ })
-		).toHaveCount(0);
+			page.getByRole( 'link', { name: /Open webhook configuration/ } )
+		).toHaveCount( 0 );
 
-		await page.getByLabel('Verify token').fill(VERIFY_TOKEN);
+		await page.getByLabel( 'Verify token' ).fill( VERIFY_TOKEN );
 		await page
-			.getByRole('button', { name: 'Save webhook settings' })
+			.getByRole( 'button', { name: 'Save webhook settings' } )
 			.click();
 		await expect(
-			page.getByText(/^Webhook settings saved\./).first()
+			page.getByText( /^Webhook settings saved\./ ).first()
 		).toBeVisible();
 		// The failed lookup shows no error of its own.
-		await expect(page.locator('.components-notice.is-error')).toHaveCount(
-			0
-		);
-	});
-});
+		await expect(
+			page.locator( '.components-notice.is-error' )
+		).toHaveCount( 0 );
+	} );
+} );

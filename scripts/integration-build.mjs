@@ -46,7 +46,7 @@ import {
 	TEST_SITE_BUILDS,
 } from './prepared-outputs.mjs';
 
-const execFileAsync = promisify(execFile);
+const execFileAsync = promisify( execFile );
 
 export const ARCHIVE_NAME = 'integration-build.tar';
 export const MANIFEST_NAME = 'integration-build.json';
@@ -57,24 +57,24 @@ const RECOVERY =
 
 export class IntegrationBuildError extends Error {}
 
-async function exists(path) {
+async function exists( path ) {
 	try {
-		await stat(path);
+		await stat( path );
 		return true;
-	} catch (error) {
-		if (error.code === 'ENOENT') {
+	} catch ( error ) {
+		if ( error.code === 'ENOENT' ) {
 			return false;
 		}
 		throw error;
 	}
 }
 
-export async function sha256(path) {
-	const hash = createHash('sha256');
-	for await (const chunk of createReadStream(path)) {
-		hash.update(chunk);
+export async function sha256( path ) {
+	const hash = createHash( 'sha256' );
+	for await ( const chunk of createReadStream( path ) ) {
+		hash.update( chunk );
 	}
-	return hash.digest('hex');
+	return hash.digest( 'hex' );
 }
 
 /**
@@ -85,37 +85,37 @@ export async function sha256(path) {
  * @param {string} root Repository root.
  * @return {Promise<{required: string[], optional: string[]}>} Repository-relative paths.
  */
-export async function buildPaths(root) {
+export async function buildPaths( root ) {
 	const required = [];
 	const optional = [];
-	for (const {
+	for ( const {
 		workspace,
 		builds,
 		installsComposer,
-	} of await runtimePluginWorkspaces(root)) {
-		if (builds) {
-			required.push(`${workspace}/build`);
-			optional.push(`${workspace}/block-docs`);
+	} of await runtimePluginWorkspaces( root ) ) {
+		if ( builds ) {
+			required.push( `${ workspace }/build` );
+			optional.push( `${ workspace }/block-docs` );
 		}
-		if (installsComposer) {
-			required.push(`${workspace}/vendor`);
+		if ( installsComposer ) {
+			required.push( `${ workspace }/vendor` );
 		}
 	}
 	const { workspaces } = JSON.parse(
-		await readFile(join(root, 'package.json'), 'utf8')
+		await readFile( join( root, 'package.json' ), 'utf8' )
 	);
-	for (const { workspace, path } of TEST_SITE_BUILDS) {
-		if (workspaces.includes(workspace)) {
-			required.push(path);
+	for ( const { workspace, path } of TEST_SITE_BUILDS ) {
+		if ( workspaces.includes( workspace ) ) {
+			required.push( path );
 		}
 	}
 	return { required, optional };
 }
 
-async function gitHead(root) {
-	const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], {
+async function gitHead( root ) {
+	const { stdout } = await execFileAsync( 'git', [ 'rev-parse', 'HEAD' ], {
 		cwd: root,
-	});
+	} );
 	return stdout.trim();
 }
 
@@ -130,44 +130,44 @@ async function gitHead(root) {
  * @param {string} [options.commit]   Checked-out commit; defaults to HEAD.
  * @return {Promise<Object>} The manifest.
  */
-export async function pack({ root, dir, runId, runAttempt, commit }) {
-	const missing = await findMissingOutputs(root);
-	if (missing.length) {
+export async function pack( { root, dir, runId, runAttempt, commit } ) {
+	const missing = await findMissingOutputs( root );
+	if ( missing.length ) {
 		throw new IntegrationBuildError(
-			formatMissingOutputs(missing).join('\n')
+			formatMissingOutputs( missing ).join( '\n' )
 		);
 	}
-	const { required, optional } = await buildPaths(root);
-	const paths = [...required];
-	for (const path of optional) {
-		if (await exists(join(root, path))) {
-			paths.push(path);
+	const { required, optional } = await buildPaths( root );
+	const paths = [ ...required ];
+	for ( const path of optional ) {
+		if ( await exists( join( root, path ) ) ) {
+			paths.push( path );
 		}
 	}
 	paths.sort();
 
-	const output = resolve(root, dir);
-	await mkdir(output, { recursive: true });
-	const archive = join(output, ARCHIVE_NAME);
-	await execFileAsync('tar', ['-cf', archive, '-C', root, ...paths], {
+	const output = resolve( root, dir );
+	await mkdir( output, { recursive: true } );
+	const archive = join( output, ARCHIVE_NAME );
+	await execFileAsync( 'tar', [ '-cf', archive, '-C', root, ...paths ], {
 		maxBuffer: 64 * 1024 * 1024,
-	});
+	} );
 
 	const manifest = {
 		schema: MANIFEST_SCHEMA,
-		commit: commit ?? (await gitHead(root)),
-		runId: String(runId),
-		runAttempt: String(runAttempt),
+		commit: commit ?? ( await gitHead( root ) ),
+		runId: String( runId ),
+		runAttempt: String( runAttempt ),
 		archive: {
 			name: ARCHIVE_NAME,
-			sha256: await sha256(archive),
-			bytes: (await stat(archive)).size,
+			sha256: await sha256( archive ),
+			bytes: ( await stat( archive ) ).size,
 		},
 		paths,
 	};
 	await writeFile(
-		join(output, MANIFEST_NAME),
-		`${JSON.stringify(manifest, null, '\t')}\n`
+		join( output, MANIFEST_NAME ),
+		`${ JSON.stringify( manifest, null, '\t' ) }\n`
 	);
 	return manifest;
 }
@@ -179,36 +179,36 @@ export async function pack({ root, dir, runId, runAttempt, commit }) {
  * @param {string} dir Download directory.
  * @return {Promise<string|undefined>} Directory holding the manifest.
  */
-async function findManifestDirectory(dir) {
-	if (await exists(join(dir, MANIFEST_NAME))) {
+async function findManifestDirectory( dir ) {
+	if ( await exists( join( dir, MANIFEST_NAME ) ) ) {
 		return dir;
 	}
 	let entries;
 	try {
-		entries = await readdir(dir, { withFileTypes: true });
-	} catch (error) {
-		if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+		entries = await readdir( dir, { withFileTypes: true } );
+	} catch ( error ) {
+		if ( error.code === 'ENOENT' || error.code === 'ENOTDIR' ) {
 			return undefined;
 		}
 		throw error;
 	}
-	for (const entry of entries) {
+	for ( const entry of entries ) {
 		if (
 			entry.isDirectory() &&
-			(await exists(join(dir, entry.name, MANIFEST_NAME)))
+			( await exists( join( dir, entry.name, MANIFEST_NAME ) ) )
 		) {
-			return join(dir, entry.name);
+			return join( dir, entry.name );
 		}
 	}
 	return undefined;
 }
 
-function isSafeRelative(path) {
+function isSafeRelative( path ) {
 	return (
 		typeof path === 'string' &&
 		path !== '' &&
-		!isAbsolute(path) &&
-		!path.split('/').some((part) => part === '..' || part === '')
+		! isAbsolute( path ) &&
+		! path.split( '/' ).some( ( part ) => part === '..' || part === '' )
 	);
 }
 
@@ -223,46 +223,50 @@ function isSafeRelative(path) {
  * @param {string[]} expected.required Paths the checkout's plugins need.
  * @return {string[]} Problems; empty when the manifest matches.
  */
-export function manifestProblems(manifest, expected) {
+export function manifestProblems( manifest, expected ) {
 	const problems = [];
-	if (manifest?.schema !== MANIFEST_SCHEMA) {
+	if ( manifest?.schema !== MANIFEST_SCHEMA ) {
 		problems.push(
-			`Unsupported manifest schema ${JSON.stringify(manifest?.schema)} (expected ${MANIFEST_SCHEMA}).`
+			`Unsupported manifest schema ${ JSON.stringify( manifest?.schema ) } (expected ${ MANIFEST_SCHEMA }).`
 		);
 		return problems;
 	}
-	if (manifest.commit !== expected.commit) {
+	if ( manifest.commit !== expected.commit ) {
 		problems.push(
-			`Prepared for commit ${manifest.commit}, but this job checked out ${expected.commit}.`
+			`Prepared for commit ${ manifest.commit }, but this job checked out ${ expected.commit }.`
 		);
 	}
-	if (manifest.runId !== String(expected.runId)) {
+	if ( manifest.runId !== String( expected.runId ) ) {
 		problems.push(
-			`Prepared by workflow run ${manifest.runId}, not this run (${expected.runId}).`
+			`Prepared by workflow run ${ manifest.runId }, not this run (${ expected.runId }).`
 		);
 	}
-	if (manifest.runAttempt !== String(expected.runAttempt)) {
+	if ( manifest.runAttempt !== String( expected.runAttempt ) ) {
 		problems.push(
-			`Prepared by attempt ${manifest.runAttempt}, but the preparation job's output names attempt ${expected.runAttempt}.`
+			`Prepared by attempt ${ manifest.runAttempt }, but the preparation job's output names attempt ${ expected.runAttempt }.`
 		);
 	}
 	if (
 		manifest.archive?.name !== ARCHIVE_NAME ||
-		!/^[0-9a-f]{64}$/.test(manifest.archive?.sha256 ?? '')
+		! /^[0-9a-f]{64}$/.test( manifest.archive?.sha256 ?? '' )
 	) {
-		problems.push('The manifest does not describe a checksummed archive.');
-	}
-	const paths = Array.isArray(manifest.paths) ? manifest.paths : [];
-	const unsafe = paths.filter((path) => !isSafeRelative(path));
-	if (unsafe.length || !paths.length) {
 		problems.push(
-			`The manifest lists no paths or unsafe ones: ${JSON.stringify(unsafe)}.`
+			'The manifest does not describe a checksummed archive.'
 		);
 	}
-	const absent = expected.required.filter((path) => !paths.includes(path));
-	if (absent.length) {
+	const paths = Array.isArray( manifest.paths ) ? manifest.paths : [];
+	const unsafe = paths.filter( ( path ) => ! isSafeRelative( path ) );
+	if ( unsafe.length || ! paths.length ) {
 		problems.push(
-			`The archive is incomplete; missing ${absent.join(', ')}.`
+			`The manifest lists no paths or unsafe ones: ${ JSON.stringify( unsafe ) }.`
+		);
+	}
+	const absent = expected.required.filter(
+		( path ) => ! paths.includes( path )
+	);
+	if ( absent.length ) {
+		problems.push(
+			`The archive is incomplete; missing ${ absent.join( ', ' ) }.`
 		);
 	}
 	return problems;
@@ -275,17 +279,17 @@ export function manifestProblems(manifest, expected) {
  * @param {string[]} paths   Manifest paths.
  * @return {string[]} Offending entries.
  */
-export function entriesOutside(entries, paths) {
-	return entries.filter((entry) => {
-		const normalized = posix.normalize(entry.replace(/^\.\//, ''));
-		const trimmed = normalized.replace(/\/$/, '');
-		if (!isSafeRelative(trimmed)) {
+export function entriesOutside( entries, paths ) {
+	return entries.filter( ( entry ) => {
+		const normalized = posix.normalize( entry.replace( /^\.\//, '' ) );
+		const trimmed = normalized.replace( /\/$/, '' );
+		if ( ! isSafeRelative( trimmed ) ) {
 			return true;
 		}
-		return !paths.some(
-			(path) => trimmed === path || trimmed.startsWith(`${path}/`)
+		return ! paths.some(
+			( path ) => trimmed === path || trimmed.startsWith( `${ path }/` )
 		);
-	});
+	} );
 }
 
 /**
@@ -299,102 +303,108 @@ export function entriesOutside(entries, paths) {
  * @param {string} [options.commit]   Checked-out commit; defaults to HEAD.
  * @return {Promise<Object>} The verified manifest.
  */
-export async function restore({ root, dir, runId, runAttempt, commit }) {
-	const location = await findManifestDirectory(resolve(root, dir));
-	if (!location) {
+export async function restore( { root, dir, runId, runAttempt, commit } ) {
+	const location = await findManifestDirectory( resolve( root, dir ) );
+	if ( ! location ) {
 		throw new IntegrationBuildError(
-			`No prepared integration build found in ${dir} (${MANIFEST_NAME} is missing). ${RECOVERY}`
+			`No prepared integration build found in ${ dir } (${ MANIFEST_NAME } is missing). ${ RECOVERY }`
 		);
 	}
 	let manifest;
 	try {
 		manifest = JSON.parse(
-			await readFile(join(location, MANIFEST_NAME), 'utf8')
+			await readFile( join( location, MANIFEST_NAME ), 'utf8' )
 		);
-	} catch (error) {
+	} catch ( error ) {
 		throw new IntegrationBuildError(
-			`The prepared build manifest is unreadable: ${error.message}. ${RECOVERY}`
+			`The prepared build manifest is unreadable: ${ error.message }. ${ RECOVERY }`
 		);
 	}
-	const { required } = await buildPaths(root);
-	const problems = manifestProblems(manifest, {
-		commit: commit ?? (await gitHead(root)),
+	const { required } = await buildPaths( root );
+	const problems = manifestProblems( manifest, {
+		commit: commit ?? ( await gitHead( root ) ),
 		runId,
 		runAttempt,
 		required,
-	});
-	if (problems.length) {
+	} );
+	if ( problems.length ) {
 		throw new IntegrationBuildError(
 			[
 				'The prepared integration build does not belong to this job:',
-				...problems.map((problem) => `  - ${problem}`),
+				...problems.map( ( problem ) => `  - ${ problem }` ),
 				RECOVERY,
-			].join('\n')
+			].join( '\n' )
 		);
 	}
 
-	const archive = join(location, ARCHIVE_NAME);
-	if (!(await exists(archive))) {
+	const archive = join( location, ARCHIVE_NAME );
+	if ( ! ( await exists( archive ) ) ) {
 		throw new IntegrationBuildError(
-			`The prepared build archive ${ARCHIVE_NAME} is missing next to its manifest. ${RECOVERY}`
+			`The prepared build archive ${ ARCHIVE_NAME } is missing next to its manifest. ${ RECOVERY }`
 		);
 	}
-	const checksum = await sha256(archive);
-	if (checksum !== manifest.archive.sha256) {
+	const checksum = await sha256( archive );
+	if ( checksum !== manifest.archive.sha256 ) {
 		throw new IntegrationBuildError(
-			`The prepared build archive is corrupt: sha256 ${checksum}, manifest says ${manifest.archive.sha256}. ${RECOVERY}`
+			`The prepared build archive is corrupt: sha256 ${ checksum }, manifest says ${ manifest.archive.sha256 }. ${ RECOVERY }`
 		);
 	}
 
 	let listing;
 	try {
-		({ stdout: listing } = await execFileAsync('tar', ['-tf', archive], {
-			maxBuffer: 256 * 1024 * 1024,
-		}));
-	} catch (error) {
+		( { stdout: listing } = await execFileAsync(
+			'tar',
+			[ '-tf', archive ],
+			{
+				maxBuffer: 256 * 1024 * 1024,
+			}
+		) );
+	} catch ( error ) {
 		throw new IntegrationBuildError(
-			`The prepared build archive cannot be read: ${error.message}. ${RECOVERY}`
+			`The prepared build archive cannot be read: ${ error.message }. ${ RECOVERY }`
 		);
 	}
 	const outside = entriesOutside(
-		listing.split('\n').filter(Boolean),
+		listing.split( '\n' ).filter( Boolean ),
 		manifest.paths
 	);
-	if (outside.length) {
+	if ( outside.length ) {
 		throw new IntegrationBuildError(
-			`The prepared build archive holds entries outside its declared paths: ${outside.slice(0, 5).join(', ')}. ${RECOVERY}`
+			`The prepared build archive holds entries outside its declared paths: ${ outside.slice( 0, 5 ).join( ', ' ) }. ${ RECOVERY }`
 		);
 	}
 
-	await execFileAsync('tar', ['-xpf', archive, '-C', root], {
+	await execFileAsync( 'tar', [ '-xpf', archive, '-C', root ], {
 		maxBuffer: 64 * 1024 * 1024,
-	});
+	} );
 
-	const missing = await findMissingOutputs(root);
-	if (missing.length) {
+	const missing = await findMissingOutputs( root );
+	if ( missing.length ) {
 		throw new IntegrationBuildError(
-			[...formatMissingOutputs(missing), RECOVERY].join('\n')
+			[ ...formatMissingOutputs( missing ), RECOVERY ].join( '\n' )
 		);
 	}
 	return manifest;
 }
 
-function parseArguments(argv) {
-	const [command, ...rest] = argv;
+function parseArguments( argv ) {
+	const [ command, ...rest ] = argv;
 	const options = {};
-	for (const argument of rest) {
-		const match = /^--([a-z-]+)=(.*)$/.exec(argument);
-		if (!match) {
-			throw new IntegrationBuildError(`Unknown argument: ${argument}`);
+	for ( const argument of rest ) {
+		const match = /^--([a-z-]+)=(.*)$/.exec( argument );
+		if ( ! match ) {
+			throw new IntegrationBuildError(
+				`Unknown argument: ${ argument }`
+			);
 		}
-		options[match[1]] = match[2];
+		options[ match[ 1 ] ] = match[ 2 ];
 	}
-	for (const name of ['dir', 'run-id', 'run-attempt']) {
-		if (!options[name]) {
-			throw new IntegrationBuildError(`Missing --${name}=<value>.`);
+	for ( const name of [ 'dir', 'run-id', 'run-attempt' ] ) {
+		if ( ! options[ name ] ) {
+			throw new IntegrationBuildError( `Missing --${ name }=<value>.` );
 		}
 	}
-	if (command !== 'pack' && command !== 'restore') {
+	if ( command !== 'pack' && command !== 'restore' ) {
 		throw new IntegrationBuildError(
 			'Usage: integration-build.mjs pack|restore --dir=<dir> --run-id=<id> --run-attempt=<attempt>'
 		);
@@ -402,57 +412,57 @@ function parseArguments(argv) {
 	return {
 		command,
 		dir: options.dir,
-		runId: options['run-id'],
-		runAttempt: options['run-attempt'],
+		runId: options[ 'run-id' ],
+		runAttempt: options[ 'run-attempt' ],
 	};
 }
 
-async function writeSummary(lines) {
-	if (process.env.GITHUB_STEP_SUMMARY) {
+async function writeSummary( lines ) {
+	if ( process.env.GITHUB_STEP_SUMMARY ) {
 		await appendFile(
 			process.env.GITHUB_STEP_SUMMARY,
-			`${lines.join('\n')}\n`
+			`${ lines.join( '\n' ) }\n`
 		);
 	}
 }
 
 async function main() {
 	const { command, dir, runId, runAttempt } = parseArguments(
-		process.argv.slice(2)
+		process.argv.slice( 2 )
 	);
 	const root = process.cwd();
 	const started = Date.now();
-	const manifest = await (command === 'pack' ? pack : restore)({
+	const manifest = await ( command === 'pack' ? pack : restore )( {
 		root,
 		dir,
 		runId,
 		runAttempt,
-	});
-	const seconds = ((Date.now() - started) / 1000).toFixed(1);
-	const megabytes = (manifest.archive.bytes / 1024 / 1024).toFixed(1);
+	} );
+	const seconds = ( ( Date.now() - started ) / 1000 ).toFixed( 1 );
+	const megabytes = ( manifest.archive.bytes / 1024 / 1024 ).toFixed( 1 );
 	const verb = command === 'pack' ? 'Packed' : 'Verified and restored';
 	console.log(
-		`${verb} ${manifest.paths.length} paths (${megabytes} MiB, sha256 ${manifest.archive.sha256}) for commit ${manifest.commit}, run ${manifest.runId} attempt ${manifest.runAttempt} in ${seconds}s.`
+		`${ verb } ${ manifest.paths.length } paths (${ megabytes } MiB, sha256 ${ manifest.archive.sha256 }) for commit ${ manifest.commit }, run ${ manifest.runId } attempt ${ manifest.runAttempt } in ${ seconds }s.`
 	);
-	await writeSummary([
-		`### Prepared integration build (${command})`,
+	await writeSummary( [
+		`### Prepared integration build (${ command })`,
 		'',
-		`- Commit \`${manifest.commit}\`, run ${manifest.runId}, preparation attempt ${manifest.runAttempt}`,
-		`- Archive: ${megabytes} MiB, sha256 \`${manifest.archive.sha256}\``,
-		`- ${verb} ${manifest.paths.length} paths in ${seconds}s`,
-	]);
+		`- Commit \`${ manifest.commit }\`, run ${ manifest.runId }, preparation attempt ${ manifest.runAttempt }`,
+		`- Archive: ${ megabytes } MiB, sha256 \`${ manifest.archive.sha256 }\``,
+		`- ${ verb } ${ manifest.paths.length } paths in ${ seconds }s`,
+	] );
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	main().catch((error) => {
-		if (error instanceof IntegrationBuildError) {
-			for (const line of error.message.split('\n')) {
+if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
+	main().catch( ( error ) => {
+		if ( error instanceof IntegrationBuildError ) {
+			for ( const line of error.message.split( '\n' ) ) {
 				console.error(
-					process.env.GITHUB_ACTIONS ? `::error::${line}` : line
+					process.env.GITHUB_ACTIONS ? `::error::${ line }` : line
 				);
 			}
-			process.exit(2);
+			process.exit( 2 );
 		}
 		throw error;
-	});
+	} );
 }

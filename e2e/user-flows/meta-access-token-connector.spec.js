@@ -33,17 +33,17 @@ const MISSING_STATUS =
  * @param {string} expected Expected token, or '' for none.
  * @return {boolean} Whether they match.
  */
-function storedTokenIs(expected) {
-	const stored = wpCli(`option get ${TOKEN_OPTION}`, {
+function storedTokenIs( expected ) {
+	const stored = wpCli( `option get ${ TOKEN_OPTION }`, {
 		allowFailure: true,
-	}).trim();
+	} ).trim();
 	return stored === expected;
 }
 
 /** The access token in the last Graph API request. */
 function lastSentToken() {
-	const out = wpCli('option get fair_e2e_meta_last_request --format=json');
-	return JSON.parse(out.slice(out.indexOf('{'))).access_token;
+	const out = wpCli( 'option get fair_e2e_meta_last_request --format=json' );
+	return JSON.parse( out.slice( out.indexOf( '{' ) ) ).access_token;
 }
 
 /**
@@ -52,8 +52,8 @@ function lastSentToken() {
  * @param {import('@playwright/test').Page} page Playwright page.
  * @return {import('@playwright/test').Locator} Connector card.
  */
-function metaConnector(page) {
-	return page.getByRole('group', { name: 'Meta Conversions API' });
+function metaConnector( page ) {
+	return page.getByRole( 'group', { name: 'Meta Conversions API' } );
 }
 
 /**
@@ -61,17 +61,17 @@ function metaConnector(page) {
  *
  * @param {import('@playwright/test').Page} page Playwright page.
  */
-async function sendPageViewTest(page) {
-	await page.getByRole('button', { name: 'Send PageView test' }).click();
+async function sendPageViewTest( page ) {
+	await page.getByRole( 'button', { name: 'Send PageView test' } ).click();
 	await expect(
 		page
-			.getByText('Meta confirmed receiving the PageView test event.')
+			.getByText( 'Meta confirmed receiving the PageView test event.' )
 			.first()
 	).toBeVisible();
 }
 
-test.describe('Meta access token in Connectors', () => {
-	test.beforeAll(() => {
+test.describe( 'Meta access token in Connectors', () => {
+	test.beforeAll( () => {
 		wpCli(
 			`option update fair_events_experimental_features '{"meta-conversions":true}' --format=json`
 		);
@@ -82,97 +82,101 @@ test.describe('Meta access token in Connectors', () => {
 			'option update fair_events_experimental_meta_test_event_code TEST12345'
 		);
 		// A token saved before the credential moved to Connectors.
-		wpCli(`option delete ${TOKEN_OPTION}`, { allowFailure: true });
-		wpCli(`option add ${TOKEN_OPTION} ${TOKEN} --autoload=no`);
-	});
+		wpCli( `option delete ${ TOKEN_OPTION }`, { allowFailure: true } );
+		wpCli( `option add ${ TOKEN_OPTION } ${ TOKEN } --autoload=no` );
+	} );
 
-	test.afterAll(() => {
-		for (const option of [
+	test.afterAll( () => {
+		for ( const option of [
 			'fair_events_experimental_features',
 			'fair_events_experimental_meta_dataset_id',
 			'fair_events_experimental_meta_test_event_code',
 			'fair_events_experimental_meta_test_log',
 			TOKEN_OPTION,
-		]) {
-			wpCli(`option delete ${option}`, { allowFailure: true });
+		] ) {
+			wpCli( `option delete ${ option }`, { allowFailure: true } );
 		}
-	});
+	} );
 
-	test('an administrator keeps, replaces and removes the token in Connectors', async ({
+	test( 'an administrator keeps, replaces and removes the token in Connectors', async ( {
 		page,
-	}) => {
-		await loginAsAdmin(page);
+	} ) => {
+		await loginAsAdmin( page );
 
 		// The saved token keeps working, and is managed elsewhere.
-		await page.goto(SETTINGS_URL);
-		await expect(page.getByText(SAVED_STATUS).first()).toBeVisible();
+		await page.goto( SETTINGS_URL );
+		await expect( page.getByText( SAVED_STATUS ).first() ).toBeVisible();
 		await expect(
-			page.getByRole('link', { name: /Manage in Connectors/ })
-		).toHaveAttribute('href', /options-connectors\.php$/);
-		await expect(page.getByLabel(/access token/i)).toHaveCount(0);
+			page.getByRole( 'link', { name: /Manage in Connectors/ } )
+		).toHaveAttribute( 'href', /options-connectors\.php$/ );
+		await expect( page.getByLabel( /access token/i ) ).toHaveCount( 0 );
 		await expect(
-			page.getByRole('button', { name: 'Clear access token' })
-		).toHaveCount(0);
-		await sendPageViewTest(page);
-		expect(lastSentToken()).toBe(TOKEN);
+			page.getByRole( 'button', { name: 'Clear access token' } )
+		).toHaveCount( 0 );
+		await sendPageViewTest( page );
+		expect( lastSentToken() ).toBe( TOKEN );
 
 		// Connectors shows it as connected without revealing it, and says
 		// what removing it means.
-		await page.goto(CONNECTORS_URL);
-		const connector = metaConnector(page);
-		await expect(connector.getByText('Connected')).toBeVisible();
+		await page.goto( CONNECTORS_URL );
+		const connector = metaConnector( page );
+		await expect( connector.getByText( 'Connected' ) ).toBeVisible();
 		await expect(
 			connector.getByText(
 				/Removing the access token stops conversion delivery until another token is saved\./
 			)
 		).toBeVisible();
-		expect(await page.content()).not.toContain(TOKEN);
+		expect( await page.content() ).not.toContain( TOKEN );
 
 		// Remove it.
-		await connector.getByRole('button', { name: 'Edit' }).click();
+		await connector.getByRole( 'button', { name: 'Edit' } ).click();
 		await connector
-			.getByRole('button', { name: 'Remove and replace' })
+			.getByRole( 'button', { name: 'Remove and replace' } )
 			.click();
-		await expect(connector.getByText('Connected')).toHaveCount(0);
-		expect(storedTokenIs('')).toBe(true);
+		await expect( connector.getByText( 'Connected' ) ).toHaveCount( 0 );
+		expect( storedTokenIs( '' ) ).toBe( true );
 
 		// A malformed token is refused and nothing is stored.
-		await connector.getByLabel('API Key').fill('not a meta token');
-		await connector.getByRole('button', { name: 'Save' }).click();
+		await connector.getByLabel( 'API Key' ).fill( 'not a meta token' );
+		await connector.getByRole( 'button', { name: 'Save' } ).click();
 		await expect(
-			connector.getByRole('button', { name: 'Save' })
+			connector.getByRole( 'button', { name: 'Save' } )
 		).toBeEnabled();
-		await expect(connector.getByText('Connected')).toHaveCount(0);
-		expect(storedTokenIs('')).toBe(true);
+		await expect( connector.getByText( 'Connected' ) ).toHaveCount( 0 );
+		expect( storedTokenIs( '' ) ).toBe( true );
 
 		// Save a replacement.
-		await connector.getByLabel('API Key').fill(REPLACEMENT);
-		await connector.getByRole('button', { name: 'Save' }).click();
-		await expect(connector.getByText('Connected')).toBeVisible();
-		expect(storedTokenIs(REPLACEMENT)).toBe(true);
-		expect(await page.content()).not.toContain(REPLACEMENT);
+		await connector.getByLabel( 'API Key' ).fill( REPLACEMENT );
+		await connector.getByRole( 'button', { name: 'Save' } ).click();
+		await expect( connector.getByText( 'Connected' ) ).toBeVisible();
+		expect( storedTokenIs( REPLACEMENT ) ).toBe( true );
+		expect( await page.content() ).not.toContain( REPLACEMENT );
 
 		// Test events now go out with the replacement.
-		await page.goto(SETTINGS_URL);
-		await expect(page.getByText(SAVED_STATUS).first()).toBeVisible();
-		await sendPageViewTest(page);
-		expect(lastSentToken()).toBe(REPLACEMENT);
-		expect(await page.content()).not.toContain(REPLACEMENT);
+		await page.goto( SETTINGS_URL );
+		await expect( page.getByText( SAVED_STATUS ).first() ).toBeVisible();
+		await sendPageViewTest( page );
+		expect( lastSentToken() ).toBe( REPLACEMENT );
+		expect( await page.content() ).not.toContain( REPLACEMENT );
 
 		// Remove it again: the Meta page says delivery has stopped and
 		// testing is unavailable, while the other settings stay.
-		await page.goto(CONNECTORS_URL);
-		await metaConnector(page).getByRole('button', { name: 'Edit' }).click();
-		await metaConnector(page)
-			.getByRole('button', { name: 'Remove and replace' })
+		await page.goto( CONNECTORS_URL );
+		await metaConnector( page )
+			.getByRole( 'button', { name: 'Edit' } )
 			.click();
-		await expect(metaConnector(page).getByText('Connected')).toHaveCount(0);
-		expect(storedTokenIs('')).toBe(true);
-
-		await page.goto(SETTINGS_URL);
-		await expect(page.getByText(MISSING_STATUS).first()).toBeVisible();
+		await metaConnector( page )
+			.getByRole( 'button', { name: 'Remove and replace' } )
+			.click();
 		await expect(
-			page.getByRole('button', { name: 'Send PageView test' })
+			metaConnector( page ).getByText( 'Connected' )
+		).toHaveCount( 0 );
+		expect( storedTokenIs( '' ) ).toBe( true );
+
+		await page.goto( SETTINGS_URL );
+		await expect( page.getByText( MISSING_STATUS ).first() ).toBeVisible();
+		await expect(
+			page.getByRole( 'button', { name: 'Send PageView test' } )
 		).toBeDisabled();
 		await expect(
 			page
@@ -181,11 +185,11 @@ test.describe('Meta access token in Connectors', () => {
 				)
 				.first()
 		).toBeVisible();
-		await expect(page.getByLabel('Dataset / Pixel ID')).toHaveValue(
+		await expect( page.getByLabel( 'Dataset / Pixel ID' ) ).toHaveValue(
 			'1234567890123456'
 		);
-		await expect(page.getByLabel('Test Events code')).toHaveValue(
+		await expect( page.getByLabel( 'Test Events code' ) ).toHaveValue(
 			'TEST12345'
 		);
-	});
-});
+	} );
+} );

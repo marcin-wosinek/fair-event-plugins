@@ -20,8 +20,8 @@ export const UNREGISTERED_PAGE_MESSAGE = 'The requested page does not exist.';
  * @param {import('@playwright/test').Page} page Logged-in page.
  * @param {string}                          url  The admin.php URL.
  */
-export async function expectUnregisteredAdminPage(page, url) {
-	const response = await page.goto(url);
-	expect(response.status()).toBe(UNREGISTERED_PAGE_STATUS);
-	await expect(page.getByText(UNREGISTERED_PAGE_MESSAGE)).toBeVisible();
+export async function expectUnregisteredAdminPage( page, url ) {
+	const response = await page.goto( url );
+	expect( response.status() ).toBe( UNREGISTERED_PAGE_STATUS );
+	await expect( page.getByText( UNREGISTERED_PAGE_MESSAGE ) ).toBeVisible();
 }

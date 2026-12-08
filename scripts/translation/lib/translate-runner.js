@@ -35,71 +35,75 @@ export async function translateEntries(
 	 *
 	 * @returns {Promise<Array<Object>>} One { ok, translation|reason } per entry
 	 */
-	const attempt = async (batch) => {
+	const attempt = async ( batch ) => {
 		try {
-			const { results, usage } = await translate(batch);
+			const { results, usage } = await translate( batch );
 			cost += usage?.cost || 0;
 			return results;
-		} catch (error) {
+		} catch ( error ) {
 			cost += error.usage?.cost || 0;
-			return batch.map(() => ({ ok: false, reason: error.message }));
+			return batch.map( () => ( { ok: false, reason: error.message } ) );
 		}
 	};
 
-	const totalBatches = Math.ceil(entries.length / batchSize);
-	for (let i = 0; i < entries.length; i += batchSize) {
-		const batch = entries.slice(i, i + batchSize);
+	const totalBatches = Math.ceil( entries.length / batchSize );
+	for ( let i = 0; i < entries.length; i += batchSize ) {
+		const batch = entries.slice( i, i + batchSize );
 		log(
-			`🔄 Processing ${kind} batch ${
-				Math.floor(i / batchSize) + 1
-			}/${totalBatches} (${batch.length} strings)...`
+			`🔄 Processing ${ kind } batch ${
+				Math.floor( i / batchSize ) + 1
+			}/${ totalBatches } (${ batch.length } strings)...`
 		);
 
-		const results = await attempt(batch);
+		const results = await attempt( batch );
 		const pending = [];
-		batch.forEach((entry, idx) => {
-			if (results[idx]?.ok) {
-				translated.push({
+		batch.forEach( ( entry, idx ) => {
+			if ( results[ idx ]?.ok ) {
+				translated.push( {
 					entry,
-					translation: results[idx].translation,
-				});
+					translation: results[ idx ].translation,
+				} );
 			} else {
-				pending.push({
+				pending.push( {
 					entry,
-					reason: results[idx]?.reason || 'no result returned',
-				});
+					reason: results[ idx ]?.reason || 'no result returned',
+				} );
 			}
-		});
+		} );
 
 		log(
-			`   ${pending.length ? '⚠️ ' : '✅'} ${
+			`   ${ pending.length ? '⚠️ ' : '✅' } ${
 				batch.length - pending.length
-			}/${batch.length} translated`
+			}/${ batch.length } translated`
 		);
 
-		for (const failed of pending) {
+		for ( const failed of pending ) {
 			let reason = failed.reason;
 			let done = false;
-			for (let retry = 1; retry <= RETRIES_PER_ENTRY && !done; retry++) {
+			for (
+				let retry = 1;
+				retry <= RETRIES_PER_ENTRY && ! done;
+				retry++
+			) {
 				log(
-					`   ↻ Retry ${retry}/${RETRIES_PER_ENTRY} (${reason}): ${failed.entry.msgid}`
+					`   ↻ Retry ${ retry }/${ RETRIES_PER_ENTRY } (${ reason }): ${ failed.entry.msgid }`
 				);
-				const [result] = await attempt([failed.entry]);
-				if (result?.ok) {
-					translated.push({
+				const [ result ] = await attempt( [ failed.entry ] );
+				if ( result?.ok ) {
+					translated.push( {
 						entry: failed.entry,
 						translation: result.translation,
-					});
+					} );
 					done = true;
 				} else {
 					reason = result?.reason || 'no result returned';
 				}
 			}
-			if (!done) {
+			if ( ! done ) {
 				log(
-					`   ❌ Left untranslated (${reason}): ${failed.entry.msgid}`
+					`   ❌ Left untranslated (${ reason }): ${ failed.entry.msgid }`
 				);
-				failures.push({ entry: failed.entry, reason });
+				failures.push( { entry: failed.entry, reason } );
 			}
 		}
 	}
@@ -113,14 +117,16 @@ export async function translateEntries(
  *
  * @param {Array<Object>} translated - [{entry, translation}]
  */
-export function applyTranslations(translated) {
-	for (const { entry, translation } of translated) {
-		if (Array.isArray(translation)) {
-			const existing = Array.isArray(entry.msgstr) ? entry.msgstr : [];
-			entry.msgstr = translation.map((form, i) =>
-				existing[i] && existing[i].trim() !== '' ? existing[i] : form
+export function applyTranslations( translated ) {
+	for ( const { entry, translation } of translated ) {
+		if ( Array.isArray( translation ) ) {
+			const existing = Array.isArray( entry.msgstr ) ? entry.msgstr : [];
+			entry.msgstr = translation.map( ( form, i ) =>
+				existing[ i ] && existing[ i ].trim() !== ''
+					? existing[ i ]
+					: form
 			);
-		} else if (!entry.msgstr || entry.msgstr.trim() === '') {
+		} else if ( ! entry.msgstr || entry.msgstr.trim() === '' ) {
 			entry.msgstr = translation;
 		}
 	}
@@ -132,22 +138,22 @@ export function applyTranslations(translated) {
  * @param {Array<Object>} failures - [{plugin, locale, entry, reason}]
  * @returns {string[]} Lines to print; empty when nothing failed
  */
-export function formatFailures(failures) {
-	if (failures.length === 0) return [];
+export function formatFailures( failures ) {
+	if ( failures.length === 0 ) return [];
 
 	const lines = [
-		`⚠️  ${failures.length} string(s) left untranslated — translate them by hand:`,
+		`⚠️  ${ failures.length } string(s) left untranslated — translate them by hand:`,
 	];
-	for (const { plugin, locale, entry, reason } of failures) {
-		lines.push(`   • ${plugin} ${locale}`);
-		if (entry.msgctxt) {
-			lines.push(`     context: ${entry.msgctxt}`);
+	for ( const { plugin, locale, entry, reason } of failures ) {
+		lines.push( `   • ${ plugin } ${ locale }` );
+		if ( entry.msgctxt ) {
+			lines.push( `     context: ${ entry.msgctxt }` );
 		}
-		lines.push(`     msgid: ${entry.msgid}`);
-		if (entry.msgidPlural) {
-			lines.push(`     msgid_plural: ${entry.msgidPlural}`);
+		lines.push( `     msgid: ${ entry.msgid }` );
+		if ( entry.msgidPlural ) {
+			lines.push( `     msgid_plural: ${ entry.msgidPlural }` );
 		}
-		lines.push(`     reason: ${reason}`);
+		lines.push( `     reason: ${ reason }` );
 	}
 	return lines;
 }

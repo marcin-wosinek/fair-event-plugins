@@ -19,138 +19,150 @@ import {
 import { apiFetch, openAdminApi } from './support/wp-admin.js';
 import { loginAsAdmin } from './support/wp-cli.js';
 
-test.describe('Fair Audience — edit weekly preferences in the participant popup', () => {
-	test.setTimeout(120_000);
+test.describe( 'Fair Audience — edit weekly preferences in the participant popup', () => {
+	test.setTimeout( 120_000 );
 
-	const suffix = `${Date.now()}`;
-	const email = `weekly-popup+${suffix}@example.test`;
+	const suffix = `${ Date.now() }`;
+	const email = `weekly-popup+${ suffix }@example.test`;
 	let feeds;
 	let participantId;
 	const feedFixtures = weeklyFeeds();
 	const fixtures = eventFixtures();
-	fixtures.participantEmail(email);
+	fixtures.participantEmail( email );
 
-	test.beforeAll(async ({ browser }) => {
-		({ feeds } = await feedFixtures.seed(suffix));
+	test.beforeAll( async ( { browser } ) => {
+		( { feeds } = await feedFixtures.seed( suffix ) );
 		const page = await browser.newPage();
 		try {
-			await openAdminApi(page, '/wp-admin/admin.php?page=fair-audience');
+			await openAdminApi(
+				page,
+				'/wp-admin/admin.php?page=fair-audience'
+			);
 			participantId = (
-				await apiFetch(page, {
+				await apiFetch( page, {
 					path: '/fair-audience/v1/participants',
 					method: 'POST',
 					data: {
 						name: 'Weekly',
-						surname: `Popup${email.length}`,
+						surname: `Popup${ email.length }`,
 						email,
 						email_profile: 'marketing',
 					},
-				})
+				} )
 			).id;
 		} finally {
 			await page.close();
 		}
-		await fixture('choose', email, 'selected', `${feeds.a},${feeds.c}`);
-	});
+		await fixture(
+			'choose',
+			email,
+			'selected',
+			`${ feeds.a },${ feeds.c }`
+		);
+	} );
 
-	test.afterAll(() =>
-		runTeardown([
-			['remove feeds', () => feedFixtures.cleanup([email])],
-			['remove participant', () => fixtures.remove()],
-		])
+	test.afterAll( () =>
+		runTeardown( [
+			[ 'remove feeds', () => feedFixtures.cleanup( [ email ] ) ],
+			[ 'remove participant', () => fixtures.remove() ],
+		] )
 	);
 
-	test('edits, cancels, saves and shows the saved weekly preferences', async ({
+	test( 'edits, cancels, saves and shows the saved weekly preferences', async ( {
 		page,
-	}) => {
-		await loginAsAdmin(page);
-		const detailUrl = `/wp-admin/admin.php?page=fair-audience-participant-detail&participant_id=${participantId}`;
-		await page.goto(detailUrl);
+	} ) => {
+		await loginAsAdmin( page );
+		const detailUrl = `/wp-admin/admin.php?page=fair-audience-participant-detail&participant_id=${ participantId }`;
+		await page.goto( detailUrl );
 
-		const feedsRow = page.locator('tr', {
-			has: page.locator('th', { hasText: 'Event feeds' }),
-		});
-		const weeklyRow = page.locator('tr', {
-			has: page.locator('th', { hasText: 'Weekly summary' }),
-		});
-		const nameA = `Feed A ${suffix}`;
-		const nameB = `Feed B ${suffix}`;
-		const nameC = `Feed C ${suffix}`;
-		await expect(feedsRow).toContainText(nameA);
+		const feedsRow = page.locator( 'tr', {
+			has: page.locator( 'th', { hasText: 'Event feeds' } ),
+		} );
+		const weeklyRow = page.locator( 'tr', {
+			has: page.locator( 'th', { hasText: 'Weekly summary' } ),
+		} );
+		const nameA = `Feed A ${ suffix }`;
+		const nameB = `Feed B ${ suffix }`;
+		const nameC = `Feed C ${ suffix }`;
+		await expect( feedsRow ).toContainText( nameA );
 
 		const open = async () => {
 			await page
-				.getByRole('button', { name: 'Edit participant' })
+				.getByRole( 'button', { name: 'Edit participant' } )
 				.click();
-			const dialog = page.getByRole('dialog');
-			await expect(dialog.getByLabel(nameA)).toBeVisible();
+			const dialog = page.getByRole( 'dialog' );
+			await expect( dialog.getByLabel( nameA ) ).toBeVisible();
 			return dialog;
 		};
 
 		// The popup shows what is saved, including the unavailable feed.
 		let dialog = await open();
 		await expect(
-			dialog.getByLabel('Send the weekly events summary')
+			dialog.getByLabel( 'Send the weekly events summary' )
 		).toBeChecked();
-		await expect(dialog.getByLabel('Selected event feeds')).toBeChecked();
-		await expect(dialog.getByLabel(nameA)).toBeChecked();
-		await expect(dialog.getByLabel(nameB)).not.toBeChecked();
 		await expect(
-			dialog.getByText(`${nameC} (not available right now)`)
+			dialog.getByLabel( 'Selected event feeds' )
+		).toBeChecked();
+		await expect( dialog.getByLabel( nameA ) ).toBeChecked();
+		await expect( dialog.getByLabel( nameB ) ).not.toBeChecked();
+		await expect(
+			dialog.getByText( `${ nameC } (not available right now)` )
 		).toBeVisible();
-		await expect(dialog.getByLabel('All event feeds')).toHaveCount(0);
+		await expect( dialog.getByLabel( 'All event feeds' ) ).toHaveCount( 0 );
 
 		// Cancel changes nothing.
-		await dialog.getByLabel('No event feeds').check();
-		await dialog.getByRole('button', { name: 'Cancel' }).click();
-		await expect(dialog).toBeHidden();
-		expect((await fixture('state', email)).participant).toMatchObject({
-			weekly_feed_mode: 'selected',
-			feed_ids: [feeds.a, feeds.c].sort((x, y) => x - y),
-		});
+		await dialog.getByLabel( 'No event feeds' ).check();
+		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+		await expect( dialog ).toBeHidden();
+		expect( ( await fixture( 'state', email ) ).participant ).toMatchObject(
+			{
+				weekly_feed_mode: 'selected',
+				feed_ids: [ feeds.a, feeds.c ].sort( ( x, y ) => x - y ),
+			}
+		);
 
 		// Keyboard: choose feed B with the keyboard, then opt out and save.
 		dialog = await open();
-		await dialog.getByLabel(nameB).focus();
-		await page.keyboard.press('Space');
-		await expect(dialog.getByLabel(nameB)).toBeChecked();
-		await dialog.getByLabel('Send the weekly events summary').uncheck();
-		await dialog.getByRole('button', { name: 'Update' }).click();
-		await expect(dialog).toBeHidden();
+		await dialog.getByLabel( nameB ).focus();
+		await page.keyboard.press( 'Space' );
+		await expect( dialog.getByLabel( nameB ) ).toBeChecked();
+		await dialog.getByLabel( 'Send the weekly events summary' ).uncheck();
+		await dialog.getByRole( 'button', { name: 'Update' } ).click();
+		await expect( dialog ).toBeHidden();
 
 		// The page summary refreshes.
-		await expect(weeklyRow).toContainText('Opted out');
-		await expect(feedsRow).toContainText(nameB);
-		await expect(feedsRow).toContainText(nameA);
-		await expect(feedsRow).toContainText(
-			`${nameC} (not available right now)`
+		await expect( weeklyRow ).toContainText( 'Opted out' );
+		await expect( feedsRow ).toContainText( nameB );
+		await expect( feedsRow ).toContainText( nameA );
+		await expect( feedsRow ).toContainText(
+			`${ nameC } (not available right now)`
 		);
 
 		// Reopening shows the saved values.
 		dialog = await open();
 		await expect(
-			dialog.getByLabel('Send the weekly events summary')
+			dialog.getByLabel( 'Send the weekly events summary' )
 		).not.toBeChecked();
-		await expect(dialog.getByLabel(nameB)).toBeChecked();
-		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		await expect( dialog.getByLabel( nameB ) ).toBeChecked();
+		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
 
 		// So does a reload.
 		await page.reload();
-		await expect(weeklyRow).toContainText('Opted out');
-		await expect(feedsRow).toContainText(nameB);
+		await expect( weeklyRow ).toContainText( 'Opted out' );
+		await expect( feedsRow ).toContainText( nameB );
 		dialog = await open();
-		await expect(dialog.getByLabel(nameB)).toBeChecked();
+		await expect( dialog.getByLabel( nameB ) ).toBeChecked();
 		await expect(
-			dialog.getByLabel('Send the weekly events summary')
+			dialog.getByLabel( 'Send the weekly events summary' )
 		).not.toBeChecked();
 
-		const state = (await fixture('state', email)).participant;
-		expect(state).toMatchObject({
+		const state = ( await fixture( 'state', email ) ).participant;
+		expect( state ).toMatchObject( {
 			status: 'confirmed',
 			email_profile: 'marketing',
 			weekly_summary_opt_out: true,
 			weekly_feed_mode: 'selected',
-			feed_ids: [feeds.a, feeds.b, feeds.c].sort((x, y) => x - y),
-		});
-	});
-});
+			feed_ids: [ feeds.a, feeds.b, feeds.c ].sort( ( x, y ) => x - y ),
+		} );
+	} );
+} );

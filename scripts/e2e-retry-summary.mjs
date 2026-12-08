@@ -24,23 +24,25 @@ import { fileURLToPath } from 'node:url';
  * @param {string[]} folders Artifact folder names.
  * @return {Map<string, string>} Folder by `N/T` shard key.
  */
-export function latestShardFolders(folders) {
+export function latestShardFolders( folders ) {
 	const latest = new Map();
-	for (const folder of folders) {
+	for ( const folder of folders ) {
 		const match =
 			/^playwright-report-shard-(\d+)-of-(\d+)-attempt-(\d+)$/.exec(
 				folder
 			);
-		if (!match) {
+		if ( ! match ) {
 			continue;
 		}
-		const key = `${match[1]}/${match[2]}`;
-		const attempt = Number(match[3]);
-		if (attempt > (latest.get(key)?.attempt ?? 0)) {
-			latest.set(key, { folder, attempt });
+		const key = `${ match[ 1 ] }/${ match[ 2 ] }`;
+		const attempt = Number( match[ 3 ] );
+		if ( attempt > ( latest.get( key )?.attempt ?? 0 ) ) {
+			latest.set( key, { folder, attempt } );
 		}
 	}
-	return new Map([...latest].map(([key, { folder }]) => [key, folder]));
+	return new Map(
+		[ ...latest ].map( ( [ key, { folder } ] ) => [ key, folder ] )
+	);
 }
 
 /**
@@ -49,14 +51,15 @@ export function latestShardFolders(folders) {
  * @param {Object} result One Playwright test result.
  * @return {string} A short message, or an empty string.
  */
-function firstError(result) {
-	const message = result.error?.message ?? result.errors?.[0]?.message ?? '';
+function firstError( result ) {
+	const message =
+		result.error?.message ?? result.errors?.[ 0 ]?.message ?? '';
 	// eslint-disable-next-line no-control-regex
-	const plain = message.replace(/\u001b\[[0-9;]*m/g, '');
+	const plain = message.replace( /\u001b\[[0-9;]*m/g, '' );
 	return (
 		plain
-			.split('\n')
-			.find((line) => line.trim())
+			.split( '\n' )
+			.find( ( line ) => line.trim() )
 			?.trim() ?? ''
 	);
 }
@@ -67,35 +70,35 @@ function firstError(result) {
  * @param {Object} report Parsed `--reporter=json` output.
  * @return {{title: string, retries: number, error: string}[]} Recovered tests.
  */
-export function collectRecovered(report) {
+export function collectRecovered( report ) {
 	const recovered = [];
-	const walk = (suite, titles) => {
-		const path = suite.title ? [...titles, suite.title] : titles;
-		for (const spec of suite.specs ?? []) {
-			for (const test of spec.tests ?? []) {
-				if (test.status !== 'flaky') {
+	const walk = ( suite, titles ) => {
+		const path = suite.title ? [ ...titles, suite.title ] : titles;
+		for ( const spec of suite.specs ?? [] ) {
+			for ( const test of spec.tests ?? [] ) {
+				if ( test.status !== 'flaky' ) {
 					continue;
 				}
 				const results = test.results ?? [];
 				const failed = results.find(
-					(result) =>
+					( result ) =>
 						result.status !== 'passed' &&
 						result.status !== 'skipped'
 				);
-				recovered.push({
-					title: [...path, spec.title].join(' › '),
-					retries: results.filter((result) => result.retry > 0)
+				recovered.push( {
+					title: [ ...path, spec.title ].join( ' › ' ),
+					retries: results.filter( ( result ) => result.retry > 0 )
 						.length,
-					error: failed ? firstError(failed) : '',
-				});
+					error: failed ? firstError( failed ) : '',
+				} );
 			}
 		}
-		for (const child of suite.suites ?? []) {
-			walk(child, path);
+		for ( const child of suite.suites ?? [] ) {
+			walk( child, path );
 		}
 	};
-	for (const suite of report.suites ?? []) {
-		walk(suite, []);
+	for ( const suite of report.suites ?? [] ) {
+		walk( suite, [] );
 	}
 	return recovered;
 }
@@ -107,72 +110,72 @@ export function collectRecovered(report) {
  * @param {string[]} missing Shards without a readable report.
  * @return {string} Markdown.
  */
-export function renderSummary(byShard, missing = []) {
-	const lines = ['### E2E retry recoveries', ''];
-	const all = [...byShard].flatMap(([shard, tests]) =>
-		tests.map((test) => ({ shard, ...test }))
+export function renderSummary( byShard, missing = [] ) {
+	const lines = [ '### E2E retry recoveries', '' ];
+	const all = [ ...byShard ].flatMap( ( [ shard, tests ] ) =>
+		tests.map( ( test ) => ( { shard, ...test } ) )
 	);
-	if (all.length) {
+	if ( all.length ) {
 		lines.push(
-			`${all.length} test(s) failed a first attempt and passed on retry. The run is green, but each of these is hiding a first-attempt failure (#2667).`,
+			`${ all.length } test(s) failed a first attempt and passed on retry. The run is green, but each of these is hiding a first-attempt failure (#2667).`,
 			'',
 			'| Shard | Test | Retries | First failure |',
 			'| --- | --- | --- | --- |'
 		);
-		for (const test of all) {
-			const cell = (text) => text.replace(/\|/g, '\\|');
+		for ( const test of all ) {
+			const cell = ( text ) => text.replace( /\|/g, '\\|' );
 			lines.push(
-				`| ${test.shard} | ${cell(test.title)} | ${test.retries} | ${cell(test.error) || 'n/a'} |`
+				`| ${ test.shard } | ${ cell( test.title ) } | ${ test.retries } | ${ cell( test.error ) || 'n/a' } |`
 			);
 		}
 	} else {
-		lines.push('No test needed a retry.');
+		lines.push( 'No test needed a retry.' );
 	}
-	if (missing.length) {
+	if ( missing.length ) {
 		lines.push(
 			'',
-			`No readable report for shard(s): ${missing.join(', ')}.`
+			`No readable report for shard(s): ${ missing.join( ', ' ) }.`
 		);
 	}
-	return `${lines.join('\n')}\n`;
+	return `${ lines.join( '\n' ) }\n`;
 }
 
 async function main() {
-	const argument = process.argv.find((value) =>
-		value.startsWith('--results=')
+	const argument = process.argv.find( ( value ) =>
+		value.startsWith( '--results=' )
 	);
-	if (!argument) {
-		throw new Error('Pass the artifact folder as --results=<folder>.');
+	if ( ! argument ) {
+		throw new Error( 'Pass the artifact folder as --results=<folder>.' );
 	}
-	const results = argument.slice('--results='.length);
+	const results = argument.slice( '--results='.length );
 	const byShard = new Map();
 	const missing = [];
-	const folders = latestShardFolders(await readdir(results));
-	for (const [shard, folder] of [...folders].sort(([a], [b]) =>
-		a.localeCompare(b, undefined, { numeric: true })
-	)) {
+	const folders = latestShardFolders( await readdir( results ) );
+	for ( const [ shard, folder ] of [ ...folders ].sort( ( [ a ], [ b ] ) =>
+		a.localeCompare( b, undefined, { numeric: true } )
+	) ) {
 		try {
 			const report = JSON.parse(
 				await readFile(
-					join(results, folder, 'e2e-results', 'results.json'),
+					join( results, folder, 'e2e-results', 'results.json' ),
 					'utf8'
 				)
 			);
-			byShard.set(shard, collectRecovered(report));
+			byShard.set( shard, collectRecovered( report ) );
 		} catch {
-			missing.push(shard);
+			missing.push( shard );
 		}
 	}
-	const summary = renderSummary(byShard, missing);
-	console.log(summary);
-	if (process.env.GITHUB_STEP_SUMMARY) {
-		await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
+	const summary = renderSummary( byShard, missing );
+	console.log( summary );
+	if ( process.env.GITHUB_STEP_SUMMARY ) {
+		await appendFile( process.env.GITHUB_STEP_SUMMARY, summary );
 	}
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	main().catch((error) => {
+if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
+	main().catch( ( error ) => {
 		// A summary problem must never fail the run it describes.
-		console.error(`E2E retry summary unavailable: ${error.message}`);
-	});
+		console.error( `E2E retry summary unavailable: ${ error.message }` );
+	} );
 }

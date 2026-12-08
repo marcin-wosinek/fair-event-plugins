@@ -20,19 +20,19 @@ import { loginAsAdmin, runScript } from './support/wp-cli.js';
  * @param {string}                          handle Script handle (without `-js`).
  * @return {Promise<{defer: boolean, async: boolean, inFooter: boolean, order: number}|null>} Tag state.
  */
-async function scriptTag(page, handle) {
-	return page.evaluate((id) => {
-		const script = document.getElementById(id);
-		if (!script) {
+async function scriptTag( page, handle ) {
+	return page.evaluate( ( id ) => {
+		const script = document.getElementById( id );
+		if ( ! script ) {
 			return null;
 		}
 		return {
-			defer: script.hasAttribute('defer'),
-			async: script.hasAttribute('async'),
-			inFooter: !script.closest('head'),
-			order: [...document.scripts].indexOf(script),
+			defer: script.hasAttribute( 'defer' ),
+			async: script.hasAttribute( 'async' ),
+			inFooter: ! script.closest( 'head' ),
+			order: [ ...document.scripts ].indexOf( script ),
 		};
-	}, `${handle}-js`);
+	}, `${ handle }-js` );
 }
 
 /**
@@ -41,118 +41,122 @@ async function scriptTag(page, handle) {
  * @param {import('@playwright/test').Page} page Playwright page.
  * @return {string[]} Live list of error messages.
  */
-function collectErrors(page) {
+function collectErrors( page ) {
 	const errors = [];
-	page.on('console', (message) => {
-		if (message.type() === 'error') {
-			errors.push(message.text());
+	page.on( 'console', ( message ) => {
+		if ( message.type() === 'error' ) {
+			errors.push( message.text() );
 		}
-	});
-	page.on('pageerror', (error) => errors.push(error.message));
+	} );
+	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 	return errors;
 }
 
-test.describe('calendar button frontend script', () => {
-	test('is deferred in the footer and opens the provider dropdown', async ({
+test.describe( 'calendar button frontend script', () => {
+	test( 'is deferred in the footer and opens the provider dropdown', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const errors = collectErrors(page);
-		const event = seedEvent('address');
+	} ) => {
+		const errors = collectErrors( page );
+		const event = seedEvent( 'address' );
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
 		expect(
-			await scriptTag(page, 'fair-events-calendar-button-frontend')
-		).toMatchObject({ defer: true, async: false, inFooter: true });
+			await scriptTag( page, 'fair-events-calendar-button-frontend' )
+		).toMatchObject( { defer: true, async: false, inFooter: true } );
 
-		await page.locator('a[data-calendar-button="true"]').click();
-		await expect(page.locator('.calendar-dropdown')).toBeVisible();
+		await page.locator( 'a[data-calendar-button="true"]' ).click();
+		await expect( page.locator( '.calendar-dropdown' ) ).toBeVisible();
 		await expect(
-			page.locator('.calendar-dropdown-option').first()
+			page.locator( '.calendar-dropdown-option' ).first()
 		).toBeVisible();
-		expect(errors).toEqual([]);
-	});
-});
+		expect( errors ).toEqual( [] );
+	} );
+} );
 
-test.describe('payment callback script', () => {
+test.describe( 'payment callback script', () => {
 	let transaction;
 
-	test.afterAll(() => {
-		if (transaction) {
+	test.afterAll( () => {
+		if ( transaction ) {
 			runScript(
 				'cleanup-callback-transaction.php',
 				'E2E_CALLBACK_TX_CLEANUP',
-				String(transaction.transactionId)
+				String( transaction.transactionId )
 			);
 		}
-	});
+	} );
 
 	// Status wording and credentials are covered by
 	// user-flows/payment-return-notification.spec.js.
-	test('is deferred in the footer and reports the payment', async ({
+	test( 'is deferred in the footer and reports the payment', async ( {
 		page,
-	}) => {
-		const errors = collectErrors(page);
+	} ) => {
+		const errors = collectErrors( page );
 		transaction = runScript(
 			'seed-callback-transaction.php',
 			'E2E_CALLBACK_TX',
 			'paid'
 		);
 		await page.addInitScript(
-			([key, token]) => window.sessionStorage.setItem(key, token),
+			( [ key, token ] ) => window.sessionStorage.setItem( key, token ),
 			[
-				`fairPaymentsConnector.accessToken.${transaction.transactionId}`,
+				`fairPaymentsConnector.accessToken.${ transaction.transactionId }`,
 				transaction.token,
 			]
 		);
 
 		await page.goto(
-			`/?fair_payment_callback=true&transaction_id=${transaction.transactionId}`
+			`/?fair_payment_callback=true&transaction_id=${ transaction.transactionId }`
 		);
 
 		expect(
-			await scriptTag(page, 'fair-payments-connector-callback')
-		).toMatchObject({ defer: true, async: false, inFooter: true });
+			await scriptTag( page, 'fair-payments-connector-callback' )
+		).toMatchObject( { defer: true, async: false, inFooter: true } );
 
 		const notification = page.locator(
 			'.fair-payments-connector-notification[data-phase="confirmed"]'
 		);
-		await expect(notification).toBeVisible();
-		expect(errors).toEqual([]);
-	});
-});
+		await expect( notification ).toBeVisible();
+		expect( errors ).toEqual( [] );
+	} );
+} );
 
-test.describe('admin scripts', () => {
-	test('a standalone admin page is deferred and mounts', async ({ page }) => {
-		const errors = collectErrors(page);
-		await loginAsAdmin(page);
+test.describe( 'admin scripts', () => {
+	test( 'a standalone admin page is deferred and mounts', async ( {
+		page,
+	} ) => {
+		const errors = collectErrors( page );
+		await loginAsAdmin( page );
 
-		await page.goto('/wp-admin/admin.php?page=fair-events-all-events');
+		await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
 
-		expect(await scriptTag(page, 'fair-events-all-events')).toMatchObject({
+		expect(
+			await scriptTag( page, 'fair-events-all-events' )
+		).toMatchObject( {
 			defer: true,
 			inFooter: true,
-		});
+		} );
 		await expect(
-			page.locator('#fair-events-all-events-root > *').first()
+			page.locator( '#fair-events-all-events-root > *' ).first()
 		).toBeVisible();
-		expect(errors).toEqual([]);
-	});
+		expect( errors ).toEqual( [] );
+	} );
 
-	test('Manage Event stays blocking ahead of the Audience tab bundle', async ({
+	test( 'Manage Event stays blocking ahead of the Audience tab bundle', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const errors = collectErrors(page);
-		const event = seedEvent('address');
-		await loginAsAdmin(page);
+	} ) => {
+		const errors = collectErrors( page );
+		const event = seedEvent( 'address' );
+		await loginAsAdmin( page );
 
 		await page.goto(
-			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${event.eventDateId}`
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ event.eventDateId }`
 		);
 
-		const host = await scriptTag(page, 'fair-events-manage-event');
+		const host = await scriptTag( page, 'fair-events-manage-event' );
 		const audienceTab = await scriptTag(
 			page,
 			'fair-audience-manage-event-audience-tab'
@@ -161,13 +165,13 @@ test.describe('admin scripts', () => {
 		// The Audience bundle registers its tab filter from a blocking
 		// script, so WordPress must keep the host it depends on blocking
 		// too — otherwise the host would mount before the filter exists.
-		expect(host).toMatchObject({ defer: false, async: false });
-		expect(audienceTab).toMatchObject({ defer: false, async: false });
-		expect(audienceTab.order).toBeGreaterThan(host.order);
+		expect( host ).toMatchObject( { defer: false, async: false } );
+		expect( audienceTab ).toMatchObject( { defer: false, async: false } );
+		expect( audienceTab.order ).toBeGreaterThan( host.order );
 
 		await expect(
-			page.getByRole('tab', { name: 'Audience', exact: true })
+			page.getByRole( 'tab', { name: 'Audience', exact: true } )
 		).toBeVisible();
-		expect(errors).toEqual([]);
-	});
-});
+		expect( errors ).toEqual( [] );
+	} );
+} );

@@ -24,3 +24,9 @@ composer.lock
 
 # OS files
 .DS_Store
+
+# Other generated or foreign copies (keep in sync with scripts/format.mjs)
+**/dist/
+**/legacy-shared/
+**/*.min.js
+**/*.min.css

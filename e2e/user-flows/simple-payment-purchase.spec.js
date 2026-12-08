@@ -24,45 +24,45 @@ import { runScript } from '../support/wp-cli.js';
 
 let seed;
 
-test.beforeAll(() => {
-	seed = runScript('seed-payment-page.php', 'E2E_PAYMENT_PAGE', '12.50');
-});
+test.beforeAll( () => {
+	seed = runScript( 'seed-payment-page.php', 'E2E_PAYMENT_PAGE', '12.50' );
+} );
 
-test.afterAll(() => {
-	if (seed) {
+test.afterAll( () => {
+	if ( seed ) {
 		runScript(
 			'cleanup-payment-page.php',
 			'E2E_PAYMENT_CLEANUP',
-			String(seed.pageId)
+			String( seed.pageId )
 		);
 	}
-});
+} );
 
-test.describe('simple-payment block purchase', () => {
-	test('pay → callback → webhook → confirmed message and paid transaction', async ({
+test.describe( 'simple-payment block purchase', () => {
+	test( 'pay → callback → webhook → confirmed message and paid transaction', async ( {
 		page,
-	}) => {
+	} ) => {
 		// Everything the browser sends: request URLs, their Referer headers,
 		// and top-level navigations.
 		const sent = [];
-		page.on('request', (req) => {
-			sent.push(req.url());
+		page.on( 'request', ( req ) => {
+			sent.push( req.url() );
 			const referer = req.headers().referer;
-			if (referer) {
-				sent.push(referer);
+			if ( referer ) {
+				sent.push( referer );
 			}
-		});
-		page.on('framenavigated', (frame) => sent.push(frame.url()));
+		} );
+		page.on( 'framenavigated', ( frame ) => sent.push( frame.url() ) );
 
-		await page.goto(seed.pageUrl);
+		await page.goto( seed.pageUrl );
 
 		// Mollie is configured (dummy e2e key), so the button renders — not the
 		// "gateway is not configured" fallback.
-		const payButton = page.locator('.fair-payments-connector-button');
-		await expect(payButton).toBeVisible();
+		const payButton = page.locator( '.fair-payments-connector-button' );
+		await expect( payButton ).toBeVisible();
 		await expect(
-			page.locator('.fair-payments-connector-not-configured')
-		).toHaveCount(0);
+			page.locator( '.fair-payments-connector-not-configured' )
+		).toHaveCount( 0 );
 
 		// Click → nonce fetch + POST /payments → redirect through the Mollie
 		// double back to ?fair_payment_callback=true&transaction_id=…&token=….
@@ -71,34 +71,34 @@ test.describe('simple-payment block purchase', () => {
 		// ticket-purchase-confirmation.spec.js), then assert the URL by polling.
 		await payButton.click();
 		await expect(
-			page.locator('.fair-payments-connector-processing')
-		).toBeVisible({ timeout: 30000 });
-		await expect(page).toHaveURL(/fair_payment_callback=true/);
+			page.locator( '.fair-payments-connector-processing' )
+		).toBeVisible( { timeout: 30000 } );
+		await expect( page ).toHaveURL( /fair_payment_callback=true/ );
 
-		const url = new URL(page.url());
-		const transactionId = url.searchParams.get('transaction_id');
-		expect(transactionId).toBeTruthy();
-		expect(url.searchParams.has('token')).toBe(false);
+		const url = new URL( page.url() );
+		const transactionId = url.searchParams.get( 'transaction_id' );
+		expect( transactionId ).toBeTruthy();
+		expect( url.searchParams.has( 'token' ) ).toBe( false );
 
 		// The token the block stored before leaving for checkout.
 		const accessToken = await page.evaluate(
-			(id) =>
+			( id ) =>
 				window.sessionStorage.getItem(
-					`fairPaymentsConnector.accessToken.${id}`
+					`fairPaymentsConnector.accessToken.${ id }`
 				),
 			transactionId
 		);
-		expect(accessToken).toBeTruthy();
+		expect( accessToken ).toBeTruthy();
 
 		let tx = runScript(
 			'transaction-state.php',
 			'E2E_TX_STATE',
 			transactionId
 		);
-		expect(tx.found).toBe(true);
-		expect(tx.post_id).toBe(seed.pageId);
-		expect(tx.amount).toBe(seed.amount);
-		expect(tx.mollie_payment_id).toBeTruthy();
+		expect( tx.found ).toBe( true );
+		expect( tx.post_id ).toBe( seed.pageId );
+		expect( tx.amount ).toBe( seed.amount );
+		expect( tx.mollie_payment_id ).toBeTruthy();
 
 		// Simulate Mollie's webhook call (production path): the handler fetches
 		// the payment from the double, which reports it paid.
@@ -106,85 +106,89 @@ test.describe('simple-payment block purchase', () => {
 			'/wp-json/fair-payments-connector/v1/webhook',
 			{ form: { id: tx.mollie_payment_id } }
 		);
-		expect(webhookResponse.ok()).toBe(true);
+		expect( webhookResponse.ok() ).toBe( true );
 
 		// The block's poller flips the UI to the confirmed message.
 		await expect(
-			page.getByText('Your payment has been received and confirmed', {
+			page.getByText( 'Your payment has been received and confirmed', {
 				exact: false,
-			})
-		).toBeVisible({ timeout: 30000 });
+			} )
+		).toBeVisible( { timeout: 30000 } );
 
 		// Server-side: the transaction row is paid, in test mode.
-		tx = runScript('transaction-state.php', 'E2E_TX_STATE', transactionId);
-		expect(tx.status).toBe('paid');
-		expect(tx.testmode).toBe(true);
+		tx = runScript(
+			'transaction-state.php',
+			'E2E_TX_STATE',
+			transactionId
+		);
+		expect( tx.status ).toBe( 'paid' );
+		expect( tx.testmode ).toBe( true );
 
 		// A reload in the same tab still verifies, from the stored token.
 		await page.reload();
 		await expect(
-			page.locator('.fair-payments-connector-success')
-		).toBeVisible({ timeout: 30000 });
+			page.locator( '.fair-payments-connector-success' )
+		).toBeVisible( { timeout: 30000 } );
 
-		expect(sent.length).toBeGreaterThan(0);
-		for (const sentUrl of sent) {
-			expect(sentUrl).not.toContain(accessToken);
+		expect( sent.length ).toBeGreaterThan( 0 );
+		for ( const sentUrl of sent ) {
+			expect( sentUrl ).not.toContain( accessToken );
 		}
-	});
+	} );
 
-	test('a return page without the stored token says it cannot verify, not that payment failed', async ({
+	test( 'a return page without the stored token says it cannot verify, not that payment failed', async ( {
 		page,
-	}) => {
+	} ) => {
 		// A paid transaction this browser never started, so it holds no token.
 		const transaction = runScript(
 			'seed-callback-transaction.php',
 			'E2E_CALLBACK_TX',
 			'paid'
 		);
-		const callbackUrl = new URL(seed.pageUrl);
-		callbackUrl.searchParams.set('fair_payment_callback', 'true');
+		const callbackUrl = new URL( seed.pageUrl );
+		callbackUrl.searchParams.set( 'fair_payment_callback', 'true' );
 		callbackUrl.searchParams.set(
 			'transaction_id',
-			String(transaction.transactionId)
+			String( transaction.transactionId )
 		);
 
 		try {
-			await page.goto(callbackUrl.toString());
+			await page.goto( callbackUrl.toString() );
 
 			await expect(
-				page.locator('.fair-payments-connector-unverified')
-			).toBeVisible({ timeout: 30000 });
+				page.locator( '.fair-payments-connector-unverified' )
+			).toBeVisible( { timeout: 30000 } );
 			await expect(
-				page.locator('.fair-payments-connector-failed')
+				page.locator( '.fair-payments-connector-failed' )
 			).toBeHidden();
 			await expect(
-				page.locator('.fair-payments-connector-success')
+				page.locator( '.fair-payments-connector-success' )
 			).toBeHidden();
 			await expect(
-				page.locator('.fair-payments-connector-restart')
+				page.locator( '.fair-payments-connector-restart' )
 			).toBeHidden();
 		} finally {
 			runScript(
 				'cleanup-callback-transaction.php',
 				'E2E_CALLBACK_TX_CLEANUP',
-				String(transaction.transactionId)
+				String( transaction.transactionId )
 			);
 		}
 
 		await expect(
-			page.locator('.fair-payments-connector-unverified')
-		).toBeVisible({ timeout: 30000 });
+			page.locator( '.fair-payments-connector-unverified' )
+		).toBeVisible( { timeout: 30000 } );
 		await expect(
-			page.locator('.fair-payments-connector-failed')
+			page.locator( '.fair-payments-connector-failed' )
 		).toBeHidden();
 		await expect(
-			page.locator('.fair-payments-connector-restart')
+			page.locator( '.fair-payments-connector-restart' )
 		).toBeHidden();
-	});
+	} );
 
-	test('rejects a submitted amount below the block-configured amount with 422', async ({
+	test( 'rejects a submitted amount below the block-configured amount with 422', async ( {
 		page,
-	}) => {
+	} ) => {
 		const nonceRes = await page.request.get(
 			'/wp-json/fair-payments-connector/v1/nonce'
 		);
@@ -203,14 +207,14 @@ test.describe('simple-payment block purchase', () => {
 			}
 		);
 
-		expect(res.status()).toBe(422);
+		expect( res.status() ).toBe( 422 );
 		const body = await res.json();
-		expect(body.code).toBe('amount_too_low');
-	});
+		expect( body.code ).toBe( 'amount_too_low' );
+	} );
 
-	test('rejects an empty block_id with 403 (regression guard)', async ({
+	test( 'rejects an empty block_id with 403 (regression guard)', async ( {
 		page,
-	}) => {
+	} ) => {
 		const nonceRes = await page.request.get(
 			'/wp-json/fair-payments-connector/v1/nonce'
 		);
@@ -220,7 +224,7 @@ test.describe('simple-payment block purchase', () => {
 			'/wp-json/fair-payments-connector/v1/payments',
 			{
 				data: {
-					amount: String(seed.amount),
+					amount: String( seed.amount ),
 					currency: 'EUR',
 					post_id: seed.pageId,
 					block_id: '',
@@ -229,29 +233,29 @@ test.describe('simple-payment block purchase', () => {
 			}
 		);
 
-		expect(res.status()).toBe(403);
+		expect( res.status() ).toBe( 403 );
 		const body = await res.json();
-		expect(body.code).toBe('invalid_block');
-	});
+		expect( body.code ).toBe( 'invalid_block' );
+	} );
 
-	test('rejects a client-tampered amount and does not reach Mollie checkout', async ({
+	test( 'rejects a client-tampered amount and does not reach Mollie checkout', async ( {
 		page,
-	}) => {
-		await page.goto(seed.pageUrl);
+	} ) => {
+		await page.goto( seed.pageUrl );
 
-		const payButton = page.locator('.fair-payments-connector-button');
-		await expect(payButton).toBeVisible();
+		const payButton = page.locator( '.fair-payments-connector-button' );
+		await expect( payButton ).toBeVisible();
 
 		// The server derives the authoritative amount from the saved block, so a
 		// tampered data-amount must be rejected rather than trusted.
-		await payButton.evaluate((button) =>
-			button.setAttribute('data-amount', '0.01')
+		await payButton.evaluate( ( button ) =>
+			button.setAttribute( 'data-amount', '0.01' )
 		);
 		await payButton.click();
 
 		await expect(
-			page.locator('.fair-payments-connector-error')
-		).toBeVisible({ timeout: 15000 });
-		await expect(page).not.toHaveURL(/fair_payment_callback=true/);
-	});
-});
+			page.locator( '.fair-payments-connector-error' )
+		).toBeVisible( { timeout: 15000 } );
+		await expect( page ).not.toHaveURL( /fair_payment_callback=true/ );
+	} );
+} );

@@ -21,7 +21,7 @@ import { createLinkedEvent } from './support/event-fixtures.js';
  * @param {Object} extra Fields to override, e.g. disabled or disable_at.
  * @return {Object} Ticket type.
  */
-const ticketType = (name, extra = {}) => ({
+const ticketType = ( name, extra = {} ) => ( {
 	name,
 	recurrence_scope: 'single_instance',
 	capacity: null,
@@ -29,7 +29,7 @@ const ticketType = (name, extra = {}) => ({
 	disable_at: null,
 	group_ids: [],
 	...extra,
-});
+} );
 
 /**
  * Creates a published event date + page rendering the Event Prices block,
@@ -49,7 +49,7 @@ async function setUpPricesPage(
 		adminPage,
 		records,
 		{
-			title: `${label} ${Date.now()}`,
+			title: `${ label } ${ Date.now() }`,
 			date: {
 				title: label,
 				start_date: '2036-01-01',
@@ -61,33 +61,33 @@ async function setUpPricesPage(
 		}
 	);
 
-	await apiFetch(adminPage, {
-		path: `/fair-events/v1/event-dates/${eventDate.id}/tickets`,
+	await apiFetch( adminPage, {
+		path: `/fair-events/v1/event-dates/${ eventDate.id }/tickets`,
 		method: 'PUT',
 		data: ticketsPayload,
-	});
+	} );
 
 	const pricesPage = records.post(
-		await apiFetch(adminPage, {
+		await apiFetch( adminPage, {
 			path: '/wp/v2/pages',
 			method: 'POST',
 			data: {
-				title: `${label} page ${Date.now()}`,
+				title: `${ label } page ${ Date.now() }`,
 				status: 'publish',
 				content: '<!-- wp:fair-events/event-prices /-->',
 			},
-		})
+		} )
 	);
 
-	await apiFetch(adminPage, {
-		path: `/fair-events/v1/event-dates/${eventDate.id}`,
+	await apiFetch( adminPage, {
+		path: `/fair-events/v1/event-dates/${ eventDate.id }`,
 		method: 'PUT',
 		data: { event_id: pricesPage.id },
-	});
+	} );
 
 	const visitorContext = await browser.newContext();
 	const visitorPage = await visitorContext.newPage();
-	await visitorPage.goto(`/?page_id=${pricesPage.id}`);
+	await visitorPage.goto( `/?page_id=${ pricesPage.id }` );
 
 	return {
 		eventPostId: eventPost.id,
@@ -98,31 +98,31 @@ async function setUpPricesPage(
 	};
 }
 
-test.describe('Event Prices block', () => {
+test.describe( 'Event Prices block', () => {
 	let adminContext;
 	let adminPage;
 
-	test.beforeAll(async ({ browser }) => {
+	test.beforeAll( async ( { browser } ) => {
 		adminContext = await browser.newContext();
 		adminPage = await adminContext.newPage();
-		await openAdminApi(adminPage);
-	});
+		await openAdminApi( adminPage );
+	} );
 
-	test.afterAll(async () => {
+	test.afterAll( async () => {
 		await adminContext.close();
-	});
+	} );
 
-	test('flat pricing shows the ticket name and formatted price', async ({
+	test( 'flat pricing shows the ticket name and formatted price', async ( {
 		browser,
 		records,
-	}) => {
+	} ) => {
 		const resources = await setUpPricesPage(
 			adminPage,
 			browser,
 			records,
 			'Flat pricing e2e',
 			{
-				ticket_types: [ticketType('General admission')],
+				ticket_types: [ ticketType( 'General admission' ) ],
 				sale_periods: [
 					{
 						name: 'Always on',
@@ -141,25 +141,28 @@ test.describe('Event Prices block', () => {
 			const block = resources.visitorPage.locator(
 				'.wp-block-fair-events-event-prices'
 			);
-			await expect(block).toBeVisible();
-			await expect(block).toContainText('General admission');
-			await expect(block).toContainText('15');
+			await expect( block ).toBeVisible();
+			await expect( block ).toContainText( 'General admission' );
+			await expect( block ).toContainText( '15' );
 		} finally {
 			await resources.visitorContext.close();
 		}
-	});
+	} );
 
-	test('multiple sale periods show each period with only its available tickets, free and priced', async ({
+	test( 'multiple sale periods show each period with only its available tickets, free and priced', async ( {
 		browser,
 		records,
-	}) => {
+	} ) => {
 		const resources = await setUpPricesPage(
 			adminPage,
 			browser,
 			records,
 			'Multi period e2e',
 			{
-				ticket_types: [ticketType('Early bird'), ticketType('RSVP')],
+				ticket_types: [
+					ticketType( 'Early bird' ),
+					ticketType( 'RSVP' ),
+				],
 				sale_periods: [
 					{
 						name: 'Early bird window',
@@ -187,43 +190,43 @@ test.describe('Event Prices block', () => {
 			const periods = resources.visitorPage.locator(
 				'.wp-block-fair-events-event-prices__period'
 			);
-			await expect(periods).toHaveCount(2);
+			await expect( periods ).toHaveCount( 2 );
 
-			const earlyBirdPeriod = periods.filter({
+			const earlyBirdPeriod = periods.filter( {
 				hasText: 'Early bird window',
-			});
-			await expect(earlyBirdPeriod).toContainText('Early bird');
-			await expect(earlyBirdPeriod).toContainText('10');
-			await expect(earlyBirdPeriod).toContainText('RSVP');
-			await expect(earlyBirdPeriod).toContainText('Free');
+			} );
+			await expect( earlyBirdPeriod ).toContainText( 'Early bird' );
+			await expect( earlyBirdPeriod ).toContainText( '10' );
+			await expect( earlyBirdPeriod ).toContainText( 'RSVP' );
+			await expect( earlyBirdPeriod ).toContainText( 'Free' );
 
-			const regularPeriod = periods.filter({
+			const regularPeriod = periods.filter( {
 				hasText: 'Regular window',
-			});
+			} );
 			// Early bird has no price row for the regular period — left out
 			// of that card, never guessed as free or labelled unavailable.
 			await expect(
 				regularPeriod.locator(
 					'.wp-block-fair-events-event-prices__name'
 				)
-			).toHaveText(['RSVP']);
+			).toHaveText( [ 'RSVP' ] );
 			await expect(
 				regularPeriod.locator(
 					'.wp-block-fair-events-event-prices__price'
 				)
-			).toHaveText(['Free']);
+			).toHaveText( [ 'Free' ] );
 			await expect(
-				resources.visitorPage.locator('body')
-			).not.toContainText('Not available');
+				resources.visitorPage.locator( 'body' )
+			).not.toContainText( 'Not available' );
 		} finally {
 			await resources.visitorContext.close();
 		}
-	});
+	} );
 
-	test('a disabled ticket type is not displayed', async ({
+	test( 'a disabled ticket type is not displayed', async ( {
 		browser,
 		records,
-	}) => {
+	} ) => {
 		const resources = await setUpPricesPage(
 			adminPage,
 			browser,
@@ -231,8 +234,8 @@ test.describe('Event Prices block', () => {
 			'Disabled type e2e',
 			{
 				ticket_types: [
-					ticketType('Active tier'),
-					ticketType('Retired tier', { disabled: true }),
+					ticketType( 'Active tier' ),
+					ticketType( 'Retired tier', { disabled: true } ),
 				],
 				sale_periods: [
 					{
@@ -253,24 +256,24 @@ test.describe('Event Prices block', () => {
 			const block = resources.visitorPage.locator(
 				'.wp-block-fair-events-event-prices'
 			);
-			await expect(block).toContainText('Active tier');
-			await expect(block).not.toContainText('Retired tier');
+			await expect( block ).toContainText( 'Active tier' );
+			await expect( block ).not.toContainText( 'Retired tier' );
 		} finally {
 			await resources.visitorContext.close();
 		}
-	});
+	} );
 
-	test('no public prices configured renders no block markup', async ({
+	test( 'no public prices configured renders no block markup', async ( {
 		browser,
 		records,
-	}) => {
+	} ) => {
 		const resources = await setUpPricesPage(
 			adminPage,
 			browser,
 			records,
 			'Empty state e2e',
 			{
-				ticket_types: [ticketType('Unpriced tier')],
+				ticket_types: [ ticketType( 'Unpriced tier' ) ],
 				sale_periods: [
 					{
 						name: 'Always on',
@@ -288,23 +291,23 @@ test.describe('Event Prices block', () => {
 				resources.visitorPage.locator(
 					'.wp-block-fair-events-event-prices'
 				)
-			).toHaveCount(0);
+			).toHaveCount( 0 );
 		} finally {
 			await resources.visitorContext.close();
 		}
-	});
+	} );
 
-	test('a recurring occurrence URL shows the same series pricing as the master', async ({
+	test( 'a recurring occurrence URL shows the same series pricing as the master', async ( {
 		browser,
 		records,
-	}) => {
+	} ) => {
 		const resources = await setUpPricesPage(
 			adminPage,
 			browser,
 			records,
 			'Recurring pricing e2e',
 			{
-				ticket_types: [ticketType('Series pass')],
+				ticket_types: [ ticketType( 'Series pass' ) ],
 				sale_periods: [
 					{
 						name: 'Always on',
@@ -324,35 +327,35 @@ test.describe('Event Prices block', () => {
 			const masterBlock = resources.visitorPage.locator(
 				'.wp-block-fair-events-event-prices'
 			);
-			await expect(masterBlock).toContainText('Series pass');
-			await expect(masterBlock).toContainText('20');
+			await expect( masterBlock ).toContainText( 'Series pass' );
+			await expect( masterBlock ).toContainText( '20' );
 
 			// The second occurrence (one week after the series start) must show
 			// the same series-master pricing, not an empty/unpriced schedule.
 			const occurrenceContext = await browser.newContext();
 			const occurrencePage = await occurrenceContext.newPage();
 			await occurrencePage.goto(
-				`/?page_id=${resources.pricesPageId}&event_date=2036-01-08`
+				`/?page_id=${ resources.pricesPageId }&event_date=2036-01-08`
 			);
 			const occurrenceBlock = occurrencePage.locator(
 				'.wp-block-fair-events-event-prices'
 			);
-			await expect(occurrenceBlock).toContainText('Series pass');
-			await expect(occurrenceBlock).toContainText('20');
+			await expect( occurrenceBlock ).toContainText( 'Series pass' );
+			await expect( occurrenceBlock ).toContainText( '20' );
 			await occurrenceContext.close();
 		} finally {
 			await resources.visitorContext.close();
 		}
-	});
+	} );
 
-	test.describe('per-block visibility', () => {
+	test.describe( 'per-block visibility', () => {
 		const festivalTickets = () => {
-			const type = (name) => ticketType(name);
+			const type = ( name ) => ticketType( name );
 			return {
 				ticket_types: [
-					type('Full Pass'),
-					type('Day Pass'),
-					type('Workshop only'),
+					type( 'Full Pass' ),
+					type( 'Day Pass' ),
+					type( 'Workshop only' ),
 				],
 				sale_periods: [
 					{
@@ -391,30 +394,30 @@ test.describe('Event Prices block', () => {
 		 * @param {number} eventDateId Event date ID.
 		 * @return {Promise<{types: Object, periods: Object}>} Name → ID maps.
 		 */
-		async function savedIds(eventDateId) {
-			const data = await apiFetch(adminPage, {
-				path: `/fair-events/v1/event-dates/${eventDateId}/tickets`,
-			});
-			const byName = (items) =>
-				Object.fromEntries(items.map((i) => [i.name, i.id]));
+		async function savedIds( eventDateId ) {
+			const data = await apiFetch( adminPage, {
+				path: `/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+			} );
+			const byName = ( items ) =>
+				Object.fromEntries( items.map( ( i ) => [ i.name, i.id ] ) );
 			return {
-				types: byName(data.ticket_types),
-				periods: byName(data.sale_periods),
+				types: byName( data.ticket_types ),
+				periods: byName( data.sale_periods ),
 			};
 		}
 
-		async function setPageContent(pageId, content) {
-			await apiFetch(adminPage, {
-				path: `/wp/v2/pages/${pageId}`,
+		async function setPageContent( pageId, content ) {
+			await apiFetch( adminPage, {
+				path: `/wp/v2/pages/${ pageId }`,
 				method: 'POST',
 				data: { content },
-			});
+			} );
 		}
 
-		async function rawContent(pageId) {
-			const page = await apiFetch(adminPage, {
-				path: `/wp/v2/pages/${pageId}?context=edit`,
-			});
+		async function rawContent( pageId ) {
+			const page = await apiFetch( adminPage, {
+				path: `/wp/v2/pages/${ pageId }?context=edit`,
+			} );
 			return page.content.raw;
 		}
 
@@ -424,14 +427,14 @@ test.describe('Event Prices block', () => {
 		 * @param {import('@playwright/test').Locator} block Block locator.
 		 * @return {Promise<Object>} Shape of the rendered schedule.
 		 */
-		async function shapeOf(block) {
-			return block.evaluate((el) =>
+		async function shapeOf( block ) {
+			return block.evaluate( ( el ) =>
 				Object.fromEntries(
 					[
 						...el.querySelectorAll(
 							'.wp-block-fair-events-event-prices__period'
 						),
-					].map((period) => [
+					].map( ( period ) => [
 						period
 							.querySelector(
 								'.wp-block-fair-events-event-prices__period-name'
@@ -441,49 +444,49 @@ test.describe('Event Prices block', () => {
 							...period.querySelectorAll(
 								'.wp-block-fair-events-event-prices__name'
 							),
-						].map((n) => n.textContent.trim()),
-					])
+						].map( ( n ) => n.textContent.trim() ),
+					] )
 				)
 			);
 		}
 
-		async function openEditor(pageId) {
+		async function openEditor( pageId ) {
 			await adminPage.goto(
-				`/wp-admin/post.php?post=${pageId}&action=edit`
+				`/wp-admin/post.php?post=${ pageId }&action=edit`
 			);
 			const editorFrame = adminPage.frameLocator(
 				'[name="editor-canvas"]'
 			);
-			await editorFrame.locator('.block-editor-iframe__body').waitFor();
+			await editorFrame.locator( '.block-editor-iframe__body' ).waitFor();
 
-			const welcomeGuide = adminPage.locator('.components-guide');
-			if (await welcomeGuide.isVisible().catch(() => false)) {
+			const welcomeGuide = adminPage.locator( '.components-guide' );
+			if ( await welcomeGuide.isVisible().catch( () => false ) ) {
 				await adminPage
-					.getByRole('button', { name: 'Close' })
+					.getByRole( 'button', { name: 'Close' } )
 					.first()
 					.click();
 			}
 			return editorFrame;
 		}
 
-		async function selectBlock(editorFrame, index) {
+		async function selectBlock( editorFrame, index ) {
 			const block = editorFrame
-				.locator('[data-type="fair-events/event-prices"]')
-				.nth(index);
+				.locator( '[data-type="fair-events/event-prices"]' )
+				.nth( index );
 			await block
-				.locator('.wp-block-fair-events-event-prices__period')
+				.locator( '.wp-block-fair-events-event-prices__period' )
 				.first()
 				.waitFor();
 			await block.click();
 			await expect(
-				adminPage.getByLabel('Full Pass', { exact: true })
+				adminPage.getByLabel( 'Full Pass', { exact: true } )
 			).toBeVisible();
 		}
 
-		test('editors limit one block to Full Pass in Early Bird and Regular, and restore entries', async ({
+		test( 'editors limit one block to Full Pass in Early Bird and Regular, and restore entries', async ( {
 			browser,
 			records,
-		}) => {
+		} ) => {
 			const resources = await setUpPricesPage(
 				adminPage,
 				browser,
@@ -499,95 +502,99 @@ test.describe('Event Prices block', () => {
 					'<!-- wp:fair-events/event-prices /-->\n\n<!-- wp:fair-events/event-prices /-->'
 				);
 
-				const editorFrame = await openEditor(resources.pricesPageId);
-				await selectBlock(editorFrame, 0);
+				const editorFrame = await openEditor( resources.pricesPageId );
+				await selectBlock( editorFrame, 0 );
 
 				await adminPage
-					.getByLabel('Day Pass', { exact: true })
+					.getByLabel( 'Day Pass', { exact: true } )
 					.uncheck();
 				await adminPage
-					.getByLabel('Workshop only', { exact: true })
+					.getByLabel( 'Workshop only', { exact: true } )
 					.uncheck();
 				await adminPage
-					.getByLabel('Last minute', { exact: true })
+					.getByLabel( 'Last minute', { exact: true } )
 					.uncheck();
 
 				// The editor preview follows the settings immediately.
 				const firstEditorBlock = editorFrame
-					.locator('[data-type="fair-events/event-prices"]')
+					.locator( '[data-type="fair-events/event-prices"]' )
 					.first();
 				await expect(
 					firstEditorBlock.locator(
 						'.wp-block-fair-events-event-prices__period'
 					)
-				).toHaveCount(2);
+				).toHaveCount( 2 );
 
 				await adminPage
-					.getByRole('button', { name: 'Save', exact: true })
+					.getByRole( 'button', { name: 'Save', exact: true } )
 					.click();
 				await expect
-					.poll(() => rawContent(resources.pricesPageId), {
+					.poll( () => rawContent( resources.pricesPageId ), {
 						timeout: 15000,
-					})
-					.toContain('hiddenSalePeriodIds');
+					} )
+					.toContain( 'hiddenSalePeriodIds' );
 
 				await resources.visitorPage.reload();
 				const blocks = resources.visitorPage.locator(
 					'.wp-block-fair-events-event-prices'
 				);
-				await expect(blocks).toHaveCount(2);
-				expect(await shapeOf(blocks.nth(0))).toEqual({
-					'Early Bird': ['Full Pass'],
-					Regular: ['Full Pass'],
-				});
-				await expect(blocks.nth(0)).toContainText('90');
-				await expect(blocks.nth(0)).toContainText('120');
+				await expect( blocks ).toHaveCount( 2 );
+				expect( await shapeOf( blocks.nth( 0 ) ) ).toEqual( {
+					'Early Bird': [ 'Full Pass' ],
+					Regular: [ 'Full Pass' ],
+				} );
+				await expect( blocks.nth( 0 ) ).toContainText( '90' );
+				await expect( blocks.nth( 0 ) ).toContainText( '120' );
 				// The second block keeps showing everything available —
 				// Workshop only has no Early Bird price, so it isn't listed
 				// there.
-				expect(await shapeOf(blocks.nth(1))).toEqual({
-					'Early Bird': ['Full Pass', 'Day Pass'],
-					Regular: ['Full Pass', 'Day Pass', 'Workshop only'],
-					'Last minute': ['Full Pass', 'Day Pass', 'Workshop only'],
-				});
+				expect( await shapeOf( blocks.nth( 1 ) ) ).toEqual( {
+					'Early Bird': [ 'Full Pass', 'Day Pass' ],
+					Regular: [ 'Full Pass', 'Day Pass', 'Workshop only' ],
+					'Last minute': [ 'Full Pass', 'Day Pass', 'Workshop only' ],
+				} );
 
 				// Reloading the editor keeps the selections, and hidden
 				// entries stay listed so they can be restored.
-				const reloadedFrame = await openEditor(resources.pricesPageId);
-				await selectBlock(reloadedFrame, 0);
+				const reloadedFrame = await openEditor(
+					resources.pricesPageId
+				);
+				await selectBlock( reloadedFrame, 0 );
 				await expect(
-					adminPage.getByLabel('Day Pass', { exact: true })
+					adminPage.getByLabel( 'Day Pass', { exact: true } )
 				).not.toBeChecked();
-				await adminPage.getByLabel('Day Pass', { exact: true }).check();
 				await adminPage
-					.getByRole('button', { name: 'Save', exact: true })
+					.getByLabel( 'Day Pass', { exact: true } )
+					.check();
+				await adminPage
+					.getByRole( 'button', { name: 'Save', exact: true } )
 					.click();
 				await expect
-					.poll(() => rawContent(resources.pricesPageId), {
+					.poll( () => rawContent( resources.pricesPageId ), {
 						timeout: 15000,
-					})
-					.not.toMatch(/"hiddenTicketTypeIds":\[\d+,\d+\]/);
+					} )
+					.not.toMatch( /"hiddenTicketTypeIds":\[\d+,\d+\]/ );
 
 				await resources.visitorPage.reload();
 				expect(
 					await shapeOf(
 						resources.visitorPage
-							.locator('.wp-block-fair-events-event-prices')
+							.locator( '.wp-block-fair-events-event-prices' )
 							.first()
 					)
-				).toEqual({
-					'Early Bird': ['Full Pass', 'Day Pass'],
-					Regular: ['Full Pass', 'Day Pass'],
-				});
+				).toEqual( {
+					'Early Bird': [ 'Full Pass', 'Day Pass' ],
+					Regular: [ 'Full Pass', 'Day Pass' ],
+				} );
 			} finally {
 				await resources.visitorContext.close();
 			}
-		});
+		} );
 
-		test('hiding everything renders no public markup', async ({
+		test( 'hiding everything renders no public markup', async ( {
 			browser,
 			records,
-		}) => {
+		} ) => {
 			const resources = await setUpPricesPage(
 				adminPage,
 				browser,
@@ -597,12 +604,12 @@ test.describe('Event Prices block', () => {
 			);
 
 			try {
-				const { types } = await savedIds(resources.eventDateId);
+				const { types } = await savedIds( resources.eventDateId );
 				await setPageContent(
 					resources.pricesPageId,
-					`<!-- wp:fair-events/event-prices ${JSON.stringify({
-						hiddenTicketTypeIds: Object.values(types),
-					})} /-->`
+					`<!-- wp:fair-events/event-prices ${ JSON.stringify( {
+						hiddenTicketTypeIds: Object.values( types ),
+					} ) } /-->`
 				);
 
 				await resources.visitorPage.reload();
@@ -610,16 +617,16 @@ test.describe('Event Prices block', () => {
 					resources.visitorPage.locator(
 						'.wp-block-fair-events-event-prices'
 					)
-				).toHaveCount(0);
+				).toHaveCount( 0 );
 			} finally {
 				await resources.visitorContext.close();
 			}
-		});
+		} );
 
-		test('a recurring occurrence applies the same hidden entries to series pricing', async ({
+		test( 'a recurring occurrence applies the same hidden entries to series pricing', async ( {
 			browser,
 			records,
-		}) => {
+		} ) => {
 			const resources = await setUpPricesPage(
 				adminPage,
 				browser,
@@ -635,19 +642,19 @@ test.describe('Event Prices block', () => {
 				);
 				await setPageContent(
 					resources.pricesPageId,
-					`<!-- wp:fair-events/event-prices ${JSON.stringify({
+					`<!-- wp:fair-events/event-prices ${ JSON.stringify( {
 						hiddenTicketTypeIds: [
-							types['Day Pass'],
-							types['Workshop only'],
+							types[ 'Day Pass' ],
+							types[ 'Workshop only' ],
 						],
-						hiddenSalePeriodIds: [periods['Last minute']],
-					})} /-->`
+						hiddenSalePeriodIds: [ periods[ 'Last minute' ] ],
+					} ) } /-->`
 				);
 
 				const occurrenceContext = await browser.newContext();
 				const occurrencePage = await occurrenceContext.newPage();
 				await occurrencePage.goto(
-					`/?page_id=${resources.pricesPageId}&event_date=2036-01-08`
+					`/?page_id=${ resources.pricesPageId }&event_date=2036-01-08`
 				);
 				expect(
 					await shapeOf(
@@ -655,44 +662,44 @@ test.describe('Event Prices block', () => {
 							'.wp-block-fair-events-event-prices'
 						)
 					)
-				).toEqual({
-					'Early Bird': ['Full Pass'],
-					Regular: ['Full Pass'],
-				});
+				).toEqual( {
+					'Early Bird': [ 'Full Pass' ],
+					Regular: [ 'Full Pass' ],
+				} );
 				await occurrenceContext.close();
 			} finally {
 				await resources.visitorContext.close();
 			}
-		});
-	});
+		} );
+	} );
 
-	test.describe('sales deadlines', () => {
+	test.describe( 'sales deadlines', () => {
 		const formats = recordTracker();
 
-		test.beforeAll(async () => {
-			formats.keepOptions(['date_format', 'time_format']);
+		test.beforeAll( async () => {
+			formats.keepOptions( [ 'date_format', 'time_format' ] );
 			// Fixed, unambiguous formats so the label is predictable; the
 			// deadline is stored and shown in site-local time, so the site
 			// timezone doesn't shift it.
-			await apiFetch(adminPage, {
+			await apiFetch( adminPage, {
 				path: '/wp/v2/settings',
 				method: 'POST',
 				data: { date_format: 'd/m/Y', time_format: 'H:i' },
-			});
-		});
+			} );
+		} );
 
-		test.afterAll(() => {
+		test.afterAll( () => {
 			formats.cleanup();
-		});
+		} );
 
 		const deadlineTickets = () => {
-			const type = (name, disableAt) =>
-				ticketType(name, { disable_at: disableAt });
+			const type = ( name, disableAt ) =>
+				ticketType( name, { disable_at: disableAt } );
 			return {
 				ticket_types: [
-					type('Expired tier', '2020-01-15 18:30:00'),
-					type('Upcoming tier', '2099-03-02 09:05:00'),
-					type('Open tier', null),
+					type( 'Expired tier', '2020-01-15 18:30:00' ),
+					type( 'Upcoming tier', '2099-03-02 09:05:00' ),
+					type( 'Open tier', null ),
 				],
 				sale_periods: [
 					{
@@ -717,24 +724,24 @@ test.describe('Event Prices block', () => {
 		 * @param {import('@playwright/test').Locator} block Block locator.
 		 * @return {Promise<Object>} Ticket name → deadline label.
 		 */
-		async function deadlinesOf(block) {
-			return block.evaluate((el) =>
+		async function deadlinesOf( block ) {
+			return block.evaluate( ( el ) =>
 				Object.fromEntries(
 					[
 						...el.querySelectorAll(
 							'.wp-block-fair-events-event-prices__name'
 						),
-					].map((name) => {
+					].map( ( name ) => {
 						const label = name.querySelector(
 							'.wp-block-fair-events-event-prices__deadline'
 						);
-						const text = [...name.childNodes]
-							.filter((n) => n.nodeType === n.TEXT_NODE)
-							.map((n) => n.textContent)
-							.join('')
+						const text = [ ...name.childNodes ]
+							.filter( ( n ) => n.nodeType === n.TEXT_NODE )
+							.map( ( n ) => n.textContent )
+							.join( '' )
 							.trim();
-						return [text, label ? label.textContent.trim() : ''];
-					})
+						return [ text, label ? label.textContent.trim() : '' ];
+					} )
 				)
 			);
 		}
@@ -745,10 +752,10 @@ test.describe('Event Prices block', () => {
 			'Open tier': '',
 		};
 
-		test('expired and upcoming deadlines are shown and expired rows stay listed', async ({
+		test( 'expired and upcoming deadlines are shown and expired rows stay listed', async ( {
 			browser,
 			records,
-		}) => {
+		} ) => {
 			const resources = await setUpPricesPage(
 				adminPage,
 				browser,
@@ -761,17 +768,19 @@ test.describe('Event Prices block', () => {
 				const block = resources.visitorPage.locator(
 					'.wp-block-fair-events-event-prices'
 				);
-				expect(await deadlinesOf(block)).toEqual(expectedDeadlines);
+				expect( await deadlinesOf( block ) ).toEqual(
+					expectedDeadlines
+				);
 				// The expired row keeps its configured price.
 				await expect(
-					block.locator('.wp-block-fair-events-event-prices__row', {
+					block.locator( '.wp-block-fair-events-event-prices__row', {
 						hasText: 'Expired tier',
-					})
-				).toContainText('Free');
+					} )
+				).toContainText( 'Free' );
 
 				// The editor preview renders the same labels.
 				await adminPage.goto(
-					`/wp-admin/post.php?post=${resources.pricesPageId}&action=edit`
+					`/wp-admin/post.php?post=${ resources.pricesPageId }&action=edit`
 				);
 				const editorFrame = adminPage.frameLocator(
 					'[name="editor-canvas"]'
@@ -780,21 +789,21 @@ test.describe('Event Prices block', () => {
 					'[data-type="fair-events/event-prices"]'
 				);
 				await editorBlock
-					.locator('.wp-block-fair-events-event-prices__deadline')
+					.locator( '.wp-block-fair-events-event-prices__deadline' )
 					.first()
 					.waitFor();
-				expect(await deadlinesOf(editorBlock)).toEqual(
+				expect( await deadlinesOf( editorBlock ) ).toEqual(
 					expectedDeadlines
 				);
 			} finally {
 				await resources.visitorContext.close();
 			}
-		});
+		} );
 
-		test('block settings still hide an expired ticket type', async ({
+		test( 'block settings still hide an expired ticket type', async ( {
 			browser,
 			records,
-		}) => {
+		} ) => {
 			const resources = await setUpPricesPage(
 				adminPage,
 				browser,
@@ -804,21 +813,21 @@ test.describe('Event Prices block', () => {
 			);
 
 			try {
-				const data = await apiFetch(adminPage, {
-					path: `/fair-events/v1/event-dates/${resources.eventDateId}/tickets`,
-				});
+				const data = await apiFetch( adminPage, {
+					path: `/fair-events/v1/event-dates/${ resources.eventDateId }/tickets`,
+				} );
 				const expiredId = data.ticket_types.find(
-					(t) => t.name === 'Expired tier'
+					( t ) => t.name === 'Expired tier'
 				).id;
-				await apiFetch(adminPage, {
-					path: `/wp/v2/pages/${resources.pricesPageId}`,
+				await apiFetch( adminPage, {
+					path: `/wp/v2/pages/${ resources.pricesPageId }`,
 					method: 'POST',
 					data: {
-						content: `<!-- wp:fair-events/event-prices ${JSON.stringify(
-							{ hiddenTicketTypeIds: [expiredId] }
-						)} /-->`,
+						content: `<!-- wp:fair-events/event-prices ${ JSON.stringify(
+							{ hiddenTicketTypeIds: [ expiredId ] }
+						) } /-->`,
 					},
-				});
+				} );
 
 				await resources.visitorPage.reload();
 				expect(
@@ -827,13 +836,13 @@ test.describe('Event Prices block', () => {
 							'.wp-block-fair-events-event-prices'
 						)
 					)
-				).toEqual({
+				).toEqual( {
 					'Upcoming tier': 'Until: 02/03/2099 09:05',
 					'Open tier': '',
-				});
+				} );
 			} finally {
 				await resources.visitorContext.close();
 			}
-		});
-	});
-});
+		} );
+	} );
+} );

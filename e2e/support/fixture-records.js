@@ -28,8 +28,8 @@ const SCRIPT = 'fixture-records.php';
  * @param {*} payload JSON-serializable value.
  * @return {string} Base64 string.
  */
-function encode(payload) {
-	return Buffer.from(JSON.stringify(payload)).toString('base64');
+function encode( payload ) {
+	return Buffer.from( JSON.stringify( payload ) ).toString( 'base64' );
 }
 
 /**
@@ -38,8 +38,8 @@ function encode(payload) {
  * @param {string[]} names Option names.
  * @return {Object} Name → { exists, value }.
  */
-export function readOptions(names) {
-	return runScript(SCRIPT, 'E2E_OPTIONS', `options ${encode(names)}`);
+export function readOptions( names ) {
+	return runScript( SCRIPT, 'E2E_OPTIONS', `options ${ encode( names ) }` );
 }
 
 /**
@@ -53,24 +53,24 @@ export function readOptions(names) {
 export function recordTracker() {
 	let records = emptyRecords();
 
-	const idOf = (record) =>
+	const idOf = ( record ) =>
 		'object' === typeof record && null !== record
-			? Number(record.id)
-			: Number(record);
-	const add = (key) => (record) => {
-		records[key].push(idOf(record));
+			? Number( record.id )
+			: Number( record );
+	const add = ( key ) => ( record ) => {
+		records[ key ].push( idOf( record ) );
 		return record;
 	};
 
 	return {
 		/** Event date (its tickets and generated occurrences go too). */
-		eventDate: add('eventDates'),
+		eventDate: add( 'eventDates' ),
 		/** Any post type: page, fair_event, wp_block (pattern). */
-		post: add('posts'),
+		post: add( 'posts' ),
 		/** WordPress user, whose content is reassigned to user 1. */
-		user: add('users'),
+		user: add( 'users' ),
 		/** Fair Events venue. */
-		venue: add('venues'),
+		venue: add( 'venues' ),
 
 		/**
 		 * Track a term.
@@ -79,8 +79,8 @@ export function recordTracker() {
 		 * @param {string}        taxonomy Taxonomy, `category` by default.
 		 * @return {Object|number} The record passed.
 		 */
-		term(record, taxonomy = 'category') {
-			records.terms.push({ taxonomy, id: idOf(record) });
+		term( record, taxonomy = 'category' ) {
+			records.terms.push( { taxonomy, id: idOf( record ) } );
 			return record;
 		},
 
@@ -92,13 +92,15 @@ export function recordTracker() {
 		 * @param {string[]} names Option names.
 		 * @return {Object} Name → { exists, value } as first read.
 		 */
-		keepOptions(names) {
-			const unread = names.filter((name) => !(name in records.options));
-			if (unread.length) {
-				Object.assign(records.options, readOptions(unread));
+		keepOptions( names ) {
+			const unread = names.filter(
+				( name ) => ! ( name in records.options )
+			);
+			if ( unread.length ) {
+				Object.assign( records.options, readOptions( unread ) );
 			}
 			return Object.fromEntries(
-				names.map((name) => [name, records.options[name]])
+				names.map( ( name ) => [ name, records.options[ name ] ] )
 			);
 		},
 
@@ -112,12 +114,16 @@ export function recordTracker() {
 			const pending = records;
 			records = emptyRecords();
 			const tracked =
-				Object.keys(pending.options).length ||
-				['eventDates', 'posts', 'terms', 'users', 'venues'].some(
-					(key) => pending[key].length
+				Object.keys( pending.options ).length ||
+				[ 'eventDates', 'posts', 'terms', 'users', 'venues' ].some(
+					( key ) => pending[ key ].length
 				);
 			return tracked
-				? runScript(SCRIPT, 'E2E_CLEANUP', `cleanup ${encode(pending)}`)
+				? runScript(
+						SCRIPT,
+						'E2E_CLEANUP',
+						`cleanup ${ encode( pending ) }`
+					)
 				: {};
 		},
 	};
@@ -134,18 +140,18 @@ function emptyRecords() {
 	};
 }
 
-export const test = base.extend({
+export const test = base.extend( {
 	/**
 	 * Test-scoped tracker, cleaned up after the test.
 	 *
 	 * @param {Object}   _   Unused fixtures bag.
 	 * @param {Function} use Playwright fixture callback.
 	 */
-	records: async ({}, use) => {
+	records: async ( {}, use ) => {
 		const tracker = recordTracker();
-		await use(tracker);
+		await use( tracker );
 		tracker.cleanup();
 	},
-});
+} );
 
 export { expect };

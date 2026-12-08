@@ -22,12 +22,12 @@ const RETIRED_ROUTES = [
 	'/fair-audience/v1/event-dates/1/gallery-invitations/stats',
 ];
 
-async function routeIsRegistered(request, path) {
-	const response = await request.get(`/wp-json${path}`);
-	if (response.status() !== 404) {
+async function routeIsRegistered( request, path ) {
+	const response = await request.get( `/wp-json${ path }` );
+	if ( response.status() !== 404 ) {
 		return true;
 	}
-	const body = await response.json().catch(() => null);
+	const body = await response.json().catch( () => null );
 	return body?.code !== 'rest_no_route';
 }
 
@@ -36,99 +36,110 @@ async function routeIsRegistered(request, path) {
  * single DB version target, so the gallery step (1.44.0) counts as recorded
  * once the stored version reaches it, whatever later upgrades add.
  */
-function versionAtLeast(version, minimum) {
-	const a = String(version).split('.').map(Number);
-	const b = minimum.split('.').map(Number);
-	for (let i = 0; i < Math.max(a.length, b.length); i++) {
-		if ((a[i] || 0) !== (b[i] || 0)) {
-			return (a[i] || 0) > (b[i] || 0);
+function versionAtLeast( version, minimum ) {
+	const a = String( version ).split( '.' ).map( Number );
+	const b = minimum.split( '.' ).map( Number );
+	for ( let i = 0; i < Math.max( a.length, b.length ); i++ ) {
+		if ( ( a[ i ] || 0 ) !== ( b[ i ] || 0 ) ) {
+			return ( a[ i ] || 0 ) > ( b[ i ] || 0 );
 		}
 	}
 	return true;
 }
 
 /** Any wp-cli call boots WordPress, which runs the pending upgrades. */
-function readGalleryState(attachmentId) {
+function readGalleryState( attachmentId ) {
 	return runScript(
 		'retired-gallery-state.php',
 		'E2E_STATE',
-		String(attachmentId)
+		String( attachmentId )
 	);
 }
 
-test.describe('Retired event gallery', () => {
-	test('upgrade removes gallery data, keeps media, and can repeat', () => {
-		const seed = runScript('seed-retired-gallery.php', 'E2E_SEED');
+test.describe( 'Retired event gallery', () => {
+	test( 'upgrade removes gallery data, keeps media, and can repeat', () => {
+		const seed = runScript( 'seed-retired-gallery.php', 'E2E_SEED' );
 
 		try {
-			const state = readGalleryState(seed.attachmentId);
+			const state = readGalleryState( seed.attachmentId );
 
-			expect(state.tables).toEqual({
+			expect( state.tables ).toEqual( {
 				fair_events_event_photos: false,
 				fair_events_photo_likes: false,
 				fair_audience_gallery_access_keys: false,
-			});
-			expect(state.attachmentExists).toBe(true);
+			} );
+			expect( state.attachmentExists ).toBe( true );
 			// The later photo step (1.46.0) removes the authors table and the
 			// `photos` choice that inherited the gallery flag.
-			expect(state.photoTableExists).toBe(false);
-			expect(state.eventsDbVersion).toBe(state.eventsDbTarget);
-			expect(versionAtLeast(state.audienceDbVersion, '1.46.0')).toBe(true);
-			expect(state.eventsFeatures).toEqual([]);
-			expect(state.audienceFeatures).toEqual([]);
+			expect( state.photoTableExists ).toBe( false );
+			expect( state.eventsDbVersion ).toBe( state.eventsDbTarget );
+			expect( versionAtLeast( state.audienceDbVersion, '1.46.0' ) ).toBe(
+				true
+			);
+			expect( state.eventsFeatures ).toEqual( [] );
+			expect( state.audienceFeatures ).toEqual( [] );
 
 			// Rewind the versions: the cleanup runs again over clean data.
-			wpCli('option update fair_events_db_version 3.35.0');
-			wpCli('option update fair_audience_db_version 1.43.0');
+			wpCli( 'option update fair_events_db_version 3.35.0' );
+			wpCli( 'option update fair_audience_db_version 1.43.0' );
 
-			const repeated = readGalleryState(seed.attachmentId);
-			expect(repeated.eventsDbVersion).toBe(repeated.eventsDbTarget);
-			expect(versionAtLeast(repeated.audienceDbVersion, '1.44.0')).toBe(true);
-			expect(repeated.attachmentExists).toBe(true);
-			expect(repeated.photoTableExists).toBe(false);
-			expect(repeated.audienceFeatures).toEqual([]);
+			const repeated = readGalleryState( seed.attachmentId );
+			expect( repeated.eventsDbVersion ).toBe( repeated.eventsDbTarget );
+			expect(
+				versionAtLeast( repeated.audienceDbVersion, '1.44.0' )
+			).toBe( true );
+			expect( repeated.attachmentExists ).toBe( true );
+			expect( repeated.photoTableExists ).toBe( false );
+			expect( repeated.audienceFeatures ).toEqual( [] );
 		} finally {
 			runScript(
 				'cleanup-retired-gallery.php',
 				'E2E_CLEANUP',
-				`${seed.attachmentId} ${seed.participantId}`
+				`${ seed.attachmentId } ${ seed.participantId }`
 			);
 		}
-	});
+	} );
 
-	for (const path of [
+	for ( const path of [
 		'/?gallery_key=e2eretiredtoken00000000000000000',
 		'/?event_gallery_id=1',
 		'/event-gallery/1/',
-	]) {
-		test(`old gallery link ${path} answers 410`, async ({ request }) => {
-			const response = await request.get(path, { maxRedirects: 0 });
-			expect(response.status()).toBe(410);
-			expect(await response.text()).toContain(
+	] ) {
+		test( `old gallery link ${ path } answers 410`, async ( {
+			request,
+		} ) => {
+			const response = await request.get( path, { maxRedirects: 0 } );
+			expect( response.status() ).toBe( 410 );
+			expect( await response.text() ).toContain(
 				'This event photo gallery is no longer available.'
 			);
-		});
+		} );
 	}
 
-	test('gallery REST routes are gone', async ({ request }) => {
-		for (const path of RETIRED_ROUTES) {
+	test( 'gallery REST routes are gone', async ( { request } ) => {
+		for ( const path of RETIRED_ROUTES ) {
 			expect(
-				await routeIsRegistered(request, path),
-				`${path} should be unregistered`
-			).toBe(false);
+				await routeIsRegistered( request, path ),
+				`${ path } should be unregistered`
+			).toBe( false );
 		}
-	});
+	} );
 
-	test('manage-event page has no Photos tab', async ({ page, seedEvent }) => {
-		const event = seedEvent('free');
-		await loginAsAdmin(page);
+	test( 'manage-event page has no Photos tab', async ( {
+		page,
+		seedEvent,
+	} ) => {
+		const event = seedEvent( 'free' );
+		await loginAsAdmin( page );
 		await page.goto(
-			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${event.eventDateId}`
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ event.eventDateId }`
 		);
 
 		await expect(
-			page.getByRole('tab', { name: 'Event Details' })
+			page.getByRole( 'tab', { name: 'Event Details' } )
 		).toBeVisible();
-		await expect(page.getByRole('tab', { name: 'Photos' })).toHaveCount(0);
-	});
-});
+		await expect( page.getByRole( 'tab', { name: 'Photos' } ) ).toHaveCount(
+			0
+		);
+	} );
+} );

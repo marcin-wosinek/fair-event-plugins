@@ -20,25 +20,25 @@ import { fileURLToPath } from 'url';
 import { discoverPlugins } from './plugin-workspaces.mjs';
 import { stampBuildVersions } from './version-stamp.mjs';
 
-const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+const rootDir = join( dirname( fileURLToPath( import.meta.url ) ), '..' );
 
-console.log('🏷️  Stamping build versions...\n');
+console.log( '🏷️  Stamping build versions...\n' );
 
 try {
-	const errors = stampBuildVersions({
+	const errors = stampBuildVersions( {
 		rootDir,
-		plugins: discoverPlugins(rootDir),
-	});
-	if (errors.length) {
-		console.error('❌ Stamping failed:');
-		for (const error of errors) {
-			console.error(`  - ${error}`);
+		plugins: discoverPlugins( rootDir ),
+	} );
+	if ( errors.length ) {
+		console.error( '❌ Stamping failed:' );
+		for ( const error of errors ) {
+			console.error( `  - ${ error }` );
 		}
-		process.exit(1);
+		process.exit( 1 );
 	}
-} catch (error) {
-	console.error(`❌ ${error.message}`);
-	process.exit(1);
+} catch ( error ) {
+	console.error( `❌ ${ error.message }` );
+	process.exit( 1 );
 }
 
-console.log('🎉 Stamp complete!');
+console.log( '🎉 Stamp complete!' );

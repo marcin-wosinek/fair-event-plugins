@@ -44,66 +44,69 @@ const HIDDEN_PAGES = [
 	},
 ];
 
-test.describe('Fair Form admin menu', () => {
-	test('top-level menu is present with Answers Overview and All Answers', async ({
+test.describe( 'Fair Form admin menu', () => {
+	test( 'top-level menu is present with Answers Overview and All Answers', async ( {
 		page,
-	}) => {
-		await loginAsAdmin(page);
-		await page.goto('/wp-admin/');
+	} ) => {
+		await loginAsAdmin( page );
+		await page.goto( '/wp-admin/' );
 
-		const menu = page.locator('#toplevel_page_fair-form');
-		await expect(menu).toBeVisible();
+		const menu = page.locator( '#toplevel_page_fair-form' );
+		await expect( menu ).toBeVisible();
 
-		for (const { slug } of VISIBLE_PAGES) {
+		for ( const { slug } of VISIBLE_PAGES ) {
 			await expect(
-				menu.locator(`a[href*="page=${slug}"]`).first(),
-				`menu link for ${slug} missing`
+				menu.locator( `a[href*="page=${ slug }"]` ).first(),
+				`menu link for ${ slug } missing`
 			).toBeAttached();
 		}
-	});
+	} );
 
-	test('every page mounts its React root', async ({ page }) => {
-		await loginAsAdmin(page);
+	test( 'every page mounts its React root', async ( { page } ) => {
+		await loginAsAdmin( page );
 
-		for (const { slug, root } of [...VISIBLE_PAGES, ...HIDDEN_PAGES]) {
-			await page.goto(`/wp-admin/admin.php?page=${slug}`);
+		for ( const { slug, root } of [ ...VISIBLE_PAGES, ...HIDDEN_PAGES ] ) {
+			await page.goto( `/wp-admin/admin.php?page=${ slug }` );
 			await expect(
-				page.locator(`#${root}`),
-				`${slug}: React root element missing`
+				page.locator( `#${ root }` ),
+				`${ slug }: React root element missing`
 			).toBeAttached();
 			await expect(
-				page.locator(`#${root} > *`).first(),
-				`${slug}: root is empty — admin bundle did not load`
-			).toBeAttached({ timeout: 15000 });
+				page.locator( `#${ root } > *` ).first(),
+				`${ slug }: root is empty — admin bundle did not load`
+			).toBeAttached( { timeout: 15000 } );
 		}
-	});
+	} );
 
-	test.describe('Answers Overview with seeded data', () => {
+	test.describe( 'Answers Overview with seeded data', () => {
 		let seed;
 
-		test.beforeAll(() => {
-			seed = runScript('seed-fair-form-answer.php', 'E2E_FAIR_FORM_SEED');
-		});
+		test.beforeAll( () => {
+			seed = runScript(
+				'seed-fair-form-answer.php',
+				'E2E_FAIR_FORM_SEED'
+			);
+		} );
 
-		test.afterAll(() => {
+		test.afterAll( () => {
 			runScript(
 				'cleanup-fair-form-answer.php',
 				'E2E_FAIR_FORM_CLEANUP',
-				`${seed.postId} ${seed.submissionId} ${seed.answerId}`
+				`${ seed.postId } ${ seed.submissionId } ${ seed.answerId }`
 			);
-		});
+		} );
 
-		test('renders the seeded submission row, not just an empty table', async ({
+		test( 'renders the seeded submission row, not just an empty table', async ( {
 			page,
-		}) => {
-			await loginAsAdmin(page);
-			await page.goto('/wp-admin/admin.php?page=fair-form');
+		} ) => {
+			await loginAsAdmin( page );
+			await page.goto( '/wp-admin/admin.php?page=fair-form' );
 
 			await expect(
-				page.getByRole('cell', { name: seed.postTitle }),
+				page.getByRole( 'cell', { name: seed.postTitle } ),
 				'seeded page title missing from the grouped-by-page table — a ' +
 					'root with children is not enough, the row must carry real data'
-			).toBeVisible({ timeout: 15000 });
-		});
-	});
-});
+			).toBeVisible( { timeout: 15000 } );
+		} );
+	} );
+} );

@@ -12,12 +12,12 @@ import { wpCli } from './wp-cli.js';
 const OPTION = 'fair_events_experimental_features';
 
 function storedFeatures() {
-	const out = wpCli(`option get ${OPTION} --format=json`, {
+	const out = wpCli( `option get ${ OPTION } --format=json`, {
 		allowFailure: true,
-	}).trim();
-	const parsed = out ? JSON.parse(out) : {};
+	} ).trim();
+	const parsed = out ? JSON.parse( out ) : {};
 	// An empty PHP array comes back as `[]`; keys set on it would be lost.
-	return parsed && !Array.isArray(parsed) && 'object' === typeof parsed
+	return parsed && ! Array.isArray( parsed ) && 'object' === typeof parsed
 		? parsed
 		: {};
 }
@@ -30,26 +30,26 @@ function storedFeatures() {
  *                                  value so the bundle's default applies.
  * @return {boolean|undefined} The previously stored value, for restoring.
  */
-export function setExperimentalFeature(key, value) {
+export function setExperimentalFeature( key, value ) {
 	const features = storedFeatures();
-	const previous = Object.prototype.hasOwnProperty.call(features, key)
-		? features[key]
+	const previous = Object.prototype.hasOwnProperty.call( features, key )
+		? features[ key ]
 		: undefined;
 
-	if (undefined === value) {
+	if ( undefined === value ) {
 		// The option's sanitizer keeps stored values for keys a write leaves
 		// out, so clearing one means rewriting the option from scratch.
-		delete features[key];
-		wpCli(`option delete ${OPTION}`, { allowFailure: true });
-		if (0 === Object.keys(features).length) {
+		delete features[ key ];
+		wpCli( `option delete ${ OPTION }`, { allowFailure: true } );
+		if ( 0 === Object.keys( features ).length ) {
 			return previous;
 		}
 	} else {
-		features[key] = value;
+		features[ key ] = value;
 	}
 
 	wpCli(
-		`option update ${OPTION} '${JSON.stringify(features)}' --format=json`
+		`option update ${ OPTION } '${ JSON.stringify( features ) }' --format=json`
 	);
 	return previous;
 }

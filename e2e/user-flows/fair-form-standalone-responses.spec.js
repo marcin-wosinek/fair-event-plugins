@@ -12,48 +12,48 @@
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin, runScript } from '../support/wp-cli.js';
 
-test.describe('Fair Form standalone questionnaire responses', () => {
+test.describe( 'Fair Form standalone questionnaire responses', () => {
 	let seed;
 
-	test.beforeAll(() => {
-		seed = runScript('seed-fair-form-answer.php', 'E2E_FAIR_FORM_SEED');
-	});
+	test.beforeAll( () => {
+		seed = runScript( 'seed-fair-form-answer.php', 'E2E_FAIR_FORM_SEED' );
+	} );
 
-	test.afterAll(() => {
+	test.afterAll( () => {
 		runScript(
 			'cleanup-fair-form-answer.php',
 			'E2E_FAIR_FORM_CLEANUP',
-			`${seed.postId} ${seed.submissionId} ${seed.answerId}`
+			`${ seed.postId } ${ seed.submissionId } ${ seed.answerId }`
 		);
-	});
+	} );
 
-	test('hides participant columns and opens the submission detail page from the date link', async ({
+	test( 'hides participant columns and opens the submission detail page from the date link', async ( {
 		page,
-	}) => {
-		await loginAsAdmin(page);
+	} ) => {
+		await loginAsAdmin( page );
 		await page.goto(
-			`/wp-admin/admin.php?page=fair-form-questionnaire-responses&post_id=${seed.postId}`
+			`/wp-admin/admin.php?page=fair-form-questionnaire-responses&post_id=${ seed.postId }`
 		);
 
 		await expect(
-			page.getByRole('cell', { name: 'E2E Answer Value' })
-		).toBeVisible({ timeout: 15000 });
+			page.getByRole( 'cell', { name: 'E2E Answer Value' } )
+		).toBeVisible( { timeout: 15000 } );
 
 		await expect(
-			page.getByRole('columnheader', { name: 'Email' })
+			page.getByRole( 'columnheader', { name: 'Email' } )
 		).not.toBeAttached();
 
-		const row = page.locator('tr', { hasText: 'E2E Answer Value' });
-		await row.locator('a').click();
+		const row = page.locator( 'tr', { hasText: 'E2E Answer Value' } );
+		await row.locator( 'a' ).click();
 
-		await expect(page).toHaveURL(
+		await expect( page ).toHaveURL(
 			new RegExp(
-				`page=fair-form-submission-detail&submission_id=${seed.submissionId}`
+				`page=fair-form-submission-detail&submission_id=${ seed.submissionId }`
 			)
 		);
 		await expect(
-			page.getByText('How did you hear about us?')
+			page.getByText( 'How did you hear about us?' )
 		).toBeVisible();
-		await expect(page.getByText('E2E Answer Value')).toBeVisible();
-	});
-});
+		await expect( page.getByText( 'E2E Answer Value' ) ).toBeVisible();
+	} );
+} );

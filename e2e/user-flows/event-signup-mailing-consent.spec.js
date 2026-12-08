@@ -92,11 +92,9 @@ test( 'mailing consent survives signup, display, and filtering', async ( {
 		// The List names each ticket holder without their email; match the
 		// name cell exactly, as one name contains the other.
 		const rowOf = ( name ) =>
-			page
-				.getByRole( 'row' )
-				.filter( {
-					has: page.getByRole( 'cell', { name, exact: true } ),
-				} );
+			page.getByRole( 'row' ).filter( {
+				has: page.getByRole( 'cell', { name, exact: true } ),
+			} );
 		const uncheckedRow = rowOf( 'Unchecked Mailing Signup' );
 		const checkedRow = rowOf( 'Checked Mailing Signup' );
 		await expect( uncheckedRow ).toContainText( 'No' );

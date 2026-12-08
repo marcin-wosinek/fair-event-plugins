@@ -15,14 +15,14 @@ export const CALENDAR_PATH = '/wp-admin/admin.php?page=fair-events-calendar';
  *
  * @param {import('@playwright/test').Page} page Page.
  */
-export async function openCalendar(page) {
-	await loginAsAdmin(page);
-	await page.goto(CALENDAR_PATH);
-	await page.waitForFunction(() => window.wp?.apiFetch);
+export async function openCalendar( page ) {
+	await loginAsAdmin( page );
+	await page.goto( CALENDAR_PATH );
+	await page.waitForFunction( () => window.wp?.apiFetch );
 }
 
-export function searchParam(page, name) {
-	return new URL(page.url()).searchParams.get(name);
+export function searchParam( page, name ) {
+	return new URL( page.url() ).searchParams.get( name );
 }
 
 /**
@@ -31,46 +31,46 @@ export function searchParam(page, name) {
  * @param {import('@playwright/test').Page} page Page with `wp.apiFetch`.
  * @return {Object} createCategory, createEventDate and cleanup.
  */
-export function calendarFixtures(page) {
+export function calendarFixtures( page ) {
 	const categories = [];
 	const eventDates = [];
 
 	return {
-		async createCategory(name) {
-			const category = await apiFetch(page, {
+		async createCategory( name ) {
+			const category = await apiFetch( page, {
 				path: '/wp/v2/categories',
 				method: 'POST',
 				data: { name },
-			});
-			categories.push(category);
+			} );
+			categories.push( category );
 			return category;
 		},
-		async createEventDate(title, start, end, categoryIds = []) {
-			const eventDate = await apiFetch(page, {
+		async createEventDate( title, start, end, categoryIds = [] ) {
+			const eventDate = await apiFetch( page, {
 				path: '/fair-events/v1/event-dates',
 				method: 'POST',
 				data: {
 					title,
-					...timingFields(start, end),
+					...timingFields( start, end ),
 					link_type: 'none',
 					categories: categoryIds,
 				},
-			});
-			eventDates.push(eventDate);
+			} );
+			eventDates.push( eventDate );
 			return eventDate;
 		},
 		async cleanup() {
-			for (const eventDate of eventDates) {
-				await apiFetch(page, {
-					path: `/fair-events/v1/event-dates/${eventDate.id}`,
+			for ( const eventDate of eventDates ) {
+				await apiFetch( page, {
+					path: `/fair-events/v1/event-dates/${ eventDate.id }`,
 					method: 'DELETE',
-				}).catch(() => {});
+				} ).catch( () => {} );
 			}
-			for (const category of categories) {
-				await apiFetch(page, {
-					path: `/wp/v2/categories/${category.id}?force=true`,
+			for ( const category of categories ) {
+				await apiFetch( page, {
+					path: `/wp/v2/categories/${ category.id }?force=true`,
 					method: 'DELETE',
-				}).catch(() => {});
+				} ).catch( () => {} );
 			}
 		},
 	};

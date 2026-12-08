@@ -34,17 +34,17 @@ import { fileURLToPath } from 'node:url';
 import { test } from '@playwright/test';
 import { runScript } from './wp-cli.js';
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const RESULTS_DIR = `${ROOT}e2e-results`;
+const ROOT = fileURLToPath( new URL( '../../', import.meta.url ) );
+const RESULTS_DIR = `${ ROOT }e2e-results`;
 
 /** Masks values that must never reach shared CI output. */
-function scrub(line) {
+function scrub( line ) {
 	return line
-		.slice(0, 300)
-		.split(' ')
-		.map((word) => (word.includes('@') ? '[email]' : word))
-		.join(' ')
-		.replaceAll('e2e-meta-access-token', '[token]');
+		.slice( 0, 300 )
+		.split( ' ' )
+		.map( ( word ) => ( word.includes( '@' ) ? '[email]' : word ) )
+		.join( ' ' )
+		.replaceAll( 'e2e-meta-access-token', '[token]' );
 }
 
 /**
@@ -53,41 +53,45 @@ function scrub(line) {
  * @param {string} hook Cron hook name.
  * @return {object} Exit status, executed hooks, summary and warnings.
  */
-function runHook(hook) {
+function runHook( hook ) {
 	const started = Date.now();
 	let status = 0;
 	let output = '';
 	try {
 		// stderr is merged into stdout, so WP-CLI warnings are kept too.
 		output = execSync(
-			`npx wp-env run tests-cli wp cron event run ${hook} 2>&1`,
-			{ cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+			`npx wp-env run tests-cli wp cron event run ${ hook } 2>&1`,
+			{ cwd: ROOT, encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'pipe' ] }
 		);
-	} catch (err) {
+	} catch ( err ) {
 		status = typeof err.status === 'number' ? err.status : -1;
-		output = `${err.stdout || ''}\n${err.stderr || ''}`;
+		output = `${ err.stdout || '' }\n${ err.stderr || '' }`;
 	}
-	const lines = output.split('\n').map((line) => line.trim());
+	const lines = output.split( '\n' ).map( ( line ) => line.trim() );
 	return {
 		hook,
 		status,
 		duration_ms: Date.now() - started,
 		executed: lines
-			.map((line) => line.match(/^Executed the cron event '([^']+)'/))
-			.filter(Boolean)
-			.map((match) => match[1]),
+			.map( ( line ) =>
+				line.match( /^Executed the cron event '([^']+)'/ )
+			)
+			.filter( Boolean )
+			.map( ( match ) => match[ 1 ] ),
 		summary:
 			lines
-				.filter((line) => /^Success: Executed a total of/.test(line))
-				.map(scrub)[0] || null,
+				.filter( ( line ) =>
+					/^Success: Executed a total of/.test( line )
+				)
+				.map( scrub )[ 0 ] || null,
 		warnings: lines
-			.filter((line) =>
+			.filter( ( line ) =>
 				/^(Warning|Error|PHP (Fatal|Warning|Notice|Deprecated)|Fatal error)/.test(
 					line
 				)
 			)
-			.map(scrub)
-			.slice(0, 20),
+			.map( scrub )
+			.slice( 0, 20 ),
 	};
 }
 
@@ -97,14 +101,14 @@ function runHook(hook) {
  * @param {import('@playwright/test').APIRequestContext|undefined} request
  * @return {Promise<string|null>} HTTP date, or null.
  */
-async function webClock(request) {
-	if (!request) {
+async function webClock( request ) {
+	if ( ! request ) {
 		return null;
 	}
 	try {
-		const response = await request.head('/wp-json/', {
+		const response = await request.head( '/wp-json/', {
 			failOnStatusCode: false,
-		});
+		} );
 		return response.headers().date || null;
 	} catch {
 		return null;
@@ -118,15 +122,17 @@ async function webClock(request) {
  * @param {import('@playwright/test').APIRequestContext|undefined} request
  * @return {Promise<object>} Diagnostics, plus `scheduled` hook names.
  */
-async function snapshot(transactionId, request) {
+async function snapshot( transactionId, request ) {
 	const state = runScript(
 		'cron-flush-diagnostics.php',
 		'E2E_CRON_DIAG',
-		transactionId ? String(transactionId) : ''
+		transactionId ? String( transactionId ) : ''
 	);
 	return {
-		web_date: await webClock(request),
-		scheduled: [...new Set(state.cron_events.map((event) => event.hook))],
+		web_date: await webClock( request ),
+		scheduled: [
+			...new Set( state.cron_events.map( ( event ) => event.hook ) ),
+		],
 		...state,
 	};
 }
@@ -139,8 +145,8 @@ async function snapshot(transactionId, request) {
  * @param {import('@playwright/test').APIRequestContext} [options.request]       Request context for the web clock.
  * @return {Promise<object>} The snapshot.
  */
-export function cronState({ transactionId, request } = {}) {
-	return snapshot(transactionId, request);
+export function cronState( { transactionId, request } = {} ) {
+	return snapshot( transactionId, request );
 }
 
 /**
@@ -158,11 +164,11 @@ export async function runScheduledHooks(
 	hooks,
 	{ label, transactionId, request } = {}
 ) {
-	const before = await snapshot(transactionId, request);
+	const before = await snapshot( transactionId, request );
 	const runs = hooks
-		.filter((hook) => before.scheduled.includes(hook))
-		.map(runHook);
-	const after = await snapshot(transactionId, request);
+		.filter( ( hook ) => before.scheduled.includes( hook ) )
+		.map( runHook );
+	const after = await snapshot( transactionId, request );
 	const record = { label, hooks, before, runs, after };
 
 	let info = null;
@@ -171,37 +177,37 @@ export async function runScheduledHooks(
 	} catch {
 		// Called outside a test: no attachment, the JSONL file still records it.
 	}
-	if (info) {
-		record.test = info.titlePath.join(' › ');
+	if ( info ) {
+		record.test = info.titlePath.join( ' › ' );
 		record.retry = info.retry;
-		await info.attach(`cron-diagnostics-${label}`, {
-			body: JSON.stringify(record, null, 2),
+		await info.attach( `cron-diagnostics-${ label }`, {
+			body: JSON.stringify( record, null, 2 ),
 			contentType: 'application/json',
-		});
+		} );
 	}
 
 	// A compact line in the job log; the full record is in the artifact.
 	// eslint-disable-next-line no-console -- deliberate CI diagnostic output.
 	console.log(
-		`E2E_CRON_RUN ${JSON.stringify({
+		`E2E_CRON_RUN ${ JSON.stringify( {
 			label,
 			wp_cli: before.wp_cli_version,
-			core: [before.core_version, after.core_version],
+			core: [ before.core_version, after.core_version ],
 			doing_cron: before.doing_cron,
-			runs: runs.map((run) => ({
+			runs: runs.map( ( run ) => ( {
 				hook: run.hook,
 				status: run.status,
 				executed: run.executed.length,
 				warnings: run.warnings,
-			})),
-			outbox: after.meta_outbox.map((row) => row.state),
-			mail: [before.captured_mail, after.captured_mail],
-		})}`
+			} ) ),
+			outbox: after.meta_outbox.map( ( row ) => row.state ),
+			mail: [ before.captured_mail, after.captured_mail ],
+		} ) }`
 	);
-	mkdirSync(RESULTS_DIR, { recursive: true });
+	mkdirSync( RESULTS_DIR, { recursive: true } );
 	appendFileSync(
-		`${RESULTS_DIR}/cron-diagnostics.jsonl`,
-		`${JSON.stringify(record)}\n`
+		`${ RESULTS_DIR }/cron-diagnostics.jsonl`,
+		`${ JSON.stringify( record ) }\n`
 	);
 	return record;
 }

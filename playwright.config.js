@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
 
-dotenv.config({ quiet: true });
+dotenv.config( { quiet: true } );
 
 /**
  * Root-level Playwright config for the isolated E2E harness.
@@ -13,23 +13,23 @@ dotenv.config({ quiet: true });
  * This config is E2E-only; per-plugin API tests keep their own
  * `playwright.config.js` (e.g. fair-audience).
  */
-export default defineConfig({
+export default defineConfig( {
 	testDir: './e2e',
-	testMatch: ['**/*.spec.js'],
+	testMatch: [ '**/*.spec.js' ],
 	// The tests site must run the pinned core before and after the run (#2616).
 	globalSetup: './e2e/global-setup.js',
 	globalTeardown: './e2e/global-teardown.js',
 
 	fullyParallel: false,
-	forbidOnly: !!process.env.CI,
+	forbidOnly: !! process.env.CI,
 	retries: process.env.CI ? 2 : 0,
 	workers: 1,
 	reporter: process.env.CI
 		? [
-				['github'],
-				['html'],
+				[ 'github' ],
+				[ 'html' ],
 				// Per-shard stats (duration, flaky, failures) for CI benchmarks.
-				['json', { outputFile: 'e2e-results/results.json' }],
+				[ 'json', { outputFile: 'e2e-results/results.json' } ],
 				[
 					'@estruyf/github-actions-reporter',
 					{
@@ -54,7 +54,7 @@ export default defineConfig({
 	projects: [
 		{
 			name: 'chromium',
-			use: { ...devices['Desktop Chrome'] },
+			use: { ...devices[ 'Desktop Chrome' ] },
 		},
 	],
-});
+} );

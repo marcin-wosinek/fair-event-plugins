@@ -22,112 +22,114 @@ const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
 const adminHeaders = {
 	Authorization:
 		'Basic ' +
-		Buffer.from(`${ADMIN_USER}:${ADMIN_PASSWORD}`).toString('base64'),
+		Buffer.from( `${ ADMIN_USER }:${ ADMIN_PASSWORD }` ).toString(
+			'base64'
+		),
 };
 
-test.describe('signup totals around zero', () => {
-	async function arm(request, ticketTypes = {}) {
+test.describe( 'signup totals around zero', () => {
+	async function arm( request, ticketTypes = {} ) {
 		const response = await request.put(
 			'/wp-json/fair-e2e/v1/line-item-totals/fixture',
 			{ headers: adminHeaders, data: { ticket_types: ticketTypes } }
 		);
-		expect(response.ok()).toBe(true);
+		expect( response.ok() ).toBe( true );
 	}
 
-	async function stored(request, eventDateId) {
+	async function stored( request, eventDateId ) {
 		const response = await request.get(
-			`/wp-json/fair-e2e/v1/line-item-totals?event_date_ids[]=${eventDateId}`,
+			`/wp-json/fair-e2e/v1/line-item-totals?event_date_ids[]=${ eventDateId }`,
 			{ headers: adminHeaders }
 		);
-		expect(response.ok()).toBe(true);
+		expect( response.ok() ).toBe( true );
 		return response.json();
 	}
 
-	async function submitSignup(page, event, label) {
+	async function submitSignup( page, event, label ) {
 		const stamp = Date.now();
 
-		await page.goto(event.pageUrl);
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		await page.goto( event.pageUrl );
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 
-		await form.locator('input[name="ticket_type_id"]').check();
+		await form.locator( 'input[name="ticket_type_id"]' ).check();
 		await form
-			.locator('input[name="name"]')
-			.fill(`E2E Totals ${label} ${stamp}`);
+			.locator( 'input[name="name"]' )
+			.fill( `E2E Totals ${ label } ${ stamp }` );
 		await form
-			.locator('input[name="email"]')
-			.fill(`totals.${label}.${stamp}@example.test`);
-		await form.locator('button[type="submit"]').click();
+			.locator( 'input[name="email"]' )
+			.fill( `totals.${ label }.${ stamp }@example.test` );
+		await form.locator( 'button[type="submit"]' ).click();
 	}
 
-	test.afterEach(async ({ request }) => {
+	test.afterEach( async ( { request } ) => {
 		// Leave no price override behind for other specs.
-		await arm(request);
-	});
+		await arm( request );
+	} );
 
-	test('a price below half a cent confirms the registration without payment', async ({
+	test( 'a price below half a cent confirms the registration without payment', async ( {
 		page,
 		request,
 		seedEvent,
-	}) => {
-		const event = seedEvent('paid');
-		await arm(request, { [event.ticketTypeId]: 0.004 });
+	} ) => {
+		const event = seedEvent( 'paid' );
+		await arm( request, { [ event.ticketTypeId ]: 0.004 } );
 
-		await submitSignup(page, event, 'free');
+		await submitSignup( page, event, 'free' );
 
 		await expect(
-			page.getByText('You have successfully registered', {
+			page.getByText( 'You have successfully registered', {
 				exact: false,
-			})
+			} )
 		).toBeVisible();
-		await expect(page).not.toHaveURL(/fair_payment_callback=true/);
+		await expect( page ).not.toHaveURL( /fair_payment_callback=true/ );
 
 		const { signups, transactions } = await stored(
 			request,
 			event.eventDateId
 		);
-		expect(signups).toHaveLength(1);
-		expect(signups[0].amount).toBe('0.00');
-		expect(signups[0].status).toBe('confirmed');
-		expect(signups[0].transaction_id).toBeNull();
-		expect(transactions).toEqual([]);
-	});
+		expect( signups ).toHaveLength( 1 );
+		expect( signups[ 0 ].amount ).toBe( '0.00' );
+		expect( signups[ 0 ].status ).toBe( 'confirmed' );
+		expect( signups[ 0 ].transaction_id ).toBeNull();
+		expect( transactions ).toEqual( [] );
+	} );
 
-	test('a price of half a cent is one cent to pay at checkout', async ({
+	test( 'a price of half a cent is one cent to pay at checkout', async ( {
 		page,
 		request,
 		seedEvent,
-	}) => {
-		const event = seedEvent('paid');
-		await arm(request, { [event.ticketTypeId]: 0.005 });
+	} ) => {
+		const event = seedEvent( 'paid' );
+		await arm( request, { [ event.ticketTypeId ]: 0.005 } );
 
-		await submitSignup(page, event, 'cent');
+		await submitSignup( page, event, 'cent' );
 
 		// Wait for the confirmation UI rather than the navigation itself
 		// (see ticket-purchase-confirmation.spec.js).
 		await expect(
-			page.getByText('Payment confirmed', { exact: false })
-		).toBeVisible({ timeout: 30000 });
-		await expect(page).toHaveURL(/fair_payment_callback=true/);
+			page.getByText( 'Payment confirmed', { exact: false } )
+		).toBeVisible( { timeout: 30000 } );
+		await expect( page ).toHaveURL( /fair_payment_callback=true/ );
 
 		const { signups, transactions } = await stored(
 			request,
 			event.eventDateId
 		);
-		expect(signups).toHaveLength(1);
-		expect(signups[0].amount).toBe('0.01');
-		expect(signups[0].status).toBe('confirmed');
+		expect( signups ).toHaveLength( 1 );
+		expect( signups[ 0 ].amount ).toBe( '0.01' );
+		expect( signups[ 0 ].status ).toBe( 'confirmed' );
 
-		expect(transactions).toHaveLength(1);
-		expect(transactions[0].id).toBe(signups[0].transaction_id);
-		expect(transactions[0].amount).toBe('0.01');
-		expect(transactions[0].status).toBe('paid');
+		expect( transactions ).toHaveLength( 1 );
+		expect( transactions[ 0 ].id ).toBe( signups[ 0 ].transaction_id );
+		expect( transactions[ 0 ].amount ).toBe( '0.01' );
+		expect( transactions[ 0 ].status ).toBe( 'paid' );
 		expect(
-			transactions[0].line_items.map((line) => [
+			transactions[ 0 ].line_items.map( ( line ) => [
 				line.quantity,
 				line.unit_amount,
 				line.total_amount,
-			])
-		).toEqual([[1, '0.01', '0.01']]);
-	});
-});
+			] )
+		).toEqual( [ [ 1, '0.01', '0.01' ] ] );
+	} );
+} );

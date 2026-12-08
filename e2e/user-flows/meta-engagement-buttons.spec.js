@@ -27,10 +27,10 @@ const CAPTURE = /\/fair-events-experimental\/v1\/meta-engagement/;
 const PURCHASE_PATH = '/?e2e-purchase-page=1';
 
 /** Set the `fair_events_experimental_features` option to a `{bundle: bool}` map. */
-function setExperimentalFeatures(map) {
-	const json = JSON.stringify(map).replace(/'/g, "'\\''");
+function setExperimentalFeatures( map ) {
+	const json = JSON.stringify( map ).replace( /'/g, "'\\''" );
 	wpCli(
-		`option update fair_events_experimental_features '${json}' --format=json`
+		`option update fair_events_experimental_features '${ json }' --format=json`
 	);
 }
 
@@ -40,18 +40,18 @@ function setExperimentalFeatures(map) {
  * @param {import('@playwright/test').Page} page    Playwright page.
  * @param {string}                          pageUrl Event page URL (cookie scope).
  */
-async function grantMarketingConsent(page, pageUrl) {
-	await page.addInitScript(() => {
+async function grantMarketingConsent( page, pageUrl ) {
+	await page.addInitScript( () => {
 		// eslint-disable-next-line camelcase -- matches the real consent API's global name.
 		window.wp_has_consent = () => true;
-	});
-	await page.context().addCookies([
+	} );
+	await page.context().addCookies( [
 		{
 			name: '_fbp',
-			value: `fb.1.${Date.now()}.e2eengagement`,
+			value: `fb.1.${ Date.now() }.e2eengagement`,
 			url: pageUrl,
 		},
-	]);
+	] );
 }
 
 /**
@@ -60,17 +60,17 @@ async function grantMarketingConsent(page, pageUrl) {
  * @param {number} postId Event post ID.
  * @return {{rows: Array, requests: Array}} State.
  */
-function deliveredState(postId) {
+function deliveredState( postId ) {
 	const state = runScript(
 		'meta-engagement-state.php',
 		'E2E_META_ENGAGEMENT',
-		String(postId)
+		String( postId )
 	);
 	return {
 		rows: state.rows,
 		requests: state.requests
-			.map((request) => request?.data?.[0])
-			.filter((event) => event?.custom_data?.post_id === postId),
+			.map( ( request ) => request?.data?.[ 0 ] )
+			.filter( ( event ) => event?.custom_data?.post_id === postId ),
 	};
 }
 
@@ -80,95 +80,97 @@ function deliveredState(postId) {
  *
  * @param {import('@playwright/test').Page} page Playwright page.
  */
-async function closeCalendarDropdown(page) {
-	await expect(async () => {
-		await page.mouse.click(1, 1);
-		await expect(page.locator('.calendar-dropdown')).toHaveCount(0, {
+async function closeCalendarDropdown( page ) {
+	await expect( async () => {
+		await page.mouse.click( 1, 1 );
+		await expect( page.locator( '.calendar-dropdown' ) ).toHaveCount( 0, {
 			timeout: 500,
-		});
-	}).toPass();
+		} );
+	} ).toPass();
 }
 
 /** Collect capture requests the page sends. */
-function recordCaptures(page) {
+function recordCaptures( page ) {
 	const captures = [];
-	page.on('request', (request) => {
-		if (CAPTURE.test(request.url()) && request.method() === 'POST') {
-			captures.push(request.postDataJSON());
+	page.on( 'request', ( request ) => {
+		if ( CAPTURE.test( request.url() ) && request.method() === 'POST' ) {
+			captures.push( request.postDataJSON() );
 		}
-	});
+	} );
 	return captures;
 }
 
-test.describe('Meta engagement button events', () => {
-	test.describe.configure({ mode: 'serial' });
+test.describe( 'Meta engagement button events', () => {
+	test.describe.configure( { mode: 'serial' } );
 
-	test.beforeAll(() => {
-		setExperimentalFeatures({ 'meta-conversions': true });
+	test.beforeAll( () => {
+		setExperimentalFeatures( { 'meta-conversions': true } );
 		wpCli(
 			'option update fair_events_experimental_meta_dataset_id 1234567890123456'
 		);
 		wpCli(
 			'option update fair_events_experimental_meta_access_token e2e-meta-access-token'
 		);
-	});
+	} );
 
-	test.afterAll(() => {
-		wpCli('option delete fair_events_experimental_features');
-		wpCli('option delete fair_events_experimental_meta_dataset_id');
-		wpCli('option delete fair_events_experimental_meta_access_token');
-	});
+	test.afterAll( () => {
+		wpCli( 'option delete fair_events_experimental_features' );
+		wpCli( 'option delete fair_events_experimental_meta_dataset_id' );
+		wpCli( 'option delete fair_events_experimental_meta_access_token' );
+	} );
 
-	test.beforeEach(() => {
-		wpCli('option delete fair_e2e_meta_requests', { allowFailure: true });
-		wpCli('option delete fair_e2e_meta_response', { allowFailure: true });
+	test.beforeEach( () => {
+		wpCli( 'option delete fair_e2e_meta_requests', { allowFailure: true } );
+		wpCli( 'option delete fair_e2e_meta_response', { allowFailure: true } );
 		// Delivery must not depend on scheduling: drop any queued worker run.
-		wpCli('cron event delete fair_events_experimental_meta_deliver', {
+		wpCli( 'cron event delete fair_events_experimental_meta_deliver', {
 			allowFailure: true,
-		});
-	});
+		} );
+	} );
 
-	test.afterEach(() => {
-		wpCli('option delete fair_e2e_meta_response', { allowFailure: true });
-	});
+	test.afterEach( () => {
+		wpCli( 'option delete fair_e2e_meta_response', { allowFailure: true } );
+	} );
 
-	test('the calendar button sends one calendar event and still opens the dropdown', async ({
+	test( 'the calendar button sends one calendar event and still opens the dropdown', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('meta-engagement');
-		await grantMarketingConsent(page, event.pageUrl);
-		const captures = recordCaptures(page);
-		await page.goto(event.pageUrl);
-		await page.waitForLoadState('networkidle');
-		expect(captures).toHaveLength(0);
+	} ) => {
+		const event = seedEvent( 'meta-engagement' );
+		await grantMarketingConsent( page, event.pageUrl );
+		const captures = recordCaptures( page );
+		await page.goto( event.pageUrl );
+		await page.waitForLoadState( 'networkidle' );
+		expect( captures ).toHaveLength( 0 );
 
-		const response = page.waitForResponse(CAPTURE);
-		await page.getByText('Add to calendar').click();
+		const response = page.waitForResponse( CAPTURE );
+		await page.getByText( 'Add to calendar' ).click();
 		const answer = await response;
-		expect(answer.status()).toBe(200);
-		expect(await answer.json()).toEqual({ received: true });
-		await expect(page.locator('.calendar-dropdown')).toBeVisible();
+		expect( answer.status() ).toBe( 200 );
+		expect( await answer.json() ).toEqual( { received: true } );
+		await expect( page.locator( '.calendar-dropdown' ) ).toBeVisible();
 
 		// A provider choice inside the dropdown is not counted again.
-		const download = page.waitForEvent('download');
-		await page.locator('.calendar-dropdown [data-provider="ics"]').click();
+		const download = page.waitForEvent( 'download' );
+		await page
+			.locator( '.calendar-dropdown [data-provider="ics"]' )
+			.click();
 		await download;
-		await expect(page.locator('.calendar-dropdown')).toHaveCount(0);
-		await page.waitForLoadState('networkidle');
-		expect(captures).toHaveLength(1);
-		expect(captures[0]).toMatchObject({
+		await expect( page.locator( '.calendar-dropdown' ) ).toHaveCount( 0 );
+		await page.waitForLoadState( 'networkidle' );
+		expect( captures ).toHaveLength( 1 );
+		expect( captures[ 0 ] ).toMatchObject( {
 			action: 'calendar',
 			post_id: event.eventId,
 			event_date_id: event.eventDateId,
-		});
+		} );
 
-		const state = deliveredState(event.eventId);
-		expect(state.rows).toEqual([
+		const state = deliveredState( event.eventId );
+		expect( state.rows ).toEqual( [
 			{
 				event_name: 'FairEventCalendarClick',
 				state: 'immediate_received',
-				event_date_id: String(event.eventDateId),
+				event_date_id: String( event.eventDateId ),
 				transaction_id: null,
 				fbp: '',
 				fbc: '',
@@ -179,196 +181,198 @@ test.describe('Meta engagement button events', () => {
 					fbtrace_id: 'E2Efbtrace00000',
 				},
 			},
-		]);
-		expect(state.requests[0]).not.toHaveProperty('test_event_code');
-		expect(state.requests).toHaveLength(1);
-		expect(state.requests[0].custom_data).toEqual({
+		] );
+		expect( state.requests[ 0 ] ).not.toHaveProperty( 'test_event_code' );
+		expect( state.requests ).toHaveLength( 1 );
+		expect( state.requests[ 0 ].custom_data ).toEqual( {
 			post_id: event.eventId,
 			event_date_id: event.eventDateId,
 			action: 'calendar',
-		});
-		expect(state.requests[0].event_source_url).toBe(event.pageUrl);
+		} );
+		expect( state.requests[ 0 ].event_source_url ).toBe( event.pageUrl );
 		// The visitor's own browser, read from the tracking request.
-		expect(state.requests[0].user_data.client_user_agent).toBe(
-			await page.evaluate(() => navigator.userAgent)
+		expect( state.requests[ 0 ].user_data.client_user_agent ).toBe(
+			await page.evaluate( () => navigator.userAgent )
 		);
-	});
+	} );
 
-	test('a keyboard-activated same-page ticket jump sends one ticket event and still jumps', async ({
+	test( 'a keyboard-activated same-page ticket jump sends one ticket event and still jumps', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('meta-engagement');
-		await grantMarketingConsent(page, event.pageUrl);
-		const captures = recordCaptures(page);
-		await page.goto(event.pageUrl);
+	} ) => {
+		const event = seedEvent( 'meta-engagement' );
+		await grantMarketingConsent( page, event.pageUrl );
+		const captures = recordCaptures( page );
+		await page.goto( event.pageUrl );
 
-		const response = page.waitForResponse(CAPTURE);
-		await page.getByRole('link', { name: 'Get tickets' }).focus();
-		await page.keyboard.press('Enter');
-		expect((await response).status()).toBe(200);
-		await expect(page).toHaveURL(/#tickets$/);
-		await expect(page.locator('#tickets')).toBeInViewport();
-		expect(captures).toHaveLength(1);
-		expect(captures[0].action).toBe('ticket');
+		const response = page.waitForResponse( CAPTURE );
+		await page.getByRole( 'link', { name: 'Get tickets' } ).focus();
+		await page.keyboard.press( 'Enter' );
+		expect( ( await response ).status() ).toBe( 200 );
+		await expect( page ).toHaveURL( /#tickets$/ );
+		await expect( page.locator( '#tickets' ) ).toBeInViewport();
+		expect( captures ).toHaveLength( 1 );
+		expect( captures[ 0 ].action ).toBe( 'ticket' );
 
-		const state = deliveredState(event.eventId);
-		expect(state.rows.map((row) => row.event_name)).toEqual([
+		const state = deliveredState( event.eventId );
+		expect( state.rows.map( ( row ) => row.event_name ) ).toEqual( [
 			'FairEventTicketClick',
-		]);
-		expect(JSON.stringify(state.requests)).not.toContain('#tickets');
-	});
+		] );
+		expect( JSON.stringify( state.requests ) ).not.toContain( '#tickets' );
+	} );
 
-	test('a ticket link to another purchase page navigates and is recorded', async ({
+	test( 'a ticket link to another purchase page navigates and is recorded', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('meta-engagement', {
+	} ) => {
+		const event = seedEvent( 'meta-engagement', {
 			purchaseUrl: PURCHASE_PATH,
-		});
-		await grantMarketingConsent(page, event.pageUrl);
-		await page.goto(event.pageUrl);
+		} );
+		await grantMarketingConsent( page, event.pageUrl );
+		await page.goto( event.pageUrl );
 
 		await page
-			.getByRole('link', { name: 'Buy on the purchase page' })
+			.getByRole( 'link', { name: 'Buy on the purchase page' } )
 			.click();
-		await expect(page).toHaveURL(/e2e-purchase-page=1/);
+		await expect( page ).toHaveURL( /e2e-purchase-page=1/ );
 
 		// keepalive lets the capture finish after the navigation.
 		await expect
-			.poll(() => deliveredState(event.eventId).rows.length)
-			.toBe(1);
-		const state = deliveredState(event.eventId);
-		expect(state.rows[0].event_name).toBe('FairEventTicketClick');
-		expect(JSON.stringify(state.requests)).not.toContain(
+			.poll( () => deliveredState( event.eventId ).rows.length )
+			.toBe( 1 );
+		const state = deliveredState( event.eventId );
+		expect( state.rows[ 0 ].event_name ).toBe( 'FairEventTicketClick' );
+		expect( JSON.stringify( state.requests ) ).not.toContain(
 			'e2e-purchase-page'
 		);
-	});
+	} );
 
-	test('failed capture leaves every button working', async ({
+	test( 'failed capture leaves every button working', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('meta-engagement', {
+	} ) => {
+		const event = seedEvent( 'meta-engagement', {
 			purchaseUrl: PURCHASE_PATH,
-		});
-		await grantMarketingConsent(page, event.pageUrl);
-		await page.route(CAPTURE, (route) => route.abort('failed'));
-		await page.goto(event.pageUrl);
+		} );
+		await grantMarketingConsent( page, event.pageUrl );
+		await page.route( CAPTURE, ( route ) => route.abort( 'failed' ) );
+		await page.goto( event.pageUrl );
 
-		await page.getByText('Add to calendar').click();
-		await expect(page.locator('.calendar-dropdown')).toBeVisible();
-		await closeCalendarDropdown(page);
+		await page.getByText( 'Add to calendar' ).click();
+		await expect( page.locator( '.calendar-dropdown' ) ).toBeVisible();
+		await closeCalendarDropdown( page );
 
-		await page.getByRole('link', { name: 'Get tickets' }).click();
-		await expect(page).toHaveURL(/#tickets$/);
+		await page.getByRole( 'link', { name: 'Get tickets' } ).click();
+		await expect( page ).toHaveURL( /#tickets$/ );
 
 		await page
-			.getByRole('link', { name: 'Buy on the purchase page' })
+			.getByRole( 'link', { name: 'Buy on the purchase page' } )
 			.click();
-		await expect(page).toHaveURL(/e2e-purchase-page=1/);
+		await expect( page ).toHaveURL( /e2e-purchase-page=1/ );
 
-		expect(deliveredState(event.eventId).rows).toEqual([]);
-	});
+		expect( deliveredState( event.eventId ).rows ).toEqual( [] );
+	} );
 
-	test('slow Meta delivery never holds up the buttons', async ({
+	test( 'slow Meta delivery never holds up the buttons', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('meta-engagement', {
+	} ) => {
+		const event = seedEvent( 'meta-engagement', {
 			purchaseUrl: PURCHASE_PATH,
-		});
+		} );
 		wpCli(
-			`option update fair_e2e_meta_response '${JSON.stringify({ delay: 3 })}' --format=json`
+			`option update fair_e2e_meta_response '${ JSON.stringify( { delay: 3 } ) }' --format=json`
 		);
-		await grantMarketingConsent(page, event.pageUrl);
-		await page.goto(event.pageUrl);
+		await grantMarketingConsent( page, event.pageUrl );
+		await page.goto( event.pageUrl );
 
 		// Each button reacts well before the double answers, three seconds later.
-		await page.getByText('Add to calendar').click();
-		await expect(page.locator('.calendar-dropdown')).toBeVisible({
+		await page.getByText( 'Add to calendar' ).click();
+		await expect( page.locator( '.calendar-dropdown' ) ).toBeVisible( {
 			timeout: 1500,
-		});
-		await closeCalendarDropdown(page);
+		} );
+		await closeCalendarDropdown( page );
 
-		await page.getByRole('link', { name: 'Get tickets' }).click();
-		await expect(page).toHaveURL(/#tickets$/, { timeout: 1500 });
+		await page.getByRole( 'link', { name: 'Get tickets' } ).click();
+		await expect( page ).toHaveURL( /#tickets$/, { timeout: 1500 } );
 
 		await page
-			.getByRole('link', { name: 'Buy on the purchase page' })
+			.getByRole( 'link', { name: 'Buy on the purchase page' } )
 			.click();
-		await expect(page).toHaveURL(/e2e-purchase-page=1/, {
+		await expect( page ).toHaveURL( /e2e-purchase-page=1/, {
 			timeout: 1500,
-		});
+		} );
 
 		// Each send is reserved at once and finishes when Meta answers.
 		await expect
 			.poll(
 				() =>
-					deliveredState(event.eventId).rows.map((row) => row.state),
+					deliveredState( event.eventId ).rows.map(
+						( row ) => row.state
+					),
 				{ timeout: 20000 }
 			)
-			.toEqual([
+			.toEqual( [
 				'immediate_received',
 				'immediate_received',
 				'immediate_received',
-			]);
-	});
+			] );
+	} );
 
-	test('a failed Meta delivery is recorded once and leaves the buttons working', async ({
+	test( 'a failed Meta delivery is recorded once and leaves the buttons working', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('meta-engagement');
+	} ) => {
+		const event = seedEvent( 'meta-engagement' );
 		wpCli(
-			`option update fair_e2e_meta_response '${JSON.stringify({ transport: true })}' --format=json`
+			`option update fair_e2e_meta_response '${ JSON.stringify( { transport: true } ) }' --format=json`
 		);
-		await grantMarketingConsent(page, event.pageUrl);
-		await page.goto(event.pageUrl);
+		await grantMarketingConsent( page, event.pageUrl );
+		await page.goto( event.pageUrl );
 
-		const response = page.waitForResponse(CAPTURE);
-		await page.getByText('Add to calendar').click();
+		const response = page.waitForResponse( CAPTURE );
+		await page.getByText( 'Add to calendar' ).click();
 		const answer = await response;
-		expect(answer.status()).toBe(200);
-		expect(await answer.json()).toEqual({ received: false });
-		await expect(page.locator('.calendar-dropdown')).toBeVisible();
+		expect( answer.status() ).toBe( 200 );
+		expect( await answer.json() ).toEqual( { received: false } );
+		await expect( page.locator( '.calendar-dropdown' ) ).toBeVisible();
 
-		const state = deliveredState(event.eventId);
-		expect(state.rows.map((row) => row.state)).toEqual([
+		const state = deliveredState( event.eventId );
+		expect( state.rows.map( ( row ) => row.state ) ).toEqual( [
 			'immediate_transport',
-		]);
-		expect(state.requests).toHaveLength(1);
+		] );
+		expect( state.requests ).toHaveLength( 1 );
 
 		// The worker never retries an immediate send.
-		await runScheduledHooks(['fair_events_experimental_meta_deliver'], {
+		await runScheduledHooks( [ 'fair_events_experimental_meta_deliver' ], {
 			label: 'engagement-no-retry',
 			request: page.request,
-		});
-		expect(deliveredState(event.eventId).requests).toHaveLength(1);
-	});
+		} );
+		expect( deliveredState( event.eventId ).requests ).toHaveLength( 1 );
+	} );
 
-	test('without marketing consent nothing is sent', async ({
+	test( 'without marketing consent nothing is sent', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('meta-engagement');
-		await page.context().addCookies([
+	} ) => {
+		const event = seedEvent( 'meta-engagement' );
+		await page.context().addCookies( [
 			{
 				name: '_fbp',
-				value: `fb.1.${Date.now()}.e2eengagement`,
+				value: `fb.1.${ Date.now() }.e2eengagement`,
 				url: event.pageUrl,
 			},
-		]);
-		const captures = recordCaptures(page);
-		await page.goto(event.pageUrl);
+		] );
+		const captures = recordCaptures( page );
+		await page.goto( event.pageUrl );
 
-		await page.getByText('Add to calendar').click();
-		await expect(page.locator('.calendar-dropdown')).toBeVisible();
-		await closeCalendarDropdown(page);
-		await page.getByRole('link', { name: 'Get tickets' }).click();
-		await expect(page).toHaveURL(/#tickets$/);
+		await page.getByText( 'Add to calendar' ).click();
+		await expect( page.locator( '.calendar-dropdown' ) ).toBeVisible();
+		await closeCalendarDropdown( page );
+		await page.getByRole( 'link', { name: 'Get tickets' } ).click();
+		await expect( page ).toHaveURL( /#tickets$/ );
 
-		expect(captures).toHaveLength(0);
-		expect(deliveredState(event.eventId).rows).toEqual([]);
-	});
-});
+		expect( captures ).toHaveLength( 0 );
+		expect( deliveredState( event.eventId ).rows ).toEqual( [] );
+	} );
+} );

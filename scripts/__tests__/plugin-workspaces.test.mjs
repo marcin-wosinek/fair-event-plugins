@@ -30,67 +30,72 @@ import {
 	CHANGELOG_EXCLUSIONS,
 } from '../sync-changelog.js';
 
-const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const repoRoot = fileURLToPath( new URL( '../..', import.meta.url ) );
 
-function header(version = '1.2.3') {
-	return `<?php\n/**\n * Plugin Name: Example\n * Version: ${version}\n */\n`;
+function header( version = '1.2.3' ) {
+	return `<?php\n/**\n * Plugin Name: Example\n * Version: ${ version }\n */\n`;
 }
 
-function readme(version = '1.2.3') {
-	return `=== Example ===\nStable tag: ${version}\n\n== Changelog ==\n`;
+function readme( version = '1.2.3' ) {
+	return `=== Example ===\nStable tag: ${ version }\n\n== Changelog ==\n`;
 }
 
-function pluginFiles(name, { file = `${name}.php`, version = '1.2.3' } = {}) {
+function pluginFiles(
+	name,
+	{ file = `${ name }.php`, version = '1.2.3' } = {}
+) {
 	return {
-		[`${name}/package.json`]: { name, version },
-		[`${name}/${file}`]: header(version),
-		[`${name}/readme.txt`]: readme(version),
+		[ `${ name }/package.json` ]: { name, version },
+		[ `${ name }/${ file }` ]: header( version ),
+		[ `${ name }/readme.txt` ]: readme( version ),
 	};
 }
 
-function withTree(files, callback) {
-	const root = mkdtempSync(join(tmpdir(), 'plugin-workspaces-'));
+function withTree( files, callback ) {
+	const root = mkdtempSync( join( tmpdir(), 'plugin-workspaces-' ) );
 	try {
-		for (const [name, content] of Object.entries(files)) {
-			const path = join(root, name);
-			mkdirSync(dirname(path), { recursive: true });
+		for ( const [ name, content ] of Object.entries( files ) ) {
+			const path = join( root, name );
+			mkdirSync( dirname( path ), { recursive: true } );
 			writeFileSync(
 				path,
-				typeof content === 'string' ? content : JSON.stringify(content)
+				typeof content === 'string'
+					? content
+					: JSON.stringify( content )
 			);
 		}
-		return callback(root);
+		return callback( root );
 	} finally {
-		rmSync(root, { recursive: true, force: true });
+		rmSync( root, { recursive: true, force: true } );
 	}
 }
 
-function read(root, path) {
-	return readFileSync(join(root, path), 'utf8');
+function read( root, path ) {
+	return readFileSync( join( root, path ), 'utf8' );
 }
 
-function discoveryProblems(root) {
+function discoveryProblems( root ) {
 	try {
-		discoverPlugins(root);
-	} catch (error) {
-		assert.ok(error instanceof PluginDiscoveryError);
+		discoverPlugins( root );
+	} catch ( error ) {
+		assert.ok( error instanceof PluginDiscoveryError );
 		return error.problems;
 	}
-	assert.fail('discovery should fail');
+	assert.fail( 'discovery should fail' );
 }
 
-test('discovers plugins in workspace order and skips the shared library', () => {
+test( 'discovers plugins in workspace order and skips the shared library', () => {
 	withTree(
 		{
 			'package.json': {
-				workspaces: ['beta', 'fair-events-shared', 'alpha'],
+				workspaces: [ 'beta', 'fair-events-shared', 'alpha' ],
 			},
 			'fair-events-shared/package.json': { version: '0.1.0' },
-			...pluginFiles('alpha'),
-			...pluginFiles('beta', { version: '2.0.0' }),
+			...pluginFiles( 'alpha' ),
+			...pluginFiles( 'beta', { version: '2.0.0' } ),
 		},
-		(root) => {
-			assert.deepEqual(discoverPlugins(root), [
+		( root ) => {
+			assert.deepEqual( discoverPlugins( root ), [
 				{
 					name: 'beta',
 					phpFile: 'beta/beta.php',
@@ -103,33 +108,42 @@ test('discovers plugins in workspace order and skips the shared library', () => 
 					readmeFile: 'alpha/readme.txt',
 					packageVersion: '1.2.3',
 				},
-			]);
+			] );
 		}
 	);
-});
+} );
 
-test('finds a differently named entry file by its Plugin Name header', () => {
+test( 'finds a differently named entry file by its Plugin Name header', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['alpha'] },
-			...pluginFiles('alpha', { file: 'main.php' }),
+			'package.json': { workspaces: [ 'alpha' ] },
+			...pluginFiles( 'alpha', { file: 'main.php' } ),
 			'alpha/uninstall.php': '<?php\n// No header here.\n',
 		},
-		(root) => {
-			assert.equal(discoverPlugins(root)[0].phpFile, 'alpha/main.php');
+		( root ) => {
+			assert.equal(
+				discoverPlugins( root )[ 0 ].phpFile,
+				'alpha/main.php'
+			);
 		}
 	);
-});
+} );
 
-test('fails loudly, naming the workspace, for malformed plugins', () => {
+test( 'fails loudly, naming the workspace, for malformed plugins', () => {
 	withTree(
 		{
 			'package.json': {
-				workspaces: ['none', 'twice', 'noversion', 'notag', 'noreadme'],
+				workspaces: [
+					'none',
+					'twice',
+					'noversion',
+					'notag',
+					'noreadme',
+				],
 			},
 			'none/package.json': { version: '1.0.0' },
 			'none/none.php': '<?php\n',
-			...pluginFiles('twice'),
+			...pluginFiles( 'twice' ),
 			'twice/other.php': header(),
 			'noversion/package.json': { version: '1.0.0' },
 			'noversion/noversion.php': '<?php\n/**\n * Plugin Name: X\n */\n',
@@ -140,154 +154,160 @@ test('fails loudly, naming the workspace, for malformed plugins', () => {
 			'noreadme/package.json': { version: '1.0.0' },
 			'noreadme/noreadme.php': header(),
 		},
-		(root) => {
-			assert.deepEqual(discoveryProblems(root), [
+		( root ) => {
+			assert.deepEqual( discoveryProblems( root ), [
 				'none: no top-level PHP file with a "Plugin Name:" header',
 				'twice: several PHP files with a "Plugin Name:" header (twice/other.php, twice/twice.php)',
 				'noversion: no "Version:" header in noversion/noversion.php',
 				'notag: no "Stable tag:" in notag/readme.txt',
 				'noreadme: noreadme/readme.txt not found',
-			]);
+			] );
 		}
 	);
-});
+} );
 
-test('a non-plugin workspace not in NON_PLUGIN_WORKSPACES fails discovery', () => {
+test( 'a non-plugin workspace not in NON_PLUGIN_WORKSPACES fails discovery', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['fair-new-library'] },
+			'package.json': { workspaces: [ 'fair-new-library' ] },
 			'fair-new-library/package.json': { version: '0.1.0' },
 		},
-		(root) => {
+		( root ) => {
 			assert.match(
-				discoveryProblems(root)[0],
+				discoveryProblems( root )[ 0 ],
 				/^fair-new-library: no top-level PHP file/
 			);
 		}
 	);
-});
+} );
 
-test('the repository discovers every workspace except the shared library', () => {
-	const { workspaces } = JSON.parse(read(repoRoot, 'package.json'));
-	const names = discoverPlugins(repoRoot).map((plugin) => plugin.name);
+test( 'the repository discovers every workspace except the shared library', () => {
+	const { workspaces } = JSON.parse( read( repoRoot, 'package.json' ) );
+	const names = discoverPlugins( repoRoot ).map( ( plugin ) => plugin.name );
 	assert.deepEqual(
 		names,
 		workspaces.filter(
-			(workspace) => !Object.hasOwn(NON_PLUGIN_WORKSPACES, workspace)
+			( workspace ) => ! Object.hasOwn( NON_PLUGIN_WORKSPACES, workspace )
 		)
 	);
-	assert.ok(names.includes('fair-audience-experimental'));
-	assert.ok(!names.includes('fair-events-shared'));
-});
+	assert.ok( names.includes( 'fair-audience-experimental' ) );
+	assert.ok( ! names.includes( 'fair-events-shared' ) );
+} );
 
-test('stamps the header, readme and block docs with the tag description', () => {
+test( 'stamps the header, readme and block docs with the tag description', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['alpha'] },
-			...pluginFiles('alpha', { file: 'main.php' }),
+			'package.json': { workspaces: [ 'alpha' ] },
+			...pluginFiles( 'alpha', { file: 'main.php' } ),
 			'alpha/block-docs/index.json': { pluginVersion: '1.2.3' },
 		},
-		(root) => {
-			const errors = stampBuildVersions({
+		( root ) => {
+			const errors = stampBuildVersions( {
 				rootDir: root,
-				plugins: discoverPlugins(root),
+				plugins: discoverPlugins( root ),
 				describe: () => '1.2.3-4-gabc1234',
 				log: () => {},
-			});
-			assert.deepEqual(errors, []);
+			} );
+			assert.deepEqual( errors, [] );
 			assert.match(
-				read(root, 'alpha/main.php'),
+				read( root, 'alpha/main.php' ),
 				/Version: 1\.2\.3-4-gabc1234\n/
 			);
 			assert.match(
-				read(root, 'alpha/readme.txt'),
+				read( root, 'alpha/readme.txt' ),
 				/Stable tag: 1\.2\.3-4-gabc1234\n/
 			);
 			assert.equal(
-				JSON.parse(read(root, 'alpha/block-docs/index.json'))
+				JSON.parse( read( root, 'alpha/block-docs/index.json' ) )
 					.pluginVersion,
 				'1.2.3-4-gabc1234'
 			);
 		}
 	);
-});
+} );
 
-test('a plugin without a release tag falls back to its package version', () => {
+test( 'a plugin without a release tag falls back to its package version', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['alpha'] },
-			...pluginFiles('alpha', { version: '0.1.0' }),
+			'package.json': { workspaces: [ 'alpha' ] },
+			...pluginFiles( 'alpha', { version: '0.1.0' } ),
 			'alpha/package.json': { name: 'alpha', version: '0.2.0' },
 		},
-		(root) => {
-			const errors = stampBuildVersions({
+		( root ) => {
+			const errors = stampBuildVersions( {
 				rootDir: root,
-				plugins: discoverPlugins(root),
+				plugins: discoverPlugins( root ),
 				describe: () => null,
 				log: () => {},
-			});
-			assert.deepEqual(errors, []);
-			assert.match(read(root, 'alpha/alpha.php'), /Version: 0\.2\.0\n/);
+			} );
+			assert.deepEqual( errors, [] );
 			assert.match(
-				read(root, 'alpha/readme.txt'),
+				read( root, 'alpha/alpha.php' ),
+				/Version: 0\.2\.0\n/
+			);
+			assert.match(
+				read( root, 'alpha/readme.txt' ),
 				/Stable tag: 0\.2\.0\n/
 			);
 		}
 	);
-});
+} );
 
-test('an already-current header and stable tag count as success', () => {
+test( 'an already-current header and stable tag count as success', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['alpha'] },
-			...pluginFiles('alpha', { version: '0.1.0' }),
+			'package.json': { workspaces: [ 'alpha' ] },
+			...pluginFiles( 'alpha', { version: '0.1.0' } ),
 		},
-		(root) => {
+		( root ) => {
 			const lines = [];
-			const errors = stampBuildVersions({
+			const errors = stampBuildVersions( {
 				rootDir: root,
-				plugins: discoverPlugins(root),
+				plugins: discoverPlugins( root ),
 				describe: () => null,
-				log: (line) => lines.push(line),
-			});
-			assert.deepEqual(errors, []);
-			assert.equal(read(root, 'alpha/alpha.php'), header('0.1.0'));
+				log: ( line ) => lines.push( line ),
+			} );
+			assert.deepEqual( errors, [] );
+			assert.equal( read( root, 'alpha/alpha.php' ), header( '0.1.0' ) );
 			assert.ok(
-				lines.includes('  ✅ alpha/alpha.php (already current)'),
-				lines.join('\n')
+				lines.includes( '  ✅ alpha/alpha.php (already current)' ),
+				lines.join( '\n' )
 			);
 		}
 	);
-});
+} );
 
-test('a header removed after discovery fails the stamp', () => {
+test( 'a header removed after discovery fails the stamp', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['alpha'] },
-			...pluginFiles('alpha'),
+			'package.json': { workspaces: [ 'alpha' ] },
+			...pluginFiles( 'alpha' ),
 		},
-		(root) => {
-			const plugins = discoverPlugins(root);
-			writeFileSync(join(root, 'alpha/readme.txt'), '=== Example ===\n');
-			const errors = stampBuildVersions({
+		( root ) => {
+			const plugins = discoverPlugins( root );
+			writeFileSync(
+				join( root, 'alpha/readme.txt' ),
+				'=== Example ===\n'
+			);
+			const errors = stampBuildVersions( {
 				rootDir: root,
 				plugins,
 				describe: () => '1.2.3-1-gabc1234',
 				log: () => {},
-			});
-			assert.deepEqual(errors, [
+			} );
+			assert.deepEqual( errors, [
 				'alpha: alpha/readme.txt: no version header found in alpha/readme.txt',
-			]);
+			] );
 		}
 	);
-});
+} );
 
-test('describePluginTag reads per-plugin tags and returns null without one', () => {
-	withTree({ 'file.txt': 'x' }, (root) => {
-		const git = (...args) =>
-			execFileSync('git', args, { cwd: root, stdio: 'pipe' });
-		git('init', '-q');
-		git('add', '.');
+test( 'describePluginTag reads per-plugin tags and returns null without one', () => {
+	withTree( { 'file.txt': 'x' }, ( root ) => {
+		const git = ( ...args ) =>
+			execFileSync( 'git', args, { cwd: root, stdio: 'pipe' } );
+		git( 'init', '-q' );
+		git( 'add', '.' );
 		git(
 			'-c',
 			'user.name=Test',
@@ -299,149 +319,149 @@ test('describePluginTag reads per-plugin tags and returns null without one', () 
 			'-qm',
 			'init'
 		);
-		assert.equal(describePluginTag(root, 'alpha'), null);
-		git('tag', 'alpha@1.0.0');
-		git('tag', 'alpha-experimental@9.0.0');
-		assert.equal(describePluginTag(root, 'alpha'), '1.0.0');
-		assert.equal(describePluginTag(root, 'beta'), null);
-	});
-});
+		assert.equal( describePluginTag( root, 'alpha' ), null );
+		git( 'tag', 'alpha@1.0.0' );
+		git( 'tag', 'alpha-experimental@9.0.0' );
+		assert.equal( describePluginTag( root, 'alpha' ), '1.0.0' );
+		assert.equal( describePluginTag( root, 'beta' ), null );
+	} );
+} );
 
-test('resolveGit picks the first existing fixed location', () => {
-	withTree({ 'bin/git': '' }, (root) => {
-		const git = join(root, 'bin/git');
-		assert.equal(resolveGit([join(root, 'missing/git'), git]), git);
+test( 'resolveGit picks the first existing fixed location', () => {
+	withTree( { 'bin/git': '' }, ( root ) => {
+		const git = join( root, 'bin/git' );
+		assert.equal( resolveGit( [ join( root, 'missing/git' ), git ] ), git );
 		assert.throws(
-			() => resolveGit([join(root, 'missing/git')]),
+			() => resolveGit( [ join( root, 'missing/git' ) ] ),
 			/git not found in /
 		);
-	});
-});
+	} );
+} );
 
-test('local stamping covers every plugin and restores files afterwards', () => {
+test( 'local stamping covers every plugin and restores files afterwards', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['alpha', 'beta'] },
-			...pluginFiles('alpha'),
-			...pluginFiles('beta', { file: 'main.php' }),
+			'package.json': { workspaces: [ 'alpha', 'beta' ] },
+			...pluginFiles( 'alpha' ),
+			...pluginFiles( 'beta', { file: 'main.php' } ),
 		},
-		(root) => {
-			const plugins = discoverPlugins(root);
+		( root ) => {
+			const plugins = discoverPlugins( root );
 			const seen = [];
-			const restored = withStampedHeaders({
+			const restored = withStampedHeaders( {
 				rootDir: root,
 				plugins,
 				version: 'abc1234-dirty',
 				callback: () => {
-					seen.push(read(root, 'alpha/alpha.php'));
-					seen.push(read(root, 'beta/main.php'));
+					seen.push( read( root, 'alpha/alpha.php' ) );
+					seen.push( read( root, 'beta/main.php' ) );
 				},
-			});
-			assert.equal(restored, 2);
-			for (const content of seen) {
-				assert.match(content, /Version: abc1234-dirty\n/);
+			} );
+			assert.equal( restored, 2 );
+			for ( const content of seen ) {
+				assert.match( content, /Version: abc1234-dirty\n/ );
 			}
-			assert.equal(read(root, 'alpha/alpha.php'), header());
-			assert.equal(read(root, 'beta/main.php'), header());
+			assert.equal( read( root, 'alpha/alpha.php' ), header() );
+			assert.equal( read( root, 'beta/main.php' ), header() );
 		}
 	);
-});
+} );
 
-test('local stamping restores files when packaging fails', () => {
+test( 'local stamping restores files when packaging fails', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['alpha'] },
-			...pluginFiles('alpha'),
+			'package.json': { workspaces: [ 'alpha' ] },
+			...pluginFiles( 'alpha' ),
 		},
-		(root) => {
+		( root ) => {
 			assert.throws(
 				() =>
-					withStampedHeaders({
+					withStampedHeaders( {
 						rootDir: root,
-						plugins: discoverPlugins(root),
+						plugins: discoverPlugins( root ),
 						version: 'abc1234',
 						callback: () => {
-							throw new Error('dist-archive failed');
+							throw new Error( 'dist-archive failed' );
 						},
-					}),
+					} ),
 				/dist-archive failed/
 			);
-			assert.equal(read(root, 'alpha/alpha.php'), header());
+			assert.equal( read( root, 'alpha/alpha.php' ), header() );
 		}
 	);
-});
+} );
 
-test('local stamping restores earlier files when a later header is missing', () => {
+test( 'local stamping restores earlier files when a later header is missing', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['alpha', 'beta'] },
-			...pluginFiles('alpha'),
-			...pluginFiles('beta'),
+			'package.json': { workspaces: [ 'alpha', 'beta' ] },
+			...pluginFiles( 'alpha' ),
+			...pluginFiles( 'beta' ),
 		},
-		(root) => {
-			const plugins = discoverPlugins(root);
-			writeFileSync(join(root, 'beta/beta.php'), '<?php\n');
+		( root ) => {
+			const plugins = discoverPlugins( root );
+			writeFileSync( join( root, 'beta/beta.php' ), '<?php\n' );
 			let ran = false;
 			assert.throws(
 				() =>
-					withStampedHeaders({
+					withStampedHeaders( {
 						rootDir: root,
 						plugins,
 						version: 'abc1234',
 						callback: () => {
 							ran = true;
 						},
-					}),
+					} ),
 				/beta: no version header found in beta\/beta\.php/
 			);
-			assert.equal(ran, false);
-			assert.equal(read(root, 'alpha/alpha.php'), header());
+			assert.equal( ran, false );
+			assert.equal( read( root, 'alpha/alpha.php' ), header() );
 		}
 	);
-});
+} );
 
-function coverageFor(plugins, overrides = {}) {
-	return findCoverageProblems({
+function coverageFor( plugins, overrides = {} ) {
+	return findCoverageProblems( {
 		plugins,
-		versionSync: plugins.map((plugin) => ({
+		versionSync: plugins.map( ( plugin ) => ( {
 			name: plugin.name,
-			packagePath: `${plugin.name}/package.json`,
-			phpFiles: [plugin.phpFile],
-			readmeFiles: [plugin.readmeFile],
-		})),
-		changelogSync: plugins.map((plugin) => ({
+			packagePath: `${ plugin.name }/package.json`,
+			phpFiles: [ plugin.phpFile ],
+			readmeFiles: [ plugin.readmeFile ],
+		} ) ),
+		changelogSync: plugins.map( ( plugin ) => ( {
 			name: plugin.name,
-			readmeFiles: [plugin.readmeFile],
-		})),
+			readmeFiles: [ plugin.readmeFile ],
+		} ) ),
 		changelogExclusions: {},
 		...overrides,
-	});
+	} );
 }
 
-test('coverage reports a newly added workspace missing from release scripts', () => {
+test( 'coverage reports a newly added workspace missing from release scripts', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['alpha', 'fair-new'] },
-			...pluginFiles('alpha'),
-			...pluginFiles('fair-new'),
+			'package.json': { workspaces: [ 'alpha', 'fair-new' ] },
+			...pluginFiles( 'alpha' ),
+			...pluginFiles( 'fair-new' ),
 		},
-		(root) => {
-			const plugins = discoverPlugins(root);
-			const [alpha] = plugins;
+		( root ) => {
+			const plugins = discoverPlugins( root );
+			const [ alpha ] = plugins;
 			assert.deepEqual(
-				findCoverageProblems({
+				findCoverageProblems( {
 					plugins,
 					versionSync: [
 						{
 							name: 'alpha',
 							packagePath: 'alpha/package.json',
-							phpFiles: [alpha.phpFile],
-							readmeFiles: [alpha.readmeFile],
+							phpFiles: [ alpha.phpFile ],
+							readmeFiles: [ alpha.readmeFile ],
 						},
 					],
 					changelogSync: [],
 					changelogExclusions: { alpha: 'linked' },
-				}),
+				} ),
 				[
 					'fair-new: missing from scripts/sync-wp-versions.js `plugins`',
 					'fair-new: missing from scripts/sync-changelog.js `plugins`; add it, or add it to CHANGELOG_EXCLUSIONS with a reason',
@@ -449,29 +469,29 @@ test('coverage reports a newly added workspace missing from release scripts', ()
 			);
 		}
 	);
-});
+} );
 
-test('coverage rejects stale, wrong-path and doubly listed entries', () => {
+test( 'coverage rejects stale, wrong-path and doubly listed entries', () => {
 	withTree(
 		{
-			'package.json': { workspaces: ['alpha'] },
-			...pluginFiles('alpha', { file: 'main.php' }),
+			'package.json': { workspaces: [ 'alpha' ] },
+			...pluginFiles( 'alpha', { file: 'main.php' } ),
 		},
-		(root) => {
-			const plugins = discoverPlugins(root);
+		( root ) => {
+			const plugins = discoverPlugins( root );
 			assert.deepEqual(
-				coverageFor(plugins, {
+				coverageFor( plugins, {
 					versionSync: [
 						{
 							name: 'alpha',
 							packagePath: 'alpha/package.json',
-							phpFiles: ['alpha/alpha.php'],
-							readmeFiles: ['alpha/readme.txt'],
+							phpFiles: [ 'alpha/alpha.php' ],
+							readmeFiles: [ 'alpha/readme.txt' ],
 						},
 						{ name: 'fair-events-shared' },
 					],
 					changelogExclusions: { alpha: 'linked', gone: 'old' },
-				}),
+				} ),
 				[
 					'alpha: scripts/sync-wp-versions.js phpFiles must include alpha/main.php',
 					'alpha: both configured and excluded in scripts/sync-changelog.js',
@@ -481,16 +501,16 @@ test('coverage rejects stale, wrong-path and doubly listed entries', () => {
 			);
 		}
 	);
-});
+} );
 
-test('the repository release configuration covers every plugin', () => {
+test( 'the repository release configuration covers every plugin', () => {
 	assert.deepEqual(
-		findCoverageProblems({
-			plugins: discoverPlugins(repoRoot),
+		findCoverageProblems( {
+			plugins: discoverPlugins( repoRoot ),
 			versionSync,
 			changelogSync,
 			changelogExclusions: CHANGELOG_EXCLUSIONS,
-		}),
+		} ),
 		[]
 	);
-});
+} );

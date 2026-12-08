@@ -191,7 +191,7 @@ correct styling and up-to-date generated assets:
 
 ```bash
 # From inside the affected plugin directory
-npm run format   # JS/CSS/JSON via wp-scripts; PHP via phpcbf
+npm run format   # shared runner: wp-prettier for JS/CSS/JSON/YAML, phpcbf for PHP
 npm run build    # Rebuild generated assets after JS/CSS changes
 ```
 
