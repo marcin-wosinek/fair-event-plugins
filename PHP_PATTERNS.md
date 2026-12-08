@@ -574,6 +574,16 @@ since #2229 (their feature flags delegate to `FeatureFlags`); Finance still
 runs on its own, and Events Experimental still stays off when Fair Events is
 missing or paused.
 
+**Feature registries.** Each plugin's `Core\Features` extends
+`FairEventsShared\FeatureRegistry` and declares only its `registry()`, its
+`configuration()` (option, constant prefix, master constant, filter), and
+optionally `translated_copy()` with literal `__()` calls in its own textdomain.
+The base supplies `is_enabled()`, `is_forced()` and `sanitize_option()`, plus
+protected `snapshot()` and `bundled_languages_path()` for plugins that expose
+`all()` or `script_translations_path()`. Keep `registry()` and
+`configuration()` free of translation calls so `is_enabled()` stays safe before
+`init`.
+
 **Early-loaded classes.** PHP can't replace a loaded class. If a shared
 class, interface or trait already loaded from a copy other than the
 selected version when selection runs, the request is a **conflict**:

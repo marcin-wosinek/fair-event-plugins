@@ -14,7 +14,7 @@
 
 namespace FairEvents\Core;
 
-use FairEventsShared\FeatureFlags;
+use FairEventsShared\FeatureRegistry;
 
 defined( 'WPINC' ) || die;
 
@@ -39,7 +39,7 @@ defined( 'WPINC' ) || die;
  * `enabledFeatures.ticketing` on Manage Event. Stored opt-outs, the
  * `FAIR_EVENTS_FEATURE_TICKETING` constant, and the filter no longer disable it.
  */
-class Features {
+class Features extends FeatureRegistry {
 
 	/**
 	 * Option key holding user-toggled feature state.
@@ -94,6 +94,20 @@ class Features {
 	}
 
 	/**
+	 * Option, constant, and filter names for the shared resolver.
+	 *
+	 * @return array{option:string,constant_prefix:string,master_constant:string,filter:string}
+	 */
+	protected static function configuration() {
+		return array(
+			'option'          => self::OPTION,
+			'constant_prefix' => 'FAIR_EVENTS_FEATURE_',
+			'master_constant' => self::MASTER_CONSTANT,
+			'filter'          => 'fair_events_feature_enabled',
+		);
+	}
+
+	/**
 	 * Path passed to wp_set_script_translations() for the bundled-translations
 	 * opt-in. When the flag is off, returns null so core resolves JSON from the
 	 * WP.org language-pack location.
@@ -101,47 +115,21 @@ class Features {
 	 * @return string|null
 	 */
 	public static function script_translations_path() {
-		return self::is_enabled( 'bundled-translations' )
-			? FAIR_EVENTS_PLUGIN_DIR . 'build/languages'
-			: null;
+		return self::bundled_languages_path( FAIR_EVENTS_PLUGIN_DIR );
 	}
 
 	/**
-	 * Resolve whether a feature bundle is enabled. Unknown keys resolve to
-	 * false (fail-closed).
+	 * Translated copy, with literal calls so string extraction finds it. Runs
+	 * only for a settings snapshot, after `init`.
 	 *
-	 * @param string $key Bundle key from registry().
-	 * @return bool
+	 * @return array<string,array{label:string,description:string}>
 	 */
-	public static function is_enabled( $key ) {
-		return self::flags()->is_enabled( $key );
-	}
-
-	/**
-	 * Whether the resolved value is forced (always-on, a per-feature
-	 * constant, or the master switch) — used by the Settings UI to render the
-	 * toggle disabled and by the option sanitizer so a UI write cannot
-	 * override wp-config.
-	 *
-	 * @param string $key Bundle key.
-	 * @return bool
-	 */
-	public static function is_forced( $key ) {
-		return self::flags()->is_forced( $key );
-	}
-
-	/**
-	 * Full snapshot for the Settings UI: registry entries + resolved state.
-	 * Every row carries a Boolean `central` marker.
-	 *
-	 * @return array<string,array{label:string,description:string,default:bool,always_on:bool,central:bool,enabled:bool,forced:bool}>
-	 */
-	public static function all() {
+	protected static function translated_copy() {
 		// Translation happens here (not in `registry()`) so the textdomain is
 		// only loaded when a consumer needs labels — by then `init` has fired.
 		// Literal strings are required for makepot extraction; the registry's
 		// raw values are kept in sync with these and serve as fallback.
-		$translated = array(
+		return array(
 			'core'                 => array(
 				'label'       => __( 'Core', 'fair-events' ),
 				'description' => __( 'Events, calendar, all-events, settings, core blocks. Always on.', 'fair-events' ),
@@ -159,8 +147,15 @@ class Features {
 				'description' => __( 'Ticket types, sale periods, and pricing. Always on.', 'fair-events' ),
 			),
 		);
+	}
 
-		return self::flags()->settings_snapshot( $translated, true );
+	/**
+	 * Full snapshot for the Settings UI.
+	 *
+	 * @return array<string,array>
+	 */
+	public static function all() {
+		return self::snapshot( true );
 	}
 
 	/**
@@ -175,33 +170,5 @@ class Features {
 			$out[ $key ] = self::is_enabled( $key );
 		}
 		return $out;
-	}
-
-	/**
-	 * Sanitize an option payload to the known key set. Forced keys keep their
-	 * stored value (so a UI write cannot contradict a wp-config decision) and
-	 * known keys omitted from the payload keep their existing value.
-	 *
-	 * @param mixed $value Raw option value.
-	 * @return array<string,bool>
-	 */
-	public static function sanitize_option( $value ) {
-		return self::flags()->sanitize_option( $value );
-	}
-
-	/**
-	 * Shared resolver configured with this plugin's registry, option,
-	 * constants, and filter. Built per call so nothing is cached.
-	 *
-	 * @return FeatureFlags
-	 */
-	private static function flags() {
-		return new FeatureFlags(
-			self::registry(),
-			self::OPTION,
-			'FAIR_EVENTS_FEATURE_',
-			self::MASTER_CONSTANT,
-			'fair_events_feature_enabled'
-		);
 	}
 }

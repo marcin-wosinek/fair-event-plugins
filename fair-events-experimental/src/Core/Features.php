@@ -27,14 +27,14 @@
 
 namespace FairEventsExperimental\Core;
 
-use FairEventsShared\FeatureFlags;
+use FairEventsShared\FeatureRegistry;
 
 defined( 'WPINC' ) || die;
 
 /**
  * Feature flag registry for experimental bundles.
  */
-class Features {
+class Features extends FeatureRegistry {
 
 	/**
 	 * Option key holding user-toggled feature state.
@@ -110,35 +110,27 @@ class Features {
 	}
 
 	/**
-	 * Resolve whether a feature bundle is enabled.
+	 * Option, constant, and filter names for the shared resolver.
 	 *
-	 * @param string $key Bundle key from registry().
-	 * @return bool
+	 * @return array{option:string,constant_prefix:string,master_constant:string,filter:string}
 	 */
-	public static function is_enabled( $key ) {
-		return self::flags()->is_enabled( $key );
+	protected static function configuration() {
+		return array(
+			'option'          => self::OPTION,
+			'constant_prefix' => 'FAIR_EVENTS_EXPERIMENTAL_FEATURE_',
+			'master_constant' => self::MASTER_CONSTANT,
+			'filter'          => 'fair_events_experimental_feature_enabled',
+		);
 	}
 
 	/**
-	 * Whether the resolved value is forced (always-on, a per-feature
-	 * constant, or the master switch) — used by the Settings UI to render the
-	 * toggle disabled and by the option sanitizer so a UI write cannot
-	 * override wp-config.
+	 * Translated copy, with literal calls so string extraction finds it. Runs
+	 * only for a settings snapshot, after `init`.
 	 *
-	 * @param string $key Bundle key.
-	 * @return bool
+	 * @return array<string,array{label:string,description:string}>
 	 */
-	public static function is_forced( $key ) {
-		return self::flags()->is_forced( $key );
-	}
-
-	/**
-	 * Full snapshot for the Settings UI.
-	 *
-	 * @return array<string,array{label:string,description:string,default:bool,always_on:bool,enabled:bool,forced:bool}>
-	 */
-	public static function all() {
-		$translated = array(
+	protected static function translated_copy() {
+		return array(
 			'sources'          => array(
 				'label'       => __( 'Event feeds', 'fair-events-experimental' ),
 				'description' => __( 'Event feeds with iCal/JSON output, external calendar imports, Facebook import, event proposals.', 'fair-events-experimental' ),
@@ -180,20 +172,15 @@ class Features {
 				'description' => __( 'Text and PNG/JPEG images for promoting each event date, managed in the Marketing tab of Manage Event and through an authenticated API, and shared on a public page for each date that anyone can open without an account. Images are ordinary Media Library files: anyone with an image\'s link can open it. Turning this off hides the tab, the public pages and their APIs and keeps every asset; it does not remove images or their links.', 'fair-events-experimental' ),
 			),
 		);
-
-		return self::flags()->settings_snapshot( $translated );
 	}
 
 	/**
-	 * Sanitize an option payload to the known key set. Forced keys keep their
-	 * stored value (so a UI write cannot contradict a wp-config decision) and
-	 * known keys omitted from the payload keep their existing value.
+	 * Full snapshot for the Settings UI.
 	 *
-	 * @param mixed $value Raw option value.
-	 * @return array<string,bool>
+	 * @return array<string,array>
 	 */
-	public static function sanitize_option( $value ) {
-		return self::flags()->sanitize_option( $value );
+	public static function all() {
+		return self::snapshot();
 	}
 
 	/**
@@ -205,21 +192,5 @@ class Features {
 	 */
 	public static function script_translations_path() {
 		return FAIR_EVENTS_EXPERIMENTAL_PLUGIN_DIR . 'build/languages';
-	}
-
-	/**
-	 * Shared resolver configured with this plugin's registry, option,
-	 * constants, and filter. Built per call so nothing is cached.
-	 *
-	 * @return FeatureFlags
-	 */
-	private static function flags() {
-		return new FeatureFlags(
-			self::registry(),
-			self::OPTION,
-			'FAIR_EVENTS_EXPERIMENTAL_FEATURE_',
-			self::MASTER_CONSTANT,
-			'fair_events_experimental_feature_enabled'
-		);
 	}
 }

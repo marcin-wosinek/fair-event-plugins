@@ -11,7 +11,7 @@
 
 namespace FairPaymentsConnector\Core;
 
-use FairEventsShared\FeatureFlags;
+use FairEventsShared\FeatureRegistry;
 
 defined( 'WPINC' ) || die;
 
@@ -30,7 +30,7 @@ defined( 'WPINC' ) || die;
  *      last word — it can override the master switch, although
  *      is_forced() still reports the key as forced.
  */
-class Features {
+class Features extends FeatureRegistry {
 
 	public const OPTION = 'fair_payment_features';
 
@@ -60,36 +60,27 @@ class Features {
 	}
 
 	/**
-	 * Resolve whether a feature bundle is enabled. Unknown keys resolve to
-	 * false (fail-closed).
+	 * Option, constant, and filter names for the shared resolver.
 	 *
-	 * @param string $key Bundle key from registry().
-	 * @return bool
+	 * @return array{option:string,constant_prefix:string,master_constant:string,filter:string}
 	 */
-	public static function is_enabled( $key ) {
-		return self::flags()->is_enabled( $key );
+	protected static function configuration() {
+		return array(
+			'option'          => self::OPTION,
+			'constant_prefix' => 'FAIR_PAYMENTS_CONNECTOR_FEATURE_',
+			'master_constant' => self::MASTER_CONSTANT,
+			'filter'          => 'fair_payment_feature_enabled',
+		);
 	}
 
 	/**
-	 * Whether the resolved value is forced (always-on, a per-feature
-	 * constant, or the master switch) — used by the Settings UI to render the
-	 * toggle disabled and by the option sanitizer so a UI write cannot
-	 * override wp-config.
+	 * Translated copy, with literal calls so string extraction finds it. Runs
+	 * only for a settings snapshot, after `init`.
 	 *
-	 * @param string $key Bundle key.
-	 * @return bool
+	 * @return array<string,array{label:string,description:string}>
 	 */
-	public static function is_forced( $key ) {
-		return self::flags()->is_forced( $key );
-	}
-
-	/**
-	 * Full snapshot for the Settings UI: registry entries + resolved state.
-	 *
-	 * @return array<string,array{label:string,description:string,default:bool,always_on:bool,enabled:bool,forced:bool}>
-	 */
-	public static function all() {
-		$translated = array(
+	protected static function translated_copy() {
+		return array(
 			'core'                 => array(
 				'label'       => __( 'Core', 'fair-payments-connector' ),
 				'description' => __( 'Transactions, settings, payment blocks. Always on.', 'fair-payments-connector' ),
@@ -99,20 +90,15 @@ class Features {
 				'description' => __( 'Load .mo/.json files shipped with the plugin instead of relying on WordPress.org language packs. Useful while a locale is below the 90% threshold on translate.wordpress.org or for in-progress strings.', 'fair-payments-connector' ),
 			),
 		);
-
-		return self::flags()->settings_snapshot( $translated );
 	}
 
 	/**
-	 * Sanitize an option payload to the known key set. Forced keys keep their
-	 * stored value (so a UI write cannot contradict a wp-config decision) and
-	 * known keys omitted from the payload keep their existing value.
+	 * Full snapshot for the Settings UI.
 	 *
-	 * @param mixed $value Raw option value.
-	 * @return array<string,bool>
+	 * @return array<string,array>
 	 */
-	public static function sanitize_option( $value ) {
-		return self::flags()->sanitize_option( $value );
+	public static function all() {
+		return self::snapshot();
 	}
 
 	/**
@@ -123,24 +109,6 @@ class Features {
 	 * @return string|null
 	 */
 	public static function script_translations_path() {
-		return self::is_enabled( 'bundled-translations' )
-			? FAIR_PAYMENTS_CONNECTOR_PLUGIN_DIR . 'build/languages'
-			: null;
-	}
-
-	/**
-	 * Shared resolver configured with this plugin's registry, option,
-	 * constants, and filter. Built per call so nothing is cached.
-	 *
-	 * @return FeatureFlags
-	 */
-	private static function flags() {
-		return new FeatureFlags(
-			self::registry(),
-			self::OPTION,
-			'FAIR_PAYMENTS_CONNECTOR_FEATURE_',
-			self::MASTER_CONSTANT,
-			'fair_payment_feature_enabled'
-		);
+		return self::bundled_languages_path( FAIR_PAYMENTS_CONNECTOR_PLUGIN_DIR );
 	}
 }
