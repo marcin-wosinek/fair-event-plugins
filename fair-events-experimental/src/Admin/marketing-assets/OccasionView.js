@@ -40,7 +40,7 @@ import {
 const settings = () => window.fairEventsMarketingAssetsData || {};
 
 const sameIds = ( a, b ) =>
-	a.length === b.length && [ ...a ].sort().join() === [ ...b ].sort().join();
+	a.length === b.length && a.every( ( id ) => b.includes( id ) );
 
 function AssetCard( { occasionId, asset, onEdit, onDelete } ) {
 	const [ message, setMessage ] = useState( null );
