@@ -68,6 +68,29 @@ const ES_CONTENT = {
  *                                  www-data uid doesn't match the WordPress
  *                                  image's file ownership.
  */
+function activePlugins() {
+	return execFileSync(
+		'docker',
+		[
+			'compose',
+			'-f',
+			'../compose.yml',
+			'exec',
+			'-T',
+			'wpcli',
+			'wp',
+			'plugin',
+			'list',
+			'--status=active',
+			'--field=name',
+		],
+		{ encoding: 'utf8' }
+	)
+		.split( '\n' )
+		.map( ( name ) => name.trim() )
+		.filter( Boolean );
+}
+
 function wpCli( args, { asRoot = false } = {} ) {
 	const dockerArgs = [ 'compose', '-f', '../compose.yml', 'exec', '-T' ];
 	if ( asRoot ) {
@@ -220,6 +243,19 @@ async function buildDemoPost( page, content ) {
 	// Wait for timetable container to be inserted in the iframe.
 	await editorFrame.locator( '.wp-block-fair-timetable-timetable' ).waitFor();
 
+	// Wide alignment keeps all three columns side by side: in a narrow
+	// content width the columns' minimum width wraps the third one below.
+	await page.evaluate( () => {
+		const { select, dispatch } = window.wp.data;
+		const timetable = select( 'core/block-editor' )
+			.getBlocks()
+			.find( ( block ) => block.name === 'fair-timetable/timetable' );
+		dispatch( 'core/block-editor' ).updateBlockAttributes(
+			timetable.clientId,
+			{ align: 'wide' }
+		);
+	} );
+
 	// Close the block inserter panel before editing further. Escape doesn't
 	// reliably reach it once focus has moved into the block canvas iframe
 	// after insertion, so toggle the same button that opened it instead.
@@ -256,6 +292,28 @@ async function buildDemoPost( page, content ) {
 	await startTimeInput.fill( '10:15' );
 	await page.selectOption( 'select.components-select-control__input', '1.5' );
 	await page.waitForTimeout( 500 ); // Allow time for re-render.
+}
+
+/**
+ * The frontend capture must show every column heading in one row, inside the
+ * capture viewport.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+async function assertColumnsShareRow( page ) {
+	const boxes = await page
+		.locator( '.time-column-container h2' )
+		.evaluateAll( ( headings ) =>
+			headings.map( ( h ) => {
+				const { top, right } = h.getBoundingClientRect();
+				return { top, right };
+			} )
+		);
+	expect( boxes ).toHaveLength( 3 );
+	for ( const box of boxes ) {
+		expect( Math.abs( box.top - boxes[ 0 ].top ) ).toBeLessThan( 2 );
+		expect( box.right ).toBeLessThanOrEqual( VIEWPORT.width );
+	}
 }
 
 /**
@@ -298,6 +356,7 @@ async function captureScreenshots( page, suffix ) {
 	await page.goto( postUrl );
 	await page.waitForLoadState( 'networkidle' );
 	await page.waitForTimeout( 800 );
+	await assertColumnsShareRow( page );
 	await page.screenshot( {
 		path: `assets/screenshot-2${ suffix }.png`,
 		fullPage: false,
@@ -309,6 +368,12 @@ test.describe( 'WordPress.org screenshots for Fair Timetable', () => {
 		page,
 	} ) => {
 		test.setTimeout( 300_000 );
+
+		// The demo reset activates Fair Events, whose own screenshot run
+		// leaves pages that the theme's menu lists. Capture with Fair
+		// Timetable alone.
+		wpCli( [ 'plugin', 'deactivate', 'fair-events' ] );
+		expect( activePlugins() ).toEqual( [ 'fair-timetable' ] );
 
 		wpCli( [ 'language', 'core', 'install', 'es_ES' ], { asRoot: true } );
 		wpCli( [
