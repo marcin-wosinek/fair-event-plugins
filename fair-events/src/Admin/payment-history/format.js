@@ -6,11 +6,8 @@
 
 import { __, sprintf } from '@wordpress/i18n';
 import { dateI18n, getSettings } from '@wordpress/date';
-import {
-	formatMoney,
-	formatTimingStart,
-	getEventDisplayTitle,
-} from 'fair-events-shared';
+import { formatMoney } from 'fair-events-shared';
+import { eventDateLabel } from '../components/eventDateLabel.js';
 
 /**
  * An amount in its currency, or a dash when unknown. Never shows a missing
@@ -37,16 +34,7 @@ export function formatEventDate( eventDate ) {
 	if ( ! eventDate ) {
 		return __( 'No event date', 'fair-events' );
 	}
-	const title = getEventDisplayTitle( eventDate.title );
-	const start = formatTimingStart( eventDate );
-	return start
-		? sprintf(
-				/* translators: 1: event title, 2: event start date and time */
-				__( '%1$s, %2$s', 'fair-events' ),
-				title,
-				start
-			)
-		: title;
+	return eventDateLabel( eventDate );
 }
 
 /**

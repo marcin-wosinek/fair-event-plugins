@@ -34,9 +34,9 @@ import {
 	stageLabel,
 	periods,
 	formatTime,
-	eventDateLabel,
 	describeEvent,
 } from './labels.js';
+import { eventDateLabel } from '../components/eventDateLabel.js';
 
 export const PER_PAGE = 50;
 

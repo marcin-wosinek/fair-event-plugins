@@ -11,6 +11,7 @@ defined( 'WPINC' ) || die;
 
 use FairEvents\Core\Cron;
 use FairEvents\Database\Schema;
+use FairEvents\Helpers\EventDateLabels;
 use FairEvents\Models\EventDates;
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery
@@ -406,21 +407,10 @@ class CheckoutDiagnostics {
 	 * @return array<int, array{id: int, title: string, start_date: ?string, start_time: ?string, all_day: bool}>
 	 */
 	public static function event_labels( array $ids ) {
-		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
-		if ( ! $ids || ! class_exists( EventDates::class ) ) {
+		if ( ! class_exists( EventDates::class ) ) {
 			return array();
 		}
-		$labels = array();
-		foreach ( EventDates::get_by_ids( $ids ) as $id => $event_date ) {
-			$labels[ (int) $id ] = array(
-				'id'         => (int) $id,
-				'title'      => (string) $event_date->get_display_title(),
-				'start_date' => $event_date->start_date,
-				'start_time' => $event_date->start_time,
-				'all_day'    => (bool) $event_date->all_day,
-			);
-		}
-		return $labels;
+		return EventDateLabels::get( $ids );
 	}
 
 	/**
