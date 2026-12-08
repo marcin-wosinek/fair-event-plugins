@@ -7,7 +7,7 @@
 
 namespace FairEvents\Services;
 
-use FairEvents\Models\EventDates;
+use FairEvents\Helpers\EventDateLabels;
 use FairEvents\Models\PaymentHistoryAudit;
 use FairEvents\Models\PaymentHistoryFinding;
 use FairEvents\Models\SignupPaymentLink;
@@ -597,7 +597,7 @@ class PaymentHistoryReconciliation {
 	 * @return array
 	 */
 	public static function describe_finding( array $finding ) {
-		$labels = self::event_date_labels( array( (int) $finding['event_date_id'] ) );
+		$labels = EventDateLabels::get( array( (int) $finding['event_date_id'] ) );
 		return array(
 			'id'            => (int) $finding['id'],
 			'mode'          => (string) $finding['mode'],
@@ -612,30 +612,6 @@ class PaymentHistoryReconciliation {
 			'first_seen_at' => (string) $finding['first_seen_at'],
 			'last_seen_at'  => (string) $finding['last_seen_at'],
 		);
-	}
-
-	/**
-	 * Title and start of event dates, keyed by ID.
-	 *
-	 * @param int[] $ids Event date IDs.
-	 * @return array<int, array{id: int, title: string, start_date: string|null, start_time: string|null, all_day: bool}>
-	 */
-	public static function event_date_labels( array $ids ) {
-		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
-		if ( ! $ids ) {
-			return array();
-		}
-		$labels = array();
-		foreach ( EventDates::get_by_ids( $ids ) as $id => $event_date ) {
-			$labels[ (int) $id ] = array(
-				'id'         => (int) $id,
-				'title'      => (string) $event_date->get_display_title(),
-				'start_date' => $event_date->start_date,
-				'start_time' => $event_date->start_time,
-				'all_day'    => (bool) $event_date->all_day,
-			);
-		}
-		return $labels;
 	}
 
 	/**
@@ -789,7 +765,7 @@ class PaymentHistoryReconciliation {
 		) as $row ) {
 			$rows[ (int) $row['id'] ] = $row;
 		}
-		$labels = self::event_date_labels( array_column( $rows, 'event_date_id' ) );
+		$labels = EventDateLabels::get( array_column( $rows, 'event_date_id' ) );
 
 		$purchases = array();
 		foreach ( $ids as $id ) {

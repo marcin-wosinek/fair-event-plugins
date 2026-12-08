@@ -7,6 +7,7 @@
 
 namespace FairEvents\API;
 
+use FairEvents\Helpers\EventDateLabels;
 use FairEvents\Models\PaymentHistoryAudit;
 use FairEvents\Models\PaymentHistoryFinding;
 use FairEvents\Services\PaymentHistoryCompatibility;
@@ -352,7 +353,7 @@ class PaymentHistoryController extends WP_REST_Controller {
 		);
 
 		$facets = PaymentHistoryFinding::facets( $mode, $status );
-		$labels = PaymentHistoryReconciliation::event_date_labels( array_keys( $facets['event_dates'] ) );
+		$labels = EventDateLabels::get( array_keys( $facets['event_dates'] ) );
 		$dates  = array();
 		foreach ( $facets['event_dates'] as $event_date_id => $count ) {
 			$dates[] = array(

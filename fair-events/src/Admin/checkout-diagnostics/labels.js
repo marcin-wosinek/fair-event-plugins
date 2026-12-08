@@ -7,6 +7,7 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { dateI18n, getSettings } from '@wordpress/date';
 import { formatTimingStart, getEventDisplayTitle } from 'fair-events-shared';
+import { eventDateLabel } from '../components/eventDateLabel.js';
 
 /**
  * Reasons in display order, with what each one means for the buyer.
@@ -99,25 +100,6 @@ export function periods() {
  */
 export function formatTime( value ) {
 	return value ? dateI18n( getSettings().formats.datetime, value ) : '—';
-}
-
-/**
- * Event title with its start, e.g. "Salsa night, 12 March 2026 20:00".
- *
- * @param {Object} eventDate title, start_date, start_time, all_day.
- * @return {string} Label.
- */
-export function eventDateLabel( eventDate ) {
-	const title = getEventDisplayTitle( eventDate.title );
-	const start = formatTimingStart( eventDate );
-	return start
-		? sprintf(
-				/* translators: 1: event title, 2: event start date and time */
-				__( '%1$s, %2$s', 'fair-events' ),
-				title,
-				start
-			)
-		: title;
 }
 
 /**
