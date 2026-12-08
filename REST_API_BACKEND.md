@@ -1532,8 +1532,21 @@ tab fair-events-experimental registers on Manage Event.
     validated before anything is written, in one transaction: 400
     `schedule_invalid` or 409 `schedule_booking_locked`, with
     `data.errors` — one `{ index, key, id, field, code, message }` per
-    problem, `key` being the client's own key for the entry. A date outside
-    the event's days is saved and reported in `warnings`.
+    problem, `key` being the client's own key for the entry.
+-   **Event window.** Every entry must fit the event's window
+    (`EventSchedule::event_window()`, naive site-local times): the opening
+    time limits the first day and the closing time the last day; a side
+    without a time, or an all-day event, allows its whole day (up to
+    23:59:59 on the last). An undated event has no window. A save with an
+    entry that starts or ends outside it, or ends at or before its start,
+    is rejected with `schedule_invalid` and per-field errors
+    (`start_before_event`, `start_after_event`, `end_before_event`,
+    `end_after_event`, `end_before_start`), naming the boundary to respect.
+    Entries already stored outside a window that later narrowed stay in
+    `GET`, with an entry in `warnings` (`{ id, message }`) built from the
+    same check, so the organizer can correct them; the next save must fit.
+    For a generated occurrence the shifted schedule is checked against the
+    occurrence's own window.
 -   **Booking status.** A workshop's `bookable` flag is the booking status of
     its ticket option. `ActivitySelection::offered_options()` leaves a
     not-bookable option out of the signup form, `ActivitySelection::validate()`

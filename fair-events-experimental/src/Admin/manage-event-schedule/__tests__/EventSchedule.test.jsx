@@ -593,3 +593,182 @@ describe( 'schedule switch', () => {
 		expect( lastSave().data ).toEqual( { schedule_enabled: false } );
 	} );
 } );
+
+describe( 'event window and length', () => {
+	const lengthOf = ( card ) => card.getByLabelText( 'Length' );
+	const optionState = ( card, label ) =>
+		within( lengthOf( card ) ).getByRole( 'option', { name: label } );
+
+	it( 'limits the dates, and the times on the first and last day only', async () => {
+		renderSchedule();
+		const acro = within( await waitFor( () => entry( 'Acro' ) ) );
+
+		expect( acro.getByLabelText( 'Start date' ) ).toHaveAttribute(
+			'min',
+			'2027-05-15'
+		);
+		expect( acro.getByLabelText( 'End date' ) ).toHaveAttribute(
+			'max',
+			'2027-05-16'
+		);
+		// First day: the opening time limits the start.
+		expect( acro.getByLabelText( 'Start time' ) ).toHaveAttribute(
+			'min',
+			'09:00'
+		);
+		expect( acro.getByLabelText( 'Start time' ) ).not.toHaveAttribute(
+			'max'
+		);
+
+		// Last day: the closing time limits the end.
+		fireEvent.change( acro.getByLabelText( 'End date' ), {
+			target: { value: '2027-05-16' },
+		} );
+		expect( acro.getByLabelText( 'End time' ) ).toHaveAttribute(
+			'max',
+			'18:00'
+		);
+		expect( acro.getByLabelText( 'End time' ) ).not.toHaveAttribute(
+			'min'
+		);
+	} );
+
+	it( 'sets the end from the start when a length is chosen, rolling over midnight', async () => {
+		renderSchedule();
+		const acro = within( await waitFor( () => entry( 'Acro' ) ) );
+
+		fireEvent.change( acro.getByLabelText( 'Start time' ), {
+			target: { value: '23:30' },
+		} );
+		fireEvent.change( lengthOf( acro ), { target: { value: '60' } } );
+
+		expect( acro.getByLabelText( 'End date' ) ).toHaveValue( '2027-05-16' );
+		expect( acro.getByLabelText( 'End time' ) ).toHaveValue( '00:30' );
+		expect( lengthOf( acro ) ).toHaveValue( '60' );
+	} );
+
+	it( 'shows a custom length after a manual end edit, and keeps the end when the start moves', async () => {
+		renderSchedule();
+		const acro = within( await waitFor( () => entry( 'Acro' ) ) );
+		expect( lengthOf( acro ) ).toHaveValue( '90' );
+
+		fireEvent.change( acro.getByLabelText( 'End time' ), {
+			target: { value: '11:20' },
+		} );
+		expect( lengthOf( acro ) ).toHaveValue( '80' );
+		expect( optionState( acro, '1 hour 20 minutes' ).selected ).toBe(
+			true
+		);
+
+		// Editing the start keeps the end and recalculates the length.
+		fireEvent.change( acro.getByLabelText( 'Start time' ), {
+			target: { value: '11:00' },
+		} );
+		expect( acro.getByLabelText( 'End time' ) ).toHaveValue( '11:20' );
+		expect( lengthOf( acro ) ).toHaveValue( '20' );
+	} );
+
+	it( 'disables lengths that would end after the event', async () => {
+		renderSchedule();
+		const acro = within( await waitFor( () => entry( 'Acro' ) ) );
+
+		fireEvent.change( acro.getByLabelText( 'Start date' ), {
+			target: { value: '2027-05-16' },
+		} );
+		fireEvent.change( acro.getByLabelText( 'Start time' ), {
+			target: { value: '17:00' },
+		} );
+		// 18:00 is the latest end: an hour fits, two do not.
+		expect( optionState( acro, '1 hour' ) ).not.toBeDisabled();
+		expect( optionState( acro, '2 hours' ) ).toBeDisabled();
+	} );
+
+	it( 'explains when no length fits, and offers none without a start', async () => {
+		renderSchedule();
+		const acro = within( await waitFor( () => entry( 'Acro' ) ) );
+		fireEvent.change( acro.getByLabelText( 'Start date' ), {
+			target: { value: '2027-05-16' },
+		} );
+		fireEvent.change( acro.getByLabelText( 'Start time' ), {
+			target: { value: '17:55' },
+		} );
+		expect(
+			acro.getByText( /No length fits before the event ends/ )
+		).toBeInTheDocument();
+
+		fireEvent.change( acro.getByLabelText( 'Start time' ), {
+			target: { value: '' },
+		} );
+		expect( lengthOf( acro ) ).toBeDisabled();
+		expect(
+			acro.getByText( 'Enter a start date and time to choose a length.' )
+		).toBeInTheDocument();
+	} );
+
+	it( 'shortens the default of a new entry to the event end', async () => {
+		renderSchedule( {
+			eventDate: {
+				...eventDate,
+				end_date: '2027-05-15',
+				end_time: '09:30:00',
+			},
+		} );
+		await waitFor( () => entry( 'Acro' ) );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Add schedule item' } )
+		);
+		const item = within( entry( '(untitled item)' ) );
+		expect( item.getByLabelText( 'End time' ) ).toHaveValue( '09:30' );
+		expect( lengthOf( item ) ).toHaveValue( '30' );
+	} );
+
+	it( 'keeps a legacy row outside the window visible, marks the field, and saves once corrected', async () => {
+		apiFetch.mockImplementation( ( options ) =>
+			Promise.resolve(
+				options.method === 'PUT'
+					? savedSchedule
+					: {
+							...savedSchedule,
+							items: [
+								{
+									...savedSchedule.items[ 1 ],
+									start_datetime: '2027-05-16 17:00:00',
+									end_datetime: '2027-05-16 19:00:00',
+								},
+							],
+						}
+			)
+		);
+		renderSchedule();
+		const lunch = within( await waitFor( () => entry( 'Lunch break' ) ) );
+
+		expect( lunch.getByLabelText( 'End time' ) ).toHaveValue( '19:00' );
+		expect(
+			lunch.getByText(
+				/The end is after the event ends \(2027-05-16 18:00\)/
+			)
+		).toBeInTheDocument();
+
+		// Saving as it is stops before a request, naming what to fix.
+		fireEvent.change( lunch.getByLabelText( 'Title' ), {
+			target: { value: 'Late lunch' },
+		} );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save schedule' } )
+		);
+		expect( lastSave() ).toBeUndefined();
+
+		fireEvent.change( lunch.getByLabelText( 'End time' ), {
+			target: { value: '18:00' },
+		} );
+		expect( lunch.queryByText( /after the event ends/ ) ).toBeNull();
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save schedule' } )
+		);
+		await noticeText( 'Schedule saved.' );
+		expect( lastSave().data.items[ 0 ] ).toMatchObject( {
+			id: 12,
+			end_datetime: '2027-05-16 18:00:00',
+		} );
+	} );
+} );

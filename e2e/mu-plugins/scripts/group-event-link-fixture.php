@@ -80,19 +80,19 @@ switch ( $fair_e2e_group_action ) {
 
 		$event_id = fair_e2e_create_event( "Group links {$suffix}", $content );
 		$fair_e2e_group_drop_placeholders( $event_id );
-		$event_date_id = fair_e2e_add_date( $event_id );
+		$event_date_id = fair_e2e_add_date_at( $event_id, '2035-07-01 10:00:00' );
 		$items         = $fair_e2e_group_schedule(
 			$event_date_id,
 			array(
 				array(
 					'title'          => 'Opening workshop',
 					'start_datetime' => '2035-07-01 10:00',
-					'end_datetime'   => '2035-07-01 12:00',
+					'end_datetime'   => '2035-07-01 11:00',
 				),
 				array(
 					'title'          => 'Evening social',
-					'start_datetime' => '2035-07-01 20:00',
-					'end_datetime'   => '2035-07-01 23:00',
+					'start_datetime' => '2035-07-01 11:00',
+					'end_datetime'   => '2035-07-01 12:00',
 				),
 			)
 		);
@@ -128,7 +128,7 @@ switch ( $fair_e2e_group_action ) {
 		// A recurring event whose secondary article links one occurrence.
 		$series_event = fair_e2e_create_event( "Group links series {$suffix}", '' );
 		$fair_e2e_group_drop_placeholders( $series_event );
-		fair_e2e_add_date( $series_event );
+		fair_e2e_add_date_at( $series_event, '2035-07-01 18:00:00' );
 		$series_ids  = fair_e2e_add_series( $series_event, 3 );
 		$series_item = $fair_e2e_group_schedule(
 			$series_ids[0],

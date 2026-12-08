@@ -9,7 +9,8 @@
  * @package FairEventsExperimental
  */
 
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { DurationOptions } from 'fair-events-shared/src/DurationOptions.js';
 
 let nextKey = 0;
 
@@ -24,11 +25,24 @@ const splitDatetime = ( value ) => {
 	const [ date = '', time = '' ] = String( value || '' )
 		.replace( 'T', ' ' )
 		.split( ' ' );
-	return { date, time: time.substring( 0, 5 ) };
+	return {
+		date,
+		time: time.substring( 0, 5 ),
+		// Kept so an untouched field is saved back with its stored precision.
+		seconds: time.substring( 6, 8 ) || '00',
+	};
 };
 
-const joinDatetime = ( date, time ) =>
-	date && time ? `${ date } ${ time }:00` : '';
+const joinDatetime = ( date, time, seconds = '00' ) =>
+	date && time ? `${ date } ${ time }:${ seconds }` : '';
+
+const entryStart = ( entry ) =>
+	joinDatetime( entry.startDate, entry.startTime, entry.startSeconds );
+const entryEnd = ( entry ) =>
+	joinDatetime( entry.endDate, entry.endTime, entry.endSeconds );
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const pad = ( value ) => String( value ).padStart( 2, '0' );
 
@@ -76,40 +90,55 @@ export const entryFromItem = ( item ) => {
 		title: item.title || '',
 		startDate: start.date,
 		startTime: start.time,
+		startSeconds: start.seconds,
 		endDate: end.date,
 		endTime: end.time,
+		endSeconds: end.seconds,
 	};
 };
 
 /**
- * A new entry starting when the event does and lasting an hour.
+ * A new entry starting when the event does and lasting an hour, shortened
+ * to the event's end when the hour does not fit. When no valid default can
+ * be inferred (an undated event, or no room left in the window) the missing
+ * values are left empty for the organizer to enter.
  *
  * @param {Object}      eventDate Event the schedule belongs to.
  * @param {Object|null} option    Ticket option to link, or null for a program item.
  * @return {Object} Editor entry.
  */
 export const newEntry = ( eventDate, option = null ) => {
-	const start = {
-		date: eventDate?.start_date || '',
-		time:
-			! eventDate?.all_day && eventDate?.start_time
-				? eventDate.start_time.slice( 0, 5 )
-				: '',
-	};
-	const startTime = start.time || '09:00';
-	const end = start.date
-		? addMinutes( start.date, startTime, 60 )
-		: { date: '', time: '' };
+	const win = eventWindow( eventDate );
+	const startDate = eventDate?.start_date || '';
+	const startTime = win?.openingTime || '09:00';
+
+	let end = { date: '', time: '' };
+	if ( startDate ) {
+		end = addMinutes( startDate, startTime, 60 );
+		const candidate = joinDatetime( end.date, end.time );
+		if ( win && candidate > win.end ) {
+			end = splitDatetime( win.end );
+		}
+		if (
+			joinDatetime( end.date, end.time ) <=
+			joinDatetime( startDate, startTime )
+		) {
+			end = { date: '', time: '' };
+		}
+	}
+
 	return {
 		key: newEntryKey(),
 		id: null,
 		ticket_option_id: option ? option.id : null,
 		bookable: !! option,
 		title: option ? option.name : '',
-		startDate: start.date,
-		startTime: start.date ? startTime : '',
+		startDate,
+		startTime: startDate ? startTime : '',
+		startSeconds: '00',
 		endDate: end.date,
 		endTime: end.time,
+		endSeconds: '00',
 	};
 };
 
@@ -125,8 +154,8 @@ export const toPayload = ( entries ) =>
 		...( entry.id ? { id: entry.id } : {} ),
 		ticket_option_id: entry.ticket_option_id,
 		title: entry.title.trim(),
-		start_datetime: joinDatetime( entry.startDate, entry.startTime ),
-		end_datetime: joinDatetime( entry.endDate, entry.endTime ),
+		start_datetime: entryStart( entry ),
+		end_datetime: entryEnd( entry ),
 	} ) );
 
 /**
@@ -145,10 +174,12 @@ export const serialize = ( entries ) =>
  * Check the entries the way the server will, so the organizer sees what to
  * fix without a round trip.
  *
- * @param {Object[]} entries Editor entries.
+ * @param {Object[]}    entries   Editor entries.
+ * @param {Object|null} eventDate Event the schedule belongs to, for its time window.
  * @return {Object} Messages by entry key, then field.
  */
-export const validateEntries = ( entries ) => {
+export const validateEntries = ( entries, eventDate = null ) => {
+	const win = eventWindow( eventDate );
 	const errors = {};
 	const add = ( key, field, message ) => {
 		errors[ key ] = { ...( errors[ key ] || {} ), [ field ]: message };
@@ -182,8 +213,8 @@ export const validateEntries = ( entries ) => {
 				)
 			);
 		}
-		const start = joinDatetime( entry.startDate, entry.startTime );
-		const end = joinDatetime( entry.endDate, entry.endTime );
+		const start = entryStart( entry );
+		const end = entryEnd( entry );
 		if ( start && end && end <= start ) {
 			add(
 				entry.key,
@@ -194,6 +225,13 @@ export const validateEntries = ( entries ) => {
 				)
 			);
 		}
+		Object.entries( windowProblems( entry, win ) ).forEach(
+			( [ field, message ] ) => {
+				if ( ! errors[ entry.key ]?.[ field ] ) {
+					add( entry.key, field, message );
+				}
+			}
+		);
 	} );
 
 	return errors;
@@ -228,8 +266,8 @@ export const overlapsByEntry = ( entries ) => {
 	const timed = entries
 		.map( ( entry ) => ( {
 			entry,
-			start: joinDatetime( entry.startDate, entry.startTime ),
-			end: joinDatetime( entry.endDate, entry.endTime ),
+			start: entryStart( entry ),
+			end: entryEnd( entry ),
 		} ) )
 		.filter( ( { start, end } ) => start && end && end > start );
 
@@ -258,3 +296,269 @@ export const overlapsByEntry = ( entries ) => {
  */
 export const entryName = ( entry ) =>
 	entry.title.trim() || __( '(untitled item)', 'fair-events-experimental' );
+
+// ---------------------------------------------------------------------
+// The event's time window and the Length control.
+// ---------------------------------------------------------------------
+
+const boundaryLabel = ( date, time ) => ( time ? `${ date } ${ time }` : date );
+
+/**
+ * The window entries must fit in: from the event's opening to its closing,
+ * in the site's wall-clock time. The opening time limits the first day only
+ * and the closing time the last day only; a side without a time allows its
+ * whole day, as does an all-day event.
+ *
+ * @param {Object|null} eventDate Event date (start_date, end_date, start_time, end_time, all_day).
+ * @return {Object|null} The window, or null for an undated event.
+ */
+export const eventWindow = ( eventDate ) => {
+	if ( ! eventDate || ! DATE_PATTERN.test( eventDate.start_date || '' ) ) {
+		return null;
+	}
+
+	const firstDay = eventDate.start_date;
+	const lastDay =
+		eventDate.end_date && eventDate.end_date > firstDay
+			? eventDate.end_date
+			: firstDay;
+	const timed = ! eventDate.all_day;
+	const clock = ( value ) =>
+		timed && TIME_PATTERN.test( String( value || '' ).slice( 0, 5 ) )
+			? String( value ).slice( 0, 5 )
+			: '';
+	const openingTime = clock( eventDate.start_time );
+	const closingTime = clock( eventDate.end_time );
+	const seconds = ( value ) =>
+		closingTime && String( value ).length >= 8
+			? String( value ).slice( 6, 8 )
+			: '00';
+
+	return {
+		firstDay,
+		lastDay,
+		openingTime,
+		closingTime,
+		start: `${ firstDay } ${ openingTime || '00:00' }:00`,
+		end: closingTime
+			? `${ lastDay } ${ closingTime }:${ seconds( eventDate.end_time ) }`
+			: `${ lastDay } 23:59:59`,
+	};
+};
+
+/**
+ * What is wrong with an entry against the event window, by field.
+ *
+ * @param {Object}      entry Editor entry.
+ * @param {Object|null} win   Window from eventWindow().
+ * @return {Object} Messages by field (`start_datetime`, `end_datetime`).
+ */
+export const windowProblems = ( entry, win ) => {
+	const problems = {};
+	if ( ! win ) {
+		return problems;
+	}
+
+	const opens = boundaryLabel( win.firstDay, win.openingTime );
+	const closes = boundaryLabel( win.lastDay, win.closingTime );
+	const start = entryStart( entry );
+	const end = entryEnd( entry );
+
+	if ( start && start < win.start ) {
+		problems.start_datetime = sprintf(
+			/* translators: %s: date and time the event opens */
+			__(
+				'The start is before the event opens (%s). Choose a start at or after it.',
+				'fair-events-experimental'
+			),
+			opens
+		);
+	} else if ( start && start > win.end ) {
+		problems.start_datetime = sprintf(
+			/* translators: %s: date and time the event ends */
+			__(
+				'The start is after the event ends (%s). Choose an earlier start.',
+				'fair-events-experimental'
+			),
+			closes
+		);
+	}
+
+	if ( end && end > win.end ) {
+		problems.end_datetime = sprintf(
+			/* translators: %s: date and time the event ends */
+			__(
+				'The end is after the event ends (%s). Choose an end at or before it.',
+				'fair-events-experimental'
+			),
+			closes
+		);
+	} else if ( end && end < win.start ) {
+		problems.end_datetime = sprintf(
+			/* translators: %s: date and time the event opens */
+			__(
+				'The end is before the event opens (%s). Choose a later end.',
+				'fair-events-experimental'
+			),
+			opens
+		);
+	}
+
+	return problems;
+};
+
+/**
+ * `min` and `max` for the four date and time inputs of an entry, so the
+ * controls stop at the window. A time limit applies only while the chosen
+ * date is the boundary day it belongs to.
+ *
+ * @param {Object}      entry Editor entry.
+ * @param {Object|null} win   Window from eventWindow().
+ * @return {Object} Input limits by field name; empty without a window.
+ */
+export const inputLimits = ( entry, win ) => {
+	if ( ! win ) {
+		return {};
+	}
+	const timeLimits = ( date ) => ( {
+		min:
+			date === win.firstDay && win.openingTime
+				? win.openingTime
+				: undefined,
+		max:
+			date === win.lastDay && win.closingTime
+				? win.closingTime
+				: undefined,
+	} );
+	const dates = { min: win.firstDay, max: win.lastDay };
+	return {
+		startDate: dates,
+		endDate: dates,
+		startTime: timeLimits( entry.startDate ),
+		endTime: timeLimits( entry.endDate ),
+	};
+};
+
+/**
+ * Minutes from one wall-clock date and time to another, counted on the
+ * calendar so a daylight-saving change cannot stretch or shrink them.
+ *
+ * @param {Object} entry Editor entry.
+ * @return {number|null} Length in minutes, or null while a value is missing or invalid.
+ */
+export const entryLength = ( entry ) => {
+	const parse = ( date, time ) => {
+		if ( ! DATE_PATTERN.test( date ) || ! TIME_PATTERN.test( time ) ) {
+			return null;
+		}
+		const [ year, month, day ] = date.split( '-' ).map( Number );
+		const [ hours, minutes ] = time.split( ':' ).map( Number );
+		return Date.UTC( year, month - 1, day, hours, minutes );
+	};
+	const start = parse( entry.startDate, entry.startTime );
+	const end = parse( entry.endDate, entry.endTime );
+	return start === null || end === null ? null : ( end - start ) / 60000;
+};
+
+const LENGTH_VALUES = [ 15, 30, 45, 60, 90, 120, 150, 180, 240, 360, 480 ];
+
+const formatLength = ( minutes ) => {
+	const hours = Math.floor( minutes / 60 );
+	const rest = minutes % 60;
+	const minuteLabel = sprintf(
+		/* translators: %d: number of minutes */
+		_n( '%d minute', '%d minutes', rest, 'fair-events-experimental' ),
+		rest
+	);
+	if ( ! hours ) {
+		return minuteLabel;
+	}
+	const hourLabel = sprintf(
+		/* translators: %d: number of hours */
+		_n( '%d hour', '%d hours', hours, 'fair-events-experimental' ),
+		hours
+	);
+	if ( ! rest ) {
+		return hourLabel;
+	}
+	return sprintf(
+		/* translators: 1: number of hours, e.g. "1 hour"; 2: number of minutes, e.g. "15 minutes" */
+		__( '%1$s %2$s', 'fair-events-experimental' ),
+		hourLabel,
+		minuteLabel
+	);
+};
+
+/**
+ * What the Length control offers for an entry. A custom length shows as its
+ * own option, selected, so the displayed length always matches the End. A
+ * preset that would end after the event is disabled.
+ *
+ * @param {Object}      entry Editor entry.
+ * @param {Object|null} win   Window from eventWindow().
+ * @return {{options: Object[], value: string, disabled: boolean, help: string|undefined}} Control state.
+ */
+export const lengthControl = ( entry, win ) => {
+	const durations = new DurationOptions( {
+		values: LENGTH_VALUES,
+		unit: 'minutes',
+		formatLabel: formatLength,
+		otherLabel: __( 'Custom', 'fair-events-experimental' ),
+	} );
+	const minutes = entryLength( entry );
+	if ( minutes !== null && minutes > 0 ) {
+		durations.setValue( minutes );
+	}
+	const current = durations.selectedValue;
+
+	const startReady = !! ( entry.startDate && entry.startTime );
+	const fits = ( value ) => {
+		if ( ! win ) {
+			return true;
+		}
+		const end = addMinutes( entry.startDate, entry.startTime, value );
+		return joinDatetime( end.date, end.time ) <= win.end;
+	};
+
+	const options = durations.getDurationOptions().map( ( option ) => ( {
+		label: option.label,
+		value: String( option.value ),
+		disabled:
+			startReady &&
+			option.value !== 'other' &&
+			option.value !== current &&
+			! fits( option.value ),
+	} ) );
+
+	let help;
+	if ( ! startReady ) {
+		help = __(
+			'Enter a start date and time to choose a length.',
+			'fair-events-experimental'
+		);
+	} else if ( ! LENGTH_VALUES.some( fits ) ) {
+		help = __(
+			'No length fits before the event ends. Edit the end instead.',
+			'fair-events-experimental'
+		);
+	}
+
+	return {
+		options,
+		value: current === null ? 'other' : String( current ),
+		disabled: ! startReady,
+		help,
+	};
+};
+
+/**
+ * The end that a chosen length gives an entry.
+ *
+ * @param {Object} entry   Editor entry.
+ * @param {number} minutes Length in minutes.
+ * @return {Object} Changes for the entry: `endDate`, `endTime`.
+ */
+export const endForLength = ( entry, minutes ) => {
+	const end = addMinutes( entry.startDate, entry.startTime, minutes );
+	return { endDate: end.date, endTime: end.time };
+};

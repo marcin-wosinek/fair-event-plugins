@@ -242,10 +242,11 @@ class EventSchedule {
 				'location'         => $item->location,
 			);
 
-			if ( self::is_outside_event( $start, $end, $event_date ) ) {
+			$problems = self::window_problems( $start, $end, self::event_window( $event_date ) );
+			if ( $problems ) {
 				$warnings[] = array(
 					'id'      => $item->id,
-					'message' => __( 'This entry is outside the event\'s dates.', 'fair-events' ),
+					'message' => implode( ' ', array_column( $problems, 'message' ) ),
 				);
 			}
 		}
@@ -318,10 +319,11 @@ class EventSchedule {
 			$options[ (int) $option->id ] = $option;
 		}
 
+		$window = self::event_window( $event_date );
 		$errors = array();
 		$clean  = array();
 		foreach ( array_values( $raw_items ) as $index => $raw ) {
-			$clean[ $index ] = self::sanitize_item( is_array( $raw ) ? $raw : array(), $index, $options, $clean, $errors );
+			$clean[ $index ] = self::sanitize_item( is_array( $raw ) ? $raw : array(), $index, $options, $clean, $errors, $window );
 		}
 
 		$wpdb->query( 'START TRANSACTION' );
@@ -438,14 +440,15 @@ class EventSchedule {
 	 * Sanitize one submitted entry and record what is wrong with it on its
 	 * own, without looking at what is stored.
 	 *
-	 * @param array   $raw     Submitted entry.
-	 * @param int     $index   Position in the submission.
-	 * @param array   $options The event's ticket options, keyed by ID.
-	 * @param array[] $earlier Entries sanitized before this one.
-	 * @param array[] $errors  Collected errors, added to by reference.
+	 * @param array      $raw     Submitted entry.
+	 * @param int        $index   Position in the submission.
+	 * @param array      $options The event's ticket options, keyed by ID.
+	 * @param array[]    $earlier Entries sanitized before this one.
+	 * @param array[]    $errors  Collected errors, added to by reference.
+	 * @param array|null $window Event window (event_window()), or null for an undated event.
 	 * @return array Sanitized entry.
 	 */
-	private static function sanitize_item( array $raw, $index, array $options, array $earlier, array &$errors ) {
+	private static function sanitize_item( array $raw, $index, array $options, array $earlier, array &$errors, $window = null ) {
 		$item = array(
 			'index'            => (int) $index,
 			'key'              => isset( $raw['key'] ) && is_scalar( $raw['key'] ) ? sanitize_text_field( (string) $raw['key'] ) : (string) $index,
@@ -479,6 +482,11 @@ class EventSchedule {
 		}
 		if ( null !== $item['start_datetime'] && null !== $item['end_datetime'] && $item['end_datetime'] <= $item['start_datetime'] ) {
 			$add_error( 'end_datetime', 'end_before_start', __( 'The end must be after the start.', 'fair-events' ) );
+		}
+		if ( null !== $item['start_datetime'] || null !== $item['end_datetime'] ) {
+			foreach ( self::window_problems( $item['start_datetime'], $item['end_datetime'], $window ) as $problem ) {
+				$add_error( $problem['field'], $problem['code'], $problem['message'] );
+			}
 		}
 
 		if ( null !== $item['location'] && mb_strlen( $item['location'] ) > 255 ) {
@@ -723,24 +731,93 @@ class EventSchedule {
 	}
 
 	/**
-	 * Whether an entry starts before the event's first day or ends after its
-	 * last one. Compared by calendar day, so a warm-up before the event's
-	 * opening time on the same day is not flagged.
+	 * The window schedule entries must fit in: the event's opening to its
+	 * closing, as naive site-local datetimes. The opening time limits the
+	 * first day only and the closing time the last day only; a side without
+	 * a time (or an all-day event) allows its whole day.
 	 *
-	 * @param string $start      Entry start.
-	 * @param string $end        Entry end.
-	 * @param object $event_date Event date (needs start_date, end_date).
-	 * @return bool
+	 * @param object $event_date Event date (needs start_date, end_date, start_time, end_time, all_day).
+	 * @return array|null `start`, `end` (Y-m-d H:i:s) and their display labels, or null for an undated event.
 	 */
-	private static function is_outside_event( $start, $end, $event_date ) {
+	public static function event_window( $event_date ) {
 		if ( empty( $event_date->start_date ) ) {
-			return false;
+			return null;
 		}
 
 		$first_day = $event_date->start_date;
-		$last_day  = ! empty( $event_date->end_date ) ? $event_date->end_date : $first_day;
+		$last_day  = ! empty( $event_date->end_date ) ? max( $first_day, $event_date->end_date ) : $first_day;
+		$timed     = empty( $event_date->all_day );
+		$opening   = ( $timed && ! empty( $event_date->start_time ) ) ? $event_date->start_time : null;
+		$closing   = ( $timed && ! empty( $event_date->end_time ) ) ? $event_date->end_time : null;
 
-		return substr( $start, 0, 10 ) < $first_day || substr( $end, 0, 10 ) > max( $first_day, $last_day );
+		return array(
+			'start'       => $first_day . ' ' . ( $opening ? $opening : '00:00:00' ),
+			'end'         => $last_day . ' ' . ( $closing ? $closing : '23:59:59' ),
+			'start_label' => $opening ? $first_day . ' ' . substr( $opening, 0, 5 ) : $first_day,
+			'end_label'   => $closing ? $last_day . ' ' . substr( $closing, 0, 5 ) : $last_day,
+		);
+	}
+
+	/**
+	 * What is wrong with an entry against the event window. Used for the
+	 * warnings on read and the errors on save, so both agree.
+	 *
+	 * @param string|null $start  Entry start (Y-m-d H:i:s), null when invalid.
+	 * @param string|null $end    Entry end (Y-m-d H:i:s), null when invalid.
+	 * @param array|null  $window Window from event_window().
+	 * @return array[] Problems with `field`, `code` and `message`.
+	 */
+	private static function window_problems( $start, $end, $window ) {
+		$problems = array();
+		if ( ! $window ) {
+			return $problems;
+		}
+
+		if ( null !== $start && $start < $window['start'] ) {
+			$problems[] = array(
+				'field'   => 'start_datetime',
+				'code'    => 'start_before_event',
+				'message' => sprintf(
+					/* translators: %s: date and time the event opens */
+					__( 'The start is before the event opens (%s). Choose a start at or after it.', 'fair-events' ),
+					$window['start_label']
+				),
+			);
+		} elseif ( null !== $start && $start > $window['end'] ) {
+			$problems[] = array(
+				'field'   => 'start_datetime',
+				'code'    => 'start_after_event',
+				'message' => sprintf(
+					/* translators: %s: date and time the event ends */
+					__( 'The start is after the event ends (%s). Choose an earlier start.', 'fair-events' ),
+					$window['end_label']
+				),
+			);
+		}
+
+		if ( null !== $end && $end > $window['end'] ) {
+			$problems[] = array(
+				'field'   => 'end_datetime',
+				'code'    => 'end_after_event',
+				'message' => sprintf(
+					/* translators: %s: date and time the event ends */
+					__( 'The end is after the event ends (%s). Choose an end at or before it.', 'fair-events' ),
+					$window['end_label']
+				),
+			);
+		} elseif ( null !== $end && $end < $window['start'] ) {
+			$problems[] = array(
+				'field'   => 'end_datetime',
+				'code'    => 'end_before_event',
+				'message' => sprintf(
+					/* translators: %s: date and time the event opens */
+					__( 'The end is before the event opens (%s). Choose a later end.', 'fair-events' ),
+					$window['start_label']
+				),
+			);
+		}
+
+		return $problems;
 	}
 
 	/**
