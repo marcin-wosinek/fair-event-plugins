@@ -31,19 +31,8 @@ import { ADD_NEW_VENUE_VALUE } from '../../components/InlineVenueCreator.js';
 jest.mock( '@wordpress/api-fetch' );
 
 jest.mock( '../EventTickets.js', () => {
-	return function MockEventTickets( { isSeries, onSavedSettingsChange } ) {
-		return (
-			<div>
-				Prices content; isSeries: { String( isSeries ) }
-				<button
-					onClick={ () =>
-						onSavedSettingsChange( { schedule_enabled: true } )
-					}
-				>
-					Save tickets with schedule enabled
-				</button>
-			</div>
-		);
+	return function MockEventTickets( { isSeries } ) {
+		return <div>Prices content; isSeries: { String( isSeries ) }</div>;
 	};
 } );
 
@@ -2506,24 +2495,39 @@ describe( 'extension tabs: schedule state, unsaved changes and drafts (#1767)', 
 		).toBeInTheDocument();
 	} );
 
-	it( 'shows the tab as soon as Prices saves the setting', async () => {
-		window.fairEventsManageEventData.enabledFeatures = { ticketing: true };
-		window.history.replaceState( {}, '', '?tab=prices' );
-		registerExtensionTab();
+	it( 'lets the tab report that it turned the schedule on', async () => {
+		window.history.replaceState( {}, '', '?tab=schedule' );
+		const seen = [];
+		addFilter(
+			'fairEvents.manageEvent.tabs',
+			NAMESPACE,
+			( descriptors, { scheduleEnabled, setScheduleEnabled } ) => [
+				...descriptors,
+				{
+					name: 'schedule',
+					title: 'Schedule',
+					order: 22,
+					isVisible: true,
+					render: () => {
+						seen.push( scheduleEnabled );
+						return (
+							<button
+								onClick={ () => setScheduleEnabled( true ) }
+							>
+								Turn on
+							</button>
+						);
+					},
+				},
+			]
+		);
 		render( <ManageEventApp /> );
 
-		const enable = await screen.findByRole( 'button', {
-			name: 'Save tickets with schedule enabled',
-		} );
-		expect(
-			screen.queryByRole( 'tab', { name: 'Schedule' } )
-		).not.toBeInTheDocument();
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'Turn on' } )
+		);
 
-		fireEvent.click( enable );
-
-		expect(
-			await screen.findByRole( 'tab', { name: 'Schedule' } )
-		).toBeInTheDocument();
+		await waitFor( () => expect( seen.pop() ).toBe( true ) );
 	} );
 
 	it( 'marks the tab, warns before leaving and keeps the draft across a tab switch', async () => {

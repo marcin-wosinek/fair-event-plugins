@@ -288,8 +288,8 @@ class CompleteCampaignFacts {
 			);
 		}
 
-		// A linked workshop is named by its ticket option's current name.
-		$title = self::text( null !== $ticket_option_id ? $options[ $ticket_option_id ]->name : $item->title );
+		// A workshop without a title of its own takes its ticket option's name.
+		$title = self::text( EventSchedule::effective_title( $item->title, null !== $ticket_option_id ? $options[ $ticket_option_id ] : null ) );
 		if ( null === $title ) {
 			return new WP_Error(
 				'fair_events_campaign_facts_item_title_missing',

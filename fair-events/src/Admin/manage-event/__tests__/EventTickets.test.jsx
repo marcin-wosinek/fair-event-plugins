@@ -2687,15 +2687,11 @@ describe( 'EventTickets — add-on collaborator assignments removed (#1793)', ()
 	} );
 } );
 
-describe( 'EventTickets — workshop schedule setting (#1767)', () => {
-	const originalManageEventData = window.fairEventsManageEventData;
-
-	afterEach( () => {
-		window.fairEventsManageEventData = originalManageEventData;
-	} );
-
-	it( 'is not offered when no plugin provides the Schedule tab', async () => {
-		window.fairEventsManageEventData = { enabledFeatures: {} };
+describe( 'EventTickets — schedule switch moved to the Schedule tab (#2700)', () => {
+	it( 'does not offer the schedule switch in Prices', async () => {
+		window.fairEventsManageEventData = {
+			enabledFeatures: { schedule: true },
+		};
 		await renderTickets( { initialData: initialDataWithTicketType } );
 
 		fireEvent.click(
@@ -2705,25 +2701,6 @@ describe( 'EventTickets — workshop schedule setting (#1767)', () => {
 		expect(
 			screen.queryByRole( 'checkbox', { name: /Workshop schedule/i } )
 		).not.toBeInTheDocument();
-	} );
-
-	it( 'shows the saved state and can be switched on', async () => {
-		window.fairEventsManageEventData = {
-			enabledFeatures: { schedule: true },
-		};
-		await renderTickets( { initialData: initialDataWithTicketType } );
-
-		fireEvent.click(
-			screen.getByRole( 'button', { name: /More options/i } )
-		);
-		const checkbox = screen.getByRole( 'checkbox', {
-			name: /Workshop schedule/i,
-		} );
-		expect( checkbox ).not.toBeChecked();
-
-		fireEvent.click( checkbox );
-
-		expect( checkbox ).toBeChecked();
 	} );
 } );
 

@@ -173,15 +173,10 @@ export default function ManageEventApp() {
 		}
 	}, [] );
 
-	// Whether the organizer enabled the schedule in Prices. Kept apart from
-	// eventDate, which later saves replace with responses that do not carry
-	// it.
+	// Whether the organizer turned the schedule on in the Schedule tab. Kept
+	// apart from eventDate, which later saves replace with responses that do
+	// not carry it.
 	const [ scheduleEnabled, setScheduleEnabled ] = useState( false );
-	const handleSavedTicketSettings = useCallback(
-		( savedSettings ) =>
-			setScheduleEnabled( !! savedSettings.schedule_enabled ),
-		[]
-	);
 
 	useEffect( () => {
 		if ( ! eventDateId ) {
@@ -1058,6 +1053,7 @@ export default function ManageEventApp() {
 		eventTitle: title,
 		enabledFeatures,
 		scheduleEnabled,
+		setScheduleEnabled,
 		setTabDirty,
 		getTabDraft,
 		setTabDraft,
@@ -1087,7 +1083,6 @@ export default function ManageEventApp() {
 					eventTitle={ getEventDisplayTitle( eventDate.title ) }
 					eventDateLabel={ formatTimingStart( eventDate ) }
 					onDirtyChange={ handleTicketsDirtyChange }
-					onSavedSettingsChange={ handleSavedTicketSettings }
 				/>
 			),
 		},
@@ -1638,7 +1633,7 @@ export default function ManageEventApp() {
 				manageEventUrl={ manageEventUrl }
 				calendarUrl={ calendarUrl }
 				venues={ venues }
-				scheduleEnabled={ ticketingEnabled && scheduleEnabled }
+				scheduleEnabled={ scheduleEnabled }
 				onManageLink={ handleManageLink }
 				onChangePublication={ openPublicationDialog }
 			/>

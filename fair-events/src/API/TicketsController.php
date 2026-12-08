@@ -158,18 +158,6 @@ class TicketsController extends WP_REST_Controller {
 		if ( is_wp_error( $a_la_carta ) ) {
 			return $a_la_carta;
 		}
-		// An option left out of the save is deleted below; one the schedule
-		// links to has to leave the schedule first.
-		$kept_option_ids = array();
-		foreach ( (array) ( $body['options'] ?? array() ) as $option_data ) {
-			if ( ! empty( $option_data['id'] ) && '' !== sanitize_text_field( $option_data['name'] ?? '' ) ) {
-				$kept_option_ids[] = (int) $option_data['id'];
-			}
-		}
-		$schedule_error = EventSchedule::guard_option_removal( $event_date_id, $kept_option_ids );
-		if ( is_wp_error( $schedule_error ) ) {
-			return $schedule_error;
-		}
 
 		// 1. Update capacity on event_dates row.
 		$event_date_updates = array();
@@ -269,6 +257,12 @@ class TicketsController extends WP_REST_Controller {
 				}
 			}
 		}
+		// A schedule entry linked to a deleted option stays on the program,
+		// detached, under its effective title.
+		$schedule_error = EventSchedule::detach_removed_options( $event_date_id, $kept_ids );
+		if ( is_wp_error( $schedule_error ) ) {
+			return $schedule_error;
+		}
 		$to_delete = array_diff( $existing_ids, $kept_ids );
 		foreach ( $to_delete as $del_id ) {
 			\FairEvents\Models\TicketOptionPrice::delete_by_option_id( (int) $del_id );
@@ -330,12 +324,6 @@ class TicketsController extends WP_REST_Controller {
 		$a_la_carta = $this->normalize_a_la_carta( $body, false );
 		if ( is_wp_error( $a_la_carta ) ) {
 			return $a_la_carta;
-		}
-		// An import replaces every option with a new one, which would leave
-		// the schedule's workshops pointing at options that are gone.
-		$schedule_error = EventSchedule::guard_option_removal( $event_date_id, array() );
-		if ( is_wp_error( $schedule_error ) ) {
-			return $schedule_error;
 		}
 
 		// 1. Update capacity on event_dates row.
@@ -448,6 +436,12 @@ class TicketsController extends WP_REST_Controller {
 		}
 
 		// 7. Import ticket options.
+		// An import replaces every option with a new one; linked schedule
+		// entries stay on the program, detached.
+		$schedule_error = EventSchedule::detach_removed_options( $event_date_id, array() );
+		if ( is_wp_error( $schedule_error ) ) {
+			return $schedule_error;
+		}
 		\FairEvents\Models\TicketOptionPrice::delete_by_event_date_id( $event_date_id );
 		\FairEvents\Models\TicketOption::delete_by_event_date_id( $event_date_id );
 		$option_ids       = array();

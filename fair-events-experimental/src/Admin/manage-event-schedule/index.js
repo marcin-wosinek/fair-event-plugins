@@ -21,8 +21,7 @@ addFilter(
 		{
 			eventDate,
 			eventDateId,
-			enabledFeatures = {},
-			scheduleEnabled,
+			setScheduleEnabled,
 			setTabDirty,
 			getTabDraft,
 			setTabDraft,
@@ -34,13 +33,12 @@ addFilter(
 			title: __( 'Schedule', 'fair-events-experimental' ),
 			// Right after Prices, where the workshops are created.
 			order: 22,
-			// Absent until the organizer enables it in Prices. An older
-			// fair-events never sets scheduleEnabled, so the tab stays out.
-			// `ticketing` is core's base ticketing; the Experimental
-			// `ticketingExtensions` setting does not affect the schedule.
-			isVisible: !! enabledFeatures.ticketing && !! scheduleEnabled,
-			// Same restrictions as Prices: a series is edited on the series,
-			// and a link-only event has nothing to book.
+			// Always offered, with or without ticketing: the program does
+			// not depend on ticket options or prices. An older fair-events
+			// never loads this bundle, so the tab stays out there.
+			isVisible: true,
+			// A series is edited on the series, and a link-only event has
+			// no program of its own.
 			disabled:
 				eventDate?.occurrence_type === 'generated' ||
 				isLinkOnlyEvent( eventDate ),
@@ -51,6 +49,7 @@ addFilter(
 					setTabDirty={ setTabDirty }
 					getTabDraft={ getTabDraft }
 					setTabDraft={ setTabDraft }
+					onEnabledChange={ setScheduleEnabled }
 				/>
 			),
 		},

@@ -32,14 +32,16 @@ describe( 'entryFromItem / toPayload', () => {
 			key: 'saved-5',
 			id: 5,
 			ticket_option_id: 101,
-			bookable: true,
-			// The name of a workshop lives on its add-on.
-			title: '',
+			// A workshop has a title of its own, like any program item.
+			title: 'Acro',
 			start_datetime: '2027-05-15 10:00:00',
 			end_datetime: '2027-05-15 11:30:00',
-			description: '',
-			location: 'Main hall',
 		} );
+		// Room, description and booking are not edited here, so they are
+		// never sent: the server keeps what it has stored.
+		expect( payload ).not.toHaveProperty( 'bookable' );
+		expect( payload ).not.toHaveProperty( 'location' );
+		expect( payload ).not.toHaveProperty( 'description' );
 	} );
 
 	it( 'sends an incomplete date or time as empty for the server to reject', () => {
@@ -54,7 +56,7 @@ describe( 'entryFromItem / toPayload', () => {
 		expect( serialize( [ { ...saved, key: 'other' } ] ) ).toBe(
 			serialize( [ saved ] )
 		);
-		expect( serialize( [ { ...saved, location: 'Garden' } ] ) ).not.toBe(
+		expect( serialize( [ { ...saved, title: 'Acro 2' } ] ) ).not.toBe(
 			serialize( [ saved ] )
 		);
 	} );

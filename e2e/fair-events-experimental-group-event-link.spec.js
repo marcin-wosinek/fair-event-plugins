@@ -454,4 +454,42 @@ test.describe('Group block event links', () => {
 			.poll(() => indicators(page))
 			.toEqual(['Event link: Opening workshop']);
 	});
+	test('schedule edits preserve the public description link', async ({
+		page,
+	}) => {
+		// The Group linked to "Opening workshop" at the end of the previous
+		// test keeps pointing at the same schedule item when an organizer
+		// changes its title and times in the Schedule tab (#2700).
+		const [opening] = seed.scheduleItemIds;
+		await loginAsAdmin(page);
+		await page.goto(
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${seed.eventDateId}&tab=schedule`
+		);
+		const card = page.locator('.fair-events-schedule-entry').filter({
+			has: page.getByRole('heading', { name: 'Opening workshop' }),
+		});
+		await expect(card).toBeVisible();
+		await card
+			.getByRole('textbox', { name: 'Title' })
+			.fill('Opening workshop, renamed');
+		await card.getByLabel('Start time').fill('10:30');
+		await card.getByLabel('End time').fill('12:30');
+		await page.getByRole('button', { name: 'Save schedule' }).click();
+		await expect(
+			page.locator('.components-notice').getByText('Schedule saved.')
+		).toBeVisible();
+
+		await openEditor(page, seed.eventId);
+		const list = await groups(page);
+		expect(list[1].link).toMatchObject({
+			type: 'schedule',
+			id: opening,
+		});
+		await expect
+			.poll(() => indicators(page))
+			.toEqual(['Event link: Opening workshop, renamed']);
+		expect(fixture('content', `${seed.eventId}`).content).toContain(
+			`"id":${opening}`
+		);
+	});
 });

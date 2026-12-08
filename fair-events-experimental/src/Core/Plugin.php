@@ -286,19 +286,6 @@ class Plugin {
 		);
 
 		wp_set_script_translations( 'fair-events-experimental-manage-event-schedule', 'fair-events-experimental', Features::script_translations_path() );
-
-		// Programme contributors come from the team directory, which only
-		// administrators manage (#2422).
-		wp_add_inline_script(
-			'fair-events-experimental-manage-event-schedule',
-			'window.fairEventsScheduleData = ' . wp_json_encode(
-				array(
-					'teamMembers'  => self::team_members_available() && current_user_can( 'manage_options' ),
-					'directoryUrl' => admin_url( 'admin.php?page=fair-events-team-members' ),
-				)
-			) . ';',
-			'before'
-		);
 	}
 
 	/**

@@ -113,7 +113,7 @@ describe( 'tab registration', () => {
 			( tab ) => tab.name === 'schedule'
 		);
 
-	it( 'adds the tab right after Prices once the schedule is enabled', () => {
+	it( 'adds the tab right after Prices', () => {
 		expect( scheduleTab( ctx() ) ).toMatchObject( {
 			title: 'Schedule',
 			order: 22,
@@ -122,40 +122,15 @@ describe( 'tab registration', () => {
 		} );
 	} );
 
-	it( 'keeps the tab out until it is enabled, and without ticketing', () => {
-		expect(
-			scheduleTab( ctx( { scheduleEnabled: false } ) ).isVisible
-		).toBe( false );
-		// An older Fair Events never passes the setting.
-		expect(
-			scheduleTab( ctx( { scheduleEnabled: undefined } ) ).isVisible
-		).toBe( false );
-		expect( scheduleTab( ctx( { enabledFeatures: {} } ) ).isVisible ).toBe(
-			false
-		);
-	} );
-
-	it( 'follows core ticketing, not the Experimental ticketing extensions (#1849)', () => {
+	it( 'is available whether or not ticketing or the schedule is on', () => {
 		expect(
 			scheduleTab(
-				ctx( {
-					enabledFeatures: {
-						ticketing: true,
-						ticketingExtensions: false,
-					},
-				} )
+				ctx( { enabledFeatures: {}, scheduleEnabled: false } )
 			).isVisible
 		).toBe( true );
 		expect(
-			scheduleTab(
-				ctx( {
-					enabledFeatures: {
-						ticketing: false,
-						ticketingExtensions: true,
-					},
-				} )
-			).isVisible
-		).toBe( false );
+			scheduleTab( ctx( { scheduleEnabled: undefined } ) ).isVisible
+		).toBe( true );
 	} );
 
 	it( 'is disabled where Prices is: dates of a series and link-only events', () => {
@@ -184,25 +159,27 @@ describe( 'EventSchedule', () => {
 		);
 		expect( acro.getByLabelText( 'Start time' ) ).toHaveValue( '10:00' );
 		expect( acro.getByLabelText( 'End time' ) ).toHaveValue( '11:30' );
-		expect( acro.getByLabelText( 'Room or location' ) ).toHaveValue(
-			'Main hall'
-		);
-		expect( acro.getByLabelText( 'Description' ) ).toHaveValue(
-			'Bring a partner.'
-		);
-		expect( acro.getByLabelText( 'Booking' ) ).toHaveValue( 'bookable' );
-		// A workshop's name comes from Prices, so it has no title field.
-		expect( acro.queryByLabelText( 'Title' ) ).not.toBeInTheDocument();
+		expect( acro.getByLabelText( 'End date' ) ).toHaveValue( '2027-05-15' );
+		expect( acro.getByLabelText( 'Title' ) ).toHaveValue( 'Acro' );
 
 		const lunch = within( entry( 'Lunch break' ) );
 		expect( lunch.getByLabelText( 'Title' ) ).toHaveValue( 'Lunch break' );
-		expect( lunch.getByLabelText( 'Booking' ) ).toHaveValue(
-			'not-bookable'
-		);
-		expect( lunch.getByLabelText( 'Booking' ) ).toBeDisabled();
-		expect(
-			lunch.getByText( /A schedule item is never a ticket choice/ )
-		).toBeInTheDocument();
+		expect( lunch.getByLabelText( 'Start time' ) ).toHaveValue( '13:00' );
+
+		// Both item types show exactly the same three kinds of field.
+		[ acro, lunch ].forEach( ( card ) => {
+			[
+				'Room or location',
+				'Description',
+				'Booking',
+				'Collaborators',
+			].forEach( ( label ) =>
+				expect( card.queryByLabelText( label ) ).not.toBeInTheDocument()
+			);
+			expect( card.queryByText( /Not bookable/ ) ).toBeNull();
+			expect( card.queryByText( /Contributors/ ) ).toBeNull();
+		} );
+		expect( screen.queryByText( 'Not bookable' ) ).toBeNull();
 
 		expect(
 			screen.getByRole( 'button', { name: 'Save schedule' } )
@@ -216,11 +193,11 @@ describe( 'EventSchedule', () => {
 		const acro = within( await waitFor( () => entry( 'Acro' ) ) );
 		expect( setTabDirty ).toHaveBeenLastCalledWith( 'schedule', false );
 
-		fireEvent.change( acro.getByLabelText( 'Room or location' ), {
-			target: { value: 'Studio 2' },
+		fireEvent.change( acro.getByLabelText( 'Title' ), {
+			target: { value: 'Acro basics' },
 		} );
-		fireEvent.change( acro.getByLabelText( 'Booking' ), {
-			target: { value: 'not-bookable' },
+		fireEvent.change( acro.getByLabelText( 'End time' ), {
+			target: { value: '12:00' },
 		} );
 		expect( setTabDirty ).toHaveBeenLastCalledWith( 'schedule', true );
 
@@ -232,24 +209,28 @@ describe( 'EventSchedule', () => {
 		expect( lastSave() ).toMatchObject( {
 			path: '/fair-events/v1/event-dates/7/schedule',
 			data: {
+				schedule_enabled: true,
 				items: [
 					{
 						id: 11,
 						ticket_option_id: 101,
-						bookable: false,
-						title: '',
+						title: 'Acro basics',
 						start_datetime: '2027-05-15 10:00:00',
-						end_datetime: '2027-05-15 11:30:00',
-						location: 'Studio 2',
+						end_datetime: '2027-05-15 12:00:00',
 					},
 					{
 						id: 12,
 						ticket_option_id: null,
-						bookable: false,
 						title: 'Lunch break',
 					},
 				],
 			},
+		} );
+		// Fields this editor no longer shows are left to the server.
+		lastSave().data.items.forEach( ( saved ) => {
+			expect( saved ).not.toHaveProperty( 'bookable' );
+			expect( saved ).not.toHaveProperty( 'location' );
+			expect( saved ).not.toHaveProperty( 'description' );
 		} );
 		expect( setTabDirty ).toHaveBeenLastCalledWith( 'schedule', false );
 	} );
@@ -278,10 +259,10 @@ describe( 'EventSchedule', () => {
 		fireEvent.click( screen.getByRole( 'menuitem', { name: 'Juggling' } ) );
 
 		const juggling = within( entry( 'Juggling' ) );
-		expect( juggling.getByLabelText( 'Booking' ) ).toHaveValue(
-			'bookable'
+		expect( juggling.getByLabelText( 'Title' ) ).toHaveValue( 'Juggling' );
+		expect( juggling.getByLabelText( 'Start time' ) ).toHaveValue(
+			'09:00'
 		);
-		expect( juggling.getByLabelText( 'Booking' ) ).toBeEnabled();
 	} );
 
 	it( 'explains why no workshop can be added', async () => {
@@ -312,7 +293,7 @@ describe( 'EventSchedule', () => {
 		} );
 
 		expect(
-			lunch.getByText( 'Runs at the same time as Acro (Main hall).' )
+			lunch.getByText( 'Runs at the same time as Acro.' )
 		).toBeInTheDocument();
 		expect(
 			screen.getByRole( 'button', { name: 'Save schedule' } )
@@ -348,31 +329,27 @@ describe( 'EventSchedule', () => {
 		).not.toBeInTheDocument();
 	} );
 
-	it( 'keeps the edits and explains a blocked booking change when the save is refused', async () => {
+	it( 'keeps the edits and marks the field when the server refuses a save', async () => {
 		renderSchedule();
 		const acro = within( await waitFor( () => entry( 'Acro' ) ) );
-		const reason =
-			'"Acro" is part of tickets or reservations already, so it cannot be marked Not bookable. Move or cancel those first.';
+		const reason = 'The end must be after the start.';
 
-		fireEvent.change( acro.getByLabelText( 'Booking' ), {
-			target: { value: 'not-bookable' },
-		} );
-		fireEvent.change( acro.getByLabelText( 'Description' ), {
-			target: { value: 'Edited before the refusal.' },
+		fireEvent.change( acro.getByLabelText( 'Title' ), {
+			target: { value: 'Edited before the refusal' },
 		} );
 		apiFetch.mockImplementation( ( options ) =>
 			options.method === 'PUT'
 				? Promise.reject( {
-						code: 'schedule_booking_locked',
-						message: reason,
+						code: 'schedule_invalid',
+						message: 'The schedule was not saved.',
 						data: {
-							status: 409,
+							status: 400,
 							errors: [
 								{
 									key: 'saved-11',
 									id: 11,
-									field: 'bookable',
-									code: 'booking_has_dependents',
+									field: 'end_datetime',
+									code: 'end_before_start',
 									message: reason,
 								},
 							],
@@ -384,13 +361,9 @@ describe( 'EventSchedule', () => {
 			screen.getByRole( 'button', { name: 'Save schedule' } )
 		);
 
-		expect( await noticeText( reason ) ).toBeInTheDocument();
-		expect( acro.getByText( reason ) ).toBeInTheDocument();
-		expect( acro.getByLabelText( 'Booking' ) ).toHaveValue(
-			'not-bookable'
-		);
-		expect( acro.getByLabelText( 'Description' ) ).toHaveValue(
-			'Edited before the refusal.'
+		expect( await acro.findByText( reason ) ).toBeInTheDocument();
+		expect( acro.getByLabelText( 'Title' ) ).toHaveValue(
+			'Edited before the refusal'
 		);
 		expect(
 			screen.getByRole( 'button', { name: 'Save schedule' } )
@@ -437,7 +410,9 @@ describe( 'EventSchedule', () => {
 		);
 		const dialog = within( await screen.findByRole( 'dialog' ) );
 		expect(
-			dialog.getByText( /Once you save, it can be booked again/ )
+			dialog.getByText(
+				/Once you save, its add-on in Prices can be booked again/
+			)
 		).toBeInTheDocument();
 
 		fireEvent.click(
@@ -473,8 +448,8 @@ describe( 'EventSchedule', () => {
 		const acro = within( await waitFor( () => entry( 'Acro' ) ) );
 		expect( drafts.schedule ).toBeUndefined();
 
-		fireEvent.change( acro.getByLabelText( 'Room or location' ), {
-			target: { value: 'Garden' },
+		fireEvent.change( acro.getByLabelText( 'Title' ), {
+			target: { value: 'Garden acro' },
 		} );
 		await waitFor( () => expect( drafts.schedule ).toBeDefined() );
 
@@ -482,11 +457,11 @@ describe( 'EventSchedule', () => {
 		first.unmount();
 		renderSchedule( draftProps );
 
-		const restored = within( await waitFor( () => entry( 'Acro' ) ) );
-		await waitFor( () =>
-			expect( restored.getByLabelText( 'Room or location' ) ).toHaveValue(
-				'Garden'
-			)
+		const restored = within(
+			await waitFor( () => entry( 'Garden acro' ) )
+		);
+		expect( restored.getByLabelText( 'Title' ) ).toHaveValue(
+			'Garden acro'
 		);
 		expect(
 			screen.getByRole( 'button', { name: 'Save schedule' } )
@@ -521,134 +496,100 @@ describe( 'EventSchedule', () => {
 	} );
 } );
 
-describe( 'programme contributors (#2422)', () => {
-	const bea = { id: 2, name: 'Bea', surname: 'Nowak', email: '' };
-	const contributors = {
-		owner_event_date_id: 7,
-		series_event_date_id: null,
-		items: [
-			{
-				schedule_item_id: 11,
-				title: 'Acro',
-				assignments: [
-					{
-						id: 30,
-						member_id: 2,
-						name: 'Bea',
-						surname: 'Nowak',
-						role: 'teacher',
-					},
-				],
-			},
-			{ schedule_item_id: 12, title: 'Lunch break', assignments: [] },
-		],
+describe( 'schedule switch', () => {
+	const disabledSchedule = {
+		...savedSchedule,
+		schedule_enabled: false,
 	};
 
-	const mockContributors = ( writes = jest.fn() ) => {
-		apiFetch.mockImplementation( ( options ) => {
-			if ( options.path.includes( '/contributors' ) && options.method ) {
-				return writes( options );
-			}
-			if ( options.path.endsWith( '/schedule-contributors' ) ) {
-				return Promise.resolve( contributors );
-			}
-			if ( '/fair-events/v1/team-members' === options.path ) {
-				return Promise.resolve( [ bea ] );
-			}
-			return Promise.resolve( savedSchedule );
+	it( 'defines a program with ticketing off and no ticket options', async () => {
+		apiFetch.mockImplementation( ( options ) =>
+			Promise.resolve(
+				options.method === 'PUT'
+					? { ...savedSchedule, items: [], options: [] }
+					: { ...disabledSchedule, items: [], options: [] }
+			)
+		);
+		const onEnabledChange = jest.fn();
+		renderSchedule( { onEnabledChange } );
+
+		const toggle = await screen.findByRole( 'checkbox', {
+			name: 'Schedule',
 		} );
-		return writes;
-	};
+		expect( toggle ).not.toBeChecked();
+		expect(
+			screen.queryByRole( 'button', { name: 'Add schedule item' } )
+		).not.toBeInTheDocument();
 
-	beforeEach( () => {
-		window.fairEventsScheduleData = { teamMembers: true };
-		window.HTMLElement.prototype.scrollIntoView = jest.fn();
-	} );
-
-	afterEach( () => {
-		delete window.fairEventsScheduleData;
-	} );
-
-	it( 'shows each saved item’s contributors in order and asks to save a new item first', async () => {
-		mockContributors();
-		renderSchedule();
-
-		const acro = within( await waitFor( () => entry( 'Acro' ) ) );
-		expect( await acro.findByText( 'Bea Nowak' ) ).toBeInTheDocument();
-		expect( acro.getByText( 'teacher' ) ).toBeInTheDocument();
-		const lunch = within( entry( 'Lunch break' ) );
-		expect( lunch.getByText( 'No contributors yet.' ) ).toBeInTheDocument();
-
+		fireEvent.click( toggle );
 		fireEvent.click(
 			screen.getByRole( 'button', { name: 'Add schedule item' } )
 		);
-		expect(
-			screen.getByText(
-				'Save the schedule first, then assign contributors to this item.'
-			)
-		).toBeInTheDocument();
-	} );
-
-	it( 'saves a contributor on its own, without saving the schedule', async () => {
-		const writes = mockContributors(
-			jest.fn( () =>
-				Promise.resolve( {
-					...contributors,
-					items: [
-						contributors.items[ 0 ],
-						{
-							...contributors.items[ 1 ],
-							assignments: [
-								{
-									id: 31,
-									member_id: 2,
-									name: 'Bea',
-									surname: 'Nowak',
-									role: 'organizer',
-								},
-							],
-						},
-					],
-				} )
-			)
-		);
-		renderSchedule();
-
-		const lunch = within( await waitFor( () => entry( 'Lunch break' ) ) );
-		const picker = await lunch.findByRole( 'combobox', {
-			name: 'Add a contributor',
+		fireEvent.change( screen.getByLabelText( 'Title' ), {
+			target: { value: 'Opening' },
 		} );
-		fireEvent.focus( picker );
 		fireEvent.click(
-			await lunch.findByRole( 'option', { name: 'Bea Nowak' } )
+			screen.getByRole( 'button', { name: 'Save schedule' } )
 		);
-		fireEvent.change( lunch.getByRole( 'combobox', { name: 'Role' } ), {
-			target: { value: 'organizer' },
-		} );
-		fireEvent.click( lunch.getByRole( 'button', { name: 'Add' } ) );
 
-		await waitFor( () =>
-			expect( writes ).toHaveBeenCalledWith( {
-				path: '/fair-events/v1/event-dates/7/schedule-items/12/contributors',
-				method: 'POST',
-				data: { member_id: 2, role: 'organizer' },
-			} )
-		);
-		expect( await lunch.findByText( 'organizer' ) ).toBeInTheDocument();
-		expect( lastSave() ).toBeUndefined();
+		await noticeText( 'Schedule saved.' );
+		expect( lastSave().data ).toMatchObject( {
+			schedule_enabled: true,
+			items: [
+				{
+					ticket_option_id: null,
+					title: 'Opening',
+					start_datetime: '2027-05-15 09:00:00',
+					end_datetime: '2027-05-15 10:00:00',
+				},
+			],
+		} );
+		expect( onEnabledChange ).toHaveBeenLastCalledWith( true );
 	} );
 
-	it( 'stays out without the team directory', async () => {
-		delete window.fairEventsScheduleData;
-		mockContributors();
+	it( 'shows the saved entries again when the schedule is turned back on', async () => {
+		apiFetch.mockImplementation( ( options ) =>
+			Promise.resolve(
+				options.method === 'PUT' ? savedSchedule : disabledSchedule
+			)
+		);
 		renderSchedule();
 
-		await waitFor( () => entry( 'Acro' ) );
-		expect( screen.queryByText( 'Contributors' ) ).not.toBeInTheDocument();
-		expect(
-			apiFetch.mock.calls.some( ( [ options ] ) =>
-				options.path.endsWith( '/schedule-contributors' )
-			)
-		).toBe( false );
+		fireEvent.click(
+			await screen.findByRole( 'checkbox', { name: 'Schedule' } )
+		);
+		const acro = within( entry( 'Acro' ) );
+		fireEvent.change( acro.getByLabelText( 'Start time' ), {
+			target: { value: '10:30' },
+		} );
+		fireEvent.change( acro.getByLabelText( 'End time' ), {
+			target: { value: '12:00' },
+		} );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save schedule' } )
+		);
+
+		await noticeText( 'Schedule saved.' );
+		expect( lastSave().data.items[ 0 ] ).toMatchObject( {
+			id: 11,
+			ticket_option_id: 101,
+			title: 'Acro',
+			start_datetime: '2027-05-15 10:30:00',
+			end_datetime: '2027-05-15 12:00:00',
+		} );
+	} );
+
+	it( 'turns the schedule off without sending its entries', async () => {
+		renderSchedule();
+
+		fireEvent.click(
+			await screen.findByRole( 'checkbox', { name: 'Schedule' } )
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save schedule' } )
+		);
+
+		await noticeText( 'Schedule saved.' );
+		expect( lastSave().data ).toEqual( { schedule_enabled: false } );
 	} );
 } );
