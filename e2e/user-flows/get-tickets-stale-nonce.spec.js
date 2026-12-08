@@ -18,17 +18,8 @@ import {
 	loginAsAdmin,
 	runScript,
 	wpCli,
-	ADMIN_USER,
-	ADMIN_PASSWORD,
+	ADMIN_BASIC_AUTH_HEADERS,
 } from '../support/wp-cli.js';
-
-const adminHeaders = {
-	Authorization:
-		'Basic ' +
-		Buffer.from( `${ ADMIN_USER }:${ ADMIN_PASSWORD }` ).toString(
-			'base64'
-		),
-};
 
 const MOLLIE_PAYLOAD_OPTION = 'fair_e2e_mollie_last_create_payload';
 
@@ -92,7 +83,7 @@ test.describe( 'Event Signup form: stale checkout nonce', () => {
 		const api = await playwrightRequest.newContext( { baseURL } );
 		const res = await api.get(
 			`/wp-json/fair-e2e/v1/checkout-keys?event_date_ids[]=${ event.eventDateId }`,
-			{ headers: adminHeaders }
+			{ headers: ADMIN_BASIC_AUTH_HEADERS }
 		);
 		expect( res.ok() ).toBeTruthy();
 		const state = await res.json();
