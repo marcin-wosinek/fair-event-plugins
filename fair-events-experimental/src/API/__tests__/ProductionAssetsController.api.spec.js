@@ -1,6 +1,6 @@
 /**
  * API tests for event production assets and team feedback (#2633):
- * organizer upload of the final video and of a paired still, team review
+ * organizer upload of named videos with revisions (#2692) and of a paired still, team review
  * and written feedback, rejected and oversized uploads that leave saved
  * assets alone, access on a generated occurrence (signed-out, removed and
  * unrelated members), cross-date asset IDs, and a marketing version used
@@ -18,6 +18,7 @@ import {
 	adminHeaders,
 	assetsPath,
 	cleanupMarketingFixtures,
+	evalJson,
 	setBundles,
 	wp,
 } from './helpers/marketing-fixtures.js';
@@ -123,14 +124,26 @@ test.describe( 'ProductionAssetsController', () => {
 		return res.json();
 	};
 
-	const comment = ( eventDateId, headers, assetId, body, key ) =>
+	const comment = ( eventDateId, headers, assetId, body, key, revisionId ) =>
 		anon.post(
 			`${ reviewPath( eventDateId ) }/assets/${ assetId }/comments`,
 			{
 				headers,
-				data: { body, submission_key: key || crypto.randomUUID() },
+				data: {
+					body,
+					submission_key: key || crypto.randomUUID(),
+					...( revisionId ? { revision_id: revisionId } : {} ),
+				},
 			}
 		);
+
+	const addRevision = ( eventDateId, assetId, attachmentId ) =>
+		api.post( `${ productionPath( eventDateId ) }/${ assetId }/revisions`, {
+			headers: adminHeaders,
+			data: { video_attachment_id: attachmentId },
+		} );
+
+	const currentRevision = ( asset ) => asset.revisions[ 0 ].id;
 
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
@@ -177,6 +190,7 @@ test.describe( 'ProductionAssetsController', () => {
 
 		const video = await create( id, {
 			kind: 'video',
+			title: 'Final cut',
 			video_attachment_id: videoId,
 		} );
 		expect( video.status(), await video.text() ).toBe( 201 );
@@ -190,16 +204,6 @@ test.describe( 'ProductionAssetsController', () => {
 		const stillBody = await still.json();
 		expect( stillBody.image.available ).toBe( true );
 		expect( stillBody.source.available ).toBe( true );
-
-		// One final video per event in this release.
-		const second = await create( id, {
-			kind: 'video',
-			video_attachment_id: videoId,
-		} );
-		expect( second.status() ).toBe( 409 );
-		expect( ( await second.json() ).code ).toBe(
-			'production_video_exists'
-		);
 
 		// On return, the collaborator sees the video and the paired still.
 		const view = await anon.get( reviewPath( id ), {
@@ -222,15 +226,17 @@ test.describe( 'ProductionAssetsController', () => {
 			maya.headers,
 			reviewBody.assets[ 0 ].id,
 			'Cut the intro',
-			key
+			key,
+			currentRevision( reviewBody.assets[ 0 ] )
 		);
-		expect( first.status() ).toBe( 201 );
+		expect( first.status(), await first.text() ).toBe( 201 );
 		const replay = await comment(
 			id,
 			maya.headers,
 			reviewBody.assets[ 0 ].id,
 			'Cut the intro',
-			key
+			key,
+			currentRevision( reviewBody.assets[ 0 ] )
 		);
 		expect( replay.status() ).toBe( 200 );
 		expect( ( await replay.json() ).id ).toBe( ( await first.json() ).id );
@@ -821,7 +827,13 @@ test.describe( 'ProductionAssetsController', () => {
 		const post = ( assetId, body, submissionKey ) =>
 			anon.post( `${ LINK_PATH }/assets/${ assetId }/comments`, {
 				headers: asLink( token ),
-				data: { body, submission_key: submissionKey || key },
+				data: {
+					body,
+					submission_key: submissionKey || key,
+					...( assetId === video.id
+						? { revision_id: currentRevision( video ) }
+						: {} ),
+				},
 			} );
 		const first = await post( video.id, 'Trim the end' );
 		expect( first.status() ).toBe( 201 );
@@ -837,7 +849,14 @@ test.describe( 'ProductionAssetsController', () => {
 		).toBe( 201 );
 
 		// A signed-in comment sits beside the link comments, unchanged.
-		const signed = await comment( id, maya.headers, video.id, 'Great cut' );
+		const signed = await comment(
+			id,
+			maya.headers,
+			video.id,
+			'Great cut',
+			undefined,
+			currentRevision( video )
+		);
 		expect( signed.status() ).toBe( 201 );
 		expect( ( await signed.json() ).author ).toBeTruthy();
 
@@ -1059,5 +1078,375 @@ test.describe( 'ProductionAssetsController', () => {
 		expect( ( await back.json() ).code ).toBe(
 			'marketing_review_link_inactive'
 		);
+	} );
+
+	test( 'an event holds several named videos with revisions and revision-specific feedback (#2692)', async () => {
+		const { id } = await createEvent();
+		const { id: otherId } = await createEvent();
+		const maya = await createCollaborator( id, 'Nora' );
+		const story1 = await uploadOk(
+			id,
+			'video',
+			'story-1.mp4',
+			'video/mp4',
+			MP4
+		);
+		const whatsapp = await uploadOk(
+			id,
+			'video',
+			'whatsapp.mp4',
+			'video/mp4',
+			MP4
+		);
+
+		const storyRes = await create( id, {
+			kind: 'video',
+			title: 'Instagram Story',
+			video_attachment_id: story1,
+		} );
+		expect( storyRes.status(), await storyRes.text() ).toBe( 201 );
+		const story = await storyRes.json();
+		const whatsappRes = await create( id, {
+			kind: 'video',
+			title: 'WhatsApp',
+			video_attachment_id: whatsapp,
+		} );
+		expect( whatsappRes.status(), await whatsappRes.text() ).toBe( 201 );
+		const whatsappVideo = await whatsappRes.json();
+		expect( story.revisions ).toHaveLength( 1 );
+		expect( story.revisions[ 0 ] ).toMatchObject( {
+			number: 1,
+			current: true,
+		} );
+
+		// Feedback on revision 1 of each video.
+		const firstRevision = currentRevision( story );
+		expect(
+			(
+				await comment(
+					id,
+					maya.headers,
+					story.id,
+					'Story: shorter',
+					undefined,
+					firstRevision
+				)
+			).status()
+		).toBe( 201 );
+		expect(
+			(
+				await comment(
+					id,
+					maya.headers,
+					whatsappVideo.id,
+					'WhatsApp: add subtitles',
+					undefined,
+					currentRevision( whatsappVideo )
+				)
+			).status()
+		).toBe( 201 );
+
+		// Feedback names the exact revision of a video.
+		const noRevision = await comment(
+			id,
+			maya.headers,
+			story.id,
+			'Which cut?'
+		);
+		expect( noRevision.status() ).toBe( 400 );
+		expect(
+			( await noRevision.json() ).data.errors.revision_id
+		).toBeTruthy();
+		const foreignRevision = await comment(
+			id,
+			maya.headers,
+			story.id,
+			'Wrong video',
+			undefined,
+			currentRevision( whatsappVideo )
+		);
+		expect( foreignRevision.status() ).toBe( 404 );
+
+		// A reviewer opened revision 1; revision 2 arrives; revision 1 still takes feedback.
+		const story2 = await uploadOk(
+			id,
+			'video',
+			'story-2.mp4',
+			'video/mp4',
+			MP4
+		);
+		const revised = await addRevision( id, story.id, story2 );
+		expect( revised.status(), await revised.text() ).toBe( 201 );
+		const revisedBody = await revised.json();
+		expect( revisedBody.revisions.map( ( r ) => r.number ) ).toEqual( [
+			2, 1,
+		] );
+		expect( revisedBody.revisions[ 0 ].current ).toBe( true );
+		expect( revisedBody.video.attachment_id ).toBe( story2 );
+		expect(
+			(
+				await comment(
+					id,
+					maya.headers,
+					story.id,
+					'Story: late note on cut 1',
+					undefined,
+					firstRevision
+				)
+			).status()
+		).toBe( 201 );
+		expect(
+			(
+				await comment(
+					id,
+					maya.headers,
+					story.id,
+					'Story: cut 2 is better',
+					undefined,
+					currentRevision( revisedBody )
+				)
+			).status()
+		).toBe( 201 );
+
+		// The organizer sees every video; feedback sits on its revision; WhatsApp is untouched.
+		const organizer = await organizerView( id );
+		const byTitle = Object.fromEntries(
+			organizer.assets.map( ( a ) => [ a.title, a ] )
+		);
+		expect( Object.keys( byTitle ).sort() ).toEqual( [
+			'Instagram Story',
+			'WhatsApp',
+		] );
+		const storyComments = byTitle[ 'Instagram Story' ].comments;
+		expect(
+			storyComments
+				.filter( ( c ) => c.revision_id === firstRevision )
+				.map( ( c ) => c.body )
+		).toEqual( [ 'Story: shorter', 'Story: late note on cut 1' ] );
+		expect(
+			storyComments
+				.filter(
+					( c ) =>
+						c.revision_id ===
+						currentRevision( byTitle[ 'Instagram Story' ] )
+				)
+				.map( ( c ) => c.body )
+		).toEqual( [ 'Story: cut 2 is better' ] );
+		expect( byTitle.WhatsApp.revisions ).toHaveLength( 1 );
+		expect( byTitle.WhatsApp.video.attachment_id ).toBe( whatsapp );
+		expect( byTitle.WhatsApp.comments.map( ( c ) => c.body ) ).toEqual( [
+			'WhatsApp: add subtitles',
+		] );
+
+		// A revision cannot be added to another event's video, nor to a still.
+		const foreign = await addRevision( otherId, story.id, story2 );
+		expect( foreign.status() ).toBe( 404 );
+		expect( ( await organizerView( otherId ) ).assets ).toEqual( [] );
+	} );
+
+	test( 'a rejected revision keeps the saved videos and feedback and removes its own upload', async () => {
+		const { id } = await createEvent();
+		const maya = await createCollaborator( id, 'Olga' );
+		const first = await uploadOk(
+			id,
+			'video',
+			'one.mp4',
+			'video/mp4',
+			MP4
+		);
+		const videoRes = await create( id, {
+			kind: 'video',
+			title: 'Teaser',
+			video_attachment_id: first,
+		} );
+		const video = await videoRes.json();
+		expect(
+			(
+				await comment(
+					id,
+					maya.headers,
+					video.id,
+					'Keep me',
+					undefined,
+					currentRevision( video )
+				)
+			).status()
+		).toBe( 201 );
+
+		// A file that is not a video is refused; the current revision stays.
+		const pngId = await uploadOk(
+			id,
+			'png',
+			'cover.png',
+			'image/png',
+			png( 20, 20 )
+		);
+		const notVideo = await addRevision( id, video.id, pngId );
+		expect( notVideo.status() ).toBe( 400 );
+		expect(
+			( await notVideo.json() ).data.errors.video_attachment_id
+		).toBeTruthy();
+		expect(
+			( await addRevision( id, video.id, 999999999 ) ).status()
+		).toBe( 400 );
+
+		// An upload that is never saved is removed; the file production holds is not.
+		const orphan = await uploadOk(
+			id,
+			'video',
+			'orphan.mp4',
+			'video/mp4',
+			MP4
+		);
+		expect( ( await addRevision( id, 999999999, orphan ) ).status() ).toBe(
+			404
+		);
+		const reusedFile = await addRevision( id, 999999999, first );
+		expect( reusedFile.status() ).toBe( 404 );
+		const exists = await evalJson(
+			`echo 'JSON:' . wp_json_encode( array( 'orphan' => (bool) get_post( ${ orphan } ), 'first' => (bool) get_post( ${ first } ) ) );`
+		);
+		expect( exists ).toEqual( { orphan: false, first: true } );
+
+		const second = await uploadOk(
+			id,
+			'video',
+			'two.mp4',
+			'video/mp4',
+			MP4
+		);
+		expect( ( await addRevision( id, video.id, second ) ).status() ).toBe(
+			201
+		);
+
+		const after = await organizerView( id );
+		const kept = after.assets.find( ( a ) => a.id === video.id );
+		expect( kept.comments.map( ( c ) => c.body ) ).toEqual( [ 'Keep me' ] );
+		expect( kept.revisions.map( ( r ) => r.number ) ).toEqual( [ 2, 1 ] );
+		expect( kept.video.attachment_id ).toBe( second );
+	} );
+
+	test( 'the review page denies a stranger the videos and revision-specific feedback', async () => {
+		const { id } = await createEvent();
+		const { id: otherId } = await createEvent();
+		const maya = await createCollaborator( id, 'Pia' );
+		const outsider = await createCollaborator( otherId, 'Quinn' );
+		const file = await uploadOk(
+			id,
+			'video',
+			'clip.mp4',
+			'video/mp4',
+			MP4
+		);
+		const video = await (
+			await create( id, {
+				kind: 'video',
+				title: 'Clip',
+				video_attachment_id: file,
+			} )
+		).json();
+
+		expect( ( await anon.get( reviewPath( id ) ) ).status() ).toBe( 401 );
+		expect(
+			(
+				await anon.get( reviewPath( id ), {
+					headers: outsider.headers,
+				} )
+			).status()
+		).toBeGreaterThanOrEqual( 403 );
+		expect(
+			(
+				await comment(
+					id,
+					outsider.headers,
+					video.id,
+					'Hi',
+					undefined,
+					currentRevision( video )
+				)
+			).status()
+		).toBeGreaterThanOrEqual( 403 );
+
+		// An event member cannot use another date's route for this revision.
+		expect(
+			(
+				await comment(
+					otherId,
+					outsider.headers,
+					video.id,
+					'Cross',
+					undefined,
+					currentRevision( video )
+				)
+			).status()
+		).toBe( 404 );
+		expect(
+			(
+				await comment(
+					id,
+					maya.headers,
+					video.id,
+					'Fine',
+					undefined,
+					currentRevision( video )
+				)
+			).status()
+		).toBe( 201 );
+		const mine = await (
+			await anon.get( reviewPath( id ), { headers: maya.headers } )
+		).json();
+		expect( mine.assets[ 0 ].comments[ 0 ].revision_id ).toBe(
+			currentRevision( video )
+		);
+	} );
+
+	test( 'the upgrade moves a single final video and its feedback to revision 1, once', async () => {
+		const { id } = await createEvent();
+		const file = await uploadOk(
+			id,
+			'video',
+			'legacy.mp4',
+			'video/mp4',
+			MP4
+		);
+		const seeded = await evalJson(
+			`global $wpdb;
+			$assets = $wpdb->prefix . 'fair_events_production_assets';
+			$comments = $wpdb->prefix . 'fair_events_production_comments';
+			$revisions = $wpdb->prefix . 'fair_events_production_revisions';
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD UNIQUE KEY date_video (event_date_id,video_slot)', $assets ) );
+			$wpdb->insert( $assets, array( 'event_date_id' => ${ id }, 'kind' => 'video', 'video_slot' => 1, 'title' => 'Legacy final', 'video_attachment_id' => ${ file }, 'created_by' => 1, 'created_at' => '2030-01-02 03:04:05' ) );
+			$asset_id = (int) $wpdb->insert_id;
+			$wpdb->insert( $comments, array( 'asset_id' => $asset_id, 'user_id' => 1, 'body' => 'Old feedback', 'submission_key' => wp_generate_uuid4(), 'created_at' => '2030-01-03 03:04:05' ) );
+			\\FairEventsExperimental\\Models\\ProductionAssetRepository::install();
+			\\FairEventsExperimental\\Models\\ProductionAssetRepository::install();
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE asset_id = %d', $revisions, $asset_id ), ARRAY_A );
+			$comment = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE asset_id = %d', $comments, $asset_id ), ARRAY_A );
+			echo 'JSON:' . wp_json_encode( array( 'asset_id' => $asset_id, 'revisions' => $rows, 'comment' => $comment, 'key' => (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $assets, 'date_video' ) ) ) );`
+		);
+
+		expect( seeded.key ).toBe( false );
+		expect( seeded.revisions ).toHaveLength( 1 );
+		expect( seeded.revisions[ 0 ] ).toMatchObject( {
+			revision_number: '1',
+			attachment_id: String( file ),
+			created_at: '2030-01-02 03:04:05',
+		} );
+		expect( seeded.comment.revision_id ).toBe( seeded.revisions[ 0 ].id );
+		expect( seeded.comment.created_at ).toBe( '2030-01-03 03:04:05' );
+
+		const view = await organizerView( id );
+		expect( view.assets[ 0 ].title ).toBe( 'Legacy final' );
+		expect( view.assets[ 0 ].revisions ).toHaveLength( 1 );
+		expect( view.assets[ 0 ].comments[ 0 ].revision_id ).toBe(
+			Number( seeded.revisions[ 0 ].id )
+		);
+		// A second video can now be added to the same event.
+		const second = await create( id, {
+			kind: 'video',
+			title: 'Second',
+			video_attachment_id: file,
+		} );
+		expect( second.status(), await second.text() ).toBe( 201 );
 	} );
 } );

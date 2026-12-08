@@ -15,15 +15,20 @@ defined( 'WPINC' ) || die;
  * Reads and writes an event date's production assets and the team feedback
  * on them (#2633).
  *
- * Two site-scoped tables:
+ * Three site-scoped tables:
  *
- * - assets: the one final video of an event date, or a still. A still has
- *   a rendered PNG, an SVG source, or both, held as Media Library attachment
- *   IDs; a still taken from a marketing version also records that version's
- *   ID. `video_slot` is 1 for a video and NULL for a still, and its unique
- *   key with the event date allows one video per date;
+ * - assets: a named video of an event date (several are allowed, #2692), or
+ *   a still. A still has a rendered PNG, an SVG source, or both, held as
+ *   Media Library attachment IDs; a still taken from a marketing version
+ *   also records that version's ID. A video's `video_attachment_id` mirrors
+ *   its current revision; `video_slot` is a retired column that is no
+ *   longer written or indexed;
+ * - revisions: the immutable uploads of one video, numbered per video from
+ *   1. The highest number is the current revision;
  * - comments: written feedback on one production asset, unique per author
  *   and client submission key so a retried submission stores one comment.
+ *   Feedback on a video also records the exact `revision_id` it was written
+ *   against; it stays on that revision when a newer one arrives.
  *   A signed-in WordPress user is the author by `user_id`. A teammate who
  *   reviews through a personal link (#2633) is the author by `member_id`
  *   (`user_id` 0) with the `invitation_id` of the link; they need no
@@ -38,7 +43,7 @@ class ProductionAssetRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '2';
+	public const DB_VERSION = '3';
 
 	/**
 	 * Option holding the installed schema version.
@@ -48,8 +53,9 @@ class ProductionAssetRepository {
 	/**
 	 * Table suffixes.
 	 */
-	public const ASSETS_TABLE   = 'fair_events_production_assets';
-	public const COMMENTS_TABLE = 'fair_events_production_comments';
+	public const ASSETS_TABLE    = 'fair_events_production_assets';
+	public const COMMENTS_TABLE  = 'fair_events_production_comments';
+	public const REVISIONS_TABLE = 'fair_events_production_revisions';
 
 	/**
 	 * Asset kinds.
@@ -99,6 +105,7 @@ class ProductionAssetRepository {
 		$charset  = $wpdb->get_charset_collate();
 		$assets   = self::table( self::ASSETS_TABLE );
 		$comments = self::table( self::COMMENTS_TABLE );
+		$revs     = self::table( self::REVISIONS_TABLE );
 
 		dbDelta(
 			"CREATE TABLE {$assets} (
@@ -114,7 +121,7 @@ class ProductionAssetRepository {
 				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
 				PRIMARY KEY  (id),
-				UNIQUE KEY date_video (event_date_id,video_slot),
+				KEY event_date_kind (event_date_id,kind),
 				KEY marketing_asset_id (marketing_asset_id)
 			) {$charset};"
 		);
@@ -126,21 +133,93 @@ class ProductionAssetRepository {
 				user_id bigint(20) unsigned NOT NULL,
 				member_id bigint(20) unsigned DEFAULT NULL,
 				invitation_id bigint(20) unsigned DEFAULT NULL,
+				revision_id bigint(20) unsigned DEFAULT NULL,
 				body text NOT NULL,
 				submission_key char(36) NOT NULL,
 				created_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				UNIQUE KEY user_submission (user_id,submission_key),
 				UNIQUE KEY member_submission (member_id,submission_key),
-				KEY asset_id (asset_id)
+				KEY asset_id (asset_id),
+				KEY revision_id (revision_id)
 			) {$charset};"
 		);
+
+		dbDelta(
+			"CREATE TABLE {$revs} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				asset_id bigint(20) unsigned NOT NULL,
+				revision_number int(10) unsigned NOT NULL,
+				attachment_id bigint(20) unsigned NOT NULL,
+				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+				created_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY asset_revision (asset_id,revision_number)
+			) {$charset};"
+		);
+
+		self::drop_single_video_key();
+		self::backfill_revisions();
 
 		update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
 	}
 
 	/**
-	 * An event date's assets, the video first, then stills in creation order.
+	 * Drop the unique key that allowed one video per date. dbDelta never
+	 * removes an index, so this runs on every upgrade and does nothing once
+	 * the key is gone.
+	 *
+	 * @return void
+	 */
+	private static function drop_single_video_key() {
+		global $wpdb;
+
+		$table = self::table( self::ASSETS_TABLE );
+		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $table, 'date_video' ) );
+		if ( $found ) {
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP INDEX date_video', $table ) );
+		}
+	}
+
+	/**
+	 * Give every pre-revision video its file as revision 1 and move its
+	 * comments onto that revision, keeping the attachment, authors and
+	 * timestamps. Safe to rerun: a video that has a revision is skipped, and
+	 * only comments without a revision move.
+	 *
+	 * @return void
+	 */
+	private static function backfill_revisions() {
+		global $wpdb;
+
+		$assets   = self::table( self::ASSETS_TABLE );
+		$revs     = self::table( self::REVISIONS_TABLE );
+		$comments = self::table( self::COMMENTS_TABLE );
+
+		$wpdb->query(
+			$wpdb->prepare(
+				'INSERT INTO %i ( asset_id, revision_number, attachment_id, created_by, created_at )
+				SELECT a.id, 1, a.video_attachment_id, a.created_by, a.created_at FROM %i a
+				WHERE a.kind = %s AND a.video_attachment_id IS NOT NULL AND a.video_attachment_id > 0
+				AND NOT EXISTS ( SELECT 1 FROM %i r WHERE r.asset_id = a.id )',
+				$revs,
+				$assets,
+				self::KIND_VIDEO,
+				$revs
+			)
+		);
+		$wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i c INNER JOIN %i r ON r.asset_id = c.asset_id AND r.revision_number = 1
+				SET c.revision_id = r.id WHERE c.revision_id IS NULL',
+				$comments,
+				$revs
+			)
+		);
+	}
+
+	/**
+	 * An event date's assets, the videos first, then stills in creation order.
 	 *
 	 * @param int $event_date_id Event date ID.
 	 * @return array[]
@@ -227,7 +306,7 @@ class ProductionAssetRepository {
 	}
 
 	/**
-	 * Insert an asset. A second video on a date fails on its unique key.
+	 * Insert an asset. A video's files are added as revisions afterwards.
 	 *
 	 * @param array $data Fields.
 	 * @return int New ID, 0 on failure.
@@ -240,7 +319,6 @@ class ProductionAssetRepository {
 			array(
 				'event_date_id'        => (int) $data['event_date_id'],
 				'kind'                 => (string) $data['kind'],
-				'video_slot'           => self::KIND_VIDEO === $data['kind'] ? 1 : null,
 				'title'                => (string) $data['title'],
 				'video_attachment_id'  => $data['video_attachment_id'] ?? null,
 				'attachment_id'        => $data['attachment_id'] ?? null,
@@ -249,10 +327,100 @@ class ProductionAssetRepository {
 				'created_by'           => (int) ( $data['created_by'] ?? 0 ),
 				'created_at'           => current_time( 'mysql', true ),
 			),
-			array( '%d', '%s', '%d', '%s', '%d', '%d', '%d', '%d', '%d', '%s' )
+			array( '%d', '%s', '%s', '%d', '%d', '%d', '%d', '%d', '%s' )
 		);
 
 		return $ok ? (int) $wpdb->insert_id : 0;
+	}
+
+	/**
+	 * Append a revision to a video and make it current. The caller holds the
+	 * video's row lock (`find( $id, true )`) inside a transaction, which
+	 * serializes the numbering.
+	 *
+	 * @param int $asset_id      Video asset ID.
+	 * @param int $attachment_id Media Library attachment.
+	 * @param int $user_id       Uploader.
+	 * @return int New revision ID, 0 on failure.
+	 */
+	public function insert_revision( $asset_id, $attachment_id, $user_id ) {
+		global $wpdb;
+
+		$revs   = self::table( self::REVISIONS_TABLE );
+		$number = 1 + (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(revision_number) FROM %i WHERE asset_id = %d', $revs, (int) $asset_id ) );
+		$ok     = $wpdb->insert(
+			$revs,
+			array(
+				'asset_id'        => (int) $asset_id,
+				'revision_number' => $number,
+				'attachment_id'   => (int) $attachment_id,
+				'created_by'      => (int) $user_id,
+				'created_at'      => current_time( 'mysql', true ),
+			),
+			array( '%d', '%d', '%d', '%d', '%s' )
+		);
+		if ( ! $ok ) {
+			return 0;
+		}
+		$id = (int) $wpdb->insert_id;
+		if ( false === $wpdb->update( self::table( self::ASSETS_TABLE ), array( 'video_attachment_id' => (int) $attachment_id ), array( 'id' => (int) $asset_id ), array( '%d' ), array( '%d' ) ) ) {
+			return 0;
+		}
+
+		return $id;
+	}
+
+	/**
+	 * One revision.
+	 *
+	 * @param int $id Revision ID.
+	 * @return array|null
+	 */
+	public function find_revision( $id ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::table( self::REVISIONS_TABLE ), (int) $id ), ARRAY_A );
+
+		return $row ? $this->normalize_revision( $row ) : null;
+	}
+
+	/**
+	 * The revisions of the given videos, oldest first.
+	 *
+	 * @param int[] $asset_ids Asset IDs.
+	 * @return array[]
+	 */
+	public function revisions_for_assets( array $asset_ids ) {
+		global $wpdb;
+
+		$ids = array_values( array_filter( array_map( 'intval', $asset_ids ) ) );
+		if ( ! $ids ) {
+			return array();
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Placeholders are generated above.
+		$sql = "SELECT * FROM %i WHERE asset_id IN ( {$placeholders} ) ORDER BY asset_id ASC, revision_number ASC";
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared with generated placeholders.
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, array_merge( array( self::table( self::REVISIONS_TABLE ) ), $ids ) ), ARRAY_A );
+
+		return array_map( array( $this, 'normalize_revision' ), (array) $rows );
+	}
+
+	/**
+	 * Whether production holds an attachment, as a revision or a still file.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return bool
+	 */
+	public function is_attachment_used( $attachment_id ) {
+		global $wpdb;
+
+		$in_revisions = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE attachment_id = %d LIMIT 1', self::table( self::REVISIONS_TABLE ), (int) $attachment_id ) );
+		$in_assets    = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE video_attachment_id = %d OR attachment_id = %d OR source_attachment_id = %d LIMIT 1', self::table( self::ASSETS_TABLE ), (int) $attachment_id, (int) $attachment_id, (int) $attachment_id ) );
+
+		return (bool) ( $in_revisions || $in_assets );
 	}
 
 	/**
@@ -289,6 +457,7 @@ class ProductionAssetRepository {
 		global $wpdb;
 
 		$wpdb->delete( self::table( self::COMMENTS_TABLE ), array( 'asset_id' => (int) $id ), array( '%d' ) );
+		$wpdb->delete( self::table( self::REVISIONS_TABLE ), array( 'asset_id' => (int) $id ), array( '%d' ) );
 		return false !== $wpdb->delete( self::table( self::ASSETS_TABLE ), array( 'id' => (int) $id ), array( '%d' ) );
 	}
 
@@ -305,6 +474,14 @@ class ProductionAssetRepository {
 			$wpdb->prepare(
 				'DELETE c FROM %i c INNER JOIN %i a ON a.id = c.asset_id WHERE a.event_date_id = %d',
 				self::table( self::COMMENTS_TABLE ),
+				self::table( self::ASSETS_TABLE ),
+				(int) $event_date_id
+			)
+		);
+		$wpdb->query(
+			$wpdb->prepare(
+				'DELETE r FROM %i r INNER JOIN %i a ON a.id = r.asset_id WHERE a.event_date_id = %d',
+				self::table( self::REVISIONS_TABLE ),
 				self::table( self::ASSETS_TABLE ),
 				(int) $event_date_id
 			)
@@ -415,7 +592,7 @@ class ProductionAssetRepository {
 	/**
 	 * Insert a comment. A repeated submission key inserts nothing.
 	 *
-	 * @param array $data `asset_id`, `user_id` (0 for a link reviewer), `member_id` and `invitation_id` (link reviewers), `body`, `submission_key`.
+	 * @param array $data `asset_id`, `revision_id` (a video's revision), `user_id` (0 for a link reviewer), `member_id` and `invitation_id` (link reviewers), `body`, `submission_key`.
 	 * @return int New ID, 0 when not stored.
 	 */
 	public function insert_comment( array $data ) {
@@ -429,11 +606,12 @@ class ProductionAssetRepository {
 				'user_id'        => (int) $data['user_id'],
 				'member_id'      => ! empty( $data['member_id'] ) ? (int) $data['member_id'] : null,
 				'invitation_id'  => ! empty( $data['invitation_id'] ) ? (int) $data['invitation_id'] : null,
+				'revision_id'    => ! empty( $data['revision_id'] ) ? (int) $data['revision_id'] : null,
 				'body'           => (string) $data['body'],
 				'submission_key' => (string) $data['submission_key'],
 				'created_at'     => current_time( 'mysql', true ),
 			),
-			array( '%d', '%d', '%d', '%d', '%s', '%s', '%s' )
+			array( '%d', '%d', '%d', '%d', '%d', '%s', '%s', '%s' )
 		);
 		$wpdb->suppress_errors( $suppress );
 
@@ -466,6 +644,23 @@ class ProductionAssetRepository {
 	}
 
 	/**
+	 * Typed revision row.
+	 *
+	 * @param array $row Database row.
+	 * @return array
+	 */
+	private function normalize_revision( array $row ) {
+		return array(
+			'id'            => (int) $row['id'],
+			'asset_id'      => (int) $row['asset_id'],
+			'number'        => (int) $row['revision_number'],
+			'attachment_id' => (int) $row['attachment_id'],
+			'created_by'    => (int) $row['created_by'],
+			'created_at'    => (string) $row['created_at'],
+		);
+	}
+
+	/**
 	 * Typed comment row.
 	 *
 	 * @param array $row Database row.
@@ -478,6 +673,7 @@ class ProductionAssetRepository {
 			'user_id'        => (int) $row['user_id'],
 			'member_id'      => empty( $row['member_id'] ) ? null : (int) $row['member_id'],
 			'invitation_id'  => empty( $row['invitation_id'] ) ? null : (int) $row['invitation_id'],
+			'revision_id'    => empty( $row['revision_id'] ) ? null : (int) $row['revision_id'],
 			'body'           => (string) $row['body'],
 			'submission_key' => (string) $row['submission_key'],
 			'created_at'     => (string) $row['created_at'],

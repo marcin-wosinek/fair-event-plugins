@@ -22,11 +22,12 @@ defined( 'WPINC' ) || die;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery
 
 /**
- * The final video and the stills used in an event date's production, with
- * the written feedback of its team (#2633).
+ * The named videos and the stills used in an event date's production, with
+ * the written feedback of its team (#2633, #2692).
  *
- * Files are Media Library attachments. A date has at most one final video.
- * A still holds a rendered PNG, an SVG source, or both; it is either
+ * Files are Media Library attachments. A date can have several videos, each
+ * with its own immutable numbered revisions; the highest is current, and
+ * feedback is stored against the exact revision it was written on. A still holds a rendered PNG, an SVG source, or both; it is either
  * uploaded here or taken from one exact marketing version of the same
  * date. A marketing version that production references shares its files
  * with marketing and keeps them fixed (see {@see MarketingReviews::asset_files_locked()}).
@@ -57,6 +58,11 @@ class ProductionAssets {
 		'mov'  => 'video/quicktime',
 		'ogv'  => 'video/ogg',
 	);
+
+	/**
+	 * Attachment meta set on a video this endpoint uploaded; holds the uploader's user ID.
+	 */
+	public const UPLOAD_META = '_fair_events_production_upload';
 
 	/**
 	 * Upload kinds.
@@ -155,12 +161,13 @@ class ProductionAssets {
 	 * @return array
 	 */
 	public function organizer_view( EventDates $event_date ) {
-		$rows     = $this->repository->for_event_date( (int) $event_date->id );
-		$comments = $this->repository->comments_for_assets( wp_list_pluck( $rows, 'id' ) );
-		$requests = MarketingReviewRepository::is_installed() ? MarketingReviews::for_production()->requests_view( $event_date ) : array( 'reviews' => array() );
+		$rows      = $this->repository->for_event_date( (int) $event_date->id );
+		$comments  = $this->repository->comments_for_assets( wp_list_pluck( $rows, 'id' ) );
+		$revisions = $this->repository->revisions_for_assets( wp_list_pluck( $rows, 'id' ) );
+		$requests  = MarketingReviewRepository::is_installed() ? MarketingReviews::for_production()->requests_view( $event_date ) : array( 'reviews' => array() );
 
 		return array(
-			'assets'           => $this->shape_all( $rows, $comments ),
+			'assets'           => $this->shape_all( $rows, $comments, $revisions ),
 			'max_upload_bytes' => self::max_upload_bytes(),
 			'review_url'       => ProductionReviewPage::url( (int) $event_date->id ),
 			'reviews'          => $requests['reviews'],
@@ -190,6 +197,7 @@ class ProductionAssets {
 			self::is_link( $context ) ? null : (int) $context['user_id'],
 			self::is_link( $context ) ? (int) $context['member_id'] : null
 		);
+		$revisions  = $this->repository->revisions_for_assets( wp_list_pluck( $rows, 'id' ) );
 		$names      = self::member_names( $comments, self::is_link( $context ) ? array( (int) $context['member_id'] ) : array() );
 
 		return array(
@@ -203,7 +211,7 @@ class ProductionAssets {
 			'reviewer' => self::is_link( $context )
 				? self::member_name( $names, (int) $context['member_id'] )
 				: self::author_name( (int) $context['user_id'] ),
-			'assets'   => $this->shape_all( $rows, $comments ),
+			'assets'   => $this->shape_all( $rows, $comments, $revisions ),
 		);
 	}
 
@@ -220,7 +228,7 @@ class ProductionAssets {
 			return self::asset_not_found();
 		}
 		$comments = $this->repository->comments_for_assets( array( $row['id'] ) );
-		return $this->shape( $row, $comments, self::member_names( $comments, array() ) );
+		return $this->shape( $row, $comments, self::member_names( $comments, array() ), $this->repository->revisions_for_assets( array( $row['id'] ) ) );
 	}
 
 	/**
@@ -315,6 +323,11 @@ class ProductionAssets {
 		if ( 'png' === $kind ) {
 			wp_update_attachment_metadata( $attachment_id, wp_generate_attachment_metadata( $attachment_id, $moved['file'] ) );
 		}
+		if ( 'video' === $kind ) {
+			// Marks a file this endpoint added, so a save that never
+			// commits it can remove just that file ({@see self::discard_upload()}).
+			update_post_meta( $attachment_id, self::UPLOAD_META, get_current_user_id() );
+		}
 
 		return array(
 			'attachment_id' => (int) $attachment_id,
@@ -325,7 +338,7 @@ class ProductionAssets {
 	}
 
 	/**
-	 * Add the final video, or a still, to a date.
+	 * Add a named video, or a still, to a date.
 	 *
 	 * `$params`: `kind` (`video`|`still`), `title`, `video_attachment_id`,
 	 * `attachment_id` (PNG), `source_attachment_id` (SVG) and
@@ -351,11 +364,96 @@ class ProductionAssets {
 
 		if ( is_wp_error( $result ) ) {
 			$wpdb->query( 'ROLLBACK' );
+			$this->discard_upload( $params['video_attachment_id'] ?? null, (int) $user_id );
 			return $result;
 		}
 		$wpdb->query( 'COMMIT' );
 
 		return $this->get_asset( $event_date, $result );
+	}
+
+	/**
+	 * Add a revision to a video: its new current file. The previous
+	 * revisions and all feedback stay. A rejected file changes nothing, and a
+	 * file this endpoint uploaded that was not saved is removed.
+	 *
+	 * @param EventDates $event_date Event date.
+	 * @param int        $asset_id   Video asset ID.
+	 * @param array      $params     `video_attachment_id`.
+	 * @param int        $user_id    Organizer.
+	 * @return array|WP_Error The video.
+	 * @throws \Throwable Re-thrown after rolling back.
+	 */
+	public function add_revision( EventDates $event_date, $asset_id, array $params, $user_id ) {
+		global $wpdb;
+
+		$wpdb->query( 'START TRANSACTION' );
+		try {
+			$result = $this->revision_locked( $event_date, (int) $asset_id, $params, (int) $user_id );
+		} catch ( \Throwable $e ) {
+			$wpdb->query( 'ROLLBACK' );
+			throw $e;
+		}
+
+		if ( is_wp_error( $result ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			$this->discard_upload( $params['video_attachment_id'] ?? null, (int) $user_id );
+			return $result;
+		}
+		$wpdb->query( 'COMMIT' );
+
+		return $this->get_asset( $event_date, (int) $asset_id );
+	}
+
+	/**
+	 * Add a revision inside the transaction. The video's row lock serializes
+	 * the numbering of concurrent uploads.
+	 *
+	 * @param EventDates $event_date Event date.
+	 * @param int        $asset_id   Video asset ID.
+	 * @param array      $params     Submitted fields.
+	 * @param int        $user_id    Organizer.
+	 * @return true|WP_Error
+	 */
+	private function revision_locked( EventDates $event_date, $asset_id, array $params, $user_id ) {
+		$stored = $this->repository->find( $asset_id, true );
+		if ( ! $stored || (int) $stored['event_date_id'] !== (int) $event_date->id ) {
+			return self::asset_not_found();
+		}
+		if ( ProductionAssetRepository::KIND_VIDEO !== $stored['kind'] ) {
+			return new WP_Error(
+				'production_not_a_video',
+				__( 'Only a video has revisions. Add a new still instead.', 'fair-events-experimental' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		$checked = $this->check_files( array( 'video_attachment_id' => $params['video_attachment_id'] ?? null ), true );
+		if ( is_wp_error( $checked ) ) {
+			return $checked;
+		}
+		if ( ! $this->repository->insert_revision( $asset_id, (int) $checked['video_attachment_id'], $user_id ) ) {
+			return self::save_failed();
+		}
+
+		return true;
+	}
+
+	/**
+	 * Delete a video file this endpoint uploaded when no save committed it.
+	 * Files that production already holds, or that the user did not upload
+	 * here, are never touched.
+	 *
+	 * @param mixed $attachment_id Submitted attachment ID.
+	 * @param int   $user_id       Current user.
+	 * @return void
+	 */
+	private function discard_upload( $attachment_id, $user_id ) {
+		$id = is_numeric( $attachment_id ) ? (int) $attachment_id : 0;
+		if ( $id <= 0 || (int) get_post_meta( $id, self::UPLOAD_META, true ) !== (int) $user_id || $this->repository->is_attachment_used( $id ) ) {
+			return;
+		}
+		wp_delete_attachment( $id, true );
 	}
 
 	/**
@@ -369,7 +467,7 @@ class ProductionAssets {
 	private function create_locked( EventDates $event_date, array $params, $user_id ) {
 		$kind = isset( $params['kind'] ) ? (string) $params['kind'] : '';
 		if ( ! in_array( $kind, array( 'video', 'still' ), true ) ) {
-			return self::invalid( array( 'kind' => __( 'Choose whether this is the final video or a still.', 'fair-events-experimental' ) ) );
+			return self::invalid( array( 'kind' => __( 'Choose whether this is a video or a still.', 'fair-events-experimental' ) ) );
 		}
 
 		$data = array(
@@ -391,11 +489,6 @@ class ProductionAssets {
 			$data = array_merge( $data, $checked );
 			if ( '' === $data['title'] ) {
 				$data['title'] = (string) get_the_title( $data['video_attachment_id'] );
-			}
-			foreach ( $this->repository->for_event_date( (int) $event_date->id ) as $existing ) {
-				if ( ProductionAssetRepository::KIND_VIDEO === $existing['kind'] ) {
-					return self::video_exists();
-				}
 			}
 		} elseif ( ! empty( $params['marketing_asset_id'] ) ) {
 			$linked = $this->marketing_files( $event_date, (int) $params['marketing_asset_id'] );
@@ -429,7 +522,10 @@ class ProductionAssets {
 
 		$id = $this->repository->insert( $data );
 		if ( ! $id ) {
-			return 'video' === $kind ? self::video_exists() : self::save_failed();
+			return self::save_failed();
+		}
+		if ( 'video' === $kind && ! $this->repository->insert_revision( $id, (int) $data['video_attachment_id'], $user_id ) ) {
+			return self::save_failed();
 		}
 
 		return $id;
@@ -551,9 +647,10 @@ class ProductionAssets {
 	 * @param int   $asset_id Asset ID.
 	 * @param mixed $body     Comment text.
 	 * @param mixed $key      Submission key (UUID).
+	 * @param mixed $revision Exact revision ID; required for a video, not allowed for a still.
 	 * @return array|WP_Error `{ comment, created }`.
 	 */
-	public function add_comment( array $context, $asset_id, $body, $key ) {
+	public function add_comment( array $context, $asset_id, $body, $key, $revision = null ) {
 		$asset = $this->repository->find( (int) $asset_id );
 		if (
 			! $asset
@@ -561,6 +658,25 @@ class ProductionAssets {
 			|| ( is_array( $context['asset_ids'] ?? null ) && ! in_array( (int) $asset_id, $context['asset_ids'], true ) )
 		) {
 			return self::asset_not_found();
+		}
+
+		$revision_id = is_numeric( $revision ) ? (int) $revision : 0;
+		if ( ProductionAssetRepository::KIND_VIDEO === $asset['kind'] ) {
+			// Feedback belongs to the exact revision the reviewer watched,
+			// which may no longer be the current one.
+			if ( $revision_id <= 0 ) {
+				return self::invalid( array( 'revision_id' => __( 'Choose which revision of the video your feedback is about.', 'fair-events-experimental' ) ) );
+			}
+			$found = $this->repository->find_revision( $revision_id );
+			if ( ! $found || (int) $found['asset_id'] !== (int) $asset['id'] ) {
+				return new WP_Error(
+					'production_revision_not_found',
+					__( 'This revision of the video was not found. Reload the page to see the current revisions.', 'fair-events-experimental' ),
+					array( 'status' => 404 )
+				);
+			}
+		} elseif ( $revision_id > 0 ) {
+			return self::invalid( array( 'revision_id' => __( 'Only a video has revisions.', 'fair-events-experimental' ) ) );
 		}
 
 		$errors = array();
@@ -587,6 +703,7 @@ class ProductionAssets {
 		$id      = $stored ? 0 : $this->repository->insert_comment(
 			array(
 				'asset_id'       => (int) $asset_id,
+				'revision_id'    => $revision_id > 0 ? $revision_id : null,
 				'user_id'        => self::is_link( $context ) ? 0 : (int) $context['user_id'],
 				'member_id'      => self::is_link( $context ) ? (int) $context['member_id'] : null,
 				'invitation_id'  => self::is_link( $context ) ? (int) $context['invitation_id'] : null,
@@ -601,10 +718,10 @@ class ProductionAssets {
 			if ( ! $stored ) {
 				return self::save_failed();
 			}
-			if ( (int) $stored['asset_id'] !== (int) $asset_id ) {
+			if ( (int) $stored['asset_id'] !== (int) $asset_id || (int) $stored['revision_id'] !== $revision_id ) {
 				return new WP_Error(
 					'production_submission_conflict',
-					__( 'This submission was already used for another asset. Reload the page and send your feedback again.', 'fair-events-experimental' ),
+					__( 'This submission was already used for another asset or revision. Reload the page and send your feedback again.', 'fair-events-experimental' ),
 					array( 'status' => 409 )
 				);
 			}
@@ -812,13 +929,14 @@ class ProductionAssets {
 	 * Shape rows for a response, with their comments.
 	 *
 	 * @param array[] $rows     Asset rows.
-	 * @param array[] $comments Comment rows of those assets.
+	 * @param array[] $comments  Comment rows of those assets.
+	 * @param array[] $revisions Revision rows of those assets.
 	 * @return array[]
 	 */
-	private function shape_all( array $rows, array $comments ) {
+	private function shape_all( array $rows, array $comments, array $revisions = array() ) {
 		$names = self::member_names( $comments, array() );
 		return array_map(
-			function ( $row ) use ( $comments, $names ) {
+			function ( $row ) use ( $comments, $names, $revisions ) {
 				return $this->shape(
 					$row,
 					array_values(
@@ -829,7 +947,15 @@ class ProductionAssets {
 							}
 						)
 					),
-					$names
+					$names,
+					array_values(
+						array_filter(
+							$revisions,
+							static function ( $revision ) use ( $row ) {
+								return (int) $revision['asset_id'] === (int) $row['id'];
+							}
+						)
+					)
 				);
 			},
 			$rows
@@ -841,10 +967,11 @@ class ProductionAssets {
 	 *
 	 * @param array   $row      Asset row.
 	 * @param array[] $comments Its comment rows.
-	 * @param array   $names    Team member names by ID.
+	 * @param array   $names     Team member names by ID.
+	 * @param array[] $revisions Its revision rows, oldest first.
 	 * @return array
 	 */
-	private function shape( array $row, array $comments, array $names = array() ) {
+	private function shape( array $row, array $comments, array $names = array(), array $revisions = array() ) {
 		$file = static function ( $column, $id ) {
 			if ( ! $id ) {
 				return null;
@@ -863,12 +990,26 @@ class ProductionAssets {
 			);
 		};
 
+		// The current revision first, then the earlier ones.
+		$history = array();
+		foreach ( array_reverse( $revisions ) as $index => $revision ) {
+			$history[] = array(
+				'id'         => (int) $revision['id'],
+				'number'     => (int) $revision['number'],
+				'current'    => 0 === $index,
+				'video'      => $file( 'video_attachment_id', $revision['attachment_id'] ),
+				'created_at' => self::utc( $revision['created_at'] ),
+			);
+		}
+		$current = $history ? $history[0]['video'] : $file( 'video_attachment_id', $row['video_attachment_id'] );
+
 		return array(
 			'id'                 => (int) $row['id'],
 			'event_date_id'      => (int) $row['event_date_id'],
 			'kind'               => $row['kind'],
 			'title'              => $row['title'],
-			'video'              => $file( 'video_attachment_id', $row['video_attachment_id'] ),
+			'video'              => $current,
+			'revisions'          => $history,
 			'image'              => $file( 'attachment_id', $row['attachment_id'] ),
 			'source'             => $file( 'source_attachment_id', $row['source_attachment_id'] ),
 			'marketing_asset_id' => $row['marketing_asset_id'],
@@ -894,6 +1035,7 @@ class ProductionAssets {
 		return array(
 			'id'             => (int) $comment['id'],
 			'asset_id'       => (int) $comment['asset_id'],
+			'revision_id'    => $comment['revision_id'],
 			'author'         => $comment['member_id'] ? self::member_name( $names, (int) $comment['member_id'] ) : self::author_name( (int) $comment['user_id'] ),
 			'via'            => $comment['invitation_id'] ? 'link' : 'account',
 			'body'           => $comment['body'],
@@ -1019,19 +1161,6 @@ class ProductionAssets {
 				$limit
 			),
 			array( 'status' => 413 )
-		);
-	}
-
-	/**
-	 * A date already has its final video.
-	 *
-	 * @return WP_Error
-	 */
-	private static function video_exists() {
-		return new WP_Error(
-			'production_video_exists',
-			__( 'This event already has a final video. Remove it first to add another.', 'fair-events-experimental' ),
-			array( 'status' => 409 )
 		);
 	}
 

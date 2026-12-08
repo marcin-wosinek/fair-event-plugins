@@ -1,7 +1,8 @@
 /**
  * Production - Manage Event tab
  *
- * Keeps the final video and the stills of this date, and shows the team's
+ * Keeps the named videos (each with numbered revisions) and the stills of
+ * this date, and shows the team's
  * written feedback beside each asset (#2633). Files upload to the Media
  * Library first and are saved as an asset only once they validate; a still
  * can also reuse an exact marketing version of the same date. The page
@@ -37,6 +38,7 @@ import {
 	reviewsPath,
 	errorText,
 	formatBytes,
+	commentsOfRevision,
 	linkableVersions,
 	ofKind,
 	rememberUpload,
@@ -56,7 +58,7 @@ const teamPath = ( eventDateId ) =>
 const reviewCopy = {
 	title: __( 'Review links', 'fair-events-experimental' ),
 	description: __(
-		'Send teammates a personal link to the video and stills you select. They can play and download them and leave written feedback without a WordPress account. Copy each link and send it yourself.',
+		'Send teammates a personal link to the videos and stills you select. They can play and download them and leave written feedback without a WordPress account. Copy each link and send it yourself.',
 		'fair-events-experimental'
 	),
 	teamHint: __(
@@ -65,11 +67,11 @@ const reviewCopy = {
 	),
 	legend: __( 'Production assets', 'fair-events-experimental' ),
 	noItems: __(
-		'Add the final video or a still before asking for feedback.',
+		'Add a video or a still before asking for feedback.',
 		'fair-events-experimental'
 	),
 	selectBlocker: __(
-		'Select the video or at least one still.',
+		'Select at least one video or still.',
 		'fair-events-experimental'
 	),
 	modalIntro: __(
@@ -212,7 +214,7 @@ export default function Production( { eventDateId, eventTitle } ) {
 		);
 	}
 
-	const video = ofKind( data.assets, 'video' )[ 0 ] || null;
+	const videos = ofKind( data.assets, 'video' );
 	const stills = ofKind( data.assets, 'still' );
 	const limit = formatBytes( data.max_upload_bytes );
 
@@ -232,7 +234,7 @@ export default function Production( { eventDateId, eventTitle } ) {
 								{ sprintf(
 									/* translators: %s: event title */
 									__(
-										'The final video and the stills used to produce “%s”. Team members can play and download them on the review page, signed in or with a personal link, and leave written feedback, shown beside each asset here.',
+										'The videos and the stills used to produce “%s”. Team members can play and download them on the review page, signed in or with a personal link, and leave written feedback, shown beside each video revision and still here.',
 										'fair-events-experimental'
 									),
 									eventTitle || ''
@@ -288,29 +290,53 @@ export default function Production( { eventDateId, eventTitle } ) {
 			<section aria-labelledby="fair-events-production-video">
 				<VStack spacing={ 3 }>
 					<h3 id="fair-events-production-video">
-						{ __( 'Final video', 'fair-events-experimental' ) }
+						{ __( 'Videos', 'fair-events-experimental' ) }
 					</h3>
-					{ video ? (
-						<AssetCard
-							asset={ video }
-							onRemove={ () => removal.open( video ) }
-						/>
-					) : (
-						<VideoUpload
+					{ 0 === videos.length && (
+						<p>
+							{ __(
+								'No videos yet. Name a video below, for example “Instagram Story”, and upload its first cut.',
+								'fair-events-experimental'
+							) }
+						</p>
+					) }
+					{ videos.map( ( video ) => (
+						<VideoCard
+							key={ video.id }
 							eventDateId={ eventDateId }
+							asset={ video }
 							limit={ limit }
+							onRemove={ () => removal.open( video ) }
 							onSaved={ async () => {
 								setNotice( {
 									status: 'success',
-									text: __(
-										'The final video was added.',
-										'fair-events-experimental'
+									text: sprintf(
+										/* translators: %s: video name */
+										__(
+											'A new revision of “%s” was added. Earlier revisions and feedback are kept.',
+											'fair-events-experimental'
+										),
+										video.title
 									),
 								} );
 								await refresh();
 							} }
 						/>
-					) }
+					) ) }
+					<VideoUpload
+						eventDateId={ eventDateId }
+						limit={ limit }
+						onSaved={ async () => {
+							setNotice( {
+								status: 'success',
+								text: __(
+									'The video was added.',
+									'fair-events-experimental'
+								),
+							} );
+							await refresh();
+						} }
+					/>
 				</VStack>
 			</section>
 
@@ -576,34 +602,50 @@ function useSubmit() {
 	return { saving, error, submit };
 }
 
+const VIDEO_ACCEPT =
+	'video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.webm,.mov,.ogv';
+
+/**
+ * Upload a video file and save it with `request`. The Media Library upload
+ * is repeated on a retry: the server removes an upload it did not save.
+ *
+ * @param {number}   eventDateId Event date ID.
+ * @param {File}     file        Video file.
+ * @param {Function} save        Receives the attachment ID and saves it.
+ */
+async function uploadAndSave( eventDateId, file, save ) {
+	const id = await uploadFile( eventDateId, 'video', file );
+	await save( id );
+}
+
 function VideoUpload( { eventDateId, limit, onSaved } ) {
+	const [ title, setTitle ] = useState( '' );
 	const [ file, setFile ] = useState( null );
-	const [ uploadedId, setUploadedId ] = useState( null );
 	const [ inputKey, setInputKey ] = useState( 0 );
 	const { saving, error, submit } = useSubmit();
 
 	const save = async () => {
 		const ok = await submit(
-			async () => {
-				let id = uploadedId;
-				if ( ! id ) {
-					id = await uploadFile( eventDateId, 'video', file );
-					setUploadedId( id );
-				}
-				await apiFetch( {
-					path: basePath( eventDateId ),
-					method: 'POST',
-					data: { kind: 'video', video_attachment_id: id },
-				} );
-			},
+			() =>
+				uploadAndSave( eventDateId, file, ( id ) =>
+					apiFetch( {
+						path: basePath( eventDateId ),
+						method: 'POST',
+						data: {
+							kind: 'video',
+							title,
+							video_attachment_id: id,
+						},
+					} )
+				),
 			__(
 				'The video was not saved. Nothing was changed — try again.',
 				'fair-events-experimental'
 			)
 		);
 		if ( ok ) {
+			setTitle( '' );
 			setFile( null );
-			setUploadedId( null );
 			setInputKey( ( key ) => key + 1 );
 			await onSaved();
 		}
@@ -613,35 +655,45 @@ function VideoUpload( { eventDateId, limit, onSaved } ) {
 		<Card>
 			<CardBody>
 				<div className="fair-events-production-form">
-					<label htmlFor="fair-events-production-video-file">
-						{ __(
-							'Upload the final video',
+					<h4>{ __( 'Add a video', 'fair-events-experimental' ) }</h4>
+					<TextControl
+						__nextHasNoMarginBottom
+						__next40pxDefaultSize
+						label={ __( 'Name', 'fair-events-experimental' ) }
+						help={ __(
+							'For example “Instagram Story” or “WhatsApp”.',
 							'fair-events-experimental'
 						) }
+						value={ title }
+						maxLength={ 255 }
+						disabled={ saving }
+						onChange={ setTitle }
+					/>
+					<label htmlFor="fair-events-production-video-file">
+						{ __( 'Video file', 'fair-events-experimental' ) }
 					</label>
 					<input
 						key={ inputKey }
 						id="fair-events-production-video-file"
 						type="file"
-						accept="video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.webm,.mov,.ogv"
+						accept={ VIDEO_ACCEPT }
 						disabled={ saving }
-						onChange={ ( event ) => {
-							setFile( event.target.files?.[ 0 ] || null );
-							setUploadedId( null );
-						} }
+						onChange={ ( event ) =>
+							setFile( event.target.files?.[ 0 ] || null )
+						}
 					/>
 					<p className="description">
 						{ limit
 							? sprintf(
 									/* translators: %s: upload limit, such as 64 MB */
 									__(
-										'MP4, WebM, MOV or OGV, up to %s. One final video per event.',
+										'MP4, WebM, MOV or OGV, up to %s. Upload new cuts of a video later from its card.',
 										'fair-events-experimental'
 									),
 									limit
 								)
 							: __(
-									'MP4, WebM, MOV or OGV. One final video per event.',
+									'MP4, WebM, MOV or OGV. Upload new cuts of a video later from its card.',
 									'fair-events-experimental'
 								) }
 					</p>
@@ -654,7 +706,7 @@ function VideoUpload( { eventDateId, limit, onSaved } ) {
 						<Button
 							variant="primary"
 							isBusy={ saving }
-							disabled={ saving || ! ( file || uploadedId ) }
+							disabled={ saving || ! file || '' === title.trim() }
 							accessibleWhenDisabled
 							onClick={ save }
 						>
@@ -667,6 +719,241 @@ function VideoUpload( { eventDateId, limit, onSaved } ) {
 						</Button>
 					</div>
 				</div>
+			</CardBody>
+		</Card>
+	);
+}
+
+function RevisionBody( { revision, comments } ) {
+	const { video } = revision;
+	return (
+		<>
+			{ video?.available ? (
+				<>
+					{ /* eslint-disable-next-line jsx-a11y/media-has-caption -- A cut has no caption track to offer. */ }
+					<video
+						className="fair-events-production-media"
+						controls
+						preload="metadata"
+						src={ video.url }
+					/>
+					<p className="fair-events-production-links">
+						<a
+							href={ video.url }
+							download={ video.filename || true }
+						>
+							{ sprintf(
+								/* translators: %d: revision number */
+								__(
+									'Download revision %d',
+									'fair-events-experimental'
+								),
+								revision.number
+							) }
+						</a>
+					</p>
+				</>
+			) : (
+				<Notice status="warning" isDismissible={ false }>
+					{ __(
+						'This file is no longer in the Media Library. Upload a new revision.',
+						'fair-events-experimental'
+					) }
+				</Notice>
+			) }
+			<div className="fair-events-production-comments">
+				<h5>
+					{ sprintf(
+						/* translators: %d: number of comments */
+						__( 'Feedback (%d)', 'fair-events-experimental' ),
+						comments.length
+					) }
+				</h5>
+				{ 0 === comments.length ? (
+					<p>
+						{ __( 'No feedback yet.', 'fair-events-experimental' ) }
+					</p>
+				) : (
+					<ul>
+						{ comments.map( ( comment ) => (
+							<li key={ comment.id }>
+								<span className="fair-events-production-comment-meta">
+									{ comment.author }
+									{ ' · ' }
+									{ new Date(
+										comment.created_at
+									).toLocaleString() }
+								</span>
+								{ comment.body }
+							</li>
+						) ) }
+					</ul>
+				) }
+			</div>
+		</>
+	);
+}
+
+function VideoCard( { eventDateId, asset, limit, onRemove, onSaved } ) {
+	const [ file, setFile ] = useState( null );
+	const [ inputKey, setInputKey ] = useState( 0 );
+	const { saving, error, submit } = useSubmit();
+	const [ current, ...earlier ] = asset.revisions;
+	const inputId = `fair-events-production-revision-${ asset.id }`;
+
+	const save = async () => {
+		const ok = await submit(
+			() =>
+				uploadAndSave( eventDateId, file, ( id ) =>
+					apiFetch( {
+						path: `${ basePath( eventDateId ) }/${
+							asset.id
+						}/revisions`,
+						method: 'POST',
+						data: { video_attachment_id: id },
+					} )
+				),
+			__(
+				'The new revision was not saved. The current revision and all feedback are unchanged — try again.',
+				'fair-events-experimental'
+			)
+		);
+		if ( ok ) {
+			setFile( null );
+			setInputKey( ( key ) => key + 1 );
+			await onSaved();
+		}
+	};
+
+	return (
+		<Card className="fair-events-production-card">
+			<CardBody>
+				<div className="fair-events-production-card-header">
+					<h4>{ asset.title }</h4>
+					<Button
+						variant="secondary"
+						isDestructive
+						onClick={ onRemove }
+						aria-label={ sprintf(
+							/* translators: %s: asset name */
+							__(
+								'Remove %s from production',
+								'fair-events-experimental'
+							),
+							asset.title
+						) }
+					>
+						{ __( 'Remove', 'fair-events-experimental' ) }
+					</Button>
+				</div>
+				{ current && (
+					<>
+						<h5>
+							{ sprintf(
+								/* translators: %d: revision number */
+								__(
+									'Current revision (%d)',
+									'fair-events-experimental'
+								),
+								current.number
+							) }
+						</h5>
+						<RevisionBody
+							revision={ current }
+							comments={ commentsOfRevision( asset, current ) }
+						/>
+					</>
+				) }
+				<div className="fair-events-production-form">
+					<label htmlFor={ inputId }>
+						{ sprintf(
+							/* translators: %s: video name */
+							__(
+								'Upload a new revision of %s',
+								'fair-events-experimental'
+							),
+							asset.title
+						) }
+					</label>
+					<input
+						key={ inputKey }
+						id={ inputId }
+						type="file"
+						accept={ VIDEO_ACCEPT }
+						disabled={ saving }
+						onChange={ ( event ) =>
+							setFile( event.target.files?.[ 0 ] || null )
+						}
+					/>
+					{ limit && (
+						<p className="description">
+							{ sprintf(
+								/* translators: %s: upload limit, such as 64 MB */
+								__(
+									'MP4, WebM, MOV or OGV, up to %s.',
+									'fair-events-experimental'
+								),
+								limit
+							) }
+						</p>
+					) }
+					{ error && (
+						<Notice status="error" isDismissible={ false }>
+							{ error }
+						</Notice>
+					) }
+					<div>
+						<Button
+							variant="secondary"
+							isBusy={ saving }
+							disabled={ saving || ! file }
+							accessibleWhenDisabled
+							onClick={ save }
+						>
+							{ saving
+								? __( 'Uploading…', 'fair-events-experimental' )
+								: __(
+										'Upload revision',
+										'fair-events-experimental'
+									) }
+						</Button>
+					</div>
+				</div>
+				{ earlier.length > 0 && (
+					<details className="fair-events-production-history">
+						<summary>
+							{ sprintf(
+								/* translators: %d: number of earlier revisions */
+								__(
+									'Earlier revisions (%d)',
+									'fair-events-experimental'
+								),
+								earlier.length
+							) }
+						</summary>
+						{ earlier.map( ( revision ) => (
+							<div key={ revision.id }>
+								<h5>
+									{ sprintf(
+										/* translators: %d: revision number */
+										__(
+											'Revision %d',
+											'fair-events-experimental'
+										),
+										revision.number
+									) }
+								</h5>
+								<RevisionBody
+									revision={ revision }
+									comments={ commentsOfRevision(
+										asset,
+										revision
+									) }
+								/>
+							</div>
+						) ) }
+					</details>
+				) }
 			</CardBody>
 		</Card>
 	);
