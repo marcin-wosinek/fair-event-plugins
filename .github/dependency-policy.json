@@ -364,15 +364,5 @@
 			"phpunit/phpunit"
 		]
 	},
-	"exceptions": [
-		{
-			"advisory": "GHSA-c6wh-w8c3-cv3g",
-			"package": "glob",
-			"dependencySet": "package-lock.json",
-			"rationale": "Affected glob 7 reaches the lockfile only through @wordpress/scripts -> npm-packlist@3 (plugin-zip), which needs glob 7's callback API and never passes an `ignore` pattern; build-time only, no shipped bundle includes it.",
-			"owner": "@marcin-wosinek",
-			"issue": "#2642",
-			"expires": "2027-03-31"
-		}
-	]
+	"exceptions": []
 }
