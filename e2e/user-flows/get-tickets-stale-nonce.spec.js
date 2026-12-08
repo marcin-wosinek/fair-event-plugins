@@ -13,6 +13,7 @@
  */
 
 import { test, expect } from '../support/fixtures.js';
+import { fillSignupForm } from '../support/signup-form.js';
 import { request as playwrightRequest } from '@playwright/test';
 import {
 	loginAsAdmin,
@@ -60,20 +61,12 @@ test.describe( 'Event Signup form: stale checkout nonce', () => {
 
 	async function openCheckout( page, event, label ) {
 		const email = `stale-nonce.${ label }.${ Date.now() }@example.test`;
-		await page.goto( event.pageUrl );
-		const form = page.locator( '.fair-events-get-tickets-form' );
-		await expect( form ).toBeVisible();
-		await form
-			.locator( 'input[name="name"]' )
-			.fill( `Stale Nonce ${ label }` );
-		await form.locator( 'input[name="email"]' ).fill( email );
-		await form
-			.locator(
-				`input[name="ticket_type_id"][value="${ event.ticketTypeId }"]`
-			)
-			.check();
-		const submit = form.locator( 'button[type="submit"]' );
-		await expect( submit ).toBeEnabled();
+		const { form, submit } = await fillSignupForm(
+			page,
+			event,
+			`Stale Nonce ${ label }`,
+			email
+		);
 		return { form, submit, email };
 	}
 
