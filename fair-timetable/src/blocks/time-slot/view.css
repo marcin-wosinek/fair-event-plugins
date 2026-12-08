@@ -17,14 +17,9 @@
 	width: 100%;
 }
 
-@media (max-width: 600px) {
-	.time-slot-container {
-		position: relative;
-		top: 0;
-	}
-}
-
-@media (max-width: calc(600px + var(--wp--preset--spacing--20, 8px))) {
+/* Same breakpoint as .time-column-body-container, which stops reserving a
+   fixed height there; slots must stop being absolutely positioned together. */
+@media (max-width: 700px) {
 	.time-slot-container {
 		position: relative;
 		top: 0;
@@ -48,7 +43,52 @@
 	top: 0;
 }
 
+/* Only the lines beside the time badge give up width: a float reserves the
+   badge's corner, later lines use the full slot width. */
 .time-slot-content .wp-block-heading:first-child {
 	margin-top: 0;
-	margin-right: 5rem;
+	position: relative;
+	overflow-wrap: anywhere;
+}
+
+.time-slot-content .wp-block-heading:first-child::before {
+	content: "";
+	float: right;
+	width: var(--time-slot-badge-width, 6rem);
+	height: calc(var(--wp--preset--font-size--small, 0.875rem) + 0.5rem);
+}
+
+/* Set by view.js when the title does not fit the slot's height. The visible
+   text ends in a real ellipsis; the full title stays for screen readers. */
+.time-slot-content .wp-block-heading.is-truncated {
+	cursor: help;
+}
+
+.time-slot-title-full {
+	border: 0;
+	clip-path: inset(50%);
+	height: 1px;
+	overflow: hidden;
+	position: absolute;
+	white-space: nowrap;
+	width: 1px;
+}
+
+.time-slot-title-reveal {
+	background-color: var(--wp--preset--color--contrast, #111);
+	border-radius: 4px;
+	box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+	box-sizing: border-box;
+	color: var(--wp--preset--color--base, #fff);
+	font-size: var(--wp--preset--font-size--small, 0.875rem);
+	line-height: 1.4;
+	max-width: min(24rem, calc(100vw - 16px));
+	padding: 0.5rem 0.75rem;
+	pointer-events: none;
+	position: fixed;
+	z-index: 100000;
+}
+
+.time-slot-title-reveal[hidden] {
+	display: none;
 }
