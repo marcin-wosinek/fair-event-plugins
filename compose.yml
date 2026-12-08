@@ -1,6 +1,6 @@
 services:
     wordpress:
-        image: wordpress:beta-7.2-RC3-php8.5-apache
+        image: wordpress:7.2-php8.5-apache
         restart: always
         ports:
             - 8080:80
