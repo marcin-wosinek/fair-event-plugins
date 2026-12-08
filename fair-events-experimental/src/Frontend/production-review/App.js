@@ -1,9 +1,10 @@
 /**
  * Production review page - view
  *
- * Loads the final video and stills of an event date for a signed-in team
- * member, lets them play or download each file, and send written feedback on
- * each asset on its own. Renders only from the page model.
+ * Loads the videos and stills of an event date for a signed-in team member
+ * or a personal link, lets them play or download each file, and send written
+ * feedback on each still and on each video revision on its own. Renders only
+ * from the page model.
  *
  * @package FairEventsExperimental
  */
@@ -17,6 +18,7 @@ import {
 	SAVING,
 	basePath,
 	canSendComment,
+	feedbackKey,
 	initialState,
 	loadReview,
 	newSubmissionKey,
@@ -47,27 +49,32 @@ export default function App( { access } ) {
 		);
 	}, [ access ] );
 
-	const sendComment = async ( assetId ) => {
-		const feedback = state.feedback[ assetId ];
-		const guard = `comment-${ assetId }`;
+	const sendComment = async ( asset, revision ) => {
+		const unit = feedbackKey( asset, revision );
+		const feedback = state.feedback[ unit ];
+		const guard = `comment-${ unit }`;
 		if ( inFlight.current[ guard ] || ! canSendComment( feedback ) ) {
 			return;
 		}
 		inFlight.current[ guard ] = true;
 		const key = feedback.pendingKey || newSubmissionKey();
-		dispatch( { type: 'comment-start', assetId, key } );
+		dispatch( { type: 'comment-start', assetId: unit, key } );
 		try {
 			const comment = await apiFetch( {
-				path: `${ basePath( access ) }/assets/${ assetId }/comments`,
+				path: `${ basePath( access ) }/assets/${ asset.id }/comments`,
 				method: 'POST',
 				headers: requestHeaders( access ),
-				data: { body: feedback.draft, submission_key: key },
+				data: {
+					body: feedback.draft,
+					submission_key: key,
+					...( revision ? { revision_id: revision.id } : {} ),
+				},
 			} );
-			dispatch( { type: 'comment-saved', assetId, comment } );
+			dispatch( { type: 'comment-saved', assetId: unit, comment } );
 		} catch ( err ) {
 			dispatch( {
 				type: 'comment-failed',
-				assetId,
+				assetId: unit,
 				message: errorMessage(
 					err,
 					__(
@@ -135,21 +142,31 @@ export default function App( { access } ) {
 				</p>
 			) }
 			<ul className="fair-production-review__list">
-				{ state.assets.map( ( asset ) => (
-					<AssetReview
-						key={ asset.id }
-						asset={ asset }
-						feedback={ state.feedback[ asset.id ] }
-						onDraft={ ( text ) =>
-							dispatch( {
-								type: 'draft',
-								assetId: asset.id,
-								text,
-							} )
-						}
-						onSend={ () => sendComment( asset.id ) }
-					/>
-				) ) }
+				{ state.assets.map( ( asset ) =>
+					'video' === asset.kind ? (
+						<VideoReview
+							key={ asset.id }
+							asset={ asset }
+							feedback={ state.feedback }
+							dispatch={ dispatch }
+							onSend={ sendComment }
+						/>
+					) : (
+						<AssetReview
+							key={ asset.id }
+							asset={ asset }
+							feedback={ state.feedback[ feedbackKey( asset ) ] }
+							onDraft={ ( text ) =>
+								dispatch( {
+									type: 'draft',
+									assetId: feedbackKey( asset ),
+									text,
+								} )
+							}
+							onSend={ () => sendComment( asset, null ) }
+						/>
+					)
+				) }
 			</ul>
 		</>
 	);
@@ -163,38 +180,125 @@ function FileMissing() {
 	);
 }
 
-function AssetReview( { asset, feedback, onDraft, onSend } ) {
-	const fieldId = `fair-production-review-comment-${ asset.id }`;
-	const { video, image, source } = asset;
+function VideoFile( { revision } ) {
+	const { video } = revision;
+	if ( ! video?.available ) {
+		return <FileMissing />;
+	}
+	return (
+		<>
+			{ /* eslint-disable-next-line jsx-a11y/media-has-caption -- The organizers' cut has no caption track to offer. */ }
+			<video
+				className="fair-production-review__video"
+				controls
+				preload="metadata"
+				src={ video.url }
+			/>
+			<p className="fair-production-review__downloads">
+				<a href={ video.url } download={ video.filename || true }>
+					{ sprintf(
+						/* translators: %d: revision number */
+						__(
+							'Download revision %d',
+							'fair-events-experimental'
+						),
+						revision.number
+					) }
+				</a>
+			</p>
+		</>
+	);
+}
+
+function VideoRevision( { asset, revision, feedback, dispatch, onSend } ) {
+	const unit = feedbackKey( asset, revision );
+	return (
+		<>
+			<VideoFile revision={ revision } />
+			<FeedbackForm
+				fieldId={ `fair-production-review-comment-${ unit }` }
+				feedback={ feedback[ unit ] }
+				onDraft={ ( text ) =>
+					dispatch( { type: 'draft', assetId: unit, text } )
+				}
+				onSend={ () => onSend( asset, revision ) }
+			/>
+		</>
+	);
+}
+
+function VideoReview( { asset, feedback, dispatch, onSend } ) {
+	const [ current, ...earlier ] = asset.revisions;
 
 	return (
 		<li className="fair-production-review__card">
 			<h2 className="fair-production-review__label">{ asset.title }</h2>
-			{ video &&
-				( video.available ? (
-					<>
-						{ /* eslint-disable-next-line jsx-a11y/media-has-caption -- The organizers' final cut has no caption track to offer. */ }
-						<video
-							className="fair-production-review__video"
-							controls
-							preload="metadata"
-							src={ video.url }
-						/>
-						<p className="fair-production-review__downloads">
-							<a
-								href={ video.url }
-								download={ video.filename || true }
-							>
-								{ __(
-									'Download video',
-									'fair-events-experimental'
+			{ current && (
+				<>
+					<h3 className="fair-production-review__revision">
+						{ sprintf(
+							/* translators: %d: revision number */
+							__(
+								'Current revision (%d)',
+								'fair-events-experimental'
+							),
+							current.number
+						) }
+					</h3>
+					<VideoRevision
+						asset={ asset }
+						revision={ current }
+						feedback={ feedback }
+						dispatch={ dispatch }
+						onSend={ onSend }
+					/>
+				</>
+			) }
+			{ earlier.length > 0 && (
+				<details className="fair-production-review__history">
+					<summary>
+						{ sprintf(
+							/* translators: %d: number of earlier revisions */
+							__(
+								'Earlier revisions (%d)',
+								'fair-events-experimental'
+							),
+							earlier.length
+						) }
+					</summary>
+					{ earlier.map( ( revision ) => (
+						<div key={ revision.id }>
+							<h3 className="fair-production-review__revision">
+								{ sprintf(
+									/* translators: %d: revision number */
+									__(
+										'Revision %d',
+										'fair-events-experimental'
+									),
+									revision.number
 								) }
-							</a>
-						</p>
-					</>
-				) : (
-					<FileMissing />
-				) ) }
+							</h3>
+							<VideoRevision
+								asset={ asset }
+								revision={ revision }
+								feedback={ feedback }
+								dispatch={ dispatch }
+								onSend={ onSend }
+							/>
+						</div>
+					) ) }
+				</details>
+			) }
+		</li>
+	);
+}
+
+function AssetReview( { asset, feedback, onDraft, onSend } ) {
+	const { image, source } = asset;
+
+	return (
+		<li className="fair-production-review__card">
+			<h2 className="fair-production-review__label">{ asset.title }</h2>
 			{ image &&
 				( image.available ? (
 					<img
@@ -229,7 +333,21 @@ function AssetReview( { asset, feedback, onDraft, onSend } ) {
 				</p>
 			) }
 			{ source && ! source.available && <FileMissing /> }
+			<FeedbackForm
+				fieldId={ `fair-production-review-comment-${ feedbackKey(
+					asset
+				) }` }
+				feedback={ feedback }
+				onDraft={ onDraft }
+				onSend={ onSend }
+			/>
+		</li>
+	);
+}
 
+function FeedbackForm( { fieldId, feedback, onDraft, onSend } ) {
+	return (
+		<>
 			{ feedback.comments.length > 0 && (
 				<div className="fair-production-review__comments">
 					<h3>
@@ -286,6 +404,6 @@ function AssetReview( { asset, feedback, onDraft, onSend } ) {
 					</p>
 				) }
 			</form>
-		</li>
+		</>
 	);
 }

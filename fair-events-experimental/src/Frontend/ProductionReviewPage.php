@@ -19,7 +19,7 @@ use FairEventsExperimental\Services\ProductionAssets;
  *   in the fragment, so it never reaches the server, logs or referrers;
  *   the page's script sends it to the API in a request header.
  * - `?fair_production_review={event_date_id}` — a signed-in team member's
- *   review of the final video and stills of that date. Visitors who are not
+ *   review of the videos and stills of that date. Visitors who are not
  *   logged in are sent to the login screen first.
  *
  * The page is a shell with no viewer-specific content: access is decided

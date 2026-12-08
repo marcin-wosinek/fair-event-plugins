@@ -19,8 +19,8 @@ use WP_REST_Server;
 defined( 'WPINC' ) || die;
 
 /**
- * The final video and stills of an event date, and the feedback of its
- * team on them (#2633).
+ * The named videos (each with numbered revisions, #2692) and stills of an
+ * event date, and the feedback of its team on them (#2633).
  *
  * Organizer routes, with the marketing assets permission
  * ({@see MarketingAssetsController::organizer_permission()}):
@@ -30,6 +30,8 @@ defined( 'WPINC' ) || die;
  * - `POST …/production-assets/files` — upload a `video`, `png` or `svg`
  *   file to the Media Library, to attach by ID. Needs `upload_files`.
  * - `GET`, `PUT`/`PATCH`, `DELETE …/production-assets/{asset_id}`
+ * - `POST …/production-assets/{asset_id}/revisions` — add a revision to a
+ *   video: `video_attachment_id`. The earlier revisions and feedback stay.
  *
  * - `POST …/production-reviews` — send a request: `asset_ids` (the video
  *   and stills to review) and `member_ids` (current teammates), each of
@@ -42,7 +44,8 @@ defined( 'WPINC' ) || die;
  * - signed in, with an account linked to a profile on the date's team
  *   ({@see MarketingReviews::member_context()}):
  *   `GET …/production-review` — the assets and the reviewer's own comments,
- *   and `POST …/production-review/assets/{asset_id}/comments`.
+ *   and `POST …/production-review/assets/{asset_id}/comments` (a video's
+ *   comment names the exact `revision_id` it is about).
  * - personal link, no WordPress account: `GET /fair-events/v1/production-review/invitation`
  *   and `POST …/invitation/assets/{asset_id}/comments`. The token travels in
  *   the `X-Fair-Marketing-Review-Token` header and is resolved by the
@@ -141,6 +144,30 @@ class ProductionAssetsController extends WP_REST_Controller {
 
 		register_rest_route(
 			$this->namespace,
+			$base . '/(?P<asset_id>\d+)/revisions',
+			array(
+				'args' => array(
+					'event_date_id' => $event_date_arg,
+					'asset_id'      => $asset_arg,
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'create_revision' ),
+					'permission_callback' => array( $this, 'organizer_permissions_check' ),
+					'args'                => array(
+						'video_attachment_id' => array(
+							'description' => __( 'The new revision: a video uploaded with POST …/production-assets/files.', 'fair-events-experimental' ),
+							'type'        => 'integer',
+							'minimum'     => 1,
+							'required'    => true,
+						),
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
 			$base . '/(?P<asset_id>\d+)',
 			array(
 				'args' => array(
@@ -211,6 +238,11 @@ class ProductionAssetsController extends WP_REST_Controller {
 								'type'        => 'string',
 								'required'    => true,
 							),
+							'revision_id'    => array(
+								'description' => __( 'The revision of the video the feedback is about. Required for a video, not allowed for a still.', 'fair-events-experimental' ),
+								'type'        => 'integer',
+								'minimum'     => 1,
+							),
 							'submission_key' => array(
 								'description' => __( 'UUID of this submission. Retrying with the same one returns the comment it stored.', 'fair-events-experimental' ),
 								'type'        => 'string',
@@ -255,7 +287,7 @@ class ProductionAssetsController extends WP_REST_Controller {
 
 		if ( $creating ) {
 			$args['kind']               = array(
-				'description' => __( '"video" for the final video, "still" for a still.', 'fair-events-experimental' ),
+				'description' => __( '"video" for a named video, "still" for a still.', 'fair-events-experimental' ),
 				'type'        => 'string',
 				'enum'        => array( 'video', 'still' ),
 				'required'    => true,
@@ -396,6 +428,21 @@ class ProductionAssetsController extends WP_REST_Controller {
 	}
 
 	/**
+	 * Add a revision to a video.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function create_revision( $request ) {
+		$event_date = $this->event_date( $request );
+		if ( is_wp_error( $event_date ) ) {
+			return $event_date;
+		}
+		$result = $this->service->add_revision( $event_date, (int) $request['asset_id'], $this->submitted( $request ), get_current_user_id() );
+		return is_wp_error( $result ) ? $result : self::uncached( $result, 201 );
+	}
+
+	/**
 	 * Update an asset.
 	 *
 	 * @param WP_REST_Request $request Request object.
@@ -463,7 +510,7 @@ class ProductionAssetsController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function create_comment( $request ) {
-		$result = $this->service->add_comment( $this->context, (int) $request['asset_id'], $request['body'], $request['submission_key'] );
+		$result = $this->service->add_comment( $this->context, (int) $request['asset_id'], $request['body'], $request['submission_key'], $request->get_param( 'revision_id' ) );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}

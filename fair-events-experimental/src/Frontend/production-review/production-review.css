@@ -170,3 +170,22 @@
 .fair-production-review__unavailable {
 	font-style: italic;
 }
+
+.fair-production-review__revision {
+	font-size: 1rem;
+	margin: 1rem 0 0.5rem;
+}
+
+.fair-production-review__history {
+	margin-top: 1rem;
+	padding-top: 0.5rem;
+	border-top: 1px solid rgba(127, 127, 127, 0.4);
+}
+
+.fair-production-review__history summary {
+	min-height: 44px;
+	display: flex;
+	align-items: center;
+	cursor: pointer;
+	font-weight: 600;
+}

@@ -56,7 +56,8 @@ video.fair-events-production-media {
 	padding-top: 8px;
 }
 
-.fair-events-production-comments h4 {
+.fair-events-production-comments h4,
+.fair-events-production-comments h5 {
 	margin: 0 0 4px;
 	font-size: 0.95em;
 }
@@ -94,4 +95,24 @@ video.fair-events-production-media {
 	flex-wrap: wrap;
 	gap: 8px;
 	align-items: flex-end;
+}
+
+.fair-events-production-card h5 {
+	margin: 12px 0 6px;
+	font-size: 0.95em;
+}
+
+.fair-events-production-card .fair-events-production-form {
+	margin-top: 12px;
+}
+
+.fair-events-production-history {
+	margin-top: 12px;
+	border-top: 1px solid #ddd;
+	padding-top: 8px;
+}
+
+.fair-events-production-history summary {
+	cursor: pointer;
+	font-weight: 600;
 }

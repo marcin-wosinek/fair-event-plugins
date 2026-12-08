@@ -47,6 +47,18 @@ export const ofKind = ( assets, kind ) =>
 	( assets || [] ).filter( ( asset ) => kind === asset.kind );
 
 /**
+ * The feedback written on one revision of a video.
+ *
+ * @param {Object} asset    Video asset with `comments`.
+ * @param {Object} revision Revision with `id`.
+ * @return {Object[]} Comments.
+ */
+export const commentsOfRevision = ( asset, revision ) =>
+	( asset.comments || [] ).filter(
+		( comment ) => comment.revision_id === revision.id
+	);
+
+/**
  * Marketing versions that can become a still: they have a PNG or an SVG
  * source, and are not already production stills.
  *
