@@ -1,8 +1,8 @@
 /**
  * Event Schedule - Manage Event tab
  *
- * Lets an organizer plan when and where each workshop from Prices takes
- * place, next to program items such as breaks. All edits stay in this
+ * Lets an organizer define the event program: a title and start and end
+ * for each item, whether or not it is also a workshop from Prices. All edits stay in this
  * component's state until "Save schedule" sends the whole schedule; a
  * rejected save changes nothing, here or on the server.
  *
@@ -17,8 +17,7 @@ import {
 	Spinner,
 	Notice,
 	TextControl,
-	TextareaControl,
-	SelectControl,
+	ToggleControl,
 	DropdownMenu,
 	__experimentalVStack as VStack,
 	__experimentalHStack as HStack,
@@ -36,7 +35,6 @@ import {
 	toPayload,
 	validateEntries,
 } from './scheduleModel.js';
-import ScheduleContributors from './ScheduleContributors.js';
 
 const TAB_NAME = 'schedule';
 
@@ -46,6 +44,7 @@ export default function EventSchedule( {
 	setTabDirty,
 	getTabDraft,
 	setTabDraft,
+	onEnabledChange,
 } ) {
 	const [ loading, setLoading ] = useState( true );
 	const [ loadError, setLoadError ] = useState( null );
@@ -61,15 +60,17 @@ export default function EventSchedule( {
 	// Server warnings by saved item ID (e.g. outside the event's dates).
 	const [ warnings, setWarnings ] = useState( {} );
 	const [ removeTarget, setRemoveTarget ] = useState( null );
-	// Bumped after each save, so the contributors follow removed items.
-	const [ savedVersion, setSavedVersion ] = useState( 0 );
-	const contributorsEnabled = !! window.fairEventsScheduleData?.teamMembers;
+	// Whether the schedule is on, and the value as last loaded or saved.
+	const [ enabled, setEnabled ] = useState( false );
+	const [ savedEnabled, setSavedEnabled ] = useState( false );
 
 	const applyResponse = useCallback( ( data ) => {
 		const loaded = ( data.items || [] ).map( entryFromItem );
 		setEntries( loaded );
 		setSavedState( serialize( loaded ) );
 		setOptions( data.options || [] );
+		setEnabled( !! data.schedule_enabled );
+		setSavedEnabled( !! data.schedule_enabled );
 		setReadOnly( !! data.read_only );
 		setWarnings(
 			Object.fromEntries(
@@ -94,30 +95,14 @@ export default function EventSchedule( {
 				applyResponse( data );
 
 				// Unsaved edits parked when the organizer switched tabs win
-				// over what was just loaded; the option list and the names
-				// of linked workshops still come from the server.
+				// over what was just loaded; the option list still comes
+				// from the server.
 				const draft = getTabDraft?.( TAB_NAME );
 				if ( draft ) {
-					const namesById = Object.fromEntries(
-						( data.options || [] ).map( ( option ) => [
-							option.id,
-							option.name,
-						] )
-					);
-					setEntries(
-						draft.entries.map( ( entry ) =>
-							entry.ticket_option_id &&
-							namesById[ entry.ticket_option_id ]
-								? {
-										...entry,
-										title: namesById[
-											entry.ticket_option_id
-										],
-									}
-								: entry
-						)
-					);
+					setEntries( draft.entries );
+					setEnabled( draft.enabled );
 					setSavedState( draft.savedState );
+					setSavedEnabled( draft.savedEnabled );
 					setFieldErrors( draft.fieldErrors || {} );
 				}
 			} )
@@ -143,7 +128,10 @@ export default function EventSchedule( {
 		};
 	}, [ eventDateId, applyResponse, getTabDraft ] );
 
-	const dirty = savedState !== null && serialize( entries ) !== savedState;
+	const dirty =
+		savedState !== null &&
+		( enabled !== savedEnabled ||
+			( enabled && serialize( entries ) !== savedState ) );
 
 	useEffect( () => {
 		setTabDirty?.( TAB_NAME, dirty );
@@ -156,9 +144,19 @@ export default function EventSchedule( {
 		}
 		setTabDraft?.(
 			TAB_NAME,
-			dirty ? { entries, savedState, fieldErrors } : undefined
+			dirty
+				? { entries, enabled, savedState, savedEnabled, fieldErrors }
+				: undefined
 		);
-	}, [ dirty, entries, savedState, fieldErrors, setTabDraft ] );
+	}, [
+		dirty,
+		entries,
+		enabled,
+		savedState,
+		savedEnabled,
+		fieldErrors,
+		setTabDraft,
+	] );
 
 	const overlaps = useMemo( () => overlapsByEntry( entries ), [ entries ] );
 
@@ -181,12 +179,6 @@ export default function EventSchedule( {
 			const remaining = { ...prev[ key ] };
 			if ( 'title' in changes ) {
 				delete remaining.title;
-			}
-			if ( 'bookable' in changes ) {
-				delete remaining.bookable;
-			}
-			if ( 'location' in changes ) {
-				delete remaining.location;
 			}
 			if ( 'startDate' in changes || 'startTime' in changes ) {
 				delete remaining.start_datetime;
@@ -218,7 +210,7 @@ export default function EventSchedule( {
 	const handleSave = async () => {
 		setSuccess( null );
 
-		const clientErrors = validateEntries( entries );
+		const clientErrors = enabled ? validateEntries( entries ) : {};
 		if ( Object.keys( clientErrors ).length ) {
 			setFieldErrors( clientErrors );
 			setError(
@@ -238,10 +230,15 @@ export default function EventSchedule( {
 			const data = await apiFetch( {
 				path: `/fair-events/v1/event-dates/${ eventDateId }/schedule`,
 				method: 'PUT',
-				data: { items: toPayload( entries ) },
+				data: enabled
+					? {
+							schedule_enabled: true,
+							items: toPayload( entries ),
+						}
+					: { schedule_enabled: false },
 			} );
 			applyResponse( data );
-			setSavedVersion( ( version ) => version + 1 );
+			onEnabledChange?.( !! data.schedule_enabled );
 			setSuccess( __( 'Schedule saved.', 'fair-events-experimental' ) );
 		} catch ( err ) {
 			// The entries stay exactly as typed: nothing was saved.
@@ -298,7 +295,7 @@ export default function EventSchedule( {
 			return sprintf(
 				/* translators: %s: workshop name */
 				__(
-					'Remove %s from the schedule? Once you save, it can be booked again: only its schedule entry keeps it Not bookable.',
+					'Remove %s from the schedule? Once you save, its add-on in Prices can be booked again: this schedule entry was keeping new bookings closed.',
 					'fair-events-experimental'
 				),
 				name
@@ -321,7 +318,51 @@ export default function EventSchedule( {
 		);
 	};
 
-	const content = (
+	const dateField = ( entry, errors, config ) => (
+		<TextControl
+			className={
+				errors[ config.errorKey ]
+					? 'fair-events-schedule-field has-error'
+					: 'fair-events-schedule-field'
+			}
+			label={ config.label }
+			type={ config.type }
+			value={ entry[ config.field ] }
+			onChange={ ( value ) =>
+				updateEntry( entry.key, { [ config.field ]: value } )
+			}
+			help={ config.showHelp ? errors[ config.errorKey ] : undefined }
+			disabled={ readOnly }
+			__next40pxDefaultSize
+			__nextHasNoMarginBottom
+		/>
+	);
+
+	const toggle = (
+		<ToggleControl
+			label={ __( 'Schedule', 'fair-events-experimental' ) }
+			help={
+				enabled
+					? __(
+							'The schedule is on. Turning it off hides it from the event and keeps what you entered.',
+							'fair-events-experimental'
+						)
+					: __(
+							'Turn on to define the event program: a title and start and end for each item.',
+							'fair-events-experimental'
+						)
+			}
+			checked={ enabled }
+			onChange={ ( value ) => {
+				setEnabled( value );
+				setSuccess( null );
+			} }
+			disabled={ readOnly || saving }
+			__nextHasNoMarginBottom
+		/>
+	);
+
+	return (
 		<VStack
 			spacing={ 4 }
 			className="fair-events-schedule"
@@ -356,6 +397,10 @@ export default function EventSchedule( {
 				</Notice>
 			) }
 
+			<Card>
+				<CardBody>{ toggle }</CardBody>
+			</Card>
+
 			{ ! readOnly && (
 				<div className="fair-events-schedule-toolbar">
 					<Button
@@ -366,7 +411,18 @@ export default function EventSchedule( {
 					>
 						{ __( 'Save schedule', 'fair-events-experimental' ) }
 					</Button>
-					{ addableOptions.length > 0 ? (
+					{ enabled && (
+						<Button
+							variant="secondary"
+							onClick={ () => addEntry() }
+						>
+							{ __(
+								'Add schedule item',
+								'fair-events-experimental'
+							) }
+						</Button>
+					) }
+					{ enabled && addableOptions.length > 0 && (
 						<DropdownMenu
 							icon={ null }
 							text={ __(
@@ -383,7 +439,8 @@ export default function EventSchedule( {
 								onClick: () => addEntry( option ),
 							} ) ) }
 						/>
-					) : (
+					) }
+					{ enabled && addableOptions.length === 0 && (
 						<Button
 							variant="secondary"
 							disabled
@@ -393,12 +450,6 @@ export default function EventSchedule( {
 							{ __( 'Add workshop', 'fair-events-experimental' ) }
 						</Button>
 					) }
-					<Button variant="secondary" onClick={ () => addEntry() }>
-						{ __(
-							'Add schedule item',
-							'fair-events-experimental'
-						) }
-					</Button>
 					{ ! dirty && (
 						<span className="fair-events-schedule-status">
 							{ __(
@@ -410,7 +461,7 @@ export default function EventSchedule( {
 				</div>
 			) }
 
-			{ ! readOnly && addWorkshopReason && (
+			{ enabled && ! readOnly && addWorkshopReason && (
 				<p
 					id="fair-events-schedule-add-workshop-reason"
 					className="fair-events-schedule-hint"
@@ -419,12 +470,12 @@ export default function EventSchedule( {
 				</p>
 			) }
 
-			{ entries.length === 0 && (
+			{ enabled && entries.length === 0 && (
 				<Card>
 					<CardBody>
 						<p className="fair-events-schedule-empty">
 							{ __(
-								'Nothing is scheduled yet. Add a workshop to set its time and room, or a schedule item for a break or anything else that is not booked.',
+								'Nothing is scheduled yet. Add a schedule item with a title and a start and end time. Workshops from Prices can be added too.',
 								'fair-events-experimental'
 							) }
 						</p>
@@ -432,128 +483,94 @@ export default function EventSchedule( {
 				</Card>
 			) }
 
-			{ entries.map( ( entry ) => {
-				const errors = fieldErrors[ entry.key ] || {};
-				const isWorkshop = !! entry.ticket_option_id;
-				const parallel = overlaps[ entry.key ] || [];
+			{ enabled &&
+				entries.map( ( entry ) => {
+					const errors = fieldErrors[ entry.key ] || {};
+					const isWorkshop = !! entry.ticket_option_id;
+					const parallel = overlaps[ entry.key ] || [];
 
-				return (
-					<Card
-						key={ entry.key }
-						className="fair-events-schedule-entry"
-					>
-						<CardBody>
-							<HStack
-								alignment="top"
-								justify="space-between"
-								wrap
-							>
-								<div className="fair-events-schedule-entry-heading">
-									<h3>{ entryName( entry ) }</h3>
-									<span className="fair-events-schedule-badge">
-										{ isWorkshop
-											? __(
-													'Workshop from Prices',
-													'fair-events-experimental'
-												)
-											: __(
-													'Schedule item',
-													'fair-events-experimental'
-												) }
-									</span>
-									<span
-										className={
-											entry.bookable
-												? 'fair-events-schedule-badge is-bookable'
-												: 'fair-events-schedule-badge is-not-bookable'
-										}
-									>
-										{ entry.bookable
-											? __(
-													'Bookable',
-													'fair-events-experimental'
-												)
-											: __(
-													'Not bookable',
-													'fair-events-experimental'
-												) }
-									</span>
-									{ entry.location.trim() && (
-										<span className="fair-events-schedule-badge is-room">
-											{ entry.location.trim() }
+					return (
+						<Card
+							key={ entry.key }
+							className="fair-events-schedule-entry"
+						>
+							<CardBody>
+								<HStack
+									alignment="top"
+									justify="space-between"
+									wrap
+								>
+									<div className="fair-events-schedule-entry-heading">
+										<h3>{ entryName( entry ) }</h3>
+										<span className="fair-events-schedule-badge">
+											{ isWorkshop
+												? __(
+														'Workshop from Prices',
+														'fair-events-experimental'
+													)
+												: __(
+														'Schedule item',
+														'fair-events-experimental'
+													) }
 										</span>
+									</div>
+									{ ! readOnly && (
+										<Button
+											variant="tertiary"
+											isDestructive
+											size="small"
+											onClick={ () =>
+												setRemoveTarget( entry )
+											}
+											aria-label={ sprintf(
+												/* translators: %s: schedule entry name */
+												__(
+													'Remove %s',
+													'fair-events-experimental'
+												),
+												entryName( entry )
+											) }
+										>
+											{ __(
+												'Remove',
+												'fair-events-experimental'
+											) }
+										</Button>
 									) }
-								</div>
-								{ ! readOnly && (
-									<Button
-										variant="tertiary"
-										isDestructive
-										size="small"
-										onClick={ () =>
-											setRemoveTarget( entry )
-										}
-										aria-label={ sprintf(
-											/* translators: %s: schedule entry name */
-											__(
-												'Remove %s',
+								</HStack>
+
+								{ entry.id && warnings[ entry.id ] && (
+									<Notice
+										status="warning"
+										isDismissible={ false }
+									>
+										{ warnings[ entry.id ] }
+									</Notice>
+								) }
+
+								{ parallel.length > 0 && (
+									<p className="fair-events-schedule-hint">
+										{ sprintf(
+											/* translators: %s: comma-separated names of other schedule entries */
+											_n(
+												'Runs at the same time as %s.',
+												'Runs at the same time as: %s.',
+												parallel.length,
 												'fair-events-experimental'
 											),
-											entryName( entry )
+											parallel
+												.map( entryName )
+												.join( ', ' )
 										) }
-									>
-										{ __(
-											'Remove',
-											'fair-events-experimental'
-										) }
-									</Button>
+									</p>
 								) }
-							</HStack>
 
-							{ entry.id && warnings[ entry.id ] && (
-								<Notice
-									status="warning"
-									isDismissible={ false }
-								>
-									{ warnings[ entry.id ] }
-								</Notice>
-							) }
-
-							{ parallel.length > 0 && (
-								<p className="fair-events-schedule-hint">
-									{ sprintf(
-										/* translators: %s: comma-separated names of other schedule entries */
-										_n(
-											'Runs at the same time as %s.',
-											'Runs at the same time as: %s.',
-											parallel.length,
-											'fair-events-experimental'
-										),
-										parallel
-											.map( ( other ) =>
-												other.location.trim()
-													? sprintf(
-															/* translators: 1: schedule entry name, 2: room or location */
-															__(
-																'%1$s (%2$s)',
-																'fair-events-experimental'
-															),
-															entryName( other ),
-															other.location.trim()
-														)
-													: entryName( other )
-											)
-											.join( ', ' )
-									) }
-								</p>
-							) }
-
-							<div className="fair-events-schedule-fields">
-								{ ! isWorkshop && (
+								<div className="fair-events-schedule-fields">
 									<TextControl
 										className={
 											errors.title
-												? 'fair-events-schedule-field is-wide has-error'
-												: 'fair-events-schedule-field is-wide'
+												? 'fair-events-schedule-field is-full has-error'
+												: 'fair-events-schedule-field is-full'
 										}
 										label={ __(
 											'Title',
@@ -570,199 +587,50 @@ export default function EventSchedule( {
 										__next40pxDefaultSize
 										__nextHasNoMarginBottom
 									/>
-								) }
 
-								<SelectControl
-									className={
-										errors.bookable
-											? 'fair-events-schedule-field is-wide has-error'
-											: 'fair-events-schedule-field is-wide'
-									}
-									label={ __(
-										'Booking',
-										'fair-events-experimental'
-									) }
-									value={
-										entry.bookable
-											? 'bookable'
-											: 'not-bookable'
-									}
-									options={ [
-										{
-											label: __(
-												'Bookable',
-												'fair-events-experimental'
-											),
-											value: 'bookable',
-											disabled: ! isWorkshop,
-										},
-										{
-											label: __(
-												'Not bookable',
-												'fair-events-experimental'
-											),
-											value: 'not-bookable',
-										},
-									] }
-									onChange={ ( value ) =>
-										updateEntry( entry.key, {
-											bookable: value === 'bookable',
-										} )
-									}
-									help={
-										errors.bookable ||
-										( isWorkshop
-											? __(
-													'Not bookable keeps the workshop on the schedule and stops new bookings. Price and capacity stay in Prices.',
-													'fair-events-experimental'
-												)
-											: __(
-													'A schedule item is never a ticket choice. To take bookings, add it as an add-on in Prices and use Add workshop.',
-													'fair-events-experimental'
-												) )
-									}
-									disabled={ readOnly || ! isWorkshop }
-									__next40pxDefaultSize
-									__nextHasNoMarginBottom
-								/>
-
-								<TextControl
-									className={
-										errors.start_datetime
-											? 'fair-events-schedule-field has-error'
-											: 'fair-events-schedule-field'
-									}
-									label={ __(
-										'Start date',
-										'fair-events-experimental'
-									) }
-									type="date"
-									value={ entry.startDate }
-									onChange={ ( value ) =>
-										updateEntry( entry.key, {
-											startDate: value,
-										} )
-									}
-									help={ errors.start_datetime }
-									disabled={ readOnly }
-									__next40pxDefaultSize
-									__nextHasNoMarginBottom
-								/>
-								<TextControl
-									className={
-										errors.start_datetime
-											? 'fair-events-schedule-field has-error'
-											: 'fair-events-schedule-field'
-									}
-									label={ __(
-										'Start time',
-										'fair-events-experimental'
-									) }
-									type="time"
-									value={ entry.startTime }
-									onChange={ ( value ) =>
-										updateEntry( entry.key, {
-											startTime: value,
-										} )
-									}
-									disabled={ readOnly }
-									__next40pxDefaultSize
-									__nextHasNoMarginBottom
-								/>
-								<TextControl
-									className={
-										errors.end_datetime
-											? 'fair-events-schedule-field has-error'
-											: 'fair-events-schedule-field'
-									}
-									label={ __(
-										'End date',
-										'fair-events-experimental'
-									) }
-									type="date"
-									value={ entry.endDate }
-									onChange={ ( value ) =>
-										updateEntry( entry.key, {
-											endDate: value,
-										} )
-									}
-									help={ errors.end_datetime }
-									disabled={ readOnly }
-									__next40pxDefaultSize
-									__nextHasNoMarginBottom
-								/>
-								<TextControl
-									className={
-										errors.end_datetime
-											? 'fair-events-schedule-field has-error'
-											: 'fair-events-schedule-field'
-									}
-									label={ __(
-										'End time',
-										'fair-events-experimental'
-									) }
-									type="time"
-									value={ entry.endTime }
-									onChange={ ( value ) =>
-										updateEntry( entry.key, {
-											endTime: value,
-										} )
-									}
-									disabled={ readOnly }
-									__next40pxDefaultSize
-									__nextHasNoMarginBottom
-								/>
-
-								<TextControl
-									className={
-										errors.location
-											? 'fair-events-schedule-field is-wide has-error'
-											: 'fair-events-schedule-field is-wide'
-									}
-									label={ __(
-										'Room or location',
-										'fair-events-experimental'
-									) }
-									value={ entry.location }
-									onChange={ ( value ) =>
-										updateEntry( entry.key, {
-											location: value,
-										} )
-									}
-									help={ errors.location }
-									disabled={ readOnly }
-									__next40pxDefaultSize
-									__nextHasNoMarginBottom
-								/>
-
-								<TextareaControl
-									className="fair-events-schedule-field is-full"
-									label={ __(
-										'Description',
-										'fair-events-experimental'
-									) }
-									value={ entry.description }
-									onChange={ ( value ) =>
-										updateEntry( entry.key, {
-											description: value,
-										} )
-									}
-									rows={ 3 }
-									disabled={ readOnly }
-									__nextHasNoMarginBottom
-								/>
-							</div>
-
-							{ contributorsEnabled && (
-								<ScheduleContributors.Slot
-									entry={ entry }
-									readOnly={ readOnly }
-								/>
-							) }
-						</CardBody>
-					</Card>
-				);
-			} ) }
+									{ dateField( entry, errors, {
+										label: __(
+											'Start date',
+											'fair-events-experimental'
+										),
+										type: 'date',
+										field: 'startDate',
+										errorKey: 'start_datetime',
+										showHelp: true,
+									} ) }
+									{ dateField( entry, errors, {
+										label: __(
+											'Start time',
+											'fair-events-experimental'
+										),
+										type: 'time',
+										field: 'startTime',
+										errorKey: 'start_datetime',
+									} ) }
+									{ dateField( entry, errors, {
+										label: __(
+											'End date',
+											'fair-events-experimental'
+										),
+										type: 'date',
+										field: 'endDate',
+										errorKey: 'end_datetime',
+										showHelp: true,
+									} ) }
+									{ dateField( entry, errors, {
+										label: __(
+											'End time',
+											'fair-events-experimental'
+										),
+										type: 'time',
+										field: 'endTime',
+										errorKey: 'end_datetime',
+									} ) }
+								</div>
+							</CardBody>
+						</Card>
+					);
+				} ) }
 
 			<ConfirmDialog
 				isOpen={ removeTarget !== null }
@@ -777,16 +645,5 @@ export default function EventSchedule( {
 				{ removeMessage() }
 			</ConfirmDialog>
 		</VStack>
-	);
-
-	return contributorsEnabled ? (
-		<ScheduleContributors
-			eventDateId={ eventDateId }
-			version={ savedVersion }
-		>
-			{ content }
-		</ScheduleContributors>
-	) : (
-		content
 	);
 }

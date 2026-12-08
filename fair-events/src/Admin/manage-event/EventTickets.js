@@ -181,6 +181,20 @@ const newTicketTypeClientKey = () => `new-type-${ ++nextTicketTypeClientKey }`;
 const ticketTypeKey = ( type ) =>
 	type.id ? String( type.id ) : type.client_key;
 
+/**
+ * Ticket settings without the schedule switch. The Schedule tab owns it, so a
+ * copy loaded with the tickets must never be saved back over it.
+ *
+ * @param {Object} settings Ticket settings as loaded.
+ * @return {Object} The settings Prices edits.
+ */
+const withoutScheduleSwitch = ( settings ) =>
+	Object.fromEntries(
+		Object.entries( settings ).filter(
+			( [ key ] ) => key !== 'schedule_enabled'
+		)
+	);
+
 // DOM id of a control inside a ticket's settings panel, so "Review settings"
 // can focus the field an error refers to.
 const ticketSettingsFieldId = ( type, field ) =>
@@ -248,7 +262,6 @@ export default function EventTickets( {
 		show_ticket_type_minimum_activities: false,
 		activity_period_pricing: false,
 		show_ticket_type_end_date: false,
-		schedule_enabled: false,
 	} );
 	const [ options, setOptions ] = useState( [] );
 	const [ loading, setLoading ] = useState( true );
@@ -474,7 +487,7 @@ export default function EventTickets( {
 			type: 'fair-events-tickets',
 			exported_at: new Date().toISOString(),
 			capacity: capacity !== '' ? Number.parseInt( capacity, 10 ) : null,
-			settings,
+			settings: withoutScheduleSwitch( settings ),
 			ticket_types: ticketTypes.map( ( t ) => ( {
 				name: t.name || '',
 				capacity:
@@ -1123,7 +1136,7 @@ export default function EventTickets( {
 				sort_order: i,
 			} ) ),
 			prices: pricesArray,
-			settings,
+			settings: withoutScheduleSwitch( settings ),
 			options: options.map( ( o, i ) => serializeOptionForSave( o, i ) ),
 		};
 	};
@@ -1269,11 +1282,6 @@ export default function EventTickets( {
 	};
 
 	const siteCurrency = window.fairPaymentsConnector?.currency || 'EUR';
-
-	// The Schedule tab is provided by a companion plugin; without it there
-	// is nothing for this setting to show.
-	const scheduleAvailable =
-		!! window.fairEventsManageEventData?.enabledFeatures?.schedule;
 
 	// Display-only effective boundaries: an unset first start resolves to
 	// the earlier of the event's creation day and site-local today (while
@@ -3413,25 +3421,6 @@ export default function EventTickets( {
 										} ) )
 									}
 								/>
-								{ scheduleAvailable && (
-									<CheckboxControl
-										label={ __(
-											'Workshop schedule',
-											'fair-events'
-										) }
-										help={ __(
-											'Add a Schedule tab to plan when and where each add-on takes place, next to breaks and other program items. Turning it off hides the tab and keeps what you entered.',
-											'fair-events'
-										) }
-										checked={ !! settings.schedule_enabled }
-										onChange={ ( value ) =>
-											setSettings( ( prev ) => ( {
-												...prev,
-												schedule_enabled: value,
-											} ) )
-										}
-									/>
-								) }
 							</VStack>
 						</PanelBody>
 					</Panel>

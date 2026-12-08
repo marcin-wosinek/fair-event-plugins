@@ -88,50 +88,107 @@ class EventSchedule {
 	}
 
 	/**
-	 * Refuse a ticket configuration save that would delete a ticket option
-	 * the schedule links to. Call before the first write.
+	 * The title a schedule entry is shown and referred to by: its own, or
+	 * the ticket option's name for an older workshop row that has none.
+	 *
+	 * @param string      $stored_title Title stored on the schedule item.
+	 * @param object|null $option       Linked ticket option, if any.
+	 * @return string
+	 */
+	public static function effective_title( $stored_title, $option = null ) {
+		$stored_title = (string) $stored_title;
+		if ( '' === trim( $stored_title ) && $option && isset( $option->name ) ) {
+			return (string) $option->name;
+		}
+		return $stored_title;
+	}
+
+	/**
+	 * Detach the schedule entries linked to ticket options a configuration
+	 * save is about to delete. Each entry keeps its ID, times and links, is
+	 * stored with its effective title, and stops being a workshop. Entries
+	 * and their titles change in one transaction. Call before deleting.
 	 *
 	 * @param int   $event_date_id   Event date the options belong to.
 	 * @param int[] $kept_option_ids Option IDs the save keeps.
-	 * @return WP_Error|null 409 naming the scheduled options, null when the save is safe.
+	 * @return WP_Error|null 500 when the entries could not be detached, null otherwise.
 	 */
-	public static function guard_option_removal( $event_date_id, array $kept_option_ids ) {
+	public static function detach_removed_options( $event_date_id, array $kept_option_ids ) {
+		global $wpdb;
+
 		$kept_option_ids = array_map( 'intval', $kept_option_ids );
-		$names           = array();
+		$options         = array();
 		foreach ( TicketOption::get_all_by_event_date_id( (int) $event_date_id ) as $option ) {
 			if ( ! in_array( (int) $option->id, $kept_option_ids, true ) ) {
-				$names[ (int) $option->id ] = $option->name;
+				$options[ (int) $option->id ] = $option;
 			}
 		}
 
-		$scheduled = ScheduleItem::filter_linked_option_ids( array_keys( $names ) );
-		if ( ! $scheduled ) {
+		$items = array();
+		foreach ( array_keys( $options ) as $option_id ) {
+			foreach ( ScheduleItem::get_by_ticket_option_id( $option_id ) as $item ) {
+				$items[] = $item;
+			}
+		}
+		if ( ! $items ) {
 			return null;
 		}
 
-		$scheduled_names = array_map(
-			static function ( $option_id ) use ( $names ) {
-				return $names[ $option_id ];
-			},
-			$scheduled
-		);
+		$wpdb->query( 'START TRANSACTION' );
+		foreach ( $items as $item ) {
+			$ok = ScheduleItem::update(
+				$item->id,
+				array(
+					'ticket_option_id' => null,
+					'bookable'         => false,
+					'title'            => self::effective_title( $item->title, $options[ $item->ticket_option_id ] ),
+					'start_datetime'   => $item->start_datetime,
+					'end_datetime'     => $item->end_datetime,
+					'description'      => $item->description,
+					'location'         => $item->location,
+					'sort_order'       => $item->sort_order,
+				)
+			);
+			if ( ! $ok ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error(
+					'schedule_detach_failed',
+					__( 'The schedule could not be updated. Nothing was changed.', 'fair-events' ),
+					array( 'status' => 500 )
+				);
+			}
+		}
+		$wpdb->query( 'COMMIT' );
 
+		return null;
+	}
+
+	/**
+	 * Turn the schedule on or off for an event date. The entries stay.
+	 *
+	 * @param object $event_date Event date (EventDates).
+	 * @param bool   $enabled    Whether the schedule is on.
+	 * @return true|WP_Error
+	 */
+	public static function set_enabled( $event_date, $enabled ) {
+		if ( (int) $event_date->id !== self::config_event_date_id( $event_date ) ) {
+			return self::managed_on_series_error();
+		}
+
+		EventDateSetting::set( (int) $event_date->id, 'schedule_enabled', $enabled ? '1' : '0' );
+		return true;
+	}
+
+	/**
+	 * The error for a change aimed at a generated occurrence.
+	 *
+	 * @return WP_Error
+	 */
+	private static function managed_on_series_error() {
 		return new WP_Error(
-			'ticket_option_scheduled',
-			sprintf(
-				/* translators: %s: comma-separated add-on names */
-				_n(
-					'This add-on is on the schedule: %s. Remove it from the Schedule tab before deleting it here.',
-					'These add-ons are on the schedule: %s. Remove them from the Schedule tab before deleting them here.',
-					count( $scheduled_names ),
-					'fair-events'
-				),
-				implode( ', ', $scheduled_names )
-			),
-			array(
-				'status'            => 409,
-				'ticket_option_ids' => array_values( $scheduled ),
-			)
+			'schedule_managed_on_series',
+			__( 'The schedule is managed on the series. Open the series to change it.', 'fair-events' ),
+			array( 'status' => 409 )
 		);
 	}
 
@@ -176,9 +233,9 @@ class EventSchedule {
 				'id'               => $item->id,
 				'ticket_option_id' => $item->ticket_option_id,
 				'bookable'         => $item->bookable,
-				// A linked workshop is named by its ticket option, so a
-				// rename in Prices shows here without a second edit.
-				'title'            => $option ? $option->name : $item->title,
+				// Older workshop rows have no title of their own and show
+				// the name from Prices.
+				'title'            => self::effective_title( $item->title, $option ),
 				'start_datetime'   => $start,
 				'end_datetime'     => $end,
 				'description'      => $item->description,
@@ -222,27 +279,24 @@ class EventSchedule {
 	 * reservation includes it, checked under the same ticket-option row
 	 * locks a purchase takes (see TicketCapacity::with_capacity_lock()).
 	 *
-	 * @param object $event_date Event date (EventDates).
-	 * @param array  $raw_items  Submitted entries, in display order.
+	 * @param object    $event_date    Event date (EventDates).
+	 * @param array     $raw_items     Submitted entries, in display order.
+	 * @param bool|null $will_be_enabled True when the same request turns the schedule on.
 	 * @return array|WP_Error The saved schedule (get_payload()), or an error whose data lists `errors` keyed by entry and field.
 	 * @throws \Throwable Re-thrown after rolling back.
 	 */
-	public static function save( $event_date, array $raw_items ) {
+	public static function save( $event_date, array $raw_items, $will_be_enabled = null ) {
 		global $wpdb;
 
 		$config_id = self::config_event_date_id( $event_date );
 		if ( (int) $event_date->id !== $config_id ) {
-			return new WP_Error(
-				'schedule_managed_on_series',
-				__( 'The schedule is managed on the series. Open the series to change it.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
+			return self::managed_on_series_error();
 		}
 
-		if ( ! self::is_enabled( $config_id ) ) {
+		if ( true !== $will_be_enabled && ! self::is_enabled( $config_id ) ) {
 			return new WP_Error(
 				'schedule_disabled',
-				__( 'The schedule is not enabled for this event. Enable it in Prices first.', 'fair-events' ),
+				__( 'The schedule is not enabled for this event. Turn it on in the Schedule tab first.', 'fair-events' ),
 				array( 'status' => 409 )
 			);
 		}
@@ -288,6 +342,8 @@ class EventSchedule {
 			foreach ( ScheduleItem::get_all_by_event_date_id( $config_id ) as $item ) {
 				$existing[ $item->id ] = $item;
 			}
+
+			$clean = self::resolve_omitted( $clean, $existing, $options );
 
 			self::check_against_stored( $clean, $existing, $options, $config_id, $errors );
 
@@ -395,10 +451,11 @@ class EventSchedule {
 			'key'              => isset( $raw['key'] ) && is_scalar( $raw['key'] ) ? sanitize_text_field( (string) $raw['key'] ) : (string) $index,
 			'id'               => isset( $raw['id'] ) && is_scalar( $raw['id'] ) ? absint( $raw['id'] ) : 0,
 			'ticket_option_id' => isset( $raw['ticket_option_id'] ) && is_scalar( $raw['ticket_option_id'] ) ? absint( $raw['ticket_option_id'] ) : 0,
-			'bookable'         => isset( $raw['bookable'] ) && rest_sanitize_boolean( $raw['bookable'] ),
+			// Null when omitted: a stored entry keeps its value (resolve_omitted()).
+			'bookable'         => array_key_exists( 'bookable', $raw ) ? rest_sanitize_boolean( $raw['bookable'] ) : null,
 			'title'            => isset( $raw['title'] ) && is_scalar( $raw['title'] ) ? sanitize_text_field( (string) $raw['title'] ) : '',
-			'description'      => isset( $raw['description'] ) && is_scalar( $raw['description'] ) ? sanitize_textarea_field( (string) $raw['description'] ) : '',
-			'location'         => isset( $raw['location'] ) && is_scalar( $raw['location'] ) ? sanitize_text_field( (string) $raw['location'] ) : '',
+			'description'      => isset( $raw['description'] ) && is_scalar( $raw['description'] ) ? sanitize_textarea_field( (string) $raw['description'] ) : null,
+			'location'         => isset( $raw['location'] ) && is_scalar( $raw['location'] ) ? sanitize_text_field( (string) $raw['location'] ) : null,
 			'start_datetime'   => self::parse_datetime( $raw['start_datetime'] ?? null ),
 			'end_datetime'     => self::parse_datetime( $raw['end_datetime'] ?? null ),
 		);
@@ -424,13 +481,18 @@ class EventSchedule {
 			$add_error( 'end_datetime', 'end_before_start', __( 'The end must be after the start.', 'fair-events' ) );
 		}
 
-		if ( mb_strlen( $item['location'] ) > 255 ) {
+		if ( null !== $item['location'] && mb_strlen( $item['location'] ) > 255 ) {
 			$add_error( 'location', 'too_long', __( 'Use 255 characters or fewer.', 'fair-events' ) );
 		}
 
 		if ( $item['ticket_option_id'] ) {
-			// The name comes from the ticket option; nothing is stored here.
-			$item['title'] = '';
+			// A workshop may have a title of its own; one equal to the
+			// Prices name, or empty, keeps following that name.
+			if ( mb_strlen( $item['title'] ) > 255 ) {
+				$add_error( 'title', 'too_long', __( 'Use 255 characters or fewer.', 'fair-events' ) );
+			} elseif ( isset( $options[ $item['ticket_option_id'] ] ) && $item['title'] === $options[ $item['ticket_option_id'] ]->name ) {
+				$item['title'] = '';
+			}
 
 			if ( ! isset( $options[ $item['ticket_option_id'] ] ) ) {
 				$add_error( 'ticket_option_id', 'invalid_option', __( 'This workshop does not belong to this event. Choose one from Prices.', 'fair-events' ) );
@@ -438,7 +500,7 @@ class EventSchedule {
 				$add_error( 'ticket_option_id', 'duplicate_option', __( 'This workshop is already on the schedule.', 'fair-events' ) );
 			}
 		} else {
-			if ( $item['bookable'] ) {
+			if ( true === $item['bookable'] ) {
 				$add_error( 'bookable', 'bookable_requires_option', __( 'Only a workshop from Prices can be bookable. Add it as a workshop, or mark this item Not bookable.', 'fair-events' ) );
 			}
 			if ( '' === $item['title'] ) {
@@ -453,6 +515,40 @@ class EventSchedule {
 		}
 
 		return $item;
+	}
+
+	/**
+	 * Fill what a submission left out: a stored entry keeps its bookable
+	 * flag, location and description; a new one gets the defaults (a
+	 * workshop is bookable, a program item never is).
+	 *
+	 * @param array[] $clean    Sanitized entries.
+	 * @param array   $existing Stored ScheduleItem objects, keyed by ID.
+	 * @param array   $options  The event's ticket options, keyed by ID.
+	 * @return array[] Entries with every field set.
+	 */
+	private static function resolve_omitted( array $clean, array $existing, array $options ) {
+		foreach ( $clean as $index => $item ) {
+			$stored = $item['id'] ? ( $existing[ $item['id'] ] ?? null ) : null;
+
+			if ( null === $item['bookable'] ) {
+				if ( $stored ) {
+					$item['bookable'] = $stored->bookable;
+				} else {
+					$item['bookable'] = $item['ticket_option_id'] && isset( $options[ $item['ticket_option_id'] ] );
+				}
+			}
+			if ( null === $item['location'] ) {
+				$item['location'] = $stored ? $stored->location : '';
+			}
+			if ( null === $item['description'] ) {
+				$item['description'] = $stored ? $stored->description : '';
+			}
+
+			$clean[ $index ] = $item;
+		}
+
+		return $clean;
 	}
 
 	/**

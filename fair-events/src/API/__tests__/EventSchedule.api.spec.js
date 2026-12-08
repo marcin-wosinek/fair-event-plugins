@@ -474,7 +474,7 @@ test.describe( 'Event schedule', () => {
 		expect( notAList.status() ).toBe( 400 );
 	} );
 
-	test( 'keeps a workshop entry when its add-on is renamed or reordered, and refuses to delete it', async () => {
+	test( 'keeps a workshop entry when its add-on is renamed or reordered', async () => {
 		const { eventDateId, typeId, optionIds } = await createEvent( {
 			activities: [ 'Acro', 'Juggling', 'Spare' ],
 		} );
@@ -514,39 +514,6 @@ test.describe( 'Event schedule', () => {
 			start_datetime: '2035-12-01 10:00:00',
 		} );
 
-		// Deleting an unscheduled add-on is fine; the scheduled one is
-		// refused before anything is written.
-		const withoutAcro = ticketsPayload( {
-			activities: [
-				{ id: optionIds.Juggling, name: 'Renamed in a refused save' },
-			],
-			scheduleEnabled: true,
-			typeId,
-		} );
-		const refused = await saveTickets( eventDateId, withoutAcro );
-		expect( refused.status ).toBe( 409 );
-		expect( refused.body.code ).toBe( 'ticket_option_scheduled' );
-		expect( refused.body.data.ticket_option_ids ).toEqual( [
-			optionIds.Acro,
-		] );
-		expect( refused.body.message ).toContain( 'Partner acrobatics' );
-
-		const imported = await saveTickets(
-			eventDateId,
-			withoutAcro,
-			'tickets/import'
-		);
-		expect( imported.status ).toBe( 409 );
-		expect( imported.body.code ).toBe( 'ticket_option_scheduled' );
-
-		const config = await api.get(
-			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
-			{ headers: adminHeaders }
-		);
-		expect(
-			( await config.json() ).options.map( ( option ) => option.name )
-		).toEqual( [ 'Juggling', 'Spare', 'Partner acrobatics' ] );
-
 		// A workshop entry cannot be pointed at another add-on.
 		const relinked = await saveSchedule( eventDateId, [
 			{ ...after.body.items[ 0 ], ticket_option_id: optionIds.Spare },
@@ -555,12 +522,192 @@ test.describe( 'Event schedule', () => {
 		expect( relinked.body.data.errors[ 0 ].code ).toBe(
 			'option_link_locked'
 		);
+	} );
 
-		// Off the schedule, the add-on can be deleted again.
-		expect( ( await saveSchedule( eventDateId, [] ) ).status ).toBe( 200 );
-		expect( ( await saveTickets( eventDateId, withoutAcro ) ).status ).toBe(
-			200
+	test( 'turns the schedule on and off from the Schedule tab, keeping the entries', async () => {
+		const { eventDateId, optionIds } = await createEvent( {
+			activities: [ 'Yoga' ],
+			scheduleEnabled: false,
+		} );
+		const put = async ( data ) => {
+			const res = await api.put(
+				`/wp-json/fair-events/v1/event-dates/${ eventDateId }/schedule`,
+				{ headers: adminHeaders, data }
+			);
+			return { status: res.status(), body: await res.json() };
+		};
+
+		expect( ( await put( {} ) ).status ).toBe( 400 );
+
+		// Entries are accepted in the request that turns the schedule on.
+		const on = await put( {
+			schedule_enabled: true,
+			items: [ { ...workshop( optionIds.Yoga ), title: 'Morning yoga' } ],
+		} );
+		expect( on.status, JSON.stringify( on.body ) ).toBe( 200 );
+		expect( on.body.schedule_enabled ).toBe( true );
+		expect( on.body.items ).toHaveLength( 1 );
+
+		// Turning it off keeps them and ignores any entries sent along.
+		const off = await put( { schedule_enabled: false, items: [] } );
+		expect( off.status ).toBe( 200 );
+		expect( off.body.schedule_enabled ).toBe( false );
+		expect( off.body.items ).toHaveLength( 1 );
+		expect( ( await saveSchedule( eventDateId, [] ) ).status ).toBe( 409 );
+
+		// Turning it back on shows them again.
+		const reenabled = await put( { schedule_enabled: true } );
+		expect( reenabled.body.items ).toHaveLength( 1 );
+	} );
+
+	test( 'a program with no ticketing keeps its titles, and omitted fields are preserved', async () => {
+		const { eventDateId, optionIds } = await createEvent( {
+			activities: [ 'Acro' ],
+		} );
+		const created = await saveSchedule( eventDateId, [
+			workshop( optionIds.Acro, {
+				bookable: false,
+				description: 'Bring a partner.',
+				location: 'Main hall',
+			} ),
+			programItem( 'Lunch', { location: 'Courtyard' } ),
+		] );
+		expect( created.status, JSON.stringify( created.body ) ).toBe( 200 );
+		const [ acro, lunch ] = created.body.items;
+		// Older workshop rows have no title of their own: Prices names them.
+		expect( acro.title ).toBe( 'Acro' );
+
+		// The editor sends only title and times for both item types.
+		const edited = await saveSchedule( eventDateId, [
+			{
+				id: acro.id,
+				ticket_option_id: optionIds.Acro,
+				title: 'Acro',
+				start_datetime: '2035-12-01 10:30:00',
+				end_datetime: '2035-12-01 12:00:00',
+			},
+			{
+				id: lunch.id,
+				ticket_option_id: null,
+				title: 'Long lunch',
+				start_datetime: lunch.start_datetime,
+				end_datetime: lunch.end_datetime,
+			},
+		] );
+		expect( edited.status, JSON.stringify( edited.body ) ).toBe( 200 );
+		expect( edited.body.items ).toEqual( [
+			{
+				...acro,
+				start_datetime: '2035-12-01 10:30:00',
+				end_datetime: '2035-12-01 12:00:00',
+			},
+			{ ...lunch, title: 'Long lunch' },
+		] );
+		expect( edited.body.items[ 0 ] ).toMatchObject( {
+			bookable: false,
+			description: 'Bring a partner.',
+			location: 'Main hall',
+		} );
+
+		// A workshop's own title leaves its Prices name alone, and a time-only
+		// edit afterwards keeps it.
+		const renamed = await saveSchedule( eventDateId, [
+			{ ...acro, title: 'Partner acro' },
+			{ ...lunch, title: 'Long lunch' },
+		] );
+		expect( renamed.body.items[ 0 ].title ).toBe( 'Partner acro' );
+		const tickets = await api.get(
+			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
+			{ headers: adminHeaders }
 		);
+		expect(
+			( await tickets.json() ).options.map( ( option ) => option.name )
+		).toEqual( [ 'Acro' ] );
+
+		// A new workshop is bookable and a new program item is not.
+		const added = await saveSchedule( eventDateId, [
+			...renamed.body.items,
+			{
+				ticket_option_id: null,
+				title: 'Closing',
+				start_datetime: '2035-12-01 16:00:00',
+				end_datetime: '2035-12-01 17:00:00',
+			},
+		] );
+		expect( added.status, JSON.stringify( added.body ) ).toBe( 200 );
+		expect( added.body.items.at( -1 ) ).toMatchObject( {
+			title: 'Closing',
+			bookable: false,
+			location: '',
+			description: '',
+		} );
+	} );
+
+	test( 'removing an add-on in Prices keeps its schedule entry, detached', async () => {
+		const { eventDateId, typeId, optionIds } = await createEvent( {
+			activities: [ 'Acro', 'Juggling' ],
+		} );
+		const saved = await saveSchedule( eventDateId, [
+			workshop( optionIds.Acro, { description: 'Bring a partner.' } ),
+			workshop( optionIds.Juggling, {
+				start_datetime: '2035-12-01 15:00:00',
+				end_datetime: '2035-12-01 16:00:00',
+			} ),
+		] );
+		expect( saved.status ).toBe( 200 );
+		const [ acro, juggling ] = saved.body.items;
+
+		const withoutAcro = ticketsPayload( {
+			activities: [
+				{ id: optionIds.Juggling, name: 'Juggling', price: 0 },
+			],
+			typeId,
+		} );
+		const removed = await saveTickets( eventDateId, withoutAcro );
+		expect( removed.status, JSON.stringify( removed.body ) ).toBe( 200 );
+
+		const after = await getSchedule( eventDateId );
+		expect( after.body.items ).toHaveLength( 2 );
+		expect( after.body.items[ 0 ] ).toMatchObject( {
+			id: acro.id,
+			ticket_option_id: null,
+			title: 'Acro',
+			start_datetime: '2035-12-01 10:00:00',
+			end_datetime: '2035-12-01 11:30:00',
+			description: 'Bring a partner.',
+		} );
+		expect( after.body.items[ 1 ] ).toMatchObject( {
+			id: juggling.id,
+			ticket_option_id: optionIds.Juggling,
+		} );
+		expect( after.body.options.map( ( option ) => option.name ) ).toEqual( [
+			'Juggling',
+		] );
+
+		// The detached entry is an ordinary program item from now on.
+		const edited = await saveSchedule( eventDateId, [
+			{ ...after.body.items[ 0 ], title: 'Acro showcase' },
+			after.body.items[ 1 ],
+		] );
+		expect( edited.status, JSON.stringify( edited.body ) ).toBe( 200 );
+		expect( edited.body.items[ 0 ].title ).toBe( 'Acro showcase' );
+
+		// An import replaces every option; entries survive that too.
+		const imported = await saveTickets(
+			eventDateId,
+			withoutAcro,
+			'tickets/import'
+		);
+		expect( imported.status, JSON.stringify( imported.body ) ).toBe( 200 );
+		const afterImport = await getSchedule( eventDateId );
+		expect( afterImport.body.items.map( ( item ) => item.id ) ).toEqual( [
+			acro.id,
+			juggling.id,
+		] );
+		expect( afterImport.body.items[ 1 ] ).toMatchObject( {
+			ticket_option_id: null,
+			title: 'Juggling',
+		} );
 	} );
 
 	test( 'a not-bookable workshop cannot be bought, also by a crafted request or with the schedule hidden', async () => {

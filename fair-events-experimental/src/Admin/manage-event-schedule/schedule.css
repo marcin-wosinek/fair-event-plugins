@@ -39,20 +39,6 @@
 	white-space: nowrap;
 }
 
-.fair-events-schedule-badge.is-bookable {
-	background: #edfaef;
-}
-
-.fair-events-schedule-badge.is-not-bookable {
-	background: #fcf0c3;
-}
-
-.fair-events-schedule-badge.is-room {
-	background: #e5f1f8;
-	white-space: normal;
-	overflow-wrap: anywhere;
-}
-
 .fair-events-schedule-entry .components-notice {
 	margin: 12px 0 0;
 }
@@ -74,33 +60,22 @@
 	.fair-events-schedule-fields {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
-
-	.fair-events-schedule-field.is-full {
-		grid-column: 1 / -1;
-	}
 }
 
 @media (min-width: 1100px) {
 	.fair-events-schedule-fields {
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 	}
-
-	.fair-events-schedule-field.is-wide {
-		grid-column: span 2;
-	}
 }
 
-.fair-events-schedule-field.has-error input,
-.fair-events-schedule-field.has-error select {
+.fair-events-schedule-field.is-full {
+	grid-column: 1 / -1;
+}
+
+.fair-events-schedule-field.has-error input {
 	border-color: #d63638;
 }
 
 .fair-events-schedule-field.has-error .components-base-control__help {
 	color: #d63638;
-}
-
-.fair-events-schedule-contributors {
-	margin-top: 16px;
-	padding-top: 16px;
-	border-top: 1px solid #f0f0f0;
 }

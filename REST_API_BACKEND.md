@@ -1507,19 +1507,28 @@ replace the program of an event (#1767). fair-events owns the table
 (`FairEvents\Services\EventSchedule`); the organizer's editor is the Schedule
 tab fair-events-experimental registers on Manage Event.
 
--   **Entries.** An entry with a `ticket_option_id` is a workshop: its name,
-    price and capacity stay on the ticket option, so a rename or reorder in
-    Prices never touches the entry, and one option has at most one entry. An
-    entry without one is a schedule item of its own (a break) with its own
-    `title`; it is never bookable. `start_datetime` / `end_datetime` are naive
+-   **Entries.** Every entry has its own `title`, start and end; the ticket
+    option is an optional association (#2700). An entry with a
+    `ticket_option_id` is a workshop; one option has at most one entry. An
+    older workshop row has no stored title and shows the option's name
+    (`EventSchedule::effective_title()`); a submitted title equal to the
+    option's name, or empty, is stored empty and keeps following Prices,
+    anything else is stored and leaves the Prices name alone. An entry
+    without an option is a schedule item of its own (a break); it is never
+    bookable. `start_datetime` / `end_datetime` are naive
     site-local strings; the end must be after the start and may be on a later
     day. Overlapping entries are accepted, also in the same room.
--   **Enablement.** `schedule_enabled` is an `EventDateSetting`, saved with
-    the ticket configuration. `PUT` answers 409 `schedule_disabled` while it
-    is off; `GET` still returns what is stored. `GET …/event-dates/{id}`
+-   **Enablement.** `schedule_enabled` is an `EventDateSetting` owned by the
+    Schedule tab: `PUT` takes `schedule_enabled` (boolean) and/or `items`.
+    `false` changes only the switch and ignores `items`; `true` with `items`
+    saves both. `items` alone answers 409 `schedule_disabled` while it is
+    off. The Prices tab no longer sends the setting, but the tickets
+    endpoints still accept it; `GET` still returns what is stored. `GET …/event-dates/{id}`
     carries `schedule_enabled` (the list routes do not).
 -   **Save.** `PUT` takes `items`, the whole schedule in display order (up to
-    `EventSchedule::MAX_ITEMS`); entries left out are removed. Everything is
+    `EventSchedule::MAX_ITEMS`); entries left out are removed. `bookable`,
+    `location` and `description` may be omitted: a stored entry keeps its
+    values, a new workshop is bookable, a new item is not and has none. Everything is
     validated before anything is written, in one transaction: 400
     `schedule_invalid` or 409 `schedule_booking_locked`, with
     `data.errors` — one `{ index, key, id, field, code, message }` per
@@ -1540,10 +1549,13 @@ tab fair-events-experimental registers on Manage Event.
     rows first — the rows `TicketCapacity::with_capacity_lock()` takes — so
     the check and a concurrent purchase run one after the other. No purchase,
     payment or reservation record is changed.
--   **Ticket configuration.** `PUT …/tickets` answers 409
-    `ticket_option_scheduled` before writing anything when it would delete an
-    option the schedule links to, and `POST …/tickets/import`, which replaces
-    every option, whenever the event has a workshop entry.
+-   **Ticket configuration.** `PUT …/tickets` and `POST …/tickets/import`
+    (which replaces every option) no longer refuse to delete an option the
+    schedule links to. `EventSchedule::detach_removed_options()` first
+    clears the entry's `ticket_option_id` and stores its effective title, in
+    one transaction; the entry keeps its ID, times and description links,
+    and is no longer a workshop. Removing an entry leaves its option and
+    bookings alone.
 -   **Series.** A series keeps one schedule on its master. `GET` for a
     generated occurrence returns it with every date shifted to the
     occurrence on the wall clock, `read_only: true`; `PUT` there answers 409

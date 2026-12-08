@@ -56,15 +56,20 @@ class EventScheduleController extends WP_REST_Controller {
 					'callback'            => array( $this, 'update_items' ),
 					'permission_callback' => array( $this, 'items_permissions_check' ),
 					'args'                => array(
-						'id'    => array(
+						'id'               => array(
 							'description' => __( 'Event date ID.', 'fair-events' ),
 							'type'        => 'integer',
 							'required'    => true,
 						),
-						'items' => array(
-							'description'       => __( 'Every schedule entry, in display order. Entries left out are removed.', 'fair-events' ),
+						'schedule_enabled' => array(
+							'description' => __( 'Whether the schedule is on for this event. Turning it off keeps the entries and ignores `items`.', 'fair-events' ),
+							'type'        => 'boolean',
+							'required'    => false,
+						),
+						'items'            => array(
+							'description'       => __( 'Every schedule entry, in display order. Entries left out are removed. Omit to change only `schedule_enabled`.', 'fair-events' ),
 							'type'              => 'array',
-							'required'          => true,
+							'required'          => false,
 							'items'             => array( 'type' => 'object' ),
 							// Schema-only bounds are not enforced on
 							// hand-written args, so check the size here.
@@ -142,10 +147,34 @@ class EventScheduleController extends WP_REST_Controller {
 			);
 		}
 
-		$result = EventSchedule::save( $event_date, (array) $request->get_param( 'items' ) );
-		if ( is_wp_error( $result ) ) {
-			return $result;
+		$params  = $request->get_params();
+		$enabled = array_key_exists( 'schedule_enabled', $params ) ? rest_sanitize_boolean( $params['schedule_enabled'] ) : null;
+		$items   = array_key_exists( 'items', $params ) ? (array) $params['items'] : null;
+
+		if ( null === $enabled && null === $items ) {
+			return new WP_Error(
+				'rest_missing_callback_param',
+				__( 'Send the schedule entries, the schedule_enabled flag, or both.', 'fair-events' ),
+				array( 'status' => 400 )
+			);
 		}
+
+		// Turning the schedule off changes only the switch; the entries stay.
+		if ( null !== $items && false !== $enabled ) {
+			$saved = EventSchedule::save( $event_date, $items, $enabled );
+			if ( is_wp_error( $saved ) ) {
+				return $saved;
+			}
+		}
+
+		if ( null !== $enabled ) {
+			$switched = EventSchedule::set_enabled( $event_date, $enabled );
+			if ( is_wp_error( $switched ) ) {
+				return $switched;
+			}
+		}
+
+		$result = EventSchedule::get_payload( $event_date );
 
 		return new WP_REST_Response( $result, 200 );
 	}

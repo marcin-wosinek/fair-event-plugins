@@ -68,8 +68,7 @@ export const MANAGE_EVENT_TABS = [
 		plugin: 'fair-events-experimental',
 		prerequisites: [
 			'Fair Events Experimental active.',
-			'Fair Events Ticketing feature on.',
-			'Workshop schedule enabled for the event (Prices → More options).',
+			'Schedule switched on for the event (Schedule tab).',
 		],
 		ready: ( panel, demo ) => [
 			panel.getByText( demo.workshop, { exact: true } ).first(),

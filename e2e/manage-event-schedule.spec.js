@@ -1,10 +1,10 @@
 /**
- * E2E: an organizer enables the workshop schedule in Prices, plans two
- * parallel workshops and a break in the Schedule tab, and finds them again
- * after a reload (#1767). A workshop marked Not bookable leaves the public
- * signup form, a rejected save keeps what was typed, and unsaved edits are
- * marked on the tab, survive a tab switch and warn before the page is left.
- * The editor stays usable at mobile width.
+ * E2E: an organizer defines the event program in the Schedule tab (#1767,
+ * #2700). Standalone items and workshops linked to Prices have the same three
+ * editable things: a title, a start and an end. The program can be defined
+ * before any ticket option exists. A rejected save keeps what was typed, and
+ * unsaved edits are marked on the tab, survive a tab switch and warn before
+ * the page is left. The editor stays usable at mobile width.
  */
 
 import { test, expect } from '@playwright/test';
@@ -37,6 +37,10 @@ test.describe( 'Manage Event — workshop schedule', () => {
 			.filter( { has: page.getByRole( 'heading', { name } ) } );
 	const entryNames = ( page ) =>
 		page.locator( '.fair-events-schedule-entry h3' ).allInnerTexts();
+	const switchLabel = 'Schedule';
+	const turnOn = async ( page ) => {
+		await page.getByRole( 'checkbox', { name: switchLabel } ).check();
+	};
 	const addWorkshop = async ( page, name ) => {
 		await page
 			.getByRole( 'button', { name: 'Add a workshop from Prices' } )
@@ -114,35 +118,83 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		] )
 	);
 
-	test( 'the Schedule tab appears once it is enabled in Prices', async () => {
+	test( 'defines a program before any ticket option exists', async () => {
+		const page = adminPage;
+		const { eventDate } = await createLinkedEvent( page, fixtures, {
+			title: `Program only ${ stamp }`,
+			date: {
+				start_date: '2039-06-14',
+				start_time: '09:00:00',
+				end_date: '2039-06-14',
+				end_time: '18:00:00',
+			},
+		} );
+		const url = ( name ) =>
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDate.id }&tab=${ name }`;
+
+		// The tab is there without ticketing, prices or options.
+		await page.goto( url( 'schedule' ) );
+		await expect( tab( page, 'Schedule' ) ).toBeVisible();
+		await expect(
+			page.getByRole( 'checkbox', { name: switchLabel } )
+		).not.toBeChecked();
+		await turnOn( page );
+		await expect(
+			page.getByRole( 'button', { name: 'Add workshop' } )
+		).toHaveAttribute( 'aria-disabled', 'true' );
+
+		await page.getByRole( 'button', { name: 'Add schedule item' } ).click();
+		await entry( page, '(untitled item)' )
+			.getByRole( 'textbox', { name: 'Title' } )
+			.fill( 'Opening' );
+		await entry( page, 'Opening' ).getByLabel( 'End time' ).fill( '09:45' );
+		await saveSchedule( page );
+
+		await page.reload();
+		const opening = entry( page, 'Opening' );
+		await expect( opening.getByLabel( 'Start time' ) ).toHaveValue(
+			'09:00'
+		);
+		await expect( opening.getByLabel( 'End time' ) ).toHaveValue( '09:45' );
+
+		await opening
+			.getByRole( 'textbox', { name: 'Title' } )
+			.fill( 'Welcome' );
+		await expect( entry( page, 'Welcome' ) ).toBeVisible();
+		await saveSchedule( page );
+		await page.reload();
+		await expect( entry( page, 'Welcome' ) ).toBeVisible();
+
+		await page.getByRole( 'button', { name: 'Remove Welcome' } ).click();
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Remove from schedule' } )
+			.click();
+		await saveSchedule( page );
+		await page.reload();
+		await expect(
+			page.getByText( 'Nothing is scheduled yet.' )
+		).toBeVisible();
+	} );
+
+	test( 'the schedule switch lives in the Schedule tab, not in Prices', async () => {
 		const page = adminPage;
 		await page.goto( manageUrl( 'prices' ) );
-		await expect( tab( page, 'Prices' ) ).toBeVisible();
-		await expect( tab( page, 'Schedule' ) ).toHaveCount( 0 );
-
 		await page
 			.getByRole( 'button', { name: 'More options', exact: true } )
 			.click();
-		await page.getByLabel( 'Workshop schedule' ).check();
-		// Not until it is saved.
-		await expect( tab( page, 'Schedule' ) ).toHaveCount( 0 );
-
-		await page.getByRole( 'button', { name: 'Save changes' } ).click();
-		await expect(
-			page
-				.locator( '.components-notice' )
-				.getByText( 'Tickets saved successfully.' )
-		).toBeVisible();
-		await expect( tab( page, 'Schedule' ) ).toBeVisible();
+		await expect( page.getByLabel( 'Workshop schedule' ) ).toHaveCount( 0 );
 
 		await tab( page, 'Schedule' ).click();
 		await expect( page ).toHaveURL( /tab=schedule/ );
 		await expect(
+			page.getByRole( 'checkbox', { name: switchLabel } )
+		).not.toBeChecked();
+		await turnOn( page );
+		await expect(
 			page.getByText( 'Nothing is scheduled yet.' )
 		).toBeVisible();
-		await expect(
-			page.getByRole( 'button', { name: 'Save schedule' } )
-		).toBeDisabled();
+		await saveSchedule( page );
 		await expect( page.getByText( 'No unsaved changes.' ) ).toBeVisible();
 	} );
 
@@ -162,12 +214,6 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		).toHaveValue( '09:00' );
 		await entry( page, 'Acro' ).getByLabel( 'Start time' ).fill( '10:00' );
 		await entry( page, 'Acro' ).getByLabel( 'End time' ).fill( '11:30' );
-		await entry( page, 'Acro' )
-			.getByLabel( 'Room or location' )
-			.fill( 'Main hall' );
-		await entry( page, 'Acro' )
-			.getByLabel( 'Description' )
-			.fill( 'Bring a partner.' );
 
 		await addWorkshop( page, 'Handstands' );
 		await entry( page, 'Handstands' )
@@ -176,12 +222,6 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		await entry( page, 'Handstands' )
 			.getByLabel( 'End time' )
 			.fill( '12:00' );
-		await entry( page, 'Handstands' )
-			.getByLabel( 'Room or location' )
-			.fill( 'Studio 2' );
-		await entry( page, 'Handstands' )
-			.getByLabel( 'Booking' )
-			.selectOption( 'Not bookable' );
 
 		await page.getByRole( 'button', { name: 'Add schedule item' } ).click();
 		const untitled = entry( page, '(untitled item)' );
@@ -191,19 +231,27 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		const lunch = entry( page, 'Lunch break' );
 		await lunch.getByLabel( 'Start time' ).fill( '13:00' );
 		await lunch.getByLabel( 'End time' ).fill( '14:00' );
-		// A schedule item is never bookable, and says why.
-		await expect( lunch.getByLabel( 'Booking' ) ).toBeDisabled();
-		await expect( lunch.getByLabel( 'Booking' ) ).toHaveValue(
-			'not-bookable'
-		);
-		await expect(
-			lunch.getByText( 'A schedule item is never a ticket choice.' )
-		).toBeVisible();
+
+		// Both item types offer the same fields, and nothing else.
+		for ( const card of [ entry( page, 'Acro' ), lunch ] ) {
+			for ( const label of [
+				'Room or location',
+				'Description',
+				'Booking',
+			] ) {
+				await expect( card.getByLabel( label ) ).toHaveCount( 0 );
+			}
+			await expect( card.getByText( 'Collaborators' ) ).toHaveCount( 0 );
+			await expect( card.getByText( 'Not bookable' ) ).toHaveCount( 0 );
+			await expect(
+				card.getByRole( 'textbox', { name: 'Title' } )
+			).toBeVisible();
+		}
 
 		// Overlap is information, not an error.
 		await expect(
 			entry( page, 'Acro' ).getByText(
-				'Runs at the same time as Handstands (Studio 2).'
+				'Runs at the same time as Handstands.'
 			)
 		).toBeVisible();
 		await expect( tab( page, 'Schedule •' ) ).toBeVisible();
@@ -225,34 +273,57 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		);
 		await expect( acro.getByLabel( 'Start time' ) ).toHaveValue( '10:00' );
 		await expect( acro.getByLabel( 'End time' ) ).toHaveValue( '11:30' );
-		await expect( acro.getByLabel( 'Room or location' ) ).toHaveValue(
-			'Main hall'
-		);
-		await expect( acro.getByLabel( 'Description' ) ).toHaveValue(
-			'Bring a partner.'
-		);
-		await expect( acro.getByLabel( 'Booking' ) ).toHaveValue( 'bookable' );
-		await expect(
-			entry( page, 'Handstands' ).getByLabel( 'Booking' )
-		).toHaveValue( 'not-bookable' );
 		await expect(
 			entry( page, 'Lunch break' ).getByLabel( 'Start time' )
 		).toHaveValue( '13:00' );
 
-		// The not-bookable workshop and the break are not ticket choices.
+		// Workshops stay ticket choices; the break is not one.
 		expect( await signupFormAddons( browser ) ).toEqual( [
 			'Acro',
+			'Handstands',
 			'Juggling',
 		] );
+	} );
+
+	test( 'editing a workshop keeps its add-on and its booking eligibility', async ( {
+		browser,
+	} ) => {
+		const page = adminPage;
+		await page.goto( manageUrl( 'schedule' ) );
+		// The heading follows the title, so keep hold of the first entry.
+		const acro = page.locator( '.fair-events-schedule-entry' ).first();
+		await expect( entry( page, 'Acro' ) ).toBeVisible();
+		await acro
+			.getByRole( 'textbox', { name: 'Title' } )
+			.fill( 'Partner acrobatics' );
+		await acro.getByLabel( 'Start time' ).fill( '10:15' );
+		await saveSchedule( page );
+
+		await page.reload();
+		await expect( entry( page, 'Partner acrobatics' ) ).toBeVisible();
+		await expect(
+			entry( page, 'Partner acrobatics' ).getByLabel( 'Start time' )
+		).toHaveValue( '10:15' );
+		// The add-on in Prices keeps its name and stays bookable.
+		expect( await signupFormAddons( browser ) ).toEqual( [
+			'Acro',
+			'Handstands',
+			'Juggling',
+		] );
+		await page.goto( manageUrl( 'schedule' ) );
+		await entry( page, 'Partner acrobatics' )
+			.getByRole( 'textbox', { name: 'Title' } )
+			.fill( 'Acro' );
+		await saveSchedule( page );
 	} );
 
 	test( 'a rejected save marks the field and keeps what was typed', async () => {
 		const page = adminPage;
 		await page.goto( manageUrl( 'schedule' ) );
-		const acro = entry( page, 'Acro' );
-		await expect( acro ).toBeVisible();
+		const acro = page.locator( '.fair-events-schedule-entry' ).first();
+		await expect( entry( page, 'Acro' ) ).toBeVisible();
 
-		await acro.getByLabel( 'Room or location' ).fill( 'Garden' );
+		await acro.getByRole( 'textbox', { name: 'Title' } ).fill( 'Garden' );
 		await acro.getByLabel( 'End time' ).fill( '09:15' );
 		await page.getByRole( 'button', { name: 'Save schedule' } ).click();
 
@@ -264,9 +335,9 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		await expect(
 			acro.getByText( 'The end must be after the start.' )
 		).toBeVisible();
-		await expect( acro.getByLabel( 'Room or location' ) ).toHaveValue(
-			'Garden'
-		);
+		await expect(
+			acro.getByRole( 'textbox', { name: 'Title' } )
+		).toHaveValue( 'Garden' );
 		await expect( acro.getByLabel( 'End time' ) ).toHaveValue( '09:15' );
 		await expect( tab( page, 'Schedule •' ) ).toBeVisible();
 
@@ -296,9 +367,9 @@ test.describe( 'Manage Event — workshop schedule', () => {
 				.locator( '.components-notice' )
 				.getByText( 'The schedule could not be saved.' )
 		).toBeVisible();
-		await expect( acro.getByLabel( 'Room or location' ) ).toHaveValue(
-			'Garden'
-		);
+		await expect(
+			acro.getByRole( 'textbox', { name: 'Title' } )
+		).toHaveValue( 'Garden' );
 		await page.unroute( '**/schedule*' );
 
 		// Unsaved edits survive a visit to another tab.
@@ -308,10 +379,7 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		).toBeVisible();
 		await tab( page, 'Schedule •' ).click();
 		await expect(
-			entry( page, 'Acro' ).getByLabel( 'Room or location' )
-		).toHaveValue( 'Garden' );
-		await expect(
-			entry( page, 'Acro' ).getByLabel( 'End time' )
+			entry( page, 'Garden' ).getByLabel( 'End time' )
 		).toHaveValue( '11:45' );
 
 		// Leaving the page with unsaved edits asks first.
@@ -328,9 +396,7 @@ test.describe( 'Manage Event — workshop schedule', () => {
 
 		await saveSchedule( page );
 		await page.reload();
-		await expect(
-			entry( page, 'Acro' ).getByLabel( 'Room or location' )
-		).toHaveValue( 'Garden' );
+		await expect( entry( page, 'Garden' ) ).toBeVisible();
 	} );
 
 	test( 'removing an entry asks first and the editor works at mobile width', async () => {
@@ -351,7 +417,9 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		await page.getByRole( 'button', { name: 'Remove Handstands' } ).click();
 		const dialog = page.getByRole( 'dialog' );
 		await expect(
-			dialog.getByText( 'Once you save, it can be booked again' )
+			dialog.getByText(
+				'Its add-on in Prices and its bookings stay as they are.'
+			)
 		).toBeVisible();
 		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
 		await expect( handstands ).toBeVisible();
@@ -368,7 +436,10 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		await saveSchedule( page );
 		await page.reload();
 		await expect( entry( page, 'Handstands' ) ).toBeVisible();
-		expect( await entryNames( page ) ).toEqual( [ 'Acro', 'Handstands' ] );
+		expect( await entryNames( page ) ).toEqual( [
+			'Garden',
+			'Handstands',
+		] );
 		await page.setViewportSize( { width: 1200, height: 900 } );
 	} );
 } );
