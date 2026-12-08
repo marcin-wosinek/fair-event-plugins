@@ -7,7 +7,12 @@ description: Implement a Fair Event Plugins GitHub issue or a specific issue com
 
 Resolve the supplied issue number, issue URL, or issue-comment URL. For a comment URL, that exact comment is the spec and the rest of the issue is context. For a whole issue, prefer the latest comment whose first line is `## Implementation plan`; its `## Decisions` and `## Read first` sections are authoritative, while the issue body remains context. If no plan exists, use the issue body.
 
-Before starting any new work, check the remaining session capacity (e.g. via `/usage`). If less than 10% is left, do not start: no branch, no project status change, no implementation. Report the remaining capacity and stop so the user can resume in a fresh session. This guards work not yet begun; work already underway may be finished.
+Before starting any new work, check the remaining plan capacity. Read it from the latest `Remaining plan capacity:` line in context (a user-level `UserPromptSubmit` hook adds it to each prompt); if that line is absent, ask the user for their `/usage` numbers instead of guessing.
+
+- **5-hour session window:** if less than 10% is left, report it and ask the user to confirm before starting. Start only on an explicit yes.
+- **7-day window:** if less than 5% is left, report it and ask the user to confirm before starting. Start only on an explicit yes.
+
+This guards work not yet begun; work already underway may be finished.
 
 If the spec and current code diverge materially, or a scope/design decision remains unresolved, stop and ask. Record an agreed new decision as a timestamped `## Decision` issue comment rather than editing the plan.
 
