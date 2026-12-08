@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
 	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -31,14 +32,26 @@ const repositoryRoot = path.resolve(
 	'..'
 );
 
-const UNFORMATTED = {
+const JS_UNFORMATTED = {
 	'e2e/spec.js': 'const a = {b:1};\nfoo(a)\n',
 	'scripts/tool.mjs': 'export const x = [1,2,3].map(n=>n*2)\n',
 	'fair-events/src/view.css': '.a{color:red}\n',
 	'fair-events/src/data.json': '{"a":1,\n"b":[1,2]}\n',
 	'.github/workflows/ci.yml': 'on:   push\njobs: {}\n',
+};
+
+const PHP_UNFORMATTED = {
 	'fair-events-shared/php/src/Thing.php':
 		"<?php\nnamespace FairEventsShared;\nclass Thing{\npublic function run(){return array('a'=>1);}\n}\n",
+};
+
+// The tooling job installs npm packages only; PHPCBF-backed checks need vendor/.
+const HAS_PHPCS = existsSync(
+	path.join( repositoryRoot, 'vendor', 'bin', 'phpcs' )
+);
+const UNFORMATTED = {
+	...JS_UNFORMATTED,
+	...( HAS_PHPCS ? PHP_UNFORMATTED : {} ),
 };
 
 const EXCLUDED = {
@@ -74,7 +87,8 @@ function createRepository() {
 	);
 	writeFileSync( path.join( root, '.gitignore' ), 'node_modules\nvendor\n' );
 	for ( const [ file, content ] of Object.entries( {
-		...UNFORMATTED,
+		...JS_UNFORMATTED,
+		...PHP_UNFORMATTED,
 		...EXCLUDED,
 	} ) ) {
 		mkdirSync( path.dirname( path.join( root, file ) ), {
@@ -85,6 +99,12 @@ function createRepository() {
 	git( root, 'init', '-q' );
 	git( root, 'add', '-A' );
 	return root;
+}
+
+// Without vendor/bin/phpcs (the tooling job) only the JS and CSS groups run.
+function selectFormattable( root, options = {} ) {
+	const selected = selectFiles( { root, ...options } );
+	return HAS_PHPCS ? selected : { ...selected, php: [] };
 }
 
 function read( root, file ) {
@@ -194,7 +214,7 @@ test( 'check mode is read-only, reports drift and fails', () => {
 		const before = snapshot( root, files );
 		const result = formatFiles( {
 			root,
-			selected: selectFiles( { root } ),
+			selected: selectFormattable( root ),
 			mode: 'check',
 		} );
 		assert.equal( result.status, 1 );
@@ -222,7 +242,7 @@ test( 'write mode formats eligible files, skips excluded ones and is idempotent'
 	try {
 		const result = formatFiles( {
 			root,
-			selected: selectFiles( { root } ),
+			selected: selectFormattable( root ),
 			mode: 'write',
 		} );
 		assert.equal( result.status, 0, result.failures.join( '\n' ) );
@@ -244,7 +264,7 @@ test( 'write mode formats eligible files, skips excluded ones and is idempotent'
 		const formatted = snapshot( root, Object.keys( UNFORMATTED ) );
 		const second = formatFiles( {
 			root,
-			selected: selectFiles( { root } ),
+			selected: selectFormattable( root ),
 			mode: 'write',
 		} );
 		assert.equal( second.status, 0 );
@@ -255,7 +275,7 @@ test( 'write mode formats eligible files, skips excluded ones and is idempotent'
 
 		const check = formatFiles( {
 			root,
-			selected: selectFiles( { root } ),
+			selected: selectFormattable( root ),
 			mode: 'check',
 		} );
 		assert.equal( check.status, 0, check.drift.join( '\n' ) );
@@ -271,7 +291,7 @@ test( 'the edit hook, a workspace run and a bulk run produce identical bytes', (
 	try {
 		formatFiles( {
 			root,
-			selected: selectFiles( { root } ),
+			selected: selectFormattable( root ),
 			mode: 'write',
 		} );
 
@@ -299,8 +319,7 @@ test( 'the edit hook, a workspace run and a bulk run produce identical bytes', (
 		];
 		formatFiles( {
 			root: workspaceRoot,
-			selected: selectFiles( {
-				root: workspaceRoot,
+			selected: selectFormattable( workspaceRoot, {
 				cwd: path.join( workspaceRoot, 'fair-events' ),
 			} ),
 			mode: 'write',
@@ -351,6 +370,28 @@ test( 'a tooling error fails both modes without hiding the file', () => {
 			} );
 			assert.equal( result.status, 1, mode );
 			assert.ok( result.failures.length > 0, mode );
+		}
+	} finally {
+		rmSync( root, { recursive: true, force: true } );
+	}
+} );
+
+test( 'a missing PHPCS install is reported as a tooling error', () => {
+	const root = realpathSync(
+		mkdtempSync( path.join( tmpdir(), 'format-' ) )
+	);
+	try {
+		for ( const mode of [ 'check', 'write' ] ) {
+			const result = formatFiles( {
+				root,
+				selected: { js: [], css: [], php: [ 'a.php' ] },
+				mode,
+			} );
+			assert.equal( result.status, 1, mode );
+			assert.match(
+				result.failures[ 0 ],
+				/vendor\/bin\/phpcs is missing/
+			);
 		}
 	} finally {
 		rmSync( root, { recursive: true, force: true } );
