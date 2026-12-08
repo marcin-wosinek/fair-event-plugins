@@ -198,6 +198,61 @@ test.describe( 'Refund one session from a ticket in Manage Event', () => {
 		).toBeVisible();
 	} );
 
+	test( 'shows the selected workshop dates', async ( {
+		page,
+		playwright,
+		baseURL,
+		request,
+		seedEvent,
+	} ) => {
+		const event = seedEvent( 'multiple-instances' );
+		expect( event.occurrenceIds ).toHaveLength( 3 );
+		const [ first, skipped, third ] = event.occurrenceIds;
+
+		const visitor = await playwright.request.newContext( { baseURL } );
+		const response = await visitor.post(
+			'/wp-json/fair-events/v1/get-tickets',
+			{
+				data: {
+					event_date_id: event.eventDateId,
+					ticket_type_id: event.ticketTypeId,
+					event_date_ids: [ first, third ],
+					name: 'Wanda Workshop',
+					email: `workshop-dates-${ Date.now() }@example.test`,
+					_honeypot: '',
+				},
+			}
+		);
+		const body = await response.json();
+		await visitor.dispose();
+		expect( response.ok(), JSON.stringify( body ) ).toBeTruthy();
+		const synced = await request.post(
+			`/wp-json/fair-payments-connector/v1/transactions/${ body.transaction_id }/sync-mollie`,
+			{ headers: adminHeaders }
+		);
+		expect( synced.ok() ).toBeTruthy();
+
+		await openTicket( page, { eventDateId: first } );
+
+		const occurrences = page.locator( 'li[data-event-date-id]' );
+		await expect( occurrences ).toHaveCount( 2 );
+		await expect(
+			page.locator( `li[data-event-date-id="${ first }"]` )
+		).toBeVisible();
+		await expect(
+			page.locator( `li[data-event-date-id="${ third }"]` )
+		).toBeVisible();
+		await expect(
+			page.locator( `li[data-event-date-id="${ skipped }"]` )
+		).toHaveCount( 0 );
+		await expect( occurrences.first() ).not.toContainText(
+			'Date and time not set'
+		);
+		await expect(
+			page.getByText( 'No sessions are booked on this ticket.' )
+		).toHaveCount( 0 );
+	} );
+
 	test( 'the ticket page fits a narrow screen', async ( {
 		page,
 		playwright,
