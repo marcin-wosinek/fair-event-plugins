@@ -2946,6 +2946,7 @@ class GetTicketsController extends WP_REST_Controller {
 				'holder'              => $holder,
 				'holder_is_purchaser' => $holder === $purchaser,
 				'sessions'            => \FairEvents\Services\TicketSessions::for_ticket( $ticket ),
+				'occurrences'         => \FairEvents\Services\TicketSessions::occurrences_for_ticket( $ticket ),
 				'refund'              => is_wp_error( $refund ) ? null : $refund,
 			)
 		);

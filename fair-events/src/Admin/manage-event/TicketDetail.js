@@ -27,6 +27,7 @@ import {
  * Internal dependencies
  */
 import {
+	formatDateOnly,
 	formatSiteLocalDatetime,
 	formatSiteLocalTime,
 } from 'fair-events-shared';
@@ -83,6 +84,35 @@ export function sessionWhenLabel( session ) {
 		sameDay
 			? formatSiteLocalTime( session.end )
 			: formatSiteLocalDatetime( session.end )
+	);
+}
+
+/**
+ * The date and time of a workshop occurrence booked with the purchase.
+ *
+ * @param {Object} occurrence Occurrence from the API.
+ * @return {string} Label, or '' when the occurrence has no known date
+ */
+export function occurrenceWhenLabel( occurrence ) {
+	if ( ! occurrence.date ) {
+		return '';
+	}
+	if ( ! occurrence.start_time ) {
+		return formatDateOnly( occurrence.date );
+	}
+	const start = formatSiteLocalDatetime(
+		`${ occurrence.date } ${ occurrence.start_time }`
+	);
+	const sameDay =
+		! occurrence.end_date || occurrence.end_date === occurrence.date;
+	if ( ! occurrence.end_time || ! sameDay ) {
+		return start;
+	}
+	return sprintf(
+		/* translators: 1: start date and time, 2: end time */
+		__( '%1$s – %2$s', 'fair-events' ),
+		start,
+		formatSiteLocalTime( `${ occurrence.date } ${ occurrence.end_time }` )
 	);
 }
 
@@ -231,6 +261,7 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 	const holderName = personName( ticket.holder );
 	const purchaser = ticket.purchaser;
 	const wholeRefund = ticket.refund;
+	const occurrences = ticket.occurrences || [];
 	const wholeLabel = sprintf(
 		/* translators: %s: ticket reference, e.g. AE2671B5 */
 		__( 'Ticket %s', 'fair-events' ),
@@ -335,13 +366,49 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 					<strong>{ __( 'Sessions', 'fair-events' ) }</strong>
 				</CardHeader>
 				<CardBody>
+					{ occurrences.length > 0 && (
+						<ul
+							className="fair-events-ticket-detail__occurrences"
+							style={ {
+								listStyle: 'none',
+								margin: 0,
+								padding: 0,
+								width: '100%',
+							} }
+						>
+							{ occurrences.map( ( occurrence ) => (
+								<li
+									key={ occurrence.event_date_id }
+									data-event-date-id={
+										occurrence.event_date_id
+									}
+									style={ {
+										padding: '12px 0',
+										borderTop: '1px solid #ddd',
+										...wrap,
+									} }
+								>
+									<strong>{ occurrence.name }</strong>
+									<div style={ { color: '#757575' } }>
+										{ occurrenceWhenLabel( occurrence ) ||
+											__(
+												'Date and time not set',
+												'fair-events'
+											) }
+									</div>
+								</li>
+							) ) }
+						</ul>
+					) }
 					{ ticket.sessions.length === 0 ? (
-						<p style={ { margin: 0 } }>
-							{ __(
-								'No sessions are booked on this ticket.',
-								'fair-events'
-							) }
-						</p>
+						occurrences.length === 0 && (
+							<p style={ { margin: 0 } }>
+								{ __(
+									'No sessions are booked on this ticket.',
+									'fair-events'
+								) }
+							</p>
+						)
 					) : (
 						<ul
 							className="fair-events-ticket-detail__sessions"

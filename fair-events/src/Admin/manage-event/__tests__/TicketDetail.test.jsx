@@ -8,7 +8,10 @@
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
-import TicketDetail, { sessionWhenLabel } from '../TicketDetail.js';
+import TicketDetail, {
+	occurrenceWhenLabel,
+	sessionWhenLabel,
+} from '../TicketDetail.js';
 import SessionRefundModal from '../SessionRefundModal.js';
 import TicketRefundModal from '../TicketRefundModal.js';
 import { refundForLabel } from '../PurchasePayments.js';
@@ -121,6 +124,32 @@ describe( 'sessionWhenLabel', () => {
 	} );
 } );
 
+describe( 'occurrenceWhenLabel', () => {
+	it( 'gives no label for an occurrence without a date', () => {
+		expect( occurrenceWhenLabel( { date: null } ) ).toBe( '' );
+	} );
+
+	it( 'gives the date alone when the occurrence has no time', () => {
+		const label = occurrenceWhenLabel( {
+			date: '2026-12-12',
+			start_time: null,
+			end_time: null,
+		} );
+		expect( label ).toMatch( /2026/ );
+		expect( label ).not.toMatch( /:/ );
+	} );
+
+	it( 'gives the time range of a same-day occurrence', () => {
+		const label = occurrenceWhenLabel( {
+			date: '2026-12-12',
+			start_time: '10:00:00',
+			end_date: '2026-12-12',
+			end_time: '12:00:00',
+		} );
+		expect( label ).toMatch( /–/ );
+	} );
+} );
+
 describe( 'TicketDetail', () => {
 	function renderDetail() {
 		const onBack = jest.fn();
@@ -157,6 +186,54 @@ describe( 'TicketDetail', () => {
 		expect(
 			screen.getByText( 'Date and time not set' )
 		).toBeInTheDocument();
+	} );
+
+	it( 'lists the workshop dates selected in the purchase in Sessions', async () => {
+		apiFetch.mockResolvedValueOnce(
+			detail( {
+				sessions: [],
+				occurrences: [
+					{
+						event_date_id: 40,
+						name: 'Pottery series',
+						status: 'confirmed',
+						date: '2026-12-12',
+						start_time: '10:00:00',
+						end_date: '2026-12-12',
+						end_time: '12:00:00',
+						all_day: false,
+					},
+					{
+						event_date_id: 42,
+						name: 'Pottery series',
+						status: 'confirmed',
+						date: null,
+						start_time: null,
+						end_date: null,
+						end_time: null,
+						all_day: false,
+					},
+				],
+			} )
+		);
+		const { container } = render(
+			<TicketDetail
+				eventDateId={ 12 }
+				ticketId={ 1 }
+				onBack={ jest.fn() }
+			/>
+		);
+		await screen.findAllByText( 'Pottery series' );
+
+		expect(
+			container.querySelectorAll( 'li[data-event-date-id]' )
+		).toHaveLength( 2 );
+		expect(
+			screen.getByText( 'Date and time not set' )
+		).toBeInTheDocument();
+		expect(
+			screen.queryByText( 'No sessions are booked on this ticket.' )
+		).not.toBeInTheDocument();
 	} );
 
 	it( 'offers a session refund where the amount is proven and a reason where it is not', async () => {

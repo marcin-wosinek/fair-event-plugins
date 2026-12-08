@@ -26,9 +26,17 @@
  * that reservation, the remainder after it, failure keeping everything, one
  * winner between concurrent submissions, isolation between sessions and
  * purchases without recorded amounts.
+ *
+ * Workshop dates (#2637): a ticket of a multiple-instances purchase lists
+ * the occurrences selected in that purchase, whichever ticket is opened,
+ * and nothing else: not an unselected date, not another purchase by the
+ * same person, not another event's. A purchase without payment links
+ * shows the date of the ticket opened.
  */
 
 import { test, expect, request } from '@playwright/test';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import {
 	createTicketedEvent,
 	requestSender,
@@ -102,9 +110,11 @@ test.describe( 'Ticket refunds (#2469)', () => {
 	// A paid purchase: an anonymous checkout, then the payment synced from
 	// the double, which reports it paid.
 	async function buy( target, quantity, extra = {} ) {
-		const email = `refunds-${ Date.now() }-${ Math.random()
-			.toString( 36 )
-			.slice( 2 ) }@example.test`;
+		const email =
+			extra.email ||
+			`refunds-${ Date.now() }-${ Math.random()
+				.toString( 36 )
+				.slice( 2 ) }@example.test`;
 		const visitor = await request.newContext( { baseURL: BASE_URL } );
 		const res = await visitor.post( GET_TICKETS, {
 			data: {
@@ -128,7 +138,9 @@ test.describe( 'Ticket refunds (#2469)', () => {
 		);
 		expect( sync.ok(), await sync.text() ).toBeTruthy();
 
-		const signup = ( await list( target.eventDateId ) ).find(
+		// A multiple-instances purchase is listed on its own first date.
+		const listedOn = extra.event_date_ids?.[ 0 ] ?? target.eventDateId;
+		const signup = ( await list( listedOn ) ).find(
 			( row ) => row.email === email
 		);
 		expect( signup.status ).toBe( 'confirmed' );
@@ -810,6 +822,123 @@ test.describe( 'Ticket refunds (#2469)', () => {
 			amount: '20.00',
 			refunded_amount: '55.00',
 		} );
+	} );
+
+	// A weekly series of three dates selling one multiple-instances type.
+	async function createWorkshopSeries( label ) {
+		const created = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
+			{
+				title: `${ label } ${ Date.now() } ${ Math.random() }`,
+				date: {
+					start_date: '2035-12-04',
+					rrule: 'FREQ=WEEKLY;COUNT=3',
+				},
+				tickets: {
+					types: [
+						{
+							name: 'Pick your workshops',
+							capacity: 10,
+							price: 10,
+							recurrence_scope: 'multiple_instances',
+							minimum_instances: 1,
+						},
+					],
+				},
+				track: {
+					post: ( id ) => createdPostIds.push( id ),
+					eventDate: ( id ) => createdEventDateIds.push( id ),
+				},
+			}
+		);
+		expect( created.occurrenceIds ).toHaveLength( 3 );
+		return { ...created, ticketTypeId: created.typeIds[ 0 ] };
+	}
+
+	// The ticket a purchase holds on one of its dates.
+	async function ticketOn( eventDateId, email ) {
+		const signup = ( await list( eventDateId ) ).find(
+			( row ) => row.email === email
+		);
+		return signup.tickets[ 0 ];
+	}
+
+	const datesOf = ( detail ) =>
+		detail.occurrences.map( ( occurrence ) => occurrence.event_date_id );
+
+	test( 'a multi-date ticket lists the workshop dates selected in its purchase, not others', async () => {
+		const series = await createWorkshopSeries( 'Workshop dates' );
+		const [ first, second, third ] = series.occurrenceIds;
+		const email = `workshop-dates-${ Date.now() }@example.test`;
+		await buy( series, 1, { event_date_ids: [ first, third ], email } );
+
+		// Opening either ticket of the purchase shows both selected dates.
+		for ( const opened of [ first, third ] ) {
+			const ticket = await ticketOn( opened, email );
+			const detail = await ticketDetail( opened, ticket.id );
+			expect( datesOf( detail ) ).toEqual( [ first, third ] );
+			expect( detail.occurrences[ 0 ] ).toMatchObject( {
+				date: '2035-12-04',
+				start_time: '10:00:00',
+				end_time: '12:00:00',
+			} );
+			expect( detail.occurrences[ 1 ].date ).toBe( '2035-12-18' );
+		}
+
+		// A later purchase for the remaining date is a different purchase,
+		// even under the same name.
+		const later = await buy( series, 1, { event_date_ids: [ second ] } );
+		const ticket = await ticketOn( first, email );
+		expect( datesOf( await ticketDetail( first, ticket.id ) ) ).toEqual( [
+			first,
+			third,
+		] );
+		expect(
+			datesOf( await ticketDetail( second, later.tickets[ 0 ].id ) )
+		).toEqual( [ second ] );
+
+		// Another event's date doesn't expose the ticket or its dates.
+		const elsewhere = await api.get(
+			`${ GET_TICKETS }/${ event.eventDateId }/tickets/${ ticket.id }`,
+			{ headers: adminHeaders }
+		);
+		expect( elsewhere.status() ).toBe( 404 );
+	} );
+
+	test( 'a single-date ticket has no workshop dates, and an older purchase shows its own date', async () => {
+		const plain = await buy( event, 1 );
+		const plainDetail = await ticketDetail(
+			event.eventDateId,
+			plain.tickets[ 0 ].id
+		);
+		expect( plainDetail.occurrences ).toEqual( [] );
+
+		const series = await createWorkshopSeries( 'Older workshop booking' );
+		const [ first, , third ] = series.occurrenceIds;
+		const email = `workshop-older-${ Date.now() }@example.test`;
+		const signup = await buy( series, 1, {
+			event_date_ids: [ first, third ],
+			email,
+		} );
+
+		// A purchase made before payment links were recorded.
+		await promisify( execFile )(
+			'npx',
+			[
+				'wp-env',
+				'run',
+				'tests-cli',
+				'wp',
+				'eval',
+				`global $wpdb; $wpdb->delete( \\FairEvents\\Models\\SignupPaymentLink::table(), array( 'signup_id' => ${ Number(
+					signup.id
+				) } ) );`,
+			],
+			{ cwd: new URL( '../../../../', import.meta.url ) }
+		);
+
+		const detail = await ticketDetail( first, signup.tickets[ 0 ].id );
+		expect( datesOf( detail ) ).toEqual( [ first ] );
 	} );
 
 	test( 'only administrators open a ticket or refund a session, and only through its own event', async () => {
