@@ -14,7 +14,7 @@ import { readFileSync, readdirSync, existsSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
-const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const rootDir = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 
 // Plugins/workflows that no longer exist. Docs must reference live code only.
 const BANNED_REFERENCES = [
@@ -32,59 +32,59 @@ const BANNED_REFERENCES = [
 ];
 
 // Historical records are allowed to mention old names.
-const SKIP_FILES = new Set(['CHANGELOG.md']);
+const SKIP_FILES = new Set( [ 'CHANGELOG.md' ] );
 
 const LINK_PATTERN = /\[[^\]]*\]\(([^)\s]+)\)/g;
 
-const docFiles = readdirSync(rootDir).filter(
-	(name) => name.endsWith('.md') && !SKIP_FILES.has(name)
+const docFiles = readdirSync( rootDir ).filter(
+	( name ) => name.endsWith( '.md' ) && ! SKIP_FILES.has( name )
 );
 
 const errors = [];
 
-for (const fileName of docFiles) {
-	const filePath = join(rootDir, fileName);
-	const lines = readFileSync(filePath, 'utf8').split('\n');
+for ( const fileName of docFiles ) {
+	const filePath = join( rootDir, fileName );
+	const lines = readFileSync( filePath, 'utf8' ).split( '\n' );
 	let inFence = false;
 
-	lines.forEach((line, index) => {
+	lines.forEach( ( line, index ) => {
 		const lineNumber = index + 1;
 
-		for (const banned of BANNED_REFERENCES) {
-			if (line.includes(banned)) {
+		for ( const banned of BANNED_REFERENCES ) {
+			if ( line.includes( banned ) ) {
 				errors.push(
-					`${fileName}:${lineNumber} references removed plugin/workflow "${banned}"`
+					`${ fileName }:${ lineNumber } references removed plugin/workflow "${ banned }"`
 				);
 			}
 		}
 
 		// Code blocks and spans hold examples, not links.
-		if (/^\s*```/.test(line)) {
-			inFence = !inFence;
+		if ( /^\s*```/.test( line ) ) {
+			inFence = ! inFence;
 		}
-		const prose = inFence ? '' : line.replace(/`[^`]*`/g, '');
+		const prose = inFence ? '' : line.replace( /`[^`]*`/g, '' );
 
-		for (const match of prose.matchAll(LINK_PATTERN)) {
-			const target = match[1];
-			if (/^(https?:|mailto:|#)/.test(target)) {
+		for ( const match of prose.matchAll( LINK_PATTERN ) ) {
+			const target = match[ 1 ];
+			if ( /^(https?:|mailto:|#)/.test( target ) ) {
 				continue;
 			}
-			const targetPath = join(rootDir, target.split('#')[0]);
-			if (!existsSync(targetPath)) {
+			const targetPath = join( rootDir, target.split( '#' )[ 0 ] );
+			if ( ! existsSync( targetPath ) ) {
 				errors.push(
-					`${fileName}:${lineNumber} broken link to "${target}"`
+					`${ fileName }:${ lineNumber } broken link to "${ target }"`
 				);
 			}
 		}
-	});
+	} );
 }
 
-if (errors.length > 0) {
-	console.error(`docs lint failed (${errors.length} problem(s)):\n`);
-	for (const error of errors) {
-		console.error(`  ${error}`);
+if ( errors.length > 0 ) {
+	console.error( `docs lint failed (${ errors.length } problem(s)):\n` );
+	for ( const error of errors ) {
+		console.error( `  ${ error }` );
 	}
-	process.exit(1);
+	process.exit( 1 );
 }
 
-console.log(`docs lint passed (${docFiles.length} files checked)`);
+console.log( `docs lint passed (${ docFiles.length } files checked)` );

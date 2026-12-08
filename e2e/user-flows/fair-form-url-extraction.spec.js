@@ -21,16 +21,16 @@ import { loginAsAdmin, runScript, wpCli } from '../support/wp-cli.js';
 
 const DETAIL_PAGE = '/wp-admin/admin.php?page=fair-form-submission-detail';
 
-test.describe('Fair Form url question — read event details from the linked page', () => {
+test.describe( 'Fair Form url question — read event details from the linked page', () => {
 	// The preview endpoint rate-limits by IP.
-	test.beforeEach(() => {
-		wpCli('transient delete --all');
-	});
+	test.beforeEach( () => {
+		wpCli( 'transient delete --all' );
+	} );
 
-	test('shows a live preview on blur, and does not persist it with the submission', async ({
+	test( 'shows a live preview on blur, and does not persist it with the submission', async ( {
 		page,
-	}) => {
-		const submitterEmail = `e2e.url-extract.${Date.now()}@example.test`;
+	} ) => {
+		const submitterEmail = `e2e.url-extract.${ Date.now() }@example.test`;
 
 		const seed = runScript(
 			'seed-fair-form-url-extraction-page.php',
@@ -39,7 +39,7 @@ test.describe('Fair Form url question — read event details from the linked pag
 		let state = { found: false };
 
 		try {
-			await page.goto(seed.pageUrl);
+			await page.goto( seed.pageUrl );
 
 			await page.fill(
 				'[data-question-key="email"] input[type="email"]',
@@ -48,68 +48,70 @@ test.describe('Fair Form url question — read event details from the linked pag
 			const websiteInput = page.locator(
 				'[data-question-key="website"] input[type="text"]'
 			);
-			await websiteInput.fill('https://example.com');
+			await websiteInput.fill( 'https://example.com' );
 			await websiteInput.blur();
 
 			const websiteQuestion = page.locator(
 				'[data-question-key="website"]'
 			);
 			await expect(
-				websiteQuestion.getByText('Read from the linked page:')
+				websiteQuestion.getByText( 'Read from the linked page:' )
 			).toBeVisible();
 			await expect(
-				websiteQuestion.getByText('Example Domain')
+				websiteQuestion.getByText( 'Example Domain' )
 			).toBeVisible();
 
-			await page.click('.fair-form-submit-button');
-			await expect(page.locator('.fair-form-message')).toHaveText(
+			await page.click( '.fair-form-submit-button' );
+			await expect( page.locator( '.fair-form-message' ) ).toHaveText(
 				'Thank you for your submission!'
 			);
 
 			state = runScript(
 				'fair-form-submission-state.php',
 				'E2E_FAIR_FORM_SUBMISSION',
-				`${seed.pageId}`
+				`${ seed.pageId }`
 			);
-			expect(state.found).toBe(true);
+			expect( state.found ).toBe( true );
 
-			await loginAsAdmin(page);
+			await loginAsAdmin( page );
 			await page.goto(
-				`${DETAIL_PAGE}&submission_id=${state.submissionId}`
+				`${ DETAIL_PAGE }&submission_id=${ state.submissionId }`
 			);
 
 			const answers = page.locator(
 				'.fair-form-submission-detail__answers-table'
 			);
 			await expect(
-				answers.getByText('https://example.com')
+				answers.getByText( 'https://example.com' )
 			).toBeVisible();
 			await expect(
-				answers.getByText('Read from the linked page:')
-			).toHaveCount(0);
-			await expect(answers.getByText('Example Domain')).toHaveCount(0);
+				answers.getByText( 'Read from the linked page:' )
+			).toHaveCount( 0 );
+			await expect( answers.getByText( 'Example Domain' ) ).toHaveCount(
+				0
+			);
 		} finally {
-			if (!state.found) {
+			if ( ! state.found ) {
 				state = runScript(
 					'fair-form-submission-state.php',
 					'E2E_FAIR_FORM_SUBMISSION',
-					`${seed.pageId}`
+					`${ seed.pageId }`
 				);
 			}
 
 			runScript(
 				'cleanup-fair-form-notification-page.php',
 				'E2E_FAIR_FORM_NOTIFICATION_CLEANUP',
-				`${seed.pageId}`
+				`${ seed.pageId }`
 			);
 
-			if (state.participantId) {
+			if ( state.participantId ) {
 				runScript(
 					'cleanup-participant.php',
 					'E2E_PARTICIPANT_CLEANUP',
-					`${state.participantId}`
+					`${ state.participantId }`
 				);
 			}
 		}
-	});
-});
+	} );
+} );

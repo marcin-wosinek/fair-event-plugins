@@ -10,7 +10,7 @@ const CALENDAR_BUTTON = 'fair-calendar-button';
 const FAIR_EVENTS = 'fair-events';
 // Fair Events and the plugin that requires it, deactivated for the test:
 // the experimental plugin first, so Fair Events is never required while off.
-const FAIR_EVENTS_PLUGINS = ['fair-events-experimental', FAIR_EVENTS];
+const FAIR_EVENTS_PLUGINS = [ 'fair-events-experimental', FAIR_EVENTS ];
 
 /**
  * Regression for #1456: the Calendar Button recurrence editor builds its rule
@@ -27,104 +27,105 @@ const FAIR_EVENTS_PLUGINS = ['fair-events-experimental', FAIR_EVENTS];
  *
  * Run: `npm run test:e2e:local -- e2e/fair-calendar-button-recurrence-editor.spec.js`.
  */
-test.use({ timezoneId: 'America/Los_Angeles' });
+test.use( { timezoneId: 'America/Los_Angeles' } );
 
-function calendarButtonBlocks(page) {
-	return page.evaluate(() =>
+function calendarButtonBlocks( page ) {
+	return page.evaluate( () =>
 		// eslint-disable-next-line no-undef
 		wp.data
-			.select('core/block-editor')
+			.select( 'core/block-editor' )
 			.getBlocks()
 			.filter(
-				(block) => block.name === 'fair-calendar-button/calendar-button'
+				( block ) =>
+					block.name === 'fair-calendar-button/calendar-button'
 			)
-			.map((block) => ({
+			.map( ( block ) => ( {
 				isValid: block.isValid,
 				attributes: block.attributes,
-			}))
+			} ) )
 	);
 }
 
 // Local "Y-m-d" for a Date built from local parts.
-function toDateString(date) {
-	return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
+function toDateString( date ) {
+	return `${ date.getFullYear() }-${ String( date.getMonth() + 1 ).padStart(
 		2,
 		'0'
-	)}-${String(date.getDate()).padStart(2, '0')}`;
+	) }-${ String( date.getDate() ).padStart( 2, '0' ) }`;
 }
 
 /**
  * Show the month of the given date in the occurrence calendar, which opens on
  * the current month, and return the highlighted days.
  */
-async function occurrenceDaysInMonth(page, monthsAhead) {
-	const calendar = page.locator('.recurring-events-calendar');
-	for (let i = 0; i < monthsAhead; i++) {
-		await calendar.getByRole('button', { name: 'Next month' }).click();
+async function occurrenceDaysInMonth( page, monthsAhead ) {
+	const calendar = page.locator( '.recurring-events-calendar' );
+	for ( let i = 0; i < monthsAhead; i++ ) {
+		await calendar.getByRole( 'button', { name: 'Next month' } ).click();
 	}
-	return calendar.locator('.calendar-day.has-event').allTextContents();
+	return calendar.locator( '.calendar-day.has-event' ).allTextContents();
 }
 
-test.describe('Calendar Button recurrence editor', () => {
-	test('builds and previews a rule with Fair Events inactive', async ({
+test.describe( 'Calendar Button recurrence editor', () => {
+	test( 'builds and previews a rule with Fair Events inactive', async ( {
 		page,
 		pluginState,
-	}) => {
+	} ) => {
 		// A weekly event tonight that repeats until the day two weeks from
 		// now: three occurrences, the last one on the until date itself.
 		const today = new Date();
-		const occurrences = [0, 7, 14].map(
-			(offset) =>
+		const occurrences = [ 0, 7, 14 ].map(
+			( offset ) =>
 				new Date(
 					today.getFullYear(),
 					today.getMonth(),
 					today.getDate() + offset
 				)
 		);
-		const startDay = toDateString(occurrences[0]);
-		const untilDay = toDateString(occurrences[2]);
-		const expectedRRule = `FREQ=WEEKLY;UNTIL=${untilDay.replace(/-/g, '')}`;
+		const startDay = toDateString( occurrences[ 0 ] );
+		const untilDay = toDateString( occurrences[ 2 ] );
+		const expectedRRule = `FREQ=WEEKLY;UNTIL=${ untilDay.replace( /-/g, '' ) }`;
 		// Occurrence days per displayed month, starting with the current one.
-		const expectedByMonth = [[], []];
-		occurrences.forEach((date) => {
+		const expectedByMonth = [ [], [] ];
+		occurrences.forEach( ( date ) => {
 			const monthsAhead =
-				(date.getFullYear() - today.getFullYear()) * 12 +
+				( date.getFullYear() - today.getFullYear() ) * 12 +
 				date.getMonth() -
 				today.getMonth();
-			expectedByMonth[monthsAhead].push(String(date.getDate()));
-		});
-		const untilMonthsAhead = expectedByMonth[1].length ? 1 : 0;
+			expectedByMonth[ monthsAhead ].push( String( date.getDate() ) );
+		} );
+		const untilMonthsAhead = expectedByMonth[ 1 ].length ? 1 : 0;
 
-		for (const plugin of FAIR_EVENTS_PLUGINS) {
-			if (pluginState.status(plugin) === 'active') {
-				pluginState.deactivate(plugin);
+		for ( const plugin of FAIR_EVENTS_PLUGINS ) {
+			if ( pluginState.status( plugin ) === 'active' ) {
+				pluginState.deactivate( plugin );
 			}
 		}
-		pluginState.activate(CALENDAR_BUTTON);
-		expect(pluginState.status(FAIR_EVENTS)).toBe('inactive');
+		pluginState.activate( CALENDAR_BUTTON );
+		expect( pluginState.status( FAIR_EVENTS ) ).toBe( 'inactive' );
 
-		await loginAsAdmin(page);
+		await loginAsAdmin( page );
 		let postId = null;
 
 		try {
-			await openEditor(page, '/wp-admin/post-new.php');
+			await openEditor( page, '/wp-admin/post-new.php' );
 			expect(
 				await page.evaluate(
 					() =>
 						// eslint-disable-next-line no-undef
-						!!wp.blocks.getBlockType('fair-events/event-dates')
+						!! wp.blocks.getBlockType( 'fair-events/event-dates' )
 				)
-			).toBe(false);
+			).toBe( false );
 
 			await page.evaluate(
-				({ start, end }) => {
+				( { start, end } ) => {
 					// eslint-disable-next-line no-undef
 					const { dispatch } = wp.data;
-					dispatch('core/editor').editPost({
+					dispatch( 'core/editor' ).editPost( {
 						title: 'Calendar Button recurrence E2E',
 						status: 'publish',
-					});
-					dispatch('core/block-editor').insertBlock(
+					} );
+					dispatch( 'core/block-editor' ).insertBlock(
 						// eslint-disable-next-line no-undef
 						wp.blocks.createBlock(
 							'fair-calendar-button/calendar-button',
@@ -135,46 +136,46 @@ test.describe('Calendar Button recurrence editor', () => {
 						)
 					);
 				},
-				{ start: `${startDay}T22:30`, end: `${startDay}T23:30` }
+				{ start: `${ startDay }T22:30`, end: `${ startDay }T23:30` }
 			);
-			await selectCalendarButton(page);
+			await selectCalendarButton( page );
 
 			// Edit the recurrence through the block's own controls.
-			await page.getByLabel('Recurring Event').check();
-			await page.getByLabel('Frequency').selectOption('WEEKLY');
-			await page.getByLabel('Until Date').fill(untilDay);
+			await page.getByLabel( 'Recurring Event' ).check();
+			await page.getByLabel( 'Frequency' ).selectOption( 'WEEKLY' );
+			await page.getByLabel( 'Until Date' ).fill( untilDay );
 
-			const calendar = page.locator('.recurring-events-calendar');
-			await expect(calendar).toBeVisible();
-			expect(await occurrenceDaysInMonth(page, 0)).toEqual(
-				expectedByMonth[0]
+			const calendar = page.locator( '.recurring-events-calendar' );
+			await expect( calendar ).toBeVisible();
+			expect( await occurrenceDaysInMonth( page, 0 ) ).toEqual(
+				expectedByMonth[ 0 ]
 			);
-			if (untilMonthsAhead) {
-				expect(await occurrenceDaysInMonth(page, 1)).toEqual(
-					expectedByMonth[1]
+			if ( untilMonthsAhead ) {
+				expect( await occurrenceDaysInMonth( page, 1 ) ).toEqual(
+					expectedByMonth[ 1 ]
 				);
 			}
 			// The until day is both an occurrence and the end date.
 			await expect(
-				calendar.locator('.calendar-day.has-event.is-end-date')
-			).toHaveText(String(occurrences[2].getDate()));
+				calendar.locator( '.calendar-day.has-event.is-end-date' )
+			).toHaveText( String( occurrences[ 2 ].getDate() ) );
 
-			postId = await page.evaluate(async () => {
+			postId = await page.evaluate( async () => {
 				// eslint-disable-next-line no-undef
-				await wp.data.dispatch('core/editor').savePost();
+				await wp.data.dispatch( 'core/editor' ).savePost();
 				// eslint-disable-next-line no-undef
-				return wp.data.select('core/editor').getCurrentPostId();
-			});
+				return wp.data.select( 'core/editor' ).getCurrentPostId();
+			} );
 
 			// Reopen: the saved attributes carry the shared rule.
 			await openEditor(
 				page,
-				`/wp-admin/post.php?post=${postId}&action=edit`
+				`/wp-admin/post.php?post=${ postId }&action=edit`
 			);
-			const blocks = await calendarButtonBlocks(page);
-			expect(blocks).toHaveLength(1);
-			expect(blocks[0].isValid).toBe(true);
-			expect(blocks[0].attributes).toMatchObject({
+			const blocks = await calendarButtonBlocks( page );
+			expect( blocks ).toHaveLength( 1 );
+			expect( blocks[ 0 ].isValid ).toBe( true );
+			expect( blocks[ 0 ].attributes ).toMatchObject( {
 				recurring: true,
 				recurrence: {
 					frequency: 'WEEKLY',
@@ -182,33 +183,38 @@ test.describe('Calendar Button recurrence editor', () => {
 					until: untilDay,
 				},
 				rRule: expectedRRule,
-			});
+			} );
 
-			await selectCalendarButton(page);
-			await expect(page.getByLabel('Until Date')).toHaveValue(untilDay);
-			expect(await occurrenceDaysInMonth(page, untilMonthsAhead)).toEqual(
-				expectedByMonth[untilMonthsAhead]
+			await selectCalendarButton( page );
+			await expect( page.getByLabel( 'Until Date' ) ).toHaveValue(
+				untilDay
 			);
+			expect(
+				await occurrenceDaysInMonth( page, untilMonthsAhead )
+			).toEqual( expectedByMonth[ untilMonthsAhead ] );
 			await expect(
-				calendar.locator('.calendar-day.has-event.is-end-date')
-			).toHaveText(String(occurrences[2].getDate()));
+				calendar.locator( '.calendar-day.has-event.is-end-date' )
+			).toHaveText( String( occurrences[ 2 ].getDate() ) );
 
 			// The published block hands the saved rule to the calendar links.
-			await page.goto(`/?p=${postId}`);
-			const button = page.locator('.calendar-button-container');
-			await expect(button).toHaveAttribute('data-recurring', 'true');
-			await expect(button).toHaveAttribute('data-rrule', expectedRRule);
+			await page.goto( `/?p=${ postId }` );
+			const button = page.locator( '.calendar-button-container' );
+			await expect( button ).toHaveAttribute( 'data-recurring', 'true' );
+			await expect( button ).toHaveAttribute(
+				'data-rrule',
+				expectedRRule
+			);
 		} finally {
 			// Plugin statuses are restored by the fixture, independently of
 			// this cleanup.
-			if (postId) {
-				await page.goto('/wp-admin/post-new.php');
-				await page.waitForFunction(() => window.wp?.apiFetch);
-				await apiFetch(page, {
-					path: `/wp/v2/posts/${postId}?force=true`,
+			if ( postId ) {
+				await page.goto( '/wp-admin/post-new.php' );
+				await page.waitForFunction( () => window.wp?.apiFetch );
+				await apiFetch( page, {
+					path: `/wp/v2/posts/${ postId }?force=true`,
 					method: 'DELETE',
-				});
+				} );
 			}
 		}
-	});
-});
+	} );
+} );

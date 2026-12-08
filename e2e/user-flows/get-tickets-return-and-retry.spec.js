@@ -33,124 +33,126 @@ import {
 	setTicketBuyerEmailSharing,
 } from '../support/wp-cli.js';
 
-test.describe('get-tickets block: return and retry', () => {
+test.describe( 'get-tickets block: return and retry', () => {
 	let originalEmailSharing;
 
-	test.beforeAll(() => {
+	test.beforeAll( () => {
 		originalEmailSharing = ticketBuyerEmailSharing();
-	});
+	} );
 
-	test.afterAll(() => {
-		setTicketBuyerEmailSharing(originalEmailSharing);
-	});
+	test.afterAll( () => {
+		setTicketBuyerEmailSharing( originalEmailSharing );
+	} );
 
-	test.afterEach(() => {
+	test.afterEach( () => {
 		// Leave the double reporting "paid" for every other spec's assumption.
-		runScript('set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'paid');
-	});
+		runScript( 'set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'paid' );
+	} );
 
-	test('a failed payment shows a retry card, and retrying it can succeed', async ({
+	test( 'a failed payment shows a retry card, and retrying it can succeed', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('paid', { block: 'get-tickets' });
+	} ) => {
+		const event = seedEvent( 'paid', { block: 'get-tickets' } );
 
 		const stamp = Date.now();
-		const email = `get-tickets.retry.${stamp}@example.test`;
+		const email = `get-tickets.retry.${ stamp }@example.test`;
 
-		runScript('set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'failed');
-		setTicketBuyerEmailSharing(true);
+		runScript( 'set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'failed' );
+		setTicketBuyerEmailSharing( true );
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
-		await form.locator('input[name="name"]').fill(`Retry Buyer ${stamp}`);
-		await form.locator('input[name="email"]').fill(email);
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
+		await form
+			.locator( 'input[name="name"]' )
+			.fill( `Retry Buyer ${ stamp }` );
+		await form.locator( 'input[name="email"]' ).fill( email );
 		await form
 			.locator(
-				`input[name="ticket_type_id"][value="${event.ticketTypeId}"]`
+				`input[name="ticket_type_id"][value="${ event.ticketTypeId }"]`
 			)
 			.check();
-		await form.locator('button[type="submit"]').click();
+		await form.locator( 'button[type="submit"]' ).click();
 
 		const retryCard = page.locator(
 			'.fair-events-get-tickets-callback-retry'
 		);
-		await expect(retryCard).toBeVisible({ timeout: 30000 });
+		await expect( retryCard ).toBeVisible( { timeout: 30000 } );
 		await expect(
-			page.getByText("Your payment didn't go through")
+			page.getByText( "Your payment didn't go through" )
 		).toBeVisible();
 
 		let state = runScript(
 			'get-tickets-state.php',
 			'E2E_GT_STATE',
-			String(event.eventDateId)
+			String( event.eventDateId )
 		);
-		expect(state.signups).toHaveLength(1);
-		expect(state.signups[0].status).toBe('failed');
-		expect(state.signups[0].transaction_status).toBe('failed');
-		const originalTransactionId = state.signups[0].transaction_id;
-		expect(state.mollie_payload.metadata.email).toBe(email);
-		expect(state.mollie_payload.metadata.transaction_id).toBe(
+		expect( state.signups ).toHaveLength( 1 );
+		expect( state.signups[ 0 ].status ).toBe( 'failed' );
+		expect( state.signups[ 0 ].transaction_status ).toBe( 'failed' );
+		const originalTransactionId = state.signups[ 0 ].transaction_id;
+		expect( state.mollie_payload.metadata.email ).toBe( email );
+		expect( state.mollie_payload.metadata.transaction_id ).toBe(
 			originalTransactionId
 		);
 
 		// Simulate a transaction created before #1467 linked the event post:
 		// the retry must still link its replacement transaction.
 		wpCli(
-			`db query "UPDATE wp_fair_payment_transactions SET post_id = NULL WHERE id = ${originalTransactionId}"`
+			`db query "UPDATE wp_fair_payment_transactions SET post_id = NULL WHERE id = ${ originalTransactionId }"`
 		);
 		expect(
 			runScript(
 				'transaction-state.php',
 				'E2E_TX_STATE',
-				String(originalTransactionId)
+				String( originalTransactionId )
 			).post_id
 		).toBeNull();
 
 		// The buyer's card works this time. Meanwhile the site stopped
 		// sending buyer emails to the payment provider.
-		runScript('set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'paid');
-		setTicketBuyerEmailSharing(false);
+		runScript( 'set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'paid' );
+		setTicketBuyerEmailSharing( false );
 
 		await retryCard
-			.locator('.fair-events-get-tickets-callback-retry-button')
+			.locator( '.fair-events-get-tickets-callback-retry-button' )
 			.click();
 
 		await expect(
-			page.locator('.fair-events-get-tickets-callback-confirmed')
-		).toBeVisible({ timeout: 30000 });
-		await expect(page.getByText('Payment confirmed')).toBeVisible();
+			page.locator( '.fair-events-get-tickets-callback-confirmed' )
+		).toBeVisible( { timeout: 30000 } );
+		await expect( page.getByText( 'Payment confirmed' ) ).toBeVisible();
 
 		// Same signup row, now re-pointed at the retry's new (paid) transaction.
 		state = runScript(
 			'get-tickets-state.php',
 			'E2E_GT_STATE',
-			String(event.eventDateId)
+			String( event.eventDateId )
 		);
-		expect(state.signups).toHaveLength(1);
-		expect(state.signups[0].email).toBe(email);
-		expect(state.signups[0].status).toBe('confirmed');
-		expect(state.signups[0].transaction_status).toBe('paid');
-		expect(state.mollie_payload.metadata).not.toHaveProperty('email');
-		expect(state.mollie_payload.metadata.retry_of_transaction_id).toBe(
+		expect( state.signups ).toHaveLength( 1 );
+		expect( state.signups[ 0 ].email ).toBe( email );
+		expect( state.signups[ 0 ].status ).toBe( 'confirmed' );
+		expect( state.signups[ 0 ].transaction_status ).toBe( 'paid' );
+		expect( state.mollie_payload.metadata ).not.toHaveProperty( 'email' );
+		expect( state.mollie_payload.metadata.retry_of_transaction_id ).toBe(
 			originalTransactionId
 		);
-		expect(state.mollie_payload.metadata.transaction_id).toBe(
-			state.signups[0].transaction_id
+		expect( state.mollie_payload.metadata.transaction_id ).toBe(
+			state.signups[ 0 ].transaction_id
 		);
-		expect(state.mollie_payload.metadata.signup_ids).toEqual([
-			state.signups[0].id,
-		]);
+		expect( state.mollie_payload.metadata.signup_ids ).toEqual( [
+			state.signups[ 0 ].id,
+		] );
 
 		const retryTransaction = runScript(
 			'transaction-state.php',
 			'E2E_TX_STATE',
-			String(state.signups[0].transaction_id)
+			String( state.signups[ 0 ].transaction_id )
 		);
-		expect(retryTransaction.id).not.toBe(originalTransactionId);
-		expect(retryTransaction.post_id).toBe(event.eventId);
-		expect(retryTransaction.metadata.email).toBe(email);
-	});
-});
+		expect( retryTransaction.id ).not.toBe( originalTransactionId );
+		expect( retryTransaction.post_id ).toBe( event.eventId );
+		expect( retryTransaction.metadata.email ).toBe( email );
+	} );
+} );

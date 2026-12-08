@@ -26,8 +26,8 @@ import {
  * @param {Object|null} usage - Usage info
  * @returns {Error} The same error
  */
-function withUsage(error, usage) {
-	if (usage) error.usage = usage;
+function withUsage( error, usage ) {
+	if ( usage ) error.usage = usage;
 	return error;
 }
 
@@ -35,18 +35,18 @@ function withUsage(error, usage) {
  * Base AI Provider class
  */
 class AIProvider {
-	constructor(providerName) {
-		this.config = config.ai.providers[providerName];
-		this.apiKey = process.env[this.config.envVar];
+	constructor( providerName ) {
+		this.config = config.ai.providers[ providerName ];
+		this.apiKey = process.env[ this.config.envVar ];
 
-		if (!this.apiKey) {
+		if ( ! this.apiKey ) {
 			throw new Error(
-				`Missing API key: ${this.config.envVar} environment variable not set\n\n` +
+				`Missing API key: ${ this.config.envVar } environment variable not set\n\n` +
 					`   💡 To fix (option 1 - environment variable):\n` +
-					`      export ${this.config.envVar}=your_key_here\n\n` +
+					`      export ${ this.config.envVar }=your_key_here\n\n` +
 					`   💡 To fix (option 2 - .env file):\n` +
 					`      1. Copy .env.example to .env\n` +
-					`      2. Add your key: ${this.config.envVar}=your_key_here`
+					`      2. Add your key: ${ this.config.envVar }=your_key_here`
 			);
 		}
 	}
@@ -59,8 +59,8 @@ class AIProvider {
 	 * @returns {Promise<Object>} { results, usage }; each successful result
 	 *   holds the translated string
 	 */
-	async translateBatch(strings, targetLocale) {
-		const prepared = prepareEntries(strings, targetLocale);
+	async translateBatch( strings, targetLocale ) {
+		const prepared = prepareEntries( strings, targetLocale );
 		const { translations, usage } = await this.requestTranslations(
 			prepared,
 			strings,
@@ -68,9 +68,9 @@ class AIProvider {
 		);
 
 		return {
-			results: prepared.items.map((item, idx) => {
+			results: prepared.items.map( ( item, idx ) => {
 				const restored = restoreQuotes(
-					translations[idx],
+					translations[ idx ],
 					item.msgid,
 					targetLocale,
 					prepared.style
@@ -78,7 +78,7 @@ class AIProvider {
 				return restored.ok
 					? { ok: true, translation: restored.text }
 					: restored;
-			}),
+			} ),
 			usage,
 		};
 	}
@@ -91,12 +91,12 @@ class AIProvider {
 	 * @returns {Promise<Object>} { results, usage }; each successful result
 	 *   holds the locale's plural forms for one entry
 	 */
-	async translatePluralBatch(strings, targetLocale) {
-		const pluralForm = config.pluralForms[targetLocale] || {
+	async translatePluralBatch( strings, targetLocale ) {
+		const pluralForm = config.pluralForms[ targetLocale ] || {
 			nplurals: 2,
-			forms: ['singular', 'plural'],
+			forms: [ 'singular', 'plural' ],
 		};
-		const prepared = prepareEntries(strings, targetLocale);
+		const prepared = prepareEntries( strings, targetLocale );
 		const { translations, usage } = await this.requestPluralTranslations(
 			prepared,
 			strings,
@@ -105,9 +105,9 @@ class AIProvider {
 		);
 
 		return {
-			results: prepared.items.map((item, idx) => {
+			results: prepared.items.map( ( item, idx ) => {
 				const restored = restorePluralQuotes(
-					translations[idx],
+					translations[ idx ],
 					item,
 					pluralForm.nplurals,
 					targetLocale,
@@ -116,7 +116,7 @@ class AIProvider {
 				return restored.ok
 					? { ok: true, translation: restored.forms }
 					: restored;
-			}),
+			} ),
 			usage,
 		};
 	}
@@ -127,8 +127,10 @@ class AIProvider {
 	 * @returns {Promise<Object>} { translations, usage } with one raw value
 	 *   per input, in input order
 	 */
-	async requestTranslations(prepared, strings, targetLocale) {
-		throw new Error('requestTranslations must be implemented by subclass');
+	async requestTranslations( prepared, strings, targetLocale ) {
+		throw new Error(
+			'requestTranslations must be implemented by subclass'
+		);
 	}
 
 	/**
@@ -137,9 +139,9 @@ class AIProvider {
 	 * @returns {Promise<Object>} { translations, usage } with one raw forms
 	 *   value per input, in input order
 	 */
-	async requestPluralTranslations(prepared, strings, targetLocale) {
+	async requestPluralTranslations( prepared, strings, targetLocale ) {
 		throw new Error(
-			`Plural translation is not supported by the ${this.config.model} provider`
+			`Plural translation is not supported by the ${ this.config.model } provider`
 		);
 	}
 
@@ -150,11 +152,11 @@ class AIProvider {
 	 * @param {number} outputTokens - Number of output tokens
 	 * @returns {number} Estimated cost in dollars
 	 */
-	estimateCost(inputTokens, outputTokens) {
+	estimateCost( inputTokens, outputTokens ) {
 		const inputCost =
-			(inputTokens / 1000) * this.config.costPer1kTokens.input;
+			( inputTokens / 1000 ) * this.config.costPer1kTokens.input;
 		const outputCost =
-			(outputTokens / 1000) * this.config.costPer1kTokens.output;
+			( outputTokens / 1000 ) * this.config.costPer1kTokens.output;
 		return inputCost + outputCost;
 	}
 }
@@ -162,33 +164,33 @@ class AIProvider {
 /**
  * Format the user-prompt input for singular strings.
  */
-function singularInput(prepared, strings) {
-	return prepared.items.map((item, idx) => ({
+function singularInput( prepared, strings ) {
+	return prepared.items.map( ( item, idx ) => ( {
 		index: idx,
 		msgid: item.msgid.text,
-		context: strings[idx].msgctxt || null,
-		reference: strings[idx].references?.[0] || null,
-	}));
+		context: strings[ idx ].msgctxt || null,
+		reference: strings[ idx ].references?.[ 0 ] || null,
+	} ) );
 }
 
 /**
  * Format the user-prompt input for plural strings.
  */
-function pluralInput(prepared, strings) {
-	return prepared.items.map((item, idx) => ({
+function pluralInput( prepared, strings ) {
+	return prepared.items.map( ( item, idx ) => ( {
 		index: idx,
 		singular: item.msgid.text,
-		plural: item.msgidPlural?.text ?? strings[idx].msgidPlural,
-		context: strings[idx].msgctxt || null,
-	}));
+		plural: item.msgidPlural?.text ?? strings[ idx ].msgidPlural,
+		context: strings[ idx ].msgctxt || null,
+	} ) );
 }
 
 /**
  * Prompt suffix with the marker rules, or '' for locales without markers.
  */
-function markerNote(targetLocale, prepared) {
-	const note = markerInstructions(targetLocale, prepared.style);
-	return note ? `\n${note}\n` : '';
+function markerNote( targetLocale, prepared ) {
+	const note = markerInstructions( targetLocale, prepared.style );
+	return note ? `\n${ note }\n` : '';
 }
 
 /**
@@ -196,28 +198,31 @@ function markerNote(targetLocale, prepared) {
  */
 class OpenAIProvider extends AIProvider {
 	constructor() {
-		super('openai');
+		super( 'openai' );
 	}
 
-	async requestTranslations(prepared, strings, targetLocale) {
-		const inputStrings = singularInput(prepared, strings);
+	async requestTranslations( prepared, strings, targetLocale ) {
+		const inputStrings = singularInput( prepared, strings );
 
 		const userPrompt = `Translate the following WordPress plugin strings to ${
-			config.localeNames[targetLocale]
+			config.localeNames[ targetLocale ]
 		}.
 Return a JSON object with a "translations" array containing the translated strings in the same order.
 Each translation should be a string value.
-${markerNote(targetLocale, prepared)}
+${ markerNote( targetLocale, prepared ) }
 Input strings:
-${JSON.stringify(inputStrings, null, 2)}
+${ JSON.stringify( inputStrings, null, 2 ) }
 
 Return format: {"translations": ["translation 1", "translation 2", ...]}`;
 
-		const { result, usage } = await this.request(targetLocale, userPrompt);
+		const { result, usage } = await this.request(
+			targetLocale,
+			userPrompt
+		);
 		const translations = result.translations;
 
 		if (
-			!Array.isArray(translations) ||
+			! Array.isArray( translations ) ||
 			translations.length !== strings.length
 		) {
 			throw withUsage(
@@ -225,7 +230,7 @@ Return format: {"translations": ["translation 1", "translation 2", ...]}`;
 					`OpenAI returned invalid response: expected ${
 						strings.length
 					} translations, got ${
-						Array.isArray(translations)
+						Array.isArray( translations )
 							? translations.length
 							: typeof translations
 					}`
@@ -244,31 +249,34 @@ Return format: {"translations": ["translation 1", "translation 2", ...]}`;
 		pluralForm
 	) {
 		const nplurals = pluralForm.nplurals;
-		const inputStrings = pluralInput(prepared, strings);
+		const inputStrings = pluralInput( prepared, strings );
 
 		const formGuide = pluralForm.forms
-			.map((f, i) => `   [${i}] used when ${f}`)
-			.join('\n');
+			.map( ( f, i ) => `   [${ i }] used when ${ f }` )
+			.join( '\n' );
 
 		const userPrompt = `Translate the following WordPress plural strings to ${
-			config.localeNames[targetLocale]
+			config.localeNames[ targetLocale ]
 		}.
-This language has ${nplurals} plural forms. For each input string return an
-array of exactly ${nplurals} translations, one per form, in this order:
-${formGuide}
+This language has ${ nplurals } plural forms. For each input string return an
+array of exactly ${ nplurals } translations, one per form, in this order:
+${ formGuide }
 Preserve every printf placeholder (%d, %s, %1$d, etc.) in all forms.
-${markerNote(targetLocale, prepared)}
+${ markerNote( targetLocale, prepared ) }
 Input strings (each has the English singular and plural):
-${JSON.stringify(inputStrings, null, 2)}
+${ JSON.stringify( inputStrings, null, 2 ) }
 
 Return a JSON object: {"translations": [["form 0", "form 1", ...], ...]} with
-one inner array of exactly ${nplurals} strings per input string, in order.`;
+one inner array of exactly ${ nplurals } strings per input string, in order.`;
 
-		const { result, usage } = await this.request(targetLocale, userPrompt);
+		const { result, usage } = await this.request(
+			targetLocale,
+			userPrompt
+		);
 		const translations = result.translations;
 
 		if (
-			!Array.isArray(translations) ||
+			! Array.isArray( translations ) ||
 			translations.length !== strings.length
 		) {
 			throw withUsage(
@@ -276,7 +284,7 @@ one inner array of exactly ${nplurals} strings per input string, in order.`;
 					`OpenAI returned invalid response: expected ${
 						strings.length
 					} entries, got ${
-						Array.isArray(translations)
+						Array.isArray( translations )
 							? translations.length
 							: typeof translations
 					}`
@@ -293,18 +301,18 @@ one inner array of exactly ${nplurals} strings per input string, in order.`;
 	 *
 	 * @returns {Promise<Object>} { result, usage }
 	 */
-	async request(targetLocale, userPrompt) {
-		const systemPrompt = config.ai.systemPrompt(targetLocale, {
-			localeName: config.localeNames[targetLocale],
-		});
+	async request( targetLocale, userPrompt ) {
+		const systemPrompt = config.ai.systemPrompt( targetLocale, {
+			localeName: config.localeNames[ targetLocale ],
+		} );
 
-		const response = await fetch(this.config.apiEndpoint, {
+		const response = await fetch( this.config.apiEndpoint, {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json',
-				Authorization: `Bearer ${this.apiKey}`,
+				Authorization: `Bearer ${ this.apiKey }`,
 			},
-			body: JSON.stringify({
+			body: JSON.stringify( {
 				model: this.config.model,
 				messages: [
 					{ role: 'system', content: systemPrompt },
@@ -312,13 +320,13 @@ one inner array of exactly ${nplurals} strings per input string, in order.`;
 				],
 				response_format: { type: 'json_object' },
 				temperature: 0.3,
-			}),
-		});
+			} ),
+		} );
 
-		if (!response.ok) {
+		if ( ! response.ok ) {
 			const errorText = await response.text();
 			throw new Error(
-				`OpenAI API error (${response.status}): ${errorText}\n\n` +
+				`OpenAI API error (${ response.status }): ${ errorText }\n\n` +
 					`   💡 To fix:\n` +
 					`      1. Check your API key is valid\n` +
 					`      2. Check your API quota: https://platform.openai.com/usage\n` +
@@ -341,16 +349,16 @@ one inner array of exactly ${nplurals} strings per input string, in order.`;
 
 		let result;
 		try {
-			result = JSON.parse(data.choices?.[0]?.message?.content);
-		} catch (e) {
+			result = JSON.parse( data.choices?.[ 0 ]?.message?.content );
+		} catch ( e ) {
 			throw withUsage(
-				new Error(`OpenAI returned invalid JSON: ${e.message}`),
+				new Error( `OpenAI returned invalid JSON: ${ e.message }` ),
 				usage
 			);
 		}
-		if (!result || typeof result !== 'object') {
+		if ( ! result || typeof result !== 'object' ) {
 			throw withUsage(
-				new Error('OpenAI returned a non-object response'),
+				new Error( 'OpenAI returned a non-object response' ),
 				usage
 			);
 		}
@@ -364,14 +372,14 @@ one inner array of exactly ${nplurals} strings per input string, in order.`;
  */
 class ClaudeProvider extends AIProvider {
 	constructor() {
-		super('claude');
+		super( 'claude' );
 	}
 
-	async requestTranslations(prepared, strings, targetLocale) {
-		const inputStrings = singularInput(prepared, strings);
+	async requestTranslations( prepared, strings, targetLocale ) {
+		const inputStrings = singularInput( prepared, strings );
 
 		const userPrompt = `Translate the following WordPress plugin strings to ${
-			config.localeNames[targetLocale]
+			config.localeNames[ targetLocale ]
 		}.
 Return a JSON object with a "translations" object that maps "t<index>" to the
 translated string for the input with that index (e.g. "t0", "t1", ...).
@@ -379,9 +387,9 @@ Each translation should be a single string value.
 Never put the ASCII double quote character (") inside a translation unless the
 input already contains it; use the target language's typographic quotation
 marks instead.
-${markerNote(targetLocale, prepared)}
+${ markerNote( targetLocale, prepared ) }
 Input strings:
-${JSON.stringify(inputStrings, null, 2)}
+${ JSON.stringify( inputStrings, null, 2 ) }
 
 Return format: {"translations": {"t0": "translation 1", "t1": "translation 2", ...}}`;
 
@@ -389,10 +397,10 @@ Return format: {"translations": {"t0": "translation 1", "t1": "translation 2", .
 		// count: a translation containing quotes can no longer be split into
 		// extra entries. The description carries the marked source text.
 		const translationProperties = Object.fromEntries(
-			inputStrings.map(({ index, msgid }) => [
-				`t${index}`,
+			inputStrings.map( ( { index, msgid } ) => [
+				`t${ index }`,
 				{ type: 'string', description: msgid },
-			])
+			] )
 		);
 
 		// Use tool-use (structured output) so the API returns a validated
@@ -413,13 +421,13 @@ Return format: {"translations": {"t0": "translation 1", "t1": "translation 2", .
 					translations: {
 						type: 'object',
 						properties: translationProperties,
-						required: Object.keys(translationProperties),
+						required: Object.keys( translationProperties ),
 						additionalProperties: false,
 						description:
 							'Translated strings keyed by "t<index>" of the input string.',
 					},
 				},
-				required: ['translations'],
+				required: [ 'translations' ],
 				additionalProperties: false,
 			},
 		};
@@ -431,11 +439,11 @@ Return format: {"translations": {"t0": "translation 1", "t1": "translation 2", .
 		);
 		const keyed = result.translations;
 
-		if (!keyed || typeof keyed !== 'object' || Array.isArray(keyed)) {
+		if ( ! keyed || typeof keyed !== 'object' || Array.isArray( keyed ) ) {
 			throw withUsage(
 				new Error(
 					`Claude returned invalid response: expected a "translations" object, got ${
-						Array.isArray(keyed) ? 'array' : typeof keyed
+						Array.isArray( keyed ) ? 'array' : typeof keyed
 					}`
 				),
 				usage
@@ -443,7 +451,9 @@ Return format: {"translations": {"t0": "translation 1", "t1": "translation 2", .
 		}
 
 		return {
-			translations: inputStrings.map(({ index }) => keyed[`t${index}`]),
+			translations: inputStrings.map(
+				( { index } ) => keyed[ `t${ index }` ]
+			),
 			usage,
 		};
 	}
@@ -455,29 +465,29 @@ Return format: {"translations": {"t0": "translation 1", "t1": "translation 2", .
 		pluralForm
 	) {
 		const nplurals = pluralForm.nplurals;
-		const inputStrings = pluralInput(prepared, strings);
+		const inputStrings = pluralInput( prepared, strings );
 
 		const formGuide = pluralForm.forms
-			.map((f, i) => `   [${i}] used when ${f}`)
-			.join('\n');
+			.map( ( f, i ) => `   [${ i }] used when ${ f }` )
+			.join( '\n' );
 
 		const userPrompt = `Translate the following WordPress plural strings to ${
-			config.localeNames[targetLocale]
+			config.localeNames[ targetLocale ]
 		}.
-This language has ${nplurals} plural forms. For each input string return an
-array of exactly ${nplurals} translations, one per form, in this order:
-${formGuide}
+This language has ${ nplurals } plural forms. For each input string return an
+array of exactly ${ nplurals } translations, one per form, in this order:
+${ formGuide }
 Preserve every printf placeholder (%d, %s, %1$d, etc.) in all forms.
-${markerNote(targetLocale, prepared)}
+${ markerNote( targetLocale, prepared ) }
 Input strings (each has the English singular and plural):
-${JSON.stringify(inputStrings, null, 2)}
+${ JSON.stringify( inputStrings, null, 2 ) }
 
 Return a JSON object whose "translations" is an array with one entry per input
-string, and each entry is an array of exactly ${nplurals} translated strings.`;
+string, and each entry is an array of exactly ${ nplurals } translated strings.`;
 
 		const translationTool = {
 			name: 'return_plural_translations',
-			description: `Return plural translations: one array of exactly ${nplurals} forms per input string.`,
+			description: `Return plural translations: one array of exactly ${ nplurals } forms per input string.`,
 			input_schema: {
 				type: 'object',
 				properties: {
@@ -487,10 +497,10 @@ string, and each entry is an array of exactly ${nplurals} translated strings.`;
 							type: 'array',
 							items: { type: 'string' },
 						},
-						description: `One array of ${nplurals} translated forms per input string, in input order.`,
+						description: `One array of ${ nplurals } translated forms per input string, in input order.`,
 					},
 				},
-				required: ['translations'],
+				required: [ 'translations' ],
 			},
 		};
 
@@ -503,7 +513,7 @@ string, and each entry is an array of exactly ${nplurals} translated strings.`;
 		const translations = result.translations;
 
 		if (
-			!Array.isArray(translations) ||
+			! Array.isArray( translations ) ||
 			translations.length !== strings.length
 		) {
 			throw withUsage(
@@ -511,7 +521,7 @@ string, and each entry is an array of exactly ${nplurals} translated strings.`;
 					`Claude returned invalid response: expected ${
 						strings.length
 					} entries, got ${
-						Array.isArray(translations)
+						Array.isArray( translations )
 							? translations.length
 							: typeof translations
 					}`
@@ -539,32 +549,32 @@ string, and each entry is an array of exactly ${nplurals} translated strings.`;
 		tool,
 		{ textFallback = true } = {}
 	) {
-		const systemPrompt = config.ai.systemPrompt(targetLocale, {
-			localeName: config.localeNames[targetLocale],
-		});
+		const systemPrompt = config.ai.systemPrompt( targetLocale, {
+			localeName: config.localeNames[ targetLocale ],
+		} );
 
-		const response = await fetch(this.config.apiEndpoint, {
+		const response = await fetch( this.config.apiEndpoint, {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json',
 				'x-api-key': this.apiKey,
 				'anthropic-version': '2023-06-01',
 			},
-			body: JSON.stringify({
+			body: JSON.stringify( {
 				model: this.config.model,
 				max_tokens: 8192,
 				system: systemPrompt,
-				messages: [{ role: 'user', content: userPrompt }],
+				messages: [ { role: 'user', content: userPrompt } ],
 				temperature: 0.3,
-				tools: [tool],
+				tools: [ tool ],
 				tool_choice: { type: 'tool', name: tool.name },
-			}),
-		});
+			} ),
+		} );
 
-		if (!response.ok) {
+		if ( ! response.ok ) {
 			const errorText = await response.text();
 			throw new Error(
-				`Claude API error (${response.status}): ${errorText}\n\n` +
+				`Claude API error (${ response.status }): ${ errorText }\n\n` +
 					`   💡 To fix:\n` +
 					`      1. Check your API key is valid\n` +
 					`      2. Check your API quota: https://console.anthropic.com/\n` +
@@ -587,13 +597,13 @@ string, and each entry is an array of exactly ${nplurals} translated strings.`;
 			: null;
 
 		// Prefer the structured tool_use output (parsed JSON object).
-		const toolUse = data.content?.find((b) => b.type === 'tool_use');
-		if (toolUse?.input && typeof toolUse.input === 'object') {
+		const toolUse = data.content?.find( ( b ) => b.type === 'tool_use' );
+		if ( toolUse?.input && typeof toolUse.input === 'object' ) {
 			return { result: toolUse.input, usage };
 		}
-		if (!textFallback) {
+		if ( ! textFallback ) {
 			throw withUsage(
-				new Error('Claude returned no structured output'),
+				new Error( 'Claude returned no structured output' ),
 				usage
 			);
 		}
@@ -601,21 +611,25 @@ string, and each entry is an array of exactly ${nplurals} translated strings.`;
 		// Fallback: parse JSON from a text block (older behavior), which
 		// Claude sometimes wraps in a markdown code block.
 		const contentText =
-			data.content?.find((b) => b.type === 'text')?.text || '';
-		const jsonMatch = contentText.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+			data.content?.find( ( b ) => b.type === 'text' )?.text || '';
+		const jsonMatch = contentText.match(
+			/```(?:json)?\s*([\s\S]*?)\s*```/
+		);
 		try {
-			const result = JSON.parse(jsonMatch ? jsonMatch[1] : contentText);
-			if (!result || typeof result !== 'object') {
-				throw new Error('not an object');
+			const result = JSON.parse(
+				jsonMatch ? jsonMatch[ 1 ] : contentText
+			);
+			if ( ! result || typeof result !== 'object' ) {
+				throw new Error( 'not an object' );
 			}
 			return { result, usage };
-		} catch (e) {
+		} catch ( e ) {
 			throw withUsage(
 				new Error(
-					`Claude returned invalid JSON: ${contentText.substring(
+					`Claude returned invalid JSON: ${ contentText.substring(
 						0,
 						200
-					)}...`
+					) }...`
 				),
 				usage
 			);
@@ -629,15 +643,15 @@ string, and each entry is an array of exactly ${nplurals} translated strings.`;
  * @param {string} providerName - 'openai' or 'claude'
  * @returns {AIProvider} Provider instance
  */
-export function getProvider(providerName) {
-	switch (providerName) {
+export function getProvider( providerName ) {
+	switch ( providerName ) {
 		case 'openai':
 			return new OpenAIProvider();
 		case 'claude':
 			return new ClaudeProvider();
 		default:
 			throw new Error(
-				`Unknown provider: ${providerName}\n\n` +
+				`Unknown provider: ${ providerName }\n\n` +
 					`   Available providers: openai, claude`
 			);
 	}

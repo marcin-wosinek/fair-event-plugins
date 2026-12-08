@@ -17,7 +17,7 @@ const report = {
 					tests: [
 						{
 							status: 'expected',
-							results: [{ status: 'passed', retry: 0 }],
+							results: [ { status: 'passed', retry: 0 } ],
 						},
 					],
 				},
@@ -50,7 +50,7 @@ const report = {
 							tests: [
 								{
 									status: 'unexpected',
-									results: [{ status: 'failed', retry: 0 }],
+									results: [ { status: 'failed', retry: 0 } ],
 								},
 							],
 						},
@@ -61,42 +61,42 @@ const report = {
 	],
 };
 
-test('collectRecovered lists only tests that recovered on retry', () => {
-	assert.deepEqual(collectRecovered(report), [
+test( 'collectRecovered lists only tests that recovered on retry', () => {
+	assert.deepEqual( collectRecovered( report ), [
 		{
 			title: 'a.spec.js › group › recovers',
 			retries: 1,
 			error: 'first | line',
 		},
-	]);
-});
+	] );
+} );
 
-test('latestShardFolders keeps the latest attempt of each shard', () => {
-	const latest = latestShardFolders([
+test( 'latestShardFolders keeps the latest attempt of each shard', () => {
+	const latest = latestShardFolders( [
 		'playwright-report-shard-1-of-4-attempt-1',
 		'playwright-report-shard-1-of-4-attempt-2',
 		'playwright-report-shard-2-of-4-attempt-1',
 		'wp-env-prepare-e2e-shard-1-of-4-attempt-1',
-	]);
-	assert.deepEqual(Object.fromEntries(latest), {
+	] );
+	assert.deepEqual( Object.fromEntries( latest ), {
 		'1/4': 'playwright-report-shard-1-of-4-attempt-2',
 		'2/4': 'playwright-report-shard-2-of-4-attempt-1',
-	});
-});
+	} );
+} );
 
-test('renderSummary escapes table cells and names missing shards', () => {
+test( 'renderSummary escapes table cells and names missing shards', () => {
 	const text = renderSummary(
-		new Map([
-			['1/4', collectRecovered(report)],
-			['2/4', []],
-		]),
-		['3/4']
+		new Map( [
+			[ '1/4', collectRecovered( report ) ],
+			[ '2/4', [] ],
+		] ),
+		[ '3/4' ]
 	);
-	assert.match(text, /1 test\(s\) failed a first attempt/);
-	assert.match(text, /first \\\| line/);
-	assert.match(text, /shard\(s\): 3\/4/);
+	assert.match( text, /1 test\(s\) failed a first attempt/ );
+	assert.match( text, /first \\\| line/ );
+	assert.match( text, /shard\(s\): 3\/4/ );
 	assert.match(
-		renderSummary(new Map([['1/4', []]])),
+		renderSummary( new Map( [ [ '1/4', [] ] ] ) ),
 		/No test needed a retry/
 	);
-});
+} );

@@ -34,40 +34,40 @@ import {
 
 const SCRIPT = 'notification-startup-fixture.php';
 
-function fixture(args) {
-	return runScript(SCRIPT, 'E2E_NOTIFICATION_STARTUP', args);
+function fixture( args ) {
+	return runScript( SCRIPT, 'E2E_NOTIFICATION_STARTUP', args );
 }
 
 // A fresh WP-CLI process: WordPress starts up for this command alone.
 function cliStartup() {
-	wpCli('eval "echo 1;"');
-	return lastEntry('cli');
+	wpCli( 'eval "echo 1;"' );
+	return lastEntry( 'cli' );
 }
 
-async function httpStartup(request, path = '/') {
-	const response = await request.get(path);
-	expect(response.status()).toBeLessThan(500);
-	return lastEntry(path.startsWith('/wp-cron.php') ? 'cron' : 'http');
+async function httpStartup( request, path = '/' ) {
+	const response = await request.get( path );
+	expect( response.status() ).toBeLessThan( 500 );
+	return lastEntry( path.startsWith( '/wp-cron.php' ) ? 'cron' : 'http' );
 }
 
 // A plain WP-CLI run still works, so a failure here leaves the wp-env
 // environment usable for the rest of the shard.
 function expectUsableEnvironment() {
 	try {
-		fixture('state');
-	} catch (err) {
+		fixture( 'state' );
+	} catch ( err ) {
 		throw new Error(
-			`The wp-env tests environment is unusable after the concurrent startup: ${err.message}`
+			`The wp-env tests environment is unusable after the concurrent startup: ${ err.message }`
 		);
 	}
 }
 
-function lastEntry(context) {
-	const entries = fixture('state').log.filter(
-		(entry) => entry.context === context
+function lastEntry( context ) {
+	const entries = fixture( 'state' ).log.filter(
+		( entry ) => entry.context === context
 	);
-	expect(entries.length).toBeGreaterThan(0);
-	return entries.at(-1);
+	expect( entries.length ).toBeGreaterThan( 0 );
+	return entries.at( -1 );
 }
 
 // Plugins whose scheduling waits for `init` (#2064).
@@ -81,248 +81,248 @@ const LIFECYCLE_PLUGINS = [
 
 // No notice raised from notification code, no plugin scheduling before
 // `init`, and everything in place once WordPress finished loading.
-function expectQuietStartup(entry) {
-	expect(entry.diagnostics.filter((notice) => notice.notifications)).toEqual(
-		[]
-	);
+function expectQuietStartup( entry ) {
 	expect(
-		entry.early_cron.filter((caller) =>
-			LIFECYCLE_PLUGINS.includes(caller.split('\\')[0])
+		entry.diagnostics.filter( ( notice ) => notice.notifications )
+	).toEqual( [] );
+	expect(
+		entry.early_cron.filter( ( caller ) =>
+			LIFECYCLE_PLUGINS.includes( caller.split( '\\' )[ 0 ] )
 		)
-	).toEqual([]);
+	).toEqual( [] );
 	// Every recurring event exists exactly once, each Payments digest
 	// frequency included, and none of a disabled feature.
-	expect(entry.stages.recurring).toEqual(entry.stages.expected_recurring);
-	expect(entry.stages).toMatchObject({
+	expect( entry.stages.recurring ).toEqual( entry.stages.expected_recurring );
+	expect( entry.stages ).toMatchObject( {
 		cleanup_handler: true,
 		individual_email_worker: true,
 		schedule_label: 'Every two weeks',
-	});
+	} );
 	// The connector setting is registered exactly while Fair Events runs
 	// Telegram, on `init` before core's own connector settings.
-	expect(entry.stages.telegram_setting).toBe(entry.stages.telegram_owned);
-	if (entry.stages.telegram_connector !== null) {
-		expect(entry.stages.telegram_connector).toBe(
+	expect( entry.stages.telegram_setting ).toBe( entry.stages.telegram_owned );
+	if ( entry.stages.telegram_connector !== null ) {
+		expect( entry.stages.telegram_connector ).toBe(
 			entry.stages.telegram_owned
 		);
 	}
 }
 
-function expectComplete(state) {
-	expect(state.markers).toMatchObject({
+function expectComplete( state ) {
+	expect( state.markers ).toMatchObject( {
 		deliveries: true,
 		configuration: true,
 		tables: true,
 		history: true,
-	});
-	expect(state.cleanupEvents).toBe(1);
-	expect(state.duplicateCron).toEqual([]);
-	expect(state.imported).toBe(1);
-	expect(state.lockFree).toBe(true);
+	} );
+	expect( state.cleanupEvents ).toBe( 1 );
+	expect( state.duplicateCron ).toEqual( [] );
+	expect( state.imported ).toBe( 1 );
+	expect( state.lockFree ).toBe( true );
 }
 
-test.describe('Event notification startup (#2059)', () => {
-	test.describe.configure({ mode: 'serial' });
+test.describe( 'Event notification startup (#2059)', () => {
+	test.describe.configure( { mode: 'serial' } );
 
 	let before;
 
-	test.beforeAll(() => {
-		fixture('enable');
-	});
+	test.beforeAll( () => {
+		fixture( 'enable' );
+	} );
 
-	test.afterAll(() => {
-		fixture('disable');
-	});
+	test.afterAll( () => {
+		fixture( 'disable' );
+	} );
 
-	test('fresh installation takes over once from a WP-CLI startup', () => {
-		const seeded = fixture('reset fresh');
-		expect(seeded.seeded).toBe(true);
-		before = fixture('state');
-		expect(before.markers.ownership).toBe(false);
+	test( 'fresh installation takes over once from a WP-CLI startup', () => {
+		const seeded = fixture( 'reset fresh' );
+		expect( seeded.seeded ).toBe( true );
+		before = fixture( 'state' );
+		expect( before.markers.ownership ).toBe( false );
 
 		const entry = cliStartup();
-		expectQuietStartup(entry);
-		const after = fixture('state');
-		expectComplete(after);
-		expect(after.markers.telegram).toBe(true);
-		expect(after.markers.bulkEmail).toBe(true);
-		expect(after.settings).toBe(before.settings);
-		expect(after.claims).toBeGreaterThanOrEqual(before.claims);
+		expectQuietStartup( entry );
+		const after = fixture( 'state' );
+		expectComplete( after );
+		expect( after.markers.telegram ).toBe( true );
+		expect( after.markers.bulkEmail ).toBe( true );
+		expect( after.settings ).toBe( before.settings );
+		expect( after.claims ).toBeGreaterThanOrEqual( before.claims );
 		// Taking over sends nothing.
-		expect(after.mail).toBe(before.mail);
-		expect(after.telegram).toBe(before.telegram);
+		expect( after.mail ).toBe( before.mail );
+		expect( after.telegram ).toBe( before.telegram );
 		before = after;
 
 		// A second startup finds nothing left to do.
 		const repeated = cliStartup();
-		expectQuietStartup(repeated);
-		expect(repeated.writes).toEqual([]);
-		const again = fixture('state');
-		expectComplete(again);
-		expect(again.importedTotal).toBe(after.importedTotal);
-		expect(again.claims).toBe(after.claims);
-	});
+		expectQuietStartup( repeated );
+		expect( repeated.writes ).toEqual( [] );
+		const again = fixture( 'state' );
+		expectComplete( again );
+		expect( again.importedTotal ).toBe( after.importedTotal );
+		expect( again.claims ).toBe( after.claims );
+	} );
 
-	test('a pending upgrade completes in a page request', async ({
+	test( 'a pending upgrade completes in a page request', async ( {
 		request,
-	}) => {
-		fixture('reset pending');
-		before = fixture('state');
-		expect(before.markers.configuration).toBe(false);
+	} ) => {
+		fixture( 'reset pending' );
+		before = fixture( 'state' );
+		expect( before.markers.configuration ).toBe( false );
 
-		expectQuietStartup(await httpStartup(request));
-		const after = fixture('state');
-		expectComplete(after);
-		expect(after.markers.ownership).toEqual(before.markers.ownership);
-		expect(after.settings).toBe(before.settings);
-		expect(after.claims).toBe(before.claims);
-		expect(after.importedTotal).toBe(before.importedTotal);
-		expect(after.mail).toBe(before.mail);
-		expect(after.telegram).toBe(before.telegram);
+		expectQuietStartup( await httpStartup( request ) );
+		const after = fixture( 'state' );
+		expectComplete( after );
+		expect( after.markers.ownership ).toEqual( before.markers.ownership );
+		expect( after.settings ).toBe( before.settings );
+		expect( after.claims ).toBe( before.claims );
+		expect( after.importedTotal ).toBe( before.importedTotal );
+		expect( after.mail ).toBe( before.mail );
+		expect( after.telegram ).toBe( before.telegram );
 
 		// Both notification controllers answer administrators.
 		const headers = {
 			Authorization:
 				'Basic ' +
-				Buffer.from(`${ADMIN_USER}:${ADMIN_PASSWORD}`).toString(
+				Buffer.from( `${ ADMIN_USER }:${ ADMIN_PASSWORD }` ).toString(
 					'base64'
 				),
 		};
-		for (const path of ['', '/executions']) {
+		for ( const path of [ '', '/executions' ] ) {
 			const response = await request.get(
-				`/wp-json/fair-events/v1/event-notifications${path}`,
+				`/wp-json/fair-events/v1/event-notifications${ path }`,
 				{ headers }
 			);
-			expect(response.status()).toBe(200);
+			expect( response.status() ).toBe( 200 );
 		}
-	});
+	} );
 
-	test('an interrupted import resumes without duplicating history', () => {
-		fixture('reset interrupted');
-		before = fixture('state');
-		expect(before.markers.history).toBe(false);
-		expect(before.imported).toBe(1);
+	test( 'an interrupted import resumes without duplicating history', () => {
+		fixture( 'reset interrupted' );
+		before = fixture( 'state' );
+		expect( before.markers.history ).toBe( false );
+		expect( before.imported ).toBe( 1 );
 
-		expectQuietStartup(cliStartup());
-		expectQuietStartup(cliStartup());
-		const after = fixture('state');
-		expectComplete(after);
-		expect(after.importedTotal).toBe(before.importedTotal);
-		expect(after.claims).toBe(before.claims);
-		expect(after.settings).toBe(before.settings);
-		expect(after.markers.ownership).toEqual(before.markers.ownership);
-		expect(after.mail).toBe(before.mail);
-	});
+		expectQuietStartup( cliStartup() );
+		expectQuietStartup( cliStartup() );
+		const after = fixture( 'state' );
+		expectComplete( after );
+		expect( after.importedTotal ).toBe( before.importedTotal );
+		expect( after.claims ).toBe( before.claims );
+		expect( after.settings ).toBe( before.settings );
+		expect( after.markers.ownership ).toEqual( before.markers.ownership );
+		expect( after.mail ).toBe( before.mail );
+	} );
 
-	test('WP-Cron starts up quietly and runs the history cleanup', async ({
+	test( 'WP-Cron starts up quietly and runs the history cleanup', async ( {
 		request,
-	}) => {
-		expect(fixture('due-cleanup').due).toBe(true);
-		before = fixture('state');
+	} ) => {
+		expect( fixture( 'due-cleanup' ).due ).toBe( true );
+		before = fixture( 'state' );
 
-		const entry = await httpStartup(request, '/wp-cron.php');
-		expectQuietStartup(entry);
-		expect(entry.cleanup_ran).toBe(true);
-		const after = fixture('state');
-		expectComplete(after);
-		expect(after.mail).toBe(before.mail);
-		expect(after.telegram).toBe(before.telegram);
-	});
+		const entry = await httpStartup( request, '/wp-cron.php' );
+		expectQuietStartup( entry );
+		expect( entry.cleanup_ran ).toBe( true );
+		const after = fixture( 'state' );
+		expectComplete( after );
+		expect( after.mail ).toBe( before.mail );
+		expect( after.telegram ).toBe( before.telegram );
+	} );
 
-	test('missing recurring events are restored once on the next startup (#2064)', async ({
+	test( 'missing recurring events are restored once on the next startup (#2064)', async ( {
 		request,
-	}) => {
-		const dropped = fixture('drop-recurring').dropped;
-		expect(Object.keys(dropped).length).toBeGreaterThan(0);
-		before = fixture('state');
+	} ) => {
+		const dropped = fixture( 'drop-recurring' ).dropped;
+		expect( Object.keys( dropped ).length ).toBeGreaterThan( 0 );
+		before = fixture( 'state' );
 
 		// The first request restores them, with each interval in place.
 		const restored = cliStartup();
-		expectQuietStartup(restored);
+		expectQuietStartup( restored );
 		expect(
 			restored.stages.recurring.fair_events_cleanup_expired_ticket_signups
-		).toBe(1);
+		).toBe( 1 );
 		expect(
 			restored.stages.recurring.fair_audience_cleanup_expired_signups
-		).toBe(1);
+		).toBe( 1 );
 
 		// Later startups keep them as they are.
-		expectQuietStartup(cliStartup());
-		expectQuietStartup(await httpStartup(request));
+		expectQuietStartup( cliStartup() );
+		expectQuietStartup( await httpStartup( request ) );
 
-		fixture('drop-recurring');
-		expectQuietStartup(await httpStartup(request));
+		fixture( 'drop-recurring' );
+		expectQuietStartup( await httpStartup( request ) );
 
 		// Restoring sends nothing and changes no notification state.
-		const after = fixture('state');
-		expectComplete(after);
-		expect(after.settings).toBe(before.settings);
-		expect(after.mail).toBe(before.mail);
-		expect(after.telegram).toBe(before.telegram);
-	});
+		const after = fixture( 'state' );
+		expectComplete( after );
+		expect( after.settings ).toBe( before.settings );
+		expect( after.mail ).toBe( before.mail );
+		expect( after.telegram ).toBe( before.telegram );
+	} );
 
-	test('a startup that finds the migration running leaves it alone', async ({
+	test( 'a startup that finds the migration running leaves it alone', async ( {
 		request,
-	}, testInfo) => {
-		test.setTimeout(180_000);
+	}, testInfo ) => {
+		test.setTimeout( 180_000 );
 
 		// The holder, the page request and the state reads run inside one
 		// WP-CLI process: overlapping `wp-env run` calls broke the wp-env
 		// environment for the rest of the CI shard (#2188).
 		let contended;
 		try {
-			contended = fixture('contend');
+			contended = fixture( 'contend' );
 		} finally {
 			// Fails alone: the environment must still answer later specs.
 			expectUsableEnvironment();
 		}
-		await testInfo.attach('lock holder', {
-			body: JSON.stringify(contended.holder ?? null, null, 2),
+		await testInfo.attach( 'lock holder', {
+			body: JSON.stringify( contended.holder ?? null, null, 2 ),
 			contentType: 'application/json',
-		});
+		} );
 		expect(
 			contended.ok,
-			`Concurrent startup failed at "${contended.stage}": ${contended.error}\n` +
-				`Lock holder: ${JSON.stringify(contended.holder ?? null, null, 2)}`
-		).toBe(true);
+			`Concurrent startup failed at "${ contended.stage }": ${ contended.error }\n` +
+				`Lock holder: ${ JSON.stringify( contended.holder ?? null, null, 2 ) }`
+		).toBe( true );
 
 		before = contended.before;
-		expect(before.markers.configuration).toBe(false);
-		expect(before.lockFree).toBe(false);
+		expect( before.markers.configuration ).toBe( false );
+		expect( before.lockFree ).toBe( false );
 
 		// The page request ran while the holder still held the lock.
-		expect(contended.response).toBeLessThan(500);
+		expect( contended.response ).toBeLessThan( 500 );
 		const waiting = contended.startup;
 		expect(
-			waiting.diagnostics.filter((notice) => notice.notifications)
-		).toEqual([]);
+			waiting.diagnostics.filter( ( notice ) => notice.notifications )
+		).toEqual( [] );
 		// Not upgraded yet, so its worker waits; nothing else is touched.
-		expect(waiting.stages.individual_email_worker).toBe(false);
-		expect(waiting.stages.cleanup_handler).toBe(true);
-		expect(waiting.writes).toEqual([]);
+		expect( waiting.stages.individual_email_worker ).toBe( false );
+		expect( waiting.stages.cleanup_handler ).toBe( true );
+		expect( waiting.writes ).toEqual( [] );
 		const during = contended.during;
-		expect(during.lockFree).toBe(false);
-		expect(during.markers.configuration).toBe(false);
-		expect(during.settings).toBe(before.settings);
-		expect(contended.holder.exitCode).toBe(0);
+		expect( during.lockFree ).toBe( false );
+		expect( during.markers.configuration ).toBe( false );
+		expect( during.settings ).toBe( before.settings );
+		expect( contended.holder.exitCode ).toBe( 0 );
 
 		// Once the lock is free, the next startup finishes the takeover once.
-		expectQuietStartup(await httpStartup(request));
-		const after = fixture('state');
-		expectComplete(after);
-		expect(after.settings).toBe(before.settings);
-		expect(after.claims).toBe(before.claims);
-		expect(after.importedTotal).toBe(before.importedTotal);
-		expect(after.mail).toBe(before.mail);
-		expect(after.telegram).toBe(before.telegram);
+		expectQuietStartup( await httpStartup( request ) );
+		const after = fixture( 'state' );
+		expectComplete( after );
+		expect( after.settings ).toBe( before.settings );
+		expect( after.claims ).toBe( before.claims );
+		expect( after.importedTotal ).toBe( before.importedTotal );
+		expect( after.mail ).toBe( before.mail );
+		expect( after.telegram ).toBe( before.telegram );
 
 		// Another startup has nothing left to migrate or import.
-		const repeated = await httpStartup(request);
-		expectQuietStartup(repeated);
-		expect(repeated.writes).toEqual([]);
-		const again = fixture('state');
-		expectComplete(again);
-		expect(again.importedTotal).toBe(after.importedTotal);
-		expect(again.claims).toBe(after.claims);
-	});
-});
+		const repeated = await httpStartup( request );
+		expectQuietStartup( repeated );
+		expect( repeated.writes ).toEqual( [] );
+		const again = fixture( 'state' );
+		expectComplete( again );
+		expect( again.importedTotal ).toBe( after.importedTotal );
+		expect( again.claims ).toBe( after.claims );
+	} );
+} );

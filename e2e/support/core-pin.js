@@ -14,19 +14,19 @@ import { fileURLToPath } from 'node:url';
 import { pinnedVersion } from '../../scripts/wordpress-pin.mjs';
 import { wpCli } from './wp-cli.js';
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const ROOT = fileURLToPath( new URL( '../../', import.meta.url ) );
 
 /** The effective root `core`, resolved the way wp-env does. */
 function effectiveCore() {
-	if (process.env.WP_ENV_CORE) {
+	if ( process.env.WP_ENV_CORE ) {
 		return process.env.WP_ENV_CORE;
 	}
-	for (const file of ['.wp-env.override.json', '.wp-env.json']) {
+	for ( const file of [ '.wp-env.override.json', '.wp-env.json' ] ) {
 		try {
 			const core = JSON.parse(
-				readFileSync(`${ROOT}${file}`, 'utf8')
+				readFileSync( `${ ROOT }${ file }`, 'utf8' )
 			)?.core;
-			if (core !== undefined) {
+			if ( core !== undefined ) {
 				return core;
 			}
 		} catch {
@@ -41,24 +41,24 @@ function effectiveCore() {
  *
  * @param {'setup'|'teardown'} when Which end of the run this is.
  */
-export function checkCorePin(when) {
+export function checkCorePin( when ) {
 	let expected;
 	try {
-		expected = pinnedVersion(effectiveCore());
+		expected = pinnedVersion( effectiveCore() );
 	} catch {
 		// No exact pin (a nightly, a branch): nothing to compare.
 		return;
 	}
-	const loaded = wpCli('core version').trim();
-	if (loaded === expected) {
+	const loaded = wpCli( 'core version' ).trim();
+	if ( loaded === expected ) {
 		// eslint-disable-next-line no-console -- run log for CI.
-		console.log(`WordPress ${loaded} matches the pin at ${when}.`);
+		console.log( `WordPress ${ loaded } matches the pin at ${ when }.` );
 		return;
 	}
-	const message = `The tests site runs WordPress ${loaded} at ${when}, but the pin is ${expected}. Reinstall it with "npx wp-env destroy" and a new start (TESTING.md § WordPress release).`;
-	if (process.env.CI) {
-		throw new Error(message);
+	const message = `The tests site runs WordPress ${ loaded } at ${ when }, but the pin is ${ expected }. Reinstall it with "npx wp-env destroy" and a new start (TESTING.md § WordPress release).`;
+	if ( process.env.CI ) {
+		throw new Error( message );
 	}
 	// eslint-disable-next-line no-console -- local warning only.
-	console.warn(`Warning: ${message}`);
+	console.warn( `Warning: ${ message }` );
 }

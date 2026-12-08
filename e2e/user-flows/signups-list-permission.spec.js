@@ -16,48 +16,54 @@ import { runScript } from '../support/wp-cli.js';
 
 let seed;
 
-test.beforeAll(() => {
-	seed = runScript('seed-signups-list.php', 'E2E_SIGNUPS_SEED');
-});
+test.beforeAll( () => {
+	seed = runScript( 'seed-signups-list.php', 'E2E_SIGNUPS_SEED' );
+} );
 
-test.afterAll(() => {
+test.afterAll( () => {
 	runScript(
 		'cleanup-signups-list.php',
 		'E2E_SIGNUPS_CLEANUP',
-		`${seed.eventId} ${seed.eventDateId} ${seed.groupId} ${seed.memberParticipantId} ${seed.otherParticipantId}`
+		`${ seed.eventId } ${ seed.eventDateId } ${ seed.groupId } ${ seed.memberParticipantId } ${ seed.otherParticipantId }`
 	);
-});
+} );
 
-test.describe('signups-list group permission', () => {
-	test('group member with participant_token sees full participant list', async ({
+test.describe( 'signups-list group permission', () => {
+	test( 'group member with participant_token sees full participant list', async ( {
 		browser,
-	}) => {
+	} ) => {
 		const context = await browser.newContext();
 		const page = await context.newPage();
 
 		await page.goto(
-			`${seed.pageUrl}?participant_token=${seed.memberToken}`
+			`${ seed.pageUrl }?participant_token=${ seed.memberToken }`
 		);
 
-		await expect(page.locator('.audience-signups__list')).toBeVisible();
+		await expect( page.locator( '.audience-signups__list' ) ).toBeVisible();
 		await expect(
-			page.locator('.audience-signups__count')
+			page.locator( '.audience-signups__count' )
 		).not.toBeVisible();
 
 		await context.close();
-	});
+	} );
 
-	test('non-member participant_token shows count-only fallback', async ({
+	test( 'non-member participant_token shows count-only fallback', async ( {
 		browser,
-	}) => {
+	} ) => {
 		const context = await browser.newContext();
 		const page = await context.newPage();
 
-		await page.goto(`${seed.pageUrl}?participant_token=${seed.otherToken}`);
+		await page.goto(
+			`${ seed.pageUrl }?participant_token=${ seed.otherToken }`
+		);
 
-		await expect(page.locator('.audience-signups__count')).toBeVisible();
-		await expect(page.locator('.audience-signups__list')).not.toBeVisible();
+		await expect(
+			page.locator( '.audience-signups__count' )
+		).toBeVisible();
+		await expect(
+			page.locator( '.audience-signups__list' )
+		).not.toBeVisible();
 
 		await context.close();
-	});
-});
+	} );
+} );

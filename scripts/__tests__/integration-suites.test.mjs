@@ -7,7 +7,7 @@ import test from 'node:test';
 import { selectSuites, WORKSPACES } from '../integration-suites.mjs';
 
 const script = fileURLToPath(
-	new URL('../integration-suites.mjs', import.meta.url)
+	new URL( '../integration-suites.mjs', import.meta.url )
 );
 
 const BOTH = { api: true, e2e: true };
@@ -84,44 +84,44 @@ const SCENARIOS = [
 	],
 ];
 
-const paths = (list) => list.trim().split(/\s+/);
+const paths = ( list ) => list.trim().split( /\s+/ );
 
-function assertEachSelects(files, expected) {
-	for (const file of files) {
-		assert.deepEqual(selectSuites([file]), expected, file);
+function assertEachSelects( files, expected ) {
+	for ( const file of files ) {
+		assert.deepEqual( selectSuites( [ file ] ), expected, file );
 	}
 }
 
-test('every workspace in the root package.json selects both suites', () => {
+test( 'every workspace in the root package.json selects both suites', () => {
 	const workspaces = JSON.parse(
-		readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
+		readFileSync( new URL( '../../package.json', import.meta.url ), 'utf8' )
 	).workspaces;
-	assert.deepEqual(WORKSPACES, workspaces);
-	assert.ok(workspaces.includes('fair-payments-connector-experimental'));
+	assert.deepEqual( WORKSPACES, workspaces );
+	assert.ok( workspaces.includes( 'fair-payments-connector-experimental' ) );
 	const files = paths(
 		`plugin.php src/Services/Example.php package.json composer.json
 		composer.lock webpack.config.cjs README.md`
 	);
-	for (const workspace of workspaces) {
+	for ( const workspace of workspaces ) {
 		assertEachSelects(
-			files.map((file) => `${workspace}/${file}`),
+			files.map( ( file ) => `${ workspace }/${ file }` ),
 			BOTH
 		);
 	}
-});
+} );
 
-for (const [name, expected, list] of SCENARIOS) {
-	test(name, () => assertEachSelects(paths(list), expected));
+for ( const [ name, expected, list ] of SCENARIOS ) {
+	test( name, () => assertEachSelects( paths( list ), expected ) );
 }
 
-test('a documentation-only change set runs nothing', () => {
+test( 'a documentation-only change set runs nothing', () => {
 	assert.deepEqual(
-		selectSuites(['TESTING.md', 'README.md', 'docs/notes.md']),
+		selectSuites( [ 'TESTING.md', 'README.md', 'docs/notes.md' ] ),
 		NONE
 	);
-});
+} );
 
-test('push and pull_request share these filters, with no event path filters', () => {
+test( 'push and pull_request share these filters, with no event path filters', () => {
 	const workflow = readFileSync(
 		new URL(
 			'../../.github/workflows/integration-tests.yml',
@@ -130,35 +130,38 @@ test('push and pull_request share these filters, with no event path filters', ()
 		'utf8'
 	);
 	const triggers = workflow.slice(
-		workflow.indexOf('\non:\n'),
-		workflow.indexOf('\njobs:\n')
+		workflow.indexOf( '\non:\n' ),
+		workflow.indexOf( '\njobs:\n' )
 	);
-	assert.match(triggers, /\n {4}push:\n {8}branches: \[main\]\n/);
-	assert.match(triggers, /\n {4}pull_request:\n {8}branches: \[main\]\n/);
-	assert.doesNotMatch(triggers, /paths(-ignore)?:/);
+	assert.match( triggers, /\n {4}push:\n {8}branches: \[main\]\n/ );
+	assert.match( triggers, /\n {4}pull_request:\n {8}branches: \[main\]\n/ );
+	assert.doesNotMatch( triggers, /paths(-ignore)?:/ );
 	assert.match(
 		workflow,
 		/\| node scripts\/integration-suites\.mjs \| tee -a "\$GITHUB_OUTPUT"/
 	);
-});
+} );
 
-function run(args, input) {
-	return new Promise((resolve, reject) => {
+function run( args, input ) {
+	return new Promise( ( resolve, reject ) => {
 		const child = execFile(
 			process.execPath,
-			[script, ...args],
-			(error, stdout) => (error ? reject(error) : resolve(stdout))
+			[ script, ...args ],
+			( error, stdout ) => ( error ? reject( error ) : resolve( stdout ) )
 		);
-		child.stdin.end(input);
-	});
+		child.stdin.end( input );
+	} );
 }
 
-test('the CLI prints GitHub outputs from stdin or --all', async () => {
-	assert.equal(await run([], 'README.md\n'), 'api=false\ne2e=false\n');
-	assert.equal(await run([], 'e2e/smoke.spec.js\n'), 'api=false\ne2e=true\n');
+test( 'the CLI prints GitHub outputs from stdin or --all', async () => {
+	assert.equal( await run( [], 'README.md\n' ), 'api=false\ne2e=false\n' );
 	assert.equal(
-		await run([], 'fair-events/src/Services/Example.php\n'),
+		await run( [], 'e2e/smoke.spec.js\n' ),
+		'api=false\ne2e=true\n'
+	);
+	assert.equal(
+		await run( [], 'fair-events/src/Services/Example.php\n' ),
 		'api=true\ne2e=true\n'
 	);
-	assert.equal(await run(['--all'], ''), 'api=true\ne2e=true\n');
-});
+	assert.equal( await run( [ '--all' ], '' ), 'api=true\ne2e=true\n' );
+} );

@@ -5,5 +5,5 @@
 import { checkCorePin } from './support/core-pin.js';
 
 export default function globalTeardown() {
-	checkCorePin('teardown');
+	checkCorePin( 'teardown' );
 }

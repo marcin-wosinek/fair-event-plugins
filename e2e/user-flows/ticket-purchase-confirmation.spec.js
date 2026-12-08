@@ -38,39 +38,39 @@ const scenarios = [
 	},
 ];
 
-test.describe('ticket purchase confirmation', () => {
-	for (const scenario of scenarios) {
-		test(scenario.name, async ({ page, seedEvent }) => {
+test.describe( 'ticket purchase confirmation', () => {
+	for ( const scenario of scenarios ) {
+		test( scenario.name, async ( { page, seedEvent } ) => {
 			// Each scenario gets its own fresh, isolated paid event so the two
 			// runs never share a participants list (and clean up afterwards).
-			const event = seedEvent('paid');
+			const event = seedEvent( 'paid' );
 
 			const stamp = Date.now();
 			const buyerName = `E2E ${
 				scenario.optIn ? 'OptIn' : 'OptOut'
-			} ${stamp}`;
+			} ${ stamp }`;
 			const email = `buyer.${
 				scenario.optIn ? 'optin' : 'optout'
-			}.${stamp}@example.test`;
+			}.${ stamp }@example.test`;
 
 			// Public event page renders the signup block; the "I'm new"
 			// registration form is shown by default for anonymous visitors.
-			await page.goto(event.pageUrl);
-			const form = page.locator('.fair-events-get-tickets-form');
-			await expect(form).toBeVisible();
+			await page.goto( event.pageUrl );
+			const form = page.locator( '.fair-events-get-tickets-form' );
+			await expect( form ).toBeVisible();
 
 			// One paid ticket type is seeded and auto-selected; assert it carries
 			// a positive price so the paid path (not the free path) is exercised.
-			const ticket = form.locator('input[name="ticket_type_id"]');
+			const ticket = form.locator( 'input[name="ticket_type_id"]' );
 			await ticket.check();
 			expect(
-				Number(await ticket.getAttribute('data-ticket-price'))
-			).toBeGreaterThan(0);
+				Number( await ticket.getAttribute( 'data-ticket-price' ) )
+			).toBeGreaterThan( 0 );
 
-			await form.locator('input[name="name"]').fill(buyerName);
-			await form.locator('input[name="email"]').fill(email);
-			if (scenario.optIn) {
-				await form.locator('input[name="mailing_opt_in"]').check();
+			await form.locator( 'input[name="name"]' ).fill( buyerName );
+			await form.locator( 'input[name="email"]' ).fill( email );
+			if ( scenario.optIn ) {
+				await form.locator( 'input[name="mailing_opt_in"]' ).check();
 			}
 
 			// Submit → register REST call returns payment_required with a
@@ -79,27 +79,27 @@ test.describe('ticket purchase confirmation', () => {
 			// Wait for the final confirmation UI rather than a specific mid-chain
 			// navigation (waitForURL can abort with ERR_NETWORK_IO_SUSPENDED when a
 			// redirect supersedes it), then assert the callback URL by polling.
-			await form.locator('.form-button').click();
+			await form.locator( '.form-button' ).click();
 			await expect(
-				page.getByText('Payment confirmed', { exact: false })
-			).toBeVisible({ timeout: 30000 });
-			await expect(page).toHaveURL(/fair_payment_callback=true/);
+				page.getByText( 'Payment confirmed', { exact: false } )
+			).toBeVisible( { timeout: 30000 } );
+			await expect( page ).toHaveURL( /fair_payment_callback=true/ );
 
 			// Server-side state: consent recorded per opt-in, row signed up, and
 			// the captured mail for this buyer.
 			const state = runScript(
 				'signup-state.php',
 				'E2E_STATE',
-				`${email} ${event.eventDateId}`
+				`${ email } ${ event.eventDateId }`
 			);
 
-			expect(state.found).toBe(true);
-			expect(state.label).toBe('signed_up');
-			expect(state.email_profile).toBe(scenario.expectedProfile);
+			expect( state.found ).toBe( true );
+			expect( state.label ).toBe( 'signed_up' );
+			expect( state.email_profile ).toBe( scenario.expectedProfile );
 
 			// The payment confirmation email goes out in both cases.
-			const confirmation = state.mail.find((m) =>
-				m.subject.includes('Signup confirmed')
+			const confirmation = state.mail.find( ( m ) =>
+				m.subject.includes( 'Signup confirmed' )
 			);
 			expect(
 				confirmation,
@@ -108,17 +108,17 @@ test.describe('ticket purchase confirmation', () => {
 
 			// Shared formatter fields (#1369): event date, registration
 			// reference, ticket type, and (paid path) amount paid.
-			expect(confirmation.body).toContain('Event date:');
-			expect(confirmation.body).toContain('Registration reference:');
-			expect(confirmation.body).toContain('Ticket type:');
-			expect(confirmation.body).toContain('General Admission');
-			expect(confirmation.body).toContain('Amount paid:');
+			expect( confirmation.body ).toContain( 'Event date:' );
+			expect( confirmation.body ).toContain( 'Registration reference:' );
+			expect( confirmation.body ).toContain( 'Ticket type:' );
+			expect( confirmation.body ).toContain( 'General Admission' );
+			expect( confirmation.body ).toContain( 'Amount paid:' );
 
 			// The marketing (double opt-in) email is sent ONLY when opting in.
-			const marketing = state.mail.find((m) =>
-				m.subject.includes('Confirm your subscription')
+			const marketing = state.mail.find( ( m ) =>
+				m.subject.includes( 'Confirm your subscription' )
 			);
-			if (scenario.optIn) {
+			if ( scenario.optIn ) {
 				expect(
 					marketing,
 					'a "Confirm your subscription" email should be sent when opting in'
@@ -134,8 +134,8 @@ test.describe('ticket purchase confirmation', () => {
 			// also fire here — fair-audience is active, so it already sent the
 			// richer "Signup confirmed" email above; a duplicate would show up
 			// as extra captured mail beyond the two subjects asserted here.
-			const ownBaselineConfirmation = state.mail.find((m) =>
-				m.subject.includes('registration')
+			const ownBaselineConfirmation = state.mail.find( ( m ) =>
+				m.subject.includes( 'registration' )
 			);
 			expect(
 				ownBaselineConfirmation,
@@ -145,14 +145,14 @@ test.describe('ticket purchase confirmation', () => {
 			// Organizer-facing: the buyer's name is on the per-event participants
 			// page. Drive the real admin UI (React app fetching the participants
 			// REST endpoint), not a DB read.
-			await loginAsAdmin(page);
+			await loginAsAdmin( page );
 			await page.goto(
-				`/wp-admin/admin.php?page=fair-audience-event-participants&event_date_id=${event.eventDateId}`
+				`/wp-admin/admin.php?page=fair-audience-event-participants&event_date_id=${ event.eventDateId }`
 			);
 			await expect(
-				page.locator('#fair-audience-event-participants-root')
+				page.locator( '#fair-audience-event-participants-root' )
 			).toBeVisible();
-			await expect(page.getByText(buyerName)).toBeVisible();
-		});
+			await expect( page.getByText( buyerName ) ).toBeVisible();
+		} );
 	}
-});
+} );

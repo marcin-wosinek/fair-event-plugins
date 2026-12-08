@@ -5,5 +5,5 @@
 import { checkCorePin } from './support/core-pin.js';
 
 export default function globalSetup() {
-	checkCorePin('setup');
+	checkCorePin( 'setup' );
 }

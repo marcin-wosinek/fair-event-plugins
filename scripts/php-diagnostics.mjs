@@ -20,8 +20,8 @@ export const TOKEN_CONSTANT = 'FAIR_E2E_PHP_DIAGNOSTICS_TOKEN';
 export const CONTAINER_LOG_DIRECTORY =
 	'/var/www/html/wp-content/fair-php-diagnostics';
 export const CONTAINER_LOGS = {
-	http: `${CONTAINER_LOG_DIRECTORY}/http.log`,
-	cli: `${CONTAINER_LOG_DIRECTORY}/cli.log`,
+	http: `${ CONTAINER_LOG_DIRECTORY }/http.log`,
+	cli: `${ CONTAINER_LOG_DIRECTORY }/cli.log`,
 };
 const CONFIG_PATH = '/var/www/html/wp-config.php';
 // Kept next to wp-config.php so it survives a container restart, with a .php
@@ -32,16 +32,16 @@ const MISSING = 'fair-php-diagnostics-log:missing';
 
 // Composer packages built from this repository and bundled into plugins'
 // vendor directories. Their entries belong to us, not to a third party.
-const REPOSITORY_COMPOSER_PACKAGES = ['fair-events/shared'];
+const REPOSITORY_COMPOSER_PACKAGES = [ 'fair-events/shared' ];
 
 export const OWNERS = [
-	['repository', 'Repository plugins'],
-	['test-support', 'Test support (e2e mu-plugins and drop-ins)'],
-	['bundled', 'Bundled third-party dependencies'],
-	['core', 'WordPress core'],
-	['third-party', 'Other plugins and themes'],
-	['wp-cli', 'WP-CLI'],
-	['unknown', 'Unknown source'],
+	[ 'repository', 'Repository plugins' ],
+	[ 'test-support', 'Test support (e2e mu-plugins and drop-ins)' ],
+	[ 'bundled', 'Bundled third-party dependencies' ],
+	[ 'core', 'WordPress core' ],
+	[ 'third-party', 'Other plugins and themes' ],
+	[ 'wp-cli', 'WP-CLI' ],
+	[ 'unknown', 'Unknown source' ],
 ];
 
 const PHP_SEVERITIES = [
@@ -61,7 +61,9 @@ const PHP_SEVERITIES = [
 
 const ENTRY_START =
 	/^\[(\d{2}-[A-Za-z]{3}-\d{4} \d{2}:\d{2}:\d{2}(?: [^\]]+)?)\] ?(.*)$/;
-const PHP_ENTRY = new RegExp(`^PHP (${PHP_SEVERITIES.join('|')}):\\s+(.*)$`);
+const PHP_ENTRY = new RegExp(
+	`^PHP (${ PHP_SEVERITIES.join( '|' ) }):\\s+(.*)$`
+);
 // Xdebug-style and PHP's own trace lines are logged as separate timestamped
 // lines; they belong to the entry above them.
 const PHP_TRACE_LINE = /^PHP (?:Stack trace:|\s+\d+\.\s)/;
@@ -70,16 +72,16 @@ export function createToken() {
 	return randomUUID();
 }
 
-export function probeMarker(token) {
-	return `fair-php-diagnostics-probe:${token}`;
+export function probeMarker( token ) {
+	return `fair-php-diagnostics-probe:${ token }`;
 }
 
-function testsCli(args) {
-	return ['wp-env', 'run', 'tests-cli', ...args];
+function testsCli( args ) {
+	return [ 'wp-env', 'run', 'tests-cli', ...args ];
 }
 
-function shell(script) {
-	return testsCli(['sh', '-c', script]);
+function shell( script ) {
+	return testsCli( [ 'sh', '-c', script ] );
 }
 
 /**
@@ -88,18 +90,18 @@ function shell(script) {
  * @param {string} token The run's probe token.
  * @return {Array<[string, string]>} Constant names and raw values.
  */
-export function diagnosticsConstants(token) {
-	if (!/^[A-Za-z0-9-]+$/.test(token)) {
-		throw new Error('The diagnostics token must be alphanumeric.');
+export function diagnosticsConstants( token ) {
+	if ( ! /^[A-Za-z0-9-]+$/.test( token ) ) {
+		throw new Error( 'The diagnostics token must be alphanumeric.' );
 	}
 	return [
-		['WP_DEBUG', 'true'],
-		['WP_DEBUG_DISPLAY', 'false'],
+		[ 'WP_DEBUG', 'true' ],
+		[ 'WP_DEBUG_DISPLAY', 'false' ],
 		[
 			'WP_DEBUG_LOG',
-			`'cli' === PHP_SAPI ? '${CONTAINER_LOGS.cli}' : '${CONTAINER_LOGS.http}'`,
+			`'cli' === PHP_SAPI ? '${ CONTAINER_LOGS.cli }' : '${ CONTAINER_LOGS.http }'`,
 		],
-		[TOKEN_CONSTANT, `'${token}'`],
+		[ TOKEN_CONSTANT, `'${ token }'` ],
 	];
 }
 
@@ -114,41 +116,41 @@ export function diagnosticsConstants(token) {
  * @param {Function} root.logger Log sink.
  * @return {Promise<{ok: boolean, reason?: string}>} Result.
  */
-export async function enableDiagnostics({ run, token, logger }) {
+export async function enableDiagnostics( { run, token, logger } ) {
 	const prepare = await run(
 		'npx',
 		shell(
 			[
 				'set -e',
-				`if [ -f ${CONFIG_BACKUP} ]; then cp ${CONFIG_BACKUP} ${CONFIG_PATH}; echo restored-leftover; fi`,
-				`cp ${CONFIG_PATH} ${CONFIG_BACKUP}`,
-				`rm -rf ${CONTAINER_LOG_DIRECTORY}`,
-				`mkdir -p ${CONTAINER_LOG_DIRECTORY}`,
-			].join('; ')
+				`if [ -f ${ CONFIG_BACKUP } ]; then cp ${ CONFIG_BACKUP } ${ CONFIG_PATH }; echo restored-leftover; fi`,
+				`cp ${ CONFIG_PATH } ${ CONFIG_BACKUP }`,
+				`rm -rf ${ CONTAINER_LOG_DIRECTORY }`,
+				`mkdir -p ${ CONTAINER_LOG_DIRECTORY }`,
+			].join( '; ' )
 		),
 		{ capture: true }
 	);
-	if (prepare.code !== 0) {
+	if ( prepare.code !== 0 ) {
 		return {
 			ok: false,
-			reason: `could not back up wp-config.php or prepare ${CONTAINER_LOG_DIRECTORY} (exit ${prepare.code})`,
+			reason: `could not back up wp-config.php or prepare ${ CONTAINER_LOG_DIRECTORY } (exit ${ prepare.code })`,
 		};
 	}
-	if (prepare.stdout.includes('restored-leftover')) {
+	if ( prepare.stdout.includes( 'restored-leftover' ) ) {
 		logger(
 			'Restored wp-config.php from the backup an earlier, interrupted diagnostics run left behind.'
 		);
 	}
-	for (const [name, value] of diagnosticsConstants(token)) {
+	for ( const [ name, value ] of diagnosticsConstants( token ) ) {
 		const result = await run(
 			'npx',
-			testsCli(['wp', 'config', 'set', name, value, '--raw']),
+			testsCli( [ 'wp', 'config', 'set', name, value, '--raw' ] ),
 			{ capture: true }
 		);
-		if (result.code !== 0) {
+		if ( result.code !== 0 ) {
 			return {
 				ok: false,
-				reason: `could not set ${name} in wp-config.php (exit ${result.code})`,
+				reason: `could not set ${ name } in wp-config.php (exit ${ result.code })`,
 			};
 		}
 	}
@@ -162,11 +164,11 @@ export async function enableDiagnostics({ run, token, logger }) {
  * @param {Function} root.run Executor run(command, args, options).
  * @return {Promise<{ok: boolean, reason?: string}>} Result.
  */
-export async function restoreDiagnostics({ run }) {
+export async function restoreDiagnostics( { run } ) {
 	const result = await run(
 		'npx',
 		shell(
-			`set -e; mv ${CONFIG_BACKUP} ${CONFIG_PATH}; rm -rf ${CONTAINER_LOG_DIRECTORY}`
+			`set -e; mv ${ CONFIG_BACKUP } ${ CONFIG_PATH }; rm -rf ${ CONTAINER_LOG_DIRECTORY }`
 		),
 		{ capture: true }
 	);
@@ -174,7 +176,7 @@ export async function restoreDiagnostics({ run }) {
 		? { ok: true }
 		: {
 				ok: false,
-				reason: `could not restore wp-config.php from ${CONFIG_BACKUP} (exit ${result.code})`,
+				reason: `could not restore wp-config.php from ${ CONFIG_BACKUP } (exit ${ result.code })`,
 			};
 }
 
@@ -188,28 +190,28 @@ export async function restoreDiagnostics({ run }) {
  * @param {string}   path Container path.
  * @return {Promise<{ok: boolean, missing?: boolean, text?: string}>} Result.
  */
-async function readContainerLog(run, path) {
+async function readContainerLog( run, path ) {
 	const result = await run(
 		'npx',
 		shell(
-			`if [ -f ${path} ]; then echo ${PRESENT}; cat ${path}; else echo ${MISSING}; fi`
+			`if [ -f ${ path } ]; then echo ${ PRESENT }; cat ${ path }; else echo ${ MISSING }; fi`
 		),
 		{ capture: true }
 	);
-	if (result.code !== 0) {
+	if ( result.code !== 0 ) {
 		return { ok: false, missing: false };
 	}
-	const newline = result.stdout.indexOf('\n');
+	const newline = result.stdout.indexOf( '\n' );
 	const status = (
-		newline === -1 ? result.stdout : result.stdout.slice(0, newline)
+		newline === -1 ? result.stdout : result.stdout.slice( 0, newline )
 	).trim();
-	if (status === MISSING) {
+	if ( status === MISSING ) {
 		return { ok: false, missing: true };
 	}
-	if (status !== PRESENT) {
+	if ( status !== PRESENT ) {
 		return { ok: false, missing: false };
 	}
-	return { ok: true, text: result.stdout.slice(newline + 1) };
+	return { ok: true, text: result.stdout.slice( newline + 1 ) };
 }
 
 /**
@@ -220,21 +222,21 @@ async function readContainerLog(run, path) {
  * @param {Function} root.run Executor run(command, args, options).
  * @return {Promise<{ok: boolean, reason?: string, logs?: Object}>} Result.
  */
-export async function collectLogs({ run }) {
-	const http = await readContainerLog(run, CONTAINER_LOGS.http);
-	if (!http.ok) {
+export async function collectLogs( { run } ) {
+	const http = await readContainerLog( run, CONTAINER_LOGS.http );
+	if ( ! http.ok ) {
 		return {
 			ok: false,
 			reason: http.missing
-				? `${CONTAINER_LOGS.http} does not exist`
-				: `${CONTAINER_LOGS.http} could not be read`,
+				? `${ CONTAINER_LOGS.http } does not exist`
+				: `${ CONTAINER_LOGS.http } could not be read`,
 		};
 	}
-	const cli = await readContainerLog(run, CONTAINER_LOGS.cli);
-	if (!cli.ok && !cli.missing) {
+	const cli = await readContainerLog( run, CONTAINER_LOGS.cli );
+	if ( ! cli.ok && ! cli.missing ) {
 		return {
 			ok: false,
-			reason: `${CONTAINER_LOGS.cli} could not be read`,
+			reason: `${ CONTAINER_LOGS.cli } could not be read`,
 		};
 	}
 	return { ok: true, logs: { http: http.text, cli: cli.text ?? '' } };
@@ -250,22 +252,22 @@ export async function collectLogs({ run }) {
  * @param {Function} root.fetchImpl fetch().
  * @return {Promise<{ok: boolean, reason?: string, runtime?: Object}>} Result.
  */
-export async function sendProbe({ baseUrl, token, fetchImpl = fetch }) {
+export async function sendProbe( { baseUrl, token, fetchImpl = fetch } ) {
 	let response;
 	let body;
 	try {
-		response = await fetchImpl(`${baseUrl}/`, {
-			headers: { [PROBE_HEADER]: token },
+		response = await fetchImpl( `${ baseUrl }/`, {
+			headers: { [ PROBE_HEADER ]: token },
 			redirect: 'manual',
-		});
+		} );
 		body = await response.text();
-	} catch (error) {
+	} catch ( error ) {
 		return {
 			ok: false,
-			reason: `the probe request failed: ${error.message}`,
+			reason: `the probe request failed: ${ error.message }`,
 		};
 	}
-	if (body.includes(probeMarker(token))) {
+	if ( body.includes( probeMarker( token ) ) ) {
 		return {
 			ok: false,
 			reason: 'the probe warning was displayed in the response; debug display must stay off',
@@ -273,14 +275,14 @@ export async function sendProbe({ baseUrl, token, fetchImpl = fetch }) {
 	}
 	let answer;
 	try {
-		answer = JSON.parse(body);
+		answer = JSON.parse( body );
 	} catch {
 		answer = undefined;
 	}
-	if (response.status !== 200 || answer?.probe !== 'sent') {
+	if ( response.status !== 200 || answer?.probe !== 'sent' ) {
 		return {
 			ok: false,
-			reason: `the probe mu-plugin did not answer (HTTP ${response.status}); check that e2e/mu-plugins/fair-e2e-php-diagnostics.php is mounted and ${TOKEN_CONSTANT} is set`,
+			reason: `the probe mu-plugin did not answer (HTTP ${ response.status }); check that e2e/mu-plugins/fair-e2e-php-diagnostics.php is mounted and ${ TOKEN_CONSTANT } is set`,
 		};
 	}
 	return {
@@ -299,52 +301,52 @@ export async function sendProbe({ baseUrl, token, fetchImpl = fetch }) {
  * @param {Function} root.fetchImpl fetch().
  * @return {Promise<{ok: boolean, reason?: string, runtime?: Object}>} Result.
  */
-export async function verifyLogging({ run, baseUrl, token, fetchImpl }) {
-	const probe = await sendProbe({ baseUrl, token, fetchImpl });
-	if (!probe.ok) {
+export async function verifyLogging( { run, baseUrl, token, fetchImpl } ) {
+	const probe = await sendProbe( { baseUrl, token, fetchImpl } );
+	if ( ! probe.ok ) {
 		return probe;
 	}
-	const collected = await collectLogs({ run });
-	if (!collected.ok) {
+	const collected = await collectLogs( { run } );
+	if ( ! collected.ok ) {
 		return {
 			ok: false,
-			reason: `the probe warning did not reach the log: ${collected.reason}`,
+			reason: `the probe warning did not reach the log: ${ collected.reason }`,
 		};
 	}
-	const found = parseLog(collected.logs.http, 'http').some((entry) =>
-		entry.text.includes(probeMarker(token))
+	const found = parseLog( collected.logs.http, 'http' ).some( ( entry ) =>
+		entry.text.includes( probeMarker( token ) )
 	);
-	if (!found) {
+	if ( ! found ) {
 		return {
 			ok: false,
-			reason: `the probe warning is missing from ${CONTAINER_LOGS.http}`,
+			reason: `the probe warning is missing from ${ CONTAINER_LOGS.http }`,
 		};
 	}
 	return probe;
 }
 
-function locate(message, continuation) {
-	const uncaught = message.match(/^(Uncaught .*?) in (\S+?):(\d+)$/);
-	if (uncaught) {
+function locate( message, continuation ) {
+	const uncaught = message.match( /^(Uncaught .*?) in (\S+?):(\d+)$/ );
+	if ( uncaught ) {
 		return {
-			message: uncaught[1],
-			file: uncaught[2],
-			line: Number(uncaught[3]),
+			message: uncaught[ 1 ],
+			file: uncaught[ 2 ],
+			line: Number( uncaught[ 3 ] ),
 		};
 	}
-	const located = message.match(/^(.*) in (.+?) on line (\d+)$/);
-	if (located) {
+	const located = message.match( /^(.*) in (.+?) on line (\d+)$/ );
+	if ( located ) {
 		return {
-			message: located[1],
-			file: located[2],
-			line: Number(located[3]),
+			message: located[ 1 ],
+			file: located[ 2 ],
+			line: Number( located[ 3 ] ),
 		};
 	}
 	const thrown = continuation
-		.map((text) => text.match(/^\s*thrown in (.+?) on line (\d+)$/))
-		.find(Boolean);
-	if (thrown) {
-		return { message, file: thrown[1], line: Number(thrown[2]) };
+		.map( ( text ) => text.match( /^\s*thrown in (.+?) on line (\d+)$/ ) )
+		.find( Boolean );
+	if ( thrown ) {
+		return { message, file: thrown[ 1 ], line: Number( thrown[ 2 ] ) };
 	}
 	return { message, file: undefined, line: undefined };
 }
@@ -358,37 +360,37 @@ function locate(message, continuation) {
  * @return {Object[]} Entries: kind ("php", "log" or "unparsed"), severity,
  *   message, file, line and the full text.
  */
-export function parseLog(text, runtime) {
+export function parseLog( text, runtime ) {
 	const entries = [];
 	let current;
-	for (const raw of text.split('\n')) {
-		const lineText = raw.replace(/\r$/, '');
-		const start = lineText.match(ENTRY_START);
-		if (start && !(current && PHP_TRACE_LINE.test(start[2]))) {
-			current = { runtime, first: start[2], continuation: [] };
-			entries.push(current);
-		} else if (current) {
-			current.continuation.push(start ? start[2] : lineText);
-		} else if (lineText.trim() !== '') {
-			entries.push({
+	for ( const raw of text.split( '\n' ) ) {
+		const lineText = raw.replace( /\r$/, '' );
+		const start = lineText.match( ENTRY_START );
+		if ( start && ! ( current && PHP_TRACE_LINE.test( start[ 2 ] ) ) ) {
+			current = { runtime, first: start[ 2 ], continuation: [] };
+			entries.push( current );
+		} else if ( current ) {
+			current.continuation.push( start ? start[ 2 ] : lineText );
+		} else if ( lineText.trim() !== '' ) {
+			entries.push( {
 				runtime,
 				kind: 'unparsed',
 				severity: 'Unparsed',
 				message: lineText,
 				text: lineText,
-			});
+			} );
 		}
 	}
-	return entries.map((entry) => {
-		if (entry.kind === 'unparsed') {
+	return entries.map( ( entry ) => {
+		if ( entry.kind === 'unparsed' ) {
 			return entry;
 		}
 		const continuation = entry.continuation.filter(
-			(value) => value.trim() !== ''
+			( value ) => value.trim() !== ''
 		);
-		const textValue = [entry.first, ...continuation].join('\n');
-		const php = entry.first.match(PHP_ENTRY);
-		if (!php) {
+		const textValue = [ entry.first, ...continuation ].join( '\n' );
+		const php = entry.first.match( PHP_ENTRY );
+		if ( ! php ) {
 			return {
 				runtime,
 				kind: 'log',
@@ -402,11 +404,11 @@ export function parseLog(text, runtime) {
 		return {
 			runtime,
 			kind: 'php',
-			severity: php[1],
-			...locate(php[2], continuation),
+			severity: php[ 1 ],
+			...locate( php[ 2 ], continuation ),
 			text: textValue,
 		};
-	});
+	} );
 }
 
 /**
@@ -416,43 +418,45 @@ export function parseLog(text, runtime) {
  * @param {string[]}         workspaces Repository workspaces (plugin slugs).
  * @return {string} One of the OWNERS keys.
  */
-export function classifySource(file, workspaces) {
-	if (!file) {
+export function classifySource( file, workspaces ) {
+	if ( ! file ) {
 		return 'unknown';
 	}
-	if (file.startsWith('phar://') || /\/wp-cli\//.test(file)) {
+	if ( file.startsWith( 'phar://' ) || /\/wp-cli\//.test( file ) ) {
 		return 'wp-cli';
 	}
-	const plugin = file.match(/\/wp-content\/plugins\/([^/]+)\/(.*)$/);
-	if (plugin) {
-		if (!workspaces.includes(plugin[1])) {
+	const plugin = file.match( /\/wp-content\/plugins\/([^/]+)\/(.*)$/ );
+	if ( plugin ) {
+		if ( ! workspaces.includes( plugin[ 1 ] ) ) {
 			return 'third-party';
 		}
-		const vendored = plugin[2].match(/(?:^|\/)vendor\/([^/]+\/[^/]+)\//);
-		if (vendored) {
-			return REPOSITORY_COMPOSER_PACKAGES.includes(vendored[1])
+		const vendored = plugin[ 2 ].match(
+			/(?:^|\/)vendor\/([^/]+\/[^/]+)\//
+		);
+		if ( vendored ) {
+			return REPOSITORY_COMPOSER_PACKAGES.includes( vendored[ 1 ] )
 				? 'repository'
 				: 'bundled';
 		}
-		return /(?:^|\/)node_modules\//.test(plugin[2])
+		return /(?:^|\/)node_modules\//.test( plugin[ 2 ] )
 			? 'bundled'
 			: 'repository';
 	}
-	if (/\/wp-content\/(?:mu-plugins\/|db\.php)/.test(file)) {
+	if ( /\/wp-content\/(?:mu-plugins\/|db\.php)/.test( file ) ) {
 		return 'test-support';
 	}
-	if (/\/wp-content\//.test(file)) {
+	if ( /\/wp-content\//.test( file ) ) {
 		return 'third-party';
 	}
-	if (/^\/var\/www\/html\//.test(file)) {
+	if ( /^\/var\/www\/html\//.test( file ) ) {
 		return 'core';
 	}
 	return 'unknown';
 }
 
-function groupEntries(entries, workspaces) {
+function groupEntries( entries, workspaces ) {
 	const groups = new Map();
-	for (const entry of entries) {
+	for ( const entry of entries ) {
 		const key = [
 			entry.runtime,
 			entry.kind,
@@ -460,29 +464,29 @@ function groupEntries(entries, workspaces) {
 			entry.message,
 			entry.file ?? '',
 			entry.line ?? '',
-		].join('\u0000');
-		const group = groups.get(key);
-		if (group) {
+		].join( '\u0000' );
+		const group = groups.get( key );
+		if ( group ) {
 			group.count++;
 		} else {
-			groups.set(key, {
+			groups.set( key, {
 				runtime: entry.runtime,
 				kind: entry.kind,
-				owner: classifySource(entry.file, workspaces),
+				owner: classifySource( entry.file, workspaces ),
 				severity: entry.severity,
 				message: entry.message,
 				file: entry.file ?? null,
 				line: entry.line ?? null,
 				count: 1,
 				example: entry.text,
-			});
+			} );
 		}
 	}
-	return [...groups.values()].sort(
-		(a, b) =>
+	return [ ...groups.values() ].sort(
+		( a, b ) =>
 			b.count - a.count ||
-			a.severity.localeCompare(b.severity) ||
-			a.message.localeCompare(b.message)
+			a.severity.localeCompare( b.severity ) ||
+			a.message.localeCompare( b.message )
 	);
 }
 
@@ -498,25 +502,29 @@ function groupEntries(entries, workspaces) {
  * @param {string[]} root.workspaces Repository workspaces.
  * @return {Object} Report.
  */
-export function buildReport({
+export function buildReport( {
 	logs,
 	token,
 	context,
 	logging,
 	failure,
 	workspaces,
-}) {
-	const marker = probeMarker(token);
+} ) {
+	const marker = probeMarker( token );
 	const entries = [
-		...parseLog(logs?.http ?? '', 'http'),
-		...parseLog(logs?.cli ?? '', 'cli'),
+		...parseLog( logs?.http ?? '', 'http' ),
+		...parseLog( logs?.cli ?? '', 'cli' ),
 	];
-	const probeEntries = entries.filter((entry) => entry.text.includes(marker));
-	const findings = entries.filter((entry) => !entry.text.includes(marker));
-	const groups = groupEntries(findings, workspaces);
-	const count = (predicate) => findings.filter(predicate).length;
-	const diagnostics = count((entry) => entry.kind === 'php');
-	const unparsed = count((entry) => entry.kind === 'unparsed');
+	const probeEntries = entries.filter( ( entry ) =>
+		entry.text.includes( marker )
+	);
+	const findings = entries.filter(
+		( entry ) => ! entry.text.includes( marker )
+	);
+	const groups = groupEntries( findings, workspaces );
+	const count = ( predicate ) => findings.filter( predicate ).length;
+	const diagnostics = count( ( entry ) => entry.kind === 'php' );
+	const unparsed = count( ( entry ) => entry.kind === 'unparsed' );
 	const testsPassed = context.tests === 'passed';
 	return {
 		suite: context.suite,
@@ -528,18 +536,18 @@ export function buildReport({
 		probeEntries: probeEntries.length,
 		counts: {
 			diagnostics,
-			logMessages: count((entry) => entry.kind === 'log'),
+			logMessages: count( ( entry ) => entry.kind === 'log' ),
 			unparsed,
 			byOwner: Object.fromEntries(
-				OWNERS.map(([owner]) => [
+				OWNERS.map( ( [ owner ] ) => [
 					owner,
 					groups
 						.filter(
-							(group) =>
+							( group ) =>
 								group.owner === owner && group.kind === 'php'
 						)
-						.reduce((sum, group) => sum + group.count, 0),
-				])
+						.reduce( ( sum, group ) => sum + group.count, 0 ),
+				] )
 			),
 		},
 		clean: logging && testsPassed && diagnostics === 0 && unparsed === 0,
@@ -547,39 +555,39 @@ export function buildReport({
 	};
 }
 
-function cell(value) {
-	return String(value ?? '')
-		.replace(/\s+/g, ' ')
-		.replace(/\|/g, '\\|')
-		.slice(0, 300);
+function cell( value ) {
+	return String( value ?? '' )
+		.replace( /\s+/g, ' ' )
+		.replace( /\|/g, '\\|' )
+		.slice( 0, 300 );
 }
 
-function location(group) {
-	if (!group.file) {
+function location( group ) {
+	if ( ! group.file ) {
 		return '';
 	}
 	const file = group.file
-		.replace(/^\/var\/www\/html\/wp-content\/plugins\//, '')
-		.replace(/^\/var\/www\/html\//, '');
-	return `\`${cell(file)}${group.line ? `:${group.line}` : ''}\``;
+		.replace( /^\/var\/www\/html\/wp-content\/plugins\//, '' )
+		.replace( /^\/var\/www\/html\//, '' );
+	return `\`${ cell( file ) }${ group.line ? `:${ group.line }` : '' }\``;
 }
 
-function groupTable(groups, limit = 50) {
+function groupTable( groups, limit = 50 ) {
 	const rows = groups
-		.slice(0, limit)
+		.slice( 0, limit )
 		.map(
-			(group) =>
-				`| ${group.count} | ${group.runtime === 'cli' ? 'WP-CLI' : 'HTTP'} | ${cell(group.severity)} | ${cell(group.message)} | ${location(group)} |`
+			( group ) =>
+				`| ${ group.count } | ${ group.runtime === 'cli' ? 'WP-CLI' : 'HTTP' } | ${ cell( group.severity ) } | ${ cell( group.message ) } | ${ location( group ) } |`
 		);
 	const lines = [
 		'| Count | Runtime | Severity | Message | Location |',
 		'| ---: | --- | --- | --- | --- |',
 		...rows,
 	];
-	if (groups.length > limit) {
+	if ( groups.length > limit ) {
 		lines.push(
 			'',
-			`${groups.length - limit} more groups are in report.json.`
+			`${ groups.length - limit } more groups are in report.json.`
 		);
 	}
 	return lines;
@@ -591,63 +599,65 @@ function groupTable(groups, limit = 50) {
  * @param {Object} report Report from buildReport().
  * @return {string} Markdown.
  */
-export function formatSummary(report) {
+export function formatSummary( report ) {
 	const suite = report.suite === 'e2e' ? 'E2E' : 'API';
 	const label = report.shard
-		? `${suite} shard ${report.shard.current}/${report.shard.total}`
-		: `${suite} tests`;
+		? `${ suite } shard ${ report.shard.current }/${ report.shard.total }`
+		: `${ suite } tests`;
 	let verdict;
-	if (report.logging !== 'verified') {
-		verdict = `**Logging failed:** ${report.loggingFailure}. Nothing below can be read as clean.`;
-	} else if (report.clean) {
+	if ( report.logging !== 'verified' ) {
+		verdict = `**Logging failed:** ${ report.loggingFailure }. Nothing below can be read as clean.`;
+	} else if ( report.clean ) {
 		verdict =
 			'**Clean:** logging was verified with the probe and no PHP diagnostics were recorded.';
-	} else if (report.tests !== 'passed') {
-		verdict = `**Not clean:** the tests ${report.tests === 'failed' ? 'failed' : 'did not run to completion'}, so not every code path was exercised.`;
+	} else if ( report.tests !== 'passed' ) {
+		verdict = `**Not clean:** the tests ${ report.tests === 'failed' ? 'failed' : 'did not run to completion' }, so not every code path was exercised.`;
 	} else {
 		verdict = '**Not clean:** PHP diagnostics were recorded.';
 	}
 	const runtime = report.runtime
-		? `PHP ${report.runtime.php}, WordPress ${report.runtime.wordpress}`
+		? `PHP ${ report.runtime.php }, WordPress ${ report.runtime.wordpress }`
 		: 'unknown';
 	const lines = [
-		`### PHP diagnostics: ${label}`,
+		`### PHP diagnostics: ${ label }`,
 		'',
 		verdict,
 		'',
-		`- Runtime (tests site): ${runtime}`,
-		`- Tests: ${report.tests}`,
-		`- Logging: ${report.logging} (${report.probeEntries} probe ${report.probeEntries === 1 ? 'entry' : 'entries'}, excluded below)`,
-		`- PHP diagnostics: ${report.counts.diagnostics}${
+		`- Runtime (tests site): ${ runtime }`,
+		`- Tests: ${ report.tests }`,
+		`- Logging: ${ report.logging } (${ report.probeEntries } probe ${ report.probeEntries === 1 ? 'entry' : 'entries' }, excluded below)`,
+		`- PHP diagnostics: ${ report.counts.diagnostics }${
 			report.counts.diagnostics
-				? ` (${OWNERS.filter(([owner]) => report.counts.byOwner[owner])
+				? ` (${ OWNERS.filter(
+						( [ owner ] ) => report.counts.byOwner[ owner ]
+					)
 						.map(
-							([owner, title]) =>
-								`${title}: ${report.counts.byOwner[owner]}`
+							( [ owner, title ] ) =>
+								`${ title }: ${ report.counts.byOwner[ owner ] }`
 						)
-						.join('; ')})`
+						.join( '; ' ) })`
 				: ''
 		}`,
-		`- Application log messages: ${report.counts.logMessages}`,
-		`- Unparsed lines: ${report.counts.unparsed}`,
+		`- Application log messages: ${ report.counts.logMessages }`,
+		`- Unparsed lines: ${ report.counts.unparsed }`,
 		'',
 	];
-	for (const [owner, title] of OWNERS) {
+	for ( const [ owner, title ] of OWNERS ) {
 		const groups = report.groups.filter(
-			(group) => group.kind === 'php' && group.owner === owner
+			( group ) => group.kind === 'php' && group.owner === owner
 		);
-		if (groups.length) {
-			lines.push(`#### ${title}`, '', ...groupTable(groups), '');
+		if ( groups.length ) {
+			lines.push( `#### ${ title }`, '', ...groupTable( groups ), '' );
 		}
 	}
-	const other = report.groups.filter((group) => group.kind !== 'php');
-	if (other.length) {
+	const other = report.groups.filter( ( group ) => group.kind !== 'php' );
+	if ( other.length ) {
 		lines.push(
 			'#### Application log messages and unparsed lines',
 			'',
-			...groupTable(other),
+			...groupTable( other ),
 			''
 		);
 	}
-	return lines.join('\n');
+	return lines.join( '\n' );
 }

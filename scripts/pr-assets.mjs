@@ -59,24 +59,24 @@ export const EMPTY_TREE_SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
  * @param {object} [options.body] JSON request body.
  * @returns {object|null} Parsed JSON response, or null for an empty body.
  */
-export function runGhApi({ path, method = 'GET', body }) {
-	const args = ['api', path, '-X', method];
-	if (body !== undefined) {
-		args.push('--input', '-');
+export function runGhApi( { path, method = 'GET', body } ) {
+	const args = [ 'api', path, '-X', method ];
+	if ( body !== undefined ) {
+		args.push( '--input', '-' );
 	}
 
-	const output = execFileSync('gh', args, {
+	const output = execFileSync( 'gh', args, {
 		encoding: 'utf8',
-		input: body !== undefined ? JSON.stringify(body) : undefined,
-	});
+		input: body !== undefined ? JSON.stringify( body ) : undefined,
+	} );
 
-	return output ? JSON.parse(output) : null;
+	return output ? JSON.parse( output ) : null;
 }
 
 /** True when `error` (thrown by a failed `run` call) represents a 404. */
-export function isNotFoundError(error) {
-	const message = `${error?.stderr || error?.message || ''}`;
-	return /HTTP 404/.test(message) || /\bNot Found\b/.test(message);
+export function isNotFoundError( error ) {
+	const message = `${ error?.stderr || error?.message || '' }`;
+	return /HTTP 404/.test( message ) || /\bNot Found\b/.test( message );
 }
 
 /**
@@ -91,31 +91,31 @@ export function isNotFoundError(error) {
  * @param {string} options.branch Branch to ensure.
  * @returns {Promise<{created: boolean}>}
  */
-export async function ensureBranch({ repo, run = runGhApi, branch }) {
+export async function ensureBranch( { repo, run = runGhApi, branch } ) {
 	try {
-		await run({ path: `repos/${repo}/branches/${branch}` });
+		await run( { path: `repos/${ repo }/branches/${ branch }` } );
 		return { created: false };
-	} catch (error) {
-		if (!isNotFoundError(error)) {
+	} catch ( error ) {
+		if ( ! isNotFoundError( error ) ) {
 			throw error;
 		}
 	}
 
-	const commit = await run({
+	const commit = await run( {
 		method: 'POST',
-		path: `repos/${repo}/git/commits`,
+		path: `repos/${ repo }/git/commits`,
 		body: {
-			message: `Initialize ${branch} branch`,
+			message: `Initialize ${ branch } branch`,
 			tree: EMPTY_TREE_SHA,
 			parents: [],
 		},
-	});
+	} );
 
-	await run({
+	await run( {
 		method: 'POST',
-		path: `repos/${repo}/git/refs`,
-		body: { ref: `refs/heads/${branch}`, sha: commit.sha },
-	});
+		path: `repos/${ repo }/git/refs`,
+		body: { ref: `refs/heads/${ branch }`, sha: commit.sha },
+	} );
 
 	return { created: true };
 }
@@ -132,14 +132,14 @@ export async function ensureBranch({ repo, run = runGhApi, branch }) {
  * @param {string} options.branch Branch to read from.
  * @returns {Promise<string|null>}
  */
-export async function getExistingSha({ repo, path, run = runGhApi, branch }) {
+export async function getExistingSha( { repo, path, run = runGhApi, branch } ) {
 	try {
-		const result = await run({
-			path: `repos/${repo}/contents/${path}?ref=${branch}`,
-		});
+		const result = await run( {
+			path: `repos/${ repo }/contents/${ path }?ref=${ branch }`,
+		} );
 		return result?.sha ?? null;
-	} catch (error) {
-		if (isNotFoundError(error)) {
+	} catch ( error ) {
+		if ( isNotFoundError( error ) ) {
 			return null;
 		}
 		throw error;
@@ -162,7 +162,7 @@ export async function getExistingSha({ repo, path, run = runGhApi, branch }) {
  * @param {string} options.branch Branch to write to.
  * @returns {Promise<{path: string, sha: string, rawUrl: string}>}
  */
-export async function uploadFile({
+export async function uploadFile( {
 	repo,
 	path,
 	buffer,
@@ -170,35 +170,35 @@ export async function uploadFile({
 	message,
 	run = runGhApi,
 	branch,
-}) {
+} ) {
 	const body = {
-		message: message || `Add ${path}`,
-		content: buffer.toString('base64'),
+		message: message || `Add ${ path }`,
+		content: buffer.toString( 'base64' ),
 		branch,
 	};
-	if (sha) {
+	if ( sha ) {
 		body.sha = sha;
 	}
 
-	const result = await run({
+	const result = await run( {
 		method: 'PUT',
-		path: `repos/${repo}/contents/${path}`,
+		path: `repos/${ repo }/contents/${ path }`,
 		body,
-	});
+	} );
 
 	const contentSha = result?.content?.sha;
-	if (!contentSha) {
+	if ( ! contentSha ) {
 		throw new Error(
-			`Upload of ${path} did not return a content sha; response: ${JSON.stringify(
+			`Upload of ${ path } did not return a content sha; response: ${ JSON.stringify(
 				result
-			)}`
+			) }`
 		);
 	}
 
 	return {
 		path,
 		sha: contentSha,
-		rawUrl: `https://raw.githubusercontent.com/${repo}/${branch}/${path}`,
+		rawUrl: `https://raw.githubusercontent.com/${ repo }/${ branch }/${ path }`,
 	};
 }
 
@@ -224,8 +224,8 @@ const ATTACHMENT_URL =
 const SAFE_FILENAME = /^[\w.-]+$/;
 
 /** True for a GitHub attachment URL, as opposed to a local path or branch URL. */
-export function isAttachmentUrl(url) {
-	return ATTACHMENT_URL.test(url || '');
+export function isAttachmentUrl( url ) {
+	return ATTACHMENT_URL.test( url || '' );
 }
 
 /**
@@ -239,9 +239,9 @@ export function isAttachmentUrl(url) {
  * @param {string} [options.cwd] Working directory, so `./<file>` resolves.
  * @returns {{status: number, stdout: string, stderr: string}}
  */
-export function runGh(args, { input, cwd } = {}) {
-	const result = spawnSync('gh', args, { encoding: 'utf8', input, cwd });
-	if (result.error) {
+export function runGh( args, { input, cwd } = {} ) {
+	const result = spawnSync( 'gh', args, { encoding: 'utf8', input, cwd } );
+	if ( result.error ) {
 		throw result.error;
 	}
 	return {
@@ -252,90 +252,97 @@ export function runGh(args, { input, cwd } = {}) {
 }
 
 /** Run a `gh api` call and parse its JSON, throwing on a non-zero exit. */
-function ghJson(gh, args, input) {
-	const { status, stdout, stderr } = gh(args, { input });
-	if (status !== 0) {
-		throw new Error(`gh ${args[0]} ${args[1]} failed: ${stderr.trim()}`);
-	}
-	return stdout.trim() ? JSON.parse(stdout) : null;
-}
-
-function escapeRegExp(value) {
-	return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function referencePattern(filename) {
-	return new RegExp(`!\\[${escapeRegExp(filename)}\\]\\(([^)\\s]+)\\)`, 'g');
-}
-
-function assertSafeFilename(filename) {
-	if (!SAFE_FILENAME.test(filename)) {
+function ghJson( gh, args, input ) {
+	const { status, stdout, stderr } = gh( args, { input } );
+	if ( status !== 0 ) {
 		throw new Error(
-			`Screenshot filename "${filename}" may only contain letters, digits, ".", "_" and "-".`
+			`gh ${ args[ 0 ] } ${ args[ 1 ] } failed: ${ stderr.trim() }`
+		);
+	}
+	return stdout.trim() ? JSON.parse( stdout ) : null;
+}
+
+function escapeRegExp( value ) {
+	return value.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
+}
+
+function referencePattern( filename ) {
+	return new RegExp(
+		`!\\[${ escapeRegExp( filename ) }\\]\\(([^)\\s]+)\\)`,
+		'g'
+	);
+}
+
+function assertSafeFilename( filename ) {
+	if ( ! SAFE_FILENAME.test( filename ) ) {
+		throw new Error(
+			`Screenshot filename "${ filename }" may only contain letters, digits, ".", "_" and "-".`
 		);
 	}
 }
 
 /** Every `![alt](url)` image reference in a Markdown body. */
-export function listImageReferences(body) {
-	return [...(body || '').matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)].map(
-		(match) => ({ alt: match[1], url: match[2] })
+export function listImageReferences( body ) {
+	return [ ...( body || '' ).matchAll( /!\[([^\]]*)\]\(([^)\s]+)\)/g ) ].map(
+		( match ) => ( { alt: match[ 1 ], url: match[ 2 ] } )
 	);
 }
 
 /** The URL of the last image whose alt text is `filename`, or null. */
-export function findReference(body, filename) {
-	const matches = [...(body || '').matchAll(referencePattern(filename))];
-	return matches.length ? matches[matches.length - 1][1] : null;
+export function findReference( body, filename ) {
+	const matches = [
+		...( body || '' ).matchAll( referencePattern( filename ) ),
+	];
+	return matches.length ? matches[ matches.length - 1 ][ 1 ] : null;
 }
 
 /**
  * Point every `![filename](...)` reference at `url`, or append one when the
  * body has none yet.
  */
-export function replaceReference(body, filename, url) {
-	const replacement = `![${filename}](${url})`;
-	const pattern = referencePattern(filename);
-	if (pattern.test(body)) {
-		return body.replace(referencePattern(filename), () => replacement);
+export function replaceReference( body, filename, url ) {
+	const replacement = `![${ filename }](${ url })`;
+	const pattern = referencePattern( filename );
+	if ( pattern.test( body ) ) {
+		return body.replace( referencePattern( filename ), () => replacement );
 	}
-	return `${body.replace(/\s+$/, '')}\n\n${replacement}\n`;
+	return `${ body.replace( /\s+$/, '' ) }\n\n${ replacement }\n`;
 }
 
 /** Split a PR body into its content and the (possibly absent) staging block. */
-export function splitStaging(body) {
+export function splitStaging( body ) {
 	const text = body || '';
-	const start = text.indexOf(STAGING_START);
-	if (start === -1) {
+	const start = text.indexOf( STAGING_START );
+	if ( start === -1 ) {
 		return { main: text, staged: '' };
 	}
-	const end = text.indexOf(STAGING_END, start);
+	const end = text.indexOf( STAGING_END, start );
 	const stop = end === -1 ? text.length : end + STAGING_END.length;
-	const before = text.slice(0, start).replace(/\s+$/, '');
-	const after = text.slice(stop).replace(/^\s+/, '');
+	const before = text.slice( 0, start ).replace( /\s+$/, '' );
+	const after = text.slice( stop ).replace( /^\s+/, '' );
 	return {
-		main: after ? `${before}\n\n${after}` : before,
-		staged: text.slice(start, stop),
+		main: after ? `${ before }\n\n${ after }` : before,
+		staged: text.slice( start, stop ),
 	};
 }
 
 /** Append a staging block with a `./<filename>` reference per file. */
-export function buildStagedBody(main, filenames) {
-	const references = filenames.map((name) => `![${name}](./${name})`);
+export function buildStagedBody( main, filenames ) {
+	const references = filenames.map( ( name ) => `![${ name }](./${ name })` );
 	return [
-		main.replace(/\s+$/, ''),
+		main.replace( /\s+$/, '' ),
 		'',
 		STAGING_START,
 		...references,
 		STAGING_END,
 		'',
-	].join('\n');
+	].join( '\n' );
 }
 
 /** Waits between checks of a new attachment: it can 404 for 15+ seconds. */
-const VERIFY_DELAYS_MS = [2000, 4000, 8000, 15000, 30000];
+const VERIFY_DELAYS_MS = [ 2000, 4000, 8000, 15000, 30000 ];
 
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const sleep = ( ms ) => new Promise( ( done ) => setTimeout( done, ms ) );
 
 /**
  * True when `url` downloads as an image. Follows GitHub's redirect to the
@@ -354,15 +361,15 @@ export async function verifyImageUrl(
 	fetchImpl = fetch,
 	{ delays = VERIFY_DELAYS_MS, wait = sleep } = {}
 ) {
-	for (let attempt = 0; attempt <= delays.length; attempt++) {
-		if (attempt > 0) {
-			await wait(delays[attempt - 1]);
+	for ( let attempt = 0; attempt <= delays.length; attempt++ ) {
+		if ( attempt > 0 ) {
+			await wait( delays[ attempt - 1 ] );
 		}
 		try {
-			const response = await fetchImpl(url, { redirect: 'follow' });
-			const type = response.headers.get('content-type') || '';
+			const response = await fetchImpl( url, { redirect: 'follow' } );
+			const type = response.headers.get( 'content-type' ) || '';
 			await response.body?.cancel?.();
-			if (response.ok && /^image\//.test(type)) {
+			if ( response.ok && /^image\//.test( type ) ) {
 				return true;
 			}
 		} catch {
@@ -372,59 +379,62 @@ export async function verifyImageUrl(
 	return false;
 }
 
-function readIssueBody({ repo, number, gh }) {
-	return ghJson(gh, ['api', `repos/${repo}/issues/${number}`])?.body || '';
+function readIssueBody( { repo, number, gh } ) {
+	return (
+		ghJson( gh, [ 'api', `repos/${ repo }/issues/${ number }` ] )?.body ||
+		''
+	);
 }
 
-function writeIssueBody({ repo, number, body, gh }) {
+function writeIssueBody( { repo, number, body, gh } ) {
 	ghJson(
 		gh,
 		[
 			'api',
 			'-X',
 			'PATCH',
-			`repos/${repo}/issues/${number}`,
+			`repos/${ repo }/issues/${ number }`,
 			'--input',
 			'-',
 		],
-		JSON.stringify({ body })
+		JSON.stringify( { body } )
 	);
 }
 
-function issueMarker(branch, filename, superseded = false) {
+function issueMarker( branch, filename, superseded = false ) {
 	const name = superseded ? SUPERSEDED_MARKER : ISSUE_MARKER;
-	return `<!-- ${name} branch="${branch}" file="${filename}" -->`;
+	return `<!-- ${ name } branch="${ branch }" file="${ filename }" -->`;
 }
 
 /**
  * Active (not superseded) screenshot comments on `issue` for one branch and
  * filename, oldest first.
  */
-export function findIssueScreenshotComments({
+export function findIssueScreenshotComments( {
 	repo,
 	issue,
 	branch,
 	filename,
 	gh = runGh,
-}) {
-	const pages = ghJson(gh, [
+} ) {
+	const pages = ghJson( gh, [
 		'api',
 		'--paginate',
 		'--slurp',
-		`repos/${repo}/issues/${issue}/comments`,
-	]);
-	const marker = issueMarker(branch, filename);
-	return (pages || [])
+		`repos/${ repo }/issues/${ issue }/comments`,
+	] );
+	const marker = issueMarker( branch, filename );
+	return ( pages || [] )
 		.flat()
-		.filter((comment) => (comment.body || '').includes(marker));
+		.filter( ( comment ) => ( comment.body || '' ).includes( marker ) );
 }
 
 /** The newest issue attachment URL for one branch and filename, or null. */
-export function findIssueScreenshot(options) {
-	const comments = findIssueScreenshotComments(options);
-	for (const comment of comments.reverse()) {
-		const url = findReference(comment.body, options.filename);
-		if (isAttachmentUrl(url)) {
+export function findIssueScreenshot( options ) {
+	const comments = findIssueScreenshotComments( options );
+	for ( const comment of comments.reverse() ) {
+		const url = findReference( comment.body, options.filename );
+		if ( isAttachmentUrl( url ) ) {
 			return url;
 		}
 	}
@@ -432,11 +442,12 @@ export function findIssueScreenshot(options) {
 }
 
 /** Copy `file` into a fresh directory so `gh` can attach it as `./<name>`. */
-async function stageFile(file, workDir) {
-	const filename = basename(file);
-	assertSafeFilename(filename);
-	const dir = workDir || (await mkdtemp(join(tmpdir(), 'pr-screenshots-')));
-	await copyFile(file, join(dir, filename));
+async function stageFile( file, workDir ) {
+	const filename = basename( file );
+	assertSafeFilename( filename );
+	const dir =
+		workDir || ( await mkdtemp( join( tmpdir(), 'pr-screenshots-' ) ) );
+	await copyFile( file, join( dir, filename ) );
 	return { filename, dir };
 }
 
@@ -456,7 +467,7 @@ async function stageFile(file, workDir) {
  * @param {object} [options.verifyOptions] Retry options for {@link verifyImageUrl}.
  * @returns {Promise<{url: string, commentUrl: string, superseded: number}>}
  */
-export async function uploadIssueScreenshot({
+export async function uploadIssueScreenshot( {
 	repo,
 	issue,
 	branch,
@@ -464,87 +475,87 @@ export async function uploadIssueScreenshot({
 	gh = runGh,
 	fetchImpl = fetch,
 	verifyOptions,
-}) {
-	const { filename, dir } = await stageFile(file);
-	const previous = findIssueScreenshotComments({
+} ) {
+	const { filename, dir } = await stageFile( file );
+	const previous = findIssueScreenshotComments( {
 		repo,
 		issue,
 		branch,
 		filename,
 		gh,
-	});
+	} );
 
 	const body = [
-		issueMarker(branch, filename),
-		`Screenshot \`${filename}\` for branch \`${branch}\`. The final copy is attached to the implementation PR.`,
+		issueMarker( branch, filename ),
+		`Screenshot \`${ filename }\` for branch \`${ branch }\`. The final copy is attached to the implementation PR.`,
 		'',
-		`![${filename}](./${filename})`,
+		`![${ filename }](./${ filename })`,
 		'',
-	].join('\n');
+	].join( '\n' );
 	const result = gh(
 		[
 			'issue',
 			'comment',
-			String(issue),
+			String( issue ),
 			'-R',
 			repo,
 			'--body-file',
 			'-',
 			'--attach',
-			`./${filename}#${filename}`,
+			`./${ filename }#${ filename }`,
 		],
 		{ input: body, cwd: dir }
 	);
 
-	const posted = /https:\/\/\S+#issuecomment-(\d+)/.exec(result.stdout);
-	if (!posted) {
+	const posted = /https:\/\/\S+#issuecomment-(\d+)/.exec( result.stdout );
+	if ( ! posted ) {
 		throw new Error(
-			`Attaching ${filename} to #${issue} failed (gh exit ${
+			`Attaching ${ filename } to #${ issue } failed (gh exit ${
 				result.status
-			}): ${result.stderr.trim()}`
+			}): ${ result.stderr.trim() }`
 		);
 	}
 
-	const [commentUrl, commentId] = posted;
-	const comment = ghJson(gh, [
+	const [ commentUrl, commentId ] = posted;
+	const comment = ghJson( gh, [
 		'api',
-		`repos/${repo}/issues/comments/${commentId}`,
-	]);
-	const url = findReference(comment?.body, filename);
+		`repos/${ repo }/issues/comments/${ commentId }`,
+	] );
+	const url = findReference( comment?.body, filename );
 	if (
-		!isAttachmentUrl(url) ||
-		!(await verifyImageUrl(url, fetchImpl, verifyOptions))
+		! isAttachmentUrl( url ) ||
+		! ( await verifyImageUrl( url, fetchImpl, verifyOptions ) )
 	) {
 		// Don't leave a comment behind that looks like evidence but isn't.
-		gh([
+		gh( [
 			'api',
 			'-X',
 			'DELETE',
-			`repos/${repo}/issues/comments/${commentId}`,
-		]);
+			`repos/${ repo }/issues/comments/${ commentId }`,
+		] );
 		throw new Error(
-			`Attaching ${filename} to #${issue} did not produce a working attachment (gh exit ${result.status}, reference: ${url}).`
+			`Attaching ${ filename } to #${ issue } did not produce a working attachment (gh exit ${ result.status }, reference: ${ url }).`
 		);
 	}
 
-	for (const old of previous) {
+	for ( const old of previous ) {
 		ghJson(
 			gh,
 			[
 				'api',
 				'-X',
 				'PATCH',
-				`repos/${repo}/issues/comments/${old.id}`,
+				`repos/${ repo }/issues/comments/${ old.id }`,
 				'--input',
 				'-',
 			],
-			JSON.stringify({
-				body: `${issueMarker(
+			JSON.stringify( {
+				body: `${ issueMarker(
 					branch,
 					filename,
 					true
-				)}\nSuperseded by ${commentUrl}.`,
-			})
+				) }\nSuperseded by ${ commentUrl }.`,
+			} )
 		);
 	}
 
@@ -552,35 +563,37 @@ export async function uploadIssueScreenshot({
 }
 
 /** The open PR whose head is `branch`, or null. */
-export function findPullRequestForBranch({ repo, branch, gh = runGh }) {
-	const owner = repo.split('/')[0];
-	const pulls = ghJson(gh, [
+export function findPullRequestForBranch( { repo, branch, gh = runGh } ) {
+	const owner = repo.split( '/' )[ 0 ];
+	const pulls = ghJson( gh, [
 		'api',
-		`repos/${repo}/pulls?state=open&head=${encodeURIComponent(
-			`${owner}:${branch}`
-		)}`,
-	]);
-	return pulls?.[0]?.number ?? null;
+		`repos/${ repo }/pulls?state=open&head=${ encodeURIComponent(
+			`${ owner }:${ branch }`
+		) }`,
+	] );
+	return pulls?.[ 0 ]?.number ?? null;
 }
 
 /**
  * The implementation branch and ticket of a PR, for retrieving early issue
  * attachments. The ticket comes from `Closes|Fixes|Resolves|Refs #N`.
  */
-function readPullRequestContext({ repo, pr, gh }) {
-	const pull = ghJson(gh, ['api', `repos/${repo}/pulls/${pr}`]);
+function readPullRequestContext( { repo, pr, gh } ) {
+	const pull = ghJson( gh, [ 'api', `repos/${ repo }/pulls/${ pr }` ] );
 	const ticket = /\b(?:Closes|Fixes|Resolves|Refs)\s+#(\d+)/i.exec(
 		pull?.body || ''
 	);
-	return { branch: pull?.head?.ref ?? null, issue: ticket?.[1] ?? null };
+	return { branch: pull?.head?.ref ?? null, issue: ticket?.[ 1 ] ?? null };
 }
 
-async function downloadAttachment(url, target, fetchImpl) {
-	const response = await fetchImpl(url, { redirect: 'follow' });
-	if (!response.ok) {
-		throw new Error(`Downloading ${url} failed (HTTP ${response.status}).`);
+async function downloadAttachment( url, target, fetchImpl ) {
+	const response = await fetchImpl( url, { redirect: 'follow' } );
+	if ( ! response.ok ) {
+		throw new Error(
+			`Downloading ${ url } failed (HTTP ${ response.status }).`
+		);
 	}
-	await writeFile(target, Buffer.from(await response.arrayBuffer()));
+	await writeFile( target, Buffer.from( await response.arrayBuffer() ) );
 }
 
 /**
@@ -608,7 +621,7 @@ async function downloadAttachment(url, target, fetchImpl) {
  * @param {Function} [options.log] Progress logger.
  * @returns {Promise<Record<string, string>>} Filename → attachment URL.
  */
-export async function attachPrScreenshots({
+export async function attachPrScreenshots( {
 	repo,
 	pr,
 	files,
@@ -618,109 +631,117 @@ export async function attachPrScreenshots({
 	verifyOptions,
 	maxAttempts = 3,
 	log = () => {},
-}) {
-	const workDir = await mkdtemp(join(tmpdir(), 'pr-screenshots-'));
+} ) {
+	const workDir = await mkdtemp( join( tmpdir(), 'pr-screenshots-' ) );
 	const pending = new Set();
 	let context = null;
 
-	for (const file of files) {
-		const filename = basename(file);
-		assertSafeFilename(filename);
-		if (pending.has(filename)) {
-			throw new Error(`${filename} is listed more than once.`);
+	for ( const file of files ) {
+		const filename = basename( file );
+		assertSafeFilename( filename );
+		if ( pending.has( filename ) ) {
+			throw new Error( `${ filename } is listed more than once.` );
 		}
 
-		if (existsSync(file)) {
-			await stageFile(file, workDir);
+		if ( existsSync( file ) ) {
+			await stageFile( file, workDir );
 		} else {
-			context ??= readPullRequestContext({ repo, pr, gh });
+			context ??= readPullRequestContext( { repo, pr, gh } );
 			const ticket = issue ?? context.issue;
 			const url =
 				ticket && context.branch
-					? findIssueScreenshot({
+					? findIssueScreenshot( {
 							repo,
 							issue: ticket,
 							branch: context.branch,
 							filename,
 							gh,
-					  })
+						} )
 					: null;
-			if (!url) {
+			if ( ! url ) {
 				throw new Error(
-					`${file} does not exist and no issue attachment for branch ${
+					`${ file } does not exist and no issue attachment for branch ${
 						context.branch
-					} was found${ticket ? ` on #${ticket}` : ''}.`
+					} was found${ ticket ? ` on #${ ticket }` : '' }.`
 				);
 			}
-			await downloadAttachment(url, join(workDir, filename), fetchImpl);
-			log(`Retrieved ${filename} from its #${ticket} attachment.`);
+			await downloadAttachment(
+				url,
+				join( workDir, filename ),
+				fetchImpl
+			);
+			log( `Retrieved ${ filename } from its #${ ticket } attachment.` );
 		}
-		pending.add(filename);
+		pending.add( filename );
 	}
 
 	const attached = {};
 	const failures = {};
-	for (let attempt = 1; attempt <= maxAttempts && pending.size; attempt++) {
-		const names = [...pending];
-		const { main } = splitStaging(readIssueBody({ repo, number: pr, gh }));
+	for ( let attempt = 1; attempt <= maxAttempts && pending.size; attempt++ ) {
+		const names = [ ...pending ];
+		const { main } = splitStaging(
+			readIssueBody( { repo, number: pr, gh } )
+		);
 		const args = [
 			'issue',
 			'edit',
-			String(pr),
+			String( pr ),
 			'-R',
 			repo,
 			'--body-file',
 			'-',
 		];
-		for (const name of names) {
-			args.push('--attach', `./${name}#${name}`);
+		for ( const name of names ) {
+			args.push( '--attach', `./${ name }#${ name }` );
 		}
 
-		const result = gh(args, {
-			input: buildStagedBody(main, names),
+		const result = gh( args, {
+			input: buildStagedBody( main, names ),
 			cwd: workDir,
-		});
-		if (result.status !== 0) {
+		} );
+		if ( result.status !== 0 ) {
 			log(
-				`Attempt ${attempt}: gh exited ${
+				`Attempt ${ attempt }: gh exited ${
 					result.status
-				}: ${result.stderr.trim()}`
+				}: ${ result.stderr.trim() }`
 			);
 		}
 
 		// Inspect the description whatever gh reported: it can upload some
 		// files and still exit non-zero.
-		const current = readIssueBody({ repo, number: pr, gh });
-		const { main: content, staged } = splitStaging(current);
+		const current = readIssueBody( { repo, number: pr, gh } );
+		const { main: content, staged } = splitStaging( current );
 		let body = content;
-		for (const name of names) {
-			const url = findReference(staged, name);
-			if (!isAttachmentUrl(url)) {
-				failures[name] = 'not uploaded';
-			} else if (!(await verifyImageUrl(url, fetchImpl, verifyOptions))) {
-				failures[name] = `${url} does not resolve`;
+		for ( const name of names ) {
+			const url = findReference( staged, name );
+			if ( ! isAttachmentUrl( url ) ) {
+				failures[ name ] = 'not uploaded';
+			} else if (
+				! ( await verifyImageUrl( url, fetchImpl, verifyOptions ) )
+			) {
+				failures[ name ] = `${ url } does not resolve`;
 			} else {
-				body = replaceReference(body, name, url);
-				attached[name] = url;
-				delete failures[name];
-				pending.delete(name);
+				body = replaceReference( body, name, url );
+				attached[ name ] = url;
+				delete failures[ name ];
+				pending.delete( name );
 			}
 		}
 
-		if (body !== current) {
-			writeIssueBody({ repo, number: pr, body, gh });
+		if ( body !== current ) {
+			writeIssueBody( { repo, number: pr, body, gh } );
 		}
 	}
 
-	if (pending.size) {
-		const missing = [...pending]
-			.map((name) => `  ${name}: ${failures[name]}`)
-			.join('\n');
+	if ( pending.size ) {
+		const missing = [ ...pending ]
+			.map( ( name ) => `  ${ name }: ${ failures[ name ] }` )
+			.join( '\n' );
 		const error = new Error(
-			`Screenshot evidence on PR #${pr} is incomplete. Local files are unchanged; re-run to retry.\n${missing}`
+			`Screenshot evidence on PR #${ pr } is incomplete. Local files are unchanged; re-run to retry.\n${ missing }`
 		);
 		error.attached = attached;
-		error.missing = [...pending];
+		error.missing = [ ...pending ];
 		throw error;
 	}
 
@@ -734,31 +755,37 @@ export async function attachPrScreenshots({
  *
  * @returns {Promise<{checked: number, problems: string[]}>}
  */
-export async function verifyPrScreenshots({
+export async function verifyPrScreenshots( {
 	repo,
 	pr,
 	expected = [],
 	gh = runGh,
 	fetchImpl = fetch,
 	verifyOptions,
-}) {
-	const body = readIssueBody({ repo, number: pr, gh });
+} ) {
+	const body = readIssueBody( { repo, number: pr, gh } );
 	const problems = [];
-	if (body.includes(STAGING_START)) {
-		problems.push('the description still has an unfinished staging block');
+	if ( body.includes( STAGING_START ) ) {
+		problems.push(
+			'the description still has an unfinished staging block'
+		);
 	}
 
-	const references = listImageReferences(splitStaging(body).main);
-	for (const name of expected) {
-		if (!references.some((reference) => reference.alt === name)) {
-			problems.push(`${name}: not referenced`);
+	const references = listImageReferences( splitStaging( body ).main );
+	for ( const name of expected ) {
+		if ( ! references.some( ( reference ) => reference.alt === name ) ) {
+			problems.push( `${ name }: not referenced` );
 		}
 	}
-	for (const { alt, url } of references) {
-		if (!/^https?:\/\//.test(url)) {
-			problems.push(`${alt}: ${url} is a local path, not an attachment`);
-		} else if (!(await verifyImageUrl(url, fetchImpl, verifyOptions))) {
-			problems.push(`${alt}: ${url} does not resolve`);
+	for ( const { alt, url } of references ) {
+		if ( ! /^https?:\/\//.test( url ) ) {
+			problems.push(
+				`${ alt }: ${ url } is a local path, not an attachment`
+			);
+		} else if (
+			! ( await verifyImageUrl( url, fetchImpl, verifyOptions ) )
+		) {
+			problems.push( `${ alt }: ${ url } does not resolve` );
 		}
 	}
 
@@ -769,33 +796,36 @@ export async function verifyPrScreenshots({
 export function resolveRepo() {
 	return execFileSync(
 		'gh',
-		['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'],
+		[ 'repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner' ],
 		{ encoding: 'utf8' }
 	).trim();
 }
 
-export function parseCliArgs(argv) {
-	const [command, ...rest] = argv;
+export function parseCliArgs( argv ) {
+	const [ command, ...rest ] = argv;
 	const opts = { pr: null, issue: null };
 	const positional = [];
-	for (let i = 0; i < rest.length; i++) {
-		if (rest[i] === '--pr') {
-			opts.pr = rest[++i];
-		} else if (rest[i] === '--issue') {
-			opts.issue = rest[++i];
+	for ( let i = 0; i < rest.length; i++ ) {
+		if ( rest[ i ] === '--pr' ) {
+			opts.pr = rest[ ++i ];
+		} else if ( rest[ i ] === '--issue' ) {
+			opts.issue = rest[ ++i ];
 		} else {
-			positional.push(rest[i]);
+			positional.push( rest[ i ] );
 		}
 	}
 	return { command, opts, positional };
 }
 
 async function main() {
-	const { command, opts, positional } = parseCliArgs(process.argv.slice(2));
+	const { command, opts, positional } = parseCliArgs(
+		process.argv.slice( 2 )
+	);
 	const valid =
 		opts.pr &&
-		(command === 'verify' || (command === 'attach' && positional.length));
-	if (!valid) {
+		( command === 'verify' ||
+			( command === 'attach' && positional.length ) );
+	if ( ! valid ) {
 		console.error(
 			'Usage:\n' +
 				'  node scripts/pr-assets.mjs attach --pr <n> [--issue <n>] <file>...\n' +
@@ -806,40 +836,40 @@ async function main() {
 	}
 
 	const repo = resolveRepo();
-	if (command === 'attach') {
-		const attached = await attachPrScreenshots({
+	if ( command === 'attach' ) {
+		const attached = await attachPrScreenshots( {
 			repo,
 			pr: opts.pr,
 			issue: opts.issue,
-			files: positional.map((file) => resolve(file)),
-			log: (message) => console.error(message),
-		});
-		for (const [name, url] of Object.entries(attached)) {
-			console.log(`Attached: ${name} → ${url}`);
+			files: positional.map( ( file ) => resolve( file ) ),
+			log: ( message ) => console.error( message ),
+		} );
+		for ( const [ name, url ] of Object.entries( attached ) ) {
+			console.log( `Attached: ${ name } → ${ url }` );
 		}
 		return;
 	}
 
-	const { checked, problems } = await verifyPrScreenshots({
+	const { checked, problems } = await verifyPrScreenshots( {
 		repo,
 		pr: opts.pr,
-		expected: positional.map((file) => basename(file)),
-	});
-	if (problems.length) {
+		expected: positional.map( ( file ) => basename( file ) ),
+	} );
+	if ( problems.length ) {
 		console.error(
 			`PR #${
 				opts.pr
-			} screenshot evidence is incomplete:\n  ${problems.join('\n  ')}`
+			} screenshot evidence is incomplete:\n  ${ problems.join( '\n  ' ) }`
 		);
 		process.exitCode = 1;
 		return;
 	}
-	console.log(`All ${checked} images on PR #${opts.pr} resolve.`);
+	console.log( `All ${ checked } images on PR #${ opts.pr } resolve.` );
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	main().catch((error) => {
-		console.error(error.message || error);
+if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
+	main().catch( ( error ) => {
+		console.error( error.message || error );
 		process.exitCode = 1;
-	});
+	} );
 }

@@ -36,42 +36,47 @@ export const HISTORY_BRANCH = 'performance-history';
  * @param {Function} [options.run] Injected API executor (default `runGhApi` via pr-assets.mjs).
  * @returns {Promise<{entryUrl: string, latestUrl: string}>}
  */
-export async function publishPerformanceHistory({ repo, buffer, runId, run }) {
-	await ensureBranch({ repo, run, branch: HISTORY_BRANCH });
+export async function publishPerformanceHistory( {
+	repo,
+	buffer,
+	runId,
+	run,
+} ) {
+	await ensureBranch( { repo, run, branch: HISTORY_BRANCH } );
 
-	const date = new Date().toISOString().slice(0, 10);
-	const entryPath = `${date}-${runId}.json`;
-	const entry = await uploadFile({
+	const date = new Date().toISOString().slice( 0, 10 );
+	const entryPath = `${ date }-${ runId }.json`;
+	const entry = await uploadFile( {
 		repo,
 		path: entryPath,
 		buffer,
-		message: `Add performance report for run ${runId}`,
+		message: `Add performance report for run ${ runId }`,
 		run,
 		branch: HISTORY_BRANCH,
-	});
+	} );
 
-	const latestSha = await getExistingSha({
+	const latestSha = await getExistingSha( {
 		repo,
 		path: 'latest.json',
 		run,
 		branch: HISTORY_BRANCH,
-	});
-	const latest = await uploadFile({
+	} );
+	const latest = await uploadFile( {
 		repo,
 		path: 'latest.json',
 		buffer,
 		sha: latestSha,
-		message: `Update latest.json to run ${runId}`,
+		message: `Update latest.json to run ${ runId }`,
 		run,
 		branch: HISTORY_BRANCH,
-	});
+	} );
 
 	return { entryUrl: entry.rawUrl, latestUrl: latest.rawUrl };
 }
 
 async function main() {
-	const [, , filePath, runId] = process.argv;
-	if (!filePath || !runId) {
+	const [ , , filePath, runId ] = process.argv;
+	if ( ! filePath || ! runId ) {
 		console.error(
 			'Usage: node scripts/performance-history.mjs <report.json> <run-id>'
 		);
@@ -81,20 +86,20 @@ async function main() {
 
 	const repo = execFileSync(
 		'gh',
-		['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'],
+		[ 'repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner' ],
 		{ encoding: 'utf8' }
 	).trim();
 
-	const buffer = await readFile(filePath);
-	const result = await publishPerformanceHistory({ repo, buffer, runId });
+	const buffer = await readFile( filePath );
+	const result = await publishPerformanceHistory( { repo, buffer, runId } );
 
-	console.log(`Published: ${result.entryUrl}`);
-	console.log(`Latest:    ${result.latestUrl}`);
+	console.log( `Published: ${ result.entryUrl }` );
+	console.log( `Latest:    ${ result.latestUrl }` );
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	main().catch((error) => {
-		console.error(error);
+if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
+	main().catch( ( error ) => {
+		console.error( error );
 		process.exitCode = 1;
-	});
+	} );
 }

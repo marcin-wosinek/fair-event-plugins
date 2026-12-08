@@ -29,10 +29,10 @@ export const GIT_CANDIDATES = [
  * @param {string[]} candidates Absolute paths to try, in order.
  * @return {string} The first existing path.
  */
-export function resolveGit(candidates = GIT_CANDIDATES) {
-	const git = candidates.find((path) => existsSync(path));
-	if (!git) {
-		throw new Error(`git not found in ${candidates.join(', ')}`);
+export function resolveGit( candidates = GIT_CANDIDATES ) {
+	const git = candidates.find( ( path ) => existsSync( path ) );
+	if ( ! git ) {
+		throw new Error( `git not found in ${ candidates.join( ', ' ) }` );
 	}
 	return git;
 }
@@ -44,34 +44,40 @@ export function resolveGit(candidates = GIT_CANDIDATES) {
  * @param {string} pluginName Workspace name.
  * @return {string|null} Null when the plugin has no release tag yet.
  */
-export function describePluginTag(rootDir, pluginName, git = resolveGit()) {
+export function describePluginTag( rootDir, pluginName, git = resolveGit() ) {
 	// Resolved outside the try: a missing git must fail the stamp, not be
 	// mistaken for "no release tag".
 	try {
 		const raw = execFileSync(
 			git,
-			['describe', '--tags', `--match=${pluginName}@*`],
-			{ cwd: rootDir, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }
+			[ 'describe', '--tags', `--match=${ pluginName }@*` ],
+			{
+				cwd: rootDir,
+				encoding: 'utf8',
+				stdio: [ 'pipe', 'pipe', 'pipe' ],
+			}
 		).trim();
-		return raw.replace(`${pluginName}@`, '');
+		return raw.replace( `${ pluginName }@`, '' );
 	} catch {
 		return null;
 	}
 }
 
-function stampFile(rootDir, relativePath, regex, version) {
-	const filePath = join(rootDir, relativePath);
-	const original = readFileSync(filePath, 'utf8');
+function stampFile( rootDir, relativePath, regex, version ) {
+	const filePath = join( rootDir, relativePath );
+	const original = readFileSync( filePath, 'utf8' );
 	if (
-		!new RegExp(regex.source, regex.flags.replace('g', '')).test(original)
+		! new RegExp( regex.source, regex.flags.replace( 'g', '' ) ).test(
+			original
+		)
 	) {
-		throw new Error(`no version header found in ${relativePath}`);
+		throw new Error( `no version header found in ${ relativePath }` );
 	}
-	const updated = original.replace(regex, `$1${version}`);
-	if (updated === original) {
+	const updated = original.replace( regex, `$1${ version }` );
+	if ( updated === original ) {
 		return 'current';
 	}
-	writeFileSync(filePath, updated, 'utf8');
+	writeFileSync( filePath, updated, 'utf8' );
 	return 'stamped';
 }
 
@@ -87,44 +93,48 @@ function stampFile(rootDir, relativePath, regex, version) {
  * @param {Function} [options.log]    Line logger.
  * @return {string[]} Errors, each naming the plugin and file; empty on success.
  */
-export function stampBuildVersions({
+export function stampBuildVersions( {
 	rootDir,
 	plugins,
-	describe = (name) => describePluginTag(rootDir, name),
+	describe = ( name ) => describePluginTag( rootDir, name ),
 	log = console.log,
-}) {
+} ) {
 	const errors = [];
 
-	for (const plugin of plugins) {
-		const version = describe(plugin.name) ?? plugin.packageVersion;
-		log(`📦 ${plugin.name}: ${version}`);
-		for (const [file, regex] of [
-			[plugin.phpFile, VERSION_HEADER_RE],
-			[plugin.readmeFile, STABLE_TAG_RE],
-		]) {
+	for ( const plugin of plugins ) {
+		const version = describe( plugin.name ) ?? plugin.packageVersion;
+		log( `📦 ${ plugin.name }: ${ version }` );
+		for ( const [ file, regex ] of [
+			[ plugin.phpFile, VERSION_HEADER_RE ],
+			[ plugin.readmeFile, STABLE_TAG_RE ],
+		] ) {
 			try {
-				const result = stampFile(rootDir, file, regex, version);
+				const result = stampFile( rootDir, file, regex, version );
 				log(
 					result === 'stamped'
-						? `  ✅ ${file}`
-						: `  ✅ ${file} (already current)`
+						? `  ✅ ${ file }`
+						: `  ✅ ${ file } (already current)`
 				);
-			} catch (error) {
-				errors.push(`${plugin.name}: ${file}: ${error.message}`);
-				log(`  ❌ ${file}: ${error.message}`);
+			} catch ( error ) {
+				errors.push(
+					`${ plugin.name }: ${ file }: ${ error.message }`
+				);
+				log( `  ❌ ${ file }: ${ error.message }` );
 			}
 		}
 		try {
-			if (refreshVersion(rootDir, plugin.name, version)) {
-				log(`  ✅ ${plugin.name}/block-docs/index.json`);
+			if ( refreshVersion( rootDir, plugin.name, version ) ) {
+				log( `  ✅ ${ plugin.name }/block-docs/index.json` );
 			}
-		} catch (error) {
+		} catch ( error ) {
 			errors.push(
-				`${plugin.name}: ${plugin.name}/block-docs/index.json: ${error.message}`
+				`${ plugin.name }: ${ plugin.name }/block-docs/index.json: ${ error.message }`
 			);
-			log(`  ❌ ${plugin.name}/block-docs/index.json: ${error.message}`);
+			log(
+				`  ❌ ${ plugin.name }/block-docs/index.json: ${ error.message }`
+			);
 		}
-		log('');
+		log( '' );
 	}
 
 	return errors;
@@ -145,31 +155,31 @@ const LOCAL_VERSION_HEADER_RE = /(Version:\s*)([^\s*]+)/i;
  * @param {Function} options.callback Work to run while stamped (e.g. packaging).
  * @return {number} How many files were stamped and restored.
  */
-export function withStampedHeaders({ rootDir, plugins, version, callback }) {
+export function withStampedHeaders( { rootDir, plugins, version, callback } ) {
 	const originals = new Map();
 	try {
-		for (const plugin of plugins) {
-			const filePath = join(rootDir, plugin.phpFile);
-			const original = readFileSync(filePath, 'utf8');
-			if (!LOCAL_VERSION_HEADER_RE.test(original)) {
+		for ( const plugin of plugins ) {
+			const filePath = join( rootDir, plugin.phpFile );
+			const original = readFileSync( filePath, 'utf8' );
+			if ( ! LOCAL_VERSION_HEADER_RE.test( original ) ) {
 				throw new Error(
-					`${plugin.name}: no version header found in ${plugin.phpFile}`
+					`${ plugin.name }: no version header found in ${ plugin.phpFile }`
 				);
 			}
 			const updated = original.replace(
 				LOCAL_VERSION_HEADER_RE,
-				`$1${version}`
+				`$1${ version }`
 			);
-			if (updated !== original) {
+			if ( updated !== original ) {
 				// Record before writing, so a failed write is restored too.
-				originals.set(filePath, original);
-				writeFileSync(filePath, updated, 'utf8');
+				originals.set( filePath, original );
+				writeFileSync( filePath, updated, 'utf8' );
 			}
 		}
 		callback();
 	} finally {
-		for (const [filePath, content] of originals) {
-			writeFileSync(filePath, content, 'utf8');
+		for ( const [ filePath, content ] of originals ) {
+			writeFileSync( filePath, content, 'utf8' );
 		}
 	}
 	return originals.size;

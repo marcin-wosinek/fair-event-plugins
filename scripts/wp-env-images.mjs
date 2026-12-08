@@ -26,18 +26,17 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const require = createRequire(import.meta.url);
-const adapter = require('./wp-env-image-adapter.cjs');
+const require = createRequire( import.meta.url );
+const adapter = require( './wp-env-image-adapter.cjs' );
 
 export const SCHEMA_VERSION = 1;
 export const ADAPTER_PATH = fileURLToPath(
-	new URL('./wp-env-image-adapter.cjs', import.meta.url)
+	new URL( './wp-env-image-adapter.cjs', import.meta.url )
 );
 export const PREPARED_ENV = 'FAIR_WP_ENV_PREPARED';
-const ROOT_DIRECTORY = fileURLToPath(new URL('..', import.meta.url)).replace(
-	/\/$/,
-	''
-);
+const ROOT_DIRECTORY = fileURLToPath(
+	new URL( '..', import.meta.url )
+).replace( /\/$/, '' );
 const IMAGE_REPOSITORY = 'fair-wp-env';
 // The getcomposer.org failure from #2359, for WP_ENV_IMAGES_SIMULATE_FAILURE.
 const SIMULATED_FAILURE =
@@ -63,15 +62,15 @@ export const KEY_FILES = [
  * @param {Date} date Any instant.
  * @return {string} The ISO week.
  */
-export function isoWeek(date) {
+export function isoWeek( date ) {
 	const day = new Date(
-		Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+		Date.UTC( date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() )
 	);
 	const weekday = day.getUTCDay() || 7;
-	day.setUTCDate(day.getUTCDate() + 4 - weekday);
-	const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
-	const week = Math.ceil(((day - yearStart) / 86400000 + 1) / 7);
-	return `${day.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+	day.setUTCDate( day.getUTCDate() + 4 - weekday );
+	const yearStart = new Date( Date.UTC( day.getUTCFullYear(), 0, 1 ) );
+	const week = Math.ceil( ( ( day - yearStart ) / 86400000 + 1 ) / 7 );
+	return `${ day.getUTCFullYear() }-W${ String( week ).padStart( 2, '0' ) }`;
 }
 
 /**
@@ -85,29 +84,31 @@ export function isoWeek(date) {
  * @param {string} inputs.epoch        Weekly refresh epoch (isoWeek()).
  * @return {{ key: string, digest: string }} Cache key and its full digest.
  */
-export function computeCacheKey({ plan, runner, files, epoch }) {
+export function computeCacheKey( { plan, runner, files, epoch } ) {
 	const material = {
 		schema: SCHEMA_VERSION,
 		epoch,
 		runner,
 		wpEnvVersion: plan.wpEnvVersion,
 		builds: plan.builds
-			.map(({ service, hash }) => ({ service, hash }))
-			.sort((a, b) => a.service.localeCompare(b.service)),
-		upstream: [...plan.upstream].sort((a, b) => a.localeCompare(b)),
+			.map( ( { service, hash } ) => ( { service, hash } ) )
+			.sort( ( a, b ) => a.service.localeCompare( b.service ) ),
+		upstream: [ ...plan.upstream ].sort( ( a, b ) => a.localeCompare( b ) ),
 		files: Object.fromEntries(
-			Object.entries(files).sort(([a], [b]) => a.localeCompare(b))
+			Object.entries( files ).sort( ( [ a ], [ b ] ) =>
+				a.localeCompare( b )
+			)
 		),
 	};
-	const digest = createHash('sha256')
-		.update(JSON.stringify(material))
-		.digest('hex');
-	const label = `${runner.os}-${runner.arch}`.toLowerCase();
+	const digest = createHash( 'sha256' )
+		.update( JSON.stringify( material ) )
+		.digest( 'hex' );
+	const label = `${ runner.os }-${ runner.arch }`.toLowerCase();
 	return {
-		key: `wp-env-images-v${SCHEMA_VERSION}-${label}-${epoch}-${digest.slice(
+		key: `wp-env-images-v${ SCHEMA_VERSION }-${ label }-${ epoch }-${ digest.slice(
 			0,
 			24
-		)}`,
+		) }`,
 		digest,
 	};
 }
@@ -118,7 +119,7 @@ export function computeCacheKey({ plan, runner, files, epoch }) {
  * @param {Object} env Process environment.
  * @return {Object} Runner identity for the cache key.
  */
-export function runnerIdentity(env = process.env) {
+export function runnerIdentity( env = process.env ) {
 	return {
 		os: env.RUNNER_OS ?? process.platform,
 		arch: env.RUNNER_ARCH ?? process.arch,
@@ -127,14 +128,14 @@ export function runnerIdentity(env = process.env) {
 	};
 }
 
-export async function hashKeyFiles(root, files = KEY_FILES) {
+export async function hashKeyFiles( root, files = KEY_FILES ) {
 	const hashes = {};
-	for (const file of files) {
-		const path = join(root, file);
-		hashes[file] = existsSync(path)
-			? createHash('sha256')
-					.update(await readFile(path))
-					.digest('hex')
+	for ( const file of files ) {
+		const path = join( root, file );
+		hashes[ file ] = existsSync( path )
+			? createHash( 'sha256' )
+					.update( await readFile( path ) )
+					.digest( 'hex' )
 			: null;
 	}
 	return hashes;
@@ -168,20 +169,20 @@ const TRANSIENT_PATTERNS = [
  * @param {string} output Captured stdout and stderr.
  * @return {boolean} True for a transient network error.
  */
-export function isTransientFailure(output) {
-	return TRANSIENT_PATTERNS.some((pattern) => pattern.test(output));
+export function isTransientFailure( output ) {
+	return TRANSIENT_PATTERNS.some( ( pattern ) => pattern.test( output ) );
 }
 
-function lastMeaningfulLine(output) {
+function lastMeaningfulLine( output ) {
 	const lines = output
-		.split('\n')
-		.map((line) => line.trim())
-		.filter(Boolean);
+		.split( '\n' )
+		.map( ( line ) => line.trim() )
+		.filter( Boolean );
 	return (
-		lines.findLast((line) => /error|fail|curl: \(/i.test(line)) ??
-		lines.at(-1) ??
+		lines.findLast( ( line ) => /error|fail|curl: \(/i.test( line ) ) ??
+		lines.at( -1 ) ??
 		''
-	).slice(0, 300);
+	).slice( 0, 300 );
 }
 
 /**
@@ -196,30 +197,30 @@ function lastMeaningfulLine(output) {
  * @param {Function} [options.logger] Log sink.
  * @return {Promise<Object>} { ok, attempts, transient, error }.
  */
-export async function withRetries({
+export async function withRetries( {
 	phase,
 	attempt,
 	attempts = 3,
-	delays = [15, 45],
-	sleep = (seconds) =>
-		new Promise((done) => setTimeout(done, seconds * 1000)),
+	delays = [ 15, 45 ],
+	sleep = ( seconds ) =>
+		new Promise( ( done ) => setTimeout( done, seconds * 1000 ) ),
 	logger = console.log,
-}) {
-	for (let number = 1; ; number++) {
-		const { code, output } = await attempt(number);
-		if (code === 0) {
+} ) {
+	for ( let number = 1; ; number++ ) {
+		const { code, output } = await attempt( number );
+		if ( code === 0 ) {
 			return { ok: true, attempts: number };
 		}
-		const transient = isTransientFailure(output);
-		const error = lastMeaningfulLine(output) || `exit status ${code}`;
-		if (!transient || number >= attempts) {
+		const transient = isTransientFailure( output );
+		const error = lastMeaningfulLine( output ) || `exit status ${ code }`;
+		if ( ! transient || number >= attempts ) {
 			return { ok: false, attempts: number, transient, error };
 		}
-		const delay = delays[Math.min(number - 1, delays.length - 1)];
+		const delay = delays[ Math.min( number - 1, delays.length - 1 ) ];
 		logger(
-			`::warning title=Transient network error during ${phase}::Attempt ${number}/${attempts} failed (${error}); retrying in ${delay} s.`
+			`::warning title=Transient network error during ${ phase }::Attempt ${ number }/${ attempts } failed (${ error }); retrying in ${ delay } s.`
 		);
-		await sleep(delay);
+		await sleep( delay );
 	}
 }
 
@@ -227,7 +228,7 @@ export async function withRetries({
 // instead of searching PATH keeps a writable PATH entry from substituting
 // another binary (SonarCloud S4036). The script runs on GitHub's Ubuntu
 // runners, where docker is /usr/bin/docker.
-export const DOCKER_CANDIDATES = ['/usr/bin/docker', '/usr/local/bin/docker'];
+export const DOCKER_CANDIDATES = [ '/usr/bin/docker', '/usr/local/bin/docker' ];
 
 /**
  * Finds the docker CLI among fixed, unwriteable locations.
@@ -235,10 +236,10 @@ export const DOCKER_CANDIDATES = ['/usr/bin/docker', '/usr/local/bin/docker'];
  * @param {string[]} candidates Absolute paths to try, in order.
  * @return {string} The first existing path.
  */
-export function resolveDocker(candidates = DOCKER_CANDIDATES) {
-	const docker = candidates.find((path) => existsSync(path));
-	if (!docker) {
-		throw new Error(`docker not found in ${candidates.join(', ')}`);
+export function resolveDocker( candidates = DOCKER_CANDIDATES ) {
+	const docker = candidates.find( ( path ) => existsSync( path ) );
+	if ( ! docker ) {
+		throw new Error( `docker not found in ${ candidates.join( ', ' ) }` );
 	}
 	return docker;
 }
@@ -252,40 +253,45 @@ export function resolveDocker(candidates = DOCKER_CANDIDATES) {
  * @param {string} options.docker Absolute path of the docker CLI.
  * @return {Object} { run(args, { quiet }) }.
  */
-export function createDocker({ log, docker = resolveDocker() }) {
-	const stream = createWriteStream(log, { flags: 'a' });
+export function createDocker( { log, docker = resolveDocker() } ) {
+	const stream = createWriteStream( log, { flags: 'a' } );
 	return {
-		run(args, { quiet = false } = {}) {
-			stream.write(`\n$ docker ${args.join(' ')}\n`);
-			return new Promise((done) => {
-				const child = spawn(docker, args, {
+		run( args, { quiet = false } = {} ) {
+			stream.write( `\n$ docker ${ args.join( ' ' ) }\n` );
+			return new Promise( ( done ) => {
+				const child = spawn( docker, args, {
 					env: { ...process.env, DOCKER_BUILDKIT: '1' },
-					stdio: ['ignore', 'pipe', 'pipe'],
-				});
+					stdio: [ 'ignore', 'pipe', 'pipe' ],
+				} );
 				let output = '';
-				const collect = (chunk) => {
-					output = (output + chunk).slice(-200_000);
-					stream.write(chunk);
-					if (!quiet) {
-						process.stdout.write(chunk);
+				const collect = ( chunk ) => {
+					output = ( output + chunk ).slice( -200_000 );
+					stream.write( chunk );
+					if ( ! quiet ) {
+						process.stdout.write( chunk );
 					}
 				};
-				child.stdout.on('data', collect);
-				child.stderr.on('data', collect);
-				child.on('error', (error) =>
-					done({ code: 1, output: `${output}\n${error.message}` })
+				child.stdout.on( 'data', collect );
+				child.stderr.on( 'data', collect );
+				child.on( 'error', ( error ) =>
+					done( {
+						code: 1,
+						output: `${ output }\n${ error.message }`,
+					} )
 				);
-				child.on('close', (code) => done({ code: code ?? 1, output }));
-			});
+				child.on( 'close', ( code ) =>
+					done( { code: code ?? 1, output } )
+				);
+			} );
 		},
 		close() {
-			return new Promise((done) => stream.end(done));
+			return new Promise( ( done ) => stream.end( done ) );
 		},
 	};
 }
 
-function imageTag(service, key) {
-	return `${IMAGE_REPOSITORY}/${service}:${key.slice(-24)}`;
+function imageTag( service, key ) {
+	return `${ IMAGE_REPOSITORY }/${ service }:${ key.slice( -24 ) }`;
 }
 
 /**
@@ -296,21 +302,21 @@ function imageTag(service, key) {
  * @param {string} key  Cache key.
  * @return {Object} Compose config.
  */
-export function buildComposeConfig(plan, key) {
+export function buildComposeConfig( plan, key ) {
 	return {
 		services: Object.fromEntries(
-			plan.builds.map(({ service, dockerfile, args }) => [
+			plan.builds.map( ( { service, dockerfile, args } ) => [
 				service,
 				{
-					image: imageTag(service, key),
+					image: imageTag( service, key ),
 					build: {
 						context: '.',
 						dockerfile,
 						args,
-						labels: { [adapter.KEY_LABEL]: key },
+						labels: { [ adapter.KEY_LABEL ]: key },
 					},
 				},
-			])
+			] )
 		),
 	};
 }
@@ -329,7 +335,7 @@ export function buildComposeConfig(plan, key) {
  * @param {Function} [options.sleep]       Retry wait.
  * @return {Promise<Object>} The preparation result.
  */
-export async function prepareImages({
+export async function prepareImages( {
 	plan,
 	key,
 	archive,
@@ -339,12 +345,12 @@ export async function prepareImages({
 	clock = () => performance.now(),
 	sleep,
 	simulateFailure,
-}) {
+} ) {
 	const services = Object.fromEntries(
-		plan.builds.map(({ service, hash }) => [
+		plan.builds.map( ( { service, hash } ) => [
 			service,
-			{ image: imageTag(service, key), hash },
-		])
+			{ image: imageTag( service, key ), hash },
+		] )
 	);
 	const result = {
 		schema: SCHEMA_VERSION,
@@ -361,17 +367,17 @@ export async function prepareImages({
 		services,
 		upstream: plan.upstream,
 	};
-	const timed = async (name, step) => {
+	const timed = async ( name, step ) => {
 		const started = clock();
 		try {
 			return await step();
 		} finally {
-			result.timings[name] =
-				Math.round(clock() - started) / 1000 +
-				(result.timings[name] ?? 0);
+			result.timings[ name ] =
+				Math.round( clock() - started ) / 1000 +
+				( result.timings[ name ] ?? 0 );
 		}
 	};
-	const fail = (phase, outcome) => {
+	const fail = ( phase, outcome ) => {
 		result.status = 'failed';
 		result.failurePhase = phase;
 		result.failedAttempts = outcome.attempts ?? 1;
@@ -380,53 +386,53 @@ export async function prepareImages({
 	};
 
 	const validate = async () => {
-		for (const [service, { image }] of Object.entries(services)) {
+		for ( const [ service, { image } ] of Object.entries( services ) ) {
 			const inspect = await docker.run(
 				[
 					'image',
 					'inspect',
 					'--format',
-					`{{ index .Config.Labels "${adapter.KEY_LABEL}" }}`,
+					`{{ index .Config.Labels "${ adapter.KEY_LABEL }" }}`,
 					image,
 				],
 				{ quiet: true }
 			);
-			if (inspect.code !== 0) {
-				return `the ${service} image ${image} is missing`;
+			if ( inspect.code !== 0 ) {
+				return `the ${ service } image ${ image } is missing`;
 			}
-			if (inspect.output.trim() !== key) {
-				return `the ${service} image ${image} carries a different cache key`;
+			if ( inspect.output.trim() !== key ) {
+				return `the ${ service } image ${ image } carries a different cache key`;
 			}
 		}
-		for (const image of plan.upstream) {
-			const inspect = await docker.run(['image', 'inspect', image], {
+		for ( const image of plan.upstream ) {
+			const inspect = await docker.run( [ 'image', 'inspect', image ], {
 				quiet: true,
-			});
-			if (inspect.code !== 0) {
-				return `the upstream image ${image} is missing`;
+			} );
+			if ( inspect.code !== 0 ) {
+				return `the upstream image ${ image } is missing`;
 			}
 		}
 		return null;
 	};
 
-	if (simulateFailure) {
+	if ( simulateFailure ) {
 		logger(
-			`::warning title=Simulated network failure::WP_ENV_IMAGES_SIMULATE_FAILURE=${simulateFailure}: ignoring reusable images and failing the image build ${
+			`::warning title=Simulated network failure::WP_ENV_IMAGES_SIMULATE_FAILURE=${ simulateFailure }: ignoring reusable images and failing the image build ${
 				simulateFailure === 'persistent' ? 'on every attempt' : 'once'
 			}.`
 		);
-	} else if (existsSync(archive)) {
-		logger(`Loading reusable images from ${archive}.`);
-		const load = await timed('load', () =>
-			docker.run(['load', '-i', archive], { quiet: true })
+	} else if ( existsSync( archive ) ) {
+		logger( `Loading reusable images from ${ archive }.` );
+		const load = await timed( 'load', () =>
+			docker.run( [ 'load', '-i', archive ], { quiet: true } )
 		);
 		const problem =
 			load.code === 0
-				? await timed('validate', validate)
-				: `the archive could not be loaded (${lastMeaningfulLine(
+				? await timed( 'validate', validate )
+				: `the archive could not be loaded (${ lastMeaningfulLine(
 						load.output
-					)})`;
-		if (!problem) {
+					) })`;
+		if ( ! problem ) {
 			result.cache = 'hit';
 			result.status = 'ready';
 			logger(
@@ -437,49 +443,49 @@ export async function prepareImages({
 		result.cache = 'fallback';
 		result.fallbackReason = problem;
 		logger(
-			`::warning title=Rebuilding wp-env images::Reusable images were unusable (${problem}); building fresh.`
+			`::warning title=Rebuilding wp-env images::Reusable images were unusable (${ problem }); building fresh.`
 		);
 	} else {
-		logger('No reusable images for this cache key; building fresh.');
+		logger( 'No reusable images for this cache key; building fresh.' );
 	}
 
 	// A fresh build always starts from current upstream images, so the weekly
 	// key refresh also picks up their security updates.
-	for (const image of plan.upstream) {
-		const pulled = await timed('pull', () =>
-			withRetries({
-				phase: `pull ${image}`,
-				attempt: () => docker.run(['pull', image]),
+	for ( const image of plan.upstream ) {
+		const pulled = await timed( 'pull', () =>
+			withRetries( {
+				phase: `pull ${ image }`,
+				attempt: () => docker.run( [ 'pull', image ] ),
 				logger,
 				sleep,
-			})
+			} )
 		);
-		result.attempts[`pull ${image}`] = pulled.attempts;
-		if (!pulled.ok) {
-			return fail('pull', pulled);
+		result.attempts[ `pull ${ image }` ] = pulled.attempts;
+		if ( ! pulled.ok ) {
+			return fail( 'pull', pulled );
 		}
 	}
 
-	await mkdir(buildDirectory, { recursive: true });
-	for (const { dockerfile, contents } of plan.builds) {
-		await writeFile(join(buildDirectory, dockerfile), contents);
+	await mkdir( buildDirectory, { recursive: true } );
+	for ( const { dockerfile, contents } of plan.builds ) {
+		await writeFile( join( buildDirectory, dockerfile ), contents );
 	}
-	const composeFile = join(buildDirectory, 'docker-compose.yml');
+	const composeFile = join( buildDirectory, 'docker-compose.yml' );
 	// JSON is valid YAML, so Compose reads this without a YAML dependency.
 	await writeFile(
 		composeFile,
-		`${JSON.stringify(buildComposeConfig(plan, key), null, 2)}\n`
+		`${ JSON.stringify( buildComposeConfig( plan, key ), null, 2 ) }\n`
 	);
 	// BuildKit keeps every layer that finished, so a retry resumes at the
 	// failed step instead of starting over.
-	const built = await timed('build', () =>
-		withRetries({
+	const built = await timed( 'build', () =>
+		withRetries( {
 			phase: 'image build',
-			attempt: (number) =>
+			attempt: ( number ) =>
 				simulateFailure === 'persistent' ||
-				(simulateFailure === 'transient' && number === 1)
+				( simulateFailure === 'transient' && number === 1 )
 					? { code: 1, output: SIMULATED_FAILURE }
-					: docker.run([
+					: docker.run( [
 							'compose',
 							'--project-name',
 							BUILD_PROJECT,
@@ -487,39 +493,39 @@ export async function prepareImages({
 							composeFile,
 							'build',
 							'--progress=plain',
-						]),
+						] ),
 			logger,
 			sleep,
-		})
+		} )
 	);
 	result.attempts.build = built.attempts;
-	if (!built.ok) {
-		return fail('build', built);
+	if ( ! built.ok ) {
+		return fail( 'build', built );
 	}
 
-	const problem = await timed('validate', validate);
-	if (problem) {
-		return fail('validate', { error: problem });
+	const problem = await timed( 'validate', validate );
+	if ( problem ) {
+		return fail( 'validate', { error: problem } );
 	}
 
-	const save = await timed('save', () =>
+	const save = await timed( 'save', () =>
 		docker.run(
 			[
 				'save',
 				'-o',
 				archive,
-				...Object.values(services).map(({ image }) => image),
+				...Object.values( services ).map( ( { image } ) => image ),
 				...plan.upstream,
 			],
 			{ quiet: true }
 		)
 	);
-	if (save.code !== 0) {
+	if ( save.code !== 0 ) {
 		// The images are built and usable; only the cache entry is lost.
 		logger(
-			`::warning title=wp-env images not cached::Saving the image archive failed (${lastMeaningfulLine(
+			`::warning title=wp-env images not cached::Saving the image archive failed (${ lastMeaningfulLine(
 				save.output
-			)}); the next run builds again.`
+			) }); the next run builds again.`
 		);
 	} else {
 		result.save = true;
@@ -534,23 +540,25 @@ export async function prepareImages({
  * @param {Object} result Preparation result.
  * @return {string} Summary section.
  */
-export function formatSummary(result) {
-	const timings = Object.entries(result.timings)
-		.map(([phase, seconds]) => `${phase} ${seconds.toFixed(1)} s`)
-		.join(', ');
-	const attempts = Object.entries(result.attempts)
-		.map(([phase, count]) => `${phase}: ${count}`)
-		.join(', ');
+export function formatSummary( result ) {
+	const timings = Object.entries( result.timings )
+		.map(
+			( [ phase, seconds ] ) => `${ phase } ${ seconds.toFixed( 1 ) } s`
+		)
+		.join( ', ' );
+	const attempts = Object.entries( result.attempts )
+		.map( ( [ phase, count ] ) => `${ phase }: ${ count }` )
+		.join( ', ' );
 	const rows = [
-		['Cache', result.cache],
-		...(result.fallbackReason
-			? [['Fallback reason', result.fallbackReason]]
-			: []),
-		['Attempts', attempts || 'none needed'],
-		['Timings', timings || '—'],
-		['Key', `\`${result.key}\``],
+		[ 'Cache', result.cache ],
+		...( result.fallbackReason
+			? [ [ 'Fallback reason', result.fallbackReason ] ]
+			: [] ),
+		[ 'Attempts', attempts || 'none needed' ],
+		[ 'Timings', timings || '—' ],
+		[ 'Key', `\`${ result.key }\`` ],
 	];
-	if (result.status === 'failed') {
+	if ( result.status === 'failed' ) {
 		return [
 			'### Environment preparation failed',
 			'',
@@ -558,25 +566,25 @@ export function formatSummary(result) {
 			'',
 			'| | |',
 			'| --- | --- |',
-			['Failed phase', result.failurePhase],
-			['Attempts in that phase', result.failedAttempts ?? 1],
-			['Error', result.error],
+			[ 'Failed phase', result.failurePhase ],
+			[ 'Attempts in that phase', result.failedAttempts ?? 1 ],
+			[ 'Error', result.error ],
 			...rows,
 		]
-			.map((row) =>
-				Array.isArray(row)
-					? `| ${row[0]} | ${String(row[1]).replaceAll('|', '\\|')} |`
+			.map( ( row ) =>
+				Array.isArray( row )
+					? `| ${ row[ 0 ] } | ${ String( row[ 1 ] ).replaceAll( '|', '\\|' ) } |`
 					: row
 			)
-			.join('\n');
+			.join( '\n' );
 	}
 	return [
 		'### Environment preparation',
 		'',
 		'| | |',
 		'| --- | --- |',
-		...rows.map(([name, value]) => `| ${name} | ${value} |`),
-	].join('\n');
+		...rows.map( ( [ name, value ] ) => `| ${ name } | ${ value } |` ),
+	].join( '\n' );
 }
 
 /**
@@ -587,32 +595,32 @@ export function formatSummary(result) {
  * @param {Object} env Process environment.
  * @return {Promise<Object>} { env } to merge into the start command, or { error }.
  */
-export async function preparedStartEnvironment(env = process.env) {
-	const resultPath = env[PREPARED_ENV];
-	if (!resultPath) {
+export async function preparedStartEnvironment( env = process.env ) {
+	const resultPath = env[ PREPARED_ENV ];
+	if ( ! resultPath ) {
 		return {};
 	}
 	let result;
 	try {
-		result = JSON.parse(await readFile(resultPath, 'utf8'));
-	} catch (error) {
+		result = JSON.parse( await readFile( resultPath, 'utf8' ) );
+	} catch ( error ) {
 		return {
-			error: `Environment preparation failed: cannot read ${resultPath} (${error.message}).`,
+			error: `Environment preparation failed: cannot read ${ resultPath } (${ error.message }).`,
 		};
 	}
-	if (result.status !== 'ready') {
+	if ( result.status !== 'ready' ) {
 		return {
 			error: `Environment preparation failed during ${
 				result.failurePhase ?? 'an unknown phase'
-			}: ${result.error ?? 'no details'}.`,
+			}: ${ result.error ?? 'no details' }.`,
 		};
 	}
 	return {
 		env: {
-			[adapter.MANIFEST_ENV]: resultPath,
-			NODE_OPTIONS: [env.NODE_OPTIONS, `--require=${ADAPTER_PATH}`]
-				.filter(Boolean)
-				.join(' '),
+			[ adapter.MANIFEST_ENV ]: resultPath,
+			NODE_OPTIONS: [ env.NODE_OPTIONS, `--require=${ ADAPTER_PATH }` ]
+				.filter( Boolean )
+				.join( ' ' ),
 		},
 	};
 }
@@ -624,125 +632,125 @@ export async function preparedStartEnvironment(env = process.env) {
  * @param {Array<{ name: string, result: Object|null }>} artifacts Artifacts.
  * @return {Array<Object>} { label, attempt, phase, error } per failed shard.
  */
-export function findPreparationFailures(artifacts) {
+export function findPreparationFailures( artifacts ) {
 	const latest = new Map();
-	for (const { name, result } of artifacts) {
-		const match = name.match(/^wp-env-prepare-(.+)-attempt-(\d+)$/);
-		if (!match) {
+	for ( const { name, result } of artifacts ) {
+		const match = name.match( /^wp-env-prepare-(.+)-attempt-(\d+)$/ );
+		if ( ! match ) {
 			continue;
 		}
-		const [, label, attempt] = match;
-		if (Number(attempt) >= (latest.get(label)?.attempt ?? 0)) {
-			latest.set(label, { label, attempt: Number(attempt), result });
+		const [ , label, attempt ] = match;
+		if ( Number( attempt ) >= ( latest.get( label )?.attempt ?? 0 ) ) {
+			latest.set( label, { label, attempt: Number( attempt ), result } );
 		}
 	}
-	return [...latest.values()]
-		.filter(({ result }) => result?.status !== 'ready')
-		.map(({ label, attempt, result }) => ({
+	return [ ...latest.values() ]
+		.filter( ( { result } ) => result?.status !== 'ready' )
+		.map( ( { label, attempt, result } ) => ( {
 			label,
 			attempt,
 			phase: result?.failurePhase ?? 'unknown',
 			error: result?.error ?? 'no result was written',
-		}))
-		.sort((a, b) => a.label.localeCompare(b.label));
+		} ) )
+		.sort( ( a, b ) => a.label.localeCompare( b.label ) );
 }
 
-async function readArtifacts(directory) {
-	const { readdir } = await import('node:fs/promises');
-	if (!existsSync(directory)) {
+async function readArtifacts( directory ) {
+	const { readdir } = await import( 'node:fs/promises' );
+	if ( ! existsSync( directory ) ) {
 		return [];
 	}
 	const artifacts = [];
-	for (const name of await readdir(directory)) {
-		const path = join(directory, name, 'result.json');
-		artifacts.push({
+	for ( const name of await readdir( directory ) ) {
+		const path = join( directory, name, 'result.json' );
+		artifacts.push( {
 			name,
-			result: existsSync(path)
-				? JSON.parse(await readFile(path, 'utf8'))
+			result: existsSync( path )
+				? JSON.parse( await readFile( path, 'utf8' ) )
 				: null,
-		});
+		} );
 	}
 	return artifacts;
 }
 
-function parseSimulation(value) {
-	if (!value || value === 'none') {
+function parseSimulation( value ) {
+	if ( ! value || value === 'none' ) {
 		return undefined;
 	}
-	if (!['transient', 'persistent'].includes(value)) {
+	if ( ! [ 'transient', 'persistent' ].includes( value ) ) {
 		throw new Error(
-			`WP_ENV_IMAGES_SIMULATE_FAILURE must be none, transient or persistent, not "${value}".`
+			`WP_ENV_IMAGES_SIMULATE_FAILURE must be none, transient or persistent, not "${ value }".`
 		);
 	}
 	return value;
 }
 
-function parseArguments(args) {
-	const [command, ...rest] = args;
+function parseArguments( args ) {
+	const [ command, ...rest ] = args;
 	const options = { command };
-	for (const argument of rest) {
-		const match = argument.match(/^--([a-z-]+)=(.*)$/);
-		if (!match) {
-			throw new Error(`Unknown argument: ${argument}`);
+	for ( const argument of rest ) {
+		const match = argument.match( /^--([a-z-]+)=(.*)$/ );
+		if ( ! match ) {
+			throw new Error( `Unknown argument: ${ argument }` );
 		}
-		options[match[1]] = match[2];
+		options[ match[ 1 ] ] = match[ 2 ];
 	}
-	if (!['key', 'prepare', 'report'].includes(command)) {
+	if ( ! [ 'key', 'prepare', 'report' ].includes( command ) ) {
 		throw new Error(
 			'Usage: wp-env-images.mjs key | prepare --archive=<tar> | report --results=<dir>'
 		);
 	}
-	if (command === 'report' && !options.results) {
-		throw new Error('report needs --results=<dir>.');
+	if ( command === 'report' && ! options.results ) {
+		throw new Error( 'report needs --results=<dir>.' );
 	}
-	if (command === 'prepare' && !options.archive) {
-		throw new Error('prepare needs --archive=<path>.');
+	if ( command === 'prepare' && ! options.archive ) {
+		throw new Error( 'prepare needs --archive=<path>.' );
 	}
 	return options;
 }
 
-async function resolveKey(root, env) {
-	const plan = await adapter.createBuildPlan(root);
-	const { key } = computeCacheKey({
+async function resolveKey( root, env ) {
+	const plan = await adapter.createBuildPlan( root );
+	const { key } = computeCacheKey( {
 		plan,
-		runner: runnerIdentity(env),
-		files: await hashKeyFiles(root),
-		epoch: env.WP_ENV_IMAGES_EPOCH || isoWeek(new Date()),
-	});
+		runner: runnerIdentity( env ),
+		files: await hashKeyFiles( root ),
+		epoch: env.WP_ENV_IMAGES_EPOCH || isoWeek( new Date() ),
+	} );
 	return { plan, key };
 }
 
 async function main() {
 	let options;
 	try {
-		options = parseArguments(process.argv.slice(2));
-	} catch (error) {
-		console.error(error.message);
+		options = parseArguments( process.argv.slice( 2 ) );
+	} catch ( error ) {
+		console.error( error.message );
 		process.exitCode = 2;
 		return;
 	}
 	const env = process.env;
-	const outputs = async (values) => {
-		if (env.GITHUB_OUTPUT) {
+	const outputs = async ( values ) => {
+		if ( env.GITHUB_OUTPUT ) {
 			await appendFile(
 				env.GITHUB_OUTPUT,
-				Object.entries(values)
-					.map(([name, value]) => `${name}=${value}\n`)
-					.join('')
+				Object.entries( values )
+					.map( ( [ name, value ] ) => `${ name }=${ value }\n` )
+					.join( '' )
 			);
 		}
 	};
 
-	if (options.command === 'report') {
+	if ( options.command === 'report' ) {
 		const failures = findPreparationFailures(
-			await readArtifacts(resolve(options.results))
+			await readArtifacts( resolve( options.results ) )
 		);
-		for (const failure of failures) {
+		for ( const failure of failures ) {
 			console.log(
-				`::error title=Environment preparation failed::${failure.label} (attempt ${failure.attempt}) could not prepare the WordPress test environment during ${failure.phase}: ${failure.error}. No tests ran there; rerun the failed job.`
+				`::error title=Environment preparation failed::${ failure.label } (attempt ${ failure.attempt }) could not prepare the WordPress test environment during ${ failure.phase }: ${ failure.error }. No tests ran there; rerun the failed job.`
 			);
 		}
-		if (failures.length && env.GITHUB_STEP_SUMMARY) {
+		if ( failures.length && env.GITHUB_STEP_SUMMARY ) {
 			await appendFile(
 				env.GITHUB_STEP_SUMMARY,
 				[
@@ -751,51 +759,53 @@ async function main() {
 					'These jobs failed before any test ran. They are environment problems, not test failures:',
 					'',
 					...failures.map(
-						(failure) =>
-							`- **${failure.label}** (attempt ${failure.attempt}), ${failure.phase}: ${failure.error}`
+						( failure ) =>
+							`- **${ failure.label }** (attempt ${ failure.attempt }), ${ failure.phase }: ${ failure.error }`
 					),
 					'',
-				].join('\n')
+				].join( '\n' )
 			);
 		}
-		await outputs({ environment_failures: String(failures.length) });
+		await outputs( { environment_failures: String( failures.length ) } );
 		return;
 	}
 
-	if (options.command === 'key') {
-		const { key } = await resolveKey(ROOT_DIRECTORY, env);
-		console.log(key);
-		await outputs({ key });
+	if ( options.command === 'key' ) {
+		const { key } = await resolveKey( ROOT_DIRECTORY, env );
+		console.log( key );
+		await outputs( { key } );
 		return;
 	}
 
 	const resultsDirectory = resolve(
 		ROOT_DIRECTORY,
-		options['results-dir'] ?? 'wp-env-prepare'
+		options[ 'results-dir' ] ?? 'wp-env-prepare'
 	);
-	await mkdir(resultsDirectory, { recursive: true });
-	const resultPath = join(resultsDirectory, 'result.json');
-	const docker = createDocker({ log: join(resultsDirectory, 'prepare.log') });
+	await mkdir( resultsDirectory, { recursive: true } );
+	const resultPath = join( resultsDirectory, 'result.json' );
+	const docker = createDocker( {
+		log: join( resultsDirectory, 'prepare.log' ),
+	} );
 	const started = performance.now();
 	let result;
 	try {
-		const { plan, key } = await resolveKey(ROOT_DIRECTORY, env);
-		if (options.key && options.key !== key) {
+		const { plan, key } = await resolveKey( ROOT_DIRECTORY, env );
+		if ( options.key && options.key !== key ) {
 			throw new Error(
-				`The cache key changed between restore (${options.key}) and preparation (${key}).`
+				`The cache key changed between restore (${ options.key }) and preparation (${ key }).`
 			);
 		}
-		result = await prepareImages({
+		result = await prepareImages( {
 			plan,
 			key,
-			archive: resolve(options.archive),
-			buildDirectory: join(resultsDirectory, 'build'),
+			archive: resolve( options.archive ),
+			buildDirectory: join( resultsDirectory, 'build' ),
 			docker,
 			simulateFailure: parseSimulation(
 				env.WP_ENV_IMAGES_SIMULATE_FAILURE
 			),
-		});
-	} catch (error) {
+		} );
+	} catch ( error ) {
 		result = {
 			schema: SCHEMA_VERSION,
 			status: 'failed',
@@ -808,39 +818,42 @@ async function main() {
 		};
 	}
 	await docker.close();
-	result.timings.total = Math.round(performance.now() - started) / 1000;
-	result.archiveBytes = existsSync(resolve(options.archive))
-		? (await stat(resolve(options.archive))).size
+	result.timings.total = Math.round( performance.now() - started ) / 1000;
+	result.archiveBytes = existsSync( resolve( options.archive ) )
+		? ( await stat( resolve( options.archive ) ) ).size
 		: 0;
-	await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`);
-	const summary = formatSummary(result);
-	console.log(`\n${summary}\n`);
-	if (env.GITHUB_STEP_SUMMARY) {
-		await appendFile(env.GITHUB_STEP_SUMMARY, `${summary}\n\n`);
+	await writeFile( resultPath, `${ JSON.stringify( result, null, 2 ) }\n` );
+	const summary = formatSummary( result );
+	console.log( `\n${ summary }\n` );
+	if ( env.GITHUB_STEP_SUMMARY ) {
+		await appendFile( env.GITHUB_STEP_SUMMARY, `${ summary }\n\n` );
 	}
-	await outputs({ status: result.status, save: String(result.save) });
-	if (result.status !== 'ready') {
+	await outputs( { status: result.status, save: String( result.save ) } );
+	if ( result.status !== 'ready' ) {
 		console.log(
 			`::error title=Environment preparation failed::${
 				result.failurePhase
-			} failed after ${result.failedAttempts ?? 1} attempt(s): ${
+			} failed after ${ result.failedAttempts ?? 1 } attempt(s): ${
 				result.error
 			}. No tests ran; this is not a test failure.`
 		);
 		process.exitCode = 1;
 		return;
 	}
-	if (env.GITHUB_ENV) {
-		await appendFile(env.GITHUB_ENV, `${PREPARED_ENV}=${resultPath}\n`);
+	if ( env.GITHUB_ENV ) {
+		await appendFile(
+			env.GITHUB_ENV,
+			`${ PREPARED_ENV }=${ resultPath }\n`
+		);
 	}
 	console.log(
-		`Images ready (${result.cache}); archive ${(
+		`Images ready (${ result.cache }); archive ${ (
 			result.archiveBytes /
 			1024 ** 3
-		).toFixed(2)} GiB.`
+		).toFixed( 2 ) } GiB.`
 	);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
 	await main();
 }

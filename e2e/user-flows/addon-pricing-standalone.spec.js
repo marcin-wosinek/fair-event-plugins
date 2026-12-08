@@ -23,11 +23,11 @@ const OPTIONAL_PLUGINS =
  * @param {import('@playwright/test').Locator} form Signup form.
  * @return {Promise<number>} Displayed total.
  */
-async function displayedTotal(form) {
+async function displayedTotal( form ) {
 	const text = await form
-		.locator('.fair-events-signup-checkout-total-amount')
+		.locator( '.fair-events-signup-checkout-total-amount' )
 		.innerText();
-	return Number(text.replace(/[^0-9.,]/g, '').replace(',', '.'));
+	return Number( text.replace( /[^0-9.,]/g, '' ).replace( ',', '.' ) );
 }
 
 /**
@@ -36,11 +36,11 @@ async function displayedTotal(form) {
  * @param {import('@playwright/test').Page} page        Playwright page.
  * @param {number}                          eventDateId Event date ID.
  */
-async function openAddons(page, eventDateId) {
+async function openAddons( page, eventDateId ) {
 	await page.goto(
-		`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${eventDateId}&tab=tickets`
+		`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }&tab=tickets`
 	);
-	await page.getByRole('button', { name: 'Add-ons', exact: true }).click();
+	await page.getByRole( 'button', { name: 'Add-ons', exact: true } ).click();
 }
 
 /**
@@ -52,170 +52,172 @@ async function openAddons(page, eventDateId) {
  * @param {string}                          email Buyer email.
  * @return {Promise<number>} Displayed total.
  */
-async function buyWithAddons(page, event, email) {
-	await page.goto(event.pageUrl);
+async function buyWithAddons( page, event, email ) {
+	await page.goto( event.pageUrl );
 
-	const form = page.locator('.fair-events-get-tickets-form');
-	await expect(form).toBeVisible();
-	await form.locator('input[name="name"]').fill('Add-on Buyer');
-	await form.locator('input[name="email"]').fill(email);
+	const form = page.locator( '.fair-events-get-tickets-form' );
+	await expect( form ).toBeVisible();
+	await form.locator( 'input[name="name"]' ).fill( 'Add-on Buyer' );
+	await form.locator( 'input[name="email"]' ).fill( email );
 	await form
-		.locator(`input[name="ticket_type_id"][value="${event.ticketTypeId}"]`)
+		.locator(
+			`input[name="ticket_type_id"][value="${ event.ticketTypeId }"]`
+		)
 		.check();
-	for (const checkbox of await form
-		.locator('input[name="ticket_option_ids[]"]')
-		.all()) {
+	for ( const checkbox of await form
+		.locator( 'input[name="ticket_option_ids[]"]' )
+		.all() ) {
 		await checkbox.check();
 	}
 
-	const total = await displayedTotal(form);
+	const total = await displayedTotal( form );
 
-	await form.locator('button[type="submit"]').click();
+	await form.locator( 'button[type="submit"]' ).click();
 	await expect(
-		page.locator('.fair-events-get-tickets-callback-processing')
-	).toBeVisible({ timeout: 30000 });
+		page.locator( '.fair-events-get-tickets-callback-processing' )
+	).toBeVisible( { timeout: 30000 } );
 
 	return total;
 }
 
-test.describe('Add-ons sold by fair-events alone', () => {
-	test.beforeAll(() => {
-		wpCli(`plugin deactivate ${OPTIONAL_PLUGINS}`);
-	});
+test.describe( 'Add-ons sold by fair-events alone', () => {
+	test.beforeAll( () => {
+		wpCli( `plugin deactivate ${ OPTIONAL_PLUGINS }` );
+	} );
 
-	test.afterAll(() => {
+	test.afterAll( () => {
 		wpCli(
 			'plugin activate fair-events-experimental fair-audience fair-audience-experimental'
 		);
-	});
+	} );
 
-	test.beforeEach(() => {
+	test.beforeEach( () => {
 		// Keep the payment in flight so the callback page shows it processing.
-		runScript('set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'pending');
-	});
+		runScript( 'set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'pending' );
+	} );
 
-	test.afterEach(() => {
-		runScript('set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'paid');
-	});
+	test.afterEach( () => {
+		runScript( 'set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'paid' );
+	} );
 
-	test('a flat-priced add-on is configured, shown and charged', async ({
+	test( 'a flat-priced add-on is configured, shown and charged', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('unified-with-options', {
+	} ) => {
+		const event = seedEvent( 'unified-with-options', {
 			price: 20,
 			options: [],
-		});
+		} );
 
-		await loginAsAdmin(page);
-		await openAddons(page, event.eventDateId);
-		await page.getByRole('button', { name: '+ Add Option' }).click();
-		const row = page.locator('tr', {
-			has: page.getByPlaceholder('Add-on name'),
-		});
-		await row.getByPlaceholder('Add-on name').fill('Dinner');
-		await row.locator('input[type="number"]').first().fill('12.5');
-		await page.getByRole('button', { name: 'Save changes' }).click();
+		await loginAsAdmin( page );
+		await openAddons( page, event.eventDateId );
+		await page.getByRole( 'button', { name: '+ Add Option' } ).click();
+		const row = page.locator( 'tr', {
+			has: page.getByPlaceholder( 'Add-on name' ),
+		} );
+		await row.getByPlaceholder( 'Add-on name' ).fill( 'Dinner' );
+		await row.locator( 'input[type="number"]' ).first().fill( '12.5' );
+		await page.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			page
-				.locator('.components-notice__content')
-				.getByText('Tickets saved successfully.')
+				.locator( '.components-notice__content' )
+				.getByText( 'Tickets saved successfully.' )
 		).toBeVisible();
 
-		const email = `addon.flat.${Date.now()}@example.test`;
-		const total = await buyWithAddons(page, event, email);
-		expect(total).toBe(32.5);
+		const email = `addon.flat.${ Date.now() }@example.test`;
+		const total = await buyWithAddons( page, event, email );
+		expect( total ).toBe( 32.5 );
 
 		const state = runScript(
 			'get-tickets-state.php',
 			'E2E_GT_STATE',
-			String(event.eventDateId)
+			String( event.eventDateId )
 		);
-		expect(state.signups).toHaveLength(1);
-		expect(state.signups[0].email).toBe(email);
-		expect(state.signups[0].status).toBe('pending_payment');
-		expect(state.signups[0].amount).toBe(total);
-		expect(Number(state.mollie_payload.amount.value)).toBe(total);
-	});
+		expect( state.signups ).toHaveLength( 1 );
+		expect( state.signups[ 0 ].email ).toBe( email );
+		expect( state.signups[ 0 ].status ).toBe( 'pending_payment' );
+		expect( state.signups[ 0 ].amount ).toBe( total );
+		expect( Number( state.mollie_payload.amount.value ) ).toBe( total );
+	} );
 
-	test('an add-on priced per sale period is charged at the price on sale', async ({
+	test( 'an add-on priced per sale period is charged at the price on sale', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('unified-with-options', {
+	} ) => {
+		const event = seedEvent( 'unified-with-options', {
 			price: 20,
 			options: [],
-		});
+		} );
 
-		await loginAsAdmin(page);
-		await openAddons(page, event.eventDateId);
+		await loginAsAdmin( page );
+		await openAddons( page, event.eventDateId );
 		await page
-			.getByRole('button', { name: 'More options', exact: true })
+			.getByRole( 'button', { name: 'More options', exact: true } )
 			.click();
 		await page
-			.getByRole('checkbox', { name: 'Price add-ons per sale period' })
+			.getByRole( 'checkbox', { name: 'Price add-ons per sale period' } )
 			.check();
-		await page.getByRole('button', { name: '+ Add Option' }).click();
-		const row = page.locator('tr', {
-			has: page.getByPlaceholder('Add-on name'),
-		});
-		await row.getByPlaceholder('Add-on name').fill('Workshop');
+		await page.getByRole( 'button', { name: '+ Add Option' } ).click();
+		const row = page.locator( 'tr', {
+			has: page.getByPlaceholder( 'Add-on name' ),
+		} );
+		await row.getByPlaceholder( 'Add-on name' ).fill( 'Workshop' );
 		// One price input per sale period; the seeded event has one period.
-		await row.locator('input[type="number"]').first().fill('7.25');
-		await page.getByRole('button', { name: 'Save changes' }).click();
+		await row.locator( 'input[type="number"]' ).first().fill( '7.25' );
+		await page.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			page
-				.locator('.components-notice__content')
-				.getByText('Tickets saved successfully.')
+				.locator( '.components-notice__content' )
+				.getByText( 'Tickets saved successfully.' )
 		).toBeVisible();
 
-		const email = `addon.period.${Date.now()}@example.test`;
-		const total = await buyWithAddons(page, event, email);
-		expect(total).toBe(27.25);
+		const email = `addon.period.${ Date.now() }@example.test`;
+		const total = await buyWithAddons( page, event, email );
+		expect( total ).toBe( 27.25 );
 
 		const state = runScript(
 			'get-tickets-state.php',
 			'E2E_GT_STATE',
-			String(event.eventDateId)
+			String( event.eventDateId )
 		);
-		expect(state.signups).toHaveLength(1);
-		expect(state.signups[0].amount).toBe(total);
-		expect(Number(state.mollie_payload.amount.value)).toBe(total);
-	});
+		expect( state.signups ).toHaveLength( 1 );
+		expect( state.signups[ 0 ].amount ).toBe( total );
+		expect( Number( state.mollie_payload.amount.value ) ).toBe( total );
+	} );
 
-	test('an add-on without a price for the period on sale is not offered', async ({
+	test( 'an add-on without a price for the period on sale is not offered', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('unified-with-options', {
+	} ) => {
+		const event = seedEvent( 'unified-with-options', {
 			price: 20,
 			options: [],
-		});
+		} );
 
-		await loginAsAdmin(page);
-		await openAddons(page, event.eventDateId);
+		await loginAsAdmin( page );
+		await openAddons( page, event.eventDateId );
 		await page
-			.getByRole('button', { name: 'More options', exact: true })
+			.getByRole( 'button', { name: 'More options', exact: true } )
 			.click();
 		await page
-			.getByRole('checkbox', { name: 'Price add-ons per sale period' })
+			.getByRole( 'checkbox', { name: 'Price add-ons per sale period' } )
 			.check();
-		await page.getByRole('button', { name: '+ Add Option' }).click();
+		await page.getByRole( 'button', { name: '+ Add Option' } ).click();
 		// Named, but its price for the period on sale is left blank.
-		await page.getByPlaceholder('Add-on name').fill('Unpriced');
-		await page.getByRole('button', { name: 'Save changes' }).click();
+		await page.getByPlaceholder( 'Add-on name' ).fill( 'Unpriced' );
+		await page.getByRole( 'button', { name: 'Save changes' } ).click();
 		await expect(
 			page
-				.locator('.components-notice__content')
-				.getByText('Tickets saved successfully.')
+				.locator( '.components-notice__content' )
+				.getByText( 'Tickets saved successfully.' )
 		).toBeVisible();
 
-		await page.goto(event.pageUrl);
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		await page.goto( event.pageUrl );
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 		await expect(
-			form.locator('input[name="ticket_option_ids[]"]')
-		).toHaveCount(0);
-		expect(await displayedTotal(form)).toBe(20);
-	});
-});
+			form.locator( 'input[name="ticket_option_ids[]"]' )
+		).toHaveCount( 0 );
+		expect( await displayedTotal( form ) ).toBe( 20 );
+	} );
+} );

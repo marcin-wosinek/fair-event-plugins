@@ -101,8 +101,8 @@ if ( false === $fee_payment_id ) {
 						),
 					),
 					array(
-						'currency'    => $fee->currency,
-						'description' => sprintf(
+						'currency'       => $fee->currency,
+						'description'    => sprintf(
 							/* translators: %s: fee name */
 							__( 'Membership fee: %s', 'fair-audience-experimental' ),
 							$fee->name

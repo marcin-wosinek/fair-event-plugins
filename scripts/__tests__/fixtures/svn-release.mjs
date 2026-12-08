@@ -32,53 +32,53 @@ export const SIBLING_VERSION = '3.4.4';
  * `<plugin>/`. Workflow tests pass a dispatchable plugin slug, because the
  * real CLIs only accept supported plugins.
  */
-export function archiveFiles(plugin = PLUGIN) {
-	return Object.freeze({
-		[`${plugin}.php`]: `<?php\n/**\n * Plugin Name: Fair Example\n * Version: ${VERSION}\n */\nrequire __DIR__ . '/vendor/autoload.php';\n`,
-		'readme.txt': `=== Fair Example ===\nStable tag: ${VERSION}\n`,
-		'CHANGELOG.md': `# ${plugin}\n\n## ${VERSION}\n`,
+export function archiveFiles( plugin = PLUGIN ) {
+	return Object.freeze( {
+		[ `${ plugin }.php` ]: `<?php\n/**\n * Plugin Name: Fair Example\n * Version: ${ VERSION }\n */\nrequire __DIR__ . '/vendor/autoload.php';\n`,
+		'readme.txt': `=== Fair Example ===\nStable tag: ${ VERSION }\n`,
+		'CHANGELOG.md': `# ${ plugin }\n\n## ${ VERSION }\n`,
 		'build/index.js': 'console.log("built");\n',
 		'build/index.asset.php': "<?php return array( 'version' => 'x' );\n",
 		'src/Plugin.php': '<?php\nnamespace FairExample;\n',
 		'vendor/autoload.php': '<?php // autoloader\n',
-		[`languages/${plugin}-pl_PL.mo`]: 'mo',
-	});
+		[ `languages/${ plugin }-pl_PL.mo` ]: 'mo',
+	} );
 }
 
 /** Every file the release archive contains, relative to `<plugin>/`. */
 export const ARCHIVE_FILES = archiveFiles();
 
 /** Source-only files a rebuild must leave out of the archive. */
-export const SOURCE_ONLY_FILES = Object.freeze({
+export const SOURCE_ONLY_FILES = Object.freeze( {
 	'.distignore': '__tests__\nnode_modules\nsvn\n',
 	'__tests__/plugin.test.js': 'test();\n',
 	'src/blocks-source.jsx': 'export default null;\n',
-});
+} );
 
 /** WordPress.org listing assets, kept in the plugin's `assets/`. */
-export const LISTING_ASSETS = Object.freeze({
+export const LISTING_ASSETS = Object.freeze( {
 	'banner-772x250.png': 'banner',
 	'screenshot-1.png': 'screenshot',
-});
+} );
 
 /** What the SVN checkout of `plugin` holds before preparation. */
-export function initialSvn(plugin = PLUGIN) {
-	return Object.freeze({
-		[`tags/${VERSION}/stale.txt`]: 'stale tag content',
-		[`tags/${SIBLING_VERSION}/${plugin}.php`]: 'sibling tag',
+export function initialSvn( plugin = PLUGIN ) {
+	return Object.freeze( {
+		[ `tags/${ VERSION }/stale.txt` ]: 'stale tag content',
+		[ `tags/${ SIBLING_VERSION }/${ plugin }.php` ]: 'sibling tag',
 		'trunk/old-trunk.txt': 'old trunk',
 		'assets/banner-772x250.png': 'old banner',
-	});
+	} );
 }
 
 /** What the SVN checkout holds before preparation. */
 export const INITIAL_SVN = initialSvn();
 
-function writeTree(dir, files) {
-	for (const [file, content] of Object.entries(files)) {
-		const full = join(dir, file);
-		mkdirSync(dirname(full), { recursive: true });
-		writeFileSync(full, content);
+function writeTree( dir, files ) {
+	for ( const [ file, content ] of Object.entries( files ) ) {
+		const full = join( dir, file );
+		mkdirSync( dirname( full ), { recursive: true } );
+		writeFileSync( full, content );
 	}
 }
 
@@ -86,34 +86,34 @@ function writeTree(dir, files) {
  * Returns `{relative path: content}` for every file and symlink below `dir`,
  * skipping `.svn` metadata. Symlinks map to `symlink:<target>`.
  */
-export function snapshot(dir) {
+export function snapshot( dir ) {
 	const files = {};
-	if (!existsSync(dir)) {
+	if ( ! existsSync( dir ) ) {
 		return files;
 	}
-	const walk = (current) => {
-		for (const entry of readdirSync(current, { withFileTypes: true })) {
-			if (entry.name === '.svn') {
+	const walk = ( current ) => {
+		for ( const entry of readdirSync( current, { withFileTypes: true } ) ) {
+			if ( entry.name === '.svn' ) {
 				continue;
 			}
-			const full = join(current, entry.name);
-			const key = relative(dir, full);
-			if (entry.isSymbolicLink()) {
-				files[key] = `symlink:${readlinkSync(full)}`;
-			} else if (entry.isDirectory()) {
-				walk(full);
+			const full = join( current, entry.name );
+			const key = relative( dir, full );
+			if ( entry.isSymbolicLink() ) {
+				files[ key ] = `symlink:${ readlinkSync( full ) }`;
+			} else if ( entry.isDirectory() ) {
+				walk( full );
 			} else {
-				files[key] = readFileSync(full, 'utf8');
+				files[ key ] = readFileSync( full, 'utf8' );
 			}
 		}
 	};
-	walk(dir);
+	walk( dir );
 	return files;
 }
 
 /** Asserts that `dir` holds exactly the release archive's files. */
-export function assertArchiveTree(dir, message, plugin = PLUGIN) {
-	assert.deepEqual(snapshot(dir), { ...archiveFiles(plugin) }, message);
+export function assertArchiveTree( dir, message, plugin = PLUGIN ) {
+	assert.deepEqual( snapshot( dir ), { ...archiveFiles( plugin ) }, message );
 }
 
 /**
@@ -125,14 +125,14 @@ export function writeArchive(
 	files = ARCHIVE_FILES,
 	{ plugin = PLUGIN } = {}
 ) {
-	const staging = mkdtempSync(join(tmpdir(), 'svn-release-zip-'));
+	const staging = mkdtempSync( join( tmpdir(), 'svn-release-zip-' ) );
 	try {
-		writeTree(join(staging, plugin), files);
-		mkdirSync(dirname(zipPath), { recursive: true });
-		rmSync(zipPath, { force: true });
-		execFileSync('zip', ['-qr', zipPath, plugin], { cwd: staging });
+		writeTree( join( staging, plugin ), files );
+		mkdirSync( dirname( zipPath ), { recursive: true } );
+		rmSync( zipPath, { force: true } );
+		execFileSync( 'zip', [ '-qr', zipPath, plugin ], { cwd: staging } );
 	} finally {
-		rmSync(staging, { recursive: true, force: true });
+		rmSync( staging, { recursive: true, force: true } );
 	}
 	return zipPath;
 }
@@ -142,7 +142,7 @@ export function writeArchive(
  * not store) using Python's zipfile module. `symlinks` lists entries stored
  * as Unix symlinks.
  */
-export function writeRawArchive(zipPath, entries, { symlinks = [] } = {}) {
+export function writeRawArchive( zipPath, entries, { symlinks = [] } = {} ) {
 	const script = `
 import json, sys, zipfile
 entries, symlinks = json.loads(sys.argv[2]), set(json.loads(sys.argv[3]))
@@ -153,36 +153,36 @@ with zipfile.ZipFile(sys.argv[1], 'w') as archive:
         info.external_attr = ((0o120777 if name in symlinks else 0o100644) << 16)
         archive.writestr(info, content)
 `;
-	mkdirSync(dirname(zipPath), { recursive: true });
-	execFileSync('python3', [
+	mkdirSync( dirname( zipPath ), { recursive: true } );
+	execFileSync( 'python3', [
 		'-I',
 		'-c',
 		script,
 		zipPath,
-		JSON.stringify(entries),
-		JSON.stringify(symlinks),
-	]);
+		JSON.stringify( entries ),
+		JSON.stringify( symlinks ),
+	] );
 	return zipPath;
 }
 
 /** Entries of the release archive keyed by their full in-ZIP name. */
-export function archiveEntries(files = ARCHIVE_FILES) {
+export function archiveEntries( files = ARCHIVE_FILES ) {
 	return Object.fromEntries(
-		Object.entries(files).map(([file, content]) => [
-			`${PLUGIN}/${file}`,
+		Object.entries( files ).map( ( [ file, content ] ) => [
+			`${ PLUGIN }/${ file }`,
 			content,
-		])
+		] )
 	);
 }
 
 export function hasSvn() {
 	try {
-		execFileSync('svnadmin', ['--version', '--quiet'], {
+		execFileSync( 'svnadmin', [ '--version', '--quiet' ], {
 			stdio: 'pipe',
-		});
-		execFileSync('svn', ['--version', '--quiet'], { stdio: 'pipe' });
+		} );
+		execFileSync( 'svn', [ '--version', '--quiet' ], { stdio: 'pipe' } );
 		return true;
-	} catch (error) {
+	} catch ( error ) {
 		return false;
 	}
 }
@@ -194,63 +194,63 @@ export function hasSvn() {
  *
  * @return {{root: string, pluginDir: string, svnDir: string, zipPath: string, cleanup: Function}}
  */
-export function createReleaseRoot({
+export function createReleaseRoot( {
 	svn = true,
 	plugin = PLUGIN,
-	root = mkdtempSync(join(tmpdir(), 'svn-release-')),
+	root = mkdtempSync( join( tmpdir(), 'svn-release-' ) ),
 	pluginScripts,
-} = {}) {
-	mkdirSync(root, { recursive: true });
-	const pluginDir = join(root, plugin);
+} = {} ) {
+	mkdirSync( root, { recursive: true } );
+	const pluginDir = join( root, plugin );
 	writeFileSync(
-		join(root, 'package.json'),
-		JSON.stringify({
+		join( root, 'package.json' ),
+		JSON.stringify( {
 			name: 'root',
 			private: true,
-			workspaces: [plugin],
-		})
+			workspaces: [ plugin ],
+		} )
 	);
-	writeTree(pluginDir, {
-		...archiveFiles(plugin),
+	writeTree( pluginDir, {
+		...archiveFiles( plugin ),
 		...SOURCE_ONLY_FILES,
-		'package.json': JSON.stringify({
+		'package.json': JSON.stringify( {
 			name: plugin,
 			version: VERSION,
-			...(pluginScripts ? { scripts: pluginScripts } : {}),
-		}),
-		'composer.json': JSON.stringify({ name: `fair/${plugin}` }),
-	});
-	writeTree(join(pluginDir, 'assets'), LISTING_ASSETS);
+			...( pluginScripts ? { scripts: pluginScripts } : {} ),
+		} ),
+		'composer.json': JSON.stringify( { name: `fair/${ plugin }` } ),
+	} );
+	writeTree( join( pluginDir, 'assets' ), LISTING_ASSETS );
 
-	const svnDir = join(pluginDir, 'svn');
-	if (svn) {
-		const repo = join(root, '.svn-repo');
-		const seed = join(root, '.svn-seed');
-		execFileSync('svnadmin', ['create', repo]);
-		writeTree(seed, initialSvn(plugin));
-		execFileSync('svn', [
+	const svnDir = join( pluginDir, 'svn' );
+	if ( svn ) {
+		const repo = join( root, '.svn-repo' );
+		const seed = join( root, '.svn-seed' );
+		execFileSync( 'svnadmin', [ 'create', repo ] );
+		writeTree( seed, initialSvn( plugin ) );
+		execFileSync( 'svn', [
 			'import',
 			'-q',
 			'-m',
 			'Seed',
 			seed,
-			pathToFileURL(repo).href,
-		]);
-		rmSync(seed, { recursive: true, force: true });
-		execFileSync('svn', [
+			pathToFileURL( repo ).href,
+		] );
+		rmSync( seed, { recursive: true, force: true } );
+		execFileSync( 'svn', [
 			'checkout',
 			'-q',
-			pathToFileURL(repo).href,
+			pathToFileURL( repo ).href,
 			svnDir,
-		]);
+		] );
 	}
 
 	return {
 		root,
 		pluginDir,
 		svnDir,
-		zipPath: join(root, 'dist', `${plugin}.${VERSION}.zip`),
-		cleanup: () => rmSync(root, { recursive: true, force: true }),
+		zipPath: join( root, 'dist', `${ plugin }.${ VERSION }.zip` ),
+		cleanup: () => rmSync( root, { recursive: true, force: true } ),
 	};
 }
 
@@ -259,39 +259,41 @@ export function createReleaseRoot({
  * fakes Composer and `wp dist-archive` (which writes the release archive
  * from the manifest, as .distignore would), and runs everything else.
  */
-export function releaseTools({ root, wpWritesArchive = true } = {}) {
+export function releaseTools( { root, wpWritesArchive = true } = {} ) {
 	const calls = [];
-	const exec = (command, args, options) => {
-		calls.push([command, ...args]);
-		if (command === 'composer') {
+	const exec = ( command, args, options ) => {
+		calls.push( [ command, ...args ] );
+		if ( command === 'composer' ) {
 			return '';
 		}
-		if (command === 'wp') {
-			if (wpWritesArchive) {
-				writeArchive(join(root, 'dist', `${PLUGIN}.${VERSION}.zip`));
+		if ( command === 'wp' ) {
+			if ( wpWritesArchive ) {
+				writeArchive(
+					join( root, 'dist', `${ PLUGIN }.${ VERSION }.zip` )
+				);
 			}
 			return '';
 		}
-		return execFileSync(command, args, options);
+		return execFileSync( command, args, options );
 	};
 	return { exec, calls };
 }
 
 /** Commands that install dependencies or build. Reuse must run none. */
-export const BUILD_TOOLS = ['composer', 'wp', 'npm', 'npx'];
+export const BUILD_TOOLS = [ 'composer', 'wp', 'npm', 'npx' ];
 
 /** Short `svn status` lines for the working copy, sorted. */
-export function svnStatus(svnDir) {
-	return execFileSync('svn', ['status'], {
+export function svnStatus( svnDir ) {
+	return execFileSync( 'svn', [ 'status' ], {
 		cwd: svnDir,
 		encoding: 'utf8',
-	})
-		.split('\n')
-		.filter(Boolean)
+	} )
+		.split( '\n' )
+		.filter( Boolean )
 		.sort();
 }
 
 /** Asserts lstat says `path` is a symlink (so it was left untouched). */
-export function isSymlink(path) {
-	return lstatSync(path).isSymbolicLink();
+export function isSymlink( path ) {
+	return lstatSync( path ).isSymbolicLink();
 }

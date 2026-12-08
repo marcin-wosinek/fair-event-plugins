@@ -30,10 +30,10 @@ const RESTORE_TIMEOUT = 60_000;
  */
 export function pluginStatuses() {
 	const plugins = JSON.parse(
-		wpCli('plugin list --fields=name,status --format=json')
+		wpCli( 'plugin list --fields=name,status --format=json' )
 	);
 	return Object.fromEntries(
-		plugins.map(({ name, status }) => [name, status])
+		plugins.map( ( { name, status } ) => [ name, status ] )
 	);
 }
 
@@ -43,62 +43,64 @@ export function pluginStatuses() {
  * @param {string}  plugin Plugin slug.
  * @param {boolean} active Whether the plugin should be active.
  */
-function setActive(plugin, active) {
-	wpCli(`plugin ${active ? 'activate' : 'deactivate'} ${plugin}`);
+function setActive( plugin, active ) {
+	wpCli( `plugin ${ active ? 'activate' : 'deactivate' } ${ plugin }` );
 }
 
-export const test = base.extend({
+export const test = base.extend( {
 	pluginState: [
-		async ({}, use) => {
+		async ( {}, use ) => {
 			// Original status of each changed plugin, in order of first change.
 			const originals = new Map();
 
-			const change = (plugin, active) => {
-				if (!originals.has(plugin)) {
-					const status = pluginStatuses()[plugin];
-					if (!status) {
-						throw new Error(`Plugin ${plugin} is not installed`);
+			const change = ( plugin, active ) => {
+				if ( ! originals.has( plugin ) ) {
+					const status = pluginStatuses()[ plugin ];
+					if ( ! status ) {
+						throw new Error(
+							`Plugin ${ plugin } is not installed`
+						);
 					}
-					originals.set(plugin, status);
+					originals.set( plugin, status );
 				}
-				setActive(plugin, active);
+				setActive( plugin, active );
 			};
 
-			await use({
+			await use( {
 				/** @param {string} plugin Plugin slug to activate. */
-				activate: (plugin) => change(plugin, true),
+				activate: ( plugin ) => change( plugin, true ),
 				/** @param {string} plugin Plugin slug to deactivate. */
-				deactivate: (plugin) => change(plugin, false),
+				deactivate: ( plugin ) => change( plugin, false ),
 				/**
 				 * @param {string} plugin Plugin slug.
 				 * @return {string|undefined} Current status from WP-CLI.
 				 */
-				status: (plugin) => pluginStatuses()[plugin],
-			});
+				status: ( plugin ) => pluginStatuses()[ plugin ],
+			} );
 
 			// Reverse order: a dependency deactivated after its dependent is
 			// restored before it.
 			const errors = [];
-			for (const [plugin, status] of [...originals].reverse()) {
+			for ( const [ plugin, status ] of [ ...originals ].reverse() ) {
 				try {
-					setActive(plugin, status === 'active');
-				} catch (err) {
+					setActive( plugin, status === 'active' );
+				} catch ( err ) {
 					errors.push(
 						new Error(
-							`Restoring ${plugin} to ${status} failed: ${err.message}`
+							`Restoring ${ plugin } to ${ status } failed: ${ err.message }`
 						)
 					);
 				}
 			}
-			if (errors.length) {
+			if ( errors.length ) {
 				throw new AggregateError(
 					errors,
-					errors.map(({ message }) => message).join('\n')
+					errors.map( ( { message } ) => message ).join( '\n' )
 				);
 			}
 		},
 		{ timeout: RESTORE_TIMEOUT },
 	],
-});
+} );
 
 export { expect };

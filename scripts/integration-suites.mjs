@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
  * what a suite exercises, so a workspace is covered as soon as it is listed.
  */
 export const WORKSPACES = JSON.parse(
-	readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+	readFileSync( new URL( '../package.json', import.meta.url ), 'utf8' )
 ).workspaces;
 
 // Shared by both suites: every workspace, the root manifests and lockfiles,
@@ -31,7 +31,7 @@ export const WORKSPACES = JSON.parse(
 // support helpers API specs import too), and the coordinator, preparation and
 // lifecycle tooling with the local scripts they import or the builds run.
 const SHARED = [
-	...WORKSPACES.map((workspace) => `${workspace}/**`),
+	...WORKSPACES.map( ( workspace ) => `${ workspace }/**` ),
 	'package.json',
 	'package-lock.json',
 	'composer.json',
@@ -92,35 +92,35 @@ export const SUITE_PATHS = {
  * @param {string[]} files Changed repository-relative paths.
  * @return {{api: boolean, e2e: boolean}} Suites to run.
  */
-export function selectSuites(files) {
-	const matches = (patterns) =>
-		files.some((file) =>
-			patterns.some((pattern) => matchesGlob(file, pattern))
+export function selectSuites( files ) {
+	const matches = ( patterns ) =>
+		files.some( ( file ) =>
+			patterns.some( ( pattern ) => matchesGlob( file, pattern ) )
 		);
-	return { api: matches(SUITE_PATHS.api), e2e: matches(SUITE_PATHS.e2e) };
+	return { api: matches( SUITE_PATHS.api ), e2e: matches( SUITE_PATHS.e2e ) };
 }
 
 async function readStdin() {
 	let text = '';
-	for await (const chunk of process.stdin) {
+	for await ( const chunk of process.stdin ) {
 		text += chunk;
 	}
 	return text;
 }
 
 async function main() {
-	const suites = process.argv.includes('--all')
+	const suites = process.argv.includes( '--all' )
 		? { api: true, e2e: true }
 		: selectSuites(
-				(await readStdin())
-					.split('\n')
-					.map((line) => line.trim())
-					.filter(Boolean)
+				( await readStdin() )
+					.split( '\n' )
+					.map( ( line ) => line.trim() )
+					.filter( Boolean )
 			);
-	console.log(`api=${suites.api}`);
-	console.log(`e2e=${suites.e2e}`);
+	console.log( `api=${ suites.api }` );
+	console.log( `e2e=${ suites.e2e }` );
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
 	await main();
 }

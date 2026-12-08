@@ -30,16 +30,16 @@ import { test, expect } from './support/fixtures.js';
 import { wpCli, loginAsAdmin } from './support/wp-cli.js';
 
 /** Set the `fair_events_experimental_features` option to a `{bundle: bool}` map. */
-function setExperimentalFeatures(map) {
-	const json = JSON.stringify(map).replace(/'/g, "'\\''");
+function setExperimentalFeatures( map ) {
+	const json = JSON.stringify( map ).replace( /'/g, "'\\''" );
 	wpCli(
-		`option update fair_events_experimental_features '${json}' --format=json`
+		`option update fair_events_experimental_features '${ json }' --format=json`
 	);
 }
 
 /** Clear the experimental features option — restores all-on defaults. */
 function clearExperimentalFeatures() {
-	wpCli('option delete fair_events_experimental_features');
+	wpCli( 'option delete fair_events_experimental_features' );
 }
 
 /** Bundle keys mirror FairEventsExperimental\\Core\\Features::registry(). */
@@ -115,53 +115,53 @@ const RETIRED_ROUTES = [
 	},
 ];
 
-async function expectRootMounts(page, slug, root) {
-	await page.goto(`/wp-admin/admin.php?page=${slug}`);
+async function expectRootMounts( page, slug, root ) {
+	await page.goto( `/wp-admin/admin.php?page=${ slug }` );
 	await expect(
-		page.locator(`#${root}`),
-		`${slug}: React root element missing`
+		page.locator( `#${ root }` ),
+		`${ slug }: React root element missing`
 	).toBeAttached();
 	await expect(
-		page.locator(`#${root} > *`).first(),
-		`${slug}: root is empty — admin bundle did not load`
-	).toBeAttached({ timeout: 15000 });
+		page.locator( `#${ root } > *` ).first(),
+		`${ slug }: root is empty — admin bundle did not load`
+	).toBeAttached( { timeout: 15000 } );
 }
 
-async function expectPageMissing(page, slug) {
-	await page.goto(`/wp-admin/admin.php?page=${slug}`);
+async function expectPageMissing( page, slug ) {
+	await page.goto( `/wp-admin/admin.php?page=${ slug }` );
 	// WP renders a "you do not have permission" / "invalid page" notice when
 	// a submenu slug is unregistered. The hallmark is the absence of our
 	// React root rather than any specific copy.
 	const rootCount = await page
-		.locator('[id^="fair-events-"][id$="-root"]')
+		.locator( '[id^="fair-events-"][id$="-root"]' )
 		.count();
 	expect(
 		rootCount,
-		`${slug}: should not mount a Fair Events React root when its bundle is off`
-	).toBe(0);
+		`${ slug }: should not mount a Fair Events React root when its bundle is off`
+	).toBe( 0 );
 }
 
 /**
  * Assert the removed tools neither render through an old
  * bookmark nor answer on any of their former REST routes.
  */
-async function expectRetiredToolsUnavailable(page, request) {
-	await loginAsAdmin(page);
-	for (const slug of RETIRED_PAGES) {
-		await expectPageMissing(page, slug);
+async function expectRetiredToolsUnavailable( page, request ) {
+	await loginAsAdmin( page );
+	for ( const slug of RETIRED_PAGES ) {
+		await expectPageMissing( page, slug );
 	}
-	for (const { method, path } of RETIRED_ROUTES) {
+	for ( const { method, path } of RETIRED_ROUTES ) {
 		expect(
-			await routeIsRegistered(request, path, method),
-			`${method} ${path} should no longer be registered`
-		).toBe(false);
+			await routeIsRegistered( request, path, method ),
+			`${ method } ${ path } should no longer be registered`
+		).toBe( false );
 	}
 }
 
 /** True iff WordPress returned a registered route (anything but rest_no_route). */
-async function routeIsRegistered(request, path, method = 'GET') {
-	const response = await request.fetch(`/wp-json${path}`, { method });
-	if (response.status() !== 404) {
+async function routeIsRegistered( request, path, method = 'GET' ) {
+	const response = await request.fetch( `/wp-json${ path }`, { method } );
+	if ( response.status() !== 404 ) {
 		return true;
 	}
 	let body;
@@ -179,42 +179,44 @@ async function routeIsRegistered(request, path, method = 'GET') {
  *
  * @param {import('@playwright/test').Page} page Playwright page.
  */
-async function expectFeaturesBookmarkOpensGeneral(page) {
-	await loginAsAdmin(page);
+async function expectFeaturesBookmarkOpensGeneral( page ) {
+	await loginAsAdmin( page );
 	await page.goto(
 		'/wp-admin/admin.php?page=fair-events-settings&tab=features'
 	);
 	await expect(
-		page.getByRole('tab', { name: 'General', selected: true })
+		page.getByRole( 'tab', { name: 'General', selected: true } )
 	).toBeVisible();
-	await expect(page.getByRole('tab', { name: 'Features' })).toHaveCount(0);
+	await expect( page.getByRole( 'tab', { name: 'Features' } ) ).toHaveCount(
+		0
+	);
 	await expect(
-		page.getByRole('heading', { name: 'Event URL Slug' })
+		page.getByRole( 'heading', { name: 'Event URL Slug' } )
 	).toBeVisible();
 	await expect(
-		page.getByRole('heading', { name: 'Ticketing', exact: true })
-	).toHaveCount(0);
+		page.getByRole( 'heading', { name: 'Ticketing', exact: true } )
+	).toHaveCount( 0 );
 	await expect(
-		page.getByRole('button', { name: 'Save Ticketing' })
-	).toHaveCount(0);
+		page.getByRole( 'button', { name: 'Save Ticketing' } )
+	).toHaveCount( 0 );
 }
 
-test.describe('Fair Events — simplified public build (no bundles set)', () => {
-	test.beforeAll(() => {
-		setExperimentalFeatures({
+test.describe( 'Fair Events — simplified public build (no bundles set)', () => {
+	test.beforeAll( () => {
+		setExperimentalFeatures( {
 			...ALL_BUNDLES_OFF,
 			...LEGACY_RETIRED_FEATURES_ON,
-		});
-	});
+		} );
+	} );
 
-	test.afterAll(() => {
+	test.afterAll( () => {
 		clearExperimentalFeatures();
-	});
+	} );
 
-	test('only core admin pages mount; bundle pages are gone', async ({
+	test( 'only core admin pages mount; bundle pages are gone', async ( {
 		page,
-	}) => {
-		await loginAsAdmin(page);
+	} ) => {
+		await loginAsAdmin( page );
 
 		// Core pages stay available regardless of feature state.
 		await expectRootMounts(
@@ -238,111 +240,117 @@ test.describe('Fair Events — simplified public build (no bundles set)', () => 
 			'fair-events-venues-root'
 		);
 
-		for (const pages of Object.values(BUNDLE_PAGES)) {
-			for (const { slug } of pages) {
-				await expectPageMissing(page, slug);
+		for ( const pages of Object.values( BUNDLE_PAGES ) ) {
+			for ( const { slug } of pages ) {
+				await expectPageMissing( page, slug );
 			}
 		}
-	});
+	} );
 
-	test('bundle REST routes 404 with rest_no_route', async ({ request }) => {
-		for (const [bundle, path] of Object.entries(BUNDLE_PROBE_ROUTES)) {
+	test( 'bundle REST routes 404 with rest_no_route', async ( {
+		request,
+	} ) => {
+		for ( const [ bundle, path ] of Object.entries(
+			BUNDLE_PROBE_ROUTES
+		) ) {
 			expect(
-				await routeIsRegistered(request, path),
-				`${bundle}: ${path} should be unregistered in the minimal build`
-			).toBe(false);
+				await routeIsRegistered( request, path ),
+				`${ bundle }: ${ path } should be unregistered in the minimal build`
+			).toBe( false );
 		}
-	});
+	} );
 
-	test('retired tool pages and routes are unavailable', async ({
+	test( 'retired tool pages and routes are unavailable', async ( {
 		page,
 		request,
-	}) => {
-		await expectRetiredToolsUnavailable(page, request);
-	});
+	} ) => {
+		await expectRetiredToolsUnavailable( page, request );
+	} );
 
-	test('an old Features bookmark opens General without Ticketing', async ({
+	test( 'an old Features bookmark opens General without Ticketing', async ( {
 		page,
-	}) => {
-		await expectFeaturesBookmarkOpensGeneral(page);
-	});
-});
+	} ) => {
+		await expectFeaturesBookmarkOpensGeneral( page );
+	} );
+} );
 
-test.describe('Fair Events — full internal build (all bundles on)', () => {
-	test.beforeAll(() => {
-		setExperimentalFeatures({
+test.describe( 'Fair Events — full internal build (all bundles on)', () => {
+	test.beforeAll( () => {
+		setExperimentalFeatures( {
 			...ALL_BUNDLES_ON,
 			...LEGACY_RETIRED_FEATURES_ON,
-		});
-	});
+		} );
+	} );
 
-	test.afterAll(() => {
+	test.afterAll( () => {
 		// Leave the suite in the minimal-public default so other suites
 		// inherit a clean baseline.
 		clearExperimentalFeatures();
-	});
+	} );
 
-	test('every bundle page mounts its React root', async ({ page }) => {
-		await loginAsAdmin(page);
-		for (const pages of Object.values(BUNDLE_PAGES)) {
-			for (const { slug, root } of pages) {
-				await expectRootMounts(page, slug, root);
+	test( 'every bundle page mounts its React root', async ( { page } ) => {
+		await loginAsAdmin( page );
+		for ( const pages of Object.values( BUNDLE_PAGES ) ) {
+			for ( const { slug, root } of pages ) {
+				await expectRootMounts( page, slug, root );
 			}
 		}
-	});
+	} );
 
-	test('bundle REST routes are registered', async ({ request }) => {
-		for (const [bundle, path] of Object.entries(BUNDLE_PROBE_ROUTES)) {
+	test( 'bundle REST routes are registered', async ( { request } ) => {
+		for ( const [ bundle, path ] of Object.entries(
+			BUNDLE_PROBE_ROUTES
+		) ) {
 			expect(
-				await routeIsRegistered(request, path),
-				`${bundle}: ${path} should be registered in the internal build`
-			).toBe(true);
+				await routeIsRegistered( request, path ),
+				`${ bundle }: ${ path } should be registered in the internal build`
+			).toBe( true );
 		}
-	});
+	} );
 
-	test('retired tool pages and routes stay unavailable', async ({
+	test( 'retired tool pages and routes stay unavailable', async ( {
 		page,
 		request,
-	}) => {
-		await expectRetiredToolsUnavailable(page, request);
-	});
+	} ) => {
+		await expectRetiredToolsUnavailable( page, request );
+	} );
 
-	test('Experimental Settings omits retired feature toggles', async ({
+	test( 'Experimental Settings omits retired feature toggles', async ( {
 		page,
-	}) => {
-		await loginAsAdmin(page);
+	} ) => {
+		await loginAsAdmin( page );
 		await page.goto(
 			'/wp-admin/admin.php?page=fair-events-settings&tab=experimental'
 		);
 		await expect(
-			page.getByRole('checkbox', {
+			page.getByRole( 'checkbox', {
 				name: 'Ticketing extensions',
 				exact: true,
-			})
+			} )
 		).toBeVisible();
 		await expect(
-			page.getByRole('checkbox', { name: 'Migration', exact: true })
-		).toHaveCount(0);
+			page.getByRole( 'checkbox', { name: 'Migration', exact: true } )
+		).toHaveCount( 0 );
 		await expect(
-			page.getByRole('checkbox', { name: 'Event tools', exact: true })
-		).toHaveCount(0);
-	});
+			page.getByRole( 'checkbox', { name: 'Event tools', exact: true } )
+		).toHaveCount( 0 );
+	} );
 
-	test('an old Features bookmark still opens General without Ticketing', async ({
+	test( 'an old Features bookmark still opens General without Ticketing', async ( {
 		page,
-	}) => {
-		await expectFeaturesBookmarkOpensGeneral(page);
-	});
-});
+	} ) => {
+		await expectFeaturesBookmarkOpensGeneral( page );
+	} );
+} );
 
 /** Core ticket configuration route; Experimental's group pricing route. */
 const CORE_TICKETS_ROUTE = '/fair-events/v1/event-dates/1/tickets';
 const GROUP_RULES_ROUTE = BUNDLE_PROBE_ROUTES.ticketing;
 
 /** Set the core `fair_events_features` option to a `{bundle: bool}` map. */
-function setCoreFeatures(map) {
-	const json = JSON.stringify(map).replace(/'/g, "'\\''");
-	wpCli(`option update fair_events_features '${json}' --format=json`);
+function setCoreFeatures( map ) {
+	const json = JSON.stringify( map ).replace( /'/g, "'\\''" );
+	wpCli( `option update fair_events_features '${ json }' --format=json` );
 }
 
 /**
@@ -351,12 +359,12 @@ function setCoreFeatures(map) {
  * @param {import('@playwright/test').Page} page        Playwright page.
  * @param {number}                          eventDateId Event date ID.
  */
-async function openManageEvent(page, eventDateId) {
+async function openManageEvent( page, eventDateId ) {
 	await page.goto(
-		`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${eventDateId}&tab=prices`
+		`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }&tab=prices`
 	);
 	await expect(
-		page.getByRole('tab', { name: 'Event Details' })
+		page.getByRole( 'tab', { name: 'Event Details' } )
 	).toBeVisible();
 }
 
@@ -365,111 +373,126 @@ async function openManageEvent(page, eventDateId) {
  *
  * @param {import('@playwright/test').Page} page Playwright page.
  */
-async function saveBaseConfiguration(page) {
-	await page.getByRole('tab', { name: 'Prices' }).click();
-	await page.getByRole('button', { name: 'Add-ons', exact: true }).click();
-	await page.getByRole('button', { name: '+ Add Option' }).click();
-	await page.getByPlaceholder('Add-on name').last().fill('Dinner');
-	await page.getByRole('button', { name: 'Save changes' }).click();
+async function saveBaseConfiguration( page ) {
+	await page.getByRole( 'tab', { name: 'Prices' } ).click();
+	await page.getByRole( 'button', { name: 'Add-ons', exact: true } ).click();
+	await page.getByRole( 'button', { name: '+ Add Option' } ).click();
+	await page.getByPlaceholder( 'Add-on name' ).last().fill( 'Dinner' );
+	await page.getByRole( 'button', { name: 'Save changes' } ).click();
 	await expect(
 		page
-			.locator('.components-notice__content')
-			.getByText('Tickets saved successfully.')
+			.locator( '.components-notice__content' )
+			.getByText( 'Tickets saved successfully.' )
 	).toBeVisible();
 }
 
-test.describe('Ticketing availability across core and Experimental (#1849, #2549)', () => {
+test.describe( 'Ticketing availability across core and Experimental (#1849, #2549)', () => {
 	let originalCoreFeatures;
 
-	test.beforeAll(() => {
-		const stored = wpCli('option get fair_events_features --format=json', {
+	test.beforeAll( () => {
+		const stored = wpCli( 'option get fair_events_features --format=json', {
 			allowFailure: true,
-		}).trim();
-		originalCoreFeatures = stored.startsWith('{') ? stored : null;
-	});
+		} ).trim();
+		originalCoreFeatures = stored.startsWith( '{' ) ? stored : null;
+	} );
 
-	test.afterAll(() => {
-		wpCli('plugin activate fair-events-experimental');
-		if (originalCoreFeatures) {
+	test.afterAll( () => {
+		wpCli( 'plugin activate fair-events-experimental' );
+		if ( originalCoreFeatures ) {
 			wpCli(
-				`option update fair_events_features '${originalCoreFeatures}' --format=json`
+				`option update fair_events_features '${ originalCoreFeatures }' --format=json`
 			);
 		} else {
-			wpCli('option delete fair_events_features', {
+			wpCli( 'option delete fair_events_features', {
 				allowFailure: true,
-			});
+			} );
 		}
 		clearExperimentalFeatures();
-	});
+	} );
 
-	test('a stored core opt-out no longer disables base ticketing', async ({
+	test( 'a stored core opt-out no longer disables base ticketing', async ( {
 		page,
 		request,
 		seedEvent,
-	}) => {
+	} ) => {
 		// A site upgraded after turning Ticketing off in the removed card.
-		setCoreFeatures({ ticketing: false });
-		setExperimentalFeatures({ ticketing: true });
-		const event = seedEvent('paid');
+		setCoreFeatures( { ticketing: false } );
+		setExperimentalFeatures( { ticketing: true } );
+		const event = seedEvent( 'paid' );
 
-		expect(await routeIsRegistered(request, CORE_TICKETS_ROUTE)).toBe(true);
-		expect(await routeIsRegistered(request, GROUP_RULES_ROUTE)).toBe(true);
-
-		await loginAsAdmin(page);
-		await openManageEvent(page, event.eventDateId);
-		await expect(page.getByRole('tab', { name: 'Prices' })).toHaveAttribute(
-			'aria-selected',
-			'true'
+		expect( await routeIsRegistered( request, CORE_TICKETS_ROUTE ) ).toBe(
+			true
 		);
-		await expect(page.getByRole('tab', { name: 'List' })).toBeVisible();
-		await saveBaseConfiguration(page);
+		expect( await routeIsRegistered( request, GROUP_RULES_ROUTE ) ).toBe(
+			true
+		);
+
+		await loginAsAdmin( page );
+		await openManageEvent( page, event.eventDateId );
+		await expect(
+			page.getByRole( 'tab', { name: 'Prices' } )
+		).toHaveAttribute( 'aria-selected', 'true' );
+		await expect( page.getByRole( 'tab', { name: 'List' } ) ).toBeVisible();
+		await saveBaseConfiguration( page );
 
 		// The Messages deep link opens the booking confirmation editor.
 		await page.goto(
-			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${event.eventDateId}&tab=messages`
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ event.eventDateId }&tab=messages`
 		);
 		await expect(
-			page.getByRole('tab', { name: 'Messages' })
-		).toHaveAttribute('aria-selected', 'true');
+			page.getByRole( 'tab', { name: 'Messages' } )
+		).toHaveAttribute( 'aria-selected', 'true' );
 		await expect(
-			page.getByRole('heading', { name: 'Booking confirmation message' })
+			page.getByRole( 'heading', {
+				name: 'Booking confirmation message',
+			} )
 		).toBeVisible();
-	});
+	} );
 
-	test('Experimental off keeps base ticketing and hides only its extensions', async ({
+	test( 'Experimental off keeps base ticketing and hides only its extensions', async ( {
 		page,
 		request,
 		seedEvent,
-	}) => {
-		setCoreFeatures({ ticketing: false });
-		setExperimentalFeatures({ ticketing: false });
-		const event = seedEvent('paid');
+	} ) => {
+		setCoreFeatures( { ticketing: false } );
+		setExperimentalFeatures( { ticketing: false } );
+		const event = seedEvent( 'paid' );
 
-		expect(await routeIsRegistered(request, CORE_TICKETS_ROUTE)).toBe(true);
-		expect(await routeIsRegistered(request, GROUP_RULES_ROUTE)).toBe(false);
+		expect( await routeIsRegistered( request, CORE_TICKETS_ROUTE ) ).toBe(
+			true
+		);
+		expect( await routeIsRegistered( request, GROUP_RULES_ROUTE ) ).toBe(
+			false
+		);
 
-		await loginAsAdmin(page);
-		await openManageEvent(page, event.eventDateId);
-		await expect(page.getByRole('tab', { name: 'List' })).toBeVisible();
-		await expect(page.getByRole('tab', { name: 'Groups' })).toHaveCount(0);
-		await saveBaseConfiguration(page);
-	});
+		await loginAsAdmin( page );
+		await openManageEvent( page, event.eventDateId );
+		await expect( page.getByRole( 'tab', { name: 'List' } ) ).toBeVisible();
+		await expect( page.getByRole( 'tab', { name: 'Groups' } ) ).toHaveCount(
+			0
+		);
+		await saveBaseConfiguration( page );
+	} );
 
-	test('base ticketing works with Experimental inactive', async ({
+	test( 'base ticketing works with Experimental inactive', async ( {
 		page,
 		request,
 		seedEvent,
-	}) => {
-		setCoreFeatures({ ticketing: true });
-		wpCli('plugin deactivate fair-events-experimental');
-		const event = seedEvent('paid');
+	} ) => {
+		setCoreFeatures( { ticketing: true } );
+		wpCli( 'plugin deactivate fair-events-experimental' );
+		const event = seedEvent( 'paid' );
 
-		expect(await routeIsRegistered(request, CORE_TICKETS_ROUTE)).toBe(true);
-		expect(await routeIsRegistered(request, GROUP_RULES_ROUTE)).toBe(false);
+		expect( await routeIsRegistered( request, CORE_TICKETS_ROUTE ) ).toBe(
+			true
+		);
+		expect( await routeIsRegistered( request, GROUP_RULES_ROUTE ) ).toBe(
+			false
+		);
 
-		await loginAsAdmin(page);
-		await openManageEvent(page, event.eventDateId);
-		await expect(page.getByRole('tab', { name: 'List' })).toBeVisible();
-		await saveBaseConfiguration(page);
-	});
-});
+		await loginAsAdmin( page );
+		await openManageEvent( page, event.eventDateId );
+		await expect( page.getByRole( 'tab', { name: 'List' } ) ).toBeVisible();
+		await saveBaseConfiguration( page );
+	} );
+} );

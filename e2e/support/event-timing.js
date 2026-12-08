@@ -10,14 +10,14 @@
  * @param {string|null} value "Y-m-d H:i:s", "Y-m-dTH:i:s" or "Y-m-d".
  * @return {{date: string|null, time: string|null}} Parts.
  */
-function split(value) {
-	if (!value) {
+function split( value ) {
+	if ( ! value ) {
 		return { date: null, time: null };
 	}
-	const [date, time] = String(value).split(/[ T]/);
+	const [ date, time ] = String( value ).split( /[ T]/ );
 	return {
 		date,
-		time: time ? time.slice(0, 8).padEnd(8, ':00') : null,
+		time: time ? time.slice( 0, 8 ).padEnd( 8, ':00' ) : null,
 	};
 }
 
@@ -28,9 +28,9 @@ function split(value) {
  * @param {string|null} end   End, or null for none.
  * @return {Object} start_date, end_date, start_time and end_time.
  */
-export function timingFields(start, end = null) {
-	const from = split(start);
-	const to = split(end);
+export function timingFields( start, end = null ) {
+	const from = split( start );
+	const to = split( end );
 	return {
 		start_date: from.date,
 		end_date: to.date || from.date,
@@ -46,12 +46,12 @@ export function timingFields(start, end = null) {
  * @param {Object} eventDate Object with start_date and start_time.
  * @return {string} "Y-m-d H:i:s", "Y-m-d", or '' when undated.
  */
-export function startOf(eventDate) {
-	if (!eventDate?.start_date) {
+export function startOf( eventDate ) {
+	if ( ! eventDate?.start_date ) {
 		return '';
 	}
 	return eventDate.start_time
-		? `${eventDate.start_date} ${eventDate.start_time}`
+		? `${ eventDate.start_date } ${ eventDate.start_time }`
 		: eventDate.start_date;
 }
 
@@ -62,11 +62,11 @@ export function startOf(eventDate) {
  * @param {Object} eventDate Object with end_date and end_time.
  * @return {string} "Y-m-d H:i:s", "Y-m-d", or '' when undated.
  */
-export function endOf(eventDate) {
-	if (!eventDate?.end_date) {
+export function endOf( eventDate ) {
+	if ( ! eventDate?.end_date ) {
 		return '';
 	}
 	return eventDate.end_time
-		? `${eventDate.end_date} ${eventDate.end_time}`
+		? `${ eventDate.end_date } ${ eventDate.end_time }`
 		: eventDate.end_date;
 }

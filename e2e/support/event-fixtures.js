@@ -55,29 +55,29 @@ const TYPE_DEFAULTS = { ...TICKET_TYPE_DEFAULTS, minimum_instances: undefined };
  * @param {Object<string, number[]>} [ids.terms]             Term ids by taxonomy.
  * @return {Object|null} The script's report, or null when nothing was tracked.
  */
-export function cleanupEventFixtures({
+export function cleanupEventFixtures( {
 	postIds = [],
 	eventDateIds = [],
 	participantEmails = [],
 	terms = {},
-}) {
+} ) {
 	const tracked = { postIds, eventDateIds, participantEmails, terms };
 	if (
-		!postIds.length &&
-		!eventDateIds.length &&
-		!participantEmails.length &&
-		!Object.keys(terms).length
+		! postIds.length &&
+		! eventDateIds.length &&
+		! participantEmails.length &&
+		! Object.keys( terms ).length
 	) {
 		return null;
 	}
 	const report = runScript(
 		'cleanup-event-fixtures.php',
 		'E2E_FIXTURE_CLEANUP',
-		Buffer.from(JSON.stringify(tracked)).toString('base64')
+		Buffer.from( JSON.stringify( tracked ) ).toString( 'base64' )
 	);
-	if (Object.keys(report.remaining).length) {
+	if ( Object.keys( report.remaining ).length ) {
 		throw new Error(
-			`Fixture cleanup left records behind: ${JSON.stringify(report.remaining)}`
+			`Fixture cleanup left records behind: ${ JSON.stringify( report.remaining ) }`
 		);
 	}
 	return report;
@@ -99,17 +99,17 @@ export function eventFixtures() {
 	return {
 		ids,
 		/** @param {number} id Post id of any type. */
-		post: (id) => ids.postIds.push(id),
+		post: ( id ) => ids.postIds.push( id ),
 		/** @param {number} id Event date id. */
-		eventDate: (id) => ids.eventDateIds.push(id),
+		eventDate: ( id ) => ids.eventDateIds.push( id ),
 		/**
 		 * @param {string} taxonomy Taxonomy.
 		 * @param {number} id       Term id.
 		 */
-		term: (taxonomy, id) => (ids.terms[taxonomy] ||= []).push(id),
+		term: ( taxonomy, id ) => ( ids.terms[ taxonomy ] ||= [] ).push( id ),
 		/** @param {string} email Participant address, `%` allowed. */
-		participantEmail: (email) => ids.participantEmails.push(email),
-		remove: () => cleanupEventFixtures(ids),
+		participantEmail: ( email ) => ids.participantEmails.push( email ),
+		remove: () => cleanupEventFixtures( ids ),
 	};
 }
 
@@ -121,8 +121,12 @@ export function eventFixtures() {
  * @param {Object}                          data     Event date fields.
  * @return {Promise<Object>} The created event date.
  */
-export function createEventDate(page, fixtures, data) {
-	return createSharedEventDate(pageSender(page, apiFetch), data, fixtures);
+export function createEventDate( page, fixtures, data ) {
+	return createSharedEventDate(
+		pageSender( page, apiFetch ),
+		data,
+		fixtures
+	);
 }
 
 /**
@@ -135,18 +139,18 @@ export function createEventDate(page, fixtures, data) {
  * @param {Object}                          data     Post fields.
  * @return {Promise<Object>} The created post.
  */
-export async function createEventPost(page, fixtures, data) {
+export async function createEventPost( page, fixtures, data ) {
 	const post = await createSharedEventPost(
-		pageSender(page, apiFetch),
+		pageSender( page, apiFetch ),
 		data,
 		fixtures
 	);
-	const placeholder = await apiFetch(page, {
+	const placeholder = await apiFetch( page, {
 		path: '/fair-events/v1/event-dates/ensure-for-post',
 		method: 'POST',
 		data: { post_id: post.id },
-	});
-	fixtures.eventDate(placeholder.id);
+	} );
+	fixtures.eventDate( placeholder.id );
 	return post;
 }
 
@@ -167,17 +171,17 @@ export async function createLinkedEvent(
 	fixtures,
 	{ title, status = 'publish', content, date }
 ) {
-	const post = await createEventPost(page, fixtures, {
+	const post = await createEventPost( page, fixtures, {
 		title,
 		status,
-		...(content === undefined ? {} : { content }),
-	});
-	const eventDate = await createEventDate(page, fixtures, {
+		...( content === undefined ? {} : { content } ),
+	} );
+	const eventDate = await createEventDate( page, fixtures, {
 		title,
 		link_type: 'post',
 		...date,
-	});
-	await linkEventDate(pageSender(page, apiFetch), eventDate.id, post.id);
+	} );
+	await linkEventDate( pageSender( page, apiFetch ), eventDate.id, post.id );
 	return { post, eventDate };
 }
 
@@ -189,10 +193,10 @@ export async function createLinkedEvent(
  * @param {Object}                             [contextOptions] Context options.
  * @return {Promise<{context: Object, page: Object}>} Context and page.
  */
-export async function openAdminPage(browser, contextOptions = {}) {
-	const context = await browser.newContext(contextOptions);
+export async function openAdminPage( browser, contextOptions = {} ) {
+	const context = await browser.newContext( contextOptions );
 	const page = await context.newPage();
-	await openAdminApi(page);
+	await openAdminApi( page );
 	return { context, page };
 }
 
@@ -214,7 +218,7 @@ export async function openAdminPage(browser, contextOptions = {}) {
  * @param {Object}                          [config.extra]          Other request fields, e.g. `capacity`.
  * @return {Promise<Object>} The saved ticket configuration.
  */
-export function saveTickets(page, eventDateId, config) {
+export function saveTickets( page, eventDateId, config ) {
 	const {
 		types,
 		prices = [],
@@ -224,22 +228,22 @@ export function saveTickets(page, eventDateId, config) {
 		settings = {},
 		extra = {},
 	} = config;
-	return saveSharedTickets(pageSender(page, apiFetch), eventDateId, {
+	return saveSharedTickets( pageSender( page, apiFetch ), eventDateId, {
 		capacity: undefined,
-		...(salePeriods ? { salePeriods } : {}),
-		...(priceRows ? { prices: priceRows } : {}),
+		...( salePeriods ? { salePeriods } : {} ),
+		...( priceRows ? { prices: priceRows } : {} ),
 		typeDefaults: TYPE_DEFAULTS,
-		types: types.map((type, index) => ({
+		types: types.map( ( type, index ) => ( {
 			...type,
-			price: prices[index] ?? 0,
-		})),
+			price: prices[ index ] ?? 0,
+		} ) ),
 		salePeriodName,
 		// An `options: undefined` leaves add-ons out of the request.
 		activities: 'options' in config ? config.options : [],
 		activityDefaults: {},
 		settings,
 		extra,
-	});
+	} );
 }
 
 /**
@@ -250,8 +254,8 @@ export function saveTickets(page, eventDateId, config) {
  * @param {Object}                          config      As for `saveTickets`, without `prices`.
  * @return {Promise<Object>} The saved ticket configuration.
  */
-export function saveFreeTickets(page, eventDateId, config) {
-	return saveTickets(page, eventDateId, { ...config, prices: [] });
+export function saveFreeTickets( page, eventDateId, config ) {
+	return saveTickets( page, eventDateId, { ...config, prices: [] } );
 }
 
 /**
@@ -263,17 +267,17 @@ export function saveFreeTickets(page, eventDateId, config) {
  * @param {number}                          eventDateId Event date.
  * @return {Promise<Object>} The created page.
  */
-export async function createSignupPage(page, fixtures, title, eventDateId) {
-	const signupPage = await apiFetch(page, {
+export async function createSignupPage( page, fixtures, title, eventDateId ) {
+	const signupPage = await apiFetch( page, {
 		path: '/wp/v2/pages',
 		method: 'POST',
 		data: {
 			title,
 			status: 'publish',
-			content: `<!-- wp:fair-events/event-signup {"eventDateId":${eventDateId}} /-->`,
+			content: `<!-- wp:fair-events/event-signup {"eventDateId":${ eventDateId }} /-->`,
 		},
-	});
-	fixtures.post(signupPage.id);
+	} );
+	fixtures.post( signupPage.id );
 	return signupPage;
 }
 
@@ -284,10 +288,10 @@ export async function createSignupPage(page, fixtures, title, eventDateId) {
  */
 export function pluginStatusSnapshot() {
 	const plugins = JSON.parse(
-		wpCli('plugin list --fields=name,status --format=json')
+		wpCli( 'plugin list --fields=name,status --format=json' )
 	);
 	return Object.fromEntries(
-		plugins.map(({ name, status }) => [name, status])
+		plugins.map( ( { name, status } ) => [ name, status ] )
 	);
 }
 
@@ -298,23 +302,23 @@ export function pluginStatusSnapshot() {
  * @param {Object<string, string>} snapshot From `pluginStatusSnapshot()`.
  * @param {string[]}               plugins  Slugs the spec changed, dependencies first.
  */
-export function restorePluginStatuses(snapshot, plugins) {
-	for (const plugin of plugins) {
-		const active = snapshot[plugin] === 'active';
-		wpCli(`plugin ${active ? 'activate' : 'deactivate'} ${plugin}`);
+export function restorePluginStatuses( snapshot, plugins ) {
+	for ( const plugin of plugins ) {
+		const active = snapshot[ plugin ] === 'active';
+		wpCli( `plugin ${ active ? 'activate' : 'deactivate' } ${ plugin }` );
 	}
 	const current = pluginStatusSnapshot();
-	const changed = Object.keys(snapshot).filter(
-		(plugin) => current[plugin] !== snapshot[plugin]
+	const changed = Object.keys( snapshot ).filter(
+		( plugin ) => current[ plugin ] !== snapshot[ plugin ]
 	);
-	if (changed.length) {
+	if ( changed.length ) {
 		throw new Error(
-			`Plugin status not restored: ${changed
+			`Plugin status not restored: ${ changed
 				.map(
-					(plugin) =>
-						`${plugin} is ${current[plugin]}, was ${snapshot[plugin]}`
+					( plugin ) =>
+						`${ plugin } is ${ current[ plugin ] }, was ${ snapshot[ plugin ] }`
 				)
-				.join('; ')}`
+				.join( '; ' ) }`
 		);
 	}
 }
@@ -327,16 +331,16 @@ export function restorePluginStatuses(snapshot, plugins) {
  * @param {string[]} names Option names.
  * @return {Object<string, boolean>} Whether the row exists, by option name.
  */
-function storedOptions(names) {
-	const json = Buffer.from(JSON.stringify(names)).toString('base64');
+function storedOptions( names ) {
+	const json = Buffer.from( JSON.stringify( names ) ).toString( 'base64' );
 	const out = wpCli(
-		`eval 'global $wpdb; $found = array(); foreach ( json_decode( base64_decode( "${json}" ), true ) as $name ) { $found[ $name ] = (bool) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE option_name = %s", $wpdb->options, $name ) ); } echo "E2E_OPTION_ROWS:" . wp_json_encode( $found );'`
+		`eval 'global $wpdb; $found = array(); foreach ( json_decode( base64_decode( "${ json }" ), true ) as $name ) { $found[ $name ] = (bool) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE option_name = %s", $wpdb->options, $name ) ); } echo "E2E_OPTION_ROWS:" . wp_json_encode( $found );'`
 	);
-	const match = out.match(/E2E_OPTION_ROWS:(\{.*\})/);
-	if (!match) {
-		throw new Error(`Could not read option rows, got:\n${out}`);
+	const match = out.match( /E2E_OPTION_ROWS:(\{.*\})/ );
+	if ( ! match ) {
+		throw new Error( `Could not read option rows, got:\n${ out }` );
 	}
-	return JSON.parse(match[1]);
+	return JSON.parse( match[ 1 ] );
 }
 
 /**
@@ -346,18 +350,18 @@ function storedOptions(names) {
  * @param {string[]} names Option names.
  * @return {Object<string, unknown>} Value by option name.
  */
-export function optionSnapshot(names) {
-	const stored = storedOptions(names);
+export function optionSnapshot( names ) {
+	const stored = storedOptions( names );
 	return Object.fromEntries(
-		names.map((name) => {
-			if (!stored[name]) {
-				return [name, undefined];
+		names.map( ( name ) => {
+			if ( ! stored[ name ] ) {
+				return [ name, undefined ];
 			}
-			const out = wpCli(`option get ${name} --format=json`, {
+			const out = wpCli( `option get ${ name } --format=json`, {
 				allowFailure: true,
-			}).trim();
-			return [name, out === '' ? undefined : JSON.parse(out)];
-		})
+			} ).trim();
+			return [ name, out === '' ? undefined : JSON.parse( out ) ];
+		} )
 	);
 }
 
@@ -367,10 +371,10 @@ export function optionSnapshot(names) {
  *
  * @param {Object<string, unknown>} snapshot From `optionSnapshot()`.
  */
-export function restoreOptions(snapshot) {
-	for (const [name, value] of Object.entries(snapshot)) {
-		if (value === undefined) {
-			wpCli(`option delete ${name}`, { allowFailure: true });
+export function restoreOptions( snapshot ) {
+	for ( const [ name, value ] of Object.entries( snapshot ) ) {
+		if ( value === undefined ) {
+			wpCli( `option delete ${ name }`, { allowFailure: true } );
 		} else {
 			// Store the snapshot as is: sanitizing can rewrite it (core
 			// drops an uninstalled WPLANG locale; fair_events_features keeps
@@ -379,25 +383,28 @@ export function restoreOptions(snapshot) {
 			// Delete first: update_option() writes nothing when the value
 			// equals the option's registered default, so an option that
 			// was saved as an empty list would stay without a row.
-			const json = Buffer.from(JSON.stringify(value)).toString('base64');
+			const json = Buffer.from( JSON.stringify( value ) ).toString(
+				'base64'
+			);
 			wpCli(
-				`eval 'add_filter( "sanitize_option_${name}", function ( $value, $option, $original ) { return $original; }, PHP_INT_MAX, 3 ); delete_option( "${name}" ); add_option( "${name}", json_decode( base64_decode( "${json}" ), true ) );'`
+				`eval 'add_filter( "sanitize_option_${ name }", function ( $value, $option, $original ) { return $original; }, PHP_INT_MAX, 3 ); delete_option( "${ name }" ); add_option( "${ name }", json_decode( base64_decode( "${ json }" ), true ) );'`
 			);
 		}
 	}
-	const current = optionSnapshot(Object.keys(snapshot));
-	const changed = Object.keys(snapshot).filter(
-		(name) =>
-			JSON.stringify(current[name]) !== JSON.stringify(snapshot[name])
+	const current = optionSnapshot( Object.keys( snapshot ) );
+	const changed = Object.keys( snapshot ).filter(
+		( name ) =>
+			JSON.stringify( current[ name ] ) !==
+			JSON.stringify( snapshot[ name ] )
 	);
-	if (changed.length) {
+	if ( changed.length ) {
 		throw new Error(
-			`Options not restored: ${changed
+			`Options not restored: ${ changed
 				.map(
-					(name) =>
-						`${name} is ${JSON.stringify(current[name])}, was ${JSON.stringify(snapshot[name])}`
+					( name ) =>
+						`${ name } is ${ JSON.stringify( current[ name ] ) }, was ${ JSON.stringify( snapshot[ name ] ) }`
 				)
-				.join('; ')}`
+				.join( '; ' ) }`
 		);
 	}
 }
@@ -408,12 +415,12 @@ export function restoreOptions(snapshot) {
  *
  * @param {import('@playwright/test').BrowserContext[]} contexts Contexts.
  */
-export async function closeContexts(contexts) {
-	for (const context of contexts) {
+export async function closeContexts( contexts ) {
+	for ( const context of contexts ) {
 		try {
 			await context.close();
-		} catch (err) {
-			if (!/has been closed/.test(err.message)) {
+		} catch ( err ) {
+			if ( ! /has been closed/.test( err.message ) ) {
 				throw err;
 			}
 		}
@@ -426,19 +433,19 @@ export async function closeContexts(contexts) {
  *
  * @param {Array<[string, function(): unknown]>} steps Label and step, in order.
  */
-export async function runTeardown(steps) {
+export async function runTeardown( steps ) {
 	const errors = [];
-	for (const [label, step] of steps) {
+	for ( const [ label, step ] of steps ) {
 		try {
 			await step();
-		} catch (err) {
-			errors.push(new Error(`${label}: ${err.message}`));
+		} catch ( err ) {
+			errors.push( new Error( `${ label }: ${ err.message }` ) );
 		}
 	}
-	if (errors.length) {
+	if ( errors.length ) {
 		throw new AggregateError(
 			errors,
-			errors.map(({ message }) => message).join('\n')
+			errors.map( ( { message } ) => message ).join( '\n' )
 		);
 	}
 }

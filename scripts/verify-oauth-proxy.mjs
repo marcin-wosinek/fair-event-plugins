@@ -41,10 +41,10 @@ const UNHEALTHY_HINT =
  * @param {string} base  Base for relative URLs.
  * @return {string} Printable URL.
  */
-function printable(value, base) {
+function printable( value, base ) {
 	try {
-		const url = new URL(value, base);
-		return `${url.origin}${url.pathname}`;
+		const url = new URL( value, base );
+		return `${ url.origin }${ url.pathname }`;
 	} catch {
 		return '(unparseable location)';
 	}
@@ -60,22 +60,22 @@ function printable(value, base) {
  * @param {number}   options.timeoutMs Timeout.
  * @return {Promise<{response?: Response, text?: string, error?: string}>} Result.
  */
-async function send({ fetch, url, init, timeoutMs }) {
+async function send( { fetch, url, init, timeoutMs } ) {
 	try {
-		const response = await fetch(url, {
+		const response = await fetch( url, {
 			...init,
 			redirect: 'manual',
 			cache: 'no-store',
-			signal: AbortSignal.timeout(timeoutMs),
-		});
+			signal: AbortSignal.timeout( timeoutMs ),
+		} );
 		const text = await response.text();
 		return { response, text };
-	} catch (error) {
-		if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-			return { error: `timed out after ${timeoutMs} ms` };
+	} catch ( error ) {
+		if ( error?.name === 'TimeoutError' || error?.name === 'AbortError' ) {
+			return { error: `timed out after ${ timeoutMs } ms` };
 		}
 		const code = error?.cause?.code || error?.name || 'error';
-		return { error: `request failed (${code})` };
+		return { error: `request failed (${ code })` };
 	}
 }
 
@@ -86,17 +86,19 @@ async function send({ fetch, url, init, timeoutMs }) {
  * @param {string}   text     Body.
  * @return {{json?: *, problem?: string}} Parsed body or why it isn't usable.
  */
-function readJson(response, text) {
-	const type = response.headers.get('content-type') || '(none)';
-	if (!/^application\/json\b/i.test(type)) {
+function readJson( response, text ) {
+	const type = response.headers.get( 'content-type' ) || '(none)';
+	if ( ! /^application\/json\b/i.test( type ) ) {
 		return {
-			problem: `answered ${type.split(';')[0]} (HTTP ${response.status}), not the proxy's JSON`,
+			problem: `answered ${ type.split( ';' )[ 0 ] } (HTTP ${ response.status }), not the proxy's JSON`,
 		};
 	}
 	try {
-		return { json: JSON.parse(text) };
+		return { json: JSON.parse( text ) };
 	} catch {
-		return { problem: `answered malformed JSON (HTTP ${response.status})` };
+		return {
+			problem: `answered malformed JSON (HTTP ${ response.status })`,
+		};
 	}
 }
 
@@ -107,13 +109,13 @@ function readJson(response, text) {
  * @param {string}   url      Request URL.
  * @return {string|null} Description.
  */
-function redirectProblem(response, url) {
-	if (response.status < 300 || response.status >= 400) {
+function redirectProblem( response, url ) {
+	if ( response.status < 300 || response.status >= 400 ) {
 		return null;
 	}
-	const location = response.headers.get('location');
-	return `redirected (HTTP ${response.status}) to ${
-		location ? printable(location, url) : '(no location)'
+	const location = response.headers.get( 'location' );
+	return `redirected (HTTP ${ response.status }) to ${
+		location ? printable( location, url ) : '(no location)'
 	}`;
 }
 
@@ -123,12 +125,12 @@ function redirectProblem(response, url) {
  * @param {Object} options Options (see verifyProxy).
  * @return {Promise<string|null>} Failure, or null when healthy.
  */
-export async function checkHealth({ baseUrl, fetch, timeoutMs, headers }) {
-	const url = `${baseUrl}${HEALTH_PATH}`;
-	const fail = (detail, hint) =>
-		`Health check ${HEALTH_PATH} ${detail}. ${hint}`;
+export async function checkHealth( { baseUrl, fetch, timeoutMs, headers } ) {
+	const url = `${ baseUrl }${ HEALTH_PATH }`;
+	const fail = ( detail, hint ) =>
+		`Health check ${ HEALTH_PATH } ${ detail }. ${ hint }`;
 
-	const { response, text, error } = await send({
+	const { response, text, error } = await send( {
 		fetch,
 		url,
 		init: {
@@ -136,42 +138,42 @@ export async function checkHealth({ baseUrl, fetch, timeoutMs, headers }) {
 			headers: { Accept: 'application/json', ...headers },
 		},
 		timeoutMs,
-	});
-	if (error) {
-		return fail(error, PAUSED_HINT);
+	} );
+	if ( error ) {
+		return fail( error, PAUSED_HINT );
 	}
 
-	const redirect = redirectProblem(response, url);
-	if (redirect) {
-		return fail(redirect, PAUSED_HINT);
+	const redirect = redirectProblem( response, url );
+	if ( redirect ) {
+		return fail( redirect, PAUSED_HINT );
 	}
 
-	const { json, problem } = readJson(response, text);
-	if (problem) {
-		return fail(problem, PAUSED_HINT);
+	const { json, problem } = readJson( response, text );
+	if ( problem ) {
+		return fail( problem, PAUSED_HINT );
 	}
 
-	if (response.status === 404 && json?.code === 'rest_no_route') {
-		return fail('route is missing (HTTP 404 rest_no_route)', PAUSED_HINT);
+	if ( response.status === 404 && json?.code === 'rest_no_route' ) {
+		return fail( 'route is missing (HTTP 404 rest_no_route)', PAUSED_HINT );
 	}
 
-	if (json?.service !== SERVICE) {
+	if ( json?.service !== SERVICE ) {
 		return fail(
-			`answered HTTP ${response.status} without the proxy's service identifier`,
+			`answered HTTP ${ response.status } without the proxy's service identifier`,
 			PAUSED_HINT
 		);
 	}
 
-	if (response.status === 503 || json.status === 'unhealthy') {
+	if ( response.status === 503 || json.status === 'unhealthy' ) {
 		return fail(
-			`reports unhealthy (HTTP ${response.status})`,
+			`reports unhealthy (HTTP ${ response.status })`,
 			UNHEALTHY_HINT
 		);
 	}
 
-	if (response.status !== 200 || json.status !== 'ok') {
+	if ( response.status !== 200 || json.status !== 'ok' ) {
 		return fail(
-			`answered an unexpected status (HTTP ${response.status})`,
+			`answered an unexpected status (HTTP ${ response.status })`,
 			UNHEALTHY_HINT
 		);
 	}
@@ -186,12 +188,12 @@ export async function checkHealth({ baseUrl, fetch, timeoutMs, headers }) {
  * @param {Object} options Options (see verifyProxy).
  * @return {Promise<string|null>} Failure, or null when it answers.
  */
-export async function checkRefresh({ baseUrl, fetch, timeoutMs, headers }) {
-	const url = `${baseUrl}${REFRESH_PATH}`;
-	const fail = (detail) =>
-		`Refresh check ${REFRESH_PATH} ${detail}. ${REWRITE_HINT}`;
+export async function checkRefresh( { baseUrl, fetch, timeoutMs, headers } ) {
+	const url = `${ baseUrl }${ REFRESH_PATH }`;
+	const fail = ( detail ) =>
+		`Refresh check ${ REFRESH_PATH } ${ detail }. ${ REWRITE_HINT }`;
 
-	const { response, text, error } = await send({
+	const { response, text, error } = await send( {
 		fetch,
 		url,
 		init: {
@@ -204,19 +206,19 @@ export async function checkRefresh({ baseUrl, fetch, timeoutMs, headers }) {
 			body: '',
 		},
 		timeoutMs,
-	});
-	if (error) {
-		return fail(error);
+	} );
+	if ( error ) {
+		return fail( error );
 	}
 
-	const redirect = redirectProblem(response, url);
-	if (redirect) {
-		return fail(redirect);
+	const redirect = redirectProblem( response, url );
+	if ( redirect ) {
+		return fail( redirect );
 	}
 
-	const { json, problem } = readJson(response, text);
-	if (problem) {
-		return fail(problem);
+	const { json, problem } = readJson( response, text );
+	if ( problem ) {
+		return fail( problem );
 	}
 
 	if (
@@ -225,7 +227,7 @@ export async function checkRefresh({ baseUrl, fetch, timeoutMs, headers }) {
 		json?.data?.message !== 'Missing refresh_token'
 	) {
 		return fail(
-			`answered HTTP ${response.status} instead of the proxy's "Missing refresh_token" 400`
+			`answered HTTP ${ response.status } instead of the proxy's "Missing refresh_token" 400`
 		);
 	}
 
@@ -246,7 +248,7 @@ export async function checkRefresh({ baseUrl, fetch, timeoutMs, headers }) {
  * @param {Function} [options.sleep]   Delay implementation.
  * @return {Promise<{ok: boolean, failures: string[]}>} Result of the last attempt.
  */
-export async function verifyProxy({
+export async function verifyProxy( {
 	baseUrl,
 	fetch = globalThis.fetch,
 	attempts = 5,
@@ -254,35 +256,35 @@ export async function verifyProxy({
 	timeoutMs = 15000,
 	headers = {},
 	log = console.log,
-	sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-}) {
+	sleep = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) ),
+} ) {
 	const options = {
-		baseUrl: String(baseUrl).replace(/\/+$/, ''),
+		baseUrl: String( baseUrl ).replace( /\/+$/, '' ),
 		fetch,
 		timeoutMs,
 		headers,
 	};
 	let failures = [];
 
-	for (let attempt = 1; attempt <= attempts; attempt++) {
+	for ( let attempt = 1; attempt <= attempts; attempt++ ) {
 		failures = [
-			await checkHealth(options),
-			await checkRefresh(options),
-		].filter(Boolean);
+			await checkHealth( options ),
+			await checkRefresh( options ),
+		].filter( Boolean );
 
-		if (failures.length === 0) {
+		if ( failures.length === 0 ) {
 			log(
-				`OAuth proxy at ${options.baseUrl} is answering (attempt ${attempt}/${attempts}).`
+				`OAuth proxy at ${ options.baseUrl } is answering (attempt ${ attempt }/${ attempts }).`
 			);
 			return { ok: true, failures };
 		}
 
-		log(`Attempt ${attempt}/${attempts} failed:`);
-		for (const failure of failures) {
-			log(`  - ${failure}`);
+		log( `Attempt ${ attempt }/${ attempts } failed:` );
+		for ( const failure of failures ) {
+			log( `  - ${ failure }` );
 		}
-		if (attempt < attempts) {
-			await sleep(delayMs);
+		if ( attempt < attempts ) {
+			await sleep( delayMs );
 		}
 	}
 
@@ -295,64 +297,64 @@ export async function verifyProxy({
  * @param {string[]} argv Arguments.
  * @return {Object} Options for verifyProxy.
  */
-export function parseArgs(argv) {
+export function parseArgs( argv ) {
 	const values = {};
-	for (const arg of argv) {
-		const match = arg.match(/^--([a-z]+)=(.*)$/);
-		if (!match) {
-			throw new Error(`Unknown argument: ${arg}`);
+	for ( const arg of argv ) {
+		const match = arg.match( /^--([a-z]+)=(.*)$/ );
+		if ( ! match ) {
+			throw new Error( `Unknown argument: ${ arg }` );
 		}
-		values[match[1]] = match[2];
+		values[ match[ 1 ] ] = match[ 2 ];
 	}
 
-	if (!values.url || !/^https?:\/\//.test(values.url)) {
-		throw new Error('--url=<http(s) site URL> is required');
+	if ( ! values.url || ! /^https?:\/\//.test( values.url ) ) {
+		throw new Error( '--url=<http(s) site URL> is required' );
 	}
 
-	const number = (name, fallback, min) => {
-		if (values[name] === undefined) {
+	const number = ( name, fallback, min ) => {
+		if ( values[ name ] === undefined ) {
 			return fallback;
 		}
-		const value = Number(values[name]);
-		if (!Number.isInteger(value) || value < min) {
-			throw new Error(`--${name} must be an integer >= ${min}`);
+		const value = Number( values[ name ] );
+		if ( ! Number.isInteger( value ) || value < min ) {
+			throw new Error( `--${ name } must be an integer >= ${ min }` );
 		}
 		return value;
 	};
 
 	return {
 		baseUrl: values.url,
-		attempts: number('attempts', 5, 1),
-		delayMs: number('delay', 10000, 0),
-		timeoutMs: number('timeout', 15000, 1),
+		attempts: number( 'attempts', 5, 1 ),
+		delayMs: number( 'delay', 10000, 0 ),
+		timeoutMs: number( 'timeout', 15000, 1 ),
 	};
 }
 
 async function main() {
 	let options;
 	try {
-		options = parseArgs(process.argv.slice(2));
-	} catch (error) {
-		console.error(error.message);
-		process.exit(2);
+		options = parseArgs( process.argv.slice( 2 ) );
+	} catch ( error ) {
+		console.error( error.message );
+		process.exit( 2 );
 	}
 
-	const { ok, failures } = await verifyProxy(options);
-	if (!ok) {
-		for (const failure of failures) {
+	const { ok, failures } = await verifyProxy( options );
+	if ( ! ok ) {
+		for ( const failure of failures ) {
 			console.error(
 				process.env.GITHUB_ACTIONS
-					? `::error title=OAuth proxy not answering::${failure}`
+					? `::error title=OAuth proxy not answering::${ failure }`
 					: failure
 			);
 		}
-		process.exit(1);
+		process.exit( 1 );
 	}
 }
 
 if (
-	process.argv[1] &&
-	import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+	process.argv[ 1 ] &&
+	import.meta.url === pathToFileURL( path.resolve( process.argv[ 1 ] ) ).href
 ) {
 	await main();
 }

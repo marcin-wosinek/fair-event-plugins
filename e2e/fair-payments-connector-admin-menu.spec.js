@@ -33,46 +33,46 @@ const PAGES = [
 	},
 ];
 
-test.describe('Fair Payments Connector admin menu', () => {
-	test('top-level menu is present with Transactions, External Updates, Dashboard and Settings', async ({
+test.describe( 'Fair Payments Connector admin menu', () => {
+	test( 'top-level menu is present with Transactions, External Updates, Dashboard and Settings', async ( {
 		page,
-	}) => {
-		await loginAsAdmin(page);
-		await page.goto('/wp-admin/');
+	} ) => {
+		await loginAsAdmin( page );
+		await page.goto( '/wp-admin/' );
 
 		const menu = page.locator(
 			'#toplevel_page_fair-payments-connector-transactions'
 		);
-		await expect(menu).toBeVisible();
+		await expect( menu ).toBeVisible();
 
-		for (const { slug } of PAGES) {
+		for ( const { slug } of PAGES ) {
 			await expect(
-				menu.locator(`a[href*="page=${slug}"]`).first(),
-				`menu link for ${slug} missing`
+				menu.locator( `a[href*="page=${ slug }"]` ).first(),
+				`menu link for ${ slug } missing`
 			).toBeAttached();
 		}
-	});
+	} );
 
-	test('every page mounts its React root', async ({ page }) => {
-		await loginAsAdmin(page);
+	test( 'every page mounts its React root', async ( { page } ) => {
+		await loginAsAdmin( page );
 
-		for (const { slug, root } of PAGES) {
-			await page.goto(`/wp-admin/admin.php?page=${slug}`);
+		for ( const { slug, root } of PAGES ) {
+			await page.goto( `/wp-admin/admin.php?page=${ slug }` );
 			await expect(
-				page.locator(`#${root}`),
-				`${slug}: React root element missing`
+				page.locator( `#${ root }` ),
+				`${ slug }: React root element missing`
 			).toBeAttached();
 			await expect(
-				page.locator(`#${root} > *`).first(),
-				`${slug}: root is empty — admin bundle did not load`
-			).toBeAttached({ timeout: 15000 });
+				page.locator( `#${ root } > *` ).first(),
+				`${ slug }: root is empty — admin bundle did not load`
+			).toBeAttached( { timeout: 15000 } );
 		}
-	});
+	} );
 
-	test('fee dashboard explains the uncapped 2% fee without a cap meter', async ({
+	test( 'fee dashboard explains the uncapped 2% fee without a cap meter', async ( {
 		page,
-	}) => {
-		await loginAsAdmin(page);
+	} ) => {
+		await loginAsAdmin( page );
 		await page.goto(
 			'/wp-admin/admin.php?page=fair-payments-connector-fee-dashboard'
 		);
@@ -83,9 +83,9 @@ test.describe('Fair Payments Connector admin menu', () => {
 			)
 		).toBeVisible();
 		await expect(
-			page.getByText('Fair Event commission').first()
-		).toBeVisible({ timeout: 15000 });
-		await expect(page.getByText('Monthly fee cap')).toHaveCount(0);
-		await expect(page.getByText('Active plan')).toHaveCount(0);
-	});
-});
+			page.getByText( 'Fair Event commission' ).first()
+		).toBeVisible( { timeout: 15000 } );
+		await expect( page.getByText( 'Monthly fee cap' ) ).toHaveCount( 0 );
+		await expect( page.getByText( 'Active plan' ) ).toHaveCount( 0 );
+	} );
+} );

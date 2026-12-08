@@ -1,6 +1,6 @@
 {
 	"permissions": {
-		"allow": ["Bash(vendor/bin/phpcs *)"]
+		"allow": [ "Bash(vendor/bin/phpcs *)" ]
 	},
 	"hooks": {
 		"PreToolUse": [

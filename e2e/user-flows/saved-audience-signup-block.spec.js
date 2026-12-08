@@ -12,68 +12,70 @@
 import { test, expect } from '../support/fixtures.js';
 import { runScript } from '../support/wp-cli.js';
 
-test.describe('content saved with the removed fair-audience signup block', () => {
-	test('shows the Event Signup form with its button text and questions, and signs a visitor up', async ({
+test.describe( 'content saved with the removed fair-audience signup block', () => {
+	test( 'shows the Event Signup form with its button text and questions, and signs a visitor up', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('free', { block: 'saved-audience-signup' });
-		const email = `saved.block.${Date.now()}@example.test`;
+	} ) => {
+		const event = seedEvent( 'free', { block: 'saved-audience-signup' } );
+		const email = `saved.block.${ Date.now() }@example.test`;
 
 		const assetRequests = [];
-		page.on('request', (request) => {
+		page.on( 'request', ( request ) => {
 			if (
 				request
 					.url()
-					.includes('fair-audience/build/blocks/event-signup')
+					.includes( 'fair-audience/build/blocks/event-signup' )
 			) {
-				assetRequests.push(request.url());
+				assetRequests.push( request.url() );
 			}
-		});
+		} );
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
 		// No raw block markup reaches the visitor.
-		await expect(page.locator('body')).not.toContainText(
+		await expect( page.locator( 'body' ) ).not.toContainText(
 			'wp:fair-audience'
 		);
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
-		await expect(form.locator('button[type="submit"]')).toHaveText(
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
+		await expect( form.locator( 'button[type="submit"]' ) ).toHaveText(
 			'Join the retreat'
 		);
 
 		// Nested questions keep their saved order.
 		const questionKeys = await form
-			.locator('[data-question-key]')
-			.evaluateAll((elements) =>
-				elements.map((element) => element.dataset.questionKey)
+			.locator( '[data-question-key]' )
+			.evaluateAll( ( elements ) =>
+				elements.map( ( element ) => element.dataset.questionKey )
 			);
-		expect(questionKeys).toEqual(['dietary', 'arrival']);
+		expect( questionKeys ).toEqual( [ 'dietary', 'arrival' ] );
 
-		await form.locator('input[name="name"]').fill('Saved Block Visitor');
-		await form.locator('input[name="email"]').fill(email);
 		await form
-			.locator('[data-question-key="dietary"] input[type="text"]')
-			.fill('No nuts');
+			.locator( 'input[name="name"]' )
+			.fill( 'Saved Block Visitor' );
+		await form.locator( 'input[name="email"]' ).fill( email );
 		await form
-			.locator('[data-question-key="arrival"] input[type="text"]')
-			.fill('Friday evening');
+			.locator( '[data-question-key="dietary"] input[type="text"]' )
+			.fill( 'No nuts' );
+		await form
+			.locator( '[data-question-key="arrival"] input[type="text"]' )
+			.fill( 'Friday evening' );
 
-		await form.locator('button[type="submit"]').click();
+		await form.locator( 'button[type="submit"]' ).click();
 		await expect(
-			page.getByText('You have successfully registered', {
+			page.getByText( 'You have successfully registered', {
 				exact: false,
-			})
+			} )
 		).toBeVisible();
 
 		const state = runScript(
 			'signup-state.php',
 			'E2E_STATE',
-			`${email} ${event.eventDateId}`
+			`${ email } ${ event.eventDateId }`
 		);
-		expect(state.label).toBe('signed_up');
-		expect(assetRequests).toEqual([]);
-	});
-});
+		expect( state.label ).toBe( 'signed_up' );
+		expect( assetRequests ).toEqual( [] );
+	} );
+} );

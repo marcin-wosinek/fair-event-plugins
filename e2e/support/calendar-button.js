@@ -11,12 +11,12 @@ export const CALENDAR_BUTTON_BLOCK = 'fair-calendar-button/calendar-button';
  * @param {Object}                          options apiFetch options.
  * @return {Promise<*>} Response data.
  */
-export async function apiFetch(page, options) {
-	const result = await page.evaluate(async (opts) => {
+export async function apiFetch( page, options ) {
+	const result = await page.evaluate( async ( opts ) => {
 		try {
-			const res = await window.wp.apiFetch(opts);
+			const res = await window.wp.apiFetch( opts );
 			return { ok: true, data: res };
-		} catch (err) {
+		} catch ( err ) {
 			return {
 				ok: false,
 				error: {
@@ -25,12 +25,12 @@ export async function apiFetch(page, options) {
 				},
 			};
 		}
-	}, options);
-	if (!result.ok) {
+	}, options );
+	if ( ! result.ok ) {
 		throw new Error(
-			`apiFetch ${options.method || 'GET'} ${
+			`apiFetch ${ options.method || 'GET' } ${
 				options.path
-			} failed: ${JSON.stringify(result.error)}`
+			} failed: ${ JSON.stringify( result.error ) }`
 		);
 	}
 	return result.data;
@@ -43,19 +43,19 @@ export async function apiFetch(page, options) {
  * @param {import('@playwright/test').Page} page Admin page.
  * @param {string}                          url  Editor URL.
  */
-export async function openEditor(page, url) {
-	await page.goto(url);
+export async function openEditor( page, url ) {
+	await page.goto( url );
 	await page.waitForFunction(
-		(name) =>
-			window.wp?.data?.select('core/editor')?.getCurrentPostId() &&
-			window.wp.blocks.getBlockType(name),
+		( name ) =>
+			window.wp?.data?.select( 'core/editor' )?.getCurrentPostId() &&
+			window.wp.blocks.getBlockType( name ),
 		CALENDAR_BUTTON_BLOCK
 	);
-	await page.evaluate(() => {
+	await page.evaluate( () => {
 		window.wp.data
-			.dispatch('core/preferences')
-			.set('core/edit-post', 'welcomeGuide', false);
-	});
+			.dispatch( 'core/preferences' )
+			.set( 'core/edit-post', 'welcomeGuide', false );
+	} );
 }
 
 /**
@@ -63,13 +63,13 @@ export async function openEditor(page, url) {
  *
  * @param {import('@playwright/test').Page} page Editor page.
  */
-export async function selectCalendarButton(page) {
-	await page.evaluate((name) => {
+export async function selectCalendarButton( page ) {
+	await page.evaluate( ( name ) => {
 		const { select, dispatch } = window.wp.data;
-		const block = select('core/block-editor')
+		const block = select( 'core/block-editor' )
 			.getBlocks()
-			.find((candidate) => candidate.name === name);
-		dispatch('core/block-editor').selectBlock(block.clientId);
-		dispatch('core/edit-post').openGeneralSidebar('edit-post/block');
-	}, CALENDAR_BUTTON_BLOCK);
+			.find( ( candidate ) => candidate.name === name );
+		dispatch( 'core/block-editor' ).selectBlock( block.clientId );
+		dispatch( 'core/edit-post' ).openGeneralSidebar( 'edit-post/block' );
+	}, CALENDAR_BUTTON_BLOCK );
 }

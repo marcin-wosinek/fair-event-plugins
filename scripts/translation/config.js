@@ -36,7 +36,7 @@ export const config = {
 	],
 
 	// Supported locales
-	locales: ['de_DE', 'es_ES', 'fr_FR', 'pl_PL'],
+	locales: [ 'de_DE', 'es_ES', 'fr_FR', 'pl_PL' ],
 
 	// Locale metadata
 	localeNames: {
@@ -57,10 +57,10 @@ export const config = {
 
 	// Path patterns
 	paths: {
-		languagesDir: (plugin) => `${plugin}/languages`,
-		poFile: (plugin, locale) =>
-			`${plugin}/languages/${plugin}-${locale}.po`,
-		potFile: (plugin) => `${plugin}/languages/${plugin}.pot`,
+		languagesDir: ( plugin ) => `${ plugin }/languages`,
+		poFile: ( plugin, locale ) =>
+			`${ plugin }/languages/${ plugin }-${ locale }.po`,
+		potFile: ( plugin ) => `${ plugin }/languages/${ plugin }.pot`,
 	},
 
 	// Validation rules
@@ -96,15 +96,15 @@ export const config = {
 	pluralForms: {
 		de_DE: {
 			nplurals: 2,
-			forms: ['n == 1 (singular)', 'n != 1 (plural)'],
+			forms: [ 'n == 1 (singular)', 'n != 1 (plural)' ],
 		},
 		es_ES: {
 			nplurals: 2,
-			forms: ['n == 1 (singular)', 'n != 1 (plural)'],
+			forms: [ 'n == 1 (singular)', 'n != 1 (plural)' ],
 		},
 		fr_FR: {
 			nplurals: 2,
-			forms: ['n <= 1 (singular)', 'n > 1 (plural)'],
+			forms: [ 'n <= 1 (singular)', 'n > 1 (plural)' ],
 		},
 		pl_PL: {
 			nplurals: 3,
@@ -201,17 +201,17 @@ STOCK PHRASES
 		},
 
 		// System prompt template
-		systemPrompt: (locale, context) => {
-			const conventionNote = config.ai.localeConventions[locale]
-				? `\n\n${config.ai.localeConventions[locale]}`
+		systemPrompt: ( locale, context ) => {
+			const conventionNote = config.ai.localeConventions[ locale ]
+				? `\n\n${ config.ai.localeConventions[ locale ] }`
 				: '';
 			return `You are a professional translator.
-Translate WordPress plugin strings from English to ${context.localeName} (${locale}).
+Translate WordPress plugin strings from English to ${ context.localeName } (${ locale }).
 Maintain formatting, placeholders (%s, %d, {{variable}}), and HTML tags.
 Consider WordPress conventions and the plugin context.
 IMPORTANT: Keep "Fair Event:" prefix untranslated - it's a product name. Only translate the part after the colon.
 Example: "Fair Event: Start Date" → "Fair Event: Startdatum" (German), "Fair Event: Fecha de inicio" (Spanish).
-Return translations in the same order as the input.${conventionNote}`;
+Return translations in the same order as the input.${ conventionNote }`;
 		},
 	},
 };

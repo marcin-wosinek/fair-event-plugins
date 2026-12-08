@@ -69,9 +69,9 @@ import {
 	uploadIssueScreenshot,
 } from './pr-assets.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __dirname = path.dirname( fileURLToPath( import.meta.url ) );
 
-export function resolveScreenshotConfig(env) {
+export function resolveScreenshotConfig( env ) {
 	return {
 		baseUrl:
 			env.WP_SCREENSHOT_BASE_URL ||
@@ -109,11 +109,11 @@ const DEFAULT_EXPIRY = 2592000;
  *                              until imgbb deletes it (0 = keep forever).
  * @returns {Promise<string>} The public `i.ibb.co` link.
  */
-async function uploadToImgbb({ outFile, opts }) {
-	const buffer = await readFile(outFile);
+async function uploadToImgbb( { outFile, opts } ) {
+	const buffer = await readFile( outFile );
 	const { expiry } = opts;
 	const apiKey = process.env.IMGBB_API_KEY;
-	if (!apiKey) {
+	if ( ! apiKey ) {
 		throw new Error(
 			'IMGBB_API_KEY is not set. Add it to the repo .env as ' +
 				'`IMGBB_API_KEY=<your key>` (get a free key at ' +
@@ -121,30 +121,33 @@ async function uploadToImgbb({ outFile, opts }) {
 		);
 	}
 
-	const params = new URLSearchParams({ key: apiKey });
-	if (expiry > 0) {
-		params.set('expiration', String(expiry));
+	const params = new URLSearchParams( { key: apiKey } );
+	if ( expiry > 0 ) {
+		params.set( 'expiration', String( expiry ) );
 	}
 
 	const form = new FormData();
-	form.append('image', buffer.toString('base64'));
+	form.append( 'image', buffer.toString( 'base64' ) );
 
-	const response = await fetch(`https://api.imgbb.com/1/upload?${params}`, {
-		method: 'POST',
-		body: form,
-	});
+	const response = await fetch(
+		`https://api.imgbb.com/1/upload?${ params }`,
+		{
+			method: 'POST',
+			body: form,
+		}
+	);
 
 	const text = await response.text();
 	let data;
 	try {
-		data = JSON.parse(text);
+		data = JSON.parse( text );
 	} catch {
 		data = null;
 	}
 
-	if (!response.ok || !data?.data?.url) {
+	if ( ! response.ok || ! data?.data?.url ) {
 		throw new Error(
-			`imgbb upload failed (HTTP ${response.status}).\n${text}`
+			`imgbb upload failed (HTTP ${ response.status }).\n${ text }`
 		);
 	}
 
@@ -163,28 +166,28 @@ async function uploadToImgbb({ outFile, opts }) {
  * @param {Function} deps.findPr Returns the open PR number for a branch, or null.
  * @returns {{kind: 'pr', pr: string} | {kind: 'issue', issue: string, branch: string}}
  */
-export function resolveGithubTarget(opts, { currentBranch, findPr }) {
-	if (opts.pr) {
-		return { kind: 'pr', pr: String(opts.pr) };
+export function resolveGithubTarget( opts, { currentBranch, findPr } ) {
+	if ( opts.pr ) {
+		return { kind: 'pr', pr: String( opts.pr ) };
 	}
 
 	const branch = opts.branch || currentBranch;
-	if (!branch || branch === 'HEAD' || branch === 'main') {
+	if ( ! branch || branch === 'HEAD' || branch === 'main' ) {
 		throw new Error(
 			'--upload github needs an implementation branch: check one out, or pass --branch <name> or --pr <number>.'
 		);
 	}
 
-	const pr = findPr(branch);
-	if (pr) {
-		return { kind: 'pr', pr: String(pr) };
+	const pr = findPr( branch );
+	if ( pr ) {
+		return { kind: 'pr', pr: String( pr ) };
 	}
-	if (!opts.issue) {
+	if ( ! opts.issue ) {
 		throw new Error(
-			`Branch ${branch} has no open PR yet; pass --issue <number> to attach the screenshot to the ticket.`
+			`Branch ${ branch } has no open PR yet; pass --issue <number> to attach the screenshot to the ticket.`
 		);
 	}
-	return { kind: 'issue', issue: String(opts.issue), branch };
+	return { kind: 'issue', issue: String( opts.issue ), branch };
 }
 
 /**
@@ -198,40 +201,40 @@ export function resolveGithubTarget(opts, { currentBranch, findPr }) {
  * @param {object} options.opts Parsed CLI options.
  * @returns {Promise<string>} The `github.com/user-attachments` link.
  */
-async function uploadToGithub({ outFile, opts }) {
+async function uploadToGithub( { outFile, opts } ) {
 	const repo = resolveRepo();
 	const currentBranch = execFileSync(
 		'git',
-		['rev-parse', '--abbrev-ref', 'HEAD'],
+		[ 'rev-parse', '--abbrev-ref', 'HEAD' ],
 		{ encoding: 'utf8' }
 	).trim();
-	const target = resolveGithubTarget(opts, {
+	const target = resolveGithubTarget( opts, {
 		currentBranch,
-		findPr: (branch) => findPullRequestForBranch({ repo, branch }),
-	});
+		findPr: ( branch ) => findPullRequestForBranch( { repo, branch } ),
+	} );
 
-	if (target.kind === 'pr') {
-		const attached = await attachPrScreenshots({
+	if ( target.kind === 'pr' ) {
+		const attached = await attachPrScreenshots( {
 			repo,
 			pr: target.pr,
-			files: [outFile],
-			log: (message) => console.error(message),
-		});
-		console.log(`Attached to PR #${target.pr}.`);
-		return attached[path.basename(outFile)];
+			files: [ outFile ],
+			log: ( message ) => console.error( message ),
+		} );
+		console.log( `Attached to PR #${ target.pr }.` );
+		return attached[ path.basename( outFile ) ];
 	}
 
-	const result = await uploadIssueScreenshot({
+	const result = await uploadIssueScreenshot( {
 		repo,
 		issue: target.issue,
 		branch: target.branch,
 		file: outFile,
-	});
+	} );
 	console.log(
-		`Attached to ${result.commentUrl} for branch ${target.branch}` +
-			(result.superseded
-				? ` (superseded ${result.superseded} earlier upload).`
-				: '.')
+		`Attached to ${ result.commentUrl } for branch ${ target.branch }` +
+			( result.superseded
+				? ` (superseded ${ result.superseded } earlier upload).`
+				: '.' )
 	);
 	return result.url;
 }
@@ -255,14 +258,14 @@ const UPLOADERS = {
  * happens, so a typo or a missing `--issue` fails fast instead of after a
  * full screenshot. Returns an error message, or `null` when valid.
  */
-export function validateUploadOptions(opts) {
-	if (opts.upload && !UPLOADERS[opts.upload]) {
+export function validateUploadOptions( opts ) {
+	if ( opts.upload && ! UPLOADERS[ opts.upload ] ) {
 		return `unknown --upload target "${
 			opts.upload
-		}". Supported: ${Object.keys(UPLOADERS).join(', ')}`;
+		}". Supported: ${ Object.keys( UPLOADERS ).join( ', ' ) }`;
 	}
 
-	if (opts.upload === 'github' && !opts.issue && !opts.pr) {
+	if ( opts.upload === 'github' && ! opts.issue && ! opts.pr ) {
 		return '--upload github requires --issue <number> (before the PR exists) or --pr <number>.';
 	}
 
@@ -275,34 +278,34 @@ export function validateUploadOptions(opts) {
  * or upload failure — the caller turns that into a non-zero exit, but the
  * local PNG is already on disk by then.
  */
-async function uploadScreenshot(target, outFile, opts) {
-	const uploader = UPLOADERS[target];
-	if (!uploader) {
+async function uploadScreenshot( target, outFile, opts ) {
+	const uploader = UPLOADERS[ target ];
+	if ( ! uploader ) {
 		throw new Error(
-			`unknown --upload target "${target}". Supported: ${Object.keys(
+			`unknown --upload target "${ target }". Supported: ${ Object.keys(
 				UPLOADERS
-			).join(', ')}`
+			).join( ', ' ) }`
 		);
 	}
 
-	if (uploader.public) {
+	if ( uploader.public ) {
 		console.error(
-			`\n⚠️  Uploading to ${uploader.label}, a PUBLIC host: anyone with the ` +
+			`\n⚠️  Uploading to ${ uploader.label }, a PUBLIC host: anyone with the ` +
 				'link can view it and GitHub caches it. Upload synthetic/demo data ' +
 				'only — admin captures can leak participant names, emails, or finance ' +
 				'figures.\n'
 		);
 	}
 
-	const link = await uploader.upload({ outFile, opts });
+	const link = await uploader.upload( { outFile, opts } );
 	// The filename is the alt text, which is how PR tooling finds each image.
-	const alt = path.basename(outFile);
+	const alt = path.basename( outFile );
 
-	console.log(`Uploaded: ${link}`);
-	console.log(`Markdown:  ![${alt}](${link})`);
+	console.log( `Uploaded: ${ link }` );
+	console.log( `Markdown:  ![${ alt }](${ link })` );
 }
 
-export function parseArgs(argv) {
+export function parseArgs( argv ) {
 	const positional = [];
 	const opts = {
 		fullPage: true,
@@ -316,9 +319,9 @@ export function parseArgs(argv) {
 		branch: null,
 	};
 
-	for (let i = 0; i < argv.length; i++) {
-		const arg = argv[i];
-		switch (arg) {
+	for ( let i = 0; i < argv.length; i++ ) {
+		const arg = argv[ i ];
+		switch ( arg ) {
 			case '--viewport':
 				opts.fullPage = false;
 				break;
@@ -326,28 +329,28 @@ export function parseArgs(argv) {
 				opts.login = false;
 				break;
 			case '--wait':
-				opts.wait = Number(argv[++i]);
+				opts.wait = Number( argv[ ++i ] );
 				break;
 			case '--wait-for':
-				opts.waitFor = argv[++i];
+				opts.waitFor = argv[ ++i ];
 				break;
 			case '--upload':
-				opts.upload = argv[++i];
+				opts.upload = argv[ ++i ];
 				break;
 			case '--expiry':
-				opts.expiry = Number(argv[++i]);
+				opts.expiry = Number( argv[ ++i ] );
 				break;
 			case '--issue':
-				opts.issue = argv[++i];
+				opts.issue = argv[ ++i ];
 				break;
 			case '--pr':
-				opts.pr = argv[++i];
+				opts.pr = argv[ ++i ];
 				break;
 			case '--branch':
-				opts.branch = argv[++i];
+				opts.branch = argv[ ++i ];
 				break;
 			default:
-				positional.push(arg);
+				positional.push( arg );
 		}
 	}
 
@@ -355,17 +358,17 @@ export function parseArgs(argv) {
 }
 
 /** Resolve a dimensions argument to a viewport descriptor. */
-function resolveViewport(dimensions) {
-	const preset = PRESETS[dimensions];
-	if (preset) {
+function resolveViewport( dimensions ) {
+	const preset = PRESETS[ dimensions ];
+	if ( preset ) {
 		return preset;
 	}
 
-	const match = /^(\d+)x(\d+)$/.exec(dimensions);
-	if (match) {
+	const match = /^(\d+)x(\d+)$/.exec( dimensions );
+	if ( match ) {
 		return {
-			width: Number(match[1]),
-			height: Number(match[2]),
+			width: Number( match[ 1 ] ),
+			height: Number( match[ 2 ] ),
 			deviceScaleFactor: 2,
 		};
 	}
@@ -373,95 +376,102 @@ function resolveViewport(dimensions) {
 	return null;
 }
 
-function usage(message) {
-	if (message) {
-		console.error(`Error: ${message}\n`);
+function usage( message ) {
+	if ( message ) {
+		console.error( `Error: ${ message }\n` );
 	}
 	console.error(
 		'Usage: node scripts/screenshot.js <path> <dimensions> <filename> [options]\n' +
-			`  <dimensions>: ${Object.keys(PRESETS).join(
+			`  <dimensions>: ${ Object.keys( PRESETS ).join(
 				' | '
-			)} | WIDTHxHEIGHT\n` +
+			) } | WIDTHxHEIGHT\n` +
 			'  options: --viewport, --wait <ms>, --wait-for <selector>, --no-login,\n' +
-			`           --upload <${Object.keys(UPLOADERS).join(
+			`           --upload <${ Object.keys( UPLOADERS ).join(
 				' | '
-			)}>, --issue <number>, --pr <number>,\n` +
+			) }>, --issue <number>, --pr <number>,\n` +
 			'           --branch <name>, --expiry <seconds>'
 	);
-	process.exit(1);
+	process.exit( 1 );
 }
 
-async function login(page, config) {
-	await page.goto(`${config.baseUrl}/wp-login.php`, { waitUntil: 'load' });
+async function login( page, config ) {
+	await page.goto( `${ config.baseUrl }/wp-login.php`, {
+		waitUntil: 'load',
+	} );
 
 	// Already authenticated — wp-login redirects straight to the dashboard.
-	if (!(await page.locator('#user_login').count())) {
+	if ( ! ( await page.locator( '#user_login' ).count() ) ) {
 		return;
 	}
 
-	await page.fill('#user_login', config.adminUser);
-	await page.fill('#user_pass', config.adminPassword);
-	await page.click('#wp-submit');
-	await page.waitForURL(/\/wp-admin\/?/, { timeout: 30000 });
+	await page.fill( '#user_login', config.adminUser );
+	await page.fill( '#user_pass', config.adminPassword );
+	await page.click( '#wp-submit' );
+	await page.waitForURL( /\/wp-admin\/?/, { timeout: 30000 } );
 }
 
 async function main() {
 	// Load screenshot-only configuration from the repository .env regardless
 	// of the caller's working directory. Imports used by unit tests stay pure.
-	dotenv.config({ path: path.resolve(__dirname, '..', '.env'), quiet: true });
-	const config = resolveScreenshotConfig(process.env);
-	const { positional, opts } = parseArgs(process.argv.slice(2));
-	const [pagePath, dimensions, filename] = positional;
+	dotenv.config( {
+		path: path.resolve( __dirname, '..', '.env' ),
+		quiet: true,
+	} );
+	const config = resolveScreenshotConfig( process.env );
+	const { positional, opts } = parseArgs( process.argv.slice( 2 ) );
+	const [ pagePath, dimensions, filename ] = positional;
 
-	if (!pagePath || !dimensions || !filename) {
-		usage('expected <path> <dimensions> <filename>');
+	if ( ! pagePath || ! dimensions || ! filename ) {
+		usage( 'expected <path> <dimensions> <filename>' );
 	}
 
-	const viewport = resolveViewport(dimensions);
-	if (!viewport) {
-		usage(`unknown dimensions "${dimensions}"`);
+	const viewport = resolveViewport( dimensions );
+	if ( ! viewport ) {
+		usage( `unknown dimensions "${ dimensions }"` );
 	}
 
 	// Validate the upload target (and, for github, --issue) before launching
 	// the browser so a typo or missing flag fails fast instead of after a
 	// full capture.
-	const uploadError = validateUploadOptions(opts);
-	if (uploadError) {
-		usage(uploadError);
+	const uploadError = validateUploadOptions( opts );
+	if ( uploadError ) {
+		usage( uploadError );
 	}
 
-	const outFile = path.resolve(process.cwd(), filename);
-	const url = pagePath.startsWith('http')
+	const outFile = path.resolve( process.cwd(), filename );
+	const url = pagePath.startsWith( 'http' )
 		? pagePath
-		: `${config.baseUrl}${pagePath.startsWith('/') ? '' : '/'}${pagePath}`;
+		: `${ config.baseUrl }${ pagePath.startsWith( '/' ) ? '' : '/' }${ pagePath }`;
 
-	const browser = await chromium.launch({ headless: true });
+	const browser = await chromium.launch( { headless: true } );
 	try {
-		const context = await browser.newContext({
+		const context = await browser.newContext( {
 			viewport: { width: viewport.width, height: viewport.height },
 			deviceScaleFactor: viewport.deviceScaleFactor,
-		});
+		} );
 		const page = await context.newPage();
 
-		if (opts.login) {
-			await login(page, config);
+		if ( opts.login ) {
+			await login( page, config );
 		}
 
-		await page.goto(url, { waitUntil: 'networkidle' }).catch(async () => {
-			// networkidle can stall on long-polling admin pages; fall back.
-			await page.goto(url, { waitUntil: 'load' });
-		});
+		await page
+			.goto( url, { waitUntil: 'networkidle' } )
+			.catch( async () => {
+				// networkidle can stall on long-polling admin pages; fall back.
+				await page.goto( url, { waitUntil: 'load' } );
+			} );
 
-		if (opts.waitFor) {
-			await page.waitForSelector(opts.waitFor, { timeout: 30000 });
+		if ( opts.waitFor ) {
+			await page.waitForSelector( opts.waitFor, { timeout: 30000 } );
 		}
-		if (opts.wait) {
-			await page.waitForTimeout(opts.wait);
+		if ( opts.wait ) {
+			await page.waitForTimeout( opts.wait );
 		}
 
-		await page.screenshot({ path: outFile, fullPage: opts.fullPage });
+		await page.screenshot( { path: outFile, fullPage: opts.fullPage } );
 		console.log(
-			`Saved ${dimensions} (${viewport.width}x${viewport.height}) screenshot of ${url}\n  → ${outFile}`
+			`Saved ${ dimensions } (${ viewport.width }x${ viewport.height }) screenshot of ${ url }\n  → ${ outFile }`
 		);
 	} finally {
 		await browser.close();
@@ -469,14 +479,14 @@ async function main() {
 
 	// Upload last, with the browser already closed and the PNG on disk: an
 	// upload failure exits non-zero but never costs the local file.
-	if (opts.upload) {
-		await uploadScreenshot(opts.upload, outFile, opts);
+	if ( opts.upload ) {
+		await uploadScreenshot( opts.upload, outFile, opts );
 	}
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	main().catch((err) => {
-		console.error(err);
-		process.exit(1);
-	});
+if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
+	main().catch( ( err ) => {
+		console.error( err );
+		process.exit( 1 );
+	} );
 }

@@ -13,184 +13,192 @@
 import { test, expect } from '../support/fixtures.js';
 import { wpCli, runScript } from '../support/wp-cli.js';
 
-test.describe('Occurrence dropdown for single-occurrence tickets (fair-events alone)', () => {
-	test.beforeAll(() => {
+test.describe( 'Occurrence dropdown for single-occurrence tickets (fair-events alone)', () => {
+	test.beforeAll( () => {
 		wpCli(
 			'plugin deactivate fair-audience fair-audience-experimental fair-events-experimental'
 		);
-	});
+	} );
 
-	test.afterAll(() => {
+	test.afterAll( () => {
 		wpCli(
 			'plugin activate fair-audience fair-audience-experimental fair-events-experimental'
 		);
-	});
+	} );
 
-	test('single-session ticket: picking a non-default date registers the attendee against it', async ({
+	test( 'single-session ticket: picking a non-default date registers the attendee against it', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('three-ticket-scopes', { price: 0 });
-		const [firstOccurrenceId, , thirdOccurrenceId] = event.occurrenceIds;
+	} ) => {
+		const event = seedEvent( 'three-ticket-scopes', { price: 0 } );
+		const [ firstOccurrenceId, , thirdOccurrenceId ] = event.occurrenceIds;
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 
 		// Single-session ticket is the first enabled type, preselected by default.
 		const ticketRadio = form.locator(
-			`input[name="ticket_type_id"][value="${event.ticketTypeId}"]`
+			`input[name="ticket_type_id"][value="${ event.ticketTypeId }"]`
 		);
-		await expect(ticketRadio).toBeChecked();
+		await expect( ticketRadio ).toBeChecked();
 
-		const dropdown = form.locator('.fair-events-occurrence-picker');
-		await expect(dropdown).toBeVisible();
+		const dropdown = form.locator( '.fair-events-occurrence-picker' );
+		await expect( dropdown ).toBeVisible();
 
-		const select = dropdown.locator('select[name="event_date_id_single"]');
-		await expect(select.locator('option')).toHaveCount(3);
+		const select = dropdown.locator(
+			'select[name="event_date_id_single"]'
+		);
+		await expect( select.locator( 'option' ) ).toHaveCount( 3 );
 		// Defaults to the page's resolved occurrence (the series master, the
 		// first upcoming one here).
-		await expect(select).toHaveValue(String(firstOccurrenceId));
+		await expect( select ).toHaveValue( String( firstOccurrenceId ) );
 
-		await select.selectOption(String(thirdOccurrenceId));
+		await select.selectOption( String( thirdOccurrenceId ) );
 
 		const stamp = Date.now();
-		const email = `occurrence-dropdown.${stamp}@example.test`;
+		const email = `occurrence-dropdown.${ stamp }@example.test`;
 		await form
-			.locator('input[name="name"]')
-			.fill(`E2E Occurrence Dropdown ${stamp}`);
-		await form.locator('input[name="email"]').fill(email);
+			.locator( 'input[name="name"]' )
+			.fill( `E2E Occurrence Dropdown ${ stamp }` );
+		await form.locator( 'input[name="email"]' ).fill( email );
 
-		await form.locator('button[type="submit"]').click();
+		await form.locator( 'button[type="submit"]' ).click();
 		await expect(
-			page.getByText('You have successfully registered', { exact: false })
-		).toBeVisible({ timeout: 15000 });
+			page.getByText( 'You have successfully registered', {
+				exact: false,
+			} )
+		).toBeVisible( { timeout: 15000 } );
 
 		const chosenState = runScript(
 			'get-tickets-state.php',
 			'E2E_GT_STATE',
-			String(thirdOccurrenceId)
+			String( thirdOccurrenceId )
 		);
-		expect(chosenState.signups).toHaveLength(1);
-		expect(chosenState.signups[0].email).toBe(email);
+		expect( chosenState.signups ).toHaveLength( 1 );
+		expect( chosenState.signups[ 0 ].email ).toBe( email );
 
 		const defaultState = runScript(
 			'get-tickets-state.php',
 			'E2E_GT_STATE',
-			String(firstOccurrenceId)
+			String( firstOccurrenceId )
 		);
-		expect(defaultState.signups).toHaveLength(0);
-	});
+		expect( defaultState.signups ).toHaveLength( 0 );
+	} );
 
-	test('whole-series and multi-occurrence tickets hide the dropdown; single-session brings it back', async ({
+	test( 'whole-series and multi-occurrence tickets hide the dropdown; single-session brings it back', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('three-ticket-scopes');
-		const [wholeSeriesTypeId, multiInstanceTypeId] = event.extraTypeIds;
+	} ) => {
+		const event = seedEvent( 'three-ticket-scopes' );
+		const [ wholeSeriesTypeId, multiInstanceTypeId ] = event.extraTypeIds;
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 
-		const dropdown = form.locator('.fair-events-occurrence-picker');
-		const instancePicker = form.locator('.fair-events-instance-picker');
+		const dropdown = form.locator( '.fair-events-occurrence-picker' );
+		const instancePicker = form.locator( '.fair-events-instance-picker' );
 
 		// Single-session (default) — dropdown visible, checkbox picker hidden.
-		await expect(dropdown).toBeVisible();
-		await expect(instancePicker).toBeHidden();
+		await expect( dropdown ).toBeVisible();
+		await expect( instancePicker ).toBeHidden();
 
 		// Whole-series pass — dropdown hidden.
 		await form
 			.locator(
-				`input[name="ticket_type_id"][value="${wholeSeriesTypeId}"]`
+				`input[name="ticket_type_id"][value="${ wholeSeriesTypeId }"]`
 			)
 			.check();
-		await expect(dropdown).toBeHidden();
-		await expect(instancePicker).toBeHidden();
+		await expect( dropdown ).toBeHidden();
+		await expect( instancePicker ).toBeHidden();
 
 		// Multiple-instances pass — dropdown stays hidden, checkbox picker shows.
 		await form
 			.locator(
-				`input[name="ticket_type_id"][value="${multiInstanceTypeId}"]`
+				`input[name="ticket_type_id"][value="${ multiInstanceTypeId }"]`
 			)
 			.check();
-		await expect(dropdown).toBeHidden();
-		await expect(instancePicker).toBeVisible();
+		await expect( dropdown ).toBeHidden();
+		await expect( instancePicker ).toBeVisible();
 
 		// Back to single-session — dropdown reappears, checkbox picker hides.
 		await form
 			.locator(
-				`input[name="ticket_type_id"][value="${event.ticketTypeId}"]`
+				`input[name="ticket_type_id"][value="${ event.ticketTypeId }"]`
 			)
 			.check();
-		await expect(dropdown).toBeVisible();
-		await expect(instancePicker).toBeHidden();
-	});
+		await expect( dropdown ).toBeVisible();
+		await expect( instancePicker ).toBeHidden();
+	} );
 
-	test('single remaining occurrence: dropdown still shows with one pre-selected option', async ({
+	test( 'single remaining occurrence: dropdown still shows with one pre-selected option', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('three-ticket-scopes', {
+	} ) => {
+		const event = seedEvent( 'three-ticket-scopes', {
 			price: 0,
 			seriesCount: 1,
-		});
-		const [onlyOccurrenceId] = event.occurrenceIds;
+		} );
+		const [ onlyOccurrenceId ] = event.occurrenceIds;
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 
 		// Single-session ticket is the first enabled type, preselected by default.
 		const ticketRadio = form.locator(
-			`input[name="ticket_type_id"][value="${event.ticketTypeId}"]`
+			`input[name="ticket_type_id"][value="${ event.ticketTypeId }"]`
 		);
-		await expect(ticketRadio).toBeChecked();
+		await expect( ticketRadio ).toBeChecked();
 
-		const dropdown = form.locator('.fair-events-occurrence-picker');
-		await expect(dropdown).toBeVisible();
+		const dropdown = form.locator( '.fair-events-occurrence-picker' );
+		await expect( dropdown ).toBeVisible();
 
-		const select = dropdown.locator('select[name="event_date_id_single"]');
-		await expect(select.locator('option')).toHaveCount(1);
-		await expect(select).toHaveValue(String(onlyOccurrenceId));
+		const select = dropdown.locator(
+			'select[name="event_date_id_single"]'
+		);
+		await expect( select.locator( 'option' ) ).toHaveCount( 1 );
+		await expect( select ).toHaveValue( String( onlyOccurrenceId ) );
 
 		const stamp = Date.now();
-		const email = `occurrence-dropdown-single.${stamp}@example.test`;
+		const email = `occurrence-dropdown-single.${ stamp }@example.test`;
 		await form
-			.locator('input[name="name"]')
-			.fill(`E2E Occurrence Dropdown Single ${stamp}`);
-		await form.locator('input[name="email"]').fill(email);
+			.locator( 'input[name="name"]' )
+			.fill( `E2E Occurrence Dropdown Single ${ stamp }` );
+		await form.locator( 'input[name="email"]' ).fill( email );
 
-		await form.locator('button[type="submit"]').click();
+		await form.locator( 'button[type="submit"]' ).click();
 		await expect(
-			page.getByText('You have successfully registered', { exact: false })
-		).toBeVisible({ timeout: 15000 });
+			page.getByText( 'You have successfully registered', {
+				exact: false,
+			} )
+		).toBeVisible( { timeout: 15000 } );
 
 		const chosenState = runScript(
 			'get-tickets-state.php',
 			'E2E_GT_STATE',
-			String(onlyOccurrenceId)
+			String( onlyOccurrenceId )
 		);
-		expect(chosenState.signups).toHaveLength(1);
-		expect(chosenState.signups[0].email).toBe(email);
-	});
+		expect( chosenState.signups ).toHaveLength( 1 );
+		expect( chosenState.signups[ 0 ].email ).toBe( email );
+	} );
 
-	test('non-recurring event renders no occurrence dropdown', async ({
+	test( 'non-recurring event renders no occurrence dropdown', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('paid', { block: 'get-tickets' });
+	} ) => {
+		const event = seedEvent( 'paid', { block: 'get-tickets' } );
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 		await expect(
-			form.locator('.fair-events-occurrence-picker')
-		).toHaveCount(0);
-	});
-});
+			form.locator( '.fair-events-occurrence-picker' )
+		).toHaveCount( 0 );
+	} );
+} );

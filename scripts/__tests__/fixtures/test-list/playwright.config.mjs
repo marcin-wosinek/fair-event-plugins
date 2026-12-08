@@ -2,7 +2,7 @@
 // files by exact path. Never run against WordPress.
 import { defineConfig } from '@playwright/test';
 
-export default defineConfig({
+export default defineConfig( {
 	testDir: './',
-	testMatch: ['**/*.spec.mjs'],
-});
+	testMatch: [ '**/*.spec.mjs' ],
+} );

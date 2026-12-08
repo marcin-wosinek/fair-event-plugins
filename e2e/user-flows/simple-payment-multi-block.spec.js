@@ -13,59 +13,61 @@ import { runScript } from '../support/wp-cli.js';
 
 let seed;
 
-test.beforeAll(() => {
+test.beforeAll( () => {
 	seed = runScript(
 		'seed-payment-page-multi.php',
 		'E2E_PAYMENT_PAGE_MULTI',
 		'12.50 45.00'
 	);
-});
+} );
 
-test.afterAll(() => {
-	if (seed) {
+test.afterAll( () => {
+	if ( seed ) {
 		runScript(
 			'cleanup-payment-page.php',
 			'E2E_PAYMENT_CLEANUP',
-			String(seed.pageId)
+			String( seed.pageId )
 		);
 	}
-});
+} );
 
-test.describe('two simple-payment blocks on one page', () => {
-	test('each button renders its own blockId and amount', async ({ page }) => {
-		await page.goto(seed.pageUrl);
+test.describe( 'two simple-payment blocks on one page', () => {
+	test( 'each button renders its own blockId and amount', async ( {
+		page,
+	} ) => {
+		await page.goto( seed.pageUrl );
 
-		const buttons = page.locator('.fair-payments-connector-button');
-		await expect(buttons).toHaveCount(2);
+		const buttons = page.locator( '.fair-payments-connector-button' );
+		await expect( buttons ).toHaveCount( 2 );
 
-		for (let i = 0; i < seed.blocks.length; i++) {
-			await expect(buttons.nth(i)).toHaveAttribute(
+		for ( let i = 0; i < seed.blocks.length; i++ ) {
+			await expect( buttons.nth( i ) ).toHaveAttribute(
 				'data-block-id',
-				seed.blocks[i].blockId
+				seed.blocks[ i ].blockId
 			);
-			await expect(buttons.nth(i)).toHaveAttribute(
+			await expect( buttons.nth( i ) ).toHaveAttribute(
 				'data-amount',
-				String(seed.blocks[i].amount)
+				String( seed.blocks[ i ].amount )
 			);
 		}
-	});
+	} );
 
-	test("the endpoint charges each block its own price, not the other block's", async ({
+	test( "the endpoint charges each block its own price, not the other block's", async ( {
 		page,
-	}) => {
+	} ) => {
 		const nonceRes = await page.request.get(
 			'/wp-json/fair-payments-connector/v1/nonce'
 		);
 		const { nonce } = await nonceRes.json();
 
-		const [block1, block2] = seed.blocks;
+		const [ block1, block2 ] = seed.blocks;
 
 		// Submitting block 1's own amount against block 1's id succeeds.
 		const okRes = await page.request.post(
 			'/wp-json/fair-payments-connector/v1/payments',
 			{
 				data: {
-					amount: String(block1.amount),
+					amount: String( block1.amount ),
 					currency: 'EUR',
 					post_id: seed.pageId,
 					block_id: block1.blockId,
@@ -73,7 +75,7 @@ test.describe('two simple-payment blocks on one page', () => {
 				},
 			}
 		);
-		expect(okRes.status()).toBe(201);
+		expect( okRes.status() ).toBe( 201 );
 
 		// Submitting block 1's (lower) amount against block 2's id is rejected —
 		// proving the endpoint resolved block 2's own, higher price rather than
@@ -82,7 +84,7 @@ test.describe('two simple-payment blocks on one page', () => {
 			'/wp-json/fair-payments-connector/v1/payments',
 			{
 				data: {
-					amount: String(block1.amount),
+					amount: String( block1.amount ),
 					currency: 'EUR',
 					post_id: seed.pageId,
 					block_id: block2.blockId,
@@ -90,8 +92,8 @@ test.describe('two simple-payment blocks on one page', () => {
 				},
 			}
 		);
-		expect(rejectedRes.status()).toBe(422);
+		expect( rejectedRes.status() ).toBe( 422 );
 		const body = await rejectedRes.json();
-		expect(body.code).toBe('amount_too_low');
-	});
-});
+		expect( body.code ).toBe( 'amount_too_low' );
+	} );
+} );

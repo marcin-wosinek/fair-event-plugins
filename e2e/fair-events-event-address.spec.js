@@ -17,110 +17,110 @@
 import { test, expect } from './support/fixtures.js';
 import { runScript } from './support/wp-cli.js';
 
-test('single event: address renders with no venue set', async ({
+test( 'single event: address renders with no venue set', async ( {
 	page,
 	seedEvent,
-}) => {
+} ) => {
 	const address = 'Calle Mayor 1, Madrid';
 	// seedEvent creates the post first (triggering its undated placeholder),
 	// then adds the configured future occurrence carrying this address. The
 	// public render must resolve the configured occurrence, not the placeholder.
-	const event = seedEvent('address', { address });
+	const event = seedEvent( 'address', { address } );
 
-	await page.goto(event.pageUrl);
+	await page.goto( event.pageUrl );
 
 	await expect(
-		page.locator('.wp-block-fair-events-event-info__venue-address')
-	).toContainText(address);
-	await expect(page.locator('[data-calendar-button="true"]')).toHaveAttribute(
-		'data-location',
-		address
-	);
-});
+		page.locator( '.wp-block-fair-events-event-info__venue-address' )
+	).toContainText( address );
+	await expect(
+		page.locator( '[data-calendar-button="true"]' )
+	).toHaveAttribute( 'data-location', address );
+} );
 
-test('recurring master: generated children inherit and render the address', async ({
+test( 'recurring master: generated children inherit and render the address', async ( {
 	page,
 	seedEvent,
-}) => {
+} ) => {
 	const address = 'Calle Mayor 1, Madrid';
-	const event = seedEvent('address', { address, recurring: true });
+	const event = seedEvent( 'address', { address, recurring: true } );
 
 	// No ?event_date= param — relies on SelectedOccurrence pivoting to the
 	// upcoming generated child (the master itself is dated -10 days).
-	await page.goto(event.pageUrl);
+	await page.goto( event.pageUrl );
 
 	await expect(
-		page.locator('.wp-block-fair-events-event-info__venue-address')
-	).toContainText(address);
-	await expect(page.locator('[data-calendar-button="true"]')).toHaveAttribute(
-		'data-location',
-		address
-	);
+		page.locator( '.wp-block-fair-events-event-info__venue-address' )
+	).toContainText( address );
+	await expect(
+		page.locator( '[data-calendar-button="true"]' )
+	).toHaveAttribute( 'data-location', address );
 
 	const state = runScript(
 		'event-date-address-state.php',
 		'E2E_STATE',
-		`${event.eventDateId}`
+		`${ event.eventDateId }`
 	);
-	expect(state.masterAddress).toBe(address);
-	expect(state.children.length).toBeGreaterThan(0);
-	for (const child of state.children) {
-		expect(child.address).toBe(address);
+	expect( state.masterAddress ).toBe( address );
+	expect( state.children.length ).toBeGreaterThan( 0 );
+	for ( const child of state.children ) {
+		expect( child.address ).toBe( address );
 	}
-});
+} );
 
-test('editing the master address cascades to every generated child', async ({
+test( 'editing the master address cascades to every generated child', async ( {
 	page,
 	seedEvent,
-}) => {
+} ) => {
 	const originalAddress = 'Calle Mayor 1, Madrid';
 	const newAddress = 'Calle Nueva 42, Madrid';
-	const event = seedEvent('address', {
+	const event = seedEvent( 'address', {
 		address: originalAddress,
 		recurring: true,
-	});
+	} );
 
 	const state = runScript(
 		'event-date-address-state.php',
 		'E2E_STATE',
-		`${event.eventDateId} "${newAddress}"`
+		`${ event.eventDateId } "${ newAddress }"`
 	);
-	expect(state.masterAddress).toBe(newAddress);
-	expect(state.children.length).toBeGreaterThan(0);
-	for (const child of state.children) {
-		expect(child.address).toBe(newAddress);
+	expect( state.masterAddress ).toBe( newAddress );
+	expect( state.children.length ).toBeGreaterThan( 0 );
+	for ( const child of state.children ) {
+		expect( child.address ).toBe( newAddress );
 	}
 
-	await page.goto(event.pageUrl);
+	await page.goto( event.pageUrl );
 	await expect(
-		page.locator('.wp-block-fair-events-event-info__venue-address')
-	).toContainText(newAddress);
-});
+		page.locator( '.wp-block-fair-events-event-info__venue-address' )
+	).toContainText( newAddress );
+} );
 
-test('venue wins over a stale address column', async ({ page, seedEvent }) => {
+test( 'venue wins over a stale address column', async ( {
+	page,
+	seedEvent,
+} ) => {
 	const venueName = 'Test Hall';
 	const venueAddress = 'Calle Venue 1';
-	const event = seedEvent('address', {
+	const event = seedEvent( 'address', {
 		createVenue: true,
 		venueName,
 		venueAddress,
 		address: 'stale address that must not render',
-	});
+	} );
 
-	await page.goto(event.pageUrl);
+	await page.goto( event.pageUrl );
 
 	await expect(
-		page.locator('.wp-block-fair-events-event-info__venue-name')
-	).toContainText(venueName);
+		page.locator( '.wp-block-fair-events-event-info__venue-name' )
+	).toContainText( venueName );
 	await expect(
-		page.locator('.wp-block-fair-events-event-info__venue-address')
-	).toContainText(venueAddress);
+		page.locator( '.wp-block-fair-events-event-info__venue-address' )
+	).toContainText( venueAddress );
 	await expect(
-		page.locator('.wp-block-fair-events-event-info__venue-address')
-	).not.toContainText('stale address');
+		page.locator( '.wp-block-fair-events-event-info__venue-address' )
+	).not.toContainText( 'stale address' );
 
-	await expect(page.locator('[data-calendar-button="true"]')).toHaveAttribute(
-		'data-location',
-		`${venueName}, ${venueAddress}`
-	);
-});
+	await expect(
+		page.locator( '[data-calendar-button="true"]' )
+	).toHaveAttribute( 'data-location', `${ venueName }, ${ venueAddress }` );
+} );

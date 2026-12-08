@@ -96,32 +96,33 @@ test.describe( 'Event Signup — A la carta ticket', () => {
 
 	// Read the body as the response arrives: a paid purchase navigates to
 	// checkout, after which Playwright can no longer return it.
-	const submitPurchase = async (page, form) => {
-		await form.locator('input[name="name"]').fill('Carta Buyer');
+	const submitPurchase = async ( page, form ) => {
+		await form.locator( 'input[name="name"]' ).fill( 'Carta Buyer' );
 		await form
-			.locator('input[name="email"]')
-			.fill(`a-la-carta-e2e-${stamp}-${Date.now()}@example.test`);
-		const settled = new Promise((resolve) => {
+			.locator( 'input[name="email"]' )
+			.fill( `a-la-carta-e2e-${ stamp }-${ Date.now() }@example.test` );
+		const settled = new Promise( ( resolve ) => {
 			page.route(
-				(url) => url.pathname.endsWith('/fair-events/v1/get-tickets'),
-				async (route) => {
-					if (route.request().method() !== 'POST') {
+				( url ) =>
+					url.pathname.endsWith( '/fair-events/v1/get-tickets' ),
+				async ( route ) => {
+					if ( route.request().method() !== 'POST' ) {
 						return route.fallback();
 					}
 					const res = await route.fetch();
 					const text = await res.text();
 					let body = null;
 					try {
-						body = JSON.parse(text);
+						body = JSON.parse( text );
 					} catch {
 						// Left null; the status still tells what happened.
 					}
-					resolve({ status: res.status(), body });
-					return route.fulfill({ response: res, body: text });
+					resolve( { status: res.status(), body } );
+					return route.fulfill( { response: res, body: text } );
 				}
 			);
-		});
-		await form.locator('button[type="submit"]').click();
+		} );
+		await form.locator( 'button[type="submit"]' ).click();
 		return settled;
 	};
 

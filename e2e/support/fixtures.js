@@ -18,14 +18,14 @@
 import { test as base, expect } from '@playwright/test';
 import { runScript, resetCapturedMail } from './wp-cli.js';
 
-export const test = base.extend({
+export const test = base.extend( {
 	/**
 	 * Test-scoped event seeder with automatic cleanup.
 	 *
 	 * @param {object}   _        Unused fixtures bag.
 	 * @param {Function} use      Playwright fixture callback.
 	 */
-	seedEvent: async ({}, use) => {
+	seedEvent: async ( {}, use ) => {
 		const seeded = [];
 
 		/**
@@ -37,28 +37,29 @@ export const test = base.extend({
 		 * @param {object} overrides Optional JSON overrides (e.g. { price, options }).
 		 * @return {object} Parsed E2E_SEED payload.
 		 */
-		const seedEvent = (flavour = 'paid', overrides = {}) => {
-			const hasOverrides = overrides && Object.keys(overrides).length > 0;
+		const seedEvent = ( flavour = 'paid', overrides = {} ) => {
+			const hasOverrides =
+				overrides && Object.keys( overrides ).length > 0;
 			const args = hasOverrides
-				? `${flavour} '${JSON.stringify(overrides)}'`
+				? `${ flavour } '${ JSON.stringify( overrides ) }'`
 				: flavour;
-			const event = runScript('seed-event.php', 'E2E_SEED', args);
-			seeded.push(event);
+			const event = runScript( 'seed-event.php', 'E2E_SEED', args );
+			seeded.push( event );
 			return event;
 		};
 
-		await use(seedEvent);
+		await use( seedEvent );
 
 		// Per-test teardown: delete every seeded event by id, then clear mail.
-		for (const event of seeded) {
+		for ( const event of seeded ) {
 			runScript(
 				'cleanup-event.php',
 				'E2E_CLEANUP',
-				`${event.eventId} ${event.eventDateId} ${event.venueId || 0}`
+				`${ event.eventId } ${ event.eventDateId } ${ event.venueId || 0 }`
 			);
 		}
 		resetCapturedMail();
 	},
-});
+} );
 
 export { expect };

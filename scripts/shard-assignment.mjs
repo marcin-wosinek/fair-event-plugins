@@ -18,16 +18,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 
-const execFileAsync = promisify(execFile);
+const execFileAsync = promisify( execFile );
 
 export const TIMINGS_DIRECTORY = 'scripts/shard-timings';
 
 // Matches the shard notation Playwright accepts: --shard=<current>/<total>.
-export function parseShard(value) {
-	const match = /^(\d+)\/(\d+)$/.exec(value ?? '');
-	const current = Number(match?.[1]);
-	const total = Number(match?.[2]);
-	if (!match || current < 1 || total < 1 || current > total) {
+export function parseShard( value ) {
+	const match = /^(\d+)\/(\d+)$/.exec( value ?? '' );
+	const current = Number( match?.[ 1 ] );
+	const total = Number( match?.[ 2 ] );
+	if ( ! match || current < 1 || total < 1 || current > total ) {
 		throw new Error(
 			'The --shard option must look like --shard=<current>/<total>, e.g. --shard=2/4.'
 		);
@@ -35,8 +35,8 @@ export function parseShard(value) {
 	return { current, total };
 }
 
-function toPosix(path) {
-	return path.split(sep).join('/');
+function toPosix( path ) {
+	return path.split( sep ).join( '/' );
 }
 
 /**
@@ -53,21 +53,21 @@ function toPosix(path) {
  * @return {{id: string, listPath: string, workspace: string|undefined}[]}
  *   One entry per spec file.
  */
-export function reportFiles(report, workspace) {
-	const configDirectory = dirname(report.config.configFile);
-	const prefix = workspace ? `${workspace}/` : '';
-	return (report.suites ?? []).map((suite) => ({
+export function reportFiles( report, workspace ) {
+	const configDirectory = dirname( report.config.configFile );
+	const prefix = workspace ? `${ workspace }/` : '';
+	return ( report.suites ?? [] ).map( ( suite ) => ( {
 		id:
 			prefix +
 			toPosix(
 				relative(
 					configDirectory,
-					join(report.config.rootDir, suite.file)
+					join( report.config.rootDir, suite.file )
 				)
 			),
-		listPath: toPosix(suite.file),
+		listPath: toPosix( suite.file ),
 		workspace,
-	}));
+	} ) );
 }
 
 /**
@@ -76,17 +76,17 @@ export function reportFiles(report, workspace) {
  * @param {Object<string, {seconds: number}>} weights Timing entries by id.
  * @return {number} Seconds; 1 when there is no timing data at all.
  */
-export function fallbackWeight(weights) {
-	const values = Object.values(weights)
-		.map((entry) => entry.seconds)
-		.sort((a, b) => a - b);
-	if (!values.length) {
+export function fallbackWeight( weights ) {
+	const values = Object.values( weights )
+		.map( ( entry ) => entry.seconds )
+		.sort( ( a, b ) => a - b );
+	if ( ! values.length ) {
 		return 1;
 	}
-	const middle = Math.floor(values.length / 2);
+	const middle = Math.floor( values.length / 2 );
 	return values.length % 2
-		? values[middle]
-		: (values[middle - 1] + values[middle]) / 2;
+		? values[ middle ]
+		: ( values[ middle - 1 ] + values[ middle ] ) / 2;
 }
 
 /**
@@ -100,47 +100,49 @@ export function fallbackWeight(weights) {
  *   seconds per shard, files that used the fallback weight, and timing
  *   entries that match no listed file.
  */
-export function assignShards(files, weights, total) {
+export function assignShards( files, weights, total ) {
 	const ids = new Set();
-	for (const file of files) {
-		if (ids.has(file.id)) {
-			throw new Error(`Spec file listed twice: ${file.id}`);
+	for ( const file of files ) {
+		if ( ids.has( file.id ) ) {
+			throw new Error( `Spec file listed twice: ${ file.id }` );
 		}
-		ids.add(file.id);
+		ids.add( file.id );
 	}
 
-	const defaultWeight = fallbackWeight(weights);
+	const defaultWeight = fallbackWeight( weights );
 	const fallback = [];
-	const weighted = files.map((file, index) => {
-		const entry = weights[file.id];
-		if (!entry) {
-			fallback.push(file.id);
+	const weighted = files.map( ( file, index ) => {
+		const entry = weights[ file.id ];
+		if ( ! entry ) {
+			fallback.push( file.id );
 		}
 		return { file, index, seconds: entry ? entry.seconds : defaultWeight };
-	});
-	weighted.sort((a, b) => b.seconds - a.seconds || a.index - b.index);
+	} );
+	weighted.sort( ( a, b ) => b.seconds - a.seconds || a.index - b.index );
 
-	const loads = Array.from({ length: total }, () => 0);
-	const members = Array.from({ length: total }, () => []);
-	for (const item of weighted) {
+	const loads = Array.from( { length: total }, () => 0 );
+	const members = Array.from( { length: total }, () => [] );
+	for ( const item of weighted ) {
 		let lightest = 0;
-		for (let shard = 1; shard < total; shard++) {
-			if (loads[shard] < loads[lightest]) {
+		for ( let shard = 1; shard < total; shard++ ) {
+			if ( loads[ shard ] < loads[ lightest ] ) {
 				lightest = shard;
 			}
 		}
-		loads[lightest] += item.seconds;
-		members[lightest].push(item);
+		loads[ lightest ] += item.seconds;
+		members[ lightest ].push( item );
 	}
 
 	return {
-		shards: members.map((items) =>
-			items.sort((a, b) => a.index - b.index).map((item) => item.file)
+		shards: members.map( ( items ) =>
+			items
+				.sort( ( a, b ) => a.index - b.index )
+				.map( ( item ) => item.file )
 		),
-		loads: loads.map((seconds) => Math.round(seconds * 10) / 10),
+		loads: loads.map( ( seconds ) => Math.round( seconds * 10 ) / 10 ),
 		fallback,
-		stale: Object.keys(weights)
-			.filter((id) => !ids.has(id))
+		stale: Object.keys( weights )
+			.filter( ( id ) => ! ids.has( id ) )
 			.sort(),
 	};
 }
@@ -151,8 +153,8 @@ export function assignShards(files, weights, total) {
  * @param {{listPath: string}[]} files Selected files.
  * @return {string} One rootDir-relative path per line.
  */
-export function testListContent(files) {
-	return files.map((file) => `${file.listPath}\n`).join('');
+export function testListContent( files ) {
+	return files.map( ( file ) => `${ file.listPath }\n` ).join( '' );
 }
 
 /**
@@ -163,17 +165,17 @@ export function testListContent(files) {
  * @return {Promise<Object<string, {seconds: number}>>} Timing entries by id;
  *   empty when the suite has no timing file yet.
  */
-export async function loadWeights(rootDirectory, suite) {
+export async function loadWeights( rootDirectory, suite ) {
 	try {
 		const data = JSON.parse(
 			await readFile(
-				join(rootDirectory, TIMINGS_DIRECTORY, `${suite}.json`),
+				join( rootDirectory, TIMINGS_DIRECTORY, `${ suite }.json` ),
 				'utf8'
 			)
 		);
 		return data.files ?? {};
-	} catch (error) {
-		if (error.code === 'ENOENT') {
+	} catch ( error ) {
+		if ( error.code === 'ENOENT' ) {
 			return {};
 		}
 		throw error;
@@ -186,22 +188,22 @@ export async function loadWeights(rootDirectory, suite) {
  * @param {Object} assignment Result of assignShards().
  * @return {string[]} Lines.
  */
-export function describeAssignment(assignment) {
+export function describeAssignment( assignment ) {
 	const total = assignment.shards.length;
 	const lines = assignment.shards.map(
-		(files, index) =>
-			`Shard ${index + 1}/${total}: ${files.length} files, ~${(
-				assignment.loads[index] / 60
-			).toFixed(1)} min estimated`
+		( files, index ) =>
+			`Shard ${ index + 1 }/${ total }: ${ files.length } files, ~${ (
+				assignment.loads[ index ] / 60
+			).toFixed( 1 ) } min estimated`
 	);
-	if (assignment.fallback.length) {
+	if ( assignment.fallback.length ) {
 		lines.push(
-			`No timing data (median weight used): ${assignment.fallback.join(', ')}`
+			`No timing data (median weight used): ${ assignment.fallback.join( ', ' ) }`
 		);
 	}
-	if (assignment.stale.length) {
+	if ( assignment.stale.length ) {
 		lines.push(
-			`Stale timing entries (no such spec file): ${assignment.stale.join(', ')}`
+			`Stale timing entries (no such spec file): ${ assignment.stale.join( ', ' ) }`
 		);
 	}
 	return lines;
@@ -216,12 +218,17 @@ export function describeAssignment(assignment) {
  * @param {string[]} [extraArgs] Extra Playwright arguments.
  * @return {[string, string[]]} Command and arguments.
  */
-export function listCommand(suite, workspace, extraArgs = []) {
-	const listing = ['--list', '--reporter=json', ...extraArgs];
-	if (suite === 'e2e') {
+export function listCommand( suite, workspace, extraArgs = [] ) {
+	const listing = [ '--list', '--reporter=json', ...extraArgs ];
+	if ( suite === 'e2e' ) {
 		return [
 			'npx',
-			['playwright', 'test', '--config=playwright.config.js', ...listing],
+			[
+				'playwright',
+				'test',
+				'--config=playwright.config.js',
+				...listing,
+			],
 		];
 	}
 	return [
@@ -230,7 +237,7 @@ export function listCommand(suite, workspace, extraArgs = []) {
 			'run',
 			'test:api',
 			'--silent',
-			`--workspace=${workspace}`,
+			`--workspace=${ workspace }`,
 			'--',
 			...listing,
 		],
@@ -246,18 +253,18 @@ export function listCommand(suite, workspace, extraArgs = []) {
  * @param {string[]} [extraArgs]   Extra Playwright arguments.
  * @return {Promise<Object>} Parsed `--list --reporter=json` output.
  */
-export async function listReport(rootDirectory, suite, workspace, extraArgs) {
-	const [command, args] = listCommand(suite, workspace, extraArgs);
-	const { stdout } = await execFileAsync(command, args, {
+export async function listReport( rootDirectory, suite, workspace, extraArgs ) {
+	const [ command, args ] = listCommand( suite, workspace, extraArgs );
+	const { stdout } = await execFileAsync( command, args, {
 		cwd: rootDirectory,
 		maxBuffer: 64 * 1024 * 1024,
-	});
-	const report = JSON.parse(stdout);
-	if (report.errors?.length) {
+	} );
+	const report = JSON.parse( stdout );
+	if ( report.errors?.length ) {
 		throw new Error(
 			`Playwright reported listing errors${
-				workspace ? ` in ${workspace}` : ''
-			}:\n${report.errors.map((error) => error.message).join('\n')}`
+				workspace ? ` in ${ workspace }` : ''
+			}:\n${ report.errors.map( ( error ) => error.message ).join( '\n' ) }`
 		);
 	}
 	return report;
@@ -277,27 +284,27 @@ export async function listReport(rootDirectory, suite, workspace, extraArgs) {
  * @return {Promise<{listings: Object[], files: Object[], assignment: Object}>}
  *   Per-workspace listings, all files, and the assignment.
  */
-export async function planSuite({
+export async function planSuite( {
 	rootDirectory,
 	suite,
 	workspaces = [],
 	total,
 	list = listReport,
 	weights,
-}) {
+} ) {
 	const listings = [];
-	for (const workspace of suite === 'api' ? workspaces : [undefined]) {
-		listings.push({
+	for ( const workspace of suite === 'api' ? workspaces : [ undefined ] ) {
+		listings.push( {
 			workspace,
-			report: await list(rootDirectory, suite, workspace, []),
-		});
+			report: await list( rootDirectory, suite, workspace, [] ),
+		} );
 	}
-	const files = listings.flatMap(({ workspace, report }) =>
-		reportFiles(report, workspace)
+	const files = listings.flatMap( ( { workspace, report } ) =>
+		reportFiles( report, workspace )
 	);
 	const assignment = assignShards(
 		files,
-		weights ?? (await loadWeights(rootDirectory, suite)),
+		weights ?? ( await loadWeights( rootDirectory, suite ) ),
 		total
 	);
 	return { listings, files, assignment };
@@ -311,20 +318,21 @@ export async function planSuite({
  * @return {Promise<Map<string|undefined, string>>} List path per workspace;
  *   a workspace with no files in the shard has no entry.
  */
-export async function writeTestLists(files, directory) {
-	const target = directory ?? (await mkdtemp(join(tmpdir(), 'fair-shard-')));
+export async function writeTestLists( files, directory ) {
+	const target =
+		directory ?? ( await mkdtemp( join( tmpdir(), 'fair-shard-' ) ) );
 	const byWorkspace = new Map();
-	for (const file of files) {
-		byWorkspace.set(file.workspace, [
-			...(byWorkspace.get(file.workspace) ?? []),
+	for ( const file of files ) {
+		byWorkspace.set( file.workspace, [
+			...( byWorkspace.get( file.workspace ) ?? [] ),
 			file,
-		]);
+		] );
 	}
 	const paths = new Map();
-	for (const [workspace, selected] of byWorkspace) {
-		const path = join(target, `${workspace ?? 'root'}.txt`);
-		await writeFile(path, testListContent(selected));
-		paths.set(workspace, path);
+	for ( const [ workspace, selected ] of byWorkspace ) {
+		const path = join( target, `${ workspace ?? 'root' }.txt` );
+		await writeFile( path, testListContent( selected ) );
+		paths.set( workspace, path );
 	}
 	return paths;
 }

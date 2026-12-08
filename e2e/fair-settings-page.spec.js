@@ -39,7 +39,9 @@ function adminAuth() {
 	return {
 		Authorization:
 			'Basic ' +
-			Buffer.from(`${ADMIN_USER}:${ADMIN_PASSWORD}`).toString('base64'),
+			Buffer.from( `${ ADMIN_USER }:${ ADMIN_PASSWORD }` ).toString(
+				'base64'
+			),
 	};
 }
 
@@ -52,25 +54,25 @@ const ROWS = {
 	'Fair Platform': 'fair_platform_features',
 };
 
-function getOptionJson(name) {
-	const out = wpCli(`option get ${name} --format=json`, {
+function getOptionJson( name ) {
+	const out = wpCli( `option get ${ name } --format=json`, {
 		allowFailure: true,
-	}).trim();
-	if (!out) {
+	} ).trim();
+	if ( ! out ) {
 		return null;
 	}
 	try {
-		return JSON.parse(out);
+		return JSON.parse( out );
 	} catch {
 		return null;
 	}
 }
 
-function isPluginActive(plugin) {
-	return wpCli(`plugin get ${plugin} --field=status`).trim() === 'active';
+function isPluginActive( plugin ) {
+	return wpCli( `plugin get ${ plugin } --field=status` ).trim() === 'active';
 }
 
-test.describe('Fair Event Plugins — central settings screen', () => {
+test.describe( 'Fair Event Plugins — central settings screen', () => {
 	// fair-payments-connector and fair-platform are normally active
 	// throughout the whole e2e run (other specs depend on that, e.g.
 	// user-flows/get-tickets-purchase.spec.js needs the payments-connector
@@ -81,56 +83,56 @@ test.describe('Fair Event Plugins — central settings screen', () => {
 	let payWasActive;
 	let platformWasActive;
 
-	test.beforeAll(() => {
-		payWasActive = isPluginActive('fair-payments-connector');
-		platformWasActive = isPluginActive('fair-platform');
-		if (!payWasActive || !platformWasActive) {
-			wpCli('plugin activate fair-payments-connector fair-platform');
+	test.beforeAll( () => {
+		payWasActive = isPluginActive( 'fair-payments-connector' );
+		platformWasActive = isPluginActive( 'fair-platform' );
+		if ( ! payWasActive || ! platformWasActive ) {
+			wpCli( 'plugin activate fair-payments-connector fair-platform' );
 		}
-	});
+	} );
 
-	test.afterAll(() => {
-		if (!payWasActive) {
-			wpCli('plugin deactivate fair-payments-connector');
+	test.afterAll( () => {
+		if ( ! payWasActive ) {
+			wpCli( 'plugin deactivate fair-payments-connector' );
 		}
-		if (!platformWasActive) {
-			wpCli('plugin deactivate fair-platform');
+		if ( ! platformWasActive ) {
+			wpCli( 'plugin deactivate fair-platform' );
 		}
-	});
+	} );
 
-	test.afterEach(() => {
-		wpCli('option delete fair_e2e_force_form_bundled_translations', {
+	test.afterEach( () => {
+		wpCli( 'option delete fair_e2e_force_form_bundled_translations', {
 			allowFailure: true,
-		});
-	});
+		} );
+	} );
 
-	test('exactly one Settings menu entry, with a row per supporting active plugin', async ({
+	test( 'exactly one Settings menu entry, with a row per supporting active plugin', async ( {
 		page,
-	}) => {
-		await loginAsAdmin(page);
-		await page.goto('/wp-admin/options-general.php');
+	} ) => {
+		await loginAsAdmin( page );
+		await page.goto( '/wp-admin/options-general.php' );
 
 		await expect(
 			page.locator(
 				'#menu-settings a[href="options-general.php?page=fair-event-plugins"]'
 			),
 			'expected exactly one central Fair Event Plugins menu entry'
-		).toHaveCount(1);
+		).toHaveCount( 1 );
 
-		await page.goto(PAGE_URL);
+		await page.goto( PAGE_URL );
 		await expect(
-			page.getByRole('heading', { name: 'Fair Event Plugins' })
+			page.getByRole( 'heading', { name: 'Fair Event Plugins' } )
 		).toBeVisible();
 
-		for (const label of Object.keys(ROWS)) {
+		for ( const label of Object.keys( ROWS ) ) {
 			await expect(
-				page.locator('th', { hasText: label }),
-				`expected a row for ${label}`
+				page.locator( 'th', { hasText: label } ),
+				`expected a row for ${ label }`
 			).toBeVisible();
 		}
-	});
+	} );
 
-	test('toggling a row flips that plugin option', async ({ page }) => {
+	test( 'toggling a row flips that plugin option', async ( { page } ) => {
 		// The save round-trip re-renders the full admin page (collecting
 		// fields from all 5 active plugins) after the redirect, which has
 		// twice run past the default 60s budget on a loaded CI runner while
@@ -138,13 +140,13 @@ test.describe('Fair Event Plugins — central settings screen', () => {
 		// non-reproducing race.
 		test.slow();
 
-		wpCli('option delete fair_form_features', { allowFailure: true });
+		wpCli( 'option delete fair_form_features', { allowFailure: true } );
 
-		await loginAsAdmin(page);
-		await page.goto(PAGE_URL);
+		await loginAsAdmin( page );
+		await page.goto( PAGE_URL );
 
-		const row = page.locator('tr').filter({ hasText: 'Fair Form' });
-		await row.locator('input[type="checkbox"]').check();
+		const row = page.locator( 'tr' ).filter( { hasText: 'Fair Form' } );
+		await row.locator( 'input[type="checkbox"]' ).check();
 		// The save handler redirects back to the page with
 		// settings-updated=true, so this also locks in that a plain form
 		// submit doesn't leave the browser on a resubmittable POST. Assert
@@ -153,82 +155,82 @@ test.describe('Fair Event Plugins — central settings screen', () => {
 		// via history.replaceState shortly after load, stripping
 		// settings-updated — so by the time a URL assertion would poll, the
 		// query arg is already gone even though the redirect did happen.
-		const [redirectedResponse] = await Promise.all([
+		const [ redirectedResponse ] = await Promise.all( [
 			page.waitForResponse(
-				(response) =>
+				( response ) =>
 					response.request().method() === 'GET' &&
-					/[?&]settings-updated=true\b/.test(response.url())
+					/[?&]settings-updated=true\b/.test( response.url() )
 			),
 			page
-				.locator('form')
-				.getByRole('button', { name: 'Save Changes' })
+				.locator( 'form' )
+				.getByRole( 'button', { name: 'Save Changes' } )
 				.click(),
-		]);
-		expect(redirectedResponse.ok()).toBeTruthy();
-		await expect(page.getByText('Settings saved.')).toBeVisible();
+		] );
+		expect( redirectedResponse.ok() ).toBeTruthy();
+		await expect( page.getByText( 'Settings saved.' ) ).toBeVisible();
 
-		const stored = getOptionJson('fair_form_features');
-		expect(stored?.['bundled-translations']).toBe(true);
+		const stored = getOptionJson( 'fair_form_features' );
+		expect( stored?.[ 'bundled-translations' ] ).toBe( true );
 
-		wpCli('option delete fair_form_features', { allowFailure: true });
-	});
+		wpCli( 'option delete fair_form_features', { allowFailure: true } );
+	} );
 
-	test('deactivating a plugin removes its row and leaves the page working for the rest', async ({
+	test( 'deactivating a plugin removes its row and leaves the page working for the rest', async ( {
 		page,
-	}) => {
-		wpCli('plugin deactivate fair-form');
+	} ) => {
+		wpCli( 'plugin deactivate fair-form' );
 		try {
-			await loginAsAdmin(page);
-			await page.goto(PAGE_URL);
+			await loginAsAdmin( page );
+			await page.goto( PAGE_URL );
 
 			await expect(
-				page.locator('th', { hasText: 'Fair Form' })
-			).toHaveCount(0);
+				page.locator( 'th', { hasText: 'Fair Form' } )
+			).toHaveCount( 0 );
 			await expect(
-				page.locator('th', { hasText: 'Fair Events' })
+				page.locator( 'th', { hasText: 'Fair Events' } )
 			).toBeVisible();
 		} finally {
-			wpCli('plugin activate fair-form');
+			wpCli( 'plugin activate fair-form' );
 		}
-	});
+	} );
 
-	test('toggling the Fair Payments Connector row without a reason saves and is recorded in the audit log with a generated description', async ({
+	test( 'toggling the Fair Payments Connector row without a reason saves and is recorded in the audit log with a generated description', async ( {
 		page,
-	}) => {
+	} ) => {
 		test.slow();
 
-		wpCli('option delete fair_payment_features', { allowFailure: true });
+		wpCli( 'option delete fair_payment_features', { allowFailure: true } );
 
-		await loginAsAdmin(page);
-		await page.goto(PAGE_URL);
+		await loginAsAdmin( page );
+		await page.goto( PAGE_URL );
 
 		// This plugin's row no longer requires a reason (#1575) — the shared
 		// form's optional reason field only appears when some other active
 		// plugin's field still requests one.
 		const row = page
-			.locator('tr')
-			.filter({ hasText: 'Fair Payments Connector' });
+			.locator( 'tr' )
+			.filter( { hasText: 'Fair Payments Connector' } );
 		await expect(
-			row.getByText('Changing this requires a reason below.')
-		).toHaveCount(0);
-		await row.locator('input[type="checkbox"]').check();
+			row.getByText( 'Changing this requires a reason below.' )
+		).toHaveCount( 0 );
+		await row.locator( 'input[type="checkbox"]' ).check();
 
-		const [redirectedResponse] = await Promise.all([
+		const [ redirectedResponse ] = await Promise.all( [
 			page.waitForResponse(
-				(response) =>
+				( response ) =>
 					response.request().method() === 'GET' &&
-					/[?&]settings-updated=true\b/.test(response.url())
+					/[?&]settings-updated=true\b/.test( response.url() )
 			),
 			page
-				.locator('form')
-				.getByRole('button', { name: 'Save Changes' })
+				.locator( 'form' )
+				.getByRole( 'button', { name: 'Save Changes' } )
 				.click(),
-		]);
-		expect(redirectedResponse.ok()).toBeTruthy();
-		await expect(page.getByText('Settings saved.')).toBeVisible();
+		] );
+		expect( redirectedResponse.ok() ).toBeTruthy();
+		await expect( page.getByText( 'Settings saved.' ) ).toBeVisible();
 
-		const stored = getOptionJson('fair_payment_features');
-		expect(stored?.['bundled-translations']).toBe(true);
+		const stored = getOptionJson( 'fair_payment_features' );
+		expect( stored?.[ 'bundled-translations' ] ).toBe( true );
 
 		// The shared save path fires fair_event_plugins_setting_changed,
 		// which fair-payments-connector's Plugin.php turns into an audit
@@ -237,72 +239,72 @@ test.describe('Fair Event Plugins — central settings screen', () => {
 		// with the page's own login cookies present, WordPress's
 		// cookie-auth path demands an X-WP-Nonce and rejects the request
 		// before Basic Auth is checked.
-		const api = await request.newContext({
-			baseURL: new URL(page.url()).origin,
-		});
+		const api = await request.newContext( {
+			baseURL: new URL( page.url() ).origin,
+		} );
 		try {
 			const auditRes = await api.get(
 				'/wp-json/fair-payments-connector/v1/audit-log?per_page=5',
 				{ headers: adminAuth() }
 			);
-			expect(auditRes.ok()).toBeTruthy();
+			expect( auditRes.ok() ).toBeTruthy();
 			const audit = await auditRes.json();
 			const entry = audit.items.find(
-				(item) => 'bundled-translations' === item.setting_key
+				( item ) => 'bundled-translations' === item.setting_key
 			);
-			expect(entry).toBeTruthy();
-			expect(entry.reason).toBe('Bundled translations enabled.');
+			expect( entry ).toBeTruthy();
+			expect( entry.reason ).toBe( 'Bundled translations enabled.' );
 		} finally {
 			await api.dispose();
 		}
 
-		wpCli('option delete fair_payment_features', { allowFailure: true });
-	});
+		wpCli( 'option delete fair_payment_features', { allowFailure: true } );
+	} );
 
-	test('a value forced by a wp-config constant renders locked and survives a forged POST', async ({
+	test( 'a value forced by a wp-config constant renders locked and survives a forged POST', async ( {
 		page,
-	}) => {
-		wpCli('option delete fair_form_features', { allowFailure: true });
-		wpCli('option update fair_e2e_force_form_bundled_translations 1');
+	} ) => {
+		wpCli( 'option delete fair_form_features', { allowFailure: true } );
+		wpCli( 'option update fair_e2e_force_form_bundled_translations 1' );
 
-		await loginAsAdmin(page);
-		await page.goto(PAGE_URL);
+		await loginAsAdmin( page );
+		await page.goto( PAGE_URL );
 
-		const row = page.locator('tr').filter({ hasText: 'Fair Form' });
-		await expect(row.locator('input[type="checkbox"]')).toBeDisabled();
+		const row = page.locator( 'tr' ).filter( { hasText: 'Fair Form' } );
+		await expect( row.locator( 'input[type="checkbox"]' ) ).toBeDisabled();
 		await expect(
-			row.getByText('Forced by a wp-config constant')
+			row.getByText( 'Forced by a wp-config constant' )
 		).toBeVisible();
 
 		// Forge a POST that tries to write the locked field anyway, bypassing
 		// the disabled checkbox a real browser would never submit.
 		const nonce = await page
-			.locator('input[name="fair_event_plugins_settings_nonce"]')
+			.locator( 'input[name="fair_event_plugins_settings_nonce"]' )
 			.inputValue();
 		const fieldIds = await page
-			.locator('input[name="fair_event_plugins_fields[]"]')
-			.evaluateAll((els) => els.map((el) => el.value));
+			.locator( 'input[name="fair_event_plugins_fields[]"]' )
+			.evaluateAll( ( els ) => els.map( ( el ) => el.value ) );
 
 		const body = new URLSearchParams();
-		body.append('fair_event_plugins_settings_nonce', nonce);
-		for (const id of fieldIds) {
-			body.append('fair_event_plugins_fields[]', id);
+		body.append( 'fair_event_plugins_settings_nonce', nonce );
+		for ( const id of fieldIds ) {
+			body.append( 'fair_event_plugins_fields[]', id );
 		}
 		body.append(
 			'fair_event_plugins_values[fair-form/bundled-translations]',
 			'1'
 		);
 
-		const response = await page.request.post(PAGE_URL, {
+		const response = await page.request.post( PAGE_URL, {
 			data: body.toString(),
 			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-		});
-		expect(response.ok()).toBeTruthy();
+		} );
+		expect( response.ok() ).toBeTruthy();
 
 		// The locked field must never be written, forged POST or not.
-		const stored = getOptionJson('fair_form_features');
-		expect(stored?.['bundled-translations']).not.toBe(true);
+		const stored = getOptionJson( 'fair_form_features' );
+		expect( stored?.[ 'bundled-translations' ] ).not.toBe( true );
 
-		wpCli('option delete fair_form_features', { allowFailure: true });
-	});
-});
+		wpCli( 'option delete fair_form_features', { allowFailure: true } );
+	} );
+} );

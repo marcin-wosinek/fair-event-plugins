@@ -66,19 +66,19 @@ process.exit(1);
 `;
 
 /** Writes the fake `gh` into `binDir`. */
-export function installFakeGh(binDir) {
-	const file = join(binDir, 'gh');
-	writeFileSync(file, SCRIPT);
-	chmodSync(file, 0o755);
+export function installFakeGh( binDir ) {
+	const file = join( binDir, 'gh' );
+	writeFileSync( file, SCRIPT );
+	chmodSync( file, 0o755 );
 	return file;
 }
 
 /** A release metadata body listing `assets` (`{id, name, size}`). */
-export function releaseBody(assets, { id = 7 } = {}) {
+export function releaseBody( assets, { id = 7 } = {} ) {
 	return {
 		id,
 		tag_name: 'build',
-		assets: assets.map((asset) => ({ state: 'uploaded', ...asset })),
+		assets: assets.map( ( asset ) => ( { state: 'uploaded', ...asset } ) ),
 	};
 }
 
@@ -88,10 +88,10 @@ export function releaseBody(assets, { id = 7 } = {}) {
  * runs gh from fixed system locations (S4036), so tests reach the fake
  * through this wrapper rather than PATH.
  */
-export function writeReleaseAssetWrapper(file, { modulePath, gh }) {
+export function writeReleaseAssetWrapper( file, { modulePath, gh } ) {
 	writeFileSync(
 		file,
-		`import { main } from ${JSON.stringify(pathToFileURL(modulePath).href)};\nmain(process.argv.slice(2), { gh: ${JSON.stringify(gh)} });\n`
+		`import { main } from ${ JSON.stringify( pathToFileURL( modulePath ).href ) };\nmain(process.argv.slice(2), { gh: ${ JSON.stringify( gh ) } });\n`
 	);
 	return file;
 }

@@ -2,7 +2,7 @@ import { test, expect, recordTracker } from './support/fixture-records.js';
 import { timingFields } from './support/event-timing.js';
 import { apiFetch, openAdminApi } from './support/wp-admin.js';
 
-const iso = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
+const iso = ( d ) => d.toISOString().slice( 0, 19 ).replace( 'T', ' ' );
 
 /**
  * Create a record through the REST API and track it for cleanup.
@@ -13,15 +13,17 @@ const iso = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
  * @param {Object}                          data    Request body.
  * @return {Promise<Object>} Created record.
  */
-async function create(page, track, path, data) {
-	return track(await apiFetch(page, { path, method: 'POST', data }));
+async function create( page, track, path, data ) {
+	return track( await apiFetch( page, { path, method: 'POST', data } ) );
 }
 
-const createCategory = (page, records, name) =>
-	create(page, (term) => records.term(term), '/wp/v2/categories', { name });
+const createCategory = ( page, records, name ) =>
+	create( page, ( term ) => records.term( term ), '/wp/v2/categories', {
+		name,
+	} );
 
-const createPublished = (page, records, path, title, content) =>
-	create(page, records.post, path, { title, status: 'publish', content });
+const createPublished = ( page, records, path, title, content ) =>
+	create( page, records.post, path, { title, status: 'publish', content } );
 
 /**
  * Events List block: Query Loop layouts (post-backed events only), per-event
@@ -44,28 +46,28 @@ const createPublished = (page, records, path, title, content) =>
  * settings it turns on, even when it fails.
  */
 
-test.describe('Events List block', () => {
-	test.beforeEach(async ({ page, records }) => {
-		records.keepOptions([
+test.describe( 'Events List block', () => {
+	test.beforeEach( async ( { page, records } ) => {
+		records.keepOptions( [
 			'fair_events_register_post_type',
 			'fair_events_enabled_post_types',
-		]);
-		await openAdminApi(page);
-		await apiFetch(page, {
+		] );
+		await openAdminApi( page );
+		await apiFetch( page, {
 			path: '/wp/v2/settings',
 			method: 'POST',
 			data: {
 				fair_events_register_post_type: true,
-				fair_events_enabled_post_types: ['fair_event'],
+				fair_events_enabled_post_types: [ 'fair_event' ],
 			},
-		});
-	});
+		} );
+	} );
 
-	test('renders a post-backed event through the bundled list and grid Query Loop patterns', async ({
+	test( 'renders a post-backed event through the bundled list and grid Query Loop patterns', async ( {
 		page,
 		records,
-	}) => {
-		test.setTimeout(120_000);
+	} ) => {
+		test.setTimeout( 120_000 );
 
 		const now = new Date();
 
@@ -76,49 +78,49 @@ test.describe('Events List block', () => {
 		const category = await createCategory(
 			page,
 			records,
-			`Events List Query Loop Category ${Date.now()}`
+			`Events List Query Loop Category ${ Date.now() }`
 		);
 
-		const event = await apiFetch(page, {
+		const event = await apiFetch( page, {
 			path: '/wp/v2/fair_event',
 			method: 'POST',
 			data: {
 				title: 'Events List Query Loop Event',
 				status: 'publish',
-				categories: [category.id],
+				categories: [ category.id ],
 			},
-		});
-		records.post(event);
+		} );
+		records.post( event );
 
 		// POST /event-dates creates a standalone (unlinked) row — linking to a
 		// post is set up by ensure-for-post, then this PUT fills in the actual
 		// dates.
-		const ensured = await apiFetch(page, {
+		const ensured = await apiFetch( page, {
 			path: '/fair-events/v1/event-dates/ensure-for-post',
 			method: 'POST',
 			data: { post_id: event.id },
-		});
-		records.eventDate(ensured);
+		} );
+		records.eventDate( ensured );
 
-		const eventDate = await apiFetch(page, {
-			path: `/fair-events/v1/event-dates/${ensured.id}`,
+		const eventDate = await apiFetch( page, {
+			path: `/fair-events/v1/event-dates/${ ensured.id }`,
 			method: 'PUT',
 			data: {
 				title: 'Events List Query Loop Event',
 				...timingFields(
-					iso(new Date(now.getTime() + 2 * 60 * 60 * 1000)),
-					iso(new Date(now.getTime() + 3 * 60 * 60 * 1000))
+					iso( new Date( now.getTime() + 2 * 60 * 60 * 1000 ) ),
+					iso( new Date( now.getTime() + 3 * 60 * 60 * 1000 ) )
 				),
 				all_day: false,
 			},
-		});
+		} );
 
 		const listPage = await createPublished(
 			page,
 			records,
 			'/wp/v2/pages',
 			'Events List Query Loop Page',
-			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"fair-events/event-list","categories":[${category.id}]} /-->`
+			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"fair-events/event-list","categories":[${ category.id }]} /-->`
 		);
 
 		const gridPage = await createPublished(
@@ -126,25 +128,25 @@ test.describe('Events List block', () => {
 			records,
 			'/wp/v2/pages',
 			'Events List Query Loop Grid Page',
-			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"fair-events/event-grid","categories":[${category.id}]} /-->`
+			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"fair-events/event-grid","categories":[${ category.id }]} /-->`
 		);
 
-		await page.goto(listPage.link);
+		await page.goto( listPage.link );
 		await expect(
-			page.getByText('Events List Query Loop Event')
+			page.getByText( 'Events List Query Loop Event' )
 		).toBeVisible();
 
-		await page.goto(gridPage.link);
+		await page.goto( gridPage.link );
 		await expect(
-			page.getByText('Events List Query Loop Event')
+			page.getByText( 'Events List Query Loop Event' )
 		).toBeVisible();
-	});
+	} );
 
-	test('renders a standalone event through a custom per-event pattern, with title/URL fallbacks', async ({
+	test( 'renders a standalone event through a custom per-event pattern, with title/URL fallbacks', async ( {
 		page,
 		records,
-	}) => {
-		test.setTimeout(120_000);
+	} ) => {
+		test.setTimeout( 120_000 );
 
 		const now = new Date();
 
@@ -154,7 +156,7 @@ test.describe('Events List block', () => {
 		const category = await createCategory(
 			page,
 			records,
-			`Events List Per-Event Category ${Date.now()}`
+			`Events List Per-Event Category ${ Date.now() }`
 		);
 
 		// No external_url/link_type is set, so this standalone event has no
@@ -162,20 +164,20 @@ test.describe('Events List block', () => {
 		// can't be blank: the create endpoint requires a non-empty title,
 		// so the untitled-event fallback is covered at the unit level —
 		// see OccurrenceFieldsTest — rather than through this API.)
-		const standalone = await apiFetch(page, {
+		const standalone = await apiFetch( page, {
 			path: '/fair-events/v1/event-dates',
 			method: 'POST',
 			data: {
 				title: 'Events List Standalone Fixture Event',
 				...timingFields(
-					iso(new Date(now.getTime() + 2 * 60 * 60 * 1000)),
-					iso(new Date(now.getTime() + 3 * 60 * 60 * 1000))
+					iso( new Date( now.getTime() + 2 * 60 * 60 * 1000 ) ),
+					iso( new Date( now.getTime() + 3 * 60 * 60 * 1000 ) )
 				),
 				all_day: false,
-				categories: [category.id],
+				categories: [ category.id ],
 			},
-		});
-		records.eventDate(standalone);
+		} );
+		records.eventDate( standalone );
 
 		const pattern = await createPublished(
 			page,
@@ -190,25 +192,25 @@ test.describe('Events List block', () => {
 			records,
 			'/wp/v2/pages',
 			'Events List Per-Event Page',
-			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${pattern.id}","categories":[${category.id}]} /-->`
+			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${ pattern.id }","categories":[${ category.id }]} /-->`
 		);
 
-		await page.goto(listPage.link);
+		await page.goto( listPage.link );
 
-		const fixture = page.locator('.per-event-fixture');
-		await expect(fixture).toBeVisible();
-		await expect(fixture).toHaveText(
+		const fixture = page.locator( '.per-event-fixture' );
+		await expect( fixture ).toBeVisible();
+		await expect( fixture ).toHaveText(
 			'Events List Standalone Fixture Event'
 		);
 		// No URL was set, so the title must render unlinked (no <a>).
-		await expect(fixture.locator('a')).toHaveCount(0);
-	});
+		await expect( fixture.locator( 'a' ) ).toHaveCount( 0 );
+	} );
 
-	test('shows the unavailable-pattern message for a deleted display pattern', async ({
+	test( 'shows the unavailable-pattern message for a deleted display pattern', async ( {
 		page,
 		records,
-	}) => {
-		test.setTimeout(60_000);
+	} ) => {
+		test.setTimeout( 60_000 );
 
 		const listPage = await createPublished(
 			page,
@@ -218,19 +220,19 @@ test.describe('Events List block', () => {
 			'<!-- wp:fair-events/events-list {"displayPattern":"wp_block:999999"} /-->'
 		);
 
-		await page.goto(listPage.link);
+		await page.goto( listPage.link );
 		await expect(
 			page.getByText(
 				'The selected display pattern is no longer available.'
 			)
 		).toBeVisible();
-	});
+	} );
 
-	test('shows the empty state when no events match the filter', async ({
+	test( 'shows the empty state when no events match the filter', async ( {
 		page,
 		records,
-	}) => {
-		test.setTimeout(60_000);
+	} ) => {
+		test.setTimeout( 60_000 );
 
 		// A brand-new, never-assigned category guarantees zero matches
 		// regardless of other specs' leftover fixtures in this shared
@@ -239,7 +241,7 @@ test.describe('Events List block', () => {
 		const category = await createCategory(
 			page,
 			records,
-			`Events List Empty State Category ${Date.now()}`
+			`Events List Empty State Category ${ Date.now() }`
 		);
 
 		const listPage = await createPublished(
@@ -247,18 +249,18 @@ test.describe('Events List block', () => {
 			records,
 			'/wp/v2/pages',
 			'Events List Empty State Page',
-			`<!-- wp:fair-events/events-list {"timeFilter":"all","displayPattern":"fair-events/event-list","categories":[${category.id}]} /-->`
+			`<!-- wp:fair-events/events-list {"timeFilter":"all","displayPattern":"fair-events/event-list","categories":[${ category.id }]} /-->`
 		);
 
-		await page.goto(listPage.link);
-		await expect(page.getByText('No events found.')).toBeVisible();
-	});
+		await page.goto( listPage.link );
+		await expect( page.getByText( 'No events found.' ) ).toBeVisible();
+	} );
 
-	test('category filtering applies to a per-event layout', async ({
+	test( 'category filtering applies to a per-event layout', async ( {
 		page,
 		records,
-	}) => {
-		test.setTimeout(120_000);
+	} ) => {
+		test.setTimeout( 120_000 );
 
 		const now = new Date();
 
@@ -267,37 +269,37 @@ test.describe('Events List block', () => {
 		const category = await createCategory(
 			page,
 			records,
-			`Events List Fixture Category ${Date.now()}`
+			`Events List Fixture Category ${ Date.now() }`
 		);
 
-		const matching = await apiFetch(page, {
+		const matching = await apiFetch( page, {
 			path: '/fair-events/v1/event-dates',
 			method: 'POST',
 			data: {
 				title: 'Events List Matching Category Event',
 				...timingFields(
-					iso(new Date(now.getTime() + 2 * 60 * 60 * 1000)),
-					iso(new Date(now.getTime() + 3 * 60 * 60 * 1000))
+					iso( new Date( now.getTime() + 2 * 60 * 60 * 1000 ) ),
+					iso( new Date( now.getTime() + 3 * 60 * 60 * 1000 ) )
 				),
 				all_day: false,
-				categories: [category.id],
+				categories: [ category.id ],
 			},
-		});
-		records.eventDate(matching);
+		} );
+		records.eventDate( matching );
 
-		const nonMatching = await apiFetch(page, {
+		const nonMatching = await apiFetch( page, {
 			path: '/fair-events/v1/event-dates',
 			method: 'POST',
 			data: {
 				title: 'Events List Non Matching Category Event',
 				...timingFields(
-					iso(new Date(now.getTime() + 2 * 60 * 60 * 1000)),
-					iso(new Date(now.getTime() + 3 * 60 * 60 * 1000))
+					iso( new Date( now.getTime() + 2 * 60 * 60 * 1000 ) ),
+					iso( new Date( now.getTime() + 3 * 60 * 60 * 1000 ) )
 				),
 				all_day: false,
 			},
-		});
-		records.eventDate(nonMatching);
+		} );
+		records.eventDate( nonMatching );
 
 		const pattern = await createPublished(
 			page,
@@ -312,26 +314,26 @@ test.describe('Events List block', () => {
 			records,
 			'/wp/v2/pages',
 			'Events List Category Filter Page',
-			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${pattern.id}","categories":[${category.id}]} /-->`
+			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${ pattern.id }","categories":[${ category.id }]} /-->`
 		);
 
-		await page.goto(listPage.link);
+		await page.goto( listPage.link );
 		await expect(
-			page.getByText('Events List Matching Category Event')
+			page.getByText( 'Events List Matching Category Event' )
 		).toBeVisible();
 		await expect(
-			page.getByText('Events List Non Matching Category Event')
-		).toHaveCount(0);
-	});
+			page.getByText( 'Events List Non Matching Category Event' )
+		).toHaveCount( 0 );
+	} );
 
-	test('shows a local recurring series once in Upcoming, mixed chronologically with single events', async ({
+	test( 'shows a local recurring series once in Upcoming, mixed chronologically with single events', async ( {
 		page,
 		records,
-	}) => {
-		test.setTimeout(120_000);
+	} ) => {
+		test.setTimeout( 120_000 );
 
 		const now = new Date();
-		const at = (days, hours = 0) =>
+		const at = ( days, hours = 0 ) =>
 			iso(
 				new Date(
 					now.getTime() +
@@ -346,160 +348,164 @@ test.describe('Events List block', () => {
 		const category = await createCategory(
 			page,
 			records,
-			`Events List Series Category ${suffix}`
+			`Events List Series Category ${ suffix }`
 		);
 
 		// Weekly standalone series: +2d, +9d, +16d.
-		const series = await apiFetch(page, {
+		const series = await apiFetch( page, {
 			path: '/fair-events/v1/event-dates',
 			method: 'POST',
 			data: {
-				title: `Weekly Series Fixture ${suffix}`,
-				...timingFields(at(2), at(2, 1)),
+				title: `Weekly Series Fixture ${ suffix }`,
+				...timingFields( at( 2 ), at( 2, 1 ) ),
 				all_day: false,
 				rrule: 'FREQ=WEEKLY;COUNT=3',
-				categories: [category.id],
+				categories: [ category.id ],
 			},
-		});
-		records.eventDate(series);
+		} );
+		records.eventDate( series );
 
 		// Single event between the series' first and second occurrences.
-		const single = await apiFetch(page, {
+		const single = await apiFetch( page, {
 			path: '/fair-events/v1/event-dates',
 			method: 'POST',
 			data: {
-				title: `Single Fixture ${suffix}`,
-				...timingFields(at(3), at(3, 1)),
+				title: `Single Fixture ${ suffix }`,
+				...timingFields( at( 3 ), at( 3, 1 ) ),
 				all_day: false,
-				categories: [category.id],
+				categories: [ category.id ],
 			},
-		});
-		records.eventDate(single);
+		} );
+		records.eventDate( single );
 
 		// Post-backed weekly series for the bundled Query Loop layout.
-		const event = await apiFetch(page, {
+		const event = await apiFetch( page, {
 			path: '/wp/v2/fair_event',
 			method: 'POST',
 			data: {
-				title: `Weekly Post Series Fixture ${suffix}`,
+				title: `Weekly Post Series Fixture ${ suffix }`,
 				status: 'publish',
-				categories: [category.id],
+				categories: [ category.id ],
 			},
-		});
-		records.post(event);
-		const ensured = await apiFetch(page, {
+		} );
+		records.post( event );
+		const ensured = await apiFetch( page, {
 			path: '/fair-events/v1/event-dates/ensure-for-post',
 			method: 'POST',
 			data: { post_id: event.id },
-		});
-		records.eventDate(ensured);
-		await apiFetch(page, {
-			path: `/fair-events/v1/event-dates/${ensured.id}`,
+		} );
+		records.eventDate( ensured );
+		await apiFetch( page, {
+			path: `/fair-events/v1/event-dates/${ ensured.id }`,
 			method: 'PUT',
 			data: {
-				...timingFields(at(4), at(4, 1)),
+				...timingFields( at( 4 ), at( 4, 1 ) ),
 				all_day: false,
 				rrule: 'FREQ=WEEKLY;COUNT=3',
 			},
-		});
+		} );
 
 		const pattern = await createPublished(
 			page,
 			records,
 			'/wp/v2/blocks',
-			`Events List Series Pattern ${suffix}`,
+			`Events List Series Pattern ${ suffix }`,
 			'<!-- wp:html --><p class="series-fixture">{{title}} | {{date_range}}</p><!-- /wp:html -->'
 		);
 
-		const perEventBlock = (timeFilter) =>
-			`<!-- wp:fair-events/events-list {"timeFilter":"${timeFilter}","displayPattern":"wp_block:${pattern.id}","categories":[${category.id}],"className":"list-${timeFilter}"} /-->`;
+		const perEventBlock = ( timeFilter ) =>
+			`<!-- wp:fair-events/events-list {"timeFilter":"${ timeFilter }","displayPattern":"wp_block:${ pattern.id }","categories":[${ category.id }],"className":"list-${ timeFilter }"} /-->`;
 
 		// Two differently configured lists on one page must not affect
 		// each other: Upcoming groups the series, All lists every date.
-		const listPage = await apiFetch(page, {
+		const listPage = await apiFetch( page, {
 			path: '/wp/v2/pages',
 			method: 'POST',
 			data: {
-				title: `Events List Series Page ${suffix}`,
+				title: `Events List Series Page ${ suffix }`,
 				status: 'publish',
 				content:
-					perEventBlock('upcoming') +
-					perEventBlock('all') +
-					`<!-- wp:fair-events/events-list {"timeFilters":["current","future"],"displayPattern":"wp_block:${pattern.id}","categories":[${category.id}],"className":"list-current-future"} /-->` +
-					`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"fair-events/event-list","categories":[${category.id}],"className":"list-query-loop"} /-->`,
+					perEventBlock( 'upcoming' ) +
+					perEventBlock( 'all' ) +
+					`<!-- wp:fair-events/events-list {"timeFilters":["current","future"],"displayPattern":"wp_block:${ pattern.id }","categories":[${ category.id }],"className":"list-current-future"} /-->` +
+					`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"fair-events/event-list","categories":[${ category.id }],"className":"list-query-loop"} /-->`,
 			},
-		});
-		records.post(listPage);
+		} );
+		records.post( listPage );
 
-		await page.goto(listPage.link);
+		await page.goto( listPage.link );
 
-		const upcomingRows = page.locator('.list-upcoming .series-fixture');
-		await expect(upcomingRows).toHaveCount(3);
-		await expect(upcomingRows.nth(0)).toContainText(
-			`Weekly Series Fixture ${suffix}`
+		const upcomingRows = page.locator( '.list-upcoming .series-fixture' );
+		await expect( upcomingRows ).toHaveCount( 3 );
+		await expect( upcomingRows.nth( 0 ) ).toContainText(
+			`Weekly Series Fixture ${ suffix }`
 		);
-		await expect(upcomingRows.nth(0)).toContainText(
+		await expect( upcomingRows.nth( 0 ) ).toContainText(
 			/Weekly on \w+ at \d{2}:\d{2}; next occurrence: /
 		);
-		await expect(upcomingRows.nth(1)).toContainText(
-			`Single Fixture ${suffix}`
+		await expect( upcomingRows.nth( 1 ) ).toContainText(
+			`Single Fixture ${ suffix }`
 		);
-		await expect(upcomingRows.nth(2)).toContainText(
-			`Weekly Post Series Fixture ${suffix}`
+		await expect( upcomingRows.nth( 2 ) ).toContainText(
+			`Weekly Post Series Fixture ${ suffix }`
 		);
 
 		// All is unchanged: one row per occurrence (3 + 1 + 3).
-		await expect(page.locator('.list-all .series-fixture')).toHaveCount(7);
+		await expect( page.locator( '.list-all .series-fixture' ) ).toHaveCount(
+			7
+		);
 
 		// Only Future alone groups a series: Current + Future lists
 		// every upcoming date, like All.
 		await expect(
-			page.locator('.list-current-future .series-fixture')
-		).toHaveCount(7);
-		await expect(page.locator('.list-current-future')).not.toContainText(
-			'next occurrence'
-		);
+			page.locator( '.list-current-future .series-fixture' )
+		).toHaveCount( 7 );
+		await expect(
+			page.locator( '.list-current-future' )
+		).not.toContainText( 'next occurrence' );
 
 		// Bundled Query Loop layout: the post appears once, with the
 		// series summary in its dates block.
-		const queryLoop = page.locator('.list-query-loop');
+		const queryLoop = page.locator( '.list-query-loop' );
 		await expect(
-			queryLoop.getByText(`Weekly Post Series Fixture ${suffix}`)
-		).toHaveCount(1);
-		await expect(queryLoop.locator('.event-dates')).toContainText(
+			queryLoop.getByText( `Weekly Post Series Fixture ${ suffix }` )
+		).toHaveCount( 1 );
+		await expect( queryLoop.locator( '.event-dates' ) ).toContainText(
 			/Weekly on \w+ at \d{2}:\d{2}; next occurrence: /
 		);
 
 		// The editor preview (ServerSideRender) uses the same renderer.
 		const frontendRows = await upcomingRows.allTextContents();
-		await page.goto('/wp-admin/admin.php?page=fair-events-all-events');
-		await page.waitForFunction(() => window.wp && window.wp.apiFetch);
-		const preview = await apiFetch(page, {
-			path: `/wp/v2/block-renderer/fair-events/events-list?context=edit&attributes[timeFilter]=upcoming&attributes[displayPattern]=wp_block:${pattern.id}&attributes[categories][0]=${category.id}`,
-		});
+		await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
+		await page.waitForFunction( () => window.wp && window.wp.apiFetch );
+		const preview = await apiFetch( page, {
+			path: `/wp/v2/block-renderer/fair-events/events-list?context=edit&attributes[timeFilter]=upcoming&attributes[displayPattern]=wp_block:${ pattern.id }&attributes[categories][0]=${ category.id }`,
+		} );
 		const previewRows = preview.rendered.match(
 			/class="series-fixture">[^<]*/g
 		);
 		expect(
-			previewRows.map((row) => row.replace('class="series-fixture">', ''))
-		).toEqual(frontendRows);
-	});
+			previewRows.map( ( row ) =>
+				row.replace( 'class="series-fixture">', '' )
+			)
+		).toEqual( frontendRows );
+	} );
 
-	test('gives each post in an Upcoming Query Loop the next date the per-event layout shows', async ({
+	test( 'gives each post in an Upcoming Query Loop the next date the per-event layout shows', async ( {
 		page,
 		records,
-	}) => {
-		test.setTimeout(120_000);
+	} ) => {
+		test.setTimeout( 120_000 );
 
 		const now = new Date();
-		const at = (days) =>
-			iso(new Date(now.getTime() + days * 24 * 60 * 60 * 1000));
+		const at = ( days ) =>
+			iso( new Date( now.getTime() + days * 24 * 60 * 60 * 1000 ) );
 		const suffix = Date.now();
 
 		const category = await createCategory(
 			page,
 			records,
-			`Events List Next Date Category ${suffix}`
+			`Events List Next Date Category ${ suffix }`
 		);
 
 		// The Query Loop looks up every rendered post's next date together
@@ -518,85 +524,85 @@ test.describe('Events List block', () => {
 			page,
 			records,
 			'/wp/v2/blocks',
-			`Events List Next Date Pattern ${suffix}`,
+			`Events List Next Date Pattern ${ suffix }`,
 			'<!-- wp:html --><p class="next-date-fixture">{{title}} | {{date_range}}</p><!-- /wp:html -->'
 		);
 
-		for (const fixture of fixtures) {
-			const title = `Next Date ${fixture.name} ${suffix}`;
-			const event = await apiFetch(page, {
+		for ( const fixture of fixtures ) {
+			const title = `Next Date ${ fixture.name } ${ suffix }`;
+			const event = await apiFetch( page, {
 				path: '/wp/v2/fair_event',
 				method: 'POST',
 				data: {
 					title,
 					status: 'publish',
-					categories: [category.id],
+					categories: [ category.id ],
 				},
-			});
-			records.post(event);
-			const ensured = await apiFetch(page, {
+			} );
+			records.post( event );
+			const ensured = await apiFetch( page, {
 				path: '/fair-events/v1/event-dates/ensure-for-post',
 				method: 'POST',
 				data: { post_id: event.id },
-			});
-			records.eventDate(ensured);
-			created.push({ event, ensured, title });
-			await apiFetch(page, {
-				path: `/fair-events/v1/event-dates/${ensured.id}`,
+			} );
+			records.eventDate( ensured );
+			created.push( { event, ensured, title } );
+			await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ ensured.id }`,
 				method: 'PUT',
 				data: {
 					...timingFields(
-						at(fixture.start),
-						at(fixture.start + 1 / 24)
+						at( fixture.start ),
+						at( fixture.start + 1 / 24 )
 					),
 					all_day: false,
-					...(fixture.rrule ? { rrule: fixture.rrule } : {}),
+					...( fixture.rrule ? { rrule: fixture.rrule } : {} ),
 				},
-			});
+			} );
 		}
 
-		const listPage = await apiFetch(page, {
+		const listPage = await apiFetch( page, {
 			path: '/wp/v2/pages',
 			method: 'POST',
 			data: {
-				title: `Events List Next Date Page ${suffix}`,
+				title: `Events List Next Date Page ${ suffix }`,
 				status: 'publish',
 				content:
-					`<!-- wp:fair-events/events-list {"displayPattern":"wp_block:${pattern.id}","categories":[${category.id}],"className":"list-per-event"} /-->` +
-					`<!-- wp:fair-events/events-list {"displayPattern":"fair-events/event-list","categories":[${category.id}],"className":"list-query-loop"} /-->`,
+					`<!-- wp:fair-events/events-list {"displayPattern":"wp_block:${ pattern.id }","categories":[${ category.id }],"className":"list-per-event"} /-->` +
+					`<!-- wp:fair-events/events-list {"displayPattern":"fair-events/event-list","categories":[${ category.id }],"className":"list-query-loop"} /-->`,
 			},
-		});
-		records.post(listPage);
+		} );
+		records.post( listPage );
 
-		await page.goto(listPage.link);
+		await page.goto( listPage.link );
 
 		// Both layouts list the three upcoming events in date order. The
 		// per-event row's date is the list's own occurrence selection,
 		// which the Query Loop's dates block must match.
 		const perEventDates = (
 			await page
-				.locator('.list-per-event .next-date-fixture')
+				.locator( '.list-per-event .next-date-fixture' )
 				.allTextContents()
-		).map((row) => row.split(' | ')[1].trim());
-		expect(perEventDates).toHaveLength(3);
+		).map( ( row ) => row.split( ' | ' )[ 1 ].trim() );
+		expect( perEventDates ).toHaveLength( 3 );
 
 		const queryLoopPosts = page.locator(
 			'.list-query-loop li.wp-block-post'
 		);
-		await expect(queryLoopPosts).toHaveCount(3);
-		const titles = [1, 0, 2].map((index) => created[index].title);
-		for (const [index, title] of titles.entries()) {
-			const post = queryLoopPosts.nth(index);
-			await expect(post).toContainText(title);
-			await expect(post.locator('.event-dates')).toHaveText(
-				perEventDates[index]
+		await expect( queryLoopPosts ).toHaveCount( 3 );
+		const titles = [ 1, 0, 2 ].map( ( index ) => created[ index ].title );
+		for ( const [ index, title ] of titles.entries() ) {
+			const post = queryLoopPosts.nth( index );
+			await expect( post ).toContainText( title );
+			await expect( post.locator( '.event-dates' ) ).toHaveText(
+				perEventDates[ index ]
 			);
 		}
 		await expect(
-			page.locator('.list-query-loop .event-dates').first()
-		).toContainText(/next occurrence: /);
-	});
-	test.describe('combined time periods', () => {
+			page.locator( '.list-query-loop .event-dates' ).first()
+		).toContainText( /next occurrence: / );
+	} );
+	test.describe( 'combined time periods', () => {
 		const suffix = Date.now();
 		const fixtures = {};
 		const shared = recordTracker();
@@ -604,303 +610,312 @@ test.describe('Events List block', () => {
 		// Post-backed past, current and future events in a unique category,
 		// so both the Query Loop and the per-event layouts list them. The
 		// wide margins keep each in its period whatever the site timezone.
-		test.beforeEach(async ({ page }) => {
-			if (fixtures.category) {
+		test.beforeEach( async ( { page } ) => {
+			if ( fixtures.category ) {
 				return;
 			}
-			const iso = (ms) =>
-				new Date(Date.now() + ms)
+			const iso = ( ms ) =>
+				new Date( Date.now() + ms )
 					.toISOString()
-					.slice(0, 19)
-					.replace('T', ' ');
+					.slice( 0, 19 )
+					.replace( 'T', ' ' );
 			const hour = 60 * 60 * 1000;
 
-			fixtures.category = await apiFetch(page, {
+			fixtures.category = await apiFetch( page, {
 				path: '/wp/v2/categories',
 				method: 'POST',
-				data: { name: `Events List Periods Category ${suffix}` },
-			});
-			shared.term(fixtures.category);
-			fixtures.pattern = await apiFetch(page, {
+				data: { name: `Events List Periods Category ${ suffix }` },
+			} );
+			shared.term( fixtures.category );
+			fixtures.pattern = await apiFetch( page, {
 				path: '/wp/v2/blocks',
 				method: 'POST',
 				data: {
-					title: `Events List Periods Pattern ${suffix}`,
+					title: `Events List Periods Pattern ${ suffix }`,
 					status: 'publish',
 					content:
 						'<!-- wp:html --><p class="period-fixture">{{title}}</p><!-- /wp:html -->',
 				},
-			});
-			shared.post(fixtures.pattern);
-			for (const [name, start, end] of [
-				['Past', -72 * hour, -71 * hour],
-				['Current', -6 * hour, 6 * hour],
-				['Future', 72 * hour, 73 * hour],
-			]) {
-				const event = await apiFetch(page, {
+			} );
+			shared.post( fixtures.pattern );
+			for ( const [ name, start, end ] of [
+				[ 'Past', -72 * hour, -71 * hour ],
+				[ 'Current', -6 * hour, 6 * hour ],
+				[ 'Future', 72 * hour, 73 * hour ],
+			] ) {
+				const event = await apiFetch( page, {
 					path: '/wp/v2/fair_event',
 					method: 'POST',
 					data: {
-						title: `${name} Period Fixture ${suffix}`,
+						title: `${ name } Period Fixture ${ suffix }`,
 						status: 'publish',
-						categories: [fixtures.category.id],
+						categories: [ fixtures.category.id ],
 					},
-				});
-				shared.post(event);
-				const ensured = await apiFetch(page, {
+				} );
+				shared.post( event );
+				const ensured = await apiFetch( page, {
 					path: '/fair-events/v1/event-dates/ensure-for-post',
 					method: 'POST',
 					data: { post_id: event.id },
-				});
-				shared.eventDate(ensured);
-				await apiFetch(page, {
-					path: `/fair-events/v1/event-dates/${ensured.id}`,
+				} );
+				shared.eventDate( ensured );
+				await apiFetch( page, {
+					path: `/fair-events/v1/event-dates/${ ensured.id }`,
 					method: 'PUT',
 					data: {
-						title: `${name} Period Fixture ${suffix}`,
-						...timingFields(iso(start), iso(end)),
+						title: `${ name } Period Fixture ${ suffix }`,
+						...timingFields( iso( start ), iso( end ) ),
 						all_day: false,
 					},
-				});
+				} );
 			}
-		});
+		} );
 
-		test.afterAll(() => {
+		test.afterAll( () => {
 			shared.cleanup();
-		});
+		} );
 
-		const block = (selection, pattern, className) =>
-			`<!-- wp:fair-events/events-list ${JSON.stringify({
+		const block = ( selection, pattern, className ) =>
+			`<!-- wp:fair-events/events-list ${ JSON.stringify( {
 				...selection,
 				displayPattern: pattern,
-				categories: [fixtures.category.id],
+				categories: [ fixtures.category.id ],
 				className,
-			})} /-->`;
+			} ) } /-->`;
 
-		const titles = async (locator) =>
-			(await locator.allTextContents()).map((text) =>
-				text.replace(` Period Fixture ${suffix}`, '').trim()
+		const titles = async ( locator ) =>
+			( await locator.allTextContents() ).map( ( text ) =>
+				text.replace( ` Period Fixture ${ suffix }`, '' ).trim()
 			);
 
-		test('lists the union of checked periods once, in both layouts, beside legacy blocks', async ({
+		test( 'lists the union of checked periods once, in both layouts, beside legacy blocks', async ( {
 			page,
 			records,
-		}) => {
-			test.setTimeout(120_000);
-			const perEvent = `wp_block:${fixtures.pattern.id}`;
+		} ) => {
+			test.setTimeout( 120_000 );
+			const perEvent = `wp_block:${ fixtures.pattern.id }`;
 			const queryLoop = 'fair-events/event-list';
 
-			const listPage = await apiFetch(page, {
+			const listPage = await apiFetch( page, {
 				path: '/wp/v2/pages',
 				method: 'POST',
 				data: {
-					title: `Events List Periods Page ${suffix}`,
+					title: `Events List Periods Page ${ suffix }`,
 					status: 'publish',
 					content: [
 						block(
-							{ timeFilters: ['current', 'future'] },
+							{ timeFilters: [ 'current', 'future' ] },
 							perEvent,
 							'pe-current-future'
 						),
 						block(
-							{ timeFilters: ['past', 'current'] },
+							{ timeFilters: [ 'past', 'current' ] },
 							perEvent,
 							'pe-past-current'
 						),
 						block(
-							{ timeFilters: ['past', 'future'] },
+							{ timeFilters: [ 'past', 'future' ] },
 							perEvent,
 							'pe-past-future'
 						),
-						block({ timeFilters: [] }, perEvent, 'pe-none'),
-						block({ timeFilter: 'all' }, perEvent, 'pe-legacy-all'),
+						block( { timeFilters: [] }, perEvent, 'pe-none' ),
+						block(
+							{ timeFilter: 'all' },
+							perEvent,
+							'pe-legacy-all'
+						),
 						block(
 							{ timeFilter: 'past' },
 							perEvent,
 							'pe-legacy-past'
 						),
 						block(
-							{ timeFilters: ['current', 'future'] },
+							{ timeFilters: [ 'current', 'future' ] },
 							queryLoop,
 							'ql-current-future'
 						),
 						block(
-							{ timeFilters: ['past', 'current', 'future'] },
+							{ timeFilters: [ 'past', 'current', 'future' ] },
 							queryLoop,
 							'ql-all'
 						),
-						block({ timeFilters: [] }, queryLoop, 'ql-none'),
+						block( { timeFilters: [] }, queryLoop, 'ql-none' ),
 						block(
 							{ timeFilter: 'ongoing' },
 							queryLoop,
 							'ql-legacy-ongoing'
 						),
-					].join(''),
+					].join( '' ),
 				},
-			});
-			records.post(listPage);
+			} );
+			records.post( listPage );
 
-			await page.goto(listPage.link);
-			const rows = (className) =>
-				page.locator(`.${className} .period-fixture`);
-			const posts = (className) =>
+			await page.goto( listPage.link );
+			const rows = ( className ) =>
+				page.locator( `.${ className } .period-fixture` );
+			const posts = ( className ) =>
 				page
-					.locator(`.${className}`)
-					.getByText(new RegExp(`Period Fixture ${suffix}`));
+					.locator( `.${ className }` )
+					.getByText( new RegExp( `Period Fixture ${ suffix }` ) );
 
-			expect(await titles(rows('pe-current-future'))).toEqual([
+			expect( await titles( rows( 'pe-current-future' ) ) ).toEqual( [
 				'Current',
 				'Future',
-			]);
-			expect(await titles(rows('pe-past-current'))).toEqual([
+			] );
+			expect( await titles( rows( 'pe-past-current' ) ) ).toEqual( [
 				'Past',
 				'Current',
-			]);
-			expect(await titles(rows('pe-past-future'))).toEqual([
+			] );
+			expect( await titles( rows( 'pe-past-future' ) ) ).toEqual( [
 				'Past',
 				'Future',
-			]);
-			expect(await titles(rows('pe-legacy-all'))).toEqual([
+			] );
+			expect( await titles( rows( 'pe-legacy-all' ) ) ).toEqual( [
 				'Past',
 				'Current',
 				'Future',
-			]);
-			expect(await titles(rows('pe-legacy-past'))).toEqual(['Past']);
-			await expect(rows('pe-none')).toHaveCount(0);
-			await expect(page.locator('.pe-none .no-events')).toHaveText(
+			] );
+			expect( await titles( rows( 'pe-legacy-past' ) ) ).toEqual( [
+				'Past',
+			] );
+			await expect( rows( 'pe-none' ) ).toHaveCount( 0 );
+			await expect( page.locator( '.pe-none .no-events' ) ).toHaveText(
 				'No events found.'
 			);
 
-			expect(await titles(posts('ql-current-future'))).toEqual([
+			expect( await titles( posts( 'ql-current-future' ) ) ).toEqual( [
 				'Current',
 				'Future',
-			]);
-			expect(await titles(posts('ql-all'))).toEqual([
+			] );
+			expect( await titles( posts( 'ql-all' ) ) ).toEqual( [
 				'Past',
 				'Current',
 				'Future',
-			]);
-			expect(await titles(posts('ql-legacy-ongoing'))).toEqual([
+			] );
+			expect( await titles( posts( 'ql-legacy-ongoing' ) ) ).toEqual( [
 				'Current',
-			]);
-			await expect(posts('ql-none')).toHaveCount(0);
-			await expect(page.locator('.ql-none .no-events')).toHaveText(
+			] );
+			await expect( posts( 'ql-none' ) ).toHaveCount( 0 );
+			await expect( page.locator( '.ql-none .no-events' ) ).toHaveText(
 				'No events found.'
 			);
-		});
+		} );
 
-		test('saves checked periods, reopens them, and previews what the page shows', async ({
+		test( 'saves checked periods, reopens them, and previews what the page shows', async ( {
 			page,
 			records,
-		}) => {
-			test.setTimeout(120_000);
-			const listPage = await apiFetch(page, {
+		} ) => {
+			test.setTimeout( 120_000 );
+			const listPage = await apiFetch( page, {
 				path: '/wp/v2/pages',
 				method: 'POST',
 				data: {
-					title: `Events List Periods Editor ${suffix}`,
+					title: `Events List Periods Editor ${ suffix }`,
 					status: 'publish',
 					content: block(
 						{ timeFilter: 'upcoming' },
-						`wp_block:${fixtures.pattern.id}`,
+						`wp_block:${ fixtures.pattern.id }`,
 						'pe-editor'
 					),
 				},
-			});
-			records.post(listPage);
+			} );
+			records.post( listPage );
 
 			const openInspector = async () => {
 				await page.goto(
-					`/wp-admin/post.php?post=${listPage.id}&action=edit`
+					`/wp-admin/post.php?post=${ listPage.id }&action=edit`
 				);
 				await page.waitForFunction(
 					() =>
 						window.wp?.data
-							?.select('core/block-editor')
+							?.select( 'core/block-editor' )
 							?.getBlocks()?.length > 0
 				);
-				await page.evaluate(() => {
+				await page.evaluate( () => {
 					const { dispatch, select } = window.wp.data;
-					dispatch('core/preferences').set(
+					dispatch( 'core/preferences' ).set(
 						'core/edit-post',
 						'welcomeGuide',
 						false
 					);
-					dispatch('core/block-editor').selectBlock(
-						select('core/block-editor').getBlocks()[0].clientId
+					dispatch( 'core/block-editor' ).selectBlock(
+						select( 'core/block-editor' ).getBlocks()[ 0 ].clientId
 					);
-					dispatch('core/edit-post').openGeneralSidebar(
+					dispatch( 'core/edit-post' ).openGeneralSidebar(
 						'edit-post/block'
 					);
-				});
-				return page.getByRole('group', { name: 'Show events' });
+				} );
+				return page.getByRole( 'group', { name: 'Show events' } );
 			};
 
 			const previewRows = () =>
 				page
-					.frameLocator('iframe[name="editor-canvas"]')
-					.locator('.period-fixture');
+					.frameLocator( 'iframe[name="editor-canvas"]' )
+					.locator( '.period-fixture' );
 
 			let group = await openInspector();
 			await expect(
-				group.getByRole('checkbox', { name: 'Future' })
+				group.getByRole( 'checkbox', { name: 'Future' } )
 			).toBeChecked();
 			await expect(
-				group.getByRole('checkbox', { name: 'Current' })
+				group.getByRole( 'checkbox', { name: 'Current' } )
 			).not.toBeChecked();
 
-			await group.getByRole('checkbox', { name: 'Current' }).check();
-			await expect(previewRows()).toHaveCount(2);
-			expect(await titles(previewRows())).toEqual(['Current', 'Future']);
+			await group.getByRole( 'checkbox', { name: 'Current' } ).check();
+			await expect( previewRows() ).toHaveCount( 2 );
+			expect( await titles( previewRows() ) ).toEqual( [
+				'Current',
+				'Future',
+			] );
 
-			await page.evaluate(() =>
-				window.wp.data.dispatch('core/editor').savePost()
+			await page.evaluate( () =>
+				window.wp.data.dispatch( 'core/editor' ).savePost()
 			);
 			await page.waitForFunction(
 				() =>
-					!window.wp.data.select('core/editor').isSavingPost() &&
-					!window.wp.data.select('core/editor').isEditedPostDirty()
+					! window.wp.data.select( 'core/editor' ).isSavingPost() &&
+					! window.wp.data.select( 'core/editor' ).isEditedPostDirty()
 			);
-			const saved = await apiFetch(page, {
-				path: `/wp/v2/pages/${listPage.id}?context=edit`,
-			});
-			expect(saved.content.raw).toContain(
+			const saved = await apiFetch( page, {
+				path: `/wp/v2/pages/${ listPage.id }?context=edit`,
+			} );
+			expect( saved.content.raw ).toContain(
 				'"timeFilters":["current","future"]'
 			);
 
 			group = await openInspector();
 			await expect(
-				group.getByRole('checkbox', { name: 'Current' })
+				group.getByRole( 'checkbox', { name: 'Current' } )
 			).toBeChecked();
 			await expect(
-				group.getByRole('checkbox', { name: 'Future' })
+				group.getByRole( 'checkbox', { name: 'Future' } )
 			).toBeChecked();
 			await expect(
-				group.getByRole('checkbox', { name: 'Past' })
+				group.getByRole( 'checkbox', { name: 'Past' } )
 			).not.toBeChecked();
 
 			// Clearing every period empties the preview and asks for one.
-			await group.getByRole('checkbox', { name: 'Current' }).uncheck();
-			await group.getByRole('checkbox', { name: 'Future' }).uncheck();
+			await group.getByRole( 'checkbox', { name: 'Current' } ).uncheck();
+			await group.getByRole( 'checkbox', { name: 'Future' } ).uncheck();
 			await expect(
-				page.locator('.components-notice').filter({
+				page.locator( '.components-notice' ).filter( {
 					hasText: 'Select at least one period to display events.',
-				})
+				} )
 			).toBeVisible();
 			await expect(
 				page
-					.frameLocator('iframe[name="editor-canvas"]')
-					.locator('.pe-editor .no-events, .no-events')
+					.frameLocator( 'iframe[name="editor-canvas"]' )
+					.locator( '.pe-editor .no-events, .no-events' )
 					.first()
-			).toHaveText('No events found.');
+			).toHaveText( 'No events found.' );
 
 			// The saved Current + Future block renders the same on the page
 			// (leaving the unsaved empty selection behind).
-			page.on('dialog', (dialog) => dialog.accept());
-			await page.goto(listPage.link);
+			page.on( 'dialog', ( dialog ) => dialog.accept() );
+			await page.goto( listPage.link );
 			expect(
-				await titles(page.locator('.pe-editor .period-fixture'))
-			).toEqual(['Current', 'Future']);
-		});
-	});
-});
+				await titles( page.locator( '.pe-editor .period-fixture' ) )
+			).toEqual( [ 'Current', 'Future' ] );
+		} );
+	} );
+} );

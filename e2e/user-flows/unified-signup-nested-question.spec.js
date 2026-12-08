@@ -11,36 +11,36 @@
 
 import { test, expect } from '../support/fixtures.js';
 
-test.describe('unified event-signup block: nested custom question', () => {
-	test('a free signup with a custom question completes', async ({
+test.describe( 'unified event-signup block: nested custom question', () => {
+	test( 'a free signup with a custom question completes', async ( {
 		page,
 		seedEvent,
-	}) => {
-		const event = seedEvent('free', { block: 'unified-with-question' });
+	} ) => {
+		const event = seedEvent( 'free', { block: 'unified-with-question' } );
 		const stamp = Date.now();
-		const email = `unified.question.${stamp}@example.test`;
+		const email = `unified.question.${ stamp }@example.test`;
 
-		await page.goto(event.pageUrl);
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 
 		// The nested fair-form question, forwarded as inner block content,
 		// appears alongside the name/email fields.
-		const question = form.locator('[data-question-key="dietary"]');
-		await expect(question).toBeVisible();
-		await expect(question).toContainText('Dietary needs');
+		const question = form.locator( '[data-question-key="dietary"]' );
+		await expect( question ).toBeVisible();
+		await expect( question ).toContainText( 'Dietary needs' );
 
-		await form.locator('input[name="name"]').fill('Unified Visitor');
-		await form.locator('input[name="email"]').fill(email);
-		await question.locator('input[type="text"]').fill('No nuts');
+		await form.locator( 'input[name="name"]' ).fill( 'Unified Visitor' );
+		await form.locator( 'input[name="email"]' ).fill( email );
+		await question.locator( 'input[type="text"]' ).fill( 'No nuts' );
 
-		await form.locator('.form-button').click();
+		await form.locator( '.form-button' ).click();
 
 		await expect(
-			page.getByText('You have successfully registered', {
+			page.getByText( 'You have successfully registered', {
 				exact: false,
-			})
+			} )
 		).toBeVisible();
-	});
-});
+	} );
+} );

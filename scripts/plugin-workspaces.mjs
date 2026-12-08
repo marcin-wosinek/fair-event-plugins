@@ -47,29 +47,33 @@ export class PluginDiscoveryError extends Error {
 	/**
 	 * @param {string[]} problems One line per problem, naming the workspace.
 	 */
-	constructor(problems) {
+	constructor( problems ) {
 		super(
 			[
 				'Plugin workspace discovery failed:',
-				...problems.map((problem) => `  - ${problem}`),
+				...problems.map( ( problem ) => `  - ${ problem }` ),
 				'Fix the workspace, or add it to NON_PLUGIN_WORKSPACES in scripts/plugin-workspaces.mjs if it is not a WordPress plugin.',
-			].join('\n')
+			].join( '\n' )
 		);
 		this.name = 'PluginDiscoveryError';
 		this.problems = problems;
 	}
 }
 
-function hasMatch(regex, content) {
-	return new RegExp(regex.source, regex.flags.replace('g', '')).test(content);
+function hasMatch( regex, content ) {
+	return new RegExp( regex.source, regex.flags.replace( 'g', '' ) ).test(
+		content
+	);
 }
 
-function findPluginFiles(directory) {
-	return readdirSync(directory)
-		.filter((name) => name.endsWith('.php'))
-		.filter((name) => statSync(join(directory, name)).isFile())
-		.filter((name) =>
-			PLUGIN_NAME_RE.test(readFileSync(join(directory, name), 'utf8'))
+function findPluginFiles( directory ) {
+	return readdirSync( directory )
+		.filter( ( name ) => name.endsWith( '.php' ) )
+		.filter( ( name ) => statSync( join( directory, name ) ).isFile() )
+		.filter( ( name ) =>
+			PLUGIN_NAME_RE.test(
+				readFileSync( join( directory, name ), 'utf8' )
+			)
 		)
 		.sort();
 }
@@ -82,69 +86,75 @@ function findPluginFiles(directory) {
  *   Paths are relative to rootDir.
  * @throws {PluginDiscoveryError} When a workspace isn't a resolvable plugin.
  */
-export function discoverPlugins(rootDir) {
+export function discoverPlugins( rootDir ) {
 	const { workspaces = [] } = JSON.parse(
-		readFileSync(join(rootDir, 'package.json'), 'utf8')
+		readFileSync( join( rootDir, 'package.json' ), 'utf8' )
 	);
 	const plugins = [];
 	const problems = [];
 
-	for (const workspace of workspaces) {
-		if (Object.hasOwn(NON_PLUGIN_WORKSPACES, workspace)) {
+	for ( const workspace of workspaces ) {
+		if ( Object.hasOwn( NON_PLUGIN_WORKSPACES, workspace ) ) {
 			continue;
 		}
-		const directory = join(rootDir, workspace);
-		if (!existsSync(join(directory, 'package.json'))) {
-			problems.push(`${workspace}: ${workspace}/package.json not found`);
-			continue;
-		}
-
-		const pluginFiles = findPluginFiles(directory);
-		if (pluginFiles.length !== 1) {
+		const directory = join( rootDir, workspace );
+		if ( ! existsSync( join( directory, 'package.json' ) ) ) {
 			problems.push(
-				pluginFiles.length === 0
-					? `${workspace}: no top-level PHP file with a "Plugin Name:" header`
-					: `${workspace}: several PHP files with a "Plugin Name:" header (${pluginFiles
-							.map((file) => `${workspace}/${file}`)
-							.join(', ')})`
+				`${ workspace }: ${ workspace }/package.json not found`
 			);
 			continue;
 		}
 
-		const phpFile = `${workspace}/${pluginFiles[0]}`;
-		const readmeFile = `${workspace}/readme.txt`;
-		if (
-			!hasMatch(
-				VERSION_HEADER_RE,
-				readFileSync(join(rootDir, phpFile), 'utf8')
-			)
-		) {
-			problems.push(`${workspace}: no "Version:" header in ${phpFile}`);
+		const pluginFiles = findPluginFiles( directory );
+		if ( pluginFiles.length !== 1 ) {
+			problems.push(
+				pluginFiles.length === 0
+					? `${ workspace }: no top-level PHP file with a "Plugin Name:" header`
+					: `${ workspace }: several PHP files with a "Plugin Name:" header (${ pluginFiles
+							.map( ( file ) => `${ workspace }/${ file }` )
+							.join( ', ' ) })`
+			);
+			continue;
 		}
-		if (!existsSync(join(rootDir, readmeFile))) {
-			problems.push(`${workspace}: ${readmeFile} not found`);
-		} else if (
-			!hasMatch(
-				STABLE_TAG_RE,
-				readFileSync(join(rootDir, readmeFile), 'utf8')
+
+		const phpFile = `${ workspace }/${ pluginFiles[ 0 ] }`;
+		const readmeFile = `${ workspace }/readme.txt`;
+		if (
+			! hasMatch(
+				VERSION_HEADER_RE,
+				readFileSync( join( rootDir, phpFile ), 'utf8' )
 			)
 		) {
-			problems.push(`${workspace}: no "Stable tag:" in ${readmeFile}`);
+			problems.push(
+				`${ workspace }: no "Version:" header in ${ phpFile }`
+			);
+		}
+		if ( ! existsSync( join( rootDir, readmeFile ) ) ) {
+			problems.push( `${ workspace }: ${ readmeFile } not found` );
+		} else if (
+			! hasMatch(
+				STABLE_TAG_RE,
+				readFileSync( join( rootDir, readmeFile ), 'utf8' )
+			)
+		) {
+			problems.push(
+				`${ workspace }: no "Stable tag:" in ${ readmeFile }`
+			);
 		}
 
 		const { version } = JSON.parse(
-			readFileSync(join(directory, 'package.json'), 'utf8')
+			readFileSync( join( directory, 'package.json' ), 'utf8' )
 		);
-		plugins.push({
+		plugins.push( {
 			name: workspace,
 			phpFile,
 			readmeFile,
 			packageVersion: version,
-		});
+		} );
 	}
 
-	if (problems.length) {
-		throw new PluginDiscoveryError(problems);
+	if ( problems.length ) {
+		throw new PluginDiscoveryError( problems );
 	}
 	return plugins;
 }

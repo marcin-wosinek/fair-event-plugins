@@ -37,13 +37,13 @@ const NPM_DEPENDENCY_SECTIONS = [
 	'peerDependencies',
 ];
 
-const COMPOSER_DEPENDENCY_SECTIONS = ['require', 'require-dev'];
+const COMPOSER_DEPENDENCY_SECTIONS = [ 'require', 'require-dev' ];
 
-const UNSUPPORTED_LOCKFILES = new Set([
+const UNSUPPORTED_LOCKFILES = new Set( [
 	'yarn.lock',
 	'pnpm-lock.yaml',
 	'npm-shrinkwrap.json',
-]);
+] );
 
 const EXCEPTION_FIELDS = [
 	'advisory',
@@ -61,27 +61,27 @@ const EXCEPTION_FIELDS = [
  * @param {string} root Repository root.
  * @return {string[]} Paths.
  */
-export function listTrackedFiles(root) {
-	return execFileSync('git', ['ls-files', '-z'], {
+export function listTrackedFiles( root ) {
+	return execFileSync( 'git', [ 'ls-files', '-z' ], {
 		cwd: root,
 		encoding: 'utf8',
-	})
-		.split('\0')
-		.filter(Boolean);
+	} )
+		.split( '\0' )
+		.filter( Boolean );
 }
 
-function readJson(root, relative) {
-	return JSON.parse(readFileSync(path.join(root, relative), 'utf8'));
+function readJson( root, relative ) {
+	return JSON.parse( readFileSync( path.join( root, relative ), 'utf8' ) );
 }
 
-function directoryOf(relative) {
-	const directory = path.posix.dirname(relative);
+function directoryOf( relative ) {
+	const directory = path.posix.dirname( relative );
 	return directory === '.' ? '' : directory;
 }
 
-function siblingPath(relative, name) {
-	const directory = directoryOf(relative);
-	return directory ? `${directory}/${name}` : name;
+function siblingPath( relative, name ) {
+	const directory = directoryOf( relative );
+	return directory ? `${ directory }/${ name }` : name;
 }
 
 /**
@@ -90,11 +90,11 @@ function siblingPath(relative, name) {
  * @param {string} name Requirement name.
  * @return {boolean} Whether it is a platform requirement.
  */
-export function isComposerPlatformPackage(name) {
+export function isComposerPlatformPackage( name ) {
 	return (
 		/^(php|php-64bit|php-ipv6|php-zts|php-debug|hhvm|composer|composer-plugin-api|composer-runtime-api)$/.test(
 			name
-		) || /^(ext|lib)-/.test(name)
+		) || /^(ext|lib)-/.test( name )
 	);
 }
 
@@ -106,26 +106,27 @@ export function isComposerPlatformPackage(name) {
  * @param {string[]} files    Tracked files.
  * @return {Set<string>} Workspace directories.
  */
-function npmWorkspaceDirectories(manifest, files) {
-	const patterns = Array.isArray(manifest.workspaces)
+function npmWorkspaceDirectories( manifest, files ) {
+	const patterns = Array.isArray( manifest.workspaces )
 		? manifest.workspaces
-		: (manifest.workspaces?.packages ?? []);
+		: ( manifest.workspaces?.packages ?? [] );
 	const directories = new Set();
-	for (const pattern of patterns) {
-		const clean = pattern.replace(/\/$/, '');
-		if (clean.endsWith('/*')) {
-			const parent = clean.slice(0, -2);
-			for (const file of files) {
+	for ( const pattern of patterns ) {
+		const clean = pattern.replace( /\/$/, '' );
+		if ( clean.endsWith( '/*' ) ) {
+			const parent = clean.slice( 0, -2 );
+			for ( const file of files ) {
 				if (
-					file.startsWith(`${parent}/`) &&
-					file.split('/').length === parent.split('/').length + 2 &&
-					file.endsWith('/package.json')
+					file.startsWith( `${ parent }/` ) &&
+					file.split( '/' ).length ===
+						parent.split( '/' ).length + 2 &&
+					file.endsWith( '/package.json' )
 				) {
-					directories.add(directoryOf(file));
+					directories.add( directoryOf( file ) );
 				}
 			}
 		} else {
-			directories.add(clean);
+			directories.add( clean );
 		}
 	}
 	return directories;
@@ -140,34 +141,39 @@ function npmWorkspaceDirectories(manifest, files) {
  * @param {Object} manifest Parsed composer.json.
  * @return {Set<string>} Package names.
  */
-function composerPathPackages(root, relative, manifest) {
+function composerPathPackages( root, relative, manifest ) {
 	const names = new Set();
-	for (const repository of composerRepositories(manifest)) {
-		if (repository.type !== 'path' || typeof repository.url !== 'string') {
+	for ( const repository of composerRepositories( manifest ) ) {
+		if (
+			repository.type !== 'path' ||
+			typeof repository.url !== 'string'
+		) {
 			continue;
 		}
 		const target = path.posix.normalize(
-			path.posix.join(directoryOf(relative) || '.', repository.url)
+			path.posix.join( directoryOf( relative ) || '.', repository.url )
 		);
-		if (target.startsWith('..') || target.includes('*')) {
+		if ( target.startsWith( '..' ) || target.includes( '*' ) ) {
 			continue;
 		}
-		const targetManifest = path.join(root, target, 'composer.json');
-		if (existsSync(targetManifest)) {
-			const { name } = JSON.parse(readFileSync(targetManifest, 'utf8'));
-			if (name) {
-				names.add(name);
+		const targetManifest = path.join( root, target, 'composer.json' );
+		if ( existsSync( targetManifest ) ) {
+			const { name } = JSON.parse(
+				readFileSync( targetManifest, 'utf8' )
+			);
+			if ( name ) {
+				names.add( name );
 			}
 		}
 	}
 	return names;
 }
 
-function composerRepositories(manifest) {
+function composerRepositories( manifest ) {
 	const repositories = manifest.repositories ?? [];
-	return Array.isArray(repositories)
+	return Array.isArray( repositories )
 		? repositories
-		: Object.entries(repositories).map(([key, value]) =>
+		: Object.entries( repositories ).map( ( [ key, value ] ) =>
 				value === false
 					? { type: 'disabled', url: key }
 					: { ...value, url: value.url ?? key }
@@ -183,25 +189,25 @@ function composerRepositories(manifest) {
  * @param {Set<string>} workspaceNames Names of the root's workspaces.
  * @return {string} Identity.
  */
-export function npmIdentity(name, spec, workspaceNames) {
-	const value = String(spec).trim();
-	if (value.startsWith('npm:')) {
-		const target = value.slice(4).replace(/(.)@.*$/, '$1');
-		return `${name}@npm:${target}`;
+export function npmIdentity( name, spec, workspaceNames ) {
+	const value = String( spec ).trim();
+	if ( value.startsWith( 'npm:' ) ) {
+		const target = value.slice( 4 ).replace( /(.)@.*$/, '$1' );
+		return `${ name }@npm:${ target }`;
 	}
 	if (
 		/^(file|link|git|git\+[a-z]+|https?|github|gitlab|bitbucket|gist):/.test(
 			value
 		) ||
-		/^[^@./\s][^\s:]*\/[^\s]+$/.test(value)
+		/^[^@./\s][^\s:]*\/[^\s]+$/.test( value )
 	) {
-		if (value.startsWith('file:') || value.startsWith('link:')) {
-			return `${name}@${value}`;
+		if ( value.startsWith( 'file:' ) || value.startsWith( 'link:' ) ) {
+			return `${ name }@${ value }`;
 		}
-		return `${name}@${value.replace(/#.*$/, '')}`;
+		return `${ name }@${ value.replace( /#.*$/, '' ) }`;
 	}
-	if (workspaceNames.has(name)) {
-		return `workspace:${name}`;
+	if ( workspaceNames.has( name ) ) {
+		return `workspace:${ name }`;
 	}
 	return name;
 }
@@ -213,60 +219,60 @@ export function npmIdentity(name, spec, workspaceNames) {
  * @param {string[]} files Tracked files.
  * @return {{ecosystem: string, manifest: string, identity: string}[]} Dependencies.
  */
-export function collectDirectDependencies(root, files) {
+export function collectDirectDependencies( root, files ) {
 	const dependencies = [];
 	const workspaceNames = new Set();
-	if (files.includes('package.json')) {
-		for (const directory of npmWorkspaceDirectories(
-			readJson(root, 'package.json'),
+	if ( files.includes( 'package.json' ) ) {
+		for ( const directory of npmWorkspaceDirectories(
+			readJson( root, 'package.json' ),
 			files
-		)) {
-			const manifest = `${directory}/package.json`;
-			if (files.includes(manifest)) {
-				const { name } = readJson(root, manifest);
-				if (name) {
-					workspaceNames.add(name);
+		) ) {
+			const manifest = `${ directory }/package.json`;
+			if ( files.includes( manifest ) ) {
+				const { name } = readJson( root, manifest );
+				if ( name ) {
+					workspaceNames.add( name );
 				}
 			}
 		}
 	}
-	for (const file of files) {
-		const base = path.posix.basename(file);
-		if (base === 'package.json') {
-			const manifest = readJson(root, file);
-			for (const section of NPM_DEPENDENCY_SECTIONS) {
-				for (const [name, spec] of Object.entries(
-					manifest[section] ?? {}
-				)) {
-					dependencies.push({
+	for ( const file of files ) {
+		const base = path.posix.basename( file );
+		if ( base === 'package.json' ) {
+			const manifest = readJson( root, file );
+			for ( const section of NPM_DEPENDENCY_SECTIONS ) {
+				for ( const [ name, spec ] of Object.entries(
+					manifest[ section ] ?? {}
+				) ) {
+					dependencies.push( {
 						ecosystem: 'npm',
 						manifest: file,
-						identity: npmIdentity(name, spec, workspaceNames),
-					});
+						identity: npmIdentity( name, spec, workspaceNames ),
+					} );
 				}
 			}
-		} else if (base === 'composer.json') {
-			const manifest = readJson(root, file);
-			const pathPackages = composerPathPackages(root, file, manifest);
-			for (const repository of composerRepositories(manifest)) {
-				dependencies.push({
+		} else if ( base === 'composer.json' ) {
+			const manifest = readJson( root, file );
+			const pathPackages = composerPathPackages( root, file, manifest );
+			for ( const repository of composerRepositories( manifest ) ) {
+				dependencies.push( {
 					ecosystem: 'composer',
 					manifest: file,
-					identity: `repository:${repository.type}:${repository.url}`,
-				});
+					identity: `repository:${ repository.type }:${ repository.url }`,
+				} );
 			}
-			for (const section of COMPOSER_DEPENDENCY_SECTIONS) {
-				for (const name of Object.keys(manifest[section] ?? {})) {
-					if (isComposerPlatformPackage(name)) {
+			for ( const section of COMPOSER_DEPENDENCY_SECTIONS ) {
+				for ( const name of Object.keys( manifest[ section ] ?? {} ) ) {
+					if ( isComposerPlatformPackage( name ) ) {
 						continue;
 					}
-					dependencies.push({
+					dependencies.push( {
 						ecosystem: 'composer',
 						manifest: file,
-						identity: pathPackages.has(name)
-							? `path:${name}`
+						identity: pathPackages.has( name )
+							? `path:${ name }`
 							: name,
-					});
+					} );
 				}
 			}
 		}
@@ -281,93 +287,95 @@ export function collectDirectDependencies(root, files) {
  * @param {string[]} files Tracked files.
  * @return {{npm: string[], composer: string[], errors: string[]}} Sets.
  */
-export function discoverDependencySets(root, files) {
-	const tracked = new Set(files);
+export function discoverDependencySets( root, files ) {
+	const tracked = new Set( files );
 	const errors = [];
 	const npm = files.filter(
-		(file) => path.posix.basename(file) === 'package-lock.json'
+		( file ) => path.posix.basename( file ) === 'package-lock.json'
 	);
 	const composer = files.filter(
-		(file) => path.posix.basename(file) === 'composer.lock'
+		( file ) => path.posix.basename( file ) === 'composer.lock'
 	);
 
-	for (const file of files) {
-		if (UNSUPPORTED_LOCKFILES.has(path.posix.basename(file))) {
+	for ( const file of files ) {
+		if ( UNSUPPORTED_LOCKFILES.has( path.posix.basename( file ) ) ) {
 			errors.push(
-				`${file}: unsupported lockfile; only package-lock.json and composer.lock are audited.`
+				`${ file }: unsupported lockfile; only package-lock.json and composer.lock are audited.`
 			);
 		}
 	}
 
-	const workspaces = tracked.has('package.json')
-		? npmWorkspaceDirectories(readJson(root, 'package.json'), files)
+	const workspaces = tracked.has( 'package.json' )
+		? npmWorkspaceDirectories( readJson( root, 'package.json' ), files )
 		: new Set();
-	for (const directory of workspaces) {
-		if (!tracked.has(`${directory}/package.json`)) {
+	for ( const directory of workspaces ) {
+		if ( ! tracked.has( `${ directory }/package.json` ) ) {
 			errors.push(
-				`package.json: workspace "${directory}" has no tracked package.json.`
+				`package.json: workspace "${ directory }" has no tracked package.json.`
 			);
 		}
 	}
 
-	for (const file of files) {
-		const base = path.posix.basename(file);
-		if (base === 'package.json') {
-			if (workspaces.has(directoryOf(file))) {
-				if (!tracked.has('package-lock.json')) {
+	for ( const file of files ) {
+		const base = path.posix.basename( file );
+		if ( base === 'package.json' ) {
+			if ( workspaces.has( directoryOf( file ) ) ) {
+				if ( ! tracked.has( 'package-lock.json' ) ) {
 					errors.push(
-						`${file}: workspace dependencies need the root package-lock.json.`
+						`${ file }: workspace dependencies need the root package-lock.json.`
 					);
 				}
 				continue;
 			}
-			const manifest = readJson(root, file);
+			const manifest = readJson( root, file );
 			const hasDependencies = NPM_DEPENDENCY_SECTIONS.some(
-				(section) => Object.keys(manifest[section] ?? {}).length > 0
+				( section ) =>
+					Object.keys( manifest[ section ] ?? {} ).length > 0
 			);
 			if (
 				hasDependencies &&
-				!tracked.has(siblingPath(file, 'package-lock.json'))
+				! tracked.has( siblingPath( file, 'package-lock.json' ) )
 			) {
 				errors.push(
-					`${file}: dependencies without a tracked package-lock.json.`
+					`${ file }: dependencies without a tracked package-lock.json.`
 				);
 			}
-		} else if (base === 'composer.json') {
-			const manifest = readJson(root, file);
-			const pathPackages = composerPathPackages(root, file, manifest);
-			const external = COMPOSER_DEPENDENCY_SECTIONS.flatMap((section) =>
-				Object.keys(manifest[section] ?? {})
+		} else if ( base === 'composer.json' ) {
+			const manifest = readJson( root, file );
+			const pathPackages = composerPathPackages( root, file, manifest );
+			const external = COMPOSER_DEPENDENCY_SECTIONS.flatMap(
+				( section ) => Object.keys( manifest[ section ] ?? {} )
 			).filter(
-				(name) =>
-					!isComposerPlatformPackage(name) && !pathPackages.has(name)
+				( name ) =>
+					! isComposerPlatformPackage( name ) &&
+					! pathPackages.has( name )
 			);
 			if (
 				external.length > 0 &&
-				!tracked.has(siblingPath(file, 'composer.lock'))
+				! tracked.has( siblingPath( file, 'composer.lock' ) )
 			) {
 				errors.push(
-					`${file}: requires ${external.join(', ')} without a tracked composer.lock.`
+					`${ file }: requires ${ external.join( ', ' ) } without a tracked composer.lock.`
 				);
 			}
 			const audit = manifest.config?.audit ?? {};
-			for (const key of [
+			for ( const key of [
 				'ignore',
 				'ignore-severity',
 				'ignore-abandoned',
-			]) {
-				const value = audit[key];
+			] ) {
+				const value = audit[ key ];
 				if (
 					value !== undefined &&
-					!(Array.isArray(value) && value.length === 0) &&
-					!(
+					! ( Array.isArray( value ) && value.length === 0 ) &&
+					! (
 						typeof value === 'object' &&
 						value !== null &&
-						Object.keys(value).length === 0
+						Object.keys( value ).length === 0
 					)
 				) {
 					errors.push(
-						`${file}: config.audit.${key} would hide findings; use a policy exception instead.`
+						`${ file }: config.audit.${ key } would hide findings; use a policy exception instead.`
 					);
 				}
 			}
@@ -377,11 +385,11 @@ export function discoverDependencySets(root, files) {
 	return { npm, composer, errors };
 }
 
-function isDate(value) {
+function isDate( value ) {
 	return (
 		typeof value === 'string' &&
-		/^\d{4}-\d{2}-\d{2}$/.test(value) &&
-		!Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+		/^\d{4}-\d{2}-\d{2}$/.test( value ) &&
+		! Number.isNaN( Date.parse( `${ value }T00:00:00Z` ) )
 	);
 }
 
@@ -393,68 +401,76 @@ function isDate(value) {
  * @param {string} label Policy file name for messages.
  * @return {{policy: Object|null, errors: string[]}} Result.
  */
-export function parsePolicy(text, today, label = POLICY_PATH) {
+export function parsePolicy( text, today, label = POLICY_PATH ) {
 	let policy;
 	try {
-		policy = JSON.parse(text);
-	} catch (error) {
+		policy = JSON.parse( text );
+	} catch ( error ) {
 		return {
 			policy: null,
-			errors: [`${label}: invalid JSON: ${error.message}`],
+			errors: [ `${ label }: invalid JSON: ${ error.message }` ],
 		};
 	}
 	const errors = [];
-	if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
-		return { policy: null, errors: [`${label}: must be an object.`] };
+	if ( ! policy || typeof policy !== 'object' || Array.isArray( policy ) ) {
+		return { policy: null, errors: [ `${ label }: must be an object.` ] };
 	}
-	for (const ecosystem of ['npm', 'composer']) {
-		const manifests = policy[ecosystem];
+	for ( const ecosystem of [ 'npm', 'composer' ] ) {
+		const manifests = policy[ ecosystem ];
 		if (
-			!manifests ||
+			! manifests ||
 			typeof manifests !== 'object' ||
-			Array.isArray(manifests)
+			Array.isArray( manifests )
 		) {
 			errors.push(
-				`${label}: "${ecosystem}" must map manifest paths to package lists.`
+				`${ label }: "${ ecosystem }" must map manifest paths to package lists.`
 			);
 			continue;
 		}
-		for (const [manifest, packages] of Object.entries(manifests)) {
+		for ( const [ manifest, packages ] of Object.entries( manifests ) ) {
 			if (
-				!Array.isArray(packages) ||
-				packages.some((entry) => typeof entry !== 'string')
+				! Array.isArray( packages ) ||
+				packages.some( ( entry ) => typeof entry !== 'string' )
 			) {
 				errors.push(
-					`${label}: ${ecosystem} "${manifest}" must list package names as strings.`
+					`${ label }: ${ ecosystem } "${ manifest }" must list package names as strings.`
 				);
 			}
 		}
 	}
-	if (!Array.isArray(policy.exceptions)) {
-		errors.push(`${label}: "exceptions" must be an array.`);
+	if ( ! Array.isArray( policy.exceptions ) ) {
+		errors.push( `${ label }: "exceptions" must be an array.` );
 	} else {
-		policy.exceptions.forEach((exception, index) => {
-			const where = `${label}: exceptions[${index}]`;
-			if (!exception || typeof exception !== 'object') {
-				errors.push(`${where} must be an object.`);
+		policy.exceptions.forEach( ( exception, index ) => {
+			const where = `${ label }: exceptions[${ index }]`;
+			if ( ! exception || typeof exception !== 'object' ) {
+				errors.push( `${ where } must be an object.` );
 				return;
 			}
-			for (const field of EXCEPTION_FIELDS) {
+			for ( const field of EXCEPTION_FIELDS ) {
 				if (
-					typeof exception[field] !== 'string' ||
-					exception[field].trim() === ''
+					typeof exception[ field ] !== 'string' ||
+					exception[ field ].trim() === ''
 				) {
-					errors.push(`${where} needs a non-empty "${field}".`);
+					errors.push( `${ where } needs a non-empty "${ field }".` );
 				}
 			}
-			if (exception.expires !== undefined && !isDate(exception.expires)) {
-				errors.push(`${where} "expires" must be a YYYY-MM-DD date.`);
-			} else if (isDate(exception.expires) && exception.expires < today) {
+			if (
+				exception.expires !== undefined &&
+				! isDate( exception.expires )
+			) {
 				errors.push(
-					`${where} (${exception.advisory} in ${exception.package}) expired on ${exception.expires}.`
+					`${ where } "expires" must be a YYYY-MM-DD date.`
+				);
+			} else if (
+				isDate( exception.expires ) &&
+				exception.expires < today
+			) {
+				errors.push(
+					`${ where } (${ exception.advisory } in ${ exception.package }) expired on ${ exception.expires }.`
 				);
 			}
-		});
+		} );
 	}
 	return { policy: errors.length === 0 ? policy : null, errors };
 }
@@ -467,9 +483,9 @@ export function parsePolicy(text, today, label = POLICY_PATH) {
  * @param {boolean} optional Treat a missing file as "no exceptions".
  * @return {{policy: Object|null, errors: string[]}} Result.
  */
-export function loadPolicy(file, today, optional = false) {
-	if (!existsSync(file)) {
-		if (optional) {
+export function loadPolicy( file, today, optional = false ) {
+	if ( ! existsSync( file ) ) {
+		if ( optional ) {
 			return {
 				policy: { npm: {}, composer: {}, exceptions: [] },
 				errors: [],
@@ -478,14 +494,14 @@ export function loadPolicy(file, today, optional = false) {
 		return {
 			policy: null,
 			errors: [
-				`${file}: dependency policy not found. CI reads it from the base branch, so it must be merged before it can approve anything.`,
+				`${ file }: dependency policy not found. CI reads it from the base branch, so it must be merged before it can approve anything.`,
 			],
 		};
 	}
 	return parsePolicy(
-		readFileSync(file, 'utf8'),
+		readFileSync( file, 'utf8' ),
 		today,
-		path.relative(process.cwd(), file) || file
+		path.relative( process.cwd(), file ) || file
 	);
 }
 
@@ -496,13 +512,13 @@ export function loadPolicy(file, today, optional = false) {
  * @param {Object} policy Parsed policy.
  * @return {string[]} Errors.
  */
-export function checkPolicy(dependencies, policy) {
+export function checkPolicy( dependencies, policy ) {
 	const errors = [];
-	for (const { ecosystem, manifest, identity } of dependencies) {
-		const approved = policy[ecosystem]?.[manifest] ?? [];
-		if (!approved.includes(identity)) {
+	for ( const { ecosystem, manifest, identity } of dependencies ) {
+		const approved = policy[ ecosystem ]?.[ manifest ] ?? [];
+		if ( ! approved.includes( identity ) ) {
 			errors.push(
-				`${manifest}: ${ecosystem} dependency "${identity}" is not approved in the base branch's ${POLICY_PATH}.`
+				`${ manifest }: ${ ecosystem } dependency "${ identity }" is not approved in the base branch's ${ POLICY_PATH }.`
 			);
 		}
 	}
@@ -516,31 +532,31 @@ export function checkPolicy(dependencies, policy) {
  * @param {Object[]} exceptions Exceptions to keep.
  * @return {Object} Policy.
  */
-export function seedPolicy(dependencies, exceptions = []) {
+export function seedPolicy( dependencies, exceptions = [] ) {
 	const policy = { npm: {}, composer: {}, exceptions };
-	for (const { ecosystem, manifest, identity } of dependencies) {
-		const list = (policy[ecosystem][manifest] ??= []);
-		if (!list.includes(identity)) {
-			list.push(identity);
+	for ( const { ecosystem, manifest, identity } of dependencies ) {
+		const list = ( policy[ ecosystem ][ manifest ] ??= [] );
+		if ( ! list.includes( identity ) ) {
+			list.push( identity );
 		}
 	}
-	for (const ecosystem of ['npm', 'composer']) {
-		policy[ecosystem] = Object.fromEntries(
-			Object.entries(policy[ecosystem])
-				.sort(([a], [b]) => a.localeCompare(b))
-				.map(([manifest, list]) => [manifest, list.sort()])
+	for ( const ecosystem of [ 'npm', 'composer' ] ) {
+		policy[ ecosystem ] = Object.fromEntries(
+			Object.entries( policy[ ecosystem ] )
+				.sort( ( [ a ], [ b ] ) => a.localeCompare( b ) )
+				.map( ( [ manifest, list ] ) => [ manifest, list.sort() ] )
 		);
 	}
 	return policy;
 }
 
-function parseJsonReport(stdout, label) {
+function parseJsonReport( stdout, label ) {
 	try {
-		return { report: JSON.parse(stdout) };
+		return { report: JSON.parse( stdout ) };
 	} catch {
-		const excerpt = String(stdout).trim().slice(0, 300);
+		const excerpt = String( stdout ).trim().slice( 0, 300 );
 		return {
-			error: `${label}: audit output is not JSON${excerpt ? `: ${excerpt}` : ' (empty output)'}.`,
+			error: `${ label }: audit output is not JSON${ excerpt ? `: ${ excerpt }` : ' (empty output)' }.`,
 		};
 	}
 }
@@ -554,12 +570,12 @@ function parseJsonReport(stdout, label) {
  * @param {string} lockfile   Dependency set.
  * @return {{findings: Object[], error?: string}} Result.
  */
-export function parseNpmAudit(stdout, exitCode, lockfile) {
-	const { report, error } = parseJsonReport(stdout, lockfile);
-	if (error) {
+export function parseNpmAudit( stdout, exitCode, lockfile ) {
+	const { report, error } = parseJsonReport( stdout, lockfile );
+	if ( error ) {
 		return { findings: [], error };
 	}
-	if (report.error) {
+	if ( report.error ) {
 		const detail =
 			report.error.summary ||
 			report.message ||
@@ -567,48 +583,49 @@ export function parseNpmAudit(stdout, exitCode, lockfile) {
 			'unknown error';
 		return {
 			findings: [],
-			error: `${lockfile}: npm audit failed: ${detail}.`,
+			error: `${ lockfile }: npm audit failed: ${ detail }.`,
 		};
 	}
 	if (
-		!report.vulnerabilities ||
+		! report.vulnerabilities ||
 		typeof report.metadata?.vulnerabilities !== 'object'
 	) {
 		return {
 			findings: [],
-			error: `${lockfile}: npm audit report has no vulnerability data.`,
+			error: `${ lockfile }: npm audit report has no vulnerability data.`,
 		};
 	}
 	const findings = [];
-	for (const entry of Object.values(report.vulnerabilities)) {
-		for (const via of entry.via ?? []) {
-			if (typeof via !== 'object' || via === null) {
+	for ( const entry of Object.values( report.vulnerabilities ) ) {
+		for ( const via of entry.via ?? [] ) {
+			if ( typeof via !== 'object' || via === null ) {
 				continue;
 			}
 			const url = via.url ?? '';
-			findings.push({
+			findings.push( {
 				dependencySet: lockfile,
 				package: via.name ?? entry.name,
 				severity: via.severity ?? entry.severity,
-				advisory: url.split('/').pop() || String(via.source),
-				identifiers: [url.split('/').pop(), String(via.source)].filter(
-					Boolean
-				),
+				advisory: url.split( '/' ).pop() || String( via.source ),
+				identifiers: [
+					url.split( '/' ).pop(),
+					String( via.source ),
+				].filter( Boolean ),
 				title: via.title ?? '',
 				range: via.range ?? '',
-			});
+			} );
 		}
 	}
-	if (exitCode !== 0 && findings.length === 0) {
+	if ( exitCode !== 0 && findings.length === 0 ) {
 		return {
 			findings,
-			error: `${lockfile}: npm audit exited with ${exitCode} without reporting an advisory.`,
+			error: `${ lockfile }: npm audit exited with ${ exitCode } without reporting an advisory.`,
 		};
 	}
-	if (exitCode === 0 && findings.length > 0) {
+	if ( exitCode === 0 && findings.length > 0 ) {
 		return {
 			findings,
-			error: `${lockfile}: npm audit reported advisories but exited successfully.`,
+			error: `${ lockfile }: npm audit reported advisories but exited successfully.`,
 		};
 	}
 	return { findings };
@@ -622,44 +639,47 @@ export function parseNpmAudit(stdout, exitCode, lockfile) {
  * @param {string} lockfile Dependency set.
  * @return {{findings: Object[], error?: string}} Result.
  */
-export function parseComposerAudit(stdout, exitCode, lockfile) {
-	const { report, error } = parseJsonReport(stdout, lockfile);
-	if (error) {
+export function parseComposerAudit( stdout, exitCode, lockfile ) {
+	const { report, error } = parseJsonReport( stdout, lockfile );
+	if ( error ) {
 		return { findings: [], error };
 	}
-	if (!report || report.advisories === undefined) {
+	if ( ! report || report.advisories === undefined ) {
 		return {
 			findings: [],
-			error: `${lockfile}: composer audit report has no advisory data.`,
+			error: `${ lockfile }: composer audit report has no advisory data.`,
 		};
 	}
-	const groups = Array.isArray(report.advisories)
+	const groups = Array.isArray( report.advisories )
 		? report.advisories
-		: Object.values(report.advisories);
-	const findings = groups.flat().map((advisory) => {
+		: Object.values( report.advisories );
+	const findings = groups.flat().map( ( advisory ) => {
 		const identifiers = [
 			advisory.advisoryId,
 			advisory.cve,
-			...(advisory.sources ?? []).map((source) => source.remoteId),
-		].filter(Boolean);
+			...( advisory.sources ?? [] ).map( ( source ) => source.remoteId ),
+		].filter( Boolean );
 		return {
 			dependencySet: lockfile,
 			package: advisory.packageName,
 			severity: advisory.severity ?? 'unknown',
 			advisory:
-				identifiers.find((id) => /^GHSA-/.test(id)) ??
-				identifiers[0] ??
+				identifiers.find( ( id ) => /^GHSA-/.test( id ) ) ??
+				identifiers[ 0 ] ??
 				'unknown',
 			identifiers,
 			title: advisory.title ?? '',
 			range: advisory.affectedVersions ?? '',
 		};
-	});
+	} );
 	// Bit 1 = vulnerable packages; abandoned packages are reported only.
-	if ((exitCode & ~3) !== 0 || (exitCode & 1 && findings.length === 0)) {
+	if (
+		( exitCode & ~3 ) !== 0 ||
+		( exitCode & 1 && findings.length === 0 )
+	) {
 		return {
 			findings,
-			error: `${lockfile}: composer audit exited with ${exitCode}.`,
+			error: `${ lockfile }: composer audit exited with ${ exitCode }.`,
 		};
 	}
 	return { findings };
@@ -672,28 +692,28 @@ export function parseComposerAudit(stdout, exitCode, lockfile) {
  * @param {Object[]} exceptions Valid, unexpired policy exceptions.
  * @return {{blocking: Object[], excepted: Object[], unused: Object[]}} Result.
  */
-export function applyExceptions(findings, exceptions) {
+export function applyExceptions( findings, exceptions ) {
 	const used = new Set();
 	const blocking = [];
 	const excepted = [];
-	for (const finding of findings) {
+	for ( const finding of findings ) {
 		const match = exceptions.find(
-			(exception) =>
+			( exception ) =>
 				exception.dependencySet === finding.dependencySet &&
 				exception.package === finding.package &&
-				finding.identifiers.includes(exception.advisory)
+				finding.identifiers.includes( exception.advisory )
 		);
-		if (match) {
-			used.add(match);
-			excepted.push(finding);
+		if ( match ) {
+			used.add( match );
+			excepted.push( finding );
 		} else {
-			blocking.push(finding);
+			blocking.push( finding );
 		}
 	}
 	return {
 		blocking,
 		excepted,
-		unused: exceptions.filter((exception) => !used.has(exception)),
+		unused: exceptions.filter( ( exception ) => ! used.has( exception ) ),
 	};
 }
 
@@ -706,7 +726,7 @@ function auditEnvironment() {
 	return env;
 }
 
-function runNpmAudit(root, lockfile) {
+function runNpmAudit( root, lockfile ) {
 	const result = spawnSync(
 		'npm',
 		[
@@ -720,26 +740,26 @@ function runNpmAudit(root, lockfile) {
 			'--json',
 		],
 		{
-			cwd: path.join(root, directoryOf(lockfile)),
+			cwd: path.join( root, directoryOf( lockfile ) ),
 			encoding: 'utf8',
 			env: auditEnvironment(),
 			maxBuffer: 64 * 1024 * 1024,
 		}
 	);
-	if (result.error) {
+	if ( result.error ) {
 		return {
 			findings: [],
-			error: `${lockfile}: ${result.error.message}`,
+			error: `${ lockfile }: ${ result.error.message }`,
 		};
 	}
-	return parseNpmAudit(result.stdout, result.status ?? 1, lockfile);
+	return parseNpmAudit( result.stdout, result.status ?? 1, lockfile );
 }
 
-function runComposerAudit(root, lockfile) {
-	const lock = readJson(root, lockfile);
+function runComposerAudit( root, lockfile ) {
+	const lock = readJson( root, lockfile );
 	if (
-		(lock.packages ?? []).length === 0 &&
-		(lock['packages-dev'] ?? []).length === 0
+		( lock.packages ?? [] ).length === 0 &&
+		( lock[ 'packages-dev' ] ?? [] ).length === 0
 	) {
 		// Composer prints "No packages - skipping audit." instead of JSON.
 		return { findings: [], empty: true };
@@ -754,7 +774,7 @@ function runComposerAudit(root, lockfile) {
 			'--no-interaction',
 			'--abandoned=report',
 			'--format=json',
-			`--working-dir=${path.join(root, directoryOf(lockfile))}`,
+			`--working-dir=${ path.join( root, directoryOf( lockfile ) ) }`,
 		],
 		{
 			encoding: 'utf8',
@@ -762,10 +782,10 @@ function runComposerAudit(root, lockfile) {
 			maxBuffer: 64 * 1024 * 1024,
 		}
 	);
-	if (result.error) {
+	if ( result.error ) {
 		return {
 			findings: [],
-			error: `${lockfile}: ${result.error.message}`,
+			error: `${ lockfile }: ${ result.error.message }`,
 		};
 	}
 	const parsed = parseComposerAudit(
@@ -773,18 +793,18 @@ function runComposerAudit(root, lockfile) {
 		result.status ?? 1,
 		lockfile
 	);
-	if (parsed.error && result.stderr.trim()) {
-		parsed.error += `\n${result.stderr.trim()}`;
+	if ( parsed.error && result.stderr.trim() ) {
+		parsed.error += `\n${ result.stderr.trim() }`;
 	}
 	return parsed;
 }
 
 function today() {
-	return new Date().toISOString().slice(0, 10);
+	return new Date().toISOString().slice( 0, 10 );
 }
 
-function describe(finding) {
-	return `  ${finding.severity.padEnd(8)} ${finding.package} ${finding.range} — ${finding.advisory} ${finding.title}`.trimEnd();
+function describe( finding ) {
+	return `  ${ finding.severity.padEnd( 8 ) } ${ finding.package } ${ finding.range } — ${ finding.advisory } ${ finding.title }`.trimEnd();
 }
 
 /**
@@ -795,133 +815,136 @@ function describe(finding) {
  * @param {string}           policyFile Policy path.
  * @return {number} Exit code.
  */
-function runAudit(ecosystem, root, policyFile) {
-	const files = listTrackedFiles(root);
-	const sets = discoverDependencySets(root, files);
-	const { policy, errors } = loadPolicy(policyFile, today(), true);
-	errors.push(...sets.errors);
-	const lockfiles = sets[ecosystem];
-	if (lockfiles.length === 0) {
-		errors.push(`No tracked ${ecosystem} lockfiles found.`);
+function runAudit( ecosystem, root, policyFile ) {
+	const files = listTrackedFiles( root );
+	const sets = discoverDependencySets( root, files );
+	const { policy, errors } = loadPolicy( policyFile, today(), true );
+	errors.push( ...sets.errors );
+	const lockfiles = sets[ ecosystem ];
+	if ( lockfiles.length === 0 ) {
+		errors.push( `No tracked ${ ecosystem } lockfiles found.` );
 	}
 	const exceptions = policy?.exceptions ?? [];
 	const allFindings = [];
-	for (const lockfile of lockfiles) {
+	for ( const lockfile of lockfiles ) {
 		const result =
 			ecosystem === 'npm'
-				? runNpmAudit(root, lockfile)
-				: runComposerAudit(root, lockfile);
+				? runNpmAudit( root, lockfile )
+				: runComposerAudit( root, lockfile );
 		const { blocking, excepted } = applyExceptions(
 			result.findings,
 			exceptions
 		);
-		allFindings.push(...result.findings);
+		allFindings.push( ...result.findings );
 		const status = result.error
 			? 'ERROR'
 			: blocking.length > 0
-				? `${blocking.length} advisor${blocking.length === 1 ? 'y' : 'ies'}`
+				? `${ blocking.length } advisor${ blocking.length === 1 ? 'y' : 'ies' }`
 				: result.empty
 					? 'no packages'
 					: 'clean';
-		console.log(`${lockfile}: ${status}`);
-		blocking.forEach((finding) => console.log(describe(finding)));
-		excepted.forEach((finding) =>
-			console.log(`${describe(finding)} (policy exception)`)
+		console.log( `${ lockfile }: ${ status }` );
+		blocking.forEach( ( finding ) => console.log( describe( finding ) ) );
+		excepted.forEach( ( finding ) =>
+			console.log( `${ describe( finding ) } (policy exception)` )
 		);
-		if (result.error) {
-			errors.push(result.error);
+		if ( result.error ) {
+			errors.push( result.error );
 		}
-		if (blocking.length > 0) {
+		if ( blocking.length > 0 ) {
 			errors.push(
-				`${lockfile}: ${blocking.length} unresolved advisor${blocking.length === 1 ? 'y' : 'ies'}.`
+				`${ lockfile }: ${ blocking.length } unresolved advisor${ blocking.length === 1 ? 'y' : 'ies' }.`
 			);
 		}
 	}
-	const { unused } = applyExceptions(allFindings, exceptions);
-	for (const exception of unused.filter((e) =>
-		lockfiles.includes(e.dependencySet)
-	)) {
+	const { unused } = applyExceptions( allFindings, exceptions );
+	for ( const exception of unused.filter( ( e ) =>
+		lockfiles.includes( e.dependencySet )
+	) ) {
 		console.log(
-			`Note: exception ${exception.advisory} for ${exception.package} in ${exception.dependencySet} no longer matches a finding; remove it.`
+			`Note: exception ${ exception.advisory } for ${ exception.package } in ${ exception.dependencySet } no longer matches a finding; remove it.`
 		);
 	}
-	if (errors.length > 0) {
-		console.error(`\n${errors.join('\n')}`);
+	if ( errors.length > 0 ) {
+		console.error( `\n${ errors.join( '\n' ) }` );
 		console.error(
-			`\n${ecosystem} audit failed (DEPENDENCY_SECURITY.md § Failing checks).`
+			`\n${ ecosystem } audit failed (DEPENDENCY_SECURITY.md § Failing checks).`
 		);
 		return 1;
 	}
 	console.log(
-		`\n${ecosystem} audit passed for ${lockfiles.length} lockfile(s).`
+		`\n${ ecosystem } audit passed for ${ lockfiles.length } lockfile(s).`
 	);
 	return 0;
 }
 
-function runPolicy(root, policyFile) {
-	const files = listTrackedFiles(root);
-	const { policy, errors } = loadPolicy(policyFile, today());
-	errors.push(...discoverDependencySets(root, files).errors);
-	if (policy) {
+function runPolicy( root, policyFile ) {
+	const files = listTrackedFiles( root );
+	const { policy, errors } = loadPolicy( policyFile, today() );
+	errors.push( ...discoverDependencySets( root, files ).errors );
+	if ( policy ) {
 		errors.push(
-			...checkPolicy(collectDirectDependencies(root, files), policy)
+			...checkPolicy( collectDirectDependencies( root, files ), policy )
 		);
 	}
-	if (errors.length > 0) {
-		console.error(errors.join('\n'));
+	if ( errors.length > 0 ) {
+		console.error( errors.join( '\n' ) );
 		console.error(
 			`\nDependency policy failed (DEPENDENCY_SECURITY.md § Package approval).`
 		);
 		return 1;
 	}
-	console.log('Every direct dependency is approved.');
+	console.log( 'Every direct dependency is approved.' );
 	return 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
 	const root = path.resolve(
-		path.dirname(fileURLToPath(import.meta.url)),
+		path.dirname( fileURLToPath( import.meta.url ) ),
 		'..'
 	);
-	const [command, ...rest] = process.argv.slice(2);
-	const policyIndex = rest.indexOf('--policy-file');
+	const [ command, ...rest ] = process.argv.slice( 2 );
+	const policyIndex = rest.indexOf( '--policy-file' );
 	const policyFile =
 		policyIndex === -1
-			? path.join(root, POLICY_PATH)
-			: path.resolve(rest[policyIndex + 1]);
+			? path.join( root, POLICY_PATH )
+			: path.resolve( rest[ policyIndex + 1 ] );
 
-	if (command === 'audit-npm') {
-		process.exit(runAudit('npm', root, policyFile));
-	} else if (command === 'audit-composer') {
-		process.exit(runAudit('composer', root, policyFile));
-	} else if (command === 'policy') {
-		process.exit(runPolicy(root, policyFile));
-	} else if (command === 'seed-policy') {
+	if ( command === 'audit-npm' ) {
+		process.exit( runAudit( 'npm', root, policyFile ) );
+	} else if ( command === 'audit-composer' ) {
+		process.exit( runAudit( 'composer', root, policyFile ) );
+	} else if ( command === 'policy' ) {
+		process.exit( runPolicy( root, policyFile ) );
+	} else if ( command === 'seed-policy' ) {
 		let exceptions = [];
-		if (existsSync(policyFile)) {
+		if ( existsSync( policyFile ) ) {
 			try {
 				exceptions =
-					JSON.parse(readFileSync(policyFile, 'utf8')).exceptions ??
-					[];
-			} catch (error) {
+					JSON.parse( readFileSync( policyFile, 'utf8' ) )
+						.exceptions ?? [];
+			} catch ( error ) {
 				console.error(
-					`${policyFile}: invalid JSON, not overwriting it: ${error.message}`
+					`${ policyFile }: invalid JSON, not overwriting it: ${ error.message }`
 				);
-				process.exit(1);
+				process.exit( 1 );
 			}
 		}
 		const policy = seedPolicy(
-			collectDirectDependencies(root, listTrackedFiles(root)),
+			collectDirectDependencies( root, listTrackedFiles( root ) ),
 			exceptions
 		);
-		writeFileSync(policyFile, `${JSON.stringify(policy, null, '\t')}\n`);
+		writeFileSync(
+			policyFile,
+			`${ JSON.stringify( policy, null, '\t' ) }\n`
+		);
 		console.log(
-			`Wrote ${path.relative(root, policyFile)}; review the diff and commit only the approvals you intend.`
+			`Wrote ${ path.relative( root, policyFile ) }; review the diff and commit only the approvals you intend.`
 		);
 	} else {
 		console.error(
 			'Usage: dependency-security.mjs <audit-npm|audit-composer|policy|seed-policy> [--policy-file <path>]'
 		);
-		process.exit(2);
+		process.exit( 2 );
 	}
 }

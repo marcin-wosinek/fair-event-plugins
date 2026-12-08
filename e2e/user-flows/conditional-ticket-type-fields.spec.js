@@ -17,42 +17,44 @@ import { runScript } from '../support/wp-cli.js';
 
 let event;
 
-test.beforeAll(() => {
-	event = runScript('seed-conditional-ticket-type.php', 'E2E_SEED');
-});
+test.beforeAll( () => {
+	event = runScript( 'seed-conditional-ticket-type.php', 'E2E_SEED' );
+} );
 
-test.describe('conditional signup fields by ticket type', () => {
-	test('reveals the question only while the referenced ticket type is selected', async ({
+test.describe( 'conditional signup fields by ticket type', () => {
+	test( 'reveals the question only while the referenced ticket type is selected', async ( {
 		page,
-	}) => {
-		await page.goto(event.pageUrl);
+	} ) => {
+		await page.goto( event.pageUrl );
 
-		const form = page.locator('.fair-events-get-tickets-form');
-		await expect(form).toBeVisible();
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await expect( form ).toBeVisible();
 
 		const adultRadio = form.locator(
-			`input[name="ticket_type_id"][value="${event.adultTypeId}"]`
+			`input[name="ticket_type_id"][value="${ event.adultTypeId }"]`
 		);
 		const childRadio = form.locator(
-			`input[name="ticket_type_id"][value="${event.childTypeId}"]`
+			`input[name="ticket_type_id"][value="${ event.childTypeId }"]`
 		);
-		await expect(adultRadio).toHaveCount(1);
-		await expect(childRadio).toHaveCount(1);
+		await expect( adultRadio ).toHaveCount( 1 );
+		await expect( childRadio ).toHaveCount( 1 );
 
 		// The conditional wraps the "guardian" question; it is display:none
 		// until the Adult ticket type is selected.
-		const guardianQuestion = form.locator('[data-question-key="guardian"]');
+		const guardianQuestion = form.locator(
+			'[data-question-key="guardian"]'
+		);
 
 		// Selecting the Child type keeps it hidden.
 		await childRadio.check();
-		await expect(guardianQuestion).toBeHidden();
+		await expect( guardianQuestion ).toBeHidden();
 
 		// Selecting the Adult type reveals it.
 		await adultRadio.check();
-		await expect(guardianQuestion).toBeVisible();
+		await expect( guardianQuestion ).toBeVisible();
 
 		// Switching back to Child hides it again.
 		await childRadio.check();
-		await expect(guardianQuestion).toBeHidden();
-	});
-});
+		await expect( guardianQuestion ).toBeHidden();
+	} );
+} );
