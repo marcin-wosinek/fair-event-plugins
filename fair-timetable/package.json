@@ -12,7 +12,7 @@
 		"clean": "rm -rf build",
 		"prebuild": "npm run clean",
 		"start": "webpack --mode=development --watch --config webpack.config.cjs",
-		"format": "wp-scripts format",
+		"format": "node ../scripts/format.mjs",
 		"makepot": "wp i18n make-pot . languages/fair-timetable.pot --exclude=node_modules,vendor,tests,build,svn",
 		"makejson": "wp i18n make-json languages ./build/languages --domain=fair-timetable --pretty-print --no-purge --use-map=build/map.json",
 		"makemo": "wp i18n make-mo languages/",

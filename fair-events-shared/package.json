@@ -7,7 +7,7 @@
 	"private": true,
 	"scripts": {
 		"build": "wp-scripts build --config webpack.example.config.cjs",
-		"format": "wp-scripts format",
+		"format": "node ../scripts/format.mjs",
 		"test": "jest",
 		"test:js": "jest"
 	},
