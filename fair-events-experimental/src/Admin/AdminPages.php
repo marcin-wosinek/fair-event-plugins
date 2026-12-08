@@ -160,6 +160,21 @@ class AdminPages {
 			);
 		}
 
+		// Marketing Assets — `marketing-assets` bundle (#2719). A top-level
+		// menu for promotions that are not tied to an event. Not registered
+		// while the bundle is off, so its URL is refused like any unknown page.
+		if ( \FairEventsExperimental\Core\Plugin::marketing_assets_available() ) {
+			$this->page_hooks['fair-events-marketing-assets'] = add_menu_page(
+				__( 'Marketing Assets', 'fair-events-experimental' ),
+				__( 'Marketing Assets', 'fair-events-experimental' ),
+				'manage_options',
+				'fair-events-marketing-assets',
+				array( $this, 'render_marketing_assets_page' ),
+				'dashicons-megaphone',
+				58
+			);
+		}
+
 		// WhatsApp page — `whatsapp` bundle. The access token lives in
 		// Settings → Connectors. Not registered while the bundle is off.
 		if ( \FairEventsExperimental\Core\Features::is_enabled( 'whatsapp' ) ) {
@@ -521,6 +536,27 @@ class AdminPages {
 				wp_enqueue_style( 'fair-events-team-members', $exp_url . 'build/admin/team-members/style-index.css', array( 'wp-components' ), $asset_file['version'] );
 				break;
 
+			case 'fair-events-marketing-assets':
+				// The occasion's image field uses the browser's file picker,
+				// not the Media Library: bytes are stored with the asset.
+				$asset_file = include $exp_dir . 'build/admin/marketing-assets/index.asset.php';
+				wp_enqueue_script( 'fair-events-marketing-assets', $exp_url . 'build/admin/marketing-assets/index.js', $asset_file['dependencies'], $asset_file['version'], true );
+				wp_localize_script(
+					'fair-events-marketing-assets',
+					'fairEventsMarketingAssetsData',
+					array(
+						'teamMembersAvailable' => \FairEventsExperimental\Core\Plugin::team_members_available(),
+						'teamMembersUrl'       => \FairEventsExperimental\Core\Plugin::team_members_available() ? admin_url( 'admin.php?page=fair-events-team-members' ) : null,
+						'occasionUrlBase'      => home_url( '/' ),
+						'occasionQueryVar'     => \FairEventsExperimental\Frontend\MarketingOccasionPage::QUERY_VAR,
+						'imageMaxBytes'        => \FairEventsExperimental\Services\MarketingOccasions::IMAGE_MAX_BYTES,
+						'imageTypes'           => array_keys( \FairEventsExperimental\Services\MarketingOccasions::IMAGE_TYPES ),
+					)
+				);
+				wp_set_script_translations( 'fair-events-marketing-assets', 'fair-events-experimental', \FairEventsExperimental\Core\Features::script_translations_path() );
+				wp_enqueue_style( 'fair-events-marketing-assets', $exp_url . 'build/admin/marketing-assets/style-index.css', array( 'wp-components' ), $asset_file['version'] );
+				break;
+
 			case 'fair-events-whatsapp':
 				$asset_file = include $exp_dir . 'build/admin/whatsapp/index.asset.php';
 				wp_enqueue_script( 'fair-events-whatsapp', $exp_url . 'build/admin/whatsapp/index.js', $asset_file['dependencies'], $asset_file['version'], true );
@@ -656,6 +692,17 @@ class AdminPages {
 	public function render_team_members_page() {
 		?>
 		<div id="fair-events-team-members-root"></div>
+		<?php
+	}
+
+	/**
+	 * Render the Marketing Assets page.
+	 *
+	 * @return void
+	 */
+	public function render_marketing_assets_page() {
+		?>
+		<div id="fair-events-marketing-assets-root"></div>
 		<?php
 	}
 

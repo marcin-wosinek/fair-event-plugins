@@ -1,0 +1,91 @@
+/* Marketing occasion page: a plain read-only view in the site's theme. */
+
+.fair-marketing-occasion {
+	box-sizing: border-box;
+	max-width: 48rem;
+	margin: 0 auto;
+	padding: 1.5rem 1rem 3rem;
+	overflow-wrap: anywhere;
+}
+
+.fair-marketing-occasion *,
+.fair-marketing-occasion *::before,
+.fair-marketing-occasion *::after {
+	box-sizing: inherit;
+}
+
+.fair-marketing-occasion h1,
+.fair-marketing-occasion h2,
+.fair-marketing-occasion p {
+	margin-top: 0;
+}
+
+.fair-marketing-occasion__eyebrow {
+	margin-bottom: 0.25rem;
+	font-size: 0.875rem;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	opacity: 0.75;
+}
+
+.fair-marketing-occasion__title {
+	margin-bottom: 1rem;
+	font-size: clamp(1.75rem, 6vw, 2.5rem);
+	line-height: 1.15;
+}
+
+.fair-marketing-occasion__occasion {
+	font-size: 1.25rem;
+	font-weight: 600;
+	margin-bottom: 0.5rem;
+}
+
+.fair-marketing-occasion__notice {
+	padding: 0.75rem 1rem;
+	border-left: 4px solid currentcolor;
+	background: rgba(127, 127, 127, 0.12);
+}
+
+.fair-marketing-occasion__notice--error {
+	border-left-color: #b32d2e;
+	color: #b32d2e;
+}
+
+.fair-marketing-occasion__list {
+	list-style: none;
+	margin: 1.5rem 0 0;
+	padding: 0;
+	display: grid;
+	gap: 1.5rem;
+}
+
+.fair-marketing-occasion__asset {
+	padding: 1rem;
+	border: 1px solid rgba(127, 127, 127, 0.4);
+	border-radius: 4px;
+}
+
+.fair-marketing-occasion__asset-label {
+	font-size: 1.125rem;
+}
+
+.fair-marketing-occasion__text--plain {
+	white-space: pre-wrap;
+}
+
+.fair-marketing-occasion__image img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin-bottom: 0.75rem;
+}
+
+.fair-marketing-occasion__button {
+	min-height: 2.75rem;
+	padding: 0.5rem 1rem;
+	cursor: pointer;
+}
+
+.fair-marketing-occasion__status {
+	margin-left: 0.75rem;
+}
