@@ -123,6 +123,110 @@ describe( 'initiatePayment', () => {
 		expect( button.disabled ).toBe( false );
 		expect( button.textContent ).toBe( 'Pay' );
 	} );
+
+	describe( 'suppressNonceRetry', () => {
+		const response = ( body, ok = true ) => ( {
+			ok,
+			json: () => Promise.resolve( body ),
+		} );
+
+		it( 'requests with parse:false and parses the success body', async () => {
+			apiFetch.mockResolvedValue( response( { status: 'confirmed' } ) );
+
+			const result = await initiatePayment( {
+				apiPath: '/fair-events/v1/get-tickets',
+				data: { a: 1 },
+				suppressNonceRetry: true,
+			} );
+
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/fair-events/v1/get-tickets',
+				method: 'POST',
+				data: { a: 1 },
+				parse: false,
+			} );
+			expect( result ).toEqual( { status: 'confirmed' } );
+		} );
+
+		it( 'surfaces a stale nonce as a refresh message, without resending', async () => {
+			apiFetch.mockRejectedValue(
+				response(
+					{
+						code: 'rest_cookie_invalid_nonce',
+						message: 'Cookie check failed',
+					},
+					false
+				)
+			);
+			const onError = jest.fn();
+
+			await expect(
+				initiatePayment( {
+					apiPath: '/fair-events/v1/get-tickets',
+					data: {},
+					suppressNonceRetry: true,
+					staleSessionMessage: 'Refresh the page.',
+					onError,
+				} )
+			).rejects.toMatchObject( { code: 'rest_cookie_invalid_nonce' } );
+
+			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+			expect( onError ).toHaveBeenCalledWith(
+				'Refresh the page.',
+				expect.objectContaining( { code: 'rest_cookie_invalid_nonce' } )
+			);
+		} );
+
+		it( 'keeps structured REST errors such as quote_changed', async () => {
+			apiFetch.mockRejectedValue(
+				response(
+					{
+						code: 'quote_changed',
+						message: 'Prices changed',
+						data: { quote: {} },
+					},
+					false
+				)
+			);
+			const onError = jest.fn();
+
+			await expect(
+				initiatePayment( {
+					apiPath: '/p',
+					data: {},
+					suppressNonceRetry: true,
+					staleSessionMessage: 'Refresh the page.',
+					onError,
+				} )
+			).rejects.toMatchObject( { code: 'quote_changed' } );
+
+			expect( onError ).toHaveBeenCalledWith(
+				'Prices changed',
+				expect.objectContaining( { data: { quote: {} } } )
+			);
+		} );
+
+		it( 'passes network failures through unchanged', async () => {
+			apiFetch.mockRejectedValue( {
+				code: 'fetch_error',
+				message: 'Offline',
+			} );
+			const onError = jest.fn();
+
+			await expect(
+				initiatePayment( {
+					apiPath: '/p',
+					data: {},
+					suppressNonceRetry: true,
+					onError,
+				} )
+			).rejects.toMatchObject( { code: 'fetch_error' } );
+			expect( onError ).toHaveBeenCalledWith(
+				'Offline',
+				expect.anything()
+			);
+		} );
+	} );
 } );
 
 describe( 'handlePaymentCallback', () => {

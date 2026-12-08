@@ -3277,6 +3277,13 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 		return initiatePayment( {
 			apiPath: '/fair-events/v1/get-tickets',
 			data,
+			// A rejected nonce must not be re-sent behind the buyer's back:
+			// the buyer refreshes and submits again on purpose.
+			suppressNonceRetry: true,
+			staleSessionMessage: __(
+				'Your session changed since this page was opened. Please refresh the page and submit again.',
+				'fair-events'
+			),
 			defaultErrorMessage: __(
 				'Failed to submit. Please try again.',
 				'fair-events'
