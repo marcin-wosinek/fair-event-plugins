@@ -7,6 +7,8 @@ description: Implement a Fair Event Plugins GitHub issue or a specific issue com
 
 Resolve the supplied issue number, issue URL, or issue-comment URL. For a comment URL, that exact comment is the spec and the rest of the issue is context. For a whole issue, prefer the latest comment whose first line is `## Implementation plan`; its `## Decisions` and `## Read first` sections are authoritative, while the issue body remains context. If no plan exists, use the issue body.
 
+Before starting any new work, check the remaining session capacity (e.g. via `/usage`). If less than 10% is left, do not start: no branch, no project status change, no implementation. Report the remaining capacity and stop so the user can resume in a fresh session. This guards work not yet begun; work already underway may be finished.
+
 If the spec and current code diverge materially, or a scope/design decision remains unresolved, stop and ask. Record an agreed new decision as a timestamped `## Decision` issue comment rather than editing the plan.
 
 After resolving the issue and implementation scope, and before implementation begins, set the ticket's project status to Implementation following `TICKETS.md` § Project status transitions. This applies to whole-issue and issue-comment inputs alike: check the current Status first, write only when needed, never move a later status backward, and read the item back to verify. Report a missing project item, missing status option, or unverified update with the exact remaining action, separately from the implementation outcome.
