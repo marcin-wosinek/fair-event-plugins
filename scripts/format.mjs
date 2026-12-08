@@ -21,6 +21,8 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { resolveGit } from './version-stamp.mjs';
+
 /** Path segments that mark generated, vendored or foreign copies. */
 export const EXCLUDED_SEGMENTS = [
 	'build',
@@ -91,17 +93,21 @@ export function groupFor( relative ) {
 }
 
 export function findRepositoryRoot( cwd = process.cwd() ) {
-	const result = spawnSync( 'git', [ 'rev-parse', '--show-toplevel' ], {
-		cwd,
-		encoding: 'utf8',
-	} );
+	const result = spawnSync(
+		resolveGit(),
+		[ 'rev-parse', '--show-toplevel' ],
+		{
+			cwd,
+			encoding: 'utf8',
+		}
+	);
 	return realpathSync( result.status === 0 ? result.stdout.trim() : cwd );
 }
 
 /** Tracked files (repository-relative, POSIX separators). */
 export function listTrackedFiles( root, scope = '' ) {
 	const args = [ 'ls-files', '-z', '--cached', '--', scope || '.' ];
-	const result = spawnSync( 'git', args, {
+	const result = spawnSync( resolveGit(), args, {
 		cwd: root,
 		encoding: 'utf8',
 		maxBuffer: 64 * 1024 * 1024,
