@@ -352,7 +352,7 @@ test.describe( 'Event schedule', () => {
 		] );
 	} );
 
-	test( 'accepts parallel and overnight entries, and warns about dates outside the event', async () => {
+	test( 'accepts parallel and overnight entries inside the event window', async () => {
 		const { eventDateId, optionIds } = await createEvent( {
 			activities: [ 'Acro', 'Juggling' ],
 		} );
@@ -365,24 +365,229 @@ test.describe( 'Event schedule', () => {
 				start_datetime: '2035-12-01 22:00:00',
 				end_datetime: '2035-12-02 02:00:00',
 			} ),
-			programItem( 'Farewell brunch', {
-				start_datetime: '2035-12-03 10:00:00',
-				end_datetime: '2035-12-03 12:00:00',
-			} ),
 		] );
 		expect( saved.status, JSON.stringify( saved.body ) ).toBe( 200 );
-		expect( saved.body.items ).toHaveLength( 4 );
+		expect( saved.body.items ).toHaveLength( 3 );
+		expect( saved.body.warnings ).toEqual( [] );
 
 		const jam = saved.body.items.find( ( i ) => i.title === 'Night jam' );
 		expect( jam.end_datetime ).toBe( '2035-12-02 02:00:00' );
+	} );
 
-		// The event ends on 2 December: the brunch is kept, with a warning.
-		const brunch = saved.body.items.find(
-			( i ) => i.title === 'Farewell brunch'
-		);
-		expect( saved.body.warnings.map( ( w ) => w.id ) ).toEqual( [
-			brunch.id,
+	test( 'entries may start exactly when the event starts and end exactly when it ends', async () => {
+		// 09:00 on the first day to 18:00 on the last.
+		const { eventDateId } = await createEvent( { activities: [ 'Acro' ] } );
+
+		const saved = await saveSchedule( eventDateId, [
+			programItem( 'Doors', {
+				start_datetime: '2035-12-01 09:00:00',
+				end_datetime: '2035-12-01 09:30:00',
+			} ),
+			programItem( 'Closing', {
+				start_datetime: '2035-12-02 17:30:00',
+				end_datetime: '2035-12-02 18:00:00',
+			} ),
 		] );
+		expect( saved.status, JSON.stringify( saved.body ) ).toBe( 200 );
+		expect( saved.body.warnings ).toEqual( [] );
+	} );
+
+	test( 'rejects entries outside the opening and closing time with a message that says what to fix', async () => {
+		const { eventDateId } = await createEvent( { activities: [ 'Acro' ] } );
+
+		const { status, body } = await saveSchedule( eventDateId, [
+			{ key: 'fits', ...programItem( 'Fits' ) },
+			{
+				// Same day as the opening, one minute early.
+				key: 'early',
+				...programItem( 'Early', {
+					start_datetime: '2035-12-01 08:59:00',
+					end_datetime: '2035-12-01 10:00:00',
+				} ),
+			},
+			{
+				// Same day as the closing, one minute late.
+				key: 'late',
+				...programItem( 'Late', {
+					start_datetime: '2035-12-02 17:00:00',
+					end_datetime: '2035-12-02 18:01:00',
+				} ),
+			},
+			{
+				key: 'after',
+				...programItem( 'After', {
+					start_datetime: '2035-12-03 10:00:00',
+					end_datetime: '2035-12-03 12:00:00',
+				} ),
+			},
+			{
+				key: 'zero',
+				...programItem( 'Zero', {
+					start_datetime: '2035-12-01 12:00:00',
+					end_datetime: '2035-12-01 12:00:00',
+				} ),
+			},
+			{
+				key: 'reversed',
+				...programItem( 'Reversed', {
+					start_datetime: '2035-12-01 14:00:00',
+					end_datetime: '2035-12-01 13:00:00',
+				} ),
+			},
+		] );
+
+		expect( status ).toBe( 400 );
+		expect( body.code ).toBe( 'schedule_invalid' );
+		expect( errorFor( body, 'fits', 'start_datetime' ) ).toBeUndefined();
+		expect( errorFor( body, 'fits', 'end_datetime' ) ).toBeUndefined();
+		expect( errorFor( body, 'early', 'start_datetime' ) ).toMatchObject( {
+			code: 'start_before_event',
+			message: expect.stringContaining( '2035-12-01 09:00' ),
+		} );
+		expect( errorFor( body, 'late', 'end_datetime' ) ).toMatchObject( {
+			code: 'end_after_event',
+			message: expect.stringContaining( '2035-12-02 18:00' ),
+		} );
+		expect( errorFor( body, 'after', 'start_datetime' ).code ).toBe(
+			'start_after_event'
+		);
+		expect( errorFor( body, 'after', 'end_datetime' ).code ).toBe(
+			'end_after_event'
+		);
+		expect( errorFor( body, 'zero', 'end_datetime' ).code ).toBe(
+			'end_before_start'
+		);
+		expect( errorFor( body, 'reversed', 'end_datetime' ).code ).toBe(
+			'end_before_start'
+		);
+		expect( ( await getSchedule( eventDateId ) ).body.items ).toEqual( [] );
+	} );
+
+	test( 'a side without a time allows its whole day, as does an all-day or undated event', async () => {
+		const noTimes = await createEvent( {
+			activities: [ 'Acro' ],
+			start: '2035-12-01',
+			end: '2035-12-02',
+		} );
+		const wholeDays = await saveSchedule( noTimes.eventDateId, [
+			programItem( 'Early', {
+				start_datetime: '2035-12-01 00:00:00',
+				end_datetime: '2035-12-01 01:00:00',
+			} ),
+			programItem( 'Late', {
+				start_datetime: '2035-12-02 22:00:00',
+				end_datetime: '2035-12-02 23:59:00',
+			} ),
+		] );
+		expect( wholeDays.status, JSON.stringify( wholeDays.body ) ).toBe(
+			200
+		);
+
+		const spill = await saveSchedule( noTimes.eventDateId, [
+			programItem( 'Next day', {
+				start_datetime: '2035-12-03 00:00:00',
+				end_datetime: '2035-12-03 01:00:00',
+			} ),
+		] );
+		expect( spill.status ).toBe( 400 );
+
+		// An undated event has no window, but entries must still be valid.
+		const undated = await createEvent( { activities: [ 'Acro' ] } );
+		const cleared = await api.put(
+			`/wp-json/fair-events/v1/event-dates/${ undated.eventDateId }`,
+			{
+				headers: adminHeaders,
+				data: {
+					start_date: null,
+					end_date: null,
+					start_time: null,
+					end_time: null,
+				},
+			}
+		);
+		expect( cleared.ok(), await cleared.text() ).toBeTruthy();
+		const free = await saveSchedule( undated.eventDateId, [
+			programItem( 'Whenever', {
+				start_datetime: '2040-01-01 10:00:00',
+				end_datetime: '2040-01-01 11:00:00',
+			} ),
+		] );
+		expect( free.status, JSON.stringify( free.body ) ).toBe( 200 );
+		const backwards = await saveSchedule( undated.eventDateId, [
+			programItem( 'Backwards', {
+				start_datetime: '2040-01-01 11:00:00',
+				end_datetime: '2040-01-01 10:00:00',
+			} ),
+		] );
+		expect( backwards.status ).toBe( 400 );
+	} );
+
+	test( 'narrowing the event keeps the rows with warnings, rejects saves that do not fit and keeps IDs on correction', async () => {
+		const { eventDateId, optionIds } = await createEvent( {
+			activities: [ 'Acro' ],
+		} );
+		const saved = await saveSchedule( eventDateId, [
+			workshop( optionIds.Acro, {
+				start_datetime: '2035-12-02 10:00:00',
+				end_datetime: '2035-12-02 11:00:00',
+			} ),
+			programItem( 'Closing', {
+				start_datetime: '2035-12-02 16:00:00',
+				end_datetime: '2035-12-02 17:30:00',
+			} ),
+		] );
+		expect( saved.status, JSON.stringify( saved.body ) ).toBe( 200 );
+		const [ acro, closing ] = saved.body.items;
+		expect( saved.body.warnings ).toEqual( [] );
+
+		// The event now ends at 16:30 on its last day.
+		const narrowed = await api.put(
+			`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
+			{
+				headers: adminHeaders,
+				data: { end_date: '2035-12-02', end_time: '16:30:00' },
+			}
+		);
+		expect( narrowed.ok(), await narrowed.text() ).toBeTruthy();
+
+		const reloaded = await getSchedule( eventDateId );
+		expect( reloaded.body.items ).toHaveLength( 2 );
+		expect( reloaded.body.warnings.map( ( w ) => w.id ) ).toEqual( [
+			closing.id,
+		] );
+		expect( reloaded.body.warnings[ 0 ].message ).toContain(
+			'2035-12-02 16:30'
+		);
+
+		// Saving the rows unchanged is rejected and leaves everything as is.
+		const rejected = await saveSchedule( eventDateId, reloaded.body.items );
+		expect( rejected.status ).toBe( 400 );
+		expect(
+			( rejected.body.data.errors || [] ).find(
+				( error ) =>
+					error.id === closing.id && error.field === 'end_datetime'
+			)
+		).toMatchObject( { code: 'end_after_event' } );
+		expect( ( await getSchedule( eventDateId ) ).body.items ).toEqual(
+			reloaded.body.items
+		);
+
+		// Correcting the row keeps its ID and the workshop link.
+		const corrected = await saveSchedule( eventDateId, [
+			acro,
+			{ ...closing, end_datetime: '2035-12-02 16:30:00' },
+		] );
+		expect( corrected.status, JSON.stringify( corrected.body ) ).toBe(
+			200
+		);
+		expect( corrected.body.warnings ).toEqual( [] );
+		expect( corrected.body.items.map( ( item ) => item.id ) ).toEqual( [
+			acro.id,
+			closing.id,
+		] );
+		expect( corrected.body.items[ 0 ].ticket_option_id ).toBe(
+			optionIds.Acro
+		);
 	} );
 
 	test( 'rejects invalid entries with a message per field and saves nothing', async () => {
@@ -921,8 +1126,9 @@ test.describe( 'Event schedule', () => {
 				{
 					activities: [ 'Acro' ],
 					rrule: 'FREQ=WEEKLY;COUNT=3',
+					// Runs past midnight so the overnight item fits the date.
 					start: '2035-03-20 09:00:00',
-					end: '2035-03-20 18:00:00',
+					end: '2035-03-21 02:00:00',
 				}
 			);
 			const occurrences = occurrenceIds.filter(
@@ -941,8 +1147,7 @@ test.describe( 'Event schedule', () => {
 				} ),
 			] );
 			expect( saved.status, JSON.stringify( saved.body ) ).toBe( 200 );
-			// The overnight item ends the day after this one-day date.
-			expect( saved.body.warnings ).toHaveLength( 1 );
+			expect( saved.body.warnings ).toEqual( [] );
 
 			const second = await getSchedule( occurrences[ 1 ] );
 			expect( second.status ).toBe( 200 );

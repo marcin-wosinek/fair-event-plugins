@@ -488,8 +488,8 @@ test.describe( 'Group block event links', () => {
 		await card
 			.getByRole( 'textbox', { name: 'Title' } )
 			.fill( 'Opening workshop, renamed' );
-		await card.getByLabel( 'Start time' ).fill( '10:30' );
-		await card.getByLabel( 'End time' ).fill( '12:30' );
+		await card.getByLabel( 'Start time' ).fill( '10:15' );
+		await card.getByLabel( 'End time' ).fill( '11:45' );
 		await page.getByRole( 'button', { name: 'Save schedule' } ).click();
 		await expect(
 			page.locator( '.components-notice' ).getByText( 'Schedule saved.' )

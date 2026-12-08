@@ -17,6 +17,7 @@ import {
 	Spinner,
 	Notice,
 	TextControl,
+	SelectControl,
 	ToggleControl,
 	DropdownMenu,
 	__experimentalVStack as VStack,
@@ -26,14 +27,19 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import {
+	endForLength,
 	entryFromItem,
 	entryName,
 	errorsByEntry,
+	eventWindow,
+	inputLimits,
+	lengthControl,
 	newEntry,
 	overlapsByEntry,
 	serialize,
 	toPayload,
 	validateEntries,
+	windowProblems,
 } from './scheduleModel.js';
 
 const TAB_NAME = 'schedule';
@@ -159,6 +165,7 @@ export default function EventSchedule( {
 	] );
 
 	const overlaps = useMemo( () => overlapsByEntry( entries ), [ entries ] );
+	const win = useMemo( () => eventWindow( eventDate ), [ eventDate ] );
 
 	const addableOptions = options.filter(
 		( option ) =>
@@ -166,9 +173,17 @@ export default function EventSchedule( {
 	);
 
 	const updateEntry = ( key, changes ) => {
+		// A retyped time drops the seconds it was stored with.
+		const next = { ...changes };
+		if ( 'startTime' in changes ) {
+			next.startSeconds = '00';
+		}
+		if ( 'endTime' in changes ) {
+			next.endSeconds = '00';
+		}
 		setEntries( ( prev ) =>
 			prev.map( ( entry ) =>
-				entry.key === key ? { ...entry, ...changes } : entry
+				entry.key === key ? { ...entry, ...next } : entry
 			)
 		);
 		// A changed field no longer shows the message about its old value.
@@ -210,7 +225,9 @@ export default function EventSchedule( {
 	const handleSave = async () => {
 		setSuccess( null );
 
-		const clientErrors = enabled ? validateEntries( entries ) : {};
+		const clientErrors = enabled
+			? validateEntries( entries, eventDate )
+			: {};
 		if ( Object.keys( clientErrors ).length ) {
 			setFieldErrors( clientErrors );
 			setError(
@@ -320,6 +337,8 @@ export default function EventSchedule( {
 
 	const dateField = ( entry, errors, config ) => (
 		<TextControl
+			min={ inputLimits( entry, win )[ config.field ]?.min }
+			max={ inputLimits( entry, win )[ config.field ]?.max }
 			className={
 				errors[ config.errorKey ]
 					? 'fair-events-schedule-field has-error'
@@ -485,7 +504,13 @@ export default function EventSchedule( {
 
 			{ enabled &&
 				entries.map( ( entry ) => {
-					const errors = fieldErrors[ entry.key ] || {};
+					// What the window says about the values as they are now,
+					// then what the server last said about the saved ones.
+					const errors = {
+						...windowProblems( entry, win ),
+						...( fieldErrors[ entry.key ] || {} ),
+					};
+					const length = lengthControl( entry, win );
 					const isWorkshop = !! entry.ticket_option_id;
 					const parallel = overlaps[ entry.key ] || [];
 
@@ -626,6 +651,31 @@ export default function EventSchedule( {
 										field: 'endTime',
 										errorKey: 'end_datetime',
 									} ) }
+									<SelectControl
+										className="fair-events-schedule-field"
+										label={ __(
+											'Length',
+											'fair-events-experimental'
+										) }
+										value={ length.value }
+										options={ length.options }
+										onChange={ ( value ) => {
+											const minutes = Number( value );
+											if ( minutes > 0 ) {
+												updateEntry(
+													entry.key,
+													endForLength(
+														entry,
+														minutes
+													)
+												);
+											}
+										} }
+										help={ length.help }
+										disabled={ readOnly || length.disabled }
+										__next40pxDefaultSize
+										__nextHasNoMarginBottom
+									/>
 								</div>
 							</CardBody>
 						</Card>

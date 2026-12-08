@@ -126,8 +126,8 @@ test.describe( 'MarketingAssetsController', () => {
 				data: {
 					items: titles.map( ( title, i ) => ( {
 						title,
-						start_datetime: `2035-10-03 1${ i }:00:00`,
-						end_datetime: `2035-10-03 1${ i }:30:00`,
+						start_datetime: `2035-10-03 18:${ i }0:00`,
+						end_datetime: `2035-10-03 18:${ i }5:00`,
 					} ) ),
 				},
 			}

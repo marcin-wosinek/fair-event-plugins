@@ -177,6 +177,74 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		).toBeVisible();
 	} );
 
+	test( 'adds and edits a schedule entry within the event window', async () => {
+		const page = adminPage;
+		const { eventDate } = await createLinkedEvent( page, fixtures, {
+			title: `Schedule window ${ stamp }`,
+			date: {
+				start_date: '2039-07-14',
+				start_time: '09:00:00',
+				end_date: '2039-07-14',
+				end_time: '18:00:00',
+			},
+		} );
+		await page.goto(
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDate.id }&tab=schedule`
+		);
+		await turnOn( page );
+		await page.getByRole( 'button', { name: 'Add schedule item' } ).click();
+
+		const item = entry( page, '(untitled item)' );
+		await item.getByRole( 'textbox', { name: 'Title' } ).fill( 'Workshop' );
+		const block = entry( page, 'Workshop' );
+
+		// The controls stop at the event's opening and closing times.
+		await expect( block.getByLabel( 'Start time' ) ).toHaveAttribute(
+			'min',
+			'09:00'
+		);
+		await expect( block.getByLabel( 'End time' ) ).toHaveAttribute(
+			'max',
+			'18:00'
+		);
+
+		// A length sets the end from the start.
+		await block.getByLabel( 'Length' ).selectOption( { label: '2 hours' } );
+		await expect( block.getByLabel( 'End time' ) ).toHaveValue( '11:00' );
+		await saveSchedule( page );
+
+		await page.reload();
+		await expect( block.getByLabel( 'End time' ) ).toHaveValue( '11:00' );
+		await expect( block.getByLabel( 'Length' ) ).toHaveValue( '120' );
+
+		// A manual end shows its custom length.
+		await block.getByLabel( 'End time' ).fill( '11:20' );
+		await expect(
+			block.getByLabel( 'Length' ).locator( 'option:checked' )
+		).toHaveText( '2 hours 20 minutes' );
+		await saveSchedule( page );
+
+		await page.reload();
+		await expect( block.getByLabel( 'End time' ) ).toHaveValue( '11:20' );
+		await expect(
+			block.getByLabel( 'Length' ).locator( 'option:checked' )
+		).toHaveText( '2 hours 20 minutes' );
+
+		// An end past the event is named, and nothing is saved.
+		await block.getByLabel( 'End time' ).fill( '18:30' );
+		await expect(
+			block.getByText(
+				/The end is after the event ends \(2039-07-14 18:00\)/
+			)
+		).toBeVisible();
+		await page.getByRole( 'button', { name: 'Save schedule' } ).click();
+		await expect(
+			page
+				.locator( '.components-notice' )
+				.getByText( 'Check the marked fields' )
+		).toBeVisible();
+	} );
+
 	test( 'the schedule switch lives in the Schedule tab, not in Prices', async () => {
 		const page = adminPage;
 		await page.goto( manageUrl( 'prices' ) );
