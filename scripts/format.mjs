@@ -194,13 +194,13 @@ function prettierBinary( root ) {
 
 function prettierArgs( root, mode ) {
 	return [
-		mode === 'check' ? '--check' : '--write',
+		mode === 'check' ? '--list-different' : '--write',
 		'--config',
 		path.join( root, '.prettierrc' ),
 		'--ignore-path',
 		path.join( root, '.prettierignore' ),
-		'--log-level',
-		'warn',
+		// --log-level warn would also silence the --list-different output.
+		...( mode === 'check' ? [] : [ '--log-level', 'warn' ] ),
 	];
 }
 
@@ -225,17 +225,15 @@ export function runPrettier( { root, files, mode } ) {
 		}
 		const output = `${ result.stdout }${ result.stderr }`;
 		if ( mode === 'check' && result.status === 1 ) {
-			// Prettier lists drifted files as `[warn] path` lines.
-			for ( const line of output.split( '\n' ) ) {
-				const match = line.match( /^\[warn\] (.+)$/ );
-				if (
-					match &&
-					! match[ 1 ].startsWith( 'Code style issues' ) &&
-					! match[ 1 ].startsWith( 'Run Prettier' )
-				) {
-					problems.push( match[ 1 ] );
-				}
+			// --list-different prints one drifted path per stdout line.
+			const listed = result.stdout
+				.split( '\n' )
+				.map( ( line ) => line.trim() )
+				.filter( Boolean );
+			if ( listed.length === 0 ) {
+				failures.push( output.trim() || 'prettier exited 1' );
 			}
+			problems.push( ...listed );
 			continue;
 		}
 		failures.push( output.trim() || `prettier exited ${ result.status }` );
