@@ -46,6 +46,10 @@ class Features extends FeatureRegistry {
 	 */
 	public const MASTER_CONSTANT = 'FAIR_EVENTS_EXPERIMENTAL_INTERNAL';
 
+	public const CONSTANT_PREFIX = 'FAIR_EVENTS_EXPERIMENTAL_FEATURE_';
+
+	public const FILTER = 'fair_events_experimental_feature_enabled';
+
 	/**
 	 * Canonical bundle registry.
 	 *
@@ -106,20 +110,6 @@ class Features extends FeatureRegistry {
 				'description' => 'Text and PNG/JPEG images for promoting each event date, managed in the Marketing tab of Manage Event and through an authenticated API, and shared on a public page for each date that anyone can open without an account. Images are ordinary Media Library files: anyone with an image\'s link can open it. Turning this off hides the tab, the public pages and their APIs and keeps every asset; it does not remove images or their links.',
 				'default'     => false,
 			),
-		);
-	}
-
-	/**
-	 * Option, constant, and filter names for the shared resolver.
-	 *
-	 * @return array{option:string,constant_prefix:string,master_constant:string,filter:string}
-	 */
-	protected static function configuration() {
-		return array(
-			'option'          => self::OPTION,
-			'constant_prefix' => 'FAIR_EVENTS_EXPERIMENTAL_FEATURE_',
-			'master_constant' => self::MASTER_CONSTANT,
-			'filter'          => 'fair_events_experimental_feature_enabled',
 		);
 	}
 

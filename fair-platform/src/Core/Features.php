@@ -32,6 +32,10 @@ class Features extends FeatureRegistry {
 
 	public const MASTER_CONSTANT = 'FAIR_PLATFORM_INTERNAL';
 
+	public const CONSTANT_PREFIX = 'FAIR_PLATFORM_FEATURE_';
+
+	public const FILTER = 'fair_platform_feature_enabled';
+
 	/**
 	 * Canonical bundle registry. Labels/descriptions stay untranslated here so
 	 * `is_enabled()` is safe to call before `init`.
@@ -51,20 +55,6 @@ class Features extends FeatureRegistry {
 				'description' => 'Load .mo/.json files shipped with the plugin instead of relying on WordPress.org language packs. Useful while a locale is below the 90% threshold on translate.wordpress.org or for in-progress strings.',
 				'default'     => false,
 			),
-		);
-	}
-
-	/**
-	 * Option, constant, and filter names for the shared resolver.
-	 *
-	 * @return array{option:string,constant_prefix:string,master_constant:string,filter:string}
-	 */
-	protected static function configuration() {
-		return array(
-			'option'          => self::OPTION,
-			'constant_prefix' => 'FAIR_PLATFORM_FEATURE_',
-			'master_constant' => self::MASTER_CONSTANT,
-			'filter'          => 'fair_platform_feature_enabled',
 		);
 	}
 

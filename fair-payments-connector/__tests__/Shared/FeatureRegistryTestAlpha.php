@@ -14,6 +14,14 @@ use FairEventsShared\FeatureRegistry;
  */
 class FeatureRegistryTestAlpha extends FeatureRegistry {
 
+	public const OPTION = 'fair_alpha_features';
+
+	public const CONSTANT_PREFIX = 'FAIR_ALPHA_FEATURE_';
+
+	public const MASTER_CONSTANT = 'FAIR_ALPHA_INTERNAL';
+
+	public const FILTER = 'fair_alpha_feature_enabled';
+
 	/**
 	 * Registry.
 	 *
@@ -33,20 +41,6 @@ class FeatureRegistryTestAlpha extends FeatureRegistry {
 				'default'     => false,
 				'central'     => true,
 			),
-		);
-	}
-
-	/**
-	 * Identifiers.
-	 *
-	 * @return array<string,string>
-	 */
-	protected static function configuration() {
-		return array(
-			'option'          => 'fair_alpha_features',
-			'constant_prefix' => 'FAIR_ALPHA_FEATURE_',
-			'master_constant' => 'FAIR_ALPHA_INTERNAL',
-			'filter'          => 'fair_alpha_feature_enabled',
 		);
 	}
 

@@ -53,6 +53,10 @@ class Features extends FeatureRegistry {
 	 */
 	public const MASTER_CONSTANT = 'FAIR_EVENTS_INTERNAL';
 
+	public const CONSTANT_PREFIX = 'FAIR_EVENTS_FEATURE_';
+
+	public const FILTER = 'fair_events_feature_enabled';
+
 	/**
 	 * Canonical bundle registry.
 	 *
@@ -90,20 +94,6 @@ class Features extends FeatureRegistry {
 				'default'     => true,
 				'always_on'   => true,
 			),
-		);
-	}
-
-	/**
-	 * Option, constant, and filter names for the shared resolver.
-	 *
-	 * @return array{option:string,constant_prefix:string,master_constant:string,filter:string}
-	 */
-	protected static function configuration() {
-		return array(
-			'option'          => self::OPTION,
-			'constant_prefix' => 'FAIR_EVENTS_FEATURE_',
-			'master_constant' => self::MASTER_CONSTANT,
-			'filter'          => 'fair_events_feature_enabled',
 		);
 	}
 

@@ -576,12 +576,12 @@ missing or paused.
 
 **Feature registries.** Each plugin's `Core\Features` extends
 `FairEventsShared\FeatureRegistry` and declares only its `registry()`, its
-`configuration()` (option, constant prefix, master constant, filter), and
+`OPTION`, `CONSTANT_PREFIX`, `MASTER_CONSTANT` and `FILTER` constants, and
 optionally `translated_copy()` with literal `__()` calls in its own textdomain.
 The base supplies `is_enabled()`, `is_forced()` and `sanitize_option()`, plus
 protected `snapshot()` and `bundled_languages_path()` for plugins that expose
-`all()` or `script_translations_path()`. Keep `registry()` and
-`configuration()` free of translation calls so `is_enabled()` stays safe before
+`all()` or `script_translations_path()`. Keep `registry()` free of
+translation calls so `is_enabled()` stays safe before
 `init`.
 
 **Early-loaded classes.** PHP can't replace a loaded class. If a shared

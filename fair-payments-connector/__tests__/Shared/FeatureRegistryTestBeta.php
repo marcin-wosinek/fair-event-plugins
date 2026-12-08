@@ -14,6 +14,14 @@ use FairEventsShared\FeatureRegistry;
  */
 class FeatureRegistryTestBeta extends FeatureRegistry {
 
+	public const OPTION = 'fair_beta_features';
+
+	public const CONSTANT_PREFIX = 'FAIR_BETA_FEATURE_';
+
+	public const MASTER_CONSTANT = 'FAIR_BETA_INTERNAL';
+
+	public const FILTER = 'fair_beta_feature_enabled';
+
 	/**
 	 * Registry.
 	 *
@@ -22,20 +30,6 @@ class FeatureRegistryTestBeta extends FeatureRegistry {
 	public static function registry() {
 		return array(
 			'bundled-translations' => array( 'default' => true ),
-		);
-	}
-
-	/**
-	 * Identifiers.
-	 *
-	 * @return array<string,string>
-	 */
-	protected static function configuration() {
-		return array(
-			'option'          => 'fair_beta_features',
-			'constant_prefix' => 'FAIR_BETA_FEATURE_',
-			'master_constant' => 'FAIR_BETA_INTERNAL',
-			'filter'          => 'fair_beta_feature_enabled',
 		);
 	}
 

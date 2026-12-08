@@ -13,13 +13,13 @@ defined( 'WPINC' ) || die;
  * Entry points every plugin's `Core\Features` registry shares.
  *
  * A plugin extends this class and declares only what is its own: the feature
- * list ({@see self::registry()}), the option, constant, and filter names
- * ({@see self::configuration()}), and optionally its translated copy
+ * list ({@see self::registry()}), the `OPTION`, `CONSTANT_PREFIX`,
+ * `MASTER_CONSTANT`, and `FILTER` class constants, and optionally its translated copy
  * ({@see self::translated_copy()}). Resolution rules live in
  * {@see FeatureFlags}; nothing is cached, so every call reads the current
  * constants, option, and filters.
  *
- * `registry()` and `configuration()` must stay free of translation calls so
+ * `registry()` must stay free of translation calls so
  * `is_enabled()` is safe before `init`. `translated_copy()` runs only when a
  * settings snapshot is requested, after `init`, and keeps literal `__()` calls
  * with the plugin's own textdomain so string extraction finds them.
@@ -33,13 +33,6 @@ abstract class FeatureRegistry {
 	 * @return array<string,array>
 	 */
 	abstract public static function registry();
-
-	/**
-	 * Plugin identifiers for the shared resolver.
-	 *
-	 * @return array{option:string,constant_prefix:string,master_constant:string,filter:string}
-	 */
-	abstract protected static function configuration();
 
 	/**
 	 * Translated label and description by feature key, using literal `__()`
@@ -114,14 +107,12 @@ abstract class FeatureRegistry {
 	 * @return FeatureFlags
 	 */
 	private static function flags() {
-		$config = static::configuration();
-
 		return new FeatureFlags(
 			static::registry(),
-			$config['option'],
-			$config['constant_prefix'],
-			$config['master_constant'],
-			$config['filter']
+			static::OPTION,
+			static::CONSTANT_PREFIX,
+			static::MASTER_CONSTANT,
+			static::FILTER
 		);
 	}
 }

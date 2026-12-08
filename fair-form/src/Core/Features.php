@@ -32,6 +32,10 @@ class Features extends FeatureRegistry {
 
 	public const MASTER_CONSTANT = 'FAIR_FORM_INTERNAL';
 
+	public const CONSTANT_PREFIX = 'FAIR_FORM_FEATURE_';
+
+	public const FILTER = 'fair_form_feature_enabled';
+
 	/**
 	 * Canonical bundle registry.
 	 *
@@ -44,20 +48,6 @@ class Features extends FeatureRegistry {
 				'description' => 'Load .mo/.json files shipped with the plugin instead of relying on WordPress.org language packs.',
 				'default'     => false,
 			),
-		);
-	}
-
-	/**
-	 * Option, constant, and filter names for the shared resolver.
-	 *
-	 * @return array{option:string,constant_prefix:string,master_constant:string,filter:string}
-	 */
-	protected static function configuration() {
-		return array(
-			'option'          => self::OPTION,
-			'constant_prefix' => 'FAIR_FORM_FEATURE_',
-			'master_constant' => self::MASTER_CONSTANT,
-			'filter'          => 'fair_form_feature_enabled',
 		);
 	}
 
