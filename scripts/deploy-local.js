@@ -338,10 +338,6 @@ function main() {
 
 	console.log( '========================================' );
 	console.log( `Local deploy → ${ args.env }` );
-	console.log(
-		`  Host:    ${ env.SSH_USER }@${ env.SSH_HOST }:${ env.SSH_PORT }`
-	);
-	console.log( `  Target:  ${ env.WORDPRESS_PLUGINS_PATH }` );
 	console.log( `  Plugins: ${ plugins.join( ', ' ) }` );
 	console.log( `  Version: ${ version }` );
 	console.log( `  Dry run: ${ args.dryRun ? 'yes' : 'no' }` );
@@ -390,7 +386,7 @@ function main() {
 		}`
 	);
 	console.log( `  Skipped:  ${ plugins.length - deployed.length }` );
-	console.log( `  Target:   ${ env.SSH_HOST }` );
+	console.log( `  Env:      ${ args.env }` );
 	console.log( `  Version:  ${ version }` );
 	console.log( '========================================' );
 }
