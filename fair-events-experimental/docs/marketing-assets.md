@@ -814,3 +814,64 @@ the linked event) use `GET`/`POST event-dates/{id}/production-assets`,
 reviewers use `GET event-dates/{id}/production-review` and
 `POST …/production-review/assets/{asset_id}/comments`. An asset ID is
 always resolved inside the date in the URL, so an ID of another date is a 404.
+
+## Marketing occasions (#2719)
+
+A top-level **Marketing Assets** menu (`admin.php?page=fair-events-marketing-assets`,
+`manage_options`, only while the bundle is on) keeps promotional text and
+images for **occasions** that are not events, such as a summer promotion or a
+website launch. Event assets stay in the Marketing tab of Manage Event, with
+their own tables, API and public links; nothing about them changes, and
+occasion assets never appear on public event pages or listings.
+
+- **Organizers** create and rename named occasions, assign team members to
+  them (Team Members directory), and add, edit, copy, download and delete
+  text and image assets. The page shows which assigned profiles have a linked
+  WordPress account. Text is `plain` or `html` (sanitized with
+  `MarketingAssetHtml`, as for event assets). An asset needs a label and text
+  or an image. Drafts stay in the form when saving fails.
+- **Team members** open the occasion's private link,
+  `?fair_marketing_occasion={id}`, signed in. Their account must be linked to a
+  profile (`TeamMemberRepository::find_by_user()`) that is assigned to that
+  occasion; then they can read it, copy its text and download its images, and
+  nothing else. Signed-out visitors are sent to log in; the page is `noindex`
+  and uncached. There are no anonymous links and no public listing.
+- **Access is re-checked on every page, API and image request.** Removing an
+  assignment, deleting a profile or unlinking its account ends access on the
+  next request. Copying an image URL does not keep access: the image route is
+  authenticated and answers `Cache-Control: no-store`.
+- **Team Members off:** organizers keep full access and stored assignments are
+  kept; member access is suspended until the bundle is on again. **Marketing
+  Assets off:** the menu, page and routes are unavailable (404); every stored
+  occasion, asset and image is kept and returns when it is turned on.
+
+### Data
+
+Three site-scoped tables, installed by `Models\MarketingOccasionRepository`
+on `init` while the bundle is on (`fair_events_experimental_marketing_occasions_db_version`):
+`fair_events_marketing_occasions`, `fair_events_marketing_occasion_assets` (one
+row per asset, with the image bytes in `image_data`, never in list reads) and
+`fair_events_marketing_occasion_members` (unique on `(occasion_id, member_id)`).
+
+### Images
+
+Raster images only (JPEG, PNG, GIF, WebP), checked by content, at most
+**2 MiB** each. An image is saved in the same statement as the asset's other
+fields, so a refused or failed replacement leaves the current image in place.
+
+### REST (`/fair-events/v1/marketing-occasions`)
+
+| Route                                  | Who                                  |
+| -------------------------------------- | ------------------------------------ |
+| `GET`, `POST /`                        | organizers (`manage_options`)        |
+| `GET /{id}`                            | organizers; assigned signed-in members |
+| `PUT`/`PATCH`, `DELETE /{id}`          | organizers; body `name`, `member_ids` |
+| `POST /{id}/assets`                    | organizers; images also need `upload_files` |
+| `GET`, `DELETE /{id}/assets/{asset_id}` | read: as `GET /{id}`; delete: organizers |
+| `POST /{id}/assets/{asset_id}`         | organizers; multipart `image` or `remove_image` |
+| `GET /{id}/assets/{asset_id}/image`    | as `GET /{id}`; `download=1` for an attachment |
+
+Anonymous requests get 401, other users 403, and an asset ID outside the
+occasion in the URL is a 404. Updates are `POST` because PHP reads multipart
+bodies only on `POST`. Fetch images through `apiFetch` with `parse: false`
+and read the blob.

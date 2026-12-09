@@ -705,6 +705,9 @@ class Plugin {
 		// state; the page answers 404 unless both bundles are on.
 		\FairEventsExperimental\Services\ProductionAssets::register_lifecycle_hooks();
 		\FairEventsExperimental\Frontend\ProductionReviewPage::init();
+		// Marketing occasions (#2719): the page answers 404 while the
+		// bundle is off; stored occasions are kept.
+		\FairEventsExperimental\Frontend\MarketingOccasionPage::init();
 
 		if ( ! self::marketing_assets_available() ) {
 			return;
@@ -727,6 +730,14 @@ class Plugin {
 				}
 			);
 		}
+
+		add_action( 'init', array( \FairEventsExperimental\Models\MarketingOccasionRepository::class, 'maybe_install' ), 5 );
+		add_action(
+			'rest_api_init',
+			static function () {
+				( new \FairEventsExperimental\API\MarketingOccasionsController() )->register_routes();
+			}
+		);
 
 		add_action( 'init', array( \FairEventsExperimental\Models\MarketingAssetRepository::class, 'maybe_install' ), 5 );
 		add_action(
