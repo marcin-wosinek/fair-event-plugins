@@ -54,7 +54,7 @@ export function parseArguments( args ) {
 				.slice( '--sizes='.length )
 				.split( ',' )
 				.map( ( size ) =>
-					size.trim() === '' ? NaN : Number( size )
+					size.trim() === '' ? Number.NaN : Number( size )
 				);
 		} else {
 			throw new Error( `Unknown argument "${ argument }".` );
