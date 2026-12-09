@@ -612,13 +612,8 @@ string, and each entry is an array of exactly ${ nplurals } translated strings.`
 		// Claude sometimes wraps in a markdown code block.
 		const contentText =
 			data.content?.find( ( b ) => b.type === 'text' )?.text || '';
-		const jsonMatch = contentText.match(
-			/```(?:json)?\s*([\s\S]*?)\s*```/
-		);
 		try {
-			const result = JSON.parse(
-				jsonMatch ? jsonMatch[ 1 ] : contentText
-			);
+			const result = JSON.parse( extractFencedJson( contentText ) );
 			if ( ! result || typeof result !== 'object' ) {
 				throw new Error( 'not an object' );
 			}
@@ -635,6 +630,32 @@ string, and each entry is an array of exactly ${ nplurals } translated strings.`
 			);
 		}
 	}
+}
+
+/**
+ * Return the content of the first complete ``` fence in `text` (without an
+ * optional `json` tag), or `text` unchanged when there is none. Uses fixed
+ * delimiter searches instead of a regex so the work stays linear in the
+ * response length.
+ *
+ * @param {string} text - Claude text response
+ * @returns {string} Text to hand to JSON.parse
+ */
+export function extractFencedJson( text ) {
+	const open = text.indexOf( '```' );
+	if ( open === -1 ) {
+		return text;
+	}
+	const contentStart = open + 3;
+	const close = text.indexOf( '```', contentStart );
+	if ( close === -1 ) {
+		return text;
+	}
+	let content = text.slice( contentStart, close ).trim();
+	if ( content.startsWith( 'json' ) ) {
+		content = content.slice( 4 ).trim();
+	}
+	return content;
 }
 
 /**
