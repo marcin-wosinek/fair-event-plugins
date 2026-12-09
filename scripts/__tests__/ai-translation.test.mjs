@@ -338,7 +338,10 @@ for ( const [ label, text ] of [
 	[ 'plain JSON', FALLBACK_PAYLOAD ],
 	[ 'a bare fence', '```\n' + FALLBACK_PAYLOAD + '\n```' ],
 	[ 'a json-tagged fence', '```json\n' + FALLBACK_PAYLOAD + '\n```' ],
-	[ 'a fence inside prose', 'Here:\n```json\n' + FALLBACK_PAYLOAD + '\n```\nDone.' ],
+	[
+		'a fence inside prose',
+		'Here:\n```json\n' + FALLBACK_PAYLOAD + '\n```\nDone.',
+	],
 ] ) {
 	test( `claude text fallback accepts ${ label }`, async () => {
 		const provider = mockClaudeText( text );
@@ -355,7 +358,7 @@ test( 'claude text fallback reports malformed JSON with usage', async () => {
 	await assert.rejects(
 		provider.translateBatch( [ entry( 'One' ) ], 'de_DE' ),
 		( error ) => {
-			assert.match( error.message, /Claude returned invalid JSON: /);
+			assert.match( error.message, /Claude returned invalid JSON: / );
 			assert.ok( error.usage.cost > 0 );
 			return true;
 		}
@@ -363,7 +366,10 @@ test( 'claude text fallback reports malformed JSON with usage', async () => {
 } );
 
 test( 'extractFencedJson takes the first complete fence and ignores an unterminated one', () => {
-	assert.equal( extractFencedJson( 'a ```json\n{"a":1}\n``` b ```x```' ), '{"a":1}' );
+	assert.equal(
+		extractFencedJson( 'a ```json\n{"a":1}\n``` b ```x```' ),
+		'{"a":1}'
+	);
 	assert.equal( extractFencedJson( '```{"a":1}```' ), '{"a":1}' );
 	const open = '```json' + ' '.repeat( 10 ) + '{';
 	assert.equal( extractFencedJson( open ), open );
@@ -373,7 +379,8 @@ test( 'extractFencedJson takes the first complete fence and ignores an untermina
 test( 'extractFencedJson stays bounded on a long unterminated fence', () => {
 	const script = `
 		import { extractFencedJson } from ${ JSON.stringify(
-			new URL( '../translation/lib/ai-providers.js', import.meta.url ).href
+			new URL( '../translation/lib/ai-providers.js', import.meta.url )
+				.href
 		) };
 		const text = '\`\`\`json' + ' '.repeat( 2_000_000 ) + 'x';
 		const out = extractFencedJson( text );
