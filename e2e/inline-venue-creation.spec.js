@@ -27,7 +27,9 @@ test.describe( 'Calendar Quick Add — inline venue creation', () => {
 		);
 
 		try {
-			await page.getByRole( 'button', { name: 'Add event' } ).click();
+			await page
+				.getByRole( 'button', { name: 'Add event', exact: true } )
+				.click();
 
 			const modal = page.getByRole( 'dialog', {
 				name: 'Quick Add Event',
