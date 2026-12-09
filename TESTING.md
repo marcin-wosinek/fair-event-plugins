@@ -422,9 +422,9 @@ it.
 ### WordPress release
 
 `.wp-env.json` `core` pins the WordPress release both wp-env sites run, as
-`"WordPress/WordPress#<version>"` (#2393), or, ahead of a major release, as
-an official release-candidate archive such as
-`"https://wordpress.org/wordpress-7.2-RC3.zip"` (#2504; see
+`"WordPress/WordPress#<version>"` (currently `WordPress/WordPress#7.2`;
+#2393), or, ahead of a major release, as an official release-candidate
+archive such as `"https://wordpress.org/wordpress-7.2-RC3.zip"` (#2504; see
 [Release-candidate pins](#release-candidate-pins)). CI and local runs test
 that exact release, and changing it changes the CI image cache key
 (`scripts/wp-env-images.mjs`), so a new pin is really tested.
@@ -433,7 +433,7 @@ that exact release, and changing it changes the CI image cache key
 `wp core version` on the tests site in its "Checking WordPress readiness"
 phase (after `wp core update-db`, which upgrades a tests database kept from an
 older pin; without it wp-admin shows "Database Update Required"), so every `test:api:local` and `test:e2e:local` run prints the exact
-release (for example `7.2-RC3`) right before the tests start. In CI, open any
+release (for example `7.2`) right before the tests start. In CI, open any
 shard of the API tests or E2E workflow run and look in the test step's log
 for the same phase; each shard installs WordPress fresh from the pin. For a
 site you started yourself, run `npx wp-env run tests-cli wp core version`
@@ -562,8 +562,9 @@ release as the wp-env pin, from the
 [official `wordpress` image](https://hub.docker.com/_/wordpress). Its
 `wordpress` service uses the exact matching Apache tag:
 `wordpress:<version>-php<phpVersion>-apache` for a stable release (for
-example `wordpress:7.2-php8.5-apache`), or the `beta-` tag for a release
-candidate (currently `wordpress:beta-7.2-RC3-php8.5-apache`). Keep the PHP
+example `wordpress:7.2-php8.5-apache`, the current image), or the `beta-` tag
+for a release candidate (for example `wordpress:beta-7.2-RC3-php8.5-apache`).
+Keep the PHP
 part equal to `.wp-env.json` `phpVersion`; `npm run validate:php-compat`
 checks that, but not the WordPress version. Check the configured image with
 `docker compose config --images`, and the running site's version with
@@ -576,8 +577,9 @@ database and uploads:
 
 1. Pull and recreate the containers: `docker compose up -d`.
 2. Update the core files to the release the image names, for example
-   `docker compose exec -u 33:33 -e HOME=/tmp wpcli wp core update --version=7.2-RC3`
-   (after the stable handoff, `--version=7.2`). The `-u 33:33` matters: the
+   `docker compose exec -u 33:33 -e HOME=/tmp wpcli wp core update --version=7.2`
+   (use the release candidate's version, such as `7.2-RC3`, while the image
+   is a `beta-` tag). The `-u 33:33` matters: the
    `wordpress:cli` image runs as Alpine's `www-data` (uid 82), but the
    volume's files belong to the Apache image's `www-data` (uid 33), so
    without it the update fails with `Could not create directory`.
