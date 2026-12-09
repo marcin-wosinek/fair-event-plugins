@@ -73,9 +73,14 @@ export function entries( policy = POLICY ) {
 }
 
 export function minimums( policy = POLICY ) {
+	const versionParts = ( version ) => version.split( '.' ).map( Number );
 	return [
 		...new Set( entries( policy ).map( ( { minimum } ) => minimum ) ),
-	].sort();
+	].sort( ( a, b ) => {
+		const [ aMajor, aMinor ] = versionParts( a );
+		const [ bMajor, bMinor ] = versionParts( b );
+		return aMajor - bMajor || aMinor - bMinor;
+	} );
 }
 
 /**
@@ -200,10 +205,18 @@ export function checkRuntimeParity( root = ROOT ) {
 	}
 
 	const compose = readIfExists( path.join( root, 'compose.yml' ) ) ?? '';
-	for ( const match of compose.matchAll(
-		/^\s*image:\s*(wordpress:\S*)/gm
-	) ) {
-		const image = match[ 1 ];
+	for ( const line of compose.split( /\r?\n/ ) ) {
+		const declaration = line.trimStart();
+		if ( ! declaration.startsWith( 'image:' ) ) {
+			continue;
+		}
+		const image = declaration
+			.slice( 'image:'.length )
+			.trim()
+			.split( /\s/ )[ 0 ];
+		if ( ! image.startsWith( 'wordpress:' ) ) {
+			continue;
+		}
 		const version = image.match( /php(\d+\.\d+)/ )?.[ 1 ];
 		if ( version !== expected ) {
 			problems.push(

@@ -219,6 +219,46 @@ test( 'reports a Compose WordPress image on another or no PHP version', () => {
 	);
 } );
 
+test( 'accepts matching WordPress and WP-CLI tags and ignores other images', () => {
+	assert.deepEqual(
+		runtimeProblems( {
+			'compose.yml':
+				'services:\n    a:\n        image: wordpress:php8.5\n    b:\n        image:   wordpress:cli-php8.5   # note\n    c:\n        image: mysql:8.0\n',
+		} ),
+		[]
+	);
+} );
+
+test( 'keeps scanning after long whitespace-only and malformed declarations', () => {
+	const padding = ' '.repeat( 100000 );
+	assert.deepEqual(
+		runtimeProblems( {
+			'compose.yml': `services:\n    a:\n        image:${ padding }\n    b:\n        image:${ padding }x${ padding }\n    c:\n        image: wordpress:php8.3\n`,
+		} ),
+		[
+			'compose.yml: image "wordpress:php8.3" should pin php8.5 to match .wp-env.json.',
+		]
+	);
+} );
+
+test( 'orders minimums numerically and without duplicates', () => {
+	const policy = ( ...versions ) =>
+		Object.fromEntries(
+			versions.map( ( minimum, i ) => [ `p${ i }`, { minimum } ] )
+		);
+	assert.deepEqual( minimums( policy( '8.3', '7.4', '8.0', '8.3', '8.2' ) ), [
+		'7.4',
+		'8.0',
+		'8.2',
+		'8.3',
+	] );
+	assert.deepEqual( minimums( policy( '8.10', '8.3', '8.2', '8.10' ) ), [
+		'8.2',
+		'8.3',
+		'8.10',
+	] );
+} );
+
 test( 'reports a literal workflow PHP version and skips matrix legs', () => {
 	assert.deepEqual(
 		runtimeProblems( {
