@@ -55,6 +55,18 @@ export const LIFECYCLE_LABELS = {
 
 export const REASON_LABELS = {
 	no_events: __( 'There were no events that week.', 'fair-events' ),
+	schedule_too_long: __(
+		'The full schedule could not fit readably in one Story frame, so no Story was published.',
+		'fair-events'
+	),
+	instagram_format_changed: __(
+		'The publishing format was changed before the post was ready. Nothing was published.',
+		'fair-events'
+	),
+	instagram_story_failed: __(
+		'Instagram did not accept the Story. Check that the account is an Instagram business account that can publish Stories. Nothing was published.',
+		'fair-events'
+	),
 	no_sales: __( 'There were no sales in the period.', 'fair-events' ),
 	expired: __( 'The week ended before it could be sent.', 'fair-events' ),
 	suspended: __( 'The notification was paused.', 'fair-events' ),

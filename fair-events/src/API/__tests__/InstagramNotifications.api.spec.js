@@ -276,6 +276,46 @@ test.describe( 'Instagram notifications', () => {
 		expect( ( await testRes.json() ).code ).toBe( 'instagram_no_test' );
 	} );
 
+	test( 'defaults to Feed post, saves the Story format and previews a vertical image', async () => {
+		test.skip(
+			initial.connected,
+			'The site has an Instagram connection of its own.'
+		);
+		const configuration = await create( { name: 'Story post' } );
+		expect( configuration.format ).toBe( 'feed' );
+
+		const route = `${ CONFIGURATIONS }/${ configuration.id }`;
+		const invalid = await api.post( route, {
+			headers: adminHeaders,
+			data: { format: 'reel' },
+		} );
+		expect( invalid.status() ).toBe( 400 );
+
+		const saved = await api.post( route, {
+			headers: adminHeaders,
+			data: {
+				format: 'story',
+				source_slug: source.sourceSlug,
+				page_id: Number( pageId ),
+			},
+		} );
+		expect( saved.status() ).toBe( 200 );
+		const loaded = await (
+			await api.get( route, { headers: adminHeaders } )
+		).json();
+		expect( loaded.format ).toBe( 'story' );
+
+		const before = graphRequests();
+		const preview = await (
+			await api.get( `${ route }/preview`, { headers: adminHeaders } )
+		).json();
+		expect( preview.format ).toBe( 'story' );
+		expect( preview.skip_reason ).toBe( '' );
+		expect( [ preview.width, preview.height ] ).toEqual( [ 1080, 1920 ] );
+		expect( preview.caption ).toBe( '' );
+		expect( graphRequests() ).toBe( before );
+	} );
+
 	test( 'saves, edits and clears the heading and caption text per configuration', async () => {
 		const first = await create( { name: 'First post' } );
 		const second = await create( { name: 'Second post' } );

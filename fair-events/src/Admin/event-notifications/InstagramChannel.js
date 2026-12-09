@@ -31,6 +31,7 @@ const EDITABLE_FIELDS = [
 	'image_heading',
 	'caption_text',
 	'include_event_list_in_caption',
+	'format',
 ];
 
 /**
@@ -258,6 +259,46 @@ export default function InstagramChannel( {
 						setField( 'page_id', Number.parseInt( value, 10 ) || 0 )
 					}
 				/>
+
+				<SelectControl
+					label={ __( 'Publish as', 'fair-events' ) }
+					help={
+						'story' === form.format
+							? __(
+									'One 1080 × 1920 Story image with the full schedule and no caption. A week that does not fit readably is skipped, never cut short. Stories need an Instagram business account.',
+									'fair-events'
+								)
+							: __(
+									'A feed post with the image and caption. A format change applies from the next week.',
+									'fair-events'
+								)
+					}
+					value={ form.format || 'feed' }
+					options={ [
+						{
+							value: 'feed',
+							label: __( 'Feed post', 'fair-events' ),
+						},
+						{
+							value: 'story',
+							label: __( 'Story', 'fair-events' ),
+						},
+					] }
+					onChange={ ( value ) => setField( 'format', value ) }
+				/>
+
+				{ 'story' === form.format && ! channel.supports_story && (
+					<Notice
+						className="is-wide"
+						status="warning"
+						isDismissible={ false }
+					>
+						{ __(
+							'Instagram Stories need a newer Fair Events Experimental. Update it to preview and publish them. The settings are kept, and new Stories are paused until it is updated.',
+							'fair-events'
+						) }
+					</Notice>
+				) }
 
 				{ channel.supports_custom_content ? (
 					<>
