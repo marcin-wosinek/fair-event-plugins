@@ -16,6 +16,15 @@ const REPO_ROOT = fileURLToPath( new URL( '../../', import.meta.url ) );
 export const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
 export const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
 
+/** Basic Auth headers for the admin application password the tests site accepts. */
+export const ADMIN_BASIC_AUTH_HEADERS = {
+	Authorization:
+		'Basic ' +
+		Buffer.from( `${ ADMIN_USER }:${ ADMIN_PASSWORD }` ).toString(
+			'base64'
+		),
+};
+
 /**
  * Run a WP-CLI command against the wp-env `tests` instance and return stdout.
  *

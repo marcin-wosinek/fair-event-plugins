@@ -14,6 +14,7 @@
  */
 
 import { test, expect } from '../support/fixtures.js';
+import { fillSignupForm } from '../support/signup-form.js';
 
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
@@ -47,22 +48,12 @@ test.describe( 'Event Signup form: idempotent submission', () => {
 	async function openForm( page, event, label ) {
 		const email = `idempotent.${ label }.${ Date.now() }@example.test`;
 
-		await page.goto( event.pageUrl );
-		const form = page.locator( '.fair-events-get-tickets-form' );
-		await expect( form ).toBeVisible();
-		await form
-			.locator( 'input[name="name"]' )
-			.fill( `Idempotent ${ label }` );
-		await form.locator( 'input[name="email"]' ).fill( email );
-		await form
-			.locator(
-				`input[name="ticket_type_id"][value="${ event.ticketTypeId }"]`
-			)
-			.check();
-
-		// The viewer-context fetch releases the submit button once it settled.
-		const submit = form.locator( 'button[type="submit"]' );
-		await expect( submit ).toBeEnabled();
+		const { form, submit } = await fillSignupForm(
+			page,
+			event,
+			`Idempotent ${ label }`,
+			email
+		);
 
 		return { form, submit, email };
 	}

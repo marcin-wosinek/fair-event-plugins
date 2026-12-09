@@ -17,6 +17,51 @@ const MAX_ATTEMPTS = 10;
 const POLL_INTERVAL_MS = 3000;
 
 /**
+ * POST with `parse: false` so `apiFetch` rethrows an HTTP error as the raw
+ * `Response` and its automatic nonce refresh-and-resend never runs. The body
+ * is parsed here, after `apiFetch` has settled.
+ *
+ * @param {string} apiPath             REST path.
+ * @param {Object} data                Request body.
+ * @param {string} [staleSessionMessage] Message for a `rest_cookie_invalid_nonce` rejection.
+ * @return {Promise<Object>} Parsed success body.
+ */
+async function fetchWithoutNonceRetry( apiPath, data, staleSessionMessage ) {
+	let raw;
+	try {
+		raw = await apiFetch( {
+			path: apiPath,
+			method: 'POST',
+			data,
+			parse: false,
+		} );
+	} catch ( thrown ) {
+		if ( ! thrown || typeof thrown.json !== 'function' ) {
+			// Network-level failure, already a plain error object.
+			throw thrown;
+		}
+		let error;
+		try {
+			error = await thrown.json();
+		} catch ( parseFailure ) {
+			error = {
+				code: 'invalid_json',
+				message: 'The server response could not be read.',
+			};
+		}
+		if ( error && error.code === 'rest_cookie_invalid_nonce' ) {
+			error = {
+				...error,
+				message: staleSessionMessage || error.message,
+			};
+		}
+		throw error;
+	}
+
+	return raw && typeof raw.json === 'function' ? raw.json() : raw;
+}
+
+/**
  * Create a payment via a public REST endpoint and redirect to its checkout URL.
  *
  * @param {Object}        args                     Options.
@@ -26,6 +71,8 @@ const POLL_INTERVAL_MS = 3000;
  * @param {string}        [args.loadingText]        Text shown on the button while loading (passed to setButtonLoading).
  * @param {string}        [args.defaultErrorMessage] Fallback error message when the API error has none.
  * @param {Function}      [args.onError]            Called with (message, error) when the request fails.
+ * @param {boolean}       [args.suppressNonceRetry] Stop `apiFetch` from silently re-sending the request with a fresh nonce after a `rest_cookie_invalid_nonce` rejection. The request runs with `parse: false`, so `apiFetch` never sees the parsed nonce error; it is parsed here once the request has settled. Use for submissions that must reach the server only on a deliberate buyer action.
+ * @param {string}        [args.staleSessionMessage] Message shown for a rejected nonce when `suppressNonceRetry` is set (asks the buyer to refresh the page).
  * @param {Function}      [args.onBeforeRedirect]   Called with the API response right before the browser leaves for `checkout_url`, e.g. to persist a credential for the return page. Must not throw.
  * @return {Promise<Object>} Resolves with the API response. On a `checkout_url` response the browser is redirected before the promise resolves.
  */
@@ -37,17 +84,21 @@ export async function initiatePayment( {
 	defaultErrorMessage,
 	onError,
 	onBeforeRedirect,
+	suppressNonceRetry,
+	staleSessionMessage,
 } ) {
 	const restoreButton = button
 		? setButtonLoading( button, loadingText )
 		: null;
 
 	try {
-		const response = await apiFetch( {
-			path: apiPath,
-			method: 'POST',
-			data,
-		} );
+		const response = suppressNonceRetry
+			? await fetchWithoutNonceRetry( apiPath, data, staleSessionMessage )
+			: await apiFetch( {
+					path: apiPath,
+					method: 'POST',
+					data,
+				} );
 
 		if ( response && response.checkout_url ) {
 			if ( onBeforeRedirect ) {
