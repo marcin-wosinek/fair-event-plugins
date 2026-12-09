@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { getProvider } from '../translation/lib/ai-providers.js';
+import {
+	extractFencedJson,
+	getProvider,
+} from '../translation/lib/ai-providers.js';
 import { parsePOContent, parsePOFile } from '../translation/lib/po-parser.js';
 import { writePOFile } from '../translation/lib/po-writer.js';
 import {
@@ -315,6 +318,80 @@ test( 'claude: a wrong-shaped response throws with its usage', async () => {
 			return true;
 		}
 	);
+} );
+
+/** Make Claude answer with one text block instead of a tool_use block. */
+function mockClaudeText( text ) {
+	globalThis.fetch = async () => ( {
+		ok: true,
+		json: async () => ( {
+			content: [ { type: 'text', text } ],
+			usage: { input_tokens: 100, output_tokens: 50 },
+		} ),
+	} );
+	return getProvider( 'claude' );
+}
+
+const FALLBACK_PAYLOAD = JSON.stringify( { translations: { t0: 'Ü One' } } );
+
+for ( const [ label, text ] of [
+	[ 'plain JSON', FALLBACK_PAYLOAD ],
+	[ 'a bare fence', '```\n' + FALLBACK_PAYLOAD + '\n```' ],
+	[ 'a json-tagged fence', '```json\n' + FALLBACK_PAYLOAD + '\n```' ],
+	[
+		'a fence inside prose',
+		'Here:\n```json\n' + FALLBACK_PAYLOAD + '\n```\nDone.',
+	],
+] ) {
+	test( `claude text fallback accepts ${ label }`, async () => {
+		const provider = mockClaudeText( text );
+		const { results } = await provider.translateBatch(
+			[ entry( 'One' ) ],
+			'de_DE'
+		);
+		assert.equal( results[ 0 ].translation, 'Ü One' );
+	} );
+}
+
+test( 'claude text fallback reports malformed JSON with usage', async () => {
+	const provider = mockClaudeText( '```json\n{ not json\n```' );
+	await assert.rejects(
+		provider.translateBatch( [ entry( 'One' ) ], 'de_DE' ),
+		( error ) => {
+			assert.match( error.message, /Claude returned invalid JSON: / );
+			assert.ok( error.usage.cost > 0 );
+			return true;
+		}
+	);
+} );
+
+test( 'extractFencedJson takes the first complete fence and ignores an unterminated one', () => {
+	assert.equal(
+		extractFencedJson( 'a ```json\n{"a":1}\n``` b ```x```' ),
+		'{"a":1}'
+	);
+	assert.equal( extractFencedJson( '```{"a":1}```' ), '{"a":1}' );
+	const open = '```json' + ' '.repeat( 10 ) + '{';
+	assert.equal( extractFencedJson( open ), open );
+	assert.equal( extractFencedJson( '{"a":1}' ), '{"a":1}' );
+} );
+
+test( 'extractFencedJson stays bounded on a long unterminated fence', () => {
+	const script = `
+		import { extractFencedJson } from ${ JSON.stringify(
+			new URL( '../translation/lib/ai-providers.js', import.meta.url )
+				.href
+		) };
+		const text = '\`\`\`json' + ' '.repeat( 2_000_000 ) + 'x';
+		const out = extractFencedJson( text );
+		process.stdout.write( out === text ? 'ok' : 'changed' );
+	`;
+	const stdout = execFileSync(
+		process.execPath,
+		[ '--input-type=module', '-e', script ],
+		{ timeout: 20_000, encoding: 'utf8' }
+	);
+	assert.equal( stdout, 'ok' );
 } );
 
 test( 'translateEntries keeps siblings and retries a failure a bounded number of times', async () => {
