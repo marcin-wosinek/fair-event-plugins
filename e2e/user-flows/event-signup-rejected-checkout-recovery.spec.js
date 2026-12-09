@@ -54,17 +54,27 @@ test( 'a buyer completes a checkout with the same email after repeated rejection
 		} );
 		expect( taken.ok(), await taken.text() ).toBeTruthy();
 
-		// Every attempt at the taken place is refused and saves nothing.
-		for ( let attempt = 1; attempt <= REJECTIONS; attempt++ ) {
-			const [ response ] = await Promise.all( [
-				visitor.waitForResponse( isPurchase ),
-				submit.click(),
-			] );
+		// The form's attempt at the taken place is refused and saves nothing.
+		// The form then shows the front row as sold out, so it cannot be
+		// sent again from there.
+		const [ rejected ] = await Promise.all( [
+			visitor.waitForResponse( isPurchase ),
+			submit.click(),
+		] );
+		expect( rejected.status() ).toBe( 409 );
+		await expect(
+			visitor.locator( '.fair-events-get-tickets-message-error' )
+		).toBeVisible();
+		await expect( visitor.getByLabel( /Front row/ ) ).toBeDisabled();
+
+		// The same purchase, sent again and again, is refused every time.
+		for ( let attempt = 2; attempt <= REJECTIONS; attempt++ ) {
+			const response = await takeFrontRow( visitor.context(), {
+				eventDateId: eventDate.id,
+				frontRowId,
+				email,
+			} );
 			expect( response.status(), `attempt ${ attempt }` ).toBe( 409 );
-			await expect(
-				visitor.locator( '.fair-events-get-tickets-message-error' )
-			).toBeVisible();
-			await expect( submit ).toBeEnabled();
 		}
 
 		// With another ticket type the same email checks out.

@@ -437,6 +437,15 @@ $all_purchases_blocked = $ticket_types_hidden_by_sale_period
 		&& $has_paid_type
 		&& ! $has_free_type );
 
+// What the form can still sell: places left per ticket type and on this
+// date, which types are sold out, and the per-purchase ticket limit — the
+// same counts checkout applies. Sold-out types stay listed but can't be
+// chosen; frontend.js reads this once into the form's state and refreshes it
+// from the viewer-context response, since a cached page can hold stale
+// availability.
+$purchase_availability = \FairEvents\Services\PurchaseAvailability::for_form( (int) $event_date_id, $ticket_types, $series_coverage );
+$sold_out_type_ids     = $purchase_availability['sold_out'];
+
 // Why purchases are blocked decides the notice: a confirmed end of online
 // sales (TicketAvailability's decision, never a date comparison here) is
 // explained as such, while payment problems, future periods, gaps, and
@@ -687,6 +696,7 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 		<?php if ( $series_coverage ) : ?>
 			data-series-coverage="<?php echo esc_attr( wp_json_encode( $series_coverage ) ); ?>"
 		<?php endif; ?>
+		data-purchase-availability="<?php echo esc_attr( wp_json_encode( $purchase_availability ) ); ?>"
 	>
 		<?php
 		/**
@@ -712,7 +722,8 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 			$show_ticket_price,
 			$payments_unavailable,
 			$form_id,
-			(bool) $series_coverage
+			(bool) $series_coverage,
+			$sold_out_type_ids
 		);
 		$ticket_options_fieldset_html = \FairEvents\Services\SignupFieldsetRenderer::ticket_options_fieldset(
 			$ticket_options,
@@ -721,10 +732,19 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 			$minimum_activities,
 			$show_option_prices,
 			$payments_unavailable,
-			$form_id
+			$form_id,
+			$sold_out_type_ids
 		);
 		echo $ticket_type_fieldset_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fully escaped inside the renderer.
 		?>
+
+		<?php
+		// Shown, and checkout blocked, while nothing listed can be bought;
+		// frontend.js keeps it current from the form's availability.
+		?>
+		<p class="form-row fair-events-sold-out-notice" role="status"<?php echo $purchase_availability['all_sold_out'] ? '' : ' hidden'; ?>>
+			<?php esc_html_e( 'Sold out: no tickets are available right now.', 'fair-events' ); ?>
+		</p>
 
 		<?php
 		// The date controls for the chosen ticket follow the ticket choices
@@ -788,6 +808,7 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 						</label>
 					<?php endforeach; ?>
 					<p class="fair-events-date-picker-note" hidden></p>
+					<p class="fair-events-instance-limit-note" aria-live="polite" hidden></p>
 				</fieldset>
 			</div>
 		<?php endif; ?>
@@ -866,8 +887,10 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 				class="form-input"
 				value="1"
 				min="1"
-				max="10"
+				max="<?php echo esc_attr( (string) \FairEvents\Services\PurchaseAvailability::MAX_TICKETS ); ?>"
+				aria-describedby="<?php echo esc_attr( $form_id ); ?>-quantity-note"
 			/>
+			<p id="<?php echo esc_attr( $form_id ); ?>-quantity-note" class="fair-events-quantity-note" aria-live="polite" hidden></p>
 		</div>
 
 		<?php if ( $show_keep_informed ) : ?>
@@ -956,7 +979,7 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 		// enabled button once the viewer's pricing is known, so an amount is
 		// never shown beside an action the visitor cannot take yet.
 		$checkout_currency     = \FairEventsShared\Money::site_currency();
-		$checkout_default_type = \FairEvents\Services\SignupFieldsetRenderer::resolve_first_enabled_type_id( $ticket_types, $price_by_type_id, $payments_unavailable );
+		$checkout_default_type = \FairEvents\Services\SignupFieldsetRenderer::resolve_first_enabled_type_id( $ticket_types, $price_by_type_id, $payments_unavailable, $sold_out_type_ids );
 		$checkout_total        = 0.0;
 		foreach ( $ticket_types as $ticket_type ) {
 			if ( (int) $ticket_type->id === $checkout_default_type && ! $ticket_type->is_multiple_instances() ) {

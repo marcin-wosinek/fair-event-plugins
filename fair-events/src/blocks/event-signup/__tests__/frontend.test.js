@@ -3238,3 +3238,247 @@ describe( 'Event Signup frontend.js — name and surname (#2215)', () => {
 		);
 	} );
 } );
+
+describe( 'Event Signup frontend.js — sold-out tickets and purchase limit (#2725)', () => {
+	const settle = () => new Promise( ( resolve ) => setTimeout( resolve ) );
+
+	function availability( { eventDate = 6, types = {} } = {} ) {
+		return {
+			max_tickets: 10,
+			event_date: eventDate,
+			ticket_types: { 1: 0, 2: 3, 3: null, ...types },
+			sold_out: [],
+			all_sold_out: false,
+		};
+	}
+
+	// Mirrors render.php for a standalone event with three tiers; the
+	// first paint marks nothing, so the tests show frontend.js applying
+	// the availability itself.
+	function tierForm( purchaseAvailability, series = null ) {
+		const tier = ( id, name ) =>
+			`<label class="fair-events-ticket-option"><input type="radio" name="ticket_type_id" value="${ id }" data-ticket-name="${ name }" data-ticket-price="0.00" data-recurrence-scope="single_instance" data-min-instances="1"${
+				id === 1 ? ' checked' : ''
+			} />${ name }<span class="fair-events-ticket-option-sold-out" hidden> — Sold out</span></label>`;
+		const seriesAttr = series
+			? ` data-series-coverage='${ JSON.stringify( series ) }'`
+			: '';
+		const picker = series
+			? `<div class="form-row fair-events-occurrence-picker"><select name="event_date_id_single">${ series.dates
+					.map(
+						( date ) =>
+							`<option value="${ date.id }">${ date.label }</option>`
+					)
+					.join(
+						''
+					) }</select><p class="fair-events-date-picker-note" hidden></p></div>`
+			: '';
+		document.body.innerHTML = `
+			<div class="fair-events-get-tickets" data-event-date-id="42" data-currency="EUR">
+				<form class="fair-events-get-tickets-form" data-event-date-id="42" data-min-activities="0" data-currency="EUR"${ seriesAttr } data-purchase-availability='${ JSON.stringify(
+					purchaseAvailability
+				) }'>
+					<div class="form-row"><fieldset class="fair-events-ticket-fieldset">
+						${ tier( 1, 'Early bird' ) }${ tier( 2, 'Regular' ) }${ tier( 3, 'Late' ) }
+					</fieldset></div>
+					<p class="form-row fair-events-sold-out-notice" role="status" hidden>Sold out: no tickets are available right now.</p>
+					${ picker }
+					<div class="form-row"><input type="text" name="name" value="Buyer" required /></div>
+					<div class="form-row"><input type="email" name="email" value="buyer@example.test" required /></div>
+					<div class="form-row fair-events-quantity-row">
+						<input type="number" name="quantity" value="1" min="1" max="10" />
+						<p class="fair-events-quantity-note" hidden></p>
+					</div>
+					<div class="form-row fair-events-signup-checkout-total" data-amount="0.00" data-currency="EUR" hidden></div>
+					<div class="form-row form-submit"><button type="submit" class="is-disabled" disabled>Get Tickets</button></div>
+				</form>
+				<div class="message-container"></div>
+			</div>`;
+		return document.querySelector( 'form' );
+	}
+
+	async function hydrated( form, response = noopResponse() ) {
+		apiFetch.mockResolvedValue( response );
+		initialize();
+		await settle();
+		return form;
+	}
+
+	const tier = ( form, id ) =>
+		form.querySelector( `input[name="ticket_type_id"][value="${ id }"]` );
+	const quantity = ( form ) => form.querySelector( 'input[name="quantity"]' );
+	const submit = ( form ) => form.querySelector( 'button[type="submit"]' );
+	const choose = ( input ) => {
+		input.checked = true;
+		input.dispatchEvent( new window.Event( 'change', { bubbles: true } ) );
+	};
+	const setQuantity = ( form, value ) => {
+		quantity( form ).value = String( value );
+		quantity( form ).dispatchEvent(
+			new window.Event( 'input', { bubbles: true } )
+		);
+	};
+
+	test( 'a sold-out tier stays listed with its label and the default moves past it', async () => {
+		const form = await hydrated( tierForm( availability() ) );
+
+		expect( tier( form, 1 ).disabled ).toBe( true );
+		expect( tier( form, 1 ).checked ).toBe( false );
+		expect( tier( form, 1 ).closest( 'label' ).textContent ).toContain(
+			'Sold out'
+		);
+		expect(
+			tier( form, 1 )
+				.closest( 'label' )
+				.querySelector( '.fair-events-ticket-option-sold-out' ).hidden
+		).toBe( false );
+		expect(
+			tier( form, 2 )
+				.closest( 'label' )
+				.querySelector( '.fair-events-ticket-option-sold-out' ).hidden
+		).toBe( true );
+		expect( tier( form, 2 ).checked ).toBe( true );
+		expect( submit( form ).disabled ).toBe( false );
+		expect(
+			form.querySelector( '.fair-events-sold-out-notice' ).hidden
+		).toBe( true );
+	} );
+
+	test( 'with every tier sold out the form says so and cannot be sent', async () => {
+		const form = await hydrated(
+			tierForm( availability( { types: { 2: 0, 3: 0 } } ) )
+		);
+
+		expect( [ 1, 2, 3 ].every( ( id ) => tier( form, id ).disabled ) ).toBe(
+			true
+		);
+		expect(
+			form.querySelector( 'input[name="ticket_type_id"]:checked' )
+		).toBeNull();
+		expect(
+			form.querySelector( '.fair-events-sold-out-notice' ).hidden
+		).toBe( false );
+		expect( submit( form ).disabled ).toBe( true );
+	} );
+
+	test( 'a full event sells out every tier', async () => {
+		const form = await hydrated(
+			tierForm( availability( { eventDate: 0 } ) )
+		);
+
+		expect(
+			form.querySelector( '.fair-events-sold-out-notice' ).hidden
+		).toBe( false );
+		expect( submit( form ).disabled ).toBe( true );
+	} );
+
+	test( 'changing the ticket type brings the quantity within its places (6 → 3)', async () => {
+		const form = await hydrated( tierForm( availability() ) );
+		choose( tier( form, 3 ) );
+		expect( quantity( form ).max ).toBe( '6' );
+		setQuantity( form, 6 );
+		expect( quantity( form ).value ).toBe( '6' );
+
+		choose( tier( form, 2 ) );
+
+		expect( quantity( form ).value ).toBe( '3' );
+		expect( quantity( form ).max ).toBe( '3' );
+		const note = form.querySelector( '.fair-events-quantity-note' );
+		expect( note.hidden ).toBe( false );
+		expect( note.textContent ).toBe(
+			'Only 3 tickets are available for this choice, so the quantity was changed to 3.'
+		);
+		expect( submit( form ).disabled ).toBe( false );
+	} );
+
+	test( 'unlimited places leave the purchase limit of 10', async () => {
+		const form = await hydrated(
+			tierForm( availability( { eventDate: null, types: { 1: null } } ) )
+		);
+
+		expect( tier( form, 1 ).checked ).toBe( true );
+		expect( quantity( form ).max ).toBe( '10' );
+		setQuantity( form, 14 );
+		expect( quantity( form ).value ).toBe( '10' );
+	} );
+
+	test( 'changing the date brings the quantity within that date’s places', async () => {
+		const series = {
+			dates: [
+				{ id: 51, label: 'Sat, 1 Mar', full: false, remaining: 5 },
+				{ id: 52, label: 'Sat, 8 Mar', full: false, remaining: 2 },
+			],
+			whole_series: [ 51, 52 ],
+		};
+		const form = await hydrated(
+			tierForm(
+				availability( { eventDate: 5, types: { 1: null, 2: null } } ),
+				series
+			)
+		);
+		setQuantity( form, 4 );
+		expect( quantity( form ).value ).toBe( '4' );
+
+		const select = form.querySelector( 'select' );
+		select.value = '52';
+		select.dispatchEvent( new window.Event( 'change', { bubbles: true } ) );
+
+		expect( quantity( form ).value ).toBe( '2' );
+		expect( quantity( form ).max ).toBe( '2' );
+	} );
+
+	test( 'a stale-capacity refusal updates the tier at once, then refreshes availability', async () => {
+		const form = await hydrated( tierForm( availability() ) );
+		choose( tier( form, 2 ) );
+
+		apiFetch.mockResolvedValueOnce( {
+			...noopResponse(),
+			purchase_availability: availability( { types: { 2: 0, 3: 4 } } ),
+		} );
+		initiatePayment.mockImplementationOnce( ( { onError } ) => {
+			onError( 'This ticket type is sold out.', {
+				code: 'ticket_type_sold_out',
+				data: { status: 409, remaining: 0, ticket_type_id: 2 },
+			} );
+			return Promise.reject( new Error( 'ticket_type_sold_out' ) );
+		} );
+		form.dispatchEvent(
+			new window.Event( 'submit', { cancelable: true } )
+		);
+		await settle();
+
+		// The buyer's own choice sold out: cleared, so they choose again.
+		expect( tier( form, 2 ).disabled ).toBe( true );
+		expect( tier( form, 2 ).checked ).toBe( false );
+		expect( submit( form ).disabled ).toBe( true );
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: expect.stringContaining( 'viewer-context' ),
+		} );
+
+		choose( tier( form, 3 ) );
+		setQuantity( form, 9 );
+		expect( quantity( form ).value ).toBe( '4' );
+		expect( submit( form ).disabled ).toBe( false );
+	} );
+
+	test( 'a rejected nonce fetches no availability, so apiFetch renews no nonce behind the buyer’s back', async () => {
+		const form = await hydrated( tierForm( availability() ) );
+		choose( tier( form, 2 ) );
+		const callsBefore = apiFetch.mock.calls.length;
+
+		initiatePayment.mockImplementationOnce( ( { onError } ) => {
+			onError( 'Please refresh the page and submit again.', {
+				code: 'rest_cookie_invalid_nonce',
+				data: { status: 403 },
+			} );
+			return Promise.reject( new Error( 'rest_cookie_invalid_nonce' ) );
+		} );
+		form.dispatchEvent(
+			new window.Event( 'submit', { cancelable: true } )
+		);
+		await settle();
+
+		expect( apiFetch.mock.calls.length ).toBe( callsBefore );
+		expect( tier( form, 2 ).checked ).toBe( true );
+	} );
+} );

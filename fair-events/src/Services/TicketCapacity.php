@@ -846,7 +846,10 @@ class TicketCapacity {
 					$remaining
 				);
 
-			return new WP_Error( 'ticket_type_sold_out', $message, $data );
+			// Which ticket type ran short, so the form can update it.
+			$data['ticket_type_id'] = (int) $shortage['id'];
+
+						return new WP_Error( 'ticket_type_sold_out', $message, $data );
 		}
 
 		$event_date = $name_the_date ? EventDates::get_by_id( (int) $shortage['id'] ) : null;
@@ -874,7 +877,10 @@ class TicketCapacity {
 				);
 		}
 
-		return new WP_Error( 'event_full', $message, $data );
+		// Which date ran short, so the form can update it.
+		$data['event_date_id'] = (int) $shortage['id'];
+
+				return new WP_Error( 'event_full', $message, $data );
 	}
 
 	/**

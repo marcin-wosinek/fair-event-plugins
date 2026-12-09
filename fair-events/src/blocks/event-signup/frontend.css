@@ -167,6 +167,41 @@
 	margin-bottom: 0;
 }
 
+/* A sold-out ticket stays listed with its label, and can't be chosen. */
+.fair-events-get-tickets-form .fair-events-ticket-option.is-sold-out {
+	color: #646970;
+	cursor: not-allowed;
+}
+
+.fair-events-get-tickets-form .fair-events-ticket-option.is-sold-out input {
+	cursor: not-allowed;
+}
+
+.fair-events-get-tickets-form .fair-events-ticket-option-sold-out {
+	font-weight: 600;
+}
+
+.fair-events-get-tickets-form .fair-events-sold-out-notice {
+	margin: 0 0 16px;
+	padding: 12px 16px;
+	border-left: 4px solid #646970;
+	background: #f6f7f7;
+}
+
+.fair-events-get-tickets-form .fair-events-sold-out-notice[hidden],
+.fair-events-get-tickets-form .fair-events-quantity-note[hidden],
+.fair-events-get-tickets-form .fair-events-instance-limit-note[hidden],
+.fair-events-get-tickets-form .fair-events-ticket-option-sold-out[hidden] {
+	display: none;
+}
+
+.fair-events-get-tickets-form .fair-events-quantity-note,
+.fair-events-get-tickets-form .fair-events-instance-limit-note {
+	margin: 4px 0 0;
+	color: #50575e;
+	font-size: 0.9em;
+}
+
 /* A series ticket: its name, then what it covers and what the price is for. */
 .fair-events-get-tickets-form .fair-events-ticket-option.has-scope {
 	align-items: flex-start;

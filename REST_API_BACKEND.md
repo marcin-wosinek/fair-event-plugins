@@ -639,12 +639,24 @@ sub-route) expose:
     participant ID are never returned. Every response — anonymous and
     register-another-person ones included — also carries `series_coverage`
     (`SeriesCoverage::for_event_date()`, `null` outside a series): each
-    upcoming date as `{ id, label, full, signed_up }`, with `label` formatted
-    site-local, and `whole_series`, the dates a whole-series ticket bought now
+    upcoming date as `{ id, label, full, signed_up, remaining }`, with
+    `label` formatted site-local and `remaining` the places left (`null` when
+    unlimited), and `whole_series`, the dates a whole-series ticket bought now
     covers (TicketCapacity's rule). render.php embeds the same payload as the
     form's `data-series-coverage`; frontend.js reads that once into the
     form's state and replaces it from this response, since a cached page can
-    show stale availability.
+    show stale availability. Every response likewise carries
+    `purchase_availability` (`PurchaseAvailability::for_form()`, embedded as
+    `data-purchase-availability`): `max_tickets` (the per-purchase limit,
+    10), `event_date` (places left on a date outside a series, `null` when
+    unlimited), `ticket_types` (places left by ticket type ID, `null` when
+    unlimited), `sold_out` (ticket type IDs that can't be bought) and
+    `all_sold_out`. Sold-out types stay listed, labelled, and disabled. The
+    form caps the quantity at the smallest of these limits. Checkout refuses
+    more than `max_tickets` tickets or dates with a `400`
+    (`too_many_tickets` / `too_many_dates`) before saving anything. It still
+    rechecks places under its lock, and its `409` shortage errors carry
+    `event_date_id` or `ticket_type_id` with `remaining`.
     frontend.js places `existing_signup_html` in a
     `fair-events-get-tickets-existing` wrapper just before the `<form>`,
     outside it, so none of its controls is validated or submitted with a new

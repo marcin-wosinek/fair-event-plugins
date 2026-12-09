@@ -72,7 +72,7 @@ class SeriesCoverage {
 	 * Assemble the coverage payload: dates keep their given order, and the
 	 * whole-series list follows that order too.
 	 *
-	 * @param array[] $dates        Each: id, label, full, signed_up.
+	 * @param array[] $dates        Each: id, label, full, signed_up, and optionally remaining (places left, null when unlimited).
 	 * @param int[]   $whole_series Dates a whole-series ticket covers.
 	 * @return array{dates: array[], whole_series: int[]}
 	 */
@@ -94,6 +94,9 @@ class SeriesCoverage {
 							'label'     => (string) $date['label'],
 							'full'      => ! empty( $date['full'] ),
 							'signed_up' => ! empty( $date['signed_up'] ),
+							// Places left, so the form can cap the quantity
+							// the way checkout counts it; null is unlimited.
+							'remaining' => isset( $date['remaining'] ) ? max( 0, (int) $date['remaining'] ) : null,
 						);
 					},
 					$dates
@@ -118,6 +121,7 @@ class SeriesCoverage {
 			'label'     => DateRangeFormatter::format_timing( $timing ),
 			'full'      => 0 === $remaining,
 			'signed_up' => $signed_up,
+			'remaining' => $remaining,
 		);
 	}
 }

@@ -20,18 +20,24 @@ defined( 'WPINC' ) || die;
 class SignupFieldsetRenderer {
 
 	/**
-	 * Resolve the first ticket type not blocked by a payments-unavailable
-	 * price, matching the radio pre-selection shown on first paint.
+	 * Resolve the first ticket type that can be chosen: not blocked by a
+	 * payments-unavailable price and not sold out, matching the radio
+	 * pre-selection shown on first paint.
 	 *
 	 * @param object[] $ticket_types         Ticket type objects.
 	 * @param float[]  $price_by_type_id     Ticket-type ID => resolved price.
 	 * @param bool     $payments_unavailable Whether online payments can't be collected right now.
+	 * @param int[]    $sold_out_type_ids    Ticket types with no place left (see PurchaseAvailability).
 	 * @return int|null
 	 */
-	public static function resolve_first_enabled_type_id( array $ticket_types, array $price_by_type_id, $payments_unavailable ) {
+	public static function resolve_first_enabled_type_id( array $ticket_types, array $price_by_type_id, $payments_unavailable, array $sold_out_type_ids = array() ) {
+		$sold_out = array_map( 'intval', $sold_out_type_ids );
 		foreach ( $ticket_types as $ticket_type ) {
 			$type_id    = (int) $ticket_type->id;
 			$type_price = $price_by_type_id[ $type_id ] ?? null;
+			if ( in_array( $type_id, $sold_out, true ) ) {
+				continue;
+			}
 			if ( ! ( $payments_unavailable && null !== $type_price && $type_price > 0 ) ) {
 				return $type_id;
 			}
@@ -84,14 +90,16 @@ class SignupFieldsetRenderer {
 	 * @param bool        $payments_unavailable Whether online payments can't be collected right now.
 	 * @param string      $form_id              Unique prefix for input/label IDs.
 	 * @param bool        $is_series            Whether the form offers series dates: each option then says which dates it covers and what its price is for.
+	 * @param int[]       $sold_out_type_ids    Ticket types with no place left: listed with a Sold out label, and not selectable.
 	 * @return string HTML, or '' when there are no ticket types.
 	 */
-	public static function ticket_type_fieldset( array $ticket_types, array $price_by_type_id, $active_sale_period, $sale_period_count, $show_ticket_price, $payments_unavailable, $form_id, $is_series = false ) {
+	public static function ticket_type_fieldset( array $ticket_types, array $price_by_type_id, $active_sale_period, $sale_period_count, $show_ticket_price, $payments_unavailable, $form_id, $is_series = false, array $sold_out_type_ids = array() ) {
 		if ( empty( $ticket_types ) ) {
 			return '';
 		}
 
-		$first_enabled_type_id = self::resolve_first_enabled_type_id( $ticket_types, $price_by_type_id, $payments_unavailable );
+		$sold_out              = array_map( 'intval', $sold_out_type_ids );
+		$first_enabled_type_id = self::resolve_first_enabled_type_id( $ticket_types, $price_by_type_id, $payments_unavailable, $sold_out );
 
 		ob_start();
 		?>
@@ -123,10 +131,14 @@ class SignupFieldsetRenderer {
 					if ( $type_unavailable ) {
 						$label .= ' — ' . __( 'ticket sales temporarily unavailable', 'fair-events' );
 					}
-					$coverage = $is_series ? self::scope_description( $ticket_type, $show_ticket_price ? $type_price : null ) : null;
-					$radio_id = $form_id . '-ticket-type-' . $type_id;
+					$coverage      = $is_series ? self::scope_description( $ticket_type, $show_ticket_price ? $type_price : null ) : null;
+					$radio_id      = $form_id . '-ticket-type-' . $type_id;
+					$type_sold_out = in_array( $type_id, $sold_out, true );
+					// frontend.js keeps the label and the radio current from
+					// the form's availability; this is the first paint.
+					$sold_out_tag = '<span class="fair-events-ticket-option-sold-out"' . ( $type_sold_out ? '' : ' hidden' ) . '> — ' . esc_html__( 'Sold out', 'fair-events' ) . '</span>';
 					?>
-					<label class="fair-events-ticket-option<?php echo $coverage ? ' has-scope' : ''; ?>" for="<?php echo esc_attr( $radio_id ); ?>">
+					<label class="fair-events-ticket-option<?php echo $coverage ? ' has-scope' : ''; ?><?php echo $type_sold_out ? ' is-sold-out' : ''; ?>" for="<?php echo esc_attr( $radio_id ); ?>">
 						<input
 							type="radio"
 							id="<?php echo esc_attr( $radio_id ); ?>"
@@ -140,12 +152,13 @@ class SignupFieldsetRenderer {
 							data-activities-enabled="<?php echo ! isset( $ticket_type->activities_enabled ) || $ticket_type->activities_enabled ? '1' : '0'; ?>"
 							data-kind="<?php echo esc_attr( $ticket_type->kind ?? 'standard' ); ?>"
 							data-max-activities="<?php echo esc_attr( ! isset( $ticket_type->maximum_activities ) ? '' : (string) $ticket_type->maximum_activities ); ?>"
-							<?php echo $type_unavailable ? 'disabled' : ''; ?>
+							<?php echo $type_unavailable ? 'data-payments-unavailable="1"' : ''; ?>
+							<?php echo $type_unavailable || $type_sold_out ? 'disabled' : ''; ?>
 							<?php echo $type_id === $first_enabled_type_id ? 'checked' : ''; ?>
 						/>
 						<?php if ( $coverage ) : ?>
 							<span class="fair-events-ticket-option-details">
-								<span class="fair-events-ticket-option-name"><?php echo esc_html( $label ); ?></span>
+								<span class="fair-events-ticket-option-name"><?php echo esc_html( $label ); ?><?php echo $sold_out_tag; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above. ?></span>
 								<span class="fair-events-ticket-option-scope">
 									<strong><?php echo esc_html( $coverage['scope'] ); ?></strong>
 									<?php if ( '' !== $coverage['price'] ) : ?>
@@ -154,7 +167,7 @@ class SignupFieldsetRenderer {
 								</span>
 							</span>
 						<?php else : ?>
-							<?php echo esc_html( $label ); ?>
+							<span class="fair-events-ticket-option-label"><?php echo esc_html( $label ); ?><?php echo $sold_out_tag; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above. ?></span>
 						<?php endif; ?>
 					</label>
 				<?php endforeach; ?>
@@ -207,14 +220,15 @@ class SignupFieldsetRenderer {
 	 * @param bool     $show_option_prices   Whether to show each option's add-on price tag.
 	 * @param bool     $payments_unavailable Whether online payments can't be collected right now.
 	 * @param string   $form_id              Unique prefix for input/label IDs.
+	 * @param int[]    $sold_out_type_ids    Ticket types with no place left, never preselected.
 	 * @return string HTML, or '' when there are no activity options.
 	 */
-	public static function ticket_options_fieldset( array $ticket_options, array $ticket_types, array $price_by_type_id, $minimum_activities, $show_option_prices, $payments_unavailable, $form_id ) {
+	public static function ticket_options_fieldset( array $ticket_options, array $ticket_types, array $price_by_type_id, $minimum_activities, $show_option_prices, $payments_unavailable, $form_id, array $sold_out_type_ids = array() ) {
 		if ( empty( $ticket_options ) ) {
 			return '';
 		}
 
-		$first_enabled_type_id = self::resolve_first_enabled_type_id( $ticket_types, $price_by_type_id, $payments_unavailable );
+		$first_enabled_type_id = self::resolve_first_enabled_type_id( $ticket_types, $price_by_type_id, $payments_unavailable, $sold_out_type_ids );
 
 		$preselected_type = null;
 		if ( ! empty( $first_enabled_type_id ) ) {

@@ -99,10 +99,12 @@ class TicketCapacityTest extends TestCase {
 		);
 		$this->assertSame( 'ticket_type_sold_out', $sold_out->get_error_code() );
 		$this->assertSame( 'This ticket type is sold out.', $sold_out->get_error_message() );
+		// Names the ticket type, so the signup form can update it.
 		$this->assertSame(
 			array(
-				'status'    => 409,
-				'remaining' => 0,
+				'status'         => 409,
+				'remaining'      => 0,
+				'ticket_type_id' => 7,
 			),
 			$sold_out->get_error_data()
 		);
