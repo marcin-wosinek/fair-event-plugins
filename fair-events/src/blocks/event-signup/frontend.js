@@ -40,6 +40,9 @@ const VIEWER_CONTEXT_PATH = '/fair-events/v1/get-tickets/viewer-context';
 // is usable, but a slow/failed fetch must never strand the visitor with a
 // permanently disabled form — release the gate after this either way.
 const VIEWER_CONTEXT_TIMEOUT = 3000;
+// Most tickets one purchase may hold (PurchaseAvailability::MAX_TICKETS),
+// used until the server's own figure is known.
+const MAX_TICKETS = 10;
 
 ( function () {
 	'use strict';
@@ -314,7 +317,15 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 				// page itself may come from a cache.
 				if ( form && response ) {
 					getFormState( form ).seriesRequest++;
-					if ( setSeriesCoverage( form, response.series_coverage ) ) {
+					const seriesChanged = setSeriesCoverage(
+						form,
+						response.series_coverage
+					);
+					const availabilityChanged = setPurchaseAvailability(
+						form,
+						response.purchase_availability
+					);
+					if ( seriesChanged || availabilityChanged ) {
 						refreshSignupState( form );
 					}
 					if ( response.a_la_carta_quotes ) {
@@ -1248,11 +1259,20 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 					state.completed = true;
 				}
 				state.processing = false;
-				renderFormState( form );
-				// A refused purchase may mean a date filled up since the page
-				// loaded: show the dates as they are now.
+				// A refused purchase may mean places ran out since the page
+				// loaded: show what the server named at once, then fetch the
+				// availability as it is now. The buyer submits the revised
+				// selection themselves. A rejected nonce fetches nothing:
+				// apiFetch would quietly fetch a fresh nonce to retry it, and
+				// the buyer is asked to refresh the page instead.
 				if ( outcome === 'rejected' ) {
-					refreshSeriesCoverage( form );
+					applyShortage( form );
+					refreshSignupState( form );
+					if ( ! state.sessionStale ) {
+						refreshAvailability( form );
+					}
+				} else {
+					renderFormState( form );
 				}
 			} );
 		} );
@@ -1260,6 +1280,11 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 		// The server's description of the series dates, read once; later
 		// changes come from viewer-context responses.
 		setSeriesCoverage( form, form.dataset.seriesCoverage || null );
+		// What the form can still sell, read once the same way.
+		setPurchaseAvailability(
+			form,
+			form.dataset.purchaseAvailability || null
+		);
 
 		wireTicketTypeInputs( form );
 		wireInstancePickerInputs( form );
@@ -1270,6 +1295,7 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 		);
 		if ( occurrenceSelect ) {
 			occurrenceSelect.addEventListener( 'change', function () {
+				state.limitNote = '';
 				refreshSignupState( form );
 			} );
 		}
@@ -1277,6 +1303,7 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 		const quantityField = form.querySelector( 'input[name="quantity"]' );
 		if ( quantityField ) {
 			quantityField.addEventListener( 'input', function () {
+				state.limitNote = '';
 				refreshSignupState( form );
 			} );
 		}
@@ -1297,6 +1324,9 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 		form.querySelectorAll( 'input[name="ticket_type_id"]' ).forEach(
 			function ( field ) {
 				field.addEventListener( 'change', function () {
+					const state = getFormState( form );
+					state.typeChosen = true;
+					state.limitNote = '';
 					refreshSignupState( form );
 				} );
 			}
@@ -1318,6 +1348,7 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 			.querySelectorAll( 'input[name="event_date_ids[]"]' )
 			.forEach( function ( checkbox ) {
 				checkbox.addEventListener( 'change', function () {
+					getFormState( form ).limitNote = '';
 					refreshSignupState( form );
 				} );
 			} );
@@ -1585,13 +1616,410 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 	 * @param {HTMLFormElement} form The get-tickets form.
 	 */
 	function refreshSignupState( form ) {
+		renderTicketAvailability( form );
 		renderSeriesDates( form );
 		updateInstancePicker( form );
+		applyPurchaseLimit( form );
 		syncTicketActivityFieldsets( form );
 		syncALaCartaOptions( form );
 		updateTicketOptions( form );
 		updateCheckoutTotal( form );
 		renderFormState( form );
+	}
+
+	/**
+	 * Places left from a server payload: a whole number, or null when
+	 * unlimited or not given.
+	 * @param {number|string|null|undefined} value Payload value.
+	 * @return {number|null} Places left.
+	 */
+	function parseRemaining( value ) {
+		if ( value === null || value === undefined || value === '' ) {
+			return null;
+		}
+		const number = Number.parseInt( value, 10 );
+		return Number.isNaN( number ) ? null : Math.max( 0, number );
+	}
+
+	/**
+	 * Normalize a server purchase-availability payload (render.php's
+	 * data-purchase-availability, or a viewer-context purchase_availability).
+	 * @param {Object|string|null} raw Payload, or its JSON.
+	 * @return {Object|null} { maxTickets, eventDate, ticketTypes }, or null when there is none.
+	 */
+	function parsePurchaseAvailability( raw ) {
+		let availability = raw;
+		if ( typeof raw === 'string' ) {
+			try {
+				availability = JSON.parse( raw );
+			} catch {
+				return null;
+			}
+		}
+		if ( ! availability || typeof availability !== 'object' ) {
+			return null;
+		}
+		const ticketTypes = {};
+		Object.entries( availability.ticket_types || {} ).forEach(
+			( [ id, remaining ] ) => {
+				ticketTypes[ Number.parseInt( id, 10 ) ] =
+					parseRemaining( remaining );
+			}
+		);
+		return {
+			maxTickets:
+				Number.parseInt( availability.max_tickets, 10 ) || MAX_TICKETS,
+			eventDate: parseRemaining( availability.event_date ),
+			ticketTypes,
+		};
+	}
+
+	/**
+	 * Replace the form's availability with the server's latest description.
+	 * Ignored once a purchase is under way or done, like the series dates.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 * @param {Object|string}   raw  Server payload.
+	 * @return {boolean} Whether the state changed.
+	 */
+	function setPurchaseAvailability( form, raw ) {
+		const state = getFormState( form );
+		const availability = parsePurchaseAvailability( raw );
+		if ( ! availability || state.processing || state.completed ) {
+			return false;
+		}
+		state.availability = availability;
+		return true;
+	}
+
+	/**
+	 * Apply the shortage a refused checkout named, before the fresh
+	 * availability arrives: the ticket type or date it names has only the
+	 * places the server said are left.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 */
+	function applyShortage( form ) {
+		const state = getFormState( form );
+		const shortage = state.shortage;
+		state.shortage = null;
+		if ( ! shortage ) {
+			return;
+		}
+		const remaining = parseRemaining( shortage.data.remaining );
+		if ( remaining === null ) {
+			return;
+		}
+		if ( shortage.code === 'ticket_type_sold_out' ) {
+			const typeId = Number.parseInt( shortage.data.ticket_type_id, 10 );
+			if ( state.availability && typeId ) {
+				state.availability.ticketTypes[ typeId ] = remaining;
+			}
+			return;
+		}
+		const dateId = Number.parseInt( shortage.data.event_date_id, 10 );
+		const date = state.series?.dates.find( ( item ) => item.id === dateId );
+		if ( date ) {
+			date.remaining = remaining;
+			date.full = remaining === 0;
+		} else if ( state.availability && ! state.series ) {
+			state.availability.eventDate = remaining;
+		}
+	}
+
+	/**
+	 * Most tickets one purchase may hold.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 * @return {number} Limit.
+	 */
+	function getMaxTickets( form ) {
+		return getFormState( form ).availability?.maxTickets || MAX_TICKETS;
+	}
+
+	/**
+	 * Places left of a ticket type, null when unlimited or unknown.
+	 * @param {Object} state  The form's state.
+	 * @param {string} typeId Ticket type ID.
+	 * @return {number|null} Places left.
+	 */
+	function remainingForType( state, typeId ) {
+		const remaining =
+			state.availability?.ticketTypes[ Number.parseInt( typeId, 10 ) ];
+		return remaining === undefined ? null : remaining;
+	}
+
+	/**
+	 * The series dates a ticket type can use: the dates a whole-series pass
+	 * covers, or every listed date for a ticket bought per date.
+	 * @param {Object}           state The form's state.
+	 * @param {HTMLInputElement} radio Ticket type radio.
+	 * @return {Object[]} Series dates.
+	 */
+	function usableSeriesDates( state, radio ) {
+		if ( radio?.dataset.recurrenceScope !== 'whole_series' ) {
+			return state.series.dates;
+		}
+		return state.series.dates.filter( ( date ) =>
+			state.series.wholeSeries.includes( date.id )
+		);
+	}
+
+	/**
+	 * Whether a ticket type can't be bought at all right now: its own places
+	 * are gone, its date is full, every series date it could be bought for
+	 * is full, or a date a whole-series pass covers is full. Mirrors
+	 * PurchaseAvailability::is_sold_out().
+	 * @param {HTMLFormElement}  form  The get-tickets form.
+	 * @param {HTMLInputElement} radio Ticket type radio.
+	 * @return {boolean} True when sold out.
+	 */
+	function isTicketTypeSoldOut( form, radio ) {
+		const state = getFormState( form );
+		if ( ! state.availability ) {
+			return false;
+		}
+		const left = remainingForType( state, radio.value );
+		if ( left !== null && left <= 0 ) {
+			return true;
+		}
+		if ( ! state.series ) {
+			return state.availability.eventDate === 0;
+		}
+		const dates = usableSeriesDates( state, radio );
+		// A pass takes a place on every date it covers; a ticket for one or
+		// several dates needs one date with a place.
+		if ( radio.dataset.recurrenceScope === 'whole_series' ) {
+			return dates.some( ( date ) => date.full );
+		}
+		return dates.length > 0 && dates.every( ( date ) => date.full );
+	}
+
+	/**
+	 * Whether nothing the form lists can be bought: every ticket type is sold
+	 * out, or — without ticket types — the date or every series date is full.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 * @return {boolean} True when sold out.
+	 */
+	function isFormSoldOut( form ) {
+		const state = getFormState( form );
+		if ( ! state.availability ) {
+			return false;
+		}
+		const radios = Array.from(
+			form.querySelectorAll( 'input[name="ticket_type_id"]' )
+		);
+		if ( radios.length ) {
+			return radios.every( ( radio ) =>
+				isTicketTypeSoldOut( form, radio )
+			);
+		}
+		if ( state.series ) {
+			return (
+				state.series.dates.length > 0 &&
+				state.series.dates.every( ( date ) => date.full )
+			);
+		}
+		return state.availability.eventDate === 0;
+	}
+
+	/**
+	 * Show each ticket type's availability: a sold-out type stays listed
+	 * with its label and cannot be chosen. A selection that sold out is
+	 * cleared; a default one moves to the first type that can be bought.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 */
+	function renderTicketAvailability( form ) {
+		const state = getFormState( form );
+		const radios = Array.from(
+			form.querySelectorAll( 'input[name="ticket_type_id"]' )
+		);
+		radios.forEach( function ( radio ) {
+			const soldOut = isTicketTypeSoldOut( form, radio );
+			radio.disabled =
+				soldOut || radio.dataset.paymentsUnavailable === '1';
+			if ( radio.disabled && radio.checked ) {
+				radio.checked = false;
+			}
+			const label = radio.closest( 'label' );
+			label?.classList.toggle( 'is-sold-out', soldOut );
+			const tag = label?.querySelector(
+				'.fair-events-ticket-option-sold-out'
+			);
+			if ( tag ) {
+				tag.hidden = ! soldOut;
+			}
+		} );
+
+		if (
+			! state.typeChosen &&
+			radios.length &&
+			! radios.some( ( radio ) => radio.checked )
+		) {
+			const first = radios.find( ( radio ) => ! radio.disabled );
+			if ( first ) {
+				first.checked = true;
+			}
+		}
+
+		const notice = form.querySelector( '.fair-events-sold-out-notice' );
+		if ( notice ) {
+			notice.hidden = ! isFormSoldOut( form );
+		}
+	}
+
+	/**
+	 * How many tickets the current choice allows: at most the purchase
+	 * limit, the selected type's places left and, for each date the ticket
+	 * takes a place on, that date's places left. For a ticket bought per
+	 * date, the number of dates that can be chosen. An unlimited value adds
+	 * no restriction.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 * @return {number} Limit, 0 when nothing can be bought.
+	 */
+	function getPurchaseLimit( form ) {
+		const state = getFormState( form );
+		let limit = getMaxTickets( form );
+		const consider = function ( remaining ) {
+			if ( remaining !== null && remaining !== undefined ) {
+				limit = Math.min( limit, remaining );
+			}
+		};
+
+		const radio = getSelectedTicketTypeOption( form );
+		if ( radio ) {
+			consider( remainingForType( state, radio.value ) );
+		}
+
+		if ( ! state.series ) {
+			consider( state.availability?.eventDate );
+		} else if ( isWholeSeriesSelected( form ) ) {
+			usableSeriesDates( state, radio ).forEach( ( date ) =>
+				consider( date.remaining )
+			);
+		} else if ( ! isMultipleInstancesSelected( form ) ) {
+			const select = form.querySelector(
+				'select[name="event_date_id_single"]'
+			);
+			const chosen = select
+				? state.series.dates.find(
+						( date ) =>
+							date.id === Number.parseInt( select.value, 10 )
+					)
+				: null;
+			consider( chosen?.remaining );
+		}
+
+		return Math.max( 0, limit );
+	}
+
+	/**
+	 * Whether the current choice can be bought at all: a listed ticket type
+	 * is selected, and the choice has a place left.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 * @return {boolean} True when available.
+	 */
+	function isSelectionAvailable( form ) {
+		if ( isFormSoldOut( form ) ) {
+			return false;
+		}
+		const hasTypes = !! form.querySelector(
+			'input[name="ticket_type_id"]'
+		);
+		if ( hasTypes && ! getSelectedTicketTypeOption( form ) ) {
+			return false;
+		}
+		return getPurchaseLimit( form ) >= 1;
+	}
+
+	/**
+	 * Keep the quantity — or, for a ticket bought per date, the chosen
+	 * dates — within the current limit, and say so when a choice had to be
+	 * brought down.
+	 * @param {HTMLFormElement} form The get-tickets form.
+	 */
+	function applyPurchaseLimit( form ) {
+		const state = getFormState( form );
+		const limit = getPurchaseLimit( form );
+
+		if ( isMultipleInstancesSelected( form ) ) {
+			const boxes = Array.from(
+				form.querySelectorAll( 'input[name="event_date_ids[]"]' )
+			);
+			const checked = boxes.filter( ( box ) => box.checked );
+			if ( checked.length > limit ) {
+				checked.slice( limit ).forEach( ( box ) => {
+					box.checked = false;
+				} );
+				state.limitNote = sprintf(
+					/* translators: %d: most dates that can be chosen */
+					_n(
+						'Only %d date can be chosen for this ticket, so the later dates were removed.',
+						'Only %d dates can be chosen for this ticket, so the later dates were removed.',
+						limit,
+						'fair-events'
+					),
+					limit
+				);
+			}
+			const atLimit =
+				boxes.filter( ( box ) => box.checked ).length >= limit;
+			boxes.forEach( ( box ) => {
+				if ( atLimit && ! box.checked ) {
+					box.disabled = true;
+				}
+			} );
+			renderLimitNote(
+				form,
+				'.fair-events-instance-limit-note',
+				state.limitNote ||
+					( atLimit && limit > 0
+						? sprintf(
+								/* translators: %d: most dates that can be chosen */
+								_n(
+									'You can choose up to %d date for this ticket.',
+									'You can choose up to %d dates for this ticket.',
+									limit,
+									'fair-events'
+								),
+								limit
+							)
+						: '' )
+			);
+			return;
+		}
+
+		renderLimitNote( form, '.fair-events-instance-limit-note', '' );
+		const quantityField = form.querySelector( 'input[name="quantity"]' );
+		if ( quantityField ) {
+			quantityField.max = String( Math.max( 1, limit ) );
+			const quantity = Number.parseInt( quantityField.value, 10 );
+			if ( limit >= 1 && quantity > limit ) {
+				quantityField.value = String( limit );
+				state.limitNote = sprintf(
+					/* translators: 1: most tickets available for the chosen ticket and date */
+					_n(
+						'Only %1$d ticket is available for this choice, so the quantity was changed to %1$d.',
+						'Only %1$d tickets are available for this choice, so the quantity was changed to %1$d.',
+						limit,
+						'fair-events'
+					),
+					limit
+				);
+			}
+		}
+		renderLimitNote( form, '.fair-events-quantity-note', state.limitNote );
+	}
+
+	/**
+	 * Show or hide one of the limit notes.
+	 * @param {HTMLFormElement} form     The get-tickets form.
+	 * @param {string}          selector Note element selector.
+	 * @param {string}          text     Note, '' for none.
+	 */
+	function renderLimitNote( form, selector, text ) {
+		const note = form.querySelector( selector );
+		if ( note ) {
+			note.hidden = ! text;
+			note.textContent = text;
+		}
 	}
 
 	/**
@@ -1616,6 +2044,21 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 				series: null,
 				// Tells the latest series-dates refresh from earlier ones.
 				seriesRequest: 0,
+				// What the form can still sell, as the server last described
+				// it — { maxTickets, eventDate, ticketTypes } (places left,
+				// null when unlimited) — or null when it has not said.
+				availability: null,
+				// Whether the buyer picked a ticket type themselves: only a
+				// default choice moves on its own when it sells out.
+				typeChosen: false,
+				// Why the quantity or dates were just brought within the
+				// limit, until the buyer changes the selection again.
+				limitNote: '',
+				// The shortage a refused checkout named, applied once the
+				// purchase attempt has settled.
+				shortage: null,
+				// Whether the last attempt was refused for a stale nonce.
+				sessionStale: false,
 				// A question key is used twice in this form (#2577): the
 				// server says so once in the markup, and the form never
 				// submits, so neither answer can overwrite the other.
@@ -1663,6 +2106,7 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 				label: String( date.label || '' ),
 				full: !! date.full,
 				signedUp: !! date.signed_up,
+				remaining: parseRemaining( date.remaining ),
 			} ) ),
 			wholeSeries: ( coverage.whole_series || [] ).map( ( id ) =>
 				Number.parseInt( id, 10 )
@@ -1689,17 +2133,18 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 	}
 
 	/**
-	 * Fetch the series dates again — after a rejected checkout, a date may
-	 * have filled up since the page loaded. Only the latest request applies.
+	 * Fetch the series dates and places again — after a rejected checkout,
+	 * a date or ticket type may have filled up since the page loaded. Only
+	 * the latest request applies.
 	 * @param {HTMLFormElement} form The get-tickets form.
 	 */
-	function refreshSeriesCoverage( form ) {
+	function refreshAvailability( form ) {
 		const state = getFormState( form );
 		const block = form.closest( '.fair-events-get-tickets' );
 		const eventDateId = block
 			? Number.parseInt( block.dataset.eventDateId || '0', 10 )
 			: 0;
-		if ( ! state.series || ! eventDateId ) {
+		if ( ( ! state.series && ! state.availability ) || ! eventDateId ) {
 			return;
 		}
 
@@ -1712,11 +2157,18 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 		}
 		apiFetch( { path: `${ VIEWER_CONTEXT_PATH }?${ params.toString() }` } )
 			.then( function ( response ) {
-				if (
-					request === state.seriesRequest &&
-					response &&
-					setSeriesCoverage( form, response.series_coverage )
-				) {
+				if ( request !== state.seriesRequest || ! response ) {
+					return;
+				}
+				const seriesChanged = setSeriesCoverage(
+					form,
+					response.series_coverage
+				);
+				const availabilityChanged = setPurchaseAvailability(
+					form,
+					response.purchase_availability
+				);
+				if ( seriesChanged || availabilityChanged ) {
 					refreshSignupState( form );
 				}
 			} )
@@ -1871,8 +2323,24 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 				)
 				.filter( Boolean );
 			const open = series.dates.filter( ( date ) => ! date.full ).length;
+			const maxTickets = getMaxTickets( form );
 			let reason = null;
-			if ( open < min ) {
+			if ( min > maxTickets ) {
+				reason = sprintf(
+					/* translators: 1: minimum number of dates, 2: most dates one purchase may hold */
+					__(
+						'This ticket needs at least %1$d dates, but one purchase can include at most %2$d. Please ask the organizer to lower the minimum.',
+						'fair-events'
+					),
+					min,
+					maxTickets
+				);
+			} else if ( min > getPurchaseLimit( form ) ) {
+				reason = __(
+					'Too few places are left for this ticket.',
+					'fair-events'
+				);
+			} else if ( open < min ) {
 				reason = __(
 					'Too few dates have places left for this ticket.',
 					'fair-events'
@@ -2011,6 +2479,7 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 			! state.processing &&
 			! state.completed &&
 			( ! coverage || ! coverage.reason ) &&
+			isSelectionAvailable( form ) &&
 			meetsInstanceMinimum( form ) &&
 			meetsActivityMinimum( form )
 		);
@@ -3093,12 +3562,20 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 			);
 			if ( quantityField ) {
 				const qty = Number.parseInt( quantityField.value, 10 );
-				if ( isNaN( qty ) || qty < 1 || qty > 10 ) {
+				if (
+					Number.isNaN( qty ) ||
+					qty < 1 ||
+					qty > getMaxTickets( form )
+				) {
 					showMessage(
 						messageContainer,
-						__(
-							'Quantity must be between 1 and 10.',
-							'fair-events'
+						sprintf(
+							/* translators: %d: most tickets one purchase may hold */
+							__(
+								'Quantity must be between 1 and %d.',
+								'fair-events'
+							),
+							getMaxTickets( form )
 						),
 						'error',
 						CSS_PREFIX
@@ -3294,6 +3771,20 @@ const VIEWER_CONTEXT_TIMEOUT = 3000;
 				// retry continues the same purchase.
 				if ( error && error.code === 'checkout_closed' ) {
 					checkoutKeys.reset();
+				}
+				getFormState( form ).sessionStale =
+					!! error && error.code === 'rest_cookie_invalid_nonce';
+				// Places ran out: remembered, and shown in the form once
+				// this attempt has settled.
+				if (
+					error &&
+					( error.code === 'event_full' ||
+						error.code === 'ticket_type_sold_out' )
+				) {
+					getFormState( form ).shortage = {
+						code: error.code,
+						data: error.data || {},
+					};
 				}
 				// The prices changed since the form was drawn: show the
 				// current ones and let the buyer submit again (#2600).

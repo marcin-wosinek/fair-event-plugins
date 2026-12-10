@@ -165,4 +165,52 @@ class SignupFieldsetRendererTest extends TestCase {
 		$this->assertStringNotContainsString( 'Whole series', $html );
 		$this->assertStringNotContainsString( 'per date', $html );
 	}
+
+	/**
+	 * Render three single-date ticket types, the given ones sold out.
+	 *
+	 * @param int[] $sold_out Sold-out ticket type IDs.
+	 * @return string
+	 */
+	private function render_tiers( array $sold_out ) {
+		$types = array();
+		foreach ( array( 1, 2, 3 ) as $id ) {
+			$types[] = (object) array(
+				'id'                 => $id,
+				'name'               => 'Tier ' . $id,
+				'recurrence_scope'   => 'single_instance',
+				'minimum_instances'  => 0,
+				'minimum_activities' => 0,
+			);
+		}
+
+		return SignupFieldsetRenderer::ticket_type_fieldset( $types, array(), null, 1, false, false, 'test-form', false, $sold_out );
+	}
+
+	/** A sold-out tier stays listed, labelled and disabled; the default skips it. */
+	public function test_sold_out_tier_is_listed_disabled_and_skipped_by_default() {
+		$html = $this->render_tiers( array( 1 ) );
+
+		$this->assertMatchesRegularExpression( '/value="1"[^>]*disabled/s', $html );
+		$this->assertDoesNotMatchRegularExpression( '/value="1"[^>]*checked/s', $html );
+		$this->assertMatchesRegularExpression( '/value="2"[^>]*checked/s', $html );
+		$this->assertStringContainsString( 'is-sold-out', $html );
+		$this->assertSame( 1, substr_count( $html, '<span class="fair-events-ticket-option-sold-out"> — Sold out</span>' ) );
+		$this->assertSame( 2, substr_count( $html, '<span class="fair-events-ticket-option-sold-out" hidden>' ) );
+	}
+
+	/** With every tier sold out none is preselected. */
+	public function test_all_tiers_sold_out_preselects_none() {
+		$html = $this->render_tiers( array( 1, 2, 3 ) );
+
+		$this->assertStringNotContainsString( 'checked', $html );
+		$this->assertNull(
+			SignupFieldsetRenderer::resolve_first_enabled_type_id(
+				array( (object) array( 'id' => 1 ) ),
+				array(),
+				false,
+				array( 1 )
+			)
+		);
+	}
 }

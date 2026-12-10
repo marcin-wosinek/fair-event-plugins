@@ -280,18 +280,18 @@ test( 'explains each series ticket’s dates and total, and buys the choice made
 		await expect( total ).toHaveAttribute( 'data-amount', '20.00' );
 		await expect( submit ).toBeEnabled();
 
-		// Whole series: every covered date is listed, and the full one
-		// blocks the purchase with its reason.
-		await visitor.getByLabel( /Season pass/ ).check();
+		// Whole series: a full date leaves no whole series to sell, so the
+		// season pass is listed as sold out and cannot be chosen.
+		const seasonPass = visitor.getByLabel( /Season pass/ );
+		await expect( seasonPass ).toBeDisabled();
 		await expect(
-			form.locator( '.fair-events-series-coverage li' )
-		).toHaveCount( 3 );
-		await expect( heading ).toHaveText( 'Season pass covers 3 dates:' );
-		await expect( reason ).toContainText( 'is full' );
-		await expect( total ).toBeHidden();
-		await expect( submit ).toBeDisabled();
+			form.locator( 'label', { has: seasonPass } )
+		).toContainText( 'Sold out' );
 
-		// Back to selected dates: the purchase is the one shown last.
+		// Back to one date, then selected dates again: the purchase is the
+		// one shown last.
+		await visitor.getByLabel( /Drop-in/ ).check();
+		await expect( total ).toHaveAttribute( 'data-amount', '12.00' );
 		await visitor.getByLabel( /Class pack/ ).check();
 		await dateBox( first ).check();
 		await dateBox( third ).check();

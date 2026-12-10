@@ -19,6 +19,11 @@ import {
 	requestSender,
 	trackInto,
 } from '../../../../e2e/support/ticketed-event';
+import {
+	checkoutState,
+	removeCheckoutFixtures,
+	takenPlaces,
+} from './helpers/checkout-records';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -123,44 +128,9 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 		return { status: res.status(), body };
 	}
 
-	/**
-	 * Everything checkouts left on the given event dates.
-	 *
-	 * @param {number|number[]} eventDateIds Event date ID(s).
-	 * @return {Promise<Object>} signups, transactions, keys, mollie_create_count.
-	 */
-	async function state( eventDateIds ) {
-		const params = new URLSearchParams();
-		[]
-			.concat( eventDateIds )
-			.forEach( ( id ) => params.append( 'event_date_ids[]', id ) );
-		const res = await api.get(
-			`/wp-json/fair-e2e/v1/checkout-keys?${ params }`,
-			{ headers: adminHeaders }
-		);
-		const body = await res.json();
-		expect( res.ok(), JSON.stringify( body ) ).toBeTruthy();
-		return body;
-	}
-
-	async function taken( { eventDateId, typeId } ) {
-		const params = new URLSearchParams();
-		if ( eventDateId ) {
-			params.append( 'event_date_ids[]', eventDateId );
-		}
-		if ( typeId ) {
-			params.append( 'ticket_type_ids[]', typeId );
-		}
-		const res = await api.get(
-			`/wp-json/fair-e2e/v1/ticket-capacity?${ params }`,
-			{ headers: adminHeaders }
-		);
-		expect( res.ok() ).toBeTruthy();
-		const body = await res.json();
-		return typeId
-			? body.ticket_types[ typeId ]
-			: body.event_dates[ eventDateId ];
-	}
+	const state = ( eventDateIds ) =>
+		checkoutState( api, adminHeaders, eventDateIds );
+	const taken = ( target ) => takenPlaces( api, adminHeaders, target );
 
 	async function fixture( path, data, method = 'post' ) {
 		const res = await api[ method ]( `/wp-json/fair-e2e/v1/${ path }`, {
@@ -194,25 +164,12 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 	} );
 
 	test.afterAll( async () => {
-		for ( const dateId of createdEventDateIds ) {
-			const res = await api.get( GET_TICKETS, {
-				headers: adminHeaders,
-				params: { event_date: dateId },
-			} );
-			for ( const signup of res.ok() ? await res.json() : [] ) {
-				await api.delete( `${ GET_TICKETS }/${ signup.id }`, {
-					headers: adminHeaders,
-				} );
-			}
-		}
-		for ( const postId of createdPostIds ) {
-			await api.delete(
-				`/wp-json/wp/v2/fair_event/${ postId }?force=true`,
-				{
-					headers: adminHeaders,
-				}
-			);
-		}
+		await removeCheckoutFixtures(
+			api,
+			adminHeaders,
+			createdEventDateIds,
+			createdPostIds
+		);
 		for ( const context of buyers.values() ) {
 			await context.dispose();
 		}

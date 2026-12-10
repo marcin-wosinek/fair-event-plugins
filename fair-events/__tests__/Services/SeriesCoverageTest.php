@@ -237,6 +237,7 @@ class SeriesCoverageTest extends TestCase {
 					'label'     => 'Sat, 1 Mar',
 					'full'      => true,
 					'signed_up' => true,
+					'remaining' => null,
 				),
 			),
 			$coverage['dates']

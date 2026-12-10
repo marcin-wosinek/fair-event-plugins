@@ -587,6 +587,15 @@ class GetTicketsController extends WP_REST_Controller {
 			}
 		}
 
+		// A new purchase holds at most PurchaseAvailability::MAX_TICKETS
+		// tickets: refused before anything is deferred, saved or charged.
+		// Checked after the replay above, so a retry of a checkout created
+		// before the limit still answers with that purchase.
+		$limit_error = $this->ticket_limit_error( $request );
+		if ( is_wp_error( $limit_error ) ) {
+			return $limit_error;
+		}
+
 		// Server-side rate limit by IP and by email, counted separately: the
 		// IP counter takes every attempt that reaches a checkout, the email
 		// counter only checkouts that were created (see reserve_checkout()).
@@ -997,6 +1006,52 @@ class GetTicketsController extends WP_REST_Controller {
 		}
 
 		return hash( 'sha256', (string) wp_json_encode( $details ) );
+	}
+
+	/**
+	 * Refuse a purchase of more tickets than one checkout may hold: more
+	 * units of an ordinary ticket, or more distinct dates of a ticket bought
+	 * per date.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_Error|null Null when the purchase is within the limit.
+	 */
+	private function ticket_limit_error( $request ) {
+		$max      = \FairEvents\Services\PurchaseAvailability::MAX_TICKETS;
+		$quantity = (int) $request->get_param( 'quantity' );
+		$dates    = array_filter( array_unique( array_map( 'absint', (array) ( $request->get_param( 'event_date_ids' ) ?? array() ) ) ) );
+
+		if ( $quantity > $max ) {
+			return new WP_Error(
+				'too_many_tickets',
+				sprintf(
+					/* translators: %d: most tickets one purchase may hold */
+					_n( 'You can buy at most %d ticket in one purchase.', 'You can buy at most %d tickets in one purchase.', $max, 'fair-events' ),
+					$max
+				),
+				array(
+					'status'      => 400,
+					'max_tickets' => $max,
+				)
+			);
+		}
+
+		if ( count( $dates ) > $max ) {
+			return new WP_Error(
+				'too_many_dates',
+				sprintf(
+					/* translators: %d: most dates one purchase may hold */
+					_n( 'You can choose at most %d date in one purchase.', 'You can choose at most %d dates in one purchase.', $max, 'fair-events' ),
+					$max
+				),
+				array(
+					'status'      => 400,
+					'max_tickets' => $max,
+				)
+			);
+		}
+
+		return null;
 	}
 
 	/**
@@ -1952,6 +2007,10 @@ class GetTicketsController extends WP_REST_Controller {
 		// cached page can show availability that has changed since, and the
 		// companion has marked the dates the viewer already holds.
 		$series_coverage = \FairEvents\Services\SeriesCoverage::for_event_date( $event_date_id, (array) ( $context['occurrences_for_picker'] ?? array() ) );
+		// Fresh places for the ticket types this viewer is offered: what each
+		// has left, which are sold out, and the per-purchase limit.
+		$purchase_availability = \FairEvents\Services\PurchaseAvailability::for_form( $event_date_id, (array) ( $context['ticket_types'] ?? array() ), $series_coverage );
+		$sold_out_type_ids     = $purchase_availability['sold_out'];
 
 		$a_la_carta_quotes = (array) ( $context['a_la_carta_quotes'] ?? array() );
 		$public_quotes     = \FairEvents\Services\ALaCartaPricing::public_quotes( $a_la_carta_quotes );
@@ -1974,6 +2033,7 @@ class GetTicketsController extends WP_REST_Controller {
 				'prefill_surname'              => '',
 				'prefill_email'                => '',
 				'series_coverage'              => $series_coverage,
+				'purchase_availability'        => $purchase_availability,
 				'a_la_carta_quotes'            => $public_quotes,
 			);
 
@@ -1986,7 +2046,8 @@ class GetTicketsController extends WP_REST_Controller {
 					$show_ticket_price,
 					$payments_unavailable,
 					$form_id,
-					(bool) $series_coverage
+					(bool) $series_coverage,
+					$sold_out_type_ids
 				);
 			}
 			$response['ticket_options_fieldset_html'] = \FairEvents\Services\SignupFieldsetRenderer::ticket_options_fieldset(
@@ -1996,7 +2057,8 @@ class GetTicketsController extends WP_REST_Controller {
 				(int) $context['minimum_activities'],
 				$show_option_prices,
 				$payments_unavailable,
-				$form_id
+				$form_id,
+				$sold_out_type_ids
 			);
 
 			return rest_ensure_response( $response );
@@ -2027,6 +2089,7 @@ class GetTicketsController extends WP_REST_Controller {
 			'prefill_surname'              => (string) ( $context['prefill_surname'] ?? '' ),
 			'prefill_email'                => (string) ( $context['prefill_email'] ?? '' ),
 			'series_coverage'              => $series_coverage,
+			'purchase_availability'        => $purchase_availability,
 			'a_la_carta_quotes'            => $public_quotes,
 		);
 
@@ -2051,7 +2114,8 @@ class GetTicketsController extends WP_REST_Controller {
 				$show_ticket_price,
 				$payments_unavailable,
 				$form_id,
-				(bool) $series_coverage
+				(bool) $series_coverage,
+				$sold_out_type_ids
 			);
 			$response['ticket_options_fieldset_html'] = \FairEvents\Services\SignupFieldsetRenderer::ticket_options_fieldset(
 				$context['ticket_options'],
@@ -2060,7 +2124,8 @@ class GetTicketsController extends WP_REST_Controller {
 				(int) $context['minimum_activities'],
 				$show_option_prices,
 				$payments_unavailable,
-				$form_id
+				$form_id,
+				$sold_out_type_ids
 			);
 
 			ob_start();
