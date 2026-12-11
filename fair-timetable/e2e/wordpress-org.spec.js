@@ -277,18 +277,16 @@ async function buildDemoPost( page, content ) {
 		await sessionHeadings.nth( i ).fill( content.sessions[ i ] );
 	}
 
-	// Edit the first time-slot to start at 10:15, 1.5h long. Click the
-	// time-annotation (not the heading inside it) to select the Time Slot
-	// block itself rather than its nested Heading block.
-	const firstTimeSlot = editorFrame
-		.locator( '.wp-block-fair-timetable-time-slot' )
-		.first();
-	await firstTimeSlot.locator( '.time-annotation' ).click( { force: true } );
-	await page.waitForTimeout( 1000 );
+	// Edit the first time-slot to start at 10:15, 1.5h long. A click inside
+	// the slot selects its nested Heading block, so select the heading and
+	// then its parent Time Slot through the toolbar's parent selector.
+	await sessionHeadings.first().click();
+	await page.locator( '.block-editor-block-parent-selector__button' ).click();
 
 	const startTimeInput = page.locator(
 		'input.components-text-control__input[placeholder="09:00"]'
 	);
+	await expect( startTimeInput ).toBeVisible();
 	await startTimeInput.fill( '10:15' );
 	await page.selectOption( 'select.components-select-control__input', '1.5' );
 	await page.waitForTimeout( 500 ); // Allow time for re-render.
