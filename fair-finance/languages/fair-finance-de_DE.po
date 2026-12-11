@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: German\n"
 "Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-06T08:38:15+00:00\n"
+"PO-Revision-Date: 2026-12-11T06:50:02+00:00\n"
 "POT-Creation-Date: 2026-06-25T10:53:23+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: Fair Finance 1.0.2\n"
@@ -43,7 +43,7 @@ msgid "https://github.com/marcin-wosinek"
 msgstr ""
 
 #: src/Admin/AdminPages.php:45
-#: src/Admin/entries/EntriesApp.js:1753
+#: src/Admin/entries/EntriesApp.js:1800
 msgid "Financial Entries"
 msgstr "Finanzbuchungen"
 
@@ -112,7 +112,7 @@ msgstr "Budget-Beschreibung."
 #: src/API/BudgetController.php:175
 #: src/API/BudgetController.php:232
 #: src/API/BudgetController.php:274
-#: src/API/FinancialEntryController.php:1572
+#: src/API/FinancialEntryController.php:1590
 #: src/API/SettlementController.php:266
 msgid "Budget not found."
 msgstr "Budget nicht gefunden."
@@ -137,455 +137,455 @@ msgid "Failed to delete budget."
 msgstr "Budget konnte nicht gelöscht werden."
 
 #: src/API/FinancialEntryController.php:90
-#: src/API/FinancialEntryController.php:1960
+#: src/API/FinancialEntryController.php:1978
 msgid "Event date ID."
 msgstr "Event-Datums-ID."
 
-#: src/API/FinancialEntryController.php:194
+#: src/API/FinancialEntryController.php:195
 msgid "Unique identifier for the transfer entry."
 msgstr "Eindeutige Kennung für den Transfereintrag."
 
-#: src/API/FinancialEntryController.php:217
-#: src/API/FinancialEntryController.php:234
-#: src/API/FinancialEntryController.php:254
-#: src/API/FinancialEntryController.php:283
-#: src/API/FinancialEntryController.php:305
-#: src/API/FinancialEntryController.php:370
-#: src/API/FinancialEntryController.php:440
-#: src/API/FinancialEntryController.php:693
+#: src/API/FinancialEntryController.php:218
+#: src/API/FinancialEntryController.php:235
+#: src/API/FinancialEntryController.php:255
+#: src/API/FinancialEntryController.php:284
+#: src/API/FinancialEntryController.php:306
+#: src/API/FinancialEntryController.php:371
+#: src/API/FinancialEntryController.php:441
+#: src/API/FinancialEntryController.php:694
 msgid "Unique identifier for the financial entry."
 msgstr "Eindeutige Kennung für die Finanzbuchung."
 
-#: src/API/FinancialEntryController.php:258
+#: src/API/FinancialEntryController.php:259
 msgid "Single transaction ID to match."
 msgstr "Einzelne Transaktions-ID zum Abgleichen."
 
-#: src/API/FinancialEntryController.php:262
-#: src/API/FinancialEntryController.php:309
+#: src/API/FinancialEntryController.php:263
+#: src/API/FinancialEntryController.php:310
 msgid "Array of transaction IDs to match."
 msgstr "Array von Transaktions-IDs zum Abgleichen."
 
-#: src/API/FinancialEntryController.php:272
+#: src/API/FinancialEntryController.php:273
 msgid "Administrator-reviewed budget to apply to the match, or null for no budget."
 msgstr "Von Administrator überprüftes Budget für die Zuordnung oder null für kein Budget."
 
-#: src/API/FinancialEntryController.php:287
+#: src/API/FinancialEntryController.php:288
 msgid "Specific transaction ID to unmatch. If omitted, unmatches all."
 msgstr "Spezifische Transaktions-ID zum Abgleichen. Falls weggelassen, werden alle abgeglichen."
 
-#: src/API/FinancialEntryController.php:329
+#: src/API/FinancialEntryController.php:330
 msgid "Filter by amount."
 msgstr "Nach Betrag filtern."
 
-#: src/API/FinancialEntryController.php:333
-#: src/API/FinancialEntryController.php:399
+#: src/API/FinancialEntryController.php:334
+#: src/API/FinancialEntryController.php:400
 msgid "Filter by start date."
 msgstr "Nach Startdatum filtern."
 
-#: src/API/FinancialEntryController.php:339
-#: src/API/FinancialEntryController.php:405
+#: src/API/FinancialEntryController.php:340
+#: src/API/FinancialEntryController.php:406
 msgid "Filter by end date."
 msgstr "Nach Enddatum filtern."
 
-#: src/API/FinancialEntryController.php:345
+#: src/API/FinancialEntryController.php:346
 msgid "Search term."
 msgstr "Suchbegriff."
 
-#: src/API/FinancialEntryController.php:350
+#: src/API/FinancialEntryController.php:351
 msgid "Exclude already matched transactions."
 msgstr "Bereits abgestimmte Transaktionen ausschließen."
 
-#: src/API/FinancialEntryController.php:374
+#: src/API/FinancialEntryController.php:375
 msgid "Amount tolerance for matching."
 msgstr "Toleranzbereich für die Zuordnung."
 
-#: src/API/FinancialEntryController.php:379
+#: src/API/FinancialEntryController.php:380
 msgid "Number of days before entry date to search."
 msgstr "Anzahl der Tage vor dem Eingabedatum zum Durchsuchen."
 
-#: src/API/FinancialEntryController.php:459
+#: src/API/FinancialEntryController.php:460
 msgid "Array of entries to import."
 msgstr "Array von Einträgen zum Importieren."
 
-#: src/API/FinancialEntryController.php:488
+#: src/API/FinancialEntryController.php:489
 msgid "Source filename of the import."
 msgstr "Quelldateiname des Imports."
 
-#: src/API/FinancialEntryController.php:494
+#: src/API/FinancialEntryController.php:495
 msgid "Bank account the entries come from; omit or null when unknown."
 msgstr "Bankkonto, aus dem die Einträge stammen; weglassen oder null, wenn unbekannt."
 
-#: src/API/FinancialEntryController.php:512
+#: src/API/FinancialEntryController.php:513
 msgid "Filter by start date (Y-m-d format)."
 msgstr "Nach Startdatum filtern (Format Y-m-d)."
 
-#: src/API/FinancialEntryController.php:518
+#: src/API/FinancialEntryController.php:519
 msgid "Filter by end date (Y-m-d format)."
 msgstr "Nach Enddatum filtern (Format Y-m-d)."
 
-#: src/API/FinancialEntryController.php:524
+#: src/API/FinancialEntryController.php:525
 msgid "Filter by budget ID, or \"none\" for unbudgeted."
 msgstr "Nach Budget-ID filtern oder \"none\" für nicht budgetiert."
 
-#: src/API/FinancialEntryController.php:529
+#: src/API/FinancialEntryController.php:530
 msgid "Filter by event URL."
 msgstr "Nach Event-URL filtern."
 
-#: src/API/FinancialEntryController.php:537
+#: src/API/FinancialEntryController.php:538
 msgid "Filter by event date ID."
 msgstr "Nach Event-Datums-ID filtern."
 
-#: src/API/FinancialEntryController.php:541
+#: src/API/FinancialEntryController.php:542
 msgid "Filter by entry type: cost, income, or transfer."
 msgstr "Nach Eintragstyp filtern: cost, income oder transfer."
 
-#: src/API/FinancialEntryController.php:547
+#: src/API/FinancialEntryController.php:548
 msgid "Filter to only unmatched entries."
 msgstr "Nur nicht abgestimmte Einträge anzeigen."
 
-#: src/API/FinancialEntryController.php:551
+#: src/API/FinancialEntryController.php:552
 msgid "Filter to entries recorded as event cash or personally paid."
 msgstr "Nach Einträgen filtern, die als Veranstaltungskasse oder persönlich bezahlt erfasst wurden."
 
-#: src/API/FinancialEntryController.php:555
+#: src/API/FinancialEntryController.php:556
 msgid "Filter by tag, or \"none\" for untagged."
 msgstr "Nach Tag filtern oder \"none\" für ungetaggt."
 
-#: src/API/FinancialEntryController.php:560
+#: src/API/FinancialEntryController.php:561
 msgid "Focus on a single entry by ID; other filters are ignored."
 msgstr "Fokus auf einen einzelnen Eintrag nach ID; andere Filter werden ignoriert."
 
-#: src/API/FinancialEntryController.php:581
+#: src/API/FinancialEntryController.php:582
 msgid "Maximum number of items per page."
 msgstr "Maximale Anzahl von Elementen pro Seite."
 
-#: src/API/FinancialEntryController.php:588
+#: src/API/FinancialEntryController.php:589
 msgid "Current page number."
 msgstr "Aktuelle Seitennummer."
 
-#: src/API/FinancialEntryController.php:594
+#: src/API/FinancialEntryController.php:595
 msgid "Sort by column."
 msgstr "Nach Spalte sortieren."
 
-#: src/API/FinancialEntryController.php:601
+#: src/API/FinancialEntryController.php:602
 msgid "Sort direction."
 msgstr "Sortierrichtung."
 
-#: src/API/FinancialEntryController.php:619
+#: src/API/FinancialEntryController.php:620
 msgid "Entry amount (positive value)."
 msgstr "Eingabebetrag (positiver Wert)."
 
-#: src/API/FinancialEntryController.php:624
+#: src/API/FinancialEntryController.php:625
 msgid "Entry type: cost or income."
 msgstr "Eingabetyp: Kosten oder Einnahmen."
 
-#: src/API/FinancialEntryController.php:631
+#: src/API/FinancialEntryController.php:632
 msgid "Entry date (Y-m-d format)."
 msgstr "Eingabedatum (Format Y-m-d)."
 
-#: src/API/FinancialEntryController.php:638
+#: src/API/FinancialEntryController.php:639
 msgid "Entry description."
 msgstr "Eingabebeschreibung."
 
-#: src/API/FinancialEntryController.php:644
+#: src/API/FinancialEntryController.php:645
 msgid "Budget ID."
 msgstr "Budget-ID."
 
-#: src/API/FinancialEntryController.php:649
+#: src/API/FinancialEntryController.php:650
 msgid "Transaction ID."
 msgstr "Transaktions-ID."
 
-#: src/API/FinancialEntryController.php:654
+#: src/API/FinancialEntryController.php:655
 msgid "Link URL (local or external)."
 msgstr "Link-URL (lokal oder extern)."
 
-#: src/API/FinancialEntryController.php:662
+#: src/API/FinancialEntryController.php:663
 msgid "Linked event date ID."
 msgstr "Verknüpfte Ereignisdatum-ID."
 
-#: src/API/FinancialEntryController.php:667
-#: src/API/FinancialEntryController.php:1965
+#: src/API/FinancialEntryController.php:668
+#: src/API/FinancialEntryController.php:1983
 msgid "Optional tag label for cross-cutting categorization."
 msgstr "Optionales Tag-Label für übergreifende Kategorisierung."
 
-#: src/API/FinancialEntryController.php:673
+#: src/API/FinancialEntryController.php:674
 msgid "Payment source: event_cash or personal_funds; null for an unspecified source. Omit to keep the stored value."
 msgstr "Zahlungsquelle: event_cash oder personal_funds; null für eine nicht angegebene Quelle. Weglassen, um den gespeicherten Wert beizubehalten."
 
-#: src/API/FinancialEntryController.php:678
+#: src/API/FinancialEntryController.php:679
 msgid "Name of the person who paid a personal-funds expense. Omit to keep the stored value."
 msgstr "Name der Person, die eine Ausgabe aus persönlichen Mitteln bezahlt hat. Weglassen, um den gespeicherten Wert beizubehalten."
 
-#: src/API/FinancialEntryController.php:697
+#: src/API/FinancialEntryController.php:698
 msgid "Array of budget allocations."
 msgstr "Array von Budget-Zuordnungen."
 
-#: src/API/FinancialEntryController.php:707
+#: src/API/FinancialEntryController.php:708
 msgid "Existing allocation ID to update in place (PUT only). Omit for a new allocation."
 msgstr "Vorhandene Zuordnungs-ID zum Aktualisieren an Ort und Stelle (nur PUT). Weglassen für eine neue Zuordnung."
 
-#: src/API/FinancialEntryController.php:730
+#: src/API/FinancialEntryController.php:731
 msgid "Allocation tag. Omit to keep an existing allocation’s tag, or to inherit the entry’s tag for a new one; send an empty value to clear it."
 msgstr "Zuordnungs-Tag. Weglassen, um das Tag einer vorhandenen Zuordnung beizubehalten, oder um das Tag des Eintrags für eine neue Zuordnung zu erben; einen leeren Wert senden, um es zu löschen."
 
-#: src/API/FinancialEntryController.php:903
+#: src/API/FinancialEntryController.php:921
 msgid "The event’s income and expenses summary could not be loaded."
 msgstr "Die Zusammenfassung der Einnahmen und Ausgaben der Veranstaltung konnte nicht geladen werden."
 
-#: src/API/FinancialEntryController.php:945
-#: src/API/FinancialEntryController.php:1993
-#: src/API/FinancialEntryController.php:2099
+#: src/API/FinancialEntryController.php:963
+#: src/API/FinancialEntryController.php:2011
+#: src/API/FinancialEntryController.php:2117
 msgid "Amount must be greater than zero."
 msgstr "Der Betrag muss größer als Null sein."
 
-#: src/API/FinancialEntryController.php:949
+#: src/API/FinancialEntryController.php:967
 msgid "Amount must be at most 99,999,999.99."
 msgstr "Der Betrag darf maximal 99.999.999,99 betragen."
 
-#: src/API/FinancialEntryController.php:953
+#: src/API/FinancialEntryController.php:971
 msgid "Amount can have at most two decimal places."
 msgstr "Der Betrag kann maximal zwei Dezimalstellen haben."
 
-#: src/API/FinancialEntryController.php:957
-#: src/API/FinancialEntryController.php:2001
-#: src/API/FinancialEntryController.php:2107
+#: src/API/FinancialEntryController.php:975
+#: src/API/FinancialEntryController.php:2019
+#: src/API/FinancialEntryController.php:2125
 msgid "Entry date is required."
 msgstr "Eingabedatum ist erforderlich."
 
-#: src/API/FinancialEntryController.php:961
+#: src/API/FinancialEntryController.php:979
 msgid "Entry date must be a valid date (YYYY-MM-DD)."
 msgstr "Das Eingabedatum muss ein gültiges Datum sein (YYYY-MM-DD)."
 
-#: src/API/FinancialEntryController.php:984
+#: src/API/FinancialEntryController.php:1002
 msgid "At least 2 allocations are required."
 msgstr "Mindestens 2 Zuordnungen sind erforderlich."
 
-#: src/API/FinancialEntryController.php:995
+#: src/API/FinancialEntryController.php:1013
 msgid "Each allocation amount must be nonzero."
 msgstr "Jeder Zuordnungsbetrag muss ungleich null sein."
 
-#: src/API/FinancialEntryController.php:1006
+#: src/API/FinancialEntryController.php:1024
 msgid "Total allocations must match the original entry amount."
 msgstr "Die Gesamtzuordnungen müssen dem ursprünglichen Eintragsbetrag entsprechen."
 
-#: src/API/FinancialEntryController.php:1037
+#: src/API/FinancialEntryController.php:1055
 msgid "Payment source must be “Event cash” or “Personal funds”."
 msgstr "Die Zahlungsquelle muss „Veranstaltungskasse“ oder „Persönliche Mittel“ sein."
 
-#: src/API/FinancialEntryController.php:1046
+#: src/API/FinancialEntryController.php:1064
 msgid "Payer name must be text."
 msgstr "Der Name des Zahlers muss Text sein."
 
-#: src/API/FinancialEntryController.php:1059
+#: src/API/FinancialEntryController.php:1077
 msgid "Income can only be recorded as event cash."
 msgstr "Einnahmen können nur als Veranstaltungskasse erfasst werden."
 
-#: src/API/FinancialEntryController.php:1063
+#: src/API/FinancialEntryController.php:1081
 msgid "Enter a note explaining the expense."
 msgstr "Geben Sie eine Notiz ein, die die Ausgabe erklärt."
 
-#: src/API/FinancialEntryController.php:1068
+#: src/API/FinancialEntryController.php:1086
 msgid "Enter the name of the person who paid."
 msgstr "Geben Sie den Namen der Person ein, die bezahlt hat."
 
-#: src/API/FinancialEntryController.php:1071
+#: src/API/FinancialEntryController.php:1089
 msgid "Payer name can be at most 255 characters."
 msgstr "Der Name des Zahlers kann maximal 255 Zeichen lang sein."
 
-#: src/API/FinancialEntryController.php:1079
+#: src/API/FinancialEntryController.php:1097
 msgid "Event cash and personally paid entries must belong to an event."
 msgstr "Einträge für Veranstaltungskasse und persönlich bezahlte Einträge müssen zu einer Veranstaltung gehören."
 
-#: src/API/FinancialEntryController.php:1083
+#: src/API/FinancialEntryController.php:1101
 msgid "The selected event was not found."
 msgstr "Die ausgewählte Veranstaltung wurde nicht gefunden."
 
-#: src/API/FinancialEntryController.php:1135
+#: src/API/FinancialEntryController.php:1153
 msgid "This bank import was recorded with a payment source before bank imports were protected. That record is kept as it is and cannot be changed here."
 msgstr "Dieser Bankimport wurde mit einer Zahlungsquelle aufgezeichnet, bevor Bankimporte geschützt waren. Dieser Datensatz wird so beibehalten und kann hier nicht geändert werden."
 
-#: src/API/FinancialEntryController.php:1136
+#: src/API/FinancialEntryController.php:1154
 msgid "A bank import cannot be recorded as event cash or personal funds. Its origin stays the bank."
 msgstr "Ein Bankimport kann nicht als Veranstaltungskasse oder persönliche Mittel aufgezeichnet werden. Seine Herkunft bleibt die Bank."
 
-#: src/API/FinancialEntryController.php:1166
+#: src/API/FinancialEntryController.php:1184
 msgid "A split entry cannot be recorded as event cash or personally paid. Remove the split first."
 msgstr "Ein geteilter Eintrag kann nicht als Veranstaltungskasse oder persönlich bezahlt erfasst werden. Entfernen Sie zunächst die Aufteilung."
 
-#: src/API/FinancialEntryController.php:1174
+#: src/API/FinancialEntryController.php:1192
 msgid "An entry matched to online payments cannot be recorded as event cash or personally paid. Unmatch it first."
 msgstr "Ein Eintrag, der mit Online-Zahlungen abgeglichen wurde, kann nicht als Veranstaltungskasse oder persönlich bezahlt erfasst werden. Heben Sie zunächst die Zuordnung auf."
 
-#: src/API/FinancialEntryController.php:1212
+#: src/API/FinancialEntryController.php:1230
 #: src/Admin/entries/EntriesApp.js:177
 msgid "The number of entries without a budget could not be loaded."
 msgstr "Die Anzahl der Einträge ohne Budget konnte nicht geladen werden."
 
-#: src/API/FinancialEntryController.php:1281
-#: src/API/FinancialEntryController.php:1428
-#: src/API/FinancialEntryController.php:1506
-#: src/API/FinancialEntryController.php:1546
-#: src/API/FinancialEntryController.php:1634
-#: src/API/FinancialEntryController.php:1689
-#: src/API/FinancialEntryController.php:1728
-#: src/API/FinancialEntryController.php:1805
-#: src/API/FinancialEntryController.php:1889
-#: src/API/FinancialEntryController.php:2403
+#: src/API/FinancialEntryController.php:1299
+#: src/API/FinancialEntryController.php:1446
+#: src/API/FinancialEntryController.php:1524
+#: src/API/FinancialEntryController.php:1564
+#: src/API/FinancialEntryController.php:1652
+#: src/API/FinancialEntryController.php:1707
+#: src/API/FinancialEntryController.php:1746
+#: src/API/FinancialEntryController.php:1823
+#: src/API/FinancialEntryController.php:1907
+#: src/API/FinancialEntryController.php:2421
 #: src/Services/ReconciliationAllocation.php:102
 msgid "Financial entry not found."
 msgstr "Finanzeintrag nicht gefunden."
 
-#: src/API/FinancialEntryController.php:1361
-#: src/API/FinancialEntryController.php:1441
+#: src/API/FinancialEntryController.php:1379
+#: src/API/FinancialEntryController.php:1459
 msgid "Entry type must be cost or income."
 msgstr "Der Eingabetyp muss Kosten oder Einnahmen sein."
 
-#: src/API/FinancialEntryController.php:1395
+#: src/API/FinancialEntryController.php:1413
 msgid "Failed to create financial entry."
 msgstr "Finanzeintrag konnte nicht erstellt werden."
 
-#: src/API/FinancialEntryController.php:1482
+#: src/API/FinancialEntryController.php:1500
 msgid "Failed to update financial entry."
 msgstr "Finanzeintrag konnte nicht aktualisiert werden."
 
-#: src/API/FinancialEntryController.php:1516
+#: src/API/FinancialEntryController.php:1534
 msgid "Failed to delete financial entry."
 msgstr "Finanzeintrag konnte nicht gelöscht werden."
 
-#: src/API/FinancialEntryController.php:1553
+#: src/API/FinancialEntryController.php:1571
 msgid "Event cash and personally paid entries cannot be matched to online payments."
 msgstr "Einträge für Veranstaltungskasse und persönlich bezahlte Einträge können nicht mit Online-Zahlungen abgeglichen werden."
 
-#: src/API/FinancialEntryController.php:1587
+#: src/API/FinancialEntryController.php:1605
 msgid "Either transaction_id or transaction_ids is required."
 msgstr "Entweder transaction_id oder transaction_ids ist erforderlich."
 
 #. translators: %d: transaction ID
-#: src/API/FinancialEntryController.php:1601
-#: src/API/FinancialEntryController.php:1646
+#: src/API/FinancialEntryController.php:1619
+#: src/API/FinancialEntryController.php:1664
 #, php-format
 msgid "Transaction %d not found."
 msgstr "Transaktion %d nicht gefunden."
 
-#: src/API/FinancialEntryController.php:1703
+#: src/API/FinancialEntryController.php:1721
 msgid "Failed to unmatch entry from transaction. Nothing was changed."
 msgstr "Die Zuordnung des Eintrags zur Transaktion konnte nicht aufgehoben werden. Nichts wurde geändert."
 
-#: src/API/FinancialEntryController.php:1735
+#: src/API/FinancialEntryController.php:1753
 msgid "Event cash and personally paid entries cannot be split. Edit the entry instead, or record each part as its own operation."
 msgstr "Einträge für Veranstaltungskasse und persönlich bezahlte Einträge können nicht geteilt werden. Bearbeiten Sie stattdessen den Eintrag, oder erfassen Sie jeden Teil als eigenen Vorgang."
 
-#: src/API/FinancialEntryController.php:1745
+#: src/API/FinancialEntryController.php:1763
 msgid "Cannot split a child entry."
 msgstr "Ein untergeordneter Eintrag kann nicht aufgeteilt werden."
 
-#: src/API/FinancialEntryController.php:1754
+#: src/API/FinancialEntryController.php:1772
 msgid "Entry is already split."
 msgstr "Eintrag ist bereits aufgeteilt."
 
-#: src/API/FinancialEntryController.php:1769
+#: src/API/FinancialEntryController.php:1787
 #: src/Admin/entries/components/SplitModal.js:229
 msgid "Failed to split entry."
 msgstr "Eintrag konnte nicht aufgeteilt werden."
 
-#: src/API/FinancialEntryController.php:1814
+#: src/API/FinancialEntryController.php:1832
 msgid "Cannot update split on a child entry."
 msgstr "Die Aufteilung eines untergeordneten Eintrags kann nicht aktualisiert werden."
 
-#: src/API/FinancialEntryController.php:1823
-#: src/API/FinancialEntryController.php:1898
+#: src/API/FinancialEntryController.php:1841
+#: src/API/FinancialEntryController.php:1916
 msgid "Entry is not split."
 msgstr "Eintrag ist nicht aufgeteilt."
 
-#: src/API/FinancialEntryController.php:1837
+#: src/API/FinancialEntryController.php:1855
 msgid "Each existing allocation can be listed only once."
 msgstr "Jede vorhandene Zuordnung kann nur einmal aufgelistet werden."
 
-#: src/API/FinancialEntryController.php:1844
+#: src/API/FinancialEntryController.php:1862
 msgid "An allocation does not belong to this entry. Reload the entry and edit its split again."
 msgstr "Eine Zuordnung gehört nicht zu diesem Eintrag. Laden Sie den Eintrag erneut und bearbeiten Sie seine Aufteilung erneut."
 
-#: src/API/FinancialEntryController.php:1854
+#: src/API/FinancialEntryController.php:1872
 msgid "Failed to update split."
 msgstr "Aufteilung konnte nicht aktualisiert werden."
 
-#: src/API/FinancialEntryController.php:1908
+#: src/API/FinancialEntryController.php:1926
 msgid "Failed to unsplit entry."
 msgstr "Eintrag konnte nicht zusammengefasst werden."
 
-#: src/API/FinancialEntryController.php:1924
+#: src/API/FinancialEntryController.php:1942
 msgid "Transfer amount (positive value)."
 msgstr "Transferbetrag (positiver Wert)."
 
-#: src/API/FinancialEntryController.php:1929
+#: src/API/FinancialEntryController.php:1947
 msgid "Transfer date (Y-m-d format)."
 msgstr "Transferdatum (Format Y-m-d)."
 
-#: src/API/FinancialEntryController.php:1936
+#: src/API/FinancialEntryController.php:1954
 msgid "Source budget ID (money comes from)."
 msgstr "Quellbudget-ID (Geld kommt von hier)."
 
-#: src/API/FinancialEntryController.php:1941
+#: src/API/FinancialEntryController.php:1959
 msgid "Target budget ID (money goes to)."
 msgstr "Zielbudget-ID (Geld geht hierhin)."
 
-#: src/API/FinancialEntryController.php:1946
+#: src/API/FinancialEntryController.php:1964
 msgid "Transfer description."
 msgstr "Transferbeschreibung."
 
-#: src/API/FinancialEntryController.php:1952
+#: src/API/FinancialEntryController.php:1970
 msgid "Event URL (local or external)."
 msgstr "Event-URL (lokal oder extern)."
 
-#: src/API/FinancialEntryController.php:2009
-#: src/API/FinancialEntryController.php:2115
+#: src/API/FinancialEntryController.php:2027
+#: src/API/FinancialEntryController.php:2133
 msgid "Both source and target budgets are required."
 msgstr "Quell- und Zielbudgets sind erforderlich."
 
-#: src/API/FinancialEntryController.php:2017
-#: src/API/FinancialEntryController.php:2123
+#: src/API/FinancialEntryController.php:2035
+#: src/API/FinancialEntryController.php:2141
 #: src/Admin/entries/components/TransferModal.js:272
 msgid "Source and target budgets must be different."
 msgstr "Quell- und Zielbudgets müssen unterschiedlich sein."
 
-#: src/API/FinancialEntryController.php:2037
+#: src/API/FinancialEntryController.php:2055
 msgid "Failed to create transfer."
 msgstr "Übertragung konnte nicht erstellt werden."
 
-#: src/API/FinancialEntryController.php:2083
+#: src/API/FinancialEntryController.php:2101
 msgid "Transfer entry not found."
 msgstr "Übertragungseintrag nicht gefunden."
 
-#: src/API/FinancialEntryController.php:2091
+#: src/API/FinancialEntryController.php:2109
 msgid "Entry is not a transfer."
 msgstr "Eintrag ist keine Übertragung."
 
-#: src/API/FinancialEntryController.php:2140
+#: src/API/FinancialEntryController.php:2158
 msgid "Failed to update transfer."
 msgstr "Übertragung konnte nicht aktualisiert werden."
 
-#: src/API/FinancialEntryController.php:2266
+#: src/API/FinancialEntryController.php:2284
 msgid "No entries provided for import."
 msgstr "Keine Einträge zum Importieren bereitgestellt."
 
-#: src/API/FinancialEntryController.php:2272
+#: src/API/FinancialEntryController.php:2290
 msgid "The selected bank account was not found."
 msgstr "Das ausgewählte Bankkonto wurde nicht gefunden."
 
 #. translators: %d: row number
-#: src/API/FinancialEntryController.php:2286
+#: src/API/FinancialEntryController.php:2304
 #, php-format
 msgid "Row %d: Missing required fields."
 msgstr "Zeile %d: Erforderliche Felder fehlen."
 
 #. translators: %d: row number
-#: src/API/FinancialEntryController.php:2297
+#: src/API/FinancialEntryController.php:2315
 #, php-format
 msgid "Row %d: Invalid entry type."
 msgstr "Zeile %d: Ungültiger Eintragstyp."
 
 #. translators: 1: imported count, 2: skipped count
-#: src/API/FinancialEntryController.php:2329
+#: src/API/FinancialEntryController.php:2347
 #, php-format
 msgid "Imported %1$d entries, skipped %2$d (duplicates or errors)."
 msgstr "Es wurden %1$d Einträge importiert, %2$d übersprungen (Duplikate oder Fehler)."
@@ -1086,7 +1086,7 @@ msgstr "Name"
 #: src/Admin/entries/components/MatchModal.js:191
 #: src/Admin/entries/components/SplitModal.js:383
 #: src/Admin/entries/components/TransferModal.js:238
-#: src/Admin/entries/EntriesApp.js:1197
+#: src/Admin/entries/EntriesApp.js:1244
 #: src/Admin/entries/exportEntriesCsv.js:44
 #: src/Admin/reconciliation/ReconciliationApp.js:646
 #: src/Admin/reconciliation/ReconciliationApp.js:1055
@@ -1103,14 +1103,14 @@ msgstr "Beschreibung"
 #: src/Admin/budgets/BudgetsApp.js:309
 #: src/Admin/budgets/BudgetsApp.js:355
 #: src/Admin/budgets/BudgetsApp.js:459
-#: src/Admin/entries/EntriesApp.js:1834
+#: src/Admin/entries/EntriesApp.js:1881
 msgid "Balance"
 msgstr "Saldo"
 
 #: src/Admin/budgets/BudgetsApp.js:315
 #: src/Admin/budgets/BudgetsApp.js:377
 #: src/Admin/budgets/BudgetsApp.js:480
-#: src/Admin/entries/EntriesApp.js:1205
+#: src/Admin/entries/EntriesApp.js:1252
 msgid "Actions"
 msgstr "Aktionen"
 
@@ -1129,18 +1129,18 @@ msgid "View"
 msgstr "Anzeigen"
 
 #: src/Admin/budgets/BudgetsApp.js:405
-#: src/Admin/entries/EntriesApp.js:1356
+#: src/Admin/entries/EntriesApp.js:1403
 msgid "Edit"
 msgstr "Bearbeiten"
 
 #: src/Admin/budgets/BudgetsApp.js:420
-#: src/Admin/entries/EntriesApp.js:1383
+#: src/Admin/entries/EntriesApp.js:1430
 msgid "Delete"
 msgstr "Löschen"
 
 #: src/Admin/budgets/BudgetsApp.js:439
-#: src/Admin/entries/EntriesApp.js:957
-#: src/Admin/entries/EntriesApp.js:2106
+#: src/Admin/entries/EntriesApp.js:1003
+#: src/Admin/entries/EntriesApp.js:2186
 msgid "Unbudgeted"
 msgstr "Nicht budgetiert"
 
@@ -1164,7 +1164,7 @@ msgid "Delete budget"
 msgstr "Budget löschen"
 
 #: src/Admin/budgets/BudgetsApp.js:550
-#: src/Admin/entries/EntriesApp.js:2141
+#: src/Admin/entries/EntriesApp.js:2221
 msgid "Deleting…"
 msgstr "Wird gelöscht…"
 
@@ -1255,8 +1255,8 @@ msgstr "Finanzeintrag hinzufügen"
 
 #: src/Admin/entries/components/EntryForm.js:167
 #: src/Admin/entries/components/ImportModal.js:401
-#: src/Admin/entries/EntriesApp.js:992
-#: src/Admin/entries/EntriesApp.js:1199
+#: src/Admin/entries/EntriesApp.js:1038
+#: src/Admin/entries/EntriesApp.js:1246
 #: src/Admin/entries/exportEntriesCsv.js:42
 #: src/Admin/reconciliation/ReconciliationApp.js:643
 #: src/Admin/settlements/components/SettlementDetail.js:588
@@ -1270,8 +1270,8 @@ msgstr "Typ"
 #: src/Admin/entries/components/ImportModal.js:437
 #: src/Admin/entries/components/SplitModal.js:275
 #: src/Admin/entries/components/TagChart.js:134
-#: src/Admin/entries/EntriesApp.js:973
-#: src/Admin/entries/EntriesApp.js:1215
+#: src/Admin/entries/EntriesApp.js:1019
+#: src/Admin/entries/EntriesApp.js:1262
 msgid "Cost"
 msgstr "Kosten"
 
@@ -1279,8 +1279,8 @@ msgstr "Kosten"
 #: src/Admin/entries/components/ImportModal.js:441
 #: src/Admin/entries/components/SplitModal.js:276
 #: src/Admin/entries/components/TagChart.js:150
-#: src/Admin/entries/EntriesApp.js:974
-#: src/Admin/entries/EntriesApp.js:1216
+#: src/Admin/entries/EntriesApp.js:1020
+#: src/Admin/entries/EntriesApp.js:1263
 msgid "Income"
 msgstr "Einnahmen"
 
@@ -1289,7 +1289,7 @@ msgstr "Einnahmen"
 #: src/Admin/entries/components/MatchModal.js:190
 #: src/Admin/entries/components/SplitModal.js:355
 #: src/Admin/entries/components/TransferModal.js:215
-#: src/Admin/entries/EntriesApp.js:1200
+#: src/Admin/entries/EntriesApp.js:1247
 #: src/Admin/entries/exportEntriesCsv.js:43
 #: src/Admin/reconciliation/components/AllocationProposal.js:62
 #: src/Admin/reconciliation/components/AllocationProposal.js:110
@@ -1311,7 +1311,7 @@ msgstr "Betrag in EUR eingeben"
 #: src/Admin/entries/components/EntryForm.js:198
 #: src/Admin/entries/components/ImportModal.js:398
 #: src/Admin/entries/components/MatchModal.js:189
-#: src/Admin/entries/EntriesApp.js:1198
+#: src/Admin/entries/EntriesApp.js:1245
 #: src/Admin/entries/exportEntriesCsv.js:41
 #: src/Admin/reconciliation/ReconciliationApp.js:634
 #: src/Admin/reconciliation/ReconciliationApp.js:1037
@@ -1374,8 +1374,8 @@ msgstr "Eintrag erstellen"
 #: src/Admin/entries/components/EventUrlField.js:34
 #: src/Admin/entries/components/EventUrlField.js:61
 #: src/Admin/entries/components/SplitModal.js:412
-#: src/Admin/entries/EntriesApp.js:1044
-#: src/Admin/entries/EntriesApp.js:1202
+#: src/Admin/entries/EntriesApp.js:1090
+#: src/Admin/entries/EntriesApp.js:1249
 msgid "Link"
 msgstr "Link"
 
@@ -1477,7 +1477,7 @@ msgid "Entries to import:"
 msgstr "Einträge zum Importieren:"
 
 #: src/Admin/entries/components/ImportModal.js:492
-#: src/Admin/entries/EntriesApp.js:1769
+#: src/Admin/entries/EntriesApp.js:1816
 msgid "Import"
 msgstr "Importieren"
 
@@ -1531,7 +1531,7 @@ msgid "Action"
 msgstr "Aktion"
 
 #: src/Admin/entries/components/MatchModal.js:238
-#: src/Admin/entries/EntriesApp.js:1379
+#: src/Admin/entries/EntriesApp.js:1426
 msgid "Match"
 msgstr "Abgleichen"
 
@@ -1593,8 +1593,8 @@ msgid "Every allocation keeps this bank origin."
 msgstr "Jede Aufteilung behält diesen Bankursprung."
 
 #: src/Admin/entries/components/SplitModal.js:341
-#: src/Admin/entries/EntriesApp.js:982
-#: src/Admin/entries/EntriesApp.js:1201
+#: src/Admin/entries/EntriesApp.js:1028
+#: src/Admin/entries/EntriesApp.js:1248
 #: src/Admin/entries/exportEntriesCsv.js:45
 #: src/Admin/reconciliation/components/AllocationProposal.js:64
 #: src/Admin/reconciliation/components/AllocationProposal.js:136
@@ -1639,7 +1639,7 @@ msgid "income"
 msgstr "Einnahmen"
 
 #: src/Admin/entries/components/TagField.js:55
-#: src/Admin/entries/EntriesApp.js:1061
+#: src/Admin/entries/EntriesApp.js:1107
 msgid "Tag"
 msgstr "Tag"
 
@@ -1737,7 +1737,7 @@ msgstr "Dieser Eintrag hat keine verknüpften Transaktionen mehr. Das Aufheben d
 
 #. translators: %d: financial entry ID
 #: src/Admin/entries/components/UnmatchModal.js:155
-#: src/Admin/entries/EntriesApp.js:940
+#: src/Admin/entries/EntriesApp.js:986
 #, js-format
 msgid "Entry #%d"
 msgstr "Eintrag #%d"
@@ -1766,7 +1766,8 @@ msgstr "Es konnte nicht geprüft werden, ob dieser Eintrag zu einer gespeicherte
 
 #: src/Admin/entries/components/UnmatchModal.js:209
 #: src/Admin/entries/components/UnmatchModal.js:230
-#: src/Admin/entries/EntriesApp.js:1645
+#: src/Admin/entries/EntriesApp.js:1692
+#: src/Admin/entries/EntriesApp.js:1916
 #: src/Admin/settlements/components/SettlementDetail.js:217
 msgid "Try again"
 msgstr "Erneut versuchen"
@@ -1796,7 +1797,7 @@ msgid "Unmatching…"
 msgstr "Zuordnung wird aufgehoben…"
 
 #: src/Admin/entries/components/UnmatchModal.js:314
-#: src/Admin/entries/EntriesApp.js:1375
+#: src/Admin/entries/EntriesApp.js:1422
 #: src/Admin/reconciliation/ReconciliationApp.js:1361
 msgid "Unmatch"
 msgstr "Zuordnung aufheben"
@@ -1823,189 +1824,189 @@ msgstr "Einträge ohne Budget werden gezählt…"
 msgid "Personal funds, paid by %s"
 msgstr "Persönliche Mittel, bezahlt von %s"
 
-#: src/Admin/entries/EntriesApp.js:522
+#: src/Admin/entries/EntriesApp.js:566
 msgid "The list could not be refreshed. Try again to see the current entries."
 msgstr "Die Liste konnte nicht aktualisiert werden. Versuchen Sie es erneut, um die aktuellen Einträge zu sehen."
 
-#: src/Admin/entries/EntriesApp.js:531
+#: src/Admin/entries/EntriesApp.js:575
 msgid "Failed to load entries."
 msgstr "Einträge konnten nicht geladen werden."
 
-#: src/Admin/entries/EntriesApp.js:616
+#: src/Admin/entries/EntriesApp.js:660
 msgid "Failed to export entries."
 msgstr "Einträge konnten nicht exportiert werden."
 
 #. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:656
+#: src/Admin/entries/EntriesApp.js:701
 #, js-format
 msgid "Entry “%s” deleted."
 msgstr "Eintrag „%s“ gelöscht."
 
-#: src/Admin/entries/EntriesApp.js:664
+#: src/Admin/entries/EntriesApp.js:709
 msgid "The entry could not be deleted. Try again."
 msgstr "Der Eintrag konnte nicht gelöscht werden. Versuchen Sie es erneut."
 
-#: src/Admin/entries/EntriesApp.js:672
+#: src/Admin/entries/EntriesApp.js:717
 msgid "Entry updated successfully."
 msgstr "Eintrag erfolgreich aktualisiert."
 
-#: src/Admin/entries/EntriesApp.js:673
+#: src/Admin/entries/EntriesApp.js:718
 msgid "Entry created successfully."
 msgstr "Eintrag erfolgreich erstellt."
 
-#: src/Admin/entries/EntriesApp.js:701
+#: src/Admin/entries/EntriesApp.js:747
 msgid "Entry unmatched successfully."
 msgstr "Eintrag erfolgreich getrennt."
 
-#: src/Admin/entries/EntriesApp.js:712
+#: src/Admin/entries/EntriesApp.js:758
 msgid "Entry matched to transaction."
 msgstr "Eintrag mit Transaktion abgeglichen."
 
-#: src/Admin/entries/EntriesApp.js:727
+#: src/Admin/entries/EntriesApp.js:773
 msgid "Entries imported successfully."
 msgstr "Einträge erfolgreich importiert."
 
-#: src/Admin/entries/EntriesApp.js:751
+#: src/Admin/entries/EntriesApp.js:798
 msgid "Split updated successfully."
 msgstr "Aufteilung erfolgreich aktualisiert."
 
-#: src/Admin/entries/EntriesApp.js:752
+#: src/Admin/entries/EntriesApp.js:799
 msgid "Entry split successfully."
 msgstr "Eintrag erfolgreich aufgeteilt."
 
 #. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:785
+#: src/Admin/entries/EntriesApp.js:830
 #, js-format
 msgid "Entry “%s” unsplit."
 msgstr "Eintrag „%s“ aufgeteilt."
 
-#: src/Admin/entries/EntriesApp.js:791
+#: src/Admin/entries/EntriesApp.js:836
 msgid "The entry could not be unsplit. Try again."
 msgstr "Der Eintrag konnte nicht aufgeteilt werden. Versuchen Sie es erneut."
 
-#: src/Admin/entries/EntriesApp.js:809
+#: src/Admin/entries/EntriesApp.js:854
 msgid "Transfer updated successfully."
 msgstr "Überweisung erfolgreich aktualisiert."
 
-#: src/Admin/entries/EntriesApp.js:810
+#: src/Admin/entries/EntriesApp.js:855
 msgid "Transfer created successfully."
 msgstr "Überweisung erfolgreich erstellt."
 
 #. translators: 1: entry date, 2: entry amount
-#: src/Admin/entries/EntriesApp.js:946
+#: src/Admin/entries/EntriesApp.js:992
 #, js-format
 msgid "Dated %1$s, %2$s."
 msgstr "Datiert %1$s, %2$s."
 
-#: src/Admin/entries/EntriesApp.js:952
+#: src/Admin/entries/EntriesApp.js:998
 msgid "All Budgets"
 msgstr "Alle Budgets"
 
-#: src/Admin/entries/EntriesApp.js:972
+#: src/Admin/entries/EntriesApp.js:1018
 msgid "All Types"
 msgstr "Alle Typen"
 
-#: src/Admin/entries/EntriesApp.js:975
-#: src/Admin/entries/EntriesApp.js:1212
-#: src/Admin/entries/EntriesApp.js:1763
+#: src/Admin/entries/EntriesApp.js:1021
+#: src/Admin/entries/EntriesApp.js:1259
+#: src/Admin/entries/EntriesApp.js:1810
 msgid "Transfer"
 msgstr "Überweisung"
 
-#: src/Admin/entries/EntriesApp.js:1002
+#: src/Admin/entries/EntriesApp.js:1048
 msgid "Matching"
 msgstr "Abgleich"
 
-#: src/Admin/entries/EntriesApp.js:1005
+#: src/Admin/entries/EntriesApp.js:1051
 msgid "All"
 msgstr "Alle"
 
-#: src/Admin/entries/EntriesApp.js:1007
+#: src/Admin/entries/EntriesApp.js:1053
 msgid "Unmatched Only"
 msgstr "Nur nicht abgeglichen"
 
-#: src/Admin/entries/EntriesApp.js:1020
+#: src/Admin/entries/EntriesApp.js:1066
 msgid "From Date"
 msgstr "Von Datum"
 
-#: src/Admin/entries/EntriesApp.js:1030
+#: src/Admin/entries/EntriesApp.js:1076
 msgid "To Date"
 msgstr "Bis Datum"
 
-#: src/Admin/entries/EntriesApp.js:1039
+#: src/Admin/entries/EntriesApp.js:1085
 msgid "All Links"
 msgstr "Alle Links"
 
-#: src/Admin/entries/EntriesApp.js:1055
+#: src/Admin/entries/EntriesApp.js:1101
 msgid "All Tags"
 msgstr "Alle Tags"
 
-#: src/Admin/entries/EntriesApp.js:1056
-#: src/Admin/entries/EntriesApp.js:1137
+#: src/Admin/entries/EntriesApp.js:1102
+#: src/Admin/entries/EntriesApp.js:1183
 msgid "No tag"
 msgstr "Kein Tag"
 
 #. translators: %s: event date ID
-#: src/Admin/entries/EntriesApp.js:1078
+#: src/Admin/entries/EntriesApp.js:1124
 #, js-format
 msgid "Event date #%s"
 msgstr "Veranstaltungsdatum #%s"
 
 #. translators: %s: budget name
-#: src/Admin/entries/EntriesApp.js:1087
+#: src/Admin/entries/EntriesApp.js:1133
 #, js-format
 msgid "Budget: %s"
 msgstr "Budget: %s"
 
 #. translators: %s: entry type, e.g. "Cost"
-#: src/Admin/entries/EntriesApp.js:1096
+#: src/Admin/entries/EntriesApp.js:1142
 #, js-format
 msgid "Type: %s"
 msgstr "Typ: %s"
 
-#: src/Admin/entries/EntriesApp.js:1102
+#: src/Admin/entries/EntriesApp.js:1148
 msgid "Unmatched only"
 msgstr "Nur nicht zugeordnete"
 
 #. translators: %s: a date, e.g. 2026-03-01
-#: src/Admin/entries/EntriesApp.js:1108
+#: src/Admin/entries/EntriesApp.js:1154
 #, js-format
 msgid "From %s"
 msgstr "Von %s"
 
 #. translators: %s: a date, e.g. 2026-03-31
-#: src/Admin/entries/EntriesApp.js:1117
+#: src/Admin/entries/EntriesApp.js:1163
 #, js-format
 msgid "Until %s"
 msgstr "Bis %s"
 
 #. translators: %s: event or link name
-#: src/Admin/entries/EntriesApp.js:1126
+#: src/Admin/entries/EntriesApp.js:1172
 #, js-format
 msgid "Link: %s"
 msgstr "Link: %s"
 
 #. translators: %s: tag label
-#: src/Admin/entries/EntriesApp.js:1135
-#: src/Admin/entries/EntriesApp.js:1540
+#: src/Admin/entries/EntriesApp.js:1181
+#: src/Admin/entries/EntriesApp.js:1587
 #, js-format
 msgid "Tag: %s"
 msgstr "Tag: %s"
 
 #. translators: %d: number of active filters under More filters
-#: src/Admin/entries/EntriesApp.js:1149
+#: src/Admin/entries/EntriesApp.js:1195
 #, js-format
 msgid "More filters (%d active)"
 msgid_plural "More filters (%d active)"
 msgstr[0] "Weitere Filter (%d aktiv)"
 msgstr[1] "Weitere Filter (%d aktiv)"
 
-#: src/Admin/entries/EntriesApp.js:1157
-#: src/Admin/entries/EntriesApp.js:1934
+#: src/Admin/entries/EntriesApp.js:1203
+#: src/Admin/entries/EntriesApp.js:2014
 msgid "More filters"
 msgstr "Weitere Filter"
 
 #. translators: 1: first shown position, 2: last shown position, 3: number of entries
-#: src/Admin/entries/EntriesApp.js:1170
+#: src/Admin/entries/EntriesApp.js:1216
 #, js-format
 msgid "%1$d–%2$d of %3$d entry"
 msgid_plural "%1$d–%2$d of %3$d entries"
@@ -2013,110 +2014,110 @@ msgstr[0] "%1$d–%2$d von %3$d Eintrag"
 msgstr[1] "%1$d–%2$d von %3$d Einträgen"
 
 #. translators: %d: number of entries
-#: src/Admin/entries/EntriesApp.js:1182
+#: src/Admin/entries/EntriesApp.js:1228
 #, js-format
 msgid "%d entry"
 msgid_plural "%d entries"
 msgstr[0] "%d Eintrag"
 msgstr[1] "%d Einträge"
 
-#: src/Admin/entries/EntriesApp.js:1203
+#: src/Admin/entries/EntriesApp.js:1250
 msgid "Matched"
 msgstr "Abgeglichen"
 
-#: src/Admin/entries/EntriesApp.js:1204
+#: src/Admin/entries/EntriesApp.js:1251
 #: src/Admin/entries/exportEntriesCsv.js:47
 msgid "Imported"
 msgstr "Importiert"
 
 #. translators: 1: source budget name, 2: target budget name
-#: src/Admin/entries/EntriesApp.js:1260
+#: src/Admin/entries/EntriesApp.js:1307
 #, js-format
 msgid "%1$s → %2$s"
 msgstr "%1$s → %2$s"
 
 #. translators: %d: number of split allocations
-#: src/Admin/entries/EntriesApp.js:1268
+#: src/Admin/entries/EntriesApp.js:1315
 #, js-format
 msgid "Split into %d allocation"
 msgid_plural "Split into %d allocations"
 msgstr[0] "In %d Zuteilung aufteilen"
 msgstr[1] "In %d Zuteillungen aufteilen"
 
-#: src/Admin/entries/EntriesApp.js:1285
+#: src/Admin/entries/EntriesApp.js:1332
 msgid "No"
 msgstr "Nein"
 
 #. translators: %d: number of matched transactions
-#: src/Admin/entries/EntriesApp.js:1294
+#: src/Admin/entries/EntriesApp.js:1341
 #, js-format
 msgid "Yes (%d)"
 msgstr "Ja (%d)"
 
-#: src/Admin/entries/EntriesApp.js:1297
+#: src/Admin/entries/EntriesApp.js:1344
 msgid "Yes"
 msgstr "Ja"
 
 #. translators: %s: transfer description
-#: src/Admin/entries/EntriesApp.js:1322
-#: src/Admin/entries/EntriesApp.js:1465
+#: src/Admin/entries/EntriesApp.js:1369
+#: src/Admin/entries/EntriesApp.js:1512
 #, js-format
 msgid "Part of transfer “%s”"
 msgstr "Teil der Überweisung „%s“"
 
 #. translators: %s: split entry description
-#: src/Admin/entries/EntriesApp.js:1329
-#: src/Admin/entries/EntriesApp.js:1473
+#: src/Admin/entries/EntriesApp.js:1376
+#: src/Admin/entries/EntriesApp.js:1520
 #, js-format
 msgid "Part of split entry “%s”"
 msgstr "Teil des aufgeteilten Eintrags „%s“"
 
-#: src/Admin/entries/EntriesApp.js:1332
+#: src/Admin/entries/EntriesApp.js:1379
 msgid "Part of a split entry"
 msgstr "Teil eines aufgeteilten Eintrags"
 
 #. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:1352
+#: src/Admin/entries/EntriesApp.js:1399
 #, js-format
 msgid "More actions for “%s”"
 msgstr "Weitere Aktionen für „%s“"
 
 #. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:1359
+#: src/Admin/entries/EntriesApp.js:1406
 #, js-format
 msgid "Edit “%s”"
 msgstr "„%s“ bearbeiten"
 
-#: src/Admin/entries/EntriesApp.js:1365
+#: src/Admin/entries/EntriesApp.js:1412
 msgid "Edit split"
 msgstr "Aufteilung bearbeiten"
 
 #. translators: %s: description of the split financial entry
-#: src/Admin/entries/EntriesApp.js:1368
+#: src/Admin/entries/EntriesApp.js:1415
 #, js-format
 msgid "Edit split “%s”"
 msgstr "Aufteilung „%s“ bearbeiten"
 
-#: src/Admin/entries/EntriesApp.js:1394
+#: src/Admin/entries/EntriesApp.js:1441
 msgid "Edit transfer"
 msgstr "Überweisung bearbeiten"
 
 #. translators: %s: transfer description
-#: src/Admin/entries/EntriesApp.js:1397
+#: src/Admin/entries/EntriesApp.js:1444
 #, js-format
 msgid "Edit transfer “%s”"
 msgstr "Überweisung bearbeiten „%s“"
 
-#: src/Admin/entries/EntriesApp.js:1427
+#: src/Admin/entries/EntriesApp.js:1474
 msgid "Unsplit this entry before deleting it."
 msgstr "Teilen Sie diesen Eintrag vor dem Löschen auf."
 
-#: src/Admin/entries/EntriesApp.js:1442
+#: src/Admin/entries/EntriesApp.js:1489
 msgid "Split"
 msgstr "Aufteilen"
 
-#: src/Admin/entries/EntriesApp.js:1460
-#: src/Admin/entries/EntriesApp.js:1532
+#: src/Admin/entries/EntriesApp.js:1507
+#: src/Admin/entries/EntriesApp.js:1579
 #: src/Admin/settlements/components/SettlementDetail.js:684
 #: src/Admin/settlements/components/SettlementDetail.js:871
 #: src/Admin/settlements/components/SettlementReport.js:141
@@ -2124,7 +2125,7 @@ msgid "(no description)"
 msgstr "(keine Beschreibung)"
 
 #. translators: %d: number of allocations
-#: src/Admin/entries/EntriesApp.js:1575
+#: src/Admin/entries/EntriesApp.js:1622
 #, js-format
 msgid "Hide %d allocation"
 msgid_plural "Hide %d allocations"
@@ -2132,118 +2133,126 @@ msgstr[0] "%d Zuteilung ausblenden"
 msgstr[1] "%d Zuteillungen ausblenden"
 
 #. translators: %d: number of allocations
-#: src/Admin/entries/EntriesApp.js:1585
+#: src/Admin/entries/EntriesApp.js:1632
 #, js-format
 msgid "Show %d allocation"
 msgid_plural "Show %d allocations"
 msgstr[0] "%d Zuteilung anzeigen"
 msgstr[1] "%d Zuteillungen anzeigen"
 
-#: src/Admin/entries/EntriesApp.js:1660
-#: src/Admin/entries/EntriesApp.js:1694
+#: src/Admin/entries/EntriesApp.js:1707
+#: src/Admin/entries/EntriesApp.js:1741
 msgid "Loading entries…"
 msgstr "Einträge werden geladen…"
 
-#: src/Admin/entries/EntriesApp.js:1664
+#: src/Admin/entries/EntriesApp.js:1711
 msgid "Financial entries"
 msgstr "Finanzielle Einträge"
 
 #. translators: %d: financial entry ID.
-#: src/Admin/entries/EntriesApp.js:1704
+#: src/Admin/entries/EntriesApp.js:1751
 #, js-format
 msgid "Entry #%d was not found. It may have been deleted."
 msgstr "Eintrag #%d wurde nicht gefunden. Es könnte gelöscht worden sein."
 
-#: src/Admin/entries/EntriesApp.js:1717
-#: src/Admin/entries/EntriesApp.js:1913
+#: src/Admin/entries/EntriesApp.js:1764
+#: src/Admin/entries/EntriesApp.js:1993
 msgid "Clear filters"
 msgstr "Filter löschen"
 
-#: src/Admin/entries/EntriesApp.js:1719
+#: src/Admin/entries/EntriesApp.js:1766
 msgid "No entries match the selected filters."
 msgstr "Keine Einträge entsprechen den ausgewählten Filtern."
 
-#: src/Admin/entries/EntriesApp.js:1732
+#: src/Admin/entries/EntriesApp.js:1779
 msgid "Add your first entry"
 msgstr "Fügen Sie Ihren ersten Eintrag hinzu"
 
-#: src/Admin/entries/EntriesApp.js:1735
+#: src/Admin/entries/EntriesApp.js:1782
 msgid "Import entries"
 msgstr "Einträge importieren"
 
-#: src/Admin/entries/EntriesApp.js:1740
+#: src/Admin/entries/EntriesApp.js:1787
 msgid "No entries found. Add your first entry to start tracking costs and income."
 msgstr "Keine Einträge gefunden. Fügen Sie Ihren ersten Eintrag hinzu, um Kosten und Einnahmen zu verfolgen."
 
-#: src/Admin/entries/EntriesApp.js:1757
+#: src/Admin/entries/EntriesApp.js:1804
 msgid "Add Entry"
 msgstr "Eintrag hinzufügen"
 
-#: src/Admin/entries/EntriesApp.js:1779
+#: src/Admin/entries/EntriesApp.js:1826
 msgid "Export CSV"
 msgstr "CSV exportieren"
 
-#: src/Admin/entries/EntriesApp.js:1803
+#: src/Admin/entries/EntriesApp.js:1850
 msgid "Total Costs"
 msgstr "Gesamtkosten"
 
-#: src/Admin/entries/EntriesApp.js:1817
+#: src/Admin/entries/EntriesApp.js:1864
 msgid "Total Income"
 msgstr "Gesamteinnahmen"
 
-#: src/Admin/entries/EntriesApp.js:1864
+#: src/Admin/entries/EntriesApp.js:1898
+msgid "Loading tag chart…"
+msgstr "Tag-Diagramm wird geladen…"
+
+#: src/Admin/entries/EntriesApp.js:1911
+msgid "The tag chart could not be loaded."
+msgstr "Das Tag-Diagramm konnte nicht geladen werden."
+
+#: src/Admin/entries/EntriesApp.js:1944
 msgid "Show all entries"
 msgstr "Alle Einträge anzeigen"
 
-#: src/Admin/entries/EntriesApp.js:1871
+#: src/Admin/entries/EntriesApp.js:1951
 msgid "This entry link is not valid."
 msgstr "Dieser Eintragslink ist nicht gültig."
 
 #. translators: %d: financial entry ID.
-#: src/Admin/entries/EntriesApp.js:1877
+#: src/Admin/entries/EntriesApp.js:1957
 #, js-format
 msgid "Showing entry #%d"
 msgstr "Eintrag #%d wird angezeigt"
 
-#: src/Admin/entries/EntriesApp.js:1955
+#: src/Admin/entries/EntriesApp.js:2035
 msgid "Applied filters:"
 msgstr "Angewendete Filter:"
 
-#: src/Admin/entries/EntriesApp.js:1989
+#: src/Admin/entries/EntriesApp.js:2069
 msgid "Entry pages"
 msgstr "Eintragsseiten"
 
 #. translators: 1: current page, 2: number of pages.
-#: src/Admin/entries/EntriesApp.js:1992
+#: src/Admin/entries/EntriesApp.js:2072
 #: src/Admin/reconciliation/ReconciliationApp.js:178
 #, js-format
 msgid "Page %1$d of %2$d"
 msgstr "Seite %1$d von %2$d"
 
-#: src/Admin/entries/EntriesApp.js:1996
+#: src/Admin/entries/EntriesApp.js:2076
 msgid "Previous page"
 msgstr "Vorherige Seite"
 
-#: src/Admin/entries/EntriesApp.js:1997
+#: src/Admin/entries/EntriesApp.js:2077
 msgid "Next page"
 msgstr "Nächste Seite"
 
 #. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:2058
+#: src/Admin/entries/EntriesApp.js:2138
 #, js-format
 msgid "Unsplit entry — %s"
 msgstr "Eintrag aufteilen — %s"
 
-#: src/Admin/entries/EntriesApp.js:2061
+#: src/Admin/entries/EntriesApp.js:2141
 msgid "Unsplit entry"
 msgstr "Eintrag aufteilen"
 
-#: src/Admin/entries/EntriesApp.js:2065
+#: src/Admin/entries/EntriesApp.js:2145
 msgid "Unsplitting…"
 msgstr "Wird aufgeteilt…"
 
 #. translators: %d: number of split allocations
-#: src/Admin/entries/EntriesApp.js:2079
+#: src/Admin/entries/EntriesApp.js:2159
 #, js-format
 msgid "This deletes its %d allocation:"
 msgid_plural "This deletes all %d of its allocations:"
@@ -2251,48 +2260,48 @@ msgstr[0] "Dies löscht seine %d Zuweisung:"
 msgstr[1] "Dies löscht alle %d seiner Zuweisungen:"
 
 #. translators: 1: allocation amount, 2: budget name
-#: src/Admin/entries/EntriesApp.js:2097
+#: src/Admin/entries/EntriesApp.js:2177
 #, js-format
 msgid "%1$s to %2$s"
 msgstr "%1$s bis %2$s"
 
-#: src/Admin/entries/EntriesApp.js:2115
+#: src/Admin/entries/EntriesApp.js:2195
 msgid "The entry itself and its matched transactions are kept. You can split it again later."
 msgstr "Der Eintrag selbst und seine zugeordneten Transaktionen werden beibehalten. Sie können ihn später erneut aufteilen."
 
 #. translators: %s: transfer description
-#: src/Admin/entries/EntriesApp.js:2131
+#: src/Admin/entries/EntriesApp.js:2211
 #, js-format
 msgid "Delete transfer — %s"
 msgstr "Übertrag löschen — %s"
 
 #. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:2133
+#: src/Admin/entries/EntriesApp.js:2213
 #, js-format
 msgid "Delete entry — %s"
 msgstr "Eintrag löschen — %s"
 
-#: src/Admin/entries/EntriesApp.js:2138
+#: src/Admin/entries/EntriesApp.js:2218
 msgid "Delete transfer"
 msgstr "Übertrag löschen"
 
-#: src/Admin/entries/EntriesApp.js:2139
+#: src/Admin/entries/EntriesApp.js:2219
 msgid "Delete entry"
 msgstr "Eintrag löschen"
 
-#: src/Admin/entries/EntriesApp.js:2151
+#: src/Admin/entries/EntriesApp.js:2231
 msgid "Both of its budget allocations are deleted with it."
 msgstr "Beide Budgetzuordnungen werden damit gelöscht."
 
 #. translators: %d: number of matched transactions
-#: src/Admin/entries/EntriesApp.js:2161
+#: src/Admin/entries/EntriesApp.js:2241
 #, js-format
 msgid "It is matched to %d transaction, which is not deleted."
 msgid_plural "It is matched to %d transactions, which are not deleted."
 msgstr[0] "Es ist mit %d Transaktion abgestimmt, die nicht gelöscht wird."
 msgstr[1] "Es ist mit %d Transaktionen abgestimmt, die nicht gelöscht werden."
 
-#: src/Admin/entries/EntriesApp.js:2171
+#: src/Admin/entries/EntriesApp.js:2251
 msgid "This cannot be undone."
 msgstr "Dies kann nicht rückgängig gemacht werden."
 

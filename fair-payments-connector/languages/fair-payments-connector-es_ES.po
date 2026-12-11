@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: \n"
 "Last-Translator: \n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-06T08:38:14+00:00\n"
+"PO-Revision-Date: 2026-12-11T06:50:03+00:00\n"
 "POT-Creation-Date: 2026-06-17T14:13:54+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: Fair Payments Connector 1.2.0\n"
@@ -495,43 +495,43 @@ msgstr "Error al actualizar la transacción con los detalles del pago."
 msgid "This payment can no longer be continued."
 msgstr "Este pago ya no puede continuarse."
 
-#: src/API/TransactionAPI.php:519
+#: src/API/TransactionAPI.php:524
 msgid "This transaction has no Mollie payment ID to sync."
 msgstr "Esta transacción no tiene un ID de pago de Mollie para sincronizar."
 
-#: src/API/TransactionAPI.php:710
+#: src/API/TransactionAPI.php:715
 msgid "Line items must be an array."
 msgstr "Los elementos de línea deben ser una matriz."
 
-#: src/API/TransactionAPI.php:718
+#: src/API/TransactionAPI.php:723
 msgid "At least one line item is required."
 msgstr "Se requiere al menos un elemento de línea."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:730
+#: src/API/TransactionAPI.php:735
 #, php-format
 msgid "Line item at index %d must be an array."
 msgstr "El elemento de línea en el índice %d debe ser un array."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:742
+#: src/API/TransactionAPI.php:747
 #, php-format
 msgid "Line item at index %d is missing required \"name\" field."
 msgstr "El elemento de línea en el índice %d no tiene el campo requerido «name»."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:755
+#: src/API/TransactionAPI.php:760
 #, php-format
 msgid "Line item at index %d has invalid \"amount\" field."
 msgstr "El elemento de línea en el índice %d tiene un campo «amount» inválido."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:769
+#: src/API/TransactionAPI.php:774
 #, php-format
 msgid "Line item at index %d must have positive quantity."
 msgstr "El elemento de línea en el índice %d debe tener una cantidad positiva."
 
-#: src/API/TransactionAPI.php:856
+#: src/API/TransactionAPI.php:861
 msgid "The transaction amount does not match its line items."
 msgstr "El importe de la transacción no coincide con sus artículos de línea."
 
@@ -790,15 +790,15 @@ msgid_plural "%1$s include outdated copies of the Fair Event Plugins shared libr
 msgstr[0] "%1$s incluye una copia desactualizada de la biblioteca compartida Fair Event Plugins. Actualiza %1$s para mantener todos los plugins Fair funcionando correctamente."
 msgstr[1] "%1$s incluyen copias desactualizadas de la biblioteca compartida Fair Event Plugins. Actualiza %1$s para mantener todos los plugins Fair funcionando correctamente."
 
-#: src/Hooks/DigestHooks.php:128
+#: src/Hooks/DigestHooks.php:137
 msgid "Every hour (fair-payments digest)"
 msgstr "Cada hora (resumen fair-payments)"
 
-#: src/Hooks/DigestHooks.php:134
+#: src/Hooks/DigestHooks.php:143
 msgid "Every day (fair-payments digest)"
 msgstr "Cada día (resumen fair-payments)"
 
-#: src/Hooks/DigestHooks.php:140
+#: src/Hooks/DigestHooks.php:149
 msgid "Every week (fair-payments digest)"
 msgstr "Cada semana (resumen fair-payments)"
 
@@ -939,6 +939,54 @@ msgstr "El perfil de Mollie conectado no tiene ningún método de pago adecuado 
 #: src/Payment/PaymentGatewayError.php:158
 msgid "The payment gateway rejected the request. See the payment log for technical details."
 msgstr "La pasarela de pago rechazó la solicitud. Consulta el registro de pagos para obtener detalles técnicos."
+
+#. translators: %s: date the payments were recorded, e.g. "December 2, 2026"
+#: src/Services/DigestBuilder.php:116
+#: src/Services/DigestBuilder.php:152
+#, php-format
+msgid "Payments recorded on %s"
+msgstr "Pagos registrados el %s"
+
+#: src/Services/DigestBuilder.php:128
+msgid "Recorded on an unknown date"
+msgstr "Registrado en una fecha desconocida"
+
+#: src/Services/DigestBuilder.php:130
+#, php-format
+msgid "Recorded on %s"
+msgstr "Registrado el %s"
+
+#: src/Services/DigestBuilder.php:136
+msgid "Late deliveries"
+msgstr "Entregas retrasadas"
+
+#. translators: %s: the digest's reporting date, e.g. "December 1, 2026"
+#: src/Services/DigestBuilder.php:140
+#, php-format
+msgid "Recorded before %1$s and delivered late. Not included in the %1$s total."
+msgstr "Registrado antes del %1$s y entregado con retraso. No incluido en el total de %1$s."
+
+#. translators: %s: the digest's reporting date, e.g. "December 1, 2026"
+#: src/Services/DigestBuilder.php:156
+#, php-format
+msgid "Not included in the %s total."
+msgstr "No incluido en el total de %s."
+
+#. translators: %s: number of payments
+#: src/Services/DigestBuilder.php:219
+#, php-format
+msgid "%s payment."
+msgid_plural "%s payments."
+msgstr[0] "%s pago."
+msgstr[1] "%s pagos."
+
+#. translators: 1: number of payments, 2: comma-separated totals per currency, e.g. "40.00 EUR, 20.00 USD"
+#: src/Services/DigestBuilder.php:233
+#, php-format
+msgid "%1$s payment, totalling %2$s."
+msgid_plural "%1$s payments, totalling %2$s."
+msgstr[0] "%1$s pago, con un total de %2$s."
+msgstr[1] "%1$s pagos, con un total de %2$s."
 
 #. translators: %s: site name
 #: src/Services/EmailChannel.php:35
