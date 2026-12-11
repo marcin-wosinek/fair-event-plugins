@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-06T08:37:58+00:00\n"
-"Project-Id-Version: Fair Payments Connector 2.8.3\n"
+"POT-Creation-Date: 2026-12-11T06:49:55+00:00\n"
+"Project-Id-Version: Fair Payments Connector 2.9.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-payments-connector\n"
 "X-Domain: fair-payments-connector\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -495,43 +495,43 @@ msgstr ""
 msgid "This payment can no longer be continued."
 msgstr ""
 
-#: src/API/TransactionAPI.php:519
+#: src/API/TransactionAPI.php:524
 msgid "This transaction has no Mollie payment ID to sync."
 msgstr ""
 
-#: src/API/TransactionAPI.php:710
+#: src/API/TransactionAPI.php:715
 msgid "Line items must be an array."
 msgstr ""
 
-#: src/API/TransactionAPI.php:718
+#: src/API/TransactionAPI.php:723
 msgid "At least one line item is required."
 msgstr ""
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:730
+#: src/API/TransactionAPI.php:735
 #, php-format
 msgid "Line item at index %d must be an array."
 msgstr ""
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:742
+#: src/API/TransactionAPI.php:747
 #, php-format
 msgid "Line item at index %d is missing required \"name\" field."
 msgstr ""
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:755
+#: src/API/TransactionAPI.php:760
 #, php-format
 msgid "Line item at index %d has invalid \"amount\" field."
 msgstr ""
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:769
+#: src/API/TransactionAPI.php:774
 #, php-format
 msgid "Line item at index %d must have positive quantity."
 msgstr ""
 
-#: src/API/TransactionAPI.php:856
+#: src/API/TransactionAPI.php:861
 msgid "The transaction amount does not match its line items."
 msgstr ""
 
@@ -790,15 +790,15 @@ msgid_plural "%1$s include outdated copies of the Fair Event Plugins shared libr
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Hooks/DigestHooks.php:128
+#: src/Hooks/DigestHooks.php:137
 msgid "Every hour (fair-payments digest)"
 msgstr ""
 
-#: src/Hooks/DigestHooks.php:134
+#: src/Hooks/DigestHooks.php:143
 msgid "Every day (fair-payments digest)"
 msgstr ""
 
-#: src/Hooks/DigestHooks.php:140
+#: src/Hooks/DigestHooks.php:149
 msgid "Every week (fair-payments digest)"
 msgstr ""
 
@@ -939,6 +939,55 @@ msgstr ""
 #: src/Payment/PaymentGatewayError.php:158
 msgid "The payment gateway rejected the request. See the payment log for technical details."
 msgstr ""
+
+#. translators: %s: date the payments were recorded, e.g. "December 1, 2026"
+#. translators: %s: date the payments were recorded, e.g. "December 2, 2026"
+#: src/Services/DigestBuilder.php:116
+#: src/Services/DigestBuilder.php:152
+#, php-format
+msgid "Payments recorded on %s"
+msgstr ""
+
+#: src/Services/DigestBuilder.php:128
+msgid "Recorded on an unknown date"
+msgstr ""
+
+#: src/Services/DigestBuilder.php:130
+#, php-format
+msgid "Recorded on %s"
+msgstr ""
+
+#: src/Services/DigestBuilder.php:136
+msgid "Late deliveries"
+msgstr ""
+
+#. translators: %s: the digest's reporting date, e.g. "December 1, 2026"
+#: src/Services/DigestBuilder.php:140
+#, php-format
+msgid "Recorded before %1$s and delivered late. Not included in the %1$s total."
+msgstr ""
+
+#. translators: %s: the digest's reporting date, e.g. "December 1, 2026"
+#: src/Services/DigestBuilder.php:156
+#, php-format
+msgid "Not included in the %s total."
+msgstr ""
+
+#. translators: %s: number of payments
+#: src/Services/DigestBuilder.php:219
+#, php-format
+msgid "%s payment."
+msgid_plural "%s payments."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: number of payments, 2: comma-separated totals per currency, e.g. "40.00 EUR, 20.00 USD"
+#: src/Services/DigestBuilder.php:233
+#, php-format
+msgid "%1$s payment, totalling %2$s."
+msgid_plural "%1$s payments, totalling %2$s."
+msgstr[0] ""
+msgstr[1] ""
 
 #. translators: %s: site name
 #: src/Services/EmailChannel.php:35
