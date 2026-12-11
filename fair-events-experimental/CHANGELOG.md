@@ -1,5 +1,46 @@
 # fair-events-experimental
 
+## 2.6.0
+
+### Minor Changes
+
+- 38b4c93: Event production assets: a new **Production** tab in Manage Event keeps the final video and the stills used in production. Upload one final video, and add stills as a rendered PNG, an SVG source, or both; or reuse an exact marketing version of the same date without uploading its files again (both workflows then share those files, which stay fixed). Team members who are signed in and linked to the event's team open a private review page to play or download the video, view and download PNGs, download SVG sources and leave written feedback on each asset; organizers read each comment beside its asset. Production feedback stays separate from marketing feedback. Unsupported files and uploads over the site limit are refused with a message that names the limit, and saved assets and comments are left alone. Files use standard Media Library URLs, so anyone holding a copied file URL can still fetch the file. Requires both the Marketing assets and Team members bundles.
+- b8645c9: Instagram weekly posts: set a custom image heading and caption text for each Instagram feed configuration, and choose whether the caption repeats the event list shown in the image. Custom content needs the updated Fair Events Experimental; existing configurations keep their current output.
+- ec4d8c9: Instagram notifications can publish the weekly schedule as a Story. Choose Feed post or Story per notification, preview the 1080 × 1920 Story image before enabling it, and see in the history when a week was skipped because the full schedule did not fit in one Story frame. Existing notifications keep publishing feed posts.
+- 8654ac4: Marketing assets: add several PNG or JPEG versions at once with **Add image versions**. Enter the use case once, pick the images in one Media Library visit and optionally attach an SVG source to each; every image is saved as its own, individually editable asset. A version that fails keeps its image, source and reason for a retry, and retrying never saves the same version twice. The organizer list can be filtered by use case.
+- d35fa71: Marketing assets can carry an optional SVG source next to their PNG or JPEG image, for the event team to download and edit. Organizers upload, download, replace or remove it in the asset editor; uploads are checked for scripts, animation and links to other files before they are stored (embedded TrueType fonts are allowed), and the source is never shown on the public marketing page.
+- 61b8391: Marketing assets can carry optional From and To dates that tell the event team when to use them. Organizers set, change or clear each day in the asset editor; the Marketing tab and the public marketing page show them on each card. The dates are guidance only: assets stay visible and usable before, during and after them.
+- a5791fe: Marketing assets: ask the event team for design feedback. In the Marketing tab, **Request feedback** picks exact image versions and team members and creates a personal review link for each person, shown once to copy. Reviewers open it without an account, download the PNG or JPEG and its SVG source, answer "I love it" or "Please don't", and write comments; organizers see each answer beside that version with the reviewer's name. Links can be replaced or revoked, and stop working when the person leaves the team. Team members whose WordPress account is linked on their profile (new **WordPress account** field in Team Members) can also review every asset of their events while signed in. Requires both the Marketing assets and Team members bundles.
+- c973052: Marketing Assets menu: organizers can keep promotional text and images for occasions that are not events, such as a summer promotion or a website launch. Create named occasions, assign team members, and edit, copy or download each asset. Assigned team members with a linked WordPress account can open a private read-only page for the occasion, copy its text and download its images. Event assets in Manage Event are unchanged.
+- 59756c9: Production: an event can hold several named videos, such as an Instagram Story and a WhatsApp clip. Each video has its own numbered revisions: upload a new cut from its card and the earlier revisions and their feedback stay available. The review page shows each video's current revision with playback and download, earlier revisions in a history, and feedback is saved on the exact revision it was written for. An existing final video becomes revision 1 of its video with its feedback.
+- b3d15a3: Production review links: in the Production tab, organizers can select the final video and stills and send a personal review link to each current event teammate, the same way as Design feedback in Marketing. Teammates open the link without a WordPress account, play and download only the selected assets and leave written feedback, which organizers read beside each asset attributed to them. Links can be replaced or revoked; the signed-in team review page and existing comments are unchanged. Links only work in the workflow they were issued for.
+- 818888d: Schedule: entries must fit the event's opening and closing times, with date and time controls limited to that window and clear messages when an entry is outside it. A new Length control sets an entry's end from its start and shows the current length, including custom ones.
+- 861bc42: The Schedule tab now defines the event program on its own: every item, including a workshop linked to Prices, has just a title, a start and an end. It is available without ticketing or ticket options, and its on/off switch moved from Prices into Schedule. Room, description, collaborators and per-item booking controls are gone from the editor; existing bookings and booking eligibility are kept. Removing an add-on in Prices no longer requires removing it from the schedule first: its program item stays, detached, under its title.
+- aa369b0: Manage WhatsApp feeds in Event notifications: each event feed opens its own view with its copy-and-paste weekly summary (open or copy the link, or why it is unavailable) and its sharing reminder and history. Event Feeds no longer shows the summary links, and the former WhatsApp sharing reminders page now opens Event notifications.
+- 17fd370: List each event feed's WhatsApp reminder in the Event notifications table with the other channels, so it is searched, filtered by event feed and paged with them. Each row shows the collaborator, the reminder's state, its next send and its latest run, opens the feed with Edit (or Open while reminders are disabled) and its reminder history from the row menu.
+- 1efa4b3: Organizers can now give each WhatsApp feed's weekly summary its own title and optional text above and below the list of events, in Event notifications. The shared summary page and the copied message use the saved wording; feeds without it keep their current message and links, and the weekly reminder to the collaborator is unchanged.
+
+### Patch Changes
+
+- Updated dependencies [1b106df]
+- Updated dependencies [ca16905]
+- Updated dependencies [dc6c67f]
+- Updated dependencies [240e3cf]
+- Updated dependencies [b8645c9]
+- Updated dependencies [ec4d8c9]
+- Updated dependencies [fe4387f]
+- Updated dependencies [d107e78]
+- Updated dependencies [818888d]
+- Updated dependencies [861bc42]
+- Updated dependencies [0ae7f81]
+- Updated dependencies [36a7c7b]
+- Updated dependencies [3f5e43d]
+- Updated dependencies [834b9b2]
+- Updated dependencies [3c7ad79]
+- Updated dependencies [aa369b0]
+- Updated dependencies [17fd370]
+    - fair-events@2.7.0
+
 ## 2.5.0
 
 ### Minor Changes

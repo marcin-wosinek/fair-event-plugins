@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.9.1
+
+### Patch Changes
+
+- d7a3125: The Income vs. Expense by Tag chart on the Entries page now follows the active filters, summarizing every matching entry across pages instead of all entries.
+- Updated dependencies [7cca843]
+- Updated dependencies [1584ec8]
+    - fair-payments-connector@2.9.1
+
 ## 1.9.0
 
 ### Minor Changes

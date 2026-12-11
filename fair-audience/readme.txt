@@ -3,7 +3,7 @@ Contributors: marcinwosinek
 Tags: events, participants, audience, management
 Requires at least: 7.0
 Tested up to: 7.2
-Stable tag: 2.3.0
+Stable tag: 2.3.1
 Requires PHP: 8.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -48,6 +48,13 @@ Yes, it integrates with the fair_event post type from the Fair Events plugin.
 Every release ships `block-docs/index.json` in the plugin folder. It lists each block the plugin supplies, with its block.json, a usage guide, and serialized examples that match this release. To check which blocks are registered on a particular site, use the authenticated WordPress endpoint `/wp-json/wp/v2/block-types` (it requires the `edit_posts` capability). `block-docs/README.md` explains the difference between shipped, registered, and insertable blocks.
 
 == Changelog ==
+
+## 2.3.1
+
+### Patch Changes
+
+- 15fcdbe: Fair Audience no longer changes WordPress SVG upload rules. SVG uploads now follow WordPress and your other active plugins; SVG files already in the Media Library are untouched.
+- 35465c4: Payment notifications (Telegram and email) show how many tickets of a type a payment bought, as in `Ticket: 2 x Full pass`. A single ticket keeps the plain ticket name, and upgrade or add-on payments keep their current label.
 
 ## 2.3.0
 

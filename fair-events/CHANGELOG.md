@@ -1,5 +1,30 @@
 # fair-events
 
+## 2.7.0
+
+### Minor Changes
+
+- 1b106df: A la carta tickets: organizers can sell a ticket with a base price where buyers choose from the activities it offers, each with its own price per sale period. The signup form shows each ticket's base price, its activities and a subtotal, and asks buyers to confirm if a price changes while the form is open.
+- ca16905: Admin calendar: Add event now sits beside the page heading as the only primary button, and Previous, Today and Next stay grouped with the month (Today is disabled while the current month is shown). A message above the grid points out upcoming gaps: after the month's last event when the next three months are empty, or, for an empty month, the next event's date with a shortcut to its month or the empty date range with Add event. With a category selected, messages name it and an empty month offers Show all categories. Selecting an empty day opens Quick Add for that date, and phones gain a Show month grid toggle.
+- dc6c67f: Event Signup block: choose a synced pattern to show in place of the standard notice once online ticket sales have closed, for example a waitlist link or door-sale details.
+- 240e3cf: Manage Event → Prices: compare and edit prices more easily. Group limits move into each ticket's settings, with the assigned groups named beneath the ticket. Each price cell pairs its amount with availability and shows "Unavailable" when switched off. Sale periods open collapsed with their count and dates in the header, unless they need correcting. Extension limits show only while extensions are on. A standard **Save changes** button beside the Prices heading replaces the full-width button and shows when edits are unsaved.
+- b8645c9: Instagram weekly posts: set a custom image heading and caption text for each Instagram feed configuration, and choose whether the caption repeats the event list shown in the image. Custom content needs the updated Fair Events Experimental; existing configurations keep their current output.
+- ec4d8c9: Instagram notifications can publish the weekly schedule as a Story. Choose Feed post or Story per notification, preview the 1080 × 1920 Story image before enabling it, and see in the history when a week was skipped because the full schedule did not fit in one Story frame. Existing notifications keep publishing feed posts.
+- fe4387f: Show each sale period's dates beneath its name in the Manage Event → Prices table.
+- 818888d: Schedule: entries must fit the event's opening and closing times, with date and time controls limited to that window and clear messages when an entry is outside it. A new Length control sets an entry's end from its start and shows the current length, including custom ones.
+- 861bc42: The Schedule tab now defines the event program on its own: every item, including a workshop linked to Prices, has just a title, a start and an end. It is available without ticketing or ticket options, and its on/off switch moved from Prices into Schedule. Room, description, collaborators and per-item booking controls are gone from the editor; existing bookings and booking eligibility are kept. Removing an add-on in Prices no longer requires removing it from the schedule first: its program item stays, detached, under its title.
+- 0ae7f81: Event Signup: with Polylang, administrators can give each language its own shared signup blocks under Fair Events → Settings → Event Signup. Each signup page shows and requires the blocks of its own language; a language without its own blocks keeps using the site-wide ones, and an emptied language shows none.
+- 36a7c7b: Keep sold-out ticket types visible in the Event Signup form with a Sold out label, so they can't be selected, and explain when no tickets are available. Limit each purchase to 10 tickets (or 10 dates). Lower the quantity to the places left for the chosen ticket type and date, and update the form when places run out before checkout.
+- 3c7ad79: Manage Event → List: open a ticket to see who signed up, who holds it and every session booked on it, and refund one paid session at a time. Each refund shows the session, amount and currency before you confirm. While a session refund is pending, its place stays reserved and the whole ticket can't be refunded. After it completes, only that session's place is released and **Refund ticket** offers the rest, naming what was already refunded. Sessions whose price wasn't recorded at checkout explain why they can't be refunded on their own.
+- aa369b0: Manage WhatsApp feeds in Event notifications: each event feed opens its own view with its copy-and-paste weekly summary (open or copy the link, or why it is unavailable) and its sharing reminder and history. Event Feeds no longer shows the summary links, and the former WhatsApp sharing reminders page now opens Event notifications.
+- 17fd370: List each event feed's WhatsApp reminder in the Event notifications table with the other channels, so it is searched, filtered by event feed and paged with them. Each row shows the collaborator, the reminder's state, its next send and its latest run, opens the feed with Edit (or Open while reminders are disabled) and its reminder history from the row menu.
+
+### Patch Changes
+
+- d107e78: Sales summary emails are now readable on phones. Each event's name appears above its tickets and revenue, with the reporting-period figures listed before the totals to date, so labels and amounts no longer wrap letter by letter.
+- 3f5e43d: Ticket checkout no longer re-sends a purchase after WordPress rejects it because the visitor's session changed (for example, after signing in again in another tab). The form asks the buyer to refresh the page and submit again, so a rejected submission can no longer reach the payment provider.
+- 834b9b2: Ticket detail: the Sessions card of a ticket from a multi-date purchase now lists the workshop dates selected in that purchase, instead of showing empty.
+
 ## 2.6.0
 
 ### Minor Changes

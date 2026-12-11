@@ -1,5 +1,0 @@
----
-'fair-events-experimental': minor
----
-
-Event production assets: a new **Production** tab in Manage Event keeps the final video and the stills used in production. Upload one final video, and add stills as a rendered PNG, an SVG source, or both; or reuse an exact marketing version of the same date without uploading its files again (both workflows then share those files, which stay fixed). Team members who are signed in and linked to the event's team open a private review page to play or download the video, view and download PNGs, download SVG sources and leave written feedback on each asset; organizers read each comment beside its asset. Production feedback stays separate from marketing feedback. Unsupported files and uploads over the site limit are refused with a message that names the limit, and saved assets and comments are left alone. Files use standard Media Library URLs, so anyone holding a copied file URL can still fetch the file. Requires both the Marketing assets and Team members bundles.

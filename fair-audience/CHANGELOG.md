@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.1
+
+### Patch Changes
+
+- 15fcdbe: Fair Audience no longer changes WordPress SVG upload rules. SVG uploads now follow WordPress and your other active plugins; SVG files already in the Media Library are untouched.
+- 35465c4: Payment notifications (Telegram and email) show how many tickets of a type a payment bought, as in `Ticket: 2 x Full pass`. A single ticket keeps the plain ticket name, and upgrade or add-on payments keep their current label.
+
 ## 2.3.0
 
 ### Minor Changes
