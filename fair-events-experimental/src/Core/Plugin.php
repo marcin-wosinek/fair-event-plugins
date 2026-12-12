@@ -714,6 +714,10 @@ class Plugin {
 			return;
 		}
 
+		// Static SVG uploads in the Media Library (#2734); turned off,
+		// WordPress and other plugins decide about SVG uploads again.
+		\FairEventsExperimental\Services\MediaSvgUploads::init();
+
 		if ( self::team_members_available() ) {
 			add_action( 'init', array( \FairEventsExperimental\Models\MarketingReviewRepository::class, 'maybe_install' ), 5 );
 			add_action(

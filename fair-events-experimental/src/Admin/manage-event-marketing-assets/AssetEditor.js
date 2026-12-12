@@ -109,7 +109,7 @@ const sourceProblem = ( source ) => {
 	}
 	if ( source.unavailable_reason === 'unvalidated' ) {
 		return __(
-			'This SVG file was not checked for unsafe content. Upload it with Upload SVG source instead.',
+			'This SVG file is not a valid static SVG: it may contain scripts, animation or links to other files. Export it as a plain SVG and upload it again.',
 			'fair-events-experimental'
 		);
 	}
