@@ -30,6 +30,10 @@
  * scoped to its date, a replay without permission reveals nothing, and the
  * list filters by exact use case.
  *
+ * Marketing workflow (#2733): Studio's create, retried create, read,
+ * update and delete keep their response shapes and are mirrored into one
+ * Ready to publish deliverable in the same save.
+ *
  * Linking a member needs `publish_member_names` since #2430; the public
  * side is covered by PublicMarketingAssetsController.api.spec.js.
  *
@@ -1144,6 +1148,130 @@ test.describe( 'MarketingAssetsController', () => {
 			} )
 		).json();
 		expect( prefix.total ).toBe( 0 );
+	} );
+
+	test( 'Studio writes keep their contract and are mirrored into the workflow (#2733)', async () => {
+		const { id } = await createEvent( { startDate: '2035-10-05' } );
+		const deliverables = async () => {
+			const res = await api.get(
+				`${ EVENT_DATES_PATH }/${ id }/marketing-deliverables`,
+				{ headers: adminHeaders }
+			);
+			const body = await res.json();
+			expect( res.status(), JSON.stringify( body ) ).toBe( 200 );
+			return body;
+		};
+		const { body: first } = await upload(
+			'studio-a.png',
+			png( 12, 12 ),
+			'image/png'
+		);
+		const { body: second } = await upload(
+			'studio-b.png',
+			png( 14, 14 ),
+			'image/png'
+		);
+
+		// Create, then a retry with the same request ID: one asset, the
+		// stable ID, the same response shape, one deliverable.
+		const requestId = randomUUID();
+		const created = await createOk( id, {
+			label: 'Instagram post',
+			text: 'From Studio',
+			attachment_id: first.id,
+			request_id: requestId,
+		} );
+		const retry = await create( id, {
+			label: 'Instagram post',
+			text: 'From Studio',
+			attachment_id: first.id,
+			request_id: requestId,
+		} );
+		expect( retry.status() ).toBe( 200 );
+		const replayed = await retry.json();
+		expect( replayed ).toEqual( created );
+		expect( Object.keys( created ).sort() ).toEqual(
+			[
+				'attachment_id',
+				'created_at',
+				'event_date_id',
+				'id',
+				'image',
+				'image_removed',
+				'in_review',
+				'label',
+				'member_ids',
+				'members',
+				'schedule_item',
+				'schedule_item_id',
+				'source',
+				'source_attachment_id',
+				'text',
+				'text_format',
+				'updated_at',
+				'use_from',
+				'use_to',
+			].sort()
+		);
+
+		let view = await deliverables();
+		expect( view.items ).toHaveLength( 1 );
+		expect( view.counts ).toEqual( { production: 0, ready_to_publish: 1 } );
+		const [ mirrored ] = view.items;
+		expect( mirrored.legacy ).toEqual( {
+			source: 'marketing',
+			id: created.id,
+		} );
+		// A Studio create is public, so it is approved by its caller.
+		expect( mirrored.publication ).toMatchObject( {
+			text: 'From Studio',
+			legacy_import: false,
+		} );
+		expect( mirrored.publication.approved_by ).not.toBeNull();
+		expect( mirrored.publication.media[ 0 ].attachment_id ).toBe(
+			first.id
+		);
+
+		// Read is unchanged.
+		const read1 = await ( await read( id, created.id ) ).json();
+		expect( read1.id ).toBe( created.id );
+		expect( read1.text ).toBe( 'From Studio' );
+
+		// Update text and image: the public item follows, as before.
+		const updated = await patch( id, created.id, {
+			text: 'Updated in Studio',
+			attachment_id: second.id,
+			use_from: '2035-10-01',
+		} );
+		expect( updated.status() ).toBe( 200 );
+		expect( ( await updated.json() ).attachment_id ).toBe( second.id );
+		view = await deliverables();
+		expect( view.items ).toHaveLength( 1 );
+		expect(
+			view.items[ 0 ].alternatives[ 0 ].revisions.map( ( r ) => [
+				r.number,
+				r.media[ 0 ].attachment_id,
+			] )
+		).toEqual( [
+			[ 1, first.id ],
+			[ 2, second.id ],
+		] );
+		expect( view.items[ 0 ].publication ).toMatchObject( {
+			text: 'Updated in Studio',
+			use_from: '2035-10-01',
+			source: { number: 2 },
+		} );
+		expect( view.counts ).toEqual( { production: 0, ready_to_publish: 1 } );
+
+		// Delete keeps its response and removes the deliverable.
+		const deleted = await api.delete(
+			`${ assetsPath( id ) }/${ created.id }`,
+			{ headers: adminHeaders }
+		);
+		expect( deleted.status() ).toBe( 200 );
+		expect( ( await deleted.json() ).deleted ).toBe( true );
+		view = await deliverables();
+		expect( view.items ).toEqual( [] );
 	} );
 
 	test( 'saves, clears and validates usage dates (#2602)', async () => {

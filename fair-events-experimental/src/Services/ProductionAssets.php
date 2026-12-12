@@ -14,6 +14,7 @@ use FairEventsExperimental\Models\MarketingAssetRepository;
 use FairEventsExperimental\Models\MarketingReviewRepository;
 use FairEventsExperimental\Models\ProductionAssetRepository;
 use FairEventsExperimental\Models\TeamMemberRepository;
+use FairEventsExperimental\Services\MarketingWorkflow\LegacyMirror;
 use FairEventsShared\Helpers\DisplayText;
 use WP_Error;
 
@@ -366,6 +367,9 @@ class ProductionAssets {
 			throw $e;
 		}
 
+		if ( ! is_wp_error( $result ) && ! LegacyMirror::production_asset_changed( (int) $result ) ) {
+			$result = self::save_failed();
+		}
 		if ( is_wp_error( $result ) ) {
 			$wpdb->query( 'ROLLBACK' );
 			$this->discard_upload( $params['video_attachment_id'] ?? null, (int) $user_id );
@@ -399,6 +403,9 @@ class ProductionAssets {
 			throw $e;
 		}
 
+		if ( ! is_wp_error( $result ) && ! LegacyMirror::production_asset_changed( (int) $asset_id ) ) {
+			$result = self::save_failed();
+		}
 		if ( is_wp_error( $result ) ) {
 			$wpdb->query( 'ROLLBACK' );
 			$this->discard_upload( $params['video_attachment_id'] ?? null, (int) $user_id );
@@ -555,6 +562,9 @@ class ProductionAssets {
 			throw $e;
 		}
 
+		if ( ! is_wp_error( $result ) && ! LegacyMirror::production_asset_changed( (int) $asset_id ) ) {
+			$result = self::save_failed();
+		}
 		if ( is_wp_error( $result ) ) {
 			$wpdb->query( 'ROLLBACK' );
 			return $result;
@@ -634,7 +644,7 @@ class ProductionAssets {
 		if ( MarketingReviewRepository::is_installed() ) {
 			( new MarketingReviewRepository() )->delete_production_asset( (int) $asset_id );
 		}
-		if ( ! $this->repository->delete( (int) $asset_id ) ) {
+		if ( ! $this->repository->delete( (int) $asset_id ) || ! LegacyMirror::production_asset_changed( (int) $asset_id ) ) {
 			return new WP_Error(
 				'production_asset_delete_failed',
 				__( 'The asset could not be removed. Nothing was changed — try again.', 'fair-events-experimental' ),
@@ -710,6 +720,9 @@ class ProductionAssets {
 			}
 		} else {
 			$stored = $this->find_stored_comment( $context, $key );
+			// Mirrored after the fact: a failed mirror never loses the
+			// comment, and the next mirror of the asset copies it.
+			LegacyMirror::production_asset_changed( (int) $asset_id );
 		}
 
 		return array(
@@ -751,6 +764,9 @@ class ProductionAssets {
 		try {
 			$target = $this->feedback_target( $context, $asset_id, $revision, true );
 			if ( ! is_wp_error( $target ) && ! $this->repository->set_verdict( (int) $asset_id, $target['revision_id'], (int) $context['member_id'], $verdict, self::is_link( $context ) ? (int) $context['invitation_id'] : null ) ) {
+				$target = self::save_failed();
+			}
+			if ( ! is_wp_error( $target ) && ! LegacyMirror::production_asset_changed( (int) $asset_id ) ) {
 				$target = self::save_failed();
 			}
 		} catch ( \Throwable $e ) {

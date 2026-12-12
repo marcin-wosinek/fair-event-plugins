@@ -709,6 +709,8 @@ class Plugin {
 		// Marketing occasions (#2719): the page answers 404 while the
 		// bundle is off; stored occasions are kept.
 		\FairEventsExperimental\Frontend\MarketingOccasionPage::init();
+		// The two-phase marketing workflow (#2733) mirrors the cleanup above.
+		\FairEventsExperimental\Services\MarketingWorkflow\LegacyMirror::register_lifecycle_hooks();
 
 		if ( ! self::marketing_assets_available() ) {
 			return;
@@ -754,7 +756,20 @@ class Plugin {
 				( new \FairEventsExperimental\API\PublicMarketingAssetsController() )->register_routes();
 				// Answers 501 until Fair Events stores image briefs (#2524).
 				( new \FairEventsExperimental\API\ImageBriefController() )->register_routes();
+				// Production and Ready to publish (#2733).
+				( new \FairEventsExperimental\API\MarketingDeliverablesController() )->register_routes();
 			}
+		);
+
+		// The marketing workflow (#2733): its tables, then the one-time,
+		// retryable migration of the legacy assets once their tables exist.
+		add_action( 'init', array( \FairEventsExperimental\Models\MarketingWorkflowRepository::class, 'maybe_install' ), 5 );
+		add_action(
+			'init',
+			static function () {
+				( new \FairEventsExperimental\Services\MarketingWorkflow\LegacyMirror() )->maybe_migrate();
+			},
+			6
 		);
 
 		if ( is_admin() ) {

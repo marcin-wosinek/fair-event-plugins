@@ -15,6 +15,7 @@ use FairEventsExperimental\Models\MarketingAssetRepository;
 use FairEventsExperimental\Models\MarketingReviewRepository;
 use FairEventsExperimental\Models\ProductionAssetRepository;
 use FairEventsExperimental\Models\TeamMemberRepository;
+use FairEventsExperimental\Services\MarketingWorkflow\LegacyMirror;
 use FairEventsShared\Helpers\DisplayText;
 use WP_Error;
 
@@ -784,6 +785,9 @@ class MarketingReviews {
 			}
 		} else {
 			$stored = $this->repository->find_comment_by_submission( $context['member_id'], $key );
+			// Mirrored after the fact (#2733): a failed mirror never loses
+			// the comment, and the next mirror of the asset copies it.
+			$this->mirror( (int) $asset_id );
 		}
 
 		return array(
@@ -816,11 +820,27 @@ class MarketingReviews {
 		if ( ! $this->repository->set_reaction( (int) $asset_id, $context['member_id'], $reaction, $context['invitation_id'] ) ) {
 			return self::save_failed();
 		}
+		$this->mirror( (int) $asset_id );
 
 		return array(
 			'asset_id' => (int) $asset_id,
 			'reaction' => $reaction,
 		);
+	}
+
+	/**
+	 * Mirror feedback on an asset into the marketing workflow (#2733): a
+	 * marketing version, or a production asset for production requests.
+	 *
+	 * @param int $asset_id Asset ID.
+	 * @return void
+	 */
+	private function mirror( $asset_id ) {
+		if ( $this->is_production() ) {
+			LegacyMirror::production_asset_changed( $asset_id );
+		} else {
+			LegacyMirror::marketing_asset_changed( $asset_id );
+		}
 	}
 
 	/**

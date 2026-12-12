@@ -11,6 +11,7 @@ use FairEvents\Models\EventDates;
 use FairEventsExperimental\Core\Plugin;
 use FairEventsExperimental\Models\MarketingAssetRepository;
 use FairEventsExperimental\Models\TeamMemberRepository;
+use FairEventsExperimental\Services\MarketingWorkflow\LegacyMirror;
 use WP_Error;
 
 defined( 'WPINC' ) || die;
@@ -444,7 +445,7 @@ class MarketingAssets {
 		}
 
 		$previous = $this->shape( $event_date, $row );
-		if ( ! $this->repository->delete( (int) $asset_id ) ) {
+		if ( ! $this->repository->delete( (int) $asset_id ) || ! LegacyMirror::marketing_asset_changed( (int) $asset_id ) ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error(
 				'marketing_asset_delete_failed',
@@ -502,6 +503,11 @@ class MarketingAssets {
 		if ( is_wp_error( $result ) ) {
 			$wpdb->query( 'ROLLBACK' );
 			return $result;
+		}
+		// The marketing workflow (#2733) mirrors the asset in the same save.
+		if ( ! LegacyMirror::marketing_asset_changed( $result ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return self::save_failed();
 		}
 		$wpdb->query( 'COMMIT' );
 
