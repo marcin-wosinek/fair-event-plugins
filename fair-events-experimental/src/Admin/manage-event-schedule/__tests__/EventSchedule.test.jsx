@@ -468,6 +468,47 @@ describe( 'EventSchedule', () => {
 		).toBeEnabled();
 	} );
 
+	it( 'keeps reporting a parked draft as unsaved while the tab loads again (#2749)', async () => {
+		const drafts = {};
+		const setTabDirty = jest.fn();
+		const draftProps = {
+			setTabDirty,
+			getTabDraft: ( name ) => drafts[ name ],
+			setTabDraft: ( name, draft ) => {
+				if ( draft === undefined ) {
+					delete drafts[ name ];
+				} else {
+					drafts[ name ] = draft;
+				}
+			},
+		};
+		const first = renderSchedule( draftProps );
+		const acro = within( await waitFor( () => entry( 'Acro' ) ) );
+		fireEvent.change( acro.getByLabelText( 'Title' ), {
+			target: { value: 'Garden acro' },
+		} );
+		await waitFor( () => expect( drafts.schedule ).toBeDefined() );
+		expect( setTabDirty ).toHaveBeenLastCalledWith( 'schedule', true );
+		first.unmount();
+		setTabDirty.mockClear();
+
+		// The load after the tab switch has not answered yet.
+		let answer;
+		apiFetch.mockReturnValueOnce(
+			new Promise( ( resolve ) => ( answer = resolve ) )
+		);
+		renderSchedule( draftProps );
+		expect( screen.queryByRole( 'heading', { name: 'Garden acro' } ) ).toBe(
+			null
+		);
+		expect( setTabDirty ).not.toHaveBeenCalledWith( 'schedule', false );
+
+		answer( savedSchedule );
+		await waitFor( () => entry( 'Garden acro' ) );
+		expect( setTabDirty ).not.toHaveBeenCalledWith( 'schedule', false );
+		expect( setTabDirty ).toHaveBeenLastCalledWith( 'schedule', true );
+	} );
+
 	it( 'shows a warning the server attached to an entry', async () => {
 		apiFetch.mockResolvedValue( {
 			...savedSchedule,
