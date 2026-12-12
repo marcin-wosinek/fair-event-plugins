@@ -1,5 +1,12 @@
 # fair-events
 
+## 2.8.0
+
+### Minor Changes
+
+- cada9ac: Manage Event's Event Details tab is now called Overview. With event images on, the event's photos move from the retired Images tab to a new Event photos card on Overview, and each programme item's photos move to its card in Schedule. Both places use the same photo controls; a saved focal region shows as a subtle outline on the preview and is set, moved, resized or cleared in a focal-region dialog. Old Images tab links open Overview.
+- 8781eda: Show the event's organizer and team members in their own "Organizer and team" card below Details on the Manage Event screen, so Categories and Venue stay near the top of Details. The card appears only while at least one of the two sections is available. Sections other plugins add through `fairEvents.manageEvent.detailsSections` can opt into the card with `placement: 'organizer-and-team'`; sections without it stay above Categories.
+
 ## 2.7.0
 
 ### Minor Changes

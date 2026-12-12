@@ -1,5 +1,23 @@
 # fair-events-experimental
 
+## 2.7.0
+
+### Minor Changes
+
+- cada9ac: Manage Event's Event Details tab is now called Overview. With event images on, the event's photos move from the retired Images tab to a new Event photos card on Overview, and each programme item's photos move to its card in Schedule. Both places use the same photo controls; a saved focal region shows as a subtle outline on the preview and is set, moved, resized or cleared in a focal-region dialog. Old Images tab links open Overview.
+- 60f00d0: Rename the Marketing Assets admin page to Marketing and turn it into an overview. Below the occasions, a new Events section lists event dates with saved marketing or production assets and how many each has, plus dates starting in the next 30 days that have nothing prepared yet. Each date links straight to its marketing work in Manage Event. Old Marketing Assets bookmarks now open the Marketing page.
+- 1e39dc8: Lay the groundwork for one Production and Ready to publish workflow in Marketing. Event dates now store deliverables with alternative designs, numbered revisions and an approved version for publishing, with reviewers' comments and verdicts kept on the revision they were given on. Existing marketing assets, production videos and stills, and their feedback, are copied in once: assets in an open review request land in Production, and every other asset is ready to publish. The Marketing and Production tabs, the review pages, the public collaborator page and the Event Content Studio API work as before, and every change made through them is copied into the new workflow. The authenticated API adds routes to create, revise and approve deliverables, and the Marketing overview's API now counts each date's deliverables in Production and in Ready to publish.
+- 3b0724b: Accept static SVG uploads in the Media Library while Marketing assets are on. Users who can upload media can add SVG files there and choose them as an asset's SVG source. Every SVG upload is checked before and after WordPress stores it, and files with scripts, animation, embedded web content or links to other files are refused without leaving an attachment or file behind. On multisite, SVG must also be an allowed upload file type. Turning Marketing assets off returns SVG uploads to the site's usual rules.
+- 1adcf74: Replace the "I love it" and "Please don't" reactions on marketing designs with Approve and Reject, and offer the same verdicts on the Production review page for each still and each video revision, signed in or through a personal link. Reviewers can change or clear their verdict. Organizers see each reviewer's verdict by name with counts of approvals and rejections per version or revision. Existing reactions show as Approve and Reject, and existing review links keep working. A verdict is only an opinion: it doesn't change or publish anything.
+
+### Patch Changes
+
+- 8781eda: Show the event's organizer and team members in their own "Organizer and team" card below Details on the Manage Event screen, so Categories and Venue stay near the top of Details. The card appears only while at least one of the two sections is available. Sections other plugins add through `fairEvents.manageEvent.detailsSections` can opt into the card with `placement: 'organizer-and-team'`; sections without it stay above Categories.
+- 2ac8652: Keep the unsaved-changes warning on the Manage Event Schedule tab while it reloads after a tab switch. Leaving the page during that moment no longer discards the unsaved schedule without asking.
+- Updated dependencies [cada9ac]
+- Updated dependencies [8781eda]
+    - fair-events@2.8.0
+
 ## 2.6.0
 
 ### Minor Changes
