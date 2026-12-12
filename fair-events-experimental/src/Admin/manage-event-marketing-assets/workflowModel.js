@@ -586,9 +586,11 @@ export const detailsFormFor = ( deliverable ) => ( {
 	publishMemberNames: false,
 } );
 
+const sortedIds = ( ids ) => [ ...ids ].map( Number ).sort( ( x, y ) => x - y );
+
 const sameIds = ( a, b ) =>
 	a.length === b.length &&
-	[ ...a ].sort().join( ',' ) === [ ...b ].sort().join( ',' );
+	sortedIds( a ).join( ',' ) === sortedIds( b ).join( ',' );
 
 /**
  * Whether a details form differs from what it was opened with.
