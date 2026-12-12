@@ -259,4 +259,64 @@ class ConfigurationMigrationTest extends TestCase {
 		);
 		$this->assertSame( 'Weekly', BulkEmailSettings::stored( 'bulk_email' )['subject'] );
 	}
+
+	/**
+	 * Older single-mode options with custom schedules, wording and mode
+	 * settings keep them through the migration and a later save; fields they
+	 * never had take the defaults.
+	 */
+	public function test_older_options_of_both_modes_keep_their_values() {
+		$GLOBALS['_fair_test_options'][ BulkEmailSettings::OPTION ]       = array(
+			'enabled'     => true,
+			'source_slug' => 'members',
+			'day_of_week' => 5,
+			'time_of_day' => '18:30',
+			'week_scope'  => 'next',
+			'skip_empty'  => false,
+			'subject'     => 'Members week',
+			'intro'       => '<p>Hello members</p>',
+		);
+		$GLOBALS['_fair_test_options'][ IndividualEmailSettings::OPTION ] = array(
+			'enabled'         => true,
+			'recipient'       => 'organizer@example.com',
+			'event_selection' => 'city-events',
+			'day_of_week'     => 2,
+			'time_of_day'     => '07:15',
+			'outro'           => '<p>Bye</p>',
+		);
+
+		ConfigurationMigration::run();
+
+		$bulk       = array(
+			'enabled'     => true,
+			'source_slug' => 'members',
+			'day_of_week' => 5,
+			'time_of_day' => '18:30',
+			'week_scope'  => 'next',
+			'skip_empty'  => false,
+			'subject'     => 'Members week',
+			'intro'       => '<p>Hello members</p>',
+			'outro'       => '',
+		);
+		$individual = array(
+			'enabled'         => true,
+			'recipient'       => 'organizer@example.com',
+			'event_selection' => 'city-events',
+			'day_of_week'     => 2,
+			'time_of_day'     => '07:15',
+			'week_scope'      => 'current',
+			'skip_empty'      => true,
+			'subject'         => '',
+			'intro'           => '',
+			'outro'           => '<p>Bye</p>',
+		);
+		$this->assertSame( $bulk, BulkEmailSettings::stored( 'bulk_email' ) );
+		$this->assertSame( $individual, IndividualEmailSettings::stored( 'individual_email' ) );
+
+		BulkEmailSettings::save( 'bulk_email', BulkEmailSettings::stored( 'bulk_email' ) );
+		IndividualEmailSettings::save( 'individual_email', IndividualEmailSettings::stored( 'individual_email' ) );
+
+		$this->assertSame( $bulk, Configurations::settings( 'bulk_email' ) );
+		$this->assertSame( $individual, Configurations::settings( 'individual_email' ) );
+	}
 }
