@@ -63,6 +63,12 @@ import InlineVenueCreator, {
 	ADD_NEW_VENUE_VALUE,
 } from '../components/InlineVenueCreator.js';
 
+/**
+ * `placement` value a `fairEvents.manageEvent.detailsSections` descriptor
+ * sets to render in Event Details' "Organizer and team" card (#2699).
+ */
+export const ORGANIZER_TEAM_PLACEMENT = 'organizer-and-team';
+
 export default function ManageEventApp() {
 	const eventDateId = window.fairEventsManageEventData?.eventDateId;
 	const calendarUrl = window.fairEventsManageEventData?.calendarUrl;
@@ -1317,6 +1323,27 @@ export default function ManageEventApp() {
 		);
 	}
 
+	// Sections other plugins add to Event Details. Each is
+	// `{ name, render: ( ctx ) => ReactNode, placement? }`, saves itself, and
+	// reports unsaved edits with setTabDirty( 'event-details/<name>', … ).
+	// Sections with the organizer-and-team placement go to their own card
+	// below Details (#2699); any other section stays above Categories.
+	const renderDetailsSection = ( section ) => (
+		<Fragment key={ section.name }>{ section.render( ctx ) }</Fragment>
+	);
+
+	const detailsSections = applyFilters(
+		'fairEvents.manageEvent.detailsSections',
+		[],
+		ctx
+	);
+	const organizerTeamSections = detailsSections.filter(
+		( section ) => section.placement === ORGANIZER_TEAM_PLACEMENT
+	);
+	const inlineSections = detailsSections.filter(
+		( section ) => section.placement !== ORGANIZER_TEAM_PLACEMENT
+	);
+
 	const renderEventDetailsTab = () => (
 		<>
 			<div className="fair-events-event-details-grid">
@@ -1357,22 +1384,7 @@ export default function ManageEventApp() {
 							</VStack>
 
 							<VStack spacing={ 4 }>
-								{ /*
-								 * Sections other plugins add to Event Details,
-								 * above Categories. Each is
-								 * `{ name, render: ( ctx ) => ReactNode }`, saves
-								 * itself, and reports unsaved edits with
-								 * setTabDirty( 'event-details/<name>', … ).
-								 */ }
-								{ applyFilters(
-									'fairEvents.manageEvent.detailsSections',
-									[],
-									ctx
-								).map( ( section ) => (
-									<Fragment key={ section.name }>
-										{ section.render( ctx ) }
-									</Fragment>
-								) ) }
+								{ inlineSections.map( renderDetailsSection ) }
 
 								<CategoryInput
 									value={ categories }
@@ -1467,6 +1479,23 @@ export default function ManageEventApp() {
 						</div>
 					</CardBody>
 				</Card>
+
+				{ organizerTeamSections.length > 0 && (
+					<Card className="fair-events-organizer-team-card">
+						<CardHeader>
+							<h2>
+								{ __( 'Organizer and team', 'fair-events' ) }
+							</h2>
+						</CardHeader>
+						<CardBody>
+							<VStack spacing={ 6 }>
+								{ organizerTeamSections.map(
+									renderDetailsSection
+								) }
+							</VStack>
+						</CardBody>
+					</Card>
+				) }
 
 				{ eventDate.occurrence_type !== 'generated' &&
 					( isSeries ? (

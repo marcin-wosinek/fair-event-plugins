@@ -2,8 +2,8 @@
  * Team members in Fair Events Experimental (#2394).
  *
  * Creates a profile in Fair Events → Team members, adds it to an event in
- * Manage Event's Event Details, removes it again, and checks that the
- * profile stays in the directory.
+ * Manage Event's Event Details ("Organizer and team" card, #2699), removes
+ * it again, and checks that the profile stays in the directory.
  *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-team-members.spec.js`.
  */
@@ -16,6 +16,12 @@ const DIRECTORY_URL = '/wp-admin/admin.php?page=fair-events-team-members';
 
 const manageUrl = ( id ) =>
 	`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ id }`;
+
+// Event Details' card holding the organizer and team sections (#2699).
+const organizerTeamCard = ( page ) =>
+	page.locator( '.components-card', {
+		has: page.getByRole( 'heading', { name: 'Organizer and team' } ),
+	} );
 
 test.describe( 'Team members', () => {
 	let previous;
@@ -85,13 +91,14 @@ test.describe( 'Team members', () => {
 		).toBeVisible();
 
 		await page.goto( manageUrl( eventDateId ) );
-		const picker = page.getByRole( 'combobox', {
+		const card = organizerTeamCard( page );
+		const picker = card.getByRole( 'combobox', {
 			name: 'Add a team member',
 		} );
 		await picker.fill( name );
 		await page.getByRole( 'option', { name: `${ name } Ruiz` } ).click();
-		await page.getByLabel( 'Role', { exact: true } ).fill( 'teacher' );
-		await page.getByRole( 'button', { name: 'Add', exact: true } ).click();
+		await card.getByLabel( 'Role', { exact: true } ).fill( 'teacher' );
+		await card.getByRole( 'button', { name: 'Add', exact: true } ).click();
 		await expect(
 			page.locator( '.components-notice__content', {
 				hasText: `${ name } Ruiz (teacher) was added.`,
@@ -99,7 +106,7 @@ test.describe( 'Team members', () => {
 		).toBeVisible();
 
 		await page.reload();
-		const remove = page.getByRole( 'button', {
+		const remove = organizerTeamCard( page ).getByRole( 'button', {
 			name: `Remove ${ name } Ruiz (teacher)`,
 		} );
 		await expect( remove ).toBeVisible();

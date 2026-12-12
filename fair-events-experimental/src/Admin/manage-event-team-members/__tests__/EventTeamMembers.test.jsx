@@ -87,6 +87,8 @@ describe( 'Team members section registration', () => {
 			{ eventDateId: 7 }
 		);
 		expect( sections.map( ( s ) => s.name ) ).toEqual( [ 'team-members' ] );
+		// Rendered in the "Organizer and team" card (#2699).
+		expect( sections[ 0 ].placement ).toBe( 'organizer-and-team' );
 	} );
 } );
 

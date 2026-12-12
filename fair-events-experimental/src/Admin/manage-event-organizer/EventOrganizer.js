@@ -2,9 +2,9 @@
  * Organizer section of Manage Event's Event Details (#2305).
  *
  * Administrators choose which organizer an event belongs to: the sitewide
- * default or one of the additional organizers. It sits above Categories and
- * saves on its own. A series has one organizer, chosen on the series; its
- * dates show it with a link there.
+ * default or one of the additional organizers. It sits in the "Organizer and
+ * team" card (#2699) and saves on its own. A series has one organizer,
+ * chosen on the series; its dates show it with a link there.
  *
  * @package FairEventsExperimental
  */

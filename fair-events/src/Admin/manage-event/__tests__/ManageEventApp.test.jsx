@@ -11,6 +11,8 @@
  *   - Built-in tabs render after the event loads.
  *   - A tab registered via addFilter('fairEvents.manageEvent.tabs') appears.
  *   - A descriptor with isVisible:false is omitted from the tab bar.
+ *   - Details sections with the organizer-and-team placement render in
+ *     their own card below Details; others stay above Categories (#2699).
  */
 import '@testing-library/jest-dom';
 import {
@@ -232,6 +234,150 @@ describe( 'Event Details sections (#2305)', () => {
 			screen.getByRole( 'tab', { name: 'Event Details' } )
 		).toHaveAttribute( 'aria-selected', 'true' );
 		expect( window.location.search ).toBe( '?event_date_id=1' );
+	} );
+} );
+
+describe( 'Organizer and team card (#2699)', () => {
+	const NAMESPACE = 'test/organizer-team-2699';
+
+	// Registers sections the way Fair Events Experimental does: in its
+	// enqueue order, organizer first.
+	const registerSections = ( names, extra = [] ) =>
+		addFilter(
+			'fairEvents.manageEvent.detailsSections',
+			NAMESPACE,
+			( sections ) => [
+				...sections,
+				...names.map( ( name ) => ( {
+					name,
+					placement: 'organizer-and-team',
+					render: () => <p>{ `${ name } section` }</p>,
+				} ) ),
+				...extra,
+			]
+		);
+
+	const openDetails = async () => {
+		window.history.replaceState( {}, '', '?event_date_id=1' );
+		render( <ManageEventApp /> );
+		await screen.findByLabelText( 'Categories' );
+	};
+
+	const card = () =>
+		screen
+			.getByRole( 'heading', { name: 'Organizer and team' } )
+			.closest( '.components-card' );
+
+	const detailsCard = () =>
+		screen
+			.getByRole( 'heading', { name: 'Details' } )
+			.closest( '.components-card' );
+
+	const follows = ( first, second ) =>
+		Boolean(
+			first.compareDocumentPosition( second ) &
+			Node.DOCUMENT_POSITION_FOLLOWING
+		);
+
+	afterEach( () => {
+		removeFilter( 'fairEvents.manageEvent.detailsSections', NAMESPACE );
+	} );
+
+	it( 'shows organizer then team in one card between Details and the series controls', async () => {
+		registerSections( [ 'organizer', 'team-members' ] );
+		await openDetails();
+
+		const organizer = within( card() ).getByText( 'organizer section' );
+		const teamMembers = within( card() ).getByText(
+			'team-members section'
+		);
+		expect( follows( organizer, teamMembers ) ).toBe( true );
+		expect( follows( detailsCard(), card() ) ).toBe( true );
+		expect(
+			follows(
+				card(),
+				screen.getByRole( 'button', { name: 'Turn into a series' } )
+			)
+		).toBe( true );
+
+		// Categories, Venue and the other event fields stay in Details.
+		expect(
+			within( detailsCard() ).getByLabelText( 'Categories' )
+		).toBeInTheDocument();
+		expect(
+			within( detailsCard() ).getByLabelText( 'Venue' )
+		).toBeInTheDocument();
+		expect(
+			within( detailsCard() ).queryByText( 'organizer section' )
+		).not.toBeInTheDocument();
+	} );
+
+	it.each( [ 'organizer', 'team-members' ] )(
+		'shows the card with only the %s section',
+		async ( name ) => {
+			registerSections( [ name ] );
+			await openDetails();
+
+			expect(
+				within( card() ).getByText( `${ name } section` )
+			).toBeInTheDocument();
+			expect( card().textContent ).not.toMatch(
+				'organizer' === name ? /team-members/ : /organizer section/
+			);
+		}
+	);
+
+	it( 'hides the card when neither section is registered', async () => {
+		await openDetails();
+
+		expect(
+			screen.queryByRole( 'heading', { name: 'Organizer and team' } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'keeps sections without a placement above Categories', async () => {
+		registerSections(
+			[ 'organizer' ],
+			[ { name: 'custom', render: () => <p>custom section</p> } ]
+		);
+		await openDetails();
+
+		const custom = within( detailsCard() ).getByText( 'custom section' );
+		expect(
+			follows(
+				custom,
+				within( detailsCard() ).getByLabelText( 'Categories' )
+			)
+		).toBe( true );
+		expect(
+			within( card() ).queryByText( 'custom section' )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'shows the card for a series occurrence', async () => {
+		apiFetch.mockImplementation( ( opts ) => {
+			if ( opts.path && opts.path.includes( '/event-dates/' ) ) {
+				return Promise.resolve( {
+					...mockEventDate,
+					occurrence_type: 'generated',
+					master: {
+						id: 2,
+						title: 'Series',
+						occurrence_type: 'master',
+					},
+				} );
+			}
+			return Promise.resolve( [] );
+		} );
+		registerSections( [ 'organizer', 'team-members' ] );
+		await openDetails();
+
+		expect(
+			within( card() ).getByText( 'organizer section' )
+		).toBeInTheDocument();
+		expect(
+			within( card() ).getByText( 'team-members section' )
+		).toBeInTheDocument();
 	} );
 } );
 
