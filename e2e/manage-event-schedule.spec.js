@@ -16,6 +16,7 @@ import {
 	runTeardown,
 	saveFreeTickets,
 } from './support/event-fixtures.js';
+import { apiFetch } from './support/wp-admin.js';
 
 test.describe( 'Manage Event — workshop schedule', () => {
 	test.describe.configure( { mode: 'serial' } );
@@ -68,6 +69,40 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		await visitor.close();
 		return names;
 	};
+
+	const schedulePath = () =>
+		`/fair-events/v1/event-dates/${ eventDateId }/schedule`;
+	// The stored schedule, reduced to what the editor changes.
+	const savedSchedule = async ( page ) => {
+		const data = await apiFetch( page, { path: schedulePath() } );
+		return {
+			schedule_enabled: data.schedule_enabled,
+			items: data.items.map(
+				( { id, title, start_datetime, end_datetime } ) => ( {
+					id,
+					title,
+					start_datetime,
+					end_datetime,
+				} )
+			),
+		};
+	};
+	// Matches this event's schedule route with pretty or plain permalinks.
+	const isScheduleRoute = ( url ) =>
+		decodeURIComponent( url.toString() ).includes( schedulePath() );
+	const rejectWrite = ( route ) =>
+		[ 'PUT', 'POST' ].includes( route.request().method() )
+			? route.fulfill( {
+					status: 500,
+					contentType: 'application/json',
+					body: JSON.stringify( {
+						code: 'schedule_save_failed',
+						message:
+							'The schedule could not be saved. Nothing was changed.',
+						data: { status: 500 },
+					} ),
+				} )
+			: route.fallback();
 
 	test.beforeAll( async ( { browser } ) => {
 		( { context: adminContext, page: adminPage } =
@@ -391,54 +426,80 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		const acro = page.locator( '.fair-events-schedule-entry' ).first();
 		await expect( entry( page, 'Acro' ) ).toBeVisible();
 
-		await acro.getByRole( 'textbox', { name: 'Title' } ).fill( 'Garden' );
-		await acro.getByLabel( 'End time' ).fill( '09:15' );
-		await page.getByRole( 'button', { name: 'Save schedule' } ).click();
-
-		await expect(
-			page
-				.locator( '.components-notice' )
-				.getByText( 'The schedule was not saved.' )
-		).toBeVisible();
-		await expect(
-			acro.getByText( 'The end must be after the start.' )
-		).toBeVisible();
-		await expect(
-			acro.getByRole( 'textbox', { name: 'Title' } )
-		).toHaveValue( 'Garden' );
-		await expect( acro.getByLabel( 'End time' ) ).toHaveValue( '09:15' );
-		await expect( tab( page, 'Schedule •' ) ).toBeVisible();
-
-		// The server refuses the same thing, and the entries stay as typed.
-		await page.route( '**/schedule*', ( route ) =>
-			route.request().method() === 'PUT' ||
-			route.request().method() === 'POST'
-				? route.fulfill( {
-						status: 500,
-						contentType: 'application/json',
-						body: JSON.stringify( {
-							code: 'schedule_save_failed',
-							message:
-								'The schedule could not be saved. Nothing was changed.',
-							data: { status: 500 },
-						} ),
-					} )
-				: route.fallback()
+		// What is stored before editing; every rejection must leave it alone.
+		const baseline = await savedSchedule( page );
+		expect( baseline.items.map( ( item ) => item.title ) ).toContain(
+			'Acro'
 		);
-		await acro.getByLabel( 'End time' ).fill( '11:45' );
-		await expect(
-			acro.getByText( 'The end must be after the start.' )
-		).toHaveCount( 0 );
-		await page.getByRole( 'button', { name: 'Save schedule' } ).click();
-		await expect(
-			page
-				.locator( '.components-notice' )
-				.getByText( 'The schedule could not be saved.' )
-		).toBeVisible();
-		await expect(
-			acro.getByRole( 'textbox', { name: 'Title' } )
-		).toHaveValue( 'Garden' );
-		await page.unroute( '**/schedule*' );
+
+		// Count writes to this event's schedule, whatever method the wire
+		// shows: the editor sends PUT, which can arrive as POST.
+		const writes = [];
+		const countWrite = ( request ) => {
+			if (
+				isScheduleRoute( request.url() ) &&
+				[ 'PUT', 'POST' ].includes( request.method() )
+			) {
+				writes.push( request.method() );
+			}
+		};
+		page.on( 'request', countWrite );
+
+		try {
+			// The browser refuses an end before the start; nothing is sent.
+			await acro
+				.getByRole( 'textbox', { name: 'Title' } )
+				.fill( 'Garden' );
+			await acro.getByLabel( 'End time' ).fill( '09:15' );
+			await page.getByRole( 'button', { name: 'Save schedule' } ).click();
+			await expect(
+				page
+					.locator( '.components-notice' )
+					.getByText( 'The schedule was not saved.' )
+			).toBeVisible();
+			await expect(
+				acro.getByText( 'The end must be after the start.' )
+			).toBeVisible();
+			await expect(
+				acro.getByRole( 'textbox', { name: 'Title' } )
+			).toHaveValue( 'Garden' );
+			await expect( acro.getByLabel( 'End time' ) ).toHaveValue(
+				'09:15'
+			);
+			await expect( tab( page, 'Schedule •' ) ).toBeVisible();
+			expect( writes ).toEqual( [] );
+			expect( await savedSchedule( page ) ).toEqual( baseline );
+
+			// The server refuses a valid schedule; the entries stay as typed.
+			await page.route( isScheduleRoute, rejectWrite );
+			try {
+				await acro.getByLabel( 'End time' ).fill( '11:45' );
+				await expect(
+					acro.getByText( 'The end must be after the start.' )
+				).toHaveCount( 0 );
+				await page
+					.getByRole( 'button', { name: 'Save schedule' } )
+					.click();
+				await expect(
+					page
+						.locator( '.components-notice' )
+						.getByText( 'The schedule could not be saved.' )
+				).toBeVisible();
+			} finally {
+				await page.unroute( isScheduleRoute, rejectWrite );
+			}
+			expect( writes ).toHaveLength( 1 );
+			await expect(
+				acro.getByRole( 'textbox', { name: 'Title' } )
+			).toHaveValue( 'Garden' );
+			await expect( acro.getByLabel( 'End time' ) ).toHaveValue(
+				'11:45'
+			);
+			await expect( tab( page, 'Schedule •' ) ).toBeVisible();
+			expect( await savedSchedule( page ) ).toEqual( baseline );
+		} finally {
+			page.off( 'request', countWrite );
+		}
 
 		// Unsaved edits survive a visit to another tab.
 		await tab( page, 'Event Details' ).click();
@@ -450,21 +511,34 @@ test.describe( 'Manage Event — workshop schedule', () => {
 			entry( page, 'Garden' ).getByLabel( 'End time' )
 		).toHaveValue( '11:45' );
 
-		// Leaving the page with unsaved edits asks first.
-		let warned = false;
-		page.once( 'dialog', async ( dialog ) => {
-			warned = dialog.type() === 'beforeunload';
-			await dialog.dismiss();
-		} );
-		await page
+		// Leaving the page with unsaved edits asks first; staying keeps them.
+		const dialogShown = page.waitForEvent( 'dialog' );
+		const leaving = page
 			.goto( '/wp-admin/admin.php?page=fair-events-all-events' )
-			.catch( () => {} );
-		expect( warned ).toBe( true );
+			.then(
+				() => 'left the page',
+				() => 'stayed'
+			);
+		const dialog = await dialogShown;
+		expect( dialog.type() ).toBe( 'beforeunload' );
+		await dialog.dismiss();
+		expect( await leaving ).toBe( 'stayed' );
 		await expect( page ).toHaveURL( /tab=schedule/ );
+		await expect( tab( page, 'Schedule •' ) ).toBeVisible();
+		await expect(
+			entry( page, 'Garden' ).getByLabel( 'End time' )
+		).toHaveValue( '11:45' );
 
+		// Saving afterwards stores exactly what was kept.
 		await saveSchedule( page );
 		await page.reload();
-		await expect( entry( page, 'Garden' ) ).toBeVisible();
+		await expect(
+			entry( page, 'Garden' ).getByLabel( 'End time' )
+		).toHaveValue( '11:45' );
+		const garden = ( await savedSchedule( page ) ).items.find(
+			( item ) => item.title === 'Garden'
+		);
+		expect( garden?.end_datetime ).toBe( '2039-05-14 11:45:00' );
 	} );
 
 	test( 'removing an entry asks first and the editor works at mobile width', async () => {

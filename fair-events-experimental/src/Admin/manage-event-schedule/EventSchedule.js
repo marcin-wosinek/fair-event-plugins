@@ -139,9 +139,15 @@ export default function EventSchedule( {
 		( enabled !== savedEnabled ||
 			( enabled && serialize( entries ) !== savedState ) );
 
+	// Report only once loaded: a tab that remounts with a parked draft is
+	// still dirty while it loads, and reporting false meanwhile would drop
+	// the host's leave-page warning until the draft is restored (#2749).
 	useEffect( () => {
+		if ( savedState === null ) {
+			return;
+		}
 		setTabDirty?.( TAB_NAME, dirty );
-	}, [ dirty, setTabDirty ] );
+	}, [ dirty, savedState, setTabDirty ] );
 
 	// Park unsaved edits with the host page, which outlives this tab.
 	useEffect( () => {
