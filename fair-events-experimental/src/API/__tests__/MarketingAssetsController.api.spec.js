@@ -948,22 +948,22 @@ test.describe( 'MarketingAssetsController', () => {
 			image_removed: false,
 		} );
 
-		// An SVG uploaded outside the source upload (core refuses it, but
-		// another plugin may allow it) cannot be linked.
+		// An SVG uploaded through the Media Library (#2734) is checked on
+		// upload, and its stored bytes again when it is linked.
 		const core = await upload(
 			`core-${ Date.now() }.svg`,
 			svg( '<rect/>' ),
 			'image/svg+xml'
 		);
-		if ( core.res.ok() ) {
-			const foreign = await patch( id, asset.id, {
-				source_attachment_id: core.body.id,
-			} );
-			expect( foreign.status() ).toBe( 400 );
-			expect(
-				( await foreign.json() ).data.details.source_attachment_id.code
-			).toBe( 'marketing_asset_source_unvalidated' );
-		}
+		expect( core.res.status() ).toBe( 201 );
+		const linked = await patch( id, asset.id, {
+			source_attachment_id: core.body.id,
+		} );
+		expect( linked.status() ).toBe( 200 );
+		expect( ( await linked.json() ).source ).toMatchObject( {
+			attachment_id: core.body.id,
+			available: true,
+		} );
 	} );
 
 	test( 'save an SVG source with an embedded TrueType font', async () => {

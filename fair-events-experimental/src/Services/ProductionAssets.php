@@ -1124,7 +1124,7 @@ class ProductionAssets {
 			case 'missing_file':
 				return __( 'This file is missing from the uploads folder.', 'fair-events-experimental' );
 			case 'unvalidated':
-				return __( 'This SVG was not uploaded through the source upload, or has changed since. Upload it again here.', 'fair-events-experimental' );
+				return __( 'This SVG is not a valid static SVG: it may contain scripts, animation or links to other files. Upload a plain SVG here.', 'fair-events-experimental' );
 			default:
 				return __( 'This file is not in the Media Library.', 'fair-events-experimental' );
 		}

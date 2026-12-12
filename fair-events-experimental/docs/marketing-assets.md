@@ -24,6 +24,8 @@ Enable **Marketing assets** in Fair Events → Settings → Experimental (or
 - every stored asset and link is kept, and comes back when it is turned on;
 - the cleanup described under [Lifecycle](#lifecycle) keeps running;
 - images are not touched: their files and direct URLs keep working.
+- SVG uploads through the Media Library are no longer added or checked by
+  this plugin (see [SVG in the Media Library](#svg-in-the-media-library)).
 
 ## Data
 
@@ -112,7 +114,7 @@ Request fields (POST requires `label`):
 | `text`                 | string \| null    | Up to 10 000 characters as sent. As plain text it is stored and returned byte for byte: Unicode, whitespace, CRLF or LF line breaks and markup-like text are never changed or interpreted. As HTML it is sanitized; see [HTML text](#html-text). |
 | `text_format`          | string            | `plain` (the default) or `html`. Omitted on update, the stored format is kept. A change of format alone applies to the stored text: to `html` it is sanitized, to `plain` the saved source becomes literal text.                                 |
 | `attachment_id`        | integer \| null   | A PNG or JPEG attachment the user can read.                                                                                                                                                                                                      |
-| `source_attachment_id` | integer \| null   | An SVG source from `POST …/sources`. Omitted, the current source is kept; `null` or `0` unlinks it. Never public, and never counts as content.                                                                                                   |
+| `source_attachment_id` | integer \| null   | An SVG source from `POST …/sources`, or an SVG from the Media Library that passes the same checks. Omitted, the current source is kept; `null` or `0` unlinks it. Never public, and never counts as content.                                     |
 | `member_ids`           | integer[] \| null | Members of the date's team (the series' team for a generated occurrence). Replaces the linked set. Up to 50. Adding a member needs `publish_member_names`.                                                                                       |
 | `schedule_item_id`     | integer \| null   | An entry of the date's schedule (the series' schedule for a generated occurrence). Never public.                                                                                                                                                 |
 | `request_id`           | string            | POST only, optional. A UUID identifying this create; see [Retrying a create](#retrying-a-create).                                                                                                                                                |
@@ -532,10 +534,11 @@ through `POST …/marketing-assets/sources`, which accepts only static SVG:
 The file is checked before WordPress moves it into the uploads folder and
 again once stored (another plugin's upload filter may rewrite it), and the
 SHA-256 of the stored file is kept on the attachment. Linking a source
-needs that hash to still match, so an SVG uploaded any other way, or
-changed since, is refused with `marketing_asset_source_unvalidated`. The
-upload enables SVG for itself only; it changes nothing about the core media
-routes.
+whose file no longer matches that hash, or has none (an SVG uploaded
+through the Media Library, see below, or changed since), checks the stored
+file again with the same rules: one that fails is refused with
+`marketing_asset_source_unvalidated`, one that passes is linked and its
+hash kept.
 
 ```bash
 curl -u "admin:<application password>" \
@@ -556,6 +559,25 @@ In the admin editor, the **SVG source** section uploads, chooses (from the
 Media Library), downloads, replaces or removes it; **Save asset** saves the
 association. Removing or replacing a source, deleting the asset or turning
 the bundle off keeps the attachment in the Media Library.
+
+### SVG in the Media Library
+
+While the bundle is on (#2734), any user who can upload media
+(`upload_files`) can also upload SVG files through the Media Library, the
+`/wp/v2/media` route or a sideload, and choose them in the SVG source
+picker. On a multisite network, SVG must also be among the network's
+allowed upload file types. Every SVG upload, whoever allowed it, is
+checked with the rules above before WordPress moves it into the uploads
+folder and again once stored; a refused upload leaves no attachment and no
+file, with the validation message as the upload error. PNG, JPEG and other
+uploads are unchanged.
+
+Like any Media Library file, an uploaded SVG is public at its direct URL as
+soon as it is uploaded, without signing in; the Marketing and review
+screens only decide who finds the link through this plugin. Turning the
+bundle off stops adding SVG to the allowed types and stops these checks:
+WordPress and other active plugins decide about SVG uploads again, and
+SVG files already uploaded stay in the Media Library.
 
 ## Image versions
 
@@ -861,15 +883,15 @@ fields, so a refused or failed replacement leaves the current image in place.
 
 ### REST (`/fair-events/v1/marketing-occasions`)
 
-| Route                                  | Who                                  |
-| -------------------------------------- | ------------------------------------ |
-| `GET`, `POST /`                        | organizers (`manage_options`)        |
-| `GET /{id}`                            | organizers; assigned signed-in members |
-| `PUT`/`PATCH`, `DELETE /{id}`          | organizers; body `name`, `member_ids` |
-| `POST /{id}/assets`                    | organizers; images also need `upload_files` |
-| `GET`, `DELETE /{id}/assets/{asset_id}` | read: as `GET /{id}`; delete: organizers |
-| `POST /{id}/assets/{asset_id}`         | organizers; multipart `image` or `remove_image` |
-| `GET /{id}/assets/{asset_id}/image`    | as `GET /{id}`; `download=1` for an attachment |
+| Route                                   | Who                                             |
+| --------------------------------------- | ----------------------------------------------- |
+| `GET`, `POST /`                         | organizers (`manage_options`)                   |
+| `GET /{id}`                             | organizers; assigned signed-in members          |
+| `PUT`/`PATCH`, `DELETE /{id}`           | organizers; body `name`, `member_ids`           |
+| `POST /{id}/assets`                     | organizers; images also need `upload_files`     |
+| `GET`, `DELETE /{id}/assets/{asset_id}` | read: as `GET /{id}`; delete: organizers        |
+| `POST /{id}/assets/{asset_id}`          | organizers; multipart `image` or `remove_image` |
+| `GET /{id}/assets/{asset_id}/image`     | as `GET /{id}`; `download=1` for an attachment  |
 
 Anonymous requests get 401, other users 403, and an asset ID outside the
 occasion in the URL is a 404. Updates are `POST` because PHP reads multipart

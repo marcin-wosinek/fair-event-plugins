@@ -31,11 +31,10 @@ defined( 'WPINC' ) || die;
  * The bytes are checked before WordPress moves the upload into the uploads
  * folder, and the stored file is checked again afterwards, since upload
  * filters of other plugins may rewrite it. The SHA-256 of the stored file
- * is kept on the attachment. Linking an attachment requires that hash to
- * still match the file, so an SVG uploaded any other way (core refuses
- * SVG, but another plugin may allow it), or changed after upload, is
- * refused. This upload action allows SVG for itself only and changes
- * nothing about what the core media routes accept.
+ * is kept on the attachment. Linking an attachment whose file no longer
+ * matches that hash, or has none (an SVG uploaded through the Media Library,
+ * see {@see MediaSvgUploads}, or changed after upload), validates the
+ * stored bytes again and refuses the file when they fail.
  */
 class MarketingAssetSvg {
 
@@ -464,8 +463,8 @@ class MarketingAssetSvg {
 	 * Describe a source attachment for the editor and team screens.
 	 *
 	 * `unavailable_reason` is `missing`, `trashed`, `unsupported_type`,
-	 * `missing_file` or `unvalidated` (not uploaded through the source
-	 * upload or, when `$verify_bytes` is set, changed since).
+	 * `missing_file` or `unvalidated` (never validated or, when
+	 * `$verify_bytes` is set, its stored bytes fail validation).
 	 *
 	 * @param int  $attachment_id Attachment ID.
 	 * @param bool $verify_bytes  Also check that the file still has the validated bytes (when linking it).
@@ -507,7 +506,12 @@ class MarketingAssetSvg {
 		}
 
 		$hash = (string) get_post_meta( $post->ID, self::HASH_META, true );
-		if ( '' === $hash || ( $verify_bytes && ! hash_equals( $hash, (string) hash_file( 'sha256', $file ) ) ) ) {
+		if ( $verify_bytes ) {
+			$valid = self::verify_stored( $post->ID, $file, $hash );
+		} else {
+			$valid = '' !== $hash;
+		}
+		if ( ! $valid ) {
 			$out['unavailable_reason'] = 'unvalidated';
 			return $out;
 		}
@@ -522,6 +526,34 @@ class MarketingAssetSvg {
 				'filesize'           => (int) filesize( $file ),
 			)
 		);
+	}
+
+	/**
+	 * Whether a stored file has validated bytes. A file whose SHA-256 still
+	 * matches the stored hash passes; any other file, such as an SVG
+	 * uploaded through the Media Library (#2734) or changed since, is
+	 * validated now, and its hash kept when it passes.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $file          Path to the stored file.
+	 * @param string $hash          Stored hash, or ''.
+	 * @return bool
+	 */
+	private static function verify_stored( $attachment_id, $file, $hash ) {
+		$current = (string) hash_file( 'sha256', $file );
+		if ( '' !== $hash && hash_equals( $hash, $current ) ) {
+			return true;
+		}
+		if ( (int) filesize( $file ) > self::MAX_BYTES ) {
+			return false;
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local stored file.
+		$bytes = file_get_contents( $file );
+		if ( false === $bytes || true !== self::validate( $bytes ) ) {
+			return false;
+		}
+		update_post_meta( $attachment_id, self::HASH_META, hash( 'sha256', $bytes ) );
+		return true;
 	}
 
 	/**
@@ -540,7 +572,7 @@ class MarketingAssetSvg {
 		if ( 'unvalidated' === $reason ) {
 			return array(
 				'code'    => 'marketing_asset_source_unvalidated',
-				'message' => __( 'This SVG file was not checked for unsafe content. Upload it with Upload SVG source instead.', 'fair-events-experimental' ),
+				'message' => __( 'This SVG file is not a valid static SVG: it may contain scripts, animation or links to other files. Export it as a plain SVG and upload it again.', 'fair-events-experimental' ),
 			);
 		}
 		return array(
