@@ -127,6 +127,77 @@ add_action(
 			)
 		);
 
+		/*
+		 * Insert a Fair Finance entry whose decimal ID starts with another
+		 * entry's ID (e.g. 1230–1239 for #123), so a link named `#123` has a
+		 * prefix collision. Body: key, prefix_id, amount, entry_date,
+		 * description (must start with the key, which marks the row for
+		 * cleanup). Takes the first free ID with one more digit, then two,
+		 * then three. The explicit ID advances the table's auto-increment.
+		 */
+		register_rest_route(
+			'fair-e2e/v1',
+			'/transaction-filters/prefixed-entry',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => $admin_only,
+				'callback'            => static function ( WP_REST_Request $request ) {
+					global $wpdb;
+
+					if ( ! class_exists( '\FairFinance\Database\Schema' ) ) {
+						return new WP_Error( 'finance_inactive', 'Fair Finance is not active.', array( 'status' => 409 ) );
+					}
+
+					$key         = sanitize_key( $request->get_param( 'key' ) );
+					$prefix_id   = (int) $request->get_param( 'prefix_id' );
+					$description = (string) $request->get_param( 'description' );
+					if ( '' === $key || $prefix_id < 1 || 0 !== strpos( $description, "{$key} " ) ) {
+						return new WP_Error( 'invalid_fixture', 'A key, a prefix_id and a description starting with the key are required.', array( 'status' => 400 ) );
+					}
+
+					$table  = \FairFinance\Database\Schema::get_financial_entries_table_name();
+					$free   = 0;
+					$factor = 10;
+					for ( $digits = 1; $digits <= 3 && ! $free; $digits++, $factor *= 10 ) {
+						$first = $prefix_id * $factor;
+						$last  = $first + $factor - 1;
+						$taken = array_map(
+							'intval',
+							$wpdb->get_col(
+								$wpdb->prepare( 'SELECT id FROM %i WHERE id BETWEEN %d AND %d', $table, $first, $last )
+							)
+						);
+						for ( $id = $first; $id <= $last; $id++ ) {
+							if ( ! in_array( $id, $taken, true ) ) {
+								$free = $id;
+								break;
+							}
+						}
+					}
+					if ( ! $free ) {
+						return new WP_Error( 'no_free_id', 'No free entry ID shares the prefix.', array( 'status' => 409 ) );
+					}
+
+					$inserted = $wpdb->insert(
+						$table,
+						array(
+							'id'          => $free,
+							'amount'      => (float) $request->get_param( 'amount' ),
+							'entry_type'  => 'income',
+							'entry_date'  => (string) $request->get_param( 'entry_date' ),
+							'description' => $description,
+						),
+						array( '%d', '%f', '%s', '%s', '%s' )
+					);
+					if ( ! $inserted ) {
+						return new WP_Error( 'insert_failed', 'The prefixed entry could not be inserted.', array( 'status' => 500 ) );
+					}
+
+					return rest_ensure_response( array( 'id' => $free ) );
+				},
+			)
+		);
+
 		// Remove everything seeded under a key and restore the timezone.
 		register_rest_route(
 			'fair-e2e/v1',
@@ -140,6 +211,26 @@ add_action(
 					$key = sanitize_key( $request->get_param( 'key' ) );
 					if ( '' === $key ) {
 						return new WP_Error( 'missing_key', 'A fixture key is required.', array( 'status' => 400 ) );
+					}
+
+					// Match links of the key's transactions, then any Finance
+					// entries the run left behind (description starts with the key).
+					$wpdb->query(
+						$wpdb->prepare(
+							'DELETE links FROM %i AS links INNER JOIN %i AS payments ON payments.id = links.transaction_id WHERE payments.mollie_payment_id LIKE %s',
+							\FairPaymentsConnector\Database\Schema::get_entry_transactions_table_name(),
+							\FairPaymentsConnector\Database\Schema::get_payments_table_name(),
+							$wpdb->esc_like( "tr_tf{$key}n" ) . '%'
+						)
+					);
+					if ( class_exists( '\FairFinance\Database\Schema' ) ) {
+						$wpdb->query(
+							$wpdb->prepare(
+								'DELETE FROM %i WHERE description LIKE %s',
+								\FairFinance\Database\Schema::get_financial_entries_table_name(),
+								$wpdb->esc_like( "{$key} " ) . '%'
+							)
+						);
 					}
 
 					$wpdb->query(
