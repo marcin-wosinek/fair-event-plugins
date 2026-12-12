@@ -1210,6 +1210,82 @@ test.describe( 'EventNotificationsController', () => {
 			).toEqual( after.individual_email );
 		} );
 
+		test( 'edits one email mode without touching the other mode or its queued send', async () => {
+			const bulkOn = await api.post( BULK_EMAIL, {
+				headers: adminHeaders,
+				data: {
+					enabled: true,
+					source_slug: sourceSlug,
+					day_of_week: 2,
+					time_of_day: '06:15',
+					subject: 'Bulk 2762',
+				},
+			} );
+			expect( bulkOn.status() ).toBe( 200 );
+			const individualOn = await save( {
+				enabled: true,
+				recipient: RECIPIENT,
+				day_of_week: 5,
+				time_of_day: '17:40',
+				subject: 'Individual 2762',
+			} );
+			expect( individualOn.status() ).toBe( 200 );
+			const start = ( await individualOn.json() ).channels;
+			expect( start.bulk_email.next_run ).not.toBeNull();
+			expect( start.individual_email.next_run ).not.toBeNull();
+
+			try {
+				// A wording-only edit keeps the edited mode's queued send,
+				// and the other mode's settings and send as they were.
+				const bulkWording = await api.post( BULK_EMAIL, {
+					headers: adminHeaders,
+					data: { subject: 'Bulk 2762 reworded', intro: 'Hi' },
+				} );
+				expect( bulkWording.status() ).toBe( 200 );
+				const afterBulk = ( await bulkWording.json() ).channels;
+				expect( afterBulk.bulk_email ).toEqual( {
+					...start.bulk_email,
+					subject: 'Bulk 2762 reworded',
+					intro: 'Hi',
+				} );
+				expect( afterBulk.individual_email ).toEqual(
+					start.individual_email
+				);
+
+				const individualWording = await save( {
+					subject: 'Individual 2762 reworded',
+					outro: 'Bye',
+				} );
+				expect( individualWording.status() ).toBe( 200 );
+				const afterIndividual = ( await individualWording.json() )
+					.channels;
+				expect( afterIndividual.individual_email ).toEqual( {
+					...start.individual_email,
+					subject: 'Individual 2762 reworded',
+					outro: 'Bye',
+				} );
+				expect( afterIndividual.bulk_email ).toEqual(
+					afterBulk.bulk_email
+				);
+
+				// An invalid recipient is refused without writing anything.
+				const refused = await save( {
+					recipient: `${ RECIPIENT }, second-2762@example.test`,
+					subject: 'Not saved 2762',
+				} );
+				expect( refused.status() ).toBe( 400 );
+				expect( await readChannels() ).toMatchObject( {
+					bulk_email: afterIndividual.bulk_email,
+					individual_email: afterIndividual.individual_email,
+				} );
+			} finally {
+				await api.post( BULK_EMAIL, {
+					headers: adminHeaders,
+					data: { enabled: false },
+				} );
+			}
+		} );
+
 		test( 'schedules the next future send only while it is on', async () => {
 			const on = await save( { enabled: true, recipient: RECIPIENT } );
 			expect( on.status() ).toBe( 200 );

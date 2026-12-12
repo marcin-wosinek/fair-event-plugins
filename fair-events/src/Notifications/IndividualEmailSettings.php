@@ -18,7 +18,7 @@ defined( 'WPINC' ) || die;
  * The address is typed in by an administrator. It is not tied to a WordPress
  * user or a Fair Audience participant.
  */
-class IndividualEmailSettings {
+class IndividualEmailSettings extends WeeklyEmailSettings {
 	// Where the single configuration was saved before configurations had IDs.
 	// Read only when migrating it.
 	public const OPTION = 'fair_events_notification_individual_email';
@@ -34,64 +34,33 @@ class IndividualEmailSettings {
 	private const MAX_RECIPIENT_LENGTH = 254;
 
 	/**
-	 * Default settings. The subject is filled in by {@see self::get()}.
+	 * No recipient, listing every local event, by default.
 	 *
 	 * @return array
 	 */
-	public static function defaults() {
+	protected static function mode_defaults() {
 		return array(
-			'enabled'         => false,
 			'recipient'       => '',
 			'event_selection' => self::LOCAL_EVENTS,
-			'day_of_week'     => BulkEmailSettings::DEFAULT_DAY,
-			'time_of_day'     => BulkEmailSettings::DEFAULT_TIME,
-			'week_scope'      => 'current',
-			'skip_empty'      => true,
-			'subject'         => '',
-			'intro'           => '',
-			'outro'           => '',
 		);
 	}
 
 	/**
-	 * A configuration's saved settings, normalized onto the defaults.
+	 * Normalize the recipient and the event selection. An invalid recipient
+	 * or selection falls back to its default.
 	 *
-	 * Translates nothing, so it is safe before `init`.
-	 *
-	 * @param string $id Configuration ID.
-	 * @return array Defaults when the configuration does not exist.
-	 */
-	public static function stored( $id ) {
-		return self::sanitize( Configurations::settings( $id ) );
-	}
-
-	/**
-	 * A configuration's saved settings, with the default subject where none
-	 * was saved.
-	 *
-	 * Call on or after `init`: the default subject is translated.
-	 *
-	 * @param string $id Configuration ID.
+	 * @param array $value    Raw settings.
+	 * @param array $defaults Defaults.
 	 * @return array
 	 */
-	public static function get( $id ) {
-		$settings = self::stored( $id );
-		if ( '' === $settings['subject'] ) {
-			$settings['subject'] = __( 'This week’s events: {week_start} – {week_end}', 'fair-events' );
-		}
+	protected static function sanitize_mode( array $value, array $defaults ) {
+		$recipient = self::parse_recipient( $value['recipient'] ?? '' );
+		$selection = $value['event_selection'] ?? null;
 
-		return $settings;
-	}
-
-	/**
-	 * Save a configuration's settings.
-	 *
-	 * @param string $id       Configuration ID.
-	 * @param array  $settings Settings.
-	 * @return bool Whether it was saved; false when the configuration no longer exists.
-	 */
-	public static function save( $id, array $settings ) {
-		return Configurations::update( $id, array( 'settings' => self::sanitize( $settings ) ) );
+		return array(
+			'recipient'       => null === $recipient ? $defaults['recipient'] : $recipient,
+			'event_selection' => self::valid_selection( $selection ) ? $selection : $defaults['event_selection'],
+		);
 	}
 
 	/**
@@ -136,37 +105,5 @@ class IndividualEmailSettings {
 	public static function valid_selection( $value ) {
 		return is_string( $value )
 			&& ( self::LOCAL_EVENTS === $value || ( '' !== $value && sanitize_title( $value ) === $value ) );
-	}
-
-	/**
-	 * Merge values onto the defaults, coercing each field's type.
-	 *
-	 * @param mixed $value Raw settings.
-	 * @return array
-	 */
-	public static function sanitize( $value ) {
-		$defaults = self::defaults();
-		if ( ! is_array( $value ) ) {
-			return $defaults;
-		}
-
-		$day       = isset( $value['day_of_week'] ) ? (int) $value['day_of_week'] : $defaults['day_of_week'];
-		$time      = isset( $value['time_of_day'] ) ? (string) $value['time_of_day'] : '';
-		$scope     = isset( $value['week_scope'] ) ? (string) $value['week_scope'] : '';
-		$recipient = self::parse_recipient( $value['recipient'] ?? '' );
-		$selection = $value['event_selection'] ?? null;
-
-		return array(
-			'enabled'         => ! empty( $value['enabled'] ),
-			'recipient'       => null === $recipient ? $defaults['recipient'] : $recipient,
-			'event_selection' => self::valid_selection( $selection ) ? $selection : $defaults['event_selection'],
-			'day_of_week'     => $day >= 1 && $day <= 7 ? $day : $defaults['day_of_week'],
-			'time_of_day'     => TelegramSettings::valid_time( $time ) ? $time : $defaults['time_of_day'],
-			'week_scope'      => in_array( $scope, BulkEmailSettings::WEEK_SCOPES, true ) ? $scope : $defaults['week_scope'],
-			'skip_empty'      => isset( $value['skip_empty'] ) ? ! empty( $value['skip_empty'] ) : $defaults['skip_empty'],
-			'subject'         => isset( $value['subject'] ) ? sanitize_text_field( (string) $value['subject'] ) : $defaults['subject'],
-			'intro'           => isset( $value['intro'] ) ? wp_kses_post( (string) $value['intro'] ) : $defaults['intro'],
-			'outro'           => isset( $value['outro'] ) ? wp_kses_post( (string) $value['outro'] ) : $defaults['outro'],
-		);
 	}
 }
