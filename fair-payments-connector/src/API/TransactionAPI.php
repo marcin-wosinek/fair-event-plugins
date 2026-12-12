@@ -312,7 +312,8 @@ class TransactionAPI {
 		$updated = Transaction::mark_payment_initiated(
 			$transaction_id,
 			$mollie_payment['mollie_payment_id'],
-			$mollie_payment['checkout_url']
+			$mollie_payment['checkout_url'],
+			$mollie_payment['mode'] ?? null
 		);
 
 		if ( ! $updated ) {
@@ -541,6 +542,8 @@ class TransactionAPI {
 				'testmode' => ! empty( $transaction->testmode ),
 			);
 			$payment = $handler->get_payment( $transaction->mollie_payment_id, $options );
+			// Before any status hook: the mode Mollie reports (#2705).
+			Transaction::record_provider_mode( (int) $transaction->id, $payment->mode ?? null );
 
 			// If Mollie status differs from our stored status, update.
 			if ( $payment->status !== $transaction->status ) {

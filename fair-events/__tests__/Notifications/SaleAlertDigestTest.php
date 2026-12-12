@@ -162,9 +162,10 @@ class SaleAlertDigestTest extends TestCase {
 	 * @param int    $event_id       Owning event, also the purchased date.
 	 * @param float  $amount         Amount charged.
 	 * @param string $ticket         Ticket type name.
+	 * @param string $mode           Payment mode.
 	 * @return string State after processing.
 	 */
-	private function sell( $transaction_id, $event_id, $amount = 30.0, $ticket = 'Adult' ) {
+	private function sell( $transaction_id, $event_id, $amount = 30.0, $ticket = 'Adult', $mode = 'production' ) {
 		$this->source->owners[ $event_id ]      = $event_id;
 		$this->source->sales[ $transaction_id ] = array(
 			'transaction' => array(
@@ -173,6 +174,7 @@ class SaleAlertDigestTest extends TestCase {
 				'amount'   => $amount,
 				'currency' => 'EUR',
 				'source'   => 'fair-events-get-tickets',
+				'mode'     => $mode,
 			),
 			'purchases'   => array(
 				array(
@@ -285,9 +287,9 @@ class SaleAlertDigestTest extends TestCase {
 		$this->assertSame( '-100002', $this->telegram->sent[0]['chat_id'] );
 		$html = $this->telegram->sent[0]['html'];
 		$this->assertStringContainsString( '<b>Ticket sales digest</b>', $html );
-		$this->assertStringContainsString( '3 sales, total: 72.50 EUR', $html );
-		$this->assertStringContainsString( "<b>Event 20</b>\nFriday 20\n4 × Adult\n2 sales: 60.00 EUR", $html );
-		$this->assertStringContainsString( "<b>Event 21</b>\nFriday 21\n2 × Child\n1 sale: 12.50 EUR", $html );
+		$this->assertStringContainsString( 'Production: 3 sales, total: 72.50 EUR', $html );
+		$this->assertStringContainsString( "<b>Event 20</b>\nFriday 20\nProduction: 2 sales: 60.00 EUR\n4 × Adult", $html );
+		$this->assertStringContainsString( "<b>Event 21</b>\nFriday 21\nProduction: 1 sale: 12.50 EUR\n2 × Child", $html );
 		$this->assertStringNotContainsString( 'Event 30', $html );
 
 		foreach ( array( 1, 2, 3 ) as $transaction_id ) {
@@ -343,6 +345,57 @@ class SaleAlertDigestTest extends TestCase {
 
 		$this->assertSame( '', $this->dispatcher()->send_digest( self::STUDIO ) );
 		$this->assertCount( 2, $this->telegram->sent );
+	}
+
+	/**
+	 * A digest of mixed modes keeps each sale's mode when Telegram refused
+	 * it and the next digest retries (#2705).
+	 *
+	 * @return void
+	 */
+	public function test_retried_digest_keeps_each_sales_mode() {
+		$this->sell( 1, 20, 30.0, 'Adult', 'production' );
+		$this->sell( 2, 20, 30.0, 'Adult', 'test' );
+		$this->sell( 3, 21, 12.5, 'Child', 'unknown' );
+		$this->telegram->result = array(
+			'state'   => 'failed',
+			'code'    => 'http_400',
+			'message' => '',
+		);
+		$this->assertSame( SaleAlertLog::PENDING, $this->dispatcher()->send_digest( self::STUDIO ) );
+
+		$this->telegram->result = array(
+			'state'   => 'sent',
+			'code'    => '',
+			'message' => '',
+		);
+		$this->assertSame( SaleAlertLog::SENT, $this->dispatcher()->send_digest( self::STUDIO ) );
+
+		$this->assertSame( $this->telegram->sent[0]['html'], $this->telegram->sent[1]['html'] );
+		$html = $this->telegram->sent[1]['html'];
+		$this->assertStringContainsString( "<b>Ticket sales digest</b>\nProduction: 1 sale, total: 30.00 EUR\nTest: 1 sale, total: 30.00 EUR\nUnknown: 1 sale, total: 12.50 EUR", $html );
+		$this->assertStringContainsString( "<b>Event 20</b>\nFriday 20\nProduction: 1 sale: 30.00 EUR\n2 × Adult\nTest: 1 sale: 30.00 EUR\n2 × Adult", $html );
+		$this->assertStringContainsString( "<b>Event 21</b>\nFriday 21\nUnknown: 1 sale: 12.50 EUR\n2 × Child", $html );
+	}
+
+	/**
+	 * A long digest stays within Telegram's limit with every mode labelled;
+	 * the events that don't fit are counted.
+	 *
+	 * @return void
+	 */
+	public function test_long_mixed_digest_stays_within_the_limit() {
+		for ( $id = 1; $id <= 60; ++$id ) {
+			$this->source->assignments[ 100 + $id ] = self::STUDIO;
+			$this->sell( $id, 100 + $id, 30.0, str_repeat( 'Long ticket name ', 3 ), 0 === $id % 2 ? 'test' : 'production' );
+		}
+		$this->assertSame( SaleAlertLog::SENT, $this->dispatcher()->send_digest( self::STUDIO ) );
+
+		$html = $this->telegram->sent[0]['html'];
+		$this->assertLessThanOrEqual( 4096, mb_strlen( $html ) );
+		$this->assertMatchesRegularExpression( '/\nand \d+ more events$/', $html );
+		$this->assertStringContainsString( 'Production: 30 sales, total: 900.00 EUR', $html );
+		$this->assertStringContainsString( 'Test: 30 sales, total: 900.00 EUR', $html );
 	}
 
 	/**

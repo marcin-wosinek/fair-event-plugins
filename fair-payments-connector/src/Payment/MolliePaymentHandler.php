@@ -430,6 +430,9 @@ class MolliePaymentHandler {
 				'mollie_payment_id' => $payment->id,
 				'checkout_url'      => $payment->getCheckoutUrl(),
 				'status'            => $payment->status,
+				// The mode Mollie made the payment in (#2705); normalize_payment()
+				// guarantees 'live' or 'test'.
+				'mode'              => $payment->mode,
 			);
 		} catch ( MollieException | \UnexpectedValueException | \Error $e ) {
 			// At this point Mollie may or may not have created the payment — we never
@@ -614,6 +617,7 @@ class MolliePaymentHandler {
 			'status'            => (string) MollieValue::text( $payment->status ),
 			'description'       => (string) ( $payment->description ?? '' ),
 			'testmode'          => 'test' === $payment->mode,
+			'provider_mode'     => (string) $payment->mode,
 			// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Mollie API field.
 			'created_at'        => gmdate( 'Y-m-d H:i:s', strtotime( $payment->createdAt ) ),
 			'application_fee'   => $application_fee,

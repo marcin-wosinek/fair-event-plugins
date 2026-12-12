@@ -49,7 +49,17 @@ if ( 'setup' === $fixture_action ) {
 	if ( ! Transaction::mark_payment_initiated( $new_id, 'tr_' . $fixture_key . '_new', 'https://example.com/checkout' ) ) {
 		WP_CLI::error( 'Could not initiate the transaction fixture.' );
 	}
-	$wpdb->update( $table_name, array( 'status' => 'paid' ), array( 'id' => $new_id ), array( '%s' ), array( '%d' ) );
+	// A paid transaction with a recorded fee skips provider sync on REST reads.
+	$wpdb->update(
+		$table_name,
+		array(
+			'status'     => 'paid',
+			'mollie_fee' => 0,
+		),
+		array( 'id' => $new_id ),
+		array( '%s', '%f' ),
+		array( '%d' )
+	);
 
 	$fixed_values = array(
 		'summer' => '2026-07-15 10:00:00',
@@ -62,10 +72,9 @@ if ( 'setup' === $fixture_action ) {
 	foreach ( $fixed_values as $name => $timestamp ) {
 		$transaction_id = Transaction::create(
 			array(
-				'mollie_payment_id' => 'tr_' . $fixture_key . '_' . $name,
-				'amount'            => 10,
-				'status'            => 'paid',
-				'description'       => 'Timestamp regression fixture ' . $fixture_key,
+				'amount'      => 10,
+				'status'      => 'paid',
+				'description' => 'Timestamp regression fixture ' . $fixture_key,
 			)
 		);
 		if ( ! $transaction_id ) {

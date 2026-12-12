@@ -30,6 +30,15 @@
  *                  is stored afterwards.
  *   stored     {}  The settings option exactly as stored.
  *   token      {token}  Save that bot token, or remove it when null.
+ *   payment-mode {mode}  Switch Connector's site mode to 'live'; any other
+ *                  value puts it back to test (#2705).
+ *   legacy-sale {eventDateId}  A historical paid sale of one ticket whose
+ *                  mode was never recorded (provider_mode NULL, testmode 0,
+ *                  no logged Mollie call), plus a free confirmed signup.
+ *   legacy-cleanup {signupIds, transactionId}  Remove what legacy-sale made.
+ *   summary    {eventDateId}  The event's sales summary figures per mode
+ *                  for today and this week, and each rendered as a
+ *                  single-organizer email.
  *
  * Prints one `E2E_SALE_ALERTS:{json}` line.
  *
@@ -40,12 +49,16 @@
 
 defined( 'ABSPATH' ) || exit;
 
+use FairEvents\Models\EventDates;
 use FairEvents\Models\EventTicket;
+use FairEvents\Models\SignupPaymentLink;
 use FairEvents\Notifications\SaleAlertDispatcher;
 use FairEvents\Notifications\SaleAlertLog;
 use FairEvents\Notifications\SaleAlertSettings;
+use FairEvents\Notifications\SalesSummaryRenderer;
 use FairEvents\Notifications\ScheduledSends;
 use FairEvents\Notifications\TelegramSettings;
+use FairEvents\Services\SalesSummaryStatistics;
 
 global $wpdb;
 
@@ -211,6 +224,122 @@ switch ( $fixture_action ) {
 			update_option( TelegramSettings::TOKEN_OPTION, (string) $data['token'], false );
 		}
 		$result = array( 'token' => null !== ( $data['token'] ?? null ) );
+		break;
+
+	case 'payment-mode':
+		// fair-e2e-support.php pins the mode; this option switches it.
+		if ( 'live' === ( $data['mode'] ?? null ) ) {
+			update_option( 'fair_e2e_payment_mode_live', 1, false );
+		} else {
+			delete_option( 'fair_e2e_payment_mode_live' );
+		}
+		$result = array( 'mode' => get_option( 'fair_payment_mode', 'test' ) );
+		break;
+
+	case 'legacy-sale':
+		$now        = current_time( 'mysql' );
+		$signup_ids = array();
+		foreach ( array( 15, 0 ) as $amount ) {
+			$wpdb->insert(
+				$wpdb->prefix . 'fair_events_signups',
+				array(
+					'event_date_id' => (int) $data['eventDateId'],
+					'name'          => 'Legacy buyer',
+					'email'         => 'legacy-2705@sale-alerts.example.com',
+					'quantity'      => 1,
+					'amount'        => $amount,
+					'status'        => 'confirmed',
+					'created_at'    => $now,
+				)
+			);
+			$signup_ids[] = (int) $wpdb->insert_id;
+		}
+		$wpdb->insert(
+			\FairPaymentsConnector\Database\Schema::get_payments_table_name(),
+			array(
+				'mollie_payment_id' => 'tr_legacy2705' . wp_rand( 1000, 9999 ),
+				'event_date_id'     => (int) $data['eventDateId'],
+				'amount'            => 15,
+				'currency'          => \FairEventsShared\Money::site_currency(),
+				'status'            => 'paid',
+				'testmode'          => 0,
+				'metadata'          => wp_json_encode( array( 'source' => 'fair-events-get-tickets' ) ),
+			)
+		);
+		$transaction_id = (int) $wpdb->insert_id;
+		SignupPaymentLink::insert(
+			array(
+				'signup_id'        => $signup_ids[0],
+				'transaction_id'   => $transaction_id,
+				'role'             => SignupPaymentLink::ROLE_CHARGE,
+				'allocated_amount' => 15,
+				'currency'         => \FairEventsShared\Money::site_currency(),
+				'attribution'      => SignupPaymentLink::ATTRIBUTION_BACKFILL,
+				'evidence'         => '{"type":"e2e-2705"}',
+				'created_at'       => $now,
+			)
+		);
+		$result = array(
+			'signupIds'     => $signup_ids,
+			'transactionId' => $transaction_id,
+		);
+		break;
+
+	case 'legacy-cleanup':
+		$wpdb->delete( SignupPaymentLink::table(), array( 'transaction_id' => (int) $data['transactionId'] ) );
+		$wpdb->delete( \FairPaymentsConnector\Database\Schema::get_payments_table_name(), array( 'id' => (int) $data['transactionId'] ) );
+		foreach ( array_map( 'intval', (array) ( $data['signupIds'] ?? array() ) ) as $signup_id ) {
+			$wpdb->delete( $wpdb->prefix . 'fair_events_signups', array( 'id' => $signup_id ) );
+		}
+		$result = array( 'cleaned' => true );
+		break;
+
+	case 'summary':
+		$date     = EventDates::get_by_id( (int) $data['eventDateId'] );
+		$owner_id = $date && 'generated' === $date->occurrence_type && (int) $date->master_id ? (int) $date->master_id : (int) $data['eventDateId'];
+		$today    = new DateTimeImmutable( 'today', wp_timezone() );
+		$monday   = $today->modify( 'monday this week' );
+		$result   = array();
+		foreach ( array(
+			'daily'  => array( $today, $today->modify( '+1 day' ) ),
+			'weekly' => array( $monday, $monday->modify( '+7 days' ) ),
+		) as $frequency => list( $from, $to ) ) {
+			$events = array_values(
+				array_filter(
+					( new SalesSummaryStatistics() )->for_period( $from->format( 'Y-m-d H:i:s' ), $to->format( 'Y-m-d H:i:s' ) ),
+					static function ( $event ) use ( $owner_id ) {
+						return (int) $event['event_id'] === $owner_id;
+					}
+				)
+			);
+
+			$organizer            = array(
+				'id'   => 'default',
+				'name' => 'E2E organizer',
+			);
+			$result[ $frequency ] = array(
+				'modes' => $events ? $events[0]['modes'] : null,
+				'html'  => SalesSummaryRenderer::compose(
+					array(
+						'key'       => 'default',
+						'central'   => false,
+						'frequency' => $frequency,
+						'period'    => array(
+							'start' => $from->format( 'Y-m-d' ),
+							'end'   => $to->modify( '-1 day' )->format( 'Y-m-d' ),
+						),
+						'organizer' => $organizer,
+						'groups'    => array(
+							array(
+								'organizer' => $organizer,
+								'events'    => $events,
+							),
+						),
+						'empty'     => ! $events,
+					)
+				)['html'],
+			);
+		}
 		break;
 
 	default:

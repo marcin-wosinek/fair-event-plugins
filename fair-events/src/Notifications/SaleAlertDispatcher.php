@@ -9,6 +9,7 @@ namespace FairEvents\Notifications;
 
 use FairEvents\Core\Cron;
 use FairEvents\Services\PaymentAttribution;
+use FairEvents\Services\PaymentMode;
 
 defined( 'WPINC' ) || die;
 
@@ -525,6 +526,7 @@ class SaleAlertDispatcher {
 			'tickets'  => $sale['tickets'],
 			'amount'   => $sale['transaction']['amount'],
 			'currency' => $sale['transaction']['currency'],
+			'mode'     => $sale['transaction']['mode'] ?? PaymentMode::UNKNOWN,
 		);
 	}
 
@@ -590,6 +592,7 @@ class SaleAlertDispatcher {
 					'tickets'  => $sale['tickets'],
 					'amount'   => $sale['transaction']['amount'],
 					'currency' => $sale['transaction']['currency'],
+					'mode'     => $sale['transaction']['mode'] ?? PaymentMode::UNKNOWN,
 				)
 			),
 		);

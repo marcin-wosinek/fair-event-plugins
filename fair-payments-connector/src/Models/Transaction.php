@@ -30,6 +30,12 @@ class Transaction {
 	private const FEE_RATE = 0.02;
 
 	/**
+	 * Payment modes as Mollie reports them (`provider_mode`, #2705).
+	 */
+	public const MODE_LIVE = 'live';
+	public const MODE_TEST = 'test';
+
+	/**
 	 * Calculate the integration fee for a new transaction.
 	 *
 	 * Returns 0.0 during the launch waiver and 2% of the amount afterwards.
@@ -306,11 +312,14 @@ class Transaction {
 			'created_at'        => (string) $data['created_at'],
 		);
 
-		$inserted = $wpdb->insert(
-			$table_name,
-			$row,
-			array( '%s', '%d', '%d', '%d', '%d', '%f', '%s', '%f', '%f', '%s', '%d', '%s', '%s', '%s' )
-		);
+		$formats = array( '%s', '%d', '%d', '%d', '%d', '%f', '%s', '%f', '%f', '%s', '%d', '%s', '%s', '%s' );
+		// Mollie's own answer, read from the payment (#2705).
+		if ( self::is_provider_mode( $data['provider_mode'] ?? null ) ) {
+			$row['provider_mode'] = $data['provider_mode'];
+			$formats[]            = '%s';
+		}
+
+		$inserted = $wpdb->insert( $table_name, $row, $formats );
 
 		return $inserted ? 'created' : 'failed';
 	}
@@ -714,27 +723,78 @@ class Transaction {
 	/**
 	 * Mark transaction as payment initiated
 	 *
-	 * @param int    $transaction_id Transaction ID.
-	 * @param string $mollie_payment_id Mollie payment ID.
-	 * @param string $checkout_url Mollie checkout URL.
+	 * The mode Mollie reported for the new payment is stored with its ID
+	 * (#2705), so the transaction keeps the mode it was really made in
+	 * even when the site setting changes later or changed since the
+	 * transaction was created.
+	 *
+	 * @param int         $transaction_id Transaction ID.
+	 * @param string      $mollie_payment_id Mollie payment ID.
+	 * @param string      $checkout_url Mollie checkout URL.
+	 * @param string|null $mode Mode Mollie reported: 'live' or 'test'; null when unknown.
 	 * @return bool True on success, false on failure.
 	 */
-	public static function mark_payment_initiated( $transaction_id, $mollie_payment_id, $checkout_url ) {
+	public static function mark_payment_initiated( $transaction_id, $mollie_payment_id, $checkout_url, $mode = null ) {
 		global $wpdb;
 		$table_name = \FairPaymentsConnector\Database\Schema::get_payments_table_name();
 
+		$data    = array(
+			'mollie_payment_id'    => $mollie_payment_id,
+			'checkout_url'         => $checkout_url,
+			'status'               => 'pending_payment',
+			'payment_initiated_at' => current_time( 'mysql', true ),
+		);
+		$formats = array( '%s', '%s', '%s', '%s' );
+		if ( self::is_provider_mode( $mode ) ) {
+			$data['provider_mode'] = $mode;
+			$data['testmode']      = self::MODE_TEST === $mode ? 1 : 0;
+			$formats[]             = '%s';
+			$formats[]             = '%d';
+		}
+
 		return (bool) $wpdb->update(
 			$table_name,
-			array(
-				'mollie_payment_id'    => $mollie_payment_id,
-				'checkout_url'         => $checkout_url,
-				'status'               => 'pending_payment',
-				'payment_initiated_at' => current_time( 'mysql', true ),
-			),
+			$data,
 			array( 'id' => $transaction_id ),
-			array( '%s', '%s', '%s', '%s' ),
+			$formats,
 			array( '%d' )
 		);
+	}
+
+	/**
+	 * Store the mode Mollie reported for a transaction's payment when a
+	 * status sync reads it (#2705). A mode already stored is kept.
+	 *
+	 * @param int         $transaction_id Transaction ID.
+	 * @param string|null $mode           Mode Mollie reported: 'live' or 'test'.
+	 * @return bool Whether a mode was stored.
+	 */
+	public static function record_provider_mode( $transaction_id, $mode ) {
+		global $wpdb;
+
+		if ( ! self::is_provider_mode( $mode ) || (int) $transaction_id <= 0 ) {
+			return false;
+		}
+
+		return (bool) $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET provider_mode = %s, testmode = %d WHERE id = %d AND provider_mode IS NULL',
+				\FairPaymentsConnector\Database\Schema::get_payments_table_name(),
+				$mode,
+				self::MODE_TEST === $mode ? 1 : 0,
+				(int) $transaction_id
+			)
+		);
+	}
+
+	/**
+	 * Whether a value is a mode Mollie reports for a payment.
+	 *
+	 * @param mixed $mode Value.
+	 * @return bool
+	 */
+	public static function is_provider_mode( $mode ) {
+		return in_array( $mode, array( self::MODE_LIVE, self::MODE_TEST ), true );
 	}
 
 	/**

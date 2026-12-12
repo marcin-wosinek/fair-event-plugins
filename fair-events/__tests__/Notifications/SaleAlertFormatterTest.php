@@ -38,6 +38,7 @@ class SaleAlertFormatterTest extends TestCase {
 				),
 				'amount'   => 45.5,
 				'currency' => 'EUR',
+				'mode'     => 'production',
 			),
 			$overrides
 		);
@@ -64,6 +65,89 @@ class SaleAlertFormatterTest extends TestCase {
 					'1 × Child',
 					'',
 					'Total: 45.50 EUR',
+					'Payment mode: Production',
+				)
+			),
+			$html
+		);
+	}
+
+	/**
+	 * A test payment says so in its heading and its mode line; a payment
+	 * whose mode can't be established says Unknown (#2705).
+	 *
+	 * @return void
+	 */
+	public function test_names_the_payment_mode() {
+		$lines = explode( "\n", SaleAlertFormatter::html( self::sale( array( 'mode' => 'test' ) ) ) );
+		$this->assertSame( '<b>New ticket sale (test payment)</b>', $lines[0] );
+		$this->assertSame( 'Payment mode: Test', end( $lines ) );
+
+		$lines = explode( "\n", SaleAlertFormatter::html( self::sale( array( 'mode' => 'unknown' ) ) ) );
+		$this->assertSame( '<b>New ticket sale</b>', $lines[0] );
+		$this->assertSame( 'Payment mode: Unknown', end( $lines ) );
+
+		// No mode at all is never shown as Production.
+		$sale = self::sale();
+		unset( $sale['mode'] );
+		$lines = explode( "\n", SaleAlertFormatter::html( $sale ) );
+		$this->assertSame( 'Payment mode: Unknown', end( $lines ) );
+	}
+
+	/**
+	 * A digest breaks its header totals, event totals and ticket counts
+	 * down by mode, Production first; each figure counts only its mode.
+	 *
+	 * @return void
+	 */
+	public function test_digest_breaks_figures_down_by_mode() {
+		$sale = static function ( $event, $mode, $amount, $quantity ) {
+			return array(
+				'event_id' => $event,
+				'title'    => 'Event ' . $event,
+				'dates'    => array( 'Friday ' . $event ),
+				'tickets'  => array(
+					array(
+						'ticket_type_id' => 1,
+						'name'           => 'Adult',
+						'quantity'       => $quantity,
+					),
+				),
+				'amount'   => $amount,
+				'currency' => 'EUR',
+				'mode'     => $mode,
+			);
+		};
+
+		$html = SaleAlertFormatter::digest_html(
+			array(
+				$sale( 1, 'test', 20.0, 1 ),
+				$sale( 1, 'production', 40.0, 2 ),
+				$sale( 1, 'production', 20.0, 1 ),
+				$sale( 2, 'unknown', 15.0, 1 ),
+			)
+		);
+
+		$this->assertSame(
+			implode(
+				"\n",
+				array(
+					'<b>Ticket sales digest</b>',
+					'Production: 2 sales, total: 60.00 EUR',
+					'Test: 1 sale, total: 20.00 EUR',
+					'Unknown: 1 sale, total: 15.00 EUR',
+					'',
+					'<b>Event 1</b>',
+					'Friday 1',
+					'Production: 2 sales: 60.00 EUR',
+					'3 × Adult',
+					'Test: 1 sale: 20.00 EUR',
+					'1 × Adult',
+					'',
+					'<b>Event 2</b>',
+					'Friday 2',
+					'Unknown: 1 sale: 15.00 EUR',
+					'1 × Adult',
 				)
 			),
 			$html

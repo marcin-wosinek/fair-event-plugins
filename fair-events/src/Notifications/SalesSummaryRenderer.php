@@ -9,7 +9,9 @@ namespace FairEvents\Notifications;
 
 use FairEvents\Helpers\DateHelper;
 use FairEvents\Services\EventsWeekSummary;
+use FairEvents\Services\PaymentMode;
 use FairEvents\Services\PurchasePaymentHistory;
+use FairEvents\Services\SalesSummaryStatistics;
 use FairEventsShared\Helpers\DisplayText;
 use FairEventsShared\Money;
 use FairEventsShared\Notifications\EmailLayout;
@@ -23,6 +25,10 @@ defined( 'WPINC' ) || die;
  * Revenue that can't be read is shown as not available, never as 0. The
  * email ends with what the figures count, so a recipient can read them
  * without the Statistics tab.
+ *
+ * Figures are split by payment mode (#2705): every event shows its
+ * Production figures first, then Test and Unknown figures when it has any,
+ * each under its own label. A period with only test activity says so.
  */
 class SalesSummaryRenderer {
 	// Words wrap whole: the layout's `word-break: break-word` would split
@@ -32,6 +38,8 @@ class SalesSummaryRenderer {
 	private const EVENT = 'padding: 14px 0 6px 0; border-bottom: 1px solid #dddddd; text-align: left; font-size: 15px; font-weight: bold; overflow-wrap: anywhere; word-wrap: break-word;';
 	private const LABEL = 'padding: 3px 8px 3px 0; text-align: left; vertical-align: top; font-weight: normal; color: #555555; ' . self::WRAP;
 	private const VALUE = 'padding: 3px 0 3px 0; text-align: right; vertical-align: top; ' . self::WRAP;
+	private const MODE  = 'padding: 10px 0 2px 0; text-align: left; font-size: 13px; font-weight: bold; color: #333333; ' . self::WRAP;
+	private const ONLY  = 'padding: 6px 0 0 0; text-align: left; font-size: 13px; font-style: italic; color: #8a4b00; ' . self::WRAP;
 
 	/**
 	 * Render a report.
@@ -102,9 +110,17 @@ class SalesSummaryRenderer {
 			)
 		);
 
+		if ( self::test_only_report( $report ) ) {
+			$html .= EmailLayout::paragraph(
+				'<strong>' . esc_html__( 'Every sale in this period was a test payment. Production figures for the period are zero.', 'fair-events' ) . '</strong>',
+				EmailLayout::NOTE
+			);
+		}
+
 		$excluded   = array();
 		$incomplete = false;
 		$missing    = false;
+		$shown      = array();
 		$currency   = Money::site_currency();
 		foreach ( $report['groups'] as $group ) {
 			if ( $report['central'] ) {
@@ -117,27 +133,32 @@ class SalesSummaryRenderer {
 
 			$html .= self::table( $group['events'] );
 			foreach ( $group['events'] as $event ) {
-				foreach ( array( $event['period_revenue'], $event['total_revenue'] ) as $revenue ) {
-					$currency = $revenue['currency'];
-					$excluded = array_merge( $excluded, $revenue['excluded_currencies'] );
-					if ( PurchasePaymentHistory::STATE_INCOMPLETE === $revenue['state'] ) {
-						$incomplete = true;
-					} elseif ( PurchasePaymentHistory::STATE_UNAVAILABLE === $revenue['state'] ) {
-						$missing = true;
+				foreach ( self::shown_modes( $event ) as $mode ) {
+					$shown[ $mode ] = true;
+					$figures        = $event['modes'][ $mode ];
+					foreach ( array( $figures['period_revenue'], $figures['total_revenue'] ) as $revenue ) {
+						$currency = $revenue['currency'];
+						$excluded = array_merge( $excluded, $revenue['excluded_currencies'] );
+						if ( PurchasePaymentHistory::STATE_INCOMPLETE === $revenue['state'] ) {
+							$incomplete = true;
+						} elseif ( PurchasePaymentHistory::STATE_UNAVAILABLE === $revenue['state'] ) {
+							$missing = true;
+						}
 					}
 				}
 			}
 		}
 
-		return $html . self::notes( $currency, array_values( array_unique( $excluded ) ), $incomplete, $missing );
+		return $html . self::notes( $currency, array_values( array_unique( $excluded ) ), $incomplete, $missing, array_keys( $shown ) );
 	}
 
 	/**
 	 * One organizer's events: per event, its name on a full-width row and
-	 * then a label and value per row, the period pair before the to-date
-	 * pair (#2615). One layout at every width, because email clients strip
-	 * responsive styles; sharing one table keeps values aligned across
-	 * events.
+	 * then, per payment mode it has figures in, the mode's label and a
+	 * label and value per row, the period pair before the to-date pair
+	 * (#2615, #2705). One layout at every width, because email clients
+	 * strip responsive styles; sharing one table keeps values aligned
+	 * across events.
 	 *
 	 * @param array[] $events Events.
 	 * @return string HTML.
@@ -152,15 +173,98 @@ class SalesSummaryRenderer {
 			}
 
 			$html .= '<tbody>'
-				. '<tr><th colspan="2" scope="rowgroup" style="' . self::EVENT . '">' . $name . '</th></tr>'
-				. self::row( __( 'Tickets sold', 'fair-events' ), number_format_i18n( (int) $event['period_tickets'] ) )
-				. self::row( __( 'Paid revenue', 'fair-events' ), self::revenue( $event['period_revenue'] ) )
-				. self::row( __( 'Tickets to date', 'fair-events' ), number_format_i18n( (int) $event['total_tickets'] ), true )
-				. self::row( __( 'Revenue to date', 'fair-events' ), self::revenue( $event['total_revenue'] ) )
-				. '</tbody>';
+				. '<tr><th colspan="2" scope="rowgroup" style="' . self::EVENT . '">' . $name . '</th></tr>';
+			if ( self::test_only( $event ) ) {
+				$html .= '<tr><td colspan="2" style="' . self::ONLY . '">' . esc_html__( 'Only test payments in this period.', 'fair-events' ) . '</td></tr>';
+			}
+			foreach ( self::shown_modes( $event ) as $mode ) {
+				$figures = $event['modes'][ $mode ];
+				$html   .= '<tr><td colspan="2" style="' . self::MODE . '">' . esc_html( self::mode_label( $mode ) ) . '</td></tr>'
+					. self::row( __( 'Tickets sold', 'fair-events' ), number_format_i18n( (int) $figures['period_tickets'] ) )
+					. self::row( __( 'Paid revenue', 'fair-events' ), self::revenue( $figures['period_revenue'] ) )
+					. self::row( __( 'Tickets to date', 'fair-events' ), number_format_i18n( (int) $figures['total_tickets'] ), true )
+					. self::row( __( 'Revenue to date', 'fair-events' ), self::revenue( $figures['total_revenue'] ) );
+			}
+			$html .= '</tbody>';
 		}
 
 		return $html . '</table>';
+	}
+
+	/**
+	 * A payment mode's label.
+	 *
+	 * @param string $mode Payment mode.
+	 * @return string Plain text.
+	 */
+	public static function mode_label( $mode ) {
+		if ( PaymentMode::TEST === $mode ) {
+			return __( 'Test payments', 'fair-events' );
+		}
+		if ( PaymentMode::UNKNOWN === $mode ) {
+			return __( 'Unknown payment mode', 'fair-events' );
+		}
+		return __( 'Production', 'fair-events' );
+	}
+
+	/**
+	 * The modes an event shows: Production always, Test and Unknown when
+	 * the period or the totals to date have activity in them.
+	 *
+	 * @param array $event Event.
+	 * @return string[]
+	 */
+	private static function shown_modes( array $event ) {
+		$modes = array( PaymentMode::PRODUCTION );
+		foreach ( array( PaymentMode::TEST, PaymentMode::UNKNOWN ) as $mode ) {
+			if ( isset( $event['modes'][ $mode ] ) && ( self::active( $event['modes'][ $mode ], 'period' ) || self::active( $event['modes'][ $mode ], 'total' ) ) ) {
+				$modes[] = $mode;
+			}
+		}
+		return $modes;
+	}
+
+	/**
+	 * Whether a mode's figures have tickets or paid money.
+	 *
+	 * @param array  $figures Mode figures.
+	 * @param string $scope   'period' or 'total'.
+	 * @return bool
+	 */
+	private static function active( array $figures, $scope ) {
+		return (int) $figures[ $scope . '_tickets' ] > 0 || SalesSummaryStatistics::has_amount( $figures[ $scope . '_revenue' ] );
+	}
+
+	/**
+	 * Whether an event's activity in the period is test payments only.
+	 *
+	 * @param array $event Event.
+	 * @return bool
+	 */
+	private static function test_only( array $event ) {
+		return self::active( $event['modes'][ PaymentMode::TEST ], 'period' )
+			&& ! self::active( $event['modes'][ PaymentMode::PRODUCTION ], 'period' )
+			&& ! self::active( $event['modes'][ PaymentMode::UNKNOWN ], 'period' );
+	}
+
+	/**
+	 * Whether every event in the report had only test activity in the
+	 * period.
+	 *
+	 * @param array $report Report.
+	 * @return bool
+	 */
+	private static function test_only_report( array $report ) {
+		$any = false;
+		foreach ( $report['groups'] as $group ) {
+			foreach ( $group['events'] as $event ) {
+				if ( ! self::test_only( $event ) ) {
+					return false;
+				}
+				$any = true;
+			}
+		}
+		return $any;
 	}
 
 	/**
@@ -205,16 +309,24 @@ class SalesSummaryRenderer {
 	 * @param string[] $excluded   Currencies left out.
 	 * @param bool     $incomplete Whether a figure is incomplete.
 	 * @param bool     $missing    Whether revenue couldn't be read.
+	 * @param string[] $modes      Payment modes shown.
 	 * @return string HTML.
 	 */
-	private static function notes( $currency, array $excluded, $incomplete, $missing ) {
+	private static function notes( $currency, array $excluded, $incomplete, $missing, array $modes = array() ) {
 		$notes = array(
 			__( 'Tickets sold counts the confirmed tickets bought in this period. Cancelled and refunded tickets are not counted.', 'fair-events' ),
 			/* translators: %s: currency code, e.g. "EUR" */
 			sprintf( __( 'Paid revenue is the paid amount assigned to each event’s purchases in %s. Refunded payments are not counted.', 'fair-events' ), $currency ),
 			__( 'A whole-series purchase is counted once, under its series.', 'fair-events' ),
 			__( 'Totals to date count every sale so far, as of when this summary was generated.', 'fair-events' ),
+			__( 'Production counts live payments, plus free and manually recorded tickets.', 'fair-events' ),
 		);
+		if ( in_array( PaymentMode::TEST, $modes, true ) ) {
+			$notes[] = __( 'Test payments were made in test mode. They are not real sales and are not counted in production figures.', 'fair-events' );
+		}
+		if ( in_array( PaymentMode::UNKNOWN, $modes, true ) ) {
+			$notes[] = __( 'Unknown payment mode: payments whose mode can’t be established, for example from before modes were recorded. They are not counted in production or test figures.', 'fair-events' );
+		}
 		if ( $excluded ) {
 			/* translators: %s: comma-separated currency codes, e.g. "USD, GBP" */
 			$notes[] = sprintf( __( 'Payments in other currencies are not converted or included: %s.', 'fair-events' ), implode( ', ', $excluded ) );

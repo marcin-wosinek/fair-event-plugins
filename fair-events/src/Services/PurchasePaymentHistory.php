@@ -370,67 +370,108 @@ class PurchasePaymentHistory {
 
 	/**
 	 * Revenue of a group of stored dates — an event or a whole series — in
-	 * a period and in total, with the same rules as event_date_revenue().
+	 * a period and in total, per payment mode, with the same rules as
+	 * event_date_revenue().
 	 *
 	 * Each paid link counts once, on the date its purchase is stored on, so
 	 * a whole-series pass counts once on its master and is never multiplied
 	 * across occurrences. A link belongs to the period by its `created_at`
-	 * (§7.3), compared as site-local wall-clock time. Unresolved money for
-	 * any of the dates marks both figures incomplete: it can't be dated.
+	 * (§7.3), compared as site-local wall-clock time. Unresolved money can't
+	 * be dated, so it marks both figures of its mode incomplete.
+	 *
+	 * Each paid allocation counts in the mode of its own transaction
+	 * (#2705, {@see PaymentMode::for_transactions()}).
+	 *
+	 * A transaction's unallocated remainder marks its own mode incomplete.
+	 * Unresolved money for the dates marks Production incomplete unless it
+	 * is a transaction known to be a test payment: money whose mode can't be
+	 * told may be production money.
 	 *
 	 * @param int[]  $event_date_ids Stored event date IDs.
 	 * @param string $from           Site-local 'Y-m-d H:i:s' period start, included.
 	 * @param string $to             Site-local 'Y-m-d H:i:s' period end, excluded.
-	 * @return array{period: array, total: array} Summaries as summarize() returns them.
+	 * @return array<string, array{period: array, total: array}> By mode, every
+	 *     mode present; all unavailable while payments can't be read.
 	 */
-	public static function event_dates_revenue( array $event_date_ids, $from, $to ) {
+	public static function event_dates_revenue_by_mode( array $event_date_ids, $from, $to ) {
 		$currency = \FairEventsShared\Money::site_currency();
+		$result   = array();
 		if ( ! PaymentHistoryCompatibility::storage_available() || ! PaymentHistoryCompatibility::payment_information_available() ) {
 			$unavailable = self::summarize( array(), array(), $currency, false );
-			return array(
-				'period' => $unavailable,
-				'total'  => $unavailable,
-			);
+			foreach ( PaymentMode::ALL as $mode ) {
+				$result[ $mode ] = array(
+					'period' => $unavailable,
+					'total'  => $unavailable,
+				);
+			}
+			return $result;
 		}
 
 		$event_date_ids = self::ids( $event_date_ids );
 		$rows           = self::paid_link_rows( $event_date_ids );
-		$period_rows    = array_values(
-			array_filter(
-				$rows,
-				static function ( $row ) use ( $from, $to ) {
-					return (string) $row['created_at'] >= $from && (string) $row['created_at'] < $to;
-				}
-			)
-		);
 
 		$unresolved = array();
 		foreach ( $event_date_ids as $event_date_id ) {
 			$unresolved = array_merge( $unresolved, self::open_finding_keys( $event_date_id ), self::unlinked_transaction_keys( $event_date_id ) );
 		}
 
-		return array(
-			'period' => self::summarize(
-				$period_rows,
-				array(
-					'remainder'  => self::with_remainder( array_column( $period_rows, 'transaction_id' ) ),
-					'unresolved' => $unresolved,
-					'series'     => null,
+		$unresolved_transactions = array();
+		foreach ( array_keys( $unresolved ) as $key ) {
+			if ( 0 === strpos( (string) $key, 'transaction:' ) ) {
+				$unresolved_transactions[] = (int) substr( (string) $key, strlen( 'transaction:' ) );
+			}
+		}
+		$modes = PaymentMode::for_transactions( array_merge( array_column( $rows, 'transaction_id' ), $unresolved_transactions ) );
+
+		$unresolved_by_mode = array_fill_keys( PaymentMode::ALL, array() );
+		foreach ( array_keys( $unresolved ) as $key ) {
+			$transaction_id                      = 0 === strpos( (string) $key, 'transaction:' ) ? (int) substr( (string) $key, strlen( 'transaction:' ) ) : 0;
+			$mode                                = $transaction_id && PaymentMode::TEST === ( $modes[ $transaction_id ] ?? null ) ? PaymentMode::TEST : PaymentMode::PRODUCTION;
+			$unresolved_by_mode[ $mode ][ $key ] = true;
+		}
+
+		foreach ( PaymentMode::ALL as $mode ) {
+			$mode_rows   = array_values(
+				array_filter(
+					$rows,
+					static function ( $row ) use ( $modes, $mode ) {
+						return ( $modes[ (int) $row['transaction_id'] ] ?? PaymentMode::UNKNOWN ) === $mode;
+					}
+				)
+			);
+			$period_rows = array_values(
+				array_filter(
+					$mode_rows,
+					static function ( $row ) use ( $from, $to ) {
+						return (string) $row['created_at'] >= $from && (string) $row['created_at'] < $to;
+					}
+				)
+			);
+
+			$result[ $mode ] = array(
+				'period' => self::summarize(
+					$period_rows,
+					array(
+						'remainder'  => self::with_remainder( array_column( $period_rows, 'transaction_id' ) ),
+						'unresolved' => $unresolved_by_mode[ $mode ],
+						'series'     => null,
+					),
+					$currency,
+					true
 				),
-				$currency,
-				true
-			),
-			'total'  => self::summarize(
-				$rows,
-				array(
-					'remainder'  => self::with_remainder( array_column( $rows, 'transaction_id' ) ),
-					'unresolved' => $unresolved,
-					'series'     => null,
+				'total'  => self::summarize(
+					$mode_rows,
+					array(
+						'remainder'  => self::with_remainder( array_column( $mode_rows, 'transaction_id' ) ),
+						'unresolved' => $unresolved_by_mode[ $mode ],
+						'series'     => null,
+					),
+					$currency,
+					true
 				),
-				$currency,
-				true
-			),
-		);
+			);
+		}
+		return $result;
 	}
 
 	/**

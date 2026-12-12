@@ -180,6 +180,7 @@ class Schema {
 			status varchar(20) NOT NULL DEFAULT 'draft',
 			payment_initiated_at datetime DEFAULT NULL,
 			testmode tinyint(1) NOT NULL DEFAULT 1,
+			provider_mode varchar(4) DEFAULT NULL,
 			description text DEFAULT NULL,
 			redirect_url text DEFAULT NULL,
 			webhook_url text DEFAULT NULL,
@@ -253,8 +254,13 @@ class Schema {
 		self::migrate_to_v29();
 		self::migrate_to_v30();
 
+		// v31.0 (#2705): provider_mode, the mode Mollie reported for the
+		// payment, is added by dbDelta() above. Rows from before stay NULL:
+		// their testmode is only the site setting at the time, never what
+		// Mollie confirmed.
+
 		// Store database version for future migrations.
-		update_option( 'fair_payment_db_version', '30.0' );
+		update_option( 'fair_payment_db_version', '31.0' );
 	}
 
 	/**

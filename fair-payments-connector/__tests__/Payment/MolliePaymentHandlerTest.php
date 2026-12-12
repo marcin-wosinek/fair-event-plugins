@@ -487,7 +487,10 @@ class MolliePaymentHandlerTest extends TestCase {
 		( new MolliePaymentHandler( $mollie ) )->get_payment( 'tr_any' );
 	}
 
-	/** Creating a payment returns plain values and Mollie's checkout URL. */
+	/**
+	 * Creating a payment returns plain values, Mollie's checkout URL and
+	 * the mode Mollie made the payment in (#2705).
+	 */
 	public function test_create_payment_returns_plain_values() {
 		$mollie = MollieApiClient::fake(
 			array( CreatePaymentRequest::class => $this->payment_response( 'tr_created', 'open' ) )
@@ -500,6 +503,7 @@ class MolliePaymentHandlerTest extends TestCase {
 				'mollie_payment_id' => 'tr_created',
 				'checkout_url'      => 'https://www.mollie.com/checkout/tr_created',
 				'status'            => 'open',
+				'mode'              => 'test',
 			),
 			$result
 		);
