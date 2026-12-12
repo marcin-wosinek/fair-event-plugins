@@ -50,6 +50,28 @@ video.fair-events-production-media {
 	margin: 0 0 8px;
 }
 
+/* Verdicts (#2744): counts, then each reviewer's verdict by name. */
+.fair-events-production-verdicts {
+	margin-top: 12px;
+	border-top: 1px solid #ddd;
+	padding-top: 8px;
+}
+
+.fair-events-production-verdict-counts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin: 0 0 4px;
+	font-weight: 600;
+}
+
+.fair-events-production-verdicts ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
 .fair-events-production-comments {
 	margin-top: 12px;
 	border-top: 1px solid #ddd;

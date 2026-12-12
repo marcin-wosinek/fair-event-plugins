@@ -34,6 +34,14 @@ defined( 'WPINC' ) || die;
  *   (`user_id` 0) with the `invitation_id` of the link; they need no
  *   WordPress account.
  *
+ * - verdicts (#2744): one team member's current Approve or Reject of a
+ *   still or of one video revision, one row per member and target. A still
+ *   is stored with `revision_id` 0 so the unique key holds; a verdict on a
+ *   video keeps its revision when a newer one arrives. Reviewers are
+ *   identified by team profile whether they review signed in or through a
+ *   personal link, so each person counts once; `invitation_id` records the
+ *   link, null when signed in.
+ *
  * Production feedback is separate from marketing design feedback: nothing
  * here reads or writes the marketing review tables. Nothing is gated on a
  * bundle; turning one off keeps every row.
@@ -43,7 +51,7 @@ class ProductionAssetRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '3';
+	public const DB_VERSION = '4';
 
 	/**
 	 * Option holding the installed schema version.
@@ -56,6 +64,12 @@ class ProductionAssetRepository {
 	public const ASSETS_TABLE    = 'fair_events_production_assets';
 	public const COMMENTS_TABLE  = 'fair_events_production_comments';
 	public const REVISIONS_TABLE = 'fair_events_production_revisions';
+	public const VERDICTS_TABLE  = 'fair_events_production_verdicts';
+
+	/**
+	 * Accepted verdicts.
+	 */
+	public const VERDICTS = array( 'approve', 'reject' );
 
 	/**
 	 * Asset kinds.
@@ -106,6 +120,7 @@ class ProductionAssetRepository {
 		$assets   = self::table( self::ASSETS_TABLE );
 		$comments = self::table( self::COMMENTS_TABLE );
 		$revs     = self::table( self::REVISIONS_TABLE );
+		$verdicts = self::table( self::VERDICTS_TABLE );
 
 		dbDelta(
 			"CREATE TABLE {$assets} (
@@ -155,6 +170,19 @@ class ProductionAssetRepository {
 				created_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				UNIQUE KEY asset_revision (asset_id,revision_number)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$verdicts} (
+				asset_id bigint(20) unsigned NOT NULL,
+				revision_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				member_id bigint(20) unsigned NOT NULL,
+				verdict varchar(16) NOT NULL,
+				invitation_id bigint(20) unsigned DEFAULT NULL,
+				updated_at datetime NOT NULL,
+				PRIMARY KEY  (asset_id,revision_id,member_id),
+				KEY member_id (member_id)
 			) {$charset};"
 		);
 
@@ -448,7 +476,12 @@ class ProductionAssetRepository {
 	}
 
 	/**
-	 * Delete an asset and its comments.
+	 * Delete an asset with its comments, revisions and verdicts.
+	 *
+	 * Verdicts go after the asset row: a verdict write holds that row's lock
+	 * ({@see self::find()} with `$for_update`), so the delete waits for it and
+	 * the sweep then removes what it stored, while a later write finds no
+	 * asset.
 	 *
 	 * @param int $id Asset ID.
 	 * @return bool
@@ -458,11 +491,31 @@ class ProductionAssetRepository {
 
 		$wpdb->delete( self::table( self::COMMENTS_TABLE ), array( 'asset_id' => (int) $id ), array( '%d' ) );
 		$wpdb->delete( self::table( self::REVISIONS_TABLE ), array( 'asset_id' => (int) $id ), array( '%d' ) );
-		return false !== $wpdb->delete( self::table( self::ASSETS_TABLE ), array( 'id' => (int) $id ), array( '%d' ) );
+		$deleted = false !== $wpdb->delete( self::table( self::ASSETS_TABLE ), array( 'id' => (int) $id ), array( '%d' ) );
+		$this->delete_orphaned_verdicts();
+		return $deleted;
 	}
 
 	/**
-	 * Delete every asset of a deleted event date, with its comments.
+	 * Delete verdicts whose asset no longer exists.
+	 *
+	 * @return void
+	 */
+	private function delete_orphaned_verdicts() {
+		global $wpdb;
+
+		$wpdb->query(
+			$wpdb->prepare(
+				'DELETE v FROM %i v LEFT JOIN %i a ON a.id = v.asset_id WHERE a.id IS NULL',
+				self::table( self::VERDICTS_TABLE ),
+				self::table( self::ASSETS_TABLE )
+			)
+		);
+	}
+
+	/**
+	 * Delete every asset of a deleted event date, with its comments,
+	 * revisions and verdicts.
 	 *
 	 * @param int $event_date_id Event date ID.
 	 * @return void
@@ -487,6 +540,7 @@ class ProductionAssetRepository {
 			)
 		);
 		$wpdb->delete( self::table( self::ASSETS_TABLE ), array( 'event_date_id' => (int) $event_date_id ), array( '%d' ) );
+		$this->delete_orphaned_verdicts();
 	}
 
 	/**
@@ -616,6 +670,108 @@ class ProductionAssetRepository {
 		$wpdb->suppress_errors( $suppress );
 
 		return $ok ? (int) $wpdb->insert_id : 0;
+	}
+
+	/**
+	 * Store a team member's current verdict on a still or a video revision,
+	 * or clear it. One atomic statement either way, so concurrent writes of
+	 * the same member never leave two rows. The caller holds the asset's row
+	 * lock, which keeps the write apart from a concurrent delete.
+	 *
+	 * @param int         $asset_id      Asset ID.
+	 * @param int         $revision_id   Revision ID of a video, 0 for a still.
+	 * @param int         $member_id     Team member ID.
+	 * @param string|null $verdict       `approve`, `reject`, or null to clear.
+	 * @param int|null    $invitation_id Personal link it came through.
+	 * @return bool
+	 */
+	public function set_verdict( $asset_id, $revision_id, $member_id, $verdict, $invitation_id ) {
+		global $wpdb;
+
+		$table = self::table( self::VERDICTS_TABLE );
+		if ( null === $verdict ) {
+			return false !== $wpdb->delete(
+				$table,
+				array(
+					'asset_id'    => (int) $asset_id,
+					'revision_id' => (int) $revision_id,
+					'member_id'   => (int) $member_id,
+				),
+				array( '%d', '%d', '%d' )
+			);
+		}
+
+		if ( $invitation_id ) {
+			return false !== $wpdb->query(
+				$wpdb->prepare(
+					'INSERT INTO %i ( asset_id, revision_id, member_id, verdict, invitation_id, updated_at ) VALUES ( %d, %d, %d, %s, %d, %s )
+					ON DUPLICATE KEY UPDATE verdict = VALUES( verdict ), invitation_id = VALUES( invitation_id ), updated_at = VALUES( updated_at )',
+					$table,
+					(int) $asset_id,
+					(int) $revision_id,
+					(int) $member_id,
+					(string) $verdict,
+					(int) $invitation_id,
+					current_time( 'mysql', true )
+				)
+			);
+		}
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'INSERT INTO %i ( asset_id, revision_id, member_id, verdict, invitation_id, updated_at ) VALUES ( %d, %d, %d, %s, NULL, %s )
+				ON DUPLICATE KEY UPDATE verdict = VALUES( verdict ), invitation_id = NULL, updated_at = VALUES( updated_at )',
+				$table,
+				(int) $asset_id,
+				(int) $revision_id,
+				(int) $member_id,
+				(string) $verdict,
+				current_time( 'mysql', true )
+			)
+		);
+	}
+
+	/**
+	 * Verdicts on the given assets, oldest change first.
+	 *
+	 * @param int[]    $asset_ids Asset IDs.
+	 * @param int|null $member_id Only this member's, or null for everyone's.
+	 * @return array[]
+	 */
+	public function verdicts_for_assets( array $asset_ids, $member_id = null ) {
+		global $wpdb;
+
+		$ids = array_values( array_filter( array_map( 'intval', $asset_ids ) ) );
+		if ( ! $ids ) {
+			return array();
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		$args         = array_merge( array( self::table( self::VERDICTS_TABLE ) ), $ids );
+		$member       = '';
+		if ( null !== $member_id ) {
+			$member = ' AND member_id = %d';
+			$args[] = (int) $member_id;
+		}
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Placeholders are generated above.
+		$sql = "SELECT * FROM %i WHERE asset_id IN ( {$placeholders} ){$member} ORDER BY updated_at ASC, member_id ASC";
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared with generated placeholders.
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
+
+		return array_map(
+			static function ( $row ) {
+				return array(
+					'asset_id'      => (int) $row['asset_id'],
+					'revision_id'   => empty( $row['revision_id'] ) ? null : (int) $row['revision_id'],
+					'member_id'     => (int) $row['member_id'],
+					'verdict'       => (string) $row['verdict'],
+					'invitation_id' => empty( $row['invitation_id'] ) ? null : (int) $row['invitation_id'],
+					'updated_at'    => (string) $row['updated_at'],
+				);
+			},
+			(array) $rows
+		);
 	}
 
 	/**

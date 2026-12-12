@@ -43,11 +43,15 @@ defined( 'WPINC' ) || die;
  *
  * - signed in, with an account linked to a profile on the date's team
  *   ({@see MarketingReviews::member_context()}):
- *   `GET …/production-review` — the assets and the reviewer's own comments,
- *   and `POST …/production-review/assets/{asset_id}/comments` (a video's
- *   comment names the exact `revision_id` it is about).
- * - personal link, no WordPress account: `GET /fair-events/v1/production-review/invitation`
- *   and `POST …/invitation/assets/{asset_id}/comments`. The token travels in
+ *   `GET …/production-review` — the assets and the reviewer's own comments
+ *   and verdicts, `POST …/production-review/assets/{asset_id}/comments` (a
+ *   video's comment names the exact `revision_id` it is about) and
+ *   `PUT …/production-review/assets/{asset_id}/verdict` — Approve or Reject
+ *   (`verdict`: `approve`, `reject` or null to clear), with the same
+ *   `revision_id` rule (#2744).
+ * - personal link, no WordPress account: `GET /fair-events/v1/production-review/invitation`,
+ *   `POST …/invitation/assets/{asset_id}/comments` and
+ *   `PUT …/invitation/assets/{asset_id}/verdict`. The token travels in
  *   the `X-Fair-Marketing-Review-Token` header and is resolved by the
  *   permission check, so a missing, invalid, revoked or other-workflow token
  *   never reaches a callback. Only the request's assets are readable.
@@ -252,6 +256,32 @@ class ProductionAssetsController extends WP_REST_Controller {
 					),
 				)
 			);
+
+			register_rest_route(
+				$this->namespace,
+				$base . '/assets/(?P<asset_id>\d+)/verdict',
+				array(
+					'args' => array_merge( $scope['args'], array( 'asset_id' => $asset_arg ) ),
+					array(
+						'methods'             => WP_REST_Server::EDITABLE,
+						'callback'            => array( $this, 'update_verdict' ),
+						'permission_callback' => $permission,
+						'args'                => array(
+							'verdict'     => array(
+								'description' => __( '"approve", "reject", or null to clear your verdict.', 'fair-events-experimental' ),
+								// Checked by the service, which names both choices.
+								'type'        => array( 'string', 'null' ),
+								'default'     => null,
+							),
+							'revision_id' => array(
+								'description' => __( 'The revision of the video the verdict is about. Required for a video, not allowed for a still.', 'fair-events-experimental' ),
+								'type'        => 'integer',
+								'minimum'     => 1,
+							),
+						),
+					),
+				)
+			);
 		}
 	}
 
@@ -357,7 +387,9 @@ class ProductionAssetsController extends WP_REST_Controller {
 		$this->context = array(
 			'event_date'    => $context['event_date'],
 			'user_id'       => get_current_user_id(),
-			'member_id'     => null,
+			// Verdicts are kept by team profile, as through a personal
+			// link, so a reviewer counts once whichever way they review.
+			'member_id'     => (int) $context['member_id'],
 			'invitation_id' => null,
 			'asset_ids'     => null,
 		);
@@ -515,6 +547,17 @@ class ProductionAssetsController extends WP_REST_Controller {
 			return $result;
 		}
 		return self::uncached( $result['comment'], $result['created'] ? 201 : 200 );
+	}
+
+	/**
+	 * Set or clear the reviewer's verdict on a still or a video revision.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function update_verdict( $request ) {
+		$result = $this->service->set_verdict( $this->context, (int) $request['asset_id'], $request['verdict'], $request->get_param( 'revision_id' ) );
+		return is_wp_error( $result ) ? $result : self::uncached( $result );
 	}
 
 	/**

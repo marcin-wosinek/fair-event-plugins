@@ -4,10 +4,12 @@
  * An organizer requests feedback on one of two versions sharing a label,
  * copies the team member's personal link (shown once), and a signed-out
  * reviewer opens it: only the requested version is shown, with its PNG and
- * SVG downloads. The reviewer reacts and sends written feedback, then the
- * organizer sees both beside that version with the reviewer's name, and
- * revokes the link after a confirmation naming them; the link then stops
- * working.
+ * SVG downloads. The reviewer approves, changes to Reject, clears and
+ * approves again (#2744), and sends written feedback; then the organizer
+ * sees the verdict and its counts beside that version with the reviewer's
+ * name, and revokes the link after a confirmation naming them; the link
+ * then stops working. A signed-in teammate rejects the other version from
+ * the team review page, and the organizer sees that verdict too.
  *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-marketing-review.spec.js`.
  */
@@ -54,6 +56,10 @@ test.describe( 'Marketing design feedback', () => {
 	let previousTeam;
 	let eventDateId;
 	let memberId;
+	let linkedMemberId;
+	let userId;
+	const login = `designer${ suffix }`;
+	const password = 'Test-password-2744!';
 
 	test.beforeAll( () => {
 		previous = setExperimentalFeature( 'marketing-assets', true );
@@ -70,6 +76,21 @@ test.describe( 'Marketing design feedback', () => {
 				) } );'`,
 				{ allowFailure: true }
 			);
+		}
+		for ( const id of [ linkedMemberId ].filter( Boolean ) ) {
+			wpCli(
+				`eval 'global $wpdb; $wpdb->delete( $wpdb->prefix . "fair_events_team_memberships", array( "member_id" => ${ Number(
+					id
+				) } ) ); $wpdb->delete( $wpdb->prefix . "fair_events_team_members", array( "id" => ${ Number(
+					id
+				) } ) );'`,
+				{ allowFailure: true }
+			);
+		}
+		if ( userId ) {
+			wpCli( `user delete ${ Number( userId ) } --yes`, {
+				allowFailure: true,
+			} );
 		}
 		if ( memberId ) {
 			wpCli(
@@ -175,12 +196,34 @@ test.describe( 'Marketing design feedback', () => {
 				reviewer.getByRole( 'link', { name: 'Download PNG' } )
 			).toHaveAttribute( 'href', /-v2(-\d+)?\.png$/ );
 
-			await reviewer.getByRole( 'button', { name: 'I love it' } ).click();
+			const approve = reviewer.getByRole( 'button', {
+				name: 'Approve',
+			} );
+			const reject = reviewer.getByRole( 'button', { name: 'Reject' } );
+			await approve.click();
 			await expect(
-				reviewer.getByText( 'Reaction saved: I love it.' )
+				reviewer.getByText( 'Verdict saved: Approve.' )
 			).toBeVisible();
+			await expect( approve ).toHaveAttribute( 'aria-pressed', 'true' );
+			await reject.click();
 			await expect(
-				reviewer.getByRole( 'button', { name: 'I love it' } )
+				reviewer.getByText( 'Verdict saved: Reject.' )
+			).toBeVisible();
+			await expect( approve ).toHaveAttribute( 'aria-pressed', 'false' );
+			await reviewer
+				.getByRole( 'button', { name: 'Clear verdict' } )
+				.click();
+			await expect(
+				reviewer.getByText( 'Verdict cleared.' )
+			).toBeVisible();
+			await expect( reject ).toHaveAttribute( 'aria-pressed', 'false' );
+			await approve.click();
+			await expect(
+				reviewer.getByText( 'Verdict saved: Approve.' )
+			).toBeVisible();
+			await reviewer.reload();
+			await expect(
+				reviewer.getByRole( 'button', { name: 'Approve' } )
 			).toHaveAttribute( 'aria-pressed', 'true' );
 
 			await reviewer
@@ -201,8 +244,13 @@ test.describe( 'Marketing design feedback', () => {
 			const feedback = page.locator( '.fair-events-marketing-feedback' );
 			await expect( feedback ).toHaveCount( 1 );
 			await expect(
-				feedback.getByText( `${ memberName }: I love it` )
+				feedback.getByText( `${ memberName }: Approve` )
 			).toBeVisible();
+			await expect( feedback.getByText( '1 approval' ) ).toBeVisible();
+			await expect( feedback.getByText( '0 rejections' ) ).toBeVisible();
+			await expect(
+				page.getByText( /I love it|Please don’t/ )
+			).toHaveCount( 0 );
 			await expect(
 				feedback.getByText( 'Make the date bigger' )
 			).toBeVisible();
@@ -229,5 +277,53 @@ test.describe( 'Marketing design feedback', () => {
 		} finally {
 			await visitor.close();
 		}
+
+		// Signed in: a teammate with a linked account reviews every version.
+		userId = Number(
+			wpCli(
+				`user create ${ login } ${ login }@example.com --role=subscriber --user_pass=${ password } --porcelain`
+			).trim()
+		);
+		const linked = await apiFetch( page, {
+			path: '/fair-events/v1/team-members',
+			method: 'POST',
+			data: {
+				name: 'Noor',
+				surname: `Signed${ suffix }`,
+				user_id: userId,
+			},
+		} );
+		linkedMemberId = linked.id;
+		await apiFetch( page, {
+			path: `/fair-events/v1/event-dates/${ eventDateId }/team-members`,
+			method: 'POST',
+			data: { member_id: linkedMemberId },
+		} );
+		const memberContext = await browser.newContext();
+		const signedIn = await memberContext.newPage();
+		try {
+			// Signed out, the team review page sends them to log in first.
+			await signedIn.goto( `/?fair_marketing_review=${ eventDateId }` );
+			await expect( signedIn ).toHaveURL( /wp-login\.php/ );
+			await signedIn.locator( '#user_login' ).fill( login );
+			await signedIn.locator( '#user_pass' ).fill( password );
+			await signedIn.locator( '#wp-submit' ).click();
+			await expect( signedIn ).toHaveURL( /fair_marketing_review=/ );
+			const v1Card = signedIn.locator( '.fair-marketing-review__card', {
+				hasText: `${ imageName }-v1.png`,
+			} );
+			await v1Card.getByRole( 'button', { name: 'Reject' } ).click();
+			await expect(
+				v1Card.getByText( 'Verdict saved: Reject.' )
+			).toBeVisible();
+		} finally {
+			await memberContext.close();
+		}
+
+		await page.reload();
+		await expect(
+			page.getByText( `Noor Signed${ suffix }: Reject` )
+		).toBeVisible();
+		await expect( page.getByText( '1 rejection' ) ).toBeVisible();
 	} );
 } );

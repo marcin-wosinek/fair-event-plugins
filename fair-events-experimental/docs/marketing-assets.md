@@ -682,8 +682,9 @@ version in `fair_events_experimental_marketing_reviews_db_version`):
 - `fair_events_marketing_feedback_comments` — append-only comments per
   asset and member, unique on `(member_id, submission_key)` so a retried
   send is stored once.
-- `fair_events_marketing_feedback_reactions` — one current `love` or
-  `dislike` per asset and member.
+- `fair_events_marketing_feedback_reactions` — one current verdict per
+  asset and member. The stored values predate the wording (#2744): `love`
+  is shown as **Approve** and `dislike` as **Reject**.
 
 Feedback belongs to the asset ID, so versions sharing a label keep their
 own. While an asset is in a request its image and SVG source can't change
@@ -803,16 +804,30 @@ and every stored row is kept.
   `?fair_production_review={event_date_id}`. Comments are attributed to the
   signed-in user and stored apart from marketing feedback; a reviewer sees
   only their own comments, organizers see all of them.
+- **Verdicts (#2744).** Next to their comments, a reviewer can **Approve**
+  or **Reject** each still and each video revision, signed in or through a
+  personal link, and change or clear it. One verdict per team profile and
+  target is kept in `fair_events_production_verdicts` (a still has
+  `revision_id` 0), so a reviewer counts once whichever way they review.
+  A verdict stays on the revision it was given on; a new revision starts
+  without verdicts. Organizers see each verdict by name with counts per
+  still and revision. A verdict is an opinion only: it never changes an
+  asset or publishes anything.
 - **Lifecycle.** A deleted attachment makes the file show as unavailable;
-  a deleted event date removes its production assets and comments; a
+  a deleted event date removes its production assets, comments and
+  verdicts; a
   deleted marketing version detaches the still, which keeps its files.
 
 REST (`/fair-events/v1`): organizers (`manage_options` plus `edit_post` of
 the linked event) use `GET`/`POST event-dates/{id}/production-assets`,
 `POST …/production-assets/files` (`kind` = `video`, `png`, `svg`; needs
 `upload_files`) and `GET`/`PUT`/`DELETE …/production-assets/{asset_id}`;
-reviewers use `GET event-dates/{id}/production-review` and
-`POST …/production-review/assets/{asset_id}/comments`. An asset ID is
+reviewers use `GET event-dates/{id}/production-review`,
+`POST …/production-review/assets/{asset_id}/comments` and
+`PUT …/production-review/assets/{asset_id}/verdict` (`verdict`: `approve`,
+`reject` or `null` to clear; `revision_id` required for a video, refused
+for a still), or the same routes under `/production-review/invitation`
+with a personal link's token. An asset ID is
 always resolved inside the date in the URL, so an ID of another date is a 404.
 
 ## Marketing occasions (#2719)

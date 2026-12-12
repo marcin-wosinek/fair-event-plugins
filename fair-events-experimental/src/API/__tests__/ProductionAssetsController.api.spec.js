@@ -7,7 +7,9 @@
  * as a still without mixing the two workflows' feedback, and personal
  * review links for teammates without a WordPress account: selected assets
  * only, other-date and other-workflow denial, replacement, revocation,
- * team removal, and signed-in comments kept beside link comments.
+ * team removal, and signed-in comments kept beside link comments; and
+ * Approve / Reject verdicts per still and video revision (#2744), scoped
+ * like comments and kept by team profile across both entry points.
  */
 import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
@@ -1242,6 +1244,344 @@ test.describe( 'ProductionAssetsController', () => {
 		const foreign = await addRevision( otherId, story.id, story2 );
 		expect( foreign.status() ).toBe( 404 );
 		expect( ( await organizerView( otherId ) ).assets ).toEqual( [] );
+	} );
+
+	test( 'verdicts belong to one still or revision, count each reviewer once and stay in scope (#2744)', async () => {
+		const { id } = await createEvent();
+		const other = await createEvent();
+		const ana = await createCollaborator( id, 'Ana' );
+		const jonas = await createMember( 'Jonas' );
+		await addToTeam( api, id, jonas );
+
+		const videoFile = await uploadOk(
+			id,
+			'video',
+			'cut-1.mp4',
+			'video/mp4',
+			MP4
+		);
+		const otherVideoFile = await uploadOk(
+			id,
+			'video',
+			'other.mp4',
+			'video/mp4',
+			MP4
+		);
+		const stillFile = await uploadOk(
+			id,
+			'png',
+			'poster.png',
+			'image/png',
+			png( 20, 20 )
+		);
+		const bannerFile = await uploadOk(
+			id,
+			'png',
+			'banner.png',
+			'image/png',
+			png( 21, 21 )
+		);
+		const video = await (
+			await create( id, {
+				kind: 'video',
+				title: 'Story',
+				video_attachment_id: videoFile,
+			} )
+		).json();
+		const otherVideo = await (
+			await create( id, {
+				kind: 'video',
+				title: 'Clip',
+				video_attachment_id: otherVideoFile,
+			} )
+		).json();
+		const still = await (
+			await create( id, {
+				kind: 'still',
+				title: 'Poster',
+				attachment_id: stillFile,
+			} )
+		).json();
+		const banner = await (
+			await create( id, {
+				kind: 'still',
+				title: 'Banner',
+				attachment_id: bannerFile,
+			} )
+		).json();
+		const rev1 = currentRevision( video );
+
+		// Links for Jonas (video and poster only) and for Ana.
+		const links = await (
+			await api.post( requestsPath( id ), {
+				headers: adminHeaders,
+				data: {
+					asset_ids: [ video.id, still.id ],
+					member_ids: [ jonas, ana.memberId ],
+				},
+			} )
+		).json();
+		const linkOf = ( memberId ) =>
+			links.links.find( ( l ) => l.member_id === memberId );
+		const jonasToken = tokenOf( linkOf( jonas ).url );
+		const anaToken = tokenOf( linkOf( ana.memberId ).url );
+
+		const signedIn = ( headers, assetId, data, eventDateId = id ) =>
+			anon.put(
+				`${ reviewPath( eventDateId ) }/assets/${ assetId }/verdict`,
+				{ headers, data }
+			);
+		const viaLink = ( token, assetId, data ) =>
+			anon.put( `${ LINK_PATH }/assets/${ assetId }/verdict`, {
+				headers: asLink( token ),
+				data,
+			} );
+		const verdictRows = () =>
+			evalJson(
+				`global $wpdb; echo 'JSON:' . wp_json_encode( $wpdb->get_results( $wpdb->prepare( 'SELECT asset_id, revision_id, member_id, verdict FROM %i WHERE asset_id IN ( %d, %d, %d, %d ) ORDER BY asset_id, revision_id, member_id', $wpdb->prefix . 'fair_events_production_verdicts', ${ video.id }, ${ otherVideo.id }, ${ still.id }, ${ banner.id } ), ARRAY_A ) );`
+			);
+
+		// Signed in: approve the still, reject revision 1.
+		const approved = await signedIn( ana.headers, still.id, {
+			verdict: 'approve',
+		} );
+		expect( approved.status(), await approved.text() ).toBe( 200 );
+		expect( await approved.json() ).toEqual( {
+			asset_id: still.id,
+			revision_id: null,
+			verdict: 'approve',
+		} );
+		expect(
+			(
+				await signedIn( ana.headers, video.id, {
+					verdict: 'reject',
+					revision_id: rev1,
+				} )
+			).status()
+		).toBe( 200 );
+		// Through a link: Jonas approves revision 1.
+		expect(
+			(
+				await viaLink( jonasToken, video.id, {
+					verdict: 'approve',
+					revision_id: rev1,
+				} )
+			).status()
+		).toBe( 200 );
+		// Ana's link updates her one verdict instead of adding another.
+		expect(
+			(
+				await viaLink( anaToken, video.id, {
+					verdict: 'approve',
+					revision_id: rev1,
+				} )
+			).status()
+		).toBe( 200 );
+
+		let view = await organizerView( id );
+		const byId = ( v, assetId ) =>
+			v.assets.find( ( a ) => a.id === assetId );
+		expect( byId( view, video.id ).verdicts ).toEqual(
+			expect.arrayContaining( [
+				expect.objectContaining( {
+					revision_id: rev1,
+					member: 'Ana Production',
+					verdict: 'approve',
+					via: 'link',
+				} ),
+				expect.objectContaining( {
+					revision_id: rev1,
+					member: 'Jonas Review',
+					verdict: 'approve',
+					via: 'link',
+				} ),
+			] )
+		);
+		expect( byId( view, video.id ).verdicts ).toHaveLength( 2 );
+		expect( byId( view, still.id ).verdicts ).toEqual( [
+			expect.objectContaining( {
+				revision_id: null,
+				member: 'Ana Production',
+				verdict: 'approve',
+				via: 'account',
+			} ),
+		] );
+
+		// A new revision starts without verdicts; revision 1 keeps its own.
+		const nextFile = await uploadOk(
+			id,
+			'video',
+			'cut-2.mp4',
+			'video/mp4',
+			MP4
+		);
+		const revised = await (
+			await addRevision( id, video.id, nextFile )
+		).json();
+		const rev2 = currentRevision( revised );
+		expect( rev2 ).not.toBe( rev1 );
+		view = await organizerView( id );
+		const verdicts = byId( view, video.id ).verdicts;
+		expect(
+			verdicts.filter( ( v ) => v.revision_id === rev1 )
+		).toHaveLength( 2 );
+		expect( verdicts.filter( ( v ) => v.revision_id === rev2 ) ).toEqual(
+			[]
+		);
+		// An earlier revision in scope still takes a verdict.
+		expect(
+			(
+				await signedIn( ana.headers, video.id, {
+					verdict: 'reject',
+					revision_id: rev1,
+				} )
+			).status()
+		).toBe( 200 );
+
+		// Each reviewer reads back only their own verdicts.
+		const jonasView = await (
+			await anon.get( LINK_PATH, { headers: asLink( jonasToken ) } )
+		).json();
+		expect( byId( jonasView, video.id ).verdicts ).toEqual( [
+			expect.objectContaining( {
+				revision_id: rev1,
+				verdict: 'approve',
+			} ),
+		] );
+		const anaView = await (
+			await anon.get( reviewPath( id ), { headers: ana.headers } )
+		).json();
+		expect(
+			byId( anaView, video.id ).verdicts.map( ( v ) => v.verdict )
+		).toEqual( [ 'reject' ] );
+
+		// Clearing removes only that verdict.
+		const cleared = await viaLink( jonasToken, video.id, {
+			verdict: null,
+			revision_id: rev1,
+		} );
+		expect( cleared.status() ).toBe( 200 );
+		expect( ( await cleared.json() ).verdict ).toBeNull();
+		const before = await verdictRows();
+		expect( before ).toHaveLength( 2 );
+
+		// Out of scope or malformed: refused, nothing written.
+		const refused = [
+			[
+				await viaLink( jonasToken, banner.id, { verdict: 'approve' } ),
+				404,
+			],
+			[
+				await viaLink( jonasToken, video.id, {
+					verdict: 'approve',
+					revision_id: currentRevision( otherVideo ),
+				} ),
+				404,
+			],
+			[
+				await viaLink( jonasToken, video.id, { verdict: 'approve' } ),
+				400,
+			],
+			[
+				await viaLink( jonasToken, still.id, {
+					verdict: 'approve',
+					revision_id: rev1,
+				} ),
+				400,
+			],
+			[ await viaLink( jonasToken, still.id, { verdict: 'love' } ), 400 ],
+			[
+				await viaLink( 'not-a-real-token-0000000000', still.id, {
+					verdict: 'approve',
+				} ),
+				401,
+			],
+			[ await signedIn( {}, still.id, { verdict: 'approve' } ), 401 ],
+			[
+				await signedIn(
+					ana.headers,
+					still.id,
+					{ verdict: 'approve' },
+					other.id
+				),
+				403,
+			],
+		];
+		for ( const [ res, status ] of refused ) {
+			expect( res.status(), await res.text() ).toBe( status );
+		}
+
+		// A marketing link never acts on production verdicts.
+		const marketingPng = await uploadOk(
+			id,
+			'png',
+			'design.png',
+			'image/png',
+			png( 23, 23 )
+		);
+		const design = await (
+			await api.post( assetsPath( id ), {
+				headers: adminHeaders,
+				data: { label: 'Design', attachment_id: marketingPng },
+			} )
+		).json();
+		const designLinks = await (
+			await api.post( `${ EVENT_DATES_PATH }/${ id }/marketing-reviews`, {
+				headers: adminHeaders,
+				data: { asset_ids: [ design.id ], member_ids: [ jonas ] },
+			} )
+		).json();
+		const designToken = tokenOf( designLinks.links[ 0 ].url );
+		expect(
+			(
+				await viaLink( designToken, still.id, { verdict: 'reject' } )
+			).status()
+		).toBe( 401 );
+		// … and a production link never acts on marketing reactions.
+		expect(
+			(
+				await anon.put(
+					`${ MARKETING_LINK_PATH }/assets/${ design.id }/reaction`,
+					{
+						headers: asLink( jonasToken ),
+						data: { reaction: 'love' },
+					}
+				)
+			).status()
+		).toBe( 401 );
+
+		// A revoked link stops writing.
+		await api.post(
+			`${ requestsPath( id ) }/invitations/${ linkOf( jonas ).invitation_id }/revoke`,
+			{ headers: adminHeaders }
+		);
+		expect(
+			(
+				await viaLink( jonasToken, still.id, { verdict: 'reject' } )
+			).status()
+		).toBe( 403 );
+		expect( await verdictRows() ).toEqual( before );
+
+		// Removing an asset removes its verdicts.
+		expect(
+			(
+				await api.delete( `${ productionPath( id ) }/${ still.id }`, {
+					headers: adminHeaders,
+				} )
+			).status()
+		).toBe( 200 );
+		const remaining = await verdictRows();
+		expect( remaining.map( ( r ) => Number( r.asset_id ) ) ).toEqual( [
+			video.id,
+		] );
+
+		// Deleting the date removes the rest.
+		const del = await api.delete( `${ EVENT_DATES_PATH }/${ id }`, {
+			headers: adminHeaders,
+			params: { force: true },
+		} );
+		expect( del.ok(), await del.text() ).toBeTruthy();
+		expect( await verdictRows() ).toEqual( [] );
 	} );
 
 	test( 'a rejected revision keeps the saved videos and feedback and removes its own upload', async () => {

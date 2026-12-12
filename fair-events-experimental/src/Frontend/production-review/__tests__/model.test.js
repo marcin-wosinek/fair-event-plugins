@@ -206,4 +206,67 @@ describe( 'production review revisions', () => {
 		expect( state.feedback[ 'revision-20' ].draft ).toBe( 'Still typing' );
 		expect( state.feedback[ 'revision-22' ].draft ).toBe( '' );
 	} );
+
+	it( 'keeps each verdict on its own still or revision; a new revision has none', () => {
+		const review = {
+			...videoReview,
+			assets: [
+				{
+					...videoReview.assets[ 0 ],
+					revisions: [
+						{ id: 22, number: 3, current: true },
+						...videoReview.assets[ 0 ].revisions,
+					],
+					verdicts: [ { revision_id: 20, verdict: 'reject' } ],
+				},
+				{
+					id: 5,
+					kind: 'still',
+					title: 'Poster',
+					comments: [],
+					verdicts: [ { revision_id: null, verdict: 'approve' } ],
+				},
+			],
+		};
+		const state = reducer( initialState(), { type: 'loaded', review } );
+		expect( state.feedback[ 'revision-20' ].reaction ).toBe( 'reject' );
+		expect( state.feedback[ 'revision-21' ].reaction ).toBeNull();
+		expect( state.feedback[ 'revision-22' ].reaction ).toBeNull();
+		expect( state.feedback[ 'asset-5' ].reaction ).toBe( 'approve' );
+	} );
+
+	it( 'a failed verdict save keeps the confirmed verdict and the draft', () => {
+		let state = reducer( initialState(), {
+			type: 'loaded',
+			review: {
+				...videoReview,
+				assets: [
+					{
+						...videoReview.assets[ 0 ],
+						verdicts: [ { revision_id: 21, verdict: 'approve' } ],
+					},
+				],
+			},
+		} );
+		state = reducer( state, {
+			type: 'draft',
+			assetId: 'revision-21',
+			text: 'Typing',
+		} );
+		state = reducer( state, {
+			type: 'reaction-start',
+			assetId: 'revision-21',
+			reaction: 'reject',
+		} );
+		state = reducer( state, {
+			type: 'reaction-failed',
+			assetId: 'revision-21',
+			message: 'Nope',
+		} );
+		expect( state.feedback[ 'revision-21' ] ).toMatchObject( {
+			reaction: 'approve',
+			draft: 'Typing',
+			reactionError: 'Nope',
+		} );
+	} );
 } );

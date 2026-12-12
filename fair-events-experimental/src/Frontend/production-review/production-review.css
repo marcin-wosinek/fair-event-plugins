@@ -114,6 +114,22 @@
 	cursor: pointer;
 }
 
+.fair-production-review__clear {
+	min-height: 44px;
+	padding: 0.5rem 0.25rem;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.fair-production-review__clear:disabled {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+
 .fair-production-review__reaction[aria-pressed="true"] {
 	background: #1e1e1e;
 	border-color: #1e1e1e;

@@ -5,8 +5,8 @@
  * and each asset's independent feedback state: the comment draft (kept
  * until it is saved), its pending submission key (reused on a retry so a
  * lost response stores one comment), the comment phase and error, and the
- * current reaction with its own phase and error. The view renders only
- * from it.
+ * current verdict (stored as a reaction) with its own phase and error.
+ * The view renders only from it.
  *
  * @package FairEventsExperimental
  */

@@ -25,8 +25,9 @@ defined( 'WPINC' ) || die;
  * - comments: written feedback on one asset version by one team member,
  *   unique per member and client submission key, so a retried submission
  *   stores one comment;
- * - reactions: the current "I love it" / "Please don't" of one member on
- *   one asset version, one row per pair.
+ * - reactions: the current verdict of one member on one asset version, one
+ *   row per pair. The stored values predate the wording: `love` is shown
+ *   as Approve and `dislike` as Reject (#2744).
  *
  * Responses belong to the marketing workflow only and are keyed by asset
  * and team member: an invitation ID records which link a response came

@@ -2,8 +2,9 @@
  * Production review page - view
  *
  * Loads the videos and stills of an event date for a signed-in team member
- * or a personal link, lets them play or download each file, and send written
- * feedback on each still and on each video revision on its own. Renders only
+ * or a personal link, lets them play or download each file, and approve or
+ * reject and send written feedback on each still and on each video revision
+ * on its own. Renders only
  * from the page model.
  *
  * @package FairEventsExperimental
@@ -22,9 +23,12 @@ import {
 	initialState,
 	loadReview,
 	newSubmissionKey,
+	nextReaction,
 	reducer,
 	requestHeaders,
+	VERDICT_VALUES,
 } from './model.js';
+import Verdict from '../marketing-review/Verdict.js';
 
 const errorMessage = ( err, fallback ) => err?.message || fallback;
 
@@ -88,6 +92,53 @@ export default function App( { access } ) {
 		}
 	};
 
+	const setVerdict = async ( asset, revision, clicked ) => {
+		const unit = feedbackKey( asset, revision );
+		const feedback = state.feedback[ unit ];
+		const guard = `verdict-${ unit }`;
+		if ( inFlight.current[ guard ] || ! feedback ) {
+			return;
+		}
+		inFlight.current[ guard ] = true;
+		const verdict = nextReaction( feedback.reaction, clicked );
+		dispatch( {
+			type: 'reaction-start',
+			assetId: unit,
+			reaction: verdict,
+		} );
+		try {
+			const result = await apiFetch( {
+				path: `${ basePath( access ) }/assets/${ asset.id }/verdict`,
+				method: 'PUT',
+				headers: requestHeaders( access ),
+				data: {
+					verdict,
+					...( revision ? { revision_id: revision.id } : {} ),
+				},
+			} );
+			dispatch( {
+				type: 'reaction-saved',
+				assetId: unit,
+				reaction: result.verdict,
+			} );
+		} catch ( err ) {
+			// The last confirmed verdict and any comment draft stay.
+			dispatch( {
+				type: 'reaction-failed',
+				assetId: unit,
+				message: errorMessage(
+					err,
+					__(
+						'Your verdict was not saved. Try again.',
+						'fair-events-experimental'
+					)
+				),
+			} );
+		} finally {
+			inFlight.current[ guard ] = false;
+		}
+	};
+
 	if ( 'loading' === state.phase ) {
 		return (
 			<p className="fair-production-review__notice" role="status">
@@ -122,11 +173,11 @@ export default function App( { access } ) {
 						/* translators: %s: reviewer name */
 						'link' === access.type
 							? __(
-									'Reviewing as %s. Play or download the files and write what you think about each one. The organizers see your feedback.',
+									'Reviewing as %s. Play or download the files, then approve or reject each one and write what you think. The organizers see your feedback.',
 									'fair-events-experimental'
 								)
 							: __(
-									'Signed in as %s. Play or download the files and write what you think about each one. The organizers see your feedback.',
+									'Signed in as %s. Play or download the files, then approve or reject each one and write what you think. The organizers see your feedback.',
 									'fair-events-experimental'
 								),
 						state.reviewer
@@ -150,6 +201,7 @@ export default function App( { access } ) {
 							feedback={ state.feedback }
 							dispatch={ dispatch }
 							onSend={ sendComment }
+							onVerdict={ setVerdict }
 						/>
 					) : (
 						<AssetReview
@@ -164,6 +216,9 @@ export default function App( { access } ) {
 								} )
 							}
 							onSend={ () => sendComment( asset, null ) }
+							onVerdict={ ( value ) =>
+								setVerdict( asset, null, value )
+							}
 						/>
 					)
 				) }
@@ -210,11 +265,30 @@ function VideoFile( { revision } ) {
 	);
 }
 
-function VideoRevision( { asset, revision, feedback, dispatch, onSend } ) {
+function VideoRevision( {
+	asset,
+	revision,
+	feedback,
+	dispatch,
+	onSend,
+	onVerdict,
+} ) {
 	const unit = feedbackKey( asset, revision );
 	return (
 		<>
 			<VideoFile revision={ revision } />
+			<Verdict
+				prefix="fair-production-review"
+				target={ sprintf(
+					/* translators: 1: video name, 2: revision number */
+					__( '%1$s, revision %2$d', 'fair-events-experimental' ),
+					asset.title,
+					revision.number
+				) }
+				feedback={ feedback[ unit ] }
+				values={ VERDICT_VALUES }
+				onSet={ ( value ) => onVerdict( asset, revision, value ) }
+			/>
 			<FeedbackForm
 				fieldId={ `fair-production-review-comment-${ unit }` }
 				feedback={ feedback[ unit ] }
@@ -227,7 +301,7 @@ function VideoRevision( { asset, revision, feedback, dispatch, onSend } ) {
 	);
 }
 
-function VideoReview( { asset, feedback, dispatch, onSend } ) {
+function VideoReview( { asset, feedback, dispatch, onSend, onVerdict } ) {
 	const [ current, ...earlier ] = asset.revisions;
 
 	return (
@@ -251,6 +325,7 @@ function VideoReview( { asset, feedback, dispatch, onSend } ) {
 						feedback={ feedback }
 						dispatch={ dispatch }
 						onSend={ onSend }
+						onVerdict={ onVerdict }
 					/>
 				</>
 			) }
@@ -284,6 +359,7 @@ function VideoReview( { asset, feedback, dispatch, onSend } ) {
 								feedback={ feedback }
 								dispatch={ dispatch }
 								onSend={ onSend }
+								onVerdict={ onVerdict }
 							/>
 						</div>
 					) ) }
@@ -293,7 +369,7 @@ function VideoReview( { asset, feedback, dispatch, onSend } ) {
 	);
 }
 
-function AssetReview( { asset, feedback, onDraft, onSend } ) {
+function AssetReview( { asset, feedback, onDraft, onSend, onVerdict } ) {
 	const { image, source } = asset;
 
 	return (
@@ -333,6 +409,13 @@ function AssetReview( { asset, feedback, onDraft, onSend } ) {
 				</p>
 			) }
 			{ source && ! source.available && <FileMissing /> }
+			<Verdict
+				prefix="fair-production-review"
+				target={ asset.title }
+				feedback={ feedback }
+				values={ VERDICT_VALUES }
+				onSet={ onVerdict }
+			/>
 			<FeedbackForm
 				fieldId={ `fair-production-review-comment-${ feedbackKey(
 					asset

@@ -11,6 +11,12 @@
  * right asset and revision. The review page stays usable at a phone
  * width, and a signed-out visitor is sent to log in.
  *
+ * Verdicts (#2744): the team member approves the still and rejects the
+ * first Instagram Story cut. After the new cut, the rejection stays on
+ * revision 1 and revision 2 starts without one; the organizer sees each
+ * verdict by name with counts per still and revision. The personal-link
+ * teammate approves the still too.
+ *
  * Personal links: the organizer selects the assets and a teammate without a
  * WordPress account in the Production tab, copies that teammate's link, and
  * the teammate opens it signed out, sees only the selected asset and leaves
@@ -279,6 +285,21 @@ test.describe( 'Production assets and team feedback', () => {
 				still.getByText( 'Thanks — your feedback was sent.' )
 			).toBeVisible();
 
+			// Verdicts: approve the still, reject the first story cut.
+			await still.getByRole( 'button', { name: 'Approve' } ).click();
+			await expect(
+				still.getByText( 'Verdict saved: Approve.' )
+			).toBeVisible();
+			await story
+				.getByRole( 'group', {
+					name: 'Your verdict on Instagram Story, revision 1',
+				} )
+				.getByRole( 'button', { name: 'Reject' } )
+				.click();
+			await expect(
+				story.getByText( 'Verdict saved: Reject.' )
+			).toBeVisible();
+
 			// The organizer uploads a new Instagram Story cut; the reviewer
 			// sees it as current, with the earlier cut and note in history.
 			const organizerStory = page.locator(
@@ -315,6 +336,25 @@ test.describe( 'Production assets and team feedback', () => {
 			);
 			await story.getByText( 'Earlier revisions (1)' ).click();
 			await expect( story.getByText( 'Trim the intro' ) ).toBeVisible();
+			// The new cut starts without a verdict; the first keeps its own.
+			const currentVerdict = story.getByRole( 'group', {
+				name: 'Your verdict on Instagram Story, revision 2',
+			} );
+			for ( const name of [ 'Approve', 'Reject' ] ) {
+				await expect(
+					currentVerdict.getByRole( 'button', { name } )
+				).toHaveAttribute( 'aria-pressed', 'false' );
+			}
+			await expect(
+				story
+					.getByRole( 'group', {
+						name: 'Your verdict on Instagram Story, revision 1',
+					} )
+					.getByRole( 'button', { name: 'Reject' } )
+			).toHaveAttribute( 'aria-pressed', 'true' );
+			await expect(
+				still.getByRole( 'button', { name: 'Approve' } )
+			).toHaveAttribute( 'aria-pressed', 'true' );
 			await expect(
 				whatsapp.getByRole( 'link', { name: 'Download revision 1' } )
 			).toHaveAttribute(
@@ -362,6 +402,23 @@ test.describe( 'Production assets and team feedback', () => {
 				.getByText( 'Trim the intro' )
 		).toBeVisible();
 		await expect( organizerStory.getByText( login ).first() ).toBeVisible();
+		const history = organizerStory.locator(
+			'.fair-events-production-history'
+		);
+		await expect(
+			history.getByText( `Leo Prod${ suffix }: Reject` )
+		).toBeVisible();
+		await expect( history.getByText( '1 rejection' ) ).toBeVisible();
+		await expect(
+			organizerStory
+				.locator( '.fair-events-production-verdicts' )
+				.first()
+				.getByText( '0 approvals' )
+		).toBeVisible();
+		await expect(
+			organizerStill.getByText( `Leo Prod${ suffix }: Approve` )
+		).toBeVisible();
+		await expect( organizerStill.getByText( '1 approval' ) ).toBeVisible();
 		const organizerWhatsapp = page.locator(
 			'.fair-events-production-card',
 			{
@@ -456,6 +513,10 @@ test.describe( 'Production assets and team feedback', () => {
 			await expect(
 				still.getByText( 'Thanks — your feedback was sent.' )
 			).toBeVisible();
+			await still.getByRole( 'button', { name: 'Approve' } ).click();
+			await expect(
+				still.getByText( 'Verdict saved: Approve.' )
+			).toBeVisible();
 
 			// Phone width: the link page does not scroll sideways.
 			await guestPage.setViewportSize( { width: 375, height: 800 } );
@@ -484,8 +545,12 @@ test.describe( 'Production assets and team feedback', () => {
 			organizerStill.getByText( 'Poster needs a date' )
 		).toBeVisible();
 		await expect(
-			organizerStill.getByText( `Nia Guest${ suffix }` )
+			organizerStill.getByText( `Nia Guest${ suffix }` ).first()
 		).toBeVisible();
+		await expect(
+			organizerStill.getByText( `Nia Guest${ suffix }: Approve` )
+		).toBeVisible();
+		await expect( organizerStill.getByText( '2 approvals' ) ).toBeVisible();
 
 		// Revoking closes the link.
 		await page

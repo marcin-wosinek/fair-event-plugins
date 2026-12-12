@@ -3,7 +3,7 @@
  *
  * Loads the reviewer's asset versions through a personal link or a
  * signed-in account, and lets them download each version's files and send
- * written feedback and a reaction, each on its own. Renders only from the
+ * written feedback and an Approve or Reject verdict, each on its own. Renders only from the
  * page model.
  *
  * @package FairEventsExperimental
@@ -26,6 +26,10 @@ import {
 	reducer,
 	requestHeaders,
 } from './model.js';
+import Verdict from './Verdict.js';
+
+// Stored values predate the Approve and Reject wording (#2744).
+const VERDICT_VALUES = { approve: 'love', reject: 'dislike' };
 
 const errorMessage = ( err, fallback ) => err?.message || fallback;
 
@@ -107,7 +111,7 @@ export default function App( { access } ) {
 				message: errorMessage(
 					err,
 					__(
-						'Your reaction was not saved. Try again.',
+						'Your verdict was not saved. Try again.',
 						'fair-events-experimental'
 					)
 				),
@@ -147,7 +151,7 @@ export default function App( { access } ) {
 					{ sprintf(
 						/* translators: %s: reviewer name */
 						__(
-							'Reviewing as %s. Download the files, choose a reaction and write what you think about each design. Only the organizers see your feedback.',
+							'Reviewing as %s. Download the files, then approve or reject each design and write what you think. Only the organizers see your feedback.',
 							'fair-events-experimental'
 						),
 						memberName( state.reviewer )
@@ -189,16 +193,6 @@ function AssetReview( { asset, feedback, onDraft, onSend, onReact } ) {
 	const label =
 		asset.label?.trim() ||
 		__( '(no use case)', 'fair-events-experimental' );
-	const savingReaction = SAVING === feedback.reactionPhase;
-	const shownReaction = savingReaction
-		? feedback.pendingReaction
-		: feedback.reaction;
-
-	const reactionLabels = {
-		love: __( 'I love it', 'fair-events-experimental' ),
-		dislike: __( 'Please don’t', 'fair-events-experimental' ),
-	};
-
 	return (
 		<li className="fair-marketing-review__card">
 			<h2 className="fair-marketing-review__label">{ label }</h2>
@@ -258,53 +252,13 @@ function AssetReview( { asset, feedback, onDraft, onSend, onReact } ) {
 				</p>
 			) }
 
-			<div
-				className="fair-marketing-review__reactions"
-				role="group"
-				aria-label={ sprintf(
-					/* translators: %s: asset use case */
-					__( 'Your reaction to %s', 'fair-events-experimental' ),
-					label
-				) }
-			>
-				{ [ 'love', 'dislike' ].map( ( reaction ) => (
-					<button
-						key={ reaction }
-						type="button"
-						className="fair-marketing-review__reaction"
-						aria-pressed={ shownReaction === reaction }
-						disabled={ savingReaction }
-						onClick={ () => onReact( reaction ) }
-					>
-						{ reactionLabels[ reaction ] }
-					</button>
-				) ) }
-			</div>
-			{ SAVED === feedback.reactionPhase && (
-				<p className="fair-marketing-review__status" role="status">
-					{ feedback.reaction
-						? sprintf(
-								/* translators: %s: reaction, e.g. "I love it" */
-								__(
-									'Reaction saved: %s.',
-									'fair-events-experimental'
-								),
-								reactionLabels[ feedback.reaction ]
-							)
-						: __(
-								'Reaction removed.',
-								'fair-events-experimental'
-							) }
-				</p>
-			) }
-			{ FAILED === feedback.reactionPhase && (
-				<p
-					className="fair-marketing-review__status fair-marketing-review__status--error"
-					role="alert"
-				>
-					{ feedback.reactionError }
-				</p>
-			) }
+			<Verdict
+				prefix="fair-marketing-review"
+				target={ label }
+				feedback={ feedback }
+				values={ VERDICT_VALUES }
+				onSet={ onReact }
+			/>
 
 			{ feedback.comments.length > 0 && (
 				<div className="fair-marketing-review__comments">

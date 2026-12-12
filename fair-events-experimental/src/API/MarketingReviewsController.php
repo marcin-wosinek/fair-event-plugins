@@ -152,7 +152,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 						'permission_callback' => $permission,
 						'args'                => array(
 							'reaction' => array(
-								'description' => __( '"love" (I love it), "dislike" (Please don\'t), or null to clear your reaction.', 'fair-events-experimental' ),
+								'description' => __( 'Your verdict: "love" (Approve), "dislike" (Reject), or null to clear it.', 'fair-events-experimental' ),
 								'type'        => array( 'string', 'null' ),
 								'default'     => null,
 							),
