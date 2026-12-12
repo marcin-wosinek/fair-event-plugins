@@ -361,12 +361,23 @@ class MarketingAssetsController extends WP_REST_Controller {
 			return true;
 		}
 
-		$post_id = (int) $event_date->get_resolved_event_id();
-		if ( $post_id > 0 && get_post( $post_id ) && ! current_user_can( 'edit_post', $post_id ) ) {
-			return self::forbidden();
-		}
+		return self::can_edit_event( $event_date ) ? true : self::forbidden();
+	}
 
-		return true;
+	/**
+	 * Whether the current user may edit a loaded event date's event: the
+	 * linked post's edit_post for a linked event (an occurrence uses its
+	 * series' post); an unlinked date has no further check. Callers check
+	 * login and `manage_options` first. Shared with
+	 * {@see MarketingOverviewController}, which filters dates it already
+	 * loaded.
+	 *
+	 * @param EventDates $event_date Event date.
+	 * @return bool
+	 */
+	public static function can_edit_event( $event_date ) {
+		$post_id = (int) $event_date->get_resolved_event_id();
+		return ! ( $post_id > 0 && get_post( $post_id ) && ! current_user_can( 'edit_post', $post_id ) );
 	}
 
 	/**

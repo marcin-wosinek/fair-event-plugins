@@ -21,6 +21,9 @@ export const updateOccasion = ( id, data ) =>
 export const deleteOccasion = ( id ) =>
 	apiFetch( { path: `${ BASE }/${ id }`, method: 'DELETE' } );
 
+export const listOverviewEvents = () =>
+	apiFetch( { path: '/fair-events/v1/marketing-overview/events' } );
+
 export const loadTeamMembers = () =>
 	apiFetch( { path: '/fair-events/v1/team-members' } );
 

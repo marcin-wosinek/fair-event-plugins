@@ -1,5 +1,5 @@
 /**
- * Marketing Assets admin page - Entry Point
+ * Marketing admin page - Entry Point
  *
  * @package FairEventsExperimental
  */

@@ -211,6 +211,29 @@ class MarketingAssetRepository {
 	}
 
 	/**
+	 * Number of saved assets of every event date that has at least one.
+	 *
+	 * @return array<int,int> Asset count keyed by event date ID.
+	 */
+	public function counts_by_event_date() {
+		global $wpdb;
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT event_date_id, COUNT(*) AS asset_count FROM %i GROUP BY event_date_id',
+				self::assets_table()
+			),
+			ARRAY_A
+		);
+
+		$counts = array();
+		foreach ( (array) $rows as $row ) {
+			$counts[ (int) $row['event_date_id'] ] = (int) $row['asset_count'];
+		}
+		return $counts;
+	}
+
+	/**
 	 * One page of an event date's assets, oldest first, with member IDs.
 	 *
 	 * @param int $event_date_id Event date ID.

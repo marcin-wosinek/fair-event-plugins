@@ -1,5 +1,6 @@
 /**
- * Marketing Assets admin page: the occasions list and the occasion view.
+ * Marketing admin page: the overview of occasions and event dates, and the
+ * occasion view.
  *
  * @package FairEventsExperimental
  */
@@ -21,6 +22,7 @@ import {
 	RowActions,
 	TableMessage,
 } from 'fair-events-shared/src/admin-table/index.js';
+import EventsSection from './EventsSection.js';
 import OccasionView from './OccasionView.js';
 import { createOccasion, listOccasions } from './api.js';
 import { hasMeaningfulText } from './utils.js';
@@ -205,7 +207,7 @@ export default function MarketingAssetsPage() {
 										'(unnamed occasion)',
 										'fair-events-experimental'
 									) }
-									href={ `?page=fair-events-marketing-assets&${ PARAM }=${ occasion.id }` }
+									href={ `?page=fair-events-marketing&${ PARAM }=${ occasion.id }` }
 									onClick={ ( event ) => {
 										event.preventDefault();
 										open( occasion.id );
@@ -273,9 +275,12 @@ export default function MarketingAssetsPage() {
 		<div className="wrap fair-events-marketing-assets-page">
 			<ListHeader
 				ref={ headingRef }
-				title={ __( 'Marketing Assets', 'fair-events-experimental' ) }
+				title={ __( 'Marketing', 'fair-events-experimental' ) }
 			/>
 			<VStack spacing={ 3 }>
+				<h2 style={ { margin: 0 } }>
+					{ __( 'Occasions', 'fair-events-experimental' ) }
+				</h2>
 				<p className="description" style={ { margin: 0 } }>
 					{ __(
 						'Promotional text and images for occasions that are not events, such as a summer promotion or a website launch. Event assets stay in the Marketing tab of Manage Event.',
@@ -332,6 +337,7 @@ export default function MarketingAssetsPage() {
 					</VStack>
 				</form>
 				{ renderRows() }
+				<EventsSection />
 			</VStack>
 		</div>
 	);

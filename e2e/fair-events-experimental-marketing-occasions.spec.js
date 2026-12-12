@@ -1,13 +1,17 @@
 /**
- * Marketing Assets menu for non-event promotions (#2719).
+ * Marketing overview: occasions for non-event promotions (#2719) and the
+ * event dates that need marketing attention (#2731).
  *
- * An organizer opens the top-level Marketing Assets menu, creates a Summer
+ * An organizer opens the top-level Marketing menu, creates a Summer
  * promotion occasion with a text asset and an image asset and a separate
  * Website launch occasion, reloads and finds each occasion's assets on
  * their own. A team member assigned to the Summer promotion signs in on the
  * occasion's read-only page, sees its assets, copies the text and downloads
  * the image; a signed-in member who is not assigned cannot see it. The page
- * stays usable at a phone width.
+ * stays usable at a phone width. The organizer follows a recurring date
+ * with assets from the overview to its Marketing tab, and former Marketing
+ * Assets bookmarks redirect for organizers only, and not at all while the
+ * feature is off.
  *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-marketing-occasions.spec.js`.
  */
@@ -19,7 +23,21 @@ import { apiFetch, loginAs } from './support/wp-admin.js';
 import { removeEventTeamFixtures } from './support/event-team-fixtures.js';
 import { setExperimentalFeature } from './support/experimental-features.js';
 
-const PAGE = '/wp-admin/admin.php?page=fair-events-marketing-assets';
+const PAGE = '/wp-admin/admin.php?page=fair-events-marketing';
+const LEGACY_PAGE = '/wp-admin/admin.php?page=fair-events-marketing-assets';
+const DENIED = /not allowed to access this page/;
+
+/**
+ * A Y-m-d some days from now.
+ *
+ * @param {number} days Days to add.
+ * @return {string} Y-m-d.
+ */
+const daysFromNow = ( days ) => {
+	const date = new Date();
+	date.setUTCDate( date.getUTCDate() + days );
+	return date.toISOString().slice( 0, 10 );
+};
 
 const notice = ( page, text ) =>
 	page.locator( '.components-notice__content', { hasText: text } );
@@ -32,6 +50,7 @@ test.describe( 'Marketing occasions', () => {
 	const summerName = `Summer promotion ${ suffix }`;
 	const launchName = `Website launch ${ suffix }`;
 	const occasionIds = [];
+	const eventDateIds = [];
 	const memberIds = [];
 	const userIds = [];
 	const logins = {};
@@ -58,6 +77,15 @@ test.describe( 'Marketing occasions', () => {
 			}
 		} finally {
 			await page.close();
+			if ( eventDateIds.length ) {
+				// Also turns the bundles off; restored just below.
+				wpCli(
+					`eval-file wp-content/mu-plugins/scripts/marketing-fixtures-cleanup.php event_dates=${ eventDateIds.join(
+						','
+					) }`,
+					{ allowFailure: true }
+				);
+			}
 			setExperimentalFeature( 'marketing-assets', previous );
 			setExperimentalFeature( 'team-members', previousTeam );
 			for ( const memberId of memberIds ) {
@@ -76,13 +104,19 @@ test.describe( 'Marketing occasions', () => {
 		await page.goto( '/wp-admin/admin.php?page=fair-events-calendar' );
 		await expect(
 			page.locator(
-				'#adminmenu a[href="admin.php?page=fair-events-marketing-assets"]'
+				'#adminmenu a[href="admin.php?page=fair-events-marketing"]'
 			)
 		).toHaveCount( 1 );
 
 		await page.goto( PAGE );
 		await expect(
-			page.getByRole( 'heading', { name: 'Marketing Assets' } )
+			page.getByRole( 'heading', { name: 'Marketing', exact: true } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'heading', { name: 'Occasions' } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'heading', { name: 'Events' } )
 		).toBeVisible();
 
 		// Summer promotion: a text asset and an image asset.
@@ -299,5 +333,140 @@ test.describe( 'Marketing occasions', () => {
 					document.documentElement.clientWidth
 			)
 		).toBe( true );
+	} );
+
+	test( 'the organizer reopens an occasion and follows a recurring date to its Marketing tab', async ( {
+		page,
+	} ) => {
+		await loginAsAdmin( page );
+		await page.goto( PAGE );
+		await page.waitForFunction( () => window.wp?.apiFetch );
+
+		// Weekly from day 40: no date is in the 30-day window, so only the
+		// date with an asset is listed.
+		const title = `Overview series ${ suffix }`;
+		const series = await apiFetch( page, {
+			path: '/fair-events/v1/event-dates',
+			method: 'POST',
+			data: {
+				title,
+				start_date: daysFromNow( 40 ),
+				start_time: '18:00:00',
+				end_date: daysFromNow( 40 ),
+				end_time: '20:00:00',
+				rrule: 'FREQ=WEEKLY;COUNT=3',
+			},
+		} );
+		const occurrenceIds = ( series.generated_occurrences || [] ).map(
+			( occurrence ) => occurrence.id
+		);
+		eventDateIds.push( series.id, ...occurrenceIds );
+		const withAsset = occurrenceIds[ 0 ];
+		await apiFetch( page, {
+			path: `/fair-events/v1/event-dates/${ withAsset }/marketing-assets`,
+			method: 'POST',
+			data: { label: 'Instagram post', text: 'See you there' },
+		} );
+
+		await page.reload();
+		await page.getByRole( 'link', { name: summerName } ).click();
+		await expect(
+			page.getByRole( 'heading', { name: `Occasion: ${ summerName }` } )
+		).toBeVisible();
+		await page.getByRole( 'button', { name: '← All occasions' } ).click();
+
+		const events = page.getByRole( 'table', {
+			name: 'Event dates for marketing',
+		} );
+		const row = events.getByRole( 'row', { name: new RegExp( title ) } );
+		await expect( row ).toHaveCount( 1 );
+		await expect( row ).toContainText( '1 asset' );
+		await row.getByRole( 'link', { name: title } ).click();
+
+		await expect( page ).toHaveURL(
+			new RegExp(
+				`page=fair-events-manage-event&event_date_id=${ withAsset }&tab=marketing-assets`
+			)
+		);
+		await expect(
+			page.getByRole( 'tab', { name: 'Marketing', selected: true } )
+		).toBeVisible();
+
+		// Phone width: both sections fit without sideways scrolling.
+		await page.setViewportSize( { width: 375, height: 700 } );
+		await page.goto( PAGE );
+		await expect(
+			events.getByRole( 'link', { name: title } )
+		).toBeVisible();
+		expect(
+			await page.evaluate(
+				() =>
+					document.documentElement.scrollWidth <=
+					document.documentElement.clientWidth
+			)
+		).toBe( true );
+	} );
+
+	test( 'former Marketing Assets bookmarks redirect organizers only', async ( {
+		page,
+		browser,
+	} ) => {
+		await loginAsAdmin( page );
+		await page.goto( LEGACY_PAGE );
+		await expect( page ).toHaveURL( /page=fair-events-marketing$/ );
+		await expect(
+			page.getByRole( 'heading', { name: 'Marketing', exact: true } )
+		).toBeVisible();
+
+		await page.goto( `${ LEGACY_PAGE }&occasion=${ occasionIds[ 0 ] }` );
+		await expect( page ).toHaveURL(
+			new RegExp(
+				`page=fair-events-marketing&occasion=${ occasionIds[ 0 ] }$`
+			)
+		);
+		await expect(
+			page.getByRole( 'heading', { name: `Occasion: ${ summerName }` } )
+		).toBeVisible();
+
+		// A signed-in user without access reaches neither page.
+		const other = await browser.newContext();
+		const stranger = await other.newPage();
+		try {
+			await loginAs( stranger, logins.noor, password );
+			for ( const url of [
+				PAGE,
+				`${ LEGACY_PAGE }&occasion=${ occasionIds[ 0 ] }`,
+			] ) {
+				await stranger.goto( url );
+				await expect( stranger.locator( 'body' ) ).toContainText(
+					DENIED
+				);
+				await expect(
+					stranger.getByRole( 'heading', { name: 'Marketing' } )
+				).toHaveCount( 0 );
+			}
+		} finally {
+			await other.close();
+		}
+
+		// Feature off: no menu, and the old bookmark goes nowhere.
+		setExperimentalFeature( 'marketing-assets', false );
+		try {
+			await page.goto( '/wp-admin/admin.php?page=fair-events-calendar' );
+			await expect(
+				page.locator(
+					'#adminmenu a[href="admin.php?page=fair-events-marketing"]'
+				)
+			).toHaveCount( 0 );
+			await page.goto( LEGACY_PAGE );
+			await expect( page ).toHaveURL(
+				/page=fair-events-marketing-assets/
+			);
+			await expect( page.locator( 'body' ) ).toContainText(
+				'The requested page does not exist.'
+			);
+		} finally {
+			setExperimentalFeature( 'marketing-assets', true );
+		}
 	} );
 } );

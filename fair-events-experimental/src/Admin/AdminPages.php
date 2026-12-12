@@ -160,19 +160,33 @@ class AdminPages {
 			);
 		}
 
-		// Marketing Assets — `marketing-assets` bundle (#2719). A top-level
-		// menu for promotions that are not tied to an event. Not registered
-		// while the bundle is off, so its URL is refused like any unknown page.
+		// Marketing — `marketing-assets` bundle (#2719, #2731). A top-level
+		// overview of occasions (promotions not tied to an event) and the
+		// event dates that need marketing attention. Not registered while
+		// the bundle is off, so its URL is refused like any unknown page.
 		if ( \FairEventsExperimental\Core\Plugin::marketing_assets_available() ) {
-			$this->page_hooks['fair-events-marketing-assets'] = add_menu_page(
-				__( 'Marketing Assets', 'fair-events-experimental' ),
-				__( 'Marketing Assets', 'fair-events-experimental' ),
+			$this->page_hooks['fair-events-marketing'] = add_menu_page(
+				__( 'Marketing', 'fair-events-experimental' ),
+				__( 'Marketing', 'fair-events-experimental' ),
 				'manage_options',
-				'fair-events-marketing-assets',
-				array( $this, 'render_marketing_assets_page' ),
+				'fair-events-marketing',
+				array( $this, 'render_marketing_page' ),
 				'dashicons-megaphone',
 				58
 			);
+
+			// Former Marketing Assets page (hidden), kept so bookmarks reach
+			// the overview. Same gate and capability as the overview, so
+			// WordPress refuses it to anyone who may not open that page.
+			$legacy_marketing_hook = add_submenu_page(
+				'',
+				__( 'Marketing', 'fair-events-experimental' ),
+				__( 'Marketing', 'fair-events-experimental' ),
+				'manage_options',
+				'fair-events-marketing-assets',
+				'__return_null'
+			);
+			add_action( 'load-' . $legacy_marketing_hook, array( $this, 'redirect_legacy_marketing_assets_page' ) );
 		}
 
 		// WhatsApp page — `whatsapp` bundle. The access token lives in
@@ -536,7 +550,7 @@ class AdminPages {
 				wp_enqueue_style( 'fair-events-team-members', $exp_url . 'build/admin/team-members/style-index.css', array( 'wp-components' ), $asset_file['version'] );
 				break;
 
-			case 'fair-events-marketing-assets':
+			case 'fair-events-marketing':
 				// The occasion's image field uses the browser's file picker,
 				// not the Media Library: bytes are stored with the asset.
 				$asset_file = include $exp_dir . 'build/admin/marketing-assets/index.asset.php';
@@ -601,6 +615,26 @@ class AdminPages {
 	 */
 	public function redirect_legacy_settings_page() {
 		wp_safe_redirect( admin_url( 'admin.php?page=fair-events-settings&tab=experimental' ), 302 );
+		exit;
+	}
+
+	/**
+	 * Redirect the former Marketing Assets page to the Marketing overview,
+	 * keeping a numeric `occasion` so occasion bookmarks still open it.
+	 * Temporary (302), as the target depends on the bundle setting.
+	 *
+	 * @return void
+	 */
+	public function redirect_legacy_marketing_assets_page() {
+		$args = array( 'page' => 'fair-events-marketing' );
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only navigation.
+		$occasion = isset( $_GET['occasion'] ) ? sanitize_text_field( wp_unslash( $_GET['occasion'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( '' !== $occasion && ctype_digit( $occasion ) && (int) $occasion > 0 ) {
+			$args['occasion'] = (int) $occasion;
+		}
+
+		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ), 302 );
 		exit;
 	}
 
@@ -696,11 +730,11 @@ class AdminPages {
 	}
 
 	/**
-	 * Render the Marketing Assets page.
+	 * Render the Marketing overview page.
 	 *
 	 * @return void
 	 */
-	public function render_marketing_assets_page() {
+	public function render_marketing_page() {
 		?>
 		<div id="fair-events-marketing-assets-root"></div>
 		<?php
