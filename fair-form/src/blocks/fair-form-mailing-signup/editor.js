@@ -1,150 +1,51 @@
 import './style.css';
 
 import { useBlockProps, InspectorControls } from '@wordpress/block-editor';
-import {
-	PanelBody,
-	ToggleControl,
-	CheckboxControl,
-	Spinner,
-} from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
-import { useSelect } from '@wordpress/data';
-import { store as coreStore } from '@wordpress/core-data';
+import CategoryPreferencesPanel from 'fair-events-shared/src/CategoryPreferencesPanel.js';
 import { registerFormBlockType } from '../shared/register-form-block.js';
+
+/**
+ * Category panel labels, declared here so they are extracted into the
+ * fair-form catalog.
+ *
+ * @return {Object} Labels for CategoryPreferencesPanel.
+ */
+const categoryPreferencesLabels = () => ( {
+	title: __( 'Category Preferences', 'fair-form' ),
+	toggle: __( 'Show category preferences', 'fair-form' ),
+	toggleHelp: __(
+		'Let subscribers choose which categories of content they want to receive.',
+		'fair-form'
+	),
+	selectionHelp: __(
+		'Select which categories to show in the form. If none are selected, all categories will be shown.',
+		'fair-form'
+	),
+	available: __( 'Available categories', 'fair-form' ),
+	preselected: __( 'Preselected categories', 'fair-form' ),
+	preselectedHelp: __(
+		'Categories checked by default when the form loads.',
+		'fair-form'
+	),
+} );
 
 registerFormBlockType( 'fair-form-mailing-signup', {
 	edit: ( { attributes, setAttributes } ) => {
-		const { showCategories, categoryIds, preselectedCategoryIds } =
-			attributes;
+		const { showCategories } = attributes;
 
 		const blockProps = useBlockProps( {
 			className: 'fair-form-question fair-form-mailing-signup',
 		} );
 
-		const { categories, isLoading } = useSelect(
-			( select ) => {
-				if ( ! showCategories ) {
-					return { categories: [], isLoading: false };
-				}
-				const query = { per_page: 100, hide_empty: false };
-				return {
-					categories:
-						select( coreStore ).getEntityRecords(
-							'taxonomy',
-							'category',
-							query
-						) || [],
-					isLoading: select( coreStore ).isResolving(
-						'getEntityRecords',
-						[ 'taxonomy', 'category', query ]
-					),
-				};
-			},
-			[ showCategories ]
-		);
-
-		const toggleCategoryId = ( id, list, attr ) => {
-			const updated = list.includes( id )
-				? list.filter( ( cid ) => cid !== id )
-				: [ ...list, id ];
-			setAttributes( { [ attr ]: updated } );
-		};
-
 		return (
 			<>
 				<InspectorControls>
-					<PanelBody
-						title={ __( 'Category Preferences', 'fair-form' ) }
-					>
-						<ToggleControl
-							label={ __(
-								'Show category preferences',
-								'fair-form'
-							) }
-							checked={ showCategories }
-							onChange={ ( value ) =>
-								setAttributes( { showCategories: value } )
-							}
-							help={ __(
-								'Let subscribers choose which categories of content they want to receive.',
-								'fair-form'
-							) }
-						/>
-						{ showCategories && isLoading && <Spinner /> }
-						{ showCategories &&
-							! isLoading &&
-							categories.length > 0 && (
-								<>
-									<p className="components-base-control__help">
-										{ __(
-											'Select which categories to show in the form. If none are selected, all categories will be shown.',
-											'fair-form'
-										) }
-									</p>
-									<fieldset className="fair-audience-category-fieldset">
-										<legend className="components-base-control__label">
-											{ __(
-												'Available categories',
-												'fair-form'
-											) }
-										</legend>
-										{ categories.map( ( cat ) => (
-											<CheckboxControl
-												key={ cat.id }
-												label={ cat.name }
-												checked={ categoryIds.includes(
-													cat.id
-												) }
-												onChange={ () =>
-													toggleCategoryId(
-														cat.id,
-														categoryIds,
-														'categoryIds'
-													)
-												}
-											/>
-										) ) }
-									</fieldset>
-									<fieldset className="fair-audience-category-fieldset">
-										<legend className="components-base-control__label">
-											{ __(
-												'Preselected categories',
-												'fair-form'
-											) }
-										</legend>
-										<p className="components-base-control__help">
-											{ __(
-												'Categories checked by default when the form loads.',
-												'fair-form'
-											) }
-										</p>
-										{ ( categoryIds.length > 0
-											? categories.filter( ( cat ) =>
-													categoryIds.includes(
-														cat.id
-													)
-												)
-											: categories
-										).map( ( cat ) => (
-											<CheckboxControl
-												key={ cat.id }
-												label={ cat.name }
-												checked={ preselectedCategoryIds.includes(
-													cat.id
-												) }
-												onChange={ () =>
-													toggleCategoryId(
-														cat.id,
-														preselectedCategoryIds,
-														'preselectedCategoryIds'
-													)
-												}
-											/>
-										) ) }
-									</fieldset>
-								</>
-							) }
-					</PanelBody>
+					<CategoryPreferencesPanel
+						attributes={ attributes }
+						setAttributes={ setAttributes }
+						labels={ categoryPreferencesLabels() }
+					/>
 				</InspectorControls>
 
 				<div { ...blockProps }>
