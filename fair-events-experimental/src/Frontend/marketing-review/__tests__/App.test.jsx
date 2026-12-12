@@ -106,25 +106,71 @@ test( 'keeps typed text after a failure and retries with the same key', async ()
 	expect( screen.getByText( 'Bigger title' ) ).toBeInTheDocument();
 } );
 
-test( 'a reaction is saved on its own and confirmed', async () => {
+test( 'a verdict is saved on its own, changed and cleared', async () => {
 	apiFetch.mockResolvedValueOnce( review );
 	render( <App access={ LINK } /> );
 	const field = await screen.findByLabelText( 'Written feedback' );
 	fireEvent.change( field, { target: { value: 'Draft stays' } } );
+	expect(
+		screen.queryByRole( 'button', { name: 'Clear verdict' } )
+	).not.toBeInTheDocument();
 
 	apiFetch.mockResolvedValueOnce( { asset_id: 11, reaction: 'love' } );
-	await click( screen.getByRole( 'button', { name: 'I love it' } ) );
-	await waitFor( () =>
-		expect(
-			screen.getByRole( 'button', { name: 'I love it' } )
-		).toHaveAttribute( 'aria-pressed', 'true' )
+	await click( screen.getByRole( 'button', { name: 'Approve' } ) );
+	expect(
+		await screen.findByText( 'Verdict saved: Approve.' )
+	).toBeVisible();
+	expect( screen.getByRole( 'button', { name: 'Approve' } ) ).toHaveAttribute(
+		'aria-pressed',
+		'true'
 	);
-	expect( screen.getByText( 'Reaction saved: I love it.' ) ).toBeVisible();
+	// Stored values predate the wording: Approve is still `love`.
 	expect( apiFetch.mock.calls[ 1 ][ 0 ] ).toMatchObject( {
+		path: '/fair-events/v1/marketing-review/invitation/assets/11/reaction',
 		method: 'PUT',
 		data: { reaction: 'love' },
 	} );
+
+	apiFetch.mockResolvedValueOnce( { asset_id: 11, reaction: 'dislike' } );
+	await click( screen.getByRole( 'button', { name: 'Reject' } ) );
+	expect( await screen.findByText( 'Verdict saved: Reject.' ) ).toBeVisible();
+	expect( apiFetch.mock.calls[ 2 ][ 0 ].data ).toEqual( {
+		reaction: 'dislike',
+	} );
+
+	apiFetch.mockResolvedValueOnce( { asset_id: 11, reaction: null } );
+	await click( screen.getByRole( 'button', { name: 'Clear verdict' } ) );
+	expect( await screen.findByText( 'Verdict cleared.' ) ).toBeVisible();
+	expect( apiFetch.mock.calls[ 3 ][ 0 ].data ).toEqual( { reaction: null } );
+	expect( screen.getByRole( 'button', { name: 'Reject' } ) ).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
 	expect( field ).toHaveValue( 'Draft stays' );
+} );
+
+test( 'a failed verdict save keeps the confirmed verdict', async () => {
+	apiFetch.mockResolvedValueOnce( {
+		...review,
+		assets: review.assets.map( ( asset ) => ( {
+			...asset,
+			reaction: 'love',
+		} ) ),
+	} );
+	render( <App access={ LINK } /> );
+	const approve = await screen.findByRole( 'button', { name: 'Approve' } );
+	expect( approve ).toHaveAttribute( 'aria-pressed', 'true' );
+
+	apiFetch.mockRejectedValueOnce( {} );
+	await click( screen.getByRole( 'button', { name: 'Reject' } ) );
+	expect( await screen.findByRole( 'alert' ) ).toHaveTextContent(
+		'Your verdict was not saved. Try again.'
+	);
+	expect( approve ).toHaveAttribute( 'aria-pressed', 'true' );
+	expect( screen.getByRole( 'button', { name: 'Reject' } ) ).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
 } );
 
 test( 'an inactive link shows the server message', async () => {

@@ -793,7 +793,9 @@ class MarketingReviews {
 	}
 
 	/**
-	 * Set or clear a reviewer's current reaction on an asset version in scope.
+	 * Set or clear a reviewer's current verdict on an asset version in scope.
+	 * The stored values are the original reactions: `love` is shown as
+	 * Approve and `dislike` as Reject (#2744).
 	 *
 	 * @param array $context  Reviewer context.
 	 * @param int   $asset_id Asset ID.
@@ -808,7 +810,7 @@ class MarketingReviews {
 
 		$reaction = null === $reaction || '' === $reaction ? null : $reaction;
 		if ( null !== $reaction && ! in_array( $reaction, MarketingReviewRepository::REACTIONS, true ) ) {
-			return self::invalid( array( 'reaction' => __( 'Choose “I love it” or “Please don\'t”.', 'fair-events-experimental' ) ) );
+			return self::invalid( array( 'reaction' => __( 'Choose “Approve” or “Reject”.', 'fair-events-experimental' ) ) );
 		}
 
 		if ( ! $this->repository->set_reaction( (int) $asset_id, $context['member_id'], $reaction, $context['invitation_id'] ) ) {

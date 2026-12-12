@@ -261,3 +261,12 @@
 	flex-wrap: wrap;
 	gap: 4px 16px;
 }
+
+/* Verdict counts (#2744): each count is its own phrase. */
+.fair-events-marketing-verdict-counts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin: 0 0 4px;
+	font-weight: 600;
+}

@@ -59,6 +59,36 @@ export const commentsOfRevision = ( asset, revision ) =>
 	);
 
 /**
+ * The verdicts given on a still (`revision` null) or on one revision of a
+ * video. A verdict stays on the revision it was given on (#2744).
+ *
+ * @param {Object}      asset    Asset with `verdicts`.
+ * @param {Object|null} revision Revision with `id`, or null for a still.
+ * @return {Object[]} Verdicts.
+ */
+export const verdictsOf = ( asset, revision ) =>
+	( asset.verdicts || [] ).filter(
+		( verdict ) =>
+			( verdict.revision_id ?? null ) === ( revision?.id ?? null )
+	);
+
+/**
+ * Approvals and rejections among verdicts.
+ *
+ * @param {Object[]} verdicts `{ verdict }` rows.
+ * @return {Object} `{ approve, reject }`.
+ */
+export function verdictCounts( verdicts ) {
+	const counts = { approve: 0, reject: 0 };
+	( verdicts || [] ).forEach( ( { verdict } ) => {
+		if ( 'approve' === verdict || 'reject' === verdict ) {
+			counts[ verdict ]++;
+		}
+	} );
+	return counts;
+}
+
+/**
  * Marketing versions that can become a still: they have a PNG or an SVG
  * source, and are not already production stills.
  *

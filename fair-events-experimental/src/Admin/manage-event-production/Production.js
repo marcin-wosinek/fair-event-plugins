@@ -24,7 +24,7 @@ import {
 	TextControl,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import ConfirmActionModal, {
 	useConfirmAction,
@@ -39,6 +39,8 @@ import {
 	errorText,
 	formatBytes,
 	commentsOfRevision,
+	verdictCounts,
+	verdictsOf,
 	linkableVersions,
 	ofKind,
 	rememberUpload,
@@ -58,7 +60,7 @@ const teamPath = ( eventDateId ) =>
 const reviewCopy = {
 	title: __( 'Review links', 'fair-events-experimental' ),
 	description: __(
-		'Send teammates a personal link to the videos and stills you select. They can play and download them and leave written feedback without a WordPress account. Copy each link and send it yourself.',
+		'Send teammates a personal link to the videos and stills you select. They can play and download them, approve or reject each one and leave written feedback without a WordPress account. Copy each link and send it yourself.',
 		'fair-events-experimental'
 	),
 	teamHint: __(
@@ -234,7 +236,7 @@ export default function Production( { eventDateId, eventTitle } ) {
 								{ sprintf(
 									/* translators: %s: event title */
 									__(
-										'The videos and the stills used to produce “%s”. Team members can play and download them on the review page, signed in or with a personal link, and leave written feedback, shown beside each video revision and still here.',
+										'The videos and the stills used to produce “%s”. Team members can play and download them on the review page, signed in or with a personal link, approve or reject each one and leave written feedback, shown beside each video revision and still here. Their verdicts are opinions only: nothing is published or moved by them.',
 										'fair-events-experimental'
 									),
 									eventTitle || ''
@@ -413,7 +415,7 @@ export default function Production( { eventDateId, eventTitle } ) {
 						{ sprintf(
 							/* translators: %s: asset name */
 							__(
-								"“%s” leaves this event's production and its production feedback is deleted. The files stay in the Media Library and any marketing version keeps its files and feedback.",
+								"“%s” leaves this event's production and its production feedback, comments and verdicts, is deleted. The files stay in the Media Library and any marketing version keeps its files and feedback.",
 								'fair-events-experimental'
 							),
 							removal.target.title
@@ -423,11 +425,27 @@ export default function Production( { eventDateId, eventTitle } ) {
 						<p>
 							{ sprintf(
 								/* translators: %d: number of comments */
-								__(
-									'%d comment(s) will be deleted.',
+								_n(
+									'%d comment will be deleted.',
+									'%d comments will be deleted.',
+									removal.target.comments.length,
 									'fair-events-experimental'
 								),
 								removal.target.comments.length
+							) }
+						</p>
+					) }
+					{ ( removal.target.verdicts || [] ).length > 0 && (
+						<p>
+							{ sprintf(
+								/* translators: %d: number of verdicts */
+								_n(
+									'%d verdict will be deleted.',
+									'%d verdicts will be deleted.',
+									removal.target.verdicts.length,
+									'fair-events-experimental'
+								),
+								removal.target.verdicts.length
 							) }
 						</p>
 					) }
@@ -534,6 +552,7 @@ function AssetCard( { asset, onRemove } ) {
 					</Notice>
 				) }
 				<FileLinks asset={ asset } />
+				<Verdicts verdicts={ verdictsOf( asset, null ) } />
 				<div className="fair-events-production-comments">
 					<h4>
 						{ sprintf(
@@ -724,7 +743,67 @@ function VideoUpload( { eventDateId, limit, onSaved } ) {
 	);
 }
 
-function RevisionBody( { revision, comments } ) {
+/**
+ * Reviewers' verdicts on a still or a video revision: the count of
+ * approvals and of rejections, and each verdict by name.
+ *
+ * @param {Object}   props          Props.
+ * @param {Object[]} props.verdicts Verdicts of that still or revision.
+ * @return {JSX.Element} Verdicts.
+ */
+function Verdicts( { verdicts } ) {
+	const counts = verdictCounts( verdicts );
+	const text = {
+		approve: __( 'Approve', 'fair-events-experimental' ),
+		reject: __( 'Reject', 'fair-events-experimental' ),
+	};
+	return (
+		<div className="fair-events-production-verdicts">
+			<p className="fair-events-production-verdict-counts">
+				<span>
+					{ sprintf(
+						/* translators: %d: number of approvals */
+						_n(
+							'%d approval',
+							'%d approvals',
+							counts.approve,
+							'fair-events-experimental'
+						),
+						counts.approve
+					) }
+				</span>
+				<span>
+					{ sprintf(
+						/* translators: %d: number of rejections */
+						_n(
+							'%d rejection',
+							'%d rejections',
+							counts.reject,
+							'fair-events-experimental'
+						),
+						counts.reject
+					) }
+				</span>
+			</p>
+			{ verdicts.length > 0 && (
+				<ul>
+					{ verdicts.map( ( verdict ) => (
+						<li key={ verdict.member_id }>
+							{ sprintf(
+								/* translators: 1: team member name, 2: verdict, "Approve" or "Reject" */
+								__( '%1$s: %2$s', 'fair-events-experimental' ),
+								verdict.member,
+								text[ verdict.verdict ] || verdict.verdict
+							) }
+						</li>
+					) ) }
+				</ul>
+			) }
+		</div>
+	);
+}
+
+function RevisionBody( { revision, comments, verdicts } ) {
 	const { video } = revision;
 	return (
 		<>
@@ -761,6 +840,7 @@ function RevisionBody( { revision, comments } ) {
 					) }
 				</Notice>
 			) }
+			<Verdicts verdicts={ verdicts } />
 			<div className="fair-events-production-comments">
 				<h5>
 					{ sprintf(
@@ -861,6 +941,7 @@ function VideoCard( { eventDateId, asset, limit, onRemove, onSaved } ) {
 						<RevisionBody
 							revision={ current }
 							comments={ commentsOfRevision( asset, current ) }
+							verdicts={ verdictsOf( asset, current ) }
 						/>
 					</>
 				) }
@@ -949,6 +1030,7 @@ function VideoCard( { eventDateId, asset, limit, onRemove, onSaved } ) {
 										asset,
 										revision
 									) }
+									verdicts={ verdictsOf( asset, revision ) }
 								/>
 							</div>
 						) ) }

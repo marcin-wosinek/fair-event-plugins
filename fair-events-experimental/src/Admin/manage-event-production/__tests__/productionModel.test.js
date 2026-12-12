@@ -7,9 +7,34 @@ import {
 	rememberUpload,
 	reviewItems,
 	reviewsPath,
+	verdictCounts,
+	verdictsOf,
 } from '../productionModel.js';
 
 describe( 'production tab model', () => {
+	it( 'groups verdicts by still or revision and counts them', () => {
+		const asset = {
+			verdicts: [
+				{ revision_id: 20, member_id: 1, verdict: 'approve' },
+				{ revision_id: 20, member_id: 2, verdict: 'reject' },
+				{ revision_id: 21, member_id: 1, verdict: 'approve' },
+			],
+		};
+		expect( verdictsOf( asset, { id: 20 } ) ).toHaveLength( 2 );
+		expect( verdictsOf( asset, { id: 22 } ) ).toEqual( [] );
+		expect(
+			verdictsOf( { verdicts: [ { revision_id: null } ] }, null )
+		).toHaveLength( 1 );
+		expect( verdictCounts( verdictsOf( asset, { id: 20 } ) ) ).toEqual( {
+			approve: 1,
+			reject: 1,
+		} );
+		expect( verdictCounts( undefined ) ).toEqual( {
+			approve: 0,
+			reject: 0,
+		} );
+	} );
+
 	it( 'splits assets by kind', () => {
 		const assets = [ { kind: 'video' }, { kind: 'still' } ];
 		expect( ofKind( assets, 'video' ) ).toHaveLength( 1 );

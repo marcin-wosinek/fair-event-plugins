@@ -154,8 +154,8 @@ class ProductionAssets {
 	}
 
 	/**
-	 * The organizer's view of a date: its assets with every comment, and
-	 * the team's review page.
+	 * The organizer's view of a date: its assets with every comment and
+	 * every reviewer's verdict, and the team's review page.
 	 *
 	 * @param EventDates $event_date Event date.
 	 * @return array
@@ -164,10 +164,11 @@ class ProductionAssets {
 		$rows      = $this->repository->for_event_date( (int) $event_date->id );
 		$comments  = $this->repository->comments_for_assets( wp_list_pluck( $rows, 'id' ) );
 		$revisions = $this->repository->revisions_for_assets( wp_list_pluck( $rows, 'id' ) );
+		$verdicts  = $this->repository->verdicts_for_assets( wp_list_pluck( $rows, 'id' ) );
 		$requests  = MarketingReviewRepository::is_installed() ? MarketingReviews::for_production()->requests_view( $event_date ) : array( 'reviews' => array() );
 
 		return array(
-			'assets'           => $this->shape_all( $rows, $comments, $revisions ),
+			'assets'           => $this->shape_all( $rows, $comments, $revisions, $verdicts ),
 			'max_upload_bytes' => self::max_upload_bytes(),
 			'review_url'       => ProductionReviewPage::url( (int) $event_date->id ),
 			'reviews'          => $requests['reviews'],
@@ -176,12 +177,13 @@ class ProductionAssets {
 
 	/**
 	 * What a reviewing team member sees: the assets in their scope, with
-	 * their own comments only.
+	 * their own comments and verdicts only.
 	 *
 	 * The context is one of:
 	 *
-	 * - signed in: `{ event_date, user_id, member_id: null, invitation_id: null, asset_ids: null }`,
-	 *   every asset of the date;
+	 * - signed in: `{ event_date, user_id, member_id, invitation_id: null, asset_ids: null }`,
+	 *   every asset of the date. Comments are authored by `user_id`;
+	 *   verdicts by the linked team profile `member_id`, as through a link;
 	 * - personal link ({@see MarketingReviews::invitation_context()}):
 	 *   `{ event_date, member_id, invitation_id, asset_ids }`, the request's
 	 *   assets only.
@@ -198,6 +200,7 @@ class ProductionAssets {
 			self::is_link( $context ) ? (int) $context['member_id'] : null
 		);
 		$revisions  = $this->repository->revisions_for_assets( wp_list_pluck( $rows, 'id' ) );
+		$verdicts   = empty( $context['member_id'] ) ? array() : $this->repository->verdicts_for_assets( wp_list_pluck( $rows, 'id' ), (int) $context['member_id'] );
 		$names      = self::member_names( $comments, self::is_link( $context ) ? array( (int) $context['member_id'] ) : array() );
 
 		return array(
@@ -211,7 +214,7 @@ class ProductionAssets {
 			'reviewer' => self::is_link( $context )
 				? self::member_name( $names, (int) $context['member_id'] )
 				: self::author_name( (int) $context['user_id'] ),
-			'assets'   => $this->shape_all( $rows, $comments, $revisions ),
+			'assets'   => $this->shape_all( $rows, $comments, $revisions, $verdicts ),
 		);
 	}
 
@@ -228,7 +231,8 @@ class ProductionAssets {
 			return self::asset_not_found();
 		}
 		$comments = $this->repository->comments_for_assets( array( $row['id'] ) );
-		return $this->shape( $row, $comments, self::member_names( $comments, array() ), $this->repository->revisions_for_assets( array( $row['id'] ) ) );
+		$verdicts = $this->repository->verdicts_for_assets( array( $row['id'] ) );
+		return $this->shape( $row, $comments, self::member_names( $comments, wp_list_pluck( $verdicts, 'member_id' ) ), $this->repository->revisions_for_assets( array( $row['id'] ) ), $verdicts );
 	}
 
 	/**
@@ -614,7 +618,8 @@ class ProductionAssets {
 	}
 
 	/**
-	 * Remove an asset from production, with its production feedback.
+	 * Remove an asset from production, with its production feedback
+	 * (comments and verdicts).
 	 * Attachments and marketing versions are untouched.
 	 *
 	 * @param EventDates $event_date Event date.
@@ -651,33 +656,11 @@ class ProductionAssets {
 	 * @return array|WP_Error `{ comment, created }`.
 	 */
 	public function add_comment( array $context, $asset_id, $body, $key, $revision = null ) {
-		$asset = $this->repository->find( (int) $asset_id );
-		if (
-			! $asset
-			|| (int) $asset['event_date_id'] !== (int) $context['event_date']->id
-			|| ( is_array( $context['asset_ids'] ?? null ) && ! in_array( (int) $asset_id, $context['asset_ids'], true ) )
-		) {
-			return self::asset_not_found();
+		$target = $this->feedback_target( $context, $asset_id, $revision );
+		if ( is_wp_error( $target ) ) {
+			return $target;
 		}
-
-		$revision_id = is_numeric( $revision ) ? (int) $revision : 0;
-		if ( ProductionAssetRepository::KIND_VIDEO === $asset['kind'] ) {
-			// Feedback belongs to the exact revision the reviewer watched,
-			// which may no longer be the current one.
-			if ( $revision_id <= 0 ) {
-				return self::invalid( array( 'revision_id' => __( 'Choose which revision of the video your feedback is about.', 'fair-events-experimental' ) ) );
-			}
-			$found = $this->repository->find_revision( $revision_id );
-			if ( ! $found || (int) $found['asset_id'] !== (int) $asset['id'] ) {
-				return new WP_Error(
-					'production_revision_not_found',
-					__( 'This revision of the video was not found. Reload the page to see the current revisions.', 'fair-events-experimental' ),
-					array( 'status' => 404 )
-				);
-			}
-		} elseif ( $revision_id > 0 ) {
-			return self::invalid( array( 'revision_id' => __( 'Only a video has revisions.', 'fair-events-experimental' ) ) );
-		}
+		$revision_id = $target['revision_id'];
 
 		$errors = array();
 		$key    = is_string( $key ) ? strtolower( $key ) : '';
@@ -732,6 +715,104 @@ class ProductionAssets {
 		return array(
 			'comment' => self::shape_comment( $stored, self::member_names( array( $stored ), array() ) ),
 			'created' => $created,
+		);
+	}
+
+	/**
+	 * Set or clear a team member's verdict on a still or one video revision
+	 * in their scope. A verdict is the reviewer's opinion only: it never
+	 * changes an asset or publishes anything.
+	 *
+	 * @param array $context  Reviewer context ({@see self::reviewer_view()}).
+	 * @param int   $asset_id Asset ID.
+	 * @param mixed $verdict  `approve`, `reject`, or null/'' to clear.
+	 * @param mixed $revision Exact revision ID; required for a video, not allowed for a still.
+	 * @return array|WP_Error `{ asset_id, revision_id, verdict }`.
+	 * @throws \Throwable Re-thrown after rolling back.
+	 */
+	public function set_verdict( array $context, $asset_id, $verdict, $revision = null ) {
+		global $wpdb;
+
+		$verdict = null === $verdict || '' === $verdict ? null : $verdict;
+		if ( null !== $verdict && ! in_array( $verdict, ProductionAssetRepository::VERDICTS, true ) ) {
+			return self::invalid( array( 'verdict' => __( 'Choose “Approve” or “Reject”.', 'fair-events-experimental' ) ) );
+		}
+		if ( empty( $context['member_id'] ) ) {
+			return new WP_Error(
+				'production_review_no_profile',
+				__( 'Your account is not linked to a team member profile. Ask an organizer to link it in Team members, or use the personal link you were sent.', 'fair-events-experimental' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		// The asset's row lock keeps the write apart from a concurrent
+		// removal of the asset ({@see ProductionAssetRepository::delete()}).
+		$wpdb->query( 'START TRANSACTION' );
+		try {
+			$target = $this->feedback_target( $context, $asset_id, $revision, true );
+			if ( ! is_wp_error( $target ) && ! $this->repository->set_verdict( (int) $asset_id, $target['revision_id'], (int) $context['member_id'], $verdict, self::is_link( $context ) ? (int) $context['invitation_id'] : null ) ) {
+				$target = self::save_failed();
+			}
+		} catch ( \Throwable $e ) {
+			$wpdb->query( 'ROLLBACK' );
+			throw $e;
+		}
+		if ( is_wp_error( $target ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return $target;
+		}
+		$wpdb->query( 'COMMIT' );
+
+		return array(
+			'asset_id'    => (int) $asset_id,
+			'revision_id' => $target['revision_id'] > 0 ? $target['revision_id'] : null,
+			'verdict'     => $verdict,
+		);
+	}
+
+	/**
+	 * Resolve what a reviewer's feedback is about: an asset of the context's
+	 * event date and scope, and for a video the exact revision of that video
+	 * (which may be an earlier one). A still takes no revision.
+	 *
+	 * @param array $context    Reviewer context.
+	 * @param int   $asset_id   Asset ID.
+	 * @param mixed $revision   Submitted revision ID.
+	 * @param bool  $for_update Lock the asset row inside a transaction.
+	 * @return array|WP_Error `{ asset, revision_id }`; revision 0 for a still.
+	 */
+	private function feedback_target( array $context, $asset_id, $revision, $for_update = false ) {
+		$asset = $this->repository->find( (int) $asset_id, $for_update );
+		if (
+			! $asset
+			|| (int) $asset['event_date_id'] !== (int) $context['event_date']->id
+			|| ( is_array( $context['asset_ids'] ?? null ) && ! in_array( (int) $asset_id, $context['asset_ids'], true ) )
+		) {
+			return self::asset_not_found();
+		}
+
+		$revision_id = is_numeric( $revision ) ? (int) $revision : 0;
+		if ( ProductionAssetRepository::KIND_VIDEO === $asset['kind'] ) {
+			// Feedback belongs to the exact revision the reviewer watched,
+			// which may no longer be the current one.
+			if ( $revision_id <= 0 ) {
+				return self::invalid( array( 'revision_id' => __( 'Choose which revision of the video your feedback is about.', 'fair-events-experimental' ) ) );
+			}
+			$found = $this->repository->find_revision( $revision_id );
+			if ( ! $found || (int) $found['asset_id'] !== (int) $asset['id'] ) {
+				return new WP_Error(
+					'production_revision_not_found',
+					__( 'This revision of the video was not found. Reload the page to see the current revisions.', 'fair-events-experimental' ),
+					array( 'status' => 404 )
+				);
+			}
+		} elseif ( $revision_id > 0 ) {
+			return self::invalid( array( 'revision_id' => __( 'Only a video has revisions.', 'fair-events-experimental' ) ) );
+		}
+
+		return array(
+			'asset'       => $asset,
+			'revision_id' => $revision_id,
 		);
 	}
 
@@ -926,17 +1007,28 @@ class ProductionAssets {
 	}
 
 	/**
-	 * Shape rows for a response, with their comments.
+	 * Shape rows for a response, with their comments and verdicts.
 	 *
 	 * @param array[] $rows     Asset rows.
 	 * @param array[] $comments  Comment rows of those assets.
 	 * @param array[] $revisions Revision rows of those assets.
+	 * @param array[] $verdicts  Verdict rows of those assets.
 	 * @return array[]
 	 */
-	private function shape_all( array $rows, array $comments, array $revisions = array() ) {
-		$names = self::member_names( $comments, array() );
+	private function shape_all( array $rows, array $comments, array $revisions = array(), array $verdicts = array() ) {
+		$names = self::member_names( $comments, wp_list_pluck( $verdicts, 'member_id' ) );
+		$of    = static function ( array $items, array $row ) {
+			return array_values(
+				array_filter(
+					$items,
+					static function ( $item ) use ( $row ) {
+						return (int) $item['asset_id'] === (int) $row['id'];
+					}
+				)
+			);
+		};
 		return array_map(
-			function ( $row ) use ( $comments, $names, $revisions ) {
+			function ( $row ) use ( $comments, $names, $revisions, $verdicts, $of ) {
 				return $this->shape(
 					$row,
 					array_values(
@@ -948,14 +1040,8 @@ class ProductionAssets {
 						)
 					),
 					$names,
-					array_values(
-						array_filter(
-							$revisions,
-							static function ( $revision ) use ( $row ) {
-								return (int) $revision['asset_id'] === (int) $row['id'];
-							}
-						)
-					)
+					$of( $revisions, $row ),
+					$of( $verdicts, $row )
 				);
 			},
 			$rows
@@ -969,9 +1055,10 @@ class ProductionAssets {
 	 * @param array[] $comments Its comment rows.
 	 * @param array   $names     Team member names by ID.
 	 * @param array[] $revisions Its revision rows, oldest first.
+	 * @param array[] $verdicts  Its verdict rows.
 	 * @return array
 	 */
-	private function shape( array $row, array $comments, array $names = array(), array $revisions = array() ) {
+	private function shape( array $row, array $comments, array $names = array(), array $revisions = array(), array $verdicts = array() ) {
 		$file = static function ( $column, $id ) {
 			if ( ! $id ) {
 				return null;
@@ -1019,6 +1106,19 @@ class ProductionAssets {
 					return self::shape_comment( $comment, $names );
 				},
 				$comments
+			),
+			'verdicts'           => array_map(
+				static function ( $verdict ) use ( $names ) {
+					return array(
+						'revision_id' => $verdict['revision_id'],
+						'member_id'   => (int) $verdict['member_id'],
+						'member'      => self::member_name( $names, (int) $verdict['member_id'] ),
+						'via'         => $verdict['invitation_id'] ? 'link' : 'account',
+						'verdict'     => $verdict['verdict'],
+						'updated_at'  => self::utc( $verdict['updated_at'] ),
+					);
+				},
+				$verdicts
 			),
 		);
 	}

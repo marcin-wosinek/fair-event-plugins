@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import ReviewRequestsCard, { when } from '../components/ReviewRequestsCard.js';
-import { personName, reviewsPath } from './reviewsModel.js';
+import { personName, reviewsPath, verdictCounts } from './reviewsModel.js';
 
 const ASSETS_PER_PAGE = 100;
 
@@ -138,7 +138,7 @@ export default function ReviewRequests( { eventDateId, options, reviews } ) {
 		copy: {
 			title: __( 'Design feedback', 'fair-events-experimental' ),
 			description: __(
-				'Ask team members for feedback on selected versions. They can download the files and answer “I love it”, “Please don’t”, or in writing. Only organizers see the answers.',
+				'Ask team members for feedback on selected versions. They can download the files, approve or reject each one, and write comments. Only organizers see the answers.',
 				'fair-events-experimental'
 			),
 			teamHint: __(
@@ -193,7 +193,10 @@ export default function ReviewRequests( { eventDateId, options, reviews } ) {
 }
 
 /**
- * Feedback on one asset version, for its card.
+ * Feedback on one asset version, for its card: the count of approvals and
+ * rejections, each reviewer's verdict by name, and the comments. Stored
+ * reactions predate the wording (#2744): `love` is shown as Approve and
+ * `dislike` as Reject.
  *
  * @param {Object} props          Props.
  * @param {Object} props.feedback `{ comments, reactions }`.
@@ -206,21 +209,29 @@ export function AssetFeedback( { feedback } ) {
 	) {
 		return null;
 	}
-	const reactionText = {
-		love: __( 'I love it', 'fair-events-experimental' ),
-		dislike: __( 'Please don’t', 'fair-events-experimental' ),
+	const verdictText = {
+		love: __( 'Approve', 'fair-events-experimental' ),
+		dislike: __( 'Reject', 'fair-events-experimental' ),
 	};
+	const counts = verdictCounts( feedback.reactions );
 	return (
 		<div className="fair-events-marketing-feedback">
 			<h4>{ __( 'Feedback', 'fair-events-experimental' ) }</h4>
+			{ feedback.reactions.length > 0 && (
+				<p className="fair-events-marketing-verdict-counts">
+					{ verdictSummary( counts ).map( ( text ) => (
+						<span key={ text }>{ text }</span>
+					) ) }
+				</p>
+			) }
 			<ul>
 				{ feedback.reactions.map( ( reaction ) => (
 					<li key={ `r-${ reaction.member_id }` }>
 						{ sprintf(
-							/* translators: 1: team member name, 2: reaction, e.g. "I love it" */
+							/* translators: 1: team member name, 2: verdict, "Approve" or "Reject" */
 							__( '%1$s: %2$s', 'fair-events-experimental' ),
 							personName( reaction.member ),
-							reactionText[ reaction.reaction ] ||
+							verdictText[ reaction.reaction ] ||
 								reaction.reaction
 						) }
 					</li>
@@ -239,4 +250,36 @@ export function AssetFeedback( { feedback } ) {
 			</ul>
 		</div>
 	);
+}
+
+/**
+ * The count of approvals and of rejections, each its own translatable
+ * phrase, e.g. "2 approvals" and "1 rejection".
+ *
+ * @param {Object} counts `{ approve, reject }`.
+ * @return {string[]} Phrases.
+ */
+export function verdictSummary( counts ) {
+	return [
+		sprintf(
+			/* translators: %d: number of approvals */
+			_n(
+				'%d approval',
+				'%d approvals',
+				counts.approve,
+				'fair-events-experimental'
+			),
+			counts.approve
+		),
+		sprintf(
+			/* translators: %d: number of rejections */
+			_n(
+				'%d rejection',
+				'%d rejections',
+				counts.reject,
+				'fair-events-experimental'
+			),
+			counts.reject
+		),
+	];
 }

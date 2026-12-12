@@ -4,7 +4,9 @@
  * versions sharing a label, the fixed files of a reviewed version,
  * revocation (direct, by replacement, and by leaving the team), signed-in
  * team members on a generated occurrence, idempotent comments and one
- * current reaction, asset deletion, and turning a bundle off and on.
+ * current reaction (shown as an Approve or Reject verdict, #2744), a
+ * reaction saved before that wording, asset deletion, and turning a bundle
+ * off and on.
  */
 import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
@@ -16,6 +18,7 @@ import {
 	assetsPath,
 	basic,
 	cleanupMarketingFixtures,
+	evalJson,
 	setBundles,
 	wp,
 } from './helpers/marketing-fixtures.js';
@@ -623,6 +626,10 @@ test.describe( 'MarketingReviewsController', () => {
 			'meh'
 		);
 		expect( invalid.status() ).toBe( 400 );
+		// Stored values keep their names; reviewers see Approve and Reject.
+		expect( ( await invalid.json() ).data.params.reaction ).toBe(
+			'Choose “Approve” or “Reject”.'
+		);
 		const empty = await comment(
 			LINK_PATH,
 			asLink( token ),
@@ -650,6 +657,64 @@ test.describe( 'MarketingReviewsController', () => {
 		expect( ( await organizerView( id ) ).feedback[ 0 ].reactions ).toEqual(
 			[]
 		);
+	} );
+
+	test( 'reactions saved before the verdict wording keep their value and link (#2744)', async () => {
+		const { id } = await createEvent();
+		const maya = await createMember( 'Maya' );
+		const jonas = await createMember( 'Jonas' );
+		await addToTeam( id, maya );
+		await addToTeam( id, jonas );
+		const v1 = await createAsset( id, { label: 'Poster', text: 'A' } );
+		const v2 = await createAsset( id, { label: 'Poster', text: 'B' } );
+		const token = tokenOf(
+			( await createReview( id, [ v1.id ], [ maya ] ) ).links[ 0 ].url
+		);
+		// Rows as the earlier release stored them.
+		await evalJson(
+			`global $wpdb; $t = $wpdb->prefix . 'fair_events_marketing_feedback_reactions'; $now = current_time( 'mysql', true ); $wpdb->insert( $t, array( 'asset_id' => ${ v1.id }, 'member_id' => ${ maya }, 'reaction' => 'love', 'updated_at' => $now ) ); $wpdb->insert( $t, array( 'asset_id' => ${ v1.id }, 'member_id' => ${ jonas }, 'reaction' => 'dislike', 'updated_at' => $now ) ); echo 'JSON:' . wp_json_encode( true );`
+		);
+
+		// The existing link still opens its version with the saved verdict.
+		const linkView = await anon.get( LINK_PATH, {
+			headers: asLink( token ),
+		} );
+		expect( linkView.status() ).toBe( 200 );
+		const linkBody = await linkView.json();
+		expect( linkBody.assets.map( ( a ) => a.id ) ).toEqual( [ v1.id ] );
+		expect( linkBody.assets[ 0 ].reaction ).toBe( 'love' );
+
+		// Organizers get both reviewers' verdicts on that version.
+		const feedback = ( await organizerView( id ) ).feedback.find(
+			( f ) => f.asset_id === v1.id
+		);
+		expect(
+			feedback.reactions.map( ( r ) => [ r.member_id, r.reaction ] )
+		).toEqual(
+			expect.arrayContaining( [
+				[ maya, 'love' ],
+				[ jonas, 'dislike' ],
+			] )
+		);
+
+		// Changing it keeps one row; a version outside the link is refused.
+		expect(
+			(
+				await react( LINK_PATH, asLink( token ), v1.id, 'dislike' )
+			).status()
+		).toBe( 200 );
+		expect(
+			(
+				await react( LINK_PATH, asLink( token ), v2.id, 'love' )
+			).status()
+		).toBe( 404 );
+		const after = ( await organizerView( id ) ).feedback;
+		expect(
+			after
+				.find( ( f ) => f.asset_id === v1.id )
+				.reactions.filter( ( r ) => r.member_id === maya )
+		).toEqual( [ expect.objectContaining( { reaction: 'dislike' } ) ] );
+		expect( after.find( ( f ) => f.asset_id === v2.id ) ).toBeUndefined();
 	} );
 
 	test( 'deleting an asset removes it and its feedback from review', async () => {

@@ -4,8 +4,9 @@
  * Production feedback is the marketing review's comment flow, signed in or
  * through a personal link: the same page model (load phase, event, reviewer
  * and each asset's independent draft, pending submission key and comment
- * state), the same token header, without reactions. This module only adds
- * the production REST path; the view renders from the shared model.
+ * state), the same token header, and the same verdict state (#2744), kept
+ * per still and per video revision. This module only adds the production
+ * REST path and feedback units; the view renders from the shared model.
  *
  * @package FairEventsExperimental
  */
@@ -20,6 +21,7 @@ export {
 	TOKEN_HEADER,
 	canSendComment,
 	initialState,
+	nextReaction,
 	loadReview,
 	newSubmissionKey,
 	requestHeaders,
@@ -52,11 +54,29 @@ export const feedbackKey = ( asset, revision ) =>
 	revision ? `revision-${ revision.id }` : `asset-${ asset.id }`;
 
 /**
+ * Production verdict values.
+ */
+export const VERDICT_VALUES = { approve: 'approve', reject: 'reject' };
+
+/**
+ * The reviewer's own verdict on a still (`revisionId` null) or a revision.
+ *
+ * @param {Object}      asset      Asset from the API, with `verdicts`.
+ * @param {number|null} revisionId Revision ID of a video.
+ * @return {string|null} Verdict.
+ */
+const ownVerdict = ( asset, revisionId ) =>
+	( asset.verdicts || [] ).find(
+		( verdict ) => ( verdict.revision_id ?? null ) === revisionId
+	)?.verdict || null;
+
+/**
  * The feedback units of a review: one per still and one per video revision,
- * in the shape the shared page model keeps feedback for.
+ * in the shape the shared page model keeps feedback for. A new revision
+ * has its own unit, so it starts without a verdict.
  *
  * @param {Object[]} assets Assets from the API.
- * @return {Object[]} `{ id, comments }` units.
+ * @return {Object[]} `{ id, comments, reaction }` units.
  */
 export function feedbackUnits( assets ) {
 	return ( assets || [] ).flatMap( ( asset ) =>
@@ -66,8 +86,15 @@ export function feedbackUnits( assets ) {
 					comments: ( asset.comments || [] ).filter(
 						( comment ) => comment.revision_id === revision.id
 					),
+					reaction: ownVerdict( asset, revision.id ),
 				} ) )
-			: [ { id: feedbackKey( asset, null ), comments: asset.comments } ]
+			: [
+					{
+						id: feedbackKey( asset, null ),
+						comments: asset.comments,
+						reaction: ownVerdict( asset, null ),
+					},
+				]
 	);
 }
 
