@@ -830,10 +830,36 @@ for a still), or the same routes under `/production-review/invitation`
 with a personal link's token. An asset ID is
 always resolved inside the date in the URL, so an ID of another date is a 404.
 
+## Marketing overview (#2731)
+
+A top-level **Marketing** menu (`admin.php?page=fair-events-marketing`,
+`manage_options`, only while the bundle is on) shows two sections:
+**Occasions** (below) and **Events**. The former `fair-events-marketing-assets`
+slug is a hidden page with the same gate and capability that redirects
+(302) to the overview, keeping a numeric `occasion` parameter.
+
+**Events** lists, from `GET /fair-events/v1/marketing-overview/events`
+(`API\MarketingOverviewController`; organizers only, dates of events
+the user may not edit left out):
+
+- every event date with at least one saved marketing or production asset,
+  whatever its date or status, with the sum of both counts. A production
+  video counts once however many revisions it has. Production assets are
+  counted while their tables exist, also with Team Members off;
+- every active event date without assets, drafts included, that **starts**
+  from today through 30 calendar days ahead, inclusive, in the site's
+  timezone, marked **Nothing prepared**.
+
+Rows (`id`, `title` as stored, site-local `start_date`, `asset_count`,
+`manage_url`) are sorted by date, undated last, then by ID. Each links to
+that date in Manage Event: the Production tab for a date with only
+production assets while Team Members is on, the Marketing tab otherwise.
+The section loads independently of the occasions, with its own error and
+empty states.
+
 ## Marketing occasions (#2719)
 
-A top-level **Marketing Assets** menu (`admin.php?page=fair-events-marketing-assets`,
-`manage_options`, only while the bundle is on) keeps promotional text and
+The **Occasions** section of the Marketing overview keeps promotional text and
 images for **occasions** that are not events, such as a summer promotion or a
 website launch. Event assets stay in the Marketing tab of Manage Event, with
 their own tables, API and public links; nothing about them changes, and

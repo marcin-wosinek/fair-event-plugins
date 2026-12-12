@@ -737,6 +737,8 @@ class Plugin {
 			'rest_api_init',
 			static function () {
 				( new \FairEventsExperimental\API\MarketingOccasionsController() )->register_routes();
+				// The Marketing overview's event dates (#2731).
+				( new \FairEventsExperimental\API\MarketingOverviewController() )->register_routes();
 			}
 		);
 

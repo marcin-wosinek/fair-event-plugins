@@ -269,6 +269,31 @@ class ProductionAssetRepository {
 	}
 
 	/**
+	 * Number of production assets of every event date that has at least
+	 * one. A video counts once however many revisions it has: revisions
+	 * live in their own table, one asset row per video or still.
+	 *
+	 * @return array<int,int> Asset count keyed by event date ID.
+	 */
+	public function counts_by_event_date() {
+		global $wpdb;
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT event_date_id, COUNT(*) AS asset_count FROM %i GROUP BY event_date_id',
+				self::table( self::ASSETS_TABLE )
+			),
+			ARRAY_A
+		);
+
+		$counts = array();
+		foreach ( (array) $rows as $row ) {
+			$counts[ (int) $row['event_date_id'] ] = (int) $row['asset_count'];
+		}
+		return $counts;
+	}
+
+	/**
 	 * One asset.
 	 *
 	 * @param int  $id         Asset ID.
