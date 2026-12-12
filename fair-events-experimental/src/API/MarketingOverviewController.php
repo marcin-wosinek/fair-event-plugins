@@ -11,6 +11,7 @@ use DateTimeImmutable;
 use FairEvents\Models\EventDates;
 use FairEventsExperimental\Core\Plugin;
 use FairEventsExperimental\Models\MarketingAssetRepository;
+use FairEventsExperimental\Models\MarketingWorkflowRepository;
 use FairEventsExperimental\Models\ProductionAssetRepository;
 use WP_Error;
 use WP_REST_Controller;
@@ -123,7 +124,11 @@ class MarketingOverviewController extends WP_REST_Controller {
 			? ( new ProductionAssetRepository() )->counts_by_event_date()
 			: array();
 
-		$dates = self::load_dates( array_merge( array_keys( $marketing ), array_keys( $production ) ) );
+		$phases = MarketingWorkflowRepository::is_installed()
+			? ( new MarketingWorkflowRepository() )->phase_counts( MarketingWorkflowRepository::OWNER_EVENT_DATE )
+			: array();
+
+		$dates = self::load_dates( array_merge( array_keys( $marketing ), array_keys( $production ), array_keys( $phases ) ) );
 
 		$today = new DateTimeImmutable( 'today', wp_timezone() );
 		$first = $today->format( 'Y-m-d' );
@@ -152,6 +157,12 @@ class MarketingOverviewController extends WP_REST_Controller {
 				'title'       => (string) $event_date->get_display_title(),
 				'start_date'  => $event_date->start_date ? (string) $event_date->start_date : null,
 				'asset_count' => $marketing_count + $production_count,
+				// Deliverables per phase (#2733): each counts at most once
+				// in each, and one can be in both.
+				'phases'      => array(
+					'production'       => $phases[ $id ]['production'] ?? 0,
+					'ready_to_publish' => $phases[ $id ]['ready'] ?? 0,
+				),
 				'manage_url'  => add_query_arg(
 					array(
 						'page'          => 'fair-events-manage-event',

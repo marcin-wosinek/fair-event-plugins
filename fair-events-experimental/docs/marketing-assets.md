@@ -873,11 +873,151 @@ the user may not edit left out):
   timezone, marked **Nothing prepared**.
 
 Rows (`id`, `title` as stored, site-local `start_date`, `asset_count`,
-`manage_url`) are sorted by date, undated last, then by ID. Each links to
+`phases`, `manage_url`) are sorted by date, undated last, then by ID.
+`phases` is `{ production, ready_to_publish }`: the date's deliverables in
+each phase of the [marketing workflow](#production-and-ready-to-publish-2733),
+each counted at most once per phase. Each links to
 that date in Manage Event: the Production tab for a date with only
 production assets while Team Members is on, the Marketing tab otherwise.
 The section loads independently of the occasions, with its own error and
 empty states.
+
+## Production and Ready to publish (#2733)
+
+One two-phase workflow for an event date's marketing work, built so that
+occasions can adopt it next (#2745). This release adds its storage, the
+migration of existing data and the organizer API. The Marketing and
+Production tabs, the review pages, the public collaborator page and the
+Event Content Studio routes above keep reading and writing the legacy
+tables, unchanged; every write through them is copied into the workflow
+in the same save (see [Mirroring](#mirroring)). The screens and the public
+page move onto the workflow in a later release.
+
+### Vocabulary
+
+- **Deliverable**: one piece the team needs, such as "Instagram story –
+  early bird", owned by an event date. Its `kind` is `image` (one PNG or
+  JPEG, optionally with its SVG source), `frames` (1–30 ordered images) or
+  `video` (one MP4, WebM, MOV or OGV with up to 30 ordered stills). An
+  optional `format` names the channel, such as `instagram-story`.
+- **Alternative**: a different design of the same deliverable.
+- **Revision**: a numbered iteration of one alternative. Its files and
+  their order never change: other files, or the same files in another
+  order, are the next revision. Feedback stays with its revision.
+- **Frames**: the ordered images of one revision (frames, or a video's
+  stills).
+- **Publication**: the organizer's approval of one revision for **Ready to
+  publish**, with its text, text format and optional **From** and **To**
+  usage days, who approved it and when. It keeps pointing at that revision
+  when newer ones are saved, until an organizer publishes again, which
+  records a new approval; earlier publications stay as history. Reviewer
+  verdicts never gate it.
+
+A deliverable is in **Production** while it has no publication, or a
+revision saved after its publication; it is in **Ready to publish** while it
+has a publication. One deliverable can be in both, and counts at most once
+in each: with revision 1 published and revision 2 (or another draft
+alternative) saved, the date shows 1 Production and 1 Ready to publish, and
+revision 1 stays approved.
+
+### Data
+
+`Models\MarketingWorkflowRepository` installs eight site-scoped tables on
+`init` while the bundle is on (schema version in
+`fair_events_experimental_marketing_workflow_db_version`):
+`fair_events_marketing_deliverables` (`owner_type` `event_date` and
+`owner_id`), `…_alternatives`, `…_revisions`, `…_revision_media` (role,
+position, attachment and SVG source per file), `…_publications` (one
+active row per deliverable, superseded rows kept), `…_deliverable_members`
+(name disclosures, as on assets), `…_revision_comments` and
+`…_revision_verdicts` (one per team profile and revision). Owners implement
+`Services\MarketingWorkflow\Owner`; `EventDateOwner` is the event-date
+adapter.
+
+Files are ordinary Media Library attachments: anyone with a file's direct
+URL can open it, as described under [Image visibility](#image-visibility).
+A file deleted from the Media Library stays recorded on its revision and
+publication and reads as unavailable.
+
+### Migration
+
+Once per site, on `init` after the tables exist (completion recorded in
+`fair_events_experimental_marketing_workflow_migration`), every legacy asset
+is copied in, each in its own transaction and matched by its legacy ID. A
+run that stops part-way continues on a later request; a repeated run adds
+nothing. Legacy rows are kept.
+
+- Each **marketing asset** becomes one deliverable (`image`, also when it
+  has text only) with one alternative and revision 1, keeping its label,
+  text, text format, usage days, schedule link, SVG source, member links
+  with their name disclosures, and list position. An asset in an **open
+  review request** (one with at least one unrevoked invitation, whether or
+  not Team Members is on) lands in Production. Every other asset, text-only
+  ones and ones whose image was deleted included, is published as a
+  **legacy import** with no recorded approver.
+- Each **production video** becomes a `video` deliverable whose revisions
+  follow its legacy revisions; each **still** becomes an `image`
+  deliverable that keeps its link to the marketing version it came from
+  (`source_deliverable_id`). Production assets are never published.
+- **Comments and verdicts** move with their revision (marketing `love` and
+  `dislike` become `approve` and `reject`). Review requests, invitations and
+  personal links stay where they are and keep working.
+
+### Mirroring
+
+Until the screens move, the legacy routes stay the source of truth for
+legacy assets and the workflow follows them, inside the same transaction
+(a failed copy fails the save with nothing changed):
+
+- A **create** through the marketing asset API (the Studio contract above,
+  `request_id` retries included) adds a deliverable, published and approved
+  by the caller unless the asset is already in an open review request.
+- An **update** with other files adds a revision; on a published asset it
+  also replaces the publication with a new approval, as the public page
+  shows the new files. A text or usage-day edit updates the mirrored
+  revision and the publication in place.
+- A **delete** removes the deliverable with its history.
+- Production uploads, revisions and renames, and comments and verdicts from
+  both review pages, are copied likewise. Lifecycle cleanup (a deleted
+  date, attachment, team link or schedule entry) applies to the workflow
+  too.
+
+### REST
+
+Organizers (the [authentication](#authentication) of the asset routes), in
+`fair-events/v1` under
+`/event-dates/{event_date_id}/marketing-deliverables`, registered only while
+the bundle is on. Nothing here is public.
+
+| Route                                                       | Methods | Notes                                                                                                                                      |
+| ----------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `` (collection)                                             | GET     | `{ items, counts: { production, ready_to_publish } }`, in list order.                                                                      |
+| `` (collection)                                             | POST    | `kind`, `label`, optional `format`, `alternative_label`, `media`, `text`, `text_format`. 201 with the deliverable.                         |
+| `/{deliverable_id}`                                         | GET     | One deliverable, with `publication_history`.                                                                                               |
+| `/{deliverable_id}`                                         | PATCH   | `label`, `format`.                                                                                                                         |
+| `/{deliverable_id}`                                         | DELETE  | `{ deleted, previous }`. 409 `marketing_deliverable_published` while published; 409 `marketing_deliverable_legacy` for a copy.             |
+| `/{deliverable_id}/alternatives`                            | POST    | Optional `label`, `media`, `text`, `text_format`. 201.                                                                                     |
+| `/{deliverable_id}/alternatives/{alternative_id}/revisions` | POST    | `media`, optional `text`, `text_format`. 201. The same files, order and text as the latest revision is 400 `marketing_revision_unchanged`. |
+| `/{deliverable_id}/publication`                             | PUT     | `revision_id`, optional `text` (default: the revision's), `text_format`, `use_from`, `use_to`. Records the approver and time.              |
+
+`media` is an ordered list of `{ role, attachment_id, source_attachment_id }`:
+role `image` for an image, `frame` for frames, `video` then `still` for a
+video. Every file must be usable and readable by the user; an SVG source
+passes the [SVG checks](#svg-sources). Errors are 400 `rest_invalid_param`
+with `data.details.<field>.code` (`marketing_deliverable_kind_invalid`,
+`marketing_deliverable_label_invalid`, `marketing_deliverable_format_invalid`,
+`marketing_media_*`, `marketing_text_*`, `marketing_publication_*`), 404
+`rest_event_date_not_found`, `marketing_deliverable_not_found` or
+`marketing_alternative_not_found` (an ID of another date included), and 500
+`marketing_deliverable_save_failed`.
+
+A deliverable lists its `alternatives` with their `revisions` (number,
+text, `media` with each file's availability, `feedback` with comments,
+verdicts and counts), `phases` (`production`, `ready_to_publish`),
+`members`, `legacy` (`{ source, id }` for a copied asset, else null) and its
+active `publication` (text, days, the source revision's media,
+`source: { alternative_id, revision_id, number }`, `approved_by`,
+`approved_at`, `legacy_import`).
 
 ## Marketing occasions (#2719)
 

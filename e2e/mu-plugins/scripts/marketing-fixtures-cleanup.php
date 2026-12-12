@@ -11,8 +11,8 @@
  *
  * - event dates through `EventDates::delete_by_id()`, generated occurrences
  *   before their masters, so each fires `fair_events_event_date_deleted` and
- *   its marketing assets and team assignments go too (also with the bundles
- *   off);
+ *   its marketing assets, marketing deliverables (#2733) and team
+ *   assignments go too (also with the bundles off);
  * - posts and attachments force-deleted through WordPress, so attachment
  *   files and metadata go too, after the undated event date Fair Events
  *   created for each post;
@@ -36,6 +36,7 @@ require_once ABSPATH . 'wp-admin/includes/user.php';
 
 use FairEvents\Models\EventDates;
 use FairEventsExperimental\Models\MarketingAssetRepository;
+use FairEventsExperimental\Models\MarketingWorkflowRepository;
 use FairEventsExperimental\Models\TeamMemberRepository;
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off teardown script, no cache to honour.
@@ -268,6 +269,9 @@ if ( $fair_e2e_mc_ids['event_dates'] ) {
 	$fair_e2e_mc_checks[] = array( 'generated occurrences', $fair_e2e_mc_dates_table, 'master_id', $fair_e2e_mc_ids['event_dates'] );
 	if ( MarketingAssetRepository::is_installed() ) {
 		$fair_e2e_mc_checks[] = array( 'marketing assets', MarketingAssetRepository::assets_table(), 'event_date_id', $fair_e2e_mc_ids['event_dates'] );
+	}
+	if ( MarketingWorkflowRepository::is_installed() ) {
+		$fair_e2e_mc_checks[] = array( 'marketing deliverables', MarketingWorkflowRepository::table( MarketingWorkflowRepository::DELIVERABLES_TABLE ), 'owner_id', $fair_e2e_mc_ids['event_dates'] );
 	}
 	if ( $fair_e2e_mc_team_installed ) {
 		$fair_e2e_mc_checks[] = array( 'event team assignments', TeamMemberRepository::memberships_table(), 'owner_event_date_id', $fair_e2e_mc_ids['event_dates'] );
