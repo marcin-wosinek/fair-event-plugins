@@ -40,6 +40,11 @@ const scheduleCard = ( page, title ) =>
 		has: page.getByRole( 'heading', { name: title, exact: true } ),
 	} );
 
+// A long activity title must not widen its card's Save photos button
+// (#2736): every activity uses the same short label.
+const LONG_TITLE =
+	'Landscapes at golden hour along the northern coastline, with long exposures';
+
 const photoItem = ( scope, heading ) =>
 	scope.locator( '.fair-events-images-item', {
 		has: scope.page().getByRole( 'heading', { name: heading } ),
@@ -305,7 +310,7 @@ test.describe( 'Event photos', () => {
 					{
 						key: 'b',
 						ticket_option_id: null,
-						title: 'Landscapes',
+						title: LONG_TITLE,
 						start_datetime: '2035-06-01 12:00:00',
 						end_datetime: '2035-06-01 13:00:00',
 					},
@@ -344,7 +349,7 @@ test.describe( 'Event photos', () => {
 
 		await page.goto( manageUrl( eventDateId, 'schedule' ) );
 		const portraits = scheduleCard( page, 'Portraits' );
-		const landscapes = scheduleCard( page, 'Landscapes' );
+		const landscapes = scheduleCard( page, LONG_TITLE );
 		await expect(
 			portraits.getByRole( 'heading', { name: `1. ${ names[ 0 ] }` } )
 		).toBeVisible();
@@ -371,8 +376,17 @@ test.describe( 'Event photos', () => {
 		await landscapes
 			.getByRole( 'button', { name: `Move ${ names[ 1 ] } up` } )
 			.click();
+		// Both activities show the identical label, whatever the title length.
+		for ( const scope of [ portraits, landscapes ] ) {
+			await expect(
+				scope.getByRole( 'button', {
+					name: 'Save photos',
+					exact: true,
+				} )
+			).toHaveText( 'Save photos' );
+		}
 		await portraits
-			.getByRole( 'button', { name: 'Save photos for Portraits' } )
+			.getByRole( 'button', { name: 'Save photos', exact: true } )
 			.click();
 		await expect(
 			savedNotice( portraits, 'Photos for Portraits saved.' )
@@ -381,10 +395,10 @@ test.describe( 'Event photos', () => {
 			landscapes.getByRole( 'heading', { name: `1. ${ names[ 1 ] }` } )
 		).toBeVisible();
 		await landscapes
-			.getByRole( 'button', { name: 'Save photos for Landscapes' } )
+			.getByRole( 'button', { name: 'Save photos', exact: true } )
 			.click();
 		await expect(
-			savedNotice( landscapes, 'Photos for Landscapes saved.' )
+			savedNotice( landscapes, `Photos for ${ LONG_TITLE } saved.` )
 		).toBeVisible();
 
 		await page.reload();
@@ -396,7 +410,7 @@ test.describe( 'Event photos', () => {
 			portraitsShared.getByTestId( 'focal-outline' )
 		).toHaveAttribute( 'style', /left: 35%/ );
 		const landscapesShared = photoItem(
-			scheduleCard( page, 'Landscapes' ),
+			scheduleCard( page, LONG_TITLE ),
 			`2. ${ names[ 0 ] }`
 		);
 		await expect( landscapesShared ).toBeVisible();

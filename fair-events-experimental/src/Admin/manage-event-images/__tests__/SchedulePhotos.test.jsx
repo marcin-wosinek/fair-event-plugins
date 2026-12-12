@@ -233,7 +233,7 @@ describe( 'Schedule photos', () => {
 		await act( async () => {
 			fireEvent.click(
 				juggling.getByRole( 'button', {
-					name: 'Save photos for Juggling',
+					name: 'Save photos',
 				} )
 			);
 		} );
@@ -281,7 +281,7 @@ describe( 'Schedule photos', () => {
 			} );
 		await act( async () => {
 			fireEvent.click(
-				acro.getByRole( 'button', { name: 'Save photos for Acro' } )
+				acro.getByRole( 'button', { name: 'Save photos' } )
 			);
 		} );
 
@@ -296,6 +296,79 @@ describe( 'Schedule photos', () => {
 				{ selector: '.components-notice__content' }
 			)
 		).not.toBeInTheDocument();
+		expect(
+			acro.getByRole( 'heading', { name: '1. Photo 501' } )
+		).toBeInTheDocument();
+	} );
+
+	it( 'labels every item’s save button Save photos, whatever its title length, and saves only that item', async () => {
+		const longTitle =
+			'Juggling workshop for beginners and returning performers in the big top';
+		routes.schedule = () =>
+			schedule( [
+				scheduleItem( 11, 'Acro', '10:00' ),
+				scheduleItem( 12, longTitle, '11:00' ),
+			] );
+		routes.images = () =>
+			imagesPayload( [
+				list( 11, 'Acro', 'r-11', [
+					image( 1, 500 ),
+					image( 2, 501 ),
+				] ),
+				list( 12, longTitle, 'r-12', [
+					image( 3, 502 ),
+					image( 4, 503 ),
+				] ),
+			] );
+		renderSchedule();
+		await screen.findByRole( 'heading', { name: '2. Photo 503' } );
+
+		const acro = within( card( 'Acro' ) );
+		const long = within( card( longTitle ) );
+		for ( const scope of [ acro, long ] ) {
+			expect(
+				scope.getByRole( 'button', { name: 'Save photos' } )
+			).toHaveTextContent( /^Save photos$/ );
+		}
+
+		fireEvent.click(
+			acro.getByRole( 'button', { name: 'Move Photo 501 up' } )
+		);
+		fireEvent.click(
+			long.getByRole( 'button', { name: 'Move Photo 503 up' } )
+		);
+		routes.save = () =>
+			Promise.resolve(
+				imagesPayload( [
+					list( 11, 'Acro', 'r-11', [
+						image( 1, 500 ),
+						image( 2, 501 ),
+					] ),
+					list( 12, longTitle, 'r-12b', [
+						image( 4, 503 ),
+						image( 3, 502 ),
+					] ),
+				] )
+			);
+		await act( async () => {
+			fireEvent.click(
+				long.getByRole( 'button', { name: 'Save photos' } )
+			);
+		} );
+
+		const puts = apiFetch.mock.calls
+			.map( ( [ options ] ) => options )
+			.filter( ( options ) => options.method === 'PUT' );
+		expect( puts ).toHaveLength( 1 );
+		expect( puts[ 0 ].path ).toBe(
+			'/fair-events-experimental/v1/event-dates/7/images/schedule-items/12'
+		);
+		expect(
+			await long.findByText( `Photos for ${ longTitle } saved.`, {
+				selector: '.components-notice__content',
+			} )
+		).toBeInTheDocument();
+		// Acro keeps its own pending order.
 		expect(
 			acro.getByRole( 'heading', { name: '1. Photo 501' } )
 		).toBeInTheDocument();
@@ -335,7 +408,7 @@ describe( 'Schedule photos', () => {
 		await waitFor( () =>
 			expect(
 				within( card( 'Clowning' ) ).getByRole( 'button', {
-					name: 'Save photos for Clowning',
+					name: 'Save photos',
 				} )
 			).toBeInTheDocument()
 		);

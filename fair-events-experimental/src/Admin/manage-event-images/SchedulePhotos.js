@@ -114,10 +114,9 @@ function Controller( {
 					list={ list }
 					meta={ photos.meta }
 					listName={ entryName }
-					saveLabel={ sprintf(
-						/* translators: %s: programme item name */
-						__( 'Save photos for %s', 'fair-events-experimental' ),
-						entryName
+					saveLabel={ __(
+						'Save photos',
+						'fair-events-experimental'
 					) }
 					emptyText={ __(
 						'No photos for this item yet.',
