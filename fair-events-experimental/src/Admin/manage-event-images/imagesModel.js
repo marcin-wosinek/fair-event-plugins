@@ -1,7 +1,8 @@
 /**
  * Event Images - list and focal-region model
  *
- * Pure helpers shared by the Images tab and its tests. A focal region is a
+ * Pure helpers shared by the photo editors (Overview's Event photos card
+ * and each programme item in Schedule) and their tests. A focal region is a
  * circle on the image as displayed: centerX and centerY are fractions of
  * the width and height from the top left, radius a fraction of the shorter
  * side (see docs/event-images.md).
@@ -247,6 +248,28 @@ export function circleStyle( circle, width, height ) {
 		top: `${ circle.centerY * 100 }%`,
 		width: `${ ( diameter / width ) * 100 }%`,
 		height: `${ ( diameter / height ) * 100 }%`,
+	};
+}
+
+/**
+ * Box size for showing an image of known size: fits maxWidth × maxHeight
+ * without upscaling and keeps the aspect ratio when the screen is
+ * narrower, so circle percentages match the image in every box.
+ *
+ * @param {number|null} width     Oriented width.
+ * @param {number|null} height    Oriented height.
+ * @param {number}      maxWidth  Largest width, in CSS pixels.
+ * @param {number}      maxHeight Largest height, in CSS pixels.
+ * @return {Object} Inline style.
+ */
+export function previewSize( width, height, maxWidth, maxHeight ) {
+	if ( ! width || ! height ) {
+		return {};
+	}
+	const scale = Math.min( 1, maxWidth / width, maxHeight / height );
+	return {
+		width: `${ Math.round( width * scale ) }px`,
+		aspectRatio: `${ width } / ${ height }`,
 	};
 }
 

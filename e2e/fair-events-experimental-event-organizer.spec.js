@@ -247,7 +247,7 @@ test.describe( 'Event organizer', () => {
 		await page.goto( manageUrl( pageEvent.id, 'organizer' ) );
 
 		await expect(
-			page.getByRole( 'tab', { name: 'Event Details', selected: true } )
+			page.getByRole( 'tab', { name: 'Overview', selected: true } )
 		).toBeVisible();
 		expect( new URL( page.url() ).searchParams.has( 'tab' ) ).toBe( false );
 		await expect(
@@ -281,7 +281,7 @@ test.describe( 'Event organizer', () => {
 		// An unsaved choice marks Event Details and survives switching tabs.
 		await organizerSelect( page ).selectOption( { label: 'South Club' } );
 		await page.getByRole( 'tab', { name: 'Admin' } ).click();
-		await page.getByRole( 'tab', { name: 'Event Details •' } ).click();
+		await page.getByRole( 'tab', { name: 'Overview •' } ).click();
 		await expect( organizerSelect( page ) ).toHaveValue( south.id );
 
 		await organizerSelect( page ).selectOption( { label: 'North Club' } );

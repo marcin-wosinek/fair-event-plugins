@@ -123,7 +123,7 @@ it( 'renders built-in Event Details and Admin tabs after loading', async () => {
 		).toBeInTheDocument()
 	);
 	expect(
-		screen.getByRole( 'tab', { name: 'Event Details' } )
+		screen.getByRole( 'tab', { name: 'Overview' } )
 	).toBeInTheDocument();
 } );
 
@@ -219,7 +219,7 @@ describe( 'Event Details sections (#2305)', () => {
 
 		fireEvent.click( section );
 		expect(
-			await screen.findByRole( 'tab', { name: 'Event Details •' } )
+			await screen.findByRole( 'tab', { name: 'Overview •' } )
 		).toBeInTheDocument();
 	} );
 
@@ -231,9 +231,61 @@ describe( 'Event Details sections (#2305)', () => {
 			await screen.findByRole( 'button', { name: 'Section for 1' } )
 		).toBeInTheDocument();
 		expect(
-			screen.getByRole( 'tab', { name: 'Event Details' } )
+			screen.getByRole( 'tab', { name: 'Overview' } )
 		).toHaveAttribute( 'aria-selected', 'true' );
 		expect( window.location.search ).toBe( '?event_date_id=1' );
+	} );
+
+	it( 'opens an old Images tab link on Overview (#2736)', async () => {
+		window.history.replaceState( {}, '', '?event_date_id=1&tab=images' );
+		render( <ManageEventApp /> );
+
+		expect(
+			await screen.findByRole( 'button', { name: 'Section for 1' } )
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole( 'tab', { name: 'Overview' } )
+		).toHaveAttribute( 'aria-selected', 'true' );
+		expect( window.location.search ).toBe( '?event_date_id=1' );
+	} );
+} );
+
+describe( 'Own-card sections (#2736)', () => {
+	const NAMESPACE = 'test/own-card-2736';
+
+	beforeEach( () => {
+		addFilter(
+			'fairEvents.manageEvent.detailsSections',
+			NAMESPACE,
+			( sections ) => [
+				...sections,
+				{
+					name: 'photos',
+					title: 'Event photos',
+					placement: 'own-card',
+					render: () => <p>Photos section</p>,
+				},
+			]
+		);
+	} );
+
+	afterEach( () => {
+		removeFilter( 'fairEvents.manageEvent.detailsSections', NAMESPACE );
+	} );
+
+	it( 'renders the section in its own titled card, outside Details', async () => {
+		window.history.replaceState( {}, '', '?event_date_id=1' );
+		render( <ManageEventApp /> );
+
+		const content = await screen.findByText( 'Photos section' );
+		const card = content.closest( '.fair-events-section-card' );
+		expect( card ).not.toBeNull();
+		expect(
+			within( card ).getByRole( 'heading', { name: 'Event photos' } )
+		).toBeInTheDocument();
+		expect(
+			within( card ).queryByLabelText( 'Categories' )
+		).not.toBeInTheDocument();
 	} );
 } );
 
@@ -466,7 +518,7 @@ it( 'disables Prices and Finance tabs for external-URL events', async () => {
 	// Prices tab is disabled, so the initial tab falls back to Event Details.
 	await waitFor( () =>
 		expect(
-			screen.getByRole( 'tab', { name: 'Event Details' } )
+			screen.getByRole( 'tab', { name: 'Overview' } )
 		).toBeInTheDocument()
 	);
 	expect( screen.getByRole( 'tab', { name: 'Prices' } ) ).toHaveAttribute(
@@ -677,7 +729,7 @@ describe.each( [
 			render( <ManageEventApp /> );
 
 			expect(
-				await screen.findByRole( 'tab', { name: 'Event Details' } )
+				await screen.findByRole( 'tab', { name: 'Overview' } )
 			).toHaveAttribute( 'aria-selected', 'true' );
 			expect(
 				screen.queryByRole( 'tab', { name: 'List' } )
@@ -700,7 +752,7 @@ describe.each( [
 				render( <ManageEventApp /> );
 
 				expect(
-					await screen.findByRole( 'tab', { name: 'Event Details' } )
+					await screen.findByRole( 'tab', { name: 'Overview' } )
 				).toHaveAttribute( 'aria-selected', 'true' );
 				expect(
 					screen.queryByRole( 'tab', { name: 'Prices' } )
@@ -733,7 +785,7 @@ describe.each( [
 			render( <ManageEventApp /> );
 
 			expect(
-				await screen.findByRole( 'tab', { name: 'Event Details' } )
+				await screen.findByRole( 'tab', { name: 'Overview' } )
 			).toHaveAttribute( 'aria-selected', 'true' );
 			expect(
 				screen.getByRole( 'tab', { name: 'List' } )
@@ -955,7 +1007,7 @@ describe( 'edit instances modal (#981 Part 3)', () => {
 		render( <ManageEventApp /> );
 		await waitFor( () =>
 			expect(
-				screen.getByRole( 'tab', { name: 'Event Details' } )
+				screen.getByRole( 'tab', { name: 'Overview' } )
 			).toBeInTheDocument()
 		);
 
@@ -1003,7 +1055,7 @@ describe( 'create-on-the-fly categories (#992)', () => {
 		render( <ManageEventApp /> );
 		await waitFor( () =>
 			expect(
-				screen.getByRole( 'tab', { name: 'Event Details' } )
+				screen.getByRole( 'tab', { name: 'Overview' } )
 			).toBeInTheDocument()
 		);
 
@@ -1899,14 +1951,14 @@ describe( 'per-tab save model (#987)', () => {
 
 		const titleInput = await screen.findByLabelText( 'Title' );
 		expect(
-			screen.getByRole( 'tab', { name: 'Event Details' } )
+			screen.getByRole( 'tab', { name: 'Overview' } )
 		).toBeInTheDocument();
 
 		fireEvent.change( titleInput, { target: { value: 'Edited title' } } );
 
 		await waitFor( () =>
 			expect(
-				screen.getByRole( 'tab', { name: 'Event Details •' } )
+				screen.getByRole( 'tab', { name: 'Overview •' } )
 			).toBeInTheDocument()
 		);
 		expect( addListenerSpy ).toHaveBeenCalledWith(
@@ -1939,7 +1991,7 @@ describe( 'per-tab save model (#987)', () => {
 
 		await waitFor( () =>
 			expect(
-				screen.getByRole( 'tab', { name: 'Event Details •' } )
+				screen.getByRole( 'tab', { name: 'Overview •' } )
 			).toBeInTheDocument()
 		);
 
@@ -1949,7 +2001,7 @@ describe( 'per-tab save model (#987)', () => {
 
 		await waitFor( () =>
 			expect(
-				screen.getByRole( 'tab', { name: 'Event Details' } )
+				screen.getByRole( 'tab', { name: 'Overview' } )
 			).toBeInTheDocument()
 		);
 	} );
@@ -2157,7 +2209,7 @@ describe( 'Statistics tab (#1726)', () => {
 		render( <ManageEventApp /> );
 
 		expect(
-			await screen.findByRole( 'tab', { name: 'Event Details' } )
+			await screen.findByRole( 'tab', { name: 'Overview' } )
 		).toHaveAttribute( 'aria-selected', 'true' );
 		expect(
 			screen.queryByRole( 'tab', { name: 'Statistics' } )
@@ -2195,7 +2247,7 @@ describe( 'Statistics tab (#1726)', () => {
 		render( <ManageEventApp /> );
 
 		expect(
-			await screen.findByRole( 'tab', { name: 'Event Details' } )
+			await screen.findByRole( 'tab', { name: 'Overview' } )
 		).toHaveAttribute( 'aria-selected', 'true' );
 		expect(
 			screen.getByRole( 'tab', { name: 'Statistics' } )
@@ -2556,7 +2608,7 @@ describe( 'draft and publish (#1692)', () => {
 			'Edited title'
 		);
 		expect(
-			screen.getByRole( 'tab', { name: 'Event Details •' } )
+			screen.getByRole( 'tab', { name: 'Overview •' } )
 		).toBeInTheDocument();
 		expect(
 			apiFetch.mock.calls.some( ( [ opts ] ) => opts.method === 'PUT' )

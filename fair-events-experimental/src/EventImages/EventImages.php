@@ -84,7 +84,7 @@ class EventImages {
 	}
 
 	/**
-	 * Everything the Images tab and consumers read for an event date.
+	 * Everything the photo editors and consumers read for an event date.
 	 *
 	 * @param EventDates $event_date Requested event date.
 	 * @return array
@@ -120,7 +120,7 @@ class EventImages {
 			'eventDateId'        => (int) $event_date->id,
 			'ownerEventDateId'   => $owner_id,
 			'readOnly'           => $read_only,
-			'ownerEditUrl'       => $read_only ? admin_url( 'admin.php?page=fair-events-manage-event&event_date_id=' . $owner_id . '&tab=images' ) : null,
+			'ownerEditUrl'       => $read_only ? admin_url( 'admin.php?page=fair-events-manage-event&event_date_id=' . $owner_id ) : null,
 			'scheduleAvailable'  => null !== $items,
 			'event'              => array(
 				'revision' => self::revision( $event_rows ),

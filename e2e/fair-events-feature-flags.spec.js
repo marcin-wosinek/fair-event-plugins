@@ -364,7 +364,7 @@ async function openManageEvent( page, eventDateId ) {
 		`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }&tab=prices`
 	);
 	await expect(
-		page.getByRole( 'tab', { name: 'Event Details' } )
+		page.getByRole( 'tab', { name: 'Overview' } )
 	).toBeVisible();
 }
 

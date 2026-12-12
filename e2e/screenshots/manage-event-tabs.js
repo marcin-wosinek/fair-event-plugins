@@ -40,7 +40,7 @@ export const VIEWPORT = { name: 'desktop', width: 1280, height: 900 };
 export const MANAGE_EVENT_TABS = [
 	{
 		name: 'event-details',
-		title: 'Event Details',
+		title: 'Overview',
 		plugin: 'fair-events',
 		prerequisites: [ 'Always offered.' ],
 		ready: ( panel ) => [

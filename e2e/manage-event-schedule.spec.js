@@ -502,7 +502,7 @@ test.describe( 'Manage Event — workshop schedule', () => {
 		}
 
 		// Unsaved edits survive a visit to another tab.
-		await tab( page, 'Event Details' ).click();
+		await tab( page, 'Overview' ).click();
 		await expect(
 			page.getByRole( 'textbox', { name: 'Title', exact: true } )
 		).toBeVisible();

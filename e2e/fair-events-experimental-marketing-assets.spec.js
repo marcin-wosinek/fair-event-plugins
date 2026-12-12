@@ -292,7 +292,7 @@ test.describe( 'Marketing assets', () => {
 		await brief.fill( 'Draft brief: año nuevo' );
 		await page.getByRole( 'button', { name: 'Add asset' } ).click();
 		await useCase.fill( 'Poster' );
-		await page.getByRole( 'tab', { name: 'Event Details' } ).click();
+		await page.getByRole( 'tab', { name: 'Overview' } ).click();
 		await page.getByRole( 'tab', { name: /^Marketing/ } ).click();
 		await expect( brief ).toHaveValue( 'Draft brief: año nuevo' );
 		await expect( useCase ).toHaveValue( 'Poster' );
@@ -1329,7 +1329,7 @@ test.describe( 'Marketing assets', () => {
 				`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }`
 			);
 			await expect(
-				page.getByRole( 'tab', { name: 'Event Details' } )
+				page.getByRole( 'tab', { name: 'Overview' } )
 			).toBeVisible();
 			await expect(
 				page.getByRole( 'tab', { name: 'Marketing' } )

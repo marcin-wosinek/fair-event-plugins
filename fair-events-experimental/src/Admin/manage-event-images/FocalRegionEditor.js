@@ -1,7 +1,7 @@
 /**
  * Focal Region Editor
  *
- * Shows an image with its focal circle. The circle moves by dragging it and
+ * The focal-region dialog's editing surface: an image with its focal circle. The circle moves by dragging it and
  * grows or shrinks with its handle (mouse, pen or touch); the same values
  * are editable with labelled sliders, so the keyboard reaches everything.
  * The parent owns the circle: every change is reported through onChange and
@@ -18,33 +18,14 @@ import {
 	MIN_RADIUS,
 	circleStyle,
 	clampCircle,
+	previewSize,
 } from './imagesModel.js';
 
 const percent = ( value ) => Math.round( value * 1000 ) / 10;
 
-/** Largest preview, in CSS pixels. */
+/** Largest editing preview, in CSS pixels. */
 const PREVIEW_WIDTH = 480;
 const PREVIEW_HEIGHT = 360;
-
-/**
- * Preview box size for an image of known size: fits PREVIEW_WIDTH ×
- * PREVIEW_HEIGHT without upscaling, and keeps the aspect ratio when the
- * screen is narrower.
- *
- * @param {number|null} width  Oriented width.
- * @param {number|null} height Oriented height.
- * @return {Object} Inline style.
- */
-const previewSize = ( width, height ) => {
-	if ( ! width || ! height ) {
-		return {};
-	}
-	const scale = Math.min( 1, PREVIEW_WIDTH / width, PREVIEW_HEIGHT / height );
-	return {
-		width: `${ Math.round( width * scale ) }px`,
-		aspectRatio: `${ width } / ${ height }`,
-	};
-};
 
 export default function FocalRegionEditor( {
 	sourceUrl,
@@ -125,7 +106,12 @@ export default function FocalRegionEditor( {
 				onPointerCancel={ endDrag }
 				// Keep the page from scrolling while a finger drags the circle.
 				style={ {
-					...previewSize( width, height ),
+					...previewSize(
+						width,
+						height,
+						PREVIEW_WIDTH,
+						PREVIEW_HEIGHT
+					),
 					...( circle && ! disabled ? { touchAction: 'none' } : {} ),
 				} }
 			>

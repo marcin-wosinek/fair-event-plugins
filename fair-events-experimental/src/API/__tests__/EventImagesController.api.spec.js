@@ -812,6 +812,8 @@ test.describe( 'EventImagesController', () => {
 		expect( occurrence.body.ownerEditUrl ).toContain(
 			`event_date_id=${ series.id }`
 		);
+		// The photos are on Overview, the default tab (#2736).
+		expect( occurrence.body.ownerEditUrl ).not.toContain( 'tab=' );
 		expect( occurrence.body.event.images ).toEqual(
 			withCircle.body.event.images
 		);
