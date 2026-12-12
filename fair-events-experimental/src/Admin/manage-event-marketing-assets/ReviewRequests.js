@@ -3,9 +3,9 @@
  *
  * Organizers ask event team members for feedback on selected asset
  * versions. The request card (form, links shown once, replace and revoke)
- * is shared with the Production tab; this module gives it the marketing
- * wording and versions. Feedback is shown beside each asset version (see
- * AssetFeedback).
+ * is shared with video and still feedback; this module gives it the marketing
+ * wording and versions. Feedback is shown on each revision of the
+ * Marketing tab's deliverable cards.
  *
  * @package FairEventsExperimental
  */
@@ -13,8 +13,8 @@
 import { useCallback, useEffect, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
-import ReviewRequestsCard, { when } from '../components/ReviewRequestsCard.js';
-import { personName, reviewsPath, verdictCounts } from './reviewsModel.js';
+import ReviewRequestsCard from '../components/ReviewRequestsCard.js';
+import { reviewsPath } from './reviewsModel.js';
 
 const ASSETS_PER_PAGE = 100;
 
@@ -189,66 +189,6 @@ export default function ReviewRequests( { eventDateId, options, reviews } ) {
 			error={ error }
 			reload={ reload }
 		/>
-	);
-}
-
-/**
- * Feedback on one asset version, for its card: the count of approvals and
- * rejections, each reviewer's verdict by name, and the comments. Stored
- * reactions predate the wording (#2744): `love` is shown as Approve and
- * `dislike` as Reject.
- *
- * @param {Object} props          Props.
- * @param {Object} props.feedback `{ comments, reactions }`.
- * @return {JSX.Element|null} Feedback list.
- */
-export function AssetFeedback( { feedback } ) {
-	if (
-		! feedback ||
-		( feedback.comments.length === 0 && feedback.reactions.length === 0 )
-	) {
-		return null;
-	}
-	const verdictText = {
-		love: __( 'Approve', 'fair-events-experimental' ),
-		dislike: __( 'Reject', 'fair-events-experimental' ),
-	};
-	const counts = verdictCounts( feedback.reactions );
-	return (
-		<div className="fair-events-marketing-feedback">
-			<h4>{ __( 'Feedback', 'fair-events-experimental' ) }</h4>
-			{ feedback.reactions.length > 0 && (
-				<p className="fair-events-marketing-verdict-counts">
-					{ verdictSummary( counts ).map( ( text ) => (
-						<span key={ text }>{ text }</span>
-					) ) }
-				</p>
-			) }
-			<ul>
-				{ feedback.reactions.map( ( reaction ) => (
-					<li key={ `r-${ reaction.member_id }` }>
-						{ sprintf(
-							/* translators: 1: team member name, 2: verdict, "Approve" or "Reject" */
-							__( '%1$s: %2$s', 'fair-events-experimental' ),
-							personName( reaction.member ),
-							verdictText[ reaction.reaction ] ||
-								reaction.reaction
-						) }
-					</li>
-				) ) }
-				{ feedback.comments.map( ( comment ) => (
-					<li key={ `c-${ comment.id }` }>
-						<strong>{ personName( comment.member ) }</strong>{ ' ' }
-						<span className="fair-events-marketing-hint">
-							{ when( comment.created_at ) }
-						</span>
-						<p className="fair-events-marketing-feedback-body">
-							{ comment.body }
-						</p>
-					</li>
-				) ) }
-			</ul>
-		</div>
 	);
 }
 

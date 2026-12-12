@@ -1,112 +1,84 @@
 /**
- * Marketing assets - Manage Event tab
+ * Manage Event Marketing tab (#2396, #2733)
  *
- * Lists the marketing assets of this date, filtered by use case if wanted,
- * and edits one at a time: a use case, plain or HTML text, an optional
- * image, an optional SVG source for the team (#2599) and links to the team
- * and schedule. Several image versions can also be added at once under one
- * use case (#2607), each saved as its own asset. Above them, the date's
- * private image brief (#2524) loads and saves on its own. Unsaved edits of
- * all three are parked with the host page while another tab is open.
+ * One tab for an event date's marketing work, in two phases:
+ *
+ * - **Production**: deliverables (a single image, ordered frames or a
+ *   video with its stills), their alternative designs and numbered
+ *   revisions, with the feedback reviewers wrote on each revision.
+ * - **Ready to publish**: the version an organizer approved for each
+ *   deliverable, with its text and usage days.
+ *
+ * The image brief stays at the top. Unsaved editors are kept in the host's
+ * tab draft, so switching tabs does not lose them.
  *
  * @package FairEventsExperimental
  */
 
-import { useState, useEffect, useCallback, useRef } from '@wordpress/element';
+import { useCallback, useEffect, useState } from '@wordpress/element';
 import {
+	Button,
 	Card,
 	CardBody,
-	Button,
-	Spinner,
 	Notice,
-	SelectControl,
+	Spinner,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import {
-	formatTimingStart,
-	formatDateOnly,
-} from 'fair-events-shared/src/dateTime.js';
-import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
 import apiFetch from '@wordpress/api-fetch';
 import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
 import CopyUrlButton from '../components/CopyUrlButton.js';
-import AssetEditor from './AssetEditor.js';
+import ReviewRequestsCard from '../components/ReviewRequestsCard.js';
 import ImageBrief, { useImageBrief } from './ImageBrief.js';
-import VersionsBatch from './VersionsBatch.js';
-import ReviewRequests, {
-	AssetFeedback,
-	useMarketingReviews,
-} from './ReviewRequests.js';
-import { feedbackByAsset } from './reviewsModel.js';
+import ReviewRequests, { useMarketingReviews } from './ReviewRequests.js';
+import WorkEditor from './WorkEditor.js';
+import DetailsEditor from './DetailsEditor.js';
+import PublishModal from './PublishModal.js';
+import { ProductionCard, ReadyCard } from './DeliverableCards.js';
+import { alternativeName } from './WorkflowViews.js';
 import {
-	IDLE_UPLOAD,
-	ROW_FAILED,
-	ROW_SAVING,
-	ROW_UNCERTAIN,
-	editRow,
-	emptyBatch,
-	isBatchDirty,
-	isUncertainFailure,
-	restoreBatch,
-	rowPayload,
-	updateRow,
-} from './batchModel.js';
+	allRevisions,
+	deliverablePath,
+	deliverablesPath,
+	detailsFormFor,
+	detailsPayload,
+	emptyWorkForm,
+	inProduction,
+	isDetailsDirty,
+	isWorkDirty,
+	newerRevisions,
+	publishFormFor,
+	publishPayload,
+	readyToPublish,
+	restoreEditor,
+	workFormFor,
+	workPayload,
+} from './workflowModel.js';
 import {
-	emptyForm,
-	formFromAsset,
-	hasMeaningfulText,
-	isFormDirty,
-	memberName,
-	toPayload,
-} from './assetsModel.js';
+	productionReviewCopy,
+	productionReviewItems,
+} from './productionReview.js';
 
 export const TAB_NAME = 'marketing-assets';
 
-const PER_PAGE = 100;
+const errorOf = ( err, fallback ) => ( {
+	message: err?.message || fallback,
+	params: err?.data?.params || null,
+} );
 
-const basePath = ( eventDateId ) =>
-	`/fair-events/v1/event-dates/${ eventDateId }/marketing-assets`;
-
-const listPath = ( eventDateId, page, label ) => {
-	const query = new URLSearchParams( {
-		per_page: String( PER_PAGE ),
-		page: String( page ),
-	} );
-	if ( label ) {
-		query.set( 'label', label );
+const isEditorDirty = ( editor ) => {
+	if ( ! editor ) {
+		return false;
 	}
-	return `${ basePath( eventDateId ) }?${ query.toString() }`;
-};
-
-const labelOf = ( asset ) =>
-	asset.label?.trim() || __( '(no use case)', 'fair-events-experimental' );
-
-/**
- * Editor state for an asset (or a new one).
- *
- * @param {Object|null} asset Stored asset, null for a new one.
- * @return {Object} Editor state.
- */
-const startEditing = ( asset ) => {
-	const form = asset ? formFromAsset( asset ) : emptyForm();
-	return {
-		assetId: asset ? asset.id : null,
-		form,
-		original: form,
-		imageRemoved: !! asset?.image_removed,
-		linkedMembers: asset?.members || [],
-		linkedScheduleItem: asset?.schedule_item || null,
-		filesLocked: !! asset?.in_review,
-	};
+	return 'details' === editor.mode
+		? isDetailsDirty( editor.form, editor.original )
+		: isWorkDirty( editor.form, editor.original );
 };
 
 export default function MarketingAssets( {
 	eventDateId,
-	eventDate,
-	eventTitle,
 	setTabDirty,
 	getTabDraft,
 	setTabDraft,
@@ -115,22 +87,19 @@ export default function MarketingAssets( {
 	const [ loadError, setLoadError ] = useState( null );
 	const [ reloadKey, setReloadKey ] = useState( 0 );
 	const [ options, setOptions ] = useState( null );
-	const [ assets, setAssets ] = useState( [] );
-	const [ total, setTotal ] = useState( 0 );
-	const [ page, setPage ] = useState( 1 );
-	const [ loadingMore, setLoadingMore ] = useState( false );
-	const [ editing, setEditing ] = useState( null );
+	const [ items, setItems ] = useState( [] );
+	const [ counts, setCounts ] = useState( {
+		production: 0,
+		ready_to_publish: 0,
+	} );
+	const [ production, setProduction ] = useState( null );
+	const [ editor, setEditor ] = useState( null );
 	const [ saving, setSaving ] = useState( false );
 	const [ saveError, setSaveError ] = useState( null );
 	const [ notice, setNotice ] = useState( null );
-	const [ sourceUpload, setSourceUpload ] = useState( IDLE_UPLOAD );
-	const [ labels, setLabels ] = useState( [] );
-	const [ labelFilter, setLabelFilter ] = useState( '' );
-	const [ filtering, setFiltering ] = useState( false );
-	const [ batch, setBatch ] = useState( null );
-	const [ batchSaving, setBatchSaving ] = useState( false );
-	const [ batchResult, setBatchResult ] = useState( null );
-	const batchSavingRef = useRef( false );
+	const [ publishing, setPublishing ] = useState( null );
+	const [ publishBusy, setPublishBusy ] = useState( false );
+	const [ publishError, setPublishError ] = useState( null );
 	const deletion = useConfirmAction();
 	const brief = useImageBrief(
 		eventDateId,
@@ -138,39 +107,51 @@ export default function MarketingAssets( {
 	);
 	const reviewsAvailable = !! options?.reviews_available;
 	const reviews = useMarketingReviews( eventDateId, reviewsAvailable );
-	const feedback = feedbackByAsset( reviews.data );
+
+	const loadItems = useCallback( async () => {
+		const list = await apiFetch( {
+			path: deliverablesPath( eventDateId ),
+		} );
+		setItems( list.items || [] );
+		setCounts( list.counts || { production: 0, ready_to_publish: 0 } );
+		return list.items || [];
+	}, [ eventDateId ] );
+
+	const loadProduction = useCallback(
+		() =>
+			apiFetch( {
+				path: `/fair-events/v1/event-dates/${ eventDateId }/production-assets`,
+			} )
+				.then( setProduction )
+				.catch( () => setProduction( null ) ),
+		[ eventDateId ]
+	);
 
 	useEffect( () => {
 		let cancelled = false;
 		setLoading( true );
 		setLoadError( null );
 		Promise.all( [
-			apiFetch( { path: `${ basePath( eventDateId ) }/options` } ),
-			apiFetch( { path: listPath( eventDateId, 1, '' ) } ),
+			apiFetch( {
+				path: `/fair-events/v1/event-dates/${ eventDateId }/marketing-assets/options`,
+			} ),
+			apiFetch( { path: deliverablesPath( eventDateId ) } ),
 		] )
 			.then( ( [ loadedOptions, list ] ) => {
 				if ( cancelled ) {
 					return;
 				}
 				setOptions( loadedOptions );
-				setAssets( list.items || [] );
-				setTotal( list.total || 0 );
-				setLabels( list.labels || [] );
-				setLabelFilter( '' );
-				setPage( 1 );
-				const draft = getTabDraft?.( TAB_NAME );
-				if ( draft?.batch ) {
-					setBatch( restoreBatch( draft.batch ) );
-				}
-				if ( draft?.editing ) {
-					const stillThere =
-						null === draft.editing.assetId ||
-						( list.items || [] ).some(
-							( asset ) => asset.id === draft.editing.assetId
-						);
-					if ( stillThere ) {
-						setEditing( draft.editing );
-					}
+				setItems( list.items || [] );
+				setCounts(
+					list.counts || { production: 0, ready_to_publish: 0 }
+				);
+				const restored = restoreEditor(
+					getTabDraft?.( TAB_NAME )?.editor,
+					list.items
+				);
+				if ( restored ) {
+					setEditor( restored );
 				}
 			} )
 			.catch( ( err ) => {
@@ -178,7 +159,7 @@ export default function MarketingAssets( {
 					setLoadError(
 						err?.message ||
 							__(
-								'The marketing assets could not be loaded.',
+								'The marketing work could not be loaded.',
 								'fair-events-experimental'
 							)
 					);
@@ -189,91 +170,51 @@ export default function MarketingAssets( {
 					setLoading( false );
 				}
 			} );
+		loadProduction();
 		return () => {
 			cancelled = true;
 		};
-	}, [ eventDateId, getTabDraft, reloadKey ] );
+	}, [ eventDateId, getTabDraft, reloadKey, loadProduction ] );
 
-	const assetDirty =
-		!! editing && isFormDirty( editing.form, editing.original );
-	const batchDirty = isBatchDirty( batch );
-	const dirty = assetDirty || batchDirty || brief.dirty;
+	const editorDirty = isEditorDirty( editor );
+	const dirty = editorDirty || brief.dirty;
 
 	useEffect( () => {
 		setTabDirty?.( TAB_NAME, dirty );
 	}, [ dirty, setTabDirty ] );
 
-	// One draft holds every unsaved edit, so saving one keeps the others.
-	// While the assets load, a parked asset edit or batch is kept as it was.
+	// One draft holds every unsaved edit. While the work loads, a parked
+	// editor is kept as it was.
 	const briefDraft = brief.draft;
 	useEffect( () => {
-		let editingDraft;
-		let batchDraft;
+		let editorDraft;
 		if ( loading ) {
-			editingDraft = getTabDraft?.( TAB_NAME )?.editing;
-			batchDraft = getTabDraft?.( TAB_NAME )?.batch;
+			editorDraft = getTabDraft?.( TAB_NAME )?.editor;
 		} else {
-			editingDraft = assetDirty ? editing : undefined;
-			batchDraft = batchDirty ? batch : undefined;
+			editorDraft = editorDirty ? editor : undefined;
 		}
 		setTabDraft?.(
 			TAB_NAME,
-			editingDraft || batchDraft || undefined !== briefDraft
-				? {
-						editing: editingDraft,
-						batch: batchDraft,
-						imageBrief: briefDraft,
-					}
+			editorDraft || undefined !== briefDraft
+				? { editor: editorDraft, imageBrief: briefDraft }
 				: undefined
 		);
-	}, [
-		loading,
-		assetDirty,
-		editing,
-		batchDirty,
-		batch,
-		briefDraft,
-		getTabDraft,
-		setTabDraft,
-	] );
+	}, [ loading, editorDirty, editor, briefDraft, getTabDraft, setTabDraft ] );
 
-	// The first page of the list, with the use cases to filter by.
-	const showList = useCallback(
-		async ( label ) => {
-			const list = await apiFetch( {
-				path: listPath( eventDateId, 1, label ),
-			} );
-			setAssets( list.items || [] );
-			setTotal( list.total || 0 );
-			setLabels( list.labels || [] );
-			setPage( 1 );
-		},
-		[ eventDateId ]
-	);
-
-	const loadMore = useCallback( async () => {
-		setLoadingMore( true );
+	// The save already succeeded: a failed reload must not hide it.
+	const refresh = useCallback( async () => {
 		try {
-			const list = await apiFetch( {
-				path: listPath( eventDateId, page + 1, labelFilter ),
-			} );
-			setAssets( ( prev ) => [ ...prev, ...( list.items || [] ) ] );
-			setTotal( list.total || 0 );
-			setPage( page + 1 );
-		} catch ( err ) {
+			await loadItems();
+		} catch {
 			setNotice( {
-				status: 'error',
-				message:
-					err?.message ||
-					__(
-						'More assets could not be loaded. Try again.',
-						'fair-events-experimental'
-					),
+				status: 'warning',
+				message: __(
+					'Saved, but the list could not be reloaded. Reload the page to see it.',
+					'fair-events-experimental'
+				),
 			} );
-		} finally {
-			setLoadingMore( false );
 		}
-	}, [ eventDateId, page, labelFilter ] );
+	}, [ loadItems ] );
 
 	if ( loading || loadError ) {
 		return (
@@ -304,408 +245,288 @@ export default function MarketingAssets( {
 		);
 	}
 
-	const filterBy = async ( label ) => {
-		setLabelFilter( label );
-		setFiltering( true );
-		try {
-			await showList( label );
-		} catch ( err ) {
-			setNotice( {
-				status: 'error',
-				message:
-					err?.message ||
-					__(
-						'The assets could not be loaded. Try again.',
-						'fair-events-experimental'
-					),
-			} );
-		} finally {
-			setFiltering( false );
-		}
-	};
+	const findItem = ( id ) => items.find( ( item ) => item.id === id );
+	const actionsDisabled = !! editor || saving;
 
-	const openBatch = () => {
-		setNotice( null );
-		setBatchResult( null );
-		setBatch( emptyBatch() );
-	};
-
-	const closeBatch = () => {
-		setBatchResult( null );
-		setBatch( null );
-	};
-
-	// Uploads a row's SVG source; a failed upload keeps the row as it was.
-	const uploadRowSource = async ( key, file ) => {
-		setBatch( ( current ) =>
-			current
-				? updateRow( current, key, {
-						sourceUpload: { busy: true, error: null },
-					} )
-				: current
-		);
-		const body = new window.FormData();
-		body.append( 'file', file, file.name );
-		try {
-			const source = await apiFetch( {
-				path: `${ basePath( eventDateId ) }/sources`,
-				method: 'POST',
-				body,
-			} );
-			setBatch( ( current ) =>
-				current
-					? editRow(
-							updateRow( current, key, {
-								sourceUpload: IDLE_UPLOAD,
-							} ),
-							key,
-							{ source }
-						)
-					: current
-			);
-		} catch ( err ) {
-			setBatch( ( current ) =>
-				current
-					? updateRow( current, key, {
-							sourceUpload: {
-								busy: false,
-								error:
-									err?.message ||
-									__(
-										'Try again.',
-										'fair-events-experimental'
-									),
-							},
-						} )
-					: current
-			);
-		}
-	};
-
-	// Saves the outstanding rows one at a time. A saved row leaves the
-	// batch; a refused or unanswered one stays with its message.
-	const saveBatch = async () => {
-		if ( batchSavingRef.current || ! batch ) {
-			return;
-		}
-		batchSavingRef.current = true;
-		setBatchSaving( true );
-		setBatchResult( null );
-		setNotice( null );
-
-		let working = batch;
-		const commit = ( next ) => {
-			working = next;
-			setBatch( next );
-		};
-		const label = batch.label;
-		const attempted = batch.rows.length;
-		let saved = 0;
-
-		for ( const row of batch.rows ) {
-			const data = rowPayload( working, row );
-			commit(
-				updateRow( working, row.key, {
-					status: ROW_SAVING,
-					error: null,
-					sent: data,
-				} )
-			);
-			try {
-				await apiFetch( {
-					path: basePath( eventDateId ),
-					method: 'POST',
-					data,
-				} );
-				saved++;
-				commit( {
-					...working,
-					rows: working.rows.filter(
-						( other ) => other.key !== row.key
-					),
-				} );
-			} catch ( err ) {
-				const uncertain = isUncertainFailure( err );
-				commit(
-					updateRow( working, row.key, {
-						status: uncertain ? ROW_UNCERTAIN : ROW_FAILED,
-						sent: uncertain ? data : null,
-						error: {
-							message:
-								err?.message ||
-								__(
-									'The image version could not be saved.',
-									'fair-events-experimental'
-								),
-							params: err?.data?.params || {},
-						},
-					} )
-				);
-			}
-		}
-
-		const remaining = working.rows.length;
-		if ( 0 === remaining ) {
-			setBatch( null );
-			setNotice( {
-				status: 'success',
-				message: sprintf(
-					/* translators: 1: number of images, 2: asset use case */
-					_n(
-						'Saved %1$d image version as “%2$s”.',
-						'Saved %1$d image versions as “%2$s”.',
-						saved,
-						'fair-events-experimental'
-					),
-					saved,
-					label
-				),
-			} );
-		} else {
-			setBatchResult( {
-				status: saved > 0 ? 'warning' : 'error',
-				message: [
-					sprintf(
-						/* translators: 1: number of saved images, 2: number of images sent */
-						_n(
-							'Saved %1$d of %2$d image version.',
-							'Saved %1$d of %2$d image versions.',
-							attempted,
-							'fair-events-experimental'
-						),
-						saved,
-						attempted
-					),
-					1 === remaining
-						? __(
-								'The version still listed below was not saved: check its message and save it again.',
-								'fair-events-experimental'
-							)
-						: __(
-								'The versions still listed below were not saved: check their messages and save them again.',
-								'fair-events-experimental'
-							),
-				].join( ' ' ),
-			} );
-		}
-
-		if ( saved > 0 ) {
-			try {
-				await showList( labelFilter );
-			} catch {
-				// The saved assets show after the next reload.
-			}
-		}
-		batchSavingRef.current = false;
-		setBatchSaving( false );
-	};
-
-	const open = ( asset ) => {
+	const openEditor = ( next ) => {
 		setNotice( null );
 		setSaveError( null );
-		setSourceUpload( IDLE_UPLOAD );
-		setEditing( startEditing( asset ) );
+		setEditor( { ...next, original: next.form } );
 	};
 
-	const close = () => {
+	const openCreate = () =>
+		openEditor( {
+			mode: 'create',
+			form: emptyWorkForm(),
+			title: __( 'New deliverable', 'fair-events-experimental' ),
+		} );
+
+	const openAlternative = ( deliverable ) =>
+		openEditor( {
+			mode: 'alternative',
+			deliverableId: deliverable.id,
+			form: workFormFor( deliverable, null ),
+			title: sprintf(
+				/* translators: %s: deliverable name */
+				__( 'New alternative of %s', 'fair-events-experimental' ),
+				deliverable.label
+			),
+		} );
+
+	const openRevision = ( deliverable, alternative ) => {
+		const index = deliverable.alternatives.indexOf( alternative );
+		openEditor( {
+			mode: 'revision',
+			deliverableId: deliverable.id,
+			alternativeId: alternative.id,
+			form: workFormFor( deliverable, alternative ),
+			title: sprintf(
+				/* translators: 1: deliverable name, 2: alternative name */
+				__( 'New revision of %1$s – %2$s', 'fair-events-experimental' ),
+				deliverable.label,
+				alternativeName( alternative, index )
+			),
+		} );
+	};
+
+	const openDetails = ( deliverable, place ) =>
+		openEditor( {
+			mode: 'details',
+			place,
+			deliverableId: deliverable.id,
+			form: detailsFormFor( deliverable ),
+		} );
+
+	const closeEditor = () => {
 		setSaveError( null );
-		setSourceUpload( IDLE_UPLOAD );
-		setEditing( null );
+		setEditor( null );
 	};
 
-	// Uploads the SVG to the Media Library; the asset links it on save. A
-	// failed upload keeps the source the form had.
-	const uploadSource = async ( file ) => {
-		if ( sourceUpload.busy || ! editing ) {
-			return;
-		}
-		const assetId = editing.assetId;
-		setSourceUpload( { busy: true, error: null } );
-		const body = new window.FormData();
-		body.append( 'file', file, file.name );
-		try {
-			const source = await apiFetch( {
-				path: `${ basePath( eventDateId ) }/sources`,
-				method: 'POST',
-				body,
-			} );
-			setEditing( ( current ) =>
-				current && current.assetId === assetId
-					? { ...current, form: { ...current.form, source } }
-					: current
-			);
-			setSourceUpload( IDLE_UPLOAD );
-		} catch ( err ) {
-			setSourceUpload( {
-				busy: false,
-				error:
-					err?.message ||
-					__(
-						'The SVG source could not be uploaded. Try again.',
-						'fair-events-experimental'
-					),
-			} );
-		}
-	};
+	const mediaUnavailable = () =>
+		setSaveError( {
+			message: __(
+				'The Media Library could not be opened. Reload the page and try again.',
+				'fair-events-experimental'
+			),
+		} );
 
-	const save = async () => {
-		if ( saving || ! editing ) {
+	const saveEditor = async () => {
+		if ( saving || ! editor ) {
 			return;
 		}
 		setSaving( true );
 		setSaveError( null );
-		const isNew = null === editing.assetId;
+		const { mode, form, deliverableId, alternativeId } = editor;
 		try {
-			const saved = await apiFetch( {
-				path: isNew
-					? basePath( eventDateId )
-					: `${ basePath( eventDateId ) }/${ editing.assetId }`,
-				method: isNew ? 'POST' : 'PATCH',
-				data: toPayload(
-					editing.form,
-					isNew ? null : editing.original
-				),
-			} );
-			setAssets( ( prev ) =>
-				isNew
-					? [ ...prev, saved ]
-					: prev.map( ( asset ) =>
-							asset.id === saved.id ? saved : asset
-						)
-			);
-			if ( isNew ) {
-				setTotal( ( count ) => count + 1 );
+			let request;
+			if ( 'details' === mode ) {
+				request = {
+					path: deliverablePath( eventDateId, deliverableId ),
+					method: 'PATCH',
+					data: detailsPayload( form, editor.original ),
+				};
+			} else if ( 'create' === mode ) {
+				request = {
+					path: deliverablesPath( eventDateId ),
+					method: 'POST',
+					data: workPayload( form, mode ),
+				};
+			} else if ( 'alternative' === mode ) {
+				request = {
+					path: `${ deliverablePath(
+						eventDateId,
+						deliverableId
+					) }/alternatives`,
+					method: 'POST',
+					data: workPayload( form, mode ),
+				};
+			} else {
+				request = {
+					path: `${ deliverablePath(
+						eventDateId,
+						deliverableId
+					) }/alternatives/${ alternativeId }/revisions`,
+					method: 'POST',
+					data: workPayload( form, mode ),
+				};
 			}
-			setLabels( ( known ) =>
-				known.includes( saved.label )
-					? known
-					: [ ...known, saved.label ]
-			);
-			setEditing( null );
+			const saved = await apiFetch( request );
+			const messages = {
+				create: /* translators: %s: deliverable name */ __(
+					'“%s” was created in Production.',
+					'fair-events-experimental'
+				),
+				alternative: /* translators: %s: deliverable name */ __(
+					'An alternative of “%s” was added.',
+					'fair-events-experimental'
+				),
+				revision: /* translators: %s: deliverable name */ __(
+					'A new revision of “%s” was saved. Earlier revisions and their feedback are kept.',
+					'fair-events-experimental'
+				),
+				details: /* translators: %s: deliverable name */ __(
+					'The details of “%s” were saved.',
+					'fair-events-experimental'
+				),
+			};
+			setEditor( null );
 			setNotice( {
 				status: 'success',
-				message: isNew
-					? sprintf(
-							/* translators: %s: asset use case */
-							__( 'Created %s.', 'fair-events-experimental' ),
-							labelOf( saved )
-						)
-					: sprintf(
-							/* translators: %s: asset use case */
-							__( 'Saved %s.', 'fair-events-experimental' ),
-							labelOf( saved )
-						),
+				message: sprintf( messages[ mode ], saved.label ),
 			} );
+			await refresh();
 		} catch ( err ) {
-			// The editor stays open with everything as typed.
-			setSaveError( {
-				message:
-					err?.message ||
+			setSaveError(
+				errorOf(
+					err,
 					__(
-						'The asset could not be saved. Your changes are still here — try again.',
+						'The changes could not be saved. Nothing was changed — try again.',
 						'fair-events-experimental'
-					),
-				params: err?.data?.params || {},
-			} );
+					)
+				)
+			);
 		} finally {
 			setSaving( false );
 		}
 	};
 
+	const openPublish = ( deliverable, revisionId ) => {
+		setNotice( null );
+		setPublishError( null );
+		setPublishing( {
+			deliverableId: deliverable.id,
+			form: publishFormFor( deliverable, revisionId ),
+		} );
+	};
+
+	const publishLatest = ( deliverable ) => {
+		const [ newest ] = allRevisions( deliverable );
+		openPublish( deliverable, newest?.revision.id );
+	};
+
+	const confirmPublish = async () => {
+		const deliverable = findItem( publishing.deliverableId );
+		/* translators: %s: deliverable name */
+		const updatedText = __(
+			'The Ready to publish item of “%s” was updated.',
+			'fair-events-experimental'
+		);
+		/* translators: %s: deliverable name */
+		const readyText = __(
+			'“%s” is ready to publish.',
+			'fair-events-experimental'
+		);
+		setPublishBusy( true );
+		setPublishError( null );
+		try {
+			const saved = await apiFetch( {
+				path: `${ deliverablePath(
+					eventDateId,
+					publishing.deliverableId
+				) }/publication`,
+				method: 'PUT',
+				data: publishPayload( publishing.form ),
+			} );
+			setPublishing( null );
+			setNotice( {
+				status: 'success',
+				message: sprintf(
+					deliverable?.publication ? updatedText : readyText,
+					saved.label
+				),
+			} );
+			await refresh();
+		} catch ( err ) {
+			setPublishError(
+				errorOf(
+					err,
+					__(
+						'The approval could not be saved. Nothing was changed — try again.',
+						'fair-events-experimental'
+					)
+				)
+			);
+		} finally {
+			setPublishBusy( false );
+		}
+	};
+
 	const confirmDelete = () =>
 		deletion.run(
-			async ( asset ) => {
+			async ( target ) => {
 				await apiFetch( {
-					path: `${ basePath( eventDateId ) }/${ asset.id }`,
+					path: deliverablePath( eventDateId, target.id ),
 					method: 'DELETE',
 				} );
-				setAssets( ( prev ) =>
-					prev.filter( ( other ) => other.id !== asset.id )
-				);
-				setTotal( ( count ) => Math.max( 0, count - 1 ) );
-				reviews.reload();
-				if ( editing?.assetId === asset.id ) {
-					setEditing( null );
-				}
 				setNotice( {
 					status: 'success',
-					message: asset.image
-						? sprintf(
-								/* translators: %s: asset use case */
-								__(
-									'Deleted %s. Its image stays in the Media Library.',
-									'fair-events-experimental'
-								),
-								labelOf( asset )
-							)
-						: sprintf(
-								/* translators: %s: asset use case */
-								__( 'Deleted %s.', 'fair-events-experimental' ),
-								labelOf( asset )
-							),
+					message: sprintf(
+						/* translators: %s: deliverable name */
+						__( '“%s” was deleted.', 'fair-events-experimental' ),
+						target.label
+					),
 				} );
+				await refresh();
+				if ( target.legacy ) {
+					reviews.reload?.();
+					loadProduction();
+				}
 			},
 			__(
-				'The asset could not be deleted. Try again.',
+				'The deliverable could not be deleted. Nothing was changed — try again.',
 				'fair-events-experimental'
 			)
 		);
 
-	const editorOpen = !! editing;
-	const formOpen = editorOpen || !! batch;
-	const eventLabel = [
-		decodeEntityText( eventTitle || eventDate?.title || '' ) ||
-			__( '(untitled event)', 'fair-events-experimental' ),
-		formatTimingStart( eventDate ),
-	]
-		.filter( Boolean )
-		.join( ', ' );
-	const filterOptions = [
-		{
-			value: '',
-			label: __( 'All use cases', 'fair-events-experimental' ),
-		},
-		...[
-			...labels,
-			...( labelFilter && ! labels.includes( labelFilter )
-				? [ labelFilter ]
-				: [] ),
-		].map( ( label ) => ( {
-			value: label,
-			label:
-				label.trim() ||
-				__( '(no use case)', 'fair-events-experimental' ),
-		} ) ),
-	];
+	const renderEditor = () =>
+		'details' === editor.mode ? (
+			<DetailsEditor
+				editor={ {
+					...editor,
+					deliverable: findItem( editor.deliverableId ),
+				} }
+				options={ options }
+				saving={ saving }
+				error={ saveError }
+				onChange={ ( form ) => setEditor( { ...editor, form } ) }
+				onSave={ saveEditor }
+				onCancel={ closeEditor }
+			/>
+		) : (
+			<WorkEditor
+				eventDateId={ eventDateId }
+				editor={ editor }
+				options={ options }
+				saving={ saving }
+				error={ saveError }
+				onChange={ ( form ) => setEditor( { ...editor, form } ) }
+				onSave={ saveEditor }
+				onCancel={ closeEditor }
+				onMediaUnavailable={ mediaUnavailable }
+			/>
+		);
 
-	const renderEditor = ( key = 'new' ) => (
-		<AssetEditor
-			key={ key }
-			form={ editing.form }
-			original={ editing.original }
-			isNew={ null === editing.assetId }
-			imageRemoved={ editing.imageRemoved }
-			options={ options }
-			linkedMembers={ editing.linkedMembers }
-			linkedScheduleItem={ editing.linkedScheduleItem }
-			filesLocked={ !! editing.filesLocked }
-			saving={ saving }
-			error={ saveError }
-			sourceUpload={ sourceUpload }
-			onChange={ ( form ) => setEditing( { ...editing, form } ) }
-			onUploadSource={ uploadSource }
-			onMediaUnavailable={ () =>
-				setSaveError( {
-					message: __(
-						'The Media Library could not be opened. Reload the page and try again.',
-						'fair-events-experimental'
-					),
-				} )
-			}
-			onSave={ save }
-			onCancel={ close }
-		/>
-	);
+	const editorAfter = ( deliverable, place ) =>
+		editor &&
+		editor.deliverableId === deliverable.id &&
+		( 'details' !== editor.mode || editor.place === place ) &&
+		( 'details' === editor.mode || 'production' === place ) &&
+		findItem( editor.deliverableId )
+			? renderEditor()
+			: null;
+
+	const productionItems = inProduction( items );
+	const readyItems = readyToPublish( items );
+	// A revision editor whose deliverable left Production (it was only
+	// ready to publish) is shown under its Ready to publish card instead.
+	const orphanEditor =
+		editor &&
+		'details' !== editor.mode &&
+		'create' !== editor.mode &&
+		! productionItems.some( ( item ) => item.id === editor.deliverableId );
+	const publishTarget = publishing
+		? findItem( publishing.deliverableId )
+		: null;
 
 	return (
 		<VStack
@@ -721,21 +542,39 @@ export default function MarketingAssets( {
 						<div>
 							<h2>
 								{ __(
-									'Marketing assets',
+									'Marketing',
 									'fair-events-experimental'
 								) }
 							</h2>
 							<p>
 								{ __(
-									'Text and images for promoting this date. They belong to this date only: other dates of a series have their own.',
+									'The marketing work for this date, from the first draft to the approved version. It belongs to this date only: other dates of a series have their own.',
 									'fair-events-experimental'
 								) }
 							</p>
-							<p>
-								{ __(
-									'Every asset is public on this date’s marketing assets page as soon as it is saved, even before the event is published. Share the page with the people who help you promote it: they need no account.',
-									'fair-events-experimental'
-								) }
+							<p className="fair-events-workflow-counts">
+								{ [
+									sprintf(
+										/* translators: %d: number of deliverables in production */
+										_n(
+											'%d in Production',
+											'%d in Production',
+											counts.production,
+											'fair-events-experimental'
+										),
+										counts.production
+									),
+									sprintf(
+										/* translators: %d: number of deliverables ready to publish */
+										_n(
+											'%d ready to publish',
+											'%d ready to publish',
+											counts.ready_to_publish,
+											'fair-events-experimental'
+										),
+										counts.ready_to_publish
+									),
+								].join( ' · ' ) }
 							</p>
 							{ options.share_url && (
 								<div className="fair-events-marketing-buttons">
@@ -773,57 +612,9 @@ export default function MarketingAssets( {
 								</div>
 							) }
 						</div>
-						<div className="fair-events-marketing-buttons">
-							<Button
-								variant="primary"
-								onClick={ () => open( null ) }
-								disabled={ formOpen }
-								accessibleWhenDisabled
-							>
-								{ __(
-									'Add asset',
-									'fair-events-experimental'
-								) }
-							</Button>
-							<Button
-								variant="secondary"
-								onClick={ openBatch }
-								disabled={ formOpen }
-								accessibleWhenDisabled
-							>
-								{ __(
-									'Add image versions',
-									'fair-events-experimental'
-								) }
-							</Button>
-						</div>
 					</div>
-					{ editorOpen && (
-						<p className="fair-events-marketing-hint">
-							{ __(
-								'Save or cancel the open asset to add or edit another one.',
-								'fair-events-experimental'
-							) }
-						</p>
-					) }
-					{ batch && (
-						<p className="fair-events-marketing-hint">
-							{ __(
-								'Save or cancel the new image versions to add or edit another asset.',
-								'fair-events-experimental'
-							) }
-						</p>
-					) }
 				</CardBody>
 			</Card>
-
-			{ reviewsAvailable && (
-				<ReviewRequests
-					eventDateId={ eventDateId }
-					options={ options }
-					reviews={ reviews }
-				/>
-			) }
 
 			{ notice && (
 				<Notice
@@ -835,122 +626,198 @@ export default function MarketingAssets( {
 				</Notice>
 			) }
 
-			{ editing && null === editing.assetId && renderEditor() }
-
-			{ batch && (
-				<VersionsBatch
-					batch={ batch }
-					eventLabel={ eventLabel }
-					options={ options }
-					saving={ batchSaving }
-					result={ batchResult }
-					onChange={ setBatch }
-					onUploadSource={ uploadRowSource }
-					onMediaUnavailable={ () =>
-						setBatchResult( {
-							status: 'error',
-							message: __(
-								'The Media Library could not be opened. Reload the page and try again.',
+			<section
+				className="fair-events-workflow-section"
+				aria-labelledby="fair-events-workflow-production"
+			>
+				<VStack spacing={ 4 }>
+					<div className="fair-events-workflow-section-header">
+						<div>
+							<h2 id="fair-events-workflow-production">
+								{ __(
+									'Production',
+									'fair-events-experimental'
+								) }
+							</h2>
+							<p className="fair-events-marketing-hint">
+								{ __(
+									'Work in progress: each deliverable with its alternative designs and numbered revisions. Feedback stays with the revision it was written on.',
+									'fair-events-experimental'
+								) }
+							</p>
+						</div>
+						<Button
+							variant="primary"
+							onClick={ openCreate }
+							disabled={ actionsDisabled }
+							accessibleWhenDisabled
+						>
+							{ __(
+								'New deliverable',
 								'fair-events-experimental'
-							),
-						} )
-					}
-					onSave={ saveBatch }
-					onCancel={ closeBatch }
-				/>
-			) }
+							) }
+						</Button>
+					</div>
+					{ editor && (
+						<p className="fair-events-marketing-hint">
+							{ __(
+								'Save or cancel the open editor to start other work.',
+								'fair-events-experimental'
+							) }
+						</p>
+					) }
+					{ editor && 'create' === editor.mode && renderEditor() }
+					{ 0 === productionItems.length && (
+						<p className="fair-events-marketing-empty">
+							{ __(
+								'Nothing in production. Start with New deliverable.',
+								'fair-events-experimental'
+							) }
+						</p>
+					) }
+					{ productionItems.map( ( deliverable ) => (
+						<VStack key={ deliverable.id } spacing={ 4 }>
+							<ProductionCard
+								deliverable={ deliverable }
+								options={ options }
+								actionsDisabled={ actionsDisabled }
+								onRevise={ ( alternative ) =>
+									openRevision( deliverable, alternative )
+								}
+								onAlternative={ () =>
+									openAlternative( deliverable )
+								}
+								onPublish={ () => publishLatest( deliverable ) }
+								onDetails={ () =>
+									openDetails( deliverable, 'production' )
+								}
+								onDelete={ () => deletion.open( deliverable ) }
+							/>
+							{ editorAfter( deliverable, 'production' ) }
+						</VStack>
+					) ) }
 
-			{ ( labels.length > 1 || labelFilter ) && (
-				<div className="fair-events-marketing-filter">
-					<SelectControl
-						label={ __(
-							'Filter by use case',
-							'fair-events-experimental'
-						) }
-						value={ labelFilter }
-						options={ filterOptions }
-						onChange={ filterBy }
-						disabled={ formOpen || filtering }
-						help={
-							formOpen
-								? __(
-										'Save or cancel the open form to change the filter.',
-										'fair-events-experimental'
+					{ reviewsAvailable && (
+						<ReviewRequests
+							eventDateId={ eventDateId }
+							options={ options }
+							reviews={ reviews }
+						/>
+					) }
+					{ production && options.team?.available && (
+						<ReviewRequestsCard
+							config={ {
+								requestsPath: `/fair-events/v1/event-dates/${ eventDateId }/production-reviews`,
+								items: productionReviewItems(
+									production.assets
+								),
+								team: options.team?.members || [],
+								copy: productionReviewCopy(),
+							} }
+							data={ {
+								reviews: production.reviews || [],
+								team_review_url: production.review_url,
+							} }
+							loading={ false }
+							error={ null }
+							reload={ loadProduction }
+						/>
+					) }
+				</VStack>
+			</section>
+
+			<section
+				className="fair-events-workflow-section"
+				aria-labelledby="fair-events-workflow-ready"
+			>
+				<VStack spacing={ 4 }>
+					<div className="fair-events-workflow-section-header">
+						<div>
+							<h2 id="fair-events-workflow-ready">
+								{ __(
+									'Ready to publish',
+									'fair-events-experimental'
+								) }
+							</h2>
+							<p className="fair-events-marketing-hint">
+								{ __(
+									'The approved version of each deliverable, with the text and days to use it. It stays as approved when new revisions are saved, until you update it.',
+									'fair-events-experimental'
+								) }
+							</p>
+						</div>
+					</div>
+					{ 0 === readyItems.length && (
+						<p className="fair-events-marketing-empty">
+							{ __(
+								'Nothing is ready to publish yet. Move a revision here from Production when you approve it.',
+								'fair-events-experimental'
+							) }
+						</p>
+					) }
+					{ readyItems.map( ( deliverable ) => (
+						<VStack key={ deliverable.id } spacing={ 4 }>
+							<ReadyCard
+								deliverable={ deliverable }
+								options={ options }
+								actionsDisabled={ actionsDisabled }
+								onUpdate={ () =>
+									openPublish(
+										deliverable,
+										newerRevisions( deliverable )[ 0 ]
+											?.revision.id
 									)
-								: undefined
-						}
-						__next40pxDefaultSize
-						__nextHasNoMarginBottom
-					/>
-				</div>
-			) }
+								}
+								onEdit={ () =>
+									openPublish(
+										deliverable,
+										deliverable.publication.source
+											.revision_id
+									)
+								}
+								onDetails={ () =>
+									openDetails( deliverable, 'ready' )
+								}
+							/>
+							{ editorAfter( deliverable, 'ready' ) }
+							{ orphanEditor &&
+								editor.deliverableId === deliverable.id &&
+								renderEditor() }
+						</VStack>
+					) ) }
+				</VStack>
+			</section>
 
-			{ assets.length === 0 && labelFilter && ! formOpen && (
-				<Card>
-					<CardBody>
-						<p className="fair-events-marketing-empty">
-							{ __(
-								'No assets of this date have this use case.',
-								'fair-events-experimental'
-							) }
-						</p>
-					</CardBody>
-				</Card>
-			) }
-
-			{ assets.length === 0 && ! labelFilter && ! formOpen && (
-				<Card>
-					<CardBody>
-						<p className="fair-events-marketing-empty">
-							{ __(
-								'No marketing assets for this date yet. Add one for each place you promote it, such as an Instagram post or a WhatsApp status.',
-								'fair-events-experimental'
-							) }
-						</p>
-					</CardBody>
-				</Card>
-			) }
-
-			{ assets.map( ( asset ) =>
-				editing?.assetId === asset.id ? (
-					renderEditor( asset.id )
-				) : (
-					<AssetCard
-						key={ asset.id }
-						asset={ asset }
-						feedback={ feedback[ asset.id ] }
-						actionsDisabled={ formOpen }
-						onEdit={ () => open( asset ) }
-						onDelete={ () => deletion.open( asset ) }
-					/>
-				)
-			) }
-
-			{ assets.length < total && (
-				<div>
-					<Button
-						variant="secondary"
-						onClick={ loadMore }
-						isBusy={ loadingMore }
-						disabled={ loadingMore }
-					>
-						{ __( 'Show more assets', 'fair-events-experimental' ) }
-					</Button>
-				</div>
+			{ publishing && publishTarget && (
+				<PublishModal
+					deliverable={ publishTarget }
+					form={ publishing.form }
+					options={ options }
+					busy={ publishBusy }
+					error={ publishError }
+					onChange={ ( form ) =>
+						setPublishing( { ...publishing, form } )
+					}
+					onConfirm={ confirmPublish }
+					onCancel={ () => {
+						setPublishError( null );
+						setPublishing( null );
+					} }
+				/>
 			) }
 
 			{ deletion.target && (
 				<ConfirmActionModal
 					title={ sprintf(
-						/* translators: %s: asset use case */
+						/* translators: %s: deliverable name */
 						__(
-							'Delete marketing asset — %s',
+							'Delete deliverable — %s',
 							'fair-events-experimental'
 						),
-						labelOf( deletion.target )
+						deletion.target.label
 					) }
 					confirmLabel={ __(
-						'Delete asset',
+						'Delete deliverable',
 						'fair-events-experimental'
 					) }
 					busyLabel={ __( 'Deleting…', 'fair-events-experimental' ) }
@@ -962,259 +829,19 @@ export default function MarketingAssets( {
 				>
 					<p>
 						{ sprintf(
-							/* translators: %s: asset use case */
-							__(
-								'Delete “%s” from this date? Its text and its links to team members and the schedule are deleted. This cannot be undone.',
+							/* translators: 1: deliverable name, 2: number of revisions */
+							_n(
+								'“%1$s” is deleted with its %2$d revision and all feedback on it, and leaves any review request. The files stay in the Media Library. This cannot be undone.',
+								'“%1$s” is deleted with its %2$d revisions and all feedback on them, and leaves any review request. The files stay in the Media Library. This cannot be undone.',
+								allRevisions( deletion.target ).length,
 								'fair-events-experimental'
 							),
-							labelOf( deletion.target )
+							deletion.target.label,
+							allRevisions( deletion.target ).length
 						) }
 					</p>
-					{ deletion.target.image && (
-						<p>
-							{ __(
-								'The image stays in the Media Library, and anyone with its link can still open it.',
-								'fair-events-experimental'
-							) }
-						</p>
-					) }
-					{ deletion.target.source && (
-						<p>
-							{ __(
-								'The SVG source stays in the Media Library, and anyone with its link can still open it.',
-								'fair-events-experimental'
-							) }
-						</p>
-					) }
 				</ConfirmActionModal>
 			) }
 		</VStack>
-	);
-}
-
-function AssetCard( { asset, feedback, actionsDisabled, onEdit, onDelete } ) {
-	const name = labelOf( asset );
-	const hasText = hasMeaningfulText( asset.text );
-	const needsRepair = ! hasText && ! asset.image;
-
-	return (
-		<Card className="fair-events-marketing-card">
-			<CardBody>
-				<div className="fair-events-marketing-card-header">
-					<h3>{ name }</h3>
-					<div className="fair-events-marketing-buttons">
-						<Button
-							variant="secondary"
-							size="small"
-							onClick={ onEdit }
-							disabled={ actionsDisabled }
-							accessibleWhenDisabled
-							label={
-								needsRepair
-									? sprintf(
-											/* translators: %s: asset use case */
-											__(
-												'Repair %s',
-												'fair-events-experimental'
-											),
-											name
-										)
-									: sprintf(
-											/* translators: %s: asset use case */
-											__(
-												'Edit %s',
-												'fair-events-experimental'
-											),
-											name
-										)
-							}
-						>
-							{ needsRepair
-								? __( 'Repair', 'fair-events-experimental' )
-								: __( 'Edit', 'fair-events-experimental' ) }
-						</Button>
-						<Button
-							variant="tertiary"
-							size="small"
-							isDestructive
-							onClick={ onDelete }
-							disabled={ actionsDisabled }
-							accessibleWhenDisabled
-							label={ sprintf(
-								/* translators: %s: asset use case */
-								__( 'Delete %s', 'fair-events-experimental' ),
-								name
-							) }
-						>
-							{ __( 'Delete', 'fair-events-experimental' ) }
-						</Button>
-					</div>
-				</div>
-
-				{ asset.image_removed && ! asset.image && (
-					<Notice status="warning" isDismissible={ false }>
-						{ needsRepair
-							? __(
-									'Image removed: the image was deleted from the Media Library, and this asset has no text. Repair it with text or another image, or delete it.',
-									'fair-events-experimental'
-								)
-							: __(
-									'Image removed: the image was deleted from the Media Library.',
-									'fair-events-experimental'
-								) }
-					</Notice>
-				) }
-
-				{ asset.image && ! asset.image.available && (
-					<Notice status="warning" isDismissible={ false }>
-						{ asset.image.unavailable_reason === 'trashed'
-							? __(
-									'The image is in the Media Library trash. Restore it there or choose another one.',
-									'fair-events-experimental'
-								)
-							: __(
-									'The image can no longer be used. Choose another one.',
-									'fair-events-experimental'
-								) }
-					</Notice>
-				) }
-
-				<div className="fair-events-marketing-content">
-					{ asset.image?.available && asset.image.url && (
-						<img
-							className="fair-events-marketing-thumb"
-							src={ asset.image.url }
-							alt={ asset.image.alt || '' }
-						/>
-					) }
-					{ hasText ? (
-						<div>
-							{ 'html' === asset.text_format && (
-								<p className="fair-events-marketing-hint">
-									{ __(
-										'HTML source, shown formatted on the public page:',
-										'fair-events-experimental'
-									) }
-								</p>
-							) }
-							<p className="fair-events-marketing-text-preview">
-								{ asset.text }
-							</p>
-						</div>
-					) : (
-						<p className="fair-events-marketing-hint">
-							{ __( 'No text.', 'fair-events-experimental' ) }
-						</p>
-					) }
-				</div>
-
-				{ ( asset.use_from || asset.use_to ) && (
-					<ul className="fair-events-marketing-dates">
-						{ [
-							[
-								__( 'From', 'fair-events-experimental' ),
-								asset.use_from,
-							],
-							[
-								__( 'To', 'fair-events-experimental' ),
-								asset.use_to,
-							],
-						].map(
-							( [ label, day ] ) =>
-								day && (
-									<li key={ label }>
-										{ label }:{ ' ' }
-										<time dateTime={ day }>
-											{ formatDateOnly( day ) }
-										</time>
-									</li>
-								)
-						) }
-					</ul>
-				) }
-
-				{ ( asset.members.length > 0 ||
-					asset.schedule_item ||
-					asset.source ) && (
-					<ul className="fair-events-marketing-links">
-						{ asset.source && (
-							<li>
-								{ sprintf(
-									/* translators: %s: SVG file name */
-									__(
-										'SVG source: %s',
-										'fair-events-experimental'
-									),
-									asset.source.filename ||
-										asset.source.title ||
-										__(
-											'(untitled SVG)',
-											'fair-events-experimental'
-										)
-								) }{ ' ' }
-								{ asset.source.available &&
-									asset.source.url && (
-										<Button
-											variant="link"
-											href={ asset.source.url }
-											download={
-												asset.source.filename || true
-											}
-										>
-											{ __(
-												'Download',
-												'fair-events-experimental'
-											) }
-										</Button>
-									) }
-							</li>
-						) }
-						{ asset.members.length > 0 && (
-							<li>
-								{ sprintf(
-									/* translators: %s: comma-separated team member names */
-									__(
-										'Team: %s',
-										'fair-events-experimental'
-									),
-									asset.members
-										.map( ( member ) =>
-											false === member.public
-												? sprintf(
-														/* translators: %s: team member name */
-														__(
-															'%s (name not public)',
-															'fair-events-experimental'
-														),
-														memberName( member )
-													)
-												: memberName( member )
-										)
-										.join( ', ' )
-								) }
-							</li>
-						) }
-						{ asset.schedule_item && (
-							<li>
-								{ sprintf(
-									/* translators: %s: schedule item title */
-									__(
-										'Schedule item: %s',
-										'fair-events-experimental'
-									),
-									asset.schedule_item.title ||
-										__(
-											'(untitled schedule item)',
-											'fair-events-experimental'
-										)
-								) }
-							</li>
-						) }
-					</ul>
-				) }
-
-				<AssetFeedback feedback={ feedback } />
-			</CardBody>
-		</Card>
 	);
 }

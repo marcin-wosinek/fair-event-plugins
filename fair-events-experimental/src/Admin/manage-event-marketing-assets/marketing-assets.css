@@ -270,3 +270,140 @@
 	margin: 0 0 4px;
 	font-weight: 600;
 }
+
+/* Production and Ready to publish (#2733). */
+.fair-events-workflow-section-header {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	align-items: flex-start;
+	justify-content: space-between;
+}
+
+.fair-events-workflow-section-header h2 {
+	margin: 0 0 4px;
+	font-size: 1.3em;
+}
+
+.fair-events-workflow-section-header p {
+	margin: 0;
+	max-width: 60em;
+}
+
+.fair-events-workflow-counts {
+	font-weight: 600;
+}
+
+.fair-events-workflow-card .fair-events-marketing-card-header p {
+	margin: 4px 0 0;
+}
+
+.fair-events-workflow-card.is-ready {
+	border-left: 4px solid #00a32a;
+}
+
+.fair-events-workflow-alternative {
+	padding-bottom: 12px;
+	border-bottom: 1px solid #f0f0f0;
+}
+
+.fair-events-workflow-revision h5,
+.fair-events-marketing-feedback h5 {
+	margin: 0 0 4px;
+	font-size: 13px;
+}
+
+.fair-events-workflow-revision > p {
+	margin: 0 0 8px;
+}
+
+.fair-events-workflow-files {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	gap: 8px;
+	margin: 0 0 8px;
+	padding: 0;
+	list-style: none;
+}
+
+.fair-events-workflow-files.is-video {
+	grid-template-columns: minmax(0, 480px);
+}
+
+.fair-events-workflow-file {
+	margin: 0;
+}
+
+.fair-events-workflow-file img,
+.fair-events-workflow-file video {
+	display: block;
+	width: 100%;
+	max-height: 320px;
+	object-fit: contain;
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+}
+
+.fair-events-workflow-file figcaption {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	font-size: 12px;
+	color: #50575e;
+}
+
+.fair-events-workflow-file.is-unavailable {
+	padding: 8px;
+	border: 1px dashed #dcdcde;
+}
+
+.fair-events-workflow-file-rows {
+	display: grid;
+	gap: 8px;
+	margin: 0 0 8px;
+	padding: 0;
+	list-style: none;
+}
+
+.fair-events-workflow-file-row {
+	display: grid;
+	grid-template-columns: 72px minmax(0, 1fr);
+	gap: 12px;
+	align-items: start;
+	padding: 8px;
+	border: 1px solid #dcdcde;
+}
+
+.fair-events-workflow-file-preview img {
+	display: block;
+	width: 72px;
+	height: 72px;
+	object-fit: cover;
+	background: #f6f7f7;
+}
+
+.fair-events-workflow-file-details p {
+	margin: 0 0 4px;
+	overflow-wrap: anywhere;
+}
+
+.fair-events-workflow-history summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.fair-events-workflow-history .fair-events-workflow-revision {
+	margin-top: 12px;
+	padding-left: 12px;
+	border-left: 2px solid #dcdcde;
+}
+
+@media (max-width: 600px) {
+	.fair-events-workflow-files {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.fair-events-workflow-files.is-video {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

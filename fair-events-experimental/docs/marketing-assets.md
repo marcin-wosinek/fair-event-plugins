@@ -56,10 +56,10 @@ version.
 ## Usage dates
 
 An asset may carry optional `use_from` (**From**) and `use_to` (**To**)
-calendar days, set in the single-asset editor. They tell collaborators
-when to use the asset and never restrict it: the asset stays listed,
-visible and usable before, during and after them. Assets created with
-**Add image versions** start blank and get dates when edited one by one.
+calendar days. On the Marketing tab they are set when a deliverable moves
+to Ready to publish (see [Marketing tab](#marketing-tab-2733)). They tell
+collaborators when to use the asset and never restrict it: the asset stays
+listed, visible and usable before, during and after them.
 
 - Send `YYYY-MM-DD` strings. A real calendar day is required (`2026-02-30`
   is rejected with a 400 on `use_from` or `use_to`). Dates carry no time
@@ -139,8 +139,9 @@ content; every other tag is removed and its text kept; every other
 attribute, event handlers and inline styles included, is removed. The
 saved (sanitized) source is what the API returns and the editor reopens.
 
-The admin editor is a textarea with a **Text format** selector (Plain text
-or HTML); switching keeps what was typed. Browsers normalize a textarea's line
+The Marketing tab's editors use a textarea with a **Text format** selector
+(Plain text or HTML); switching keeps what was typed. HTML is shown there as
+its source, as it is copied into other tools. Browsers normalize a textarea's line
 breaks to LF, so text edited there is saved with LF; text that is not
 edited is not resent and keeps whatever line breaks the API stored.
 
@@ -294,8 +295,8 @@ publishes nothing.
 
 The publication is authorized by the save that links the member:
 
-- **Admin editor.** The Team members section says that linked members'
-  names are public and offered as filters. When members are added, saving
+- **Marketing tab.** **Edit details** says that linked members' names are
+  public and offered as filters. When members are added, saving
   requires checking **Show these names on the public marketing assets
   page**, which lists the names that become public.
 - **API.** Send `publish_member_names: true` together with the complete
@@ -555,10 +556,11 @@ Upload errors: 400 `marketing_asset_source_missing`,
 `marketing_asset_source_unsupported` (no PHP DOM extension). A refused or
 failed upload changes no asset.
 
-In the admin editor, the **SVG source** section uploads, chooses (from the
-Media Library), downloads, replaces or removes it; **Save asset** saves the
-association. Removing or replacing a source, deleting the asset or turning
-the bundle off keeps the attachment in the Media Library.
+On the Marketing tab, each image, frame or still of a new revision can
+upload, choose (from the Media Library), replace or remove its SVG source;
+saving the revision saves the association, and each revision offers its
+sources for download. Removing or replacing a source, deleting the asset
+or turning the bundle off keeps the attachment in the Media Library.
 
 ### SVG in the Media Library
 
@@ -581,29 +583,11 @@ SVG files already uploaded stay in the Media Library.
 
 ## Image versions
 
-**Add image versions** (#2607) adds several versions of one asset at once.
-The organizer enters the use case once, chooses or uploads several PNG or
-JPEG images in one Media Library visit and can attach an SVG source to each
-row (upload or choose, as above), seeing which source belongs to which
-image. Text, schedule and team links are left to the individual editor.
-
-**Save image versions** creates one asset per row, one after another, with
-the existing create route; each row sends its own `request_id`. A saved row
-leaves the batch and the list refreshes; the others stay with their image,
-source and reason:
-
-- **Refused** (a 4xx answer): nothing was saved. The row stays editable and
-  is sent again, as it is then, on the next save.
-- **No answer** (offline, timeout, server error): it may have been saved.
-  The row, and the use case, are locked, and the next save sends exactly
-  the same request, which returns the saved asset if there is one.
-
-An SVG upload error is shown separately from a save error. The batch is
-kept with the other unsaved edits while another Manage Event tab is open;
-a save interrupted by switching tabs comes back as unanswered. Afterwards
-every version is an ordinary asset with its own card and edit action. The
-**Filter by use case** list above the cards shows one use case's assets,
-for example all versions of a poster.
+Several designs of one piece are **alternatives** of one deliverable on the
+Marketing tab (#2733), each with its own numbered revisions; ordered frames,
+such as a carousel, are one `frames` deliverable. The former **Add image
+versions** batch, which created one asset per image, is gone. Assets it
+created stay ordinary assets, each its own deliverable.
 
 ## Image visibility
 
@@ -801,11 +785,14 @@ Nothing changes on the public page.
 
 ## Production assets
 
-The **Production** tab of Manage Event (#2633) keeps an event date's final
-video and the stills used to produce it, and shows the team's written
-feedback beside each. It needs both the Marketing assets and Team members
-bundles; the tab, routes and review page are absent while either is off,
-and every stored row is kept.
+Production assets (#2633) are an event date's videos and the stills used
+to produce them, reviewed by the team. Their routes and review page need
+both the Marketing assets and Team members bundles; they are absent while
+either is off, and every stored row is kept. Since #2733 there is no
+separate Production tab: these assets are deliverables in the Production
+section of the [Marketing tab](#marketing-tab-2733), where their feedback
+is shown on each revision, and an old `tab=production` link opens the
+Marketing tab.
 
 - **Video.** One final video per date in this release (a second is a 409
   `production_video_exists`); replacing it and version history are
@@ -877,21 +864,21 @@ Rows (`id`, `title` as stored, site-local `start_date`, `asset_count`,
 `phases` is `{ production, ready_to_publish }`: the date's deliverables in
 each phase of the [marketing workflow](#production-and-ready-to-publish-2733),
 each counted at most once per phase. Each links to
-that date in Manage Event: the Production tab for a date with only
-production assets while Team Members is on, the Marketing tab otherwise.
+that date's Marketing tab in Manage Event.
 The section loads independently of the occasions, with its own error and
 empty states.
 
 ## Production and Ready to publish (#2733)
 
 One two-phase workflow for an event date's marketing work, built so that
-occasions can adopt it next (#2745). This release adds its storage, the
-migration of existing data and the organizer API. The Marketing and
-Production tabs, the review pages, the public collaborator page and the
-Event Content Studio routes above keep reading and writing the legacy
-tables, unchanged; every write through them is copied into the workflow
-in the same save (see [Mirroring](#mirroring)). The screens and the public
-page move onto the workflow in a later release.
+occasions can adopt it next (#2745). Its storage, the migration of
+existing data and the organizer API came first; the
+[Marketing tab](#marketing-tab-2733) now works on it directly. The review
+pages, the public collaborator page and the Event Content Studio routes
+above still read and write the legacy tables, unchanged; every write
+through them is copied into the workflow in the same save (see
+[Mirroring](#mirroring)). The review pages and the public page move onto
+the workflow in a later release.
 
 ### Vocabulary
 
@@ -965,7 +952,7 @@ nothing. Legacy rows are kept.
 
 ### Mirroring
 
-Until the screens move, the legacy routes stay the source of truth for
+Until the review pages and the public page move, the legacy routes stay the source of truth for
 legacy assets and the workflow follows them, inside the same transaction
 (a failed copy fails the save with nothing changed):
 
@@ -976,7 +963,9 @@ legacy assets and the workflow follows them, inside the same transaction
   also replaces the publication with a new approval, as the public page
   shows the new files. A text or usage-day edit updates the mirrored
   revision and the publication in place.
-- A **delete** removes the deliverable with its history.
+- A **delete** removes the deliverable with its history. Deleting a copied
+  deliverable through the workflow API goes the other way: it deletes the
+  legacy asset through its own service, with the same cleanup.
 - Production uploads, revisions and renames, and comments and verdicts from
   both review pages, are copied likewise. Lifecycle cleanup (a deleted
   date, attachment, team link or schedule entry) applies to the workflow
@@ -994,19 +983,22 @@ the bundle is on. Nothing here is public.
 | `` (collection)                                             | GET     | `{ items, counts: { production, ready_to_publish } }`, in list order.                                                                      |
 | `` (collection)                                             | POST    | `kind`, `label`, optional `format`, `alternative_label`, `media`, `text`, `text_format`. 201 with the deliverable.                         |
 | `/{deliverable_id}`                                         | GET     | One deliverable, with `publication_history`.                                                                                               |
-| `/{deliverable_id}`                                         | PATCH   | `label`, `format`.                                                                                                                         |
-| `/{deliverable_id}`                                         | DELETE  | `{ deleted, previous }`. 409 `marketing_deliverable_published` while published; 409 `marketing_deliverable_legacy` for a copy.             |
+| `/{deliverable_id}`                                         | PATCH   | `label`, `format`, `member_ids`, `publish_member_names`, `schedule_item_id`. See [Links](#links).                                          |
+| `/{deliverable_id}`                                         | DELETE  | `{ deleted, previous }`. 409 `marketing_deliverable_published` while published. A copy deletes its legacy asset.                           |
 | `/{deliverable_id}/alternatives`                            | POST    | Optional `label`, `media`, `text`, `text_format`. 201.                                                                                     |
 | `/{deliverable_id}/alternatives/{alternative_id}/revisions` | POST    | `media`, optional `text`, `text_format`. 201. The same files, order and text as the latest revision is 400 `marketing_revision_unchanged`. |
 | `/{deliverable_id}/publication`                             | PUT     | `revision_id`, optional `text` (default: the revision's), `text_format`, `use_from`, `use_to`. Records the approver and time.              |
 
 `media` is an ordered list of `{ role, attachment_id, source_attachment_id }`:
 role `image` for an image, `frame` for frames, `video` then `still` for a
-video. Every file must be usable and readable by the user; an SVG source
+video. An `image` deliverable has at most one image and may have none when
+its text is readable (a text-only item); a revision with neither is 400
+`marketing_revision_content_required`. Every file must be usable and readable by the user; an SVG source
 passes the [SVG checks](#svg-sources). Errors are 400 `rest_invalid_param`
 with `data.details.<field>.code` (`marketing_deliverable_kind_invalid`,
 `marketing_deliverable_label_invalid`, `marketing_deliverable_format_invalid`,
-`marketing_media_*`, `marketing_text_*`, `marketing_publication_*`), 404
+`marketing_media_*`, `marketing_text_*`, `marketing_publication_*`,
+`marketing_revision_content_required`), 404
 `rest_event_date_not_found`, `marketing_deliverable_not_found` or
 `marketing_alternative_not_found` (an ID of another date included), and 500
 `marketing_deliverable_save_failed`.
@@ -1018,6 +1010,54 @@ verdicts and counts), `phases` (`production`, `ready_to_publish`),
 active `publication` (text, days, the source revision's media,
 `source: { alternative_id, revision_id, number }`, `approved_by`,
 `approved_at`, `legacy_import`).
+
+#### Links
+
+`member_ids` (the complete list, at most 50 team profiles of the date),
+`publish_member_names` (`true` to confirm that newly linked names become
+public) and `schedule_item_id` (an item of the date's schedule, or `null`
+to unlink) follow the rules of the asset fields, checked by the same code:
+see [Publishing team member names](#publishing-team-member-names) for the
+confirmation, and the asset errors for team and schedule problems. Only an
+event date can be linked; another owner is 400
+`marketing_deliverable_links_unavailable`. A malformed value is
+`marketing_deliverable_members_invalid`,
+`marketing_deliverable_too_many_members`,
+`marketing_deliverable_publish_names_invalid` or
+`marketing_deliverable_schedule_item_invalid`. On a copied marketing asset,
+the label and links are written to the legacy asset, so the public page and
+the Studio API see them.
+
+### Marketing tab (#2733)
+
+The Marketing tab of Manage Event keeps the private
+[image brief](#image-brief) on top, then two sections on the workflow API:
+
+- **Production** lists every deliverable with work in progress. **New
+  deliverable** asks what is being made (a single image, a text, or both;
+  ordered frames; or a video with its stills), its name, optional format
+  and alternative name, files from the Media Library (each image with an
+  optional SVG source), and the accompanying text, plain or HTML. Each
+  alternative shows its latest revision, its feedback and its earlier
+  revisions. **New revision** starts from the latest one; **Add
+  alternative** starts a different design. Frames and stills can be
+  reordered. The design and the video and still review cards sit below,
+  as before.
+- **Move to Ready to publish** picks a revision, the text to publish and
+  optional From and To days, and records the approval. **Ready to publish**
+  shows each approved version: its fixed files, text and days, who
+  approved it and when, the revision it came from and its review history.
+  A newer revision is flagged, and **Update from a newer revision** records
+  a new approval; **Edit text and dates** changes the active one.
+- **Edit details** sets the name, format, linked team members (with the
+  public names confirmation) and the schedule item. **Delete** is offered
+  until a deliverable is published, after a confirmation naming it.
+
+The standalone Production tab is gone; `tab=production` links open the
+Marketing tab. While the review pages and the public page still read
+legacy assets, a deliverable created on this tab is not on the public page
+or in a review request, and a revision added here to a copied production
+video is not shown on the production review page.
 
 ## Marketing occasions (#2719)
 

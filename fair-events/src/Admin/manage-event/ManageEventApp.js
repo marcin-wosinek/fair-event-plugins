@@ -990,6 +990,9 @@ export default function ManageEventApp() {
 			organizer: 'event-details',
 			// Event photos moved from the Images tab to Overview (#2736).
 			images: 'event-details',
+			// Fair Events Experimental's Production tab joined its
+			// Marketing tab (#2733).
+			production: 'marketing-assets',
 		};
 		const canonicalTab = legacyTabAliases[ requestedTab ] || requestedTab;
 

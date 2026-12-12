@@ -17,8 +17,8 @@ import {
 	waitFor,
 } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
-import ReviewRequests, { AssetFeedback } from '../ReviewRequests.js';
-import { feedbackByAsset, requestBlocker, toggleId } from '../reviewsModel.js';
+import ReviewRequests from '../ReviewRequests.js';
+import { requestBlocker, toggleId } from '../reviewsModel.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -161,41 +161,6 @@ test( 'revokes a link after a confirmation that names the person', async () => {
 		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
 	);
 	expect( reviews.reload ).toHaveBeenCalled();
-} );
-
-test( 'shows verdicts by name, their counts, and comments on a version', () => {
-	const feedback = feedbackByAsset( {
-		feedback: [
-			{
-				asset_id: 12,
-				reactions: [
-					{ member_id: 3, member: MAYA, reaction: 'dislike' },
-					{ member_id: 4, member: JONAS, reaction: 'love' },
-				],
-				comments: [
-					{
-						id: 1,
-						member_id: 4,
-						member: JONAS,
-						body: 'Make the date bigger',
-						created_at: '2026-12-06T10:00:00Z',
-					},
-				],
-			},
-		],
-	} );
-	render( <AssetFeedback feedback={ feedback[ 12 ] } /> );
-	// Stored reactions show as the agreed verdicts.
-	expect( screen.getByText( 'Maya Lindqvist: Reject' ) ).toBeVisible();
-	expect( screen.getByText( 'Jonas Berg: Approve' ) ).toBeVisible();
-	expect( screen.getByText( '1 approval' ) ).toBeVisible();
-	expect( screen.getByText( '1 rejection' ) ).toBeVisible();
-	expect(
-		screen.queryByText( /love it|Please don/ )
-	).not.toBeInTheDocument();
-	expect( screen.getByText( 'Jonas Berg' ) ).toBeVisible();
-	expect( screen.getByText( 'Make the date bigger' ) ).toBeVisible();
-	expect( feedback[ 11 ] ).toBeUndefined();
 } );
 
 test( 'selection helpers', () => {

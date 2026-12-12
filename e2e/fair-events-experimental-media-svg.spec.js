@@ -2,7 +2,8 @@
  * SVG uploads in the Media Library while Marketing assets are on (#2734).
  *
  * An administrator uploads a static SVG through the Media Library frame of
- * the Marketing tab, links it as an asset's SVG source, and anyone opens its
+ * the Marketing tab, links it as an image's SVG source in a new revision
+ * (#2733), and anyone opens its
  * direct URL signed out. Unsafe, malformed and disguised SVGs are refused
  * by the frame and the REST media route and leave no attachment or file.
  * A user without `upload_files` is refused, PNG and JPEG uploads and the
@@ -139,16 +140,48 @@ test.describe( 'SVG uploads in the Media Library', () => {
 			},
 		} );
 		eventDateId = created.id;
+		const image = await page.evaluate(
+			async ( { base64, name } ) => {
+				const bytes = Uint8Array.from( atob( base64 ), ( c ) =>
+					c.charCodeAt( 0 )
+				);
+				return window.wp.apiFetch( {
+					path: '/wp/v2/media',
+					method: 'POST',
+					body: new Blob( [ bytes ], { type: 'image/png' } ),
+					headers: {
+						'Content-Type': 'image/png',
+						'Content-Disposition': `attachment; filename="${ name }.png"`,
+					},
+				} );
+			},
+			{
+				base64: png( 30, 30 ).toString( 'base64' ),
+				name: `${ prefix }-poster`,
+			}
+		);
 		await apiFetch( page, {
-			path: `/fair-events/v1/event-dates/${ eventDateId }/marketing-assets`,
+			path: `/fair-events/v1/event-dates/${ eventDateId }/marketing-deliverables`,
 			method: 'POST',
-			data: { label: 'Poster', text: 'See you there' },
+			data: {
+				kind: 'image',
+				label: 'Poster',
+				alternative_label: '',
+				media: [ { role: 'image', attachment_id: image.id } ],
+			},
 		} );
 
 		await page.goto( manageUrl( eventDateId ) );
-		await page.getByRole( 'button', { name: 'Edit Poster' } ).click();
+		const card = page
+			.getByRole( 'region', { name: 'Production', exact: true } )
+			.getByRole( 'region', { name: 'Poster' } );
+		await card
+			.getByRole( 'button', { name: 'New revision of Alternative 1' } )
+			.click();
 		await page
-			.getByRole( 'button', { name: 'Choose SVG from Media Library' } )
+			.getByRole( 'button', {
+				name: 'Choose SVG source for Image from the Media Library',
+			} )
 			.click();
 		const modal = page.locator( '.media-modal:visible' );
 		await expect( modal ).toBeVisible();
@@ -174,18 +207,22 @@ test.describe( 'SVG uploads in the Media Library', () => {
 			modal.locator( '.attachments .attachment.selected:not(.uploading)' )
 		).toHaveCount( 1, { timeout: 30000 } );
 		await modal.getByRole( 'button', { name: 'Use this SVG' } ).click();
-		await expect( page.getByText( `${ prefix }-frame.svg` ) ).toBeVisible();
-		await page.getByRole( 'button', { name: 'Save asset' } ).click();
-		await expect( notice( page, 'Saved Poster.' ) ).toBeVisible();
-
-		await page.reload();
 		await expect(
 			page.getByText( `SVG source: ${ prefix }-frame.svg` )
 		).toBeVisible();
-		await page.getByRole( 'button', { name: 'Edit Poster' } ).click();
-		const href = await page
-			.getByRole( 'link', { name: 'Download SVG source' } )
-			.getAttribute( 'href' );
+		await page.getByRole( 'button', { name: 'Save new revision' } ).click();
+		await expect(
+			notice( page, /A new revision of “Poster” was saved/ )
+		).toBeVisible();
+
+		await page.reload();
+		const link = card
+			.locator( '.fair-events-workflow-revision' )
+			.first()
+			.getByRole( 'link', { name: 'SVG source' } );
+		await expect( link ).toBeVisible();
+		const href = await link.getAttribute( 'href' );
+		expect( href ).toContain( `${ prefix }-frame` );
 
 		// Anyone with the direct URL can open it, signed out.
 		const file = await anon.get( new URL( href ).pathname );

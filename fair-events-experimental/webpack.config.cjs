@@ -49,10 +49,6 @@ module.exports = {
 			process.cwd(),
 			'src/Admin/manage-event-images/index.js'
 		),
-		'admin/manage-event-production/index': path.resolve(
-			process.cwd(),
-			'src/Admin/manage-event-production/index.js'
-		),
 		'admin/manage-event-marketing-assets/index': path.resolve(
 			process.cwd(),
 			'src/Admin/manage-event-marketing-assets/index.js'

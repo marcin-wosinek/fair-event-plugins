@@ -774,9 +774,6 @@ class Plugin {
 
 		if ( is_admin() ) {
 			add_action( 'fair_events_manage_event_enqueue_assets', array( $this, 'enqueue_manage_event_marketing_assets' ) );
-			if ( self::team_members_available() ) {
-				add_action( 'fair_events_manage_event_enqueue_assets', array( $this, 'enqueue_manage_event_production' ) );
-			}
 		}
 	}
 
@@ -825,40 +822,6 @@ class Plugin {
 		);
 
 		wp_set_script_translations( 'fair-events-experimental-manage-event-marketing-assets', 'fair-events-experimental', Features::script_translations_path() );
-	}
-
-	/**
-	 * Enqueue the Production tab on the fair-events manage-event page, for
-	 * administrators only (#2633).
-	 *
-	 * Blocking (not deferred), after `fair-events-manage-event`, so its
-	 * `addFilter()` call runs before the host bundle mounts.
-	 *
-	 * @return void
-	 */
-	public function enqueue_manage_event_production() {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return;
-		}
-
-		$asset_file = include FAIR_EVENTS_EXPERIMENTAL_PLUGIN_DIR . 'build/admin/manage-event-production/index.asset.php';
-
-		wp_enqueue_script(
-			'fair-events-experimental-manage-event-production',
-			FAIR_EVENTS_EXPERIMENTAL_PLUGIN_URL . 'build/admin/manage-event-production/index.js',
-			array_merge( $asset_file['dependencies'], array( 'fair-events-manage-event' ) ),
-			$asset_file['version'],
-			true
-		);
-
-		wp_enqueue_style(
-			'fair-events-experimental-manage-event-production',
-			FAIR_EVENTS_EXPERIMENTAL_PLUGIN_URL . 'build/admin/manage-event-production/index.css',
-			array( 'wp-components' ),
-			$asset_file['version']
-		);
-
-		wp_set_script_translations( 'fair-events-experimental-manage-event-production', 'fair-events-experimental', Features::script_translations_path() );
 	}
 
 	/**
