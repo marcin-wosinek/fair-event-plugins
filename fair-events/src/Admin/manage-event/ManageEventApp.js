@@ -1075,10 +1075,10 @@ export default function ManageEventApp() {
 	};
 
 	const builtInTabs = [
+		// Shown as "Overview" (#2736); the `event-details` key stays for
+		// links and extension sections.
 		{
 			name: 'event-details',
-			// Shown as "Overview" (#2736); the key stays for links and
-			// extension sections.
 			title: __( 'Overview', 'fair-events' ),
 			order: 10,
 			isVisible: true,
