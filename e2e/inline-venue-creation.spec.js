@@ -27,7 +27,10 @@ test.describe( 'Calendar Quick Add — inline venue creation', () => {
 		);
 
 		try {
+			// Other calendar controls are also named "Add event";
+			// scope to the page header so the click stays strict (#2748).
 			await page
+				.locator( '.fair-events-calendar-page-header' )
 				.getByRole( 'button', { name: 'Add event', exact: true } )
 				.click();
 
