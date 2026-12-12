@@ -14,33 +14,10 @@
 
 defined( 'WPINC' ) || die;
 
-$show_categories          = ! empty( $attributes['showCategories'] );
-$category_ids             = $attributes['categoryIds'] ?? array();
-$preselected_category_ids = $attributes['preselectedCategoryIds'] ?? array();
+use FairEventsShared\Blocks\CategoryPreferences;
 
 // Generate unique ID for this block instance.
 $block_id = 'fair-form-mailing-' . wp_unique_id();
-
-// Fetch categories if needed.
-$categories = array();
-if ( $show_categories ) {
-	$cat_args = array(
-		'taxonomy'   => 'category',
-		'hide_empty' => false,
-		'orderby'    => 'name',
-		'order'      => 'ASC',
-	);
-
-	// Filter to specific categories if set.
-	if ( ! empty( $category_ids ) ) {
-		$cat_args['include'] = array_map( 'intval', $category_ids );
-	}
-
-	$categories = get_terms( $cat_args );
-	if ( is_wp_error( $categories ) ) {
-		$categories = array();
-	}
-}
 
 $wrapper_attributes = get_block_wrapper_attributes(
 	array(
@@ -63,20 +40,15 @@ $wrapper_attributes = get_block_wrapper_attributes(
 		</label>
 	</p>
 
-	<?php if ( $show_categories && ! empty( $categories ) ) : ?>
-	<fieldset class="fair-form-mailing-signup-categories">
-		<legend><?php echo esc_html__( 'I am interested in:', 'fair-form' ); ?></legend>
-		<?php foreach ( $categories as $category ) : ?>
-		<label class="fair-form-mailing-signup-category-label">
-			<input
-				type="checkbox"
-				name="fair_form_mailing_categories[]"
-				value="<?php echo esc_attr( $category->term_id ); ?>"
-				<?php checked( in_array( $category->term_id, $preselected_category_ids, true ) ); ?>
-			/>
-			<?php echo esc_html( $category->name ); ?>
-		</label>
-		<?php endforeach; ?>
-	</fieldset>
-	<?php endif; ?>
+	<?php
+	CategoryPreferences::render_fieldset(
+		$attributes,
+		array(
+			'field_name'     => 'fair_form_mailing_categories[]',
+			'fieldset_class' => 'fair-form-mailing-signup-categories',
+			'label_class'    => 'fair-form-mailing-signup-category-label',
+			'legend'         => __( 'I am interested in:', 'fair-form' ),
+		)
+	);
+	?>
 </div>
