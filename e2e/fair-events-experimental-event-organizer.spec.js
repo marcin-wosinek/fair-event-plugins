@@ -1,8 +1,9 @@
 /**
  * Choosing an event's organizer in Fair Events Experimental (#2305).
  *
- * Covers selecting an organizer in Manage Event's Event Details (above
- * Categories, no Organizer tab), keeping it across a reload and an unsaved
+ * Covers selecting an organizer in Manage Event's Event Details (in the
+ * "Organizer and team" card below Details (#2699), no Organizer tab),
+ * keeping it across a reload and an unsaved
  * choice across a tab switch, resetting to the sitewide default, an old
  * Organizer tab link opening Event Details, a series date showing its
  * series' organizer, choosing the organizer in the calendar's Create Event
@@ -27,6 +28,17 @@ const manageUrl = ( id, tab ) =>
 
 const organizerSelect = ( page ) =>
 	page.getByRole( 'combobox', { name: 'Organizer' } );
+
+// Event Details' card holding the organizer and team sections (#2699).
+const organizerTeamCard = ( page ) =>
+	page.locator( '.components-card', {
+		has: page.getByRole( 'heading', { name: 'Organizer and team' } ),
+	} );
+
+const detailsCard = ( page ) =>
+	page.locator( '.components-card', {
+		has: page.getByRole( 'heading', { name: 'Details', exact: true } ),
+	} );
 
 // The calendar toolbar's button; each day also has an "Add event" button.
 const addEventButton = ( page ) =>
@@ -243,20 +255,23 @@ test.describe( 'Event organizer', () => {
 		).toHaveCount( 0 );
 		await expect( organizerSelect( page ) ).toHaveValue( 'default' );
 
-		// Placed directly above Categories.
-		const followsOrganizer = await organizerSelect( page ).evaluate(
-			( select ) => {
-				const categories = document.querySelector(
-					'.components-form-token-field'
-				);
-				return Boolean(
-					categories &&
-					select.compareDocumentPosition( categories ) &
-						Node.DOCUMENT_POSITION_FOLLOWING
-				);
-			}
+		// In its own card below Details; Categories stays in Details.
+		await expect(
+			organizerSelect( organizerTeamCard( page ) )
+		).toBeVisible();
+		await expect(
+			detailsCard( page ).getByLabel( 'Categories' )
+		).toBeVisible();
+		await expect( organizerSelect( detailsCard( page ) ) ).toHaveCount( 0 );
+		const cardFollowsDetails = await detailsCard( page ).evaluate(
+			( details, card ) =>
+				Boolean(
+					details.compareDocumentPosition( card ) &
+					Node.DOCUMENT_POSITION_FOLLOWING
+				),
+			await organizerTeamCard( page ).elementHandle()
 		);
-		expect( followsOrganizer ).toBe( true );
+		expect( cardFollowsDetails ).toBe( true );
 		await expect(
 			page.getByRole( 'option', {
 				name: 'Sitewide default (Sitewide Club)',
@@ -318,7 +333,9 @@ test.describe( 'Event organizer', () => {
 		).toBeVisible();
 
 		await page.goto( manageUrl( series.occurrenceIds[ 0 ] ) );
-		await expect( page.getByText( 'Organizer: South Club' ) ).toBeVisible();
+		await expect(
+			organizerTeamCard( page ).getByText( 'Organizer: South Club' )
+		).toBeVisible();
 		await expect( organizerSelect( page ) ).toHaveCount( 0 );
 		const seriesLink = page.getByRole( 'link', {
 			name: 'Choose the organizer on the series',
@@ -436,10 +453,15 @@ test.describe( 'Event organizer', () => {
 	} ) => {
 		await loginAsAdmin( page );
 		setExperimentalFeature( 'organizers', false );
+		const previousTeam = setExperimentalFeature( 'team-members', false );
 		try {
 			await page.goto( manageUrl( pageEvent.id ) );
 			await expect( page.getByLabel( 'Categories' ) ).toBeVisible();
 			await expect( organizerSelect( page ) ).toHaveCount( 0 );
+			// With the team feature off too, the card has nothing to show.
+			await expect(
+				page.getByRole( 'heading', { name: 'Organizer and team' } )
+			).toHaveCount( 0 );
 			expect( storedOrganizerId( pageEvent.id ) ).toBe( north.id );
 
 			await page.goto( '/wp-admin/admin.php?page=fair-events-calendar' );
@@ -451,6 +473,7 @@ test.describe( 'Event organizer', () => {
 			await expect( organizerSelect( modal ) ).toHaveCount( 0 );
 		} finally {
 			setExperimentalFeature( 'organizers', true );
+			setExperimentalFeature( 'team-members', previousTeam );
 		}
 
 		await page.goto( manageUrl( pageEvent.id ) );

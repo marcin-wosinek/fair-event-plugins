@@ -55,6 +55,8 @@ describe( 'Organizer section registration', () => {
 			{ eventDateId: 7 }
 		);
 		expect( sections.map( ( s ) => s.name ) ).toEqual( [ 'organizer' ] );
+		// Rendered in the "Organizer and team" card (#2699).
+		expect( sections[ 0 ].placement ).toBe( 'organizer-and-team' );
 
 		const tabs = applyFilters( 'fairEvents.manageEvent.tabs', [], {
 			eventDateId: 7,

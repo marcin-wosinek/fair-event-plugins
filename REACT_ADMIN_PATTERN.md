@@ -872,6 +872,15 @@ filter carries what a tab with a save button needs:
     `undefined` to clear the draft after a save.
 -   `scheduleEnabled` — whether the organizer enabled the workshop schedule.
 
+A section inside Event Details is added through the
+`fairEvents.manageEvent.detailsSections` filter with the same context. Each
+descriptor is `{ name, render, placement? }`, saves itself, and reports
+unsaved edits with `setTabDirty( 'event-details/<name>', … )`. Without a
+`placement` it renders in the Details card above Categories;
+`placement: 'organizer-and-team'` moves it to the **Organizer and team**
+card below Details, which is shown only while such a section is registered
+(see `fair-events-experimental/src/Admin/manage-event-organizer/`).
+
 ## Adding a New Admin Page
 
 1. **Create REST API Controller** in `src/API/ResourceController.php`
