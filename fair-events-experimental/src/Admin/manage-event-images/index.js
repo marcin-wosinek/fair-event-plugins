@@ -1,31 +1,34 @@
 /**
- * Manage Event Images tab - Entry Point
+ * Manage Event photos - Entry Point
  *
- * Registers the Images tab with the fair-events Manage Event page. Loaded
- * only while the `event-images` bundle is on.
+ * Adds the Event photos card to Manage Event's Overview and the photos of
+ * each programme item to the Schedule tab (#2736). Loaded only while the
+ * `event-images` bundle is on; without it neither surface exists and the
+ * Schedule tab works on its own.
  *
  * @package FairEventsExperimental
  */
 
 import { __ } from '@wordpress/i18n';
 import { addFilter } from '@wordpress/hooks';
-import EventImages, { TAB_NAME } from './EventImages.js';
+import { OWN_CARD_PLACEMENT } from '../components/manageEventPlacement.js';
+import { SCHEDULE_PHOTOS_FILTER } from '../components/schedulePhotosFilter.js';
+import EventPhotos, { SECTION_NAME } from './EventPhotos.js';
+import SchedulePhotos from './SchedulePhotos.js';
 import './images.css';
 
 addFilter(
-	'fairEvents.manageEvent.tabs',
-	'fair-events-experimental/images-tab',
-	( tabs, { eventDateId, setTabDirty, getTabDraft, setTabDraft } ) => [
-		...tabs,
+	'fairEvents.manageEvent.detailsSections',
+	'fair-events-experimental/event-photos-section',
+	( sections, { eventDateId, setTabDirty, getTabDraft, setTabDraft } ) => [
+		...sections,
 		{
-			name: TAB_NAME,
-			title: __( 'Images', 'fair-events-experimental' ),
-			// After Event Details and the programme tabs.
-			order: 24,
-			// A generated occurrence shows its series' images read-only.
-			isVisible: true,
+			name: SECTION_NAME,
+			title: __( 'Event photos', 'fair-events-experimental' ),
+			placement: OWN_CARD_PLACEMENT,
 			render: () => (
-				<EventImages
+				<EventPhotos
+					key={ eventDateId }
 					eventDateId={ eventDateId }
 					setTabDirty={ setTabDirty }
 					getTabDraft={ getTabDraft }
@@ -34,4 +37,10 @@ addFilter(
 			),
 		},
 	]
+);
+
+addFilter(
+	SCHEDULE_PHOTOS_FILTER,
+	'fair-events-experimental/schedule-photos',
+	() => SchedulePhotos
 );

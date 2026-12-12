@@ -69,6 +69,13 @@ import InlineVenueCreator, {
  */
 export const ORGANIZER_TEAM_PLACEMENT = 'organizer-and-team';
 
+/**
+ * `placement` value a `fairEvents.manageEvent.detailsSections` descriptor
+ * sets to render in a card of its own on Overview, titled with the
+ * descriptor's `title` (#2736).
+ */
+export const OWN_CARD_PLACEMENT = 'own-card';
+
 export default function ManageEventApp() {
 	const eventDateId = window.fairEventsManageEventData?.eventDateId;
 	const calendarUrl = window.fairEventsManageEventData?.calendarUrl;
@@ -981,6 +988,8 @@ export default function ManageEventApp() {
 			// The organizer moved from its own tab into Event Details
 			// (#2305).
 			organizer: 'event-details',
+			// Event photos moved from the Images tab to Overview (#2736).
+			images: 'event-details',
 		};
 		const canonicalTab = legacyTabAliases[ requestedTab ] || requestedTab;
 
@@ -1066,9 +1075,11 @@ export default function ManageEventApp() {
 	};
 
 	const builtInTabs = [
+		// Shown as "Overview" (#2736); the `event-details` key stays for
+		// links and extension sections.
 		{
 			name: 'event-details',
-			title: __( 'Event Details', 'fair-events' ),
+			title: __( 'Overview', 'fair-events' ),
 			order: 10,
 			isVisible: true,
 			render: () => renderEventDetailsTab(),
@@ -1327,7 +1338,8 @@ export default function ManageEventApp() {
 	// `{ name, render: ( ctx ) => ReactNode, placement? }`, saves itself, and
 	// reports unsaved edits with setTabDirty( 'event-details/<name>', … ).
 	// Sections with the organizer-and-team placement go to their own card
-	// below Details (#2699); any other section stays above Categories.
+	// below Details (#2699), and own-card sections each get a card titled
+	// with their `title` (#2736); any other section stays above Categories.
 	const renderDetailsSection = ( section ) => (
 		<Fragment key={ section.name }>{ section.render( ctx ) }</Fragment>
 	);
@@ -1340,8 +1352,13 @@ export default function ManageEventApp() {
 	const organizerTeamSections = detailsSections.filter(
 		( section ) => section.placement === ORGANIZER_TEAM_PLACEMENT
 	);
+	const ownCardSections = detailsSections.filter(
+		( section ) => section.placement === OWN_CARD_PLACEMENT && section.title
+	);
 	const inlineSections = detailsSections.filter(
-		( section ) => section.placement !== ORGANIZER_TEAM_PLACEMENT
+		( section ) =>
+			section.placement !== ORGANIZER_TEAM_PLACEMENT &&
+			! ownCardSections.includes( section )
 	);
 
 	const renderEventDetailsTab = () => (
@@ -1496,6 +1513,18 @@ export default function ManageEventApp() {
 						</CardBody>
 					</Card>
 				) }
+
+				{ ownCardSections.map( ( section ) => (
+					<Card
+						key={ section.name }
+						className="fair-events-event-details-card fair-events-section-card"
+					>
+						<CardHeader>
+							<h2>{ section.title }</h2>
+						</CardHeader>
+						<CardBody>{ section.render( ctx ) }</CardBody>
+					</Card>
+				) ) }
 
 				{ eventDate.occurrence_type !== 'generated' &&
 					( isSeries ? (

@@ -587,7 +587,8 @@ class Plugin {
 
 	/**
 	 * Load event images while the `event-images` bundle is on: the table,
-	 * the REST routes and the Manage Event Images tab.
+	 * the REST routes and the Manage Event photos (Overview's Event photos
+	 * card and each programme item's photos in Schedule).
 	 *
 	 * Cleanup runs whenever the table exists, also with the bundle off, so
 	 * a deleted event or attachment never leaves links behind for when the
@@ -647,8 +648,8 @@ class Plugin {
 	}
 
 	/**
-	 * Enqueue the Images tab on the fair-events manage-event page, with the
-	 * Media Library picker it opens.
+	 * Enqueue the Manage Event photos (Overview's Event photos card and the
+	 * Schedule tab's per-item photos), with the Media Library picker they open.
 	 *
 	 * Blocking (not deferred), after `fair-events-manage-event`, so its
 	 * `addFilter()` call runs before the host bundle mounts.

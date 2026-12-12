@@ -1,11 +1,12 @@
 /**
  * @jest-environment jsdom
  *
- * Tests for the Images tab of Manage Event (#2397): registration, ordering
- * and unlinking, marking, moving, resizing and removing a focal circle,
- * the payload of a scoped save, a failed save that keeps the edits, the
- * Media Library picker, drafts kept across a tab switch and a series
- * occurrence shown read-only.
+ * Tests for the Event photos card on Manage Event's Overview (#2736) and
+ * the shared photo controls it renders: registration, ordering and
+ * unlinking, the focal-region dialog (set, move, resize, clear, cancel),
+ * the outline on the preview, the payload of a scoped save, a failed save
+ * that keeps the edits, the Media Library picker, drafts kept across a tab
+ * switch and a series occurrence shown read-only.
  */
 import '@testing-library/jest-dom';
 import {
@@ -14,10 +15,11 @@ import {
 	waitFor,
 	fireEvent,
 	act,
+	within,
 } from '@testing-library/react';
 import { applyFilters } from '@wordpress/hooks';
 import apiFetch from '@wordpress/api-fetch';
-import EventImages from '../EventImages.js';
+import EventPhotos from '../EventPhotos.js';
 import '../index.js';
 
 jest.mock( '@wordpress/api-fetch' );
@@ -51,6 +53,8 @@ const image = ( id, attachmentId, overrides = {} ) => ( {
 	...overrides,
 } );
 
+const circle = { centerX: 0.5, centerY: 0.5, radius: 0.25 };
+
 const payload = ( overrides = {} ) => ( {
 	eventDateId: 7,
 	ownerEventDateId: 7,
@@ -77,7 +81,9 @@ const payload = ( overrides = {} ) => ( {
 	...overrides,
 } );
 
-const renderTab = ( props = {} ) => {
+const DIRTY_KEY = 'event-details/event-photos';
+
+const renderCard = ( props = {} ) => {
 	const draftStore = {};
 	const handlers = {
 		setTabDirty: jest.fn(),
@@ -87,36 +93,49 @@ const renderTab = ( props = {} ) => {
 		} ),
 	};
 	const utils = render(
-		<EventImages eventDateId={ 7 } { ...handlers } { ...props } />
+		<EventPhotos eventDateId={ 7 } { ...handlers } { ...props } />
 	);
 	return { ...utils, ...handlers, draftStore };
 };
 
-const saveButton = () =>
-	screen.getByRole( 'button', { name: 'Save event images' } );
+const saveButton = () => screen.getByRole( 'button', { name: 'Save photos' } );
 
-describe( 'EventImages', () => {
+const openDialog = ( name ) => {
+	fireEvent.click(
+		screen.getByRole( 'button', { name: `Edit focal region of ${ name }` } )
+	);
+	return screen.getByRole( 'dialog', { name: `Focal region — ${ name }` } );
+};
+
+describe( 'EventPhotos', () => {
 	beforeEach( () => {
 		apiFetch.mockReset();
 		delete window.wp;
 	} );
 
-	test( 'registers the Images tab', () => {
-		const tabs = applyFilters( 'fairEvents.manageEvent.tabs', [], {
-			eventDateId: 7,
-		} );
-		expect( tabs ).toEqual( [
+	test( 'registers the Event photos card on Overview and no Images tab', () => {
+		const sections = applyFilters(
+			'fairEvents.manageEvent.detailsSections',
+			[],
+			{ eventDateId: 7 }
+		);
+		expect( sections ).toEqual( [
 			expect.objectContaining( {
-				name: 'images',
-				title: 'Images',
-				isVisible: true,
+				name: 'event-photos',
+				title: 'Event photos',
+				placement: 'own-card',
 			} ),
 		] );
+		expect(
+			applyFilters( 'fairEvents.manageEvent.tabs', [], {
+				eventDateId: 7,
+			} )
+		).toEqual( [] );
 	} );
 
 	test( 'reorders and unlinks, then saves only the event list', async () => {
 		apiFetch.mockResolvedValueOnce( payload() );
-		const { setTabDirty } = renderTab();
+		const { setTabDirty } = renderCard();
 		expect(
 			await screen.findByRole( 'heading', { name: '1. Photo 101' } )
 		).toBeInTheDocument();
@@ -128,7 +147,7 @@ describe( 'EventImages', () => {
 		expect(
 			screen.getByRole( 'heading', { name: '1. Photo 102' } )
 		).toBeInTheDocument();
-		expect( setTabDirty ).toHaveBeenLastCalledWith( 'images', true );
+		expect( setTabDirty ).toHaveBeenLastCalledWith( DIRTY_KEY, true );
 
 		fireEvent.click(
 			screen.getByRole( 'button', {
@@ -162,69 +181,108 @@ describe( 'EventImages', () => {
 			},
 		} );
 		expect(
-			await screen.findByText( 'Event images saved.', {
+			await screen.findByText( 'Event photos saved.', {
 				selector: '.components-notice__content',
 			} )
 		).toBeInTheDocument();
-		expect( setTabDirty ).toHaveBeenLastCalledWith( 'images', false );
+		expect( setTabDirty ).toHaveBeenLastCalledWith( DIRTY_KEY, false );
 	} );
 
-	test( 'marks, edits with the keyboard sliders, drags and removes a focal circle', async () => {
-		apiFetch.mockResolvedValueOnce( payload() );
-		renderTab();
+	test( 'the preview shows an outline only for a saved circle and has no editing controls', async () => {
+		apiFetch.mockResolvedValueOnce(
+			payload( {
+				event: {
+					revision: 'r',
+					images: [
+						image( 1, 101, { focalRegion: circle } ),
+						image( 2, 102 ),
+					],
+				},
+			} )
+		);
+		renderCard();
 		await screen.findByRole( 'heading', { name: '1. Photo 101' } );
 
-		expect( screen.getAllByText( 'No focal region.' ) ).toHaveLength( 2 );
-		fireEvent.click(
-			screen.getAllByRole( 'button', { name: 'Mark focal region' } )[ 0 ]
-		);
-		const circle = screen.getByTestId( 'focal-circle' );
+		const outlines = screen.getAllByTestId( 'focal-outline' );
+		expect( outlines ).toHaveLength( 1 );
 		// 400 × 200: radius 0.25 of the 200 px side is a 100 px diameter.
-		expect( circle ).toHaveStyle( {
+		expect( outlines[ 0 ] ).toHaveStyle( {
 			left: '50%',
 			top: '50%',
 			width: '25%',
 			height: '50%',
 		} );
+		expect(
+			screen.queryByTestId( 'focal-circle' )
+		).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'spinbutton' ) ).not.toBeInTheDocument();
+	} );
+
+	test( 'sets, moves and resizes a circle in the dialog and applies it', async () => {
+		apiFetch.mockResolvedValueOnce( payload() );
+		renderCard();
+		await screen.findByRole( 'heading', { name: '1. Photo 101' } );
+
+		const dialog = openDialog( 'Photo 101' );
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', { name: 'Add circle' } )
+		);
+		const editing = within( dialog ).getByTestId( 'focal-circle' );
+		expect( editing ).toHaveStyle( { left: '50%', width: '25%' } );
 
 		fireEvent.change(
-			screen.getByRole( 'spinbutton', {
+			within( dialog ).getByRole( 'spinbutton', {
 				name: 'Circle centre, from the left (%)',
 			} ),
 			{ target: { value: '20' } }
 		);
-		expect( circle ).toHaveStyle( { left: '20%' } );
+		expect( editing ).toHaveStyle( { left: '20%' } );
 
 		// Clamped: 50 px radius keeps the centre 12.5 % from the left.
 		fireEvent.change(
-			screen.getByRole( 'spinbutton', {
+			within( dialog ).getByRole( 'spinbutton', {
 				name: 'Circle centre, from the left (%)',
 			} ),
 			{ target: { value: '0' } }
 		);
-		expect( circle ).toHaveStyle( { left: '12.5%' } );
+		expect( editing ).toHaveStyle( { left: '12.5%' } );
 
 		// Drag the circle 40 px right in a 400 × 200 preview box.
-		const box = circle.parentElement;
+		const box = editing.parentElement;
 		box.getBoundingClientRect = () => ( {
 			left: 0,
 			top: 0,
 			width: 400,
 			height: 200,
 		} );
-		fireEvent.pointerDown( circle, { clientX: 50, clientY: 100 } );
+		fireEvent.pointerDown( editing, { clientX: 50, clientY: 100 } );
 		fireEvent.pointerMove( box, { clientX: 90, clientY: 100 } );
 		fireEvent.pointerUp( box );
-		expect( circle ).toHaveStyle( { left: '22.5%' } );
+		expect( editing ).toHaveStyle( { left: '22.5%' } );
 
 		// Resize: the handle 80 px from the centre gives radius 0.4.
-		fireEvent.pointerDown( screen.getByTestId( 'focal-handle' ), {
+		fireEvent.pointerDown( within( dialog ).getByTestId( 'focal-handle' ), {
 			clientX: 140,
 			clientY: 100,
 		} );
 		fireEvent.pointerMove( box, { clientX: 170, clientY: 100 } );
 		fireEvent.pointerUp( box );
-		expect( circle ).toHaveStyle( { width: '40%', height: '80%' } );
+		expect( editing ).toHaveStyle( { width: '40%', height: '80%' } );
+
+		// Nothing reaches the list until Apply.
+		expect(
+			screen.queryByTestId( 'focal-outline' )
+		).not.toBeInTheDocument();
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', { name: 'Apply' } )
+		);
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
+		);
+		expect( screen.getByTestId( 'focal-outline' ) ).toHaveStyle( {
+			left: '22.5%',
+			width: '40%',
+		} );
 
 		apiFetch.mockResolvedValueOnce( payload() );
 		await act( async () => {
@@ -239,29 +297,63 @@ describe( 'EventImages', () => {
 		expect( sent.sourceRevision ).toBe( 'rev-101' );
 	} );
 
-	test( 'a failed save keeps the edits and shows the server message', async () => {
+	test( 'canceling the dialog keeps the previous circle', async () => {
+		apiFetch.mockResolvedValueOnce(
+			payload( {
+				event: {
+					revision: 'r',
+					images: [ image( 1, 101, { focalRegion: circle } ) ],
+				},
+			} )
+		);
+		renderCard();
+		await screen.findByRole( 'heading', { name: '1. Photo 101' } );
+
+		const dialog = openDialog( 'Photo 101' );
+		fireEvent.change(
+			within( dialog ).getByRole( 'spinbutton', {
+				name: 'Circle centre, from the left (%)',
+			} ),
+			{ target: { value: '30' } }
+		);
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', { name: 'Cancel' } )
+		);
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
+		);
+		expect( screen.getByTestId( 'focal-outline' ) ).toHaveStyle( {
+			left: '50%',
+		} );
+		expect( saveButton() ).toHaveAttribute( 'aria-disabled', 'true' );
+	} );
+
+	test( 'clearing in the dialog removes the outline; a failed save keeps it cleared', async () => {
 		apiFetch.mockResolvedValueOnce(
 			payload( {
 				event: {
 					revision: 'r-event',
-					images: [
-						image( 1, 101, {
-							focalRegion: {
-								centerX: 0.5,
-								centerY: 0.5,
-								radius: 0.25,
-							},
-						} ),
-					],
+					images: [ image( 1, 101, { focalRegion: circle } ) ],
 				},
 			} )
 		);
-		renderTab();
+		renderCard();
+		await screen.findByRole( 'heading', { name: '1. Photo 101' } );
+
+		const dialog = openDialog( 'Photo 101' );
 		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Remove focal region' } )
+			within( dialog ).getByRole( 'button', {
+				name: 'Clear focal region',
+			} )
+		);
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', { name: 'Apply' } )
+		);
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
 		);
 		expect(
-			screen.queryByTestId( 'focal-circle' )
+			screen.queryByTestId( 'focal-outline' )
 		).not.toBeInTheDocument();
 
 		apiFetch.mockRejectedValueOnce( {
@@ -277,8 +369,11 @@ describe( 'EventImages', () => {
 				selector: '.components-notice__content',
 			} )
 		).toBeInTheDocument();
+		expect( apiFetch.mock.calls.at( -1 )[ 0 ].data.images[ 0 ] ).toEqual(
+			expect.objectContaining( { focalRegion: null } )
+		);
 		expect(
-			screen.queryByTestId( 'focal-circle' )
+			screen.queryByTestId( 'focal-outline' )
 		).not.toBeInTheDocument();
 		expect( saveButton() ).not.toHaveAttribute( 'aria-disabled', 'true' );
 	} );
@@ -308,9 +403,11 @@ describe( 'EventImages', () => {
 		};
 		window.wp = { media: jest.fn( () => frame ) };
 		apiFetch.mockResolvedValueOnce( payload() );
-		renderTab();
+		renderCard();
 		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Add images' } )
+			await screen.findByRole( 'button', {
+				name: 'Add images for the event',
+			} )
 		);
 		expect( window.wp.media ).toHaveBeenCalledWith(
 			expect.objectContaining( {
@@ -329,6 +426,9 @@ describe( 'EventImages', () => {
 			)
 		).toBeInTheDocument();
 		expect(
+			screen.queryByRole( 'button', { name: 'Edit focal region of New' } )
+		).not.toBeInTheDocument();
+		expect(
 			screen.getByText( /1 file was skipped.*1 image is in this list/, {
 				selector: '.components-notice__content',
 			} )
@@ -337,9 +437,11 @@ describe( 'EventImages', () => {
 
 	test( 'reports a Media Library that cannot open', async () => {
 		apiFetch.mockResolvedValueOnce( payload() );
-		renderTab();
+		renderCard();
 		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Add images' } )
+			await screen.findByRole( 'button', {
+				name: 'Add images for the event',
+			} )
 		);
 		expect(
 			screen.getByText(
@@ -349,37 +451,26 @@ describe( 'EventImages', () => {
 		).toBeInTheDocument();
 	} );
 
-	test( 'parks unsaved lists and restores them when the tab opens again', async () => {
+	test( 'parks unsaved edits and restores them when Overview opens again', async () => {
 		apiFetch.mockResolvedValueOnce( payload() );
-		const first = renderTab();
+		const first = renderCard();
 		await screen.findByRole( 'heading', { name: '1. Photo 101' } );
-		fireEvent.change(
-			screen.getByRole( 'combobox', { name: 'Images for' } ),
-			{
-				target: { value: 'item:31' },
-			}
-		);
-		expect(
-			screen.getByText( 'No images for this programme item yet.' )
-		).toBeInTheDocument();
-		fireEvent.change(
-			screen.getByRole( 'combobox', { name: 'Images for' } ),
-			{
-				target: { value: 'event' },
-			}
-		);
 		fireEvent.click(
 			screen.getByRole( 'button', { name: 'Move Photo 102 up' } )
 		);
-		await waitFor( () => expect( first.draftStore.images ).toBeDefined() );
-		const draft = first.draftStore.images;
+		await waitFor( () =>
+			expect( first.draftStore[ DIRTY_KEY ] ).toBeDefined()
+		);
+		const draft = first.draftStore[ DIRTY_KEY ];
+		expect( Object.keys( draft.lists ) ).toEqual( [ 'event' ] );
 		first.unmount();
 
 		apiFetch.mockResolvedValueOnce( payload() );
+		const setTabDirty = jest.fn();
 		render(
-			<EventImages
+			<EventPhotos
 				eventDateId={ 7 }
-				setTabDirty={ jest.fn() }
+				setTabDirty={ setTabDirty }
 				getTabDraft={ () => draft }
 				setTabDraft={ jest.fn() }
 			/>
@@ -387,12 +478,11 @@ describe( 'EventImages', () => {
 		expect(
 			await screen.findByRole( 'heading', { name: '1. Photo 102' } )
 		).toBeInTheDocument();
-		expect(
-			screen.getByRole( 'option', { name: 'Event images (unsaved)' } )
-		).toBeInTheDocument();
+		expect( setTabDirty ).not.toHaveBeenCalledWith( DIRTY_KEY, false );
+		expect( setTabDirty ).toHaveBeenLastCalledWith( DIRTY_KEY, true );
 	} );
 
-	test( 'a series occurrence is read-only and links to the series', async () => {
+	test( 'a series occurrence is read-only with its outline and links to the series', async () => {
 		apiFetch.mockResolvedValueOnce(
 			payload( {
 				readOnly: true,
@@ -400,33 +490,25 @@ describe( 'EventImages', () => {
 				ownerEditUrl: 'https://example.test/manage?event_date_id=7',
 				event: {
 					revision: 'r',
-					images: [
-						image( 1, 101, {
-							focalRegion: {
-								centerX: 0.5,
-								centerY: 0.5,
-								radius: 0.25,
-							},
-						} ),
-					],
+					images: [ image( 1, 101, { focalRegion: circle } ) ],
 				},
 			} )
 		);
-		renderTab( { eventDateId: 8 } );
+		renderCard( { eventDateId: 8 } );
 		expect(
 			await screen.findByRole( 'link', {
-				name: 'Edit images on the series',
+				name: 'Edit photos on the series',
 			} )
 		).toHaveAttribute(
 			'href',
 			'https://example.test/manage?event_date_id=7'
 		);
-		expect( screen.getByTestId( 'focal-circle' ) ).toBeInTheDocument();
+		expect( screen.getByTestId( 'focal-outline' ) ).toBeInTheDocument();
 		expect(
-			screen.queryByRole( 'button', { name: 'Save event images' } )
+			screen.queryByRole( 'button', { name: 'Save photos' } )
 		).not.toBeInTheDocument();
 		expect(
-			screen.queryByRole( 'button', { name: /Unlink/ } )
+			screen.queryByRole( 'button', { name: /Unlink|Edit focal/ } )
 		).not.toBeInTheDocument();
 	} );
 
@@ -446,7 +528,7 @@ describe( 'EventImages', () => {
 				},
 			} )
 		);
-		renderTab();
+		renderCard();
 		expect(
 			await screen.findByText(
 				/edited in the Media Library after its focal region/,

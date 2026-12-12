@@ -813,3 +813,18 @@ describe( 'event window and length', () => {
 		} );
 	} );
 } );
+
+describe( 'without the event-images bundle (#2736)', () => {
+	it( 'shows no photo controls and loads no images', async () => {
+		renderSchedule();
+		await screen.findByRole( 'heading', { name: 'Acro' } );
+		expect(
+			screen.queryByRole( 'heading', { name: 'Photos' } )
+		).not.toBeInTheDocument();
+		expect(
+			apiFetch.mock.calls.some( ( [ options ] ) =>
+				options.path.includes( '/images' )
+			)
+		).toBe( false );
+	} );
+} );

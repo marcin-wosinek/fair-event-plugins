@@ -1,12 +1,18 @@
-/* The host page caps card content at 600px; the image lists use the full width. */
-.fair-events-manage-event .fair-events-images .components-card__body > * {
+/* The host page caps card content at 600px; the photo lists use the full width. */
+.fair-events-manage-event .components-card__body > .fair-events-schedule-photos,
+.fair-events-manage-event .components-card__body > .fair-events-event-photos {
 	max-width: none;
+}
+
+.fair-events-images {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
 }
 
 .fair-events-images-toolbar,
 .fair-events-images-actions,
-.fair-events-images-heading,
-.fair-events-images-circle-actions {
+.fair-events-images-heading {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -17,7 +23,7 @@
 	min-width: 0;
 }
 
-.fair-events-images-heading h3 {
+.fair-events-images-heading h4 {
 	margin: 0;
 	font-size: 14px;
 	overflow-wrap: anywhere;
@@ -38,13 +44,65 @@
 	color: #50575e;
 }
 
-.fair-events-images-card .fair-events-images-hint,
-.fair-events-images-card .components-notice {
-	margin: 12px 0 0;
+.fair-events-images-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
 }
 
-.fair-events-images-card.has-error {
+.fair-events-images-item {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	margin: 0;
+	padding: 12px 0;
+	border-top: 1px solid #f0f0f1;
+}
+
+.fair-events-images-item.has-error {
+	padding-left: 12px;
 	border-left: 4px solid #d63638;
+}
+
+.fair-events-images-details {
+	flex: 1 1 240px;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.fair-events-images-details .components-notice {
+	margin: 0;
+}
+
+/* A list preview, sized to the image (inline width and aspect ratio). */
+.fair-events-images-thumb {
+	position: relative;
+	flex: 0 0 auto;
+	width: 240px;
+	max-width: 100%;
+	align-self: flex-start;
+	line-height: 0;
+	overflow: hidden;
+}
+
+.fair-events-images-thumb img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	background: #f0f0f1;
+}
+
+/* The saved circle, shown without dimming the image or inviting a drag. */
+.fair-events-images-outline {
+	position: absolute;
+	box-sizing: border-box;
+	transform: translate(-50%, -50%);
+	border: 1.5px solid rgba(255, 255, 255, 0.9);
+	border-radius: 50%;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+	pointer-events: none;
 }
 
 .fair-events-images-editor {
@@ -106,6 +164,31 @@
 	gap: 12px;
 }
 
-.fair-events-images-circle-actions {
-	margin-top: 12px;
+.fair-events-images-dialog .components-modal__header-heading {
+	overflow-wrap: anywhere;
+}
+
+.fair-events-images-dialog-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.fair-events-images-dialog-spacer {
+	flex: 1 1 auto;
+}
+
+.fair-events-schedule-photos {
+	margin-top: 16px;
+	padding-top: 12px;
+	border-top: 1px solid #dcdcde;
+}
+
+.fair-events-schedule-photos-heading {
+	margin: 0 0 8px;
+	font-size: 13px;
+	text-transform: uppercase;
+	color: #50575e;
 }

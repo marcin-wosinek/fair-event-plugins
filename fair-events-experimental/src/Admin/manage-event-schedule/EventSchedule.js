@@ -6,6 +6,10 @@
  * component's state until "Save schedule" sends the whole schedule; a
  * rejected save changes nothing, here or on the server.
  *
+ * While the `event-images` bundle is on, each saved item also shows its
+ * own photos (#2736), supplied through SCHEDULE_PHOTOS_FILTER and saved
+ * per item; without the bundle the tab works the same, without photos.
+ *
  * @package FairEventsExperimental
  */
 
@@ -26,6 +30,8 @@ import {
 } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
+import { applyFilters } from '@wordpress/hooks';
+import { SCHEDULE_PHOTOS_FILTER } from '../components/schedulePhotosFilter.js';
 import {
 	endForLength,
 	entryFromItem,
@@ -69,6 +75,14 @@ export default function EventSchedule( {
 	// Whether the schedule is on, and the value as last loaded or saved.
 	const [ enabled, setEnabled ] = useState( false );
 	const [ savedEnabled, setSavedEnabled ] = useState( false );
+	// The per-item photo extension, resolved once: present only while the
+	// `event-images` bundle is loaded.
+	const [ photosExtension ] = useState( () =>
+		applyFilters( SCHEDULE_PHOTOS_FILTER, null )
+	);
+	const [ photosDirty, setPhotosDirty ] = useState( false );
+	// Bumped after each schedule save so the photos see new and removed items.
+	const [ photosReload, setPhotosReload ] = useState( 0 );
 
 	const applyResponse = useCallback( ( data ) => {
 		const loaded = ( data.items || [] ).map( entryFromItem );
@@ -142,12 +156,13 @@ export default function EventSchedule( {
 	// Report only once loaded: a tab that remounts with a parked draft is
 	// still dirty while it loads, and reporting false meanwhile would drop
 	// the host's leave-page warning until the draft is restored (#2749).
+	// The tab's marker covers unsaved photo edits too.
 	useEffect( () => {
 		if ( savedState === null ) {
 			return;
 		}
-		setTabDirty?.( TAB_NAME, dirty );
-	}, [ dirty, savedState, setTabDirty ] );
+		setTabDirty?.( TAB_NAME, dirty || photosDirty );
+	}, [ dirty, photosDirty, savedState, setTabDirty ] );
 
 	// Park unsaved edits with the host page, which outlives this tab.
 	useEffect( () => {
@@ -261,6 +276,7 @@ export default function EventSchedule( {
 					: { schedule_enabled: false },
 			} );
 			applyResponse( data );
+			setPhotosReload( ( token ) => token + 1 );
 			onEnabledChange?.( !! data.schedule_enabled );
 			setSuccess( __( 'Schedule saved.', 'fair-events-experimental' ) );
 		} catch ( err ) {
@@ -387,12 +403,24 @@ export default function EventSchedule( {
 		/>
 	);
 
-	return (
+	let statusText = '';
+	if ( ! dirty && photosDirty ) {
+		statusText = __(
+			'The schedule has no unsaved changes. Some photos do: save them with Save photos on their item.',
+			'fair-events-experimental'
+		);
+	} else if ( ! dirty ) {
+		statusText = __( 'No unsaved changes.', 'fair-events-experimental' );
+	}
+
+	const renderBody = ( photos ) => (
 		<VStack
 			spacing={ 4 }
 			className="fair-events-schedule"
 			style={ { marginTop: '16px' } }
 		>
+			{ photos?.status }
+
 			{ readOnly && (
 				<Notice status="info" isDismissible={ false }>
 					{ __(
@@ -475,12 +503,9 @@ export default function EventSchedule( {
 							{ __( 'Add workshop', 'fair-events-experimental' ) }
 						</Button>
 					) }
-					{ ! dirty && (
+					{ statusText && (
 						<span className="fair-events-schedule-status">
-							{ __(
-								'No unsaved changes.',
-								'fair-events-experimental'
-							) }
+							{ statusText }
 						</span>
 					) }
 				</div>
@@ -683,6 +708,11 @@ export default function EventSchedule( {
 										__nextHasNoMarginBottom
 									/>
 								</div>
+
+								{ photos?.renderEntry(
+									entry,
+									entryName( entry )
+								) }
 							</CardBody>
 						</Card>
 					);
@@ -698,8 +728,28 @@ export default function EventSchedule( {
 				) }
 				cancelButtonText={ __( 'Cancel', 'fair-events-experimental' ) }
 			>
-				{ removeMessage() }
+				<p>{ removeMessage() }</p>
+				{ removeTarget && photos?.describeRemoval( removeTarget ) && (
+					<p>{ photos.describeRemoval( removeTarget ) }</p>
+				) }
 			</ConfirmDialog>
 		</VStack>
+	);
+
+	if ( ! photosExtension ) {
+		return renderBody( null );
+	}
+
+	const { Controller } = photosExtension;
+	return (
+		<Controller
+			eventDateId={ eventDateId }
+			getTabDraft={ getTabDraft }
+			setTabDraft={ setTabDraft }
+			onDirtyChange={ setPhotosDirty }
+			reloadToken={ photosReload }
+		>
+			{ renderBody }
+		</Controller>
 	);
 }

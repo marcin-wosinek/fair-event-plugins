@@ -68,7 +68,7 @@ async function expectGroupsUnavailable( page, eventDateId ) {
 	await page.goto( manageEventUrl( eventDateId, 'groups' ) );
 
 	// The page has mounted its tabs, so a missing Groups tab is a real absence.
-	const eventDetails = page.getByRole( 'tab', { name: 'Event Details' } );
+	const eventDetails = page.getByRole( 'tab', { name: 'Overview' } );
 	await expect( eventDetails ).toBeVisible();
 	await expect( page.getByRole( 'tab', { name: 'Groups' } ) ).toHaveCount(
 		0

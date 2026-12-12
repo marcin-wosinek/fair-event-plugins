@@ -98,7 +98,7 @@ class Features {
 			),
 			'event-images'     => array(
 				'label'       => 'Event images',
-				'description' => 'Ordered images for an event and its programme items, each with an optional circle marking what matters when the image is cropped. Turning this off hides the Images tab and its API and keeps every saved image link.',
+				'description' => 'Ordered images for an event and its programme items, each with an optional circle marking what matters when the image is cropped. Turning this off hides the event and programme item photos in Manage Event and their API and keeps every saved image link.',
 				'default'     => false,
 			),
 			'marketing-assets' => array(
@@ -173,7 +173,7 @@ class Features {
 			),
 			'event-images'     => array(
 				'label'       => __( 'Event images', 'fair-events-experimental' ),
-				'description' => __( 'Ordered images for an event and its programme items, each with an optional circle marking what matters when the image is cropped. Turning this off hides the Images tab and its API and keeps every saved image link.', 'fair-events-experimental' ),
+				'description' => __( 'Ordered images for an event and its programme items, each with an optional circle marking what matters when the image is cropped. Turning this off hides the event and programme item photos in Manage Event and their API and keeps every saved image link.', 'fair-events-experimental' ),
 			),
 			'marketing-assets' => array(
 				'label'       => __( 'Marketing assets', 'fair-events-experimental' ),

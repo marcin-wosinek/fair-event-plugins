@@ -1,5 +1,5 @@
 /**
- * Tests for the Images tab model (#2397).
+ * Tests for the photo editors' model (#2397, #2736).
  */
 import {
 	addAttachments,
@@ -9,6 +9,7 @@ import {
 	isDirty,
 	listFromResponse,
 	moveEntry,
+	previewSize,
 	toPayload,
 } from '../imagesModel.js';
 
@@ -161,5 +162,21 @@ describe( 'imagesModel', () => {
 			false
 		);
 		expect( canMarkFocalRegion( image( { id: null } ) ) ).toBe( false );
+	} );
+
+	test( 'previewSize fits the box without upscaling and keeps the ratio', () => {
+		expect( previewSize( 640, 360, 240, 180 ) ).toEqual( {
+			width: '240px',
+			aspectRatio: '640 / 360',
+		} );
+		expect( previewSize( 360, 540, 240, 180 ) ).toEqual( {
+			width: '120px',
+			aspectRatio: '360 / 540',
+		} );
+		expect( previewSize( 100, 50, 240, 180 ) ).toEqual( {
+			width: '100px',
+			aspectRatio: '100 / 50',
+		} );
+		expect( previewSize( null, 50, 240, 180 ) ).toEqual( {} );
 	} );
 } );

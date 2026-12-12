@@ -136,7 +136,7 @@ test.describe( 'Retired event gallery', () => {
 		);
 
 		await expect(
-			page.getByRole( 'tab', { name: 'Event Details' } )
+			page.getByRole( 'tab', { name: 'Overview' } )
 		).toBeVisible();
 		await expect( page.getByRole( 'tab', { name: 'Photos' } ) ).toHaveCount(
 			0
