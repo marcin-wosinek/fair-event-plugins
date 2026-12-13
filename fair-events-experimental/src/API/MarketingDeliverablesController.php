@@ -36,8 +36,8 @@ defined( 'WPINC' ) || die;
  * Registered only while the `marketing-assets` bundle is on. Every route
  * needs the same organizer permission as the marketing asset routes
  * ({@see MarketingAssetsController::organizer_permission()}). Nothing here
- * is public: the public page and its API keep reading the marketing assets
- * until the screens move onto this workflow. See docs/marketing-assets.md.
+ * is public: the public collaborator page reads the active publications
+ * through PublicMarketingAssetsController. See docs/marketing-assets.md.
  */
 class MarketingDeliverablesController extends WP_REST_Controller {
 

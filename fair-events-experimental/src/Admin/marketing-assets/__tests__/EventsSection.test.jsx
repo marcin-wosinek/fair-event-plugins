@@ -2,13 +2,14 @@
  * @jest-environment jsdom
  *
  * Tests for the Marketing overview's Events section (#2731): rows link to
- * the date's Manage Event tab, titles are decoded once, asset-free dates
- * read "Nothing prepared", and the empty and error states.
+ * the date's Manage Event tab, titles are decoded once, deliverables are
+ * counted per phase (#2733) and dates without any read "Nothing prepared",
+ * and the empty and error states.
  */
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
-import EventsSection, { assetSummary } from '../EventsSection.js';
+import EventsSection, { phaseSummary } from '../EventsSection.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -18,11 +19,18 @@ beforeEach( () => {
 	apiFetch.mockReset();
 } );
 
-describe( 'assetSummary', () => {
-	it( 'pluralizes saved assets and names an empty date', () => {
-		expect( assetSummary( 1 ) ).toBe( '1 asset' );
-		expect( assetSummary( 3 ) ).toBe( '3 assets' );
-		expect( assetSummary( 0 ) ).toBe( 'Nothing prepared' );
+describe( 'phaseSummary', () => {
+	it( 'counts deliverables per phase and names an empty date', () => {
+		expect( phaseSummary( { production: 1, ready_to_publish: 1 } ) ).toBe(
+			'1 in Production · 1 ready to publish'
+		);
+		expect( phaseSummary( { production: 0, ready_to_publish: 3 } ) ).toBe(
+			'0 in Production · 3 ready to publish'
+		);
+		expect( phaseSummary( { production: 0, ready_to_publish: 0 } ) ).toBe(
+			'Nothing prepared'
+		);
+		expect( phaseSummary( undefined ) ).toBe( 'Nothing prepared' );
 	} );
 } );
 
@@ -34,6 +42,7 @@ describe( 'EventsSection', () => {
 				title: 'Rock &amp; Roll &amp;lt;night&amp;gt;',
 				start_date: '2026-12-20',
 				asset_count: 2,
+				phases: { production: 1, ready_to_publish: 1 },
 				manage_url:
 					'/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=7&tab=marketing-assets',
 			},
@@ -42,6 +51,7 @@ describe( 'EventsSection', () => {
 				title: '',
 				start_date: null,
 				asset_count: 0,
+				phases: { production: 0, ready_to_publish: 0 },
 				manage_url:
 					'/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=9&tab=marketing-assets',
 			},
@@ -57,7 +67,9 @@ describe( 'EventsSection', () => {
 			'href',
 			expect.stringContaining( 'event_date_id=7&tab=marketing-assets' )
 		);
-		expect( screen.getByText( '2 assets' ) ).toBeInTheDocument();
+		expect(
+			screen.getByText( '1 in Production · 1 ready to publish' )
+		).toBeInTheDocument();
 		expect(
 			screen.getByRole( 'link', { name: '(untitled event)' } )
 		).toBeInTheDocument();

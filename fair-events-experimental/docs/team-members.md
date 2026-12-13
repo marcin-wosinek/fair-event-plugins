@@ -56,7 +56,7 @@ be an existing user not linked to another profile (the error names that
 profile); `0` or `null` unlinks. Responses add `user: { id, display_name,
 user_login }` or `null`. A linked account lets the person review their
 events' marketing assets while signed in (see
-[marketing-assets.md](marketing-assets.md#design-feedback)). Writes on a generated occurrence are 409
+[marketing-assets.md](marketing-assets.md#team-feedback)). Writes on a generated occurrence are 409
 `rest_team_managed_on_series` with `data.series_event_date_id`. Event routes
 also require `edit_post` on the event's linked post, like the organizer
 routes.

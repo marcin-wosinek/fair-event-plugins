@@ -7,7 +7,10 @@
  *   video with its stills), their alternative designs and numbered
  *   revisions, with the feedback reviewers wrote on each revision.
  * - **Ready to publish**: the version an organizer approved for each
- *   deliverable, with its text and usage days.
+ *   deliverable, with its text and usage days. Only this section is on the
+ *   date's public page.
+ *
+ * Feedback requests on exact revisions sit below Production.
  *
  * The image brief stays at the top. Unsaved editors are kept in the host's
  * tab draft, so switching tabs does not lose them.
@@ -30,7 +33,6 @@ import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
 import CopyUrlButton from '../components/CopyUrlButton.js';
-import ReviewRequestsCard from '../components/ReviewRequestsCard.js';
 import ImageBrief, { useImageBrief } from './ImageBrief.js';
 import ReviewRequests, { useMarketingReviews } from './ReviewRequests.js';
 import WorkEditor from './WorkEditor.js';
@@ -56,10 +58,6 @@ import {
 	workFormFor,
 	workPayload,
 } from './workflowModel.js';
-import {
-	productionReviewCopy,
-	productionReviewItems,
-} from './productionReview.js';
 
 export const TAB_NAME = 'marketing-assets';
 
@@ -92,7 +90,6 @@ export default function MarketingAssets( {
 		production: 0,
 		ready_to_publish: 0,
 	} );
-	const [ production, setProduction ] = useState( null );
 	const [ editor, setEditor ] = useState( null );
 	const [ saving, setSaving ] = useState( false );
 	const [ saveError, setSaveError ] = useState( null );
@@ -116,16 +113,6 @@ export default function MarketingAssets( {
 		setCounts( list.counts || { production: 0, ready_to_publish: 0 } );
 		return list.items || [];
 	}, [ eventDateId ] );
-
-	const loadProduction = useCallback(
-		() =>
-			apiFetch( {
-				path: `/fair-events/v1/event-dates/${ eventDateId }/production-assets`,
-			} )
-				.then( setProduction )
-				.catch( () => setProduction( null ) ),
-		[ eventDateId ]
-	);
 
 	useEffect( () => {
 		let cancelled = false;
@@ -170,11 +157,10 @@ export default function MarketingAssets( {
 					setLoading( false );
 				}
 			} );
-		loadProduction();
 		return () => {
 			cancelled = true;
 		};
-	}, [ eventDateId, getTabDraft, reloadKey, loadProduction ] );
+	}, [ eventDateId, getTabDraft, reloadKey ] );
 
 	const editorDirty = isEditorDirty( editor );
 	const dirty = editorDirty || brief.dirty;
@@ -469,7 +455,6 @@ export default function MarketingAssets( {
 				await refresh();
 				if ( target.legacy ) {
 					reviews.reload?.();
-					loadProduction();
 				}
 			},
 			__(
@@ -701,26 +686,8 @@ export default function MarketingAssets( {
 						<ReviewRequests
 							eventDateId={ eventDateId }
 							options={ options }
+							deliverables={ items }
 							reviews={ reviews }
-						/>
-					) }
-					{ production && options.team?.available && (
-						<ReviewRequestsCard
-							config={ {
-								requestsPath: `/fair-events/v1/event-dates/${ eventDateId }/production-reviews`,
-								items: productionReviewItems(
-									production.assets
-								),
-								team: options.team?.members || [],
-								copy: productionReviewCopy(),
-							} }
-							data={ {
-								reviews: production.reviews || [],
-								team_review_url: production.review_url,
-							} }
-							loading={ false }
-							error={ null }
-							reload={ loadProduction }
 						/>
 					) }
 				</VStack>
@@ -741,7 +708,7 @@ export default function MarketingAssets( {
 							</h2>
 							<p className="fair-events-marketing-hint">
 								{ __(
-									'The approved version of each deliverable, with the text and days to use it. It stays as approved when new revisions are saved, until you update it.',
+									'The approved version of each deliverable, with the text and days to use it. Only these are on the public page. Each stays as approved when new revisions are saved, until you update it.',
 									'fair-events-experimental'
 								) }
 							</p>
@@ -777,6 +744,12 @@ export default function MarketingAssets( {
 								}
 								onDetails={ () =>
 									openDetails( deliverable, 'ready' )
+								}
+								onRevise={ ( alternative ) =>
+									openRevision( deliverable, alternative )
+								}
+								onAlternative={ () =>
+									openAlternative( deliverable )
 								}
 							/>
 							{ editorAfter( deliverable, 'ready' ) }

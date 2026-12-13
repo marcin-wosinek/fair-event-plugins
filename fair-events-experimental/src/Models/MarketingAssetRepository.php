@@ -625,31 +625,6 @@ class MarketingAssetRepository {
 	}
 
 	/**
-	 * Members whose name an event date's assets publish: distinct member
-	 * IDs of links with an accepted disclosure.
-	 *
-	 * @param int $event_date_id Event date ID.
-	 * @param int $min_version   Lowest disclosure version that publishes a name.
-	 * @return int[]
-	 */
-	public function published_member_ids( $event_date_id, $min_version ) {
-		global $wpdb;
-
-		return array_map(
-			'intval',
-			(array) $wpdb->get_col(
-				$wpdb->prepare(
-					'SELECT DISTINCT m.member_id FROM %i AS m INNER JOIN %i AS a ON a.id = m.asset_id WHERE a.event_date_id = %d AND m.disclosure_version >= %d ORDER BY m.member_id ASC',
-					self::members_table(),
-					self::assets_table(),
-					(int) $event_date_id,
-					(int) $min_version
-				)
-			)
-		);
-	}
-
-	/**
 	 * A stored text format: `html`, else `plain`.
 	 *
 	 * @param mixed $value Value.

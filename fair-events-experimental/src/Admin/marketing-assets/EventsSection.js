@@ -21,24 +21,44 @@ import { formatSiteLocalDate } from 'fair-events-shared/src/dateTime.js';
 import { listOverviewEvents } from './api.js';
 
 /**
- * Text of an event date's asset column.
+ * Text of an event date's marketing column: its deliverables per phase
+ * (#2733), with the same wording as the date's Marketing tab. Each
+ * deliverable counts at most once in each phase and can be in both.
  *
- * @param {number} count Saved marketing and production assets.
- * @return {string} Pluralized count, or "Nothing prepared".
+ * @param {Object} phases                  Deliverables per phase.
+ * @param {number} phases.production       In Production.
+ * @param {number} phases.ready_to_publish Ready to publish.
+ * @return {string} Counts, or "Nothing prepared".
  */
-export const assetSummary = ( count ) =>
-	count > 0
-		? sprintf(
-				/* translators: %d: number of saved marketing and production assets */
-				_n(
-					'%d asset',
-					'%d assets',
-					count,
-					'fair-events-experimental'
-				),
-				count
-			)
-		: __( 'Nothing prepared', 'fair-events-experimental' );
+export const phaseSummary = ( phases ) => {
+	const production = phases?.production || 0;
+	const ready = phases?.ready_to_publish || 0;
+	if ( ! production && ! ready ) {
+		return __( 'Nothing prepared', 'fair-events-experimental' );
+	}
+	return [
+		sprintf(
+			/* translators: %d: number of deliverables in production */
+			_n(
+				'%d in Production',
+				'%d in Production',
+				production,
+				'fair-events-experimental'
+			),
+			production
+		),
+		sprintf(
+			/* translators: %d: number of deliverables ready to publish */
+			_n(
+				'%d ready to publish',
+				'%d ready to publish',
+				ready,
+				'fair-events-experimental'
+			),
+			ready
+		),
+	].join( ' · ' );
+};
 
 export default function EventsSection() {
 	const [ events, setEvents ] = useState( null );
@@ -108,7 +128,7 @@ export default function EventsSection() {
 							{ __( 'Date', 'fair-events-experimental' ) }
 						</AdminTableHeaderCell>
 						<AdminTableHeaderCell>
-							{ __( 'Assets', 'fair-events-experimental' ) }
+							{ __( 'Marketing', 'fair-events-experimental' ) }
 						</AdminTableHeaderCell>
 					</tr>
 				</thead>
@@ -148,11 +168,11 @@ export default function EventsSection() {
 							</AdminTableCell>
 							<AdminTableCell
 								label={ __(
-									'Assets',
+									'Marketing',
 									'fair-events-experimental'
 								) }
 							>
-								{ assetSummary( event.asset_count ) }
+								{ phaseSummary( event.phases ) }
 							</AdminTableCell>
 						</tr>
 					) ) }

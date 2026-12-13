@@ -1,15 +1,17 @@
 /**
- * Design feedback on marketing assets (#2631).
+ * Team feedback on marketing revisions (#2631, revisions since #2733).
  *
- * An organizer requests feedback on one of two versions sharing a label,
+ * An organizer requests feedback on a deliverable whose latest revision is
+ * revision 2 (only the latest revision of each alternative is offered),
  * copies the team member's personal link (shown once), and a signed-out
- * reviewer opens it: only the requested version is shown, with its PNG and
- * SVG downloads. The reviewer approves, changes to Reject, clears and
- * approves again (#2744), and sends written feedback; then the organizer
- * sees the verdict and its counts in that version's review history on
- * the Marketing tab (#2733) with the reviewer's name, and revokes the link after a confirmation naming them; the link
- * then stops working. A signed-in teammate rejects the other version from
- * the team review page, and the organizer sees that verdict too.
+ * reviewer opens it: only revision 2 is shown, with its PNG download. The
+ * reviewer approves, changes to Reject, clears and approves again (#2744),
+ * and sends written feedback; then the organizer sees the verdict, its
+ * counts and the comment on that revision in Production with the
+ * reviewer's name, and revokes the link after a confirmation naming them;
+ * the link then stops working. A signed-in teammate rejects another
+ * deliverable from the team review page, and the organizer sees that
+ * verdict too.
  *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-marketing-review.spec.js`.
  */
@@ -22,16 +24,11 @@ import { setExperimentalFeature } from './support/experimental-features.js';
 const manageUrl = ( id ) =>
 	`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ id }&tab=marketing-assets`;
 
-// Feedback on approved work is in each card's review history.
-async function openHistories( page ) {
-	const summaries = page.getByText( 'Source and review history', {
-		exact: true,
-	} );
-	await expect( summaries.first() ).toBeVisible();
-	for ( const summary of await summaries.all() ) {
-		await summary.click();
-	}
-}
+// A deliverable's card in the Production section.
+const productionCard = ( page, label ) =>
+	page
+		.getByRole( 'region', { name: 'Production', exact: true } )
+		.getByRole( 'region', { name: label, exact: true } );
 
 async function apiFetch( page, options ) {
 	await page.waitForFunction(
@@ -158,28 +155,55 @@ test.describe( 'Marketing design feedback', () => {
 			mime: 'image/png',
 			base64: png( 30, 40 ).toString( 'base64' ),
 		} );
-		for ( const image of [ first, second ] ) {
-			await apiFetch( page, {
-				path: `/fair-events/v1/event-dates/${ eventDateId }/marketing-assets`,
-				method: 'POST',
-				data: { label: 'Poster', attachment_id: image.id },
-			} );
-		}
+		const frame = await upload( page, {
+			name: `${ imageName }-frame.png`,
+			mime: 'image/png',
+			base64: png( 20, 36 ).toString( 'base64' ),
+		} );
+		const deliverablesPath = `/fair-events/v1/event-dates/${ eventDateId }/marketing-deliverables`;
+		const poster = await apiFetch( page, {
+			path: deliverablesPath,
+			method: 'POST',
+			data: {
+				kind: 'image',
+				label: 'Poster',
+				alternative_label: '',
+				media: [ { role: 'image', attachment_id: first.id } ],
+			},
+		} );
+		await apiFetch( page, {
+			path: `${ deliverablesPath }/${ poster.id }/alternatives/${ poster.alternatives[ 0 ].id }/revisions`,
+			method: 'POST',
+			data: { media: [ { role: 'image', attachment_id: second.id } ] },
+		} );
+		await apiFetch( page, {
+			path: deliverablesPath,
+			method: 'POST',
+			data: {
+				kind: 'frames',
+				label: 'Story',
+				alternative_label: '',
+				media: [ { role: 'frame', attachment_id: frame.id } ],
+			},
+		} );
 
-		// Organizer: request feedback on the second version only.
+		// Organizer: request feedback on revision 2, the latest.
 		await page
 			.context()
 			.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
 		await page.goto( manageUrl( eventDateId ) );
 		await page
 			.locator( '.fair-events-review-reviews', {
-				has: page.getByRole( 'heading', { name: 'Design feedback' } ),
+				has: page.getByRole( 'heading', { name: 'Feedback requests' } ),
 			} )
 			.getByRole( 'button', { name: 'Request feedback' } )
 			.click();
 		const dialog = page.getByRole( 'dialog' );
+		await expect(
+			dialog.getByLabel( 'Poster, revision 1', { exact: true } )
+		).toHaveCount( 0 );
 		await dialog
-			.getByLabel( `Poster (${ imageName }-v2.png)`, { exact: true } )
+			.getByLabel( 'Poster, revision 2', { exact: true } )
 			.check();
 		await dialog.getByLabel( memberName, { exact: true } ).check();
 		await dialog.getByRole( 'button', { name: 'Create links' } ).click();
@@ -203,8 +227,15 @@ test.describe( 'Marketing design feedback', () => {
 				} )
 			).toBeVisible();
 			await expect(
+				reviewer.getByRole( 'heading', { name: 'Poster' } )
+			).toBeVisible();
+			await expect( reviewer.getByText( 'Revision 2' ) ).toBeVisible();
+			await expect(
 				reviewer.getByText( `${ imageName }-v2.png` )
 			).toBeVisible();
+			await expect(
+				reviewer.getByRole( 'heading', { name: 'Story' } )
+			).toHaveCount( 0 );
 			await expect(
 				reviewer.getByText( `${ imageName }-v1.png` )
 			).toHaveCount( 0 );
@@ -255,11 +286,17 @@ test.describe( 'Marketing design feedback', () => {
 				reviewer.getByLabel( 'Written feedback' )
 			).toHaveValue( '' );
 
-			// Organizer sees the attributed feedback on that version.
+			// Organizer sees the attributed feedback on that revision.
 			await page.reload();
-			await openHistories( page );
-			const feedback = page.locator( '.fair-events-marketing-feedback' );
+			const feedback = productionCard( page, 'Poster' ).locator(
+				'.fair-events-marketing-feedback'
+			);
 			await expect( feedback ).toHaveCount( 1 );
+			await expect(
+				productionCard( page, 'Poster' ).getByRole( 'heading', {
+					name: 'Alternative 1 – revision 2 (latest)',
+				} )
+			).toBeVisible();
 			await expect(
 				feedback.getByText( `${ memberName }: Approve` )
 			).toBeVisible();
@@ -295,7 +332,8 @@ test.describe( 'Marketing design feedback', () => {
 			await visitor.close();
 		}
 
-		// Signed in: a teammate with a linked account reviews every version.
+		// Signed in: a teammate with a linked account reviews the latest
+		// revision of every deliverable.
 		userId = Number(
 			wpCli(
 				`user create ${ login } ${ login }@example.com --role=subscriber --user_pass=${ password } --porcelain`
@@ -326,22 +364,30 @@ test.describe( 'Marketing design feedback', () => {
 			await signedIn.locator( '#user_pass' ).fill( password );
 			await signedIn.locator( '#wp-submit' ).click();
 			await expect( signedIn ).toHaveURL( /fair_marketing_review=/ );
-			const v1Card = signedIn.locator( '.fair-marketing-review__card', {
-				hasText: `${ imageName }-v1.png`,
-			} );
-			await v1Card.getByRole( 'button', { name: 'Reject' } ).click();
+			const cards = signedIn.locator( '.fair-marketing-review__card' );
+			await expect( cards ).toHaveCount( 2 );
 			await expect(
-				v1Card.getByText( 'Verdict saved: Reject.' )
+				signedIn.getByText( `${ imageName }-v1.png` )
+			).toHaveCount( 0 );
+			const storyCard = cards.filter( {
+				has: signedIn.getByRole( 'heading', { name: 'Story' } ),
+			} );
+			await expect(
+				storyCard.getByText( 'Frames, in order' )
+			).toBeVisible();
+			await storyCard.getByRole( 'button', { name: 'Reject' } ).click();
+			await expect(
+				storyCard.getByText( 'Verdict saved: Reject.' )
 			).toBeVisible();
 		} finally {
 			await memberContext.close();
 		}
 
 		await page.reload();
-		await openHistories( page );
+		const story = productionCard( page, 'Story' );
 		await expect(
-			page.getByText( `Noor Signed${ suffix }: Reject` )
+			story.getByText( `Noor Signed${ suffix }: Reject` )
 		).toBeVisible();
-		await expect( page.getByText( '1 rejection' ) ).toBeVisible();
+		await expect( story.getByText( '1 rejection' ) ).toBeVisible();
 	} );
 } );

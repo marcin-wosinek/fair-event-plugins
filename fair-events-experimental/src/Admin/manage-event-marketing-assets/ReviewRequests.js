@@ -1,11 +1,12 @@
 /**
- * Marketing design review - Manage Event Marketing tab (#2631)
+ * Marketing feedback requests - Manage Event Marketing tab (#2631,
+ * revision-scoped since #2733)
  *
- * Organizers ask event team members for feedback on selected asset
- * versions. The request card (form, links shown once, replace and revoke)
- * is shared with video and still feedback; this module gives it the marketing
- * wording and versions. Feedback is shown on each revision of the
- * Marketing tab's deliverable cards.
+ * Organizers ask event team members for feedback on exact revisions of the
+ * date's deliverables: single images, ordered frames and videos with their
+ * stills. The request card (form, links shown once, replace and revoke) is
+ * shared; this module gives it the wording and the revisions. Feedback is
+ * shown on each revision of the Marketing tab's deliverable cards.
  *
  * @package FairEventsExperimental
  */
@@ -14,48 +15,57 @@ import { useCallback, useEffect, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import ReviewRequestsCard from '../components/ReviewRequestsCard.js';
-import { reviewsPath } from './reviewsModel.js';
-
-const ASSETS_PER_PAGE = 100;
-
-const assetName = ( asset ) =>
-	asset?.label?.trim() || __( '(no use case)', 'fair-events-experimental' );
-
-const assetFile = ( asset ) =>
-	asset?.image?.filename || asset?.image?.title || asset?.source?.filename;
+import { reviewableRevisions, reviewsPath } from './reviewsModel.js';
 
 /**
- * An asset version as organizers recognize it: use case and file name.
+ * A revision as organizers recognize it: the deliverable, the alternative
+ * when there are several, and the revision number.
  *
- * @param {Object|undefined} asset Asset.
+ * @param {Object} deliverable Deliverable.
+ * @param {Object} alternative Alternative.
+ * @param {number} index       Alternative position, from 0.
+ * @param {Object} revision    Revision.
  * @return {string} Label.
  */
-export const versionLabel = ( asset ) => {
-	if ( ! asset ) {
-		return __( '(deleted asset)', 'fair-events-experimental' );
-	}
-	const file = assetFile( asset );
-	return file
+export const revisionName = ( deliverable, alternative, index, revision ) => {
+	const name =
+		deliverable.label?.trim() ||
+		__( '(no name)', 'fair-events-experimental' );
+	const several = ( deliverable.alternatives || [] ).length > 1;
+	const alternativeName =
+		alternative.label?.trim() ||
+		( several
+			? sprintf(
+					/* translators: %d: alternative number */
+					__( 'Alternative %d', 'fair-events-experimental' ),
+					index + 1
+				)
+			: '' );
+	return alternativeName
 		? sprintf(
-				/* translators: 1: asset use case, 2: file name */
-				__( '%1$s (%2$s)', 'fair-events-experimental' ),
-				assetName( asset ),
-				file
+				/* translators: 1: deliverable name, 2: alternative name, 3: revision number */
+				__( '%1$s – %2$s, revision %3$d', 'fair-events-experimental' ),
+				name,
+				alternativeName,
+				revision.number
 			)
-		: assetName( asset );
+		: sprintf(
+				/* translators: 1: deliverable name, 2: revision number */
+				__( '%1$s, revision %2$d', 'fair-events-experimental' ),
+				name,
+				revision.number
+			);
 };
 
 /**
- * Load a date's requests and feedback, and every asset of the date to
- * name the versions they refer to.
+ * Load a date's requests.
  *
  * @param {number}  eventDateId Event date ID.
- * @param {boolean} enabled     Whether design review is available.
- * @return {Object} `{ data, assets, loading, error, reload }`.
+ * @param {boolean} enabled     Whether review is available.
+ * @return {Object} `{ data, loading, error, reload }`.
  */
 export function useMarketingReviews( eventDateId, enabled ) {
 	const [ data, setData ] = useState( null );
-	const [ assets, setAssets ] = useState( [] );
 	const [ loading, setLoading ] = useState( enabled );
 	const [ error, setError ] = useState( null );
 	const [ key, setKey ] = useState( 0 );
@@ -67,26 +77,10 @@ export function useMarketingReviews( eventDateId, enabled ) {
 		let cancelled = false;
 		setLoading( true );
 		setError( null );
-		const loadAssets = async () => {
-			const all = [];
-			for ( let page = 1; ; page++ ) {
-				const list = await apiFetch( {
-					path: `/fair-events/v1/event-dates/${ eventDateId }/marketing-assets?per_page=${ ASSETS_PER_PAGE }&page=${ page }`,
-				} );
-				all.push( ...( list.items || [] ) );
-				if ( page >= ( list.total_pages || 1 ) ) {
-					return all;
-				}
-			}
-		};
-		Promise.all( [
-			apiFetch( { path: reviewsPath( eventDateId ) } ),
-			loadAssets(),
-		] )
-			.then( ( [ loaded, list ] ) => {
+		apiFetch( { path: reviewsPath( eventDateId ) } )
+			.then( ( loaded ) => {
 				if ( ! cancelled ) {
 					setData( loaded );
-					setAssets( list );
 				}
 			} )
 			.catch( ( err ) => {
@@ -94,7 +88,7 @@ export function useMarketingReviews( eventDateId, enabled ) {
 					setError(
 						err?.message ||
 							__(
-								'The feedback could not be loaded.',
+								'The feedback requests could not be loaded.',
 								'fair-events-experimental'
 							)
 					);
@@ -112,70 +106,77 @@ export function useMarketingReviews( eventDateId, enabled ) {
 
 	const reload = useCallback( () => setKey( ( k ) => k + 1 ), [] );
 
-	return { data, assets, loading, error, reload };
+	return { data, loading, error, reload };
 }
 
 /**
  * Requests of a date, with each recipient's link state and actions.
  *
- * @param {Object} props             Props.
- * @param {number} props.eventDateId Event date ID.
- * @param {Object} props.options     Marketing tab options.
- * @param {Object} props.reviews     useMarketingReviews() result.
+ * @param {Object}   props              Props.
+ * @param {number}   props.eventDateId  Event date ID.
+ * @param {Object}   props.options      Marketing tab options.
+ * @param {Object[]} props.deliverables The date's deliverables.
+ * @param {Object}   props.reviews      useMarketingReviews() result.
  * @return {JSX.Element} Card.
  */
-export default function ReviewRequests( { eventDateId, options, reviews } ) {
-	const { data, assets, loading, error, reload } = reviews;
+export default function ReviewRequests( {
+	eventDateId,
+	options,
+	deliverables,
+	reviews,
+} ) {
+	const { data, loading, error, reload } = reviews;
+	const { items, names } = reviewableRevisions( deliverables, revisionName );
 
 	const config = {
 		requestsPath: reviewsPath( eventDateId ),
-		items: assets.map( ( asset ) => ( {
-			id: asset.id,
-			label: versionLabel( asset ),
-			thumb: asset.image?.available ? asset.image.url : null,
-		} ) ),
+		items,
+		names,
 		team: options.team?.members || [],
 		copy: {
-			title: __( 'Design feedback', 'fair-events-experimental' ),
+			title: __( 'Feedback requests', 'fair-events-experimental' ),
 			description: __(
-				'Ask team members for feedback on selected versions. They can download the files, approve or reject each one, and write comments. Only organizers see the answers.',
+				'Ask team members for feedback on exact revisions: images, frames, videos and stills. They can view and download the files, approve or reject each revision, and write comments. Only organizers see the answers.',
 				'fair-events-experimental'
 			),
 			teamHint: __(
-				'Team members whose WordPress account is linked in Team members can also review every asset of this date while signed in.',
+				'Team members whose WordPress account is linked in Team members can also review the latest revision of everything on this date while signed in.',
 				'fair-events-experimental'
 			),
-			legend: __( 'Asset versions', 'fair-events-experimental' ),
+			legend: __(
+				'Revisions (the latest of each alternative)',
+				'fair-events-experimental'
+			),
 			noItems: __(
-				'This date has no assets yet.',
+				'This date has no deliverables yet.',
 				'fair-events-experimental'
 			),
 			selectBlocker: __(
-				'Select at least one asset version.',
+				'Select at least one revision.',
 				'fair-events-experimental'
 			),
 			modalIntro: __(
-				'Each selected team member gets a personal link. With it they can view and download only the selected versions and leave feedback, without a WordPress account.',
+				'Each selected team member gets a personal link. With it they can view and download only the selected revisions and leave feedback, without a WordPress account.',
 				'fair-events-experimental'
 			),
-			deletedItem: __( '(deleted asset)', 'fair-events-experimental' ),
+			deletedItem: __( '(deleted revision)', 'fair-events-experimental' ),
 			requestedItems: ( labels ) =>
 				sprintf(
-					/* translators: %s: comma-separated asset versions */
+					/* translators: %s: comma-separated revisions */
 					_n(
-						'Version: %s',
-						'Versions: %s',
+						'Revision: %s',
+						'Revisions: %s',
 						labels.length,
 						'fair-events-experimental'
 					),
 					labels.join( ', ' ) ||
 						__(
-							'(every version was deleted)',
+							'(every revision was deleted)',
 							'fair-events-experimental'
 						)
 				),
 			replaceBody: __(
-				'%s gets a new link to the same versions. Their current link stops working. The feedback they already sent stays.',
+				'%s gets a new link to the same revisions. Their current link stops working. The feedback they already sent stays.',
 				'fair-events-experimental'
 			),
 		},

@@ -1,20 +1,23 @@
 /**
- * Review requests card - shared by design and production feedback
- * (#2631, #2633)
+ * Review requests card - feedback requests on marketing work (#2631,
+ * revisions since #2733)
  *
- * Organizers ask event team members for feedback on selected assets. Each
+ * Organizers ask event team members for feedback on selected revisions. Each
  * recipient gets a personal link, shown once when it is created; a lost link
  * is replaced, which closes the old one, or revoked. The card holds the
  * request form, recipient selection, link display and the replace and revoke
- * controls; each tab supplies its REST path, its selectable assets and its
+ * controls; the tab supplies its REST path, its selectable revisions and its
  * wording (`config`).
  *
  * `config`:
  * - `requestsPath`: REST path of the date's requests; invitations are
  *   under `{requestsPath}/invitations/{id}/revoke|replace`;
- * - `items`: `[ { id, label, thumb } ]` every asset a request can include;
+ * - `items`: `[ { id, label, thumb } ]` every revision a new request can
+ *   include;
+ * - `names`: optional `[ { id, label } ]` naming every revision earlier
+ *   requests may list, `items` by default;
  * - `team`: `[ { id, name, surname } ]` current teammates;
- * - `copy`: translated wording (design or production feedback).
+ * - `copy`: translated wording.
  *
  * @package FairEventsExperimental
  */
@@ -66,7 +69,7 @@ export const when = ( iso ) =>
  */
 function RequestModal( { config, onCreated, onClose } ) {
 	const { requestsPath, items, team, copy } = config;
-	const [ assetIds, setAssetIds ] = useState( [] );
+	const [ revisionIds, setRevisionIds ] = useState( [] );
 	const [ memberIds, setMemberIds ] = useState( [] );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( null );
@@ -74,9 +77,9 @@ function RequestModal( { config, onCreated, onClose } ) {
 	const inFlight = useRef( false );
 
 	const blocker = requestBlocker(
-		{ assetIds, memberIds },
+		{ revisionIds, memberIds },
 		{
-			assets: copy.selectBlocker,
+			revisions: copy.selectBlocker,
 			members: __(
 				'Select at least one team member.',
 				'fair-events-experimental'
@@ -95,7 +98,7 @@ function RequestModal( { config, onCreated, onClose } ) {
 			const result = await apiFetch( {
 				path: requestsPath,
 				method: 'POST',
-				data: { asset_ids: assetIds, member_ids: memberIds },
+				data: { revision_ids: revisionIds, member_ids: memberIds },
 			} );
 			setLinks( result.links );
 			onCreated();
@@ -183,9 +186,11 @@ function RequestModal( { config, onCreated, onClose } ) {
 									) }
 									<CheckboxControl
 										label={ item.label }
-										checked={ assetIds.includes( item.id ) }
+										checked={ revisionIds.includes(
+											item.id
+										) }
 										onChange={ ( checked ) =>
-											setAssetIds( ( ids ) =>
+											setRevisionIds( ( ids ) =>
 												toggleId(
 													ids,
 													item.id,
@@ -294,13 +299,15 @@ export default function ReviewRequestsCard( {
 	error,
 	reload,
 } ) {
-	const { requestsPath, items, copy } = config;
+	const { requestsPath, items, names, copy } = config;
 	const [ requesting, setRequesting ] = useState( false );
 	const [ issued, setIssued ] = useState( {} );
 	const [ notice, setNotice ] = useState( null );
 	const revocation = useConfirmAction();
 	const replacement = useConfirmAction();
-	const byId = new Map( items.map( ( item ) => [ item.id, item ] ) );
+	const byId = new Map(
+		( names || items ).map( ( item ) => [ item.id, item ] )
+	);
 
 	const confirmRevoke = () =>
 		revocation.run(
@@ -429,7 +436,7 @@ export default function ReviewRequestsCard( {
 								</h3>
 								<p>
 									{ copy.requestedItems(
-										review.asset_ids.map( ( id ) =>
+										review.revision_ids.map( ( id ) =>
 											byId.has( id )
 												? byId.get( id ).label
 												: copy.deletedItem

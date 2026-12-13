@@ -3,9 +3,16 @@
  * PublicMarketingAssetsController (`/fair-events/v1/marketing-assets`) and
  * the public pages (`?fair_marketing_assets=all|{id}`).
  *
- * Covers anonymous discovery and access for draft, private, published and
- * series occurrences through publication changes, without exposing the
- * event's own data; the public field list; the publication confirmation
+ * Since #2733 the page lists the active publications of an occurrence's
+ * deliverables (Ready to publish) by deliverable ID; assets saved through
+ * the Studio API reach it through the legacy mirror, and deliverables in
+ * Production never do. Single images, ordered frames and videos with their
+ * stills are listed with their files.
+ *
+ * Covers anonymous discovery (occurrences with something Ready to publish)
+ * and access for draft, private, published and series occurrences through
+ * publication changes, without exposing the event's own data; the public
+ * field list; the publication confirmation
  * for member names, links saved before it (including a real schema
  * upgrade), association removal and profile-name edits; label and member
  * filters; caching and indexing headers; direct image URLs around
@@ -31,6 +38,23 @@ import {
 } from './helpers/marketing-fixtures.js';
 
 const PUBLIC_PATH = '/wp-json/fair-events/v1/marketing-assets';
+const PUBLICATIONS_TABLE = 'fair_events_marketing_publications';
+// A minimal valid MP4 header (ftyp box): enough for type detection.
+const MP4 = Buffer.concat( [
+	Buffer.from( [ 0, 0, 0, 24 ] ),
+	Buffer.from( 'ftypisom', 'ascii' ),
+	Buffer.from( [ 0, 0, 2, 0 ] ),
+	Buffer.from( 'isomiso2', 'ascii' ),
+] );
+const deliverablesPath = ( id ) =>
+	`${ EVENT_DATES_PATH }/${ id }/marketing-deliverables`;
+// Re-mirror a legacy asset after a row was written outside the service.
+const mirror = ( assetId ) =>
+	evalJson(
+		`echo 'JSON:' . wp_json_encode( \\FairEventsExperimental\\Services\\MarketingWorkflow\\LegacyMirror::marketing_asset_changed( ${ Number(
+			assetId
+		) } ) );`
+	);
 const MEMBERS_TABLE = 'fair_events_marketing_asset_members';
 const ASSETS_TABLE = 'fair_events_marketing_assets';
 const EXACT_TEXT =
@@ -131,14 +155,14 @@ test.describe( 'PublicMarketingAssetsController', () => {
 	const names = ( members ) =>
 		members.map( ( m ) => `${ m.name } ${ m.surname }` ).sort();
 
-	const upload = async ( name ) => {
+	const upload = async ( name, data = png( 8, 8 ), type = 'image/png' ) => {
 		const res = await api.post( '/wp-json/wp/v2/media', {
 			headers: {
 				...adminHeaders,
-				'Content-Type': 'image/png',
+				'Content-Type': type,
 				'Content-Disposition': `attachment; filename="${ name }"`,
 			},
-			data: png( 8, 8 ),
+			data,
 		} );
 		const body = await res.json();
 		expect( res.ok(), JSON.stringify( body ) ).toBeTruthy();
@@ -174,7 +198,7 @@ test.describe( 'PublicMarketingAssetsController', () => {
 		} );
 	} );
 
-	test( 'every occurrence is discoverable whatever its publication status', async () => {
+	test( 'every occurrence with something to publish is discoverable whatever its publication status', async () => {
 		const publishedTitle = `Published 2430 ${ Date.now() }`;
 		const draftTitle = `Secret draft 2430 ${ Date.now() }`;
 		const privateTitle = `Private page 2430 ${ Date.now() }`;
@@ -207,6 +231,19 @@ test.describe( 'PublicMarketingAssetsController', () => {
 			text: 'Before the announcement',
 		} );
 		await createAsset( first, { label: 'Status', text: 'Week one' } );
+		await createAsset( published.id, { label: 'Post', text: 'Hello' } );
+		await createAsset( linked.id, { label: 'Post', text: 'Private' } );
+		// Work still in Production is not something to publish.
+		const inProduction = await api.post( deliverablesPath( second ), {
+			headers: adminHeaders,
+			data: {
+				kind: 'image',
+				label: 'Draft poster',
+				text: 'Not yet',
+				media: [],
+			},
+		} );
+		expect( inProduction.status(), await inProduction.text() ).toBe( 201 );
 
 		// Discovery lists every one of them, newest first.
 		const discovery = await anon.get( `${ PUBLIC_PATH }?per_page=100` );
@@ -228,7 +265,8 @@ test.describe( 'PublicMarketingAssetsController', () => {
 		expect( entry( draft.id ).title ).toBeNull();
 		expect( entry( linked.id ).title ).toBeNull();
 		expect( entry( first ) ).toBeTruthy();
-		expect( entry( second ) ).toBeTruthy();
+		// An occurrence with only Production work is not listed.
+		expect( entry( second ) ).toBeUndefined();
 		expect( JSON.stringify( entries ) ).not.toContain( draftTitle );
 		expect( JSON.stringify( entries ) ).not.toContain( privateTitle );
 
@@ -327,13 +365,27 @@ test.describe( 'PublicMarketingAssetsController', () => {
 			'id',
 			'image',
 			'image_unavailable',
+			'kind',
 			'label',
+			'media',
 			'members',
 			'text',
 			'text_format',
 			'use_from',
 			'use_to',
 		] );
+		expect( first.kind ).toBe( 'image' );
+		// The ID is the deliverable's, not the Studio asset's.
+		const workflow = await (
+			await api.get( deliverablesPath( id ), { headers: adminHeaders } )
+		).json();
+		const deliverableOf = ( assetId ) =>
+			workflow.items.find(
+				( item ) =>
+					item.legacy?.source === 'marketing' &&
+					item.legacy?.id === assetId
+			).id;
+		expect( first.id ).toBe( deliverableOf( post.id ) );
 		expect( first.use_from ).toBeNull();
 		expect( first.use_to ).toBeNull();
 		expect( first.text ).toBe( EXACT_TEXT );
@@ -397,9 +449,13 @@ test.describe( 'PublicMarketingAssetsController', () => {
 		// Filtering by member includes assets shared with others.
 		const anaKey = first.members[ 0 ].key;
 		const byAna = await publicList( id, `&member=${ anaKey }` );
-		expect( byAna.items.map( ( a ) => a.id ) ).toEqual( [ post.id ] );
+		expect( byAna.items.map( ( a ) => a.id ) ).toEqual( [
+			deliverableOf( post.id ),
+		] );
 		const byTwin = await publicList( id, `&member=${ twins[ 1 ].key }` );
-		expect( byTwin.items.map( ( a ) => a.id ) ).toEqual( [ status.id ] );
+		expect( byTwin.items.map( ( a ) => a.id ) ).toEqual( [
+			deliverableOf( status.id ),
+		] );
 		const byLabel = await publicList(
 			id,
 			`&label=${ encodeURIComponent( 'WhatsApp status' ) }`
@@ -452,7 +508,9 @@ test.describe( 'PublicMarketingAssetsController', () => {
 			after.filters.members.some( ( m ) => m.name.startsWith( 'Bo' ) )
 		).toBe( false );
 		expect( JSON.stringify( after ) ).not.toContain( boName );
-		const statusAfter = after.items.find( ( a ) => a.id === status.id );
+		const statusAfter = after.items.find(
+			( a ) => a.id === deliverableOf( status.id )
+		);
 		expect( statusAfter.members.map( ( m ) => m.name ) ).toEqual( [
 			'Twin',
 			'Twin',
@@ -474,7 +532,7 @@ test.describe( 'PublicMarketingAssetsController', () => {
 		// A deleted image reads as unavailable.
 		await wp( 'post', 'delete', String( image.id ), '--force' );
 		const noImage = ( await publicList( id ) ).items.find(
-			( a ) => a.id === post.id
+			( a ) => a.id === deliverableOf( post.id )
 		);
 		expect( noImage ).toMatchObject( {
 			image: null,
@@ -519,6 +577,7 @@ test.describe( 'PublicMarketingAssetsController', () => {
 				asset.id
 			) } ) );`
 		);
+		await mirror( asset.id );
 		expect( ( await publicList( id ) ).filters.members ).toEqual( [] );
 		expect( ( await publicList( id ) ).items[ 0 ].members ).toEqual( [] );
 
@@ -560,6 +619,9 @@ test.describe( 'PublicMarketingAssetsController', () => {
 			'eval',
 			`global $wpdb; $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP COLUMN disclosure_version', $wpdb->prefix . '${ MEMBERS_TABLE }' ) ); update_option( FairEventsExperimental\\Models\\MarketingAssetRepository::DB_VERSION_OPTION, '1' );`
 		);
+		// The next request upgrades the schema; the mirror then carries the
+		// now private link to the public page.
+		await mirror( asset.id );
 		const upgraded = await publicList( id );
 		expect( upgraded.items[ 0 ].text ).toBe( 'Legacy' );
 		expect( upgraded.items[ 0 ].members ).toEqual( [] );
@@ -587,17 +649,17 @@ test.describe( 'PublicMarketingAssetsController', () => {
 		// A row written outside the service still reaches no visitor unsafe.
 		await wp(
 			'eval',
-			`global $wpdb; $wpdb->update( $wpdb->prefix . '${ ASSETS_TABLE }', array( 'text' => '<h3 onclick="x()">Title</h3><script>alert(1)</script><p><a href="javascript:alert(1)">Body</a></p>' ), array( 'id' => ${ Number(
+			`global $wpdb; $d = ( new \\FairEventsExperimental\\Models\\MarketingWorkflowRepository() )->find_legacy_deliverable( 'marketing', ${ Number(
 				html.id
-			) } ) );`
+			) } ); $wpdb->update( $wpdb->prefix . '${ PUBLICATIONS_TABLE }', array( 'text' => '<h3 onclick="x()">Title</h3><script>alert(1)</script><p><a href="javascript:alert(1)">Body</a></p>' ), array( 'deliverable_id' => (int) $d['id'] ) );`
 		);
 
 		const list = await publicList( id );
 		const byLabel = Object.fromEntries(
 			list.items.map( ( item ) => [ item.label, item ] )
 		);
+		expect( plain.id ).toBeTruthy();
 		expect( byLabel.Plain ).toMatchObject( {
-			id: plain.id,
 			text: plainText,
 			text_format: 'plain',
 		} );
@@ -630,8 +692,8 @@ test.describe( 'PublicMarketingAssetsController', () => {
 		}
 
 		const upgraded = await publicList( id );
+		expect( asset.id ).toBeTruthy();
 		expect( upgraded.items[ 0 ] ).toMatchObject( {
-			id: asset.id,
 			text: legacyText,
 			text_format: 'plain',
 		} );
@@ -805,6 +867,111 @@ test.describe( 'PublicMarketingAssetsController', () => {
 		await setBundles( { 'marketing-assets': false, 'team-members': true } );
 		await setBundles( { 'marketing-assets': true, 'team-members': true } );
 		const back = await publicList( id );
-		expect( back.items.map( ( a ) => a.id ) ).toEqual( [ asset.id ] );
+		expect( back.items.map( ( a ) => a.text ) ).toEqual( [ 'Matrix' ] );
+	} );
+
+	test( 'frames and videos are listed with their files; Production stays private (#2733)', async () => {
+		const { id } = await createEvent();
+		const frameA = await upload( `frame-a-${ Date.now() }.png` );
+		const frameB = await upload( `frame-b-${ Date.now() }.png` );
+		const still = await upload( `still-${ Date.now() }.png` );
+		const video = await upload(
+			`teaser-${ Date.now() }.mp4`,
+			MP4,
+			'video/mp4'
+		);
+		const ok = async ( res, status = 200 ) => {
+			const body = await res.json();
+			expect( res.status(), JSON.stringify( body ) ).toBe( status );
+			return body;
+		};
+		const create = async ( data ) =>
+			ok(
+				await api.post( deliverablesPath( id ), {
+					headers: adminHeaders,
+					data,
+				} ),
+				201
+			);
+		const publish = async ( deliverable ) =>
+			ok(
+				await api.put(
+					`${ deliverablesPath( id ) }/${ deliverable.id }/publication`,
+					{
+						headers: adminHeaders,
+						data: {
+							revision_id:
+								deliverable.alternatives[ 0 ].revisions[ 0 ].id,
+						},
+					}
+				)
+			);
+
+		const story = await create( {
+			kind: 'frames',
+			label: 'Story',
+			text: 'Swipe',
+			media: [
+				{ role: 'frame', attachment_id: frameB.id },
+				{ role: 'frame', attachment_id: frameA.id },
+			],
+		} );
+		const teaser = await create( {
+			kind: 'video',
+			label: 'Teaser',
+			media: [
+				{ role: 'video', attachment_id: video.id },
+				{ role: 'still', attachment_id: still.id },
+			],
+		} );
+		const poster = await create( {
+			kind: 'image',
+			label: 'Poster',
+			text: 'Still in Production',
+			media: [],
+		} );
+		expect( ( await publicList( id ) ).total ).toBe( 0 );
+
+		await publish( story );
+		await publish( teaser );
+		const body = await publicList( id );
+		expect( body.total ).toBe( 2 );
+		const byId = Object.fromEntries(
+			body.items.map( ( item ) => [ item.id, item ] )
+		);
+		expect( byId[ poster.id ] ).toBeUndefined();
+		expect( byId[ story.id ] ).toMatchObject( {
+			kind: 'frames',
+			label: 'Story',
+			text: 'Swipe',
+			image: null,
+			image_unavailable: false,
+		} );
+		expect(
+			byId[ story.id ].media.map( ( m ) => [ m.role, m.url ] )
+		).toEqual( [
+			[ 'frame', frameB.source_url ],
+			[ 'frame', frameA.source_url ],
+		] );
+		expect( byId[ teaser.id ].kind ).toBe( 'video' );
+		expect(
+			byId[ teaser.id ].media.map( ( m ) => [
+				m.role,
+				m.available,
+				m.mime_type,
+			] )
+		).toEqual( [
+			[ 'video', true, 'video/mp4' ],
+			[ 'still', true, 'image/png' ],
+		] );
+		expect( Object.keys( byId[ teaser.id ].media[ 0 ] ).sort() ).toEqual( [
+			'alt',
+			'available',
+			'mime_type',
+			'role',
+			'url',
+		] );
+		expect( JSON.stringify( body ) ).not.toContain( 'attachment_id' );
+		expect( JSON.stringify( body ) ).not.toContain( 'Still in Production' );
 	} );
 } );

@@ -9,13 +9,12 @@ namespace FairEventsExperimental\Services;
 
 use FairEvents\Models\EventDates;
 use FairEventsExperimental\Core\Plugin;
-use FairEventsExperimental\Frontend\ProductionReviewPage;
+use FairEventsExperimental\Frontend\MarketingReviewPage;
 use FairEventsExperimental\Models\MarketingAssetRepository;
 use FairEventsExperimental\Models\MarketingReviewRepository;
 use FairEventsExperimental\Models\ProductionAssetRepository;
 use FairEventsExperimental\Models\TeamMemberRepository;
 use FairEventsExperimental\Services\MarketingWorkflow\LegacyMirror;
-use FairEventsShared\Helpers\DisplayText;
 use WP_Error;
 
 defined( 'WPINC' ) || die;
@@ -36,12 +35,9 @@ defined( 'WPINC' ) || die;
  * its feedback.
  *
  * Every operation is scoped to the exact event date: an asset ID of
- * another date is "not found". Production feedback is stored apart from
- * marketing design feedback and attributed to its author: the signed-in
- * user, or the invited teammate who reviewed through a personal link, who
- * needs no WordPress account. Personal links reuse the marketing invitation
- * workflow ({@see MarketingReviews::for_production()}) and scope a reviewer
- * to the assets of their request.
+ * another date is "not found". Feedback given before #2733 is stored here,
+ * attributed to its author; since then the team reviews these assets as
+ * revisions of marketing deliverables ({@see MarketingReviews}).
  */
 class ProductionAssets {
 
@@ -156,7 +152,8 @@ class ProductionAssets {
 
 	/**
 	 * The organizer's view of a date: its assets with every comment and
-	 * every reviewer's verdict, and the team's review page.
+	 * every reviewer's verdict given before #2733, and the team's review
+	 * page.
 	 *
 	 * @param EventDates $event_date Event date.
 	 * @return array
@@ -166,56 +163,11 @@ class ProductionAssets {
 		$comments  = $this->repository->comments_for_assets( wp_list_pluck( $rows, 'id' ) );
 		$revisions = $this->repository->revisions_for_assets( wp_list_pluck( $rows, 'id' ) );
 		$verdicts  = $this->repository->verdicts_for_assets( wp_list_pluck( $rows, 'id' ) );
-		$requests  = MarketingReviewRepository::is_installed() ? MarketingReviews::for_production()->requests_view( $event_date ) : array( 'reviews' => array() );
 
 		return array(
 			'assets'           => $this->shape_all( $rows, $comments, $revisions, $verdicts ),
 			'max_upload_bytes' => self::max_upload_bytes(),
-			'review_url'       => ProductionReviewPage::url( (int) $event_date->id ),
-			'reviews'          => $requests['reviews'],
-		);
-	}
-
-	/**
-	 * What a reviewing team member sees: the assets in their scope, with
-	 * their own comments and verdicts only.
-	 *
-	 * The context is one of:
-	 *
-	 * - signed in: `{ event_date, user_id, member_id, invitation_id: null, asset_ids: null }`,
-	 *   every asset of the date. Comments are authored by `user_id`;
-	 *   verdicts by the linked team profile `member_id`, as through a link;
-	 * - personal link ({@see MarketingReviews::invitation_context()}):
-	 *   `{ event_date, member_id, invitation_id, asset_ids }`, the request's
-	 *   assets only.
-	 *
-	 * @param array $context Reviewer context.
-	 * @return array
-	 */
-	public function reviewer_view( array $context ) {
-		$event_date = $context['event_date'];
-		$rows       = self::in_scope_rows( $this->repository->for_event_date( (int) $event_date->id ), $context );
-		$comments   = $this->repository->comments_for_assets(
-			wp_list_pluck( $rows, 'id' ),
-			self::is_link( $context ) ? null : (int) $context['user_id'],
-			self::is_link( $context ) ? (int) $context['member_id'] : null
-		);
-		$revisions  = $this->repository->revisions_for_assets( wp_list_pluck( $rows, 'id' ) );
-		$verdicts   = empty( $context['member_id'] ) ? array() : $this->repository->verdicts_for_assets( wp_list_pluck( $rows, 'id' ), (int) $context['member_id'] );
-		$names      = self::member_names( $comments, self::is_link( $context ) ? array( (int) $context['member_id'] ) : array() );
-
-		return array(
-			'access'   => self::is_link( $context ) ? 'link' : 'account',
-			'event'    => array(
-				'event_date_id' => (int) $event_date->id,
-				'title'         => DisplayText::event_title( $event_date->get_display_title(), '' ),
-				'start_date'    => (string) $event_date->start_date,
-				'start_time'    => $event_date->start_time ? (string) $event_date->start_time : null,
-			),
-			'reviewer' => self::is_link( $context )
-				? self::member_name( $names, (int) $context['member_id'] )
-				: self::author_name( (int) $context['user_id'] ),
-			'assets'   => $this->shape_all( $rows, $comments, $revisions, $verdicts ),
+			'review_url'       => MarketingReviewPage::url( (int) $event_date->id ),
 		);
 	}
 
@@ -652,229 +604,6 @@ class ProductionAssets {
 			);
 		}
 		return $previous;
-	}
-
-	/**
-	 * Store a team member's comment on an asset in their scope. A repeated
-	 * submission key returns the comment it stored.
-	 *
-	 * @param array $context  Reviewer context ({@see self::reviewer_view()}).
-	 * @param int   $asset_id Asset ID.
-	 * @param mixed $body     Comment text.
-	 * @param mixed $key      Submission key (UUID).
-	 * @param mixed $revision Exact revision ID; required for a video, not allowed for a still.
-	 * @return array|WP_Error `{ comment, created }`.
-	 */
-	public function add_comment( array $context, $asset_id, $body, $key, $revision = null ) {
-		$target = $this->feedback_target( $context, $asset_id, $revision );
-		if ( is_wp_error( $target ) ) {
-			return $target;
-		}
-		$revision_id = $target['revision_id'];
-
-		$errors = array();
-		$key    = is_string( $key ) ? strtolower( $key ) : '';
-		if ( ! wp_is_uuid( $key ) ) {
-			$errors['submission_key'] = __( 'The submission key must be a UUID.', 'fair-events-experimental' );
-		}
-		if ( ! is_string( $body ) || 1 !== preg_match( '//u', $body ) ) {
-			$errors['body'] = __( 'The feedback could not be read. Type it again.', 'fair-events-experimental' );
-		} elseif ( ! MarketingAssets::has_meaningful_text( $body ) ) {
-			$errors['body'] = __( 'Write your feedback before sending it.', 'fair-events-experimental' );
-		} elseif ( mb_strlen( $body ) > MarketingReviews::MAX_COMMENT_LENGTH ) {
-			$errors['body'] = sprintf(
-				/* translators: %d: maximum number of characters */
-				__( 'Feedback can be up to %d characters long.', 'fair-events-experimental' ),
-				MarketingReviews::MAX_COMMENT_LENGTH
-			);
-		}
-		if ( $errors ) {
-			return self::invalid( $errors );
-		}
-
-		$stored  = $this->find_stored_comment( $context, $key );
-		$id      = $stored ? 0 : $this->repository->insert_comment(
-			array(
-				'asset_id'       => (int) $asset_id,
-				'revision_id'    => $revision_id > 0 ? $revision_id : null,
-				'user_id'        => self::is_link( $context ) ? 0 : (int) $context['user_id'],
-				'member_id'      => self::is_link( $context ) ? (int) $context['member_id'] : null,
-				'invitation_id'  => self::is_link( $context ) ? (int) $context['invitation_id'] : null,
-				'body'           => $body,
-				'submission_key' => $key,
-			)
-		);
-		$created = $id > 0;
-		if ( ! $created ) {
-			// A replay, or an overlapping attempt with the same key won.
-			$stored = $stored ? $stored : $this->find_stored_comment( $context, $key );
-			if ( ! $stored ) {
-				return self::save_failed();
-			}
-			if ( (int) $stored['asset_id'] !== (int) $asset_id || (int) $stored['revision_id'] !== $revision_id ) {
-				return new WP_Error(
-					'production_submission_conflict',
-					__( 'This submission was already used for another asset or revision. Reload the page and send your feedback again.', 'fair-events-experimental' ),
-					array( 'status' => 409 )
-				);
-			}
-		} else {
-			$stored = $this->find_stored_comment( $context, $key );
-			// Mirrored after the fact: a failed mirror never loses the
-			// comment, and the next mirror of the asset copies it.
-			LegacyMirror::production_asset_changed( (int) $asset_id );
-		}
-
-		return array(
-			'comment' => self::shape_comment( $stored, self::member_names( array( $stored ), array() ) ),
-			'created' => $created,
-		);
-	}
-
-	/**
-	 * Set or clear a team member's verdict on a still or one video revision
-	 * in their scope. A verdict is the reviewer's opinion only: it never
-	 * changes an asset or publishes anything.
-	 *
-	 * @param array $context  Reviewer context ({@see self::reviewer_view()}).
-	 * @param int   $asset_id Asset ID.
-	 * @param mixed $verdict  `approve`, `reject`, or null/'' to clear.
-	 * @param mixed $revision Exact revision ID; required for a video, not allowed for a still.
-	 * @return array|WP_Error `{ asset_id, revision_id, verdict }`.
-	 * @throws \Throwable Re-thrown after rolling back.
-	 */
-	public function set_verdict( array $context, $asset_id, $verdict, $revision = null ) {
-		global $wpdb;
-
-		$verdict = null === $verdict || '' === $verdict ? null : $verdict;
-		if ( null !== $verdict && ! in_array( $verdict, ProductionAssetRepository::VERDICTS, true ) ) {
-			return self::invalid( array( 'verdict' => __( 'Choose “Approve” or “Reject”.', 'fair-events-experimental' ) ) );
-		}
-		if ( empty( $context['member_id'] ) ) {
-			return new WP_Error(
-				'production_review_no_profile',
-				__( 'Your account is not linked to a team member profile. Ask an organizer to link it in Team members, or use the personal link you were sent.', 'fair-events-experimental' ),
-				array( 'status' => 403 )
-			);
-		}
-
-		// The asset's row lock keeps the write apart from a concurrent
-		// removal of the asset ({@see ProductionAssetRepository::delete()}).
-		$wpdb->query( 'START TRANSACTION' );
-		try {
-			$target = $this->feedback_target( $context, $asset_id, $revision, true );
-			if ( ! is_wp_error( $target ) && ! $this->repository->set_verdict( (int) $asset_id, $target['revision_id'], (int) $context['member_id'], $verdict, self::is_link( $context ) ? (int) $context['invitation_id'] : null ) ) {
-				$target = self::save_failed();
-			}
-			if ( ! is_wp_error( $target ) && ! LegacyMirror::production_asset_changed( (int) $asset_id ) ) {
-				$target = self::save_failed();
-			}
-		} catch ( \Throwable $e ) {
-			$wpdb->query( 'ROLLBACK' );
-			throw $e;
-		}
-		if ( is_wp_error( $target ) ) {
-			$wpdb->query( 'ROLLBACK' );
-			return $target;
-		}
-		$wpdb->query( 'COMMIT' );
-
-		return array(
-			'asset_id'    => (int) $asset_id,
-			'revision_id' => $target['revision_id'] > 0 ? $target['revision_id'] : null,
-			'verdict'     => $verdict,
-		);
-	}
-
-	/**
-	 * Resolve what a reviewer's feedback is about: an asset of the context's
-	 * event date and scope, and for a video the exact revision of that video
-	 * (which may be an earlier one). A still takes no revision.
-	 *
-	 * @param array $context    Reviewer context.
-	 * @param int   $asset_id   Asset ID.
-	 * @param mixed $revision   Submitted revision ID.
-	 * @param bool  $for_update Lock the asset row inside a transaction.
-	 * @return array|WP_Error `{ asset, revision_id }`; revision 0 for a still.
-	 */
-	private function feedback_target( array $context, $asset_id, $revision, $for_update = false ) {
-		$asset = $this->repository->find( (int) $asset_id, $for_update );
-		if (
-			! $asset
-			|| (int) $asset['event_date_id'] !== (int) $context['event_date']->id
-			|| ( is_array( $context['asset_ids'] ?? null ) && ! in_array( (int) $asset_id, $context['asset_ids'], true ) )
-		) {
-			return self::asset_not_found();
-		}
-
-		$revision_id = is_numeric( $revision ) ? (int) $revision : 0;
-		if ( ProductionAssetRepository::KIND_VIDEO === $asset['kind'] ) {
-			// Feedback belongs to the exact revision the reviewer watched,
-			// which may no longer be the current one.
-			if ( $revision_id <= 0 ) {
-				return self::invalid( array( 'revision_id' => __( 'Choose which revision of the video your feedback is about.', 'fair-events-experimental' ) ) );
-			}
-			$found = $this->repository->find_revision( $revision_id );
-			if ( ! $found || (int) $found['asset_id'] !== (int) $asset['id'] ) {
-				return new WP_Error(
-					'production_revision_not_found',
-					__( 'This revision of the video was not found. Reload the page to see the current revisions.', 'fair-events-experimental' ),
-					array( 'status' => 404 )
-				);
-			}
-		} elseif ( $revision_id > 0 ) {
-			return self::invalid( array( 'revision_id' => __( 'Only a video has revisions.', 'fair-events-experimental' ) ) );
-		}
-
-		return array(
-			'asset'       => $asset,
-			'revision_id' => $revision_id,
-		);
-	}
-
-	/**
-	 * The comment the reviewer stored with a submission key.
-	 *
-	 * @param array  $context Reviewer context.
-	 * @param string $key     Submission key.
-	 * @return array|null
-	 */
-	private function find_stored_comment( array $context, $key ) {
-		return self::is_link( $context )
-			? $this->repository->find_member_comment_by_submission( (int) $context['member_id'], $key )
-			: $this->repository->find_comment_by_submission( (int) $context['user_id'], $key );
-	}
-
-	/**
-	 * Whether a reviewer context is a personal link's.
-	 *
-	 * @param array $context Reviewer context.
-	 * @return bool
-	 */
-	private static function is_link( array $context ) {
-		return ! empty( $context['invitation_id'] );
-	}
-
-	/**
-	 * Rows a reviewer may see: all for a signed-in team member, the
-	 * request's assets for a personal link.
-	 *
-	 * @param array[] $rows    Asset rows of the date.
-	 * @param array   $context Reviewer context.
-	 * @return array[]
-	 */
-	private static function in_scope_rows( array $rows, array $context ) {
-		if ( ! is_array( $context['asset_ids'] ?? null ) ) {
-			return $rows;
-		}
-		return array_values(
-			array_filter(
-				$rows,
-				static function ( $row ) use ( $context ) {
-					return in_array( (int) $row['id'], $context['asset_ids'], true );
-				}
-			)
-		);
 	}
 
 	/**

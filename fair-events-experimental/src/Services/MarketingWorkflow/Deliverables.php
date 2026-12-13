@@ -813,7 +813,7 @@ class Deliverables {
 	 * @param array $item Media row.
 	 * @return array
 	 */
-	private static function describe_media( array $item ) {
+	public static function describe_media( array $item ) {
 		if ( ! $item['attachment_id'] ) {
 			return array(
 				'attachment_id'      => null,

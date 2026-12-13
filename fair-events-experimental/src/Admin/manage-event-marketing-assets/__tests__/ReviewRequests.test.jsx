@@ -1,11 +1,12 @@
 /**
  * @jest-environment jsdom
  *
- * Tests for design feedback requests in the Marketing tab (#2631):
- * choosing exact versions (named by file) and team members, the links shown
- * once after creation, a failed creation keeping the selection, revoking a
- * link named by person, and feedback shown beside each version with who
- * sent it.
+ * Tests for feedback requests in the Marketing tab (#2631, revisions since
+ * #2733): choosing the latest revision of each alternative (named by
+ * deliverable, alternative and number) and team members, the links shown
+ * once after creation, a failed creation keeping the selection, earlier
+ * revisions named in existing requests, and revoking a link named by
+ * person.
  */
 import '@testing-library/jest-dom';
 import {
@@ -18,28 +19,53 @@ import {
 } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import ReviewRequests from '../ReviewRequests.js';
-import { requestBlocker, toggleId } from '../reviewsModel.js';
+import {
+	reviewableRevisions,
+	requestBlocker,
+	toggleId,
+} from '../reviewsModel.js';
+import { revisionName } from '../ReviewRequests.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
 const MAYA = { id: 3, name: 'Maya', surname: 'Lindqvist' };
 const JONAS = { id: 4, name: 'Jonas', surname: 'Berg' };
 
-const version = ( id, filename ) => ( {
+const revision = ( id, number ) => ( {
 	id,
-	label: 'Poster',
-	image: { available: true, url: `http://x/${ filename }`, filename },
-	source: null,
+	number,
+	media: [
+		{
+			role: 'image',
+			file: { available: true, url: `http://x/poster-${ number }.png` },
+		},
+	],
 } );
 
-const ASSETS = [
-	version( 11, 'poster-v1.png' ),
-	version( 12, 'poster-v2.png' ),
+const DELIVERABLES = [
+	{
+		id: 4,
+		label: 'Poster',
+		alternatives: [
+			{ id: 5, label: '', revisions: [ revision( 11, 1 ) ] },
+			{
+				id: 6,
+				label: 'Bold',
+				revisions: [ revision( 12, 1 ), revision( 13, 2 ) ],
+			},
+		],
+	},
+	{
+		id: 7,
+		label: 'Story',
+		alternatives: [
+			{ id: 8, label: '', revisions: [ revision( 14, 1 ) ] },
+		],
+	},
 ];
 
 const reviewsHook = ( data, overrides = {} ) => ( {
 	data,
-	assets: ASSETS,
 	loading: false,
 	error: null,
 	reload: jest.fn(),
@@ -56,12 +82,13 @@ const click = async ( element ) => {
 
 beforeEach( () => apiFetch.mockReset() );
 
-test( 'creates a request for exact versions and shows each link once', async () => {
-	const reviews = reviewsHook( { reviews: [], feedback: [] } );
+test( 'creates a request for exact revisions and shows each link once', async () => {
+	const reviews = reviewsHook( { reviews: [] } );
 	render(
 		<ReviewRequests
 			eventDateId={ 7 }
 			options={ options }
+			deliverables={ DELIVERABLES }
 			reviews={ reviews }
 		/>
 	);
@@ -72,11 +99,18 @@ test( 'creates a request for exact versions and shows each link once', async () 
 	} );
 	expect( create ).toHaveAttribute( 'aria-disabled', 'true' );
 	expect(
-		within( dialog ).getByText( 'Select at least one asset version.' )
+		within( dialog ).getByText( 'Select at least one revision.' )
 	).toBeVisible();
+	// Only the latest revision of each alternative is offered.
+	expect(
+		within( dialog ).queryByLabelText( 'Poster – Bold, revision 1' )
+	).not.toBeInTheDocument();
+	expect(
+		within( dialog ).getByLabelText( 'Story, revision 1' )
+	).toBeInTheDocument();
 
 	fireEvent.click(
-		within( dialog ).getByLabelText( 'Poster (poster-v2.png)' )
+		within( dialog ).getByLabelText( 'Poster – Bold, revision 2' )
 	);
 	fireEvent.click( within( dialog ).getByLabelText( 'Maya Lindqvist' ) );
 
@@ -84,7 +118,7 @@ test( 'creates a request for exact versions and shows each link once', async () 
 	await click( create );
 	expect( within( dialog ).getByText( 'Server busy' ) ).toBeVisible();
 	expect(
-		within( dialog ).getByLabelText( 'Poster (poster-v2.png)' )
+		within( dialog ).getByLabelText( 'Poster – Bold, revision 2' )
 	).toBeChecked();
 
 	apiFetch.mockResolvedValueOnce( {
@@ -102,7 +136,7 @@ test( 'creates a request for exact versions and shows each link once', async () 
 	expect( apiFetch ).toHaveBeenLastCalledWith( {
 		path: '/fair-events/v1/event-dates/7/marketing-reviews',
 		method: 'POST',
-		data: { asset_ids: [ 12 ], member_ids: [ 3 ] },
+		data: { revision_ids: [ 13 ], member_ids: [ 3 ] },
 	} );
 	expect(
 		within( dialog ).getByRole( 'button', {
@@ -118,7 +152,7 @@ test( 'revokes a link after a confirmation that names the person', async () => {
 			{
 				id: 1,
 				created_at: '2026-12-06T10:00:00Z',
-				asset_ids: [ 12 ],
+				revision_ids: [ 12, 11 ],
 				invitations: [
 					{
 						id: 9,
@@ -130,17 +164,19 @@ test( 'revokes a link after a confirmation that names the person', async () => {
 				],
 			},
 		],
-		feedback: [],
 	} );
 	render(
 		<ReviewRequests
 			eventDateId={ 7 }
 			options={ options }
+			deliverables={ DELIVERABLES }
 			reviews={ reviews }
 		/>
 	);
 	expect(
-		screen.getByText( 'Version: Poster (poster-v2.png)' )
+		screen.getByText(
+			'Revisions: Poster – Bold, revision 1, Poster – Alternative 1, revision 1'
+		)
 	).toBeVisible();
 	await click(
 		screen.getByRole( 'button', {
@@ -166,14 +202,25 @@ test( 'revokes a link after a confirmation that names the person', async () => {
 test( 'selection helpers', () => {
 	expect( toggleId( [ 1, 2 ], 3, true ) ).toEqual( [ 1, 2, 3 ] );
 	expect( toggleId( [ 1, 2 ], 1, false ) ).toEqual( [ 2 ] );
-	const messages = { assets: 'a', members: 'm' };
+	const messages = { revisions: 'r', members: 'm' };
 	expect(
-		requestBlocker( { assetIds: [], memberIds: [ 1 ] }, messages )
-	).toBe( 'a' );
+		requestBlocker( { revisionIds: [], memberIds: [ 1 ] }, messages )
+	).toBe( 'r' );
 	expect(
-		requestBlocker( { assetIds: [ 1 ], memberIds: [] }, messages )
+		requestBlocker( { revisionIds: [ 1 ], memberIds: [] }, messages )
 	).toBe( 'm' );
 	expect(
-		requestBlocker( { assetIds: [ 1 ], memberIds: [ 1 ] }, messages )
+		requestBlocker( { revisionIds: [ 1 ], memberIds: [ 1 ] }, messages )
 	).toBeNull();
+} );
+
+test( 'reviewable revisions offer the latest of each alternative and name every one', () => {
+	const { items, names } = reviewableRevisions( DELIVERABLES, revisionName );
+	expect( items.map( ( item ) => item.id ) ).toEqual( [ 11, 13, 14 ] );
+	expect( names.map( ( item ) => item.id ) ).toEqual( [ 11, 12, 13, 14 ] );
+	expect( items[ 1 ] ).toEqual( {
+		id: 13,
+		label: 'Poster – Bold, revision 2',
+		thumb: 'http://x/poster-2.png',
+	} );
 } );

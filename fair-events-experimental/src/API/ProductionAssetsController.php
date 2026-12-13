@@ -8,7 +8,6 @@
 namespace FairEventsExperimental\API;
 
 use FairEvents\Models\EventDates;
-use FairEventsExperimental\Services\MarketingReviews;
 use FairEventsExperimental\Services\ProductionAssets;
 use WP_Error;
 use WP_REST_Controller;
@@ -20,7 +19,7 @@ defined( 'WPINC' ) || die;
 
 /**
  * The named videos (each with numbered revisions, #2692) and stills of an
- * event date, and the feedback of its team on them (#2633).
+ * event date (#2633).
  *
  * Organizer routes, with the marketing assets permission
  * ({@see MarketingAssetsController::organizer_permission()}):
@@ -33,28 +32,9 @@ defined( 'WPINC' ) || die;
  * - `POST …/production-assets/{asset_id}/revisions` — add a revision to a
  *   video: `video_attachment_id`. The earlier revisions and feedback stay.
  *
- * - `POST …/production-reviews` — send a request: `asset_ids` (the video
- *   and stills to review) and `member_ids` (current teammates), each of
- *   whom gets a personal link, returned once.
- * - `POST …/production-reviews/invitations/{invitation_id}/revoke` and
- *   `…/replace` — close a link, or close it and issue a new one.
- *
- * Reviewer routes, as one team member:
- *
- * - signed in, with an account linked to a profile on the date's team
- *   ({@see MarketingReviews::member_context()}):
- *   `GET …/production-review` — the assets and the reviewer's own comments
- *   and verdicts, `POST …/production-review/assets/{asset_id}/comments` (a
- *   video's comment names the exact `revision_id` it is about) and
- *   `PUT …/production-review/assets/{asset_id}/verdict` — Approve or Reject
- *   (`verdict`: `approve`, `reject` or null to clear), with the same
- *   `revision_id` rule (#2744).
- * - personal link, no WordPress account: `GET /fair-events/v1/production-review/invitation`,
- *   `POST …/invitation/assets/{asset_id}/comments` and
- *   `PUT …/invitation/assets/{asset_id}/verdict`. The token travels in
- *   the `X-Fair-Marketing-Review-Token` header and is resolved by the
- *   permission check, so a missing, invalid, revoked or other-workflow token
- *   never reaches a callback. Only the request's assets are readable.
+ * Since #2733 these assets are deliverables of the marketing workflow: the
+ * team reviews their revisions through {@see MarketingReviewsController},
+ * and the production review routes of #2633 are retired.
  *
  * An asset ID is always resolved inside the event date in the URL, so an
  * ID of another date is a 404. Registered only while both the marketing
@@ -77,25 +57,10 @@ class ProductionAssetsController extends WP_REST_Controller {
 	private $service;
 
 	/**
-	 * Reviewer context resolved by the permission check of this request.
-	 *
-	 * @var array|null
-	 */
-	private $context = null;
-
-	/**
-	 * Invitation workflow: issues, replaces, revokes and resolves links.
-	 *
-	 * @var MarketingReviews
-	 */
-	private $invitations;
-
-	/**
 	 * Constructor.
 	 */
 	public function __construct() {
-		$this->service     = new ProductionAssets();
-		$this->invitations = MarketingReviews::for_production();
+		$this->service = new ProductionAssets();
 	}
 
 	/**
@@ -196,93 +161,6 @@ class ProductionAssetsController extends WP_REST_Controller {
 				),
 			)
 		);
-
-		// Requests and personal links: the invitation workflow of the
-		// marketing review, on this workflow's assets.
-		( new MarketingReviewsController( $this->invitations ) )->register_organizer_routes( '/event-dates/(?P<event_date_id>\d+)/production-reviews', false );
-
-		$scopes = array(
-			'/production-review/invitation' => array(
-				'permission' => 'invitation_permissions_check',
-				'args'       => array(),
-			),
-			'/event-dates/(?P<event_date_id>\d+)/production-review' => array(
-				'permission' => 'member_permissions_check',
-				'args'       => array( 'event_date_id' => $event_date_arg ),
-			),
-		);
-
-		foreach ( $scopes as $base => $scope ) {
-			$permission = array( $this, $scope['permission'] );
-			register_rest_route(
-				$this->namespace,
-				$base,
-				array(
-					'args' => $scope['args'],
-					array(
-						'methods'             => WP_REST_Server::READABLE,
-						'callback'            => array( $this, 'get_review' ),
-						'permission_callback' => $permission,
-					),
-				)
-			);
-
-			register_rest_route(
-				$this->namespace,
-				$base . '/assets/(?P<asset_id>\d+)/comments',
-				array(
-					'args' => array_merge( $scope['args'], array( 'asset_id' => $asset_arg ) ),
-					array(
-						'methods'             => WP_REST_Server::CREATABLE,
-						'callback'            => array( $this, 'create_comment' ),
-						'permission_callback' => $permission,
-						'args'                => array(
-							'body'           => array(
-								'description' => __( 'The written feedback.', 'fair-events-experimental' ),
-								'type'        => 'string',
-								'required'    => true,
-							),
-							'revision_id'    => array(
-								'description' => __( 'The revision of the video the feedback is about. Required for a video, not allowed for a still.', 'fair-events-experimental' ),
-								'type'        => 'integer',
-								'minimum'     => 1,
-							),
-							'submission_key' => array(
-								'description' => __( 'UUID of this submission. Retrying with the same one returns the comment it stored.', 'fair-events-experimental' ),
-								'type'        => 'string',
-								'required'    => true,
-							),
-						),
-					),
-				)
-			);
-
-			register_rest_route(
-				$this->namespace,
-				$base . '/assets/(?P<asset_id>\d+)/verdict',
-				array(
-					'args' => array_merge( $scope['args'], array( 'asset_id' => $asset_arg ) ),
-					array(
-						'methods'             => WP_REST_Server::EDITABLE,
-						'callback'            => array( $this, 'update_verdict' ),
-						'permission_callback' => $permission,
-						'args'                => array(
-							'verdict'     => array(
-								'description' => __( '"approve", "reject", or null to clear your verdict.', 'fair-events-experimental' ),
-								// Checked by the service, which names both choices.
-								'type'        => array( 'string', 'null' ),
-								'default'     => null,
-							),
-							'revision_id' => array(
-								'description' => __( 'The revision of the video the verdict is about. Required for a video, not allowed for a still.', 'fair-events-experimental' ),
-								'type'        => 'integer',
-								'minimum'     => 1,
-							),
-						),
-					),
-				)
-			);
-		}
 	}
 
 	/**
@@ -362,57 +240,6 @@ class ProductionAssetsController extends WP_REST_Controller {
 				__( 'You are not allowed to upload files.', 'fair-events-experimental' ),
 				array( 'status' => rest_authorization_required_code() )
 			);
-	}
-
-	/**
-	 * Signed-in review: a logged-in user linked to a profile on the team.
-	 *
-	 * @param WP_REST_Request $request Request object.
-	 * @return true|WP_Error
-	 */
-	public function member_permissions_check( $request ) {
-		if ( ! is_user_logged_in() ) {
-			return new WP_Error(
-				'rest_forbidden',
-				__( 'Log in to review this event\'s production assets.', 'fair-events-experimental' ),
-				array( 'status' => 401 )
-			);
-		}
-
-		$context = ( new MarketingReviews() )->member_context( (int) $request['event_date_id'] );
-		if ( is_wp_error( $context ) ) {
-			return $context;
-		}
-
-		$this->context = array(
-			'event_date'    => $context['event_date'],
-			'user_id'       => get_current_user_id(),
-			// Verdicts are kept by team profile, as through a personal
-			// link, so a reviewer counts once whichever way they review.
-			'member_id'     => (int) $context['member_id'],
-			'invitation_id' => null,
-			'asset_ids'     => null,
-		);
-		return true;
-	}
-
-	/**
-	 * Personal link: anyone holding an active production token of a current
-	 * team member. Deliberately open to anonymous visitors; the token is
-	 * the credential, checked here on every request.
-	 *
-	 * @param WP_REST_Request $request Request object.
-	 * @return true|WP_Error
-	 */
-	public function invitation_permissions_check( $request ) {
-		$context = $this->invitations->invitation_context( (string) $request->get_header( MarketingReviews::TOKEN_HEADER ) );
-		if ( is_wp_error( $context ) ) {
-			return $context;
-		}
-
-		$context['user_id'] = 0;
-		$this->context      = $context;
-		return true;
 	}
 
 	/**
@@ -524,40 +351,6 @@ class ProductionAssetsController extends WP_REST_Controller {
 		$files  = $request->get_file_params();
 		$result = $this->service->upload( (string) $request->get_param( 'kind' ), isset( $files['file'] ) && is_array( $files['file'] ) ? $files['file'] : array() );
 		return is_wp_error( $result ) ? $result : self::uncached( $result, 201 );
-	}
-
-	/**
-	 * The reviewer's view: signed in, or the assets of a personal link.
-	 *
-	 * @return WP_REST_Response
-	 */
-	public function get_review() {
-		return self::uncached( $this->service->reviewer_view( $this->context ) );
-	}
-
-	/**
-	 * Store the reviewer's comment.
-	 *
-	 * @param WP_REST_Request $request Request object.
-	 * @return WP_REST_Response|WP_Error
-	 */
-	public function create_comment( $request ) {
-		$result = $this->service->add_comment( $this->context, (int) $request['asset_id'], $request['body'], $request['submission_key'], $request->get_param( 'revision_id' ) );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-		return self::uncached( $result['comment'], $result['created'] ? 201 : 200 );
-	}
-
-	/**
-	 * Set or clear the reviewer's verdict on a still or a video revision.
-	 *
-	 * @param WP_REST_Request $request Request object.
-	 * @return WP_REST_Response|WP_Error
-	 */
-	public function update_verdict( $request ) {
-		$result = $this->service->set_verdict( $this->context, (int) $request['asset_id'], $request['verdict'], $request->get_param( 'revision_id' ) );
-		return is_wp_error( $result ) ? $result : self::uncached( $result );
 	}
 
 	/**

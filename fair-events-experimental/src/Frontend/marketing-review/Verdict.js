@@ -1,9 +1,8 @@
 /**
- * Review pages - verdict control (#2744)
+ * Marketing feedback page - verdict control (#2744)
  *
- * Approve and Reject toggle buttons with a visible Clear verdict action,
- * shared by the design feedback and production review pages. Renders only
- * from one feedback unit of the page model: the confirmed verdict, the
+ * Approve and Reject toggle buttons with a visible Clear verdict action.
+ * Renders only from one feedback unit of the page model: the confirmed verdict, the
  * pending one while a save runs, and the save phase and error. A failed
  * save keeps the last confirmed verdict.
  *

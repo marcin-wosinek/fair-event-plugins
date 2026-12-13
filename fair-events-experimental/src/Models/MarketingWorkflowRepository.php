@@ -41,7 +41,7 @@ class MarketingWorkflowRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '1';
+	public const DB_VERSION = '2';
 
 	/**
 	 * Option holding the installed schema version.
@@ -255,7 +255,8 @@ class MarketingWorkflowRepository {
 				created_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				KEY revision_id (revision_id),
-				UNIQUE KEY legacy (legacy_source,legacy_id)
+				UNIQUE KEY legacy (legacy_source,legacy_id),
+				UNIQUE KEY member_submission (member_id,submission_key)
 			) {$charset};"
 		);
 
@@ -1018,23 +1019,280 @@ class MarketingWorkflowRepository {
 			return false;
 		}
 		foreach ( $verdicts as $verdict ) {
-			$ok = $wpdb->replace(
-				self::table( self::VERDICTS_TABLE ),
-				array(
-					'revision_id'   => (int) $verdict['revision_id'],
-					'member_id'     => (int) $verdict['member_id'],
-					'verdict'       => (string) $verdict['verdict'],
-					'invitation_id' => ! empty( $verdict['invitation_id'] ) ? (int) $verdict['invitation_id'] : null,
-					'legacy_source' => (string) $source,
-					'updated_at'    => (string) $verdict['updated_at'],
-				),
-				array( '%d', '%d', '%s', '%d', '%s', '%s' )
+			// A verdict given on the workflow itself (#2733) is newer than
+			// any legacy one of the same reviewer and revision, so it stays.
+			$ok = $wpdb->query(
+				$wpdb->prepare(
+					'INSERT IGNORE INTO %i ( revision_id, member_id, verdict, invitation_id, legacy_source, updated_at ) VALUES ( %d, %d, %s, NULLIF( %d, 0 ), %s, %s )',
+					self::table( self::VERDICTS_TABLE ),
+					(int) $verdict['revision_id'],
+					(int) $verdict['member_id'],
+					(string) $verdict['verdict'],
+					(int) ( $verdict['invitation_id'] ?? 0 ),
+					(string) $source,
+					(string) $verdict['updated_at']
+				)
 			);
-			if ( ! $ok ) {
+			if ( false === $ok ) {
 				return false;
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Store a reviewer's comment on a revision. A repeated submission key
+	 * of the same member fails quietly: the caller looks it up instead.
+	 *
+	 * @param array $data `revision_id`, `user_id`, `member_id`, `invitation_id` (int|null), `body`, `submission_key`.
+	 * @return int New comment ID, 0 on failure or a repeat.
+	 */
+	public function insert_comment( array $data ) {
+		global $wpdb;
+
+		$ok = $wpdb->query(
+			$wpdb->prepare(
+				'INSERT IGNORE INTO %i ( revision_id, user_id, member_id, invitation_id, body, submission_key, created_at ) VALUES ( %d, %d, %d, NULLIF( %d, 0 ), %s, %s, %s )',
+				self::table( self::COMMENTS_TABLE ),
+				(int) $data['revision_id'],
+				(int) $data['user_id'],
+				(int) $data['member_id'],
+				(int) ( $data['invitation_id'] ?? 0 ),
+				(string) $data['body'],
+				(string) $data['submission_key'],
+				current_time( 'mysql', true )
+			)
+		);
+
+		return $ok ? (int) $wpdb->insert_id : 0;
+	}
+
+	/**
+	 * A member's comment stored under a submission key.
+	 *
+	 * @param int    $member_id      Member ID.
+	 * @param string $submission_key Submission key.
+	 * @return array|null `{ id, revision_id, body, submission_key, created_at }`.
+	 */
+	public function find_comment_by_submission( $member_id, $submission_key ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE member_id = %d AND submission_key = %s',
+				self::table( self::COMMENTS_TABLE ),
+				(int) $member_id,
+				(string) $submission_key
+			),
+			ARRAY_A
+		);
+
+		return $row ? array(
+			'id'             => (int) $row['id'],
+			'revision_id'    => (int) $row['revision_id'],
+			'body'           => (string) $row['body'],
+			'submission_key' => (string) $row['submission_key'],
+			'created_at'     => (string) $row['created_at'],
+		) : null;
+	}
+
+	/**
+	 * Set or clear a reviewer's verdict on a revision.
+	 *
+	 * @param int         $revision_id   Revision ID.
+	 * @param int         $member_id     Member ID.
+	 * @param string|null $verdict       `approve`, `reject`, or null to clear.
+	 * @param int|null    $invitation_id Personal link used, null when signed in.
+	 * @return bool
+	 */
+	public function set_verdict( $revision_id, $member_id, $verdict, $invitation_id ) {
+		global $wpdb;
+
+		$table = self::table( self::VERDICTS_TABLE );
+		if ( null === $verdict ) {
+			return false !== $wpdb->delete(
+				$table,
+				array(
+					'revision_id' => (int) $revision_id,
+					'member_id'   => (int) $member_id,
+				),
+				array( '%d', '%d' )
+			);
+		}
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'REPLACE INTO %i ( revision_id, member_id, verdict, invitation_id, legacy_source, updated_at ) VALUES ( %d, %d, %s, NULLIF( %d, 0 ), NULL, %s )',
+				$table,
+				(int) $revision_id,
+				(int) $member_id,
+				(string) $verdict,
+				(int) $invitation_id,
+				current_time( 'mysql', true )
+			)
+		);
+	}
+
+	/**
+	 * IDs of every revision of an owner's deliverables, ascending.
+	 *
+	 * @param string $owner_type Owner type.
+	 * @param int    $owner_id   Owner ID.
+	 * @return int[]
+	 */
+	public function revision_ids_for_owner( $owner_type, $owner_id ) {
+		global $wpdb;
+
+		return array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare(
+					'SELECT r.id FROM %i r INNER JOIN %i a ON a.id = r.alternative_id INNER JOIN %i d ON d.id = a.deliverable_id WHERE d.owner_type = %s AND d.owner_id = %d ORDER BY r.id ASC',
+					self::table( self::REVISIONS_TABLE ),
+					self::table( self::ALTERNATIVES_TABLE ),
+					self::table( self::DELIVERABLES_TABLE ),
+					(string) $owner_type,
+					(int) $owner_id
+				)
+			)
+		);
+	}
+
+	/**
+	 * Revisions by ID with their media, in the given order; unknown IDs are
+	 * left out.
+	 *
+	 * @param int[] $revision_ids Revision IDs.
+	 * @return array<int,array> Revisions with `deliverable_id`, keyed by ID.
+	 */
+	public function revisions_by_id( array $revision_ids ) {
+		global $wpdb;
+
+		$in = self::in( $revision_ids );
+		if ( '' === $in ) {
+			return array();
+		}
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds integers only.
+		$rows = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT r.*, a.deliverable_id FROM %i r INNER JOIN %i a ON a.id = r.alternative_id WHERE r.id IN ( {$in} )",
+				self::table( self::REVISIONS_TABLE ),
+				self::table( self::ALTERNATIVES_TABLE )
+			),
+			ARRAY_A
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$media = $this->media_for( array_map( 'intval', wp_list_pluck( $rows, 'id' ) ) );
+		$found = array();
+		foreach ( $rows as $row ) {
+			$revision                   = self::revision( $row );
+			$revision['deliverable_id'] = (int) $row['deliverable_id'];
+			$revision['media']          = $media[ $revision['id'] ] ?? array();
+			$found[ $revision['id'] ]   = $revision;
+		}
+
+		$out = array();
+		foreach ( $revision_ids as $id ) {
+			if ( isset( $found[ (int) $id ] ) ) {
+				$out[ (int) $id ] = $found[ (int) $id ];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Deliverables by ID.
+	 *
+	 * @param int[] $ids Deliverable IDs.
+	 * @return array<int,array> Keyed by ID.
+	 */
+	public function deliverables_by_id( array $ids ) {
+		global $wpdb;
+
+		$in = self::in( $ids );
+		if ( '' === $in ) {
+			return array();
+		}
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds integers only.
+		$rows = (array) $wpdb->get_results(
+			$wpdb->prepare( "SELECT * FROM %i WHERE id IN ( {$in} )", self::table( self::DELIVERABLES_TABLE ) ),
+			ARRAY_A
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$out = array();
+		foreach ( $rows as $row ) {
+			$out[ (int) $row['id'] ] = self::deliverable( $row );
+		}
+		return $out;
+	}
+
+	/**
+	 * One page of the owners of a type that have at least one active
+	 * publication, highest ID first.
+	 *
+	 * @param string $owner_type Owner type.
+	 * @param int    $limit      Page size.
+	 * @param int    $offset     Offset.
+	 * @return array{ids: int[], total: int}
+	 */
+	public function published_owner_ids( $owner_type, $limit, $offset ) {
+		global $wpdb;
+
+		$deliverables = self::table( self::DELIVERABLES_TABLE );
+		$publications = self::table( self::PUBLICATIONS_TABLE );
+		$total        = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT COUNT( DISTINCT d.owner_id ) FROM %i d INNER JOIN %i p ON p.active_deliverable_id = d.id WHERE d.owner_type = %s',
+				$deliverables,
+				$publications,
+				(string) $owner_type
+			)
+		);
+		$ids          = array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare(
+					'SELECT DISTINCT d.owner_id FROM %i d INNER JOIN %i p ON p.active_deliverable_id = d.id WHERE d.owner_type = %s ORDER BY d.owner_id DESC LIMIT %d OFFSET %d',
+					$deliverables,
+					$publications,
+					(string) $owner_type,
+					(int) $limit,
+					(int) $offset
+				)
+			)
+		);
+
+		return array(
+			'ids'   => $ids,
+			'total' => $total,
+		);
+	}
+
+	/**
+	 * An owner's deliverables that have an active publication, in list
+	 * order.
+	 *
+	 * @param string $owner_type Owner type.
+	 * @param int    $owner_id   Owner ID.
+	 * @return array[]
+	 */
+	public function published_deliverables_for_owner( $owner_type, $owner_id ) {
+		global $wpdb;
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT d.* FROM %i d INNER JOIN %i p ON p.active_deliverable_id = d.id WHERE d.owner_type = %s AND d.owner_id = %d ORDER BY d.position ASC, d.id ASC',
+				self::table( self::DELIVERABLES_TABLE ),
+				self::table( self::PUBLICATIONS_TABLE ),
+				(string) $owner_type,
+				(int) $owner_id
+			),
+			ARRAY_A
+		);
+
+		return array_map( array( self::class, 'deliverable' ), (array) $rows );
 	}
 
 	/**
@@ -1068,13 +1326,14 @@ class MarketingWorkflowRepository {
 			'comments' => array_map(
 				static function ( $row ) {
 					return array(
-						'id'            => (int) $row['id'],
-						'revision_id'   => (int) $row['revision_id'],
-						'user_id'       => (int) $row['user_id'],
-						'member_id'     => empty( $row['member_id'] ) ? null : (int) $row['member_id'],
-						'invitation_id' => empty( $row['invitation_id'] ) ? null : (int) $row['invitation_id'],
-						'body'          => (string) $row['body'],
-						'created_at'    => (string) $row['created_at'],
+						'id'             => (int) $row['id'],
+						'revision_id'    => (int) $row['revision_id'],
+						'user_id'        => (int) $row['user_id'],
+						'member_id'      => empty( $row['member_id'] ) ? null : (int) $row['member_id'],
+						'invitation_id'  => empty( $row['invitation_id'] ) ? null : (int) $row['invitation_id'],
+						'body'           => (string) $row['body'],
+						'submission_key' => (string) $row['submission_key'],
+						'created_at'     => (string) $row['created_at'],
 					);
 				},
 				$comments

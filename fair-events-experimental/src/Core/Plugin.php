@@ -698,12 +698,14 @@ class Plugin {
 		// Group block event links (#2507) register their attribute with the
 		// bundle off too, so links survive edits made meanwhile.
 		\FairEventsExperimental\Editor\GroupEventLink::init();
-		// Design feedback (#2631): revocation and cleanup run with any
-		// bundle state; the page answers 404 unless both bundles are on.
+		// Team feedback on revisions (#2631, #2733): revocation and cleanup
+		// run with any bundle state; the page answers 404 unless both
+		// bundles are on.
 		\FairEventsExperimental\Services\MarketingReviews::register_lifecycle_hooks();
 		\FairEventsExperimental\Frontend\MarketingReviewPage::init();
 		// Event production assets (#2633): cleanup runs with any bundle
-		// state; the page answers 404 unless both bundles are on.
+		// state. Their former review page address shows the team feedback
+		// page (#2733), 404 unless both bundles are on.
 		\FairEventsExperimental\Services\ProductionAssets::register_lifecycle_hooks();
 		\FairEventsExperimental\Frontend\ProductionReviewPage::init();
 		// Marketing occasions (#2719): the page answers 404 while the
