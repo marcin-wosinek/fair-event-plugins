@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { apiFetch } from './support/wp-admin.js';
 import {
-	closeContexts,
 	createLinkedEvent,
 	eventFixtures,
 	openAdminPage,
@@ -26,7 +25,6 @@ const NESTED_TEXT = 'E2E sales open content: book your place below.';
 const BLOCK_SELECTOR = '.wp-block-fair-events-sales-open-content';
 
 const fixtures = eventFixtures();
-const visitorContexts = [];
 
 /**
  * Tickets with one free type in a single sale period.
@@ -51,12 +49,9 @@ test.describe( 'Sales Open Content block', () => {
 			await openAdminPage( browser ) );
 	} );
 
+	// The visitor is the logged-out default `page`, closed by Playwright.
 	test.afterAll( () =>
 		runTeardown( [
-			[
-				'close visitor contexts',
-				() => closeContexts( visitorContexts ),
-			],
 			[ 'remove fixtures', () => fixtures.remove() ],
 			[ 'close admin context', () => adminContext?.close() ],
 		] )
@@ -78,6 +73,11 @@ test.describe( 'Sales Open Content block', () => {
 			window.wp.data
 				.dispatch( 'core/preferences' )
 				.set( 'core/edit-post', 'welcomeGuide', false )
+		);
+		await adminPage.evaluate( () =>
+			window.wp.data
+				.dispatch( 'core/preferences' )
+				.set( 'core', 'enableChoosePatternModal', false )
 		);
 		const welcomeGuide = adminPage.locator( '.components-guide' );
 		if ( await welcomeGuide.isVisible().catch( () => false ) ) {
@@ -116,7 +116,7 @@ test.describe( 'Sales Open Content block', () => {
 	}
 
 	test( 'shows nested content only during the event’s active sale period', async ( {
-		browser,
+		page: visitorPage,
 	} ) => {
 		test.setTimeout( 180_000 );
 		const suffix = Date.now();
@@ -142,20 +142,22 @@ test.describe( 'Sales Open Content block', () => {
 			)
 		);
 
-		const page = await apiFetch( adminPage, {
+		const bookingPage = await apiFetch( adminPage, {
 			path: '/wp/v2/pages',
 			method: 'POST',
 			data: {
 				title: `Sales open content page ${ suffix }`,
 				status: 'publish',
-				content: '',
+				// Non-empty, so the editor's starter-pattern modal stays shut.
+				content:
+					'<!-- wp:paragraph -->\n<p>Spring workshop details.</p>\n<!-- /wp:paragraph -->',
 			},
 		} );
-		fixtures.post( page.id );
+		fixtures.post( bookingPage.id );
 
 		// Before sales open: insert the container, add nested content, pick
 		// the event, and publish.
-		let canvas = await openEditor( page.id );
+		let canvas = await openEditor( bookingPage.id );
 		await adminPage.evaluate( () => {
 			const { dispatch } = window.wp.data;
 			const block = window.wp.blocks.createBlock( 'core/paragraph' );
@@ -198,7 +200,7 @@ test.describe( 'Sales Open Content block', () => {
 
 		await savePost();
 		const saved = await apiFetch( adminPage, {
-			path: `/wp/v2/pages/${ page.id }?context=edit`,
+			path: `/wp/v2/pages/${ bookingPage.id }?context=edit`,
 		} );
 		expect( saved.content.raw ).toContain(
 			`<!-- wp:fair-events/sales-open-content {"eventDateId":${ eventDate.id }} -->`
@@ -206,7 +208,7 @@ test.describe( 'Sales Open Content block', () => {
 		expect( saved.content.raw ).toContain( NESTED_TEXT );
 
 		// Reopen: the nested content is still there and editable.
-		canvas = await openEditor( page.id );
+		canvas = await openEditor( bookingPage.id );
 		const reopenedParagraph = canvas
 			.locator( '[data-type="fair-events/sales-open-content"]' )
 			.locator( '[data-type="core/paragraph"]', {
@@ -221,14 +223,11 @@ test.describe( 'Sales Open Content block', () => {
 			adminPage.getByRole( 'combobox', { name: 'Event' } )
 		).toHaveValue( new RegExp( `^${ eventTitle }` ) );
 
-		const visitorContext = await browser.newContext();
-		visitorContexts.push( visitorContext );
-		const visitorPage = await visitorContext.newPage();
 		const block = visitorPage.locator( BLOCK_SELECTOR );
 		const body = visitorPage.locator( 'body' );
 
 		// Before sales open: neither content nor wrapper.
-		await visitorPage.goto( `/?page_id=${ page.id }` );
+		await visitorPage.goto( `/?page_id=${ bookingPage.id }` );
 		await expect( body ).toContainText(
 			`Sales open content page ${ suffix }`
 		);
