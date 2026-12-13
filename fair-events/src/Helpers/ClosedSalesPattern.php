@@ -11,7 +11,8 @@ defined( 'WPINC' ) || die;
 
 /**
  * Resolves and renders the synced pattern an Event Signup block shows in
- * place of the standard closed-sales notice (#2621).
+ * place of the standard closed-sales notice (#2621): the block's own choice,
+ * or a default from Settings (#2672, see ClosedSalesPatternDefaults).
  *
  * Only a published, unprotected, synced pattern (`wp_block` post) qualifies.
  * Rendering goes through WordPress's own `core/block` renderer so nested
@@ -74,5 +75,24 @@ class ClosedSalesPattern {
 		);
 
 		return '' === trim( (string) $html ) ? '' : (string) $html;
+	}
+
+	/**
+	 * Render the first pattern in a list that renders content (#2672), so a
+	 * missing, ineligible or empty choice gives way to the next fallback.
+	 *
+	 * @param int[]         $pattern_ids Candidate pattern IDs, most specific first.
+	 * @param callable|null $renderer    Renders one ID; defaults to render().
+	 * @return string Rendered block HTML, or '' to use the standard notice.
+	 */
+	public static function render_first( array $pattern_ids, $renderer = null ) {
+		$renderer = $renderer ? $renderer : array( self::class, 'render' );
+		foreach ( $pattern_ids as $pattern_id ) {
+			$html = (string) call_user_func( $renderer, $pattern_id );
+			if ( '' !== $html ) {
+				return $html;
+			}
+		}
+		return '';
 	}
 }

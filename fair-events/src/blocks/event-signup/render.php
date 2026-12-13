@@ -452,13 +452,25 @@ $sold_out_type_ids     = $purchase_availability['sold_out'];
 // unresolved configuration keep the "temporarily unavailable" wording.
 $online_sales_closed = $sales_closed && $ticket_types_hidden_by_sale_period;
 
-// An editor-selected synced pattern replaces the standard closed-sales notice
-// (#2621). Only the main closed-sales view uses it: transaction cards keep
-// priority above, and the retry card keeps its own notice. An unavailable
-// pattern renders as '' and the standard notice stays.
+// The post hosting this block: its Polylang language picks the shared
+// signup blocks (#2635) and the closed-sales default (#2672).
+$shared_host_post_id = (int) get_the_ID();
+if ( ! $shared_host_post_id ) {
+	$shared_host_post_id = (int) get_queried_object_id();
+}
+
+// A synced pattern replaces the standard closed-sales notice: the block's own
+// choice (#2621), else the default for the host post's language, else the
+// site-wide default from Settings → Event Signup (#2672). Only the main
+// closed-sales view uses it: transaction cards keep priority above, and the
+// retry card keeps its own notice. An unavailable pattern gives way to the
+// next one; when none renders, the standard notice stays.
 $closed_sales_pattern_html = '';
-if ( ! $signup_state && $online_sales_closed && class_exists( \FairEvents\Helpers\ClosedSalesPattern::class ) ) {
-	$closed_sales_pattern_html = \FairEvents\Helpers\ClosedSalesPattern::render( (int) ( $attributes['closedSalesPatternId'] ?? 0 ) );
+if ( ! $signup_state && $online_sales_closed && class_exists( \FairEvents\Services\ClosedSalesPatternDefaults::class ) ) {
+	$closed_sales_pattern_html = \FairEvents\Services\ClosedSalesPatternDefaults::render(
+		(int) ( $attributes['closedSalesPatternId'] ?? 0 ),
+		$shared_host_post_id
+	);
 }
 
 // Generate unique form ID.
@@ -669,10 +681,6 @@ if ( ! empty( $attributes['isEditorPreview'] ) ) {
 	// twice in this form stops the form from submitting
 	// (data-question-key-conflict, read once by frontend.js) rather than
 	// letting one answer overwrite another.
-	$shared_host_post_id = (int) get_the_ID();
-	if ( ! $shared_host_post_id ) {
-		$shared_host_post_id = (int) get_queried_object_id();
-	}
 	$shared_blocks = \FairEvents\Services\SharedSignupBlocks::render(
 		isset( $block->parsed_block['innerBlocks'] ) && is_array( $block->parsed_block['innerBlocks'] ) ? $block->parsed_block['innerBlocks'] : array(),
 		\FairEvents\Services\SharedSignupBlocks::content_for_post( $shared_host_post_id )

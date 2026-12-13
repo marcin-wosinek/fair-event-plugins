@@ -852,8 +852,10 @@ class AdminPages {
 	/**
 	 * Enqueue the Event Signup settings tab (#2577): a block editor for the
 	 * blocks shown in every signup form, with WordPress' text blocks and Fair
-	 * Form's question editors. A dependant of the host bundle, so its tab is
-	 * registered before the Settings app mounts.
+	 * Form's question editors, and the default closed-sales patterns (#2672),
+	 * whose picker reads synced patterns from the core data store. A
+	 * dependant of the host bundle, so its tab is registered before the
+	 * Settings app mounts.
 	 *
 	 * @return void
 	 */
@@ -895,7 +897,7 @@ class AdminPages {
 		wp_enqueue_script(
 			'fair-events-shared-signup-blocks',
 			FAIR_EVENTS_PLUGIN_URL . 'build/admin/shared-signup-blocks/index.js',
-			array_values( array_unique( array_merge( $asset_file['dependencies'], array( 'fair-events-settings', 'wp-block-library', 'wp-format-library' ), $form_scripts ) ) ),
+			array_values( array_unique( array_merge( $asset_file['dependencies'], array( 'fair-events-settings', 'wp-block-library', 'wp-format-library', 'wp-core-data' ), $form_scripts ) ) ),
 			$asset_file['version'],
 			true
 		);

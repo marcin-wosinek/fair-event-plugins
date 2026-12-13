@@ -80,3 +80,16 @@
 .fair-events-shared-signup-tab .components-notice p {
 	margin: 0 0 8px;
 }
+
+/* Default closed-sales patterns (#2672). */
+.fair-events-closed-sales-patterns {
+	max-width: 1100px;
+	margin-top: 32px;
+}
+
+.fair-events-closed-sales-patterns
+	.components-base-control
+	+ .components-base-control,
+.fair-events-closed-sales-patterns .components-notice {
+	margin-top: 20px;
+}
