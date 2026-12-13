@@ -1,8 +1,9 @@
 /**
  * Playwright API tests for the event schedule (#1767): enabling it, saving
  * and reloading workshops and program items, validation that never writes a
- * partial schedule, the link to ticket options, and the booking status it
- * gives them on the public get-tickets route.
+ * partial schedule, the link to ticket options and their own titles (#2703),
+ * and the booking restriction of ticket options on the public get-tickets
+ * route.
  */
 
 import { test, expect, request } from '@playwright/test';
@@ -13,6 +14,10 @@ import {
 	trackInto,
 } from '../../../../e2e/support/ticketed-event';
 import { timingFields } from '../../../../e2e/support/event-timing.js';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const ROOT = new URL( '../../../../', import.meta.url );
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -149,24 +154,42 @@ test.describe( 'Event schedule', () => {
 
 	const workshop = ( optionId, overrides = {} ) => ( {
 		ticket_option_id: optionId,
-		bookable: true,
 		start_datetime: '2035-12-01 10:00:00',
 		end_datetime: '2035-12-01 11:30:00',
-		description: '',
-		location: '',
 		...overrides,
 	} );
 
 	const programItem = ( title, overrides = {} ) => ( {
 		ticket_option_id: null,
-		bookable: false,
 		title,
 		start_datetime: '2035-12-01 13:00:00',
 		end_datetime: '2035-12-01 14:00:00',
-		description: '',
-		location: '',
 		...overrides,
 	} );
+
+	/**
+	 * Close a ticket option to new bookings. The restriction lives on the
+	 * option (#2703) and has no editor yet, so set it in the database.
+	 *
+	 * @param {number}  optionId Ticket option ID.
+	 * @param {boolean} [closed] Whether it is closed.
+	 */
+	async function closeBooking( optionId, closed = true ) {
+		await promisify( execFile )(
+			'npx',
+			[
+				'wp-env',
+				'run',
+				'tests-cli',
+				'wp',
+				'eval',
+				`global $wpdb; $wpdb->update( $wpdb->prefix . 'fair_events_ticket_options', array( 'booking_closed' => ${
+					closed ? 1 : 0
+				} ), array( 'id' => ${ Number( optionId ) } ) );`,
+			],
+			{ cwd: ROOT, encoding: 'utf8' }
+		);
+	}
 
 	const errorFor = ( body, key, field ) =>
 		( body.data?.errors || [] ).find(
@@ -273,22 +296,20 @@ test.describe( 'Event schedule', () => {
 		} );
 
 		const saved = await saveSchedule( eventDateId, [
+			// Retired fields are ignored (#2703).
 			programItem( 'Lunch break', {
-				description: 'Soup and bread.\nBring your own cup.',
+				description: 'Soup and bread.',
 				location: 'Courtyard',
 			} ),
 			workshop( optionIds.Juggling, {
 				start_datetime: '2035-12-01T15:00',
 				end_datetime: '2035-12-01T16:00',
 				bookable: false,
-				location: 'Room B',
 			} ),
-			workshop( optionIds.Acro, {
-				description: 'Bring a partner.',
-				location: 'Main hall',
-			} ),
+			workshop( optionIds.Acro, { title: 'Acro' } ),
 		] );
 		expect( saved.status, JSON.stringify( saved.body ) ).toBe( 200 );
+		await closeBooking( optionIds.Juggling );
 
 		const { status, body } = await getSchedule( eventDateId );
 		expect( status ).toBe( 200 );
@@ -304,8 +325,6 @@ test.describe( 'Event schedule', () => {
 				title: 'Acro',
 				start_datetime: '2035-12-01 10:00:00',
 				end_datetime: '2035-12-01 11:30:00',
-				description: 'Bring a partner.',
-				location: 'Main hall',
 			},
 			{
 				id: 'number',
@@ -314,18 +333,16 @@ test.describe( 'Event schedule', () => {
 				title: 'Lunch break',
 				start_datetime: '2035-12-01 13:00:00',
 				end_datetime: '2035-12-01 14:00:00',
-				description: 'Soup and bread.\nBring your own cup.',
-				location: 'Courtyard',
 			},
 			{
+				// Saved without a title: stored with its add-on's name.
+				// Booking is closed on the add-on, not the entry.
 				id: 'number',
 				ticket_option_id: optionIds.Juggling,
 				bookable: false,
 				title: 'Juggling',
 				start_datetime: '2035-12-01 15:00:00',
 				end_datetime: '2035-12-01 16:00:00',
-				description: '',
-				location: 'Room B',
 			},
 		] );
 		expect( body.options ).toEqual( [
@@ -336,7 +353,7 @@ test.describe( 'Event schedule', () => {
 		// Editing an entry keeps its ID; an entry left out is removed.
 		const [ acro, lunch ] = body.items;
 		const edited = await saveSchedule( eventDateId, [
-			{ ...acro, location: 'Studio 2' },
+			{ ...acro, end_datetime: '2035-12-01 12:00:00' },
 			{ ...lunch, title: 'Long lunch' },
 		] );
 		expect( edited.status, JSON.stringify( edited.body ) ).toBe( 200 );
@@ -344,11 +361,11 @@ test.describe( 'Event schedule', () => {
 			edited.body.items.map( ( item ) => [
 				item.id,
 				item.title,
-				item.location,
+				item.end_datetime,
 			] )
 		).toEqual( [
-			[ acro.id, 'Acro', 'Studio 2' ],
-			[ lunch.id, 'Long lunch', 'Courtyard' ],
+			[ acro.id, 'Acro', '2035-12-01 12:00:00' ],
+			[ lunch.id, 'Long lunch', '2035-12-01 14:00:00' ],
 		] );
 	} );
 
@@ -359,8 +376,8 @@ test.describe( 'Event schedule', () => {
 
 		const saved = await saveSchedule( eventDateId, [
 			// Same time, same room.
-			workshop( optionIds.Acro, { location: 'Main hall' } ),
-			workshop( optionIds.Juggling, { location: 'Main hall' } ),
+			workshop( optionIds.Acro ),
+			workshop( optionIds.Juggling ),
 			programItem( 'Night jam', {
 				start_datetime: '2035-12-01 22:00:00',
 				end_datetime: '2035-12-02 02:00:00',
@@ -618,10 +635,6 @@ test.describe( 'Event schedule', () => {
 			},
 			{ key: 'untitled', ...programItem( '   ' ) },
 			{
-				key: 'bookable-item',
-				...programItem( 'Talk', { bookable: true } ),
-			},
-			{
 				key: 'foreign-option',
 				...workshop( other.optionIds.Elsewhere ),
 			},
@@ -650,9 +663,6 @@ test.describe( 'Event schedule', () => {
 		expect( errorFor( body, 'untitled', 'title' ).code ).toBe(
 			'title_required'
 		);
-		expect( errorFor( body, 'bookable-item', 'bookable' ).code ).toBe(
-			'bookable_requires_option'
-		);
 		expect(
 			errorFor( body, 'foreign-option', 'ticket_option_id' ).code
 		).toBe( 'invalid_option' );
@@ -679,12 +689,14 @@ test.describe( 'Event schedule', () => {
 		expect( notAList.status() ).toBe( 400 );
 	} );
 
-	test( 'keeps a workshop entry when its add-on is renamed or reordered', async () => {
+	test( 'keeps a workshop entry and its title when its add-on is renamed or reordered', async () => {
 		const { eventDateId, typeId, optionIds } = await createEvent( {
 			activities: [ 'Acro', 'Juggling', 'Spare' ],
 		} );
+		// A title equal to the add-on's name is stored as the entry's own
+		// (#2703), so renaming the add-on leaves it.
 		const saved = await saveSchedule( eventDateId, [
-			workshop( optionIds.Acro, { location: 'Main hall' } ),
+			workshop( optionIds.Acro, { title: 'Acro' } ),
 		] );
 		expect( saved.status ).toBe( 200 );
 		const entryId = saved.body.items[ 0 ].id;
@@ -714,8 +726,7 @@ test.describe( 'Event schedule', () => {
 		expect( after.body.items[ 0 ] ).toMatchObject( {
 			id: entryId,
 			ticket_option_id: optionIds.Acro,
-			title: 'Partner acrobatics',
-			location: 'Main hall',
+			title: 'Acro',
 			start_datetime: '2035-12-01 10:00:00',
 		} );
 
@@ -765,7 +776,7 @@ test.describe( 'Event schedule', () => {
 		expect( reenabled.body.items ).toHaveLength( 1 );
 	} );
 
-	test( 'a program with no ticketing keeps its titles, and omitted fields are preserved', async () => {
+	test( 'every entry keeps its own title, and retired fields are ignored', async () => {
 		const { eventDateId, optionIds } = await createEvent( {
 			activities: [ 'Acro' ],
 		} );
@@ -779,47 +790,18 @@ test.describe( 'Event schedule', () => {
 		] );
 		expect( created.status, JSON.stringify( created.body ) ).toBe( 200 );
 		const [ acro, lunch ] = created.body.items;
-		// Older workshop rows have no title of their own: Prices names them.
+		expect( acro ).not.toHaveProperty( 'description' );
+		expect( acro ).not.toHaveProperty( 'location' );
+		// The schedule no longer closes bookings (#2703).
+		expect( acro.bookable ).toBe( true );
 		expect( acro.title ).toBe( 'Acro' );
 
-		// The editor sends only title and times for both item types.
-		const edited = await saveSchedule( eventDateId, [
-			{
-				id: acro.id,
-				ticket_option_id: optionIds.Acro,
-				title: 'Acro',
-				start_datetime: '2035-12-01 10:30:00',
-				end_datetime: '2035-12-01 12:00:00',
-			},
-			{
-				id: lunch.id,
-				ticket_option_id: null,
-				title: 'Long lunch',
-				start_datetime: lunch.start_datetime,
-				end_datetime: lunch.end_datetime,
-			},
-		] );
-		expect( edited.status, JSON.stringify( edited.body ) ).toBe( 200 );
-		expect( edited.body.items ).toEqual( [
-			{
-				...acro,
-				start_datetime: '2035-12-01 10:30:00',
-				end_datetime: '2035-12-01 12:00:00',
-			},
-			{ ...lunch, title: 'Long lunch' },
-		] );
-		expect( edited.body.items[ 0 ] ).toMatchObject( {
-			bookable: false,
-			description: 'Bring a partner.',
-			location: 'Main hall',
-		} );
-
-		// A workshop's own title leaves its Prices name alone, and a time-only
-		// edit afterwards keeps it.
+		// A workshop's own title leaves its Prices name alone.
 		const renamed = await saveSchedule( eventDateId, [
 			{ ...acro, title: 'Partner acro' },
 			{ ...lunch, title: 'Long lunch' },
 		] );
+		expect( renamed.status, JSON.stringify( renamed.body ) ).toBe( 200 );
 		expect( renamed.body.items[ 0 ].title ).toBe( 'Partner acro' );
 		const tickets = await api.get(
 			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/tickets`,
@@ -828,24 +810,6 @@ test.describe( 'Event schedule', () => {
 		expect(
 			( await tickets.json() ).options.map( ( option ) => option.name )
 		).toEqual( [ 'Acro' ] );
-
-		// A new workshop is bookable and a new program item is not.
-		const added = await saveSchedule( eventDateId, [
-			...renamed.body.items,
-			{
-				ticket_option_id: null,
-				title: 'Closing',
-				start_datetime: '2035-12-01 16:00:00',
-				end_datetime: '2035-12-01 17:00:00',
-			},
-		] );
-		expect( added.status, JSON.stringify( added.body ) ).toBe( 200 );
-		expect( added.body.items.at( -1 ) ).toMatchObject( {
-			title: 'Closing',
-			bookable: false,
-			location: '',
-			description: '',
-		} );
 	} );
 
 	test( 'removing an add-on in Prices keeps its schedule entry, detached', async () => {
@@ -853,7 +817,7 @@ test.describe( 'Event schedule', () => {
 			activities: [ 'Acro', 'Juggling' ],
 		} );
 		const saved = await saveSchedule( eventDateId, [
-			workshop( optionIds.Acro, { description: 'Bring a partner.' } ),
+			workshop( optionIds.Acro ),
 			workshop( optionIds.Juggling, {
 				start_datetime: '2035-12-01 15:00:00',
 				end_datetime: '2035-12-01 16:00:00',
@@ -879,7 +843,6 @@ test.describe( 'Event schedule', () => {
 			title: 'Acro',
 			start_datetime: '2035-12-01 10:00:00',
 			end_datetime: '2035-12-01 11:30:00',
-			description: 'Bring a partner.',
 		} );
 		expect( after.body.items[ 1 ] ).toMatchObject( {
 			id: juggling.id,
@@ -915,16 +878,22 @@ test.describe( 'Event schedule', () => {
 		} );
 	} );
 
-	test( 'a not-bookable workshop cannot be bought, also by a crafted request or with the schedule hidden', async () => {
+	test( 'a workshop closed to bookings cannot be bought, also by a crafted request or with the schedule hidden', async () => {
 		const { eventDateId, typeId, optionIds } = await createEvent( {
 			activities: [ 'Acro', 'Juggling' ],
 		} );
 		const saved = await saveSchedule( eventDateId, [
 			workshop( optionIds.Acro ),
-			workshop( optionIds.Juggling, { bookable: false } ),
+			workshop( optionIds.Juggling ),
 			programItem( 'Lunch break' ),
 		] );
 		expect( saved.status, JSON.stringify( saved.body ) ).toBe( 200 );
+		await closeBooking( optionIds.Juggling );
+		expect(
+			( await getSchedule( eventDateId ) ).body.items.map(
+				( item ) => item.bookable
+			)
+		).toEqual( [ true, false, false ] );
 
 		const refused = await buy( {
 			event_date_id: eventDateId,
@@ -981,16 +950,10 @@ test.describe( 'Event schedule', () => {
 		expect( stillRefused.body.code ).toBe( 'ticket_option_not_bookable' );
 	} );
 
-	test( 'a workshop with tickets cannot be marked not bookable, and its purchases stay', async () => {
+	test( 'removing a closed workshop entry keeps its add-on closed and its bookings', async () => {
 		const { eventDateId, typeId, optionIds } = await createEvent( {
-			activities: [ 'Acro', 'Juggling' ],
+			activities: [ 'Acro' ],
 		} );
-		const first = await saveSchedule( eventDateId, [
-			workshop( optionIds.Acro ),
-		] );
-		expect( first.status ).toBe( 200 );
-		const [ acro ] = first.body.items;
-
 		const email = uniqueEmail( 'holder' );
 		const purchase = await buy( {
 			event_date_id: eventDateId,
@@ -1000,23 +963,24 @@ test.describe( 'Event schedule', () => {
 		} );
 		expect( purchase.status, JSON.stringify( purchase.body ) ).toBe( 200 );
 
-		// The blocked switch is reported for its entry; the valid entry sent
-		// with it is not saved either.
-		const blocked = await saveSchedule( eventDateId, [
-			{ key: 'acro', ...acro, bookable: false },
-			{ key: 'juggling', ...workshop( optionIds.Juggling ) },
-		] );
-		expect( blocked.status ).toBe( 409 );
-		expect( blocked.body.code ).toBe( 'schedule_booking_locked' );
-		expect( errorFor( blocked.body, 'acro', 'bookable' ) ).toMatchObject( {
-			code: 'booking_has_dependents',
-			id: acro.id,
-		} );
-		expect( blocked.body.message ).toContain( 'Acro' );
+		expect(
+			(
+				await saveSchedule( eventDateId, [
+					workshop( optionIds.Acro ),
+				] )
+			).status
+		).toBe( 200 );
+		await closeBooking( optionIds.Acro );
+		expect( ( await saveSchedule( eventDateId, [] ) ).status ).toBe( 200 );
 
-		const unchanged = await getSchedule( eventDateId );
-		expect( unchanged.body.items ).toHaveLength( 1 );
-		expect( unchanged.body.items[ 0 ].bookable ).toBe( true );
+		const refused = await buy( {
+			event_date_id: eventDateId,
+			ticket_type_id: typeId,
+			email: uniqueEmail( 'after-removal' ),
+			ticket_option_ids: [ optionIds.Acro ],
+		} );
+		expect( refused.status ).toBe( 409 );
+		expect( refused.body.code ).toBe( 'ticket_option_not_bookable' );
 
 		const signups = await api.get( '/wp-json/fair-events/v1/get-tickets', {
 			headers: adminHeaders,
@@ -1027,82 +991,15 @@ test.describe( 'Event schedule', () => {
 		);
 		expect( signup.status ).toBe( 'confirmed' );
 
-		// Other edits to the same entry still save.
-		const moved = await saveSchedule( eventDateId, [
-			{ ...acro, location: 'Main hall' },
-		] );
-		expect( moved.status ).toBe( 200 );
-
-		// Linking a held add-on as not bookable is the same change.
-		const {
-			eventDateId: otherId,
-			typeId: otherType,
-			optionIds: otherOptions,
-		} = await createEvent( { activities: [ 'Held' ] } );
-		const held = await buy( {
-			event_date_id: otherId,
-			ticket_type_id: otherType,
-			email: uniqueEmail( 'held' ),
-			ticket_option_ids: [ otherOptions.Held ],
-		} );
-		expect( held.status ).toBe( 200 );
-		const linkedOff = await saveSchedule( otherId, [
-			workshop( otherOptions.Held, { bookable: false } ),
-		] );
-		expect( linkedOff.status ).toBe( 409 );
-		expect( linkedOff.body.data.errors[ 0 ].code ).toBe(
-			'booking_has_dependents'
-		);
-	} );
-
-	test( 'a reservation awaiting payment also blocks marking its workshop not bookable', async () => {
-		const { eventDateId, typeId, optionIds } = await createEvent( {
-			activities: [ 'Acro' ],
-			price: 20,
-		} );
-		const saved = await saveSchedule( eventDateId, [
-			workshop( optionIds.Acro ),
-		] );
-		expect( saved.status ).toBe( 200 );
-
-		const reservation = await buy( {
-			event_date_id: eventDateId,
-			ticket_type_id: typeId,
-			email: uniqueEmail( 'reservation' ),
-			ticket_option_ids: [ optionIds.Acro ],
-		} );
-		expect( reservation.status, JSON.stringify( reservation.body ) ).toBe(
-			200
-		);
-		expect( reservation.body.status ).toBe( 'payment_required' );
-
-		const blocked = await saveSchedule( eventDateId, [
-			{ ...saved.body.items[ 0 ], bookable: false },
-		] );
-		expect( blocked.status ).toBe( 409 );
-		expect( blocked.body.code ).toBe( 'schedule_booking_locked' );
-	} );
-
-	test( 'removing a not-bookable workshop entry makes the add-on bookable again', async () => {
-		const { eventDateId, typeId, optionIds } = await createEvent( {
-			activities: [ 'Acro' ],
-		} );
-		expect(
-			(
-				await saveSchedule( eventDateId, [
-					workshop( optionIds.Acro, { bookable: false } ),
-				] )
-			).status
-		).toBe( 200 );
-		expect( ( await saveSchedule( eventDateId, [] ) ).status ).toBe( 200 );
-
-		const purchase = await buy( {
+		// Reopened on the add-on, it sells again.
+		await closeBooking( optionIds.Acro, false );
+		const restored = await buy( {
 			event_date_id: eventDateId,
 			ticket_type_id: typeId,
 			email: uniqueEmail( 'restored' ),
 			ticket_option_ids: [ optionIds.Acro ],
 		} );
-		expect( purchase.status, JSON.stringify( purchase.body ) ).toBe( 200 );
+		expect( restored.status, JSON.stringify( restored.body ) ).toBe( 200 );
 	} );
 
 	test( 'a series keeps one schedule and shifts it to each date on the wall clock', async () => {

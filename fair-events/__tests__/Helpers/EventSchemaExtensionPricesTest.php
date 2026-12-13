@@ -106,7 +106,7 @@ class Extension_Prices_WPDB {
 	 * @return int[]
 	 */
 	public function get_col( $prepared ) {
-		if ( str_contains( $prepared['query'], 'bookable = 0' ) ) {
+		if ( str_contains( $prepared['query'], 'booking_closed = 1' ) ) {
 			return $this->non_bookable[ (int) $prepared['args'][1] ] ?? array();
 		}
 
@@ -130,6 +130,10 @@ class Extension_Prices_WPDB {
 	 * @return string
 	 */
 	public function get_var( $prepared ) {
+		// The retired schedule column is gone (ScheduleItem::has_legacy_booking_column()).
+		if ( str_starts_with( $prepared['query'], 'SHOW COLUMNS' ) ) {
+			return null;
+		}
 		return (string) ( $this->taken[ (int) $prepared['args'][3] ][ (int) $prepared['args'][4] ] ?? 0 );
 	}
 }

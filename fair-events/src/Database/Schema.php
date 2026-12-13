@@ -17,7 +17,7 @@ class Schema {
 	/**
 	 * Database version
 	 */
-	const DB_VERSION = '3.64.0';
+	const DB_VERSION = '3.65.0';
 
 	/**
 	 * Get the SQL for creating the fair_event_dates table
@@ -380,6 +380,7 @@ class Schema {
 			discounted_price DECIMAL(10,2) DEFAULT NULL,
 			capacity INT UNSIGNED DEFAULT NULL,
 			derive_price_from_sale_period TINYINT(1) NOT NULL DEFAULT 0,
+			booking_closed TINYINT(1) NOT NULL DEFAULT 0,
 			sort_order INT UNSIGNED NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -1001,13 +1002,13 @@ class Schema {
 	/**
 	 * Get the SQL for creating the fair_events_schedule_items table
 	 *
-	 * One row per entry of an event's program. A row with a ticket_option_id
-	 * is a workshop: its name, price and capacity stay on the ticket option,
-	 * and bookable says whether that option can still be chosen with a
-	 * ticket. A row without one is a program item of its own (a break, a
-	 * talk) that is never a ticket choice. Datetimes are naive site-local
-	 * strings, stored for the event date the row belongs to; a series keeps
-	 * its rows on the master.
+	 * One row per element of an event's program, with its own title. A row
+	 * with a ticket_option_id is a workshop: its price, capacity and booking
+	 * restriction stay on the ticket option. A row without one is a program
+	 * item of its own (a break, a talk) that is never a ticket choice.
+	 * Datetimes are naive site-local strings, stored for the event date the
+	 * row belongs to; a series keeps its rows on the master. 3.65.0 retired
+	 * the bookable, description and location columns (#2703).
 	 *
 	 * @return string SQL statement for creating the table.
 	 */
@@ -1021,12 +1022,9 @@ class Schema {
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			event_date_id BIGINT UNSIGNED NOT NULL,
 			ticket_option_id BIGINT UNSIGNED DEFAULT NULL,
-			bookable TINYINT(1) NOT NULL DEFAULT 0,
 			title VARCHAR(255) NOT NULL DEFAULT '',
 			start_datetime DATETIME NOT NULL,
 			end_datetime DATETIME NOT NULL,
-			description TEXT,
-			location VARCHAR(255) NOT NULL DEFAULT '',
 			sort_order INT UNSIGNED NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

@@ -180,14 +180,12 @@ test.describe( 'EventImagesController', () => {
 						{
 							key: 'w',
 							ticket_option_id: optionId,
-							bookable: true,
 							start_datetime: '2035-10-06 10:00:00',
 							end_datetime: '2035-10-06 11:00:00',
 						},
 						{
 							key: 'b',
 							title: 'Lunch break',
-							bookable: false,
 							start_datetime: '2035-10-06 13:00:00',
 							end_datetime: '2035-10-06 14:00:00',
 						},

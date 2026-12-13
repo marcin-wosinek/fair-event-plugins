@@ -77,6 +77,16 @@ class TicketOption {
 	public $derive_price_from_sale_period = false;
 
 	/**
+	 * Whether the option is closed to new bookings: it cannot be chosen with
+	 * a ticket, while the tickets and reservations that include it stay.
+	 * Before 3.65.0 this was the `bookable` flag of the option's schedule
+	 * entry (#2703).
+	 *
+	 * @var bool
+	 */
+	public $booking_closed = false;
+
+	/**
 	 * Sort order
 	 *
 	 * @var int
@@ -145,9 +155,10 @@ class TicketOption {
 	 * @param float|null  $discounted_price Optional discounted price.
 	 * @param int|null    $capacity         Optional capacity (null = unlimited).
 	 * @param bool        $derive_price_from_sale_period Whether to derive price from active sale period.
+	 * @param bool        $booking_closed   Whether the option is closed to new bookings.
 	 * @return int|false The option ID on success, false on failure.
 	 */
-	public static function create( $event_date_id, $name, $price, $sort_order, $short_name = null, $discounted_price = null, $capacity = null, $derive_price_from_sale_period = false ) {
+	public static function create( $event_date_id, $name, $price, $sort_order, $short_name = null, $discounted_price = null, $capacity = null, $derive_price_from_sale_period = false, $booking_closed = false ) {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
@@ -162,9 +173,10 @@ class TicketOption {
 				'discounted_price'              => null !== $discounted_price ? (float) $discounted_price : null,
 				'capacity'                      => null !== $capacity ? (int) $capacity : null,
 				'derive_price_from_sale_period' => $derive_price_from_sale_period ? 1 : 0,
+				'booking_closed'                => $booking_closed ? 1 : 0,
 				'sort_order'                    => $sort_order,
 			),
-			array( '%d', '%s', '%s', '%f', '%f', '%d', '%d', '%d' )
+			array( '%d', '%s', '%s', '%f', '%f', '%d', '%d', '%d', '%d' )
 		);
 
 		if ( $result ) {
@@ -175,7 +187,8 @@ class TicketOption {
 	}
 
 	/**
-	 * Update an existing ticket option
+	 * Update an existing ticket option. Its booking restriction stays as it
+	 * is.
 	 *
 	 * @param int         $id               Option ID.
 	 * @param string      $name             Option name.
@@ -212,6 +225,52 @@ class TicketOption {
 	}
 
 	/**
+	 * The ticket options of an event date closed to new bookings.
+	 *
+	 * @param int $event_date_id Event date ID.
+	 * @return int[] Ticket option IDs.
+	 */
+	public static function get_booking_closed_ids_by_event_date_id( $event_date_id ) {
+		global $wpdb;
+
+		return array_map(
+			'intval',
+			$wpdb->get_col(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE event_date_id = %d AND booking_closed = 1',
+					self::get_table_name(),
+					(int) $event_date_id
+				)
+			)
+		);
+	}
+
+	/**
+	 * Which of the given ticket options are closed to new bookings.
+	 *
+	 * @param int[] $ticket_option_ids Ticket option IDs.
+	 * @return int[] The closed ones.
+	 */
+	public static function filter_booking_closed_ids( array $ticket_option_ids ) {
+		global $wpdb;
+
+		$ticket_option_ids = array_values( array_unique( array_filter( array_map( 'intval', $ticket_option_ids ) ) ) );
+		if ( ! $ticket_option_ids ) {
+			return array();
+		}
+
+		return array_map(
+			'intval',
+			$wpdb->get_col(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE booking_closed = 1 AND id IN (' . implode( ', ', array_fill( 0, count( $ticket_option_ids ), '%d' ) ) . ')',
+					array_merge( array( self::get_table_name() ), $ticket_option_ids )
+				)
+			)
+		);
+	}
+
+	/**
 	 * Delete all ticket options for an event date
 	 *
 	 * @param int $event_date_id Event date ID.
@@ -243,6 +302,7 @@ class TicketOption {
 		$item->derive_price_from_sale_period = isset( $row->derive_price_from_sale_period )
 			? (bool) (int) $row->derive_price_from_sale_period
 			: false;
+		$item->booking_closed                = isset( $row->booking_closed ) && (bool) (int) $row->booking_closed;
 		$item->sort_order                    = (int) $row->sort_order;
 		$item->created_at                    = $row->created_at;
 		$item->updated_at                    = $row->updated_at;
@@ -265,6 +325,7 @@ class TicketOption {
 			'discounted_price'              => $this->discounted_price,
 			'capacity'                      => $this->capacity,
 			'derive_price_from_sale_period' => $this->derive_price_from_sale_period,
+			'booking_closed'                => $this->booking_closed,
 			'sort_order'                    => $this->sort_order,
 			'created_at'                    => $this->created_at,
 			'updated_at'                    => $this->updated_at,

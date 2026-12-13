@@ -17,9 +17,9 @@ defined( 'WPINC' ) || die;
 
 /**
  * The program of an event: workshops linked to ticket options, and program
- * items of their own. Owns reading and saving the schedule, and the booking
- * status it gives a linked ticket option — enforced by ActivitySelection and
- * TicketCapacity whether or not the schedule is still enabled.
+ * items of their own, each with its own title. Owns reading and saving the
+ * schedule, and reports which ticket options are closed to new bookings —
+ * enforced by ActivitySelection and TicketCapacity.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery
  */
@@ -55,14 +55,40 @@ class EventSchedule {
 
 	/**
 	 * The ticket options of an event date that cannot be chosen with a
-	 * ticket. Applies whether or not the schedule is enabled, so hiding the
-	 * schedule never puts a workshop back on sale.
+	 * ticket: those closed to new bookings, and, until the 3.65.0 upgrade
+	 * finishes, those a not yet migrated schedule entry marks as not
+	 * bookable (#2703).
 	 *
 	 * @param int $config_event_date_id Event date the option catalogue belongs to.
 	 * @return int[] Ticket option IDs.
 	 */
 	public static function non_bookable_option_ids( $config_event_date_id ) {
-		return ScheduleItem::get_non_bookable_option_ids_by_event_date_id( (int) $config_event_date_id );
+		return array_values(
+			array_unique(
+				array_merge(
+					TicketOption::get_booking_closed_ids_by_event_date_id( (int) $config_event_date_id ),
+					ScheduleItem::get_legacy_closed_option_ids_by_event_date_id( (int) $config_event_date_id )
+				)
+			)
+		);
+	}
+
+	/**
+	 * Which of the given ticket options cannot be chosen with a ticket, as
+	 * non_bookable_option_ids() reads it.
+	 *
+	 * @param int[] $ticket_option_ids Ticket option IDs.
+	 * @return int[] The ones closed to new bookings.
+	 */
+	public static function filter_non_bookable_option_ids( array $ticket_option_ids ) {
+		return array_values(
+			array_unique(
+				array_merge(
+					TicketOption::filter_booking_closed_ids( $ticket_option_ids ),
+					ScheduleItem::filter_legacy_closed_option_ids( $ticket_option_ids )
+				)
+			)
+		);
 	}
 
 	/**
@@ -89,7 +115,8 @@ class EventSchedule {
 
 	/**
 	 * The title a schedule entry is shown and referred to by: its own, or
-	 * the ticket option's name for an older workshop row that has none.
+	 * the ticket option's name for a workshop row the 3.65.0 upgrade has not
+	 * given a title yet (#2703).
 	 *
 	 * @param string      $stored_title Title stored on the schedule item.
 	 * @param object|null $option       Linked ticket option, if any.
@@ -140,12 +167,9 @@ class EventSchedule {
 				$item->id,
 				array(
 					'ticket_option_id' => null,
-					'bookable'         => false,
 					'title'            => self::effective_title( $item->title, $options[ $item->ticket_option_id ] ),
 					'start_datetime'   => $item->start_datetime,
 					'end_datetime'     => $item->end_datetime,
-					'description'      => $item->description,
-					'location'         => $item->location,
 					'sort_order'       => $item->sort_order,
 				)
 			);
@@ -217,9 +241,10 @@ class EventSchedule {
 			$options[ (int) $option->id ] = $option;
 		}
 
-		$items     = array();
-		$warnings  = array();
-		$scheduled = array();
+		$items      = array();
+		$warnings   = array();
+		$scheduled  = array();
+		$not_booked = self::non_bookable_option_ids( $config_id );
 		foreach ( ScheduleItem::get_all_by_event_date_id( $config_id ) as $item ) {
 			$option = $item->ticket_option_id ? ( $options[ $item->ticket_option_id ] ?? null ) : null;
 			$start  = $date_shift ? self::shift_datetime( $item->start_datetime, $date_shift ) : $item->start_datetime;
@@ -232,14 +257,14 @@ class EventSchedule {
 			$items[] = array(
 				'id'               => $item->id,
 				'ticket_option_id' => $item->ticket_option_id,
-				'bookable'         => $item->bookable,
-				// Older workshop rows have no title of their own and show
-				// the name from Prices.
+				// Derived from the ticket option: whether it can be chosen
+				// with a ticket. A program item of its own never is.
+				'bookable'         => $option && ! in_array( (int) $option->id, $not_booked, true ),
+				// A workshop row an unfinished upgrade has not given a title
+				// yet shows the name from Prices.
 				'title'            => self::effective_title( $item->title, $option ),
 				'start_datetime'   => $start,
 				'end_datetime'     => $end,
-				'description'      => $item->description,
-				'location'         => $item->location,
 			);
 
 			$problems = self::window_problems( $start, $end, self::event_window( $event_date ) );
@@ -276,9 +301,8 @@ class EventSchedule {
 	/**
 	 * Replace the schedule of an event date with the submitted entries.
 	 * Everything is validated first; nothing is written unless every entry
-	 * is valid. A workshop is only marked not bookable while no ticket or
-	 * reservation includes it, checked under the same ticket-option row
-	 * locks a purchase takes (see TicketCapacity::with_capacity_lock()).
+	 * is valid. Runs under the same ticket-option row locks a purchase takes
+	 * (see TicketCapacity::with_capacity_lock()).
 	 *
 	 * @param object    $event_date    Event date (EventDates).
 	 * @param array     $raw_items     Submitted entries, in display order.
@@ -345,9 +369,7 @@ class EventSchedule {
 				$existing[ $item->id ] = $item;
 			}
 
-			$clean = self::resolve_omitted( $clean, $existing, $options );
-
-			self::check_against_stored( $clean, $existing, $options, $config_id, $errors );
+			self::check_against_stored( $clean, $existing, $errors );
 
 			if ( $errors ) {
 				$wpdb->query( 'ROLLBACK' );
@@ -397,12 +419,9 @@ class EventSchedule {
 				array(
 					'event_date_id'    => (int) $destination_id,
 					'ticket_option_id' => $item->ticket_option_id ? $option_map[ $item->ticket_option_id ] : null,
-					'bookable'         => $item->bookable,
 					'title'            => $item->title,
 					'start_datetime'   => self::shift_datetime( $item->start_datetime, $date_shift ),
 					'end_datetime'     => self::shift_datetime( $item->end_datetime, $date_shift ),
-					'description'      => $item->description,
-					'location'         => $item->location,
 					'sort_order'       => $item->sort_order,
 				)
 			);
@@ -454,11 +473,7 @@ class EventSchedule {
 			'key'              => isset( $raw['key'] ) && is_scalar( $raw['key'] ) ? sanitize_text_field( (string) $raw['key'] ) : (string) $index,
 			'id'               => isset( $raw['id'] ) && is_scalar( $raw['id'] ) ? absint( $raw['id'] ) : 0,
 			'ticket_option_id' => isset( $raw['ticket_option_id'] ) && is_scalar( $raw['ticket_option_id'] ) ? absint( $raw['ticket_option_id'] ) : 0,
-			// Null when omitted: a stored entry keeps its value (resolve_omitted()).
-			'bookable'         => array_key_exists( 'bookable', $raw ) ? rest_sanitize_boolean( $raw['bookable'] ) : null,
 			'title'            => isset( $raw['title'] ) && is_scalar( $raw['title'] ) ? sanitize_text_field( (string) $raw['title'] ) : '',
-			'description'      => isset( $raw['description'] ) && is_scalar( $raw['description'] ) ? sanitize_textarea_field( (string) $raw['description'] ) : null,
-			'location'         => isset( $raw['location'] ) && is_scalar( $raw['location'] ) ? sanitize_text_field( (string) $raw['location'] ) : null,
 			'start_datetime'   => self::parse_datetime( $raw['start_datetime'] ?? null ),
 			'end_datetime'     => self::parse_datetime( $raw['end_datetime'] ?? null ),
 		);
@@ -489,17 +504,14 @@ class EventSchedule {
 			}
 		}
 
-		if ( null !== $item['location'] && mb_strlen( $item['location'] ) > 255 ) {
-			$add_error( 'location', 'too_long', __( 'Use 255 characters or fewer.', 'fair-events' ) );
-		}
-
 		if ( $item['ticket_option_id'] ) {
-			// A workshop may have a title of its own; one equal to the
-			// Prices name, or empty, keeps following that name.
+			// A workshop keeps the title it is saved with, even one equal
+			// to the Prices name, so renaming the option leaves it as it is
+			// (#2703). Left empty, it is stored with the Prices name.
 			if ( mb_strlen( $item['title'] ) > 255 ) {
 				$add_error( 'title', 'too_long', __( 'Use 255 characters or fewer.', 'fair-events' ) );
-			} elseif ( isset( $options[ $item['ticket_option_id'] ] ) && $item['title'] === $options[ $item['ticket_option_id'] ]->name ) {
-				$item['title'] = '';
+			} elseif ( '' === $item['title'] && isset( $options[ $item['ticket_option_id'] ] ) ) {
+				$item['title'] = (string) $options[ $item['ticket_option_id'] ]->name;
 			}
 
 			if ( ! isset( $options[ $item['ticket_option_id'] ] ) ) {
@@ -507,15 +519,10 @@ class EventSchedule {
 			} elseif ( in_array( $item['ticket_option_id'], array_column( $earlier, 'ticket_option_id' ), true ) ) {
 				$add_error( 'ticket_option_id', 'duplicate_option', __( 'This workshop is already on the schedule.', 'fair-events' ) );
 			}
-		} else {
-			if ( true === $item['bookable'] ) {
-				$add_error( 'bookable', 'bookable_requires_option', __( 'Only a workshop from Prices can be bookable. Add it as a workshop, or mark this item Not bookable.', 'fair-events' ) );
-			}
-			if ( '' === $item['title'] ) {
-				$add_error( 'title', 'title_required', __( 'Enter a title.', 'fair-events' ) );
-			} elseif ( mb_strlen( $item['title'] ) > 255 ) {
-				$add_error( 'title', 'too_long', __( 'Use 255 characters or fewer.', 'fair-events' ) );
-			}
+		} elseif ( '' === $item['title'] ) {
+			$add_error( 'title', 'title_required', __( 'Enter a title.', 'fair-events' ) );
+		} elseif ( mb_strlen( $item['title'] ) > 255 ) {
+			$add_error( 'title', 'too_long', __( 'Use 255 characters or fewer.', 'fair-events' ) );
 		}
 
 		if ( $item['id'] && in_array( $item['id'], array_column( $earlier, 'id' ), true ) ) {
@@ -526,60 +533,16 @@ class EventSchedule {
 	}
 
 	/**
-	 * Fill what a submission left out: a stored entry keeps its bookable
-	 * flag, location and description; a new one gets the defaults (a
-	 * workshop is bookable, a program item never is).
+	 * Check the sanitized entries against the stored schedule, under the
+	 * ticket-option locks: every referenced entry belongs to this event, and
+	 * a workshop keeps its ticket option.
 	 *
 	 * @param array[] $clean    Sanitized entries.
 	 * @param array   $existing Stored ScheduleItem objects, keyed by ID.
-	 * @param array   $options  The event's ticket options, keyed by ID.
-	 * @return array[] Entries with every field set.
-	 */
-	private static function resolve_omitted( array $clean, array $existing, array $options ) {
-		foreach ( $clean as $index => $item ) {
-			$stored = $item['id'] ? ( $existing[ $item['id'] ] ?? null ) : null;
-
-			if ( null === $item['bookable'] ) {
-				if ( $stored ) {
-					$item['bookable'] = $stored->bookable;
-				} else {
-					$item['bookable'] = $item['ticket_option_id'] && isset( $options[ $item['ticket_option_id'] ] );
-				}
-			}
-			if ( null === $item['location'] ) {
-				$item['location'] = $stored ? $stored->location : '';
-			}
-			if ( null === $item['description'] ) {
-				$item['description'] = $stored ? $stored->description : '';
-			}
-
-			$clean[ $index ] = $item;
-		}
-
-		return $clean;
-	}
-
-	/**
-	 * Check the sanitized entries against the stored schedule, under the
-	 * ticket-option locks: every referenced entry belongs to this event, a
-	 * workshop keeps its ticket option, and no workshop that tickets or
-	 * reservations include is marked not bookable.
-	 *
-	 * @param array[] $clean     Sanitized entries.
-	 * @param array   $existing  Stored ScheduleItem objects, keyed by ID.
-	 * @param array   $options   The event's ticket options, keyed by ID.
-	 * @param int     $config_id Event date the schedule is stored on.
-	 * @param array[] $errors    Collected errors, added to by reference.
+	 * @param array[] $errors   Collected errors, added to by reference.
 	 * @return void
 	 */
-	private static function check_against_stored( array $clean, array $existing, array $options, $config_id, array &$errors ) {
-		$stored_bookable = array();
-		foreach ( $existing as $stored ) {
-			if ( $stored->ticket_option_id ) {
-				$stored_bookable[ $stored->ticket_option_id ] = $stored->bookable;
-			}
-		}
-
+	private static function check_against_stored( array $clean, array $existing, array &$errors ) {
 		foreach ( $clean as $item ) {
 			$add_error = static function ( $field, $code, $message ) use ( $item, &$errors ) {
 				$errors[] = array(
@@ -600,27 +563,6 @@ class EventSchedule {
 
 			if ( $stored && $stored->ticket_option_id && $stored->ticket_option_id !== $item['ticket_option_id'] ) {
 				$add_error( 'ticket_option_id', 'option_link_locked', __( 'A workshop entry keeps its workshop. Remove this entry and add the other workshop instead.', 'fair-events' ) );
-				continue;
-			}
-
-			$option_id = $item['ticket_option_id'];
-			if ( ! $option_id || ! isset( $options[ $option_id ] ) || $item['bookable'] ) {
-				continue;
-			}
-
-			// An option without an entry yet is bookable, so linking it as
-			// not bookable is the same change as switching an entry.
-			$was_bookable = $stored_bookable[ $option_id ] ?? true;
-			if ( $was_bookable && TicketCapacity::count_ticket_option_all_dates( $option_id, (int) $config_id ) > 0 ) {
-				$add_error(
-					'bookable',
-					'booking_has_dependents',
-					sprintf(
-						/* translators: %s: workshop name */
-						__( '"%s" is part of tickets or reservations already, so it cannot be marked Not bookable. Move or cancel those first.', 'fair-events' ),
-						$options[ $option_id ]->name
-					)
-				);
 			}
 		}
 	}
@@ -677,12 +619,9 @@ class EventSchedule {
 			$data = array(
 				'event_date_id'    => (int) $config_id,
 				'ticket_option_id' => $item['ticket_option_id'] ? $item['ticket_option_id'] : null,
-				'bookable'         => $item['bookable'],
 				'title'            => $item['title'],
 				'start_datetime'   => $item['start_datetime'],
 				'end_datetime'     => $item['end_datetime'],
-				'description'      => $item['description'],
-				'location'         => $item['location'],
 				'sort_order'       => $item['index'],
 			);
 
@@ -696,38 +635,20 @@ class EventSchedule {
 	}
 
 	/**
-	 * Build the REST error for a rejected save. A save rejected only because
-	 * of tickets or reservations is a conflict (409); anything else is a
-	 * validation failure (400).
+	 * Build the REST error for a rejected save.
 	 *
 	 * @param array[] $errors Collected errors.
 	 * @return WP_Error
 	 */
 	private static function validation_error( array $errors ) {
-		$only_conflicts = ! array_filter(
-			$errors,
-			static function ( $error ) {
-				return 'booking_has_dependents' !== $error['code'];
-			}
-		);
-
-		return $only_conflicts
-			? new WP_Error(
-				'schedule_booking_locked',
-				$errors[0]['message'],
-				array(
-					'status' => 409,
-					'errors' => $errors,
-				)
+		return new WP_Error(
+			'schedule_invalid',
+			__( 'The schedule was not saved. Check the marked fields and save again.', 'fair-events' ),
+			array(
+				'status' => 400,
+				'errors' => $errors,
 			)
-			: new WP_Error(
-				'schedule_invalid',
-				__( 'The schedule was not saved. Check the marked fields and save again.', 'fair-events' ),
-				array(
-					'status' => 400,
-					'errors' => $errors,
-				)
-			);
+		);
 	}
 
 	/**

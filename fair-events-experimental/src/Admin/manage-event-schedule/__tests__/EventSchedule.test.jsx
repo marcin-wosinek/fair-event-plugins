@@ -4,7 +4,7 @@
  * Tests for the Schedule tab of Manage Event (#1767): its registration with
  * the host page, editing entries, field errors, a failed save that keeps the
  * edits, the unsaved-change report, drafts kept across a tab switch and the
- * explanation for a workshop that cannot be marked Not bookable.
+ * removal confirmation.
  */
 import '@testing-library/jest-dom';
 import {
@@ -394,7 +394,8 @@ describe( 'EventSchedule', () => {
 		).toHaveValue( 'Long lunch' );
 	} );
 
-	it( 'asks before removing an entry and says when booking would reopen', async () => {
+	it( 'asks before removing a workshop and says its bookings stay', async () => {
+		// A closed workshop stays closed: the restriction is on its add-on.
 		apiFetch.mockResolvedValue( {
 			...savedSchedule,
 			items: [
@@ -411,7 +412,7 @@ describe( 'EventSchedule', () => {
 		const dialog = within( await screen.findByRole( 'dialog' ) );
 		expect(
 			dialog.getByText(
-				/Once you save, its add-on in Prices can be booked again/
+				/Its add-on in Prices and its bookings stay as they are/
 			)
 		).toBeInTheDocument();
 

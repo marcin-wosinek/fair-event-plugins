@@ -35,12 +35,9 @@ class CompleteCampaignFactsTest extends TestCase {
 				'id'               => 41,
 				'event_date_id'    => 7,
 				'ticket_option_id' => null,
-				'bookable'         => false,
 				'title'            => 'Break',
 				'start_datetime'   => '2037-03-04 18:00:00',
 				'end_datetime'     => '2037-03-04 19:00:00',
-				'description'      => '',
-				'location'         => '',
 				'sort_order'       => 0,
 			),
 			$fields
@@ -54,15 +51,12 @@ class CompleteCampaignFactsTest extends TestCase {
 		return array( 9 => (object) array( 'name' => ' Acro (renamed) ' ) );
 	}
 
-	public function test_a_workshop_is_named_by_its_current_ticket_option_and_keeps_its_bookability() {
+	public function test_an_untitled_workshop_falls_back_to_its_ticket_option_and_has_no_retired_text() {
 		$projected = CompleteCampaignFacts::schedule_item(
 			$this->item(
 				array(
 					'ticket_option_id' => 9,
-					'bookable'         => true,
 					'title'            => '',
-					'description'      => ' Bring water. ',
-					'location'         => 'Studio A',
 				)
 			),
 			$this->options()
@@ -74,10 +68,10 @@ class CompleteCampaignFactsTest extends TestCase {
 				'sourceId'       => 41,
 				'ticketOptionId' => 9,
 				'title'          => 'Acro (renamed)',
-				'description'    => 'Bring water.',
+				'description'    => null,
 				'startsAtLocal'  => '2037-03-04T18:00:00',
 				'endsAtLocal'    => '2037-03-04T19:00:00',
-				'location'       => 'Studio A',
+				'location'       => null,
 				'languages'      => null,
 				'bookable'       => true,
 			),
@@ -85,13 +79,28 @@ class CompleteCampaignFactsTest extends TestCase {
 		);
 	}
 
+	public function test_a_workshop_closed_to_bookings_is_not_bookable_and_keeps_its_own_title() {
+		$projected = CompleteCampaignFacts::schedule_item(
+			$this->item(
+				array(
+					'ticket_option_id' => 9,
+					'title'            => 'Acro',
+				)
+			),
+			$this->options(),
+			null,
+			array( 9 )
+		);
+
+		$this->assertSame( 'Acro', $projected['title'] );
+		$this->assertFalse( $projected['bookable'] );
+	}
+
 	public function test_a_standalone_item_is_never_bookable_and_blank_text_is_null() {
 		$projected = CompleteCampaignFacts::schedule_item(
 			$this->item(
 				array(
-					'bookable' => true,
-					'title'    => '  Social  ',
-					'location' => '   ',
+					'title' => '  Social  ',
 				)
 			),
 			array()

@@ -85,8 +85,6 @@ export const entryFromItem = ( item ) => {
 		key: `saved-${ item.id }`,
 		id: item.id,
 		ticket_option_id: item.ticket_option_id || null,
-		// Kept for the removal warning only; it is never sent back.
-		bookable: !! item.bookable,
 		title: item.title || '',
 		startDate: start.date,
 		startTime: start.time,
@@ -131,7 +129,6 @@ export const newEntry = ( eventDate, option = null ) => {
 		key: newEntryKey(),
 		id: null,
 		ticket_option_id: option ? option.id : null,
-		bookable: !! option,
 		title: option ? option.name : '',
 		startDate,
 		startTime: startDate ? startTime : '',
