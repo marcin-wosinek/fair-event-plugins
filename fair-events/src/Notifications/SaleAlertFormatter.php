@@ -7,6 +7,7 @@
 
 namespace FairEvents\Notifications;
 
+use FairEvents\Services\PaymentMode;
 use FairEventsShared\Helpers\DisplayText;
 use FairEventsShared\Money;
 
@@ -20,6 +21,9 @@ defined( 'WPINC' ) || die;
  * Telegram HTML, translated text included, so a title such as
  * `La&nbsp;Mutable` reads "La Mutable" and tag-like text stays text. The
  * buyer is never named.
+ *
+ * Every alert and every digest figure names its payment mode (#2705):
+ * Production, Test or Unknown, as the payment was made.
  */
 class SaleAlertFormatter {
 	/**
@@ -41,14 +45,15 @@ class SaleAlertFormatter {
 	/**
 	 * The message.
 	 *
-	 * @param array $sale `{ title, dates: string[], tickets: { name, quantity }[], amount, currency }`.
+	 * @param array $sale `{ title, dates: string[], tickets: { name, quantity }[], amount, currency, mode }`.
 	 * @return string Telegram HTML.
 	 */
 	public static function html( array $sale ) {
 		$title = DisplayText::event_title( (string) ( $sale['title'] ?? '' ), __( '(untitled event)', 'fair-events' ) );
+		$mode  = self::mode( $sale );
 
 		$lines   = array();
-		$lines[] = '<b>' . self::text( __( 'New ticket sale', 'fair-events' ) ) . '</b>';
+		$lines[] = '<b>' . self::text( PaymentMode::TEST === $mode ? __( 'New ticket sale (test payment)', 'fair-events' ) : __( 'New ticket sale', 'fair-events' ) ) . '</b>';
 		$lines[] = '<b>' . DisplayText::html( $title ) . '</b>';
 		foreach ( self::capped( (array) ( $sale['dates'] ?? array() ) ) as $date ) {
 			$lines[] = self::text( $date );
@@ -77,8 +82,42 @@ class SaleAlertFormatter {
 				Money::format_display( (float) ( $sale['amount'] ?? 0 ), (string) ( $sale['currency'] ?? '' ) )
 			)
 		);
+		$lines[] = self::text(
+			sprintf(
+				/* translators: %s: payment mode: Production, Test or Unknown */
+				__( 'Payment mode: %s', 'fair-events' ),
+				self::mode_label( $mode )
+			)
+		);
 
 		return implode( "\n", $lines );
+	}
+
+	/**
+	 * A payment mode's name.
+	 *
+	 * @param string $mode Payment mode.
+	 * @return string Plain text.
+	 */
+	public static function mode_label( $mode ) {
+		if ( PaymentMode::TEST === $mode ) {
+			return __( 'Test', 'fair-events' );
+		}
+		if ( PaymentMode::UNKNOWN === $mode ) {
+			return __( 'Unknown', 'fair-events' );
+		}
+		return __( 'Production', 'fair-events' );
+	}
+
+	/**
+	 * A sale's payment mode; Unknown when it has none.
+	 *
+	 * @param array $sale Sale.
+	 * @return string
+	 */
+	private static function mode( array $sale ) {
+		$mode = (string) ( $sale['mode'] ?? '' );
+		return in_array( $mode, PaymentMode::ALL, true ) ? $mode : PaymentMode::UNKNOWN;
 	}
 
 	/**
@@ -107,91 +146,114 @@ class SaleAlertFormatter {
 	}
 
 	/**
-	 * The digest of several sales (#2449): every event with its dates, the
-	 * tickets sold per type, its number of sales and their total, then the
-	 * overall total. Events are listed in the order of their first sale;
-	 * those that don't fit are counted in a closing line.
+	 * The digest of several sales (#2449): every event with its dates and,
+	 * per payment mode (#2705), its number of sales with their total and
+	 * the tickets sold per type; the header gives the sales and total per
+	 * mode. Events are listed in the order of their first sale; those that
+	 * don't fit are counted in a closing line.
 	 *
-	 * @param array[] $sales Each `{ event_id, title, dates: string[], tickets: { ticket_type_id, name, quantity }[], amount, currency }`.
+	 * @param array[] $sales Each `{ event_id, title, dates: string[], tickets: { ticket_type_id, name, quantity }[], amount, currency, mode }`.
 	 * @return string Telegram HTML.
 	 */
 	public static function digest_html( array $sales ) {
 		$events = array();
 		$totals = array();
 		foreach ( $sales as $sale ) {
-			$id = (int) ( $sale['event_id'] ?? 0 );
+			$id   = (int) ( $sale['event_id'] ?? 0 );
+			$mode = self::mode( $sale );
 			if ( ! isset( $events[ $id ] ) ) {
 				$events[ $id ] = array(
-					'title'   => DisplayText::event_title( (string) ( $sale['title'] ?? '' ), __( '(untitled event)', 'fair-events' ) ),
-					'dates'   => array(),
-					'tickets' => array(),
-					'sales'   => 0,
-					'totals'  => array(),
+					'title' => DisplayText::event_title( (string) ( $sale['title'] ?? '' ), __( '(untitled event)', 'fair-events' ) ),
+					'dates' => array(),
+					'modes' => array(),
 				);
 			}
 			$event = &$events[ $id ];
 			foreach ( (array) ( $sale['dates'] ?? array() ) as $date ) {
 				$event['dates'][ (string) $date ] = true;
 			}
+			if ( ! isset( $event['modes'][ $mode ] ) ) {
+				$event['modes'][ $mode ] = array(
+					'tickets' => array(),
+					'sales'   => 0,
+					'totals'  => array(),
+				);
+			}
+			$figures = &$event['modes'][ $mode ];
 			foreach ( (array) ( $sale['tickets'] ?? array() ) as $ticket ) {
 				$name = DisplayText::decode( (string) ( $ticket['name'] ?? '' ) );
 				$name = '' !== trim( $name ) ? $name : __( 'Ticket', 'fair-events' );
 				$type = (int) ( $ticket['ticket_type_id'] ?? 0 ) . '|' . $name;
-				if ( ! isset( $event['tickets'][ $type ] ) ) {
-					$event['tickets'][ $type ] = array(
+				if ( ! isset( $figures['tickets'][ $type ] ) ) {
+					$figures['tickets'][ $type ] = array(
 						'name'     => $name,
 						'quantity' => 0,
 					);
 				}
-				$event['tickets'][ $type ]['quantity'] += (int) ( $ticket['quantity'] ?? 0 );
+				$figures['tickets'][ $type ]['quantity'] += (int) ( $ticket['quantity'] ?? 0 );
 			}
-			$currency                     = (string) ( $sale['currency'] ?? '' );
-			$event['totals'][ $currency ] = ( $event['totals'][ $currency ] ?? 0 ) + (float) ( $sale['amount'] ?? 0 );
-			$totals[ $currency ]          = ( $totals[ $currency ] ?? 0 ) + (float) ( $sale['amount'] ?? 0 );
-			++$event['sales'];
-			unset( $event );
+			$currency                       = (string) ( $sale['currency'] ?? '' );
+			$figures['totals'][ $currency ] = ( $figures['totals'][ $currency ] ?? 0 ) + (float) ( $sale['amount'] ?? 0 );
+			++$figures['sales'];
+			if ( ! isset( $totals[ $mode ] ) ) {
+				$totals[ $mode ] = array(
+					'sales'  => 0,
+					'totals' => array(),
+				);
+			}
+			$totals[ $mode ]['totals'][ $currency ] = ( $totals[ $mode ]['totals'][ $currency ] ?? 0 ) + (float) ( $sale['amount'] ?? 0 );
+			++$totals[ $mode ]['sales'];
+			unset( $event, $figures );
 		}
 
-		$count  = count( $sales );
-		$header = array(
-			'<b>' . self::text( __( 'Ticket sales digest', 'fair-events' ) ) . '</b>',
-			self::text(
-				sprintf(
-					/* translators: 1: number of ticket sales, 2: amounts charged with their currencies, for example 72.00 EUR */
-					_n( '%1$d sale, total: %2$s', '%1$d sales, total: %2$s', $count, 'fair-events' ),
-					$count,
-					self::amounts( $totals )
-				)
-			),
-		);
+		$header = array( '<b>' . self::text( __( 'Ticket sales digest', 'fair-events' ) ) . '</b>' );
+		foreach ( PaymentMode::ALL as $mode ) {
+			if ( isset( $totals[ $mode ] ) ) {
+				$header[] = self::text(
+					sprintf(
+						/* translators: 1: payment mode: Production, Test or Unknown, 2: number of ticket sales, 3: amounts charged with their currencies, for example 72.00 EUR */
+						_n( '%1$s: %2$d sale, total: %3$s', '%1$s: %2$d sales, total: %3$s', $totals[ $mode ]['sales'], 'fair-events' ),
+						self::mode_label( $mode ),
+						$totals[ $mode ]['sales'],
+						self::amounts( $totals[ $mode ]['totals'] )
+					)
+				);
+			}
+		}
 
 		$blocks = array();
 		foreach ( $events as $event ) {
-			$lines   = array( '<b>' . DisplayText::html( $event['title'] ) . '</b>' );
-			$capped  = self::capped( array_keys( $event['dates'] ), self::DIGEST_EVENT_LINES );
-			$tickets = array();
-			foreach ( $event['tickets'] as $ticket ) {
-				$tickets[] = sprintf(
-					/* translators: 1: number of tickets, 2: ticket type name */
-					__( '%1$d × %2$s', 'fair-events' ),
-					$ticket['quantity'],
-					$ticket['name']
-				);
-			}
-			foreach ( $capped as $date ) {
+			$lines = array( '<b>' . DisplayText::html( $event['title'] ) . '</b>' );
+			foreach ( self::capped( array_keys( $event['dates'] ), self::DIGEST_EVENT_LINES ) as $date ) {
 				$lines[] = self::text( $date );
 			}
-			foreach ( self::capped( $tickets, self::DIGEST_EVENT_LINES ) as $ticket ) {
-				$lines[] = DisplayText::html( $ticket );
+			foreach ( PaymentMode::ALL as $mode ) {
+				if ( ! isset( $event['modes'][ $mode ] ) ) {
+					continue;
+				}
+				$figures = $event['modes'][ $mode ];
+				$lines[] = self::text(
+					sprintf(
+						/* translators: 1: payment mode: Production, Test or Unknown, 2: number of ticket sales for the event, 3: amounts charged with their currencies */
+						_n( '%1$s: %2$d sale: %3$s', '%1$s: %2$d sales: %3$s', $figures['sales'], 'fair-events' ),
+						self::mode_label( $mode ),
+						$figures['sales'],
+						self::amounts( $figures['totals'] )
+					)
+				);
+				$tickets = array();
+				foreach ( $figures['tickets'] as $ticket ) {
+					$tickets[] = sprintf(
+						/* translators: 1: number of tickets, 2: ticket type name */
+						__( '%1$d × %2$s', 'fair-events' ),
+						$ticket['quantity'],
+						$ticket['name']
+					);
+				}
+				foreach ( self::capped( $tickets, self::DIGEST_EVENT_LINES ) as $ticket ) {
+					$lines[] = DisplayText::html( $ticket );
+				}
 			}
-			$lines[] = self::text(
-				sprintf(
-					/* translators: 1: number of ticket sales for the event, 2: amounts charged with their currencies */
-					_n( '%1$d sale: %2$s', '%1$d sales: %2$s', $event['sales'], 'fair-events' ),
-					$event['sales'],
-					self::amounts( $event['totals'] )
-				)
-			);
 			$blocks[] = implode( "\n", $lines );
 		}
 

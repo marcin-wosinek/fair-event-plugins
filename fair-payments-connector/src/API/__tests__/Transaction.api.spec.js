@@ -540,6 +540,7 @@ test.describe( 'Transaction — payment timestamp storage and presentation', () 
 	} );
 
 	test( 'uses the date-specific daylight-saving offset', async () => {
+		runFixture( 'timezone', 'Europe/Madrid' );
 		const summer = await getTransaction( 'summer' );
 		const winter = await getTransaction( 'winter' );
 

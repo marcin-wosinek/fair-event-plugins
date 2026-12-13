@@ -145,6 +145,7 @@ class SaleAlertDispatcherTest extends TestCase {
 					'amount'   => 30.0,
 					'currency' => 'EUR',
 					'source'   => 'fair-events-get-tickets',
+					'mode'     => 'production',
 				),
 				(array) $transaction
 			),
@@ -307,6 +308,28 @@ class SaleAlertDispatcherTest extends TestCase {
 		$this->confirm( 1, 32 );
 		$this->assertSame( SaleAlertLog::SENT, $this->dispatcher()->process( 1 ) );
 		$this->assertCount( 1, $this->telegram->sent );
+	}
+
+	/**
+	 * A test payment confirmed late, after the worker waited, is sent as a
+	 * test sale: the mode is read from the transaction when the alert is
+	 * built (#2705).
+	 *
+	 * @return void
+	 */
+	public function test_late_confirmed_test_payment_says_test() {
+		$this->sale( 1, 30, array( 31, 32 ), array( 'mode' => 'test' ) );
+		$this->source->sales[1]['purchases'][1]['status'] = 'pending_payment';
+		$this->confirm( 1, 31 );
+		$this->assertSame( SaleAlertLog::QUEUED, $this->dispatcher()->process( 1 ) );
+
+		$this->source->sales[1]['purchases'][1]['status'] = 'confirmed';
+		$this->confirm( 1, 32 );
+		$this->assertSame( SaleAlertLog::SENT, $this->dispatcher()->process( 1 ) );
+
+		$lines = explode( "\n", $this->telegram->sent[0]['html'] );
+		$this->assertSame( '<b>New ticket sale (test payment)</b>', $lines[0] );
+		$this->assertSame( 'Payment mode: Test', end( $lines ) );
 	}
 
 	/**

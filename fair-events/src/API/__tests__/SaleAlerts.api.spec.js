@@ -15,6 +15,10 @@
  *   twice; a failed payment queues nothing.
  * - A refusal is recorded as failed and a timeout as uncertain, without
  *   Telegram's text or the buyer in the response, and neither is resent.
+ * - Payment mode (#2705): an alert names the mode the payment was made
+ *   in, even after the site switches modes; summaries count a test
+ *   payment only under Test and a payment whose mode was never recorded
+ *   under Unknown, while a free ticket stays in Production.
  * - An organizer's frequency (#2449): a daily or weekly digest keeps its
  *   sales pending until its site-local time, then sends them in one
  *   message, once; switching back to Immediate sends what is pending in a
@@ -437,13 +441,16 @@ test.describe.serial( 'Telegram ticket sale alerts', () => {
 		expect( requests[ 0 ].chat_id ).toBe( CHAT );
 		expect( requests[ 0 ].parse_mode ).toBe( 'HTML' );
 		const lines = requests[ 0 ].text.split( '\n' );
-		expect( lines[ 0 ] ).toBe( '<b>New ticket sale</b>' );
+		// The Mollie double makes payments in test mode (#2705).
+		expect( lines[ 0 ] ).toBe( '<b>New ticket sale (test payment)</b>' );
 		expect( lines[ 1 ] ).toBe(
 			`<b>La Mutable &lt;b&gt;${ run }&lt;/b&gt;</b>`
 		);
 		expect( requests[ 0 ].text ).toContain( '1 × Standard' );
 		expect( requests[ 0 ].text ).toContain( '1 × Reduced' );
-		expect( requests[ 0 ].text ).toMatch( /Total: 40[.,]00 [A-Z]{3}/ );
+		expect( requests[ 0 ].text ).toMatch(
+			/Total: 40[.,]00 [A-Z]{3}\nPayment mode: Test$/
+		);
 		expect( requests[ 0 ].text ).not.toContain( '&nbsp;' );
 		expect( requests[ 0 ].text ).not.toContain( BUYER_EMAIL_DOMAIN );
 		expect( requests[ 0 ].text ).not.toContain( 'Alert Buyer' );
@@ -480,6 +487,84 @@ test.describe.serial( 'Telegram ticket sale alerts', () => {
 				} )
 			).rows[ sale.transactionId ]
 		).toBeNull();
+	} );
+
+	// #2705: the Mollie double makes every payment in test mode.
+	test( 'a test payment stays Test after the site switches to production', async () => {
+		await sitewideChat( CHAT );
+		const sale = await checkout();
+		try {
+			expect(
+				( await alerts( 'payment-mode', { mode: 'live' } ) ).mode
+			).toBe( 'live' );
+			await lifecycle( 'settle', {
+				transactionId: sale.transactionId,
+				status: 'paid',
+			} );
+			const sent = await alerts( 'run', {
+				transactionId: sale.transactionId,
+			} );
+			expect( sent.row.state ).toBe( 'sent' );
+
+			const requests = await telegram();
+			const lines = requests[ requests.length - 1 ].text.split( '\n' );
+			expect( lines[ 0 ] ).toBe(
+				'<b>New ticket sale (test payment)</b>'
+			);
+			expect( lines[ lines.length - 1 ] ).toBe( 'Payment mode: Test' );
+
+			const summary = await alerts( 'summary', { eventDateId } );
+			for ( const cadence of [ 'daily', 'weekly' ] ) {
+				const { modes, html } = summary[ cadence ];
+				expect( modes.production.period_tickets ).toBe( 0 );
+				expect( modes.production.period_revenue.total ).toBe( 0 );
+				expect( modes.test.period_tickets ).toBeGreaterThanOrEqual( 2 );
+				expect(
+					modes.test.period_revenue.total
+				).toBeGreaterThanOrEqual( 40 );
+				expect( html ).toContain( 'Test payments' );
+				expect( html ).toContain(
+					'Only test payments in this period.'
+				);
+				expect( html ).toContain(
+					'Every sale in this period was a test payment.'
+				);
+			}
+		} finally {
+			await alerts( 'payment-mode', { mode: null } );
+		}
+	} );
+
+	test( 'a historical payment without a recorded mode is Unknown', async () => {
+		const before = await alerts( 'summary', { eventDateId } );
+		const legacy = await alerts( 'legacy-sale', { eventDateId } );
+		try {
+			const after = await alerts( 'summary', { eventDateId } );
+			for ( const cadence of [ 'daily', 'weekly' ] ) {
+				const was = before[ cadence ].modes;
+				const now = after[ cadence ].modes;
+				// The paid ticket and its money are Unknown, never Production.
+				expect( now.unknown.period_tickets ).toBe(
+					was.unknown.period_tickets + 1
+				);
+				expect( now.unknown.period_revenue.total ).toBe(
+					was.unknown.period_revenue.total + 15
+				);
+				// The free ticket keeps counting in Production, with no money.
+				expect( now.production.period_tickets ).toBe(
+					was.production.period_tickets + 1
+				);
+				expect( now.production.period_revenue.total ).toBe(
+					was.production.period_revenue.total
+				);
+				expect( now.test ).toEqual( was.test );
+				expect( after[ cadence ].html ).toContain(
+					'Unknown payment mode'
+				);
+			}
+		} finally {
+			await alerts( 'legacy-cleanup', legacy );
+		}
 	} );
 
 	test( 'refusals and timeouts are recorded, without Telegram text or the buyer, and not resent', async () => {
@@ -621,8 +706,9 @@ test.describe.serial( 'Telegram ticket sale alerts', () => {
 			'<b>Ticket sales digest</b>'
 		);
 		expect( requests[ 0 ].text ).toMatch(
-			/2 sales, total: 80[.,]00 [A-Z]{3}/
+			/\nTest: 2 sales, total: 80[.,]00 [A-Z]{3}\n/
 		);
+		expect( requests[ 0 ].text ).not.toContain( 'Production:' );
 		expect( requests[ 0 ].text ).toContain( '4 × Standard' );
 		expect( requests[ 0 ].text ).not.toContain( BUYER_EMAIL_DOMAIN );
 
@@ -693,9 +779,9 @@ test.describe.serial( 'Telegram ticket sale alerts', () => {
 		const requests = ( await telegram() ).slice( sent );
 		expect( requests.map( ( r ) => r.text.split( '\n' )[ 0 ] ) ).toEqual( [
 			'<b>Ticket sales digest</b>',
-			'<b>New ticket sale</b>',
+			'<b>New ticket sale (test payment)</b>',
 		] );
-		expect( requests[ 0 ].text ).toMatch( /1 sale, total: / );
+		expect( requests[ 0 ].text ).toMatch( /Test: 1 sale, total: / );
 		expect(
 			( await alerts( 'digests', { organizer: 'default' } ) ).digests
 		).toEqual( [] );

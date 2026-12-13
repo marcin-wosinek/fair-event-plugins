@@ -178,6 +178,8 @@ class WebhookEndpoint extends WP_REST_Controller {
 				'testmode' => ! empty( $transaction->testmode ),
 			);
 			$payment = $handler->get_payment( $mollie_payment_id, $options );
+			// Before any status hook: the mode Mollie reports (#2705).
+			Transaction::record_provider_mode( (int) $transaction->id, $payment->mode ?? null );
 
 			// Update transaction status. Compare-and-swap against the status we just
 			// read, so a concurrent sync (e.g. triggered by the customer's browser

@@ -13,6 +13,7 @@ use FairEvents\Models\EventSignup;
 use FairEvents\Models\EventTicket;
 use FairEvents\Models\TicketType;
 use FairEvents\Services\PaymentAttributionDatabase;
+use FairEvents\Services\PaymentMode;
 use FairEvents\Services\PurchaseLifecycle;
 
 defined( 'WPINC' ) || die;
@@ -126,6 +127,8 @@ class SaleAlertSource {
 			'amount'   => (float) $transaction->amount,
 			'currency' => (string) $transaction->currency,
 			'source'   => (string) ( $metadata['source'] ?? '' ),
+			// The mode the payment was made in, never the site's current one (#2705).
+			'mode'     => PaymentMode::for_transactions( array( (int) $transaction->id ) )[ (int) $transaction->id ] ?? PaymentMode::UNKNOWN,
 		);
 	}
 
