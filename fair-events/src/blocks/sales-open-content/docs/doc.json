@@ -1,0 +1,25 @@
+{
+	"status": "authoring",
+	"registration": {
+		"condition": "always",
+		"detail": "Registered on init whenever Fair Events is active."
+	},
+	"requires": [],
+	"examples": {
+		"minimal": {
+			"title": "Booking note for the current event",
+			"description": "Shows a paragraph on the event's page while its ticket sales are open.",
+			"context": "event",
+			"frontend": ".wp-block-fair-events-sales-open-content p"
+		},
+		"explicit-event-date": {
+			"title": "Purchase button for a specific event",
+			"description": "Pins the block to one event so it can show a purchase button on a page that is not linked to the event.",
+			"context": "event",
+			"frontend": ".wp-block-fair-events-sales-open-content .wp-block-buttons",
+			"syntheticIds": {
+				"eventDateId": "ID of an event date (Fair Events → Events; table fair_event_dates). 0 or omitted means: use the event date of the current post."
+			}
+		}
+	}
+}

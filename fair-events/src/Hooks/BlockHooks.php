@@ -21,6 +21,7 @@ class BlockHooks {
 		add_action( 'init', array( $this, 'register_blocks' ) );
 		add_action( 'init', array( $this, 'set_script_translations' ) );
 		add_action( 'enqueue_block_editor_assets', array( $this, 'localize_event_signup_editor_context' ) );
+		add_filter( 'pre_render_block', array( \FairEvents\Services\SalesOpenContent::class, 'filter_pre_render_block' ), 10, 2 );
 	}
 
 	/**
@@ -49,6 +50,10 @@ class BlockHooks {
 		// render via the fair_events_signup_render_context filter and render
 		// slots instead of owning a competing template.
 		register_block_type( __DIR__ . '/../../build/blocks/event-signup' );
+
+		// Container shown while the event's ticket sales are open. Hidden
+		// instances are short-circuited in pre_render_block.
+		register_block_type( __DIR__ . '/../../build/blocks/sales-open-content' );
 
 		// Legacy get-tickets block — kept registered (hidden from the inserter)
 		// so existing posts keep working; its render delegates to the unified
@@ -146,6 +151,13 @@ class BlockHooks {
 		// Event signup block view script (frontend).
 		wp_set_script_translations(
 			'fair-events-event-signup-view-script',
+			'fair-events',
+			\FairEvents\Core\Features::script_translations_path()
+		);
+
+		// Sales open content block editor script.
+		wp_set_script_translations(
+			'fair-events-sales-open-content-editor-script',
 			'fair-events',
 			\FairEvents\Core\Features::script_translations_path()
 		);

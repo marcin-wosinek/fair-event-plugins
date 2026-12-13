@@ -68,6 +68,10 @@ const scriptConfig = {
 			process.cwd(),
 			'src/blocks/event-signup/frontend.js'
 		),
+		'blocks/sales-open-content/editor': path.resolve(
+			process.cwd(),
+			'src/blocks/sales-open-content/editor.js'
+		),
 		'blocks/get-tickets/editor': path.resolve(
 			process.cwd(),
 			'src/blocks/get-tickets/editor.js'

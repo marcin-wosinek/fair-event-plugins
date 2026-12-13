@@ -1,0 +1,29 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "fair-events/sales-open-content",
+	"title": "Sales Open Content",
+	"category": "widgets",
+	"icon": "visibility",
+	"description": "Show nested content, such as booking instructions or a purchase button, only while the event's ticket sales are open.",
+	"keywords": [ "event", "tickets", "sales", "conditional", "booking" ],
+	"textdomain": "fair-events",
+	"attributes": {
+		"eventDateId": {
+			"type": "integer",
+			"default": 0
+		}
+	},
+	"supports": {
+		"html": false,
+		"anchor": true,
+		"align": [ "wide", "full" ],
+		"spacing": {
+			"padding": true,
+			"margin": [ "top", "bottom" ]
+		}
+	},
+	"editorScript": "file:./editor.js",
+	"editorStyle": "file:./editor.css",
+	"render": "file:./render.php"
+}
