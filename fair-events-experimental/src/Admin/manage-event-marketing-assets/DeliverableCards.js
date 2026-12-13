@@ -1,0 +1,442 @@
+/**
+ * Marketing tab - deliverable cards (#2733)
+ *
+ * A Production card shows a deliverable's alternatives with their latest
+ * revisions and feedback, and the actions on its work. A Ready to publish
+ * card shows the approved version: its fixed media, text and days, who
+ * approved it and when, and a link back to its source and review history.
+ *
+ * @package FairEventsExperimental
+ */
+
+import {
+	Button,
+	Card,
+	CardBody,
+	CardHeader,
+	Notice,
+	__experimentalVStack as VStack,
+} from '@wordpress/components';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { when } from '../components/ReviewRequestsCard.js';
+import {
+	DaysView,
+	HistoryView,
+	MediaView,
+	RevisionView,
+	TextView,
+	alternativeName,
+	kindName,
+} from './WorkflowViews.js';
+import { latestRevision, newerRevisions } from './workflowModel.js';
+
+/**
+ * Anchor ID of a deliverable's Production card.
+ *
+ * @param {number} id Deliverable ID.
+ * @return {string} ID.
+ */
+export const productionAnchor = ( id ) => `fair-events-deliverable-${ id }`;
+
+/**
+ * Anchor ID of a deliverable's Ready to publish card.
+ *
+ * @param {number} id Deliverable ID.
+ * @return {string} ID.
+ */
+export const readyAnchor = ( id ) => `fair-events-ready-${ id }`;
+
+/**
+ * Name, kind, format, links and badges of a deliverable.
+ *
+ * @param {Object} props             Props.
+ * @param {Object} props.deliverable Deliverable.
+ * @param {Object} props.options     Marketing options.
+ * @param {string} props.headingId   Heading ID.
+ * @return {JSX.Element} Header.
+ */
+function DeliverableHeader( { deliverable, options, headingId } ) {
+	const scheduleItem = ( options.schedule?.items || [] ).find(
+		( item ) => item.id === deliverable.schedule_item_id
+	);
+	return (
+		<div className="fair-events-marketing-card-header">
+			<h3 id={ headingId }>{ deliverable.label }</h3>
+			<p className="fair-events-marketing-hint">
+				{ [
+					kindName( deliverable.kind ),
+					deliverable.format,
+					scheduleItem &&
+						sprintf(
+							/* translators: %s: schedule item title */
+							__( 'Promotes: %s', 'fair-events-experimental' ),
+							scheduleItem.title
+						),
+					deliverable.members?.length > 0 &&
+						sprintf(
+							/* translators: %s: comma-separated team member names */
+							__( 'Team: %s', 'fair-events-experimental' ),
+							deliverable.members
+								.map( ( member ) => member.name )
+								.join( ', ' )
+						),
+				]
+					.filter( Boolean )
+					.join( ' · ' ) }
+			</p>
+		</div>
+	);
+}
+
+/**
+ * A deliverable in Production.
+ *
+ * @param {Object}   props                 Props.
+ * @param {Object}   props.deliverable     Deliverable.
+ * @param {Object}   props.options         Marketing options.
+ * @param {boolean}  props.actionsDisabled Whether an editor is open elsewhere.
+ * @param {Function} props.onRevise        Receives an alternative.
+ * @param {Function} props.onAlternative   Adds an alternative.
+ * @param {Function} props.onPublish       Opens the publish dialog.
+ * @param {Function} props.onDetails       Opens the details editor.
+ * @param {Function} props.onDelete        Asks to delete.
+ * @return {JSX.Element} Card.
+ */
+export function ProductionCard( {
+	deliverable,
+	options,
+	actionsDisabled,
+	onRevise,
+	onAlternative,
+	onPublish,
+	onDetails,
+	onDelete,
+} ) {
+	const headingId = `${ productionAnchor( deliverable.id ) }-title`;
+	const published = !! deliverable.publication;
+	return (
+		<Card
+			id={ productionAnchor( deliverable.id ) }
+			className="fair-events-workflow-card"
+			aria-labelledby={ headingId }
+			role="region"
+		>
+			<CardHeader>
+				<DeliverableHeader
+					deliverable={ deliverable }
+					options={ options }
+					headingId={ headingId }
+				/>
+			</CardHeader>
+			<CardBody>
+				<VStack spacing={ 4 }>
+					{ published && (
+						<Notice status="info" isDismissible={ false }>
+							{ sprintf(
+								/* translators: %d: approved revision number */
+								__(
+									'Revision %d is approved and stays in Ready to publish until you update it. The work below was saved after that approval.',
+									'fair-events-experimental'
+								),
+								deliverable.publication.source.number || 0
+							) }{ ' ' }
+							<a href={ `#${ readyAnchor( deliverable.id ) }` }>
+								{ __(
+									'See the approved version',
+									'fair-events-experimental'
+								) }
+							</a>
+						</Notice>
+					) }
+					{ deliverable.alternatives.map( ( alternative, index ) => {
+						const latest = latestRevision( alternative );
+						const name = alternativeName( alternative, index );
+						return (
+							<section
+								key={ alternative.id }
+								className="fair-events-workflow-alternative"
+								aria-label={ name }
+							>
+								{ latest && (
+									<RevisionView
+										kind={ deliverable.kind }
+										revision={ latest }
+										title={ sprintf(
+											/* translators: 1: alternative name, 2: revision number */
+											__(
+												'%1$s – revision %2$d (latest)',
+												'fair-events-experimental'
+											),
+											name,
+											latest.number
+										) }
+									/>
+								) }
+								<div className="fair-events-marketing-buttons">
+									<Button
+										variant="secondary"
+										onClick={ () =>
+											onRevise( alternative )
+										}
+										disabled={ actionsDisabled }
+										accessibleWhenDisabled
+										label={ sprintf(
+											/* translators: %s: alternative name */
+											__(
+												'New revision of %s',
+												'fair-events-experimental'
+											),
+											name
+										) }
+									>
+										{ __(
+											'New revision',
+											'fair-events-experimental'
+										) }
+									</Button>
+								</div>
+								{ alternative.revisions.length > 1 && (
+									<HistoryView
+										deliverable={ {
+											...deliverable,
+											alternatives: [ alternative ],
+										} }
+										skip={ latest?.id }
+										summary={ sprintf(
+											/* translators: %d: number of earlier revisions */
+											__(
+												'Earlier revisions (%d)',
+												'fair-events-experimental'
+											),
+											alternative.revisions.length - 1
+										) }
+									/>
+								) }
+							</section>
+						);
+					} ) }
+					<div className="fair-events-marketing-buttons">
+						<Button
+							variant="primary"
+							onClick={ onPublish }
+							disabled={ actionsDisabled }
+							accessibleWhenDisabled
+						>
+							{ published
+								? __(
+										'Update Ready to publish item',
+										'fair-events-experimental'
+									)
+								: __(
+										'Move to Ready to publish',
+										'fair-events-experimental'
+									) }
+						</Button>
+						<Button
+							variant="secondary"
+							onClick={ onAlternative }
+							disabled={ actionsDisabled }
+							accessibleWhenDisabled
+						>
+							{ __(
+								'Add alternative',
+								'fair-events-experimental'
+							) }
+						</Button>
+						<Button
+							variant="tertiary"
+							onClick={ onDetails }
+							disabled={ actionsDisabled }
+							accessibleWhenDisabled
+						>
+							{ __( 'Edit details', 'fair-events-experimental' ) }
+						</Button>
+						{ ! published && (
+							<Button
+								variant="tertiary"
+								isDestructive
+								onClick={ onDelete }
+								disabled={ actionsDisabled }
+								accessibleWhenDisabled
+							>
+								{ __( 'Delete', 'fair-events-experimental' ) }
+							</Button>
+						) }
+					</div>
+				</VStack>
+			</CardBody>
+		</Card>
+	);
+}
+
+/**
+ * Who approved the item and when, or that it was imported without one.
+ *
+ * @param {Object} publication Publication.
+ * @return {string} Text.
+ */
+const approvalText = ( publication ) => {
+	if ( publication.legacy_import ) {
+		return __(
+			'Imported from the earlier Marketing tab, where no approval was recorded.',
+			'fair-events-experimental'
+		);
+	}
+	return publication.approved_by
+		? sprintf(
+				/* translators: 1: person's name, 2: date and time */
+				__( 'Approved by %1$s on %2$s', 'fair-events-experimental' ),
+				publication.approved_by.name,
+				when( publication.approved_at )
+			)
+		: sprintf(
+				/* translators: %s: date and time */
+				__( 'Approved on %s', 'fair-events-experimental' ),
+				when( publication.approved_at )
+			);
+};
+
+/**
+ * A deliverable's approved version.
+ *
+ * @param {Object}   props                 Props.
+ * @param {Object}   props.deliverable     Deliverable with a publication.
+ * @param {Object}   props.options         Marketing options.
+ * @param {boolean}  props.actionsDisabled Whether an editor is open elsewhere.
+ * @param {Function} props.onUpdate        Opens the publish dialog on the newest revision.
+ * @param {Function} props.onEdit          Opens the publish dialog on the approved revision.
+ * @param {Function} props.onDetails       Opens the details editor.
+ * @return {JSX.Element} Card.
+ */
+export function ReadyCard( {
+	deliverable,
+	options,
+	actionsDisabled,
+	onUpdate,
+	onEdit,
+	onDetails,
+} ) {
+	const publication = deliverable.publication;
+	const headingId = `${ readyAnchor( deliverable.id ) }-title`;
+	const newer = newerRevisions( deliverable );
+	const sourceIndex = deliverable.alternatives.findIndex(
+		( alternative ) => alternative.id === publication.source.alternative_id
+	);
+	return (
+		<Card
+			id={ readyAnchor( deliverable.id ) }
+			className="fair-events-workflow-card is-ready"
+			aria-labelledby={ headingId }
+			role="region"
+		>
+			<CardHeader>
+				<DeliverableHeader
+					deliverable={ deliverable }
+					options={ options }
+					headingId={ headingId }
+				/>
+			</CardHeader>
+			<CardBody>
+				<VStack spacing={ 3 }>
+					<MediaView
+						kind={ deliverable.kind }
+						media={ publication.media }
+					/>
+					<TextView
+						text={ publication.text }
+						format={ publication.text_format }
+					/>
+					<DaysView
+						from={ publication.use_from }
+						to={ publication.use_to }
+					/>
+					<p className="fair-events-marketing-hint">
+						{ approvalText( publication ) }
+					</p>
+					<p className="fair-events-marketing-hint">
+						{ sourceIndex >= 0
+							? sprintf(
+									/* translators: 1: alternative name, 2: revision number */
+									__(
+										'From %1$s, revision %2$d.',
+										'fair-events-experimental'
+									),
+									alternativeName(
+										deliverable.alternatives[ sourceIndex ],
+										sourceIndex
+									),
+									publication.source.number
+								)
+							: __(
+									'Its source revision is no longer available.',
+									'fair-events-experimental'
+								) }
+					</p>
+					{ newer.length > 0 && (
+						<Notice status="warning" isDismissible={ false }>
+							{ sprintf(
+								/* translators: %d: number of newer revisions */
+								_n(
+									'%d newer revision was saved after this approval. This item keeps the approved version until you update it.',
+									'%d newer revisions were saved after this approval. This item keeps the approved version until you update it.',
+									newer.length,
+									'fair-events-experimental'
+								),
+								newer.length
+							) }{ ' ' }
+							<a
+								href={ `#${ productionAnchor( deliverable.id ) }` }
+							>
+								{ __(
+									'See the work in Production',
+									'fair-events-experimental'
+								) }
+							</a>
+						</Notice>
+					) }
+					<HistoryView
+						deliverable={ deliverable }
+						summary={ __(
+							'Source and review history',
+							'fair-events-experimental'
+						) }
+					/>
+					<div className="fair-events-marketing-buttons">
+						{ newer.length > 0 && (
+							<Button
+								variant="primary"
+								onClick={ onUpdate }
+								disabled={ actionsDisabled }
+								accessibleWhenDisabled
+							>
+								{ __(
+									'Update from a newer revision',
+									'fair-events-experimental'
+								) }
+							</Button>
+						) }
+						<Button
+							variant="secondary"
+							onClick={ onEdit }
+							disabled={ actionsDisabled }
+							accessibleWhenDisabled
+						>
+							{ __(
+								'Edit text and dates',
+								'fair-events-experimental'
+							) }
+						</Button>
+						<Button
+							variant="tertiary"
+							onClick={ onDetails }
+							disabled={ actionsDisabled }
+							accessibleWhenDisabled
+						>
+							{ __( 'Edit details', 'fair-events-experimental' ) }
+						</Button>
+					</div>
+				</VStack>
+			</CardBody>
+		</Card>
+	);
+}

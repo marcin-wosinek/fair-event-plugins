@@ -20,10 +20,10 @@ defined( 'WPINC' ) || die;
 /**
  * Keeps the marketing workflow (#2733) in step with the legacy tables.
  *
- * Until the screens move onto the workflow, the legacy marketing and
- * production tables stay the source of truth for their own routes (the
- * Marketing and Production tabs, the review pages, the public page and the
- * Event Content Studio API). Every legacy write mirrors the asset it
+ * The Marketing tab works on the workflow directly. Until the review pages
+ * and the public page move too, the legacy marketing and production tables
+ * stay the source of truth for their own routes (the review pages, the
+ * public page and the Event Content Studio API). Every legacy write mirrors the asset it
  * changed into the workflow in the same transaction, and the migration
  * mirrors every existing asset once. Mirroring is idempotent: rows are
  * matched by their legacy ID, so a repeated or interrupted run converges.

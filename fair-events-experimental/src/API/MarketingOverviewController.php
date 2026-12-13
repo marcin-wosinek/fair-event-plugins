@@ -9,7 +9,6 @@ namespace FairEventsExperimental\API;
 
 use DateTimeImmutable;
 use FairEvents\Models\EventDates;
-use FairEventsExperimental\Core\Plugin;
 use FairEventsExperimental\Models\MarketingAssetRepository;
 use FairEventsExperimental\Models\MarketingWorkflowRepository;
 use FairEventsExperimental\Models\ProductionAssetRepository;
@@ -141,8 +140,7 @@ class MarketingOverviewController extends WP_REST_Controller {
 			}
 		}
 
-		$production_tab = Plugin::team_members_available();
-		$rows           = array();
+		$rows = array();
 		foreach ( $dates as $id => $event_date ) {
 			if ( ! MarketingAssetsController::can_edit_event( $event_date ) ) {
 				continue;
@@ -150,7 +148,6 @@ class MarketingOverviewController extends WP_REST_Controller {
 
 			$marketing_count  = $marketing[ $id ] ?? 0;
 			$production_count = $production[ $id ] ?? 0;
-			$tab              = $production_tab && 0 === $marketing_count && $production_count > 0 ? 'production' : 'marketing-assets';
 
 			$rows[] = array(
 				'id'          => (int) $id,
@@ -167,7 +164,8 @@ class MarketingOverviewController extends WP_REST_Controller {
 					array(
 						'page'          => 'fair-events-manage-event',
 						'event_date_id' => (int) $id,
-						'tab'           => $tab,
+						// Production and Ready to publish share one tab (#2733).
+						'tab'           => 'marketing-assets',
 					),
 					admin_url( 'admin.php' )
 				),

@@ -1,25 +1,15 @@
 /**
  * @jest-environment jsdom
  *
- * Tests for the Marketing tab of Manage Event (#2396): registration, the
- * list with its empty, loading-error and image-removed states, creating an
- * asset with exact text, the Media Library picker and its visibility
- * notice, a failed save that keeps the edits, partial updates, deletion
- * named by label, team and schedule links while those features are off,
- * a draft kept across a tab switch, and (#2430) the public page links, the
- * public-content notice and the confirmation that publishes team names.
- * HTML text (#2521): choosing the format, reopening the saved source,
- * switching formats without losing the draft, and markup with nothing
- * readable.
- * SVG sources (#2599): upload, a refused upload keeping the stored source,
- * replace and remove without touching the image.
- * Also (#2524) the private image brief: saving exact multi-line text,
- * clearing it, a failed save, a Fair Events too old to store it, the
- * length limit and its draft parked together with an asset edit.
- * Image versions (#2607): several images under one use case, each saved as
- * its own asset with its own SVG source; a refused row kept editable for a
- * retry, an unanswered one replayed exactly and locked until then, the
- * batch parked across a tab switch, and the use case filter.
+ * Tests for the Marketing tab of Manage Event (#2733): registration (one
+ * Marketing tab, no Production tab), the Production and Ready to publish
+ * sections with their counts and empty states, creating ordered frames
+ * with the Media Library notice and a reordered frame, a failed save that
+ * keeps the editor, a new revision, moving a revision to Ready to publish
+ * with text and days, a Ready to publish item that keeps revision 1 while
+ * revision 2 is in Production and its explicit update, team member links
+ * that need the name confirmation, deleting a deliverable named in the
+ * confirmation, and an open editor kept in the tab draft.
  */
 import '@testing-library/jest-dom';
 import {
@@ -37,8 +27,11 @@ import '../index.js';
 
 jest.mock( '@wordpress/api-fetch' );
 jest.mock( '../marketing-assets.css', () => ( {} ), { virtual: true } );
+jest.mock( '../../components/review-requests.css', () => ( {} ), {
+	virtual: true,
+} );
 
-const BASE = '/fair-events/v1/event-dates/7/marketing-assets';
+const DELIVERABLES = '/fair-events/v1/event-dates/7/marketing-deliverables';
 const BRIEF = '/fair-events-experimental/v1/event-dates/7/image-brief';
 
 const options = ( overrides = {} ) => ( {
@@ -50,79 +43,103 @@ const options = ( overrides = {} ) => ( {
 			{ id: 3, name: 'Marek', surname: 'Nowak' },
 		],
 	},
-	schedule: {
-		available: true,
-		items: [
-			{
-				id: 31,
-				title: 'Acro workshop',
-				start_datetime: '2027-05-15 10:00:00',
-				end_datetime: '2027-05-15 11:00:00',
-			},
-		],
-	},
+	schedule: { available: false, items: [] },
 	share_url: 'https://example.org/?fair_marketing_assets=7',
 	index_url: 'https://example.org/?fair_marketing_assets=all',
-	supported_mime_types: [ 'image/jpeg', 'image/png' ],
 	max_label_length: 191,
 	max_text_length: 10000,
 	max_members: 50,
+	reviews_available: false,
 	...overrides,
 } );
 
-const asset = ( overrides = {} ) => ( {
-	id: 11,
-	event_date_id: 7,
-	label: 'Instagram post',
-	text: 'Line one\n\n  indented 🎉',
-	attachment_id: null,
-	image: null,
-	image_removed: false,
-	member_ids: [],
-	members: [],
+const media = ( id, role = 'image' ) => ( {
+	role,
+	position: 0,
+	attachment_id: 100 + id,
+	file: {
+		available: true,
+		unavailable_reason: null,
+		url: `https://example.org/r${ id }.png`,
+		mime_type: 'image/png',
+	},
+	source_attachment_id: null,
+	source: null,
+} );
+
+const revision = ( id, number, overrides = {} ) => ( {
+	id,
+	number,
+	text: `Words of revision ${ number }`,
+	text_format: 'plain',
+	media: [ media( id ) ],
+	created_by: 'Organizer',
+	created_at: '2026-12-01T10:00:00Z',
+	feedback: {
+		comments: [],
+		verdicts: [],
+		counts: { approve: 0, reject: 0 },
+	},
+	...overrides,
+} );
+
+const deliverable = ( overrides = {} ) => ( {
+	id: 5,
+	kind: 'image',
+	label: 'Instagram story – early bird',
+	format: 'instagram-story',
 	schedule_item_id: null,
-	schedule_item: null,
-	created_at: '2026-11-24T10:00:00Z',
-	updated_at: '2026-11-24T10:00:00Z',
+	source_deliverable_id: null,
+	legacy: null,
+	members: [],
+	phases: { production: true, ready_to_publish: false },
+	alternatives: [
+		{
+			id: 1,
+			label: '',
+			position: 1,
+			created_at: '2026-12-01T10:00:00Z',
+			revisions: [ revision( 10, 1 ) ],
+		},
+	],
+	publication: null,
+	created_at: '2026-12-01T10:00:00Z',
+	updated_at: '2026-12-01T10:00:00Z',
 	...overrides,
 } );
 
-const list = ( items ) => ( {
+const view = ( items ) => ( {
 	items,
-	total: items.length,
-	page: 1,
-	per_page: 100,
-	total_pages: 1,
-} );
-
-const briefResponse = ( imageBrief = null ) => ( {
-	event_date_id: 7,
-	image_brief: imageBrief,
-	max_length: 10000,
+	counts: {
+		production: items.filter( ( item ) => item.phases.production ).length,
+		ready_to_publish: items.filter( ( item ) => item.publication ).length,
+	},
 } );
 
 /**
- * Answer the tab's GETs (the brief with `brief`, which may be a rejected
- * promise), then whatever `writes` returns.
+ * Answer the tab's GETs from `state.items`, then whatever `writes` returns.
  */
-const mockApi = ( {
-	opts = options(),
-	items = [],
-	brief = Promise.resolve( briefResponse() ),
-	writes,
-} = {} ) => {
+const mockApi = ( { state, opts = options(), writes = jest.fn() } ) => {
 	apiFetch.mockImplementation( ( req ) => {
 		if ( ! req.method || req.method === 'GET' ) {
 			if ( req.path === BRIEF ) {
-				return brief;
+				return Promise.resolve( {
+					event_date_id: 7,
+					image_brief: null,
+					max_length: 10000,
+				} );
 			}
 			if ( req.path.endsWith( '/options' ) ) {
 				return Promise.resolve( opts );
 			}
-			return Promise.resolve( list( items ) );
+			if ( req.path === DELIVERABLES ) {
+				return Promise.resolve( view( state.items ) );
+			}
+			return Promise.reject( { code: 'rest_no_route' } );
 		}
 		return writes( req );
 	} );
+	return writes;
 };
 
 const renderTab = ( props = {} ) =>
@@ -139,868 +156,368 @@ const renderTab = ( props = {} ) =>
 const noticeText = ( text ) =>
 	screen.findByText( text, { selector: '.components-notice__content' } );
 
+const productionSection = () =>
+	screen.getByRole( 'region', { name: 'Production' } );
+const readySection = () =>
+	screen.getByRole( 'region', { name: 'Ready to publish' } );
+
+/**
+ * A Media Library double that selects the given attachments.
+ */
+const mediaLibrary = ( attachments ) => {
+	const frame = {
+		handlers: {},
+		on( event, cb ) {
+			this.handlers[ event ] = cb;
+		},
+		open: jest.fn(),
+		state: () => ( {
+			get: () => ( {
+				map: ( fn ) =>
+					attachments.map( ( a ) => fn( { toJSON: () => a } ) ),
+				first: () => ( { toJSON: () => attachments[ 0 ] } ),
+			} ),
+		} ),
+	};
+	window.wp = { media: jest.fn( () => frame ) };
+	return frame;
+};
+
 afterEach( () => {
-	jest.resetAllMocks();
 	delete window.wp;
+	jest.clearAllMocks();
 } );
 
-describe( 'Marketing tab', () => {
-	it( 'registers a Marketing tab for every date', () => {
+describe( 'registration', () => {
+	it( 'adds one Marketing tab and no Production tab', () => {
 		const tabs = applyFilters( 'fairEvents.manageEvent.tabs', [], {
 			eventDateId: 7,
 		} );
-		const tab = tabs.find( ( t ) => t.name === 'marketing-assets' );
-		expect( tab.title ).toBe( 'Marketing' );
-		expect( tab.isVisible ).toBe( true );
+		expect( tabs.map( ( tab ) => tab.title ) ).toEqual( [ 'Marketing' ] );
+		expect( tabs[ 0 ].name ).toBe( 'marketing-assets' );
 	} );
+} );
 
-	it( 'shows the empty state', async () => {
-		mockApi();
+describe( 'sections', () => {
+	it( 'shows both sections, their counts and empty states', async () => {
+		mockApi( { state: { items: [] } } );
 		renderTab();
 		expect(
-			await screen.findByText( /No marketing assets for this date yet/ )
+			await screen.findByText(
+				'Nothing in production. Start with New deliverable.'
+			)
+		).toBeInTheDocument();
+		expect(
+			screen.getByText( /Nothing is ready to publish yet/ )
+		).toBeInTheDocument();
+		expect(
+			screen.getByText( '0 in Production · 0 ready to publish' )
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole( 'heading', { name: 'Image brief' } )
 		).toBeInTheDocument();
 	} );
 
-	it( 'shows a load error with a retry', async () => {
-		apiFetch.mockImplementation( ( req ) => {
-			if ( req.path === BRIEF ) {
-				return Promise.resolve( briefResponse() );
-			}
-			return req.path.endsWith( '/options' )
-				? Promise.reject( new Error( 'Boom' ) )
-				: Promise.resolve( list( [] ) );
-		} );
-		renderTab();
-		expect(
-			await screen.findByText( /Boom/, {
-				selector: '.components-notice__content',
-			} )
-		).toBeInTheDocument();
-
-		mockApi( { items: [ asset() ] } );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Try again' } ) );
-		expect(
-			await screen.findByRole( 'heading', { name: 'Instagram post' } )
-		).toBeInTheDocument();
-	} );
-
-	it( 'lists assets with their text exactly as stored and their links', async () => {
-		mockApi( {
-			items: [
-				asset( {
-					members: [
-						{ id: 2, name: 'Ana', surname: 'Ruiz', public: true },
+	it( 'shows a deliverable with an approved revision 1 and a draft revision 2 once in each section', async () => {
+		const item = deliverable( {
+			phases: { production: true, ready_to_publish: true },
+			alternatives: [
+				{
+					id: 1,
+					label: '',
+					revisions: [
+						revision( 10, 1 ),
+						revision( 12, 2, {
+							feedback: {
+								comments: [
+									{
+										id: 1,
+										author: 'Ana Ruiz',
+										via: 'link',
+										body: 'Brighter, please',
+										created_at: '2026-12-02T10:00:00Z',
+									},
+								],
+								verdicts: [
+									{
+										member_id: 2,
+										name: 'Ana Ruiz',
+										verdict: 'reject',
+									},
+								],
+								counts: { approve: 0, reject: 1 },
+							},
+						} ),
 					],
-					member_ids: [ 2 ],
-					schedule_item_id: 31,
-					schedule_item: { id: 31, title: 'Acro workshop' },
-				} ),
+				},
 			],
-		} );
-		const { container } = renderTab();
-		await screen.findByRole( 'heading', { name: 'Instagram post' } );
-		expect(
-			container.querySelector( '.fair-events-marketing-text-preview' )
-				.textContent
-		).toBe( 'Line one\n\n  indented 🎉' );
-		expect( screen.getByText( 'Team: Ana Ruiz' ) ).toBeInTheDocument();
-		expect(
-			screen.getByText( 'Schedule item: Acro workshop' )
-		).toBeInTheDocument();
-	} );
-
-	it( 'offers repair for an asset whose only image was deleted', async () => {
-		mockApi( {
-			items: [ asset( { text: '', image_removed: true } ) ],
-		} );
-		renderTab();
-		expect(
-			await screen.findByText( /Image removed: .* has no text/, {
-				selector: '.components-notice__content',
-			} )
-		).toBeInTheDocument();
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Repair Instagram post' } )
-		);
-		expect(
-			screen.getByText( /was deleted from the Media Library. Add text/ )
-		).toBeInTheDocument();
-		expect(
-			screen.getByRole( 'button', { name: 'Save asset' } )
-		).toHaveAttribute( 'aria-disabled', 'true' );
-	} );
-
-	it( 'creates an asset with exact text, members and a schedule item', async () => {
-		const writes = jest.fn( ( req ) =>
-			Promise.resolve(
-				asset( {
-					id: 12,
-					label: req.data.label,
-					text: req.data.text,
-				} )
-			)
-		);
-		mockApi( { writes } );
-		renderTab();
-		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Add asset' } )
-		);
-
-		const save = screen.getByRole( 'button', { name: 'Create asset' } );
-		expect( save ).toHaveAttribute( 'aria-disabled', 'true' );
-		expect(
-			screen.getByText( 'Enter what the asset is for to save it.' )
-		).toBeInTheDocument();
-
-		fireEvent.change( screen.getByLabelText( 'Use case' ), {
-			target: { value: 'WhatsApp status' },
-		} );
-		expect(
-			screen.getByText( 'Add text, an image, or both to save the asset.' )
-		).toBeInTheDocument();
-
-		// Browsers (and jsdom) normalize a textarea's CRLF to LF, so the
-		// editor sends LF; the API itself keeps CRLF (see the API spec).
-		const text = '  Hola 👋\n\tsee you\n\n';
-		fireEvent.change( screen.getByLabelText( 'Text' ), {
-			target: { value: text },
-		} );
-		fireEvent.click( screen.getByLabelText( 'Marek Nowak' ) );
-		fireEvent.change( screen.getByLabelText( 'Schedule item' ), {
-			target: { value: '31' },
-		} );
-
-		// Linking a member publishes their name: saving needs consent.
-		expect( save ).toHaveAttribute( 'aria-disabled', 'true' );
-		expect(
-			screen.getByText(
-				/names of the team members you added will be public/
-			)
-		).toBeInTheDocument();
-		expect(
-			screen.getByText(
-				'Required to link new team members. Becomes public: Marek Nowak.'
-			)
-		).toBeInTheDocument();
-		fireEvent.click(
-			screen.getByLabelText(
-				'Show these names on the public marketing assets page'
-			)
-		);
-		fireEvent.click( save );
-
-		await noticeText( 'Created WhatsApp status.' );
-		expect( writes ).toHaveBeenCalledWith( {
-			path: BASE,
-			method: 'POST',
-			data: {
-				label: 'WhatsApp status',
-				text,
+			publication: {
+				id: 3,
+				active: true,
+				text: 'Approved words',
 				text_format: 'plain',
-				attachment_id: null,
-				source_attachment_id: null,
-				member_ids: [ 3 ],
-				schedule_item_id: 31,
+				use_from: '2026-12-20',
+				use_to: '2026-12-24',
+				media: [ media( 10 ) ],
+				source: { alternative_id: 1, revision_id: 10, number: 1 },
+				approved_by: { id: 1, name: 'Organizer' },
+				approved_at: '2026-12-01T12:00:00Z',
+				legacy_import: false,
+				superseded_at: null,
+			},
+		} );
+		mockApi( { state: { items: [ item ] } } );
+		renderTab();
+		expect(
+			await screen.findByText( '1 in Production · 1 ready to publish' )
+		).toBeInTheDocument();
+
+		const production = productionSection();
+		expect(
+			within( production ).getByText(
+				'Alternative 1 – revision 2 (latest)'
+			)
+		).toBeInTheDocument();
+		expect(
+			within( production ).getByText( 'Brighter, please' )
+		).toBeInTheDocument();
+		expect(
+			within( production ).getByText( 'Ana Ruiz: Reject' )
+		).toBeInTheDocument();
+
+		const ready = readySection();
+		expect(
+			within( ready ).getByText( 'Approved words' )
+		).toBeInTheDocument();
+		expect(
+			[ ...ready.querySelectorAll( '.fair-events-marketing-dates time' ) ]
+				.slice( 0, 2 )
+				.map( ( time ) => time.getAttribute( 'datetime' ) )
+		).toEqual( [ '2026-12-20', '2026-12-24' ] );
+		expect(
+			within( ready ).getByText( 'From Alternative 1, revision 1.' )
+		).toBeInTheDocument();
+		expect(
+			within( ready ).getByText( /Approved by Organizer on/ )
+		).toBeInTheDocument();
+		expect(
+			within( ready ).getAllByRole( 'img', { name: 'Image' } )[ 0 ]
+		).toHaveAttribute( 'src', 'https://example.org/r10.png' );
+		expect(
+			within( ready ).getByText(
+				/1 newer revision was saved after this approval/
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'says a legacy import has no recorded approval', async () => {
+		const item = deliverable( {
+			phases: { production: false, ready_to_publish: true },
+			legacy: { source: 'marketing', id: 44 },
+			publication: {
+				id: 3,
+				text: 'Old words',
+				text_format: 'plain',
 				use_from: null,
 				use_to: null,
-				publish_member_names: true,
+				media: [ media( 10 ) ],
+				source: { alternative_id: 1, revision_id: 10, number: 1 },
+				approved_by: null,
+				approved_at: null,
+				legacy_import: true,
 			},
 		} );
-	} );
-
-	it( 'shows saved usage days on cards and saves, clears and validates them (#2602)', async () => {
-		const writes = jest.fn( ( req ) =>
-			Promise.resolve(
-				asset( {
-					id: 12,
-					label: 'Dated',
-					text: 'Hi',
-					use_from: req.data.use_from ?? null,
-					use_to: req.data.use_to ?? null,
-				} )
-			)
-		);
-		mockApi( {
-			items: [
-				asset( { use_from: '2035-10-01', use_to: null } ),
-				asset( { id: 13, label: 'Undated' } ),
-			],
-			writes,
-		} );
-		const { container } = renderTab();
-		await screen.findByRole( 'heading', { name: 'Instagram post' } );
-		const cards = container.querySelectorAll(
-			'.fair-events-marketing-dates'
-		);
-		expect( cards ).toHaveLength( 1 );
-		expect( cards[ 0 ].querySelector( 'time' ) ).toHaveAttribute(
-			'datetime',
-			'2035-10-01'
-		);
-		expect( cards[ 0 ].textContent ).toMatch( /^From:/ );
-		expect( cards[ 0 ].textContent ).not.toMatch( /To:/ );
-
-		fireEvent.click( screen.getByRole( 'button', { name: 'Add asset' } ) );
-		fireEvent.change( screen.getByLabelText( 'Use case' ), {
-			target: { value: 'Dated' },
-		} );
-		fireEvent.change( screen.getByLabelText( 'Text' ), {
-			target: { value: 'Hi' },
-		} );
-		fireEvent.change( screen.getByLabelText( 'From' ), {
-			target: { value: '2035-10-03' },
-		} );
-		fireEvent.change( screen.getByLabelText( 'To' ), {
-			target: { value: '2035-10-02' },
-		} );
-		const save = screen.getByRole( 'button', { name: 'Create asset' } );
-		expect( save ).toHaveAttribute( 'aria-disabled', 'true' );
+		mockApi( { state: { items: [ item ] } } );
+		renderTab();
 		expect(
-			screen.getAllByText(
-				'The last day to use the asset cannot be before the first day.'
-			).length
-		).toBeGreaterThan( 0 );
-		// Input is preserved while the error shows.
-		expect( screen.getByLabelText( 'To' ) ).toHaveValue( '2035-10-02' );
-
-		fireEvent.change( screen.getByLabelText( 'To' ), {
-			target: { value: '2035-10-03' },
-		} );
-		fireEvent.click( save );
-		await noticeText( 'Created Dated.' );
-		expect( writes.mock.calls[ 0 ][ 0 ].data ).toMatchObject( {
-			use_from: '2035-10-03',
-			use_to: '2035-10-03',
-		} );
+			await screen.findByText(
+				'Imported from the earlier Marketing tab, where no approval was recorded.'
+			)
+		).toBeInTheDocument();
+		expect(
+			within( productionSection() ).getByText(
+				'Nothing in production. Start with New deliverable.'
+			)
+		).toBeInTheDocument();
 	} );
+} );
 
-	it( 'explains image visibility and links a chosen PNG', async () => {
-		let onSelect;
-		const frame = {
-			on: ( event, cb ) => {
-				onSelect = cb;
-			},
-			open: jest.fn(),
-			state: () => ( {
-				get: () => ( {
-					first: () => ( {
-						toJSON: () => ( {
-							id: 55,
-							mime: 'image/png',
-							url: 'https://example.test/poster.png',
-							title: 'Poster',
-						} ),
-					} ),
-				} ),
+describe( 'production work', () => {
+	it( 'creates ordered frames in the order set', async () => {
+		const state = { items: [] };
+		const writes = mockApi( {
+			state,
+			writes: jest.fn( ( req ) => {
+				state.items = [
+					deliverable( { kind: 'frames', label: req.data.label } ),
+				];
+				return Promise.resolve( state.items[ 0 ] );
 			} ),
-		};
-		window.wp = { media: jest.fn( () => frame ) };
-		const writes = jest.fn( () => Promise.resolve( asset( { id: 12 } ) ) );
-		mockApi( { writes } );
+		} );
+		mediaLibrary( [
+			{ id: 41, mime: 'image/png', url: '/a.png', filename: 'a.png' },
+			{ id: 42, mime: 'image/png', url: '/b.png', filename: 'b.png' },
+		] );
 		renderTab();
 		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Add asset' } )
+			await screen.findByRole( 'button', { name: 'New deliverable' } )
 		);
-
-		expect(
-			screen.getByText(
-				/Anyone with an image’s link can open it as soon as it is uploaded/,
-				{ selector: '.components-notice__content' }
-			)
-		).toBeInTheDocument();
-
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Choose or upload image' } )
-		);
-		expect( window.wp.media ).toHaveBeenCalledWith(
-			expect.objectContaining( {
-				library: { type: [ 'image/jpeg', 'image/png' ] },
-				multiple: false,
-			} )
-		);
-		act( () => onSelect() );
-		expect( screen.getByText( 'Poster' ) ).toBeInTheDocument();
-
-		fireEvent.change( screen.getByLabelText( 'Use case' ), {
-			target: { value: 'Instagram post' },
-		} );
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Create asset' } )
-		);
-		await noticeText( 'Created Instagram post.' );
-		expect( writes.mock.calls[ 0 ][ 0 ].data.attachment_id ).toBe( 55 );
-	} );
-
-	it( 'refuses an unsupported image type before saving', async () => {
-		mockApi();
-		window.wp = {
-			media: () => ( {
-				on: ( e, cb ) => cb(),
-				open: jest.fn(),
-				state: () => ( {
-					get: () => ( {
-						first: () => ( {
-							toJSON: () => ( {
-								id: 56,
-								mime: 'image/gif',
-								title: 'Anim',
-							} ),
-						} ),
-					} ),
-				} ),
-			} ),
-		};
-		renderTab();
-		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Add asset' } )
-		);
-		fireEvent.change( screen.getByLabelText( 'Use case' ), {
-			target: { value: 'Story' },
-		} );
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Choose or upload image' } )
-		);
-		expect(
-			screen.getByText( /Only PNG and JPEG images can be used/ )
-		).toBeInTheDocument();
-		expect(
-			screen.getByRole( 'button', { name: 'Create asset' } )
-		).toHaveAttribute( 'aria-disabled', 'true' );
-	} );
-
-	it( 'uploads, replaces and removes an SVG source, keeping the image', async () => {
-		const stored = {
-			attachment_id: 80,
-			available: true,
-			unavailable_reason: null,
-			url: 'https://example.test/old.svg',
-			filename: 'old.svg',
-			filesize: 100,
-			title: 'old',
-		};
-		const uploaded = {
-			...stored,
-			attachment_id: 81,
-			url: 'https://example.test/new.svg',
-			filename: 'new.svg',
-			title: 'new',
-		};
-		const image = {
-			attachment_id: 55,
-			available: true,
-			url: 'https://example.test/poster.png',
-			title: 'Poster',
-		};
-		const writes = jest.fn( ( req ) => {
-			if ( req.path === `${ BASE }/sources` ) {
-				return writes.mock.calls.length === 1
-					? Promise.reject( {
-							message:
-								'This SVG contains scripts, animation, embedded web content or links to other files, which are not allowed.',
-						} )
-					: Promise.resolve( uploaded );
-			}
-			return Promise.resolve(
-				asset( {
-					attachment_id: 55,
-					image,
-					source_attachment_id: req.data.source_attachment_id,
-					source: req.data.source_attachment_id ? uploaded : null,
-				} )
-			);
-		} );
-		mockApi( {
-			items: [
-				asset( {
-					attachment_id: 55,
-					image,
-					source_attachment_id: 80,
-					source: stored,
-				} ),
-			],
-			writes,
-		} );
-		renderTab();
-		expect(
-			await screen.findByText( 'SVG source: old.svg' )
-		).toBeInTheDocument();
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Edit Instagram post' } )
-		);
-		expect(
-			screen.getByRole( 'link', { name: 'Download SVG source' } )
-		).toHaveAttribute( 'href', 'https://example.test/old.svg' );
-
-		const input = screen.getByTestId( 'fair-events-marketing-source-file' );
-		const file = new window.File( [ '<svg/>' ], 'new.svg', {
-			type: 'image/svg+xml',
-		} );
-
-		// A refused upload keeps the stored source.
-		await act( async () => {
-			fireEvent.change( input, { target: { files: [ file ] } } );
-		} );
-		expect( await screen.findByRole( 'alert' ) ).toHaveTextContent(
-			/contains scripts/
-		);
-		expect( screen.getByText( 'old.svg' ) ).toBeInTheDocument();
-		expect( writes.mock.calls[ 0 ][ 0 ].body ).toBeInstanceOf(
-			window.FormData
-		);
-
-		await act( async () => {
-			fireEvent.change( input, { target: { files: [ file ] } } );
-		} );
-		expect( await screen.findByText( 'new.svg' ) ).toBeInTheDocument();
-		expect( screen.queryByRole( 'alert' ) ).not.toBeInTheDocument();
-
-		fireEvent.click( screen.getByRole( 'button', { name: 'Save asset' } ) );
-		await noticeText( 'Saved Instagram post.' );
-		expect( writes ).toHaveBeenLastCalledWith( {
-			path: `${ BASE }/11`,
-			method: 'PATCH',
-			data: { source_attachment_id: 81 },
-		} );
-
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Edit Instagram post' } )
-		);
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Remove SVG source' } )
-		);
-		expect( screen.getByText( 'Poster' ) ).toBeInTheDocument();
-		fireEvent.click( screen.getByRole( 'button', { name: 'Save asset' } ) );
-		await noticeText( 'Saved Instagram post.' );
-		expect( writes ).toHaveBeenLastCalledWith( {
-			path: `${ BASE }/11`,
-			method: 'PATCH',
-			data: { source_attachment_id: null },
-		} );
-		expect( screen.queryByText( /SVG source:/ ) ).not.toBeInTheDocument();
-	} );
-
-	it( 'keeps edits after a failed save and sends only changed fields', async () => {
-		const writes = jest
-			.fn()
-			.mockRejectedValueOnce( {
-				message: 'Invalid parameter(s): member_ids',
-				data: {
-					params: { member_ids: 'Only members of this team.' },
-				},
-			} )
-			.mockImplementationOnce( ( req ) =>
-				Promise.resolve( asset( { text: req.data.text } ) )
-			);
-		mockApi( { items: [ asset( { text: 'Stored\r\ntext' } ) ], writes } );
-		renderTab();
-		fireEvent.click(
-			await screen.findByRole( 'button', {
-				name: 'Edit Instagram post',
-			} )
-		);
-		fireEvent.change( screen.getByLabelText( 'Use case' ), {
-			target: { value: 'Instagram post' },
-		} );
-		// Untouched text is never resent, so stored CRLF stays as it is.
-		expect(
-			screen.getByRole( 'button', { name: 'Save asset' } )
-		).toBeEnabled();
-		fireEvent.change( screen.getByLabelText( 'Text' ), {
-			target: { value: 'New text' },
-		} );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Save asset' } ) );
-
-		expect(
-			await screen.findByText( 'Only members of this team.' )
-		).toBeInTheDocument();
-		expect( screen.getByLabelText( 'Text' ) ).toHaveValue( 'New text' );
-
-		fireEvent.click( screen.getByRole( 'button', { name: 'Save asset' } ) );
-		await noticeText( 'Saved Instagram post.' );
-		expect( writes ).toHaveBeenLastCalledWith( {
-			path: `${ BASE }/11`,
-			method: 'PATCH',
-			data: { text: 'New text' },
-		} );
-	} );
-
-	it( 'creates an HTML asset and reopens its saved source', async () => {
-		const sanitized =
-			'<h2>Spring Jam</h2><p>Come <strong>dance</strong></p>';
-		const writes = jest.fn( () =>
-			Promise.resolve(
-				asset( {
-					id: 12,
-					label: 'Newsletter',
-					text: sanitized,
-					text_format: 'html',
-				} )
-			)
-		);
-		mockApi( { writes } );
-		renderTab();
-		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Add asset' } )
-		);
-
-		// New assets start as plain text.
-		expect( screen.getByLabelText( 'Text format' ) ).toHaveValue( 'plain' );
-		fireEvent.change( screen.getByLabelText( 'Use case' ), {
-			target: { value: 'Newsletter' },
-		} );
-		fireEvent.change( screen.getByLabelText( 'Text format' ), {
-			target: { value: 'html' },
-		} );
-		expect(
-			screen.getByText( /saving removes scripts, styles, images/ )
-		).toBeInTheDocument();
-		const source =
-			'<h2 onclick="x()">Spring Jam</h2><p>Come <strong>dance</strong></p><script>alert(1)</script>';
-		fireEvent.change( screen.getByLabelText( 'Text (HTML source)' ), {
-			target: { value: source },
-		} );
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Create asset' } )
-		);
-
-		await noticeText( 'Created Newsletter.' );
-		expect( writes.mock.calls[ 0 ][ 0 ].data ).toMatchObject( {
-			text: source,
-			text_format: 'html',
-		} );
-
-		// The card shows the saved source as text, never as markup.
-		expect(
-			screen.getByText(
-				'HTML source, shown formatted on the public page:'
-			)
-		).toBeInTheDocument();
-		expect( screen.getByText( sanitized ) ).toBeInTheDocument();
-		expect(
-			document.querySelector( '.fair-events-marketing-card h2' )
-		).toBeNull();
-
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Edit Newsletter' } )
-		);
-		expect( screen.getByLabelText( 'Text format' ) ).toHaveValue( 'html' );
-		expect( screen.getByLabelText( 'Text (HTML source)' ) ).toHaveValue(
-			sanitized
-		);
-	} );
-
-	it( 'switches the format keeping the draft and sends only the format', async () => {
-		const writes = jest.fn( ( req ) =>
-			Promise.resolve(
-				asset( {
-					text_format: req.data.text_format,
-					text: 'A <b>b</b>',
-				} )
-			)
-		);
-		mockApi( {
-			items: [ asset( { text: 'A <b>b</b>', text_format: 'plain' } ) ],
-			writes,
-		} );
-		renderTab();
-		fireEvent.click(
-			await screen.findByRole( 'button', {
-				name: 'Edit Instagram post',
-			} )
-		);
-		expect( screen.getByLabelText( 'Text format' ) ).toHaveValue( 'plain' );
-		fireEvent.change( screen.getByLabelText( 'Text format' ), {
-			target: { value: 'html' },
-		} );
-		expect( screen.getByLabelText( 'Text (HTML source)' ) ).toHaveValue(
-			'A <b>b</b>'
-		);
-		fireEvent.change( screen.getByLabelText( 'Text format' ), {
-			target: { value: 'plain' },
-		} );
-		expect( screen.getByLabelText( 'Text' ) ).toHaveValue( 'A <b>b</b>' );
-		fireEvent.change( screen.getByLabelText( 'Text format' ), {
-			target: { value: 'html' },
-		} );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Save asset' } ) );
-
-		await noticeText( 'Saved Instagram post.' );
-		expect( writes ).toHaveBeenLastCalledWith( {
-			path: `${ BASE }/11`,
-			method: 'PATCH',
-			data: { text_format: 'html' },
-		} );
-	} );
-
-	it( 'needs readable HTML or an image', async () => {
-		mockApi();
-		renderTab();
-		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Add asset' } )
-		);
-		fireEvent.change( screen.getByLabelText( 'Use case' ), {
-			target: { value: 'Post' },
-		} );
-		fireEvent.change( screen.getByLabelText( 'Text format' ), {
-			target: { value: 'html' },
-		} );
-		fireEvent.change( screen.getByLabelText( 'Text (HTML source)' ), {
-			target: { value: '<p><br></p><img src="x.png">' },
-		} );
-		expect(
-			screen.getByRole( 'button', { name: 'Create asset' } )
-		).toHaveAttribute( 'aria-disabled', 'true' );
-		expect(
-			screen.getByText( 'Add text, an image, or both to save the asset.' )
-		).toBeInTheDocument();
-	} );
-
-	it( 'confirms deletion by label and says the image stays', async () => {
-		const writes = jest.fn( () => Promise.resolve( { deleted: true } ) );
-		mockApi( {
-			items: [
-				asset( {
-					attachment_id: 55,
-					image: {
-						attachment_id: 55,
-						available: true,
-						url: 'https://example.test/p.png',
-						title: 'Poster',
-					},
-				} ),
-			],
-			writes,
-		} );
-		renderTab();
-		fireEvent.click(
-			await screen.findByRole( 'button', {
-				name: 'Delete Instagram post',
-			} )
-		);
-		const dialog = screen.getByRole( 'dialog' );
-		expect(
-			within( dialog ).getByText(
-				'Delete marketing asset — Instagram post'
-			)
-		).toBeInTheDocument();
-		expect(
-			within( dialog ).getByText( /The image stays in the Media Library/ )
-		).toBeInTheDocument();
-		fireEvent.click(
-			within( dialog ).getByRole( 'button', { name: 'Delete asset' } )
-		);
-		await noticeText(
-			'Deleted Instagram post. Its image stays in the Media Library.'
-		);
-		expect( writes ).toHaveBeenCalledWith( {
-			path: `${ BASE }/11`,
-			method: 'DELETE',
-		} );
-		expect(
-			screen.queryByRole( 'heading', { name: 'Instagram post' } )
-		).not.toBeInTheDocument();
-	} );
-
-	it( 'only allows removing links while team and schedule are off', async () => {
-		mockApi( {
-			opts: options( {
-				team: { available: false, members: [] },
-				schedule: { available: false, items: [] },
-			} ),
-			items: [
-				asset( {
-					member_ids: [ 2 ],
-					members: [ { id: 2, name: 'Ana', surname: 'Ruiz' } ],
-					schedule_item_id: 31,
-					schedule_item: { id: 31, title: 'Acro workshop' },
-				} ),
-			],
-		} );
-		renderTab();
-		fireEvent.click(
-			await screen.findByRole( 'button', {
-				name: 'Edit Instagram post',
-			} )
-		);
-		expect(
-			screen.getByText( /Team management is turned off/ )
-		).toBeInTheDocument();
-		const ana = screen.getByLabelText( 'Ana Ruiz' );
-		expect( ana ).toBeChecked();
-		expect( ana ).toBeEnabled();
-		expect( screen.queryByLabelText( 'Marek Nowak' ) ).toBeNull();
-		fireEvent.click( ana );
-		expect( screen.getByLabelText( 'Ana Ruiz' ) ).toBeDisabled();
-
-		const select = screen.getByLabelText( 'Schedule item' );
-		expect(
-			within( select )
-				.getAllByRole( 'option' )
-				.map( ( o ) => o.value )
-		).toEqual( [ '', '31' ] );
-	} );
-
-	it( 'links the public page and says the assets are public', async () => {
-		mockApi();
-		renderTab();
-		const open = await screen.findByRole( 'link', {
-			name: 'Open public page',
-		} );
-		expect( open ).toHaveAttribute(
-			'href',
-			'https://example.org/?fair_marketing_assets=7'
-		);
-		expect(
-			screen.getByRole( 'link', { name: 'All events’ public pages' } )
-		).toHaveAttribute(
-			'href',
-			'https://example.org/?fair_marketing_assets=all'
-		);
-		expect(
-			screen.getByRole( 'button', { name: 'Copy public page link' } )
-		).toBeInTheDocument();
-		expect(
-			screen.getByText( /Every asset is public on this date’s/ )
-		).toBeInTheDocument();
-
-		fireEvent.click( screen.getByRole( 'button', { name: 'Add asset' } ) );
-		expect(
-			screen.getByText(
-				/is shown on this date’s public marketing assets page as soon as it is saved/
-			)
-		).toBeInTheDocument();
-		expect(
-			screen.getByText(
-				/The name and surname of each linked team member are shown/
-			)
-		).toBeInTheDocument();
-	} );
-
-	it( 'keeps legacy member names private until a save publishes them', async () => {
-		const writes = jest.fn( ( req ) =>
-			Promise.resolve(
-				asset( {
-					text: req.data.text ?? 'Line one\n\n  indented 🎉',
-					member_ids: [ 2 ],
-					members: [
-						{
-							id: 2,
-							name: 'Ana',
-							surname: 'Ruiz',
-							public: !! req.data.publish_member_names,
-						},
-					],
-				} )
-			)
-		);
-		mockApi( {
-			items: [
-				asset( {
-					member_ids: [ 2 ],
-					members: [
-						{ id: 2, name: 'Ana', surname: 'Ruiz', public: false },
-					],
-				} ),
-			],
-			writes,
-		} );
-		renderTab();
-		expect(
-			await screen.findByText( 'Team: Ana Ruiz (name not public)' )
-		).toBeInTheDocument();
-
-		const edit = () =>
-			fireEvent.click(
-				screen.getByRole( 'button', { name: 'Edit Instagram post' } )
-			);
-
-		// A content edit leaves the name private and the links untouched.
-		edit();
-		expect(
-			screen.getByLabelText( 'Ana Ruiz (name not public)' )
-		).toBeChecked();
-		expect(
-			screen.getByText(
-				'Optional. Becomes public: Ana Ruiz. Leave it unchecked to keep these names private.'
-			)
-		).toBeInTheDocument();
-		fireEvent.change( screen.getByLabelText( 'Text' ), {
-			target: { value: 'Edited' },
-		} );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Save asset' } ) );
-		await noticeText( 'Saved Instagram post.' );
-		expect( writes ).toHaveBeenLastCalledWith( {
-			path: `${ BASE }/11`,
-			method: 'PATCH',
-			data: { text: 'Edited' },
-		} );
-		expect(
-			screen.getByText( 'Team: Ana Ruiz (name not public)' )
-		).toBeInTheDocument();
-
-		// Publishing sends the member list it applies to.
-		edit();
 		fireEvent.click(
 			screen.getByLabelText(
-				'Show these names on the public marketing assets page'
+				'Ordered frames, such as story frames or a carousel'
 			)
 		);
-		fireEvent.click( screen.getByRole( 'button', { name: 'Save asset' } ) );
-		await waitFor( () =>
-			expect( writes ).toHaveBeenLastCalledWith( {
-				path: `${ BASE }/11`,
-				method: 'PATCH',
-				data: { member_ids: [ 2 ], publish_member_names: true },
+		fireEvent.change( screen.getByLabelText( 'Name' ), {
+			target: { value: 'Story – early bird' },
+		} );
+		fireEvent.change( screen.getByLabelText( 'Format (optional)' ), {
+			target: { value: 'instagram-story' },
+		} );
+		expect(
+			screen.getByText( /Anyone with a file’s link can open it/, {
+				selector: '.components-notice__content',
+			} )
+		).toBeInTheDocument();
+		expect(
+			screen.getByText( 'Add 1 to 30 frames to save.' )
+		).toBeInTheDocument();
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Add frames' } ) );
+		expect( window.wp.media ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				library: { type: [ 'image/png', 'image/jpeg' ] },
+				multiple: 'add',
 			} )
 		);
+		act( () => window.wp.media.mock.results[ 0 ].value.handlers.select() );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Move Frame 1 later' } )
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Create deliverable' } )
+		);
+
+		await waitFor( () => expect( writes ).toHaveBeenCalled() );
+		expect( writes.mock.calls[ 0 ][ 0 ] ).toEqual( {
+			path: DELIVERABLES,
+			method: 'POST',
+			data: {
+				kind: 'frames',
+				label: 'Story – early bird',
+				format: 'instagram-story',
+				alternative_label: '',
+				media: [
+					{
+						role: 'frame',
+						attachment_id: 42,
+						source_attachment_id: null,
+					},
+					{
+						role: 'frame',
+						attachment_id: 41,
+						source_attachment_id: null,
+					},
+				],
+				text: '',
+				text_format: 'plain',
+			},
+		} );
 		expect(
-			await screen.findByText( 'Team: Ana Ruiz' )
+			await noticeText(
+				'“Story – early bird” was created in Production.'
+			)
 		).toBeInTheDocument();
 	} );
 
-	it( 'does not offer to publish names while team management is off', async () => {
+	it( 'keeps the editor and its input when a save fails', async () => {
 		mockApi( {
-			opts: options( { team: { available: false, members: [] } } ),
-			items: [
-				asset( {
-					member_ids: [ 2 ],
-					members: [
-						{ id: 2, name: 'Ana', surname: 'Ruiz', public: false },
-					],
-				} ),
-			],
+			state: { items: [ deliverable() ] },
+			writes: jest.fn( () =>
+				Promise.reject( {
+					message: 'Invalid parameter(s): media',
+					data: {
+						params: {
+							media: 'Choose a PNG or JPEG image from the Media Library.',
+						},
+					},
+				} )
+			),
 		} );
 		renderTab();
 		fireEvent.click(
 			await screen.findByRole( 'button', {
-				name: 'Edit Instagram post',
+				name: 'New revision of Alternative 1',
 			} )
 		);
+		fireEvent.change(
+			screen.getByLabelText( 'Accompanying text (optional)' ),
+			{ target: { value: 'Second take' } }
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save new revision' } )
+		);
 		expect(
-			screen.queryByLabelText(
-				'Show these names on the public marketing assets page'
-			)
-		).toBeNull();
-		expect(
-			screen.getByText(
-				'Names that are not public cannot be published while team management is turned off.'
+			await screen.findByText(
+				'Choose a PNG or JPEG image from the Media Library.'
 			)
 		).toBeInTheDocument();
+		expect(
+			screen.getByLabelText( 'Accompanying text (optional)' )
+		).toHaveValue( 'Second take' );
 	} );
 
-	it( 'parks an unsaved edit and restores it', async () => {
-		mockApi( { items: [ asset() ] } );
-		const setTabDirty = jest.fn();
-		const setTabDraft = jest.fn();
-		const { unmount } = renderTab( { setTabDirty, setTabDraft } );
+	it( 'saves a new revision with the latest files and new text', async () => {
+		const state = { items: [ deliverable() ] };
+		const writes = mockApi( {
+			state,
+			writes: jest.fn( () => Promise.resolve( state.items[ 0 ] ) ),
+		} );
+		renderTab();
 		fireEvent.click(
 			await screen.findByRole( 'button', {
-				name: 'Edit Instagram post',
+				name: 'New revision of Alternative 1',
 			} )
 		);
-		fireEvent.change( screen.getByLabelText( 'Text' ), {
-			target: { value: 'Draft text' },
+		expect(
+			screen.getByText(
+				'Change a file, the order or the text to save a new revision.'
+			)
+		).toBeInTheDocument();
+		fireEvent.change(
+			screen.getByLabelText( 'Accompanying text (optional)' ),
+			{ target: { value: 'Second take' } }
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save new revision' } )
+		);
+		await waitFor( () => expect( writes ).toHaveBeenCalled() );
+		expect( writes.mock.calls[ 0 ][ 0 ] ).toEqual( {
+			path: `${ DELIVERABLES }/5/alternatives/1/revisions`,
+			method: 'POST',
+			data: {
+				media: [
+					{
+						role: 'image',
+						attachment_id: 110,
+						source_attachment_id: null,
+					},
+				],
+				text: 'Second take',
+				text_format: 'plain',
+			},
+		} );
+	} );
+
+	it( 'keeps an open editor in the tab draft and restores it', async () => {
+		const setTabDraft = jest.fn();
+		const setTabDirty = jest.fn();
+		mockApi( { state: { items: [ deliverable() ] } } );
+		const { unmount } = renderTab( { setTabDraft, setTabDirty } );
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'New deliverable' } )
+		);
+		fireEvent.change( screen.getByLabelText( 'Name' ), {
+			target: { value: 'Parked' },
 		} );
 		await waitFor( () =>
 			expect( setTabDirty ).toHaveBeenLastCalledWith(
@@ -1009,533 +526,323 @@ describe( 'Marketing tab', () => {
 			)
 		);
 		const draft = setTabDraft.mock.calls.at( -1 )[ 1 ];
-		expect( draft.editing.form.text ).toBe( 'Draft text' );
+		expect( draft.editor.form.label ).toBe( 'Parked' );
 		unmount();
 
 		renderTab( { getTabDraft: () => draft } );
-		expect( await screen.findByLabelText( 'Text' ) ).toHaveValue(
-			'Draft text'
+		expect( await screen.findByLabelText( 'Name' ) ).toHaveValue(
+			'Parked'
 		);
 	} );
 } );
 
-describe( 'Image versions', () => {
-	/** A Media Library frame whose selection holds the given attachments. */
-	const mediaFrame = ( attachments ) => {
-		const frame = {
-			on: ( event, cb ) => {
-				frame.select = cb;
-			},
-			open: jest.fn(),
-			state: () => ( {
-				get: () => ( {
-					map: ( fn ) =>
-						attachments.map( ( attachment ) =>
-							fn( { toJSON: () => attachment } )
-						),
-					first: () => ( { toJSON: () => attachments[ 0 ] } ),
-				} ),
-			} ),
-		};
-		window.wp = { media: jest.fn( () => frame ) };
-		return frame;
-	};
-
-	const images = [
-		{
-			id: 61,
-			mime: 'image/png',
-			url: 'https://example.test/a.png',
-			filename: 'poster-a.png',
-			title: 'poster-a',
-		},
-		{
-			id: 62,
-			mime: 'image/jpeg',
-			url: 'https://example.test/b.jpg',
-			filename: 'poster-b.jpg',
-			title: 'poster-b',
-		},
-	];
-
-	const svg = {
-		attachment_id: 71,
-		available: true,
-		unavailable_reason: null,
-		url: 'https://example.test/b.svg',
-		filename: 'poster-b.svg',
-		title: 'poster-b',
-	};
-
-	const row = ( name ) =>
-		screen.getByRole( 'listitem', { name: new RegExp( name ) } );
-
-	/** Open the batch, name it and choose both images. */
-	const startBatch = async () => {
-		const frame = mediaFrame( images );
-		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Add image versions' } )
-		);
-		expect(
-			screen.getByText( 'Event date: Summer jam, July 10, 2035' )
-		).toBeInTheDocument();
-		fireEvent.change( screen.getByLabelText( 'Use case' ), {
-			target: { value: 'Poster' },
-		} );
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Choose or upload images' } )
-		);
-		expect( window.wp.media ).toHaveBeenCalledWith(
-			expect.objectContaining( { multiple: 'add' } )
-		);
-		act( () => frame.select() );
-		expect( screen.getByText( '2 images selected' ) ).toBeInTheDocument();
-	};
-
-	const batchProps = {
-		eventTitle: 'Summer jam',
-		eventDate: { start_date: '2035-07-10', all_day: true },
-	};
-
-	const creates = ( writes ) =>
-		writes.mock.calls
-			.map( ( [ req ] ) => req )
-			.filter( ( req ) => req.path === BASE );
-
-	it( 'saves each image as its own asset and keeps a refused one for a retry', async () => {
-		let attempt = 0;
-		const writes = jest.fn( ( req ) => {
-			if ( req.path.endsWith( '/sources' ) ) {
-				return Promise.resolve( svg );
-			}
-			attempt++;
-			if ( 2 === attempt ) {
-				return Promise.reject( {
-					code: 'rest_invalid_param',
-					message: 'Invalid parameter(s): source_attachment_id',
-					data: {
-						status: 400,
-						params: {
-							source_attachment_id: 'This SVG file changed.',
+describe( 'ready to publish', () => {
+	it( 'approves a revision with text and days, whatever the verdicts', async () => {
+		const state = {
+			items: [
+				deliverable( {
+					alternatives: [
+						{
+							id: 1,
+							label: '',
+							revisions: [
+								revision( 10, 1, {
+									feedback: {
+										comments: [],
+										verdicts: [
+											{
+												member_id: 2,
+												name: 'Ana Ruiz',
+												verdict: 'reject',
+											},
+										],
+										counts: { approve: 0, reject: 1 },
+									},
+								} ),
+							],
 						},
-					},
-				} );
-			}
-			return Promise.resolve(
-				asset( { id: 80 + attempt, label: req.data.label } )
-			);
-		} );
-		mockApi( { writes } );
-		renderTab( batchProps );
-		await startBatch();
-
-		fireEvent.change(
-			within( row( 'poster-b.jpg' ) ).getByTestId(
-				'fair-events-marketing-version-source-file'
-			),
-			{
-				target: {
-					files: [
-						new window.File( [ '<svg/>' ], 'poster-b.svg', {
-							type: 'image/svg+xml',
-						} ),
 					],
-				},
-			}
-		);
-		expect(
-			await within( row( 'poster-b.jpg' ) ).findByText(
-				'SVG source: poster-b.svg'
-			)
-		).toBeInTheDocument();
-
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Save 2 image versions' } )
-		);
-		await noticeText(
-			'Saved 1 of 2 image versions. The version still listed below was not saved: check its message and save it again.'
-		);
-		const [ first, second ] = creates( writes );
-		expect( first.data ).toEqual( {
-			label: 'Poster',
-			attachment_id: 61,
-			source_attachment_id: null,
-			request_id: expect.stringMatching(
-				/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-			),
-		} );
-		expect( second.data ).toMatchObject( {
-			attachment_id: 62,
-			source_attachment_id: 71,
-		} );
-		expect( second.data.request_id ).not.toBe( first.data.request_id );
-
-		// Only the refused row stays, with its pairing and its reason.
-		expect(
-			screen.queryByRole( 'listitem', { name: /poster-a/ } )
-		).not.toBeInTheDocument();
-		expect(
-			within( row( 'poster-b.jpg' ) ).getByText(
-				'This version was not saved: This SVG file changed.',
-				{ selector: '.components-notice__content' }
-			)
-		).toBeInTheDocument();
-		expect(
-			within( row( 'poster-b.jpg' ) ).getByText(
-				'SVG source: poster-b.svg'
-			)
-		).toBeInTheDocument();
-		// Nothing was saved, so it can still be changed.
-		expect(
-			within( row( 'poster-b.jpg' ) ).getByRole( 'button', {
-				name: 'Remove SVG source of poster-b.jpg',
-			} )
-		).toBeEnabled();
-		expect( screen.getByLabelText( 'Use case' ) ).toBeEnabled();
-
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Save 1 image version' } )
-		);
-		await noticeText( 'Saved 1 image version as “Poster”.' );
-		const third = creates( writes )[ 2 ];
-		expect( third.data ).toEqual( second.data );
-		expect(
-			screen.queryByRole( 'heading', { name: 'New image versions' } )
-		).not.toBeInTheDocument();
-	} );
-
-	it( 'replays an unanswered row exactly and locks it until then', async () => {
-		let attempt = 0;
-		const writes = jest.fn( ( req ) => {
-			attempt++;
-			if ( 2 === attempt ) {
-				return Promise.reject( {
-					code: 'fetch_error',
-					message: 'You are probably offline.',
-				} );
-			}
-			return Promise.resolve(
-				asset( { id: 90 + attempt, label: req.data.label } )
-			);
-		} );
-		mockApi( { writes } );
-		renderTab( batchProps );
-		await startBatch();
-
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Save 2 image versions' } )
-		);
-		await noticeText(
-			'Saved 1 of 2 image versions. The version still listed below was not saved: check its message and save it again.'
-		);
-		expect(
-			within( row( 'poster-b.jpg' ) ).getByText(
-				/it may already be saved/,
-				{ selector: '.components-notice__content' }
-			)
-		).toBeInTheDocument();
-		expect( screen.getByLabelText( 'Use case' ) ).toBeDisabled();
-		expect(
-			within( row( 'poster-b.jpg' ) ).getByRole( 'button', {
-				name: 'Remove poster-b.jpg from this batch',
-			} )
-		).toBeDisabled();
-		expect(
-			within( row( 'poster-b.jpg' ) ).getByRole( 'button', {
-				name: 'Upload SVG source for poster-b.jpg',
-			} )
-		).toHaveAttribute( 'aria-disabled', 'true' );
-
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Save 1 image version' } )
-		);
-		await noticeText( 'Saved 1 image version as “Poster”.' );
-		const sent = creates( writes );
-		expect( sent ).toHaveLength( 3 );
-		expect( sent[ 2 ].data ).toEqual( sent[ 1 ].data );
-	} );
-
-	it( 'parks a batch and restores it, an interrupted save as unanswered', async () => {
-		mockApi( { writes: jest.fn() } );
-		const setTabDirty = jest.fn();
-		const setTabDraft = jest.fn();
-		const { unmount } = renderTab( {
-			...batchProps,
-			setTabDirty,
-			setTabDraft,
-		} );
-		await startBatch();
-		await waitFor( () =>
-			expect( setTabDirty ).toHaveBeenLastCalledWith(
-				'marketing-assets',
-				true
-			)
-		);
-		const draft = setTabDraft.mock.calls.at( -1 )[ 1 ];
-		expect( draft.batch.label ).toBe( 'Poster' );
-		expect( draft.batch.rows ).toHaveLength( 2 );
-		unmount();
-
-		// The second row was being saved when the tab was left.
-		const parked = {
-			...draft,
-			batch: {
-				...draft.batch,
-				rows: [
-					draft.batch.rows[ 0 ],
-					{
-						...draft.batch.rows[ 1 ],
-						status: 'saving',
-						sent: {
-							label: 'Poster',
-							attachment_id: 62,
-							source_attachment_id: null,
-							request_id: draft.batch.rows[ 1 ].requestId,
-						},
-					},
-				],
-			},
-		};
-		renderTab( { ...batchProps, getTabDraft: () => parked } );
-		expect( await screen.findByLabelText( 'Use case' ) ).toHaveValue(
-			'Poster'
-		);
-		expect( screen.getByLabelText( 'Use case' ) ).toBeDisabled();
-		expect(
-			within( row( 'poster-b.jpg' ) ).getByText(
-				/it may already be saved/,
-				{ selector: '.components-notice__content' }
-			)
-		).toBeInTheDocument();
-		expect(
-			within( row( 'poster-a.png' ) ).getByRole( 'button', {
-				name: 'Remove poster-a.png from this batch',
-			} )
-		).toBeEnabled();
-		expect(
-			screen.getByRole( 'button', { name: 'Save 2 image versions' } )
-		).toBeEnabled();
-	} );
-
-	it( 'filters the list by use case', async () => {
-		apiFetch.mockImplementation( ( req ) => {
-			if ( req.path === BRIEF ) {
-				return Promise.resolve( briefResponse() );
-			}
-			if ( req.path.endsWith( '/options' ) ) {
-				return Promise.resolve( options() );
-			}
-			const all = [
-				asset( { id: 1, label: 'Poster' } ),
-				asset( { id: 2, label: 'Story' } ),
-			];
-			const label = new URLSearchParams( req.path.split( '?' )[ 1 ] ).get(
-				'label'
-			);
-			return Promise.resolve( {
-				...list(
-					label ? all.filter( ( a ) => a.label === label ) : all
-				),
-				labels: [ 'Poster', 'Story' ],
-			} );
-		} );
-		renderTab();
-		const filter = await screen.findByRole( 'combobox', {
-			name: 'Filter by use case',
-		} );
-		expect( screen.getAllByRole( 'heading', { level: 3 } ) ).toHaveLength(
-			2
-		);
-		fireEvent.change( filter, { target: { value: 'Story' } } );
-		await waitFor( () =>
-			expect(
-				screen.queryByRole( 'heading', { name: 'Poster' } )
-			).not.toBeInTheDocument()
-		);
-		expect(
-			screen.getByRole( 'heading', { name: 'Story' } )
-		).toBeVisible();
-		expect( apiFetch ).toHaveBeenLastCalledWith( {
-			path: `${ BASE }?per_page=100&page=1&label=Story`,
-		} );
-
-		// Filtering waits while a form is open.
-		fireEvent.change( filter, { target: { value: '' } } );
-		await screen.findByRole( 'heading', { name: 'Poster' } );
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Add image versions' } )
-		);
-		expect(
-			screen.getByRole( 'combobox', { name: 'Filter by use case' } )
-		).toBeDisabled();
-	} );
-} );
-
-describe( 'Image brief', () => {
-	const briefBox = () =>
-		screen.findByRole( 'textbox', { name: 'Image brief' } );
-	const saveBrief = () =>
-		act( async () => {
-			fireEvent.click(
-				screen.getByRole( 'button', { name: 'Save image brief' } )
-			);
-		} );
-
-	it( 'saves exact multi-line text and clears it with an empty save', async () => {
-		const text =
-			'Every poster says “Solsticio de Invierno”.\n\n– Ñandú, café & más!';
-		const writes = jest.fn( ( req ) =>
-			Promise.resolve( briefResponse( req.data.image_brief || null ) )
-		);
-		mockApi( {
-			items: [ asset() ],
-			brief: Promise.resolve( briefResponse( 'Old brief' ) ),
-			writes,
-		} );
-		renderTab();
-
-		expect( await briefBox() ).toHaveValue( 'Old brief' );
-		expect(
-			screen.getByText( /Private: it is not shown on the public/ )
-		).toBeInTheDocument();
-		// The assets keep loading on their own.
-		expect(
-			await screen.findByRole( 'heading', { name: 'Instagram post' } )
-		).toBeInTheDocument();
-
-		fireEvent.change( await briefBox(), { target: { value: text } } );
-		await saveBrief();
-		expect( writes ).toHaveBeenCalledWith( {
-			path: BRIEF,
-			method: 'POST',
-			data: { image_brief: text },
-		} );
-		expect( await noticeText( 'Image brief saved.' ) ).toBeInTheDocument();
-		expect( await briefBox() ).toHaveValue( text );
-
-		fireEvent.change( await briefBox(), { target: { value: '' } } );
-		await saveBrief();
-		expect( writes ).toHaveBeenLastCalledWith(
-			expect.objectContaining( { data: { image_brief: '' } } )
-		);
-		expect(
-			await noticeText( 'Image brief cleared.' )
-		).toBeInTheDocument();
-		expect( await briefBox() ).toHaveValue( '' );
-	} );
-
-	it( 'keeps the typed brief after a failed save', async () => {
-		const setTabDirty = jest.fn();
-		mockApi( {
-			writes: () =>
-				Promise.reject( {
-					code: 'rest_image_brief_save_failed',
-					message: 'The image brief could not be saved. Try again.',
 				} ),
-		} );
-		renderTab( { setTabDirty } );
-
-		fireEvent.change( await briefBox(), {
-			target: { value: 'Keep me' },
-		} );
-		await saveBrief();
-		expect(
-			await noticeText( 'The image brief could not be saved. Try again.' )
-		).toBeInTheDocument();
-		expect( await briefBox() ).toHaveValue( 'Keep me' );
-		expect( setTabDirty ).toHaveBeenLastCalledWith(
-			'marketing-assets',
-			true
-		);
-	} );
-
-	it( 'says Fair Events needs an update and keeps the assets usable', async () => {
-		mockApi( {
-			items: [ asset() ],
-			brief: Promise.reject( {
-				code: 'fair_events_image_brief_unsupported',
-				message: 'Update Fair Events to add an image brief.',
-			} ),
+			],
+		};
+		const writes = mockApi( {
+			state,
+			writes: jest.fn( () => Promise.resolve( state.items[ 0 ] ) ),
 		} );
 		renderTab();
-
-		expect(
-			await noticeText( /Update Fair Events to add an image brief/ )
-		).toBeInTheDocument();
-		expect(
-			screen.queryByRole( 'textbox', { name: 'Image brief' } )
-		).not.toBeInTheDocument();
-		expect(
-			await screen.findByRole( 'button', { name: 'Edit Instagram post' } )
-		).toBeEnabled();
-		expect(
-			screen.getByRole( 'button', { name: 'Add asset' } )
-		).toBeEnabled();
-	} );
-
-	it( 'refuses a brief over the length limit with a reason', async () => {
-		const writes = jest.fn();
-		mockApi( { writes } );
-		renderTab();
-
-		fireEvent.change( await briefBox(), {
-			target: { value: 'x'.repeat( 10001 ) },
-		} );
-		expect(
-			screen.getByText(
-				'The image brief can be up to 10000 characters long.'
-			)
-		).toBeInTheDocument();
-		const button = screen.getByRole( 'button', {
-			name: 'Save image brief',
-		} );
-		expect( button ).toHaveAttribute( 'aria-disabled', 'true' );
-		await saveBrief();
-		expect( writes ).not.toHaveBeenCalled();
-	} );
-
-	it( 'parks the brief with an asset edit, and saving one keeps the other', async () => {
-		const setTabDraft = jest.fn();
-		const writes = jest.fn( ( req ) =>
-			Promise.resolve( briefResponse( req.data.image_brief ) )
-		);
-		mockApi( { items: [ asset() ], writes } );
-		const { unmount } = renderTab( { setTabDraft } );
-
-		fireEvent.change( await briefBox(), {
-			target: { value: 'Brief draft' },
-		} );
 		fireEvent.click(
 			await screen.findByRole( 'button', {
-				name: 'Edit Instagram post',
+				name: 'Move to Ready to publish',
 			} )
 		);
-		fireEvent.change( screen.getByLabelText( 'Text' ), {
-			target: { value: 'Asset draft' },
+		const dialog = screen.getByRole( 'dialog', {
+			name: 'Move to Ready to publish — Instagram story – early bird',
 		} );
-		await waitFor( () => {
-			const draft = setTabDraft.mock.calls.at( -1 )[ 1 ];
-			expect( draft.imageBrief ).toBe( 'Brief draft' );
-			expect( draft.editing.form.text ).toBe( 'Asset draft' );
-		} );
-		const parked = setTabDraft.mock.calls.at( -1 )[ 1 ];
-
-		// Saving the brief keeps the asset edit open and parked.
-		await saveBrief();
-		await waitFor( () => {
-			const draft = setTabDraft.mock.calls.at( -1 )[ 1 ];
-			expect( draft.imageBrief ).toBeUndefined();
-			expect( draft.editing.form.text ).toBe( 'Asset draft' );
-		} );
-		expect( screen.getByLabelText( 'Text' ) ).toHaveValue( 'Asset draft' );
-		unmount();
-
-		// Reopening the tab restores both unsaved edits.
-		mockApi( { items: [ asset() ] } );
-		renderTab( { getTabDraft: () => parked } );
-		expect( await briefBox() ).toHaveValue( 'Brief draft' );
-		expect( await screen.findByLabelText( 'Text' ) ).toHaveValue(
-			'Asset draft'
+		expect(
+			within( dialog ).getByText( '1 rejection' )
+		).toBeInTheDocument();
+		expect(
+			within( dialog ).getByLabelText( 'Text to publish' )
+		).toHaveValue( 'Words of revision 1' );
+		fireEvent.change(
+			within( dialog ).getByLabelText( 'Text to publish' ),
+			{
+				target: { value: 'Final words' },
+			}
 		);
+		fireEvent.change( within( dialog ).getByLabelText( 'From' ), {
+			target: { value: '2026-12-20' },
+		} );
+		fireEvent.change( within( dialog ).getByLabelText( 'To' ), {
+			target: { value: '2026-12-19' },
+		} );
+		expect(
+			within( dialog ).getByText(
+				'The last day cannot be before the first day.'
+			)
+		).toBeInTheDocument();
+		fireEvent.change( within( dialog ).getByLabelText( 'To' ), {
+			target: { value: '2026-12-24' },
+		} );
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', {
+				name: 'Move to Ready to publish',
+			} )
+		);
+		await waitFor( () => expect( writes ).toHaveBeenCalled() );
+		expect( writes.mock.calls[ 0 ][ 0 ] ).toEqual( {
+			path: `${ DELIVERABLES }/5/publication`,
+			method: 'PUT',
+			data: {
+				revision_id: 10,
+				text: 'Final words',
+				text_format: 'plain',
+				use_from: '2026-12-20',
+				use_to: '2026-12-24',
+			},
+		} );
+		expect(
+			await noticeText(
+				'“Instagram story – early bird” is ready to publish.'
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'updates the approved version from a newer revision only when asked', async () => {
+		const state = {
+			items: [
+				deliverable( {
+					phases: { production: true, ready_to_publish: true },
+					alternatives: [
+						{
+							id: 1,
+							label: '',
+							revisions: [ revision( 10, 1 ), revision( 12, 2 ) ],
+						},
+					],
+					publication: {
+						id: 3,
+						text: 'Approved words',
+						text_format: 'plain',
+						use_from: '2026-12-20',
+						use_to: null,
+						media: [ media( 10 ) ],
+						source: {
+							alternative_id: 1,
+							revision_id: 10,
+							number: 1,
+						},
+						approved_by: { id: 1, name: 'Organizer' },
+						approved_at: '2026-12-01T12:00:00Z',
+						legacy_import: false,
+					},
+				} ),
+			],
+		};
+		const writes = mockApi( {
+			state,
+			writes: jest.fn( () => Promise.resolve( state.items[ 0 ] ) ),
+		} );
+		renderTab();
+		fireEvent.click(
+			await within(
+				await screen.findByRole( 'region', {
+					name: 'Ready to publish',
+				} )
+			).findByRole( 'button', { name: 'Update from a newer revision' } )
+		);
+		const dialog = screen.getByRole( 'dialog' );
+		expect( within( dialog ).getByLabelText( 'Revision' ) ).toHaveValue(
+			'12'
+		);
+		expect(
+			within( dialog ).getByLabelText( 'Text to publish' )
+		).toHaveValue( 'Words of revision 2' );
+		expect( within( dialog ).getByLabelText( 'From' ) ).toHaveValue(
+			'2026-12-20'
+		);
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', {
+				name: 'Update Ready to publish item',
+			} )
+		);
+		await waitFor( () => expect( writes ).toHaveBeenCalled() );
+		expect( writes.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+			revision_id: 12,
+			text: 'Words of revision 2',
+			text_format: 'plain',
+			use_from: '2026-12-20',
+			use_to: null,
+		} );
+	} );
+
+	it( 'edits the text of the approved revision without changing the revision', async () => {
+		const state = {
+			items: [
+				deliverable( {
+					phases: { production: false, ready_to_publish: true },
+					publication: {
+						id: 3,
+						text: 'Approved words',
+						text_format: 'plain',
+						use_from: null,
+						use_to: null,
+						media: [ media( 10 ) ],
+						source: {
+							alternative_id: 1,
+							revision_id: 10,
+							number: 1,
+						},
+						approved_by: { id: 1, name: 'Organizer' },
+						approved_at: '2026-12-01T12:00:00Z',
+						legacy_import: false,
+					},
+				} ),
+			],
+		};
+		mockApi( { state } );
+		renderTab();
+		expect(
+			within(
+				await screen.findByRole( 'region', {
+					name: 'Ready to publish',
+				} )
+			).queryByRole( 'button', { name: 'Update from a newer revision' } )
+		).not.toBeInTheDocument();
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Edit text and dates' } )
+		);
+		const dialog = screen.getByRole( 'dialog' );
+		expect( within( dialog ).getByLabelText( 'Revision' ) ).toHaveValue(
+			'10'
+		);
+		expect(
+			within( dialog ).getByLabelText( 'Text to publish' )
+		).toHaveValue( 'Approved words' );
+	} );
+} );
+
+describe( 'details and deletion', () => {
+	it( 'links a team member only with the public-name confirmation', async () => {
+		const state = { items: [ deliverable() ] };
+		const writes = mockApi( {
+			state,
+			writes: jest.fn( () => Promise.resolve( state.items[ 0 ] ) ),
+		} );
+		renderTab();
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'Edit details' } )
+		);
+		fireEvent.click( screen.getByLabelText( 'Ana Ruiz' ) );
+		expect(
+			screen.getByText(
+				/Confirm that the names of the team members you added will be public/
+			)
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole( 'button', { name: 'Save details' } )
+		).toHaveAttribute( 'aria-disabled', 'true' );
+		fireEvent.click(
+			screen.getByLabelText(
+				'Show these names on the public marketing assets page'
+			)
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save details' } )
+		);
+		await waitFor( () => expect( writes ).toHaveBeenCalled() );
+		expect( writes.mock.calls[ 0 ][ 0 ] ).toEqual( {
+			path: `${ DELIVERABLES }/5`,
+			method: 'PATCH',
+			data: { member_ids: [ 2 ], publish_member_names: true },
+		} );
+	} );
+
+	it( 'names the deliverable and its revisions before deleting it', async () => {
+		const state = { items: [ deliverable() ] };
+		const writes = mockApi( {
+			state,
+			writes: jest.fn( () => {
+				state.items = [];
+				return Promise.resolve( { deleted: true } );
+			} ),
+		} );
+		renderTab();
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'Delete' } )
+		);
+		const dialog = screen.getByRole( 'dialog', {
+			name: 'Delete deliverable — Instagram story – early bird',
+		} );
+		expect(
+			within( dialog ).getByText(
+				/is deleted with its 1 revision and all feedback on it/
+			)
+		).toBeInTheDocument();
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', {
+				name: 'Delete deliverable',
+			} )
+		);
+		await waitFor( () =>
+			expect( writes ).toHaveBeenCalledWith( {
+				path: `${ DELIVERABLES }/5`,
+				method: 'DELETE',
+			} )
+		);
+		expect(
+			await noticeText( '“Instagram story – early bird” was deleted.' )
+		).toBeInTheDocument();
+	} );
+
+	it( 'offers no delete for a deliverable that is ready to publish', async () => {
+		mockApi( {
+			state: {
+				items: [
+					deliverable( {
+						phases: { production: true, ready_to_publish: true },
+						publication: {
+							id: 3,
+							text: '',
+							text_format: 'plain',
+							media: [ media( 10 ) ],
+							source: {
+								alternative_id: 1,
+								revision_id: 10,
+								number: 1,
+							},
+							legacy_import: true,
+						},
+					} ),
+				],
+			},
+		} );
+		renderTab();
+		await screen.findByRole( 'button', {
+			name: 'Update Ready to publish item',
+		} );
+		expect(
+			screen.queryByRole( 'button', { name: 'Delete' } )
+		).not.toBeInTheDocument();
 	} );
 } );

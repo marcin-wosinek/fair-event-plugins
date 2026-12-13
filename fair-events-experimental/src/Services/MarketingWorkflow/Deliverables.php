@@ -127,6 +127,10 @@ class Deliverables {
 		if ( $errors ) {
 			return self::invalid( $errors );
 		}
+		$content = self::check_content( (string) $kind, $media, $text );
+		if ( is_wp_error( $content ) ) {
+			return $content;
+		}
 
 		$id = $this->transaction(
 			function () use ( $owner, $params, $kind, $media, $text, $user_id ) {
@@ -155,11 +159,15 @@ class Deliverables {
 	}
 
 	/**
-	 * Rename a deliverable or change its format.
+	 * Rename a deliverable, change its format, or link team members and a
+	 * schedule item. New member links need the confirmed public-name
+	 * disclosure (`publish_member_names`), as on marketing assets. A
+	 * deliverable mirrored from a marketing asset saves its name and links
+	 * on that asset, so the Event Content Studio API reads the same.
 	 *
 	 * @param Owner $owner          Owner.
 	 * @param int   $deliverable_id Deliverable ID.
-	 * @param array $params         `label`, `format`.
+	 * @param array $params         `label`, `format`, `member_ids`, `publish_member_names`, `schedule_item_id`.
 	 * @return array|WP_Error
 	 */
 	public function update( Owner $owner, $deliverable_id, array $params ) {
@@ -167,15 +175,97 @@ class Deliverables {
 		if ( is_wp_error( $row ) ) {
 			return $row;
 		}
-		$errors = array_merge( self::check_label( $params, false ), self::check_format( $params ) );
+		$errors  = array_merge( self::check_label( $params, false ), self::check_format( $params ), self::check_links_shape( $params ) );
+		$linking = (bool) array_intersect_key( $params, array_flip( array( 'member_ids', 'schedule_item_id', 'publish_member_names' ) ) );
+		if ( $linking && ! $owner instanceof EventDateOwner ) {
+			$errors['member_ids'] = self::error( 'marketing_deliverable_links_unavailable', __( 'Team members and schedule items can only be linked on an event date.', 'fair-events-experimental' ) );
+		}
 		if ( $errors ) {
 			return self::invalid( $errors );
 		}
+
+		if ( MarketingWorkflowRepository::LEGACY_MARKETING === $row['legacy_source'] ) {
+			$result = $this->update_legacy_marketing( $owner, $row, $params );
+		} else {
+			$result = $this->transaction(
+				function () use ( $owner, $row, $params, $linking ) {
+					return $this->update_native( $owner, $row, $params, $linking );
+				}
+			);
+		}
+
+		return is_wp_error( $result ) ? $result : $this->get( $owner, $row['id'] );
+	}
+
+	/**
+	 * Save a mirrored marketing asset's name and links where it is stored;
+	 * the mirror copies them back. Its format stays on the deliverable.
+	 *
+	 * @param Owner $owner  Event date owner.
+	 * @param array $row    Deliverable row.
+	 * @param array $params Checked fields.
+	 * @return true|WP_Error
+	 */
+	private function update_legacy_marketing( Owner $owner, array $row, array $params ) {
+		$legacy = array_intersect_key( $params, array_flip( array( 'label', 'member_ids', 'publish_member_names', 'schedule_item_id' ) ) );
+		if ( $legacy ) {
+			$saved = ( new MarketingAssets() )->update_asset( $owner->event_date(), (int) $row['legacy_id'], $legacy );
+			if ( is_wp_error( $saved ) ) {
+				return $saved;
+			}
+		}
+		if ( array_key_exists( 'format', $params ) && ! $this->repository->update_deliverable( $row['id'], array( 'format' => (string) $params['format'] ) ) ) {
+			return self::save_failed();
+		}
+		return true;
+	}
+
+	/**
+	 * Save a deliverable's name, format and links, inside a transaction.
+	 *
+	 * @param Owner $owner   Owner.
+	 * @param array $row     Deliverable row.
+	 * @param array $params  Checked fields.
+	 * @param bool  $linking Whether links were sent.
+	 * @return true|WP_Error
+	 */
+	private function update_native( Owner $owner, array $row, array $params, $linking ) {
+		$locked = $this->repository->find_deliverable( $row['id'], true );
+		if ( ! $locked ) {
+			return self::not_found();
+		}
 		$changes = array_intersect_key( $params, array_flip( array( 'label', 'format' ) ) );
+
+		$links = null;
+		if ( $linking ) {
+			$disclosures = $this->repository->members_for( array( $row['id'] ) )[ $row['id'] ] ?? array();
+			$stored      = array(
+				'member_ids'       => array_map( 'intval', array_keys( $disclosures ) ),
+				'disclosures'      => $disclosures,
+				'schedule_item_id' => $locked['schedule_item_id'],
+			);
+			$fields      = array(
+				'member_ids'       => array_key_exists( 'member_ids', $params ) ? array_values( array_unique( array_map( 'intval', $params['member_ids'] ) ) ) : $stored['member_ids'],
+				'schedule_item_id' => array_key_exists( 'schedule_item_id', $params ) ? ( $params['schedule_item_id'] ? (int) $params['schedule_item_id'] : null ) : $stored['schedule_item_id'],
+			);
+			$checked     = ( new MarketingAssets() )->check_links( $owner->event_date(), $fields, $params, $stored );
+			if ( is_wp_error( $checked ) ) {
+				return $checked;
+			}
+			if ( $checked['errors'] ) {
+				return self::invalid( $checked['errors'] );
+			}
+			$links                       = $checked['links'];
+			$changes['schedule_item_id'] = $checked['final']['schedule_item_id'];
+		}
+
 		if ( $changes && ! $this->repository->update_deliverable( $row['id'], $changes ) ) {
 			return self::save_failed();
 		}
-		return $this->get( $owner, $row['id'] );
+		if ( null !== $links && ! $this->repository->replace_members( $row['id'], $links ) ) {
+			return self::save_failed();
+		}
+		return true;
 	}
 
 	/**
@@ -199,6 +289,10 @@ class Deliverables {
 		$media = $this->check_media( $row['kind'], $params['media'] ?? null );
 		if ( is_wp_error( $media ) ) {
 			return $media;
+		}
+		$content = self::check_content( $row['kind'], $media, $text );
+		if ( is_wp_error( $content ) ) {
+			return $content;
 		}
 
 		$result = $this->transaction(
@@ -248,6 +342,10 @@ class Deliverables {
 		$media = $this->check_media( $row['kind'], $params['media'] ?? null );
 		if ( is_wp_error( $media ) ) {
 			return $media;
+		}
+		$content = self::check_content( $row['kind'], $media, $text );
+		if ( is_wp_error( $content ) ) {
+			return $content;
 		}
 
 		$result = $this->transaction(
@@ -374,11 +472,7 @@ class Deliverables {
 			return $previous;
 		}
 		if ( $previous['legacy'] ) {
-			return new WP_Error(
-				'marketing_deliverable_legacy',
-				__( 'This deliverable comes from the Marketing or Production tab. Delete it there.', 'fair-events-experimental' ),
-				array( 'status' => 409 )
-			);
+			return $this->delete_legacy( $owner, $previous );
 		}
 
 		$result = $this->transaction(
@@ -387,15 +481,37 @@ class Deliverables {
 					return self::not_found();
 				}
 				if ( $this->repository->active_publications_for( array( $previous['id'] ) ) ) {
-					return new WP_Error(
-						'marketing_deliverable_published',
-						__( 'This deliverable is ready to publish. Its source and review history are kept while it is published.', 'fair-events-experimental' ),
-						array( 'status' => 409 )
-					);
+					return self::published_conflict();
 				}
 				return $this->repository->delete_deliverables( array( $previous['id'] ) ) ? true : self::save_failed();
 			}
 		);
+
+		return is_wp_error( $result ) ? $result : $previous;
+	}
+
+	/**
+	 * Delete a deliverable mirrored from a legacy marketing or production
+	 * asset by deleting that asset where it is stored, so the Event Content
+	 * Studio API and the review requests see the same list. The mirror then
+	 * removes the deliverable. A published one is kept like a native one.
+	 *
+	 * @param Owner $owner    Owner.
+	 * @param array $previous The shaped deliverable.
+	 * @return array|WP_Error The deliverable as it was.
+	 */
+	private function delete_legacy( Owner $owner, array $previous ) {
+		if ( $previous['publication'] ) {
+			return self::published_conflict();
+		}
+		if ( ! $owner instanceof EventDateOwner ) {
+			return self::not_found();
+		}
+
+		$service = MarketingWorkflowRepository::LEGACY_PRODUCTION === $previous['legacy']['source']
+			? new ProductionAssets()
+			: new MarketingAssets();
+		$result  = $service->delete_asset( $owner->event_date(), (int) $previous['legacy']['id'] );
 
 		return is_wp_error( $result ) ? $result : $previous;
 	}
@@ -407,8 +523,8 @@ class Deliverables {
 	 */
 
 	/**
-	 * Check submitted media against a deliverable kind: one image (with an
-	 * optional SVG source), 1 to 30 ordered frames, or one video with up to
+	 * Check submitted media against a deliverable kind: at most one image
+	 * (with an optional SVG source), 1 to 30 ordered frames, or one video with up to
 	 * 30 ordered stills. Every file must be usable and readable by the user.
 	 *
 	 * @param string $kind  Deliverable kind.
@@ -467,13 +583,13 @@ class Deliverables {
 		}
 
 		$valid = array(
-			MarketingWorkflowRepository::KIND_IMAGE  => 1 === ( $counts['image'] ?? 0 ),
+			MarketingWorkflowRepository::KIND_IMAGE  => ( $counts['image'] ?? 0 ) <= 1,
 			MarketingWorkflowRepository::KIND_FRAMES => ( $counts['frame'] ?? 0 ) >= 1 && ( $counts['frame'] ?? 0 ) <= self::MAX_FRAMES,
 			MarketingWorkflowRepository::KIND_VIDEO  => 1 === ( $counts['video'] ?? 0 ) && ( $counts['still'] ?? 0 ) <= self::MAX_FRAMES,
 		);
 		if ( ! $valid[ $kind ] ) {
 			$messages = array(
-				MarketingWorkflowRepository::KIND_IMAGE  => __( 'A single image needs exactly one image.', 'fair-events-experimental' ),
+				MarketingWorkflowRepository::KIND_IMAGE  => __( 'A single image has one image at most.', 'fair-events-experimental' ),
 				/* translators: %d: maximum number of frames */
 				MarketingWorkflowRepository::KIND_FRAMES => sprintf( __( 'Ordered frames need 1 to %d images.', 'fair-events-experimental' ), self::MAX_FRAMES ),
 				/* translators: %d: maximum number of stills */
@@ -483,6 +599,23 @@ class Deliverables {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * A single image may be text only; every revision needs a file or
+	 * readable text.
+	 *
+	 * @param string  $kind  Deliverable kind.
+	 * @param array[] $media Checked media.
+	 * @param array   $text  Checked `{ text, text_format }`.
+	 * @return true|WP_Error
+	 */
+	private static function check_content( $kind, array $media, array $text ) {
+		if ( $media || MarketingWorkflowRepository::KIND_IMAGE !== $kind ) {
+			return true;
+		}
+		$readable = MarketingAssets::FORMAT_HTML === $text['text_format'] ? MarketingAssetHtml::has_readable_content( $text['text'] ) : MarketingAssets::has_meaningful_text( $text['text'] );
+		return $readable ? true : self::invalid( array( 'content' => self::error( 'marketing_revision_content_required', __( 'Add an image, text, or both.', 'fair-events-experimental' ) ) ) );
 	}
 
 	/**
@@ -505,6 +638,39 @@ class Deliverables {
 			return array( 'label' => self::error( 'marketing_deliverable_label_too_long', sprintf( __( 'The name can be up to %d characters long.', 'fair-events-experimental' ), MarketingAssets::MAX_LABEL_LENGTH ) ) );
 		}
 		return array();
+	}
+
+	/**
+	 * Check the shape of submitted links: a list of team member IDs (up to
+	 * the marketing asset limit), a boolean disclosure confirmation, and a
+	 * schedule item ID or null.
+	 *
+	 * @param array $params Submitted fields.
+	 * @return array Field errors.
+	 */
+	private static function check_links_shape( array $params ) {
+		$errors = array();
+		if ( array_key_exists( 'member_ids', $params ) ) {
+			$ids = $params['member_ids'];
+			if ( ! is_array( $ids ) || array_values( $ids ) !== $ids || array_filter(
+				$ids,
+				static function ( $id ) {
+					return ! is_numeric( $id ) || (int) $id < 1 || (string) (int) $id !== (string) $id;
+				}
+			) ) {
+				$errors['member_ids'] = self::error( 'marketing_deliverable_members_invalid', __( 'Send the team members as a list of IDs.', 'fair-events-experimental' ) );
+			} elseif ( count( array_unique( array_map( 'intval', $ids ) ) ) > MarketingAssets::MAX_MEMBERS ) {
+				/* translators: %d: maximum number of team members */
+				$errors['member_ids'] = self::error( 'marketing_deliverable_too_many_members', sprintf( __( 'A deliverable can link up to %d team members.', 'fair-events-experimental' ), MarketingAssets::MAX_MEMBERS ) );
+			}
+		}
+		if ( array_key_exists( 'publish_member_names', $params ) && ! is_bool( $params['publish_member_names'] ) ) {
+			$errors['publish_member_names'] = self::error( 'marketing_deliverable_publish_names_invalid', __( 'Confirm the public team member names with true or false.', 'fair-events-experimental' ) );
+		}
+		if ( array_key_exists( 'schedule_item_id', $params ) && null !== $params['schedule_item_id'] && ( ! is_numeric( $params['schedule_item_id'] ) || (int) $params['schedule_item_id'] < 1 ) ) {
+			$errors['schedule_item_id'] = self::error( 'marketing_deliverable_schedule_item_invalid', __( 'Choose a schedule item of this event, or none.', 'fair-events-experimental' ) );
+		}
+		return $errors;
 	}
 
 	/**
@@ -1004,6 +1170,19 @@ class Deliverables {
 			'marketing_deliverable_not_found',
 			__( 'This deliverable does not exist here. Reload the page to see the current list.', 'fair-events-experimental' ),
 			array( 'status' => 404 )
+		);
+	}
+
+	/**
+	 * Error for deleting a published deliverable.
+	 *
+	 * @return WP_Error
+	 */
+	private static function published_conflict() {
+		return new WP_Error(
+			'marketing_deliverable_published',
+			__( 'This deliverable is ready to publish. Its source and review history are kept while it is published.', 'fair-events-experimental' ),
+			array( 'status' => 409 )
 		);
 	}
 

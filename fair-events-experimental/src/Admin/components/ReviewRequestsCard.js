@@ -1,5 +1,5 @@
 /**
- * Review requests card - shared by the Marketing and Production tabs
+ * Review requests card - shared by design and production feedback
  * (#2631, #2633)
  *
  * Organizers ask event team members for feedback on selected assets. Each
@@ -14,7 +14,7 @@
  *   under `{requestsPath}/invitations/{id}/revoke|replace`;
  * - `items`: `[ { id, label, thumb } ]` every asset a request can include;
  * - `team`: `[ { id, name, surname } ]` current teammates;
- * - `copy`: translated wording (see the Marketing and Production tabs).
+ * - `copy`: translated wording (design or production feedback).
  *
  * @package FairEventsExperimental
  */

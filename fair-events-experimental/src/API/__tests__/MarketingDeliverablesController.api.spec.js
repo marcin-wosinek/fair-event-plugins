@@ -413,6 +413,22 @@ test.describe( 'MarketingDeliverablesController', () => {
 				'media'
 			)
 		).toBe( 'marketing_media_count' );
+		// A single image may be text only, but not empty.
+		expect(
+			await fieldCode(
+				await create( { kind: 'image', media: [], text: '   ' } ),
+				'content'
+			)
+		).toBe( 'marketing_revision_content_required' );
+		const textOnly = await create( {
+			kind: 'image',
+			media: [],
+			text: 'WhatsApp group: see you at 7 pm',
+		} );
+		expect( textOnly.status() ).toBe( 201 );
+		expect(
+			( await textOnly.json() ).alternatives[ 0 ].revisions[ 0 ].media
+		).toEqual( [] );
 		expect(
 			await fieldCode(
 				await create( {
@@ -441,7 +457,12 @@ test.describe( 'MarketingDeliverablesController', () => {
 				'format'
 			)
 		).toBe( 'marketing_deliverable_format_invalid' );
-		expect( ( await list( id ) ).items ).toEqual( [] );
+		// Only the text-only item was created.
+		expect(
+			( await list( id ) ).items.map(
+				( item ) => item.alternatives[ 0 ].revisions[ 0 ].text
+			)
+		).toEqual( [ 'WhatsApp group: see you at 7 pm' ] );
 	} );
 
 	test( 'publishing revision 1 keeps it approved while new drafts are saved', async () => {
@@ -647,5 +668,228 @@ test.describe( 'MarketingDeliverablesController', () => {
 			`${ deliverablesPath( id ) }/${ mirrored.id }`
 		);
 		expect( refused.status() ).toBe( 409 );
+		expect( ( await refused.json() ).code ).toBe(
+			'marketing_deliverable_published'
+		);
+		await ok(
+			await api.get( `${ assetsPath( id ) }/${ asset.id }`, {
+				headers: adminHeaders,
+			} )
+		);
+	} );
+
+	test( 'links need their features: team management and the schedule', async () => {
+		const id = await createEvent();
+		const created = await ok(
+			await send( 'POST', deliverablesPath( id ), {
+				kind: 'image',
+				label: 'Poster',
+				media: [
+					{ role: 'image', attachment_id: await image( 'links' ) },
+				],
+			} ),
+			201
+		);
+		const item = `${ deliverablesPath( id ) }/${ created.id }`;
+		const team = await send( 'PATCH', item, {
+			member_ids: [ 999999 ],
+			publish_member_names: true,
+		} );
+		expect( team.status() ).toBe( 409 );
+		expect( ( await team.json() ).code ).toBe(
+			'marketing_asset_team_unavailable'
+		);
+		const schedule = await send( 'PATCH', item, {
+			schedule_item_id: 999999,
+		} );
+		expect( schedule.status() ).toBe( 409 );
+		expect( ( await schedule.json() ).code ).toBe(
+			'marketing_asset_schedule_unavailable'
+		);
+		expect(
+			await fieldCode(
+				await send( 'PATCH', item, { member_ids: 'all' } ),
+				'member_ids'
+			)
+		).toBe( 'marketing_deliverable_members_invalid' );
+		// Nothing changed.
+		const read = await ok(
+			await api.get( item, { headers: adminHeaders } )
+		);
+		expect( read.members ).toEqual( [] );
+		expect( read.schedule_item_id ).toBeNull();
+	} );
+} );
+
+test.describe( 'MarketingDeliverablesController with team members', () => {
+	test.describe.configure( { mode: 'serial' } );
+
+	let api;
+	const eventDateIds = [];
+	const attachmentIds = [];
+	const memberIds = [];
+
+	const ok = async ( res, status = 200 ) => {
+		const body = await res.json();
+		expect( res.status(), JSON.stringify( body ) ).toBe( status );
+		return body;
+	};
+	const post = async ( path, data, status = 201 ) =>
+		ok( await api.post( path, { headers: adminHeaders, data } ), status );
+
+	test.beforeAll( async () => {
+		api = await request.newContext( { baseURL: BASE_URL } );
+		await setBundles( { 'marketing-assets': true, 'team-members': true } );
+	} );
+
+	test.afterAll( async () => {
+		test.setTimeout( CLEANUP_HOOK_TIMEOUT_MS );
+		await cleanupMarketingFixtures( {
+			eventDateIds,
+			attachmentIds,
+			memberIds,
+			contexts: [ api ],
+		} );
+	} );
+
+	test( 'links team members with the name confirmation and deletes legacy work where it is stored', async () => {
+		const date = await post( EVENT_DATES_PATH, {
+			title: `Deliverable links ${ Date.now() }`,
+			start_date: '2035-11-04',
+			start_time: '18:00:00',
+			end_date: '2035-11-04',
+			end_time: '20:00:00',
+		} );
+		eventDateIds.push( date.id );
+		const id = date.id;
+		const member = await post( '/wp-json/fair-events/v1/team-members', {
+			name: 'Lina',
+			surname: 'Links',
+		} );
+		memberIds.push( member.id );
+		await post( `${ EVENT_DATES_PATH }/${ id }/team-members`, {
+			member_id: member.id,
+		} );
+		const media = await ok(
+			await api.post( '/wp-json/wp/v2/media', {
+				headers: {
+					...adminHeaders,
+					'Content-Type': 'image/png',
+					'Content-Disposition': 'attachment; filename="links.png"',
+				},
+				data: png( 24, 20 ),
+			} ),
+			201
+		);
+		attachmentIds.push( media.id );
+
+		// A native deliverable: a new link needs the confirmation.
+		const native = await post( deliverablesPath( id ), {
+			kind: 'image',
+			label: 'Poster',
+			media: [ { role: 'image', attachment_id: media.id } ],
+		} );
+		const nativePath = `${ deliverablesPath( id ) }/${ native.id }`;
+		const unconfirmed = await api.fetch( nativePath, {
+			method: 'PATCH',
+			headers: adminHeaders,
+			data: { member_ids: [ member.id ] },
+		} );
+		expect( unconfirmed.status() ).toBe( 400 );
+		expect(
+			( await unconfirmed.json() ).data.details.member_ids.code
+		).toBe( 'marketing_asset_publication_unconfirmed' );
+		const linked = await ok(
+			await api.fetch( nativePath, {
+				method: 'PATCH',
+				headers: adminHeaders,
+				data: {
+					member_ids: [ member.id ],
+					publish_member_names: true,
+					format: 'instagram-post',
+				},
+			} )
+		);
+		expect( linked.members ).toEqual( [
+			{ id: member.id, name: 'Lina Links', public: true },
+		] );
+		expect( linked.format ).toBe( 'instagram-post' );
+
+		// A mirrored marketing asset saves its name and links on the asset.
+		const asset = await post( assetsPath( id ), {
+			label: 'Legacy post',
+			text: 'Hello',
+		} );
+		const mirrored = (
+			await ok(
+				await api.get( deliverablesPath( id ), {
+					headers: adminHeaders,
+				} )
+			)
+		).items.find( ( item ) => item.legacy?.id === asset.id );
+		const renamed = await ok(
+			await api.fetch( `${ deliverablesPath( id ) }/${ mirrored.id }`, {
+				method: 'PATCH',
+				headers: adminHeaders,
+				data: {
+					label: 'Renamed post',
+					member_ids: [ member.id ],
+					publish_member_names: true,
+					format: 'whatsapp-status',
+				},
+			} )
+		);
+		expect( renamed.label ).toBe( 'Renamed post' );
+		expect( renamed.format ).toBe( 'whatsapp-status' );
+		expect( renamed.members.map( ( m ) => m.id ) ).toEqual( [ member.id ] );
+		const legacy = await ok(
+			await api.get( `${ assetsPath( id ) }/${ asset.id }`, {
+				headers: adminHeaders,
+			} )
+		);
+		expect( legacy.label ).toBe( 'Renamed post' );
+		expect( legacy.member_ids ).toEqual( [ member.id ] );
+
+		// An unpublished production still is deleted from production.
+		const productionPath = `${ EVENT_DATES_PATH }/${ id }/production-assets`;
+		const withImage = await post( assetsPath( id ), {
+			label: 'Legacy image',
+			attachment_id: media.id,
+		} );
+		const still = await post( productionPath, {
+			kind: 'still',
+			marketing_asset_id: withImage.id,
+		} );
+		const stillDeliverable = (
+			await ok(
+				await api.get( deliverablesPath( id ), {
+					headers: adminHeaders,
+				} )
+			)
+		).items.find(
+			( item ) =>
+				'production' === item.legacy?.source &&
+				item.legacy.id === still.id
+		);
+		expect( stillDeliverable.publication ).toBeNull();
+		const deleted = await ok(
+			await api.delete(
+				`${ deliverablesPath( id ) }/${ stillDeliverable.id }`,
+				{ headers: adminHeaders }
+			)
+		);
+		expect( deleted.deleted ).toBe( true );
+		const production = await ok(
+			await api.get( productionPath, { headers: adminHeaders } )
+		);
+		expect( production.assets.map( ( a ) => a.id ) ).not.toContain(
+			still.id
+		);
+		const after = await ok(
+			await api.get( deliverablesPath( id ), { headers: adminHeaders } )
+		);
+		expect( after.items.map( ( item ) => item.id ) ).not.toContain(
+			stillDeliverable.id
+		);
 	} );
 } );

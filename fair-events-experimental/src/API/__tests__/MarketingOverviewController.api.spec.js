@@ -203,12 +203,12 @@ test.describe( 'MarketingOverviewController', () => {
 		);
 
 		// A video with two revisions is one asset; production-only opens
-		// the Production tab.
+		// the Marketing tab, which holds Production (#2733).
 		expect( rows[ day31Production.id ] ).toMatchObject( {
 			asset_count: 1,
 		} );
 		expect( rows[ day31Production.id ].manage_url ).toContain(
-			`event_date_id=${ day31Production.id }&tab=production`
+			`event_date_id=${ day31Production.id }&tab=marketing-assets`
 		);
 		expect( rows[ todayDate.id ].title ).toMatch( /^Overview today/ );
 

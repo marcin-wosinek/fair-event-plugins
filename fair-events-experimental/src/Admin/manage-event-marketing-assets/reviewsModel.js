@@ -8,23 +8,6 @@ export const reviewsPath = ( eventDateId ) =>
 	`/fair-events/v1/event-dates/${ eventDateId }/marketing-reviews`;
 
 /**
- * Feedback keyed by asset ID.
- *
- * @param {Object|null} data Organizer view from the API.
- * @return {Object} `{ [assetId]: { comments, reactions } }`.
- */
-export function feedbackByAsset( data ) {
-	const out = {};
-	( data?.feedback || [] ).forEach( ( entry ) => {
-		out[ entry.asset_id ] = {
-			comments: entry.comments || [],
-			reactions: entry.reactions || [],
-		};
-	} );
-	return out;
-}
-
-/**
  * Add or remove an ID from a selection, keeping the order of first choice.
  *
  * @param {number[]} selected Selected IDs.
@@ -78,24 +61,4 @@ export function requestedAssetIds( data ) {
 		review.asset_ids.forEach( ( id ) => ids.add( id ) )
 	);
 	return ids;
-}
-
-/**
- * Approvals and rejections among an asset version's verdicts. Stored
- * reactions predate the wording (#2744): `love` counts as an approval and
- * `dislike` as a rejection.
- *
- * @param {Object[]} reactions `{ reaction }` rows.
- * @return {Object} `{ approve, reject }`.
- */
-export function verdictCounts( reactions ) {
-	const counts = { approve: 0, reject: 0 };
-	( reactions || [] ).forEach( ( { reaction } ) => {
-		if ( 'love' === reaction ) {
-			counts.approve++;
-		} else if ( 'dislike' === reaction ) {
-			counts.reject++;
-		}
-	} );
-	return counts;
 }

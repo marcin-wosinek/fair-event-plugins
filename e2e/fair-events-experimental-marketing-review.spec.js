@@ -6,8 +6,8 @@
  * reviewer opens it: only the requested version is shown, with its PNG and
  * SVG downloads. The reviewer approves, changes to Reject, clears and
  * approves again (#2744), and sends written feedback; then the organizer
- * sees the verdict and its counts beside that version with the reviewer's
- * name, and revokes the link after a confirmation naming them; the link
+ * sees the verdict and its counts in that version's review history on
+ * the Marketing tab (#2733) with the reviewer's name, and revokes the link after a confirmation naming them; the link
  * then stops working. A signed-in teammate rejects the other version from
  * the team review page, and the organizer sees that verdict too.
  *
@@ -21,6 +21,17 @@ import { setExperimentalFeature } from './support/experimental-features.js';
 
 const manageUrl = ( id ) =>
 	`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ id }&tab=marketing-assets`;
+
+// Feedback on approved work is in each card's review history.
+async function openHistories( page ) {
+	const summaries = page.getByText( 'Source and review history', {
+		exact: true,
+	} );
+	await expect( summaries.first() ).toBeVisible();
+	for ( const summary of await summaries.all() ) {
+		await summary.click();
+	}
+}
 
 async function apiFetch( page, options ) {
 	await page.waitForFunction(
@@ -160,7 +171,12 @@ test.describe( 'Marketing design feedback', () => {
 			.context()
 			.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
 		await page.goto( manageUrl( eventDateId ) );
-		await page.getByRole( 'button', { name: 'Request feedback' } ).click();
+		await page
+			.locator( '.fair-events-review-reviews', {
+				has: page.getByRole( 'heading', { name: 'Design feedback' } ),
+			} )
+			.getByRole( 'button', { name: 'Request feedback' } )
+			.click();
 		const dialog = page.getByRole( 'dialog' );
 		await dialog
 			.getByLabel( `Poster (${ imageName }-v2.png)`, { exact: true } )
@@ -239,8 +255,9 @@ test.describe( 'Marketing design feedback', () => {
 				reviewer.getByLabel( 'Written feedback' )
 			).toHaveValue( '' );
 
-			// Organizer sees the attributed feedback beside that version.
+			// Organizer sees the attributed feedback on that version.
 			await page.reload();
+			await openHistories( page );
 			const feedback = page.locator( '.fair-events-marketing-feedback' );
 			await expect( feedback ).toHaveCount( 1 );
 			await expect(
@@ -321,6 +338,7 @@ test.describe( 'Marketing design feedback', () => {
 		}
 
 		await page.reload();
+		await openHistories( page );
 		await expect(
 			page.getByText( `Noor Signed${ suffix }: Reject` )
 		).toBeVisible();

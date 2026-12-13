@@ -613,6 +613,60 @@ class MarketingAssets {
 			);
 		}
 
+		$checked = $this->check_links( $event_date, $final, $params, $stored );
+		if ( is_wp_error( $checked ) ) {
+			return $checked;
+		}
+		// A shape error found earlier is kept over a link error on the same field.
+		$errors = array_merge( $checked['errors'], $errors );
+		$final  = $checked['final'];
+
+		if ( $errors ) {
+			return self::invalid( $errors );
+		}
+
+		if ( $stored ) {
+			$ok = $this->repository->update( $stored['id'], $final );
+			$id = $stored['id'];
+		} else {
+			$id = $this->repository->insert(
+				array_merge(
+					$final,
+					array(
+						'event_date_id' => (int) $event_date->id,
+						'request_uuid'  => $request,
+					)
+				)
+			);
+			$ok = $id > 0;
+		}
+
+		if ( ! $ok || ! $this->repository->replace_members( $id, $checked['links'] ) ) {
+			return self::save_failed();
+		}
+
+		return $id;
+	}
+
+	/**
+	 * Check the team member and schedule links of a write, inside its
+	 * transaction. New member links need the team feature, a member on this
+	 * date's team and the confirmed public-name disclosure
+	 * (`publish_member_names`); links already stored may only be removed
+	 * while the team feature is off. A new schedule item must be on the
+	 * date's schedule while it is on. Locked rows keep a concurrent unlink
+	 * in order. Shared with the marketing workflow's deliverables (#2733).
+	 *
+	 * @param EventDates $event_date Event date.
+	 * @param array      $fields     Fields after the write: `member_ids`, `schedule_item_id`.
+	 * @param array      $params     Submitted fields.
+	 * @param array|null $stored     Stored `member_ids`, `disclosures` (version by member ID) and `schedule_item_id`; null on create.
+	 * @return array|WP_Error `{ errors, final, links }`: field errors, the fields with links that left the team or schedule dropped, and the disclosure version to store by member ID.
+	 */
+	public function check_links( EventDates $event_date, array $fields, array $params, $stored ) {
+		$errors = array();
+		$final  = $fields;
+
 		// Team members: new links need the team feature and a member on
 		// this date's team; links already stored may only be removed while
 		// it is off. Locked rows keep a concurrent unlink in order.
@@ -687,26 +741,6 @@ class MarketingAssets {
 			}
 		}
 
-		if ( $errors ) {
-			return self::invalid( $errors );
-		}
-
-		if ( $stored ) {
-			$ok = $this->repository->update( $stored['id'], $final );
-			$id = $stored['id'];
-		} else {
-			$id = $this->repository->insert(
-				array_merge(
-					$final,
-					array(
-						'event_date_id' => (int) $event_date->id,
-						'request_uuid'  => $request,
-					)
-				)
-			);
-			$ok = $id > 0;
-		}
-
 		// Publishing records the accepted disclosure on every submitted
 		// link; otherwise each kept link keeps its own.
 		$links = array();
@@ -714,11 +748,11 @@ class MarketingAssets {
 			$links[ $member_id ] = $publish ? self::DISCLOSURE_VERSION : ( $stored_disclosures[ $member_id ] ?? 0 );
 		}
 
-		if ( ! $ok || ! $this->repository->replace_members( $id, $links ) ) {
-			return self::save_failed();
-		}
-
-		return $id;
+		return array(
+			'errors' => $errors,
+			'final'  => $final,
+			'links'  => $links,
+		);
 	}
 
 	/**

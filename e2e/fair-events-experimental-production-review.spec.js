@@ -1,15 +1,18 @@
 /**
- * Event production assets and team feedback (#2633, #2692).
+ * Event production assets and team feedback (#2633, #2692), read on the
+ * Marketing tab (#2733).
  *
- * An organizer opens the Production tab of an event, uploads two named
- * videos in parallel (an Instagram Story and a WhatsApp clip) and a still
- * made of a PNG and an SVG source. A signed-in team member opens the review
- * page, tells the videos apart, downloads the intended cut and leaves written
- * feedback on each video and the still. The organizer then uploads a new
- * Instagram Story revision: the earlier feedback stays on its revision and
- * the WhatsApp clip is untouched. The organizer sees each comment beside the
- * right asset and revision. The review page stays usable at a phone
- * width, and a signed-out visitor is sent to log in.
+ * Two named videos (an Instagram Story and a WhatsApp clip) and a still
+ * made of a PNG and an SVG source are added to an event through the
+ * production API; a file that is not a PNG is refused. An old link to the
+ * Production tab opens the Marketing tab, which lists all three in
+ * Production. A signed-in team member opens the review page, tells the
+ * videos apart, downloads the intended cut and leaves written feedback on
+ * each video and the still. A new Instagram Story cut is added: the earlier
+ * feedback stays on its revision and the WhatsApp clip is untouched. The
+ * organizer sees each comment on the right deliverable and revision. The
+ * review page stays usable at a phone width, and a signed-out visitor is
+ * sent to log in.
  *
  * Verdicts (#2744): the team member approves the still and rejects the
  * first Instagram Story cut. After the new cut, the rejection stays on
@@ -17,8 +20,8 @@
  * verdict by name with counts per still and revision. The personal-link
  * teammate approves the still too.
  *
- * Personal links: the organizer selects the assets and a teammate without a
- * WordPress account in the Production tab, copies that teammate's link, and
+ * Personal links: the organizer selects the still and a teammate without a
+ * WordPress account on the Marketing tab, copies that teammate's link, and
  * the teammate opens it signed out, sees only the selected asset and leaves
  * feedback that the organizer then reads attributed to them.
  *
@@ -57,6 +60,45 @@ async function apiFetch( page, options ) {
 // The notice itself; WordPress also repeats it in a screen-reader live region.
 const notice = ( page, text ) =>
 	page.locator( '.components-notice__content', { hasText: text } );
+
+// Upload one file through the production route: `video`, `png` or `svg`.
+async function uploadFile( page, eventDateId, kind, name, mime, buffer ) {
+	await page.waitForFunction(
+		() => typeof window.wp?.apiFetch === 'function'
+	);
+	return page.evaluate(
+		async ( args ) => {
+			const bytes = Uint8Array.from( atob( args.base64 ), ( c ) =>
+				c.charCodeAt( 0 )
+			);
+			const body = new window.FormData();
+			body.append( 'kind', args.kind );
+			body.append(
+				'file',
+				new window.File( [ bytes ], args.name, { type: args.mime } )
+			);
+			const result = await window.wp.apiFetch( {
+				path: `/fair-events/v1/event-dates/${ args.eventDateId }/production-assets/files`,
+				method: 'POST',
+				body,
+			} );
+			return result.attachment_id;
+		},
+		{
+			eventDateId,
+			kind,
+			name,
+			mime,
+			base64: buffer.toString( 'base64' ),
+		}
+	);
+}
+
+// A deliverable's card in the Production section.
+const productionCard = ( page, name ) =>
+	page
+		.getByRole( 'region', { name: 'Production', exact: true } )
+		.getByRole( 'region', { name, exact: true } );
 
 test.describe( 'Production assets and team feedback', () => {
 	test.describe.configure( { mode: 'serial' } );
@@ -123,91 +165,106 @@ test.describe( 'Production assets and team feedback', () => {
 			data: { member_id: memberId },
 		} );
 
-		// Organizer: two named videos and a PNG + SVG still.
-		await page.goto( manageUrl( eventDateId ) );
-		await expect(
-			page.getByRole( 'heading', { name: 'Videos', exact: true } )
-		).toBeVisible();
-		const videoForm = page.locator( '.fair-events-production-form', {
-			has: page.getByRole( 'heading', { name: 'Add a video' } ),
-		} );
+		// Two named videos and a PNG + SVG still, as a production tool adds them.
+		const production = `/fair-events/v1/event-dates/${ eventDateId }/production-assets`;
+		await page.goto( '/wp-admin/admin.php?page=fair-events-manage-event' );
+		const videoIds = {};
 		for ( const [ name, file ] of [
 			[ 'Instagram Story', 'story' ],
 			[ 'WhatsApp', 'whatsapp' ],
 		] ) {
-			await videoForm.getByLabel( 'Name' ).fill( name );
-			await videoForm.getByLabel( 'Video file' ).setInputFiles( {
-				name: `${ stem }-${ file }.mp4`,
-				mimeType: 'video/mp4',
-				buffer: cut( file ),
+			const video = await apiFetch( page, {
+				path: production,
+				method: 'POST',
+				data: {
+					kind: 'video',
+					title: name,
+					video_attachment_id: await uploadFile(
+						page,
+						eventDateId,
+						'video',
+						`${ stem }-${ file }.mp4`,
+						'video/mp4',
+						cut( file )
+					),
+				},
 			} );
-			await videoForm
-				.getByRole( 'button', { name: 'Add video' } )
-				.click();
-			await expect(
-				notice( page, 'The video was added.' ).first()
-			).toBeVisible();
-			await expect(
-				page.getByRole( 'heading', { name, exact: true } )
-			).toBeVisible();
+			videoIds[ file ] = video.id;
 		}
+		await apiFetch( page, {
+			path: production,
+			method: 'POST',
+			data: {
+				kind: 'still',
+				title: 'Poster',
+				attachment_id: await uploadFile(
+					page,
+					eventDateId,
+					'png',
+					`${ stem }.png`,
+					'image/png',
+					png( 40, 30 )
+				),
+				source_attachment_id: await uploadFile(
+					page,
+					eventDateId,
+					'svg',
+					`${ stem }.svg`,
+					'image/svg+xml',
+					Buffer.from( SVG )
+				),
+			},
+		} );
+		// A file that is not a PNG is refused.
+		const refused = await page.evaluate( async ( path ) => {
+			const body = new window.FormData();
+			body.append( 'kind', 'png' );
+			body.append(
+				'file',
+				new window.File( [ 'not an image' ], 'bad.png', {
+					type: 'image/png',
+				} )
+			);
+			try {
+				await window.wp.apiFetch( {
+					path: `${ path }/files`,
+					method: 'POST',
+					body,
+				} );
+				return null;
+			} catch ( error ) {
+				return error.message;
+			}
+		}, production );
+		expect( refused ).toContain( 'This file is not a PNG image.' );
 
-		const stillForm = page.locator( '.fair-events-production-form', {
-			has: page.getByRole( 'heading', { name: 'Add a still' } ),
-		} );
-		await stillForm.getByLabel( 'Name' ).fill( 'Poster' );
-		await stillForm.getByLabel( 'Rendered PNG' ).setInputFiles( {
-			name: `${ stem }.png`,
-			mimeType: 'image/png',
-			buffer: png( 40, 30 ),
-		} );
-		await stillForm.getByLabel( 'SVG source' ).setInputFiles( {
-			name: `${ stem }.svg`,
-			mimeType: 'image/svg+xml',
-			buffer: Buffer.from( SVG ),
-		} );
-		await stillForm.getByRole( 'button', { name: 'Add still' } ).click();
-		await expect( notice( page, 'The still was added.' ) ).toBeVisible();
-
-		// Reopening the event shows both videos and the paired still.
-		await page.reload();
-		const stillCard = page.locator( '.fair-events-production-card', {
-			hasText: 'Poster',
-		} );
+		// An old Production tab link opens the Marketing tab, with all
+		// three in Production.
+		await page.goto( manageUrl( eventDateId ) );
+		await expect( page ).toHaveURL( /tab=marketing-assets/ );
 		await expect(
-			stillCard.getByRole( 'link', { name: 'Download PNG' } )
+			page.getByRole( 'tab', { name: 'Marketing', selected: true } )
 		).toBeVisible();
 		await expect(
-			stillCard.getByRole( 'link', { name: 'Download SVG source' } )
+			page.getByRole( 'tab', { name: 'Production' } )
+		).toHaveCount( 0 );
+		const stillCard = productionCard( page, 'Poster' );
+		await expect(
+			stillCard.getByRole( 'link', { name: 'SVG source' } ).first()
 		).toBeVisible();
 		await expect(
-			page.locator( 'video.fair-events-production-media' )
-		).toHaveCount( 2 );
-
-		// An unsupported file is refused with a message; saved assets stay.
-		await stillForm.getByLabel( 'Rendered PNG' ).setInputFiles( {
-			name: `${ stem }-bad.png`,
-			mimeType: 'image/png',
-			buffer: Buffer.from( 'not an image' ),
-		} );
-		await stillForm.getByLabel( 'Name' ).fill( 'Broken' );
-		await stillForm.getByRole( 'button', { name: 'Add still' } ).click();
+			productionCard( page, 'Instagram Story' ).locator( 'video' )
+		).toHaveCount( 1 );
 		await expect(
-			notice( page, 'This file is not a PNG image.' )
-		).toBeVisible();
-		await page.reload();
-		await expect(
-			page.locator( '.fair-events-production-card' )
-		).toHaveCount( 3 );
+			productionCard( page, 'WhatsApp' ).locator( 'video' )
+		).toHaveCount( 1 );
 
 		// Team member: signed in, on the review page.
 		const visitor = await browser.newContext();
 		const reviewer = await visitor.newPage();
 		try {
 			const reviewUrl = new URL(
-				await page
-					.getByRole( 'link', { name: 'Open team review page' } )
-					.getAttribute( 'href' )
+				( await apiFetch( page, { path: production } ) ).review_url
 			);
 
 			// Signed out: sent to log in, nothing shown.
@@ -300,30 +357,22 @@ test.describe( 'Production assets and team feedback', () => {
 				story.getByText( 'Verdict saved: Reject.' )
 			).toBeVisible();
 
-			// The organizer uploads a new Instagram Story cut; the reviewer
-			// sees it as current, with the earlier cut and note in history.
-			const organizerStory = page.locator(
-				'.fair-events-production-card',
-				{
-					has: page.getByRole( 'heading', {
-						name: 'Instagram Story',
-						exact: true,
-					} ),
-				}
-			);
-			await organizerStory
-				.getByLabel( 'Upload a new revision of Instagram Story' )
-				.setInputFiles( {
-					name: `${ stem }-story-2.mp4`,
-					mimeType: 'video/mp4',
-					buffer: cut( 'story-two' ),
-				} );
-			await organizerStory
-				.getByRole( 'button', { name: 'Upload revision' } )
-				.click();
-			await expect(
-				notice( page, 'A new revision of “Instagram Story” was added.' )
-			).toBeVisible();
+			// A new Instagram Story cut; the reviewer sees it as current,
+			// with the earlier cut and note in history.
+			await apiFetch( page, {
+				path: `${ production }/${ videoIds.story }/revisions`,
+				method: 'POST',
+				data: {
+					video_attachment_id: await uploadFile(
+						page,
+						eventDateId,
+						'video',
+						`${ stem }-story-2.mp4`,
+						'video/mp4',
+						cut( 'story-two' )
+					),
+				},
+			} );
 
 			await reviewer.reload();
 			await expect(
@@ -375,59 +424,41 @@ test.describe( 'Production assets and team feedback', () => {
 			await visitor.close();
 		}
 
-		// Organizer: each comment sits beside the right asset and revision.
+		// Organizer: each comment sits on the right deliverable and revision.
 		await page.reload();
-		const organizerStill = page.locator( '.fair-events-production-card', {
-			hasText: 'Poster',
-		} );
+		const organizerStill = productionCard( page, 'Poster' );
 		await expect(
 			organizerStill.getByText( 'Make the logo bigger' )
 		).toBeVisible();
 		await expect(
 			organizerStill.getByText( 'Trim the intro' )
 		).toHaveCount( 0 );
-		const organizerStory = page.locator( '.fair-events-production-card', {
-			has: page.getByRole( 'heading', {
-				name: 'Instagram Story',
-				exact: true,
-			} ),
-		} );
-		await expect(
-			organizerStory.getByText( 'Current revision (2)' )
-		).toBeVisible();
-		await organizerStory.getByText( 'Earlier revisions (1)' ).click();
-		await expect(
-			organizerStory
-				.locator( '.fair-events-production-history' )
-				.getByText( 'Trim the intro' )
-		).toBeVisible();
-		await expect( organizerStory.getByText( login ).first() ).toBeVisible();
-		const history = organizerStory.locator(
-			'.fair-events-production-history'
-		);
-		await expect(
-			history.getByText( `Leo Prod${ suffix }: Reject` )
-		).toBeVisible();
-		await expect( history.getByText( '1 rejection' ) ).toBeVisible();
-		await expect(
-			organizerStory
-				.locator( '.fair-events-production-verdicts' )
-				.first()
-				.getByText( '0 approvals' )
-		).toBeVisible();
 		await expect(
 			organizerStill.getByText( `Leo Prod${ suffix }: Approve` )
 		).toBeVisible();
 		await expect( organizerStill.getByText( '1 approval' ) ).toBeVisible();
-		const organizerWhatsapp = page.locator(
-			'.fair-events-production-card',
-			{
-				has: page.getByRole( 'heading', {
-					name: 'WhatsApp',
-					exact: true,
-				} ),
-			}
+
+		const organizerStory = productionCard( page, 'Instagram Story' );
+		const current = organizerStory
+			.locator( '.fair-events-workflow-revision' )
+			.first();
+		await expect(
+			current.getByText( /revision 2 \(latest\)$/ )
+		).toBeVisible();
+		await expect(
+			current.getByText( 'No feedback on this revision yet.' )
+		).toBeVisible();
+		await organizerStory.getByText( 'Earlier revisions (1)' ).click();
+		const history = organizerStory.locator(
+			'.fair-events-workflow-history'
 		);
+		await expect( history.getByText( 'Trim the intro' ) ).toBeVisible();
+		await expect(
+			history.getByText( `Leo Prod${ suffix }: Reject` )
+		).toBeVisible();
+		await expect( history.getByText( '1 rejection' ) ).toBeVisible();
+
+		const organizerWhatsapp = productionCard( page, 'WhatsApp' );
 		await expect(
 			organizerWhatsapp.getByText( 'Add subtitles' )
 		).toBeVisible();
@@ -458,7 +489,14 @@ test.describe( 'Production assets and team feedback', () => {
 			.context()
 			.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
 		await page.goto( manageUrl( eventDateId ) );
-		await page.getByRole( 'button', { name: 'Request feedback' } ).click();
+		await page
+			.locator( '.fair-events-review-reviews', {
+				has: page.getByRole( 'heading', {
+					name: 'Video and still feedback',
+				} ),
+			} )
+			.getByRole( 'button', { name: 'Request feedback' } )
+			.click();
 		const dialog = page.getByRole( 'dialog', { name: 'Request feedback' } );
 		await expect(
 			dialog.getByRole( 'button', { name: 'Create links' } )
@@ -538,9 +576,7 @@ test.describe( 'Production assets and team feedback', () => {
 
 		// The organizer sees the comment on the Poster, by the teammate.
 		await page.reload();
-		const organizerStill = page.locator( '.fair-events-production-card', {
-			hasText: 'Poster',
-		} );
+		const organizerStill = productionCard( page, 'Poster' );
 		await expect(
 			organizerStill.getByText( 'Poster needs a date' )
 		).toBeVisible();
