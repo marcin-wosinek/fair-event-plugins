@@ -243,6 +243,33 @@ row under the position.
 Transactions keeps "Reset filters" (back to Paid + Live) next to "Clear
 filters" (every criterion off).
 
+## DataViews request lifecycle
+
+`usePaginatedDataView.js` is the one exception to "the shared code only
+renders". It serves the server-paginated `DataViews` lists — Fair Audience
+**Events** (`fair-audience/src/Admin/events-list/EventsList.js`) and Fair
+Events **All Events** (`fair-events/src/Admin/all-events/AllEvents.js`), #2763.
+It is not re-exported from `index.js`; import the file directly:
+
+```javascript
+import usePaginatedDataView from 'fair-events-shared/src/admin-table/usePaginatedDataView.js';
+
+const { items, isLoading, paginationInfo, queryArgs } = usePaginatedDataView( {
+	path: '/fair-events/v1/event-dates/all',
+	view,
+	appendFilters, // optional, stable: ( params, view ) => void
+} );
+```
+
+- It serializes `search`, `orderby`, `order` (default `desc`), `per_page` and
+  `page`, omitting empty values. Each screen appends its own filter parameters
+  in `appendFilters` and keeps its fields, actions and endpoint.
+- It fetches with `apiFetch( { path, parse: false } )` and reads
+  `X-WP-Total` / `X-WP-TotalPages`; missing headers mean `0` items and `1`
+  page, explicit zeroes are kept.
+- On a failed request it logs the error, ends loading and keeps the previous
+  rows and totals.
+
 ## Review example
 
 A test-only page shows every piece with synthetic rows: long names, missing

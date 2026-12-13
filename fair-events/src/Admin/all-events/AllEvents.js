@@ -10,6 +10,7 @@ import {
 	decodeEntityText,
 	getEventDisplayTitle,
 } from 'fair-events-shared';
+import usePaginatedDataView from 'fair-events-shared/src/admin-table/usePaginatedDataView.js';
 import { formatEventTiming } from '../components/eventTiming.js';
 
 const { manageEventUrl } = window.fairEventsAllEventsData || {};
@@ -52,6 +53,17 @@ const DEFAULT_LAYOUTS = {
 	table: {},
 };
 
+const FILTER_PARAMS = [ 'link_type', 'occurrence_type', 'venue_id' ];
+
+// List-specific filters; `venue_id` may be `none` for dates without a location.
+function appendListFilters( params, view ) {
+	for ( const filter of view.filters || [] ) {
+		if ( FILTER_PARAMS.includes( filter.field ) && filter.value ) {
+			params.append( filter.field, filter.value );
+		}
+	}
+}
+
 function getLinkTypeLabel( value ) {
 	const option = LINK_TYPE_OPTIONS.find( ( o ) => o.value === value );
 	return option ? option.label : value;
@@ -63,10 +75,6 @@ function getOccurrenceTypeLabel( value ) {
 }
 
 export default function AllEvents() {
-	const [ events, setEvents ] = useState( [] );
-	const [ totalItems, setTotalItems ] = useState( 0 );
-	const [ totalPages, setTotalPages ] = useState( 0 );
-	const [ isLoading, setIsLoading ] = useState( true );
 	const [ view, setView ] = useState( DEFAULT_VIEW );
 	const [ expanded, setExpanded ] = useState( () => new Set() );
 	const [ venues, setVenues ] = useState( [] );
@@ -277,78 +285,16 @@ export default function AllEvents() {
 		[ expanded, toggleExpanded, venues, venueOptions ]
 	);
 
-	const queryArgs = useMemo( () => {
-		const params = new URLSearchParams();
-
-		if ( view.search ) {
-			params.append( 'search', view.search );
-		}
-
-		if ( view.sort?.field ) {
-			params.append( 'orderby', view.sort.field );
-			params.append( 'order', view.sort.direction || 'desc' );
-		}
-
-		if ( view.perPage ) {
-			params.append( 'per_page', view.perPage );
-		}
-		if ( view.page ) {
-			params.append( 'page', view.page );
-		}
-
-		// Apply filters.
-		if ( view.filters ) {
-			for ( const filter of view.filters ) {
-				if ( filter.field === 'link_type' && filter.value ) {
-					params.append( 'link_type', filter.value );
-				}
-				if ( filter.field === 'occurrence_type' && filter.value ) {
-					params.append( 'occurrence_type', filter.value );
-				}
-				if ( filter.field === 'venue_id' && filter.value ) {
-					params.append( 'venue_id', filter.value );
-				}
-			}
-		}
-
-		return params.toString();
-	}, [ view ] );
-
-	const loadEvents = useCallback( () => {
-		setIsLoading( true );
-
-		const path = `/fair-events/v1/event-dates/all${
-			queryArgs ? '?' + queryArgs : ''
-		}`;
-
-		apiFetch( { path, parse: false } )
-			.then( ( response ) => {
-				const total = Number.parseInt(
-					response.headers.get( 'X-WP-Total' ) || '0',
-					10
-				);
-				const pages = Number.parseInt(
-					response.headers.get( 'X-WP-TotalPages' ) || '1',
-					10
-				);
-				setTotalItems( total );
-				setTotalPages( pages );
-				return response.json();
-			} )
-			.then( ( data ) => {
-				setEvents( data );
-				setIsLoading( false );
-			} )
-			.catch( ( err ) => {
-				// eslint-disable-next-line no-console
-				console.error( 'Error loading events:', err );
-				setIsLoading( false );
-			} );
-	}, [ queryArgs ] );
-
-	useEffect( () => {
-		loadEvents();
-	}, [ loadEvents ] );
+	const {
+		items: events,
+		isLoading,
+		paginationInfo,
+		queryArgs,
+	} = usePaginatedDataView( {
+		path: '/fair-events/v1/event-dates/all',
+		view,
+		appendFilters: appendListFilters,
+	} );
 
 	// Stale expanded ids should not leak across pages/filters.
 	useEffect( () => {
@@ -395,14 +341,6 @@ export default function AllEvents() {
 			},
 		],
 		[]
-	);
-
-	const paginationInfo = useMemo(
-		() => ( {
-			totalItems,
-			totalPages,
-		} ),
-		[ totalItems, totalPages ]
 	);
 
 	return (
