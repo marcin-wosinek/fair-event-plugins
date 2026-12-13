@@ -284,7 +284,7 @@ export default function ClosedSalesPatternsSection() {
 									'fair-events'
 								) }
 					</Button>
-					<span className="fair-events-shared-signup-status">
+					<span className="fair-events-closed-sales-patterns-status">
 						{ isDirty
 							? __( 'You have unsaved changes.', 'fair-events' )
 							: __( 'No unsaved changes.', 'fair-events' ) }
