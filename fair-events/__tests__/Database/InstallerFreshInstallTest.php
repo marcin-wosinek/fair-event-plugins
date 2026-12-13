@@ -107,6 +107,20 @@ class Installer_Fresh_Install_WPDB {
 	public $legacy_columns = array();
 
 	/**
+	 * Schedule rows the 3.65.0 batches read (objects shaped as its SELECT).
+	 *
+	 * @var object[]
+	 */
+	public $program_rows = array();
+
+	/**
+	 * Last database error; the double never fails a read.
+	 *
+	 * @var string
+	 */
+	public $last_error = '';
+
+	/**
 	 * Charset clause for CREATE TABLE statements.
 	 *
 	 * @return string Empty clause.
@@ -238,6 +252,20 @@ class Installer_Fresh_Install_WPDB {
 	 */
 	public function get_results( $prepared ) {
 		$this->record( $prepared );
+
+		// The 3.65.0 batches: rows after the cursor, up to the limit.
+		if ( is_array( $prepared ) && 0 === strpos( $prepared['query'], 'SELECT s.id' ) ) {
+			list( , , $cursor, $limit ) = $prepared['args'];
+			$rows                       = array_values(
+				array_filter(
+					$this->program_rows,
+					static function ( $row ) use ( $cursor ) {
+						return (int) $row->id > $cursor;
+					}
+				)
+			);
+			return array_slice( $rows, 0, $limit );
+		}
 
 		// Columns dbDelta() created, and legacy columns it kept, exist.
 		if ( is_array( $prepared ) && 0 === strpos( $prepared['query'], 'SHOW COLUMNS FROM %i LIKE %s' ) ) {
@@ -634,5 +662,189 @@ class InstallerFreshInstallTest extends TestCase {
 			}
 		}
 		return $steps;
+	}
+
+	/**
+	 * Queries recorded with the given template, with their arguments.
+	 *
+	 * @param string $query Query template.
+	 * @return array[] Argument lists.
+	 */
+	private function query_args( $query ) {
+		$args = array();
+		foreach ( $this->db->data_queries as $prepared ) {
+			if ( is_array( $prepared ) && $query === $prepared['query'] ) {
+				$args[] = $prepared['args'];
+			}
+		}
+		return $args;
+	}
+
+	/**
+	 * A fresh site gets program elements without the retired columns, and
+	 * ticket options open to bookings by default (#2703).
+	 *
+	 * @return void
+	 */
+	public function test_fresh_install_has_program_first_schema() {
+		Installer::install();
+
+		$items   = $this->db->table_sql['wp_fair_events_schedule_items'];
+		$options = $this->db->table_sql['wp_fair_events_ticket_options'];
+		foreach ( array( 'bookable', 'description', 'location' ) as $column ) {
+			$this->assertDoesNotMatchRegularExpression( '/^\s*' . $column . '\s/m', $items, $column );
+		}
+		$this->assertMatchesRegularExpression( '/^\s*booking_closed TINYINT\(1\) NOT NULL DEFAULT 0,/m', $options );
+	}
+
+	/**
+	 * Legacy schedule rows get their titles and booking restrictions in
+	 * batches, and only then are the retired columns dropped.
+	 *
+	 * @return void
+	 */
+	public function test_3_65_0_backfills_in_batches_then_drops_retired_columns() {
+		$this->stored_version( '3.64.0' );
+		$this->db->legacy_columns['wp_fair_events_schedule_items'] = array( 'bookable', 'description', 'location' );
+		$this->db->program_rows                                    = array(
+			(object) array(
+				'id'               => 3,
+				'event_date_id'    => 7,
+				'ticket_option_id' => 11,
+				'title'            => '',
+				'legacy_bookable'  => '0',
+				'option_id'        => 11,
+				'option_name'      => 'Acro &amp; Flow',
+			),
+			(object) array(
+				'id'               => 4,
+				'event_date_id'    => 7,
+				'ticket_option_id' => 12,
+				'title'            => 'Own title',
+				'legacy_bookable'  => '1',
+				'option_id'        => 12,
+				'option_name'      => 'Juggling',
+			),
+			(object) array(
+				'id'               => 9,
+				'event_date_id'    => 7,
+				'ticket_option_id' => 13,
+				'title'            => '  ',
+				'legacy_bookable'  => '1',
+				'option_id'        => 13,
+				'option_name'      => 'Yoga',
+			),
+		);
+		$GLOBALS['_fair_test_filters']['fair_events_program_migration_batch_size'] = static function () {
+			return 2;
+		};
+		$GLOBALS['_fair_test_actions'] = array();
+
+		try {
+			Installer::maybe_upgrade();
+		} finally {
+			unset( $GLOBALS['_fair_test_filters']['fair_events_program_migration_batch_size'] );
+		}
+
+		$this->assertSame( array( array( 4 ), array( 9 ) ), $GLOBALS['_fair_test_actions']['fair_events_program_migration_batch_done'] );
+		$this->assertSame(
+			array( array( 'wp_fair_events_schedule_items', 'Acro &amp; Flow', 3 ), array( 'wp_fair_events_schedule_items', 'Yoga', 9 ) ),
+			$this->query_args( "UPDATE %i SET title = %s WHERE id = %d AND TRIM(title) = ''" ),
+			'Blank workshop titles are copied as stored; a stored title stays.'
+		);
+		$this->assertSame(
+			array( array( 'wp_fair_events_ticket_options', 11 ) ),
+			$this->query_args( 'UPDATE %i SET booking_closed = 1 WHERE id = %d AND booking_closed = 0' )
+		);
+		foreach ( array( 'description', 'location', 'bookable' ) as $column ) {
+			$this->assertSame( 1, $this->db->count_queries( 'ALTER TABLE %i DROP COLUMN ' . $column ), $column );
+		}
+		$this->assertSame( Schema::DB_VERSION, Schema::get_db_version() );
+	}
+
+	/**
+	 * A workshop whose title cannot be resolved is reported and kept; the
+	 * other rows migrate, but the columns stay and the version waits. Once
+	 * repaired, the retry finishes.
+	 *
+	 * @return void
+	 */
+	public function test_3_65_0_unresolved_title_defers_cleanup_until_repaired() {
+		$this->stored_version( '3.64.0' );
+		$this->db->legacy_columns['wp_fair_events_schedule_items'] = array( 'bookable', 'description', 'location' );
+		$this->db->program_rows                                    = array(
+			(object) array(
+				'id'               => 5,
+				'event_date_id'    => 7,
+				'ticket_option_id' => 21,
+				'title'            => '',
+				'legacy_bookable'  => '1',
+				'option_id'        => null,
+				'option_name'      => null,
+			),
+			(object) array(
+				'id'               => 6,
+				'event_date_id'    => 7,
+				'ticket_option_id' => 22,
+				'title'            => '',
+				'legacy_bookable'  => '1',
+				'option_id'        => 22,
+				'option_name'      => 'Acro',
+			),
+		);
+
+		Installer::maybe_upgrade();
+
+		$this->assertSame( '3.64.0', Schema::get_db_version() );
+		$this->assertSame(
+			array(
+				array(
+					'event_date_id'    => 7,
+					'schedule_item_id' => 5,
+					'ticket_option_id' => 21,
+					'reason'           => 'ticket_option_missing',
+				),
+			),
+			get_option( Installer::PROGRAM_UNRESOLVED_OPTION )
+		);
+		$this->assertSame( array( array( 'wp_fair_events_schedule_items', 'Acro', 6 ) ), $this->query_args( "UPDATE %i SET title = %s WHERE id = %d AND TRIM(title) = ''" ) );
+		$this->assertSame( 0, $this->db->count_queries( 'ALTER TABLE %i DROP COLUMN bookable' ) );
+
+		// Repaired: the row has a title now.
+		$this->db->program_rows[0]->title = 'Recovered';
+		$this->db->program_rows[1]->title = 'Acro';
+		Installer::maybe_upgrade();
+
+		$this->assertSame( Schema::DB_VERSION, Schema::get_db_version() );
+		$this->assertFalse( get_option( Installer::PROGRAM_UNRESOLVED_OPTION ) );
+		$this->assertSame( 1, $this->db->count_queries( 'ALTER TABLE %i DROP COLUMN bookable' ) );
+	}
+
+	/**
+	 * A column drop that fails keeps 3.64.0; the retry drops only what is
+	 * left.
+	 *
+	 * @return void
+	 */
+	public function test_3_65_0_partial_column_drop_resumes() {
+		$this->stored_version( '3.64.0' );
+		$this->db->legacy_columns['wp_fair_events_schedule_items'] = array( 'bookable', 'description', 'location' );
+		$this->db->failing_queries                                 = array( 'DROP COLUMN location' );
+
+		Installer::maybe_upgrade();
+
+		$this->assertSame( '3.64.0', Schema::get_db_version() );
+		$this->assertSame( 0, $this->db->count_queries( 'ALTER TABLE %i DROP COLUMN bookable' ) );
+
+		// description went before the failure.
+		$this->db->legacy_columns['wp_fair_events_schedule_items'] = array( 'bookable', 'location' );
+		$this->db->failing_queries                                 = array();
+		$this->db->data_queries                                    = array();
+		Installer::maybe_upgrade();
+
+		$this->assertSame( Schema::DB_VERSION, Schema::get_db_version() );
+		$this->assertSame( 0, $this->db->count_queries( 'ALTER TABLE %i DROP COLUMN description' ) );
+		$this->assertSame( 1, $this->db->count_queries( 'ALTER TABLE %i DROP COLUMN location' ) );
+		$this->assertSame( 1, $this->db->count_queries( 'ALTER TABLE %i DROP COLUMN bookable' ) );
 	}
 }

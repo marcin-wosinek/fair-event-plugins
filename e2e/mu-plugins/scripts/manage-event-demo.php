@@ -304,10 +304,9 @@ function fair_e2e_demo_seed() {
 			array(
 				'event_date_id'    => $event_date_id,
 				'ticket_option_id' => $workshop[0],
-				'bookable'         => true,
+				'title'            => \FairEvents\Models\TicketOption::get_by_id( $workshop[0] )->name,
 				'start_datetime'   => $workshop[2],
 				'end_datetime'     => $workshop[3],
-				'location'         => $workshop[1],
 				'sort_order'       => $sort++,
 			)
 		);
@@ -321,11 +320,9 @@ function fair_e2e_demo_seed() {
 		ScheduleItem::create(
 			array(
 				'event_date_id'  => $event_date_id,
-				'bookable'       => false,
 				'title'          => $program_item[0],
 				'start_datetime' => $program_item[1],
 				'end_datetime'   => $program_item[2],
-				'location'       => $program_item[3],
 				'sort_order'     => $sort++,
 			)
 		);

@@ -13,7 +13,6 @@ use FairEvents\Helpers\EventTimingSql;
 use FairEvents\Models\EventDates;
 use FairEvents\Models\EventTicket;
 use FairEvents\Models\EventTicketActivity;
-use FairEvents\Models\ScheduleItem;
 use FairEvents\Models\TicketType;
 use WP_Error;
 
@@ -517,10 +516,10 @@ class TicketCapacity {
 
 		$needed_options = $needed['ticket_options'] ?? array();
 		$options        = self::get_ticket_option_rows( array_keys( $needed_options ) );
-		// A workshop its schedule marks as not bookable has no place to
-		// give, whatever its capacity. Read here so the answer is the one
-		// committed before the caller's locks were taken.
-		$not_bookable = ScheduleItem::filter_non_bookable_option_ids( array_keys( $needed_options ) );
+		// A workshop closed to new bookings has no place to give, whatever
+		// its capacity. Read here so the answer is the one committed before
+		// the caller's locks were taken.
+		$not_bookable = EventSchedule::filter_non_bookable_option_ids( array_keys( $needed_options ) );
 		foreach ( $needed_options as $option_id => $by_event_date ) {
 			if ( in_array( (int) $option_id, $not_bookable, true ) ) {
 				$shortages[] = array(

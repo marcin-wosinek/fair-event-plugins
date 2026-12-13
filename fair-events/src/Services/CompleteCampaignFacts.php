@@ -241,17 +241,21 @@ class CompleteCampaignFacts {
 			return self::source_unavailable();
 		}
 
+		$closed = EventSchedule::non_bookable_option_ids( $owner_id );
+		if ( '' !== $wpdb->last_error ) {
+			return self::source_unavailable();
+		}
+
 		$items        = array();
 		$not_bookable = array();
 		foreach ( $stored as $item ) {
-			$projected = self::schedule_item( $item, $options, $date_shift );
+			$projected = self::schedule_item( $item, $options, $date_shift, $closed );
 			if ( is_wp_error( $projected ) ) {
 				return $projected;
 			}
 			$items[ (int) $item->id ] = $projected;
 
-			// As EventSchedule::non_bookable_option_ids() reads it.
-			if ( null !== $projected['ticketOptionId'] && ! (bool) $item->bookable ) {
+			if ( null !== $projected['ticketOptionId'] && ! $projected['bookable'] ) {
 				$not_bookable[] = $projected['ticketOptionId'];
 			}
 		}
@@ -271,9 +275,11 @@ class CompleteCampaignFacts {
 	 * @param ScheduleItem       $item       Stored item.
 	 * @param array<int, object> $options    The owner's ticket options by ID.
 	 * @param \DateInterval|null $date_shift Shift from the owner to the occurrence.
+	 * @param int[]              $closed     Ticket options closed to new bookings
+	 *                                       (EventSchedule::non_bookable_option_ids()).
 	 * @return array|WP_Error
 	 */
-	public static function schedule_item( ScheduleItem $item, array $options, $date_shift = null ) {
+	public static function schedule_item( ScheduleItem $item, array $options, $date_shift = null, array $closed = array() ) {
 		$ticket_option_id = $item->ticket_option_id ? (int) $item->ticket_option_id : null;
 
 		if ( null !== $ticket_option_id && ! isset( $options[ $ticket_option_id ] ) ) {
@@ -319,15 +325,18 @@ class CompleteCampaignFacts {
 			'sourceId'       => (int) $item->id,
 			'ticketOptionId' => $ticket_option_id,
 			'title'          => $title,
-			'description'    => self::text( $item->description ),
+			// Program descriptions were retired (#2703); visitors reach
+			// them through links from marked groups.
+			'description'    => null,
 			'startsAtLocal'  => $start,
 			'endsAtLocal'    => $end,
-			'location'       => self::text( $item->location ),
+			// Rooms were retired with them (#2703).
+			'location'       => null,
 			// Teaching languages have no source (#2423 was dropped).
 			'languages'      => null,
 			// Whether the workshop can be chosen with a ticket, regardless of
 			// remaining capacity. A standalone item is never a ticket choice.
-			'bookable'       => null !== $ticket_option_id && (bool) $item->bookable,
+			'bookable'       => null !== $ticket_option_id && ! in_array( $ticket_option_id, array_map( 'intval', $closed ), true ),
 		);
 	}
 

@@ -330,16 +330,6 @@ export default function EventSchedule( {
 			return '';
 		}
 		const name = entryName( removeTarget );
-		if ( removeTarget.ticket_option_id && ! removeTarget.bookable ) {
-			return sprintf(
-				/* translators: %s: workshop name */
-				__(
-					'Remove %s from the schedule? Once you save, its add-on in Prices can be booked again: this schedule entry was keeping new bookings closed.',
-					'fair-events-experimental'
-				),
-				name
-			);
-		}
 		if ( removeTarget.ticket_option_id ) {
 			return sprintf(
 				/* translators: %s: workshop name */

@@ -131,7 +131,9 @@ class Installer {
 	 * a whole-ticket refund, which is what each one is (#2637). The 3.64.0
 	 * ticket type kind column defaults to 'standard', so every existing ticket
 	 * type keeps its behaviour, and the "A la carta" activity tables start
-	 * empty (#2600).
+	 * empty (#2600). The 3.65.0 ticket option booking_closed column
+	 * defaults to open; migrate_to_3_65_0() backfills it from the retired
+	 * schedule column (#2703).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */
@@ -497,8 +499,17 @@ class Installer {
 			$sale_alerts_upgraded = \FairEvents\Notifications\SaleAlertSettings::upgrade_format();
 		}
 
+		// Only record 3.65.0 once every schedule entry has its own title,
+		// every legacy booking restriction is on its ticket option, and the
+		// retired schedule columns are gone, so an interrupted or blocked
+		// upgrade resumes on the next maybe_upgrade().
+		$program_migrated = true;
+		if ( version_compare( $current_version, '3.65.0', '<' ) ) {
+			$program_migrated = self::migrate_to_3_65_0();
+		}
+
 		// Update database version.
-		Schema::update_db_version( self::version_to_record( $gallery_removed, $addon_collaborators_removed, $timing_backfilled, $overrides_detected, $legacy_timing_retired, $sale_alerts_upgraded ) );
+		Schema::update_db_version( self::version_to_record( $gallery_removed, $addon_collaborators_removed, $timing_backfilled, $overrides_detected, $legacy_timing_retired, $sale_alerts_upgraded, $program_migrated ) );
 	}
 
 	/**
@@ -513,9 +524,10 @@ class Installer {
 	 * @param bool $overrides_detected          Whether the 3.46.0 override detection completed.
 	 * @param bool $legacy_timing_retired       Whether the 3.47.0 legacy column removal completed.
 	 * @param bool $sale_alerts_upgraded        Whether the 3.59.0 sale alert settings rewrite completed.
+	 * @param bool $program_migrated            Whether the 3.65.0 program migration completed.
 	 * @return string Database version.
 	 */
-	private static function version_to_record( $gallery_removed, $addon_collaborators_removed, $timing_backfilled = true, $overrides_detected = true, $legacy_timing_retired = true, $sale_alerts_upgraded = true ) {
+	private static function version_to_record( $gallery_removed, $addon_collaborators_removed, $timing_backfilled = true, $overrides_detected = true, $legacy_timing_retired = true, $sale_alerts_upgraded = true, $program_migrated = true ) {
 		if ( ! $gallery_removed ) {
 			return '3.35.0';
 		}
@@ -533,6 +545,9 @@ class Installer {
 		}
 		if ( ! $sale_alerts_upgraded ) {
 			return '3.58.0';
+		}
+		if ( ! $program_migrated ) {
+			return '3.64.0';
 		}
 		return Schema::DB_VERSION;
 	}
@@ -2482,6 +2497,210 @@ class Installer {
 				$table_name
 			)
 		);
+	}
+
+	/**
+	 * Option listing the schedule entries the 3.65.0 upgrade could not give
+	 * a title, for recovery (#2703).
+	 */
+	const PROGRAM_UNRESOLVED_OPTION = 'fair_events_program_migration_unresolved';
+
+	/**
+	 * Migrate to version 3.65.0 - Program-first schedule (#2703).
+	 *
+	 * Keeps every schedule row in place, with its ID, event, times and order,
+	 * so marked-group links, photo lists and other references stay attached.
+	 * In bounded batches, each workshop row without a title of its own gets
+	 * the name organizers saw (its ticket option's), and each workshop row
+	 * marked not bookable closes its ticket option to new bookings. Both
+	 * writes are idempotent and never overwrite a stored title, so a run
+	 * interrupted after any batch resumes where it stopped. Only once both
+	 * are verified complete are the retired bookable, description and
+	 * location columns dropped; a partial drop is finished on retry.
+	 *
+	 * A workshop whose title cannot be resolved (its option is gone or has
+	 * no name) is reported in PROGRAM_UNRESOLVED_OPTION and the error log
+	 * and left as it is; the other rows are still migrated, but the
+	 * columns stay and the version is not recorded until it is repaired.
+	 *
+	 * @return bool True once the migration is complete.
+	 */
+	private static function migrate_to_3_65_0() {
+		global $wpdb;
+
+		$items_table   = $wpdb->prefix . 'fair_events_schedule_items';
+		$options_table = $wpdb->prefix . 'fair_events_ticket_options';
+
+		if ( ! self::column_exists( $options_table, 'booking_closed' ) ) {
+			return false;
+		}
+
+		$has_bookable = self::column_exists( $items_table, 'bookable' );
+		$unresolved   = array();
+
+		/**
+		 * Filters how many schedule rows one 3.65.0 batch reads.
+		 *
+		 * @param int $batch_size Rows per batch.
+		 */
+		$batch_size = max( 1, (int) apply_filters( 'fair_events_program_migration_batch_size', 200 ) );
+		$cursor     = 0;
+
+		do {
+			// Without the retired column (a retry after a partial drop) no
+			// legacy restriction is left to carry over.
+			$rows = $has_bookable
+				? $wpdb->get_results(
+					$wpdb->prepare(
+						'SELECT s.id, s.event_date_id, s.ticket_option_id, s.title, s.bookable AS legacy_bookable,
+							o.id AS option_id, o.name AS option_name
+						FROM %i AS s
+						LEFT JOIN %i AS o ON o.id = s.ticket_option_id AND o.event_date_id = s.event_date_id
+						WHERE s.ticket_option_id IS NOT NULL AND s.id > %d
+						ORDER BY s.id ASC
+						LIMIT %d',
+						$items_table,
+						$options_table,
+						$cursor,
+						$batch_size
+					)
+				)
+				: $wpdb->get_results(
+					$wpdb->prepare(
+						'SELECT s.id, s.event_date_id, s.ticket_option_id, s.title, 1 AS legacy_bookable,
+							o.id AS option_id, o.name AS option_name
+						FROM %i AS s
+						LEFT JOIN %i AS o ON o.id = s.ticket_option_id AND o.event_date_id = s.event_date_id
+						WHERE s.ticket_option_id IS NOT NULL AND s.id > %d
+						ORDER BY s.id ASC
+						LIMIT %d',
+						$items_table,
+						$options_table,
+						$cursor,
+						$batch_size
+					)
+				);
+			if ( '' !== $wpdb->last_error ) {
+				return false;
+			}
+			$rows      = (array) $rows;
+			$row_count = count( $rows );
+
+			foreach ( $rows as $row ) {
+				$cursor = (int) $row->id;
+
+				if ( null !== $row->option_id && '0' === (string) $row->legacy_bookable ) {
+					$closed = $wpdb->query(
+						$wpdb->prepare(
+							'UPDATE %i SET booking_closed = 1 WHERE id = %d AND booking_closed = 0',
+							$options_table,
+							(int) $row->option_id
+						)
+					);
+					if ( false === $closed ) {
+						return false;
+					}
+				}
+
+				if ( '' !== trim( (string) $row->title ) ) {
+					continue;
+				}
+
+				$option = null !== $row->option_id ? (object) array( 'name' => (string) $row->option_name ) : null;
+				$title  = \FairEvents\Services\EventSchedule::effective_title( $row->title, $option );
+				if ( '' === trim( $title ) ) {
+					$unresolved[] = array(
+						'event_date_id'    => (int) $row->event_date_id,
+						'schedule_item_id' => (int) $row->id,
+						'ticket_option_id' => (int) $row->ticket_option_id,
+						'reason'           => null === $row->option_id ? 'ticket_option_missing' : 'ticket_option_name_empty',
+					);
+					continue;
+				}
+
+				// Stored as-is, and only while the row still has no title.
+				$titled = $wpdb->query(
+					$wpdb->prepare(
+						"UPDATE %i SET title = %s WHERE id = %d AND TRIM(title) = ''",
+						$items_table,
+						$title,
+						(int) $row->id
+					)
+				);
+				if ( false === $titled ) {
+					return false;
+				}
+			}
+
+			/**
+			 * Fires after a 3.65.0 batch is written. Used by upgrade tests to
+			 * interrupt the migration between batches.
+			 *
+			 * @param int $cursor ID of the last schedule row in the batch.
+			 */
+			do_action( 'fair_events_program_migration_batch_done', $cursor );
+		} while ( $row_count === $batch_size );
+
+		if ( $unresolved ) {
+			update_option( self::PROGRAM_UNRESOLVED_OPTION, $unresolved, false );
+			foreach ( $unresolved as $entry ) {
+				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- upgrade diagnostic for site operators.
+				error_log(
+					sprintf(
+						'Fair Events 3.65.0 upgrade: schedule item %d of event date %d has no title and its ticket option %d gives none (%s). Give it a title to finish the upgrade.',
+						$entry['schedule_item_id'],
+						$entry['event_date_id'],
+						$entry['ticket_option_id'],
+						$entry['reason']
+					)
+				);
+			}
+			return false;
+		}
+		delete_option( self::PROGRAM_UNRESOLVED_OPTION );
+
+		// Verify both backfills before anything is dropped.
+		$untitled = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM %i WHERE ticket_option_id IS NOT NULL AND TRIM(title) = ''",
+				$items_table
+			)
+		);
+		if ( '' !== $wpdb->last_error || $untitled > 0 ) {
+			return false;
+		}
+
+		if ( $has_bookable ) {
+			$unclosed = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT COUNT(*) FROM %i AS s
+					INNER JOIN %i AS o ON o.id = s.ticket_option_id AND o.event_date_id = s.event_date_id
+					WHERE s.bookable = 0 AND o.booking_closed = 0',
+					$items_table,
+					$options_table
+				)
+			);
+			if ( '' !== $wpdb->last_error || $unclosed > 0 ) {
+				return false;
+			}
+		}
+
+		$drops = array(
+			'description' => 'ALTER TABLE %i DROP COLUMN description',
+			'location'    => 'ALTER TABLE %i DROP COLUMN location',
+			'bookable'    => 'ALTER TABLE %i DROP COLUMN bookable',
+		);
+		foreach ( $drops as $column => $statement ) {
+			if ( ! self::column_exists( $items_table, $column ) ) {
+				continue;
+			}
+			$dropped = $wpdb->query( $wpdb->prepare( $statement, $items_table ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed statements above.
+			if ( false === $dropped ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

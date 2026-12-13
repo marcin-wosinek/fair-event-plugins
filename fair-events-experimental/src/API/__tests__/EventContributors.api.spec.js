@@ -183,20 +183,14 @@ test.describe( 'Event contributors', () => {
 			items: [
 				{
 					ticket_option_id: tickets.options[ 0 ].id,
-					bookable: true,
 					start_datetime: `${ startDate } 18:00:00`,
 					end_datetime: `${ startDate } 19:30:00`,
-					description: '',
-					location: 'Studio A',
 				},
 				{
 					ticket_option_id: null,
-					bookable: false,
 					title: 'Social dancing',
 					start_datetime: `${ startDate } 19:30:00`,
 					end_datetime: `${ startDate } 21:00:00`,
-					description: '',
-					location: '',
 				},
 			],
 		} );

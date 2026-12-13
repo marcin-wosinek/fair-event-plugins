@@ -796,12 +796,9 @@ test.describe( 'CampaignFactsController — occurrence and venue facts', () => {
 						items: titles.map( ( title, index ) => ( {
 							...( ids[ title ] ? { id: ids[ title ] } : {} ),
 							ticket_option_id: null,
-							bookable: false,
 							title,
 							start_datetime: `2037-05-10 10:${ index }0:00`,
 							end_datetime: `2037-05-10 10:${ index }5:00`,
-							description: '',
-							location: '',
 						} ) ),
 					},
 				}

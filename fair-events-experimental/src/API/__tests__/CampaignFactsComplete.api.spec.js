@@ -263,20 +263,15 @@ test.describe( 'Complete campaign facts', () => {
 			items: [
 				{
 					ticket_option_id: null,
-					bookable: false,
 					title: '  Social dancing  ',
 					start_datetime: '2037-03-04 20:00:00',
 					end_datetime: '2037-03-04 22:00:00',
-					description: '',
-					location: '  ',
 				},
 				{
+					// Saved without a title: stored with its add-on's name.
 					ticket_option_id: optionId,
-					bookable: true,
 					start_datetime: '2037-03-04 18:00:00',
 					end_datetime: '2037-03-04 19:30:00',
-					description: 'Bring water.',
-					location: 'Studio A',
 				},
 			],
 		} );
@@ -446,8 +441,6 @@ test.describe( 'Complete campaign facts', () => {
 		await evalJson( `
 			global $wpdb;
 			$wpdb->update( $wpdb->prefix . 'fair_events_ticket_options', array( 'name' => 'Acro (renamed)', 'capacity' => 0 ), array( 'id' => ${ event.optionId } ) );
-			// A legacy standalone row stored as bookable still exports as not bookable.
-			$wpdb->update( $wpdb->prefix . 'fair_events_schedule_items', array( 'bookable' => 1 ), array( 'id' => ${ event.standaloneId } ) );
 			echo 'JSON:' . wp_json_encode( $wpdb->last_error );
 		` );
 
@@ -503,11 +496,12 @@ test.describe( 'Complete campaign facts', () => {
 					id: `schedule-item:${ event.workshopId }`,
 					sourceId: event.workshopId,
 					ticketOptionId: event.optionId,
-					title: 'Acro (renamed)',
-					description: 'Bring water.',
+					// Renaming the add-on leaves the programme title (#2703).
+					title: 'Acro workshop',
+					description: null,
 					startsAtLocal: '2037-03-04T18:00:00',
 					endsAtLocal: '2037-03-04T19:30:00',
-					location: 'Studio A',
+					location: null,
 					languages: null,
 					bookable: true,
 					contributors: [
@@ -738,7 +732,7 @@ test.describe( 'Complete campaign facts', () => {
 				$other->set_prefix( $wpdb->prefix );
 				$other->query( 'START TRANSACTION' );
 				$other->update( $wpdb->prefix . 'fair_events_team_members', array( 'name' => 'Dana', 'surname' => 'New' ), array( 'id' => ${ dana.id } ) );
-				$other->insert( $wpdb->prefix . 'fair_events_schedule_items', array( 'event_date_id' => ${ event.id }, 'ticket_option_id' => null, 'bookable' => 0, 'title' => 'Late jam', 'start_datetime' => '2037-03-04 21:00:00', 'end_datetime' => '2037-03-04 21:30:00', 'description' => '', 'location' => '', 'sort_order' => 9 ) );
+				$other->insert( $wpdb->prefix . 'fair_events_schedule_items', array( 'event_date_id' => ${ event.id }, 'ticket_option_id' => null, 'title' => 'Late jam', 'start_datetime' => '2037-03-04 21:00:00', 'end_datetime' => '2037-03-04 21:30:00', 'sort_order' => 9 ) );
 				$other->query( 'COMMIT' );
 				$GLOBALS['cf2424_seen'] = array(
 					'other' => $other->get_var( $other->prepare( 'SELECT surname FROM %i WHERE id = %d', $wpdb->prefix . 'fair_events_team_members', ${ dana.id } ) ),
@@ -1457,7 +1451,7 @@ test.describe( 'Complete campaign facts', () => {
 			settings: { minimum_activities: 1, schedule_enabled: true },
 		} );
 		const [ workshop, dinner ] = config.options;
-		// The workshop is on the programme, but not bookable.
+		// The workshop is on the programme, but closed to bookings.
 		const saved = await call(
 			'put',
 			`${ eventPath( event.id ) }/schedule`,
@@ -1465,7 +1459,6 @@ test.describe( 'Complete campaign facts', () => {
 				items: [
 					{
 						ticket_option_id: workshop.id,
-						bookable: false,
 						start_datetime: '2037-03-04 18:00:00',
 						end_datetime: '2037-03-04 19:30:00',
 					},
@@ -1473,6 +1466,11 @@ test.describe( 'Complete campaign facts', () => {
 			}
 		);
 		expect( saved.status, JSON.stringify( saved.body ) ).toBe( 200 );
+		await evalJson( `
+			global $wpdb;
+			$wpdb->update( $wpdb->prefix . 'fair_events_ticket_options', array( 'booking_closed' => 1 ), array( 'id' => ${ workshop.id } ) );
+			echo 'JSON:' . wp_json_encode( $wpdb->last_error );
+		` );
 
 		return {
 			...event,

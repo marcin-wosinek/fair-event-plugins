@@ -211,8 +211,12 @@ class EventTicketConfigurationCopier {
 		$option_prices = class_exists( $price_class ) ? $price_class::get_all_by_event_date_id( $source_id ) : array();
 		$option_map    = array();
 
+		// The copy keeps each option's booking restriction, including one a
+		// not yet migrated schedule entry still holds (#2703).
+		$closed = \FairEvents\Services\EventSchedule::non_bookable_option_ids( (int) $source_id );
+
 		foreach ( $option_class::get_all_by_event_date_id( $source_id ) as $option ) {
-			$new_id = $option_class::create( $destination_id, $option->name, $option->price, $option->sort_order, $option->short_name, $option->discounted_price, $option->capacity, $option->derive_price_from_sale_period );
+			$new_id = $option_class::create( $destination_id, $option->name, $option->price, $option->sort_order, $option->short_name, $option->discounted_price, $option->capacity, $option->derive_price_from_sale_period, in_array( (int) $option->id, $closed, true ) );
 			if ( ! $new_id ) {
 				throw new \RuntimeException( 'Could not copy a ticket option.' );
 			}

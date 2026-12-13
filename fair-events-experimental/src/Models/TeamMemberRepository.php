@@ -154,7 +154,48 @@ class TeamMemberRepository {
 		}
 		if ( self::is_installed() ) {
 			self::maybe_install();
+			self::maybe_retire_programme_assignments();
 		}
+	}
+
+	/**
+	 * Option recording that the programme-only assignments were removed.
+	 */
+	public const PROGRAMME_ASSIGNMENTS_RETIRED_OPTION = 'fair_events_experimental_programme_assignments_retired';
+
+	/**
+	 * Remove the assignments scoped to a programme item, once Fair Events
+	 * finished its program-first upgrade (3.65.0, #2703): programme items
+	 * no longer have collaborators. Team members and their event
+	 * assignments stay. Retried on every load until the delete succeeds, so
+	 * a site that upgraded Fair Events while this plugin was inactive is
+	 * cleaned up when it is active again.
+	 *
+	 * @return bool True once the assignments are gone.
+	 */
+	public static function maybe_retire_programme_assignments() {
+		global $wpdb;
+
+		if ( '1' === (string) get_option( self::PROGRAMME_ASSIGNMENTS_RETIRED_OPTION, '' ) ) {
+			return true;
+		}
+		if ( ! class_exists( \FairEvents\Database\Schema::class ) || version_compare( \FairEvents\Database\Schema::get_db_version(), '3.65.0', '<' ) ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-time upgrade cleanup.
+		$deleted = $wpdb->query(
+			$wpdb->prepare(
+				'DELETE FROM %i WHERE schedule_item_id > 0',
+				self::memberships_table()
+			)
+		);
+		if ( false === $deleted ) {
+			return false;
+		}
+
+		update_option( self::PROGRAMME_ASSIGNMENTS_RETIRED_OPTION, '1' );
+		return true;
 	}
 
 	/**

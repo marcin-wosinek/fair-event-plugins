@@ -10,8 +10,9 @@ namespace FairEvents\Models;
 defined( 'WPINC' ) || die;
 
 /**
- * One entry of an event's program: a workshop linked to a ticket option, or
- * a program item of its own that is never a ticket choice.
+ * One element of an event's program, with its own title: a workshop linked
+ * to a ticket option, or a program item of its own that is never a ticket
+ * choice.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery
  */
@@ -39,15 +40,9 @@ class ScheduleItem {
 	public $ticket_option_id;
 
 	/**
-	 * Whether the linked ticket option can be chosen with a ticket.
-	 *
-	 * @var bool
-	 */
-	public $bookable;
-
-	/**
-	 * Title of a program item of its own. Empty for a linked workshop, whose
-	 * name is the ticket option's.
+	 * Title of the program element. Renaming a linked ticket option leaves
+	 * it as it is. Empty only on a workshop row an unfinished 3.65.0 upgrade
+	 * has not given a title yet (EventSchedule::effective_title()).
 	 *
 	 * @var string
 	 */
@@ -66,20 +61,6 @@ class ScheduleItem {
 	 * @var string
 	 */
 	public $end_datetime;
-
-	/**
-	 * Description
-	 *
-	 * @var string
-	 */
-	public $description;
-
-	/**
-	 * Room or location
-	 *
-	 * @var string
-	 */
-	public $location;
 
 	/**
 	 * Sort order
@@ -139,14 +120,37 @@ class ScheduleItem {
 	}
 
 	/**
-	 * The ticket options of an event date that its schedule marks as not
-	 * bookable.
+	 * Whether the retired `bookable` column is still there: true only while
+	 * the 3.65.0 upgrade has not finished (#2703). Until then its "not
+	 * bookable" marks still close their ticket options to new bookings.
+	 *
+	 * @return bool
+	 */
+	public static function has_legacy_booking_column() {
+		global $wpdb;
+
+		if ( ! \FairEvents\Database\Installer::needs_upgrade() ) {
+			return false;
+		}
+
+		return null !== $wpdb->get_var(
+			$wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', self::get_table_name(), 'bookable' )
+		);
+	}
+
+	/**
+	 * The ticket options of an event date that a not yet migrated schedule
+	 * entry marks as not bookable.
 	 *
 	 * @param int $event_date_id Event date ID.
 	 * @return int[] Ticket option IDs.
 	 */
-	public static function get_non_bookable_option_ids_by_event_date_id( $event_date_id ) {
+	public static function get_legacy_closed_option_ids_by_event_date_id( $event_date_id ) {
 		global $wpdb;
+
+		if ( ! self::has_legacy_booking_column() ) {
+			return array();
+		}
 
 		return array_map(
 			'intval',
@@ -161,16 +165,17 @@ class ScheduleItem {
 	}
 
 	/**
-	 * Which of the given ticket options a schedule marks as not bookable.
+	 * Which of the given ticket options a not yet migrated schedule entry
+	 * marks as not bookable.
 	 *
 	 * @param int[] $ticket_option_ids Ticket option IDs.
 	 * @return int[] The not-bookable ones.
 	 */
-	public static function filter_non_bookable_option_ids( array $ticket_option_ids ) {
+	public static function filter_legacy_closed_option_ids( array $ticket_option_ids ) {
 		global $wpdb;
 
 		$ticket_option_ids = array_values( array_unique( array_filter( array_map( 'intval', $ticket_option_ids ) ) ) );
-		if ( ! $ticket_option_ids ) {
+		if ( ! $ticket_option_ids || ! self::has_legacy_booking_column() ) {
 			return array();
 		}
 
@@ -213,14 +218,20 @@ class ScheduleItem {
 	/**
 	 * Create a schedule item
 	 *
-	 * @param array $data event_date_id, ticket_option_id, bookable, title, start_datetime, end_datetime, description, location, sort_order.
+	 * @param array $data event_date_id, ticket_option_id, title, start_datetime, end_datetime, sort_order.
 	 * @return int|false The item ID on success, false on failure.
 	 */
 	public static function create( array $data ) {
 		global $wpdb;
 
 		$columns = self::columns( $data );
-		$result  = $wpdb->insert(
+		// While the retired column is still there, its default (0) would
+		// close a new workshop's ticket option to bookings.
+		if ( self::has_legacy_booking_column() ) {
+			$columns['values']['bookable'] = 1;
+			$columns['formats'][]          = '%d';
+		}
+		$result = $wpdb->insert(
 			self::get_table_name(),
 			array_merge( array( 'event_date_id' => (int) $data['event_date_id'] ), $columns['values'] ),
 			array_merge( array( '%d' ), $columns['formats'] )
@@ -286,15 +297,12 @@ class ScheduleItem {
 		return array(
 			'values'  => array(
 				'ticket_option_id' => ! empty( $data['ticket_option_id'] ) ? (int) $data['ticket_option_id'] : null,
-				'bookable'         => ! empty( $data['bookable'] ) ? 1 : 0,
 				'title'            => (string) ( $data['title'] ?? '' ),
 				'start_datetime'   => (string) $data['start_datetime'],
 				'end_datetime'     => (string) $data['end_datetime'],
-				'description'      => (string) ( $data['description'] ?? '' ),
-				'location'         => (string) ( $data['location'] ?? '' ),
 				'sort_order'       => (int) ( $data['sort_order'] ?? 0 ),
 			),
-			'formats' => array( '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%d' ),
+			'formats' => array( '%d', '%s', '%s', '%s', '%d' ),
 		);
 	}
 
@@ -309,12 +317,9 @@ class ScheduleItem {
 		$item->id               = (int) $row->id;
 		$item->event_date_id    = (int) $row->event_date_id;
 		$item->ticket_option_id = null !== $row->ticket_option_id ? (int) $row->ticket_option_id : null;
-		$item->bookable         = (bool) (int) $row->bookable;
 		$item->title            = (string) $row->title;
 		$item->start_datetime   = (string) $row->start_datetime;
 		$item->end_datetime     = (string) $row->end_datetime;
-		$item->description      = (string) $row->description;
-		$item->location         = (string) $row->location;
 		$item->sort_order       = (int) $row->sort_order;
 
 		return $item;
