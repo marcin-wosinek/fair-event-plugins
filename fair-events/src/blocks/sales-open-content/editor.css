@@ -1,0 +1,10 @@
+.fair-events-sales-open-content-editor {
+	outline: 1px dashed #c3c4c7;
+	outline-offset: 4px;
+}
+
+.fair-events-sales-open-content-editor__label {
+	margin: 0 0 8px;
+	color: #50575e;
+	font-size: 12px;
+}
