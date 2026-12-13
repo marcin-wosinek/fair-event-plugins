@@ -361,3 +361,164 @@ it( 'requests events for the selected venue when the Location filter is used', a
 		expect( venueRequest ).toBeTruthy();
 	} );
 } );
+
+// Shared list request lifecycle (#2763): search, sort, page size, pages,
+// header totals, empty and failed requests, and the list-specific filters.
+
+function listRequestParams() {
+	const listCalls = apiFetch.mock.calls.filter( ( [ request ] ) =>
+		request.path.startsWith( '/fair-events/v1/event-dates/all' )
+	);
+	const { path } = listCalls.at( -1 )[ 0 ];
+	return new URLSearchParams( path.split( '?' )[ 1 ] || '' );
+}
+
+it( 'requests the default page and keeps server totals when a series expands', async () => {
+	mockEventsResponse(
+		jsonResponse( [ masterEvent ], {
+			'x-wp-total': '76',
+			'x-wp-totalpages': '4',
+		} )
+	);
+
+	render( <AllEvents /> );
+	await screen.findByText( 'Summer Workshops' );
+
+	expect( listRequestParams().toString() ).toBe(
+		'orderby=start_date&order=desc&per_page=25&page=1'
+	);
+	expect( screen.getByText( 'of 4' ) ).toBeInTheDocument();
+
+	fireEvent.click(
+		screen.getByRole( 'button', { name: 'Expand series dates' } )
+	);
+	await waitFor( () =>
+		expect( screen.getAllByRole( 'row' ) ).toHaveLength( 4 )
+	);
+
+	expect( screen.getByText( 'of 4' ) ).toBeInTheDocument();
+	expect(
+		apiFetch.mock.calls.filter( ( [ request ] ) =>
+			request.path.startsWith( '/fair-events/v1/event-dates/all' )
+		)
+	).toHaveLength( 1 );
+} );
+
+it( 'sends search, sort, page size and page changes to the list endpoint', async () => {
+	mockEventsResponse(
+		jsonResponse( [ copyableEvent ], {
+			'x-wp-total': '76',
+			'x-wp-totalpages': '4',
+		} )
+	);
+
+	render( <AllEvents /> );
+	await screen.findByText( 'Copyable Event' );
+
+	fireEvent.change( screen.getByRole( 'searchbox' ), {
+		target: { value: 'yoga' },
+	} );
+	await waitFor( () =>
+		expect( listRequestParams().get( 'search' ) ).toBe( 'yoga' )
+	);
+
+	await act( async () =>
+		fireEvent.click( screen.getByRole( 'button', { name: 'Name' } ) )
+	);
+	await act( async () =>
+		fireEvent.click(
+			screen.getByRole( 'menuitemradio', { name: 'Sort ascending' } )
+		)
+	);
+	await waitFor( () => {
+		expect( listRequestParams().get( 'orderby' ) ).toBe( 'title' );
+		expect( listRequestParams().get( 'order' ) ).toBe( 'asc' );
+	} );
+
+	await act( async () =>
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'View options' } )
+		)
+	);
+	await act( async () =>
+		fireEvent.click( screen.getByRole( 'radio', { name: '50' } ) )
+	);
+	await waitFor( () =>
+		expect( listRequestParams().get( 'per_page' ) ).toBe( '50' )
+	);
+	fireEvent.keyDown( document.activeElement, { key: 'Escape' } );
+
+	await act( async () =>
+		fireEvent.click( screen.getByRole( 'button', { name: 'Next page' } ) )
+	);
+	await waitFor( () =>
+		expect( listRequestParams().get( 'page' ) ).toBe( '2' )
+	);
+	expect( listRequestParams().get( 'search' ) ).toBe( 'yoga' );
+} );
+
+it.each( [
+	[ 'Link Type', 'External', 'link_type=external' ],
+	[ 'Type', 'Series', 'occurrence_type=master' ],
+	[ 'Location', 'No location', 'venue_id=none' ],
+] )(
+	'sends the %s filter as a list-specific parameter',
+	async ( fieldLabel, optionLabel, expectedParam ) => {
+		render( <AllEvents /> );
+		await screen.findByText( 'Summer Workshops' );
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Add filter' } ) );
+		fireEvent.click(
+			await screen.findByRole( 'menuitem', { name: fieldLabel } )
+		);
+		fireEvent.click(
+			await screen.findByRole( 'option', { name: optionLabel } )
+		);
+
+		await waitFor( () =>
+			expect( listRequestParams().toString() ).toContain( expectedParam )
+		);
+	}
+);
+
+it( 'shows the empty state when no event dates match', async () => {
+	mockEventsResponse(
+		jsonResponse( [], { 'x-wp-total': '0', 'x-wp-totalpages': '0' } )
+	);
+
+	render( <AllEvents /> );
+
+	expect( await screen.findByText( 'No results' ) ).toBeInTheDocument();
+	expect(
+		screen.queryByRole( 'button', { name: 'Expand series dates' } )
+	).not.toBeInTheDocument();
+} );
+
+it( 'keeps the previous rows and totals when a list request fails', async () => {
+	mockEventsResponse(
+		jsonResponse( [ masterEvent ], {
+			'x-wp-total': '76',
+			'x-wp-totalpages': '4',
+		} )
+	);
+
+	render( <AllEvents /> );
+	await screen.findByText( 'Summer Workshops' );
+
+	const failure = new Error( 'Network down' );
+	apiFetch.mockImplementation( ( { path } ) =>
+		path.startsWith( '/fair-events/v1/venues' )
+			? Promise.resolve( venues )
+			: Promise.reject( failure )
+	);
+
+	await act( async () =>
+		fireEvent.click( screen.getByRole( 'button', { name: 'Next page' } ) )
+	);
+
+	await waitFor( () =>
+		expect( console ).toHaveErroredWith( 'Error loading list:', failure )
+	);
+	expect( screen.getByText( 'Summer Workshops' ) ).toBeInTheDocument();
+	expect( screen.getByText( 'of 4' ) ).toBeInTheDocument();
+} );

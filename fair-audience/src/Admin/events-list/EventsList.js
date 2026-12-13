@@ -1,6 +1,6 @@
 import { __ } from '@wordpress/i18n';
-import { useState, useEffect, useCallback, useMemo } from '@wordpress/element';
-import apiFetch from '@wordpress/api-fetch';
+import { useState, useMemo } from '@wordpress/element';
+import usePaginatedDataView from 'fair-events-shared/src/admin-table/usePaginatedDataView.js';
 import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
 import { Card, CardBody } from '@wordpress/components';
 import { DataViews } from '@wordpress/dataviews';
@@ -24,11 +24,12 @@ const DEFAULT_LAYOUTS = {
 };
 
 export default function EventsList() {
-	const [ events, setEvents ] = useState( [] );
-	const [ totalItems, setTotalItems ] = useState( 0 );
-	const [ totalPages, setTotalPages ] = useState( 0 );
-	const [ isLoading, setIsLoading ] = useState( true );
 	const [ view, setView ] = useState( DEFAULT_VIEW );
+	const {
+		items: events,
+		isLoading,
+		paginationInfo,
+	} = usePaginatedDataView( { path: '/fair-audience/v1/events', view } );
 
 	// Define fields configuration for DataViews.
 	const fields = useMemo(
@@ -102,74 +103,6 @@ export default function EventsList() {
 			},
 		],
 		[]
-	);
-
-	// Convert view state to API query params.
-	const queryArgs = useMemo( () => {
-		const params = new URLSearchParams();
-
-		if ( view.search ) {
-			params.append( 'search', view.search );
-		}
-
-		if ( view.sort?.field ) {
-			params.append( 'orderby', view.sort.field );
-			params.append( 'order', view.sort.direction || 'desc' );
-		}
-
-		// Pagination.
-		if ( view.perPage ) {
-			params.append( 'per_page', view.perPage );
-		}
-		if ( view.page ) {
-			params.append( 'page', view.page );
-		}
-
-		return params.toString();
-	}, [ view ] );
-
-	const loadEvents = useCallback( () => {
-		setIsLoading( true );
-
-		const path = `/fair-audience/v1/events${
-			queryArgs ? '?' + queryArgs : ''
-		}`;
-
-		apiFetch( { path, parse: false } )
-			.then( ( response ) => {
-				const total = Number.parseInt(
-					response.headers.get( 'X-WP-Total' ) || '0',
-					10
-				);
-				const pages = Number.parseInt(
-					response.headers.get( 'X-WP-TotalPages' ) || '1',
-					10
-				);
-				setTotalItems( total );
-				setTotalPages( pages );
-				return response.json();
-			} )
-			.then( ( data ) => {
-				setEvents( data );
-				setIsLoading( false );
-			} )
-			.catch( ( err ) => {
-				// eslint-disable-next-line no-console
-				console.error( 'Error loading events:', err );
-				setIsLoading( false );
-			} );
-	}, [ queryArgs ] );
-
-	useEffect( () => {
-		loadEvents();
-	}, [ loadEvents ] );
-
-	const paginationInfo = useMemo(
-		() => ( {
-			totalItems,
-			totalPages,
-		} ),
-		[ totalItems, totalPages ]
 	);
 
 	return (
