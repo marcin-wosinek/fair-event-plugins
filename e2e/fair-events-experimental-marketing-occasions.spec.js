@@ -380,7 +380,9 @@ test.describe( 'Marketing occasions', () => {
 		} );
 		const row = events.getByRole( 'row', { name: new RegExp( title ) } );
 		await expect( row ).toHaveCount( 1 );
-		await expect( row ).toContainText( '1 asset' );
+		await expect( row ).toContainText(
+			'0 in Production · 1 ready to publish'
+		);
 		await row.getByRole( 'link', { name: title } ).click();
 
 		await expect( page ).toHaveURL(

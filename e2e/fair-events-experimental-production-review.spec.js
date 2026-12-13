@@ -6,13 +6,14 @@
  * made of a PNG and an SVG source are added to an event through the
  * production API; a file that is not a PNG is refused. An old link to the
  * Production tab opens the Marketing tab, which lists all three in
- * Production. A signed-in team member opens the review page, tells the
- * videos apart, downloads the intended cut and leaves written feedback on
- * each video and the still. A new Instagram Story cut is added: the earlier
- * feedback stays on its revision and the WhatsApp clip is untouched. The
- * organizer sees each comment on the right deliverable and revision. The
- * review page stays usable at a phone width, and a signed-out visitor is
- * sent to log in.
+ * Production. A signed-in team member opens the review page (the same
+ * page as for every deliverable since #2733), tells the videos apart,
+ * downloads the intended cut and leaves written feedback on each video and
+ * the still. A new Instagram Story cut is added: the review page shows the
+ * new revision without the earlier feedback, and the WhatsApp clip is
+ * untouched. The organizer sees each comment on the right deliverable and
+ * revision. The review page stays usable at a phone width, and a
+ * signed-out visitor is sent to log in.
  *
  * Verdicts (#2744): the team member approves the still and rejects the
  * first Instagram Story cut. After the new cut, the rejection stays on
@@ -20,10 +21,11 @@
  * verdict by name with counts per still and revision. The personal-link
  * teammate approves the still too.
  *
- * Personal links: the organizer selects the still and a teammate without a
- * WordPress account on the Marketing tab, copies that teammate's link, and
- * the teammate opens it signed out, sees only the selected asset and leaves
- * feedback that the organizer then reads attributed to them.
+ * Personal links: the organizer selects the still's revision and a
+ * teammate without a WordPress account on the Marketing tab, copies that
+ * teammate's link, and the teammate opens it signed out, sees only the
+ * selected revision and leaves feedback that the organizer then reads
+ * attributed to them.
  *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-production-review.spec.js`.
  */
@@ -56,10 +58,6 @@ async function apiFetch( page, options ) {
 	);
 	return page.evaluate( ( opts ) => window.wp.apiFetch( opts ), options );
 }
-
-// The notice itself; WordPress also repeats it in a screen-reader live region.
-const notice = ( page, text ) =>
-	page.locator( '.components-notice__content', { hasText: text } );
 
 // Upload one file through the production route: `video`, `png` or `svg`.
 async function uploadFile( page, eventDateId, kind, name, mime, buffer ) {
@@ -274,11 +272,11 @@ test.describe( 'Production assets and team feedback', () => {
 			await reviewer.locator( '#user_login' ).fill( login );
 			await reviewer.locator( '#user_pass' ).fill( password );
 			await reviewer.locator( '#wp-submit' ).click();
-			await expect( reviewer ).toHaveURL( /fair_production_review=/ );
+			await expect( reviewer ).toHaveURL( /fair_marketing_review=/ );
 
 			await expect( reviewer.locator( 'video' ) ).toHaveCount( 2 );
 			const reviewCard = ( title ) =>
-				reviewer.locator( 'li.fair-production-review__card', {
+				reviewer.locator( 'li.fair-marketing-review__card', {
 					has: reviewer.getByRole( 'heading', {
 						name: title,
 						exact: true,
@@ -287,14 +285,15 @@ test.describe( 'Production assets and team feedback', () => {
 			const story = reviewCard( 'Instagram Story' );
 			const whatsapp = reviewCard( 'WhatsApp' );
 			// Each video's download action is its own file.
+			await expect( story.getByText( 'Revision 1' ) ).toBeVisible();
 			await expect(
-				story.getByRole( 'link', { name: 'Download revision 1' } )
+				story.getByRole( 'link', { name: 'Download video' } )
 			).toHaveAttribute(
 				'href',
 				new RegExp( `${ stem }-story(-\\d+)?\\.mp4$` )
 			);
 			await expect(
-				whatsapp.getByRole( 'link', { name: 'Download revision 1' } )
+				whatsapp.getByRole( 'link', { name: 'Download video' } )
 			).toHaveAttribute(
 				'href',
 				new RegExp( `${ stem }-whatsapp(-\\d+)?\\.mp4$` )
@@ -349,7 +348,7 @@ test.describe( 'Production assets and team feedback', () => {
 			).toBeVisible();
 			await story
 				.getByRole( 'group', {
-					name: 'Your verdict on Instagram Story, revision 1',
+					name: 'Your verdict on Instagram Story',
 				} )
 				.getByRole( 'button', { name: 'Reject' } )
 				.click();
@@ -357,8 +356,8 @@ test.describe( 'Production assets and team feedback', () => {
 				story.getByText( 'Verdict saved: Reject.' )
 			).toBeVisible();
 
-			// A new Instagram Story cut; the reviewer sees it as current,
-			// with the earlier cut and note in history.
+			// A new Instagram Story cut: the review page shows the latest
+			// revision, without the earlier note or verdict.
 			await apiFetch( page, {
 				path: `${ production }/${ videoIds.story }/revisions`,
 				method: 'POST',
@@ -375,19 +374,18 @@ test.describe( 'Production assets and team feedback', () => {
 			} );
 
 			await reviewer.reload();
+			await expect( story.getByText( 'Revision 2' ) ).toBeVisible();
 			await expect(
-				story
-					.getByRole( 'link', { name: 'Download revision 2' } )
-					.first()
+				story.getByRole( 'link', { name: 'Download video' } )
 			).toHaveAttribute(
 				'href',
 				new RegExp( `${ stem }-story-2(-\\d+)?\\.mp4$` )
 			);
-			await story.getByText( 'Earlier revisions (1)' ).click();
-			await expect( story.getByText( 'Trim the intro' ) ).toBeVisible();
-			// The new cut starts without a verdict; the first keeps its own.
+			await expect( story.getByText( 'Trim the intro' ) ).toHaveCount(
+				0
+			);
 			const currentVerdict = story.getByRole( 'group', {
-				name: 'Your verdict on Instagram Story, revision 2',
+				name: 'Your verdict on Instagram Story',
 			} );
 			for ( const name of [ 'Approve', 'Reject' ] ) {
 				await expect(
@@ -395,17 +393,10 @@ test.describe( 'Production assets and team feedback', () => {
 				).toHaveAttribute( 'aria-pressed', 'false' );
 			}
 			await expect(
-				story
-					.getByRole( 'group', {
-						name: 'Your verdict on Instagram Story, revision 1',
-					} )
-					.getByRole( 'button', { name: 'Reject' } )
-			).toHaveAttribute( 'aria-pressed', 'true' );
-			await expect(
 				still.getByRole( 'button', { name: 'Approve' } )
 			).toHaveAttribute( 'aria-pressed', 'true' );
 			await expect(
-				whatsapp.getByRole( 'link', { name: 'Download revision 1' } )
+				whatsapp.getByRole( 'link', { name: 'Download video' } )
 			).toHaveAttribute(
 				'href',
 				new RegExp( `${ stem }-whatsapp(-\\d+)?\\.mp4$` )
@@ -492,7 +483,7 @@ test.describe( 'Production assets and team feedback', () => {
 		await page
 			.locator( '.fair-events-review-reviews', {
 				has: page.getByRole( 'heading', {
-					name: 'Video and still feedback',
+					name: 'Feedback requests',
 				} ),
 			} )
 			.getByRole( 'button', { name: 'Request feedback' } )
@@ -503,7 +494,9 @@ test.describe( 'Production assets and team feedback', () => {
 		).toBeDisabled();
 
 		// Only the still goes in the request; the teammate has no account.
-		await dialog.getByLabel( 'Poster' ).check();
+		await dialog
+			.getByLabel( 'Poster, revision 1', { exact: true } )
+			.check();
 		await dialog.getByLabel( `Nia Guest${ suffix }` ).check();
 		await dialog.getByRole( 'button', { name: 'Create links' } ).click();
 		await dialog
@@ -514,7 +507,7 @@ test.describe( 'Production assets and team feedback', () => {
 		const link = await page.evaluate( () =>
 			window.navigator.clipboard.readText()
 		);
-		expect( link ).toContain( 'fair_production_review=link#' );
+		expect( link ).toContain( 'fair_marketing_review=link#' );
 		await dialog.getByRole( 'button', { name: 'Done' } ).click();
 		await expect(
 			page.getByText( `Nia Guest${ suffix }` ).first()
@@ -530,15 +523,12 @@ test.describe( 'Production assets and team feedback', () => {
 				guestPage.getByText( 'Reviewing as Nia' )
 			).toBeVisible();
 			await expect(
-				guestPage.locator( 'li.fair-production-review__card' )
+				guestPage.locator( 'li.fair-marketing-review__card' )
 			).toHaveCount( 1 );
 			await expect( guestPage.locator( 'video' ) ).toHaveCount( 0 );
-			const still = guestPage.locator(
-				'li.fair-production-review__card',
-				{
-					hasText: 'Poster',
-				}
-			);
+			const still = guestPage.locator( 'li.fair-marketing-review__card', {
+				hasText: 'Poster',
+			} );
 			await expect(
 				still.getByRole( 'link', { name: 'Download PNG' } )
 			).toBeVisible();

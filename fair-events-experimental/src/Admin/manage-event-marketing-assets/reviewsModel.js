@@ -1,5 +1,6 @@
 /**
- * Marketing design review - pure helpers for the Marketing tab (#2631).
+ * Marketing feedback requests - pure helpers for the Marketing tab (#2631,
+ * revisions since #2733).
  *
  * @package FairEventsExperimental
  */
@@ -23,13 +24,13 @@ export function toggleId( selected, id, checked ) {
 /**
  * Why a request cannot be sent yet, or null when it can.
  *
- * @param {Object} request  `{ assetIds, memberIds }`.
- * @param {Object} messages `{ assets, members }` translated reasons.
+ * @param {Object} request  `{ revisionIds, memberIds }`.
+ * @param {Object} messages `{ revisions, members }` translated reasons.
  * @return {string|null} Reason.
  */
 export function requestBlocker( request, messages ) {
-	if ( request.assetIds.length === 0 ) {
-		return messages.assets;
+	if ( request.revisionIds.length === 0 ) {
+		return messages.revisions;
 	}
 	if ( request.memberIds.length === 0 ) {
 		return messages.members;
@@ -50,15 +51,36 @@ export function personName( member ) {
 }
 
 /**
- * Asset IDs that are part of any request.
+ * Every revision of the date's deliverables as a review request names it,
+ * and those a new request offers: the latest revision of each alternative.
  *
- * @param {Object|null} data Organizer view.
- * @return {Set<number>} IDs.
+ * @param {Object[]} deliverables Deliverables from the workflow API.
+ * @param {Function} label        `( deliverable, alternative, index, revision ) => string`.
+ * @return {Object} `{ items, names }`, each `[ { id, label, thumb } ]`.
  */
-export function requestedAssetIds( data ) {
-	const ids = new Set();
-	( data?.reviews || [] ).forEach( ( review ) =>
-		review.asset_ids.forEach( ( id ) => ids.add( id ) )
+export function reviewableRevisions( deliverables, label ) {
+	const items = [];
+	const names = [];
+	( deliverables || [] ).forEach( ( deliverable ) =>
+		( deliverable.alternatives || [] ).forEach( ( alternative, index ) => {
+			const revisions = alternative.revisions || [];
+			revisions.forEach( ( revision, position ) => {
+				const thumb = ( revision.media || [] ).find(
+					( item ) =>
+						[ 'image', 'frame', 'still' ].includes( item.role ) &&
+						item.file?.available
+				);
+				const entry = {
+					id: revision.id,
+					label: label( deliverable, alternative, index, revision ),
+					thumb: thumb ? thumb.file.url : null,
+				};
+				names.push( entry );
+				if ( position === revisions.length - 1 ) {
+					items.push( entry );
+				}
+			} );
+		} )
 	);
-	return ids;
+	return { items, names };
 }

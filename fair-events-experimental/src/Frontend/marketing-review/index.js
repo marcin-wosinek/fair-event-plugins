@@ -1,5 +1,5 @@
 /**
- * Design feedback page - entry point
+ * Team feedback page - entry point
  *
  * Mounts the review into the shell Frontend\MarketingReviewPage renders.
  * A personal link's token is read from the URL fragment, which never

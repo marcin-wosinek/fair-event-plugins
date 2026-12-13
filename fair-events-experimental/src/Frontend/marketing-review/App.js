@@ -1,10 +1,11 @@
 /**
- * Design feedback page - view
+ * Marketing feedback page - view
  *
- * Loads the reviewer's asset versions through a personal link or a
- * signed-in account, and lets them download each version's files and send
- * written feedback and an Approve or Reject verdict, each on its own. Renders only from the
- * page model.
+ * Loads the reviewer's revisions through a personal link or a signed-in
+ * account: single images, ordered frames, and videos with their stills
+ * (#2733). The reviewer views and downloads each revision's files and
+ * sends written feedback and an Approve or Reject verdict on it, each on
+ * its own. Renders only from the page model.
  *
  * @package FairEventsExperimental
  */
@@ -27,9 +28,9 @@ import {
 	requestHeaders,
 } from './model.js';
 import Verdict from './Verdict.js';
+import RevisionFiles, { revisionLabel } from './RevisionFiles.js';
 
-// Stored values predate the Approve and Reject wording (#2744).
-const VERDICT_VALUES = { approve: 'love', reject: 'dislike' };
+const VERDICT_VALUES = { approve: 'approve', reject: 'reject' };
 
 const errorMessage = ( err, fallback ) => err?.message || fallback;
 
@@ -43,7 +44,7 @@ export default function App( { access } ) {
 			basePath( access ),
 			dispatch,
 			__(
-				'The designs could not be loaded. Check your connection and reload the page.',
+				'The work to review could not be loaded. Check your connection and reload the page.',
 				'fair-events-experimental'
 			)
 		);
@@ -60,7 +61,7 @@ export default function App( { access } ) {
 		dispatch( { type: 'comment-start', assetId, key } );
 		try {
 			const comment = await apiFetch( {
-				path: `${ basePath( access ) }/assets/${ assetId }/comments`,
+				path: `${ basePath( access ) }/revisions/${ assetId }/comments`,
 				method: 'POST',
 				headers: requestHeaders( access ),
 				data: { body: feedback.draft, submission_key: key },
@@ -94,15 +95,15 @@ export default function App( { access } ) {
 		dispatch( { type: 'reaction-start', assetId, reaction } );
 		try {
 			const result = await apiFetch( {
-				path: `${ basePath( access ) }/assets/${ assetId }/reaction`,
+				path: `${ basePath( access ) }/revisions/${ assetId }/verdict`,
 				method: 'PUT',
 				headers: requestHeaders( access ),
-				data: { reaction },
+				data: { verdict: reaction },
 			} );
 			dispatch( {
 				type: 'reaction-saved',
 				assetId,
-				reaction: result.reaction,
+				reaction: result.verdict,
 			} );
 		} catch ( err ) {
 			dispatch( {
@@ -124,7 +125,10 @@ export default function App( { access } ) {
 	if ( 'loading' === state.phase ) {
 		return (
 			<p className="fair-marketing-review__notice" role="status">
-				{ __( 'Loading the designs…', 'fair-events-experimental' ) }
+				{ __(
+					'Loading the work to review…',
+					'fair-events-experimental'
+				) }
 			</p>
 		);
 	}
@@ -151,7 +155,7 @@ export default function App( { access } ) {
 					{ sprintf(
 						/* translators: %s: reviewer name */
 						__(
-							'Reviewing as %s. Download the files, then approve or reject each design and write what you think. Only the organizers see your feedback.',
+							'Reviewing as %s. View or download the files, then approve or reject each revision and write what you think. Only the organizers see your feedback.',
 							'fair-events-experimental'
 						),
 						memberName( state.reviewer )
@@ -161,7 +165,7 @@ export default function App( { access } ) {
 			{ 0 === state.assets.length && (
 				<p className="fair-marketing-review__notice" role="status">
 					{ __(
-						'There are no designs to review here at the moment.',
+						'There is nothing to review here at the moment.',
 						'fair-events-experimental'
 					) }
 				</p>
@@ -191,23 +195,15 @@ export default function App( { access } ) {
 function AssetReview( { asset, feedback, onDraft, onSend, onReact } ) {
 	const fieldId = `fair-marketing-review-comment-${ asset.id }`;
 	const label =
-		asset.label?.trim() ||
-		__( '(no use case)', 'fair-events-experimental' );
+		asset.deliverable?.label?.trim() ||
+		__( '(no name)', 'fair-events-experimental' );
 	return (
 		<li className="fair-marketing-review__card">
 			<h2 className="fair-marketing-review__label">{ label }</h2>
-			{ asset.image && (
-				<img
-					className="fair-marketing-review__image"
-					src={ asset.image.url }
-					alt={ asset.image.alt || '' }
-				/>
-			) }
-			{ asset.image?.filename && (
-				<p className="fair-marketing-review__filename">
-					{ asset.image.filename }
-				</p>
-			) }
+			<p className="fair-marketing-review__revision">
+				{ revisionLabel( asset ) }
+			</p>
+			<RevisionFiles media={ asset.media } />
 			{ asset.text &&
 				( 'html' === asset.text_format ? (
 					<div
@@ -220,37 +216,6 @@ function AssetReview( { asset, feedback, onDraft, onSend, onReact } ) {
 						{ asset.text }
 					</p>
 				) ) }
-			{ ( asset.image || asset.source ) && (
-				<p className="fair-marketing-review__downloads">
-					{ asset.image && (
-						<a
-							href={ asset.image.url }
-							download={ asset.image.filename || true }
-						>
-							{ 'image/jpeg' === asset.image.mime_type
-								? __(
-										'Download JPEG',
-										'fair-events-experimental'
-									)
-								: __(
-										'Download PNG',
-										'fair-events-experimental'
-									) }
-						</a>
-					) }
-					{ asset.source && (
-						<a
-							href={ asset.source.url }
-							download={ asset.source.filename || true }
-						>
-							{ __(
-								'Download SVG source',
-								'fair-events-experimental'
-							) }
-						</a>
-					) }
-				</p>
-			) }
 
 			<Verdict
 				prefix="fair-marketing-review"

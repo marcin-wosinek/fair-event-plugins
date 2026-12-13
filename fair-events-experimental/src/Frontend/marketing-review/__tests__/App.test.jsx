@@ -1,10 +1,11 @@
 /**
  * @jest-environment jsdom
  *
- * Tests for the design feedback page (#2631): loading through a link,
- * downloads of the exact version, independent comment and reaction
- * submissions with confirmation, text kept and the same submission key
- * reused after a failure, and the inactive-link error.
+ * Tests for the marketing feedback page (#2631, revisions since #2733):
+ * loading through a link, downloads of the exact revision's files (single
+ * image, ordered frames, video with stills), independent comment and
+ * verdict submissions with confirmation, text kept and the same submission
+ * key reused after a failure, and the inactive-link error.
  */
 import '@testing-library/jest-dom';
 import {
@@ -25,23 +26,30 @@ const review = {
 	access: 'link',
 	event: { event_date_id: 7, title: 'Summer Dance Night' },
 	reviewer: { id: 3, name: 'Maya', surname: 'Lindqvist' },
-	assets: [
+	revisions: [
 		{
 			id: 11,
-			label: 'Poster',
+			deliverable: { id: 4, kind: 'image', label: 'Poster', format: '' },
+			alternative: { id: 5, label: '', position: 1, count: 1 },
+			number: 2,
+			latest: true,
 			text: '',
 			text_format: 'plain',
-			image: {
-				url: 'http://localhost/poster-v2.png',
-				mime_type: 'image/png',
-				alt: null,
-				filename: 'poster-v2.png',
-			},
-			source: {
-				url: 'http://localhost/poster-v2.svg',
-				filename: 'poster-v2.svg',
-			},
-			reaction: null,
+			media: [
+				{
+					role: 'image',
+					available: true,
+					url: 'http://localhost/poster-v2.png',
+					mime_type: 'image/png',
+					alt: null,
+					filename: 'poster-v2.png',
+					source: {
+						url: 'http://localhost/poster-v2.svg',
+						filename: 'poster-v2.svg',
+					},
+				},
+			],
+			verdict: null,
 			comments: [],
 		},
 	],
@@ -57,7 +65,7 @@ beforeEach( () => {
 	apiFetch.mockReset();
 } );
 
-test( 'shows the version with its downloads and the reviewer', async () => {
+test( 'shows the revision with its downloads and the reviewer', async () => {
 	apiFetch.mockResolvedValueOnce( review );
 	render( <App access={ LINK } /> );
 	expect( await screen.findByText( 'poster-v2.png' ) ).toBeInTheDocument();
@@ -66,6 +74,7 @@ test( 'shows the version with its downloads and the reviewer', async () => {
 		headers: { 'X-Fair-Marketing-Review-Token': LINK.token },
 	} );
 	expect( screen.getByText( /Reviewing as Maya Lindqvist/ ) ).toBeVisible();
+	expect( screen.getByText( 'Revision 2' ) ).toBeVisible();
 	expect(
 		screen.getByRole( 'link', { name: 'Download PNG' } )
 	).toHaveAttribute( 'href', 'http://localhost/poster-v2.png' );
@@ -98,7 +107,7 @@ test( 'keeps typed text after a failure and retries with the same key', async ()
 		await screen.findByText( 'Thanks — your feedback was sent.' )
 	).toBeInTheDocument();
 	expect( apiFetch.mock.calls[ 2 ][ 0 ] ).toMatchObject( {
-		path: '/fair-events/v1/marketing-review/invitation/assets/11/comments',
+		path: '/fair-events/v1/marketing-review/invitation/revisions/11/comments',
 		method: 'POST',
 		data: { body: 'Bigger title', submission_key: firstKey },
 	} );
@@ -115,7 +124,7 @@ test( 'a verdict is saved on its own, changed and cleared', async () => {
 		screen.queryByRole( 'button', { name: 'Clear verdict' } )
 	).not.toBeInTheDocument();
 
-	apiFetch.mockResolvedValueOnce( { asset_id: 11, reaction: 'love' } );
+	apiFetch.mockResolvedValueOnce( { revision_id: 11, verdict: 'approve' } );
 	await click( screen.getByRole( 'button', { name: 'Approve' } ) );
 	expect(
 		await screen.findByText( 'Verdict saved: Approve.' )
@@ -124,24 +133,23 @@ test( 'a verdict is saved on its own, changed and cleared', async () => {
 		'aria-pressed',
 		'true'
 	);
-	// Stored values predate the wording: Approve is still `love`.
 	expect( apiFetch.mock.calls[ 1 ][ 0 ] ).toMatchObject( {
-		path: '/fair-events/v1/marketing-review/invitation/assets/11/reaction',
+		path: '/fair-events/v1/marketing-review/invitation/revisions/11/verdict',
 		method: 'PUT',
-		data: { reaction: 'love' },
+		data: { verdict: 'approve' },
 	} );
 
-	apiFetch.mockResolvedValueOnce( { asset_id: 11, reaction: 'dislike' } );
+	apiFetch.mockResolvedValueOnce( { revision_id: 11, verdict: 'reject' } );
 	await click( screen.getByRole( 'button', { name: 'Reject' } ) );
 	expect( await screen.findByText( 'Verdict saved: Reject.' ) ).toBeVisible();
 	expect( apiFetch.mock.calls[ 2 ][ 0 ].data ).toEqual( {
-		reaction: 'dislike',
+		verdict: 'reject',
 	} );
 
-	apiFetch.mockResolvedValueOnce( { asset_id: 11, reaction: null } );
+	apiFetch.mockResolvedValueOnce( { revision_id: 11, verdict: null } );
 	await click( screen.getByRole( 'button', { name: 'Clear verdict' } ) );
 	expect( await screen.findByText( 'Verdict cleared.' ) ).toBeVisible();
-	expect( apiFetch.mock.calls[ 3 ][ 0 ].data ).toEqual( { reaction: null } );
+	expect( apiFetch.mock.calls[ 3 ][ 0 ].data ).toEqual( { verdict: null } );
 	expect( screen.getByRole( 'button', { name: 'Reject' } ) ).toHaveAttribute(
 		'aria-pressed',
 		'false'
@@ -152,9 +160,9 @@ test( 'a verdict is saved on its own, changed and cleared', async () => {
 test( 'a failed verdict save keeps the confirmed verdict', async () => {
 	apiFetch.mockResolvedValueOnce( {
 		...review,
-		assets: review.assets.map( ( asset ) => ( {
-			...asset,
-			reaction: 'love',
+		revisions: review.revisions.map( ( revision ) => ( {
+			...revision,
+			verdict: 'approve',
 		} ) ),
 	} );
 	render( <App access={ LINK } /> );
@@ -171,6 +179,57 @@ test( 'a failed verdict save keeps the confirmed verdict', async () => {
 		'aria-pressed',
 		'false'
 	);
+} );
+
+test( 'frames and a video with stills are shown in order with an earlier revision named', async () => {
+	const file = ( name, mime = 'image/png' ) => ( {
+		available: true,
+		url: `http://localhost/${ name }`,
+		mime_type: mime,
+		alt: null,
+		filename: name,
+		source: null,
+	} );
+	apiFetch.mockResolvedValueOnce( {
+		...review,
+		revisions: [
+			{
+				...review.revisions[ 0 ],
+				id: 21,
+				deliverable: { id: 6, kind: 'frames', label: 'Story' },
+				alternative: { id: 7, label: 'Bold', position: 2, count: 2 },
+				number: 1,
+				latest: false,
+				media: [
+					{ role: 'frame', ...file( 'one.png' ) },
+					{ role: 'frame', ...file( 'two.png' ) },
+				],
+			},
+			{
+				...review.revisions[ 0 ],
+				id: 22,
+				deliverable: { id: 8, kind: 'video', label: 'Teaser' },
+				media: [
+					{ role: 'video', ...file( 'teaser.mp4', 'video/mp4' ) },
+					{ role: 'still', ...file( 'still.png' ) },
+					{ role: 'still', available: false },
+				],
+			},
+		],
+	} );
+	render( <App access={ LINK } /> );
+	expect(
+		await screen.findByText( 'Bold · Revision 1 (a newer revision exists)' )
+	).toBeVisible();
+	expect( screen.getByText( 'Frame 1' ) ).toBeVisible();
+	expect( screen.getByText( 'Frame 2' ) ).toBeVisible();
+	expect(
+		screen.getByRole( 'link', { name: 'Download video' } )
+	).toHaveAttribute( 'href', 'http://localhost/teaser.mp4' );
+	expect( screen.getByText( 'Still 1' ) ).toBeVisible();
+	expect(
+		screen.getByText( 'Still 2: this file is no longer available.' )
+	).toBeVisible();
 } );
 
 test( 'an inactive link shows the server message', async () => {

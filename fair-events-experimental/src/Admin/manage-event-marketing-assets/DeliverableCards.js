@@ -306,6 +306,8 @@ const approvalText = ( publication ) => {
  * @param {Function} props.onUpdate        Opens the publish dialog on the newest revision.
  * @param {Function} props.onEdit          Opens the publish dialog on the approved revision.
  * @param {Function} props.onDetails       Opens the details editor.
+ * @param {Function} props.onRevise        Opens a new revision of an alternative, when nothing is in Production.
+ * @param {Function} props.onAlternative   Opens a new alternative, when nothing is in Production.
  * @return {JSX.Element} Card.
  */
 export function ReadyCard( {
@@ -315,6 +317,8 @@ export function ReadyCard( {
 	onUpdate,
 	onEdit,
 	onDetails,
+	onRevise,
+	onAlternative,
 } ) {
 	const publication = deliverable.publication;
 	const headingId = `${ readyAnchor( deliverable.id ) }-title`;
@@ -322,6 +326,9 @@ export function ReadyCard( {
 	const sourceIndex = deliverable.alternatives.findIndex(
 		( alternative ) => alternative.id === publication.source.alternative_id
 	);
+	// With nothing in Production, new work starts here; otherwise from
+	// the deliverable's Production card.
+	const startsWork = ! deliverable.phases?.production && sourceIndex >= 0;
 	return (
 		<Card
 			id={ readyAnchor( deliverable.id ) }
@@ -426,6 +433,36 @@ export function ReadyCard( {
 								'fair-events-experimental'
 							) }
 						</Button>
+						{ startsWork && (
+							<Button
+								variant="secondary"
+								onClick={ () =>
+									onRevise(
+										deliverable.alternatives[ sourceIndex ]
+									)
+								}
+								disabled={ actionsDisabled }
+								accessibleWhenDisabled
+							>
+								{ __(
+									'New revision',
+									'fair-events-experimental'
+								) }
+							</Button>
+						) }
+						{ startsWork && (
+							<Button
+								variant="secondary"
+								onClick={ onAlternative }
+								disabled={ actionsDisabled }
+								accessibleWhenDisabled
+							>
+								{ __(
+									'Add alternative',
+									'fair-events-experimental'
+								) }
+							</Button>
+						) }
 						<Button
 							variant="tertiary"
 							onClick={ onDetails }

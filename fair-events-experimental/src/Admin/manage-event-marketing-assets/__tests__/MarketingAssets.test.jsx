@@ -537,6 +537,114 @@ describe( 'production work', () => {
 } );
 
 describe( 'ready to publish', () => {
+	it( 'starts new work from an item with nothing in Production (#2733)', async () => {
+		const published = ( overrides = {} ) =>
+			deliverable( {
+				phases: { production: false, ready_to_publish: true },
+				publication: {
+					id: 3,
+					active: true,
+					text: 'Approved words',
+					text_format: 'plain',
+					use_from: null,
+					use_to: null,
+					media: [ media( 10 ) ],
+					source: { alternative_id: 1, revision_id: 10, number: 1 },
+					approved_by: { id: 1, name: 'Organizer' },
+					approved_at: '2026-12-01T12:00:00Z',
+					legacy_import: false,
+					superseded_at: null,
+				},
+				...overrides,
+			} );
+		const state = { items: [ published() ] };
+		const writes = mockApi( {
+			state,
+			writes: jest.fn( () => Promise.resolve( state.items[ 0 ] ) ),
+		} );
+		renderTab();
+		const ready = await waitFor( () => readySection() );
+		expect(
+			await within( ready ).findByText( 'Approved words' )
+		).toBeInTheDocument();
+		expect(
+			within( ready ).getByRole( 'button', { name: 'Add alternative' } )
+		).toBeInTheDocument();
+
+		fireEvent.click(
+			within( ready ).getByRole( 'button', { name: 'New revision' } )
+		);
+		expect(
+			screen.getByText(
+				'New revision of Instagram story – early bird – Alternative 1'
+			)
+		).toBeInTheDocument();
+		fireEvent.change(
+			screen.getByLabelText( 'Accompanying text (optional)' ),
+			{ target: { value: 'Second take' } }
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save new revision' } )
+		);
+		await waitFor( () => expect( writes ).toHaveBeenCalled() );
+		expect( writes.mock.calls[ 0 ][ 0 ] ).toMatchObject( {
+			path: `${ DELIVERABLES }/5/alternatives/1/revisions`,
+			method: 'POST',
+			data: { text: 'Second take' },
+		} );
+	} );
+
+	it( 'leaves new work to the Production card when the item has work there', async () => {
+		mockApi( {
+			state: {
+				items: [
+					deliverable( {
+						phases: { production: true, ready_to_publish: true },
+						alternatives: [
+							{
+								id: 1,
+								label: '',
+								revisions: [
+									revision( 10, 1 ),
+									revision( 11, 2 ),
+								],
+							},
+						],
+						publication: {
+							id: 3,
+							active: true,
+							text: 'Approved words',
+							text_format: 'plain',
+							use_from: null,
+							use_to: null,
+							media: [ media( 10 ) ],
+							source: {
+								alternative_id: 1,
+								revision_id: 10,
+								number: 1,
+							},
+							approved_by: null,
+							approved_at: null,
+							legacy_import: true,
+							superseded_at: null,
+						},
+					} ),
+				],
+			},
+		} );
+		renderTab();
+		expect(
+			await screen.findByText( '1 in Production · 1 ready to publish' )
+		).toBeInTheDocument();
+		const ready = readySection();
+		expect(
+			within( ready ).queryByRole( 'button', { name: 'New revision' } )
+		).not.toBeInTheDocument();
+		expect(
+			within( ready ).queryByRole( 'button', { name: 'Add alternative' } )
+		).not.toBeInTheDocument();
+	} );
+
 	it( 'approves a revision with text and days, whatever the verdicts', async () => {
 		const state = {
 			items: [

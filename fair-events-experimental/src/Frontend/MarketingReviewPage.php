@@ -1,6 +1,6 @@
 <?php
 /**
- * Private marketing design review page.
+ * Private marketing review page.
  *
  * @package FairEventsExperimental
  */
@@ -13,14 +13,16 @@ use FairEvents\Models\EventDates;
 use FairEventsExperimental\Services\MarketingReviews;
 
 /**
- * Serves the team's design review page (#2631):
+ * Serves the team's review page (#2631; revisions of every kind of
+ * deliverable since #2733):
  *
  * - `?fair_marketing_review=link#<token>` — a personal link. The token is
  *   in the fragment, so it never reaches the server, logs or referrers;
  *   the page's script sends it to the API in a request header.
  * - `?fair_marketing_review={event_date_id}` — a signed-in team member's
- *   review of every asset of that date. Visitors who are not logged in are
- *   sent to the login screen first.
+ *   review of the latest revision of each alternative of that date's
+ *   deliverables. Visitors who are not logged in are sent to the login
+ *   screen first.
  *
  * The page is a shell with no viewer-specific content: access is decided
  * by {@see \FairEventsExperimental\API\MarketingReviewsController} on each
@@ -136,14 +138,14 @@ class MarketingReviewPage {
 	 * @param int    $event_date_id Event date of a signed-in review.
 	 * @return void
 	 */
-	private static function render( $access, $event_date_id ) {
+	public static function render( $access, $event_date_id ) {
 		ReviewPageShell::render(
 			array(
 				'block'          => 'fair-marketing-review',
 				'handle'         => self::HANDLE,
 				'build'          => 'marketing-review',
-				'heading'        => __( 'Design feedback', 'fair-events-experimental' ),
-				'no_js'          => __( 'Turn on JavaScript to see the designs.', 'fair-events-experimental' ),
+				'heading'        => __( 'Marketing feedback', 'fair-events-experimental' ),
+				'no_js'          => __( 'Turn on JavaScript to see the work to review.', 'fair-events-experimental' ),
 				'app_attributes' => array(
 					'data-access'        => $access,
 					'data-event-date-id' => (int) $event_date_id,

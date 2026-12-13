@@ -1,6 +1,6 @@
 <?php
 /**
- * REST API controller for team design feedback on marketing assets.
+ * REST API controller for team feedback on marketing work.
  *
  * @package FairEventsExperimental
  */
@@ -18,31 +18,33 @@ use WP_REST_Server;
 defined( 'WPINC' ) || die;
 
 /**
- * Feedback requests and responses on marketing assets (#2631).
+ * Feedback requests and responses on marketing workflow revisions (#2631,
+ * revision-scoped since #2733).
  *
  * Organizer routes, with the marketing assets permission
  * ({@see MarketingAssetsController::organizer_permission()}):
  *
  * - `GET`, `POST /fair-events/v1/event-dates/{id}/marketing-reviews` — the
- *   date's requests and feedback; create a request for `asset_ids` and
- *   `member_ids`, returning each recipient's link once.
+ *   date's requests; create a request for `revision_ids` and `member_ids`,
+ *   returning each recipient's link once.
  * - `POST …/marketing-reviews/invitations/{invitation_id}/revoke` and
  *   `…/replace` — close a link, or close it and issue a new one.
  *
  * Reviewer routes, as one team member:
  *
  * - personal link: `GET /fair-events/v1/marketing-review/invitation`,
- *   `POST …/invitation/assets/{asset_id}/comments`,
- *   `PUT …/invitation/assets/{asset_id}/reaction`. No WordPress account:
- *   the token travels in the `X-Fair-Marketing-Review-Token` header, and
- *   the permission check resolves it, so a missing, invalid or revoked
- *   token never reaches a callback.
+ *   `POST …/invitation/revisions/{revision_id}/comments`,
+ *   `PUT …/invitation/revisions/{revision_id}/verdict`. No WordPress
+ *   account: the token travels in the `X-Fair-Marketing-Review-Token`
+ *   header, and the permission check resolves it, so a missing, invalid or
+ *   revoked token never reaches a callback.
  * - signed-in team member whose account is linked to their profile:
  *   `GET /fair-events/v1/event-dates/{id}/marketing-review`, and the same
- *   comment and reaction routes under it.
+ *   comment and verdict routes under it.
  *
  * Registered only while both the marketing assets and the team members
- * bundles are on. Responses are never cached.
+ * bundles are on. Responses are never cached. The asset-scoped feedback
+ * routes of #2631 and the production review routes of #2633 are retired.
  */
 class MarketingReviewsController extends WP_REST_Controller {
 
@@ -70,7 +72,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 	/**
 	 * Constructor.
 	 *
-	 * @param MarketingReviews|null $service Service; the marketing workflow's by default.
+	 * @param MarketingReviews|null $service Service.
 	 */
 	public function __construct( $service = null ) {
 		$this->service = $service ? $service : new MarketingReviews();
@@ -83,14 +85,67 @@ class MarketingReviewsController extends WP_REST_Controller {
 	 */
 	public function register_routes() {
 		$event_date_arg = array(
-			'description' => __( 'Event date (occurrence) the assets belong to.', 'fair-events-experimental' ),
+			'description' => __( 'Event date (occurrence) the work belongs to.', 'fair-events-experimental' ),
 			'type'        => 'integer',
 		);
-		$asset_arg      = array(
-			'description' => __( 'Marketing asset version.', 'fair-events-experimental' ),
+		$revision_arg   = array(
+			'description' => __( 'Revision of a marketing deliverable.', 'fair-events-experimental' ),
 			'type'        => 'integer',
 		);
-		$this->register_organizer_routes( '/event-dates/(?P<event_date_id>\d+)/marketing-reviews', true );
+		$base           = '/event-dates/(?P<event_date_id>\d+)/marketing-reviews';
+
+		register_rest_route(
+			$this->namespace,
+			$base,
+			array(
+				'args' => array( 'event_date_id' => $event_date_arg ),
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_items' ),
+					'permission_callback' => array( $this, 'get_items_permissions_check' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'create_item' ),
+					'permission_callback' => array( $this, 'create_item_permissions_check' ),
+					'args'                => array(
+						'revision_ids' => array(
+							'description' => __( 'Revisions of this date\'s deliverables to ask about.', 'fair-events-experimental' ),
+							'type'        => 'array',
+							'items'       => array( 'type' => 'integer' ),
+							'required'    => true,
+						),
+						'member_ids'   => array(
+							'description' => __( 'Team members of this event who each get a personal link.', 'fair-events-experimental' ),
+							'type'        => 'array',
+							'items'       => array( 'type' => 'integer' ),
+							'required'    => true,
+						),
+					),
+				),
+			)
+		);
+
+		foreach ( array( 'revoke', 'replace' ) as $action ) {
+			register_rest_route(
+				$this->namespace,
+				$base . '/invitations/(?P<invitation_id>\d+)/' . $action,
+				array(
+					'args' => array(
+						'event_date_id' => $event_date_arg,
+						'invitation_id' => array(
+							'description' => __( 'Personal link (invitation) ID.', 'fair-events-experimental' ),
+							'type'        => 'integer',
+						),
+					),
+					array(
+						'methods'             => WP_REST_Server::CREATABLE,
+						'callback'            => array( $this, 'revoke' === $action ? 'revoke_invitation' : 'replace_invitation' ),
+						'permission_callback' => array( $this, 'update_item_permissions_check' ),
+					),
+				)
+			);
+		}
 
 		$scopes = array(
 			'/marketing-review/invitation' => array(
@@ -103,11 +158,12 @@ class MarketingReviewsController extends WP_REST_Controller {
 			),
 		);
 
-		foreach ( $scopes as $base => $scope ) {
+		foreach ( $scopes as $scope_base => $scope ) {
 			$permission = array( $this, $scope['permission'] );
+			$item_args  = array_merge( $scope['args'], array( 'revision_id' => $revision_arg ) );
 			register_rest_route(
 				$this->namespace,
-				$base,
+				$scope_base,
 				array(
 					'args' => $scope['args'],
 					array(
@@ -119,9 +175,9 @@ class MarketingReviewsController extends WP_REST_Controller {
 			);
 			register_rest_route(
 				$this->namespace,
-				$base . '/assets/(?P<asset_id>\d+)/comments',
+				$scope_base . '/revisions/(?P<revision_id>\d+)/comments',
 				array(
-					'args' => array_merge( $scope['args'], array( 'asset_id' => $asset_arg ) ),
+					'args' => $item_args,
 					array(
 						'methods'             => WP_REST_Server::CREATABLE,
 						'callback'            => array( $this, 'create_comment' ),
@@ -143,87 +199,20 @@ class MarketingReviewsController extends WP_REST_Controller {
 			);
 			register_rest_route(
 				$this->namespace,
-				$base . '/assets/(?P<asset_id>\d+)/reaction',
+				$scope_base . '/revisions/(?P<revision_id>\d+)/verdict',
 				array(
-					'args' => array_merge( $scope['args'], array( 'asset_id' => $asset_arg ) ),
+					'args' => $item_args,
 					array(
 						'methods'             => WP_REST_Server::EDITABLE,
-						'callback'            => array( $this, 'update_reaction' ),
+						'callback'            => array( $this, 'update_verdict' ),
 						'permission_callback' => $permission,
 						'args'                => array(
-							'reaction' => array(
-								'description' => __( 'Your verdict: "love" (Approve), "dislike" (Reject), or null to clear it.', 'fair-events-experimental' ),
+							'verdict' => array(
+								'description' => __( 'Your verdict: "approve", "reject", or null to clear it.', 'fair-events-experimental' ),
 								'type'        => array( 'string', 'null' ),
 								'default'     => null,
 							),
 						),
-					),
-				)
-			);
-		}
-	}
-
-	/**
-	 * Register the organizer routes of a workflow's requests under a base
-	 * path: create (and list, when asked) requests, and revoke or replace a
-	 * personal link. The production review registers its own base with this
-	 * controller's service (#2633).
-	 *
-	 * @param string $base      Route base, with the `event_date_id` group.
-	 * @param bool   $with_list Whether `GET` lists the date's requests.
-	 * @return void
-	 */
-	public function register_organizer_routes( $base, $with_list ) {
-		$event_date_arg = array(
-			'description' => __( 'Event date (occurrence) the assets belong to.', 'fair-events-experimental' ),
-			'type'        => 'integer',
-		);
-
-		$endpoints = array( 'args' => array( 'event_date_id' => $event_date_arg ) );
-		if ( $with_list ) {
-			$endpoints[] = array(
-				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => array( $this, 'get_items' ),
-				'permission_callback' => array( $this, 'get_items_permissions_check' ),
-			);
-		}
-		$endpoints[] = array(
-			'methods'             => WP_REST_Server::CREATABLE,
-			'callback'            => array( $this, 'create_item' ),
-			'permission_callback' => array( $this, 'create_item_permissions_check' ),
-			'args'                => array(
-				'asset_ids'  => array(
-					'description' => __( 'Assets of this date to ask about.', 'fair-events-experimental' ),
-					'type'        => 'array',
-					'items'       => array( 'type' => 'integer' ),
-					'required'    => true,
-				),
-				'member_ids' => array(
-					'description' => __( 'Team members of this event who each get a personal link.', 'fair-events-experimental' ),
-					'type'        => 'array',
-					'items'       => array( 'type' => 'integer' ),
-					'required'    => true,
-				),
-			),
-		);
-		register_rest_route( $this->namespace, $base, $endpoints );
-
-		foreach ( array( 'revoke', 'replace' ) as $action ) {
-			register_rest_route(
-				$this->namespace,
-				$base . '/invitations/(?P<invitation_id>\d+)/' . $action,
-				array(
-					'args' => array(
-						'event_date_id' => $event_date_arg,
-						'invitation_id' => array(
-							'description' => __( 'Personal link (invitation) ID.', 'fair-events-experimental' ),
-							'type'        => 'integer',
-						),
-					),
-					array(
-						'methods'             => WP_REST_Server::CREATABLE,
-						'callback'            => array( $this, 'revoke' === $action ? 'revoke_invitation' : 'replace_invitation' ),
-						'permission_callback' => array( $this, 'update_item_permissions_check' ),
 					),
 				)
 			);
@@ -287,7 +276,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 		if ( ! is_user_logged_in() ) {
 			return new WP_Error(
 				'rest_forbidden',
-				__( 'Log in to review this event\'s marketing assets.', 'fair-events-experimental' ),
+				__( 'Log in to review this event\'s marketing work.', 'fair-events-experimental' ),
 				array( 'status' => 401 )
 			);
 		}
@@ -300,7 +289,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * A date's requests and feedback.
+	 * A date's requests.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error
@@ -310,7 +299,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 		if ( is_wp_error( $event_date ) ) {
 			return $event_date;
 		}
-		return self::uncached( $this->service->organizer_view( $event_date ) );
+		return self::uncached( $this->service->requests_view( $event_date ) );
 	}
 
 	/**
@@ -324,7 +313,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 		if ( is_wp_error( $event_date ) ) {
 			return $event_date;
 		}
-		$result = $this->service->create_review( $event_date, $request['asset_ids'], $request['member_ids'] );
+		$result = $this->service->create_review( $event_date, $request['revision_ids'], $request['member_ids'] );
 		return is_wp_error( $result ) ? $result : self::uncached( $result, 201 );
 	}
 
@@ -359,7 +348,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * The reviewer's assets and their own responses.
+	 * The reviewer's revisions and their own responses.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response
@@ -376,7 +365,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function create_comment( $request ) {
-		$result = $this->service->add_comment( $this->context, (int) $request['asset_id'], $request['body'], $request['submission_key'] );
+		$result = $this->service->add_comment( $this->context, (int) $request['revision_id'], $request['body'], $request['submission_key'] );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
@@ -384,13 +373,13 @@ class MarketingReviewsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Set or clear the reaction.
+	 * Set or clear the verdict.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error
 	 */
-	public function update_reaction( $request ) {
-		$result = $this->service->set_reaction( $this->context, (int) $request['asset_id'], $request['reaction'] );
+	public function update_verdict( $request ) {
+		$result = $this->service->set_verdict( $this->context, (int) $request['revision_id'], $request['verdict'] );
 		return is_wp_error( $result ) ? $result : self::uncached( $result );
 	}
 

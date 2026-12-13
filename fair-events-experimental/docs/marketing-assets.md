@@ -333,6 +333,13 @@ or drafting the event later changes nothing about the page. The page
 shares only the assets: it does not publish the event, and the event's own
 pages, feeds and facts follow their usual publication rules.
 
+Since #2733 the page shows the date's **Ready to publish** items: the
+approved revision of each deliverable, with the text and days of its
+approval (see [Production and Ready to publish](#production-and-ready-to-publish-2733)).
+Work in Production is never on it, and a newer revision changes nothing
+until an organizer updates the approval. Assets saved through the Event
+Content Studio API reach it through the [mirror](#mirroring).
+
 | Page                    | Link                                      |
 | ----------------------- | ----------------------------------------- |
 | Every date's asset page | `/?fair_marketing_assets=all`             |
@@ -365,7 +372,9 @@ On a date's page, visitors can:
 - **download** a PNG or JPEG with **Download image** when the file is on
   the site's own domain. When images are served from another domain (a
   CDN), browsers don't download cross-origin links, so the button reads
-  **Open image** and opens it in a new tab to save from there.
+  **Open image** and opens it in a new tab to save from there. Ordered
+  frames are shown in their order and a video with its stills, each file
+  with its own **Download** (or **Open**) link.
 
 **Shared filters.** The selected filters are kept in the page URL as
 `fair_marketing_label` (the use case) and `fair_marketing_member` (a key
@@ -391,7 +400,7 @@ bundle is on (else 404 `rest_no_route`). Responses carry
 `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
 
 `GET /marketing-assets` — `page`, `per_page` (1–100, default 50). Every
-event date, newest first:
+event date with at least one Ready to publish item, newest first:
 
 ```json
 {
@@ -437,6 +446,7 @@ well-formed key that matches nobody returns no assets.
 	"items": [
 		{
 			"id": 12,
+			"kind": "image",
 			"label": "Instagram post",
 			"text": "Winter social is back!\n\nDec 12, 7 pm",
 			"text_format": "plain",
@@ -446,9 +456,20 @@ well-formed key that matches nobody returns no assets.
 				"alt": null
 			},
 			"image_unavailable": false,
+			"media": [
+				{
+					"role": "image",
+					"available": true,
+					"url": "https://example.org/wp-content/uploads/2026/11/poster.png",
+					"mime_type": "image/png",
+					"alt": null
+				}
+			],
 			"members": [
 				{ "key": "3f9a0c1d2b4e5f60", "name": "Ana", "surname": "Ruiz" }
-			]
+			],
+			"use_from": null,
+			"use_to": null
 		}
 	],
 	"total": 1,
@@ -463,8 +484,15 @@ well-formed key that matches nobody returns no assets.
   team, by name.
 - Member keys are scoped to the date: they reveal no profile ID and differ
   between dates for the same person.
-- `image` is null without a usable image; `image_unavailable` is true when
-  an image was linked but is deleted, trashed or missing.
+- `id` is the deliverable's ID (since #2733; it was the marketing asset's
+  ID before). `kind` is `image`, `frames` or `video`; `media` lists the
+  approved revision's files in order (`role` `image`, `frame`, `video` or
+  `still`), each with `available` and, when available, `url`, `mime_type`
+  and `alt`. `text`, `text_format`, `use_from` and `use_to` are the
+  approval's.
+- `image` is the single image of an `image` item, null without a usable
+  one or for other kinds; `image_unavailable` is true when an image item's
+  file is deleted, trashed or missing.
 - Never returned: schedule links, attachment IDs and metadata, timestamps,
   profile IDs and every other profile field.
 
@@ -659,7 +687,7 @@ exist (`Services\MarketingAssets::register_lifecycle_hooks()`):
 | `fair_events_event_date_deleted`                   | The date's assets and their links are deleted.                                                                                                                       |
 | `delete_attachment`                                | Assets using it lose the image and are marked `image_removed`, or lose the SVG source; label, text and links stay.                                                   |
 | `fair_events_experimental_team_member_unlinked`    | Links to that member are removed from the assets of every date sharing the team (the owner and its generated occurrences), and their review links there are revoked. |
-| `fair_events_experimental_marketing_asset_deleted` | Fired after an asset is deleted: it leaves every review request, and its comments and reactions are deleted.                                                         |
+| `fair_events_experimental_marketing_asset_deleted` | Fired after an asset is deleted: it leaves every legacy review request, and its legacy comments and reactions are deleted.                                           |
 | `fair_events_schedule_item_deleted`                | Links to that schedule entry are cleared, inside the schedule save's transaction.                                                                                    |
 
 Writes lock the asset row and the team and schedule rows they link, inside
@@ -668,71 +696,99 @@ one transaction. A concurrent unlink or schedule save either happens first
 write and then removes the link through the hooks above. Reads also leave
 out links that no longer resolve.
 
-## Design feedback
+## Team feedback
 
-Organizers ask team members for feedback on exact asset versions (#2631).
-Needs both the `marketing-assets` and `team-members` bundles
+Organizers ask team members for feedback on exact revisions of the
+[workflow](#production-and-ready-to-publish-2733) (#2631; revision-scoped
+since #2733): single images, ordered frames and videos with their stills
+alike. Needs both the `marketing-assets` and `team-members` bundles
 (`Services\MarketingReviews::available()`); with either off every route,
 and the review page, is 404, and the stored history stays for when both
 are back on.
 
 ### Data
 
-`Models\MarketingReviewRepository` installs five tables on `init` (schema
+`Models\MarketingReviewRepository` installs its tables on `init` (schema
 version in `fair_events_experimental_marketing_reviews_db_version`):
 
-- `fair_events_marketing_reviews` — a request on one event date.
-- `fair_events_marketing_review_assets` — the versions (asset IDs) it covers.
+- `fair_events_marketing_reviews` — a request on one event date. Requests
+  made since #2733 have `workflow` `deliverables`; earlier ones keep
+  `marketing` or `production`.
+- `fair_events_marketing_review_revisions` — the revisions a request
+  covers. The [cutover](#cutover) filled it for earlier requests.
 - `fair_events_marketing_review_invitations` — one personal link per
   member: only the SHA-256 of its token is stored; `revoked_at` closes it.
-- `fair_events_marketing_feedback_comments` — append-only comments per
-  asset and member, unique on `(member_id, submission_key)` so a retried
-  send is stored once.
-- `fair_events_marketing_feedback_reactions` — one current verdict per
-  asset and member. The stored values predate the wording (#2744): `love`
-  is shown as **Approve** and `dislike` as **Reject**.
+- Legacy, read by the migration and kept: `…_review_assets` (the asset IDs
+  of earlier requests), `fair_events_marketing_feedback_comments` and
+  `…_feedback_reactions` (feedback given before the cutover, now copied
+  onto revisions).
 
-Feedback belongs to the asset ID, so versions sharing a label keep their
-own. While an asset is in a request its image and SVG source can't change
-(409 `marketing_asset_files_in_review`); its label and text can. Asset
-responses carry `in_review`.
+Comments and verdicts are stored on the revision
+(`fair_events_marketing_revision_comments`, unique on `(member_id,
+submission_key)` so a retried send is stored once, and
+`…_revision_verdicts`, one per team profile and revision), so a new
+revision starts without feedback and an earlier one keeps its own. A
+legacy marketing asset still in an open legacy request keeps its files
+fixed (409 `marketing_asset_files_in_review` from the Studio API).
 
 ### Access
 
 - **Personal link** — `/?fair_marketing_review=link#<token>`: 32 random
   bytes, base64url, in the fragment so it never reaches server logs or
   referrers. The page sends it in the `X-Fair-Marketing-Review-Token`
-  header. A link shows only its request's versions and acts as its member;
-  it stops working when revoked, replaced, or when the member leaves the
-  team (and stays closed if they are added back). Links are returned once,
-  at creation or replacement.
+  header. A link shows exactly the revisions of its request, also after
+  newer ones are saved (marked "a newer revision exists"), and acts as its
+  member; it stops working when revoked, replaced, or when the member
+  leaves the team (and stays closed if they are added back). Links are
+  returned once, at creation or replacement. Links made before #2733 open
+  the revisions their assets became.
 - **Signed in** — `/?fair_marketing_review=<event_date_id>` (login
   required): a user whose account is linked to a profile on the date's team
-  (the series team for a generated occurrence) sees every asset of that
-  exact date.
+  (the series team for a generated occurrence) sees the latest revision of
+  every alternative of that exact date and can give feedback on any of its
+  revisions.
+- The former production review page, `/?fair_production_review=…`, shows
+  the same page, so earlier links keep working.
 
 Review responses and pages are `Cache-Control: no-store`, `noindex` and
-`Referrer-Policy: no-referrer`, and never include contact details.
+`Referrer-Policy: no-referrer`, and never include contact details or
+attachment IDs.
 
 ### Routes
 
 All in `fair-events/v1`, registered only while both bundles are on.
 
-| Route                                                                     | Methods                               | Access                                                                                                              |
-| ------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `/event-dates/{id}/marketing-reviews`                                     | GET, POST `{ asset_ids, member_ids }` | Organizer. GET: requests, invitations (`active`, `on_team`) and attributed feedback; POST: 201 `{ review, links }`. |
-| `/event-dates/{id}/marketing-reviews/invitations/{invitation_id}/revoke`  | POST                                  | Organizer.                                                                                                          |
-| `/event-dates/{id}/marketing-reviews/invitations/{invitation_id}/replace` | POST                                  | Organizer: revokes and returns a new link (201).                                                                    |
-| `/marketing-review/invitation`                                            | GET                                   | Link token.                                                                                                         |
-| `/marketing-review/invitation/assets/{asset_id}/comments`                 | POST `{ body, submission_key }`       | Link token. 201, or 200 for a replay.                                                                               |
-| `/marketing-review/invitation/assets/{asset_id}/reaction`                 | PUT `{ reaction }`                    | Link token. `null` clears.                                                                                          |
-| `/event-dates/{id}/marketing-review` (+ `/assets/…` as above)             | GET, POST, PUT                        | Signed-in team member.                                                                                              |
+| Route                                                                     | Methods                                  | Access                                                                                                                            |
+| ------------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `/event-dates/{id}/marketing-reviews`                                     | GET, POST `{ revision_ids, member_ids }` | Organizer. GET: `{ reviews: [ { id, created_at, revision_ids, invitations } ], team_review_url }`; POST: 201 `{ review, links }`. |
+| `/event-dates/{id}/marketing-reviews/invitations/{invitation_id}/revoke`  | POST                                     | Organizer, for any request of the date.                                                                                           |
+| `/event-dates/{id}/marketing-reviews/invitations/{invitation_id}/replace` | POST                                     | Organizer: revokes and returns a new link (201).                                                                                  |
+| `/marketing-review/invitation`                                            | GET                                      | Link token. `{ access, event, reviewer, revisions }`.                                                                             |
+| `/marketing-review/invitation/revisions/{revision_id}/comments`           | POST `{ body, submission_key }`          | Link token. 201, or 200 for a replay; 409 `marketing_review_submission_conflict` when the key was used for another revision.      |
+| `/marketing-review/invitation/revisions/{revision_id}/verdict`            | PUT `{ verdict }`                        | Link token. `approve`, `reject`, or `null` to clear.                                                                              |
+| `/event-dates/{id}/marketing-review` (+ `/revisions/…` as above)          | GET, POST, PUT                           | Signed-in team member.                                                                                                            |
+
+Each listed revision has `deliverable` (`id`, `kind`, `label`, `format`),
+`alternative` (`label`, `position`, `count`), `number`, `latest`, `text`,
+`text_format`, `media` (ordered, with `role`, `available`, `url`,
+`mime_type`, `filename`, `alt` and an SVG `source`), and the reviewer's own
+`verdict` and `comments`. Feedback appears to organizers on the revision in
+the Marketing tab.
 
 Errors: 401 `marketing_review_token_missing` / `_token_invalid` (or not
 signed in), 403 `marketing_review_link_inactive`, `_no_profile`,
-`_not_on_team`, 404 for an asset outside the link's scope or date, 400
-`rest_invalid_param` with `data.params`. At most 100 versions and 50
-people per request, comments up to 5000 characters.
+`_not_on_team`, 404 `marketing_review_revision_not_found` for a revision
+outside the link's request or the date, 400 `rest_invalid_param` with
+`data.params`. At most 100 revisions and 50 people per request, comments
+up to 5000 characters.
+
+**Retired in #2733** (404 `rest_no_route`): the asset-scoped reviewer
+routes (`…/assets/{asset_id}/comments`, `…/assets/{asset_id}/reaction`),
+`POST`/`GET /event-dates/{id}/production-reviews` and its invitation
+routes, `/production-review/invitation` and
+`/event-dates/{id}/production-review` with their comment and verdict
+routes. Requests now name revisions; the reviewer routes above serve every
+kind.
 
 ## Group block event links
 
@@ -808,20 +864,16 @@ Marketing tab.
   Access control covers the Production page, its file actions and the
   feedback API; anyone holding a copied attachment URL can fetch the file
   after signing out or leaving the team.
-- **Feedback.** Signed-in team members (an account linked to a profile on
-  the date's team, the series team for a generated occurrence) review at
-  `?fair_production_review={event_date_id}`. Comments are attributed to the
-  signed-in user and stored apart from marketing feedback; a reviewer sees
-  only their own comments, organizers see all of them.
-- **Verdicts (#2744).** Next to their comments, a reviewer can **Approve**
-  or **Reject** each still and each video revision, signed in or through a
-  personal link, and change or clear it. One verdict per team profile and
-  target is kept in `fair_events_production_verdicts` (a still has
-  `revision_id` 0), so a reviewer counts once whichever way they review.
-  A verdict stays on the revision it was given on; a new revision starts
-  without verdicts. Organizers see each verdict by name with counts per
-  still and revision. A verdict is an opinion only: it never changes an
-  asset or publishes anything.
+- **Feedback.** Since #2733 videos and stills are reviewed like every
+  deliverable, through [Team feedback](#team-feedback): signed in at
+  `?fair_marketing_review={event_date_id}` (earlier
+  `?fair_production_review=` links show the same page) or through a
+  personal link. Comments and **Approve** / **Reject** verdicts (#2744)
+  stay on the revision they were given on; a new revision starts without
+  them. Feedback given before #2733 (`fair_events_production_comments`,
+  `fair_events_production_verdicts`) was copied onto the revisions and is
+  kept. A verdict is an opinion only: it never changes an asset or
+  publishes anything.
 - **Lifecycle.** A deleted attachment makes the file show as unavailable;
   a deleted event date removes its production assets, comments and
   verdicts; a
@@ -830,13 +882,9 @@ Marketing tab.
 REST (`/fair-events/v1`): organizers (`manage_options` plus `edit_post` of
 the linked event) use `GET`/`POST event-dates/{id}/production-assets`,
 `POST …/production-assets/files` (`kind` = `video`, `png`, `svg`; needs
-`upload_files`) and `GET`/`PUT`/`DELETE …/production-assets/{asset_id}`;
-reviewers use `GET event-dates/{id}/production-review`,
-`POST …/production-review/assets/{asset_id}/comments` and
-`PUT …/production-review/assets/{asset_id}/verdict` (`verdict`: `approve`,
-`reject` or `null` to clear; `revision_id` required for a video, refused
-for a still), or the same routes under `/production-review/invitation`
-with a personal link's token. An asset ID is
+`upload_files`) and `GET`/`PUT`/`DELETE …/production-assets/{asset_id}`; `review_url` in the
+list is the date's team review page. The production review routes were
+retired in #2733 (see [Team feedback](#team-feedback)). An asset ID is
 always resolved inside the date in the URL, so an ID of another date is a 404.
 
 ## Marketing overview (#2731)
@@ -851,10 +899,11 @@ slug is a hidden page with the same gate and capability that redirects
 (`API\MarketingOverviewController`; organizers only, dates of events
 the user may not edit left out):
 
-- every event date with at least one saved marketing or production asset,
-  whatever its date or status, with the sum of both counts. A production
-  video counts once however many revisions it has. Production assets are
-  counted while their tables exist, also with Team Members off;
+- every event date with at least one deliverable or saved marketing or
+  production asset, whatever its date or status. The **Marketing** column
+  shows its deliverables per phase, e.g. "1 in Production · 1 ready to
+  publish" (#2733), counted while the tables exist, also with Team Members
+  off;
 - every active event date without assets, drafts included, that **starts**
   from today through 30 calendar days ahead, inclusive, in the site's
   timezone, marked **Nothing prepared**.
@@ -871,14 +920,12 @@ empty states.
 ## Production and Ready to publish (#2733)
 
 One two-phase workflow for an event date's marketing work, built so that
-occasions can adopt it next (#2745). Its storage, the migration of
-existing data and the organizer API came first; the
-[Marketing tab](#marketing-tab-2733) now works on it directly. The review
-pages, the public collaborator page and the Event Content Studio routes
-above still read and write the legacy tables, unchanged; every write
-through them is copied into the workflow in the same save (see
-[Mirroring](#mirroring)). The review pages and the public page move onto
-the workflow in a later release.
+occasions can adopt it next (#2745). The
+[Marketing tab](#marketing-tab-2733), [team feedback](#team-feedback) and
+the [public collaborator page](#public-sharing) work on it directly. The
+Event Content Studio routes and the production asset routes above still
+read and write the legacy tables, unchanged; every write through them is
+copied into the workflow in the same save (see [Mirroring](#mirroring)).
 
 ### Vocabulary
 
@@ -950,9 +997,28 @@ nothing. Legacy rows are kept.
   `dislike` become `approve` and `reject`). Review requests, invitations and
   personal links stay where they are and keep working.
 
+#### Cutover
+
+The same run then moves the review and public pages onto the workflow
+(#2733); the option records `1` after the copy and `2` after the cutover,
+so a site that ran only the copy finishes on its next request:
+
+- A copied marketing asset that was never published because it was in an
+  open review request at copy time, and whose request has closed since, is
+  published as a legacy import of its latest revision, as the public page
+  showed it before. Assets still in an open request stay in Production and
+  **leave the public collaborator page** until an organizer moves them to
+  Ready to publish.
+- Each earlier review request gets the revisions its assets became: a
+  marketing asset's revision current when the request was made, every
+  revision of a production video, a still's revision. Its personal links
+  keep working on the revision review.
+- After the cutover, feedback is no longer copied from the legacy tables,
+  and a verdict given on a revision replaces a copied legacy one.
+
 ### Mirroring
 
-Until the review pages and the public page move, the legacy routes stay the source of truth for
+The Studio and production asset routes stay the source of truth for
 legacy assets and the workflow follows them, inside the same transaction
 (a failed copy fails the save with nothing changed):
 
@@ -966,17 +1032,18 @@ legacy assets and the workflow follows them, inside the same transaction
 - A **delete** removes the deliverable with its history. Deleting a copied
   deliverable through the workflow API goes the other way: it deletes the
   legacy asset through its own service, with the same cleanup.
-- Production uploads, revisions and renames, and comments and verdicts from
-  both review pages, are copied likewise. Lifecycle cleanup (a deleted
-  date, attachment, team link or schedule entry) applies to the workflow
-  too.
+- Production uploads, revisions and renames are copied likewise (and,
+  before the [cutover](#cutover), legacy comments and verdicts). Lifecycle
+  cleanup (a deleted date, attachment, team link or schedule entry) applies
+  to the workflow too.
 
 ### REST
 
 Organizers (the [authentication](#authentication) of the asset routes), in
 `fair-events/v1` under
 `/event-dates/{event_date_id}/marketing-deliverables`, registered only while
-the bundle is on. Nothing here is public.
+the bundle is on. Nothing here is public: the public page reads the
+active publications through its own [API](#public-api).
 
 | Route                                                       | Methods | Notes                                                                                                                                      |
 | ----------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1041,23 +1108,27 @@ The Marketing tab of Manage Event keeps the private
   alternative shows its latest revision, its feedback and its earlier
   revisions. **New revision** starts from the latest one; **Add
   alternative** starts a different design. Frames and stills can be
-  reordered. The design and the video and still review cards sit below,
-  as before.
+  reordered. **Feedback requests** sit below: **Request feedback** offers
+  the latest revision of every alternative, named "Poster, revision 2" (or
+  "Poster – Bold, revision 1"), and each request lists the revisions it
+  covers and its personal links.
 - **Move to Ready to publish** picks a revision, the text to publish and
   optional From and To days, and records the approval. **Ready to publish**
   shows each approved version: its fixed files, text and days, who
   approved it and when, the revision it came from and its review history.
   A newer revision is flagged, and **Update from a newer revision** records
-  a new approval; **Edit text and dates** changes the active one.
+  a new approval; **Edit text and dates** changes the active one. An item
+  with nothing in Production offers **New revision** and **Add
+  alternative** here, which put it in Production as well. Only these
+  items are on the public page.
 - **Edit details** sets the name, format, linked team members (with the
   public names confirmation) and the schedule item. **Delete** is offered
   until a deliverable is published, after a confirmation naming it.
 
 The standalone Production tab is gone; `tab=production` links open the
-Marketing tab. While the review pages and the public page still read
-legacy assets, a deliverable created on this tab is not on the public page
-or in a review request, and a revision added here to a copied production
-video is not shown on the production review page.
+Marketing tab. A published deliverable can't be deleted; a still can no
+longer be added from a marketing version on this tab (the production
+asset API still accepts `marketing_asset_id`).
 
 ## Marketing occasions (#2719)
 

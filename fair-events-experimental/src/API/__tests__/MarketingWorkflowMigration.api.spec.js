@@ -12,15 +12,23 @@
  *   as a legacy import with its text, format, usage days and member links;
  *   production assets stay private in Production, the video's feedback on
  *   the revision it was given on, the still linked to its marketing source;
- * - the public collaborator page is unchanged;
+ * - the public collaborator page reads Ready to publish: the asset in the
+ *   open review request leaves it, nothing from Production is on it;
+ * - each legacy review request names the revisions its assets became, so
+ *   its personal link opens the revision review: a marketing asset's
+ *   revision current at request time, every revision of a video;
  * - repeating it, or finishing one that was interrupted, keeps every ID
  *   and adds nothing; running it with Team Members off classifies the same
  *   way, and the review links work again when it is back on.
  *
  * Afterwards legacy writes are mirrored in the same save: a text edit of a
  * published asset updates its publication, new files replace it with a new
- * approval, link feedback lands on the revision, and a delete removes the
- * deliverable.
+ * approval, and a delete removes the deliverable. An asset whose review
+ * request closed after the copy is published by the cutover, once.
+ *
+ * Review requests on legacy assets can no longer be made through the API
+ * (#2733), so the fixture stores them, and the feedback given through
+ * them, as the retired routes did.
  */
 import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
@@ -44,7 +52,6 @@ const MP4 = Buffer.concat( [
 ] );
 const TOKEN_HEADER = 'X-Fair-Marketing-Review-Token';
 const asLink = ( token ) => ( { [ TOKEN_HEADER ]: token } );
-const tokenOf = ( url ) => decodeURIComponent( url.split( '#' )[ 1 ] );
 
 const deliverablesPath = ( id ) =>
 	`${ EVENT_DATES_PATH }/${ id }/marketing-deliverables`;
@@ -97,7 +104,7 @@ test.describe( 'Marketing workflow migration', () => {
 	 * deliverables (all, or only those mirroring the given legacy assets)
 	 * and the completion flag, then migrate.
 	 *
-	 * @param {number}   eventDateId Event date.
+	 * @param {number}   eventDateId  Event date.
 	 * @param {number[]} [onlyAssets] Legacy marketing asset IDs to drop.
 	 * @return {Promise<boolean>} Whether the migration completed.
 	 */
@@ -124,7 +131,37 @@ test.describe( 'Marketing workflow migration', () => {
 			echo 'JSON:' . wp_json_encode( array( 'done' => $done, 'flag' => get_option( M::MIGRATION_OPTION ) ) );
 		` );
 
-	/** A comparable summary of a date's deliverables. */
+	/**
+	 * Store a review request on legacy assets with one personal link, as
+	 * the retired request routes did.
+	 *
+	 * @param {string}   workflow    `marketing` or `production`.
+	 * @param {number}   eventDateId Event date.
+	 * @param {number[]} assetIds    Legacy asset IDs.
+	 * @param {number}   memberId    Team member the link is for.
+	 * @param {boolean}  [revoked]   Whether the link was revoked.
+	 * @return {Promise<{review: number, invitation: number, token: string}>} Request.
+	 */
+	const seedReview = ( workflow, eventDateId, assetIds, memberId, revoked ) =>
+		evalJson( `
+			use FairEventsExperimental\\Models\\MarketingReviewRepository as R;
+			R::maybe_install();
+			$r = new R();
+			$review = $r->insert_review( ${ Number( eventDateId ) }, 1, '${ workflow }' );
+			foreach ( array( ${ assetIds
+				.map( Number )
+				.join(
+					','
+				) } ) as $a ) { $r->insert_review_asset( $review, $a ); }
+			$token = wp_generate_password( 43, false );
+			$invitation = $r->insert_invitation( $review, ${ Number(
+				memberId
+			) }, hash( 'sha256', $token ) );
+			${ revoked ? '$r->revoke_invitation( $invitation );' : '' }
+			echo 'JSON:' . wp_json_encode( array( 'review' => $review, 'invitation' => $invitation, 'token' => $token ) );
+		` );
+
+	// A comparable summary of a date's deliverables.
 	const summary = ( body ) =>
 		body.items.map( ( item ) => ( {
 			id: item.id,
@@ -223,35 +260,21 @@ test.describe( 'Marketing workflow migration', () => {
 
 		// C is in an open review request with feedback; D's only invitation
 		// was revoked.
-		const reviewC = await post(
-			`${ EVENT_DATES_PATH }/${ id }/marketing-reviews`,
-			{ asset_ids: [ assetC.id ], member_ids: [ member.id ] }
+		const reviewC = await seedReview(
+			'marketing',
+			id,
+			[ assetC.id ],
+			member.id
 		);
-		fixture.token = tokenOf( reviewC.links[ 0 ].url );
-		await post(
-			`/wp-json/fair-events/v1/marketing-review/invitation/assets/${ assetC.id }/comments`,
-			{
-				body: 'Make the logo bigger',
-				submission_key: crypto.randomUUID(),
-			},
-			201,
-			asLink( fixture.token )
-		);
-		await ok(
-			await api.put(
-				`/wp-json/fair-events/v1/marketing-review/invitation/assets/${ assetC.id }/reaction`,
-				{ headers: asLink( fixture.token ), data: { reaction: 'love' } }
-			)
-		);
-		const reviewD = await post(
-			`${ EVENT_DATES_PATH }/${ id }/marketing-reviews`,
-			{ asset_ids: [ assetD.id ], member_ids: [ member.id ] }
-		);
-		await post(
-			`${ EVENT_DATES_PATH }/${ id }/marketing-reviews/invitations/${ reviewD.links[ 0 ].invitation_id }/revoke`,
-			{},
-			200
-		);
+		fixture.token = reviewC.token;
+		fixture.invitationC = reviewC.invitation;
+		await evalJson( `
+			$r = new \\FairEventsExperimental\\Models\\MarketingReviewRepository();
+			$r->insert_comment( array( 'asset_id' => ${ assetC.id }, 'member_id' => ${ member.id }, 'invitation_id' => ${ reviewC.invitation }, 'body' => 'Make the logo bigger', 'submission_key' => wp_generate_uuid4() ) );
+			$r->set_reaction( ${ assetC.id }, ${ member.id }, 'love', ${ reviewC.invitation } );
+			echo 'JSON:1';
+		` );
+		await seedReview( 'marketing', id, [ assetD.id ], member.id, true );
 
 		// Production: a video with two revisions and a still from A.
 		const uploadProduction = async ( kind, name, type, buffer ) => {
@@ -296,46 +319,29 @@ test.describe( 'Marketing workflow migration', () => {
 			.map( ( revision ) => revision.id )
 			.sort( ( a, b ) => a - b );
 
-		const productionReview = await post(
-			`${ EVENT_DATES_PATH }/${ id }/production-reviews`,
-			{ asset_ids: [ video.id, still.id ], member_ids: [ member.id ] }
+		const productionReview = await seedReview(
+			'production',
+			id,
+			[ video.id, still.id ],
+			member.id
 		);
-		const productionToken = tokenOf( productionReview.links[ 0 ].url );
-		const productionLink =
-			'/wp-json/fair-events/v1/production-review/invitation';
-		for ( const [ revisionId, body ] of [
-			[ revisionIds[ 0 ], 'Too long' ],
-			[ revisionIds[ 1 ], 'Better' ],
-		] ) {
-			await post(
-				`${ productionLink }/assets/${ video.id }/comments`,
-				{
-					body,
-					submission_key: crypto.randomUUID(),
-					revision_id: revisionId,
-				},
-				201,
-				asLink( productionToken )
-			);
-		}
-		await ok(
-			await api.put( `${ productionLink }/assets/${ video.id }/verdict`, {
-				headers: asLink( productionToken ),
-				data: { verdict: 'reject', revision_id: revisionIds[ 0 ] },
-			} )
-		);
+		fixture.productionToken = productionReview.token;
+		await evalJson( `
+			$p = new \\FairEventsExperimental\\Models\\ProductionAssetRepository();
+			foreach ( array( array( ${ revisionIds[ 0 ] }, 'Too long' ), array( ${ revisionIds[ 1 ] }, 'Better' ) ) as $c ) {
+				$p->insert_comment( array( 'asset_id' => ${ video.id }, 'user_id' => 0, 'member_id' => ${ member.id }, 'invitation_id' => ${ productionReview.invitation }, 'revision_id' => $c[0], 'body' => $c[1], 'submission_key' => wp_generate_uuid4() ) );
+			}
+			$p->set_verdict( ${ video.id }, ${ revisionIds[ 0 ] }, ${ member.id }, 'reject', ${ productionReview.invitation } );
+			echo 'JSON:1';
+		` );
 
 		// WordPress deletes one image.
 		await evalJson(
 			`wp_delete_attachment( ${ pngGone }, true ); echo 'JSON:1';`
 		);
 
-		const publicBefore = await (
-			await anon.get( `/wp-json/fair-events/v1/marketing-assets/${ id }` )
-		).json();
-
 		const run = await remigrate( id );
-		expect( run ).toEqual( { done: true, flag: '1' } );
+		expect( run ).toEqual( { done: true, flag: '2' } );
 
 		const migrated = await view( id );
 		expect( migrated.counts ).toEqual( {
@@ -419,12 +425,68 @@ test.describe( 'Marketing workflow migration', () => {
 		expect( s.publication ).toBeNull();
 		expect( s.source_deliverable_id ).toBe( a.id );
 
-		// The public page shows what it showed before.
+		// The public page lists Ready to publish only: not C, still in an
+		// open review request, and nothing from Production.
 		const publicAfter = await (
 			await anon.get( `/wp-json/fair-events/v1/marketing-assets/${ id }` )
 		).json();
-		expect( publicAfter.items ).toEqual( publicBefore.items );
-		expect( publicAfter.total ).toBe( 5 );
+		expect( publicAfter.total ).toBe( 4 );
+		expect( publicAfter.items.map( ( item ) => item.id ).sort() ).toEqual(
+			[
+				a.id,
+				b.id,
+				byLegacy( items, 'marketing', assetD.id ).id,
+				gone.id,
+			]
+				.slice()
+				.sort()
+		);
+		expect(
+			publicAfter.items.find( ( item ) => item.id === a.id )
+		).toMatchObject( {
+			kind: 'image',
+			label: 'Instagram post',
+			text: 'Winter social is back!',
+			use_from: '2035-11-20',
+			use_to: '2035-12-02',
+			members: [
+				expect.objectContaining( {
+					name: 'Maya',
+					surname: 'Migration',
+				} ),
+			],
+		} );
+
+		// Each legacy link opens the revisions its assets became.
+		const linkView = async ( token ) =>
+			ok(
+				await anon.get(
+					'/wp-json/fair-events/v1/marketing-review/invitation',
+					{ headers: asLink( token ) }
+				)
+			);
+		const cLink = await linkView( fixture.token );
+		expect( cLink.revisions.map( ( r ) => r.id ) ).toEqual( [
+			cRevision.id,
+		] );
+		expect( cLink.revisions[ 0 ] ).toMatchObject( {
+			verdict: 'approve',
+			comments: [
+				expect.objectContaining( { body: 'Make the logo bigger' } ),
+			],
+		} );
+		const productionLink = await linkView( fixture.productionToken );
+		expect(
+			productionLink.revisions
+				.map( ( r ) => r.id )
+				.sort( ( x, y ) => x - y )
+		).toEqual(
+			[
+				...vRevisions.map( ( r ) => r.id ),
+				s.alternatives[ 0 ].revisions[ 0 ].id,
+			].sort( ( x, y ) => x - y )
+		);
+		fixture.cRevision = cRevision.id;
 
 		fixture.summary = summary( migrated );
 	} );
@@ -487,16 +549,35 @@ test.describe( 'Marketing workflow migration', () => {
 			ready_to_publish: 4,
 		} );
 
-		// The reviewer's personal link works again.
-		const invitation = await anon.get(
-			'/wp-json/fair-events/v1/marketing-review/invitation',
-			{ headers: asLink( token ) }
+		// The reviewer's personal link works again, on the revision review.
+		const link = '/wp-json/fair-events/v1/marketing-review/invitation';
+		const invitation = await ok(
+			await anon.get( link, { headers: asLink( token ) } )
 		);
-		expect( invitation.status() ).toBe( 200 );
+		const revisionId = c.alternatives[ 0 ].revisions[ 0 ].id;
+		expect( invitation.revisions.map( ( r ) => r.id ) ).toEqual( [
+			revisionId,
+		] );
+		await post(
+			`${ link }/revisions/${ revisionId }/comments`,
+			{ body: 'Approved now', submission_key: crypto.randomUUID() },
+			201,
+			asLink( token )
+		);
+		const after = byLegacy(
+			( await view( id ) ).items,
+			'marketing',
+			assetC.id
+		);
+		expect(
+			after.alternatives[ 0 ].revisions[ 0 ].feedback.comments.map(
+				( x ) => x.body
+			)
+		).toEqual( [ 'Make the logo bigger', 'Approved now' ] );
 	} );
 
 	test( 'later legacy writes are mirrored in the same save', async () => {
-		const { id, assetA, assetC, assetD, token } = fixture;
+		const { id, assetA, assetD } = fixture;
 		const find = async ( source, legacyId ) =>
 			byLegacy( ( await view( id ) ).items, source, legacyId );
 
@@ -545,20 +626,6 @@ test.describe( 'Marketing workflow migration', () => {
 			ready_to_publish: true,
 		} );
 
-		// Link feedback lands on the revision under review.
-		await post(
-			`/wp-json/fair-events/v1/marketing-review/invitation/assets/${ assetC.id }/comments`,
-			{ body: 'Approved now', submission_key: crypto.randomUUID() },
-			201,
-			asLink( token )
-		);
-		const c = await find( 'marketing', assetC.id );
-		expect(
-			c.alternatives[ 0 ].revisions[ 0 ].feedback.comments.map(
-				( x ) => x.body
-			)
-		).toEqual( [ 'Make the logo bigger', 'Approved now' ] );
-
 		// A legacy delete removes the deliverable.
 		await ok(
 			await api.delete( `${ assetsPath( id ) }/${ assetD.id }`, {
@@ -566,5 +633,65 @@ test.describe( 'Marketing workflow migration', () => {
 			} )
 		);
 		expect( await find( 'marketing', assetD.id ) ).toBeUndefined();
+	} );
+
+	test( 'an asset whose review request closed after the copy is published by the cutover, once', async () => {
+		const { id, assetC, invitationC } = fixture;
+		const publicIds = async () =>
+			(
+				await (
+					await anon.get(
+						`/wp-json/fair-events/v1/marketing-assets/${ id }`
+					)
+				).json()
+			).items.map( ( item ) => item.id );
+		const findC = async () =>
+			byLegacy( ( await view( id ) ).items, 'marketing', assetC.id );
+
+		// Still in an open request: not published, not public.
+		const before = await findC();
+		expect( before.publication ).toBeNull();
+		expect( await publicIds() ).not.toContain( before.id );
+
+		// The request closes on a site that has run only the copy
+		// (version 1), as after an upgrade from the previous release: the
+		// next request runs the cutover.
+		await evalJson( `
+			( new \\FairEventsExperimental\\Models\\MarketingReviewRepository() )->revoke_invitation( ${ invitationC } );
+			update_option( \\FairEventsExperimental\\Services\\MarketingWorkflow\\LegacyMirror::MIGRATION_OPTION, '1', false );
+			echo 'JSON:1';
+		` );
+		const flag = () =>
+			evalJson( `
+				echo 'JSON:' . wp_json_encode( get_option( \\FairEventsExperimental\\Services\\MarketingWorkflow\\LegacyMirror::MIGRATION_OPTION ) );
+			` );
+		expect( await flag() ).toBe( '2' );
+
+		const c = await findC();
+		expect( c.id ).toBe( before.id );
+		expect( c.phases ).toEqual( {
+			production: false,
+			ready_to_publish: true,
+		} );
+		expect( c.publication ).toMatchObject( {
+			legacy_import: true,
+			approved_by: null,
+		} );
+		expect( c.publication.source.revision_id ).toBe(
+			c.alternatives[ 0 ].revisions.at( -1 ).id
+		);
+		expect( c.publication.media[ 0 ].attachment_id ).toBeTruthy();
+		expect( await publicIds() ).toContain( c.id );
+
+		// Running it again keeps the same publication.
+		expect(
+			await evalJson( `
+				use FairEventsExperimental\\Services\\MarketingWorkflow\\LegacyMirror as M;
+				update_option( M::MIGRATION_OPTION, '1', false );
+				echo 'JSON:' . wp_json_encode( ( new M() )->maybe_migrate() );
+			` )
+		).toBe( true );
+		const again = await findC();
+		expect( again.publication.id ).toBe( c.publication.id );
 	} );
 } );

@@ -1,8 +1,10 @@
 /**
  * Public marketing assets - page views
  *
- * The index lists every event with an asset page; an occurrence page lists
- * its assets with filters, text copying and image downloads. Plain text is
+ * The index lists every event with something ready to publish; an
+ * occurrence page lists its Ready to publish items (a single image, ordered
+ * frames, or a video with its stills, #2733) with filters, text copying and
+ * file downloads. Plain text is
  * shown and copied exactly; HTML text, sanitized by the server, is shown
  * formatted and copied as rich HTML with a readable plain alternative. Plain
  * elements only: public pages don't load the admin component stack.
@@ -630,6 +632,9 @@ function AssetCard( { asset, copied, onCopied } ) {
 					) }
 				</p>
 			) }
+			{ 'image' !== ( asset.kind || 'image' ) && (
+				<OrderedMedia asset={ asset } />
+			) }
 
 			{ hasText && ! isHtml && (
 				<div
@@ -652,5 +657,159 @@ function AssetCard( { asset, copied, onCopied } ) {
 				/>
 			) }
 		</article>
+	);
+}
+
+/**
+ * A file's save link: a download on the site's own domain, else a link
+ * that opens it in a new tab.
+ *
+ * @param {Object} props       Props.
+ * @param {string} props.url   File URL.
+ * @param {string} props.label Accessible name, e.g. "Download frame 2".
+ * @param {string} props.open  Name of the open link, e.g. "Open frame 2".
+ * @return {JSX.Element} Link.
+ */
+function SaveLink( { url, label, open } ) {
+	const saving = imageSaving( url, window.location.origin );
+	return saving.download ? (
+		<a href={ url } download={ saving.filename || true }>
+			{ label }
+		</a>
+	) : (
+		<a href={ url } target="_blank" rel="noopener noreferrer">
+			{ open }
+		</a>
+	);
+}
+
+/**
+ * The ordered frames of a frames item, or the video and ordered stills of
+ * a video item (#2733), each with its own save link.
+ *
+ * @param {Object} props       Props.
+ * @param {Object} props.asset Public item.
+ * @return {JSX.Element} Media.
+ */
+function OrderedMedia( { asset } ) {
+	const media = asset.media || [];
+	const videos = media.filter( ( file ) => 'video' === file.role );
+	const ordered = media.filter( ( file ) =>
+		[ 'frame', 'still' ].includes( file.role )
+	);
+	const caption = ( file, index ) =>
+		'still' === file.role
+			? sprintf(
+					/* translators: %d: still number, from 1 */
+					__( 'Still %d', 'fair-events-experimental' ),
+					index + 1
+				)
+			: sprintf(
+					/* translators: %d: frame number, from 1 */
+					__( 'Frame %d', 'fair-events-experimental' ),
+					index + 1
+				);
+
+	return (
+		<div className="fair-marketing-assets__media">
+			{ videos.map( ( file, index ) =>
+				file.available ? (
+					<figure
+						key={ `video-${ index }` }
+						className="fair-marketing-assets__figure"
+					>
+						{ /* eslint-disable-next-line jsx-a11y/media-has-caption -- Organizer uploads carry no caption track. */ }
+						<video src={ file.url } controls preload="metadata" />
+						<figcaption>
+							<SaveLink
+								url={ file.url }
+								label={ __(
+									'Download video',
+									'fair-events-experimental'
+								) }
+								open={ __(
+									'Open video',
+									'fair-events-experimental'
+								) }
+							/>
+						</figcaption>
+					</figure>
+				) : (
+					<p
+						key={ `video-${ index }` }
+						className="fair-marketing-assets__notice"
+					>
+						{ __(
+							'The video of this asset is no longer available.',
+							'fair-events-experimental'
+						) }
+					</p>
+				)
+			) }
+			{ ordered.length > 0 && (
+				<ol className="fair-marketing-assets__frames">
+					{ ordered.map( ( file, index ) => {
+						const name = caption( file, index );
+						return (
+							<li key={ index }>
+								{ file.available ? (
+									<figure className="fair-marketing-assets__figure">
+										<img
+											src={ file.url }
+											alt={
+												file.alt ||
+												sprintf(
+													/* translators: 1: e.g. "Frame 2", 2: asset use case */
+													__(
+														'%1$s of %2$s',
+														'fair-events-experimental'
+													),
+													name,
+													asset.label
+												)
+											}
+											loading="lazy"
+										/>
+										<figcaption>
+											<span>{ name }</span>
+											<SaveLink
+												url={ file.url }
+												label={ sprintf(
+													/* translators: %s: e.g. "Frame 2" */
+													__(
+														'Download %s',
+														'fair-events-experimental'
+													),
+													name
+												) }
+												open={ sprintf(
+													/* translators: %s: e.g. "Frame 2" */
+													__(
+														'Open %s',
+														'fair-events-experimental'
+													),
+													name
+												) }
+											/>
+										</figcaption>
+									</figure>
+								) : (
+									<p className="fair-marketing-assets__notice">
+										{ sprintf(
+											/* translators: %s: e.g. "Frame 2" */
+											__(
+												'%s is no longer available.',
+												'fair-events-experimental'
+											),
+											name
+										) }
+									</p>
+								) }
+							</li>
+						);
+					} ) }
+				</ol>
+			) }
+		</div>
 	);
 }

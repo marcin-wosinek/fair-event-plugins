@@ -1,11 +1,12 @@
 /**
- * Design feedback page - model
+ * Marketing feedback page - model
  *
- * One model per page holds the load phase, the reviewer and their assets,
- * and each asset's independent feedback state: the comment draft (kept
+ * One model per page holds the load phase, the reviewer and the revisions
+ * they review (#2733; kept as `assets`), and each revision's independent
+ * feedback state: the comment draft (kept
  * until it is saved), its pending submission key (reused on a retry so a
  * lost response stores one comment), the comment phase and error, and the
- * current verdict (stored as a reaction) with its own phase and error.
+ * current verdict (kept as `reaction`) with its own phase and error.
  * The view renders only from it.
  *
  * @package FairEventsExperimental
@@ -21,7 +22,7 @@ export const FAILED = 'failed';
 
 export const TOKEN_HEADER = 'X-Fair-Marketing-Review-Token';
 
-export const REACTIONS = [ 'love', 'dislike' ];
+export const REACTIONS = [ 'approve', 'reject' ];
 
 /**
  * The token of a personal link, from the page URL's fragment.
@@ -126,7 +127,7 @@ function assetState( asset ) {
 		commentPhase: IDLE,
 		commentError: null,
 		comments: asset.comments || [],
-		reaction: asset.reaction || null,
+		reaction: asset.verdict || null,
 		reactionPhase: IDLE,
 		reactionError: null,
 		pendingReaction: null,
@@ -182,7 +183,7 @@ export function reducer( state, action ) {
 	switch ( action.type ) {
 		case 'loaded': {
 			const feedback = {};
-			action.review.assets.forEach( ( asset ) => {
+			action.review.revisions.forEach( ( asset ) => {
 				feedback[ asset.id ] = state.feedback[ asset.id ]
 					? {
 							...state.feedback[ asset.id ],
@@ -196,7 +197,7 @@ export function reducer( state, action ) {
 				error: null,
 				event: action.review.event,
 				reviewer: action.review.reviewer,
-				assets: action.review.assets,
+				assets: action.review.revisions,
 				feedback,
 			};
 		}

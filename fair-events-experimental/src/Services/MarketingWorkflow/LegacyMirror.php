@@ -20,13 +20,14 @@ defined( 'WPINC' ) || die;
 /**
  * Keeps the marketing workflow (#2733) in step with the legacy tables.
  *
- * The Marketing tab works on the workflow directly. Until the review pages
- * and the public page move too, the legacy marketing and production tables
- * stay the source of truth for their own routes (the review pages, the
- * public page and the Event Content Studio API). Every legacy write mirrors the asset it
- * changed into the workflow in the same transaction, and the migration
- * mirrors every existing asset once. Mirroring is idempotent: rows are
- * matched by their legacy ID, so a repeated or interrupted run converges.
+ * The Marketing tab, the review pages and the public page work on the
+ * workflow directly (the last two since the cutover below). The legacy
+ * marketing and production tables stay the source of truth for their
+ * remaining routes, above all the Event Content Studio API. Every legacy
+ * write mirrors the asset it changed into the workflow in the same
+ * transaction, and the migration mirrors every existing asset once.
+ * Mirroring is idempotent: rows are matched by their legacy ID, so a
+ * repeated or interrupted run converges.
  *
  * - A **marketing asset** becomes one deliverable (kind `image`, also when
  *   it has text only) with one alternative. Its files are revision 1; a
@@ -45,13 +46,24 @@ defined( 'WPINC' ) || die;
  *   Production assets stay private: they are never published.
  * - **Feedback** moves with its revision: comments once each, verdicts
  *   (`love`/`dislike` read as `approve`/`reject`) as their current value.
+ *   After the cutover, feedback is given on revisions directly and legacy
+ *   feedback is no longer copied.
+ * - The **cutover** ({@see self::cut_over()}) publishes copied assets whose
+ *   review request closed after the copy, and gives legacy requests the
+ *   revisions their assets became.
  */
 class LegacyMirror {
 
 	/**
-	 * Migration version.
+	 * Migration version: 1 copied every legacy asset; 2 is the cutover of
+	 * the review and public pages to the workflow.
 	 */
-	public const MIGRATION_VERSION = '1';
+	public const MIGRATION_VERSION = '2';
+
+	/**
+	 * Completed version of the first step, the copy of legacy assets.
+	 */
+	private const COPY_VERSION = '1';
 
 	/**
 	 * Option holding the completed migration version.
@@ -96,12 +108,24 @@ class LegacyMirror {
 	}
 
 	/**
-	 * Whether the migration of this site completed.
+	 * Whether the migration of this site completed, cutover included.
 	 *
 	 * @return bool
 	 */
 	public static function migrated() {
 		return self::MIGRATION_VERSION === (string) get_option( self::MIGRATION_OPTION, '' );
+	}
+
+	/**
+	 * Whether legacy feedback still needs copying. After the cutover the
+	 * team reviews revisions directly and the legacy feedback tables no
+	 * longer change, so copying them again could only bring back a verdict
+	 * a reviewer since cleared.
+	 *
+	 * @return bool
+	 */
+	private static function copies_feedback() {
+		return ! self::migrated();
 	}
 
 	/**
@@ -250,11 +274,12 @@ class LegacyMirror {
 	}
 
 	/**
-	 * Migrate every legacy asset once. Retryable: each asset is mirrored
-	 * in its own transaction and matched by legacy ID, so a run that was
-	 * interrupted continues where it stopped on the next request, and a
-	 * completed run is recorded so it is not repeated. Two requests never
-	 * migrate at the same time.
+	 * Migrate every legacy asset once, then cut the review and public pages
+	 * over to the workflow. Retryable: each asset is mirrored in its own
+	 * transaction and matched by legacy ID, and each cutover step skips
+	 * what is already done, so a run that was interrupted continues where
+	 * it stopped on the next request; each completed step is recorded so it
+	 * is not repeated. Two requests never migrate at the same time.
 	 *
 	 * @return bool Whether the migration is complete.
 	 */
@@ -272,7 +297,11 @@ class LegacyMirror {
 		}
 
 		try {
-			$complete = $this->migrate_all();
+			$complete = self::COPY_VERSION === (string) get_option( self::MIGRATION_OPTION, '' ) || $this->migrate_all();
+			if ( $complete ) {
+				update_option( self::MIGRATION_OPTION, self::COPY_VERSION, false );
+				$complete = $this->cut_over();
+			}
 			if ( $complete ) {
 				update_option( self::MIGRATION_OPTION, self::MIGRATION_VERSION, false );
 			}
@@ -281,6 +310,130 @@ class LegacyMirror {
 		}
 
 		return $complete;
+	}
+
+	/**
+	 * The cutover of the review and public pages (#2733):
+	 *
+	 * - a copied marketing asset that was never published because it was
+	 *   in an open review request when it was copied, and whose request has
+	 *   closed since, is published as a legacy import, as the public page
+	 *   showed it before the copy. Assets still in an open request stay in
+	 *   Production and leave the public page;
+	 * - requests made on legacy marketing and production assets get the
+	 *   revisions those assets became, so their personal links keep
+	 *   working on the revision review.
+	 *
+	 * @return bool Whether every step succeeded.
+	 */
+	private function cut_over() {
+		global $wpdb;
+
+		$complete = true;
+		$ids      = $wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT d.id FROM %i d LEFT JOIN %i p ON p.deliverable_id = d.id WHERE d.legacy_source = %s AND p.id IS NULL ORDER BY d.id ASC',
+				MarketingWorkflowRepository::table( MarketingWorkflowRepository::DELIVERABLES_TABLE ),
+				MarketingWorkflowRepository::table( MarketingWorkflowRepository::PUBLICATIONS_TABLE ),
+				MarketingWorkflowRepository::LEGACY_MARKETING
+			)
+		);
+		foreach ( (array) $ids as $id ) {
+			$complete = $this->in_transaction(
+				function () use ( $id ) {
+					return $this->publish_closed_review( (int) $id );
+				}
+			) && $complete;
+		}
+
+		if ( MarketingReviewRepository::is_installed() ) {
+			// Also with Team Members off, so links work when it is back on.
+			MarketingReviewRepository::maybe_install();
+			$reviews = new MarketingReviewRepository();
+			foreach ( $reviews->legacy_reviews() as $review ) {
+				$complete = $this->in_transaction(
+					function () use ( $reviews, $review ) {
+						return $this->map_review( $reviews, $review );
+					}
+				) && $complete;
+			}
+		}
+
+		return $complete;
+	}
+
+	/**
+	 * Publish a never-published copied marketing asset whose review request
+	 * has closed, as a legacy import of the revision that mirrors it.
+	 *
+	 * @param int $deliverable_id Deliverable ID.
+	 * @return bool
+	 */
+	private function publish_closed_review( $deliverable_id ) {
+		$deliverable = $this->repository->find_deliverable( $deliverable_id, true );
+		if ( ! $deliverable || $this->repository->publication_history( $deliverable_id ) ) {
+			return true;
+		}
+		$legacy = ( new MarketingAssetRepository() )->find( (int) $deliverable['legacy_id'] );
+		if ( ! $legacy || $this->in_open_review( (int) $legacy['id'] ) ) {
+			return true;
+		}
+		$alternative = $this->repository->alternatives_for( array( $deliverable_id ) );
+		$revisions   = $alternative ? $this->legacy_revisions( (int) $alternative[0]['id'] ) : array();
+		if ( ! $revisions ) {
+			return true;
+		}
+
+		return (bool) $this->repository->publish(
+			$deliverable_id,
+			array(
+				'revision_id'          => (int) end( $revisions )['id'],
+				'text'                 => $legacy['text'],
+				'text_format'          => $legacy['text_format'],
+				'use_from'             => $legacy['use_from'],
+				'use_to'               => $legacy['use_to'],
+				'resolved_revision_id' => $this->repository->max_revision_id( $deliverable_id ),
+				'approved_by'          => null,
+				'approved_at'          => null,
+				'legacy_import'        => true,
+			)
+		);
+	}
+
+	/**
+	 * Give a legacy request the revisions its assets became: a marketing
+	 * version or a still, the revision current when the request was made;
+	 * a video, every revision it had, as its review page showed them.
+	 *
+	 * @param MarketingReviewRepository $reviews Review storage.
+	 * @param array                     $review  `legacy_reviews()` entry.
+	 * @return bool
+	 */
+	private function map_review( MarketingReviewRepository $reviews, array $review ) {
+		$source = MarketingReviewRepository::WORKFLOW_PRODUCTION === $review['workflow']
+			? MarketingWorkflowRepository::LEGACY_PRODUCTION
+			: MarketingWorkflowRepository::LEGACY_MARKETING;
+
+		foreach ( $review['asset_ids'] as $asset_id ) {
+			$deliverable = $this->repository->find_legacy_deliverable( $source, (int) $asset_id );
+			if ( ! $deliverable ) {
+				continue;
+			}
+			$alternative = $this->repository->alternatives_for( array( $deliverable['id'] ) );
+			$revisions   = $alternative ? $this->legacy_revisions( (int) $alternative[0]['id'] ) : array();
+			if ( ! $revisions ) {
+				continue;
+			}
+			$ids = MarketingWorkflowRepository::KIND_VIDEO === $deliverable['kind']
+				? wp_list_pluck( $revisions, 'id' )
+				: array( self::revision_at( $revisions, $review['created_at'] ) );
+			foreach ( $ids as $revision_id ) {
+				if ( ! $reviews->insert_review_revision( $review['id'], (int) $revision_id ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -507,7 +660,7 @@ class LegacyMirror {
 	 * @return bool
 	 */
 	private function mirror_marketing_feedback( $asset_id, array $revisions ) {
-		if ( ! MarketingReviewRepository::is_installed() || ! $revisions ) {
+		if ( ! self::copies_feedback() || ! MarketingReviewRepository::is_installed() || ! $revisions ) {
 			return true;
 		}
 
@@ -680,7 +833,7 @@ class LegacyMirror {
 	 * @return bool
 	 */
 	private function mirror_production_feedback( ProductionAssetRepository $production, $asset_id, array $revisions ) {
-		if ( ! $revisions ) {
+		if ( ! self::copies_feedback() || ! $revisions ) {
 			return true;
 		}
 

@@ -105,10 +105,6 @@ module.exports = {
 			process.cwd(),
 			'src/Frontend/marketing-occasion/index.js'
 		),
-		'frontend/production-review': path.resolve(
-			process.cwd(),
-			'src/Frontend/production-review/index.js'
-		),
 	},
 	plugins: [
 		...defaultConfig.plugins,

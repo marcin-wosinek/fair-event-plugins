@@ -10,22 +10,19 @@ namespace FairEventsExperimental\Frontend;
 defined( 'WPINC' ) || die;
 
 use FairEvents\Models\EventDates;
-use FairEventsExperimental\Services\ProductionAssets;
+use FairEventsExperimental\Services\MarketingReviews;
 
 /**
- * Serves the team's production review page (#2633):
+ * Keeps the team's production review links of #2633 working:
  *
- * - `?fair_production_review=link#<token>` — a personal link. The token is
- *   in the fragment, so it never reaches the server, logs or referrers;
- *   the page's script sends it to the API in a request header.
+ * - `?fair_production_review=link#<token>` — a personal link sent before
+ *   #2733. Its request now lists the revisions its videos and stills
+ *   became, so the page is the marketing review page in link mode.
  * - `?fair_production_review={event_date_id}` — a signed-in team member's
- *   review of the videos and stills of that date. Visitors who are not
- *   logged in are sent to the login screen first.
+ *   review of that date, as on the marketing review page. Visitors who are
+ *   not logged in are sent to the login screen first.
  *
- * The page is a shell with no viewer-specific content: access is decided
- * by {@see \FairEventsExperimental\API\ProductionAssetsController} on each
- * request. While either bundle is off it answers the theme's 404. The
- * page is `noindex`, never cached, and sends no referrer.
+ * See {@see MarketingReviewPage}. New links point to that page.
  */
 class ProductionReviewPage {
 
@@ -44,13 +41,6 @@ class ProductionReviewPage {
 	const LINK = 'link';
 
 	/**
-	 * Script and style handle.
-	 *
-	 * @var string
-	 */
-	const HANDLE = 'fair-events-experimental-production-review';
-
-	/**
 	 * Initialize hooks, with every bundle state.
 	 *
 	 * @return void
@@ -58,26 +48,6 @@ class ProductionReviewPage {
 	public static function init() {
 		add_filter( 'query_vars', array( __CLASS__, 'add_query_vars' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'handle_request' ), 1 );
-	}
-
-	/**
-	 * Personal link carrying a token.
-	 *
-	 * @param string $token Token.
-	 * @return string
-	 */
-	public static function invitation_url( $token ) {
-		return ReviewPageShell::invitation_url( self::QUERY_VAR, $token );
-	}
-
-	/**
-	 * Signed-in team production review of one date.
-	 *
-	 * @param int $event_date_id Event date ID.
-	 * @return string
-	 */
-	public static function url( $event_date_id ) {
-		return add_query_arg( self::QUERY_VAR, absint( $event_date_id ), home_url( '/' ) );
 	}
 
 	/**
@@ -104,7 +74,7 @@ class ProductionReviewPage {
 
 		ReviewPageShell::prevent_caching();
 
-		if ( ! ProductionAssets::available() ) {
+		if ( ! MarketingReviews::available() ) {
 			ReviewPageShell::not_found();
 			return;
 		}
@@ -137,18 +107,6 @@ class ProductionReviewPage {
 	 * @return void
 	 */
 	private static function render( $access, $event_date_id ) {
-		ReviewPageShell::render(
-			array(
-				'block'          => 'fair-production-review',
-				'handle'         => self::HANDLE,
-				'build'          => 'production-review',
-				'heading'        => __( 'Production review', 'fair-events-experimental' ),
-				'no_js'          => __( 'Turn on JavaScript to see the production assets.', 'fair-events-experimental' ),
-				'app_attributes' => array(
-					'data-access'        => $access,
-					'data-event-date-id' => (int) $event_date_id,
-				),
-			)
-		);
+		MarketingReviewPage::render( $access, $event_date_id );
 	}
 }

@@ -216,7 +216,7 @@
 	max-width: 360px;
 }
 
-/* Design feedback (#2631). The request card's styles are shared:
+/* Feedback requests (#2631, #2733). The request card's styles are shared:
    components/review-requests.css. */
 .fair-events-marketing-feedback {
 	margin-top: 12px;

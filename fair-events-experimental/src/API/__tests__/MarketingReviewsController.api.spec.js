@@ -1,12 +1,12 @@
 /**
- * API tests for design feedback on marketing assets (#2631): organizer
- * permissions and validation, personal-link scope, attribution across
- * versions sharing a label, the fixed files of a reviewed version,
- * revocation (direct, by replacement, and by leaving the team), signed-in
- * team members on a generated occurrence, idempotent comments and one
- * current reaction (shown as an Approve or Reject verdict, #2744), a
- * reaction saved before that wording, asset deletion, and turning a bundle
- * off and on.
+ * API tests for team feedback on marketing workflow revisions (#2631,
+ * revision-scoped since #2733): organizer permissions and validation,
+ * personal-link scope over single images, ordered frames and videos with
+ * stills, feedback that stays on the revision it was given on after a new
+ * revision, revocation (direct, by replacement, and by leaving the team),
+ * signed-in team members on a generated occurrence, idempotent comments and
+ * one current verdict per reviewer, the retired asset and production review
+ * routes, and turning a bundle off and on.
  */
 import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
@@ -15,21 +15,29 @@ import {
 	CLEANUP_HOOK_TIMEOUT_MS,
 	EVENT_DATES_PATH,
 	adminHeaders,
-	assetsPath,
 	basic,
 	cleanupMarketingFixtures,
-	evalJson,
 	setBundles,
 	wp,
 } from './helpers/marketing-fixtures.js';
 
 const TOKEN_HEADER = 'X-Fair-Marketing-Review-Token';
 const LINK_PATH = '/wp-json/fair-events/v1/marketing-review/invitation';
-const USER_PASSWORD = 'Test-password-2631!';
+const USER_PASSWORD = 'Test-password-2733!';
+// A minimal valid MP4 header (ftyp box): enough for type detection.
+const MP4 = Buffer.concat( [
+	Buffer.from( [ 0, 0, 0, 24 ] ),
+	Buffer.from( 'ftypisom', 'ascii' ),
+	Buffer.from( [ 0, 0, 2, 0 ] ),
+	Buffer.from( 'isomiso2', 'ascii' ),
+] );
 
 const reviewsPath = ( id ) => `${ EVENT_DATES_PATH }/${ id }/marketing-reviews`;
 const accountPath = ( id ) => `${ EVENT_DATES_PATH }/${ id }/marketing-review`;
+const deliverablesPath = ( id ) =>
+	`${ EVENT_DATES_PATH }/${ id }/marketing-deliverables`;
 const tokenOf = ( url ) => decodeURIComponent( url.split( '#' )[ 1 ] );
+const asLink = ( token ) => ( { [ TOKEN_HEADER ]: token } );
 
 test.describe( 'MarketingReviewsController', () => {
 	test.describe.configure( { mode: 'serial' } );
@@ -40,6 +48,12 @@ test.describe( 'MarketingReviewsController', () => {
 	const memberIds = [];
 	const attachmentIds = [];
 	const userIds = [];
+
+	const ok = async ( res, status = 200 ) => {
+		const body = await res.json();
+		expect( res.status(), JSON.stringify( body ) ).toBe( status );
+		return body;
+	};
 
 	const createEvent = async ( { rrule } = {} ) => {
 		const res = await api.post( EVENT_DATES_PATH, {
@@ -63,12 +77,13 @@ test.describe( 'MarketingReviewsController', () => {
 	};
 
 	const createMember = async ( name ) => {
-		const res = await api.post( '/wp-json/fair-events/v1/team-members', {
-			headers: adminHeaders,
-			data: { name, surname: 'Review' },
-		} );
-		const body = await res.json();
-		expect( res.status(), JSON.stringify( body ) ).toBe( 201 );
+		const body = await ok(
+			await api.post( '/wp-json/fair-events/v1/team-members', {
+				headers: adminHeaders,
+				data: { name, surname: 'Review' },
+			} ),
+			201
+		);
 		memberIds.push( body.id );
 		return body.id;
 	};
@@ -89,83 +104,69 @@ test.describe( 'MarketingReviewsController', () => {
 		expect( res.ok(), await res.text() ).toBeTruthy();
 	};
 
-	const upload = async ( name ) => {
-		const res = await api.post( '/wp-json/wp/v2/media', {
-			headers: {
-				...adminHeaders,
-				'Content-Type': 'image/png',
-				'Content-Disposition': `attachment; filename="${ name }"`,
-			},
-			data: png( 30, 20 ),
-		} );
-		const body = await res.json();
-		expect( res.status(), JSON.stringify( body ) ).toBe( 201 );
+	const upload = async (
+		name,
+		bytes = png( 30, 20 ),
+		type = 'image/png'
+	) => {
+		const body = await ok(
+			await api.post( '/wp-json/wp/v2/media', {
+				headers: {
+					...adminHeaders,
+					'Content-Type': type,
+					'Content-Disposition': `attachment; filename="${ name }"`,
+				},
+				data: bytes,
+			} ),
+			201
+		);
 		attachmentIds.push( body.id );
 		return body.id;
 	};
 
-	const uploadSource = async ( eventDateId, name ) => {
-		const res = await api.post( `${ assetsPath( eventDateId ) }/sources`, {
-			headers: adminHeaders,
-			multipart: {
-				file: {
-					name,
-					mimeType: 'image/svg+xml',
-					buffer: Buffer.from(
-						'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
-					),
-				},
-			},
-		} );
-		const body = await res.json();
-		expect( res.status(), JSON.stringify( body ) ).toBe( 201 );
-		attachmentIds.push( body.attachment_id );
-		return body.attachment_id;
-	};
+	const createDeliverable = async ( eventDateId, data ) =>
+		ok(
+			await api.post( deliverablesPath( eventDateId ), {
+				headers: adminHeaders,
+				data: { media: [], ...data },
+			} ),
+			201
+		);
 
-	const createAsset = async ( eventDateId, data ) => {
-		const res = await api.post( assetsPath( eventDateId ), {
-			headers: adminHeaders,
-			data,
-		} );
-		const body = await res.json();
-		expect( res.status(), JSON.stringify( body ) ).toBe( 201 );
-		return body;
-	};
+	const addRevision = async ( eventDateId, deliverable, data ) =>
+		ok(
+			await api.post(
+				`${ deliverablesPath( eventDateId ) }/${ deliverable.id }/alternatives/${ deliverable.alternatives[ 0 ].id }/revisions`,
+				{ headers: adminHeaders, data: { media: [], ...data } }
+			),
+			201
+		);
 
-	const createReview = async ( eventDateId, assetIds, ids ) => {
-		const res = await api.post( reviewsPath( eventDateId ), {
-			headers: adminHeaders,
-			data: { asset_ids: assetIds, member_ids: ids },
-		} );
-		const body = await res.json();
-		expect( res.status(), JSON.stringify( body ) ).toBe( 201 );
-		return body;
-	};
+	const firstRevision = ( deliverable ) =>
+		deliverable.alternatives[ 0 ].revisions[ 0 ];
 
-	const organizerView = async ( eventDateId ) => {
-		const res = await api.get( reviewsPath( eventDateId ), {
-			headers: adminHeaders,
-		} );
-		expect( res.status() ).toBe( 200 );
-		return res.json();
-	};
+	const createReview = async ( eventDateId, revisionIds, ids ) =>
+		ok(
+			await api.post( reviewsPath( eventDateId ), {
+				headers: adminHeaders,
+				data: { revision_ids: revisionIds, member_ids: ids },
+			} ),
+			201
+		);
 
-	const asLink = ( token ) => ( { [ TOKEN_HEADER ]: token } );
-
-	const comment = ( base, headers, assetId, body, key ) =>
-		anon.post( `${ base }/assets/${ assetId }/comments`, {
+	const comment = ( base, headers, revisionId, body, key ) =>
+		anon.post( `${ base }/revisions/${ revisionId }/comments`, {
 			headers,
 			data: { body, submission_key: key || crypto.randomUUID() },
 		} );
 
-	const react = ( base, headers, assetId, reaction ) =>
-		anon.put( `${ base }/assets/${ assetId }/reaction`, {
+	const verdict = ( base, headers, revisionId, value ) =>
+		anon.put( `${ base }/revisions/${ revisionId }/verdict`, {
 			headers,
-			data: { reaction },
+			data: { verdict: value },
 		} );
 
-	const createUser = async ( prefix, role = 'subscriber' ) => {
+	const createUser = async ( prefix ) => {
 		const login = `${ prefix }-${ Date.now() }`;
 		const id = Number(
 			(
@@ -174,7 +175,7 @@ test.describe( 'MarketingReviewsController', () => {
 					'create',
 					login,
 					`${ login }@example.com`,
-					`--role=${ role }`,
+					'--role=subscriber',
 					`--user_pass=${ USER_PASSWORD }`,
 					'--porcelain'
 				)
@@ -203,258 +204,323 @@ test.describe( 'MarketingReviewsController', () => {
 
 	test( 'organizer routes require an administrator and valid choices', async () => {
 		const { id } = await createEvent();
-		const other = await createEvent();
+		const { id: other } = await createEvent();
 		const maya = await createMember( 'Maya' );
-		const outsider = await createMember( 'Outsider' );
+		const stranger = await createMember( 'Stranger' );
 		await addToTeam( id, maya );
-		const asset = await createAsset( id, { label: 'Poster', text: 'A' } );
-		const elsewhere = await createAsset( other.id, {
+		const poster = await createDeliverable( id, {
+			kind: 'image',
 			label: 'Poster',
-			text: 'B',
+			text: 'Hello',
+		} );
+		const elsewhere = await createDeliverable( other, {
+			kind: 'image',
+			label: 'Elsewhere',
+			text: 'Other date',
 		} );
 
 		expect( ( await anon.get( reviewsPath( id ) ) ).status() ).toBe( 401 );
-		const editor = await createUser( 'review-editor', 'editor' );
+		const subscriber = await createUser( 'review-subscriber' );
 		expect(
 			(
-				await anon.post( reviewsPath( id ), {
-					headers: editor.headers,
-					data: { asset_ids: [ asset.id ], member_ids: [ maya ] },
+				await anon.get( reviewsPath( id ), {
+					headers: subscriber.headers,
 				} )
 			).status()
 		).toBe( 403 );
 
-		for ( const [ data, field ] of [
-			[ { asset_ids: [], member_ids: [ maya ] }, 'asset_ids' ],
-			[ { asset_ids: [ asset.id ], member_ids: [] }, 'member_ids' ],
-			[
-				{ asset_ids: [ elsewhere.id ], member_ids: [ maya ] },
-				'asset_ids',
-			],
-			[
-				{ asset_ids: [ asset.id ], member_ids: [ outsider ] },
-				'member_ids',
-			],
-		] ) {
-			const res = await api.post( reviewsPath( id ), {
+		const empty = await ok(
+			await api.post( reviewsPath( id ), {
 				headers: adminHeaders,
-				data,
-			} );
-			const body = await res.json();
-			expect( res.status(), JSON.stringify( data ) ).toBe( 400 );
-			expect( Object.keys( body.data.params ) ).toContain( field );
-		}
-		// A refused request creates nothing.
-		expect( ( await organizerView( id ) ).reviews ).toEqual( [] );
+				data: { revision_ids: [], member_ids: [] },
+			} ),
+			400
+		);
+		expect( Object.keys( empty.data.params ).sort() ).toEqual( [
+			'member_ids',
+			'revision_ids',
+		] );
+
+		// Another date's revision and someone off the team are refused.
+		const invalid = await ok(
+			await api.post( reviewsPath( id ), {
+				headers: adminHeaders,
+				data: {
+					revision_ids: [ firstRevision( elsewhere ).id ],
+					member_ids: [ stranger ],
+				},
+			} ),
+			400
+		);
+		expect( Object.keys( invalid.data.params ).sort() ).toEqual( [
+			'member_ids',
+			'revision_ids',
+		] );
+
+		const created = await createReview(
+			id,
+			[ firstRevision( poster ).id ],
+			[ maya ]
+		);
+		expect( created.review.revision_ids ).toEqual( [
+			firstRevision( poster ).id,
+		] );
+		expect( created.links[ 0 ].url ).toContain(
+			'?fair_marketing_review=link#'
+		);
+		expect( created.links[ 0 ].member.name ).toBe( 'Maya' );
+		const view = await ok(
+			await api.get( reviewsPath( id ), { headers: adminHeaders } )
+		);
+		expect( view.reviews ).toHaveLength( 1 );
+		expect( view.reviews[ 0 ].invitations[ 0 ] ).toMatchObject( {
+			member_id: maya,
+			active: true,
+			on_team: true,
+		} );
+		expect( view.team_review_url ).toContain(
+			`fair_marketing_review=${ id }`
+		);
+		// Links are shown once: the list never carries them.
+		expect( JSON.stringify( view ) ).not.toContain( '#' );
 	} );
 
-	test( 'a personal link shows only its version, keeps feedback on it and fixes its files', async () => {
+	test( 'a personal link shows its revisions of every kind, and feedback stays on its revision', async () => {
 		const { id } = await createEvent();
 		const maya = await createMember( 'Maya' );
 		await addToTeam( id, maya );
-		const v1 = await createAsset( id, {
+		const posterImage = await upload( 'poster-v1.png' );
+		const frameA = await upload( 'frame-a.png' );
+		const frameB = await upload( 'frame-b.png' );
+		const still = await upload( 'still.png' );
+		const video = await upload( 'teaser.mp4', MP4, 'video/mp4' );
+
+		const poster = await createDeliverable( id, {
+			kind: 'image',
 			label: 'Poster',
-			attachment_id: await upload( `rv-v1-${ Date.now() }.png` ),
+			media: [ { role: 'image', attachment_id: posterImage } ],
+			text: 'Winter social',
 		} );
-		const v2 = await createAsset( id, {
-			label: 'Poster',
-			attachment_id: await upload( `rv-v2-${ Date.now() }.png` ),
-			source_attachment_id: await uploadSource( id, 'poster-v2.svg' ),
+		const story = await createDeliverable( id, {
+			kind: 'frames',
+			label: 'Story',
+			media: [
+				{ role: 'frame', attachment_id: frameB },
+				{ role: 'frame', attachment_id: frameA },
+			],
+		} );
+		const teaser = await createDeliverable( id, {
+			kind: 'video',
+			label: 'Teaser',
+			media: [
+				{ role: 'video', attachment_id: video },
+				{ role: 'still', attachment_id: still },
+			],
+		} );
+		const notAsked = await createDeliverable( id, {
+			kind: 'image',
+			label: 'Not asked',
+			text: 'Private',
 		} );
 
-		const created = await createReview( id, [ v2.id ], [ maya ] );
-		expect( created.links ).toHaveLength( 1 );
-		expect( created.links[ 0 ] ).toMatchObject( {
-			member_id: maya,
-			url: expect.stringMatching(
-				/\?fair_marketing_review=link#.{40,}$/
-			),
-		} );
-		const token = tokenOf( created.links[ 0 ].url );
-		// The organizer view never repeats a link.
-		expect( JSON.stringify( await organizerView( id ) ) ).not.toContain(
-			token
+		const revisionIds = [ poster, story, teaser ].map(
+			( d ) => firstRevision( d ).id
 		);
+		const created = await createReview( id, revisionIds, [ maya ] );
+		const token = tokenOf( created.links[ 0 ].url );
 
 		const res = await anon.get( LINK_PATH, { headers: asLink( token ) } );
-		expect( res.status() ).toBe( 200 );
+		const view = await ok( res );
 		expect( res.headers()[ 'cache-control' ] ).toContain( 'no-store' );
-		const view = await res.json();
-		expect( view ).toMatchObject( {
-			access: 'link',
-			reviewer: { id: maya, name: 'Maya' },
+		expect( res.headers()[ 'referrer-policy' ] ).toBe( 'no-referrer' );
+		expect( view.access ).toBe( 'link' );
+		expect( view.reviewer.name ).toBe( 'Maya' );
+		expect( view.revisions.map( ( r ) => r.id ) ).toEqual( revisionIds );
+		const [ onPoster, onStory, onTeaser ] = view.revisions;
+		expect( onPoster ).toMatchObject( {
+			deliverable: { kind: 'image', label: 'Poster' },
+			number: 1,
+			latest: true,
+			text: 'Winter social',
+			verdict: null,
+			comments: [],
 		} );
-		expect( view.assets.map( ( a ) => a.id ) ).toEqual( [ v2.id ] );
-		expect( view.assets[ 0 ].image.filename ).toMatch( /^rv-v2-.*\.png$/ );
-		expect( view.assets[ 0 ].source.filename ).toMatch( /\.svg$/ );
-		expect( JSON.stringify( view ) ).not.toMatch( /email|phone/ );
-
-		const ok = await comment(
-			LINK_PATH,
-			asLink( token ),
-			v2.id,
-			'Make the date bigger'
-		);
-		expect( ok.status() ).toBe( 201 );
-		expect(
-			(
-				await react( LINK_PATH, asLink( token ), v2.id, 'love' )
-			).status()
-		).toBe( 200 );
-
-		// The other version with the same label is out of scope.
-		expect(
-			( await comment( LINK_PATH, asLink( token ), v1.id, 'x' ) ).status()
-		).toBe( 404 );
-		expect(
-			(
-				await react( LINK_PATH, asLink( token ), v1.id, 'love' )
-			).status()
-		).toBe( 404 );
-
-		const organizer = await organizerView( id );
-		expect( organizer.feedback ).toEqual( [
-			{
-				asset_id: v2.id,
-				comments: [
-					expect.objectContaining( {
-						member: expect.objectContaining( { id: maya } ),
-						via: 'link',
-						body: 'Make the date bigger',
-					} ),
-				],
-				reactions: [
-					expect.objectContaining( {
-						member_id: maya,
-						reaction: 'love',
-					} ),
-				],
-			},
+		expect( onPoster.media[ 0 ] ).toMatchObject( {
+			role: 'image',
+			available: true,
+			filename: expect.stringContaining( 'poster-v1' ),
+		} );
+		// Frames keep their saved order; the video comes with its stills.
+		expect( onStory.media.map( ( m ) => m.role ) ).toEqual( [
+			'frame',
+			'frame',
 		] );
+		expect( onStory.media[ 0 ].filename ).toContain( 'frame-b' );
+		expect( onTeaser.media.map( ( m ) => m.role ) ).toEqual( [
+			'video',
+			'still',
+		] );
+		// No contact details, attachment IDs or other people's feedback.
+		expect( JSON.stringify( view ) ).not.toMatch( /attachment_id|email/ );
 
-		// Reviewed files stay; the label and text can still change.
-		const swap = await api.patch( `${ assetsPath( id ) }/${ v2.id }`, {
-			headers: adminHeaders,
-			data: { source_attachment_id: null },
-		} );
-		expect( swap.status() ).toBe( 409 );
-		expect( ( await swap.json() ).code ).toBe(
-			'marketing_asset_files_in_review'
+		// A revision outside the request is out of reach.
+		expect(
+			(
+				await comment(
+					LINK_PATH,
+					asLink( token ),
+					firstRevision( notAsked ).id,
+					'x'
+				)
+			).status()
+		).toBe( 404 );
+
+		await ok(
+			await comment( LINK_PATH, asLink( token ), onPoster.id, 'Love it' ),
+			201
 		);
-		const relabel = await api.patch( `${ assetsPath( id ) }/${ v2.id }`, {
-			headers: adminHeaders,
-			data: { label: 'Poster', text: 'Draft 2' },
+		expect(
+			await ok(
+				await verdict(
+					LINK_PATH,
+					asLink( token ),
+					onPoster.id,
+					'approve'
+				)
+			)
+		).toEqual( { revision_id: onPoster.id, verdict: 'approve' } );
+		await ok(
+			await verdict( LINK_PATH, asLink( token ), onPoster.id, 'maybe' ),
+			400
+		);
+
+		// A new revision starts without feedback; the earlier one keeps it.
+		const posterV2 = await upload( 'poster-v2.png' );
+		const updated = await addRevision( id, poster, {
+			media: [ { role: 'image', attachment_id: posterV2 } ],
 		} );
-		expect( relabel.status() ).toBe( 200 );
-		expect( ( await relabel.json() ).in_review ).toBe( true );
-		// The unreviewed version keeps editable files.
-		const v1Edit = await api.patch( `${ assetsPath( id ) }/${ v1.id }`, {
-			headers: adminHeaders,
-			data: {
-				attachment_id: await upload( `rv-v1b-${ Date.now() }.png` ),
-			},
+		const [ rev1, rev2 ] = updated.alternatives[ 0 ].revisions;
+		expect( rev1.feedback.comments.map( ( c ) => c.body ) ).toEqual( [
+			'Love it',
+		] );
+		expect( rev1.feedback.comments[ 0 ] ).toMatchObject( {
+			author: 'Maya Review',
+			via: 'link',
 		} );
-		expect( v1Edit.status() ).toBe( 200 );
+		expect( rev1.feedback.counts ).toEqual( { approve: 1, reject: 0 } );
+		expect( rev2.feedback.comments ).toEqual( [] );
+		expect( rev2.feedback.verdicts ).toEqual( [] );
+
+		// The link keeps showing the revision it was sent for.
+		const again = await ok(
+			await anon.get( LINK_PATH, { headers: asLink( token ) } )
+		);
+		expect( again.revisions[ 0 ] ).toMatchObject( {
+			id: rev1.id,
+			latest: false,
+			verdict: 'approve',
+			comments: [ expect.objectContaining( { body: 'Love it' } ) ],
+		} );
+		expect(
+			(
+				await comment( LINK_PATH, asLink( token ), rev2.id, 'x' )
+			).status()
+		).toBe( 404 );
 	} );
 
-	test( 'missing, invalid and revoked links are refused', async () => {
+	test( 'missing, invalid, replaced and revoked links are refused', async () => {
 		const { id } = await createEvent();
 		const maya = await createMember( 'Maya' );
 		const jonas = await createMember( 'Jonas' );
 		await addToTeam( id, maya );
 		await addToTeam( id, jonas );
-		const asset = await createAsset( id, { label: 'Poster', text: 'A' } );
-		const created = await createReview( id, [ asset.id ], [ maya, jonas ] );
+		const poster = await createDeliverable( id, {
+			kind: 'image',
+			label: 'Poster',
+			text: 'A',
+		} );
+		const created = await createReview(
+			id,
+			[ firstRevision( poster ).id ],
+			[ maya, jonas ]
+		);
 		const [ mayaLink, jonasLink ] = created.links;
 		const mayaToken = tokenOf( mayaLink.url );
 
-		expect( ( await anon.get( LINK_PATH ) ).status() ).toBe( 401 );
-		const forged = await anon.get( LINK_PATH, {
-			headers: asLink( mayaToken.slice( 0, -2 ) + 'xx' ),
-		} );
-		expect( forged.status() ).toBe( 401 );
-		expect(
-			( await comment( LINK_PATH, {}, asset.id, 'no token' ) ).status()
-		).toBe( 401 );
-
-		// Feedback with Maya's link is Maya's, whatever is sent.
-		await comment( LINK_PATH, asLink( mayaToken ), asset.id, 'Mine' );
-		const view = await organizerView( id );
-		expect( view.feedback[ 0 ].comments[ 0 ].member_id ).toBe( maya );
-
-		// Replacing a link closes the old one; the response stays.
-		const replaced = await api.post(
-			`${ reviewsPath( id ) }/invitations/${ mayaLink.invitation_id }/replace`,
-			{ headers: adminHeaders }
+		const missing = await anon.get( LINK_PATH );
+		expect( missing.status() ).toBe( 401 );
+		expect( ( await missing.json() ).code ).toBe(
+			'marketing_review_token_missing'
 		);
-		expect( replaced.status() ).toBe( 201 );
-		const fresh = await replaced.json();
-		expect(
-			(
-				await anon.get( LINK_PATH, { headers: asLink( mayaToken ) } )
-			).status()
-		).toBe( 403 );
-		expect(
-			(
-				await comment(
-					LINK_PATH,
-					asLink( mayaToken ),
-					asset.id,
-					'late'
-				)
-			).status()
-		).toBe( 403 );
-		expect(
-			(
-				await anon.get( LINK_PATH, {
-					headers: asLink( tokenOf( fresh.url ) ),
-				} )
-			).status()
-		).toBe( 200 );
-
-		// Revoking.
-		const revoked = await api.post(
-			`${ reviewsPath( id ) }/invitations/${ fresh.invitation_id }/revoke`,
-			{ headers: adminHeaders }
-		);
-		expect( revoked.status() ).toBe( 200 );
-		expect(
-			(
-				await anon.get( LINK_PATH, {
-					headers: asLink( tokenOf( fresh.url ) ),
-				} )
-			).status()
-		).toBe( 403 );
-
-		// Leaving the team revokes for good, even after being added back.
-		const jonasToken = tokenOf( jonasLink.url );
-		await removeFromTeam( id, jonas );
-		await addToTeam( id, jonas );
-		const back = await anon.get( LINK_PATH, {
-			headers: asLink( jonasToken ),
+		const invalid = await anon.get( LINK_PATH, {
+			headers: asLink( 'not-a-real-token-at-all-0000' ),
 		} );
-		expect( back.status() ).toBe( 403 );
-		expect( ( await back.json() ).code ).toBe(
+		expect( invalid.status() ).toBe( 401 );
+		expect( ( await invalid.json() ).code ).toBe(
+			'marketing_review_token_invalid'
+		);
+
+		// Replacing revokes the old link and keeps the request.
+		const replaced = await ok(
+			await api.post(
+				`${ reviewsPath( id ) }/invitations/${ mayaLink.invitation_id }/replace`,
+				{ headers: adminHeaders }
+			),
+			201
+		);
+		const old = await anon.get( LINK_PATH, {
+			headers: asLink( mayaToken ),
+		} );
+		expect( old.status() ).toBe( 403 );
+		expect( ( await old.json() ).code ).toBe(
 			'marketing_review_link_inactive'
 		);
-		const after = await organizerView( id );
-		expect( after.reviews[ 0 ].invitations ).toEqual( [
-			expect.objectContaining( { member_id: maya, active: false } ),
-			expect.objectContaining( { member_id: jonas, active: false } ),
-			expect.objectContaining( { member_id: maya, active: false } ),
-		] );
-		expect( after.feedback[ 0 ].comments[ 0 ].body ).toBe( 'Mine' );
-
-		// Another date's invitation can't be managed from here.
-		const other = await createEvent();
-		const wrong = await api.post(
-			`${ reviewsPath( other.id ) }/invitations/${ jonasLink.invitation_id }/revoke`,
-			{ headers: adminHeaders }
+		const fresh = await ok(
+			await anon.get( LINK_PATH, {
+				headers: asLink( tokenOf( replaced.url ) ),
+			} )
 		);
-		expect( wrong.status() ).toBe( 404 );
+		expect( fresh.revisions.map( ( r ) => r.id ) ).toEqual( [
+			firstRevision( poster ).id,
+		] );
+
+		// Revoking closes a link; another date's invitation is a 404.
+		const { id: other } = await createEvent();
+		expect(
+			(
+				await api.post(
+					`${ reviewsPath( other ) }/invitations/${ jonasLink.invitation_id }/revoke`,
+					{ headers: adminHeaders }
+				)
+			).status()
+		).toBe( 404 );
+		await ok(
+			await api.post(
+				`${ reviewsPath( id ) }/invitations/${ jonasLink.invitation_id }/revoke`,
+				{ headers: adminHeaders }
+			)
+		);
+		expect(
+			(
+				await anon.get( LINK_PATH, {
+					headers: asLink( tokenOf( jonasLink.url ) ),
+				} )
+			).status()
+		).toBe( 403 );
+
+		// Leaving the team closes the link for good.
+		await removeFromTeam( id, maya );
+		await addToTeam( id, maya );
+		expect(
+			(
+				await anon.get( LINK_PATH, {
+					headers: asLink( tokenOf( replaced.url ) ),
+				} )
+			).status()
+		).toBe( 403 );
 	} );
 
-	test( 'a generated occurrence uses the series team and keeps assets per date', async () => {
+	test( 'a signed-in team member reviews the latest revisions of their date only', async () => {
 		const { id: master, occurrenceIds } = await createEvent( {
 			rrule: 'FREQ=WEEKLY;COUNT=3',
 		} );
@@ -462,37 +528,21 @@ test.describe( 'MarketingReviewsController', () => {
 		const [ first, second ] = occurrenceIds;
 		const maya = await createMember( 'Maya' );
 		await addToTeam( master, maya );
-		const onFirst = await createAsset( first, {
+		const story = await createDeliverable( first, {
+			kind: 'image',
 			label: 'Story',
-			text: 'First',
+			text: 'First v1',
 		} );
-		const onSecond = await createAsset( second, {
+		const updated = await addRevision( first, story, {
+			text: 'First v2',
+		} );
+		const [ rev1, rev2 ] = updated.alternatives[ 0 ].revisions;
+		const onSecond = await createDeliverable( second, {
+			kind: 'image',
 			label: 'Story',
 			text: 'Second',
 		} );
 
-		// Invitation through the occurrence.
-		const created = await createReview( first, [ onFirst.id ], [ maya ] );
-		const token = tokenOf( created.links[ 0 ].url );
-		const linkView = await (
-			await anon.get( LINK_PATH, { headers: asLink( token ) } )
-		).json();
-		expect( linkView.assets.map( ( a ) => a.id ) ).toEqual( [
-			onFirst.id,
-		] );
-		expect(
-			(
-				await comment( LINK_PATH, asLink( token ), onSecond.id, 'x' )
-			).status()
-		).toBe( 404 );
-		// A request can't mix dates.
-		const mixed = await api.post( reviewsPath( first ), {
-			headers: adminHeaders,
-			data: { asset_ids: [ onSecond.id ], member_ids: [ maya ] },
-		} );
-		expect( mixed.status() ).toBe( 400 );
-
-		// Signed in: an account must be linked to a profile on the team.
 		const account = await createUser( 'review-member' );
 		const unlinked = await anon.get( accountPath( first ), {
 			headers: account.headers,
@@ -501,257 +551,178 @@ test.describe( 'MarketingReviewsController', () => {
 		expect( ( await unlinked.json() ).code ).toBe(
 			'marketing_review_no_profile'
 		);
-
-		const link = await api.patch(
-			`/wp-json/fair-events/v1/team-members/${ maya }`,
-			{ headers: adminHeaders, data: { user_id: account.id } }
+		expect( ( await anon.get( accountPath( first ) ) ).status() ).toBe(
+			401
 		);
-		expect( link.status(), await link.text() ).toBe( 200 );
-		const jonas = await createMember( 'Jonas' );
-		const taken = await api.patch(
-			`/wp-json/fair-events/v1/team-members/${ jonas }`,
-			{ headers: adminHeaders, data: { user_id: account.id } }
-		);
-		expect( taken.status() ).toBe( 400 );
-		expect( Object.keys( ( await taken.json() ).data.params ) ).toEqual( [
-			'user_id',
-		] );
 
-		const signedIn = await anon.get( accountPath( first ), {
-			headers: account.headers,
-		} );
-		expect( signedIn.status() ).toBe( 200 );
-		const accountView = await signedIn.json();
-		expect( accountView.access ).toBe( 'account' );
-		// Every asset of that exact date, invited or not.
-		expect( accountView.assets.map( ( a ) => a.id ) ).toEqual( [
-			onFirst.id,
-		] );
+		await ok(
+			await api.patch( `/wp-json/fair-events/v1/team-members/${ maya }`, {
+				headers: adminHeaders,
+				data: { user_id: account.id },
+			} )
+		);
+
+		// The occurrence uses the series' team; only its own work is listed.
+		const view = await ok(
+			await anon.get( accountPath( first ), {
+				headers: account.headers,
+			} )
+		);
+		expect( view.access ).toBe( 'account' );
+		expect( view.revisions.map( ( r ) => r.id ) ).toEqual( [ rev2.id ] );
+		expect( view.revisions[ 0 ].text ).toBe( 'First v2' );
+
+		// Any revision of the date can be reviewed; another date's cannot.
+		await ok(
+			await comment(
+				accountPath( first ),
+				account.headers,
+				rev1.id,
+				'On the first'
+			),
+			201
+		);
 		expect(
 			(
 				await comment(
 					accountPath( first ),
 					account.headers,
-					onFirst.id,
-					'Signed in'
-				)
-			).status()
-		).toBe( 201 );
-		expect(
-			(
-				await comment(
-					accountPath( first ),
-					account.headers,
-					onSecond.id,
-					'Wrong date'
+					firstRevision( onSecond ).id,
+					'x'
 				)
 			).status()
 		).toBe( 404 );
-		const secondView = await (
-			await anon.get( accountPath( second ), {
-				headers: account.headers,
+
+		const list = await ok(
+			await api.get( deliverablesPath( first ), {
+				headers: adminHeaders,
 			} )
-		).json();
-		expect( secondView.assets.map( ( a ) => a.id ) ).toEqual( [
-			onSecond.id,
-		] );
+		);
+		const onRev1 = list.items[ 0 ].alternatives[ 0 ].revisions[ 0 ];
+		expect( onRev1.feedback.comments[ 0 ] ).toMatchObject( {
+			body: 'On the first',
+			author: 'Maya Review',
+			via: 'account',
+		} );
 
-		const organizer = await organizerView( first );
-		expect(
-			organizer.feedback[ 0 ].comments.find(
-				( c ) => 'Signed in' === c.body
-			)
-		).toMatchObject( { member_id: maya, via: 'account' } );
-
-		// Leaving the series team closes both entry points.
+		// Someone not on the team is refused.
 		await removeFromTeam( master, maya );
-		expect(
-			(
-				await anon.get( accountPath( first ), {
-					headers: account.headers,
-				} )
-			).status()
-		).toBe( 403 );
-		expect(
-			(
-				await anon.get( LINK_PATH, { headers: asLink( token ) } )
-			).status()
-		).toBe( 403 );
+		const off = await anon.get( accountPath( first ), {
+			headers: account.headers,
+		} );
+		expect( off.status() ).toBe( 403 );
+		expect( ( await off.json() ).code ).toBe(
+			'marketing_review_not_on_team'
+		);
 	} );
 
-	test( 'a retried comment is stored once and each reviewer keeps one reaction', async () => {
+	test( 'a retried comment is stored once and each reviewer keeps one verdict', async () => {
 		const { id } = await createEvent();
 		const maya = await createMember( 'Maya' );
 		await addToTeam( id, maya );
-		const asset = await createAsset( id, { label: 'Poster', text: 'A' } );
+		const poster = await createDeliverable( id, {
+			kind: 'image',
+			label: 'Poster',
+			text: 'A',
+		} );
+		const other = await createDeliverable( id, {
+			kind: 'image',
+			label: 'Other',
+			text: 'B',
+		} );
+		const ids = [ firstRevision( poster ).id, firstRevision( other ).id ];
 		const token = tokenOf(
-			( await createReview( id, [ asset.id ], [ maya ] ) ).links[ 0 ].url
+			( await createReview( id, ids, [ maya ] ) ).links[ 0 ].url
 		);
 		const key = crypto.randomUUID();
 
-		const first = await comment(
+		const first = await ok(
+			await comment( LINK_PATH, asLink( token ), ids[ 0 ], 'Once', key ),
+			201
+		);
+		const replay = await ok(
+			await comment( LINK_PATH, asLink( token ), ids[ 0 ], 'Once', key )
+		);
+		expect( replay.id ).toBe( first.id );
+		const conflict = await comment(
 			LINK_PATH,
 			asLink( token ),
-			asset.id,
+			ids[ 1 ],
 			'Once',
 			key
 		);
-		const retry = await comment(
-			LINK_PATH,
-			asLink( token ),
-			asset.id,
-			'Once',
-			key
+		expect( conflict.status() ).toBe( 409 );
+		expect( ( await conflict.json() ).code ).toBe(
+			'marketing_review_submission_conflict'
 		);
-		expect( first.status() ).toBe( 201 );
-		expect( retry.status() ).toBe( 200 );
-		expect( ( await retry.json() ).id ).toBe( ( await first.json() ).id );
+		await ok(
+			await comment( LINK_PATH, asLink( token ), ids[ 0 ], '   ' ),
+			400
+		);
 
-		for ( const reaction of [ 'love', 'dislike', 'dislike' ] ) {
-			expect(
-				(
-					await react(
-						LINK_PATH,
-						asLink( token ),
-						asset.id,
-						reaction
-					)
-				).status()
-			).toBe( 200 );
+		await ok(
+			await verdict( LINK_PATH, asLink( token ), ids[ 0 ], 'approve' )
+		);
+		await ok(
+			await verdict( LINK_PATH, asLink( token ), ids[ 0 ], 'reject' )
+		);
+		const list = await ok(
+			await api.get( deliverablesPath( id ), { headers: adminHeaders } )
+		);
+		const feedback =
+			list.items[ 0 ].alternatives[ 0 ].revisions[ 0 ].feedback;
+		expect( feedback.comments ).toHaveLength( 1 );
+		expect( feedback.counts ).toEqual( { approve: 0, reject: 1 } );
+
+		expect(
+			await ok(
+				await verdict( LINK_PATH, asLink( token ), ids[ 0 ], null )
+			)
+		).toEqual( { revision_id: ids[ 0 ], verdict: null } );
+		const cleared = await ok(
+			await anon.get( LINK_PATH, { headers: asLink( token ) } )
+		);
+		expect( cleared.revisions[ 0 ].verdict ).toBeNull();
+	} );
+
+	test( 'the asset and production review routes of #2631 and #2633 are retired', async () => {
+		const { id } = await createEvent();
+		const retired = [
+			[ 'post', `${ LINK_PATH }/assets/1/comments` ],
+			[ 'put', `${ LINK_PATH }/assets/1/reaction` ],
+			[ 'post', `${ accountPath( id ) }/assets/1/comments` ],
+			[ 'get', '/wp-json/fair-events/v1/production-review/invitation' ],
+			[ 'get', `${ EVENT_DATES_PATH }/${ id }/production-review` ],
+			[ 'post', `${ EVENT_DATES_PATH }/${ id }/production-reviews` ],
+		];
+		for ( const [ method, path ] of retired ) {
+			const res = await api[ method ]( path, {
+				headers: adminHeaders,
+				data: {},
+			} );
+			expect( res.status(), path ).toBe( 404 );
+			expect( ( await res.json() ).code, path ).toBe( 'rest_no_route' );
 		}
-		const invalid = await react(
-			LINK_PATH,
-			asLink( token ),
-			asset.id,
-			'meh'
-		);
-		expect( invalid.status() ).toBe( 400 );
-		// Stored values keep their names; reviewers see Approve and Reject.
-		expect( ( await invalid.json() ).data.params.reaction ).toBe(
-			'Choose “Approve” or “Reject”.'
-		);
-		const empty = await comment(
-			LINK_PATH,
-			asLink( token ),
-			asset.id,
-			'  \n '
-		);
-		expect( empty.status() ).toBe( 400 );
-
-		const view = await organizerView( id );
-		expect( view.feedback[ 0 ].comments ).toHaveLength( 1 );
-		expect( view.feedback[ 0 ].reactions ).toEqual( [
-			expect.objectContaining( { member_id: maya, reaction: 'dislike' } ),
-		] );
-
-		const linkView = await (
-			await anon.get( LINK_PATH, { headers: asLink( token ) } )
-		).json();
-		expect( linkView.assets[ 0 ] ).toMatchObject( {
-			reaction: 'dislike',
-			comments: [ expect.objectContaining( { body: 'Once' } ) ],
-		} );
-
-		// Clearing the reaction.
-		await react( LINK_PATH, asLink( token ), asset.id, null );
-		expect( ( await organizerView( id ) ).feedback[ 0 ].reactions ).toEqual(
-			[]
-		);
-	} );
-
-	test( 'reactions saved before the verdict wording keep their value and link (#2744)', async () => {
-		const { id } = await createEvent();
-		const maya = await createMember( 'Maya' );
-		const jonas = await createMember( 'Jonas' );
-		await addToTeam( id, maya );
-		await addToTeam( id, jonas );
-		const v1 = await createAsset( id, { label: 'Poster', text: 'A' } );
-		const v2 = await createAsset( id, { label: 'Poster', text: 'B' } );
-		const token = tokenOf(
-			( await createReview( id, [ v1.id ], [ maya ] ) ).links[ 0 ].url
-		);
-		// Rows as the earlier release stored them.
-		await evalJson(
-			`global $wpdb; $t = $wpdb->prefix . 'fair_events_marketing_feedback_reactions'; $now = current_time( 'mysql', true ); $wpdb->insert( $t, array( 'asset_id' => ${ v1.id }, 'member_id' => ${ maya }, 'reaction' => 'love', 'updated_at' => $now ) ); $wpdb->insert( $t, array( 'asset_id' => ${ v1.id }, 'member_id' => ${ jonas }, 'reaction' => 'dislike', 'updated_at' => $now ) ); echo 'JSON:' . wp_json_encode( true );`
-		);
-
-		// The existing link still opens its version with the saved verdict.
-		const linkView = await anon.get( LINK_PATH, {
-			headers: asLink( token ),
-		} );
-		expect( linkView.status() ).toBe( 200 );
-		const linkBody = await linkView.json();
-		expect( linkBody.assets.map( ( a ) => a.id ) ).toEqual( [ v1.id ] );
-		expect( linkBody.assets[ 0 ].reaction ).toBe( 'love' );
-
-		// Organizers get both reviewers' verdicts on that version.
-		const feedback = ( await organizerView( id ) ).feedback.find(
-			( f ) => f.asset_id === v1.id
-		);
-		expect(
-			feedback.reactions.map( ( r ) => [ r.member_id, r.reaction ] )
-		).toEqual(
-			expect.arrayContaining( [
-				[ maya, 'love' ],
-				[ jonas, 'dislike' ],
-			] )
-		);
-
-		// Changing it keeps one row; a version outside the link is refused.
-		expect(
-			(
-				await react( LINK_PATH, asLink( token ), v1.id, 'dislike' )
-			).status()
-		).toBe( 200 );
-		expect(
-			(
-				await react( LINK_PATH, asLink( token ), v2.id, 'love' )
-			).status()
-		).toBe( 404 );
-		const after = ( await organizerView( id ) ).feedback;
-		expect(
-			after
-				.find( ( f ) => f.asset_id === v1.id )
-				.reactions.filter( ( r ) => r.member_id === maya )
-		).toEqual( [ expect.objectContaining( { reaction: 'dislike' } ) ] );
-		expect( after.find( ( f ) => f.asset_id === v2.id ) ).toBeUndefined();
-	} );
-
-	test( 'deleting an asset removes it and its feedback from review', async () => {
-		const { id } = await createEvent();
-		const maya = await createMember( 'Maya' );
-		await addToTeam( id, maya );
-		const keep = await createAsset( id, { label: 'Keep', text: 'A' } );
-		const drop = await createAsset( id, { label: 'Drop', text: 'B' } );
-		const token = tokenOf(
-			( await createReview( id, [ keep.id, drop.id ], [ maya ] ) )
-				.links[ 0 ].url
-		);
-		await comment( LINK_PATH, asLink( token ), drop.id, 'Gone soon' );
-
-		const del = await api.delete( `${ assetsPath( id ) }/${ drop.id }`, {
-			headers: adminHeaders,
-		} );
-		expect( del.status() ).toBe( 200 );
-
-		const linkView = await (
-			await anon.get( LINK_PATH, { headers: asLink( token ) } )
-		).json();
-		expect( linkView.assets.map( ( a ) => a.id ) ).toEqual( [ keep.id ] );
-		const view = await organizerView( id );
-		expect( view.reviews[ 0 ].asset_ids ).toEqual( [ keep.id ] );
-		expect( view.feedback ).toEqual( [] );
 	} );
 
 	test( 'turning a bundle off closes access and keeps the history', async () => {
 		const { id } = await createEvent();
 		const maya = await createMember( 'Maya' );
 		await addToTeam( id, maya );
-		const asset = await createAsset( id, { label: 'Poster', text: 'A' } );
+		const poster = await createDeliverable( id, {
+			kind: 'image',
+			label: 'Poster',
+			text: 'A',
+		} );
+		const revisionId = firstRevision( poster ).id;
 		const token = tokenOf(
-			( await createReview( id, [ asset.id ], [ maya ] ) ).links[ 0 ].url
+			( await createReview( id, [ revisionId ], [ maya ] ) ).links[ 0 ]
+				.url
 		);
-		await comment( LINK_PATH, asLink( token ), asset.id, 'Before' );
+		await ok(
+			await comment( LINK_PATH, asLink( token ), revisionId, 'Before' ),
+			201
+		);
 
 		try {
 			await setBundles( {
@@ -770,8 +741,12 @@ test.describe( 'MarketingReviewsController', () => {
 					} )
 				).status()
 			).toBe( 404 );
-			const page = await anon.get( '/?fair_marketing_review=link' );
-			expect( page.status() ).toBe( 404 );
+			for ( const page of [
+				'/?fair_marketing_review=link',
+				'/?fair_production_review=link',
+			] ) {
+				expect( ( await anon.get( page ) ).status() ).toBe( 404 );
+			}
 		} finally {
 			await setBundles( {
 				'marketing-assets': true,
@@ -779,15 +754,21 @@ test.describe( 'MarketingReviewsController', () => {
 			} );
 		}
 
-		expect(
-			(
-				await anon.get( LINK_PATH, { headers: asLink( token ) } )
-			).status()
-		).toBe( 200 );
-		const view = await organizerView( id );
-		expect( view.feedback[ 0 ].comments[ 0 ].body ).toBe( 'Before' );
-		const page = await anon.get( '/?fair_marketing_review=link' );
-		expect( page.status() ).toBe( 200 );
-		expect( page.headers()[ 'referrer-policy' ] ).toBe( 'no-referrer' );
+		const view = await ok(
+			await anon.get( LINK_PATH, { headers: asLink( token ) } )
+		);
+		expect( view.revisions[ 0 ].comments[ 0 ].body ).toBe( 'Before' );
+		// Both page addresses serve the same review page.
+		for ( const page of [
+			'/?fair_marketing_review=link',
+			'/?fair_production_review=link',
+		] ) {
+			const res = await anon.get( page );
+			expect( res.status() ).toBe( 200 );
+			expect( res.headers()[ 'referrer-policy' ] ).toBe( 'no-referrer' );
+			expect( await res.text() ).toContain(
+				'fair-marketing-review__app'
+			);
+		}
 	} );
 } );

@@ -39,7 +39,7 @@ class MarketingReviewRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '2';
+	public const DB_VERSION = '3';
 
 	/**
 	 * Option holding the installed schema version.
@@ -54,6 +54,7 @@ class MarketingReviewRepository {
 	public const INVITATIONS_TABLE = 'fair_events_marketing_review_invitations';
 	public const COMMENTS_TABLE    = 'fair_events_marketing_feedback_comments';
 	public const REACTIONS_TABLE   = 'fair_events_marketing_feedback_reactions';
+	public const REVISIONS_TABLE   = 'fair_events_marketing_review_revisions';
 
 	/**
 	 * Workflows a request belongs to: the marketing design review (#2631) or
@@ -62,6 +63,13 @@ class MarketingReviewRepository {
 	 */
 	public const WORKFLOW_MARKETING  = 'marketing';
 	public const WORKFLOW_PRODUCTION = 'production';
+
+	/**
+	 * Requests on marketing workflow revisions (#2733). Their scope is in
+	 * the review revisions table; requests of the two older workflows get
+	 * their revisions there too when the review moves to the workflow.
+	 */
+	public const WORKFLOW_DELIVERABLES = 'deliverables';
 
 	/**
 	 * Accepted reactions.
@@ -113,6 +121,7 @@ class MarketingReviewRepository {
 		$invitations = self::table( self::INVITATIONS_TABLE );
 		$comments    = self::table( self::COMMENTS_TABLE );
 		$reactions   = self::table( self::REACTIONS_TABLE );
+		$revisions   = self::table( self::REVISIONS_TABLE );
 
 		dbDelta(
 			"CREATE TABLE {$reviews} (
@@ -177,6 +186,15 @@ class MarketingReviewRepository {
 			) {$charset};"
 		);
 
+		dbDelta(
+			"CREATE TABLE {$revisions} (
+				review_id bigint(20) unsigned NOT NULL,
+				revision_id bigint(20) unsigned NOT NULL,
+				PRIMARY KEY  (review_id,revision_id),
+				KEY revision_id (revision_id)
+			) {$charset};"
+		);
+
 		update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
 	}
 
@@ -222,6 +240,149 @@ class MarketingReviewRepository {
 				'asset_id'  => (int) $asset_id,
 			),
 			array( '%d', '%d' )
+		);
+	}
+
+	/**
+	 * Add a workflow revision to a review request; a repeat is a no-op.
+	 *
+	 * @param int $review_id   Review ID.
+	 * @param int $revision_id Revision ID.
+	 * @return bool
+	 */
+	public function insert_review_revision( $review_id, $revision_id ) {
+		global $wpdb;
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'INSERT IGNORE INTO %i ( review_id, revision_id ) VALUES ( %d, %d )',
+				self::table( self::REVISIONS_TABLE ),
+				(int) $review_id,
+				(int) $revision_id
+			)
+		);
+	}
+
+	/**
+	 * Revision IDs of a review request, ascending.
+	 *
+	 * @param int $review_id Review ID.
+	 * @return int[]
+	 */
+	public function review_revision_ids( $review_id ) {
+		global $wpdb;
+
+		return array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare( 'SELECT revision_id FROM %i WHERE review_id = %d ORDER BY revision_id ASC', self::table( self::REVISIONS_TABLE ), (int) $review_id )
+			)
+		);
+	}
+
+	/**
+	 * An event date's review requests of every workflow, newest first,
+	 * with their revision IDs and invitations.
+	 *
+	 * @param int $event_date_id Event date ID.
+	 * @return array[] `{ id, workflow, created_at, created_by, revision_ids, invitations }`.
+	 */
+	public function revision_reviews_for_event_date( $event_date_id ) {
+		global $wpdb;
+
+		$reviews = (array) $wpdb->get_results(
+			$wpdb->prepare( 'SELECT * FROM %i WHERE event_date_id = %d ORDER BY id DESC', self::table( self::REVIEWS_TABLE ), (int) $event_date_id ),
+			ARRAY_A
+		);
+		if ( ! $reviews ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( $reviews as $review ) {
+			$out[ (int) $review['id'] ] = array(
+				'id'           => (int) $review['id'],
+				'workflow'     => self::clean_workflow( $review['workflow'] ),
+				'created_at'   => (string) $review['created_at'],
+				'created_by'   => (int) $review['created_by'],
+				'revision_ids' => array(),
+				'invitations'  => array(),
+			);
+		}
+		$in = implode( ',', array_map( 'intval', array_keys( $out ) ) );
+
+		$revisions = (array) $wpdb->get_results(
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds integers only.
+			$wpdb->prepare( "SELECT review_id, revision_id FROM %i WHERE review_id IN ( {$in} ) ORDER BY revision_id ASC", self::table( self::REVISIONS_TABLE ) ),
+			ARRAY_A
+		);
+		$invitations = (array) $wpdb->get_results(
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds integers only.
+			$wpdb->prepare( "SELECT i.*, %d AS event_date_id, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.review_id IN ( {$in} ) ORDER BY i.id ASC", (int) $event_date_id, self::table( self::INVITATIONS_TABLE ), self::table( self::REVIEWS_TABLE ) ),
+			ARRAY_A
+		);
+
+		foreach ( $revisions as $row ) {
+			$out[ (int) $row['review_id'] ]['revision_ids'][] = (int) $row['revision_id'];
+		}
+		foreach ( $invitations as $row ) {
+			$out[ (int) $row['review_id'] ]['invitations'][] = self::invitation( $row );
+		}
+
+		return array_values( $out );
+	}
+
+	/**
+	 * Every review request of the two older workflows with its asset IDs,
+	 * for moving their scope onto workflow revisions.
+	 *
+	 * @return array[] `{ id, workflow, created_at, asset_ids }`.
+	 */
+	public function legacy_reviews() {
+		global $wpdb;
+
+		$rows = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT r.id, r.workflow, r.created_at, ra.asset_id FROM %i AS r INNER JOIN %i AS ra ON ra.review_id = r.id WHERE r.workflow IN ( %s, %s ) ORDER BY r.id ASC, ra.asset_id ASC',
+				self::table( self::REVIEWS_TABLE ),
+				self::table( self::ASSETS_TABLE ),
+				self::WORKFLOW_MARKETING,
+				self::WORKFLOW_PRODUCTION
+			),
+			ARRAY_A
+		);
+
+		$out = array();
+		foreach ( $rows as $row ) {
+			$id = (int) $row['id'];
+			if ( ! isset( $out[ $id ] ) ) {
+				$out[ $id ] = array(
+					'id'         => $id,
+					'workflow'   => self::clean_workflow( $row['workflow'] ),
+					'created_at' => (string) $row['created_at'],
+					'asset_ids'  => array(),
+				);
+			}
+			$out[ $id ]['asset_ids'][] = (int) $row['asset_id'];
+		}
+		return array_values( $out );
+	}
+
+	/**
+	 * Remove deleted workflow revisions from every request.
+	 *
+	 * @param string $revisions_table Full name of the workflow revisions table.
+	 * @return bool
+	 */
+	public function delete_orphaned_revisions( $revisions_table ) {
+		global $wpdb;
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'DELETE x FROM %i AS x LEFT JOIN %i AS r ON r.id = x.revision_id WHERE r.id IS NULL',
+				self::table( self::REVISIONS_TABLE ),
+				(string) $revisions_table
+			)
 		);
 	}
 
@@ -631,7 +792,7 @@ class MarketingReviewRepository {
 	public function delete_for_event_date( $event_date_id ) {
 		global $wpdb;
 
-		foreach ( array( self::ASSETS_TABLE, self::INVITATIONS_TABLE ) as $suffix ) {
+		foreach ( array( self::ASSETS_TABLE, self::REVISIONS_TABLE, self::INVITATIONS_TABLE ) as $suffix ) {
 			$ok = $wpdb->query(
 				$wpdb->prepare(
 					'DELETE x FROM %i AS x INNER JOIN %i AS r ON r.id = x.review_id WHERE r.event_date_id = %d',
@@ -726,7 +887,7 @@ class MarketingReviewRepository {
 	 * @return string
 	 */
 	private static function clean_workflow( $workflow ) {
-		return self::WORKFLOW_PRODUCTION === $workflow ? self::WORKFLOW_PRODUCTION : self::WORKFLOW_MARKETING;
+		return in_array( $workflow, array( self::WORKFLOW_PRODUCTION, self::WORKFLOW_DELIVERABLES ), true ) ? $workflow : self::WORKFLOW_MARKETING;
 	}
 
 	/**

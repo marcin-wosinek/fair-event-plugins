@@ -22,9 +22,9 @@ import {
 const review = {
 	event: { event_date_id: 7, title: 'Summer' },
 	reviewer: { id: 3, name: 'Maya', surname: 'L' },
-	assets: [
-		{ id: 1, label: 'Poster', comments: [], reaction: null },
-		{ id: 2, label: 'Poster', comments: [], reaction: 'love' },
+	revisions: [
+		{ id: 1, comments: [], verdict: null },
+		{ id: 2, comments: [], verdict: 'approve' },
 	],
 };
 
@@ -58,7 +58,7 @@ describe( 'reducer', () => {
 		state = reducer( state, { type: 'draft', assetId: 2, text: 'Two' } );
 		expect( state.feedback[ 1 ].draft ).toBe( 'One' );
 		expect( state.feedback[ 2 ].draft ).toBe( 'Two' );
-		expect( state.feedback[ 2 ].reaction ).toBe( 'love' );
+		expect( state.feedback[ 2 ].reaction ).toBe( 'approve' );
 	} );
 
 	test( 'a failed comment keeps the text and the key for a retry', () => {
@@ -121,7 +121,7 @@ describe( 'reducer', () => {
 		state = reducer( state, {
 			type: 'reaction-start',
 			assetId: 1,
-			reaction: 'dislike',
+			reaction: 'reject',
 		} );
 		state = reducer( state, {
 			type: 'reaction-failed',
@@ -137,15 +137,15 @@ describe( 'reducer', () => {
 		state = reducer( state, {
 			type: 'reaction-saved',
 			assetId: 1,
-			reaction: 'dislike',
+			reaction: 'reject',
 		} );
-		expect( state.feedback[ 1 ].reaction ).toBe( 'dislike' );
+		expect( state.feedback[ 1 ].reaction ).toBe( 'reject' );
 	} );
 
 	test( 'clicking the current reaction clears it', () => {
-		expect( nextReaction( 'love', 'love' ) ).toBeNull();
-		expect( nextReaction( 'love', 'dislike' ) ).toBe( 'dislike' );
-		expect( nextReaction( null, 'love' ) ).toBe( 'love' );
+		expect( nextReaction( 'approve', 'approve' ) ).toBeNull();
+		expect( nextReaction( 'approve', 'reject' ) ).toBe( 'reject' );
+		expect( nextReaction( null, 'approve' ) ).toBe( 'approve' );
 	} );
 
 	test( 'only meaningful text can be sent', () => {
