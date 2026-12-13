@@ -66,3 +66,34 @@ export function clearLanguageSharedSignupBlocks( language ) {
 		method: 'DELETE',
 	} );
 }
+
+/**
+ * Load the default closed-sales patterns (#2672).
+ *
+ * @return {Promise<{pattern_id: number, languages: Array<{slug: string, name: string, pattern_id: number}>}>} The site-wide default and each Polylang language's own (0 for none).
+ */
+export function loadClosedSalesPatterns() {
+	return apiFetch( { path: '/fair-events/v1/closed-sales-patterns' } );
+}
+
+/**
+ * Save or clear one default closed-sales pattern.
+ *
+ * @param {string} language  Polylang language slug; '' for the site-wide default.
+ * @param {number} patternId Pattern ID; 0 clears the choice.
+ * @return {Promise<{pattern_id: number, languages: Array<{slug: string, name: string, pattern_id: number}>}>} Every default as stored.
+ */
+export function saveClosedSalesPattern( language, patternId ) {
+	const path = language
+		? `/fair-events/v1/closed-sales-patterns/languages/${ encodeURIComponent(
+				language
+			) }`
+		: '/fair-events/v1/closed-sales-patterns/site';
+	return patternId
+		? apiFetch( {
+				path,
+				method: 'PUT',
+				data: { pattern_id: patternId },
+			} )
+		: apiFetch( { path, method: 'DELETE' } );
+}

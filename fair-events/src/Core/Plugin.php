@@ -363,6 +363,16 @@ class Plugin {
 				$controller->register_routes();
 			}
 		);
+
+		// Default closed-sales patterns — registers
+		// `/fair-events/v1/closed-sales-patterns` for administrators.
+		add_action(
+			'rest_api_init',
+			function () {
+				$controller = new \FairEvents\API\ClosedSalesPatternsController();
+				$controller->register_routes();
+			}
+		);
 	}
 
 	/**

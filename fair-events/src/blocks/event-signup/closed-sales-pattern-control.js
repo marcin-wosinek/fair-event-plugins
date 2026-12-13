@@ -34,14 +34,34 @@ export function isEligibleClosedSalesPattern( pattern ) {
 }
 
 /**
- * Inspector control choosing the closed-sales pattern.
+ * Control choosing a closed-sales pattern: in the block inspector, and for
+ * the defaults in Settings → Event Signup (#2672).
  *
  * @param {Object}   props
- * @param {number}   props.value    Selected pattern ID, 0 for the standard notice.
- * @param {Function} props.onChange Called with the new pattern ID.
+ * @param {number}   props.value                Selected pattern ID, 0 for none.
+ * @param {Function} props.onChange             Called with the new pattern ID.
+ * @param {string}   [props.label]              Control label.
+ * @param {string}   [props.emptyLabel]         Label of the "no pattern" choice: what applies without one.
+ * @param {string}   [props.help]               Help text.
+ * @param {string}   [props.unavailableMessage] Warning for a saved pattern that is no longer available, naming what visitors see instead.
+ * @param {boolean}  [props.disabled]           Whether the control is disabled.
  * @return {Element} The control.
  */
-export default function ClosedSalesPatternControl( { value, onChange } ) {
+export default function ClosedSalesPatternControl( {
+	value,
+	onChange,
+	label = __( 'Closed sales pattern', 'fair-events' ),
+	emptyLabel = __( 'Use defaults', 'fair-events' ),
+	help = __(
+		'Shown instead of the standard notice once online ticket sales for this event have closed. Choose a published synced pattern; edits to the pattern appear on every page that uses it. Without a choice, the default from Settings → Event Signup applies, or the standard notice.',
+		'fair-events'
+	),
+	unavailableMessage = __(
+		'The selected pattern is no longer available, so visitors see the default from Settings → Event Signup, or the standard notice. Choose another pattern or use the defaults.',
+		'fair-events'
+	),
+	disabled = false,
+} ) {
 	const selectedId = Number( value ) || 0;
 
 	const { patterns, isResolved } = useSelect( ( select ) => {
@@ -62,7 +82,7 @@ export default function ClosedSalesPatternControl( { value, onChange } ) {
 	}, [] );
 
 	const options = [
-		{ label: __( 'Standard notice', 'fair-events' ), value: '0' },
+		{ label: emptyLabel, value: '0' },
 		...patterns
 			.filter( isEligibleClosedSalesPattern )
 			.map( ( pattern ) => ( {
@@ -79,7 +99,7 @@ export default function ClosedSalesPatternControl( { value, onChange } ) {
 	];
 
 	// Keep a saved choice visible when it is not (or not yet) in the list,
-	// instead of letting the dropdown silently show "Standard notice".
+	// instead of letting the dropdown silently show the empty choice.
 	const isListed = options.some(
 		( option ) => option.value === String( selectedId )
 	);
@@ -104,21 +124,16 @@ export default function ClosedSalesPatternControl( { value, onChange } ) {
 	return (
 		<>
 			<SelectControl
-				label={ __( 'Closed sales pattern', 'fair-events' ) }
+				label={ label }
 				value={ String( selectedId ) }
 				options={ options }
 				onChange={ ( next ) => onChange( Number( next ) || 0 ) }
-				help={ __(
-					'Shown instead of the standard notice once online ticket sales for this event have closed. Choose a published synced pattern; edits to the pattern appear on every page that uses it.',
-					'fair-events'
-				) }
+				help={ help }
+				disabled={ disabled }
 			/>
 			{ isUnavailable && (
 				<Notice status="warning" isDismissible={ false }>
-					{ __(
-						'The selected pattern is no longer available, so visitors see the standard notice. Choose another pattern or the standard notice.',
-						'fair-events'
-					) }
+					{ unavailableMessage }
 				</Notice>
 			) }
 		</>

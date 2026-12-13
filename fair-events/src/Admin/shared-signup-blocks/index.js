@@ -21,6 +21,7 @@ import { getBlockType } from '@wordpress/blocks';
  * Internal dependencies
  */
 import SharedSignupBlocksTab from './SharedSignupBlocksTab.js';
+import ClosedSalesPatternsSection from './ClosedSalesPatternsSection.js';
 import { registerParentBlock } from './parent-block.js';
 import './style.css';
 
@@ -41,7 +42,12 @@ addFilter(
 			name: 'event-signup',
 			title: __( 'Event Signup', 'fair-events' ),
 			order: 20,
-			render: () => <SharedSignupBlocksTab />,
+			render: () => (
+				<>
+					<SharedSignupBlocksTab />
+					<ClosedSalesPatternsSection />
+				</>
+			),
 		},
 	]
 );

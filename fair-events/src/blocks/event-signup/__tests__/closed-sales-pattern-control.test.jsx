@@ -10,11 +10,12 @@ jest.mock( '@wordpress/data', () => ( {
 } ) );
 
 jest.mock( '@wordpress/components', () => ( {
-	SelectControl: ( { label, value, options, onChange, help } ) => (
+	SelectControl: ( { label, value, options, onChange, help, disabled } ) => (
 		<label>
 			{ label }
 			<select
 				value={ value }
+				disabled={ disabled }
 				onChange={ ( e ) => onChange( e.target.value ) }
 			>
 				{ options.map( ( option ) => (
@@ -68,7 +69,7 @@ const optionLabels = () =>
 	);
 
 describe( 'ClosedSalesPatternControl', () => {
-	it( 'requests published patterns and offers them after the standard notice', () => {
+	it( 'requests published patterns and offers them after the defaults choice', () => {
 		const { getEntityRecords } = renderControl( {
 			patterns: [ pattern( 11, 'Waitlist' ), pattern( 12, 'Door sale' ) ],
 		} );
@@ -79,7 +80,7 @@ describe( 'ClosedSalesPatternControl', () => {
 			expect.objectContaining( { status: 'publish', per_page: -1 } )
 		);
 		expect( optionLabels() ).toEqual( [
-			'Standard notice',
+			'Use defaults',
 			'Waitlist',
 			'Door sale',
 		] );
@@ -101,7 +102,7 @@ describe( 'ClosedSalesPatternControl', () => {
 			],
 		} );
 
-		expect( optionLabels() ).toEqual( [ 'Standard notice', 'Synced' ] );
+		expect( optionLabels() ).toEqual( [ 'Use defaults', 'Synced' ] );
 	} );
 
 	it( 'selects, switches and clears a pattern as an integer ID', () => {
@@ -127,8 +128,35 @@ describe( 'ClosedSalesPatternControl', () => {
 		expect( screen.getByRole( 'combobox' ) ).toHaveValue( '99' );
 		expect( optionLabels() ).toContain( 'Unavailable pattern (#99)' );
 		expect( screen.getByRole( 'note' ) ).toHaveTextContent(
-			'The selected pattern is no longer available'
+			'The selected pattern is no longer available, so visitors see the default from Settings'
 		);
+	} );
+
+	it( 'uses the caller’s empty choice, label and unavailable message', () => {
+		const getEntityRecords = jest.fn( () => [ pattern( 11, 'A' ) ] );
+		mockUseSelect.mockImplementation( ( callback ) =>
+			callback( () => ( {
+				getEntityRecords,
+				hasFinishedResolution: () => true,
+			} ) )
+		);
+		render(
+			<ClosedSalesPatternControl
+				value={ 99 }
+				onChange={ () => {} }
+				label="Español pages"
+				emptyLabel="Use site-wide default"
+				unavailableMessage="Español pages use the site-wide default."
+				disabled
+			/>
+		);
+
+		expect( screen.getByText( 'Español pages' ) ).toBeInTheDocument();
+		expect( optionLabels()[ 0 ] ).toBe( 'Use site-wide default' );
+		expect( screen.getByRole( 'note' ) ).toHaveTextContent(
+			'Español pages use the site-wide default.'
+		);
+		expect( screen.getByRole( 'combobox' ) ).toBeDisabled();
 	} );
 
 	it( 'does not flag the saved choice while patterns are still loading', () => {

@@ -1,9 +1,10 @@
 <?php
 /**
- * ClosedSalesPattern::is_eligible() unit tests
+ * ClosedSalesPattern::is_eligible() and render_first() unit tests
  *
  * Pure-logic tests only — render() needs a live WordPress (get_post(),
- * render_block()) and is covered by the closed-sales pattern E2E spec.
+ * render_block()) and is covered by the closed-sales pattern E2E spec;
+ * render_first() is tested with a stand-in renderer.
  *
  * @package FairEvents
  */
@@ -78,5 +79,36 @@ class ClosedSalesPatternTest extends TestCase {
 	 */
 	public function test_missing_post_is_not_eligible() {
 		$this->assertFalse( ClosedSalesPattern::is_eligible( null, '' ) );
+	}
+
+	/**
+	 * The first candidate that renders wins; unavailable ones (rendering '')
+	 * give way to the next fallback (#2672).
+	 */
+	public function test_render_first_skips_unavailable_candidates() {
+		$rendered = array(
+			7 => '',
+			8 => '<p>Language default</p>',
+			9 => '<p>Site-wide default</p>',
+		);
+		$tried    = array();
+		$renderer = static function ( $id ) use ( $rendered, &$tried ) {
+			$tried[] = $id;
+			return $rendered[ $id ] ?? '';
+		};
+
+		$this->assertSame( '<p>Language default</p>', ClosedSalesPattern::render_first( array( 7, 8, 9 ), $renderer ) );
+		$this->assertSame( array( 7, 8 ), $tried );
+	}
+
+	/**
+	 * With every candidate unavailable, or none, the standard notice stays.
+	 */
+	public function test_render_first_returns_empty_when_nothing_renders() {
+		$renderer = static function () {
+			return '';
+		};
+		$this->assertSame( '', ClosedSalesPattern::render_first( array( 7, 8 ), $renderer ) );
+		$this->assertSame( '', ClosedSalesPattern::render_first( array(), $renderer ) );
 	}
 }
