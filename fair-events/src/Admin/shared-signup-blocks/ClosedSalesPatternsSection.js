@@ -125,7 +125,7 @@ export default function ClosedSalesPatternsSection() {
 		setSavedNotice( false );
 	};
 
-	const handleSave = () => {
+	const handleSave = async () => {
 		if ( savingRef.current || ! isDirty ) {
 			return;
 		}
@@ -135,42 +135,44 @@ export default function ClosedSalesPatternsSection() {
 		setSavedNotice( false );
 
 		const keys = dirty;
-		Promise.allSettled(
-			keys.map( ( key ) => saveClosedSalesPattern( key, drafts[ key ] ) )
-		)
-			.then( ( results ) => {
-				const errors = [];
-				const stored = {};
-				results.forEach( ( result, index ) => {
-					const key = keys[ index ];
-					if ( result.status === 'fulfilled' ) {
-						stored[ key ] =
-							choicesFromResponse( result.value )[ key ] || 0;
-						return;
-					}
-					// The draft stays in its selector for another try.
-					errors.push(
-						sprintf(
-							/* translators: 1: "Site-wide default" or a language name, 2: error message */
-							__( '%1$s: %2$s', 'fair-events' ),
-							nameOf( key ),
-							result.reason?.message ||
-								__(
-									'The closed sales pattern could not be saved. Please try again.',
-									'fair-events'
-								)
-						)
-					);
-				} );
-				setSaved( ( previous ) => ( { ...previous, ...stored } ) );
-				setDrafts( ( previous ) => ( { ...previous, ...stored } ) );
-				setSaveErrors( errors );
-				setSavedNotice( errors.length === 0 );
-			} )
-			.finally( () => {
-				savingRef.current = false;
-				setIsSaving( false );
+		try {
+			// allSettled never rejects: each choice succeeds or fails alone.
+			const results = await Promise.allSettled(
+				keys.map( ( key ) =>
+					saveClosedSalesPattern( key, drafts[ key ] )
+				)
+			);
+			const errors = [];
+			const stored = {};
+			results.forEach( ( result, index ) => {
+				const key = keys[ index ];
+				if ( result.status === 'fulfilled' ) {
+					stored[ key ] =
+						choicesFromResponse( result.value )[ key ] || 0;
+					return;
+				}
+				// The draft stays in its selector for another try.
+				errors.push(
+					sprintf(
+						/* translators: 1: "Site-wide default" or a language name, 2: error message */
+						__( '%1$s: %2$s', 'fair-events' ),
+						nameOf( key ),
+						result.reason?.message ||
+							__(
+								'The closed sales pattern could not be saved. Please try again.',
+								'fair-events'
+							)
+					)
+				);
 			} );
+			setSaved( ( previous ) => ( { ...previous, ...stored } ) );
+			setDrafts( ( previous ) => ( { ...previous, ...stored } ) );
+			setSaveErrors( errors );
+			setSavedNotice( errors.length === 0 );
+		} finally {
+			savingRef.current = false;
+			setIsSaving( false );
+		}
 	};
 
 	let body;
@@ -270,7 +272,7 @@ export default function ClosedSalesPatternsSection() {
 				<div className="fair-events-shared-signup-actions">
 					<Button
 						variant="primary"
-						onClick={ handleSave }
+						onClick={ () => void handleSave() }
 						isBusy={ isSaving }
 						disabled={ isSaving || ! isDirty }
 						accessibleWhenDisabled

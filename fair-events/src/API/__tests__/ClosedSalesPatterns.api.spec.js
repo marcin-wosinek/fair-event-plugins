@@ -128,35 +128,38 @@ test.describe.serial( 'closed sales pattern defaults', () => {
 
 	test( 'only administrators read and change the defaults', async () => {
 		const pattern = await createPattern( 'Permissions pattern' );
-		expect( ( await api.get( ROUTE ) ).status() ).toBe( 401 );
-		expect( ( await put( SITE_ROUTE, pattern, {} ) ).status() ).toBe( 401 );
 
+		// An editor can edit posts and patterns, but not site settings.
 		const login = `closed-sales-editor-${ Date.now() }`;
-		const userRes = await api.post( '/wp-json/wp/v2/users', {
-			headers: adminHeaders,
-			data: {
-				username: login,
-				email: `${ login }@example.com`,
-				password: USER_PASSWORD,
-				roles: [ 'editor' ],
-			},
-		} );
-		expect( userRes.ok(), await userRes.text() ).toBeTruthy();
-		userIds.push( ( await userRes.json() ).id );
-		const editor = basicAuth( login, USER_PASSWORD );
+		const created = await (
+			await api.post( '/wp-json/wp/v2/users', {
+				headers: adminHeaders,
+				data: {
+					username: login,
+					email: `${ login }@example.com`,
+					password: USER_PASSWORD,
+					roles: [ 'editor' ],
+				},
+			} )
+		).json();
+		expect( created.id, JSON.stringify( created ) ).toBeGreaterThan( 0 );
+		userIds.push( created.id );
 
-		expect( ( await api.get( ROUTE, { headers: editor } ) ).status() ).toBe(
-			403
-		);
-		expect( ( await put( SITE_ROUTE, pattern, editor ) ).status() ).toBe(
-			403
-		);
-		expect(
-			( await put( languageRoute( 'en' ), pattern, editor ) ).status()
-		).toBe( 403 );
-		expect(
-			( await api.delete( SITE_ROUTE, { headers: editor } ) ).status()
-		).toBe( 403 );
+		const attempts = ( headers ) => [
+			() => api.get( ROUTE, { headers } ),
+			() => put( SITE_ROUTE, pattern, headers ),
+			() => put( languageRoute( 'en' ), pattern, headers ),
+			() => api.delete( SITE_ROUTE, { headers } ),
+			() => api.delete( languageRoute( 'en' ), { headers } ),
+		];
+		for ( const [ headers, status ] of [
+			[ {}, 401 ],
+			[ basicAuth( login, USER_PASSWORD ), 403 ],
+		] ) {
+			for ( const attempt of attempts( headers ) ) {
+				expect( ( await attempt() ).status() ).toBe( status );
+			}
+		}
 		expect( ( await read() ).pattern_id ).toBe( 0 );
 	} );
 

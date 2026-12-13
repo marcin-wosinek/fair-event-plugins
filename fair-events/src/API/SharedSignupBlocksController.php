@@ -23,6 +23,8 @@ use WP_Error;
  */
 class SharedSignupBlocksController extends WP_REST_Controller {
 
+	use SignupSettingsAccess;
+
 	/**
 	 * Namespace for the REST API
 	 *
@@ -113,7 +115,7 @@ class SharedSignupBlocksController extends WP_REST_Controller {
 	 * @return true|WP_Error
 	 */
 	public function get_item_permissions_check( $request ) {
-		return $this->require_manage_options();
+		return $this->require_manage_options( __( 'Sorry, you are not allowed to manage shared signup blocks.', 'fair-events' ) );
 	}
 
 	/**
@@ -123,7 +125,7 @@ class SharedSignupBlocksController extends WP_REST_Controller {
 	 * @return true|WP_Error
 	 */
 	public function update_item_permissions_check( $request ) {
-		return $this->require_manage_options();
+		return $this->require_manage_options( __( 'Sorry, you are not allowed to manage shared signup blocks.', 'fair-events' ) );
 	}
 
 	/**
@@ -157,7 +159,7 @@ class SharedSignupBlocksController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function get_language( $request ) {
-		$language = $this->configured_language( $request );
+		$language = $this->configured_language( $request, 'rest_shared_signup_language_not_found' );
 		if ( is_wp_error( $language ) ) {
 			return $language;
 		}
@@ -171,7 +173,7 @@ class SharedSignupBlocksController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function update_language( $request ) {
-		$language = $this->configured_language( $request );
+		$language = $this->configured_language( $request, 'rest_shared_signup_language_not_found' );
 		if ( is_wp_error( $language ) ) {
 			return $language;
 		}
@@ -189,7 +191,7 @@ class SharedSignupBlocksController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function delete_language( $request ) {
-		$language = $this->configured_language( $request );
+		$language = $this->configured_language( $request, 'rest_shared_signup_language_not_found' );
 		if ( is_wp_error( $language ) ) {
 			return $language;
 		}
@@ -253,40 +255,6 @@ class SharedSignupBlocksController extends WP_REST_Controller {
 			// Null: no variant, the site-wide blocks apply. '': a saved
 			// variant without shared blocks.
 			'content' => SharedSignupBlocks::get_language_content( $language['slug'] ),
-		);
-	}
-
-	/**
-	 * The request's language, when Polylang configures it.
-	 *
-	 * @param WP_REST_Request $request Request object.
-	 * @return string|WP_Error
-	 */
-	private function configured_language( $request ) {
-		$language = (string) $request->get_param( 'language' );
-		if ( SharedSignupBlocks::is_configured_language( $language ) ) {
-			return $language;
-		}
-		return new WP_Error(
-			'rest_shared_signup_language_not_found',
-			__( 'This language is not configured in Polylang.', 'fair-events' ),
-			array( 'status' => 404 )
-		);
-	}
-
-	/**
-	 * Require the manage_options capability.
-	 *
-	 * @return true|WP_Error
-	 */
-	private function require_manage_options() {
-		if ( current_user_can( 'manage_options' ) ) {
-			return true;
-		}
-		return new WP_Error(
-			'rest_forbidden',
-			__( 'Sorry, you are not allowed to manage shared signup blocks.', 'fair-events' ),
-			array( 'status' => rest_authorization_required_code() )
 		);
 	}
 }

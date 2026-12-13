@@ -66,6 +66,97 @@ async function createSyncedPattern( page, title, text ) {
 	return pattern;
 }
 
+/**
+ * Create an event date whose only sale period has ended, so online sales are
+ * definitively closed.
+ *
+ * @param {import('@playwright/test').Page} page  Admin page.
+ * @param {string}                          title Event title.
+ * @return {Promise<Object>} The event date.
+ */
+async function createClosedSalesEvent( page, title ) {
+	const { eventDate } = await createLinkedEvent( page, fixtures, {
+		title,
+		date: {
+			title,
+			start_date: '2036-01-01',
+			start_time: '10:00:00',
+			end_date: '2036-01-01',
+			end_time: '12:00:00',
+		},
+	} );
+	await saveTickets( page, eventDate.id, {
+		types: [ { name: 'Regular' } ],
+		salePeriods: [
+			{
+				name: 'Ended',
+				sale_start: '2020-01-01 00:00:00',
+				sale_end: '2020-02-01 00:00:00',
+			},
+		],
+		options: undefined,
+	} );
+	return eventDate;
+}
+
+/**
+ * Open a page in the editor with its Event Signup block selected, and return
+ * the block's closed-sales pattern select once its options have loaded.
+ *
+ * @param {import('@playwright/test').Page} page      Admin page.
+ * @param {number}                          postId    Page with the block.
+ * @param {number}                          patternId A pattern the list must offer.
+ * @return {Promise<import('@playwright/test').Locator>} The select.
+ */
+async function openPatternSelect( page, postId, patternId ) {
+	await page.goto( `/wp-admin/post.php?post=${ postId }&action=edit` );
+	await page.waitForFunction(
+		() =>
+			window.wp?.data?.select( 'core/block-editor' )?.getBlocks()
+				?.length > 0
+	);
+	await page.evaluate( () => {
+		const { dispatch, select } = window.wp.data;
+		dispatch( 'core/preferences' ).set(
+			'core/edit-post',
+			'welcomeGuide',
+			false
+		);
+		const block = select( 'core/block-editor' )
+			.getBlocks()
+			.find( ( { name } ) => name === 'fair-events/event-signup' );
+		dispatch( 'core/block-editor' ).selectBlock( block.clientId );
+		dispatch( 'core/edit-post' ).openGeneralSidebar( 'edit-post/block' );
+	} );
+	const select = page.getByRole( 'combobox', {
+		name: 'Closed sales pattern',
+	} );
+	// Options arrive once the pattern list resolves.
+	await expect(
+		select.locator( `option[value="${ patternId }"]` )
+	).toHaveCount( 1 );
+	return select;
+}
+
+/**
+ * Choose a pattern in the block and save the post.
+ *
+ * @param {import('@playwright/test').Page}    page   Admin page.
+ * @param {import('@playwright/test').Locator} select Pattern select.
+ * @param {number}                             value  Pattern ID; 0 for none.
+ */
+async function selectPatternAndSave( page, select, value ) {
+	await select.selectOption( String( value ) );
+	await page.evaluate( () =>
+		window.wp.data.dispatch( 'core/editor' ).savePost()
+	);
+	await page.waitForFunction(
+		() =>
+			! window.wp.data.select( 'core/editor' ).isSavingPost() &&
+			! window.wp.data.select( 'core/editor' ).isEditedPostDirty()
+	);
+}
+
 test.describe( 'Event Signup — closed sales pattern', () => {
 	let adminContext;
 	let adminPage;
@@ -101,27 +192,10 @@ test.describe( 'Event Signup — closed sales pattern', () => {
 		test.setTimeout( 180_000 );
 		const suffix = Date.now();
 
-		const { eventDate } = await createLinkedEvent( adminPage, fixtures, {
-			title: `Closed sales pattern e2e ${ suffix }`,
-			date: {
-				title: 'Closed sales pattern e2e',
-				start_date: '2036-01-01',
-				start_time: '10:00:00',
-				end_date: '2036-01-01',
-				end_time: '12:00:00',
-			},
-		} );
-		await saveTickets( adminPage, eventDate.id, {
-			types: [ { name: 'Regular' } ],
-			salePeriods: [
-				{
-					name: 'Ended',
-					sale_start: '2020-01-01 00:00:00',
-					sale_end: '2020-02-01 00:00:00',
-				},
-			],
-			options: undefined,
-		} );
+		const eventDate = await createClosedSalesEvent(
+			adminPage,
+			`Closed sales pattern e2e ${ suffix }`
+		);
 
 		const patternA = await createSyncedPattern(
 			adminPage,
@@ -151,52 +225,11 @@ test.describe( 'Event Signup — closed sales pattern', () => {
 		await visitorPage.goto( `/?page_id=${ signupPage.id }` );
 		await expect( signupBlock ).toContainText( STANDARD_NOTICE );
 
-		const openPatternSelect = async () => {
-			await adminPage.goto(
-				`/wp-admin/post.php?post=${ signupPage.id }&action=edit`
-			);
-			await adminPage.waitForFunction(
-				() =>
-					window.wp?.data?.select( 'core/block-editor' )?.getBlocks()
-						?.length > 0
-			);
-			await adminPage.evaluate( () => {
-				const { dispatch, select } = window.wp.data;
-				dispatch( 'core/preferences' ).set(
-					'core/edit-post',
-					'welcomeGuide',
-					false
-				);
-				const block = select( 'core/block-editor' )
-					.getBlocks()
-					.find(
-						( { name } ) => name === 'fair-events/event-signup'
-					);
-				dispatch( 'core/block-editor' ).selectBlock( block.clientId );
-				dispatch( 'core/edit-post' ).openGeneralSidebar(
-					'edit-post/block'
-				);
-			} );
-			const select = adminPage.getByRole( 'combobox', {
-				name: 'Closed sales pattern',
-			} );
-			// Options arrive once the pattern list resolves.
-			await expect(
-				select.locator( `option[value="${ patternB.id }"]` )
-			).toHaveCount( 1 );
-			return select;
-		};
+		const openSelect = () =>
+			openPatternSelect( adminPage, signupPage.id, patternB.id );
 
 		const selectAndSave = async ( select, value, expectedRaw ) => {
-			await select.selectOption( String( value ) );
-			await adminPage.evaluate( () =>
-				window.wp.data.dispatch( 'core/editor' ).savePost()
-			);
-			await adminPage.waitForFunction(
-				() =>
-					! window.wp.data.select( 'core/editor' ).isSavingPost() &&
-					! window.wp.data.select( 'core/editor' ).isEditedPostDirty()
-			);
+			await selectPatternAndSave( adminPage, select, value );
 			const saved = await apiFetch( adminPage, {
 				path: `/wp/v2/pages/${ signupPage.id }?context=edit`,
 			} );
@@ -204,7 +237,7 @@ test.describe( 'Event Signup — closed sales pattern', () => {
 		};
 
 		// Select A and publish: visitors see A in the block's place.
-		let select = await openPatternSelect();
+		let select = await openSelect();
 		await expect( select ).toHaveValue( '0' );
 		await selectAndSave( select, patternA.id, ( raw ) =>
 			expect( raw ).toContain( `"closedSalesPatternId":${ patternA.id }` )
@@ -214,7 +247,7 @@ test.describe( 'Event Signup — closed sales pattern', () => {
 		await expect( signupBlock ).not.toContainText( STANDARD_NOTICE );
 
 		// Reopen: A persisted. Switch to B: B replaces A.
-		select = await openPatternSelect();
+		select = await openSelect();
 		await expect( select ).toHaveValue( String( patternA.id ) );
 		await selectAndSave( select, patternB.id, ( raw ) =>
 			expect( raw ).toContain( `"closedSalesPatternId":${ patternB.id }` )
@@ -224,7 +257,7 @@ test.describe( 'Event Signup — closed sales pattern', () => {
 		await expect( signupBlock ).not.toContainText( PATTERN_A_TEXT );
 
 		// Reopen: B persisted. Clear: the standard notice returns.
-		select = await openPatternSelect();
+		select = await openSelect();
 		await expect( select ).toHaveValue( String( patternB.id ) );
 		await selectAndSave( select, 0, ( raw ) =>
 			expect( raw ).not.toContain( 'closedSalesPatternId' )
@@ -233,36 +266,20 @@ test.describe( 'Event Signup — closed sales pattern', () => {
 		await expect( signupBlock ).toContainText( STANDARD_NOTICE );
 		await expect( signupBlock ).not.toContainText( PATTERN_B_TEXT );
 
-		select = await openPatternSelect();
+		select = await openSelect();
 		await expect( select ).toHaveValue( '0' );
 	} );
+
 	test( 'administrators save language defaults and editors restore inheritance', async ( {
 		browser,
 	} ) => {
 		test.setTimeout( 240_000 );
 		const suffix = Date.now();
 
-		const { eventDate } = await createLinkedEvent( adminPage, fixtures, {
-			title: `Closed sales defaults e2e ${ suffix }`,
-			date: {
-				title: 'Closed sales defaults e2e',
-				start_date: '2036-01-01',
-				start_time: '10:00:00',
-				end_date: '2036-01-01',
-				end_time: '12:00:00',
-			},
-		} );
-		await saveTickets( adminPage, eventDate.id, {
-			types: [ { name: 'Regular' } ],
-			salePeriods: [
-				{
-					name: 'Ended',
-					sale_start: '2020-01-01 00:00:00',
-					sale_end: '2020-02-01 00:00:00',
-				},
-			],
-			options: undefined,
-		} );
+		const eventDate = await createClosedSalesEvent(
+			adminPage,
+			`Closed sales defaults e2e ${ suffix }`
+		);
 
 		const english = await createSyncedPattern(
 			adminPage,
@@ -370,63 +387,20 @@ test.describe( 'Event Signup — closed sales pattern', () => {
 		await shows( pages.es, ES_DEFAULT_TEXT );
 
 		// A block override wins; clearing it restores the language default.
-		const openBlockSelect = async () => {
-			await adminPage.goto(
-				`/wp-admin/post.php?post=${ pages.es.id }&action=edit`
-			);
-			await adminPage.waitForFunction(
-				() =>
-					window.wp?.data?.select( 'core/block-editor' )?.getBlocks()
-						?.length > 0
-			);
-			await adminPage.evaluate( () => {
-				const { dispatch, select } = window.wp.data;
-				dispatch( 'core/preferences' ).set(
-					'core/edit-post',
-					'welcomeGuide',
-					false
-				);
-				const block = select( 'core/block-editor' )
-					.getBlocks()
-					.find(
-						( { name } ) => name === 'fair-events/event-signup'
-					);
-				dispatch( 'core/block-editor' ).selectBlock( block.clientId );
-				dispatch( 'core/edit-post' ).openGeneralSidebar(
-					'edit-post/block'
-				);
-			} );
-			const select = adminPage.getByRole( 'combobox', {
-				name: 'Closed sales pattern',
-			} );
-			await expect(
-				select.locator( `option[value="${ override.id }"]` )
-			).toHaveCount( 1 );
-			return select;
-		};
-		const saveBlock = async ( select, value ) => {
-			await select.selectOption( String( value ) );
-			await adminPage.evaluate( () =>
-				window.wp.data.dispatch( 'core/editor' ).savePost()
-			);
-			await adminPage.waitForFunction(
-				() =>
-					! window.wp.data.select( 'core/editor' ).isSavingPost() &&
-					! window.wp.data.select( 'core/editor' ).isEditedPostDirty()
-			);
-		};
+		const openBlockSelect = () =>
+			openPatternSelect( adminPage, pages.es.id, override.id );
 
 		let blockSelect = await openBlockSelect();
 		await expect( blockSelect ).toHaveValue( '0' );
 		await expect( blockSelect.locator( 'option[value="0"]' ) ).toHaveText(
 			'Use defaults'
 		);
-		await saveBlock( blockSelect, override.id );
+		await selectPatternAndSave( adminPage, blockSelect, override.id );
 		await shows( pages.es, OVERRIDE_TEXT );
 
 		blockSelect = await openBlockSelect();
 		await expect( blockSelect ).toHaveValue( String( override.id ) );
-		await saveBlock( blockSelect, 0 );
+		await selectPatternAndSave( adminPage, blockSelect, 0 );
 		await shows( pages.es, ES_DEFAULT_TEXT );
 		await shows( pages.en, SITE_DEFAULT_TEXT );
 	} );
