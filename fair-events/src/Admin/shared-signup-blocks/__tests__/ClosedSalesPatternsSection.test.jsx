@@ -128,9 +128,7 @@ describe( 'ClosedSalesPatternsSection', () => {
 		expect( saveClosedSalesPattern ).toHaveBeenCalledTimes( 2 );
 		expect( saveClosedSalesPattern ).toHaveBeenCalledWith( 'en', 11 );
 		expect( saveClosedSalesPattern ).toHaveBeenCalledWith( 'es', 0 );
-		expect(
-			notice( 'Closed sales patterns saved.' )
-		).toBeVisible();
+		expect( notice( 'Closed sales patterns saved.' ) ).toBeVisible();
 		expect( screen.getByText( 'No unsaved changes.' ) ).toBeVisible();
 		expect(
 			screen.getByRole( 'combobox', { name: 'Español pages' } )
