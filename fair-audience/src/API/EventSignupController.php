@@ -294,6 +294,73 @@ class EventSignupController extends WP_REST_Controller {
 	}
 
 	/**
+	 * Resolve the event, occurrence and participant a signup action targets.
+	 *
+	 * Shared by create, add-activities and cancel so all three validate the
+	 * event and identify the participant the same way. Read-only.
+	 *
+	 * - The post must be an event, otherwise `invalid_event` (404).
+	 * - An explicit nonzero `event_date_id` wins; otherwise the event's primary
+	 *   (single or master) date. 0 when the event has none, so callers fall
+	 *   back to their event-level relationship lookup.
+	 * - A non-empty participant token takes precedence over the signed-in
+	 *   account: an invalid token, or one whose participant no longer exists,
+	 *   returns `no_participant` (400) even when a linked user is signed in.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return array{event: \WP_Post, event_id: int, event_date_id: int, participant: object, user_id: int}|WP_Error
+	 *         The resolved context (`user_id` is the current WP user, 0 when anonymous), or an error.
+	 */
+	private function resolve_signup_context( $request ) {
+		$event_id          = $request->get_param( 'event_id' );
+		$participant_token = $request->get_param( 'participant_token' );
+		$user_id           = get_current_user_id();
+
+		$event = get_post( $event_id );
+		if ( ! $event || ! \FairEvents\Database\EventRepository::is_event( $event ) ) {
+			return new WP_Error(
+				'invalid_event',
+				__( 'Event not found.', 'fair-audience' ),
+				array( 'status' => 404 )
+			);
+		}
+
+		$event_date_id = (int) $request->get_param( 'event_date_id' );
+		if ( empty( $event_date_id ) && class_exists( \FairEvents\Models\EventDates::class ) ) {
+			$event_dates_obj = \FairEvents\Models\EventDates::get_by_event_id( $event_id );
+			if ( $event_dates_obj ) {
+				$event_date_id = (int) $event_dates_obj->id;
+			}
+		}
+
+		$participant = null;
+		if ( ! empty( $participant_token ) ) {
+			$token_data = ParticipantToken::verify( $participant_token );
+			if ( $token_data ) {
+				$participant = $this->participant_repository->get_by_id( $token_data['participant_id'] );
+			}
+		} elseif ( $user_id ) {
+			$participant = $this->participant_repository->get_by_user_id( $user_id );
+		}
+
+		if ( ! $participant ) {
+			return new WP_Error(
+				'no_participant',
+				__( 'Could not find your participant profile.', 'fair-audience' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		return array(
+			'event'         => $event,
+			'event_id'      => $event_id,
+			'event_date_id' => $event_date_id,
+			'participant'   => $participant,
+			'user_id'       => $user_id,
+		);
+	}
+
+	/**
 	 * Fetch a stashed signup submission for a resume link.
 	 *
 	 * Only unlocked by presenting both a valid participant_token (HMAC-signed,
@@ -343,50 +410,18 @@ class EventSignupController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
 	public function create_signup( $request ) {
-		$event_id          = $request->get_param( 'event_id' );
-		$participant_token = $request->get_param( 'participant_token' );
-		$ticket_type_id    = $request->get_param( 'ticket_type_id' ) ? $request->get_param( 'ticket_type_id' ) : null;
-		$user_id           = get_current_user_id();
-		$raw_option_ids    = $request->get_param( 'ticket_option_ids' ) ? $request->get_param( 'ticket_option_ids' ) : array();
+		$ticket_type_id = $request->get_param( 'ticket_type_id' ) ? $request->get_param( 'ticket_type_id' ) : null;
+		$raw_option_ids = $request->get_param( 'ticket_option_ids' ) ? $request->get_param( 'ticket_option_ids' ) : array();
 
-		// Validate event exists.
-		$event = get_post( $event_id );
-		if ( ! $event || ! \FairEvents\Database\EventRepository::is_event( $event ) ) {
-			return new WP_Error(
-				'invalid_event',
-				__( 'Event not found.', 'fair-audience' ),
-				array( 'status' => 404 )
-			);
+		$context = $this->resolve_signup_context( $request );
+		if ( is_wp_error( $context ) ) {
+			return $context;
 		}
-
-		// Resolve event_date_id.
-		$event_date_id = (int) $request->get_param( 'event_date_id' );
-		if ( empty( $event_date_id ) && class_exists( \FairEvents\Models\EventDates::class ) ) {
-			$event_dates_obj = \FairEvents\Models\EventDates::get_by_event_id( $event_id );
-			if ( $event_dates_obj ) {
-				$event_date_id = (int) $event_dates_obj->id;
-			}
-		}
-
-		// Get participant based on auth method.
-		$participant = null;
-
-		if ( ! empty( $participant_token ) ) {
-			$token_data = ParticipantToken::verify( $participant_token );
-			if ( $token_data ) {
-				$participant = $this->participant_repository->get_by_id( $token_data['participant_id'] );
-			}
-		} elseif ( $user_id ) {
-			$participant = $this->participant_repository->get_by_user_id( $user_id );
-		}
-
-		if ( ! $participant ) {
-			return new WP_Error(
-				'no_participant',
-				__( 'Could not find your participant profile.', 'fair-audience' ),
-				array( 'status' => 400 )
-			);
-		}
+		$event         = $context['event'];
+		$event_id      = $context['event_id'];
+		$event_date_id = $context['event_date_id'];
+		$participant   = $context['participant'];
+		$user_id       = $context['user_id'];
 
 		// 'multiple_instances' ticket types pick several specific occurrences
 		// instead of retargeting to the master (whole_series) or staying on one
@@ -818,48 +853,16 @@ class EventSignupController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
 	public function add_activities( $request ) {
-		$event_id          = $request->get_param( 'event_id' );
-		$participant_token = $request->get_param( 'participant_token' );
-		$user_id           = get_current_user_id();
-		$raw_option_ids    = $request->get_param( 'ticket_option_ids' ) ? $request->get_param( 'ticket_option_ids' ) : array();
+		$raw_option_ids = $request->get_param( 'ticket_option_ids' ) ? $request->get_param( 'ticket_option_ids' ) : array();
 
-		// Validate event exists.
-		$event = get_post( $event_id );
-		if ( ! $event || ! \FairEvents\Database\EventRepository::is_event( $event ) ) {
-			return new WP_Error(
-				'invalid_event',
-				__( 'Event not found.', 'fair-audience' ),
-				array( 'status' => 404 )
-			);
+		$context = $this->resolve_signup_context( $request );
+		if ( is_wp_error( $context ) ) {
+			return $context;
 		}
-
-		// Resolve event_date_id.
-		$event_date_id = (int) $request->get_param( 'event_date_id' );
-		if ( empty( $event_date_id ) && class_exists( \FairEvents\Models\EventDates::class ) ) {
-			$event_dates_obj = \FairEvents\Models\EventDates::get_by_event_id( $event_id );
-			if ( $event_dates_obj ) {
-				$event_date_id = (int) $event_dates_obj->id;
-			}
-		}
-
-		// Resolve participant from token or logged-in user.
-		$participant = null;
-		if ( ! empty( $participant_token ) ) {
-			$token_data = ParticipantToken::verify( $participant_token );
-			if ( $token_data ) {
-				$participant = $this->participant_repository->get_by_id( $token_data['participant_id'] );
-			}
-		} elseif ( $user_id ) {
-			$participant = $this->participant_repository->get_by_user_id( $user_id );
-		}
-
-		if ( ! $participant ) {
-			return new WP_Error(
-				'no_participant',
-				__( 'Could not find your participant profile.', 'fair-audience' ),
-				array( 'status' => 400 )
-			);
-		}
+		$event_id      = $context['event_id'];
+		$event_date_id = $context['event_date_id'];
+		$participant   = $context['participant'];
+		$user_id       = $context['user_id'];
 
 		// The participant must already be admitted: signed up, or holding a
 		// ticket given to them. A purchaser whose tickets were all given to
@@ -2604,48 +2607,13 @@ class EventSignupController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
 	public function cancel_signup( $request ) {
-		$event_id          = $request->get_param( 'event_id' );
-		$participant_token = $request->get_param( 'participant_token' );
-		$user_id           = get_current_user_id();
-
-		// Validate event exists.
-		$event = get_post( $event_id );
-		if ( ! $event || ! \FairEvents\Database\EventRepository::is_event( $event ) ) {
-			return new WP_Error(
-				'invalid_event',
-				__( 'Event not found.', 'fair-audience' ),
-				array( 'status' => 404 )
-			);
+		$context = $this->resolve_signup_context( $request );
+		if ( is_wp_error( $context ) ) {
+			return $context;
 		}
-
-		// Resolve event_date_id.
-		$event_date_id = (int) $request->get_param( 'event_date_id' );
-		if ( empty( $event_date_id ) && class_exists( \FairEvents\Models\EventDates::class ) ) {
-			$event_dates_obj = \FairEvents\Models\EventDates::get_by_event_id( $event_id );
-			if ( $event_dates_obj ) {
-				$event_date_id = (int) $event_dates_obj->id;
-			}
-		}
-
-		// Get participant based on auth method.
-		$participant = null;
-
-		if ( ! empty( $participant_token ) ) {
-			$token_data = ParticipantToken::verify( $participant_token );
-			if ( $token_data ) {
-				$participant = $this->participant_repository->get_by_id( $token_data['participant_id'] );
-			}
-		} elseif ( $user_id ) {
-			$participant = $this->participant_repository->get_by_user_id( $user_id );
-		}
-
-		if ( ! $participant ) {
-			return new WP_Error(
-				'no_participant',
-				__( 'Could not find your participant profile.', 'fair-audience' ),
-				array( 'status' => 400 )
-			);
-		}
+		$event_id      = $context['event_id'];
+		$event_date_id = $context['event_date_id'];
+		$participant   = $context['participant'];
 
 		// Check if signed up.
 		if ( $event_date_id ) {
