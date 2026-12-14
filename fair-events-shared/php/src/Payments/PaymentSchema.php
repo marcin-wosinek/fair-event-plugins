@@ -314,7 +314,8 @@ class PaymentSchema {
 	 */
 	private static function lock_name() {
 		global $wpdb;
-		return 'fair_payment_schema_' . md5( $wpdb->prefix );
+		// MySQL lock names hold at most 64 characters.
+		return 'fair_payment_schema_' . substr( hash( 'sha256', $wpdb->prefix ), 0, 40 );
 	}
 
 	/**
