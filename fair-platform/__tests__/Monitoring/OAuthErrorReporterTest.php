@@ -15,7 +15,7 @@ use Sentry\ClientInterface;
 use Sentry\Event;
 use Sentry\SentrySdk;
 use Sentry\Serializer\PayloadSerializer;
-use Sentry\State\Scope;
+use Sentry\State\IsolationScope;
 use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
 use Sentry\Transport\TransportInterface;
@@ -92,11 +92,8 @@ class OAuthErrorReporterTest extends TestCase {
 	 */
 	protected function tearDown(): void {
 		list( $_GET, $_POST, $_COOKIE, $_SERVER ) = $this->saved_globals;
-		SentrySdk::getCurrentHub()->configureScope(
-			static function ( Scope $scope ) {
-				$scope->clear();
-			}
-		);
+		SentrySdk::getIsolationScope()->clear();
+		SentrySdk::getGlobalScope()->clear();
 	}
 
 	/**
@@ -162,9 +159,10 @@ class OAuthErrorReporterTest extends TestCase {
 		$_SERVER['QUERY_STRING']       = 'code=marker_query_code';
 		$_SERVER['REQUEST_URI']        = '/oauth/callback?code=marker_uri_code';
 
-		// Another plugin's Sentry usage on the global hub must not leak in.
-		SentrySdk::getCurrentHub()->configureScope(
-			static function ( Scope $scope ) {
+		// Another plugin's Sentry usage on the global and isolation scopes must not leak in.
+		SentrySdk::getGlobalScope()->setTag( 'token', 'marker_global_tag' );
+		\Sentry\configureIsolationScope(
+			static function ( IsolationScope $scope ) {
 				$scope->addBreadcrumb( new Breadcrumb( Breadcrumb::LEVEL_INFO, Breadcrumb::TYPE_HTTP, 'http', 'POST /oauth/refresh marker_breadcrumb' ) );
 				$scope->setUser( array( 'email' => 'marker_user@example.test' ) );
 				$scope->setExtra( 'client_secret', 'marker_extra_secret' );
