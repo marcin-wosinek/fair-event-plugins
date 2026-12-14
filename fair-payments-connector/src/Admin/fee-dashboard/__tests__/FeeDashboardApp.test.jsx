@@ -87,13 +87,13 @@ describe( 'shiftMonth', () => {
 } );
 
 describe( 'FeeDashboardApp', () => {
-	it( 'explains the uncapped 2% fee, the 2026 waiver, and separate Mollie fees', async () => {
+	it( 'explains the uncapped 2% fee, the waiver through February 2027, and separate Mollie fees', async () => {
 		apiFetch.mockResolvedValue( summary( '2027-02' ) );
 		render( <FeeDashboardApp /> );
 
 		expect(
 			screen.getByText(
-				'The integration fee is 2% of ticket sales, with no monthly cap. It is waived through 31 December 2026. Mollie processing fees apply separately.'
+				'The integration fee is 2% of ticket sales, with no monthly cap. It is waived through 28 February 2027, and the 2% rate starts on 1 March 2027. Mollie processing fees apply separately.'
 			)
 		).toBeInTheDocument();
 		expect(

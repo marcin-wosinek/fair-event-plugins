@@ -79,7 +79,7 @@ test.describe( 'Fair Payments Connector admin menu', () => {
 
 		await expect(
 			page.getByText(
-				'The integration fee is 2% of ticket sales, with no monthly cap. It is waived through 31 December 2026. Mollie processing fees apply separately.'
+				'The integration fee is 2% of ticket sales, with no monthly cap. It is waived through 28 February 2027, and the 2% rate starts on 1 March 2027. Mollie processing fees apply separately.'
 			)
 		).toBeVisible();
 		await expect(

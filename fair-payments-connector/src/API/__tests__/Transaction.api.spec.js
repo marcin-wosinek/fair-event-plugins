@@ -113,7 +113,7 @@ test.describe( 'Transaction — integration fee', () => {
 		}
 	} );
 
-	test( 'transactions created through the model pay nothing before local midnight on 1 January 2027 and 2% from then on', () => {
+	test( 'transactions created through the model pay nothing before local midnight on 1 March 2027 and 2% from then on', () => {
 		for ( const timezone of [ 'UTC', 'Europe/Madrid' ] ) {
 			const fees = runFeeFixture( timezone );
 			expect( fees ).toEqual( { before: 0, cutoff: 20 } );

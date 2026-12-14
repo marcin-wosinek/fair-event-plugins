@@ -2,8 +2,8 @@
 /**
  * Transaction integration-fee calculation tests.
  *
- * Covers the launch-waiver boundary (midnight on 1 January 2027 in the site
- * timezone) and the uncapped 2% rate after it (#1655).
+ * Covers the launch-waiver boundary (midnight on 1 March 2027 in the site
+ * timezone) and the uncapped 2% rate after it (#1655, #2606).
  *
  * @package FairPaymentsConnector
  */
@@ -66,18 +66,18 @@ class TransactionFeeTest extends TestCase {
 	 */
 	#[DataProvider( 'timezones' )]
 	public function test_fee_is_waived_immediately_before_the_cutoff( string $timezone ) {
-		$fee = Transaction::calculate_application_fee( 100, $this->moment( '2026-12-31 23:59:59', $timezone ), new DateTimeZone( $timezone ) );
+		$fee = Transaction::calculate_application_fee( 100, $this->moment( '2027-02-28 23:59:59', $timezone ), new DateTimeZone( $timezone ) );
 		$this->assertSame( 0.0, $fee );
 	}
 
 	/**
-	 * Local midnight on 1 January 2027 is charged.
+	 * Local midnight on 1 March 2027 is charged.
 	 *
 	 * @param string $timezone Site timezone.
 	 */
 	#[DataProvider( 'timezones' )]
 	public function test_fee_is_charged_exactly_at_the_cutoff( string $timezone ) {
-		$fee = Transaction::calculate_application_fee( 100, $this->moment( '2027-01-01 00:00:00', $timezone ), new DateTimeZone( $timezone ) );
+		$fee = Transaction::calculate_application_fee( 100, $this->moment( '2027-03-01 00:00:00', $timezone ), new DateTimeZone( $timezone ) );
 		$this->assertSame( 2.0, $fee );
 	}
 
@@ -94,10 +94,10 @@ class TransactionFeeTest extends TestCase {
 
 	/**
 	 * The cutoff is site-local midnight, not UTC midnight: 23:30 UTC on
-	 * 31 December is already 00:30 on 1 January in Madrid.
+	 * 28 February is already 00:30 on 1 March in Madrid.
 	 */
 	public function test_cutoff_follows_the_site_timezone_not_utc() {
-		$moment = $this->moment( '2026-12-31 23:30:00', 'UTC' );
+		$moment = $this->moment( '2027-02-28 23:30:00', 'UTC' );
 
 		$this->assertSame( 0.0, Transaction::calculate_application_fee( 100, $moment, new DateTimeZone( 'UTC' ) ) );
 		$this->assertSame( 2.0, Transaction::calculate_application_fee( 100, $moment, new DateTimeZone( 'Europe/Madrid' ) ) );
@@ -107,7 +107,7 @@ class TransactionFeeTest extends TestCase {
 	 * Fees round to cents.
 	 */
 	public function test_fee_rounds_to_cents() {
-		$after = $this->moment( '2027-02-01 10:00:00', 'UTC' );
+		$after = $this->moment( '2027-03-02 10:00:00', 'UTC' );
 
 		$this->assertSame( 0.25, Transaction::calculate_application_fee( 12.34, $after, new DateTimeZone( 'UTC' ) ) );
 		$this->assertSame( 0.2, Transaction::calculate_application_fee( 9.99, $after, new DateTimeZone( 'UTC' ) ) );
@@ -117,7 +117,7 @@ class TransactionFeeTest extends TestCase {
 	 * A zero amount records no fee at all, as before.
 	 */
 	public function test_zero_amount_has_no_fee() {
-		$after = $this->moment( '2027-02-01 10:00:00', 'UTC' );
+		$after = $this->moment( '2027-03-02 10:00:00', 'UTC' );
 
 		$this->assertNull( Transaction::calculate_application_fee( 0, $after, new DateTimeZone( 'UTC' ) ) );
 	}
@@ -126,7 +126,7 @@ class TransactionFeeTest extends TestCase {
 	 * A single fee larger than the former €12 monthly cap is not limited.
 	 */
 	public function test_fee_is_not_capped() {
-		$after = $this->moment( '2027-02-01 10:00:00', 'UTC' );
+		$after = $this->moment( '2027-03-02 10:00:00', 'UTC' );
 
 		$this->assertSame( 40.0, Transaction::calculate_application_fee( 2000, $after, new DateTimeZone( 'UTC' ) ) );
 	}
@@ -138,8 +138,8 @@ class TransactionFeeTest extends TestCase {
 	public function test_create_stores_the_fee_for_the_creation_moment() {
 		$GLOBALS['_fair_test_timezone'] = 'Europe/Madrid';
 
-		Transaction::create( array( 'amount' => 1000 ), $this->moment( '2027-01-01 00:00:00', 'Europe/Madrid' ) );
-		Transaction::create( array( 'amount' => 1000 ), $this->moment( '2026-12-31 23:59:59', 'Europe/Madrid' ) );
+		Transaction::create( array( 'amount' => 1000 ), $this->moment( '2027-03-01 00:00:00', 'Europe/Madrid' ) );
+		Transaction::create( array( 'amount' => 1000 ), $this->moment( '2027-02-28 23:59:59', 'Europe/Madrid' ) );
 
 		$rows = $GLOBALS['wpdb']->inserted_rows;
 		$this->assertSame( 20.0, $rows[0]['application_fee'] );
