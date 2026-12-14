@@ -5,11 +5,7 @@
  */
 
 import { __ } from '@wordpress/i18n';
-import {
-	useBlockProps,
-	InspectorControls,
-	PanelColorSettings,
-} from '@wordpress/block-editor';
+import { useBlockProps, InspectorControls } from '@wordpress/block-editor';
 import {
 	PanelBody,
 	ToggleControl,
@@ -19,17 +15,14 @@ import {
 import { useSelect } from '@wordpress/data';
 import ServerSideRender from '@wordpress/server-side-render';
 import { EventSourceSelector } from 'fair-events-shared';
-import CategorySelector from '../../components/CategorySelector.js';
+import BlockCategorySelector from '../../components/BlockCategorySelector.js';
+import BlockColorSettings from '../../components/BlockColorSettings.js';
 
 const EditComponent = ( { attributes, setAttributes } ) => {
 	const {
 		showNavigation,
-		categories,
 		displayPattern,
 		showDrafts,
-		backgroundColor,
-		textColor,
-		headerBackgroundColor,
 		eventSources,
 		showSubscribe,
 	} = attributes;
@@ -111,42 +104,15 @@ const EditComponent = ( { attributes, setAttributes } ) => {
 						) }
 					/>
 
-					<CategorySelector
-						selectedCategories={ categories }
-						onChange={ ( ids ) =>
-							setAttributes( { categories: ids } )
-						}
+					<BlockCategorySelector
+						attributes={ attributes }
+						setAttributes={ setAttributes }
 					/>
 				</PanelBody>
 
-				<PanelColorSettings
-					title={ __( 'Colors', 'fair-events' ) }
-					colorSettings={ [
-						{
-							value: backgroundColor,
-							onChange: ( color ) =>
-								setAttributes( {
-									backgroundColor: color || 'primary',
-								} ),
-							label: __( 'Event Background', 'fair-events' ),
-						},
-						{
-							value: textColor,
-							onChange: ( color ) =>
-								setAttributes( {
-									textColor: color || '#ffffff',
-								} ),
-							label: __( 'Event Text', 'fair-events' ),
-						},
-						{
-							value: headerBackgroundColor,
-							onChange: ( color ) =>
-								setAttributes( {
-									headerBackgroundColor: color || '#f9f9f9',
-								} ),
-							label: __( 'Header Background', 'fair-events' ),
-						},
-					] }
+				<BlockColorSettings
+					attributes={ attributes }
+					setAttributes={ setAttributes }
 				>
 					{ showDrafts && (
 						<p
@@ -162,7 +128,7 @@ const EditComponent = ( { attributes, setAttributes } ) => {
 							) }
 						</p>
 					) }
-				</PanelColorSettings>
+				</BlockColorSettings>
 
 				<PanelBody
 					title={ __( 'Event Feeds', 'fair-events' ) }
