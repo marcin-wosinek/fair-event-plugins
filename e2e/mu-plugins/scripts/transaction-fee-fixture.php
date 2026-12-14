@@ -1,10 +1,10 @@
 <?php
 /**
  * Create transactions through Transaction::create() and report the stored
- * integration fee, for the #1655 waiver/2% API regression tests.
+ * integration fee, for the #1655/#2606 waiver/2% API regression tests.
  *
  * Creates one transaction a second before and one exactly at local midnight
- * on 1 January 2027 in the given site timezone, reads back the stored
+ * on 1 March 2027 in the given site timezone, reads back the stored
  * application_fee of each, then deletes both and restores the timezone.
  *
  * Usage: wp eval-file .../transaction-fee-fixture.php <timezone>
@@ -31,8 +31,8 @@ $previous_offset   = get_option( 'gmt_offset', 0 );
 update_option( 'timezone_string', $fixture_timezone );
 
 $moments = array(
-	'before' => new DateTimeImmutable( '2026-12-31 23:59:59', wp_timezone() ),
-	'cutoff' => new DateTimeImmutable( '2027-01-01 00:00:00', wp_timezone() ),
+	'before' => new DateTimeImmutable( '2027-02-28 23:59:59', wp_timezone() ),
+	'cutoff' => new DateTimeImmutable( '2027-03-01 00:00:00', wp_timezone() ),
 );
 $fees    = array();
 

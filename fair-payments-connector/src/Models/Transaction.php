@@ -22,7 +22,7 @@ class Transaction {
 	 * created from this moment on, in the WordPress site timezone, pay the
 	 * integration fee.
 	 */
-	private const FEE_WAIVER_END = '2027-01-01 00:00:00';
+	private const FEE_WAIVER_END = '2027-03-01 00:00:00';
 
 	/**
 	 * Integration fee rate applied after the waiver, with no monthly cap.

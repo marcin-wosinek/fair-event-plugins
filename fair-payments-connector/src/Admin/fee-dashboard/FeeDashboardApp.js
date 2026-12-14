@@ -258,9 +258,9 @@ const FeeDashboardApp = () => {
 
 				<p style={ { margin: 0 } }>
 					{ sprintf(
-						/* translators: %d: integration fee percentage */
+						/* translators: %1$d: integration fee percentage */
 						__(
-							'The integration fee is %d%% of ticket sales, with no monthly cap. It is waived through 31 December 2026. Mollie processing fees apply separately.',
+							'The integration fee is %1$d%% of ticket sales, with no monthly cap. It is waived through 28 February 2027, and the %1$d%% rate starts on 1 March 2027. Mollie processing fees apply separately.',
 							'fair-payments-connector'
 						),
 						2
