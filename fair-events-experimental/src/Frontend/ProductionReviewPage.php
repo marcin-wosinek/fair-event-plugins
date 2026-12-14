@@ -9,9 +9,6 @@ namespace FairEventsExperimental\Frontend;
 
 defined( 'WPINC' ) || die;
 
-use FairEvents\Models\EventDates;
-use FairEventsExperimental\Services\MarketingReviews;
-
 /**
  * Keeps the team's production review links of #2633 working:
  *
@@ -22,23 +19,17 @@ use FairEventsExperimental\Services\MarketingReviews;
  *   review of that date, as on the marketing review page. Visitors who are
  *   not logged in are sent to the login screen first.
  *
- * See {@see MarketingReviewPage}. New links point to that page.
+ * Requests are answered by {@see EventReviewRequest}, like those of
+ * {@see MarketingReviewPage}. New links point to that page.
  */
 class ProductionReviewPage {
 
 	/**
-	 * Query variable: an event date ID.
+	 * Query variable: `link`, or an event date ID.
 	 *
 	 * @var string
 	 */
 	const QUERY_VAR = 'fair_production_review';
-
-	/**
-	 * Query variable value of a personal link.
-	 *
-	 * @var string
-	 */
-	const LINK = 'link';
 
 	/**
 	 * Initialize hooks, with every bundle state.
@@ -67,46 +58,6 @@ class ProductionReviewPage {
 	 * @return void
 	 */
 	public static function handle_request() {
-		$raw = (string) get_query_var( self::QUERY_VAR );
-		if ( '' === $raw ) {
-			return;
-		}
-
-		ReviewPageShell::prevent_caching();
-
-		if ( ! MarketingReviews::available() ) {
-			ReviewPageShell::not_found();
-			return;
-		}
-
-		if ( self::LINK === $raw ) {
-			self::render( 'link', 0 );
-			exit;
-		}
-
-		$event_date = ctype_digit( $raw ) ? EventDates::get_by_id( absint( $raw ) ) : null;
-		if ( ! $event_date ) {
-			ReviewPageShell::not_found();
-			return;
-		}
-
-		if ( ! is_user_logged_in() ) {
-			auth_redirect();
-			exit;
-		}
-
-		self::render( 'account', (int) $event_date->id );
-		exit;
-	}
-
-	/**
-	 * Output the page shell.
-	 *
-	 * @param string $access        `link` or `account`.
-	 * @param int    $event_date_id Event date of a signed-in review.
-	 * @return void
-	 */
-	private static function render( $access, $event_date_id ) {
-		MarketingReviewPage::render( $access, $event_date_id );
+		EventReviewRequest::handle( self::QUERY_VAR );
 	}
 }

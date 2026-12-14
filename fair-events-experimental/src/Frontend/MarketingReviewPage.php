@@ -9,9 +9,6 @@ namespace FairEventsExperimental\Frontend;
 
 defined( 'WPINC' ) || die;
 
-use FairEvents\Models\EventDates;
-use FairEventsExperimental\Services\MarketingReviews;
-
 /**
  * Serves the team's review page (#2631; revisions of every kind of
  * deliverable since #2733):
@@ -43,7 +40,7 @@ class MarketingReviewPage {
 	 *
 	 * @var string
 	 */
-	const LINK = 'link';
+	const LINK = EventReviewRequest::LINK;
 
 	/**
 	 * Script and style handle.
@@ -99,36 +96,7 @@ class MarketingReviewPage {
 	 * @return void
 	 */
 	public static function handle_request() {
-		$raw = (string) get_query_var( self::QUERY_VAR );
-		if ( '' === $raw ) {
-			return;
-		}
-
-		ReviewPageShell::prevent_caching();
-
-		if ( ! MarketingReviews::available() ) {
-			ReviewPageShell::not_found();
-			return;
-		}
-
-		if ( self::LINK === $raw ) {
-			self::render( 'link', 0 );
-			exit;
-		}
-
-		$event_date = ctype_digit( $raw ) ? EventDates::get_by_id( absint( $raw ) ) : null;
-		if ( ! $event_date ) {
-			ReviewPageShell::not_found();
-			return;
-		}
-
-		if ( ! is_user_logged_in() ) {
-			auth_redirect();
-			exit;
-		}
-
-		self::render( 'account', (int) $event_date->id );
-		exit;
+		EventReviewRequest::handle( self::QUERY_VAR );
 	}
 
 	/**

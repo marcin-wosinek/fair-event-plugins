@@ -6,7 +6,8 @@
  * revision, revocation (direct, by replacement, and by leaving the team),
  * signed-in team members on a generated occurrence, idempotent comments and
  * one current verdict per reviewer, the retired asset and production review
- * routes, and turning a bundle off and on.
+ * routes, turning a bundle off and on, and the request handling both page
+ * addresses share (#2773).
  */
 import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
@@ -38,6 +39,23 @@ const deliverablesPath = ( id ) =>
 	`${ EVENT_DATES_PATH }/${ id }/marketing-deliverables`;
 const tokenOf = ( url ) => decodeURIComponent( url.split( '#' )[ 1 ] );
 const asLink = ( token ) => ( { [ TOKEN_HEADER ]: token } );
+// Both addresses of the review page (#2773): the marketing one, and the
+// production one whose links were sent before #2733.
+const PAGE_VARS = [ 'fair_marketing_review', 'fair_production_review' ];
+
+/**
+ * A review page response is never cached or indexed and sends no referrer,
+ * whatever its status.
+ *
+ * @param {import('@playwright/test').APIResponse} res  Page response.
+ * @param {string}                                 page Requested path.
+ */
+const expectPrivate = ( res, page ) => {
+	const headers = res.headers();
+	expect( headers[ 'cache-control' ], page ).toContain( 'no-store' );
+	expect( headers[ 'x-robots-tag' ], page ).toContain( 'noindex' );
+	expect( headers[ 'referrer-policy' ], page ).toBe( 'no-referrer' );
+};
 
 test.describe( 'MarketingReviewsController', () => {
 	test.describe.configure( { mode: 'serial' } );
@@ -741,11 +759,19 @@ test.describe( 'MarketingReviewsController', () => {
 					} )
 				).status()
 			).toBe( 404 );
-			for ( const page of [
-				'/?fair_marketing_review=link',
-				'/?fair_production_review=link',
+			for ( const bundles of [
+				{ 'marketing-assets': true, 'team-members': false },
+				{ 'marketing-assets': false, 'team-members': true },
 			] ) {
-				expect( ( await anon.get( page ) ).status() ).toBe( 404 );
+				await setBundles( bundles );
+				for ( const name of PAGE_VARS ) {
+					for ( const value of [ 'link', id ] ) {
+						const page = `/?${ name }=${ value }`;
+						const res = await anon.get( page, { maxRedirects: 0 } );
+						expect( res.status(), page ).toBe( 404 );
+						expectPrivate( res, page );
+					}
+				}
 			}
 		} finally {
 			await setBundles( {
@@ -759,16 +785,59 @@ test.describe( 'MarketingReviewsController', () => {
 		);
 		expect( view.revisions[ 0 ].comments[ 0 ].body ).toBe( 'Before' );
 		// Both page addresses serve the same review page.
-		for ( const page of [
-			'/?fair_marketing_review=link',
-			'/?fair_production_review=link',
-		] ) {
+		for ( const name of PAGE_VARS ) {
+			const page = `/?${ name }=link`;
 			const res = await anon.get( page );
-			expect( res.status() ).toBe( 200 );
-			expect( res.headers()[ 'referrer-policy' ] ).toBe( 'no-referrer' );
-			expect( await res.text() ).toContain(
-				'fair-marketing-review__app'
-			);
+			expect( res.status(), page ).toBe( 200 );
+			expectPrivate( res, page );
+			const html = await res.text();
+			expect( html ).toContain( 'fair-marketing-review__app' );
+			expect( html ).toContain( 'data-access="link"' );
+			expect( html ).toContain( 'data-event-date-id="0"' );
 		}
+	} );
+
+	test( 'both page addresses send signed-out team members to login and refuse unknown dates', async () => {
+		const { id } = await createEvent();
+
+		for ( const name of PAGE_VARS ) {
+			// A known date: the login screen, returning to the same address.
+			const page = `/?${ name }=${ id }`;
+			const signedOut = await anon.get( page, { maxRedirects: 0 } );
+			expect( signedOut.status(), page ).toBe( 302 );
+			expectPrivate( signedOut, page );
+			const login = new URL( signedOut.headers().location );
+			expect( login.pathname, page ).toMatch( /wp-login\.php$/ );
+			expect(
+				new URL( login.searchParams.get( 'redirect_to' ) ).search,
+				page
+			).toBe( `?${ name }=${ id }` );
+
+			// Signed in: the account shell of that date.
+			const signedIn = await anon.get( page, {
+				headers: adminHeaders,
+				maxRedirects: 0,
+			} );
+			expect( signedIn.status(), page ).toBe( 200 );
+			expectPrivate( signedIn, page );
+			const html = await signedIn.text();
+			expect( html ).toContain( 'fair-marketing-review__app' );
+			expect( html ).toContain( 'data-access="account"' );
+			expect( html ).toContain( `data-event-date-id="${ id }"` );
+
+			// Malformed or unknown dates: a 404 before any login.
+			for ( const value of [ 'abc', `${ id }x`, '-1', '999999999' ] ) {
+				const missing = `/?${ name }=${ value }`;
+				const res = await anon.get( missing, { maxRedirects: 0 } );
+				expect( res.status(), missing ).toBe( 404 );
+				expectPrivate( res, missing );
+			}
+		}
+
+		// Without either query variable WordPress answers as usual.
+		const ordinary = await anon.get( '/', { maxRedirects: 0 } );
+		expect( ordinary.status() ).toBe( 200 );
+		expect( ordinary.headers()[ 'referrer-policy' ] ).toBeUndefined();
+		expect( ordinary.headers()[ 'x-robots-tag' ] ).toBeUndefined();
 	} );
 } );
