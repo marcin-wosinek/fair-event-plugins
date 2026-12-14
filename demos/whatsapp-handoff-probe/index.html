@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex, nofollow" />
+		<meta name="referrer" content="no-referrer" />
+		<title>WhatsApp handoff probe (#2783)</title>
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body>
+		<main>
+			<header>
+				<h1>WhatsApp handoff probe</h1>
+				<p>
+					Device check for issue #2783. On <strong>Continue</strong>,
+					the page copies the message and then opens a WhatsApp Click
+					to Chat link that carries only the phone number. Paste the
+					message into the chat, compare it, and
+					<strong>do not send it</strong>.
+				</p>
+				<p class="note">
+					Nothing you type here is stored or sent anywhere. The run
+					log below keeps only the message length and hash in this
+					tab's session storage. It never keeps the phone number. Use
+					a WhatsApp test recipient you're allowed to message.
+				</p>
+			</header>
+
+			<section aria-labelledby="form-heading">
+				<h2 id="form-heading">Form</h2>
+				<form id="probe-form" novalidate>
+					<div class="field">
+						<label for="phone">Phone number</label>
+						<input
+							id="phone"
+							name="phone"
+							type="tel"
+							inputmode="tel"
+							autocomplete="off"
+							aria-describedby="phone-help phone-error"
+						/>
+						<p id="phone-help" class="help">
+							Include the country code, for example +34 600 000
+							000. Spaces, hyphens, and a leading plus sign are
+							fine.
+						</p>
+						<p id="phone-error" class="error" hidden></p>
+					</div>
+
+					<div class="field">
+						<label for="message">Message</label>
+						<textarea
+							id="message"
+							name="message"
+							rows="6"
+							aria-describedby="message-meta message-error"
+						></textarea>
+						<p id="message-meta" class="help"></p>
+						<p id="message-error" class="error" hidden></p>
+						<button type="button" id="sample" class="secondary">
+							Insert synthetic test message
+						</button>
+					</div>
+
+					<fieldset>
+						<legend>Probe settings</legend>
+						<div class="field">
+							<label for="mode">Navigation sequence</label>
+							<select id="mode" aria-describedby="mode-help">
+								<option value="same-tab-after-copy">
+									A. Copy, then open here
+								</option>
+								<option value="new-tab-from-click">
+									B. New tab from the click
+								</option>
+								<option value="new-tab-after-copy">
+									C. Copy, then new tab
+								</option>
+								<option value="same-tab-no-wait">
+									D. Open here, no waiting
+								</option>
+							</select>
+							<p id="mode-help" class="help">
+								A waits for the copy, then opens WhatsApp in
+								this tab. B starts the copy and opens a new tab
+								in the same click. C waits for the copy, then
+								opens a new tab. D opens WhatsApp in this tab
+								without waiting for the copy.
+							</p>
+						</div>
+						<div class="field">
+							<label for="copy-method">Copy method</label>
+							<select id="copy-method">
+								<option value="clipboard-api">
+									Clipboard API
+								</option>
+								<option value="exec-command">
+									Legacy execCommand
+								</option>
+							</select>
+						</div>
+						<div class="field checkbox">
+							<input type="checkbox" id="simulate-failure" />
+							<label for="simulate-failure">
+								Simulate clipboard failure (tests the fallback
+								without changing browser settings)
+							</label>
+						</div>
+					</fieldset>
+
+					<div id="form-status" class="status" role="status"></div>
+
+					<div id="fallback" class="fallback" hidden>
+						<p>
+							Couldn't copy the message. It's selected above, so
+							copy it by hand, then open WhatsApp.
+						</p>
+						<a id="fallback-link" href="#" rel="noopener noreferrer"
+							>Open WhatsApp</a
+						>
+					</div>
+
+					<button type="submit" id="continue" class="primary">
+						Continue
+					</button>
+				</form>
+			</section>
+
+			<section aria-labelledby="compare-heading">
+				<h2 id="compare-heading">Compare the clipboard</h2>
+				<p>
+					Paste here to check that the clipboard holds exactly the
+					current message, including line breaks, emoji, and trailing
+					spaces.
+				</p>
+				<textarea
+					id="compare"
+					rows="4"
+					aria-describedby="compare-result"
+					aria-label="Pasted text to compare"
+				></textarea>
+				<p id="compare-result" class="status" role="status"></p>
+			</section>
+
+			<section aria-labelledby="link-heading">
+				<h2 id="link-heading">Prefilled link</h2>
+				<p>
+					Builds a link that prefills both fields from the current
+					values, with a URL-encoded leading plus sign and line
+					breaks. Opening it only fills the form.
+				</p>
+				<button type="button" id="build-link" class="secondary">
+					Build link from current values
+				</button>
+				<p>
+					<a id="prefill-link" href="#" hidden></a>
+				</p>
+				<details>
+					<summary>How this page read its URL</summary>
+					<pre id="query-diagnostics"></pre>
+				</details>
+			</section>
+
+			<section aria-labelledby="log-heading">
+				<h2 id="log-heading">Run log and report</h2>
+				<dl id="environment"></dl>
+				<ol id="run-log"></ol>
+
+				<div class="field">
+					<label for="obs-chat">What happened after Continue?</label>
+					<select id="obs-chat">
+						<option value="">Choose…</option>
+						<option>Expected chat opened in the app</option>
+						<option>Expected chat opened in WhatsApp Web</option>
+						<option>WhatsApp opened without the chat</option>
+						<option>Wrong chat opened</option>
+						<option>Stayed in the browser on wa.me</option>
+						<option>Nothing happened</option>
+						<option>Popup blocked</option>
+					</select>
+				</div>
+				<div class="field">
+					<label for="obs-paste"
+						>Pasting into the WhatsApp compose field</label
+					>
+					<select id="obs-paste">
+						<option value="">Choose…</option>
+						<option>Exact match</option>
+						<option>Line breaks lost or changed</option>
+						<option>Characters changed</option>
+						<option>Old clipboard content</option>
+						<option>Nothing to paste</option>
+						<option>Not tested</option>
+					</select>
+				</div>
+				<div class="field">
+					<label for="obs-permission"
+						>Clipboard permission state you set</label
+					>
+					<select id="obs-permission">
+						<option value="">Choose…</option>
+						<option>Default (normal)</option>
+						<option>Denied in browser settings</option>
+						<option>Simulated failure</option>
+					</select>
+				</div>
+				<div class="field">
+					<label for="obs-notes">Notes</label>
+					<textarea id="obs-notes" rows="3"></textarea>
+				</div>
+				<div class="actions">
+					<button type="button" id="copy-report" class="primary">
+						Copy report
+					</button>
+					<button type="button" id="clear-log" class="secondary">
+						Clear log
+					</button>
+				</div>
+				<p id="report-status" class="status" role="status"></p>
+				<details>
+					<summary>Report preview</summary>
+					<pre id="report-preview"></pre>
+				</details>
+			</section>
+		</main>
+		<script src="probe.js"></script>
+	</body>
+</html>

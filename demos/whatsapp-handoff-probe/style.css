@@ -1,0 +1,205 @@
+:root {
+	color-scheme: light dark;
+	--accent: #128c7e;
+	--error: #c62828;
+	--muted: #5f6b6d;
+	--border: #b8c2c4;
+	font-family:
+		system-ui,
+		-apple-system,
+		"Segoe UI",
+		Roboto,
+		sans-serif;
+	line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--accent: #25d366;
+		--error: #ff8a80;
+		--muted: #a9b4b6;
+		--border: #4d585a;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+}
+
+main {
+	max-width: 40rem;
+	margin: 0 auto;
+	padding: 1rem;
+}
+
+h1 {
+	font-size: 1.5rem;
+	margin-top: 0.5rem;
+}
+
+h2 {
+	font-size: 1.2rem;
+	margin-top: 2rem;
+}
+
+section {
+	border-top: 1px solid var(--border);
+}
+
+.note,
+.help {
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+.field {
+	margin-bottom: 1rem;
+}
+
+.field label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 0.25rem;
+}
+
+.field.checkbox {
+	display: flex;
+	gap: 0.5rem;
+	align-items: flex-start;
+}
+
+.field.checkbox label {
+	font-weight: normal;
+}
+
+input[type="tel"],
+textarea,
+select {
+	width: 100%;
+	font: inherit;
+	font-size: 1rem; /* Avoids iOS zoom on focus. */
+	padding: 0.5rem;
+	border: 1px solid var(--border);
+	border-radius: 4px;
+}
+
+[aria-invalid="true"] {
+	border-color: var(--error);
+	outline: 1px solid var(--error);
+}
+
+.help,
+.error {
+	margin: 0.25rem 0 0;
+}
+
+.error {
+	color: var(--error);
+	font-weight: 600;
+}
+
+fieldset {
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	margin: 0 0 1rem;
+}
+
+button {
+	font: inherit;
+	min-height: 2.75rem;
+	padding: 0.5rem 1rem;
+	border-radius: 4px;
+	cursor: pointer;
+}
+
+button.primary {
+	background: var(--accent);
+	border: 1px solid var(--accent);
+	color: #fff;
+	font-weight: 600;
+}
+
+button.secondary {
+	background: transparent;
+	border: 1px solid var(--accent);
+	color: var(--accent);
+	margin-top: 0.5rem;
+}
+
+#continue {
+	width: 100%;
+}
+
+.status:empty {
+	display: none;
+}
+
+.status {
+	margin: 0.5rem 0;
+}
+
+.fallback {
+	border-left: 4px solid var(--error);
+	padding: 0.5rem 1rem;
+	margin-bottom: 1rem;
+}
+
+.fallback a {
+	font-weight: 600;
+	color: var(--accent);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.actions button.secondary {
+	margin-top: 0;
+}
+
+a {
+	overflow-wrap: anywhere;
+}
+
+pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-size: 0.8rem;
+}
+
+dl {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 0.25rem 1rem;
+	font-size: 0.85rem;
+}
+
+dt {
+	font-weight: 600;
+}
+
+dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+#run-log {
+	font-size: 0.85rem;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 30rem) {
+	dl {
+		grid-template-columns: 1fr;
+	}
+
+	dd {
+		margin-bottom: 0.5rem;
+	}
+}
