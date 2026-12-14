@@ -77,18 +77,22 @@
 
 	function refreshMessageMeta() {
 		var text = messageInput.value;
-		hashText( text ).then( function ( hash ) {
-			if ( text !== messageInput.value ) {
-				return;
-			}
-			state.messageHash = hash;
-			el( 'message-meta' ).textContent =
-				codePoints( text ).length +
-				' characters, ' +
-				( text === '' ? 0 : text.split( '\n' ).length ) +
-				' lines, SHA-256 starts ' +
-				hash;
-		} );
+		hashText( text )
+			.then( function ( hash ) {
+				if ( text !== messageInput.value ) {
+					return;
+				}
+				state.messageHash = hash;
+				el( 'message-meta' ).textContent =
+					codePoints( text ).length +
+					' characters, ' +
+					( text === '' ? 0 : text.split( '\n' ).length ) +
+					' lines, SHA-256 starts ' +
+					hash;
+			} )
+			.catch( function () {
+				state.messageHash = 'unavailable';
+			} );
 	}
 
 	function validatePhone( raw ) {
@@ -207,22 +211,19 @@
 			return Promise.reject( simulated );
 		}
 		if ( el( 'copy-method' ).value === 'exec-command' ) {
-			try {
-				return copyWithExecCommand( text );
-			} catch ( error ) {
-				return Promise.reject( error );
-			}
+			// The executor runs synchronously, and a throw becomes a rejection.
+			return new Promise( function ( resolve ) {
+				resolve( copyWithExecCommand( text ) );
+			} );
 		}
 		if ( ! navigator.clipboard || ! navigator.clipboard.writeText ) {
 			return Promise.reject(
 				new Error( 'navigator.clipboard.writeText is unavailable' )
 			);
 		}
-		try {
-			return navigator.clipboard.writeText( text );
-		} catch ( error ) {
-			return Promise.reject( error );
-		}
+		return new Promise( function ( resolve ) {
+			resolve( navigator.clipboard.writeText( text ) );
+		} );
 	}
 
 	function addLogEntry( entry ) {
@@ -616,9 +617,9 @@
 		// cache with a stale busy flag.
 		state.busy = false;
 		state.log = readLog();
-		queryPermission().then( renderLog );
+		queryPermission().then( renderLog, renderLog );
 	} );
 
-	queryPermission().then( renderLog );
+	queryPermission().then( renderLog, renderLog );
 	renderLog();
 } )();
