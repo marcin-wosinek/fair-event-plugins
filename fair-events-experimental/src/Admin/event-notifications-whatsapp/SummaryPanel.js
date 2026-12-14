@@ -2,7 +2,7 @@
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { useRef, useState } from '@wordpress/element';
 import {
 	Button,
@@ -22,15 +22,27 @@ import { PATH, summaryProblem } from '../whatsapp-reminders/model.js';
 
 const NOTE_ID = 'fair-whatsapp-feed-summary-unavailable';
 
-/** Longest title and text the server accepts, in characters. */
+/** Longest title, text, link and event line the server accepts, in characters. */
 const MAX_TITLE_LENGTH = 200;
 const MAX_TEXT_LENGTH = 2000;
+const MAX_LINK_LENGTH = 2000;
+const MAX_TEMPLATE_LENGTH = 500;
+
+/** Placeholders an event line may use, as SummaryWording::PLACEHOLDERS. */
+export const PLACEHOLDERS = [ 'weekday', 'time', 'title', 'url' ];
+
+/** The ticket's example event line (#2581). */
+const EXAMPLE_TEMPLATE = '* *{weekday}, {time}, {title}:* {url}';
+
+const LINK_ERROR_ID = 'fair-whatsapp-feed-agenda-link-error';
+const TEMPLATE_ERROR_ID = 'fair-whatsapp-feed-line-template-error';
 
 /**
  * The saved wording of a feed's summary, as the form edits it.
  *
  * @param {Object} feed Feed from the API.
- * @return {Object} `title`, `header` and `footer`; '' uses the default.
+ * @return {Object} `title`, `header`, `footer`, `link` and
+ *                  `line_template`; '' uses the default.
  */
 export function wordingFromFeed( feed ) {
 	const wording = feed?.summary?.wording || {};
@@ -38,7 +50,100 @@ export function wordingFromFeed( feed ) {
 		title: wording.title || '',
 		header: wording.header || '',
 		footer: wording.footer || '',
+		link: wording.link || '',
+		line_template: wording.line_template || '',
 	};
+}
+
+/**
+ * Placeholders of an event line that are not supported, in order of first
+ * use: `{name}` with letters and underscores is a placeholder, any other
+ * braces are text. Mirrors SummaryWording::unknown_placeholders().
+ *
+ * @param {string} template Event line.
+ * @return {string[]} Unknown placeholder names.
+ */
+export function unknownPlaceholders( template ) {
+	const unknown = [];
+	for ( const [ , name ] of ( template || '' ).matchAll(
+		/\{([A-Za-z_]+)\}/g
+	) ) {
+		if ( ! PLACEHOLDERS.includes( name ) && ! unknown.includes( name ) ) {
+			unknown.push( name );
+		}
+	}
+	return unknown;
+}
+
+/**
+ * Whether an agenda link is empty or a full HTTP(S) address, as the
+ * server checks it.
+ *
+ * @param {string} link Agenda link.
+ * @return {boolean} Whether it can be saved.
+ */
+export function validLink( link ) {
+	const value = ( link || '' ).trim();
+	if ( '' === value ) {
+		return true;
+	}
+	if ( /\s/.test( value ) ) {
+		return false;
+	}
+	try {
+		const url = new URL( value );
+		return [ 'http:', 'https:' ].includes( url.protocol ) && !! url.host;
+	} catch {
+		return false;
+	}
+}
+
+const braces = ( names ) => names.map( ( name ) => `{${ name }}` ).join( ', ' );
+
+/**
+ * Why an event line can't be saved, or '' when it can.
+ *
+ * @param {string} template Event line.
+ * @return {string} Error message.
+ */
+function templateError( template ) {
+	if ( /[\r\n]/.test( template || '' ) ) {
+		return __(
+			'Write the event line on a single line.',
+			'fair-events-experimental'
+		);
+	}
+	const unknown = unknownPlaceholders( template );
+	if ( ! unknown.length ) {
+		return '';
+	}
+	return sprintf(
+		/* translators: 1: unknown placeholders, e.g. "{date}", 2: supported placeholders */
+		_n(
+			'%1$s is not an available placeholder. Use %2$s.',
+			'%1$s are not available placeholders. Use %2$s.',
+			unknown.length,
+			'fair-events-experimental'
+		),
+		braces( unknown ),
+		braces( PLACEHOLDERS )
+	);
+}
+
+/**
+ * An inline field error, read with the field.
+ *
+ * @param {Object} props
+ * @param {string} props.id      Element ID.
+ * @param {string} props.message Error message.
+ * @return {JSX.Element} The error.
+ */
+function FieldError( { id, message } ) {
+	return (
+		<span id={ id } className="fair-whatsapp-feed__field-error">
+			{ message }
+		</span>
+	);
 }
 
 /**
@@ -56,7 +161,7 @@ export function wordingFromFeed( feed ) {
  * @param {Object}      props.wording    Wording shown: the draft, or the saved one.
  * @param {boolean}     props.dirty      Whether the wording differs from the saved one.
  * @param {Function}    props.onWording  Receives the next wording draft.
- * @param {Function}    props.onSaved    Receives the feed as saved.
+ * @param {Function}    props.onSaved    Receives the feed as saved and the wording sent.
  * @return {JSX.Element} The panel.
  */
 export default function SummaryPanel( {
@@ -76,20 +181,42 @@ export default function SummaryPanel( {
 	const change = ( field ) => ( value ) =>
 		onWording( { ...wording, [ field ]: value } );
 
+	const linkError = validLink( wording.link )
+		? ''
+		: __(
+				'Enter a full web address starting with http:// or https://, or leave it empty.',
+				'fair-events-experimental'
+			);
+	const lineError = templateError( wording.line_template );
+	const templateOutdated =
+		false === feed?.summary?.line_template_supported &&
+		'' !== wording.line_template.trim();
+
 	const save = async () => {
 		if ( busy.current ) {
+			return;
+		}
+		if ( linkError || lineError ) {
+			setNotice( {
+				status: 'error',
+				message: __(
+					'Correct the highlighted fields, then save again.',
+					'fair-events-experimental'
+				),
+			} );
 			return;
 		}
 		busy.current = true;
 		setPending( true );
 		setNotice( null );
+		const sent = wording;
 		try {
 			const next = await apiFetch( {
 				path: `${ PATH }/${ feed.source_id }/summary`,
 				method: 'PUT',
-				data: wording,
+				data: sent,
 			} );
-			onSaved( next );
+			onSaved( next, sent );
 			setNotice( {
 				status: 'success',
 				message: __(
@@ -213,7 +340,7 @@ export default function SummaryPanel( {
 					</h4>
 					<p className="description">
 						{ __(
-							'The message starts with its title, the page link and the week’s dates. Your text goes above and below the list of events.',
+							'The message starts with its title, the agenda link and the week’s dates. Your text goes above and below the list of events, which has one line per event.',
 							'fair-events-experimental'
 						) }
 					</p>
@@ -240,6 +367,32 @@ export default function SummaryPanel( {
 						onChange={ change( 'title' ) }
 						maxLength={ MAX_TITLE_LENGTH }
 					/>
+					<TextControl
+						__next40pxDefaultSize
+						__nextHasNoMarginBottom
+						type="url"
+						label={ __(
+							'Agenda link',
+							'fair-events-experimental'
+						) }
+						help={
+							linkError ? (
+								<FieldError
+									id={ LINK_ERROR_ID }
+									message={ linkError }
+								/>
+							) : (
+								__(
+									'Shown next to the title, e.g. your events page. Leave empty to use the link of the feed’s page.',
+									'fair-events-experimental'
+								)
+							)
+						}
+						aria-invalid={ linkError ? true : undefined }
+						value={ wording.link }
+						onChange={ change( 'link' ) }
+						maxLength={ MAX_LINK_LENGTH }
+					/>
 					<TextareaControl
 						__nextHasNoMarginBottom
 						label={ __(
@@ -255,6 +408,43 @@ export default function SummaryPanel( {
 						maxLength={ MAX_TEXT_LENGTH }
 						rows={ 4 }
 					/>
+					<TextControl
+						__next40pxDefaultSize
+						__nextHasNoMarginBottom
+						className="fair-whatsapp-feed__line-template"
+						label={ __( 'Event line', 'fair-events-experimental' ) }
+						help={
+							lineError ? (
+								<FieldError
+									id={ TEMPLATE_ERROR_ID }
+									message={ lineError }
+								/>
+							) : (
+								sprintf(
+									/* translators: 1: placeholders, e.g. "{weekday}, {time}", 2: example event line */
+									__(
+										'One line per event, written with %1$s. For example, %2$s gives a bulleted line with the day, time and title in bold, followed by the event’s link. Leave empty to use the standard lines.',
+										'fair-events-experimental'
+									),
+									braces( PLACEHOLDERS ),
+									EXAMPLE_TEMPLATE
+								)
+							)
+						}
+						aria-invalid={ lineError ? true : undefined }
+						value={ wording.line_template }
+						onChange={ change( 'line_template' ) }
+						maxLength={ MAX_TEMPLATE_LENGTH }
+						spellCheck={ false }
+					/>
+					{ templateOutdated && (
+						<Notice status="warning" isDismissible={ false }>
+							{ __(
+								'This site’s Fair Events plugin can’t fill in an event line yet, so the summary uses the standard lines. Update Fair Events to use your saved event line.',
+								'fair-events-experimental'
+							) }
+						</Notice>
+					) }
 					<TextareaControl
 						__nextHasNoMarginBottom
 						label={ __(

@@ -67,6 +67,18 @@ class WeeklySummary {
 	}
 
 	/**
+	 * Whether the installed Fair Events gives each summary event its own
+	 * weekday and start time, which an event-line template needs (#2581).
+	 * With an older one, the built-in lines are used.
+	 *
+	 * @return bool
+	 */
+	public static function supports_line_template() {
+		return method_exists( '\FairEvents\Services\EventsWeekSummaryFormatter', 'weekday' )
+			&& method_exists( '\FairEvents\Services\EventsWeekSummaryFormatter', 'start_time' );
+	}
+
+	/**
 	 * Build the summary of an event feed for a week.
 	 *
 	 * @param string $slug     Event feed slug.
@@ -79,6 +91,7 @@ class WeeklySummary {
 	 *     @type string  $header      Organizer text above the events, or ''.
 	 *     @type string  $footer      Organizer text below the events, or ''.
 	 *     @type string  $url         Feed page permalink.
+	 *     @type string  $link        Agenda link in the message: the organizer's, or the page permalink.
 	 *     @type string  $range       Localized date range of the week.
 	 *     @type string  $start       First 'Y-m-d' date of the week.
 	 *     @type string  $end         Last 'Y-m-d' date of the week.
@@ -147,6 +160,7 @@ class WeeklySummary {
 			'header'     => $message['header'],
 			'footer'     => $message['footer'],
 			'url'        => $summary['url'],
+			'link'       => $message['link'],
 			'range'      => $summary['range'],
 			'start'      => $week['start'],
 			'end'        => $week['end'],
@@ -161,18 +175,25 @@ class WeeklySummary {
 
 	/**
 	 * The message an organizer's wording makes of a generated summary: the
-	 * heading, with the custom title in place of the page title, then the
-	 * header, the generated events and the footer. Empty parts are left
-	 * out; without any wording the text is the generated one.
+	 * heading, with the custom title and agenda link in place of the page's,
+	 * then the header, one line per event and the footer. Empty parts are
+	 * left out; without any wording the text is the generated one.
+	 *
+	 * With an event-line template, each event's line is the template with
+	 * its placeholders filled in once (SummaryWording::fill_template()), in
+	 * the generated order. Without a template, or when the events lack the
+	 * weekday and time an older Fair Events doesn't give, the generated
+	 * lines are kept.
 	 *
 	 * The generated text carries titles as WordPress stores them, HTML
-	 * entities included; it is decoded here, once, like the event titles.
-	 * The organizer's wording is plain text and is never decoded.
+	 * entities included; it is decoded here, once. Event data arrives
+	 * decoded from SummaryBuilder. The organizer's wording is plain text and
+	 * is never decoded.
 	 *
-	 * @param array  $summary     SummaryBuilder::build() result: `text`, `title`, `url`, `range`.
+	 * @param array  $summary     SummaryBuilder::build() result: `text`, `title`, `url`, `range`, `events`.
 	 * @param array  $wording     SummaryWording::get() result.
 	 * @param string $raw_heading The generated text's first line, as SummaryBuilder writes it.
-	 * @return array{text: string, title: string, header: string, footer: string}
+	 * @return array{text: string, title: string, header: string, footer: string, link: string}
 	 */
 	public static function compose( array $summary, array $wording, $raw_heading ) {
 		$wording = SummaryWording::normalize( $wording );
@@ -187,13 +208,20 @@ class WeeklySummary {
 			$events  = $lines[1] ?? '';
 		}
 
-		if ( '' === $wording['title'] ) {
+		$link = '' !== $wording['link'] ? $wording['link'] : (string) $summary['url'];
+		if ( '' === $wording['title'] && '' === $wording['link'] ) {
 			$title   = (string) $summary['title'];
 			$heading = DisplayText::decode( $heading );
 		} else {
-			$title   = $wording['title'];
-			$label   = '' !== (string) $summary['url'] ? $title . ' (' . $summary['url'] . ')' : $title;
+			$title   = '' !== $wording['title'] ? $wording['title'] : (string) $summary['title'];
+			$label   = '' !== $link ? $title . ' (' . $link . ')' : $title;
 			$heading = $label . ', ' . $summary['range'] . ':';
+		}
+
+		$events = '' !== $events ? DisplayText::decode( $events ) : '';
+		$lines  = self::template_lines( $wording['line_template'], $summary['events'] ?? array() );
+		if ( null !== $lines ) {
+			$events = implode( "\n", $lines );
 		}
 
 		$message = $heading;
@@ -201,7 +229,7 @@ class WeeklySummary {
 			$message .= "\n\n" . $wording['header'];
 		}
 		if ( '' !== $events ) {
-			$message .= ( '' !== $wording['header'] ? "\n\n" : "\n" ) . DisplayText::decode( $events );
+			$message .= ( '' !== $wording['header'] ? "\n\n" : "\n" ) . $events;
 		}
 		if ( '' !== $wording['footer'] ) {
 			$message .= "\n\n" . $wording['footer'];
@@ -212,6 +240,30 @@ class WeeklySummary {
 			'title'  => $title,
 			'header' => $wording['header'],
 			'footer' => $wording['footer'],
+			'link'   => $link,
 		);
+	}
+
+	/**
+	 * The events' lines from a template, or null to keep the generated
+	 * lines: when there is no template, or an event lacks the weekday or
+	 * time (an older Fair Events).
+	 *
+	 * @param string  $template Event-line template, normalized.
+	 * @param array[] $events   SummaryBuilder events, decoded.
+	 * @return string[]|null
+	 */
+	private static function template_lines( $template, array $events ) {
+		if ( '' === $template ) {
+			return null;
+		}
+		$lines = array();
+		foreach ( $events as $event ) {
+			if ( ! is_array( $event ) || ! array_key_exists( 'weekday', $event ) || ! array_key_exists( 'time', $event ) ) {
+				return null;
+			}
+			$lines[] = SummaryWording::fill_template( $template, $event );
+		}
+		return $lines;
 	}
 }

@@ -166,10 +166,17 @@ export default function FeedView( { feedId, section = '', context } ) {
 		[ load, replaceFeed, storeDrafts ]
 	);
 
+	// Edits made while the save was in flight stay a draft.
 	const onWordingSaved = useCallback(
-		( next ) => {
+		( next, sent ) => {
 			replaceFeed( next );
-			storeDrafts( { summary: null } );
+			latest.current.savedWording = wordingFromFeed( next );
+			const draft = latest.current.drafts.summary;
+			const kept =
+				draft &&
+				sent &&
+				JSON.stringify( draft ) !== JSON.stringify( sent );
+			storeDrafts( { summary: kept ? draft : null } );
 		},
 		[ replaceFeed, storeDrafts ]
 	);

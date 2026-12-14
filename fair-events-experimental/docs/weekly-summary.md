@@ -55,17 +55,39 @@ its reminder:
 - **Message title** replaces the page title in the message's first
   line and the page's heading. The page link and the week's dates stay.
   Leave it empty to use the page's current title.
+- **Agenda link** replaces the page link next to the title, e.g.
+  `https://lamutable.es/eventos/`. It must be a full `http://` or
+  `https://` address. Leave it empty to use the link of the feed's page.
 - **Text above the list of events** and **Text below the list of
   events** are optional plain text; line breaks are kept.
+- **Event line** is a one-line template for each event, using
+  `{weekday}` (localized short weekday, or a range such as `Fri–Sun` for
+  a multi-day event), `{time}` (site-local start time, empty for all-day
+  events), `{title}` and `{url}` (the occurrence's own link when it has
+  one, else empty). For example, `* *{weekday}, {time}, {title}:* {url}`
+  gives a bulleted line with the day, time and title in bold, followed by
+  the link. Everything else, WhatsApp markers included, is kept as typed;
+  an empty value leaves the punctuation around it, which the operator can
+  tidy before copying. Each placeholder is filled in once, so an event
+  title that contains `{url}` stays as it is. Any other `{name}` is
+  refused with an inline error. Leave it empty for the standard lines
+  (`* Tue, 18:00, Title: link`).
 
-The message is then: the first line, the text above, the week's events
-and the text below, separated by blank lines. Empty parts are left out,
-so a feed without wording keeps the message it always had. Save, then
+The message is then: the first line (title, agenda link and the week's
+localized dates), the text above, one line per event in date order and
+the text below, separated by blank lines. Empty parts are left out, so a
+feed without wording keeps the message it always had. Save, then
 **Open WhatsApp summary** to see the result.
+
+The event line needs a Fair Events that passes each event's weekday and
+start time. With an older one, the summary keeps the standard lines and
+the editor says that Fair Events needs updating.
 
 The wording belongs to that feed only and is saved even while the
 summary is unavailable or the WhatsApp feature is off. Clearing every
-field restores the default message. Deleting the feed deletes its
+field restores the default message; clearing the link or the event line
+alone restores that part. An editor from before the link and event line
+existed saves its fields without touching them. Deleting the feed deletes its
 wording. The weekly WhatsApp reminder to the collaborator keeps its own
 template and wording.
 
@@ -105,8 +127,13 @@ it.
   page's URL, the week's date range and its ISO week.
 - The organizer's text above and below the week's events, if any, and the
   events in order, with day and time.
-- The WhatsApp message in a box, selectable for copying by hand.
-- After copying, a confirmation. If the browser blocks the clipboard, the
+- The WhatsApp message in an editable box. Whoever posts it can make
+  one-off changes, such as placing venue wording outside the bold title,
+  then **Copy WhatsApp message** copies exactly what the box holds:
+  emoji, line breaks and formatting markers included. Edits stay in the
+  open page only: reloading, or opening another week, shows the message
+  built from the saved wording again.
+- After copying, a confirmation. Editing the text again clears it. If the browser blocks the clipboard, the
   page says so and selects the text, so it can be copied with the device's
   own copy command.
 - For a week without events, a note. The message then has only its
@@ -134,11 +161,13 @@ another feed's, when:
 - `src/Services/WeeklySummary.php` resolves the feed and builds the
   summary with Fair Events' `Notifications\SummaryBuilder`, then applies
   the feed's wording (`WeeklySummary::compose()`).
-- `src/Services/SummaryWording.php` stores each feed's wording in its own
+- `src/Services/SummaryWording.php` stores each feed's wording, agenda link
+  and event line in its own
   non-autoloaded option, `fair_events_experimental_summary_wording_{id}`;
   `PUT /fair-events-experimental/v1/whatsapp/reminders/{id}/summary`
   saves it.
-- `src/Frontend/weekly-summary.js` handles copying.
+- `src/Frontend/weekly-summary.js` keeps the edited text in a per-page
+  model and copies it.
 - `WeeklySummary::unavailable_reason()` decides whether a feed's link
   opens a summary; the public page and the
   `GET /whatsapp/reminders` list share it.

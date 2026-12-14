@@ -53,21 +53,48 @@ class EventsWeekSummaryFormatter {
 	 * @return string When label.
 	 */
 	public static function when( array $occurrence, $week_start_date, $week_end_date ) {
-		$start_date = max( DateHelper::local_date( $occurrence['start'] ), $week_start_date );
-		$end_date   = ! empty( $occurrence['end'] ) ? DateHelper::local_date( $occurrence['end'] ) : $start_date;
-		$end_date   = min( $end_date, $week_end_date );
+		$when = self::weekday( $occurrence, $week_start_date, $week_end_date );
+		if ( empty( $occurrence['all_day'] ) ) {
+			$when .= ', ' . self::start_time( $occurrence );
+		}
+
+		return $when;
+	}
+
+	/**
+	 * Localized short weekday of an occurrence, or its weekday range clipped
+	 * to the week, e.g. "Mon" or "Fri–Sun".
+	 *
+	 * @param array  $occurrence      Flat occurrence DTO.
+	 * @param string $week_start_date Selected week's first 'Y-m-d' date (a datetime is accepted).
+	 * @param string $week_end_date   Selected week's last 'Y-m-d' date (a datetime is accepted).
+	 * @return string Weekday label.
+	 */
+	public static function weekday( array $occurrence, $week_start_date, $week_end_date ) {
+		$week_start_date = DateHelper::local_date( $week_start_date );
+		$week_end_date   = DateHelper::local_date( $week_end_date );
+		$start_date      = max( DateHelper::local_date( $occurrence['start'] ), $week_start_date );
+		$end_date        = ! empty( $occurrence['end'] ) ? DateHelper::local_date( $occurrence['end'] ) : $start_date;
+		$end_date        = min( $end_date, $week_end_date );
 
 		$start = DateHelper::local_to_datetime( $start_date . ' 00:00:00' );
 		$end   = DateHelper::local_to_datetime( $end_date . ' 00:00:00' );
 
-		$when = wp_date( 'D', $start->getTimestamp() );
+		$weekday = wp_date( 'D', $start->getTimestamp() );
 		if ( $start_date !== $end_date ) {
-			$when .= '–' . wp_date( 'D', $end->getTimestamp() );
-		}
-		if ( empty( $occurrence['all_day'] ) ) {
-			$when .= ', ' . DateHelper::local_time( $occurrence['start'] );
+			$weekday .= '–' . wp_date( 'D', $end->getTimestamp() );
 		}
 
-		return $when;
+		return $weekday;
+	}
+
+	/**
+	 * Site-local start time of an occurrence, or '' when it is all-day.
+	 *
+	 * @param array $occurrence Flat occurrence DTO.
+	 * @return string Start time, e.g. "18:00".
+	 */
+	public static function start_time( array $occurrence ) {
+		return empty( $occurrence['all_day'] ) ? (string) DateHelper::local_time( $occurrence['start'] ) : '';
 	}
 }

@@ -62,7 +62,9 @@ class SummaryBuilder {
 	 * @return array{text: string, occurrence_count: int, title: string, url: string, range: string, events: array[]}|\WP_Error
 	 *     `text` is the copy-summary text; the other fields carry the same
 	 *     content as data, for providers that format messages themselves.
-	 *     Each event has `when`, `title` and `url`.
+	 *     Each event has `when`, `weekday` (localized, e.g. "Mon" or
+	 *     "Fri–Sun"), `time` (site-local start, '' when all-day), `title`
+	 *     and `url`. They are formatted in the page's language.
 	 */
 	public function build( array $settings, array $week ) {
 		$check = $this->check( $settings['source_slug'], (int) $settings['page_id'] );
@@ -85,11 +87,14 @@ class SummaryBuilder {
 			$occurrences = $week_events['occurrences'];
 			$text        = $summary::format( $occurrences, $week, $summary::page_label( $page_id ) );
 			$range       = $summary::range_title( $week['start'], $week['end'] );
+			$formatter   = '\FairEvents\Services\EventsWeekSummaryFormatter';
 			$events      = array_map(
 				static fn( $occurrence ) => array(
-					'when'  => \FairEvents\Services\EventsWeekSummaryFormatter::when( $occurrence, $week['start'], $week['end'] ),
-					'title' => self::plain( $occurrence['title'] ?? '' ),
-					'url'   => (string) ( $occurrence['url'] ?? '' ),
+					'when'    => $formatter::when( $occurrence, $week['start'], $week['end'] ),
+					'weekday' => $formatter::weekday( $occurrence, $week['start'], $week['end'] ),
+					'time'    => $formatter::start_time( $occurrence ),
+					'title'   => self::plain( $occurrence['title'] ?? '' ),
+					'url'     => (string) ( $occurrence['url'] ?? '' ),
 				),
 				$occurrences
 			);

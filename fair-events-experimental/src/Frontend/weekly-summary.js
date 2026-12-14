@@ -1,11 +1,15 @@
 /**
  * Copy button of the operator weekly-summary page.
  *
- * The summary text is server-rendered into a read-only textarea, which stays
- * selectable for copying by hand. One model per copy section holds the copy
- * phase; the button, status message and selection render from it. When the
+ * The summary text is server-rendered into an editable textarea, so the
+ * operator can adjust this week's message before copying it. One model per
+ * copy section holds the text and the copy phase: input updates the text,
+ * the button copies exactly the text at the time of the click, and the
+ * status message and selection render from the model. Editing clears an
+ * earlier copy result, which no longer describes the text. When the
  * clipboard can't be written, the text is selected instead so the operator
- * can copy it with the device's own command.
+ * can copy it with the device's own command. Edits stay in the open page:
+ * reloading shows the generated message again.
  */
 
 import './weekly-summary.css';
@@ -63,25 +67,45 @@ export function setup( root ) {
 		}
 	}
 
+	function edit() {
+		if ( textarea.value === model.text ) {
+			return;
+		}
+		model.text = textarea.value;
+		if ( model.phase !== 'idle' ) {
+			model.phase = 'idle';
+			render();
+		}
+	}
+
 	async function copy() {
 		if ( model.phase === 'copying' ) {
 			return;
 		}
+		// The box is the source of the text; catch any change not yet seen.
+		edit();
 		model.phase = 'copying';
 		render();
+		const copied = model.text;
+		let phase;
 		try {
-			await writeClipboard( model.text );
-			model.phase = 'copied';
+			await writeClipboard( copied );
+			phase = 'copied';
 		} catch {
-			model.phase = 'failed';
+			phase = 'failed';
 		}
-		render();
+		// An edit made while copying already cleared the result.
+		if ( model.phase === 'copying' && model.text === copied ) {
+			model.phase = phase;
+			render();
+		}
 	}
 
 	button.addEventListener( 'click', copy );
+	textarea.addEventListener( 'input', edit );
 	render();
 
-	return { copy, model };
+	return { copy, edit, model };
 }
 
 function init() {

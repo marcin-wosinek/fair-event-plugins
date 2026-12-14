@@ -12,7 +12,7 @@ function render() {
 			data-failed-message="Couldn’t copy automatically.">
 			<button type="button" class="fair-weekly-summary__button">Copy summary</button>
 			<p class="fair-weekly-summary__status" role="status"></p>
-			<textarea class="fair-weekly-summary__text" readonly></textarea>
+			<textarea class="fair-weekly-summary__text"></textarea>
 		</section>
 	`;
 	document.querySelector( 'textarea' ).value = SUMMARY;
@@ -114,6 +114,67 @@ describe( 'weekly summary copy', () => {
 		await Promise.resolve();
 
 		expect( writeText ).toHaveBeenCalledWith( SUMMARY );
+	} );
+
+	it( 'copies the edited text exactly, emoji, line breaks and markers included', async () => {
+		const writeText = jest.fn().mockResolvedValue();
+		setClipboard( writeText );
+		setup( render() );
+		const textarea = document.querySelector( 'textarea' );
+		const edited = `${ SUMMARY } 🎉\n\n* *Wed, 19:00, Jam:*  at La Mutable\n_~see you~_ `;
+
+		textarea.value = edited;
+		textarea.dispatchEvent( new Event( 'input' ) );
+		button().click();
+		await Promise.resolve();
+
+		expect( writeText ).toHaveBeenCalledWith( edited );
+	} );
+
+	it( 'clears the previous copy result when the text changes', async () => {
+		setClipboard( jest.fn().mockResolvedValue() );
+		const controls = setup( render() );
+		await controls.copy();
+		expect( status().textContent ).toBe( 'Summary copied.' );
+
+		const textarea = document.querySelector( 'textarea' );
+		textarea.value = 'Changed';
+		textarea.dispatchEvent( new Event( 'input' ) );
+
+		expect( status().textContent ).toBe( '' );
+		expect( controls.model.text ).toBe( 'Changed' );
+		expect( controls.model.phase ).toBe( 'idle' );
+	} );
+
+	it( 'keeps an edit made while copying unconfirmed', async () => {
+		let finish;
+		setClipboard(
+			jest.fn( () => new Promise( ( resolve ) => ( finish = resolve ) ) )
+		);
+		const controls = setup( render() );
+
+		const pending = controls.copy();
+		const textarea = document.querySelector( 'textarea' );
+		textarea.value = 'Edited meanwhile';
+		textarea.dispatchEvent( new Event( 'input' ) );
+		finish();
+		await pending;
+
+		expect( status().textContent ).toBe( '' );
+		expect( controls.model.phase ).toBe( 'idle' );
+	} );
+
+	it( 'selects the edited text when the clipboard is denied', async () => {
+		setClipboard( jest.fn().mockRejectedValue( new Error( 'denied' ) ) );
+		const controls = setup( render() );
+		const textarea = document.querySelector( 'textarea' );
+		textarea.value = 'Edited ✨';
+		textarea.dispatchEvent( new Event( 'input' ) );
+
+		await controls.copy();
+
+		expect( textarea.selectionStart ).toBe( 0 );
+		expect( textarea.selectionEnd ).toBe( 'Edited ✨'.length );
 	} );
 
 	it( 'skips incomplete markup', () => {

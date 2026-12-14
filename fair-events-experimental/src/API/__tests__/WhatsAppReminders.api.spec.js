@@ -15,7 +15,8 @@
  *
  * Each feed's summary wording (#2580) is saved apart from its reminder,
  * also while the WhatsApp feature is off, and only that feed's public
- * summary uses it.
+ * summary uses it. Its agenda link and event-line template (#2581) are
+ * optional in the request, so an older editor keeps them.
  */
 
 import { test, expect, request } from '@playwright/test';
@@ -36,7 +37,13 @@ const PHONE = '200000000000002';
 const FIXTURE = 'wp-content/mu-plugins/scripts/whatsapp-reminders-fixture.php';
 const FEATURES_OPTION = 'fair_events_experimental_features';
 const WORDING_OPTION = 'fair_events_experimental_summary_wording_';
-const NO_WORDING = { title: '', header: '', footer: '' };
+const NO_WORDING = {
+	title: '',
+	header: '',
+	footer: '',
+	link: '',
+	line_template: '',
+};
 
 const ANA = '+34 600 000 401';
 const BEA = '+34 600 000 402';
@@ -704,6 +711,7 @@ test.describe( 'WhatsApp sharing reminders', () => {
 			available: true,
 			reason: null,
 			wording: NO_WORDING,
+			line_template_supported: true,
 		} );
 		expect( open.summary_url ).toBe( feeds.madrid.summaryUrl );
 		expect( open.feed_url ).toContain(
@@ -723,6 +731,7 @@ test.describe( 'WhatsApp sharing reminders', () => {
 					available: false,
 					reason: 'page_not_public',
 					wording: NO_WORDING,
+					line_template_supported: true,
 				} );
 				// The canonical link stays, for template matching.
 				expect( shown.summary_url ).toBe( feeds.madrid.summaryUrl );
@@ -820,6 +829,7 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		expect( res.status() ).toBe( 200 );
 		const saved = await res.json();
 		expect( saved.summary.wording ).toEqual( {
+			...NO_WORDING,
 			title: 'Acro this week',
 			header: 'Hi all! 👋\nBring water &amp; snacks — <b>"acro"</b> & more.',
 			footer: 'See you there.',
@@ -891,6 +901,106 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		await api.delete( `${ PATH }/${ feeds.valencia.sourceId }`, {
 			headers: adminHeaders,
 		} );
+		expect( await sends() ).toHaveLength( 0 );
+	} );
+
+	test( 'each feed’s agenda link and event line build its summary; older requests keep them (#2581)', async () => {
+		const TEMPLATE = '* *{weekday}, {time}, {title}:* {url}';
+		const LINK = 'https://lamutable.es/eventos/';
+		const defaultValencia = await summaryText( feeds.valencia );
+		const defaultMadrid = await summaryText( feeds.madrid );
+		const [ heading, ...lines ] = defaultValencia.split( '\n' );
+		expect( lines.length ).toBeGreaterThan( 0 );
+
+		// Relative or non-web links, unknown placeholders and multi-line
+		// templates are refused, and nothing is saved.
+		for ( const data of [
+			{ link: '/eventos/' },
+			{ link: 'javascript:alert(1)' },
+			{ link: 'https://exa mple.test/' },
+			{ line_template: '* {day}, {title}' },
+			{ line_template: '* {title}\n* {url}' },
+			{ line_template: 'x'.repeat( 501 ) },
+		] ) {
+			const res = await putWording( feeds.valencia, data );
+			expect( res.status(), JSON.stringify( data ) ).toBe( 400 );
+		}
+		expect(
+			( await listed( feeds.valencia ) ).feed.summary.wording
+		).toEqual( NO_WORDING );
+
+		const res = await putWording( feeds.valencia, {
+			title: 'La Mutable',
+			link: ` ${ LINK } `,
+			line_template: ` ${ TEMPLATE } `,
+		} );
+		expect( res.status() ).toBe( 200 );
+		const saved = await res.json();
+		expect( saved.summary.wording ).toEqual( {
+			...NO_WORDING,
+			title: 'La Mutable',
+			link: LINK,
+			line_template: TEMPLATE,
+		} );
+		expect( saved.summary.line_template_supported ).toBe( true );
+
+		// The agenda link replaces the page link next to the title; each
+		// generated line is rebuilt from the template, in the same order,
+		// with the same weekday, time, title and occurrence link.
+		const expectedLines = lines.map( ( line ) => {
+			const match = line.match(
+				/^\* ([^,]+), (\d\d:\d\d), (.*): (\S+)$/
+			);
+			expect( match, line ).not.toBeNull();
+			return `* *${ match[ 1 ] }, ${ match[ 2 ] }, ${ match[ 3 ] }:* ${ match[ 4 ] }`;
+		} );
+		const range = heading.replace( /^.*\), /, '' );
+		const html = await summaryPage( api, feeds.valencia );
+		expect( messageOf( html ) ).toBe(
+			[ `La Mutable (${ LINK }), ${ range }`, ...expectedLines ].join(
+				'\n'
+			)
+		);
+		expect( html ).toContain( `href="${ LINK }"` );
+		expect( await summaryText( feeds.madrid ) ).toBe( defaultMadrid );
+
+		// An editor from before #2581 sends only the title, header and
+		// footer: the link and template stay.
+		expect(
+			(
+				await api.put(
+					`${ PATH }/${ feeds.valencia.sourceId }/summary`,
+					{
+						headers: adminHeaders,
+						data: { title: '', header: 'Hola', footer: '' },
+					}
+				)
+			).status()
+		).toBe( 200 );
+		expect(
+			( await listed( feeds.valencia ) ).feed.summary.wording
+		).toEqual( {
+			...NO_WORDING,
+			header: 'Hola',
+			link: LINK,
+			line_template: TEMPLATE,
+		} );
+
+		// An explicit empty value clears each one on its own.
+		await putWording( feeds.valencia, {
+			header: 'Hola',
+			link: '',
+			line_template: TEMPLATE,
+		} );
+		const linkCleared = await summaryText( feeds.valencia );
+		expect( linkCleared.split( '\n' )[ 0 ] ).toBe( heading );
+		expect( linkCleared ).toContain( expectedLines[ 0 ] );
+
+		await putWording( feeds.valencia, {} );
+		expect( await summaryText( feeds.valencia ) ).toBe( defaultValencia );
+		await expect(
+			wp( 'option', 'get', WORDING_OPTION + feeds.valencia.sourceId )
+		).rejects.toThrow();
 		expect( await sends() ).toHaveLength( 0 );
 	} );
 
