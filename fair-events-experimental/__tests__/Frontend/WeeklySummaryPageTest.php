@@ -168,10 +168,26 @@ class WeeklySummaryPageTest extends TestCase {
 		}
 		return array(
 			array(
-				'text'  => $text,
-				'title' => 'Acro ‘agenda’',
-				'url'   => 'https://example.test/agenda/',
-				'range' => '11–17 May 2036',
+				'text'   => $text,
+				'title'  => 'Acro ‘agenda’',
+				'url'    => 'https://example.test/agenda/',
+				'range'  => '11–17 May 2036',
+				'events' => $with_events ? array(
+					array(
+						'when'    => 'Tue, 18:00',
+						'weekday' => 'Tue',
+						'time'    => '18:00',
+						'title'   => 'Rock & Roll jam',
+						'url'     => 'https://example.test/jam/',
+					),
+					array(
+						'when'    => 'Wed–Thu',
+						'weekday' => 'Wed–Thu',
+						'time'    => '',
+						'title'   => 'Show &lt;b&gt; literally',
+						'url'     => '',
+					),
+				) : array(),
 			),
 			$heading,
 		);
@@ -259,5 +275,82 @@ class WeeklySummaryPageTest extends TestCase {
 			"Valencia (https://example.test/agenda/), 11–17 May 2036:\n\nHello\n\nBye",
 			$empty_week['text']
 		);
+	}
+
+	/**
+	 * Wording with the #2581 fields, defaults for the others.
+	 *
+	 * @param array $fields Fields to set.
+	 * @return array
+	 */
+	private static function wording( array $fields ) {
+		return array_merge( SummaryWording::DEFAULTS, $fields );
+	}
+
+	/**
+	 * The agenda link replaces the page link next to the title, then come
+	 * the header, one templated line per event in order, and the footer.
+	 * Event data is used as decoded by SummaryBuilder, never decoded again;
+	 * an empty time or URL leaves the template's punctuation.
+	 *
+	 * @return void
+	 */
+	public function test_link_and_template_build_the_agenda() {
+		list( $summary, $heading ) = self::generated();
+
+		$message = WeeklySummary::compose(
+			$summary,
+			self::wording(
+				array(
+					'title'         => 'La Mutable',
+					'header'        => 'Hola! 👋',
+					'footer'        => 'Nos vemos',
+					'link'          => 'https://lamutable.es/eventos/',
+					'line_template' => '* *{weekday}, {time}, {title}:* {url}',
+				)
+			),
+			$heading
+		);
+
+		$this->assertSame(
+			"La Mutable (https://lamutable.es/eventos/), 11–17 May 2036:\n\nHola! 👋\n\n* *Tue, 18:00, Rock & Roll jam:* https://example.test/jam/\n* *Wed–Thu, , Show &lt;b&gt; literally:* \n\nNos vemos",
+			$message['text']
+		);
+		$this->assertSame( 'https://lamutable.es/eventos/', $message['link'] );
+	}
+
+	/**
+	 * A link alone keeps the page title; a template alone keeps the
+	 * generated heading.
+	 *
+	 * @return void
+	 */
+	public function test_link_or_template_alone() {
+		list( $summary, $heading ) = self::generated();
+
+		$link_only = WeeklySummary::compose( $summary, self::wording( array( 'link' => 'https://lamutable.es/eventos/' ) ), $heading );
+		$this->assertStringStartsWith( "Acro ‘agenda’ (https://lamutable.es/eventos/), 11–17 May 2036:\n* Tue, 18:00, Rock & Roll jam", $link_only['text'] );
+
+		$template_only = WeeklySummary::compose( $summary, self::wording( array( 'line_template' => '- {title}' ) ), $heading );
+		$this->assertSame( "Acro ‘agenda’ (https://example.test/agenda/), 11–17 May 2036:\n- Rock & Roll jam\n- Show &lt;b&gt; literally", $template_only['text'] );
+		$this->assertSame( 'https://example.test/agenda/', $template_only['link'] );
+	}
+
+	/**
+	 * With an older Fair Events, whose events have no weekday or time, the
+	 * template is ignored and the generated lines are kept.
+	 *
+	 * @return void
+	 */
+	public function test_template_needs_events_with_weekday_and_time() {
+		list( $summary, $heading ) = self::generated();
+		$summary['events']         = array_map(
+			static fn( $event ) => array_intersect_key( $event, array_flip( array( 'when', 'title', 'url' ) ) ),
+			$summary['events']
+		);
+
+		$message = WeeklySummary::compose( $summary, self::wording( array( 'line_template' => '- {title}' ) ), $heading );
+
+		$this->assertStringContainsString( "\n* Tue, 18:00, Rock & Roll jam: https://example.test/jam/\n", $message['text'] );
 	}
 }

@@ -121,4 +121,18 @@ class EventsWeekSummaryFormatterTest extends TestCase {
 
 		$this->assertLessThan( strpos( $summary, 'First by date' ), strpos( $summary, 'Second by date' ) );
 	}
+
+	/** The weekday and start time are available apart, with the when label's conventions (#2581). */
+	public function test_weekday_and_start_time_match_when_label() {
+		$timed   = $this->occurrence( 'Workshop', '2026-09-01 18:30:00', '2026-09-01 20:00:00', false );
+		$all_day = $this->occurrence( 'Fair', '2026-09-05 00:00:00', '2026-09-09 00:00:00' );
+
+		$this->assertSame( 'Tue', EventsWeekSummaryFormatter::weekday( $timed, '2026-08-31', '2026-09-06' ) );
+		$this->assertSame( '18:30', EventsWeekSummaryFormatter::start_time( $timed ) );
+		$this->assertSame( 'Tue, 18:30', EventsWeekSummaryFormatter::when( $timed, '2026-08-31', '2026-09-06' ) );
+
+		$this->assertSame( 'Sat–Sun', EventsWeekSummaryFormatter::weekday( $all_day, '2026-08-31 00:00:00', '2026-09-06 23:59:59' ) );
+		$this->assertSame( '', EventsWeekSummaryFormatter::start_time( $all_day ) );
+		$this->assertSame( 'Sat–Sun', EventsWeekSummaryFormatter::when( $all_day, '2026-08-31', '2026-09-06' ) );
+	}
 }

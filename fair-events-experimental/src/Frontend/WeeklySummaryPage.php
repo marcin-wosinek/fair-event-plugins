@@ -197,7 +197,8 @@ class WeeklySummaryPage {
 				?>
 			</p>
 			<h1 class="fair-weekly-summary__title"><?php echo DisplayText::html( $summary['title'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- DisplayText::html() escapes decoded text. ?></h1>
-			<p class="fair-weekly-summary__source"><a href="<?php echo esc_url( $summary['url'] ); ?>"><?php echo esc_html( $summary['url'] ); ?></a></p>
+			<?php $agenda_link = $summary['link'] ?? $summary['url']; ?>
+			<p class="fair-weekly-summary__source"><a href="<?php echo esc_url( $agenda_link ); ?>"><?php echo esc_html( $agenda_link ); ?></a></p>
 		</header>
 
 		<nav class="fair-weekly-summary__week" aria-label="<?php esc_attr_e( 'Week', 'fair-events-experimental' ); ?>">
@@ -266,16 +267,17 @@ class WeeklySummaryPage {
 			data-failed-message="<?php esc_attr_e( 'Couldn’t copy automatically. The message is selected below: copy it with your device’s copy command.', 'fair-events-experimental' ); ?>"
 		>
 			<h2 id="fair-weekly-summary-text-label"><?php esc_html_e( 'WhatsApp message', 'fair-events-experimental' ); ?></h2>
-			<p class="fair-weekly-summary__hint"><?php esc_html_e( 'Copy this message, then paste it into your WhatsApp group or community. Nothing is sent automatically.', 'fair-events-experimental' ); ?></p>
+			<p class="fair-weekly-summary__hint" id="fair-weekly-summary-text-hint"><?php esc_html_e( 'Edit the message here if this week needs it, copy it, then paste it into your WhatsApp group or community. Your edits apply only to this copy: reopening the page shows the saved wording again. Nothing is sent automatically.', 'fair-events-experimental' ); ?></p>
 			<button type="button" class="fair-weekly-summary__button wp-element-button"><?php esc_html_e( 'Copy WhatsApp message', 'fair-events-experimental' ); ?></button>
 			<p class="fair-weekly-summary__status" role="status" aria-live="polite"></p>
 			<?php
 			// The message arrives decoded once (WeeklySummary::compose()), so
 			// DisplayText::html() escapes it without a second decode: the
 			// browser shows the text the block's own Copy summary button
-			// copies, and the organizer's text exactly as typed.
+			// copies, and the organizer's text exactly as typed. It is
+			// editable: the copy button copies what the box holds.
 			?>
-			<textarea class="fair-weekly-summary__text" aria-labelledby="fair-weekly-summary-text-label" readonly rows="<?php echo esc_attr( (string) min( 16, substr_count( $summary['text'], "\n" ) + 2 ) ); ?>"><?php echo DisplayText::html( $summary['text'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- DisplayText::html() escapes decoded text. ?></textarea>
+			<textarea class="fair-weekly-summary__text" aria-labelledby="fair-weekly-summary-text-label" aria-describedby="fair-weekly-summary-text-hint" rows="<?php echo esc_attr( (string) min( 16, substr_count( $summary['text'], "\n" ) + 2 ) ); ?>"><?php echo DisplayText::html( $summary['text'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- DisplayText::html() escapes decoded text. ?></textarea>
 		</section>
 	</main>
 		<?php

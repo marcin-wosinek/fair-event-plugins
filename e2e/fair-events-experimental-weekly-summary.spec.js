@@ -3,6 +3,9 @@
  * copied text is exactly the "Copy summary" text of an Events Week block on
  * the feed's page that shows only that feed, for the same week.
  *
+ * Organizers can give a feed an agenda link and an event-line template
+ * (#2581), and operators can edit the message before copying it.
+ *
  * Needs a current `npm run build` in fair-events and fair-events-experimental.
  */
 import { test, expect } from '@playwright/test';
@@ -590,7 +593,7 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 		).toBeVisible();
 		await expect(
 			page.getByText(
-				'Copy this message, then paste it into your WhatsApp group or community. Nothing is sent automatically.'
+				/Edit the message here if this week needs it, copy it, then paste it into your WhatsApp group or community\. Your edits apply only to this copy/
 			)
 		).toBeVisible();
 		page.on( 'request', ( request ) => {
@@ -737,6 +740,154 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 				path: `/fair-events-experimental/v1/whatsapp/reminders/${ id }/summary`,
 				method: 'PUT',
 				data: { title: '', header: '', footer: '' },
+			} );
+		}
+		expect( await operatorSummary( page, feed, WEEK ) ).toBe( generated );
+	} );
+
+	test( 'builds the agenda from a saved link and event line, and copies one-off edits (#2581)', async ( {
+		page,
+	} ) => {
+		const LINK = 'https://lamutable.es/eventos/';
+		const TEMPLATE = '* *{weekday}, {time}, {title}:* {url}';
+		const { slug, feed } = fixtures.barcelona;
+		const generated = await blockSummary( page, slug, WEEK );
+		const untouched = await operatorSummary(
+			page,
+			fixtures.valencia.feed,
+			WEEK
+		);
+		const [ heading, ...lines ] = generated.split( '\n' );
+		// The generated lines, rebuilt with the template: same order,
+		// weekday, time (none for all-day), title and occurrence link.
+		const templated = lines.map( ( line ) => {
+			const match = line.match(
+				/^\* ([^,]+)(?:, (\d\d:\d\d))?, (.*?)(?:: (https?:\S+))?$/
+			);
+			expect( match, line ).not.toBeNull();
+			const [ , weekday, time = '', title, url = '' ] = match;
+			return `* *${ weekday }, ${ time }, ${ title }:* ${ url }`;
+		} );
+		expect( templated.some( ( line ) => line.includes( ', , ' ) ) ).toBe(
+			true
+		);
+		const expected = [
+			heading.replace( /\([^)]*\), /, `(${ LINK }), ` ),
+			...templated,
+		].join( '\n' );
+
+		await loginAsAdmin( page );
+		const openFeed = async () => {
+			await page.goto(
+				`/wp-admin/admin.php?page=fair-events-event-notifications&s=${ encodeURIComponent(
+					`Weekly feed ${ feed }`
+				) }`
+			);
+			await page
+				.getByRole( 'table', { name: 'Notifications' } )
+				.getByRole( 'link', {
+					name: `Weekly feed ${ feed }`,
+					exact: true,
+				} )
+				.click();
+			await expect(
+				page.getByRole( 'heading', {
+					name: `WhatsApp — Weekly feed ${ feed }`,
+				} )
+			).toBeVisible();
+		};
+		const link = () => page.getByLabel( 'Agenda link' );
+		const line = () => page.getByLabel( 'Event line' );
+		const id = created.feeds[ COMMUNITIES.indexOf( 'barcelona' ) ];
+
+		try {
+			await openFeed();
+			await link().fill( LINK );
+			await line().fill( '* {day} {title}' );
+			await expect(
+				page.getByText(
+					'{day} is not an available placeholder. Use {weekday}, {time}, {title}, {url}.'
+				)
+			).toBeVisible();
+			await line().fill( TEMPLATE );
+			await page
+				.getByRole( 'button', { name: 'Save summary wording' } )
+				.click();
+			await expect(
+				page
+					.locator( '.components-notice' )
+					.getByText( /Summary wording saved/ )
+			).toBeVisible();
+
+			await page.reload();
+			await expect( link() ).toHaveValue( LINK );
+			await expect( line() ).toHaveValue( TEMPLATE );
+
+			const href = await page
+				.getByRole( 'link', { name: /Open WhatsApp summary/ } )
+				.getAttribute( 'href' );
+			const url = new URL( href );
+			url.searchParams.set( 'week', WEEK );
+
+			const anonymous = await page.context().browser().newContext();
+			await anonymous.grantPermissions(
+				[ 'clipboard-read', 'clipboard-write' ],
+				{ origin: url.origin }
+			);
+			const visitor = await anonymous.newPage();
+			await visitor.goto( url.toString() );
+			const message = visitor.locator( '.fair-weekly-summary__text' );
+			await expect( message ).toHaveValue( expected );
+			await expect(
+				visitor.locator( '.fair-weekly-summary__source a' )
+			).toHaveAttribute( 'href', LINK );
+
+			// A one-off edit, with emoji, line breaks and markers, is
+			// copied exactly; a stale confirmation goes when it changes.
+			const copy = visitor.getByRole( 'button', {
+				name: 'Copy WhatsApp message',
+			} );
+			await copy.click();
+			await expect( visitor.getByRole( 'status' ) ).toHaveText(
+				'Message copied. Paste it into WhatsApp.'
+			);
+			const edited =
+				expected.replace(
+					templated[ 0 ],
+					`${ templated[ 0 ] } en *La Mutable* 🎪`
+				) + '\n\n_¡Nos vemos!_ 🤸\n';
+			await message.fill( edited );
+			await expect( visitor.getByRole( 'status' ) ).toHaveText( '' );
+			await copy.click();
+			await expect( visitor.getByRole( 'status' ) ).toHaveText(
+				'Message copied. Paste it into WhatsApp.'
+			);
+			expect(
+				await visitor.evaluate( () => navigator.clipboard.readText() )
+			).toBe( edited );
+
+			// The edit isn't saved: reopening shows the generated message.
+			await visitor.reload();
+			await expect( message ).toHaveValue( expected );
+			await anonymous.close();
+
+			// Another feed keeps its default message.
+			expect(
+				await operatorSummary( page, fixtures.valencia.feed, WEEK )
+			).toBe( untouched );
+		} finally {
+			await page.goto( ADMIN_PAGE );
+			await page.waitForFunction( () => window.wp?.apiFetch );
+			await adminApiFetch( page, {
+				path: `/fair-events-experimental/v1/whatsapp/reminders/${ id }/summary`,
+				method: 'PUT',
+				data: {
+					title: '',
+					header: '',
+					footer: '',
+					link: '',
+					line_template: '',
+				},
 			} );
 		}
 		expect( await operatorSummary( page, feed, WEEK ) ).toBe( generated );

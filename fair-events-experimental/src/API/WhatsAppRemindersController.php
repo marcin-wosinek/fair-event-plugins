@@ -83,9 +83,31 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 					'callback'            => array( $this, 'update_summary' ),
 					'permission_callback' => array( $this, 'permissions_check' ),
 					'args'                => array(
-						'title'  => self::wording_arg( SummaryWording::MAX_TITLE_LENGTH ),
-						'header' => self::wording_arg( SummaryWording::MAX_TEXT_LENGTH ),
-						'footer' => self::wording_arg( SummaryWording::MAX_TEXT_LENGTH ),
+						'title'         => self::wording_arg( SummaryWording::MAX_TITLE_LENGTH ),
+						'header'        => self::wording_arg( SummaryWording::MAX_TEXT_LENGTH ),
+						'footer'        => self::wording_arg( SummaryWording::MAX_TEXT_LENGTH ),
+						// Optional, so an older editor that doesn't send them keeps them.
+						'link'          => array(
+							'type'              => 'string',
+							'validate_callback' => static function ( $value ) {
+								if ( SummaryWording::valid_link( $value ) ) {
+									return true;
+								}
+								return new WP_Error(
+									'rest_invalid_param',
+									sprintf(
+										/* translators: %d: maximum number of characters */
+										__( 'Enter a full web address starting with http:// or https://, of at most %d characters, or leave it empty.', 'fair-events-experimental' ),
+										SummaryWording::MAX_LINK_LENGTH
+									),
+									array( 'status' => 400 )
+								);
+							},
+						),
+						'line_template' => array(
+							'type'              => 'string',
+							'validate_callback' => array( self::class, 'validate_line_template' ),
+						),
 					),
 				),
 			)
@@ -177,6 +199,41 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 				);
 			},
 		);
+	}
+
+	/**
+	 * Validate an event-line template: one line of text within its length,
+	 * using only the supported placeholders.
+	 *
+	 * @param mixed $value Submitted value.
+	 * @return true|WP_Error
+	 */
+	public static function validate_line_template( $value ) {
+		if ( ! SummaryWording::valid( $value, SummaryWording::MAX_TEMPLATE_LENGTH ) || preg_match( '/[\r\n]/', $value ) ) {
+			return new WP_Error(
+				'rest_invalid_param',
+				sprintf(
+					/* translators: %d: maximum number of characters */
+					__( 'Enter the event line as a single line of at most %d characters.', 'fair-events-experimental' ),
+					SummaryWording::MAX_TEMPLATE_LENGTH
+				),
+				array( 'status' => 400 )
+			);
+		}
+		$unknown = SummaryWording::unknown_placeholders( $value );
+		if ( $unknown ) {
+			return new WP_Error(
+				'rest_invalid_param',
+				sprintf(
+					/* translators: 1: unknown placeholders, e.g. "{date}", 2: supported placeholders */
+					__( 'The event line uses %1$s, which is not available. Use %2$s.', 'fair-events-experimental' ),
+					'{' . implode( '}, {', $unknown ) . '}',
+					'{' . implode( '}, {', SummaryWording::PLACEHOLDERS ) . '}'
+				),
+				array( 'status' => 400 )
+			);
+		}
+		return true;
 	}
 
 	/** @return bool */
@@ -294,9 +351,11 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Save the wording of a feed's weekly summary: its title, header and
-	 * footer. Empty fields use the defaults. Allowed whatever the summary's
-	 * availability, which the public page checks on its own.
+	 * Save the wording of a feed's weekly summary: its title, header,
+	 * footer, agenda link and event-line template. Empty fields use the
+	 * defaults; a link or template left out of the request keeps its saved
+	 * value. Allowed whatever the summary's availability, which the public
+	 * page checks on its own.
 	 *
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|WP_Error
@@ -308,12 +367,15 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 			return $source;
 		}
 
-		$saved = SummaryWording::save(
+		$current = SummaryWording::get( $source_id );
+		$saved   = SummaryWording::save(
 			$source_id,
 			array(
-				'title'  => $request->get_param( 'title' ),
-				'header' => $request->get_param( 'header' ),
-				'footer' => $request->get_param( 'footer' ),
+				'title'         => $request->get_param( 'title' ),
+				'header'        => $request->get_param( 'header' ),
+				'footer'        => $request->get_param( 'footer' ),
+				'link'          => $request->has_param( 'link' ) ? $request->get_param( 'link' ) : $current['link'],
+				'line_template' => $request->has_param( 'line_template' ) ? $request->get_param( 'line_template' ) : $current['line_template'],
 			)
 		);
 		if ( null === $saved ) {
@@ -548,10 +610,12 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 			'has_page'     => ! empty( $source['page_id'] ),
 			'summary_url'  => WeeklySummaryPage::url( (string) $source['slug'] ),
 			'summary'      => array(
-				'available' => '' === $reason,
-				'reason'    => '' === $reason ? null : $reason,
+				'available'               => '' === $reason,
+				'reason'                  => '' === $reason ? null : $reason,
 				// The organizer's wording; '' uses the default.
-				'wording'   => SummaryWording::get( $source_id ),
+				'wording'                 => SummaryWording::get( $source_id ),
+				// Whether Fair Events can fill in an event-line template.
+				'line_template_supported' => WeeklySummary::supports_line_template(),
 			),
 			// Where the feed's state and page are changed, while Event Feeds is on.
 			'feed_url'     => Features::is_enabled( 'sources' ) ? admin_url( 'admin.php?page=fair-events-source-view&source_id=' . $source_id ) : null,

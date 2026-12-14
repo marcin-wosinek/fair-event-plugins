@@ -669,6 +669,8 @@ it( 'saves the summary wording without WhatsApp, keeping it after a failed save'
 		title: 'Acro this week',
 		header: HEADER,
 		footer: 'See you!',
+		link: '',
+		line_template: '',
 	} );
 	expect( screen.getByText( /Summary wording saved/ ) ).toBeInTheDocument();
 	expect( context.drafts.isDirty( 7 ) ).toBe( false );
@@ -767,4 +769,169 @@ it( 'finds the unsaved summary wording again when the feed is reopened', async (
 		screen.getByLabelText( 'Text below the list of events' )
 	).toHaveValue( 'See you!' );
 	expect( context.drafts.isDirty( 7 ) ).toBe( true );
+} );
+
+const TEMPLATE = '* *{weekday}, {time}, {title}:* {url}';
+
+function savedFeed( wording, extra = {} ) {
+	return feedFixture( {
+		summary: {
+			available: true,
+			reason: null,
+			line_template_supported: true,
+			wording: {
+				title: '',
+				header: '',
+				footer: '',
+				link: '',
+				line_template: '',
+				...wording,
+			},
+			...extra,
+		},
+	} );
+}
+
+it( 'saves and shows the agenda link and event line (#2581)', async () => {
+	let body;
+	serve(
+		{ whatsapp_enabled: false, feeds: [ savedFeed( {} ) ] },
+		( options ) => {
+			body = options.data;
+			return Promise.resolve( savedFeed( options.data ) );
+		}
+	);
+	const context = makeContext();
+	render( <FeedView feedId={ 7 } context={ context } /> );
+	await flush();
+
+	expect( screen.getByLabelText( 'Agenda link' ) ).toHaveValue( '' );
+	expect( screen.getByLabelText( 'Event line' ) ).toHaveValue( '' );
+	expect(
+		screen.getByText( /\{weekday\}, \{time\}, \{title\}, \{url\}/ )
+	).toBeInTheDocument();
+
+	fireEvent.change( screen.getByLabelText( 'Agenda link' ), {
+		target: { value: 'https://lamutable.es/eventos/' },
+	} );
+	fireEvent.change( screen.getByLabelText( 'Event line' ), {
+		target: { value: TEMPLATE },
+	} );
+	await act( async () =>
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save summary wording' } )
+		)
+	);
+	await flush();
+
+	expect( body ).toEqual( {
+		title: '',
+		header: '',
+		footer: '',
+		link: 'https://lamutable.es/eventos/',
+		line_template: TEMPLATE,
+	} );
+	expect( context.drafts.isDirty( 7 ) ).toBe( false );
+	expect( screen.getByLabelText( 'Agenda link' ) ).toHaveValue(
+		'https://lamutable.es/eventos/'
+	);
+	expect( screen.getByLabelText( 'Event line' ) ).toHaveValue( TEMPLATE );
+} );
+
+it( 'shows inline errors for an unknown placeholder or a relative link, without saving', async () => {
+	serve( { whatsapp_enabled: false, feeds: [ savedFeed( {} ) ] }, () =>
+		Promise.reject( new Error( 'not expected' ) )
+	);
+	render( <FeedView feedId={ 7 } context={ makeContext() } /> );
+	await flush();
+
+	fireEvent.change( screen.getByLabelText( 'Event line' ), {
+		target: { value: '* {day} {title} {date}' },
+	} );
+	fireEvent.change( screen.getByLabelText( 'Agenda link' ), {
+		target: { value: '/eventos/' },
+	} );
+	expect(
+		screen.getByText(
+			'{day}, {date} are not available placeholders. Use {weekday}, {time}, {title}, {url}.'
+		)
+	).toBeInTheDocument();
+	expect(
+		screen.getByText( /Enter a full web address starting with http/ )
+	).toBeInTheDocument();
+	expect( screen.getByLabelText( 'Event line' ) ).toHaveAttribute(
+		'aria-invalid',
+		'true'
+	);
+
+	await act( async () =>
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save summary wording' } )
+		)
+	);
+	await flush();
+	expect(
+		screen.getByText( 'Correct the highlighted fields, then save again.' )
+	).toBeInTheDocument();
+	expect( apiFetch ).not.toHaveBeenCalledWith(
+		expect.objectContaining( { method: 'PUT' } )
+	);
+
+	// Literal braces that aren't placeholders are text.
+	fireEvent.change( screen.getByLabelText( 'Event line' ), {
+		target: { value: '* {title} {:-} { url }' },
+	} );
+	expect( screen.queryByText( /not an? ?available placeholder/ ) ).toBeNull();
+} );
+
+it( 'keeps wording typed while a save is in flight as a draft', async () => {
+	let finish;
+	serve(
+		{ whatsapp_enabled: false, feeds: [ savedFeed( {} ) ] },
+		( options ) =>
+			new Promise( ( resolve ) => {
+				finish = () => resolve( savedFeed( options.data ) );
+			} )
+	);
+	const context = makeContext();
+	render( <FeedView feedId={ 7 } context={ context } /> );
+	await flush();
+
+	fireEvent.change( screen.getByLabelText( 'Event line' ), {
+		target: { value: TEMPLATE },
+	} );
+	await act( async () =>
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Save summary wording' } )
+		)
+	);
+	fireEvent.change( screen.getByLabelText( 'Agenda link' ), {
+		target: { value: 'https://lamutable.es/eventos/' },
+	} );
+	await act( async () => finish() );
+	await flush();
+
+	expect( screen.getByLabelText( 'Event line' ) ).toHaveValue( TEMPLATE );
+	expect( screen.getByLabelText( 'Agenda link' ) ).toHaveValue(
+		'https://lamutable.es/eventos/'
+	);
+	expect( context.drafts.isDirty( 7 ) ).toBe( true );
+} );
+
+it( 'says when Fair Events is too old to fill in a saved event line', async () => {
+	serve( {
+		whatsapp_enabled: false,
+		feeds: [
+			savedFeed(
+				{ line_template: TEMPLATE },
+				{ line_template_supported: false }
+			),
+		],
+	} );
+	render( <FeedView feedId={ 7 } context={ makeContext() } /> );
+	await flush();
+
+	expect(
+		screen.getByText( /Update Fair Events to use your saved event line/ )
+	).toBeInTheDocument();
 } );
