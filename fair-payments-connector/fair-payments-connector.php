@@ -77,7 +77,10 @@ function fair_payments_connector_init() {
  * @return void
  */
 function fair_payment_activate() {
-	if ( class_exists( 'FairPaymentsConnector\Database\Schema' ) ) {
+	// The shared payment tables come from the shared library, usable only
+	// once it is selected. A late activation with a newer copy waits:
+	// fair_payments_connector_maybe_upgrade() runs on the next request.
+	if ( \Fair_Events_Shared_Loader::is_ready( __FILE__ ) && class_exists( 'FairPaymentsConnector\Database\Schema' ) ) {
 		FairPaymentsConnector\Database\Schema::create_tables();
 	}
 
@@ -105,19 +108,19 @@ function fair_payment_deactivate() {
  * The activation hook only fires on (re)activation, so a site updated via
  * WP auto-update (files replaced, no deactivate/reactivate) would never
  * otherwise pick up a new Schema migration. Schema::create_tables() is safe
- * to re-run: dbDelta() is idempotent and every migrate_to_vN() step gates on
- * version_compare() internally.
+ * to re-run: dbDelta() is idempotent, the shared payment steps gate on the
+ * shared marker and the Connector's own steps on fair_payment_db_version.
+ * While the Connector is active it alone upgrades the shared payment tables;
+ * Fair Events does so only when the Connector is absent (#2750).
  *
  * @return void
  */
 function fair_payments_connector_maybe_upgrade() {
-	if ( ! class_exists( 'FairPaymentsConnector\Database\Schema' ) ) {
+	if ( ! \Fair_Events_Shared_Loader::is_ready( __FILE__ ) || ! class_exists( 'FairPaymentsConnector\Database\Schema' ) ) {
 		return;
 	}
 
-	$db_version = get_option( 'fair_payment_db_version', '1.0' );
-
-	if ( version_compare( $db_version, '31.0', '<' ) ) {
+	if ( ! FairPaymentsConnector\Database\Schema::is_current() ) {
 		FairPaymentsConnector\Database\Schema::create_tables();
 	}
 }
