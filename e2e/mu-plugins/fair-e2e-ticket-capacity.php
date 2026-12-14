@@ -219,6 +219,8 @@ add_action(
 
 		// Insert a fair-audience admission with no signup behind it, as the
 		// retired purchase route or an organizer adding someone by hand does.
+		// Admits an existing participant_id when given, else a new participant
+		// with the given email.
 		register_rest_route(
 			'fair-e2e/v1',
 			'/ticket-capacity/legacy-admission',
@@ -228,17 +230,20 @@ add_action(
 				'callback'            => static function ( WP_REST_Request $request ) {
 					global $wpdb;
 
-					$email = sanitize_email( (string) $request->get_param( 'email' ) );
-					$wpdb->insert(
-						$wpdb->prefix . 'fair_audience_participants',
-						array(
-							'name'    => 'Legacy',
-							'surname' => 'Admission',
-							'email'   => $email,
-						),
-						array( '%s', '%s', '%s' )
-					);
-					$participant_id = (int) $wpdb->insert_id;
+					$participant_id = absint( $request->get_param( 'participant_id' ) );
+					if ( ! $participant_id ) {
+						$email = sanitize_email( (string) $request->get_param( 'email' ) );
+						$wpdb->insert(
+							$wpdb->prefix . 'fair_audience_participants',
+							array(
+								'name'    => 'Legacy',
+								'surname' => 'Admission',
+								'email'   => $email,
+							),
+							array( '%s', '%s', '%s' )
+						);
+						$participant_id = (int) $wpdb->insert_id;
+					}
 
 					$event_date     = \FairEvents\Models\EventDates::get_by_id( absint( $request->get_param( 'event_date_id' ) ) );
 					$ticket_type_id = absint( $request->get_param( 'ticket_type_id' ) );
