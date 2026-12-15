@@ -96,6 +96,11 @@ for ( const combination of [
 			);
 			const state = await site.state();
 			expect( state.audienceTables ).toEqual( [] );
+			// Fair Events creates the shared payment tables itself (#2750);
+			// only the Connector-owned ones depend on Connector.
+			expect( state.sharedPaymentTables ).toContain(
+				`${ state.prefix }fair_payment_transactions`
+			);
 			expect( state.connectorTables.length > 0 ).toBe(
 				combination.connector
 			);

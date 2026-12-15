@@ -6,7 +6,8 @@
  * history behind, so each describe block installs its own WordPress in the
  * same database (e2e/drop-ins/db.php, e2e/support/fresh-site.js) and
  * activates only the plugins it names. The spec checks that nothing of the
- * other plugins exists there before it reads Statistics.
+ * other plugins exists there before it reads Statistics, apart from the
+ * shared payment tables that Fair Events creates itself (#2750).
  *
  * - Fair Events alone: tickets, activities and capacity come from Fair
  *   Events; revenue is `unavailable` with null amounts, never 0.
@@ -30,6 +31,11 @@ const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
 const SUBSCRIBER_PASSWORD = 'fresh-install-subscriber';
 const NAMESPACES = [ 'fair-events/v1', 'fair-audience/v1' ];
+const SHARED_PAYMENT_TABLES = [
+	'fair_payment_transactions',
+	'fair_payment_line_items',
+	'fair_payment_log',
+];
 
 const basicAuth = ( user, password ) => ( {
 	Authorization: `Basic ${ Buffer.from( `${ user }:${ password }` ).toString(
@@ -191,10 +197,14 @@ for ( const combination of [
 			);
 			expect( state.audienceTables ).toEqual( [] );
 			expect( state.audienceOptions ).toEqual( [] );
+			// Fair Events creates the shared payment tables itself (#2750).
+			expect( state.sharedPaymentTables.sort() ).toEqual(
+				SHARED_PAYMENT_TABLES.map(
+					( table ) => `${ state.prefix }${ table }`
+				).sort()
+			);
 			if ( combination.connector ) {
-				expect( state.connectorTables ).toContain(
-					`${ state.prefix }fair_payment_transactions`
-				);
+				expect( state.connectorTables.length ).toBeGreaterThan( 0 );
 			} else {
 				expect( state.connectorTables ).toEqual( [] );
 				expect( state.connectorOptions ).toEqual( [] );

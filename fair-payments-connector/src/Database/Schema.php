@@ -15,6 +15,12 @@ defined( 'WPINC' ) || die;
  * Schema class for managing database tables
  */
 class Schema {
+
+	/**
+	 * Version of the Connector-owned tables, kept in fair_payment_db_version.
+	 */
+	const DB_VERSION = '31.0';
+
 	/**
 	 * Get the table name for payment transactions
 	 *
@@ -156,60 +162,23 @@ class Schema {
 	}
 
 	/**
-	 * Create database tables
+	 * Create and upgrade every table this plugin uses
+	 *
+	 * The shared payment tables (transactions, line items, payment log) and
+	 * their steps live in the shared package, where Fair Events uses the same
+	 * definition when it runs alone (#2750). Their progress is kept in the
+	 * shared marker, so steps that Fair Events already applied are skipped.
+	 * The Connector's own tables and steps keep fair_payment_db_version,
+	 * which advances only once the shared tables are current too, so a
+	 * failed shared upgrade is retried on the next request.
 	 *
 	 * @return void
 	 */
 	public static function create_tables() {
-		global $wpdb;
-
-		$table_name      = self::get_payments_table_name();
-		$charset_collate = $wpdb->get_charset_collate();
-
-		$sql = "CREATE TABLE $table_name (
-			id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
-			mollie_payment_id varchar(50) NOT NULL,
-			post_id bigint(20) UNSIGNED DEFAULT NULL,
-			event_date_id bigint(20) UNSIGNED DEFAULT NULL,
-			user_id bigint(20) UNSIGNED DEFAULT NULL,
-			participant_id bigint(20) UNSIGNED DEFAULT NULL,
-			amount decimal(10,2) NOT NULL,
-			currency varchar(3) NOT NULL DEFAULT 'EUR',
-			application_fee decimal(10,2) DEFAULT NULL,
-			mollie_fee decimal(10,2) DEFAULT NULL,
-			status varchar(20) NOT NULL DEFAULT 'draft',
-			payment_initiated_at datetime DEFAULT NULL,
-			testmode tinyint(1) NOT NULL DEFAULT 1,
-			provider_mode varchar(4) DEFAULT NULL,
-			description text DEFAULT NULL,
-			redirect_url text DEFAULT NULL,
-			webhook_url text DEFAULT NULL,
-			checkout_url text DEFAULT NULL,
-			metadata longtext DEFAULT NULL,
-			access_token char(64) DEFAULT NULL,
-			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-			PRIMARY KEY  (id),
-			KEY mollie_payment_id (mollie_payment_id),
-			KEY status (status),
-			KEY user_id (user_id),
-			KEY participant_id (participant_id),
-			KEY post_id (post_id),
-			KEY event_date_id (event_date_id),
-			KEY access_token (access_token)
-		) $charset_collate;";
-
-		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-		dbDelta( $sql );
-
-		// Create line items table.
-		self::create_line_items_table();
+		$shared_current = self::upgrade_shared_tables();
 
 		// Create entry-transaction junction table.
 		self::create_entry_transactions_table();
-
-		// Create log table.
-		self::create_log_table();
 
 		// Create API tokens table.
 		self::create_api_tokens_table();
@@ -223,28 +192,19 @@ class Schema {
 		// Create saved settlement tables.
 		self::create_settlement_tables();
 
-		// Run migrations if needed.
-		self::migrate_to_v2();
-		self::migrate_to_v3();
-		self::migrate_to_v4();
-		self::migrate_to_v5();
+		// Run the Connector's own migrations if needed. Shared steps (v2-v5,
+		// v12, v13, v15, v16, v18, v20, v22, v30, v31) ran in
+		// upgrade_shared_tables() above.
 		self::migrate_to_v6();
 		self::migrate_to_v7();
 		self::migrate_to_v8();
 		self::migrate_to_v9();
 		self::migrate_to_v10();
 		self::migrate_to_v11();
-		self::migrate_to_v12();
-		self::migrate_to_v13();
 		self::migrate_to_v14();
-		self::migrate_to_v15();
-		self::migrate_to_v16();
 		self::migrate_to_v17();
-		self::migrate_to_v18();
 		self::migrate_to_v19();
-		self::migrate_to_v20();
 		self::migrate_to_v21();
-		self::migrate_to_v22();
 		self::migrate_to_v23();
 		self::migrate_to_v24();
 		self::migrate_to_v25();
@@ -252,45 +212,65 @@ class Schema {
 		self::migrate_to_v27();
 		self::migrate_to_v28();
 		self::migrate_to_v29();
-		self::migrate_to_v30();
 
-		// v31.0 (#2705): provider_mode, the mode Mollie reported for the
-		// payment, is added by dbDelta() above. Rows from before stay NULL:
-		// their testmode is only the site setting at the time, never what
-		// Mollie confirmed.
-
-		// Store database version for future migrations.
-		update_option( 'fair_payment_db_version', '31.0' );
+		// Store database version for future migrations, once nothing is left
+		// to retry. Fair Events never writes it.
+		if ( $shared_current ) {
+			update_option( 'fair_payment_db_version', self::DB_VERSION );
+		}
 	}
 
 	/**
-	 * Create line items table
+	 * Bring the shared payment tables to the current version
+	 *
+	 * @return bool Whether they are current afterwards.
+	 */
+	public static function upgrade_shared_tables() {
+		if ( ! class_exists( '\\FairEventsShared\\Payments\\PaymentSchema' ) ) {
+			return false;
+		}
+		return \FairEventsShared\Payments\PaymentSchema::upgrade();
+	}
+
+	/**
+	 * Whether every table this plugin uses is at its current version
+	 *
+	 * @return bool
+	 */
+	public static function is_current() {
+		if ( version_compare( get_option( 'fair_payment_db_version', '1.0' ), self::DB_VERSION, '<' ) ) {
+			return false;
+		}
+		return class_exists( '\\FairEventsShared\\Payments\\PaymentSchema' )
+			&& \FairEventsShared\Payments\PaymentSchema::is_current();
+	}
+
+	/**
+	 * Run a shared step when this plugin's marker is still below it
+	 *
+	 * Backs the legacy migrate_to_vN() entry points of shared steps.
+	 *
+	 * @param string $version Step version.
+	 * @return void
+	 */
+	private static function run_shared_step( $version ) {
+		if ( ! class_exists( '\\FairEventsShared\\Payments\\PaymentSchema' ) ) {
+			return;
+		}
+		if ( version_compare( get_option( 'fair_payment_db_version', '1.0' ), $version, '<' ) ) {
+			\FairEventsShared\Payments\PaymentSchema::run_step( $version );
+		}
+	}
+
+	/**
+	 * Create line items table (shared definition)
 	 *
 	 * @return void
 	 */
 	public static function create_line_items_table() {
-		global $wpdb;
-
-		$table_name      = self::get_line_items_table_name();
-		$charset_collate = $wpdb->get_charset_collate();
-
-		$sql = "CREATE TABLE $table_name (
-			id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
-			transaction_id bigint(20) UNSIGNED NOT NULL,
-			name varchar(255) NOT NULL,
-			description text DEFAULT NULL,
-			quantity int(11) NOT NULL DEFAULT 1,
-			unit_amount decimal(10,2) NOT NULL,
-			total_amount decimal(10,2) NOT NULL,
-			sort_order int(11) NOT NULL DEFAULT 0,
-			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			PRIMARY KEY  (id),
-			KEY transaction_id (transaction_id),
-			KEY sort_order (sort_order)
-		) $charset_collate;";
-
-		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-		dbDelta( $sql );
+		if ( class_exists( '\\FairEventsShared\\Payments\\PaymentTables' ) ) {
+			\FairEventsShared\Payments\PaymentTables::create( self::get_line_items_table_name() );
+		}
 	}
 
 	/**
@@ -320,37 +300,14 @@ class Schema {
 	}
 
 	/**
-	 * Create payment log table
+	 * Create payment log table (shared definition)
 	 *
 	 * @return void
 	 */
 	public static function create_log_table() {
-		global $wpdb;
-
-		$table_name      = self::get_log_table_name();
-		$charset_collate = $wpdb->get_charset_collate();
-
-		$sql = "CREATE TABLE $table_name (
-			id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
-			transaction_id bigint(20) UNSIGNED DEFAULT NULL,
-			level varchar(10) NOT NULL DEFAULT 'info',
-			event varchar(50) NOT NULL,
-			message text DEFAULT NULL,
-			context longtext DEFAULT NULL,
-			user_id bigint(20) UNSIGNED DEFAULT NULL,
-			ip_address varchar(45) DEFAULT NULL,
-			request_id varchar(36) DEFAULT NULL,
-			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			PRIMARY KEY  (id),
-			KEY transaction_id (transaction_id),
-			KEY level (level),
-			KEY event (event),
-			KEY request_id (request_id),
-			KEY created_at (created_at)
-		) $charset_collate;";
-
-		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-		dbDelta( $sql );
+		if ( class_exists( '\\FairEventsShared\\Payments\\PaymentTables' ) ) {
+			\FairEventsShared\Payments\PaymentTables::create( self::get_log_table_name() );
+		}
 	}
 
 	/**
@@ -630,42 +587,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v2() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '2.0', '<' ) ) {
-			$table_name = self::get_payments_table_name();
-
-			// Check if payment_initiated_at column already exists.
-			$column_exists = $wpdb->get_results(
-				$wpdb->prepare(
-					'SHOW COLUMNS FROM %i LIKE %s',
-					$table_name,
-					'payment_initiated_at'
-				)
-			);
-
-			// Add payment_initiated_at column if it doesn't exist.
-			if ( empty( $column_exists ) ) {
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD COLUMN payment_initiated_at datetime DEFAULT NULL AFTER status',
-						$table_name
-					)
-				);
-			}
-
-			// Update existing transactions: if they have mollie_payment_id, set status to 'pending_payment'.
-			$wpdb->query(
-				$wpdb->prepare(
-					"UPDATE %i
-					SET status = 'pending_payment', payment_initiated_at = created_at
-					WHERE mollie_payment_id != '' AND status = 'open'",
-					$table_name
-				)
-			);
-		}
+		self::run_shared_step( '2.0' );
 	}
 
 	/**
@@ -676,45 +598,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v3() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '3.0', '<' ) ) {
-			$table_name = self::get_payments_table_name();
-
-			// Check if testmode column already exists.
-			$column_exists = $wpdb->get_results(
-				$wpdb->prepare(
-					'SHOW COLUMNS FROM %i LIKE %s',
-					$table_name,
-					'testmode'
-				)
-			);
-
-			// Add testmode column if it doesn't exist.
-			if ( empty( $column_exists ) ) {
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD COLUMN testmode tinyint(1) NOT NULL DEFAULT 1 AFTER payment_initiated_at',
-						$table_name
-					)
-				);
-
-				// Set testmode based on current mode setting for existing transactions.
-				$current_mode = get_option( 'fair_payment_mode', 'test' );
-				$testmode     = ( 'live' === $current_mode ) ? 0 : 1;
-
-				$wpdb->query(
-					$wpdb->prepare(
-						'UPDATE %i SET testmode = %d WHERE mollie_payment_id != %s',
-						$table_name,
-						$testmode,
-						''
-					)
-				);
-			}
-		}
+		self::run_shared_step( '3.0' );
 	}
 
 	/**
@@ -725,32 +609,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v4() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '4.0', '<' ) ) {
-			$table_name = self::get_payments_table_name();
-
-			// Check if application_fee column already exists.
-			$column_exists = $wpdb->get_results(
-				$wpdb->prepare(
-					'SHOW COLUMNS FROM %i LIKE %s',
-					$table_name,
-					'application_fee'
-				)
-			);
-
-			// Add application_fee column if it doesn't exist.
-			if ( empty( $column_exists ) ) {
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD COLUMN application_fee decimal(10,2) DEFAULT NULL AFTER currency',
-						$table_name
-					)
-				);
-			}
-		}
+		self::run_shared_step( '4.0' );
 	}
 
 	/**
@@ -761,41 +620,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v5() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '5.0', '<' ) ) {
-			$table_name = self::get_payments_table_name();
-
-			// Check if old platform_fee_amount column exists.
-			$old_column_exists = $wpdb->get_results(
-				$wpdb->prepare(
-					'SHOW COLUMNS FROM %i LIKE %s',
-					$table_name,
-					'platform_fee_amount'
-				)
-			);
-
-			// Check if new application_fee column already exists.
-			$new_column_exists = $wpdb->get_results(
-				$wpdb->prepare(
-					'SHOW COLUMNS FROM %i LIKE %s',
-					$table_name,
-					'application_fee'
-				)
-			);
-
-			// Rename column if old exists and new doesn't.
-			if ( ! empty( $old_column_exists ) && empty( $new_column_exists ) ) {
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i CHANGE COLUMN platform_fee_amount application_fee decimal(10,2) DEFAULT NULL',
-						$table_name
-					)
-				);
-			}
-		}
+		self::run_shared_step( '5.0' );
 	}
 
 	/**
@@ -1127,32 +952,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v12() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '12.0', '<' ) ) {
-			$table_name = self::get_payments_table_name();
-
-			// Check if mollie_fee column already exists.
-			$column_exists = $wpdb->get_results(
-				$wpdb->prepare(
-					'SHOW COLUMNS FROM %i LIKE %s',
-					$table_name,
-					'mollie_fee'
-				)
-			);
-
-			// Add mollie_fee column if it doesn't exist.
-			if ( empty( $column_exists ) ) {
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD COLUMN mollie_fee decimal(10,2) DEFAULT NULL AFTER application_fee',
-						$table_name
-					)
-				);
-			}
-		}
+		self::run_shared_step( '12.0' );
 	}
 
 	/**
@@ -1163,40 +963,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v13() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '13.0', '<' ) ) {
-			$table_name = self::get_payments_table_name();
-
-			// Check if event_date_id column already exists.
-			$column_exists = $wpdb->get_results(
-				$wpdb->prepare(
-					'SHOW COLUMNS FROM %i LIKE %s',
-					$table_name,
-					'event_date_id'
-				)
-			);
-
-			// Add event_date_id column if it doesn't exist.
-			if ( empty( $column_exists ) ) {
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD COLUMN event_date_id bigint(20) UNSIGNED DEFAULT NULL AFTER post_id',
-						$table_name
-					)
-				);
-
-				// Add index on event_date_id.
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD KEY event_date_id (event_date_id)',
-						$table_name
-					)
-				);
-			}
-		}
+		self::run_shared_step( '13.0' );
 	}
 
 	/**
@@ -1238,45 +1005,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v15() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '15.0', '<' ) ) {
-			$table_name = self::get_payments_table_name();
-
-			// Check if participant_id column already exists.
-			$column_exists = $wpdb->get_results(
-				$wpdb->prepare(
-					'SHOW COLUMNS FROM %i LIKE %s',
-					$table_name,
-					'participant_id'
-				)
-			);
-
-			// Add participant_id column if it doesn't exist.
-			if ( empty( $column_exists ) ) {
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD COLUMN participant_id bigint(20) UNSIGNED DEFAULT NULL AFTER user_id',
-						$table_name
-					)
-				);
-
-				// Add index on participant_id.
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD KEY participant_id (participant_id)',
-						$table_name
-					)
-				);
-			}
-
-			// Trigger backfill hook so fair-audience (or any listener) can populate participant_id
-			// from existing user_id values. Listeners should be idempotent (only update rows where
-			// participant_id IS NULL).
-			do_action( 'fair_payment_backfill_participant_ids' );
-		}
+		self::run_shared_step( '15.0' );
 	}
 
 	/**
@@ -1288,37 +1017,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v16() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '16.0', '<' ) ) {
-			$table_name = self::get_payments_table_name();
-
-			$rows = $wpdb->get_results(
-				$wpdb->prepare(
-					"SELECT id, metadata FROM %i WHERE event_date_id IS NULL AND metadata IS NOT NULL AND metadata != ''",
-					$table_name
-				)
-			);
-
-			if ( ! empty( $rows ) ) {
-				foreach ( $rows as $row ) {
-					$metadata = json_decode( $row->metadata, true );
-					if ( ! is_array( $metadata ) || empty( $metadata['event_date_id'] ) ) {
-						continue;
-					}
-
-					$wpdb->update(
-						$table_name,
-						array( 'event_date_id' => (int) $metadata['event_date_id'] ),
-						array( 'id' => (int) $row->id ),
-						array( '%d' ),
-						array( '%d' )
-					);
-				}
-			}
-		}
+		self::run_shared_step( '16.0' );
 	}
 
 	/**
@@ -1370,11 +1069,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v18() {
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '18.0', '<' ) ) {
-			self::create_log_table();
-		}
+		self::run_shared_step( '18.0' );
 	}
 
 	/**
@@ -1402,59 +1097,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v20() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '20.0', '<' ) ) {
-			$table_name = self::get_payments_table_name();
-
-			$column_exists = $wpdb->get_results(
-				$wpdb->prepare(
-					'SHOW COLUMNS FROM %i LIKE %s',
-					$table_name,
-					'access_token'
-				)
-			);
-
-			if ( empty( $column_exists ) ) {
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD COLUMN access_token char(64) DEFAULT NULL AFTER metadata',
-						$table_name
-					)
-				);
-
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD KEY access_token (access_token)',
-						$table_name
-					)
-				);
-			}
-
-			// Backfill tokens for legacy rows so the status endpoint can enforce
-			// ownership uniformly. Old in-flight Mollie callback URLs will fail
-			// after this — acceptable since the post-redirect window is short.
-			$rows = $wpdb->get_results(
-				$wpdb->prepare(
-					'SELECT id FROM %i WHERE access_token IS NULL',
-					$table_name
-				)
-			);
-
-			if ( ! empty( $rows ) ) {
-				foreach ( $rows as $row ) {
-					$wpdb->update(
-						$table_name,
-						array( 'access_token' => wp_generate_password( 64, false ) ),
-						array( 'id' => (int) $row->id ),
-						array( '%s' ),
-						array( '%d' )
-					);
-				}
-			}
-		}
+		self::run_shared_step( '20.0' );
 	}
 
 	/**
@@ -1467,30 +1110,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v22() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '22.0', '<' ) ) {
-			$table_name = self::get_payments_table_name();
-
-			$index_exists = $wpdb->get_results(
-				$wpdb->prepare(
-					'SHOW INDEX FROM %i WHERE Key_name = %s',
-					$table_name,
-					'fee_cap_month'
-				)
-			);
-
-			if ( empty( $index_exists ) ) {
-				$wpdb->query(
-					$wpdb->prepare(
-						'ALTER TABLE %i ADD KEY fee_cap_month (status, testmode, created_at)',
-						$table_name
-					)
-				);
-			}
-		}
+		self::run_shared_step( '22.0' );
 	}
 
 	/**
@@ -1644,36 +1264,7 @@ class Schema {
 	 * @return void
 	 */
 	public static function migrate_to_v30() {
-		global $wpdb;
-
-		$current_version = get_option( 'fair_payment_db_version', '1.0' );
-
-		if ( version_compare( $current_version, '30.0', '>=' ) ) {
-			return;
-		}
-
-		if ( false !== get_option( \FairPaymentsConnector\Settings\Settings::SHARE_TICKET_BUYER_EMAIL ) ) {
-			return;
-		}
-
-		$sent_emails = false;
-		$rows        = $wpdb->get_col(
-			$wpdb->prepare(
-				'SELECT metadata FROM %i WHERE metadata LIKE %s AND metadata LIKE %s LIMIT 20',
-				self::get_payments_table_name(),
-				'%' . $wpdb->esc_like( '"source":"fair-events-get-tickets"' ) . '%',
-				'%' . $wpdb->esc_like( '"email":"' ) . '_%'
-			)
-		);
-		foreach ( (array) $rows as $row ) {
-			$metadata = json_decode( (string) $row, true );
-			if ( is_array( $metadata ) && 'fair-events-get-tickets' === ( $metadata['source'] ?? '' ) && is_string( $metadata['email'] ?? null ) && '' !== $metadata['email'] ) {
-				$sent_emails = true;
-				break;
-			}
-		}
-
-		add_option( \FairPaymentsConnector\Settings\Settings::SHARE_TICKET_BUYER_EMAIL, $sent_emails ? '1' : '0' );
+		self::run_shared_step( '30.0' );
 	}
 
 	/**

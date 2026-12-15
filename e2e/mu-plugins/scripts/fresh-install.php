@@ -18,7 +18,10 @@
  *   state  {}      The table prefix, the active plugins, the Fair Audience
  *                  and Fair Payments Connector tables and options found (a
  *                  never-activated plugin has none), and the Statistics
- *                  reader activation.
+ *                  reader activation. The shared payment tables and their
+ *                  schema options, which Fair Events also creates (#2750),
+ *                  are reported apart as sharedPaymentTables and
+ *                  sharedPaymentOptions, never as Connector's.
  *   seed   {eventDateId, ticketTypeId, eventCapacity?, ticketCapacity?,
  *           activities?: [{name, capacity?}],
  *           purchases?: [{quantity, createdAt ('Y-m-d H:i:s', site-local),
@@ -27,7 +30,7 @@
  *                  Confirmed purchases with their ticket units and activity
  *                  selections, written with Fair Events' own tables only. A
  *                  `paid` purchase also gets a paid Connector transaction and
- *                  its charge link when Connector's table exists, and stays
+ *                  its charge link when Connector is active, and stays
  *                  unpaid otherwise.
  *
  * Prints one `E2E_FRESH_INSTALL:{json}` line.
@@ -81,16 +84,25 @@ switch ( $fixture_action ) {
 		break;
 
 	case 'state':
-		$option_names = static function ( $like ) use ( $wpdb ) {
+		$option_names   = static function ( $like ) use ( $wpdb ) {
 			return $wpdb->get_col( $wpdb->prepare( 'SELECT option_name FROM %i WHERE option_name LIKE %s', $wpdb->options, $wpdb->esc_like( $like ) . '%' ) );
 		};
-		$result       = array(
-			'prefix'           => $wpdb->prefix,
-			'activePlugins'    => array_values( (array) get_option( 'active_plugins', array() ) ),
-			'audienceTables'   => $tables_like( $wpdb->prefix . 'fair_audience' ),
-			'audienceOptions'  => $option_names( 'fair_audience' ),
-			'connectorTables'  => $tables_like( $wpdb->prefix . 'fair_payment' ),
-			'connectorOptions' => $option_names( 'fair_payment' ),
+		$shared_tables  = \FairEventsShared\Payments\PaymentTables::all();
+		$shared_options = array(
+			\FairEventsShared\Payments\PaymentSchema::MARKER_OPTION,
+			\FairEventsShared\Payments\PaymentSchema::SHARE_TICKET_BUYER_EMAIL_OPTION,
+		);
+		$payment_tables = $tables_like( $wpdb->prefix . 'fair_payment' );
+		$payment_opts   = $option_names( 'fair_payment' );
+		$result         = array(
+			'prefix'               => $wpdb->prefix,
+			'activePlugins'        => array_values( (array) get_option( 'active_plugins', array() ) ),
+			'audienceTables'       => $tables_like( $wpdb->prefix . 'fair_audience' ),
+			'audienceOptions'      => $option_names( 'fair_audience' ),
+			'connectorTables'      => array_values( array_diff( $payment_tables, $shared_tables ) ),
+			'connectorOptions'     => array_values( array_diff( $payment_opts, $shared_options ) ),
+			'sharedPaymentTables'  => array_values( array_intersect( $payment_tables, $shared_tables ) ),
+			'sharedPaymentOptions' => array_values( array_intersect( $payment_opts, $shared_options ) ),
 		);
 		break;
 
@@ -98,7 +110,9 @@ switch ( $fixture_action ) {
 		$event_date_id = (int) $data['eventDateId'];
 		$ticket_type   = (int) $data['ticketTypeId'];
 		$transactions  = $wpdb->prefix . 'fair_payment_transactions';
-		$has_connector = in_array( $transactions, $tables_like( $transactions ), true );
+		// Fair Events creates the shared transactions table too (#2750), so
+		// only an active Connector means the site takes payments.
+		$has_connector = in_array( 'fair-payments-connector/fair-payments-connector.php', (array) get_option( 'active_plugins', array() ), true );
 
 		if ( array_key_exists( 'eventCapacity', $data ) ) {
 			$wpdb->update( $wpdb->prefix . 'fair_event_dates', array( 'capacity' => $data['eventCapacity'] ), array( 'id' => $event_date_id ) );
