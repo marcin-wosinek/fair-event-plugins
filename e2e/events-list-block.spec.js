@@ -602,6 +602,169 @@ test.describe( 'Events List block', () => {
 			page.locator( '.list-query-loop .event-dates' ).first()
 		).toContainText( /next occurrence: / );
 	} );
+	// Polylang (#2786): with event translation managed, an event post that
+	// never received a language still counts as a default-language post.
+	// Uses the test-only Polylang query stub (fair-e2e/v1/polylang-query in
+	// e2e/mu-plugins/fair-e2e-support.php); the page language comes from its
+	// fair_e2e_lang parameter.
+	test( 'treats unassigned event posts as default-language events', async ( {
+		page,
+		records,
+	} ) => {
+		test.setTimeout( 180_000 );
+
+		const now = Date.now();
+		const hour = 60 * 60 * 1000;
+		const suffix = now;
+		const en = `e2e-en-${ suffix }`;
+		const es = `e2e-es-${ suffix }`;
+
+		records.keepOptions( [ 'fair_e2e_polylang_query' ] );
+
+		const category = await createCategory(
+			page,
+			records,
+			`Events List Language Category ${ suffix }`
+		);
+
+		const createEvent = async ( name, startHours, status = 'publish' ) => {
+			const title = `Language ${ name } ${ suffix }`;
+			const event = await apiFetch( page, {
+				path: '/wp/v2/fair_event',
+				method: 'POST',
+				data: { title, status, categories: [ category.id ] },
+			} );
+			records.post( event );
+			const ensured = await apiFetch( page, {
+				path: '/fair-events/v1/event-dates/ensure-for-post',
+				method: 'POST',
+				data: { post_id: event.id },
+			} );
+			records.eventDate( ensured );
+			await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ ensured.id }`,
+				method: 'PUT',
+				data: {
+					title,
+					...timingFields(
+						iso( new Date( now + startHours * hour ) ),
+						iso( new Date( now + ( startHours + 1 ) * hour ) )
+					),
+					all_day: false,
+				},
+			} );
+			return event;
+		};
+
+		// Upcoming, in date order: unassigned, default, secondary,
+		// unassigned, default. A past and a draft unassigned event must
+		// never be listed.
+		const unassigned = await createEvent( 'Unassigned', 2 );
+		await createEvent( 'Draft', 3, 'draft' );
+		const assigned = await createEvent( 'Default', 4 );
+		const secondary = await createEvent( 'Secondary', 6 );
+		await createEvent( 'Later Unassigned', 8 );
+		const lastAssigned = await createEvent( 'Last Default', 10 );
+		await createEvent( 'Past', -48 );
+
+		// A Query Loop limited to three results.
+		const pattern = await createPublished(
+			page,
+			records,
+			'/wp/v2/blocks',
+			`Events List Language Pattern ${ suffix }`,
+			'<!-- wp:query {"queryId":7,"query":{"perPage":3,"pages":0,"offset":0,"postType":"fair_event","order":"asc","orderBy":"date","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->'
+		);
+
+		const listPage = await createPublished(
+			page,
+			records,
+			'/wp/v2/pages',
+			`Events List Language Page ${ suffix }`,
+			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${ pattern.id }","categories":[${ category.id }],"className":"language-list"} /-->`
+		);
+
+		const languageTerms = new Set();
+		const configure = async ( data ) => {
+			// apiFetch runs in an admin page; the checks below leave it.
+			await openAdminApi( page );
+			const result = await apiFetch( page, {
+				path: '/fair-e2e/v1/polylang-query',
+				method: 'POST',
+				data,
+			} );
+			for ( const id of Object.values( result.term_ids ) ) {
+				if ( ! languageTerms.has( id ) ) {
+					languageTerms.add( id );
+					records.term( id, 'language' );
+				}
+			}
+		};
+		const managed = {
+			default: en,
+			languages: [ en, es ],
+			post_types: [ 'fair_event' ],
+		};
+
+		const listed = async ( language ) => {
+			const url = new URL( listPage.link );
+			if ( language ) {
+				url.searchParams.set( 'fair_e2e_lang', language );
+			}
+			await page.goto( url.toString() );
+			await expect( page.locator( '.language-list' ) ).toBeVisible();
+			return (
+				await page
+					.locator( '.language-list .wp-block-post-title' )
+					.allTextContents()
+			).map( ( text ) =>
+				text
+					.replace( 'Language ', '' )
+					.replace( ` ${ suffix }`, '' )
+					.trim()
+			);
+		};
+
+		await configure( {
+			...managed,
+			post_languages: {
+				[ assigned.id ]: en,
+				[ secondary.id ]: es,
+				[ lastAssigned.id ]: en,
+			},
+		} );
+
+		// Default language: assigned and unassigned events once each, in
+		// date order, cut at the pattern's limit. Secondary language: no
+		// unassigned events.
+		expect( await listed() ).toEqual( [
+			'Unassigned',
+			'Default',
+			'Later Unassigned',
+		] );
+		expect( await listed( es ) ).toEqual( [ 'Secondary' ] );
+
+		// Once assigned the secondary language, an event moves lists.
+		await configure( {
+			...managed,
+			post_languages: { [ unassigned.id ]: es },
+		} );
+		expect( await listed() ).toEqual( [
+			'Default',
+			'Later Unassigned',
+			'Last Default',
+		] );
+		expect( await listed( es ) ).toEqual( [ 'Unassigned', 'Secondary' ] );
+
+		// Event translation disabled, then Polylang inactive: no language
+		// filtering at all.
+		const unfiltered = [ 'Unassigned', 'Default', 'Secondary' ];
+		await configure( { ...managed, post_types: [] } );
+		expect( await listed() ).toEqual( unfiltered );
+		await configure( { default: '' } );
+		expect( await listed() ).toEqual( unfiltered );
+	} );
+
 	test.describe( 'combined time periods', () => {
 		const suffix = Date.now();
 		const fixtures = {};

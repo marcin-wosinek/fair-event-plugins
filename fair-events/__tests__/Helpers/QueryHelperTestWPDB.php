@@ -28,6 +28,13 @@ class QueryHelperTestWPDB {
 	public $posts = 'wp_posts';
 
 	/**
+	 * Term relationships table name, as wpdb exposes it.
+	 *
+	 * @var string
+	 */
+	public $term_relationships = 'wp_term_relationships';
+
+	/**
 	 * Substitute %s/%d/%f placeholders in order, quoting strings — close
 	 * enough to wpdb::prepare() for asserting on the resulting SQL fragment.
 	 *
