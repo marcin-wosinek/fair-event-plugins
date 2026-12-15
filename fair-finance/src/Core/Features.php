@@ -7,6 +7,7 @@
 
 namespace FairFinance\Core;
 
+use FairEventsShared\BundledTranslations;
 use FairEventsShared\FeatureFlags;
 
 defined( 'WPINC' ) || die;
@@ -38,13 +39,7 @@ class Features {
 	 * @return array<string,array{label:string,description:string,default:bool,always_on?:bool}>
 	 */
 	public static function registry() {
-		return array(
-			'bundled-translations' => array(
-				'label'       => 'Bundled translations',
-				'description' => 'Load .mo/.json files shipped with the plugin instead of relying on WordPress.org language packs.',
-				'default'     => false,
-			),
-		);
+		return BundledTranslations::registry();
 	}
 
 	/**
@@ -84,14 +79,13 @@ class Features {
 
 	/**
 	 * Path passed to wp_set_script_translations() for the bundled-translations
-	 * opt-in. Returns null when the flag is off.
+	 * opt-in: this plugin's build/languages directory, or null when the flag is
+	 * off so WordPress resolves language packs.
 	 *
 	 * @return string|null
 	 */
 	public static function script_translations_path() {
-		return self::is_enabled( 'bundled-translations' )
-			? FAIR_FINANCE_DIR . 'build/languages'
-			: null;
+		return BundledTranslations::script_translations_path( self::flags(), FAIR_FINANCE_DIR );
 	}
 
 	/**

@@ -110,4 +110,112 @@ class FeaturesTest extends TestCase {
 			Features::sanitize_option( array( 'bundled-translations' => true ) )
 		);
 	}
+
+	/**
+	 * Without constants, the path is null by default and for a stored
+	 * false, this plugin's build/languages for a stored true, and the filter
+	 * can override the stored value either way.
+	 *
+	 * @return void
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_translations_path_for_stored_and_filtered_settings() {
+		define( 'FAIR_FORM_DIR', '/plugin/' );
+
+		$this->assertNull( Features::script_translations_path(), 'missing option' );
+
+		$GLOBALS['_fair_test_options']['fair_form_features'] = array( 'bundled-translations' => false );
+		$this->assertNull( Features::script_translations_path(), 'stored false' );
+
+		$GLOBALS['_fair_test_options']['fair_form_features'] = array( 'bundled-translations' => true );
+		$this->assertSame( '/plugin/build/languages', Features::script_translations_path(), 'stored true' );
+
+		$GLOBALS['_fair_test_filters']['fair_form_feature_enabled'] = static function () {
+			return false;
+		};
+		$this->assertNull( Features::script_translations_path(), 'filter off over stored true' );
+
+		$GLOBALS['_fair_test_options']['fair_form_features']        = array( 'bundled-translations' => false );
+		$GLOBALS['_fair_test_filters']['fair_form_feature_enabled'] = static function () {
+			return true;
+		};
+		$this->assertSame( '/plugin/build/languages', Features::script_translations_path(), 'filter on over stored false' );
+	}
+
+	/**
+	 * A per-feature constant set to false keeps language packs despite a
+	 * saved opt-in and a filter that would enable the flag.
+	 *
+	 * @return void
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_forced_off_translations_path_ignores_saved_opt_in() {
+		define( 'FAIR_FORM_DIR', '/plugin/' );
+		define( 'FAIR_FORM_FEATURE_BUNDLED_TRANSLATIONS', false );
+		$GLOBALS['_fair_test_options']['fair_form_features']        = array( 'bundled-translations' => true );
+		$GLOBALS['_fair_test_filters']['fair_form_feature_enabled'] = static function () {
+			return true;
+		};
+
+		$this->assertTrue( Features::is_forced( 'bundled-translations' ) );
+		$this->assertNull( Features::script_translations_path() );
+	}
+
+	/**
+	 * A per-feature constant set to true uses the shipped path despite a
+	 * stored false and a filter that would disable the flag.
+	 *
+	 * @return void
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_forced_on_translations_path_ignores_stored_and_filter() {
+		define( 'FAIR_FORM_DIR', '/plugin/' );
+		define( 'FAIR_FORM_FEATURE_BUNDLED_TRANSLATIONS', true );
+		$GLOBALS['_fair_test_options']['fair_form_features']        = array( 'bundled-translations' => false );
+		$GLOBALS['_fair_test_filters']['fair_form_feature_enabled'] = static function () {
+			return false;
+		};
+
+		$this->assertSame( '/plugin/build/languages', Features::script_translations_path() );
+	}
+
+	/**
+	 * The master switch selects the shipped path, and the filter can still
+	 * send it back to language packs.
+	 *
+	 * @return void
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_master_switch_translations_path_yields_to_filter() {
+		define( 'FAIR_FORM_DIR', '/plugin/' );
+		define( 'FAIR_FORM_INTERNAL', true );
+		$this->assertSame( '/plugin/build/languages', Features::script_translations_path() );
+
+		$GLOBALS['_fair_test_filters']['fair_form_feature_enabled'] = static function () {
+			return false;
+		};
+		$this->assertNull( Features::script_translations_path() );
+	}
+
+	/**
+	 * The registry entry comes from the shared helper unchanged.
+	 *
+	 * @return void
+	 */
+	public function test_registry_entry_is_unchanged() {
+		$this->assertSame(
+			array(
+				'bundled-translations' => array(
+					'label'       => 'Bundled translations',
+					'description' => 'Load .mo/.json files shipped with the plugin instead of relying on WordPress.org language packs.',
+					'default'     => false,
+				),
+			),
+			Features::registry()
+		);
+	}
 }
