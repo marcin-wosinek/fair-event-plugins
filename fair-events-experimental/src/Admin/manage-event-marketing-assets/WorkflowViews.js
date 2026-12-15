@@ -205,7 +205,7 @@ export function TextView( { text, format } ) {
 			{ FORMAT_HTML === format && (
 				<p className="fair-events-marketing-hint">
 					{ __(
-						'HTML source, shown formatted on the public page:',
+						'HTML source, shown formatted when published:',
 						'fair-events-experimental'
 					) }
 				</p>

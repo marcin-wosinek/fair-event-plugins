@@ -39,7 +39,7 @@ class MarketingReviewRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '3';
+	public const DB_VERSION = '4';
 
 	/**
 	 * Option holding the installed schema version.
@@ -70,6 +70,15 @@ class MarketingReviewRepository {
 	 * their revisions there too when the review moves to the workflow.
 	 */
 	public const WORKFLOW_DELIVERABLES = 'deliverables';
+
+	/**
+	 * What a request is on (#2745): an event date, or a marketing occasion.
+	 * The `event_date_id` column holds the owner's ID; requests made before
+	 * occasions had reviews default to event dates, so their IDs and links
+	 * are unchanged.
+	 */
+	public const OWNER_EVENT_DATE = 'event_date';
+	public const OWNER_OCCASION   = 'occasion';
 
 	/**
 	 * Accepted reactions.
@@ -127,11 +136,13 @@ class MarketingReviewRepository {
 			"CREATE TABLE {$reviews} (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				event_date_id bigint(20) unsigned NOT NULL,
+				owner_type varchar(16) NOT NULL DEFAULT 'event_date',
 				workflow varchar(16) NOT NULL DEFAULT 'marketing',
 				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
 				PRIMARY KEY  (id),
-				KEY event_date_workflow (event_date_id,workflow)
+				KEY event_date_workflow (event_date_id,workflow),
+				KEY owner (owner_type,event_date_id)
 			) {$charset};"
 		);
 
@@ -201,23 +212,25 @@ class MarketingReviewRepository {
 	/**
 	 * Insert a review request.
 	 *
-	 * @param int    $event_date_id Event date ID.
+	 * @param int    $event_date_id Owner ID: an event date, or an occasion.
 	 * @param int    $user_id       Organizer who created it.
 	 * @param string $workflow      Workflow the request belongs to.
+	 * @param string $owner_type    Owner type.
 	 * @return int New review ID, 0 on failure.
 	 */
-	public function insert_review( $event_date_id, $user_id, $workflow = self::WORKFLOW_MARKETING ) {
+	public function insert_review( $event_date_id, $user_id, $workflow = self::WORKFLOW_MARKETING, $owner_type = self::OWNER_EVENT_DATE ) {
 		global $wpdb;
 
 		$ok = $wpdb->insert(
 			self::table( self::REVIEWS_TABLE ),
 			array(
 				'event_date_id' => (int) $event_date_id,
+				'owner_type'    => self::OWNER_OCCASION === $owner_type ? self::OWNER_OCCASION : self::OWNER_EVENT_DATE,
 				'workflow'      => self::clean_workflow( $workflow ),
 				'created_by'    => (int) $user_id,
 				'created_at'    => current_time( 'mysql', true ),
 			),
-			array( '%d', '%s', '%d', '%s' )
+			array( '%d', '%s', '%s', '%d', '%s' )
 		);
 
 		return $ok ? (int) $wpdb->insert_id : 0;
@@ -288,10 +301,23 @@ class MarketingReviewRepository {
 	 * @return array[] `{ id, workflow, created_at, created_by, revision_ids, invitations }`.
 	 */
 	public function revision_reviews_for_event_date( $event_date_id ) {
+		return $this->revision_reviews_for_owner( self::OWNER_EVENT_DATE, $event_date_id );
+	}
+
+	/**
+	 * An owner's review requests, newest first, with their revision IDs and
+	 * invitations.
+	 *
+	 * @param string $owner_type Owner type.
+	 * @param int    $owner_id   Owner ID.
+	 * @return array[] `{ id, workflow, created_at, created_by, revision_ids, invitations }`.
+	 */
+	public function revision_reviews_for_owner( $owner_type, $owner_id ) {
 		global $wpdb;
 
-		$reviews = (array) $wpdb->get_results(
-			$wpdb->prepare( 'SELECT * FROM %i WHERE event_date_id = %d ORDER BY id DESC', self::table( self::REVIEWS_TABLE ), (int) $event_date_id ),
+		$event_date_id = (int) $owner_id;
+		$reviews       = (array) $wpdb->get_results(
+			$wpdb->prepare( 'SELECT * FROM %i WHERE owner_type = %s AND event_date_id = %d ORDER BY id DESC', self::table( self::REVIEWS_TABLE ), (string) $owner_type, $event_date_id ),
 			ARRAY_A
 		);
 		if ( ! $reviews ) {
@@ -318,7 +344,7 @@ class MarketingReviewRepository {
 		);
 		$invitations = (array) $wpdb->get_results(
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds integers only.
-			$wpdb->prepare( "SELECT i.*, %d AS event_date_id, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.review_id IN ( {$in} ) ORDER BY i.id ASC", (int) $event_date_id, self::table( self::INVITATIONS_TABLE ), self::table( self::REVIEWS_TABLE ) ),
+			$wpdb->prepare( "SELECT i.*, r.event_date_id, r.owner_type, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.review_id IN ( {$in} ) ORDER BY i.id ASC", self::table( self::INVITATIONS_TABLE ), self::table( self::REVIEWS_TABLE ) ),
 			ARRAY_A
 		);
 
@@ -424,7 +450,7 @@ class MarketingReviewRepository {
 		if ( $for_update ) {
 			$row = $wpdb->get_row(
 				$wpdb->prepare(
-					'SELECT i.*, r.event_date_id, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.id = %d FOR UPDATE',
+					'SELECT i.*, r.event_date_id, r.owner_type, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.id = %d FOR UPDATE',
 					self::table( self::INVITATIONS_TABLE ),
 					self::table( self::REVIEWS_TABLE ),
 					(int) $id
@@ -434,7 +460,7 @@ class MarketingReviewRepository {
 		} else {
 			$row = $wpdb->get_row(
 				$wpdb->prepare(
-					'SELECT i.*, r.event_date_id, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.id = %d',
+					'SELECT i.*, r.event_date_id, r.owner_type, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.id = %d',
 					self::table( self::INVITATIONS_TABLE ),
 					self::table( self::REVIEWS_TABLE ),
 					(int) $id
@@ -457,7 +483,7 @@ class MarketingReviewRepository {
 
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
-				'SELECT i.*, r.event_date_id, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.token_hash = %s',
+				'SELECT i.*, r.event_date_id, r.owner_type, r.workflow FROM %i AS i INNER JOIN %i AS r ON r.id = i.review_id WHERE i.token_hash = %s',
 				self::table( self::INVITATIONS_TABLE ),
 				self::table( self::REVIEWS_TABLE ),
 				(string) $token_hash
@@ -507,7 +533,7 @@ class MarketingReviewRepository {
 		return false !== $wpdb->query(
 			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
-				"UPDATE %i AS i INNER JOIN %i AS r ON r.id = i.review_id SET i.revoked_at = %s WHERE i.member_id = %d AND i.revoked_at IS NULL AND r.event_date_id IN ( $placeholders )",
+				"UPDATE %i AS i INNER JOIN %i AS r ON r.id = i.review_id SET i.revoked_at = %s WHERE i.member_id = %d AND i.revoked_at IS NULL AND r.owner_type = 'event_date' AND r.event_date_id IN ( $placeholders )",
 				array_merge(
 					array(
 						self::table( self::INVITATIONS_TABLE ),
@@ -535,7 +561,7 @@ class MarketingReviewRepository {
 		$workflow = self::clean_workflow( $workflow );
 		$reviews  = (array) $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT * FROM %i WHERE event_date_id = %d AND workflow = %s ORDER BY id DESC',
+				"SELECT * FROM %i WHERE owner_type = 'event_date' AND event_date_id = %d AND workflow = %s ORDER BY id DESC",
 				self::table( self::REVIEWS_TABLE ),
 				(int) $event_date_id,
 				$workflow
@@ -790,15 +816,28 @@ class MarketingReviewRepository {
 	 * @return bool
 	 */
 	public function delete_for_event_date( $event_date_id ) {
+		return $this->delete_for_owner( self::OWNER_EVENT_DATE, $event_date_id );
+	}
+
+	/**
+	 * Delete an owner's review requests with their asset and revision lists
+	 * and invitations.
+	 *
+	 * @param string $owner_type Owner type.
+	 * @param int    $owner_id   Owner ID.
+	 * @return bool
+	 */
+	public function delete_for_owner( $owner_type, $owner_id ) {
 		global $wpdb;
 
 		foreach ( array( self::ASSETS_TABLE, self::REVISIONS_TABLE, self::INVITATIONS_TABLE ) as $suffix ) {
 			$ok = $wpdb->query(
 				$wpdb->prepare(
-					'DELETE x FROM %i AS x INNER JOIN %i AS r ON r.id = x.review_id WHERE r.event_date_id = %d',
+					'DELETE x FROM %i AS x INNER JOIN %i AS r ON r.id = x.review_id WHERE r.owner_type = %s AND r.event_date_id = %d',
 					self::table( $suffix ),
 					self::table( self::REVIEWS_TABLE ),
-					(int) $event_date_id
+					(string) $owner_type,
+					(int) $owner_id
 				)
 			);
 			if ( false === $ok ) {
@@ -806,7 +845,46 @@ class MarketingReviewRepository {
 			}
 		}
 
-		return false !== $wpdb->delete( self::table( self::REVIEWS_TABLE ), array( 'event_date_id' => (int) $event_date_id ), array( '%d' ) );
+		return false !== $wpdb->delete(
+			self::table( self::REVIEWS_TABLE ),
+			array(
+				'owner_type'    => (string) $owner_type,
+				'event_date_id' => (int) $owner_id,
+			),
+			array( '%s', '%d' )
+		);
+	}
+
+	/**
+	 * Revisions a member was asked to review on an owner: those of the
+	 * owner's requests with an active invitation of that member.
+	 *
+	 * @param string $owner_type Owner type.
+	 * @param int    $owner_id   Owner ID.
+	 * @param int    $member_id  Team member ID.
+	 * @return int[]
+	 */
+	public function requested_revision_ids( $owner_type, $owner_id, $member_id ) {
+		global $wpdb;
+
+		return array_values(
+			array_unique(
+				array_map(
+					'intval',
+					(array) $wpdb->get_col(
+						$wpdb->prepare(
+							'SELECT DISTINCT x.revision_id FROM %i AS x INNER JOIN %i AS r ON r.id = x.review_id INNER JOIN %i AS i ON i.review_id = r.id WHERE r.owner_type = %s AND r.event_date_id = %d AND i.member_id = %d AND i.revoked_at IS NULL ORDER BY x.revision_id ASC',
+							self::table( self::REVISIONS_TABLE ),
+							self::table( self::REVIEWS_TABLE ),
+							self::table( self::INVITATIONS_TABLE ),
+							(string) $owner_type,
+							(int) $owner_id,
+							(int) $member_id
+						)
+					)
+				)
+			)
+		);
 	}
 
 	/**
@@ -901,6 +979,7 @@ class MarketingReviewRepository {
 			'id'            => (int) $row['id'],
 			'review_id'     => (int) $row['review_id'],
 			'event_date_id' => (int) $row['event_date_id'],
+			'owner_type'    => self::OWNER_OCCASION === ( $row['owner_type'] ?? '' ) ? self::OWNER_OCCASION : self::OWNER_EVENT_DATE,
 			'workflow'      => self::clean_workflow( $row['workflow'] ?? '' ),
 			'member_id'     => (int) $row['member_id'],
 			'created_at'    => (string) $row['created_at'],

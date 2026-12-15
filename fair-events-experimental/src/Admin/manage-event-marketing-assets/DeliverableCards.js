@@ -273,9 +273,20 @@ export function ProductionCard( {
  * Who approved the item and when, or that it was imported without one.
  *
  * @param {Object} publication Publication.
+ * @param {Object} deliverable Deliverable.
  * @return {string} Text.
  */
-const approvalText = ( publication ) => {
+const approvalText = ( publication, deliverable ) => {
+	// Imported from an occasion's earlier asset editor (#2745).
+	if (
+		publication.legacy_import &&
+		'occasion' === deliverable?.legacy?.source
+	) {
+		return __(
+			'Imported from the occasion’s earlier asset editor, where no approval was recorded.',
+			'fair-events-experimental'
+		);
+	}
 	if ( publication.legacy_import ) {
 		return __(
 			'Imported from the earlier Marketing tab, where no approval was recorded.',
@@ -358,7 +369,7 @@ export function ReadyCard( {
 						to={ publication.use_to }
 					/>
 					<p className="fair-events-marketing-hint">
-						{ approvalText( publication ) }
+						{ approvalText( publication, deliverable ) }
 					</p>
 					<p className="fair-events-marketing-hint">
 						{ sourceIndex >= 0

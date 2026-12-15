@@ -1,17 +1,22 @@
 /**
- * Marketing overview: occasions for non-event promotions (#2719) and the
- * event dates that need marketing attention (#2731).
+ * Marketing overview: occasions for non-event promotions (#2719, on
+ * Production and Ready to publish since #2745) and the event dates that
+ * need marketing attention (#2731).
  *
  * An organizer opens the top-level Marketing menu, creates a Summer
- * promotion occasion with a text asset and an image asset and a separate
- * Website launch occasion, reloads and finds each occasion's assets on
- * their own. A team member assigned to the Summer promotion signs in on the
- * occasion's read-only page, sees its assets, copies the text and downloads
- * the image; a signed-in member who is not assigned cannot see it. The page
- * stays usable at a phone width. The organizer follows a recurring date
- * with assets from the overview to its Marketing tab, and former Marketing
- * Assets bookmarks redirect for organizers only, and not at all while the
- * feature is off.
+ * promotion occasion, saves its private image brief, makes a text and an
+ * image deliverable through the Media Library and moves both to Ready to
+ * publish, then creates a separate Website launch occasion with its own
+ * work; after a reload each occasion lists only its own. A team member
+ * assigned to the Summer promotion signs in on the occasion's page, sees
+ * only what is ready to publish, copies the text and downloads the image; a
+ * signed-in member who is not assigned cannot see it, and the page stays
+ * usable at a phone width. The organizer then makes a video with ordered
+ * stills, asks the assigned member for feedback, the member approves it
+ * signed in on the review page, and the organizer publishes it to the team
+ * page. The organizer follows a recurring date with assets from the
+ * overview to its Marketing tab, and former Marketing Assets bookmarks
+ * redirect for organizers only, and not at all while the feature is off.
  *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-marketing-occasions.spec.js`.
  */
@@ -42,6 +47,76 @@ const daysFromNow = ( days ) => {
 const notice = ( page, text ) =>
 	page.locator( '.components-notice__content', { hasText: text } );
 
+const section = ( page, name ) =>
+	page.getByRole( 'region', { name, exact: true } );
+
+// A minimal MP4 (an ftyp box): enough for WordPress to accept the upload.
+const MP4 = Buffer.concat( [
+	Buffer.from( [ 0, 0, 0, 24 ] ),
+	Buffer.from( 'ftypisom', 'ascii' ),
+	Buffer.from( [ 0, 0, 2, 0 ] ),
+	Buffer.from( 'isomiso2', 'ascii' ),
+] );
+
+/**
+ * Upload files in the open Media Library frame and select them.
+ *
+ * @param {import('@playwright/test').Page} page  Page.
+ * @param {string}                          name  Button opening the frame.
+ * @param {Object[]}                        files Playwright file payloads.
+ */
+const pickFromMediaLibrary = async ( page, name, files ) => {
+	await page.getByRole( 'button', { name } ).click();
+	const modal = page.locator( '.media-modal:visible' );
+	await expect( modal ).toBeVisible();
+	await modal.locator( 'input[type="file"]' ).setInputFiles( files );
+	await expect(
+		modal.locator( '.attachments .attachment.selected:not(.uploading)' )
+	).toHaveCount( files.length, { timeout: 30000 } );
+	await modal.locator( '.media-button-select' ).click();
+};
+
+/**
+ * Create a deliverable in Production from the open occasion.
+ *
+ * @param {import('@playwright/test').Page} page   Page.
+ * @param {string}                          label  Name.
+ * @param {Function}                        [fill] Fills kind, text and files.
+ */
+const createDeliverable = async ( page, label, fill = async () => {} ) => {
+	await page.getByRole( 'button', { name: 'New deliverable' } ).click();
+	await page
+		.getByRole( 'textbox', { name: 'Name', exact: true } )
+		.fill( label );
+	await fill();
+	await page.getByRole( 'button', { name: 'Create deliverable' } ).click();
+	await expect(
+		notice( page, `“${ label }” was created in Production.` )
+	).toBeVisible();
+};
+
+/**
+ * Move a Production card's latest revision to Ready to publish.
+ *
+ * @param {import('@playwright/test').Page} page  Page.
+ * @param {string}                          label Deliverable name.
+ */
+const publish = async ( page, label ) => {
+	await section( page, 'Production' )
+		.getByRole( 'region', { name: label } )
+		.getByRole( 'button', { name: 'Move to Ready to publish' } )
+		.click();
+	await page
+		.getByRole( 'dialog', {
+			name: `Move to Ready to publish — ${ label }`,
+		} )
+		.getByRole( 'button', { name: 'Move to Ready to publish' } )
+		.click();
+	await expect(
+		notice( page, `“${ label }” is ready to publish.` )
+	).toBeVisible();
+};
+
 test.describe( 'Marketing occasions', () => {
 	test.describe.configure( { mode: 'serial' } );
 
@@ -54,6 +129,8 @@ test.describe( 'Marketing occasions', () => {
 	const memberIds = [];
 	const userIds = [];
 	const logins = {};
+	const people = {};
+	const stem = `e2e-occasion-${ suffix }`;
 	let previous;
 	let previousTeam;
 	let memberLink;
@@ -94,10 +171,14 @@ test.describe( 'Marketing occasions', () => {
 			for ( const userId of userIds ) {
 				removeEventTeamFixtures( { userId } );
 			}
+			wpCli(
+				`eval 'foreach ( get_posts( array( "post_type" => "attachment", "post_status" => "any", "s" => "${ stem }", "fields" => "ids", "posts_per_page" => -1 ) ) as $id ) { wp_delete_attachment( $id, true ); }'`,
+				{ allowFailure: true }
+			);
 		}
 	} );
 
-	test( 'organizer creates and reopens occasions with text and image assets', async ( {
+	test( 'organizer creates and reopens occasions with text and image work', async ( {
 		page,
 	} ) => {
 		await loginAsAdmin( page );
@@ -119,7 +200,7 @@ test.describe( 'Marketing occasions', () => {
 			page.getByRole( 'heading', { name: 'Events' } )
 		).toBeVisible();
 
-		// Summer promotion: a text asset and an image asset.
+		// Summer promotion: a private brief, a text and an image.
 		await page.getByLabel( 'New occasion name' ).fill( summerName );
 		await page.getByRole( 'button', { name: 'Create occasion' } ).click();
 		await expect(
@@ -128,49 +209,40 @@ test.describe( 'Marketing occasions', () => {
 		occasionIds.push(
 			Number( new URL( page.url() ).searchParams.get( 'occasion' ) )
 		);
-
-		await page.getByRole( 'button', { name: 'Add asset' } ).click();
-		await page
-			.getByLabel( 'Label', { exact: true } )
-			.fill( 'Instagram post' );
-		await page
-			.getByLabel( 'Text', { exact: true } )
-			.fill( 'Summer is here' );
-		await page.getByRole( 'button', { name: 'Add asset' } ).click();
-		await expect( notice( page, 'Asset saved.' ) ).toBeVisible();
-
-		await page.getByRole( 'button', { name: 'Add asset' } ).click();
-		await page.getByLabel( 'Label', { exact: true } ).fill( 'Banner' );
-		await page.getByLabel( 'Image', { exact: true } ).setInputFiles( {
-			name: `summer-${ suffix }.png`,
-			mimeType: 'image/png',
-			buffer: png( 40, 30 ),
-		} );
-		await page.getByRole( 'button', { name: 'Add asset' } ).click();
-		await expect( page.getByText( 'Image: summer-' ) ).toBeVisible();
-
-		// A broken image is refused and what was typed stays.
-		await page.getByRole( 'button', { name: 'Add asset' } ).click();
-		await page.getByLabel( 'Label', { exact: true } ).fill( 'Broken' );
-		await page.getByLabel( 'Image', { exact: true } ).setInputFiles( {
-			name: 'broken.png',
-			mimeType: 'image/png',
-			buffer: png( 40, 30 ),
-		} );
-		await page.getByLabel( 'Image', { exact: true } ).setInputFiles( {
-			name: 'broken.txt',
-			mimeType: 'text/plain',
-			buffer: Buffer.from( 'not an image' ),
-		} );
 		await expect(
-			notice( page, 'Choose a JPEG, PNG, GIF or WebP image.' )
+			page.getByText( '0 in Production · 0 ready to publish' )
 		).toBeVisible();
-		await expect( page.getByLabel( 'Label', { exact: true } ) ).toHaveValue(
-			'Broken'
-		);
-		await page.getByRole( 'button', { name: 'Cancel' } ).click();
 
-		// Website launch: its own occasion with its own asset.
+		await page
+			.getByRole( 'textbox', { name: 'Image brief' } )
+			.fill( 'Orange palette.\nAlways show the date.' );
+		await page.getByRole( 'button', { name: 'Save image brief' } ).click();
+		await expect( notice( page, 'Image brief saved.' ) ).toBeVisible();
+
+		await createDeliverable( page, 'Instagram post', () =>
+			page
+				.getByRole( 'textbox', {
+					name: 'Accompanying text (optional)',
+				} )
+				.fill( 'Summer is here!' )
+		);
+		await createDeliverable( page, 'Banner', async () => {
+			// The visibility note is shown before the Media Library opens.
+			await expect(
+				notice( page, /although the occasion page itself is private/ )
+			).toBeVisible();
+			await pickFromMediaLibrary( page, 'Choose or upload image', [
+				{
+					name: `${ stem }-banner.png`,
+					mimeType: 'image/png',
+					buffer: png( 40, 30 ),
+				},
+			] );
+		} );
+		await publish( page, 'Instagram post' );
+		await publish( page, 'Banner' );
+
+		// Website launch: its own occasion with its own work.
 		await page.getByRole( 'button', { name: '← All occasions' } ).click();
 		await page.getByLabel( 'New occasion name' ).fill( launchName );
 		await page.getByRole( 'button', { name: 'Create occasion' } ).click();
@@ -180,51 +252,51 @@ test.describe( 'Marketing occasions', () => {
 		occasionIds.push(
 			Number( new URL( page.url() ).searchParams.get( 'occasion' ) )
 		);
-		await page.getByRole( 'button', { name: 'Add asset' } ).click();
-		await page
-			.getByLabel( 'Label', { exact: true } )
-			.fill( 'Launch message' );
-		await page.getByLabel( 'Text', { exact: true } ).fill( 'We are live' );
-		await page.getByRole( 'button', { name: 'Add asset' } ).click();
-		await expect( notice( page, 'Asset saved.' ) ).toBeVisible();
+		await expect(
+			page.getByRole( 'textbox', { name: 'Image brief' } )
+		).toHaveValue( '' );
+		await createDeliverable( page, 'Launch message', () =>
+			page
+				.getByRole( 'textbox', {
+					name: 'Accompanying text (optional)',
+				} )
+				.fill( 'We are live' )
+		);
 
-		// Reload: the occasion and its asset come back, and only its own.
+		// Reload: each occasion keeps only its own work and brief.
 		await page.reload();
-		const assets = page.locator( '.fair-events-marketing-assets__asset' );
-		await expect( assets ).toHaveCount( 1 );
-		await expect( assets ).toContainText( 'Launch message' );
+		await expect(
+			section( page, 'Production' ).getByRole( 'region', {
+				name: 'Launch message',
+			} )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'region', { name: 'Instagram post' } )
+		).toHaveCount( 0 );
 
 		await page.getByRole( 'button', { name: '← All occasions' } ).click();
-		await page.getByRole( 'link', { name: summerName } ).click();
-		await expect( assets ).toHaveCount( 2 );
-		await expect( assets.first() ).toContainText( 'Instagram post' );
-		await expect( assets.nth( 1 ) ).toContainText( 'Banner' );
-
-		// Edit a saved asset.
-		await page
-			.locator( '.fair-events-marketing-assets__asset', {
-				hasText: 'Instagram post',
-			} )
-			.getByRole( 'button', { name: 'Edit' } )
-			.click();
-		await page
-			.getByLabel( 'Text', { exact: true } )
-			.fill( 'Summer is here!' );
-		await page.getByRole( 'button', { name: 'Save asset' } ).click();
-		await expect( notice( page, 'Asset saved.' ) ).toBeVisible();
-		await expect( page.getByText( 'Summer is here!' ) ).toBeVisible();
-
-		// The organizer downloads the saved image.
-		const download = page.waitForEvent( 'download' );
-		await page
-			.locator( '.fair-events-marketing-assets__asset', {
-				hasText: 'Banner',
-			} )
-			.getByRole( 'button', { name: 'Download image' } )
-			.click();
-		expect( ( await download ).suggestedFilename() ).toMatch(
-			/^summer-.*\.png$/
+		const summerRow = page
+			.getByRole( 'row' )
+			.filter( { hasText: summerName } );
+		await expect( summerRow ).toContainText(
+			'0 in Production · 2 ready to publish'
 		);
+		await summerRow.getByRole( 'link', { name: summerName } ).click();
+		await expect(
+			page.getByRole( 'textbox', { name: 'Image brief' } )
+		).toHaveValue( 'Orange palette.\nAlways show the date.' );
+		const ready = section( page, 'Ready to publish' );
+		await expect(
+			ready.getByRole( 'region', { name: 'Instagram post' } )
+		).toContainText( 'Summer is here!' );
+		await expect(
+			ready
+				.getByRole( 'region', { name: 'Banner' } )
+				.getByRole( 'img', { name: 'Image' } )
+		).toBeVisible();
+		await expect(
+			page.getByRole( 'region', { name: 'Launch message' } )
+		).toHaveCount( 0 );
 	} );
 
 	test( 'an assigned team member reads the occasion; an unassigned one cannot', async ( {
@@ -245,7 +317,6 @@ test.describe( 'Marketing occasions', () => {
 		await loginAsAdmin( page );
 		await page.goto( PAGE );
 		await page.waitForFunction( () => window.wp?.apiFetch );
-		const people = {};
 		for ( const [ index, key ] of [ 'maya', 'noor' ].entries() ) {
 			const member = await apiFetch( page, {
 				path: '/fair-events/v1/team-members',
@@ -284,17 +355,25 @@ test.describe( 'Marketing occasions', () => {
 			await expect(
 				member.getByRole( 'button', { name: 'Copy text' } )
 			).toBeVisible();
+			// No brief, no drafts, no feedback link without a request.
+			await expect( member.getByText( 'Orange palette.' ) ).toHaveCount(
+				0
+			);
+			await expect( member.getByText( 'Launch message' ) ).toHaveCount(
+				0
+			);
 			await expect(
-				member.getByRole( 'button', { name: 'Edit' } )
+				member.getByRole( 'link', {
+					name: 'Give feedback on work in progress',
+				} )
 			).toHaveCount( 0 );
 
-			const download = member.waitForEvent( 'download' );
-			await member
-				.getByRole( 'button', { name: 'Download image' } )
-				.click();
-			expect( ( await download ).suggestedFilename() ).toMatch(
-				/\.png$/
-			);
+			// Ready to publish files are Media Library links.
+			const [ download ] = await Promise.all( [
+				member.waitForEvent( 'download' ),
+				member.getByRole( 'link', { name: 'Download image' } ).click(),
+			] );
+			expect( download.suggestedFilename() ).toMatch( /\.png$/ );
 
 			// Phone width: no sideways scrolling.
 			await member.setViewportSize( { width: 375, height: 700 } );
@@ -333,6 +412,145 @@ test.describe( 'Marketing occasions', () => {
 					document.documentElement.clientWidth
 			)
 		).toBe( true );
+	} );
+
+	test( 'publishes a reviewed occasion video with ordered stills', async ( {
+		page,
+		browser,
+	} ) => {
+		await loginAsAdmin( page );
+		await page.goto( `${ PAGE }&occasion=${ occasionIds[ 0 ] }` );
+
+		await createDeliverable( page, 'Teaser', async () => {
+			await page
+				.getByRole( 'radio', {
+					name: 'A video, with the stills it was made from',
+				} )
+				.check();
+			await pickFromMediaLibrary( page, 'Choose or upload video', [
+				{
+					name: `${ stem }-teaser.mp4`,
+					mimeType: 'video/mp4',
+					buffer: MP4,
+				},
+			] );
+			await pickFromMediaLibrary( page, 'Add stills', [
+				{
+					name: `${ stem }-still-a.png`,
+					mimeType: 'image/png',
+					buffer: png( 32, 18, [ 200, 60, 90 ] ),
+				},
+				{
+					name: `${ stem }-still-b.png`,
+					mimeType: 'image/png',
+					buffer: png( 32, 18, [ 60, 160, 90 ] ),
+				},
+			] );
+			await page
+				.getByRole( 'textbox', {
+					name: 'Accompanying text (optional)',
+				} )
+				.fill( 'Five summer workshops' );
+		} );
+
+		// Ask the assigned member about revision 1, signed in.
+		await page.getByRole( 'button', { name: 'Request feedback' } ).click();
+		const request = page.getByRole( 'dialog', {
+			name: 'Request feedback',
+		} );
+		await request.getByLabel( 'Teaser, revision 1' ).check();
+		await expect( request.getByLabel( people.noor ) ).toHaveCount( 0 );
+		await request.getByLabel( people.maya ).check();
+		await request.getByRole( 'button', { name: 'Send request' } ).click();
+		await expect( request.getByText( /^Request sent\./ ) ).toBeVisible();
+		await expect(
+			request.getByRole( 'button', { name: /Copy review page link/ } )
+		).toBeVisible();
+		await request.getByRole( 'button', { name: 'Done' } ).click();
+		await expect( page.getByText( 'Can review' ) ).toBeVisible();
+
+		const reviewUrl = `/?fair_marketing_occasion_review=${ occasionIds[ 0 ] }`;
+		const memberContext = await browser.newContext();
+		try {
+			const member = await memberContext.newPage();
+			await loginAs( member, logins.maya, password );
+
+			// The team page links to the review.
+			await member.goto( memberLink );
+			await member
+				.getByRole( 'link', {
+					name: 'Give feedback on work in progress',
+				} )
+				.click();
+			await expect( member ).toHaveURL(
+				/fair_marketing_occasion_review=/
+			);
+			await expect(
+				member.getByRole( 'heading', { name: 'Teaser' } )
+			).toBeVisible();
+			await expect(
+				member.getByText( 'Stills, in order' )
+			).toBeVisible();
+			await expect( member.getByText( /^Still \d$/ ) ).toHaveText( [
+				'Still 1',
+				'Still 2',
+			] );
+			await expect(
+				member.getByText( `${ stem }-still-a.png` )
+			).toBeVisible();
+			await member.getByRole( 'button', { name: 'Approve' } ).click();
+			await expect(
+				member.getByText( 'Verdict saved: Approve.' )
+			).toBeVisible();
+		} finally {
+			await memberContext.close();
+		}
+
+		// An unassigned member reaches no review.
+		const otherContext = await browser.newContext();
+		try {
+			const stranger = await otherContext.newPage();
+			await loginAs( stranger, logins.noor, password );
+			await stranger.goto( reviewUrl );
+			await expect( stranger.getByRole( 'alert' ) ).toBeVisible();
+			await expect(
+				stranger.getByRole( 'heading', { name: 'Teaser' } )
+			).toHaveCount( 0 );
+		} finally {
+			await otherContext.close();
+		}
+
+		// The organizer sees the verdict and publishes the revision.
+		await page.reload();
+		const card = section( page, 'Production' ).getByRole( 'region', {
+			name: 'Teaser',
+		} );
+		await expect( card ).toContainText( `${ people.maya }: Approve` );
+		await publish( page, 'Teaser' );
+		await expect(
+			page.getByText( '0 in Production · 3 ready to publish' )
+		).toBeVisible();
+
+		// The team page shows the video with its stills in order.
+		const teamContext = await browser.newContext();
+		try {
+			const member = await teamContext.newPage();
+			await loginAs( member, logins.maya, password );
+			await member.goto( memberLink );
+			const teaser = member.getByRole( 'article', { name: 'Teaser' } );
+			await expect( teaser ).toContainText( 'Five summer workshops' );
+			await expect(
+				teaser.getByRole( 'link', { name: 'Download video' } )
+			).toBeVisible();
+			await expect(
+				teaser.getByRole( 'link', { name: /^Download Still \d$/ } )
+			).toHaveText( [ 'Download Still 1', 'Download Still 2' ] );
+			await expect(
+				teaser.getByRole( 'img', { name: /Still 1/ } )
+			).toHaveAttribute( 'src', new RegExp( `${ stem }-still-a` ) );
+		} finally {
+			await teamContext.close();
+		}
 	} );
 
 	test( 'the organizer reopens an occasion and follows a recurring date to its Marketing tab', async ( {

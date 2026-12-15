@@ -95,7 +95,9 @@ export default function DetailsEditor( {
 	const blocker = detailsBlocker( form, original, needs, options );
 	const fieldErrors = error?.params || {};
 
-	const canAddMembers = !! options.team?.available;
+	// Occasions (#2745) link no team members or schedule items.
+	const links = false !== options.links_available;
+	const canAddMembers = links && !! options.team?.available;
 	const teamMembers = options.team?.members || [];
 	const offered = [ ...teamMembers ];
 	linkedMembers.forEach( ( member ) => {
@@ -190,167 +192,179 @@ export default function DetailsEditor( {
 						__nextHasNoMarginBottom
 					/>
 
-					<fieldset className="fair-events-marketing-fieldset">
-						<legend>
-							{ __( 'Team members', 'fair-events-experimental' ) }
-						</legend>
-						<p className="fair-events-marketing-hint">
-							{ __(
-								'The name and surname of each linked team member are shown on the public marketing assets page, and visitors can filter by them. You confirm this when you save. Contact details are never shown.',
-								'fair-events-experimental'
-							) }
-						</p>
-						{ ! canAddMembers && (
-							<p className="fair-events-marketing-hint">
-								{ __(
-									'Team management is turned off, so no team members can be added. Members already linked can be removed.',
-									'fair-events-experimental'
+					{ links && (
+						<>
+							<fieldset className="fair-events-marketing-fieldset">
+								<legend>
+									{ __(
+										'Team members',
+										'fair-events-experimental'
+									) }
+								</legend>
+								<p className="fair-events-marketing-hint">
+									{ __(
+										'The name and surname of each linked team member are shown on the public marketing assets page, and visitors can filter by them. You confirm this when you save. Contact details are never shown.',
+										'fair-events-experimental'
+									) }
+								</p>
+								{ ! canAddMembers && (
+									<p className="fair-events-marketing-hint">
+										{ __(
+											'Team management is turned off, so no team members can be added. Members already linked can be removed.',
+											'fair-events-experimental'
+										) }
+									</p>
 								) }
-							</p>
-						) }
-						{ canAddMembers && offered.length === 0 && (
-							<p className="fair-events-marketing-hint">
-								{ __(
-									'This event has no team yet. Add team members in Event Details to link them here.',
-									'fair-events-experimental'
+								{ canAddMembers && offered.length === 0 && (
+									<p className="fair-events-marketing-hint">
+										{ __(
+											'This event has no team yet. Add team members in Event Details to link them here.',
+											'fair-events-experimental'
+										) }
+									</p>
 								) }
-							</p>
-						) }
-						{ offered
-							.filter(
-								( member ) =>
-									canAddMembers ||
-									original.memberIds.includes( member.id )
-							)
-							.map( ( member ) => {
-								const checked = form.memberIds.includes(
-									member.id
-								);
-								const onTeam = teamMembers.some(
-									( other ) => other.id === member.id
-								);
-								const notPublic = linkedMembers.some(
-									( other ) =>
-										other.id === member.id &&
-										false === other.public
-								);
-								return (
+								{ offered
+									.filter(
+										( member ) =>
+											canAddMembers ||
+											original.memberIds.includes(
+												member.id
+											)
+									)
+									.map( ( member ) => {
+										const checked = form.memberIds.includes(
+											member.id
+										);
+										const onTeam = teamMembers.some(
+											( other ) => other.id === member.id
+										);
+										const notPublic = linkedMembers.some(
+											( other ) =>
+												other.id === member.id &&
+												false === other.public
+										);
+										return (
+											<CheckboxControl
+												key={ member.id }
+												label={
+													notPublic
+														? sprintf(
+																/* translators: %s: team member name */
+																__(
+																	'%s (name not public)',
+																	'fair-events-experimental'
+																),
+																memberName(
+																	member
+																)
+															)
+														: memberName( member )
+												}
+												checked={ checked }
+												disabled={
+													saving ||
+													( ! checked &&
+														( ! canAddMembers ||
+															! onTeam ) )
+												}
+												onChange={ ( isChecked ) =>
+													set( {
+														memberIds: isChecked
+															? [
+																	...form.memberIds,
+																	member.id,
+																]
+															: form.memberIds.filter(
+																	( id ) =>
+																		id !==
+																		member.id
+																),
+													} )
+												}
+												__nextHasNoMarginBottom
+											/>
+										);
+									} ) }
+								{ offerPublication && (
 									<CheckboxControl
-										key={ member.id }
-										label={
-											notPublic
+										label={ __(
+											'Show these names on the public marketing assets page',
+											'fair-events-experimental'
+										) }
+										help={
+											needs.added.length > 0
 												? sprintf(
-														/* translators: %s: team member name */
+														/* translators: %s: comma-separated team member names */
 														__(
-															'%s (name not public)',
+															'Required to link new team members. Becomes public: %s.',
 															'fair-events-experimental'
 														),
-														memberName( member )
+														becomingPublic
+															.map( nameOf )
+															.join( ', ' )
 													)
-												: memberName( member )
-										}
-										checked={ checked }
-										disabled={
-											saving ||
-											( ! checked &&
-												( ! canAddMembers ||
-													! onTeam ) )
-										}
-										onChange={ ( isChecked ) =>
-											set( {
-												memberIds: isChecked
-													? [
-															...form.memberIds,
-															member.id,
-														]
-													: form.memberIds.filter(
-															( id ) =>
-																id !== member.id
+												: sprintf(
+														/* translators: %s: comma-separated team member names */
+														__(
+															'Optional. Becomes public: %s. Leave it unchecked to keep these names private.',
+															'fair-events-experimental'
 														),
-											} )
+														becomingPublic
+															.map( nameOf )
+															.join( ', ' )
+													)
 										}
+										checked={ form.publishMemberNames }
+										onChange={ ( publishMemberNames ) =>
+											set( { publishMemberNames } )
+										}
+										disabled={ saving }
 										__nextHasNoMarginBottom
 									/>
-								);
-							} ) }
-						{ offerPublication && (
-							<CheckboxControl
+								) }
+								{ fieldErrors.member_ids && (
+									<p className="fair-events-marketing-problem">
+										{ fieldErrors.member_ids }
+									</p>
+								) }
+							</fieldset>
+
+							<SelectControl
 								label={ __(
-									'Show these names on the public marketing assets page',
+									'Schedule item',
 									'fair-events-experimental'
 								) }
-								help={
-									needs.added.length > 0
-										? sprintf(
-												/* translators: %s: comma-separated team member names */
-												__(
-													'Required to link new team members. Becomes public: %s.',
-													'fair-events-experimental'
-												),
-												becomingPublic
-													.map( nameOf )
-													.join( ', ' )
-											)
-										: sprintf(
-												/* translators: %s: comma-separated team member names */
-												__(
-													'Optional. Becomes public: %s. Leave it unchecked to keep these names private.',
-													'fair-events-experimental'
-												),
-												becomingPublic
-													.map( nameOf )
-													.join( ', ' )
-											)
+								value={
+									form.scheduleItemId
+										? String( form.scheduleItemId )
+										: ''
 								}
-								checked={ form.publishMemberNames }
-								onChange={ ( publishMemberNames ) =>
-									set( { publishMemberNames } )
+								options={ scheduleOptions }
+								onChange={ ( value ) =>
+									set( {
+										scheduleItemId: value
+											? Number.parseInt( value, 10 )
+											: null,
+									} )
+								}
+								help={
+									fieldErrors.schedule_item_id ||
+									( canPickSchedule
+										? __(
+												'Optional: the workshop or programme item this deliverable promotes.',
+												'fair-events-experimental'
+											)
+										: __(
+												'This event’s schedule is turned off, so no schedule item can be linked. A linked item can be removed.',
+												'fair-events-experimental'
+											) )
 								}
 								disabled={ saving }
+								__next40pxDefaultSize
 								__nextHasNoMarginBottom
 							/>
-						) }
-						{ fieldErrors.member_ids && (
-							<p className="fair-events-marketing-problem">
-								{ fieldErrors.member_ids }
-							</p>
-						) }
-					</fieldset>
-
-					<SelectControl
-						label={ __(
-							'Schedule item',
-							'fair-events-experimental'
-						) }
-						value={
-							form.scheduleItemId
-								? String( form.scheduleItemId )
-								: ''
-						}
-						options={ scheduleOptions }
-						onChange={ ( value ) =>
-							set( {
-								scheduleItemId: value
-									? Number.parseInt( value, 10 )
-									: null,
-							} )
-						}
-						help={
-							fieldErrors.schedule_item_id ||
-							( canPickSchedule
-								? __(
-										'Optional: the workshop or programme item this deliverable promotes.',
-										'fair-events-experimental'
-									)
-								: __(
-										'This event’s schedule is turned off, so no schedule item can be linked. A linked item can be removed.',
-										'fair-events-experimental'
-									) )
-						}
-						disabled={ saving }
-						__next40pxDefaultSize
-						__nextHasNoMarginBottom
-					/>
+						</>
+					) }
 
 					{ error && (
 						<Notice status="error" isDismissible={ false }>

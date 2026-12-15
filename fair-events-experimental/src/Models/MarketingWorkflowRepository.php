@@ -16,7 +16,7 @@ defined( 'WPINC' ) || die;
  * Reads and writes the two-phase marketing workflow (#2733).
  *
  * - A **deliverable** is one piece the team needs, owned by an owner
- *   (`owner_type` `event_date` today; occasions follow in #2745). Its `kind`
+ *   (`owner_type` `event_date`, or `occasion` since #2745). Its `kind`
  *   is `image` (one image, optionally with its SVG source), `frames`
  *   (ordered images) or `video` (one video with optional ordered stills).
  * - An **alternative** is a different design of the same deliverable.
@@ -80,12 +80,19 @@ class MarketingWorkflowRepository {
 	 * Owner types.
 	 */
 	public const OWNER_EVENT_DATE = 'event_date';
+	public const OWNER_OCCASION   = 'occasion';
 
 	/**
 	 * Legacy sources of mirrored rows.
 	 */
 	public const LEGACY_MARKETING  = 'marketing';
 	public const LEGACY_PRODUCTION = 'production';
+
+	/**
+	 * Legacy source of deliverables imported from marketing occasion assets
+	 * (#2745). Their legacy ID is the occasion asset's ID.
+	 */
+	public const LEGACY_OCCASION = 'occasion';
 
 	/**
 	 * Revision origins: mirrored from a legacy row, or saved natively.

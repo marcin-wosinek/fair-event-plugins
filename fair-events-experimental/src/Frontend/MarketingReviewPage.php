@@ -100,6 +100,28 @@ class MarketingReviewPage {
 	}
 
 	/**
+	 * Output the page shell of an occasion's signed-in review (#2745).
+	 *
+	 * @param int $occasion_id Occasion ID.
+	 * @return void
+	 */
+	public static function render_occasion( $occasion_id ) {
+		ReviewPageShell::render(
+			array(
+				'block'          => 'fair-marketing-review',
+				'handle'         => self::HANDLE,
+				'build'          => 'marketing-review',
+				'heading'        => __( 'Marketing feedback', 'fair-events-experimental' ),
+				'no_js'          => __( 'Turn on JavaScript to see the work to review.', 'fair-events-experimental' ),
+				'app_attributes' => array(
+					'data-access'      => 'occasion',
+					'data-occasion-id' => (int) $occasion_id,
+				),
+			)
+		);
+	}
+
+	/**
 	 * Output the page shell.
 	 *
 	 * @param string $access        `link` or `account`.

@@ -777,6 +777,16 @@ class Plugin {
 			},
 			6
 		);
+		// Marketing occasions move onto the workflow (#2745) once both their
+		// tables exist: one occasion at a time, each switched over only after
+		// all its assets were imported; a failed one is retried later.
+		add_action(
+			'init',
+			static function () {
+				( new \FairEventsExperimental\Services\MarketingWorkflow\OccasionMigration() )->maybe_migrate();
+			},
+			7
+		);
 
 		if ( is_admin() ) {
 			add_action( 'fair_events_manage_event_enqueue_assets', array( $this, 'enqueue_manage_event_marketing_assets' ) );

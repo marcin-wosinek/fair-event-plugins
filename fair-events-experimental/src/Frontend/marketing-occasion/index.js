@@ -9,6 +9,7 @@
 
 import { createRoot } from '@wordpress/element';
 import App from './App.js';
+import '../marketing-assets/marketing-assets.css';
 import './marketing-occasion.css';
 
 export const ROOT_SELECTOR = '.fair-marketing-occasion__app';

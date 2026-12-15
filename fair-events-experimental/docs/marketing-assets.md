@@ -1132,6 +1132,11 @@ asset API still accepts `marketing_asset_id`).
 
 ## Marketing occasions (#2719)
 
+> Since #2745 occasions use Production and Ready to publish; see
+> [Occasions on Production and Ready to publish](#occasions-on-production-and-ready-to-publish-2745).
+> The asset editor below remains only for an occasion whose import has not
+> finished.
+
 The **Occasions** section of the Marketing overview keeps promotional text and
 images for **occasions** that are not events, such as a summer promotion or a
 website launch. Event assets stay in the Marketing tab of Manage Event, with
@@ -1189,3 +1194,75 @@ Anonymous requests get 401, other users 403, and an asset ID outside the
 occasion in the URL is a 404. Updates are `POST` because PHP reads multipart
 bodies only on `POST`. Fetch images through `apiFetch` with `parse: false`
 and read the blob.
+
+## Occasions on Production and Ready to publish (#2745)
+
+New occasions start on the same workflow as event dates (`workflow = 1` on
+the occasion row, occasions DB 2): the occasion page shows the private
+image brief, Production, feedback requests and Ready to publish with the
+components of the Marketing tab (`owner.js` → `occasionOwner( id )`).
+Deliverables are stored with `owner_type = 'occasion'`, `owner_id` = the
+occasion ID. Occasions have no schedule items and no member links per
+deliverable; the occasion's assignment is the team.
+
+### REST
+
+| Route                                                                                    | Who                                    |
+| ---------------------------------------------------------------------------------------- | -------------------------------------- |
+| `/fair-events/v1/marketing-occasions/{id}/marketing-deliverables` (and the same subroutes as event dates) | organizers                 |
+| `GET …/marketing-deliverables/options`, `POST …/marketing-deliverables/sources`          | organizers (`upload_files` for sources) |
+| `GET`, `POST /fair-events-experimental/v1/marketing-occasions/{id}/image-brief`          | organizers: browser session or application password |
+| `GET`, `POST /fair-events/v1/marketing-occasions/{id}/marketing-reviews`, `POST …/invitations/{invitation_id}/revoke` | organizers |
+| `GET /fair-events/v1/marketing-occasions/{id}/marketing-review`, `POST …/revisions/{revision_id}/comments`, `PUT …/revisions/{revision_id}/verdict` | signed-in members named in an active request |
+
+Workflow routes on an occasion that is still on the asset editor answer 409
+`marketing_occasion_not_migrated`; legacy asset writes on a switched
+occasion answer 409 `marketing_occasion_on_workflow`. The image brief
+response is `{ occasion_id, image_brief, max_length }`, `no-store`, with
+the same normalizing and errors as an event date's.
+
+### Team page and reviews
+
+- `?fair_marketing_occasion={id}` (`GET /marketing-occasions/{id}` for
+  members) returns `items`: the Ready to publish versions only, shaped like
+  the public event page's items (Media Library URLs, stills and frames in
+  order). Briefs, drafts and review history are never included. The page
+  stays signed-in only, `noindex` and uncached.
+- Reviews are signed in only, with no personal links. A request names
+  revisions of the occasion and assigned members whose profile has a linked
+  account (`owner_type = 'occasion'` on `fair_events_marketing_reviews`,
+  reviews DB 4; `event_date_id` holds the owner ID). The review page is
+  `?fair_marketing_occasion_review={id}`; signed-out visitors are sent to log
+  in. Every read and write rechecks the profile, the assignment, the
+  request's invitation and that the revision belongs to the request: the
+  member sees only the revisions of their active requests. Removing the
+  assignment or the request ends access on the next request.
+- Event review links and event IDs are unaffected: every event lookup is
+  filtered to `owner_type = 'event_date'`, so an occasion and an event date
+  with the same ID never share work or requests.
+
+### Migration
+
+`Services\MarketingWorkflow\OccasionMigration` runs on `init` (priority 7)
+while the bundle is on, under a MySQL `GET_LOCK`, for each occasion with
+`workflow = 0`:
+
+1. Outside a transaction, each legacy image is copied to the Media Library
+   (`wp_upload_bits`), its SHA-1 is checked against the stored bytes, and
+   the attachment is tagged (`_fair_events_occasion_asset_id`,
+   `_fair_events_occasion_image_sha1`). A retry reuses a tagged attachment
+   whose file still matches.
+2. In one transaction, with the occasion row locked (`FOR UPDATE`, which
+   also serializes with legacy asset writes), each asset without a mapped
+   deliverable becomes one single-image deliverable (`legacy` source
+   `occasion`, legacy ID = asset ID) with revision 1 and a Ready to publish
+   item marked as imported without an approval; then `workflow = 1`.
+3. Any failure rolls back; the occasion stays on its legacy page and the
+   next request retries.
+
+The legacy rows and bytes are kept, so the old image route keeps working
+under its access check. **Migrated images become ordinary Media Library
+files: anyone with a file's URL can open it**, like other marketing work.
+Deleting an occasion deletes its deliverables and review requests and keeps
+the Media Library files.
+
