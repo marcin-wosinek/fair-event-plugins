@@ -91,5 +91,6 @@ class Cron {
 		self::unschedule( self::OWNED_HOOKS );
 		delete_option( 'fair_events_experimental_weekly_notification_next_run' );
 		\FairEventsExperimental\Frontend\WeeklySummaryPage::deactivate();
+		\FairEventsExperimental\Frontend\WhatsAppChatPage::deactivate();
 	}
 }

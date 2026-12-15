@@ -82,6 +82,10 @@ class Plugin {
 		// docs/weekly-summary.md.
 		\FairEventsExperimental\Frontend\WeeklySummaryPage::init();
 
+		// Public page that copies a message and opens a WhatsApp chat; see
+		// docs/whatsapp-chat.md.
+		\FairEventsExperimental\Frontend\WhatsAppChatPage::init();
+
 		// Merge experimental feature states into the manage-event enabledFeatures map.
 		// Core owns `ticketing` (base ticket configuration); this plugin's own
 		// `ticketing` setting only controls its extensions, published under a

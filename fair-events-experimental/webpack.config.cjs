@@ -93,6 +93,10 @@ module.exports = {
 			process.cwd(),
 			'src/Frontend/weekly-summary.js'
 		),
+		'frontend/whatsapp-chat': path.resolve(
+			process.cwd(),
+			'src/Frontend/whatsapp-chat.js'
+		),
 		'frontend/marketing-assets': path.resolve(
 			process.cwd(),
 			'src/Frontend/marketing-assets/index.js'
