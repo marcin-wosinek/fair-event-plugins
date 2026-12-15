@@ -185,6 +185,202 @@ class QueryHelper {
 	}
 
 	/**
+	 * Query var marking an events-list query whose automatic Polylang
+	 * language clause may fall back to unassigned posts.
+	 */
+	const LANGUAGE_FALLBACK_VAR = 'fair_events_language_fallback';
+
+	/**
+	 * Query var holding the default-language fallback state that
+	 * filter_language_fallback_types() reads: the managed post types and the
+	 * default language's term_taxonomy_id.
+	 */
+	const LANGUAGE_FALLBACK_STATE_VAR = 'fair_events_language_fallback_state';
+
+	/**
+	 * Treat event posts with no Polylang language as default-language posts
+	 * in a marked events-list query (#2786).
+	 *
+	 * On a default-language page, Polylang restricts a secondary query on a
+	 * translated post type to posts assigned that language, so an event post
+	 * that never received a language (for example, one created before
+	 * translation management was enabled for its post type) silently drops
+	 * out of every list. For such a query this replaces Polylang's automatic
+	 * clause with "default language OR no language", ANDed with the other
+	 * taxonomy filters.
+	 *
+	 * Left untouched: a query that asked for a language itself, a page in a
+	 * secondary language, and post types Polylang does not manage. In a
+	 * query mixing managed and unmanaged post types, unmanaged posts keep
+	 * Polylang's own default-language condition (see
+	 * filter_language_fallback_types()).
+	 *
+	 * Hooked on `pre_get_posts`, after Polylang's `parse_query` has added its
+	 * clause and before WP_Query parses the taxonomy query, orders and
+	 * paginates.
+	 *
+	 * @param \WP_Query $query Query object.
+	 * @return void
+	 */
+	public static function apply_language_fallback( $query ) {
+		if ( ! $query->get( self::LANGUAGE_FALLBACK_VAR ) ) {
+			return;
+		}
+		// The state is set below; never trust one passed in by a caller.
+		$query->set( self::LANGUAGE_FALLBACK_STATE_VAR, '' );
+
+		if ( ! function_exists( 'pll_default_language' ) || ! function_exists( 'pll_current_language' ) || ! function_exists( 'pll_is_translated_post_type' ) ) {
+			return;
+		}
+
+		$default_language = pll_default_language();
+		if ( ! is_string( $default_language ) || '' === $default_language || pll_current_language() !== $default_language ) {
+			return;
+		}
+
+		if ( self::has_explicit_language( is_array( $query->query ) ? $query->query : array() ) ) {
+			return;
+		}
+
+		$post_types    = array_filter( (array) $query->get( 'post_type' ), 'is_string' );
+		$managed_types = array_values( array_filter( $post_types, 'pll_is_translated_post_type' ) );
+		if ( empty( $managed_types ) ) {
+			return;
+		}
+
+		$default_term = get_term_by( 'slug', $default_language, 'language' );
+		if ( ! $default_term instanceof \WP_Term ) {
+			return;
+		}
+		$default_tt_id = (int) $default_term->term_taxonomy_id;
+
+		$tax_query = $query->get( 'tax_query' );
+		if ( ! is_array( $tax_query ) ) {
+			return;
+		}
+
+		$replaced = false;
+		foreach ( $tax_query as $key => $clause ) {
+			if ( 'relation' === $key || ! self::is_default_language_clause( $clause, $default_tt_id ) ) {
+				continue;
+			}
+			$tax_query[ $key ] = array(
+				'relation' => 'OR',
+				$clause,
+				array(
+					'taxonomy' => 'language',
+					'operator' => 'NOT EXISTS',
+				),
+			);
+			$replaced          = true;
+		}
+
+		if ( ! $replaced ) {
+			return;
+		}
+
+		// Polylang ANDs its clause with the others; keep it that way.
+		$tax_query['relation'] = 'AND';
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+		$query->set( 'tax_query', $tax_query );
+
+		if ( count( $managed_types ) < count( $post_types ) ) {
+			$query->set(
+				self::LANGUAGE_FALLBACK_STATE_VAR,
+				array(
+					'managed_types' => $managed_types,
+					'default_tt_id' => $default_tt_id,
+				)
+			);
+		}
+	}
+
+	/**
+	 * Keep unassigned posts of unmanaged post types out of a mixed query.
+	 *
+	 * The fallback from apply_language_fallback() lets posts with no
+	 * language through, but only for post types Polylang manages. A post of an unmanaged type
+	 * still needs the default language, as under Polylang's own clause.
+	 *
+	 * @param string    $where WHERE clause.
+	 * @param \WP_Query $query Query object.
+	 * @return string Modified WHERE clause.
+	 */
+	public static function filter_language_fallback_types( $where, $query ) {
+		global $wpdb;
+
+		$state = $query->get( self::LANGUAGE_FALLBACK_STATE_VAR );
+		if ( ! $query->get( self::LANGUAGE_FALLBACK_VAR ) || ! is_array( $state ) || empty( $state['managed_types'] ) || empty( $state['default_tt_id'] ) ) {
+			return $where;
+		}
+
+		$types = array_values( array_map( 'strval', (array) $state['managed_types'] ) );
+
+		$where .= $wpdb->prepare(
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The IN list placeholders are built from count( $types ).
+			" AND ( {$wpdb->posts}.post_type IN (" . implode( ', ', array_fill( 0, count( $types ), '%s' ) ) . ") OR EXISTS ( SELECT 1 FROM {$wpdb->term_relationships} AS fair_language_tr WHERE fair_language_tr.object_id = {$wpdb->posts}.ID AND fair_language_tr.term_taxonomy_id = %d ) )",
+			array_merge( $types, array( (int) $state['default_tt_id'] ) )
+		);
+
+		return $where;
+	}
+
+	/**
+	 * Whether query args ask for a language themselves.
+	 *
+	 * @param array $args Query args as passed to WP_Query.
+	 * @return bool
+	 */
+	private static function has_explicit_language( array $args ) {
+		if ( isset( $args['lang'] ) ) {
+			return true;
+		}
+
+		return isset( $args['tax_query'] ) && is_array( $args['tax_query'] ) && self::has_language_clause( $args['tax_query'] );
+	}
+
+	/**
+	 * Whether a taxonomy query, at any depth, filters by language.
+	 *
+	 * @param array $tax_query Taxonomy query.
+	 * @return bool
+	 */
+	private static function has_language_clause( array $tax_query ) {
+		foreach ( $tax_query as $clause ) {
+			if ( ! is_array( $clause ) ) {
+				continue;
+			}
+			if ( isset( $clause['taxonomy'] ) && 'language' === $clause['taxonomy'] ) {
+				return true;
+			}
+			if ( self::has_language_clause( $clause ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether a clause is Polylang's automatic clause for the default
+	 * language alone.
+	 *
+	 * @param mixed $clause        Taxonomy query clause.
+	 * @param int   $default_tt_id Default language term_taxonomy_id.
+	 * @return bool
+	 */
+	private static function is_default_language_clause( $clause, $default_tt_id ) {
+		if ( ! is_array( $clause ) || 'language' !== ( $clause['taxonomy'] ?? '' ) ) {
+			return false;
+		}
+		if ( 'term_taxonomy_id' !== ( $clause['field'] ?? '' ) || 'IN' !== strtoupper( (string) ( $clause['operator'] ?? 'IN' ) ) ) {
+			return false;
+		}
+
+		return array( $default_tt_id ) === array_values( array_map( 'intval', (array) ( $clause['terms'] ?? array() ) ) );
+	}
+
+	/**
 	 * Order posts by date
 	 *
 	 * Aggregated (MIN for ascending, MAX for descending) so the expression

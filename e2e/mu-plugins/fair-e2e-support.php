@@ -130,6 +130,112 @@ function pll_get_post_language( $post_id, $field = 'slug' ) {
 	return false;
 }
 
+/**
+ * Test-only Polylang query languages (#2786), from the
+ * fair_e2e_polylang_query option set through the fair-e2e/v1/polylang-query
+ * route below: { default, languages, post_types }. Without that option
+ * these report no language, like a site without Polylang.
+ *
+ * @return array Configuration, or an empty array.
+ */
+function fair_e2e_polylang_query() {
+	$config = get_option( 'fair_e2e_polylang_query', array() );
+	return is_array( $config ) && ! empty( $config['default'] ) ? $config : array();
+}
+
+/**
+ * Test-only Polylang default language.
+ *
+ * @param string $field Only 'slug' is supported.
+ * @return string|false
+ */
+function pll_default_language( $field = 'slug' ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Polylang's signature.
+	$config = fair_e2e_polylang_query();
+	return $config ? (string) $config['default'] : false;
+}
+
+/**
+ * Test-only Polylang current language: the `fair_e2e_lang` request
+ * parameter when it names a configured language, the default otherwise.
+ *
+ * @param string $field Only 'slug' is supported.
+ * @return string|false
+ */
+function pll_current_language( $field = 'slug' ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Polylang's signature.
+	$config = fair_e2e_polylang_query();
+	if ( ! $config ) {
+		return false;
+	}
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Test-only language switch for public pages.
+	$requested = isset( $_GET['fair_e2e_lang'] ) ? sanitize_key( wp_unslash( $_GET['fair_e2e_lang'] ) ) : '';
+	return in_array( $requested, (array) ( $config['languages'] ?? array() ), true ) ? $requested : (string) $config['default'];
+}
+
+/**
+ * Test-only Polylang post-type translation setting.
+ *
+ * @param string|string[] $post_type Post type(s); true when any is managed.
+ * @return bool
+ */
+function pll_is_translated_post_type( $post_type ) {
+	$managed = (array) ( fair_e2e_polylang_query()['post_types'] ?? array() );
+	return (bool) array_intersect( (array) $post_type, $managed );
+}
+
+// Polylang's private language taxonomy, for the query stub below.
+add_action(
+	'init',
+	static function () {
+		if ( ! taxonomy_exists( 'language' ) ) {
+			register_taxonomy(
+				'language',
+				array(),
+				array(
+					'public'    => false,
+					'query_var' => false,
+					'rewrite'   => false,
+				)
+			);
+		}
+	}
+);
+
+// Like Polylang's frontend, restrict a public query on a managed post type
+// that names no language to the current language. Unlike real Polylang, a
+// category filter does not disable this, so specs can isolate fixtures by
+// category.
+add_action(
+	'parse_query',
+	static function ( $query ) {
+		$language = pll_current_language();
+		if ( ! $language || is_admin() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return;
+		}
+		$vars = &$query->query_vars;
+		if ( isset( $vars['lang'] ) || empty( $vars['post_type'] ) || ! pll_is_translated_post_type( $vars['post_type'] ) ) {
+			return;
+		}
+		foreach ( (array) ( $vars['tax_query'] ?? array() ) as $clause ) {
+			if ( is_array( $clause ) && 'language' === ( $clause['taxonomy'] ?? '' ) ) {
+				return;
+			}
+		}
+		$term = get_term_by( 'slug', $language, 'language' );
+		if ( ! $term ) {
+			return;
+		}
+		$tax_query         = is_array( $vars['tax_query'] ?? null ) ? $vars['tax_query'] : array();
+		$tax_query[]       = array(
+			'taxonomy' => 'language',
+			'field'    => 'term_taxonomy_id',
+			'terms'    => array( (int) $term->term_taxonomy_id ),
+			'operator' => 'IN',
+		);
+		$vars['tax_query'] = $tax_query; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+	},
+	6
+);
+
 // Reproduce Polylang's set_object_terms cleanup for a configured post.
 add_action(
 	'set_object_terms',
@@ -269,6 +375,51 @@ add_action(
 					}
 
 					return rest_ensure_response( array( 'updated' => true ) );
+				},
+			)
+		);
+
+		// Configure the test-only Polylang query languages (#2786): creates
+		// the language terms, assigns `post_languages` (post ID => slug), and
+		// returns the term IDs so specs can delete them. An empty `default`
+		// stands for Polylang being inactive.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/polylang-query',
+			array(
+				'methods'             => WP_REST_Server::EDITABLE,
+				'permission_callback' => static function () {
+					return current_user_can( 'manage_options' );
+				},
+				'callback'            => static function ( WP_REST_Request $request ) {
+					$default   = sanitize_key( (string) $request->get_param( 'default' ) );
+					$languages = array_values( array_filter( array_map( 'sanitize_key', (array) $request->get_param( 'languages' ) ) ) );
+					$term_ids  = array();
+					foreach ( $languages as $slug ) {
+						$term = get_term_by( 'slug', $slug, 'language' );
+						if ( ! $term ) {
+							$created = wp_insert_term( $slug, 'language', array( 'slug' => $slug ) );
+							if ( is_wp_error( $created ) ) {
+								return $created;
+							}
+							$term = get_term( $created['term_id'], 'language' );
+						}
+						$term_ids[ $slug ] = (int) $term->term_id;
+					}
+					foreach ( (array) $request->get_param( 'post_languages' ) as $post_id => $slug ) {
+						wp_set_object_terms( absint( $post_id ), '' === (string) $slug ? array() : array( sanitize_key( (string) $slug ) ), 'language' );
+					}
+					update_option(
+						'fair_e2e_polylang_query',
+						'' === $default ? array() : array(
+							'default'    => $default,
+							'languages'  => $languages,
+							'post_types' => array_values( array_map( 'sanitize_key', (array) $request->get_param( 'post_types' ) ) ),
+						),
+						false
+					);
+
+					return rest_ensure_response( array( 'term_ids' => $term_ids ) );
 				},
 			)
 		);

@@ -15,6 +15,7 @@ use FairEvents\Helpers\EventsListSeries;
 use FairEvents\Helpers\EventsListTimeFilters;
 use FairEvents\Helpers\OccurrenceFields;
 use FairEvents\Helpers\PatternResolver;
+use FairEvents\Helpers\QueryHelper;
 use FairEvents\Settings\Settings;
 use FairEvents\Services\EventFeedProvider;
 
@@ -56,12 +57,16 @@ add_filter( 'posts_join', array( 'FairEvents\\Helpers\\QueryHelper', 'join_dates
 add_filter( 'posts_where', array( 'FairEvents\\Helpers\\QueryHelper', 'filter_by_dates' ), 10, 2 );
 add_filter( 'posts_groupby', array( 'FairEvents\\Helpers\\QueryHelper', 'group_by_post' ), 10, 2 );
 add_filter( 'posts_orderby', array( 'FairEvents\\Helpers\\QueryHelper', 'order_by_dates' ), 10, 2 );
+// Polylang: unassigned event posts count as default-language posts (#2786).
+add_action( 'pre_get_posts', array( 'FairEvents\\Helpers\\QueryHelper', 'apply_language_fallback' ), 20 );
+add_filter( 'posts_where', array( 'FairEvents\\Helpers\\QueryHelper', 'filter_language_fallback_types' ), 10, 2 );
 
 $query_args = array(
-	'post_type'              => Settings::get_enabled_post_types(),
-	'posts_per_page'         => -1,
-	'fair_events_date_query' => $query_args_date_filter,
-	'fair_events_order'      => $query_order,
+	'post_type'                        => Settings::get_enabled_post_types(),
+	'posts_per_page'                   => -1,
+	'fair_events_date_query'           => $query_args_date_filter,
+	'fair_events_order'                => $query_order,
+	QueryHelper::LANGUAGE_FALLBACK_VAR => true,
 );
 
 if ( ! empty( $categories ) ) {
@@ -85,8 +90,9 @@ $query_loop_filter_callback = function ( $query, $block ) use ( $query_args ) { 
 		: in_array( $query_post_type, $enabled_post_types, true );
 
 	if ( $is_event_query ) {
-		$query['fair_events_date_query'] = $query_args['fair_events_date_query'];
-		$query['fair_events_order']      = $query_args['fair_events_order'];
+		$query['fair_events_date_query']             = $query_args['fair_events_date_query'];
+		$query['fair_events_order']                  = $query_args['fair_events_order'];
+		$query[ QueryHelper::LANGUAGE_FALLBACK_VAR ] = true;
 		if ( isset( $query_args['tax_query'] ) ) {
 			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
 			$query['tax_query'] = $query_args['tax_query'];
@@ -256,6 +262,8 @@ remove_filter( 'posts_join', array( 'FairEvents\\Helpers\\QueryHelper', 'join_da
 remove_filter( 'posts_where', array( 'FairEvents\\Helpers\\QueryHelper', 'filter_by_dates' ), 10 );
 remove_filter( 'posts_groupby', array( 'FairEvents\\Helpers\\QueryHelper', 'group_by_post' ), 10 );
 remove_filter( 'posts_orderby', array( 'FairEvents\\Helpers\\QueryHelper', 'order_by_dates' ), 10 );
+remove_action( 'pre_get_posts', array( 'FairEvents\\Helpers\\QueryHelper', 'apply_language_fallback' ), 20 );
+remove_filter( 'posts_where', array( 'FairEvents\\Helpers\\QueryHelper', 'filter_language_fallback_types' ), 10 );
 remove_filter( 'query_loop_block_query_vars', $query_loop_filter_callback, 10 );
 
 wp_reset_postdata();
