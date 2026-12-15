@@ -15,16 +15,32 @@ defined( 'WPINC' ) || die;
  * Keeps one queued WP-Cron send per configuration of a weekly notification
  * type, and the bookkeeping that goes with it.
  *
- * Each send is queued on the type's hook with `array( $send_week, $config_id )`,
- * where the send week is the ISO week it goes out in, e.g. '2026-W41', fixed
- * when it is queued. Per configuration it stores the next send under the
- * `next_run` option and the send week last used under `last_sent_week`; a
- * send week that was used is never scheduled again.
+ * Each send is queued on the type's hook with `array( $week, $config_id )`,
+ * the week fixed when it is queued, and stored per configuration under the
+ * `next_run` option. The mode decides what the week is:
  *
- * Recipient selection, composing and delivering the email stay with each
- * dispatcher, as do its delivery claims and history.
+ * - {@see self::MODE_SEND_WEEK} (weekly emails): the ISO week the send goes
+ *   out in, e.g. '2026-W41', stored as `send_week`. The send week last used
+ *   is kept under `last_sent_week` and never scheduled again.
+ * - {@see self::MODE_TARGET_WEEK} (Telegram and Instagram): the first day of
+ *   the calendar week the send covers, e.g. '2026-10-04', stored as
+ *   `week_start`. It follows from the send moment in the site timezone, the
+ *   configuration's `week_scope` and the site's first weekday.
+ *
+ * Recipient selection, composing and delivering stay with each dispatcher,
+ * as do its delivery claims and history.
  */
 class WeeklySendSchedule {
+
+	/**
+	 * Sends queued with the ISO week they go out in.
+	 */
+	public const MODE_SEND_WEEK = 'send_week';
+
+	/**
+	 * Sends queued with the first day of the week they cover.
+	 */
+	public const MODE_TARGET_WEEK = 'week_start';
 
 	/**
 	 * Cron hook.
@@ -41,14 +57,24 @@ class WeeklySendSchedule {
 	private $type;
 
 	/**
+	 * What a queued send's week is, one of the `MODE_*` constants. Also the
+	 * key the week is stored under in the `next_run` option.
+	 *
+	 * @var string
+	 */
+	private $mode;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param string $hook Cron hook.
 	 * @param string $type Notification type.
+	 * @param string $mode One of the `MODE_*` constants.
 	 */
-	public function __construct( $hook, $type ) {
+	public function __construct( $hook, $type, $mode = self::MODE_SEND_WEEK ) {
 		$this->hook = $hook;
 		$this->type = $type;
+		$this->mode = self::MODE_TARGET_WEEK === $mode ? self::MODE_TARGET_WEEK : self::MODE_SEND_WEEK;
 	}
 
 	/**
@@ -89,7 +115,7 @@ class WeeklySendSchedule {
 	 * is deleted, also when the deletion finishes while the following send is
 	 * queued. Delivery does start when the following send cannot be queued.
 	 *
-	 * @param string   $send_week     ISO week the send was queued for.
+	 * @param string   $send_week     Week the send was queued for, passed to delivery unchanged.
 	 * @param string   $config_id     Configuration ID; '' on sends queued before configurations had IDs.
 	 * @param callable $load_settings Returns a configuration's settings: `function ( string $config_id ): array`.
 	 * @param callable $deliver       Sends it: `function ( string $config_id, string $send_week, array $settings, \DateTimeImmutable $now )`.
@@ -152,6 +178,35 @@ class WeeklySendSchedule {
 	}
 
 	/**
+	 * Keep the queue in step with a configuration's saved settings.
+	 *
+	 * A change to when it sends (on/off, weekday, time and, for target
+	 * weeks, the week scope) replaces its queued send, and an enabled
+	 * configuration without one gets one. Afterwards nothing stays queued
+	 * for a configuration deleted meanwhile.
+	 *
+	 * @param string $config_id Configuration ID.
+	 * @param array  $previous  Its settings before the save.
+	 * @param array  $settings  Its saved settings.
+	 * @return void
+	 */
+	public function settings_saved( $config_id, array $previous, array $settings ) {
+		$fields = array( 'enabled', 'day_of_week', 'time_of_day' );
+		if ( self::MODE_TARGET_WEEK === $this->mode ) {
+			$fields[] = 'week_scope';
+		}
+		$changed = false;
+		foreach ( $fields as $field ) {
+			$changed = $changed || ( $previous[ $field ] ?? null ) !== $settings[ $field ];
+		}
+
+		if ( $changed || ( $settings['enabled'] && ! $this->next_run( $config_id ) ) ) {
+			$this->reschedule( $config_id, $settings );
+		}
+		ScheduledSends::drop_if_deleted( $this->hook, $config_id, $this->type );
+	}
+
+	/**
 	 * Remove a configuration's queued sends and next send.
 	 *
 	 * @param string $config_id Configuration ID.
@@ -178,19 +233,19 @@ class WeeklySendSchedule {
 	 * A configuration's next send, if its cron event still exists.
 	 *
 	 * @param string $config_id Configuration ID.
-	 * @return array{timestamp: int, send_week: string}|null
+	 * @return array|null `timestamp` and, by mode, `send_week` or `week_start`.
 	 */
 	public function next_run( $config_id ) {
 		$next = get_option( Configurations::option( $config_id, 'next_run' ), null );
-		if ( ! is_array( $next ) || empty( $next['send_week'] ) ) {
+		if ( ! is_array( $next ) || empty( $next[ $this->mode ] ) ) {
 			return null;
 		}
-		$timestamp = wp_next_scheduled( $this->hook, array( $next['send_week'], $config_id ) );
+		$timestamp = wp_next_scheduled( $this->hook, array( $next[ $this->mode ], $config_id ) );
 
 		return $timestamp
 			? array(
 				'timestamp' => (int) $timestamp,
-				'send_week' => (string) $next['send_week'],
+				$this->mode => (string) $next[ $this->mode ],
 			)
 			: null;
 	}
@@ -278,8 +333,13 @@ class WeeklySendSchedule {
 	 *              recorded, so the next request's {@see self::ensure()} tries again.
 	 */
 	private function schedule_next( $config_id, array $settings, \DateTimeImmutable $after ) {
-		$due  = self::next_due( $settings, $after, self::last_sent_week( $config_id ) );
-		$week = self::iso_week( $due );
+		if ( self::MODE_TARGET_WEEK === $this->mode ) {
+			$due  = WeekSchedule::next_due( $after, $settings['day_of_week'], $settings['time_of_day'] );
+			$week = WeekSchedule::target_week( $due, $settings['week_scope'], WeekSchedule::start_of_week() )['start'];
+		} else {
+			$due  = self::next_due( $settings, $after, self::last_sent_week( $config_id ) );
+			$week = self::iso_week( $due );
+		}
 
 		if ( true !== Cron::ensure_single( $due->getTimestamp(), $this->hook, array( $week, $config_id ) ) ) {
 			delete_option( Configurations::option( $config_id, 'next_run' ) );
@@ -289,7 +349,7 @@ class WeeklySendSchedule {
 			Configurations::option( $config_id, 'next_run' ),
 			array(
 				'timestamp' => $due->getTimestamp(),
-				'send_week' => $week,
+				$this->mode => $week,
 			),
 			false
 		);

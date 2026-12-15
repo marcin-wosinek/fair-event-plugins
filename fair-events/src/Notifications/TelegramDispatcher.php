@@ -7,22 +7,25 @@
 
 namespace FairEvents\Notifications;
 
-use FairEvents\Core\Cron;
-
 defined( 'WPINC' ) || die;
 
 /**
  * Schedules one WP-Cron event per send of each Telegram configuration and
  * delivers the summary it covers.
  *
- * Each scheduled event carries the first day of the week it covers, fixed
- * when it was scheduled, and the configuration ID, so a late run still sends
- * the intended week of the intended configuration. Each configuration keeps
+ * Scheduling is the shared {@see WeeklySendSchedule} lifecycle in target-week
+ * mode: each scheduled event carries the first day of the week it covers,
+ * fixed when it was scheduled, and the configuration ID, so a late run still
+ * sends the intended week of the intended configuration. Each configuration keeps
  * its own next send, history and delivery records. The worker runs in the
  * background cron request, never in an administrator or visitor request.
  */
 class TelegramDispatcher {
-	public const HOOK = 'fair_events_notification_telegram';
+	use WeeklySendCron;
+
+	public const HOOK     = 'fair_events_notification_telegram';
+	public const TYPE     = Configurations::TELEGRAM;
+	public const SETTINGS = TelegramSettings::class;
 	// Where the single configuration kept its state before configurations had
 	// IDs. Read only when migrating it.
 	public const LEGACY_NEXT_RUN_OPTION = 'fair_events_notification_telegram_next_run';
@@ -83,148 +86,39 @@ class TelegramDispatcher {
 	}
 
 	/**
+	 * The send schedule: each send queued with the first day of the week it covers.
+	 *
+	 * @return WeeklySendSchedule
+	 */
+	private static function schedule() {
+		return new WeeklySendSchedule( self::HOOK, self::TYPE, WeeklySendSchedule::MODE_TARGET_WEEK );
+	}
+
+	/**
 	 * Keep each configuration's next send scheduled ({@see Notifications::maintain()}).
 	 *
 	 * @return void
 	 */
 	public static function reconcile() {
-		foreach ( Configurations::all( Configurations::TELEGRAM ) as $configuration ) {
-			$settings = TelegramSettings::get( $configuration['id'] );
-			if ( $settings['enabled'] && ! self::next_run( $configuration['id'] ) ) {
-				// Always the next future moment: a send missed while the plugin
-				// was inactive or being migrated is never replayed.
-				self::schedule_next( $configuration['id'], $settings, self::now() );
-				// This request may have listed a configuration deleted meanwhile.
-				ScheduledSends::drop_if_deleted( self::HOOK, $configuration['id'], Configurations::TELEGRAM );
-			}
+		$schedule = self::schedule();
+		foreach ( Configurations::all( self::TYPE ) as $configuration ) {
+			$schedule->ensure( $configuration['id'], TelegramSettings::get( $configuration['id'] ) );
 		}
 	}
 
 	/**
-	 * Remove one configuration's scheduled sends.
+	 * Deliver a queued send whose following send is already queued.
 	 *
-	 * @param string $config_id Configuration ID.
+	 * @param string             $config_id  Configuration ID.
+	 * @param string             $week_start First day of the covered week, fixed at scheduling time.
+	 * @param array              $settings   Its current settings.
+	 * @param \DateTimeImmutable $now        Current moment, in the site timezone.
 	 * @return void
 	 */
-	public static function unschedule( $config_id ) {
-		ScheduledSends::clear( self::HOOK, $config_id );
-		delete_option( Configurations::option( $config_id, 'next_run' ) );
-	}
-
-	/**
-	 * Remove every configuration's scheduled sends, e.g. when the plugin is deactivated.
-	 *
-	 * @return void
-	 */
-	public static function unschedule_all() {
-		wp_unschedule_hook( self::HOOK );
-		foreach ( Configurations::all( Configurations::TELEGRAM ) as $configuration ) {
-			delete_option( Configurations::option( $configuration['id'], 'next_run' ) );
-		}
-	}
-
-	/**
-	 * Cron callback.
-	 *
-	 * @param string $week_start First day of the covered week, fixed at scheduling time.
-	 * @param string $config_id  Configuration ID; absent on sends queued before configurations had IDs.
-	 * @return void
-	 */
-	public static function handle( $week_start, $config_id = '' ) {
-		$config_id = '' === (string) $config_id ? Configurations::legacy_id( Configurations::TELEGRAM ) : (string) $config_id;
-		if ( ! Configurations::exists( $config_id, Configurations::TELEGRAM ) ) {
-			return;
-		}
-		$settings = TelegramSettings::get( $config_id );
-		$now      = self::now();
-
-		// Schedule the following send first, so a failure below never stops
-		// the weekly cycle.
-		if ( $settings['enabled'] ) {
-			self::schedule_next( $config_id, $settings, $now );
-		}
-		// A deletion that finished after the check above must not leave the
-		// following send queued, nor start this one. From here on the send
-		// runs to the end and records its outcome even if the notification is
-		// deleted meanwhile.
-		if ( ScheduledSends::drop_if_deleted( self::HOOK, $config_id, Configurations::TELEGRAM ) ) {
-			return;
-		}
-
+	private static function start_send( $config_id, $week_start, array $settings, \DateTimeImmutable $now ) {
 		$dispatcher = new self();
-		$dispatcher->process( $config_id, (string) $week_start, $settings, $now );
+		$dispatcher->process( $config_id, $week_start, $settings, $now );
 		$dispatcher->log->cleanup();
-	}
-
-	/**
-	 * Replace one configuration's scheduled send after its settings change.
-	 *
-	 * @param string $config_id Configuration ID.
-	 * @param array  $settings  Its settings.
-	 * @return void
-	 */
-	public static function reschedule( $config_id, array $settings ) {
-		$next = self::next_run( $config_id );
-		if ( $settings['enabled'] && $next && $next['timestamp'] <= time() ) {
-			// A due send is waiting for WP-Cron. Keep it: when it runs, it schedules the
-			// following send from the new settings.
-			return;
-		}
-
-		self::unschedule( $config_id );
-		if ( $settings['enabled'] ) {
-			self::schedule_next( $config_id, $settings, self::now() );
-		}
-	}
-
-	/**
-	 * A configuration's scheduled send, if its cron event still exists.
-	 *
-	 * @param string $config_id Configuration ID.
-	 * @return array{timestamp: int, week_start: string}|null
-	 */
-	public static function next_run( $config_id ) {
-		$next = get_option( Configurations::option( $config_id, 'next_run' ), null );
-		if ( ! is_array( $next ) || empty( $next['week_start'] ) ) {
-			return null;
-		}
-		$timestamp = wp_next_scheduled( self::HOOK, array( $next['week_start'], $config_id ) );
-
-		return $timestamp
-			? array(
-				'timestamp'  => (int) $timestamp,
-				'week_start' => (string) $next['week_start'],
-			)
-			: null;
-	}
-
-	/**
-	 * Schedule a configuration's first send after a moment.
-	 *
-	 * @param string             $config_id Configuration ID.
-	 * @param array              $settings  Its settings.
-	 * @param \DateTimeImmutable $after     Reference moment, in the site timezone.
-	 * @return bool Whether the send is scheduled. On failure no next send is
-	 *              recorded, so the next request's {@see self::init()} tries again.
-	 */
-	private static function schedule_next( $config_id, array $settings, \DateTimeImmutable $after ) {
-		$due  = WeekSchedule::next_due( $after, $settings['day_of_week'], $settings['time_of_day'] );
-		$week = WeekSchedule::target_week( $due, $settings['week_scope'], self::start_of_week() );
-		$args = array( $week['start'], $config_id );
-
-		if ( true !== Cron::ensure_single( $due->getTimestamp(), self::HOOK, $args ) ) {
-			delete_option( Configurations::option( $config_id, 'next_run' ) );
-			return false;
-		}
-		update_option(
-			Configurations::option( $config_id, 'next_run' ),
-			array(
-				'timestamp'  => $due->getTimestamp(),
-				'week_start' => $week['start'],
-			),
-			false
-		);
-		return true;
 	}
 
 	/**
@@ -440,6 +334,6 @@ class TelegramDispatcher {
 	 * @return int
 	 */
 	public static function start_of_week() {
-		return (int) get_option( 'start_of_week', 1 );
+		return WeekSchedule::start_of_week();
 	}
 }

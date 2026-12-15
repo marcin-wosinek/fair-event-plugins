@@ -15,8 +15,9 @@ defined( 'WPINC' ) || die;
  * Schedules each Instagram configuration's weekly post and publishes it in
  * bounded background steps.
  *
- * Scheduling follows {@see TelegramDispatcher}: one WP-Cron event per send,
- * carrying the week it covers, fixed when it was scheduled, and the
+ * Scheduling is the shared {@see WeeklySendSchedule} lifecycle in
+ * target-week mode, as for {@see TelegramDispatcher}: one WP-Cron event per
+ * send, carrying the week it covers, fixed when it was scheduled, and the
  * configuration ID.
  *
  * Publishing an Instagram post takes several requests: Instagram downloads
@@ -47,7 +48,11 @@ defined( 'WPINC' ) || die;
  * that stops midway is picked up.
  */
 class InstagramDispatcher {
+	use WeeklySendCron;
+
 	public const HOOK     = 'fair_events_notification_instagram';
+	public const TYPE     = Configurations::INSTAGRAM;
+	public const SETTINGS = InstagramSettings::class;
 	public const JOB_HOOK = 'fair_events_notification_instagram_step';
 	public const PROVIDER = 'instagram';
 
@@ -129,31 +134,15 @@ class InstagramDispatcher {
 	 * @return void
 	 */
 	public static function reconcile() {
-		foreach ( Configurations::all( Configurations::INSTAGRAM ) as $configuration ) {
-			$settings = InstagramSettings::get( $configuration['id'] );
-			if ( $settings['enabled'] && ! self::next_run( $configuration['id'] ) ) {
-				// Always the next future moment: a missed send is never replayed.
-				self::schedule_next( $configuration['id'], $settings, self::now() );
-				ScheduledSends::drop_if_deleted( self::HOOK, $configuration['id'], Configurations::INSTAGRAM );
-			}
+		$schedule = self::schedule();
+		foreach ( Configurations::all( self::TYPE ) as $configuration ) {
+			$schedule->ensure( $configuration['id'], InstagramSettings::get( $configuration['id'] ) );
 		}
 
 		// E.g. after the plugin was deactivated while a post was processing.
 		foreach ( self::unfinished() as list( $config_id, $week_start ) ) {
 			Cron::ensure_single( time() + self::POLL_INTERVAL, self::JOB_HOOK, array( $config_id, $week_start ) );
 		}
-	}
-
-	/**
-	 * Remove one configuration's scheduled sends. A post being published
-	 * finishes; it checks the configuration before it becomes public.
-	 *
-	 * @param string $config_id Configuration ID.
-	 * @return void
-	 */
-	public static function unschedule( $config_id ) {
-		ScheduledSends::clear( self::HOOK, $config_id );
-		delete_option( Configurations::option( $config_id, 'next_run' ) );
 	}
 
 	/**
@@ -164,38 +153,22 @@ class InstagramDispatcher {
 	 * @return void
 	 */
 	public static function unschedule_all() {
-		wp_unschedule_hook( self::HOOK );
+		self::schedule()->unschedule_all();
 		wp_unschedule_hook( self::JOB_HOOK );
-		foreach ( Configurations::all( Configurations::INSTAGRAM ) as $configuration ) {
-			delete_option( Configurations::option( $configuration['id'], 'next_run' ) );
-		}
 	}
 
 	/**
-	 * Cron callback of a scheduled send.
+	 * Prepare a queued post whose following send is already queued.
 	 *
-	 * @param string $week_start First day of the covered week, fixed at scheduling time.
-	 * @param string $config_id  Configuration ID.
+	 * @param string             $config_id  Configuration ID.
+	 * @param string             $week_start First day of the covered week, fixed at scheduling time.
+	 * @param array              $settings   Its current settings.
+	 * @param \DateTimeImmutable $now        Current moment, in the site timezone.
 	 * @return void
 	 */
-	public static function handle( $week_start, $config_id = '' ) {
-		$config_id = (string) $config_id;
-		if ( ! Configurations::exists( $config_id, Configurations::INSTAGRAM ) ) {
-			return;
-		}
-		$settings = InstagramSettings::get( $config_id );
-		$now      = self::now();
-
-		// The following send first, so a failure below never stops the cycle.
-		if ( $settings['enabled'] ) {
-			self::schedule_next( $config_id, $settings, $now );
-		}
-		if ( ScheduledSends::drop_if_deleted( self::HOOK, $config_id, Configurations::INSTAGRAM ) ) {
-			return;
-		}
-
+	private static function start_send( $config_id, $week_start, array $settings, \DateTimeImmutable $now ) {
 		$dispatcher = new self();
-		$dispatcher->process( $config_id, (string) $week_start, $settings, $now );
+		$dispatcher->process( $config_id, $week_start, $settings, $now );
 		$dispatcher->log->cleanup();
 	}
 
@@ -211,71 +184,14 @@ class InstagramDispatcher {
 	}
 
 	/**
-	 * Replace one configuration's scheduled send after its settings change.
+	 * The send schedule: each send queued with the first day of the week it
+	 * covers. Removing a configuration's sends leaves a post being published
+	 * to finish; it checks the configuration before it becomes public.
 	 *
-	 * @param string $config_id Configuration ID.
-	 * @param array  $settings  Its settings.
-	 * @return void
+	 * @return WeeklySendSchedule
 	 */
-	public static function reschedule( $config_id, array $settings ) {
-		$next = self::next_run( $config_id );
-		if ( $settings['enabled'] && $next && $next['timestamp'] <= time() ) {
-			// A due send is waiting for WP-Cron; it schedules the following one.
-			return;
-		}
-
-		self::unschedule( $config_id );
-		if ( $settings['enabled'] ) {
-			self::schedule_next( $config_id, $settings, self::now() );
-		}
-	}
-
-	/**
-	 * A configuration's scheduled send, if its cron event still exists.
-	 *
-	 * @param string $config_id Configuration ID.
-	 * @return array{timestamp: int, week_start: string}|null
-	 */
-	public static function next_run( $config_id ) {
-		$next = get_option( Configurations::option( $config_id, 'next_run' ), null );
-		if ( ! is_array( $next ) || empty( $next['week_start'] ) ) {
-			return null;
-		}
-		$timestamp = wp_next_scheduled( self::HOOK, array( $next['week_start'], $config_id ) );
-
-		return $timestamp
-			? array(
-				'timestamp'  => (int) $timestamp,
-				'week_start' => (string) $next['week_start'],
-			)
-			: null;
-	}
-
-	/**
-	 * Schedule a configuration's first send after a moment.
-	 *
-	 * @param string             $config_id Configuration ID.
-	 * @param array              $settings  Its settings.
-	 * @param \DateTimeImmutable $after     Reference moment, in the site timezone.
-	 * @return bool Whether the send is scheduled.
-	 */
-	private static function schedule_next( $config_id, array $settings, \DateTimeImmutable $after ) {
-		$due  = WeekSchedule::next_due( $after, $settings['day_of_week'], $settings['time_of_day'] );
-		$week = WeekSchedule::target_week( $due, $settings['week_scope'], TelegramDispatcher::start_of_week() );
-
-		if ( true !== Cron::ensure_single( $due->getTimestamp(), self::HOOK, array( $week['start'], $config_id ) ) ) {
-			delete_option( Configurations::option( $config_id, 'next_run' ) );
-			return false;
-		}
-		update_option(
-			Configurations::option( $config_id, 'next_run' ),
-			array(
-				'timestamp'  => $due->getTimestamp(),
-				'week_start' => $week['start'],
-			),
-			false
-		);
-		return true;
+	private static function schedule() {
+		return new WeeklySendSchedule( self::HOOK, self::TYPE, WeeklySendSchedule::MODE_TARGET_WEEK );
 	}
 
 	/**
