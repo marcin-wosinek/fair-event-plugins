@@ -53,6 +53,11 @@ class Plugin {
 		// Shared payment tables, only while Fair Payments Connector is absent.
 		\FairEvents\Services\PaymentTablesOwner::maybe_upgrade();
 
+		// The Mollie tokens are stored encrypted, as the Connector stores them.
+		if ( Features::is_enabled( 'mollie-connection' ) ) {
+			\FairEvents\Mollie\Grant::protect();
+		}
+
 		// Default: rely on WordPress.org language packs. The `bundled-translations`
 		// feature flag opts into loading the .mo files we ship in `languages/`,
 		// which is useful while a locale is below the WP.org publish threshold.
@@ -376,6 +381,17 @@ class Plugin {
 				$controller->register_routes();
 			}
 		);
+
+		// Mollie connection (#2741) — registers `/fair-events/v1/mollie-connection`.
+		if ( Features::is_enabled( 'mollie-connection' ) ) {
+			add_action(
+				'rest_api_init',
+				function () {
+					$controller = new \FairEvents\API\MollieConnectionController();
+					$controller->register_routes();
+				}
+			);
+		}
 	}
 
 	/**

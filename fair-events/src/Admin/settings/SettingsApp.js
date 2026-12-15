@@ -11,6 +11,7 @@ import { applyFilters } from '@wordpress/hooks';
  */
 import GeneralTab from './GeneralTab.js';
 import OrganizerTab from './OrganizerTab.js';
+import PaymentsTab from './PaymentsTab.js';
 
 /**
  * Settings App Component
@@ -39,6 +40,15 @@ export default function SettingsApp() {
 				render: ( props ) => <OrganizerTab { ...props } />,
 			},
 		];
+
+		if ( window.fairEventsSettingsData?.mollieConnection ) {
+			builtInTabs.push( {
+				name: 'payments',
+				title: __( 'Payments', 'fair-events' ),
+				order: 40,
+				render: ( props ) => <PaymentsTab { ...props } />,
+			} );
+		}
 
 		return [
 			...applyFilters( 'fairEvents.settings.tabs', builtInTabs ),

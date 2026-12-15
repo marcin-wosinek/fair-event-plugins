@@ -82,7 +82,7 @@ class FeaturesTest extends TestCase {
 	public function test_snapshot_metadata_is_unchanged() {
 		$all = Features::all();
 
-		$this->assertSame( array( 'core', 'venues', 'bundled-translations', 'ticketing' ), array_keys( $all ) );
+		$this->assertSame( array( 'core', 'venues', 'bundled-translations', 'ticketing', 'mollie-connection' ), array_keys( $all ) );
 		$this->assertSame(
 			array(
 				'label'       => 'Bundled translations',
@@ -103,12 +103,17 @@ class FeaturesTest extends TestCase {
 		$this->assertTrue( $all['core']['forced'] );
 		$this->assertTrue( $all['ticketing']['always_on'] );
 		$this->assertTrue( $all['ticketing']['forced'] );
+		// The Mollie connection (#2741) stays off until its live check passes.
+		$this->assertFalse( $all['mollie-connection']['default'] );
+		$this->assertFalse( $all['mollie-connection']['central'] );
+		$this->assertFalse( $all['mollie-connection']['enabled'] );
 		$this->assertSame(
 			array(
 				'core'                 => true,
 				'venues'               => true,
 				'bundled-translations' => false,
 				'ticketing'            => true,
+				'mollie-connection'    => false,
 			),
 			Features::public_map()
 		);

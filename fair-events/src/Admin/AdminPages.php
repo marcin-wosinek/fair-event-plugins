@@ -830,7 +830,9 @@ class AdminPages {
 			'fair-events-settings',
 			'fairEventsSettingsData',
 			array(
-				'eventsApiUrl' => rest_url( 'fair-events/v1/events' ),
+				'eventsApiUrl'     => rest_url( 'fair-events/v1/events' ),
+				// Settings → Payments (#2741), behind its feature flag.
+				'mollieConnection' => \FairEvents\Core\Features::is_enabled( 'mollie-connection' ),
 			)
 		);
 

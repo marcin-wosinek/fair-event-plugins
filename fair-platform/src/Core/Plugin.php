@@ -14,6 +14,7 @@ use FairPlatform\API\ConnectionsController;
 use FairPlatform\API\HealthController;
 use FairPlatform\API\InstagramConnectionsController;
 use FairPlatform\API\InstagramHandoffController;
+use FairPlatform\API\MollieHandoffController;
 use FairPlatform\Monitoring\OAuthErrorReporter;
 use FairPlatform\Monitoring\SafeEvent;
 use FairPlatform\OAuth\InstagramMetaClient;
@@ -205,6 +206,9 @@ class Plugin {
 		$instagram_handoff_controller = new InstagramHandoffController();
 		$instagram_handoff_controller->register_routes();
 
+		$mollie_handoff_controller = new MollieHandoffController();
+		$mollie_handoff_controller->register_routes();
+
 		$health_controller = new HealthController();
 		$health_controller->register_routes();
 	}
@@ -385,6 +389,14 @@ class Plugin {
 			wp_die( 'Missing required parameters: site_id and return_url' );
 		}
 
+		// Sites that opt into the handoff protocol (#2741) get a single-use
+		// code instead of tokens in their return URL.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public OAuth entry point, called from other sites.
+		$handoff = MollieOAuth::handoff_request( wp_unslash( $_GET ) );
+		if ( false === $handoff ) {
+			wp_die( 'Invalid handoff authorization request' );
+		}
+
 		// Verify return URL is HTTPS.
 		if ( 'https' !== wp_parse_url( $return_url, PHP_URL_SCHEME ) ) {
 			wp_die( 'Return URL must use HTTPS' );
@@ -399,12 +411,14 @@ class Plugin {
 		set_transient(
 			"mollie_oauth_{$state}",
 			array(
-				'site_id'      => $site_id,
-				'return_url'   => $return_url,
-				'site_name'    => $site_name,
-				'site_url'     => $site_url,
-				'client_state' => $client_state,
-				'timestamp'    => time(),
+				'site_id'          => $site_id,
+				'return_url'       => $return_url,
+				'site_name'        => $site_name,
+				'site_url'         => $site_url,
+				'client_state'     => $client_state,
+				'timestamp'        => time(),
+				'code_challenge'   => is_array( $handoff ) ? $handoff['code_challenge'] : '',
+				'handoff_site_url' => is_array( $handoff ) ? $handoff['site_url'] : '',
 			),
 			600
 		);
@@ -1057,6 +1071,20 @@ class Plugin {
 			),
 			'connected'
 		);
+
+		if ( MollieOAuth::uses_handoff( $site_data ) ) {
+			$handoff = ( new OneTimeStore( MollieOAuth::HANDOFF_STORE ) )->put(
+				MollieOAuth::handoff_payload( $session_data, $profile_id ),
+				MollieOAuth::HANDOFF_TTL
+			);
+			if ( null === $handoff ) {
+				$this->return_mollie_error( $site_data, 'server_error', 'The authorization could not be handed back to the site.' );
+			}
+
+			// phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- returns to the connecting site, taken from this platform's own stored state.
+			wp_redirect( MollieOAuth::handoff_return_url( $site_data, $handoff ) );
+			exit;
+		}
 
 		// Build redirect URL with tokens.
 		$redirect_url = add_query_arg(
