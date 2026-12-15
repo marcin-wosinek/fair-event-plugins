@@ -1248,9 +1248,9 @@ while the bundle is on, under a MySQL `GET_LOCK`, for each occasion with
 `workflow = 0`:
 
 1. Outside a transaction, each legacy image is copied to the Media Library
-   (`wp_upload_bits`), its SHA-1 is checked against the stored bytes, and
+   (`wp_upload_bits`), its SHA-256 is checked against the stored bytes, and
    the attachment is tagged (`_fair_events_occasion_asset_id`,
-   `_fair_events_occasion_image_sha1`). A retry reuses a tagged attachment
+   `_fair_events_occasion_image_sha256`). A retry reuses a tagged attachment
    whose file still matches.
 2. In one transaction, with the occasion row locked (`FOR UPDATE`, which
    also serializes with legacy asset writes), each asset without a mapped

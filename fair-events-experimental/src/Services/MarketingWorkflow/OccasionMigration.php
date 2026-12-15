@@ -24,7 +24,7 @@ defined( 'WPINC' ) || die;
  * publication marked as a legacy import, since organizers already shared
  * it with the team. A stored image is first copied to a Media Library
  * attachment and checked byte for byte; the attachment records the asset
- * it came from and the image's SHA-1, so a retry reuses it instead of
+ * it came from and the image's SHA-256, so a retry reuses it instead of
  * uploading again.
  *
  * The workflow rows are then written in one transaction that holds the
@@ -49,9 +49,9 @@ class OccasionMigration {
 	public const META_ASSET = '_fair_events_occasion_asset_id';
 
 	/**
-	 * Attachment meta: SHA-1 of the imported image bytes.
+	 * Attachment meta: SHA-256 of the imported image bytes.
 	 */
-	public const META_HASH = '_fair_events_occasion_image_sha1';
+	public const META_HASH = '_fair_events_occasion_image_sha256';
 
 	/**
 	 * Occasion storage.
@@ -166,7 +166,7 @@ class OccasionMigration {
 	 * still the copied one, write the workflow rows and switch over.
 	 *
 	 * @param int              $occasion_id Occasion ID.
-	 * @param array<int,array> $attachments `{ id, sha1 }` by asset ID.
+	 * @param array<int,array> $attachments `{ id, sha256 }` by asset ID.
 	 * @return true|WP_Error
 	 */
 	private function import_locked( $occasion_id, array $attachments ) {
@@ -181,7 +181,7 @@ class OccasionMigration {
 				continue;
 			}
 			$image = $this->occasions->get_image( $occasion_id, $asset['id'] );
-			if ( ! $image || ! isset( $attachments[ $asset['id'] ] ) || sha1( $image['bytes'] ) !== $attachments[ $asset['id'] ]['sha1'] ) {
+			if ( ! $image || ! isset( $attachments[ $asset['id'] ] ) || hash( 'sha256', $image['bytes'] ) !== $attachments[ $asset['id'] ]['sha256'] ) {
 				return self::error( 'marketing_occasion_migration_changed', 'An occasion image changed during the migration.' );
 			}
 		}
@@ -275,23 +275,23 @@ class OccasionMigration {
 	 *
 	 * @param int   $occasion_id Occasion ID.
 	 * @param array $asset       Legacy asset with an image.
-	 * @return array|WP_Error `{ id, sha1 }`.
+	 * @return array|WP_Error `{ id, sha256 }`.
 	 */
 	private function attachment_for( $occasion_id, array $asset ) {
 		$image = $this->occasions->get_image( $occasion_id, $asset['id'] );
 		if ( ! $image ) {
 			return self::error( 'marketing_occasion_migration_image', 'An occasion image could not be read.' );
 		}
-		$sha1 = sha1( $image['bytes'] );
+		$sha256 = hash( 'sha256', $image['bytes'] );
 
 		foreach ( self::imported_attachments( $asset['id'] ) as $attachment_id ) {
 			$file   = get_attached_file( $attachment_id );
 			$stored = (string) get_post_meta( $attachment_id, self::META_HASH, true );
-			$actual = $file && is_readable( $file ) ? (string) sha1_file( $file ) : '';
-			if ( $stored === $sha1 && $actual === $sha1 ) {
+			$actual = $file && is_readable( $file ) ? (string) hash_file( 'sha256', $file ) : '';
+			if ( $stored === $sha256 && $actual === $sha256 ) {
 				return array(
 					'id'   => $attachment_id,
-					'sha1' => $sha1,
+					'sha256' => $sha256,
 				);
 			}
 			// A copy of an image that was replaced before the switch, or a
@@ -299,7 +299,7 @@ class OccasionMigration {
 			wp_delete_attachment( $attachment_id, true );
 		}
 
-		return $this->upload( $asset, $image, $sha1 );
+		return $this->upload( $asset, $image, $sha256 );
 	}
 
 	/**
@@ -307,15 +307,15 @@ class OccasionMigration {
 	 *
 	 * @param array  $asset Legacy asset.
 	 * @param array  $image `{ name, mime, bytes }`.
-	 * @param string $sha1  SHA-1 of the bytes.
-	 * @return array|WP_Error `{ id, sha1 }`.
+	 * @param string $sha256  SHA-256 of the bytes.
+	 * @return array|WP_Error `{ id, sha256 }`.
 	 */
-	private function upload( array $asset, array $image, $sha1 ) {
+	private function upload( array $asset, array $image, $sha256 ) {
 		$upload = wp_upload_bits( $image['name'], null, $image['bytes'] );
 		if ( ! empty( $upload['error'] ) || empty( $upload['file'] ) ) {
 			return self::error( 'marketing_occasion_migration_upload', 'An occasion image could not be copied to the Media Library.' );
 		}
-		if ( sha1_file( $upload['file'] ) !== $sha1 ) {
+		if ( hash_file( 'sha256', $upload['file'] ) !== $sha256 ) {
 			wp_delete_file( $upload['file'] );
 			return self::error( 'marketing_occasion_migration_upload', 'An occasion image was not copied intact.' );
 		}
@@ -337,7 +337,7 @@ class OccasionMigration {
 		}
 
 		update_post_meta( $attachment_id, self::META_ASSET, (int) $asset['id'] );
-		update_post_meta( $attachment_id, self::META_HASH, $sha1 );
+		update_post_meta( $attachment_id, self::META_HASH, $sha256 );
 		update_post_meta( $attachment_id, '_wp_attachment_image_alt', $asset['label'] );
 
 		require_once ABSPATH . 'wp-admin/includes/image.php';
@@ -348,7 +348,7 @@ class OccasionMigration {
 
 		return array(
 			'id'   => (int) $attachment_id,
-			'sha1' => $sha1,
+			'sha256' => $sha256,
 		);
 	}
 
