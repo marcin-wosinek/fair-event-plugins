@@ -290,7 +290,7 @@ class OccasionMigration {
 			$actual = $file && is_readable( $file ) ? (string) hash_file( 'sha256', $file ) : '';
 			if ( $stored === $sha256 && $actual === $sha256 ) {
 				return array(
-					'id'   => $attachment_id,
+					'id'     => $attachment_id,
 					'sha256' => $sha256,
 				);
 			}
@@ -347,7 +347,7 @@ class OccasionMigration {
 		}
 
 		return array(
-			'id'   => (int) $attachment_id,
+			'id'     => (int) $attachment_id,
 			'sha256' => $sha256,
 		);
 	}
