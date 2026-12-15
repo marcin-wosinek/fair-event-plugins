@@ -219,7 +219,8 @@ export default function PaymentsTab( { onNotice } ) {
 	const check = () => {
 		setPending( 'check' );
 		setCheckResult( null );
-		checkMollieConnection()
+		// Every failure is shown through checkResult; nothing is left unhandled.
+		void checkMollieConnection()
 			.then( ( result ) => setCheckResult( { ok: true, ...result } ) )
 			.catch( ( error ) =>
 				setCheckResult( {

@@ -10,10 +10,8 @@ namespace FairPlatform\API;
 use FairPlatform\OAuth\MollieOAuth;
 use FairPlatform\OAuth\OneTimeStore;
 use WP_Error;
-use WP_REST_Controller;
 use WP_REST_Request;
 use WP_REST_Response;
-use WP_REST_Server;
 
 defined( 'ABSPATH' ) || die;
 
@@ -21,59 +19,17 @@ defined( 'ABSPATH' ) || die;
  * `POST /fair-platform/v1/mollie/redeem`: a connecting site's server
  * exchanges the single-use handoff code from its return URL, with the
  * verifier only that server knows, for the Mollie tokens (#2741).
+ * Registered exactly like the Instagram handoff route.
  */
-class MollieHandoffController extends WP_REST_Controller {
+class MollieHandoffController extends InstagramHandoffController {
 
 	/**
-	 * Namespace for REST routes.
-	 *
-	 * @var string
-	 */
-	protected $namespace = 'fair-platform/v1';
-
-	/**
-	 * Base for REST routes.
+	 * Base for REST routes. The route, its arguments and its public access
+	 * are the Instagram handoff's (see InstagramHandoffController).
 	 *
 	 * @var string
 	 */
 	protected $rest_base = 'mollie/redeem';
-
-	/**
-	 * Register routes.
-	 *
-	 * @return void
-	 */
-	public function register_routes() {
-		register_rest_route(
-			$this->namespace,
-			'/' . $this->rest_base,
-			array(
-				array(
-					'methods'             => WP_REST_Server::CREATABLE,
-					'callback'            => array( $this, 'redeem' ),
-					// Intentionally public: called server to server by the
-					// connecting site, which has no account here. The handoff
-					// code and the verifier together are the credential,
-					// checked in the callback; each code works once.
-					'permission_callback' => '__return_true',
-					'args'                => array(
-						'handoff'       => array(
-							'type'     => 'string',
-							'required' => true,
-						),
-						'code_verifier' => array(
-							'type'     => 'string',
-							'required' => true,
-						),
-						'site_url'      => array(
-							'type'     => 'string',
-							'required' => true,
-						),
-					),
-				),
-			)
-		);
-	}
 
 	/**
 	 * Redeem a handoff code. The code is used up by any attempt, valid or
