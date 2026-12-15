@@ -253,7 +253,8 @@ export function setup(
 
 	form.addEventListener( 'submit', ( event ) => {
 		event.preventDefault();
-		submit();
+		// submit() handles its own failures; nothing waits for it.
+		void submit();
 	} );
 	phoneInput.addEventListener( 'input', () =>
 		edit( 'phone', phoneInput.value )

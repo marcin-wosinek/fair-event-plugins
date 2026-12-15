@@ -271,6 +271,10 @@ class WhatsAppChatPage {
 			}
 		);
 
+		// The page prints its own title, also under themes without
+		// `title-tag` support; drop core's so it isn't printed twice.
+		remove_action( 'wp_head', '_wp_render_title_tag', 1 );
+
 		status_header( 200 );
 		header( 'Content-Type: text/html; charset=' . get_bloginfo( 'charset' ) );
 		?>
@@ -280,6 +284,7 @@ class WhatsAppChatPage {
 	<meta charset="<?php bloginfo( 'charset' ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="referrer" content="no-referrer">
+	<title><?php echo esc_html( wp_get_document_title() ); ?></title>
 		<?php wp_head(); ?>
 </head>
 <body <?php body_class( 'fair-whatsapp-chat-view' ); ?>>
