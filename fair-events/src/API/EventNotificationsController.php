@@ -1025,12 +1025,7 @@ class EventNotificationsController extends WP_REST_Controller {
 			return $this->not_saved( $id, Configurations::TELEGRAM );
 		}
 
-		if ( self::schedule_changed( array( 'enabled', 'day_of_week', 'time_of_day', 'week_scope' ), $previous, $settings )
-			|| ( $settings['enabled'] && ! TelegramDispatcher::next_run( $id ) ) ) {
-			TelegramDispatcher::reschedule( $id, $settings );
-		}
-		// Never leave a send queued for a configuration deleted meanwhile.
-		ScheduledSends::drop_if_deleted( TelegramDispatcher::HOOK, $id, Configurations::TELEGRAM );
+		TelegramDispatcher::settings_saved( $id, $previous, $settings );
 
 		return null;
 	}
@@ -1076,12 +1071,7 @@ class EventNotificationsController extends WP_REST_Controller {
 			return $this->not_saved( $id, Configurations::INSTAGRAM );
 		}
 
-		if ( self::schedule_changed( array( 'enabled', 'day_of_week', 'time_of_day', 'week_scope' ), $previous, $settings )
-			|| ( $settings['enabled'] && ! InstagramDispatcher::next_run( $id ) ) ) {
-			InstagramDispatcher::reschedule( $id, $settings );
-		}
-		// Never leave a send queued for a configuration deleted meanwhile.
-		ScheduledSends::drop_if_deleted( InstagramDispatcher::HOOK, $id, Configurations::INSTAGRAM );
+		InstagramDispatcher::settings_saved( $id, $previous, $settings );
 
 		return null;
 	}

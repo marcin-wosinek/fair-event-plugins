@@ -13,16 +13,22 @@ use FairEvents\Notifications\ConfigurationMigration;
 use FairEvents\Notifications\Configurations;
 use FairEvents\Notifications\IndividualEmailDispatcher;
 use FairEvents\Notifications\IndividualEmailSettings;
+use FairEvents\Notifications\InstagramDispatcher;
+use FairEvents\Notifications\InstagramSettings;
 use FairEvents\Notifications\Notifications;
 use FairEvents\Notifications\ScheduledSends;
+use FairEvents\Notifications\TelegramDispatcher;
+use FairEvents\Notifications\TelegramSettings;
 use FairEvents\Notifications\WeeklySendSchedule;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The cron lifecycle both weekly emails share: one queued send per
- * configuration, rescheduled on settings changes, kept while overdue,
- * removed when disabled or deleted, and retried after a failed enqueue.
+ * The cron lifecycle the weekly emails, Telegram and Instagram share: one
+ * queued send per configuration, rescheduled on settings changes, kept while
+ * overdue, removed when disabled or deleted, and retried after a failed
+ * enqueue. Emails queue the ISO week they go out in; Telegram and Instagram
+ * the first day of the week they cover.
  */
 class WeeklySendScheduleTest extends TestCase {
 
@@ -588,5 +594,348 @@ class WeeklySendScheduleTest extends TestCase {
 		$this->assertSame( '2026-W42', WeeklySendSchedule::last_sent_week( $record['id'] ) );
 		$this->assertSame( '', WeeklySendSchedule::last_sent_week( 'other' ) );
 		$this->assertSame( array( array( '2026-W43', $record['id'] ) ), array_column( self::queued( $dispatcher::HOOK ), 1 ) );
+	}
+
+	/**
+	 * Telegram and Instagram with their settings class.
+	 *
+	 * @return array[]
+	 */
+	public static function social_dispatchers() {
+		return array(
+			'telegram'  => array( TelegramDispatcher::class, TelegramSettings::class, Configurations::TELEGRAM ),
+			'instagram' => array( InstagramDispatcher::class, InstagramSettings::class, Configurations::INSTAGRAM ),
+		);
+	}
+
+	/**
+	 * Normalized settings of a social channel, enabled on Mondays at 08:00
+	 * for the current week.
+	 *
+	 * @param string $settings_class Settings class.
+	 * @param array  $overrides      Field overrides.
+	 * @return array
+	 */
+	private static function social_settings( $settings_class, array $overrides = array() ) {
+		return $settings_class::normalize(
+			array_merge(
+				$settings_class::defaults(),
+				array(
+					'enabled'     => true,
+					'source_slug' => 'members',
+					'page_id'     => 7,
+					'day_of_week' => 1,
+					'time_of_day' => '08:00',
+					'week_scope'  => 'current',
+				),
+				$overrides
+			)
+		);
+	}
+
+	/**
+	 * A social channel's schedule.
+	 *
+	 * @param string $dispatcher Dispatcher class.
+	 * @param string $type       Notification type.
+	 * @return WeeklySendSchedule
+	 */
+	private static function social_schedule( $dispatcher, $type ) {
+		return new WeeklySendSchedule( $dispatcher::HOOK, $type, WeeklySendSchedule::MODE_TARGET_WEEK );
+	}
+
+	/**
+	 * Week a send queued after a moment covers, by scope and the site's first
+	 * weekday, in the site timezone.
+	 *
+	 * @return array[]
+	 */
+	public static function target_weeks() {
+		return array(
+			// Monday 2026-10-12 08:00 local.
+			'current, Monday start'   => array( 'Europe/Madrid', 1, 1, '08:00', 'current', '2026-10-05 08:00', '2026-10-12 08:00', '2026-10-12' ),
+			'next, Monday start'      => array( 'Europe/Madrid', 1, 1, '08:00', 'next', '2026-10-05 08:00', '2026-10-12 08:00', '2026-10-19' ),
+			'current, Sunday start'   => array( 'Europe/Madrid', 0, 1, '08:00', 'current', '2026-10-05 08:00', '2026-10-12 08:00', '2026-10-11' ),
+			'next, Sunday start'      => array( 'Europe/Madrid', 0, 1, '08:00', 'next', '2026-10-05 08:00', '2026-10-12 08:00', '2026-10-18' ),
+			'current, Saturday start' => array( 'Europe/Madrid', 6, 3, '12:00', 'current', '2026-10-05 08:00', '2026-10-07 12:00', '2026-10-03' ),
+			// Sunday 00:30 in Madrid is still Saturday in UTC: the local day decides.
+			'local week boundary'     => array( 'Europe/Madrid', 0, 7, '00:30', 'current', '2026-10-05 08:00', '2026-10-11 00:30', '2026-10-11' ),
+			'local boundary, next'    => array( 'Europe/Madrid', 1, 1, '00:30', 'next', '2026-10-11 23:00', '2026-10-12 00:30', '2026-10-19' ),
+			// Daylight saving ends on 2026-10-25: the wall-clock time is kept.
+			'across the DST change'   => array( 'Europe/Madrid', 1, 1, '08:00', 'current', '2026-10-19 08:00', '2026-10-26 08:00', '2026-10-26' ),
+			'on the DST change day'   => array( 'Europe/Madrid', 0, 7, '09:00', 'next', '2026-10-19 08:00', '2026-10-25 09:00', '2026-11-01' ),
+			'UTC site, ISO year turn' => array( 'UTC', 1, 1, '08:00', 'current', '2026-12-30 08:00', '2027-01-04 08:00', '2027-01-04' ),
+		);
+	}
+
+	/**
+	 * A target-week send is queued at the configured local moment with the
+	 * first day of the week it covers, stored under `week_start`.
+	 *
+	 * @param string $timezone      Site timezone.
+	 * @param int    $start_of_week Site's first weekday, Sunday (0) to Saturday (6).
+	 * @param int    $day           Configured ISO weekday.
+	 * @param string $time          Configured time.
+	 * @param string $scope         Week scope.
+	 * @param string $after         Local reference moment.
+	 * @param string $due           Expected local send moment.
+	 * @param string $week_start    Expected covered week's first day.
+	 */
+	#[DataProvider( 'target_weeks' )]
+	public function test_target_week_follows_site_time_scope_and_first_weekday( $timezone, $start_of_week, $day, $time, $scope, $after, $due, $week_start ) {
+		$GLOBALS['_fair_test_timezone']                 = $timezone;
+		$GLOBALS['_fair_test_options']['start_of_week'] = $start_of_week;
+		$settings                                       = self::social_settings(
+			TelegramSettings::class,
+			array(
+				'day_of_week' => $day,
+				'time_of_day' => $time,
+				'week_scope'  => $scope,
+			)
+		);
+		$record = Configurations::create( Configurations::TELEGRAM, '', $settings );
+
+		self::social_schedule( TelegramDispatcher::class, Configurations::TELEGRAM )->advance( $record['id'], $settings, self::moment( $after, $timezone ) );
+
+		$next = TelegramDispatcher::next_run( $record['id'] );
+		$this->assertSame( array( $week_start, $record['id'] ), self::queued( TelegramDispatcher::HOOK )[0][1] );
+		$this->assertSame( $week_start, $next['week_start'] );
+		$this->assertArrayNotHasKey( 'send_week', $next );
+		$this->assertSame( $due, self::moment( '@' . $next['timestamp'] )->setTimezone( new \DateTimeZone( $timezone ) )->format( 'Y-m-d H:i' ) );
+	}
+
+	/**
+	 * Each social channel queues on its own hook, in the format its existing
+	 * sends use, and a changed week scope alone moves the queued send.
+	 *
+	 * @param string $dispatcher     Dispatcher class.
+	 * @param string $settings_class Settings class.
+	 * @param string $type           Notification type.
+	 */
+	#[DataProvider( 'social_dispatchers' )]
+	public function test_saving_a_new_week_scope_moves_only_that_send( $dispatcher, $settings_class, $type ) {
+		$first  = Configurations::create( $type, '', self::social_settings( $settings_class ) );
+		$second = Configurations::create( $type, '', self::social_settings( $settings_class ) );
+		$dispatcher::settings_saved( $first['id'], $settings_class::defaults(), self::social_settings( $settings_class ) );
+		$dispatcher::settings_saved( $second['id'], $settings_class::defaults(), self::social_settings( $settings_class ) );
+		$before = $dispatcher::next_run( $first['id'] );
+		$other  = $dispatcher::next_run( $second['id'] );
+
+		$dispatcher::settings_saved( $first['id'], self::social_settings( $settings_class ), self::social_settings( $settings_class, array( 'week_scope' => 'next' ) ) );
+
+		$after = $dispatcher::next_run( $first['id'] );
+		$this->assertSame( $before['timestamp'], $after['timestamp'] );
+		$this->assertSame( ( new \DateTimeImmutable( $before['week_start'] ) )->modify( '+7 days' )->format( 'Y-m-d' ), $after['week_start'] );
+		$this->assertSame( $other, $dispatcher::next_run( $second['id'] ) );
+		$this->assertEqualsCanonicalizing(
+			array( array( $after['week_start'], $first['id'] ), array( $other['week_start'], $second['id'] ) ),
+			array_column( self::queued( $dispatcher::HOOK ), 1 )
+		);
+		$this->assertSame( $after, get_option( Configurations::option( $first['id'], 'next_run' ) ) );
+	}
+
+	/**
+	 * A save that changes nothing about when it sends keeps the queued send;
+	 * one that finds it missing queues it again.
+	 *
+	 * @param string $dispatcher     Dispatcher class.
+	 * @param string $settings_class Settings class.
+	 * @param string $type           Notification type.
+	 */
+	#[DataProvider( 'social_dispatchers' )]
+	public function test_saving_unchanged_timing_keeps_or_repairs_the_send( $dispatcher, $settings_class, $type ) {
+		$record = Configurations::create( $type, '', self::social_settings( $settings_class ) );
+		$due    = time() + 3600;
+		$GLOBALS['_fair_test_cron'][ $dispatcher::HOOK ][] = array( $due, array( '2026-10-12', $record['id'] ) );
+		update_option(
+			Configurations::option( $record['id'], 'next_run' ),
+			array(
+				'timestamp'  => $due,
+				'week_start' => '2026-10-12',
+			)
+		);
+
+		$dispatcher::settings_saved( $record['id'], self::social_settings( $settings_class ), self::social_settings( $settings_class, array( 'source_slug' => 'public' ) ) );
+
+		$this->assertSame( array( array( $due, array( '2026-10-12', $record['id'] ) ) ), self::queued( $dispatcher::HOOK ) );
+
+		$GLOBALS['_fair_test_cron'] = array();
+		$dispatcher::settings_saved( $record['id'], self::social_settings( $settings_class ), self::social_settings( $settings_class ) );
+
+		$this->assertCount( 1, self::queued( $dispatcher::HOOK ) );
+		$this->assertNotNull( $dispatcher::next_run( $record['id'] ) );
+	}
+
+	/**
+	 * A due send survives an enabled settings change, then delivers once with
+	 * its queued week and the new settings, and queues the following send
+	 * from them. Disabling another configuration clears only its send.
+	 *
+	 * @param string $dispatcher     Dispatcher class.
+	 * @param string $settings_class Settings class.
+	 * @param string $type           Notification type.
+	 */
+	#[DataProvider( 'social_dispatchers' )]
+	public function test_due_send_is_kept_and_runs_with_edited_settings( $dispatcher, $settings_class, $type ) {
+		$record   = Configurations::create( $type, '', self::social_settings( $settings_class ) );
+		$disabled = Configurations::create( $type, '', self::social_settings( $settings_class ) );
+		$due      = time() - 60;
+		$GLOBALS['_fair_test_cron'][ $dispatcher::HOOK ][] = array( $due, array( '2026-10-12', $record['id'] ) );
+		$GLOBALS['_fair_test_cron'][ $dispatcher::HOOK ][] = array( time() + 3600, array( '2026-10-19', $disabled['id'] ) );
+		update_option(
+			Configurations::option( $record['id'], 'next_run' ),
+			array(
+				'timestamp'  => $due,
+				'week_start' => '2026-10-12',
+			)
+		);
+		update_option(
+			Configurations::option( $disabled['id'], 'next_run' ),
+			array(
+				'timestamp'  => time() + 3600,
+				'week_start' => '2026-10-19',
+			)
+		);
+		$edited = self::social_settings( $settings_class, array( 'time_of_day' => '21:30' ) );
+		$settings_class::save( $record['id'], $edited );
+
+		$dispatcher::settings_saved( $record['id'], self::social_settings( $settings_class ), $edited );
+		$dispatcher::settings_saved( $disabled['id'], self::social_settings( $settings_class ), self::social_settings( $settings_class, array( 'enabled' => false ) ) );
+
+		$this->assertSame( array( array( $due, array( '2026-10-12', $record['id'] ) ) ), self::queued( $dispatcher::HOOK ) );
+		$this->assertFalse( get_option( Configurations::option( $disabled['id'], 'next_run' ) ) );
+
+		$deliveries = array();
+		self::social_schedule( $dispatcher, $type )->run(
+			'2026-10-12',
+			$record['id'],
+			array( $settings_class, 'get' ),
+			static function ( $config_id, $week_start, array $settings ) use ( &$deliveries ) {
+				$deliveries[] = array( $config_id, $week_start, $settings['time_of_day'] );
+			}
+		);
+
+		$this->assertSame( array( array( $record['id'], '2026-10-12', '21:30' ) ), $deliveries );
+		$next = $dispatcher::next_run( $record['id'] );
+		$this->assertSame( '21:30', self::moment( '@' . $next['timestamp'] )->format( 'H:i' ) );
+		$this->assertContains( array( $next['week_start'], $record['id'] ), array_column( self::queued( $dispatcher::HOOK ), 1 ) );
+	}
+
+	/**
+	 * Sends queued before this change on several configurations of both
+	 * channels are kept by the hourly check, without duplicates; a channel's
+	 * configuration that lost its send gets exactly one.
+	 */
+	public function test_maintenance_keeps_existing_social_queues() {
+		$existing = array();
+		foreach ( self::social_dispatchers() as list( $dispatcher, $settings_class, $type ) ) {
+			foreach ( array( '2026-10-12', '2026-10-19' ) as $offset => $week_start ) {
+				$record    = Configurations::create( $type, '', self::social_settings( $settings_class ) );
+				$timestamp = time() + 3600 * ( $offset + 1 );
+				$GLOBALS['_fair_test_cron'][ $dispatcher::HOOK ][] = array( $timestamp, array( $week_start, $record['id'] ) );
+				update_option(
+					Configurations::option( $record['id'], 'next_run' ),
+					array(
+						'timestamp'  => $timestamp,
+						'week_start' => $week_start,
+					)
+				);
+				$existing[ $dispatcher ][] = array( $timestamp, array( $week_start, $record['id'] ) );
+			}
+		}
+		$missing = Configurations::create( Configurations::TELEGRAM, '', self::social_settings( TelegramSettings::class ) );
+
+		TelegramDispatcher::reconcile();
+		InstagramDispatcher::reconcile();
+		TelegramDispatcher::reconcile();
+		InstagramDispatcher::reconcile();
+
+		$this->assertSame( $existing[ InstagramDispatcher::class ], self::queued( InstagramDispatcher::HOOK ) );
+		$telegram = self::queued( TelegramDispatcher::HOOK );
+		$this->assertCount( 3, $telegram );
+		foreach ( $existing[ TelegramDispatcher::class ] as $event ) {
+			$this->assertContains( $event, $telegram );
+		}
+		$this->assertCount( 1, array_filter( array_column( $telegram, 1 ), static fn( $args ) => $args[1] === $missing['id'] ) );
+	}
+
+	/**
+	 * A due send whose following send cannot be queued still hands off its
+	 * week, leaves no stale next send, and the hourly check queues one once
+	 * scheduling works again.
+	 *
+	 * @param string $dispatcher     Dispatcher class.
+	 * @param string $settings_class Settings class.
+	 * @param string $type           Notification type.
+	 */
+	#[DataProvider( 'social_dispatchers' )]
+	public function test_failed_enqueue_leaves_no_stale_next_run( $dispatcher, $settings_class, $type ) {
+		ini_set( 'error_log', '/dev/null' ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- keeps the expected failure log out of the test output.
+		$record = Configurations::create( $type, '', self::social_settings( $settings_class ) );
+		update_option(
+			Configurations::option( $record['id'], 'next_run' ),
+			array(
+				'timestamp'  => time() - 60,
+				'week_start' => '2026-10-12',
+			)
+		);
+		$GLOBALS['_fair_test_cron_fail'][ $dispatcher::HOOK ] = true;
+		$deliveries = array();
+
+		self::social_schedule( $dispatcher, $type )->run(
+			'2026-10-12',
+			$record['id'],
+			array( $settings_class, 'get' ),
+			static function ( $config_id, $week_start ) use ( &$deliveries ) {
+				$deliveries[] = array( $config_id, $week_start );
+			}
+		);
+
+		$this->assertSame( array( array( $record['id'], '2026-10-12' ) ), $deliveries );
+		$this->assertSame( array(), self::queued( $dispatcher::HOOK ) );
+		$this->assertArrayNotHasKey( Configurations::option( $record['id'], 'next_run' ), $GLOBALS['_fair_test_options'] );
+
+		$GLOBALS['_fair_test_cron_fail'] = array();
+		$dispatcher::reconcile();
+		$dispatcher::reconcile();
+
+		$this->assertCount( 1, self::queued( $dispatcher::HOOK ) );
+		$this->assertNotNull( $dispatcher::next_run( $record['id'] ) );
+	}
+
+	/**
+	 * A Telegram send queued before configurations had IDs carries only the
+	 * week, and runs for the original configuration.
+	 */
+	public function test_telegram_send_without_a_configuration_runs_for_the_original() {
+		$legacy     = Configurations::create( Configurations::TELEGRAM, '', self::social_settings( TelegramSettings::class ), Configurations::legacy_id( Configurations::TELEGRAM ) );
+		$deliveries = array();
+
+		self::social_schedule( TelegramDispatcher::class, Configurations::TELEGRAM )->run(
+			'2026-10-12',
+			'',
+			array( TelegramSettings::class, 'get' ),
+			static function ( $config_id, $week_start ) use ( &$deliveries ) {
+				$deliveries[] = array( $config_id, $week_start );
+			}
+		);
+
+		$this->assertSame( array( array( $legacy['id'], '2026-10-12' ) ), $deliveries );
+		$this->assertSame( array( TelegramDispatcher::next_run( $legacy['id'] )['week_start'], $legacy['id'] ), self::queued( TelegramDispatcher::HOOK )[0][1] );
+	}
+
+	/** Deactivation clears Instagram's sends and publishing steps, and only its own next-run records. */
+	public function test_instagram_unschedule_all_also_clears_steps() {
+		$record = Configurations::create( Configurations::INSTAGRAM, '', self::social_settings( InstagramSettings::class ) );
+		InstagramDispatcher::reschedule( $record['id'], self::social_settings( InstagramSettings::class ) );
+		$GLOBALS['_fair_test_cron'][ InstagramDispatcher::JOB_HOOK ][] = array( time() + 30, array( $record['id'], '2026-10-12' ) );
+		TelegramDispatcher::reschedule( 'tg', self::social_settings( TelegramSettings::class ) );
+
+		InstagramDispatcher::unschedule_all();
+
+		$this->assertSame( array(), self::queued( InstagramDispatcher::HOOK ) );
+		$this->assertSame( array(), self::queued( InstagramDispatcher::JOB_HOOK ) );
+		$this->assertFalse( get_option( Configurations::option( $record['id'], 'next_run' ) ) );
+		$this->assertCount( 1, self::queued( TelegramDispatcher::HOOK ) );
 	}
 }

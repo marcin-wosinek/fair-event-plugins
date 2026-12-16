@@ -63,6 +63,15 @@ class WeekSchedule {
 	}
 
 	/**
+	 * The site's first weekday, from Sunday (0) to Saturday (6).
+	 *
+	 * @return int
+	 */
+	public static function start_of_week() {
+		return (int) get_option( 'start_of_week', 1 );
+	}
+
+	/**
 	 * Week boundaries from its first day.
 	 *
 	 * @param string $start_date 'Y-m-d' first day.
