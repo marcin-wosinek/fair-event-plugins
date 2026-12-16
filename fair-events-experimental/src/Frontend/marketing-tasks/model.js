@@ -118,7 +118,16 @@ export function taskUrl( listUrl, taskId ) {
 }
 
 const URL_PATTERN = /https?:\/\/[^\s<>"]+/gi;
-const TRAILING_PUNCTUATION = /[.,;:!?'")\]]+$/;
+const TRAILING_PUNCTUATION = '.,;:!?\'")]';
+
+/**
+ * Number of times a character occurs in a text.
+ *
+ * @param {string} text      Text.
+ * @param {string} character Character.
+ * @return {number} Count.
+ */
+const countOf = ( text, character ) => text.split( character ).length - 1;
 
 /**
  * Split plain-text instructions into text and HTTP(S) link parts. Trailing
@@ -133,19 +142,19 @@ export function splitLinks( text ) {
 	let last = 0;
 	for ( const match of String( text ).matchAll( URL_PATTERN ) ) {
 		let link = match[ 0 ];
-		const trailing = link.match( TRAILING_PUNCTUATION );
-		if ( trailing ) {
-			let cut = trailing[ 0 ];
-			// Keep a ")" balanced by a "(" inside the link.
-			while (
-				cut.startsWith( ')' ) &&
-				( link.slice( 0, -cut.length ).match( /\(/g ) || [] ).length >
-					( link.slice( 0, -cut.length ).match( /\)/g ) || [] ).length
-			) {
-				cut = cut.slice( 1 );
-			}
-			link = link.slice( 0, link.length - cut.length );
+		let end = link.length;
+		while ( end > 0 && TRAILING_PUNCTUATION.includes( link[ end - 1 ] ) ) {
+			end--;
 		}
+		// Keep a ")" balanced by a "(" inside the link.
+		while (
+			')' === link[ end ] &&
+			countOf( link.slice( 0, end ), '(' ) >
+				countOf( link.slice( 0, end ), ')' )
+		) {
+			end++;
+		}
+		link = link.slice( 0, end );
 		if ( match.index > last ) {
 			parts.push( {
 				type: 'text',
