@@ -7,8 +7,7 @@
 
 namespace FairPaymentsConnector\Payment;
 
-use FairEventsShared\Security\ProtectedOptions;
-use FairEventsShared\Security\SecretReadResult;
+use FairEventsShared\Payments\MollieGrant;
 
 defined( 'WPINC' ) || die;
 
@@ -16,7 +15,8 @@ defined( 'WPINC' ) || die;
  * The Mollie OAuth access and refresh tokens are stored encrypted through
  * the shared ProtectedOptions mechanism. This class registers that
  * protection, converts tokens stored before it existed, and reports whether
- * the stored tokens can be used.
+ * the stored tokens can be used. The logic lives in the shared MollieGrant,
+ * which Fair Events uses on sites without the Connector (#2741).
  *
  * A stored token that cannot be decrypted never clears the connection: the
  * value stays in storage, and the connection is reported unavailable until
@@ -28,30 +28,27 @@ class MollieCredentials {
 	/**
 	 * Protected option names.
 	 */
-	const OPTIONS = array(
-		'fair_payment_mollie_access_token',
-		'fair_payment_mollie_refresh_token',
-	);
+	const OPTIONS = MollieGrant::TOKEN_OPTIONS;
 
 	/**
 	 * Set once every stored token is encrypted (or there was none to convert).
 	 */
-	const CONVERSION_OPTION = 'fair_payment_mollie_credentials_converted';
+	const CONVERSION_OPTION = MollieGrant::CONVERSION_OPTION;
 
 	/**
 	 * The tokens can be used: encrypted, plaintext, or not stored at all.
 	 */
-	const AVAILABLE = 'available';
+	const AVAILABLE = MollieGrant::AVAILABLE;
 
 	/**
 	 * The tokens are encrypted, but encryption support is unavailable.
 	 */
-	const ENCRYPTION_UNAVAILABLE = 'encryption_unavailable';
+	const ENCRYPTION_UNAVAILABLE = MollieGrant::ENCRYPTION_UNAVAILABLE;
 
 	/**
 	 * A token is encrypted and cannot be recovered; reconnecting replaces it.
 	 */
-	const UNRECOVERABLE = 'unrecoverable';
+	const UNRECOVERABLE = MollieGrant::UNRECOVERABLE;
 
 	/**
 	 * Protect the token options. Runs on every request, before any token is
@@ -60,13 +57,7 @@ class MollieCredentials {
 	 * @return void
 	 */
 	public static function protect() {
-		if ( ! class_exists( ProtectedOptions::class ) ) {
-			return;
-		}
-
-		foreach ( self::OPTIONS as $option ) {
-			ProtectedOptions::protect( $option );
-		}
+		MollieGrant::protect();
 	}
 
 	/**
@@ -77,22 +68,7 @@ class MollieCredentials {
 	 * @return void
 	 */
 	public static function maybe_convert() {
-		if ( ! class_exists( ProtectedOptions::class ) || get_option( self::CONVERSION_OPTION ) ) {
-			return;
-		}
-
-		$done = array( ProtectedOptions::CONVERTED, ProtectedOptions::ENCRYPTED, ProtectedOptions::EMPTY_VALUE, ProtectedOptions::CHANGED );
-
-		$complete = true;
-		foreach ( self::OPTIONS as $option ) {
-			if ( ! in_array( ProtectedOptions::convert( $option ), $done, true ) ) {
-				$complete = false;
-			}
-		}
-
-		if ( $complete ) {
-			update_option( self::CONVERSION_OPTION, 1 );
-		}
+		MollieGrant::maybe_convert();
 	}
 
 	/**
@@ -101,24 +77,7 @@ class MollieCredentials {
 	 * @return string One of AVAILABLE, ENCRYPTION_UNAVAILABLE, UNRECOVERABLE.
 	 */
 	public static function status() {
-		if ( ! class_exists( ProtectedOptions::class ) ) {
-			return self::AVAILABLE;
-		}
-
-		$status = self::AVAILABLE;
-		foreach ( self::OPTIONS as $option ) {
-			$read = ProtectedOptions::read( $option )->status();
-
-			// Unrecoverable needs a reconnect whatever the other token says.
-			if ( SecretReadResult::UNRECOVERABLE === $read ) {
-				return self::UNRECOVERABLE;
-			}
-			if ( SecretReadResult::UNSUPPORTED === $read ) {
-				$status = self::ENCRYPTION_UNAVAILABLE;
-			}
-		}
-
-		return $status;
+		return MollieGrant::credential_status();
 	}
 
 	/**
@@ -136,23 +95,7 @@ class MollieCredentials {
 	 * @return bool False when a token is stored as plaintext, or none is stored.
 	 */
 	public static function is_encrypted() {
-		if ( ! class_exists( ProtectedOptions::class ) ) {
-			return false;
-		}
-
-		$any = false;
-		foreach ( self::OPTIONS as $option ) {
-			$raw = ProtectedOptions::raw( $option );
-			if ( ! is_string( $raw ) || '' === $raw ) {
-				continue;
-			}
-			if ( ! ProtectedOptions::read( $option )->is_encrypted() ) {
-				return false;
-			}
-			$any = true;
-		}
-
-		return $any;
+		return MollieGrant::is_encrypted();
 	}
 
 	/**
@@ -163,17 +106,7 @@ class MollieCredentials {
 	 * @return bool
 	 */
 	public static function can_store() {
-		if ( ! class_exists( ProtectedOptions::class ) ) {
-			return true;
-		}
-
-		foreach ( self::OPTIONS as $option ) {
-			if ( ! ProtectedOptions::can_store( $option ) ) {
-				return false;
-			}
-		}
-
-		return true;
+		return MollieGrant::can_store();
 	}
 
 	/**
@@ -183,17 +116,7 @@ class MollieCredentials {
 	 * @return bool
 	 */
 	public static function last_write_failed() {
-		if ( ! class_exists( ProtectedOptions::class ) ) {
-			return false;
-		}
-
-		foreach ( self::OPTIONS as $option ) {
-			if ( ProtectedOptions::last_write_failed( $option ) ) {
-				return true;
-			}
-		}
-
-		return false;
+		return MollieGrant::last_write_failed();
 	}
 
 	/**

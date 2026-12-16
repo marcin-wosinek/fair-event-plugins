@@ -743,6 +743,22 @@ if ( ! function_exists( 'wp_remote_retrieve_body' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_remote_retrieve_response_code' ) ) {
+	/**
+	 * Stub of WordPress wp_remote_retrieve_response_code(). A queued response
+	 * without a status code counts as 200, so tests only need its body.
+	 *
+	 * @param array|WP_Error $response HTTP response.
+	 * @return int|string
+	 */
+	function wp_remote_retrieve_response_code( $response ) {
+		if ( ! is_array( $response ) ) {
+			return '';
+		}
+		return isset( $response['response']['code'] ) ? (int) $response['response']['code'] : 200;
+	}
+}
+
 if ( ! function_exists( 'add_option' ) ) {
 	/**
 	 * Stub of WordPress add_option() backed by $GLOBALS['_fair_test_options'].

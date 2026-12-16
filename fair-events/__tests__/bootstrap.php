@@ -873,6 +873,20 @@ if ( ! function_exists( 'get_transient' ) ) {
 	}
 }
 
+if ( ! function_exists( 'delete_transient' ) ) {
+	/**
+	 * Stub of WordPress delete_transient() backed by $GLOBALS['_fair_test_transients'].
+	 *
+	 * @param string $key Transient name.
+	 * @return bool Whether the transient existed.
+	 */
+	function delete_transient( $key ) {
+		$existed = isset( $GLOBALS['_fair_test_transients'] ) && array_key_exists( $key, $GLOBALS['_fair_test_transients'] );
+		unset( $GLOBALS['_fair_test_transients'][ $key ] );
+		return $existed;
+	}
+}
+
 if ( ! function_exists( 'set_transient' ) ) {
 	/**
 	 * Stub of WordPress set_transient() backed by $GLOBALS['_fair_test_transients'].

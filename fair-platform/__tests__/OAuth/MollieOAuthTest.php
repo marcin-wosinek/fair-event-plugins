@@ -152,4 +152,120 @@ class MollieOAuthTest extends TestCase {
 			MollieOAuth::rotated_refresh_token_fingerprint( $body + array( 'refresh_token' => 'refresh_new' ), 'refresh_old', 'key-1' )
 		);
 	}
+
+	/**
+	 * Valid handoff authorize request parameters (#2741).
+	 *
+	 * @return array<string,string>
+	 */
+	private function handoff_params() {
+		return array(
+			'protocol'       => '2',
+			'site_url'       => 'https://example.org/',
+			'return_url'     => 'https://example.org/wp-admin/admin.php?page=fair-events-settings&tab=payments',
+			'code_challenge' => str_repeat( 'a', 43 ),
+			'state'          => str_repeat( 'b', 32 ),
+		);
+	}
+
+	/** A request without the protocol keeps the token return URL. */
+	public function test_request_without_protocol_is_legacy() {
+		$params = $this->handoff_params();
+		unset( $params['protocol'] );
+
+		$this->assertNull( MollieOAuth::handoff_request( $params ) );
+	}
+
+	/** A valid handoff request names the site and its challenge. */
+	public function test_valid_handoff_request() {
+		$this->assertSame(
+			array(
+				'site_url'       => 'https://example.org',
+				'code_challenge' => str_repeat( 'a', 43 ),
+			),
+			MollieOAuth::handoff_request( $this->handoff_params() )
+		);
+	}
+
+	/** A handoff request with any invalid part is refused, not downgraded. */
+	public function test_invalid_handoff_requests_are_refused() {
+		$cases = array(
+			array( 'protocol' => '1' ),
+			array( 'code_challenge' => 'short' ),
+			array( 'state' => 'bad state' ),
+			array( 'return_url' => 'http://example.org/wp-admin/admin.php?page=fair-events-settings&tab=payments' ),
+			array( 'return_url' => 'https://example.org/wp-admin/admin.php?page=fair-payments-connector-settings' ),
+			array( 'return_url' => 'https://example.org/wp-admin/admin.php?page=fair-events-settings&tab=payments&x=1' ),
+			array( 'return_url' => 'https://evil.example/wp-admin/admin.php?page=fair-events-settings&tab=payments' ),
+		);
+
+		foreach ( $cases as $override ) {
+			$this->assertFalse( MollieOAuth::handoff_request( array_merge( $this->handoff_params(), $override ) ), wp_json_encode( $override ) );
+		}
+	}
+
+	/** Only the handoff code and the site's state go back in the return URL. */
+	public function test_handoff_return_url_carries_no_tokens() {
+		$url = MollieOAuth::handoff_return_url(
+			array(
+				'return_url'   => 'https://example.org/wp-admin/admin.php?page=fair-events-settings&tab=payments',
+				'client_state' => 'state_1234567890abcdef',
+			),
+			'handoff-code'
+		);
+
+		$this->assertSame( 'https://example.org/wp-admin/admin.php?page=fair-events-settings&tab=payments&mollie_handoff=handoff-code&state=state_1234567890abcdef', $url );
+	}
+
+	/**
+	 * A stored handoff payload for a verifier.
+	 *
+	 * @param string $verifier Verifier.
+	 * @return array
+	 */
+	private function handoff_payload( $verifier ) {
+		return MollieOAuth::handoff_payload(
+			array(
+				'access_token'    => 'access_1',
+				'refresh_token'   => 'refresh_1',
+				'expires_in'      => 3600,
+				'scope'           => 'payments.read',
+				'organization_id' => 'org_1',
+				'testmode'        => 1,
+				'site_data'       => array(
+					'handoff_site_url' => 'https://example.org',
+					'code_challenge'   => \FairPlatform\OAuth\InstagramUnifiedLogin::code_challenge( $verifier ),
+				),
+			),
+			'pfl_1'
+		);
+	}
+
+	/** The right verifier and site redeem the tokens, without the binding data. */
+	public function test_redemption_returns_credentials() {
+		$verifier = str_repeat( 'v', 64 );
+
+		$this->assertSame(
+			array(
+				'access_token'    => 'access_1',
+				'refresh_token'   => 'refresh_1',
+				'expires_in'      => 3600,
+				'scope'           => 'payments.read',
+				'organization_id' => 'org_1',
+				'profile_id'      => 'pfl_1',
+				'test_mode'       => true,
+			),
+			MollieOAuth::redemption( $this->handoff_payload( $verifier ), $verifier, 'https://example.org/' )
+		);
+	}
+
+	/** A wrong verifier, another site, or a used code redeems nothing. */
+	public function test_redemption_is_refused() {
+		$verifier = str_repeat( 'v', 64 );
+		$payload  = $this->handoff_payload( $verifier );
+
+		$this->assertNull( MollieOAuth::redemption( $payload, str_repeat( 'w', 64 ), 'https://example.org' ) );
+		$this->assertNull( MollieOAuth::redemption( $payload, $verifier, 'https://other.example' ) );
+		$this->assertNull( MollieOAuth::redemption( null, $verifier, 'https://example.org' ) );
+	}
 }

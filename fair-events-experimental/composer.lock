@@ -8,11 +8,11 @@
     "packages": [
         {
             "name": "fair-events/shared",
-            "version": "0.2.28",
+            "version": "0.2.29",
             "dist": {
                 "type": "path",
                 "url": "../fair-events-shared/php",
-                "reference": "20ab643931cc61f0750260f8d01c307392f2f751"
+                "reference": "e56c860f69ef7b46a31e23998231b946999da2b4"
             },
             "require": {
                 "php": ">=7.4 <9.0"

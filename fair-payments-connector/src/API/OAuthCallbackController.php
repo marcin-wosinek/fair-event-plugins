@@ -9,7 +9,7 @@ namespace FairPaymentsConnector\API;
 
 use FairPaymentsConnector\AuditLog\AuditLogger;
 use FairPaymentsConnector\OAuth\GrantedScopes;
-use FairPaymentsConnector\Payment\MollieCredentials;
+use FairEventsShared\Payments\MollieGrant;
 
 defined( 'WPINC' ) || die;
 
@@ -160,16 +160,6 @@ class OAuthCallbackController extends \WP_REST_Controller {
 			);
 		}
 
-		// Encrypted tokens are never replaced by plaintext: while encryption
-		// support is missing, the stored connection waits for its return.
-		if ( ! MollieCredentials::can_store() ) {
-			return new \WP_Error(
-				'mollie_credentials_locked',
-				__( 'The Mollie connection cannot be replaced while this server lacks the Sodium encryption support needed to store it. Ask your host to restore PHP Sodium support; the existing connection then resumes without reconnecting.', 'fair-payments-connector' ),
-				array( 'status' => 409 )
-			);
-		}
-
 		// An organization ID from a prior connection is our signal that this
 		// is a reconnect rather than a first-ever connection, independent of
 		// the current fair_payment_mollie_connected flag (which is also
@@ -177,31 +167,48 @@ class OAuthCallbackController extends \WP_REST_Controller {
 		$is_reconnect = (bool) get_option( 'fair_payment_organization_id', '' );
 		$mode         = $request->get_param( 'test_mode' ) ? 'test' : 'live';
 
-		update_option( 'fair_payment_mollie_access_token', $request->get_param( 'access_token' ) );
-		update_option( 'fair_payment_mollie_refresh_token', $request->get_param( 'refresh_token' ) );
-		update_option( 'fair_payment_mollie_token_expires', time() + $request->get_param( 'expires_in' ) );
-		update_option( 'fair_payment_organization_id', $request->get_param( 'organization_id' ) );
-		update_option( 'fair_payment_mollie_profile_id', $request->get_param( 'profile_id' ) );
-		update_option( 'fair_payment_mollie_connected', true );
-		update_option( 'fair_payment_mode', $mode );
+		// The shared grant stores the tokens encrypted, under the lock a
+		// token refresh also takes, so a refresh in flight never overwrites
+		// them. It records the granted scopes and forgets the cached overview.
+		$stored = MollieGrant::replace(
+			array(
+				'access_token'    => $request->get_param( 'access_token' ),
+				'refresh_token'   => $request->get_param( 'refresh_token' ),
+				'expires_in'      => $request->get_param( 'expires_in' ),
+				'organization_id' => $request->get_param( 'organization_id' ),
+				'profile_id'      => $request->get_param( 'profile_id' ),
+				'scope'           => $request->get_param( 'scope' ),
+			),
+			$mode
+		);
+
+		// Encrypted tokens are never replaced by plaintext: while encryption
+		// support is missing, the stored connection waits for its return.
+		if ( MollieGrant::CREDENTIALS_LOCKED === $stored ) {
+			return new \WP_Error(
+				'mollie_credentials_locked',
+				__( 'The Mollie connection cannot be replaced while this server lacks the Sodium encryption support needed to store it. Ask your host to restore PHP Sodium support; the existing connection then resumes without reconnecting.', 'fair-payments-connector' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		if ( MollieGrant::BUSY === $stored ) {
+			return new \WP_Error(
+				'mollie_connection_busy',
+				__( 'The Mollie connection is being renewed by another request. Nothing was changed; try connecting again in a moment.', 'fair-payments-connector' ),
+				array( 'status' => 503 )
+			);
+		}
 
 		// A failed encryption keeps the previous tokens rather than storing
 		// plaintext; report it instead of claiming a connection.
-		if ( MollieCredentials::last_write_failed() ) {
+		if ( MollieGrant::STORED !== $stored ) {
 			return new \WP_Error(
 				'mollie_credentials_not_stored',
 				__( 'The Mollie authorization could not be stored securely. Please try connecting again.', 'fair-payments-connector' ),
 				array( 'status' => 500 )
 			);
 		}
-
-		// The scopes belong to these tokens: record what Mollie granted, or
-		// forget the previous connection's when none were reported.
-		GrantedScopes::store( $request->get_param( 'scope' ) );
-
-		// The overview may now describe a different profile or account.
-		delete_transient( 'fair_payment_connection_overview_test' );
-		delete_transient( 'fair_payment_connection_overview_live' );
 
 		$mode_label  = 'live' === $mode
 			? __( 'live', 'fair-payments-connector' )

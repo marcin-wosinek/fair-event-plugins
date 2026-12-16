@@ -220,15 +220,28 @@ class InstagramUnifiedLogin {
 	 * Whether a return destination is the Fair Events → Instagram page of the
 	 * site that started the attempt, and nothing else.
 	 *
+	 * @param string $return_url Return destination.
+	 * @param string $site_url   The site's address (`site_url()`).
+	 * @return bool
+	 */
+	public static function is_approved_return_url( $return_url, $site_url ) {
+		return self::is_admin_return_url( $return_url, $site_url, 'page=' . self::RETURN_PAGE );
+	}
+
+	/**
+	 * Whether a return destination is one exact admin page of the site that
+	 * started the attempt, and nothing else.
+	 *
 	 * HTTPS only, except plain HTTP on localhost for development. No
 	 * credentials, fragment or extra parameters; same host and port as the
 	 * site; the path is the site's `wp-admin/admin.php`.
 	 *
 	 * @param string $return_url Return destination.
 	 * @param string $site_url   The site's address (`site_url()`).
+	 * @param string $query      The only query string the destination may carry.
 	 * @return bool
 	 */
-	public static function is_approved_return_url( $return_url, $site_url ) {
+	public static function is_admin_return_url( $return_url, $site_url, $query ) {
 		if ( ! is_string( $return_url ) || ! is_string( $site_url ) || strlen( $return_url ) > 2048 || preg_match( '/[\s\x00-\x1F\x7F\\\\]/', $return_url . $site_url ) ) {
 			return false;
 		}
@@ -266,7 +279,7 @@ class InstagramUnifiedLogin {
 			return false;
 		}
 
-		return ( $return['query'] ?? '' ) === 'page=' . self::RETURN_PAGE;
+		return ( $return['query'] ?? '' ) === $query;
 	}
 
 	/**

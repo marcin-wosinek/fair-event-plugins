@@ -18,6 +18,30 @@ defined( 'ABSPATH' ) || die;
 class MollieOAuth {
 
 	/**
+	 * Version of the handoff protocol (#2741). A site that sends it gets a
+	 * single-use handoff code in its return URL instead of the tokens, and
+	 * redeems the code server to server with its verifier. Sites that do
+	 * not send it keep the token return URL.
+	 */
+	const HANDOFF_PROTOCOL = '2';
+
+	/**
+	 * Store of Mollie handoff codes, shared with the redeem endpoint.
+	 */
+	const HANDOFF_STORE = 'mollie_handoff';
+
+	/**
+	 * Seconds a handoff code stays redeemable.
+	 */
+	const HANDOFF_TTL = 300;
+
+	/**
+	 * The only query a handoff return destination may carry: Fair Events →
+	 * Settings → Payments.
+	 */
+	const HANDOFF_RETURN_QUERY = 'page=fair-events-settings&tab=payments';
+
+	/**
 	 * Permissions every connecting site requests.
 	 */
 	const BASE_SCOPE = 'payments.read payments.write refunds.read refunds.write organizations.read profiles.read profiles.write balances.read';
@@ -140,5 +164,113 @@ class MollieOAuth {
 			),
 			$state_data['return_url']
 		);
+	}
+
+	/**
+	 * Handoff part of an authorize request.
+	 *
+	 * @param array $params Unslashed query parameters.
+	 * @return array{site_url: string, code_challenge: string}|null|false Null for a request without the handoff protocol, false for an invalid handoff request.
+	 */
+	public static function handoff_request( array $params ) {
+		if ( ! isset( $params['protocol'] ) ) {
+			return null;
+		}
+
+		$string = static function ( $key ) use ( $params ) {
+			return isset( $params[ $key ] ) && is_string( $params[ $key ] ) ? $params[ $key ] : '';
+		};
+
+		if (
+			self::HANDOFF_PROTOCOL !== $params['protocol']
+			|| ! InstagramUnifiedLogin::is_code_challenge( $string( 'code_challenge' ) )
+			|| ! InstagramUnifiedLogin::is_client_state( $string( 'state' ) )
+			|| ! InstagramUnifiedLogin::is_admin_return_url( $string( 'return_url' ), $string( 'site_url' ), self::HANDOFF_RETURN_QUERY )
+		) {
+			return false;
+		}
+
+		return array(
+			'site_url'       => InstagramUnifiedLogin::normalize_site_url( $string( 'site_url' ) ),
+			'code_challenge' => $string( 'code_challenge' ),
+		);
+	}
+
+	/**
+	 * Whether an authorization attempt uses the handoff protocol.
+	 *
+	 * @param mixed $site_data Stored state data.
+	 * @return bool
+	 */
+	public static function uses_handoff( $site_data ) {
+		return is_array( $site_data ) && ! empty( $site_data['code_challenge'] ) && ! empty( $site_data['handoff_site_url'] );
+	}
+
+	/**
+	 * What is stored under a handoff code.
+	 *
+	 * @param array  $session_data Profile selection session.
+	 * @param string $profile_id   Chosen profile.
+	 * @return array<string,mixed>
+	 */
+	public static function handoff_payload( array $session_data, $profile_id ) {
+		$site_data = $session_data['site_data'];
+
+		return array(
+			'access_token'    => (string) $session_data['access_token'],
+			'refresh_token'   => (string) $session_data['refresh_token'],
+			'expires_in'      => (int) $session_data['expires_in'],
+			'scope'           => (string) ( $session_data['scope'] ?? '' ),
+			'organization_id' => (string) ( $session_data['organization_id'] ?? '' ),
+			'profile_id'      => (string) $profile_id,
+			'test_mode'       => (bool) ( $session_data['testmode'] ?? false ),
+			'site_url'        => (string) $site_data['handoff_site_url'],
+			'code_challenge'  => (string) $site_data['code_challenge'],
+		);
+	}
+
+	/**
+	 * Return URL carrying the handoff code back to the site.
+	 *
+	 * @param array  $site_data Stored state data.
+	 * @param string $handoff   Handoff code.
+	 * @return string
+	 */
+	public static function handoff_return_url( array $site_data, $handoff ) {
+		$url = (string) $site_data['return_url'];
+
+		return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query(
+			array(
+				'mollie_handoff' => $handoff,
+				'state'          => (string) ( $site_data['client_state'] ?? '' ),
+			),
+			'',
+			'&',
+			PHP_QUERY_RFC3986
+		);
+	}
+
+	/**
+	 * Check a redemption against the stored handoff.
+	 *
+	 * @param mixed  $payload  Stored handoff payload, or null when unknown, used or expired.
+	 * @param string $verifier Verifier the site sent.
+	 * @param string $site_url Site address the site sent.
+	 * @return array<string,mixed>|null Credentials for the site, or null when the redemption is refused.
+	 */
+	public static function redemption( $payload, $verifier, $site_url ) {
+		if (
+			! is_array( $payload )
+			|| ! isset( $payload['code_challenge'], $payload['site_url'], $payload['access_token'], $payload['refresh_token'] )
+			|| ! InstagramUnifiedLogin::verifier_matches( $verifier, $payload['code_challenge'] )
+			|| ! is_string( $site_url )
+			|| ! hash_equals( (string) $payload['site_url'], InstagramUnifiedLogin::normalize_site_url( $site_url ) )
+		) {
+			return null;
+		}
+
+		unset( $payload['code_challenge'], $payload['site_url'] );
+
+		return $payload;
 	}
 }
