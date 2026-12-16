@@ -8,6 +8,8 @@
 namespace FairEventsExperimental\API;
 
 use FairEventsExperimental\Models\MarketingOccasionRepository;
+use FairEventsExperimental\Models\MarketingReviewRepository;
+use FairEventsExperimental\Models\MarketingWorkflowRepository;
 use FairEventsExperimental\Services\MarketingOccasions;
 use WP_Error;
 use WP_REST_Controller;
@@ -35,6 +37,14 @@ defined( 'WPINC' ) || die;
  *   asset's other fields in one statement.
  * - `GET /{id}/assets/{asset_id}/image` — the image bytes, never cached,
  *   with `download=1` as an attachment.
+ *
+ * Since #2745 an occasion's work lives in the marketing workflow
+ * ({@see MarketingDeliverablesController}); the asset routes above stay for
+ * occasions whose import has not finished, and answer 409 once an occasion
+ * is on the workflow. Reading an asset and its image keeps working for
+ * imported assets, under the same access checks. An occasion's response
+ * carries `workflow`, and for a workflow occasion its Ready to publish
+ * `items` instead of `assets`.
  *
  * Writes need `manage_options`; image uploads also `upload_files`. Every
  * request is authorized against the occasion in its URL, and an asset ID
@@ -218,6 +228,17 @@ class MarketingOccasionsController extends WP_REST_Controller {
 	 * @return true|WP_Error
 	 */
 	public function organizer_permissions_check() {
+		return self::organizer_permission();
+	}
+
+	/**
+	 * Organizer access, shared with the occasion workflow, review and image
+	 * brief routes (#2745). Occasions are not linked to an event post, so
+	 * there is no further per-event check.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function organizer_permission() {
 		if ( ! is_user_logged_in() ) {
 			return new WP_Error(
 				'rest_forbidden',
@@ -227,6 +248,28 @@ class MarketingOccasionsController extends WP_REST_Controller {
 		}
 
 		return current_user_can( 'manage_options' ) ? true : self::forbidden();
+	}
+
+	/**
+	 * An occasion whose work is in the marketing workflow: a 404 when it
+	 * does not exist, a 409 while its import is still pending.
+	 *
+	 * @param int $occasion_id Occasion ID.
+	 * @return array|WP_Error Occasion row.
+	 */
+	public static function workflow_occasion( $occasion_id ) {
+		$occasion = MarketingOccasionRepository::is_installed() ? ( new MarketingOccasionRepository() )->find( (int) $occasion_id ) : null;
+		if ( ! $occasion ) {
+			return new WP_Error(
+				'rest_marketing_occasion_not_found',
+				__( 'Marketing occasion not found.', 'fair-events-experimental' ),
+				array( 'status' => 404 )
+			);
+		}
+		if ( ! $occasion['workflow'] ) {
+			return self::not_migrated();
+		}
+		return $occasion;
 	}
 
 	/**
@@ -268,7 +311,21 @@ class MarketingOccasionsController extends WP_REST_Controller {
 	 * @return WP_REST_Response
 	 */
 	public function get_items( $request ) {
-		return new WP_REST_Response( $this->repository->all(), 200 );
+		$counts = MarketingWorkflowRepository::is_installed()
+			? ( new MarketingWorkflowRepository() )->phase_counts( MarketingWorkflowRepository::OWNER_OCCASION )
+			: array();
+
+		return new WP_REST_Response(
+			array_map(
+				static function ( $occasion ) use ( $counts ) {
+					$occasion['production']       = $counts[ $occasion['id'] ]['production'] ?? 0;
+					$occasion['ready_to_publish'] = $counts[ $occasion['id'] ]['ready'] ?? 0;
+					return $occasion;
+				},
+				$this->repository->all()
+			),
+			200
+		);
 	}
 
 	/**
@@ -353,11 +410,24 @@ class MarketingOccasionsController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function delete_item( $request ) {
-		if ( ! $this->repository->find( (int) $request['id'] ) ) {
+		$id = (int) $request['id'];
+		if ( ! $this->repository->find( $id ) ) {
 			return $this->not_found();
 		}
 
-		if ( ! $this->repository->delete( (int) $request['id'] ) ) {
+		// The occasion's deliverables, publications and feedback, and its
+		// review requests (#2745). Media Library files stay.
+		if ( MarketingWorkflowRepository::is_installed() ) {
+			$workflow = new MarketingWorkflowRepository();
+			if ( ! $workflow->delete_deliverables( $workflow->deliverable_ids_for_owner( MarketingWorkflowRepository::OWNER_OCCASION, $id ) ) ) {
+				return $this->failure();
+			}
+		}
+		if ( MarketingReviewRepository::is_installed() && ! ( new MarketingReviewRepository() )->delete_for_owner( MarketingReviewRepository::OWNER_OCCASION, $id ) ) {
+			return $this->failure();
+		}
+
+		if ( ! $this->repository->delete( $id ) ) {
 			return $this->failure();
 		}
 
@@ -386,9 +456,14 @@ class MarketingOccasionsController extends WP_REST_Controller {
 			return $fields;
 		}
 
-		$asset_id = $this->repository->create_asset( $occasion['id'], $fields, $image );
-		if ( ! $asset_id ) {
-			return $this->failure();
+		$asset_id = $this->legacy_write(
+			$occasion['id'],
+			function () use ( $occasion, $fields, $image ) {
+				return $this->repository->create_asset( $occasion['id'], $fields, $image );
+			}
+		);
+		if ( is_wp_error( $asset_id ) ) {
+			return $asset_id;
 		}
 
 		return $this->asset_response( $occasion['id'], $asset_id, 201 );
@@ -435,8 +510,14 @@ class MarketingOccasionsController extends WP_REST_Controller {
 			return $fields;
 		}
 
-		if ( ! $this->repository->update_asset( $occasion_id, $current['id'], $fields, $image, $remove ) ) {
-			return $this->failure();
+		$saved = $this->legacy_write(
+			$occasion_id,
+			function () use ( $occasion_id, $current, $fields, $image, $remove ) {
+				return $this->repository->update_asset( $occasion_id, $current['id'], $fields, $image, $remove );
+			}
+		);
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
 		}
 
 		return $this->asset_response( $occasion_id, $current['id'] );
@@ -459,8 +540,14 @@ class MarketingOccasionsController extends WP_REST_Controller {
 			return $this->not_found( __( 'Asset not found in this occasion.', 'fair-events-experimental' ) );
 		}
 
-		if ( ! $this->repository->delete_asset( $occasion_id, $asset_id ) ) {
-			return $this->failure();
+		$deleted = $this->legacy_write(
+			$occasion_id,
+			function () use ( $occasion_id, $asset_id ) {
+				return $this->repository->delete_asset( $occasion_id, $asset_id );
+			}
+		);
+		if ( is_wp_error( $deleted ) ) {
+			return $deleted;
 		}
 
 		return new WP_REST_Response( array( 'deleted' => true ), 200 );
@@ -665,6 +752,71 @@ class MarketingOccasionsController extends WP_REST_Controller {
 		$response = new WP_REST_Response( $asset, $status );
 		$response->header( 'Cache-Control', 'no-store, private' );
 		return $response;
+	}
+
+	/**
+	 * Run a legacy asset write while holding the occasion's row lock, the
+	 * lock the workflow import takes (#2745), so a write never lands
+	 * between an occasion's import and its switch to the workflow. Refused
+	 * once the occasion is on the workflow.
+	 *
+	 * @param int      $occasion_id Occasion ID.
+	 * @param callable $write       Returns a truthy result on success.
+	 * @return mixed|WP_Error The write's result.
+	 * @throws \Throwable Re-thrown after rolling back.
+	 */
+	private function legacy_write( $occasion_id, callable $write ) {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
+		$wpdb->query( 'START TRANSACTION' );
+		try {
+			$occasion = $this->repository->find( $occasion_id, true );
+			if ( ! $occasion ) {
+				$result = $this->not_found();
+			} elseif ( $occasion['workflow'] ) {
+				$result = self::not_migrated( true );
+			} else {
+				$result = $write();
+				if ( ! $result ) {
+					$result = $this->failure();
+				}
+			}
+		} catch ( \Throwable $e ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
+			$wpdb->query( 'ROLLBACK' );
+			throw $e;
+		}
+
+		if ( is_wp_error( $result ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
+			$wpdb->query( 'ROLLBACK' );
+		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control.
+			$wpdb->query( 'COMMIT' );
+		}
+		return $result;
+	}
+
+	/**
+	 * 409 error: the occasion is not, or no longer, on the asset editor in
+	 * question.
+	 *
+	 * @param bool $on_workflow Whether the occasion already moved to the workflow.
+	 * @return WP_Error
+	 */
+	private static function not_migrated( $on_workflow = false ) {
+		return $on_workflow
+			? new WP_Error(
+				'marketing_occasion_on_workflow',
+				__( 'This occasion now uses Production and Ready to publish. Reload the page to work on it there.', 'fair-events-experimental' ),
+				array( 'status' => 409 )
+			)
+			: new WP_Error(
+				'marketing_occasion_not_migrated',
+				__( 'This occasion\'s assets are still being moved to Production and Ready to publish. Try again in a moment.', 'fair-events-experimental' ),
+				array( 'status' => 409 )
+			);
 	}
 
 	/**

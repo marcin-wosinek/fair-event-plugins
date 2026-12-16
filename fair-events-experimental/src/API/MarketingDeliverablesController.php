@@ -8,8 +8,15 @@
 namespace FairEventsExperimental\API;
 
 use FairEvents\Models\EventDates;
+use FairEventsExperimental\Models\MarketingOccasionRepository;
+use FairEventsExperimental\Services\MarketingAssets;
+use FairEventsExperimental\Services\MarketingAssetSvg;
+use FairEventsExperimental\Services\MarketingReviews;
 use FairEventsExperimental\Services\MarketingWorkflow\Deliverables;
 use FairEventsExperimental\Services\MarketingWorkflow\EventDateOwner;
+use FairEventsExperimental\Services\MarketingWorkflow\OccasionOwner;
+use FairEventsExperimental\Services\MarketingOccasions;
+use FairEventsExperimental\Frontend\MarketingOccasionPage;
 use WP_Error;
 use WP_REST_Controller;
 use WP_REST_Request;
@@ -32,6 +39,15 @@ defined( 'WPINC' ) || die;
  *   the next revision.
  * - `PUT /{deliverable_id}/publication` — approve a revision for Ready to
  *   publish, or replace the approved one.
+ *
+ * Marketing occasions (#2745) have the same routes under
+ * `/marketing-occasions/{occasion_id}/marketing-deliverables`, with organizer
+ * access (`manage_options`; an occasion has no event post), plus `GET
+ * …/options` (what the editor offers: the assigned members to ask for
+ * feedback, file limits) and `POST …/sources` (an SVG source upload, also
+ * needing `upload_files`). An occasion whose import is still pending
+ * answers 409. Occasion deliverables link no team members or schedule
+ * items.
  *
  * Registered only while the `marketing-assets` bundle is on. Every route
  * needs the same organizer permission as the marketing asset routes
@@ -75,7 +91,43 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return void
 	 */
 	public function register_routes() {
-		$base = '/' . $this->rest_base . '/(?P<event_date_id>\d+)/marketing-deliverables';
+		$this->register_owner_routes( '/' . $this->rest_base . '/(?P<event_date_id>\d+)/marketing-deliverables' );
+
+		$occasions = '/marketing-occasions/(?P<occasion_id>\d+)/marketing-deliverables';
+		$this->register_owner_routes( $occasions );
+
+		register_rest_route(
+			$this->namespace,
+			$occasions . '/options',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_occasion_options' ),
+					'permission_callback' => array( $this, 'permissions_check' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
+			$occasions . '/sources',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'upload_occasion_source' ),
+					'permission_callback' => array( $this, 'upload_permissions_check' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Register the workflow routes of one owner type.
+	 *
+	 * @param string $base Collection route.
+	 * @return void
+	 */
+	private function register_owner_routes( $base ) {
 		$item = $base . '/(?P<deliverable_id>\d+)';
 		$perm = array( $this, 'permissions_check' );
 
@@ -162,7 +214,96 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return true|WP_Error
 	 */
 	public function permissions_check( $request ) {
-		return MarketingAssetsController::organizer_permission( (int) $request['event_date_id'] );
+		return isset( $request['occasion_id'] )
+			? MarketingOccasionsController::organizer_permission()
+			: MarketingAssetsController::organizer_permission( (int) $request['event_date_id'] );
+	}
+
+	/**
+	 * Organizers who may upload files.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return true|WP_Error
+	 */
+	public function upload_permissions_check( $request ) {
+		$allowed = $this->permissions_check( $request );
+		if ( true !== $allowed ) {
+			return $allowed;
+		}
+		return current_user_can( 'upload_files' )
+			? true
+			: new WP_Error(
+				'rest_forbidden',
+				__( 'You do not have permission to upload files.', 'fair-events-experimental' ),
+				array( 'status' => 403 )
+			);
+	}
+
+	/**
+	 * What an occasion's editor offers (#2745): the assigned members who
+	 * can be asked for feedback, and the file and text limits. Occasion
+	 * deliverables link no members or schedule items.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function get_occasion_options( $request ) {
+		$owner = $this->owner( $request );
+		if ( is_wp_error( $owner ) ) {
+			return $owner;
+		}
+		$occasion = $owner->occasion();
+		$members  = array();
+		foreach ( ( new MarketingOccasionRepository() )->members_of( $occasion['id'] ) as $member ) {
+			$members[] = array(
+				'id'                 => $member['id'],
+				'name'               => $member['name'],
+				'surname'            => $member['surname'],
+				'has_wordpress_user' => null !== $member['user_id'] && false !== get_userdata( $member['user_id'] ),
+			);
+		}
+
+		return new WP_REST_Response(
+			array(
+				'occasion_id'          => $occasion['id'],
+				'team'                 => array(
+					'available' => MarketingOccasions::member_access_available(),
+					'members'   => $members,
+				),
+				'links_available'      => false,
+				'schedule'             => array(
+					'available' => false,
+					'items'     => array(),
+				),
+				'share_url'            => null,
+				'index_url'            => null,
+				'team_page_url'        => MarketingOccasionPage::url( $occasion['id'] ),
+				'supported_mime_types' => MarketingAssets::MIME_TYPES,
+				'source_mime_type'     => MarketingAssetSvg::MIME_TYPE,
+				'max_source_bytes'     => MarketingAssetSvg::MAX_BYTES,
+				'max_label_length'     => MarketingAssets::MAX_LABEL_LENGTH,
+				'max_text_length'      => MarketingAssets::MAX_TEXT_LENGTH,
+				'max_members'          => MarketingAssets::MAX_MEMBERS,
+				'reviews_available'    => MarketingReviews::available(),
+			),
+			200
+		);
+	}
+
+	/**
+	 * Upload an SVG source for an occasion's image, as on event dates.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function upload_occasion_source( $request ) {
+		$owner = $this->owner( $request );
+		if ( is_wp_error( $owner ) ) {
+			return $owner;
+		}
+		$files  = $request->get_file_params();
+		$result = MarketingAssetSvg::upload( isset( $files['file'] ) && is_array( $files['file'] ) ? $files['file'] : array() );
+		return is_wp_error( $result ) ? $result : new WP_REST_Response( $result, 201 );
 	}
 
 	/**
@@ -285,12 +426,17 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	}
 
 	/**
-	 * The requested event date as an owner, or a 404.
+	 * The requested event date or occasion as an owner, or an error.
 	 *
 	 * @param WP_REST_Request $request Request object.
-	 * @return EventDateOwner|WP_Error
+	 * @return EventDateOwner|OccasionOwner|WP_Error
 	 */
 	private function owner( $request ) {
+		if ( isset( $request['occasion_id'] ) ) {
+			$occasion = MarketingOccasionsController::workflow_occasion( (int) $request['occasion_id'] );
+			return is_wp_error( $occasion ) ? $occasion : new OccasionOwner( $occasion );
+		}
+
 		$event_date = EventDates::get_by_id( (int) $request['event_date_id'] );
 		if ( ! $event_date ) {
 			return new WP_Error(

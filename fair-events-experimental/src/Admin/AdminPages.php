@@ -551,8 +551,10 @@ class AdminPages {
 				break;
 
 			case 'fair-events-marketing':
-				// The occasion's image field uses the browser's file picker,
-				// not the Media Library: bytes are stored with the asset.
+				// Occasions use the Media Library picker of the marketing
+				// workflow (#2745); an occasion whose import is still pending
+				// keeps the browser's file picker of the earlier editor.
+				wp_enqueue_media();
 				$asset_file = include $exp_dir . 'build/admin/marketing-assets/index.asset.php';
 				wp_enqueue_script( 'fair-events-marketing-assets', $exp_url . 'build/admin/marketing-assets/index.js', $asset_file['dependencies'], $asset_file['version'], true );
 				wp_localize_script(
@@ -569,6 +571,8 @@ class AdminPages {
 				);
 				wp_set_script_translations( 'fair-events-marketing-assets', 'fair-events-experimental', \FairEventsExperimental\Core\Features::script_translations_path() );
 				wp_enqueue_style( 'fair-events-marketing-assets', $exp_url . 'build/admin/marketing-assets/style-index.css', array( 'wp-components' ), $asset_file['version'] );
+				// The workflow editor's styles, shared with the event Marketing tab.
+				wp_enqueue_style( 'fair-events-marketing-occasion-workflow', $exp_url . 'build/admin/marketing-assets/index.css', array( 'fair-events-marketing-assets' ), $asset_file['version'] );
 				break;
 
 			case 'fair-events-whatsapp':

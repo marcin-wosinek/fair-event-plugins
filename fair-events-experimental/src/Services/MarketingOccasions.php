@@ -8,6 +8,7 @@
 namespace FairEventsExperimental\Services;
 
 use FairEventsExperimental\Core\Plugin;
+use FairEventsExperimental\Frontend\MarketingOccasionPage;
 use FairEventsExperimental\Models\MarketingOccasionRepository;
 use FairEventsExperimental\Models\TeamMemberRepository;
 use WP_Error;
@@ -26,7 +27,10 @@ defined( 'WPINC' ) || die;
  * profile or unlinking its account ends access at once. While Team
  * Members is off, member access is suspended and every assignment kept.
  *
- * Occasion assets never reach public event pages and listings.
+ * Occasion assets never reach public event pages and listings. Since #2745
+ * their work is in the marketing workflow; the page shows the Ready to
+ * publish items, whose files are Media Library attachments that anyone
+ * with a file's URL can open.
  */
 class MarketingOccasions {
 
@@ -265,13 +269,22 @@ class MarketingOccasions {
 	 * @return array
 	 */
 	public function occasion_view( array $occasion, $organizer ) {
-		$view = array(
+		$workflow = ! empty( $occasion['workflow'] );
+		$view     = array(
 			'id'         => $occasion['id'],
 			'name'       => $occasion['name'],
 			'created_at' => $occasion['created_at'],
 			'updated_at' => $occasion['updated_at'],
-			'assets'     => $this->repository->assets_of( $occasion['id'] ),
+			// Since #2745 an occasion's work is in the marketing workflow;
+			// `assets` stays for one whose import has not finished.
+			'workflow'   => $workflow,
+			'assets'     => $workflow ? array() : $this->repository->assets_of( $occasion['id'] ),
+			'items'      => $workflow ? ( new PublicMarketingAssets() )->occasion_items( $occasion['id'] ) : array(),
+			'review_url' => null,
 		);
+		if ( $workflow && ! $organizer && ( new MarketingReviews() )->has_occasion_review( $occasion['id'] ) ) {
+			$view['review_url'] = MarketingOccasionPage::review_url( $occasion['id'] );
+		}
 
 		if ( $organizer ) {
 			$view['members']       = array_map(

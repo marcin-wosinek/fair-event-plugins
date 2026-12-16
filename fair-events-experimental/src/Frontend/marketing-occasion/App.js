@@ -1,14 +1,18 @@
 /**
  * Marketing occasion page - view
  *
- * Read-only: shows an occasion's assets to a signed-in team member, who can
- * copy each text and download each image. Renders only from the page model.
+ * Read-only: shows an occasion's Ready to publish items to a signed-in team
+ * member, who can copy each text and download each file (#2745), with the
+ * cards of the public event page. An occasion whose import is still
+ * pending shows its earlier assets. A member asked for feedback gets a
+ * link to the review. Renders only from the page model.
  *
  * @package FairEventsExperimental
  */
 
 import { useEffect, useReducer, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { AssetCard } from '../marketing-assets/App.js';
 import {
 	FAILED,
 	LOADING,
@@ -171,6 +175,58 @@ export default function App( { occasionId } ) {
 	}
 
 	const { occasion } = state;
+	if ( occasion.workflow ) {
+		return (
+			<>
+				<p className="fair-marketing-occasion__occasion">
+					{ occasion.name }
+				</p>
+				{ occasion.review_url && (
+					<p className="fair-marketing-occasion__review">
+						<a
+							className="fair-marketing-occasion__button"
+							href={ occasion.review_url }
+						>
+							{ __(
+								'Give feedback on work in progress',
+								'fair-events-experimental'
+							) }
+						</a>
+					</p>
+				) }
+				{ 0 === ( occasion.items || [] ).length ? (
+					<p className="fair-marketing-occasion__notice">
+						{ __(
+							'Nothing is ready to publish for this occasion yet.',
+							'fair-events-experimental'
+						) }
+					</p>
+				) : (
+					<ul className="fair-marketing-assets__list">
+						{ occasion.items.map( ( item ) => (
+							<li key={ item.id }>
+								<AssetCard
+									asset={ item }
+									copied={
+										state.copied[ `item-${ item.id }` ] ||
+										''
+									}
+									onCopied={ ( result ) =>
+										dispatch( {
+											type: 'copied',
+											assetId: `item-${ item.id }`,
+											result,
+										} )
+									}
+								/>
+							</li>
+						) ) }
+					</ul>
+				) }
+			</>
+		);
+	}
+
 	return (
 		<>
 			<p className="fair-marketing-occasion__occasion">

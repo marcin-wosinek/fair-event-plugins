@@ -5,6 +5,13 @@
  * lookups, signed-in team member read access (assignment, removal, profile
  * deletion, account unlinking), the Team Members and Marketing Assets
  * bundle switches, and write permissions.
+ *
+ * Since #2745 new occasions start on Production and Ready to publish, and
+ * legacy asset routes only serve occasions whose import failed. Each
+ * occasion here is turned back into such an occasion: it gets a legacy
+ * asset whose image cannot be read, so its import fails on every request
+ * and it stays on the earlier editor. That asset is left out of the label
+ * assertions.
  */
 import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
@@ -13,6 +20,7 @@ import {
 	CLEANUP_HOOK_TIMEOUT_MS,
 	adminHeaders,
 	cleanupMarketingFixtures,
+	evalJson,
 	setBundles,
 } from './helpers/marketing-fixtures.js';
 import {
@@ -24,6 +32,30 @@ const USER_PASSWORD = 'Test-password-2719!';
 const OCCASIONS = '/wp-json/fair-events/v1/marketing-occasions';
 const MEMBERS = '/wp-json/fair-events/v1/team-members';
 const MIB = 1024 * 1024;
+const UNREADABLE = 'Unreadable legacy image';
+
+/** Labels of an occasion's assets, without the fixture's unreadable one. */
+const labelsOf = ( assets ) =>
+	assets.filter( ( a ) => a.label !== UNREADABLE ).map( ( a ) => a.label );
+
+/**
+ * Keep an occasion on the earlier asset editor: mark it legacy and give it
+ * an asset whose image bytes are missing, so its import always fails.
+ *
+ * @param {number} id Occasion ID.
+ */
+const keepLegacy = ( id ) =>
+	evalJson( `
+		global $wpdb;
+		$table = \\FairEventsExperimental\\Models\\MarketingOccasionRepository::occasions_table();
+		$assets = \\FairEventsExperimental\\Models\\MarketingOccasionRepository::assets_table();
+		$wpdb->update( $table, array( 'workflow' => 0 ), array( 'id' => ${ Number( id ) } ) );
+		$now = current_time( 'mysql', true );
+		$wpdb->insert( $assets, array( 'occasion_id' => ${ Number(
+			id
+		) }, 'label' => '${ UNREADABLE }', 'text' => '', 'text_format' => 'plain', 'image_name' => 'gone.png', 'image_mime' => 'image/png', 'image_size' => 10, 'created_at' => $now, 'updated_at' => $now ) );
+		echo 'JSON:' . wp_json_encode( array( 'ok' => true ) );
+	` );
 
 const imageField = ( name, mimeType, buffer ) => ( {
 	name,
@@ -48,6 +80,7 @@ test.describe( 'MarketingOccasionsController', () => {
 		const body = await res.json();
 		expect( res.status(), JSON.stringify( body ) ).toBe( 201 );
 		occasionIds.push( body.id );
+		await keepLegacy( body.id );
 		return body;
 	};
 
@@ -139,13 +172,11 @@ test.describe( 'MarketingOccasionsController', () => {
 			).json();
 		const summerView = await read( summer.id );
 		const launchView = await read( launch.id );
-		expect( summerView.assets.map( ( a ) => a.label ) ).toEqual( [
+		expect( labelsOf( summerView.assets ) ).toEqual( [
 			'Instagram post',
 			'Banner',
 		] );
-		expect( launchView.assets.map( ( a ) => a.label ) ).toEqual( [
-			'Launch message',
-		] );
+		expect( labelsOf( launchView.assets ) ).toEqual( [ 'Launch message' ] );
 		// Bytes never travel in the list.
 		expect( JSON.stringify( summerView ) ).not.toContain( 'image_data' );
 
@@ -154,7 +185,8 @@ test.describe( 'MarketingOccasionsController', () => {
 		const row = rows.find( ( o ) => o.id === summer.id );
 		expect( row ).toMatchObject( {
 			name: 'Summer promotion',
-			asset_count: 2,
+			asset_count: 3,
+			workflow: false,
 		} );
 
 		// Edit, then replace the image with another one in the same save.
@@ -437,7 +469,7 @@ test.describe( 'MarketingOccasionsController', () => {
 		} );
 		expect( view.status() ).toBe( 200 );
 		const body = await view.json();
-		expect( body.assets.map( ( a ) => a.label ) ).toEqual( [ 'Poster' ] );
+		expect( labelsOf( body.assets ) ).toEqual( [ 'Poster' ] );
 		// Members get no team details.
 		expect( body.members ).toBeUndefined();
 
@@ -604,9 +636,9 @@ test.describe( 'MarketingOccasionsController', () => {
 		const view = await api.get( `${ OCCASIONS }/${ occasion.id }`, {
 			headers: adminHeaders,
 		} );
-		expect( ( await view.json() ).assets.map( ( a ) => a.label ) ).toEqual(
-			[ 'Stored' ]
-		);
+		expect( labelsOf( ( await view.json() ).assets ) ).toEqual( [
+			'Stored',
+		] );
 	} );
 
 	test( 'deleting an asset or an occasion removes its content', async () => {
@@ -624,7 +656,7 @@ test.describe( 'MarketingOccasionsController', () => {
 		const after = await api.get( `${ OCCASIONS }/${ occasion.id }`, {
 			headers: adminHeaders,
 		} );
-		expect( ( await after.json() ).assets ).toEqual( [] );
+		expect( labelsOf( ( await after.json() ).assets ) ).toEqual( [] );
 
 		const delOccasion = await api.delete(
 			`${ OCCASIONS }/${ occasion.id }`,

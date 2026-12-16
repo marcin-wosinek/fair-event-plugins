@@ -9,6 +9,7 @@ import {
 	SAVED,
 	SAVING,
 	TOKEN_HEADER,
+	accessFromPage,
 	basePath,
 	canSendComment,
 	initialState,
@@ -48,6 +49,21 @@ describe( 'access', () => {
 			'/fair-events/v1/event-dates/7/marketing-review'
 		);
 		expect( requestHeaders( account ) ).toEqual( {} );
+	} );
+
+	test( 'occasion pages review signed in under the occasion', () => {
+		const access = accessFromPage(
+			{ access: 'occasion', occasionId: '12' },
+			'#ignored'
+		);
+		expect( access ).toEqual( { type: 'occasion', occasionId: 12 } );
+		expect( basePath( access ) ).toBe(
+			'/fair-events/v1/marketing-occasions/12/marketing-review'
+		);
+		expect( requestHeaders( access ) ).toEqual( {} );
+		expect( accessFromPage( { access: 'occasion' }, '' ).occasionId ).toBe(
+			0
+		);
 	} );
 } );
 

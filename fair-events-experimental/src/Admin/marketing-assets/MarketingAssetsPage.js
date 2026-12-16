@@ -22,7 +22,7 @@ import {
 	RowActions,
 	TableMessage,
 } from 'fair-events-shared/src/admin-table/index.js';
-import EventsSection from './EventsSection.js';
+import EventsSection, { phaseSummary } from './EventsSection.js';
 import OccasionView from './OccasionView.js';
 import { createOccasion, listOccasions } from './api.js';
 import { hasMeaningfulText } from './utils.js';
@@ -181,7 +181,7 @@ export default function MarketingAssetsPage() {
 							{ __( 'Occasion', 'fair-events-experimental' ) }
 						</AdminTableHeaderCell>
 						<AdminTableHeaderCell>
-							{ __( 'Assets', 'fair-events-experimental' ) }
+							{ __( 'Marketing', 'fair-events-experimental' ) }
 						</AdminTableHeaderCell>
 						<AdminTableHeaderCell>
 							{ __( 'Team members', 'fair-events-experimental' ) }
@@ -216,20 +216,22 @@ export default function MarketingAssetsPage() {
 							</AdminTableCell>
 							<AdminTableCell
 								label={ __(
-									'Assets',
+									'Marketing',
 									'fair-events-experimental'
 								) }
 							>
-								{ sprintf(
-									/* translators: %d: number of assets */
-									_n(
-										'%d asset',
-										'%d assets',
-										occasion.asset_count,
-										'fair-events-experimental'
-									),
-									occasion.asset_count
-								) }
+								{ occasion.workflow
+									? phaseSummary( occasion )
+									: sprintf(
+											/* translators: %d: number of assets */
+											_n(
+												'%d asset',
+												'%d assets',
+												occasion.asset_count,
+												'fair-events-experimental'
+											),
+											occasion.asset_count
+										) }
 							</AdminTableCell>
 							<AdminTableCell
 								label={ __(

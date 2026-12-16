@@ -6,7 +6,8 @@
  * deliverable, alternative and number) and team members, the links shown
  * once after creation, a failed creation keeping the selection, earlier
  * revisions named in existing requests, and revoking a link named by
- * person.
+ * person. Occasions (#2745): signed-in requests to members with a linked
+ * account, the review page link, removing access, and the owners' paths.
  */
 import '@testing-library/jest-dom';
 import {
@@ -25,6 +26,7 @@ import {
 	toggleId,
 } from '../reviewsModel.js';
 import { revisionName } from '../ReviewRequests.js';
+import { eventDateOwner, isOccasion, occasionOwner } from '../owner.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -222,5 +224,150 @@ test( 'reviewable revisions offer the latest of each alternative and name every 
 		id: 13,
 		label: 'Poster – Bold, revision 2',
 		thumb: 'http://x/poster-2.png',
+	} );
+} );
+
+describe( 'occasions (#2745)', () => {
+	const occasionOptions = {
+		team: {
+			available: true,
+			members: [
+				{ ...MAYA, has_wordpress_user: true },
+				{ ...JONAS, has_wordpress_user: false },
+			],
+		},
+	};
+
+	test( 'sends a signed-in request and offers the review page link', async () => {
+		const reviews = reviewsHook( { reviews: [] } );
+		render(
+			<ReviewRequests
+				owner={ occasionOwner( 9 ) }
+				options={ occasionOptions }
+				deliverables={ DELIVERABLES }
+				reviews={ reviews }
+			/>
+		);
+		await click(
+			screen.getByRole( 'button', { name: 'Request feedback' } )
+		);
+		const dialog = screen.getByRole( 'dialog' );
+		// Without a linked account a member cannot review signed in.
+		expect(
+			within( dialog ).getByLabelText( 'Jonas Berg' )
+		).toBeDisabled();
+		expect(
+			within( dialog ).getByText(
+				'No linked WordPress account, so they cannot review while signed in.'
+			)
+		).toBeVisible();
+
+		fireEvent.click(
+			within( dialog ).getByLabelText( 'Story, revision 1' )
+		);
+		fireEvent.click( within( dialog ).getByLabelText( 'Maya Lindqvist' ) );
+		apiFetch.mockResolvedValueOnce( {
+			review: { id: 2 },
+			links: [],
+			review_url: 'http://x/?fair_marketing_occasion_review=9',
+		} );
+		await click(
+			within( dialog ).getByRole( 'button', { name: 'Send request' } )
+		);
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/fair-events/v1/marketing-occasions/9/marketing-reviews',
+			method: 'POST',
+			data: { revision_ids: [ 14 ], member_ids: [ 3 ] },
+		} );
+		expect( within( dialog ).getByText( /Request sent\./ ) ).toBeVisible();
+		expect(
+			within( dialog ).getByRole( 'button', {
+				name: /Copy review page link/,
+			} )
+		).toBeInTheDocument();
+		expect( reviews.reload ).toHaveBeenCalled();
+	} );
+
+	test( 'removes access instead of revoking a link', async () => {
+		const reviews = reviewsHook( {
+			reviews: [
+				{
+					id: 1,
+					created_at: '2026-12-06T10:00:00Z',
+					revision_ids: [ 14 ],
+					invitations: [
+						{
+							id: 9,
+							member_id: 3,
+							member: MAYA,
+							on_team: true,
+							active: true,
+						},
+					],
+				},
+			],
+		} );
+		render(
+			<ReviewRequests
+				owner={ occasionOwner( 9 ) }
+				options={ occasionOptions }
+				deliverables={ DELIVERABLES }
+				reviews={ reviews }
+			/>
+		);
+		expect( screen.getByText( 'Can review' ) ).toBeVisible();
+		expect(
+			screen.queryByRole( 'button', { name: /New link/ } )
+		).not.toBeInTheDocument();
+		await click(
+			screen.getByRole( 'button', {
+				name: 'Remove the access of Maya Lindqvist to this request',
+			} )
+		);
+		const dialog = screen.getByRole( 'dialog' );
+		expect( dialog ).toHaveTextContent(
+			'Remove review access — Maya Lindqvist'
+		);
+		apiFetch.mockResolvedValueOnce( { invitation_id: 9, active: false } );
+		await click(
+			within( dialog ).getByRole( 'button', { name: 'Remove access' } )
+		);
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/fair-events/v1/marketing-occasions/9/marketing-reviews/invitations/9/revoke',
+			method: 'POST',
+		} );
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
+		);
+		expect(
+			screen.getByText(
+				'Maya Lindqvist can no longer review the revisions of this request. Their feedback stays.',
+				{ selector: '.components-notice__content' }
+			)
+		).toBeVisible();
+	} );
+} );
+
+test( 'owners name the REST paths of their workflow', () => {
+	expect( eventDateOwner( 7 ).paths ).toEqual( {
+		deliverables: '/fair-events/v1/event-dates/7/marketing-deliverables',
+		options: '/fair-events/v1/event-dates/7/marketing-assets/options',
+		sources: '/fair-events/v1/event-dates/7/marketing-assets/sources',
+		imageBrief: '/fair-events-experimental/v1/event-dates/7/image-brief',
+		reviews: '/fair-events/v1/event-dates/7/marketing-reviews',
+	} );
+	const occasion = occasionOwner( 9 );
+	expect( isOccasion( occasion ) ).toBe( true );
+	expect( isOccasion( eventDateOwner( 9 ) ) ).toBe( false );
+	expect( occasion.paths ).toEqual( {
+		deliverables:
+			'/fair-events/v1/marketing-occasions/9/marketing-deliverables',
+		options:
+			'/fair-events/v1/marketing-occasions/9/marketing-deliverables/options',
+		sources:
+			'/fair-events/v1/marketing-occasions/9/marketing-deliverables/sources',
+		imageBrief:
+			'/fair-events-experimental/v1/marketing-occasions/9/image-brief',
+		reviews: '/fair-events/v1/marketing-occasions/9/marketing-reviews',
 	} );
 } );

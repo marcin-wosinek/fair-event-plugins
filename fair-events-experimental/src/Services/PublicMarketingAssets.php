@@ -202,6 +202,32 @@ class PublicMarketingAssets {
 	}
 
 	/**
+	 * An occasion's Ready to publish items (#2745), shaped like an event's
+	 * public items, for its private team page. Occasions publish no member
+	 * names and never reach the public endpoints.
+	 *
+	 * @param int $occasion_id Occasion ID.
+	 * @return array[]
+	 */
+	public function occasion_items( $occasion_id ) {
+		if ( ! MarketingWorkflowRepository::is_installed() ) {
+			return array();
+		}
+		$rows         = $this->repository->published_deliverables_for_owner( MarketingWorkflowRepository::OWNER_OCCASION, (int) $occasion_id );
+		$publications = $this->repository->active_publications_for( wp_list_pluck( $rows, 'id' ) );
+		$revisions    = $this->repository->revisions_by_id( wp_list_pluck( $publications, 'revision_id' ) );
+
+		$items = array();
+		foreach ( $rows as $row ) {
+			$publication = $publications[ $row['id'] ] ?? null;
+			if ( $publication ) {
+				$items[] = self::shape( $row, $publication, $revisions[ $publication['revision_id'] ]['media'] ?? array(), array(), array() );
+			}
+		}
+		return $items;
+	}
+
+	/**
 	 * Members whose name the occurrence's Ready to publish items publish and
 	 * who are still on its team, with current profile names:
 	 * `{ key, name, surname }` keyed by member ID, in name order.

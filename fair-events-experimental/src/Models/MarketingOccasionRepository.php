@@ -47,7 +47,7 @@ class MarketingOccasionRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '1';
+	public const DB_VERSION = '2';
 
 	/**
 	 * Option holding the installed schema version.
@@ -126,6 +126,8 @@ class MarketingOccasionRepository {
 			"CREATE TABLE {$occasions} (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				name varchar(191) NOT NULL,
+				image_brief mediumtext DEFAULT NULL,
+				workflow tinyint(1) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id)
@@ -193,18 +195,93 @@ class MarketingOccasionRepository {
 	/**
 	 * One occasion.
 	 *
-	 * @param int $id Occasion ID.
+	 * @param int  $id         Occasion ID.
+	 * @param bool $for_update Lock the row inside a transaction.
 	 * @return array|null
 	 */
-	public function find( $id ) {
+	public function find( $id, $for_update = false ) {
 		global $wpdb;
 
+		$sql = $for_update ? 'SELECT * FROM %i WHERE id = %d FOR UPDATE' : 'SELECT * FROM %i WHERE id = %d';
 		$row = $wpdb->get_row(
-			$wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::occasions_table(), (int) $id ),
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- One of two literal queries.
+			$wpdb->prepare( $sql, self::occasions_table(), (int) $id ),
 			ARRAY_A
 		);
 
 		return $row ? self::normalize_occasion( $row ) : null;
+	}
+
+	/**
+	 * IDs of the occasions still on the legacy asset editor, oldest first
+	 * (#2745).
+	 *
+	 * @return int[]
+	 */
+	public function legacy_ids() {
+		global $wpdb;
+
+		return array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare( 'SELECT id FROM %i WHERE workflow = 0 ORDER BY id ASC', self::occasions_table() )
+			)
+		);
+	}
+
+	/**
+	 * Move an occasion onto the marketing workflow. The caller holds its
+	 * row lock inside the transaction that imported its assets.
+	 *
+	 * @param int $id Occasion ID.
+	 * @return bool
+	 */
+	public function mark_workflow( $id ) {
+		global $wpdb;
+
+		return false !== $wpdb->update(
+			self::occasions_table(),
+			array( 'workflow' => 1 ),
+			array( 'id' => (int) $id ),
+			array( '%d' ),
+			array( '%d' )
+		);
+	}
+
+	/**
+	 * An occasion's private image brief, '' when there is none.
+	 *
+	 * @param int $id Occasion ID.
+	 * @return string|null Null when the occasion does not exist.
+	 */
+	public function image_brief( $id ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row(
+			$wpdb->prepare( 'SELECT image_brief FROM %i WHERE id = %d', self::occasions_table(), (int) $id ),
+			ARRAY_A
+		);
+
+		return $row ? (string) $row['image_brief'] : null;
+	}
+
+	/**
+	 * Save or clear an occasion's image brief.
+	 *
+	 * @param int    $id    Occasion ID.
+	 * @param string $brief Normalized brief; '' clears it.
+	 * @return bool
+	 */
+	public function save_image_brief( $id, $brief ) {
+		global $wpdb;
+
+		return false !== $wpdb->update(
+			self::occasions_table(),
+			array( 'image_brief' => '' === $brief ? null : $brief ),
+			array( 'id' => (int) $id ),
+			array( '%s' ),
+			array( '%d' )
+		);
 	}
 
 	/**
@@ -221,10 +298,11 @@ class MarketingOccasionRepository {
 			self::occasions_table(),
 			array(
 				'name'       => $name,
+				'workflow'   => 1,
 				'created_at' => $now,
 				'updated_at' => $now,
 			),
-			array( '%s', '%s', '%s' )
+			array( '%s', '%d', '%s', '%s' )
 		);
 
 		return $ok ? (int) $wpdb->insert_id : null;
@@ -570,6 +648,7 @@ class MarketingOccasionRepository {
 		return array(
 			'id'           => (int) $row['id'],
 			'name'         => (string) $row['name'],
+			'workflow'     => ! empty( $row['workflow'] ),
 			'asset_count'  => isset( $row['asset_count'] ) ? (int) $row['asset_count'] : null,
 			'member_count' => isset( $row['member_count'] ) ? (int) $row['member_count'] : null,
 			'created_at'   => (string) $row['created_at'],

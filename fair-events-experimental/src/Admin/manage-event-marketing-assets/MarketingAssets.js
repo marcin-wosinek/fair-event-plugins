@@ -15,10 +15,14 @@
  * The image brief stays at the top. Unsaved editors are kept in the host's
  * tab draft, so switching tabs does not lose them.
  *
+ * Marketing occasions (#2745) use the same component with an occasion
+ * `owner`: their Ready to publish items are on the occasion's private team
+ * page instead of a public one, and their reviewers review signed in.
+ *
  * @package FairEventsExperimental
  */
 
-import { useCallback, useEffect, useState } from '@wordpress/element';
+import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import {
 	Button,
 	Card,
@@ -40,10 +44,9 @@ import DetailsEditor from './DetailsEditor.js';
 import PublishModal from './PublishModal.js';
 import { ProductionCard, ReadyCard } from './DeliverableCards.js';
 import { alternativeName } from './WorkflowViews.js';
+import { eventDateOwner, isOccasion } from './owner.js';
 import {
 	allRevisions,
-	deliverablePath,
-	deliverablesPath,
 	detailsFormFor,
 	detailsPayload,
 	emptyWorkForm,
@@ -77,10 +80,19 @@ const isEditorDirty = ( editor ) => {
 
 export default function MarketingAssets( {
 	eventDateId,
+	owner: ownerProp,
 	setTabDirty,
 	getTabDraft,
 	setTabDraft,
 } ) {
+	const owner = useMemo(
+		() => ownerProp || eventDateOwner( eventDateId ),
+		[ ownerProp, eventDateId ]
+	);
+	const occasion = isOccasion( owner );
+	const listPath = owner.paths.deliverables;
+	const optionsPath = owner.paths.options;
+	const itemPath = ( id ) => `${ listPath }/${ id }`;
 	const [ loading, setLoading ] = useState( true );
 	const [ loadError, setLoadError ] = useState( null );
 	const [ reloadKey, setReloadKey ] = useState( 0 );
@@ -99,30 +111,28 @@ export default function MarketingAssets( {
 	const [ publishError, setPublishError ] = useState( null );
 	const deletion = useConfirmAction();
 	const brief = useImageBrief(
-		eventDateId,
+		owner.paths.imageBrief,
 		getTabDraft?.( TAB_NAME )?.imageBrief
 	);
 	const reviewsAvailable = !! options?.reviews_available;
-	const reviews = useMarketingReviews( eventDateId, reviewsAvailable );
+	const reviews = useMarketingReviews( owner, reviewsAvailable );
 
 	const loadItems = useCallback( async () => {
 		const list = await apiFetch( {
-			path: deliverablesPath( eventDateId ),
+			path: listPath,
 		} );
 		setItems( list.items || [] );
 		setCounts( list.counts || { production: 0, ready_to_publish: 0 } );
 		return list.items || [];
-	}, [ eventDateId ] );
+	}, [ listPath ] );
 
 	useEffect( () => {
 		let cancelled = false;
 		setLoading( true );
 		setLoadError( null );
 		Promise.all( [
-			apiFetch( {
-				path: `/fair-events/v1/event-dates/${ eventDateId }/marketing-assets/options`,
-			} ),
-			apiFetch( { path: deliverablesPath( eventDateId ) } ),
+			apiFetch( { path: optionsPath } ),
+			apiFetch( { path: listPath } ),
 		] )
 			.then( ( [ loadedOptions, list ] ) => {
 				if ( cancelled ) {
@@ -160,7 +170,7 @@ export default function MarketingAssets( {
 		return () => {
 			cancelled = true;
 		};
-	}, [ eventDateId, getTabDraft, reloadKey ] );
+	}, [ optionsPath, listPath, getTabDraft, reloadKey ] );
 
 	const editorDirty = isEditorDirty( editor );
 	const dirty = editorDirty || brief.dirty;
@@ -209,7 +219,7 @@ export default function MarketingAssets( {
 				className="fair-events-marketing"
 				style={ { marginTop: '16px' } }
 			>
-				<ImageBrief brief={ brief } />
+				<ImageBrief brief={ brief } isOccasion={ occasion } />
 				{ loading ? (
 					<Card>
 						<CardBody>
@@ -307,29 +317,25 @@ export default function MarketingAssets( {
 			let request;
 			if ( 'details' === mode ) {
 				request = {
-					path: deliverablePath( eventDateId, deliverableId ),
+					path: itemPath( deliverableId ),
 					method: 'PATCH',
 					data: detailsPayload( form, editor.original ),
 				};
 			} else if ( 'create' === mode ) {
 				request = {
-					path: deliverablesPath( eventDateId ),
+					path: listPath,
 					method: 'POST',
 					data: workPayload( form, mode ),
 				};
 			} else if ( 'alternative' === mode ) {
 				request = {
-					path: `${ deliverablePath(
-						eventDateId,
-						deliverableId
-					) }/alternatives`,
+					path: `${ itemPath( deliverableId ) }/alternatives`,
 					method: 'POST',
 					data: workPayload( form, mode ),
 				};
 			} else {
 				request = {
-					path: `${ deliverablePath(
-						eventDateId,
+					path: `${ itemPath(
 						deliverableId
 					) }/alternatives/${ alternativeId }/revisions`,
 					method: 'POST',
@@ -406,10 +412,7 @@ export default function MarketingAssets( {
 		setPublishError( null );
 		try {
 			const saved = await apiFetch( {
-				path: `${ deliverablePath(
-					eventDateId,
-					publishing.deliverableId
-				) }/publication`,
+				path: `${ itemPath( publishing.deliverableId ) }/publication`,
 				method: 'PUT',
 				data: publishPayload( publishing.form ),
 			} );
@@ -441,7 +444,7 @@ export default function MarketingAssets( {
 		deletion.run(
 			async ( target ) => {
 				await apiFetch( {
-					path: deliverablePath( eventDateId, target.id ),
+					path: itemPath( target.id ),
 					method: 'DELETE',
 				} );
 				setNotice( {
@@ -479,7 +482,7 @@ export default function MarketingAssets( {
 			/>
 		) : (
 			<WorkEditor
-				eventDateId={ eventDateId }
+				owner={ owner }
 				editor={ editor }
 				options={ options }
 				saving={ saving }
@@ -519,7 +522,7 @@ export default function MarketingAssets( {
 			className="fair-events-marketing"
 			style={ { marginTop: '16px' } }
 		>
-			<ImageBrief brief={ brief } />
+			<ImageBrief brief={ brief } isOccasion={ occasion } />
 
 			<Card>
 				<CardBody>
@@ -532,10 +535,15 @@ export default function MarketingAssets( {
 								) }
 							</h2>
 							<p>
-								{ __(
-									'The marketing work for this date, from the first draft to the approved version. It belongs to this date only: other dates of a series have their own.',
-									'fair-events-experimental'
-								) }
+								{ occasion
+									? __(
+											'The marketing work for this occasion, from the first draft to the approved version. Assigned team members see what is ready to publish on the occasion page while signed in.',
+											'fair-events-experimental'
+										)
+									: __(
+											'The marketing work for this date, from the first draft to the approved version. It belongs to this date only: other dates of a series have their own.',
+											'fair-events-experimental'
+										) }
 							</p>
 							<p className="fair-events-workflow-counts">
 								{ [
@@ -561,6 +569,28 @@ export default function MarketingAssets( {
 									),
 								].join( ' · ' ) }
 							</p>
+							{ options.team_page_url && (
+								<div className="fair-events-marketing-buttons">
+									<Button
+										variant="link"
+										href={ options.team_page_url }
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{ __(
+											'Open team page',
+											'fair-events-experimental'
+										) }
+									</Button>
+									<CopyUrlButton
+										url={ options.team_page_url }
+										label={ __(
+											'Copy team page link',
+											'fair-events-experimental'
+										) }
+									/>
+								</div>
+							) }
 							{ options.share_url && (
 								<div className="fair-events-marketing-buttons">
 									<Button
@@ -684,7 +714,7 @@ export default function MarketingAssets( {
 
 					{ reviewsAvailable && (
 						<ReviewRequests
-							eventDateId={ eventDateId }
+							owner={ owner }
 							options={ options }
 							deliverables={ items }
 							reviews={ reviews }
@@ -707,10 +737,15 @@ export default function MarketingAssets( {
 								) }
 							</h2>
 							<p className="fair-events-marketing-hint">
-								{ __(
-									'The approved version of each deliverable, with the text and days to use it. Only these are on the public page. Each stays as approved when new revisions are saved, until you update it.',
-									'fair-events-experimental'
-								) }
+								{ occasion
+									? __(
+											'The approved version of each deliverable, with the text and days to use it. Assigned team members see only these on the occasion page. Each stays as approved when new revisions are saved, until you update it.',
+											'fair-events-experimental'
+										)
+									: __(
+											'The approved version of each deliverable, with the text and days to use it. Only these are on the public page. Each stays as approved when new revisions are saved, until you update it.',
+											'fair-events-experimental'
+										) }
 							</p>
 						</div>
 					</div>

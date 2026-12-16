@@ -40,14 +40,22 @@ export function tokenFromHash( hash ) {
 }
 
 /**
- * How a review page is opened: a signed-in review of one event date, or a
- * personal link whose token is in the URL fragment.
+ * How a review page is opened: a signed-in review of one event date or of
+ * one marketing occasion (#2745), or a personal link whose token is in the
+ * URL fragment.
  *
  * @param {Object} dataset `data-*` attributes of the mount point.
  * @param {string} hash    `window.location.hash`.
- * @return {Object} `{ type: 'account', eventDateId }` or `{ type: 'link', token }`.
+ * @return {Object} `{ type: 'account', eventDateId }`, `{ type: 'occasion', occasionId }`
+ *                  or `{ type: 'link', token }`.
  */
 export function accessFromPage( dataset, hash ) {
+	if ( 'occasion' === dataset.access ) {
+		return {
+			type: 'occasion',
+			occasionId: Number.parseInt( dataset.occasionId || '', 10 ) || 0,
+		};
+	}
 	return 'account' === dataset.access
 		? {
 				type: 'account',
@@ -60,10 +68,13 @@ export function accessFromPage( dataset, hash ) {
 /**
  * REST base path of a review.
  *
- * @param {Object} access `{ type: 'link'|'account', eventDateId }`.
+ * @param {Object} access `{ type: 'link'|'account'|'occasion', eventDateId, occasionId }`.
  * @return {string} Path.
  */
 export function basePath( access ) {
+	if ( 'occasion' === access.type ) {
+		return `/fair-events/v1/marketing-occasions/${ access.occasionId }/marketing-review`;
+	}
 	return 'account' === access.type
 		? `/fair-events/v1/event-dates/${ access.eventDateId }/marketing-review`
 		: '/fair-events/v1/marketing-review/invitation';

@@ -29,15 +29,16 @@ export const imageBriefPath = ( eventDateId ) =>
 const lengthOf = ( text ) => Array.from( text ).length;
 
 /**
- * State and actions of a date's image brief.
+ * State and actions of an image brief: an event date's, or a marketing
+ * occasion's (#2745).
  *
- * @param {number}            eventDateId   Event date ID.
+ * @param {string}            path          REST path of the brief.
  * @param {string|undefined}  initialDraft  Unsaved brief parked with the page.
  * @return {Object} Brief state: `status` (loading, ready, error,
  *                  unsupported), `value`, `dirty`, `draft` (the value to
  *                  park, or undefined) and the actions.
  */
-export function useImageBrief( eventDateId, initialDraft ) {
+export function useImageBrief( path, initialDraft ) {
 	const [ status, setStatus ] = useState( 'loading' );
 	const [ loadError, setLoadError ] = useState( null );
 	const [ reloadKey, setReloadKey ] = useState( 0 );
@@ -53,7 +54,7 @@ export function useImageBrief( eventDateId, initialDraft ) {
 		let cancelled = false;
 		setStatus( 'loading' );
 		setLoadError( null );
-		apiFetch( { path: imageBriefPath( eventDateId ) } )
+		apiFetch( { path } )
 			.then( ( response ) => {
 				if ( cancelled ) {
 					return;
@@ -87,7 +88,7 @@ export function useImageBrief( eventDateId, initialDraft ) {
 		return () => {
 			cancelled = true;
 		};
-	}, [ eventDateId, reloadKey ] );
+	}, [ path, reloadKey ] );
 
 	// Until the stored brief is known, a parked draft stays unsaved.
 	let dirty = false;
@@ -115,7 +116,7 @@ export function useImageBrief( eventDateId, initialDraft ) {
 		const sent = value ?? '';
 		try {
 			const response = await apiFetch( {
-				path: imageBriefPath( eventDateId ),
+				path,
 				method: 'POST',
 				data: { image_brief: sent },
 			} );
@@ -162,11 +163,12 @@ export function useImageBrief( eventDateId, initialDraft ) {
 /**
  * The image brief card.
  *
- * @param {Object} props
- * @param {Object} props.brief State from useImageBrief().
+ * @param {Object}  props
+ * @param {Object}  props.brief      State from useImageBrief().
+ * @param {boolean} props.isOccasion Whether the brief is an occasion's.
  * @return {JSX.Element} Card.
  */
-export default function ImageBrief( { brief } ) {
+export default function ImageBrief( { brief, isOccasion = false } ) {
 	const tooLong =
 		null !== brief.maxLength && lengthOf( brief.value ) > brief.maxLength;
 
@@ -174,18 +176,37 @@ export default function ImageBrief( { brief } ) {
 		<Card className="fair-events-marketing-brief">
 			<CardBody>
 				<h2>{ __( 'Image brief', 'fair-events-experimental' ) }</h2>
-				<p>
-					{ __(
-						'Instructions for this date’s campaign images, such as wording every poster must include. Other dates of a series have their own.',
-						'fair-events-experimental'
-					) }
-				</p>
-				<p>
-					{ __(
-						'Private: it is not shown on the public marketing assets page. Campaign tools that read this event’s facts receive it.',
-						'fair-events-experimental'
-					) }
-				</p>
+				{ isOccasion ? (
+					<>
+						<p>
+							{ __(
+								'Instructions for this occasion’s images, such as wording every poster must include.',
+								'fair-events-experimental'
+							) }
+						</p>
+						<p>
+							{ __(
+								'Private: team members do not see it on the occasion page. Organizers and their signed-in tools can read it.',
+								'fair-events-experimental'
+							) }
+						</p>
+					</>
+				) : (
+					<>
+						<p>
+							{ __(
+								'Instructions for this date’s campaign images, such as wording every poster must include. Other dates of a series have their own.',
+								'fair-events-experimental'
+							) }
+						</p>
+						<p>
+							{ __(
+								'Private: it is not shown on the public marketing assets page. Campaign tools that read this event’s facts receive it.',
+								'fair-events-experimental'
+							) }
+						</p>
+					</>
+				) }
 
 				{ 'loading' === brief.status && <Spinner /> }
 

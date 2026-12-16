@@ -23,6 +23,7 @@ import {
 } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
+import { isOccasion } from './owner.js';
 import {
 	FORMAT_HTML,
 	FORMAT_PLAIN,
@@ -457,7 +458,7 @@ function RoleFiles( {
  * Editor of new work.
  *
  * @param {Object}      props             Props.
- * @param {number}      props.eventDateId Event date ID.
+ * @param {Object}      props.owner      Owner of the work (see owner.js).
  * @param {Object}      props.editor      `{ mode, form, original, title }`.
  * @param {Object}      props.options     Marketing options (limits).
  * @param {boolean}     props.saving      Whether a save is running.
@@ -469,7 +470,7 @@ function RoleFiles( {
  * @return {JSX.Element} Editor.
  */
 export default function WorkEditor( {
-	eventDateId,
+	owner,
 	editor,
 	options,
 	saving,
@@ -547,7 +548,7 @@ export default function WorkEditor( {
 		body.append( 'file', svg, svg.name );
 		try {
 			const source = await apiFetch( {
-				path: `/fair-events/v1/event-dates/${ eventDateId }/marketing-assets/sources`,
+				path: owner.paths.sources,
 				method: 'POST',
 				body,
 			} );
@@ -690,10 +691,15 @@ export default function WorkEditor( {
 					) }
 
 					<Notice status="info" isDismissible={ false }>
-						{ __(
-							'Files are ordinary Media Library files. Anyone with a file’s link can open it as soon as it is uploaded, even before the event is published. Deleting work here keeps the files and their links working; delete them in the Media Library to remove them.',
-							'fair-events-experimental'
-						) }
+						{ isOccasion( owner )
+							? __(
+									'Files are ordinary Media Library files. Anyone with a file’s link can open it as soon as it is uploaded, although the occasion page itself is private. Deleting work here keeps the files and their links working; delete them in the Media Library to remove them.',
+									'fair-events-experimental'
+								)
+							: __(
+									'Files are ordinary Media Library files. Anyone with a file’s link can open it as soon as it is uploaded, even before the event is published. Deleting work here keeps the files and their links working; delete them in the Media Library to remove them.',
+									'fair-events-experimental'
+								) }
 					</Notice>
 
 					<RoleFiles

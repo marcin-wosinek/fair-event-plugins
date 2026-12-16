@@ -9,7 +9,9 @@ namespace FairEventsExperimental\Services;
 
 use FairEvents\Models\EventDates;
 use FairEventsExperimental\Core\Plugin;
+use FairEventsExperimental\Frontend\MarketingOccasionPage;
 use FairEventsExperimental\Frontend\MarketingReviewPage;
+use FairEventsExperimental\Models\MarketingOccasionRepository;
 use FairEventsExperimental\Models\MarketingReviewRepository;
 use FairEventsExperimental\Models\MarketingWorkflowRepository;
 use FairEventsExperimental\Models\TeamMemberRepository;
@@ -101,6 +103,13 @@ class MarketingReviews {
 	 * @var MarketingWorkflowRepository
 	 */
 	private $workflow;
+
+	/**
+	 * Occasion storage, loaded on first use.
+	 *
+	 * @var MarketingOccasionRepository|null
+	 */
+	private $occasion_repository = null;
 
 	/**
 	 * Constructor.
@@ -291,25 +300,7 @@ class MarketingReviews {
 
 		$revision_ids = self::id_list( $revision_ids );
 		$member_ids   = self::id_list( $member_ids );
-		$errors       = array();
-		if ( ! $revision_ids ) {
-			$errors['revision_ids'] = __( 'Select at least one revision.', 'fair-events-experimental' );
-		} elseif ( count( $revision_ids ) > self::MAX_REVISIONS ) {
-			$errors['revision_ids'] = sprintf(
-				/* translators: %d: maximum number of revisions */
-				__( 'A request can include up to %d revisions.', 'fair-events-experimental' ),
-				self::MAX_REVISIONS
-			);
-		}
-		if ( ! $member_ids ) {
-			$errors['member_ids'] = __( 'Select at least one team member.', 'fair-events-experimental' );
-		} elseif ( count( $member_ids ) > self::MAX_RECIPIENTS ) {
-			$errors['member_ids'] = sprintf(
-				/* translators: %d: maximum number of team members */
-				__( 'A request can go to up to %d team members.', 'fair-events-experimental' ),
-				self::MAX_RECIPIENTS
-			);
-		}
+		$errors       = self::request_shape_errors( $revision_ids, $member_ids );
 		if ( $errors ) {
 			return self::invalid( $errors );
 		}
@@ -337,6 +328,37 @@ class MarketingReviews {
 			}
 		}
 		return self::save_failed();
+	}
+
+	/**
+	 * Errors in the size of a request: at least one revision and one
+	 * recipient, within the limits.
+	 *
+	 * @param int[] $revision_ids Revision IDs.
+	 * @param int[] $member_ids   Member IDs.
+	 * @return array Errors by field.
+	 */
+	private static function request_shape_errors( array $revision_ids, array $member_ids ) {
+		$errors = array();
+		if ( ! $revision_ids ) {
+			$errors['revision_ids'] = __( 'Select at least one revision.', 'fair-events-experimental' );
+		} elseif ( count( $revision_ids ) > self::MAX_REVISIONS ) {
+			$errors['revision_ids'] = sprintf(
+				/* translators: %d: maximum number of revisions */
+				__( 'A request can include up to %d revisions.', 'fair-events-experimental' ),
+				self::MAX_REVISIONS
+			);
+		}
+		if ( ! $member_ids ) {
+			$errors['member_ids'] = __( 'Select at least one team member.', 'fair-events-experimental' );
+		} elseif ( count( $member_ids ) > self::MAX_RECIPIENTS ) {
+			$errors['member_ids'] = sprintf(
+				/* translators: %d: maximum number of team members */
+				__( 'A request can go to up to %d team members.', 'fair-events-experimental' ),
+				self::MAX_RECIPIENTS
+			);
+		}
+		return $errors;
 	}
 
 	/**
@@ -403,7 +425,7 @@ class MarketingReviews {
 	 */
 	public function revoke( EventDates $event_date, $invitation_id ) {
 		$invitation = $this->repository->find_invitation( (int) $invitation_id );
-		if ( ! $invitation || $invitation['event_date_id'] !== (int) $event_date->id ) {
+		if ( ! self::invitation_of( $invitation, MarketingReviewRepository::OWNER_EVENT_DATE, (int) $event_date->id ) ) {
 			return self::invitation_not_found();
 		}
 		if ( ! $this->repository->revoke_invitation( $invitation['id'] ) ) {
@@ -428,7 +450,7 @@ class MarketingReviews {
 
 		$wpdb->query( 'START TRANSACTION' );
 		$invitation = $this->repository->find_invitation( (int) $invitation_id, true );
-		if ( ! $invitation || $invitation['event_date_id'] !== (int) $event_date->id ) {
+		if ( ! self::invitation_of( $invitation, MarketingReviewRepository::OWNER_EVENT_DATE, (int) $event_date->id ) ) {
 			$wpdb->query( 'ROLLBACK' );
 			return self::invitation_not_found();
 		}
@@ -507,7 +529,8 @@ class MarketingReviews {
 				array( 'status' => 401 )
 			);
 		}
-		if ( null !== $invitation['revoked_at'] ) {
+		// Occasion requests (#2745) issue no personal links.
+		if ( null !== $invitation['revoked_at'] || MarketingReviewRepository::OWNER_EVENT_DATE !== $invitation['owner_type'] ) {
 			return self::link_revoked();
 		}
 
@@ -566,6 +589,240 @@ class MarketingReviews {
 	}
 
 	/**
+	 * The organizer's view of an occasion's requests (#2745): each with its
+	 * revisions and each recipient's access, and the signed-in review page.
+	 *
+	 * @param array $occasion Occasion row.
+	 * @return array `{ reviews, team_review_url }`.
+	 */
+	public function occasion_requests_view( array $occasion ) {
+		$reviews    = $this->repository->revision_reviews_for_owner( MarketingReviewRepository::OWNER_OCCASION, (int) $occasion['id'] );
+		$member_ids = array();
+		$revisions  = array();
+		foreach ( $reviews as $review ) {
+			foreach ( $review['invitations'] as $invitation ) {
+				$member_ids[] = $invitation['member_id'];
+			}
+			$revisions = array_merge( $revisions, $review['revision_ids'] );
+		}
+		$names = $this->team->names_for( array_values( array_unique( $member_ids ) ) );
+		$known = array_keys( $this->owner_revisions( MarketingWorkflowRepository::OWNER_OCCASION, (int) $occasion['id'], $revisions ) );
+		$team  = array_flip( wp_list_pluck( $this->occasions()->members_of( (int) $occasion['id'] ), 'id' ) );
+
+		$out = array();
+		foreach ( $reviews as $review ) {
+			$invitations = array();
+			foreach ( $review['invitations'] as $invitation ) {
+				$invitations[] = array(
+					'id'         => $invitation['id'],
+					'member_id'  => $invitation['member_id'],
+					'member'     => self::member_label( $names, $invitation['member_id'] ),
+					'on_team'    => isset( $team[ $invitation['member_id'] ] ),
+					'active'     => null === $invitation['revoked_at'],
+					'created_at' => self::utc( $invitation['created_at'] ),
+					'revoked_at' => $invitation['revoked_at'] ? self::utc( $invitation['revoked_at'] ) : null,
+				);
+			}
+			$out[] = array(
+				'id'           => $review['id'],
+				'created_at'   => self::utc( $review['created_at'] ),
+				'revision_ids' => array_values( array_intersect( $review['revision_ids'], $known ) ),
+				'invitations'  => $invitations,
+			);
+		}
+
+		return array(
+			'reviews'         => $out,
+			'team_review_url' => MarketingOccasionPage::review_url( (int) $occasion['id'] ),
+		);
+	}
+
+	/**
+	 * Create a request on an occasion's revisions for some of its assigned
+	 * members, atomically. Occasion reviewers review while signed in, so no
+	 * personal link is issued: each recipient gets an invitation row that
+	 * names them, which the organizer can revoke.
+	 *
+	 * @param array $occasion     Occasion row.
+	 * @param mixed $revision_ids Selected revisions.
+	 * @param mixed $member_ids   Recipients.
+	 * @return array|WP_Error `{ review, links: [], review_url }`.
+	 * @throws \Throwable Re-thrown after rolling back.
+	 */
+	public function create_occasion_review( array $occasion, $revision_ids, $member_ids ) {
+		global $wpdb;
+
+		$revision_ids = self::id_list( $revision_ids );
+		$member_ids   = self::id_list( $member_ids );
+		$errors       = self::request_shape_errors( $revision_ids, $member_ids );
+		if ( $errors ) {
+			return self::invalid( $errors );
+		}
+
+		$wpdb->query( 'START TRANSACTION' );
+		try {
+			$result = $this->create_occasion_locked( $occasion, $revision_ids, $member_ids );
+		} catch ( \Throwable $e ) {
+			$wpdb->query( 'ROLLBACK' );
+			throw $e;
+		}
+		if ( is_wp_error( $result ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return $result;
+		}
+		$wpdb->query( 'COMMIT' );
+
+		$view = $this->occasion_requests_view( $occasion );
+		foreach ( $view['reviews'] as $review ) {
+			if ( $review['id'] === $result ) {
+				return array(
+					'review'     => $review,
+					'links'      => array(),
+					'review_url' => $view['team_review_url'],
+				);
+			}
+		}
+		return self::save_failed();
+	}
+
+	/**
+	 * The transactional part of create_occasion_review().
+	 *
+	 * @param array $occasion     Occasion row.
+	 * @param int[] $revision_ids Revision IDs.
+	 * @param int[] $member_ids   Member IDs.
+	 * @return int|WP_Error New review ID.
+	 */
+	private function create_occasion_locked( array $occasion, array $revision_ids, array $member_ids ) {
+		$errors = array();
+		$found  = $this->owner_revisions( MarketingWorkflowRepository::OWNER_OCCASION, (int) $occasion['id'], $revision_ids );
+		if ( count( $found ) !== count( $revision_ids ) ) {
+			$errors['revision_ids'] = __( 'Some selected revisions are not on this occasion anymore. Reload the page to see the current work.', 'fair-events-experimental' );
+		}
+
+		$assigned = array();
+		foreach ( $this->occasions()->members_of( (int) $occasion['id'] ) as $member ) {
+			$assigned[ (int) $member['id'] ] = null !== $member['user_id'] && false !== get_userdata( $member['user_id'] );
+		}
+		foreach ( $member_ids as $member_id ) {
+			if ( ! isset( $assigned[ $member_id ] ) ) {
+				$errors['member_ids'] = __( 'Only team members assigned to this occasion can be asked for feedback. Reload the page to see the current team.', 'fair-events-experimental' );
+				break;
+			}
+			if ( ! $assigned[ $member_id ] ) {
+				$errors['member_ids'] = __( 'Occasion feedback is given while signed in. Link a WordPress account to each selected team member in Team members first.', 'fair-events-experimental' );
+				break;
+			}
+		}
+		if ( $errors ) {
+			return self::invalid( $errors );
+		}
+
+		$review_id = $this->repository->insert_review( (int) $occasion['id'], get_current_user_id(), MarketingReviewRepository::WORKFLOW_DELIVERABLES, MarketingReviewRepository::OWNER_OCCASION );
+		if ( ! $review_id ) {
+			return self::save_failed();
+		}
+		foreach ( $revision_ids as $revision_id ) {
+			if ( ! $this->repository->insert_review_revision( $review_id, $revision_id ) ) {
+				return self::save_failed();
+			}
+		}
+		foreach ( $member_ids as $member_id ) {
+			// The token is never shown: it only keeps the column unique.
+			if ( ! $this->repository->insert_invitation( $review_id, $member_id, self::hash( self::new_token() ) ) ) {
+				return self::save_failed();
+			}
+		}
+
+		return $review_id;
+	}
+
+	/**
+	 * Revoke an occasion reviewer's access to one request.
+	 *
+	 * @param array $occasion      Occasion row.
+	 * @param int   $invitation_id Invitation ID.
+	 * @return array|WP_Error `{ invitation_id, active }`.
+	 */
+	public function revoke_occasion( array $occasion, $invitation_id ) {
+		$invitation = $this->repository->find_invitation( (int) $invitation_id );
+		if ( ! self::invitation_of( $invitation, MarketingReviewRepository::OWNER_OCCASION, (int) $occasion['id'] ) ) {
+			return self::invitation_not_found();
+		}
+		if ( ! $this->repository->revoke_invitation( $invitation['id'] ) ) {
+			return self::save_failed();
+		}
+		return array(
+			'invitation_id' => $invitation['id'],
+			'active'        => false,
+		);
+	}
+
+	/**
+	 * Resolve the signed-in user to the member reviewing an occasion: an
+	 * account linked to a profile that is assigned to the occasion and
+	 * named in one of its requests that was not revoked. The scope is the
+	 * revisions of those requests. Everything is looked up again on every
+	 * request, so removing the assignment or revoking ends access at once.
+	 *
+	 * @param int $occasion_id Occasion ID.
+	 * @return array|WP_Error Reviewer context: `{ occasion, member_id, invitation_id: null, revision_ids }`.
+	 */
+	public function occasion_member_context( $occasion_id ) {
+		$occasion = $this->occasions()->find( (int) $occasion_id );
+		if ( ! $occasion || ! $occasion['workflow'] ) {
+			return new WP_Error(
+				'rest_marketing_occasion_not_found',
+				__( 'Marketing occasion not found.', 'fair-events-experimental' ),
+				array( 'status' => 404 )
+			);
+		}
+
+		$profile = $this->team->find_by_user( get_current_user_id() );
+		if ( ! $profile ) {
+			return new WP_Error(
+				'marketing_review_no_profile',
+				__( 'Your account is not linked to a team member profile. Ask an organizer to link it in Team members.', 'fair-events-experimental' ),
+				array( 'status' => 403 )
+			);
+		}
+		if ( ! $this->occasions()->has_member( (int) $occasion['id'], (int) $profile['id'] ) ) {
+			return new WP_Error(
+				'marketing_review_not_on_team',
+				__( 'You are not assigned to this occasion, so you cannot review its marketing work.', 'fair-events-experimental' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		$requested = $this->repository->requested_revision_ids( MarketingReviewRepository::OWNER_OCCASION, (int) $occasion['id'], (int) $profile['id'] );
+		$ids       = array_keys( $this->owner_revisions( MarketingWorkflowRepository::OWNER_OCCASION, (int) $occasion['id'], $requested ) );
+		if ( ! $ids ) {
+			return new WP_Error(
+				'marketing_review_not_requested',
+				__( 'No feedback is requested from you on this occasion right now.', 'fair-events-experimental' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		return array(
+			'occasion'      => $occasion,
+			'member_id'     => (int) $profile['id'],
+			'invitation_id' => null,
+			'revision_ids'  => $ids,
+		);
+	}
+
+	/**
+	 * Whether the signed-in user has feedback requested on an occasion.
+	 *
+	 * @param int $occasion_id Occasion ID.
+	 * @return bool
+	 */
+	public function has_occasion_review( $occasion_id ) {
+		return self::available() && MarketingReviewRepository::is_installed() && ! is_wp_error( $this->occasion_member_context( $occasion_id ) );
+	}
+
+	/**
 	 * What a reviewer sees: the event, their name, and each revision in
 	 * scope with its files, its text and their own responses. A personal
 	 * link shows its request's revisions; a signed-in reviewer sees the
@@ -575,7 +832,7 @@ class MarketingReviews {
 	 * @return array
 	 */
 	public function reviewer_view( array $context ) {
-		$event_date   = $context['event_date'];
+		$event_date   = $context['event_date'] ?? null;
 		$ids          = null === $context['revision_ids'] ? $this->latest_revision_ids( $event_date ) : $context['revision_ids'];
 		$revisions    = $this->workflow->revisions_by_id( $ids );
 		$deliverables = $this->workflow->deliverables_by_id( array_values( array_unique( wp_list_pluck( $revisions, 'deliverable_id' ) ) ) );
@@ -655,14 +912,22 @@ class MarketingReviews {
 		unset( $item );
 
 		$names = $this->team->names_for( array( $context['member_id'] ) );
-		return array(
-			'access'    => null === $context['invitation_id'] ? 'account' : 'link',
-			'event'     => array(
+		$event = isset( $context['occasion'] )
+			? array(
+				'occasion_id' => (int) $context['occasion']['id'],
+				'title'       => $context['occasion']['name'],
+				'start_date'  => null,
+				'start_time'  => null,
+			)
+			: array(
 				'event_date_id' => (int) $event_date->id,
 				'title'         => DisplayText::event_title( $event_date->get_display_title(), '' ),
 				'start_date'    => (string) $event_date->start_date,
 				'start_time'    => $event_date->start_time ? (string) $event_date->start_time : null,
-			),
+			);
+		return array(
+			'access'    => null === $context['invitation_id'] ? 'account' : 'link',
+			'event'     => $event,
 			'reviewer'  => self::member_label( $names, $context['member_id'] ),
 			'revisions' => $items,
 		);
@@ -795,6 +1060,19 @@ class MarketingReviews {
 	 * @return array<int,array> Revisions keyed by ID.
 	 */
 	private function date_revisions( EventDates $event_date, array $revision_ids ) {
+		return $this->owner_revisions( MarketingWorkflowRepository::OWNER_EVENT_DATE, (int) $event_date->id, $revision_ids );
+	}
+
+	/**
+	 * The given revisions that belong to an owner's deliverables, in the
+	 * given order.
+	 *
+	 * @param string $owner_type   Workflow owner type.
+	 * @param int    $owner_id     Owner ID.
+	 * @param int[]  $revision_ids Revision IDs.
+	 * @return array<int,array> Revisions keyed by ID.
+	 */
+	private function owner_revisions( $owner_type, $owner_id, array $revision_ids ) {
 		if ( ! $revision_ids || ! MarketingWorkflowRepository::is_installed() ) {
 			return array();
 		}
@@ -803,13 +1081,37 @@ class MarketingReviews {
 
 		return array_filter(
 			$revisions,
-			static function ( $revision ) use ( $deliverables, $event_date ) {
+			static function ( $revision ) use ( $deliverables, $owner_type, $owner_id ) {
 				$deliverable = $deliverables[ $revision['deliverable_id'] ] ?? null;
 				return $deliverable
-					&& MarketingWorkflowRepository::OWNER_EVENT_DATE === $deliverable['owner_type']
-					&& (int) $event_date->id === $deliverable['owner_id'];
+					&& $owner_type === $deliverable['owner_type']
+					&& (int) $owner_id === $deliverable['owner_id'];
 			}
 		);
+	}
+
+	/**
+	 * Whether an invitation belongs to a request on the given owner.
+	 *
+	 * @param array|null $invitation Invitation row.
+	 * @param string     $owner_type Review owner type.
+	 * @param int        $owner_id   Owner ID.
+	 * @return bool
+	 */
+	private static function invitation_of( $invitation, $owner_type, $owner_id ) {
+		return $invitation && $owner_type === $invitation['owner_type'] && (int) $owner_id === $invitation['event_date_id'];
+	}
+
+	/**
+	 * Occasion storage.
+	 *
+	 * @return MarketingOccasionRepository
+	 */
+	private function occasions() {
+		if ( ! $this->occasion_repository ) {
+			$this->occasion_repository = new MarketingOccasionRepository();
+		}
+		return $this->occasion_repository;
 	}
 
 	/**

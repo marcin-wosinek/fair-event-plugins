@@ -464,7 +464,17 @@ function AssetList( { state, dispatch } ) {
 	);
 }
 
-function AssetCard( { asset, copied, onCopied } ) {
+/**
+ * One Ready to publish item: its text to copy and its files to save. Also
+ * shown on a marketing occasion's private team page (#2745).
+ *
+ * @param {Object}   props          Props.
+ * @param {Object}   props.asset    Public item.
+ * @param {string}   props.copied   Copy outcome: '', 'copied', 'failed' or 'failed-unselected'.
+ * @param {Function} props.onCopied Receives the copy outcome.
+ * @return {JSX.Element} Card.
+ */
+export function AssetCard( { asset, copied, onCopied } ) {
 	const textRef = useRef( null );
 	const isHtml = 'html' === asset.text_format;
 	const hasText = hasAssetText( asset );

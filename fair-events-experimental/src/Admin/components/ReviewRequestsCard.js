@@ -16,7 +16,11 @@
  *   include;
  * - `names`: optional `[ { id, label } ]` naming every revision earlier
  *   requests may list, `items` by default;
- * - `team`: `[ { id, name, surname } ]` current teammates;
+ * - `team`: `[ { id, name, surname, has_wordpress_user } ]` current teammates;
+ * - `signedIn`: true for marketing occasions (#2745), whose reviewers review
+ *   while signed in: no personal links are issued or replaced, a member
+ *   needs a linked WordPress account, and revoking removes their access to
+ *   that request;
  * - `copy`: translated wording.
  *
  * @package FairEventsExperimental
@@ -58,6 +62,24 @@ export const when = ( iso ) =>
 	);
 
 /**
+ * A recipient's state: their link, or for a signed-in review their access.
+ *
+ * @param {Object}  invitation Invitation.
+ * @param {boolean} signedIn   Whether the request is reviewed signed in.
+ * @return {string} Status.
+ */
+function invitationStatus( invitation, signedIn ) {
+	if ( signedIn ) {
+		return invitation.active
+			? __( 'Can review', 'fair-events-experimental' )
+			: __( 'Access removed', 'fair-events-experimental' );
+	}
+	return invitation.active
+		? __( 'Link active', 'fair-events-experimental' )
+		: __( 'Link revoked', 'fair-events-experimental' );
+}
+
+/**
  * Dialog that creates a request: select versions and team members, then
  * copy each person's link.
  *
@@ -68,12 +90,13 @@ export const when = ( iso ) =>
  * @return {JSX.Element} Dialog.
  */
 function RequestModal( { config, onCreated, onClose } ) {
-	const { requestsPath, items, team, copy } = config;
+	const { requestsPath, items, team, copy, signedIn } = config;
 	const [ revisionIds, setRevisionIds ] = useState( [] );
 	const [ memberIds, setMemberIds ] = useState( [] );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( null );
 	const [ links, setLinks ] = useState( null );
+	const [ reviewUrl, setReviewUrl ] = useState( null );
 	const inFlight = useRef( false );
 
 	const blocker = requestBlocker(
@@ -100,7 +123,8 @@ function RequestModal( { config, onCreated, onClose } ) {
 				method: 'POST',
 				data: { revision_ids: revisionIds, member_ids: memberIds },
 			} );
-			setLinks( result.links );
+			setLinks( result.links || [] );
+			setReviewUrl( result.review_url || null );
 			onCreated();
 		} catch ( err ) {
 			setError(
@@ -132,7 +156,31 @@ function RequestModal( { config, onCreated, onClose } ) {
 			className="fair-events-review-modal"
 			style={ { maxWidth: '640px', width: '100%' } }
 		>
-			{ links ? (
+			{ links && signedIn && (
+				<VStack spacing={ 3 }>
+					<Notice status="success" isDismissible={ false }>
+						{ __(
+							'Request sent. The selected team members review these revisions on the review page while signed in. Send them its link.',
+							'fair-events-experimental'
+						) }
+					</Notice>
+					{ reviewUrl && (
+						<CopyUrlButton
+							url={ reviewUrl }
+							label={ __(
+								'Copy review page link',
+								'fair-events-experimental'
+							) }
+						/>
+					) }
+					<div className="fair-events-review-buttons">
+						<Button variant="primary" onClick={ onClose }>
+							{ __( 'Done', 'fair-events-experimental' ) }
+						</Button>
+					</div>
+				</VStack>
+			) }
+			{ links && ! signedIn && (
 				<VStack spacing={ 3 }>
 					<Notice status="success" isDismissible={ false }>
 						{ __(
@@ -164,7 +212,8 @@ function RequestModal( { config, onCreated, onClose } ) {
 						</Button>
 					</div>
 				</VStack>
-			) : (
+			) }
+			{ ! links && (
 				<VStack spacing={ 3 }>
 					<p>{ copy.modalIntro }</p>
 					<fieldset className="fair-events-review-fieldset">
@@ -211,10 +260,11 @@ function RequestModal( { config, onCreated, onClose } ) {
 						</legend>
 						{ team.length === 0 && (
 							<p className="fair-events-review-hint">
-								{ __(
-									'This event has no team members yet. Add them in the Team section of this event.',
-									'fair-events-experimental'
-								) }
+								{ copy.noTeam ||
+									__(
+										'This event has no team members yet. Add them in the Team section of this event.',
+										'fair-events-experimental'
+									) }
 							</p>
 						) }
 						<ul className="fair-events-review-choices">
@@ -222,6 +272,15 @@ function RequestModal( { config, onCreated, onClose } ) {
 								<li key={ member.id }>
 									<CheckboxControl
 										label={ personName( member ) }
+										help={
+											signedIn &&
+											! member.has_wordpress_user
+												? __(
+														'No linked WordPress account, so they cannot review while signed in.',
+														'fair-events-experimental'
+													)
+												: undefined
+										}
 										checked={ memberIds.includes(
 											member.id
 										) }
@@ -234,7 +293,11 @@ function RequestModal( { config, onCreated, onClose } ) {
 												)
 											)
 										}
-										disabled={ busy }
+										disabled={
+											busy ||
+											( signedIn &&
+												! member.has_wordpress_user )
+										}
 										__nextHasNoMarginBottom
 									/>
 								</li>
@@ -257,15 +320,27 @@ function RequestModal( { config, onCreated, onClose } ) {
 							disabled={ busy || !! blocker }
 							accessibleWhenDisabled
 						>
-							{ busy
-								? __(
-										'Creating links…',
-										'fair-events-experimental'
-									)
-								: __(
-										'Create links',
-										'fair-events-experimental'
-									) }
+							{ busy &&
+								signedIn &&
+								__( 'Sending…', 'fair-events-experimental' ) }
+							{ ! busy &&
+								signedIn &&
+								__(
+									'Send request',
+									'fair-events-experimental'
+								) }
+							{ busy &&
+								! signedIn &&
+								__(
+									'Creating links…',
+									'fair-events-experimental'
+								) }
+							{ ! busy &&
+								! signedIn &&
+								__(
+									'Create links',
+									'fair-events-experimental'
+								) }
 						</Button>
 						<Button
 							variant="tertiary"
@@ -299,7 +374,7 @@ export default function ReviewRequestsCard( {
 	error,
 	reload,
 } ) {
-	const { requestsPath, items, names, copy } = config;
+	const { requestsPath, items, names, copy, signedIn } = config;
 	const [ requesting, setRequesting ] = useState( false );
 	const [ issued, setIssued ] = useState( {} );
 	const [ notice, setNotice ] = useState( null );
@@ -318,11 +393,17 @@ export default function ReviewRequestsCard( {
 				} );
 				setNotice(
 					sprintf(
-						/* translators: %s: team member name */
-						__(
-							'The link for %s no longer works. Their feedback stays.',
-							'fair-events-experimental'
-						),
+						signedIn
+							? /* translators: %s: team member name */
+								__(
+									'%s can no longer review the revisions of this request. Their feedback stays.',
+									'fair-events-experimental'
+								)
+							: /* translators: %s: team member name */
+								__(
+									'The link for %s no longer works. Their feedback stays.',
+									'fair-events-experimental'
+								),
 						personName( invitation.member )
 					)
 				);
@@ -453,15 +534,10 @@ export default function ReviewRequestsCard( {
 													) }
 												</span>
 												<span className="fair-events-review-status">
-													{ invitation.active
-														? __(
-																'Link active',
-																'fair-events-experimental'
-															)
-														: __(
-																'Link revoked',
-																'fair-events-experimental'
-															) }
+													{ invitationStatus(
+														invitation,
+														signedIn
+													) }
 												</span>
 												{ issued[ invitation.id ] && (
 													<CopyUrlButton
@@ -478,34 +554,36 @@ export default function ReviewRequestsCard( {
 												) }
 												{ invitation.active && (
 													<span className="fair-events-review-buttons">
-														<Button
-															variant="tertiary"
-															size="small"
-															onClick={ () =>
-																replacement.open(
-																	invitation
-																)
-															}
-															disabled={
-																! invitation.on_team
-															}
-															accessibleWhenDisabled
-															label={ sprintf(
-																/* translators: %s: team member name */
-																__(
-																	'Issue a new link for %s',
+														{ ! signedIn && (
+															<Button
+																variant="tertiary"
+																size="small"
+																onClick={ () =>
+																	replacement.open(
+																		invitation
+																	)
+																}
+																disabled={
+																	! invitation.on_team
+																}
+																accessibleWhenDisabled
+																label={ sprintf(
+																	/* translators: %s: team member name */
+																	__(
+																		'Issue a new link for %s',
+																		'fair-events-experimental'
+																	),
+																	personName(
+																		invitation.member
+																	)
+																) }
+															>
+																{ __(
+																	'New link',
 																	'fair-events-experimental'
-																),
-																personName(
-																	invitation.member
-																)
-															) }
-														>
-															{ __(
-																'New link',
-																'fair-events-experimental'
-															) }
-														</Button>
+																) }
+															</Button>
+														) }
 														<Button
 															variant="tertiary"
 															size="small"
@@ -516,20 +594,31 @@ export default function ReviewRequestsCard( {
 																)
 															}
 															label={ sprintf(
-																/* translators: %s: team member name */
-																__(
-																	'Revoke the link for %s',
-																	'fair-events-experimental'
-																),
+																signedIn
+																	? /* translators: %s: team member name */
+																		__(
+																			'Remove the access of %s to this request',
+																			'fair-events-experimental'
+																		)
+																	: /* translators: %s: team member name */
+																		__(
+																			'Revoke the link for %s',
+																			'fair-events-experimental'
+																		),
 																personName(
 																	invitation.member
 																)
 															) }
 														>
-															{ __(
-																'Revoke',
-																'fair-events-experimental'
-															) }
+															{ signedIn
+																? __(
+																		'Remove access',
+																		'fair-events-experimental'
+																	)
+																: __(
+																		'Revoke',
+																		'fair-events-experimental'
+																	) }
 														</Button>
 													</span>
 												) }
@@ -554,18 +643,29 @@ export default function ReviewRequestsCard( {
 			{ revocation.target && (
 				<ConfirmActionModal
 					title={ sprintf(
-						/* translators: %s: team member name */
-						__(
-							'Revoke review link — %s',
-							'fair-events-experimental'
-						),
+						signedIn
+							? /* translators: %s: team member name */
+								__(
+									'Remove review access — %s',
+									'fair-events-experimental'
+								)
+							: /* translators: %s: team member name */
+								__(
+									'Revoke review link — %s',
+									'fair-events-experimental'
+								),
 						personName( revocation.target.member )
 					) }
-					confirmLabel={ __(
-						'Revoke link',
-						'fair-events-experimental'
-					) }
-					busyLabel={ __( 'Revoking…', 'fair-events-experimental' ) }
+					confirmLabel={
+						signedIn
+							? __( 'Remove access', 'fair-events-experimental' )
+							: __( 'Revoke link', 'fair-events-experimental' )
+					}
+					busyLabel={
+						signedIn
+							? __( 'Removing…', 'fair-events-experimental' )
+							: __( 'Revoking…', 'fair-events-experimental' )
+					}
 					isDestructive
 					isBusy={ revocation.isBusy }
 					error={ revocation.error }
@@ -574,11 +674,17 @@ export default function ReviewRequestsCard( {
 				>
 					<p>
 						{ sprintf(
-							/* translators: %s: team member name */
-							__(
-								'%s’s link stops working right away and cannot be turned back on. The feedback they already sent stays. Files they already downloaded, or file links they copied, keep working.',
-								'fair-events-experimental'
-							),
+							signedIn
+								? /* translators: %s: team member name */
+									__(
+										'%s can no longer review the revisions of this request, right away. The feedback they already sent stays. Files they already downloaded, or file links they copied, keep working.',
+										'fair-events-experimental'
+									)
+								: /* translators: %s: team member name */
+									__(
+										'%s’s link stops working right away and cannot be turned back on. The feedback they already sent stays. Files they already downloaded, or file links they copied, keep working.',
+										'fair-events-experimental'
+									),
 							personName( revocation.target.member )
 						) }
 					</p>

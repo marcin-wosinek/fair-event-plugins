@@ -8,6 +8,7 @@
 namespace FairEventsExperimental\API;
 
 use FairEvents\Models\EventDates;
+use FairEventsExperimental\Models\MarketingOccasionRepository;
 use WP_Error;
 use WP_REST_Controller;
 use WP_REST_Request;
@@ -86,6 +87,36 @@ class ImageBriefController extends WP_REST_Controller {
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'update_item' ),
 					'permission_callback' => array( $this, 'update_item_permissions_check' ),
+					'args'                => array(
+						'image_brief' => array(
+							'description' => __( 'Plain text; line breaks and punctuation are kept, surrounding whitespace is removed. Empty or null clears it.', 'fair-events-experimental' ),
+							'type'        => array( 'string', 'null' ),
+						),
+					),
+				),
+			)
+		);
+
+		// Marketing occasions (#2745): the same brief, stored on the occasion.
+		register_rest_route(
+			$this->namespace,
+			'/marketing-occasions/(?P<occasion_id>\d+)/image-brief',
+			array(
+				'args' => array(
+					'occasion_id' => array(
+						'description' => __( 'Marketing occasion the brief belongs to.', 'fair-events-experimental' ),
+						'type'        => 'integer',
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_occasion_item' ),
+					'permission_callback' => array( MarketingOccasionsController::class, 'organizer_permission' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'update_occasion_item' ),
+					'permission_callback' => array( MarketingOccasionsController::class, 'organizer_permission' ),
 					'args'                => array(
 						'image_brief' => array(
 							'description' => __( 'Plain text; line breaks and punctuation are kept, surrounding whitespace is removed. Empty or null clears it.', 'fair-events-experimental' ),
@@ -203,6 +234,93 @@ class ImageBriefController extends WP_REST_Controller {
 		}
 
 		return $this->response( (int) $event_date->id );
+	}
+
+	/**
+	 * Read an occasion's brief.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function get_occasion_item( $request ) {
+		return $this->occasion_response( (int) $request['occasion_id'] );
+	}
+
+	/**
+	 * Save or clear an occasion's brief, as on event dates.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function update_occasion_item( $request ) {
+		$occasion_id = (int) $request['occasion_id'];
+		$repository  = new MarketingOccasionRepository();
+		if ( ! MarketingOccasionRepository::is_installed() || null === $repository->image_brief( $occasion_id ) ) {
+			return self::occasion_not_found();
+		}
+
+		if ( ! $request->has_param( 'image_brief' ) ) {
+			return new WP_Error(
+				'rest_missing_callback_param',
+				__( 'Send the image brief, or an empty one to clear it.', 'fair-events-experimental' ),
+				array(
+					'status' => 400,
+					'params' => array( 'image_brief' ),
+				)
+			);
+		}
+
+		$brief = self::normalize( $request->get_param( 'image_brief' ) );
+		if ( is_wp_error( $brief ) ) {
+			return $brief;
+		}
+
+		if ( ! $repository->save_image_brief( $occasion_id, $brief ) ) {
+			return new WP_Error(
+				'rest_image_brief_save_failed',
+				__( 'The image brief could not be saved. Try again.', 'fair-events-experimental' ),
+				array( 'status' => 500 )
+			);
+		}
+
+		return $this->occasion_response( $occasion_id );
+	}
+
+	/**
+	 * An occasion's brief response.
+	 *
+	 * @param int $occasion_id Occasion ID.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private function occasion_response( $occasion_id ) {
+		$brief = MarketingOccasionRepository::is_installed() ? ( new MarketingOccasionRepository() )->image_brief( $occasion_id ) : null;
+		if ( null === $brief ) {
+			return self::occasion_not_found();
+		}
+
+		$response = new WP_REST_Response(
+			array(
+				'occasion_id' => $occasion_id,
+				'image_brief' => $brief,
+				'max_length'  => self::MAX_LENGTH,
+			),
+			200
+		);
+		$response->header( 'Cache-Control', 'no-store, private' );
+		return $response;
+	}
+
+	/**
+	 * 404 for a missing occasion.
+	 *
+	 * @return WP_Error
+	 */
+	private static function occasion_not_found() {
+		return new WP_Error(
+			'rest_marketing_occasion_not_found',
+			__( 'Marketing occasion not found.', 'fair-events-experimental' ),
+			array( 'status' => 404 )
+		);
 	}
 
 	/**

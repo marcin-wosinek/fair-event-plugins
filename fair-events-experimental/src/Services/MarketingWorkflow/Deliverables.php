@@ -471,7 +471,8 @@ class Deliverables {
 		if ( is_wp_error( $previous ) ) {
 			return $previous;
 		}
-		if ( $previous['legacy'] ) {
+		// Imported occasion assets (#2745) are workflow rows like native ones.
+		if ( $previous['legacy'] && MarketingWorkflowRepository::LEGACY_OCCASION !== $previous['legacy']['source'] ) {
 			return $this->delete_legacy( $owner, $previous );
 		}
 

@@ -6,7 +6,13 @@
  */
 
 import { __, sprintf } from '@wordpress/i18n';
-import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import {
 	Button,
 	CheckboxControl,
@@ -19,6 +25,8 @@ import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
 import AssetForm from './AssetForm.js';
+import MarketingAssets from '../manage-event-marketing-assets/MarketingAssets.js';
+import { occasionOwner } from '../manage-event-marketing-assets/owner.js';
 import {
 	createAsset,
 	deleteAsset,
@@ -159,6 +167,7 @@ export default function OccasionView( {
 	const [ savingAsset, setSavingAsset ] = useState( false );
 	const [ detailsDirtyFlag, setDetailsDirtyFlag ] = useState( false );
 	const [ formDirty, setFormDirty ] = useState( false );
+	const [ workDirty, setWorkDirty ] = useState( false );
 	const inFlight = useRef( false );
 	const headingRef = useRef( null );
 	const removeOccasion = useConfirmAction();
@@ -212,9 +221,16 @@ export default function OccasionView( {
 		setDetailsDirtyFlag( detailsDirty );
 	}, [ detailsDirty ] );
 	useEffect( () => {
-		onDirtyChange?.( detailsDirtyFlag || formDirty );
+		onDirtyChange?.( detailsDirtyFlag || formDirty || workDirty );
 		return () => onDirtyChange?.( false );
-	}, [ detailsDirtyFlag, formDirty, onDirtyChange ] );
+	}, [ detailsDirtyFlag, formDirty, workDirty, onDirtyChange ] );
+
+	// The workflow editor reports unsaved work per tab name.
+	const trackWork = useCallback(
+		( tab, dirty ) => setWorkDirty( !! dirty ),
+		[]
+	);
+	const owner = useMemo( () => occasionOwner( occasionId ), [ occasionId ] );
 
 	const saveDetails = async () => {
 		if ( inFlight.current ) {
@@ -488,84 +504,104 @@ export default function OccasionView( {
 					</VStack>
 				</section>
 
-				<section aria-labelledby="fair-occasion-assets">
-					<VStack spacing={ 3 }>
-						<h2 id="fair-occasion-assets">
-							{ __( 'Assets', 'fair-events-experimental' ) }
-						</h2>
-						{ editing ? (
-							<div>
-								<h3>
-									{ editing.id
-										? __(
-												'Edit asset',
-												'fair-events-experimental'
-											)
-										: __(
-												'New asset',
-												'fair-events-experimental'
-											) }
-								</h3>
-								<AssetForm
-									key={ editing.id || 'new' }
-									occasionId={ occasion.id }
-									asset={ editing.id ? editing : null }
-									isSaving={ savingAsset }
-									error={ assetError }
-									onSave={ saveAsset }
-									onCancel={ () => {
-										setEditing( null );
-										setAssetError( '' );
-									} }
-									onDirtyChange={ setFormDirty }
-								/>
-							</div>
-						) : (
-							<div>
-								<Button
-									variant="primary"
-									onClick={ () => setEditing( {} ) }
-								>
-									{ __(
-										'Add asset',
-										'fair-events-experimental'
-									) }
-								</Button>
-							</div>
+				{ occasion.workflow ? (
+					<section
+						aria-label={ __(
+							'Marketing work',
+							'fair-events-experimental'
 						) }
-						{ 0 === occasion.assets.length ? (
-							<p className="description">
+					>
+						<MarketingAssets
+							owner={ owner }
+							setTabDirty={ trackWork }
+						/>
+					</section>
+				) : (
+					<section aria-labelledby="fair-occasion-assets">
+						<VStack spacing={ 3 }>
+							<h2 id="fair-occasion-assets">
+								{ __( 'Assets', 'fair-events-experimental' ) }
+							</h2>
+							<Notice status="warning" isDismissible={ false }>
 								{ __(
-									'This occasion has no assets yet.',
+									'This occasion still uses the earlier asset editor: its assets could not be moved to Production and Ready to publish yet. They move automatically on a later page load; the team keeps seeing them meanwhile.',
 									'fair-events-experimental'
 								) }
-							</p>
-						) : (
-							<ul
-								style={ {
-									margin: 0,
-									padding: 0,
-									listStyle: 'none',
-									display: 'grid',
-									gap: 16,
-								} }
-							>
-								{ occasion.assets.map( ( asset ) => (
-									<AssetCard
-										key={ asset.id }
+							</Notice>
+							{ editing ? (
+								<div>
+									<h3>
+										{ editing.id
+											? __(
+													'Edit asset',
+													'fair-events-experimental'
+												)
+											: __(
+													'New asset',
+													'fair-events-experimental'
+												) }
+									</h3>
+									<AssetForm
+										key={ editing.id || 'new' }
 										occasionId={ occasion.id }
-										asset={ asset }
-										onEdit={ ( target ) => {
+										asset={ editing.id ? editing : null }
+										isSaving={ savingAsset }
+										error={ assetError }
+										onSave={ saveAsset }
+										onCancel={ () => {
+											setEditing( null );
 											setAssetError( '' );
-											setEditing( target );
 										} }
-										onDelete={ removeAsset.open }
+										onDirtyChange={ setFormDirty }
 									/>
-								) ) }
-							</ul>
-						) }
-					</VStack>
-				</section>
+								</div>
+							) : (
+								<div>
+									<Button
+										variant="primary"
+										onClick={ () => setEditing( {} ) }
+									>
+										{ __(
+											'Add asset',
+											'fair-events-experimental'
+										) }
+									</Button>
+								</div>
+							) }
+							{ 0 === occasion.assets.length ? (
+								<p className="description">
+									{ __(
+										'This occasion has no assets yet.',
+										'fair-events-experimental'
+									) }
+								</p>
+							) : (
+								<ul
+									style={ {
+										margin: 0,
+										padding: 0,
+										listStyle: 'none',
+										display: 'grid',
+										gap: 16,
+									} }
+								>
+									{ occasion.assets.map( ( asset ) => (
+										<AssetCard
+											key={ asset.id }
+											occasionId={ occasion.id }
+											asset={ asset }
+											onEdit={ ( target ) => {
+												setAssetError( '' );
+												setEditing( target );
+											} }
+											onDelete={ removeAsset.open }
+										/>
+									) ) }
+								</ul>
+							) }
+						</VStack>
+					</section>
+				) }
 
 				<div>
 					<Button
@@ -659,14 +695,19 @@ export default function OccasionView( {
 					onCancel={ removeOccasion.close }
 				>
 					<p>
-						{ sprintf(
-							/* translators: %d: number of assets */
-							__(
-								'The occasion and its %d assets, with their images, are deleted, and the team loses access to them. Team member profiles and event assets are not changed. This cannot be undone.',
-								'fair-events-experimental'
-							),
-							occasion.assets.length
-						) }
+						{ occasion.workflow
+							? __(
+									'The occasion is deleted with its deliverables, revisions, feedback, review requests, image brief and Ready to publish items, and the team loses access to them. The files stay in the Media Library, and anyone with a file’s link can still open it. Team member profiles and event marketing are not changed. This cannot be undone.',
+									'fair-events-experimental'
+								)
+							: sprintf(
+									/* translators: %d: number of assets */
+									__(
+										'The occasion and its %d assets, with their images, are deleted, and the team loses access to them. Team member profiles and event assets are not changed. This cannot be undone.',
+										'fair-events-experimental'
+									),
+									occasion.assets.length
+								) }
 					</p>
 				</ConfirmActionModal>
 			) }

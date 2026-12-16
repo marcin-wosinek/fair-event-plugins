@@ -15,7 +15,8 @@ import { useCallback, useEffect, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import ReviewRequestsCard from '../components/ReviewRequestsCard.js';
-import { reviewableRevisions, reviewsPath } from './reviewsModel.js';
+import { reviewableRevisions } from './reviewsModel.js';
+import { eventDateOwner, isOccasion } from './owner.js';
 
 /**
  * A revision as organizers recognize it: the deliverable, the alternative
@@ -58,13 +59,15 @@ export const revisionName = ( deliverable, alternative, index, revision ) => {
 };
 
 /**
- * Load a date's requests.
+ * Load an owner's requests.
  *
- * @param {number}  eventDateId Event date ID.
- * @param {boolean} enabled     Whether review is available.
+ * @param {Object|number} owner   Owner (see owner.js), or an event date ID.
+ * @param {boolean}       enabled Whether review is available.
  * @return {Object} `{ data, loading, error, reload }`.
  */
-export function useMarketingReviews( eventDateId, enabled ) {
+export function useMarketingReviews( owner, enabled ) {
+	const path = ( 'object' === typeof owner ? owner : eventDateOwner( owner ) )
+		.paths.reviews;
 	const [ data, setData ] = useState( null );
 	const [ loading, setLoading ] = useState( enabled );
 	const [ error, setError ] = useState( null );
@@ -77,7 +80,7 @@ export function useMarketingReviews( eventDateId, enabled ) {
 		let cancelled = false;
 		setLoading( true );
 		setError( null );
-		apiFetch( { path: reviewsPath( eventDateId ) } )
+		apiFetch( { path } )
 			.then( ( loaded ) => {
 				if ( ! cancelled ) {
 					setData( loaded );
@@ -102,7 +105,7 @@ export function useMarketingReviews( eventDateId, enabled ) {
 		return () => {
 			cancelled = true;
 		};
-	}, [ eventDateId, enabled, key ] );
+	}, [ path, enabled, key ] );
 
 	const reload = useCallback( () => setKey( ( k ) => k + 1 ), [] );
 
@@ -113,7 +116,8 @@ export function useMarketingReviews( eventDateId, enabled ) {
  * Requests of a date, with each recipient's link state and actions.
  *
  * @param {Object}   props              Props.
- * @param {number}   props.eventDateId  Event date ID.
+ * @param {number}   props.eventDateId  Event date ID, when `owner` is not given.
+ * @param {Object}   props.owner        Owner (see owner.js).
  * @param {Object}   props.options      Marketing tab options.
  * @param {Object[]} props.deliverables The date's deliverables.
  * @param {Object}   props.reviews      useMarketingReviews() result.
@@ -121,6 +125,7 @@ export function useMarketingReviews( eventDateId, enabled ) {
  */
 export default function ReviewRequests( {
 	eventDateId,
+	owner = eventDateOwner( eventDateId ),
 	options,
 	deliverables,
 	reviews,
@@ -128,58 +133,68 @@ export default function ReviewRequests( {
 	const { data, loading, error, reload } = reviews;
 	const { items, names } = reviewableRevisions( deliverables, revisionName );
 
+	const occasion = isOccasion( owner );
 	const config = {
-		requestsPath: reviewsPath( eventDateId ),
+		requestsPath: owner.paths.reviews,
 		items,
 		names,
 		team: options.team?.members || [],
-		copy: {
-			title: __( 'Feedback requests', 'fair-events-experimental' ),
-			description: __(
-				'Ask team members for feedback on exact revisions: images, frames, videos and stills. They can view and download the files, approve or reject each revision, and write comments. Only organizers see the answers.',
-				'fair-events-experimental'
-			),
-			teamHint: __(
-				'Team members whose WordPress account is linked in Team members can also review the latest revision of everything on this date while signed in.',
-				'fair-events-experimental'
-			),
-			legend: __(
-				'Revisions (the latest of each alternative)',
-				'fair-events-experimental'
-			),
-			noItems: __(
-				'This date has no deliverables yet.',
-				'fair-events-experimental'
-			),
-			selectBlocker: __(
-				'Select at least one revision.',
-				'fair-events-experimental'
-			),
-			modalIntro: __(
-				'Each selected team member gets a personal link. With it they can view and download only the selected revisions and leave feedback, without a WordPress account.',
-				'fair-events-experimental'
-			),
-			deletedItem: __( '(deleted revision)', 'fair-events-experimental' ),
-			requestedItems: ( labels ) =>
-				sprintf(
-					/* translators: %s: comma-separated revisions */
-					_n(
-						'Revision: %s',
-						'Revisions: %s',
-						labels.length,
+		signedIn: occasion,
+		copy: occasion
+			? occasionCopy()
+			: {
+					title: __(
+						'Feedback requests',
 						'fair-events-experimental'
 					),
-					labels.join( ', ' ) ||
-						__(
-							'(every revision was deleted)',
-							'fair-events-experimental'
-						)
-				),
-			replaceBody: __(
-				'%s gets a new link to the same revisions. Their current link stops working. The feedback they already sent stays.',
-				'fair-events-experimental'
-			),
-		},
+					description: __(
+						'Ask team members for feedback on exact revisions: images, frames, videos and stills. They can view and download the files, approve or reject each revision, and write comments. Only organizers see the answers.',
+						'fair-events-experimental'
+					),
+					teamHint: __(
+						'Team members whose WordPress account is linked in Team members can also review the latest revision of everything on this date while signed in.',
+						'fair-events-experimental'
+					),
+					legend: __(
+						'Revisions (the latest of each alternative)',
+						'fair-events-experimental'
+					),
+					noItems: __(
+						'This date has no deliverables yet.',
+						'fair-events-experimental'
+					),
+					selectBlocker: __(
+						'Select at least one revision.',
+						'fair-events-experimental'
+					),
+					modalIntro: __(
+						'Each selected team member gets a personal link. With it they can view and download only the selected revisions and leave feedback, without a WordPress account.',
+						'fair-events-experimental'
+					),
+					deletedItem: __(
+						'(deleted revision)',
+						'fair-events-experimental'
+					),
+					requestedItems: ( labels ) =>
+						sprintf(
+							/* translators: %s: comma-separated revisions */
+							_n(
+								'Revision: %s',
+								'Revisions: %s',
+								labels.length,
+								'fair-events-experimental'
+							),
+							labels.join( ', ' ) ||
+								__(
+									'(every revision was deleted)',
+									'fair-events-experimental'
+								)
+						),
+					replaceBody: __(
+						'%s gets a new link to the same revisions. Their current link stops working. The feedback they already sent stays.',
+						'fair-events-experimental'
+					),
+				},
 	};
 
 	return (
@@ -191,6 +206,63 @@ export default function ReviewRequests( {
 			reload={ reload }
 		/>
 	);
+}
+
+/**
+ * Wording of an occasion's requests (#2745): reviewers are assigned team
+ * members who review while signed in.
+ *
+ * @return {Object} Card copy.
+ */
+function occasionCopy() {
+	return {
+		title: __( 'Feedback requests', 'fair-events-experimental' ),
+		description: __(
+			'Ask team members assigned to this occasion for feedback on exact revisions: images, frames, videos and stills. They view and download the files, approve or reject each revision, and write comments while signed in. Only organizers see the answers.',
+			'fair-events-experimental'
+		),
+		teamHint: __(
+			'Requested team members open the review page signed in and see only the revisions of their requests.',
+			'fair-events-experimental'
+		),
+		legend: __(
+			'Revisions (the latest of each alternative)',
+			'fair-events-experimental'
+		),
+		noItems: __(
+			'This occasion has no deliverables yet.',
+			'fair-events-experimental'
+		),
+		noTeam: __(
+			'No team members are assigned to this occasion yet. Assign them in the occasion’s team.',
+			'fair-events-experimental'
+		),
+		selectBlocker: __(
+			'Select at least one revision.',
+			'fair-events-experimental'
+		),
+		modalIntro: __(
+			'The selected team members can review the selected revisions on the occasion’s review page while signed in to their linked account. No personal links are sent.',
+			'fair-events-experimental'
+		),
+		deletedItem: __( '(deleted revision)', 'fair-events-experimental' ),
+		requestedItems: ( labels ) =>
+			sprintf(
+				/* translators: %s: comma-separated revisions */
+				_n(
+					'Revision: %s',
+					'Revisions: %s',
+					labels.length,
+					'fair-events-experimental'
+				),
+				labels.join( ', ' ) ||
+					__(
+						'(every revision was deleted)',
+						'fair-events-experimental'
+					)
+			),
+		replaceBody: '',
+	};
 }
 
 /**
