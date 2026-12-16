@@ -18,6 +18,10 @@
  *   and runs with Team Members off.
  * - Deleting an occasion removes its workflow and requests and keeps the
  *   Media Library files.
+ * - Personal occasion review links (#2805): one per recipient, with or
+ *   without an account, scoped to one request, occasion and reviewer;
+ *   revoked, replaced, removed and reassigned recipients; requests made
+ *   before links; event marketing links; Team Members off.
  */
 import { test, expect, request } from '@playwright/test';
 import { png } from '../../../../e2e/support/png.js';
@@ -31,6 +35,7 @@ import {
 	setBundles,
 } from './helpers/marketing-fixtures.js';
 import {
+	addToTeam,
 	createEventDate,
 	createLinkedMember,
 	createSubscriber,
@@ -43,6 +48,12 @@ const BRIEF = ( id ) =>
 const work = ( id ) => `${ OCCASIONS }/${ id }/marketing-deliverables`;
 const requests = ( id ) => `${ OCCASIONS }/${ id }/marketing-reviews`;
 const review = ( id ) => `${ OCCASIONS }/${ id }/marketing-review`;
+const LINK_PATH = '/wp-json/fair-events/v1/marketing-review/invitation';
+const asLink = ( url ) => ( {
+	'X-Fair-Marketing-Review-Token': decodeURIComponent(
+		url.split( '#' )[ 1 ]
+	),
+} );
 
 // A minimal valid MP4 header (ftyp box): enough for type detection.
 const MP4 = Buffer.concat( [
@@ -194,7 +205,11 @@ test.describe( 'Marketing occasion workflow', () => {
 			} ),
 			201
 		);
-		expect( sent.links ).toEqual( [] );
+		// A personal link (#2805), and the signed-in review page.
+		expect( sent.links ).toHaveLength( 1 );
+		expect( sent.links[ 0 ] ).toMatchObject( {
+			member_id: maya.memberId,
+		} );
 		expect( sent.review_url ).toContain(
 			`fair_marketing_occasion_review=${ occasion.id }`
 		);
@@ -440,6 +455,398 @@ test.describe( 'Marketing occasion workflow', () => {
 				} )
 			).status()
 		).toBe( 403 );
+	} );
+
+	test( 'personal occasion review links', async () => {
+		const maya = await collaborator( 'Maya' );
+		const jonasMember = await ok(
+			await api.post( '/wp-json/fair-events/v1/team-members', {
+				headers: adminHeaders,
+				data: { name: 'Jonas', surname: 'NoAccount' },
+			} ),
+			201
+		);
+		memberIds.push( jonasMember.id );
+		const jonas = jonasMember.id;
+		const image = await upload( 'links.png', png( 10, 10 ), 'image/png' );
+		const deliverable = async ( owner, label ) =>
+			latestRevision(
+				await ok(
+					await api.post( owner, {
+						headers: adminHeaders,
+						data: {
+							kind: 'image',
+							label,
+							media: [ { role: 'image', attachment_id: image } ],
+						},
+					} ),
+					201
+				)
+			).id;
+		const occasion = await createOccasion( 'Links occasion', [
+			maya.memberId,
+			jonas,
+		] );
+		const otherOccasion = await createOccasion( 'Other occasion', [
+			maya.memberId,
+		] );
+		const poster = await deliverable( work( occasion.id ), 'Poster' );
+		const banner = await deliverable( work( occasion.id ), 'Banner' );
+		const elsewhere = await deliverable(
+			work( otherOccasion.id ),
+			'Elsewhere'
+		);
+		const ask = async ( id, revisionIds, members ) =>
+			ok(
+				await api.post( requests( id ), {
+					headers: adminHeaders,
+					data: { revision_ids: revisionIds, member_ids: members },
+				} ),
+				201
+			);
+		const invitationsOf = async ( id ) =>
+			(
+				await ok(
+					await api.get( requests( id ), { headers: adminHeaders } )
+				)
+			).reviews.flatMap( ( r ) => r.invitations );
+		const replace = ( id, invitationId ) =>
+			api.post(
+				`${ requests( id ) }/invitations/${ invitationId }/replace`,
+				{ headers: adminHeaders }
+			);
+		const linkStatus = async ( url ) =>
+			(
+				await anon.get( LINK_PATH, { headers: asLink( url ) } )
+			).status();
+
+		// An event marketing link issued before any occasion link.
+		const event = await createEventDate( api, eventDateIds );
+		await addToTeam( api, event.id, maya.memberId );
+		const eventRevision = await deliverable(
+			`${ EVENT_DATES_PATH }/${ event.id }/marketing-deliverables`,
+			'Event poster'
+		);
+		const eventLink = (
+			await ok(
+				await api.post(
+					`${ EVENT_DATES_PATH }/${ event.id }/marketing-reviews`,
+					{
+						headers: adminHeaders,
+						data: {
+							revision_ids: [ eventRevision ],
+							member_ids: [ maya.memberId ],
+						},
+					}
+				),
+				201
+			)
+		).links[ 0 ].url;
+
+		// A request made before links: its invitation holds a hash no
+		// token was ever shown for, and Maya answered it signed in.
+		const legacy = await ask( occasion.id, [ poster ], [ maya.memberId ] );
+		const legacyInvitation = legacy.review.invitations[ 0 ].id;
+		await evalJson( `
+			global $wpdb;
+			$t = \\FairEventsExperimental\\Models\\MarketingReviewRepository::table( 'fair_events_marketing_review_invitations' );
+			$wpdb->update( $t, array( 'token_hash' => hash( 'sha256', wp_generate_password( 40, false ) ) ), array( 'id' => ${ legacyInvitation } ) );
+			echo 'JSON:' . wp_json_encode( true );
+		` );
+		expect( await linkStatus( legacy.links[ 0 ].url ) ).toBe( 401 );
+		await ok(
+			await api.post(
+				`${ review( occasion.id ) }/revisions/${ poster }/comments`,
+				{
+					headers: maya.headers,
+					data: {
+						body: 'Signed-in note',
+						submission_key: crypto.randomUUID(),
+					},
+				}
+			),
+			201
+		);
+
+		// One distinct link per recipient, with or without an account.
+		const sent = await ask(
+			occasion.id,
+			[ poster ],
+			[ maya.memberId, jonas ]
+		);
+		expect( sent.links.map( ( l ) => l.member_id ) ).toEqual( [
+			maya.memberId,
+			jonas,
+		] );
+		const [ mayaLink, jonasLink ] = sent.links.map( ( l ) => l.url );
+		expect( mayaLink ).not.toBe( jonasLink );
+		const listed = JSON.stringify(
+			await ok(
+				await api.get( requests( occasion.id ), {
+					headers: adminHeaders,
+				} )
+			)
+		);
+		expect( listed ).not.toContain(
+			asLink( mayaLink )[ 'X-Fair-Marketing-Review-Token' ]
+		);
+
+		// Each link shows only the request's revisions, with their files.
+		for ( const [ url, name ] of [
+			[ mayaLink, 'Maya' ],
+			[ jonasLink, 'Jonas' ],
+		] ) {
+			const view = await ok(
+				await anon.get( LINK_PATH, { headers: asLink( url ) } )
+			);
+			expect( view.access ).toBe( 'link' );
+			expect( view.event ).toMatchObject( {
+				occasion_id: occasion.id,
+				title: 'Links occasion',
+			} );
+			expect( view.reviewer.name ).toBe( name );
+			expect( view.revisions.map( ( r ) => r.id ) ).toEqual( [ poster ] );
+			const file = view.revisions[ 0 ].media[ 0 ];
+			expect( file.available ).toBe( true );
+			expect( ( await anon.get( file.url ) ).status() ).toBe( 200 );
+		}
+
+		// Feedback through the links, attributed to each link's recipient
+		// whatever member ID is sent.
+		const send = ( url, revisionId, extra = {} ) =>
+			anon.post( `${ LINK_PATH }/revisions/${ revisionId }/comments`, {
+				headers: asLink( url ),
+				data: {
+					body: 'Link note',
+					submission_key: crypto.randomUUID(),
+					...extra,
+				},
+			} );
+		const judge = ( url, revisionId, verdict, extra = {} ) =>
+			anon.put( `${ LINK_PATH }/revisions/${ revisionId }/verdict`, {
+				headers: asLink( url ),
+				data: { verdict, ...extra },
+			} );
+		await ok(
+			await send( jonasLink, poster, {
+				member_id: maya.memberId,
+				body: 'Too dark',
+			} ),
+			201
+		);
+		await ok(
+			await judge( jonasLink, poster, 'reject', {
+				member_id: maya.memberId,
+			} )
+		);
+		await ok( await judge( mayaLink, poster, 'approve' ) );
+
+		// Out of scope: another revision of the occasion, another
+		// occasion, an event's revision.
+		for ( const revisionId of [ banner, elsewhere, eventRevision ] ) {
+			expect( ( await send( jonasLink, revisionId ) ).status() ).toBe(
+				404
+			);
+			expect(
+				( await judge( jonasLink, revisionId, 'approve' ) ).status()
+			).toBe( 404 );
+		}
+		// The event link does not reach occasion work.
+		expect( ( await judge( eventLink, poster, 'approve' ) ).status() ).toBe(
+			404
+		);
+
+		// Missing and invalid credentials.
+		expect( ( await anon.get( LINK_PATH ) ).status() ).toBe( 401 );
+		const forged = {
+			'X-Fair-Marketing-Review-Token': 'A'.repeat( 43 ),
+		};
+		expect(
+			( await anon.get( LINK_PATH, { headers: forged } ) ).status()
+		).toBe( 401 );
+		expect(
+			(
+				await anon.put(
+					`${ LINK_PATH }/revisions/${ poster }/verdict`,
+					{
+						headers: forged,
+						data: { verdict: 'approve' },
+					}
+				)
+			).status()
+		).toBe( 401 );
+
+		// The organizer sees each response under its reviewer.
+		const feedbackOf = async () =>
+			(
+				await ok(
+					await api.get( work( occasion.id ), {
+						headers: adminHeaders,
+					} )
+				)
+			).items
+				.flatMap( ( d ) => d.alternatives )
+				.flatMap( ( a ) => a.revisions )
+				.find( ( r ) => r.id === poster ).feedback;
+		let feedback = await feedbackOf();
+		expect( feedback.verdicts ).toEqual(
+			expect.arrayContaining( [
+				expect.objectContaining( {
+					member_id: maya.memberId,
+					verdict: 'approve',
+				} ),
+				expect.objectContaining( {
+					member_id: jonas,
+					verdict: 'reject',
+				} ),
+			] )
+		);
+		expect( feedback.comments ).toEqual(
+			expect.arrayContaining( [
+				expect.objectContaining( {
+					author: 'Jonas NoAccount',
+					via: 'link',
+					body: 'Too dark',
+				} ),
+				expect.objectContaining( {
+					body: 'Signed-in note',
+					via: 'account',
+				} ),
+			] )
+		);
+
+		// Revoking ends a link; a revoked invitation gets no new one.
+		const jonasInvitation = sent.review.invitations.find(
+			( i ) => i.member_id === jonas
+		).id;
+		await ok(
+			await api.post(
+				`${ requests( occasion.id ) }/invitations/${ jonasInvitation }/revoke`,
+				{ headers: adminHeaders }
+			)
+		);
+		expect( await linkStatus( jonasLink ) ).toBe( 403 );
+		expect( ( await send( jonasLink, poster ) ).status() ).toBe( 403 );
+		expect(
+			( await replace( occasion.id, jonasInvitation ) ).status()
+		).toBe( 409 );
+		// Not across owners: an occasion invitation on an event's route.
+		expect(
+			(
+				await api.post(
+					`${ EVENT_DATES_PATH }/${ event.id }/marketing-reviews/invitations/${ legacyInvitation }/replace`,
+					{ headers: adminHeaders }
+				)
+			).status()
+		).toBe( 404 );
+
+		// Replacing: the old link stops, the new one keeps the scope and
+		// the feedback.
+		const mayaInvitation = sent.review.invitations.find(
+			( i ) => i.member_id === maya.memberId
+		).id;
+		const replaced = await ok(
+			await replace( occasion.id, mayaInvitation ),
+			201
+		);
+		expect( replaced ).toMatchObject( {
+			member_id: maya.memberId,
+			replaced_invitation_id: mayaInvitation,
+		} );
+		expect( await linkStatus( mayaLink ) ).toBe( 403 );
+		const renewed = await ok(
+			await anon.get( LINK_PATH, { headers: asLink( replaced.url ) } )
+		);
+		expect( renewed.revisions.map( ( r ) => r.id ) ).toEqual( [ poster ] );
+		expect( renewed.revisions[ 0 ].verdict ).toBe( 'approve' );
+
+		// A first personal link for the request made before links.
+		const first = await ok(
+			await replace( occasion.id, legacyInvitation ),
+			201
+		);
+		const legacyView = await ok(
+			await anon.get( LINK_PATH, { headers: asLink( first.url ) } )
+		);
+		expect( legacyView.revisions.map( ( r ) => r.id ) ).toEqual( [
+			poster,
+		] );
+
+		// Removing Maya from the occasion ends her links for good.
+		await ok(
+			await api.put( `${ OCCASIONS }/${ occasion.id }`, {
+				headers: adminHeaders,
+				data: { member_ids: [ jonas ] },
+			} )
+		);
+		expect( await linkStatus( replaced.url ) ).toBe( 403 );
+		expect( await linkStatus( first.url ) ).toBe( 403 );
+		const mayaRows = ( await invitationsOf( occasion.id ) ).filter(
+			( i ) => i.member_id === maya.memberId && i.active
+		);
+		expect( mayaRows.length ).toBeGreaterThan( 0 );
+		for ( const row of mayaRows ) {
+			expect( row ).toMatchObject( {
+				on_team: false,
+				link_retired: true,
+			} );
+			expect( ( await replace( occasion.id, row.id ) ).status() ).toBe(
+				409
+			);
+		}
+
+		// Assigned back: old links stay dead, the signed-in review and
+		// her feedback return, and a fresh link works.
+		await ok(
+			await api.put( `${ OCCASIONS }/${ occasion.id }`, {
+				headers: adminHeaders,
+				data: { member_ids: [ maya.memberId, jonas ] },
+			} )
+		);
+		expect( await linkStatus( replaced.url ) ).toBe( 403 );
+		expect( await linkStatus( first.url ) ).toBe( 403 );
+		const signedIn = await ok(
+			await api.get( review( occasion.id ), { headers: maya.headers } )
+		);
+		expect( signedIn.revisions[ 0 ] ).toMatchObject( {
+			id: poster,
+			verdict: 'approve',
+		} );
+		expect(
+			signedIn.revisions[ 0 ].comments.map( ( c ) => c.body )
+		).toContain( 'Signed-in note' );
+		const fresh = await ok(
+			await replace( occasion.id, mayaRows[ 0 ].id ),
+			201
+		);
+		expect( await linkStatus( fresh.url ) ).toBe( 200 );
+
+		// The event marketing link issued earlier still works.
+		const eventView = await ok(
+			await anon.get( LINK_PATH, { headers: asLink( eventLink ) } )
+		);
+		expect( eventView.revisions.map( ( r ) => r.id ) ).toEqual( [
+			eventRevision,
+		] );
+
+		// With Team Members off, no occasion review is reachable.
+		await setBundles( { 'marketing-assets': true, 'team-members': false } );
+		try {
+			expect( await linkStatus( fresh.url ) ).not.toBe( 200 );
+			expect(
+				(
+					await api.get( review( occasion.id ), {
+						headers: maya.headers,
+					} )
+				).status()
+			).not.toBe( 200 );
+		} finally {
+			await setBundles( {
+				'marketing-assets': true,
+				'team-members': true,
+			} );
+		}
+		expect( await linkStatus( fresh.url ) ).toBe( 200 );
 	} );
 
 	test( 'event and occasion IDs that coincide never cross over', async () => {

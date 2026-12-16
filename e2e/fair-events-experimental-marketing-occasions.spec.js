@@ -14,7 +14,8 @@
  * usable at a phone width. The organizer then makes a video with ordered
  * stills, asks the assigned member for feedback, the member approves it
  * signed in on the review page, and the organizer publishes it to the team
- * page. The organizer follows a recurring date with assets from the
+ * page. An assigned member also gives feedback signed out through the
+ * personal link of a request (#2805). The organizer follows a recurring date with assets from the
  * overview to its Marketing tab, and former Marketing Assets bookmarks
  * redirect for organizers only, and not at all while the feature is off.
  *
@@ -461,13 +462,14 @@ test.describe( 'Marketing occasions', () => {
 		await request.getByLabel( 'Teaser, revision 1' ).check();
 		await expect( request.getByLabel( people.noor ) ).toHaveCount( 0 );
 		await request.getByLabel( people.maya ).check();
-		await request.getByRole( 'button', { name: 'Send request' } ).click();
-		await expect( request.getByText( /^Request sent\./ ) ).toBeVisible();
+		await request.getByRole( 'button', { name: 'Create links' } ).click();
 		await expect(
-			request.getByRole( 'button', { name: /Copy review page link/ } )
+			request.getByRole( 'button', {
+				name: `Copy link for ${ people.maya }`,
+			} )
 		).toBeVisible();
 		await request.getByRole( 'button', { name: 'Done' } ).click();
-		await expect( page.getByText( 'Can review' ) ).toBeVisible();
+		await expect( page.getByText( 'Link active' ) ).toBeVisible();
 
 		const reviewUrl = `/?fair_marketing_occasion_review=${ occasionIds[ 0 ] }`;
 		const memberContext = await browser.newContext();
@@ -551,6 +553,95 @@ test.describe( 'Marketing occasions', () => {
 		} finally {
 			await teamContext.close();
 		}
+	} );
+
+	test( 'an assigned reviewer gives feedback through a personal link', async ( {
+		page,
+		browser,
+	} ) => {
+		await loginAsAdmin( page );
+		await page
+			.context()
+			.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
+		await page.goto( `${ PAGE }&occasion=${ occasionIds[ 0 ] }` );
+		await createDeliverable( page, 'Flyer', async () => {
+			await pickFromMediaLibrary( page, 'Choose or upload image', [
+				{
+					name: `${ stem }-flyer.png`,
+					mimeType: 'image/png',
+					buffer: png( 40, 30, [ 30, 90, 200 ] ),
+				},
+			] );
+		} );
+
+		await page.getByRole( 'button', { name: 'Request feedback' } ).click();
+		const request = page.getByRole( 'dialog', {
+			name: 'Request feedback',
+		} );
+		await request.getByLabel( 'Flyer, revision 1' ).check();
+		await request.getByLabel( people.maya ).check();
+		await request.getByRole( 'button', { name: 'Create links' } ).click();
+		await request
+			.getByRole( 'button', { name: `Copy link for ${ people.maya }` } )
+			.click();
+		const link = await page.evaluate( () =>
+			navigator.clipboard.readText()
+		);
+		expect( link ).toMatch( /\?fair_marketing_review=link#.{40,}$/ );
+		await request.getByRole( 'button', { name: 'Done' } ).click();
+
+		// Signed out, through the link: only the requested revision.
+		const visitor = await browser.newContext();
+		try {
+			const reviewer = await visitor.newPage();
+			await reviewer.goto( link );
+			await expect( reviewer ).not.toHaveURL( /wp-login\.php/ );
+			await expect(
+				reviewer.getByText( `Reviewing as ${ people.maya }`, {
+					exact: false,
+				} )
+			).toBeVisible();
+			await expect( reviewer.getByText( summerName ) ).toBeVisible();
+			await expect(
+				reviewer.getByRole( 'heading', { name: 'Flyer' } )
+			).toBeVisible();
+			await expect(
+				reviewer.getByRole( 'heading', { name: 'Teaser' } )
+			).toHaveCount( 0 );
+			await expect(
+				reviewer.getByText( `${ stem }-flyer.png` )
+			).toBeVisible();
+			const [ download ] = await Promise.all( [
+				reviewer.waitForEvent( 'download' ),
+				reviewer.getByRole( 'link', { name: 'Download PNG' } ).click(),
+			] );
+			expect( download.suggestedFilename() ).toMatch( /flyer.*\.png$/ );
+
+			await reviewer.getByRole( 'button', { name: 'Reject' } ).click();
+			await expect(
+				reviewer.getByText( 'Verdict saved: Reject.' )
+			).toBeVisible();
+			await reviewer
+				.getByLabel( 'Written feedback' )
+				.fill( 'Use the summer colours' );
+			await reviewer
+				.getByRole( 'button', { name: 'Send feedback' } )
+				.click();
+			await expect(
+				reviewer.getByText( 'Thanks — your feedback was sent.' )
+			).toBeVisible();
+		} finally {
+			await visitor.close();
+		}
+
+		// The organizer sees both answers under Maya on that revision.
+		await page.reload();
+		const card = section( page, 'Production' ).getByRole( 'region', {
+			name: 'Flyer',
+		} );
+		await expect( card ).toContainText( `${ people.maya }: Reject` );
+		await expect( card ).toContainText( 'Use the summer colours' );
+		await expect( card ).toContainText( people.maya );
 	} );
 
 	test( 'the organizer reopens an occasion and follows a recurring date to its Marketing tab', async ( {

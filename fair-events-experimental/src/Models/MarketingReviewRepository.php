@@ -81,6 +81,13 @@ class MarketingReviewRepository {
 	public const OWNER_OCCASION   = 'occasion';
 
 	/**
+	 * Start of a stored token hash whose personal link was ended without
+	 * revoking the invitation (#2805). A SHA-256 hex hash never starts
+	 * with it, so no token matches.
+	 */
+	public const RETIRED_LINK_PREFIX = 'retired-';
+
+	/**
 	 * Accepted reactions.
 	 */
 	public const REACTIONS = array( 'love', 'dislike' );
@@ -509,6 +516,46 @@ class MarketingReviewRepository {
 				self::table( self::INVITATIONS_TABLE ),
 				current_time( 'mysql', true ),
 				(int) $id
+			)
+		);
+	}
+
+	/**
+	 * End the personal links of members on an occasion's requests while
+	 * keeping their invitations (#2805). The stored hash becomes the
+	 * retired prefix and the start of the hash, which no token hashes to,
+	 * so the old links never work again, even after the member is assigned
+	 * back, but can still be recognized as ended. The signed-in review that
+	 * reads open invitations resumes when they are assigned back.
+	 *
+	 * @param int   $occasion_id Occasion ID.
+	 * @param int[] $member_ids  Removed members.
+	 * @return bool
+	 */
+	public function retire_member_links_on_occasion( $occasion_id, array $member_ids ) {
+		global $wpdb;
+
+		$member_ids = array_values( array_filter( array_map( 'intval', $member_ids ) ) );
+		if ( ! $member_ids ) {
+			return true;
+		}
+
+		$placeholders = implode( ', ', array_fill( 0, count( $member_ids ), '%d' ) );
+		return false !== $wpdb->query(
+			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One array of every value.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders only.
+				"UPDATE %i AS i INNER JOIN %i AS r ON r.id = i.review_id SET i.token_hash = CONCAT( %s, LEFT( i.token_hash, 56 ) ) WHERE r.owner_type = %s AND r.event_date_id = %d AND i.token_hash NOT LIKE %s AND i.member_id IN ( $placeholders )",
+				array_merge(
+					array(
+						self::table( self::INVITATIONS_TABLE ),
+						self::table( self::REVIEWS_TABLE ),
+						self::RETIRED_LINK_PREFIX,
+						self::OWNER_OCCASION,
+						(int) $occasion_id,
+						$wpdb->esc_like( self::RETIRED_LINK_PREFIX ) . '%',
+					),
+					$member_ids
+				)
 			)
 		);
 	}
@@ -984,6 +1031,7 @@ class MarketingReviewRepository {
 			'member_id'     => (int) $row['member_id'],
 			'created_at'    => (string) $row['created_at'],
 			'revoked_at'    => empty( $row['revoked_at'] ) ? null : (string) $row['revoked_at'],
+			'link_retired'  => 0 === strpos( (string) ( $row['token_hash'] ?? '' ), self::RETIRED_LINK_PREFIX ),
 		);
 	}
 
