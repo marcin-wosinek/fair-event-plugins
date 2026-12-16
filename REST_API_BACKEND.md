@@ -1601,6 +1601,16 @@ tab fair-events-experimental registers on Manage Event.
 
 ### Campaign facts
 
+The integrator-facing contract of the three campaign-facts routes is
+[`fair-events/docs/campaign-facts/openapi.v1.json`](./fair-events/docs/campaign-facts/openapi.v1.json),
+with a [quickstart](./fair-events/docs/campaign-facts/quickstart.md) (#2760).
+Change it together with the serializers below: CI lints it
+(`npm run lint:openapi`), `scripts/__tests__/campaign-facts-contract.test.mjs`
+checks its examples, and the `CampaignFacts` and `CampaignFactsComplete` API
+specs validate every response they read against it
+(`e2e/support/campaign-facts-contract.js`). Bump `info.version` for a
+contract change integrators must notice.
+
 `GET fair-events/v1/event-dates/{id}/campaign-facts` (`edit_posts`; 401
 anonymous, 403 without the capability) returns the occurrence and venue
 facts of an Event Content Studio campaign-facts v1 snapshot (#2420). The
@@ -1642,7 +1652,8 @@ complete read below. Field names and meanings follow the
 			"instagramHandle": "example.venue",
 			"facebookPageUrl": null
 		}
-	]
+	],
+	"linkedSections": []
 }
 ```
 
@@ -1702,7 +1713,8 @@ caller.
 		"name": "Example venue",
 		"address": null,
 		"coordinates": { "latitude": 39.4699, "longitude": -0.3763 }
-	}
+	},
+	"linkedSections": []
 }
 ```
 
@@ -1818,7 +1830,7 @@ authenticated requests.
 				"description": null,
 				"startsAtLocal": "2037-03-11T18:00:00",
 				"endsAtLocal": "2037-03-11T19:30:00",
-				"location": "Studio A",
+				"location": null,
 				"languages": null,
 				"bookable": true,
 				"contributors": [{ "memberId": "team-member:9", "role": "teacher" }],
@@ -1866,12 +1878,15 @@ authenticated requests.
 -   **Programme.** The owner's schedule (`EventSchedule::config_event_date_id()`),
     resolved for the selected occurrence as `EventSchedule::get_payload()`
     does. Items come in programme order: start time, then sort order, then
-    ID. A workshop's `title` is its ticket option's current name, otherwise the
-    item's own title (trimmed, and required). `bookable` is the organizer's
-    setting for a workshop, independent of remaining places, and always
-    `false` for a standalone item (`ticketOptionId: null`). Blank descriptions
-    and locations are `null`. `schedule.enabled` is the owner's configuration
-    value; a disabled schedule still lists its items.
+    ID. `title` is the item's own title (trimmed, and required); only a
+    workshop without one takes its ticket option's current name. The
+    program-first upgrade (#2703) stored each workshop's effective title on
+    its item, so renaming a ticket option no longer renames migrated
+    workshops. `bookable` is the organizer's setting for a workshop,
+    independent of remaining places, and always `false` for a standalone item
+    (`ticketOptionId: null`). `description` and `location` were retired with
+    #2703 and are always `null`. `schedule.enabled` is the owner's
+    configuration value; a disabled schedule still lists its items.
 -   **Times.** `startsAtLocal` and `endsAtLocal` are naive site-local times
     (`YYYY-MM-DDTHH:MM:SS`), shifted from the series master to a generated
     occurrence. The importer resolves them in `event.timing.timezone` into
@@ -1884,7 +1899,9 @@ authenticated requests.
 -   **Contributors, profiles and media** follow the provider contracts in
     `CompleteCampaignFacts` and the Fair Events Experimental docs
     (`team-members.md`, `event-images.md`). Contributor lists keep assignment
-    order and inherit the series' assignments. `mediaIds` keep attachment
+    order and inherit the series' assignments. The #2703 upgrade removed the
+    programme-item assignments that existed before it, so migrated items read
+    `contributors: []` until new ones are added. `mediaIds` keep attachment
     order, and each association has its own `focalRegions`. `team.members`
     and `media` hold each referenced entry once, sorted by `sourceId`.
 -   **Booking** (#2593). `booking` is the configured ticket catalogue that
@@ -1959,8 +1976,11 @@ authenticated requests.
         Events, so Fair Audience is not required.
 -   **Never exported.** Contacts (email, phone), grammatical gender,
     credentials, attendee data, joining links and the other fields
-    `CampaignFacts` leaves out. Sharing for marketing (#2396) is a separate
-    decision.
+    `CampaignFacts` leaves out. Marketing work (#2733: Production items and
+    Ready to publish revisions, with their texts and attachments) is a
+    separate API (`fair-events-experimental/docs/marketing-assets.md`); no
+    campaign-facts route reads it. Only the Event images lists and the
+    date's image brief reach the complete read.
 
 **Consistency.** `CampaignSnapshot` runs the whole read inside one
 `REPEATABLE READ` transaction started `READ ONLY, WITH CONSISTENT SNAPSHOT` on

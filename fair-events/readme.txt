@@ -186,6 +186,16 @@ The full changelog is maintained on GitHub:
 
 The plugin is open source and contributions are welcome on [GitHub](https://github.com/marcin-wosinek/fair-event-plugins).
 
+= Campaign facts API =
+
+External tools can read the facts of one event occurrence (title, dates and times, venue, linked article text and, with Fair Events Experimental, the programme, booking options, team and images) through read-only REST routes under `/wp-json/fair-events/v1/event-dates/{id}/`:
+
+* `campaign-facts`: for users who can edit posts, authenticated with an Application Password.
+* `public-campaign-facts`: anonymous, for published occurrences.
+* `campaign-facts/complete`: one coherent snapshot for users who can also edit the event's page.
+
+Start with the [quickstart](https://github.com/marcin-wosinek/fair-event-plugins/blob/main/fair-events/docs/campaign-facts/quickstart.md). The versioned OpenAPI 3.1 contract is [openapi.v1.json](https://github.com/marcin-wosinek/fair-event-plugins/blob/main/fair-events/docs/campaign-facts/openapi.v1.json), also shipped in the plugin's `docs/campaign-facts/` folder. Pin it to the Git tag of your installed release, `fair-events@<version>`.
+
 = Checkout total for conversion tracking =
 
 The Event Signup form shows one total directly above its submit button. Site-level tracking (for example a Meta event configured in a tag manager) can read the current payable amount from it:

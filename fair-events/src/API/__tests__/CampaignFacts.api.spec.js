@@ -26,6 +26,7 @@
 import { test, expect, request } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { contractErrors } from '../../../../e2e/support/campaign-facts-contract';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -112,10 +113,28 @@ test.describe( 'CampaignFactsController — occurrence and venue facts', () => {
 		await api.dispose();
 	} );
 
-	const facts = ( id, headers = adminHeaders ) =>
-		api.get( `/wp-json/fair-events/v1/event-dates/${ id }/campaign-facts`, {
-			headers,
-		} );
+	// Every response, success or error, must match the published OpenAPI
+	// contract (fair-events/docs/campaign-facts/openapi.v1.json, #2760).
+	const checked = async ( operationId, response ) => {
+		expect(
+			contractErrors(
+				operationId,
+				response.status(),
+				await response.json()
+			),
+			`${ operationId } ${ response.status() } contract`
+		).toEqual( [] );
+		return response;
+	};
+
+	const facts = async ( id, headers = adminHeaders ) =>
+		checked(
+			'getCampaignFacts',
+			await api.get(
+				`/wp-json/fair-events/v1/event-dates/${ id }/campaign-facts`,
+				{ headers }
+			)
+		);
 
 	const readFacts = async ( id ) => {
 		const response = await facts( id );
@@ -191,9 +210,7 @@ test.describe( 'CampaignFactsController — occurrence and venue facts', () => {
 	test( 'requires a logged-in user who can edit posts', async () => {
 		const event = await createEvent( 'access' );
 
-		const anonymous = await api.get(
-			`/wp-json/fair-events/v1/event-dates/${ event.id }/campaign-facts`
-		);
+		const anonymous = await facts( event.id, {} );
 		expect( anonymous.status() ).toBe( 401 );
 
 		const subscriber = await facts(
@@ -576,10 +593,13 @@ test.describe( 'CampaignFactsController — occurrence and venue facts', () => {
 			'fair_events_campaign_facts_title_missing'
 		);
 	} );
-	const publicFacts = ( id, headers = {} ) =>
-		api.get(
-			`/wp-json/fair-events/v1/event-dates/${ id }/public-campaign-facts`,
-			{ headers }
+	const publicFacts = async ( id, headers = {} ) =>
+		checked(
+			'getPublicCampaignFacts',
+			await api.get(
+				`/wp-json/fair-events/v1/event-dates/${ id }/public-campaign-facts`,
+				{ headers }
+			)
 		);
 
 	const linkPage = async ( eventDateId, pageId ) => {
@@ -715,13 +735,7 @@ test.describe( 'CampaignFactsController — occurrence and venue facts', () => {
 		// Editors still read the draft occurrence on the campaign route.
 		const draftFacts = await readFacts( child.id );
 		expect( draftFacts.event.publicationStatus ).toBe( 'draft' );
-		expect(
-			(
-				await api.get(
-					`/wp-json/fair-events/v1/event-dates/${ child.id }/campaign-facts`
-				)
-			).status()
-		).toBe( 401 );
+		expect( ( await facts( child.id, {} ) ).status() ).toBe( 401 );
 		expect(
 			( await facts( child.id, await createUser( 'author' ) ) ).status()
 		).toBe( 200 );
