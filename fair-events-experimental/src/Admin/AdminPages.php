@@ -160,6 +160,20 @@ class AdminPages {
 			);
 		}
 
+		// Marketing tasks — `marketing-tasks` bundle with Team members
+		// (#2605). Not registered while unavailable, so its URL is refused
+		// like any unknown page.
+		if ( \FairEventsExperimental\Services\MarketingTasks::available() ) {
+			$this->page_hooks['fair-events-marketing-tasks'] = add_submenu_page(
+				$parent,
+				__( 'Marketing Tasks', 'fair-events-experimental' ),
+				__( 'Marketing Tasks', 'fair-events-experimental' ),
+				'manage_options',
+				'fair-events-marketing-tasks',
+				array( $this, 'render_marketing_tasks_page' )
+			);
+		}
+
 		// Marketing — `marketing-assets` bundle (#2719, #2731). A top-level
 		// overview of occasions (promotions not tied to an event) and the
 		// event dates that need marketing attention. Not registered while
@@ -336,8 +350,9 @@ class AdminPages {
 	}
 
 	/**
-	 * Keep Team members immediately before Settings in the Events menu,
-	 * after Organizers when that page is registered too.
+	 * Keep Team members, then Marketing Tasks when registered, immediately
+	 * before Settings in the Events menu, after Organizers when that page is
+	 * registered too.
 	 *
 	 * @return void
 	 */
@@ -356,11 +371,17 @@ class AdminPages {
 			return;
 		}
 
-		$team_item = $items[ $team ];
+		$moved = array( $items[ $team ] );
 		unset( $items[ $team ] );
+		// Marketing Tasks assigns team members, so it follows them.
+		$tasks = array_search( 'fair-events-marketing-tasks', $slugs, true );
+		if ( false !== $tasks ) {
+			$moved[] = $items[ $tasks ];
+			unset( $items[ $tasks ] );
+		}
 		$items    = array_values( $items );
 		$settings = array_search( 'fair-events-settings', array_column( $items, 2 ), true );
-		array_splice( $items, $settings, 0, array( $team_item ) );
+		array_splice( $items, $settings, 0, $moved );
 
 		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Reordering this WordPress menu requires replacing its submenu array.
 		$submenu[ $parent ] = $items;
@@ -575,6 +596,22 @@ class AdminPages {
 				wp_enqueue_style( 'fair-events-marketing-occasion-workflow', $exp_url . 'build/admin/marketing-assets/index.css', array( 'fair-events-marketing-assets' ), $asset_file['version'] );
 				break;
 
+			case 'fair-events-marketing-tasks':
+				$asset_file = include $exp_dir . 'build/admin/marketing-tasks/index.asset.php';
+				wp_enqueue_script( 'fair-events-marketing-tasks', $exp_url . 'build/admin/marketing-tasks/index.js', $asset_file['dependencies'], $asset_file['version'], true );
+				wp_localize_script(
+					'fair-events-marketing-tasks',
+					'fairEventsMarketingTasksData',
+					array(
+						'teamMembersUrl' => admin_url( 'admin.php?page=fair-events-team-members' ),
+						'myTasksUrl'     => \FairEventsExperimental\Frontend\MarketingTasksPage::url(),
+					)
+				);
+				wp_set_script_translations( 'fair-events-marketing-tasks', 'fair-events-experimental', \FairEventsExperimental\Core\Features::script_translations_path() );
+				// The shared admin table styles are bundled from fair-events-shared.
+				wp_enqueue_style( 'fair-events-marketing-tasks', $exp_url . 'build/admin/marketing-tasks/style-index.css', array( 'wp-components' ), $asset_file['version'] );
+				break;
+
 			case 'fair-events-whatsapp':
 				$asset_file = include $exp_dir . 'build/admin/whatsapp/index.asset.php';
 				wp_enqueue_script( 'fair-events-whatsapp', $exp_url . 'build/admin/whatsapp/index.js', $asset_file['dependencies'], $asset_file['version'], true );
@@ -730,6 +767,17 @@ class AdminPages {
 	public function render_team_members_page() {
 		?>
 		<div id="fair-events-team-members-root"></div>
+		<?php
+	}
+
+	/**
+	 * Render the Marketing Tasks page.
+	 *
+	 * @return void
+	 */
+	public function render_marketing_tasks_page() {
+		?>
+		<div id="fair-events-marketing-tasks-root"></div>
 		<?php
 	}
 

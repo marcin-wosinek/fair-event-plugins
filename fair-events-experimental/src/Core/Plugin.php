@@ -78,6 +78,10 @@ class Plugin {
 		// see docs/marketing-assets.md.
 		$this->load_marketing_assets();
 
+		// Dated marketing tasks assigned to team members, behind the
+		// `marketing-tasks` bundle; see docs/marketing-tasks.md.
+		$this->load_marketing_tasks();
+
 		// Operator links to an event feed's weekly summary; see
 		// docs/weekly-summary.md.
 		\FairEventsExperimental\Frontend\WeeklySummaryPage::init();
@@ -791,6 +795,28 @@ class Plugin {
 		if ( is_admin() ) {
 			add_action( 'fair_events_manage_event_enqueue_assets', array( $this, 'enqueue_manage_event_marketing_assets' ) );
 		}
+	}
+
+	/**
+	 * Load marketing tasks (#2605). The assignee page answers 404 while
+	 * they are unavailable; turning either bundle off keeps every task.
+	 *
+	 * @return void
+	 */
+	private function load_marketing_tasks() {
+		\FairEventsExperimental\Frontend\MarketingTasksPage::init();
+
+		if ( ! \FairEventsExperimental\Services\MarketingTasks::available() ) {
+			return;
+		}
+
+		add_action( 'init', array( \FairEventsExperimental\Models\MarketingTaskRepository::class, 'maybe_install' ), 5 );
+		add_action(
+			'rest_api_init',
+			static function () {
+				( new \FairEventsExperimental\API\MarketingTasksController() )->register_routes();
+			}
+		);
 	}
 
 	/**

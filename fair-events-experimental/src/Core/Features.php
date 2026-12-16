@@ -5,7 +5,7 @@
  * Manages the advanced bundles moved out of fair-events:
  * sources, ticketing extensions, mailings, Meta conversions, organizers,
  * the Instagram connection, the WhatsApp connection, team members, event
- * images and marketing assets.
+ * images, marketing assets and marketing tasks.
  * Existing internal bundles default on; processing integrations that
  * require explicit consent and credentials, and multiple organizers, default
  * off.
@@ -106,6 +106,11 @@ class Features {
 				'description' => 'Text and PNG/JPEG images for promoting each event date, managed in the Marketing tab of Manage Event and through an authenticated API, and shared on a public page for each date that anyone can open without an account. Images are ordinary Media Library files: anyone with an image\'s link can open it. While on, users who can upload media can also upload static SVG files, checked for unsafe content, to the Media Library. Turning this off hides the tab, the public pages and their APIs and keeps every asset; it does not remove images or their links.',
 				'default'     => false,
 			),
+			'marketing-tasks'  => array(
+				'label'       => 'Marketing tasks',
+				'description' => 'Dated marketing tasks, such as sharing the weekly summary in WhatsApp groups or posting a WhatsApp Status or Instagram post, each assigned to one team member. Organizers manage them in Fair Events → Marketing Tasks; assignees sign in to see their own tasks on a private page. Saving a task sends no messages and publishes nothing. Requires Team members. Turning this off hides the screens and their APIs and keeps every task.',
+				'default'     => false,
+			),
 		);
 	}
 
@@ -178,6 +183,10 @@ class Features {
 			'marketing-assets' => array(
 				'label'       => __( 'Marketing assets', 'fair-events-experimental' ),
 				'description' => __( 'Text and PNG/JPEG images for promoting each event date, managed in the Marketing tab of Manage Event and through an authenticated API, and shared on a public page for each date that anyone can open without an account. Images are ordinary Media Library files: anyone with an image\'s link can open it. While on, users who can upload media can also upload static SVG files, checked for unsafe content, to the Media Library. Turning this off hides the tab, the public pages and their APIs and keeps every asset; it does not remove images or their links.', 'fair-events-experimental' ),
+			),
+			'marketing-tasks'  => array(
+				'label'       => __( 'Marketing tasks', 'fair-events-experimental' ),
+				'description' => __( 'Dated marketing tasks, such as sharing the weekly summary in WhatsApp groups or posting a WhatsApp Status or Instagram post, each assigned to one team member. Organizers manage them in Fair Events → Marketing Tasks; assignees sign in to see their own tasks on a private page. Saving a task sends no messages and publishes nothing. Requires Team members. Turning this off hides the screens and their APIs and keeps every task.', 'fair-events-experimental' ),
 			),
 		);
 
