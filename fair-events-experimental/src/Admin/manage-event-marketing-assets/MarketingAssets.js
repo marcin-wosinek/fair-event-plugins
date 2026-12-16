@@ -17,7 +17,8 @@
  *
  * Marketing occasions (#2745) use the same component with an occasion
  * `owner`: their Ready to publish items are on the occasion's private team
- * page instead of a public one, and their reviewers review signed in.
+ * page instead of a public one. Their reviewers get personal links (#2805)
+ * and can also review signed in.
  *
  * @package FairEventsExperimental
  */

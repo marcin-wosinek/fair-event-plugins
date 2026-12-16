@@ -43,12 +43,15 @@ defined( 'WPINC' ) || die;
  *   `GET /fair-events/v1/event-dates/{id}/marketing-review`, and the same
  *   comment and verdict routes under it.
  *
- * Marketing occasions (#2745) have the same requests without personal
- * links: organizers (`manage_options`) use
+ * Marketing occasions (#2745) have the same requests: organizers
+ * (`manage_options`) use
  * `GET`, `POST /fair-events/v1/marketing-occasions/{occasion_id}/marketing-reviews`
- * and `POST …/invitations/{invitation_id}/revoke`; a signed-in member who
- * is assigned to the occasion and named in an open request reviews its
- * revisions under `/fair-events/v1/marketing-occasions/{occasion_id}/marketing-review`.
+ * and `POST …/invitations/{invitation_id}/revoke` and `…/replace`. Since
+ * #2805 each recipient gets a personal link that works on the invitation
+ * routes above while they stay assigned; a signed-in member who is
+ * assigned to the occasion and named in an open request can also review
+ * its revisions under
+ * `/fair-events/v1/marketing-occasions/{occasion_id}/marketing-review`.
  *
  * Registered only while both the marketing assets and the team members
  * bundles are on. Responses are never cached. The asset-scoped feedback
@@ -129,7 +132,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 							'required'    => true,
 						),
 						'member_ids'   => array(
-							'description' => __( 'Team members assigned to this occasion who review while signed in.', 'fair-events-experimental' ),
+							'description' => __( 'Team members assigned to this occasion who each get a personal link.', 'fair-events-experimental' ),
 							'type'        => 'array',
 							'items'       => array( 'type' => 'integer' ),
 							'required'    => true,
@@ -139,24 +142,26 @@ class MarketingReviewsController extends WP_REST_Controller {
 			)
 		);
 
-		register_rest_route(
-			$this->namespace,
-			$occasion_base . '/invitations/(?P<invitation_id>\d+)/revoke',
-			array(
-				'args' => array(
-					'occasion_id'   => $occasion_arg,
-					'invitation_id' => array(
-						'description' => __( 'Request recipient (invitation) ID.', 'fair-events-experimental' ),
-						'type'        => 'integer',
-					),
-				),
+		foreach ( array( 'revoke', 'replace' ) as $action ) {
+			register_rest_route(
+				$this->namespace,
+				$occasion_base . '/invitations/(?P<invitation_id>\d+)/' . $action,
 				array(
-					'methods'             => WP_REST_Server::CREATABLE,
-					'callback'            => array( $this, 'revoke_occasion_invitation' ),
-					'permission_callback' => array( MarketingOccasionsController::class, 'organizer_permission' ),
-				),
-			)
-		);
+					'args' => array(
+						'occasion_id'   => $occasion_arg,
+						'invitation_id' => array(
+							'description' => __( 'Request recipient (invitation) ID.', 'fair-events-experimental' ),
+							'type'        => 'integer',
+						),
+					),
+					array(
+						'methods'             => WP_REST_Server::CREATABLE,
+						'callback'            => array( $this, 'revoke' === $action ? 'revoke_occasion_invitation' : 'replace_occasion_invitation' ),
+						'permission_callback' => array( MarketingOccasionsController::class, 'organizer_permission' ),
+					),
+				)
+			);
+		}
 
 		register_rest_route(
 			$this->namespace,
@@ -319,7 +324,7 @@ class MarketingReviewsController extends WP_REST_Controller {
 
 	/**
 	 * Personal link: anyone holding an active token of a current team
-	 * member. Deliberately open to anonymous visitors; the token is the
+	 * member of the event, or of a member still assigned to the occasion. Deliberately open to anonymous visitors; the token is the
 	 * credential, checked here on every request.
 	 *
 	 * @param WP_REST_Request $request Request object.
@@ -487,6 +492,21 @@ class MarketingReviewsController extends WP_REST_Controller {
 		}
 		$result = $this->service->revoke_occasion( $occasion, (int) $request['invitation_id'] );
 		return is_wp_error( $result ) ? $result : self::uncached( $result );
+	}
+
+	/**
+	 * Replace an occasion reviewer's link, or issue their first one.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function replace_occasion_invitation( $request ) {
+		$occasion = MarketingOccasionsController::workflow_occasion( (int) $request['occasion_id'] );
+		if ( is_wp_error( $occasion ) ) {
+			return $occasion;
+		}
+		$result = $this->service->replace_occasion( $occasion, (int) $request['invitation_id'] );
+		return is_wp_error( $result ) ? $result : self::uncached( $result, 201 );
 	}
 
 	/**

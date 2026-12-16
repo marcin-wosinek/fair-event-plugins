@@ -583,7 +583,11 @@ class MarketingOccasionRepository {
 	}
 
 	/**
-	 * Replace the profiles assigned to an occasion.
+	 * Replace the profiles assigned to an occasion. In the same transaction,
+	 * the personal review links of removed profiles stop working for good
+	 * (#2805). The occasion row is locked first, as review requests lock it
+	 * before they issue links, so a link is never issued to a member who is
+	 * being removed.
 	 *
 	 * @param int   $occasion_id Occasion ID.
 	 * @param int[] $member_ids  Existing profile IDs.
@@ -595,7 +599,19 @@ class MarketingOccasionRepository {
 		$member_ids = array_values( array_unique( array_map( 'intval', $member_ids ) ) );
 
 		$wpdb->query( 'START TRANSACTION' );
-		$ok = false !== $wpdb->delete( self::members_table(), array( 'occasion_id' => (int) $occasion_id ), array( '%d' ) );
+		$this->find( (int) $occasion_id, true );
+		$removed = array_diff(
+			array_map(
+				'intval',
+				(array) $wpdb->get_col(
+					$wpdb->prepare( 'SELECT member_id FROM %i WHERE occasion_id = %d FOR UPDATE', self::members_table(), (int) $occasion_id )
+				)
+			),
+			$member_ids
+		);
+		$ok      = ! $removed || ! MarketingReviewRepository::is_installed()
+			|| ( new MarketingReviewRepository() )->retire_member_links_on_occasion( (int) $occasion_id, $removed );
+		$ok      = $ok && false !== $wpdb->delete( self::members_table(), array( 'occasion_id' => (int) $occasion_id ), array( '%d' ) );
 		foreach ( $member_ids as $member_id ) {
 			if ( ! $ok ) {
 				break;

@@ -6,8 +6,9 @@
  * deliverable, alternative and number) and team members, the links shown
  * once after creation, a failed creation keeping the selection, earlier
  * revisions named in existing requests, and revoking a link named by
- * person. Occasions (#2745): signed-in requests to members with a linked
- * account, the review page link, removing access, and the owners' paths.
+ * person. Occasions (#2745): personal links for every assigned member
+ * (#2805), new links, links ended by leaving the team, revoking, and the
+ * owners' paths.
  */
 import '@testing-library/jest-dom';
 import {
@@ -227,7 +228,7 @@ test( 'reviewable revisions offer the latest of each alternative and name every 
 	} );
 } );
 
-describe( 'occasions (#2745)', () => {
+describe( 'occasions (#2745, personal links since #2805)', () => {
 	const occasionOptions = {
 		team: {
 			available: true,
@@ -237,76 +238,27 @@ describe( 'occasions (#2745)', () => {
 			],
 		},
 	};
-
-	test( 'sends a signed-in request and offers the review page link', async () => {
-		const reviews = reviewsHook( { reviews: [] } );
-		render(
-			<ReviewRequests
-				owner={ occasionOwner( 9 ) }
-				options={ occasionOptions }
-				deliverables={ DELIVERABLES }
-				reviews={ reviews }
-			/>
-		);
-		await click(
-			screen.getByRole( 'button', { name: 'Request feedback' } )
-		);
-		const dialog = screen.getByRole( 'dialog' );
-		// Without a linked account a member cannot review signed in.
-		expect(
-			within( dialog ).getByLabelText( 'Jonas Berg' )
-		).toBeDisabled();
-		expect(
-			within( dialog ).getByText(
-				'No linked WordPress account, so they cannot review while signed in.'
-			)
-		).toBeVisible();
-
-		fireEvent.click(
-			within( dialog ).getByLabelText( 'Story, revision 1' )
-		);
-		fireEvent.click( within( dialog ).getByLabelText( 'Maya Lindqvist' ) );
-		apiFetch.mockResolvedValueOnce( {
-			review: { id: 2 },
-			links: [],
-			review_url: 'http://x/?fair_marketing_occasion_review=9',
-		} );
-		await click(
-			within( dialog ).getByRole( 'button', { name: 'Send request' } )
-		);
-		expect( apiFetch ).toHaveBeenLastCalledWith( {
-			path: '/fair-events/v1/marketing-occasions/9/marketing-reviews',
-			method: 'POST',
-			data: { revision_ids: [ 14 ], member_ids: [ 3 ] },
-		} );
-		expect( within( dialog ).getByText( /Request sent\./ ) ).toBeVisible();
-		expect(
-			within( dialog ).getByRole( 'button', {
-				name: /Copy review page link/,
-			} )
-		).toBeInTheDocument();
-		expect( reviews.reload ).toHaveBeenCalled();
+	const invitation = ( overrides ) => ( {
+		id: 9,
+		member_id: 3,
+		member: MAYA,
+		on_team: true,
+		active: true,
+		link_retired: false,
+		...overrides,
 	} );
-
-	test( 'removes access instead of revoking a link', async () => {
-		const reviews = reviewsHook( {
+	const occasionRequests = ( invitations ) =>
+		reviewsHook( {
 			reviews: [
 				{
 					id: 1,
 					created_at: '2026-12-06T10:00:00Z',
 					revision_ids: [ 14 ],
-					invitations: [
-						{
-							id: 9,
-							member_id: 3,
-							member: MAYA,
-							on_team: true,
-							active: true,
-						},
-					],
+					invitations,
 				},
 			],
 		} );
+	const renderOccasion = ( reviews ) =>
 		render(
 			<ReviewRequests
 				owner={ occasionOwner( 9 ) }
@@ -315,22 +267,135 @@ describe( 'occasions (#2745)', () => {
 				reviews={ reviews }
 			/>
 		);
-		expect( screen.getByText( 'Can review' ) ).toBeVisible();
+
+	test( 'gives each reviewer a personal link, with or without an account', async () => {
+		const reviews = reviewsHook( { reviews: [] } );
+		renderOccasion( reviews );
+		await click(
+			screen.getByRole( 'button', { name: 'Request feedback' } )
+		);
+		const dialog = screen.getByRole( 'dialog' );
+		expect( within( dialog ).getByLabelText( 'Jonas Berg' ) ).toBeEnabled();
+
+		fireEvent.click(
+			within( dialog ).getByLabelText( 'Story, revision 1' )
+		);
+		fireEvent.click( within( dialog ).getByLabelText( 'Maya Lindqvist' ) );
+		fireEvent.click( within( dialog ).getByLabelText( 'Jonas Berg' ) );
+		apiFetch.mockResolvedValueOnce( {
+			review: { id: 2 },
+			links: [
+				{
+					invitation_id: 21,
+					member_id: 3,
+					member: MAYA,
+					url: 'http://x/?fair_marketing_review=1#token=a',
+				},
+				{
+					invitation_id: 22,
+					member_id: 4,
+					member: JONAS,
+					url: 'http://x/?fair_marketing_review=1#token=b',
+				},
+			],
+			review_url: 'http://x/?fair_marketing_occasion_review=9',
+		} );
+		await click(
+			within( dialog ).getByRole( 'button', { name: 'Create links' } )
+		);
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/fair-events/v1/marketing-occasions/9/marketing-reviews',
+			method: 'POST',
+			data: { revision_ids: [ 14 ], member_ids: [ 3, 4 ] },
+		} );
 		expect(
-			screen.queryByRole( 'button', { name: /New link/ } )
-		).not.toBeInTheDocument();
+			within( dialog ).getByText( /links are shown only once/ )
+		).toBeVisible();
+		for ( const name of [ 'Maya Lindqvist', 'Jonas Berg' ] ) {
+			expect(
+				within( dialog ).getByRole( 'button', {
+					name: new RegExp( `Copy link for ${ name }` ),
+				} )
+			).toBeInTheDocument();
+		}
+		expect( reviews.reload ).toHaveBeenCalled();
+	} );
+
+	test( 'issues a new link, also for a request made before links', async () => {
+		const reviews = occasionRequests( [ invitation() ] );
+		renderOccasion( reviews );
+		expect( screen.getByText( 'Link active' ) ).toBeVisible();
 		await click(
 			screen.getByRole( 'button', {
-				name: 'Remove the access of Maya Lindqvist to this request',
+				name: 'Issue a new link for Maya Lindqvist',
 			} )
 		);
 		const dialog = screen.getByRole( 'dialog' );
 		expect( dialog ).toHaveTextContent(
-			'Remove review access — Maya Lindqvist'
+			'Maya Lindqvist gets a new link to the same revisions. Any earlier link stops working.'
+		);
+		apiFetch.mockResolvedValueOnce( {
+			invitation_id: 10,
+			member_id: 3,
+			member: MAYA,
+			url: 'http://x/?fair_marketing_review=1#token=c',
+			replaced_invitation_id: 9,
+		} );
+		await click(
+			within( dialog ).getByRole( 'button', { name: 'Issue new link' } )
+		);
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/fair-events/v1/marketing-occasions/9/marketing-reviews/invitations/9/replace',
+			method: 'POST',
+		} );
+		expect( reviews.reload ).toHaveBeenCalled();
+	} );
+
+	test( 'shows links ended by leaving the team', () => {
+		renderOccasion(
+			occasionRequests( [
+				invitation( { on_team: false } ),
+				invitation( {
+					id: 10,
+					member_id: 4,
+					member: JONAS,
+					link_retired: true,
+				} ),
+			] )
+		);
+		expect(
+			screen.getByText( 'Link inactive: not on the team' )
+		).toBeVisible();
+		expect(
+			screen.getByRole( 'button', {
+				name: 'Issue a new link for Maya Lindqvist',
+			} )
+		).toHaveAttribute( 'aria-disabled', 'true' );
+		expect(
+			screen.getByText( 'Link ended when they left the team' )
+		).toBeVisible();
+		expect(
+			screen.getByRole( 'button', {
+				name: 'Issue a new link for Jonas Berg',
+			} )
+		).not.toHaveAttribute( 'aria-disabled' );
+	} );
+
+	test( 'revoking ends the link and the signed-in review', async () => {
+		const reviews = occasionRequests( [ invitation() ] );
+		renderOccasion( reviews );
+		await click(
+			screen.getByRole( 'button', {
+				name: 'Revoke the link for Maya Lindqvist',
+			} )
+		);
+		const dialog = screen.getByRole( 'dialog' );
+		expect( dialog ).toHaveTextContent(
+			'they can no longer review this request while signed in'
 		);
 		apiFetch.mockResolvedValueOnce( { invitation_id: 9, active: false } );
 		await click(
-			within( dialog ).getByRole( 'button', { name: 'Remove access' } )
+			within( dialog ).getByRole( 'button', { name: 'Revoke link' } )
 		);
 		expect( apiFetch ).toHaveBeenCalledWith( {
 			path: '/fair-events/v1/marketing-occasions/9/marketing-reviews/invitations/9/revoke',
@@ -341,7 +406,7 @@ describe( 'occasions (#2745)', () => {
 		);
 		expect(
 			screen.getByText(
-				'Maya Lindqvist can no longer review the revisions of this request. Their feedback stays.',
+				'The link for Maya Lindqvist no longer works, and they can no longer review this request while signed in. Their feedback stays.',
 				{ selector: '.components-notice__content' }
 			)
 		).toBeVisible();

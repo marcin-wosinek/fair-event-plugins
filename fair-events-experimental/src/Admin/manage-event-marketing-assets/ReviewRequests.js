@@ -139,7 +139,7 @@ export default function ReviewRequests( {
 		items,
 		names,
 		team: options.team?.members || [],
-		signedIn: occasion,
+
 		copy: occasion
 			? occasionCopy()
 			: {
@@ -210,7 +210,8 @@ export default function ReviewRequests( {
 
 /**
  * Wording of an occasion's requests (#2745): reviewers are assigned team
- * members who review while signed in.
+ * members, each with a personal link (#2805); those with a linked account
+ * can also review signed in.
  *
  * @return {Object} Card copy.
  */
@@ -218,11 +219,11 @@ function occasionCopy() {
 	return {
 		title: __( 'Feedback requests', 'fair-events-experimental' ),
 		description: __(
-			'Ask team members assigned to this occasion for feedback on exact revisions: images, frames, videos and stills. They view and download the files, approve or reject each revision, and write comments while signed in. Only organizers see the answers.',
+			'Ask team members assigned to this occasion for feedback on exact revisions: images, frames, videos and stills. They can view and download the files, approve or reject each revision, and write comments. Only organizers see the answers.',
 			'fair-events-experimental'
 		),
 		teamHint: __(
-			'Requested team members open the review page signed in and see only the revisions of their requests.',
+			'Requested team members whose WordPress account is linked in Team members can also review the revisions of their requests on the review page while signed in.',
 			'fair-events-experimental'
 		),
 		legend: __(
@@ -242,7 +243,7 @@ function occasionCopy() {
 			'fair-events-experimental'
 		),
 		modalIntro: __(
-			'The selected team members can review the selected revisions on the occasion’s review page while signed in to their linked account. No personal links are sent.',
+			'Each selected team member gets a personal link. With it they can view and download only the selected revisions and leave feedback, without a WordPress account. The link stops working if they are removed from the occasion.',
 			'fair-events-experimental'
 		),
 		deletedItem: __( '(deleted revision)', 'fair-events-experimental' ),
@@ -261,7 +262,21 @@ function occasionCopy() {
 						'fair-events-experimental'
 					)
 			),
-		replaceBody: '',
+		/* translators: %s: team member name */
+		replaceBody: __(
+			'%s gets a new link to the same revisions. Any earlier link stops working. The feedback they already sent stays.',
+			'fair-events-experimental'
+		),
+		/* translators: %s: team member name */
+		revokedNotice: __(
+			'The link for %s no longer works, and they can no longer review this request while signed in. Their feedback stays.',
+			'fair-events-experimental'
+		),
+		/* translators: %s: team member name */
+		revokeBody: __(
+			'%s’s link stops working right away and cannot be turned back on, and they can no longer review this request while signed in. The feedback they already sent stays. Files they already downloaded, or file links they copied, keep working.',
+			'fair-events-experimental'
+		),
 	};
 }
 
