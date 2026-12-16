@@ -1,0 +1,16 @@
+.fair-events-marketing-tasks__grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+	gap: 16px 24px;
+}
+
+.fair-events-marketing-tasks__error {
+	color: #cc1818;
+}
+
+.fair-events-marketing-tasks__missing {
+	margin: 8px 0 0;
+	padding-left: 20px;
+	list-style: disc;
+	color: #757575;
+}

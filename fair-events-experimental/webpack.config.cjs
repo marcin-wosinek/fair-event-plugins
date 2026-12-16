@@ -73,6 +73,10 @@ module.exports = {
 			process.cwd(),
 			'src/Admin/marketing-assets/index.js'
 		),
+		'admin/marketing-tasks/index': path.resolve(
+			process.cwd(),
+			'src/Admin/marketing-tasks/index.js'
+		),
 		'admin/calendar-organizer/index': path.resolve(
 			process.cwd(),
 			'src/Admin/calendar-organizer/index.js'
@@ -108,6 +112,10 @@ module.exports = {
 		'frontend/marketing-occasion': path.resolve(
 			process.cwd(),
 			'src/Frontend/marketing-occasion/index.js'
+		),
+		'frontend/marketing-tasks': path.resolve(
+			process.cwd(),
+			'src/Frontend/marketing-tasks/index.js'
 		),
 	},
 	plugins: [

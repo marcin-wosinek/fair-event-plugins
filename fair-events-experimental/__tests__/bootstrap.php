@@ -602,13 +602,18 @@ if ( ! function_exists( 'absint' ) ) {
 
 if ( ! function_exists( 'wp_check_invalid_utf8' ) ) {
 	/**
-	 * Stub of WordPress wp_check_invalid_utf8(): '' for invalid UTF-8.
+	 * Stub of WordPress wp_check_invalid_utf8(): '' for invalid UTF-8, or
+	 * the text with its invalid bytes replaced when stripping.
 	 *
-	 * @param string $text Text.
+	 * @param string $text  Text.
+	 * @param bool   $strip Strip invalid bytes instead.
 	 * @return string
 	 */
-	function wp_check_invalid_utf8( $text ) {
-		return mb_check_encoding( (string) $text, 'UTF-8' ) ? (string) $text : '';
+	function wp_check_invalid_utf8( $text, $strip = false ) {
+		if ( mb_check_encoding( (string) $text, 'UTF-8' ) ) {
+			return (string) $text;
+		}
+		return $strip ? mb_scrub( (string) $text, 'UTF-8' ) : '';
 	}
 }
 
