@@ -202,6 +202,12 @@ jobs:
             - name: Lint guideline docs
               run: npm run lint:docs
 
+            # The published API contracts (redocly.yaml). Their examples and
+            # the API specs' response validation run in test:tooling and the
+            # API suites.
+            - name: Lint OpenAPI contracts
+              run: npm run lint:openapi
+
             # The validator alone: its fixture tests run in tooling-tests via
             # test:tooling. Locally, validate:agent-workflows runs both.
             - name: Validate agent workflows

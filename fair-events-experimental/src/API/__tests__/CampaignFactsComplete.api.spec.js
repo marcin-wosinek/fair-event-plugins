@@ -41,6 +41,7 @@ import {
 	requestSender,
 	trackInto,
 } from '../../../../e2e/support/ticketed-event';
+import { contractErrors } from '../../../../e2e/support/campaign-facts-contract';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -173,13 +174,25 @@ test.describe( 'Complete campaign facts', () => {
 		return { status: res.status(), body: await res.json() };
 	};
 
+	// Every complete read, success or error, must match the published
+	// OpenAPI contract (fair-events/docs/campaign-facts/openapi.v1.json,
+	// #2760).
 	const readComplete = async ( id, headers = adminHeaders ) => {
 		const res = await api.get( completePath( id ), { headers } );
-		return {
+		const read = {
 			status: res.status(),
 			body: await res.json(),
 			cacheControl: res.headers()[ 'cache-control' ],
 		};
+		expect(
+			contractErrors(
+				'getCompleteCampaignFacts',
+				read.status,
+				read.body
+			),
+			`complete ${ read.status } contract`
+		).toEqual( [] );
+		return read;
 	};
 
 	const setFeatures = ( features ) =>
@@ -874,8 +887,8 @@ test.describe( 'Complete campaign facts', () => {
 			schedule: false,
 		} );
 
-		const anonymous = await api.get( completePath( series.id ) );
-		expect( anonymous.status() ).toBe( 401 );
+		const anonymous = await readComplete( series.id, {} );
+		expect( anonymous.status ).toBe( 401 );
 
 		const subscriber = await readComplete(
 			series.id,
@@ -1271,6 +1284,15 @@ test.describe( 'Complete campaign facts', () => {
 					`${ eventPath( event.id ) }/${ path }`
 				);
 				expect( res.status, JSON.stringify( res.body ) ).toBe( 200 );
+				expect(
+					contractErrors(
+						'campaign-facts' === path
+							? 'getCampaignFacts'
+							: 'getPublicCampaignFacts',
+						res.status,
+						res.body
+					)
+				).toEqual( [] );
 				return res.body.linkedSections;
 			};
 			const readAll = async () => {

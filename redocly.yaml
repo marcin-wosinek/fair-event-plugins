@@ -1,0 +1,10 @@
+# OpenAPI lint configuration (`npm run lint:openapi`).
+apis:
+    campaign-facts@v1:
+        root: fair-events/docs/campaign-facts/openapi.v1.json
+extends:
+    - recommended-strict
+rules:
+    # Error codes are documented per operation; a 4xx/5xx response per
+    # status is enough, and WordPress answers every error as JSON.
+    operation-4xx-problem-details-rfc7807: off

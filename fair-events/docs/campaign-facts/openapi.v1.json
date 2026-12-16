@@ -1,0 +1,1844 @@
+{
+	"openapi": "3.1.1",
+	"info": {
+		"title": "Fair Events campaign facts API",
+		"version": "1.0.0",
+		"summary": "Read the facts of one event occurrence for campaign tools.",
+		"description": "Read-only routes that give external integrators, such as Event Content Studio, the facts of one event occurrence from a WordPress site running Fair Events.\n\nThree variants read the same occurrence:\n\n- `campaign-facts`: occurrence and venue facts plus the linked article sections the caller can read. Needs a signed-in user with `edit_posts`.\n- `public-campaign-facts`: the public subset of a **published** occurrence. Anonymous.\n- `campaign-facts/complete`: one coherent snapshot with the programme, booking configuration, team and media. Needs `edit_posts` and `edit_post` on the event page, and Fair Events Experimental with its Team members and Event images features turned on.\n\nThe contract version (`info.version`) is independent of the plugin version. Pin this file to the Git tag of the installed Fair Events release (`fair-events@<version>`); see the quickstart. Field names are camelCase. A field that has no value is `null`, never omitted; an empty collection is `[]`, or `{}` for focal regions. Unknown or unusable source data is an error response, never an empty or `null` value.\n\nAll routes live under the site's REST API root, normally `https://<site>/wp-json/`. On a site with plain permalinks, use `https://<site>/?rest_route=/fair-events/v1/...` instead.",
+		"license": {
+			"name": "GPL-2.0-or-later",
+			"identifier": "GPL-2.0-or-later"
+		}
+	},
+	"externalDocs": {
+		"description": "Quickstart",
+		"url": "https://github.com/marcin-wosinek/fair-event-plugins/blob/main/fair-events/docs/campaign-facts/quickstart.md"
+	},
+	"servers": [
+		{
+			"url": "https://{site}/wp-json",
+			"description": "WordPress REST API root. Include any subdirectory WordPress is installed in, for example `example.org/events`.",
+			"variables": {
+				"site": {
+					"default": "example.org",
+					"description": "Site host and optional WordPress subdirectory."
+				}
+			}
+		}
+	],
+	"tags": [
+		{
+			"name": "Campaign facts",
+			"description": "Facts of one event occurrence."
+		}
+	],
+	"security": [
+		{
+			"applicationPassword": []
+		}
+	],
+	"paths": {
+		"/fair-events/v1/event-dates/{id}/campaign-facts": {
+			"get": {
+				"operationId": "getCampaignFacts",
+				"tags": [ "Campaign facts" ],
+				"summary": "Read the occurrence and venue facts",
+				"description": "Occurrence and venue facts of one event date, plus the linked sections of the event's articles that the caller may read.\n\n**Access:** a signed-in user with the `edit_posts` capability (Contributor or above). Linked sections come from published, publicly viewable articles without a password, plus drafts, scheduled, private and password-protected articles the caller can `edit_post`.\n\n**Never returned:** the online joining link, the external display URL and the occurrence's free-text address.",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/EventDateId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The facts of the occurrence.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CampaignFacts"
+								},
+								"examples": {
+									"generatedOccurrence": {
+										"$ref": "#/components/examples/CampaignFacts"
+									}
+								}
+							}
+						}
+					},
+					"401": {
+						"$ref": "#/components/responses/NotLoggedIn"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"422": {
+						"$ref": "#/components/responses/InvalidFact"
+					},
+					"500": {
+						"$ref": "#/components/responses/SourceError"
+					}
+				}
+			}
+		},
+		"/fair-events/v1/event-dates/{id}/public-campaign-facts": {
+			"get": {
+				"operationId": "getPublicCampaignFacts",
+				"tags": [ "Campaign facts" ],
+				"summary": "Read the public facts of a published occurrence",
+				"description": "The public subset of a **published** occurrence. The field list never depends on the caller, so authenticated requests get the same answer.\n\n**Access:** anonymous. A draft, including a generated occurrence of a draft series, answers exactly like a missing ID (404). Published cancellations are answered with `status: \"cancelled\"`.\n\n`event.urls.event` is the linked page only when it is publicly viewable and has no password, otherwise `null`. Linked sections come only from published, publicly viewable articles without a password; a team member is named only when the article's Group allows the public association.",
+				"security": [],
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/EventDateId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The public facts of the occurrence.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicCampaignFacts"
+								},
+								"examples": {
+									"publishedOccurrence": {
+										"$ref": "#/components/examples/PublicCampaignFacts"
+									}
+								}
+							}
+						}
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"422": {
+						"$ref": "#/components/responses/InvalidFact"
+					},
+					"500": {
+						"$ref": "#/components/responses/SourceError"
+					}
+				}
+			}
+		},
+		"/fair-events/v1/event-dates/{id}/campaign-facts/complete": {
+			"get": {
+				"operationId": "getCompleteCampaignFacts",
+				"tags": [ "Campaign facts" ],
+				"summary": "Read a complete, coherent snapshot",
+				"description": "Every source fact of a campaign snapshot for one occurrence, read inside one database snapshot: the event and venue facts, the programme resolved for the occurrence, contributors and their promotional profiles, ordered media with focal regions, the date's private image brief, linked article sections and the configured booking options.\n\n**Access:** a signed-in user with `edit_posts` and, when the event has a linked page, `edit_post` on that page. For a generated occurrence that is the series' page.\n\n**Requirements:** Fair Events Experimental must be active with its **Team members** and **Event images** features turned on. Otherwise the read is a 409 `fair_events_campaign_facts_features_unavailable`. Turned on but empty is a 200 with empty collections.\n\nResponses carry `Cache-Control: no-store`.",
+				"parameters": [
+					{
+						"$ref": "#/components/parameters/EventDateId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The complete facts of the occurrence.",
+						"headers": {
+							"Cache-Control": {
+								"$ref": "#/components/headers/NoStore"
+							}
+						},
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CompleteCampaignFacts"
+								},
+								"examples": {
+									"generatedOccurrence": {
+										"$ref": "#/components/examples/CompleteCampaignFacts"
+									}
+								}
+							}
+						}
+					},
+					"401": {
+						"$ref": "#/components/responses/NotLoggedIn"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"409": {
+						"$ref": "#/components/responses/CompleteConflict"
+					},
+					"422": {
+						"$ref": "#/components/responses/CompleteInvalidFact"
+					},
+					"500": {
+						"$ref": "#/components/responses/CompleteSourceError"
+					},
+					"503": {
+						"$ref": "#/components/responses/SnapshotUnavailable"
+					}
+				}
+			}
+		}
+	},
+	"components": {
+		"securitySchemes": {
+			"applicationPassword": {
+				"type": "http",
+				"scheme": "basic",
+				"description": "A WordPress username with an Application Password (Users → Profile → Application Passwords), sent as HTTP Basic authentication over HTTPS. WordPress offers Application Passwords only on HTTPS sites, or with `WP_ENVIRONMENT_TYPE` set to `local`. Browser code on the same site can use the logged-in cookie with an `X-WP-Nonce` header instead."
+			}
+		},
+		"parameters": {
+			"EventDateId": {
+				"name": "id",
+				"in": "path",
+				"required": true,
+				"description": "Occurrence ID: the `id` of an event date from `GET /fair-events/v1/event-dates`, for a single event, a series master or one generated occurrence of a series. It is not the WordPress post ID of the event page.",
+				"schema": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"example": 140
+			}
+		},
+		"headers": {
+			"NoStore": {
+				"description": "Always `no-store`: complete facts must not be cached.",
+				"schema": {
+					"type": "string",
+					"const": "no-store"
+				}
+			}
+		},
+		"responses": {
+			"NotLoggedIn": {
+				"description": "No authenticated user. Code `rest_forbidden`.",
+				"content": {
+					"application/json": {
+						"schema": {
+							"$ref": "#/components/schemas/Error"
+						},
+						"example": {
+							"code": "rest_forbidden",
+							"message": "You must be logged in.",
+							"data": {
+								"status": 401
+							}
+						}
+					}
+				}
+			},
+			"Forbidden": {
+				"description": "The user lacks `edit_posts`, or, on the complete read, `edit_post` on the event page. Code `rest_forbidden`.",
+				"content": {
+					"application/json": {
+						"schema": {
+							"$ref": "#/components/schemas/Error"
+						},
+						"example": {
+							"code": "rest_forbidden",
+							"message": "You do not have permission to read this event.",
+							"data": {
+								"status": 403
+							}
+						}
+					}
+				}
+			},
+			"NotFound": {
+				"description": "No event date has this ID; on the public read, also an unpublished one. Code `rest_event_date_not_found`. A non-numeric ID matches no route and is a 404 `rest_no_route`.",
+				"content": {
+					"application/json": {
+						"schema": {
+							"$ref": "#/components/schemas/Error"
+						},
+						"example": {
+							"code": "rest_event_date_not_found",
+							"message": "Event date not found.",
+							"data": {
+								"status": 404
+							}
+						}
+					}
+				}
+			},
+			"InvalidFact": {
+				"description": "A required fact is stored in an unusable form. Fix the event data; retrying does not help.\n\n| Code | Meaning |\n| --- | --- |\n| `fair_events_campaign_facts_title_missing` | The event has no title. |\n| `fair_events_campaign_facts_invalid_status` | Unsupported status, publication status or attendance mode. |\n| `fair_events_campaign_facts_invalid_timing` | Inconsistent dates or times. |\n| `fair_events_campaign_facts_invalid_timezone` | The site time zone is missing or cannot be resolved. |\n| `fair_events_campaign_facts_venue_name_missing` | The venue has no name. |",
+				"content": {
+					"application/json": {
+						"schema": {
+							"$ref": "#/components/schemas/Error"
+						},
+						"example": {
+							"code": "fair_events_campaign_facts_invalid_timezone",
+							"message": "The site timezone is missing or cannot be resolved.",
+							"data": {
+								"status": 422
+							}
+						}
+					}
+				}
+			},
+			"SourceError": {
+				"description": "A failed query or a broken reference. A failed query may succeed on retry; a broken reference needs the event data fixed.\n\n| Code | Meaning |\n| --- | --- |\n| `fair_events_source_unavailable` | A database query failed. |\n| `fair_events_series_master_missing` | The series of a generated occurrence is gone. |\n| `fair_events_venue_missing` | The venue the event references is gone. |\n| `fair_events_linked_page_missing` | The page linked to the event is gone. |",
+				"content": {
+					"application/json": {
+						"schema": {
+							"$ref": "#/components/schemas/Error"
+						},
+						"example": {
+							"code": "fair_events_venue_missing",
+							"message": "The venue of this event could not be found.",
+							"data": {
+								"status": 500
+							}
+						}
+					}
+				}
+			},
+			"CompleteConflict": {
+				"description": "The complete facts are not available right now.\n\n| Code | Retry | Meaning |\n| --- | --- | --- |\n| `fair_events_campaign_facts_features_unavailable` | No | A required feature is off. `data.features` lists each one: `feature` is `team-members` or `event-images`; `reason` is `disabled` (turned off in Fair Events → Settings → Experimental) or `not_provided` (Fair Events Experimental is inactive). |\n| `fair_events_campaign_facts_inconsistent` | Yes | The facts changed while they were being read. `data.retryable` is `true`. |",
+				"content": {
+					"application/json": {
+						"schema": {
+							"oneOf": [
+								{
+									"$ref": "#/components/schemas/FeaturesUnavailableError"
+								},
+								{
+									"$ref": "#/components/schemas/InconsistentError"
+								}
+							]
+						},
+						"examples": {
+							"featuresUnavailable": {
+								"summary": "Fair Events Experimental is inactive",
+								"value": {
+									"code": "fair_events_campaign_facts_features_unavailable",
+									"message": "Some event information is turned off on this site, so the event facts are incomplete.",
+									"data": {
+										"status": 409,
+										"features": [
+											{
+												"feature": "team-members",
+												"reason": "not_provided"
+											},
+											{
+												"feature": "event-images",
+												"reason": "not_provided"
+											}
+										]
+									}
+								}
+							},
+							"inconsistent": {
+								"summary": "Edited during the read; retry",
+								"value": {
+									"code": "fair_events_campaign_facts_inconsistent",
+									"message": "The event facts changed while they were being read. Try again.",
+									"data": {
+										"status": 409,
+										"retryable": true
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			"CompleteInvalidFact": {
+				"description": "A required fact is stored in an unusable form: any code of the base read, or one of these. `data` may name the record (`schedule_item_id`, `attachment_id`, `member_id`).\n\n| Code | Meaning |\n| --- | --- |\n| `fair_events_campaign_facts_item_title_missing` | A programme item has no title. |\n| `fair_events_campaign_facts_invalid_schedule_time` | A programme item has an invalid start or end time. |\n| `fair_events_campaign_facts_media_url_invalid` | An image has no usable URL. |\n| `fair_events_campaign_facts_member_name_missing` | A team member has no name. |",
+				"content": {
+					"application/json": {
+						"schema": {
+							"$ref": "#/components/schemas/Error"
+						},
+						"example": {
+							"code": "fair_events_campaign_facts_item_title_missing",
+							"message": "A programme item has no title.",
+							"data": {
+								"status": 422,
+								"schedule_item_id": 41
+							}
+						}
+					}
+				}
+			},
+			"CompleteSourceError": {
+				"description": "A failed query or a broken reference: any code of the base read, or one of these.\n\n| Code | Meaning |\n| --- | --- |\n| `fair_events_schedule_ticket_option_missing` | A workshop refers to a ticket option that no longer exists. |\n| `fair_events_team_member_missing` | A contributor has no profile. `data.member_ids` lists them. |\n| `fair_events_event_image_missing` | An image refers to a Media Library item that no longer exists. |",
+				"content": {
+					"application/json": {
+						"schema": {
+							"$ref": "#/components/schemas/Error"
+						},
+						"example": {
+							"code": "fair_events_event_image_missing",
+							"message": "An image of this event refers to a Media Library item that no longer exists.",
+							"data": {
+								"status": 500,
+								"attachment_id": 60
+							}
+						}
+					}
+				}
+			},
+			"SnapshotUnavailable": {
+				"description": "No coherent read was possible. Retry later only when `data.retryable` is `true`. `data.reason` is `transaction` or `audit_failed` (retryable), `non_transactional_tables` (with `data.tables`; the site's database tables must be converted to InnoDB) or `object_cache` (not retryable).",
+				"content": {
+					"application/json": {
+						"schema": {
+							"$ref": "#/components/schemas/SnapshotUnavailableError"
+						},
+						"example": {
+							"code": "fair_events_campaign_facts_snapshot_unavailable",
+							"message": "The event facts could not be read consistently. Try again later.",
+							"data": {
+								"status": 503,
+								"reason": "transaction",
+								"retryable": true
+							}
+						}
+					}
+				}
+			}
+		},
+		"schemas": {
+			"EventDateId": {
+				"type": "integer",
+				"minimum": 1,
+				"description": "Event date ID (`fair_event_dates.id`)."
+			},
+			"LocalDate": {
+				"type": "string",
+				"pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+				"description": "Calendar date in the site time zone, `YYYY-MM-DD`.",
+				"examples": [ "2037-03-11" ]
+			},
+			"LocalTime": {
+				"type": "string",
+				"pattern": "^\\d{2}:\\d{2}:\\d{2}$",
+				"description": "Wall-clock time in the site time zone, `HH:MM:SS`.",
+				"examples": [ "18:00:00" ]
+			},
+			"LocalDateTime": {
+				"type": "string",
+				"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$",
+				"description": "Naive wall-clock date and time, `YYYY-MM-DDTHH:MM:SS`, without an offset. Resolve it in the time zone the containing object names. A time that is ambiguous or skipped by a daylight-saving change has no single instant; fail rather than pick an offset.",
+				"examples": [ "2037-03-11T18:00:00" ]
+			},
+			"Timezone": {
+				"type": "string",
+				"pattern": "^([+-]\\d{2}:\\d{2}|[A-Za-z][A-Za-z0-9_+\\-]*(/[A-Za-z0-9_+\\-]+)*)$",
+				"description": "The site time zone from Settings → General: an IANA name such as `Europe/Madrid`, or a fixed `±HH:MM` offset when the site is set to a UTC offset. A fixed offset has no daylight-saving changes.",
+				"examples": [ "Europe/Madrid", "+02:00" ]
+			},
+			"NullableUrl": {
+				"type": [ "string", "null" ],
+				"format": "uri"
+			},
+			"VenueRef": {
+				"type": "string",
+				"pattern": "^venue:\\d+$",
+				"examples": [ "venue:7" ]
+			},
+			"MediaRef": {
+				"type": "string",
+				"pattern": "^media:\\d+$",
+				"description": "`media:<attachment ID>`, an entry of the complete read's `media` registry.",
+				"examples": [ "media:52" ]
+			},
+			"TeamMemberRef": {
+				"type": "string",
+				"pattern": "^team-member:\\d+$",
+				"description": "`team-member:<profile ID>`, an entry of the complete read's `team.members`.",
+				"examples": [ "team-member:9" ]
+			},
+			"EventStatus": {
+				"type": "string",
+				"enum": [ "active", "cancelled" ],
+				"description": "Whether the occurrence takes place. A generated occurrence has its own status."
+			},
+			"PublicationStatus": {
+				"type": "string",
+				"enum": [ "publish", "draft" ],
+				"description": "Publication status of the event, inherited from the series for a generated occurrence."
+			},
+			"AttendanceMode": {
+				"type": "string",
+				"enum": [ "in_person", "online", "hybrid" ],
+				"description": "How people attend. An event saved before attendance modes existed reads as `in_person`."
+			},
+			"Timing": {
+				"type": "object",
+				"description": "When the occurrence takes place, as local dates and wall-clock times in `timezone`. Dates are inclusive.\n\n- **Timed:** `startDate`, `endDate`, and usually `startTime`; `endTime` may be `null` when no end time is set.\n- **All day:** `allDay` is `true`; both times are `null`.\n- **Undated:** every date and time is `null` and `allDay` is `false`.",
+				"required": [
+					"timezone",
+					"allDay",
+					"startDate",
+					"endDate",
+					"startTime",
+					"endTime"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"timezone": {
+						"$ref": "#/components/schemas/Timezone"
+					},
+					"allDay": {
+						"type": "boolean"
+					},
+					"startDate": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/LocalDate"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"endDate": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/LocalDate"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"startTime": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/LocalTime"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"endTime": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/LocalTime"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
+			"Coordinates": {
+				"type": [ "object", "null" ],
+				"description": "Venue coordinates, or `null` unless both values are stored and in range. Zero is a valid coordinate.",
+				"required": [ "latitude", "longitude" ],
+				"additionalProperties": false,
+				"properties": {
+					"latitude": {
+						"type": "number",
+						"minimum": -90,
+						"maximum": 90
+					},
+					"longitude": {
+						"type": "number",
+						"minimum": -180,
+						"maximum": 180
+					}
+				}
+			},
+			"Venue": {
+				"type": "object",
+				"description": "A venue from the site's venue registry. Blank optional fields are `null`.",
+				"required": [
+					"id",
+					"sourceId",
+					"name",
+					"address",
+					"coordinates",
+					"websiteUrl",
+					"instagramHandle",
+					"facebookPageUrl"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"$ref": "#/components/schemas/VenueRef"
+					},
+					"sourceId": {
+						"type": "integer",
+						"minimum": 1
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1
+					},
+					"address": {
+						"type": [ "string", "null" ]
+					},
+					"coordinates": {
+						"$ref": "#/components/schemas/Coordinates"
+					},
+					"websiteUrl": {
+						"type": [ "string", "null" ]
+					},
+					"instagramHandle": {
+						"type": [ "string", "null" ],
+						"description": "Without a leading `@`."
+					},
+					"facebookPageUrl": {
+						"type": [ "string", "null" ]
+					}
+				}
+			},
+			"PublicVenue": {
+				"type": [ "object", "null" ],
+				"description": "The venue's name, address and coordinates, or `null` when the event has no venue.",
+				"required": [ "name", "address", "coordinates" ],
+				"additionalProperties": false,
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1
+					},
+					"address": {
+						"type": [ "string", "null" ]
+					},
+					"coordinates": {
+						"$ref": "#/components/schemas/Coordinates"
+					}
+				}
+			},
+			"LinkedSection": {
+				"type": "object",
+				"description": "Plain text of a Group block in one of the event's articles that an editor linked to a programme item or team member. The source post and the typed target together identify a section. Entries come in article order, then document order. Content is parsed on every read, so edits show immediately.",
+				"required": [ "sourcePostId", "targetId", "text" ],
+				"additionalProperties": false,
+				"properties": {
+					"sourcePostId": {
+						"type": "integer",
+						"minimum": 1,
+						"description": "WordPress post ID of the article."
+					},
+					"targetId": {
+						"type": "string",
+						"pattern": "^(schedule-item|team-member):\\d+$",
+						"description": "`schedule-item:<id>` or `team-member:<id>`. Team targets appear only while Fair Events Experimental's Team members feature is on."
+					},
+					"text": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Plain text. Blocks are separated by a blank line and list items by a line break."
+					}
+				}
+			},
+			"EventFields": {
+				"type": "object",
+				"required": [
+					"title",
+					"contentLanguage",
+					"status",
+					"publicationStatus",
+					"attendanceMode",
+					"timing",
+					"venueId",
+					"urls"
+				],
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Plain-text title, entities decoded. A generated occurrence uses its series' title."
+					},
+					"contentLanguage": {
+						"type": [ "string", "null" ],
+						"description": "Reserved. Always `null`: there is no authoritative source yet, and it is never inferred from the site language."
+					},
+					"status": {
+						"$ref": "#/components/schemas/EventStatus"
+					},
+					"publicationStatus": {
+						"$ref": "#/components/schemas/PublicationStatus"
+					},
+					"attendanceMode": {
+						"$ref": "#/components/schemas/AttendanceMode"
+					},
+					"timing": {
+						"$ref": "#/components/schemas/Timing"
+					},
+					"venueId": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/VenueRef"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "The entry of `venues` this event takes place at, or `null`."
+					},
+					"urls": {
+						"type": "object",
+						"required": [ "event", "booking" ],
+						"additionalProperties": false,
+						"properties": {
+							"event": {
+								"$ref": "#/components/schemas/NullableUrl",
+								"description": "The linked event page, with `?event_date=<date>` for a generated occurrence; `null` without a linked page."
+							},
+							"booking": {
+								"$ref": "#/components/schemas/NullableUrl",
+								"description": "Reserved. Always `null`: there is no authoritative source yet."
+							}
+						}
+					}
+				}
+			},
+			"CampaignFactsEvent": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/EventFields"
+					}
+				],
+				"unevaluatedProperties": false
+			},
+			"CampaignFacts": {
+				"type": "object",
+				"required": [
+					"eventDateId",
+					"event",
+					"venues",
+					"linkedSections"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"eventDateId": {
+						"$ref": "#/components/schemas/EventDateId"
+					},
+					"event": {
+						"$ref": "#/components/schemas/CampaignFactsEvent"
+					},
+					"venues": {
+						"type": "array",
+						"maxItems": 1,
+						"description": "The venue `event.venueId` references, or `[]`.",
+						"items": {
+							"$ref": "#/components/schemas/Venue"
+						}
+					},
+					"linkedSections": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/LinkedSection"
+						}
+					}
+				}
+			},
+			"PublicCampaignFacts": {
+				"type": "object",
+				"required": [
+					"eventDateId",
+					"event",
+					"venue",
+					"linkedSections"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"eventDateId": {
+						"$ref": "#/components/schemas/EventDateId"
+					},
+					"event": {
+						"type": "object",
+						"required": [
+							"title",
+							"status",
+							"attendanceMode",
+							"timing",
+							"urls"
+						],
+						"additionalProperties": false,
+						"properties": {
+							"title": {
+								"type": "string",
+								"minLength": 1
+							},
+							"status": {
+								"$ref": "#/components/schemas/EventStatus"
+							},
+							"attendanceMode": {
+								"$ref": "#/components/schemas/AttendanceMode"
+							},
+							"timing": {
+								"$ref": "#/components/schemas/Timing"
+							},
+							"urls": {
+								"type": "object",
+								"required": [ "event" ],
+								"additionalProperties": false,
+								"properties": {
+									"event": {
+										"$ref": "#/components/schemas/NullableUrl",
+										"description": "The linked page when it is publicly viewable and has no password, otherwise `null`."
+									}
+								}
+							}
+						}
+					},
+					"venue": {
+						"$ref": "#/components/schemas/PublicVenue"
+					},
+					"linkedSections": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/LinkedSection"
+						}
+					}
+				}
+			},
+			"FocalRegion": {
+				"type": "object",
+				"description": "A circle on the image as displayed. `centerX` and `centerY` are fractions of the oriented width and height from the top-left corner; `radius` is a fraction of the shorter side.",
+				"required": [ "centerX", "centerY", "radius" ],
+				"additionalProperties": false,
+				"properties": {
+					"centerX": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 1
+					},
+					"centerY": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 1
+					},
+					"radius": {
+						"type": "number",
+						"exclusiveMinimum": 0
+					}
+				}
+			},
+			"FocalRegions": {
+				"type": "object",
+				"description": "Focal regions of this list's images, keyed by media reference. An image without a current region has no key; `{}` when none has one.",
+				"propertyNames": {
+					"$ref": "#/components/schemas/MediaRef"
+				},
+				"additionalProperties": {
+					"$ref": "#/components/schemas/FocalRegion"
+				}
+			},
+			"MediaIds": {
+				"type": "array",
+				"description": "Images in the organizer's order.",
+				"items": {
+					"$ref": "#/components/schemas/MediaRef"
+				}
+			},
+			"CompleteEvent": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/EventFields"
+					}
+				],
+				"required": [ "mediaIds", "focalRegions", "imageBrief" ],
+				"properties": {
+					"mediaIds": {
+						"$ref": "#/components/schemas/MediaIds"
+					},
+					"focalRegions": {
+						"$ref": "#/components/schemas/FocalRegions"
+					},
+					"imageBrief": {
+						"type": [ "string", "null" ],
+						"description": "The selected date's own private instructions for its campaign images, line breaks kept, or `null`. A generated occurrence never inherits the series' brief. Never part of the base or public reads."
+					}
+				},
+				"unevaluatedProperties": false
+			},
+			"Contributor": {
+				"type": "object",
+				"required": [ "memberId", "role" ],
+				"additionalProperties": false,
+				"properties": {
+					"memberId": {
+						"$ref": "#/components/schemas/TeamMemberRef"
+					},
+					"role": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64,
+						"description": "Free-text role the organizer assigned, such as `teacher`."
+					}
+				}
+			},
+			"ScheduleItem": {
+				"type": "object",
+				"description": "One programme item, resolved for the selected occurrence.",
+				"required": [
+					"id",
+					"sourceId",
+					"ticketOptionId",
+					"title",
+					"description",
+					"startsAtLocal",
+					"endsAtLocal",
+					"location",
+					"languages",
+					"bookable",
+					"contributors",
+					"mediaIds",
+					"focalRegions"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^schedule-item:\\d+$"
+					},
+					"sourceId": {
+						"type": "integer",
+						"minimum": 1
+					},
+					"ticketOptionId": {
+						"type": [ "integer", "null" ],
+						"description": "The extra (`booking.extras[].id`) that books this workshop, or `null` for a standalone item."
+					},
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"description": "The item's own title; a workshop without one takes its ticket option's current name."
+					},
+					"description": {
+						"type": [ "string", "null" ],
+						"description": "Retired. Always `null`; link programme copy from an article Group instead (see `linkedSections`)."
+					},
+					"startsAtLocal": {
+						"$ref": "#/components/schemas/LocalDateTime"
+					},
+					"endsAtLocal": {
+						"$ref": "#/components/schemas/LocalDateTime"
+					},
+					"location": {
+						"type": [ "string", "null" ],
+						"description": "Retired. Always `null`."
+					},
+					"languages": {
+						"type": [ "array", "null" ],
+						"items": {
+							"type": "string"
+						},
+						"description": "Reserved. Always `null`: teaching languages have no source."
+					},
+					"bookable": {
+						"type": "boolean",
+						"description": "Whether the workshop can be chosen with a ticket, regardless of remaining places. Always `false` for a standalone item."
+					},
+					"contributors": {
+						"type": "array",
+						"description": "In assignment order. A generated occurrence reads its series' assignments.",
+						"items": {
+							"$ref": "#/components/schemas/Contributor"
+						}
+					},
+					"mediaIds": {
+						"$ref": "#/components/schemas/MediaIds"
+					},
+					"focalRegions": {
+						"$ref": "#/components/schemas/FocalRegions"
+					}
+				}
+			},
+			"TeamMember": {
+				"type": "object",
+				"description": "Public promotional profile of a team member. Contact details and grammatical gender are never returned.",
+				"required": [
+					"id",
+					"sourceId",
+					"displayName",
+					"instagramHandle",
+					"websiteUrl",
+					"bio",
+					"portraitMediaId"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"$ref": "#/components/schemas/TeamMemberRef"
+					},
+					"sourceId": {
+						"type": "integer",
+						"minimum": 1
+					},
+					"displayName": {
+						"type": "string",
+						"minLength": 1
+					},
+					"instagramHandle": {
+						"type": [ "string", "null" ],
+						"pattern": "^[A-Za-z0-9._]{1,30}$",
+						"description": "Without a leading `@`."
+					},
+					"websiteUrl": {
+						"$ref": "#/components/schemas/NullableUrl"
+					},
+					"bio": {
+						"type": [ "string", "null" ],
+						"description": "Plain text, line breaks as `\\n`."
+					},
+					"portraitMediaId": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/MediaRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
+			"Media": {
+				"type": "object",
+				"description": "An image from the Media Library, referenced by `mediaIds` or `portraitMediaId`.",
+				"required": [
+					"id",
+					"sourceId",
+					"sourceUrl",
+					"altText",
+					"credit",
+					"width",
+					"height"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"$ref": "#/components/schemas/MediaRef"
+					},
+					"sourceId": {
+						"type": "integer",
+						"minimum": 1,
+						"description": "Attachment ID."
+					},
+					"sourceUrl": {
+						"type": "string",
+						"format": "uri",
+						"pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+					},
+					"altText": {
+						"type": [ "string", "null" ]
+					},
+					"credit": {
+						"type": [ "string", "null" ]
+					},
+					"width": {
+						"type": [ "integer", "null" ],
+						"minimum": 1,
+						"description": "Pixels; `null` with `height` when the dimensions are unknown."
+					},
+					"height": {
+						"type": [ "integer", "null" ],
+						"minimum": 1
+					}
+				}
+			},
+			"PeriodPrice": {
+				"type": "object",
+				"required": [ "salePeriodId", "price" ],
+				"additionalProperties": false,
+				"properties": {
+					"salePeriodId": {
+						"type": "integer",
+						"minimum": 1
+					},
+					"price": {
+						"type": [ "number", "null" ],
+						"minimum": 0,
+						"description": "Base price in `booking.currency`. `0` is explicitly free; `null` means no price is configured, so it is not on sale in that period."
+					}
+				}
+			},
+			"PeriodPrices": {
+				"type": "array",
+				"description": "One entry per sale period, in period order.",
+				"items": {
+					"$ref": "#/components/schemas/PeriodPrice"
+				}
+			},
+			"SelectionRule": {
+				"type": "object",
+				"description": "How many extras a booking may choose.",
+				"required": [ "enabled", "minimum", "maximum" ],
+				"additionalProperties": false,
+				"properties": {
+					"enabled": {
+						"type": "boolean"
+					},
+					"minimum": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"maximum": {
+						"type": [ "integer", "null" ],
+						"minimum": 0,
+						"description": "`null` for no maximum."
+					}
+				}
+			},
+			"SalePeriod": {
+				"type": "object",
+				"description": "A sale window in `booking.salesTimezone`. Half-open: `endsAtLocal` is the first moment off sale.",
+				"required": [
+					"id",
+					"name",
+					"startsAtLocal",
+					"endsAtLocal",
+					"startInferred",
+					"endInferred"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"type": "integer",
+						"minimum": 1
+					},
+					"name": {
+						"type": [ "string", "null" ]
+					},
+					"startsAtLocal": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/LocalDateTime"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"endsAtLocal": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/LocalDateTime"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"startInferred": {
+						"type": "boolean",
+						"description": "The start is a default: the configuration owner's creation day, capped at today."
+					},
+					"endInferred": {
+						"type": "boolean",
+						"description": "The end is a default: the day after the owner's final active occurrence."
+					}
+				}
+			},
+			"TicketType": {
+				"type": "object",
+				"required": [
+					"id",
+					"name",
+					"disabled",
+					"stopsSellingAtLocal",
+					"recurrenceScope",
+					"minimumOccurrences",
+					"groupRestricted",
+					"extraSelection",
+					"prices"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"type": "integer",
+						"minimum": 1
+					},
+					"name": {
+						"type": [ "string", "null" ]
+					},
+					"disabled": {
+						"type": "boolean",
+						"description": "The organizer's manual switch."
+					},
+					"stopsSellingAtLocal": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/LocalDateTime"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "Scheduled stop, or `null`."
+					},
+					"recurrenceScope": {
+						"type": "string",
+						"enum": [
+							"single_instance",
+							"whole_series",
+							"multiple_instances"
+						]
+					},
+					"minimumOccurrences": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"groupRestricted": {
+						"type": "boolean",
+						"description": "Only members of some groups can book it. The groups are never exported."
+					},
+					"extraSelection": {
+						"$ref": "#/components/schemas/SelectionRule"
+					},
+					"prices": {
+						"$ref": "#/components/schemas/PeriodPrices"
+					},
+					"kind": {
+						"type": "string",
+						"const": "a_la_carta",
+						"description": "Present only on an A la carta ticket, which is priced by `offeredExtras` instead of `extras[].price`."
+					},
+					"offeredExtras": {
+						"type": "array",
+						"description": "Present only on an A la carta ticket: the extras it offers and their prices.",
+						"items": {
+							"type": "object",
+							"required": [ "id", "prices" ],
+							"additionalProperties": false,
+							"properties": {
+								"id": {
+									"type": "integer",
+									"minimum": 1
+								},
+								"prices": {
+									"$ref": "#/components/schemas/PeriodPrices"
+								}
+							}
+						}
+					}
+				},
+				"dependentRequired": {
+					"kind": [ "offeredExtras" ],
+					"offeredExtras": [ "kind" ]
+				}
+			},
+			"Extra": {
+				"type": "object",
+				"description": "A ticket option (workshop or add-on).",
+				"required": [
+					"id",
+					"name",
+					"shortName",
+					"pricingMode",
+					"price",
+					"prices",
+					"bookable"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"type": "integer",
+						"minimum": 1
+					},
+					"name": {
+						"type": [ "string", "null" ]
+					},
+					"shortName": {
+						"type": [ "string", "null" ]
+					},
+					"pricingMode": {
+						"type": "string",
+						"enum": [ "fixed", "salePeriod" ],
+						"description": "`fixed`: `price` is set and `prices` is `[]`. `salePeriod`: `price` is `null` and `prices` has one entry per period."
+					},
+					"price": {
+						"type": [ "number", "null" ],
+						"minimum": 0
+					},
+					"prices": {
+						"$ref": "#/components/schemas/PeriodPrices"
+					},
+					"bookable": {
+						"type": "boolean",
+						"description": "`false` when the programme marks it as not bookable, regardless of remaining places."
+					}
+				}
+			},
+			"Booking": {
+				"type": "object",
+				"description": "The configured ticket catalogue that applies to the occurrence. Configuration, not a checkout quote: no live availability, discounts or sales.",
+				"required": [
+					"configEventDateId",
+					"currency",
+					"salesTimezone",
+					"salePeriods",
+					"ticketTypes",
+					"extras",
+					"extraSelectionWithoutTicketType"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"configEventDateId": {
+						"$ref": "#/components/schemas/EventDateId",
+						"description": "Configuration owner: the series master for a generated occurrence, the date itself otherwise."
+					},
+					"currency": {
+						"type": "string",
+						"minLength": 1,
+						"description": "ISO 4217 code configured for payments, `EUR` by default."
+					},
+					"salesTimezone": {
+						"$ref": "#/components/schemas/Timezone"
+					},
+					"salePeriods": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/SalePeriod"
+						}
+					},
+					"ticketTypes": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TicketType"
+						}
+					},
+					"extras": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Extra"
+						}
+					},
+					"extraSelectionWithoutTicketType": {
+						"$ref": "#/components/schemas/SelectionRule"
+					}
+				}
+			},
+			"CompleteCampaignFacts": {
+				"type": "object",
+				"required": [
+					"eventDateId",
+					"scheduleEventDateId",
+					"event",
+					"venues",
+					"schedule",
+					"team",
+					"media",
+					"linkedSections",
+					"booking"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"eventDateId": {
+						"$ref": "#/components/schemas/EventDateId"
+					},
+					"scheduleEventDateId": {
+						"$ref": "#/components/schemas/EventDateId",
+						"description": "The event date that owns the programme, team and booking configuration: the series master for a generated occurrence, otherwise `eventDateId`."
+					},
+					"event": {
+						"$ref": "#/components/schemas/CompleteEvent"
+					},
+					"venues": {
+						"type": "array",
+						"maxItems": 1,
+						"items": {
+							"$ref": "#/components/schemas/Venue"
+						}
+					},
+					"schedule": {
+						"type": "object",
+						"required": [ "enabled", "items" ],
+						"additionalProperties": false,
+						"properties": {
+							"enabled": {
+								"type": "boolean",
+								"description": "Whether the programme is shown on the site. A disabled programme still lists its items."
+							},
+							"items": {
+								"type": "array",
+								"description": "In programme order: start time, then sort order, then ID.",
+								"items": {
+									"$ref": "#/components/schemas/ScheduleItem"
+								}
+							}
+						}
+					},
+					"team": {
+						"type": "object",
+						"required": [ "members", "eventContributors" ],
+						"additionalProperties": false,
+						"properties": {
+							"members": {
+								"type": "array",
+								"description": "Each referenced member once, sorted by `sourceId`.",
+								"items": {
+									"$ref": "#/components/schemas/TeamMember"
+								}
+							},
+							"eventContributors": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/Contributor"
+								}
+							}
+						}
+					},
+					"media": {
+						"type": "array",
+						"description": "Each referenced image once, sorted by `sourceId`.",
+						"items": {
+							"$ref": "#/components/schemas/Media"
+						}
+					},
+					"linkedSections": {
+						"type": "array",
+						"description": "As on the base read, with every saved programme item eligible even while the programme is disabled.",
+						"items": {
+							"$ref": "#/components/schemas/LinkedSection"
+						}
+					},
+					"booking": {
+						"$ref": "#/components/schemas/Booking"
+					}
+				}
+			},
+			"Error": {
+				"type": "object",
+				"description": "A WordPress REST error.",
+				"required": [ "code", "message", "data" ],
+				"properties": {
+					"code": {
+						"type": "string",
+						"description": "Stable machine-readable code. Branch on this, never on `message`."
+					},
+					"message": {
+						"type": "string",
+						"description": "Human-readable, translated into the site language."
+					},
+					"data": {
+						"type": "object",
+						"required": [ "status" ],
+						"properties": {
+							"status": {
+								"type": "integer"
+							}
+						},
+						"additionalProperties": true
+					}
+				},
+				"additionalProperties": true
+			},
+			"FeaturesUnavailableError": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Error"
+					}
+				],
+				"properties": {
+					"code": {
+						"const": "fair_events_campaign_facts_features_unavailable"
+					},
+					"data": {
+						"type": "object",
+						"required": [ "status", "features" ],
+						"properties": {
+							"status": {
+								"const": 409
+							},
+							"features": {
+								"type": "array",
+								"minItems": 1,
+								"items": {
+									"type": "object",
+									"required": [ "feature", "reason" ],
+									"additionalProperties": false,
+									"properties": {
+										"feature": {
+											"type": "string",
+											"enum": [
+												"team-members",
+												"event-images"
+											]
+										},
+										"reason": {
+											"type": "string",
+											"enum": [
+												"disabled",
+												"not_provided"
+											]
+										}
+									}
+								}
+							}
+						},
+						"additionalProperties": true
+					}
+				}
+			},
+			"InconsistentError": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Error"
+					}
+				],
+				"properties": {
+					"code": {
+						"const": "fair_events_campaign_facts_inconsistent"
+					},
+					"data": {
+						"type": "object",
+						"required": [ "status", "retryable" ],
+						"properties": {
+							"status": {
+								"const": 409
+							},
+							"retryable": {
+								"const": true
+							}
+						},
+						"additionalProperties": true
+					}
+				}
+			},
+			"SnapshotUnavailableError": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Error"
+					}
+				],
+				"properties": {
+					"code": {
+						"const": "fair_events_campaign_facts_snapshot_unavailable"
+					},
+					"data": {
+						"type": "object",
+						"required": [ "status", "reason", "retryable" ],
+						"properties": {
+							"status": {
+								"const": 503
+							},
+							"reason": {
+								"type": "string",
+								"enum": [
+									"non_transactional_tables",
+									"audit_failed",
+									"transaction",
+									"object_cache"
+								]
+							},
+							"retryable": {
+								"type": "boolean"
+							},
+							"tables": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"additionalProperties": true
+					}
+				}
+			}
+		},
+		"examples": {
+			"CampaignFacts": {
+				"summary": "A generated occurrence with a venue and a linked section",
+				"value": {
+					"eventDateId": 815,
+					"event": {
+						"title": "Rock & Roll",
+						"contentLanguage": null,
+						"status": "active",
+						"publicationStatus": "publish",
+						"attendanceMode": "in_person",
+						"timing": {
+							"timezone": "Europe/Madrid",
+							"allDay": false,
+							"startDate": "2037-03-11",
+							"endDate": "2037-03-11",
+							"startTime": "18:00:00",
+							"endTime": "22:00:00"
+						},
+						"venueId": "venue:7",
+						"urls": {
+							"event": "https://example.org/rock/?event_date=2037-03-11",
+							"booking": null
+						}
+					},
+					"venues": [
+						{
+							"id": "venue:7",
+							"sourceId": 7,
+							"name": "Example venue",
+							"address": "Carrer Major 1, València",
+							"coordinates": {
+								"latitude": 39.4699,
+								"longitude": -0.3763
+							},
+							"websiteUrl": null,
+							"instagramHandle": "example.venue",
+							"facebookPageUrl": null
+						}
+					],
+					"linkedSections": [
+						{
+							"sourcePostId": 31,
+							"targetId": "schedule-item:41",
+							"text": "Acro workshop\n\nBring water and comfortable clothes."
+						}
+					]
+				}
+			},
+			"PublicCampaignFacts": {
+				"summary": "A published occurrence",
+				"value": {
+					"eventDateId": 815,
+					"event": {
+						"title": "Rock & Roll",
+						"status": "active",
+						"attendanceMode": "in_person",
+						"timing": {
+							"timezone": "Europe/Madrid",
+							"allDay": false,
+							"startDate": "2037-03-11",
+							"endDate": "2037-03-11",
+							"startTime": "18:00:00",
+							"endTime": "22:00:00"
+						},
+						"urls": {
+							"event": "https://example.org/rock/?event_date=2037-03-11"
+						}
+					},
+					"venue": {
+						"name": "Example venue",
+						"address": "Carrer Major 1, València",
+						"coordinates": {
+							"latitude": 39.4699,
+							"longitude": -0.3763
+						}
+					},
+					"linkedSections": [
+						{
+							"sourcePostId": 31,
+							"targetId": "schedule-item:41",
+							"text": "Acro workshop\n\nBring water and comfortable clothes."
+						}
+					]
+				}
+			},
+			"CompleteCampaignFacts": {
+				"summary": "A generated occurrence of a series",
+				"value": {
+					"eventDateId": 815,
+					"scheduleEventDateId": 812,
+					"event": {
+						"title": "Rock & Roll",
+						"contentLanguage": null,
+						"status": "active",
+						"publicationStatus": "publish",
+						"attendanceMode": "in_person",
+						"timing": {
+							"timezone": "Europe/Madrid",
+							"allDay": false,
+							"startDate": "2037-03-11",
+							"endDate": "2037-03-11",
+							"startTime": "18:00:00",
+							"endTime": "22:00:00"
+						},
+						"venueId": null,
+						"urls": {
+							"event": "https://example.org/rock/?event_date=2037-03-11",
+							"booking": null
+						},
+						"mediaIds": [ "media:60", "media:52" ],
+						"focalRegions": {
+							"media:52": {
+								"centerX": 0.3,
+								"centerY": 0.3,
+								"radius": 0.2
+							}
+						},
+						"imageBrief": "Every poster says “Solsticio de Invierno”.\nNo photos of children."
+					},
+					"venues": [],
+					"schedule": {
+						"enabled": true,
+						"items": [
+							{
+								"id": "schedule-item:41",
+								"sourceId": 41,
+								"ticketOptionId": 7,
+								"title": "Acro workshop",
+								"description": null,
+								"startsAtLocal": "2037-03-11T18:00:00",
+								"endsAtLocal": "2037-03-11T19:30:00",
+								"location": null,
+								"languages": null,
+								"bookable": true,
+								"contributors": [
+									{
+										"memberId": "team-member:9",
+										"role": "teacher"
+									}
+								],
+								"mediaIds": [ "media:52" ],
+								"focalRegions": {
+									"media:52": {
+										"centerX": 0.6,
+										"centerY": 0.6,
+										"radius": 0.3
+									}
+								}
+							},
+							{
+								"id": "schedule-item:42",
+								"sourceId": 42,
+								"ticketOptionId": null,
+								"title": "Social dance",
+								"description": null,
+								"startsAtLocal": "2037-03-11T20:00:00",
+								"endsAtLocal": "2037-03-11T22:00:00",
+								"location": null,
+								"languages": null,
+								"bookable": false,
+								"contributors": [],
+								"mediaIds": [],
+								"focalRegions": {}
+							}
+						]
+					},
+					"team": {
+						"members": [
+							{
+								"id": "team-member:9",
+								"sourceId": 9,
+								"displayName": "Ana Ruiz",
+								"instagramHandle": "ana.dances",
+								"websiteUrl": null,
+								"bio": null,
+								"portraitMediaId": "media:52"
+							}
+						],
+						"eventContributors": [
+							{
+								"memberId": "team-member:9",
+								"role": "organizer"
+							}
+						]
+					},
+					"media": [
+						{
+							"id": "media:52",
+							"sourceId": 52,
+							"sourceUrl": "https://example.org/wp-content/uploads/ana.jpg",
+							"altText": null,
+							"credit": null,
+							"width": 1200,
+							"height": 1200
+						},
+						{
+							"id": "media:60",
+							"sourceId": 60,
+							"sourceUrl": "https://example.org/wp-content/uploads/poster.jpg",
+							"altText": "Dancers on stage",
+							"credit": null,
+							"width": 2400,
+							"height": 1600
+						}
+					],
+					"linkedSections": [
+						{
+							"sourcePostId": 31,
+							"targetId": "team-member:9",
+							"text": "Ana teaches the morning class."
+						}
+					],
+					"booking": {
+						"configEventDateId": 812,
+						"currency": "EUR",
+						"salesTimezone": "Europe/Madrid",
+						"salePeriods": [
+							{
+								"id": 3,
+								"name": "Early",
+								"startsAtLocal": "2036-11-02T00:00:00",
+								"endsAtLocal": "2037-01-01T00:00:00",
+								"startInferred": true,
+								"endInferred": false
+							},
+							{
+								"id": 4,
+								"name": "Late",
+								"startsAtLocal": "2037-01-01T00:00:00",
+								"endsAtLocal": "2037-03-19T00:00:00",
+								"startInferred": false,
+								"endInferred": true
+							}
+						],
+						"ticketTypes": [
+							{
+								"id": 5,
+								"name": "Regular",
+								"disabled": false,
+								"stopsSellingAtLocal": null,
+								"recurrenceScope": "single_instance",
+								"minimumOccurrences": 1,
+								"groupRestricted": false,
+								"extraSelection": {
+									"enabled": true,
+									"minimum": 1,
+									"maximum": 2
+								},
+								"prices": [
+									{
+										"salePeriodId": 3,
+										"price": 0
+									},
+									{
+										"salePeriodId": 4,
+										"price": 15.5
+									}
+								]
+							}
+						],
+						"extras": [
+							{
+								"id": 7,
+								"name": "Acro workshop",
+								"shortName": null,
+								"pricingMode": "fixed",
+								"price": 0,
+								"prices": [],
+								"bookable": true
+							},
+							{
+								"id": 8,
+								"name": "Dinner",
+								"shortName": "Food",
+								"pricingMode": "salePeriod",
+								"price": null,
+								"prices": [
+									{
+										"salePeriodId": 3,
+										"price": 12
+									},
+									{
+										"salePeriodId": 4,
+										"price": null
+									}
+								],
+								"bookable": true
+							}
+						],
+						"extraSelectionWithoutTicketType": {
+							"enabled": true,
+							"minimum": 0,
+							"maximum": null
+						}
+					}
+				}
+			}
+		}
+	}
+}

@@ -6,7 +6,7 @@ A collection of WordPress plugins for running event websites with fair, transpar
 
 Published on WordPress.org:
 
--   **[Fair Events](https://wordpress.org/plugins/fair-events/)** - Recurring events, venues, public calendars, ticket configuration, free signup, and signup administration; paid checkout requires Fair Payments Connector
+-   **[Fair Events](https://wordpress.org/plugins/fair-events/)** - Recurring events, venues, public calendars, ticket configuration, free signup, and signup administration; paid checkout requires Fair Payments Connector. External integrations read event facts through the [campaign facts API](fair-events/docs/campaign-facts/quickstart.md) ([OpenAPI contract](fair-events/docs/campaign-facts/openapi.v1.json))
 -   **[Fair Audience](https://wordpress.org/plugins/fair-audience/)** - Participant profiles, attendee management, and mailing subscriptions; integrates with Fair Events signups and statistics
 -   **[Fair Timetable](https://wordpress.org/plugins/fair-timetable/)** - Timetable management for events & weekly activities
 
