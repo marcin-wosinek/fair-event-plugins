@@ -753,9 +753,23 @@ if ( get_option( 'fair_e2e_force_form_bundled_translations' ) ) {
  * get_valid_access_token() never calls the real, un-doubled
  * `https://fair-event-plugins.com/oauth/refresh`.
  */
+/**
+ * Whether this site uses its stored Mollie grant instead of the forced fake
+ * connection: the Fair Events Mollie connection specs (#2741) set
+ * `fair_e2e_mollie_real_grant` on their own fresh sites.
+ *
+ * @return bool
+ */
+function fair_e2e_mollie_real_grant() {
+	return (bool) get_option( 'fair_e2e_mollie_real_grant' );
+}
+
 add_filter(
 	'pre_option_fair_payment_mollie_connected',
-	static function () {
+	static function ( $value ) {
+		if ( fair_e2e_mollie_real_grant() ) {
+			return $value;
+		}
 		// 0 rather than false: false would fall through to the stored option.
 		return get_option( 'fair_e2e_mollie_disconnected' ) ? 0 : true;
 	}
@@ -790,8 +804,8 @@ add_action(
 );
 add_filter(
 	'pre_option_fair_payment_mollie_profile_id',
-	static function () {
-		return 'pfl_e2e0000000';
+	static function ( $value ) {
+		return fair_e2e_mollie_real_grant() ? $value : 'pfl_e2e0000000';
 	}
 );
 // fair-e2e-mollie-credentials.php switches these two off, so the encryption
@@ -799,18 +813,21 @@ add_filter(
 add_filter(
 	'pre_option_fair_payment_mollie_access_token',
 	static function () {
-		return get_option( 'fair_e2e_mollie_stored_credentials' ) ? false : 'access_e2e_' . str_repeat( 'e', 30 );
+		return get_option( 'fair_e2e_mollie_stored_credentials' ) || fair_e2e_mollie_real_grant() ? false : 'access_e2e_' . str_repeat( 'e', 30 );
 	}
 );
 add_filter(
 	'pre_option_fair_payment_mollie_token_expires',
 	static function () {
-		return get_option( 'fair_e2e_mollie_stored_credentials' ) ? false : time() + YEAR_IN_SECONDS;
+		return get_option( 'fair_e2e_mollie_stored_credentials' ) || fair_e2e_mollie_real_grant() ? false : time() + YEAR_IN_SECONDS;
 	}
 );
 add_filter(
 	'pre_option_fair_payment_mode',
-	static function () {
+	static function ( $value ) {
+		if ( fair_e2e_mollie_real_grant() ) {
+			return $value;
+		}
 		return get_option( 'fair_e2e_payment_mode_live' ) ? 'live' : 'test';
 	}
 );

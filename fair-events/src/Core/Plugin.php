@@ -53,9 +53,14 @@ class Plugin {
 		// Shared payment tables, only while Fair Payments Connector is absent.
 		\FairEvents\Services\PaymentTablesOwner::maybe_upgrade();
 
-		// The Mollie tokens are stored encrypted, as the Connector stores them.
-		if ( Features::is_enabled( 'mollie-connection' ) ) {
-			\FairEvents\Mollie\Grant::protect();
+		// The Mollie tokens are stored encrypted, as the Connector stores
+		// them. Without the Connector, Fair Events owns the connection and
+		// also encrypts tokens an older Connector stored as plaintext. This
+		// runs after shared-library selection, so the ownership check sees
+		// every loaded plugin (#2741).
+		if ( Features::is_enabled( 'mollie-connection' ) && \FairEvents\Mollie\Connection::owns_connection() ) {
+			\FairEventsShared\Payments\MollieGrant::protect();
+			add_action( 'init', array( \FairEventsShared\Payments\MollieGrant::class, 'maybe_convert' ) );
 		}
 
 		// Default: rely on WordPress.org language packs. The `bundled-translations`

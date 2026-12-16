@@ -12,10 +12,12 @@ import {
 	checkMollieConnection,
 	completeMollieAuthorization,
 	loadMollieConnection,
+	noticeStatusFor,
 	readAuthorizationReturn,
 	startMollieAuthorization,
 	withoutAuthorizationReturn,
 } from './mollie-connection-api.js';
+import PaymentModeControl from './PaymentModeControl.js';
 
 /**
  * Error message from an apiFetch rejection, or the fallback.
@@ -83,6 +85,28 @@ function ConnectionWarnings( { status } ) {
 			<Notice status="error" isDismissible={ false }>
 				{ __(
 					'The stored Mollie connection can no longer be read. This happens when the site’s security keys change or the database is moved to another site. Reconnect to Mollie.',
+					'fair-events'
+				) }
+			</Notice>
+		);
+	}
+
+	if ( ! status.connected && status.organization_id ) {
+		return (
+			<Notice status="warning" isDismissible={ false }>
+				{ __(
+					'The Mollie connection was lost, so ticket payments are paused. Reconnect to Mollie to resume them. Your payment history is kept.',
+					'fair-events'
+				) }
+			</Notice>
+		);
+	}
+
+	if ( status.connected && ! status.scopes_recorded ) {
+		return (
+			<Notice status="info" isDismissible={ false }>
+				{ __(
+					'This connection was made before the permissions Mollie granted were recorded, so it is not known whether refunds are allowed. Reconnect to Mollie to record them.',
 					'fair-events'
 				) }
 			</Notice>
@@ -181,7 +205,7 @@ export default function PaymentsTab( { onNotice } ) {
 			} )
 			.catch( ( error ) => {
 				onNotice( {
-					status: 'error',
+					status: noticeStatusFor( error ),
 					message: errorMessage(
 						error,
 						__(
@@ -204,7 +228,7 @@ export default function PaymentsTab( { onNotice } ) {
 			.catch( ( error ) => {
 				setPending( null );
 				onNotice( {
-					status: 'error',
+					status: noticeStatusFor( error ),
 					message: errorMessage(
 						error,
 						__(
@@ -225,6 +249,7 @@ export default function PaymentsTab( { onNotice } ) {
 			.catch( ( error ) =>
 				setCheckResult( {
 					ok: false,
+					status: noticeStatusFor( error ),
 					message: errorMessage(
 						error,
 						__(
@@ -296,6 +321,14 @@ export default function PaymentsTab( { onNotice } ) {
 						: __( 'Not connected to Mollie.', 'fair-events' ) }
 				</p>
 				{ status.connected && <ConnectionDetails status={ status } /> }
+				{ usable && (
+					<PaymentModeControl
+						mode={ status.mode }
+						disabled={ pending !== null }
+						onSaved={ setStatus }
+						onNotice={ onNotice }
+					/>
+				) }
 
 				{ checkResult && checkResult.ok && (
 					<Notice status="success" isDismissible={ false }>
@@ -312,7 +345,10 @@ export default function PaymentsTab( { onNotice } ) {
 					</Notice>
 				) }
 				{ checkResult && ! checkResult.ok && (
-					<Notice status="error" isDismissible={ false }>
+					<Notice
+						status={ checkResult.status }
+						isDismissible={ false }
+					>
 						{ checkResult.message }
 					</Notice>
 				) }

@@ -9,6 +9,7 @@ namespace FairEvents\API;
 
 use FairEvents\Mollie\Authorization;
 use FairEvents\Mollie\Connection;
+use FairEvents\Mollie\Grant;
 use WP_Error;
 use WP_REST_Controller;
 use WP_REST_Request;
@@ -20,7 +21,8 @@ defined( 'WPINC' ) || die;
 /**
  * `/fair-events/v1/mollie-connection` (#2741): the stored connection for
  * Settings → Payments, and, only while Fair Events owns the connection,
- * starting and completing an authorization and reading the profile back.
+ * starting and completing an authorization, choosing test or live mode,
+ * and reading the profile back.
  *
  * With Fair Payments Connector active, the write routes are not
  * registered: a return from an authorization started before the Connector
@@ -104,6 +106,25 @@ class MollieConnectionController extends WP_REST_Controller {
 
 		register_rest_route(
 			$this->namespace,
+			'/' . $this->rest_base . '/mode',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'set_mode' ),
+					'permission_callback' => array( $this, 'permissions_check' ),
+					'args'                => array(
+						'mode' => array(
+							'type'     => 'string',
+							'enum'     => array( 'test', 'live' ),
+							'required' => true,
+						),
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
 			'/' . $this->rest_base . '/check',
 			array(
 				array(
@@ -171,6 +192,19 @@ class MollieConnectionController extends WP_REST_Controller {
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
+
+		return $this->no_store( Connection::status() );
+	}
+
+	/**
+	 * Set the payment mode the organizer chose. Kept separate from the
+	 * authorization: connecting never changes it (#2741).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response
+	 */
+	public function set_mode( $request ) {
+		Grant::set_mode( (string) $request['mode'] );
 
 		return $this->no_store( Connection::status() );
 	}

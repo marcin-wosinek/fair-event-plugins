@@ -11,9 +11,9 @@ use Mollie\Api\MollieApiClient;
 use Mollie\Api\Exceptions\MollieException;
 use FairPaymentsConnector\AuditLog\AuditLogger;
 use FairPaymentsConnector\Database\PaymentLogRepository;
-use FairPaymentsConnector\OAuth\GrantedScopes;
 use FairEventsShared\Helpers\DisplayText;
 use FairEventsShared\Money;
+use FairEventsShared\Payments\MollieGrant;
 
 defined( 'WPINC' ) || die;
 
@@ -92,126 +92,69 @@ class MolliePaymentHandler {
 			throw new \Exception( esc_html( MollieCredentials::admin_message( $credentials ) ) );
 		}
 
-		$token   = get_option( 'fair_payment_mollie_access_token' );
-		$expires = get_option( 'fair_payment_mollie_token_expires', 0 );
+		// The shared grant refreshes under a lock it also takes when a new
+		// authorization replaces the grant, so two requests never spend the
+		// same refresh token and a refresh never overwrites newer tokens.
+		$result = MollieGrant::access_token();
 
-		// Token valid if not expired (5 min buffer).
-		if ( $token && time() < ( $expires - 300 ) ) {
-			return $token;
+		switch ( $result['status'] ) {
+			case MollieGrant::CURRENT:
+				return $result['token'];
+
+			case MollieGrant::REFRESHED:
+				AuditLogger::record_system_action(
+					'mollie_token_refreshed',
+					__( 'Mollie access token refreshed automatically before expiry.', 'fair-payments-connector' )
+				);
+				return $result['token'];
+
+			case MollieGrant::LOST:
+				$this->debug_log( 'Token refresh failed: connection lost (' . $result['reason'] . ')' );
+				if ( $result['was_connected'] ) {
+					AuditLogger::record_system_action( 'mollie_connection_lost', self::lost_reason( $result['reason'] ) );
+				}
+				return false;
+
+			case MollieGrant::ENCRYPTION_UNAVAILABLE:
+			case MollieGrant::UNRECOVERABLE:
+				throw new \Exception( esc_html( MollieCredentials::admin_message( $result['status'] ) ) );
+
+			default:
+				// Unreachable service, a refresh still running in another
+				// request, or tokens that could not be stored: the connection
+				// stays in place for the next attempt.
+				$this->debug_log( 'Token refresh failed: ' . $result['status'] );
+				return false;
 		}
-
-		// Expired - refresh it.
-		return $this->refresh_access_token();
 	}
 
 	/**
-	 * Refresh OAuth access token
+	 * Audit-log reason for a lost connection.
 	 *
-	 * Contacts fair-platform to exchange refresh token for new access token.
-	 *
-	 * @return string|false New access token or false if refresh failed.
+	 * @param string $reason MollieGrant::LOST_* code.
+	 * @return string
 	 */
-	private function refresh_access_token() {
-		$refresh_token = get_option( 'fair_payment_mollie_refresh_token' );
-
-		if ( empty( $refresh_token ) ) {
-			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-				error_log( '[Fair Payments Connector] Token refresh failed: No refresh token found in database' );
-			}
-			$this->mark_connection_lost( __( 'Mollie connection lost: no refresh token was stored.', 'fair-payments-connector' ) );
-			return false;
+	private static function lost_reason( $reason ) {
+		if ( MollieGrant::LOST_NO_REFRESH_TOKEN === $reason ) {
+			return __( 'Mollie connection lost: no refresh token was stored.', 'fair-payments-connector' );
+		}
+		if ( MollieGrant::LOST_MALFORMED === $reason ) {
+			return __( 'Mollie connection lost: the token refresh response was malformed.', 'fair-payments-connector' );
 		}
 
-		$response = wp_remote_post(
-			'https://fair-event-plugins.com/oauth/refresh',
-			array(
-				'body'    => array( 'refresh_token' => $refresh_token ),
-				'timeout' => 15,
-			)
-		);
-
-		if ( is_wp_error( $response ) ) {
-			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-				error_log( '[Fair Payments Connector] Token refresh failed: HTTP error - ' . $response->get_error_message() . ' (code: ' . $response->get_error_code() . ')' );
-			}
-			return false;
-		}
-
-		$response_body = wp_remote_retrieve_body( $response );
-		$body          = json_decode( $response_body, true );
-
-		if ( json_last_error() !== JSON_ERROR_NONE ) {
-			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-				error_log( '[Fair Payments Connector] Token refresh failed: Invalid JSON response - ' . json_last_error_msg() );
-			}
-			return false;
-		}
-
-		if ( empty( $body['success'] ) ) {
-			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-				$error_message = isset( $body['message'] ) ? $body['message'] : 'Unknown error';
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-				error_log( '[Fair Payments Connector] Token refresh failed: Server returned success=false - ' . $error_message );
-			}
-			$this->mark_connection_lost( __( 'Mollie connection lost: the token refresh request was rejected.', 'fair-payments-connector' ) );
-			return false;
-		}
-
-		// Verify required keys exist in response (nested under data.data).
-		if ( ! isset( $body['data']['data']['access_token'] ) || ! isset( $body['data']['data']['expires_in'] ) ) {
-			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-				error_log( '[Fair Payments Connector] Token refresh failed: Missing required fields in response' );
-			}
-			$this->mark_connection_lost( __( 'Mollie connection lost: the token refresh response was malformed.', 'fair-payments-connector' ) );
-			return false;
-		}
-
-		$new_token  = $body['data']['data']['access_token'];
-		$expires_in = $body['data']['data']['expires_in'];
-		update_option( 'fair_payment_mollie_access_token', $new_token );
-		update_option( 'fair_payment_mollie_token_expires', time() + $expires_in );
-
-		// Mollie may rotate the refresh token; the old one stops working then.
-		$new_refresh_token = $body['data']['data']['refresh_token'] ?? '';
-		if ( is_string( $new_refresh_token ) && '' !== $new_refresh_token ) {
-			update_option( 'fair_payment_mollie_refresh_token', $new_refresh_token );
-		}
-
-		// Replace the recorded permissions only with ones this response
-		// reports. A refresh that says nothing about scopes keeps what the
-		// authorization recorded, and never grants anything by itself.
-		$refreshed_scopes = GrantedScopes::normalize( $body['data']['data']['scope'] ?? null );
-		if ( ! empty( $refreshed_scopes ) ) {
-			GrantedScopes::store( $body['data']['data']['scope'] );
-		}
-
-		AuditLogger::record_system_action(
-			'mollie_token_refreshed',
-			__( 'Mollie access token refreshed automatically before expiry.', 'fair-payments-connector' )
-		);
-
-		return $new_token;
+		return __( 'Mollie connection lost: the token refresh request was rejected.', 'fair-payments-connector' );
 	}
 
 	/**
-	 * Mark the site as disconnected and, if it was actually connected a
-	 * moment ago, record the loss to the audit log. Guarding on the prior
-	 * state keeps this from writing a fresh entry on every failed API call
-	 * while the site is already known to be disconnected.
+	 * Log a refresh failure while debugging.
 	 *
-	 * @param string $reason Generated reason describing why the connection was lost.
+	 * @param string $message Message.
 	 * @return void
 	 */
-	private function mark_connection_lost( $reason ) {
-		$was_connected = (bool) get_option( 'fair_payment_mollie_connected', false );
-		update_option( 'fair_payment_mollie_connected', false );
-
-		if ( $was_connected ) {
-			AuditLogger::record_system_action( 'mollie_connection_lost', $reason );
+	private function debug_log( $message ) {
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			error_log( '[Fair Payments Connector] ' . $message );
 		}
 	}
 

@@ -42,6 +42,43 @@ export function completeMollieAuthorization( { state, handoff, error } ) {
 }
 
 /**
+ * Set the payment mode.
+ *
+ * @param {string} mode `test` or `live`.
+ * @return {Promise<Object>} Connection status.
+ */
+export function saveMollieMode( mode ) {
+	return apiFetch( {
+		path: '/fair-events/v1/mollie-connection/mode',
+		method: 'POST',
+		data: { mode },
+	} );
+}
+
+/**
+ * Notice status for a failed connection request: a cancelled authorization
+ * is information, a failure worth retrying is a warning, anything else that
+ * needs the administrator to act is an error.
+ *
+ * @param {Object} error apiFetch rejection.
+ * @return {string} `info`, `warning` or `error`.
+ */
+export function noticeStatusFor( error ) {
+	const code = error && error.code;
+	if ( code === 'mollie_authorization_cancelled' ) {
+		return 'info';
+	}
+	if (
+		code === 'mollie_unavailable' ||
+		code === 'mollie_refresh_busy' ||
+		code === 'mollie_credentials_unavailable'
+	) {
+		return 'warning';
+	}
+	return 'error';
+}
+
+/**
  * Read the connected profile back from Mollie.
  *
  * @return {Promise<Object>} `{ profile_id, profile_name, mode, refreshed }`.

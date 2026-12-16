@@ -7,6 +7,8 @@
 
 namespace FairPaymentsConnector\OAuth;
 
+use FairEventsShared\Payments\MollieGrant;
+
 defined( 'WPINC' ) || die;
 
 /**
@@ -22,7 +24,7 @@ class GrantedScopes {
 	 * not registered with register_setting(), so it never reaches
 	 * /wp/v2/settings.
 	 */
-	const OPTION = 'fair_payment_mollie_scopes';
+	const OPTION = MollieGrant::SCOPES;
 
 	/**
 	 * Permission needed to read settlements.
@@ -46,18 +48,7 @@ class GrantedScopes {
 	 * @return string[] Unique, well-formed scopes in the order given.
 	 */
 	public static function normalize( $scope ) {
-		if ( ! is_string( $scope ) ) {
-			return array();
-		}
-
-		$scopes = array();
-		foreach ( preg_split( '/\s+/', trim( $scope ) ) as $candidate ) {
-			if ( 1 === preg_match( '/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $candidate ) && ! in_array( $candidate, $scopes, true ) ) {
-				$scopes[] = $candidate;
-			}
-		}
-
-		return $scopes;
+		return MollieGrant::normalize_scopes( $scope );
 	}
 
 	/**
@@ -68,14 +59,7 @@ class GrantedScopes {
 	 * @return void
 	 */
 	public static function store( $scope ) {
-		$scopes = self::normalize( $scope );
-
-		if ( empty( $scopes ) ) {
-			self::clear();
-			return;
-		}
-
-		update_option( self::OPTION, $scopes );
+		MollieGrant::store_scopes( $scope );
 	}
 
 	/**
@@ -93,13 +77,7 @@ class GrantedScopes {
 	 * @return string[]|null
 	 */
 	public static function get() {
-		$scopes = get_option( self::OPTION, null );
-
-		if ( ! is_array( $scopes ) || empty( $scopes ) ) {
-			return null;
-		}
-
-		return array_values( array_filter( $scopes, 'is_string' ) );
+		return MollieGrant::scopes();
 	}
 
 	/**
