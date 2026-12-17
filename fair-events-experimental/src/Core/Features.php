@@ -108,7 +108,7 @@ class Features {
 			),
 			'marketing-tasks'  => array(
 				'label'       => 'Marketing tasks',
-				'description' => 'Dated marketing tasks, such as sharing the weekly summary in WhatsApp groups or posting a WhatsApp Status or Instagram post, each assigned to one team member. Organizers manage them in Fair Events → Marketing Tasks; assignees sign in to see their own tasks on a private page. Saving a task sends no messages and publishes nothing. Requires Team members. Turning this off hides the screens and their APIs and keeps every task.',
+				'description' => 'Dated marketing tasks, such as sharing the weekly summary in WhatsApp groups or posting a WhatsApp Status or Instagram post, each assigned to one team member. Organizers manage them in Marketing → Marketing Tasks, or in Fair Events → Marketing Tasks while Marketing assets is off; assignees sign in to see their own tasks on a private page. Saving a task sends no messages and publishes nothing. Requires Team members. Turning this off hides the screens and their APIs and keeps every task.',
 				'default'     => false,
 			),
 		);
@@ -186,7 +186,7 @@ class Features {
 			),
 			'marketing-tasks'  => array(
 				'label'       => __( 'Marketing tasks', 'fair-events-experimental' ),
-				'description' => __( 'Dated marketing tasks, such as sharing the weekly summary in WhatsApp groups or posting a WhatsApp Status or Instagram post, each assigned to one team member. Organizers manage them in Fair Events → Marketing Tasks; assignees sign in to see their own tasks on a private page. Saving a task sends no messages and publishes nothing. Requires Team members. Turning this off hides the screens and their APIs and keeps every task.', 'fair-events-experimental' ),
+				'description' => __( 'Dated marketing tasks, such as sharing the weekly summary in WhatsApp groups or posting a WhatsApp Status or Instagram post, each assigned to one team member. Organizers manage them in Marketing → Marketing Tasks, or in Fair Events → Marketing Tasks while Marketing assets is off; assignees sign in to see their own tasks on a private page. Saving a task sends no messages and publishes nothing. Requires Team members. Turning this off hides the screens and their APIs and keeps every task.', 'fair-events-experimental' ),
 			),
 		);
 

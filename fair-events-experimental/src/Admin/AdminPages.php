@@ -160,20 +160,6 @@ class AdminPages {
 			);
 		}
 
-		// Marketing tasks — `marketing-tasks` bundle with Team members
-		// (#2605). Not registered while unavailable, so its URL is refused
-		// like any unknown page.
-		if ( \FairEventsExperimental\Services\MarketingTasks::available() ) {
-			$this->page_hooks['fair-events-marketing-tasks'] = add_submenu_page(
-				$parent,
-				__( 'Marketing Tasks', 'fair-events-experimental' ),
-				__( 'Marketing Tasks', 'fair-events-experimental' ),
-				'manage_options',
-				'fair-events-marketing-tasks',
-				array( $this, 'render_marketing_tasks_page' )
-			);
-		}
-
 		// Marketing — `marketing-assets` bundle (#2719, #2731). A top-level
 		// overview of occasions (promotions not tied to an event) and the
 		// event dates that need marketing attention. Not registered while
@@ -201,6 +187,21 @@ class AdminPages {
 				'__return_null'
 			);
 			add_action( 'load-' . $legacy_marketing_hook, array( $this, 'redirect_legacy_marketing_assets_page' ) );
+		}
+
+		// Marketing tasks — `marketing-tasks` bundle with Team members
+		// (#2605). Under Marketing, or under Events while that menu is not
+		// registered. Not registered while unavailable, so its URL is
+		// refused like any unknown page.
+		if ( \FairEventsExperimental\Services\MarketingTasks::available() ) {
+			$this->page_hooks['fair-events-marketing-tasks'] = add_submenu_page(
+				isset( $this->page_hooks['fair-events-marketing'] ) ? 'fair-events-marketing' : $parent,
+				__( 'Marketing Tasks', 'fair-events-experimental' ),
+				__( 'Marketing Tasks', 'fair-events-experimental' ),
+				'manage_options',
+				'fair-events-marketing-tasks',
+				array( $this, 'render_marketing_tasks_page' )
+			);
 		}
 
 		// WhatsApp page — `whatsapp` bundle. The access token lives in
@@ -350,9 +351,8 @@ class AdminPages {
 	}
 
 	/**
-	 * Keep Team members, then Marketing Tasks when registered, immediately
-	 * before Settings in the Events menu, after Organizers when that page is
-	 * registered too.
+	 * Keep Team members immediately before Settings in the Events menu, after
+	 * Organizers when that page is registered too.
 	 *
 	 * @return void
 	 */
@@ -371,17 +371,11 @@ class AdminPages {
 			return;
 		}
 
-		$moved = array( $items[ $team ] );
+		$team_item = $items[ $team ];
 		unset( $items[ $team ] );
-		// Marketing Tasks assigns team members, so it follows them.
-		$tasks = array_search( 'fair-events-marketing-tasks', $slugs, true );
-		if ( false !== $tasks ) {
-			$moved[] = $items[ $tasks ];
-			unset( $items[ $tasks ] );
-		}
 		$items    = array_values( $items );
 		$settings = array_search( 'fair-events-settings', array_column( $items, 2 ), true );
-		array_splice( $items, $settings, 0, $moved );
+		array_splice( $items, $settings, 0, array( $team_item ) );
 
 		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Reordering this WordPress menu requires replacing its submenu array.
 		$submenu[ $parent ] = $items;

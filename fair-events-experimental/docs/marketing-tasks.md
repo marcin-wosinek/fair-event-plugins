@@ -18,8 +18,11 @@ timestamps. Indexed by `(member_id, due_date, id)` and `(due_date, id)`.
 
 ## Access
 
-- Organizers (`manage_options`) use Fair Events → Marketing Tasks and
-  `/fair-events/v1/marketing-tasks` (list, create, read, update) and
+- Organizers (`manage_options`) use Marketing → Marketing Tasks
+  (`admin.php?page=fair-events-marketing-tasks`). While the
+  `marketing-assets` bundle is off there is no Marketing menu, and the same
+  page sits under Fair Events. Its API is `/fair-events/v1/marketing-tasks`
+  (list, create, read, update) and
   `/fair-events/v1/marketing-tasks/assignees`. Tasks are sitewide, not tied
   to an event.
 - Only profiles linked to an existing WordPress account can be assigned.
