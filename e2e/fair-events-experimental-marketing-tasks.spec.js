@@ -11,6 +11,11 @@
  * their list is empty, while the new assignee can open the task. The
  * assignee pages are also checked at a phone width.
  *
+ * The organizer reaches the page through Marketing → Marketing Tasks, or
+ * through Fair Events while the Marketing menu is off; the address is the
+ * same, so bookmarks keep working. With Marketing tasks off, the menu item
+ * is gone and the address is refused.
+ *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-marketing-tasks.spec.js`.
  */
 
@@ -24,6 +29,21 @@ const MY_TASKS = '/?fair_marketing_tasks=mine';
 const SUMMARY_URL =
 	'https://lamutable.es/fair-events-weekly-summary/la-mutable/';
 const PASSWORD = 'Test-password-2605!';
+const MARKETING_MENU = '#toplevel_page_fair-events-marketing';
+const EVENTS_MENU = '#toplevel_page_fair-events-calendar';
+
+/**
+ * The Marketing Tasks entry inside one admin menu.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {string}                          menu Selector of the menu.
+ * @return {import('@playwright/test').Locator} Entry link.
+ */
+function menuEntry( page, menu ) {
+	return page.locator(
+		`${ menu } a[href="admin.php?page=fair-events-marketing-tasks"]`
+	);
+}
 
 /**
  * Site-local date some days from the site's today.
@@ -70,11 +90,13 @@ test.describe( 'Marketing tasks', () => {
 	];
 	let previousTasks;
 	let previousTeam;
+	let previousAssets;
 	let taskId;
 
 	test.beforeAll( () => {
 		previousTasks = setExperimentalFeature( 'marketing-tasks', true );
 		previousTeam = setExperimentalFeature( 'team-members', true );
+		previousAssets = setExperimentalFeature( 'marketing-assets', true );
 		for ( const person of people ) {
 			person.userId = Number(
 				wpCli(
@@ -107,6 +129,53 @@ test.describe( 'Marketing tasks', () => {
 		}
 		setExperimentalFeature( 'marketing-tasks', previousTasks );
 		setExperimentalFeature( 'team-members', previousTeam );
+		setExperimentalFeature( 'marketing-assets', previousAssets );
+	} );
+
+	test( 'organizer opens the page from the Marketing menu, or from Fair Events without it', async ( {
+		page,
+	} ) => {
+		const addTask = page.getByRole( 'button', { name: 'Add task' } );
+		await loginAsAdmin( page );
+
+		// Marketing → Marketing Tasks, and nowhere else.
+		await page.goto( '/wp-admin/admin.php?page=fair-events-marketing' );
+		await expect( menuEntry( page, MARKETING_MENU ) ).toBeVisible();
+		await expect( menuEntry( page, EVENTS_MENU ) ).toHaveCount( 0 );
+
+		// The entry opens the unchanged address, so bookmarks still work.
+		// Opened directly: clicking #adminmenu links can stall headless runs.
+		await page.goto( ADMIN_PAGE );
+		await expect( addTask ).toBeVisible();
+		await expect( page.locator( MARKETING_MENU ) ).toHaveClass(
+			/wp-has-current-submenu/
+		);
+
+		// Without the Marketing menu the page falls back to Fair Events.
+		setExperimentalFeature( 'marketing-assets', false );
+		try {
+			await page.goto( ADMIN_PAGE );
+			await expect( addTask ).toBeVisible();
+			await expect( page.locator( MARKETING_MENU ) ).toHaveCount( 0 );
+			await expect( menuEntry( page, EVENTS_MENU ) ).toBeVisible();
+		} finally {
+			setExperimentalFeature( 'marketing-assets', true );
+		}
+
+		// Marketing tasks off: no menu item, and the address is refused.
+		setExperimentalFeature( 'marketing-tasks', false );
+		try {
+			await page.goto( '/wp-admin/admin.php?page=fair-events-marketing' );
+			await expect( page.locator( MARKETING_MENU ) ).toHaveCount( 1 );
+			await expect( menuEntry( page, '#adminmenu' ) ).toHaveCount( 0 );
+			await page.goto( ADMIN_PAGE );
+			await expect( page.locator( 'body' ) ).toContainText(
+				'The requested page does not exist.'
+			);
+			await expect( addTask ).toHaveCount( 0 );
+		} finally {
+			setExperimentalFeature( 'marketing-tasks', true );
+		}
 	} );
 
 	test( 'organizer assigns and reassigns; assignees find and open it', async ( {
