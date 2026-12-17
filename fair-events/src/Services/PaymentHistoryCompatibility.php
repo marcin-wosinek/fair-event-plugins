@@ -9,6 +9,7 @@ namespace FairEvents\Services;
 
 use FairEvents\Database\Schema;
 use FairEvents\Models\PaymentHistoryFinding;
+use FairEventsShared\Payments\PaymentTables;
 
 defined( 'WPINC' ) || die;
 
@@ -194,27 +195,15 @@ class PaymentHistoryCompatibility {
 	}
 
 	/**
-	 * Whether Connector's transactions can be read: the plugin is active and
-	 * its table exists. When false, revenue is unavailable, never zero.
-	 * Active means its main file ran (FAIR_PAYMENTS_CONNECTOR_VERSION), not
-	 * only that its classes autoload: another plugin's Composer autoloader
-	 * can still find them while Connector is deactivated.
+	 * Whether payment transactions can be read: the shared table exists.
+	 * Whether Fair Payments Connector is active makes no difference, so the
+	 * same payments count before and after it is deactivated (#2739). When
+	 * false, revenue is unavailable, never zero.
 	 *
 	 * @return bool
 	 */
 	public static function payment_information_available() {
-		if ( ! defined( 'FAIR_PAYMENTS_CONNECTOR_VERSION' )
-			|| ! class_exists( \FairPaymentsConnector\Models\Transaction::class )
-			|| ! method_exists( \FairPaymentsConnector\Models\Transaction::class, 'get_by_id' )
-			|| ! class_exists( \FairPaymentsConnector\Database\Schema::class )
-			|| ! method_exists( \FairPaymentsConnector\Database\Schema::class, 'get_payments_table_name' )
-		) {
-			return false;
-		}
-
-		global $wpdb;
-		$table = \FairPaymentsConnector\Database\Schema::get_payments_table_name();
-		return $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+		return PaymentTables::exists( PaymentTables::transactions() );
 	}
 
 	/**

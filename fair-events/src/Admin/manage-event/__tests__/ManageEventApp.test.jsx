@@ -592,6 +592,34 @@ describe( 'Finance tab availability (#2110)', () => {
 		}
 	);
 
+	it( 'shows payments without the Connector’s own list when only Fair Events is active (#2739)', async () => {
+		window.history.replaceState( {}, '', '?tab=finance' );
+		window.fairPaymentsConnector = {
+			connectorActive: '',
+			paymentsAvailable: '1',
+			currency: 'EUR',
+		};
+		window.fairEventsManageEventData.financeActive = '';
+
+		render( <ManageEventApp /> );
+
+		expect(
+			await screen.findByRole( 'tab', { name: 'Finance' } )
+		).toBeInTheDocument();
+		await waitFor( () =>
+			expect(
+				apiFetch.mock.calls.some( ( [ { path } ] ) =>
+					path.endsWith( '/finance-summary' )
+				)
+			).toBe( true )
+		);
+		expect(
+			apiFetch.mock.calls.some( ( [ { path } ] ) =>
+				path.startsWith( '/fair-payments-connector/' )
+			)
+		).toBe( false );
+	} );
+
 	it( 'offers only payments when Fair Finance is inactive', async () => {
 		window.history.replaceState( {}, '', '?tab=finance' );
 		window.fairPaymentsConnector = {

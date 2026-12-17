@@ -8,6 +8,7 @@
 namespace FairEvents\Services;
 
 use FairEvents\Models\SignupPaymentLink;
+use FairEventsShared\Payments\PaymentTables;
 
 defined( 'WPINC' ) || die;
 
@@ -105,7 +106,7 @@ class PaymentMode {
 			return $modes;
 		}
 
-		$table    = \FairPaymentsConnector\Database\Schema::get_payments_table_name();
+		$table    = PaymentTables::transactions();
 		$provider = self::provider_column() ? 'provider_mode' : 'NULL AS provider_mode';
 		$rows     = array();
 		foreach ( array_chunk( $transaction_ids, self::CHUNK ) as $chunk ) {
@@ -162,7 +163,7 @@ class PaymentMode {
 						FROM %i AS lk INNER JOIN %i AS t ON t.id = lk.transaction_id
 						WHERE lk.signup_id IN ( ' . implode( ', ', array_fill( 0, count( $chunk ), '%d' ) ) . " ) AND lk.role = %s AND t.status = 'paid'",
 						array_merge(
-							array( SignupPaymentLink::table(), \FairPaymentsConnector\Database\Schema::get_payments_table_name() ),
+							array( SignupPaymentLink::table(), PaymentTables::transactions() ),
 							$chunk,
 							array( SignupPaymentLink::ROLE_CHARGE )
 						)
@@ -221,10 +222,10 @@ class PaymentMode {
 		global $wpdb;
 
 		$transaction_ids = self::ids( $transaction_ids );
-		if ( ! $transaction_ids || ! method_exists( \FairPaymentsConnector\Database\Schema::class, 'get_log_table_name' ) ) {
+		if ( ! $transaction_ids ) {
 			return array();
 		}
-		$table = \FairPaymentsConnector\Database\Schema::get_log_table_name();
+		$table = PaymentTables::log();
 		if ( $table !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) {
 			return array();
 		}
@@ -257,7 +258,7 @@ class PaymentMode {
 
 		if ( null === self::$provider_column ) {
 			self::$provider_column = (bool) $wpdb->get_results(
-				$wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', \FairPaymentsConnector\Database\Schema::get_payments_table_name(), 'provider_mode' )
+				$wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', PaymentTables::transactions(), 'provider_mode' )
 			);
 		}
 		return self::$provider_column;

@@ -11,6 +11,7 @@ use FairEvents\Helpers\EventTiming;
 use FairEvents\Models\PaymentHistoryFinding;
 use FairEvents\Models\SignupPaymentLink;
 use FairEventsShared\LineItemTotals;
+use FairEventsShared\Payments\PaymentTables;
 
 defined( 'WPINC' ) || die;
 
@@ -500,7 +501,7 @@ class PurchasePaymentHistory {
 					WHERE t.status = 'paid' AND lk.role <> %s AND lk.created_at >= %s AND lk.created_at < %s",
 					SignupPaymentLink::table(),
 					$wpdb->prefix . 'fair_events_signups',
-					\FairPaymentsConnector\Database\Schema::get_payments_table_name(),
+					PaymentTables::transactions(),
 					SignupPaymentLink::ROLE_LEGACY_REFUND_RECORD,
 					(string) $from,
 					(string) $to
@@ -627,7 +628,7 @@ class PurchasePaymentHistory {
 				WHERE {$column} IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . " ) AND t.status = 'paid' AND lk.role <> %s
 				ORDER BY lk.id ASC",
 				array_merge(
-					array( SignupPaymentLink::table(), $wpdb->prefix . 'fair_events_signups', \FairPaymentsConnector\Database\Schema::get_payments_table_name() ),
+					array( SignupPaymentLink::table(), $wpdb->prefix . 'fair_events_signups', PaymentTables::transactions() ),
 					$ids,
 					array( SignupPaymentLink::ROLE_LEGACY_REFUND_RECORD )
 				)
@@ -659,7 +660,7 @@ class PurchasePaymentHistory {
 				WHERE lk.transaction_id IN ( ' . implode( ', ', array_fill( 0, count( $transaction_ids ), '%d' ) ) . ' ) AND lk.role <> %s
 				GROUP BY lk.transaction_id, t.amount',
 				array_merge(
-					array( SignupPaymentLink::table(), \FairPaymentsConnector\Database\Schema::get_payments_table_name() ),
+					array( SignupPaymentLink::table(), PaymentTables::transactions() ),
 					$transaction_ids,
 					array( SignupPaymentLink::ROLE_LEGACY_REFUND_RECORD )
 				)
@@ -728,7 +729,7 @@ class PurchasePaymentHistory {
 				AND ( t.metadata LIKE %s OR t.metadata LIKE %s ) AND t.metadata NOT LIKE %s
 				AND NOT EXISTS ( SELECT 1 FROM %i AS lk WHERE lk.transaction_id = t.id ){$findings}
 				ORDER BY t.id ASC LIMIT 500",
-				\FairPaymentsConnector\Database\Schema::get_payments_table_name(),
+				PaymentTables::transactions(),
 				'%' . $wpdb->esc_like( '"event_date_id":' . (int) $event_date_id ) . '%',
 				'%' . $wpdb->esc_like( '"event_date_id":"' . (int) $event_date_id . '"' ) . '%',
 				'%' . $wpdb->esc_like( PaymentAttribution::SOURCE_GET_TICKETS ) . '%',
@@ -797,7 +798,7 @@ class PurchasePaymentHistory {
 		foreach ( (array) $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT id, status, amount, currency, created_at FROM %i WHERE id IN ( ' . implode( ', ', array_fill( 0, count( $transaction_ids ), '%d' ) ) . ' )',
-				array_merge( array( \FairPaymentsConnector\Database\Schema::get_payments_table_name() ), $transaction_ids )
+				array_merge( array( PaymentTables::transactions() ), $transaction_ids )
 			),
 			ARRAY_A
 		) as $row ) {

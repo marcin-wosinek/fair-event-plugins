@@ -10,6 +10,9 @@
 namespace FairEvents\Hooks;
 
 use FairEvents\Core\Cron;
+use FairEvents\Payments\PaymentGateway;
+use FairEvents\Payments\PaymentLog;
+use FairEvents\Services\PaymentTablesOwner;
 use FairEvents\Services\PurchaseLifecycle;
 
 defined( 'WPINC' ) || die;
@@ -86,14 +89,20 @@ class PaymentHooks {
 	}
 
 	/**
-	 * Retain and mark expired pending-payment rows, and drop the checkout
-	 * keys of purchases that ended unconfirmed long ago.
+	 * Retain and mark expired pending-payment rows, drop the checkout keys
+	 * of purchases that ended unconfirmed long ago, and prune the payment
+	 * log when no Connector does.
 	 *
 	 * @return void
 	 */
 	public static function cleanup_expired_signups() {
 		\FairEvents\Models\EventSignup::expire_pending();
 		\FairEvents\Models\CheckoutKey::delete_stale();
+
+		// The Connector prunes the payment log while it is active.
+		if ( PaymentGateway::is_standalone() && PaymentTablesOwner::tables_ready() ) {
+			PaymentLog::prune();
+		}
 	}
 
 	/**

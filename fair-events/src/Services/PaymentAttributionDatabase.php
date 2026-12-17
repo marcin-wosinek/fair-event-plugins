@@ -7,6 +7,8 @@
 
 namespace FairEvents\Services;
 
+use FairEvents\Payments\TransactionStore;
+
 defined( 'WPINC' ) || die;
 
 /**
@@ -37,14 +39,12 @@ class PaymentAttributionDatabase implements PaymentAttributionSources {
 			return null;
 		}
 
-		$transaction = \FairPaymentsConnector\Models\Transaction::get_by_id( (int) $transaction_id );
+		$transaction = TransactionStore::get( (int) $transaction_id );
 		if ( ! $transaction ) {
 			return null;
 		}
 
-		$line_items = class_exists( \FairPaymentsConnector\Models\LineItem::class )
-			? (array) \FairPaymentsConnector\Models\LineItem::get_by_transaction_id( (int) $transaction_id )
-			: array();
+		$line_items = TransactionStore::line_items( (int) $transaction_id );
 
 		return array(
 			'id'         => (int) $transaction->id,

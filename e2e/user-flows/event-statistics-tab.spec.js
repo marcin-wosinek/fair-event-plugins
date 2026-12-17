@@ -10,8 +10,8 @@
  *
  * Statistics read Fair Events records with no reader activation recorded
  * (#2141, #2251): the tab works with Fair Audience deactivated and shows the
- * same results after it is reactivated, and without Fair Payments Connector
- * it says revenue is unavailable instead of showing 0.
+ * same results after it is reactivated, and with Fair Payments Connector
+ * deactivated (#2739).
  *
  * The layout uses the available width (#2114): sales and activity charts
  * pair up on wide screens and stack otherwise, capacity bars span their
@@ -150,7 +150,7 @@ test.describe( 'Event Statistics on Fair Events records', () => {
 		}
 	} );
 
-	test( 'works without Fair Audience and says when revenue is unavailable', async ( {
+	test( 'works the same without Fair Audience or Fair Payments Connector', async ( {
 		page,
 		seedEvent,
 	} ) => {
@@ -187,15 +187,7 @@ test.describe( 'Event Statistics on Fair Events records', () => {
 			`/wp-admin/admin.php?page=fair-events-event-statistics&event_date_id=${ event.eventDateId }`
 		);
 		await expect( summary.getByText( '0 tickets' ) ).toBeVisible();
-		await expect(
-			summary.getByText( 'Revenue unavailable' )
-		).toBeVisible();
-		await expect( summary.getByText( /€/ ) ).toHaveCount( 0 );
-		await expect(
-			page
-				.locator( '.components-notice' )
-				.getByText( /Activate Fair Payments Connector/ )
-		).toBeVisible();
+		expect( await summary.innerText() ).toBe( before );
 
 		wpCli( 'plugin activate fair-payments-connector' );
 		connectorDeactivated = false;

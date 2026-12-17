@@ -29,9 +29,8 @@
  *                         paid? (amount)}]}
  *                  Confirmed purchases with their ticket units and activity
  *                  selections, written with Fair Events' own tables only. A
- *                  `paid` purchase also gets a paid Connector transaction and
- *                  its charge link when Connector is active, and stays
- *                  unpaid otherwise.
+ *                  `paid` purchase also gets a paid transaction in the shared
+ *                  payment tables and its charge link.
  *
  * Prints one `E2E_FRESH_INSTALL:{json}` line.
  *
@@ -91,6 +90,8 @@ switch ( $fixture_action ) {
 		$shared_options = array(
 			\FairEventsShared\Payments\PaymentSchema::MARKER_OPTION,
 			\FairEventsShared\Payments\PaymentSchema::SHARE_TICKET_BUYER_EMAIL_OPTION,
+			// No stored Mollie token needs encrypting (#2739).
+			\FairEventsShared\Payments\MollieGrant::CONVERSION_OPTION,
 		);
 		$payment_tables = $tables_like( $wpdb->prefix . 'fair_payment' );
 		$payment_opts   = $option_names( 'fair_payment' );
@@ -110,9 +111,6 @@ switch ( $fixture_action ) {
 		$event_date_id = (int) $data['eventDateId'];
 		$ticket_type   = (int) $data['ticketTypeId'];
 		$transactions  = $wpdb->prefix . 'fair_payment_transactions';
-		// Fair Events creates the shared transactions table too (#2750), so
-		// only an active Connector means the site takes payments.
-		$has_connector = in_array( 'fair-payments-connector/fair-payments-connector.php', (array) get_option( 'active_plugins', array() ), true );
 
 		if ( array_key_exists( 'eventCapacity', $data ) ) {
 			$wpdb->update( $wpdb->prefix . 'fair_event_dates', array( 'capacity' => $data['eventCapacity'] ), array( 'id' => $event_date_id ) );
@@ -185,7 +183,7 @@ switch ( $fixture_action ) {
 				}
 			}
 
-			if ( isset( $purchase['paid'] ) && $has_connector ) {
+			if ( isset( $purchase['paid'] ) ) {
 				$wpdb->insert(
 					$transactions,
 					array(

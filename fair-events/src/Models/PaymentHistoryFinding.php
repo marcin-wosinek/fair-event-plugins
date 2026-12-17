@@ -439,7 +439,7 @@ class PaymentHistoryFinding {
 		return array(
 			'EXISTS ( SELECT 1 FROM %i AS t WHERE t.id = ' . $transaction_id . ' AND ' . implode( ' AND ', $conditions ) . ' )',
 			array_merge(
-				array( \FairPaymentsConnector\Database\Schema::get_payments_table_name(), self::SOURCE_TRANSACTION ),
+				array( \FairEventsShared\Payments\PaymentTables::transactions(), self::SOURCE_TRANSACTION ),
 				$args
 			),
 		);

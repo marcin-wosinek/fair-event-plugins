@@ -13,6 +13,7 @@ use FairEvents\Models\EventTicketActivity;
 use FairEvents\Models\PaymentHistoryFinding;
 use FairEvents\Models\PaymentShadowWork;
 use FairEvents\Models\SignupPaymentLink;
+use FairEvents\Payments\TransactionStore;
 
 defined( 'WPINC' ) || die;
 
@@ -101,7 +102,7 @@ class PurchaseLifecycle {
 		if ( ! $transaction ) {
 			return PaymentHistoryCompatibility::payment_information_available()
 				? new \WP_Error( 'missing_transaction', 'The transaction does not exist in Fair Payments Connector.', array( 'transaction_id' => $transaction_id ) )
-				: new \WP_Error( 'payment_information_unavailable', 'Payment information can\'t be read because Fair Payments Connector is inactive or not installed.', array( 'transaction_id' => $transaction_id ) );
+				: new \WP_Error( 'payment_information_unavailable', 'Payment information can\'t be read because the payment tables are missing.', array( 'transaction_id' => $transaction_id ) );
 		}
 
 		// A Fair Audience attempt pays for the purchases its relationships
@@ -950,7 +951,7 @@ class PurchaseLifecycle {
 
 		$history = PaymentLinks::get_for_signup( $signup_id );
 		if ( 'available' !== $history['payment_information'] ) {
-			return new \WP_Error( 'payment_information_unavailable', 'Payment information can\'t be read because Fair Payments Connector is inactive or not installed.' );
+			return new \WP_Error( 'payment_information_unavailable', 'Payment information can\'t be read because the payment tables are missing.' );
 		}
 
 		return array(
@@ -1076,7 +1077,7 @@ class PurchaseLifecycle {
 		if ( $transaction_id <= 0 || ! PaymentHistoryCompatibility::payment_information_available() ) {
 			return null;
 		}
-		$transaction = \FairPaymentsConnector\Models\Transaction::get_by_id( (int) $transaction_id );
+		$transaction = TransactionStore::get( (int) $transaction_id );
 		return $transaction ? $transaction : null;
 	}
 }

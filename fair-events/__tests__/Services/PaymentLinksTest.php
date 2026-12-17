@@ -142,6 +142,17 @@ class Payment_Links_WPDB {
 	}
 
 	/**
+	 * A transaction the test seeded in $GLOBALS['_fair_test_transactions'].
+	 *
+	 * @param array $prepared Prepared query.
+	 * @return object|null
+	 */
+	public function get_row( $prepared ) {
+		$transaction = $GLOBALS['_fair_test_transactions'][ (int) $prepared['args'][1] ] ?? null;
+		return $transaction ? (object) $transaction : null;
+	}
+
+	/**
 	 * Links by transaction or signup.
 	 *
 	 * @param array $prepared Prepared query.
@@ -252,16 +263,6 @@ class PaymentLinksTest extends TestCase {
 	}
 
 	/**
-	 * Load an active Connector.
-	 *
-	 * @return void
-	 */
-	private static function activate_connector() {
-		require_once __DIR__ . '/fakes/payments-connector/transaction.php';
-		require_once __DIR__ . '/fakes/payments-connector/schema.php';
-	}
-
-	/**
 	 * A link for signup $signup_id.
 	 *
 	 * @param int   $signup_id Signup ID.
@@ -287,10 +288,7 @@ class PaymentLinksTest extends TestCase {
 	 *
 	 * @return void
 	 */
-	#[RunInSeparateProcess]
-	#[PreserveGlobalState( false )]
 	public function test_writes_set_atomically_under_lock_and_repeats_as_no_op() {
-		self::activate_connector();
 		$set = array( self::link( 5, 12 ), self::link( 6, 12 ), self::link( 7, 12 ) );
 
 		$result = PaymentLinks::write( 77, $set );
@@ -317,10 +315,7 @@ class PaymentLinksTest extends TestCase {
 	 *
 	 * @return void
 	 */
-	#[RunInSeparateProcess]
-	#[PreserveGlobalState( false )]
 	public function test_failed_insert_rolls_back_whole_set() {
-		self::activate_connector();
 		$this->db->fail_insert = 2;
 
 		$result = PaymentLinks::write( 77, array( self::link( 5, 12 ), self::link( 6, 12 ) ) );
@@ -336,10 +331,7 @@ class PaymentLinksTest extends TestCase {
 	 *
 	 * @return void
 	 */
-	#[RunInSeparateProcess]
-	#[PreserveGlobalState( false )]
 	public function test_refused_sets_write_nothing() {
-		self::activate_connector();
 		PaymentLinks::write( 77, array( self::link( 5, 30 ) ) );
 
 		$this->assertSame( 'allocation_exceeds_total', PaymentLinks::write( 77, array( self::link( 6, 6.01 ) ) )->get_error_code() );
@@ -354,10 +346,7 @@ class PaymentLinksTest extends TestCase {
 	 *
 	 * @return void
 	 */
-	#[RunInSeparateProcess]
-	#[PreserveGlobalState( false )]
 	public function test_busy_lock_writes_nothing() {
-		self::activate_connector();
 		$this->db->lock_available = false;
 
 		$this->assertSame( 'payment_links_busy', PaymentLinks::write( 77, array( self::link( 5, 1 ) ) )->get_error_code() );
@@ -365,12 +354,13 @@ class PaymentLinksTest extends TestCase {
 	}
 
 	/**
-	 * Without Connector, or for a deleted transaction, nothing is written,
-	 * and the outcome says why.
+	 * Without the payment tables nothing is written, and the outcome says why.
 	 *
 	 * @return void
 	 */
-	public function test_unavailable_connector_or_missing_transaction_is_explicit() {
+	public function test_missing_payment_tables_are_explicit() {
+		$this->db->tables = array( 'wp_fair_events_signup_payment_links' );
+
 		$this->assertSame( 'payment_information_unavailable', PaymentLinks::write( 77, array( self::link( 5, 1 ) ) )->get_error_code() );
 		$this->assertSame( array(), $this->db->links );
 	}
@@ -380,11 +370,7 @@ class PaymentLinksTest extends TestCase {
 	 *
 	 * @return void
 	 */
-	#[RunInSeparateProcess]
-	#[PreserveGlobalState( false )]
 	public function test_missing_transaction_is_explicit() {
-		self::activate_connector();
-
 		$this->assertSame( 'missing_transaction', PaymentLinks::write( 78, array( self::link( 5, 1 ) ) )->get_error_code() );
 	}
 
@@ -405,15 +391,12 @@ class PaymentLinksTest extends TestCase {
 	}
 
 	/**
-	 * Links survive a deleted transaction and an inactive Connector; the
+	 * Links survive a deleted transaction and missing payment tables; the
 	 * reader says the state instead of reporting zero.
 	 *
 	 * @return void
 	 */
-	#[RunInSeparateProcess]
-	#[PreserveGlobalState( false )]
 	public function test_reader_reports_missing_and_unavailable_transactions() {
-		self::activate_connector();
 		PaymentLinks::write( 77, array( self::link( 5, 30 ) ) );
 		$GLOBALS['_fair_test_transactions'][79] = array(
 			'id'         => 79,
@@ -445,11 +428,7 @@ class PaymentLinksTest extends TestCase {
 	 *
 	 * @return void
 	 */
-	#[RunInSeparateProcess]
-	#[PreserveGlobalState( false )]
 	public function test_capabilities_keep_authority_unchanged_in_stage_two() {
-		self::activate_connector();
-
 		$this->assertTrue( PaymentHistoryCompatibility::storage_available() );
 		$this->assertTrue( PaymentHistoryCompatibility::purchase_provenance_available() );
 		$this->assertTrue( PaymentHistoryCompatibility::payment_information_available() );
@@ -469,10 +448,7 @@ class PaymentLinksTest extends TestCase {
 	 *
 	 * @return void
 	 */
-	#[RunInSeparateProcess]
-	#[PreserveGlobalState( false )]
 	public function test_cutover_follows_the_recorded_activation_only() {
-		self::activate_connector();
 		$option = PaymentHistoryCompatibility::STATE_OPTION;
 
 		$GLOBALS['_fair_test_options'][ $option ]                                     = array( 'status' => 'verified' );
@@ -502,11 +478,7 @@ class PaymentLinksTest extends TestCase {
 	 *
 	 * @return void
 	 */
-	#[RunInSeparateProcess]
-	#[PreserveGlobalState( false )]
 	public function test_reconciliation_needs_its_audit_schema() {
-		self::activate_connector();
-
 		$this->assertTrue( PaymentHistoryCompatibility::reconciliation_available() );
 
 		$GLOBALS['_fair_test_options']['fair_events_db_version'] = '3.51.0';

@@ -44,8 +44,8 @@ import {
 	formatPurchase,
 	formatUtcDateTime,
 	toCents,
-	transactionUrl,
 } from './format.js';
+import PaymentLink from '../PaymentLink.js';
 
 const LINK_ROLES = [ 'charge', 'additional_charge', 'upgrade' ];
 
@@ -181,7 +181,7 @@ function TransactionSummary( { context } ) {
 		return (
 			<Notice status="warning" isDismissible={ false }>
 				{ __(
-					'Payment information can’t be read because Fair Payments Connector is inactive or not installed.',
+					'Payment information can’t be read because the payment tables are missing.',
 					'fair-events'
 				) }
 			</Notice>
@@ -222,8 +222,7 @@ function TransactionSummary( { context } ) {
 						statuses[ transaction.status ] ?? transaction.status
 					),
 					{
-						// eslint-disable-next-line jsx-a11y/anchor-has-content -- content comes from the translated string.
-						a: <a href={ transactionUrl( transaction.id ) } />,
+						a: <PaymentLink transactionId={ transaction.id } />,
 					}
 				) }
 			</dd>
@@ -944,7 +943,7 @@ export default function FindingModal( { findingId, onClose, onDecided } ) {
 									'payment_information_unavailable' && (
 									<p>
 										{ __(
-											'Linking needs Fair Payments Connector to be active. You can still mark the record as reviewed.',
+											'Nothing can be linked until payment information can be read. You can still mark the record as reviewed.',
 											'fair-events'
 										) }
 									</p>

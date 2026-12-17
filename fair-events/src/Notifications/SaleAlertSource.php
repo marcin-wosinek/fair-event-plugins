@@ -12,7 +12,9 @@ use FairEvents\Models\EventDates;
 use FairEvents\Models\EventSignup;
 use FairEvents\Models\EventTicket;
 use FairEvents\Models\TicketType;
+use FairEvents\Payments\TransactionStore;
 use FairEvents\Services\PaymentAttributionDatabase;
+use FairEvents\Services\PaymentHistoryCompatibility;
 use FairEvents\Services\PaymentMode;
 use FairEvents\Services\PurchaseLifecycle;
 
@@ -112,10 +114,10 @@ class SaleAlertSource {
 	 * @return array|null
 	 */
 	private static function transaction( $transaction_id ) {
-		if ( ! class_exists( \FairPaymentsConnector\Models\Transaction::class ) ) {
+		if ( ! PaymentHistoryCompatibility::payment_information_available() ) {
 			return null;
 		}
-		$transaction = \FairPaymentsConnector\Models\Transaction::get_by_id( $transaction_id );
+		$transaction = TransactionStore::get( $transaction_id );
 		if ( ! $transaction ) {
 			return null;
 		}

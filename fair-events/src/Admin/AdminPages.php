@@ -581,26 +581,30 @@ class AdminPages {
 				$localized_data
 			);
 
-			// `connectorActive` is always present so the tickets screen can tell
-			// "connector plugin missing" apart from "installed but unconfigured"
-			// — the JS shows a different warning for each. `paymentConfigured`
-			// and `settingsUrl` only exist when the connector is active.
+			// `paymentConfigured` says whether paid tickets can be sold now,
+			// by whichever plugin owns payments. `settingsUrl` is where Mollie
+			// is connected; it is absent when only the Connector could offer
+			// that and it isn't active. `connectorActive` gates links to the
+			// Connector's own screens and lists.
 			// The constant proves the plugin itself loaded: its classes can
 			// still be autoloadable when it is inactive (e.g. through another
 			// plugin's or a test double's Composer autoloader).
 			$connector_active        = defined( 'FAIR_PAYMENTS_CONNECTOR_VERSION' )
 				&& class_exists( '\FairPaymentsConnector\Payment\MolliePaymentHandler' );
+			$payment_configured      = \FairEvents\Payments\PaymentGateway::is_configured();
 			$payments_connector_data = array(
-				'currency'        => Money::site_currency(),
-				'connectorActive' => $connector_active,
+				'currency'          => Money::site_currency(),
+				'connectorActive'   => $connector_active,
+				'paymentConfigured' => $payment_configured,
+				// Online payments to show: some can be taken, or some exist.
+				'paymentsAvailable' => $connector_active || $payment_configured
+					|| ( \FairEvents\Services\PaymentHistoryCompatibility::payment_information_available() && \FairEvents\Payments\TransactionStore::has_any() ),
 			);
 
-			// Reuse the connector's own "configured" definition rather than
-			// re-reading its options here, so the notice matches the
-			// top-of-page admin notice in fair-payments-connector.
 			if ( $connector_active ) {
-				$payments_connector_data['paymentConfigured'] = \FairPaymentsConnector\Payment\MolliePaymentHandler::is_configured();
-				$payments_connector_data['settingsUrl']       = admin_url( 'admin.php?page=fair-payments-connector-settings' );
+				$payments_connector_data['settingsUrl'] = admin_url( 'admin.php?page=fair-payments-connector-settings' );
+			} elseif ( \FairEvents\Core\Features::is_enabled( 'mollie-connection' ) && \FairEvents\Payments\PaymentGateway::is_standalone() ) {
+				$payments_connector_data['settingsUrl'] = admin_url( 'admin.php?page=fair-events-settings&tab=payments' );
 			}
 
 			wp_localize_script(
@@ -711,7 +715,9 @@ class AdminPages {
 				'fair-events-payment-history',
 				'fairEventsPaymentHistoryData',
 				array(
-					'manageEventUrl' => admin_url( 'admin.php?page=fair-events-manage-event' ),
+					'manageEventUrl'  => admin_url( 'admin.php?page=fair-events-manage-event' ),
+					// Whether payments can link to the Connector's page.
+					'connectorActive' => defined( 'FAIR_PAYMENTS_CONNECTOR_VERSION' ),
 				)
 			);
 

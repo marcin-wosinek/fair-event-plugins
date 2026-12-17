@@ -14,6 +14,9 @@ use FairEvents\Models\EventTicketActivity;
 use FairEvents\Models\SignupPaymentLink;
 use FairEvents\Models\TicketRefund;
 use FairEvents\Models\TicketType;
+use FairEvents\Payments\PaymentGateway;
+use FairEvents\Payments\StandaloneRefunds;
+use FairEvents\Payments\TransactionStore;
 use FairEventsShared\LineItemTotals;
 use WP_Error;
 
@@ -363,7 +366,7 @@ class TicketRefunds {
 		if ( ! TicketRefund::available() ) {
 			return self::ineligible( 'refunds_unavailable' );
 		}
-		if ( ! class_exists( \FairPaymentsConnector\API\RefundAPI::class ) || ! class_exists( \FairPaymentsConnector\Models\Transaction::class ) ) {
+		if ( ! PaymentGateway::supports_refunds() ) {
 			return self::ineligible( 'refunds_unavailable' );
 		}
 
@@ -426,7 +429,7 @@ class TicketRefunds {
 			return self::ineligible( 'payment_already_refunded', $summary );
 		}
 
-		$available = \FairPaymentsConnector\API\RefundAPI::availability( (int) $transaction->id );
+		$available = PaymentGateway::refund_availability( (int) $transaction->id );
 		if ( is_wp_error( $available ) ) {
 			$reason = 'refund_scopes_missing' === $available->get_error_code() ? 'reauthorization_required' : 'payment_not_refundable';
 			return self::ineligible( $reason, $summary, $available->get_error_message() );
@@ -471,7 +474,7 @@ class TicketRefunds {
 				return self::ineligible( 'unclear_charge' );
 			}
 
-			$transaction = \FairPaymentsConnector\Models\Transaction::get_by_id( (int) $link->transaction_id );
+			$transaction = TransactionStore::get( (int) $link->transaction_id );
 			if ( ! $transaction || 'paid' !== (string) $transaction->status ) {
 				continue;
 			}
@@ -532,7 +535,7 @@ class TicketRefunds {
 	 * @return object|WP_Error The line item.
 	 */
 	private static function ticket_line( $transaction, int $quantity, int $units, int $extras = 0 ) {
-		$lines = (array) \FairPaymentsConnector\Models\LineItem::get_by_transaction_id( (int) $transaction->id );
+		$lines = (array) TransactionStore::line_items( (int) $transaction->id );
 
 		$ticket_lines = array();
 		$other_cents  = 0;
@@ -619,7 +622,7 @@ class TicketRefunds {
 	 *         The error code is the ineligibility reason.
 	 */
 	private static function plan_activity( $ticket, $activity ) {
-		if ( ! TicketRefund::available() || ! class_exists( \FairPaymentsConnector\API\RefundAPI::class ) || ! class_exists( \FairPaymentsConnector\Models\Transaction::class ) ) {
+		if ( ! TicketRefund::available() || ! PaymentGateway::supports_refunds() ) {
 			return self::ineligible( 'refunds_unavailable' );
 		}
 
@@ -669,7 +672,7 @@ class TicketRefunds {
 		// The payment's lines must still add up to what was charged, and
 		// name this reservation's line at its recorded price: an order-level
 		// discount or a line changed since would make the amount unproven.
-		$lines       = (array) \FairPaymentsConnector\Models\LineItem::get_by_transaction_id( (int) $transaction->id );
+		$lines       = (array) TransactionStore::line_items( (int) $transaction->id );
 		$lines_cents = 0;
 		$line_found  = false;
 		foreach ( $lines as $line ) {
@@ -688,7 +691,7 @@ class TicketRefunds {
 			return self::ineligible( 'payment_already_refunded', $summary );
 		}
 
-		$available = \FairPaymentsConnector\API\RefundAPI::availability( (int) $transaction->id );
+		$available = PaymentGateway::refund_availability( (int) $transaction->id );
 		if ( is_wp_error( $available ) ) {
 			$reason = 'refund_scopes_missing' === $available->get_error_code() ? 'reauthorization_required' : 'payment_not_refundable';
 			return self::ineligible( $reason, $summary, $available->get_error_message() );
@@ -808,7 +811,7 @@ class TicketRefunds {
 	 * @return array The refund (see format()).
 	 */
 	private static function send( $refund ) {
-		$created = \FairPaymentsConnector\API\RefundAPI::create_refund(
+		$created = PaymentGateway::create_refund(
 			(int) $refund->transaction_id,
 			array(
 				'amount'       => (string) $refund->amount,
@@ -856,14 +859,14 @@ class TicketRefunds {
 		if ( ! in_array( (string) $refund->status, TicketRefund::HOLDING_STATUSES, true ) ) {
 			return;
 		}
-		if ( ! class_exists( \FairPaymentsConnector\API\RefundAPI::class ) ) {
+		if ( ! PaymentGateway::supports_refunds() ) {
 			return;
 		}
 
 		if ( ! empty( $refund->provider_refund_id ) ) {
-			$found = \FairPaymentsConnector\API\RefundAPI::get_refund( (int) $refund->transaction_id, (string) $refund->provider_refund_id );
+			$found = PaymentGateway::get_refund( (int) $refund->transaction_id, (string) $refund->provider_refund_id );
 		} else {
-			$found = \FairPaymentsConnector\API\RefundAPI::find_refund( (int) $refund->transaction_id, (string) $refund->operation_id );
+			$found = PaymentGateway::find_refund( (int) $refund->transaction_id, (string) $refund->operation_id );
 		}
 
 		if ( is_wp_error( $found ) ) {
@@ -1161,7 +1164,9 @@ class TicketRefunds {
 	 */
 	public static function reason_message( string $reason ) {
 		$messages = array(
-			'refunds_unavailable'        => __( 'Refunds need an up-to-date Fair Payments Connector with Mollie connected.', 'fair-events' ),
+			'refunds_unavailable'        => PaymentGateway::is_standalone()
+				? StandaloneRefunds::message( 'refund_connection_unavailable' )
+				: __( 'Refunds need an up-to-date Fair Payments Connector with Mollie connected.', 'fair-events' ),
 			'already_refunded'           => __( 'This ticket was already refunded.', 'fair-events' ),
 			'refund_in_progress'         => __( 'A refund of this ticket is already in progress.', 'fair-events' ),
 			'ticket_inactive'            => __( 'Only a confirmed ticket can be refunded.', 'fair-events' ),
@@ -1176,7 +1181,9 @@ class TicketRefunds {
 			'quantity_mismatch'          => __( 'The payment doesn’t match the number of tickets in this purchase, so this ticket’s price isn’t clear.', 'fair-events' ),
 			'provider_reference_missing' => __( 'The payment has no Mollie payment to refund.', 'fair-events' ),
 			'payment_already_refunded'   => __( 'The rest of this payment was already refunded.', 'fair-events' ),
-			'reauthorization_required'   => __( 'The Mollie connection isn’t allowed to make refunds. A site administrator needs to reconnect Mollie in Fair Payments Connector.', 'fair-events' ),
+			'reauthorization_required'   => PaymentGateway::is_standalone()
+				? StandaloneRefunds::message( 'refund_scopes_missing' )
+				: __( 'The Mollie connection isn’t allowed to make refunds. A site administrator needs to reconnect Mollie in Fair Payments Connector.', 'fair-events' ),
 			'session_refund_in_progress' => __( 'A refund of one of this ticket’s sessions is in progress. Wait for its outcome before refunding the ticket.', 'fair-events' ),
 			'session_already_refunded'   => __( 'This session was already refunded.', 'fair-events' ),
 			'session_not_booked'         => __( 'This session isn’t booked on the ticket, so there is nothing to refund.', 'fair-events' ),
@@ -1213,8 +1220,6 @@ class TicketRefunds {
 			return $messages[ $code ];
 		}
 
-		return class_exists( \FairPaymentsConnector\Payment\MollieRefunds::class )
-			? \FairPaymentsConnector\Payment\MollieRefunds::message( $code )
-			: __( 'The refund could not be processed.', 'fair-events' );
+		return StandaloneRefunds::message( $code );
 	}
 }

@@ -53,6 +53,16 @@ class Payment_History_Finding_WPDB {
 	}
 
 	/**
+	 * Escape LIKE wildcards.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public function esc_like( $text ) {
+		return addcslashes( $text, '_%\\' );
+	}
+
+	/**
 	 * A count.
 	 *
 	 * @return string
@@ -73,7 +83,7 @@ class Payment_History_Finding_WPDB {
 
 /**
  * The transaction filters (#2219) leave findings alone under "All" and match
- * nothing while Connector's transactions can't be read.
+ * nothing while the payment tables are missing.
  */
 class PaymentHistoryFindingTest extends TestCase {
 
@@ -128,10 +138,10 @@ class PaymentHistoryFindingTest extends TestCase {
 	}
 
 	/**
-	 * An active filter matches nothing without Connector, and never queries
-	 * its storage.
+	 * An active filter matches nothing without the payment tables, and never
+	 * queries them.
 	 */
-	public function test_active_filters_match_nothing_without_connector(): void {
+	public function test_active_filters_match_nothing_without_payment_tables(): void {
 		foreach ( array(
 			array( 'transaction_statuses' => array( 'canceled' ) ),
 			array( 'transaction_statuses' => array( 'open', 'pending_payment' ) ),
@@ -145,8 +155,14 @@ class PaymentHistoryFindingTest extends TestCase {
 			PaymentHistoryFinding::count( PaymentHistoryFinding::MODE_BACKFILL, $filters );
 			PaymentHistoryFinding::query( PaymentHistoryFinding::MODE_BACKFILL, $filters );
 
-			$this->assertCount( 2, $this->wpdb->prepared );
-			foreach ( $this->wpdb->prepared as $prepared ) {
+			$queries = array_filter(
+				$this->wpdb->prepared,
+				static function ( $prepared ) {
+					return 0 !== strpos( $prepared['query'], 'SHOW TABLES' );
+				}
+			);
+			$this->assertCount( 2, $queries );
+			foreach ( $queries as $prepared ) {
 				$this->assertStringContainsString( '1 = 0', $prepared['query'], wp_json_encode( $filters ) );
 				$this->assertStringNotContainsString( 'EXISTS', $prepared['query'] );
 			}

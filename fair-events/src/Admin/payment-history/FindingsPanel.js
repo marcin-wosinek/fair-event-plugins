@@ -31,12 +31,8 @@ import {
 	reasonLabels,
 	transactionStatusLabels,
 } from './labels.js';
-import {
-	formatAmount,
-	formatEventDate,
-	formatUtcDateTime,
-	transactionUrl,
-} from './format.js';
+import { formatAmount, formatEventDate, formatUtcDateTime } from './format.js';
+import PaymentLink from '../PaymentLink.js';
 
 const PER_PAGE = 20;
 
@@ -179,8 +175,7 @@ export function SourceDescription( { finding, linkable } ) {
 			return describeSource( finding );
 	}
 	return createInterpolateElement( text, {
-		// eslint-disable-next-line jsx-a11y/anchor-has-content -- content comes from the translated string.
-		a: <a href={ transactionUrl( transactionId ) } />,
+		a: <PaymentLink transactionId={ transactionId } />,
 	} );
 }
 

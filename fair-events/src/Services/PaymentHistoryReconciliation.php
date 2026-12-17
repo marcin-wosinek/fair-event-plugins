@@ -11,6 +11,7 @@ use FairEvents\Helpers\EventDateLabels;
 use FairEvents\Models\PaymentHistoryAudit;
 use FairEvents\Models\PaymentHistoryFinding;
 use FairEvents\Models\SignupPaymentLink;
+use FairEvents\Payments\TransactionStore;
 use FairEventsShared\LineItemTotals;
 
 defined( 'WPINC' ) || die;
@@ -631,7 +632,7 @@ class PaymentHistoryReconciliation {
 			);
 		}
 
-		$row         = \FairPaymentsConnector\Models\Transaction::get_by_id( $transaction_id );
+		$row         = TransactionStore::get( $transaction_id );
 		$metadata    = $transaction['metadata'];
 		$named       = array_values( array_filter( array_map( 'intval', array_merge( (array) ( $metadata['signup_ids'] ?? array() ), array( $metadata['signup_id'] ?? 0 ) ) ) ) );
 		$named_rel   = array_values( array_filter( array_map( 'intval', array_merge( (array) ( $metadata['event_participant_ids'] ?? array() ), array( $metadata['event_participant_id'] ?? 0 ) ) ) ) );
@@ -854,7 +855,7 @@ class PaymentHistoryReconciliation {
 			'finding_not_reconcilable'        => __( 'Records from a dry run can\'t be reconciled. Start the migration, then reconcile what it reports.', 'fair-events' ),
 			'finding_decided'                 => __( 'This record was already reconciled or reviewed.', 'fair-events' ),
 			'finding_not_linkable'            => __( 'This record has no payment that could be linked to a purchase. You can mark it as reviewed.', 'fair-events' ),
-			'payment_information_unavailable' => __( 'Payment information can\'t be read because Fair Payments Connector is inactive or not installed.', 'fair-events' ),
+			'payment_information_unavailable' => __( 'Payment information can\'t be read because the payment tables are missing.', 'fair-events' ),
 			'reconciliation_links_required'   => __( 'Choose at least one purchase to link.', 'fair-events' ),
 			'reconciliation_note_required'    => __( 'Enter a note explaining the decision.', 'fair-events' ),
 			'reconciliation_stale'            => __( 'Someone changed this payment while you were reviewing it. Reload it and decide again.', 'fair-events' ),

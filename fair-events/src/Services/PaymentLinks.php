@@ -8,6 +8,7 @@
 namespace FairEvents\Services;
 
 use FairEvents\Models\SignupPaymentLink;
+use FairEvents\Payments\TransactionStore;
 
 defined( 'WPINC' ) || die;
 
@@ -128,12 +129,12 @@ class PaymentLinks {
 	}
 
 	/**
-	 * A purchase's payment history with each transaction's Connector state.
+	 * A purchase's payment history with each transaction's state.
 	 *
-	 * `payment_information` is `unavailable` when Connector can't be read:
+	 * `payment_information` is `unavailable` without the payment tables:
 	 * the links are still returned, with no transaction, and nothing about
 	 * them may be read as zero revenue. When it is `available`, a link whose
-	 * transaction was deleted in Connector has `transaction_missing` true and
+	 * transaction was deleted has `transaction_missing` true and
 	 * no transaction.
 	 *
 	 * @param int $signup_id Signup (purchase) ID.
@@ -158,7 +159,7 @@ class PaymentLinks {
 		}
 
 		foreach ( $links as &$link ) {
-			$transaction                 = \FairPaymentsConnector\Models\Transaction::get_by_id( (int) $link['transaction_id'] );
+			$transaction                 = TransactionStore::get( (int) $link['transaction_id'] );
 			$link['transaction']         = $transaction ? array(
 				'status'   => (string) $transaction->status,
 				'amount'   => (float) $transaction->amount,
@@ -216,10 +217,10 @@ class PaymentLinks {
 	 */
 	private static function read_transaction( $transaction_id ) {
 		if ( ! PaymentHistoryCompatibility::payment_information_available() ) {
-			return new \WP_Error( 'payment_information_unavailable', 'Payment information can\'t be read because Fair Payments Connector is inactive or not installed.', array( 'transaction_id' => $transaction_id ) );
+			return new \WP_Error( 'payment_information_unavailable', 'Payment information can\'t be read because the payment tables are missing.', array( 'transaction_id' => $transaction_id ) );
 		}
 
-		$transaction = \FairPaymentsConnector\Models\Transaction::get_by_id( $transaction_id );
+		$transaction = TransactionStore::get( $transaction_id );
 		if ( ! $transaction ) {
 			return new \WP_Error( 'missing_transaction', 'The transaction does not exist in Fair Payments Connector.', array( 'transaction_id' => $transaction_id ) );
 		}

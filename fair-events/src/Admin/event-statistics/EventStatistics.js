@@ -623,7 +623,7 @@ export default function EventStatistics( {
 					{ ! revenueAvailable && (
 						<Notice status="warning" isDismissible={ false }>
 							{ __(
-								'Revenue isn’t available because payment information can’t be read. Activate Fair Payments Connector to see sales amounts.',
+								'Revenue isn’t available because payment information can’t be read: the payment tables are missing.',
 								'fair-events'
 							) }
 						</Notice>
