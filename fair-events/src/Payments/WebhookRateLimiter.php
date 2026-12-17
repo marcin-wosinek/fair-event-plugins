@@ -11,14 +11,14 @@ defined( 'WPINC' ) || die;
 
 /**
  * Counts webhook requests without a payment this site can handle, per
- * client, in a fixed window that starts with the first one. It shares the
- * Connector's counter, so switching plugins gives nobody a new budget.
+ * client, in a fixed window that starts with the first one, with the
+ * Connector's limits.
  *
  * The client is REMOTE_ADDR only: anyone can set a forwarded header.
  */
 class WebhookRateLimiter {
 
-	const KEY_PREFIX = 'fpc_rl_invalid_webhook_';
+	const KEY_PREFIX = 'fair_events_rl_webhook_';
 	const MAX        = 30;
 	const WINDOW     = 60;
 
@@ -28,7 +28,7 @@ class WebhookRateLimiter {
 	 * @return int Seconds to wait when the budget is used up, else 0.
 	 */
 	public static function attempt() {
-		$key    = self::KEY_PREFIX . md5( self::client() );
+		$key    = self::KEY_PREFIX . hash( 'sha256', self::client() );
 		$now    = time();
 		$window = get_transient( $key );
 		if ( ! is_array( $window ) || (int) ( $window['expires'] ?? 0 ) <= $now ) {
