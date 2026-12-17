@@ -9,10 +9,10 @@
  *
  * In both combinations an administrator opens Statistics from Manage Event
  * and from the standalone bookmark URL, sees ticket, activity and capacity
- * figures, and downloads the ticket chart as a real PNG. Without Fair
- * Payments Connector revenue is unavailable (no amount, no revenue
- * download); with it the revenue chart downloads too. An empty event says
- * so. Both combinations keep the Statistics layout (#2114) at every viewport.
+ * figures, and downloads the ticket and revenue charts as real PNGs. Revenue
+ * comes from the shared payment tables, so it reads the same with and without
+ * Fair Payments Connector (#2739). An empty event says so. Both combinations
+ * keep the Statistics layout (#2114) at every viewport.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -152,24 +152,10 @@ for ( const combination of [
 
 			const summary = page.locator( '.fair-event-statistics__summary' );
 			await expect( summary.getByText( '3 tickets' ) ).toBeVisible();
-			if ( combination.connector ) {
-				await expect(
-					summary.getByText( /€\s?50[.,]00/ )
-				).toBeVisible();
-				await expect(
-					summary.getByText( 'Revenue unavailable' )
-				).toHaveCount( 0 );
-			} else {
-				await expect(
-					summary.getByText( 'Revenue unavailable' )
-				).toBeVisible();
-				await expect( summary.getByText( /€/ ) ).toHaveCount( 0 );
-				await expect(
-					page
-						.locator( '.components-notice' )
-						.getByText( /Activate Fair Payments Connector/ )
-				).toBeVisible();
-			}
+			await expect( summary.getByText( /€\s?50[.,]00/ ) ).toBeVisible();
+			await expect(
+				summary.getByText( 'Revenue unavailable' )
+			).toHaveCount( 0 );
 
 			const cards = page.locator( '.fair-event-statistics__chart-card' );
 			const card = ( name ) =>
@@ -183,21 +169,7 @@ for ( const combination of [
 			await expect( card( 'Tickets per activity' ) ).toBeVisible();
 
 			await expectPngDownload( page, card( 'Cumulative tickets sold' ) );
-			const revenueDownload = card( 'Cumulative sales amount' ).getByRole(
-				'button',
-				{ name: 'Download PNG' }
-			);
-			if ( combination.connector ) {
-				await expectPngDownload(
-					page,
-					card( 'Cumulative sales amount' )
-				);
-			} else {
-				await expect( revenueDownload ).toHaveAttribute(
-					'aria-disabled',
-					'true'
-				);
-			}
+			await expectPngDownload( page, card( 'Cumulative sales amount' ) );
 		} );
 
 		test( 'lays Statistics out at every viewport', async ( { page } ) => {
