@@ -43,6 +43,7 @@ import ReviewRequests, { useMarketingReviews } from './ReviewRequests.js';
 import WorkEditor from './WorkEditor.js';
 import DetailsEditor from './DetailsEditor.js';
 import PublishModal from './PublishModal.js';
+import MediaModal from './MediaModal.js';
 import { ProductionCard, ReadyCard } from './DeliverableCards.js';
 import { alternativeName } from './WorkflowViews.js';
 import { eventDateOwner, isOccasion } from './owner.js';
@@ -54,7 +55,9 @@ import {
 	inProduction,
 	isDetailsDirty,
 	isWorkDirty,
+	mediaFormFor,
 	newerRevisions,
+	publicationMediaPayload,
 	publishFormFor,
 	publishPayload,
 	readyToPublish,
@@ -110,6 +113,9 @@ export default function MarketingAssets( {
 	const [ publishing, setPublishing ] = useState( null );
 	const [ publishBusy, setPublishBusy ] = useState( false );
 	const [ publishError, setPublishError ] = useState( null );
+	const [ mediaEdit, setMediaEdit ] = useState( null );
+	const [ mediaBusy, setMediaBusy ] = useState( false );
+	const [ mediaError, setMediaError ] = useState( null );
 	const deletion = useConfirmAction();
 	const brief = useImageBrief(
 		owner.paths.imageBrief,
@@ -299,13 +305,12 @@ export default function MarketingAssets( {
 		setEditor( null );
 	};
 
-	const mediaUnavailable = () =>
-		setSaveError( {
-			message: __(
-				'The Media Library could not be opened. Reload the page and try again.',
-				'fair-events-experimental'
-			),
-		} );
+	const libraryError = () => ( {
+		message: __(
+			'The Media Library could not be opened. Reload the page and try again.',
+			'fair-events-experimental'
+		),
+	} );
 
 	const saveEditor = async () => {
 		if ( saving || ! editor ) {
@@ -441,6 +446,62 @@ export default function MarketingAssets( {
 		}
 	};
 
+	const openMediaEdit = ( deliverable ) => {
+		const form = mediaFormFor( deliverable );
+		setNotice( null );
+		setMediaError( null );
+		setMediaEdit( {
+			deliverableId: deliverable.id,
+			publicationId: deliverable.publication.id,
+			form,
+			original: form,
+		} );
+	};
+
+	const saveMedia = async () => {
+		setMediaBusy( true );
+		setMediaError( null );
+		try {
+			const saved = await apiFetch( {
+				path: `${ itemPath( mediaEdit.deliverableId ) }/publication`,
+				method: 'PUT',
+				data: publicationMediaPayload(
+					mediaEdit.form,
+					mediaEdit.publicationId
+				),
+			} );
+			setMediaEdit( null );
+			setNotice( {
+				status: 'success',
+				message: sprintf(
+					/* translators: %s: deliverable name */
+					__(
+						'The media of “%s” was updated.',
+						'fair-events-experimental'
+					),
+					saved.label
+				),
+			} );
+			await refresh();
+		} catch ( err ) {
+			setMediaError(
+				errorOf(
+					err,
+					__(
+						'The media could not be saved. Nothing was changed — try again.',
+						'fair-events-experimental'
+					)
+				)
+			);
+			if ( 'marketing_publication_changed' === err?.code ) {
+				// Reopening the editor then starts from the current version.
+				await loadItems().catch( () => {} );
+			}
+		} finally {
+			setMediaBusy( false );
+		}
+	};
+
 	const confirmDelete = () =>
 		deletion.run(
 			async ( target ) => {
@@ -491,7 +552,7 @@ export default function MarketingAssets( {
 				onChange={ ( form ) => setEditor( { ...editor, form } ) }
 				onSave={ saveEditor }
 				onCancel={ closeEditor }
-				onMediaUnavailable={ mediaUnavailable }
+				onMediaUnavailable={ () => setSaveError( libraryError() ) }
 			/>
 		);
 
@@ -516,6 +577,7 @@ export default function MarketingAssets( {
 	const publishTarget = publishing
 		? findItem( publishing.deliverableId )
 		: null;
+	const mediaTarget = mediaEdit ? findItem( mediaEdit.deliverableId ) : null;
 
 	return (
 		<VStack
@@ -778,6 +840,11 @@ export default function MarketingAssets( {
 											.revision_id
 									)
 								}
+								onEditMedia={
+									occasion
+										? () => openMediaEdit( deliverable )
+										: undefined
+								}
 								onDetails={ () =>
 									openDetails( deliverable, 'ready' )
 								}
@@ -812,6 +879,32 @@ export default function MarketingAssets( {
 						setPublishError( null );
 						setPublishing( null );
 					} }
+				/>
+			) }
+
+			{ mediaEdit && mediaTarget && (
+				<MediaModal
+					owner={ owner }
+					deliverable={ mediaTarget }
+					form={ mediaEdit.form }
+					original={ mediaEdit.original }
+					saving={ mediaBusy }
+					error={ mediaError }
+					onFiles={ ( files ) =>
+						setMediaEdit(
+							( current ) =>
+								current && {
+									...current,
+									form: { ...current.form, files },
+								}
+						)
+					}
+					onSave={ saveMedia }
+					onCancel={ () => {
+						setMediaError( null );
+						setMediaEdit( null );
+					} }
+					onMediaUnavailable={ () => setMediaError( libraryError() ) }
 				/>
 			) }
 

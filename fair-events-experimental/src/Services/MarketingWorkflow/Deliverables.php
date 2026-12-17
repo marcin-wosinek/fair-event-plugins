@@ -458,6 +458,81 @@ class Deliverables {
 	}
 
 	/**
+	 * Replace the files of the active publication (#2808): saves them as the
+	 * next revision of the approved alternative and approves that revision,
+	 * keeping the published text and usage days. Earlier revisions,
+	 * approvals and feedback stay as they were. The same files in the same
+	 * order change nothing.
+	 *
+	 * @param Owner $owner          Owner.
+	 * @param int   $deliverable_id Deliverable ID.
+	 * @param array $params         `publication_id` (the active publication the edit started from), `media`.
+	 * @param int   $user_id        Approving organizer.
+	 * @return array|WP_Error The deliverable.
+	 */
+	public function replace_publication_media( Owner $owner, $deliverable_id, array $params, $user_id ) {
+		$row = $this->owned( $owner, $deliverable_id );
+		if ( is_wp_error( $row ) ) {
+			return $row;
+		}
+		$publication_id = $params['publication_id'] ?? null;
+		if ( ! is_numeric( $publication_id ) || (int) $publication_id < 1 ) {
+			return self::invalid( array( 'publication_id' => self::error( 'marketing_publication_id_invalid', __( 'Send the ID of the Ready to publish item being edited.', 'fair-events-experimental' ) ) ) );
+		}
+		$media = $this->check_media( $row['kind'], $params['media'] ?? null );
+		if ( is_wp_error( $media ) ) {
+			return $media;
+		}
+
+		$result = $this->transaction(
+			function () use ( $row, $publication_id, $media, $user_id ) {
+				// The row lock keeps the active publication as checked here
+				// until the new one replaces it.
+				if ( ! $this->repository->find_deliverable( $row['id'], true ) ) {
+					return self::not_found();
+				}
+				$active = $this->repository->active_publications_for( array( $row['id'] ) )[ $row['id'] ] ?? null;
+				$source = $active ? $this->repository->find_revision( $active['revision_id'] ) : null;
+				if ( ! $source || $active['id'] !== (int) $publication_id ) {
+					return self::publication_changed();
+				}
+				if ( self::media_key( $source['media'] ) === self::media_key( $media ) ) {
+					return true;
+				}
+				$text    = array(
+					'text'        => $active['text'],
+					'text_format' => $active['text_format'],
+				);
+				$content = self::check_content( $row['kind'], $media, $text );
+				if ( is_wp_error( $content ) ) {
+					return $content;
+				}
+
+				$revision_id = $this->insert_revision( $source['alternative_id'], $text, $media, $user_id );
+				if ( ! $revision_id ) {
+					return self::save_failed();
+				}
+				$id = $this->repository->publish(
+					$row['id'],
+					array(
+						'revision_id'          => $revision_id,
+						'text'                 => $active['text'],
+						'text_format'          => $active['text_format'],
+						'use_from'             => $active['use_from'],
+						'use_to'               => $active['use_to'],
+						'resolved_revision_id' => $this->repository->max_revision_id( $row['id'] ),
+						'approved_by'          => (int) $user_id,
+						'approved_at'          => current_time( 'mysql', true ),
+					)
+				);
+				return $id ? true : self::save_failed();
+			}
+		);
+
+		return is_wp_error( $result ) ? $result : $this->get( $owner, $row['id'] );
+	}
+
+	/**
 	 * Delete a deliverable that is not published, with its alternatives,
 	 * revisions and feedback. A published deliverable keeps its source and
 	 * review history; a mirrored legacy asset is removed where it was made.
@@ -1183,6 +1258,19 @@ class Deliverables {
 		return new WP_Error(
 			'marketing_deliverable_published',
 			__( 'This deliverable is ready to publish. Its source and review history are kept while it is published.', 'fair-events-experimental' ),
+			array( 'status' => 409 )
+		);
+	}
+
+	/**
+	 * Error for editing a publication that is no longer the active one.
+	 *
+	 * @return WP_Error
+	 */
+	private static function publication_changed() {
+		return new WP_Error(
+			'marketing_publication_changed',
+			__( 'This item was updated after you opened it, so nothing was saved. Cancel, then open Edit media again to start from the current version.', 'fair-events-experimental' ),
 			array( 'status' => 409 )
 		);
 	}

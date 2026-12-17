@@ -7,6 +7,9 @@
  *   revision, and publishes it. The member reviews only that revision
  *   while signed in; a newer revision leaves the publication and the team
  *   page as approved.
+ * - An organizer replaces the files of a Ready to publish item (#2808): its
+ *   text and dates, earlier revisions, approvals and feedback stay; stale,
+ *   invalid and member edits save nothing; imported items work too.
  * - Access: unassigned, removed and signed-out users reach no production
  *   work or feedback; revoking a request ends its review at once; event
  *   and occasion IDs that coincide never cross over.
@@ -316,6 +319,227 @@ test.describe( 'Marketing occasion workflow', () => {
 		expect( JSON.stringify( team ) ).not.toMatch(
 			/Draft 2|Other cut|image_brief|Love the first still/
 		);
+	} );
+
+	test( 'editing Ready to publish media keeps the published copy and history', async () => {
+		const maya = await collaborator( 'Media' );
+		const occasion = await createOccasion( 'Media edits', [
+			maya.memberId,
+		] );
+		const files = [];
+		for ( const [ index, name ] of [ 'one', 'two', 'three' ].entries() ) {
+			files.push(
+				await upload(
+					`media-${ name }.png`,
+					png( 12, 8, [ 10, 60 * index, 90 ] ),
+					'image/png'
+				)
+			);
+		}
+		const [ one, two, three ] = files;
+		const frames = ( ...ids ) =>
+			ids.map( ( id ) => ( { role: 'frame', attachment_id: id } ) );
+		const created = await ok(
+			await api.post( work( occasion.id ), {
+				headers: adminHeaders,
+				data: {
+					kind: 'frames',
+					label: 'Story',
+					text: 'Draft words',
+					media: frames( one, two ),
+				},
+			} ),
+			201
+		);
+		const item = `${ work( occasion.id ) }/${ created.id }`;
+		const first = latestRevision( created ).id;
+		await ok(
+			await api.post( requests( occasion.id ), {
+				headers: adminHeaders,
+				data: {
+					revision_ids: [ first ],
+					member_ids: [ maya.memberId ],
+				},
+			} ),
+			201
+		);
+		await ok(
+			await api.put(
+				`${ review( occasion.id ) }/revisions/${ first }/verdict`,
+				{ headers: maya.headers, data: { verdict: 'approve' } }
+			)
+		);
+		const published = await ok(
+			await api.put( `${ item }/publication`, {
+				headers: adminHeaders,
+				data: {
+					revision_id: first,
+					text: '<p>Final <strong>words</strong></p>',
+					text_format: 'html',
+					use_from: '2027-06-01',
+					use_to: '2027-06-30',
+				},
+			} )
+		);
+		// Newer work is pending in Production.
+		const pending = await ok(
+			await api.post(
+				`${ item }/alternatives/${ created.alternatives[ 0 ].id }/revisions`,
+				{
+					headers: adminHeaders,
+					data: { text: 'Pending words', media: frames( two ) },
+				}
+			),
+			201
+		);
+		expect( pending.phases.production ).toBe( true );
+
+		const edit = ( data, headers = adminHeaders, client = api ) =>
+			client.put( `${ item }/publication`, { headers, data } );
+		const publicationId = published.publication.id;
+		const next = {
+			publication_id: publicationId,
+			media: frames( three, one ),
+		};
+
+		// Organizers only.
+		expect( ( await edit( next, maya.headers ) ).status() ).toBe( 403 );
+		expect( ( await edit( next, {}, anon ) ).status() ).toBe( 401 );
+
+		// Invalid media, a missing ID and another publication save nothing.
+		for ( const [ media, code ] of [
+			[ [], 'marketing_media_count' ],
+			[ frames( 999999999 ), 'marketing_media_not_found' ],
+			[
+				[ { role: 'video', attachment_id: one } ],
+				'marketing_media_role_invalid',
+			],
+			[ 'none', 'marketing_media_invalid' ],
+		] ) {
+			const refused = await ok(
+				await edit( { publication_id: publicationId, media } ),
+				400
+			);
+			expect( refused.data.details.media.code ).toBe( code );
+		}
+		const unnamed = await ok( await edit( { media: next.media } ), 400 );
+		expect( unnamed.data.details.publication_id.code ).toBe(
+			'marketing_publication_id_invalid'
+		);
+		const unknown = await ok(
+			await edit( { ...next, publication_id: publicationId + 1000 } ),
+			409
+		);
+		expect( unknown.code ).toBe( 'marketing_publication_changed' );
+		// The same files in the same order are no new approval.
+		await ok( await edit( { ...next, media: frames( one, two ) } ) );
+		const untouched = await ok(
+			await api.get( item, { headers: adminHeaders } )
+		);
+		expect( untouched.publication ).toEqual( published.publication );
+		expect( untouched.publication_history ).toHaveLength( 1 );
+		expect( untouched.alternatives[ 0 ].revisions ).toHaveLength( 2 );
+
+		const saved = await ok( await edit( next ) );
+		expect( saved.publication ).toMatchObject( {
+			text: published.publication.text,
+			text_format: 'html',
+			use_from: '2027-06-01',
+			use_to: '2027-06-30',
+			source: { number: 3 },
+			legacy_import: false,
+		} );
+		expect( saved.publication.approved_by ).not.toBeNull();
+		expect(
+			saved.publication.media.map( ( m ) => m.attachment_id )
+		).toEqual( [ three, one ] );
+		// The new approval settles the pending revision.
+		expect( saved.phases ).toEqual( {
+			production: false,
+			ready_to_publish: true,
+		} );
+		const { revisions } = saved.alternatives[ 0 ];
+		expect(
+			revisions.map( ( r ) => r.media.map( ( m ) => m.attachment_id ) )
+		).toEqual( [ [ one, two ], [ two ], [ three, one ] ] );
+		expect( revisions.map( ( r ) => r.text ) ).toEqual( [
+			'Draft words',
+			'Pending words',
+			published.publication.text,
+		] );
+		expect( revisions[ 0 ].feedback.counts.approve ).toBe( 1 );
+		expect( revisions[ 2 ].feedback.counts.approve ).toBe( 0 );
+		const history = saved.publication_history;
+		expect( history ).toHaveLength( 2 );
+		expect( history[ 1 ] ).toMatchObject( {
+			id: publicationId,
+			active: false,
+			text: published.publication.text,
+			source: { revision_id: first },
+		} );
+
+		// An editor opened before that save is stale.
+		const stale = await ok( await edit( next ), 409 );
+		expect( stale.code ).toBe( 'marketing_publication_changed' );
+
+		const team = await ok(
+			await api.get( `${ OCCASIONS }/${ occasion.id }`, {
+				headers: maya.headers,
+			} )
+		);
+		expect( team.items[ 0 ].media.map( ( m ) => m.url ) ).toEqual( [
+			expect.stringContaining( 'media-three' ),
+			expect.stringContaining( 'media-one' ),
+		] );
+	} );
+
+	test( 'a single image may become text only when its published text is readable', async () => {
+		const occasion = await createOccasion( 'Text only edits' );
+		const image = await upload( 'solo.png', png( 9, 9 ), 'image/png' );
+		const created = await ok(
+			await api.post( work( occasion.id ), {
+				headers: adminHeaders,
+				data: {
+					kind: 'image',
+					label: 'Solo',
+					text: 'Revision words',
+					media: [ { role: 'image', attachment_id: image } ],
+				},
+			} ),
+			201
+		);
+		const path = `${ work( occasion.id ) }/${ created.id }/publication`;
+		const publishText = async ( text ) =>
+			(
+				await ok(
+					await api.put( path, {
+						headers: adminHeaders,
+						data: {
+							revision_id: latestRevision( created ).id,
+							text,
+						},
+					} )
+				)
+			).publication.id;
+		const clear = async ( id, status ) =>
+			ok(
+				await api.put( path, {
+					headers: adminHeaders,
+					data: { publication_id: id, media: [] },
+				} ),
+				status
+			);
+
+		// The published text counts, not the revision's.
+		const refused = await clear( await publishText( '' ), 400 );
+		expect( refused.data.details.content.code ).toBe(
+			'marketing_revision_content_required'
+		);
+		const saved = await clear( await publishText( 'Final words' ), 200 );
+		expect( saved.publication ).toMatchObject( {
+			text: 'Final words',
+			media: [],
+		} );
 	} );
 
 	test( 'production work and feedback stay with organizers and requested members', async () => {
@@ -1094,6 +1318,36 @@ test.describe( 'Marketing occasion workflow', () => {
 			echo 'JSON:' . wp_json_encode( array( 'ok' => true === $r, 'count' => count( ( new \\FairEventsExperimental\\Models\\MarketingWorkflowRepository() )->deliverables_for_owner( 'occasion', ${ occasion.id } ) ) ) );
 		` );
 		expect( rerun ).toEqual( { ok: true, count: 3 } );
+
+		// An imported item's media can be replaced (#2808): the import stays
+		// in the history and the new version has an approver.
+		const imported = listed.items[ 2 ];
+		const replacement = await upload(
+			'replacement.png',
+			png( 11, 5 ),
+			'image/png'
+		);
+		const edited = await ok(
+			await api.put(
+				`${ work( occasion.id ) }/${ imported.id }/publication`,
+				{
+					headers: adminHeaders,
+					data: {
+						publication_id: imported.publication.id,
+						media: [
+							{ role: 'image', attachment_id: replacement },
+						],
+					},
+				}
+			)
+		);
+		expect( edited.publication ).toMatchObject( {
+			text: 'Caption',
+			legacy_import: false,
+			source: { number: 2 },
+		} );
+		expect( edited.publication.approved_by ).not.toBeNull();
+		expect( edited.publication_history[ 1 ].legacy_import ).toBe( true );
 	} );
 
 	test( 'with Team Members off the import runs and member access returns later', async () => {

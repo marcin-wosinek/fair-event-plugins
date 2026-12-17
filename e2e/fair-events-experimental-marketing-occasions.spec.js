@@ -15,13 +15,16 @@
  * stills, asks the assigned member for feedback, the member approves it
  * signed in on the review page, and the organizer publishes it to the team
  * page. An assigned member also gives feedback signed out through the
- * personal link of a request (#2805). The organizer follows a recurring date with assets from the
+ * personal link of a request (#2805). The organizer replaces the files of a
+ * Ready to publish item and the assigned member downloads the new ones
+ * (#2808). The organizer follows a recurring date with assets from the
  * overview to its Marketing tab, and former Marketing Assets bookmarks
  * redirect for organizers only, and not at all while the feature is off.
  *
  * Run: `npm run test:e2e:local -- e2e/fair-events-experimental-marketing-occasions.spec.js`.
  */
 
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { png } from './support/png.js';
 import { wpCli, loginAsAdmin } from './support/wp-cli.js';
@@ -642,6 +645,176 @@ test.describe( 'Marketing occasions', () => {
 		await expect( card ).toContainText( `${ people.maya }: Reject` );
 		await expect( card ).toContainText( 'Use the summer colours' );
 		await expect( card ).toContainText( people.maya );
+	} );
+
+	test( 'organizer edits Ready to publish media and the assigned team downloads it', async ( {
+		page,
+		browser,
+	} ) => {
+		const login = `media${ suffix }`;
+		const userId = Number(
+			wpCli(
+				`user create ${ login } ${ login }@example.com --role=subscriber --user_pass=${ password } --porcelain`
+			).trim()
+		);
+		userIds.push( userId );
+		await loginAsAdmin( page );
+		await page.goto( PAGE );
+		await page.waitForFunction( () => window.wp?.apiFetch );
+		const member = await apiFetch( page, {
+			path: '/fair-events/v1/team-members',
+			method: 'POST',
+			data: {
+				name: 'Mika',
+				surname: `Media${ suffix }`,
+				user_id: userId,
+			},
+		} );
+		memberIds.push( member.id );
+		const occasion = await apiFetch( page, {
+			path: '/fair-events/v1/marketing-occasions',
+			method: 'POST',
+			data: {
+				name: `Media edits ${ suffix }`,
+				member_ids: [ member.id ],
+			},
+		} );
+		occasionIds.push( occasion.id );
+
+		const file = ( name, rgb ) => ( {
+			name: `${ stem }-${ name }.png`,
+			mimeType: 'image/png',
+			buffer: png( 40, 30, rgb ),
+		} );
+		const first = file( 'media-first', [ 200, 40, 40 ] );
+		const second = file( 'media-second', [ 40, 200, 40 ] );
+		const third = file( 'media-third', [ 40, 40, 200 ] );
+
+		// A published item with two frames.
+		await page.goto( `${ PAGE }&occasion=${ occasion.id }` );
+		await createDeliverable( page, 'Story', async () => {
+			await page
+				.getByRole( 'radio', { name: /^Ordered frames/ } )
+				.check();
+			await pickFromMediaLibrary( page, 'Add frames', [ first, second ] );
+		} );
+		await publish( page, 'Story' );
+
+		const card = section( page, 'Ready to publish' ).getByRole( 'region', {
+			name: 'Story',
+		} );
+		const dialog = page.getByRole( 'dialog', {
+			name: 'Edit media — Story',
+		} );
+		const rows = dialog.getByRole( 'listitem' );
+		const trigger = card.getByRole( 'button', { name: 'Edit media' } );
+		const expectRows = async ( ...files ) => {
+			await expect( rows ).toHaveCount( files.length );
+			for ( const [ index, { name } ] of files.entries() ) {
+				await expect( rows.nth( index ) ).toContainText( name );
+			}
+		};
+		const replaceFirst = async () => {
+			await dialog
+				.getByRole( 'button', { name: 'Remove Frame 1' } )
+				.click();
+			await pickFromMediaLibrary( page, 'Add frames', [ third ] );
+		};
+
+		// Canceling keeps the saved selection.
+		await trigger.click();
+		await expectRows( first, second );
+		await dialog.getByRole( 'button', { name: 'Remove Frame 1' } ).click();
+		await expectRows( second );
+		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+		await expect( dialog ).toHaveCount( 0 );
+		await expect( trigger ).toBeFocused();
+		await trigger.click();
+		await expectRows( first, second );
+
+		// A failed save keeps the pending selection for a retry.
+		await replaceFirst();
+		const publication = /\/publication(\?|$)/;
+		await page.route(
+			( url ) =>
+				publication.test(
+					url.searchParams.get( 'rest_route' ) || url.pathname
+				),
+			( route ) =>
+				route.fulfill( {
+					status: 500,
+					contentType: 'application/json',
+					body: JSON.stringify( {
+						code: 'marketing_deliverable_save_failed',
+						message: 'The save failed on purpose.',
+					} ),
+				} ),
+			{ times: 1 }
+		);
+		const save = dialog.getByRole( 'button', { name: 'Save media' } );
+		await save.click();
+		await expect(
+			dialog.locator( '.components-notice__content', {
+				hasText: 'The save failed on purpose.',
+			} )
+		).toBeVisible();
+		await expect( rows ).toHaveCount( 2 );
+		await expect( rows.nth( 1 ) ).toContainText( 'media-third' );
+		await save.click();
+		await expect(
+			notice( page, 'The media of “Story” was updated.' )
+		).toBeVisible();
+		await expect( dialog ).toHaveCount( 0 );
+		await expect( trigger ).toBeFocused();
+
+		// The organizer's card keeps the new files after a reload.
+		await page.reload();
+		const files = card.getByRole( 'list', { name: 'Files' } ).first();
+		await expect( files.getByRole( 'img' ) ).toHaveCount( 2 );
+		await expect( files.getByRole( 'img' ).nth( 0 ) ).toHaveAttribute(
+			'src',
+			/media-second/
+		);
+		await expect( files.getByRole( 'img' ).nth( 1 ) ).toHaveAttribute(
+			'src',
+			/media-third/
+		);
+
+		// The assigned member downloads them and cannot edit.
+		const context = await browser.newContext();
+		try {
+			const team = await context.newPage();
+			await loginAs( team, login, password );
+			await team.goto( `/?fair_marketing_occasion=${ occasion.id }` );
+			const story = team.getByRole( 'article', { name: 'Story' } );
+			await expect( story.getByRole( 'img' ) ).toHaveCount( 2 );
+			await expect(
+				story.locator( 'img[src*="media-first"]' )
+			).toHaveCount( 0 );
+			const links = story.getByRole( 'link', {
+				name: /^Download Frame \d$/,
+			} );
+			await expect( links ).toHaveCount( 2 );
+			for ( const [ index, { buffer } ] of [ second, third ].entries() ) {
+				const [ download ] = await Promise.all( [
+					team.waitForEvent( 'download' ),
+					links.nth( index ).click(),
+				] );
+				expect(
+					( await readFile( await download.path() ) ).equals( buffer )
+				).toBe( true );
+			}
+			await expect(
+				team.getByRole( 'button', {
+					name: /edit|remove|replace|save/i,
+				} )
+			).toHaveCount( 0 );
+			await expect( team.locator( 'input[type="file"]' ) ).toHaveCount(
+				0
+			);
+		} finally {
+			await context.close();
+		}
 	} );
 
 	test( 'the organizer reopens an occasion and follows a recurring date to its Marketing tab', async ( {

@@ -47,7 +47,8 @@ defined( 'WPINC' ) || die;
  * feedback, file limits) and `POST …/sources` (an SVG source upload, also
  * needing `upload_files`). An occasion whose import is still pending
  * answers 409. Occasion deliverables link no team members or schedule
- * items.
+ * items. Their `PUT …/publication` also takes `{ publication_id, media }` to
+ * replace the files of the Ready to publish item (#2808).
  *
  * Registered only while the `marketing-assets` bundle is on. Every route
  * needs the same organizer permission as the marketing asset routes
@@ -412,7 +413,8 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Approve a revision for Ready to publish.
+	 * Approve a revision for Ready to publish. On an occasion, a body with
+	 * `media` replaces the files of the active publication instead (#2808).
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error
@@ -422,7 +424,11 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
-		return self::respond( $this->service->publish( $owner, (int) $request['deliverable_id'], self::body( $request ), get_current_user_id() ) );
+		$body   = self::body( $request );
+		$result = $owner instanceof OccasionOwner && array_key_exists( 'media', $body )
+			? $this->service->replace_publication_media( $owner, (int) $request['deliverable_id'], $body, get_current_user_id() )
+			: $this->service->publish( $owner, (int) $request['deliverable_id'], $body, get_current_user_id() );
+		return self::respond( $result );
 	}
 
 	/**

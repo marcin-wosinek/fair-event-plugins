@@ -455,6 +455,72 @@ function RoleFiles( {
 }
 
 /**
+ * Uploads of SVG sources for the files being edited.
+ *
+ * @param {Object}   owner   Owner of the work (see owner.js).
+ * @param {Object[]} files   File rows.
+ * @param {Function} onFiles Receives the next file rows.
+ * @return {Object} `{ uploads, uploading, uploadSource }`: state by row key,
+ *                  whether one is running, and the upload of a row's SVG.
+ */
+export function useSourceUploads( owner, files, onFiles ) {
+	const [ uploads, setUploads ] = useState( {} );
+	const uploadSource = async ( key, svg ) => {
+		setUploads( ( current ) => ( {
+			...current,
+			[ key ]: { busy: true, error: null },
+		} ) );
+		const body = new window.FormData();
+		body.append( 'file', svg, svg.name );
+		try {
+			const source = await apiFetch( {
+				path: owner.paths.sources,
+				method: 'POST',
+				body,
+			} );
+			onFiles( setSource( files, key, source ) );
+			setUploads( ( current ) => ( { ...current, [ key ]: undefined } ) );
+		} catch ( err ) {
+			setUploads( ( current ) => ( {
+				...current,
+				[ key ]: {
+					busy: false,
+					error:
+						err?.message ||
+						__(
+							'The SVG source could not be uploaded. Try again.',
+							'fair-events-experimental'
+						),
+				},
+			} ) );
+		}
+	};
+	return {
+		uploads,
+		uploading: Object.values( uploads ).some( ( upload ) => upload?.busy ),
+		uploadSource,
+	};
+}
+
+/**
+ * Every file control of a deliverable kind: its main files, and the stills
+ * of a video.
+ *
+ * @param {Object} props      RoleFiles props, with `kind` instead of `role`.
+ * @param {string} props.kind Deliverable kind.
+ * @return {JSX.Element} Fieldsets.
+ */
+export function WorkFiles( { kind, ...props } ) {
+	const { main, extra } = rolesOf( kind );
+	return (
+		<>
+			<RoleFiles role={ main } { ...props } />
+			{ extra && <RoleFiles role={ extra } { ...props } /> }
+		</>
+	);
+}
+
+/**
  * Editor of new work.
  *
  * @param {Object}      props             Props.
@@ -480,12 +546,13 @@ export default function WorkEditor( {
 	onCancel,
 	onMediaUnavailable,
 } ) {
-	const [ uploads, setUploads ] = useState( {} );
 	const { mode, form, original } = editor;
 	const set = ( changes ) => onChange( { ...form, ...changes } );
-	const { main, extra } = rolesOf( form.kind );
-	const uploading = Object.values( uploads ).some(
-		( upload ) => upload?.busy
+	const setFiles = ( files ) => set( { files } );
+	const { uploads, uploading, uploadSource } = useSourceUploads(
+		owner,
+		form.files,
+		setFiles
 	);
 	const busy = saving || uploading;
 	const fieldErrors = error?.params || {};
@@ -538,40 +605,6 @@ export default function WorkEditor( {
 			maxText: options.max_text_length,
 		}
 	);
-
-	const uploadSource = async ( key, svg ) => {
-		setUploads( ( current ) => ( {
-			...current,
-			[ key ]: { busy: true, error: null },
-		} ) );
-		const body = new window.FormData();
-		body.append( 'file', svg, svg.name );
-		try {
-			const source = await apiFetch( {
-				path: owner.paths.sources,
-				method: 'POST',
-				body,
-			} );
-			onChange( {
-				...form,
-				files: setSource( form.files, key, source ),
-			} );
-			setUploads( ( current ) => ( { ...current, [ key ]: undefined } ) );
-		} catch ( err ) {
-			setUploads( ( current ) => ( {
-				...current,
-				[ key ]: {
-					busy: false,
-					error:
-						err?.message ||
-						__(
-							'The SVG source could not be uploaded. Try again.',
-							'fair-events-experimental'
-						),
-				},
-			} ) );
-		}
-	};
 
 	const saveLabel = {
 		create: __( 'Create deliverable', 'fair-events-experimental' ),
@@ -702,26 +735,15 @@ export default function WorkEditor( {
 								) }
 					</Notice>
 
-					<RoleFiles
-						role={ main }
+					<WorkFiles
+						kind={ form.kind }
 						files={ form.files }
 						disabled={ busy }
 						uploads={ uploads }
-						onFiles={ ( files ) => set( { files } ) }
+						onFiles={ setFiles }
 						onUploadSource={ uploadSource }
 						onMediaUnavailable={ onMediaUnavailable }
 					/>
-					{ extra && (
-						<RoleFiles
-							role={ extra }
-							files={ form.files }
-							disabled={ busy }
-							uploads={ uploads }
-							onFiles={ ( files ) => set( { files } ) }
-							onUploadSource={ uploadSource }
-							onMediaUnavailable={ onMediaUnavailable }
-						/>
-					) }
 					{ fieldErrors.media && (
 						<p className="fair-events-marketing-problem">
 							{ fieldErrors.media }

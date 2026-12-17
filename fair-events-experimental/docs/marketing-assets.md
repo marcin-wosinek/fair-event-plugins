@@ -1215,6 +1215,21 @@ deliverable; the occasion's assignment is the team.
 | `GET`, `POST /fair-events/v1/marketing-occasions/{id}/marketing-reviews`, `POST …/invitations/{invitation_id}/revoke` | organizers |
 | `GET /fair-events/v1/marketing-occasions/{id}/marketing-review`, `POST …/revisions/{revision_id}/comments`, `PUT …/revisions/{revision_id}/verdict` | signed-in members named in an active request |
 
+`PUT …/{deliverable_id}/publication` on an occasion also takes
+`{ publication_id, media }` to replace the files of the Ready to publish
+item (#2808). `publication_id` is the active publication the edit started
+from; `media` follows the rules of a revision, and an image item may drop its
+image when its published text is readable. In one transaction the files become
+the next revision of the approved alternative, and that revision is published
+with the same text, format and usage days, approved by the caller. Like every
+approval it settles the revisions saved before it, so pending Production work
+on the deliverable moves to the history; earlier revisions, approvals and
+feedback are kept. The same files in the same order change nothing (200).
+Errors: 400 `marketing_publication_id_invalid` and the media errors above, and
+409 `marketing_publication_changed` when another publication is active.
+**Edit media** on the Ready to publish card uses it; event dates don't offer
+it.
+
 Workflow routes on an occasion that is still on the asset editor answer 409
 `marketing_occasion_not_migrated`; legacy asset writes on a switched
 occasion answer 409 `marketing_occasion_on_workflow`. The image brief
