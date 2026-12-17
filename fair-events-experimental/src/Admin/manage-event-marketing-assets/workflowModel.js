@@ -573,6 +573,33 @@ export const publishPayload = ( form ) => ( {
 } );
 
 /**
+ * A form for the files of the active publication (#2808), with its text to
+ * tell whether the item may have no image.
+ *
+ * @param {Object} deliverable Deliverable with a publication.
+ * @return {Object} Work form.
+ */
+export const mediaFormFor = ( deliverable ) => ( {
+	...emptyWorkForm( deliverable.kind ),
+	label: deliverable.label,
+	text: deliverable.publication.text || '',
+	textFormat: deliverable.publication.text_format || FORMAT_PLAIN,
+	files: filesFromRevision( deliverable.publication ),
+} );
+
+/**
+ * Request body replacing the files of a publication.
+ *
+ * @param {Object} form          Work form.
+ * @param {number} publicationId Active publication the form was opened on.
+ * @return {Object} Body.
+ */
+export const publicationMediaPayload = ( form, publicationId ) => ( {
+	publication_id: publicationId,
+	media: mediaPayload( form.files, form.kind ),
+} );
+
+/**
  * A details form: name, format, team members and schedule item.
  *
  * @param {Object} deliverable Deliverable.

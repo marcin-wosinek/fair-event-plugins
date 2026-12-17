@@ -9,7 +9,8 @@
  * with text and days, a Ready to publish item that keeps revision 1 while
  * revision 2 is in Production and its explicit update, team member links
  * that need the name confirmation, deleting a deliverable named in the
- * confirmation, and an open editor kept in the tab draft.
+ * confirmation, an open editor kept in the tab draft, and editing the files
+ * of an occasion's Ready to publish item (#2808).
  */
 import '@testing-library/jest-dom';
 import {
@@ -23,6 +24,7 @@ import {
 import { applyFilters } from '@wordpress/hooks';
 import apiFetch from '@wordpress/api-fetch';
 import MarketingAssets from '../MarketingAssets.js';
+import { occasionOwner } from '../owner.js';
 import '../index.js';
 
 jest.mock( '@wordpress/api-fetch' );
@@ -952,5 +954,201 @@ describe( 'details and deletion', () => {
 		expect(
 			screen.queryByRole( 'button', { name: 'Delete' } )
 		).not.toBeInTheDocument();
+	} );
+} );
+
+describe( 'media of a Ready to publish item', () => {
+	const owner = occasionOwner( 9 );
+	const ITEM = `${ owner.paths.deliverables }/5`;
+
+	const published = ( overrides = {} ) =>
+		deliverable( {
+			phases: { production: false, ready_to_publish: true },
+			publication: {
+				id: 3,
+				active: true,
+				text: 'Approved words',
+				text_format: 'plain',
+				use_from: '2026-12-20',
+				use_to: null,
+				media: [ media( 10 ) ],
+				source: { alternative_id: 1, revision_id: 10, number: 1 },
+				approved_by: { id: 1, name: 'Organizer' },
+				approved_at: '2026-12-01T12:00:00Z',
+				legacy_import: false,
+				superseded_at: null,
+			},
+			...overrides,
+		} );
+
+	/**
+	 * Open the media editor of one occasion item.
+	 *
+	 * @param {Object}   item   Deliverable.
+	 * @param {Function} writes Answers the saves.
+	 * @return {Promise<Object>} `{ dialog, trigger }`.
+	 */
+	const openEditor = async ( item, writes = jest.fn() ) => {
+		apiFetch.mockImplementation( ( req ) => {
+			if ( req.method && 'GET' !== req.method ) {
+				return writes( req );
+			}
+			if ( req.path === owner.paths.imageBrief ) {
+				return Promise.resolve( { image_brief: null } );
+			}
+			return Promise.resolve(
+				req.path === owner.paths.options ? options() : view( [ item ] )
+			);
+		} );
+		renderTab( { owner, eventDateId: undefined } );
+		const trigger = await screen.findByRole( 'button', {
+			name: 'Edit media',
+		} );
+		act( () => trigger.focus() );
+		fireEvent.click( trigger );
+		return { dialog: screen.getByRole( 'dialog' ), trigger };
+	};
+
+	const pick = ( dialog, name, attachments ) => {
+		const frame = mediaLibrary( attachments );
+		fireEvent.click( within( dialog ).getByRole( 'button', { name } ) );
+		act( () => frame.handlers.select() );
+	};
+
+	it( 'is not offered on an event date', async () => {
+		mockApi( { state: { items: [ published() ] } } );
+		renderTab();
+		await screen.findByRole( 'button', { name: 'Edit text and dates' } );
+		expect(
+			screen.queryByRole( 'button', { name: 'Edit media' } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'keeps the selection after a failed save and retries it once', async () => {
+		let finish;
+		const writes = jest
+			.fn()
+			.mockRejectedValueOnce( { message: 'Server unavailable' } )
+			.mockImplementationOnce(
+				() =>
+					new Promise( ( resolve ) => {
+						finish = () => resolve( published() );
+					} )
+			);
+		const { dialog } = await openEditor( published(), writes );
+		const save = within( dialog ).getByRole( 'button', {
+			name: 'Save media',
+		} );
+		expect( dialog ).toHaveTextContent( 'r10.png' );
+		expect( dialog ).toHaveTextContent(
+			'Change a file or the order to save.'
+		);
+
+		pick( dialog, 'Replace image', [
+			{ id: 41, mime: 'image/png', url: '/a.png', filename: 'a.png' },
+		] );
+		expect( dialog ).not.toHaveTextContent( 'r10.png' );
+		fireEvent.click( save );
+		expect(
+			await within( dialog ).findByText( 'Server unavailable' )
+		).toBeInTheDocument();
+		expect( dialog ).toHaveTextContent( 'a.png' );
+
+		fireEvent.click( save );
+		fireEvent.click( save );
+		expect(
+			within( dialog ).getByRole( 'button', { name: 'Cancel' } )
+		).toBeDisabled();
+		fireEvent.keyDown( dialog, { key: 'Escape', code: 'Escape' } );
+		expect( screen.getByRole( 'dialog' ) ).toBeInTheDocument();
+		await act( async () => finish() );
+
+		expect( writes ).toHaveBeenCalledTimes( 2 );
+		expect( writes ).toHaveBeenLastCalledWith( {
+			path: `${ ITEM }/publication`,
+			method: 'PUT',
+			data: {
+				publication_id: 3,
+				media: [
+					{
+						role: 'image',
+						attachment_id: 41,
+						source_attachment_id: null,
+					},
+				],
+			},
+		} );
+		expect(
+			await noticeText(
+				'The media of “Instagram story – early bird” was updated.'
+			)
+		).toBeInTheDocument();
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
+		);
+	} );
+
+	it( 'starts from the approved files when newer work is pending', async () => {
+		const { dialog } = await openEditor(
+			published( {
+				phases: { production: true, ready_to_publish: true },
+				alternatives: [
+					{
+						id: 1,
+						label: '',
+						revisions: [ revision( 10, 1 ), revision( 12, 2 ) ],
+					},
+				],
+			} )
+		);
+		expect( dialog ).toHaveTextContent( 'r10.png' );
+		expect( dialog ).not.toHaveTextContent( 'r12.png' );
+		expect(
+			within( dialog ).getByText(
+				/1 newer revision was saved after this approval/,
+				{ selector: '.components-notice__content' }
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'lets an unavailable image go only when there is text', async () => {
+		const gone = {
+			...media( 10 ),
+			file: {
+				available: false,
+				unavailable_reason: 'missing',
+				url: null,
+				mime_type: null,
+			},
+		};
+		const item = published();
+		item.publication.media = [ gone ];
+		const { dialog } = await openEditor( item );
+		expect( dialog ).toHaveTextContent(
+			'Replace or remove the files that cannot be used to save.'
+		);
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', { name: 'Remove Image' } )
+		);
+		expect(
+			within( dialog ).getByRole( 'button', { name: 'Save media' } )
+		).not.toHaveAttribute( 'aria-disabled', 'true' );
+		// The removed row held the focus: it stays in the dialog.
+		expect( dialog ).toContainElement( document.activeElement );
+	} );
+
+	it( 'asks for an image when the item has no text', async () => {
+		const item = published();
+		item.publication.text = '';
+		const { dialog } = await openEditor( item );
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', { name: 'Remove Image' } )
+		);
+		expect( dialog ).toHaveTextContent(
+			'Choose an image to save. This item has no text to publish without one.'
+		);
+		expect(
+			within( dialog ).getByRole( 'button', { name: 'Save media' } )
+		).toHaveAttribute( 'aria-disabled', 'true' );
 	} );
 } );

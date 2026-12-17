@@ -316,6 +316,7 @@ const approvalText = ( publication, deliverable ) => {
  * @param {boolean}  props.actionsDisabled Whether an editor is open elsewhere.
  * @param {Function} props.onUpdate        Opens the publish dialog on the newest revision.
  * @param {Function} props.onEdit          Opens the publish dialog on the approved revision.
+ * @param {Function} [props.onEditMedia]   Opens the media editor; omitted where media cannot be edited here.
  * @param {Function} props.onDetails       Opens the details editor.
  * @param {Function} props.onRevise        Opens a new revision of an alternative, when nothing is in Production.
  * @param {Function} props.onAlternative   Opens a new alternative, when nothing is in Production.
@@ -327,6 +328,7 @@ export function ReadyCard( {
 	actionsDisabled,
 	onUpdate,
 	onEdit,
+	onEditMedia,
 	onDetails,
 	onRevise,
 	onAlternative,
@@ -444,6 +446,19 @@ export function ReadyCard( {
 								'fair-events-experimental'
 							) }
 						</Button>
+						{ onEditMedia && sourceIndex >= 0 && (
+							<Button
+								variant="secondary"
+								onClick={ onEditMedia }
+								disabled={ actionsDisabled }
+								accessibleWhenDisabled
+							>
+								{ __(
+									'Edit media',
+									'fair-events-experimental'
+								) }
+							</Button>
+						) }
 						{ startsWork && (
 							<Button
 								variant="secondary"
