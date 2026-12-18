@@ -11,21 +11,28 @@
  * original charge. A refund Mollie reports failed lifts the hold: the ticket
  * can be refunded again.
  *
+ * With Fair Payments Connector deactivated (#2739) the same purchase, refund
+ * and purchase history work, without links to the Connector's pages.
+ *
  * The connection's refund scopes and Mollie's refund outcomes are steered
  * through fair-e2e/v1/ticket-refunds (e2e/mu-plugins/fair-e2e-ticket-refunds.php).
  */
 
 import { test, expect } from '../support/fixtures.js';
+import {
+	notify,
+	setConnector,
+	storedTransactions,
+} from '../support/standalone-payments.js';
 import { loginAsAdmin } from '../support/wp-cli.js';
 import {
-	adminHeaders,
 	resetRefundDoubleAround,
 	steer,
 } from '../support/ticket-refund-double.js';
 
 test.describe( 'Refund one ticket from Manage Event', () => {
 	resetRefundDoubleAround( test );
-	// A paid two-ticket purchase, confirmed through the Mollie double.
+	// A paid two-ticket purchase, confirmed by Mollie's notification.
 	async function buyTwoTickets(
 		{ playwright, baseURL, request },
 		event,
@@ -49,11 +56,10 @@ test.describe( 'Refund one ticket from Manage Event', () => {
 		await visitor.dispose();
 		expect( response.ok(), JSON.stringify( body ) ).toBeTruthy();
 
-		const synced = await request.post(
-			`/wp-json/fair-payments-connector/v1/transactions/${ body.transaction_id }/sync-mollie`,
-			{ headers: adminHeaders }
-		);
-		expect( synced.ok() ).toBeTruthy();
+		const [ { mollie_payment_id: paymentId } ] = await storedTransactions( [
+			body.transaction_id,
+		] );
+		expect( ( await notify( request, paymentId ) ).status() ).toBe( 200 );
 	}
 
 	const ticketRows = ( page ) =>
@@ -175,5 +181,69 @@ test.describe( 'Refund one ticket from Manage Event', () => {
 			first.getByRole( 'button', { name: /^Refund Ticket 1/ } )
 		).toBeVisible();
 		await expect( ticketRows( page ) ).toHaveCount( 2 );
+	} );
+
+	test.describe( 'without Fair Payments Connector', () => {
+		test.beforeAll( () => setConnector( false ) );
+		test.afterAll( () => setConnector( true ) );
+
+		test( 'a ticket is sold, refunded and listed in the purchase history', async ( {
+			page,
+			playwright,
+			baseURL,
+			request,
+			seedEvent,
+		} ) => {
+			const event = seedEvent( 'paid', { price: 15 } );
+			await buyTwoTickets(
+				{ playwright, baseURL, request },
+				event,
+				'Stan Standalone'
+			);
+
+			await loginAsAdmin( page );
+			await page.goto(
+				`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ event.eventDateId }&tab=list`
+			);
+			await expect( ticketRows( page ) ).toHaveCount( 2 );
+			const first = ticketRows( page ).nth( 0 );
+			await first
+				.getByRole( 'button', { name: /^Refund Ticket 1/ } )
+				.click();
+			const dialog = page.getByRole( 'dialog', {
+				name: /^Refund Ticket 1/,
+			} );
+			await expect( dialog ).toContainText( '€15.00' );
+			await expect( dialog ).toContainText( '(test payment)' );
+			await dialog
+				.getByRole( 'button', { name: 'Refund ticket' } )
+				.click();
+			await expect( first ).toContainText( 'Refund pending' );
+
+			await steer( request, { status: 'refunded' } );
+			await first
+				.getByRole( 'button', { name: 'Check refund status' } )
+				.click();
+			await expect( ticketRows( page ) ).toHaveCount( 1 );
+
+			await page.getByRole( 'tab', { name: 'Finance' } ).click();
+			await expect(
+				page.getByRole( 'button', { name: 'Online payments' } )
+			).toHaveCount( 0 );
+			await page
+				.getByRole( 'button', { name: 'Purchase attempt history' } )
+				.click();
+			const refundRow = page.locator(
+				'tr.fair-events-purchase-payments__refund'
+			);
+			await expect( refundRow ).toContainText( 'Refunded' );
+			await expect( refundRow ).toContainText( '−€15.00' );
+			await expect(
+				page.getByRole( 'row', { name: /Stan Standalone.*Tickets/ } )
+			).toContainText( '€30.00' );
+			await expect(
+				page.locator( 'a[href*="fair-payments-connector"]' )
+			).toHaveCount( 0 );
+		} );
 	} );
 } );

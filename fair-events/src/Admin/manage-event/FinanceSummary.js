@@ -50,7 +50,7 @@ export function summaryIssueMessages( summary ) {
 		switch ( issue ) {
 			case 'online_unavailable':
 				return __(
-					'Online payments can’t be read, so they are left out. Check that Fair Payments Connector is active.',
+					'Online payments can’t be read, so they are left out. The payment tables are missing.',
 					'fair-events'
 				);
 			case 'online_unallocated':

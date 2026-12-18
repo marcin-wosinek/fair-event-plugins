@@ -10,6 +10,7 @@
 namespace FairPaymentsConnector\Models;
 
 use FairEventsShared\Money;
+use FairEventsShared\Payments\IntegrationFee;
 
 defined( 'WPINC' ) || die;
 
@@ -17,18 +18,6 @@ defined( 'WPINC' ) || die;
  * Model class for payment transactions
  */
 class Transaction {
-	/**
-	 * Site-local datetime at which the launch fee waiver ends. Transactions
-	 * created from this moment on, in the WordPress site timezone, pay the
-	 * integration fee.
-	 */
-	private const FEE_WAIVER_END = '2027-03-01 00:00:00';
-
-	/**
-	 * Integration fee rate applied after the waiver, with no monthly cap.
-	 */
-	private const FEE_RATE = 0.02;
-
 	/**
 	 * Payment modes as Mollie reports them (`provider_mode`, #2705).
 	 */
@@ -38,8 +27,8 @@ class Transaction {
 	/**
 	 * Calculate the integration fee for a new transaction.
 	 *
-	 * Returns 0.0 during the launch waiver and 2% of the amount afterwards.
-	 * The cutoff is midnight in the site timezone.
+	 * The policy is shared with Fair Events (IntegrationFee), so a ticket
+	 * paid without the Connector gets the same fee (#2739).
 	 *
 	 * @param float                   $amount   Transaction amount.
 	 * @param \DateTimeInterface|null $now      Moment the transaction is created; defaults to now.
@@ -47,19 +36,7 @@ class Transaction {
 	 * @return float|null Fee, or null when the amount is not positive.
 	 */
 	public static function calculate_application_fee( $amount, ?\DateTimeInterface $now = null, ?\DateTimeZone $timezone = null ): ?float {
-		if ( $amount <= 0 ) {
-			return null;
-		}
-
-		$timezone = $timezone ?? wp_timezone();
-		$now      = $now ?? new \DateTimeImmutable( 'now', $timezone );
-		$cutoff   = new \DateTimeImmutable( self::FEE_WAIVER_END, $timezone );
-
-		if ( $now < $cutoff ) {
-			return 0.0;
-		}
-
-		return round( $amount * self::FEE_RATE, 2 );
+		return IntegrationFee::calculate( $amount, $now, $timezone );
 	}
 
 	/**

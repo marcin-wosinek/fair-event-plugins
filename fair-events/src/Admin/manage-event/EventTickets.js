@@ -305,19 +305,17 @@ export default function EventTickets( {
 	// period is ever hidden.
 	const effectiveMultiple =
 		salePeriods.length > 1 || settings.multiple_pricing_periods;
-	// Payments are unavailable when the connector plugin is missing
-	// (connectorActive !== true) or installed but not yet configured
-	// (paymentConfigured === false). The two cases show different warnings.
+	// Payments are unavailable when the plugin that owns them, Fair Payments
+	// Connector or Fair Events itself, has no usable Mollie connection. The
+	// warning links to where Mollie is connected; without such a screen
+	// (settingsUrl) it names the Connector instead.
 	// wp_localize_script casts booleans to strings ("1"/""), so read the
-	// connector flags tolerantly rather than comparing against real booleans.
+	// flag tolerantly rather than comparing against a real boolean.
 	const asBool = ( v ) => v === true || v === '1' || v === 1;
-	const connectorActive = asBool(
-		window.fairPaymentsConnector?.connectorActive
-	);
 	const paymentConfigured = asBool(
 		window.fairPaymentsConnector?.paymentConfigured
 	);
-	const paymentsUnavailable = ! connectorActive || ! paymentConfigured;
+	const paymentSettingsUrl = window.fairPaymentsConnector?.settingsUrl;
 	// Any price > 0 across every source makes at least one ticket purchasable,
 	// so the "payments not set up" warning is relevant. Free ticketing (all
 	// prices 0) works without payments, so it must not trigger the warning.
@@ -334,7 +332,7 @@ export default function EventTickets( {
 				( v ) => Number.parseFloat( v ) > 0
 			);
 		} );
-	const showPaymentsWarning = paymentsUnavailable && hasPurchasablePrice;
+	const showPaymentsWarning = ! paymentConfigured && hasPurchasablePrice;
 	const hasGroups = groups.length > 0;
 	const groupNameById = Object.fromEntries(
 		groups.map( ( g ) => [ g.id, g.name ] )
@@ -1657,14 +1655,14 @@ export default function EventTickets( {
 				</Notice>
 			) }
 			{ showPaymentsWarning &&
-				( connectorActive ? (
+				( paymentSettingsUrl ? (
 					<Notice
 						status="warning"
 						isDismissible={ false }
 						actions={ [
 							{
 								label: __( 'Set up Mollie', 'fair-events' ),
-								url: window.fairPaymentsConnector.settingsUrl,
+								url: paymentSettingsUrl,
 							},
 						] }
 					>

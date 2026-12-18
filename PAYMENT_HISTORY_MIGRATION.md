@@ -703,13 +703,13 @@ takes its cutoff (§8.8).
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Services\PaymentLinks::write()`       | Adds one transaction's links atomically. Holds a named lock per transaction (`GET_LOCK`, `lock_name()`) and a database transaction, so concurrent writers can't exceed the total together. Returns `inserted`/`unchanged` counts, or a `WP_Error`.                                                                                                                                                                             |
 | `PaymentLinks::write_in_transaction()` | The same inside a database transaction the caller opened (a purchase, its units and its links together, §8.3). The caller holds `acquire_lock()` until it commits, and rolls back on an error.                                                                                                                                                                                                                                 |
-| `PaymentLinks::get_for_signup()`       | A purchase's links with each transaction's Connector status. `payment_information` is `unavailable` when Connector can't be read (links still returned, never treated as 0); a deleted transaction has `transaction_missing`.                                                                                                                                                                                                  |
+| `PaymentLinks::get_for_signup()`       | A purchase's links with each transaction's Connector status. `payment_information` is `unavailable` when the payment tables are missing (links still returned, never treated as 0); a deleted transaction has `transaction_missing`.                                                                                                                                                                                                  |
 | `Services\PaymentLinkAllocation`       | The pure rules behind `write()`: field validation, `LineItemTotals` rounding compared in cents, a repeated identical link is `unchanged` (the stored row keeps its attribution and evidence), a different one is `payment_link_conflict` and refuses the whole set, and the sum never exceeds the total (`allocation_exceeds_total`).                                                                                          |
 | `Models\SignupPaymentLink`             | Table access. Insert only: nothing updates or deletes a link, so a backfill can't change a `live` or `reconciled` one.                                                                                                                                                                                                                                                                                                         |
 | `Services\PaymentHistoryCompatibility` | Capability checks, kept separate: `storage_available()` (DB `3.49.0` and the table exist), `purchase_provenance_available()`, `shadow_write_coverage()` (§8.8), `migration_verified()` (`fair_events_payment_history_migration` option status `verified`, set by stage 3), `ownership_cutover()` (the recorded stage 4 activation, §8.11, §8.13), `audience_lifecycle_available()` (§8.12), `payment_information_available()`. |
 
 `write()` errors: `payment_links_unavailable` (schema not upgraded),
-`payment_information_unavailable` (Connector inactive or its table missing),
+`payment_information_unavailable` (the payment tables are missing; an inactive Connector no longer matters, #2739),
 `missing_transaction`, `payment_links_busy` (lock timeout),
 `invalid_payment_transaction`, `invalid_payment_link` (with the `field`),
 `duplicate_payment_link` (the same purchase and role twice in one set),
@@ -1477,7 +1477,9 @@ the ledger readers. Participant fee payments and every unrelated Audience
 feature are untouched.
 
 **Supported combinations after the activation** (§8.6), in addition to
-§8.14:
+§8.14. Since #2739 Fair Events reads the shared payment tables itself, so a
+combination without Connector has the same payment information as with it, and
+`payment_information` is `unavailable` only when those tables are missing:
 
 | Combination                   | Purchase payments                                                                                                       |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |

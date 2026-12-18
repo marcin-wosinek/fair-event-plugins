@@ -32,13 +32,16 @@
  *   token      {token}  Save that bot token, or remove it when null.
  *   payment-mode {mode}  Switch Connector's site mode to 'live'; any other
  *                  value puts it back to test (#2705).
- *   legacy-sale {eventDateId}  A historical paid sale of one ticket whose
- *                  mode was never recorded (provider_mode NULL, testmode 0,
- *                  no logged Mollie call), plus a free confirmed signup.
+ *   legacy-sale {eventDateId, providerMode?}  A historical paid sale of one
+ *                  ticket whose mode was never recorded (provider_mode NULL,
+ *                  testmode 0, no logged Mollie call), plus a free confirmed
+ *                  signup. With providerMode, Mollie's mode is recorded.
  *   legacy-cleanup {signupIds, transactionId}  Remove what legacy-sale made.
  *   summary    {eventDateId}  The event's sales summary figures per mode
  *                  for today and this week, and each rendered as a
  *                  single-organizer email.
+ *   alerts     {transactionIds}  Each sale's Telegram alert, and the
+ *                  Telegram digest of all of them (#2739).
  *
  * Prints one `E2E_SALE_ALERTS:{json}` line.
  *
@@ -53,8 +56,10 @@ use FairEvents\Models\EventDates;
 use FairEvents\Models\EventTicket;
 use FairEvents\Models\SignupPaymentLink;
 use FairEvents\Notifications\SaleAlertDispatcher;
+use FairEvents\Notifications\SaleAlertFormatter;
 use FairEvents\Notifications\SaleAlertLog;
 use FairEvents\Notifications\SaleAlertSettings;
+use FairEvents\Notifications\SaleAlertSource;
 use FairEvents\Notifications\SalesSummaryRenderer;
 use FairEvents\Notifications\ScheduledSends;
 use FairEvents\Notifications\TelegramSettings;
@@ -263,6 +268,7 @@ switch ( $fixture_action ) {
 				'currency'          => \FairEventsShared\Money::site_currency(),
 				'status'            => 'paid',
 				'testmode'          => 0,
+				'provider_mode'     => $data['providerMode'] ?? null,
 				'metadata'          => wp_json_encode( array( 'source' => 'fair-events-get-tickets' ) ),
 			)
 		);
@@ -340,6 +346,28 @@ switch ( $fixture_action ) {
 				)['html'],
 			);
 		}
+		break;
+
+	case 'alerts':
+		$source = new SaleAlertSource();
+		$sales  = array();
+		foreach ( array_map( 'intval', (array) $data['transactionIds'] ) as $transaction_id ) {
+			$loaded  = $source->load( $transaction_id );
+			$sales[] = array(
+				'event_id' => $loaded['event']['id'],
+				'title'    => $loaded['event']['title'],
+				'dates'    => $loaded['dates'],
+				'tickets'  => $loaded['tickets'],
+				'amount'   => $loaded['transaction']['amount'],
+				'currency' => $loaded['transaction']['currency'],
+				'mode'     => $loaded['transaction']['mode'],
+			);
+		}
+		$result = array(
+			'modes'  => array_column( $sales, 'mode' ),
+			'alerts' => array_map( array( SaleAlertFormatter::class, 'html' ), $sales ),
+			'digest' => SaleAlertFormatter::digest_html( $sales ),
+		);
 		break;
 
 	default:

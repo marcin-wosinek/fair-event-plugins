@@ -9,11 +9,12 @@
  * other plugins exists there before it reads Statistics, apart from the
  * shared payment tables that Fair Events creates itself (#2750).
  *
- * - Fair Events alone: tickets, activities and capacity come from Fair
- *   Events; revenue is `unavailable` with null amounts, never 0.
- * - Fair Events + Connector: revenue is read from Connector without Fair
- *   Audience: 0 for an event without paid sales, the paid allocation
+ * - Fair Events alone, and Fair Events + Connector: tickets, activities and
+ *   capacity come from Fair Events, revenue from the shared payment tables
+ *   (#2739): 0 for an event without paid sales, the paid allocation
  *   otherwise.
+ * - Fair Events alone with its payment tables gone: revenue is
+ *   `unavailable` with null amounts, never 0.
  *
  * Both route namespaces answer the same, and the administrator-only
  * permissions and the unknown-date 404 are unchanged. No payment history
@@ -211,7 +212,7 @@ for ( const combination of [
 			}
 		} );
 
-		test( 'reports an empty event, with revenue unavailable or zero', async () => {
+		test( 'reports an empty event, with zero revenue', async () => {
 			const event = await site.seedEvent( 'free' );
 			const body = await statistics( admin, event.eventDateId );
 
@@ -226,19 +227,9 @@ for ( const combination of [
 			} );
 			expect( body.activity_capacity ).toEqual( [] );
 			const amounts = body.amount_series.map( ( point ) => point.amount );
-			if ( combination.connector ) {
-				expect( body.revenue_state ).toBe( 'available' );
-				expect( body.total_sales_amount ).toBe( 0 );
-				expect( amounts.some( ( amount ) => amount === 0 ) ).toBe(
-					true
-				);
-			} else {
-				expect( body.revenue_state ).toBe( 'unavailable' );
-				expect( body.total_sales_amount ).toBeNull();
-				expect( amounts.every( ( amount ) => amount === null ) ).toBe(
-					true
-				);
-			}
+			expect( body.revenue_state ).toBe( 'available' );
+			expect( body.total_sales_amount ).toBe( 0 );
+			expect( amounts.some( ( amount ) => amount === 0 ) ).toBe( true );
 		} );
 
 		test( 'counts tickets, activities, capacity and revenue from its own records', async () => {
@@ -253,19 +244,13 @@ for ( const combination of [
 
 			expect( legacy ).toEqual( body );
 			expectTicketFigures( body );
-			if ( combination.connector ) {
-				expect( event.transactionIds ).toHaveLength( 1 );
-				expect( body.revenue_state ).toBe( 'available' );
-				expect( body.total_sales_amount ).toBe( 50 );
-				const amounts = body.amount_series
-					.map( ( point ) => point.amount )
-					.filter( ( amount ) => amount !== null );
-				expect( Math.max( ...amounts ) ).toBe( 50 );
-			} else {
-				expect( event.transactionIds ).toEqual( [] );
-				expect( body.revenue_state ).toBe( 'unavailable' );
-				expect( body.total_sales_amount ).toBeNull();
-			}
+			expect( event.transactionIds ).toHaveLength( 1 );
+			expect( body.revenue_state ).toBe( 'available' );
+			expect( body.total_sales_amount ).toBe( 50 );
+			const amounts = body.amount_series
+				.map( ( point ) => point.amount )
+				.filter( ( amount ) => amount !== null );
+			expect( Math.max( ...amounts ) ).toBe( 50 );
 		} );
 
 		test( 'keeps Statistics for administrators only', async () => {
@@ -283,5 +268,25 @@ for ( const combination of [
 				);
 			}
 		} );
+
+		if ( ! combination.connector ) {
+			test( 'reports revenue unavailable, not zero, when its payment tables are gone', async () => {
+				const event = await seedPopulated( site );
+				// Last: the site is dropped after it.
+				await site.wp( [
+					'eval',
+					"global $wpdb; $wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $wpdb->prefix . 'fair_payment_transactions' ) );",
+				] );
+				const body = await statistics( admin, event.eventDateId );
+				expectTicketFigures( body );
+				expect( body.revenue_state ).toBe( 'unavailable' );
+				expect( body.total_sales_amount ).toBeNull();
+				expect(
+					body.amount_series.every(
+						( point ) => point.amount === null
+					)
+				).toBe( true );
+			} );
+		}
 	} );
 }

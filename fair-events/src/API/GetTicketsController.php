@@ -1300,7 +1300,7 @@ class GetTicketsController extends WP_REST_Controller {
 	 * - the signups' payment transaction is created only when they have none;
 	 * - the signup hooks run only once;
 	 * - a payment is started only for a transaction that has none, and an
-	 *   open one is returned as it is (TransactionAPI::resume_payment()).
+	 *   open one is returned as it is (PaymentGateway::resume_payment()).
 	 *
 	 * Only an open checkout is advanced; a finished one just reports where
 	 * its purchase stands. A purchase that can no longer be paid (failed,
@@ -1357,7 +1357,7 @@ class GetTicketsController extends WP_REST_Controller {
 		// A retried payment moved the signups to a newer transaction; the
 		// one they carry now is the one that counts.
 		$transaction_id = (int) $signups[0]->transaction_id;
-		$transaction    = $transaction_id ? \FairPaymentsConnector\Models\Transaction::get_by_id( $transaction_id ) : null;
+		$transaction    = $transaction_id ? \FairEvents\Payments\TransactionStore::get( $transaction_id ) : null;
 		if ( $transaction && 'paid' === $transaction->status ) {
 			return $confirmed;
 		}
@@ -1397,7 +1397,7 @@ class GetTicketsController extends WP_REST_Controller {
 		// Load the transaction so its access token can be attached to the
 		// redirect URL, mirroring PaymentEndpoint::create_payment. The token
 		// gates the shared /payments/{id}/status endpoint this now polls.
-		$transaction = \FairPaymentsConnector\Models\Transaction::get_by_id( $transaction_id );
+		$transaction = \FairEvents\Payments\TransactionStore::get( $transaction_id );
 		if ( ! $transaction ) {
 			return $this->checkout_closed_error();
 		}
@@ -1422,7 +1422,7 @@ class GetTicketsController extends WP_REST_Controller {
 			$this->resolve_return_url( (int) $request->get_param( 'event_date_id' ) )
 		);
 
-		$started = \FairPaymentsConnector\API\TransactionAPI::resume_payment(
+		$started = \FairEvents\Payments\PaymentGateway::resume_payment(
 			$transaction_id,
 			array( 'redirect_url' => $redirect_url )
 		);
@@ -1475,7 +1475,7 @@ class GetTicketsController extends WP_REST_Controller {
 			$signups
 		);
 
-		$transaction_id = \FairPaymentsConnector\API\TransactionAPI::create_transaction(
+		$transaction_id = \FairEvents\Payments\PaymentGateway::create_transaction(
 			$payment['line_items'],
 			array(
 				'currency'        => $payment['currency'],
@@ -1942,8 +1942,7 @@ class GetTicketsController extends WP_REST_Controller {
 
 		$show_ticket_price    = (bool) $request->get_param( 'show_ticket_price' );
 		$show_option_prices   = (bool) $request->get_param( 'show_option_prices' );
-		$payments_unavailable = ! class_exists( \FairPaymentsConnector\API\TransactionAPI::class )
-			|| ! \FairPaymentsConnector\API\TransactionAPI::is_configured();
+		$payments_unavailable = ! \FairEvents\Payments\PaymentGateway::is_configured();
 
 		/**
 		 * Extension point for plugins (e.g. fair-audience) that resolve
@@ -2647,8 +2646,8 @@ class GetTicketsController extends WP_REST_Controller {
 	/**
 	 * Whether online payments can be collected right now.
 	 *
-	 * True when the payments connector is missing entirely, or installed but
-	 * not configured (no Mollie key / OAuth). Priced signups are rejected up
+	 * True when the plugin that owns payments on this site has no usable
+	 * Mollie connection (PaymentGateway). Priced signups are rejected up
 	 * front in that case instead of being saved and then failing at payment
 	 * time, so no orphaned pending_payment rows are created and no priced
 	 * ticket is ever confirmed for free.
@@ -2656,8 +2655,7 @@ class GetTicketsController extends WP_REST_Controller {
 	 * @return bool
 	 */
 	private function payments_unavailable() {
-		return ! class_exists( \FairPaymentsConnector\API\TransactionAPI::class )
-			|| ! \FairPaymentsConnector\API\TransactionAPI::is_configured();
+		return ! \FairEvents\Payments\PaymentGateway::is_configured();
 	}
 
 	/**
@@ -3175,9 +3173,7 @@ class GetTicketsController extends WP_REST_Controller {
 		}
 
 		if ( ! array_key_exists( $transaction_id, $cache ) ) {
-			$transaction              = class_exists( \FairPaymentsConnector\Models\Transaction::class )
-				? \FairPaymentsConnector\Models\Transaction::get_by_id( $transaction_id )
-				: null;
+			$transaction              = \FairEvents\Payments\TransactionStore::get( $transaction_id );
 			$cache[ $transaction_id ] = $transaction ? ! empty( $transaction->testmode ) : null;
 		}
 
@@ -4002,10 +3998,6 @@ class GetTicketsController extends WP_REST_Controller {
 	 * @return object|null Transaction object, or null when unauthorized.
 	 */
 	private function resolve_transaction_from_request( $request ) {
-		if ( ! class_exists( \FairPaymentsConnector\API\TransactionAPI::class ) ) {
-			return null;
-		}
-
 		$transaction_id = (int) $request->get_param( 'transaction_id' );
 		$token          = (string) $request->get_param( 'token' );
 
@@ -4013,7 +4005,7 @@ class GetTicketsController extends WP_REST_Controller {
 			return $this->resolve_transaction_from_cookie( null );
 		}
 
-		$transaction = \FairPaymentsConnector\API\TransactionAPI::get_transaction( $transaction_id );
+		$transaction = \FairEvents\Payments\PaymentGateway::get_transaction( $transaction_id );
 		if ( ! $transaction ) {
 			return null;
 		}
@@ -4059,7 +4051,7 @@ class GetTicketsController extends WP_REST_Controller {
 			return null;
 		}
 
-		return \FairPaymentsConnector\API\TransactionAPI::get_transaction( $session['transaction_id'] );
+		return \FairEvents\Payments\PaymentGateway::get_transaction( $session['transaction_id'] );
 	}
 
 	/**
@@ -4086,7 +4078,7 @@ class GetTicketsController extends WP_REST_Controller {
 		// Also expose the canonical confirmed|processing|failed lifecycle
 		// status other pollers (fair-events-shared's pollPaymentStatus) key
 		// on, so this route can be polled the same way as the connector's.
-		$state['lifecycle_status'] = \FairPaymentsConnector\Payment\PaymentStatus::from_raw_status( (string) $transaction->status );
+		$state['lifecycle_status'] = \FairEvents\Payments\PaymentGateway::lifecycle_status( (string) $transaction->status );
 
 		return rest_ensure_response( $state );
 	}
@@ -4216,7 +4208,7 @@ class GetTicketsController extends WP_REST_Controller {
 			}
 		}
 
-		$old_line_items = \FairPaymentsConnector\Models\LineItem::get_by_transaction_id( (int) $transaction->id );
+		$old_line_items = \FairEvents\Payments\TransactionStore::line_items( (int) $transaction->id );
 		if ( empty( $old_line_items ) ) {
 			return new WP_Error(
 				'invalid_retry_state',
@@ -4249,7 +4241,7 @@ class GetTicketsController extends WP_REST_Controller {
 			$signup_rows
 		);
 
-		$new_transaction_id = \FairPaymentsConnector\API\TransactionAPI::create_transaction(
+		$new_transaction_id = \FairEvents\Payments\PaymentGateway::create_transaction(
 			$line_items,
 			array(
 				'currency'       => $transaction->currency,
@@ -4291,7 +4283,7 @@ class GetTicketsController extends WP_REST_Controller {
 		}
 		$this->fire_signup_transaction_created( (int) $new_transaction_id, $new_signup_ids );
 
-		$new_transaction = \FairPaymentsConnector\Models\Transaction::get_by_id( $new_transaction_id );
+		$new_transaction = \FairEvents\Payments\TransactionStore::get( $new_transaction_id );
 
 		$redirect_url = add_query_arg(
 			array(
@@ -4302,7 +4294,7 @@ class GetTicketsController extends WP_REST_Controller {
 			$this->resolve_return_url( $event_date_id )
 		);
 
-		$payment = \FairPaymentsConnector\API\TransactionAPI::initiate_payment(
+		$payment = \FairEvents\Payments\PaymentGateway::initiate_payment(
 			$new_transaction_id,
 			array( 'redirect_url' => $redirect_url )
 		);
@@ -4394,10 +4386,8 @@ class GetTicketsController extends WP_REST_Controller {
 			);
 		}
 
-		if ( ! empty( $transaction->mollie_payment_id )
-			&& method_exists( \FairPaymentsConnector\API\TransactionAPI::class, 'sync_transaction_status' )
-		) {
-			$synced = \FairPaymentsConnector\API\TransactionAPI::sync_transaction_status( (int) $transaction->id, true );
+		if ( ! empty( $transaction->mollie_payment_id ) ) {
+			$synced = \FairEvents\Payments\PaymentGateway::sync( (int) $transaction->id, true );
 			if ( ! $synced || is_wp_error( $synced ) ) {
 				return new WP_Error(
 					'payment_status_unavailable',
@@ -4440,7 +4430,7 @@ class GetTicketsController extends WP_REST_Controller {
 		// A payment confirmed while the rows were being released stays
 		// confirmed: either a row already was, or the paid hook confirms the
 		// released rows once it gets their lock.
-		$transaction = \FairPaymentsConnector\API\TransactionAPI::get_transaction( (int) $transaction->id ) ?? $transaction;
+		$transaction = \FairEvents\Payments\PaymentGateway::get_transaction( (int) $transaction->id ) ?? $transaction;
 		if ( 'confirmed' === $released || 'paid' === (string) $transaction->status ) {
 			$signup_rows               = \FairEvents\Models\EventSignup::get_all_by_transaction_id( (int) $transaction->id );
 			$state                     = \FairEvents\Services\SignupPaymentState::resolve_for_transaction( $transaction, $signup_rows, false );

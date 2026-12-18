@@ -119,6 +119,20 @@ class CurlMollieHttpAdapter implements HttpAdapterContract {
 	}
 
 	/**
+	 * Canned answer for a request sent over WordPress HTTP
+	 * (lib/mollie-wp-http-double.php).
+	 *
+	 * @param string $method  HTTP verb.
+	 * @param string $path    URL path component.
+	 * @param array  $payload Decoded request body.
+	 * @return array|\stdClass
+	 * @throws \RuntimeException When a spec armed a payment creation failure.
+	 */
+	public function answer( string $method, string $path, array $payload ) {
+		return $this->canned_response( $method, $path, $payload );
+	}
+
+	/**
 	 * The version string the SDK uses to build its User-Agent header.
 	 *
 	 * @return string

@@ -22,6 +22,7 @@ import {
 } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
+import PaymentLink from '../PaymentLink.js';
 import { signupFullName } from './signup-name.js';
 import { refundStatusLabel } from './ticket-refunds.js';
 
@@ -347,11 +348,13 @@ export default function PurchasePayments( { eventDateId } ) {
 																	) }
 															</td>
 															<td>
-																<a
-																	href={ `admin.php?page=fair-payments-connector-transaction&transaction_id=${ refund.transaction_id }` }
+																<PaymentLink
+																	transactionId={
+																		refund.transaction_id
+																	}
 																>
 																	{ `#${ refund.transaction_id }` }
-																</a>
+																</PaymentLink>
 															</td>
 															<td>
 																{ refundForLabel(
@@ -410,11 +413,13 @@ export default function PurchasePayments( { eventDateId } ) {
 																	) }
 															</td>
 															<td>
-																<a
-																	href={ `admin.php?page=fair-payments-connector-transaction&transaction_id=${ payment.transaction_id }` }
+																<PaymentLink
+																	transactionId={
+																		payment.transaction_id
+																	}
 																>
 																	{ `#${ payment.transaction_id }` }
-																</a>
+																</PaymentLink>
 																{ payment.latest && (
 																	<>
 																		{ ' ' }

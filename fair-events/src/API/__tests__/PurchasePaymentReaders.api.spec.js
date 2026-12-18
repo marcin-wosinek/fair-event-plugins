@@ -8,8 +8,8 @@
  * attempt's own purchases, and payment notifications are enriched from the
  * links, never the Fair Audience ledger. An attempt without links names no
  * purchase, whatever a purchase's latest-attempt pointer says. Results stay
- * the same through a Fair Audience deactivation, and payment information
- * missing without Connector is said as such.
+ * the same through a Fair Audience deactivation and, read from the shared
+ * payment tables (#2739), through a Connector deactivation.
  */
 
 import { test, expect, request } from '@playwright/test';
@@ -522,7 +522,17 @@ test.describe.serial( 'Purchase payments from Fair Events records', () => {
 		);
 	} );
 
-	test( 'says payment information is unavailable without Fair Payments Connector', async () => {
+	test( 'keeps payment history through a Fair Payments Connector deactivation', async () => {
+		const read = async () => ( {
+			history: ( await listed( signups.dateA ) )[ signups.s1 ]
+				.payment_history,
+			buyer: await activity( participants.buyer ),
+		} );
+		const before = await read();
+		expect( before.history.payment_information ).toBe( 'available' );
+		expect( before.history.paid_amount ).toBe( 30 );
+		expect( before.history.payments ).toHaveLength( 3 );
+
 		await wpEnv( [
 			'wp',
 			'plugin',
@@ -531,19 +541,7 @@ test.describe.serial( 'Purchase payments from Fair Events records', () => {
 		] );
 		connectorDeactivated = true;
 
-		const s1 = ( await listed( signups.dateA ) )[ signups.s1 ];
-		expect( s1.payment_history.payment_information ).toBe( 'unavailable' );
-		expect( s1.payment_history.paid_amount ).toBeNull();
-		expect( s1.payment_history.payments ).toHaveLength( 3 );
-		for ( const payment of s1.payment_history.payments ) {
-			expect( payment.transaction ).toBeNull();
-			expect( payment.transaction_missing ).toBe( false );
-			expect( payment.counts_as_revenue ).toBe( false );
-		}
-
-		const buyer = await activity( participants.buyer );
-		expect( buyer.payment_information ).toBe( 'unavailable' );
-		expect( buyer.purchases[ 0 ].paid_amount ).toBeNull();
+		expect( await read() ).toEqual( before );
 
 		await wpEnv( [
 			'wp',

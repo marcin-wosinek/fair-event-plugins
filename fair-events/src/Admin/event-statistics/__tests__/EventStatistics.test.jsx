@@ -351,7 +351,7 @@ describe( 'EventStatistics component', () => {
 		).toBeInTheDocument();
 		expect( screen.queryByText( /€/ ) ).not.toBeInTheDocument();
 		expect(
-			screen.getByText( /Activate Fair Payments Connector/ )
+			screen.getByText( /the payment tables are missing/ )
 		).toBeInTheDocument();
 		expect( screen.queryByTestId( 'amount-area' ) ).not.toBeInTheDocument();
 		expect( screen.getByText( '3 tickets' ) ).toBeInTheDocument();
@@ -478,7 +478,7 @@ describe( 'EventStatistics component', () => {
 			screen.queryByText( 'Revenue unavailable' )
 		).not.toBeInTheDocument();
 		expect(
-			screen.queryByText( /Activate Fair Payments Connector/ )
+			screen.queryByText( /the payment tables are missing/ )
 		).not.toBeInTheDocument();
 	} );
 

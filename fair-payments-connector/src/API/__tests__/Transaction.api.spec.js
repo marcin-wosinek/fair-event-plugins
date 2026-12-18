@@ -46,7 +46,7 @@ function runFixtureScript( action, fixtureKey, timezone = '' ) {
 	return JSON.parse( match[ 1 ] );
 }
 
-function runFeeFixture( timezone ) {
+function runFeeFixture( timezone, owner ) {
 	const output = execFileSync(
 		'npx',
 		[
@@ -57,6 +57,7 @@ function runFeeFixture( timezone ) {
 			'eval-file',
 			'wp-content/mu-plugins/scripts/transaction-fee-fixture.php',
 			timezone,
+			owner,
 		],
 		{
 			cwd: ROOT_DIRECTORY,
@@ -113,10 +114,15 @@ test.describe( 'Transaction — integration fee', () => {
 		}
 	} );
 
-	test( 'transactions created through the model pay nothing before local midnight on 1 March 2027 and 2% from then on', () => {
+	test( 'transactions created by either plugin pay nothing before local midnight on 1 March 2027 and 2% from then on', () => {
 		for ( const timezone of [ 'UTC', 'Europe/Madrid' ] ) {
-			const fees = runFeeFixture( timezone );
-			expect( fees ).toEqual( { before: 0, cutoff: 20 } );
+			for ( const owner of [ 'connector', 'standalone' ] ) {
+				expect( runFeeFixture( timezone, owner ) ).toEqual( {
+					before: 0,
+					paid_after: 0,
+					cutoff: 20,
+				} );
+			}
 		}
 	} );
 

@@ -742,6 +742,9 @@ if ( get_option( 'fair_e2e_force_form_bundled_translations' ) ) {
 	1
 );
 
+// Fair Events' own Mollie requests, sent while the Connector is inactive.
+require_once __DIR__ . '/lib/mollie-wp-http-double.php';
+
 /*
  * 2. Force fair-payments-connector into test mode with a fake OAuth connection.
  *

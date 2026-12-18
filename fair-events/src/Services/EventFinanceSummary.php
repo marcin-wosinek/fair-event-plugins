@@ -8,6 +8,7 @@
 namespace FairEvents\Services;
 
 use FairEvents\Models\SignupPaymentLink;
+use FairEventsShared\Payments\PaymentTables;
 
 defined( 'WPINC' ) || die;
 
@@ -398,7 +399,7 @@ class EventFinanceSummary {
 			return null;
 		}
 
-		$transactions_table = \FairPaymentsConnector\Database\Schema::get_payments_table_name();
+		$transactions_table = PaymentTables::transactions();
 		$links_available    = PaymentHistoryCompatibility::storage_available();
 		$signups_table      = $wpdb->prefix . 'fair_events_signups';
 
@@ -533,9 +534,11 @@ class EventFinanceSummary {
 		global $wpdb;
 
 		$references = array_values( array_unique( array_filter( array_map( 'strval', $references ) ) ) );
-		if ( ! $references
-			|| ! method_exists( \FairPaymentsConnector\Database\Schema::class, 'get_settlement_items_table_name' )
-			|| ! self::table_exists( \FairPaymentsConnector\Database\Schema::get_settlement_items_table_name() ) ) {
+		// Settlements stay the Connector's. Those it saved are still read
+		// while it is inactive, so the payout state doesn't change with it.
+		$settlements_table = $wpdb->prefix . 'fair_payment_settlements';
+		$items_table       = $wpdb->prefix . 'fair_payment_settlement_items';
+		if ( ! $references || ! self::table_exists( $items_table ) || ! self::table_exists( $settlements_table ) ) {
 			return array();
 		}
 
@@ -548,7 +551,7 @@ class EventFinanceSummary {
 					WHERE i.is_aggregate = 0 AND i.item_type IN ( 'payment', 'capture' )
 					AND i.payment_reference IN ( " . implode( ', ', array_fill( 0, count( $chunk ), '%s' ) ) . ' )',
 					array_merge(
-						array( \FairPaymentsConnector\Database\Schema::get_settlement_items_table_name(), \FairPaymentsConnector\Database\Schema::get_settlements_table_name() ),
+						array( $items_table, $settlements_table ),
 						$chunk
 					)
 				),

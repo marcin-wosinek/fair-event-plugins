@@ -91,12 +91,12 @@ $callback_token      = '';
 $signup_transaction  = null;
 $signup_state        = null;
 
-if ( $is_payment_callback && class_exists( \FairPaymentsConnector\API\TransactionAPI::class ) ) {
+if ( $is_payment_callback ) {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$callback_tx_id = absint( $_GET['transaction_id'] );
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$callback_token = isset( $_GET['token'] ) ? sanitize_text_field( wp_unslash( $_GET['token'] ) ) : '';
-	$transaction    = \FairPaymentsConnector\API\TransactionAPI::get_transaction( $callback_tx_id );
+	$transaction    = \FairEvents\Payments\PaymentGateway::get_transaction( $callback_tx_id );
 	$expected_token = $transaction ? (string) ( $transaction->access_token ?? '' ) : '';
 	if ( $transaction && '' !== $expected_token && '' !== $callback_token && hash_equals( $expected_token, $callback_token ) ) {
 		$signup_transaction = $transaction;
@@ -104,7 +104,6 @@ if ( $is_payment_callback && class_exists( \FairPaymentsConnector\API\Transactio
 }
 
 if ( ! $signup_transaction
-	&& class_exists( \FairPaymentsConnector\API\TransactionAPI::class )
 	&& class_exists( \FairEvents\Services\SignupPaymentSession::class )
 ) {
 	$session = \FairEvents\Services\SignupPaymentSession::get();
@@ -116,7 +115,7 @@ if ( ! $signup_transaction
 			&& $session_signup->payment_expires_at
 			&& strtotime( $session_signup->payment_expires_at . ' UTC' ) > time()
 		) {
-			$signup_transaction = \FairPaymentsConnector\API\TransactionAPI::get_transaction( $session['transaction_id'] );
+			$signup_transaction = \FairEvents\Payments\PaymentGateway::get_transaction( $session['transaction_id'] );
 			if ( $signup_transaction ) {
 				$callback_tx_id = (int) $session['transaction_id'];
 				$callback_token = (string) ( $signup_transaction->access_token ?? '' );
@@ -407,13 +406,12 @@ if ( $has_occurrence_dropdown
 }
 
 // Fail closed on the visitor form too: when online payments can't be
-// collected (connector missing, or installed but unconfigured), a ticket type
+// collected (no usable Mollie connection), a ticket type
 // priced above 0 is not purchasable — the endpoint would reject it. Disable
 // those options so a priced ticket is never presented as buyable; when every
 // configured type is paid, hide the form and show a single message instead of
 // a list of dead options (per the ticket's open-question recommendation).
-$payments_unavailable = ! class_exists( \FairPaymentsConnector\API\TransactionAPI::class )
-	|| ! \FairPaymentsConnector\API\TransactionAPI::is_configured();
+$payments_unavailable = ! \FairEvents\Payments\PaymentGateway::is_configured();
 
 $has_paid_type = false;
 $has_free_type = false;

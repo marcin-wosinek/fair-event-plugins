@@ -4,8 +4,8 @@
  * recorded, revenue is the paid allocations of each date's purchases, in
  * three states, a whole-series pass counts once on its master, ticket
  * counts and capacity ignore Fair Audience relationships, and results stay
- * the same through a Fair Audience deactivation and reactivation. Without
- * Fair Payments Connector revenue is unavailable, never 0. The migration
+ * the same through a Fair Audience deactivation and reactivation, and
+ * through a Fair Payments Connector deactivation (#2739). The migration
  * page's reader switch is retired (#2252).
  */
 
@@ -388,7 +388,15 @@ test.describe.serial( 'Statistics from Fair Events records', () => {
 		}
 	} );
 
-	test( 'reports revenue unavailable, not zero, without Fair Payments Connector', async () => {
+	test( 'keeps every result through a Fair Payments Connector deactivation and reactivation', async () => {
+		const ids = [ dates.a, dates.b, dates.c, ...series.occurrenceIds ];
+		const before = [];
+		for ( const id of ids ) {
+			before.push( await statistics( id ) );
+		}
+		expect( before[ 0 ].total_sales_amount ).toBe( 42 );
+		expect( before[ 2 ].revenue_state ).toBe( 'incomplete' );
+
 		await wpEnv( [
 			'wp',
 			'plugin',
@@ -396,15 +404,9 @@ test.describe.serial( 'Statistics from Fair Events records', () => {
 			'fair-payments-connector',
 		] );
 		connectorDeactivated = true;
-
-		const a = await statistics( dates.a );
-		expect( a.revenue_state ).toBe( 'unavailable' );
-		expect( a.total_sales_amount ).toBeNull();
-		expect( a.series_pass_revenue ).toBeNull();
-		expect(
-			a.amount_series.every( ( point ) => point.amount === null )
-		).toBe( true );
-		expect( a.total_tickets ).toBe( 3 );
+		for ( const [ index, id ] of ids.entries() ) {
+			expect( await statistics( id ) ).toEqual( before[ index ] );
+		}
 
 		await wpEnv( [
 			'wp',

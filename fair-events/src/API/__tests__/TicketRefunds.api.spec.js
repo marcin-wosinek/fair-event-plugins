@@ -41,6 +41,12 @@ import {
 	createTicketedEvent,
 	requestSender,
 } from '../../../../e2e/support/ticketed-event.js';
+import {
+	notify,
+	setConnector,
+	storedTransactions,
+	takeMollieRequests,
+} from '../../../../e2e/support/standalone-payments.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -980,6 +986,111 @@ test.describe( 'Ticket refunds (#2469)', () => {
 			{ headers: adminHeaders }
 		);
 		expect( missing.status() ).toBe( 404 );
+	} );
+
+	// Purchases started through the Connector are finished and refunded by
+	// Fair Events once it is gone, on the same records (#2739).
+	test( 'tickets bought through the Connector are refunded after it is deactivated', async () => {
+		test.setTimeout( 180 * 1000 );
+		const paid = await buy( event, 1 );
+
+		const email = `refunds-pending-${ Date.now() }@example.test`;
+		const visitor = await request.newContext( { baseURL: BASE_URL } );
+		const checkout = await visitor.post( GET_TICKETS, {
+			data: {
+				event_date_id: event.eventDateId,
+				ticket_type_id: event.ticketTypeId,
+				name: 'Pending Buyer',
+				email,
+				quantity: 1,
+				_honeypot: '',
+			},
+		} );
+		expect( checkout.ok(), await checkout.text() ).toBeTruthy();
+		const { transaction_id: pendingId } = await checkout.json();
+		await visitor.dispose();
+
+		await takeMollieRequests( api );
+		const [ stored ] = await storedTransactions( [ pendingId ] );
+		expect( stored.status ).toBe( 'pending_payment' );
+		try {
+			await setConnector( false );
+			expect(
+				( await notify( api, stored.mollie_payment_id ) ).status()
+			).toBe( 200 );
+			const pending = ( await list( event.eventDateId ) ).find(
+				( row ) => row.email === email
+			);
+			expect( pending.status ).toBe( 'confirmed' );
+
+			// An answer lost on the way is found by its operation.
+			await steer( { status: 'pending', create: 'uncertain' } );
+			const lost = await refund( paid.tickets[ 0 ].id );
+			expect( lost.body.status, JSON.stringify( lost.body ) ).toBe(
+				'uncertain'
+			);
+			expect( lost.body.holds_admission ).toBe( true );
+			await steer( { create: 'ok' } );
+			const found = await refresh( lost.body.id );
+			expect( found.status ).toBe( 'pending' );
+
+			// Without both refund scopes nothing is sent.
+			await steer( { scopes: 'write_only' } );
+			const refused = await preview( pending.tickets[ 0 ].id );
+			expect( refused.reason ).toBe( 'reauthorization_required' );
+			expect( refused.message ).toContain( 'reconnect Mollie' );
+			expect( refused.message ).not.toContain( 'Connector' );
+			await steer( { scopes: 'granted' } );
+
+			const requested = await refund( pending.tickets[ 0 ].id );
+			expect( requested.status, JSON.stringify( requested.body ) ).toBe(
+				201
+			);
+			await steer( { status: 'refunded' } );
+
+			const operations = [];
+			for ( const [ purchase, refundId ] of [
+				[ paid, lost.body.id ],
+				[ pending, requested.body.id ],
+			] ) {
+				expect( ( await refresh( refundId ) ).status ).toBe(
+					'refunded'
+				);
+				const listed = await signupById(
+					event.eventDateId,
+					purchase.id
+				);
+				expect( listed.tickets[ 0 ].status ).toBe( 'refunded' );
+				expect( listed.payment_history.refunded_amount ).toBe( 15 );
+				expect( listed.payment_history.refunds[ 0 ] ).toMatchObject( {
+					transaction_id: Number( purchase.transaction_id ),
+					status: 'refunded',
+					amount: 15,
+				} );
+				const sent = ( await doubleState() ).refunds.find(
+					( row ) =>
+						row.metadata.ticket_id === purchase.tickets[ 0 ].id
+				);
+				operations.push( sent.metadata.operation_id );
+			}
+
+			const requests = await takeMollieRequests( api );
+			expect(
+				requests
+					.filter( ( { method } ) => 'POST' === method )
+					.map( ( sent ) => sent.idempotency_key )
+			).toEqual( operations );
+			for ( const sent of requests ) {
+				expect( sent.testmode, sent.path ).toBe( true );
+			}
+		} finally {
+			await setConnector( true );
+			await steer( {
+				scopes: 'granted',
+				create: 'ok',
+				status: 'pending',
+			} );
+		}
 	} );
 
 	test( 'an unknown ticket is not found', async () => {

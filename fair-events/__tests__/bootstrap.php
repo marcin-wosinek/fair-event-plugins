@@ -960,6 +960,23 @@ require_once __DIR__ . '/Fair_Test_WPDB.php';
 // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- test-only fake, no real $wpdb exists here.
 $GLOBALS['wpdb'] = new Fair_Test_WPDB();
 
+if ( ! function_exists( 'wp_remote_request' ) ) {
+	/**
+	 * Record an HTTP request and answer with $GLOBALS['_fair_test_remote_request_response'].
+	 *
+	 * @param string $url  URL.
+	 * @param array  $args Request arguments.
+	 * @return array|WP_Error
+	 */
+	function wp_remote_request( $url, $args = array() ) {
+		$GLOBALS['_fair_test_remote_requests'][] = array(
+			'url'  => $url,
+			'args' => $args,
+		);
+		return $GLOBALS['_fair_test_remote_request_response'];
+	}
+}
+
 // Stubs for the event notification classes: the Telegram HTTP boundary and
 // WP-Cron. Tests control the simulated response through
 // $GLOBALS['_fair_test_remote_post_response']; every request is recorded in

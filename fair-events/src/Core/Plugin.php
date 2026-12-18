@@ -57,8 +57,10 @@ class Plugin {
 		// them. Without the Connector, Fair Events owns the connection and
 		// also encrypts tokens an older Connector stored as plaintext. This
 		// runs after shared-library selection, so the ownership check sees
-		// every loaded plugin (#2741).
-		if ( Features::is_enabled( 'mollie-connection' ) && \FairEvents\Mollie\Connection::owns_connection() ) {
+		// every loaded plugin (#2741). It doesn't depend on the
+		// `mollie-connection` feature, which only shows the settings: the
+		// stored connection also serves payments and refunds (#2739).
+		if ( \FairEvents\Mollie\Connection::owns_connection() ) {
 			\FairEventsShared\Payments\MollieGrant::protect();
 			add_action( 'init', array( \FairEventsShared\Payments\MollieGrant::class, 'maybe_convert' ) );
 		}
@@ -386,6 +388,18 @@ class Plugin {
 				$controller->register_routes();
 			}
 		);
+
+		// Mollie's payment notifications, on the Connector's own URL and only
+		// while the Connector is absent (#2739).
+		if ( \FairEvents\Payments\PaymentGateway::is_standalone() ) {
+			add_action(
+				'rest_api_init',
+				function () {
+					$controller = new \FairEvents\API\PaymentWebhookController();
+					$controller->register_routes();
+				}
+			);
+		}
 
 		// Mollie connection (#2741) — registers `/fair-events/v1/mollie-connection`.
 		if ( Features::is_enabled( 'mollie-connection' ) ) {

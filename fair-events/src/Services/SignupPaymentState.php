@@ -7,6 +7,8 @@
 
 namespace FairEvents\Services;
 
+use FairEvents\Payments\PaymentGateway;
+
 defined( 'WPINC' ) || die;
 
 /**
@@ -78,7 +80,7 @@ class SignupPaymentState {
 	 * requirement), then builds the state + amount/currency/checkout_url/event
 	 * payload the render and payment-state route both need.
 	 *
-	 * @param object   $transaction  Transaction object (from TransactionAPI::get_transaction()).
+	 * @param object   $transaction  Transaction object (from PaymentGateway::get_transaction()).
 	 * @param object[] $signup_rows  This transaction's fair_events_signups rows (see EventSignup::get_all_by_transaction_id()).
 	 * @param bool     $sync         Whether to reconcile with the provider before reading. Callers on a page-load
 	 *                               path with no reason to expect a status change (e.g. an already-confirmed poll
@@ -90,9 +92,8 @@ class SignupPaymentState {
 			&& $transaction
 			&& ! empty( $transaction->id )
 			&& ! empty( $transaction->mollie_payment_id )
-			&& function_exists( 'fair_payment_sync_transaction_status' )
 		) {
-			$synced = fair_payment_sync_transaction_status( (int) $transaction->id );
+			$synced = PaymentGateway::sync( (int) $transaction->id );
 			if ( $synced && ! is_wp_error( $synced ) ) {
 				$transaction = $synced;
 			}

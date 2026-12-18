@@ -848,6 +848,42 @@ describe( 'EventTickets — payments-unavailable notice (#988, #1177)', () => {
 		).not.toBeInTheDocument();
 	} );
 
+	it( 'links to Fair Events’ own settings when it can connect Mollie itself (#2739)', async () => {
+		window.fairPaymentsConnector = {
+			connectorActive: '',
+			paymentConfigured: '',
+			settingsUrl:
+				'http://example.test/wp-admin/admin.php?page=fair-events-settings&tab=payments',
+		};
+		const { container } = await renderTickets( {
+			initialData: initialDataWithPaidTicket,
+		} );
+
+		expect(
+			within( container ).getByRole( 'link', { name: 'Set up Mollie' } )
+		).toHaveAttribute( 'href', window.fairPaymentsConnector.settingsUrl );
+		expect(
+			within( container ).queryByText( missingPluginRegex )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'does not show any notice when Fair Events takes payments itself (#2739)', async () => {
+		window.fairPaymentsConnector = {
+			connectorActive: '',
+			paymentConfigured: '1',
+		};
+		const { container } = await renderTickets( {
+			initialData: initialDataWithPaidTicket,
+		} );
+
+		expect(
+			within( container ).queryByText( mollieRegex )
+		).not.toBeInTheDocument();
+		expect(
+			within( container ).queryByText( missingPluginRegex )
+		).not.toBeInTheDocument();
+	} );
+
 	it( 'shows the notice for add-on-only pricing', async () => {
 		window.fairPaymentsConnector = { connectorActive: '', currency: 'EUR' };
 		const { container } = await renderTickets( {
