@@ -3,6 +3,7 @@
  * shared by the payment lifecycle and ticket refund API specs.
  */
 
+import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { ADMIN_BASIC_AUTH_HEADERS as headers, wpCliAsync } from './wp-cli.js';
 
@@ -110,4 +111,77 @@ export async function setPaymentMode( api, mode ) {
 		data: { mode },
 	} );
 	expect( ( await res.json() ).mode ).toBe( mode );
+}
+
+/**
+ * Start a paid ticket checkout for a new buyer through the public route.
+ * The purchase stays pending until Mollie's notification arrives.
+ *
+ * @param {Object} visitor           Playwright request context of the buyer.
+ * @param {Object} sale              Purchase.
+ * @param {number} sale.eventDateId  Event date ID.
+ * @param {number} sale.ticketTypeId Ticket type ID.
+ * @param {string} sale.email        Buyer email.
+ * @param {string} sale.name         Buyer name.
+ * @return {Promise<Object>} email, transactionId, paymentId, returnUrl (the
+ *                           double's checkout sends the buyer straight back
+ *                           there) and token.
+ */
+export async function buyTicket(
+	visitor,
+	{ eventDateId, ticketTypeId, email, name }
+) {
+	const res = await visitor.post( '/wp-json/fair-events/v1/get-tickets', {
+		data: {
+			event_date_id: eventDateId,
+			ticket_type_id: ticketTypeId,
+			quantity: 1,
+			name,
+			email,
+			idempotency_key: randomUUID(),
+			_honeypot: '',
+		},
+	} );
+	const body = await res.json();
+	expect( res.status(), JSON.stringify( body ) ).toBe( 200 );
+	expect( body.status ).toBe( 'payment_required' );
+	const [ stored ] = await storedTransactions( [ body.transaction_id ] );
+	expect( stored.status ).toBe( 'pending_payment' );
+	return {
+		email,
+		transactionId: body.transaction_id,
+		paymentId: stored.mollie_payment_id,
+		returnUrl: body.checkout_url,
+		token: new URL( body.checkout_url ).searchParams.get( 'token' ),
+	};
+}
+
+/**
+ * Expect the buyer's single purchase of an event date to be confirmed once:
+ * one ticket, paid by the sale's transaction, and one confirmation email.
+ *
+ * @param {Object} api         Playwright request context.
+ * @param {number} eventDateId Event date ID.
+ * @param {Object} sale        As `buyTicket` returns it.
+ * @return {Promise<Object>} The purchase as get-tickets lists it.
+ */
+export async function expectConfirmedOnce( api, eventDateId, sale ) {
+	const read = async ( path ) => {
+		const res = await api.get( `/wp-json/${ path }`, { headers } );
+		expect( res.status(), path ).toBe( 200 );
+		return res.json();
+	};
+	const bought = (
+		await read( `fair-events/v1/get-tickets?event_date=${ eventDateId }` )
+	).filter( ( row ) => row.email === sale.email );
+	expect( bought ).toHaveLength( 1 );
+	expect( bought[ 0 ].status ).toBe( 'confirmed' );
+	expect( bought[ 0 ].tickets ).toHaveLength( 1 );
+	expect( Number( bought[ 0 ].transaction_id ) ).toBe( sale.transactionId );
+	expect(
+		await read(
+			`fair-e2e/v1/captured-mail?to=${ encodeURIComponent( sale.email ) }`
+		)
+	).toHaveLength( 1 );
+	return bought[ 0 ];
 }

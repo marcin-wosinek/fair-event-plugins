@@ -10,19 +10,19 @@ License URI: https://www.gnu.org/licenses/gpl-3.0.html
 Text Domain: fair-events
 Domain Path: /languages
 
-Recurring events, venues, calendars, ticket configuration and signup. Paid checkout requires Fair Payments Connector.
+Recurring events, venues, calendars, ticket configuration and signup, with paid ticket checkout through Mollie.
 
 == Description ==
 
 Fair Events provides event publishing, calendars, ticket configuration and signup for WordPress. Create events with real start and end dates, repeat them weekly or on hand-picked dates, show them in a responsive monthly calendar, and let visitors sign up or buy tickets — all with native Gutenberg blocks that inherit your theme's styling.
 
-**Fair pricing, no subscription:** The plugin is free to install and every feature is included — there is no premium version. Publishing events and taking free signups costs nothing, ever. When you sell paid tickets through [Fair Payments Connector](https://wordpress.org/plugins/fair-payments-connector/), a flat 2% integration fee is collected automatically in the payment flow, with no monthly cap. The integration fee is waived through 28 February 2027, and the 2% rate starts on 1 March 2027. After the waiver: sell nothing, pay €0; sell €200 in tickets, pay €4. Mollie's processing fees apply separately. See [fair-event-plugins.com](https://fair-event-plugins.com/) for details.
+**Fair pricing, no subscription:** The plugin is free to install and every feature is included — there is no premium version. Publishing events and taking free signups costs nothing, ever. When you sell paid tickets, whether Fair Events or [Fair Payments Connector](https://wordpress.org/plugins/fair-payments-connector/) handles the payment, a flat 2% integration fee is collected automatically in the payment flow, with no monthly cap. The integration fee is waived through 28 February 2027, and the 2% rate starts on 1 March 2027. After the waiver: sell nothing, pay €0; sell €200 in tickets, pay €4. Mollie's processing fees apply separately. See [fair-event-plugins.com](https://fair-event-plugins.com/) for details.
 
 **Key Features:**
 
 * **Real Event Dates:** Start, end, and all-day events, always displayed in your site's date and time format
 * **Recurring Events:** Weekly rules or manually picked dates, with per-occurrence edits and cancellations that don't break the series
-* **Ticket Configuration and Signup:** Ticket types, sale periods, scheduled prices, pay-what-you-can pricing, ticket and activity capacity, and activity options. Free signup is included; paid checkout requires Fair Payments Connector
+* **Ticket Configuration and Signup:** Ticket types, sale periods, scheduled prices, pay-what-you-can pricing, ticket and activity capacity, and activity options. Free signup is included; paid checkout and refunds run through Mollie (see "Payments with and without Fair Payments Connector")
 * **Signup Administration:** Manage signups, edit tickets and answers, allocate activities, and export signup data
 * **Venues and Event Copies:** Reuse venues with addresses, coordinates and map links; copy events with adjusted dates and ticket configuration
 * **Weekly Event Notifications:** Post the week's events to Telegram chats and channels, email them to one address of your choice and, with Fair Audience, to your subscribers — each channel on its own schedule, with previews, test sends and delivery status
@@ -55,7 +55,24 @@ The legacy Get Tickets block remains compatible with saved content and renders t
 * Nonprofits and associations running free signups
 * Any site builder who needs events without a subscription
 
-Fair Events works on its own and grows with the rest of the suite: add [Fair Payments Connector](https://wordpress.org/plugins/fair-payments-connector/) for online payments through Mollie, Fair Audience for attendee management and mailing subscriptions, Fair Audience Experimental for scheduled event mailings, Fair Finance for event budgets, and [Fair Timetable](https://wordpress.org/plugins/fair-timetable/) for multi-track schedules.
+Fair Events works on its own and grows with the rest of the suite: add [Fair Payments Connector](https://wordpress.org/plugins/fair-payments-connector/) to connect Mollie and for payments beyond tickets, Fair Audience for attendee management and mailing subscriptions, Fair Audience Experimental for scheduled event mailings, Fair Finance for event budgets, and [Fair Timetable](https://wordpress.org/plugins/fair-timetable/) for multi-track schedules.
+
+= Payments with and without Fair Payments Connector =
+
+Paid tickets are paid through Mollie. Whenever Fair Payments Connector is active, it handles every Mollie payment on the site, ticket payments included, and Fair Events confirms each purchase once it is paid. While the Connector is not active, Fair Events takes ticket payments itself with the Mollie connection stored on the site: one made earlier through the Connector or, with the Mollie connection feature switched on, one made in Settings → Payments. Both plugins use the same Mollie connection and the same payment records, so switching the Connector off or on keeps every payment, and the Connector finishes payments Fair Events started.
+
+Work without Fair Payments Connector:
+
+* Event ticket checkout and refunds
+* Event statistics, revenue, purchase history and sales summaries
+* Fair Finance budgets, financial entries and event budgets
+
+Require Fair Payments Connector:
+
+* The Simple Payment block
+* Online group fee payments (Fair Audience Experimental)
+* Payment reconciliation in Fair Finance: matching Mollie payments to financial entries
+* Fair Payments Connector Experimental features, such as connected-site transaction imports
 
 = Event notifications =
 
@@ -146,7 +163,7 @@ Yes. Set a weekly rule or pick dates by hand. Each occurrence can be edited or c
 
 = Can I sell tickets? =
 
-Yes. Define ticket types with sale periods, capacity limits, and optional pay-what-you-can pricing, then place the Event Signup block. Free signups work out of the box; for paid tickets, install Fair Payments Connector to check out through Mollie.
+Yes. Define ticket types with sale periods, capacity limits, and optional pay-what-you-can pricing, then place the Event Signup block. Free signups work out of the box. Paid tickets check out through Mollie: install Fair Payments Connector to connect your Mollie account. If you later deactivate the Connector, Fair Events keeps selling and refunding tickets with the stored connection. See "Payments with and without Fair Payments Connector" for what needs the Connector.
 
 = How do I display a calendar of events? =
 
