@@ -15,13 +15,14 @@
  * webhook URL.
  */
 
-import { randomUUID } from 'node:crypto';
 import { test, expect, request } from '@playwright/test';
 import {
 	createTicketedEvent,
 	requestSender,
 } from '../../../../e2e/support/ticketed-event';
 import {
+	buyTicket,
+	expectConfirmedOnce as confirmedOnce,
 	notify,
 	setConnector,
 	storedTransactions,
@@ -86,60 +87,31 @@ test.describe.serial( 'Fair Events with the Connector active', () => {
 		return res.json();
 	}
 
-	const signups = () =>
-		read( `fair-events/v1/get-tickets?event_date=${ event.eventDateId }` );
-
-	const mailTo = ( email ) =>
-		read( `fair-e2e/v1/captured-mail?to=${ encodeURIComponent( email ) }` );
-
 	// A paid ticket checkout by a new buyer, still waiting for Mollie.
-	async function buyTicket( name ) {
-		const email = `coexistence-${ name }-${ run }@example.test`;
+	async function buy( name ) {
 		const visitor = await request.newContext( { baseURL: BASE_URL } );
-		const res = await visitor.post( '/wp-json/fair-events/v1/get-tickets', {
-			data: {
-				event_date_id: event.eventDateId,
-				ticket_type_id: event.typeIds[ 0 ],
-				quantity: 1,
+		try {
+			const sale = await buyTicket( visitor, {
+				eventDateId: event.eventDateId,
+				ticketTypeId: event.typeIds[ 0 ],
+				email: `coexistence-${ name }-${ run }@example.test`,
 				name: 'Coexistence Buyer',
-				email,
-				idempotency_key: randomUUID(),
-				_honeypot: '',
-			},
-		} );
-		const body = await res.json();
-		await visitor.dispose();
-		expect( res.status(), JSON.stringify( body ) ).toBe( 200 );
-		expect( body.status ).toBe( 'payment_required' );
-		transactionIds.push( body.transaction_id );
-		const [ stored ] = await storedTransactions( [ body.transaction_id ] );
-		expect( stored.status ).toBe( 'pending_payment' );
-		return {
-			email,
-			transactionId: body.transaction_id,
-			paymentId: stored.mollie_payment_id,
-		};
+			} );
+			transactionIds.push( sale.transactionId );
+			return sale;
+		} finally {
+			await visitor.dispose();
+		}
 	}
 
 	// The buyer's single confirmed purchase, with one ticket and one mail.
 	async function expectConfirmedOnce( sale ) {
-		const bought = ( await signups() ).filter(
-			( row ) => row.email === sale.email
-		);
-		expect( bought ).toHaveLength( 1 );
-		expect( bought[ 0 ].status ).toBe( 'confirmed' );
-		expect( bought[ 0 ].tickets ).toHaveLength( 1 );
-		expect( Number( bought[ 0 ].transaction_id ) ).toBe(
-			sale.transactionId
-		);
-		expect( await mailTo( sale.email ) ).toHaveLength( 1 );
-		if ( ! signupIds.includes( Number( bought[ 0 ].id ) ) ) {
-			signupIds.push( Number( bought[ 0 ].id ) );
+		const bought = await confirmedOnce( api, event.eventDateId, sale );
+		signupIds.push( Number( bought.id ) );
+		if ( bought.participant_id ) {
+			participantIds.push( Number( bought.participant_id ) );
 		}
-		if ( bought[ 0 ].participant_id ) {
-			participantIds.push( Number( bought[ 0 ].participant_id ) );
-		}
-		return bought[ 0 ];
+		return bought;
 	}
 
 	test.beforeAll( async () => {
@@ -259,7 +231,7 @@ test.describe.serial( 'Fair Events with the Connector active', () => {
 		expect( feeStored.status ).toBe( 'pending_payment' );
 
 		// A buyer pays for a ticket meanwhile.
-		const sale = await buyTicket( 'ticket' );
+		const sale = await buy( 'ticket' );
 
 		// Mollie reports both payments, and repeats itself.
 		for ( let delivery = 0; delivery < 2; delivery++ ) {
@@ -317,7 +289,7 @@ test.describe.serial( 'Fair Events with the Connector active', () => {
 		await setConnector( false );
 		let sale;
 		try {
-			sale = await buyTicket( 'standalone' );
+			sale = await buy( 'standalone' );
 			const res = await notify( api, sale.paymentId );
 			expect( res.status(), await res.text() ).toBe( 200 );
 			// Fair Events asked Mollie itself.

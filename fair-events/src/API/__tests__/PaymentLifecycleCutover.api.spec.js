@@ -26,6 +26,8 @@ import {
 	requestSender,
 } from '../../../../e2e/support/ticketed-event';
 import {
+	buyTicket,
+	expectConfirmedOnce as confirmedOnce,
 	notify,
 	setConnectionSettings,
 	setConnector,
@@ -449,54 +451,23 @@ test.describe.serial( 'Payment lifecycle without the Connector', () => {
 	const signups = () =>
 		read( `fair-events/v1/get-tickets?event_date=${ event.eventDateId }` );
 
-	const mailTo = ( email ) =>
-		read( `fair-e2e/v1/captured-mail?to=${ encodeURIComponent( email ) }` );
-
 	// A paid checkout by a new buyer, which stays pending.
 	async function checkout( name ) {
-		const email = `standalone-${ name }-${ run }@example.test`;
 		const visitor = await request.newContext( { baseURL: BASE_URL } );
-		const res = await visitor.post( '/wp-json/fair-events/v1/get-tickets', {
-			data: {
-				event_date_id: event.eventDateId,
-				ticket_type_id: event.typeIds[ 0 ],
-				quantity: 1,
-				name: 'Standalone Buyer',
-				email,
-				idempotency_key: randomUUID(),
-				_honeypot: '',
-			},
+		const sale = await buyTicket( visitor, {
+			eventDateId: event.eventDateId,
+			ticketTypeId: event.typeIds[ 0 ],
+			email: `standalone-${ name }-${ run }@example.test`,
+			name: 'Standalone Buyer',
 		} );
-		const body = await res.json();
-		expect( res.status(), JSON.stringify( body ) ).toBe( 200 );
-		expect( body.status ).toBe( 'payment_required' );
-		transactionIds.push( body.transaction_id );
-		const [ stored ] = await storedTransactions( [ body.transaction_id ] );
-		expect( stored.status ).toBe( 'pending_payment' );
-		return {
-			email,
-			visitor,
-			transactionId: body.transaction_id,
-			paymentId: stored.mollie_payment_id,
-			// The double's checkout sends the buyer straight back.
-			returnUrl: body.checkout_url,
-			token: new URL( body.checkout_url ).searchParams.get( 'token' ),
-		};
+		transactionIds.push( sale.transactionId );
+		return { ...sale, visitor };
 	}
 
 	async function expectConfirmedOnce( sale ) {
-		const bought = ( await signups() ).filter(
-			( row ) => row.email === sale.email
-		);
-		expect( bought ).toHaveLength( 1 );
-		expect( bought[ 0 ].status ).toBe( 'confirmed' );
-		expect( bought[ 0 ].tickets ).toHaveLength( 1 );
-		expect( Number( bought[ 0 ].transaction_id ) ).toBe(
-			sale.transactionId
-		);
-		expect( await mailTo( sale.email ) ).toHaveLength( 1 );
-		signupIds.push( Number( bought[ 0 ].id ) );
-		return bought[ 0 ];
+		const bought = await confirmedOnce( api, event.eventDateId, sale );
+		signupIds.push( Number( bought.id ) );
+		return bought;
 	}
 
 	test.beforeAll( async () => {
