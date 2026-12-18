@@ -145,6 +145,20 @@ When Telegram posting is turned on, the plugin sends the week's event summary to
 
 Versions after 2.2.0 no longer include the payment history migration. A site that already sold tickets, or registered participants through Fair Audience alone, must finish it on Fair Events 2.2.0 (with Fair Payments Connector 2.8.0 and Fair Audience 2.0.0) before updating; otherwise Fair Events pauses and tells administrators what to do. New installations need nothing, and neither does an existing site whose records show no payments or registrations to move: Fair Events checks this itself, with or without Fair Payments Connector. Follow the [upgrade guide](https://github.com/marcin-wosinek/fair-event-plugins/blob/main/DEPLOYMENT.md#upgrade-notes-supported-upgrade-path-after-the-payment-history-migration-2255).
 
+= Updating a site that uses Fair Payments Connector =
+
+From this version, Fair Events can sell and refund tickets without Fair Payments Connector. To update a site that already takes payments through the Connector:
+
+1. Back up the database, then update Fair Events and Fair Payments Connector, in either order. Keep the Connector active. Nothing changes for buyers: the Connector keeps handling every payment, including checkouts started before the update.
+2. Check that past payments and refunds still appear in Manage Event and in the Connector's transactions, and that the Connector still shows Mollie as connected.
+3. Decide whether you still need the Connector (see "Payments with and without Fair Payments Connector"). Keep it if you use the Simple Payment block, online group fee payments, payment reconciliation in Fair Finance or Connector Experimental features. If you only sell event tickets, you can deactivate it.
+4. Once it is deactivated, Fair Events takes over the same Mollie connection. Payments that were still open are confirmed once they are paid, and tickets bought earlier can be refunded. You don't need to connect Mollie again: Fair Events renews the stored connection itself. To view the connection, add `define( 'FAIR_EVENTS_FEATURE_MOLLIE_CONNECTION', true );` to `wp-config.php` and open Fair Events → Settings → Payments.
+5. To switch back, reactivate the Connector. It handles every payment again, completes payments Fair Events started, and keeps their numbers.
+
+Deactivating or deleting either plugin keeps the Mollie connection and every payment record.
+
+Fair Events 2.7.0 and earlier can't take payments without the Connector. If you return to one of those versions while the Connector is inactive, paid tickets can't be bought until you reactivate the Connector or update Fair Events again. Payment records are kept. This version also upgrades the event schedule tables, and earlier versions can't read the upgraded tables. To return to an earlier Fair Events version, restore the backup you made before updating.
+
 == Development ==
 
 * GitHub Repository: [marcin-wosinek/fair-event-plugins](https://github.com/marcin-wosinek/fair-event-plugins)
