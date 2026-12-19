@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Fair Events
  * Plugin URI: https://github.com/marcin-wosinek/fair-event-plugins
- * Description: Recurring events, venues, calendar blocks, ticket configuration and signup for WordPress. Paid checkout requires Fair Payments Connector.
+ * Description: Recurring events, venues, calendar blocks, ticket configuration and signup for WordPress. Paid ticket checkout through Mollie.
  * Version: 2.7.0
  * Requires at least: 7.0
  * Requires PHP: 7.4
