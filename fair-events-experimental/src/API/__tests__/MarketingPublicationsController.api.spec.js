@@ -68,7 +68,8 @@ test.describe( 'MarketingPublicationsController', () => {
 	};
 	const get = async ( path, headers = adminHeaders ) =>
 		json( await api.get( path, { headers } ) );
-	const errorCode = async ( res, status ) => ( await json( res, status ) ).code;
+	const errorCode = async ( res, status ) =>
+		( await json( res, status ) ).code;
 	const invalidFields = async ( res ) =>
 		Object.keys( ( await json( res, 400 ) ).data.params ).sort();
 
@@ -390,7 +391,9 @@ test.describe( 'MarketingPublicationsController', () => {
 		] ) {
 			const data = method === 'GET' ? undefined : { completed: true };
 			expect(
-				( await send( method, path, data, subscriber.headers ) ).status(),
+				(
+					await send( method, path, data, subscriber.headers )
+				).status(),
 				`${ method } ${ path }`
 			).toBe( 403 );
 			expect(
@@ -521,9 +524,9 @@ test.describe( 'MarketingPublicationsController', () => {
 			expect.objectContaining( { published_by: 'Ana Production' } ),
 		] );
 		expect( await completed( status ) ).toBe( false );
-		expect(
-			await errorCode( await publishTask( ana, story ), 409 )
-		).toBe( 'rest_marketing_task_completed' );
+		expect( await errorCode( await publishTask( ana, story ), 409 ) ).toBe(
+			'rest_marketing_task_completed'
+		);
 
 		// Another channel than intended is kept, but does not finish it.
 		const wrong = await json( await publishTask( ana, status ), 201 );
@@ -575,9 +578,9 @@ test.describe( 'MarketingPublicationsController', () => {
 			approval_id: item.publication.id,
 			current_approval_id: updated.publication.id,
 		} );
-		expect(
-			( await get( `${ TASKS }/${ finished.id }` ) ).completed
-		).toBe( true );
+		expect( ( await get( `${ TASKS }/${ finished.id }` ) ).completed ).toBe(
+			true
+		);
 		// The assignee still reads the assigned version.
 		const mine = await get( `${ MINE }/${ pending.id }`, ana.headers );
 		expect( mine.item ).toMatchObject( {

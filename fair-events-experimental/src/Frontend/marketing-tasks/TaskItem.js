@@ -245,11 +245,7 @@ function PublicationForm( { state, dispatch } ) {
 	} );
 
 	return (
-		<form
-			className={ `${ BLOCK }__form` }
-			onSubmit={ submit }
-			noValidate
-		>
+		<form className={ `${ BLOCK }__form` } onSubmit={ submit } noValidate>
 			<h3 className={ `${ BLOCK }__section-title` }>
 				{ __( 'Record the publication', 'fair-events-experimental' ) }
 			</h3>
@@ -282,20 +278,18 @@ function PublicationForm( { state, dispatch } ) {
 					) ) }
 				</select>
 			) }
-			{ task.channel &&
-				form.channel &&
-				form.channel !== task.channel && (
-					<p className={ `${ BLOCK }__notice` }>
-						{ sprintf(
-							/* translators: %s: channel, e.g. "Instagram story" */
-							__(
-								'This is kept, but the task stays open until you record it on: %s.',
-								'fair-events-experimental'
-							),
-							channelName( task.channel )
-						) }
-					</p>
-				) }
+			{ task.channel && form.channel && form.channel !== task.channel && (
+				<p className={ `${ BLOCK }__notice` }>
+					{ sprintf(
+						/* translators: %s: channel, e.g. "Instagram story" */
+						__(
+							'This is kept, but the task stays open until you record it on: %s.',
+							'fair-events-experimental'
+						),
+						channelName( task.channel )
+					) }
+				</p>
+			) }
 			{ field(
 				'published_on',
 				__( 'Date', 'fair-events-experimental' ),

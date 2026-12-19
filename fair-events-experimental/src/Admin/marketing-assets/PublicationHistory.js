@@ -6,12 +6,7 @@
  */
 
 import { __, _n, sprintf } from '@wordpress/i18n';
-import {
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from '@wordpress/element';
+import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import {
 	Button,
 	Notice,
@@ -309,10 +304,7 @@ export default function PublicationHistory( { onBack } ) {
 					) }
 				</p>
 				{ notice && (
-					<Notice
-						status="success"
-						onRemove={ () => setNotice( '' ) }
-					>
+					<Notice status="success" onRemove={ () => setNotice( '' ) }>
 						{ notice }
 					</Notice>
 				) }

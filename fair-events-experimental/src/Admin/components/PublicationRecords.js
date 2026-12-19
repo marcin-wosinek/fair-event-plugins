@@ -383,7 +383,10 @@ export function PublicationDialogs( { dialogs, recording, pathOf, onDone } ) {
 			<RecordModal
 				title={ sprintf(
 					/* translators: %s: item name */
-					__( 'Correct publication — %s', 'fair-events-experimental' ),
+					__(
+						'Correct publication — %s',
+						'fair-events-experimental'
+					),
 					record.item.label
 				) }
 				intro={
