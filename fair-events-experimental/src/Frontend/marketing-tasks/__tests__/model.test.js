@@ -17,6 +17,7 @@ import {
 	groupOf,
 	groupTasks,
 	initialState,
+	publicationBlocker,
 	reducer,
 	splitLinks,
 	taskUrl,
@@ -139,5 +140,57 @@ describe( 'reducer', () => {
 		expect( failed.phase ).toBe( FAILED );
 		expect( failed.error ).toBe( 'Nope' );
 		expect( reducer( failed, { type: 'loading' } ).phase ).toBe( LOADING );
+	} );
+
+	it( 'keeps the publication form on an error and resets it once saved', () => {
+		const data = { channel: 'instagram-story', today: '2026-12-19' };
+		let state = reducer( initialState(), { type: 'loaded', data } );
+		expect( state.form ).toEqual( {
+			channel: 'instagram-story',
+			published_on: '2026-12-19',
+			url: '',
+		} );
+		state = reducer( state, {
+			type: 'edited',
+			changes: { url: 'nope' },
+		} );
+		state = reducer( state, { type: 'acting', kind: 'publication' } );
+		expect( state.busy ).toBe( 'publication' );
+		state = reducer( state, {
+			type: 'act-failed',
+			message: 'Bad link',
+			fields: { url: 'Bad link' },
+		} );
+		expect( state ).toMatchObject( {
+			busy: '',
+			actionError: 'Bad link',
+			form: { url: 'nope' },
+		} );
+		state = reducer( state, { type: 'acting', kind: 'publication' } );
+		state = reducer( state, {
+			type: 'acted',
+			kind: 'publication',
+			data: { ...data, completed: true },
+		} );
+		expect( state ).toMatchObject( {
+			done: 'publication',
+			form: { url: '' },
+			data: { completed: true },
+		} );
+	} );
+
+	it( 'needs a channel and a date up to today', () => {
+		const today = '2026-12-19';
+		const form = { channel: 'other', published_on: today, url: '' };
+		expect( publicationBlocker( form, today ) ).toBe( '' );
+		expect( publicationBlocker( { ...form, channel: '' }, today ) ).toBe(
+			'channel'
+		);
+		expect(
+			publicationBlocker( { ...form, published_on: '' }, today )
+		).toBe( 'date' );
+		expect(
+			publicationBlocker( { ...form, published_on: '2026-12-20' }, today )
+		).toBe( 'future' );
 	} );
 } );

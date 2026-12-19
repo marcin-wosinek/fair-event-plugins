@@ -14,3 +14,10 @@
 	list-style: disc;
 	color: #757575;
 }
+
+.fair-events-marketing-tasks__status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+}

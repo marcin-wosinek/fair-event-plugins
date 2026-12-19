@@ -909,10 +909,12 @@ the user may not edit left out):
   timezone, marked **Nothing prepared**.
 
 Rows (`id`, `title` as stored, site-local `start_date`, `asset_count`,
-`phases`, `manage_url`) are sorted by date, undated last, then by ID.
+`phases`, `unpublished`, `manage_url`) are sorted by date, undated last, then by ID.
 `phases` is `{ production, ready_to_publish }`: the date's deliverables in
 each phase of the [marketing workflow](#production-and-ready-to-publish-2733),
-each counted at most once per phase. Each links to
+each counted at most once per phase. `unpublished` counts the ready ones
+without a [publication record](#publication-records-2746) of their approved
+version; the column adds "· 1 not published yet". Each links to
 that date's Marketing tab in Manage Event.
 The section loads independently of the occasions, with its own error and
 empty states.
@@ -1027,8 +1029,10 @@ legacy assets and the workflow follows them, inside the same transaction
   by the caller unless the asset is already in an open review request.
 - An **update** with other files adds a revision; on a published asset it
   also replaces the publication with a new approval, as the public page
-  shows the new files. A text or usage-day edit updates the mirrored
-  revision and the publication in place.
+  shows the new files. A text edit of a published asset updates the
+  mirrored revision and also records a new approval (#2746), so a
+  [publication record](#publication-records-2746) keeps the words that were
+  published. A usage-day edit changes the publication in place.
 - A **delete** removes the deliverable with its history. Deleting a copied
   deliverable through the workflow API goes the other way: it deletes the
   legacy asset through its own service, with the same cleanup.
@@ -1047,7 +1051,7 @@ active publications through its own [API](#public-api).
 
 | Route                                                       | Methods | Notes                                                                                                                                      |
 | ----------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `` (collection)                                             | GET     | `{ items, counts: { production, ready_to_publish } }`, in list order.                                                                      |
+| `` (collection)                                             | GET     | `{ items, counts: { production, ready_to_publish }, unpublished, recording }`, in list order.                                                                      |
 | `` (collection)                                             | POST    | `kind`, `label`, optional `format`, `alternative_label`, `media`, `text`, `text_format`. 201 with the deliverable.                         |
 | `/{deliverable_id}`                                         | GET     | One deliverable, with `publication_history`.                                                                                               |
 | `/{deliverable_id}`                                         | PATCH   | `label`, `format`, `member_ids`, `publish_member_names`, `schedule_item_id`. See [Links](#links).                                          |
@@ -1120,7 +1124,9 @@ The Marketing tab of Manage Event keeps the private
   a new approval; **Edit text and dates** changes the active one. An item
   with nothing in Production offers **New revision** and **Add
   alternative** here, which put it in Production as well. Only these
-  items are on the public page.
+  items are on the public page. Each card says whether this version was
+  published; **Record publication** notes a channel, date, person and link,
+  and **Publications** lists, corrects and removes them.
 - **Edit details** sets the name, format, linked team members (with the
   public names confirmation) and the schedule item. **Delete** is offered
   until a deliverable is published, after a confirmation naming it.
@@ -1129,6 +1135,57 @@ The standalone Production tab is gone; `tab=production` links open the
 Marketing tab. A published deliverable can't be deleted; a still can no
 longer be added from a marketing version on this tab (the production
 asset API still accepts `marketing_asset_id`).
+
+## Publication records (#2746)
+
+An organizer, or the assignee of a [marketing task](./marketing-tasks.md),
+notes where and when an approved version was published by hand. This is a
+record only: it sends no messages and publishes nothing.
+
+The `…_publications` table above holds organizer **approvals**. Records have
+a table of their own, `fair_events_marketing_publication_records`
+(`Models\MarketingPublicationRepository`, schema version in
+`fair_events_experimental_marketing_publications_db_version`), so an approval
+keeps its meaning. `Services\MarketingPublications` writes them.
+
+### What counts as published
+
+- A record belongs to one approved version: a revision **and** its text. An
+  item is published while its current version has a record, on any channel.
+  Drafts change nothing; approving another revision, or other text of the
+  same revision, makes the item unpublished again. Earlier records stay.
+- Approving the same revision and text again with other usage days is the
+  same version. `content_id` on the approval row holds the first approval of
+  that version, and records and tasks point at it.
+- Status and counts are read from the records, so a correction or removal
+  applies at once.
+
+### What a record keeps
+
+The channel (`instagram-post`, `instagram-story`, `whatsapp-status`,
+`whatsapp-group`, `other`), date (site-local, not in the future), publisher's
+name, optional http(s) link, the task it came from, and a snapshot: names of
+the item and its event date or occasion, revision number, text, and each
+file's role, order, attachment ID and file name. Only the channel, date,
+publisher and link can be corrected.
+
+Deleting the item, event date, occasion or a file deletes no record. A
+deleted file reads as unavailable in its place, with its file name. The
+history is on Marketing → **Publication history**
+(`admin.php?page=fair-events-marketing&view=publications`).
+
+### REST
+
+Organizers only, while the bundle is on:
+
+| Route (`/fair-events/v1`)                                                     | Methods            | Notes                                                                                                                        |
+| ----------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `…/marketing-deliverables/{deliverable_id}/publication-records` (both owners) | POST               | `approval_id` (a current or earlier publication of the item), `channel`, `published_on`, `published_by`, optional `url`. 201. |
+| `/marketing-publications`                                                     | GET                | `page`, `per_page` (1–100). `{ items, total, recording }`, latest first.                                                     |
+| `/marketing-publications/{id}`                                                | GET, PATCH, DELETE | PATCH takes `channel`, `published_on`, `published_by`, `url`.                                                                |
+
+Each deliverable also lists its own `publication_records`; `current` marks
+those of the approved version.
 
 ## Marketing occasions (#2719)
 

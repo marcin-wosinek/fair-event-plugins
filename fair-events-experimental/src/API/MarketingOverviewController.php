@@ -160,6 +160,9 @@ class MarketingOverviewController extends WP_REST_Controller {
 					'production'       => $phases[ $id ]['production'] ?? 0,
 					'ready_to_publish' => $phases[ $id ]['ready'] ?? 0,
 				),
+				// Ready items whose approved version has no publication
+				// record yet (#2746).
+				'unpublished' => $phases[ $id ]['unpublished'] ?? 0,
 				'manage_url'  => add_query_arg(
 					array(
 						'page'          => 'fair-events-manage-event',
@@ -198,7 +201,7 @@ class MarketingOverviewController extends WP_REST_Controller {
 	 * @param int[] $ids Event date IDs.
 	 * @return array<int,EventDates> Event dates keyed by ID.
 	 */
-	private static function load_dates( array $ids ) {
+	public static function load_dates( array $ids ) {
 		if ( method_exists( EventDates::class, 'get_by_ids' ) ) {
 			return EventDates::get_by_ids( $ids );
 		}

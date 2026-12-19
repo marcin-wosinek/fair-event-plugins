@@ -6,6 +6,8 @@ import {
 	Button,
 	Card,
 	CardBody,
+	ComboboxControl,
+	Notice,
 	SelectControl,
 	TextareaControl,
 	TextControl,
@@ -15,7 +17,13 @@ import {
 /**
  * Internal dependencies
  */
-import { memberName, missingFields } from './utils.js';
+import {
+	itemOptions,
+	memberName,
+	missingFields,
+	usesOldVersion,
+} from './utils.js';
+import { channelOptions } from '../../utils/marketingChannels.js';
 
 /**
  * Help text, or the field's error in its place.
@@ -34,9 +42,163 @@ function helpOrError( error, help ) {
 }
 
 /**
+ * The Ready to publish item to post, its intended channel, and what keeps
+ * the assignee from posting the current version (#2746).
+ *
+ * @param {Object}      props          Component props.
+ * @param {Object}      props.value    Form state.
+ * @param {Function}    props.onChange Receives the next form state.
+ * @param {boolean}     props.isSaving Whether a save runs.
+ * @param {Object|null} props.task     Saved task, null while adding one.
+ * @param {Object|null} props.choices  `{ available, items, error }`, null while loading.
+ * @param {Object}      props.errors   Field errors keyed by field.
+ * @return {JSX.Element} Fields.
+ */
+function ItemFields( { value, onChange, isSaving, task, choices, errors } ) {
+	const items = choices?.items || [];
+	const isDone = !! task?.completed;
+	const disabled = isSaving || isDone || ! choices?.available;
+	const isOld = usesOldVersion( value, task );
+	const ownItem =
+		task?.item?.deliverable_id === value.deliverable_id ? task?.item : null;
+
+	let itemHelp = __(
+		'Optional. The assignee gets the files and text of its approved version, and the task is done once they record the publication. Leave it empty for a task with instructions only.',
+		'fair-events-experimental'
+	);
+	if ( isDone ) {
+		itemHelp = task.item
+			? __(
+					'This task is done. To change its item or channel, first correct or remove its publication record.',
+					'fair-events-experimental'
+				)
+			: __(
+					'This task is done. Mark it as not done to attach an item.',
+					'fair-events-experimental'
+				);
+	} else if ( choices?.error ) {
+		itemHelp = choices.error;
+	} else if ( choices && ! choices.available ) {
+		itemHelp = __(
+			'Items cannot be chosen while Marketing assets is turned off.',
+			'fair-events-experimental'
+		);
+	} else if ( choices && ! items.length ) {
+		itemHelp = __(
+			'Nothing is ready to publish yet. Approve an item in Marketing first.',
+			'fair-events-experimental'
+		);
+	}
+
+	return (
+		<>
+			<ComboboxControl
+				label={ __(
+					'Ready to publish item',
+					'fair-events-experimental'
+				) }
+				value={
+					value.deliverable_id ? String( value.deliverable_id ) : ''
+				}
+				options={ itemOptions( items, task ) }
+				onChange={ ( next ) => {
+					const id = Number( next ) || 0;
+					if ( id === value.deliverable_id ) {
+						return;
+					}
+					const chosen = items.find(
+						( item ) => item.deliverable_id === id
+					);
+					// Going back to the saved item keeps its saved version,
+					// so the new one is still an explicit choice.
+					const saved =
+						task?.item?.deliverable_id === id ? task.item : null;
+					onChange( {
+						...value,
+						deliverable_id: id,
+						approval_id:
+							saved?.approval_id || chosen?.approval_id || 0,
+						channel: id ? value.channel : '',
+					} );
+				} }
+				help={ helpOrError( errors.deliverable_id, itemHelp ) }
+				disabled={ disabled }
+				__next40pxDefaultSize
+				__nextHasNoMarginBottom
+			/>
+			{ isOld && (
+				<Notice status="warning" isDismissible={ false }>
+					{ __(
+						'A newer version of this item was approved. The assignee still sees the earlier one.',
+						'fair-events-experimental'
+					) }{ ' ' }
+					<Button
+						variant="link"
+						onClick={ () =>
+							onChange( {
+								...value,
+								approval_id: task.item.current_approval_id,
+							} )
+						}
+						disabled={ isSaving }
+					>
+						{ __(
+							'Use the newest approved version',
+							'fair-events-experimental'
+						) }
+					</Button>
+				</Notice>
+			) }
+			{ ownItem && 'available' !== ownItem.status && (
+				<Notice status="warning" isDismissible={ false }>
+					{ 'feature_off' === ownItem.status
+						? __(
+								'Marketing assets is turned off, so the assignee cannot see this item. It comes back when the feature is turned on.',
+								'fair-events-experimental'
+							)
+						: __(
+								'This item was removed, so the assignee cannot see it. Choose another item, or clear the field.',
+								'fair-events-experimental'
+							) }
+				</Notice>
+			) }
+			{ value.deliverable_id > 0 && (
+				<SelectControl
+					label={ __( 'Publish on', 'fair-events-experimental' ) }
+					value={ value.channel }
+					options={ [
+						{
+							value: '',
+							label: __(
+								'Any channel',
+								'fair-events-experimental'
+							),
+						},
+						...channelOptions(),
+					] }
+					onChange={ ( channel ) =>
+						onChange( { ...value, channel } )
+					}
+					help={ helpOrError(
+						errors.channel,
+						__(
+							'With a channel chosen, only a publication there completes the task. Add one task per channel to follow each.',
+							'fair-events-experimental'
+						)
+					) }
+					disabled={ isSaving || isDone }
+					__next40pxDefaultSize
+					__nextHasNoMarginBottom
+				/>
+			) }
+		</>
+	);
+}
+
+/**
  * Editor of one marketing task.
  *
- * Every field is required. The save button stays disabled until the form
+ * Every field but the item is required. The save button stays disabled until the form
  * is complete and lists what is missing; server-side field errors replace
  * each field's help text, so the typed values stay in place for a retry.
  *
@@ -48,6 +210,8 @@ function helpOrError( error, help ) {
  * @param {boolean}  props.isNew     Whether the task is new.
  * @param {Object[]} props.assignees Team members, each with `assignable`.
  * @param {Object}   props.errors    Field errors keyed by field.
+ * @param {Object}   props.task      Saved task, null while adding one.
+ * @param {Object}   props.choices   Items to attach, see ItemFields.
  * @return {JSX.Element} The form.
  */
 export default function TaskForm( {
@@ -58,6 +222,8 @@ export default function TaskForm( {
 	isNew,
 	assignees,
 	errors = {},
+	task = null,
+	choices = null,
 } ) {
 	const set = ( field ) => ( next ) =>
 		onChange( { ...value, [ field ]: next } );
@@ -178,6 +344,14 @@ export default function TaskForm( {
 							) }
 							disabled={ isSaving }
 							__nextHasNoMarginBottom
+						/>
+						<ItemFields
+							value={ value }
+							onChange={ onChange }
+							isSaving={ isSaving }
+							task={ task }
+							choices={ choices }
+							errors={ errors }
 						/>
 						<p className="description" style={ { margin: 0 } }>
 							{ __(

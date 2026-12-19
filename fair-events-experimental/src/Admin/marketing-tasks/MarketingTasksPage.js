@@ -33,11 +33,14 @@ import { formatSiteLocalDate } from 'fair-events-shared/src/dateTime.js';
  */
 import useEditorView from '../components/useEditorView.js';
 import TaskForm from './TaskForm.js';
+import { channelName } from '../../utils/marketingChannels.js';
 import {
 	createTask,
+	loadAssignableItems,
 	loadAssignees,
 	loadTask,
 	loadTasks,
+	setTaskCompletion,
 	updateTask,
 } from './api.js';
 import {
@@ -103,6 +106,56 @@ function Assignee( { task } ) {
 }
 
 /**
+ * Status cell: done or to do, with what an organizer should look at.
+ *
+ * @param {Object} props      Component props.
+ * @param {Object} props.task Task.
+ * @return {JSX.Element} Cell content.
+ */
+function TaskStatus( { task } ) {
+	if ( task.completed ) {
+		return (
+			<StatusLabel tone="success">
+				{ __( 'Done', 'fair-events-experimental' ) }
+			</StatusLabel>
+		);
+	}
+	if ( task.item?.outdated ) {
+		return (
+			<StatusLabel tone="warning">
+				{ __(
+					'To do – newer version approved',
+					'fair-events-experimental'
+				) }
+			</StatusLabel>
+		);
+	}
+	if ( task.item && 'available' !== task.item.status ) {
+		return (
+			<StatusLabel tone="warning">
+				{ __( 'To do – item unavailable', 'fair-events-experimental' ) }
+			</StatusLabel>
+		);
+	}
+	return (
+		<StatusLabel>{ __( 'To do', 'fair-events-experimental' ) }</StatusLabel>
+	);
+}
+
+/**
+ * Item and intended channel of a task, for its row.
+ *
+ * @param {Object} task Task.
+ * @return {string|undefined} Text.
+ */
+const itemText = ( task ) =>
+	task.item
+		? [ task.item.label, task.channel && channelName( task.channel ) ]
+				.filter( Boolean )
+				.join( ' · ' )
+		: undefined;
+
+/**
  * Marketing Tasks page.
  *
  * The Fair Events → Marketing Tasks page, registered while the
@@ -124,6 +177,9 @@ export default function MarketingTasksPage() {
 	const [ errors, setErrors ] = useState( {} );
 	const [ notice, setNotice ] = useState( null );
 	const [ pendingLeave, setPendingLeave ] = useState( null );
+	// Ready to publish items for the editor, read again each time it opens.
+	const [ choices, setChoices ] = useState( null );
+	const [ isCompleting, setIsCompleting ] = useState( false );
 	const savingRef = useRef( false );
 
 	const load = useCallback( () => {
@@ -151,7 +207,37 @@ export default function MarketingTasksPage() {
 	const { isDirty, focusTarget, listHeadingRef, editorHeadingRef } =
 		useEditorView( editor?.loading ? null : editor );
 
+	const refreshChoices = () => {
+		setChoices( null );
+		loadAssignableItems()
+			.then( setChoices )
+			.catch( ( error ) =>
+				setChoices( {
+					available: false,
+					items: [],
+					error:
+						error?.message ||
+						__(
+							'The items could not be loaded. Reload the page to choose one.',
+							'fair-events-experimental'
+						),
+				} )
+			);
+	};
+
+	const replaceTask = ( task ) =>
+		setTasks( ( list ) =>
+			[
+				...( list || [] ).filter( ( item ) => item.id !== task.id ),
+				task,
+			].sort(
+				( a, b ) =>
+					a.due_date.localeCompare( b.due_date ) || a.id - b.id
+			)
+		);
+
 	const openEditor = ( task ) => {
+		refreshChoices();
 		focusTarget.current = 'editor';
 		setSaveError( null );
 		setEditorError( null );
@@ -231,16 +317,7 @@ export default function MarketingTasksPage() {
 					saved: state,
 					draft: state,
 				} );
-				setTasks( ( list ) => {
-					const current = ( list || [] ).filter(
-						( item ) => item.id !== task.id
-					);
-					return [ ...current, task ].sort(
-						( a, b ) =>
-							a.due_date.localeCompare( b.due_date ) ||
-							a.id - b.id
-					);
-				} );
+				replaceTask( task );
 				let message = __( 'Task saved.', 'fair-events-experimental' );
 				if ( isNew ) {
 					message = sprintf(
@@ -271,6 +348,39 @@ export default function MarketingTasksPage() {
 			.finally( () => {
 				savingRef.current = false;
 				setIsSaving( false );
+			} );
+	};
+
+	const handleCompletion = () => {
+		if ( savingRef.current ) {
+			return;
+		}
+		savingRef.current = true;
+		setIsCompleting( true );
+		setSaveError( null );
+		setNotice( null );
+		setTaskCompletion( editor.id, ! editor.task.completed )
+			.then( ( task ) => {
+				// Unsaved changes in the form stay.
+				setEditor( ( current ) => ( { ...current, task } ) );
+				replaceTask( task );
+				setNotice( {
+					status: 'success',
+					message: task.completed
+						? __(
+								'Task marked as done.',
+								'fair-events-experimental'
+							)
+						: __(
+								'Task marked as not done.',
+								'fair-events-experimental'
+							),
+				} );
+			} )
+			.catch( ( error ) => setSaveError( saveErrorMessage( error ) ) )
+			.finally( () => {
+				savingRef.current = false;
+				setIsCompleting( false );
 			} );
 	};
 
@@ -345,6 +455,9 @@ export default function MarketingTasksPage() {
 						<AdminTableHeaderCell>
 							{ __( 'Assigned to', 'fair-events-experimental' ) }
 						</AdminTableHeaderCell>
+						<AdminTableHeaderCell>
+							{ __( 'Status', 'fair-events-experimental' ) }
+						</AdminTableHeaderCell>
 						<AdminTableHeaderCell variant="actions">
 							{ __( 'Actions', 'fair-events-experimental' ) }
 						</AdminTableHeaderCell>
@@ -356,6 +469,7 @@ export default function MarketingTasksPage() {
 							<AdminTableCell variant="identity">
 								<ItemIdentity
 									title={ task.title }
+									meta={ itemText( task ) }
 									href="#"
 									onClick={ ( event ) => {
 										event?.preventDefault?.();
@@ -378,6 +492,14 @@ export default function MarketingTasksPage() {
 								) }
 							>
 								<Assignee task={ task } />
+							</AdminTableCell>
+							<AdminTableCell
+								label={ __(
+									'Status',
+									'fair-events-experimental'
+								) }
+							>
+								<TaskStatus task={ task } />
 							</AdminTableCell>
 							<AdminTableCell variant="actions">
 								<RowActions
@@ -493,6 +615,30 @@ export default function MarketingTasksPage() {
 					{ heading }
 				</h1>
 				<hr className="wp-header-end" />
+				{ editor.task && (
+					<div className="fair-events-marketing-tasks__status">
+						<TaskStatus task={ editor.task } />
+						{ ! editor.task.item && (
+							<Button
+								variant="secondary"
+								onClick={ handleCompletion }
+								isBusy={ isCompleting }
+								disabled={ isCompleting || isSaving }
+								accessibleWhenDisabled
+							>
+								{ editor.task.completed
+									? __(
+											'Mark as not done',
+											'fair-events-experimental'
+										)
+									: __(
+											'Mark as done',
+											'fair-events-experimental'
+										) }
+							</Button>
+						) }
+					</div>
+				) }
 				{ editor.task?.needs_reassignment && (
 					<Notice status="warning" isDismissible={ false }>
 						{ __(
@@ -529,10 +675,12 @@ export default function MarketingTasksPage() {
 							} ) )
 						}
 						onSubmit={ handleSave }
-						isSaving={ isSaving }
+						isSaving={ isSaving || isCompleting }
 						isNew={ ! editor.id }
 						assignees={ assignees || [] }
 						errors={ errors }
+						task={ editor.task || null }
+						choices={ choices }
 					/>
 				) }
 			</VStack>

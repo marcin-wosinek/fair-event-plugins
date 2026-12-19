@@ -144,3 +144,64 @@
 	padding: 0.5rem 1rem;
 	cursor: pointer;
 }
+
+.fair-marketing-tasks__badge--done {
+	background: #1e7b34;
+	color: #fff;
+}
+
+/* A task's Ready to publish item and its publication form (#2746). */
+.fair-marketing-tasks__files {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+	gap: 1rem;
+	margin-bottom: 1rem;
+}
+
+.fair-marketing-tasks__file {
+	margin: 0;
+}
+
+.fair-marketing-tasks__file img,
+.fair-marketing-tasks__file video {
+	display: block;
+	width: 100%;
+	max-height: 24rem;
+	object-fit: contain;
+	background: rgba(127, 127, 127, 0.12);
+}
+
+.fair-marketing-tasks__file a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+}
+
+.fair-marketing-tasks__text {
+	padding: 1rem;
+	border: 1px solid rgba(127, 127, 127, 0.4);
+	border-radius: 4px;
+}
+
+.fair-marketing-tasks__text--plain {
+	white-space: pre-wrap;
+}
+
+.fair-marketing-tasks__form {
+	margin-top: 1.5rem;
+}
+
+.fair-marketing-tasks__field label {
+	display: block;
+	margin-bottom: 0.25rem;
+	font-weight: 600;
+}
+
+.fair-marketing-tasks__field input,
+.fair-marketing-tasks__field select {
+	width: 100%;
+	max-width: 24rem;
+	min-height: 2.75rem;
+	padding: 0.5rem;
+	font: inherit;
+}
