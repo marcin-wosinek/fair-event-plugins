@@ -25,6 +25,10 @@ on:
                 description: 'Environment preparation check: none, transient or persistent'
                 type: string
                 default: none
+            wordpress_core:
+                description: 'WP_ENV_CORE for every wp-env command, e.g. WordPress/WordPress#7.0; empty keeps the .wp-env.json pin'
+                type: string
+                default: ''
             focus_spec:
                 description: 'Focused run: one spec path, run on a single runner instead of the shards'
                 type: string
@@ -189,6 +193,7 @@ jobs:
               uses: ./.github/actions/prepare-wp-env
               env:
                   WP_ENV_IMAGES_SIMULATE_FAILURE: ${{ inputs.simulate_preparation_failure || 'none' }}
+                  WP_ENV_CORE: ${{ inputs.wordpress_core }}
               with:
                   artifact-name: wp-env-prepare-e2e-shard-${{ matrix.shard }}-of-4-attempt-${{ github.run_attempt }}
 
@@ -200,6 +205,7 @@ jobs:
               if: ${{ inputs.focus_spec == '' }}
               env:
                   PHP_DIAGNOSTICS: ${{ inputs.php_diagnostics && '--php-diagnostics' || '' }}
+                  WP_ENV_CORE: ${{ inputs.wordpress_core }}
               run: npm run test:e2e:local -- --prepared --shard=${{ matrix.shard }}/4 $PHP_DIAGNOSTICS
 
             # Inputs arrive through env, never interpolated into the script.
@@ -212,6 +218,7 @@ jobs:
                   FOCUS_GREP: ${{ inputs.focus_grep }}
                   FOCUS_REPEAT_EACH: ${{ inputs.focus_repeat_each }}
                   PHP_DIAGNOSTICS: ${{ inputs.php_diagnostics && '--php-diagnostics' || '' }}
+                  WP_ENV_CORE: ${{ inputs.wordpress_core }}
               run: |
                   case "$FOCUS_SPEC" in
                       e2e/*.spec.js) ;;

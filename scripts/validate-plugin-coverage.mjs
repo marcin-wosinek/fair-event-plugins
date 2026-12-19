@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * Check that release configuration covers every plugin workspace.
+ * Check that release configuration covers every plugin workspace, and that
+ * every plugin declares the collection's minimum WordPress version.
  *
  * Stamping and tagging derive their plugins from discoverPlugins()
  * (scripts/plugin-workspaces.mjs). Two release scripts keep explicit
@@ -12,17 +13,57 @@
  * - scripts/sync-changelog.js: every plugin is either configured or listed in
  *   CHANGELOG_EXCLUSIONS with a reason (linked or hand-maintained changelog).
  *
- * Each problem names the plugin and the script that needs attention.
+ * Both the main PHP file and readme.txt must declare
+ * `Requires at least: <MINIMUM_WORDPRESS>` (README.md § WordPress
+ * compatibility).
+ *
+ * Each problem names the plugin and the script or file that needs attention.
  *
  * Usage: npm run validate:plugin-coverage
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { discoverPlugins } from './plugin-workspaces.mjs';
 
 const VERSION_SCRIPT = 'scripts/sync-wp-versions.js';
 const CHANGELOG_SCRIPT = 'scripts/sync-changelog.js';
+
+/** The oldest WordPress release every plugin supports. */
+export const MINIMUM_WORDPRESS = '7.0';
+
+// Same leading-comment allowance as WordPress's get_file_data().
+const REQUIRES_AT_LEAST_RE = /^[ \t/*#@]*Requires at least:(.*)$/im;
+
+/**
+ * Check the minimum WordPress version in each plugin's two metadata files.
+ *
+ * @param {string} rootDir Repository root.
+ * @param {Array}  plugins From discoverPlugins().
+ * @return {string[]} Problems; empty when every declaration matches.
+ */
+export function findWordPressMinimumProblems( rootDir, plugins ) {
+	const problems = [];
+	for ( const { name, phpFile, readmeFile } of plugins ) {
+		for ( const file of [ phpFile, readmeFile ] ) {
+			const declared = readFileSync( join( rootDir, file ), 'utf8' )
+				.match( REQUIRES_AT_LEAST_RE )?.[ 1 ]
+				.trim();
+			if ( ! declared ) {
+				problems.push(
+					`${ name }: no "Requires at least:" in ${ file }; expected ${ MINIMUM_WORDPRESS }`
+				);
+			} else if ( declared !== MINIMUM_WORDPRESS ) {
+				problems.push(
+					`${ name }: ${ file } requires WordPress ${ declared }; expected ${ MINIMUM_WORDPRESS }`
+				);
+			}
+		}
+	}
+	return problems;
+}
 
 /**
  * @param {object} options
@@ -129,15 +170,26 @@ async function main() {
 		changelogSync,
 		changelogExclusions: CHANGELOG_EXCLUSIONS,
 	} );
+	const minimumProblems = findWordPressMinimumProblems( rootDir, plugins );
 	if ( problems.length ) {
 		console.error( 'Release configuration does not cover every plugin:' );
 		for ( const problem of problems ) {
 			console.error( `  - ${ problem }` );
 		}
+	}
+	if ( minimumProblems.length ) {
+		console.error(
+			`Every plugin must declare WordPress ${ MINIMUM_WORDPRESS } as its minimum:`
+		);
+		for ( const problem of minimumProblems ) {
+			console.error( `  - ${ problem }` );
+		}
+	}
+	if ( problems.length || minimumProblems.length ) {
 		process.exit( 1 );
 	}
 	console.log(
-		`Release configuration covers all ${ plugins.length } plugin workspaces.`
+		`Release configuration covers all ${ plugins.length } plugin workspaces, and each requires WordPress ${ MINIMUM_WORDPRESS }.`
 	);
 }
 

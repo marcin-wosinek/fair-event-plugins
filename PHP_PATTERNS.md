@@ -329,7 +329,7 @@ $wpdb->get_results( "SELECT * FROM {$table_name} WHERE status = '{$status}'" );
 
 ### Requirements (WordPress 6.2+)
 
-The `%i` identifier placeholder was introduced in **WordPress 6.2**. This project requires WordPress 6.7+, so `%i` is always available.
+The `%i` identifier placeholder was introduced in **WordPress 6.2**. This project requires WordPress 7.0+, so `%i` is always available.
 
 ### References
 

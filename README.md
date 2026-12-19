@@ -160,9 +160,7 @@ Translation files:
 
 ## Requirements
 
--   **WordPress**: 7.0+ for Fair Events, Fair Events Experimental, Fair
-    Audience, Fair Audience Experimental and Fair Form; 6.7+ for the other
-    plugins. Each plugin's `Requires at least` header is authoritative.
+-   **WordPress**: 7.0+ for every plugin
 -   **PHP**: 8.0+
 -   **Node.js** (development only): 24.15+ (or 22.22.2+), required by
     `@wordpress/scripts` 36
@@ -171,11 +169,14 @@ Translation files:
 ### WordPress compatibility
 
 The admin screens built with `@wordpress/dataviews` depend on the `wp-theme`
-script that WordPress registers from 7.0, which is why the plugins that ship
-them require 7.0. The `@wordpress/*` packages target React 19 but still
-support React 18, which every released WordPress version, including 7.1,
-ships. Builds are checked on the oldest supported core (6.7 and 7.0) and on
-the latest release.
+script that WordPress registers from 7.0, so every plugin in the collection
+requires 7.0: one minimum, one WordPress component baseline. Each plugin
+declares it as `Requires at least` in its main PHP file and `readme.txt`, and
+`npm run validate:plugin-coverage` checks that they agree. The `@wordpress/*`
+packages target React 19 but still support React 18, which WordPress 7.0
+ships. CI tests the pinned current release on every change; the oldest
+supported core is checked with a manual
+[WordPress 7.0 compatibility run](./TESTING.md#wordpress-70-compatibility-run).
 
 ## License
 

@@ -138,7 +138,8 @@ file, a `Version:` header or a readme `Stable tag:` fails loudly.
   plugin is either configured or listed in `CHANGELOG_EXCLUSIONS` with a
   reason (changelog linked on GitHub, or maintained by hand).
   `npm run validate:plugin-coverage` runs in CI's Repository validation job
-  and names each plugin and script that is missing an entry.
+  and names each plugin and script that is missing an entry. It also checks
+  that every plugin declares the shared WordPress minimum.
 - **Unchanged, manual:** WordPress.org publication (`svn:*` scripts) and the
   deployment lists.
 

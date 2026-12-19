@@ -23,7 +23,10 @@ import {
 	stampBuildVersions,
 	withStampedHeaders,
 } from '../version-stamp.mjs';
-import { findCoverageProblems } from '../validate-plugin-coverage.mjs';
+import {
+	findCoverageProblems,
+	findWordPressMinimumProblems,
+} from '../validate-plugin-coverage.mjs';
 import { plugins as versionSync } from '../sync-wp-versions.js';
 import {
 	plugins as changelogSync,
@@ -511,6 +514,46 @@ test( 'the repository release configuration covers every plugin', () => {
 			changelogSync,
 			changelogExclusions: CHANGELOG_EXCLUSIONS,
 		} ),
+		[]
+	);
+} );
+
+test( 'missing and mismatched WordPress minimums are reported per file', () => {
+	const declare = ( content, value ) =>
+		content.replace(
+			/^(.*)(Version|Stable tag):/m,
+			( line, prefix ) =>
+				`${ prefix }Requires at least: ${ value }\n${ line }`
+		);
+	withTree(
+		{
+			'package.json': { workspaces: [ 'alpha', 'beta', 'gamma' ] },
+			...pluginFiles( 'alpha' ),
+			'alpha/alpha.php': declare( header(), '7.0' ),
+			'alpha/readme.txt': declare( readme(), '7.0' ),
+			...pluginFiles( 'beta' ),
+			'beta/beta.php': declare( header(), '6.7' ),
+			'beta/readme.txt': declare( readme(), '7.0.1' ),
+			...pluginFiles( 'gamma' ),
+			'gamma/gamma.php': declare( header(), '' ),
+		},
+		( root ) => {
+			assert.deepEqual(
+				findWordPressMinimumProblems( root, discoverPlugins( root ) ),
+				[
+					'beta: beta/beta.php requires WordPress 6.7; expected 7.0',
+					'beta: beta/readme.txt requires WordPress 7.0.1; expected 7.0',
+					'gamma: no "Requires at least:" in gamma/gamma.php; expected 7.0',
+					'gamma: no "Requires at least:" in gamma/readme.txt; expected 7.0',
+				]
+			);
+		}
+	);
+} );
+
+test( 'every plugin in the repository declares the WordPress minimum', () => {
+	assert.deepEqual(
+		findWordPressMinimumProblems( repoRoot, discoverPlugins( repoRoot ) ),
 		[]
 	);
 } );

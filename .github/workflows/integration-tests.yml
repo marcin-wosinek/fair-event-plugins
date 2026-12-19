@@ -30,6 +30,10 @@ on:
                 type: choice
                 options: [none, transient, persistent]
                 default: none
+            wordpress_version:
+                description: 'WordPress release to test instead of the .wp-env.json pin (TESTING.md § WordPress 7.0 compatibility run), e.g. 7.0. Leave empty for the pin'
+                type: string
+                default: ''
             e2e_focus_spec:
                 description: 'Focused E2E run (TESTING.md § Focused repetition runs): one spec path; replaces the four E2E shards. Leave empty for the whole suite'
                 type: string
@@ -53,8 +57,32 @@ jobs:
         outputs:
             api: ${{ steps.select.outputs.api }}
             e2e: ${{ steps.select.outputs.e2e }}
+            wordpress-core: ${{ steps.core.outputs.core }}
 
         steps:
+            # Turns the manual version into the wp-env core source the shards
+            # use as WP_ENV_CORE. Empty on every push and pull request, which
+            # keeps the .wp-env.json pin.
+            - name: Resolve WordPress core
+              id: core
+              env:
+                  WORDPRESS_VERSION: ${{ inputs.wordpress_version }}
+              run: |
+                  if [ -z "$WORDPRESS_VERSION" ]; then
+                      echo 'core=' >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  if ! [[ "$WORDPRESS_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+                      echo "::error::wordpress_version must be a WordPress release such as 7.0 or 7.0.9"
+                      exit 1
+                  fi
+                  echo "core=WordPress/WordPress#$WORDPRESS_VERSION" >> "$GITHUB_OUTPUT"
+                  {
+                      echo '### WordPress compatibility run'
+                      echo "- WordPress: $WORDPRESS_VERSION"
+                      echo "- Commit: \`$GITHUB_SHA\`"
+                  } >> "$GITHUB_STEP_SUMMARY"
+
             - uses: actions/checkout@v7
               with:
                   fetch-depth: 2
@@ -202,6 +230,7 @@ jobs:
             prepared_attempt: ${{ needs.prepare.outputs.attempt }}
             php_diagnostics: ${{ inputs.php_diagnostics == true }}
             simulate_preparation_failure: ${{ inputs.simulate_preparation_failure || 'none' }}
+            wordpress_core: ${{ needs.suites.outputs.wordpress-core }}
 
     e2e-suite:
         name: E2E
@@ -213,6 +242,7 @@ jobs:
             prepared_attempt: ${{ needs.prepare.outputs.attempt }}
             php_diagnostics: ${{ inputs.php_diagnostics == true }}
             simulate_preparation_failure: ${{ inputs.simulate_preparation_failure || 'none' }}
+            wordpress_core: ${{ needs.suites.outputs.wordpress-core }}
             focus_spec: ${{ inputs.e2e_focus_spec || '' }}
             focus_grep: ${{ inputs.e2e_focus_grep || '' }}
             focus_repeat_each: ${{ inputs.e2e_focus_repeat_each || '30' }}
