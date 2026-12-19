@@ -11,7 +11,7 @@ Read `COMMIT_GUIDE.md`. Run the applicable Definition of Done checks from `AGENT
 
 Follow `TESTING.md` § Verification planning and handoff for applicable representative site scenarios and a testing handoff in the PR description and final report. Check any external assumptions on which the changes depend; do not present unverified integration behavior as working. Follow `TICKETS.md` § Acceptance after merge when acceptance remains pending.
 
-When the changes add or move a behavioral browser spec, keep it in the repository-root `e2e/` suite and follow `TESTING.md` § Browser spec placement and discovery: run the exact spec, record the titles standard CI lists for it, and report the standard `E2E` status for the tested revision.
+When the changes add or move a behavioral browser spec, keep it in the repository-root `e2e/` suite and follow `TESTING.md` § Browser spec placement and discovery: run the exact spec, record the titles standard CI lists for it, and list the standard `E2E` status as pending in the testing handoff; never wait for CI (`TESTING.md` § Pending CI results).
 
 Stage explicit paths only; never use `git add .` or `git add -A`. Exclude secrets, environment files, and unrelated changes. Use an imperative commit subject and add `Closes #N` or `Refs #N` only when a real matching issue is known.
 
