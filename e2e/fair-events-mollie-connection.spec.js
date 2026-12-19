@@ -54,7 +54,7 @@ function notice( page, text ) {
 }
 
 /**
- * A fresh site using its stored grant, with the feature on.
+ * A fresh site using its stored grant, with the default features.
  *
  * @param {string}   name    Fresh site name.
  * @param {string[]} plugins Plugins to activate.
@@ -63,13 +63,6 @@ function notice( page, text ) {
 async function prepare( name, plugins ) {
 	const site = await installFreshSite( name, plugins );
 	await site.wp( [ 'option', 'update', 'fair_e2e_mollie_real_grant', '1' ] );
-	await site.wp( [
-		'option',
-		'update',
-		'fair_events_features',
-		'{"mollie-connection":true}',
-		'--format=json',
-	] );
 	const control = await request.newContext( {
 		baseURL: BASE_URL,
 		extraHTTPHeaders: {

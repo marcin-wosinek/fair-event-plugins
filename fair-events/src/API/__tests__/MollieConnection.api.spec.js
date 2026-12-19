@@ -47,7 +47,7 @@ const basicAuth = ( user, password ) => ( {
 const handoffCode = () => randomBytes( 32 ).toString( 'base64url' );
 
 /**
- * Prepare a fresh site: the stored grant in use, the feature on, a second
+ * Prepare a fresh site: the stored grant in use, a second
  * administrator and a subscriber.
  *
  * @param {string}   name    Fresh site name.
@@ -57,13 +57,6 @@ const handoffCode = () => randomBytes( 32 ).toString( 'base64url' );
 async function prepare( name, plugins ) {
 	const site = await installFreshSite( name, plugins );
 	await site.wp( [ 'option', 'update', 'fair_e2e_mollie_real_grant', '1' ] );
-	await site.wp( [
-		'option',
-		'update',
-		'fair_events_features',
-		'{"mollie-connection":true}',
-		'--format=json',
-	] );
 	await site.wp( [
 		'user',
 		'create',

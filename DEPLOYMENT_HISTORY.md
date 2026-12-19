@@ -816,7 +816,7 @@ change was made.
 The release after `build-2.7.0` lets Fair Events take ticket payments while
 Fair Payments Connector is inactive (#2739). It also creates and upgrades the
 shared payment tables when it owns them (#2750), and it can show or make the
-Mollie connection behind the `mollie-connection` flag (#2741). The organizer
+Mollie connection in its settings (#2741), on by default (#2639). The organizer
 steps are in the Fair Events readme, "Updating a site that uses Fair Payments
 Connector". The behaviour behind those steps:
 
@@ -836,10 +836,11 @@ Connector". The behaviour behind those steps:
 - **One Mollie grant.** Both plugins read and refresh the same
   `fair_payment_mollie_*` options through `FairEventsShared\Payments\MollieGrant`.
   A refresh and a new authorization take the same lock. Deactivating the
-  Connector doesn't require a new authorization. To show Fair Events →
-  Settings → Payments and `/fair-events/v1/mollie-connection`, define
-  `FAIR_EVENTS_FEATURE_MOLLIE_CONNECTION` as `true` or set `mollie-connection`
-  in `fair_events_features`. Payments work without the flag.
+  Connector doesn't require a new authorization. Fair Events → Settings →
+  Payments and `/fair-events/v1/mollie-connection` are available by default.
+  To hide them, define `FAIR_EVENTS_FEATURE_MOLLIE_CONNECTION` as `false` or
+  set `mollie-connection` to `false` in `fair_events_features`. Payments work
+  with the settings hidden too.
 - **Still Connector-only:** Simple Payment blocks, online group fee payments
   (Fair Audience Experimental), Fair Finance reconciliation and Connector
   Experimental integrations. With the Connector inactive, the Simple Payment
