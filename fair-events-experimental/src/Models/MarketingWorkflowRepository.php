@@ -26,7 +26,10 @@ defined( 'WPINC' ) || die;
  * - A **publication** is the organizer's approval of one revision, with its
  *   text, text format and optional usage days. One publication per
  *   deliverable is active (`active_deliverable_id`, unique); replacing it
- *   supersedes the old row, which stays as history.
+ *   supersedes the old row, which stays as history. Its `content_id`
+ *   (#2746) is the first approval of the same revision and text in a row:
+ *   publication records and tasks point at that ID, so approving again
+ *   with only other usage days keeps them current.
  *
  * Review feedback is stored per revision: comments (append-only) and one
  * current verdict per team member.
@@ -41,7 +44,7 @@ class MarketingWorkflowRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '2';
+	public const DB_VERSION = '3';
 
 	/**
 	 * Option holding the installed schema version.
@@ -231,6 +234,7 @@ class MarketingWorkflowRepository {
 				legacy_import tinyint(1) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
 				superseded_at datetime DEFAULT NULL,
+				content_id bigint(20) unsigned DEFAULT NULL,
 				PRIMARY KEY  (id),
 				UNIQUE KEY active_deliverable_id (active_deliverable_id),
 				KEY deliverable_id (deliverable_id),
@@ -877,8 +881,62 @@ class MarketingWorkflowRepository {
 	}
 
 	/**
+	 * One publication, active or superseded.
+	 *
+	 * @param int $id Publication ID.
+	 * @return array|null
+	 */
+	public function find_publication( $id ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::table( self::PUBLICATIONS_TABLE ), (int) $id ), ARRAY_A );
+		return $row ? self::publication( $row ) : null;
+	}
+
+	/**
+	 * Every deliverable with an active publication, newest first, for
+	 * choosing one across owners.
+	 *
+	 * @return array[] `{ id, owner_type, owner_id, label, kind, content_id, revision_number }`.
+	 */
+	public function active_items() {
+		global $wpdb;
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT d.id, d.owner_type, d.owner_id, d.label, d.kind, COALESCE( p.content_id, p.id ) AS content_id, r.revision_number
+				FROM %i d
+				INNER JOIN %i p ON p.active_deliverable_id = d.id
+				INNER JOIN %i r ON r.id = p.revision_id
+				ORDER BY d.id DESC',
+				self::table( self::DELIVERABLES_TABLE ),
+				self::table( self::PUBLICATIONS_TABLE ),
+				self::table( self::REVISIONS_TABLE )
+			),
+			ARRAY_A
+		);
+
+		return array_map(
+			static function ( $row ) {
+				return array(
+					'id'              => (int) $row['id'],
+					'owner_type'      => (string) $row['owner_type'],
+					'owner_id'        => (int) $row['owner_id'],
+					'label'           => (string) $row['label'],
+					'kind'            => (string) $row['kind'],
+					'content_id'      => (int) $row['content_id'],
+					'revision_number' => (int) $row['revision_number'],
+				);
+			},
+			(array) $rows
+		);
+	}
+
+	/**
 	 * Make a publication the deliverable's active one, superseding the
 	 * previous one. The caller holds the deliverable's row lock.
+	 *
+	 * The same revision and text as the previous one keep its content ID.
 	 *
 	 * @param int   $deliverable_id Deliverable ID.
 	 * @param array $data           `revision_id`, `text`, `text_format`, `use_from`, `use_to`, `resolved_revision_id`, `approved_by`, `approved_at`, `legacy_import`.
@@ -887,9 +945,17 @@ class MarketingWorkflowRepository {
 	public function publish( $deliverable_id, array $data ) {
 		global $wpdb;
 
-		$table = self::table( self::PUBLICATIONS_TABLE );
-		$now   = current_time( 'mysql', true );
-		$ok    = $wpdb->query(
+		$table    = self::table( self::PUBLICATIONS_TABLE );
+		$now      = current_time( 'mysql', true );
+		$text     = (string) ( $data['text'] ?? '' );
+		$format   = 'html' === ( $data['text_format'] ?? '' ) ? 'html' : 'plain';
+		$previous = $this->active_publications_for( array( (int) $deliverable_id ) )[ (int) $deliverable_id ] ?? null;
+		$same     = $previous
+			&& $previous['revision_id'] === (int) $data['revision_id']
+			&& $previous['text'] === $text
+			&& $previous['text_format'] === $format;
+
+		$ok = $wpdb->query(
 			$wpdb->prepare( 'UPDATE %i SET active_deliverable_id = NULL, superseded_at = %s WHERE active_deliverable_id = %d', $table, $now, (int) $deliverable_id )
 		);
 		if ( false === $ok ) {
@@ -902,8 +968,8 @@ class MarketingWorkflowRepository {
 				'deliverable_id'        => (int) $deliverable_id,
 				'active_deliverable_id' => (int) $deliverable_id,
 				'revision_id'           => (int) $data['revision_id'],
-				'text'                  => (string) ( $data['text'] ?? '' ),
-				'text_format'           => 'html' === ( $data['text_format'] ?? '' ) ? 'html' : 'plain',
+				'text'                  => $text,
+				'text_format'           => $format,
 				'use_from'              => ! empty( $data['use_from'] ) ? (string) $data['use_from'] : null,
 				'use_to'                => ! empty( $data['use_to'] ) ? (string) $data['use_to'] : null,
 				'resolved_revision_id'  => (int) ( $data['resolved_revision_id'] ?? $data['revision_id'] ),
@@ -911,34 +977,35 @@ class MarketingWorkflowRepository {
 				'approved_at'           => ! empty( $data['approved_at'] ) ? (string) $data['approved_at'] : null,
 				'legacy_import'         => ! empty( $data['legacy_import'] ) ? 1 : 0,
 				'created_at'            => $now,
+				'content_id'            => $same ? $previous['content_id'] : null,
 			),
-			array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%d', '%s' )
+			array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%d', '%s', '%d' )
 		);
 
 		return $ok ? (int) $wpdb->insert_id : 0;
 	}
 
 	/**
-	 * Change the text and usage days of the active publication in place.
-	 * Used only to mirror legacy edits of a public asset's text.
+	 * Change the usage days of the active publication in place. Used only to
+	 * mirror legacy edits of a public asset's days; other text is a new
+	 * publication, so what was approved and published never changes.
 	 *
-	 * @param int   $publication_id Publication ID.
-	 * @param array $data           `text`, `text_format`, `use_from`, `use_to`.
+	 * @param int         $publication_id Publication ID.
+	 * @param string|null $use_from       First day.
+	 * @param string|null $use_to         Last day.
 	 * @return bool
 	 */
-	public function update_publication_text( $publication_id, array $data ) {
+	public function update_publication_days( $publication_id, $use_from, $use_to ) {
 		global $wpdb;
 
 		return false !== $wpdb->update(
 			self::table( self::PUBLICATIONS_TABLE ),
 			array(
-				'text'        => (string) $data['text'],
-				'text_format' => 'html' === $data['text_format'] ? 'html' : 'plain',
-				'use_from'    => ! empty( $data['use_from'] ) ? (string) $data['use_from'] : null,
-				'use_to'      => ! empty( $data['use_to'] ) ? (string) $data['use_to'] : null,
+				'use_from' => $use_from ? (string) $use_from : null,
+				'use_to'   => $use_to ? (string) $use_to : null,
 			),
 			array( 'id' => (int) $publication_id ),
-			array( '%s', '%s', '%s', '%s' ),
+			array( '%s', '%s' ),
 			array( '%d' )
 		);
 	}
@@ -1371,11 +1438,13 @@ class MarketingWorkflowRepository {
 	 * least one deliverable. A deliverable counts once in Production when it
 	 * has no active publication, or a revision saved after its publication
 	 * resolved the revisions then under consideration; and once in Ready to
-	 * publish when it has an active publication.
+	 * publish when it has an active publication. It is also unpublished
+	 * while no publication record (#2746) exists for the approved revision
+	 * and text.
 	 *
 	 * @param string   $owner_type Owner type.
 	 * @param int|null $owner_id   Only this owner, or null for all.
-	 * @return array<int,array{production: int, ready: int}> Counts by owner ID.
+	 * @return array<int,array{production: int, ready: int, unpublished: int}> Counts by owner ID.
 	 */
 	public function phase_counts( $owner_type, $owner_id = null ) {
 		global $wpdb;
@@ -1385,13 +1454,15 @@ class MarketingWorkflowRepository {
 			$wpdb->prepare(
 				'SELECT d.owner_id,
 					SUM( CASE WHEN p.id IS NULL OR COALESCE( ( SELECT MAX( r.id ) FROM %i r INNER JOIN %i a ON a.id = r.alternative_id WHERE a.deliverable_id = d.id ), 0 ) > p.resolved_revision_id THEN 1 ELSE 0 END ) AS production,
-					SUM( CASE WHEN p.id IS NULL THEN 0 ELSE 1 END ) AS ready
+					SUM( CASE WHEN p.id IS NULL THEN 0 ELSE 1 END ) AS ready,
+					SUM( CASE WHEN p.id IS NULL OR EXISTS ( SELECT 1 FROM %i x WHERE x.approval_id = COALESCE( p.content_id, p.id ) ) THEN 0 ELSE 1 END ) AS unpublished
 				FROM %i d
 				LEFT JOIN %i p ON p.active_deliverable_id = d.id
 				WHERE d.owner_type = %s AND ( %d = 1 OR d.owner_id = %d )
 				GROUP BY d.owner_id',
 				self::table( self::REVISIONS_TABLE ),
 				self::table( self::ALTERNATIVES_TABLE ),
+				MarketingPublicationRepository::records_table(),
 				self::table( self::DELIVERABLES_TABLE ),
 				self::table( self::PUBLICATIONS_TABLE ),
 				(string) $owner_type,
@@ -1404,8 +1475,9 @@ class MarketingWorkflowRepository {
 		$out = array();
 		foreach ( (array) $rows as $row ) {
 			$out[ (int) $row['owner_id'] ] = array(
-				'production' => (int) $row['production'],
-				'ready'      => (int) $row['ready'],
+				'production'  => (int) $row['production'],
+				'ready'       => (int) $row['ready'],
+				'unpublished' => (int) $row['unpublished'],
 			);
 		}
 		return $out;
@@ -1514,6 +1586,7 @@ class MarketingWorkflowRepository {
 			'legacy_import'        => ! empty( $row['legacy_import'] ),
 			'created_at'           => (string) $row['created_at'],
 			'superseded_at'        => empty( $row['superseded_at'] ) ? null : (string) $row['superseded_at'],
+			'content_id'           => empty( $row['content_id'] ) ? (int) $row['id'] : (int) $row['content_id'],
 		);
 	}
 }

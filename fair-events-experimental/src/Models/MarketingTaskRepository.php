@@ -18,7 +18,14 @@ defined( 'WPINC' ) || die;
  *
  * One site-scoped table. A task keeps its `member_id` when that profile is
  * deleted or loses its account link; the organizer then sees it as needing
- * reassignment. Nothing here is gated on a bundle: turning the
+ * reassignment.
+ *
+ * A task may point at one approved version of a Ready to publish item
+ * (#2746): `deliverable_id`, its approval's content ID in `approval_id`,
+ * and an optional intended `channel`. Such a task is done while a
+ * publication record made from it matches both; that is read from
+ * {@see MarketingPublicationRepository}, never stored. A task without an
+ * item is completed by hand (`completed_at`). Nothing here is gated on a bundle: turning the
  * `marketing-tasks` or `team-members` bundle off keeps every row.
  */
 class MarketingTaskRepository {
@@ -31,7 +38,7 @@ class MarketingTaskRepository {
 	/**
 	 * Schema version.
 	 */
-	public const DB_VERSION = '1';
+	public const DB_VERSION = '2';
 
 	/**
 	 * Option holding the installed schema version.
@@ -99,6 +106,11 @@ class MarketingTaskRepository {
 				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
+				deliverable_id bigint(20) unsigned DEFAULT NULL,
+				approval_id bigint(20) unsigned DEFAULT NULL,
+				item_label varchar(191) NOT NULL DEFAULT '',
+				channel varchar(32) NOT NULL DEFAULT '',
+				completed_at datetime DEFAULT NULL,
 				PRIMARY KEY  (id),
 				KEY member_due (member_id,due_date,id),
 				KEY due_date (due_date,id)
@@ -119,10 +131,12 @@ class MarketingTaskRepository {
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT t.*, m.id AS profile_id, m.name AS member_name, m.surname AS member_surname, m.user_id AS member_user_id
+				'SELECT t.*, m.id AS profile_id, m.name AS member_name, m.surname AS member_surname, m.user_id AS member_user_id,
+					EXISTS ( SELECT 1 FROM %i AS r WHERE r.task_id = t.id AND r.approval_id = t.approval_id AND ( t.channel = \'\' OR r.channel = t.channel ) ) AS published
 				FROM %i AS t
 				LEFT JOIN %i AS m ON m.id = t.member_id
 				ORDER BY t.due_date ASC, t.id ASC',
+				MarketingPublicationRepository::records_table(),
 				self::tasks_table(),
 				TeamMemberRepository::members_table()
 			),
@@ -143,10 +157,12 @@ class MarketingTaskRepository {
 
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
-				'SELECT t.*, m.id AS profile_id, m.name AS member_name, m.surname AS member_surname, m.user_id AS member_user_id
+				'SELECT t.*, m.id AS profile_id, m.name AS member_name, m.surname AS member_surname, m.user_id AS member_user_id,
+					EXISTS ( SELECT 1 FROM %i AS r WHERE r.task_id = t.id AND r.approval_id = t.approval_id AND ( t.channel = \'\' OR r.channel = t.channel ) ) AS published
 				FROM %i AS t
 				LEFT JOIN %i AS m ON m.id = t.member_id
 				WHERE t.id = %d',
+				MarketingPublicationRepository::records_table(),
 				self::tasks_table(),
 				TeamMemberRepository::members_table(),
 				(int) $id
@@ -168,11 +184,13 @@ class MarketingTaskRepository {
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT t.*, m.id AS profile_id, m.name AS member_name, m.surname AS member_surname, m.user_id AS member_user_id
+				'SELECT t.*, m.id AS profile_id, m.name AS member_name, m.surname AS member_surname, m.user_id AS member_user_id,
+					EXISTS ( SELECT 1 FROM %i AS r WHERE r.task_id = t.id AND r.approval_id = t.approval_id AND ( t.channel = \'\' OR r.channel = t.channel ) ) AS published
 				FROM %i AS t
 				LEFT JOIN %i AS m ON m.id = t.member_id
 				WHERE t.member_id = %d
 				ORDER BY t.due_date ASC, t.id ASC',
+				MarketingPublicationRepository::records_table(),
 				self::tasks_table(),
 				TeamMemberRepository::members_table(),
 				(int) $member_id
@@ -184,9 +202,65 @@ class MarketingTaskRepository {
 	}
 
 	/**
+	 * Lock a task's row inside a transaction.
+	 *
+	 * @param int $id Task ID.
+	 * @return bool Whether it exists.
+	 */
+	public function lock( $id ) {
+		global $wpdb;
+
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE id = %d FOR UPDATE', self::tasks_table(), (int) $id ) );
+	}
+
+	/**
+	 * Titles of tasks.
+	 *
+	 * @param int[] $ids Task IDs.
+	 * @return array<int,string> Titles by ID; unknown IDs are left out.
+	 */
+	public function titles( array $ids ) {
+		global $wpdb;
+
+		$in = implode( ',', array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
+		if ( '' === $in ) {
+			return array();
+		}
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds integers only.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, title FROM %i WHERE id IN ( {$in} )", self::tasks_table() ), ARRAY_A );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return array_map( 'strval', array_column( (array) $rows, 'title', 'id' ) );
+	}
+
+	/**
+	 * Mark a task without an item as done, or as not done.
+	 *
+	 * @param int  $id        Task ID.
+	 * @param bool $completed Whether it is done.
+	 * @return array|null The task, or null when it failed.
+	 */
+	public function set_completed( $id, $completed ) {
+		global $wpdb;
+
+		$now     = current_time( 'mysql', true );
+		$updated = $wpdb->update(
+			self::tasks_table(),
+			array(
+				'completed_at' => $completed ? $now : null,
+				'updated_at'   => $now,
+			),
+			array( 'id' => (int) $id ),
+			array( '%s', '%s' ),
+			array( '%d' )
+		);
+
+		return false === $updated ? null : $this->find( $id );
+	}
+
+	/**
 	 * Create a task.
 	 *
-	 * @param array $data       Validated `title`, `instructions`, `due_date` and `member_id`.
+	 * @param array $data       Validated `title`, `instructions`, `due_date`, `member_id`, `deliverable_id`, `approval_id`, `item_label` and `channel`.
 	 * @param int   $created_by Organizer creating it.
 	 * @return array|null The created task, or null on failure.
 	 */
@@ -197,15 +271,19 @@ class MarketingTaskRepository {
 		$inserted = $wpdb->insert(
 			self::tasks_table(),
 			array(
-				'title'        => (string) $data['title'],
-				'instructions' => (string) $data['instructions'],
-				'due_date'     => (string) $data['due_date'],
-				'member_id'    => (int) $data['member_id'],
-				'created_by'   => (int) $created_by,
-				'created_at'   => $now,
-				'updated_at'   => $now,
+				'title'          => (string) $data['title'],
+				'instructions'   => (string) $data['instructions'],
+				'due_date'       => (string) $data['due_date'],
+				'member_id'      => (int) $data['member_id'],
+				'created_by'     => (int) $created_by,
+				'created_at'     => $now,
+				'updated_at'     => $now,
+				'deliverable_id' => $data['deliverable_id'] ? (int) $data['deliverable_id'] : null,
+				'approval_id'    => $data['approval_id'] ? (int) $data['approval_id'] : null,
+				'item_label'     => (string) $data['item_label'],
+				'channel'        => (string) $data['channel'],
 			),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%s' )
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%d', '%s', '%s' )
 		);
 
 		return $inserted ? $this->find( (int) $wpdb->insert_id ) : null;
@@ -215,7 +293,7 @@ class MarketingTaskRepository {
 	 * Replace a task's fields, its assignee included, in one write.
 	 *
 	 * @param int   $id   Task ID.
-	 * @param array $data Validated `title`, `instructions`, `due_date` and `member_id`.
+	 * @param array $data Validated fields, as in {@see self::create()}.
 	 * @return array|null The updated task, or null when it failed.
 	 */
 	public function update( $id, array $data ) {
@@ -224,14 +302,18 @@ class MarketingTaskRepository {
 		$updated = $wpdb->update(
 			self::tasks_table(),
 			array(
-				'title'        => (string) $data['title'],
-				'instructions' => (string) $data['instructions'],
-				'due_date'     => (string) $data['due_date'],
-				'member_id'    => (int) $data['member_id'],
-				'updated_at'   => current_time( 'mysql', true ),
+				'title'          => (string) $data['title'],
+				'instructions'   => (string) $data['instructions'],
+				'due_date'       => (string) $data['due_date'],
+				'member_id'      => (int) $data['member_id'],
+				'updated_at'     => current_time( 'mysql', true ),
+				'deliverable_id' => $data['deliverable_id'] ? (int) $data['deliverable_id'] : null,
+				'approval_id'    => $data['approval_id'] ? (int) $data['approval_id'] : null,
+				'item_label'     => (string) $data['item_label'],
+				'channel'        => (string) $data['channel'],
 			),
 			array( 'id' => (int) $id ),
-			array( '%s', '%s', '%s', '%d', '%s' ),
+			array( '%s', '%s', '%s', '%d', '%s', '%d', '%d', '%s', '%s' ),
 			array( '%d' )
 		);
 
@@ -242,22 +324,28 @@ class MarketingTaskRepository {
 	 * Normalize a task row joined with its assignee.
 	 *
 	 * @param array $row Database row.
-	 * @return array `{ id, title, instructions, due_date, member_id, member }`;
-	 *               `member` is `{ id, name, surname, user_id }` or null.
+	 * @return array `{ id, title, instructions, due_date, member_id, member, deliverable_id, approval_id, item_label,
+	 *               channel, completed }`; `member` is `{ id, name, surname, user_id }` or null.
 	 */
 	private static function normalize( array $row ) {
+		$deliverable_id = empty( $row['deliverable_id'] ) ? null : (int) $row['deliverable_id'];
 		return array(
-			'id'           => (int) $row['id'],
-			'title'        => (string) $row['title'],
-			'instructions' => (string) $row['instructions'],
-			'due_date'     => (string) $row['due_date'],
-			'member_id'    => (int) $row['member_id'],
-			'member'       => empty( $row['profile_id'] ) ? null : array(
+			'id'             => (int) $row['id'],
+			'title'          => (string) $row['title'],
+			'instructions'   => (string) $row['instructions'],
+			'due_date'       => (string) $row['due_date'],
+			'member_id'      => (int) $row['member_id'],
+			'member'         => empty( $row['profile_id'] ) ? null : array(
 				'id'      => (int) $row['profile_id'],
 				'name'    => (string) $row['member_name'],
 				'surname' => (string) $row['member_surname'],
 				'user_id' => empty( $row['member_user_id'] ) ? null : (int) $row['member_user_id'],
 			),
+			'deliverable_id' => $deliverable_id,
+			'approval_id'    => empty( $row['approval_id'] ) ? null : (int) $row['approval_id'],
+			'item_label'     => (string) $row['item_label'],
+			'channel'        => (string) $row['channel'],
+			'completed'      => $deliverable_id ? ! empty( $row['published'] ) : ! empty( $row['completed_at'] ),
 		);
 	}
 }

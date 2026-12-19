@@ -20,6 +20,10 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { when } from '../components/ReviewRequestsCard.js';
 import {
+	RecordedVersion,
+	placeText,
+} from '../components/PublicationRecords.js';
+import {
 	DaysView,
 	HistoryView,
 	MediaView,
@@ -308,6 +312,147 @@ const approvalText = ( publication, deliverable ) => {
 };
 
 /**
+ * Whether the approved version was published (#2746), in words: on which
+ * channels, or that it was not yet.
+ *
+ * @param {Object[]} records Publication records, latest first.
+ * @return {string} Text.
+ */
+const publishedText = ( records ) => {
+	const current = records.filter( ( record ) => record.current );
+	if ( current.length ) {
+		return sprintf(
+			/* translators: %s: channels and dates, e.g. "Instagram story on Dec 19, 2026, WhatsApp Status on Dec 20, 2026" */
+			__( 'Published: %s', 'fair-events-experimental' ),
+			current.map( placeText ).join( ', ' )
+		);
+	}
+	return records.length
+		? __(
+				'This version is not published yet. An earlier version was.',
+				'fair-events-experimental'
+			)
+		: __( 'Not published yet', 'fair-events-experimental' );
+};
+
+/**
+ * Every publication record of an item, with the version each one kept.
+ *
+ * @param {Object}   props           Props.
+ * @param {Object[]} props.records   Records, latest first.
+ * @param {boolean}  props.disabled  Whether an editor is open elsewhere.
+ * @param {Function} props.onCorrect Receives a record to correct.
+ * @param {Function} props.onRemove  Receives a record to remove.
+ * @return {JSX.Element|null} History.
+ */
+function PublicationRecords( { records, disabled, onCorrect, onRemove } ) {
+	if ( ! records.length ) {
+		return null;
+	}
+	return (
+		<details className="fair-events-workflow-history">
+			<summary>
+				{ sprintf(
+					/* translators: %d: number of publication records */
+					__( 'Publications (%d)', 'fair-events-experimental' ),
+					records.length
+				) }
+			</summary>
+			<ul className="fair-events-publication-records">
+				{ records.map( ( record ) => (
+					<li key={ record.id }>
+						<p>
+							<strong>{ placeText( record ) }</strong>
+							{ ' · ' }
+							{ sprintf(
+								/* translators: 1: person's name, 2: revision number */
+								__(
+									'by %1$s, revision %2$d',
+									'fair-events-experimental'
+								),
+								record.published_by,
+								record.revision.number
+							) }
+							{ record.url && (
+								<>
+									{ ' · ' }
+									<a
+										href={ record.url }
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{ __(
+											'Open post',
+											'fair-events-experimental'
+										) }
+									</a>
+								</>
+							) }
+						</p>
+						{ record.task && (
+							<p className="fair-events-marketing-hint">
+								{ sprintf(
+									/* translators: %s: task title */
+									__(
+										'Recorded from the task “%s”',
+										'fair-events-experimental'
+									),
+									record.task.title
+								) }
+							</p>
+						) }
+						{ ! record.current && (
+							<>
+								<p className="fair-events-marketing-hint">
+									{ __(
+										'An earlier version, as it was published:',
+										'fair-events-experimental'
+									) }
+								</p>
+								<RecordedVersion record={ record } />
+							</>
+						) }
+						<div className="fair-events-marketing-buttons">
+							<Button
+								variant="link"
+								onClick={ () => onCorrect( record ) }
+								disabled={ disabled }
+								aria-label={ sprintf(
+									/* translators: %s: channel and date, e.g. "Instagram story on Dec 19, 2026" */
+									__(
+										'Correct: %s',
+										'fair-events-experimental'
+									),
+									placeText( record )
+								) }
+							>
+								{ __( 'Correct', 'fair-events-experimental' ) }
+							</Button>
+							<Button
+								variant="link"
+								isDestructive
+								onClick={ () => onRemove( record ) }
+								disabled={ disabled }
+								aria-label={ sprintf(
+									/* translators: %s: channel and date, e.g. "Instagram story on Dec 19, 2026" */
+									__(
+										'Remove: %s',
+										'fair-events-experimental'
+									),
+									placeText( record )
+								) }
+							>
+								{ __( 'Remove', 'fair-events-experimental' ) }
+							</Button>
+						</div>
+					</li>
+				) ) }
+			</ul>
+		</details>
+	);
+}
+
+/**
  * A deliverable's approved version.
  *
  * @param {Object}   props                 Props.
@@ -320,6 +465,9 @@ const approvalText = ( publication, deliverable ) => {
  * @param {Function} props.onDetails       Opens the details editor.
  * @param {Function} props.onRevise        Opens a new revision of an alternative, when nothing is in Production.
  * @param {Function} props.onAlternative   Opens a new alternative, when nothing is in Production.
+ * @param {Function} props.onRecord        Opens the dialog recording a publication.
+ * @param {Function} props.onCorrect       Receives a publication record to correct.
+ * @param {Function} props.onRemove        Receives a publication record to remove.
  * @return {JSX.Element} Card.
  */
 export function ReadyCard( {
@@ -332,7 +480,12 @@ export function ReadyCard( {
 	onDetails,
 	onRevise,
 	onAlternative,
+	onRecord,
+	onCorrect,
+	onRemove,
 } ) {
+	const records = deliverable.publication_records || [];
+	const published = records.some( ( record ) => record.current );
 	const publication = deliverable.publication;
 	const headingId = `${ readyAnchor( deliverable.id ) }-title`;
 	const newer = newerRevisions( deliverable );
@@ -358,6 +511,13 @@ export function ReadyCard( {
 			</CardHeader>
 			<CardBody>
 				<VStack spacing={ 3 }>
+					<p
+						className={ `fair-events-publication-status ${
+							published ? 'is-published' : ''
+						}` }
+					>
+						{ publishedText( records ) }
+					</p>
 					<MediaView
 						kind={ deliverable.kind }
 						media={ publication.media }
@@ -414,6 +574,12 @@ export function ReadyCard( {
 							</a>
 						</Notice>
 					) }
+					<PublicationRecords
+						records={ records }
+						disabled={ actionsDisabled }
+						onCorrect={ onCorrect }
+						onRemove={ onRemove }
+					/>
 					<HistoryView
 						deliverable={ deliverable }
 						summary={ __(
@@ -435,6 +601,21 @@ export function ReadyCard( {
 								) }
 							</Button>
 						) }
+						<Button
+							variant={
+								published || newer.length
+									? 'secondary'
+									: 'primary'
+							}
+							onClick={ onRecord }
+							disabled={ actionsDisabled }
+							accessibleWhenDisabled
+						>
+							{ __(
+								'Record publication',
+								'fair-events-experimental'
+							) }
+						</Button>
 						<Button
 							variant="secondary"
 							onClick={ onEdit }

@@ -32,6 +32,16 @@ describe( 'phaseSummary', () => {
 		);
 		expect( phaseSummary( undefined ) ).toBe( 'Nothing prepared' );
 	} );
+
+	it( 'adds what is ready but not published yet (#2746)', () => {
+		const phases = { production: 0, ready_to_publish: 3 };
+		expect( phaseSummary( phases, 2 ) ).toBe(
+			'0 in Production · 3 ready to publish · 2 not published yet'
+		);
+		expect( phaseSummary( phases, 0 ) ).toBe(
+			'0 in Production · 3 ready to publish'
+		);
+	} );
 } );
 
 describe( 'EventsSection', () => {

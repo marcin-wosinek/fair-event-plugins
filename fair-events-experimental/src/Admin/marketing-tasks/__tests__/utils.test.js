@@ -5,10 +5,12 @@
 import {
 	EMPTY_TASK,
 	fieldErrors,
+	itemOptions,
 	memberName,
 	missingFields,
 	toFormState,
 	toSavePayload,
+	usesOldVersion,
 } from '../utils.js';
 
 const assignees = [
@@ -33,6 +35,9 @@ describe( 'form state', () => {
 			due_date: '2026-12-21',
 			member_id: 1,
 			instructions: 'Copy',
+			deliverable_id: 0,
+			approval_id: 0,
+			channel: '',
 		} );
 	} );
 
@@ -49,7 +54,54 @@ describe( 'form state', () => {
 			due_date: '2026-12-21',
 			member_id: 1,
 			instructions: 'Copy',
+			deliverable_id: null,
+			approval_id: null,
+			channel: '',
 		} );
+	} );
+} );
+
+describe( 'attached item', () => {
+	const item = {
+		deliverable_id: 7,
+		approval_id: 70,
+		current_approval_id: 71,
+		label: 'Story',
+	};
+
+	it( 'warns about an earlier version until it is updated', () => {
+		const task = { item, completed: false, channel: 'other' };
+		const state = toFormState( task );
+		expect( state ).toMatchObject( {
+			deliverable_id: 7,
+			approval_id: 70,
+			channel: 'other',
+		} );
+		expect( usesOldVersion( state, task ) ).toBe( true );
+		expect( usesOldVersion( { ...state, approval_id: 71 }, task ) ).toBe(
+			false
+		);
+		expect( usesOldVersion( state, { ...task, completed: true } ) ).toBe(
+			false
+		);
+		expect( usesOldVersion( toFormState( null ), null ) ).toBe( false );
+	} );
+
+	it( 'keeps an unavailable item in the choices', () => {
+		const options = itemOptions(
+			[
+				{
+					deliverable_id: 9,
+					label: 'Poster',
+					owner: { name: 'Summer promotion', date: null },
+				},
+			],
+			{ item }
+		);
+		expect( options ).toEqual( [
+			{ value: '7', label: 'Story (unavailable)' },
+			{ value: '9', label: 'Poster · Summer promotion' },
+		] );
 	} );
 } );
 

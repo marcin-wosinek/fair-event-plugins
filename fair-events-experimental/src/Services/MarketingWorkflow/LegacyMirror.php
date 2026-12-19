@@ -636,17 +636,31 @@ class LegacyMirror {
 		// A text or usage-day edit of a published asset changes what the
 		// public page shows, unless an organizer has since published a
 		// native revision of this deliverable.
-		if (
-			$publication
-			&& $publication['revision_id'] === $latest['id']
-			&& (
-				$publication['text'] !== $fields['text']
-				|| $publication['text_format'] !== $fields['text_format']
-				|| $publication['use_from'] !== $fields['use_from']
-				|| $publication['use_to'] !== $fields['use_to']
-			)
-		) {
-			return $this->repository->update_publication_text( $publication['id'], $fields );
+		if ( ! $publication || $publication['revision_id'] !== $latest['id'] ) {
+			return true;
+		}
+
+		// Other words are a new approval (#2746): what was published before
+		// stays as it was, and the item is unpublished again. It settles no
+		// more revisions than the approval it replaces.
+		if ( $publication['text'] !== $fields['text'] || $publication['text_format'] !== $fields['text_format'] ) {
+			return (bool) $this->repository->publish(
+				$deliverable_id,
+				array_merge(
+					$fields,
+					array(
+						'revision_id'          => $latest['id'],
+						'resolved_revision_id' => $publication['resolved_revision_id'],
+						'approved_by'          => $user_id ? $user_id : $publication['approved_by'],
+						'approved_at'          => $user_id ? current_time( 'mysql', true ) : $publication['approved_at'],
+						'legacy_import'        => ! $user_id && $publication['legacy_import'],
+					)
+				)
+			);
+		}
+
+		if ( $publication['use_from'] !== $fields['use_from'] || $publication['use_to'] !== $fields['use_to'] ) {
+			return $this->repository->update_publication_days( $publication['id'], $fields['use_from'], $fields['use_to'] );
 		}
 
 		return true;

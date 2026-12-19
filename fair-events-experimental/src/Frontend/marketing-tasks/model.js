@@ -2,8 +2,9 @@
  * My Marketing Tasks page - model
  *
  * Pure helpers and page state for the assignee's marketing tasks (#2605):
- * due-date groups computed from the site's "today", task addresses, and
- * instructions split into text and web links. Rendering reads only from
+ * due-date groups computed from the site's "today", task addresses,
+ * instructions split into text and web links, and completing a task by hand
+ * or by recording a publication (#2746). Rendering reads only from
  * this state.
  *
  * @package FairEventsExperimental
@@ -30,6 +31,28 @@ export const initialState = () => ( {
 	phase: LOADING,
 	data: null,
 	error: '',
+	// Publication form of a task with an item (#2746).
+	form: null,
+	// The running change ('completion' or 'publication'), the error of the
+	// last one, and what it did.
+	busy: '',
+	actionError: '',
+	fieldErrors: {},
+	done: '',
+	// Outcome of copying the text: 'ok' or 'error'.
+	copied: '',
+} );
+
+/**
+ * An empty publication form: the intended channel, today, no link.
+ *
+ * @param {Object} data Loaded task.
+ * @return {Object} Form.
+ */
+const emptyForm = ( data ) => ( {
+	channel: data?.channel || '',
+	published_on: data?.today || '',
+	url: '',
 } );
 
 /**
@@ -44,12 +67,62 @@ export function reducer( state, action ) {
 		case 'loading':
 			return { ...state, phase: LOADING, error: '' };
 		case 'loaded':
-			return { ...state, phase: READY, data: action.data };
+			return {
+				...state,
+				phase: READY,
+				data: action.data,
+				form: emptyForm( action.data ),
+			};
 		case 'failed':
 			return { ...state, phase: FAILED, error: action.message };
+		case 'edited':
+			return { ...state, form: { ...state.form, ...action.changes } };
+		case 'acting':
+			return {
+				...state,
+				busy: action.kind,
+				actionError: '',
+				fieldErrors: {},
+				done: '',
+			};
+		case 'acted':
+			return {
+				...state,
+				busy: '',
+				data: action.data,
+				form: emptyForm( action.data ),
+				done: action.kind,
+			};
+		case 'act-failed':
+			// What was entered stays for another try.
+			return {
+				...state,
+				busy: '',
+				actionError: action.message,
+				fieldErrors: action.fields,
+			};
+		case 'copied':
+			return { ...state, copied: action.result };
 		default:
 			return state;
 	}
+}
+
+/**
+ * Why the publication form cannot be saved yet.
+ *
+ * @param {Object} form  Form.
+ * @param {string} today Today in the site's time zone.
+ * @return {string} 'channel', 'date', 'future' or an empty string.
+ */
+export function publicationBlocker( form, today ) {
+	if ( ! form.channel ) {
+		return 'channel';
+	}
+	if ( ! /^\d{4}-\d{2}-\d{2}$/.test( form.published_on ) ) {
+		return 'date';
+	}
+	return form.published_on > today ? 'future' : '';
 }
 
 /**
@@ -198,3 +271,71 @@ export async function loadTasks( taskId, dispatch, fallback ) {
 		dispatch( { type: 'failed', message: error?.message || fallback } );
 	}
 }
+
+/**
+ * Run one change of the open task and show its outcome.
+ *
+ * @param {string}   kind     'completion' or 'publication'.
+ * @param {Object}   request  apiFetch request returning the updated task.
+ * @param {Function} dispatch Reducer dispatch.
+ * @param {string}   fallback Message for an error without one.
+ * @return {Promise<void>} Resolves when the state is updated.
+ */
+async function change( kind, request, dispatch, fallback ) {
+	dispatch( { type: 'acting', kind } );
+	try {
+		dispatch( { type: 'acted', kind, data: await apiFetch( request ) } );
+	} catch ( error ) {
+		const fields = error?.data?.params || {};
+		dispatch( {
+			type: 'act-failed',
+			message:
+				Object.values( fields ).join( ' ' ) ||
+				error?.message ||
+				fallback,
+			fields,
+		} );
+	}
+}
+
+/**
+ * Mark a task without an item as done or not done.
+ *
+ * @param {Object}   task      Task.
+ * @param {boolean}  completed Whether it is done.
+ * @param {Function} dispatch  Reducer dispatch.
+ * @param {string}   fallback  Message for an error without one.
+ * @return {Promise<void>} Resolves when the state is updated.
+ */
+export const setCompletion = ( task, completed, dispatch, fallback ) =>
+	change(
+		'completion',
+		{
+			path: `${ tasksPath( task.id ) }/completion`,
+			method: 'PUT',
+			data: { completed },
+		},
+		dispatch,
+		fallback
+	);
+
+/**
+ * Record that the task's item was published. Posts nothing.
+ *
+ * @param {Object}   task     Task.
+ * @param {Object}   form     Publication form.
+ * @param {Function} dispatch Reducer dispatch.
+ * @param {string}   fallback Message for an error without one.
+ * @return {Promise<void>} Resolves when the state is updated.
+ */
+export const recordPublication = ( task, form, dispatch, fallback ) =>
+	change(
+		'publication',
+		{
+			path: `${ tasksPath( task.id ) }/publications`,
+			method: 'POST',
+			data: { ...form, approval_id: task.item.approval_id },
+		},
+		dispatch,
+		fallback
+	);

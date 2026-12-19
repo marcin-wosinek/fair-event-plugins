@@ -271,6 +271,37 @@
 	font-weight: 600;
 }
 
+/* Publication records (#2746). */
+.fair-events-publication-status {
+	margin: 0;
+	padding: 4px 8px;
+	border-left: 3px solid #dba617;
+	background: #fcf9e8;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.fair-events-publication-status.is-published {
+	border-left-color: #00a32a;
+	background: #edfaef;
+}
+
+.fair-events-publication-records {
+	margin: 8px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.fair-events-publication-records li {
+	padding: 8px 0 8px 12px;
+	border-left: 2px solid #dcdcde;
+	overflow-wrap: anywhere;
+}
+
+.fair-events-publication-records p {
+	margin: 0 0 4px;
+}
+
 /* Production and Ready to publish (#2733). */
 .fair-events-workflow-section-header {
 	display: flex;
