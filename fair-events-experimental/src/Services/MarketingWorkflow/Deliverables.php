@@ -372,6 +372,72 @@ class Deliverables {
 	}
 
 	/**
+	 * Save a revision received through the versioned upload contract (#2691),
+	 * with the number the client gave it, creating its deliverable and
+	 * alternative when they are new. The caller runs it inside a transaction
+	 * ({@see RevisionUploads::complete()}); an error must roll back.
+	 *
+	 * @param Owner   $owner       Owner.
+	 * @param array   $target      `deliverable` and `alternative` rows or null, their `deliverable_label`, `alternative_label`, `format`, and the `number`.
+	 * @param array[] $attachments `{ attachment_id, source_attachment_id }` in frame order.
+	 * @param int     $user_id     Organizer.
+	 * @return array|WP_Error `{ deliverable_id, alternative_id, revision_id }`.
+	 */
+	public function save_uploaded_revision( Owner $owner, array $target, array $attachments, $user_id ) {
+		$media = $this->check_media(
+			MarketingWorkflowRepository::KIND_FRAMES,
+			array_map(
+				static function ( $item ) {
+					return array( 'role' => MarketingWorkflowRepository::ROLE_FRAME ) + $item;
+				},
+				$attachments
+			)
+		);
+		if ( is_wp_error( $media ) ) {
+			return $media;
+		}
+
+		$deliverable_id = $target['deliverable']['id'] ?? 0;
+		if ( ! $deliverable_id ) {
+			$deliverable_id = $this->repository->insert_deliverable(
+				array(
+					'owner_type' => $owner->type(),
+					'owner_id'   => $owner->id(),
+					'kind'       => MarketingWorkflowRepository::KIND_FRAMES,
+					'label'      => $target['deliverable_label'],
+					'format'     => $target['format'],
+					'created_by' => (int) $user_id,
+				)
+			);
+		} elseif ( '' === $target['deliverable']['format'] && ! $this->repository->update_deliverable( $deliverable_id, array( 'format' => $target['format'] ) ) ) {
+			return self::save_failed();
+		}
+		if ( ! $deliverable_id ) {
+			return self::save_failed();
+		}
+
+		$alternative_id = $target['alternative']['id'] ?? $this->repository->insert_alternative( $deliverable_id, $target['alternative_label'], $user_id );
+		if ( ! $alternative_id ) {
+			return self::save_failed();
+		}
+
+		$revision_id = $this->repository->insert_revision(
+			$alternative_id,
+			array(
+				'number'     => (int) $target['number'],
+				'origin'     => MarketingWorkflowRepository::ORIGIN_NATIVE,
+				'created_by' => (int) $user_id,
+			),
+			$media
+		);
+		return $revision_id ? array(
+			'deliverable_id' => $deliverable_id,
+			'alternative_id' => $alternative_id,
+			'revision_id'    => $revision_id,
+		) : self::save_failed();
+	}
+
+	/**
 	 * Approve one revision for publication, with its text and usage days.
 	 * Replaces the active publication, if any, recording a new approval;
 	 * the earlier one stays in the history. Reviewer verdicts never gate it.
@@ -701,7 +767,7 @@ class Deliverables {
 	 * @param bool  $creating Whether this is a create.
 	 * @return array Field errors.
 	 */
-	private static function check_label( array $params, $creating ) {
+	public static function check_label( array $params, $creating ) {
 		if ( ! $creating && ! array_key_exists( 'label', $params ) ) {
 			return array();
 		}
@@ -756,7 +822,7 @@ class Deliverables {
 	 * @param array $params Submitted fields.
 	 * @return array Field errors.
 	 */
-	private static function check_format( array $params ) {
+	public static function check_format( array $params ) {
 		if ( ! array_key_exists( 'format', $params ) || '' === $params['format'] || null === $params['format'] ) {
 			return array();
 		}
@@ -850,7 +916,7 @@ class Deliverables {
 	 * @return mixed|WP_Error
 	 * @throws \Throwable Re-thrown after rolling back.
 	 */
-	private function transaction( callable $callback ) {
+	public static function transaction( callable $callback ) {
 		global $wpdb;
 
 		$wpdb->query( 'START TRANSACTION' );
@@ -1155,7 +1221,7 @@ class Deliverables {
 	 * @param array $params Submitted fields.
 	 * @return string
 	 */
-	private static function alternative_label( array $params ) {
+	public static function alternative_label( array $params ) {
 		$label = $params['alternative_label'] ?? ( $params['label'] ?? '' );
 		if ( ! is_string( $label ) || 1 !== preg_match( '//u', $label ) ) {
 			return '';
@@ -1204,7 +1270,7 @@ class Deliverables {
 	 * @param array  $extra   Extra data.
 	 * @return array
 	 */
-	private static function error( $code, $message, array $extra = array() ) {
+	public static function error( $code, $message, array $extra = array() ) {
 		return array_merge(
 			array(
 				'code'    => $code,
@@ -1220,7 +1286,7 @@ class Deliverables {
 	 * @param array<string, array> $errors Field errors.
 	 * @return WP_Error
 	 */
-	private static function invalid( array $errors ) {
+	public static function invalid( array $errors ) {
 		return new WP_Error(
 			'rest_invalid_param',
 			sprintf(
@@ -1241,7 +1307,7 @@ class Deliverables {
 	 *
 	 * @return WP_Error
 	 */
-	private static function not_found() {
+	public static function not_found() {
 		return new WP_Error(
 			'marketing_deliverable_not_found',
 			__( 'This deliverable does not exist here. Reload the page to see the current list.', 'fair-events-experimental' ),
@@ -1280,7 +1346,7 @@ class Deliverables {
 	 *
 	 * @return WP_Error
 	 */
-	private static function save_failed() {
+	public static function save_failed() {
 		return new WP_Error(
 			'marketing_deliverable_save_failed',
 			__( 'The deliverable could not be saved. Nothing was changed — try again.', 'fair-events-experimental' ),

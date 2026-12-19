@@ -1130,6 +1130,122 @@ Marketing tab. A published deliverable can't be deleted; a still can no
 longer be added from a marketing version on this tab (the production
 asset API still accepts `marketing_asset_id`).
 
+## Revision uploads (#2691)
+
+Event Content Studio and other clients can send every image of one
+revision as one unit. Files may arrive in any order and after several
+tries, but Production shows the revision only when all of them are there,
+so it can be neither reviewed nor approved before that. Uploading never
+publishes: the revision waits in Production until an organizer approves it.
+
+### Detecting support
+
+`GET {base}` answers `contract: 2` where this contract is available. While
+the bundle is off, or on an earlier version of the plugin, it is a 404
+`rest_no_route`: use the [production asset API](#production-assets) for
+single stills there. The legacy routes are unchanged.
+
+### Routes
+
+In `fair-events-experimental/v2`, where `{base}` is one destination:
+
+- `/event-dates/{event_date_id}/revision-uploads`
+- `/marketing-occasions/{occasion_id}/revision-uploads`
+
+An event date and an occasion with the same number are different
+destinations. An upload ID is resolved inside the destination in the URL.
+Occasion IDs come from `GET /fair-events/v1/marketing-occasions`.
+
+| Route                                       | Methods | Notes                                                                                                                            |
+| ------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `{base}`                                    | GET     | `contract`, `site_url`, `destination`, `can_upload`, `kind`, `max_frames`, `max_revision_number`, `files` limits, `retention_days`. |
+| `{base}`                                    | POST    | Start an upload, or find the stored one. 201 new, 200 stored.                                                                    |
+| `{base}/{upload_id}`                        | GET     | State of the upload and of each file.                                                                                            |
+| `{base}/{upload_id}/files/{position}/{kind}` | POST    | Multipart field `file`. `kind` is `png` or `svg`; `position` starts at 1. A file that already arrived is confirmed, not stored again.      |
+| `{base}/{upload_id}/complete`               | POST    | Save the revision. 201 when saved, 200 when it already was.                                                                      |
+
+All of them need an organizer (the [authentication](#authentication) of the
+asset routes). Writing also needs `upload_files`.
+
+Start an upload with everything it will hold:
+
+```json
+{
+	"deliverable": { "uuid": "0d0b…", "label": "Minifesti story" },
+	"alternative": { "uuid": "5f1c…", "label": "" },
+	"format": "instagram-story",
+	"revision_number": 2,
+	"frames": [
+		{
+			"png": { "filename": "minifesti-r02-frame-01.png", "sha256": "…", "bytes": 48213 },
+			"svg": { "filename": "minifesti-r02-frame-01.svg", "sha256": "…", "bytes": 9120 }
+		}
+	]
+}
+```
+
+- `deliverable` and `alternative` are each `{ "id" }` of a stored record, or
+  `{ "uuid", "label" }` with a UUID the client generated and saved before
+  sending. The records are created when the upload completes. Later
+  requests may keep using the UUID.
+- An existing deliverable must be of kind `frames` and of the same format.
+  One without a format accepts any.
+- `revision_number` is the client's own number, from 1. Numbers may be
+  skipped, and an earlier one may arrive after a later one: it is listed at
+  its number, and the highest number stays the latest.
+- `frames` is in playback order, 1 to 30. Each has a PNG and an optional
+  editable SVG, which passes the [SVG checks](#svg-sources). `sha256` and
+  `bytes` describe the exact file; another file is refused with 400
+  `marketing_revision_file_mismatch`.
+
+The answer lists `missing_files`. Send those, then call `complete`. The
+completed upload holds the `deliverable.id`, `alternative.id` and
+`revision.id` of Production.
+
+### Retries and conflicts
+
+A revision is identified by its destination, alternative and number, and
+its content by the ordered file hashes. Filenames and labels do not count.
+After a lost response, repeat the same request:
+
+| Stored upload                  | Same content         | Other content                                                                                                                                                         |
+| ------------------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unfinished                     | 200, continue it     | 409 `marketing_revision_upload_unfinished`. Send `replace_unfinished: true` to replace it under a new upload ID. Files that still fit are kept.                        |
+| Complete                       | 200 with its receipt | 409 `marketing_revision_conflict`. Revisions never change: use the next number.                                                                                      |
+| None, but the number was taken | –                    | 409 `marketing_revision_exists`: an organizer saved that number in WordPress.                                                                                        |
+
+Other answers: 409 `marketing_revision_upload_incomplete` (with
+`data.missing`), `marketing_revision_upload_expired` and
+`marketing_deliverable_deleted`; 503 `marketing_revision_upload_busy`
+(retry); 400 `rest_invalid_param` with `data.details.<field>.code`; 404 for
+an unknown destination, deliverable, alternative, upload or file.
+
+### Storage and cleanup
+
+`Models\MarketingRevisionUploadRepository` installs
+`fair_events_marketing_revision_uploads` (one row per upload, kept as its
+receipt) and `…_revision_upload_files` (one row per expected file), with
+their schema version in
+`fair_events_experimental_marketing_revision_uploads_db_version`. Nothing
+existing is migrated.
+
+Each file becomes a Media Library attachment when it arrives, so anyone
+with its direct URL can open it, also while the upload is unfinished (see
+[Image visibility](#image-visibility)). A daily job
+(`fair_events_experimental_marketing_revision_uploads_cleanup`) expires
+uploads left unfinished for 30 days: it deletes their files unless a
+revision, publication or asset uses them, and keeps the receipt. Starting
+the same upload again after that sends the files again. Deleting the event date or the
+occasion deletes its uploads.
+
+### Moving from the production asset API
+
+Earlier stills stay where they are, each as its own deliverable. A client
+moves by checking `GET {base}`, then sending whole revisions with their own
+numbers. Sending an earlier sequence again creates a new `frames`
+deliverable beside the stills; delete the stills when they are no longer
+needed.
+
 ## Marketing occasions (#2719)
 
 > Since #2745 occasions use Production and Ready to publish; see

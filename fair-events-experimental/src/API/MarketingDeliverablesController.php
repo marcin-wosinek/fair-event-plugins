@@ -249,7 +249,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function get_occasion_options( $request ) {
-		$owner = $this->owner( $request );
+		$owner = self::owner( $request );
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
@@ -298,7 +298,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function upload_occasion_source( $request ) {
-		$owner = $this->owner( $request );
+		$owner = self::owner( $request );
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
@@ -314,7 +314,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function get_items( $request ) {
-		$owner = $this->owner( $request );
+		$owner = self::owner( $request );
 		return is_wp_error( $owner ) ? $owner : new WP_REST_Response( $this->service->view( $owner ), 200 );
 	}
 
@@ -325,7 +325,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function get_item( $request ) {
-		$owner = $this->owner( $request );
+		$owner = self::owner( $request );
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
@@ -339,7 +339,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function create_item( $request ) {
-		$owner = $this->owner( $request );
+		$owner = self::owner( $request );
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
@@ -353,7 +353,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function update_item( $request ) {
-		$owner = $this->owner( $request );
+		$owner = self::owner( $request );
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
@@ -367,7 +367,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function delete_item( $request ) {
-		$owner = $this->owner( $request );
+		$owner = self::owner( $request );
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
@@ -391,7 +391,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function create_alternative( $request ) {
-		$owner = $this->owner( $request );
+		$owner = self::owner( $request );
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
@@ -405,7 +405,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function create_revision( $request ) {
-		$owner = $this->owner( $request );
+		$owner = self::owner( $request );
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
@@ -420,7 +420,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function publish( $request ) {
-		$owner = $this->owner( $request );
+		$owner = self::owner( $request );
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
@@ -437,7 +437,7 @@ class MarketingDeliverablesController extends WP_REST_Controller {
 	 * @param WP_REST_Request $request Request object.
 	 * @return EventDateOwner|OccasionOwner|WP_Error
 	 */
-	private function owner( $request ) {
+	public static function owner( $request ) {
 		if ( isset( $request['occasion_id'] ) ) {
 			$occasion = MarketingOccasionsController::workflow_occasion( (int) $request['occasion_id'] );
 			return is_wp_error( $occasion ) ? $occasion : new OccasionOwner( $occasion );

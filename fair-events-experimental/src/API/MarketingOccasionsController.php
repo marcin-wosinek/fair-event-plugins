@@ -11,6 +11,7 @@ use FairEventsExperimental\Models\MarketingOccasionRepository;
 use FairEventsExperimental\Models\MarketingReviewRepository;
 use FairEventsExperimental\Models\MarketingWorkflowRepository;
 use FairEventsExperimental\Services\MarketingOccasions;
+use FairEventsExperimental\Services\MarketingWorkflow\RevisionUploads;
 use WP_Error;
 use WP_REST_Controller;
 use WP_REST_Request;
@@ -430,6 +431,8 @@ class MarketingOccasionsController extends WP_REST_Controller {
 		if ( ! $this->repository->delete( $id ) ) {
 			return $this->failure();
 		}
+		// Its unfinished uploads (#2691), with the files nothing else uses.
+		( new RevisionUploads() )->delete_for_owner( MarketingWorkflowRepository::OWNER_OCCASION, $id );
 
 		return new WP_REST_Response( array( 'deleted' => true ), 200 );
 	}
