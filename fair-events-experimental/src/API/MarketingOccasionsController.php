@@ -321,6 +321,7 @@ class MarketingOccasionsController extends WP_REST_Controller {
 				static function ( $occasion ) use ( $counts ) {
 					$occasion['production']       = $counts[ $occasion['id'] ]['production'] ?? 0;
 					$occasion['ready_to_publish'] = $counts[ $occasion['id'] ]['ready'] ?? 0;
+					$occasion['unpublished']      = $counts[ $occasion['id'] ]['unpublished'] ?? 0;
 					return $occasion;
 				},
 				$this->repository->all()

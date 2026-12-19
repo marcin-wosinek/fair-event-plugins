@@ -38,6 +38,11 @@ import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
 import CopyUrlButton from '../components/CopyUrlButton.js';
+import {
+	PublicationDialogs,
+	usePublicationDialogs,
+} from '../components/PublicationRecords.js';
+import { unpublishedText } from '../../utils/marketingChannels.js';
 import ImageBrief, { useImageBrief } from './ImageBrief.js';
 import ReviewRequests, { useMarketingReviews } from './ReviewRequests.js';
 import WorkEditor from './WorkEditor.js';
@@ -102,10 +107,9 @@ export default function MarketingAssets( {
 	const [ reloadKey, setReloadKey ] = useState( 0 );
 	const [ options, setOptions ] = useState( null );
 	const [ items, setItems ] = useState( [] );
-	const [ counts, setCounts ] = useState( {
-		production: 0,
-		ready_to_publish: 0,
-	} );
+	// Deliverables per phase, and what a publication record starts with.
+	const [ summary, setSummary ] = useState( {} );
+	const counts = summary.counts || { production: 0, ready_to_publish: 0 };
 	const [ editor, setEditor ] = useState( null );
 	const [ saving, setSaving ] = useState( false );
 	const [ saveError, setSaveError ] = useState( null );
@@ -117,6 +121,7 @@ export default function MarketingAssets( {
 	const [ mediaBusy, setMediaBusy ] = useState( false );
 	const [ mediaError, setMediaError ] = useState( null );
 	const deletion = useConfirmAction();
+	const publications = usePublicationDialogs();
 	const brief = useImageBrief(
 		owner.paths.imageBrief,
 		getTabDraft?.( TAB_NAME )?.imageBrief
@@ -129,7 +134,7 @@ export default function MarketingAssets( {
 			path: listPath,
 		} );
 		setItems( list.items || [] );
-		setCounts( list.counts || { production: 0, ready_to_publish: 0 } );
+		setSummary( list );
 		return list.items || [];
 	}, [ listPath ] );
 
@@ -147,9 +152,7 @@ export default function MarketingAssets( {
 				}
 				setOptions( loadedOptions );
 				setItems( list.items || [] );
-				setCounts(
-					list.counts || { production: 0, ready_to_publish: 0 }
-				);
+				setSummary( list );
 				const restored = restoreEditor(
 					getTabDraft?.( TAB_NAME )?.editor,
 					list.items
@@ -630,7 +633,11 @@ export default function MarketingAssets( {
 										),
 										counts.ready_to_publish
 									),
-								].join( ' · ' ) }
+									summary.unpublished > 0 &&
+										unpublishedText( summary.unpublished ),
+								]
+									.filter( Boolean )
+									.join( ' · ' ) }
 							</p>
 							{ options.team_page_url && (
 								<div className="fair-events-marketing-buttons">
@@ -848,6 +855,11 @@ export default function MarketingAssets( {
 								onDetails={ () =>
 									openDetails( deliverable, 'ready' )
 								}
+								onRecord={ () =>
+									publications.record( deliverable )
+								}
+								onCorrect={ publications.correct }
+								onRemove={ publications.remove }
 								onRevise={ ( alternative ) =>
 									openRevision( deliverable, alternative )
 								}
@@ -863,6 +875,18 @@ export default function MarketingAssets( {
 					) ) }
 				</VStack>
 			</section>
+
+			<PublicationDialogs
+				dialogs={ publications }
+				recording={ summary.recording }
+				pathOf={ ( deliverable ) =>
+					`${ itemPath( deliverable.id ) }/publication-records`
+				}
+				onDone={ async ( message ) => {
+					setNotice( { status: 'success', message } );
+					await refresh();
+				} }
+			/>
 
 			{ publishing && publishTarget && (
 				<PublishModal

@@ -581,7 +581,9 @@ test.describe( 'Marketing workflow migration', () => {
 		const find = async ( source, legacyId ) =>
 			byLegacy( ( await view( id ) ).items, source, legacyId );
 
-		// A text edit of a published asset updates its publication.
+		// A text edit of a published asset is a new approval of the same
+		// revision (#2746); the old words stay in the history.
+		const aBefore = await find( 'marketing', assetA.id );
 		await ok(
 			await api.patch( `${ assetsPath( id ) }/${ assetA.id }`, {
 				headers: adminHeaders,
@@ -594,8 +596,10 @@ test.describe( 'Marketing workflow migration', () => {
 			text: 'Winter social – tickets out',
 			use_from: '2035-11-20',
 			use_to: null,
-			legacy_import: true,
+			legacy_import: false,
 		} );
+		expect( a.publication.approved_by ).not.toBeNull();
+		expect( a.phases.production ).toBe( aBefore.phases.production );
 
 		// New files replace the publication with a new approval. (A's
 		// files are fixed while a production still uses them, so B, the

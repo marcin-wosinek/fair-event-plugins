@@ -1,6 +1,6 @@
 /**
- * Marketing admin page: the overview of occasions and event dates, and the
- * occasion view.
+ * Marketing admin page: the overview of occasions and event dates, the
+ * occasion view and the publication history.
  *
  * @package FairEventsExperimental
  */
@@ -24,24 +24,33 @@ import {
 } from 'fair-events-shared/src/admin-table/index.js';
 import EventsSection, { phaseSummary } from './EventsSection.js';
 import OccasionView from './OccasionView.js';
+import PublicationHistory from './PublicationHistory.js';
 import { createOccasion, listOccasions } from './api.js';
 import { hasMeaningfulText } from './utils.js';
 
 const PARAM = 'occasion';
 
+const VIEW_PARAM = 'view';
+/** The publication history (#2746), selected instead of an occasion. */
+const HISTORY = 'publications';
+
 const selectedFromUrl = () => {
-	const value = new window.URLSearchParams( window.location.search ).get(
-		PARAM
-	);
-	return value && /^\d+$/.test( value ) ? Number( value ) : null;
+	const params = new window.URLSearchParams( window.location.search );
+	const value = params.get( PARAM );
+	if ( value && /^\d+$/.test( value ) ) {
+		return Number( value );
+	}
+	return HISTORY === params.get( VIEW_PARAM ) ? HISTORY : null;
 };
 
-const writeUrl = ( id ) => {
+const writeUrl = ( selected ) => {
 	const url = new window.URL( window.location.href );
-	if ( id ) {
-		url.searchParams.set( PARAM, String( id ) );
-	} else {
-		url.searchParams.delete( PARAM );
+	url.searchParams.delete( PARAM );
+	url.searchParams.delete( VIEW_PARAM );
+	if ( HISTORY === selected ) {
+		url.searchParams.set( VIEW_PARAM, HISTORY );
+	} else if ( selected ) {
+		url.searchParams.set( PARAM, String( selected ) );
 	}
 	window.history.pushState( {}, '', url );
 };
@@ -122,6 +131,17 @@ export default function MarketingAssetsPage() {
 			setCreating( false );
 		}
 	};
+
+	if ( HISTORY === selected ) {
+		return (
+			<PublicationHistory
+				onBack={ () => {
+					open( null );
+					void load();
+				} }
+			/>
+		);
+	}
 
 	if ( selected ) {
 		return (
@@ -221,7 +241,10 @@ export default function MarketingAssetsPage() {
 								) }
 							>
 								{ occasion.workflow
-									? phaseSummary( occasion )
+									? phaseSummary(
+											occasion,
+											occasion.unpublished
+										)
 									: sprintf(
 											/* translators: %d: number of assets */
 											_n(
@@ -278,6 +301,21 @@ export default function MarketingAssetsPage() {
 			<ListHeader
 				ref={ headingRef }
 				title={ __( 'Marketing', 'fair-events-experimental' ) }
+				actions={
+					<Button
+						variant="secondary"
+						href={ `?page=fair-events-marketing&${ VIEW_PARAM }=${ HISTORY }` }
+						onClick={ ( event ) => {
+							event.preventDefault();
+							open( HISTORY );
+						} }
+					>
+						{ __(
+							'Publication history',
+							'fair-events-experimental'
+						) }
+					</Button>
+				}
 			/>
 			<VStack spacing={ 3 }>
 				<h2 style={ { margin: 0 } }>

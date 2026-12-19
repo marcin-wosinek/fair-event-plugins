@@ -13,6 +13,7 @@ use FairEventsExperimental\Models\TeamMemberRepository;
 use FairEventsExperimental\Services\MarketingAssetHtml;
 use FairEventsExperimental\Services\MarketingAssets;
 use FairEventsExperimental\Services\MarketingAssetSvg;
+use FairEventsExperimental\Services\MarketingPublications;
 use FairEventsExperimental\Services\ProductionAssets;
 use WP_Error;
 
@@ -70,18 +71,21 @@ class Deliverables {
 	 * Every deliverable of an owner, with the owner's per-phase counts.
 	 *
 	 * @param Owner $owner Owner.
-	 * @return array `{ items, counts: { production, ready_to_publish } }`.
+	 * @return array `{ items, counts: { production, ready_to_publish }, unpublished, recording }`; `unpublished` counts the
+	 *               ready items without a publication record of their approved version (#2746).
 	 */
 	public function view( Owner $owner ) {
 		$rows   = $this->repository->deliverables_for_owner( $owner->type(), $owner->id() );
 		$counts = $this->repository->phase_counts( $owner->type(), $owner->id() );
 
 		return array(
-			'items'  => $this->shape_all( $rows ),
-			'counts' => array(
+			'items'       => $this->shape_all( $rows ),
+			'counts'      => array(
 				'production'       => $counts[ $owner->id() ]['production'] ?? 0,
 				'ready_to_publish' => $counts[ $owner->id() ]['ready'] ?? 0,
 			),
+			'unpublished' => $counts[ $owner->id() ]['unpublished'] ?? 0,
+			'recording'   => MarketingPublications::defaults(),
 		);
 	}
 
@@ -989,6 +993,7 @@ class Deliverables {
 		$feedback     = $this->repository->feedback_for( wp_list_pluck( $revisions, 'id' ) );
 		$publications = $this->repository->active_publications_for( $ids );
 		$members      = $this->repository->members_for( $ids );
+		$records      = ( new MarketingPublications( null, $this->repository ) )->for_deliverables( $ids, $publications );
 
 		$member_ids = array_merge( wp_list_pluck( $feedback['verdicts'], 'member_id' ), array_filter( wp_list_pluck( $feedback['comments'], 'member_id' ) ) );
 		foreach ( $members as $links ) {
@@ -1058,6 +1063,8 @@ class Deliverables {
 				),
 				'alternatives'          => $alts_by_deliverable[ $row['id'] ] ?? array(),
 				'publication'           => $publication ? $this->shape_publication( $publication, $revision_index ) : null,
+				// Where and when each approved version was published (#2746).
+				'publication_records'   => $records[ $row['id'] ] ?? array(),
 				'created_at'            => self::utc( $row['created_at'] ),
 				'updated_at'            => self::utc( $row['updated_at'] ),
 			);
@@ -1179,7 +1186,7 @@ class Deliverables {
 	 * @param array $item Media row.
 	 * @return array
 	 */
-	private static function shape_media( array $item ) {
+	public static function shape_media( array $item ) {
 		$file = self::describe_media( $item );
 		if ( $item['removed'] && ! $file['available'] ) {
 			$file['unavailable_reason'] = 'removed';

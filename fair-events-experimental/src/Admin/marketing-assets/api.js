@@ -24,6 +24,11 @@ export const deleteOccasion = ( id ) =>
 export const listOverviewEvents = () =>
 	apiFetch( { path: '/fair-events/v1/marketing-overview/events' } );
 
+export const listPublications = ( page, perPage ) =>
+	apiFetch( {
+		path: `/fair-events/v1/marketing-publications?page=${ page }&per_page=${ perPage }`,
+	} );
+
 export const loadTeamMembers = () =>
 	apiFetch( { path: '/fair-events/v1/team-members' } );
 
