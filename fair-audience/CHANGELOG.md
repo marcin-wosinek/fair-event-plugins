@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.2
+
+### Patch Changes
+
+- 0f7ccc1: The Mailing Signup blocks in Fair Audience and Fair Form now share their category preferences settings and the category checkboxes on the public form. Saved blocks, including those saved under the older Fair Form block names, keep their settings, and both forms submit and confirm signups as before.
+- Updated dependencies [5308706]
+- Updated dependencies [0f7ccc1]
+- Updated dependencies [bc3ae3a]
+    - fair-events-shared@0.9.4
+
 ## 2.3.1
 
 ### Patch Changes

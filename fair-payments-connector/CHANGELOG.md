@@ -1,5 +1,22 @@
 # fair-payments-connector
 
+## 2.10.0
+
+### Minor Changes
+
+- f59f00b: Sales notifications now separate test payments from real sales. Ticket sale alerts on Telegram say whether a payment was made in test or production mode, and daily and weekly digests give their totals, event totals and ticket counts per mode. Sales summary emails show Production figures first, then Test and Unknown figures when an event has any, and say when a period had only test payments. A payment keeps the mode Mollie reported when it was made, even if the site switches modes later. Older payments whose mode was never recorded are shown as Unknown and are not counted in production figures. Free and manually recorded tickets are counted in Production, as before.
+
+### Patch Changes
+
+- bc7ff9d: The integration fee waiver now runs through 28 February 2027. Transactions created before midnight on 1 March 2027, in the site timezone, record no integration fee; from then on each new transaction records the uncapped 2% fee. Fees already recorded on existing or imported transactions are unchanged, and Mollie's processing fees remain separate. The Fee Dashboard and the readme pricing copy show the new date.
+- cadf34e: Fair Events has a new **Mollie connection** feature flag. When it is on, Settings → Payments shows the site's Mollie connection. Without Fair Payments Connector, administrators can connect or reconnect Mollie there and choose test or live mode. A new connection starts in test mode, and reconnecting keeps the chosen mode. With the Connector active, the tab shows the Connector's connection and links to its settings, and Fair Events makes no Mollie or refresh calls. Both plugins now share one Mollie connection: a token refresh and a new connection can no longer overwrite each other when they happen at the same time. The Fair Event Plugins OAuth service can now return a single-use handoff code to sites that ask for one, instead of tokens in the return URL. The site redeems the code server to server. Sites that don't ask keep the current return.
+- bc3ae3a: Fair Events now creates and upgrades the payment tables that ticket payments use (transactions, line items and the payment log) when Fair Payments Connector isn't active, and leaves them to the Connector whenever it is. Both plugins build these tables from one shared definition and record their progress in a shared version marker. Turning on the Connector after Fair Events ran alone keeps every payment record and skips upgrade steps that already ran. Deactivating or deleting either plugin never drops or recreates a payment table. On multisite, each site has its own tables and owner.
+- 03b0f67: Fair Events can now sell and refund tickets on its own once Fair Payments Connector is deactivated, with the Mollie connection already stored on the site. It starts the checkout, receives Mollie's payment notifications on the same address, confirms each purchase once, and requests and follows refunds, also for tickets bought earlier through the Connector. Each payment keeps the test or live mode it was started in. Statistics, revenue, purchase history and sales summaries stay the same with or without the Connector. While the Connector is active it handles every payment as before, and after it is reactivated it finishes payments Fair Events started and lists them under the same numbers. The integration fee follows the same rule in both setups. Simple Payment blocks and group fees still need the Connector.
+- Updated dependencies [5308706]
+- Updated dependencies [0f7ccc1]
+- Updated dependencies [bc3ae3a]
+    - fair-events-shared@0.9.4
+
 ## 2.9.1
 
 ### Patch Changes

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.9.2
+
+### Patch Changes
+
+- 5308706: Fair Finance and Fair Form now choose between WordPress.org language packs and their shipped script translations through one shared helper. Language packs stay the default; the existing option, `wp-config.php` constants and filter still decide when the bundled translations are used.
+- Updated dependencies [bc7ff9d]
+- Updated dependencies [cadf34e]
+- Updated dependencies [f59f00b]
+- Updated dependencies [5308706]
+- Updated dependencies [0f7ccc1]
+- Updated dependencies [bc3ae3a]
+- Updated dependencies [03b0f67]
+    - fair-payments-connector@2.10.0
+    - fair-events-shared@0.9.4
+
 ## 1.9.1
 
 ### Patch Changes
