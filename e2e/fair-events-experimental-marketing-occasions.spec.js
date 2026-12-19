@@ -31,6 +31,7 @@ import { wpCli, loginAsAdmin } from './support/wp-cli.js';
 import { apiFetch, loginAs } from './support/wp-admin.js';
 import { removeEventTeamFixtures } from './support/event-team-fixtures.js';
 import { setExperimentalFeature } from './support/experimental-features.js';
+import { unregisteredPageResponse } from './support/unregistered-admin-page.js';
 
 const PAGE = '/wp-admin/admin.php?page=fair-events-marketing';
 const LEGACY_PAGE = '/wp-admin/admin.php?page=fair-events-marketing-assets';
@@ -947,7 +948,7 @@ test.describe( 'Marketing occasions', () => {
 				/page=fair-events-marketing-assets/
 			);
 			await expect( page.locator( 'body' ) ).toContainText(
-				'The requested page does not exist.'
+				unregisteredPageResponse().message
 			);
 		} finally {
 			setExperimentalFeature( 'marketing-assets', true );

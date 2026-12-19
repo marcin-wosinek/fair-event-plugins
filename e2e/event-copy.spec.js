@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { wpCli, runScript } from './support/wp-cli.js';
+import { unregisteredPageResponse } from './support/unregistered-admin-page.js';
 import { startOf, endOf } from './support/event-timing.js';
 
 const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -1040,8 +1041,9 @@ test( 'copies with Experimental inactive and with legacy tools enabled', async (
 			const advancedPage = await page.request.get(
 				`/wp-admin/admin.php?page=${ slug }&event_date_id=${ sourceDate.id }`
 			);
-			// Unregistered admin page: 404 since WordPress 7.2 (#2504).
-			expect( advancedPage.status() ).toBe( 404 );
+			expect( advancedPage.status() ).toBe(
+				unregisteredPageResponse().status
+			);
 			expect( await advancedPage.text() ).not.toContain(
 				`id="${ slug }-root"`
 			);

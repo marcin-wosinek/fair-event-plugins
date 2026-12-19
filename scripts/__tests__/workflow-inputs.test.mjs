@@ -1,6 +1,7 @@
 /**
  * Script-injection regression checks for the performance, WordPress.org
- * publishing and release deployment workflows (#2383).
+ * publishing and release deployment workflows (#2383), and for the WordPress
+ * release input of the integration workflow (#2818).
  *
  * Each test extracts a step's `run:` script from the workflow file and runs it
  * under the same bash options GitHub Actions uses, with the step's inputs in
@@ -789,4 +790,70 @@ test( 'deploy: known hosts are written verbatim', () => {
 	} );
 	assert.equal( run.status, 0, run.stderr );
 	assert.equal( run.pwned, false );
+} );
+
+// --- Integration tests ------------------------------------------------------
+
+const CORE_STEP = 'Resolve WordPress core';
+
+test( 'integration: a WordPress release becomes the wp-env core source', () => {
+	for ( const [ version, core ] of [
+		[ '', '' ],
+		[ '7.0', 'WordPress/WordPress#7.0' ],
+		[ '7.0.9', 'WordPress/WordPress#7.0.9' ],
+	] ) {
+		const run = runStep( 'integration-tests', CORE_STEP, {
+			WORDPRESS_VERSION: version,
+			GITHUB_SHA: 'abc1234',
+		} );
+		assert.equal( run.status, 0, run.stderr );
+		assert.deepEqual( outputsOf( run.outputs ), { core } );
+	}
+} );
+
+test( 'integration: anything but a stable release fails before the build', () => {
+	for ( const version of [
+		'7',
+		'latest',
+		'7.2-RC3',
+		'7.0\ncore=x',
+		...HOSTILE,
+	] ) {
+		const run = runStep( 'integration-tests', CORE_STEP, {
+			WORDPRESS_VERSION: version,
+			GITHUB_SHA: 'abc1234',
+		} );
+		assert.equal( run.status, 1, version );
+		assert.equal( run.outputs, '', version );
+		assert.ok( ! run.pwned, version );
+	}
+} );
+
+test( 'integration: image preparation and every test run share the selected core', () => {
+	const steps = {
+		'api-tests': [
+			'Prepare WordPress environment images',
+			'Prepare environment and run API tests',
+		],
+		e2e: [
+			'Prepare WordPress environment images',
+			'Prepare environment and run E2E tests',
+			'Prepare environment and run focused E2E repetitions',
+		],
+	};
+	for ( const [ workflow, names ] of Object.entries( steps ) ) {
+		for ( const name of names ) {
+			assert.match(
+				stepText( workflow, name ),
+				/WP_ENV_CORE: \$\{\{ inputs\.wordpress_core \}\}/,
+				`${ workflow }: ${ name }`
+			);
+		}
+	}
+	assert.equal(
+		workflowText( 'integration-tests' ).match(
+			/wordpress_core: \$\{\{ needs\.suites\.outputs\.wordpress-core \}\}/g
+		)?.length,
+		2
+	);
 } );

@@ -1,7 +1,7 @@
 === Fair Payments Connector ===
 Contributors: marcinwosinek
 Tags: payments, mollie, events, tickets, bookkeeping
-Requires at least: 6.7
+Requires at least: 7.0
 Tested up to: 7.2
 Stable tag: 2.10.0
 Requires PHP: 8.2

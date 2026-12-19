@@ -4,7 +4,7 @@
  * Plugin URI: https://github.com/marcin-wosinek/fair-event-plugins
  * Description: Mollie payments and bookkeeping for WordPress: payment block, itemized transactions, budgets, and bank reconciliation.
  * Version: 2.10.0
- * Requires at least: 6.7
+ * Requires at least: 7.0
  * Requires PHP: 8.2
  * Author: Marcin Wosinek
  * Author URI: https://github.com/marcin-wosinek

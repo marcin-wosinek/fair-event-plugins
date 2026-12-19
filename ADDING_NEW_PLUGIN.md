@@ -59,8 +59,8 @@ The `fair-audience` plugin contains every required file, so it is the reference 
 - Version must match `package.json`
 - Text Domain must match plugin slug (directory name)
 - Namespace should be PascalCase version of plugin slug
-- Requires at least: 6.7 (7.0 if the plugin ships a `@wordpress/dataviews`
-  admin screen — see README.md § WordPress compatibility), Requires PHP: 8.0
+- Requires at least: 7.0, here and in `readme.txt` (the minimum shared by every
+  plugin — see README.md § WordPress compatibility), Requires PHP: 8.0
 
 ### 2. package.json
 
@@ -178,7 +178,8 @@ expects exactly one top-level PHP file with a `Plugin Name:` header, a
 any is missing. A workspace that is not a WordPress plugin (like
 `fair-events-shared`) must be added to `NON_PLUGIN_WORKSPACES` in
 `scripts/plugin-workspaces.mjs`. `npm run validate:plugin-coverage` (run in CI)
-fails, naming the plugin and script, until steps 5 and 6 are done.
+fails, naming the plugin and script, until steps 5 and 6 are done and the
+plugin declares the collection's minimum WordPress version.
 
 ### 1. Root package.json
 

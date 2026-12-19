@@ -23,6 +23,7 @@ import { test, expect } from '@playwright/test';
 import { wpCli, loginAsAdmin } from './support/wp-cli.js';
 import { apiFetch } from './support/wp-admin.js';
 import { setExperimentalFeature } from './support/experimental-features.js';
+import { unregisteredPageResponse } from './support/unregistered-admin-page.js';
 
 const ADMIN_PAGE = '/wp-admin/admin.php?page=fair-events-marketing-tasks';
 const MY_TASKS = '/?fair_marketing_tasks=mine';
@@ -170,7 +171,7 @@ test.describe( 'Marketing tasks', () => {
 			await expect( menuEntry( page, '#adminmenu' ) ).toHaveCount( 0 );
 			await page.goto( ADMIN_PAGE );
 			await expect( page.locator( 'body' ) ).toContainText(
-				'The requested page does not exist.'
+				unregisteredPageResponse().message
 			);
 			await expect( addTask ).toHaveCount( 0 );
 		} finally {

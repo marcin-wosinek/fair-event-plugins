@@ -37,7 +37,7 @@ Update Fair Payments Connector first, then Fair Events, then Fair Audience. Vers
 
 = What WordPress version do I need? =
 
-WordPress 6.7 or higher.
+WordPress 7.0 or higher.
 
 = Does this work with custom event types? =
 

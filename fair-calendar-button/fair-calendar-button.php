@@ -4,7 +4,7 @@
  * Plugin URI: https://wordpress.org/plugins/fair-calendar-button/
  * Description: A Gutenberg block for calendar integration. The block displays a button with a calendar integration with support for Google Calendar, Outlook, Yahoo Calendar, and ICS downloads.
  * Version: 1.6.1
- * Requires at least: 6.7
+ * Requires at least: 7.0
  * Requires PHP: 8.0
  * Author: Marcin Wosinek
  * Author URI: https://github.com/marcin-wosinek

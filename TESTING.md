@@ -284,8 +284,9 @@ documentation and policy checks, each as its own step:
 `composer:validate`, `node scripts/block-docs.mjs check`, `lint:docs`,
 `node scripts/validate-agent-workflows.mjs`, `validate:native-popups`,
 `validate:text-domains`, `validate:php-compat`, `validate:shared-version`,
-`validate:plugin-coverage` (release scripts cover every plugin workspace;
-see [RELEASES.md § Plugin discovery](./RELEASES.md#-plugin-discovery)) and
+`validate:plugin-coverage` (release scripts cover every plugin workspace, and
+each plugin declares the shared WordPress minimum; see
+[RELEASES.md § Plugin discovery](./RELEASES.md#-plugin-discovery)) and
 `validate:e2e-placement` ([Spec placement check](#spec-placement-check)).
 Like the test jobs it doesn't wait for the build, and both release jobs
 require it; see [DEPLOYMENT.md](./DEPLOYMENT.md). It installs only npm
@@ -537,6 +538,27 @@ Use the same value for `wp-env start` and every later command against that
 site, test runs included, because each `wp-env` command reads the
 configuration again. Remove the override and run `npx wp-env start` to return
 to the pin.
+
+#### WordPress 7.0 compatibility run
+
+Every plugin supports WordPress 7.0 and newer, while regular CI runs only the
+pinned current release. To check the oldest supported release, start the same
+suites on it by hand:
+
+```bash
+gh workflow run integration-tests.yml --ref <branch> -f suites=both \
+  -f wordpress_version=7.0
+```
+
+`wordpress_version` accepts a stable release (`7.0` or `7.0.9`), and any other
+value fails the run before the build. The shards set it as
+`WP_ENV_CORE=WordPress/WordPress#<version>` for image preparation, the site
+start and the tests, so `.wp-env.json` and its daily updater are unaffected.
+Leave it empty to test the pin; pushes and pull requests always do.
+
+Run it before raising a `@wordpress/*` package, adopting a newer core API or
+changing the minimum. Record the run link, the commit (on the run's summary)
+and the version each shard prints under "Checking WordPress readiness".
 
 #### Release-candidate pins
 
@@ -948,7 +970,8 @@ file to `SHARED` in `scripts/integration-suites.mjs` and a case to
 **Manual runs.** Actions → _Integration Tests_ → _Run workflow_, or
 `gh workflow run integration-tests.yml --ref <branch> -f suites=api|e2e|both`
 (add `-f php_diagnostics=true` for the
-[PHP diagnostics sweep](#php-diagnostics-sweep)). `api-tests.yml` and
+[PHP diagnostics sweep](#php-diagnostics-sweep), or `-f wordpress_version=7.0`
+for the [compatibility run](#wordpress-70-compatibility-run)). `api-tests.yml` and
 `e2e.yml` can no longer be dispatched on their own.
 
 <a id="focused-repetition-runs"></a>**Focused repetition runs.** To show

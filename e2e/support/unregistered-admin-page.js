@@ -10,9 +10,35 @@
  */
 
 import { expect } from '@playwright/test';
+import { wpCli } from './wp-cli.js';
 
-export const UNREGISTERED_PAGE_STATUS = 404;
-export const UNREGISTERED_PAGE_MESSAGE = 'The requested page does not exist.';
+let unregisteredPage;
+
+/**
+ * The answer the tests site's WordPress version gives. Cached per worker.
+ *
+ * @return {{ status: number, message: string }} Expected status and text.
+ */
+export function unregisteredPageResponse() {
+	if ( ! unregisteredPage ) {
+		const [ major, minor ] = wpCli( 'core version' )
+			.trim()
+			.split( '.' )
+			.map( ( part ) => Number.parseInt( part, 10 ) );
+		unregisteredPage =
+			major > 7 || ( major === 7 && minor >= 2 )
+				? {
+						status: 404,
+						message: 'The requested page does not exist.',
+					}
+				: {
+						status: 403,
+						message:
+							'Sorry, you are not allowed to access this page.',
+					};
+	}
+	return unregisteredPage;
+}
 
 /**
  * Open an admin URL and check WordPress answers as for an unregistered page.
@@ -21,7 +47,8 @@ export const UNREGISTERED_PAGE_MESSAGE = 'The requested page does not exist.';
  * @param {string}                          url  The admin.php URL.
  */
 export async function expectUnregisteredAdminPage( page, url ) {
+	const { status, message } = unregisteredPageResponse();
 	const response = await page.goto( url );
-	expect( response.status() ).toBe( UNREGISTERED_PAGE_STATUS );
-	await expect( page.getByText( UNREGISTERED_PAGE_MESSAGE ) ).toBeVisible();
+	expect( response.status() ).toBe( status );
+	await expect( page.getByText( message ) ).toBeVisible();
 }

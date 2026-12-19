@@ -25,6 +25,10 @@ on:
                 description: 'Environment preparation check: none, transient or persistent'
                 type: string
                 default: none
+            wordpress_core:
+                description: 'WP_ENV_CORE for every wp-env command, e.g. WordPress/WordPress#7.0; empty keeps the .wp-env.json pin'
+                type: string
+                default: ''
 
 jobs:
     # Lists every API workspace's suite without WordPress, through each
@@ -158,6 +162,7 @@ jobs:
               uses: ./.github/actions/prepare-wp-env
               env:
                   WP_ENV_IMAGES_SIMULATE_FAILURE: ${{ inputs.simulate_preparation_failure || 'none' }}
+                  WP_ENV_CORE: ${{ inputs.wordpress_core }}
               with:
                   artifact-name: wp-env-prepare-api-shard-${{ matrix.shard }}-of-4-attempt-${{ github.run_attempt }}
 
@@ -165,6 +170,7 @@ jobs:
             - name: Prepare environment and run API tests
               env:
                   PHP_DIAGNOSTICS: ${{ inputs.php_diagnostics && '--php-diagnostics' || '' }}
+                  WP_ENV_CORE: ${{ inputs.wordpress_core }}
               run: npm run test:api:local -- --prepared --shard=${{ matrix.shard }}/4 --results-dir=api-results $PHP_DIAGNOSTICS
 
             # Uploaded on success too, so phase timings (api-results/timings.json),
