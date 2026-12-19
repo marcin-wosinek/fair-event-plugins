@@ -811,3 +811,82 @@ new protocol), and the previous Instagram Login flow fails with "Invalid
 platform app" for apps that only offer Unified Login, which is why this
 change was made.
 
+## Upgrade notes: ticket payments without the Connector (#2742)
+
+The release after `build-2.7.0` lets Fair Events take ticket payments while
+Fair Payments Connector is inactive (#2739). It also creates and upgrades the
+shared payment tables when it owns them (#2750), and it can show or make the
+Mollie connection behind the `mollie-connection` flag (#2741). The organizer
+steps are in the Fair Events readme, "Updating a site that uses Fair Payments
+Connector". The behaviour behind those steps:
+
+- **Ownership follows the Connector's activation.** While the Connector is
+  loaded (`FAIR_PAYMENTS_CONNECTOR_PLUGIN_DIR` is defined), it alone serves
+  `/fair-payments-connector/v1/webhook`, creates every Mollie payment and
+  upgrades the shared payment tables. Fair Events registers its own webhook
+  handler (`FairEvents\API\PaymentWebhookController`) on the same route only
+  while the Connector is inactive. Released Connectors define the constant
+  too, so ownership doesn't depend on the update order.
+- **One set of records.** Both plugins write the same
+  `{prefix}fair_payment_transactions`, `{prefix}fair_payment_line_items` and
+  `{prefix}fair_payment_log` tables. Their shared steps are recorded in
+  `fair_payment_shared_schema_version`, while `fair_payment_db_version` stays
+  the Connector's own marker. Switching the Connector off or on moves no rows,
+  and neither deactivation nor uninstall drops a payment table.
+- **One Mollie grant.** Both plugins read and refresh the same
+  `fair_payment_mollie_*` options through `FairEventsShared\Payments\MollieGrant`.
+  A refresh and a new authorization take the same lock. Deactivating the
+  Connector doesn't require a new authorization. To show Fair Events →
+  Settings → Payments and `/fair-events/v1/mollie-connection`, define
+  `FAIR_EVENTS_FEATURE_MOLLIE_CONNECTION` as `true` or set `mollie-connection`
+  in `fair_events_features`. Payments work without the flag.
+- **Still Connector-only:** Simple Payment blocks, online group fee payments
+  (Fair Audience Experimental), Fair Finance reconciliation and Connector
+  Experimental integrations. With the Connector inactive, the Simple Payment
+  routes are not registered, and group fees can't be paid online.
+
+**Supported update path.** Back up the database. Update both plugins in either
+order with the Connector active. Then, if the site only sells tickets, you may
+deactivate the Connector. Updating only the Connector on a site without Fair
+Events is supported, and that site keeps working on its own.
+
+**Rollback.**
+
+- Switching back is reactivation: the Connector takes over the webhook and new
+  checkouts again, and it completes payments Fair Events started against the
+  same transaction rows.
+- Downgrading Fair Events below this release is not a supported rollback.
+  DB `3.65.0` (the program-first schedule upgrade, #2779) drops the
+  `bookable`, `description` and `location` columns of
+  `{prefix}fair_events_schedule_items`, which 2.7.0 still reads. To go back,
+  restore the backup taken before the update and redeploy `build-2.7.0`.
+- If Fair Events 2.7.0 runs anyway while the Connector is inactive, paid
+  checkout answers 503 `payment_information_unavailable` and no payment
+  record is lost. Each refused attempt leaves a `draft` transaction without a
+  Mollie payment, plus a `pending_payment` signup that holds its place until
+  `payment_expires_at`.
+
+**Rehearsal (2026-12-18).** The rehearsal ran on an isolated wp-env site
+(WordPress 7.2, PHP 8.5), against the Mollie test doubles from `e2e/mu-plugins`.
+It started from the `build-2.7.0` archives (Fair Events 2.7.0, Connector
+2.9.1, Fair Audience 2.3.1) and updated to the `build-2.7.0-45-ga6583162`
+candidates. WordPress.org was still serving Fair Events 2.6.0 and Connector
+2.9.0 at the time. The baseline held two paid tickets, one refund, a paid
+group fee, a paid Simple Payment and one open ticket checkout. Each update
+order started from a copy of that database. Results:
+
+| Step                                                         | Result                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Update Fair Events first, then the Connector                 | The Connector kept the webhook. The open checkout was confirmed once, with one email, and a replayed notification changed nothing. Fair Events made no Mollie request. Every row was kept, and the Connector moved `fair_payment_db_version` 30.0 → 31.0 and set the shared marker. |
+| Update the Connector first, then Fair Events                 | Same outcome. Simple Payment kept working.                                                                                                                                                                                                                                          |
+| Deactivate the Connector with an open ticket checkout        | Fair Events took the webhook, read the payment from Mollie once and confirmed it once. A replay changed nothing. A ticket bought before the update was refunded through Fair Events.                                                                                                |
+| Expired access token                                         | Fair Events refreshed it once with the stored refresh token and stored the new one encrypted. The connection stayed connected, with no new authorization.                                                                                                                           |
+| Reactivate the Connector with a checkout Fair Events started | The Connector completed it on the same transaction (same Mollie ID, one line item, one email). New tickets, Simple Payment and a new group fee were paid through it.                                                                                                                |
+| Downgrade Fair Events to 2.7.0 with the Connector inactive   | Paid checkout was refused (503), and all 15 transactions, refunds and fee payments were kept. The 2.7.0 schedule queries failed on the dropped `bookable` column; see Rollback.                                                                                                     |
+| Update Fair Events again                                     | Checkout worked again on the same records. The earlier refund was still recognized: a second refund was refused with 409 `already_refunded`.                                                                                                                                        |
+| Update only the Connector, Fair Events inactive              | Simple Payment and the transaction list worked, and every row was kept.                                                                                                                                                                                                             |
+
+The local rehearsal can't show real Mollie checkout, webhook delivery over
+HTTPS, token refresh against fair-event-plugins.com, or real refunds. Those
+checks stay on the #2742 ticket until a run on an authorized HTTPS test
+site.
