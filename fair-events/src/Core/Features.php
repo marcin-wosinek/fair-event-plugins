@@ -92,8 +92,8 @@ class Features {
 			),
 			'mollie-connection'    => array(
 				'label'       => 'Mollie connection',
-				'description' => 'Settings → Payments: connect Mollie from Fair Events, or show the Fair Payments Connector connection. Off by default until staging acceptance for #2741.',
-				'default'     => false,
+				'description' => 'Settings → Payments: connect Mollie from Fair Events, or show the Fair Payments Connector connection.',
+				'default'     => true,
 			),
 		);
 	}
@@ -165,7 +165,7 @@ class Features {
 			),
 			'mollie-connection'    => array(
 				'label'       => __( 'Mollie connection', 'fair-events' ),
-				'description' => __( 'Settings → Payments: connect Mollie from Fair Events, or show the Fair Payments Connector connection. Off by default until staging acceptance for #2741.', 'fair-events' ),
+				'description' => __( 'Settings → Payments: connect Mollie from Fair Events, or show the Fair Payments Connector connection.', 'fair-events' ),
 			),
 		);
 

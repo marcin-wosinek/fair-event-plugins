@@ -103,17 +103,17 @@ class FeaturesTest extends TestCase {
 		$this->assertTrue( $all['core']['forced'] );
 		$this->assertTrue( $all['ticketing']['always_on'] );
 		$this->assertTrue( $all['ticketing']['forced'] );
-		// The Mollie connection (#2741) stays off until its live check passes.
-		$this->assertFalse( $all['mollie-connection']['default'] );
+		// The Mollie connection settings are on by default (#2639).
+		$this->assertTrue( $all['mollie-connection']['default'] );
 		$this->assertFalse( $all['mollie-connection']['central'] );
-		$this->assertFalse( $all['mollie-connection']['enabled'] );
+		$this->assertTrue( $all['mollie-connection']['enabled'] );
 		$this->assertSame(
 			array(
 				'core'                 => true,
 				'venues'               => true,
 				'bundled-translations' => false,
 				'ticketing'            => true,
-				'mollie-connection'    => false,
+				'mollie-connection'    => true,
 			),
 			Features::public_map()
 		);
@@ -154,6 +154,45 @@ class FeaturesTest extends TestCase {
 			array( 'bundled-translations' => false ),
 			Features::sanitize_option( array( 'bundled-translations' => true ) )
 		);
+	}
+
+	/**
+	 * A site can still switch the Mollie connection settings off with the
+	 * stored option or the filter (#2639).
+	 *
+	 * @return void
+	 */
+	public function test_mollie_connection_respects_stored_opt_out_and_filter() {
+		$this->assertTrue( Features::is_enabled( 'mollie-connection' ) );
+		$this->assertFalse( Features::is_forced( 'mollie-connection' ) );
+
+		$GLOBALS['_fair_test_options']['fair_events_features'] = array( 'mollie-connection' => false );
+		$this->assertFalse( Features::is_enabled( 'mollie-connection' ) );
+		$this->assertFalse( Features::public_map()['mollie-connection'] );
+
+		$GLOBALS['_fair_test_options']['fair_events_features'] = array( 'bundled-translations' => true );
+		$this->assertTrue( Features::is_enabled( 'mollie-connection' ) );
+
+		$GLOBALS['_fair_test_filters']['fair_events_feature_enabled'] = static function () {
+			return false;
+		};
+		$this->assertFalse( Features::is_enabled( 'mollie-connection' ) );
+	}
+
+	/**
+	 * A wp-config.php `FAIR_EVENTS_FEATURE_MOLLIE_CONNECTION` false switches
+	 * the Mollie connection settings off, whatever is stored.
+	 *
+	 * @return void
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_mollie_connection_respects_disabling_constant() {
+		define( 'FAIR_EVENTS_FEATURE_MOLLIE_CONNECTION', false );
+		$GLOBALS['_fair_test_options']['fair_events_features'] = array( 'mollie-connection' => true );
+
+		$this->assertFalse( Features::is_enabled( 'mollie-connection' ) );
+		$this->assertTrue( Features::is_forced( 'mollie-connection' ) );
 	}
 
 	/**

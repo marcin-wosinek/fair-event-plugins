@@ -55,11 +55,11 @@ The legacy Get Tickets block remains compatible with saved content and renders t
 * Nonprofits and associations running free signups
 * Any site builder who needs events without a subscription
 
-Fair Events works on its own and grows with the rest of the suite: add [Fair Payments Connector](https://wordpress.org/plugins/fair-payments-connector/) to connect Mollie and for payments beyond tickets, Fair Audience for attendee management and mailing subscriptions, Fair Audience Experimental for scheduled event mailings, Fair Finance for event budgets, and [Fair Timetable](https://wordpress.org/plugins/fair-timetable/) for multi-track schedules.
+Fair Events works on its own and grows with the rest of the suite: add [Fair Payments Connector](https://wordpress.org/plugins/fair-payments-connector/) for payments beyond tickets, Fair Audience for attendee management and mailing subscriptions, Fair Audience Experimental for scheduled event mailings, Fair Finance for event budgets, and [Fair Timetable](https://wordpress.org/plugins/fair-timetable/) for multi-track schedules.
 
 = Payments with and without Fair Payments Connector =
 
-Paid tickets are paid through Mollie. Whenever Fair Payments Connector is active, it handles every Mollie payment on the site, ticket payments included, and Fair Events confirms each purchase once it is paid. While the Connector is not active, Fair Events takes ticket payments itself with the Mollie connection stored on the site: one made earlier through the Connector or, with the Mollie connection feature switched on, one made in Settings → Payments. Both plugins use the same Mollie connection and the same payment records, so switching the Connector off or on keeps every payment, and the Connector finishes payments Fair Events started.
+Paid tickets are paid through Mollie. Whenever Fair Payments Connector is active, it handles every Mollie payment on the site, ticket payments included, and Fair Events confirms each purchase once it is paid. While the Connector is not active, Fair Events takes ticket payments itself with the Mollie connection stored on the site: one made in Fair Events → Settings → Payments, or one made earlier through the Connector. Both plugins use the same Mollie connection and the same payment records, so switching the Connector off or on keeps every payment, and the Connector finishes payments Fair Events started.
 
 Work without Fair Payments Connector:
 
@@ -152,7 +152,7 @@ From this version, Fair Events can sell and refund tickets without Fair Payments
 1. Back up the database, then update Fair Events and Fair Payments Connector, in either order. Keep the Connector active. Nothing changes for buyers: the Connector keeps handling every payment, including checkouts started before the update.
 2. Check that past payments and refunds still appear in Manage Event and in the Connector's transactions, and that the Connector still shows Mollie as connected.
 3. Decide whether you still need the Connector (see "Payments with and without Fair Payments Connector"). Keep it if you use the Simple Payment block, online group fee payments, payment reconciliation in Fair Finance or Connector Experimental features. If you only sell event tickets, you can deactivate it.
-4. Once it is deactivated, Fair Events takes over the same Mollie connection. Payments that were still open are confirmed once they are paid, and tickets bought earlier can be refunded. You don't need to connect Mollie again: Fair Events renews the stored connection itself. To view the connection, add `define( 'FAIR_EVENTS_FEATURE_MOLLIE_CONNECTION', true );` to `wp-config.php` and open Fair Events → Settings → Payments.
+4. Once it is deactivated, Fair Events takes over the same Mollie connection. Payments that were still open are confirmed once they are paid, and tickets bought earlier can be refunded. You don't need to connect Mollie again: Fair Events renews the stored connection itself. To view the connection, open Fair Events → Settings → Payments.
 5. To switch back, reactivate the Connector. It handles every payment again, completes payments Fair Events started, and keeps their numbers.
 
 Deactivating or deleting either plugin keeps the Mollie connection and every payment record.
@@ -177,7 +177,7 @@ Yes. Set a weekly rule or pick dates by hand. Each occurrence can be edited or c
 
 = Can I sell tickets? =
 
-Yes. Define ticket types with sale periods, capacity limits, and optional pay-what-you-can pricing, then place the Event Signup block. Free signups work out of the box. Paid tickets check out through Mollie: install Fair Payments Connector to connect your Mollie account. If you later deactivate the Connector, Fair Events keeps selling and refunding tickets with the stored connection. See "Payments with and without Fair Payments Connector" for what needs the Connector.
+Yes. Define ticket types with sale periods, capacity limits, and optional pay-what-you-can pricing, then place the Event Signup block. Free signups work out of the box. Paid tickets check out through Mollie: connect your Mollie account in Fair Events → Settings → Payments, or in Fair Payments Connector if it is active. If you later deactivate the Connector, Fair Events keeps selling and refunding tickets with the stored connection. See "Payments with and without Fair Payments Connector" for what needs the Connector.
 
 = How do I display a calendar of events? =
 
