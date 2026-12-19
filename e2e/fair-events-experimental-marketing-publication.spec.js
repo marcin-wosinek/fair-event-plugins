@@ -176,7 +176,10 @@ test.describe( 'Marketing publications', () => {
 		const taskId = tasks.find( ( task ) => task.title === title ).id;
 
 		const context = await browser.newContext();
-		await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
+		await context.grantPermissions( [
+			'clipboard-read',
+			'clipboard-write',
+		] );
 		const mine = await context.newPage();
 		try {
 			await mine.goto( `/?fair_marketing_tasks=${ taskId }` );
@@ -240,7 +243,9 @@ test.describe( 'Marketing publications', () => {
 		await expect(
 			card.getByText( /^Published: Instagram story on/ )
 		).toBeVisible();
-		await card.getByRole( 'button', { name: 'Record publication' } ).click();
+		await card
+			.getByRole( 'button', { name: 'Record publication' } )
+			.click();
 		const dialog = page.getByRole( 'dialog' );
 		await dialog
 			.getByLabel( 'Published on (required)' )
@@ -281,9 +286,7 @@ test.describe( 'Marketing publications', () => {
 			.filter( { hasText: 'Instagram story' } );
 		await row.getByText( 'Published version (revision 1)' ).click();
 		await expect( row.getByText( WORDS ) ).toBeVisible();
-		await row
-			.getByRole( 'button', { name: /^More actions for/ } )
-			.click();
+		await row.getByRole( 'button', { name: /^More actions for/ } ).click();
 		await page.getByRole( 'menuitem', { name: 'Remove' } ).click();
 		await expect( page.getByRole( 'dialog' ) ).toContainText( title );
 		await page
