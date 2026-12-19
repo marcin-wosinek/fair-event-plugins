@@ -43,9 +43,13 @@ import {
 	updateTeamMember,
 } from './team-members-api.js';
 import {
+	directoryUrl,
 	fieldErrors,
 	manageEventUrl,
+	memberEditUrl,
 	memberName,
+	navigateTo,
+	requestedMember,
 	toFormState,
 	toSavePayload,
 } from './utils.js';
@@ -169,11 +173,29 @@ function saveErrorMessage( error ) {
 }
 
 /**
+ * Editor state of a saved profile, without unsaved edits.
+ *
+ * @param {Object} profile Profile with `events`.
+ * @return {Object} `{ id, saved, draft, events }`.
+ */
+function editorState( profile ) {
+	const state = toFormState( profile );
+	return {
+		id: profile.id,
+		saved: state,
+		draft: state,
+		events: profile.events || [],
+	};
+}
+
+/**
  * Team Members Page Component
  *
  * The Fair Events → Team members page, registered while the `team-members`
- * bundle is on: lists the sitewide directory and edits one profile at a
- * time. A profile still on an event's team cannot be deleted; the
+ * bundle is on: lists the sitewide directory and, with `member_id` in the
+ * URL, edits that profile. Members open by standard browser navigation; only
+ * adding, and returning to the list after a deletion, change the view in
+ * place. A profile still on an event's team cannot be deleted; the
  * confirmation names those events so they can be unlinked first.
  *
  * @return {JSX.Element} The page.
@@ -182,13 +204,19 @@ export default function TeamMembersPage() {
 	const [ members, setMembers ] = useState( null );
 	const [ loadError, setLoadError ] = useState( null );
 	const [ search, setSearch ] = useState( '' );
+	// The member in the URL: null shows the directory, a null id is invalid.
+	const [ requested, setRequested ] = useState( () =>
+		requestedMember( window.location.search )
+	);
+	const [ profileError, setProfileError ] = useState( null );
 	// { id, saved, draft, events }: id is null while adding a new member.
 	const [ editor, setEditor ] = useState( null );
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ saveError, setSaveError ] = useState( null );
 	const [ errors, setErrors ] = useState( {} );
 	const [ notice, setNotice ] = useState( null );
-	const [ pendingLeave, setPendingLeave ] = useState( null );
+	const [ isConfirmingLeave, setIsConfirmingLeave ] = useState( false );
+	const [ isLeaving, setIsLeaving ] = useState( false );
 	// { member, events: Object[]|null, eventsError }: the delete target.
 	const [ pendingDelete, setPendingDelete ] = useState( null );
 	const [ isDeleting, setIsDeleting ] = useState( false );
@@ -212,56 +240,89 @@ export default function TeamMembersPage() {
 	}, [] );
 
 	useEffect( () => {
-		load();
-	}, [ load ] );
+		if ( ! requested ) {
+			load();
+		}
+	}, [ requested, load ] );
+
+	// Open the member in the URL.
+	useEffect( () => {
+		if ( ! requested?.id ) {
+			return undefined;
+		}
+		let isCurrent = true;
+		loadTeamMember( requested.id )
+			.then( ( profile ) => {
+				if ( isCurrent ) {
+					setEditor( editorState( profile ) );
+				}
+			} )
+			.catch( ( error ) => {
+				if ( isCurrent ) {
+					setProfileError(
+						error?.message ||
+							__(
+								'The team member could not be loaded.',
+								'fair-events-experimental'
+							)
+					);
+				}
+			} );
+		return () => {
+			isCurrent = false;
+		};
+	}, [ requested ] );
 
 	const { isDirty, focusTarget, listHeadingRef, editorHeadingRef } =
 		useEditorView( editor );
 
-	const openEditor = ( member ) => {
-		const state = toFormState( member );
+	// Runs once the discarded draft is gone and, with it, the browser's own
+	// unsaved-changes prompt, so a confirmed discard isn't asked about twice.
+	useEffect( () => {
+		if ( isLeaving ) {
+			navigateTo( directoryUrl() );
+		}
+	}, [ isLeaving ] );
+
+	const addMember = () => {
+		const state = toFormState( null );
 		focusTarget.current = 'editor';
 		setSaveError( null );
 		setErrors( {} );
 		setNotice( null );
-		setEditor( {
-			id: member ? member.id : null,
-			saved: state,
-			draft: state,
-			events: member ? null : [],
-		} );
-		if ( member ) {
-			loadTeamMember( member.id )
-				.then( ( profile ) =>
-					setEditor( ( current ) =>
-						current && current.id === profile.id
-							? { ...current, events: profile.events || [] }
-							: current
-					)
-				)
-				.catch( () =>
-					setEditor( ( current ) =>
-						current && current.id === member.id
-							? { ...current, events: false }
-							: current
-					)
-				);
-		}
+		setEditor( { id: null, saved: state, draft: state, events: [] } );
 	};
 
-	const closeEditor = () => {
+	const closeNewMember = () => {
 		focusTarget.current = 'list';
 		setSaveError( null );
 		setErrors( {} );
 		setEditor( null );
 	};
 
-	const leaveEditor = ( action ) => {
-		if ( isDirty ) {
-			setPendingLeave( () => action );
+	const handleBackClick = ( event ) => {
+		if ( event.metaKey || event.ctrlKey || event.shiftKey ) {
+			// Opens the directory elsewhere; this editor stays.
 			return;
 		}
-		action();
+		if ( isDirty ) {
+			event.preventDefault();
+			setIsConfirmingLeave( true );
+		} else if ( ! editor.id ) {
+			// Adding happens on the directory's own URL.
+			event.preventDefault();
+			closeNewMember();
+		}
+	};
+
+	const discardAndLeave = () => {
+		setIsConfirmingLeave( false );
+		if ( ! editor.id ) {
+			closeNewMember();
+			return;
+		}
+		setEditor( ( current ) => ( { ...current, draft: current.saved } ) );
+		setIsLeaving( true );
 	};
 
 	const handleSave = () => {
@@ -282,20 +343,24 @@ export default function TeamMembersPage() {
 
 		request
 			.then( ( profile ) => {
-				const state = toFormState( profile );
-				setEditor( {
-					id: profile.id,
-					saved: state,
-					draft: state,
-					events: profile.events || [],
-				} );
+				setEditor( editorState( profile ) );
+				if ( isNew ) {
+					window.history.replaceState(
+						null,
+						'',
+						memberEditUrl( profile.id )
+					);
+				}
+				// Not loaded when the editor was opened by its URL.
 				setMembers( ( list ) => {
-					const current = list || [];
-					return current.some( ( item ) => item.id === profile.id )
-						? current.map( ( item ) =>
+					if ( ! list ) {
+						return list;
+					}
+					return list.some( ( item ) => item.id === profile.id )
+						? list.map( ( item ) =>
 								item.id === profile.id ? profile : item
 							)
-						: [ ...current, profile ];
+						: [ ...list, profile ];
 				} );
 				setNotice( {
 					status: 'success',
@@ -365,11 +430,15 @@ export default function TeamMembersPage() {
 		try {
 			await deleteTeamMember( member.id );
 			setMembers( ( list ) =>
-				( list || [] ).filter( ( item ) => item.id !== member.id )
+				list ? list.filter( ( item ) => item.id !== member.id ) : list
 			);
 			setPendingDelete( null );
-			focusTarget.current = 'list';
-			setEditor( null );
+			if ( editor ) {
+				window.history.replaceState( null, '', directoryUrl() );
+				focusTarget.current = 'list';
+				setEditor( null );
+				setRequested( null );
+			}
 			setNotice( {
 				status: 'success',
 				message: sprintf(
@@ -496,11 +565,7 @@ export default function TeamMembersPage() {
 								<AdminTableCell variant="identity">
 									<ItemIdentity
 										title={ name }
-										onClick={ ( event ) => {
-											event?.preventDefault?.();
-											openEditor( member );
-										} }
-										href="#"
+										href={ memberEditUrl( member.id ) }
 										meta={
 											[ member.email, member.instagram ]
 												.filter( Boolean )
@@ -553,7 +618,7 @@ export default function TeamMembersPage() {
 												),
 												name
 											),
-											onClick: () => openEditor( member ),
+											href: memberEditUrl( member.id ),
 										} }
 										secondary={ [
 											{
@@ -653,6 +718,44 @@ export default function TeamMembersPage() {
 		</Notice>
 	);
 
+	const backLabel = __( '← All team members', 'fair-events-experimental' );
+
+	if ( requested && ! editor ) {
+		const openError = requested.id
+			? profileError
+			: __(
+					'This link does not lead to a team member.',
+					'fair-events-experimental'
+				);
+		return (
+			<div className="wrap fair-events-team-members-page">
+				<VStack spacing={ 3 }>
+					<div>
+						<Button variant="link" href={ directoryUrl() }>
+							{ backLabel }
+						</Button>
+					</div>
+					<h1 style={ { margin: 0 } }>
+						{ __( 'Edit team member', 'fair-events-experimental' ) }
+					</h1>
+					<hr className="wp-header-end" />
+					{ openError ? (
+						<Notice status="error" isDismissible={ false }>
+							{ openError }
+						</Notice>
+					) : (
+						<TableMessage status="loading">
+							{ __(
+								'Loading team member…',
+								'fair-events-experimental'
+							) }
+						</TableMessage>
+					) }
+				</VStack>
+			</div>
+		);
+	}
+
 	if ( ! editor ) {
 		return (
 			<div className="wrap fair-events-team-members-page">
@@ -662,7 +765,7 @@ export default function TeamMembersPage() {
 					actions={
 						<Button
 							variant="primary"
-							onClick={ () => openEditor( null ) }
+							onClick={ addMember }
 							disabled={ ! members }
 						>
 							{ __(
@@ -737,13 +840,11 @@ export default function TeamMembersPage() {
 				<div>
 					<Button
 						variant="link"
-						onClick={ () => leaveEditor( closeEditor ) }
+						href={ directoryUrl() }
+						onClick={ handleBackClick }
 						disabled={ isSaving }
 					>
-						{ __(
-							'← All team members',
-							'fair-events-experimental'
-						) }
+						{ backLabel }
 					</Button>
 				</div>
 				<h1
@@ -778,26 +879,16 @@ export default function TeamMembersPage() {
 				{ editor.id && (
 					<section className="fair-events-team-members__linked">
 						<h2>{ __( 'Events', 'fair-events-experimental' ) }</h2>
-						{ null === editor.events && <Spinner /> }
-						{ false === editor.events && (
-							<Notice status="warning" isDismissible={ false }>
+						{ editor.events.length ? (
+							<LinkedEvents events={ editor.events } />
+						) : (
+							<p className="description">
 								{ __(
-									'The events of this team member could not be loaded.',
+									'Not on any event’s team yet. Add them in Manage Event → Event Details.',
 									'fair-events-experimental'
 								) }
-							</Notice>
+							</p>
 						) }
-						{ Array.isArray( editor.events ) &&
-							( editor.events.length ? (
-								<LinkedEvents events={ editor.events } />
-							) : (
-								<p className="description">
-									{ __(
-										'Not on any event’s team yet. Add them in Manage Event → Event Details.',
-										'fair-events-experimental'
-									) }
-								</p>
-							) ) }
 						<div>
 							<Button
 								variant="tertiary"
@@ -806,11 +897,7 @@ export default function TeamMembersPage() {
 									openDelete( {
 										id: editor.id,
 										...editor.saved,
-										event_count: Array.isArray(
-											editor.events
-										)
-											? editor.events.length
-											: 1,
+										event_count: editor.events.length,
 									} )
 								}
 								disabled={ isSaving }
@@ -826,13 +913,9 @@ export default function TeamMembersPage() {
 			</VStack>
 			{ deleteModal }
 			<ConfirmDialog
-				isOpen={ null !== pendingLeave }
-				onConfirm={ () => {
-					const action = pendingLeave;
-					setPendingLeave( null );
-					action();
-				} }
-				onCancel={ () => setPendingLeave( null ) }
+				isOpen={ isConfirmingLeave }
+				onConfirm={ discardAndLeave }
+				onCancel={ () => setIsConfirmingLeave( false ) }
 				confirmButtonText={ __(
 					'Discard changes',
 					'fair-events-experimental'
