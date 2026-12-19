@@ -610,11 +610,12 @@ class MarketingWorkflowRepository {
 
 	/**
 	 * Insert a revision with its media, numbered after the alternative's
-	 * last one. The caller holds the deliverable's row lock inside a
+	 * last one, or with the explicit `number` of an upload (#2691), which
+	 * fails when it is taken. The caller holds the deliverable's row lock inside a
 	 * transaction, which serializes the numbering.
 	 *
 	 * @param int     $alternative_id Alternative ID.
-	 * @param array   $data           `text`, `text_format`, `origin`, optional `legacy_revision_id`, `created_by`, `created_at`.
+	 * @param array   $data           `text`, `text_format`, `origin`, optional `number`, `legacy_revision_id`, `created_by`, `created_at`.
 	 * @param array[] $media          `{ role, attachment_id, source_attachment_id, removed }` in order.
 	 * @return int New revision ID, 0 on failure.
 	 */
@@ -622,7 +623,9 @@ class MarketingWorkflowRepository {
 		global $wpdb;
 
 		$revs   = self::table( self::REVISIONS_TABLE );
-		$number = 1 + (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(revision_number) FROM %i WHERE alternative_id = %d', $revs, (int) $alternative_id ) );
+		$number = ! empty( $data['number'] )
+			? (int) $data['number']
+			: 1 + (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(revision_number) FROM %i WHERE alternative_id = %d', $revs, (int) $alternative_id ) );
 		$ok     = $wpdb->insert(
 			$revs,
 			array(
