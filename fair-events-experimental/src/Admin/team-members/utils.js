@@ -94,3 +94,50 @@ export function manageEventUrl( baseUrl, eventDateId ) {
 	url.searchParams.set( 'event_date_id', String( eventDateId ) );
 	return url.toString();
 }
+
+const DIRECTORY_URL = 'admin.php?page=fair-events-team-members';
+const MEMBER_PARAM = 'member_id';
+
+/**
+ * URL of the directory.
+ *
+ * @return {string} URL, relative to wp-admin.
+ */
+export function directoryUrl() {
+	return DIRECTORY_URL;
+}
+
+/**
+ * Edit URL of a team member.
+ *
+ * @param {number} id Profile ID.
+ * @return {string} URL, relative to wp-admin.
+ */
+export function memberEditUrl( id ) {
+	return `${ DIRECTORY_URL }&${ MEMBER_PARAM }=${ id }`;
+}
+
+/**
+ * The team member a URL asks for.
+ *
+ * @param {string} search Query string.
+ * @return {{id: number|null}|null} Null for the directory; `id` is null when
+ *                                  the parameter is not a valid ID.
+ */
+export function requestedMember( search ) {
+	const value = new URLSearchParams( search ).get( MEMBER_PARAM );
+	if ( null === value ) {
+		return null;
+	}
+	const id = /^[1-9]\d*$/.test( value ) ? Number( value ) : null;
+	return { id: Number.isSafeInteger( id ) ? id : null };
+}
+
+/**
+ * Open another admin page in this tab.
+ *
+ * @param {string} url URL.
+ */
+export function navigateTo( url ) {
+	window.location.assign( url );
+}

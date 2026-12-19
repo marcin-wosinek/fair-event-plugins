@@ -4,8 +4,8 @@
  * Tests for the Team members directory page (#2394): the list, the
  * required name, server-side field errors that keep what was typed,
  * clearing optional fields, deletion blocked while the profile is on an
- * event's team, and the promotional website, bio and Media Library
- * portrait (#2421).
+ * event's team, the promotional website, bio and Media Library portrait
+ * (#2421), and each member's edit URL (#2811).
  */
 import '@testing-library/jest-dom';
 import {
@@ -25,8 +25,36 @@ import {
 	loadTeamMembers,
 	updateTeamMember,
 } from '../team-members-api.js';
+import { navigateTo, requestedMember } from '../utils.js';
 
 jest.mock( '../team-members-api.js' );
+// jsdom can't navigate, so record where the page would go.
+jest.mock( '../utils.js', () => ( {
+	...jest.requireActual( '../utils.js' ),
+	navigateTo: jest.fn(),
+} ) );
+
+const DIRECTORY = 'admin.php?page=fair-events-team-members';
+
+/** Put the browser on the page, with an optional `member_id` value. */
+function visit( memberId ) {
+	window.history.replaceState(
+		null,
+		'',
+		undefined === memberId
+			? `/wp-admin/${ DIRECTORY }`
+			: `/wp-admin/${ DIRECTORY }&member_id=${ memberId }`
+	);
+}
+
+const currentUrl = () => window.location.pathname + window.location.search;
+
+/** Whether the browser would ask before leaving the page. */
+function warnsBeforeUnload() {
+	const event = new Event( 'beforeunload', { cancelable: true } );
+	window.dispatchEvent( event );
+	return event.defaultPrevented;
+}
 
 const NOTICE = { selector: '.components-notice__content' };
 
@@ -81,11 +109,10 @@ function mockMediaLibrary( attachment ) {
 	return frame;
 }
 
-/** Open the editor of Ana Ruiz once her profile has loaded. */
+/** Open the editor of Ana Ruiz by its URL and wait for her profile. */
 async function editAna() {
-	fireEvent.click(
-		await screen.findByRole( 'button', { name: 'Edit “Ana Ruiz”' } )
-	);
+	visit( 1 );
+	render( <TeamMembersPage /> );
 	await screen.findByText( 'Not on any event’s team yet.', {
 		exact: false,
 	} );
@@ -98,12 +125,19 @@ const saveMember = () =>
 		)
 	);
 
+/** Answer the unsaved-changes dialog once it is open. */
+async function answerDiscard( name ) {
+	const button = await screen.findByRole( 'button', { name } );
+	await act( async () => fireEvent.click( button ) );
+}
+
 afterEach( () => {
 	delete window.wp;
 } );
 
 beforeEach( () => {
 	jest.resetAllMocks();
+	visit();
 	loadAttachmentUrl.mockResolvedValue( null );
 	loadTeamMembers.mockResolvedValue( [
 		profile(),
@@ -194,14 +228,7 @@ describe( 'TeamMembersPage', () => {
 		updateTeamMember.mockImplementation( ( id, data ) =>
 			Promise.resolve( { ...profile(), ...data, events: [] } )
 		);
-		render( <TeamMembersPage /> );
-
-		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Edit “Ana Ruiz”' } )
-		);
-		await screen.findByText( 'Not on any event’s team yet.', {
-			exact: false,
-		} );
+		await editAna();
 		fireEvent.change( screen.getByLabelText( 'Email address' ), {
 			target: { value: '' },
 		} );
@@ -373,7 +400,6 @@ describe( 'TeamMembersPage', () => {
 		updateTeamMember.mockImplementation( ( id, data ) =>
 			Promise.resolve( { ...profile(), ...data, events: [] } )
 		);
-		render( <TeamMembersPage /> );
 		await editAna();
 
 		fireEvent.change( screen.getByLabelText( 'Website' ), {
@@ -403,7 +429,6 @@ describe( 'TeamMembersPage', () => {
 			id: 52,
 			url: 'https://example.test/ana.jpg',
 		} );
-		render( <TeamMembersPage /> );
 		await editAna();
 
 		await act( async () =>
@@ -445,7 +470,6 @@ describe( 'TeamMembersPage', () => {
 		updateTeamMember.mockImplementation( ( id, data ) =>
 			Promise.resolve( { ...profile(), ...data, events: [] } )
 		);
-		render( <TeamMembersPage /> );
 		await editAna();
 
 		expect(
@@ -478,7 +502,6 @@ describe( 'TeamMembersPage', () => {
 			...profile( { portrait_attachment_id: 77 } ),
 			events: [],
 		} );
-		render( <TeamMembersPage /> );
 		await editAna();
 
 		expect(
@@ -493,5 +516,210 @@ describe( 'TeamMembersPage', () => {
 		expect(
 			screen.getByRole( 'button', { name: 'Remove portrait' } )
 		).toBeVisible();
+	} );
+
+	it( 'links each member to their edit URL', async () => {
+		render( <TeamMembersPage /> );
+
+		expect(
+			await screen.findByRole( 'link', { name: 'Marek Nowak' } )
+		).toHaveAttribute( 'href', `${ DIRECTORY }&member_id=2` );
+		expect(
+			screen.getByRole( 'link', { name: 'Edit “Marek Nowak”' } )
+		).toHaveAttribute( 'href', `${ DIRECTORY }&member_id=2` );
+	} );
+
+	it( 'opens the member in the URL without loading the directory', async () => {
+		loadTeamMember.mockResolvedValue( {
+			...profile(),
+			events: [
+				{ event_date_id: 7, title: 'Winter social', start_date: '' },
+			],
+		} );
+		visit( 1 );
+		render( <TeamMembersPage /> );
+
+		expect( screen.getByText( 'Loading team member…' ) ).toBeVisible();
+		expect(
+			await screen.findByRole( 'heading', {
+				name: 'Edit team member: Ana Ruiz',
+			} )
+		).toBeVisible();
+		expect( screen.getByLabelText( 'Email address' ) ).toHaveValue(
+			'ana@example.com'
+		);
+		expect(
+			screen.getByRole( 'link', { name: 'Winter social' } )
+		).toBeVisible();
+		expect( loadTeamMember ).toHaveBeenCalledWith( 1 );
+		expect( loadTeamMembers ).not.toHaveBeenCalled();
+	} );
+
+	it( 'explains a member that cannot be loaded and links to the directory', async () => {
+		loadTeamMember.mockRejectedValue( {
+			code: 'rest_team_member_not_found',
+			message: 'Team member not found.',
+			data: { status: 404 },
+		} );
+		visit( 99 );
+		render( <TeamMembersPage /> );
+
+		expect(
+			await screen.findByText( 'Team member not found.', NOTICE )
+		).toBeVisible();
+		expect(
+			screen.getByRole( 'link', { name: '← All team members' } )
+		).toHaveAttribute( 'href', DIRECTORY );
+		expect(
+			screen.queryByLabelText( 'Name (required)' )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'rejects an invalid member ID without a request', () => {
+		visit( 'abc' );
+		render( <TeamMembersPage /> );
+
+		expect(
+			screen.getByText(
+				'This link does not lead to a team member.',
+				NOTICE
+			)
+		).toBeVisible();
+		expect(
+			screen.getByRole( 'link', { name: '← All team members' } )
+		).toHaveAttribute( 'href', DIRECTORY );
+		expect( loadTeamMember ).not.toHaveBeenCalled();
+	} );
+
+	it.each( [
+		[ '?page=x', null ],
+		[ '?page=x&member_id=42', { id: 42 } ],
+		[ '?page=x&member_id=', { id: null } ],
+		[ '?page=x&member_id=0', { id: null } ],
+		[ '?page=x&member_id=-1', { id: null } ],
+		[ '?page=x&member_id=1.5', { id: null } ],
+		[ '?page=x&member_id=99999999999999999999', { id: null } ],
+	] )( 'reads the requested member from %s', ( search, expected ) => {
+		expect( requestedMember( search ) ).toEqual( expected );
+	} );
+
+	it( 'moves to the edit URL after adding a member', async () => {
+		createTeamMember.mockResolvedValue( {
+			...profile( { id: 3, name: 'Sam', surname: '' } ),
+			events: [],
+		} );
+		render( <TeamMembersPage /> );
+		await screen.findByRole( 'link', { name: 'Ana Ruiz' } );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Add team member' } )
+		);
+		fireEvent.change( screen.getByLabelText( 'Name (required)' ), {
+			target: { value: 'Sam' },
+		} );
+		await act( async () =>
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Add team member' } )
+			)
+		);
+
+		expect(
+			screen.getByText( 'Team member added.', NOTICE )
+		).toBeVisible();
+		expect( currentUrl() ).toBe( `/wp-admin/${ DIRECTORY }&member_id=3` );
+		expect( warnsBeforeUnload() ).toBe( false );
+	} );
+
+	it( 'stays on the edit URL after saving', async () => {
+		loadTeamMember.mockResolvedValue( { ...profile(), events: [] } );
+		updateTeamMember.mockResolvedValue( { ...profile(), events: [] } );
+		await editAna();
+		fireEvent.change( screen.getByLabelText( 'Phone number' ), {
+			target: { value: '+34 600 000 009' },
+		} );
+		await saveMember();
+
+		expect( currentUrl() ).toBe( `/wp-admin/${ DIRECTORY }&member_id=1` );
+	} );
+
+	it( 'returns to the directory URL after deleting from the editor', async () => {
+		loadTeamMember.mockResolvedValue( { ...profile(), events: [] } );
+		deleteTeamMember.mockResolvedValue( { deleted: true, id: 1 } );
+		loadTeamMembers.mockResolvedValue( [
+			profile( { id: 2, name: 'Marek', surname: 'Nowak' } ),
+		] );
+		await editAna();
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Delete team member' } )
+		);
+		const dialog = await screen.findByRole( 'dialog', {
+			name: 'Delete team member — Ana Ruiz',
+		} );
+		await act( async () =>
+			fireEvent.click(
+				within( dialog ).getByRole( 'button', {
+					name: 'Delete team member',
+				} )
+			)
+		);
+
+		expect(
+			screen.getByText(
+				'Ana Ruiz was deleted from the directory.',
+				NOTICE
+			)
+		).toBeVisible();
+		expect(
+			await screen.findByRole( 'link', { name: 'Marek Nowak' } )
+		).toBeVisible();
+		expect( currentUrl() ).toBe( `/wp-admin/${ DIRECTORY }` );
+	} );
+
+	it( 'asks once before discarding unsaved changes', async () => {
+		loadTeamMember.mockResolvedValue( { ...profile(), events: [] } );
+		await editAna();
+		expect( warnsBeforeUnload() ).toBe( false );
+		fireEvent.change( screen.getByLabelText( 'Surname' ), {
+			target: { value: 'Changed' },
+		} );
+		expect( warnsBeforeUnload() ).toBe( true );
+
+		const back = screen.getByRole( 'link', {
+			name: '← All team members',
+		} );
+		// fireEvent returns false when the link's navigation was prevented.
+		expect( fireEvent.click( back ) ).toBe( false );
+		await answerDiscard( 'Keep editing' );
+		expect( screen.getByLabelText( 'Surname' ) ).toHaveValue( 'Changed' );
+		expect( navigateTo ).not.toHaveBeenCalled();
+
+		let warnedWhileLeaving;
+		navigateTo.mockImplementation( () => {
+			warnedWhileLeaving = warnsBeforeUnload();
+		} );
+		fireEvent.click( back );
+		await answerDiscard( 'Discard changes' );
+		expect( navigateTo ).toHaveBeenCalledTimes( 1 );
+		expect( navigateTo ).toHaveBeenCalledWith( DIRECTORY );
+		expect( warnedWhileLeaving ).toBe( false );
+	} );
+
+	it( 'discards a new member in place', async () => {
+		render( <TeamMembersPage /> );
+		await screen.findByRole( 'link', { name: 'Ana Ruiz' } );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Add team member' } )
+		);
+		fireEvent.change( screen.getByLabelText( 'Name (required)' ), {
+			target: { value: 'Sam' },
+		} );
+		fireEvent.click(
+			screen.getByRole( 'link', { name: '← All team members' } )
+		);
+		await answerDiscard( 'Discard changes' );
+
+		expect(
+			screen.getByRole( 'link', { name: 'Ana Ruiz' } )
+		).toBeVisible();
+		expect( navigateTo ).not.toHaveBeenCalled();
 	} );
 } );
