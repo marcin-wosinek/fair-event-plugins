@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: Polish\n"
 "Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-11T06:50:02+00:00\n"
+"PO-Revision-Date: 2026-12-19T15:46:51+00:00\n"
 "POT-Creation-Date: 2026-06-25T10:53:23+00:00\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
 "Project-Id-Version: Fair Finance 1.0.2\n"
@@ -1741,6 +1741,7 @@ msgstr[2] "Spowoduje to usunięcie powiązań ze wszystkimi %d transakcjami:"
 msgid "This entry has no linked transactions left. Unmatching only refreshes the list."
 msgstr "Ten wpis nie ma już powiązanych transakcji. Cofnięcie dopasowania tylko odświeży listę."
 
+#. translators: %d: financial entry ID.
 #. translators: %d: financial entry ID
 #: src/Admin/entries/components/UnmatchModal.js:155
 #: src/Admin/entries/EntriesApp.js:986
@@ -1992,6 +1993,7 @@ msgstr "Do %s"
 msgid "Link: %s"
 msgstr "Odnośnik: %s"
 
+#. translators: %s: tag
 #. translators: %s: tag label
 #: src/Admin/entries/EntriesApp.js:1181
 #: src/Admin/entries/EntriesApp.js:1587
@@ -2235,6 +2237,7 @@ msgstr "Zastosowane filtry:"
 msgid "Entry pages"
 msgstr "Strony wpisów"
 
+#. translators: 1: current page number, 2: number of pages
 #. translators: 1: current page, 2: number of pages.
 #: src/Admin/entries/EntriesApp.js:2072
 #: src/Admin/reconciliation/ReconciliationApp.js:178
@@ -3928,4 +3931,3 @@ msgstr "Potwierdź konto"
 #, js-format
 msgid "Confirm that every file imported into “%1$s” was exported from the connected Mollie organization %2$s? Its settlements will be matched with those loaded from Mollie by payout reference. This cannot be undone."
 msgstr "Potwierdzić, że każdy plik zaimportowany do „%1$s” został wyeksportowany z połączonej organizacji Mollie %2$s? Jego rozliczenia zostaną dopasowane do wczytanych z Mollie według referencji wypłaty. Tej operacji nie można cofnąć."
-

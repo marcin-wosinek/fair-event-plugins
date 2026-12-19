@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-11T06:50:03+00:00\n"
+"PO-Revision-Date: 2026-12-19T15:46:46+00:00\n"
 "POT-Creation-Date: 2026-03-04T11:49:55+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "Project-Id-Version: Fair Platform - Mollie OAuth Integration 1.1.0\n"
@@ -44,7 +44,7 @@ msgid "Fair Platform Settings"
 msgstr "Paramètres Fair Platform"
 
 #: src/Admin/AdminHooks.php:37
-#: src/Core/Plugin.php:184
+#: src/Core/Plugin.php:185
 msgid "Fair Platform"
 msgstr ""
 
@@ -299,53 +299,53 @@ msgid "Bundled translations"
 msgstr "Traductions intégrées"
 
 #: src/Core/Features.php:93
-#: src/Core/Plugin.php:185
+#: src/Core/Plugin.php:186
 msgid "Load .mo/.json files shipped with the plugin instead of relying on WordPress.org language packs. Useful while a locale is below the 90% threshold on translate.wordpress.org or for in-progress strings."
 msgstr "Charger les fichiers .mo/.json fournis avec l'extension au lieu de dépendre des packs de langue WordPress.org. Utile lorsqu'une locale est en dessous du seuil de 90 % sur translate.wordpress.org ou pour les chaînes en cours."
 
-#: src/Core/Plugin.php:179
+#: src/Core/Plugin.php:180
 msgid "Translations"
 msgstr "Traductions"
 
-#: src/Core/Plugin.php:188
+#: src/Core/Plugin.php:189
 msgid "Forced by a wp-config constant — change it there."
 msgstr "Forcé par une constante wp-config — modifiez-la là-bas."
 
-#: src/Core/Plugin.php:1272
+#: src/Core/Plugin.php:1300
 msgid "Instagram connections are not configured on this service yet. Try again later."
 msgstr "Les connexions Instagram ne sont pas configurées sur ce service pour le moment. Réessayez plus tard."
 
-#: src/Core/Plugin.php:1282
+#: src/Core/Plugin.php:1310
 msgid "This site uses the retired Instagram connection. Update Fair Events Experimental, then connect again from Fair Events → Instagram."
 msgstr "Ce site utilise la connexion Instagram obsolète. Mettez à jour Fair Events Experimental, puis reconnectez-vous à partir de Fair Events → Instagram."
 
-#: src/Core/Plugin.php:1283
+#: src/Core/Plugin.php:1311
 msgid "This Instagram connection request is not valid. Start again from Fair Events → Instagram on your site."
 msgstr "Cette demande de connexion Instagram n'est pas valide. Recommencez à partir de Fair Events → Instagram sur votre site."
 
-#: src/Core/Plugin.php:1291
+#: src/Core/Plugin.php:1319
 msgid "The Instagram connection could not be started. Try again."
 msgstr "La connexion Instagram n'a pas pu être établie. Réessayez."
 
-#: src/Core/Plugin.php:1324
+#: src/Core/Plugin.php:1352
 msgid "This Instagram authorization expired or was already used. Start again from Fair Events → Instagram on your site."
 msgstr "Cette autorisation Instagram a expiré ou a déjà été utilisée. Recommencez à partir de Fair Events → Instagram sur votre site."
 
-#: src/Core/Plugin.php:1470
-#: src/Core/Plugin.php:1494
-#: src/Core/Plugin.php:1518
+#: src/Core/Plugin.php:1498
+#: src/Core/Plugin.php:1522
+#: src/Core/Plugin.php:1546
 msgid "Fair Platform:"
 msgstr "Fair Platform :"
 
-#: src/Core/Plugin.php:1471
+#: src/Core/Plugin.php:1499
 msgid "Instagram connections are not configured. Add META_APP_ID, META_APP_SECRET and META_INSTAGRAM_CONFIG_ID (the Unified Login configuration ID) to wp-config.php; META_GRAPH_VERSION is optional."
 msgstr "Les connexions Instagram ne sont pas configurées. Ajoutez META_APP_ID, META_APP_SECRET et META_INSTAGRAM_CONFIG_ID (l'ID de configuration de la connexion unifiée) à wp-config.php ; META_GRAPH_VERSION est facultatif."
 
-#: src/Core/Plugin.php:1495
+#: src/Core/Plugin.php:1523
 msgid "Mollie OAuth credentials not configured. Please add MOLLIE_CLIENT_ID and MOLLIE_CLIENT_SECRET to wp-config.php"
 msgstr "Les identifiants OAuth Mollie ne sont pas configurés. Veuillez ajouter MOLLIE_CLIENT_ID et MOLLIE_CLIENT_SECRET à wp-config.php"
 
-#: src/Core/Plugin.php:1519
+#: src/Core/Plugin.php:1547
 msgid "Mollie PHP library not installed. Please run: composer require mollie/mollie-api-php"
 msgstr "La bibliothèque PHP Mollie n'est pas installée. Veuillez exécuter : composer require mollie/mollie-api-php"
 

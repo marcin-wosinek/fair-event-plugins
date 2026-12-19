@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: Spanish\n"
 "Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-11T06:50:02+00:00\n"
+"PO-Revision-Date: 2026-12-19T15:46:53+00:00\n"
 "POT-Creation-Date: 2026-10-20T18:42:50+00:00\n"
 "Project-Id-Version: Fair Form 0.2.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-form\n"
@@ -133,12 +133,12 @@ msgstr "Demasiadas solicitudes de previsualización. Por favor, inténtalo más 
 msgid "Max file size: %d MB"
 msgstr "Tamaño máximo de archivo: %d MB"
 
-#: src/blocks/fair-form-mailing-signup/render.php:62
-#: src/blocks/fair-form-mailing-signup/editor.js:154
+#: src/blocks/fair-form-mailing-signup/render.php:39
+#: src/blocks/fair-form-mailing-signup/editor.js:55
 msgid "Sign me up for the mailing list"
 msgstr "Suscríbeme a la lista de correo"
 
-#: src/blocks/fair-form-mailing-signup/render.php:68
+#: src/blocks/fair-form-mailing-signup/render.php:50
 msgid "I am interested in:"
 msgstr "Me interesa:"
 
@@ -1036,35 +1036,35 @@ msgstr "Filas"
 msgid "Type your answer..."
 msgstr "Escribe tu respuesta..."
 
-#: src/blocks/fair-form-mailing-signup/editor.js:57
+#: src/blocks/fair-form-mailing-signup/editor.js:15
 msgid "Category Preferences"
 msgstr "Preferencias de categoría"
 
-#: src/blocks/fair-form-mailing-signup/editor.js:60
+#: src/blocks/fair-form-mailing-signup/editor.js:16
 msgid "Show category preferences"
 msgstr "Mostrar preferencias de categoría"
 
-#: src/blocks/fair-form-mailing-signup/editor.js:68
+#: src/blocks/fair-form-mailing-signup/editor.js:17
 msgid "Let subscribers choose which categories of content they want to receive."
 msgstr "Permite que los suscriptores elijan qué categorías de contenido desean recibir."
 
-#: src/blocks/fair-form-mailing-signup/editor.js:79
+#: src/blocks/fair-form-mailing-signup/editor.js:21
 msgid "Select which categories to show in the form. If none are selected, all categories will be shown."
 msgstr "Selecciona qué categorías mostrar en el formulario. Si no se selecciona ninguna, se mostrarán todas las categorías."
 
-#: src/blocks/fair-form-mailing-signup/editor.js:86
+#: src/blocks/fair-form-mailing-signup/editor.js:25
 msgid "Available categories"
 msgstr "Categorías disponibles"
 
-#: src/blocks/fair-form-mailing-signup/editor.js:110
+#: src/blocks/fair-form-mailing-signup/editor.js:26
 msgid "Preselected categories"
 msgstr "Categorías preseleccionadas"
 
-#: src/blocks/fair-form-mailing-signup/editor.js:116
+#: src/blocks/fair-form-mailing-signup/editor.js:27
 msgid "Categories checked by default when the form loads."
 msgstr "Categorías marcadas por defecto cuando se carga el formulario."
 
-#: src/blocks/fair-form-mailing-signup/editor.js:163
+#: src/blocks/fair-form-mailing-signup/editor.js:64
 msgid "Category preferences will be shown here"
 msgstr "Las preferencias de categoría se mostrarán aquí"
 
