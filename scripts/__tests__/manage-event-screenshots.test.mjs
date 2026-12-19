@@ -8,7 +8,7 @@ import {
 	writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
@@ -20,36 +20,23 @@ import {
 	runManageEventScreenshots,
 } from '../manage-event-screenshots.mjs';
 import {
+	MANAGE_EVENT_IMAGES,
 	MANAGE_EVENT_TABS,
-	TAB_SOURCES,
 	checkTabCoverage,
 	describeCoverage,
 	screenshotFilename,
 } from '../../e2e/screenshots/manage-event-tabs.js';
+import { findRegisteredTabs } from '../manage-event-tab-sources.mjs';
 
 const ROOT = fileURLToPath( new URL( '../..', import.meta.url ) );
 const revision = { commit: 'abc1234', dirty: false };
-
-/** Tab names registered by `{ name: '…', title: __( … ) }` descriptors. */
-function registeredTabNames() {
-	const names = [];
-	for ( const source of TAB_SOURCES ) {
-		const code = readFileSync( join( ROOT, source ), 'utf8' );
-		for ( const match of code.matchAll(
-			/name:\s*'([a-z-]+)',\s*title:\s*__\(/g
-		) ) {
-			names.push( match[ 1 ] );
-		}
-	}
-	return names;
-}
 
 function tempRoot() {
 	return mkdtempSync( join( tmpdir(), 'manage-event-screenshots-' ) );
 }
 
 /** Write what a spec run leaves behind: records and images. */
-function writeRun( runDirectory, { failTab, skipTab, coverage } = {} ) {
+function writeRun( runDirectory, { failImage, skipImage, coverage } = {} ) {
 	mkdirSync( join( runDirectory, 'results' ), { recursive: true } );
 	writeFileSync(
 		join( runDirectory, 'context.json' ),
@@ -61,21 +48,22 @@ function writeRun( runDirectory, { failTab, skipTab, coverage } = {} ) {
 			coverage ?? { ok: true, missing: [], unexpected: [], disabled: [] }
 		)
 	);
-	for ( const tab of MANAGE_EVENT_TABS ) {
-		if ( tab.name === skipTab ) {
+	for ( const image of MANAGE_EVENT_IMAGES ) {
+		if ( image.id === skipImage ) {
 			continue;
 		}
-		const passed = tab.name !== failTab;
+		const passed = image.id !== failImage;
 		if ( passed ) {
 			writeFileSync(
-				join( runDirectory, screenshotFilename( tab ) ),
+				join( runDirectory, screenshotFilename( image ) ),
 				'png'
 			);
 		}
 		writeFileSync(
-			join( runDirectory, 'results', `${ tab.name }.json` ),
+			join( runDirectory, 'results', `${ image.id }.json` ),
 			JSON.stringify( {
-				tab: tab.name,
+				image: image.id,
+				tab: image.tab,
 				status: passed ? 'passed' : 'failed',
 				error: passed ? undefined : 'Timed out waiting for data',
 			} )
@@ -83,20 +71,120 @@ function writeRun( runDirectory, { failTab, skipTab, coverage } = {} ) {
 	}
 }
 
+/** Find the tabs of a throwaway workspace holding the given source files. */
+function tabsInSources( files ) {
+	const root = tempRoot();
+	try {
+		for ( const [ name, code ] of Object.entries( files ) ) {
+			const file = join( root, 'fair-demo', 'src', name );
+			mkdirSync( dirname( file ), { recursive: true } );
+			writeFileSync( file, code );
+		}
+		return findRegisteredTabs( root, [ 'fair-demo' ] );
+	} finally {
+		rmSync( root, { recursive: true, force: true } );
+	}
+}
+
+const registration = ( name ) =>
+	`addFilter( 'fairEvents.manageEvent.tabs', 'fair-demo/tab', ( tabs ) => [
+		...tabs,
+		{ name: ${ name }, title: __( 'Demo', 'fair-demo' ), order: 5, isVisible: true, render: () => <Demo /> },
+	] );`;
+
 test( 'the manifest covers exactly the registered Manage Event tabs', () => {
-	const registered = registeredTabNames();
+	const { workspaces } = JSON.parse(
+		readFileSync( join( ROOT, 'package.json' ), 'utf8' )
+	);
 	assert.deepEqual(
-		[ ...registered ].sort(),
+		findRegisteredTabs( ROOT, workspaces ).sort(),
 		MANAGE_EVENT_TABS.map( ( tab ) => tab.name ).sort()
 	);
-	assert.equal( MANAGE_EVENT_TABS.length, 11 );
+	assert.equal( MANAGE_EVENT_TABS.length, 12 );
 } );
 
-test( 'every tab has a stable, ordered filename', () => {
+test( 'a tab is found however its name is written', () => {
 	assert.deepEqual(
-		MANAGE_EVENT_TABS.map( screenshotFilename ).slice( 0, 3 ),
-		[ '01-event-details.png', '02-prices.png', '03-schedule.png' ]
+		tabsInSources( { 'index.js': registration( "'quoted'" ) } ),
+		[ 'quoted' ]
 	);
+	assert.deepEqual(
+		tabsInSources( {
+			'index.js': `const TAB = 'same-file';\n${ registration( 'TAB' ) }`,
+		} ),
+		[ 'same-file' ]
+	);
+	assert.deepEqual(
+		tabsInSources( {
+			'admin/index.js': `import Demo, { TAB_NAME as TAB } from './Demo';\n${ registration(
+				'TAB'
+			) }`,
+			'admin/Demo.js': "export const TAB_NAME = 'imported';",
+		} ),
+		[ 'imported' ]
+	);
+} );
+
+test( 'comments and tests do not register tabs', () => {
+	assert.deepEqual(
+		tabsInSources( {
+			'Tab.js': '// Shown through fairEvents.manageEvent.tabs.',
+			'__tests__/index.test.jsx': registration( "'from-test'" ),
+		} ),
+		[]
+	);
+} );
+
+test( 'a tab whose name cannot be resolved fails and names the file', () => {
+	for ( const code of [
+		registration( 'UNKNOWN' ),
+		registration( 'makeName()' ),
+		`import { TAB } from './missing.js';\n${ registration( 'TAB' ) }`,
+		`import { TAB } from 'some-package';\n${ registration( 'TAB' ) }`,
+		`import { addTab } from './add.js';\naddFilter( 'fairEvents.manageEvent.tabs', 'x', addTab );`,
+	] ) {
+		assert.throws(
+			() => tabsInSources( { 'admin/index.js': code } ),
+			/fair-demo\/src\/admin\/index\.js: /
+		);
+	}
+} );
+
+test( 'every image has a stable, ordered filename', () => {
+	assert.deepEqual( MANAGE_EVENT_IMAGES.map( screenshotFilename ), [
+		'01-event-details-basic.png',
+		'02-event-details.png',
+		'03-prices.png',
+		'04-schedule.png',
+		'05-list.png',
+		'06-marketing-assets.png',
+		'07-messages.png',
+		'08-groups.png',
+		'09-audience.png',
+		'10-mailings.png',
+		'11-statistics.png',
+		'12-finance.png',
+		'13-admin.png',
+	] );
+} );
+
+test( 'the basic Overview excludes the sections the full one shows', () => {
+	const [ basic, full ] = MANAGE_EVENT_IMAGES;
+	const sections = [ 'Organizer', 'Team', 'Event images' ];
+	for ( const [ image, shown ] of [
+		[ basic, false ],
+		[ full, true ],
+	] ) {
+		assert.equal( image.tab, 'event-details' );
+		assert.equal( image.optionalFeatures, shown );
+		assert.deepEqual(
+			image.sections.map( ( section ) => [
+				section.name,
+				section.shown,
+			] ),
+			sections.map( ( name ) => [ name, shown ] )
+		);
+	}
 } );
 
 test( 'coverage reports missing, disabled and unknown tabs by name', () => {
@@ -138,18 +226,38 @@ test( 'only local targets are accepted', () => {
 	}
 } );
 
-test( 'a complete run indexes every tab with its capture context', () => {
+test( 'a complete run indexes every image with its capture context', () => {
 	const root = tempRoot();
 	try {
 		writeRun( root );
 		const index = buildIndex( { runDirectory: root, revision } );
 		assert.equal( index.status, 'complete' );
 		assert.deepEqual( index.failures, [] );
-		assert.equal( index.images.length, 11 );
-		assert.deepEqual( index.images[ 2 ], {
-			...index.images[ 2 ],
+		assert.equal( index.images.length, 13 );
+		assert.deepEqual(
+			index.images
+				.slice( 0, 3 )
+				.map( ( { id, tab, variant, title } ) => [
+					id,
+					tab,
+					variant,
+					title,
+				] ),
+			[
+				[
+					'event-details-basic',
+					'event-details',
+					'basic',
+					'Overview (basic)',
+				],
+				[ 'event-details', 'event-details', 'full', 'Overview (full)' ],
+				[ 'prices', 'prices', null, 'Prices' ],
+			]
+		);
+		assert.deepEqual( index.images[ 3 ], {
+			...index.images[ 3 ],
 			tab: 'schedule',
-			file: '03-schedule.png',
+			file: '04-schedule.png',
 			scenario: 'standalone-event',
 			locale: 'en_US',
 			status: 'passed',
@@ -164,8 +272,8 @@ test( 'a complete run indexes every tab with its capture context', () => {
 test( 'failed, missing and empty captures each name their tab', () => {
 	const root = tempRoot();
 	try {
-		writeRun( root, { failTab: 'statistics', skipTab: 'admin' } );
-		writeFileSync( join( root, '02-prices.png' ), '' );
+		writeRun( root, { failImage: 'statistics', skipImage: 'admin' } );
+		writeFileSync( join( root, '03-prices.png' ), '' );
 		const index = buildIndex( { runDirectory: root, revision } );
 		assert.equal( index.status, 'failed' );
 		assert.deepEqual(
@@ -270,7 +378,7 @@ test( 'a complete run replaces latest and drops earlier runs', async () => {
 			false
 		);
 		assert.equal(
-			existsSync( join( output, 'latest', '11-admin.png' ) ),
+			existsSync( join( output, 'latest', '13-admin.png' ) ),
 			true
 		);
 		assert.equal(
@@ -305,7 +413,7 @@ test( 'a failed run exits non-zero, reports the tab and keeps latest', async () 
 			logger: ( line ) => lines.push( line ),
 			runId: 'new',
 			runSpec: async ( runDirectory ) => {
-				writeRun( runDirectory, { failTab: 'finance' } );
+				writeRun( runDirectory, { failImage: 'finance' } );
 				return 1;
 			},
 		} );
@@ -324,6 +432,34 @@ test( 'a failed run exits non-zero, reports the tab and keeps latest', async () 
 			readFileSync( join( output, 'runs', 'new', 'index.json' ), 'utf8' )
 		);
 		assert.equal( index.status, 'failed' );
+	} finally {
+		rmSync( root, { recursive: true, force: true } );
+	}
+} );
+
+test( 'a failed Overview variant is reported with its image', async () => {
+	const root = tempRoot();
+	try {
+		const lines = [];
+		const status = await runManageEventScreenshots( {
+			rootDirectory: root,
+			baseUrl: 'http://localhost:8889',
+			revision,
+			logger: ( line ) => lines.push( line ),
+			runId: 'new',
+			runSpec: async ( runDirectory ) => {
+				writeRun( runDirectory, { failImage: 'event-details-basic' } );
+				return 1;
+			},
+		} );
+		assert.equal( status, 1 );
+		assert.ok(
+			lines.some( ( line ) =>
+				line.includes(
+					'tab "event-details" (image "event-details-basic"): '
+				)
+			)
+		);
 	} finally {
 		rmSync( root, { recursive: true, force: true } );
 	}

@@ -358,6 +358,10 @@ export async function runTests( {
 	// CI prepares the wp-env images first (scripts/wp-env-images.mjs); the
 	// result decides how `wp-env start` runs. Local runs prepare nothing.
 	startEnvironment = async () => ( {} ),
+	// `{ label, command: [ command, args ], failureHint }` run against the
+	// site once the tests ended or were interrupted, before an owned
+	// environment is stopped.
+	siteCleanup,
 } ) {
 	const {
 		baseUrl,
@@ -382,12 +386,17 @@ export async function runTests( {
 	let interruptedSignal;
 	let primaryResult;
 	let testsRan = false;
+	let cleaningSite = false;
 	// State of the --php-diagnostics sweep; `touched` once wp-config.php may
 	// have been changed and therefore needs restoring.
 	const sweep = { touched: false, enabled: false, verified: false };
 	const onSignal = ( signal ) => {
 		interruptedSignal ??= signal;
-		executor.terminate( signal );
+		// A signal is often delivered twice (by the terminal and by npm);
+		// the second must not end the cleanup the first one started.
+		if ( ! cleaningSite ) {
+			executor.terminate( signal );
+		}
 	};
 	const onSigint = () => onSignal( 'SIGINT' );
 	const onSigterm = () => onSignal( 'SIGTERM' );
@@ -688,9 +697,22 @@ export async function runTests( {
 		primaryResult = ( await runStep( 'npm', testArgs ) ).code;
 		return primaryResult;
 	} finally {
+		let cleanupFailure;
+		if ( siteCleanup && testsRan ) {
+			cleaningSite = true;
+			phase( siteCleanup.label, logger );
+			const result = await executor.run( ...siteCleanup.command );
+			if ( result.code !== 0 ) {
+				logger(
+					`Site cleanup failed with exit status ${ result.code }. ${ siteCleanup.failureHint }`
+				);
+				if ( ! primaryResult && ! interruptedSignal ) {
+					cleanupFailure = 1;
+				}
+			}
+		}
 		signalSource.off( 'SIGINT', onSigint );
 		signalSource.off( 'SIGTERM', onSigterm );
-		let cleanupFailure;
 		if ( sweep.touched ) {
 			const diagnosticsFailure = await finishDiagnostics( {
 				sweep,

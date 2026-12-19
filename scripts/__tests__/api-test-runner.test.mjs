@@ -11,6 +11,7 @@ import {
 	parseArguments,
 	resolveTestsPort,
 	runApiTests,
+	runTests,
 	runnerEnvironment,
 } from '../api-test-runner.mjs';
 import { ADAPTER_PATH, preparedStartEnvironment } from '../wp-env-images.mjs';
@@ -1076,4 +1077,95 @@ test( 'every runner child process gets the pinned-core shim, keeping NODE_OPTION
 	} finally {
 		await rm( directory, { recursive: true, force: true } );
 	}
+} );
+
+const siteCleanup = {
+	label: 'Cleaning the site',
+	command: [ 'npx', [ 'site-cleanup' ] ],
+	failureHint: 'Retried later.',
+};
+
+async function runWithSiteCleanup( {
+	responses = {},
+	onRun,
+	options = {},
+	signalSource = new EventEmitter(),
+} ) {
+	const executor = createExecutor(
+		{ ...stoppedStatus(), ...responses },
+		onRun
+	);
+	const lines = [];
+	const status = await runTests( {
+		options: makeOptions( { suite: 'e2e', ...options } ),
+		executor,
+		workspaceConfig,
+		logger: ( line ) => lines.push( line ),
+		signalSource,
+		browserValidator: async () => {},
+		siteCleanup,
+	} );
+	return {
+		status,
+		lines,
+		terminations: executor.terminations,
+		commands: executor.calls.map( ( call ) =>
+			[ call.command, ...call.args ].join( ' ' )
+		),
+	};
+}
+
+test( 'site cleanup runs after the tests and before an owned stop', async () => {
+	for ( const code of [ 0, 1 ] ) {
+		const result = await runWithSiteCleanup( {
+			responses: { 'npm run test:e2e': { code, stdout: '' } },
+		} );
+		assert.equal( result.status, code );
+		assert.deepEqual( result.commands.slice( -3 ), [
+			'npm run test:e2e',
+			'npx site-cleanup',
+			'npx wp-env stop',
+		] );
+	}
+} );
+
+test( 'an interrupted run still cleans the site, ignoring a repeated signal', async () => {
+	for ( const [ signal, code ] of [
+		[ 'SIGINT', 130 ],
+		[ 'SIGTERM', 143 ],
+	] ) {
+		const signalSource = new EventEmitter();
+		const result = await runWithSiteCleanup( {
+			signalSource,
+			options: { reuse: true },
+			onRun: ( { args } ) => {
+				if (
+					args.includes( 'test:e2e' ) ||
+					args.includes( 'site-cleanup' )
+				) {
+					signalSource.emit( signal );
+				}
+			},
+		} );
+		assert.equal( result.status, code );
+		assert.equal( result.commands.at( -1 ), 'npx site-cleanup' );
+		assert.deepEqual( result.terminations, [ signal ] );
+		assert.equal( signalSource.listenerCount( signal ), 0 );
+	}
+} );
+
+test( 'site cleanup is skipped when no test ran, and its failure fails the run', async () => {
+	const unstarted = await runWithSiteCleanup( {
+		responses: { 'npx wp-env start': { code: 1, stdout: '' } },
+	} );
+	assert.equal( unstarted.commands.includes( 'npx site-cleanup' ), false );
+
+	const failed = await runWithSiteCleanup( {
+		responses: { 'npx site-cleanup': { code: 1, stdout: '' } },
+	} );
+	assert.equal( failed.status, 1 );
+	assert.equal( failed.commands.at( -1 ), 'npx wp-env stop' );
+	assert.ok(
+		failed.lines.some( ( line ) => line.includes( 'Retried later.' ) )
+	);
 } );
