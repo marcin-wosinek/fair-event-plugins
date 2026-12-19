@@ -1,5 +1,11 @@
 # fair-events-experimental
 
+## 2.8.0
+
+### Minor Changes
+
+- 4683be3: Give each team member an edit URL, so their editor can be bookmarked, refreshed, opened in a new tab and shared with another administrator.
+
 ## 2.7.0
 
 ### Minor Changes

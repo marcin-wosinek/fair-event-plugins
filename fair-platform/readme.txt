@@ -4,7 +4,7 @@ Tags: mollie, oauth, payment, platform
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: Private
 License URI: https://fair-event-plugins.com
 

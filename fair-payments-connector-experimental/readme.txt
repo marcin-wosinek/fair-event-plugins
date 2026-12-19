@@ -4,7 +4,7 @@ Tags: payments, mollie
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.6.4
+Stable tag: 0.7.0
 License: Private
 License URI: https://fair-event-plugins.com
 
@@ -19,6 +19,15 @@ This plugin houses features that are under active development and not yet ready 
 * Connected Sites — pull transaction data from other sites over the data sharing API
 
 == Changelog ==
+
+## 0.7.0
+
+### Minor Changes
+
+- b9abcbc: These plugins now require WordPress 7.0 or later, the same minimum as the rest
+  of the Fair Event Plugins. Upgrade WordPress before installing this release:
+  older WordPress versions won't install it, and those sites stay on the release
+  they already have without receiving further fixes.
 
 ## 0.6.4
 

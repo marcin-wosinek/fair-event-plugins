@@ -1,5 +1,14 @@
 # fair-timetable
 
+## 0.9.0
+
+### Minor Changes
+
+- b9abcbc: These plugins now require WordPress 7.0 or later, the same minimum as the rest
+  of the Fair Event Plugins. Upgrade WordPress before installing this release:
+  older WordPress versions won't install it, and those sites stay on the release
+  they already have without receiving further fixes.
+
 ## 0.8.3
 
 ### Patch Changes
