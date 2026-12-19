@@ -254,10 +254,11 @@ Each prints a single `MARKER:{json}` line (`E2E_SEED`, `E2E_STATE`,
   `participantId`, `title`, `formId`/`formTitle`, answer count). The public
   submit endpoint returns only `{success, message}`, so specs resolve the
   submission id server-side rather than reading it off the response.
-- **`manage-event-demo.php <seed|cleanup>`** — the synthetic Manage Event
-  screenshot demo (one populated event covering all eleven tabs). `seed` refuses
-  to run unless mail capture, the Mollie double and the external HTTP guard
-  are active, and removes any earlier demo first. See
+- **`manage-event-demo.php <begin|seed|optional-features|finish>`** — the
+  synthetic Manage Event screenshot demo (one populated event covering all
+  twelve tabs). `begin` records the site's settings before switching features,
+  `finish` removes the demo and restores them, and `seed` refuses to run unless
+  mail capture, the Mollie double and the external HTTP guard are active. See
   [docs/manage-event-screenshots.md](../docs/manage-event-screenshots.md).
 - **`fair-form-notification-state.php [email]`** — reports mail captured for
   the given recipient (or everything captured, unfiltered, when called with

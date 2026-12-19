@@ -1,31 +1,40 @@
 /**
- * Manage Event screenshot manifest (#2043).
+ * Manage Event screenshot manifest (#2043, #2816).
  *
- * One entry per Manage Event tab, in tab order. The tab names come from the
- * descriptors registered in:
+ * MANAGE_EVENT_TABS has one entry per Manage Event tab, in tab order, and
+ * MANAGE_EVENT_IMAGES one entry per screenshot: Overview has two. The tab
+ * names come from the descriptors that plugins register on the
+ * `fairEvents.manageEvent.tabs` filter.
  *
- * - fair-events/src/Admin/manage-event/ManageEventApp.js (built-in tabs)
- * - fair-events-experimental/src/Admin/manage-event-schedule/index.js
- * - fair-audience/src/Admin/manage-event-audience-tab/index.js
- * - fair-audience-experimental/src/Admin/manage-event-ext/index.js
- *
- * scripts/__tests__/manage-event-screenshots.test.mjs fails when a tab is
- * registered there but missing here, or listed here but no longer
- * registered. `ready` lists the demo data a tab must show before it counts
- * as loaded; see e2e/mu-plugins/scripts/manage-event-demo.php for the data.
+ * scripts/__tests__/manage-event-screenshots.test.mjs finds those in every
+ * workspace and fails when a tab is registered but missing here, or listed
+ * here but no longer registered. `ready` lists the demo data a tab must show
+ * before it counts as loaded; see
+ * e2e/mu-plugins/scripts/manage-event-demo.php for the data.
  */
-
-/** Files that register Manage Event tabs, relative to the repository root. */
-export const TAB_SOURCES = [
-	'fair-events/src/Admin/manage-event/ManageEventApp.js',
-	'fair-events-experimental/src/Admin/manage-event-schedule/index.js',
-	'fair-audience/src/Admin/manage-event-audience-tab/index.js',
-	'fair-audience-experimental/src/Admin/manage-event-ext/index.js',
-];
 
 export const SCENARIO = 'standalone-event';
 export const LOCALE = 'en_US';
 export const VIEWPORT = { name: 'desktop', width: 1280, height: 900 };
+
+/**
+ * @typedef {object} OverviewSection
+ * @property {string}   name    Section name, as reported when it is wrong.
+ * @property {boolean}  shown   Whether the image must show the section.
+ * @property {Function} locator ( panel, demo ) => locators of its demo data,
+ *                              or of the section itself when not shown.
+ */
+
+/**
+ * @typedef {object} ManageEventImage
+ * @property {string}            id               Names the file and the record.
+ * @property {string}            tab              Tab name.
+ * @property {string}            [variant]        Which version of the tab this is.
+ * @property {boolean}           optionalFeatures Whether the features behind
+ *                                                Marketing and the optional
+ *                                                Overview sections are on.
+ * @property {OverviewSection[]} sections         Optional sections to check.
+ */
 
 /**
  * @typedef {object} ManageEventTab
@@ -35,6 +44,82 @@ export const VIEWPORT = { name: 'desktop', width: 1280, height: 900 };
  * @property {string[]} prerequisites What must hold for the tab to be offered.
  * @property {Function} ready         ( panel, demo ) => locators that must be visible.
  */
+
+/** The card with the given heading, which holds optional Overview sections. */
+const overviewCard = ( panel, title ) =>
+	panel.locator( '.components-card, .fair-events-section-card' ).filter( {
+		has: panel.page().getByRole( 'heading', { name: title, exact: true } ),
+	} );
+
+const ORGANIZER_AND_TEAM = 'Organizer and team';
+const EVENT_PHOTOS = 'Event photos';
+
+/** @type {OverviewSection[]} The optional sections, filled with demo data. */
+const FILLED_OVERVIEW_SECTIONS = [
+	{
+		name: 'Organizer',
+		shown: true,
+		locator: ( panel, demo ) => [
+			// The closed select shows its chosen option.
+			overviewCard( panel, ORGANIZER_AND_TEAM )
+				.getByRole( 'combobox', { name: 'Organizer', exact: true } )
+				.filter( {
+					has: panel.page().getByRole( 'option', {
+						name: demo.organizer,
+						exact: true,
+						selected: true,
+					} ),
+				} ),
+		],
+	},
+	{
+		name: 'Team',
+		shown: true,
+		locator: ( panel, demo ) =>
+			demo.teamMembers.map( ( name ) =>
+				overviewCard( panel, ORGANIZER_AND_TEAM ).getByText( name, {
+					exact: true,
+				} )
+			),
+	},
+	{
+		name: 'Event images',
+		shown: true,
+		locator: ( panel, demo ) =>
+			demo.photos.map( ( title, index ) =>
+				overviewCard( panel, EVENT_PHOTOS ).getByRole( 'heading', {
+					name: `${ index + 1 }. ${ title }`,
+				} )
+			),
+	},
+];
+
+/** @type {OverviewSection[]} The same sections, switched off. */
+const ABSENT_OVERVIEW_SECTIONS = [
+	{
+		name: 'Organizer',
+		shown: false,
+		locator: ( panel ) => [
+			panel.getByRole( 'combobox', { name: 'Organizer', exact: true } ),
+			panel.getByRole( 'button', { name: 'Save organizer' } ),
+		],
+	},
+	{
+		name: 'Team',
+		shown: false,
+		locator: ( panel ) => [
+			panel.getByRole( 'heading', { name: ORGANIZER_AND_TEAM } ),
+			panel.getByRole( 'link', { name: 'Manage team members' } ),
+		],
+	},
+	{
+		name: 'Event images',
+		shown: false,
+		locator: ( panel ) => [
+			panel.getByRole( 'heading', { name: EVENT_PHOTOS } ),
+		],
+	},
+];
 
 /** @type {ManageEventTab[]} */
 export const MANAGE_EVENT_TABS = [
@@ -85,6 +170,36 @@ export const MANAGE_EVENT_TABS = [
 		],
 		ready: ( panel, demo ) => [
 			panel.getByRole( 'cell', { name: demo.firstParticipant } ),
+		],
+	},
+	{
+		// Shares List's order, so it follows the built-in tab.
+		name: 'marketing-assets',
+		title: 'Marketing',
+		plugin: 'fair-events-experimental',
+		prerequisites: [
+			'Fair Events and Fair Events Experimental active.',
+			'Fair Events Experimental Marketing assets feature on.',
+			'Viewed by an administrator (manage_options).',
+		],
+		ready: ( panel, demo ) => [
+			...demo.marketing.production.map( ( label ) =>
+				panel
+					.getByRole( 'region', { name: 'Production', exact: true } )
+					.getByRole( 'heading', { name: label, level: 3 } )
+			),
+			...demo.marketing.ready.map( ( label ) =>
+				panel
+					.getByRole( 'region', {
+						name: 'Ready to publish',
+						exact: true,
+					} )
+					.getByRole( 'heading', { name: label, level: 3 } )
+			),
+			// The counts also rule out "Nothing in production".
+			panel.getByText(
+				`${ demo.marketing.production.length } in Production · ${ demo.marketing.ready.length } ready to publish`
+			),
 		],
 	},
 	{
@@ -181,15 +296,63 @@ export const MANAGE_EVENT_TABS = [
 	},
 ];
 
+/** Versions of a tab shown in more than one image, by tab name. */
+const IMAGE_VARIANTS = {
+	'event-details': [
+		{
+			id: 'event-details-basic',
+			variant: 'basic',
+			optionalFeatures: false,
+			sections: ABSENT_OVERVIEW_SECTIONS,
+		},
+		{
+			id: 'event-details',
+			variant: 'full',
+			optionalFeatures: true,
+			sections: FILLED_OVERVIEW_SECTIONS,
+		},
+	],
+};
+
+/** @type {ManageEventImage[]} Every screenshot of the set, in file order. */
+export const MANAGE_EVENT_IMAGES = MANAGE_EVENT_TABS.flatMap( ( { name } ) =>
+	(
+		IMAGE_VARIANTS[ name ] ?? [
+			{ id: name, optionalFeatures: true, sections: [] },
+		]
+	).map( ( image ) => ( { ...image, tab: name } ) )
+);
+
 /**
- * Stable screenshot filename for a tab, e.g. `03-schedule.png`.
+ * The manifest entry of the tab an image shows.
  *
- * @param {ManageEventTab} tab Manifest entry.
+ * @param {ManageEventImage} image Image entry.
+ * @return {ManageEventTab} Tab entry.
+ */
+export function tabOf( image ) {
+	return MANAGE_EVENT_TABS.find( ( tab ) => tab.name === image.tab );
+}
+
+/**
+ * Title of an image, e.g. `Overview (basic)`.
+ *
+ * @param {ManageEventImage} image Image entry.
+ * @return {string} Title.
+ */
+export function imageTitle( image ) {
+	const { title } = tabOf( image );
+	return image.variant ? `${ title } (${ image.variant })` : title;
+}
+
+/**
+ * Stable screenshot filename, e.g. `04-schedule.png`.
+ *
+ * @param {ManageEventImage} image Image entry.
  * @return {string} Filename.
  */
-export function screenshotFilename( tab ) {
-	const position = MANAGE_EVENT_TABS.indexOf( tab ) + 1;
-	return `${ String( position ).padStart( 2, '0' ) }-${ tab.name }.png`;
+export function screenshotFilename( image ) {
+	const position = MANAGE_EVENT_IMAGES.indexOf( image ) + 1;
+	return `${ String( position ).padStart( 2, '0' ) }-${ image.id }.png`;
 }
 
 /**

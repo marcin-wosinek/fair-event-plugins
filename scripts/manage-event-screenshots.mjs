@@ -3,7 +3,7 @@
 
 // Generate the Manage Event screenshot set (#2043): run the dedicated spec
 // on the isolated local test site, then index the run and publish it as
-// `latest` only when every manifest tab was captured. See
+// `latest` only when every manifest image was captured. See
 // docs/manage-event-screenshots.md.
 
 import { execFileSync } from 'node:child_process';
@@ -27,14 +27,33 @@ import {
 } from './api-test-runner.mjs';
 import {
 	LOCALE,
-	MANAGE_EVENT_TABS,
+	MANAGE_EVENT_IMAGES,
 	SCENARIO,
 	VIEWPORT,
+	imageTitle,
 	screenshotFilename,
+	tabOf,
 } from '../e2e/screenshots/manage-event-tabs.js';
 
 export const SPEC = 'e2e/screenshots/manage-event.spec.js';
 export const OUTPUT_DIR = 'e2e/screenshots/output/manage-event';
+
+/**
+ * Removes the demo and restores the site's settings. A no-op when the spec
+ * already did, or never got to changing anything.
+ */
+export const FINISH_COMMAND = [
+	'npx',
+	[
+		'wp-env',
+		'run',
+		'tests-cli',
+		'wp',
+		'eval-file',
+		'wp-content/mu-plugins/scripts/manage-event-demo.php',
+		'finish',
+	],
+];
 
 const LOCAL_HOSTS = new Set( [ 'localhost', '127.0.0.1', '[::1]' ] );
 
@@ -83,19 +102,19 @@ function readJson( file ) {
 /**
  * Build the index for a run from the records the spec wrote.
  *
- * A tab without a passing record, or whose image is missing or empty, makes
- * the run incomplete; each such tab is listed in `failures`.
+ * An image without a passing record, or whose file is missing or empty, makes
+ * the run incomplete; each is listed in `failures` with its tab.
  *
  * @param {object} params
  * @param {string} params.runDirectory Run directory.
  * @param {object} params.revision     { commit, dirty }.
- * @param {Array}  [params.tabs]       Manifest entries.
+ * @param {Array}  [params.manifest]   Manifest images.
  * @return {object} Index.
  */
 export function buildIndex( {
 	runDirectory,
 	revision,
-	tabs = MANAGE_EVENT_TABS,
+	manifest = MANAGE_EVENT_IMAGES,
 } ) {
 	const context = readJson( path.join( runDirectory, 'context.json' ) ) || {};
 	const coverage = readJson(
@@ -130,10 +149,11 @@ export function buildIndex( {
 		}
 	}
 
-	const images = tabs.map( ( tab ) => {
-		const file = screenshotFilename( tab );
+	const images = manifest.map( ( image ) => {
+		const tab = tabOf( image );
+		const file = screenshotFilename( image );
 		const record = readJson(
-			path.join( runDirectory, 'results', `${ tab.name }.json` )
+			path.join( runDirectory, 'results', `${ image.id }.json` )
 		);
 		const imagePath = path.join( runDirectory, file );
 		let reason;
@@ -148,11 +168,18 @@ export function buildIndex( {
 			reason = 'Screenshot file is missing or empty.';
 		}
 		if ( reason ) {
-			failures.push( { tab: tab.name, scenario: SCENARIO, reason } );
+			failures.push( {
+				image: image.id,
+				tab: tab.name,
+				scenario: SCENARIO,
+				reason,
+			} );
 		}
 		return {
+			id: image.id,
 			tab: tab.name,
-			title: tab.title,
+			variant: image.variant ?? null,
+			title: imageTitle( image ),
 			plugin: tab.plugin,
 			prerequisites: tab.prerequisites,
 			scenario: SCENARIO,
@@ -281,6 +308,15 @@ function gitRevision( rootDirectory ) {
 	}
 }
 
+function describeFailure( { image, tab, scenario } ) {
+	if ( ! tab ) {
+		return `scenario "${ scenario }"`;
+	}
+	return image && image !== tab
+		? `tab "${ tab }" (image "${ image }")`
+		: `tab "${ tab }"`;
+}
+
 /**
  * Run the capture and publish a complete set as `latest`.
  *
@@ -338,7 +374,7 @@ export async function runManageEventScreenshots( {
 		logger( '\nManage Event screenshots failed:' );
 		for ( const failure of index.failures ) {
 			logger(
-				`  - ${ failure.tab ? `tab "${ failure.tab }"` : `scenario "${ failure.scenario }"` }: ${ failure.reason }`
+				`  - ${ describeFailure( failure ) }: ${ failure.reason }`
 			);
 		}
 		logger(
@@ -355,7 +391,9 @@ export async function runManageEventScreenshots( {
 		filter: ( source ) => ! source.includes( `${ path.sep }results` ),
 	} );
 	logger(
-		`\nCaptured ${ index.images.length } Manage Event tabs: ${ path.relative(
+		`\nCaptured ${ index.images.length } images of ${
+			new Set( index.images.map( ( image ) => image.tab ) ).size
+		} Manage Event tabs: ${ path.relative(
 			rootDirectory,
 			path.join( latest, 'index.html' )
 		) }`
@@ -402,6 +440,12 @@ async function main() {
 					},
 				} ),
 				workspaceConfig,
+				siteCleanup: {
+					label: 'Removing the demo and restoring the test site',
+					command: FINISH_COMMAND,
+					failureHint:
+						'The original settings are kept on the test site; the next screenshot run restores them before it starts.',
+				},
 			} ),
 	} );
 }
