@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-19T16:19:22.771Z",
+  "generatedAt": "2026-12-19T16:25:18.257Z",
   "results": [
     {
       "scenario": "wordpress-only",
       "page": "plain",
       "metrics": {
-        "durationMs": 28.69,
+        "durationMs": 25.42,
         "memoryBytes": 6291456,
-        "queryCount": 23,
+        "queryCount": 24,
         "sampleCount": 5
       },
       "frontend": {
@@ -25,27 +25,7 @@
       "scenario": "wordpress-only",
       "page": "feature",
       "metrics": {
-        "durationMs": 27.83,
-        "memoryBytes": 6291456,
-        "queryCount": 23,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-payments-connector",
-      "page": "plain",
-      "metrics": {
-        "durationMs": 28.44,
+        "durationMs": 25.1,
         "memoryBytes": 6291456,
         "queryCount": 24,
         "sampleCount": 5
@@ -63,11 +43,31 @@
     },
     {
       "scenario": "fair-payments-connector",
+      "page": "plain",
+      "metrics": {
+        "durationMs": 25.67,
+        "memoryBytes": 6291456,
+        "queryCount": 25,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-payments-connector",
       "page": "feature",
       "metrics": {
-        "durationMs": 29.62,
+        "durationMs": 25.82,
         "memoryBytes": 6291456,
-        "queryCount": 27,
+        "queryCount": 29,
         "sampleCount": 5
       },
       "frontend": {
@@ -91,135 +91,9 @@
       "scenario": "fair-events",
       "page": "plain",
       "metrics": {
-        "durationMs": 31.85,
+        "durationMs": 26.94,
         "memoryBytes": 6291456,
-        "queryCount": 32,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-events",
-      "page": "feature",
-      "metrics": {
-        "durationMs": 40.12,
-        "memoryBytes": 8388608,
         "queryCount": 33,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-platform",
-      "page": "plain",
-      "metrics": {
-        "durationMs": 28.41,
-        "memoryBytes": 6291456,
-        "queryCount": 24,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-platform",
-      "page": "feature",
-      "metrics": {
-        "durationMs": 27.93,
-        "memoryBytes": 6291456,
-        "queryCount": 24,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-audience",
-      "page": "plain",
-      "metrics": {
-        "durationMs": 28.9,
-        "memoryBytes": 6291456,
-        "queryCount": 24,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-audience",
-      "page": "feature",
-      "metrics": {
-        "durationMs": 30.7,
-        "memoryBytes": 6291456,
-        "queryCount": 25,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 10,
-        "transferBytes": 39617,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
-          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
-          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-content/plugins/fair-audience/build/blocks/mailing-signup/frontend.js?ver=c9e4087b4a88295b2211",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-timetable",
-      "page": "plain",
-      "metrics": {
-        "durationMs": 28.89,
-        "memoryBytes": 6291456,
-        "queryCount": 24,
         "sampleCount": 5
       },
       "frontend": {
@@ -234,225 +108,10 @@
       }
     },
     {
-      "scenario": "fair-timetable",
+      "scenario": "fair-events",
       "page": "feature",
       "metrics": {
-        "durationMs": 28.86,
-        "memoryBytes": 6291456,
-        "queryCount": 24,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 7,
-        "transferBytes": 28054,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-content/plugins/fair-timetable/build/blocks/timetable/view.js?ver=ed57f83f5cb71e7557ce",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-finance",
-      "page": "plain",
-      "metrics": {
-        "durationMs": 28.05,
-        "memoryBytes": 6291456,
-        "queryCount": 24,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-finance",
-      "page": "feature",
-      "metrics": {
-        "durationMs": 28.3,
-        "memoryBytes": 6291456,
-        "queryCount": 24,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-payments-connector-experimental",
-      "page": "plain",
-      "metrics": {
-        "durationMs": 27.78,
-        "memoryBytes": 6291456,
-        "queryCount": 23,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-payments-connector-experimental",
-      "page": "feature",
-      "metrics": {
-        "durationMs": 27.82,
-        "memoryBytes": 6291456,
-        "queryCount": 23,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-form",
-      "page": "plain",
-      "metrics": {
-        "durationMs": 29.25,
-        "memoryBytes": 6291456,
-        "queryCount": 25,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-form",
-      "page": "feature",
-      "metrics": {
-        "durationMs": 30.96,
-        "memoryBytes": 6291456,
-        "queryCount": 25,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 13,
-        "transferBytes": 86216,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
-          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
-          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
-          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
-          "http://localhost:8889/wp-content/plugins/fair-form/build/blocks/fair-form/frontend.js?ver=53e0a7b75ec4204936be",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-calendar-button",
-      "page": "plain",
-      "metrics": {
-        "durationMs": 28.36,
-        "memoryBytes": 6291456,
-        "queryCount": 23,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-calendar-button",
-      "page": "feature",
-      "metrics": {
-        "durationMs": 28.66,
-        "memoryBytes": 6291456,
-        "queryCount": 23,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 7,
-        "transferBytes": 56385,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-content/plugins/fair-calendar-button/build/blocks/calendar-button/frontend.js?ver=09ca9e679fcbe54adafb",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-events-experimental+deps",
-      "page": "plain",
-      "metrics": {
-        "durationMs": 32.71,
-        "memoryBytes": 6291456,
-        "queryCount": 33,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 4,
-        "transferBytes": 22802,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-events-experimental+deps",
-      "page": "feature",
-      "metrics": {
-        "durationMs": 41.79,
+        "durationMs": 35.06,
         "memoryBytes": 8388608,
         "queryCount": 34,
         "sampleCount": 5
@@ -462,17 +121,17 @@
         "transferBytes": 22802,
         "assets": [
           "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
           "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7"
         ]
       }
     },
     {
-      "scenario": "fair-audience-experimental+deps",
+      "scenario": "fair-platform",
       "page": "plain",
       "metrics": {
-        "durationMs": 28.91,
+        "durationMs": 25.3,
         "memoryBytes": 6291456,
         "queryCount": 25,
         "sampleCount": 5
@@ -482,17 +141,57 @@
         "transferBytes": 22802,
         "assets": [
           "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7"
         ]
       }
     },
     {
-      "scenario": "fair-audience-experimental+deps",
+      "scenario": "fair-platform",
       "page": "feature",
       "metrics": {
-        "durationMs": 29.93,
+        "durationMs": 25.43,
+        "memoryBytes": 6291456,
+        "queryCount": 25,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-audience",
+      "page": "plain",
+      "metrics": {
+        "durationMs": 25.75,
+        "memoryBytes": 6291456,
+        "queryCount": 25,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-audience",
+      "page": "feature",
+      "metrics": {
+        "durationMs": 26.17,
         "memoryBytes": 6291456,
         "queryCount": 26,
         "sampleCount": 5
@@ -509,18 +208,18 @@
           "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
           "http://localhost:8889/wp-content/plugins/fair-audience/build/blocks/mailing-signup/frontend.js?ver=c9e4087b4a88295b2211",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437"
         ]
       }
     },
     {
-      "scenario": "production-stack",
+      "scenario": "fair-timetable",
       "page": "plain",
       "metrics": {
-        "durationMs": 36.92,
-        "memoryBytes": 8388608,
-        "queryCount": 39,
+        "durationMs": 25.37,
+        "memoryBytes": 6291456,
+        "queryCount": 25,
         "sampleCount": 5
       },
       "frontend": {
@@ -535,45 +234,293 @@
       }
     },
     {
-      "scenario": "production-stack",
+      "scenario": "fair-timetable",
       "page": "feature",
       "metrics": {
-        "durationMs": 44.47,
-        "memoryBytes": 8388608,
-        "queryCount": 44,
+        "durationMs": 26.33,
+        "memoryBytes": 6291456,
+        "queryCount": 25,
         "sampleCount": 5
       },
       "frontend": {
-        "requestCount": 17,
-        "transferBytes": 120815,
+        "requestCount": 7,
+        "transferBytes": 28054,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-content/plugins/fair-timetable/build/blocks/timetable/view.js?ver=ed57f83f5cb71e7557ce",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-finance",
+      "page": "plain",
+      "metrics": {
+        "durationMs": 25.36,
+        "memoryBytes": 6291456,
+        "queryCount": 25,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-finance",
+      "page": "feature",
+      "metrics": {
+        "durationMs": 24.85,
+        "memoryBytes": 6291456,
+        "queryCount": 25,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-payments-connector-experimental",
+      "page": "plain",
+      "metrics": {
+        "durationMs": 25.15,
+        "memoryBytes": 6291456,
+        "queryCount": 24,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-payments-connector-experimental",
+      "page": "feature",
+      "metrics": {
+        "durationMs": 25.37,
+        "memoryBytes": 6291456,
+        "queryCount": 24,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-form",
+      "page": "plain",
+      "metrics": {
+        "durationMs": 26.96,
+        "memoryBytes": 6291456,
+        "queryCount": 26,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-form",
+      "page": "feature",
+      "metrics": {
+        "durationMs": 27.71,
+        "memoryBytes": 6291456,
+        "queryCount": 26,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 13,
+        "transferBytes": 86216,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
+          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
+          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
+          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
+          "http://localhost:8889/wp-content/plugins/fair-form/build/blocks/fair-form/frontend.js?ver=53e0a7b75ec4204936be",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-calendar-button",
+      "page": "plain",
+      "metrics": {
+        "durationMs": 25.16,
+        "memoryBytes": 6291456,
+        "queryCount": 24,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-calendar-button",
+      "page": "feature",
+      "metrics": {
+        "durationMs": 25.56,
+        "memoryBytes": 6291456,
+        "queryCount": 24,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 7,
+        "transferBytes": 56385,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-content/plugins/fair-calendar-button/build/blocks/calendar-button/frontend.js?ver=09ca9e679fcbe54adafb",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-events-experimental+deps",
+      "page": "plain",
+      "metrics": {
+        "durationMs": 28.83,
+        "memoryBytes": 6291456,
+        "queryCount": 34,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-events-experimental+deps",
+      "page": "feature",
+      "metrics": {
+        "durationMs": 35.49,
+        "memoryBytes": 8388608,
+        "queryCount": 35,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-audience-experimental+deps",
+      "page": "plain",
+      "metrics": {
+        "durationMs": 27.12,
+        "memoryBytes": 6291456,
+        "queryCount": 26,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 4,
+        "transferBytes": 22802,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-audience-experimental+deps",
+      "page": "feature",
+      "metrics": {
+        "durationMs": 27.26,
+        "memoryBytes": 6291456,
+        "queryCount": 27,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 10,
+        "transferBytes": 39617,
         "assets": [
           "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
           "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
           "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
           "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
           "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-content/plugins/fair-timetable/build/blocks/timetable/view.js?ver=ed57f83f5cb71e7557ce",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
           "http://localhost:8889/wp-content/plugins/fair-audience/build/blocks/mailing-signup/frontend.js?ver=c9e4087b4a88295b2211",
-          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
-          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
-          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
-          "http://localhost:8889/wp-content/plugins/fair-payments-connector/build/blocks/simple-payment/view.js?ver=cbfdc1d305fc8a30d2b4",
-          "http://localhost:8889/wp-content/plugins/fair-form/build/blocks/fair-form/frontend.js?ver=53e0a7b75ec4204936be",
           "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-content/plugins/fair-calendar-button/build/blocks/calendar-button/frontend.js?ver=09ca9e679fcbe54adafb",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7"
         ]
       }
     },
     {
-      "scenario": "production-stack+experimental",
+      "scenario": "production-stack",
       "page": "plain",
       "metrics": {
-        "durationMs": 37.37,
+        "durationMs": 32.78,
         "memoryBytes": 8388608,
-        "queryCount": 41,
+        "queryCount": 40,
         "sampleCount": 5
       },
       "frontend": {
@@ -581,17 +528,17 @@
         "transferBytes": 22802,
         "assets": [
           "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
           "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
         ]
       }
     },
     {
-      "scenario": "production-stack+experimental",
+      "scenario": "production-stack",
       "page": "feature",
       "metrics": {
-        "durationMs": 46.53,
+        "durationMs": 41.78,
         "memoryBytes": 8388608,
         "queryCount": 46,
         "sampleCount": 5
@@ -606,295 +553,78 @@
           "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
           "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
           "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-content/plugins/fair-audience/build/blocks/mailing-signup/frontend.js?ver=c9e4087b4a88295b2211",
           "http://localhost:8889/wp-content/plugins/fair-timetable/build/blocks/timetable/view.js?ver=ed57f83f5cb71e7557ce",
-          "http://localhost:8889/wp-content/plugins/fair-payments-connector/build/blocks/simple-payment/view.js?ver=cbfdc1d305fc8a30d2b4",
+          "http://localhost:8889/wp-content/plugins/fair-audience/build/blocks/mailing-signup/frontend.js?ver=c9e4087b4a88295b2211",
           "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
-          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
           "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
+          "http://localhost:8889/wp-content/plugins/fair-payments-connector/build/blocks/simple-payment/view.js?ver=cbfdc1d305fc8a30d2b4",
+          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
           "http://localhost:8889/wp-content/plugins/fair-form/build/blocks/fair-form/frontend.js?ver=53e0a7b75ec4204936be",
-          "http://localhost:8889/wp-content/plugins/fair-calendar-button/build/blocks/calendar-button/frontend.js?ver=09ca9e679fcbe54adafb",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-content/plugins/fair-calendar-button/build/blocks/calendar-button/frontend.js?ver=09ca9e679fcbe54adafb",
           "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
         ]
       }
     },
     {
-      "scenario": "fair-events",
-      "page": "recurring-master",
+      "scenario": "production-stack+experimental",
+      "page": "plain",
       "metrics": {
-        "durationMs": 77.25,
+        "durationMs": 33.63,
         "memoryBytes": 8388608,
-        "queryCount": 120,
+        "queryCount": 42,
         "sampleCount": 5
       },
       "frontend": {
-        "requestCount": 16,
-        "transferBytes": 130179,
+        "requestCount": 4,
+        "transferBytes": 22802,
         "assets": [
           "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
-          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
-          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
-          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
           "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
         ]
       }
     },
     {
-      "scenario": "fair-events",
-      "page": "recurring-occurrence",
+      "scenario": "production-stack+experimental",
+      "page": "feature",
       "metrics": {
-        "durationMs": 76.56,
-        "memoryBytes": 8388608,
-        "queryCount": 115,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 16,
-        "transferBytes": 130179,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
-          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
-          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
-          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-events",
-      "page": "event-options",
-      "metrics": {
-        "durationMs": 46.52,
-        "memoryBytes": 8388608,
-        "queryCount": 97,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 16,
-        "transferBytes": 130179,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
-          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
-          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
-          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-events",
-      "page": "listings",
-      "metrics": {
-        "durationMs": 46.71,
+        "durationMs": 42.4,
         "memoryBytes": 8388608,
         "queryCount": 48,
         "sampleCount": 5
       },
       "frontend": {
-        "requestCount": 7,
-        "transferBytes": 26957,
+        "requestCount": 17,
+        "transferBytes": 120815,
         "assets": [
           "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/blocks/social-links/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
+          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
+          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
+          "http://localhost:8889/wp-content/plugins/fair-timetable/build/blocks/timetable/view.js?ver=ed57f83f5cb71e7557ce",
+          "http://localhost:8889/wp-content/plugins/fair-audience/build/blocks/mailing-signup/frontend.js?ver=c9e4087b4a88295b2211",
+          "http://localhost:8889/wp-content/plugins/fair-payments-connector/build/blocks/simple-payment/view.js?ver=cbfdc1d305fc8a30d2b4",
+          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
+          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
+          "http://localhost:8889/wp-content/plugins/fair-form/build/blocks/fair-form/frontend.js?ver=53e0a7b75ec4204936be",
+          "http://localhost:8889/wp-content/plugins/fair-calendar-button/build/blocks/calendar-button/frontend.js?ver=09ca9e679fcbe54adafb",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-calendar/view.js?ver=0e08fece5748c63e2849",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-week/view.js?ver=32b860c9c13a3f31f62e",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437"
         ]
       }
     },
     {
-      "scenario": "fair-events-experimental+deps",
+      "scenario": "fair-events",
       "page": "recurring-master",
       "metrics": {
-        "durationMs": 80.05,
-        "memoryBytes": 8388608,
-        "queryCount": 121,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 16,
-        "transferBytes": 130179,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
-          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
-          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
-          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
-          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-events-experimental+deps",
-      "page": "recurring-occurrence",
-      "metrics": {
-        "durationMs": 75.83,
-        "memoryBytes": 8388608,
-        "queryCount": 116,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 16,
-        "transferBytes": 130179,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
-          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
-          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
-          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-events-experimental+deps",
-      "page": "event-options",
-      "metrics": {
-        "durationMs": 45.11,
-        "memoryBytes": 8388608,
-        "queryCount": 98,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 16,
-        "transferBytes": 130179,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
-          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
-          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
-          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
-        ]
-      }
-    },
-    {
-      "scenario": "fair-events-experimental+deps",
-      "page": "listings",
-      "metrics": {
-        "durationMs": 48.67,
-        "memoryBytes": 8388608,
-        "queryCount": 49,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 7,
-        "transferBytes": 26957,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/blocks/social-links/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-week/view.js?ver=32b860c9c13a3f31f62e",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-calendar/view.js?ver=0e08fece5748c63e2849",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
-        ]
-      }
-    },
-    {
-      "scenario": "production-stack",
-      "page": "recurring-master",
-      "metrics": {
-        "durationMs": 80.81,
-        "memoryBytes": 8388608,
-        "queryCount": 127,
-        "sampleCount": 5
-      },
-      "frontend": {
-        "requestCount": 16,
-        "transferBytes": 130179,
-        "assets": [
-          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
-          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
-          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
-          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
-          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
-          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
-        ]
-      }
-    },
-    {
-      "scenario": "production-stack",
-      "page": "recurring-occurrence",
-      "metrics": {
-        "durationMs": 81.4,
+        "durationMs": 71.4,
         "memoryBytes": 8388608,
         "queryCount": 122,
         "sampleCount": 5
@@ -907,28 +637,28 @@
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
           "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
           "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
           "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
-          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
           "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
           "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
+          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
           "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
           "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
         ]
       }
     },
     {
-      "scenario": "production-stack",
-      "page": "event-options",
+      "scenario": "fair-events",
+      "page": "recurring-occurrence",
       "metrics": {
-        "durationMs": 52.98,
+        "durationMs": 69.72,
         "memoryBytes": 8388608,
-        "queryCount": 104,
+        "queryCount": 117,
         "sampleCount": 5
       },
       "frontend": {
@@ -936,31 +666,63 @@
         "transferBytes": 130179,
         "assets": [
           "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
-          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
           "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
           "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
           "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
           "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
           "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
           "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
           "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
         ]
       }
     },
     {
-      "scenario": "production-stack",
+      "scenario": "fair-events",
+      "page": "event-options",
+      "metrics": {
+        "durationMs": 41.15,
+        "memoryBytes": 8388608,
+        "queryCount": 99,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 16,
+        "transferBytes": 130179,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
+          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
+          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
+          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-events",
       "page": "listings",
       "metrics": {
-        "durationMs": 51.02,
+        "durationMs": 44.06,
         "memoryBytes": 8388608,
-        "queryCount": 55,
+        "queryCount": 49,
         "sampleCount": 5
       },
       "frontend": {
@@ -971,19 +733,51 @@
           "http://localhost:8889/wp-includes/blocks/social-links/style.min.css?ver=7.2",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
           "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-week/view.js?ver=32b860c9c13a3f31f62e",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-calendar/view.js?ver=0e08fece5748c63e2849",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-week/view.js?ver=32b860c9c13a3f31f62e",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
         ]
       }
     },
     {
-      "scenario": "production-stack+experimental",
+      "scenario": "fair-events-experimental+deps",
       "page": "recurring-master",
       "metrics": {
-        "durationMs": 84.53,
+        "durationMs": 71.27,
         "memoryBytes": 8388608,
-        "queryCount": 129,
+        "queryCount": 123,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 16,
+        "transferBytes": 130179,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
+          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
+          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
+          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-events-experimental+deps",
+      "page": "recurring-occurrence",
+      "metrics": {
+        "durationMs": 67.72,
+        "memoryBytes": 8388608,
+        "queryCount": 118,
         "sampleCount": 5
       },
       "frontend": {
@@ -995,25 +789,112 @@
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
           "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
           "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
-          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
-          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
           "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
+          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
+          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
+          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
+          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
+        ]
+      }
+    },
+    {
+      "scenario": "fair-events-experimental+deps",
+      "page": "event-options",
+      "metrics": {
+        "durationMs": 43.56,
+        "memoryBytes": 8388608,
+        "queryCount": 100,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 16,
+        "transferBytes": 130179,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
+          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
           "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
           "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
           "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
           "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
         ]
       }
     },
     {
-      "scenario": "production-stack+experimental",
+      "scenario": "fair-events-experimental+deps",
+      "page": "listings",
+      "metrics": {
+        "durationMs": 44.8,
+        "memoryBytes": 8388608,
+        "queryCount": 50,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 7,
+        "transferBytes": 26957,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/blocks/social-links/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-week/view.js?ver=32b860c9c13a3f31f62e",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-calendar/view.js?ver=0e08fece5748c63e2849",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+        ]
+      }
+    },
+    {
+      "scenario": "production-stack",
+      "page": "recurring-master",
+      "metrics": {
+        "durationMs": 74.29,
+        "memoryBytes": 8388608,
+        "queryCount": 129,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 16,
+        "transferBytes": 130179,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
+          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
+          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
+          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
+        ]
+      }
+    },
+    {
+      "scenario": "production-stack",
       "page": "recurring-occurrence",
       "metrics": {
-        "durationMs": 77.88,
+        "durationMs": 75.16,
         "memoryBytes": 8388608,
         "queryCount": 124,
         "sampleCount": 5
@@ -1025,8 +906,8 @@
           "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
-          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
           "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
           "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
           "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
           "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
@@ -1042,12 +923,131 @@
       }
     },
     {
+      "scenario": "production-stack",
+      "page": "event-options",
+      "metrics": {
+        "durationMs": 44.75,
+        "memoryBytes": 8388608,
+        "queryCount": 106,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 16,
+        "transferBytes": 130179,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
+          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
+          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
+          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
+          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
+          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
+        ]
+      }
+    },
+    {
+      "scenario": "production-stack",
+      "page": "listings",
+      "metrics": {
+        "durationMs": 46.68,
+        "memoryBytes": 8388608,
+        "queryCount": 56,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 7,
+        "transferBytes": 26957,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/blocks/social-links/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-week/view.js?ver=32b860c9c13a3f31f62e",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-calendar/view.js?ver=0e08fece5748c63e2849"
+        ]
+      }
+    },
+    {
+      "scenario": "production-stack+experimental",
+      "page": "recurring-master",
+      "metrics": {
+        "durationMs": 78.3,
+        "memoryBytes": 8388608,
+        "queryCount": 131,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 16,
+        "transferBytes": 130179,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
+          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
+          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
+          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
+          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
+        ]
+      }
+    },
+    {
+      "scenario": "production-stack+experimental",
+      "page": "recurring-occurrence",
+      "metrics": {
+        "durationMs": 75.44,
+        "memoryBytes": 8388608,
+        "queryCount": 126,
+        "sampleCount": 5
+      },
+      "frontend": {
+        "requestCount": 16,
+        "transferBytes": 130179,
+        "assets": [
+          "http://localhost:8889/wp-includes/blocks/navigation/style.min.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.css?ver=7.2",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.css?ver=2e141e41d1562bf7a6a6",
+          "http://localhost:8889/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255",
+          "http://localhost:8889/wp-includes/js/dist/api-fetch.min.js?ver=6cf932e67c46d9f2e92d",
+          "http://localhost:8889/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216",
+          "http://localhost:8889/wp-includes/js/dist/private-apis.min.js?ver=0286c29a68e664667316",
+          "http://localhost:8889/wp-includes/js/dist/url.min.js?ver=3533885da07b0c3f7107",
+          "http://localhost:8889/wp-includes/js/dist/deprecated.min.js?ver=fe587bac92b7d0ef760e",
+          "http://localhost:8889/wp-includes/js/dist/date.min.js?ver=af0f72250d99230696c5",
+          "http://localhost:8889/wp-includes/js/dist/vendor/moment.min.js?ver=2.31.0",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/event-signup/frontend.js?ver=1f5a3c03478f8c8e0722",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/calendar-button/frontend.js?ver=2e141e41d1562bf7a6a6"
+        ]
+      }
+    },
+    {
       "scenario": "production-stack+experimental",
       "page": "event-options",
       "metrics": {
-        "durationMs": 51.14,
+        "durationMs": 47.5,
         "memoryBytes": 8388608,
-        "queryCount": 106,
+        "queryCount": 108,
         "sampleCount": 5
       },
       "frontend": {
@@ -1077,9 +1077,9 @@
       "scenario": "production-stack+experimental",
       "page": "listings",
       "metrics": {
-        "durationMs": 53.75,
+        "durationMs": 47.97,
         "memoryBytes": 8388608,
-        "queryCount": 57,
+        "queryCount": 58,
         "sampleCount": 5
       },
       "frontend": {
@@ -1090,9 +1090,9 @@
           "http://localhost:8889/wp-includes/blocks/social-links/style.min.css?ver=7.2",
           "http://localhost:8889/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=0c838873c424e941c437",
           "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=5381c0a3642be76565c7",
-          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-calendar/view.js?ver=0e08fece5748c63e2849",
+          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a",
           "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-week/view.js?ver=32b860c9c13a3f31f62e",
-          "http://localhost:8889/wp-includes/js/dist/script-modules/block-library/search/view.min.js?ver=38bd0e230eaffa354d2a"
+          "http://localhost:8889/wp-content/plugins/fair-events/build/blocks/events-calendar/view.js?ver=0e08fece5748c63e2849"
         ]
       }
     }
@@ -1101,7 +1101,7 @@
     {
       "scenario": "fair-payments-connector",
       "page": "plain",
-      "deltaDurationMs": -0.25,
+      "deltaDurationMs": 0.25,
       "deltaQueryCount": 1,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1110,8 +1110,8 @@
     {
       "scenario": "fair-payments-connector",
       "page": "feature",
-      "deltaDurationMs": 1.7900000000000027,
-      "deltaQueryCount": 4,
+      "deltaDurationMs": 0.7199999999999989,
+      "deltaQueryCount": 5,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 6,
       "deltaTransferBytes": 17073
@@ -1119,7 +1119,7 @@
     {
       "scenario": "fair-events",
       "page": "plain",
-      "deltaDurationMs": 3.16,
+      "deltaDurationMs": 1.5199999999999996,
       "deltaQueryCount": 9,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1128,7 +1128,7 @@
     {
       "scenario": "fair-events",
       "page": "feature",
-      "deltaDurationMs": 12.29,
+      "deltaDurationMs": 9.96,
       "deltaQueryCount": 10,
       "deltaMemoryBytes": 2097152,
       "deltaRequestCount": 0,
@@ -1137,7 +1137,7 @@
     {
       "scenario": "fair-platform",
       "page": "plain",
-      "deltaDurationMs": -0.28000000000000114,
+      "deltaDurationMs": -0.120000000000001,
       "deltaQueryCount": 1,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1146,7 +1146,7 @@
     {
       "scenario": "fair-platform",
       "page": "feature",
-      "deltaDurationMs": 0.10000000000000142,
+      "deltaDurationMs": 0.3299999999999983,
       "deltaQueryCount": 1,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1155,7 +1155,7 @@
     {
       "scenario": "fair-audience",
       "page": "plain",
-      "deltaDurationMs": 0.2099999999999973,
+      "deltaDurationMs": 0.3299999999999983,
       "deltaQueryCount": 1,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1164,7 +1164,7 @@
     {
       "scenario": "fair-audience",
       "page": "feature",
-      "deltaDurationMs": 2.870000000000001,
+      "deltaDurationMs": 1.0700000000000003,
       "deltaQueryCount": 2,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 6,
@@ -1173,7 +1173,7 @@
     {
       "scenario": "fair-timetable",
       "page": "plain",
-      "deltaDurationMs": 0.1999999999999993,
+      "deltaDurationMs": -0.05000000000000071,
       "deltaQueryCount": 1,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1182,7 +1182,7 @@
     {
       "scenario": "fair-timetable",
       "page": "feature",
-      "deltaDurationMs": 1.0300000000000011,
+      "deltaDurationMs": 1.2299999999999969,
       "deltaQueryCount": 1,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 3,
@@ -1191,7 +1191,7 @@
     {
       "scenario": "fair-finance",
       "page": "plain",
-      "deltaDurationMs": -0.6400000000000006,
+      "deltaDurationMs": -0.060000000000002274,
       "deltaQueryCount": 1,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1200,7 +1200,7 @@
     {
       "scenario": "fair-finance",
       "page": "feature",
-      "deltaDurationMs": 0.4700000000000024,
+      "deltaDurationMs": -0.25,
       "deltaQueryCount": 1,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1209,7 +1209,7 @@
     {
       "scenario": "fair-payments-connector-experimental",
       "page": "plain",
-      "deltaDurationMs": -0.9100000000000001,
+      "deltaDurationMs": -0.2700000000000031,
       "deltaQueryCount": 0,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1218,7 +1218,7 @@
     {
       "scenario": "fair-payments-connector-experimental",
       "page": "feature",
-      "deltaDurationMs": -0.00999999999999801,
+      "deltaDurationMs": 0.2699999999999996,
       "deltaQueryCount": 0,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1227,7 +1227,7 @@
     {
       "scenario": "fair-form",
       "page": "plain",
-      "deltaDurationMs": 0.5599999999999987,
+      "deltaDurationMs": 1.5399999999999991,
       "deltaQueryCount": 2,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1236,7 +1236,7 @@
     {
       "scenario": "fair-form",
       "page": "feature",
-      "deltaDurationMs": 3.1300000000000026,
+      "deltaDurationMs": 2.6099999999999994,
       "deltaQueryCount": 2,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 9,
@@ -1245,7 +1245,7 @@
     {
       "scenario": "fair-calendar-button",
       "page": "plain",
-      "deltaDurationMs": -0.33000000000000185,
+      "deltaDurationMs": -0.26000000000000156,
       "deltaQueryCount": 0,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1254,7 +1254,7 @@
     {
       "scenario": "fair-calendar-button",
       "page": "feature",
-      "deltaDurationMs": 0.8300000000000018,
+      "deltaDurationMs": 0.4599999999999973,
       "deltaQueryCount": 0,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 3,
@@ -1263,7 +1263,7 @@
     {
       "scenario": "fair-events-experimental+deps",
       "page": "plain",
-      "deltaDurationMs": 4.02,
+      "deltaDurationMs": 3.4099999999999966,
       "deltaQueryCount": 10,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1272,7 +1272,7 @@
     {
       "scenario": "fair-events-experimental+deps",
       "page": "feature",
-      "deltaDurationMs": 13.96,
+      "deltaDurationMs": 10.39,
       "deltaQueryCount": 11,
       "deltaMemoryBytes": 2097152,
       "deltaRequestCount": 0,
@@ -1281,7 +1281,7 @@
     {
       "scenario": "fair-audience-experimental+deps",
       "page": "plain",
-      "deltaDurationMs": 0.21999999999999886,
+      "deltaDurationMs": 1.6999999999999993,
       "deltaQueryCount": 2,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 0,
@@ -1290,7 +1290,7 @@
     {
       "scenario": "fair-audience-experimental+deps",
       "page": "feature",
-      "deltaDurationMs": 2.1000000000000014,
+      "deltaDurationMs": 2.16,
       "deltaQueryCount": 3,
       "deltaMemoryBytes": 0,
       "deltaRequestCount": 6,
@@ -1299,7 +1299,7 @@
     {
       "scenario": "production-stack",
       "page": "plain",
-      "deltaDurationMs": 8.23,
+      "deltaDurationMs": 7.359999999999999,
       "deltaQueryCount": 16,
       "deltaMemoryBytes": 2097152,
       "deltaRequestCount": 0,
@@ -1308,8 +1308,8 @@
     {
       "scenario": "production-stack",
       "page": "feature",
-      "deltaDurationMs": 16.64,
-      "deltaQueryCount": 21,
+      "deltaDurationMs": 16.68,
+      "deltaQueryCount": 22,
       "deltaMemoryBytes": 2097152,
       "deltaRequestCount": 13,
       "deltaTransferBytes": 98013
@@ -1317,7 +1317,7 @@
     {
       "scenario": "production-stack+experimental",
       "page": "plain",
-      "deltaDurationMs": 8.679999999999996,
+      "deltaDurationMs": 8.21,
       "deltaQueryCount": 18,
       "deltaMemoryBytes": 2097152,
       "deltaRequestCount": 0,
@@ -1326,8 +1326,8 @@
     {
       "scenario": "production-stack+experimental",
       "page": "feature",
-      "deltaDurationMs": 18.700000000000003,
-      "deltaQueryCount": 23,
+      "deltaDurationMs": 17.299999999999997,
+      "deltaQueryCount": 24,
       "deltaMemoryBytes": 2097152,
       "deltaRequestCount": 13,
       "deltaTransferBytes": 98013
