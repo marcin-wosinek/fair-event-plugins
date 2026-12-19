@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: \n"
 "Last-Translator: \n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-11T06:50:03+00:00\n"
+"PO-Revision-Date: 2026-12-19T15:46:45+00:00\n"
 "POT-Creation-Date: 2026-06-17T14:13:54+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: Fair Payments Connector 1.2.0\n"
@@ -246,44 +246,48 @@ msgstr "Estado OAuth no válido o caducado. Intenta conectar de nuevo."
 msgid "The Mollie authorization response was incomplete. Please try connecting again."
 msgstr "La respuesta de autorización de Mollie estaba incompleta. Por favor, intenta conectar de nuevo."
 
-#: src/API/OAuthCallbackController.php:168
+#: src/API/OAuthCallbackController.php:190
 msgid "The Mollie connection cannot be replaced while this server lacks the Sodium encryption support needed to store it. Ask your host to restore PHP Sodium support; the existing connection then resumes without reconnecting."
 msgstr "La conexión de Mollie no puede ser reemplazada mientras este servidor carezca de la compatibilidad de cifrado Sodium necesaria para almacenarla. Pide a tu proveedor de hosting que restaure la compatibilidad con PHP Sodium; la conexión existente se reanudará sin necesidad de reconectar."
 
-#: src/API/OAuthCallbackController.php:193
+#: src/API/OAuthCallbackController.php:198
+msgid "The Mollie connection is being renewed by another request. Nothing was changed; try connecting again in a moment."
+msgstr "La conexión de Mollie se está renovando mediante otra solicitud. No se cambió nada; intenta conectar de nuevo en un momento."
+
+#: src/API/OAuthCallbackController.php:208
 msgid "The Mollie authorization could not be stored securely. Please try connecting again."
 msgstr "La autorización de Mollie no se pudo almacenar de forma segura. Por favor, intenta conectar de nuevo."
 
-#: src/API/OAuthCallbackController.php:207
+#: src/API/OAuthCallbackController.php:214
 msgid "live"
 msgstr "en vivo"
 
-#: src/API/OAuthCallbackController.php:208
+#: src/API/OAuthCallbackController.php:215
 msgid "test"
 msgstr "prueba"
 
 #. translators: %s: connection mode (live or test)
-#: src/API/OAuthCallbackController.php:212
+#: src/API/OAuthCallbackController.php:219
 #, php-format
 msgid "Reconnected to Mollie in %s mode."
 msgstr "Reconectado a Mollie en modo %s."
 
 #. translators: %s: connection mode (live or test)
-#: src/API/OAuthCallbackController.php:217
+#: src/API/OAuthCallbackController.php:224
 #, php-format
 msgid "Connected to Mollie in %s mode."
 msgstr "Conectado a Mollie en modo %s."
 
-#: src/API/OAuthCallbackController.php:236
+#: src/API/OAuthCallbackController.php:243
 msgid "Connected, but the audit entry could not be recorded."
 msgstr "Conectado, pero no se pudo registrar la entrada de auditoría."
 
-#: src/API/OAuthCallbackController.php:263
+#: src/API/OAuthCallbackController.php:270
 #: src/Admin/settings/ConnectionTab.js:317
 msgid "Disconnected from Mollie."
 msgstr "Desconectado de Mollie."
 
-#: src/API/OAuthCallbackController.php:269
+#: src/API/OAuthCallbackController.php:276
 #: src/Admin/settings/ConnectionTab.js:333
 msgid "Disconnected, but the audit entry could not be recorded."
 msgstr "Desconectado, pero no se pudo registrar la entrada de auditoría."
@@ -329,12 +333,12 @@ msgstr "Pago de %1$s %2$s"
 #: src/API/PaymentEndpoint.php:501
 #: src/API/PaymentEndpoint.php:554
 #: src/API/TransactionAPI.php:209
-#: src/API/TransactionAPI.php:379
+#: src/API/TransactionAPI.php:380
 #: src/API/TransactionsController.php:427
 #: src/API/TransactionsController.php:447
 #: src/API/TransactionsController.php:519
 #: src/API/TransactionsController.php:872
-#: src/Models/Transaction.php:761
+#: src/Models/Transaction.php:798
 msgid "Transaction not found."
 msgstr "Transacción no encontrada."
 
@@ -487,51 +491,51 @@ msgstr "La URL de redirección es obligatoria."
 msgid "Payment #%d"
 msgstr "Pago #%d"
 
-#: src/API/TransactionAPI.php:341
+#: src/API/TransactionAPI.php:342
 msgid "Failed to update transaction with payment details."
 msgstr "Error al actualizar la transacción con los detalles del pago."
 
-#: src/API/TransactionAPI.php:398
+#: src/API/TransactionAPI.php:399
 msgid "This payment can no longer be continued."
 msgstr "Este pago ya no puede continuarse."
 
-#: src/API/TransactionAPI.php:524
+#: src/API/TransactionAPI.php:525
 msgid "This transaction has no Mollie payment ID to sync."
 msgstr "Esta transacción no tiene un ID de pago de Mollie para sincronizar."
 
-#: src/API/TransactionAPI.php:715
+#: src/API/TransactionAPI.php:718
 msgid "Line items must be an array."
 msgstr "Los elementos de línea deben ser una matriz."
 
-#: src/API/TransactionAPI.php:723
+#: src/API/TransactionAPI.php:726
 msgid "At least one line item is required."
 msgstr "Se requiere al menos un elemento de línea."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:735
+#: src/API/TransactionAPI.php:738
 #, php-format
 msgid "Line item at index %d must be an array."
 msgstr "El elemento de línea en el índice %d debe ser un array."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:747
+#: src/API/TransactionAPI.php:750
 #, php-format
 msgid "Line item at index %d is missing required \"name\" field."
 msgstr "El elemento de línea en el índice %d no tiene el campo requerido «name»."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:760
+#: src/API/TransactionAPI.php:763
 #, php-format
 msgid "Line item at index %d has invalid \"amount\" field."
 msgstr "El elemento de línea en el índice %d tiene un campo «amount» inválido."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:774
+#: src/API/TransactionAPI.php:777
 #, php-format
 msgid "Line item at index %d must have positive quantity."
 msgstr "El elemento de línea en el índice %d debe tener una cantidad positiva."
 
-#: src/API/TransactionAPI.php:861
+#: src/API/TransactionAPI.php:864
 msgid "The transaction amount does not match its line items."
 msgstr "El importe de la transacción no coincide con sus artículos de línea."
 
@@ -574,7 +578,7 @@ msgid "Imported %1$d new, updated %2$d, skipped %3$d transaction(s)."
 msgstr "Se importaron %1$d nuevas, se actualizaron %2$d, se omitieron %3$d transacción(es)."
 
 #: src/API/TransactionsController.php:651
-#: src/Payment/MolliePaymentHandler.php:591
+#: src/Payment/MolliePaymentHandler.php:537
 #: src/Admin/external-updates/components/MollieImportPanel.js:129
 msgid "Mollie payments could not be loaded. Please try again."
 msgstr "No se pudieron cargar los pagos de Mollie. Por favor, inténtalo de nuevo."
@@ -642,11 +646,11 @@ msgstr "El ID de pago en el webhook no es válido."
 msgid "Transaction not found in database."
 msgstr "Transacción no encontrada en la base de datos."
 
-#: src/API/WebhookEndpoint.php:227
+#: src/API/WebhookEndpoint.php:229
 msgid "Failed to update transaction status."
 msgstr "No se pudo actualizar el estado de la transacción."
 
-#: src/API/WebhookEndpoint.php:279
+#: src/API/WebhookEndpoint.php:281
 msgid "The payment update could not be processed."
 msgstr "No se pudo procesar la actualización del pago."
 
@@ -802,22 +806,22 @@ msgstr "Cada día (resumen fair-payments)"
 msgid "Every week (fair-payments digest)"
 msgstr "Cada semana (resumen fair-payments)"
 
-#: src/Models/Transaction.php:769
+#: src/Models/Transaction.php:806
 msgid "Payment has already been initiated for this transaction. Create a new transaction to retry."
 msgstr "El pago ya ha sido iniciado para esta transacción. Crea una nueva transacción para reintentar."
 
 #. translators: %s: current transaction status
-#: src/Models/Transaction.php:779
+#: src/Models/Transaction.php:816
 #, php-format
 msgid "Transaction status must be \"draft\" to initiate payment. Current status: %s"
 msgstr "El estado de la transacción debe ser «borrador» para iniciar el pago. Estado actual: %s"
 
-#: src/Payment/MollieCredentials.php:207
+#: src/Payment/MollieCredentials.php:130
 #: src/Admin/settings/ConnectionTab.js:903
 msgid "Payments are paused: the Mollie connection is stored encrypted, but this server no longer provides the Sodium encryption support needed to read it. Ask your host to restore PHP Sodium support; the connection then resumes without reconnecting."
 msgstr "Los pagos están pausados: la conexión de Mollie está almacenada cifrada, pero este servidor ya no proporciona la compatibilidad de cifrado Sodium necesaria para leerla. Pide a tu proveedor de hosting que restaure la compatibilidad con PHP Sodium; la conexión se reanudará sin necesidad de reconectar."
 
-#: src/Payment/MollieCredentials.php:211
+#: src/Payment/MollieCredentials.php:134
 #: src/Admin/settings/ConnectionTab.js:925
 msgid "Payments are paused: the stored Mollie connection can no longer be read. This happens when the site’s security keys change or the database is moved to another site. Reconnect to Mollie to resume payments."
 msgstr "Los pagos están pausados: la conexión de Mollie almacenada ya no se puede leer. Esto ocurre cuando las claves de seguridad del sitio cambian o la base de datos se mueve a otro sitio. Reconecta con Mollie para reanudar los pagos."
@@ -826,56 +830,56 @@ msgstr "Los pagos están pausados: la conexión de Mollie almacenada ya no se pu
 msgid "Mollie is not connected. Please connect your Mollie account in settings."
 msgstr "Mollie no está conectado. Conecta tu cuenta de Mollie en los ajustes."
 
-#: src/Payment/MolliePaymentHandler.php:122
-msgid "Mollie connection lost: no refresh token was stored."
-msgstr "Conexión a Mollie perdida: no se almacenó ningún token de actualización."
-
-#: src/Payment/MolliePaymentHandler.php:159
-msgid "Mollie connection lost: the token refresh request was rejected."
-msgstr "Conexión a Mollie perdida: la solicitud de actualización de token fue rechazada."
-
-#: src/Payment/MolliePaymentHandler.php:169
-msgid "Mollie connection lost: the token refresh response was malformed."
-msgstr "Conexión a Mollie perdida: la respuesta de actualización de token estaba mal formada."
-
-#: src/Payment/MolliePaymentHandler.php:194
+#: src/Payment/MolliePaymentHandler.php:107
 msgid "Mollie access token refreshed automatically before expiry."
 msgstr "Token de acceso de Mollie actualizado automáticamente antes de que caduque."
 
-#: src/Payment/MolliePaymentHandler.php:261
+#: src/Payment/MolliePaymentHandler.php:139
+msgid "Mollie connection lost: no refresh token was stored."
+msgstr "Conexión a Mollie perdida: no se almacenó ningún token de actualización."
+
+#: src/Payment/MolliePaymentHandler.php:142
+msgid "Mollie connection lost: the token refresh response was malformed."
+msgstr "Conexión a Mollie perdida: la respuesta de actualización de token estaba mal formada."
+
+#: src/Payment/MolliePaymentHandler.php:145
+msgid "Mollie connection lost: the token refresh request was rejected."
+msgstr "Conexión a Mollie perdida: la solicitud de actualización de token fue rechazada."
+
+#: src/Payment/MolliePaymentHandler.php:204
 msgid "Failed to load Mollie connection overview: Mollie profile is not configured."
 msgstr "No se pudo cargar la descripción general de la conexión de Mollie: el perfil de Mollie no está configurado."
 
 #. translators: %s: error message
-#: src/Payment/MolliePaymentHandler.php:279
+#: src/Payment/MolliePaymentHandler.php:222
 #, php-format
 msgid "Failed to load Mollie connection overview: %s"
 msgstr "No se pudo cargar la descripción general de la conexión de Mollie: %s"
 
-#: src/Payment/MolliePaymentHandler.php:286
+#: src/Payment/MolliePaymentHandler.php:229
 msgid "Failed to load Mollie connection overview: Mollie returned data that could not be read."
 msgstr "No se pudo cargar la descripción general de la conexión de Mollie: Mollie devolvió datos que no se pudieron leer."
 
-#: src/Payment/MolliePaymentHandler.php:322
+#: src/Payment/MolliePaymentHandler.php:265
 msgid "Payment"
 msgstr "Pago"
 
-#: src/Payment/MolliePaymentHandler.php:364
+#: src/Payment/MolliePaymentHandler.php:307
 msgid "Application fee"
 msgstr "Comisión de la aplicación"
 
 #. translators: %s: error message
-#: src/Payment/MolliePaymentHandler.php:530
+#: src/Payment/MolliePaymentHandler.php:476
 #, php-format
 msgid "Failed to retrieve payment: %s"
 msgstr "Error al recuperar el pago: %s"
 
-#: src/Payment/MolliePaymentHandler.php:536
+#: src/Payment/MolliePaymentHandler.php:482
 msgid "Failed to retrieve payment: Mollie returned a payment that could not be read."
 msgstr "No se pudo recuperar el pago: Mollie devolvió un pago que no se pudo leer."
 
 #. translators: %s: error message
-#: src/Payment/MolliePaymentHandler.php:673
+#: src/Payment/MolliePaymentHandler.php:620
 #, php-format
 msgid "Failed to list balance transactions: %s"
 msgstr "Error al listar las transacciones de saldo: %s"
@@ -1884,11 +1888,11 @@ msgstr "Comisión de Mollie"
 msgid "Failed to load dashboard data."
 msgstr "No se pudieron cargar los datos del escritorio."
 
-#. translators: %d: integration fee percentage
+#. translators: %1$d: integration fee percentage
 #: src/Admin/fee-dashboard/FeeDashboardApp.js:262
 #, js-format
-msgid "The integration fee is %d%% of ticket sales, with no monthly cap. It is waived through 31 December 2026. Mollie processing fees apply separately."
-msgstr "La comisión de integración es del %d%% de las ventas de entradas, sin límite mensual. No se cobra hasta el 31 de diciembre de 2026. Las comisiones de procesamiento de Mollie se aplican por separado."
+msgid "The integration fee is %1$d%% of ticket sales, with no monthly cap. It is waived through 28 February 2027, and the %1$d%% rate starts on 1 March 2027. Mollie processing fees apply separately."
+msgstr "La tarifa de integración es del %1$d%% de las ventas de entradas, sin límite mensual. Se exime hasta el 28 de febrero de 2027, y la tarifa del %1$d%% comienza el 1 de marzo de 2027. Las tarifas de procesamiento de Mollie se aplican por separado."
 
 #: src/Admin/fee-dashboard/FeeDashboardApp.js:294
 msgid "Previous month"

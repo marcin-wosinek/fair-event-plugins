@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-11T06:49:44+00:00\n"
-"Project-Id-Version: Fair Audience 2.3.0\n"
+"POT-Creation-Date: 2026-12-19T15:46:36+00:00\n"
+"Project-Id-Version: Fair Audience 2.3.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-audience\n"
 "X-Domain: fair-audience\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -109,7 +109,7 @@ msgstr ""
 
 #: src/API/AudienceSignupController.php:312
 #: src/API/MailingSignupController.php:395
-#: src/blocks/mailing-signup/editor.js:84
+#: src/blocks/mailing-signup/editor.js:66
 #: src/blocks/mailing-signup/frontend.js:132
 msgid "Please check your email to confirm your subscription."
 msgstr ""
@@ -203,11 +203,9 @@ msgstr ""
 #: src/API/EventParticipantsController.php:576
 #: src/API/EventParticipantsController.php:1073
 #: src/API/EventParticipantsController.php:2944
-#: src/API/EventSignupController.php:357
-#: src/API/EventSignupController.php:831
-#: src/API/EventSignupController.php:2141
-#: src/API/EventSignupController.php:2352
-#: src/API/EventSignupController.php:2616
+#: src/API/EventSignupController.php:323
+#: src/API/EventSignupController.php:2144
+#: src/API/EventSignupController.php:2355
 #: src/Services/EmailService.php:309
 #: src/Services/EmailService.php:842
 #: src/Services/EmailService.php:1871
@@ -215,7 +213,7 @@ msgid "Event not found."
 msgstr ""
 
 #: src/API/EventParticipantsController.php:967
-#: src/API/EventSignupController.php:1678
+#: src/API/EventSignupController.php:1681
 #: src/Services/EmailService.php:1446
 msgid "Event Signup"
 msgstr ""
@@ -441,217 +439,215 @@ msgstr ""
 msgid "You must be logged in or have a valid signup link."
 msgstr ""
 
-#: src/API/EventSignupController.php:315
-msgid "This link is invalid or has expired."
-msgstr ""
-
-#: src/API/EventSignupController.php:324
-msgid "This registration link has expired. Please fill in the form again."
-msgstr ""
-
-#: src/API/EventSignupController.php:386
-#: src/API/EventSignupController.php:859
-#: src/API/EventSignupController.php:2645
+#: src/API/EventSignupController.php:349
 msgid "Could not find your participant profile."
 msgstr ""
 
-#: src/API/EventSignupController.php:463
+#: src/API/EventSignupController.php:382
+msgid "This link is invalid or has expired."
+msgstr ""
+
+#: src/API/EventSignupController.php:391
+msgid "This registration link has expired. Please fill in the form again."
+msgstr ""
+
+#: src/API/EventSignupController.php:498
 msgid "Your tickets for this date now belong to someone else. Buy a new ticket from the event page."
 msgstr ""
 
-#: src/API/EventSignupController.php:485
-#: src/API/EventSignupController.php:2169
-#: src/API/EventSignupController.php:2279
+#: src/API/EventSignupController.php:520
+#: src/API/EventSignupController.php:2172
+#: src/API/EventSignupController.php:2282
 msgid "You are already signed up for this event."
 msgstr ""
 
-#: src/API/EventSignupController.php:554
-#: src/API/EventSignupController.php:718
+#: src/API/EventSignupController.php:589
+#: src/API/EventSignupController.php:753
 msgid "You have successfully signed up for the event!"
 msgstr ""
 
-#: src/API/EventSignupController.php:583
+#: src/API/EventSignupController.php:618
 msgid "Please select at least one occurrence."
 msgstr ""
 
-#: src/API/EventSignupController.php:591
-#: src/API/EventSignupController.php:602
+#: src/API/EventSignupController.php:626
+#: src/API/EventSignupController.php:637
 msgid "Invalid ticket type."
 msgstr ""
 
-#: src/API/EventSignupController.php:613
+#: src/API/EventSignupController.php:648
 msgid "One of the selected occurrences is not valid for this ticket."
 msgstr ""
 
 #. translators: %d: minimum number of occurrences required
-#: src/API/EventSignupController.php:626
+#: src/API/EventSignupController.php:661
 #, php-format
 msgid "Please select at least %d occurrence."
 msgid_plural "Please select at least %d occurrences."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/API/EventSignupController.php:653
+#: src/API/EventSignupController.php:688
 msgid "You are already signed up for these occurrences."
 msgstr ""
 
 #. translators: %s: event title or occurrence date/time label
-#: src/API/EventSignupController.php:691
-#: src/API/EventSignupController.php:784
-#: src/API/EventSignupController.php:1715
+#: src/API/EventSignupController.php:726
+#: src/API/EventSignupController.php:819
+#: src/API/EventSignupController.php:1718
 #, php-format
 msgid "Signup for %s"
 msgstr ""
 
-#: src/API/EventSignupController.php:728
-#: src/API/EventSignupController.php:1760
-#: src/API/EventSignupController.php:1772
-#: src/API/EventSignupController.php:1946
+#: src/API/EventSignupController.php:763
+#: src/API/EventSignupController.php:1763
+#: src/API/EventSignupController.php:1775
+#: src/API/EventSignupController.php:1949
 msgid "Paid signup is not available because the payment plugin is not configured."
 msgstr ""
 
-#: src/API/EventSignupController.php:745
+#: src/API/EventSignupController.php:780
 msgid "One of the selected occurrences is fully booked."
 msgstr ""
 
-#: src/API/EventSignupController.php:882
+#: src/API/EventSignupController.php:885
 msgid "You need an active signup before you can add activities."
 msgstr ""
 
-#: src/API/EventSignupController.php:917
+#: src/API/EventSignupController.php:920
 msgid "No new activities to add."
 msgstr ""
 
-#: src/API/EventSignupController.php:957
+#: src/API/EventSignupController.php:960
 msgid "Your activities have been added!"
 msgstr ""
 
-#: src/API/EventSignupController.php:1018
-#: src/API/EventSignupController.php:1030
+#: src/API/EventSignupController.php:1021
+#: src/API/EventSignupController.php:1033
 msgid "Paid activities are not available because the payment plugin is not configured."
 msgstr ""
 
 #. translators: %s: event title
-#: src/API/EventSignupController.php:1037
+#: src/API/EventSignupController.php:1040
 #, php-format
 msgid "Added activities for %s"
 msgstr ""
 
-#: src/API/EventSignupController.php:1130
+#: src/API/EventSignupController.php:1133
 msgid "This ticket type is not currently on sale."
 msgstr ""
 
-#: src/API/EventSignupController.php:1190
+#: src/API/EventSignupController.php:1193
 msgid "This ticket type is sold out. Please pick another option."
 msgstr ""
 
-#: src/API/EventSignupController.php:1223
+#: src/API/EventSignupController.php:1226
 msgid "This ticket type is no longer available. Please pick another option."
 msgstr ""
 
 #. translators: %s: activity name
-#: src/API/EventSignupController.php:1375
+#: src/API/EventSignupController.php:1378
 #, php-format
 msgid "\"%s\" is not currently on sale. Reload the page and choose again."
 msgstr ""
 
-#: src/API/EventSignupController.php:1503
+#: src/API/EventSignupController.php:1506
 msgid "Your activities could not be saved. Please try again."
 msgstr ""
 
-#: src/API/EventSignupController.php:1530
+#: src/API/EventSignupController.php:1533
 #: src/Services/TicketActivities.php:274
 msgid "You no longer hold a ticket that can receive activities."
 msgstr ""
 
-#: src/API/EventSignupController.php:1548
+#: src/API/EventSignupController.php:1551
 msgid "This ticket can no longer receive activities. Reload the page to see your current tickets."
 msgstr ""
 
-#: src/API/EventSignupController.php:1785
+#: src/API/EventSignupController.php:1788
 msgid "This event is fully booked."
 msgstr ""
 
 #. translators: %s: ticket type name
-#: src/API/EventSignupController.php:1914
+#: src/API/EventSignupController.php:1917
 #, php-format
 msgid "Upgrade to series pass: %s"
 msgstr ""
 
-#: src/API/EventSignupController.php:1937
+#: src/API/EventSignupController.php:1940
 msgid "Your series pass is now active!"
 msgstr ""
 
 #. translators: %s: event title
-#: src/API/EventSignupController.php:1959
+#: src/API/EventSignupController.php:1962
 #, php-format
 msgid "Series pass upgrade for %s"
 msgstr ""
 
-#: src/API/EventSignupController.php:1998
+#: src/API/EventSignupController.php:2001
 msgid "Invalid transaction."
 msgstr ""
 
-#: src/API/EventSignupController.php:2006
+#: src/API/EventSignupController.php:2009
 msgid "Payment plugin is missing."
 msgstr ""
 
-#: src/API/EventSignupController.php:2015
-#: src/API/EventSignupController.php:2080
+#: src/API/EventSignupController.php:2018
+#: src/API/EventSignupController.php:2083
 msgid "Transaction not found."
 msgstr ""
 
-#: src/API/EventSignupController.php:2056
+#: src/API/EventSignupController.php:2059
 msgid "You are not authorized to retry this payment."
 msgstr ""
 
-#: src/API/EventSignupController.php:2092
+#: src/API/EventSignupController.php:2095
 msgid "This payment cannot be retried."
 msgstr ""
 
-#: src/API/EventSignupController.php:2110
+#: src/API/EventSignupController.php:2113
 msgid "This payment is not retriable from this endpoint."
 msgstr ""
 
-#: src/API/EventSignupController.php:2132
-#: src/API/EventSignupController.php:2343
+#: src/API/EventSignupController.php:2135
+#: src/API/EventSignupController.php:2346
 msgid "This payment is missing context needed to retry."
 msgstr ""
 
-#: src/API/EventSignupController.php:2263
-#: src/API/EventSignupController.php:2286
+#: src/API/EventSignupController.php:2266
+#: src/API/EventSignupController.php:2289
 msgid "This booking is no longer held. Please sign up again."
 msgstr ""
 
-#: src/API/EventSignupController.php:2364
+#: src/API/EventSignupController.php:2367
 msgid "Your signup is no longer active."
 msgstr ""
 
-#: src/API/EventSignupController.php:2377
+#: src/API/EventSignupController.php:2380
 msgid "Your ticket is no longer active."
 msgstr ""
 
-#: src/API/EventSignupController.php:2396
+#: src/API/EventSignupController.php:2399
 msgid "These activities are already on your signup."
 msgstr ""
 
-#: src/API/EventSignupController.php:2458
+#: src/API/EventSignupController.php:2461
 msgid "Original line items could not be loaded."
 msgstr ""
 
-#: src/API/EventSignupController.php:2591
+#: src/API/EventSignupController.php:2594
 msgid "Redirecting to payment…"
 msgstr ""
 
-#: src/API/EventSignupController.php:2666
+#: src/API/EventSignupController.php:2634
 msgid "You are not signed up for this event."
 msgstr ""
 
-#: src/API/EventSignupController.php:2678
+#: src/API/EventSignupController.php:2646
 msgid "This signup has tickets and cannot be cancelled here. Please contact the organizer."
 msgstr ""
 
-#: src/API/EventSignupController.php:2694
+#: src/API/EventSignupController.php:2662
 msgid "You have been removed from this event."
 msgstr ""
 
@@ -810,28 +806,28 @@ msgid "Chosen event feed IDs, with the selected mode."
 msgstr ""
 
 #: src/blocks/audience-signup/render.php:192
-#: src/blocks/mailing-signup/render.php:99
+#: src/blocks/mailing-signup/render.php:76
 msgid "First Name"
 msgstr ""
 
 #: src/blocks/audience-signup/render.php:199
-#: src/blocks/mailing-signup/render.php:106
+#: src/blocks/mailing-signup/render.php:83
 msgid "Enter your first name"
 msgstr ""
 
 #: src/blocks/audience-signup/render.php:205
-#: src/blocks/mailing-signup/render.php:112
+#: src/blocks/mailing-signup/render.php:89
 msgid "Last Name"
 msgstr ""
 
 #: src/blocks/audience-signup/render.php:211
-#: src/blocks/mailing-signup/render.php:119
+#: src/blocks/mailing-signup/render.php:96
 msgid "Enter your last name"
 msgstr ""
 
 #: src/blocks/audience-signup/render.php:217
 #: src/blocks/event-interest/render.php:122
-#: src/blocks/mailing-signup/render.php:125
+#: src/blocks/mailing-signup/render.php:102
 #: src/Services/EmailService.php:1256
 #: src/Admin/all-participants/AllParticipants.js:121
 #: src/Admin/all-participants/ImportAudienceModal.js:43
@@ -844,7 +840,7 @@ msgid "Email"
 msgstr ""
 
 #: src/blocks/audience-signup/render.php:224
-#: src/blocks/mailing-signup/render.php:132
+#: src/blocks/mailing-signup/render.php:109
 msgid "Enter your email"
 msgstr ""
 
@@ -870,7 +866,7 @@ msgstr ""
 
 #: src/blocks/audience-signup/render.php:393
 #: src/blocks/event-interest/render.php:161
-#: src/blocks/mailing-signup/render.php:158
+#: src/blocks/mailing-signup/render.php:130
 #: src/Hooks/SignupHookBridge.php:591
 #: src/Hooks/SignupHookBridge.php:715
 msgid "Not you? Start fresh"
@@ -902,7 +898,7 @@ msgstr ""
 msgid "Website"
 msgstr ""
 
-#: src/blocks/mailing-signup/render.php:139
+#: src/blocks/mailing-signup/render.php:121
 msgid "I am interested in:"
 msgstr ""
 
@@ -1474,7 +1470,7 @@ msgstr ""
 #: src/Services/EmailService.php:1522
 #: src/Services/EmailService.php:1589
 #: src/Admin/custom-mail/CustomMail.js:513
-#: src/Admin/events-list/EventsList.js:38
+#: src/Admin/events-list/EventsList.js:39
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1057
 #: src/Admin/participant-detail/ParticipantDetail.js:369
 #: src/Admin/participant-detail/ParticipantDetail.js:451
@@ -3063,7 +3059,7 @@ msgid "Audience"
 msgstr ""
 
 #: src/Admin/custom-mail/CustomMail.js:531
-#: src/Admin/events-list/EventsList.js:66
+#: src/Admin/events-list/EventsList.js:67
 #: src/Admin/manage-event-audience-tab/AssignTicketModal.js:335
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1992
 msgid "Participants"
@@ -3185,7 +3181,7 @@ msgstr ""
 #: src/Admin/custom-mail/MailDetail.js:189
 #: src/Admin/custom-mail/MailHistory.js:123
 #: src/Admin/custom-mail/MailHistory.js:193
-#: src/Admin/events-list/EventsList.js:53
+#: src/Admin/events-list/EventsList.js:54
 #: src/Admin/participant-detail/ParticipantDetail.js:370
 #: src/Admin/participant-detail/ParticipantPurchases.js:159
 #: src/blocks/audience-signup/QuestionBuilder.js:19
@@ -3584,19 +3580,19 @@ msgstr ""
 msgid "this event"
 msgstr ""
 
-#: src/Admin/events-list/EventsList.js:84
+#: src/Admin/events-list/EventsList.js:85
 msgid "Edit Event"
 msgstr ""
 
-#: src/Admin/events-list/EventsList.js:91
+#: src/Admin/events-list/EventsList.js:92
 msgid "View Event"
 msgstr ""
 
-#: src/Admin/events-list/EventsList.js:98
+#: src/Admin/events-list/EventsList.js:99
 msgid "Questionnaire Responses"
 msgstr ""
 
-#: src/Admin/events-list/EventsList.js:177
+#: src/Admin/events-list/EventsList.js:110
 #: src/Admin/participant-detail/ParticipantDetail.js:359
 msgid "Events"
 msgstr ""
@@ -4868,13 +4864,13 @@ msgstr ""
 
 #: src/blocks/audience-signup/editor.js:35
 #: src/blocks/event-interest/editor.js:26
-#: src/blocks/mailing-signup/editor.js:66
+#: src/blocks/mailing-signup/editor.js:48
 msgid "Form Settings"
 msgstr ""
 
 #: src/blocks/audience-signup/editor.js:37
 #: src/blocks/event-interest/editor.js:28
-#: src/blocks/mailing-signup/editor.js:68
+#: src/blocks/mailing-signup/editor.js:50
 msgid "Submit Button Text"
 msgstr ""
 
@@ -4884,7 +4880,7 @@ msgstr ""
 
 #: src/blocks/audience-signup/editor.js:48
 #: src/blocks/event-interest/editor.js:42
-#: src/blocks/mailing-signup/editor.js:79
+#: src/blocks/mailing-signup/editor.js:61
 msgid "Success Message"
 msgstr ""
 
@@ -5072,40 +5068,40 @@ msgstr ""
 msgid "Failed to register your interest. Please try again."
 msgstr ""
 
-#: src/blocks/mailing-signup/editor.js:76
-msgid "Subscribe"
-msgstr ""
-
-#: src/blocks/mailing-signup/editor.js:88
-msgid "Message shown after successful signup."
-msgstr ""
-
-#: src/blocks/mailing-signup/editor.js:95
+#: src/blocks/mailing-signup/editor.js:19
 msgid "Category Preferences"
 msgstr ""
 
-#: src/blocks/mailing-signup/editor.js:98
+#: src/blocks/mailing-signup/editor.js:20
 msgid "Show category preferences"
 msgstr ""
 
-#: src/blocks/mailing-signup/editor.js:106
+#: src/blocks/mailing-signup/editor.js:21
 msgid "Let subscribers choose which categories of content they want to receive."
 msgstr ""
 
-#: src/blocks/mailing-signup/editor.js:117
+#: src/blocks/mailing-signup/editor.js:25
 msgid "Select which categories to show in the form. If none are selected, all categories will be shown."
 msgstr ""
 
-#: src/blocks/mailing-signup/editor.js:124
+#: src/blocks/mailing-signup/editor.js:29
 msgid "Available categories"
 msgstr ""
 
-#: src/blocks/mailing-signup/editor.js:148
+#: src/blocks/mailing-signup/editor.js:30
 msgid "Preselected categories"
 msgstr ""
 
-#: src/blocks/mailing-signup/editor.js:154
+#: src/blocks/mailing-signup/editor.js:31
 msgid "Categories checked by default when the form loads."
+msgstr ""
+
+#: src/blocks/mailing-signup/editor.js:58
+msgid "Subscribe"
+msgstr ""
+
+#: src/blocks/mailing-signup/editor.js:70
+msgid "Message shown after successful signup."
 msgstr ""
 
 #: src/blocks/mailing-signup/frontend.js:158
