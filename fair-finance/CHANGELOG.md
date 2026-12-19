@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.10.0
+
+### Minor Changes
+
+- b9abcbc: These plugins now require WordPress 7.0 or later, the same minimum as the rest
+  of the Fair Event Plugins. Upgrade WordPress before installing this release:
+  older WordPress versions won't install it, and those sites stay on the release
+  they already have without receiving further fixes.
+
+### Patch Changes
+
+- Updated dependencies [b9abcbc]
+    - fair-payments-connector@2.11.0
+
 ## 1.9.2
 
 ### Patch Changes

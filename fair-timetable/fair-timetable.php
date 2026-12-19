@@ -3,7 +3,7 @@
  * Plugin Name: Fair Timetable
  * Plugin URI: https://github.com/marcin-wosinek/fair-event-plugins
  * Description: Timetable management plugin for events & weekly activities.
- * Version: 0.8.3
+ * Version: 0.9.0
  * Requires at least: 7.0
  * Requires PHP: 8.0
  * Author: Marcin Wosinek
