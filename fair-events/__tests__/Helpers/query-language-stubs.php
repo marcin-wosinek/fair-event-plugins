@@ -11,9 +11,21 @@ $GLOBALS['_fair_query_pll'] = array(
 	'default'    => 'en',
 	'current'    => 'en',
 	'post_types' => array( 'fair_event' ),
+	'taxonomies' => array( 'category' ),
 	'terms'      => array(
 		'en' => 11,
 		'fr' => 12,
+	),
+	// Category ID => language => category ID.
+	'categories' => array(
+		5 => array(
+			'en' => 5,
+			'fr' => 6,
+		),
+		6 => array(
+			'en' => 5,
+			'fr' => 6,
+		),
 	),
 );
 
@@ -64,4 +76,25 @@ function pll_current_language() {
  */
 function pll_is_translated_post_type( $post_type ) {
 	return in_array( $post_type, $GLOBALS['_fair_query_pll']['post_types'], true );
+}
+
+/**
+ * Stub for Polylang's taxonomy translation setting.
+ *
+ * @param string $taxonomy Taxonomy.
+ * @return bool
+ */
+function pll_is_translated_taxonomy( $taxonomy ) {
+	return in_array( $taxonomy, $GLOBALS['_fair_query_pll']['taxonomies'], true );
+}
+
+/**
+ * Stub for Polylang's term translations.
+ *
+ * @param int    $term_id  Term ID.
+ * @param string $language Language slug.
+ * @return int|false
+ */
+function pll_get_term( $term_id, $language ) {
+	return $GLOBALS['_fair_query_pll']['categories'][ $term_id ][ $language ] ?? false;
 }

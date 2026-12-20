@@ -133,7 +133,8 @@ function pll_get_post_language( $post_id, $field = 'slug' ) {
 /**
  * Test-only Polylang query languages (#2786), from the
  * fair_e2e_polylang_query option set through the fair-e2e/v1/polylang-query
- * route below: { default, languages, post_types }. Without that option
+ * route below: { default, languages, post_types, taxonomies,
+ * term_translations }. Without that option
  * these report no language, like a site without Polylang.
  *
  * @return array Configuration, or an empty array.
@@ -182,6 +183,31 @@ function pll_is_translated_post_type( $post_type ) {
 	return (bool) array_intersect( (array) $post_type, $managed );
 }
 
+/**
+ * Test-only Polylang taxonomy translation setting (#2796).
+ *
+ * @param string|string[] $taxonomy Taxonomies; true when any is managed.
+ * @return bool
+ */
+function pll_is_translated_taxonomy( $taxonomy ) {
+	$managed = (array) ( fair_e2e_polylang_query()['taxonomies'] ?? array() );
+	return (bool) array_intersect( (array) $taxonomy, $managed );
+}
+
+/**
+ * Test-only Polylang term translation (#2796), from the configured
+ * `term_translations` (term ID => language slug => term ID).
+ *
+ * @param int    $term_id  Term ID.
+ * @param string $language Language slug, the current one by default.
+ * @return int|false Translated term ID, or false without a translation.
+ */
+function pll_get_term( $term_id, $language = '' ) {
+	$language     = '' === $language ? pll_current_language() : $language;
+	$translations = (array) ( fair_e2e_polylang_query()['term_translations'] ?? array() );
+	return isset( $translations[ $term_id ][ $language ] ) ? (int) $translations[ $term_id ][ $language ] : false;
+}
+
 // Polylang's private language taxonomy, for the query stub below.
 add_action(
 	'init',
@@ -201,9 +227,9 @@ add_action(
 );
 
 // Like Polylang's frontend, restrict a public query on a managed post type
-// that names no language to the current language. Unlike real Polylang, a
-// category filter does not disable this, so specs can isolate fixtures by
-// category.
+// that names no language to the current language. As in real Polylang, a
+// filter by a managed taxonomy disables this; specs that isolate fixtures by
+// category leave categories unmanaged to keep it.
 add_action(
 	'parse_query',
 	static function ( $query ) {
@@ -216,7 +242,8 @@ add_action(
 			return;
 		}
 		foreach ( (array) ( $vars['tax_query'] ?? array() ) as $clause ) {
-			if ( is_array( $clause ) && 'language' === ( $clause['taxonomy'] ?? '' ) ) {
+			$taxonomy = is_array( $clause ) ? (string) ( $clause['taxonomy'] ?? '' ) : '';
+			if ( 'language' === $taxonomy || pll_is_translated_taxonomy( $taxonomy ) ) {
 				return;
 			}
 		}
@@ -412,9 +439,16 @@ add_action(
 					update_option(
 						'fair_e2e_polylang_query',
 						'' === $default ? array() : array(
-							'default'    => $default,
-							'languages'  => $languages,
-							'post_types' => array_values( array_map( 'sanitize_key', (array) $request->get_param( 'post_types' ) ) ),
+							'default'           => $default,
+							'languages'         => $languages,
+							'post_types'        => array_values( array_map( 'sanitize_key', (array) $request->get_param( 'post_types' ) ) ),
+							'taxonomies'        => array_values( array_map( 'sanitize_key', (array) $request->get_param( 'taxonomies' ) ) ),
+							'term_translations' => array_map(
+								static function ( $translations ) {
+									return array_map( 'absint', (array) $translations );
+								},
+								(array) $request->get_param( 'term_translations' )
+							),
 						),
 						false
 					);

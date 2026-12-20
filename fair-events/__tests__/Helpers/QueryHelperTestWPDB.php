@@ -35,7 +35,14 @@ class QueryHelperTestWPDB {
 	public $term_relationships = 'wp_term_relationships';
 
 	/**
-	 * Substitute %s/%d/%f placeholders in order, quoting strings — close
+	 * Term taxonomy table name, as wpdb exposes it.
+	 *
+	 * @var string
+	 */
+	public $term_taxonomy = 'wp_term_taxonomy';
+
+	/**
+	 * Substitute %s/%d/%f/%i placeholders in order, quoting strings — close
 	 * enough to wpdb::prepare() for asserting on the resulting SQL fragment.
 	 *
 	 * @param string $query   Query with placeholders.
@@ -48,8 +55,17 @@ class QueryHelperTestWPDB {
 		}
 
 		foreach ( $args as $arg ) {
-			$replacement = is_string( $arg ) ? "'" . $arg . "'" : (string) $arg;
-			$query       = preg_replace( '/%[sdf]/', str_replace( '$', '\\$', $replacement ), $query, 1 );
+			$query = preg_replace_callback(
+				'/%[sdfi]/',
+				static function ( $matches ) use ( $arg ) {
+					if ( '%i' === $matches[0] ) {
+						return '`' . $arg . '`';
+					}
+					return is_string( $arg ) ? "'" . $arg . "'" : (string) $arg;
+				},
+				$query,
+				1
+			);
 		}
 
 		return $query;

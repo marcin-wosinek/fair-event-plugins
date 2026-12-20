@@ -1,6 +1,7 @@
 <?php
 /**
- * QueryHelper default-language fallback tests (#2786).
+ * QueryHelper page-language tests: the default-language fallback (#2786),
+ * linked translations and translated categories (#2796).
  *
  * Each test runs in its own process with Polylang stubs, so Polylang stays
  * absent for the rest of the suite.
@@ -16,8 +17,10 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Tests for QueryHelper::apply_language_fallback() and
- * QueryHelper::filter_language_fallback_types().
+ * Tests for QueryHelper::apply_language_fallback(),
+ * QueryHelper::filter_language_fallback_types(),
+ * QueryHelper::apply_translation_links() and
+ * QueryHelper::resolve_categories().
  */
 class QueryHelperLanguageFallbackTest extends TestCase {
 
@@ -183,5 +186,114 @@ class QueryHelperLanguageFallbackTest extends TestCase {
 		QueryHelper::apply_language_fallback( $query );
 
 		$this->assertSame( 'WHERE 1=1', QueryHelper::filter_language_fallback_types( 'WHERE 1=1', $query ) );
+	}
+
+	/**
+	 * In a secondary language, the join displays only published posts
+	 * assigned that language, linked through either link record.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_secondary_language_joins_linked_translations() {
+		$query                                 = self::query();
+		$GLOBALS['_fair_query_pll']['current'] = 'fr';
+
+		QueryHelper::apply_translation_links( $query );
+		$join = QueryHelper::join_dates_table( '', $query );
+
+		$this->assertTrue( QueryHelper::uses_translation_links( $query ) );
+		$this->assertStringContainsString( 'FROM `wp_fair_event_date_posts` edp INNER JOIN `wp_fair_event_dates` ed', $join );
+		$this->assertStringContainsString( 'fair_lang.term_taxonomy_id = 12', $join );
+		$this->assertStringContainsString( "fair_post.post_status = 'publish' AND fair_post.post_type IN ( 'fair_event' ) AND fair_lang.object_id IS NOT NULL", $join );
+		$this->assertStringNotContainsString( 'NOT EXISTS', $join );
+		$this->assertStringContainsString( 'fair_ed_displayed.post_id = wp_posts.ID', $join );
+		$this->assertStringContainsString( 'COALESCE( wp_fair_event_dates.master_id, wp_fair_event_dates.id ) = fair_ed_displayed.event_date_id', $join );
+	}
+
+	/**
+	 * In the default language, posts of managed types with no language are
+	 * eligible too.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_default_language_joins_unassigned_posts_of_managed_types() {
+		$query = self::query( array( 'post_type' => array( 'fair_event', 'page' ) ) );
+
+		QueryHelper::apply_translation_links( $query );
+		$join = QueryHelper::join_dates_table( '', $query );
+
+		$this->assertStringContainsString( 'fair_lang.term_taxonomy_id = 11', $join );
+		$this->assertStringContainsString( "fair_post.post_type IN ( 'fair_event', 'page' )", $join );
+		$this->assertStringContainsString( "( fair_lang.object_id IS NOT NULL OR ( fair_post.post_type IN ( 'fair_event' ) AND NOT EXISTS (", $join );
+	}
+
+	/**
+	 * Queries that do not follow the page language keep the primary-post
+	 * join, even with a state passed in by the caller.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_other_queries_keep_primary_posts() {
+		$state = array(
+			QueryHelper::TRANSLATION_STATE_VAR => array(
+				'managed_types' => array( 'fair_event' ),
+			),
+		);
+
+		$queries = array(
+			self::query( $state + array( 'lang' => 'fr' ) ),
+			self::query( $state + array( 'post_type' => array( 'page' ) ) ),
+			self::query( $state + array( QueryHelper::LANGUAGE_FALLBACK_VAR => false ) ),
+		);
+		foreach ( $queries as $query ) {
+			QueryHelper::apply_translation_links( $query );
+
+			$this->assertFalse( QueryHelper::uses_translation_links( $query ) );
+			$this->assertStringStartsWith( ' LEFT JOIN wp_fair_event_dates ON ( wp_posts.ID = wp_fair_event_dates.event_id', QueryHelper::join_dates_table( '', $query ) );
+		}
+
+		$GLOBALS['_fair_query_pll']['current'] = false;
+		$no_language                           = self::query();
+		QueryHelper::apply_translation_links( $no_language );
+		$this->assertFalse( QueryHelper::uses_translation_links( $no_language ) );
+	}
+
+	/**
+	 * The links of given posts are read from both link records.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_event_links_sql_for_posts() {
+		self::query();
+
+		$this->assertSame(
+			'SELECT COALESCE( ed.master_id, ed.id ) AS event_date_id, ed.event_id AS post_id, ed.master_id IS NULL AS is_primary FROM `wp_fair_event_dates` ed WHERE ed.event_id IN ( 3, 4 ) UNION ALL SELECT COALESCE( ed.master_id, ed.id ), edp.post_id, 0 FROM `wp_fair_event_date_posts` edp INNER JOIN `wp_fair_event_dates` ed ON ed.id = edp.event_date_id WHERE edp.post_id IN ( 3, 4 )',
+			QueryHelper::event_links_sql( array( 3, 4 ) )
+		);
+	}
+
+	/**
+	 * Selected categories resolve to the page language once each; one
+	 * without an equivalent keeps its own ID.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_categories_resolve_to_the_page_language() {
+		self::query();
+
+		$this->assertSame( array( 5, 9 ), QueryHelper::resolve_categories( array( '6', 5, 9 ) ) );
+
+		$GLOBALS['_fair_query_pll']['current'] = 'fr';
+		$this->assertSame( array( 6, 9 ), QueryHelper::resolve_categories( array( 5, 9 ) ) );
+
+		$GLOBALS['_fair_query_pll']['taxonomies'] = array();
+		$this->assertSame( array( 5, 9 ), QueryHelper::resolve_categories( array( 5, 9 ) ) );
+	}
+
+	/**
+	 * Without Polylang, selected categories are used as they are.
+	 */
+	public function test_categories_are_unchanged_without_polylang() {
+		$this->assertSame( array( 5, 9 ), QueryHelper::resolve_categories( array( 5, 9 ) ) );
 	}
 }

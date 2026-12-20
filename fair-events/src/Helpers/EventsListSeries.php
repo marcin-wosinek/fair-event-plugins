@@ -49,7 +49,8 @@ class EventsListSeries {
 
 	/**
 	 * Next upcoming rows already loaded during this request, keyed by the
-	 * list's boundary and then by post ID (null when the post has none).
+	 * list's boundary and link mode (see next_row_cache_key()) and then by
+	 * post ID (null when the post has none).
 	 *
 	 * @var array<string, array<int, EventDates|null>>
 	 */
@@ -220,12 +221,13 @@ class EventsListSeries {
 	 * QueryHelper's MIN(start) ordering sorted it by — summarized as a series
 	 * when that row belongs to one.
 	 *
-	 * @param int    $post_id Post ID.
-	 * @param string $now     Naive site-local 'Y-m-d H:i:s' boundary.
+	 * @param int    $post_id           Post ID.
+	 * @param string $now               Naive site-local 'Y-m-d H:i:s' boundary.
+	 * @param bool   $translation_links Whether the list resolves linked translations.
 	 * @return string|null Plain text, or null when the post has no upcoming occurrence.
 	 */
-	public static function upcoming_date_text_for_post( $post_id, $now ) {
-		$row = self::get_next_row_for_post( $post_id, $now );
+	public static function upcoming_date_text_for_post( $post_id, $now, $translation_links = false ) {
+		$row = self::get_next_row_for_post( $post_id, $now, $translation_links );
 
 		if ( ! $row ) {
 			return null;
@@ -253,17 +255,29 @@ class EventsListSeries {
 	/**
 	 * Earliest upcoming active row (see EventTimingSql::upcoming()) that
 	 * QueryHelper's join matches to this post: rows linked directly, plus
-	 * generated rows whose master is linked to it.
+	 * generated rows whose master is linked to it. With `$translation_links`,
+	 * a post also matches the events it is a secondary post of.
 	 *
-	 * @param int    $post_id Post ID.
-	 * @param string $now     Naive site-local 'Y-m-d H:i:s' boundary.
+	 * @param int    $post_id           Post ID.
+	 * @param string $now               Naive site-local 'Y-m-d H:i:s' boundary.
+	 * @param bool   $translation_links Whether the list resolves linked translations.
 	 * @return EventDates|null
 	 */
-	private static function get_next_row_for_post( $post_id, $now ) {
+	private static function get_next_row_for_post( $post_id, $now, $translation_links = false ) {
 		global $wpdb;
 
-		if ( isset( self::$next_row_cache[ $now ] ) && array_key_exists( (int) $post_id, self::$next_row_cache[ $now ] ) ) {
-			return self::$next_row_cache[ $now ][ (int) $post_id ];
+		if ( $translation_links ) {
+			self::preload_next_rows( array( $post_id ), $now, true );
+		}
+
+		$cache_key = self::next_row_cache_key( $now, $translation_links );
+		if ( isset( self::$next_row_cache[ $cache_key ] ) && array_key_exists( (int) $post_id, self::$next_row_cache[ $cache_key ] ) ) {
+			return self::$next_row_cache[ $cache_key ][ (int) $post_id ];
+		}
+
+		// Only reached for a post ID preload_next_rows() rejects.
+		if ( $translation_links ) {
+			return null;
 		}
 
 		$table_name = $wpdb->prefix . 'fair_event_dates';
@@ -288,19 +302,32 @@ class EventsListSeries {
 	}
 
 	/**
+	 * Key of $next_row_cache for a boundary and link mode.
+	 *
+	 * @param string $now               Naive site-local 'Y-m-d H:i:s' boundary.
+	 * @param bool   $translation_links Whether the list resolves linked translations.
+	 * @return string
+	 */
+	private static function next_row_cache_key( $now, $translation_links ) {
+		return $now . ( $translation_links ? '|links' : '' );
+	}
+
+	/**
 	 * Load the next upcoming row (see get_next_row_for_post()) of many posts
 	 * at once, so a Query Loop layout doesn't look each one up on its own:
 	 * two queries in all instead of two per rendered post.
 	 *
-	 * @param int[]  $post_ids Post IDs.
-	 * @param string $now      Naive site-local 'Y-m-d H:i:s' boundary.
+	 * @param int[]  $post_ids          Post IDs.
+	 * @param string $now               Naive site-local 'Y-m-d H:i:s' boundary.
+	 * @param bool   $translation_links Whether the list resolves linked translations.
 	 * @return void
 	 */
-	public static function preload_next_rows( array $post_ids, $now ) {
+	public static function preload_next_rows( array $post_ids, $now, $translation_links = false ) {
 		global $wpdb;
 
-		$cached   = self::$next_row_cache[ $now ] ?? array();
-		$post_ids = array_values(
+		$cache_key = self::next_row_cache_key( $now, $translation_links );
+		$cached    = self::$next_row_cache[ $cache_key ] ?? array();
+		$post_ids  = array_values(
 			array_filter(
 				array_unique( array_map( 'intval', $post_ids ) ),
 				function ( $post_id ) use ( $cached ) {
@@ -318,22 +345,40 @@ class EventsListSeries {
 
 		list( $upcoming_sql, $upcoming_args ) = EventTimingSql::upcoming( 'ed', $now );
 
-		// The same rows and order as get_next_row_for_post(), for every post
-		// at once: a generated row with no event_id of its own belongs to
-		// its master's post.
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $upcoming_sql is a static internal template and $placeholders a list of %d; their values are passed in the one array.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- per-render lookup on the plugin's own table, same as EventDates.
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT ed.id, COALESCE( ed.event_id, m.event_id ) AS post_id FROM %i ed
-				LEFT JOIN %i m ON ed.event_id IS NULL AND m.id = ed.master_id
-				WHERE ed.status = 'active' AND {$upcoming_sql}
-				AND ( ed.event_id IN ( {$placeholders} ) OR ( ed.event_id IS NULL AND m.event_id IN ( {$placeholders} ) ) )
-				ORDER BY ed.start_date ASC, ed.start_time ASC, ed.id ASC",
-				array_merge( array( $table_name, $table_name ), $upcoming_args, $post_ids, $post_ids )
-			)
-		);
-		// phpcs:enable
+		if ( $translation_links ) {
+			// Every row of the events these posts are linked to.
+			$links_sql = QueryHelper::event_links_sql( $post_ids );
+
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $links_sql is already prepared and $upcoming_sql a static internal template; its values are passed in the one array.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- per-render lookup on the plugin's own table, same as EventDates.
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT ed.id, links.post_id FROM ( {$links_sql} ) links
+					INNER JOIN %i ed ON ed.id = links.event_date_id OR ed.master_id = links.event_date_id
+					WHERE ed.status = 'active' AND {$upcoming_sql}
+					ORDER BY ed.start_date ASC, ed.start_time ASC, ed.id ASC",
+					array_merge( array( $table_name ), $upcoming_args )
+				)
+			);
+			// phpcs:enable
+		} else {
+			// The same rows and order as get_next_row_for_post(), for every post
+			// at once: a generated row with no event_id of its own belongs to
+			// its master's post.
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $upcoming_sql is a static internal template and $placeholders a list of %d; their values are passed in the one array.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- per-render lookup on the plugin's own table, same as EventDates.
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT ed.id, COALESCE( ed.event_id, m.event_id ) AS post_id FROM %i ed
+					LEFT JOIN %i m ON ed.event_id IS NULL AND m.id = ed.master_id
+					WHERE ed.status = 'active' AND {$upcoming_sql}
+					AND ( ed.event_id IN ( {$placeholders} ) OR ( ed.event_id IS NULL AND m.event_id IN ( {$placeholders} ) ) )
+					ORDER BY ed.start_date ASC, ed.start_time ASC, ed.id ASC",
+					array_merge( array( $table_name, $table_name ), $upcoming_args, $post_ids, $post_ids )
+				)
+			);
+			// phpcs:enable
+		}
 
 		$next_ids = array();
 		foreach ( (array) $rows as $row ) {
@@ -346,14 +391,15 @@ class EventsListSeries {
 		$dates = EventDates::get_by_ids( array_values( $next_ids ) );
 
 		foreach ( $post_ids as $post_id ) {
-			self::$next_row_cache[ $now ][ $post_id ] = isset( $next_ids[ $post_id ] ) ? ( $dates[ $next_ids[ $post_id ] ] ?? null ) : null;
+			self::$next_row_cache[ $cache_key ][ $post_id ] = isset( $next_ids[ $post_id ] ) ? ( $dates[ $next_ids[ $post_id ] ] ?? null ) : null;
 		}
 	}
 
 	/**
 	 * `the_posts` callback for an Upcoming Query Loop layout: preload the
 	 * next rows of the posts a Query Loop inside the list is about to
-	 * render. Other queries, and lists in other modes, pass through.
+	 * render, and note on the context whether that query resolved linked
+	 * translations. Other queries, and lists in other modes, pass through.
 	 *
 	 * @param \WP_Post[] $posts Queried posts.
 	 * @param \WP_Query  $query The query.
@@ -367,6 +413,10 @@ class EventsListSeries {
 			&& $context && self::MODE_QUERY_LOOP === $context['mode'] && 'upcoming' === ( $context['time_filter'] ?? '' )
 			&& $query instanceof \WP_Query && $query->get( 'fair_events_date_query' )
 		) {
+			$translation_links = QueryHelper::uses_translation_links( $query );
+
+			self::$context_stack[ array_key_last( self::$context_stack ) ]['translation_links'] = $translation_links;
+
 			self::preload_next_rows(
 				array_map(
 					function ( $post ) {
@@ -374,7 +424,8 @@ class EventsListSeries {
 					},
 					$posts
 				),
-				$context['now']
+				$context['now'],
+				$translation_links
 			);
 		}
 
@@ -439,7 +490,7 @@ class EventsListSeries {
 		}
 
 		if ( self::MODE_QUERY_LOOP === $context['mode'] && $post_id ) {
-			return self::upcoming_date_text_for_post( $post_id, $context['now'] );
+			return self::upcoming_date_text_for_post( $post_id, $context['now'], ! empty( $context['translation_links'] ) );
 		}
 
 		return null;

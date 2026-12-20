@@ -57,6 +57,9 @@ add_filter( 'posts_join', array( 'FairEvents\\Helpers\\QueryHelper', 'join_dates
 add_filter( 'posts_where', array( 'FairEvents\\Helpers\\QueryHelper', 'filter_by_dates' ), 10, 2 );
 add_filter( 'posts_groupby', array( 'FairEvents\\Helpers\\QueryHelper', 'group_by_post' ), 10, 2 );
 add_filter( 'posts_orderby', array( 'FairEvents\\Helpers\\QueryHelper', 'order_by_dates' ), 10, 2 );
+// Polylang: each event resolves to its linked post in the page's language
+// (#2796).
+add_action( 'pre_get_posts', array( 'FairEvents\\Helpers\\QueryHelper', 'apply_translation_links' ), 20 );
 // Polylang: unassigned event posts count as default-language posts (#2786).
 add_action( 'pre_get_posts', array( 'FairEvents\\Helpers\\QueryHelper', 'apply_language_fallback' ), 20 );
 add_filter( 'posts_where', array( 'FairEvents\\Helpers\\QueryHelper', 'filter_language_fallback_types' ), 10, 2 );
@@ -75,7 +78,7 @@ if ( ! empty( $categories ) ) {
 		array(
 			'taxonomy'         => 'category',
 			'field'            => 'term_id',
-			'terms'            => $categories,
+			'terms'            => QueryHelper::resolve_categories( (array) $categories ),
 			'include_children' => false,
 		),
 	);
@@ -262,6 +265,7 @@ remove_filter( 'posts_join', array( 'FairEvents\\Helpers\\QueryHelper', 'join_da
 remove_filter( 'posts_where', array( 'FairEvents\\Helpers\\QueryHelper', 'filter_by_dates' ), 10 );
 remove_filter( 'posts_groupby', array( 'FairEvents\\Helpers\\QueryHelper', 'group_by_post' ), 10 );
 remove_filter( 'posts_orderby', array( 'FairEvents\\Helpers\\QueryHelper', 'order_by_dates' ), 10 );
+remove_action( 'pre_get_posts', array( 'FairEvents\\Helpers\\QueryHelper', 'apply_translation_links' ), 20 );
 remove_action( 'pre_get_posts', array( 'FairEvents\\Helpers\\QueryHelper', 'apply_language_fallback' ), 20 );
 remove_filter( 'posts_where', array( 'FairEvents\\Helpers\\QueryHelper', 'filter_language_fallback_types' ), 10 );
 remove_filter( 'query_loop_block_query_vars', $query_loop_filter_callback, 10 );
