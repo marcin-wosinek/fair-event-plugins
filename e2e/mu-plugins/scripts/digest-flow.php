@@ -17,8 +17,13 @@
  *                                          now. The queue row is backdated to the
  *                                          payment time.
  *   report                                 Print the queue rows and captured mail.
- *   flush <frequency> [fail]               Run that frequency's cron callback;
+ *   flush <frequency> [ok|fail] [HH:MM]    Run that frequency's cron callback;
  *                                          `fail` makes wp_mail() report failure.
+ *                                          Runs as if it were HH:MM site time
+ *                                          today (default 08:00).
+ *   interrupt                              Leave the queued rows as a run that died
+ *                                          while sending would.
+ *   held <retry|confirm>                   Settle every report on hold.
  *   cleanup                                Remove the route, queue rows, and mail.
  *
  * The output carries the queue rows, the mail captured by
@@ -29,6 +34,7 @@
  */
 
 use FairPaymentsConnector\Hooks\DigestHooks;
+use FairPaymentsConnector\Services\NotificationQueue;
 use FairPaymentsConnector\Settings\NotificationSettings;
 
 const FAIR_E2E_DIGEST_ROUTE = 'e2e-digest-route';
@@ -91,6 +97,11 @@ function fair_e2e_digest_route( $queue_table, $frequency, $include_pii ) {
 
 	$wpdb->delete( $queue_table, array( 'route_id' => FAIR_E2E_DIGEST_ROUTE ), array( '%s' ) );
 	delete_option( 'fair_e2e_captured_mail' );
+
+	// Keep the site's own five-minute check away from the spec's rows.
+	wp_clear_scheduled_hook( DigestHooks::DAILY_CRON_HOOK );
+	wp_schedule_event( time() + DAY_IN_SECONDS, DigestHooks::DAILY_SCHEDULE, DigestHooks::DAILY_CRON_HOOK );
+
 	update_option(
 		NotificationSettings::ROUTES_OPTION,
 		array(
@@ -125,6 +136,7 @@ $step = isset( $args[0] ) ? $args[0] : '';
 if ( 'cleanup' === $step ) {
 	$wpdb->delete( $queue_table, array( 'route_id' => FAIR_E2E_DIGEST_ROUTE ), array( '%s' ) );
 	delete_option( NotificationSettings::ROUTES_OPTION );
+	wp_clear_scheduled_hook( DigestHooks::DAILY_CRON_HOOK );
 	delete_option( 'fair_e2e_captured_mail' );
 	$previous_timezone = get_option( FAIR_E2E_DIGEST_TZ, null );
 	if ( null !== $previous_timezone ) {
@@ -221,10 +233,45 @@ if ( 'flush' === $step ) {
 		add_filter( 'pre_wp_mail', '__return_false' );
 	}
 
-	( new DigestHooks() )->flush_due( $frequency );
+	$at = ( new DateTimeImmutable( 'today ' . ( isset( $args[3] ) ? $args[3] : '08:00' ), wp_timezone() ) )->getTimestamp();
+
+	( new DigestHooks(
+		null,
+		null,
+		static function () use ( $at ) {
+			return $at;
+		}
+	) )->flush_due( $frequency );
 
 	fair_e2e_digest_report( $queue_table );
 	return;
 }
 
-WP_CLI::error( 'Usage: digest-flow.php <enqueue|enqueue-sales|report|flush|cleanup> [args]' );
+if ( 'interrupt' === $step ) {
+	$wpdb->update(
+		$queue_table,
+		array(
+			'status'      => NotificationQueue::STATUS_SENDING,
+			'claim_token' => 'e2e-interrupted',
+			'claimed_at'  => gmdate( 'Y-m-d H:i:s', time() - 2 * DAY_IN_SECONDS ),
+		),
+		array( 'route_id' => FAIR_E2E_DIGEST_ROUTE )
+	);
+	fair_e2e_digest_report( $queue_table );
+	return;
+}
+
+if ( 'held' === $step ) {
+	$queue = new NotificationQueue();
+	foreach ( $queue->held_reports() as $held ) {
+		if ( 'confirm' === ( isset( $args[1] ) ? $args[1] : '' ) ) {
+			$queue->confirm_held( $held['report'], gmdate( 'Y-m-d H:i:s' ) );
+		} else {
+			$queue->retry_held( $held['report'] );
+		}
+	}
+	fair_e2e_digest_report( $queue_table );
+	return;
+}
+
+WP_CLI::error( 'Usage: digest-flow.php <enqueue|enqueue-sales|report|flush|interrupt|held|cleanup> [args]' );

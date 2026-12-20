@@ -34,7 +34,7 @@ class FakeNotificationQueue extends NotificationQueue {
 			array(
 				'id'            => count( $this->rows ) + 1,
 				'route_id'      => 'route-a',
-				'frequency'     => 'daily',
+				'frequency'     => 'hourly',
 				'channel'       => 'email',
 				'destination'   => 'owner@example.test',
 				'rendered_text' => 'Sale',

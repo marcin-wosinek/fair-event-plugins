@@ -175,7 +175,7 @@ add_action(
  * Recurring events each active plugin should keep scheduled, by hook.
  *
  * Feature-gated events are expected exactly while their feature is on, and
- * Payments digests (one per frequency) while Fair Payments Connector runs
+ * Payments digests (hourly, weekly and the daily check) while Fair Payments Connector runs
  * payment notifications.
  *
  * @return array<string,int>
@@ -194,7 +194,8 @@ function fair_e2e_notification_startup_expected_recurring() {
 	if ( class_exists( '\FairPaymentsConnector\Core\NotificationOwnership' ) ) {
 		$expected['fair_payment_prune_payment_log'] = 1;
 		if ( \FairPaymentsConnector\Core\NotificationOwnership::is_owner() ) {
-			$expected['fair_payment_flush_digest'] = 3;
+			$expected['fair_payment_flush_digest']       = 2;
+			$expected['fair_payment_daily_report_check'] = 1;
 		}
 	}
 	if ( defined( 'FAIR_EVENTS_EXPERIMENTAL_VERSION' ) ) {

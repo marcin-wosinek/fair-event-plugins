@@ -72,8 +72,8 @@ class DigestBuilderTest extends TestCase {
 	 * @return string
 	 */
 	private function daily( array $rows, string $date ): string {
-		list( $start, $end ) = $this->day( $date );
-		return $this->builder->build_daily( $rows, $start, $end );
+		list( $start ) = $this->day( $date );
+		return $this->builder->build_report( $rows, $start )['messages'][0];
 	}
 
 	/**
@@ -203,130 +203,120 @@ class DigestBuilderTest extends TestCase {
 			'2026-12-01'
 		);
 
-		$day = $this->section( $text, 'Payments recorded on December 1, 2026' );
-		$this->assertStringContainsString( '1 payment, totalling 25.00 EUR.', $day );
-		$this->assertStringContainsString( 'Signup Nov 29, paid Dec 1', $day );
-		$this->assertStringNotContainsString( 'Late deliveries', $text );
+		$this->assertSame(
+			"<b>Payments recorded on December 1, 2026</b>\n1 payment, totalling 25.00 EUR.\n\nSignup Nov 29, paid Dec 1",
+			$text
+		);
 	}
 
 	/**
-	 * An older payment is shown as a late delivery with its recorded date and
-	 * stays out of the reporting day's subtotal.
+	 * Overdue days are grouped at site-local midnight (UTC+1 in December), each
+	 * with its own totals per currency and each payment once.
 	 */
-	public function test_older_payment_is_a_late_delivery_outside_the_subtotal() {
+	public function test_overdue_payments_are_grouped_by_local_date() {
 		$text = $this->daily(
 			array(
-				$this->recorded( 'Late sale', '25.00', 'EUR', '2026-11-29 18:00:00' ),
-				$this->recorded( 'Sale A', '20.00', 'EUR', '2026-12-01 09:00:00' ),
-				$this->recorded( 'Sale B', '20.00', 'EUR', '2026-12-01 17:00:00' ),
+				$this->recorded( 'Nov 29 last', '1.00', 'EUR', '2026-11-29 22:59:59' ),
+				$this->recorded( 'Nov 30 first', '2.00', 'EUR', '2026-11-29 23:00:00' ),
+				$this->recorded( 'Nov 30 last', '4.00', 'USD', '2026-11-30 22:59:59' ),
+				$this->recorded( 'Dec 1 first', '8.00', 'EUR', '2026-11-30 23:00:00' ),
 			),
 			'2026-12-01'
 		);
 
-		$this->assertStringStartsWith( '<b>Payments recorded on December 1, 2026</b>' . "\n" . '2 payments, totalling 40.00 EUR.', $text );
-
-		$day = $this->section( $text, 'Payments recorded on December 1, 2026' );
-		$this->assertStringContainsString( 'Sale A', $day );
-		$this->assertStringContainsString( 'Sale B', $day );
-		$this->assertStringNotContainsString( 'Late sale', $day );
-
-		$late = $this->section( $text, 'Late deliveries' );
-		$this->assertStringContainsString( '1 payment, totalling 25.00 EUR. Recorded before December 1, 2026 and delivered late. Not included in the December 1, 2026 total.', $late );
-		$this->assertStringContainsString( 'Recorded on November 29, 2026' . "\n" . 'Late sale', $late );
-
-		foreach ( array( 'Late sale', 'Sale A', 'Sale B' ) as $body ) {
+		$this->assertStringContainsString( '1 payment, totalling 1.00 EUR.', $this->section( $text, 'Recorded on November 29, 2026' ) );
+		$this->assertStringContainsString( '2 payments, totalling 2.00 EUR, 4.00 USD.', $this->section( $text, 'Recorded on November 30, 2026' ) );
+		$this->assertStringContainsString( '1 payment, totalling 8.00 EUR.', $this->section( $text, 'Regular daily report: payments recorded on December 1, 2026' ) );
+		foreach ( array( 'Nov 29 last', 'Nov 30 first', 'Nov 30 last', 'Dec 1 first' ) as $body ) {
 			$this->assertSame( 1, substr_count( $text, $body ), $body );
 		}
 	}
 
 	/**
-	 * The day starts and ends at site-local midnight, not UTC midnight:
-	 * Madrid is UTC+1 in December.
+	 * A row whose queue time can't be read is never dropped.
 	 */
-	public function test_reporting_day_follows_site_local_midnight() {
-		$text = $this->daily(
-			array(
-				$this->recorded( 'Before start', '1.00', 'EUR', '2026-11-30 22:59:59' ),
-				$this->recorded( 'At start', '2.00', 'EUR', '2026-11-30 23:00:00' ),
-				$this->recorded( 'Before end', '4.00', 'EUR', '2026-12-01 22:59:59' ),
-				$this->recorded( 'At end', '8.00', 'EUR', '2026-12-01 23:00:00' ),
-			),
-			'2026-12-01'
-		);
-
-		$day = $this->section( $text, 'Payments recorded on December 1, 2026' );
-		$this->assertStringContainsString( '2 payments, totalling 6.00 EUR.', $day );
-		$this->assertStringContainsString( 'At start', $day );
-		$this->assertStringContainsString( 'Before end', $day );
-
-		$late = $this->section( $text, 'Late deliveries' );
-		$this->assertStringContainsString( 'Recorded on November 30, 2026' . "\n" . 'Before start', $late );
-
-		$next = $this->section( $text, 'Payments recorded on December 2, 2026' );
-		$this->assertStringContainsString( '1 payment, totalling 8.00 EUR. Not included in the December 1, 2026 total.', $next );
-		$this->assertStringContainsString( 'At end', $next );
-	}
-
-	/**
-	 * On the spring-forward day (23 hours in Madrid) the day ends at the
-	 * next local midnight, 22:00 UTC.
-	 */
-	public function test_daylight_saving_day_keeps_its_local_boundaries() {
-		$text = $this->daily(
-			array(
-				$this->recorded( 'First', '1.00', 'EUR', '2026-03-28 23:00:00' ),
-				$this->recorded( 'Last', '2.00', 'EUR', '2026-03-29 21:59:59' ),
-				$this->recorded( 'Next day', '4.00', 'EUR', '2026-03-29 22:00:00' ),
-			),
-			'2026-03-29'
-		);
-
-		$day = $this->section( $text, 'Payments recorded on March 29, 2026' );
-		$this->assertStringContainsString( '2 payments, totalling 3.00 EUR.', $day );
-		$this->assertStringContainsString( 'Next day', $this->section( $text, 'Payments recorded on March 30, 2026' ) );
-	}
-
-	/**
-	 * The reporting day totals each currency separately.
-	 */
-	public function test_daily_totals_per_currency() {
-		$text = $this->daily(
-			array(
-				$this->recorded( 'a', '20.00', 'EUR', '2026-12-01 09:00:00' ),
-				$this->recorded( 'b', '5.50', 'USD', '2026-12-01 10:00:00' ),
-				$this->recorded( 'c', '20.00', 'EUR', '2026-12-01 11:00:00' ),
-				$this->recorded( 'late', '99.00', 'PLN', '2026-11-20 11:00:00' ),
-			),
-			'2026-12-01'
-		);
-
-		$this->assertStringContainsString( '3 payments, totalling 40.00 EUR, 5.50 USD.', $this->section( $text, 'Payments recorded on December 1, 2026' ) );
-		$this->assertStringContainsString( '1 payment, totalling 99.00 PLN.', $this->section( $text, 'Late deliveries' ) );
-	}
-
-	/**
-	 * With only other days' payments the reporting day still shows, at zero.
-	 */
-	public function test_reporting_day_shows_zero_when_all_payments_are_from_other_days() {
-		$text = $this->daily(
-			array(
-				$this->recorded( 'Late', '25.00', 'EUR', '2026-11-29 10:00:00' ),
-				$this->recorded( 'Today', '10.00', 'EUR', '2026-12-02 08:00:00' ),
-			),
-			'2026-12-01'
-		);
-
-		$this->assertStringStartsWith( '<b>Payments recorded on December 1, 2026</b>' . "\n" . '0 payments.' . "\n\n" . '<b>Late deliveries</b>', $text );
-		$this->assertStringContainsString( 'Today', $this->section( $text, 'Payments recorded on December 2, 2026' ) );
-	}
-
-	/**
-	 * A row whose queue time can't be read is never dropped: it is a late
-	 * delivery with an unknown date.
-	 */
-	public function test_unreadable_recorded_time_is_a_late_delivery() {
+	public function test_unreadable_recorded_time_is_reported_with_an_unknown_date() {
 		$text = $this->daily( array( $this->recorded( 'Mystery', '3.00', 'EUR', 'not a date' ) ), '2026-12-01' );
 
-		$this->assertStringContainsString( 'Recorded on an unknown date' . "\n" . 'Mystery', $this->section( $text, 'Late deliveries' ) );
+		$this->assertStringContainsString( 'Mystery', $this->section( $text, 'Recorded on an unknown date' ) );
+	}
+
+	/**
+	 * Overdue rows, one per day, before December 1, 2026.
+	 *
+	 * @param int    $days Number of days.
+	 * @param string $body Message body.
+	 * @return object[]
+	 */
+	private function backlog( int $days, string $body ): array {
+		$rows = array();
+		for ( $day = $days; $day >= 1; $day-- ) {
+			$rows[] = $this->recorded( $body, '10.00', 'EUR', gmdate( 'Y-m-d H:i:s', strtotime( '2026-12-01 12:00:00 UTC' ) - $day * DAY_IN_SECONDS ) );
+		}
+		return $rows;
+	}
+
+	/**
+	 * A report over the limit first drops the individual payments but keeps
+	 * every date's count and total.
+	 */
+	public function test_long_report_is_compacted_into_one_message() {
+		$rows   = $this->backlog( 5, str_repeat( 'x', 1000 ) );
+		$report = $this->builder->build_report( $rows, $this->day( '2026-12-01' )[0], 4096 );
+
+		$this->assertCount( 1, $report['messages'] );
+		$this->assertStringNotContainsString( 'xxx', $report['messages'][0] );
+		$this->assertStringContainsString( 'Individual payments are left out', $report['messages'][0] );
+		$this->assertSame( 5, substr_count( $report['messages'][0], '1 payment, totalling 10.00 EUR.' ) );
+
+		$this->assertStringContainsString( 'xxx', $this->builder->build_report( $rows, $this->day( '2026-12-01' )[0] )['messages'][0] );
+	}
+
+	/**
+	 * When the totals alone exceed the limit they are spread over numbered
+	 * messages, each within the limit, with every date exactly once.
+	 */
+	public function test_very_long_report_is_split_into_numbered_messages() {
+		$report = $this->builder->build_report( $this->backlog( 200, 'Sale' ), $this->day( '2026-12-01' )[0], 4096 );
+
+		$total = count( $report['messages'] );
+		$this->assertGreaterThan( 1, $total );
+		foreach ( $report['messages'] as $index => $message ) {
+			$this->assertLessThanOrEqual( 4096, DigestBuilder::parsed_length( $message ) );
+			$this->assertStringStartsWith( '<b>Catch-up report for May 15, 2026 – November 30, 2026 (' . ( $index + 1 ) . " of {$total})</b>", $message );
+		}
+		$all = implode( "\n", $report['messages'] );
+		$this->assertSame( 200, substr_count( $all, '1 payment, totalling 10.00 EUR.' ) );
+		$this->assertSame( 200, preg_match_all( '/<b>(Recorded on [^<]+)<\/b>/', $all, $matches ) );
+		$this->assertCount( 200, array_unique( $matches[1] ) );
+	}
+
+	/**
+	 * Even one day whose currency totals exceed the limit keeps all of them.
+	 */
+	public function test_one_day_with_too_many_currencies_is_split() {
+		$rows = array();
+		for ( $i = 100; $i < 160; $i++ ) {
+			$rows[] = $this->recorded( 'Sale', '10.00', 'C' . $i, '2026-12-01 10:00:00' );
+		}
+		$messages = $this->builder->build_report( $rows, $this->day( '2026-12-01' )[0], 400 )['messages'];
+
+		$this->assertGreaterThan( 1, count( $messages ) );
+		foreach ( $messages as $message ) {
+			$this->assertLessThanOrEqual( 400, DigestBuilder::parsed_length( $message ) );
+		}
+		$all = implode( "\n", $messages );
+		$this->assertStringStartsWith( '<b>Daily payment report (1 of ', $all );
+		$this->assertSame( 1, substr_count( $all, '60 payments, totalling' ) );
+		for ( $i = 100; $i < 160; $i++ ) {
+			$this->assertSame( 1, substr_count( $all, 'C' . $i ) );
+		}
+	}
+
+	/**
+	 * Length is measured the way Telegram does, after parsing the HTML.
+	 */
+	public function test_parsed_length_ignores_markup_and_decodes_entities() {
+		$this->assertSame( 9, DigestBuilder::parsed_length( '<b>a&amp;b</b> <a href="https://example.test">é</a> &lt;🎉' ) );
 	}
 }

@@ -830,6 +830,24 @@ if ( ! function_exists( 'wp_kses_post' ) ) {
 	}
 }
 
+if ( ! defined( 'ARRAY_A' ) ) {
+	define( 'ARRAY_A', 'ARRAY_A' );
+}
+
+if ( ! function_exists( 'remove_action' ) ) {
+	/**
+	 * Stub of WordPress remove_action().
+	 *
+	 * @param string   $hook_name Hook name.
+	 * @param callable $callback  Callback to remove.
+	 * @param int      $priority  Hook priority.
+	 * @return true
+	 */
+	function remove_action( $hook_name, $callback, $priority = 10 ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- no-op stub, kept param-compatible with the real signature.
+		return true;
+	}
+}
+
 if ( ! function_exists( 'wp_mail' ) ) {
 	/**
 	 * Stub of WordPress wp_mail() that records each call in

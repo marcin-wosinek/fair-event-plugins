@@ -135,6 +135,92 @@ Each deployed plugin gets a `.deploy-version` file (written into the extracted p
 
 The CI deploy path remains the canonical/recommended flow — local deploy is an additional, opt-in escape hatch.
 
+## Server-triggered WP-Cron
+
+By default WordPress runs scheduled work only when someone visits the site,
+so on a quiet site it can be hours late. Sites that send daily payment
+reports (Fair Payments Connector, 08:00 site time) need a server cron job
+that runs due events every five minutes instead.
+
+The runner belongs to the WordPress installation, not to a plugin. Each
+plugin registers its own WP-Cron events and the one job runs them all, so
+any combination of Fair plugins works without further setup.
+
+### Setup
+
+1. Check that WP-CLI works as the user that owns the site's files:
+
+    ```bash
+    cd /path/to/wordpress && wp cron event list --fields=hook,next_run_relative,recurrence
+    ```
+
+2. Add the job to that user's crontab (`crontab -e`, or the hosting panel's
+   cron screen). Use the full path to `wp`, because cron has a short `PATH`:
+
+    ```cron
+    */5 * * * * cd /path/to/wordpress && /usr/local/bin/wp cron event run --due-now >> "$HOME/wp-cron.log" 2>&1
+    ```
+
+    Keep the log outside the web root, and rotate it.
+
+3. Once the log shows successful runs, turn off visitor-triggered runs:
+
+    ```bash
+    wp config set DISABLE_WP_CRON true --raw
+    ```
+
+    Do this last. With the constant set and no working job, nothing
+    scheduled runs at all.
+
+**Multisite:** every site has its own events. Run the job once per site:
+
+```cron
+*/5 * * * * cd /path/to/wordpress && for url in $(/usr/local/bin/wp site list --field=url --archived=0 --deleted=0); do /usr/local/bin/wp cron event run --due-now --url="$url"; done >> "$HOME/wp-cron.log" 2>&1
+```
+
+### Verify
+
+- `wp cron event list --hook=fair_payment_daily_report_check` shows one event,
+  due within five minutes. It is recreated on the next run if it goes missing.
+- The log gets a new entry every five minutes, and
+  `Executed the cron event 'fair_payment_daily_report_check'` among them.
+- For an end-to-end check, make a test-mode payment on a site with a daily
+  route to an address you control. The report arrives between 08:00 and 08:05
+  the next morning, site time, without anyone opening the site.
+
+### Monitoring
+
+Alert when the log file hasn't changed for 15 minutes, or have the job call
+an uptime service's heartbeat URL after a successful run
+(`… --due-now && curl -fsS <heartbeat URL>`). Also watch the PHP error log for
+`a daily payment report is on hold`; see
+[TELEGRAM.md § Reports on hold](./fair-payments-connector/TELEGRAM.md#reports-on-hold).
+
+### Scheduler lock
+
+WordPress lets one run work at a time, through the `doing_cron` transient.
+Since WP-CLI 3.0, `--due-now` respects it. A run that is killed leaves the
+lock behind, and it expires after `WP_CRON_LOCK_TIMEOUT` (60 seconds by
+default), so one skipped run is normal.
+
+If every run is skipped, look at the lock:
+
+```bash
+wp eval 'var_dump( get_transient( "doing_cron" ), microtime( true ) );'
+```
+
+The first value is the time the lock was taken. If it is older than the
+timeout, or in the future, and no run is active
+(`pgrep -fl "wp cron|wp-cron.php"`), clear it and run the events by hand:
+
+```bash
+wp transient delete doing_cron
+wp cron event run --due-now
+```
+
+Clearing the lock during a long run can start a second one. Daily payment
+reports are safe in that case, because each is claimed in the database first.
+
 ## OAuth proxy monitoring (fair-event-plugins.com)
 
 Every connected site refreshes its Mollie access token, which expires

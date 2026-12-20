@@ -44,8 +44,46 @@ Total: 10.00 EUR
 
 `[TEST]` appears only for Mollie test-mode transactions. Lines whose value is
 empty are left out, so an event signup shows ticket, activity and discount
-lines, and a membership fee shows group and fee lines. A digest starts with the
-number of sales and the totals per currency, followed by each sale.
+lines, and a membership fee shows group and fee lines. An hourly or weekly
+digest starts with the number of sales and the totals per currency, followed by
+each sale.
+
+## Daily reports
+
+A daily route sends the previous day's payments at 08:00 in the site timezone
+(**Settings → General**), by email and Telegram alike. Editing a route or
+updating the plugin doesn't change the time. A day without payments sends
+nothing.
+
+The report must be triggered by the server to arrive on time on a site with few
+visitors; see
+[DEPLOYMENT.md § Server-triggered WP-Cron](../DEPLOYMENT.md#server-triggered-wp-cron).
+
+**Catch-up.** If a run is missed or sending fails, the payments stay queued and
+go out at the next five-minute check. The email subject or Telegram heading then
+says it is a catch-up report and which dates it covers. Each overdue day has its
+own count and totals, and the regular report follows in its own section. Before
+08:00 only the overdue days are sent; yesterday's report keeps its time.
+
+**Long Telegram reports.** Telegram accepts 4,096 characters per message. A
+longer report leaves out the individual payments and keeps every day's count and
+totals. If that is still too long, it is sent as numbered messages.
+
+### Reports on hold
+
+When a send ends without a clear answer (a timeout, or a server that stopped
+midway), the report may or may not have arrived. It is put on hold instead of
+being sent twice, and a line is written to the PHP error log. Later reports are
+not affected. Check the mailbox or chat, then decide:
+
+```bash
+wp fair-payments-connector reports list
+wp fair-payments-connector reports retry <report>      # it never arrived
+wp fair-payments-connector reports mark-sent <report>  # it did arrive
+```
+
+For a report sent as several messages, `message` shows which ones are on hold,
+and only those are sent again.
 
 ## Personal information
 
@@ -59,9 +97,10 @@ channel has wider visibility than the admin team.
 The plugin subscribes to the `fair_payment_paid` action. Immediate routes are
 sent through `wp_schedule_single_event`, so the Mollie webhook returns
 immediately and is never blocked by Telegram or mail latency. Digest routes
-store each sale in the `fair_payment_notification_queue` table; a recurring
-WP-Cron event per frequency claims and sends them, retrying failed sends on the
-next run.
+store each sale in the `fair_payment_notification_queue` table. Recurring WP-Cron
+events claim and send them, retrying failed sends on the next run: one each for
+hourly and weekly digests, and a five-minute check for daily reports. The
+messages of a split report are kept in `fair_payment_notification_parts`.
 
 Other plugins can enrich the message context by hooking the
 `fair_payment_notification_context` filter (see fair-audience for an example).
@@ -72,4 +111,6 @@ Notifications used to live in Fair Payments Connector Experimental. Routes, the
 bot token and queued digest sales carry over unchanged. While both plugins are
 active, only one of them runs notifications: an experimental release from
 before the move keeps them until it is updated or deactivated; after that,
-Fair Payments Connector takes over.
+Fair Payments Connector takes over. The fixed 08:00 delivery, catch-up reports
+and holds start only then: an older experimental release keeps sending daily
+digests on its own schedule.
