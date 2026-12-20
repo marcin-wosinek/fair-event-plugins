@@ -18,6 +18,10 @@ defined( 'WPINC' ) || die;
  * that FairEvents\Services\EventFeedProvider produces, so this joins the
  * fair_event_dates table directly into the post query instead.
  *
+ * When Polylang manages the queried event post type, the join resolves each
+ * event to the one linked post displayed in the page's language instead of
+ * its primary post (see apply_translation_links()).
+ *
  * All four filters key off the same `fair_events_date_query` query var, so a
  * caller enables/disables the whole custom-table behavior in one place (see
  * events-list's render.php).
@@ -32,6 +36,10 @@ class QueryHelper {
 	 * through its master row's `event_id` — otherwise generated occurrences
 	 * of a post-linked recurring series never resolve their post at all.
 	 *
+	 * A query resolved by apply_translation_links() joins each event's
+	 * displayed translation instead, so every later clause (taxonomy filters,
+	 * ordering, pagination) applies to that post.
+	 *
 	 * @param string    $join  JOIN clause.
 	 * @param \WP_Query $query Query object.
 	 * @return string Modified JOIN clause.
@@ -45,7 +53,16 @@ class QueryHelper {
 		}
 
 		$dates_table = $wpdb->prefix . 'fair_event_dates';
-		$join       .= " LEFT JOIN {$dates_table} ON ( {$wpdb->posts}.ID = {$dates_table}.event_id" .
+
+		$state = self::translation_state( $query );
+		if ( $state ) {
+			$join .= ' INNER JOIN ( ' . self::displayed_posts_sql( $state ) . " ) AS fair_ed_displayed ON fair_ed_displayed.post_id = {$wpdb->posts}.ID" .
+				" INNER JOIN {$dates_table} ON COALESCE( {$dates_table}.master_id, {$dates_table}.id ) = fair_ed_displayed.event_date_id";
+
+			return $join;
+		}
+
+		$join .= " LEFT JOIN {$dates_table} ON ( {$wpdb->posts}.ID = {$dates_table}.event_id" .
 			" OR ( {$dates_table}.event_id IS NULL AND {$dates_table}.master_id IS NOT NULL" .
 			" AND {$wpdb->posts}.ID = ( SELECT fair_ed_master.event_id FROM {$dates_table} AS fair_ed_master WHERE fair_ed_master.id = {$dates_table}.master_id ) ) )";
 
@@ -185,8 +202,9 @@ class QueryHelper {
 	}
 
 	/**
-	 * Query var marking an events-list query whose automatic Polylang
-	 * language clause may fall back to unassigned posts.
+	 * Query var marking an events-list query that follows the page's Polylang
+	 * language: its automatic language clause may fall back to unassigned
+	 * posts, and its events resolve to their linked translations.
 	 */
 	const LANGUAGE_FALLBACK_VAR = 'fair_events_language_fallback';
 
@@ -196,6 +214,206 @@ class QueryHelper {
 	 * default language's term_taxonomy_id.
 	 */
 	const LANGUAGE_FALLBACK_STATE_VAR = 'fair_events_language_fallback_state';
+
+	/**
+	 * Query var holding the state that join_dates_table() reads to resolve
+	 * linked translations (see apply_translation_links()).
+	 */
+	const TRANSLATION_STATE_VAR = 'fair_events_translation_state';
+
+	/**
+	 * Resolve events to their linked post in the page's language in a marked
+	 * events-list query (#2796).
+	 *
+	 * Polylang only filters posts by language, so an event whose primary post
+	 * is in another language would drop out of the list even when a published
+	 * translation is linked to it. It also adds no language clause at all to
+	 * a query filtered by a translated category, so the resolved posts are
+	 * restricted to the page's language here.
+	 *
+	 * Left untouched, joining primary posts only: a query that asked for a
+	 * language itself, a request without a current language, and post types
+	 * Polylang does not manage.
+	 *
+	 * Hooked on `pre_get_posts`.
+	 *
+	 * @param \WP_Query $query Query object.
+	 * @return void
+	 */
+	public static function apply_translation_links( $query ) {
+		if ( ! $query->get( self::LANGUAGE_FALLBACK_VAR ) ) {
+			return;
+		}
+
+		// Always overwritten; never trust a state passed in by a caller.
+		$state = self::language_context( $query );
+		$query->set( self::TRANSLATION_STATE_VAR, $state ? $state : '' );
+	}
+
+	/**
+	 * Whether a query resolves events to their linked translations.
+	 *
+	 * @param \WP_Query $query Query object.
+	 * @return bool
+	 */
+	public static function uses_translation_links( $query ) {
+		return null !== self::translation_state( $query );
+	}
+
+	/**
+	 * The state apply_translation_links() stored on a query.
+	 *
+	 * @param \WP_Query $query Query object.
+	 * @return array|null State (see language_context()), or null.
+	 */
+	private static function translation_state( $query ) {
+		$state = $query->get( self::TRANSLATION_STATE_VAR );
+
+		return $query->get( self::LANGUAGE_FALLBACK_VAR ) && is_array( $state ) && ! empty( $state['managed_types'] ) ? $state : null;
+	}
+
+	/**
+	 * The page language an events-list query follows.
+	 *
+	 * @param \WP_Query $query Query object.
+	 * @return array|null `language_tt_id` (the current language's
+	 *                    term_taxonomy_id), `is_default`, `post_types` and
+	 *                    `managed_types` (those Polylang translates), or null
+	 *                    when the query does not follow a page language.
+	 */
+	private static function language_context( $query ) {
+		if ( ! function_exists( 'pll_default_language' ) || ! function_exists( 'pll_current_language' ) || ! function_exists( 'pll_is_translated_post_type' ) ) {
+			return null;
+		}
+
+		$language = pll_current_language();
+		if ( ! is_string( $language ) || '' === $language ) {
+			return null;
+		}
+
+		if ( self::has_explicit_language( is_array( $query->query ) ? $query->query : array() ) ) {
+			return null;
+		}
+
+		$post_types    = array_values( array_filter( (array) $query->get( 'post_type' ), 'is_string' ) );
+		$managed_types = array_values( array_filter( $post_types, 'pll_is_translated_post_type' ) );
+		if ( empty( $managed_types ) ) {
+			return null;
+		}
+
+		$term = get_term_by( 'slug', $language, 'language' );
+		if ( ! $term instanceof \WP_Term ) {
+			return null;
+		}
+
+		return array(
+			'language_tt_id' => (int) $term->term_taxonomy_id,
+			'is_default'     => pll_default_language() === $language,
+			'post_types'     => $post_types,
+			'managed_types'  => $managed_types,
+		);
+	}
+
+	/**
+	 * SQL for every link between an event and a post: `event_date_id` (the
+	 * single or master row owning the link), `post_id` and `is_primary`.
+	 *
+	 * Reads both link records, the primary `event_id` column and the junction
+	 * table. A link may be listed more than once.
+	 *
+	 * @param int[] $post_ids Only the links of these posts; all when empty.
+	 * @return string Prepared SQL.
+	 */
+	public static function event_links_sql( array $post_ids = array() ) {
+		global $wpdb;
+
+		$dates_table = $wpdb->prefix . 'fair_event_dates';
+		$posts_table = $wpdb->prefix . 'fair_event_date_posts';
+		$post_ids    = array_values( array_map( 'intval', $post_ids ) );
+		$id_list     = implode( ', ', array_fill( 0, count( $post_ids ), '%d' ) );
+		$primary_in  = $post_ids ? "ed.event_id IN ( {$id_list} )" : 'ed.event_id IS NOT NULL';
+		$linked_in   = $post_ids ? "WHERE edp.post_id IN ( {$id_list} )" : '';
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $primary_in and $linked_in are static templates with one %d per post ID.
+		return $wpdb->prepare(
+			"SELECT COALESCE( ed.master_id, ed.id ) AS event_date_id, ed.event_id AS post_id, ed.master_id IS NULL AS is_primary FROM %i ed WHERE {$primary_in} UNION ALL SELECT COALESCE( ed.master_id, ed.id ), edp.post_id, 0 FROM %i edp INNER JOIN %i ed ON ed.id = edp.event_date_id {$linked_in}",
+			array_merge( array( $dates_table ), $post_ids, array( $posts_table, $dates_table ), $post_ids )
+		);
+		// phpcs:enable
+	}
+
+	/**
+	 * SQL resolving each event to the one post displayed for it: a published
+	 * linked post in the current language, or, in the default language only,
+	 * one with no language. The primary post wins among equals, then the
+	 * lowest post ID. Events without such a post are absent.
+	 *
+	 * @param array $state State from language_context().
+	 * @return string Prepared SQL yielding `event_date_id` and `post_id`.
+	 */
+	private static function displayed_posts_sql( array $state ) {
+		global $wpdb;
+
+		$post_types    = array_map( 'strval', $state['post_types'] );
+		$managed_types = array_map( 'strval', $state['managed_types'] );
+		$type_list     = implode( ', ', array_fill( 0, count( $post_types ), '%s' ) );
+		$eligible      = 'fair_lang.object_id IS NOT NULL';
+		$args          = array_merge( array( $wpdb->posts, $wpdb->term_relationships, (int) $state['language_tt_id'] ), $post_types );
+
+		if ( $state['is_default'] ) {
+			$managed_list = implode( ', ', array_fill( 0, count( $managed_types ), '%s' ) );
+			$eligible     = "( {$eligible} OR ( fair_post.post_type IN ( {$managed_list} ) AND NOT EXISTS ( SELECT 1 FROM %i fair_any_tr INNER JOIN %i fair_any_tt ON fair_any_tt.term_taxonomy_id = fair_any_tr.term_taxonomy_id WHERE fair_any_tr.object_id = fair_post.ID AND fair_any_tt.taxonomy = 'language' ) ) )";
+			$args         = array_merge( $args, $managed_types, array( $wpdb->term_relationships, $wpdb->term_taxonomy ) );
+		}
+
+		$links_sql = self::event_links_sql();
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $links_sql is prepared without string values; $type_list and $eligible are static templates whose values are in $args.
+		return $wpdb->prepare(
+			"SELECT fair_link.event_date_id, COALESCE(
+				MIN( CASE WHEN fair_lang.object_id IS NOT NULL AND fair_link.is_primary = 1 THEN fair_post.ID END ),
+				MIN( CASE WHEN fair_lang.object_id IS NOT NULL THEN fair_post.ID END ),
+				MIN( CASE WHEN fair_link.is_primary = 1 THEN fair_post.ID END ),
+				MIN( fair_post.ID )
+			) AS post_id
+			FROM ( {$links_sql} ) AS fair_link
+			INNER JOIN %i fair_post ON fair_post.ID = fair_link.post_id
+			LEFT JOIN %i fair_lang ON fair_lang.object_id = fair_post.ID AND fair_lang.term_taxonomy_id = %d
+			WHERE fair_post.post_status = 'publish' AND fair_post.post_type IN ( {$type_list} ) AND {$eligible}
+			GROUP BY fair_link.event_date_id",
+			$args
+		);
+		// phpcs:enable
+	}
+
+	/**
+	 * Resolve selected categories to their equivalents in the page's
+	 * language. A category without one keeps its own ID, as do all of them
+	 * when Polylang does not manage categories.
+	 *
+	 * @param int[] $category_ids Selected category term IDs.
+	 * @return int[] Unique term IDs.
+	 */
+	public static function resolve_categories( array $category_ids ) {
+		$category_ids = array_values( array_unique( array_map( 'intval', $category_ids ) ) );
+
+		if ( ! function_exists( 'pll_is_translated_taxonomy' ) || ! function_exists( 'pll_current_language' ) || ! function_exists( 'pll_get_term' ) || ! pll_is_translated_taxonomy( 'category' ) ) {
+			return $category_ids;
+		}
+
+		$language = pll_current_language();
+		if ( ! is_string( $language ) || '' === $language ) {
+			return $category_ids;
+		}
+
+		$resolved = array();
+		foreach ( $category_ids as $category_id ) {
+			$translated = (int) pll_get_term( $category_id, $language );
+			$resolved[] = $translated > 0 ? $translated : $category_id;
+		}
+
+		return array_values( array_unique( $resolved ) );
+	}
 
 	/**
 	 * Treat event posts with no Polylang language as default-language posts
@@ -229,30 +447,12 @@ class QueryHelper {
 		// The state is set below; never trust one passed in by a caller.
 		$query->set( self::LANGUAGE_FALLBACK_STATE_VAR, '' );
 
-		if ( ! function_exists( 'pll_default_language' ) || ! function_exists( 'pll_current_language' ) || ! function_exists( 'pll_is_translated_post_type' ) ) {
+		$context = self::language_context( $query );
+		if ( ! $context || ! $context['is_default'] ) {
 			return;
 		}
-
-		$default_language = pll_default_language();
-		if ( ! is_string( $default_language ) || '' === $default_language || pll_current_language() !== $default_language ) {
-			return;
-		}
-
-		if ( self::has_explicit_language( is_array( $query->query ) ? $query->query : array() ) ) {
-			return;
-		}
-
-		$post_types    = array_filter( (array) $query->get( 'post_type' ), 'is_string' );
-		$managed_types = array_values( array_filter( $post_types, 'pll_is_translated_post_type' ) );
-		if ( empty( $managed_types ) ) {
-			return;
-		}
-
-		$default_term = get_term_by( 'slug', $default_language, 'language' );
-		if ( ! $default_term instanceof \WP_Term ) {
-			return;
-		}
-		$default_tt_id = (int) $default_term->term_taxonomy_id;
+		$managed_types = $context['managed_types'];
+		$default_tt_id = $context['language_tt_id'];
 
 		$tax_query = $query->get( 'tax_query' );
 		if ( ! is_array( $tax_query ) ) {
@@ -284,7 +484,7 @@ class QueryHelper {
 		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
 		$query->set( 'tax_query', $tax_query );
 
-		if ( count( $managed_types ) < count( $post_types ) ) {
+		if ( count( $managed_types ) < count( $context['post_types'] ) ) {
 			$query->set(
 				self::LANGUAGE_FALLBACK_STATE_VAR,
 				array(

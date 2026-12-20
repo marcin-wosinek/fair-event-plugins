@@ -37,7 +37,9 @@ const createPublished = ( page, records, path, title, content ) =>
  * grouped once in the Upcoming view (per-event and bundled Query Loop
  * layouts, editor preview agreement, several lists on one page), and
  * combined time periods (Past/Current/Future unions in both layouts, the
- * empty selection, legacy single filters, save/reopen in the editor).
+ * empty selection, legacy single filters, save/reopen in the editor), and
+ * Polylang page languages (unassigned posts, linked translations and
+ * translated categories).
  * Boundary timing in a non-UTC site timezone and external (iCal/API) source
  * filtering are not covered here — see RecurrenceSummaryTest/
  * EventsListSeriesTest and TESTING.md's WP-CLI eval-file manual check.
@@ -763,6 +765,452 @@ test.describe( 'Events List block', () => {
 		expect( await listed() ).toEqual( unfiltered );
 		await configure( { default: '' } );
 		expect( await listed() ).toEqual( unfiltered );
+	} );
+
+	// Polylang (#2796): an event is listed through its published linked post
+	// in the page's language, even when its primary post is in another one.
+	test.describe( 'linked translations', () => {
+		const hour = 60 * 60 * 1000;
+
+		/**
+		 * Fixture helpers for one test.
+		 *
+		 * @param {import('@playwright/test').Page} page    Admin page.
+		 * @param {Object}                          records Record tracker.
+		 * @return {Object} Helpers and the two language slugs.
+		 */
+		const translationFixtures = ( page, records ) => {
+			const now = Date.now();
+			const en = `e2e-en-${ now }`;
+			const fr = `e2e-fr-${ now }`;
+			const languageTerms = new Set();
+			const postLanguages = {};
+			const links = {};
+
+			records.keepOptions( [
+				'fair_e2e_polylang_query',
+				'fair_e2e_polylang_groups',
+			] );
+
+			const createPost = async ( name, language, options = {} ) => {
+				const post = await apiFetch( page, {
+					path: '/wp/v2/fair_event',
+					method: 'POST',
+					data: {
+						title: `${ name } ${ now }`,
+						status: options.status ?? 'publish',
+						categories: options.categories,
+					},
+				} );
+				records.post( post );
+				links[ name ] = post.link;
+				if ( language ) {
+					postLanguages[ post.id ] = language;
+				}
+				return post;
+			};
+
+			return {
+				en,
+				fr,
+				now,
+				links,
+				createPost,
+
+				// An event whose first post is the primary one and whose
+				// other posts are linked to it as translations.
+				async createEvent( posts, startHours, data = {} ) {
+					const ensured = await apiFetch( page, {
+						path: '/fair-events/v1/event-dates/ensure-for-post',
+						method: 'POST',
+						data: { post_id: posts[ 0 ].id },
+					} );
+					records.eventDate( ensured );
+					await apiFetch( page, {
+						path: `/fair-events/v1/event-dates/${ ensured.id }`,
+						method: 'PUT',
+						data: {
+							...timingFields(
+								iso( new Date( now + startHours * hour ) ),
+								iso(
+									new Date( now + ( startHours + 1 ) * hour )
+								)
+							),
+							all_day: false,
+							...data,
+						},
+					} );
+					// Saving the translation group moves each secondary post
+					// from its own undated event to this one, as Polylang's
+					// save hook does.
+					for ( const post of posts.slice( 1 ) ) {
+						records.eventDate(
+							await apiFetch( page, {
+								path: '/fair-events/v1/event-dates/ensure-for-post',
+								method: 'POST',
+								data: { post_id: post.id },
+							} )
+						);
+						const group = { primary: posts[ 0 ].id, post: post.id };
+						await apiFetch( page, {
+							path: '/fair-e2e/v1/polylang-groups',
+							method: 'POST',
+							data: {
+								groups: { [ post.id ]: group },
+								saved_post_id: post.id,
+							},
+						} );
+					}
+					return ensured;
+				},
+
+				async configure( data = {} ) {
+					await openAdminApi( page );
+					const result = await apiFetch( page, {
+						path: '/fair-e2e/v1/polylang-query',
+						method: 'POST',
+						data: {
+							default: en,
+							languages: [ en, fr ],
+							post_types: [ 'fair_event' ],
+							post_languages: postLanguages,
+							...data,
+						},
+					} );
+					for ( const id of Object.values( result.term_ids ) ) {
+						if ( ! languageTerms.has( id ) ) {
+							languageTerms.add( id );
+							records.term( id, 'language' );
+						}
+					}
+				},
+
+				// Opens the page in a language; titles of one of its lists.
+				open( listPage, language ) {
+					const url = new URL( listPage.link );
+					url.searchParams.set( 'fair_e2e_lang', language );
+					return page.goto( url.toString() );
+				},
+				async titles( className ) {
+					await expect(
+						page.locator( `.${ className }` )
+					).toBeVisible();
+					return (
+						await page
+							.locator( `.${ className } .wp-block-post-title` )
+							.allTextContents()
+					).map( ( text ) => text.replace( ` ${ now }`, '' ).trim() );
+				},
+			};
+		};
+
+		test( 'lists each event once through its post in the page language', async ( {
+			page,
+			records,
+		} ) => {
+			test.setTimeout( 240_000 );
+			const fixtures = translationFixtures( page, records );
+			const { en, fr, now, links, createPost, createEvent, titles } =
+				fixtures;
+
+			const category = await createCategory(
+				page,
+				records,
+				`Events List Translation Category ${ now }`
+			);
+			const categories = [ category.id ];
+			const post = ( name, language, status ) =>
+				createPost( name, language, { status, categories } );
+
+			// Upcoming, in date order. Each primary post comes first.
+			const draftedPosts = [
+				await post( 'Drafted FR', fr ),
+				await post( 'Drafted EN', en ),
+			];
+			const drafted = await createEvent( draftedPosts, 1 );
+			const concertEn = await post( 'Concert EN', en );
+			await createEvent(
+				[ await post( 'Concert FR', fr ), concertEn ],
+				2
+			);
+			await createEvent(
+				[
+					await post( 'Untranslated FR', fr ),
+					await post( 'Untranslated EN', en, 'draft' ),
+				],
+				4
+			);
+			// A published assigned translation beats the unassigned primary.
+			await createEvent(
+				[
+					await post( 'Old primary' ),
+					await post( 'Assigned EN', en ),
+				],
+				6
+			);
+			await createEvent(
+				[ await post( 'Unassigned' ), await post( 'Assigned FR', fr ) ],
+				8
+			);
+			await createEvent(
+				[ await post( 'Past FR', fr ), await post( 'Past EN', en ) ],
+				-48
+			);
+			// The master date has passed and the next one is cancelled, so
+			// only the last generated occurrence is upcoming.
+			const series = await createEvent(
+				[
+					await post( 'Series FR', fr ),
+					await post( 'Series EN', en ),
+				],
+				-6 * 24,
+				{ rrule: 'FREQ=WEEKLY;COUNT=3' }
+			);
+			await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ series.id }/toggle-exdate`,
+				method: 'POST',
+				data: {
+					date: iso( new Date( now + 24 * hour ) ).slice( 0, 10 ),
+				},
+			} );
+
+			// Draft the event itself while its posts stay published.
+			await apiFetch( page, {
+				path: `/fair-events/v1/event-dates/${ drafted.id }/publication-status`,
+				method: 'POST',
+				data: { publication_status: 'draft' },
+			} );
+			for ( const { id } of draftedPosts ) {
+				await apiFetch( page, {
+					path: `/wp/v2/fair_event/${ id }`,
+					method: 'PUT',
+					data: { status: 'publish' },
+				} );
+			}
+
+			const pattern = await createPublished(
+				page,
+				records,
+				'/wp/v2/blocks',
+				`Events List Translation Pattern ${ now }`,
+				'<!-- wp:query {"queryId":7,"query":{"perPage":2,"pages":0,"offset":0,"postType":"fair_event","order":"asc","orderBy":"date","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title {"isLink":true} /--><!-- /wp:post-template --></div><!-- /wp:query -->'
+			);
+			const list = ( attributes ) =>
+				`<!-- wp:fair-events/events-list ${ JSON.stringify( {
+					categories,
+					displayPattern: 'fair-events/event-list',
+					...attributes,
+				} ) } /-->`;
+			const listPage = await createPublished(
+				page,
+				records,
+				'/wp/v2/pages',
+				`Events List Translation Page ${ now }`,
+				list( { timeFilter: 'upcoming', className: 'tr-upcoming' } ) +
+					list( { timeFilter: 'past', className: 'tr-past' } ) +
+					list( {
+						timeFilter: 'upcoming',
+						displayPattern: `wp_block:${ pattern.id }`,
+						className: 'tr-limited',
+					} )
+			);
+
+			await fixtures.configure();
+
+			await fixtures.open( listPage, en );
+			expect( await titles( 'tr-upcoming' ) ).toEqual( [
+				'Concert EN',
+				'Assigned EN',
+				'Unassigned',
+				'Series EN',
+			] );
+			expect( await titles( 'tr-limited' ) ).toEqual( [
+				'Concert EN',
+				'Assigned EN',
+			] );
+			// The series' master date is over too, so it is also past.
+			expect( await titles( 'tr-past' ) ).toEqual( [
+				'Past EN',
+				'Series EN',
+			] );
+			await expect(
+				page.locator( '.tr-limited .wp-block-post-title a' ).first()
+			).toHaveAttribute( 'href', links[ 'Concert EN' ] );
+
+			const enDates = await page
+				.locator( '.tr-upcoming .event-dates' )
+				.allTextContents();
+			expect( enDates ).toHaveLength( 4 );
+			expect( enDates[ 3 ] ).toMatch(
+				/Weekly on \w+ at \d{2}:\d{2}; next occurrence: /
+			);
+
+			await fixtures.open( listPage, fr );
+			expect( await titles( 'tr-upcoming' ) ).toEqual( [
+				'Concert FR',
+				'Untranslated FR',
+				'Assigned FR',
+				'Series FR',
+			] );
+			expect( await titles( 'tr-limited' ) ).toEqual( [
+				'Concert FR',
+				'Untranslated FR',
+			] );
+			await expect(
+				page.locator( '.tr-limited .wp-block-post-title a' ).first()
+			).toHaveAttribute( 'href', links[ 'Concert FR' ] );
+			// Both translations describe the same dates.
+			const frDates = await page
+				.locator( '.tr-upcoming .event-dates' )
+				.allTextContents();
+			expect( [ frDates[ 0 ], frDates[ 3 ] ] ).toEqual( [
+				enDates[ 0 ],
+				enDates[ 3 ],
+			] );
+
+			// A drafted translation drops out of its language only.
+			await openAdminApi( page );
+			await apiFetch( page, {
+				path: `/wp/v2/fair_event/${ concertEn.id }`,
+				method: 'PUT',
+				data: { status: 'draft' },
+			} );
+			await fixtures.open( listPage, en );
+			expect( await titles( 'tr-upcoming' ) ).toEqual( [
+				'Assigned EN',
+				'Unassigned',
+				'Series EN',
+			] );
+			await fixtures.open( listPage, fr );
+			expect( ( await titles( 'tr-upcoming' ) )[ 0 ] ).toBe(
+				'Concert FR'
+			);
+
+			// Event translation disabled, then Polylang inactive: primary
+			// posts only, with the same filters.
+			const primaries = [
+				'Concert FR',
+				'Untranslated FR',
+				'Old primary',
+				'Unassigned',
+				'Series FR',
+			];
+			for ( const data of [ { post_types: [] }, { default: '' } ] ) {
+				await fixtures.configure( data );
+				await fixtures.open( listPage, en );
+				expect( await titles( 'tr-upcoming' ) ).toEqual( primaries );
+				expect( await titles( 'tr-limited' ) ).toEqual(
+					primaries.slice( 0, 2 )
+				);
+				expect( await titles( 'tr-past' ) ).toEqual( [
+					'Past FR',
+					'Series FR',
+				] );
+			}
+		} );
+
+		test( 'filters by the categories of the displayed translation', async ( {
+			page,
+			records,
+		} ) => {
+			test.setTimeout( 240_000 );
+			const fixtures = translationFixtures( page, records );
+			const { en, fr, now, createPost, createEvent, titles } = fixtures;
+
+			const [ danceFr, danceEn, other, solo ] = [
+				await createCategory( page, records, `Danse ${ now }` ),
+				await createCategory( page, records, `Dance ${ now }` ),
+				await createCategory( page, records, `Other ${ now }` ),
+				await createCategory( page, records, `Solo ${ now }` ),
+			].map( ( term ) => term.id );
+			const post = ( name, language, ...categories ) =>
+				createPost( name, language, { categories } );
+
+			await createEvent(
+				[
+					await post( 'Both FR', fr, danceFr, solo ),
+					await post( 'Both EN', en, danceEn, solo ),
+				],
+				2
+			);
+			// Only one translation is in the category.
+			await createEvent(
+				[
+					await post( 'Primary only FR', fr, danceFr, solo ),
+					await post( 'Primary only EN', en, other ),
+				],
+				4
+			);
+			await createEvent(
+				[
+					await post( 'Secondary only FR', fr, other ),
+					await post( 'Secondary only EN', en, danceEn ),
+				],
+				6
+			);
+			// No language: default-language pages only, filters included.
+			await createEvent( [ await post( 'Loose', null, danceEn ) ], 8 );
+			await createEvent(
+				[ await post( 'Loose other', null, other ) ],
+				9
+			);
+			await createEvent( [ await post( 'Loose solo', null, solo ) ], 10 );
+
+			const list = ( className, ...categories ) =>
+				`<!-- wp:fair-events/events-list ${ JSON.stringify( {
+					timeFilter: 'upcoming',
+					displayPattern: 'fair-events/event-list',
+					categories,
+					className,
+				} ) } /-->`;
+			const listPage = await createPublished(
+				page,
+				records,
+				'/wp/v2/pages',
+				`Events List Translated Categories Page ${ now }`,
+				list( 'cat-fr', danceFr ) +
+					list( 'cat-both', danceFr, danceEn ) +
+					list( 'cat-solo', solo )
+			);
+
+			const managed = {
+				taxonomies: [ 'category' ],
+				term_translations: {
+					[ danceFr ]: { [ en ]: danceEn, [ fr ]: danceFr },
+					[ danceEn ]: { [ en ]: danceEn, [ fr ]: danceFr },
+				},
+			};
+			await fixtures.configure( managed );
+
+			await fixtures.open( listPage, en );
+			const danceOnEnglish = [ 'Both EN', 'Secondary only EN', 'Loose' ];
+			expect( await titles( 'cat-fr' ) ).toEqual( danceOnEnglish );
+			expect( await titles( 'cat-both' ) ).toEqual( danceOnEnglish );
+			expect( await titles( 'cat-solo' ) ).toEqual( [
+				'Both EN',
+				'Loose solo',
+			] );
+
+			await fixtures.open( listPage, fr );
+			const danceOnFrench = [ 'Both FR', 'Primary only FR' ];
+			expect( await titles( 'cat-fr' ) ).toEqual( danceOnFrench );
+			expect( await titles( 'cat-both' ) ).toEqual( danceOnFrench );
+			expect( await titles( 'cat-solo' ) ).toEqual( danceOnFrench );
+
+			// Categories not managed: exact IDs, still on the displayed post.
+			await fixtures.configure( { term_translations: {} } );
+			await fixtures.open( listPage, en );
+			await expect( page.locator( '.cat-fr .no-events' ) ).toBeVisible();
+			expect( await titles( 'cat-both' ) ).toEqual( danceOnEnglish );
+
+			// Events not managed but categories managed: the resolved
+			// category filters the primary posts.
+			await fixtures.configure( { ...managed, post_types: [] } );
+			await fixtures.open( listPage, fr );
+			expect( await titles( 'cat-fr' ) ).toEqual( danceOnFrench );
+			await fixtures.open( listPage, en );
+			expect( await titles( 'cat-fr' ) ).toEqual( [ 'Loose' ] );
+		} );
 	} );
 
 	test.describe( 'combined time periods', () => {
