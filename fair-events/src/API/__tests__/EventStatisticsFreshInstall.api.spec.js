@@ -52,7 +52,8 @@ function siteLocal( daysAgo ) {
 
 /**
  * A populated event: capacity limits, two activities and three confirmed
- * tickets in two purchases, the first one paid 50.
+ * tickets in two purchases, the first one paid 50. Both purchases are over a
+ * week old, so their calendar weeks have finished.
  *
  * @param {Object} site Fresh site helpers.
  * @return {Promise<Object>} The seeded event and fixture ids.
@@ -68,15 +69,18 @@ async function seedPopulated( site ) {
 		purchases: [
 			{
 				quantity: 2,
-				createdAt: siteLocal( 3 ),
+				createdAt: siteLocal( 9 ),
 				activities: [ 0, 1 ],
 				paid: 50,
 			},
-			{ quantity: 1, createdAt: siteLocal( 2 ), activities: [ 0 ] },
+			{ quantity: 1, createdAt: siteLocal( 8 ), activities: [ 0 ] },
 		],
 	} );
 	return { ...event, ...seeded };
 }
+
+const weeklySum = ( body, key ) =>
+	body.weekly_series.reduce( ( sum, week ) => sum + week[ key ], 0 );
 
 function expectTicketFigures( body ) {
 	expect( body ).not.toHaveProperty( 'payment_readers' );
@@ -122,6 +126,7 @@ function expectTicketFigures( body ) {
 		.map( ( point ) => point.total )
 		.filter( ( total ) => total !== null );
 	expect( Math.max( ...totals ) ).toBe( 3 );
+	expect( weeklySum( body, 'tickets' ) ).toBe( 3 );
 }
 
 async function statistics( api, eventDateId, namespace = NAMESPACES[ 0 ] ) {
@@ -230,6 +235,10 @@ for ( const combination of [
 			expect( body.revenue_state ).toBe( 'available' );
 			expect( body.total_sales_amount ).toBe( 0 );
 			expect( amounts.some( ( amount ) => amount === 0 ) ).toBe( true );
+			expect( body.weekly_series.at( -1 ).is_event_week ).toBe( true );
+			for ( const week of body.weekly_series ) {
+				expect( week ).toMatchObject( { tickets: 0, amount: 0 } );
+			}
 		} );
 
 		test( 'counts tickets, activities, capacity and revenue from its own records', async () => {
@@ -251,6 +260,7 @@ for ( const combination of [
 				.map( ( point ) => point.amount )
 				.filter( ( amount ) => amount !== null );
 			expect( Math.max( ...amounts ) ).toBe( 50 );
+			expect( weeklySum( body, 'amount' ) ).toBe( 50 );
 		} );
 
 		test( 'keeps Statistics for administrators only', async () => {
@@ -285,6 +295,9 @@ for ( const combination of [
 					body.amount_series.every(
 						( point ) => point.amount === null
 					)
+				).toBe( true );
+				expect(
+					body.weekly_series.every( ( week ) => week.amount === null )
 				).toBe( true );
 			} );
 		}

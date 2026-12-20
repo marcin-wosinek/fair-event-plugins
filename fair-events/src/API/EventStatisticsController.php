@@ -13,6 +13,8 @@ use FairEvents\Models\EventDates;
 use FairEvents\Services\EventCapacityStatistics;
 use FairEvents\Services\EventTicketStatistics;
 use FairEvents\Services\PurchasePaymentHistory;
+use FairEvents\Services\WeeklySalesSeries;
+use FairEvents\Settings\Settings;
 use FairEventsShared\Money;
 use WP_Error;
 use WP_REST_Controller;
@@ -32,6 +34,9 @@ defined( 'WPINC' ) || die;
  * (PurchasePaymentHistory, PAYMENT_HISTORY_MIGRATION.md §8.14), so Fair
  * Audience isn't needed. `revenue_state` says whether it is `available`,
  * `incomplete` or `unavailable`; an unavailable amount is null, never 0.
+ *
+ * `weekly_series` reports the same sales per calendar week on their recorded
+ * days, without an opening balance (see WeeklySalesSeries).
  *
  * Serves the canonical fair-events/v1 route and, for existing consumers, the
  * fair-audience/v1 path the endpoint had before it moved here.
@@ -227,6 +232,14 @@ class EventStatisticsController extends WP_REST_Controller {
 				'history_days'                => $history_days,
 				'days_until_start'            => $today < $start ? (int) $today->diff( $start )->format( '%a' ) : null,
 				'series'                      => $series,
+				'weekly_series'               => WeeklySalesSeries::build(
+					$window_start->format( 'Y-m-d' ),
+					$end->format( 'Y-m-d' ),
+					$today->format( 'Y-m-d' ),
+					Settings::get_start_of_week(),
+					$daily_sales,
+					$available ? $daily_amounts : null
+				),
 				'tickets_per_activity'        => $tickets['tickets_per_activity'],
 				'activities_per_ticket'       => $tickets['activities_per_ticket'],
 				'incomplete_ticket_backfills' => $tickets['incomplete_ticket_backfills'],

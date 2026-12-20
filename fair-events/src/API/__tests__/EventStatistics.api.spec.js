@@ -43,6 +43,62 @@ function addDays( date, days ) {
 	return value.toISOString().slice( 0, 10 );
 }
 
+const daysBetween = ( from, to ) =>
+	Math.round(
+		( Date.parse( `${ to }T12:00:00Z` ) -
+			Date.parse( `${ from }T12:00:00Z` ) ) /
+			86400000
+	);
+
+// First day of the calendar week containing a date (0 = Sunday).
+const weekStart = ( date, startOfWeek ) =>
+	addDays(
+		date,
+		-(
+			( new Date( `${ date }T12:00:00Z` ).getUTCDay() -
+				startOfWeek +
+				7 ) %
+			7
+		)
+	);
+
+// What `weekly_series` must list, worked out from the sales themselves.
+function expectedWeeks( {
+	sales,
+	eventStart,
+	eventEnd,
+	today,
+	historyDays,
+	startOfWeek,
+} ) {
+	const windowStart = addDays( eventStart, -historyDays );
+	const eventWeek = weekStart( eventEnd, startOfWeek );
+	const weeks = [];
+	for (
+		let start = weekStart( windowStart, startOfWeek );
+		start <= eventWeek;
+		start = addDays( start, 7 )
+	) {
+		const end = addDays( start, 6 );
+		const isEventWeek = start === eventWeek;
+		if ( ! isEventWeek && ( start < windowStart || end >= today ) ) {
+			continue;
+		}
+		const inWeek = sales.filter(
+			( { date } ) => date >= start && date <= end && date <= today
+		);
+		weeks.push( {
+			start_date: start,
+			end_date: end,
+			label: expect.any( String ),
+			is_event_week: isEventWeek,
+			tickets: inWeek.length,
+			amount: inWeek.reduce( ( sum, { amount } ) => sum + amount, 0 ),
+		} );
+	}
+	return weeks;
+}
+
 function runFixture( script, args, marker ) {
 	const output = execFileSync(
 		'npx',
@@ -149,6 +205,8 @@ test.describe( 'EventStatisticsController', () => {
 	let subscriberHeaders;
 	let adminHeaders;
 	let originalTimezone;
+	let testTimezone;
+	let originalStartOfWeek;
 	let currencyPinned = false;
 	let originalCurrency;
 	let today;
@@ -279,6 +337,43 @@ test.describe( 'EventStatisticsController', () => {
 		return canonical;
 	}
 
+	// One answer for a history range, the same on both namespaces.
+	async function getRange( eventDateId, days ) {
+		const [ canonical, legacy ] = await Promise.all(
+			NAMESPACES.map( async ( namespace ) => {
+				const response = await api.get(
+					`${ statisticsPath( namespace, eventDateId ) }?history_days=${ days }`,
+					{ headers: adminHeaders }
+				);
+				expect( response.ok() ).toBeTruthy();
+				return response.json();
+			} )
+		);
+		expect( legacy ).toEqual( canonical );
+		return canonical;
+	}
+
+	async function updateSettings( data ) {
+		const response = await api.post( '/wp-json/wp/v2/settings', {
+			headers: adminHeaders,
+			data,
+		} );
+		expect( response.ok() ).toBeTruthy();
+	}
+
+	// One-ticket purchases at exact site-local times, each paid that day.
+	async function seedSales( eventDateId, sales ) {
+		for ( const sale of sales ) {
+			const { signupId } = await ticketFixtureAsync( 'signup', {
+				eventDateId,
+				quantity: 1,
+				createdAt: `${ sale.date } ${ sale.time ?? '12:00:00' }`,
+				units: [ confirmed() ],
+			} );
+			await payment( [ [ signupId, sale.amount ] ], sale.date );
+		}
+	}
+
 	// What TicketCapacity itself counts, through the test-only route.
 	async function capacityCounts( {
 		eventDateIds = [],
@@ -310,15 +405,12 @@ test.describe( 'EventStatisticsController', () => {
 			headers: adminHeaders,
 		} );
 		expect( settingsResponse.ok() ).toBeTruthy();
-		originalTimezone = ( await settingsResponse.json() ).timezone;
+		const settings = await settingsResponse.json();
+		originalTimezone = settings.timezone;
+		originalStartOfWeek = settings.start_of_week;
 		const utcHour = new Date().getUTCHours();
-		const testTimezone =
-			utcHour < 10 ? 'Pacific/Honolulu' : 'Pacific/Kiritimati';
-		const updateSettings = await api.post( '/wp-json/wp/v2/settings', {
-			headers: adminHeaders,
-			data: { timezone: testTimezone },
-		} );
-		expect( updateSettings.ok() ).toBeTruthy();
+		testTimezone = utcHour < 10 ? 'Pacific/Honolulu' : 'Pacific/Kiritimati';
+		await updateSettings( { timezone: testTimezone } );
 		today = dateInTimezone( testTimezone );
 		expect( today ).not.toBe( new Date().toISOString().slice( 0, 10 ) );
 
@@ -468,7 +560,10 @@ test.describe( 'EventStatisticsController', () => {
 		if ( adminHeaders && originalTimezone !== undefined ) {
 			await api.post( '/wp-json/wp/v2/settings', {
 				headers: adminHeaders,
-				data: { timezone: originalTimezone },
+				data: {
+					timezone: originalTimezone,
+					start_of_week: originalStartOfWeek,
+				},
 			} );
 		}
 		for ( const id of participantIds ) {
@@ -1100,26 +1195,11 @@ test.describe( 'EventStatisticsController', () => {
 			);
 		}
 
-		const getRange = async ( days ) => {
-			const [ canonical, legacy ] = await Promise.all(
-				NAMESPACES.map( async ( namespace ) => {
-					const response = await api.get(
-						`${ statisticsPath( namespace, eventDateId ) }?history_days=${ days }`,
-						{ headers: adminHeaders }
-					);
-					expect( response.ok() ).toBeTruthy();
-					return response.json();
-				} )
-			);
-			expect( legacy ).toEqual( canonical );
-			return canonical;
-		};
-
 		// Each range's first point, as an offset from today.
 		const firstOffsets = { 30: -20, 60: -50, 90: -80, 180: -170 };
 		const byDefault = await getStatistics( eventDateId );
 		for ( const [ days, firstOffset ] of Object.entries( firstOffsets ) ) {
-			const body = await getRange( days );
+			const body = await getRange( eventDateId, days );
 			expect( body.history_days ).toBe( Number( days ) );
 			expect( body.series ).toHaveLength( Number( days ) + 1 );
 			expect( body.series[ 0 ] ).toMatchObject( {
@@ -1169,7 +1249,7 @@ test.describe( 'EventStatisticsController', () => {
 
 		// A sale on the window's first day counts once, not also in the
 		// opening balance.
-		const sixty = await getRange( 60 );
+		const sixty = await getRange( eventDateId, 60 );
 		expect( sixty.series[ 0 ].total ).toBe( 2 );
 		expect( sixty.series[ 1 ].total ).toBe( 2 );
 	} );
@@ -1204,6 +1284,197 @@ test.describe( 'EventStatisticsController', () => {
 		} );
 	}
 
+	test( 'weekly sales list completed weeks per range and start of week, then the event week', async () => {
+		occurrences.weekly = await createOccurrence( 'weekly', 10 );
+		const { eventDateId } = occurrences.weekly;
+		const eventDay = addDays( today, 10 );
+		// The last second of one week and the first of the next, for Monday
+		// and Sunday starts; a sale today, in an unfinished week unless the
+		// event is in it; and one before the shorter windows.
+		const monday = weekStart( addDays( today, -8 ), 1 );
+		const sales = [
+			{ date: addDays( today, -60 ), amount: 5 },
+			{ date: addDays( monday, -2 ), time: '23:59:59', amount: 1.1 },
+			{ date: addDays( monday, -1 ), time: '00:00:00', amount: 2.2 },
+			{ date: addDays( monday, -1 ), time: '23:59:59', amount: 4.4 },
+			{ date: monday, time: '00:00:00', amount: 8.8 },
+			{ date: today, amount: 16 },
+		];
+		await seedSales( eventDateId, sales );
+
+		try {
+			for ( const startOfWeek of [ 1, 0 ] ) {
+				await updateSettings( { start_of_week: startOfWeek } );
+				for ( const historyDays of [ 30, 60, 90, 180 ] ) {
+					const body = await getRange( eventDateId, historyDays );
+					const expected = expectedWeeks( {
+						sales,
+						eventStart: eventDay,
+						eventEnd: eventDay,
+						today,
+						historyDays,
+						startOfWeek,
+					} );
+					expect( body.weekly_series ).toEqual(
+						expected.map( ( week ) => ( {
+							...week,
+							amount: expect.closeTo( week.amount, 5 ),
+						} ) )
+					);
+					// Upcoming, always last and the only one labelled.
+					const last = body.weekly_series.at( -1 );
+					expect( last.is_event_week ).toBe( true );
+					expect( last.end_date >= eventDay ).toBe( true );
+					// The cumulative view keeps counting everything.
+					expect( body.total_tickets ).toBe( sales.length );
+				}
+			}
+		} finally {
+			await updateSettings( { start_of_week: originalStartOfWeek } );
+		}
+	} );
+
+	test( 'weekly sales show a running event week with recorded sales only', async () => {
+		occurrences.weeklyOngoing = await createOccurrence(
+			'weekly ongoing',
+			-9,
+			0
+		);
+		const { eventDateId } = occurrences.weeklyOngoing;
+		const sales = [
+			{ date: addDays( today, -9 ), amount: 3 },
+			{ date: today, amount: 7 },
+			// Dated in the future: not recorded yet.
+			{ date: addDays( today, 1 ), amount: 90 },
+		];
+		await seedSales( eventDateId, sales );
+		const body = await getRange( eventDateId, 30 );
+		expect( body.weekly_series ).toEqual(
+			expectedWeeks( {
+				sales,
+				eventStart: addDays( today, -9 ),
+				eventEnd: today,
+				today,
+				historyDays: 30,
+				startOfWeek: originalStartOfWeek,
+			} )
+		);
+		const last = body.weekly_series.at( -1 );
+		expect( last ).toMatchObject( { is_event_week: true, tickets: 1 } );
+		expect( last.start_date <= today && last.end_date >= today ).toBe(
+			true
+		);
+	} );
+
+	test( 'weekly sales of a finished event stay fixed on its final day’s week, across a clock change', async () => {
+		// Europe/Madrid left daylight saving time on Sunday 26 October
+		// 2025; the event ran from Thursday 30 October to Wednesday 5
+		// November.
+		const eventStart = '2025-10-30';
+		const eventEnd = '2025-11-05';
+		const sales = [
+			// Before the first complete week.
+			{ date: '2025-10-05', amount: 1 },
+			{ date: '2025-10-26', time: '23:59:59', amount: 2 },
+			{ date: '2025-10-27', time: '00:00:00', amount: 4 },
+			{ date: '2025-11-03', amount: 8 },
+			// After the event, within its week, then the week after.
+			{ date: '2025-11-09', time: '23:59:59', amount: 16 },
+			{ date: '2025-11-10', time: '00:00:00', amount: 32 },
+		];
+		try {
+			await updateSettings( {
+				timezone: 'Europe/Madrid',
+				start_of_week: 1,
+			} );
+			occurrences.weeklyFinished = await createOccurrence(
+				'weekly finished',
+				daysBetween( today, eventStart ),
+				daysBetween( today, eventEnd )
+			);
+			const { eventDateId } = occurrences.weeklyFinished;
+			await seedSales( eventDateId, sales );
+			const body = await getRange( eventDateId, 30 );
+			expect(
+				body.weekly_series.map( ( week ) => [
+					week.start_date,
+					week.end_date,
+					week.tickets,
+					week.amount,
+					week.is_event_week,
+				] )
+			).toEqual( [
+				[ '2025-10-06', '2025-10-12', 0, 0, false ],
+				[ '2025-10-13', '2025-10-19', 0, 0, false ],
+				[ '2025-10-20', '2025-10-26', 1, 2, false ],
+				[ '2025-10-27', '2025-11-02', 1, 4, false ],
+				[ '2025-11-03', '2025-11-09', 2, 24, true ],
+			] );
+			expect( body.weekly_series[ 3 ].label ).toBe(
+				'27 Oct – 2 Nov 2025'
+			);
+		} finally {
+			await updateSettings( {
+				timezone: testTimezone,
+				start_of_week: originalStartOfWeek,
+			} );
+		}
+	} );
+
+	test( 'weekly sales keep the whole-series ticket and revenue rules', async () => {
+		const weeklySeries = runFixture(
+			'seed-event.php',
+			[ 'three-ticket-scopes', JSON.stringify( { omitMulti: true } ) ],
+			'E2E_SEED'
+		);
+		try {
+			const [ masterId, firstId ] = weeklySeries.occurrenceIds;
+			// Eight days ago: always in a completed week. The series starts
+			// weeks ahead, so only a 60-day period reaches back to it.
+			const date = addDays( today, -8 );
+			const sell = async ( eventDateId, ticketTypeId, amount ) => {
+				const { signupId } = await ticketFixtureAsync( 'signup', {
+					eventDateId,
+					ticketTypeId,
+					quantity: 1,
+					createdAt: `${ date } 12:00:00`,
+					units: [ confirmed() ],
+				} );
+				await payment( [ [ signupId, amount ] ], date );
+			};
+			await sell( masterId, weeklySeries.extraTypeIds[ 0 ], 80 );
+			await sell( firstId, weeklySeries.ticketTypeId, 20 );
+
+			const weekOf = ( body ) =>
+				body.weekly_series.find(
+					( week ) => week.start_date <= date && week.end_date >= date
+				);
+			// The pass counts on both dates, its money on the master only.
+			expect( weekOf( await getRange( masterId, 60 ) ) ).toMatchObject( {
+				tickets: 1,
+				amount: 80,
+			} );
+			const first = await getRange( firstId, 60 );
+			expect( weekOf( first ) ).toMatchObject( {
+				tickets: 2,
+				amount: 20,
+			} );
+			expect( first.series_pass_revenue ).toBe( 80 );
+		} finally {
+			await ticketFixtureAsync( 'cleanup', {
+				eventDateIds: weeklySeries.occurrenceIds,
+			} );
+			await runFixtureAsync(
+				'cleanup-event.php',
+				[
+					String( weeklySeries.eventId ),
+					String( weeklySeries.eventDateId ),
+				],
+				'E2E_CLEANUP'
+			);
+		}
+	} );
+
 	test( 'starts a far-future range today and ends on the event day', async () => {
 		const body = await getStatistics( occurrences.farFuture.eventDateId );
 		expect( body.total_sales ).toBe( 0 );
@@ -1218,6 +1489,14 @@ test.describe( 'EventStatisticsController', () => {
 			total: null,
 		} );
 		expect( body.series ).toHaveLength( 41 );
+		// Weekly lists only the event's own week.
+		expect( body.weekly_series ).toEqual( [
+			expect.objectContaining( {
+				is_event_week: true,
+				tickets: 0,
+				amount: 0,
+			} ),
+		] );
 	} );
 
 	test( 'keeps remaining ongoing event days as null points', async () => {

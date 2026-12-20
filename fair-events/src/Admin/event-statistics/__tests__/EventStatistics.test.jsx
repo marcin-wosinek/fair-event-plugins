@@ -55,11 +55,16 @@ jest.mock( 'recharts', () => {
 			{ children }
 		</div>
 	);
-	const Bar = ( props ) => (
+	const Bar = ( { children, ...props } ) => (
 		<div
 			data-testid={ `${ props.dataKey }-bar` }
 			data-props={ JSON.stringify( props ) }
-		/>
+		>
+			{ children }
+		</div>
+	);
+	const LabelList = ( { dataKey } ) => (
+		<div data-testid={ `${ dataKey }-labels` } />
 	);
 	const Empty = () => null;
 	return {
@@ -68,6 +73,7 @@ jest.mock( 'recharts', () => {
 		AreaChart,
 		Bar,
 		Area,
+		LabelList,
 		ReferenceLine,
 		XAxis: Empty,
 		YAxis: Empty,
@@ -799,6 +805,260 @@ describe( 'EventStatistics chart downloads', () => {
 		);
 		fireEvent.click( second );
 		expect( downloadElementAsPng ).toHaveBeenCalledTimes( 2 );
+	} );
+} );
+
+describe( 'EventStatistics weekly view', () => {
+	const weeklySeries = [
+		{
+			start_date: '2026-06-01',
+			end_date: '2026-06-07',
+			label: '1–7 Jun 2026',
+			is_event_week: false,
+			tickets: 2,
+			amount: 12.5,
+		},
+		{
+			start_date: '2026-06-08',
+			end_date: '2026-06-14',
+			label: '8–14 Jun 2026',
+			is_event_week: false,
+			tickets: 0,
+			amount: 0,
+		},
+		{
+			start_date: '2026-06-15',
+			end_date: '2026-06-21',
+			label: '15–21 Jun 2026',
+			is_event_week: true,
+			tickets: 1,
+			amount: 5,
+		},
+	];
+	const response = {
+		event_name: 'Summer Retreat',
+		total_tickets: 3,
+		currency: 'EUR',
+		total_sales_amount: 17.5,
+		revenue_state: 'available',
+		excluded_currencies: [],
+		days_until_start: null,
+		series: [ { date: '2026-06-15', label: 'Day of event', total: 3 } ],
+		amount_series: [
+			{ date: '2026-06-15', label: 'Day of event', amount: 17.5 },
+		],
+		weekly_series: weeklySeries,
+		tickets_per_activity: [],
+		activities_per_ticket: [],
+	};
+
+	beforeEach( () => {
+		jest.resetAllMocks();
+		downloadElementAsPng.mockResolvedValue( undefined );
+	} );
+
+	const mockApi = ( statistics = {} ) =>
+		apiFetch.mockImplementation( () =>
+			Promise.resolve( { ...response, ...statistics } )
+		);
+	const viewButton = ( name ) => screen.getByRole( 'button', { name } );
+	const historySelect = () =>
+		screen.getByRole( 'combobox', { name: 'Sales history' } );
+	const cardFor = ( title ) =>
+		screen
+			.getByRole( 'heading', { name: title } )
+			.closest( '.fair-event-statistics__chart-card' );
+	const rowsOf = ( title ) =>
+		within( cardFor( title ) )
+			.getAllByRole( 'row' )
+			.map( ( row ) =>
+				[ ...row.children ].map( ( cell ) => cell.textContent )
+			);
+
+	async function renderWeekly() {
+		render( <EventStatistics eventDateId={ 42 } /> );
+		await screen.findByText( 'Cumulative tickets sold' );
+		fireEvent.click( viewButton( 'Weekly' ) );
+	}
+
+	it( 'opens on the cumulative view', async () => {
+		mockApi();
+		render( <EventStatistics eventDateId={ 42 } /> );
+
+		await screen.findByText( 'Cumulative tickets sold' );
+		expect(
+			screen.getByRole( 'group', { name: 'Sales view' } )
+		).toBeInTheDocument();
+		expect( viewButton( 'Cumulative' ) ).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+		expect( viewButton( 'Weekly' ) ).toHaveAttribute(
+			'aria-pressed',
+			'false'
+		);
+		expect( screen.queryByText( 'Tickets sold per week' ) ).toBeNull();
+	} );
+
+	it( 'shows each week’s range, tickets and amount, and labels the event week', async () => {
+		mockApi();
+		await renderWeekly();
+
+		expect( rowsOf( 'Tickets sold per week' ) ).toEqual( [
+			[ 'Week', 'Tickets' ],
+			[ '1–7 Jun 2026', '2' ],
+			[ '8–14 Jun 2026', '0' ],
+			[ '15–21 Jun 2026 (event week)', '1' ],
+		] );
+		const amounts = rowsOf( 'Sales amount per week' );
+		expect( amounts ).toHaveLength( 4 );
+		expect( amounts[ 1 ][ 1 ] ).toMatch( /€\s?12[.,]50/ );
+		expect( amounts[ 2 ][ 1 ] ).toMatch( /€\s?0[.,]00/ );
+		const chart = within( cardFor( 'Tickets sold per week' ) ).getByTestId(
+			'bar-chart'
+		);
+		expect( JSON.parse( chart.dataset.series ) ).toEqual( weeklySeries );
+		expect( screen.queryByTestId( 'area-chart' ) ).toBeNull();
+		// The data came with the cumulative series.
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'keeps the selected period when switching both ways', async () => {
+		mockApi();
+		await renderWeekly();
+		await act( async () => {
+			fireEvent.change( historySelect(), { target: { value: '90' } } );
+		} );
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/fair-events/v1/event-dates/42/statistics?history_days=90',
+		} );
+		expect(
+			within( cardFor( 'Tickets sold per week' ) ).getByText(
+				'From 90 days before the event'
+			)
+		).toBeInTheDocument();
+
+		fireEvent.click( viewButton( 'Cumulative' ) );
+		expect( historySelect() ).toHaveValue( '90' );
+		expect(
+			within( cardFor( 'Cumulative tickets sold' ) ).getByText(
+				'From 90 days before the event'
+			)
+		).toBeInTheDocument();
+		fireEvent.click( viewButton( 'Weekly' ) );
+		expect( historySelect() ).toHaveValue( '90' );
+		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'ignores a slower answer for an earlier period', async () => {
+		mockApi();
+		await renderWeekly();
+		const pending = {};
+		apiFetch.mockImplementation(
+			( { path } ) =>
+				new Promise( ( resolve ) => {
+					pending[ path.split( '=' ).pop() ] = resolve;
+				} )
+		);
+		fireEvent.change( historySelect(), { target: { value: '60' } } );
+		// No weeks of the old period while the new one loads.
+		expect( screen.queryByRole( 'table' ) ).toBeNull();
+		fireEvent.change( historySelect(), { target: { value: '180' } } );
+		await act( async () =>
+			pending[ 180 ]( {
+				...response,
+				weekly_series: [ weeklySeries[ 2 ] ],
+			} )
+		);
+		await act( async () => pending[ 60 ]( response ) );
+
+		expect( rowsOf( 'Tickets sold per week' ) ).toHaveLength( 2 );
+	} );
+
+	it( 'keeps the weekly view through a failed period and its retry', async () => {
+		mockApi();
+		await renderWeekly();
+		apiFetch.mockRejectedValueOnce( new Error( 'Period unavailable' ) );
+		await act( async () => {
+			fireEvent.change( historySelect(), { target: { value: '60' } } );
+		} );
+		expect( screen.queryByText( 'Tickets sold per week' ) ).toBeNull();
+
+		await act( async () => {
+			fireEvent.click( viewButton( 'Try again' ) );
+		} );
+		expect( rowsOf( 'Tickets sold per week' ) ).toHaveLength( 4 );
+	} );
+
+	it( 'shows no weekly amounts while revenue is unavailable', async () => {
+		mockApi( {
+			revenue_state: 'unavailable',
+			total_sales_amount: null,
+			weekly_series: weeklySeries.map( ( week ) => ( {
+				...week,
+				amount: null,
+			} ) ),
+		} );
+		await renderWeekly();
+
+		const card = within( cardFor( 'Sales amount per week' ) );
+		expect(
+			card.getByText( /Revenue isn’t available/ )
+		).toBeInTheDocument();
+		expect( card.queryByRole( 'table' ) ).toBeNull();
+		expect(
+			card.getByRole( 'button', { name: 'Download PNG' } )
+		).toHaveAttribute( 'aria-disabled', 'true' );
+		expect( rowsOf( 'Tickets sold per week' ) ).toHaveLength( 4 );
+	} );
+
+	it( 'marks incomplete weekly revenue', async () => {
+		mockApi( { revenue_state: 'incomplete', unresolved_payments: 1 } );
+		await renderWeekly();
+
+		expect(
+			within( cardFor( 'Sales amount per week' ) ).getByText(
+				/^Incomplete: only payments linked/
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'downloads a weekly chart and fixes the view and period meanwhile', async () => {
+		mockApi();
+		let finishExport;
+		downloadElementAsPng.mockImplementation(
+			() =>
+				new Promise( ( resolve ) => {
+					finishExport = resolve;
+				} )
+		);
+		await renderWeekly();
+		const card = cardFor( 'Sales amount per week' );
+		fireEvent.click(
+			within( card ).getByRole( 'button', { name: 'Download PNG' } )
+		);
+
+		expect( downloadElementAsPng ).toHaveBeenCalledWith(
+			card,
+			'summer-retreat-sales-amount-per-week.png'
+		);
+		expect(
+			within( card ).getByText( 'Summer Retreat' )
+		).toBeInTheDocument();
+		expect( historySelect() ).toBeDisabled();
+		expect( viewButton( 'Cumulative' ) ).toHaveAttribute(
+			'aria-disabled',
+			'true'
+		);
+		fireEvent.click( viewButton( 'Cumulative' ) );
+		expect( card ).toBeInTheDocument();
+
+		await act( async () => finishExport() );
+		expect( historySelect() ).toBeEnabled();
+		fireEvent.click( viewButton( 'Cumulative' ) );
+		expect(
+			screen.getByText( 'Cumulative sales amount' )
+		).toBeInTheDocument();
 	} );
 } );
 

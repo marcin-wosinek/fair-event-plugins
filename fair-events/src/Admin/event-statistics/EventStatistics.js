@@ -13,6 +13,7 @@ import {
 	Notice,
 	SelectControl,
 	Spinner,
+	VisuallyHidden,
 } from '@wordpress/components';
 import { download } from '@wordpress/icons';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -37,6 +38,7 @@ import {
 	YAxis,
 	Tooltip,
 	CartesianGrid,
+	LabelList,
 	ReferenceLine,
 } from 'recharts';
 
@@ -46,6 +48,10 @@ const BAR_COLOR = '#3858e9'; // WordPress admin blue.
 // statistics endpoint accepts exactly these.
 const HISTORY_DAYS = [ 30, 60, 90, 180 ];
 const DEFAULT_HISTORY_DAYS = 30;
+
+// How the sales charts present the selected period.
+const VIEW_CUMULATIVE = 'cumulative';
+const VIEW_WEEKLY = 'weekly';
 
 function getHistoryLabel( days ) {
 	return sprintf(
@@ -176,15 +182,16 @@ function CumulativeChart( { series, dataKey, name, valueFormatter } ) {
 	);
 }
 
-// Activity names on the "Tickets per activity" axis wrap onto as many lines as
-// they need. Lines are estimated from an average character width of the
-// 12px axis label, and every row is tall enough for the longest name.
-const ACTIVITY_LABEL_FONT_SIZE = 12;
-const ACTIVITY_LABEL_CHAR_WIDTH = 6.5;
-const ACTIVITY_LABEL_LINE_HEIGHT = 15;
-const ACTIVITY_ROW_MIN_HEIGHT = 36;
-const ACTIVITY_ROW_PADDING = 14;
-const ACTIVITY_X_AXIS_HEIGHT = 32;
+// Names on the category axis of the horizontal bar charts (activities, weeks)
+// wrap onto as many lines as they need. Lines are estimated from an average
+// character width of the 12px axis label, and every row is tall enough for
+// the longest name.
+const AXIS_LABEL_FONT_SIZE = 12;
+const AXIS_LABEL_CHAR_WIDTH = 6.5;
+const AXIS_LABEL_LINE_HEIGHT = 15;
+const BAR_ROW_MIN_HEIGHT = 36;
+const BAR_ROW_PADDING = 14;
+const VALUE_AXIS_HEIGHT = 32;
 
 /**
  * Split a label into lines of at most `maxChars` characters, breaking at
@@ -236,13 +243,13 @@ function useContentWidth() {
 	return [ ref, width ];
 }
 
-// One wrapped, vertically centred activity name on the category axis.
-function ActivityAxisTick( { x, y, payload, labelLines } ) {
+// One wrapped, vertically centred name on the category axis.
+function CategoryAxisTick( { x, y, payload, labelLines } ) {
 	const lines = labelLines.get( payload?.value ) || [
 		String( payload?.value ?? '' ),
 	];
 	const firstLineOffset =
-		( -( lines.length - 1 ) * ACTIVITY_LABEL_LINE_HEIGHT ) / 2;
+		( -( lines.length - 1 ) * AXIS_LABEL_LINE_HEIGHT ) / 2;
 	return (
 		<text
 			x={ x }
@@ -250,16 +257,14 @@ function ActivityAxisTick( { x, y, payload, labelLines } ) {
 			textAnchor="end"
 			dominantBaseline="central"
 			fill="#50575e"
-			fontSize={ ACTIVITY_LABEL_FONT_SIZE }
+			fontSize={ AXIS_LABEL_FONT_SIZE }
 		>
 			{ lines.map( ( line, index ) => (
 				<tspan
 					key={ index }
 					x={ x }
 					dy={
-						index === 0
-							? firstLineOffset
-							: ACTIVITY_LABEL_LINE_HEIGHT
+						index === 0 ? firstLineOffset : AXIS_LABEL_LINE_HEIGHT
 					}
 				>
 					{ line }
@@ -269,8 +274,15 @@ function ActivityAxisTick( { x, y, payload, labelLines } ) {
 	);
 }
 
-// Confirmed tickets per activity, as horizontal bars with full, wrapped names.
-function TicketsPerActivityChart( { data } ) {
+/**
+ * Size a horizontal bar chart to its container so every category name shows
+ * in full.
+ *
+ * @param {Array<[string, string[]]>} categories Category keys with their texts;
+ *                                               each text starts a new line.
+ * @return {Object} Container ref, axis width, lines per category and height.
+ */
+function useCategoryAxis( categories ) {
 	const [ containerRef, containerWidth ] = useContentWidth();
 	// The name column takes a share of the card, within readable bounds; a
 	// narrow card gives names half its width so they need fewer lines.
@@ -282,29 +294,42 @@ function TicketsPerActivityChart( { data } ) {
 			)
 		: 160;
 	const charsPerLine = Math.floor(
-		( axisWidth - 12 ) / ACTIVITY_LABEL_CHAR_WIDTH
+		( axisWidth - 12 ) / AXIS_LABEL_CHAR_WIDTH
 	);
 	const labelLines = new Map(
-		data.map( ( { name } ) => [ name, wrapLabel( name, charsPerLine ) ] )
+		categories.map( ( [ key, texts ] ) => [
+			key,
+			texts.flatMap( ( text ) => wrapLabel( text, charsPerLine ) ),
+		] )
 	);
 	const maxLines = Math.max(
 		1,
 		...[ ...labelLines.values() ].map( ( lines ) => lines.length )
 	);
 	const rowHeight = Math.max(
-		ACTIVITY_ROW_MIN_HEIGHT,
-		maxLines * ACTIVITY_LABEL_LINE_HEIGHT + ACTIVITY_ROW_PADDING
+		BAR_ROW_MIN_HEIGHT,
+		maxLines * AXIS_LABEL_LINE_HEIGHT + BAR_ROW_PADDING
 	);
+	return {
+		containerRef,
+		axisWidth,
+		labelLines,
+		maxLines,
+		height: categories.length * rowHeight + VALUE_AXIS_HEIGHT,
+	};
+}
+
+// Confirmed tickets per activity, as horizontal bars with full, wrapped names.
+function TicketsPerActivityChart( { data } ) {
+	const { containerRef, axisWidth, labelLines, maxLines, height } =
+		useCategoryAxis( data.map( ( { name } ) => [ name, [ name ] ] ) );
 	return (
 		<div
 			ref={ containerRef }
 			className="fair-event-statistics__activity-chart"
 			data-label-lines={ maxLines }
 		>
-			<ResponsiveContainer
-				width="100%"
-				height={ data.length * rowHeight + ACTIVITY_X_AXIS_HEIGHT }
-			>
+			<ResponsiveContainer width="100%" height={ height }>
 				<BarChart
 					data={ data }
 					layout="vertical"
@@ -319,7 +344,7 @@ function TicketsPerActivityChart( { data } ) {
 						width={ axisWidth }
 						interval={ 0 }
 						tick={ ( tickProps ) => (
-							<ActivityAxisTick
+							<CategoryAxisTick
 								{ ...tickProps }
 								labelLines={ labelLines }
 							/>
@@ -338,7 +363,154 @@ function TicketsPerActivityChart( { data } ) {
 	);
 }
 
-// Holds a cumulative chart's place while the selected range loads.
+// Sales per calendar week, oldest first, as horizontal bars: a row per week
+// keeps every date range and value readable at any width, without hovering.
+function WeeklyChart( { weeks, dataKey, name, formatValue = String } ) {
+	const { containerRef, axisWidth, labelLines, height } = useCategoryAxis(
+		weeks.map( ( week ) => [
+			week.start_date,
+			week.is_event_week
+				? [ week.label, __( 'Event week', 'fair-events' ) ]
+				: [ week.label ],
+		] )
+	);
+	const longestValue = Math.max(
+		0,
+		...weeks.map( ( week ) => formatValue( week[ dataKey ] ).length )
+	);
+	return (
+		<div
+			ref={ containerRef }
+			className="fair-event-statistics__weekly-chart"
+		>
+			{ /* Screen readers get the same figures as a table. */ }
+			<div aria-hidden="true">
+				<ResponsiveContainer width="100%" height={ height }>
+					<BarChart
+						data={ weeks }
+						layout="vertical"
+						accessibilityLayer={ false }
+						margin={ {
+							left: 0,
+							// Room for the value beside the longest bar.
+							right: longestValue * AXIS_LABEL_CHAR_WIDTH + 16,
+						} }
+						barCategoryGap="20%"
+					>
+						<CartesianGrid
+							strokeDasharray="3 3"
+							horizontal={ false }
+						/>
+						<XAxis
+							type="number"
+							allowDecimals={ dataKey !== 'tickets' }
+							tickFormatter={ formatValue }
+							minTickGap={ 16 }
+						/>
+						<YAxis
+							type="category"
+							dataKey="start_date"
+							width={ axisWidth }
+							interval={ 0 }
+							tick={ ( tickProps ) => (
+								<CategoryAxisTick
+									{ ...tickProps }
+									labelLines={ labelLines }
+								/>
+							) }
+						/>
+						<Tooltip
+							formatter={ formatValue }
+							labelFormatter={ ( startDate ) =>
+								weeks.find(
+									( week ) => week.start_date === startDate
+								)?.label
+							}
+						/>
+						<Bar
+							dataKey={ dataKey }
+							name={ name }
+							fill={ BAR_COLOR }
+							maxBarSize={ 32 }
+							isAnimationActive={ false }
+							// Recharts prints no value beside a bar without
+							// a size; weeks without sales show their zero.
+							minPointSize={ 1 }
+						>
+							<LabelList
+								dataKey={ dataKey }
+								position="right"
+								formatter={ formatValue }
+								fill="#1e1e1e"
+								fontSize={ AXIS_LABEL_FONT_SIZE }
+							/>
+						</Bar>
+					</BarChart>
+				</ResponsiveContainer>
+			</div>
+			<VisuallyHidden { ...{ [ EXPORT_IGNORE_ATTRIBUTE ]: 'true' } }>
+				<table>
+					<thead>
+						<tr>
+							<th scope="col">{ __( 'Week', 'fair-events' ) }</th>
+							<th scope="col">{ name }</th>
+						</tr>
+					</thead>
+					<tbody>
+						{ weeks.map( ( week ) => (
+							<tr key={ week.start_date }>
+								<th scope="row">
+									{ week.is_event_week
+										? sprintf(
+												/* translators: %s: date range of the week, for example 16–22 Jun 2026. */
+												__(
+													'%s (event week)',
+													'fair-events'
+												),
+												week.label
+											)
+										: week.label }
+								</th>
+								<td>{ formatValue( week[ dataKey ] ) }</td>
+							</tr>
+						) ) }
+					</tbody>
+				</table>
+			</VisuallyHidden>
+		</div>
+	);
+}
+
+// Switches the sales charts between their two views.
+function SalesViewControl( { value, onChange, disabled } ) {
+	const views = [
+		{ id: VIEW_CUMULATIVE, label: __( 'Cumulative', 'fair-events' ) },
+		{ id: VIEW_WEEKLY, label: __( 'Weekly', 'fair-events' ) },
+	];
+	return (
+		<div
+			className="fair-event-statistics__view"
+			role="group"
+			aria-label={ __( 'Sales view', 'fair-events' ) }
+		>
+			{ views.map( ( { id, label } ) => (
+				<Button
+					key={ id }
+					__next40pxDefaultSize
+					variant="secondary"
+					isPressed={ value === id }
+					accessibleWhenDisabled
+					disabled={ disabled }
+					onClick={ () => onChange( id ) }
+				>
+					{ label }
+				</Button>
+			) ) }
+		</div>
+	);
+}
+
+// Holds a sales chart's place while the selected range loads.
 function ChartPlaceholder() {
 	return (
 		<div className="fair-event-statistics__chart-placeholder">
@@ -468,6 +640,7 @@ export default function EventStatistics( {
 	const [ statisticsLoading, setStatisticsLoading ] = useState( true );
 	const [ statisticsError, setStatisticsError ] = useState( '' );
 	const [ historyDays, setHistoryDays ] = useState( DEFAULT_HISTORY_DAYS );
+	const [ salesView, setSalesView ] = useState( VIEW_CUMULATIVE );
 	const [ reloadCount, setReloadCount ] = useState( 0 );
 
 	useEffect( () => {
@@ -546,11 +719,15 @@ export default function EventStatistics( {
 	const eventName = getEventDisplayTitle(
 		eventTitle?.trim() || statistics?.event_name
 	);
-	const salesChartTitle = __( 'Cumulative tickets sold', 'fair-events' );
-	const salesAmountChartTitle = __(
-		'Cumulative sales amount',
-		'fair-events'
-	);
+	const isWeekly = salesView === VIEW_WEEKLY;
+	const salesChartTitle = isWeekly
+		? __( 'Tickets sold per week', 'fair-events' )
+		: __( 'Cumulative tickets sold', 'fair-events' );
+	const salesAmountChartTitle = isWeekly
+		? __( 'Sales amount per week', 'fair-events' )
+		: __( 'Cumulative sales amount', 'fair-events' );
+	const salesAmountName = __( 'Net sales amount', 'fair-events' );
+	const weeklySeries = statistics?.weekly_series || [];
 
 	const downloadChart = async ( chartTitle, cardElement ) => {
 		if ( exportInFlight.current || ! cardElement ) {
@@ -788,13 +965,26 @@ export default function EventStatistics( {
 								label: getHistoryLabel( days ),
 							} ) ) }
 							// An export captures the charts on screen, so the
-							// range stays fixed until it finishes.
+							// range and view stay fixed until it finishes.
 							disabled={ exportingChart !== null }
 							onChange={ ( value ) =>
 								setHistoryDays( Number( value ) )
 							}
 						/>
+						<SalesViewControl
+							value={ salesView }
+							onChange={ setSalesView }
+							disabled={ exportingChart !== null }
+						/>
 					</div>
+					{ isWeekly && (
+						<p className="fair-event-statistics__section-intro">
+							{ __(
+								'Shows every completed week within the selected period, and the week the event ends in. Sales count in the week they were made.',
+								'fair-events'
+							) }
+						</p>
+					) }
 					{ salesHistoryState !== 'error' && (
 						<div
 							className="fair-event-statistics__chart-pair fair-event-statistics__sales-charts"
@@ -815,13 +1005,25 @@ export default function EventStatistics( {
 									exportingChart === salesChartTitle
 								}
 							>
-								{ salesHistoryState === 'ready' ? (
-									<CumulativeChart
-										series={ statistics.series }
-										dataKey="total"
+								{ salesHistoryState === 'ready' && isWeekly && (
+									<WeeklyChart
+										weeks={ weeklySeries }
+										dataKey="tickets"
 										name={ __( 'Tickets', 'fair-events' ) }
 									/>
-								) : (
+								) }
+								{ salesHistoryState === 'ready' &&
+									! isWeekly && (
+										<CumulativeChart
+											series={ statistics.series }
+											dataKey="total"
+											name={ __(
+												'Tickets',
+												'fair-events'
+											) }
+										/>
+									) }
+								{ salesHistoryState !== 'ready' && (
 									<ChartPlaceholder />
 								) }
 							</ChartCard>
@@ -853,19 +1055,27 @@ export default function EventStatistics( {
 								{ salesHistoryState === 'ready' &&
 									revenueAvailable && (
 										<>
-											<CumulativeChart
-												series={
-													statistics.amount_series
-												}
-												dataKey="amount"
-												name={ __(
-													'Net sales amount',
-													'fair-events'
-												) }
-												valueFormatter={
-													formatCurrency
-												}
-											/>
+											{ isWeekly ? (
+												<WeeklyChart
+													weeks={ weeklySeries }
+													dataKey="amount"
+													name={ salesAmountName }
+													formatValue={
+														formatCurrency
+													}
+												/>
+											) : (
+												<CumulativeChart
+													series={
+														statistics.amount_series
+													}
+													dataKey="amount"
+													name={ salesAmountName }
+													valueFormatter={
+														formatCurrency
+													}
+												/>
+											) }
 											{ /* Inside the card so a download carries the caveat too. */ }
 											{ revenueState === 'incomplete' && (
 												<p className="fair-event-statistics__chart-note">
