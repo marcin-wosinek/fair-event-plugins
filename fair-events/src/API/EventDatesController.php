@@ -9,12 +9,14 @@ namespace FairEvents\API;
 
 defined( 'WPINC' ) || die;
 
+use FairEvents\Models\DeletedSeriesDate;
 use FairEvents\Models\EventDates;
 use FairEvents\Services\BookingMessage;
 use FairEvents\Services\ThankYouMessage;
 use FairEvents\Helpers\DateHelper;
 use FairEvents\Services\EventBudget;
 use FairEvents\Services\EventCopyService;
+use FairEvents\Services\EventDateDeletion;
 use FairEvents\Services\EventPublication;
 use FairEvents\Services\EventSchedule;
 use FairEvents\Services\RecurrenceService;
@@ -1916,29 +1918,24 @@ class EventDatesController extends WP_REST_Controller {
 	/**
 	 * Delete event date
 	 *
+	 * Deletes a series with all its dates, or one date of a series for
+	 * good. Refused with 409 while registrations, tickets or payments
+	 * depend on the deleted dates (see EventDateDeletion).
+	 *
 	 * @param WP_REST_Request $request Full data about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
 	 */
 	public function delete_item( $request ) {
-		$id       = (int) $request->get_param( 'id' );
-		$existing = EventDates::get_by_id( $id );
+		$existing = EventDates::get_by_id( (int) $request->get_param( 'id' ) );
 
 		if ( ! $existing ) {
-			return new WP_Error(
-				'rest_event_date_not_found',
-				__( 'Event date not found.', 'fair-events' ),
-				array( 'status' => 404 )
-			);
+			return EventDateDeletion::not_found_error();
 		}
 
-		$success = EventDates::delete_by_id( $id );
+		$deleted = EventDateDeletion::delete( $existing );
 
-		if ( ! $success ) {
-			return new WP_Error(
-				'rest_event_date_delete_failed',
-				__( 'Failed to delete event date.', 'fair-events' ),
-				array( 'status' => 500 )
-			);
+		if ( is_wp_error( $deleted ) ) {
+			return $deleted;
 		}
 
 		return new WP_REST_Response(
@@ -2208,6 +2205,14 @@ class EventDatesController extends WP_REST_Controller {
 		}
 
 		$siblings = EventDates::get_all_by_master_id( $id );
+
+		if ( ! isset( $siblings[ $date ] ) && in_array( $date, DeletedSeriesDate::get_anchors( $id ), true ) ) {
+			return new WP_Error(
+				'rest_series_date_deleted',
+				__( 'This date was permanently deleted from the series.', 'fair-events' ),
+				array( 'status' => 409 )
+			);
+		}
 
 		if ( isset( $siblings[ $date ] ) ) {
 			$row        = $siblings[ $date ];
@@ -2746,6 +2751,7 @@ class EventDatesController extends WP_REST_Controller {
 		$event_date = EventDates::get_by_id( (int) $result->id );
 		if ( $event_date ) {
 			$data['publication_status'] = $event_date->publication_status;
+			$data['effective_title']    = $event_date->title;
 			$data['display_url']        = $event_date->get_display_url();
 			$data['categories']         = $this->get_event_date_categories( $event_date );
 		} else {
@@ -2757,6 +2763,11 @@ class EventDatesController extends WP_REST_Controller {
 		if ( $result->event_id ) {
 			$post = get_post( (int) $result->event_id );
 			if ( $post ) {
+				// The stored title may be empty when the post carries the name.
+				if ( empty( $data['effective_title'] ) ) {
+					$data['effective_title'] = $post->post_title;
+				}
+
 				$status_object = get_post_status_object( $post->post_status );
 				$status_label  = $status_object && is_string( $status_object->label )
 					? trim( $status_object->label )
@@ -2816,6 +2827,8 @@ class EventDatesController extends WP_REST_Controller {
 			'recurrence_mode'          => $event_date->recurrence_mode,
 			'recurrence_anchor'        => $event_date->recurrence_anchor,
 			'timing_overrides'         => 'generated' === $event_date->occurrence_type ? $event_date->timing_overrides : null,
+			// Scheduled dates no schedule change of this series brings back.
+			'deleted_dates'            => DeletedSeriesDate::get_anchors( $event_date->id ),
 		);
 
 		// Add master event info for generated occurrences.

@@ -140,6 +140,7 @@ class Installer {
 	private static function table_statements() {
 		return array(
 			Schema::get_event_dates_table_sql(),
+			Schema::get_deleted_series_dates_table_sql(),
 			Schema::get_event_sources_table_sql(),
 			Schema::get_event_venues_table_sql(),
 			Schema::get_event_date_categories_table_sql(),

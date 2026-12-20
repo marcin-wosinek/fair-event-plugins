@@ -1,7 +1,13 @@
 import { __, sprintf } from '@wordpress/i18n';
-import { useState, useEffect, useCallback, useMemo } from '@wordpress/element';
+import {
+	useState,
+	useEffect,
+	useCallback,
+	useMemo,
+	useRef,
+} from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
-import { Button, Card, CardBody } from '@wordpress/components';
+import { Button, Card, CardBody, Notice } from '@wordpress/components';
 import { DataViews } from '@wordpress/dataviews';
 import { chevronRight, chevronDown } from '@wordpress/icons';
 import {
@@ -11,6 +17,12 @@ import {
 	getEventDisplayTitle,
 } from 'fair-events-shared';
 import usePaginatedDataView from 'fair-events-shared/src/admin-table/usePaginatedDataView.js';
+import { useConfirmAction } from 'fair-events-shared/src/ConfirmActionModal.js';
+import ConfirmActionModal from '../components/ConfirmActionModal.js';
+import DeletionConsequences, {
+	getDeletionError,
+	getDeletionWording,
+} from '../components/DeletionConsequences.js';
 import { formatEventTiming } from '../components/eventTiming.js';
 
 const { manageEventUrl } = window.fairEventsAllEventsData || {};
@@ -55,6 +67,14 @@ const DEFAULT_LAYOUTS = {
 
 const FILTER_PARAMS = [ 'link_type', 'occurrence_type', 'venue_id' ];
 
+// A control in the list row of an event date, which its name cell marks.
+function findRowControl( list, eventDateId, selector ) {
+	return list
+		?.querySelector( `[data-event-date-id="${ eventDateId }"]` )
+		?.closest( 'tr' )
+		?.querySelector( selector );
+}
+
 // List-specific filters; `venue_id` may be `none` for dates without a location.
 function appendListFilters( params, view ) {
 	for ( const filter of view.filters || [] ) {
@@ -74,10 +94,37 @@ function getOccurrenceTypeLabel( value ) {
 	return option ? option.label : value;
 }
 
+const DELETE_ACTIONS = [
+	{
+		id: 'delete-event',
+		type: 'single',
+		label: __( 'Delete event', 'fair-events' ),
+	},
+	{
+		id: 'delete-series',
+		type: 'master',
+		label: __( 'Delete series', 'fair-events' ),
+	},
+	{
+		id: 'delete-occurrence',
+		type: 'generated',
+		label: __( 'Delete occurrence', 'fair-events' ),
+	},
+];
+
 export default function AllEvents() {
 	const [ view, setView ] = useState( DEFAULT_VIEW );
 	const [ expanded, setExpanded ] = useState( () => new Set() );
 	const [ venues, setVenues ] = useState( [] );
+	// Hidden at once, also while a refresh is pending or failed. Ids are
+	// never reused, so a deleted one can stay here.
+	const [ deletedIds, setDeletedIds ] = useState( () => new Set() );
+	const [ deletionNotice, setDeletionNotice ] = useState( null );
+	const [ refreshFailed, setRefreshFailed ] = useState( false );
+	const deletion = useConfirmAction();
+	const listRef = useRef( null );
+	// What gets keyboard focus once the dialog is gone.
+	const focusAfterDialogRef = useRef( null );
 
 	useEffect( () => {
 		apiFetch( { path: '/fair-events/v1/venues' } )
@@ -110,84 +157,83 @@ export default function AllEvents() {
 		} );
 	}, [] );
 
+	const renderName = useCallback(
+		( item ) => {
+			if ( item.occurrence_type === 'generated' && item.master_id ) {
+				const label = item.start_date
+					? formatTimingStart( item )
+					: getEventDisplayTitle( item.title );
+				if ( item.status === 'cancelled' ) {
+					return (
+						<span className="fair-events-all-events__cancelled">
+							{ label }{ ' ' }
+							<small>
+								({ __( 'Cancelled', 'fair-events' ) })
+							</small>
+						</span>
+					);
+				}
+				return (
+					<a
+						href={ `${ manageEventUrl }&event_date_id=${ item.id }` }
+					>
+						{ label }
+					</a>
+				);
+			}
+
+			if ( item.occurrence_type === 'master' ) {
+				const isExpanded = expanded.has( item.id );
+				const count = item.children_count || 0;
+				return (
+					<>
+						<Button
+							icon={ isExpanded ? chevronDown : chevronRight }
+							onClick={ () => toggleExpanded( item.id ) }
+							aria-expanded={ isExpanded }
+							label={
+								isExpanded
+									? __(
+											'Collapse series dates',
+											'fair-events'
+										)
+									: __( 'Expand series dates', 'fair-events' )
+							}
+							showTooltip={ false }
+						/>
+						<a
+							href={ `${ manageEventUrl }&event_date_id=${ item.id }` }
+						>
+							{ getEventDisplayTitle( item.title ) }
+						</a>{ ' ' }
+						{ sprintf(
+							/* translators: %d: number of dates in the series. */
+							__( '(%d dates)', 'fair-events' ),
+							count
+						) }
+					</>
+				);
+			}
+
+			return (
+				<a href={ `${ manageEventUrl }&event_date_id=${ item.id }` }>
+					{ getEventDisplayTitle( item.title ) }
+				</a>
+			);
+		},
+		[ expanded, toggleExpanded ]
+	);
+
 	const fields = useMemo(
 		() => [
 			{
 				id: 'title',
 				label: __( 'Name', 'fair-events' ),
-				render: ( { item } ) => {
-					if (
-						item.occurrence_type === 'generated' &&
-						item.master_id
-					) {
-						const label = item.start_date
-							? formatTimingStart( item )
-							: getEventDisplayTitle( item.title );
-						if ( item.status === 'cancelled' ) {
-							return (
-								<span className="fair-events-all-events__cancelled">
-									{ label }{ ' ' }
-									<small>
-										({ __( 'Cancelled', 'fair-events' ) })
-									</small>
-								</span>
-							);
-						}
-						return (
-							<a
-								href={ `${ manageEventUrl }&event_date_id=${ item.id }` }
-							>
-								{ label }
-							</a>
-						);
-					}
-
-					if ( item.occurrence_type === 'master' ) {
-						const isExpanded = expanded.has( item.id );
-						const count = item.children_count || 0;
-						return (
-							<>
-								<Button
-									icon={
-										isExpanded ? chevronDown : chevronRight
-									}
-									onClick={ () => toggleExpanded( item.id ) }
-									aria-expanded={ isExpanded }
-									label={
-										isExpanded
-											? __(
-													'Collapse series dates',
-													'fair-events'
-												)
-											: __(
-													'Expand series dates',
-													'fair-events'
-												)
-									}
-									showTooltip={ false }
-								/>
-								<a
-									href={ `${ manageEventUrl }&event_date_id=${ item.id }` }
-								>
-									{ getEventDisplayTitle( item.title ) }
-								</a>{ ' ' }
-								{ sprintf(
-									/* translators: %d: number of dates in the series. */
-									__( '(%d dates)', 'fair-events' ),
-									count
-								) }
-							</>
-						);
-					}
-
-					return (
-						<a
-							href={ `${ manageEventUrl }&event_date_id=${ item.id }` }
-						>
-							{ getEventDisplayTitle( item.title ) }
-						</a>
-					);
-				},
+				render: ( { item } ) => (
+					<span data-event-date-id={ item.id }>
+						{ renderName( item ) }
+					</span>
+				),
 				enableSorting: true,
 				enableHiding: false,
 				getValue: ( { item } ) =>
@@ -282,19 +328,37 @@ export default function AllEvents() {
 				},
 			},
 		],
-		[ expanded, toggleExpanded, venues, venueOptions ]
+		[ renderName, venues, venueOptions ]
+	);
+
+	const goToPage = useCallback(
+		( page ) => setView( ( prev ) => ( { ...prev, page } ) ),
+		[]
 	);
 
 	const {
-		items: events,
+		items: loadedEvents,
 		isLoading,
 		paginationInfo,
 		queryArgs,
+		refresh,
 	} = usePaginatedDataView( {
 		path: '/fair-events/v1/event-dates/all',
 		view,
 		appendFilters: appendListFilters,
+		onPageOutOfRange: goToPage,
 	} );
+
+	const events = useMemo( () => {
+		const isKept = ( item ) =>
+			! deletedIds.has( item.id ) && ! deletedIds.has( item.master_id );
+		return loadedEvents.filter( isKept ).map( ( event ) => {
+			const children = event.children?.filter( isKept );
+			return children && children.length !== event.children.length
+				? { ...event, children, children_count: children.length }
+				: event;
+		} );
+	}, [ loadedEvents, deletedIds ] );
 
 	// Stale expanded ids should not leak across pages/filters.
 	useEffect( () => {
@@ -322,6 +386,74 @@ export default function AllEvents() {
 		[]
 	);
 
+	const { target, open: openDeletion } = deletion;
+	const wording = useMemo(
+		() =>
+			target &&
+			getDeletionWording(
+				target,
+				target.effective_title ?? target.title,
+				1 + ( target.children_count || 0 )
+			),
+		[ target ]
+	);
+
+	const refreshList = async () => {
+		setRefreshFailed( false );
+		setRefreshFailed( ! ( await refresh() ) );
+	};
+
+	const deleteTarget = async ( item ) => {
+		try {
+			await apiFetch( {
+				path: `/fair-events/v1/event-dates/${ item.id }`,
+				method: 'DELETE',
+			} );
+		} catch ( err ) {
+			// Already gone, e.g. deleted by a request whose answer got lost.
+			if ( err?.code !== 'rest_event_date_not_found' ) {
+				throw new Error( getDeletionError( err ) );
+			}
+		}
+
+		// The row and its menu are gone: continue from the series the date
+		// belonged to, or from the list's search.
+		focusAfterDialogRef.current = () =>
+			findRowControl(
+				listRef.current,
+				item.master_id,
+				'button[aria-expanded]'
+			) || listRef.current?.querySelector( 'input[type="search"]' );
+		setDeletedIds( ( prev ) => new Set( prev ).add( item.id ) );
+		setDeletionNotice( wording.success );
+		refreshList();
+	};
+
+	const cancelDeletion = () => {
+		focusAfterDialogRef.current = () =>
+			findRowControl(
+				listRef.current,
+				target.id,
+				'button[aria-haspopup]'
+			);
+		deletion.close();
+	};
+
+	// The menu item that opened the dialog is gone by the time it closes, so
+	// the dialog cannot hand focus back itself. DataViews makes the table inert
+	// while it loads, so this waits for the refresh, unless the user has moved
+	// on by then.
+	useEffect( () => {
+		if ( target || isLoading || ! focusAfterDialogRef.current ) {
+			return;
+		}
+		const { activeElement, body } = document;
+		if ( ! activeElement || activeElement === body ) {
+			focusAfterDialogRef.current()?.focus();
+		}
+		focusAfterDialogRef.current = null;
+	}, [ target, isLoading ] );
+
 	const actions = useMemo(
 		() => [
 			{
@@ -339,15 +471,50 @@ export default function AllEvents() {
 					window.location.href = item.copy_url;
 				},
 			},
+			...( window.fairEventsAllEventsData?.canDelete
+				? DELETE_ACTIONS
+				: []
+			).map( ( { id, type, label } ) => ( {
+				id,
+				label,
+				isEligible: ( item ) => item.occurrence_type === type,
+				callback: ( [ item ] ) => openDeletion( item ),
+			} ) ),
 		],
-		[]
+		[ openDeletion ]
 	);
 
 	return (
 		<div className="wrap">
 			<h1>{ __( 'All Events', 'fair-events' ) }</h1>
 
-			<Card>
+			{ deletionNotice && (
+				<Notice
+					status="success"
+					onRemove={ () => setDeletionNotice( null ) }
+				>
+					{ deletionNotice }
+				</Notice>
+			) }
+			{ refreshFailed && (
+				<Notice
+					status="error"
+					isDismissible={ false }
+					actions={ [
+						{
+							label: __( 'Refresh the list', 'fair-events' ),
+							onClick: refreshList,
+						},
+					] }
+				>
+					{ __(
+						'The list could not be refreshed and may be out of date.',
+						'fair-events'
+					) }
+				</Notice>
+			) }
+
+			<Card ref={ listRef }>
 				<CardBody>
 					<DataViews
 						data={ flattenedEvents }
@@ -363,6 +530,21 @@ export default function AllEvents() {
 					/>
 				</CardBody>
 			</Card>
+
+			{ wording && (
+				<ConfirmActionModal
+					title={ wording.title }
+					confirmLabel={ wording.confirmLabel }
+					busyLabel={ wording.busyLabel }
+					isDestructive
+					isBusy={ deletion.isBusy }
+					error={ deletion.error }
+					onConfirm={ () => deletion.run( deleteTarget ) }
+					onCancel={ cancelDeletion }
+				>
+					<DeletionConsequences wording={ wording } />
+				</ConfirmActionModal>
+			) }
 		</div>
 	);
 }

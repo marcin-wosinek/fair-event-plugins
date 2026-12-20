@@ -195,13 +195,13 @@ class TicketTypeActivity {
 	 * Delete the configuration of every ticket type of an event date.
 	 *
 	 * @param int $event_date_id Event date ID.
-	 * @return void
+	 * @return bool True on success, false on failure.
 	 */
 	public static function delete_by_event_date_id( $event_date_id ) {
 		global $wpdb;
 
 		foreach ( array( self::activities_table(), self::prices_table() ) as $table ) {
-			$wpdb->query(
+			$deleted = $wpdb->query(
 				$wpdb->prepare(
 					'DELETE a FROM %i a INNER JOIN %i t ON a.ticket_type_id = t.id WHERE t.event_date_id = %d',
 					$table,
@@ -209,6 +209,11 @@ class TicketTypeActivity {
 					$event_date_id
 				)
 			);
+			if ( false === $deleted ) {
+				return false;
+			}
 		}
+
+		return true;
 	}
 }

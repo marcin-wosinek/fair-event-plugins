@@ -17,7 +17,7 @@ class Schema {
 	/**
 	 * Database version
 	 */
-	const DB_VERSION = '3.65.0';
+	const DB_VERSION = '3.66.0';
 
 	/**
 	 * Get the SQL for creating the fair_event_dates table
@@ -79,6 +79,28 @@ class Schema {
 			KEY idx_venue_id (venue_id),
 			KEY idx_status (status),
 			KEY idx_publication_status (publication_status)
+		) ENGINE=InnoDB {$charset_collate};";
+	}
+
+	/**
+	 * Get the SQL for creating the fair_events_deleted_series_dates table
+	 *
+	 * Scheduled dates an administrator permanently deleted from a series
+	 * (#2794). Every schedule change skips them.
+	 *
+	 * @return string SQL statement for creating the table.
+	 */
+	public static function get_deleted_series_dates_table_sql() {
+		global $wpdb;
+
+		$table_name      = $wpdb->prefix . 'fair_events_deleted_series_dates';
+		$charset_collate = $wpdb->get_charset_collate();
+
+		return "CREATE TABLE {$table_name} (
+			master_id BIGINT UNSIGNED NOT NULL,
+			anchor_date DATE NOT NULL,
+			deleted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (master_id, anchor_date)
 		) ENGINE=InnoDB {$charset_collate};";
 	}
 

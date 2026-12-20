@@ -12,7 +12,13 @@
  * @package FairEventsShared
  */
 
-import { useState, useEffect, useMemo } from '@wordpress/element';
+import {
+	useState,
+	useEffect,
+	useMemo,
+	useCallback,
+	useRef,
+} from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 
 /**
@@ -53,16 +59,30 @@ export function buildDataViewQuery( view, appendFilters ) {
  * Fetch one page of a REST collection for a DataViews view.
  *
  * On a rejected request the error is logged, loading ends, and the previous
- * rows and totals stay in place.
+ * rows and totals stay in place. Only the latest request updates the list, so
+ * a slow response never replaces a newer one.
+ *
+ * `refresh()` repeats the current query, e.g. after a row was deleted. It
+ * resolves to `true` once the latest rows are in place and to `false` when the
+ * request failed; a request overtaken by a newer one resolves to `true`.
  *
  * @param {Object}   options
  * @param {string}   options.path            Collection path, e.g. `/fair-audience/v1/events`.
  * @param {Object}   options.view            DataViews view.
  * @param {Function} [options.appendFilters] Stable ( params, view ) => void callback for
  *                                           list-specific filters.
- * @return {{items: Array, isLoading: boolean, paginationInfo: {totalItems: number, totalPages: number}, queryArgs: string}} List state.
+ * @param {Function} [options.onPageOutOfRange] Called with the last available page (at least 1)
+ *                                           when the requested page no longer exists, e.g. after
+ *                                           its only row was deleted. Set the view to that page;
+ *                                           the empty page is not shown.
+ * @return {{items: Array, isLoading: boolean, paginationInfo: {totalItems: number, totalPages: number}, queryArgs: string, refresh: function(): Promise<boolean>}} List state.
  */
-export default function usePaginatedDataView( { path, view, appendFilters } ) {
+export default function usePaginatedDataView( {
+	path,
+	view,
+	appendFilters,
+	onPageOutOfRange,
+} ) {
 	const [ items, setItems ] = useState( [] );
 	const [ totalItems, setTotalItems ] = useState( 0 );
 	const [ totalPages, setTotalPages ] = useState( 0 );
@@ -73,43 +93,70 @@ export default function usePaginatedDataView( { path, view, appendFilters } ) {
 		[ view, appendFilters ]
 	);
 
-	useEffect( () => {
+	// Read when a response arrives, so neither causes a request of its own.
+	const latestRef = useRef( {} );
+	latestRef.current = { page: view.page || 1, onPageOutOfRange };
+	const requestRef = useRef( 0 );
+
+	const load = useCallback( async () => {
+		const request = ++requestRef.current;
+		const isStale = () => request !== requestRef.current;
 		setIsLoading( true );
 
-		apiFetch( {
-			path: `${ path }${ queryArgs ? '?' + queryArgs : '' }`,
-			parse: false,
-		} )
-			.then( ( response ) => {
-				setTotalItems(
-					Number.parseInt(
-						response.headers.get( 'X-WP-Total' ) || '0',
-						10
-					)
-				);
-				setTotalPages(
-					Number.parseInt(
-						response.headers.get( 'X-WP-TotalPages' ) || '1',
-						10
-					)
-				);
-				return response.json();
-			} )
-			.then( ( data ) => {
-				setItems( data );
-				setIsLoading( false );
-			} )
-			.catch( ( err ) => {
-				// eslint-disable-next-line no-console
-				console.error( 'Error loading list:', err );
-				setIsLoading( false );
+		try {
+			const response = await apiFetch( {
+				path: `${ path }${ queryArgs ? '?' + queryArgs : '' }`,
+				parse: false,
 			} );
+			const data = await response.json();
+			if ( isStale() ) {
+				return true;
+			}
+
+			const pages = Number.parseInt(
+				response.headers.get( 'X-WP-TotalPages' ) || '1',
+				10
+			);
+			const { page, onPageOutOfRange: onOutOfRange } = latestRef.current;
+			const lastPage = Math.max( 1, pages );
+			if ( onOutOfRange && page > lastPage && data.length === 0 ) {
+				// Still loading: the new page is requested next.
+				onOutOfRange( lastPage );
+				return true;
+			}
+
+			setTotalItems(
+				Number.parseInt(
+					response.headers.get( 'X-WP-Total' ) || '0',
+					10
+				)
+			);
+			setTotalPages( pages );
+			setItems( data );
+			setIsLoading( false );
+			return true;
+		} catch ( err ) {
+			if ( isStale() ) {
+				return true;
+			}
+			// eslint-disable-next-line no-console
+			console.error( 'Error loading list:', err );
+			setIsLoading( false );
+			return false;
+		}
 	}, [ path, queryArgs ] );
+
+	useEffect( () => {
+		load();
+		return () => {
+			requestRef.current++;
+		};
+	}, [ load ] );
 
 	const paginationInfo = useMemo(
 		() => ( { totalItems, totalPages } ),
 		[ totalItems, totalPages ]
 	);
 
-	return { items, isLoading, paginationInfo, queryArgs };
+	return { items, isLoading, paginationInfo, queryArgs, refresh: load };
 }

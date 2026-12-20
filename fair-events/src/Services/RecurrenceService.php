@@ -11,6 +11,7 @@ namespace FairEvents\Services;
 
 use FairEvents\Helpers\EventTiming;
 use FairEvents\Helpers\SessionStatus;
+use FairEvents\Models\DeletedSeriesDate;
 use FairEvents\Models\EventDates;
 
 defined( 'WPINC' ) || die;
@@ -386,6 +387,8 @@ class RecurrenceService {
 			return 0;
 		}
 
+		// Deleted dates go first: a series left with one date becomes single.
+		$dates       = array_diff( $dates, array_diff( DeletedSeriesDate::get_anchors( $master_id ), array( $master->start_date ) ) );
 		$occurrences = self::build_manual_occurrences( $master->get_timing(), $dates );
 
 		if ( empty( $occurrences ) ) {
@@ -435,6 +438,8 @@ class RecurrenceService {
 	 *   desired set instead of deleting them, so dependents (ticket types,
 	 *   signups) survive and the occurrence can come back if the anchor
 	 *   reappears later.
+	 * - Skips anchors that were permanently deleted from the series (see
+	 *   DeletedSeriesDate), whatever the schedule or $cancelled_anchors say.
 	 *
 	 * Inheritable instance fields (title, venue_id, address, link_type,
 	 * external_url, capacity, attendance_mode, joining_link) are never stamped here — instances
@@ -449,9 +454,11 @@ class RecurrenceService {
 	 * @return int|false Number of active generated children, or false when a row could not be written.
 	 */
 	public static function reconcile_occurrences( $master_id, $desired, $master_props = array(), $cancelled_anchors = null ) {
-		$cancelled_anchors  = array_fill_keys( (array) $cancelled_anchors, true );
-		$desired_by_anchor  = self::key_by_anchor( $desired );
+		$cancelled_anchors = array_fill_keys( (array) $cancelled_anchors, true );
+		// Rows before deleted dates: a date deleted in between is then skipped
+		// rather than inserted again.
 		$existing_by_anchor = self::get_generated_by_anchor( $master_id );
+		$desired_by_anchor  = self::desired_by_anchor( $master_id, $desired );
 
 		$count = 0;
 
@@ -548,7 +555,7 @@ class RecurrenceService {
 		$existing  = self::get_generated_by_anchor( $master_id );
 		$conflicts = array();
 
-		foreach ( self::key_by_anchor( $proposed_generated ) as $anchor => $occ ) {
+		foreach ( self::desired_by_anchor( $master_id, $proposed_generated ) as $anchor => $occ ) {
 			$row = $existing[ $anchor ] ?? null;
 			if ( ! $row || 'cancelled' === $row->status || ! in_array( true, $row->timing_overrides, true ) ) {
 				continue;
@@ -568,17 +575,19 @@ class RecurrenceService {
 	}
 
 	/**
-	 * Key canonical timings by their anchor (start) date.
+	 * Key a series' desired timings by their anchor (start) date, without
+	 * the dates permanently deleted from the series.
 	 *
+	 * @param int     $master_id   Master event date row ID.
 	 * @param array[] $occurrences Canonical timings.
 	 * @return array<string, array> Timings keyed by start date.
 	 */
-	private static function key_by_anchor( $occurrences ) {
+	private static function desired_by_anchor( $master_id, $occurrences ) {
 		$by_anchor = array();
 		foreach ( $occurrences as $occ ) {
 			$by_anchor[ $occ['start_date'] ] = $occ;
 		}
-		return $by_anchor;
+		return array_diff_key( $by_anchor, array_flip( DeletedSeriesDate::get_anchors( $master_id ) ) );
 	}
 
 	/**
@@ -636,7 +645,7 @@ class RecurrenceService {
 			'removed'   => array(),
 		);
 
-		foreach ( self::key_by_anchor( $proposed_generated ) as $anchor => $occ ) {
+		foreach ( self::desired_by_anchor( $master_id, $proposed_generated ) as $anchor => $occ ) {
 			if ( isset( $all_existing[ $anchor ] ) && 'cancelled' !== $all_existing[ $anchor ]->status ) {
 				$row      = $all_existing[ $anchor ];
 				$current  = $row->get_timing();

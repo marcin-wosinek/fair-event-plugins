@@ -238,7 +238,7 @@ class TicketOptionPrice {
 	 * Delete all price rows for ticket options belonging to an event date.
 	 *
 	 * @param int $event_date_id Event date ID.
-	 * @return void
+	 * @return bool True on success, false on failure.
 	 */
 	public static function delete_by_event_date_id( $event_date_id ) {
 		global $wpdb;
@@ -246,7 +246,7 @@ class TicketOptionPrice {
 		$prices_table  = self::get_table_name();
 		$options_table = $wpdb->prefix . 'fair_events_ticket_options';
 
-		$wpdb->query(
+		return false !== $wpdb->query(
 			$wpdb->prepare(
 				'DELETE p FROM %i p INNER JOIN %i o ON p.ticket_option_id = o.id WHERE o.event_date_id = %d',
 				$prices_table,

@@ -1758,7 +1758,7 @@ describe( 'delete confirmation dialog (#991)', () => {
 
 		expect(
 			screen.getByText(
-				'Delete Test Event and its 9 occurrences? This cannot be undone.'
+				'Delete the series Test Event with all its 10 dates, including cancelled ones? This cannot be undone.'
 			)
 		).toBeInTheDocument();
 	} );
@@ -1825,6 +1825,22 @@ describe( 'delete confirmation dialog (#991)', () => {
 		expect(
 			within( dialog ).getByRole( 'button', { name: 'Delete series' } )
 		).toHaveClass( 'is-destructive' );
+	} );
+
+	it( 'names one date of a series and says the series stays', async () => {
+		mockDelete( () => Promise.resolve( { deleted: true } ), {
+			...mockEventDate,
+			occurrence_type: 'generated',
+			master_id: 5,
+		} );
+		const dialog = await openDialog();
+
+		expect( dialog ).toHaveAccessibleName(
+			`Delete occurrence — Test Event, ${ formatTimingStart( mockEventDate ) }`
+		);
+		expect( dialog ).toHaveTextContent(
+			'The series, its other dates and linked pages are kept.'
+		);
 	} );
 
 	it( 'blocks dismissal and a second request, then goes to the calendar', async () => {

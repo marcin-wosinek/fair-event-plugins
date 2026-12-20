@@ -252,6 +252,8 @@ foreach ( $fair_e2e_date_tables as $fair_e2e_table ) {
 	$fair_e2e_delete( $fair_e2e_table, 'fair_event_dates' === $fair_e2e_table ? 'id' : 'event_date_id', $fair_e2e_date_ids );
 }
 
+$fair_e2e_delete( 'fair_events_deleted_series_dates', 'master_id', $fair_e2e_date_ids );
+
 // Participants and their own records.
 foreach ( array( 'fair_audience_email_confirmation_tokens', 'fair_audience_email_consent_log', 'fair_audience_group_participants', 'fair_audience_participant_categories', 'fair_audience_participant_feeds', 'fair_audience_poll_responses', 'fair_audience_poll_access_keys', 'fair_audience_import_resolutions' ) as $fair_e2e_table ) {
 	$fair_e2e_delete( $fair_e2e_table, 'participant_id', $fair_e2e_participant_ids );

@@ -430,6 +430,7 @@ class AdminPages {
 				'fairEventsAllEventsData',
 				array(
 					'manageEventUrl' => admin_url( 'admin.php?page=fair-events-manage-event' ),
+					'canDelete'      => current_user_can( 'manage_options' ),
 				)
 			);
 
