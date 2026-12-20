@@ -16,6 +16,7 @@
 
 import { test, expect } from '@playwright/test';
 import { apiFetch, openAdminApi } from './support/wp-admin.js';
+import { selectAfterSwitchToCode } from './support/classic-editor.js';
 import { eventFixtures } from './support/event-fixtures.js';
 
 const messagesUrl = ( eventDateId ) =>
@@ -280,13 +281,7 @@ test.describe( 'Manage Event Messages tab', () => {
 		// save from there.
 		await toCode.click();
 		await expect.poll( () => height( code ) ).toBe( keyed );
-		// Focus first: a late focus from the mode switch would otherwise
-		// move the caret and drop the selection.
-		await code.focus();
-		await code.evaluate( ( el ) => {
-			const start = el.value.indexOf( 'towel' );
-			el.setSelectionRange( start, start + 'towel'.length );
-		} );
+		await selectAfterSwitchToCode( code, 'towel' );
 		await page.locator( `#qt_${ id }_em` ).click();
 		await expect( code ).toHaveValue( /<em>towel<\/em>/ );
 		await page.getByRole( 'button', { name: 'Save message' } ).click();
