@@ -426,7 +426,8 @@ export default function AllEvents() {
 			) || listRef.current?.querySelector( 'input[type="search"]' );
 		setDeletedIds( ( prev ) => new Set( prev ).add( item.id ) );
 		setDeletionNotice( wording.success );
-		refreshList();
+		// Not awaited: the dialog closes while the list refreshes.
+		void refreshList();
 	};
 
 	const cancelDeletion = () => {

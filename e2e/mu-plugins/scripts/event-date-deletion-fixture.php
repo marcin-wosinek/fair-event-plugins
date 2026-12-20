@@ -113,7 +113,7 @@ switch ( $args[0] ?? '' ) {
 			$fair_e2e_ed_insert(
 				'fair_events_tickets',
 				$fair_e2e_ed_own + array(
-					'reference'     => md5( uniqid( '', true ) ),
+					'reference'     => bin2hex( random_bytes( 16 ) ),
 					// No signup row: a ticket moved here from another date.
 					'signup_id'     => 4000000000 + $fair_e2e_ed_own['event_date_id'],
 					'unit_position' => 1,
