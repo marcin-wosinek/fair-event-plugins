@@ -10,7 +10,8 @@
  * revision 2 is in Production and its explicit update, team member links
  * that need the name confirmation, deleting a deliverable named in the
  * confirmation, an open editor kept in the tab draft, and editing the files
- * of an occasion's Ready to publish item (#2808).
+ * of an occasion's Ready to publish item (#2808). Recording, correcting and
+ * removing publications (#2746).
  */
 import '@testing-library/jest-dom';
 import {
@@ -1153,5 +1154,200 @@ describe( 'media of a Ready to publish item', () => {
 		expect(
 			within( dialog ).getByRole( 'button', { name: 'Save media' } )
 		).toHaveAttribute( 'aria-disabled', 'true' );
+	} );
+} );
+
+describe( 'publication records (#2746)', () => {
+	const RECORDS = `${ DELIVERABLES }/5/publication-records`;
+	const published = ( overrides = {} ) => ( {
+		id: 31,
+		owner: { type: 'event_date', id: 7, name: 'Jam', date: '2026-12-20' },
+		item: { id: 5, label: 'Story', kind: 'image', exists: true },
+		approval_id: 3,
+		current: true,
+		revision: { id: 10, number: 1 },
+		text: 'Approved words',
+		text_format: 'plain',
+		media: [ { ...media( 10 ), filename: 'r10.png' } ],
+		channel: 'instagram-story',
+		published_on: '2026-12-19',
+		published_by: 'Alma',
+		url: 'https://example.org/post',
+		task: null,
+		...overrides,
+	} );
+	const ready = ( records = [] ) =>
+		deliverable( {
+			label: 'Story',
+			phases: { production: false, ready_to_publish: true },
+			publication: {
+				id: 3,
+				text: 'Approved words',
+				text_format: 'plain',
+				media: [ media( 10 ) ],
+				source: { alternative_id: 1, revision_id: 10, number: 1 },
+				approved_by: { id: 1, name: 'Organizer' },
+				approved_at: '2026-12-01T12:00:00Z',
+				legacy_import: false,
+			},
+			publication_records: records,
+		} );
+
+	/** The tab with the given item; the list answers with `recording`. */
+	const open = async ( state, writes ) => {
+		mockApi( { state, writes } );
+		const answer = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation( async ( req ) => {
+			const body = await answer( req );
+			return ! req.method && req.path === DELIVERABLES
+				? {
+						...body,
+						unpublished: state.unpublished,
+						recording: {
+							today: '2026-12-19',
+							publisher: 'Organizer',
+						},
+					}
+				: body;
+		} );
+		renderTab();
+		await screen.findByRole( 'region', { name: 'Story' } );
+	};
+
+	it( 'records one, keeping what was typed when it fails', async () => {
+		const state = { items: [ ready() ], unpublished: 1 };
+		const writes = jest
+			.fn()
+			.mockRejectedValueOnce( {
+				message: 'Invalid parameter(s): url',
+				data: { params: { url: 'Enter the full web address.' } },
+			} )
+			.mockImplementationOnce( () => {
+				state.items = [ ready( [ published() ] ) ];
+				state.unpublished = 0;
+				return Promise.resolve( published() );
+			} );
+		await open( state, writes );
+		expect(
+			screen.getByText(
+				'0 in Production · 1 ready to publish · 1 not published yet'
+			)
+		).toBeInTheDocument();
+		expect( screen.getByText( 'Not published yet' ) ).toBeInTheDocument();
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Record publication' } )
+		);
+		const dialog = screen.getByRole( 'dialog', {
+			name: 'Record publication — Story',
+		} );
+		const save = within( dialog ).getByRole( 'button', {
+			name: 'Record publication',
+		} );
+		expect( save ).toHaveAttribute( 'aria-disabled', 'true' );
+		expect(
+			within( dialog ).getByLabelText( 'Published by (required)' )
+		).toHaveValue( 'Organizer' );
+		const date = within( dialog ).getByLabelText( 'Date (required)' );
+		expect( date ).toHaveValue( '2026-12-19' );
+		fireEvent.change(
+			within( dialog ).getByLabelText( 'Published on (required)' ),
+			{ target: { value: 'instagram-story' } }
+		);
+		fireEvent.change( date, { target: { value: '2026-12-20' } } );
+		expect(
+			within( dialog ).getByText( 'The date cannot be in the future.' )
+		).toBeInTheDocument();
+		fireEvent.change( date, { target: { value: '2026-12-19' } } );
+		const url = within( dialog ).getByLabelText( 'Link to the post' );
+		fireEvent.change( url, { target: { value: 'nope' } } );
+		await act( async () => {
+			fireEvent.click( save );
+		} );
+		expect( url ).toHaveValue( 'nope' );
+		expect(
+			within( dialog ).getAllByText( 'Enter the full web address.' )
+				.length
+		).toBeGreaterThan( 0 );
+
+		fireEvent.change( url, { target: { value: '' } } );
+		await act( async () => {
+			fireEvent.click( save );
+			fireEvent.click( save );
+		} );
+		expect( writes ).toHaveBeenCalledTimes( 2 );
+		expect( writes ).toHaveBeenLastCalledWith( {
+			path: RECORDS,
+			method: 'POST',
+			data: {
+				approval_id: 3,
+				channel: 'instagram-story',
+				published_on: '2026-12-19',
+				published_by: 'Organizer',
+				url: '',
+			},
+		} );
+		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
+		expect(
+			screen.getByText( /^Published: Instagram story on/ )
+		).toBeInTheDocument();
+		expect(
+			screen.getByText( '0 in Production · 1 ready to publish' )
+		).toBeInTheDocument();
+	} );
+
+	it( 'shows the published words of an earlier version', async () => {
+		await open( {
+			items: [
+				ready( [
+					published( { current: false, text: 'Earlier words' } ),
+				] ),
+			],
+			unpublished: 1,
+		} );
+		expect(
+			screen.getByText(
+				'This version is not published yet. An earlier version was.'
+			)
+		).toBeInTheDocument();
+		expect( screen.getByText( 'Earlier words' ) ).toBeInTheDocument();
+	} );
+
+	it( 'names the record and its task before removing it', async () => {
+		const state = {
+			items: [
+				ready( [
+					published( { task: { id: 2, title: 'Post the story' } } ),
+				] ),
+			],
+			unpublished: 0,
+		};
+		const writes = jest.fn( () => {
+			state.items = [ ready() ];
+			return Promise.resolve( { deleted: true } );
+		} );
+		await open( state, writes );
+		fireEvent.click(
+			screen.getByRole( 'button', {
+				name: /^Remove: Instagram story on/,
+			} )
+		);
+		const dialog = screen.getByRole( 'dialog' );
+		expect( dialog ).toHaveTextContent( 'by Alma' );
+		expect( dialog ).toHaveTextContent(
+			'The task “Post the story” reopens'
+		);
+		await act( async () => {
+			fireEvent.click(
+				within( dialog ).getByRole( 'button', {
+					name: 'Remove record',
+				} )
+			);
+		} );
+		expect( writes ).toHaveBeenCalledWith( {
+			path: '/fair-events/v1/marketing-publications/31',
+			method: 'DELETE',
+		} );
+		expect( screen.getByText( 'Not published yet' ) ).toBeInTheDocument();
 	} );
 } );

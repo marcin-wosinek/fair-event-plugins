@@ -1,7 +1,8 @@
 /**
  * WordPress dependencies
  */
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
+import { formatDateOnly } from 'fair-events-shared/src/dateTime.js';
 
 /**
  * Task fields the editor changes, with their empty values.
@@ -11,6 +12,11 @@ export const EMPTY_TASK = {
 	due_date: '',
 	member_id: 0,
 	instructions: '',
+	// A Ready to publish item to post (#2746), its approved version and
+	// where to publish it; 0 and '' for a task with instructions only.
+	deliverable_id: 0,
+	approval_id: 0,
+	channel: '',
 };
 
 /**
@@ -28,6 +34,9 @@ export function toFormState( task ) {
 		due_date: task.due_date || '',
 		member_id: Number( task.member_id ) || 0,
 		instructions: task.instructions || '',
+		deliverable_id: task.item?.deliverable_id || 0,
+		approval_id: task.item?.approval_id || 0,
+		channel: task.channel || '',
 	};
 }
 
@@ -43,6 +52,9 @@ export function toSavePayload( state ) {
 		due_date: state.due_date,
 		member_id: Number( state.member_id ) || 0,
 		instructions: state.instructions.trim(),
+		deliverable_id: state.deliverable_id || null,
+		approval_id: state.approval_id || null,
+		channel: state.deliverable_id ? state.channel : '',
 	};
 }
 
@@ -105,4 +117,60 @@ export function missingFields( state, assignees ) {
 export function fieldErrors( error ) {
 	const params = error?.data?.params;
 	return params && 'object' === typeof params ? params : {};
+}
+
+/**
+ * Whether a task in the form points at an earlier approved version of its
+ * item.
+ *
+ * @param {Object}      state Form state.
+ * @param {Object|null} task  Saved task.
+ * @return {boolean} True when a newer version is approved.
+ */
+export function usesOldVersion( state, task ) {
+	const item = task?.item;
+	return (
+		!! item?.current_approval_id &&
+		! task.completed &&
+		state.deliverable_id === item.deliverable_id &&
+		state.approval_id !== item.current_approval_id
+	);
+}
+
+/**
+ * Choices of the item field: every ready item with its event date or
+ * occasion, and the task's own item while it is unavailable.
+ *
+ * @param {Object[]}    items Items from loadAssignableItems().
+ * @param {Object|null} task  Saved task.
+ * @return {Array<{value: string, label: string}>} Options.
+ */
+export function itemOptions( items, task ) {
+	const options = ( items || [] ).map( ( item ) => ( {
+		value: String( item.deliverable_id ),
+		label: [
+			item.label,
+			item.owner.name || __( '(untitled)', 'fair-events-experimental' ),
+			item.owner.date && formatDateOnly( item.owner.date ),
+		]
+			.filter( Boolean )
+			.join( ' · ' ),
+	} ) );
+	const own = task?.item;
+	if (
+		own &&
+		! options.some(
+			( option ) => option.value === String( own.deliverable_id )
+		)
+	) {
+		options.unshift( {
+			value: String( own.deliverable_id ),
+			label: sprintf(
+				/* translators: %s: item name */
+				__( '%s (unavailable)', 'fair-events-experimental' ),
+				own.label
+			),
+		} );
+	}
+	return options;
 }

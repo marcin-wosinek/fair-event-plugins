@@ -290,7 +290,12 @@ test.describe( 'MarketingTasksController', () => {
 		).json();
 		expect( aList.linked ).toBe( true );
 		expect( aList.tasks ).toEqual( [
-			{ id: task.id, title: 'Reassigned task', due_date: task.due_date },
+			{
+				id: task.id,
+				title: 'Reassigned task',
+				due_date: task.due_date,
+				completed: false,
+			},
 		] );
 		const aDetail = await api.get( `${ MINE }/${ task.id }`, {
 			headers: a.headers,

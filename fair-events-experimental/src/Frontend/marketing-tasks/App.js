@@ -2,8 +2,9 @@
  * My Marketing Tasks page - view
  *
  * The signed-in assignee's marketing tasks (#2605), grouped by due date,
- * and one task with its instructions and links. Renders only from the
- * page model.
+ * and one task with its instructions and links. A task with a Ready to
+ * publish item (#2746) also shows that version's files and text, and where
+ * to record its publication. Renders only from the page model.
  *
  * @package FairEventsExperimental
  */
@@ -26,6 +27,7 @@ import {
 	splitLinks,
 	taskUrl,
 } from './model.js';
+import { TaskCompletion, TaskItem } from './TaskItem.js';
 
 const BLOCK = 'fair-marketing-tasks';
 
@@ -92,7 +94,60 @@ export function Instructions( { text } ) {
 }
 
 /**
- * The tasks, in their due-date groups.
+ * A list of tasks under a heading.
+ *
+ * @param {Object}   props         Component props.
+ * @param {string}   props.id      Group key.
+ * @param {string}   props.title   Heading.
+ * @param {Object[]} props.tasks   Tasks.
+ * @param {string}   props.listUrl Address of the list.
+ * @return {JSX.Element} Group.
+ */
+function TaskGroup( { id, title, tasks, listUrl } ) {
+	return (
+		<section
+			className={ `${ BLOCK }__group ${ BLOCK }__group--${ id }` }
+			aria-labelledby={ `${ BLOCK }-${ id }` }
+		>
+			<h2
+				id={ `${ BLOCK }-${ id }` }
+				className={ `${ BLOCK }__group-title` }
+			>
+				{ title }{ ' ' }
+				<span className={ `${ BLOCK }__count` }>
+					{ sprintf(
+						/* translators: %d: number of tasks in the group */
+						_n(
+							'(%d task)',
+							'(%d tasks)',
+							tasks.length,
+							'fair-events-experimental'
+						),
+						tasks.length
+					) }
+				</span>
+			</h2>
+			<ul className={ `${ BLOCK }__list` }>
+				{ tasks.map( ( task ) => (
+					<li key={ task.id } className={ `${ BLOCK }__item` }>
+						<a
+							className={ `${ BLOCK }__task-link` }
+							href={ taskUrl( listUrl, task.id ) }
+						>
+							{ task.title }
+						</a>
+						<span className={ `${ BLOCK }__due` }>
+							{ dueLabel( task.due_date ) }
+						</span>
+					</li>
+				) ) }
+			</ul>
+		</section>
+	);
+}
+
+/**
+ * The tasks to do in their due-date groups, then the done ones.
  *
  * @param {Object} props         Component props.
  * @param {Object} props.data    `{ today, linked, tasks }`.
@@ -122,78 +177,82 @@ function TaskList( { data, listUrl } ) {
 		);
 	}
 
-	return groupTasks( data.tasks, data.today )
-		.filter( ( group ) => group.tasks.length )
-		.map( ( group ) => (
-			<section
-				key={ group.key }
-				className={ `${ BLOCK }__group ${ BLOCK }__group--${ group.key }` }
-				aria-labelledby={ `${ BLOCK }-${ group.key }` }
-			>
-				<h2
-					id={ `${ BLOCK }-${ group.key }` }
-					className={ `${ BLOCK }__group-title` }
-				>
-					{ groupLabel( group.key ) }{ ' ' }
-					<span className={ `${ BLOCK }__count` }>
-						{ sprintf(
-							/* translators: %d: number of tasks in the group */
-							_n(
-								'(%d task)',
-								'(%d tasks)',
-								group.tasks.length,
-								'fair-events-experimental'
-							),
-							group.tasks.length
-						) }
-					</span>
-				</h2>
-				<ul className={ `${ BLOCK }__list` }>
-					{ group.tasks.map( ( task ) => (
-						<li key={ task.id } className={ `${ BLOCK }__item` }>
-							<a
-								className={ `${ BLOCK }__task-link` }
-								href={ taskUrl( listUrl, task.id ) }
-							>
-								{ task.title }
-							</a>
-							<span className={ `${ BLOCK }__due` }>
-								{ dueLabel( task.due_date ) }
-							</span>
-						</li>
-					) ) }
-				</ul>
-			</section>
-		) );
+	const done = data.tasks.filter( ( task ) => task.completed );
+	const open = data.tasks.filter( ( task ) => ! task.completed );
+	return (
+		<>
+			{ ! open.length && (
+				<p className={ `${ BLOCK }__notice` }>
+					{ __(
+						'All your marketing tasks are done.',
+						'fair-events-experimental'
+					) }
+				</p>
+			) }
+			{ groupTasks( open, data.today )
+				.filter( ( group ) => group.tasks.length )
+				.map( ( group ) => (
+					<TaskGroup
+						key={ group.key }
+						id={ group.key }
+						title={ groupLabel( group.key ) }
+						tasks={ group.tasks }
+						listUrl={ listUrl }
+					/>
+				) ) }
+			{ done.length > 0 && (
+				<TaskGroup
+					id="done"
+					title={ __( 'Done', 'fair-events-experimental' ) }
+					tasks={ done }
+					listUrl={ listUrl }
+				/>
+			) }
+		</>
+	);
 }
 
 /**
  * One task.
  *
- * @param {Object} props         Component props.
- * @param {Object} props.task    `{ title, instructions, due_date, today }`.
- * @param {string} props.listUrl Address of the list.
+ * @param {Object}   props          Component props.
+ * @param {Object}   props.state    Page state with the loaded task.
+ * @param {Function} props.dispatch Reducer dispatch.
  * @return {JSX.Element} Task.
  */
-function TaskDetails( { task, listUrl } ) {
+function TaskDetails( { state, dispatch } ) {
+	const task = state.data;
 	const group = groupOf( task.due_date, task.today );
 	return (
 		<article className={ `${ BLOCK }__task` }>
 			<h2 className={ `${ BLOCK }__task-title` }>{ task.title }</h2>
 			<p className={ `${ BLOCK }__due` }>
 				{ dueLabel( task.due_date ) }
-				{ ( PAST_DUE === group || TODAY === group ) && (
+				{ task.completed && (
 					<span
-						className={ `${ BLOCK }__badge ${ BLOCK }__badge--${ group }` }
+						className={ `${ BLOCK }__badge ${ BLOCK }__badge--done` }
 					>
-						{ groupLabel( group ) }
+						{ __( 'Done', 'fair-events-experimental' ) }
 					</span>
 				) }
+				{ ! task.completed &&
+					( PAST_DUE === group || TODAY === group ) && (
+						<span
+							className={ `${ BLOCK }__badge ${ BLOCK }__badge--${ group }` }
+						>
+							{ groupLabel( group ) }
+						</span>
+					) }
 			</p>
 			<h3 className={ `${ BLOCK }__section-title` }>
 				{ __( 'Instructions', 'fair-events-experimental' ) }
 			</h3>
 			<Instructions text={ task.instructions } />
+			{ task.item ? (
+				<TaskItem state={ state } dispatch={ dispatch } />
+			) : (
+				<TaskCompletion state={ state } dispatch={ dispatch } />
+			) }
 		</article>
 	);
 }
@@ -262,7 +321,7 @@ export default function App( { taskId, listUrl } ) {
 				LOADING !== state.phase &&
 				FAILED !== state.phase &&
 				( taskId > 0 ? (
-					<TaskDetails task={ state.data } listUrl={ listUrl } />
+					<TaskDetails state={ state } dispatch={ dispatch } />
 				) : (
 					<TaskList data={ state.data } listUrl={ listUrl } />
 				) ) }

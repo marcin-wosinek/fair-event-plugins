@@ -773,12 +773,15 @@ class Plugin {
 				( new \FairEventsExperimental\API\MarketingDeliverablesController() )->register_routes();
 				// Event Content Studio's revision uploads (#2691).
 				( new \FairEventsExperimental\API\MarketingRevisionUploadsController() )->register_routes();
+				// Where and when ready items were published (#2746).
+				( new \FairEventsExperimental\API\MarketingPublicationsController() )->register_routes();
 			}
 		);
 
 		// The marketing workflow (#2733): its tables, then the one-time,
 		// retryable migration of the legacy assets once their tables exist.
 		add_action( 'init', array( \FairEventsExperimental\Models\MarketingWorkflowRepository::class, 'maybe_install' ), 5 );
+		add_action( 'init', array( \FairEventsExperimental\Models\MarketingPublicationRepository::class, 'maybe_install' ), 5 );
 		add_action(
 			'init',
 			static function () {
@@ -826,6 +829,9 @@ class Plugin {
 		}
 
 		add_action( 'init', array( \FairEventsExperimental\Models\MarketingTaskRepository::class, 'maybe_install' ), 5 );
+		// Whether a task with an item is done is read from these (#2746),
+		// also while marketing assets are off.
+		add_action( 'init', array( \FairEventsExperimental\Models\MarketingPublicationRepository::class, 'maybe_install' ), 5 );
 		add_action(
 			'rest_api_init',
 			static function () {

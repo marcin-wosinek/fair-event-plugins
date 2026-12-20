@@ -18,6 +18,7 @@ import {
 } from 'fair-events-shared/src/admin-table/index.js';
 import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
 import { formatSiteLocalDate } from 'fair-events-shared/src/dateTime.js';
+import { unpublishedText } from '../../utils/marketingChannels.js';
 import { listOverviewEvents } from './api.js';
 
 /**
@@ -28,9 +29,10 @@ import { listOverviewEvents } from './api.js';
  * @param {Object} phases                  Deliverables per phase.
  * @param {number} phases.production       In Production.
  * @param {number} phases.ready_to_publish Ready to publish.
+ * @param {number} unpublished             Ready items whose approved version has no publication record (#2746).
  * @return {string} Counts, or "Nothing prepared".
  */
-export const phaseSummary = ( phases ) => {
+export const phaseSummary = ( phases, unpublished = 0 ) => {
 	const production = phases?.production || 0;
 	const ready = phases?.ready_to_publish || 0;
 	if ( ! production && ! ready ) {
@@ -57,7 +59,10 @@ export const phaseSummary = ( phases ) => {
 			),
 			ready
 		),
-	].join( ' · ' );
+		unpublished > 0 && unpublishedText( unpublished ),
+	]
+		.filter( Boolean )
+		.join( ' · ' );
 };
 
 export default function EventsSection() {
@@ -172,7 +177,10 @@ export default function EventsSection() {
 									'fair-events-experimental'
 								) }
 							>
-								{ phaseSummary( event.phases ) }
+								{ phaseSummary(
+									event.phases,
+									event.unpublished
+								) }
 							</AdminTableCell>
 						</tr>
 					) ) }
