@@ -20,7 +20,8 @@ const EVENT_DATES = '/wp-json/fair-events/v1/event-dates';
 
 const basicAuth = ( user, password ) => ( {
 	Authorization:
-		'Basic ' + Buffer.from( `${ user }:${ password }` ).toString( 'base64' ),
+		'Basic ' +
+		Buffer.from( `${ user }:${ password }` ).toString( 'base64' ),
 } );
 const adminHeaders = basicAuth( ADMIN_USER, ADMIN_PASSWORD );
 
@@ -296,9 +297,13 @@ test.describe( 'EventDatesController — deletion', () => {
 
 	test( 'a cancelled date can be restored, or deleted for good', async () => {
 		const series = await createSeries();
-		const cancelled = await ( await toggle( series.id, WEEKLY[ 1 ] ) ).json();
+		const cancelled = await (
+			await toggle( series.id, WEEKLY[ 1 ] )
+		).json();
 		expect( cancelled.cancelled_dates ).toEqual( [ WEEKLY[ 1 ] ] );
-		const restored = await ( await toggle( series.id, WEEKLY[ 1 ] ) ).json();
+		const restored = await (
+			await toggle( series.id, WEEKLY[ 1 ] )
+		).json();
 		expect( children( restored ) ).toEqual( children( series ) );
 
 		await toggle( series.id, WEEKLY[ 1 ] );

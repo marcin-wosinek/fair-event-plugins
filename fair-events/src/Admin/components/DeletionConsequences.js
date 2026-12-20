@@ -59,10 +59,7 @@ function occurrenceWording( title, date ) {
 		),
 		question: sprintf(
 			/* translators: 1: event title, 2: date and time of one date of the series */
-			__(
-				'Delete %1$s on %2$s? This cannot be undone.',
-				'fair-events'
-			),
+			__( 'Delete %1$s on %2$s? This cannot be undone.', 'fair-events' ),
 			title,
 			date
 		),

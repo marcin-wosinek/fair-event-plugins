@@ -55,7 +55,9 @@ test.describe( 'Deleting from the All Events list (#2794)', () => {
 	const searchList = async ( page, search ) => {
 		const results = page.waitForResponse( ( response ) => {
 			const url = decodeURIComponent( response.url() );
-			return url.includes( 'event-dates/all' ) && url.includes( 'search=' );
+			return (
+				url.includes( 'event-dates/all' ) && url.includes( 'search=' )
+			);
 		} );
 		await page.getByRole( 'searchbox' ).fill( search );
 		await results;
@@ -153,7 +155,9 @@ test.describe( 'Deleting from the All Events list (#2794)', () => {
 		const dialog = await openDialog( page, target, 'Delete occurrence' );
 		await expect( dialog ).toContainText( title );
 		await expect( dialog ).toContainText( 'April 16, 2041' );
-		await dialog.getByRole( 'button', { name: 'Delete occurrence' } ).click();
+		await dialog
+			.getByRole( 'button', { name: 'Delete occurrence' } )
+			.click();
 
 		await expect( dialog ).toBeHidden();
 		await expect( target ).toHaveCount( 0 );
