@@ -146,9 +146,11 @@ after merge for project status and closure.
 
 #### Pending CI results
 
-Agent sessions don't wait for CI or SonarQube after pushing a PR: no polling,
-background watchers or scheduled rechecks. Several tickets rotate through one
-workspace, and a waiting session holds it up. When a result is needed, record
+Agent sessions don't wait for CI after pushing a PR: no polling, background
+watchers or scheduled rechecks. Several tickets rotate through one workspace,
+and a waiting session holds it up. The only exception is the SonarQube check,
+which `make-pr` waits for because it usually takes a minute or two (see
+[SonarQube review](#sonarqube-review)). When another result is needed, record
 it under **Remaining** in the testing handoff (on the ticket for `make-pr`)
 with the full SHA, the run or check link, what it must show, and its owner.
 Results are read, and failures fixed, when the maintainer asks for it.
@@ -158,9 +160,9 @@ Results are read, and failures fixed, when the maintainer asks for it.
 SonarQube Cloud analyzes every PR revision and `main`. Its GitHub check
 (`SonarCloud Code Analysis`) is tied to an exact commit and reports the
 quality gate; the read-only Cloud API supplies the findings. Review the
-**latest PR revision** before merge. `make-pr` doesn't run this review; it
-records it as pending (see [Pending CI results](#pending-ci-results)). Run it
-when the maintainer asks for the results:
+**latest PR revision** before merge. `make-pr` runs this review after opening
+or updating the PR, and fixes what it finds before posting the testing handoff.
+In other workflows, run it when the maintainer asks for the results:
 
 ```bash
 node scripts/sonar-review.mjs pr <number>            # current PR head
