@@ -65,7 +65,12 @@ function DeliverableHeader( { deliverable, options, headingId } ) {
 			<p className="fair-events-marketing-hint">
 				{ [
 					kindName( deliverable.kind ),
-					deliverable.format,
+					deliverable.format &&
+						sprintf(
+							/* translators: %s: format name, such as "instagram-story" */
+							__( 'Format: %s', 'fair-events-experimental' ),
+							deliverable.format
+						),
 					scheduleItem &&
 						sprintf(
 							/* translators: %s: schedule item title */

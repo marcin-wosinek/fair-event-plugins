@@ -281,6 +281,9 @@ describe( 'sections', () => {
 			)
 		).toBeInTheDocument();
 		expect(
+			within( production ).getByText( /Format: instagram-story/ )
+		).toBeInTheDocument();
+		expect(
 			within( production ).getByText( 'Brighter, please' )
 		).toBeInTheDocument();
 		expect(

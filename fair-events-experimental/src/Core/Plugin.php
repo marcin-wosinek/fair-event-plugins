@@ -721,6 +721,9 @@ class Plugin {
 		\FairEventsExperimental\Frontend\MarketingOccasionPage::init();
 		// The two-phase marketing workflow (#2733) mirrors the cleanup above.
 		\FairEventsExperimental\Services\MarketingWorkflow\LegacyMirror::register_lifecycle_hooks();
+		// Revision uploads (#2691): files of abandoned uploads are removed
+		// with any bundle state.
+		\FairEventsExperimental\Services\MarketingWorkflow\RevisionUploads::register_lifecycle_hooks();
 
 		if ( ! self::marketing_assets_available() ) {
 			return;
@@ -768,6 +771,8 @@ class Plugin {
 				( new \FairEventsExperimental\API\ImageBriefController() )->register_routes();
 				// Production and Ready to publish (#2733).
 				( new \FairEventsExperimental\API\MarketingDeliverablesController() )->register_routes();
+				// Event Content Studio's revision uploads (#2691).
+				( new \FairEventsExperimental\API\MarketingRevisionUploadsController() )->register_routes();
 			}
 		);
 
@@ -780,6 +785,16 @@ class Plugin {
 				( new \FairEventsExperimental\Services\MarketingWorkflow\LegacyMirror() )->maybe_migrate();
 			},
 			6
+		);
+		add_action(
+			'init',
+			static function () {
+				\FairEventsExperimental\Models\MarketingRevisionUploadRepository::maybe_install();
+				if ( is_admin() || wp_doing_cron() ) {
+					Cron::ensure_recurring( \FairEventsExperimental\Services\MarketingWorkflow\RevisionUploads::CLEANUP_HOOK, 'daily', time() + DAY_IN_SECONDS );
+				}
+			},
+			5
 		);
 		// Marketing occasions move onto the workflow (#2745) once both their
 		// tables exist: one occasion at a time, each switched over only after
