@@ -69,99 +69,227 @@ class DigestBuilder {
 	}
 
 	/**
-	 * Build a daily email digest split by the site-local date each payment
-	 * was recorded.
+	 * Build a daily report, dated by when each payment was recorded.
 	 *
-	 * The reporting day runs from $day_start (inclusive) to $day_end
-	 * (exclusive), both midnights in the site timezone. Its payments come
-	 * first with their count and per-currency totals; that section is always
-	 * present, with a zero count when the email holds only other days'
-	 * payments. Payments recorded before the day are grouped under "Late
-	 * deliveries", each with its recorded date. Payments recorded after it
-	 * get a section per recorded date. Neither counts toward the day's total.
+	 * Payments from before the reporting day are overdue: they come first, in
+	 * a catch-up section with one dated group per day that has payments. The
+	 * reporting day's own payments follow in a separate section, left out when
+	 * there are none. Every group has its own count and per-currency totals.
+	 *
+	 * With a length limit, a report that does not fit drops the individual
+	 * payments, and one that still does not fit is split into numbered
+	 * messages that together keep every count and total.
 	 *
 	 * Rows need `created_at` (UTC, as queued) besides `rendered_text`,
-	 * `amount` and `currency`.
+	 * `amount` and `currency`, and must all be from before the day's end.
 	 *
 	 * @param object[]           $rows      Queue rows, oldest first.
 	 * @param \DateTimeImmutable $day_start Start of the reporting day, site-local midnight.
-	 * @param \DateTimeImmutable $day_end   Start of the following day, site-local midnight.
-	 * @return string Combined digest message (HTML-safe text).
+	 * @param int                $limit     Longest message in parsed characters; 0 for no limit.
+	 * @return array{messages: string[], catch_up: string} The HTML-safe messages in order, and the
+	 *                                                     plain-text dates being caught up ('' when none are).
 	 */
-	public function build_daily( array $rows, \DateTimeImmutable $day_start, \DateTimeImmutable $day_end ): string {
-		$start = $day_start->getTimestamp();
-		$end   = $day_end->getTimestamp();
-
-		$day   = array();
-		$late  = array();
-		$later = array();
+	public function build_report( array $rows, \DateTimeImmutable $day_start, int $limit = 0 ): array {
+		$start   = $day_start->getTimestamp();
+		$day     = array();
+		$unknown = array();
+		$overdue = array();
 
 		foreach ( $rows as $row ) {
 			$recorded = self::recorded_timestamp( $row );
 
-			if ( null === $recorded || $recorded < $start ) {
-				$late[] = array( $row, $recorded );
-			} elseif ( $recorded < $end ) {
-				$day[] = $row;
+			if ( null === $recorded ) {
+				$unknown[] = $row;
+			} elseif ( $recorded < $start ) {
+				$overdue[ wp_date( 'Y-m-d', $recorded ) ][] = $row;
 			} else {
-				$later[ wp_date( 'Y-m-d', $recorded ) ][] = array( $row, $recorded );
+				$day[] = $row;
 			}
 		}
+		ksort( $overdue );
 
-		$day_label = self::date_label( $start );
+		$groups = array();
+		if ( ! empty( $unknown ) ) {
+			$groups[] = array( __( 'Recorded on an unknown date', 'fair-payments-connector' ), $unknown );
+		}
+		$labels = array();
+		foreach ( $overdue as $group_rows ) {
+			$label    = self::date_label( (int) self::recorded_timestamp( $group_rows[0] ) );
+			$labels[] = $label;
+			/* translators: %s: date the payment was recorded, e.g. "November 29, 2026" */
+			$groups[] = array( sprintf( __( 'Recorded on %s', 'fair-payments-connector' ), $label ), $group_rows );
+		}
 
-		$sections = array(
-			self::section(
+		$catch_up = '';
+		$title    = __( 'Daily payment report', 'fair-payments-connector' );
+		$intro    = '';
+		if ( ! empty( $groups ) ) {
+			$catch_up = self::range_label( $labels );
+			/* translators: %s: date or date range the payments were recorded, e.g. "December 14, 2026" */
+			$title = sprintf( __( 'Catch-up report for %s', 'fair-payments-connector' ), $catch_up );
+			$intro = '<b>' . esc_html( $title ) . "</b>\n"
+				. esc_html__( 'These payments were not reported on time.', 'fair-payments-connector' );
+		}
+
+		if ( ! empty( $day ) ) {
+			$heading = '' === $catch_up
 				/* translators: %s: date the payments were recorded, e.g. "December 1, 2026" */
-				sprintf( __( 'Payments recorded on %s', 'fair-payments-connector' ), $day_label ),
-				self::count_line( $day ),
-				self::bodies( $day )
-			),
+				? __( 'Payments recorded on %s', 'fair-payments-connector' )
+				/* translators: %s: date the payments were recorded, e.g. "December 16, 2026" */
+				: __( 'Regular daily report: payments recorded on %s', 'fair-payments-connector' );
+
+			$groups[] = array( sprintf( $heading, self::date_label( $start ) ), $day );
+		}
+
+		$full    = array( $intro );
+		$compact = array(
+			$intro,
+			esc_html__( 'Individual payments are left out to fit the message length.', 'fair-payments-connector' ),
 		);
+		foreach ( $groups as list( $heading, $group_rows ) ) {
+			$summary   = self::count_line( $group_rows );
+			$full[]    = self::section( $heading, $summary, self::bodies( $group_rows ) );
+			$compact[] = self::section( $heading, $summary, array() );
+		}
 
-		if ( ! empty( $late ) ) {
-			$late_rows = array_column( $late, 0 );
-			$bodies    = array();
-			foreach ( $late as $entry ) {
-				$body = isset( $entry[0]->rendered_text ) ? (string) $entry[0]->rendered_text : '';
-				$date = null === $entry[1]
-					? __( 'Recorded on an unknown date', 'fair-payments-connector' )
-					/* translators: %s: date the payment was recorded, e.g. "November 29, 2026" */
-					: sprintf( __( 'Recorded on %s', 'fair-payments-connector' ), self::date_label( $entry[1] ) );
-
-				$bodies[] = esc_html( $date ) . ( '' !== $body ? "\n" . $body : '' );
+		foreach ( array( $full, $compact ) as $sections ) {
+			$message = implode( "\n\n", array_filter( $sections, 'strlen' ) );
+			if ( $limit <= 0 || self::parsed_length( $message ) <= $limit ) {
+				return array(
+					'messages' => array( $message ),
+					'catch_up' => $catch_up,
+				);
 			}
-
-			$sections[] = self::section(
-				__( 'Late deliveries', 'fair-payments-connector' ),
-				self::count_line( $late_rows ) . ' ' . esc_html(
-					sprintf(
-						/* translators: %s: the digest's reporting date, e.g. "December 1, 2026" */
-						__( 'Recorded before %1$s and delivered late. Not included in the %1$s total.', 'fair-payments-connector' ),
-						$day_label
-					)
-				),
-				$bodies
-			);
 		}
 
-		foreach ( $later as $entries ) {
-			$later_rows = array_column( $entries, 0 );
-			$sections[] = self::section(
-				/* translators: %s: date the payments were recorded, e.g. "December 2, 2026" */
-				sprintf( __( 'Payments recorded on %s', 'fair-payments-connector' ), self::date_label( $entries[0][1] ) ),
-				self::count_line( $later_rows ) . ' ' . esc_html(
-					sprintf(
-						/* translators: %s: the digest's reporting date, e.g. "December 1, 2026" */
-						__( 'Not included in the %s total.', 'fair-payments-connector' ),
-						$day_label
-					)
-				),
-				self::bodies( $later_rows )
+		return array(
+			'messages' => self::split( $title, $groups, $limit ),
+			'catch_up' => $catch_up,
+		);
+	}
+
+	/**
+	 * Length of an HTML message as Telegram counts it: tags removed, entities
+	 * decoded.
+	 *
+	 * Counts UTF-16 units, so an emoji counts as two. That is never less than
+	 * the number of characters.
+	 *
+	 * @param string $html HTML message.
+	 * @return int
+	 */
+	public static function parsed_length( string $html ): int {
+		$text = (string) preg_replace( '/<[^>]*>/', '', $html );
+		$text = (string) preg_replace( '/&(?:lt|gt|amp|quot);/', '.', $text );
+		$text = (string) preg_replace( '/&#(?:\d+|x[0-9a-f]+);/i', '..', $text );
+
+		return mb_strlen( $text, 'UTF-8' ) + (int) preg_match_all( '/[\x{10000}-\x{10FFFF}]/u', $text );
+	}
+
+	/**
+	 * Spread the groups' counts and totals over numbered messages.
+	 *
+	 * @param string $title  Plain-text title repeated on every message.
+	 * @param array  $groups Pairs of plain-text heading and queue rows.
+	 * @param int    $limit  Longest message in parsed characters.
+	 * @return string[] HTML-safe messages.
+	 */
+	private static function split( string $title, array $groups, int $limit ): array {
+		// Room for the largest numbering, before the number of messages is known.
+		$room = $limit - self::parsed_length( self::part_heading( $title, 99999, 99999 ) ) - 2;
+
+		$parts   = array();
+		$current = '';
+		foreach ( $groups as list( $heading, $rows ) ) {
+			foreach ( self::compact_sections( $heading, $rows, $room ) as $section ) {
+				$candidate = '' === $current ? $section : $current . "\n\n" . $section;
+				if ( '' !== $current && self::parsed_length( $candidate ) > $room ) {
+					$parts[]   = $current;
+					$candidate = $section;
+				}
+				$current = $candidate;
+			}
+		}
+		$parts[] = $current;
+
+		$total = count( $parts );
+		foreach ( $parts as $index => $part ) {
+			$parts[ $index ] = self::part_heading( $title, $index + 1, $total ) . "\n\n" . $part;
+		}
+		return $parts;
+	}
+
+	/**
+	 * Heading of one message of a split report.
+	 *
+	 * @param string $title  Plain-text title.
+	 * @param int    $number Message number, from 1.
+	 * @param int    $total  Number of messages.
+	 * @return string HTML-safe text.
+	 */
+	private static function part_heading( string $title, int $number, int $total ): string {
+		/* translators: 1: report title, 2: message number, 3: number of messages */
+		return '<b>' . esc_html( sprintf( __( '%1$s (%2$d of %3$d)', 'fair-payments-connector' ), $title, $number, $total ) ) . '</b>';
+	}
+
+	/**
+	 * One group's count and totals, in as many sections as the room requires.
+	 *
+	 * More than one is needed only when a single day has an extreme number of
+	 * currencies.
+	 *
+	 * @param string   $heading Plain-text heading.
+	 * @param object[] $rows    Queue rows.
+	 * @param int      $room    Longest section in parsed characters.
+	 * @return string[] HTML-safe sections.
+	 */
+	private static function compact_sections( string $heading, array $rows, int $room ): array {
+		$render = static function ( array $amounts, bool $first ) use ( $heading, $rows ) {
+			if ( $first ) {
+				return self::section( $heading, self::count_sentence( count( $rows ), $amounts ), array() );
+			}
+			return self::section(
+				/* translators: %s: section heading, e.g. "Recorded on December 14, 2026" */
+				sprintf( __( '%s (continued)', 'fair-payments-connector' ), $heading ),
+				/* translators: %s: comma-separated totals per currency, e.g. "40.00 EUR, 20.00 USD" */
+				esc_html( sprintf( __( 'More totals: %s.', 'fair-payments-connector' ), implode( ', ', $amounts ) ) ),
+				array()
 			);
+		};
+
+		$sections = array();
+		$current  = array();
+		foreach ( self::totals( $rows ) as $amount ) {
+			$candidate = array_merge( $current, array( $amount ) );
+			if ( ! empty( $current ) && self::parsed_length( $render( $candidate, empty( $sections ) ) ) > $room ) {
+				$sections[] = $render( $current, empty( $sections ) );
+				$candidate  = array( $amount );
+			}
+			$current = $candidate;
+		}
+		$sections[] = $render( $current, empty( $sections ) );
+
+		return $sections;
+	}
+
+	/**
+	 * The dates a catch-up report covers, as "first – last" or a single date.
+	 *
+	 * @param string[] $labels Formatted dates, oldest first.
+	 * @return string Plain text.
+	 */
+	private static function range_label( array $labels ): string {
+		if ( empty( $labels ) ) {
+			return __( 'an unknown date', 'fair-payments-connector' );
 		}
 
-		return implode( "\n\n", $sections );
+		$first = reset( $labels );
+		$last  = end( $labels );
+		if ( 1 === count( $labels ) ) {
+			return $first;
+		}
+		/* translators: 1: first date, 2: last date */
+		return sprintf( __( '%1$s – %2$s', 'fair-payments-connector' ), $first, $last );
 	}
 
 	/**
@@ -198,7 +326,16 @@ class DigestBuilder {
 	 * @return string HTML-safe text.
 	 */
 	private static function count_line( array $rows ): string {
-		$count  = count( $rows );
+		return self::count_sentence( count( $rows ), self::totals( $rows ) );
+	}
+
+	/**
+	 * Formatted total of each currency in some rows.
+	 *
+	 * @param object[] $rows Queue rows.
+	 * @return string[] Plain-text amounts, e.g. "40.00 EUR".
+	 */
+	private static function totals( array $rows ): array {
 		$totals = array();
 
 		foreach ( $rows as $row ) {
@@ -212,7 +349,22 @@ class DigestBuilder {
 			$totals[ $currency ] += isset( $row->amount ) ? (float) $row->amount : 0.0;
 		}
 
-		if ( empty( $totals ) ) {
+		$amounts = array();
+		foreach ( $totals as $currency => $total ) {
+			$amounts[] = Money::format_display( $total, (string) $currency );
+		}
+		return $amounts;
+	}
+
+	/**
+	 * A payment count with its totals, as one escaped sentence.
+	 *
+	 * @param int      $count   Number of payments.
+	 * @param string[] $amounts Plain-text amounts.
+	 * @return string HTML-safe text.
+	 */
+	private static function count_sentence( int $count, array $amounts ): string {
+		if ( empty( $amounts ) ) {
 			return esc_html(
 				sprintf(
 					/* translators: %s: number of payments */
@@ -220,11 +372,6 @@ class DigestBuilder {
 					number_format_i18n( $count )
 				)
 			);
-		}
-
-		$amounts = array();
-		foreach ( $totals as $currency => $total ) {
-			$amounts[] = Money::format_display( $total, $currency );
 		}
 
 		return esc_html(

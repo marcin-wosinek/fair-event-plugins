@@ -261,6 +261,10 @@ class Plugin {
 
 		$settings = new \FairPaymentsConnector\Settings\NotificationSettings();
 		$settings->init();
+
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'fair-payments-connector reports', \FairPaymentsConnector\CLI\ReportsCommand::class );
+		}
 	}
 
 	/**

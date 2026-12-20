@@ -79,4 +79,19 @@ class EmailChannelTest extends TestCase {
 
 		$this->assertStringNotContainsString( '<script', $message );
 	}
+
+	/**
+	 * A catch-up report says so in the subject, with its dates; a regular one
+	 * keeps the usual subject.
+	 */
+	public function test_catch_up_report_is_identified_in_the_subject(): void {
+		$channel = new EmailChannel();
+		$this->assertSame( EmailChannel::ACCEPTED, $channel->deliver_report( 'owner@example.test', 'Body', 'December 14, 2026' ) );
+		$this->assertSame( EmailChannel::ACCEPTED, $channel->deliver_report( 'owner@example.test', 'Body' ) );
+
+		$this->assertSame(
+			array( 'Catch-up payment report for December 14, 2026 — Dance & Co', 'Payment notification — Dance & Co' ),
+			array_column( $GLOBALS['_fair_test_sent_emails'], 'subject' )
+		);
+	}
 }

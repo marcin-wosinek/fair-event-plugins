@@ -15,7 +15,7 @@ use FairPaymentsConnector\Services\NotificationChannel;
 class FakeChannel implements NotificationChannel {
 
 	/**
-	 * Recorded sends as [ destination, text ].
+	 * Recorded sends as [ destination, text, catch-up dates ].
 	 *
 	 * @var array[]
 	 */
@@ -59,5 +59,48 @@ class FakeChannel implements NotificationChannel {
 		}
 		$this->sent[] = array( $destination, $text );
 		return $this->result;
+	}
+
+	/**
+	 * Outcomes of the next daily report messages, in order; then ACCEPTED.
+	 *
+	 * @var string[]
+	 */
+	public $outcomes = array();
+
+	/**
+	 * Message length limit.
+	 *
+	 * @var int
+	 */
+	public $limit = 0;
+
+	/**
+	 * Record a daily report message.
+	 *
+	 * @param string $destination Destination.
+	 * @param string $text        Message.
+	 * @param string $catch_up    Dates a catch-up report covers.
+	 * @return string
+	 * @throws \Throwable When configured to.
+	 */
+	public function deliver_report( string $destination, string $text, string $catch_up = '' ): string {
+		if ( $this->on_send ) {
+			call_user_func( $this->on_send, $destination, $text );
+		}
+		if ( $this->throw ) {
+			throw $this->throw;
+		}
+		$this->sent[] = array( $destination, $text, $catch_up );
+		return array_shift( $this->outcomes ) ?? self::ACCEPTED;
+	}
+
+	/**
+	 * The configured limit.
+	 *
+	 * @return int
+	 */
+	public function max_length(): int {
+		return $this->limit;
 	}
 }

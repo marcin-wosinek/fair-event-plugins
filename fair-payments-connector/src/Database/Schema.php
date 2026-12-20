@@ -19,7 +19,7 @@ class Schema {
 	/**
 	 * Version of the Connector-owned tables, kept in fair_payment_db_version.
 	 */
-	const DB_VERSION = '31.0';
+	const DB_VERSION = '32.0';
 
 	/**
 	 * Get the table name for payment transactions
@@ -212,6 +212,7 @@ class Schema {
 		self::migrate_to_v27();
 		self::migrate_to_v28();
 		self::migrate_to_v29();
+		self::migrate_to_v32();
 
 		// Store database version for future migrations, once nothing is left
 		// to retry. Fair Events never writes it.
@@ -1268,6 +1269,22 @@ class Schema {
 	}
 
 	/**
+	 * Migrate database from v31.0 to v32.0
+	 *
+	 * Adds the table that stores the messages of a daily payment report too
+	 * long for one message (#2810).
+	 *
+	 * @return void
+	 */
+	public static function migrate_to_v32() {
+		$current_version = get_option( 'fair_payment_db_version', '1.0' );
+
+		if ( version_compare( $current_version, '32.0', '<' ) ) {
+			NotificationQueueSchema::create_parts_table();
+		}
+	}
+
+	/**
 	 * Drop database tables (used for uninstall)
 	 *
 	 * @return void
@@ -1284,6 +1301,9 @@ class Schema {
 		$api_tokens_table         = self::get_api_tokens_table_name();
 		$audit_log_table          = self::get_audit_log_table_name();
 		$external_update_runs     = self::get_external_update_runs_table_name();
+
+		// Drop split payment reports (standalone, no FK references).
+		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', NotificationQueueSchema::parts_table_name() ) );
 
 		// Drop saved settlements (standalone, no FK references).
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::get_settlement_import_runs_table_name() ) );

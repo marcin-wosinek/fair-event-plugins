@@ -45,6 +45,17 @@ class NotificationQueueSchema {
 	}
 
 	/**
+	 * Fully prefixed name of the table holding the parts of split reports.
+	 *
+	 * @return string
+	 */
+	public static function parts_table_name() {
+		global $wpdb;
+
+		return $wpdb->prefix . 'fair_payment_notification_parts';
+	}
+
+	/**
 	 * Create or update the queue table, then adopt any existing rows.
 	 *
 	 * @return void
@@ -86,6 +97,43 @@ class NotificationQueueSchema {
 			KEY sent_at (sent_at),
 			KEY delivery (frequency,status,claimed_at),
 			KEY claim_token (claim_token)
+		) {$charset};";
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( $sql );
+	}
+
+	/**
+	 * Create or update the table holding the parts of split reports.
+	 *
+	 * A daily report too long for one message is stored here, one row per
+	 * message, so each part keeps its own delivery outcome. `report` matches
+	 * the claim_token of the queue rows the report covers.
+	 *
+	 * @return void
+	 */
+	public static function create_parts_table() {
+		global $wpdb;
+
+		$table   = self::parts_table_name();
+		$charset = $wpdb->get_charset_collate();
+
+		$sql = "CREATE TABLE {$table} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			report varchar(32) NOT NULL DEFAULT '',
+			channel varchar(20) NOT NULL DEFAULT '',
+			destination text NOT NULL,
+			position int(10) unsigned NOT NULL DEFAULT 0,
+			body longtext NOT NULL,
+			status varchar(10) NOT NULL DEFAULT 'pending',
+			claimed_at datetime DEFAULT NULL,
+			attempts int(10) unsigned NOT NULL DEFAULT 0,
+			last_error varchar(255) NOT NULL DEFAULT '',
+			created_at datetime NOT NULL,
+			sent_at datetime DEFAULT NULL,
+			PRIMARY KEY  (id),
+			KEY report (report),
+			KEY status (status)
 		) {$charset};";
 
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
