@@ -16,6 +16,9 @@
  * The layout uses the available width (#2114): sales and activity charts
  * pair up on wide screens and stack otherwise, capacity bars span their
  * cards, and long activity names wrap without clipping or page scrolling.
+ *
+ * The Weekly view (#2789) shows the same sales per calendar week, with every
+ * week's dates and figures readable at each viewport.
  */
 
 import { test, expect } from '../support/fixtures.js';
@@ -277,6 +280,148 @@ test.describe( 'Event Statistics layout', () => {
 				await expect(
 					activities.getByText( 'Unlimited' )
 				).toBeVisible();
+			}
+		}
+	} );
+} );
+
+test.describe( 'Event Statistics weekly view', () => {
+	// Removing the event leaves its payments behind.
+	let transactionIds = [];
+
+	test.afterEach( () => {
+		if ( transactionIds.length ) {
+			runScript(
+				'payment-readers.php',
+				'E2E_PAYMENT_READERS',
+				`cleanup '${ JSON.stringify( { transactionIds } ) }'`
+			);
+			transactionIds = [];
+		}
+	} );
+
+	test( 'weekly sales show completed weeks and the event week', async ( {
+		page,
+		seedEvent,
+	} ) => {
+		test.slow();
+		const event = seedEvent( 'free' );
+		// Eight days ago is always in a finished week; 60 days ago only in
+		// the longer periods.
+		const seed = {
+			eventDateId: event.eventDateId,
+			ticketTypeId: event.ticketTypeId,
+			purchases: [
+				{ quantity: 2, createdAt: siteLocal( 60 ), paid: 20 },
+				{ quantity: 3, createdAt: siteLocal( 8 ), paid: 37.5 },
+			],
+		};
+		( { transactionIds } = runScript(
+			'fresh-install.php',
+			'E2E_FRESH_INSTALL',
+			`seed '${ JSON.stringify( seed ) }'`
+		) );
+		await loginAsAdmin( page );
+
+		const sales = page.locator( '.fair-event-statistics__sales-charts' );
+		const history = page.getByRole( 'combobox', { name: 'Sales history' } );
+		const card = ( title ) =>
+			sales.locator( '.fair-event-statistics__chart-card' ).filter( {
+				has: page.getByRole( 'heading', { name: title } ),
+			} );
+		// The figures of every week, in order, from the card's table.
+		const figures = async ( title ) =>
+			( await card( title ).locator( 'tbody td' ).allTextContents() ).map(
+				( text ) => Number( text.replace( /[^0-9.]/g, '' ) )
+			);
+		const sum = ( values ) => values.reduce( ( a, b ) => a + b, 0 );
+
+		for ( const url of [
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ event.eventDateId }&tab=statistics`,
+			`/wp-admin/admin.php?page=fair-events-event-statistics&event_date_id=${ event.eventDateId }`,
+		] ) {
+			for ( const viewport of STATISTICS_VIEWPORTS ) {
+				await page.setViewportSize( {
+					width: viewport.width,
+					height: viewport.height,
+				} );
+				await page.goto( url );
+				await expect( page.getByText( '5 tickets' ) ).toBeVisible();
+				await page
+					.getByRole( 'button', { name: 'Weekly', exact: true } )
+					.click();
+
+				const tickets = card( 'Tickets sold per week' );
+				const amounts = card( 'Sales amount per week' );
+				await expect(
+					tickets.locator( 'tbody tr' ).last()
+				).toContainText( '(event week)' );
+				expect( sum( await figures( 'Tickets sold per week' ) ) ).toBe(
+					3
+				);
+				expect( sum( await figures( 'Sales amount per week' ) ) ).toBe(
+					37.5
+				);
+				const shortPeriod = await tickets.locator( 'tbody tr' ).count();
+
+				// A longer period brings in the older sale.
+				await history.selectOption( '90' );
+				await expect(
+					sales.getByText( 'From 90 days before the event' )
+				).toHaveCount( 2 );
+				await expect
+					.poll( () => tickets.locator( 'tbody tr' ).count() )
+					.toBeGreaterThan( shortPeriod );
+				const weekly = await figures( 'Tickets sold per week' );
+				expect( weekly.filter( Boolean ) ).toEqual( [ 2, 3 ] );
+				expect( sum( await figures( 'Sales amount per week' ) ) ).toBe(
+					57.5
+				);
+
+				// Each week's dates and value are drawn, zeros included, with
+				// nothing cut off and no page scrolling.
+				for ( const chart of [ tickets, amounts ] ) {
+					await expect(
+						chart.locator( 'svg' ).getByText( 'Event week' )
+					).toBeVisible();
+					await expect(
+						chart.locator( '.recharts-label-list text' )
+					).toHaveCount( weekly.length );
+				}
+				const layout = await page.evaluate( () => ( {
+					clipped: [
+						...document.querySelectorAll(
+							'.fair-event-statistics__weekly-chart svg.recharts-surface'
+						),
+					].flatMap( ( svg ) => {
+						const frame = svg.getBoundingClientRect();
+						return [ ...svg.querySelectorAll( 'text' ) ]
+							.filter( ( text ) => {
+								const box = text.getBoundingClientRect();
+								return (
+									box.left < frame.left - 1 ||
+									box.right > frame.right + 1
+								);
+							} )
+							.map( ( text ) => text.textContent );
+					} ),
+					overflow:
+						document.documentElement.scrollWidth -
+						document.documentElement.clientWidth,
+				} ) );
+				expect( layout.clipped ).toEqual( [] );
+				expect( layout.overflow ).toBeLessThanOrEqual( 0 );
+
+				// Back to cumulative with the period kept.
+				await page
+					.getByRole( 'button', { name: 'Cumulative', exact: true } )
+					.click();
+				await expect(
+					page.getByRole( 'heading', {
+						name: 'Cumulative tickets sold',
+					} )
+				).toBeVisible();
+				await expect( history ).toHaveValue( '90' );
 			}
 		}
 	} );

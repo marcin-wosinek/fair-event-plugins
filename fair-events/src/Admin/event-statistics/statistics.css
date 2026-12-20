@@ -32,7 +32,20 @@
 }
 
 .fair-event-statistics__history {
-	max-width: 320px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px 16px;
+	align-items: flex-end;
+}
+
+.fair-event-statistics__history > .components-base-control {
+	flex: 0 1 320px;
+	min-width: 0;
+}
+
+.fair-event-statistics__view {
+	display: flex;
+	gap: 8px;
 }
 
 /* Two charts side by side when both stay readable; one column otherwise. The
@@ -50,8 +63,8 @@
 }
 
 @container fair-event-statistics (max-width: 599px) {
-	.fair-event-statistics__history {
-		max-width: none;
+	.fair-event-statistics__history > .components-base-control {
+		flex-basis: 100%;
 	}
 
 	.fair-event-statistics__summary {
@@ -76,7 +89,8 @@
 	overflow-wrap: anywhere;
 }
 
-.fair-event-statistics__activity-chart {
+.fair-event-statistics__activity-chart,
+.fair-event-statistics__weekly-chart {
 	min-width: 0;
 }
 
