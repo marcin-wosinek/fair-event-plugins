@@ -298,13 +298,14 @@ test( 'applies both thresholds at their boundaries', () => {
 	withRepo( files, ( root ) => {
 		const [ finding ] = scan( root );
 		const count = ( thresholds ) => scan( root, thresholds ).length;
-		// jscpd compares the span (end - start) with --min-lines, so a
-		// reported 13-line match passes --min-lines=12 but not 13.
+		// jscpd compares the inclusive line count (end - start + 1) with
+		// --min-lines, so a reported 13-line match passes --min-lines=13
+		// but not 14.
+		assert.equal( count( { minTokens: 30, minLines: finding.lines } ), 1 );
 		assert.equal(
-			count( { minTokens: 30, minLines: finding.lines - 1 } ),
-			1
+			count( { minTokens: 30, minLines: finding.lines + 1 } ),
+			0
 		);
-		assert.equal( count( { minTokens: 30, minLines: finding.lines } ), 0 );
 		assert.equal( count( { minTokens: finding.tokens, minLines: 5 } ), 1 );
 		assert.equal(
 			count( { minTokens: finding.tokens + 1, minLines: 5 } ),
