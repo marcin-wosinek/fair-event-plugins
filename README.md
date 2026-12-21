@@ -99,9 +99,10 @@ configuration files are left out, and symlinks are not followed. The root
 workspaces.
 
 Detection uses [jscpd](https://github.com/kucherenko/jscpd) with comments
-and whitespace ignored. A match needs at least 100 tokens and must span
-more than 10 lines (jscpd compares end line minus start line with
-`--min-lines`). The first baseline (#1457) kept these defaults: they gave
+and whitespace ignored. A match needs at least 100 tokens and must cover
+at least 10 lines (jscpd compares the inclusive line count with
+`--min-lines`; before jscpd 5.4.4 it compared end line minus start line, so
+a match had to span more than 10 lines). The first baseline (#1457) kept these defaults: they gave
 221 findings, against 1,021 at 50 tokens and 5 lines, while 150 tokens and
 15 lines gave 87 and dropped the only plugin-to-shared-package match, a
 copied UUID helper. JS and JSX are compared as one language; PHP is
