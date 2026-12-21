@@ -2,7 +2,7 @@
  * LengthOptions class for managing time duration options
  */
 
-import { __, sprintf } from '@wordpress/i18n';
+import { _n, _x, sprintf } from '@wordpress/i18n';
 
 /**
  * LengthOptions class for generating and managing time duration options
@@ -41,19 +41,48 @@ export class LengthOptions {
 		const minutes = Math.round( ( lengthInHours - hours ) * 60 );
 
 		if ( minutes === 0 ) {
-			/* translators: %d: number of hours */
-			return sprintf( __( '%d hours', 'fair-timetable' ), hours );
+			return LengthOptions.formatHours( hours );
 		} else if ( hours === 0 ) {
-			/* translators: %d: number of minutes */
-			return sprintf( __( '%d minutes', 'fair-timetable' ), minutes );
-		} else {
-			return sprintf(
-				/* translators: %1$d: number of hours, %2$d: number of minutes */
-				__( '%1$d hours, %2$d minutes', 'fair-timetable' ),
-				hours,
-				minutes
-			);
+			return LengthOptions.formatMinutes( minutes );
 		}
+		return sprintf(
+			/* translators: 1: number of hours, e.g. "2 hours"; 2: number of minutes, e.g. "30 minutes" */
+			_x(
+				'%1$s, %2$s',
+				'duration: hours, then minutes',
+				'fair-timetable'
+			),
+			LengthOptions.formatHours( hours ),
+			LengthOptions.formatMinutes( minutes )
+		);
+	}
+
+	/**
+	 * Format a number of hours with the locale's plural form
+	 *
+	 * @param {number} hours - Whole number of hours
+	 * @return {string} Formatted hours, e.g. "1 hour"
+	 */
+	static formatHours( hours ) {
+		return sprintf(
+			/* translators: %d: number of hours */
+			_n( '%d hour', '%d hours', hours, 'fair-timetable' ),
+			hours
+		);
+	}
+
+	/**
+	 * Format a number of minutes with the locale's plural form
+	 *
+	 * @param {number} minutes - Whole number of minutes
+	 * @return {string} Formatted minutes, e.g. "1 minute"
+	 */
+	static formatMinutes( minutes ) {
+		return sprintf(
+			/* translators: %d: number of minutes */
+			_n( '%d minute', '%d minutes', minutes, 'fair-timetable' ),
+			minutes
+		);
 	}
 
 	/**
