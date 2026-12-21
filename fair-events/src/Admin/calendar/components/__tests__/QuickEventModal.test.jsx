@@ -16,6 +16,9 @@ import { addFilter, removeFilter } from '@wordpress/hooks';
 import QuickEventModal from '../QuickEventModal.js';
 import { ADD_NEW_VENUE_VALUE } from '../../../components/InlineVenueCreator.js';
 
+// The a11y speak region repeats a Notice's text, so match the Notice itself.
+const NOTICE = { selector: '.components-notice__content' };
+
 jest.mock( '@wordpress/api-fetch' );
 
 // ToggleGroupControl measures itself via ResizeObserver, which jsdom doesn't implement.
@@ -647,7 +650,7 @@ describe( 'QuickEventModal', () => {
 		fireEvent.click( screen.getByRole( 'button', { name: 'Look up' } ) );
 		await waitFor( () =>
 			expect(
-				screen.getByText( 'That page could not be fetched.' )
+				screen.getByText( 'That page could not be fetched.', NOTICE )
 			).toBeInTheDocument()
 		);
 
@@ -683,10 +686,147 @@ describe( 'QuickEventModal', () => {
 
 		await waitFor( () =>
 			expect(
-				screen.getByText( 'Could not reach that page.' )
+				screen.getByText( 'Could not reach that page.', NOTICE )
 			).toBeInTheDocument()
 		);
 		expect( screen.getByLabelText( 'Event page URL' ) ).toBeInTheDocument();
+	} );
+} );
+
+describe( 'QuickEventModal failure recovery (#2823)', () => {
+	const createCalls = () =>
+		apiFetch.mock.calls.filter(
+			( [ opts ] ) =>
+				opts.path === '/fair-events/v1/event-dates' &&
+				opts.method === 'POST'
+		);
+
+	const withResponse = ( matches, respond ) => {
+		const base = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation( ( opts ) =>
+			matches( opts ) ? respond( opts ) : base( opts )
+		);
+	};
+
+	it( 'keeps entered values after a failed creation and succeeds on retry', async () => {
+		let failCreate = true;
+		withResponse(
+			( opts ) =>
+				opts.path === '/fair-events/v1/event-dates' &&
+				opts.method === 'POST',
+			() =>
+				failCreate
+					? Promise.reject( new Error( 'Database unavailable.' ) )
+					: Promise.resolve( createdEventDate )
+		);
+		const { onSuccess } = await renderModal();
+		fillTitle( 'Retry Event' );
+		fireEvent.change( screen.getByLabelText( 'Start time (optional)' ), {
+			target: { value: '18:30' },
+		} );
+		addCategory( 'Music' );
+
+		const create = screen.getByRole( 'button', { name: 'Create Event' } );
+		fireEvent.click( create );
+		fireEvent.click( create );
+
+		const message = await screen.findByText(
+			'Database unavailable.',
+			NOTICE
+		);
+		const notice = message.closest( '.components-notice' );
+		expect( notice ).toHaveClass( 'is-error' );
+		expect(
+			notice.querySelector( '.components-notice__dismiss' )
+		).toBeNull();
+		expect( createCalls() ).toHaveLength( 1 );
+		expect( onSuccess ).not.toHaveBeenCalled();
+		expect( screen.getByLabelText( 'Title' ) ).toHaveValue( 'Retry Event' );
+		expect( screen.getByLabelText( 'Start time (optional)' ) ).toHaveValue(
+			'18:30'
+		);
+		expect( tokenNames() ).toEqual( [ 'Music' ] );
+
+		failCreate = false;
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Create Event' } )
+		);
+		await waitFor( () =>
+			expect( onSuccess ).toHaveBeenCalledWith( createdEventDate )
+		);
+		expect( createCalls() ).toHaveLength( 2 );
+		expect( createCalls()[ 1 ][ 0 ].data ).toMatchObject( {
+			title: 'Retry Event',
+			start_time: '18:30:00',
+		} );
+	} );
+
+	it( 'hands a created event whose post link failed to the calendar without creating it again', async () => {
+		withResponse(
+			( opts ) => opts.path?.endsWith( '/link-post' ),
+			() => Promise.reject( new Error( 'Link refused.' ) )
+		);
+		const { onSuccess } = await renderModal();
+		fillTitle();
+		openMoreOptions();
+		fireEvent.click( screen.getByLabelText( 'A page on this site' ) );
+		fireEvent.change( screen.getByLabelText( 'Search posts by title' ), {
+			target: { value: 'about' },
+		} );
+		fireEvent.change( await screen.findByLabelText( 'Select a post' ), {
+			target: { value: '7' },
+		} );
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Create Event' } )
+		);
+
+		await waitFor( () => expect( onSuccess ).toHaveBeenCalledTimes( 1 ) );
+		expect( onSuccess ).toHaveBeenCalledWith( createdEventDate, {
+			linkFailure: {
+				postId: 7,
+				postTitle: 'About Us',
+				message: 'Link refused.',
+			},
+		} );
+		expect( createCalls() ).toHaveLength( 1 );
+	} );
+
+	it( 'keeps the URL after a failed lookup and clears the error when a retry succeeds', async () => {
+		lookupResponse = new Error( 'Could not reach that page.' );
+		await renderModal();
+
+		fireEvent.click( screen.getByRole( 'radio', { name: 'From URL' } ) );
+		fireEvent.change( screen.getByLabelText( 'Event page URL' ), {
+			target: { value: 'https://example.com/event' },
+		} );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Look up' } ) );
+
+		const message = await screen.findByText(
+			'Could not reach that page.',
+			NOTICE
+		);
+		expect( message.closest( '.components-notice' ) ).toHaveClass(
+			'is-error'
+		);
+		expect( screen.getByLabelText( 'Event page URL' ) ).toHaveValue(
+			'https://example.com/event'
+		);
+
+		lookupResponse = {
+			title: 'Fetched Event',
+			start_date: '2026-07-01',
+			found: [ 'title', 'start' ],
+		};
+		fireEvent.click( screen.getByRole( 'button', { name: 'Look up' } ) );
+		await waitFor( () =>
+			expect( screen.getByLabelText( 'Title' ) ).toHaveValue(
+				'Fetched Event'
+			)
+		);
+		expect(
+			screen.queryByText( 'Could not reach that page.', NOTICE )
+		).not.toBeInTheDocument();
 	} );
 } );
 
@@ -1182,7 +1322,7 @@ describe( 'optional times (#1851)', () => {
 		fireEvent.click( screen.getByRole( 'button', { name: 'Look up' } ) );
 		await waitFor( () =>
 			expect(
-				screen.getByText( 'That page could not be fetched.' )
+				screen.getByText( 'That page could not be fetched.', NOTICE )
 			).toBeInTheDocument()
 		);
 
@@ -1427,7 +1567,8 @@ describe( 'QuickEventModal extension fields (#2305)', () => {
 
 		expect(
 			await screen.findByText(
-				'Choose the sitewide organizer or one of the organizers in the list.'
+				'Choose the sitewide organizer or one of the organizers in the list.',
+				NOTICE
 			)
 		).toBeInTheDocument();
 		expect( onSuccess ).not.toHaveBeenCalled();

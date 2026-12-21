@@ -2,7 +2,11 @@
  * WordPress dependencies
  */
 import { useState, useEffect, useRef } from '@wordpress/element';
-import { Spinner } from '@wordpress/components';
+import {
+	Notice,
+	Spinner,
+	__experimentalVStack as VStack,
+} from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { useDispatch } from '@wordpress/data';
@@ -31,8 +35,11 @@ export default function EventMetaBox( {
 		initialManageEventUrl || ''
 	);
 	const [ loading, setLoading ] = useState( ! initialEventDateId );
-	const [ error, setError ] = useState( null );
 	const resolutionVersion = useRef( 0 );
+
+	const [ unlinking, setUnlinking ] = useState( false );
+	const [ unlinkError, setUnlinkError ] = useState( null );
+	const unlinkInFlight = useRef( false );
 
 	const { setEventData } = useDispatch( STORE_NAME );
 
@@ -103,6 +110,7 @@ export default function EventMetaBox( {
 
 	const handleEventLinked = ( newEventDateId ) => {
 		resolutionVersion.current += 1;
+		setUnlinkError( null );
 		setEventDateId( newEventDateId );
 		setLoading( false );
 		setManageEventUrl(
@@ -110,10 +118,15 @@ export default function EventMetaBox( {
 		);
 	};
 
-	const [ unlinking, setUnlinking ] = useState( false );
-
+	// A failed unlink keeps the editor and its event; the error stays beside
+	// it until the next attempt.
 	const handleUnlink = async () => {
+		if ( unlinkInFlight.current ) {
+			return;
+		}
+		unlinkInFlight.current = true;
 		setUnlinking( true );
+		setUnlinkError( null );
 		try {
 			await apiFetch( {
 				path: `/fair-events/v1/event-dates/${ eventDateId }/link-post`,
@@ -124,10 +137,15 @@ export default function EventMetaBox( {
 			setManageEventUrl( '' );
 			setEventData( null );
 		} catch ( err ) {
-			setError(
-				err.message || __( 'Failed to unlink event.', 'fair-events' )
+			setUnlinkError(
+				err.message ||
+					__(
+						'The event could not be unlinked from this post. Try again.',
+						'fair-events'
+					)
 			);
 		} finally {
+			unlinkInFlight.current = false;
 			setUnlinking( false );
 		}
 	};
@@ -136,21 +154,24 @@ export default function EventMetaBox( {
 		return <Spinner />;
 	}
 
-	if ( error ) {
-		return <p style={ { color: 'red' } }>{ error }</p>;
-	}
-
 	// For fair_event posts or linked posts: show edit form.
 	if ( isLinked ) {
 		return (
-			<EventEditForm
-				eventDateId={ eventDateId }
-				manageEventUrl={ manageEventUrl }
-				postId={ postId }
-				postType={ postType }
-				onUnlink={ ! isFairEvent ? handleUnlink : undefined }
-				unlinking={ unlinking }
-			/>
+			<VStack spacing={ 3 }>
+				{ unlinkError && (
+					<Notice status="error" isDismissible={ false }>
+						{ unlinkError }
+					</Notice>
+				) }
+				<EventEditForm
+					eventDateId={ eventDateId }
+					manageEventUrl={ manageEventUrl }
+					postId={ postId }
+					postType={ postType }
+					onUnlink={ ! isFairEvent ? handleUnlink : undefined }
+					unlinking={ unlinking }
+				/>
+			</VStack>
 		);
 	}
 
@@ -159,7 +180,6 @@ export default function EventMetaBox( {
 			postId={ postId }
 			postType={ postType }
 			onEventLinked={ handleEventLinked }
-			setError={ setError }
 		/>
 	);
 }
