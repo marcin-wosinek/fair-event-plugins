@@ -22,25 +22,51 @@
  *
  * Remote requests are refused and mail is captured throughout, so nothing
  * leaves the host.
+ *
+ * The whole suite runs on its own fresh-install site (#2846), installed with
+ * the plugins below and dropped afterwards. Mail other specs queued on the
+ * shared tests site used to run in this spec's explicit WP-Cron request and
+ * break its no-delivery checks; a failed test attaches every mail attempt
+ * with the request, hooks and plugins that sent it.
  */
 
 import { test, expect } from '@playwright/test';
 import {
-	ADMIN_PASSWORD,
-	ADMIN_USER,
-	wpCli,
-	runScript,
-} from './support/wp-cli.js';
+	FRESH_SITE_HEADER,
+	dropFreshSite,
+	installFreshSite,
+} from './support/fresh-site.js';
+import { ADMIN_PASSWORD, ADMIN_USER } from './support/wp-cli.js';
 
-const SCRIPT = 'notification-startup-fixture.php';
+const SITE = 'notification-startup';
+// Every plugin whose notification ownership, recurring events or early
+// scheduling the startups check, in dependency order.
+const SITE_PLUGINS = [
+	'fair-events',
+	'fair-payments-connector',
+	'fair-events-experimental',
+	'fair-audience',
+	'fair-audience-experimental',
+];
+const SCRIPT = 'wp-content/mu-plugins/scripts/notification-startup-fixture.php';
+const MARKER = /E2E_NOTIFICATION_STARTUP:(\{.*\})/;
 
-function fixture( args ) {
-	return runScript( SCRIPT, 'E2E_NOTIFICATION_STARTUP', args );
+let site;
+
+async function fixture( ...args ) {
+	const stdout = await site.wp( [ 'eval-file', SCRIPT, ...args ] );
+	const match = stdout.match( MARKER );
+	if ( ! match ) {
+		throw new Error(
+			`Expected E2E_NOTIFICATION_STARTUP output, got:\n${ stdout }`
+		);
+	}
+	return JSON.parse( match[ 1 ] );
 }
 
 // A fresh WP-CLI process: WordPress starts up for this command alone.
-function cliStartup() {
-	wpCli( 'eval "echo 1;"' );
+async function cliStartup() {
+	await site.wp( [ 'eval', 'echo 1;' ] );
 	return lastEntry( 'cli' );
 }
 
@@ -52,9 +78,9 @@ async function httpStartup( request, path = '/' ) {
 
 // A plain WP-CLI run still works, so a failure here leaves the wp-env
 // environment usable for the rest of the shard.
-function expectUsableEnvironment() {
+async function expectUsableEnvironment() {
 	try {
-		fixture( 'state' );
+		await fixture( 'state' );
 	} catch ( err ) {
 		throw new Error(
 			`The wp-env tests environment is unusable after the concurrent startup: ${ err.message }`
@@ -62,8 +88,8 @@ function expectUsableEnvironment() {
 	}
 }
 
-function lastEntry( context ) {
-	const entries = fixture( 'state' ).log.filter(
+async function lastEntry( context ) {
+	const entries = ( await fixture( 'state' ) ).log.filter(
 		( entry ) => entry.context === context
 	);
 	expect( entries.length ).toBeGreaterThan( 0 );
@@ -123,26 +149,48 @@ function expectComplete( state ) {
 
 test.describe( 'Event notification startup (#2059)', () => {
 	test.describe.configure( { mode: 'serial' } );
+	// Page, REST and WP-Cron requests start up the dedicated site.
+	test.use( { extraHTTPHeaders: { [ FRESH_SITE_HEADER ]: SITE } } );
 
 	let before;
 
-	test.beforeAll( () => {
-		fixture( 'enable' );
+	test.beforeAll( async () => {
+		test.setTimeout( 180_000 );
+		site = await installFreshSite( SITE, SITE_PLUGINS );
+		await fixture( 'enable' );
 	} );
 
-	test.afterAll( () => {
-		fixture( 'disable' );
+	// Which code sent any mail, and what each startup logged.
+	test.afterEach( async ( {}, testInfo ) => {
+		if ( testInfo.status === testInfo.expectedStatus ) {
+			return;
+		}
+		const state = await fixture( 'state' );
+		await testInfo.attach( 'mail attempts', {
+			body: JSON.stringify( state.mailAttempts, null, 2 ),
+			contentType: 'application/json',
+		} );
+		await testInfo.attach( 'startup log', {
+			body: JSON.stringify( state.log, null, 2 ),
+			contentType: 'application/json',
+		} );
 	} );
 
-	test( 'fresh installation takes over once from a WP-CLI startup', () => {
-		const seeded = fixture( 'reset fresh' );
+	// Runs after failures too; a retry reinstalls the site from scratch.
+	test.afterAll( async () => {
+		test.setTimeout( 60_000 );
+		await dropFreshSite( SITE );
+	} );
+
+	test( 'fresh installation takes over once from a WP-CLI startup', async () => {
+		const seeded = await fixture( 'reset', 'fresh' );
 		expect( seeded.seeded ).toBe( true );
-		before = fixture( 'state' );
+		before = await fixture( 'state' );
 		expect( before.markers.ownership ).toBe( false );
 
-		const entry = cliStartup();
+		const entry = await cliStartup();
 		expectQuietStartup( entry );
-		const after = fixture( 'state' );
+		const after = await fixture( 'state' );
 		expectComplete( after );
 		expect( after.markers.telegram ).toBe( true );
 		expect( after.markers.bulkEmail ).toBe( true );
@@ -154,10 +202,10 @@ test.describe( 'Event notification startup (#2059)', () => {
 		before = after;
 
 		// A second startup finds nothing left to do.
-		const repeated = cliStartup();
+		const repeated = await cliStartup();
 		expectQuietStartup( repeated );
 		expect( repeated.writes ).toEqual( [] );
-		const again = fixture( 'state' );
+		const again = await fixture( 'state' );
 		expectComplete( again );
 		expect( again.importedTotal ).toBe( after.importedTotal );
 		expect( again.claims ).toBe( after.claims );
@@ -166,12 +214,12 @@ test.describe( 'Event notification startup (#2059)', () => {
 	test( 'a pending upgrade completes in a page request', async ( {
 		request,
 	} ) => {
-		fixture( 'reset pending' );
-		before = fixture( 'state' );
+		await fixture( 'reset', 'pending' );
+		before = await fixture( 'state' );
 		expect( before.markers.configuration ).toBe( false );
 
 		expectQuietStartup( await httpStartup( request ) );
-		const after = fixture( 'state' );
+		const after = await fixture( 'state' );
 		expectComplete( after );
 		expect( after.markers.ownership ).toEqual( before.markers.ownership );
 		expect( after.settings ).toBe( before.settings );
@@ -197,15 +245,15 @@ test.describe( 'Event notification startup (#2059)', () => {
 		}
 	} );
 
-	test( 'an interrupted import resumes without duplicating history', () => {
-		fixture( 'reset interrupted' );
-		before = fixture( 'state' );
+	test( 'an interrupted import resumes without duplicating history', async () => {
+		await fixture( 'reset', 'interrupted' );
+		before = await fixture( 'state' );
 		expect( before.markers.history ).toBe( false );
 		expect( before.imported ).toBe( 1 );
 
-		expectQuietStartup( cliStartup() );
-		expectQuietStartup( cliStartup() );
-		const after = fixture( 'state' );
+		expectQuietStartup( await cliStartup() );
+		expectQuietStartup( await cliStartup() );
+		const after = await fixture( 'state' );
 		expectComplete( after );
 		expect( after.importedTotal ).toBe( before.importedTotal );
 		expect( after.claims ).toBe( before.claims );
@@ -217,13 +265,13 @@ test.describe( 'Event notification startup (#2059)', () => {
 	test( 'WP-Cron starts up quietly and runs the history cleanup', async ( {
 		request,
 	} ) => {
-		expect( fixture( 'due-cleanup' ).due ).toBe( true );
-		before = fixture( 'state' );
+		expect( ( await fixture( 'due-cleanup' ) ).due ).toBe( true );
+		before = await fixture( 'state' );
 
 		const entry = await httpStartup( request, '/wp-cron.php' );
 		expectQuietStartup( entry );
 		expect( entry.cleanup_ran ).toBe( true );
-		const after = fixture( 'state' );
+		const after = await fixture( 'state' );
 		expectComplete( after );
 		expect( after.mail ).toBe( before.mail );
 		expect( after.telegram ).toBe( before.telegram );
@@ -232,12 +280,12 @@ test.describe( 'Event notification startup (#2059)', () => {
 	test( 'missing recurring events are restored once on the next startup (#2064)', async ( {
 		request,
 	} ) => {
-		const dropped = fixture( 'drop-recurring' ).dropped;
+		const dropped = ( await fixture( 'drop-recurring' ) ).dropped;
 		expect( Object.keys( dropped ).length ).toBeGreaterThan( 0 );
-		before = fixture( 'state' );
+		before = await fixture( 'state' );
 
 		// The first request restores them, with each interval in place.
-		const restored = cliStartup();
+		const restored = await cliStartup();
 		expectQuietStartup( restored );
 		expect(
 			restored.stages.recurring.fair_events_cleanup_expired_ticket_signups
@@ -247,14 +295,14 @@ test.describe( 'Event notification startup (#2059)', () => {
 		).toBe( 1 );
 
 		// Later startups keep them as they are.
-		expectQuietStartup( cliStartup() );
+		expectQuietStartup( await cliStartup() );
 		expectQuietStartup( await httpStartup( request ) );
 
-		fixture( 'drop-recurring' );
+		await fixture( 'drop-recurring' );
 		expectQuietStartup( await httpStartup( request ) );
 
 		// Restoring sends nothing and changes no notification state.
-		const after = fixture( 'state' );
+		const after = await fixture( 'state' );
 		expectComplete( after );
 		expect( after.settings ).toBe( before.settings );
 		expect( after.mail ).toBe( before.mail );
@@ -271,10 +319,10 @@ test.describe( 'Event notification startup (#2059)', () => {
 		// environment for the rest of the CI shard (#2188).
 		let contended;
 		try {
-			contended = fixture( 'contend' );
+			contended = await fixture( 'contend' );
 		} finally {
 			// Fails alone: the environment must still answer later specs.
-			expectUsableEnvironment();
+			await expectUsableEnvironment();
 		}
 		await testInfo.attach( 'lock holder', {
 			body: JSON.stringify( contended.holder ?? null, null, 2 ),
@@ -308,7 +356,7 @@ test.describe( 'Event notification startup (#2059)', () => {
 
 		// Once the lock is free, the next startup finishes the takeover once.
 		expectQuietStartup( await httpStartup( request ) );
-		const after = fixture( 'state' );
+		const after = await fixture( 'state' );
 		expectComplete( after );
 		expect( after.settings ).toBe( before.settings );
 		expect( after.claims ).toBe( before.claims );
@@ -320,7 +368,7 @@ test.describe( 'Event notification startup (#2059)', () => {
 		const repeated = await httpStartup( request );
 		expectQuietStartup( repeated );
 		expect( repeated.writes ).toEqual( [] );
-		const again = fixture( 'state' );
+		const again = await fixture( 'state' );
 		expectComplete( again );
 		expect( again.importedTotal ).toBe( after.importedTotal );
 		expect( again.claims ).toBe( after.claims );

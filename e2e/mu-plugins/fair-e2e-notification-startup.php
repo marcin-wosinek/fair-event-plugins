@@ -20,7 +20,9 @@
  * place. Each request appends one entry to the
  * `fair_e2e_notification_startup_log` option, except the runs of
  * scripts/notification-startup-fixture.php, which skip notification startup
- * altogether.
+ * altogether. Every mail attempt is also recorded in
+ * `fair_e2e_notification_startup_mail` with its request, running hooks and
+ * sending plugins (#2846).
  *
  * Mounted only into the wp-env tests instance via .wp-env.json — never
  * shipped.
@@ -253,6 +255,65 @@ add_action(
 
 		$GLOBALS['fair_e2e_notification_startup']['entry']['stages'] = $stages;
 	}
+);
+
+/**
+ * The plugins whose files are on the call stack, outermost first.
+ *
+ * @return string[] Plugin directory names, `mu-plugins/<file>` for must-use plugins.
+ */
+function fair_e2e_notification_startup_stack_plugins() {
+	$plugins = array();
+	$roots   = array(
+		wp_normalize_path( WPMU_PLUGIN_DIR ) . '/' => 'mu-plugins/',
+		wp_normalize_path( WP_PLUGIN_DIR ) . '/'   => '',
+	);
+	// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- test fixture.
+	foreach ( array_reverse( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) ) as $frame ) {
+		$file = wp_normalize_path( (string) ( $frame['file'] ?? '' ) );
+		// This observer is on every stack it inspects.
+		if ( wp_normalize_path( __FILE__ ) === $file ) {
+			continue;
+		}
+		foreach ( $roots as $root => $label ) {
+			if ( 0 === strpos( $file, $root ) ) {
+				$plugins[] = $label . strtok( substr( $file, strlen( $root ) ), '/' );
+				break;
+			}
+		}
+	}
+	return array_values( array_unique( $plugins ) );
+}
+
+/*
+ * Every mail attempt, with the request, the hooks running and the plugins
+ * that sent it (#2846), ahead of fair-e2e-support.php's capture. Kept in its
+ * own option, fixture runs included, so a failed no-delivery check can show
+ * which code sent the message.
+ */
+add_filter(
+	'pre_wp_mail',
+	static function ( $short_circuit, $atts ) {
+		$entry    = $GLOBALS['fair_e2e_notification_startup']['entry'];
+		$attempts = get_option( 'fair_e2e_notification_startup_mail', array() );
+		$attempts = is_array( $attempts ) ? $attempts : array();
+
+		$attempts[] = array(
+			'context' => $entry['context'],
+			'uri'     => $entry['uri'],
+			'fixture' => ! empty( $GLOBALS['fair_e2e_notification_startup_quiet'] ),
+			'hooks'   => array_values( array_diff( (array) ( $GLOBALS['wp_current_filter'] ?? array() ), array( 'pre_wp_mail' ) ) ),
+			'plugins' => fair_e2e_notification_startup_stack_plugins(),
+			'callers' => fair_e2e_notification_startup_fair_callers(),
+			'to'      => $atts['to'] ?? '',
+			'subject' => $atts['subject'] ?? '',
+			'time'    => time(),
+		);
+		update_option( 'fair_e2e_notification_startup_mail', array_slice( $attempts, -50 ), false );
+		return $short_circuit;
+	},
+	1,
+	2
 );
 
 // After the plugin's own handler, so it reports whether that handler ran.

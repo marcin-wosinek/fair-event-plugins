@@ -12,9 +12,13 @@
  *   wp eval-file wp-content/mu-plugins/scripts/notification-startup-fixture.php contend
  *   wp eval-file wp-content/mu-plugins/scripts/notification-startup-fixture.php hold-lock <ready-file> <release-file> <seconds>
  *
+ * Every action runs on the site WP-CLI selects: the spec sets
+ * `FAIR_E2E_SITE=notification-startup` (#2846), and the `contend` children and
+ * page request inherit that site.
+ *
  * `enable` turns on the startup stand-ins of fair-e2e-notification-startup.php,
- * refuses outgoing requests to remote hosts and clears the startup log.
- * `disable` turns both off again.
+ * refuses outgoing requests to remote hosts and clears the startup log and
+ * the mail attempt record. `disable` turns both off again.
  *
  * `reset` puts the notification data back where an earlier release left it,
  * for the next request's startup to take over: `fresh` removes every
@@ -27,7 +31,8 @@
  *
  * `state` reports the markers, queued notification cron events, imported
  * history, delivery claims, a fingerprint of the saved settings, the
- * captured outbound messages and the startup log. `due-cleanup` moves the
+ * captured outbound messages, the mail attempts with their request, hooks
+ * and sending plugins, and the startup log. `due-cleanup` moves the
  * history cleanup event into the past for the next cron request.
  *
  * `drop-recurring` removes every recurring event the Fair plugins own, as
@@ -130,11 +135,13 @@ if ( 'enable' === $fixture_action ) {
 	update_option( 'fair_e2e_notification_startup', 1, false );
 	update_option( 'fair_e2e_block_external_http', 1, false );
 	delete_option( 'fair_e2e_notification_startup_log' );
+	delete_option( 'fair_e2e_notification_startup_mail' );
 	$out = array( 'enabled' => true );
 } elseif ( 'disable' === $fixture_action ) {
 	delete_option( 'fair_e2e_notification_startup' );
 	delete_option( 'fair_e2e_block_external_http' );
 	delete_option( 'fair_e2e_notification_startup_log' );
+	delete_option( 'fair_e2e_notification_startup_mail' );
 	$out = array( 'enabled' => false );
 } elseif ( 'reset' === $fixture_action ) {
 	$out = $fixture_reset( $args[1] ?? '' );
@@ -177,6 +184,7 @@ if ( 'enable' === $fixture_action ) {
 		'settings'      => md5( maybe_serialize( $settings ) ),
 		'mail'          => count( (array) get_option( 'fair_e2e_captured_mail', array() ) ),
 		'telegram'      => count( (array) get_option( 'fair_e2e_telegram_requests', array() ) ),
+		'mailAttempts'  => (array) get_option( 'fair_e2e_notification_startup_mail', array() ),
 		'lockFree'      => '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_FREE_LOCK(%s)', Lock::MIGRATION . '_' . md5( DB_NAME . $wpdb->prefix ) ) ),
 		'log'           => (array) get_option( 'fair_e2e_notification_startup_log', array() ),
 	);
@@ -321,18 +329,23 @@ if ( 'enable' === $fixture_action ) {
 	// A real page request to the tests web server. From this container the
 	// site's own address points at itself, so the request goes to the web
 	// server's service name, with the site's host so WordPress does not
-	// redirect it.
+	// redirect it, and the fresh-install site header of this run (#2846).
 	$fixture_request = static function ( $path ) {
 		$web_host = 'tests-wordpress';
 		if ( gethostbyname( $web_host ) === $web_host ) {
 			throw new RuntimeException( "Cannot resolve the tests web server '{$web_host}' from the WP-CLI container." );
 		}
-		$home    = wp_parse_url( home_url() );
-		$host    = $home['host'] . ( isset( $home['port'] ) ? ':' . $home['port'] : '' );
+		$home   = wp_parse_url( home_url() );
+		$host   = $home['host'] . ( isset( $home['port'] ) ? ':' . $home['port'] : '' );
+		$site   = getenv( 'FAIR_E2E_SITE' );
+		$header = "Host: {$host}\r\nConnection: close\r\n";
+		if ( is_string( $site ) && '' !== $site ) {
+			$header .= "X-Fair-E2E-Site: {$site}\r\n";
+		}
 		$context = stream_context_create(
 			array(
 				'http' => array(
-					'header'          => "Host: {$host}\r\nConnection: close\r\n",
+					'header'          => $header,
 					'follow_location' => 0,
 					'ignore_errors'   => true,
 					'timeout'         => 30,

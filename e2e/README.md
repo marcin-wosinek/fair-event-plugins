@@ -392,23 +392,30 @@ installed. For that, `.wp-env.json` mounts a test-only
 it sets the table prefix, and it switches the prefix for one of a fixed list
 of site names:
 
-| Site               | Prefix                | Selected by                                                            |
-| ------------------ | --------------------- | ---------------------------------------------------------------------- |
-| `events-only`      | `e2efresh_events_`    | `X-Fair-E2E-Site: <site>` header, or `FAIR_E2E_SITE=<site>` for WP-CLI |
-| `events-connector` | `e2efresh_connector_` | same                                                                   |
-| `upgrade-path`     | `e2efresh_upgrade_`   | same                                                                   |
-| `mollie-solo`      | `e2efresh_molsolo_`   | same                                                                   |
-| `mollie-both`      | `e2efresh_molboth_`   | same                                                                   |
-| `mollie-ui-solo`   | `e2efresh_moluisolo_` | same                                                                   |
-| `mollie-ui-both`   | `e2efresh_moluiboth_` | same                                                                   |
+| Site                   | Prefix                | Selected by                                                            |
+| ---------------------- | --------------------- | ---------------------------------------------------------------------- |
+| `events-only`          | `e2efresh_events_`    | `X-Fair-E2E-Site: <site>` header, or `FAIR_E2E_SITE=<site>` for WP-CLI |
+| `events-connector`     | `e2efresh_connector_` | same                                                                   |
+| `upgrade-path`         | `e2efresh_upgrade_`   | same                                                                   |
+| `mollie-solo`          | `e2efresh_molsolo_`   | same                                                                   |
+| `mollie-both`          | `e2efresh_molboth_`   | same                                                                   |
+| `mollie-ui-solo`       | `e2efresh_moluisolo_` | same                                                                   |
+| `mollie-ui-both`       | `e2efresh_moluiboth_` | same                                                                   |
+| `notification-startup` | `e2efresh_nstart_`    | same                                                                   |
 
 The `mollie-*` sites belong to the Fair Events Mollie connection specs
 (#2741). They set `fair_e2e_mollie_real_grant`, so `fair-e2e-support.php`
 stops forcing a fake Mollie connection there and the stored grant is used;
 `mu-plugins/fair-e2e-fair-events-mollie.php` doubles the OAuth service and
-Mollie for them. No two specs share a site name, because specs run in
-parallel. Pick prefixes that no other prefix starts with, even with `_`
-read as a `LIKE` wildcard.
+Mollie for them. `notification-startup` belongs to
+`notification-startup.spec.js` (#2846): its explicit `/wp-cron.php` request
+runs only that site's due events, so mail other specs queued on the shared
+site can't reach its no-delivery checks.
+
+No two specs share a site name, because specs run in parallel. Pick prefixes
+that no other prefix starts with, even with `_` read as a `LIKE` wildcard,
+and keep them short: MySQL refuses table names over 64 characters, and
+`fair_events_notification_execution_deliveries` alone takes 45 of them.
 
 Each is a separate WordPress in the tests database, with its own users,
 options, active plugins and plugin tables. Without the header or variable
