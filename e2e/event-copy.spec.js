@@ -1,27 +1,33 @@
 import { test, expect } from '@playwright/test';
-import { wpCli, runScript } from './support/wp-cli.js';
+import { loginAsAdmin, wpCli, runScript } from './support/wp-cli.js';
+import { loginAs } from './support/wp-admin.js';
+import { waitForApiFetch } from './support/block-docs-api-fetch.js';
 import { unregisteredPageResponse } from './support/unregistered-admin-page.js';
 import { startOf, endOf } from './support/event-timing.js';
 
-const WP_ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
-const WP_ADMIN_PASS = process.env.WP_ADMIN_PASS || 'password';
 const EXPERIMENTAL_PLUGIN = 'fair-events-experimental/fair-events-experimental';
 
-async function login(
-	page,
-	username = WP_ADMIN_USER,
-	password = WP_ADMIN_PASS
-) {
-	await page.goto( '/wp-admin' );
-	if ( page.url().includes( 'wp-login.php' ) ) {
-		await page.fill( '#user_login', username );
-		await page.fill( '#user_pass', password );
-		await page.click( '#wp-submit' );
-	}
-	await page.waitForSelector( '#wpadminbar' );
-}
-
+/**
+ * Call `wp.apiFetch` once the page is ready for it, issuing the request once.
+ *
+ * @param {import('@playwright/test').Page} page         Admin page.
+ * @param {Object}                          options      `wp.apiFetch` options.
+ * @param {boolean}                         throwOnError Throw on failure instead of returning it.
+ * @return {Promise<Object>} `{ ok, data }`, or `{ ok, error }` on failure.
+ */
 async function apiFetch( page, options, throwOnError = true ) {
+	try {
+		await waitForApiFetch( page, {
+			stage: test.info().title,
+			request: options,
+		} );
+	} catch ( error ) {
+		if ( throwOnError ) {
+			throw error;
+		}
+		return { ok: false, error: { message: error.message } };
+	}
+
 	const result = await page.evaluate( async ( opts ) => {
 		try {
 			// eslint-disable-next-line no-undef
@@ -132,9 +138,8 @@ test( 'copies an enabled page and a calendar-only event in place', async ( {
 	page,
 } ) => {
 	test.setTimeout( 300_000 );
-	await login( page );
+	await loginAsAdmin( page );
 	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
 
 	const suffix = Date.now();
 	const pageExternalUrl = `https://example.com/page-copy-${ suffix }`;
@@ -315,7 +320,6 @@ test( 'copies an enabled page and a calendar-only event in place', async ( {
 		).toEqual( [ calendarExternalUrl, calendarExternalUrl ] );
 	} finally {
 		await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-		await page.waitForFunction( () => window.wp?.apiFetch );
 		for ( const id of [
 			copiedCalendarDateId,
 			calendarDate?.id,
@@ -363,9 +367,8 @@ test( 'edits copied times and keeps all-day copies date-only', async ( {
 	page,
 } ) => {
 	test.setTimeout( 300_000 );
-	await login( page );
+	await loginAsAdmin( page );
 	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
 	const suffix = Date.now();
 	const ids = [];
 
@@ -495,7 +498,6 @@ test( 'edits copied times and keeps all-day copies date-only', async ( {
 		expect( endOf( allDayCopy ) ).toBe( '2041-07-10' );
 	} finally {
 		await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-		await page.waitForFunction( () => window.wp?.apiFetch );
 		for ( const id of ids ) {
 			await apiFetch(
 				page,
@@ -512,9 +514,8 @@ test( 'edits copied times and keeps all-day copies date-only', async ( {
 test( 'starts the copy workflow from the All Events row action', async ( {
 	page,
 } ) => {
-	await login( page );
+	await loginAsAdmin( page );
 	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
 
 	const suffix = Date.now();
 	const source = (
@@ -566,7 +567,6 @@ test( 'starts the copy workflow from the All Events row action', async ( {
 		);
 	} finally {
 		await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-		await page.waitForFunction( () => window.wp?.apiFetch );
 		await apiFetch(
 			page,
 			{
@@ -592,9 +592,8 @@ test( 'copies with Experimental inactive and with legacy tools enabled', async (
 } ) => {
 	test.setTimeout( 300_000 );
 	page.setDefaultNavigationTimeout( 30_000 );
-	await login( page );
+	await loginAsAdmin( page );
 	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
 
 	const plugins = ( await apiFetch( page, { path: '/wp/v2/plugins' } ) ).data;
 	const experimental = plugins.find(
@@ -628,6 +627,10 @@ test( 'copies with Experimental inactive and with legacy tools enabled', async (
 			data: { name: `Copy venue ${ suffix }`, address: 'Test address' },
 		} )
 	).data;
+	await waitForApiFetch( page, {
+		stage: test.info().title,
+		request: { path: '/wp/v2/media', method: 'POST' },
+	} );
 	const media = await page.evaluate( async () => {
 		const bytes = Uint8Array.from(
 			atob(
@@ -969,7 +972,6 @@ test( 'copies with Experimental inactive and with legacy tools enabled', async (
 			'Security check failed'
 		);
 		await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-		await page.waitForFunction( () => window.wp?.apiFetch );
 
 		restrictedUser = (
 			await apiFetch( page, {
@@ -985,7 +987,7 @@ test( 'copies with Experimental inactive and with legacy tools enabled', async (
 		).data;
 		const restrictedContext = await browser.newContext();
 		const restrictedPage = await restrictedContext.newPage();
-		await login(
+		await loginAs(
 			restrictedPage,
 			restrictedUser.username,
 			`Copy-${ suffix }-password`
@@ -1049,7 +1051,7 @@ test( 'copies with Experimental inactive and with legacy tools enabled', async (
 			);
 		}
 	} finally {
-		await login( page );
+		await loginAsAdmin( page );
 		if ( restrictedUser ) {
 			await apiFetch(
 				page,
@@ -1133,9 +1135,8 @@ test( 'copies Experimental ticket options and period prices', async ( {
 	page,
 } ) => {
 	test.setTimeout( 300_000 );
-	await login( page );
+	await loginAsAdmin( page );
 	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
 	const plugins = ( await apiFetch( page, { path: '/wp/v2/plugins' } ) ).data;
 	const experimental = plugins.find(
 		( plugin ) => plugin.plugin === EXPERIMENTAL_PLUGIN
@@ -1292,9 +1293,8 @@ test( 'opens copy options from managed events and recurring occurrences', async 
 	page,
 } ) => {
 	test.setTimeout( 300_000 );
-	await login( page );
+	await loginAsAdmin( page );
 	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
 
 	const suffix = Date.now();
 	const source = (
@@ -1396,7 +1396,6 @@ test( 'opens copy options from managed events and recurring occurrences', async 
 		await page.goto( '/wp-admin/admin.php?page=fair-events-all-events', {
 			waitUntil: 'domcontentloaded',
 		} );
-		await page.waitForFunction( () => window.wp?.apiFetch );
 		await apiFetch(
 			page,
 			{
@@ -1428,9 +1427,8 @@ test( 'preserves an external destination when copying a recurring occurrence', a
 	page,
 } ) => {
 	test.setTimeout( 300_000 );
-	await login( page );
+	await loginAsAdmin( page );
 	await page.goto( '/wp-admin/admin.php?page=fair-events-all-events' );
-	await page.waitForFunction( () => window.wp?.apiFetch );
 
 	const suffix = Date.now();
 	const externalUrl = `https://example.com/events/${ suffix }`;
