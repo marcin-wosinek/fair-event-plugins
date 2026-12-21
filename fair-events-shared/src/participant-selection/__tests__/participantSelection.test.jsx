@@ -85,7 +85,9 @@ const search = ( region, value ) =>
 const rowNames = ( region ) =>
 	within( regionOf( region ) )
 		.queryAllByRole( 'checkbox' )
-		.map( ( box ) => box.getAttribute( 'aria-labelledby' ).split( ' ' )[ 0 ] )
+		.map(
+			( box ) => box.getAttribute( 'aria-labelledby' ).split( ' ' )[ 0 ]
+		)
 		.map( ( id ) => document.getElementById( id ).textContent );
 
 const box = ( region, index ) =>
