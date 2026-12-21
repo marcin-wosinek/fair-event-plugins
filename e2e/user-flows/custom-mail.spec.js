@@ -21,6 +21,7 @@ import {
 	loginAsAdmin,
 	wpCli,
 } from '../support/wp-cli.js';
+import { selectAfterSwitchToCode } from '../support/classic-editor.js';
 
 const adminHeaders = {
 	Authorization:
@@ -371,8 +372,8 @@ test.describe( 'Email the participants of an event occurrence', () => {
 		await page.locator( '#custom-mail-content-html' ).click();
 		await code.evaluate( ( el ) => {
 			el.value += '<p>Bring water.</p>';
-			el.setSelectionRange( el.value.length - 10, el.value.length - 5 );
 		} );
+		await selectAfterSwitchToCode( code, 'water' );
 		await page.locator( '#qt_custom-mail-content_strong' ).click();
 
 		const sendRequest = page.waitForRequest(
