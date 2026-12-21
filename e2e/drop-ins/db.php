@@ -28,14 +28,16 @@ defined( 'ABSPATH' ) || exit;
  * `wp_` site's tables.
  */
 const FAIR_E2E_FRESH_SITES = array(
-	'events-only'      => 'e2efresh_events_',
-	'events-connector' => 'e2efresh_connector_',
-	'upgrade-path'     => 'e2efresh_upgrade_',
+	'events-only'          => 'e2efresh_events_',
+	'events-connector'     => 'e2efresh_connector_',
+	'upgrade-path'         => 'e2efresh_upgrade_',
 	// Fair Events Mollie connection (#2741): API and browser specs.
-	'mollie-solo'      => 'e2efresh_molsolo_',
-	'mollie-both'      => 'e2efresh_molboth_',
-	'mollie-ui-solo'   => 'e2efresh_moluisolo_',
-	'mollie-ui-both'   => 'e2efresh_moluiboth_',
+	'mollie-solo'          => 'e2efresh_molsolo_',
+	'mollie-both'          => 'e2efresh_molboth_',
+	'mollie-ui-solo'       => 'e2efresh_moluisolo_',
+	'mollie-ui-both'       => 'e2efresh_moluiboth_',
+	// Event notification startup and migration spec (#2846).
+	'notification-startup' => 'e2efresh_nstart_',
 );
 
 ( static function () {
