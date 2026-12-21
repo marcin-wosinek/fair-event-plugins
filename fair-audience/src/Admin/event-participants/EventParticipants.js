@@ -22,9 +22,16 @@ import InvitationSummary, {
 	useInvitationPreview,
 } from '../components/InvitationSummary.js';
 import { personFromProfile } from '../components/participantIdentity.js';
-import ParticipantSelector, {
-	useParticipantSelection,
-} from '../components/ParticipantSelector.js';
+import MultiParticipantSelector from 'fair-events-shared/src/participant-selection/MultiParticipantSelector.js';
+import {
+	eligibleSelection,
+	useItemSelection,
+} from 'fair-events-shared/src/participant-selection/useItemSelection.js';
+import {
+	addSelectedLabel,
+	formatParticipantSelectionSummary,
+	participantSelectorLabels,
+} from '../components/participantSelectionLabels.js';
 import RemoveParticipantModal from '../manage-event-audience-tab/RemoveParticipantModal.js';
 import { ticketShortLabel } from '../manage-event-audience-tab/ticketLabels.js';
 
@@ -183,8 +190,7 @@ export default function EventParticipants() {
 	const [ isLoading, setIsLoading ] = useState( true );
 	const [ error, setError ] = useState( null );
 	const [ addModalLabel, setAddModalLabel ] = useState( null );
-	const addSelection = useParticipantSelection();
-	const selectedToAdd = addSelection.selectedIds;
+	const addSelection = useItemSelection();
 	const [ addGroupFilter, setAddGroupFilter ] = useState( '' );
 	const [ isAdding, setIsAdding ] = useState( false );
 	const [ addError, setAddError ] = useState( null );
@@ -330,14 +336,11 @@ export default function EventParticipants() {
 	}, [ availableParticipants, addGroupFilter ] );
 
 	// The selection that can still be added: someone added meanwhile is
-	// no longer offered, and no longer counted or sent.
-	const selectedAvailableIds = useMemo(
-		() =>
-			availableParticipants
-				.map( ( p ) => p.id )
-				.filter( ( id ) => selectedToAdd.has( id ) ),
-		[ availableParticipants, selectedToAdd ]
-	);
+	// no longer offered, and no longer counted or sent. Someone hidden only
+	// by the group filter or the search still is.
+	const selectedAvailableIds = eligibleSelection( addSelection, {
+		candidates: availableParticipants,
+	} ).map( ( p ) => p.id );
 
 	const resetAddModal = ( label ) => {
 		setAddModalLabel( label );
@@ -900,8 +903,16 @@ export default function EventParticipants() {
 				<Modal
 					title={ getLabelTitle( addModalLabel ) }
 					onRequestClose={ handleCloseAddModal }
+					isDismissible={ ! isAdding }
 					style={ { maxWidth: '640px', width: '100%' } }
 				>
+					{ addError && (
+						<div style={ { marginBottom: '16px' } }>
+							<Notice status="error" isDismissible={ false }>
+								{ addError }
+							</Notice>
+						</div>
+					) }
 					{ availableParticipants.length === 0 ? (
 						<p>
 							{ __(
@@ -911,15 +922,24 @@ export default function EventParticipants() {
 						</p>
 					) : (
 						<>
-							<ParticipantSelector
-								participants={ groupFilteredParticipants }
+							<MultiParticipantSelector
+								items={ groupFilteredParticipants }
 								selection={ addSelection }
 								selectedCount={ selectedAvailableIds.length }
 								ignoreBlankSearch
 								showSelectAll
+								labels={ participantSelectorLabels() }
+								formatSummary={
+									formatParticipantSelectionSummary
+								}
 								controls={
 									groups.length > 0 && (
 										<SelectControl
+											label={ __(
+												'Group',
+												'fair-audience'
+											) }
+											hideLabelFromVision
 											value={ addGroupFilter }
 											options={ [
 												{
@@ -940,21 +960,12 @@ export default function EventParticipants() {
 									)
 								}
 							/>
-							{ addError && (
-								<div style={ { marginTop: '16px' } }>
-									<Notice
-										status="error"
-										isDismissible={ false }
-									>
-										{ addError }
-									</Notice>
-								</div>
-							) }
 
 							<div
 								style={ {
 									marginTop: '20px',
 									display: 'flex',
+									flexWrap: 'wrap',
 									justifyContent: 'flex-end',
 									gap: '10px',
 								} }
@@ -976,13 +987,8 @@ export default function EventParticipants() {
 									}
 								>
 									{ isAdding
-										? __( 'Adding...', 'fair-audience' )
-										: sprintf(
-												/* translators: %d: number of selected participants */
-												__(
-													'Add %d Selected',
-													'fair-audience'
-												),
+										? __( 'Adding…', 'fair-audience' )
+										: addSelectedLabel(
 												selectedAvailableIds.length
 											) }
 								</Button>

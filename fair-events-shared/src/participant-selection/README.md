@@ -1,0 +1,188 @@
+# Shared participant selection
+
+Search and selection for admin dialogs that pick participants (#2837), built on
+WordPress components:
+
+- **`MultiParticipantSelector`** — `SearchControl`, a scrollable list of
+  `CheckboxControl` rows and an optional Select All / Deselect All `Button`.
+- **`SingleParticipantSelector`** — `ComboboxControl`, with keyboard
+  navigation, optional clearing and a loading state.
+
+Both search a local list or call an asynchronous search, and both take an
+eligibility callback and a custom ordering. The search logic itself
+(`useSearchResults`, `filterBySearch`) knows nothing about participants, so
+account, event and tag pickers can reuse it with their own `getSearchFields`
+and `getIdentity`.
+
+Current consumers: the Add Participants dialogs of the Event Participants page
+(`fair-audience/src/Admin/event-participants/EventParticipants.js`) and the
+Manage Event Audience tab
+(`fair-audience/src/Admin/manage-event-audience-tab/EventAudience.js`).
+
+## Importing
+
+Import the modules directly, not the package root:
+
+```javascript
+import MultiParticipantSelector from 'fair-events-shared/src/participant-selection/MultiParticipantSelector.js';
+import SingleParticipantSelector from 'fair-events-shared/src/participant-selection/SingleParticipantSelector.js';
+import {
+	eligibleSelection,
+	useItemSelection,
+} from 'fair-events-shared/src/participant-selection/useItemSelection.js';
+```
+
+The components call no `__()` and read no plugin globals. Pass every string
+already translated in the consuming plugin's text domain, including the
+plural-aware count formatter — Fair Audience keeps its set in
+`fair-audience/src/Admin/components/participantSelectionLabels.js`.
+
+## Selection model
+
+`useItemSelection( { getId } )` holds one instance's search text and selected
+items, keyed by stable ID (`item.id` by default). It stores each selected
+item, not only its ID, so `selectedItems` keeps the identity of someone a
+later search or filter no longer shows. Every selector instance gets its own
+hook call; instances never share state.
+
+| Member                     | Meaning                                                     |
+| -------------------------- | ----------------------------------------------------------- |
+| `search`, `setSearch`      | Search text                                                 |
+| `selectedIds`              | `Set` of selected IDs                                       |
+| `selectedItems`            | Selected items, in selection order                          |
+| `isSelected( id )`         | Whether an ID is selected                                   |
+| `toggle( item )`           | Select or deselect one item                                 |
+| `select( items )` / `deselect( items )` | Bulk changes                                   |
+| `reset()`                  | Clear search and selection                                  |
+
+**Hidden versus ineligible.** A search or filter only hides; a hidden selected
+item stays selected and counted. An item that leaves the operation's
+candidates, or for which `getIneligibleReason` returns a reason, is no longer
+acted on. `eligibleSelection( selection, { candidates, getIneligibleReason } )`
+returns the items to act on; use it for **both** the count a dialog shows and
+the IDs it submits, so they always agree:
+
+```javascript
+const toAdd = eligibleSelection( selection, { candidates: available } );
+// selectedCount={ toAdd.length } … participant_ids: toAdd.map( ( p ) => p.id )
+```
+
+Without `candidates` (asynchronous consumers that never hold the full list),
+it starts from `selectedItems`.
+
+## `MultiParticipantSelector`
+
+| Prop                  | Notes                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| `selection`           | From `useItemSelection()`                                                                 |
+| `items`               | Local candidates, after the caller's own filters (group, role)                            |
+| `searchFn`            | `( term, { signal } ) => Promise<Array>`; replaces local filtering                        |
+| `debounceMs`          | Delay before an asynchronous search (300 ms)                                              |
+| `minSearchLength`     | Shortest term searched asynchronously (0)                                                 |
+| `ignoreBlankSearch`   | A whitespace-only search shows everything                                                 |
+| `getIneligibleReason` | Item → translated reason, or `null`. Ineligible rows show the reason and can't be checked; an already selected one can still be unchecked |
+| `orderItems`          | Shown items → display order                                                               |
+| `getSearchFields`     | Item → searchable text (name, surname, full name, email)                                  |
+| `getIdentity`         | Item → `{ name, detail }` (full name and email)                                           |
+| `selectedCount`       | Count to report; pass `eligibleSelection(...).length`                                     |
+| `showSelectAll`       | Select All / Deselect All for the **shown eligible** items                                |
+| `controls`            | Elements beside the search field (a group or role `SelectControl` with a hidden label)    |
+| `labels`              | `search`, `searchPlaceholder`, `noResults`, and as used `selectAll`, `deselectAll`, `loading`, `searchError`, `retry`, `minSearchLength`, `unnamed( item )` |
+| `formatSummary`       | `{ selected, shown }` → summary, with `_n()`                                              |
+
+Each checkbox is labelled by the name and the email together, so people of the
+same name read differently; an ineligibility reason is its description. Names
+and emails wrap, and the list scrolls inside the dialog (at most 400px or half
+the viewport).
+
+Local use:
+
+```javascript
+const selection = useItemSelection();
+const toAdd = eligibleSelection( selection, { candidates: available } );
+
+<MultiParticipantSelector
+	items={ groupFiltered }
+	selection={ selection }
+	selectedCount={ toAdd.length }
+	showSelectAll
+	labels={ participantSelectorLabels() }
+	formatSummary={ formatParticipantSelectionSummary }
+/>;
+```
+
+Asynchronous use with ordering and eligibility (the shape #2838 needs):
+
+```javascript
+const searchFn = ( term, { signal } ) =>
+	apiFetch( {
+		path: `/fair-audience/v1/participants?search=${ encodeURIComponent( term ) }`,
+		signal,
+	} );
+
+<MultiParticipantSelector
+	selection={ selection }
+	searchFn={ searchFn }
+	minSearchLength={ 2 }
+	orderItems={ ( list ) => [ ...list ].sort( byPurchaserFirst ) }
+	getIneligibleReason={ ( p ) =>
+		p.has_ticket ? __( 'Already holds a ticket.', 'my-plugin' ) : null
+	}
+	selectedCount={
+		eligibleSelection( selection, { getIneligibleReason } ).length
+	}
+	labels={ labels }
+	formatSummary={ formatSummary }
+/>;
+```
+
+## `SingleParticipantSelector`
+
+Controlled: `value` is the chosen item (or `null`) and `onChange` receives the
+whole item, so the field keeps naming it when later results no longer include
+it. Takes `label`, `items` or `searchFn`, `debounceMs`, `minSearchLength`,
+`allowClear` (default `true`; `false` hides the reset button and ignores
+clearing), `getId`, `getIneligibleReason` (disabled option with its reason),
+`orderItems`, `getSearchFields`, `getIdentity`, `help`,
+`hideLabelFromVision` and `labels` (`placeholder`, `searchError`,
+`minSearchLength`, `selected` announcement, `unnamed( item )`).
+
+The option label is "name — email", which is what `ComboboxControl` matches
+the typed text against: asynchronous results must contain the term in the
+name or email, or the control hides them.
+
+```javascript
+const [ payer, setPayer ] = useState( existingPayer ?? null );
+
+<SingleParticipantSelector
+	label={ __( 'Participant', 'my-plugin' ) }
+	value={ payer }
+	onChange={ setPayer }
+	searchFn={ searchFn }
+	minSearchLength={ 2 }
+	allowClear
+	labels={ {
+		minSearchLength: __( 'Type at least 2 characters.', 'my-plugin' ),
+		searchError: __( 'The search failed. Try again.', 'my-plugin' ),
+	} }
+/>;
+```
+
+## Asynchronous search
+
+`useSearchResults` runs the search for both components. It waits
+`debounceMs` after the last keystroke, reports `short` below
+`minSearchLength`, keeps the previous results listed while the next term
+loads, and drops any response for a term that is no longer current. Changing
+the term or unmounting aborts the pending request through `signal` (pass it
+to `apiFetch`). A failure shows the server's message, or `labels.searchError`,
+with a retry button when `labels.retry` is set. Selected items stay selected
+through all of this.
+
+## Testing
+
+`__tests__/participantSelection.test.jsx` covers both selection modes, Select
+All with hidden and ineligible items, duplicate names and missing fields,
+asynchronous loading, empty results, errors, out-of-order responses and
+independent instances. jsdom lacks `scrollIntoView`, which `ComboboxControl`
+calls; stub it in tests that open the suggestions.

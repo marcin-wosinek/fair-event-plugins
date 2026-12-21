@@ -24,9 +24,16 @@ import {
 } from './ticketLabels.js';
 import AssignTicketModal, { personLabel } from './AssignTicketModal.js';
 import RemoveParticipantModal from './RemoveParticipantModal.js';
-import ParticipantSelector, {
-	useParticipantSelection,
-} from '../components/ParticipantSelector.js';
+import MultiParticipantSelector from 'fair-events-shared/src/participant-selection/MultiParticipantSelector.js';
+import {
+	eligibleSelection,
+	useItemSelection,
+} from 'fair-events-shared/src/participant-selection/useItemSelection.js';
+import {
+	addSelectedLabel,
+	formatParticipantSelectionSummary,
+	participantSelectorLabels,
+} from '../components/participantSelectionLabels.js';
 import InvitationSummary, {
 	invitationBlockReason,
 	useInvitationPreview,
@@ -184,9 +191,11 @@ export default function EventAudience( {
 	const [ allParticipants, setAllParticipants ] = useState( [] );
 	const [ loadingAllParticipants, setLoadingAllParticipants ] =
 		useState( false );
-	const addSelection = useParticipantSelection();
-	const selectedToAdd = addSelection.selectedIds;
+	const [ allParticipantsError, setAllParticipantsError ] = useState( null );
+	const addSelection = useItemSelection();
 	const [ isAdding, setIsAdding ] = useState( false );
+	const [ addError, setAddError ] = useState( null );
+	const addInFlight = useRef( false );
 
 	// Consent modal state: maps participant_id → 'yes' | 'no' | null (null = skip)
 	const [ mailingModalOpen, setMailingModalOpen ] = useState( false );
@@ -474,23 +483,44 @@ export default function EventAudience( {
 			} );
 	};
 
-	const handleOpenAddModal = () => {
-		setAddModalOpen( true );
-		addSelection.reset();
-		setAddModalLabel( 'signed_up' );
-		setLoadingAllParticipants( true );
+	// A quiet reload, after a partial addition, keeps the list on screen.
+	const loadAllParticipants = ( { quiet = false } = {} ) => {
+		if ( ! quiet ) {
+			setLoadingAllParticipants( true );
+		}
+		setAllParticipantsError( null );
 		apiFetch( { path: '/fair-audience/v1/participants?per_page=0' } )
 			.then( ( data ) => {
 				setAllParticipants( Array.isArray( data ) ? data : [] );
 			} )
-			.catch( () => {
+			.catch( ( err ) => {
 				setAllParticipants( [] );
+				setAllParticipantsError(
+					err?.message ||
+						__(
+							'The participant list could not be loaded. Close this dialog and try again.',
+							'fair-audience'
+						)
+				);
 			} )
 			.finally( () => setLoadingAllParticipants( false ) );
 	};
 
+	const handleOpenAddModal = () => {
+		setAddModalOpen( true );
+		addSelection.reset();
+		setAddModalLabel( 'signed_up' );
+		setAddError( null );
+		loadAllParticipants();
+	};
+
+	// Closing mid-request would drop the selection while its result is unknown.
 	const handleCloseAddModal = () => {
+		if ( addInFlight.current ) {
+			return;
+		}
 		setAddModalOpen( false );
+		setAddError( null );
 		addSelection.reset();
 	};
 
@@ -501,27 +531,75 @@ export default function EventAudience( {
 		return allParticipants.filter( ( p ) => ! existingIds.has( p.id ) );
 	}, [ allParticipants, participants ] );
 
+	// The selection that can still be added, counted and sent alike: someone
+	// added meanwhile is no longer offered, and no longer counted or sent.
+	const selectedAvailableIds = eligibleSelection( addSelection, {
+		candidates: availableParticipants,
+	} ).map( ( p ) => p.id );
+
 	const handleBatchAdd = async () => {
-		if ( selectedToAdd.size === 0 ) return;
+		if ( selectedAvailableIds.length === 0 || addInFlight.current ) {
+			return;
+		}
+		addInFlight.current = true;
 		setIsAdding( true );
+		setAddError( null );
 		try {
-			await apiFetch( {
+			const response = await apiFetch( {
 				path: `/fair-audience/v1/event-dates/${ eventDateId }/participants/batch`,
 				method: 'POST',
 				data: {
-					participant_ids: Array.from( selectedToAdd ),
+					participant_ids: selectedAvailableIds,
 					label: addModalLabel,
 				},
 			} );
-			handleCloseAddModal();
 			loadParticipants();
+
+			const added = response?.added ?? 0;
+			const failed = response?.failed ?? 0;
+			if ( added > 0 ) {
+				showToast(
+					sprintf(
+						/* translators: %d: number of participants */
+						_n(
+							'%d participant added.',
+							'%d participants added.',
+							added,
+							'fair-audience'
+						),
+						added
+					)
+				);
+			}
+			if ( failed > 0 ) {
+				// The ones added drop out of the list; the rest stay selected.
+				loadAllParticipants( { quiet: true } );
+				setAddError(
+					sprintf(
+						/* translators: %d: number of participants */
+						_n(
+							'%d participant could not be added. They are still selected: try again.',
+							'%d participants could not be added. They are still selected: try again.',
+							failed,
+							'fair-audience'
+						),
+						failed
+					)
+				);
+			} else {
+				addInFlight.current = false;
+				handleCloseAddModal();
+			}
 		} catch ( err ) {
-			showToast(
-				__( 'Error adding participants: ', 'fair-audience' ) +
-					err.message,
-				'error'
+			setAddError(
+				err?.message ||
+					__(
+						'The participants could not be added. Nothing was changed; try again.',
+						'fair-audience'
+					)
 			);
 		} finally {
+			addInFlight.current = false;
 			setIsAdding( false );
 		}
 	};
@@ -2402,89 +2480,117 @@ export default function EventAudience( {
 				<Modal
 					title={ __( 'Add Participants', 'fair-audience' ) }
 					onRequestClose={ handleCloseAddModal }
+					isDismissible={ ! isAdding }
 					style={ { maxWidth: '640px', width: '100%' } }
 				>
-					{ loadingAllParticipants ? (
-						<Spinner />
-					) : availableParticipants.length === 0 ? (
-						<p>
-							{ __(
-								'All participants are already added to this event.',
-								'fair-audience'
-							) }
-						</p>
-					) : (
-						<>
-							<ParticipantSelector
-								participants={ availableParticipants }
-								selection={ addSelection }
-								checkboxHasNoMarginBottom
-								controls={
-									<SelectControl
-										value={ addModalLabel }
-										options={ [
-											{
-												label: __(
-													'Signed up',
-													'fair-audience'
-												),
-												value: 'signed_up',
-											},
-											{
-												label: __(
-													'Collaborator',
-													'fair-audience'
-												),
-												value: 'collaborator',
-											},
-											{
-												label: __(
-													'Interested',
-													'fair-audience'
-												),
-												value: 'interested',
-											},
-										] }
-										onChange={ setAddModalLabel }
-										__nextHasNoMarginBottom
-									/>
-								}
-							/>
-							<div
-								style={ {
-									marginTop: '20px',
-									display: 'flex',
-									justifyContent: 'flex-end',
-									gap: '10px',
-								} }
-							>
-								<Button
-									variant="secondary"
-									onClick={ handleCloseAddModal }
-								>
-									{ __( 'Cancel', 'fair-audience' ) }
-								</Button>
-								<Button
-									variant="primary"
-									onClick={ handleBatchAdd }
-									disabled={
-										selectedToAdd.size === 0 || isAdding
-									}
-								>
-									{ isAdding
-										? __( 'Adding…', 'fair-audience' )
-										: sprintf(
-												/* translators: %d: number of selected participants */
-												__(
-													'Add %d Selected',
-													'fair-audience'
-												),
-												selectedToAdd.size
-											) }
-								</Button>
-							</div>
-						</>
+					{ loadingAllParticipants && <Spinner /> }
+					{ ! loadingAllParticipants && allParticipantsError && (
+						<Notice status="error" isDismissible={ false }>
+							{ allParticipantsError }
+						</Notice>
 					) }
+					{ ! loadingAllParticipants &&
+						! allParticipantsError &&
+						availableParticipants.length === 0 && (
+							<p>
+								{ __(
+									'All participants are already added to this event.',
+									'fair-audience'
+								) }
+							</p>
+						) }
+					{ addError && (
+						<div style={ { marginBottom: '16px' } }>
+							<Notice status="error" isDismissible={ false }>
+								{ addError }
+							</Notice>
+						</div>
+					) }
+					{ ! loadingAllParticipants &&
+						! allParticipantsError &&
+						availableParticipants.length > 0 && (
+							<>
+								<MultiParticipantSelector
+									items={ availableParticipants }
+									selection={ addSelection }
+									selectedCount={
+										selectedAvailableIds.length
+									}
+									labels={ participantSelectorLabels() }
+									formatSummary={
+										formatParticipantSelectionSummary
+									}
+									controls={
+										<SelectControl
+											label={ __(
+												'Role',
+												'fair-audience'
+											) }
+											hideLabelFromVision
+											value={ addModalLabel }
+											options={ [
+												{
+													label: __(
+														'Signed up',
+														'fair-audience'
+													),
+													value: 'signed_up',
+												},
+												{
+													label: __(
+														'Collaborator',
+														'fair-audience'
+													),
+													value: 'collaborator',
+												},
+												{
+													label: __(
+														'Interested',
+														'fair-audience'
+													),
+													value: 'interested',
+												},
+											] }
+											onChange={ setAddModalLabel }
+											disabled={ isAdding }
+											__nextHasNoMarginBottom
+										/>
+									}
+								/>
+								<div
+									style={ {
+										marginTop: '20px',
+										display: 'flex',
+										flexWrap: 'wrap',
+										justifyContent: 'flex-end',
+										gap: '10px',
+									} }
+								>
+									<Button
+										variant="secondary"
+										onClick={ handleCloseAddModal }
+										disabled={ isAdding }
+									>
+										{ __( 'Cancel', 'fair-audience' ) }
+									</Button>
+									<Button
+										variant="primary"
+										onClick={ handleBatchAdd }
+										isBusy={ isAdding }
+										disabled={
+											selectedAvailableIds.length === 0 ||
+											isAdding
+										}
+									>
+										{ isAdding
+											? __( 'Adding…', 'fair-audience' )
+											: addSelectedLabel(
+													selectedAvailableIds.length
+												) }
+									</Button>
+								</div>
+							</>
+						) }
 				</Modal>
 			) }
 

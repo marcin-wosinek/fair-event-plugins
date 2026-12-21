@@ -361,7 +361,9 @@ describe( 'EventParticipants — removal and feedback (#1775)', () => {
 		).not.toBeInTheDocument();
 		fireEvent.click( within( dialog ).getByRole( 'checkbox' ) );
 		fireEvent.click(
-			within( dialog ).getByRole( 'button', { name: 'Add 1 Selected' } )
+			within( dialog ).getByRole( 'button', {
+				name: 'Add 1 participant',
+			} )
 		);
 
 		expect(
@@ -372,7 +374,9 @@ describe( 'EventParticipants — removal and feedback (#1775)', () => {
 
 		fails = false;
 		fireEvent.click(
-			within( dialog ).getByRole( 'button', { name: 'Add 1 Selected' } )
+			within( dialog ).getByRole( 'button', {
+				name: 'Add 1 participant',
+			} )
 		);
 
 		await waitFor( () => expect( dialog ).not.toBeInTheDocument() );
@@ -459,11 +463,13 @@ describe( 'EventParticipants — removal and feedback (#1775)', () => {
 			within( dialog ).getByRole( 'button', { name: 'Select All' } )
 		);
 		expect(
-			within( dialog ).getByText( '3 selected, 2 shown' )
+			within( dialog ).getByText( '3 participants selected, 2 shown' )
 		).toBeInTheDocument();
 
 		fireEvent.click(
-			within( dialog ).getByRole( 'button', { name: 'Add 3 Selected' } )
+			within( dialog ).getByRole( 'button', {
+				name: 'Add 3 participants',
+			} )
 		);
 
 		expect(
@@ -484,7 +490,9 @@ describe( 'EventParticipants — removal and feedback (#1775)', () => {
 		).toBeChecked();
 
 		fireEvent.click(
-			within( dialog ).getByRole( 'button', { name: 'Add 1 Selected' } )
+			within( dialog ).getByRole( 'button', {
+				name: 'Add 1 participant',
+			} )
 		);
 
 		await waitFor( () => expect( dialog ).not.toBeInTheDocument() );
