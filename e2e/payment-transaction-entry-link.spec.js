@@ -4,11 +4,15 @@
  * An organizer follows a transaction's matched-entry reference to the Fair
  * Finance entries screen, which opens narrowed to that entry — here a split
  * child, normally hidden under its parent — and clears back to the full list.
- * The transaction is seeded by the test-only fair-e2e/v1/transaction-filters
- * routes; the entry, split and match go through the real Finance REST API.
- * A second transaction is matched to a decoy entry whose ID starts with the
- * child's ID (#12 → #120…), so the child's link must be found by its exact
- * name (#2747).
+ * The transactions and the split parent are seeded by the test-only
+ * fair-e2e/v1/transaction-filters routes; the split and matches go through the
+ * real Finance REST API.
+ *
+ * Payments and entries number their rows separately, so IDs can collide:
+ * - the matched payment has the child's own ID, so its row shows two `#12`
+ *   links that differ only in destination (#2844);
+ * - a second transaction is matched to a decoy entry whose ID starts with the
+ *   child's ID (#12 → #120…), so names must match exactly (#2747).
  *
  * Run: `npm run test:e2e:local -- e2e/payment-transaction-entry-link.spec.js`.
  */
@@ -19,6 +23,7 @@ import { ADMIN_USER, ADMIN_PASSWORD, loginAsAdmin } from './support/wp-cli.js';
 const TRANSACTIONS_PATH =
 	'/wp-admin/admin.php?page=fair-payments-connector-transactions';
 const SEED = '/wp-json/fair-e2e/v1/transaction-filters/seed';
+const TOP_ENTRY = '/wp-json/fair-e2e/v1/transaction-filters/top-entry';
 const PREFIXED_ENTRY =
 	'/wp-json/fair-e2e/v1/transaction-filters/prefixed-entry';
 const ENTRIES = '/wp-json/fair-finance/v1/financial-entries';
@@ -34,19 +39,48 @@ const adminAuth = {
 
 test.describe( 'Transaction entry link', () => {
 	let api;
-	let parentId;
 	let childId;
 	let decoyId;
 
 	test.beforeAll( async ( { baseURL } ) => {
 		api = await request.newContext( { baseURL } );
 
+		const entry = await api.post( TOP_ENTRY, {
+			headers: adminAuth,
+			data: {
+				key: KEY,
+				amount: 40,
+				entry_date: '2026-06-01',
+				description: `${ KEY } bank deposit`,
+			},
+		} );
+		expect( entry.ok(), await entry.text() ).toBeTruthy();
+		const parentId = ( await entry.json() ).id;
+
+		const split = await api.post( `${ ENTRIES }/${ parentId }/split`, {
+			headers: adminAuth,
+			data: {
+				allocations: [
+					{ amount: 25, description: `${ KEY } ticket share` },
+					{ amount: 15, description: `${ KEY } donation share` },
+				],
+			},
+		} );
+		expect( split.status(), await split.text() ).toBe( 201 );
+		childId = Number(
+			( await split.json() ).children.find(
+				( child ) => Number( child.amount ) === 25
+			).id
+		);
+
+		// The payment takes the child's ID, so both links are labelled alike.
 		const seed = await api.post( SEED, {
 			headers: adminAuth,
 			data: {
 				key: KEY,
 				transactions: [
 					{
+						id: childId,
 						amount: 25,
 						status: 'paid',
 						description: `${ KEY } workshop ticket`,
@@ -64,32 +98,7 @@ test.describe( 'Transaction entry link', () => {
 		expect( seed.ok(), await seed.text() ).toBeTruthy();
 		const [ transactionId, decoyTransactionId ] = ( await seed.json() )
 			.transaction_ids;
-
-		const entry = await api.post( ENTRIES, {
-			headers: adminAuth,
-			data: {
-				amount: 40,
-				entry_type: 'income',
-				entry_date: '2026-06-01',
-				description: `${ KEY } bank deposit`,
-			},
-		} );
-		expect( entry.ok(), await entry.text() ).toBeTruthy();
-		parentId = ( await entry.json() ).id;
-
-		const split = await api.post( `${ ENTRIES }/${ parentId }/split`, {
-			headers: adminAuth,
-			data: {
-				allocations: [
-					{ amount: 25, description: `${ KEY } ticket share` },
-					{ amount: 15, description: `${ KEY } donation share` },
-				],
-			},
-		} );
-		expect( split.status(), await split.text() ).toBe( 201 );
-		childId = ( await split.json() ).children.find(
-			( child ) => Number( child.amount ) === 25
-		).id;
+		expect( transactionId ).toBe( childId );
 
 		const match = await api.post( `${ ENTRIES }/${ childId }/match`, {
 			headers: adminAuth,
@@ -121,16 +130,14 @@ test.describe( 'Transaction entry link', () => {
 	} );
 
 	test.afterAll( async () => {
-		for ( const id of [ decoyId, parentId ] ) {
-			if ( id ) {
-				await api.delete( `${ ENTRIES }/${ id }`, {
-					headers: adminAuth,
-				} );
-			}
-		}
-		// Also removes match links and any keyed entries a partial setup left.
-		await api.delete( SEED, { headers: adminAuth, params: { key: KEY } } );
+		// Removes every keyed row, whatever a partial setup left behind.
+		const cleanup = await api.delete( SEED, {
+			headers: adminAuth,
+			params: { key: KEY },
+		} );
+		const body = await cleanup.text();
 		await api.dispose();
+		expect( cleanup.ok(), body ).toBeTruthy();
 	} );
 
 	test( 'a matched split child opens focused and clears to the full list', async ( {
@@ -142,9 +149,10 @@ test.describe( 'Transaction entry link', () => {
 		const form = page.getByRole( 'form', { name: 'Filter transactions' } );
 		await form.getByLabel( 'Search' ).fill( KEY );
 		await form.getByLabel( 'Search' ).press( 'Enter' );
-		await expect(
-			page.getByText( `${ KEY } workshop ticket` )
-		).toBeVisible();
+		const transactionRow = page
+			.getByRole( 'row' )
+			.filter( { hasText: `${ KEY } workshop ticket` } );
+		await expect( transactionRow ).toHaveCount( 1 );
 		await expect(
 			page.getByText( `${ KEY } decoy payment` )
 		).toBeVisible();
@@ -152,19 +160,29 @@ test.describe( 'Transaction entry link', () => {
 			page.getByRole( 'link', { name: `#${ decoyId }`, exact: true } )
 		).toBeVisible();
 
-		const link = page.getByRole( 'link', {
+		// The transaction's own link and its entry link share one label.
+		const sameLabel = transactionRow.getByRole( 'link', {
 			name: `#${ childId }`,
 			exact: true,
 		} );
-		await expect( link ).toBeVisible();
-		await expect( link ).toHaveAttribute(
-			'href',
-			new RegExp( `page=fair-finance-entries&entry_id=${ childId }$` )
+		await expect( sameLabel ).toHaveCount( 2 );
+		await expect(
+			sameLabel.and(
+				page.locator(
+					`[href$="page=fair-payments-connector-transaction&transaction_id=${ childId }"]`
+				)
+			)
+		).toBeVisible();
+		const link = sameLabel.and(
+			page.locator(
+				`[href$="page=fair-finance-entries&entry_id=${ childId }"]`
+			)
 		);
+		await expect( link ).toBeVisible();
 		await link.click();
 
 		await expect( page ).toHaveURL(
-			new RegExp( `entry_id=${ childId }$` )
+			new RegExp( `page=fair-finance-entries&entry_id=${ childId }$` )
 		);
 		const notice = page.locator( '.components-notice__content', {
 			hasText: `Showing entry #${ childId }`,
