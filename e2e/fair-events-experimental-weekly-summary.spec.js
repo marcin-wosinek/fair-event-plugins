@@ -29,6 +29,8 @@ const created = {
 	feeds: [],
 };
 const fixtures = {};
+/** Each feed's ID by its slug, for the editor's `whatsapp` parameter. */
+const feedIds = {};
 
 /** Call the REST API from an admin page, so apiFetch sends the nonce. */
 const adminApiFetch = ( page, options ) =>
@@ -57,6 +59,45 @@ async function blockSummary( page, slug, week ) {
 async function operatorSummary( page, feed, week ) {
 	await page.goto( operatorPath( feed, week ) );
 	return page.locator( '.fair-weekly-summary__text' ).inputValue();
+}
+
+const NOTIFICATIONS =
+	'/wp-admin/admin.php?page=fair-events-event-notifications';
+
+/** A feed's summary editor has loaded: its view and heading are shown. */
+async function expectFeedEditor( page, feed ) {
+	await expect( page ).toHaveURL(
+		( url ) =>
+			url.searchParams.get( 'whatsapp' ) === String( feedIds[ feed ] )
+	);
+	// The heading renders only once the feed's data has loaded.
+	await expect(
+		page.getByRole( 'heading', {
+			name: `WhatsApp — Weekly feed ${ feed }`,
+		} )
+	).toBeVisible();
+}
+
+/**
+ * Open a feed's WhatsApp editor from the notification list, found by its
+ * name: a disabled feed is not offered by the feed filter. The view
+ * changes in place, without loading another page.
+ */
+async function openFeedEditor( page, feed ) {
+	await page.goto(
+		`${ NOTIFICATIONS }&s=${ encodeURIComponent( `Weekly feed ${ feed }` ) }`
+	);
+	await page
+		.getByRole( 'table', { name: 'Notifications' } )
+		.getByRole( 'link', { name: `Weekly feed ${ feed }`, exact: true } )
+		.click();
+	await expectFeedEditor( page, feed );
+}
+
+/** Reload a feed's editor and wait until it has loaded again. */
+async function reloadFeedEditor( page, feed ) {
+	await page.reload();
+	await expectFeedEditor( page, feed );
 }
 
 const weekBlock = ( attrs ) =>
@@ -113,6 +154,7 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 				},
 			} );
 			created.feeds.push( feed.id );
+			feedIds[ feed.slug ] = feed.id;
 			return feed.slug;
 		};
 		const createEventDate = async ( data ) => {
@@ -501,36 +543,11 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 			page.getByRole( 'columnheader', { name: 'WhatsApp' } )
 		).toHaveCount( 0 );
 
-		const NOTIFICATIONS =
-			'/wp-admin/admin.php?page=fair-events-event-notifications';
 		const summaryLink = { name: /Open WhatsApp summary/ };
-		const openFeed = async ( feed ) => {
-			// Each feed's WhatsApp row is in the notification list, found by
-			// its name: a disabled feed is not offered by the feed filter.
-			await page.goto(
-				`${ NOTIFICATIONS }&s=${ encodeURIComponent(
-					`Weekly feed ${ feed }`
-				) }`
-			);
-			// The view changes in place, without loading another page.
-			await page
-				.getByRole( 'table', { name: 'Notifications' } )
-				.getByRole( 'link', {
-					name: `Weekly feed ${ feed }`,
-					exact: true,
-				} )
-				.click();
-			await expect(
-				page.getByRole( 'heading', {
-					name: `WhatsApp — Weekly feed ${ feed }`,
-				} )
-			).toBeVisible();
-		};
-
 		const hrefs = {};
 		for ( const community of COMMUNITIES ) {
 			const { feed } = fixtures[ community ];
-			await openFeed( feed );
+			await openFeedEditor( page, feed );
 			hrefs[ community ] = await page
 				.getByRole( 'link', summaryLink )
 				.getAttribute( 'href' );
@@ -548,7 +565,7 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 			[ fixtures.privateFeed, 'page is no longer public' ],
 			[ fixtures.protectedFeed, 'page is no longer public' ],
 		] ) {
-			await openFeed( feed );
+			await openFeedEditor( page, feed );
 			await expect( page.getByRole( 'link', summaryLink ) ).toHaveCount(
 				0
 			);
@@ -636,33 +653,16 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 		const footer = 'See you there.\n“Questions?” Ask in the group.';
 
 		await loginAsAdmin( page );
-		const openFeed = async () => {
-			await page.goto(
-				`/wp-admin/admin.php?page=fair-events-event-notifications&s=${ encodeURIComponent(
-					`Weekly feed ${ feed }`
-				) }`
-			);
-			await page
-				.getByRole( 'table', { name: 'Notifications' } )
-				.getByRole( 'link', {
-					name: `Weekly feed ${ feed }`,
-					exact: true,
-				} )
-				.click();
-			await expect(
-				page.getByRole( 'heading', {
-					name: `WhatsApp — Weekly feed ${ feed }`,
-				} )
-			).toBeVisible();
-		};
 		const fields = {
 			title: () => page.getByLabel( 'Message title' ),
 			header: () => page.getByLabel( 'Text above the list of events' ),
 			footer: () => page.getByLabel( 'Text below the list of events' ),
 		};
 
+		let anonymous;
+
 		try {
-			await openFeed();
+			await openFeedEditor( page, feed );
 			await fields.title().fill( title );
 			await fields.header().fill( header );
 			await fields.footer().fill( footer );
@@ -676,12 +676,7 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 			).toBeVisible();
 
 			// The saved wording is there after reloading.
-			await page.reload();
-			await expect(
-				page.getByRole( 'heading', {
-					name: `WhatsApp — Weekly feed ${ feed }`,
-				} )
-			).toBeVisible();
+			await reloadFeedEditor( page, feed );
 			await expect( fields.title() ).toHaveValue( title );
 			await expect( fields.header() ).toHaveValue( header );
 			await expect( fields.footer() ).toHaveValue( footer );
@@ -693,7 +688,7 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 			url.searchParams.set( 'week', WEEK );
 
 			// The original link opens the customized summary, anonymously.
-			const anonymous = await page.context().browser().newContext();
+			anonymous = await page.context().browser().newContext();
 			await anonymous.grantPermissions(
 				[ 'clipboard-read', 'clipboard-write' ],
 				{ origin: url.origin }
@@ -726,18 +721,17 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 			expect(
 				await visitor.evaluate( () => navigator.clipboard.readText() )
 			).toBe( expected );
-			await anonymous.close();
 
 			// Another feed keeps its default message.
 			expect(
 				await operatorSummary( page, fixtures.valencia.feed, WEEK )
 			).toBe( untouched );
 		} finally {
+			await anonymous?.close();
 			await page.goto( ADMIN_PAGE );
 			await page.waitForFunction( () => window.wp?.apiFetch );
-			const id = created.feeds[ COMMUNITIES.indexOf( 'madrid' ) ];
 			await adminApiFetch( page, {
-				path: `/fair-events-experimental/v1/whatsapp/reminders/${ id }/summary`,
+				path: `/fair-events-experimental/v1/whatsapp/reminders/${ feedIds[ feed ] }/summary`,
 				method: 'PUT',
 				data: { title: '', header: '', footer: '' },
 			} );
@@ -777,31 +771,12 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 		].join( '\n' );
 
 		await loginAsAdmin( page );
-		const openFeed = async () => {
-			await page.goto(
-				`/wp-admin/admin.php?page=fair-events-event-notifications&s=${ encodeURIComponent(
-					`Weekly feed ${ feed }`
-				) }`
-			);
-			await page
-				.getByRole( 'table', { name: 'Notifications' } )
-				.getByRole( 'link', {
-					name: `Weekly feed ${ feed }`,
-					exact: true,
-				} )
-				.click();
-			await expect(
-				page.getByRole( 'heading', {
-					name: `WhatsApp — Weekly feed ${ feed }`,
-				} )
-			).toBeVisible();
-		};
 		const link = () => page.getByLabel( 'Agenda link' );
 		const line = () => page.getByLabel( 'Event line' );
-		const id = created.feeds[ COMMUNITIES.indexOf( 'barcelona' ) ];
+		let anonymous;
 
 		try {
-			await openFeed();
+			await openFeedEditor( page, feed );
 			await link().fill( LINK );
 			await line().fill( '* {day} {title}' );
 			await expect(
@@ -819,7 +794,8 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 					.getByText( /Summary wording saved/ )
 			).toBeVisible();
 
-			await page.reload();
+			// Wait for the editor before reading its saved values.
+			await reloadFeedEditor( page, feed );
 			await expect( link() ).toHaveValue( LINK );
 			await expect( line() ).toHaveValue( TEMPLATE );
 
@@ -829,7 +805,7 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 			const url = new URL( href );
 			url.searchParams.set( 'week', WEEK );
 
-			const anonymous = await page.context().browser().newContext();
+			anonymous = await page.context().browser().newContext();
 			await anonymous.grantPermissions(
 				[ 'clipboard-read', 'clipboard-write' ],
 				{ origin: url.origin }
@@ -869,17 +845,17 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 			// The edit isn't saved: reopening shows the generated message.
 			await visitor.reload();
 			await expect( message ).toHaveValue( expected );
-			await anonymous.close();
 
 			// Another feed keeps its default message.
 			expect(
 				await operatorSummary( page, fixtures.valencia.feed, WEEK )
 			).toBe( untouched );
 		} finally {
+			await anonymous?.close();
 			await page.goto( ADMIN_PAGE );
 			await page.waitForFunction( () => window.wp?.apiFetch );
 			await adminApiFetch( page, {
-				path: `/fair-events-experimental/v1/whatsapp/reminders/${ id }/summary`,
+				path: `/fair-events-experimental/v1/whatsapp/reminders/${ feedIds[ feed ] }/summary`,
 				method: 'PUT',
 				data: {
 					title: '',
@@ -891,6 +867,31 @@ test.describe( 'Fair Events Experimental — operator weekly summary', () => {
 			} );
 		}
 		expect( await operatorSummary( page, feed, WEEK ) ).toBe( generated );
+	} );
+
+	test( 'opens a feed’s editor when the WhatsApp script arrives late (#2850)', async ( {
+		page,
+	} ) => {
+		const { feed } = fixtures.valencia;
+		await loginAsAdmin( page );
+		// The companion script registers the filter the page reads on its
+		// first render. Arriving after that render left the page saying
+		// Fair Events Experimental was not active.
+		await page.route(
+			'**/build/admin/event-notifications-whatsapp/index.js*',
+			async ( route ) => {
+				await new Promise( ( resolve ) => setTimeout( resolve, 1500 ) );
+				await route.continue();
+			}
+		);
+
+		await page.goto( `${ NOTIFICATIONS }&whatsapp=${ feedIds[ feed ] }` );
+
+		await expectFeedEditor( page, feed );
+		await expect( page.getByLabel( 'Agenda link' ) ).toBeVisible();
+		await expect( page.getByText( /which is not active/ ) ).toHaveCount(
+			0
+		);
 	} );
 
 	test( 'offers manual copying when the clipboard is unavailable', async ( {

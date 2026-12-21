@@ -160,6 +160,12 @@ class Plugin {
 	 * Declares `fair-events-event-notifications` as a script dependency so
 	 * its `addFilter()` call runs before the host bundle mounts.
 	 *
+	 * The script stays blocking: the host reads the filter on its first
+	 * render, and a deferred script runs once the document is interactive,
+	 * when the host's domReady() has already mounted. A late script then
+	 * left the page reporting this plugin as inactive (#2850). WordPress
+	 * also loads the host blocking, as a blocking script's dependency.
+	 *
 	 * @return void
 	 */
 	public function enqueue_event_notifications_whatsapp_assets() {
@@ -173,10 +179,7 @@ class Plugin {
 			FAIR_EVENTS_EXPERIMENTAL_PLUGIN_URL . 'build/admin/event-notifications-whatsapp/index.js',
 			array_merge( $asset_file['dependencies'], array( 'fair-events-event-notifications' ) ),
 			$asset_file['version'],
-			array(
-				'in_footer' => true,
-				'strategy'  => 'defer',
-			)
+			true
 		);
 
 		wp_enqueue_style(
