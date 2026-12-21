@@ -9,6 +9,7 @@ namespace FairEvents\Models;
 
 use FairEvents\Helpers\EventTiming;
 use FairEvents\Helpers\EventTimingSql;
+use FairEvents\Services\EventTicketConfigurationCopier;
 
 defined( 'WPINC' ) || die;
 
@@ -1531,50 +1532,102 @@ class EventDates {
 	}
 
 	/**
-	 * Delete event date by ID
+	 * Delete an event date by ID
 	 *
-	 * Cascades to generated occurrences (rows with master_id = $id) and
-	 * cleans up junction table entries.
+	 * Cascades to generated occurrences (rows with master_id = $id), and
+	 * removes everything stored for those dates alone (see
+	 * delete_records()). Deletes unconditionally: user-facing deletion goes
+	 * through EventDateDeletion, which protects registrations and payments.
 	 *
 	 * @param int $id Event date row ID.
 	 * @return bool True on success, false on failure.
 	 */
 	public static function delete_by_id( $id ) {
+		$ids = self::get_deletion_ids( $id );
+
+		if ( ! self::delete_records( $ids ) ) {
+			return false;
+		}
+
+		self::announce_deletion( $ids );
+
+		return true;
+	}
+
+	/**
+	 * Every row that deleting an event date removes: its generated
+	 * occurrences, active and cancelled, then the row itself.
+	 *
+	 * @param int $id Event date row ID.
+	 * @return int[]
+	 */
+	public static function get_deletion_ids( $id ) {
 		global $wpdb;
 
-		$table_name     = $wpdb->prefix . 'fair_event_dates';
-		$posts_table    = $wpdb->prefix . 'fair_event_date_posts';
-		$category_table = $wpdb->prefix . 'fair_event_date_categories';
-
-		// Cascade-delete generated occurrences pointing at this row, so masters
-		// don't leave orphaned children behind.
-		self::delete_generated_by_master_id( $id );
-
-		// Clean up junction table entries.
-		$wpdb->delete(
-			$posts_table,
-			array( 'event_date_id' => $id ),
-			array( '%d' )
-		);
-		$wpdb->delete(
-			$category_table,
-			array( 'event_date_id' => $id ),
-			array( '%d' )
+		$children = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT id FROM %i WHERE master_id = %d AND occurrence_type = 'generated' ORDER BY id ASC",
+				$wpdb->prefix . 'fair_event_dates',
+				$id
+			)
 		);
 
-		// The schedule belongs to the event date; its entries would otherwise
-		// keep pointing at an event that no longer exists.
-		ScheduleItem::delete_by_event_date_id( $id );
+		return array_merge( array_map( 'intval', (array) $children ), array( (int) $id ) );
+	}
 
-		$result = $wpdb->delete(
-			$table_name,
-			array( 'id' => $id ),
-			array( '%d' )
+	/**
+	 * Delete event date rows with everything stored for them alone: links to
+	 * posts (the posts stay), categories, schedule, ticket configuration,
+	 * group rules, settings and remembered deleted dates.
+	 *
+	 * Starts no transaction and fires no hooks, so a caller can do both
+	 * around it; call announce_deletion() once the deletion is final.
+	 *
+	 * @param int[] $ids Event date row IDs.
+	 * @return bool True on success, false at the first failed write.
+	 */
+	public static function delete_records( array $ids ) {
+		global $wpdb;
+
+		$configuration = new EventTicketConfigurationCopier();
+		$owned_tables  = array(
+			'fair_event_date_posts',
+			'fair_event_date_categories',
+			'fair_events_group_pricing_rules',
+			'fair_events_group_permission_rules',
 		);
 
-		if ( false !== $result ) {
+		foreach ( $ids as $id ) {
+			foreach ( $owned_tables as $table ) {
+				if ( false === $wpdb->delete( $wpdb->prefix . $table, array( 'event_date_id' => $id ), array( '%d' ) ) ) {
+					return false;
+				}
+			}
+
+			if ( ! $configuration->cleanup( $id )
+				|| ! DeletedSeriesDate::delete_by_master_id( $id )
+				|| false === $wpdb->delete( $wpdb->prefix . 'fair_event_dates', array( 'id' => $id ), array( '%d' ) )
+			) {
+				return false;
+			}
+
+			unset( self::$master_cache[ (int) $id ] );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Tell other plugins that event date rows are gone.
+	 *
+	 * @param int[] $ids Deleted event date row IDs.
+	 * @return void
+	 */
+	public static function announce_deletion( array $ids ) {
+		foreach ( $ids as $id ) {
 			/**
-			 * Fires after an event date row is deleted.
+			 * Fires after an event date row is deleted, once for every
+			 * deleted date, including each date of a deleted series.
 			 *
 			 * Consumers (e.g. fair-audience scheduled mailings) cancel any
 			 * messages anchored to this date.
@@ -1583,8 +1636,6 @@ class EventDates {
 			 */
 			do_action( 'fair_events_event_date_deleted', (int) $id );
 		}
-
-		return false !== $result;
 	}
 
 	/**

@@ -11,6 +11,9 @@ defined( 'WPINC' ) || die;
 
 use FairEvents\Models\EventDates;
 use FairEvents\Models\EventDateSetting;
+use FairEvents\Models\ScheduleItem;
+use FairEvents\Models\TicketOption;
+use FairEvents\Models\TicketOptionPrice;
 use FairEvents\Models\TicketPrice;
 use FairEvents\Models\TicketSalePeriod;
 use FairEvents\Models\TicketType;
@@ -25,32 +28,31 @@ use FairEvents\Models\TicketTypeGroupRestriction;
 class EventTicketConfigurationCopier {
 
 	/**
-	 * Delete reusable ticket configuration created for an event date.
+	 * Delete the ticket configuration, schedule and settings stored for an
+	 * event date. Stops at the first failure, so a caller can roll back.
 	 *
 	 * @param int $event_date_id Event-date ID.
-	 * @return void
+	 * @return bool True on success, false on failure.
 	 */
 	public function cleanup( $event_date_id ) {
-		$option_class = \FairEvents\Models\TicketOption::class;
-		$price_class  = \FairEvents\Models\TicketOptionPrice::class;
-
-		\FairEvents\Models\ScheduleItem::delete_by_event_date_id( $event_date_id );
-
-		if ( class_exists( $option_class ) ) {
-			if ( class_exists( $price_class ) && method_exists( $price_class, 'delete_by_event_date_id' ) ) {
-				$price_class::delete_by_event_date_id( $event_date_id );
-			}
-			$option_class::delete_by_event_date_id( $event_date_id );
+		if ( ! ScheduleItem::delete_by_event_date_id( $event_date_id )
+			|| ! TicketOptionPrice::delete_by_event_date_id( $event_date_id )
+			|| ! TicketOption::delete_by_event_date_id( $event_date_id )
+			|| ! TicketPrice::delete_by_event_date_id( $event_date_id )
+			|| ! TicketTypeActivity::delete_by_event_date_id( $event_date_id )
+		) {
+			return false;
 		}
 
-		TicketPrice::delete_by_event_date_id( $event_date_id );
-		TicketTypeActivity::delete_by_event_date_id( $event_date_id );
 		foreach ( TicketType::get_all_by_event_date_id( $event_date_id ) as $type ) {
-			TicketTypeGroupRestriction::sync_for_ticket_type( $type->id, array() );
+			if ( ! TicketTypeGroupRestriction::delete_by_ticket_type_id( $type->id ) ) {
+				return false;
+			}
 		}
-		TicketSalePeriod::delete_by_event_date_id( $event_date_id );
-		TicketType::delete_by_event_date_id( $event_date_id );
-		EventDateSetting::delete_by_event_date_id( $event_date_id );
+
+		return TicketSalePeriod::delete_by_event_date_id( $event_date_id )
+			&& TicketType::delete_by_event_date_id( $event_date_id )
+			&& EventDateSetting::delete_by_event_date_id( $event_date_id );
 	}
 
 	/**

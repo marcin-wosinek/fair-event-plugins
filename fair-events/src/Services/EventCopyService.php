@@ -10,6 +10,7 @@ namespace FairEvents\Services;
 defined( 'WPINC' ) || die;
 
 use FairEvents\Helpers\EventTiming;
+use FairEvents\Models\DeletedSeriesDate;
 use FairEvents\Models\EventDates;
 use FairEvents\Settings\Settings;
 
@@ -415,8 +416,18 @@ class EventCopyService {
 		};
 
 		if ( 'rule' === $master->recurrence_mode ) {
-			$expected = count( RecurrenceService::generate_occurrences( $new_timing, $master->rrule ) );
-			$created  = $post_id
+			// A date deleted from the source stays out of the copy too.
+			$deleted = array();
+			foreach ( DeletedSeriesDate::get_anchors( $master->id ) as $anchor ) {
+				$deleted[] = EventTiming::add_days( $anchor, $day_shift );
+				if ( ! DeletedSeriesDate::add( $destination_id, end( $deleted ) ) ) {
+					throw new \RuntimeException( 'deleted-dates' );
+				}
+			}
+
+			$scheduled = array_column( RecurrenceService::generate_occurrences( $new_timing, $master->rrule ), 'start_date' );
+			$expected  = count( $scheduled ) - count( array_intersect( array_slice( $scheduled, 1 ), $deleted ) );
+			$created   = $post_id
 				? RecurrenceService::regenerate_event_occurrences( $post_id, $master->rrule )
 				: RecurrenceService::regenerate_standalone_occurrences( $destination_id, $master->rrule );
 		} elseif ( 'manual' === $master->recurrence_mode ) {

@@ -73,6 +73,7 @@ function seedManualDates( masterDateStr, generatedOccurrences ) {
  * @param {string}        props.startDatetime          Naive "Y-m-d H:i:s" start of the first occurrence, for the preview.
  * @param {Array}         [props.generatedOccurrences] Existing generated children, used to seed the manual-dates editor.
  * @param {string[]}      [props.cancelledDates]       Cancelled dates (Y-m-d) of an existing regular series, shown as skipped.
+ * @param {string[]}      [props.deletedDates]         Permanently deleted dates (Y-m-d) of the series, which no schedule includes.
  * @param {Function}      props.onClose                Called to dismiss the modal without saving.
  * @param {Function}      props.onSaved                Called with the updated event date after a successful save.
  * @param {Function}      props.onImpact               Called with `{ impact, blocked }` (or null) after save succeeds or fails.
@@ -84,6 +85,7 @@ export default function SeriesModal( {
 	startDatetime,
 	generatedOccurrences,
 	cancelledDates,
+	deletedDates,
 	onClose,
 	onSaved,
 	onImpact,
@@ -114,10 +116,24 @@ export default function SeriesModal( {
 
 	// totalCount/lastDate cover every generated date regardless of `limit`, so
 	// a large limit doubles as "give me the full list" for the calendar.
-	const preview = useMemo(
-		() => expandRRulePreview( rrule, startDatetime, Infinity ),
-		[ rrule, startDatetime ]
+	// Deleted dates still count towards the rule's end, as they do on the server.
+	const deletedSet = useMemo(
+		() =>
+			new Set(
+				( deletedDates || [] ).filter( ( d ) => d !== masterDateStr )
+			),
+		[ deletedDates, masterDateStr ]
 	);
+	const preview = useMemo( () => {
+		const schedule = expandRRulePreview( rrule, startDatetime, Infinity );
+		const dates = schedule.dates.filter( ( d ) => ! deletedSet.has( d ) );
+		return {
+			...schedule,
+			dates,
+			totalCount:
+				schedule.totalCount - ( schedule.dates.length - dates.length ),
+		};
+	}, [ rrule, startDatetime, deletedSet ] );
 	const generatedDatesSet = useMemo(
 		() => new Set( preview.dates ),
 		[ preview ]
@@ -176,7 +192,24 @@ export default function SeriesModal( {
 	const setViewMonth = ( tabName ) => ( month ) =>
 		setViewMonths( ( prev ) => ( { ...prev, [ tabName ]: month } ) );
 
+	const deletedDayProps = ( dateStr ) => ( {
+		background: 'transparent',
+		color: '#757575',
+		border: '1px solid #c3c4c7',
+		textDecoration: 'line-through',
+		interactive: true,
+		disabled: true,
+		ariaPressed: false,
+		ariaLabel: sprintf(
+			/* translators: %s: full date, e.g. "November 3, 2026" */
+			__( '%s — permanently deleted from this series', 'fair-events' ),
+			formatDateOnly( dateStr, 'long' )
+		),
+		tooltip: __( 'Permanently deleted from this series', 'fair-events' ),
+	} );
+
 	const regularDayProps = ( dateStr ) => {
+		if ( deletedSet.has( dateStr ) ) return deletedDayProps( dateStr );
 		if ( ! generatedDatesSet.has( dateStr ) ) return {};
 		const dateLabel = formatDateOnly( dateStr, 'long' );
 
@@ -251,6 +284,8 @@ export default function SeriesModal( {
 	const irregularDayProps = ( dateStr ) => {
 		const isMaster = dateStr === masterDateStr;
 		const isSelected = uniqueManualDates.has( dateStr );
+
+		if ( deletedSet.has( dateStr ) ) return deletedDayProps( dateStr );
 
 		if ( isMaster ) {
 			return {

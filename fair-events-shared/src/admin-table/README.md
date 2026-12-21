@@ -254,10 +254,11 @@ It is not re-exported from `index.js`; import the file directly:
 ```javascript
 import usePaginatedDataView from 'fair-events-shared/src/admin-table/usePaginatedDataView.js';
 
-const { items, isLoading, paginationInfo, queryArgs } = usePaginatedDataView( {
+const { items, isLoading, paginationInfo, queryArgs, refresh } = usePaginatedDataView( {
 	path: '/fair-events/v1/event-dates/all',
 	view,
 	appendFilters, // optional, stable: ( params, view ) => void
+	onPageOutOfRange, // optional: ( lastPage ) => set the view to that page
 } );
 ```
 
@@ -268,7 +269,11 @@ const { items, isLoading, paginationInfo, queryArgs } = usePaginatedDataView( {
   `X-WP-Total` / `X-WP-TotalPages`; missing headers mean `0` items and `1`
   page, explicit zeroes are kept.
 - On a failed request it logs the error, ends loading and keeps the previous
-  rows and totals.
+  rows and totals. A response overtaken by a newer request is ignored.
+- `refresh()` repeats the current query after a change such as a deletion
+  (#2794), keeping search, filters, sort and page. It resolves to `false` when
+  the request failed, so the screen can offer a retry. When the page no longer
+  exists, `onPageOutOfRange` receives the last available page.
 
 ## Review example
 

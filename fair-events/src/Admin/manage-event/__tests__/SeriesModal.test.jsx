@@ -796,3 +796,52 @@ describe( 'stable two-month calendar', () => {
 		expect( monthLabels() ).toEqual( [ 'September 2026', 'October 2026' ] );
 	} );
 } );
+
+describe( 'permanently deleted dates (#2794)', () => {
+	const series = {
+		eventDateId: 1,
+		initialRrule: 'FREQ=WEEKLY;COUNT=4',
+		initialRecurrenceMode: 'rule',
+		startDatetime: '2026-11-03 10:00:00',
+		generatedOccurrences: [
+			{ id: 3, start_date: '2026-11-17', status: 'active' },
+			{ id: 4, start_date: '2026-11-24', status: 'active' },
+		],
+		cancelledDates: [],
+		deletedDates: [ '2026-11-10' ],
+		onClose: jest.fn(),
+		onSaved: jest.fn(),
+		onImpact: jest.fn(),
+	};
+	const deletedDay = () =>
+		screen.getByRole( 'button', {
+			name: `${ fullDateLabel( '2026-11-10' ) } — permanently deleted from this series`,
+		} );
+
+	it( 'leaves them out of the regular schedule and its count', async () => {
+		apiFetch.mockResolvedValue( {} );
+		await renderModal( series );
+
+		expect( deletedDay() ).toBeDisabled();
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', {
+					name: 'Update series — 3 dates',
+				} )
+			);
+		} );
+		expect( apiFetch.mock.calls.at( -1 )[ 0 ].data ).toEqual( {
+			rrule: 'FREQ=WEEKLY;COUNT=4',
+			excluded_dates: [],
+		} );
+	} );
+
+	it( 'cannot be picked again as a hand-picked date', async () => {
+		await renderModal( series );
+		await openIrregularTab();
+
+		expect( deletedDay() ).toBeDisabled();
+		fireEvent.click( deletedDay() );
+		expect( screen.getByText( '3 dates selected' ) ).toBeInTheDocument();
+	} );
+} );

@@ -56,6 +56,22 @@ class Recurrence_Test_WPDB {
 	public $rows = array();
 
 	/**
+	 * Permanently deleted anchor dates of the series.
+	 *
+	 * @var string[]
+	 */
+	public $deleted_dates = array();
+
+	/**
+	 * Stub of wpdb::get_col() — only DeletedSeriesDate::get_anchors() uses it.
+	 *
+	 * @return string[]
+	 */
+	public function get_col() {
+		return $this->deleted_dates;
+	}
+
+	/**
 	 * Add an event date row.
 	 *
 	 * @param array $data Column values; unset columns get neutral defaults.
@@ -640,6 +656,59 @@ class RecurrenceServiceTest extends TestCase {
 			$this->child_statuses()
 		);
 		$this->assertSame( $ids['2035-03-22'], array_key_last( $this->db->rows ) );
+	}
+
+	/**
+	 * A permanently deleted date stays out of every later schedule.
+	 *
+	 * @return void
+	 */
+	public function test_reconcile_never_recreates_a_deleted_date() {
+		$ids                     = $this->seed_series( array( '2035-03-15' => 'active' ) );
+		$this->db->deleted_dates = array( '2035-03-08' );
+
+		$desired = $this->generated( 'FREQ=WEEKLY;COUNT=4' );
+		$this->assertSame( 2, RecurrenceService::reconcile_occurrences( 1, $desired ) );
+		$this->assertSame( 1, RecurrenceService::reconcile_occurrences( 1, $desired, array(), array( '2035-03-08', '2035-03-22' ) ) );
+
+		// Neither active nor as a cancelled placeholder, and the count limit
+		// is not extended to make up for it.
+		$this->assertSame(
+			array(
+				'2035-03-15' => 'active',
+				'2035-03-22' => 'cancelled',
+			),
+			$this->child_statuses()
+		);
+		$this->assertSame( '2035-03-15', $this->db->rows[ $ids['2035-03-15'] ]->start_date );
+	}
+
+	/**
+	 * Picking a deleted date again in a hand-picked list leaves it out.
+	 *
+	 * @return void
+	 */
+	public function test_manual_dates_leave_out_deleted_dates() {
+		$this->seed_series( array( '2035-03-15' => 'active' ) );
+		$this->db->deleted_dates = array( '2035-03-08' );
+
+		$this->assertSame( 2, RecurrenceService::set_manual_occurrences( 1, array( '2035-03-01', '2035-03-08', '2035-03-15' ) ) );
+		$this->assertSame( array( '2035-03-15' => 'active' ), $this->child_statuses() );
+		$this->assertSame( 'master', $this->db->rows[1]->occurrence_type );
+	}
+
+	/**
+	 * The preview of a change does not announce a deleted date as added.
+	 *
+	 * @return void
+	 */
+	public function test_classify_change_ignores_deleted_dates() {
+		$this->seed_series( array() );
+		$this->db->deleted_dates = array( '2035-03-08' );
+
+		$impact = RecurrenceService::classify_change( 1, $this->generated( 'FREQ=WEEKLY;COUNT=3' ) );
+
+		$this->assertSame( array( '2035-03-15' ), array_column( $impact['added'], 'start_date' ) );
 	}
 
 	/**

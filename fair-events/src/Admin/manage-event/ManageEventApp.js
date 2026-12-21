@@ -54,6 +54,10 @@ import EventSignups from './EventSignups.js';
 import TicketDetail from './TicketDetail.js';
 import EventContextHeader from './EventContextHeader.js';
 import ConfirmActionModal from '../components/ConfirmActionModal.js';
+import DeletionConsequences, {
+	getDeletionError,
+	getDeletionWording,
+} from '../components/DeletionConsequences.js';
 import EventStatistics from '../event-statistics/EventStatistics.js';
 import EventTimingFields from '../components/EventTimingFields.js';
 import CategoryInput, { mergeCategories } from '../components/CategoryInput.js';
@@ -491,74 +495,23 @@ export default function ManageEventApp() {
 		} catch ( err ) {
 			deleteInFlightRef.current = false;
 			setDeletingEvent( false );
-			setDeleteEventError(
-				err?.message ||
-					__(
-						'The event could not be deleted. Try again.',
-						'fair-events'
-					)
-			);
+			setDeleteEventError( getDeletionError( err ) );
 		}
 	};
 
 	const isSeriesMaster = eventDate?.occurrence_type === 'master';
 
 	// The saved title, not the one being edited: that is what is deleted.
-	const deleteConfirmTitle = useMemo( () => {
-		if ( ! eventDate ) {
-			return '';
-		}
-		const eventTitle = getEventDisplayTitle( eventDate.title );
-
-		if ( isSeriesMaster ) {
-			const dateCount =
-				1 + ( eventDate.generated_occurrences?.length || 0 );
-			return sprintf(
-				/* translators: 1: title of the series, 2: number of dates in the series */
-				_n(
-					'Delete series — %1$s (%2$d date)',
-					'Delete series — %1$s (%2$d dates)',
-					dateCount,
-					'fair-events'
-				),
-				eventTitle,
-				dateCount
-			);
-		}
-
-		return sprintf(
-			/* translators: 1: event title, 2: event date and time */
-			__( 'Delete event — %1$s, %2$s', 'fair-events' ),
-			eventTitle,
-			formatTimingStart( eventDate )
-		);
-	}, [ eventDate, isSeriesMaster ] );
-
-	const deleteConfirmMessage = useMemo( () => {
-		const eventTitle = getEventDisplayTitle( eventDate?.title );
-
-		if ( isSeriesMaster ) {
-			const count = eventDate.generated_occurrences?.length || 0;
-			return sprintf(
-				/* translators: 1: event title, 2: number of occurrences */
-				_n(
-					'Delete %1$s and its %2$d occurrence? This cannot be undone.',
-					'Delete %1$s and its %2$d occurrences? This cannot be undone.',
-					count,
-					'fair-events'
-				),
-				eventTitle,
-				count
-			);
-		}
-
-		return sprintf(
-			/* translators: 1: event title, 2: event date */
-			__( 'Delete %1$s on %2$s? This cannot be undone.', 'fair-events' ),
-			eventTitle,
-			formatTimingStart( eventDate )
-		);
-	}, [ eventDate, isSeriesMaster ] );
+	const deletion = useMemo(
+		() =>
+			eventDate &&
+			getDeletionWording(
+				eventDate,
+				eventDate.title,
+				1 + ( eventDate.generated_occurrences?.length || 0 )
+			),
+		[ eventDate ]
+	);
 
 	const handleSeriesSaved = ( updated ) => {
 		setEventDate( updated );
@@ -1745,24 +1698,16 @@ export default function ManageEventApp() {
 
 			{ deleteDialogOpen && (
 				<ConfirmActionModal
-					title={ deleteConfirmTitle }
-					confirmLabel={
-						isSeriesMaster
-							? __( 'Delete series', 'fair-events' )
-							: __( 'Delete event', 'fair-events' )
-					}
-					busyLabel={
-						isSeriesMaster
-							? __( 'Deleting series…', 'fair-events' )
-							: __( 'Deleting event…', 'fair-events' )
-					}
+					title={ deletion.title }
+					confirmLabel={ deletion.confirmLabel }
+					busyLabel={ deletion.busyLabel }
 					isDestructive
 					isBusy={ deletingEvent }
 					error={ deleteEventError }
 					onConfirm={ confirmDelete }
 					onCancel={ closeDeleteDialog }
 				>
-					<p style={ { margin: 0 } }>{ deleteConfirmMessage }</p>
+					<DeletionConsequences wording={ deletion } />
 				</ConfirmActionModal>
 			) }
 
@@ -1966,6 +1911,7 @@ export default function ManageEventApp() {
 					startDatetime={ timingStartKey( eventDate ) }
 					generatedOccurrences={ eventDate.generated_occurrences }
 					cancelledDates={ eventDate.cancelled_dates }
+					deletedDates={ eventDate.deleted_dates }
 					onClose={ () => setSeriesModalOpen( false ) }
 					onSaved={ handleSeriesSaved }
 					onImpact={ handleSeriesImpact }

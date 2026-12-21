@@ -23,6 +23,7 @@ jest.mock( '@wordpress/api-fetch' );
 
 window.fairEventsAllEventsData = {
 	manageEventUrl: '#manage-event?',
+	canDelete: true,
 };
 
 const AllEvents = require( '../AllEvents.js' ).default;
@@ -521,4 +522,336 @@ it( 'keeps the previous rows and totals when a list request fails', async () => 
 	);
 	expect( screen.getByText( 'Summer Workshops' ) ).toBeInTheDocument();
 	expect( screen.getByText( 'of 4' ) ).toBeInTheDocument();
+} );
+
+describe( 'deleting from the list (#2794)', () => {
+	const LIST = '/fair-events/v1/event-dates/all';
+	const totals = ( items, pages = 1 ) => ( {
+		'x-wp-total': String( items ),
+		'x-wp-totalpages': String( pages ),
+	} );
+	const occurrence = {
+		...masterEvent.children[ 0 ],
+		title: null,
+		effective_title: 'Summer &amp; Workshops',
+	};
+	const series = {
+		...masterEvent,
+		children: [
+			occurrence,
+			{ ...masterEvent.children[ 1 ], status: 'cancelled' },
+		],
+	};
+
+	let lists;
+	let onDelete;
+	const deleteCalls = () =>
+		apiFetch.mock.calls.filter( ( [ o ] ) => o.method === 'DELETE' );
+	const listCalls = () =>
+		apiFetch.mock.calls.filter( ( [ o ] ) => o.path.startsWith( LIST ) );
+
+	// `lists` holds the successive list responses; the last one repeats.
+	beforeEach( () => {
+		onDelete = () => Promise.resolve( { deleted: true } );
+		apiFetch.mockImplementation( ( { path, method } ) => {
+			if ( method === 'DELETE' ) {
+				return onDelete();
+			}
+			if ( path.startsWith( LIST ) ) {
+				const next = lists.length > 1 ? lists.shift() : lists[ 0 ];
+				return next instanceof Error
+					? Promise.reject( next )
+					: Promise.resolve( next );
+			}
+			return Promise.resolve( venues );
+		} );
+	} );
+
+	const openMenu = async ( row ) =>
+		act( async () => {
+			fireEvent.click(
+				within( row ).getByRole( 'button', { name: 'Actions' } )
+			);
+		} );
+	const openDialog = async ( row, action ) => {
+		await openMenu( row );
+		await act( async () => {
+			fireEvent.click( screen.getByRole( 'menuitem', { name: action } ) );
+		} );
+		return screen.getByRole( 'dialog' );
+	};
+	const confirm = ( dialog, name ) =>
+		act( async () => {
+			fireEvent.click( within( dialog ).getByRole( 'button', { name } ) );
+		} );
+	const expandSeries = () =>
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Expand series dates' } )
+		);
+	const occurrenceRows = () =>
+		screen
+			.getAllByRole( 'row' )
+			.filter( ( row ) => row.textContent.includes( 'Series date' ) );
+	const seriesRow = () =>
+		screen.getByRole( 'row', { name: /Summer Workshops/ } );
+
+	it( 'offers each kind of row its own action', async () => {
+		lists = [ jsonResponse( [ copyableEvent, series ], totals( 2 ) ) ];
+		render( <AllEvents /> );
+		await screen.findByText( 'Copyable Event' );
+		expandSeries();
+
+		for ( const [ row, action ] of [
+			[
+				screen.getByRole( 'row', { name: /Copyable Event/ } ),
+				'Delete event',
+			],
+			[ seriesRow(), 'Delete series' ],
+			[ occurrenceRows()[ 0 ], 'Delete occurrence' ],
+			[ occurrenceRows()[ 1 ], 'Delete occurrence' ],
+		] ) {
+			await openMenu( row );
+			expect(
+				screen
+					.getAllByRole( 'menuitem', { name: /^Delete/ } )
+					.map( ( item ) => item.textContent )
+			).toEqual( [ action ] );
+			await act( async () => {
+				fireEvent.keyDown( document.activeElement, { key: 'Escape' } );
+			} );
+		}
+	} );
+
+	it( 'names the event and its date, and cancelling deletes nothing', async () => {
+		lists = [ jsonResponse( [ copyableEvent ], totals( 1 ) ) ];
+		render( <AllEvents /> );
+		await screen.findByText( 'Copyable Event' );
+		const row = screen.getByRole( 'row', { name: /Copyable Event/ } );
+		const dialog = await openDialog( row, 'Delete event' );
+
+		expect( dialog ).toHaveAccessibleName(
+			/^Delete event — Copyable Event, March 1, 2037 10:00/
+		);
+		expect( dialog ).toHaveTextContent( 'This cannot be undone.' );
+		expect( dialog ).toHaveTextContent( 'Linked pages are kept.' );
+
+		await confirm( dialog, 'Cancel' );
+		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
+		expect( deleteCalls() ).toHaveLength( 0 );
+		expect(
+			within( row ).getByRole( 'button', { name: 'Actions' } )
+		).toHaveFocus();
+	} );
+
+	it( 'counts every date of a series, its first and cancelled ones included', async () => {
+		lists = [
+			jsonResponse( [ series ], totals( 1 ) ),
+			jsonResponse( [], totals( 0, 0 ) ),
+		];
+		render( <AllEvents /> );
+		await screen.findByText( 'Summer Workshops' );
+		const dialog = await openDialog( seriesRow(), 'Delete series' );
+
+		expect( dialog ).toHaveAccessibleName(
+			'Delete series — Summer Workshops (3 dates)'
+		);
+		await confirm( dialog, 'Delete series' );
+		expect( deleteCalls()[ 0 ][ 0 ].path ).toBe(
+			'/fair-events/v1/event-dates/1'
+		);
+		expect( await screen.findByText( 'No results' ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'searchbox' ) ).toHaveFocus();
+	} );
+
+	it( 'deletes one date under its inherited title and keeps the series open', async () => {
+		lists = [
+			jsonResponse( [ series ], totals( 1 ) ),
+			jsonResponse(
+				[
+					{
+						...series,
+						children: [ series.children[ 1 ] ],
+						children_count: 1,
+					},
+				],
+				totals( 1 )
+			),
+		];
+		render( <AllEvents /> );
+		await screen.findByText( 'Summer Workshops' );
+		expandSeries();
+		const dialog = await openDialog(
+			occurrenceRows()[ 0 ],
+			'Delete occurrence'
+		);
+
+		expect( dialog ).toHaveAccessibleName(
+			/^Delete occurrence — Summer & Workshops, February 1, 2037 10:00/
+		);
+		expect( dialog ).toHaveTextContent(
+			'The series, its other dates and linked pages are kept.'
+		);
+
+		await confirm( dialog, 'Delete occurrence' );
+		expect( deleteCalls()[ 0 ][ 0 ].path ).toBe(
+			'/fair-events/v1/event-dates/2'
+		);
+		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
+		expect(
+			screen.getByText(
+				/Summer & Workshops on February 1, 2037.*deleted/,
+				{
+					selector: '.components-notice__content',
+				}
+			)
+		).toBeInTheDocument();
+		expect( occurrenceRows() ).toHaveLength( 1 );
+		expect( screen.getByText( /\(1 dates\)/ ) ).toBeInTheDocument();
+		expect(
+			screen.getByRole( 'button', { name: 'Collapse series dates' } )
+		).toHaveFocus();
+		// The same query again: search, filters, sort and page are kept.
+		expect( listCalls() ).toHaveLength( 2 );
+		expect( listCalls()[ 1 ] ).toEqual( listCalls()[ 0 ] );
+	} );
+
+	it( 'submits once while pending and keeps the dialog on failure', async () => {
+		lists = [ jsonResponse( [ copyableEvent ], totals( 1 ) ) ];
+		let reject;
+		onDelete = () =>
+			new Promise( ( _, rej ) => {
+				reject = rej;
+			} );
+		render( <AllEvents /> );
+		await screen.findByText( 'Copyable Event' );
+		const dialog = await openDialog(
+			screen.getByRole( 'row', { name: /Copyable Event/ } ),
+			'Delete event'
+		);
+		const button = within( dialog ).getByRole( 'button', {
+			name: 'Delete event',
+		} );
+		fireEvent.click( button );
+		fireEvent.click( button );
+
+		expect( deleteCalls() ).toHaveLength( 1 );
+		expect(
+			within( dialog ).getByRole( 'button', { name: 'Cancel' } )
+		).toBeDisabled();
+
+		await act( async () => {
+			reject( {
+				code: 'rest_event_date_has_records',
+				message: 'This event has registrations.',
+			} );
+		} );
+		expect(
+			within( dialog ).getByText( 'This event has registrations.', {
+				selector: '.components-notice__content',
+			} )
+		).toBeInTheDocument();
+		expect( listCalls() ).toHaveLength( 1 );
+		expect( screen.getByText( 'Copyable Event' ) ).toBeInTheDocument();
+	} );
+
+	it( 'treats an event that is already gone as deleted', async () => {
+		lists = [
+			jsonResponse( [ copyableEvent ], totals( 1 ) ),
+			jsonResponse( [], totals( 0, 0 ) ),
+		];
+		onDelete = () =>
+			Promise.reject( { code: 'rest_event_date_not_found' } );
+		render( <AllEvents /> );
+		await screen.findByText( 'Copyable Event' );
+		await confirm(
+			await openDialog(
+				screen.getByRole( 'row', { name: /Copyable Event/ } ),
+				'Delete event'
+			),
+			'Delete event'
+		);
+
+		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
+		expect( await screen.findByText( 'No results' ) ).toBeInTheDocument();
+	} );
+
+	it( 'moves to the last page when the current one became empty', async () => {
+		const last = { ...copyableEvent, id: 11, title: 'Last Event' };
+		lists = [
+			jsonResponse( [ copyableEvent ], totals( 26, 2 ) ),
+			jsonResponse( [ last ], totals( 26, 2 ) ),
+			jsonResponse( [], totals( 25, 1 ) ),
+			jsonResponse( [ copyableEvent ], totals( 25, 1 ) ),
+		];
+		render( <AllEvents /> );
+		await screen.findByText( 'Copyable Event' );
+		await act( async () =>
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Next page' } )
+			)
+		);
+		await confirm(
+			await openDialog(
+				screen.getByRole( 'row', { name: /Last Event/ } ),
+				'Delete event'
+			),
+			'Delete event'
+		);
+
+		expect(
+			await screen.findByText( 'Copyable Event' )
+		).toBeInTheDocument();
+		expect( listRequestParams().get( 'page' ) ).toBe( '1' );
+	} );
+
+	it( 'reports a failed refresh apart from the deletion and retries it', async () => {
+		const failure = new Error( 'Network down' );
+		lists = [
+			jsonResponse( [ copyableEvent, series ], totals( 2 ) ),
+			failure,
+			jsonResponse( [ series ], totals( 1 ) ),
+		];
+		render( <AllEvents /> );
+		await screen.findByText( 'Copyable Event' );
+		await confirm(
+			await openDialog(
+				screen.getByRole( 'row', { name: /Copyable Event/ } ),
+				'Delete event'
+			),
+			'Delete event'
+		);
+
+		expect( console ).toHaveErroredWith( 'Error loading list:', failure );
+		expect(
+			screen.queryByRole( 'row', { name: /Copyable Event/ } )
+		).not.toBeInTheDocument();
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Refresh the list' } )
+			);
+		} );
+		expect(
+			screen.queryByRole( 'button', { name: 'Refresh the list' } )
+		).not.toBeInTheDocument();
+		expect( deleteCalls() ).toHaveLength( 1 );
+	} );
+} );
+
+it( 'offers no deletion without the capability', async () => {
+	window.fairEventsAllEventsData.canDelete = false;
+	render( <AllEvents /> );
+	const row = await screen.findByRole( 'row', { name: /Summer Workshops/ } );
+	await act( async () => {
+		fireEvent.click(
+			within( row ).getByRole( 'button', { name: 'Actions' } )
+		);
+	} );
+	window.fairEventsAllEventsData.canDelete = true;
+
+	expect(
+		screen.getByRole( 'menuitem', { name: 'Edit' } )
+	).toBeInTheDocument();
+	expect(
+		screen.queryByRole( 'menuitem', { name: /^Delete/ } )
+	).not.toBeInTheDocument();
 } );
