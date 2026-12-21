@@ -34,7 +34,7 @@
 		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/react": "^16.3.3",
 		"@wordpress/jest-preset-default": "14.2.0",
-		"@wordpress/scripts": "37.3.0",
+		"@wordpress/scripts": "38.0.1",
 		"babel-jest": "^30.5.2",
 		"jest": "^30.5.2",
 		"jest-environment-jsdom": "^30.5.2",
