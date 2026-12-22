@@ -177,6 +177,7 @@
 		"npm-packlist@3": {
 			"glob": "^14.0.8"
 		},
+		"parse5": "^8.1.1",
 		"postcss-selector-parser": "^7.1.6"
 	}
 }
