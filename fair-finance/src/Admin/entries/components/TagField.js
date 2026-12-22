@@ -3,30 +3,39 @@
  */
 import { useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { TextControl } from '@wordpress/components';
+import { Button, Popover, TextControl } from '@wordpress/components';
+
+/**
+ * Internal dependencies
+ */
+import { filterBySearch } from 'fair-events-shared/src/participant-selection/search.js';
+
+const getSearchFields = ( tag ) => [ tag ];
 
 const TagField = ( { value, tags, onChange } ) => {
 	const [ showSuggestions, setShowSuggestions ] = useState( false );
-	const containerRef = useRef( null );
+	const inputRef = useRef( null );
 	const reopenOnFocus = useRef( true );
 
-	const filtered =
-		value && tags
-			? tags.filter(
-					( t ) =>
-						t.toLowerCase().includes( value.toLowerCase() ) &&
-						t !== value
-				)
-			: [];
+	// An empty field suggests nothing, and the current tag is no suggestion.
+	const suggestions = value
+		? filterBySearch( tags ?? [], value, { getSearchFields } ).filter(
+				( tag ) => tag !== value
+			)
+		: [];
+
+	const closeAndFocusInput = () => {
+		setShowSuggestions( false );
+		// A focused suggestion disappears with the list; keep focus in the
+		// field without reopening the list that just closed.
+		reopenOnFocus.current = false;
+		inputRef.current?.focus();
+		reopenOnFocus.current = true;
+	};
 
 	const select = ( tag ) => {
 		onChange( tag );
-		setShowSuggestions( false );
-		// The chosen suggestion disappears; keep focus in the field without
-		// reopening the list it was just picked from.
-		reopenOnFocus.current = false;
-		containerRef.current?.querySelector( 'input' )?.focus();
-		reopenOnFocus.current = true;
+		closeAndFocusInput();
 	};
 
 	return (
@@ -34,8 +43,7 @@ const TagField = ( { value, tags, onChange } ) => {
 		// suggestion buttons inside it; it is not a control itself.
 		// eslint-disable-next-line jsx-a11y/no-static-element-interactions
 		<div
-			ref={ containerRef }
-			style={ { position: 'relative' } }
+			className="fair-finance-tag-field"
 			// Keep the suggestions open while focus moves between the input
 			// and a suggestion, so they can be reached with Tab.
 			onBlur={ ( e ) => {
@@ -47,11 +55,12 @@ const TagField = ( { value, tags, onChange } ) => {
 				if ( e.key === 'Escape' && showSuggestions ) {
 					// Close the list without dismissing the surrounding modal.
 					e.stopPropagation();
-					setShowSuggestions( false );
+					closeAndFocusInput();
 				}
 			} }
 		>
 			<TextControl
+				ref={ inputRef }
 				label={ __( 'Tag', 'fair-finance' ) }
 				value={ value || '' }
 				onChange={ ( v ) => {
@@ -71,45 +80,33 @@ const TagField = ( { value, tags, onChange } ) => {
 				__next40pxDefaultSize
 				__nextHasNoMarginBottom
 			/>
-			{ showSuggestions && filtered.length > 0 && (
-				<div
-					style={ {
-						position: 'absolute',
-						zIndex: 100,
-						background: '#fff',
-						border: '1px solid #ddd',
-						borderRadius: '4px',
-						maxHeight: '200px',
-						overflowY: 'auto',
-						width: '100%',
-					} }
+			{ showSuggestions && suggestions.length > 0 && (
+				// Inline and without taking focus, so the suggestions follow
+				// the input in the tab order.
+				<Popover
+					className="fair-finance-tag-field__popover"
+					inline
+					focusOnMount={ false }
+					placement="bottom-start"
+					offset={ 4 }
+					animate={ false }
 				>
-					{ filtered.map( ( tag ) => (
-						<div
-							key={ tag }
-							style={ {
-								padding: '8px 12px',
-								cursor: 'pointer',
-								borderBottom: '1px solid #eee',
-							} }
-							onMouseDown={ ( e ) => {
-								// Select before the input loses focus.
-								e.preventDefault();
-								select( tag );
-							} }
-							role="button"
-							tabIndex={ 0 }
-							onKeyDown={ ( e ) => {
-								if ( e.key === 'Enter' || e.key === ' ' ) {
-									e.preventDefault();
-									select( tag );
-								}
-							} }
-						>
-							{ tag }
-						</div>
-					) ) }
-				</div>
+					<div className="fair-finance-tag-field__suggestions">
+						{ suggestions.map( ( tag ) => (
+							<Button
+								key={ tag }
+								className="fair-finance-tag-field__suggestion"
+								__next40pxDefaultSize
+								// Keep focus in the input until the click selects;
+								// Safari does not focus a clicked button.
+								onMouseDown={ ( e ) => e.preventDefault() }
+								onClick={ () => select( tag ) }
+							>
+								{ tag }
+							</Button>
+						) ) }
+					</div>
+				</Popover>
 			) }
 		</div>
 	);

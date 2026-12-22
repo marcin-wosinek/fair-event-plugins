@@ -1359,7 +1359,9 @@ describe( 'EntriesApp — allocation tags (#2341)', () => {
 		// Suggestions come from the page's existing tags.
 		fireEvent.focus( tags[ 1 ] );
 		fireEvent.change( tags[ 1 ], { target: { value: 'cat' } } );
-		fireEvent.mouseDown(
+		// Popover positions itself asynchronously.
+		await act( async () => {} );
+		fireEvent.click(
 			within( dialog ).getByRole( 'button', { name: 'catering' } )
 		);
 		within( dialog )

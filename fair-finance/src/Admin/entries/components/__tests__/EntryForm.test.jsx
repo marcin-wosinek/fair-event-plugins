@@ -220,18 +220,21 @@ describe( 'EntryForm', () => {
 		} );
 	} );
 
-	it( 'picks an existing tag from the keyboard and saves it', async () => {
+	it( 'keeps suggestions open on Tab, picks an existing tag and saves it', async () => {
 		const onSave = jest.fn();
 		renderForm( { onSave } );
 		const tag = field( 'Tag' );
 
 		fireEvent.focus( tag );
 		fireEvent.change( tag, { target: { value: 'cat' } } );
+		// Popover positions itself asynchronously.
+		await act( async () => {} );
 		const suggestion = screen.getByRole( 'button', { name: 'catering' } );
 		// Tabbing to the suggestion must not close the list under it.
 		fireEvent.blur( tag, { relatedTarget: suggestion } );
 		suggestion.focus();
-		fireEvent.keyDown( suggestion, { key: 'Enter' } );
+		// A native button turns Enter and Space into a click.
+		fireEvent.click( suggestion );
 
 		expect( tag ).toHaveValue( 'catering' );
 		expect( tag ).toHaveFocus();
@@ -242,6 +245,31 @@ describe( 'EntryForm', () => {
 
 		await waitFor( () => expect( onSave ).toHaveBeenCalled() );
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].data.tag ).toBe( 'catering' );
+	} );
+
+	it( 'keeps the entered tag after a failed save and sends it on retry', async () => {
+		apiFetch.mockRejectedValueOnce( new Error( 'Save failed.' ) );
+		const onSave = jest.fn();
+		renderForm( { onSave } );
+		const tag = screen.getByLabelText( 'Tag' );
+		fireEvent.change( tag, { target: { value: 'sound & light' } } );
+		const save = () =>
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Update Entry' } )
+			);
+
+		save();
+		expect( await screen.findByText( 'Save failed.' ) ).toBeInTheDocument();
+		expect( onSave ).not.toHaveBeenCalled();
+		expect( tag ).toHaveValue( 'sound & light' );
+
+		save();
+		await waitFor( () => expect( onSave ).toHaveBeenCalled() );
+		const [ first, second ] = apiFetch.mock.calls
+			.map( ( [ options ] ) => options )
+			.filter( ( { method } ) => method === 'PUT' );
+		expect( first.data.tag ).toBe( 'sound & light' );
+		expect( second.data.tag ).toBe( 'sound & light' );
 	} );
 
 	it( 'shows the next entry when reopened for a different entry', () => {

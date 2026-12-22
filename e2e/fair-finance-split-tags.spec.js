@@ -103,6 +103,23 @@ test.describe( 'Fair Finance split allocation tags', () => {
 			name: EXISTING_TAG,
 		} );
 		await expect( suggestion ).toBeVisible();
+
+		// Escape closes only the suggestions, not the editor.
+		await page.keyboard.press( 'Escape' );
+		await expect( suggestion ).toHaveCount( 0 );
+		await expect( dialog ).toBeVisible();
+		await expect( tags.nth( 1 ) ).toBeFocused();
+
+		// Space on a suggestion selects it, like Enter below.
+		await tags.nth( 1 ).fill( 'e2e-cate' );
+		await page.keyboard.press( 'Tab' );
+		await expect( suggestion ).toBeFocused();
+		await page.keyboard.press( 'Space' );
+		await expect( tags.nth( 1 ) ).toHaveValue( EXISTING_TAG );
+		await expect( tags.nth( 1 ) ).toBeFocused();
+
+		await tags.nth( 1 ).fill( 'e2e-cater' );
+		await expect( suggestion ).toBeVisible();
 		await page.keyboard.press( 'Tab' );
 		await expect( suggestion ).toBeFocused();
 		await page.keyboard.press( 'Enter' );

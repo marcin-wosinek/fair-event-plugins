@@ -148,3 +148,38 @@
 		border-radius: 4px;
 	}
 }
+
+/**
+ * Tag suggestions. The field is used inside modals, which render in a portal
+ * outside the page wrapper. Popover limits its content to the height available
+ * on screen; the list scrolls within that limit.
+ */
+.fair-finance-tag-field {
+	position: relative;
+
+	.fair-finance-tag-field__popover {
+		width: 100%;
+	}
+
+	.components-popover__content {
+		display: flex;
+		width: 100%;
+	}
+
+	.fair-finance-tag-field__suggestions {
+		flex: 1;
+		min-width: 0;
+		max-height: 200px;
+		overflow-y: auto;
+	}
+
+	.fair-finance-tag-field__suggestion {
+		display: block;
+		width: 100%;
+		height: auto;
+		min-height: 40px;
+		text-align: start;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+}
