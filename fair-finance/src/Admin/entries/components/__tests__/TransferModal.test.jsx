@@ -3,15 +3,36 @@
  */
 import '@testing-library/jest-dom';
 import { Profiler } from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+	act,
+	render,
+	screen,
+	fireEvent,
+	waitFor,
+} from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import { getSettings, setSettings } from '@wordpress/date';
 import TransferModal from '../TransferModal.js';
 
 jest.mock( '@wordpress/api-fetch' );
-// Its mount-time state updates would run outside act() after an in-commit
-// event; the race under test is about the transfer fields.
-jest.mock( '../ParticipantField.js', () => () => null );
+// The race test leaves the participant field out: its mount-time state
+// updates would run outside act() after an in-commit event.
+let mockHideParticipantField = false;
+jest.mock( '../ParticipantField.js', () => {
+	const { default: ParticipantField } = jest.requireActual(
+		'../ParticipantField.js'
+	);
+	return ( props ) =>
+		mockHideParticipantField ? null : <ParticipantField { ...props } />;
+} );
+
+// jsdom has no layout; the participant suggestions scroll the active option.
+beforeAll( () => {
+	window.HTMLElement.prototype.scrollIntoView = jest.fn();
+} );
+afterAll( () => {
+	delete window.HTMLElement.prototype.scrollIntoView;
+} );
 
 const BUDGETS = [
 	{ id: 1, name: 'Venue' },
@@ -38,11 +59,13 @@ const TRANSFER = {
 
 describe( 'TransferModal', () => {
 	beforeEach( () => {
+		mockHideParticipantField = false;
 		apiFetch.mockReset();
 		apiFetch.mockResolvedValue( {} );
 	} );
 
 	it( 'keeps the loaded values when a field changes as the dialog opens', async () => {
+		mockHideParticipantField = true;
 		const onSave = jest.fn();
 		let committed = false;
 		render(
@@ -237,6 +260,181 @@ describe( 'TransferModal', () => {
 
 			const data = await savedData( onSave, 'PUT' );
 			expect( data ).toHaveProperty( 'tag', null );
+		} );
+	} );
+
+	describe( 'participant', () => {
+		const ANA = { id: 5, name: 'Ana García', email: 'ana@example.test' };
+		const LINKED = { ...TRANSFER, participant_id: 5, participant: ANA };
+		const BRUNO = {
+			id: 6,
+			name: 'Bruno',
+			surname: 'Díaz',
+			email: 'bruno@example.test',
+		};
+		const NAMED_ANA = 'Ana García — ana@example.test';
+		const NAMED_BRUNO = 'Bruno Díaz — bruno@example.test';
+
+		const field = () =>
+			screen.getByRole( 'combobox', { name: 'Participant' } );
+		const resetButton = () =>
+			screen.getByRole( 'button', { name: 'Reset' } );
+		const submit = ( name = 'Update Transfer' ) =>
+			fireEvent.click( screen.getByRole( 'button', { name } ) );
+		const requests = ( method ) =>
+			apiFetch.mock.calls
+				.map( ( [ options ] ) => options )
+				.filter( ( options ) =>
+					method ? options.method === method : ! options.method
+				);
+
+		const renderModal = ( entry ) => {
+			const callbacks = { onSave: jest.fn(), onCancel: jest.fn() };
+			render(
+				<TransferModal
+					entry={ entry }
+					budgets={ BUDGETS }
+					eventsEnabled={ false }
+					{ ...callbacks }
+				/>
+			);
+			return callbacks;
+		};
+
+		/**
+		 * Answer searches with people, and saves with `save`.
+		 *
+		 * @param {Function} save Handler for a save request.
+		 */
+		const mockApi = ( save = () => Promise.resolve( {} ) ) =>
+			apiFetch.mockImplementation( ( options ) =>
+				options.method ? save( options ) : Promise.resolve( [ BRUNO ] )
+			);
+
+		const type = ( value ) => {
+			fireEvent.focus( field() );
+			fireEvent.change( field(), { target: { value } } );
+		};
+
+		const chooseBruno = async () => {
+			type( 'bruno' );
+			fireEvent.click(
+				await screen.findByRole( 'option', { name: /Bruno Díaz/ } )
+			);
+		};
+
+		it( 'searches after two characters and links a new transfer on submit', async () => {
+			mockApi();
+			const { onSave } = renderModal( null );
+			fireEvent.change( screen.getByLabelText( 'Amount' ), {
+				target: { value: '25' },
+			} );
+			fireEvent.change( screen.getByLabelText( 'From Budget (Source)' ), {
+				target: { value: '1' },
+			} );
+			fireEvent.change( screen.getByLabelText( 'To Budget (Target)' ), {
+				target: { value: '2' },
+			} );
+			type( 'b' );
+			expect(
+				screen.getByText( 'Type at least 2 characters to search.' )
+			).toBeVisible();
+
+			await chooseBruno();
+			expect( field() ).toHaveValue( NAMED_BRUNO );
+			// One debounced, cancellable search; nothing saved yet.
+			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+			expect( requests()[ 0 ].path ).toBe(
+				'/fair-audience/v1/participants?search=bruno&per_page=10'
+			);
+			expect( requests()[ 0 ].signal ).toBeInstanceOf( AbortSignal );
+
+			submit( 'Create Transfer' );
+			await waitFor( () => expect( onSave ).toHaveBeenCalled() );
+			expect( requests( 'POST' )[ 0 ].data.participant_id ).toBe( 6 );
+		} );
+
+		it( 'keeps the linked participant through an unrelated edit', async () => {
+			mockApi();
+			const { onSave } = renderModal( LINKED );
+			expect( field() ).toHaveValue( NAMED_ANA );
+			fireEvent.change( screen.getByLabelText( 'Description' ), {
+				target: { value: 'Changed' },
+			} );
+			submit();
+			await waitFor( () => expect( onSave ).toHaveBeenCalled() );
+			expect( requests( 'PUT' )[ 0 ].data ).toMatchObject( {
+				description: 'Changed',
+				participant_id: 5,
+			} );
+		} );
+
+		it( 'keeps a link whose identity is unavailable', async () => {
+			mockApi();
+			const { onSave } = renderModal( { ...LINKED, participant: null } );
+			expect( field() ).toHaveValue( '#5' );
+			submit();
+			await waitFor( () => expect( onSave ).toHaveBeenCalled() );
+			expect( requests( 'PUT' )[ 0 ].data.participant_id ).toBe( 5 );
+		} );
+
+		it( 'clears the link only when the transfer is submitted', async () => {
+			mockApi();
+			const { onSave } = renderModal( LINKED );
+			fireEvent.click( resetButton() );
+			expect( apiFetch ).not.toHaveBeenCalled();
+			submit();
+			await waitFor( () => expect( onSave ).toHaveBeenCalled() );
+			expect( requests( 'PUT' )[ 0 ].data ).toHaveProperty(
+				'participant_id',
+				null
+			);
+		} );
+
+		it( 'cancelling saves nothing', async () => {
+			mockApi();
+			const { onSave, onCancel } = renderModal( LINKED );
+			await chooseBruno();
+			fireEvent.click( screen.getByRole( 'button', { name: 'Cancel' } ) );
+			expect( onCancel ).toHaveBeenCalled();
+			expect( onSave ).not.toHaveBeenCalled();
+			expect( requests( 'PUT' ) ).toHaveLength( 0 );
+		} );
+
+		it( 'locks the choice while saving and keeps it after a failure', async () => {
+			let fail;
+			mockApi(
+				() =>
+					new Promise( ( resolve, reject ) => {
+						fail = reject;
+					} )
+			);
+			const { onSave } = renderModal( LINKED );
+			await chooseBruno();
+			submit();
+			expect( field() ).toBeDisabled();
+			expect( resetButton() ).toBeDisabled();
+
+			await act( async () => fail( new Error( 'Save failed' ) ) );
+			expect( screen.getByText( 'Save failed' ) ).toBeVisible();
+			expect( field() ).toBeEnabled();
+			expect( field() ).toHaveValue( NAMED_BRUNO );
+
+			mockApi();
+			submit();
+			await waitFor( () => expect( onSave ).toHaveBeenCalled() );
+			expect( requests( 'PUT' )[ 1 ].data.participant_id ).toBe( 6 );
+		} );
+
+		it( 'reports a failed search', async () => {
+			apiFetch.mockRejectedValue( {} );
+			renderModal( null );
+			type( 'bruno' );
+			expect(
+				await screen.findByText( 'Search failed. Please try again.', {
+					selector: '.components-notice__content',
+				} )
+			).toBeVisible();
 		} );
 	} );
 

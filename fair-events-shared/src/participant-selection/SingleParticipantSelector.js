@@ -46,6 +46,7 @@ const optionLabel = ( identity ) =>
  *                                                  `minSearchLength`, `selected` (announcement), `unnamed` (item → label).
  * @param {string}      [props.help]                Help text under the field.
  * @param {boolean}     [props.hideLabelFromVision] Visually hide the label.
+ * @param {boolean}     [props.disabled]            Block searching, choosing and clearing, as while a save is pending.
  * @param {string}      [props.className]           Extra class.
  * @return {Element} The selector.
  */
@@ -66,6 +67,7 @@ export default function SingleParticipantSelector( {
 	labels = {},
 	help,
 	hideLabelFromVision,
+	disabled = false,
 	className = '',
 } ) {
 	const [ search, setSearch ] = useState( '' );
@@ -105,6 +107,9 @@ export default function SingleParticipantSelector( {
 	} );
 
 	const handleChange = ( next ) => {
+		if ( disabled ) {
+			return;
+		}
 		if ( next === null || next === undefined || next === '' ) {
 			if ( allowClear ) {
 				onChange( null );
@@ -125,11 +130,23 @@ export default function SingleParticipantSelector( {
 	}
 
 	return (
-		<div
+		// ComboboxControl has no `disabled` prop; a disabled fieldset natively
+		// disables its input and reset button.
+		<fieldset
+			disabled={ disabled }
 			className={ `fair-participant-combobox ${ className }`.trim() }
-			style={ { overflowWrap: 'anywhere' } }
+			style={ {
+				border: 0,
+				margin: 0,
+				minInlineSize: 0,
+				padding: 0,
+				overflowWrap: 'anywhere',
+			} }
 		>
 			<ComboboxControl
+				// Clearing reopens the suggestions; start over closed, naming
+				// the current choice, when the field is disabled or enabled.
+				key={ disabled ? 'disabled' : 'enabled' }
 				label={ label }
 				hideLabelFromVision={ hideLabelFromVision }
 				value={ value ? String( getId( value ) ) : null }
@@ -170,6 +187,6 @@ export default function SingleParticipantSelector( {
 					{ error || labels.searchError }
 				</Notice>
 			) }
-		</div>
+		</fieldset>
 	);
 }

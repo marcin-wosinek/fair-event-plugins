@@ -453,6 +453,40 @@ describe( 'SingleParticipantSelector', () => {
 		expect( combobox() ).toHaveValue( 'Ana García — ana@example.test' );
 	} );
 
+	it( 'blocks searching, choosing and clearing while disabled, and recovers', () => {
+		const onChange = jest.fn();
+		const selector = ( disabled ) => (
+			<SingleParticipantSelector
+				label="Participant"
+				items={ PEOPLE }
+				value={ PEOPLE[ 0 ] }
+				onChange={ onChange }
+				disabled={ disabled }
+			/>
+		);
+		const { rerender } = render( selector( false ) );
+		// Clearing reopens the suggestions just before a consumer saves.
+		fireEvent.click( screen.getByRole( 'button', { name: 'Reset' } ) );
+		expect( onChange ).toHaveBeenCalledTimes( 1 );
+		expect( onChange ).toHaveBeenLastCalledWith( null );
+
+		rerender( selector( true ) );
+		expect( combobox() ).toBeDisabled();
+		expect( combobox() ).toHaveValue( 'Ana García — ana@example.test' );
+		expect( screen.queryByRole( 'listbox' ) ).not.toBeInTheDocument();
+		const reset = screen.getByRole( 'button', { name: 'Reset' } );
+		expect( reset ).toBeDisabled();
+		fireEvent.click( reset );
+		expect( onChange ).toHaveBeenCalledTimes( 1 );
+
+		rerender( selector( false ) );
+		expect( combobox() ).toBeEnabled();
+		expect( combobox() ).toHaveValue( 'Ana García — ana@example.test' );
+		typeInCombobox( 'bruno' );
+		fireEvent.click( screen.getByRole( 'option' ) );
+		expect( onChange ).toHaveBeenLastCalledWith( PEOPLE[ 1 ] );
+	} );
+
 	it( 'shows ineligible people with their reason and refuses them', () => {
 		render(
 			<Single

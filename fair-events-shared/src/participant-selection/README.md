@@ -17,7 +17,12 @@ and `getIdentity`.
 Current consumers: the Add Participants dialogs of the Event Participants page
 (`fair-audience/src/Admin/event-participants/EventParticipants.js`) and the
 Manage Event Audience tab
-(`fair-audience/src/Admin/manage-event-audience-tab/EventAudience.js`).
+(`fair-audience/src/Admin/manage-event-audience-tab/EventAudience.js`) use the
+multiple selector; the transfer dialog of Fair Finance
+(`fair-finance/src/Admin/entries/components/ParticipantField.js`) and the
+transaction page of Fair Payments Connector
+(`fair-payments-connector/src/Admin/transaction/ParticipantField.js`) use the
+single one.
 
 ## Importing
 
@@ -144,7 +149,8 @@ it. Takes `label`, `items` or `searchFn`, `debounceMs`, `minSearchLength`,
 `allowClear` (default `true`; `false` hides the reset button and ignores
 clearing), `getId`, `getIneligibleReason` (disabled option with its reason),
 `orderItems`, `getSearchFields`, `getIdentity`, `help`,
-`hideLabelFromVision` and `labels` (`placeholder`, `searchError`,
+`hideLabelFromVision`, `disabled` (blocks searching, choosing and clearing, as
+while a save is pending) and `labels` (`placeholder`, `searchError`,
 `minSearchLength`, `selected` announcement, `unnamed( item )`).
 
 The option label is "name — email", which is what `ComboboxControl` matches
