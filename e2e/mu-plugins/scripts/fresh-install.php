@@ -24,6 +24,8 @@
  *                  sharedPaymentOptions, never as Connector's.
  *   seed   {eventDateId, ticketTypeId, eventCapacity?, ticketCapacity?,
  *           activities?: [{name, capacity?}],
+ *           salePeriods?: [{name, start?, end?}] (site-local 'Y-m-d H:i:s';
+ *                         replaces the event date's sale periods),
  *           purchases?: [{quantity, createdAt ('Y-m-d H:i:s', site-local),
  *                         activities?: [index into activities, per unit],
  *                         paid? (amount)}]}
@@ -42,6 +44,7 @@
 defined( 'ABSPATH' ) || exit;
 
 use FairEvents\Models\SignupPaymentLink;
+use FairEvents\Models\TicketSalePeriod;
 
 global $wpdb;
 
@@ -117,6 +120,13 @@ switch ( $fixture_action ) {
 		}
 		if ( array_key_exists( 'ticketCapacity', $data ) ) {
 			$wpdb->update( $wpdb->prefix . 'fair_events_ticket_types', array( 'capacity' => $data['ticketCapacity'] ), array( 'id' => $ticket_type ) );
+		}
+
+		if ( isset( $data['salePeriods'] ) ) {
+			$wpdb->delete( $wpdb->prefix . 'fair_events_ticket_sale_periods', array( 'event_date_id' => $event_date_id ) );
+			foreach ( array_values( $data['salePeriods'] ) as $index => $period ) {
+				TicketSalePeriod::create( $event_date_id, $period['name'], $period['start'] ?? null, $period['end'] ?? null, $index );
+			}
 		}
 
 		$activities = array();

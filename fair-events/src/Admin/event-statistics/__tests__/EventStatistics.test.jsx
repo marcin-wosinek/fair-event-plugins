@@ -815,6 +815,7 @@ describe( 'EventStatistics weekly view', () => {
 			end_date: '2026-06-07',
 			label: '1–7 Jun 2026',
 			is_event_week: false,
+			sale_periods: [],
 			tickets: 2,
 			amount: 12.5,
 		},
@@ -823,6 +824,7 @@ describe( 'EventStatistics weekly view', () => {
 			end_date: '2026-06-14',
 			label: '8–14 Jun 2026',
 			is_event_week: false,
+			sale_periods: [ 'Regular' ],
 			tickets: 0,
 			amount: 0,
 		},
@@ -831,6 +833,7 @@ describe( 'EventStatistics weekly view', () => {
 			end_date: '2026-06-21',
 			label: '15–21 Jun 2026',
 			is_event_week: true,
+			sale_periods: [ 'Regular', 'Event day' ],
 			tickets: 1,
 			amount: 5,
 		},
@@ -900,18 +903,21 @@ describe( 'EventStatistics weekly view', () => {
 		expect( screen.queryByText( 'Tickets sold per week' ) ).toBeNull();
 	} );
 
-	it( 'shows each week’s range, tickets and amount, and labels the event week', async () => {
+	it( 'shows each week’s range, sale periods, tickets and amount', async () => {
 		mockApi();
 		await renderWeekly();
 
 		expect( rowsOf( 'Tickets sold per week' ) ).toEqual( [
 			[ 'Week', 'Tickets' ],
 			[ '1–7 Jun 2026', '2' ],
-			[ '8–14 Jun 2026', '0' ],
-			[ '15–21 Jun 2026 (event week)', '1' ],
+			[ '8–14 Jun 2026 (Regular)', '0' ],
+			[ '15–21 Jun 2026 (Regular / Event day)', '1' ],
 		] );
+		expect( screen.queryByText( /event week/i ) ).toBeNull();
 		const amounts = rowsOf( 'Sales amount per week' );
-		expect( amounts ).toHaveLength( 4 );
+		expect( amounts.map( ( [ week ] ) => week ) ).toEqual(
+			rowsOf( 'Tickets sold per week' ).map( ( [ week ] ) => week )
+		);
 		expect( amounts[ 1 ][ 1 ] ).toMatch( /€\s?12[.,]50/ );
 		expect( amounts[ 2 ][ 1 ] ).toMatch( /€\s?0[.,]00/ );
 		const chart = within( cardFor( 'Tickets sold per week' ) ).getByTestId(

@@ -7,6 +7,7 @@
 
 namespace FairEvents\Tests\Services;
 
+use FairEvents\Services\TicketAvailability;
 use FairEvents\Services\WeeklySalesSeries;
 use PHPUnit\Framework\TestCase;
 
@@ -157,5 +158,89 @@ class WeeklySalesSeriesTest extends TestCase {
 		$this->assertSame( array( 0, 1, 2, 0 ), array_column( $rows, 'tickets' ) );
 		$this->assertSame( '19–25 Oct 2026', $rows[1]['label'] );
 		$this->assertSame( '26 Oct – 1 Nov 2026', $rows[2]['label'] );
+	}
+
+	/**
+	 * A sale period as TicketSalePeriod exposes it.
+	 *
+	 * @param string|null $name  Period name.
+	 * @param string|null $start First day on sale, or null for unset.
+	 * @param string|null $end   First day off sale, or null for unset.
+	 * @return object
+	 */
+	private function period( $name, $start, $end ) {
+		return (object) array(
+			'name'       => $name,
+			'sale_start' => $start ? $start . ' 00:00:00' : null,
+			'sale_end'   => $end ? $end . ' 00:00:00' : null,
+		);
+	}
+
+	/**
+	 * Period names per week, for an event on Wednesday 24 June 2026.
+	 *
+	 * @param object[] $periods Resolved sale periods.
+	 * @param array    $daily   Tickets sold per day.
+	 * @return array<string, string[]> Names by the week's first day.
+	 */
+	private function names( array $periods, array $daily = array() ) {
+		$rows = WeeklySalesSeries::build( '2026-06-01', '2026-06-24', '2026-07-10', 1, $daily, null, $periods );
+		return array_column( $rows, 'sale_periods', 'start_date' );
+	}
+
+	/** Weeks name every period they overlap in time order, also without sales. */
+	public function test_names_the_sale_periods_of_each_week() {
+		$periods = array(
+			$this->period( 'Event day', '2026-06-24', '2026-06-25' ),
+			$this->period( 'Regular', '2026-06-10', '2026-06-24' ),
+		);
+		$this->assertSame(
+			array(
+				'2026-06-01' => array(),
+				'2026-06-08' => array( 'Regular' ),
+				'2026-06-15' => array( 'Regular' ),
+				'2026-06-22' => array( 'Regular', 'Event day' ),
+			),
+			$this->names( $periods )
+		);
+		$this->assertSame( $this->names( $periods ), $this->names( $periods, array( '2026-06-16' => 4 ) ) );
+	}
+
+	/** The start day is on sale and the end day no longer is, at a week boundary too. */
+	public function test_period_boundaries_on_a_week_boundary() {
+		$names = $this->names(
+			array(
+				$this->period( 'Early', '2026-06-01', '2026-06-08' ),
+				$this->period( 'Regular', '2026-06-08', '2026-06-16' ),
+				$this->period( 'Late', '2026-06-21', '2026-06-22' ),
+			)
+		);
+		$this->assertSame( array( array( 'Early' ), array( 'Regular' ), array( 'Regular', 'Late' ), array() ), array_values( $names ) );
+	}
+
+	/** Automatic outer boundaries count once resolved; unresolved periods never do. */
+	public function test_uses_effective_period_boundaries() {
+		$periods = array(
+			$this->period( 'Early', null, '2026-06-15' ),
+			$this->period( 'Broken', '2026-06-15', null ),
+			$this->period( 'Last', '2026-06-22', null ),
+		);
+		$this->assertSame( array( array(), array(), array(), array() ), array_values( $this->names( $periods ) ) );
+
+		$resolved = TicketAvailability::resolve_periods( $periods, '2026-07-10 12:00:00', '2026-06-25 00:00:00', '2026-06-09 00:00:00' );
+		$this->assertSame( array( array(), array( 'Early' ), array(), array( 'Last' ) ), array_values( $this->names( $resolved ) ) );
+	}
+
+	/** A period without a name adds nothing, and a repeated name shows once. */
+	public function test_skips_unnamed_periods_and_repeated_names() {
+		$names = $this->names(
+			array(
+				$this->period( 'Regular', '2026-06-01', '2026-06-03' ),
+				$this->period( null, '2026-06-03', '2026-06-04' ),
+				$this->period( ' ', '2026-06-04', '2026-06-05' ),
+				$this->period( 'Regular', '2026-06-05', '2026-06-08' ),
+			)
+		);
+		$this->assertSame( array( 'Regular' ), $names['2026-06-01'] );
 	}
 }

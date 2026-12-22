@@ -18,7 +18,7 @@
  * cards, and long activity names wrap without clipping or page scrolling.
  *
  * The Weekly view (#2789) shows the same sales per calendar week, with every
- * week's dates and figures readable at each viewport.
+ * week's dates, sale periods and figures readable at each viewport.
  */
 
 import { test, expect } from '../support/fixtures.js';
@@ -35,6 +35,15 @@ function siteLocal( daysAgo ) {
 	const value = new Date();
 	value.setUTCDate( value.getUTCDate() - daysAgo );
 	return `${ value.toISOString().slice( 0, 10 ) } 12:00:00`;
+}
+
+const midnight = ( daysAgo ) => siteLocal( daysAgo ).replace( '12:', '00:' );
+
+// Days since the Wednesday of the finished week that was running eight days
+// ago: inside that week whichever day the site's weeks start on.
+function daysSinceWednesday() {
+	const weekday = new Date( Date.now() - 8 * 86400000 ).getUTCDay();
+	return 8 + ( ( weekday + 6 ) % 7 ) - 2;
 }
 
 test.describe( 'Event Statistics without Experimental', () => {
@@ -300,17 +309,28 @@ test.describe( 'Event Statistics weekly view', () => {
 		}
 	} );
 
-	test( 'weekly sales show completed weeks and the event week', async ( {
+	test( 'weekly sales show completed weeks with their sale periods', async ( {
 		page,
 		seedEvent,
 	} ) => {
 		test.slow();
 		const event = seedEvent( 'free' );
+		const periodChange = daysSinceWednesday();
 		// Eight days ago is always in a finished week; 60 days ago only in
 		// the longer periods.
 		const seed = {
 			eventDateId: event.eventDateId,
 			ticketTypeId: event.ticketTypeId,
+			// None until 45 days ago, then two that meet within a finished
+			// week. The last one ends with the event.
+			salePeriods: [
+				{
+					name: 'Early bird',
+					start: midnight( 45 ),
+					end: midnight( periodChange ),
+				},
+				{ name: 'Regular', start: midnight( periodChange ) },
+			],
 			purchases: [
 				{ quantity: 2, createdAt: siteLocal( 60 ), paid: 20 },
 				{ quantity: 3, createdAt: siteLocal( 8 ), paid: 37.5 },
@@ -355,7 +375,7 @@ test.describe( 'Event Statistics weekly view', () => {
 				const amounts = card( 'Sales amount per week' );
 				await expect(
 					tickets.locator( 'tbody tr' ).last()
-				).toContainText( '(event week)' );
+				).toContainText( '(Regular)' );
 				expect( sum( await figures( 'Tickets sold per week' ) ) ).toBe(
 					3
 				);
@@ -381,9 +401,34 @@ test.describe( 'Event Statistics weekly view', () => {
 				// Each week's dates and value are drawn, zeros included, with
 				// nothing cut off and no page scrolling.
 				for ( const chart of [ tickets, amounts ] ) {
+					// The same sale periods as text and on the chart, where a
+					// long label wraps. The oldest weeks have none.
+					const weeks = await chart
+						.locator( 'tbody th' )
+						.allTextContents();
+					expect( weeks[ 0 ] ).not.toContain( '(' );
+					expect(
+						weeks.filter( ( week ) =>
+							week.endsWith( '(Early bird / Regular)' )
+						)
+					).toHaveLength( 1 );
+					const drawn = await chart
+						.locator( 'svg text:has(tspan)' )
+						.evaluateAll( ( texts ) =>
+							texts.map( ( text ) =>
+								[ ...text.querySelectorAll( 'tspan' ) ]
+									.map( ( line ) => line.textContent )
+									.join( ' ' )
+							)
+						);
+					for ( const week of weeks ) {
+						expect( drawn ).toContain(
+							week.replace( /[()]/g, '' )
+						);
+					}
 					await expect(
-						chart.locator( 'svg' ).getByText( 'Event week' )
-					).toBeVisible();
+						chart.getByText( /event week/i )
+					).toHaveCount( 0 );
 					await expect(
 						chart.locator( '.recharts-label-list text' )
 					).toHaveCount( weekly.length );
