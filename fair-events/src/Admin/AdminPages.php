@@ -488,7 +488,13 @@ class AdminPages {
 				\FairEvents\Core\Features::script_translations_path()
 			);
 
-			wp_enqueue_style( 'wp-components' );
+			wp_enqueue_style(
+				'fair-events-venues',
+				FAIR_EVENTS_PLUGIN_URL . 'build/admin/venues/style-index.css',
+				array( 'wp-components' ),
+				$asset_file['version']
+			);
+			wp_style_add_data( 'fair-events-venues', 'rtl', 'replace' );
 			return;
 		}
 

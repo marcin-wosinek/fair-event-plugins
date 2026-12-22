@@ -8,6 +8,7 @@ import { createRoot } from '@wordpress/element';
  * Internal dependencies
  */
 import VenuesApp from './VenuesApp.js';
+import './style.css';
 
 // Render the app when DOM is ready
 domReady( () => {

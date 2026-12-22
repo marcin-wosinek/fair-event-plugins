@@ -9,6 +9,17 @@ if ( typeof globalThis.ResizeObserver === 'undefined' ) {
 	};
 }
 
+// jsdom does not implement `PointerEvent` either; the DataViews selection
+// checkboxes dispatch one on click.
+if (
+	typeof globalThis.PointerEvent === 'undefined' &&
+	typeof globalThis.MouseEvent !== 'undefined'
+) {
+	globalThis.PointerEvent = class PointerEvent extends (
+		globalThis.MouseEvent
+	) {};
+}
+
 // @wordpress/components 44's CommonJS build has a circular import:
 // base-control/index.cjs requires ./hooks.cjs, which requires ./index.cjs back
 // and snapshots its (still empty) exports via `__toESM`. BaseControl is then
