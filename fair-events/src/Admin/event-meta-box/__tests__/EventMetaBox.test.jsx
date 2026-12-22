@@ -2,7 +2,13 @@
  * @jest-environment jsdom
  */
 import '@testing-library/jest-dom';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import EventMetaBox from '../EventMetaBox.js';
 
@@ -20,8 +26,11 @@ jest.mock( '@wordpress/data', () => {
 		}
 	);
 } );
-jest.mock( '../EventEditForm.js', () => ( { eventDateId } ) => (
-	<div>Edit event { eventDateId }</div>
+jest.mock( '../EventEditForm.js', () => ( { eventDateId, onUnlink } ) => (
+	<div>
+		<span>Edit event { eventDateId }</span>
+		{ onUnlink && <button onClick={ onUnlink }>Unlink from event</button> }
+	</div>
 ) );
 jest.mock( '../LinkOptions.js', () => ( { onEventLinked } ) => (
 	<button onClick={ () => onEventLinked( 99 ) }>Create New Event</button>
@@ -99,5 +108,50 @@ describe( 'EventMetaBox recovery', () => {
 		unmount();
 		await act( async () => resolveLookup( [ { id: 42, event_id: 7 } ] ) );
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+	} );
+} );
+
+describe( 'EventMetaBox unlink failure (#2823)', () => {
+	const NOTICE = { selector: '.components-notice__content' };
+
+	beforeEach( () => apiFetch.mockReset() );
+
+	it( 'keeps the linked editor visible with an inline error and unlinks on retry', async () => {
+		apiFetch
+			.mockRejectedValueOnce( new Error( 'Unlink refused.' ) )
+			.mockResolvedValueOnce( {} );
+		render(
+			<EventMetaBox postId={ 7 } postType="post" eventDateId={ 42 } />
+		);
+
+		const unlink = screen.getByRole( 'button', {
+			name: 'Unlink from event',
+		} );
+		fireEvent.click( unlink );
+		fireEvent.click( unlink );
+
+		const message = await screen.findByText( 'Unlink refused.', NOTICE );
+		expect( message.closest( '.components-notice' ) ).toHaveClass(
+			'is-error'
+		);
+		expect( screen.getByText( 'Edit event 42' ) ).toBeInTheDocument();
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Unlink from event' } )
+		);
+		expect(
+			screen.queryByText( 'Unlink refused.', NOTICE )
+		).not.toBeInTheDocument();
+		await waitFor( () =>
+			expect(
+				screen.getByRole( 'button', { name: 'Create New Event' } )
+			).toBeInTheDocument()
+		);
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/fair-events/v1/event-dates/42/link-post',
+			method: 'DELETE',
+			data: { post_id: 7 },
+		} );
 	} );
 } );

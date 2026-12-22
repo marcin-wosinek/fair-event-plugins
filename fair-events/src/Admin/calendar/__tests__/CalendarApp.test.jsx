@@ -18,6 +18,9 @@ import {
 import apiFetch from '@wordpress/api-fetch';
 import CalendarApp, { EVENTS_PER_PAGE } from '../CalendarApp.js';
 
+// The a11y speak region repeats a Notice's text, so match the Notice itself.
+const NOTICE = { selector: '.components-notice__content' };
+
 jest.mock( '@wordpress/api-fetch' );
 
 jest.mock(
@@ -32,6 +35,22 @@ jest.mock(
 					onClick={ () => onSuccess( { id: 7, title: 'Created' } ) }
 				>
 					Finish quick event
+				</button>
+				<button
+					onClick={ () =>
+						onSuccess(
+							{ id: 7, title: 'Created' },
+							{
+								linkFailure: {
+									postId: 12,
+									postTitle: 'About us',
+									message: 'Link refused.',
+								},
+							}
+						)
+					}
+				>
+					Finish with failed link
 				</button>
 				<button onClick={ onClose }>Cancel quick event</button>
 			</div>
@@ -323,7 +342,9 @@ it( 'keeps the selection when categories fail to load', async () => {
 	categoriesResponse = () => Promise.reject( new Error( 'Network down' ) );
 	render( <CalendarApp /> );
 
-	expect( await screen.findByText( 'Network down' ) ).toBeInTheDocument();
+	expect(
+		await screen.findByText( 'Network down', NOTICE )
+	).toBeInTheDocument();
 	expect( urlParams().get( 'category' ) ).toBe( '3' );
 	expect( categorySelect() ).toHaveValue( '3' );
 	expect(
@@ -367,7 +388,9 @@ it( 'does not show the empty message while loading or after an error', async () 
 
 	await act( async () => rejectEvents( new Error( 'Server error' ) ) );
 
-	expect( await screen.findByText( 'Server error' ) ).toBeInTheDocument();
+	expect(
+		await screen.findByText( 'Server error', NOTICE )
+	).toBeInTheDocument();
 	expect( screen.queryByText( /No events/ ) ).not.toBeInTheDocument();
 	expect(
 		screen.queryByRole( 'button', { name: 'Show all categories' } )
@@ -398,7 +421,9 @@ it( 'does not report a failed request as an empty month', async () => {
 	eventsResponder = () => Promise.reject( new Error( 'Server error' ) );
 	render( <CalendarApp /> );
 
-	expect( await screen.findByText( 'Server error' ) ).toBeInTheDocument();
+	expect(
+		await screen.findByText( 'Server error', NOTICE )
+	).toBeInTheDocument();
 	expect(
 		document.querySelector( '.fair-events-calendar-grid' )
 	).toBeInTheDocument();
@@ -618,6 +643,163 @@ it( 'refreshes the filtered view after creating an event', async () => {
 	expect(
 		screen.getAllByText( /Event "Created" created\./ ).length
 	).toBeGreaterThan( 0 );
+} );
+
+describe( 'notices and recovery (#2823)', () => {
+	const LINK_FAILURE = { selector: '.components-notice__content p' };
+
+	function openQuickAdd() {
+		fireEvent.click(
+			within(
+				document.querySelector( '.fair-events-calendar-page-header' )
+			).getByRole( 'button', { name: 'Add event' } )
+		);
+	}
+
+	function createCalls() {
+		return apiFetch.mock.calls.filter(
+			( [ options ] ) =>
+				options.method === 'POST' &&
+				options.path === '/fair-events/v1/event-dates'
+		);
+	}
+
+	function linkCalls() {
+		return apiFetch.mock.calls.filter(
+			( [ options ] ) =>
+				options.path === '/fair-events/v1/event-dates/7/link-post'
+		);
+	}
+
+	it( 'reports a failed month load as an error notice and clears it on the next successful request', async () => {
+		setUrl( '?page=fair-events-calendar&month=2026-07&category=3' );
+		let failMonth = true;
+		eventsResponder = ( params ) => {
+			if ( ! isLookahead( params ) && failMonth ) {
+				return Promise.reject( new Error( 'Server error' ) );
+			}
+			return Promise.resolve( {
+				events: eventsBySlug[ params.get( 'categories' ) || '' ] || [],
+			} );
+		};
+		render( <CalendarApp /> );
+
+		const message = await screen.findByText( 'Server error', NOTICE );
+		expect( message.closest( '.components-notice' ) ).toHaveClass(
+			'is-error'
+		);
+		expect(
+			message
+				.closest( '.components-notice' )
+				.querySelector( '.components-notice__dismiss' )
+		).toBeNull();
+		// The view stays usable: filter, navigation and grid remain.
+		expect( categorySelect() ).toHaveValue( '3' );
+		expect(
+			document.querySelector( '.fair-events-calendar-grid' )
+		).toBeInTheDocument();
+
+		failMonth = false;
+		fireEvent.click( screen.getByRole( 'button', { name: 'Next' } ) );
+		await waitFor( () =>
+			expect(
+				screen.queryByText( 'Server error', NOTICE )
+			).not.toBeInTheDocument()
+		);
+		expect( categorySelect() ).toHaveValue( '3' );
+		expect( urlParams().get( 'month' ) ).toBe( '2026-08' );
+		expect( eventsCalls().at( -1 ).get( 'categories' ) ).toBe( 'music' );
+	} );
+
+	it( 'shows a failed lookahead as a warning outside the status region and clears it after a retry', async () => {
+		setUrl( '?page=fair-events-calendar&month=2026-07&category=3' );
+		let failLookahead = true;
+		eventsResponder = ( params ) => {
+			if ( isLookahead( params ) && failLookahead ) {
+				return Promise.reject( new Error( 'Timeout' ) );
+			}
+			return Promise.resolve( {
+				events: eventsBySlug[ params.get( 'categories' ) || '' ] || [],
+			} );
+		};
+		await renderApp();
+
+		const message = await screen.findByText(
+			/Could not check the next three months\. Timeout/,
+			NOTICE
+		);
+		const notice = message.closest( '.components-notice' );
+		expect( notice ).toHaveClass( 'is-warning' );
+		expect( notice.closest( '[role="status"]' ) ).toBeNull();
+		expect(
+			document.querySelector( '.fair-events-calendar-schedule' )
+		).not.toHaveTextContent( /Could not check/ );
+		expect( categorySelect() ).toHaveValue( '3' );
+
+		failLookahead = false;
+		fireEvent.click(
+			within( notice ).getByRole( 'button', { name: 'Try again' } )
+		);
+		await waitFor( () =>
+			expect(
+				screen.queryByText( /Could not check/, NOTICE )
+			).not.toBeInTheDocument()
+		);
+		expect( lookaheadCalls().at( -1 ).get( 'categories' ) ).toBe( 'music' );
+	} );
+
+	it( 'reports a created event whose post link failed and retries the link without creating another event', async () => {
+		let failLink = true;
+		const base = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation( ( options ) => {
+			if ( options.path === '/fair-events/v1/event-dates/7/link-post' ) {
+				return failLink
+					? Promise.reject( new Error( 'Still refused.' ) )
+					: Promise.resolve( {} );
+			}
+			return base( options );
+		} );
+		await renderApp();
+
+		openQuickAdd();
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Finish with failed link' } )
+		);
+
+		const message = await screen.findByText(
+			'Event "Created" was created, but it could not be linked to "About us". Link refused.',
+			LINK_FAILURE
+		);
+		const notice = message.closest( '.components-notice' );
+		expect( notice ).toHaveClass( 'is-warning' );
+		expect(
+			screen.queryByText( /Event "Created" created\./, NOTICE )
+		).not.toBeInTheDocument();
+
+		const retry = within( notice ).getByRole( 'button', {
+			name: 'Try linking again',
+		} );
+		fireEvent.click( retry );
+		fireEvent.click( retry );
+		expect(
+			await screen.findByText( /Still refused\./, LINK_FAILURE )
+		).toBeInTheDocument();
+		expect( linkCalls() ).toHaveLength( 1 );
+
+		failLink = false;
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Try linking again' } )
+		);
+		expect(
+			await screen.findByText( /Event "Created" created\./, NOTICE )
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'button', { name: 'Try linking again' } )
+		).not.toBeInTheDocument();
+		expect( linkCalls() ).toHaveLength( 2 );
+		expect( linkCalls().at( -1 )[ 0 ].data ).toEqual( { post_id: 12 } );
+		expect( createCalls() ).toHaveLength( 0 );
+	} );
 } );
 
 describe( 'past days on the mobile agenda (#2446)', () => {
@@ -1008,7 +1190,10 @@ describe( 'schedule lookahead (#2654)', () => {
 		await renderApp();
 
 		expect(
-			await screen.findByText( /Could not check the next three months/ )
+			await screen.findByText(
+				/Could not check the next three months/,
+				NOTICE
+			)
 		).toBeInTheDocument();
 		expect( screen.getByText( 'Ceramics' ) ).toBeInTheDocument();
 		expect( screen.queryByText( /no events/i ) ).not.toBeInTheDocument();

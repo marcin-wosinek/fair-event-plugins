@@ -130,6 +130,9 @@ export default function QuickEventModal( { date, onClose, onSuccess } ) {
 	};
 
 	const handleLookup = async () => {
+		if ( isLookingUp ) {
+			return;
+		}
 		if ( ! lookupUrl.trim() ) {
 			setLookupError( __( 'Enter a URL to look up.', 'fair-events' ) );
 			return;
@@ -264,6 +267,11 @@ export default function QuickEventModal( { date, onClose, onSuccess } ) {
 	const handleSubmit = async ( e ) => {
 		e.preventDefault();
 
+		// A double click or Enter can arrive before the busy re-render.
+		if ( isSaving ) {
+			return;
+		}
+
 		if ( ! title.trim() ) {
 			setError( __( 'Title is required.', 'fair-events' ) );
 			return;
@@ -314,15 +322,20 @@ export default function QuickEventModal( { date, onClose, onSuccess } ) {
 						},
 					} );
 				} catch ( linkErr ) {
-					onSuccess( eventDate );
-					setError(
-						linkErr.message ||
-							__(
-								'Event created, but linking the post failed.',
-								'fair-events'
-							)
+					// The event exists, so the popup closes and the calendar
+					// reports the partial result with a retry for this event.
+					const linkedPost = searchResults.find(
+						( result ) => String( result.id ) === linkPostId
 					);
-					setIsSaving( false );
+					onSuccess( eventDate, {
+						linkFailure: {
+							postId: Number.parseInt( linkPostId, 10 ),
+							postTitle: linkedPost
+								? decodeEntityText( linkedPost.title )
+								: '',
+							message: linkErr.message || '',
+						},
+					} );
 					return;
 				}
 			}
@@ -369,9 +382,9 @@ export default function QuickEventModal( { date, onClose, onSuccess } ) {
 			<form onSubmit={ handleSubmit }>
 				<VStack spacing={ 4 }>
 					{ error && (
-						<div className="notice notice-error inline">
-							<p>{ error }</p>
-						</div>
+						<Notice status="error" isDismissible={ false }>
+							{ error }
+						</Notice>
 					) }
 
 					<ToggleGroupControl
@@ -394,9 +407,9 @@ export default function QuickEventModal( { date, onClose, onSuccess } ) {
 					{ 'url' === activeTab && (
 						<VStack spacing={ 4 }>
 							{ lookupError && (
-								<div className="notice notice-error inline">
-									<p>{ lookupError }</p>
-								</div>
+								<Notice status="error" isDismissible={ false }>
+									{ lookupError }
+								</Notice>
 							) }
 
 							<TextControl

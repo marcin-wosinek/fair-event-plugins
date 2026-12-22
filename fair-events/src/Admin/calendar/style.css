@@ -45,12 +45,9 @@
 	color: #646970;
 }
 
-.fair-events-calendar-schedule-error {
-	color: #b32d2e;
-}
-
-.fair-events-calendar-schedule-error .components-button.is-link {
-	vertical-align: baseline;
+.fair-events-calendar-schedule-error.components-notice {
+	margin: 0;
+	overflow-wrap: anywhere;
 }
 
 .fair-events-calendar-schedule-actions {
@@ -86,4 +83,17 @@
 		display: block;
 		padding: 12px 12px 0;
 	}
+}
+
+/* Quick Add created the event but could not link its post (#2823) */
+.fair-events-calendar-link-failure p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.fair-events-calendar-link-failure-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
 }

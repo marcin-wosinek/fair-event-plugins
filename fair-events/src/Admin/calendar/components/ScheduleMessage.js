@@ -5,12 +5,14 @@
  * months hold: the last event before a gap, the next event after an empty
  * month (with a shortcut to its month), or the confirmed empty range. It
  * only makes claims the caller derived from successful responses; while
- * the lookahead loads or after it fails it says so instead.
+ * the lookahead loads it says so instead. A failed lookahead is reported
+ * by LookaheadErrorNotice, rendered outside the schedule's status region so
+ * the Notice's own announcement isn't repeated by that region.
  *
  * @package FairEvents
  */
 
-import { Button } from '@wordpress/components';
+import { Button, Notice } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import { formatDateLabel } from 'fair-events-shared/src/intlLocale.js';
 import { formatMonthLabel } from 'fair-events-shared/src/dateTime.js';
@@ -103,10 +105,9 @@ function emptyRangeSentence( summary, categoryName, locale ) {
 /**
  * @param {Object}      props
  * @param {boolean}     props.monthHasEvents Whether the displayed month has events.
- * @param {Object}      props.lookahead      `{ status: 'loading'|'error'|'success', summary?, error? }`.
+ * @param {Object}      props.lookahead      `{ status: 'loading'|'error'|'success', summary? }`.
  * @param {string|null} props.categoryName   Selected category label, or null.
  * @param {string}      props.locale         Intl locale tag.
- * @param {Function}    props.onRetry        Retry the lookahead.
  * @param {Function}    props.onJumpToMonth  Show the month of a date.
  * @param {Function}    props.onAddEvent     Open Quick Add.
  * @param {Function}    props.onShowAll      Clear the category filter.
@@ -116,7 +117,6 @@ export default function ScheduleMessage( {
 	lookahead,
 	categoryName,
 	locale,
-	onRetry,
 	onJumpToMonth,
 	onAddEvent,
 	onShowAll,
@@ -164,41 +164,54 @@ export default function ScheduleMessage( {
 		);
 	}
 
-	let lookupState = null;
-	if ( lookahead.status === 'loading' ) {
-		lookupState = (
-			<span className="fair-events-calendar-schedule-pending">
-				{ __( 'Checking the next three months…', 'fair-events' ) }
-			</span>
-		);
-	} else if ( lookahead.status === 'error' ) {
-		lookupState = (
-			<span className="fair-events-calendar-schedule-error">
-				{ __(
-					'Could not check the next three months.',
-					'fair-events'
-				) }{ ' ' }
-				{ lookahead.error }{ ' ' }
-				<Button variant="link" onClick={ onRetry }>
-					{ __( 'Try again', 'fair-events' ) }
-				</Button>
-			</span>
-		);
-	}
+	const lookupPending = lookahead.status === 'loading';
 
-	if ( ! sentences.length && ! lookupState && ! actions.length ) {
+	if ( ! sentences.length && ! lookupPending && ! actions.length ) {
 		return null;
 	}
 
 	return (
 		<div className="fair-events-calendar-schedule-message">
 			{ sentences.length > 0 && <p>{ sentences.join( ' ' ) }</p> }
-			{ lookupState && <p>{ lookupState }</p> }
+			{ lookupPending && (
+				<p className="fair-events-calendar-schedule-pending">
+					{ __( 'Checking the next three months…', 'fair-events' ) }
+				</p>
+			) }
 			{ actions.length > 0 && (
 				<div className="fair-events-calendar-schedule-actions">
 					{ actions }
 				</div>
 			) }
 		</div>
+	);
+}
+
+/**
+ * Warning for a failed lookahead, with a retry. The month above it stays
+ * usable, so it is a warning rather than an error, and it stays until a
+ * retry succeeds or the view changes.
+ *
+ * @param {Object}   props
+ * @param {string}   props.error   Server message, may be empty.
+ * @param {Function} props.onRetry Retry the lookahead.
+ */
+export function LookaheadErrorNotice( { error, onRetry } ) {
+	return (
+		<Notice
+			status="warning"
+			isDismissible={ false }
+			className="fair-events-calendar-schedule-error"
+			actions={ [
+				{
+					label: __( 'Try again', 'fair-events' ),
+					onClick: onRetry,
+					variant: 'link',
+				},
+			] }
+		>
+			{ __( 'Could not check the next three months.', 'fair-events' ) }
+			{ error ? ` ${ error }` : '' }
+		</Notice>
 	);
 }

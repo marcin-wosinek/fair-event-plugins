@@ -28,7 +28,9 @@ import {
 import { getCalendarLabels } from './calendarLabels.js';
 import CalendarLegend from './components/CalendarLegend.js';
 import QuickEventModal from './components/QuickEventModal.js';
-import ScheduleMessage from './components/ScheduleMessage.js';
+import ScheduleMessage, {
+	LookaheadErrorNotice,
+} from './components/ScheduleMessage.js';
 import {
 	getLookaheadRange,
 	hasEventsInMonth,
@@ -144,6 +146,8 @@ export default function CalendarApp() {
 	// Modal records the trigger, so Modal can't return focus by itself.
 	const quickAddTrigger = useRef( null );
 	const [ successNotice, setSuccessNotice ] = useState( null );
+	const [ relink, setRelink ] = useState( { busy: false, error: null } );
+	const relinkInFlight = useRef( false );
 
 	const currentDate = view.month;
 	const monthKey = formatMonthParam( view.month );
@@ -405,18 +409,57 @@ export default function CalendarApp() {
 		setModalDate( null );
 	};
 
-	const handleModalSuccess = ( eventDate ) => {
+	// A failed post link after a successful create keeps the created event's
+	// ID, so retrying links that event instead of creating another one.
+	const handleModalSuccess = ( eventDate, { linkFailure = null } = {} ) => {
 		setModalDate( null );
 		setRefreshKey( ( key ) => key + 1 );
 
 		const manageEventUrl = window.fairEventsCalendarData?.manageEventUrl;
+		setRelink( { busy: false, error: null } );
 		setSuccessNotice( {
 			title: getEventDisplayTitle( eventDate.title ),
 			id: eventDate.id,
 			manageUrl: manageEventUrl
 				? `${ manageEventUrl }&event_date_id=${ eventDate.id }`
 				: null,
+			linkFailure,
 		} );
+	};
+
+	const handleRetryLink = async () => {
+		const notice = successNotice;
+		if ( relinkInFlight.current || ! notice?.linkFailure ) {
+			return;
+		}
+		relinkInFlight.current = true;
+		setRelink( { busy: true, error: null } );
+		try {
+			await apiFetch( {
+				path: `/fair-events/v1/event-dates/${ notice.id }/link-post`,
+				method: 'POST',
+				data: { post_id: notice.linkFailure.postId },
+			} );
+			setSuccessNotice( ( current ) =>
+				current?.id === notice.id
+					? { ...current, linkFailure: null }
+					: current
+			);
+			setRelink( { busy: false, error: null } );
+			setRefreshKey( ( key ) => key + 1 );
+		} catch ( err ) {
+			setRelink( {
+				busy: false,
+				error:
+					err.message ||
+					__(
+						'The event could not be linked to the post. Try again.',
+						'fair-events'
+					),
+			} );
+		} finally {
+			relinkInFlight.current = false;
+		}
 	};
 
 	const categoryOptions = [
@@ -486,7 +529,55 @@ export default function CalendarApp() {
 				/>
 			</div>
 
-			{ successNotice && (
+			{ successNotice?.linkFailure && (
+				<Notice
+					status="warning"
+					isDismissible={ false }
+					className="fair-events-calendar-link-failure"
+				>
+					<p>
+						{ successNotice.linkFailure.postTitle
+							? sprintf(
+									/* translators: 1: event title, 2: post title */
+									__(
+										'Event "%1$s" was created, but it could not be linked to "%2$s".',
+										'fair-events'
+									),
+									successNotice.title,
+									successNotice.linkFailure.postTitle
+								)
+							: sprintf(
+									/* translators: %s: event title */
+									__(
+										'Event "%s" was created, but it could not be linked to the selected post.',
+										'fair-events'
+									),
+									successNotice.title
+								) }{ ' ' }
+						{ relink.error || successNotice.linkFailure.message }
+					</p>
+					<div className="fair-events-calendar-link-failure-actions">
+						<Button
+							variant="secondary"
+							onClick={ handleRetryLink }
+							isBusy={ relink.busy }
+							disabled={ relink.busy }
+						>
+							{ __( 'Try linking again', 'fair-events' ) }
+						</Button>
+						{ successNotice.manageUrl && (
+							<Button
+								variant="tertiary"
+								href={ successNotice.manageUrl }
+							>
+								{ __( 'Manage Event', 'fair-events' ) }
+							</Button>
+						) }
+					</div>
+				</Notice>
+			) }
+
+			{ successNotice && ! successNotice.linkFailure && (
 				<Notice
 					status="success"
 					isDismissible
@@ -506,15 +597,15 @@ export default function CalendarApp() {
 			) }
 
 			{ categories.error && (
-				<div className="notice notice-error">
-					<p>{ categories.error }</p>
-				</div>
+				<Notice status="error" isDismissible={ false }>
+					{ categories.error }
+				</Notice>
 			) }
 
-			{ eventsState.error && (
-				<div className="notice notice-error">
-					<p>{ eventsState.error }</p>
-				</div>
+			{ eventsState.key === viewKey && eventsState.error && (
+				<Notice status="error" isDismissible={ false }>
+					{ eventsState.error }
+				</Notice>
 			) }
 
 			<Card style={ { marginTop: '16px' } }>
@@ -544,17 +635,22 @@ export default function CalendarApp() {
 										: null
 								}
 								locale={ calendarLocale }
-								onRetry={ () =>
-									setLookaheadAttempt(
-										( attempt ) => attempt + 1
-									)
-								}
 								onJumpToMonth={ handleJumpToMonth }
 								onAddEvent={ handleHeaderAddEvent }
 								onShowAll={ handleShowAllCategories }
 							/>
 						) }
 					</div>
+					{ isMonthLoaded && lookaheadView.status === 'error' && (
+						<LookaheadErrorNotice
+							error={ lookaheadView.error }
+							onRetry={ () =>
+								setLookaheadAttempt(
+									( attempt ) => attempt + 1
+								)
+							}
+						/>
+					) }
 					{ isMonthLoading ? (
 						<div className="fair-events-calendar-loading">
 							<Spinner />
