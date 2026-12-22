@@ -6,8 +6,9 @@ msgstr ""
 "Language-Team: Polish\n"
 "Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-19T15:46:47+00:00\n"
+"PO-Revision-Date: 2026-12-21T12:51:08+00:00\n"
 "POT-Creation-Date: 2026-06-25T10:53:22+00:00\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
 "Project-Id-Version: Fair Timetable 0.6.5\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-timetable\n"
 "X-Domain: fair-timetable\n"
@@ -152,23 +153,30 @@ msgstr "Wysokość godziny"
 msgid "Visual height multiplier for each hour (2-8)"
 msgstr "Wizualny mnożnik wysokości dla każdej godziny (2-8)"
 
-#. translators: %d: number of hours
-#: src/models/LengthOptions.js:45
+#. translators: 1: number of hours, e.g. "2 hours"; 2: number of minutes, e.g. "30 minutes"
+#: src/models/LengthOptions.js:50
 #, js-format
-msgid "%d hours"
-msgstr "%d godzin"
+msgctxt "duration: hours, then minutes"
+msgid "%1$s, %2$s"
+msgstr "%1$s, %2$s"
+
+#. translators: %d: number of hours
+#: src/models/LengthOptions.js:69
+#, js-format
+msgid "%d hour"
+msgid_plural "%d hours"
+msgstr[0] "%d godzina"
+msgstr[1] "%d godziny"
+msgstr[2] "%d godzin"
 
 #. translators: %d: number of minutes
-#: src/models/LengthOptions.js:48
+#: src/models/LengthOptions.js:83
 #, js-format
-msgid "%d minutes"
-msgstr "%d minut"
-
-#. translators: %1$d: number of hours, %2$d: number of minutes
-#: src/models/LengthOptions.js:52
-#, js-format
-msgid "%1$d hours, %2$d minutes"
-msgstr "%1$d godzin, %2$d minut"
+msgid "%d minute"
+msgid_plural "%d minutes"
+msgstr[0] "%d minuta"
+msgstr[1] "%d minuty"
+msgstr[2] "%d minut"
 
 #: src/blocks/time-column-body/block.json
 msgctxt "block title"

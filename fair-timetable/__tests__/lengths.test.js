@@ -1,21 +1,13 @@
 /**
  * Test suite for LengthOptions class
  */
+import { resetLocaleData, setLocaleData } from '@wordpress/i18n';
 import { LengthOptions } from '../src/models/LengthOptions.js';
-
-// Mock WordPress i18n functions
-jest.mock( '@wordpress/i18n', () => ( {
-	__: ( text ) => text,
-	sprintf: ( fmt, ...args ) =>
-		fmt.replace( /%(\d+\$)?d/g, ( _, pos ) => {
-			const idx = pos ? Number.parseInt( pos ) - 1 : 0;
-			return args[ idx ];
-		} ),
-} ) );
+import { loadFairTimetableLocaleData } from './helpers/localeData.js';
 
 describe( 'LengthOptions.formatLengthLabel', () => {
 	test( 'should format whole hours correctly', () => {
-		expect( LengthOptions.formatLengthLabel( 1 ) ).toBe( '1 hours' );
+		expect( LengthOptions.formatLengthLabel( 1 ) ).toBe( '1 hour' );
 		expect( LengthOptions.formatLengthLabel( 2 ) ).toBe( '2 hours' );
 		expect( LengthOptions.formatLengthLabel( 8 ) ).toBe( '8 hours' );
 		expect( LengthOptions.formatLengthLabel( 12 ) ).toBe( '12 hours' );
@@ -30,7 +22,7 @@ describe( 'LengthOptions.formatLengthLabel', () => {
 
 	test( 'should format hours and minutes correctly', () => {
 		expect( LengthOptions.formatLengthLabel( 1.5 ) ).toBe(
-			'1 hours, 30 minutes'
+			'1 hour, 30 minutes'
 		);
 		expect( LengthOptions.formatLengthLabel( 2.25 ) ).toBe(
 			'2 hours, 15 minutes'
@@ -51,7 +43,7 @@ describe( 'LengthOptions.formatLengthLabel', () => {
 	test( 'should round minutes correctly', () => {
 		// Test rounding behavior for fractional minutes
 		expect( LengthOptions.formatLengthLabel( 1.083333 ) ).toBe(
-			'1 hours, 5 minutes'
+			'1 hour, 5 minutes'
 		); // 1 hour 5 minutes (1/12 hour)
 		expect( LengthOptions.formatLengthLabel( 2.166667 ) ).toBe(
 			'2 hours, 10 minutes'
@@ -64,7 +56,7 @@ describe( 'LengthOptions.formatLengthLabel', () => {
 	test( 'should handle decimal precision correctly', () => {
 		// Common decimal values
 		expect( LengthOptions.formatLengthLabel( 1.25 ) ).toBe(
-			'1 hours, 15 minutes'
+			'1 hour, 15 minutes'
 		);
 		expect( LengthOptions.formatLengthLabel( 2.75 ) ).toBe(
 			'2 hours, 45 minutes'
@@ -78,7 +70,7 @@ describe( 'LengthOptions.formatLengthLabel', () => {
 	} );
 
 	test( 'should handle very small values', () => {
-		expect( LengthOptions.formatLengthLabel( 0.01 ) ).toBe( '1 minutes' ); // Rounds to 1 minute
+		expect( LengthOptions.formatLengthLabel( 0.01 ) ).toBe( '1 minute' ); // Rounds to 1 minute
 		expect( LengthOptions.formatLengthLabel( 0.005 ) ).toBe( '0 hours' ); // Rounds to 0 minutes
 	} );
 
@@ -92,9 +84,9 @@ describe( 'LengthOptions.formatLengthLabel', () => {
 	test( 'should be consistent with common WordPress time slots', () => {
 		// Common time slot durations
 		expect( LengthOptions.formatLengthLabel( 0.5 ) ).toBe( '30 minutes' );
-		expect( LengthOptions.formatLengthLabel( 1 ) ).toBe( '1 hours' );
+		expect( LengthOptions.formatLengthLabel( 1 ) ).toBe( '1 hour' );
 		expect( LengthOptions.formatLengthLabel( 1.5 ) ).toBe(
-			'1 hours, 30 minutes'
+			'1 hour, 30 minutes'
 		);
 		expect( LengthOptions.formatLengthLabel( 2 ) ).toBe( '2 hours' );
 		expect( LengthOptions.formatLengthLabel( 2.5 ) ).toBe(
@@ -115,8 +107,8 @@ describe( 'LengthOptions', () => {
 			const lengthOptions = new LengthOptions( values );
 			const expected = [
 				{ label: '30 minutes', value: 0.5 },
-				{ label: '1 hours', value: 1 },
-				{ label: '1 hours, 30 minutes', value: 1.5 },
+				{ label: '1 hour', value: 1 },
+				{ label: '1 hour, 30 minutes', value: 1.5 },
 			];
 
 			expect( lengthOptions.getLengthOptions() ).toEqual( expected );
@@ -141,7 +133,7 @@ describe( 'LengthOptions', () => {
 			const expected = [
 				{ label: '15 minutes', value: 0.25 },
 				{ label: '30 minutes', value: 0.5 },
-				{ label: '1 hours', value: 1 },
+				{ label: '1 hour', value: 1 },
 				{ label: '2 hours, 30 minutes', value: 2.5 },
 				{ label: '4 hours', value: 4 },
 			];
@@ -157,7 +149,7 @@ describe( 'LengthOptions', () => {
 		test( 'should handle single value', () => {
 			const values = [ 1.5 ];
 			const lengthOptions = new LengthOptions( values );
-			const expected = [ { label: '1 hours, 30 minutes', value: 1.5 } ];
+			const expected = [ { label: '1 hour, 30 minutes', value: 1.5 } ];
 
 			expect( lengthOptions.getLengthOptions() ).toEqual( expected );
 		} );
@@ -182,7 +174,7 @@ describe( 'LengthOptions', () => {
 			const expected = [
 				{ label: '0 hours', value: 0 },
 				{ label: '24 hours', value: 24 },
-				{ label: '1 minutes', value: 0.01 },
+				{ label: '1 minute', value: 0.01 },
 			];
 
 			expect( lengthOptions.getLengthOptions() ).toEqual( expected );
@@ -199,9 +191,9 @@ describe( 'LengthOptions', () => {
 				label: '30 minutes',
 				value: 0.5,
 			} );
-			expect( result[ 1 ] ).toEqual( { label: '1 hours', value: 1 } );
+			expect( result[ 1 ] ).toEqual( { label: '1 hour', value: 1 } );
 			expect( result[ 2 ] ).toEqual( {
-				label: '1 hours, 30 minutes',
+				label: '1 hour, 30 minutes',
 				value: 1.5,
 			} );
 			expect( result[ 7 ] ).toEqual( { label: '4 hours', value: 4 } );
@@ -365,5 +357,134 @@ describe( 'LengthOptions', () => {
 			lengthOptions.setValue( 2.25 );
 			expect( lengthOptions.selectedValue ).toBe( 2.25 );
 		} );
+	} );
+} );
+
+describe( 'LengthOptions labels in English', () => {
+	test( 'uses singular forms for one hour and one minute', () => {
+		expect( LengthOptions.formatLengthLabel( 1 ) ).toBe( '1 hour' );
+		expect( LengthOptions.formatLengthLabel( 1 / 60 ) ).toBe( '1 minute' );
+		expect( LengthOptions.formatLengthLabel( 1 + 1 / 60 ) ).toBe(
+			'1 hour, 1 minute'
+		);
+		expect( LengthOptions.formatLengthLabel( 2 + 1 / 60 ) ).toBe(
+			'2 hours, 1 minute'
+		);
+		expect( LengthOptions.formatLengthLabel( 1.5 ) ).toBe(
+			'1 hour, 30 minutes'
+		);
+	} );
+} );
+
+describe( 'LengthOptions labels in Spanish', () => {
+	beforeEach( () => {
+		setLocaleData(
+			loadFairTimetableLocaleData( 'es_ES' ),
+			'fair-timetable'
+		);
+	} );
+
+	afterEach( () => {
+		resetLocaleData();
+	} );
+
+	test( 'formats the time-slot options with correct singular forms', () => {
+		const lengthOptions = new LengthOptions( [
+			0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4,
+		] );
+
+		expect( lengthOptions.getLengthOptions() ).toEqual( [
+			{ label: '30 minutos', value: 0.5 },
+			{ label: '1 hora', value: 1 },
+			{ label: '1 hora, 30 minutos', value: 1.5 },
+			{ label: '2 horas', value: 2 },
+			{ label: '2 horas, 30 minutos', value: 2.5 },
+			{ label: '3 horas', value: 3 },
+			{ label: '3 horas, 30 minutos', value: 3.5 },
+			{ label: '4 horas', value: 4 },
+		] );
+	} );
+
+	test( 'combines singular and plural quantities', () => {
+		expect( LengthOptions.formatLengthLabel( 1 / 60 ) ).toBe( '1 minuto' );
+		expect( LengthOptions.formatLengthLabel( 1 + 1 / 60 ) ).toBe(
+			'1 hora, 1 minuto'
+		);
+		expect( LengthOptions.formatLengthLabel( 2 + 1 / 60 ) ).toBe(
+			'2 horas, 1 minuto'
+		);
+		expect( LengthOptions.formatLengthLabel( 0 ) ).toBe( '0 horas' );
+	} );
+
+	test( 'labels a custom selected duration', () => {
+		const lengthOptions = new LengthOptions( [ 0.5, 1, 1.5 ] );
+		lengthOptions.setValue( 1 / 60 );
+
+		expect( lengthOptions.getLengthOptions()[ 0 ] ).toEqual( {
+			label: '1 minuto',
+			value: 1 / 60,
+		} );
+	} );
+} );
+
+describe( 'LengthOptions labels in Polish', () => {
+	beforeEach( () => {
+		setLocaleData(
+			loadFairTimetableLocaleData( 'pl_PL' ),
+			'fair-timetable'
+		);
+	} );
+
+	afterEach( () => {
+		resetLocaleData();
+	} );
+
+	test( 'uses all three plural forms', () => {
+		expect( LengthOptions.formatLengthLabel( 1 ) ).toBe( '1 godzina' );
+		expect( LengthOptions.formatLengthLabel( 3 ) ).toBe( '3 godziny' );
+		expect( LengthOptions.formatLengthLabel( 5 ) ).toBe( '5 godzin' );
+		expect( LengthOptions.formatLengthLabel( 12 ) ).toBe( '12 godzin' );
+		expect( LengthOptions.formatLengthLabel( 22 ) ).toBe( '22 godziny' );
+		expect( LengthOptions.formatLengthLabel( 1 / 60 ) ).toBe( '1 minuta' );
+		expect( LengthOptions.formatLengthLabel( 2.5 ) ).toBe(
+			'2 godziny, 30 minut'
+		);
+		expect( LengthOptions.formatLengthLabel( 1.25 ) ).toBe(
+			'1 godzina, 15 minut'
+		);
+		expect( LengthOptions.formatLengthLabel( 0.4 ) ).toBe( '24 minuty' );
+	} );
+} );
+
+describe( 'LengthOptions labels in German and French', () => {
+	afterEach( () => {
+		resetLocaleData();
+	} );
+
+	test( 'German keeps singular and plural forms', () => {
+		setLocaleData(
+			loadFairTimetableLocaleData( 'de_DE' ),
+			'fair-timetable'
+		);
+		expect( LengthOptions.formatLengthLabel( 1.5 ) ).toBe(
+			'1 Stunde, 30 Minuten'
+		);
+		expect( LengthOptions.formatLengthLabel( 2 + 1 / 60 ) ).toBe(
+			'2 Stunden, 1 Minute'
+		);
+	} );
+
+	test( 'French treats zero and one as singular', () => {
+		setLocaleData(
+			loadFairTimetableLocaleData( 'fr_FR' ),
+			'fair-timetable'
+		);
+		expect( LengthOptions.formatLengthLabel( 1.5 ) ).toBe(
+			'1 heure, 30 minutes'
+		);
+		expect( LengthOptions.formatLengthLabel( 2 + 1 / 60 ) ).toBe(
+			'2 heures, 1 minute'
+		);
+		expect( LengthOptions.formatLengthLabel( 0 ) ).toBe( '0 heure' );
 	} );
 } );
