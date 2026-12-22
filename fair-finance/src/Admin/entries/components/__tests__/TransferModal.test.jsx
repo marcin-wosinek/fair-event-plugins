@@ -13,6 +13,7 @@ import {
 import apiFetch from '@wordpress/api-fetch';
 import { getSettings, setSettings } from '@wordpress/date';
 import TransferModal from '../TransferModal.js';
+import { expectTagKeptForRetry } from './helpers/tagRetry.js';
 
 jest.mock( '@wordpress/api-fetch' );
 // Its mount-time state updates would run outside act() after an in-commit
@@ -248,29 +249,8 @@ describe( 'TransferModal', () => {
 		} );
 
 		it( 'keeps the entered tag after a failed save and sends it on retry', async () => {
-			apiFetch.mockRejectedValueOnce( new Error( 'Save failed.' ) );
 			const onSave = renderModal( { ...TRANSFER, tag: 'venue' } );
-			const tag = screen.getByLabelText( 'Tag' );
-			fireEvent.change( tag, { target: { value: 'sound & light' } } );
-			const save = () =>
-				fireEvent.click(
-					screen.getByRole( 'button', { name: 'Update Transfer' } )
-				);
-
-			save();
-			expect(
-				await screen.findByText( 'Save failed.' )
-			).toBeInTheDocument();
-			expect( onSave ).not.toHaveBeenCalled();
-			expect( tag ).toHaveValue( 'sound & light' );
-
-			save();
-			await waitFor( () => expect( onSave ).toHaveBeenCalled() );
-			const [ first, second ] = apiFetch.mock.calls
-				.map( ( [ options ] ) => options )
-				.filter( ( { method } ) => method === 'PUT' );
-			expect( first.data.tag ).toBe( 'sound & light' );
-			expect( second.data.tag ).toBe( 'sound & light' );
+			await expectTagKeptForRetry( 'Update Transfer', onSave );
 		} );
 	} );
 
