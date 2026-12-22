@@ -96,7 +96,7 @@ async function openAdd() {
 	const dialog = await screen.findByRole( 'dialog', {
 		name: 'Add Participants',
 	} );
-	await within( dialog ).findByRole( 'textbox', {
+	await within( dialog ).findByRole( 'searchbox', {
 		name: 'Search participants',
 	} );
 	return dialog;
@@ -152,7 +152,9 @@ describe( 'EventAudience — Add Participants (#2437)', () => {
 			} )
 		);
 		fireEvent.click(
-			within( dialog ).getByRole( 'button', { name: 'Add 1 Selected' } )
+			within( dialog ).getByRole( 'button', {
+				name: 'Add 1 participant',
+			} )
 		);
 
 		await waitFor( () => expect( dialog ).not.toBeInTheDocument() );
@@ -180,13 +182,15 @@ describe( 'EventAudience — Add Participants (#2437)', () => {
 			} )
 		);
 		fireEvent.click(
-			within( dialog ).getByRole( 'button', { name: 'Add 1 Selected' } )
+			within( dialog ).getByRole( 'button', {
+				name: 'Add 1 participant',
+			} )
 		);
 
 		expect(
-			await screen.findByText(
-				'Error adding participants: Event date not found.'
-			)
+			await within( dialog ).findByText( 'Event date not found.', {
+				selector: '.components-notice__content',
+			} )
 		).toBeInTheDocument();
 		expect( dialog ).toBeInTheDocument();
 		expect(
@@ -197,7 +201,9 @@ describe( 'EventAudience — Add Participants (#2437)', () => {
 
 		fails = false;
 		fireEvent.click(
-			within( dialog ).getByRole( 'button', { name: 'Add 1 Selected' } )
+			within( dialog ).getByRole( 'button', {
+				name: 'Add 1 participant',
+			} )
 		);
 
 		await waitFor( () => expect( dialog ).not.toBeInTheDocument() );
@@ -211,7 +217,7 @@ describe( 'EventAudience — Add Participants (#2437)', () => {
 		let dialog = await openAdd();
 
 		fireEvent.change(
-			within( dialog ).getByRole( 'textbox', {
+			within( dialog ).getByRole( 'searchbox', {
 				name: 'Search participants',
 			} ),
 			{ target: { value: 'other' } }
@@ -228,7 +234,7 @@ describe( 'EventAudience — Add Participants (#2437)', () => {
 		dialog = await screen.findByRole( 'dialog', {
 			name: 'Add Participants',
 		} );
-		const searchBox = await within( dialog ).findByRole( 'textbox', {
+		const searchBox = await within( dialog ).findByRole( 'searchbox', {
 			name: 'Search participants',
 		} );
 
@@ -237,5 +243,137 @@ describe( 'EventAudience — Add Participants (#2437)', () => {
 		within( dialog )
 			.getAllByRole( 'checkbox' )
 			.forEach( ( box ) => expect( box ).not.toBeChecked() );
+	} );
+
+	it( 'blocks closing while the request runs', async () => {
+		let answer;
+		mockApi(
+			() =>
+				new Promise( ( resolve ) => {
+					answer = resolve;
+				} )
+		);
+		const dialog = await openAdd();
+		fireEvent.click(
+			within( dialog ).getByRole( 'checkbox', {
+				name: 'Sam Lee sam@example.com',
+			} )
+		);
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', {
+				name: 'Add 1 participant',
+			} )
+		);
+
+		const pending = within( dialog ).getByRole( 'button', {
+			name: 'Adding…',
+		} );
+		expect( pending ).toBeDisabled();
+		expect(
+			within( dialog ).getByRole( 'button', { name: 'Cancel' } )
+		).toBeDisabled();
+		expect(
+			within( dialog ).queryByRole( 'button', { name: 'Close' } )
+		).not.toBeInTheDocument();
+		fireEvent.keyDown( dialog, { key: 'Escape' } );
+		expect( dialog ).toBeInTheDocument();
+		// A second click before the re-render sends nothing more.
+		fireEvent.click( pending );
+		expect( batchCalls() ).toHaveLength( 1 );
+
+		answer( { added: 1, skipped: 0, failed: 0 } );
+		await waitFor( () => expect( dialog ).not.toBeInTheDocument() );
+		expect(
+			( await screen.findAllByText( '1 participant added.' ) ).length
+		).toBeGreaterThan( 0 );
+	} );
+
+	it( 'reports a partial failure and keeps only those not added selected', async () => {
+		let profiles = PROFILES;
+		let rows = [ JANE ];
+		apiFetch.mockImplementation( ( request ) => {
+			const { path } = request;
+			if ( isBatch( request ) ) {
+				// Sam (11) is added; the other Sam (12) was deleted meanwhile.
+				rows = [ JANE, { ...JANE, id: 2, participant_id: 11 } ];
+				profiles = PROFILES.filter( ( p ) => p.id !== 12 );
+				return Promise.resolve( { added: 1, skipped: 0, failed: 1 } );
+			}
+			if ( path === '/fair-audience/v1/participants?per_page=0' ) {
+				return Promise.resolve( profiles );
+			}
+			if ( path.endsWith( '/participants' ) ) {
+				return Promise.resolve( rows );
+			}
+			if ( path.includes( '/tickets' ) ) {
+				return Promise.resolve( { options: [], ticket_types: [] } );
+			}
+			return Promise.resolve( [] );
+		} );
+		const dialog = await openAdd();
+		within( dialog )
+			.getAllByRole( 'checkbox' )
+			.forEach( ( box ) => fireEvent.click( box ) );
+		expect(
+			within( dialog ).getByText( '2 participants selected, 2 shown' )
+		).toBeInTheDocument();
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', {
+				name: 'Add 2 participants',
+			} )
+		);
+
+		expect(
+			await within( dialog ).findByText(
+				'1 participant could not be added. They are still selected: try again.',
+				{ selector: '.components-notice__content' }
+			)
+		).toBeInTheDocument();
+		expect( dialog ).toBeInTheDocument();
+		await waitFor( () =>
+			expect(
+				within( dialog ).getByText(
+					'All participants are already added to this event.'
+				)
+			).toBeInTheDocument()
+		);
+		expect( batchCalls()[ 0 ].data.participant_ids ).toEqual( [ 11, 12 ] );
+	} );
+
+	it( 'says when the participant list cannot be loaded', async () => {
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path === '/fair-audience/v1/participants?per_page=0' ) {
+				return Promise.reject( {} );
+			}
+			if ( path.endsWith( '/participants' ) ) {
+				return Promise.resolve( [ JANE ] );
+			}
+			return Promise.resolve( [] );
+		} );
+		render(
+			<EventAudience
+				eventId={ 1 }
+				eventDateId={ 5 }
+				audienceUrl="admin.php?page=fair-audience&event_date_id="
+				eventTitle="Weekly class"
+			/>
+		);
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'Add Participants' } )
+		);
+		const dialog = await screen.findByRole( 'dialog', {
+			name: 'Add Participants',
+		} );
+		expect(
+			await within( dialog ).findByText(
+				'The participant list could not be loaded. Close this dialog and try again.',
+				{ selector: '.components-notice__content' }
+			)
+		).toBeInTheDocument();
+		expect(
+			within( dialog ).queryByText(
+				'All participants are already added to this event.'
+			)
+		).not.toBeInTheDocument();
 	} );
 } );
