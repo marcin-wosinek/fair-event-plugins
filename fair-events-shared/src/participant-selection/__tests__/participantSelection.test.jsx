@@ -514,5 +514,41 @@ describe( 'SingleParticipantSelector', () => {
 			).toBeVisible();
 			expect( screen.getByTestId( 'chosen' ) ).toHaveTextContent( '2' );
 		} );
+
+		it( 'lists a match on an unseen field and names it cleanly once chosen', async () => {
+			render(
+				<Single
+					searchFn={ async () => [ PEOPLE[ 1 ] ] }
+					debounceMs={ 100 }
+				/>
+			);
+			typeInCombobox( 'username' );
+			await act( async () => {
+				jest.advanceTimersByTime( 100 );
+			} );
+			expect( options() ).toEqual( [ 'Bruno Díazbruno@example.test' ] );
+			fireEvent.click( screen.getByRole( 'option' ) );
+			expect( combobox() ).toHaveValue(
+				'Bruno Díaz — bruno@example.test'
+			);
+		} );
+
+		it( 'chooses nobody with Enter while a search runs', async () => {
+			render(
+				<Single
+					searchFn={ async () => [ PEOPLE[ 1 ] ] }
+					debounceMs={ 100 }
+				/>
+			);
+			typeInCombobox( 'bruno' );
+			await act( async () => {
+				jest.advanceTimersByTime( 100 );
+			} );
+			typeInCombobox( 'carla' );
+			fireEvent.keyDown( combobox(), { code: 'Enter', key: 'Enter' } );
+			expect( screen.getByTestId( 'chosen' ) ).toHaveTextContent(
+				'none'
+			);
+		} );
 	} );
 } );

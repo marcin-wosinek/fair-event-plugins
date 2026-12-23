@@ -148,8 +148,9 @@ clearing), `getId`, `getIneligibleReason` (disabled option with its reason),
 `minSearchLength`, `selected` announcement, `unnamed( item )`).
 
 The option label is "name — email", which is what `ComboboxControl` matches
-the typed text against: asynchronous results must contain the term in the
-name or email, or the control hides them.
+the typed text against. Asynchronous results are all listed, including those
+the server matched on a field the identity doesn't show (a username). While a
+search runs the list is hidden and nothing can be chosen.
 
 ```javascript
 const [ payer, setPayer ] = useState( existingPayer ?? null );

@@ -10,6 +10,7 @@
 import { useState } from '@wordpress/element';
 import { ComboboxControl, Notice } from '@wordpress/components';
 import { participantIdentity, participantSearchFields } from './identity.js';
+import { matchesSearch } from './search.js';
 import { useSearchResults } from './useSearchResults.js';
 
 const defaultGetId = ( item ) => item.id;
@@ -91,12 +92,31 @@ export default function SingleParticipantSelector( {
 			? [ value, ...ordered ]
 			: ordered;
 
+	const chosenId = value ? String( getId( value ) ) : null;
+
+	/**
+	 * `ComboboxControl` hides options whose label lacks the typed text, but a
+	 * server may match on a field it doesn't show, such as a username. Such a
+	 * result carries the text in its label, which only the matching reads:
+	 * the list renders the identity. The chosen item's label fills the
+	 * field, so it stays as it is.
+	 *
+	 * @param {string} id   Option ID.
+	 * @param {string} text Option label.
+	 * @return {string} Label the control matches.
+	 */
+	const matchableLabel = ( id, text ) =>
+		searchFn && id !== chosenId && ! matchesSearch( [ text ], search )
+			? `${ text } ${ search }`
+			: text;
+
 	const options = listed.map( ( item ) => {
 		const identity = identify( item );
 		const reason = getIneligibleReason( item );
+		const id = String( getId( item ) );
 		return {
-			value: String( getId( item ) ),
-			label: optionLabel( identity ),
+			value: id,
+			label: matchableLabel( id, optionLabel( identity ) ),
 			disabled: !! reason,
 			identity,
 			reason,
@@ -109,6 +129,11 @@ export default function SingleParticipantSelector( {
 			if ( allowClear ) {
 				onChange( null );
 			}
+			return;
+		}
+		// The list is hidden while a search runs, but Enter would still take
+		// the previous term's suggestion.
+		if ( status === 'loading' ) {
 			return;
 		}
 		const option = options.find(
@@ -132,7 +157,7 @@ export default function SingleParticipantSelector( {
 			<ComboboxControl
 				label={ label }
 				hideLabelFromVision={ hideLabelFromVision }
-				value={ value ? String( getId( value ) ) : null }
+				value={ chosenId }
 				options={ options }
 				onChange={ handleChange }
 				onFilterValueChange={ setSearch }
