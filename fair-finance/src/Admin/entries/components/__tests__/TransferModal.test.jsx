@@ -3,10 +3,17 @@
  */
 import '@testing-library/jest-dom';
 import { Profiler } from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+	act,
+	render,
+	screen,
+	fireEvent,
+	waitFor,
+} from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import { getSettings, setSettings } from '@wordpress/date';
 import TransferModal from '../TransferModal.js';
+import { expectTagKeptForRetry } from './helpers/tagRetry.js';
 
 jest.mock( '@wordpress/api-fetch' );
 // Its mount-time state updates would run outside act() after an in-commit
@@ -214,7 +221,9 @@ describe( 'TransferModal', () => {
 			expect( field ).toHaveValue( 'venue' );
 
 			fireEvent.change( field, { target: { value: 'cater' } } );
-			fireEvent.mouseDown(
+			// Popover positions itself asynchronously.
+			await act( async () => {} );
+			fireEvent.click(
 				screen.getByRole( 'button', { name: 'catering' } )
 			);
 			expect( field ).toHaveValue( 'catering' );
@@ -237,6 +246,11 @@ describe( 'TransferModal', () => {
 
 			const data = await savedData( onSave, 'PUT' );
 			expect( data ).toHaveProperty( 'tag', null );
+		} );
+
+		it( 'keeps the entered tag after a failed save and sends it on retry', async () => {
+			const onSave = renderModal( { ...TRANSFER, tag: 'venue' } );
+			await expectTagKeptForRetry( 'Update Transfer', onSave );
 		} );
 	} );
 

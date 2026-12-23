@@ -199,7 +199,13 @@ describe( 'SplitModal', () => {
 			} );
 			fireEvent.focus( tagInputs()[ 2 ] );
 			fireEvent.change( tagInputs()[ 2 ], { target: { value: 'cat' } } );
-			fireEvent.mouseDown(
+			// Popover positions itself asynchronously.
+			await act( async () => {} );
+			// Only the edited allocation offers suggestions.
+			expect(
+				screen.getAllByRole( 'button', { name: 'catering' } )
+			).toHaveLength( 1 );
+			fireEvent.click(
 				screen.getByRole( 'button', { name: 'catering' } )
 			);
 

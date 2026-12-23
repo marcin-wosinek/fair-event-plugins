@@ -24,6 +24,7 @@ import {
 	savedData,
 	searchIn,
 } from './helpers/eventLinkLookup.js';
+import { expectTagKeptForRetry } from './helpers/tagRetry.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -220,18 +221,21 @@ describe( 'EntryForm', () => {
 		} );
 	} );
 
-	it( 'picks an existing tag from the keyboard and saves it', async () => {
+	it( 'keeps suggestions open on Tab, picks an existing tag and saves it', async () => {
 		const onSave = jest.fn();
 		renderForm( { onSave } );
 		const tag = field( 'Tag' );
 
 		fireEvent.focus( tag );
 		fireEvent.change( tag, { target: { value: 'cat' } } );
+		// Popover positions itself asynchronously.
+		await act( async () => {} );
 		const suggestion = screen.getByRole( 'button', { name: 'catering' } );
 		// Tabbing to the suggestion must not close the list under it.
 		fireEvent.blur( tag, { relatedTarget: suggestion } );
 		suggestion.focus();
-		fireEvent.keyDown( suggestion, { key: 'Enter' } );
+		// A native button turns Enter and Space into a click.
+		fireEvent.click( suggestion );
 
 		expect( tag ).toHaveValue( 'catering' );
 		expect( tag ).toHaveFocus();
@@ -242,6 +246,12 @@ describe( 'EntryForm', () => {
 
 		await waitFor( () => expect( onSave ).toHaveBeenCalled() );
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].data.tag ).toBe( 'catering' );
+	} );
+
+	it( 'keeps the entered tag after a failed save and sends it on retry', async () => {
+		const onSave = jest.fn();
+		renderForm( { onSave } );
+		await expectTagKeptForRetry( 'Update Entry', onSave );
 	} );
 
 	it( 'shows the next entry when reopened for a different entry', () => {
