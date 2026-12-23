@@ -11,6 +11,8 @@ import {
 	CheckboxControl,
 	Modal,
 	Notice,
+	Panel,
+	PanelBody,
 	SelectControl,
 	Spinner,
 	TextControl,
@@ -46,43 +48,49 @@ function ReviewedEvidence( { entry } ) {
 	const previous = reviewed.preview;
 	if ( ! previous ) return null;
 	return (
-		<details>
-			<summary>
-				{ __(
+		<Panel className="fair-finance-saved-evidence">
+			<PanelBody
+				title={ __(
 					'Show the evidence reviewed for this decision',
 					'fair-finance'
 				) }
-			</summary>
-			<p>
-				{ sprintf(
-					/* translators: 1: bank entry ID, 2: exact amount and currency. */
-					__( 'Bank entry #%1$d: %2$s', 'fair-finance' ),
-					Number( previous.bank?.id || previous.decision?.entry_id ),
-					money( previous.bank?.amount, previous.currency )
-				) }
-			</p>
-			<p>
-				{ sprintf(
-					/* translators: %s: exact amount and currency. */
-					__( 'Reviewed payout explanation: %s', 'fair-finance' ),
-					money(
-						previous.explanation.net,
-						previous.settlement.currency
-					)
-				) }
-			</p>
-			<ul>
-				{ previous.movements.map( ( row ) => (
-					<li key={ `${ row.sources[ 0 ] }:${ row.identity_key }` }>
-						{ row.external_id || row.description } —{ ' ' }
-						{ money(
-							row.settlement_amount,
-							row.settlement_currency
-						) }
-					</li>
-				) ) }
-			</ul>
-		</details>
+				initialOpen={ false }
+			>
+				<p>
+					{ sprintf(
+						/* translators: 1: bank entry ID, 2: exact amount and currency. */
+						__( 'Bank entry #%1$d: %2$s', 'fair-finance' ),
+						Number(
+							previous.bank?.id || previous.decision?.entry_id
+						),
+						money( previous.bank?.amount, previous.currency )
+					) }
+				</p>
+				<p>
+					{ sprintf(
+						/* translators: %s: exact amount and currency. */
+						__( 'Reviewed payout explanation: %s', 'fair-finance' ),
+						money(
+							previous.explanation.net,
+							previous.settlement.currency
+						)
+					) }
+				</p>
+				<ul>
+					{ previous.movements.map( ( row ) => (
+						<li
+							key={ `${ row.sources[ 0 ] }:${ row.identity_key }` }
+						>
+							{ row.external_id || row.description } —{ ' ' }
+							{ money(
+								row.settlement_amount,
+								row.settlement_currency
+							) }
+						</li>
+					) ) }
+				</ul>
+			</PanelBody>
+		</Panel>
 	);
 }
 

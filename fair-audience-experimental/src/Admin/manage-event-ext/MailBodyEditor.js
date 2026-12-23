@@ -10,7 +10,12 @@
  */
 
 import { useRef, useState } from '@wordpress/element';
-import { Button, TextControl, Spinner } from '@wordpress/components';
+import {
+	Button,
+	TextareaControl,
+	TextControl,
+	Spinner,
+} from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 
@@ -119,24 +124,14 @@ export default function MailBodyEditor( { value, onChange, disabled } ) {
 
 	return (
 		<div style={ { marginBottom: '16px' } }>
-			<label
-				htmlFor="fair-events-mail-body"
-				style={ {
-					display: 'block',
-					marginBottom: '8px',
-					fontWeight: '600',
-				} }
-			>
-				{ __( 'Body', 'fair-audience-experimental' ) }
-			</label>
-			<textarea
-				id="fair-events-mail-body"
+			<TextareaControl
+				label={ __( 'Body', 'fair-audience-experimental' ) }
 				ref={ textareaRef }
 				rows={ 10 }
-				style={ { width: '100%' } }
 				value={ value }
-				onChange={ ( e ) => onChange( e.target.value ) }
+				onChange={ onChange }
 				disabled={ disabled }
+				__nextHasNoMarginBottom
 			/>
 
 			<div

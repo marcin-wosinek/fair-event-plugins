@@ -410,6 +410,10 @@ describe( 'subscription and integrations', () => {
 		expect( screen.getByText( 'community-calendar' ) ).toBeInTheDocument();
 		expect( screen.getByRole( 'button', { name: 'iCal' } ) ).toBeVisible();
 		expect( screen.getByRole( 'button', { name: 'JSON' } ) ).toBeVisible();
+
+		fireEvent.click( toggle );
+		expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
+		expect( screen.queryByText( 'community-calendar' ) ).toBeNull();
 	} );
 } );
 

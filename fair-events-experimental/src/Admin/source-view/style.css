@@ -77,10 +77,6 @@
 	min-width: 0;
 }
 
-.fair-events-feed-section--compact {
-	padding: 4px 8px;
-}
-
 .fair-events-feed-section__title {
 	margin: 0 0 4px;
 	font-size: 14px;
@@ -95,21 +91,9 @@
 	margin: 8px 0 0;
 }
 
-.fair-events-disclosure {
-	margin-top: 4px;
-}
-
-.fair-events-feed-section--compact .fair-events-disclosure {
-	margin-top: 0;
-}
-
-.fair-events-disclosure__content {
-	padding: 4px 8px 8px;
+.fair-events-feed-panel {
+	margin-bottom: 12px;
 	min-width: 0;
-}
-
-.fair-events-disclosure__content input {
-	font-family: monospace;
 }
 
 .fair-events-feed-integrations {

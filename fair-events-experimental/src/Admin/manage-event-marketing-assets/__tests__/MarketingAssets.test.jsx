@@ -1310,6 +1310,26 @@ describe( 'publication records (#2746)', () => {
 				'This version is not published yet. An earlier version was.'
 			)
 		).toBeInTheDocument();
+		const records = screen.getByRole( 'button', {
+			name: 'Publications (1)',
+		} );
+		const history = screen.getByRole( 'button', {
+			name: 'Source and review history',
+		} );
+		expect( records ).toHaveAttribute( 'aria-expanded', 'false' );
+		expect( screen.queryByText( 'Earlier words' ) ).toBeNull();
+
+		fireEvent.click( records );
+		expect( screen.getByText( 'Earlier words' ) ).toBeInTheDocument();
+		expect( history ).toHaveAttribute( 'aria-expanded', 'false' );
+
+		fireEvent.click( history );
+		expect( screen.getByText( 'Words of revision 1' ) ).toBeInTheDocument();
+		expect( records ).toHaveAttribute( 'aria-expanded', 'true' );
+
+		fireEvent.click( records );
+		expect( screen.queryByText( 'Earlier words' ) ).toBeNull();
+		fireEvent.click( records );
 		expect( screen.getByText( 'Earlier words' ) ).toBeInTheDocument();
 	} );
 
@@ -1327,6 +1347,9 @@ describe( 'publication records (#2746)', () => {
 			return Promise.resolve( { deleted: true } );
 		} );
 		await open( state, writes );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Publications (1)' } )
+		);
 		fireEvent.click(
 			screen.getByRole( 'button', {
 				name: /^Remove: Instagram story on/,
