@@ -14,7 +14,7 @@ import { matchesSearch } from './search.js';
 import { useSearchResults } from './useSearchResults.js';
 
 const defaultGetId = ( item ) => item.id;
-const noReason = () => null;
+const noText = () => null;
 
 /**
  * The option text a profile is searched and announced by: its name and,
@@ -43,8 +43,11 @@ const optionLabel = ( identity ) =>
  * @param {Function}    [props.orderItems]          Results → the same items in display order.
  * @param {Function}    [props.getSearchFields]     Item → searchable text (local mode).
  * @param {Function}    [props.getIdentity]         Item → `{ name, detail }`; defaults to the participant identity.
+ * @param {Function}    [props.getDescription]      Item → translated line about it, such as a role, or null.
+ * @param {number}      [props.maxResults]          Most results listed at once; `labels.moreResults` says there are more.
  * @param {Object}      [props.labels]              Translated strings, as needed: `placeholder`, `searchError`,
- *                                                  `minSearchLength`, `selected` (announcement), `unnamed` (item → label).
+ *                                                  `minSearchLength`, `selected` (announcement), `unnamed` (item → label),
+ *                                                  `moreResults` (`{ shown, total }` → text).
  * @param {string}      [props.help]                Help text under the field.
  * @param {boolean}     [props.hideLabelFromVision] Visually hide the label.
  * @param {boolean}     [props.disabled]            Block searching, choosing and clearing, as while a save is pending.
@@ -61,10 +64,12 @@ export default function SingleParticipantSelector( {
 	minSearchLength,
 	allowClear = true,
 	getId = defaultGetId,
-	getIneligibleReason = noReason,
+	getIneligibleReason = noText,
 	orderItems,
 	getSearchFields = participantSearchFields,
 	getIdentity,
+	getDescription = noText,
+	maxResults = Infinity,
 	labels = {},
 	help,
 	hideLabelFromVision,
@@ -89,10 +94,11 @@ export default function SingleParticipantSelector( {
 	const ordered = orderItems ? orderItems( results ) : results;
 	// The chosen item stays an option, so the field keeps naming it when
 	// a later search no longer returns it.
+	const capped = ordered.slice( 0, maxResults );
 	const listed =
-		value && ! ordered.some( ( item ) => getId( item ) === getId( value ) )
-			? [ value, ...ordered ]
-			: ordered;
+		value && ! capped.some( ( item ) => getId( item ) === getId( value ) )
+			? [ value, ...capped ]
+			: capped;
 
 	const chosenId = value ? String( getId( value ) ) : null;
 
@@ -121,6 +127,7 @@ export default function SingleParticipantSelector( {
 			label: matchableLabel( id, optionLabel( identity ) ),
 			disabled: !! reason,
 			identity,
+			description: getDescription( item ),
 			reason,
 			item,
 		};
@@ -152,6 +159,11 @@ export default function SingleParticipantSelector( {
 	let helpText = help;
 	if ( status === 'short' && search.trim() !== '' ) {
 		helpText = labels.minSearchLength ?? help;
+	} else if ( ordered.length > capped.length && labels.moreResults ) {
+		helpText = labels.moreResults( {
+			shown: capped.length,
+			total: ordered.length,
+		} );
 	}
 
 	return (
@@ -191,6 +203,11 @@ export default function SingleParticipantSelector( {
 						{ item.identity.detail && (
 							<div style={ { fontSize: '12px' } }>
 								{ item.identity.detail }
+							</div>
+						) }
+						{ item.description && (
+							<div style={ { fontSize: '12px' } }>
+								{ item.description }
 							</div>
 						) }
 						{ item.reason && (

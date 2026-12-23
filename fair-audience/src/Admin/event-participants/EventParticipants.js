@@ -209,9 +209,7 @@ export default function EventParticipants() {
 	const [ selectedGroups, setSelectedGroups ] = useState( new Set() );
 	const [ isSendingInvitations, setIsSendingInvitations ] = useState( false );
 	const [ inviteMode, setInviteMode ] = useState( 'groups' ); // 'groups' or 'participants'
-	const [ selectedInviteParticipants, setSelectedInviteParticipants ] =
-		useState( new Set() );
-	const [ inviteSearch, setInviteSearch ] = useState( '' );
+	const inviteSelection = useItemSelection();
 	const [ invitationSendResult, setInvitationSendResult ] = useState( null );
 	const [ invitationError, setInvitationError ] = useState( null );
 	// Refuse a second submission before the first one re-rendered its popup.
@@ -536,30 +534,11 @@ export default function EventParticipants() {
 		setSelectedGroups( newSelected );
 	};
 
-	const handleToggleInviteParticipant = ( participantId ) => {
-		const newSelected = new Set( selectedInviteParticipants );
-		if ( newSelected.has( participantId ) ) {
-			newSelected.delete( participantId );
-		} else {
-			newSelected.add( participantId );
-		}
-		setSelectedInviteParticipants( newSelected );
-	};
-
-	// Filter participants for invitation modal based on search.
-	const filteredInviteParticipants = useMemo( () => {
-		if ( ! inviteSearch.trim() ) {
-			return allParticipants;
-		}
-		const searchLower = inviteSearch.toLowerCase();
-		return allParticipants.filter(
-			( p ) =>
-				( p.name && p.name.toLowerCase().includes( searchLower ) ) ||
-				( p.surname &&
-					p.surname.toLowerCase().includes( searchLower ) ) ||
-				( p.email && p.email.toLowerCase().includes( searchLower ) )
-		);
-	}, [ allParticipants, inviteSearch ] );
+	// Whoever left the audience since they were selected is no longer
+	// counted or invited; someone hidden by the search still is.
+	const invitedParticipants = eligibleSelection( inviteSelection, {
+		candidates: allParticipants,
+	} );
 
 	const sortedIds = ( ids ) => Array.from( ids ).sort( ( a, b ) => a - b );
 
@@ -567,7 +546,11 @@ export default function EventParticipants() {
 	const invitationSelection =
 		inviteMode === 'groups'
 			? { groupIds: sortedIds( selectedGroups ) }
-			: { participantIds: sortedIds( selectedInviteParticipants ) };
+			: {
+					participantIds: sortedIds(
+						invitedParticipants.map( ( p ) => p.id )
+					),
+				};
 	const invitationPreview = useInvitationPreview(
 		showInvitationModal ? resolvedEventDateId : null,
 		invitationSelection
@@ -580,16 +563,13 @@ export default function EventParticipants() {
 			: [];
 	const invitedPeopleSummary =
 		inviteMode === 'participants'
-			? allParticipants
-					.filter( ( p ) => selectedInviteParticipants.has( p.id ) )
-					.map( personFromProfile )
+			? invitedParticipants.map( personFromProfile )
 			: [];
 
 	const resetInvitationModal = () => {
 		setShowInvitationModal( false );
 		setSelectedGroups( new Set() );
-		setSelectedInviteParticipants( new Set() );
-		setInviteSearch( '' );
+		inviteSelection.reset();
 		setInvitationError( null );
 	};
 
@@ -1188,119 +1168,29 @@ export default function EventParticipants() {
 						</>
 					) }
 
-					{ inviteMode === 'participants' && (
-						<>
-							<input
-								type="text"
-								placeholder={ __(
-									'Search by name or email...',
+					{ inviteMode === 'participants' &&
+						( allParticipants.length === 0 ? (
+							<p>
+								{ __(
+									'No participants available.',
 									'fair-audience'
 								) }
-								value={ inviteSearch }
-								onChange={ ( e ) =>
-									setInviteSearch( e.target.value )
-								}
-								disabled={ isSendingInvitations }
-								style={ {
-									width: '100%',
-									padding: '8px 12px',
-									marginBottom: '10px',
-									border: '1px solid #ddd',
-									borderRadius: '4px',
-								} }
-							/>
-							<div
-								style={ {
-									marginBottom: '10px',
-									fontSize: '12px',
-									color: '#666',
-								} }
-							>
-								{ sprintf(
-									/* translators: 1: selected count, 2: total count */
-									__(
-										'%1$d selected of %2$d participants',
-										'fair-audience'
-									),
-									selectedInviteParticipants.size,
-									allParticipants.length
-								) }
+							</p>
+						) : (
+							<div style={ { marginBottom: '15px' } }>
+								<MultiParticipantSelector
+									items={ allParticipants }
+									selection={ inviteSelection }
+									selectedCount={ invitedParticipants.length }
+									ignoreBlankSearch
+									disabled={ isSendingInvitations }
+									labels={ participantSelectorLabels() }
+									formatSummary={
+										formatParticipantSelectionSummary
+									}
+								/>
 							</div>
-							{ allParticipants.length === 0 ? (
-								<p>
-									{ __(
-										'No participants available.',
-										'fair-audience'
-									) }
-								</p>
-							) : (
-								<div
-									style={ {
-										maxHeight: '300px',
-										overflow: 'auto',
-										marginBottom: '15px',
-										border: '1px solid #ddd',
-										borderRadius: '4px',
-									} }
-								>
-									{ filteredInviteParticipants.map( ( p ) => (
-										<div
-											key={ p.id }
-											style={ {
-												padding: '10px 15px',
-												borderBottom: '1px solid #eee',
-												display: 'flex',
-												alignItems: 'center',
-												gap: '10px',
-											} }
-										>
-											<CheckboxControl
-												checked={ selectedInviteParticipants.has(
-													p.id
-												) }
-												disabled={
-													isSendingInvitations
-												}
-												onChange={ () =>
-													handleToggleInviteParticipant(
-														p.id
-													)
-												}
-											/>
-											<div>
-												<strong>
-													{ p.name } { p.surname }
-												</strong>
-												<br />
-												<span
-													style={ {
-														color: '#666',
-														fontSize: '12px',
-													} }
-												>
-													{ p.email }
-												</span>
-											</div>
-										</div>
-									) ) }
-									{ filteredInviteParticipants.length ===
-										0 && (
-										<p
-											style={ {
-												padding: '15px',
-												color: '#666',
-											} }
-										>
-											{ __(
-												'No participants match your search.',
-												'fair-audience'
-											) }
-										</p>
-									) }
-								</div>
-							) }
-						</>
-					) }
+						) ) }
 
 					{ invitationPreview.status !== 'idle' && (
 						<div style={ { marginBottom: '16px' } }>

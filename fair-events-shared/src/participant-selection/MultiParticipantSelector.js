@@ -19,7 +19,19 @@ import { useSearchResults } from './useSearchResults.js';
 
 const muted = { color: '#757575', fontSize: '12px' };
 
-const noReason = () => null;
+const noText = () => null;
+
+/**
+ * Enter in the search field or on a checkbox would submit a form the
+ * selector is placed in, such as one that sends an email.
+ *
+ * @param {KeyboardEvent} event Key press inside the selector.
+ */
+const keepEnterFromSubmitting = ( event ) => {
+	if ( event.key === 'Enter' && event.target.tagName === 'INPUT' ) {
+		event.preventDefault();
+	}
+};
 
 /**
  * @param {Object}   props                       Component props.
@@ -33,9 +45,11 @@ const noReason = () => null;
  * @param {Function} [props.orderItems]          Shown items → the same items in display order.
  * @param {Function} [props.getSearchFields]     Item → searchable text; defaults to name, surname and email.
  * @param {Function} [props.getIdentity]         Item → `{ name, detail }`; defaults to the participant identity.
+ * @param {Function} [props.getDescription]      Item → translated line about it, such as a role or status, or null.
  * @param {number}   [props.selectedCount]       Count to report; defaults to the size of the selection.
  * @param {boolean}  [props.showSelectAll]       Offer Select All / Deselect All for the shown eligible items.
  * @param {Element}  [props.controls]            Controls shown beside the search field.
+ * @param {boolean}  [props.disabled]            Block searching and changing the selection, as while an operation is pending.
  * @param {Object}   props.labels                Translated strings: `search`, `searchPlaceholder`, `noResults`,
  *                                               and as needed `selectAll`, `deselectAll`, `loading`, `searchError`,
  *                                               `retry`, `minSearchLength`, `unnamed` (item → label).
@@ -50,13 +64,15 @@ export default function MultiParticipantSelector( {
 	debounceMs,
 	minSearchLength,
 	ignoreBlankSearch = false,
-	getIneligibleReason = noReason,
+	getIneligibleReason = noText,
 	orderItems,
 	getSearchFields = participantSearchFields,
 	getIdentity,
+	getDescription = noText,
 	selectedCount,
 	showSelectAll = false,
 	controls = null,
+	disabled = false,
 	labels,
 	formatSummary,
 	className = '',
@@ -115,9 +131,18 @@ export default function MultiParticipantSelector( {
 	}
 
 	return (
-		<div
+		// A disabled fieldset natively disables every control inside it.
+		<fieldset
+			disabled={ disabled }
 			className={ `fair-participant-selector ${ className }`.trim() }
-			style={ { overflowWrap: 'anywhere' } }
+			style={ {
+				border: 0,
+				margin: 0,
+				minInlineSize: 0,
+				padding: 0,
+				overflowWrap: 'anywhere',
+			} }
+			onKeyDown={ keepEnterFromSubmitting }
 		>
 			<div
 				style={ {
@@ -204,6 +229,7 @@ export default function MultiParticipantSelector( {
 							const reason = getIneligibleReason( item );
 							const checked = selection.isSelected( id );
 							const identity = identify( item );
+							const description = getDescription( item );
 							return (
 								<li
 									key={ id }
@@ -231,9 +257,13 @@ export default function MultiParticipantSelector( {
 											.filter( Boolean )
 											.join( ' ' ) }
 										aria-describedby={
-											reason
-												? `${ rowId }-reason`
-												: undefined
+											[
+												description &&
+													`${ rowId }-description`,
+												reason && `${ rowId }-reason`,
+											]
+												.filter( Boolean )
+												.join( ' ' ) || undefined
 										}
 										__nextHasNoMarginBottom
 									/>
@@ -247,6 +277,14 @@ export default function MultiParticipantSelector( {
 												style={ muted }
 											>
 												{ identity.detail }
+											</div>
+										) }
+										{ description && (
+											<div
+												id={ `${ rowId }-description` }
+												style={ muted }
+											>
+												{ description }
 											</div>
 										) }
 										{ reason && (
@@ -272,6 +310,6 @@ export default function MultiParticipantSelector( {
 					</div>
 				) }
 			</div>
-		</div>
+		</fieldset>
 	);
 }

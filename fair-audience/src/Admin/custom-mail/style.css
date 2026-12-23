@@ -91,10 +91,6 @@
 	list-style: disc;
 }
 
-.fair-audience-custom-mail__table tr.is-not-receiving td {
-	color: #646970;
-}
-
 .fair-audience-custom-mail__table td {
 	overflow-wrap: anywhere;
 }

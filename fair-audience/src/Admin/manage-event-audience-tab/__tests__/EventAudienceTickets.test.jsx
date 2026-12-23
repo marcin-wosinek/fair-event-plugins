@@ -554,7 +554,11 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 
 	// The audience list follows the assignment: `assign` decides each
 	// request's outcome, and a successful one switches the list.
-	function mockAssignApi( { audience = [ PURCHASER ], assign } = {} ) {
+	function mockAssignApi( {
+		audience = [ PURCHASER ],
+		directory = DIRECTORY,
+		assign,
+	} = {} ) {
 		let rows = audience;
 		apiFetch.mockImplementation( ( { path, method, data } ) => {
 			if ( /\/tickets\/\d+\/assign$/.test( path ) && method === 'POST' ) {
@@ -568,7 +572,7 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 				return Promise.resolve( { ...TICKET_TWO, ...outcome } );
 			}
 			if ( path === '/fair-audience/v1/participants?per_page=0' ) {
-				return Promise.resolve( DIRECTORY );
+				return Promise.resolve( directory );
 			}
 			if ( path.endsWith( '/participants' ) ) {
 				return Promise.resolve( rows );
@@ -599,6 +603,34 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		return screen.findByRole( 'dialog' );
 	}
 
+	// jsdom has no layout; the suggestion list scrolls the active option.
+	beforeAll( () => {
+		window.HTMLElement.prototype.scrollIntoView = jest.fn();
+	} );
+	afterAll( () => {
+		delete window.HTMLElement.prototype.scrollIntoView;
+	} );
+
+	const holderField = ( modal ) =>
+		within( modal ).getByRole( 'combobox', {
+			name: 'Search by name or email',
+		} );
+	const searchHolder = async ( modal, value ) => {
+		const field = await within( modal ).findByRole( 'combobox', {
+			name: 'Search by name or email',
+		} );
+		fireEvent.focus( field );
+		fireEvent.change( field, { target: { value } } );
+	};
+	const holderOptions = ( modal ) =>
+		within( modal )
+			.queryAllByRole( 'option' )
+			.map( ( option ) => option.textContent );
+	const chooseHolder = async ( modal, value ) => {
+		await searchHolder( modal, value );
+		fireEvent.click( within( modal ).getByRole( 'option' ) );
+	};
+
 	const reviewButton = ( modal ) =>
 		within( modal ).getByRole( 'button', { name: 'Review change' } );
 	const confirmButton = ( modal ) =>
@@ -623,15 +655,54 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		);
 
 		// The current holder is not offered; everyone else is.
-		await within( modal ).findByRole( 'radio', {
-			name: 'Casey Companion (casey@example.com)',
-		} );
-		expect(
-			within( modal ).queryByRole( 'radio', { name: /Jane Doe/ } )
-		).not.toBeInTheDocument();
+		await searchHolder( modal, '' );
+		expect( holderOptions( modal ) ).toEqual( [
+			'Alex Otheralex@example.com',
+			'Casey Companioncasey@example.com',
+		] );
 
 		expect( reviewButton( modal ) ).toBeDisabled();
 		expect( modal ).toHaveTextContent( 'Choose a participant.' );
+	} );
+
+	it( 'lists the purchaser first, then the event’s audience, then everyone else', async () => {
+		mockAssignApi( {
+			audience: [
+				{
+					...PURCHASER,
+					tickets: [ owned( TICKET_ONE, 1 ) ],
+					assigned_away_ticket_count: 1,
+				},
+				{
+					...AFTER_ASSIGNMENT[ 1 ],
+					tickets: [ owned( TICKET_TWO, 2, CASEY ) ],
+				},
+				{
+					...PARTICIPANT,
+					id: 4,
+					participant_id: 30,
+					participant_name: 'Zed Listed',
+					participant_email: 'zed@example.com',
+					ticket_type_id: null,
+					tickets: [],
+				},
+			],
+			directory: [
+				{ id: 50, name: 'Aaron', surname: 'Else', email: 'a@x.test' },
+				{ id: 30, name: 'Zed', surname: 'Listed', email: 'z@x.test' },
+				...DIRECTORY.slice( 0, 2 ),
+			],
+		} );
+		renderAudience();
+
+		const modal = await openAssignModal();
+		await searchHolder( modal, '' );
+		// Casey holds the ticket, so isn't offered.
+		expect( holderOptions( modal ) ).toEqual( [
+			'Jane Doejane@example.comPurchaser',
+			'Zed Listedz@x.test',
+			'Aaron Elsea@x.test',
+		] );
 	} );
 
 	it( 'reviews and changes the holder to an existing participant, who then lists it', async () => {
@@ -639,18 +710,11 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		renderAudience();
 
 		const modal = await openAssignModal();
-		fireEvent.change(
-			within( modal ).getByLabelText( 'Search by name or email' ),
-			{ target: { value: 'casey' } }
-		);
-		expect(
-			within( modal ).queryByRole( 'radio', { name: /Alex Other/ } )
-		).not.toBeInTheDocument();
-		fireEvent.click(
-			await within( modal ).findByRole( 'radio', {
-				name: 'Casey Companion (casey@example.com)',
-			} )
-		);
+		await searchHolder( modal, 'casey' );
+		expect( holderOptions( modal ) ).toEqual( [
+			'Casey Companioncasey@example.com',
+		] );
+		fireEvent.click( within( modal ).getByRole( 'option' ) );
 		fireEvent.click( reviewButton( modal ) );
 
 		// The review names the ticket, both holders and the purchaser, and
@@ -796,11 +860,9 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 				name: 'Select Casey Companion (casey@example.com)',
 			} )
 		);
-		expect(
-			within( modal ).getByRole( 'radio', {
-				name: 'Casey Companion (casey@example.com)',
-			} )
-		).toBeChecked();
+		expect( holderField( modal ) ).toHaveValue(
+			'Casey Companion — casey@example.com'
+		);
 
 		fireEvent.click( reviewButton( modal ) );
 		fireEvent.click( confirmButton( modal ) );
@@ -900,11 +962,7 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		renderAudience();
 
 		const modal = await openAssignModal();
-		fireEvent.click(
-			await within( modal ).findByRole( 'radio', {
-				name: 'Casey Companion (casey@example.com)',
-			} )
-		);
+		await chooseHolder( modal, 'casey' );
 		fireEvent.click( reviewButton( modal ) );
 		fireEvent.click( confirmButton( modal ) );
 
@@ -944,11 +1002,7 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		renderAudience();
 
 		const modal = await openAssignModal();
-		fireEvent.click(
-			await within( modal ).findByRole( 'radio', {
-				name: 'Casey Companion (casey@example.com)',
-			} )
-		);
+		await chooseHolder( modal, 'casey' );
 		fireEvent.click( reviewButton( modal ) );
 		const confirm = confirmButton( modal );
 		fireEvent.click( confirm );
@@ -995,11 +1049,7 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		expect( modal ).toHaveTextContent(
 			'This ticket is checked in. Clear the check-in before giving the ticket to someone else.'
 		);
-		fireEvent.click(
-			await within( modal ).findByRole( 'radio', {
-				name: 'Casey Companion (casey@example.com)',
-			} )
-		);
+		await chooseHolder( modal, 'casey' );
 		expect( reviewButton( modal ) ).toBeDisabled();
 		expect( assignCalls() ).toHaveLength( 0 );
 	} );

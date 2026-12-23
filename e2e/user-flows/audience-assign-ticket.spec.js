@@ -174,12 +174,18 @@ test.describe( 'Change a ticket holder from the Audience tab', () => {
 			`Gil Guest (${ guestEmail })`,
 			`Paula Purchaser (${ buyerEmail })`,
 		] );
-		await dialog.getByLabel( 'Search by name or email' ).fill( buyerEmail );
-		const purchaserChoice = dialog.getByRole( 'radio', {
-			name: new RegExp( escapeRegExp( buyerEmail ) ),
+		const holderField = dialog.getByRole( 'combobox', {
+			name: 'Search by name or email',
 		} );
+		await holderField.fill( buyerEmail );
+		const purchaserChoice = dialog.getByRole( 'option' );
 		await expect( purchaserChoice ).toHaveCount( 1 );
-		await purchaserChoice.check();
+		await expect( purchaserChoice ).toContainText( buyerEmail );
+		await expect( purchaserChoice ).toContainText( 'Purchaser' );
+		await purchaserChoice.click();
+		await expect( holderField ).toHaveValue(
+			`Paula Purchaser — ${ buyerEmail }`
+		);
 		await dialog.getByRole( 'button', { name: 'Review change' } ).click();
 		await dialog
 			.getByRole( 'button', { name: 'Change ticket holder' } )
@@ -214,6 +220,66 @@ test.describe( 'Change a ticket holder from the Audience tab', () => {
 			/to Gil Guest/,
 			/from Gil Guest .* to Paula Purchaser/,
 		] );
+	} );
+
+	test( 'offers the existing participant when a new holder’s email is known', async ( {
+		page,
+		request,
+		seedEvent,
+	} ) => {
+		const event = seedEvent( 'free', { block: 'get-tickets' } );
+		const known = runScript(
+			'seed-participant-token.php',
+			'E2E_TOKEN',
+			String( event.eventDateId )
+		);
+		const purchase = await request.post(
+			'/wp-json/fair-events/v1/get-tickets',
+			{
+				data: {
+					event_date_id: event.eventDateId,
+					ticket_type_id: event.ticketTypeId,
+					name: 'Kim Purchaser',
+					email: `known-buyer-${ Date.now() }@example.test`,
+					quantity: 1,
+					_honeypot: '',
+				},
+			}
+		);
+		expect( purchase.ok(), await purchase.text() ).toBeTruthy();
+
+		await loginAsAdmin( page );
+		await page.goto(
+			`/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ event.eventDateId }&tab=audience`
+		);
+		await page
+			.getByRole( 'button', { name: /^Change holder of Ticket 1/ } )
+			.click();
+		const dialog = page.getByRole( 'dialog', {
+			name: /^Change ticket holder — Ticket 1/,
+		} );
+		await dialog
+			.getByRole( 'radio', { name: 'A new participant' } )
+			.check();
+		await dialog.getByLabel( 'Name', { exact: true } ).fill( 'Typed' );
+		await dialog.getByLabel( 'Email', { exact: true } ).fill( known.email );
+		const review = dialog.getByRole( 'button', { name: 'Review change' } );
+		await expect( review ).toBeDisabled();
+		await dialog
+			.getByRole( 'button', {
+				name: `Select ${ known.name } (${ known.email })`,
+			} )
+			.click();
+		await expect(
+			dialog.getByRole( 'combobox', { name: 'Search by name or email' } )
+		).toHaveValue( `${ known.name } — ${ known.email }` );
+		await review.click();
+		await dialog
+			.getByRole( 'button', { name: 'Change ticket holder' } )
+			.click();
+		await expect(
+			page.getByText( `Ticket holder changed to ${ known.name }.` )
+		).toBeVisible();
 	} );
 
 	test( 'the List, its printout and its export name the new holder', async ( {
@@ -367,13 +433,13 @@ test.describe( 'Change a ticket holder from the Audience tab', () => {
 				name: /^Change ticket holder — Ticket 1/,
 			} );
 			await dialog
-				.getByLabel( 'Search by name or email' )
+				.getByRole( 'combobox', { name: 'Search by name or email' } )
 				.fill( holder.email );
 			await dialog
-				.getByRole( 'radio', {
+				.getByRole( 'option', {
 					name: new RegExp( escapeRegExp( holder.email ) ),
 				} )
-				.check();
+				.click();
 			await dialog
 				.getByRole( 'button', { name: 'Review change' } )
 				.click();

@@ -23,6 +23,9 @@ import {
 } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
+import SingleParticipantSelector from 'fair-events-shared/src/participant-selection/SingleParticipantSelector.js';
+import { participantIdentity } from 'fair-events-shared/src/participant-selection/identity.js';
+import { singleParticipantLabels } from '../components/participantSelectionLabels.js';
 import { ticketLabel } from './ticketLabels.js';
 
 // Matches shown at once; searching narrows a longer list.
@@ -60,6 +63,14 @@ const directoryPerson = ( participant ) => ( {
 	email: participant.email || '',
 } );
 
+const personId = ( person ) => person.participant_id;
+
+const personIdentity = ( person ) =>
+	participantIdentity(
+		{ id: person.participant_id, name: person.name, email: person.email },
+		singleParticipantLabels().unnamed
+	);
+
 export default function AssignTicketModal( {
 	eventDateId,
 	ticket: initialTicket,
@@ -79,7 +90,6 @@ export default function AssignTicketModal( {
 	const [ mode, setMode ] = useState( 'existing' );
 	const [ participants, setParticipants ] = useState( [] );
 	const [ isLoading, setIsLoading ] = useState( true );
-	const [ search, setSearch ] = useState( '' );
 	// The chosen existing participant, as a ticket person.
 	const [ selected, setSelected ] = useState( null );
 	const [ name, setName ] = useState( '' );
@@ -103,38 +113,21 @@ export default function AssignTicketModal( {
 
 	// Everyone but the current holder: the purchaser first, then people
 	// already in this event's audience, then everyone else.
-	const matches = useMemo( () => {
-		const term = search.trim().toLowerCase();
-		const rank = ( p ) => {
-			if ( p.id === purchaserId ) return 0;
-			return audienceParticipantIds.includes( p.id ) ? 1 : 2;
+	const candidates = useMemo( () => {
+		const rank = ( person ) => {
+			if ( person.participant_id === purchaserId ) return 0;
+			return audienceParticipantIds.includes( person.participant_id )
+				? 1
+				: 2;
 		};
 		return participants
 			.filter( ( p ) => p.id !== holderId )
-			.filter(
-				( p ) =>
-					! term ||
-					`${ p.name || '' } ${ p.surname || '' }`
-						.toLowerCase()
-						.includes( term ) ||
-					( p.email || '' ).toLowerCase().includes( term )
-			)
+			.map( directoryPerson )
 			.sort(
 				( a, b ) =>
-					rank( a ) - rank( b ) ||
-					`${ a.name || '' } ${ a.surname || '' }`.localeCompare(
-						`${ b.name || '' } ${ b.surname || '' }`
-					)
+					rank( a ) - rank( b ) || a.name.localeCompare( b.name )
 			);
-	}, [
-		participants,
-		search,
-		holderId,
-		purchaserId,
-		audienceParticipantIds,
-	] );
-
-	const shownMatches = matches.slice( 0, MAX_MATCHES );
+	}, [ participants, holderId, purchaserId, audienceParticipantIds ] );
 
 	// An existing participant already using the email typed for a new one:
 	// they are offered instead, and their profile is never changed.
@@ -184,7 +177,6 @@ export default function AssignTicketModal( {
 
 	const handleSelectExisting = ( person ) => {
 		setMode( 'existing' );
-		setSearch( person.email || person.name || '' );
 		setSelected( person );
 		setError( null );
 	};
@@ -308,81 +300,29 @@ export default function AssignTicketModal( {
 				} }
 			/>
 
-			{ mode === 'existing' && (
-				<VStack spacing={ 2 }>
-					<TextControl
+			{ mode === 'existing' &&
+				( isLoading ? (
+					<Spinner />
+				) : (
+					<SingleParticipantSelector
 						label={ __(
 							'Search by name or email',
 							'fair-audience'
 						) }
-						value={ search }
-						onChange={ setSearch }
-						__nextHasNoMarginBottom
-						__next40pxDefaultSize
+						value={ selected }
+						onChange={ setSelected }
+						items={ candidates }
+						getId={ personId }
+						getIdentity={ personIdentity }
+						getDescription={ ( person ) =>
+							person.participant_id === purchaserId
+								? __( 'Purchaser', 'fair-audience' )
+								: null
+						}
+						maxResults={ MAX_MATCHES }
+						labels={ singleParticipantLabels() }
 					/>
-					{ isLoading && <Spinner /> }
-					{ ! isLoading && shownMatches.length === 0 && (
-						<p className="fair-audience-assign-ticket__note">
-							{ __(
-								'No participants match your search.',
-								'fair-audience'
-							) }
-						</p>
-					) }
-					{ ! isLoading && shownMatches.length > 0 && (
-						<ul
-							className="fair-audience-assign-ticket__matches"
-							aria-label={ __( 'Participants', 'fair-audience' ) }
-						>
-							{ shownMatches.map( ( p ) => (
-								<li key={ p.id }>
-									<label>
-										<input
-											type="radio"
-											name="fair-audience-assign-ticket"
-											checked={
-												selected?.participant_id ===
-												p.id
-											}
-											onChange={ () =>
-												setSelected(
-													directoryPerson( p )
-												)
-											}
-										/>
-										<span>
-											{ personLabel(
-												directoryPerson( p )
-											) }
-											{ p.id === purchaserId && (
-												<span className="fair-audience-audience-table__badge">
-													{ __(
-														'Purchaser',
-														'fair-audience'
-													) }
-												</span>
-											) }
-										</span>
-									</label>
-								</li>
-							) ) }
-						</ul>
-					) }
-					{ matches.length > MAX_MATCHES && (
-						<p className="fair-audience-assign-ticket__note">
-							{ sprintf(
-								/* translators: 1: number of participants shown, 2: number of participants matching */
-								__(
-									'Showing %1$d of %2$d. Search to narrow the list.',
-									'fair-audience'
-								),
-								MAX_MATCHES,
-								matches.length
-							) }
-						</p>
-					) }
-				</VStack>
-			) }
+				) ) }
 
 			{ mode === 'new' && (
 				<VStack spacing={ 3 }>

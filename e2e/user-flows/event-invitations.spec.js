@@ -211,6 +211,54 @@ test.describe( 'Review event invitations before sending', () => {
 		);
 	} );
 
+	test( 'from Event Participants: people picked across searches, only the eligible are mailed', async ( {
+		page,
+		request,
+	} ) => {
+		await loginAsAdmin( page );
+		await page.goto(
+			`/wp-admin/admin.php?page=fair-audience-event-participants&event_date_id=${ created.dateId }`
+		);
+		await page.getByRole( 'button', { name: 'Send Invitation' } ).click();
+		const dialog = page.getByRole( 'dialog', {
+			name: 'Send Event Invitations',
+		} );
+		const openPeople = () =>
+			dialog.getByRole( 'button', { name: 'By Participant' } ).click();
+		await openPeople();
+
+		const search = dialog.getByRole( 'searchbox', {
+			name: 'Search participants',
+		} );
+		for ( const key of [ 'ada', 'bo', 'cy', 'di' ] ) {
+			await search.fill( email( key ) );
+			await expect( dialog.getByRole( 'checkbox' ) ).toHaveCount( 1 );
+			await dialog.getByRole( 'checkbox' ).check();
+		}
+		await expect(
+			dialog.getByText( '4 participants selected, 1 shown' )
+		).toBeVisible();
+
+		// The choice survives a look at the groups.
+		await dialog.getByRole( 'button', { name: 'By Group' } ).click();
+		await openPeople();
+
+		const summary = dialog.getByRole( 'region', {
+			name: 'Invitation summary',
+		} );
+		await expect( summary ).toContainText( '4 people selected:' );
+		await expect( summary ).toContainText(
+			'2 people will receive this invitation.'
+		);
+		await dialog
+			.getByRole( 'button', { name: 'Send 2 invitations' } )
+			.click();
+		await expect( dialog ).toBeHidden();
+		expect( await delivered( request ) ).toEqual(
+			[ email( 'ada' ), email( 'bo' ) ].sort()
+		);
+	} );
+
 	test( 'from the Audience tab: sends to the invited groups as summarized', async ( {
 		page,
 		request,

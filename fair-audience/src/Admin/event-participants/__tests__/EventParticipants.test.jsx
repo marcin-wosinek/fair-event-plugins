@@ -809,6 +809,61 @@ describe( 'EventParticipants — removal and feedback (#1775)', () => {
 		await waitFor( () => expect( dialog ).not.toBeInTheDocument() );
 	} );
 
+	it( 'keeps people selected across searches and tabs, and clears them on close', async () => {
+		mockInvitationApi( {
+			preview: ( { data } ) =>
+				Promise.resolve( {
+					...PREVIEW,
+					candidate_count: data.participant_ids.length,
+					eligible_count: data.participant_ids.length,
+					eligible_participant_ids: data.participant_ids,
+				} ),
+		} );
+		render( <EventParticipants /> );
+
+		let dialog = await openInvitation();
+		await pickPerson( dialog );
+		const search = () =>
+			within( dialog ).getByRole( 'searchbox', {
+				name: 'Search participants',
+			} );
+		fireEvent.change( search(), { target: { value: 'jane' } } );
+		expect( within( dialog ).getAllByRole( 'checkbox' ) ).toHaveLength( 1 );
+		await act( async () => {
+			fireEvent.click( within( dialog ).getByRole( 'checkbox' ) );
+		} );
+		expect(
+			within( dialog ).getByText( '2 participants selected, 1 shown' )
+		).toBeInTheDocument();
+
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', { name: 'By Group' } )
+		);
+		await act( async () => {
+			fireEvent.click(
+				within( dialog ).getByRole( 'button', {
+					name: 'By Participant',
+				} )
+			);
+		} );
+		expect( search() ).toHaveValue( 'jane' );
+		expect(
+			await within( dialog ).findByRole( 'button', {
+				name: 'Send 2 invitations',
+			} )
+		).toBeEnabled();
+
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', { name: 'Cancel' } )
+		);
+		await waitFor( () => expect( dialog ).not.toBeInTheDocument() );
+		dialog = await openInvitation();
+		expect( search() ).toHaveValue( '' );
+		within( dialog )
+			.getAllByRole( 'checkbox' )
+			.forEach( ( box ) => expect( box ).not.toBeChecked() );
+	} );
+
 	it( 'keeps the invitation selection when sending fails', async () => {
 		mockInvitationApi( {
 			send: () => Promise.reject( { message: 'Mail server is down.' } ),

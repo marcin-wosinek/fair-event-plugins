@@ -39,6 +39,7 @@ test.describe( 'Email the participants of an event occurrence', () => {
 		occurrenceId: 0,
 		otherOccurrenceId: 0,
 		participantIds: [],
+		groupId: 0,
 		subjects: [],
 	};
 	let stamp;
@@ -145,6 +146,13 @@ test.describe( 'Email the participants of an event occurrence', () => {
 				}
 			}
 		}
+		if ( created.groupId ) {
+			await remove(
+				request,
+				`/fair-audience/v1/groups/${ created.groupId }`
+			);
+			created.groupId = 0;
+		}
 		for ( const id of created.participantIds ) {
 			await remove( request, `/fair-audience/v1/participants/${ id }` );
 		}
@@ -164,6 +172,58 @@ test.describe( 'Email the participants of an event occurrence', () => {
 		created.participantIds = [];
 		created.subjects = [];
 	} );
+
+	/**
+	 * Add one more person, to the first occurrence.
+	 *
+	 * @param {import('@playwright/test').APIRequestContext} request Request.
+	 * @param {string}                                       name    First name.
+	 * @param {string}                                       profile Email profile.
+	 * @return {Promise<Object>} The person, with their participant ID.
+	 */
+	async function addAttendee( request, name, profile = 'marketing' ) {
+		const person = {
+			name,
+			surname: `Attendee${ stamp }`,
+			email: `mail-flow-${ name.toLowerCase() }-${ stamp }@example.test`,
+		};
+		const { id } = await post( request, '/fair-audience/v1/participants', {
+			...person,
+			email_profile: profile,
+		} );
+		created.participantIds.push( id );
+		await post(
+			request,
+			`/fair-audience/v1/event-dates/${ created.occurrenceId }/participants/batch`,
+			{ participant_ids: [ id ], label: 'signed_up' }
+		);
+		return { ...person, id };
+	}
+
+	const recipientBox = ( page, person ) =>
+		page.getByRole( 'checkbox', {
+			name: `${ person.name } ${ person.surname } ${ person.email }`,
+		} );
+
+	const recipientSearch = ( page ) =>
+		page.getByRole( 'searchbox', { name: 'Search participants' } );
+
+	/**
+	 * Write the subject and content, then send.
+	 *
+	 * @param {import('@playwright/test').Page} page    Playwright page.
+	 * @param {string}                          subject Email subject.
+	 */
+	async function writeAndSend( page, subject ) {
+		created.subjects.push( subject );
+		await page.getByRole( 'textbox', { name: 'Subject' } ).fill( subject );
+		await page
+			.frameLocator( '#custom-mail-content_ifr' )
+			.locator( 'body' )
+			.click();
+		await page.keyboard.type( 'Doors open at half past nine.' );
+		await page.getByRole( 'button', { name: 'Send email' } ).click();
+	}
 
 	/**
 	 * Pick the first occurrence, write the email and send it.
@@ -289,6 +349,132 @@ test.describe( 'Email the participants of an event occurrence', () => {
 		await expect(
 			page.getByRole( 'heading', { name: 'Mail History' } )
 		).toBeFocused();
+	} );
+
+	test( 'with the experimental plugin deactivated: excludes, includes again and mails who is checked', async ( {
+		page,
+		request,
+	} ) => {
+		wpCli( 'plugin deactivate fair-audience-experimental' );
+		const nora = await addAttendee( request, 'Nora' );
+		const omar = await addAttendee( request, 'Omar' );
+		const dina = await addAttendee( request, 'Dina', 'declined' );
+		const subject = `Mail flow exclusions ${ stamp }`;
+
+		await loginAsAdmin( page );
+		await page.goto( PAGE_URL );
+		await page
+			.getByRole( 'combobox', { name: 'Event' } )
+			.selectOption( String( created.occurrenceId ) );
+
+		const preview = page.locator( '.fair-audience-custom-mail__preview' );
+		await expect( preview ).toContainText(
+			'3 people will receive this email.'
+		);
+		await expect( recipientBox( page, dina ) ).toBeDisabled();
+		await expect( preview ).toContainText( 'No marketing consent' );
+
+		await recipientBox( page, nora ).uncheck();
+		await recipientBox( page, omar ).uncheck();
+		await expect( preview ).toContainText(
+			'1 person will receive this email.'
+		);
+		await recipientBox( page, omar ).check();
+
+		// A search only hides people, and Enter in it sends nothing.
+		await recipientSearch( page ).fill( omar.email );
+		await recipientSearch( page ).press( 'Enter' );
+		await expect( recipientBox( page, nora ) ).toHaveCount( 0 );
+		await expect( preview ).toContainText(
+			'2 people will receive this email.'
+		);
+
+		// Without the consent filter Dina can be reached; Nora stays out.
+		const marketing = page.getByRole( 'checkbox', {
+			name: 'Marketing email',
+		} );
+		await marketing.uncheck();
+		await expect( preview ).toContainText(
+			'3 people will receive this email.'
+		);
+		await recipientSearch( page ).fill( '' );
+		await expect( recipientBox( page, nora ) ).not.toBeChecked();
+		await expect( recipientBox( page, dina ) ).toBeChecked();
+		await marketing.check();
+		await expect( preview ).toContainText(
+			'2 people will receive this email.'
+		);
+		await expect( recipientBox( page, nora ) ).not.toBeChecked();
+
+		await writeAndSend( page, subject );
+		await expect(
+			page.locator( '.fair-audience-custom-mail__result' )
+		).toContainText( '2 emails were sent.' );
+		expect( ( await deliveredTo( request, subject ) ).sort() ).toEqual(
+			[ attendee.email, omar.email ].sort()
+		);
+	} );
+
+	test( 'with both plugins active: counts the whole audience and mails a group without the excluded', async ( {
+		page,
+		request,
+	} ) => {
+		const nora = await addAttendee( request, 'Nora' );
+		const omar = await addAttendee( request, 'Omar' );
+		const groupName = `Mail flow group ${ stamp }`;
+		created.groupId = (
+			await post( request, '/fair-audience/v1/groups', {
+				name: groupName,
+			} )
+		).id;
+		for ( const { id } of [ nora, omar ] ) {
+			await post(
+				request,
+				`/fair-audience/v1/groups/${ created.groupId }/participants`,
+				{ participant_id: id }
+			);
+		}
+		const subject = `Mail flow group ${ stamp }`;
+
+		// The whole audience is previewed first, whoever it holds.
+		const everyone = await post(
+			request,
+			'/fair-audience/v1/custom-mail/preview',
+			{ is_marketing: true }
+		);
+		const reachable = everyone.filter(
+			( r ) => r.has_valid_email && ! r.would_skip_marketing
+		).length;
+
+		await loginAsAdmin( page );
+		await page.goto( PAGE_URL );
+		const preview = page.locator( '.fair-audience-custom-mail__preview' );
+		await expect( preview ).toContainText(
+			`${ reachable } people will receive this email.`
+		);
+		await recipientSearch( page ).fill( nora.email );
+		await recipientBox( page, nora ).uncheck();
+		await expect( preview ).toContainText(
+			`${ reachable - 1 } people will receive this email.`
+		);
+		await recipientSearch( page ).fill( '' );
+
+		// Narrowing to her group keeps her excluded.
+		await page
+			.getByRole( 'checkbox', { name: `${ groupName } (2)` } )
+			.check();
+		await expect( preview ).toContainText(
+			'1 person will receive this email.'
+		);
+		await expect( recipientBox( page, nora ) ).not.toBeChecked();
+
+		await writeAndSend( page, subject );
+		await expect(
+			page.locator( '.fair-audience-custom-mail__result' )
+		).toContainText( '1 email was sent.' );
+		expect( await deliveredTo( request, subject ) ).toEqual( [
+			omar.email,
+		] );
 	} );
 
 	test( 'with both plugins active: one page, one email per recipient', async ( {

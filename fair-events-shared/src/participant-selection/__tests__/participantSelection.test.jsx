@@ -246,6 +246,60 @@ describe( 'MultiParticipantSelector', () => {
 		expect( rowNames( 'A' )[ 0 ] ).toBe( 'nameless@example.test' );
 	} );
 
+	it( 'describes a person with their extra line and the reason together', () => {
+		render(
+			<Multi
+				region="People"
+				items={ PEOPLE.slice( 0, 2 ) }
+				getDescription={ ( p ) =>
+					p.id === 1 ? 'Collaborator' : null
+				}
+				getIneligibleReason={ ( p ) =>
+					p.id === 1 ? 'No consent.' : null
+				}
+			/>
+		);
+		expect( box( 'People', 0 ) ).toHaveAccessibleDescription(
+			'Collaborator No consent.'
+		);
+		expect( box( 'People', 1 ) ).not.toHaveAttribute( 'aria-describedby' );
+	} );
+
+	it( 'locks every control while disabled and keeps the selection', () => {
+		const props = {
+			region: 'People',
+			items: PEOPLE,
+			showSelectAll: true,
+		};
+		const { rerender } = render( <Multi { ...props } /> );
+		fireEvent.click( box( 'People', 1 ) );
+		rerender( <Multi { ...props } disabled /> );
+		for ( const control of [
+			...screen.getAllByRole( 'checkbox' ),
+			screen.getByRole( 'searchbox' ),
+			screen.getByRole( 'button', { name: 'Select All' } ),
+		] ) {
+			expect( control ).toBeDisabled();
+		}
+		expect( ids( 'People' ) ).toBe( '2' );
+
+		rerender( <Multi { ...props } /> );
+		expect( box( 'People', 1 ) ).toBeEnabled();
+		expect( box( 'People', 1 ) ).toBeChecked();
+	} );
+
+	it( 'keeps Enter from submitting a surrounding form', () => {
+		render( <Multi region="People" items={ PEOPLE } /> );
+		for ( const control of [
+			screen.getByRole( 'searchbox' ),
+			box( 'People', 0 ),
+		] ) {
+			expect( fireEvent.keyDown( control, { key: 'Enter' } ) ).toBe(
+				false
+			);
+		}
+	} );
+
 	it( 'keeps independent instances apart', () => {
 		render(
 			<>
@@ -485,6 +539,32 @@ describe( 'SingleParticipantSelector', () => {
 		typeInCombobox( 'bruno' );
 		fireEvent.click( screen.getByRole( 'option' ) );
 		expect( onChange ).toHaveBeenLastCalledWith( PEOPLE[ 1 ] );
+	} );
+
+	it( 'lists at most maxResults in caller order, says so, and shows descriptions', () => {
+		render(
+			<Single
+				items={ PEOPLE }
+				orderItems={ ( list ) => [ ...list ].reverse() }
+				maxResults={ 2 }
+				getDescription={ ( p ) => ( p.id === 5 ? 'Purchaser' : null ) }
+				labels={ {
+					...LABELS,
+					moreResults: ( { shown, total } ) =>
+						`Showing ${ shown } of ${ total }.`,
+				} }
+			/>
+		);
+		typeInCombobox( '' );
+		expect( options() ).toEqual( [
+			'nameless@example.testPurchaser',
+			'Carla',
+		] );
+		expect( screen.getByText( 'Showing 2 of 5.' ) ).toBeInTheDocument();
+
+		typeInCombobox( 'bruno' );
+		expect( options() ).toEqual( [ 'Bruno Díazbruno@example.test' ] );
+		expect( screen.queryByText( /^Showing/ ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'shows ineligible people with their reason and refuses them', () => {

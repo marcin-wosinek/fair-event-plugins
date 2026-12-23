@@ -32,6 +32,25 @@ export const participantSelectorLabels = () => ( {
 } );
 
 /**
+ * Labels for the single participant selector.
+ *
+ * @return {Object} Translated labels.
+ */
+export const singleParticipantLabels = () => ( {
+	unnamed: participantSelectorLabels().unnamed,
+	moreResults: ( { shown, total } ) =>
+		sprintf(
+			/* translators: 1: number of participants shown, 2: number of participants matching */
+			__(
+				'Showing %1$d of %2$d. Search to narrow the list.',
+				'fair-audience'
+			),
+			shown,
+			total
+		),
+} );
+
+/**
  * The selected and shown counts under the search field.
  *
  * @param {Object} counts          Counts.
