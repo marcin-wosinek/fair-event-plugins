@@ -1,9 +1,10 @@
 /**
  * WordPress dependencies
  */
-import { useState, useEffect, useRef } from '@wordpress/element';
+import { useState, useEffect, useMemo, useRef } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
+import { DataViews } from '@wordpress/dataviews';
 import {
 	Card,
 	CardHeader,
@@ -12,7 +13,6 @@ import {
 	Spinner,
 	Notice,
 	Modal,
-	SearchControl,
 	TextControl,
 	TextareaControl,
 	__experimentalVStack as VStack,
@@ -33,6 +33,71 @@ const VENUE_FIELDS = [
 	'instagram_handle',
 	'website_url',
 ];
+
+const DEFAULT_LAYOUTS = {
+	table: {},
+};
+
+// No `sort`, `page` or `perPage`: the server returns venues alphabetically,
+// and every match stays on one page so "Select all" covers all of them.
+const DEFAULT_VIEW = {
+	type: 'table',
+	search: '',
+	filters: [],
+	titleField: 'name',
+	fields: [ 'address' ],
+	layout: {
+		enableMoving: false,
+		styles: { address: { width: '45%' } },
+	},
+};
+
+const FIELDS = [
+	{
+		id: 'name',
+		label: __( 'Name', 'fair-events' ),
+		enableSorting: false,
+		enableHiding: false,
+		filterBy: false,
+		getValue: ( { item } ) => item.name,
+		render: ( { item } ) => (
+			<span data-venue-id={ item.id }>
+				{ item.maps_url ? (
+					<a
+						href={ item.maps_url }
+						target="_blank"
+						rel="noopener noreferrer"
+						aria-label={ sprintf(
+							/* translators: %s is the venue name. */
+							__(
+								'%s — open in Google Maps (opens in a new tab)',
+								'fair-events'
+							),
+							item.name
+						) }
+					>
+						{ item.name }
+					</a>
+				) : (
+					item.name
+				) }
+			</span>
+		),
+	},
+	{
+		id: 'address',
+		label: __( 'Address', 'fair-events' ),
+		enableSorting: false,
+		enableHiding: false,
+		filterBy: false,
+		getValue: ( { item } ) => item.address || '',
+		render: ( { item } ) =>
+			item.address || <em>{ __( 'No address', 'fair-events' ) }</em>,
+	},
+];
+
+// DataViews compares selected IDs as strings.
+const getVenueId = ( venue ) => String( venue.id );
 
 /**
  * Replace a decimal-comma separator with a dot, unless the value already
@@ -158,6 +223,8 @@ export function filterVenues( venues, query ) {
 const VenuesApp = ( { canDeleteVenues = false } ) => {
 	const [ venues, setVenues ] = useState( [] );
 	const [ loading, setLoading ] = useState( true );
+	const [ hasLoaded, setHasLoaded ] = useState( false );
+	const [ loadError, setLoadError ] = useState( null );
 	const [ error, setError ] = useState( null );
 	const [ success, setSuccess ] = useState( null );
 	const [ isFormOpen, setIsFormOpen ] = useState( false );
@@ -176,23 +243,27 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 	const [ isDeleting, setIsDeleting ] = useState( false );
 	const [ deleteError, setDeleteError ] = useState( null );
 	const [ deleteOutcomeUnknown, setDeleteOutcomeUnknown ] = useState( false );
-	const [ selectedVenues, setSelectedVenues ] = useState( new Set() );
-	const [ searchQuery, setSearchQuery ] = useState( '' );
+	const [ view, setView ] = useState( DEFAULT_VIEW );
+	const [ selection, setSelection ] = useState( [] );
 	const [ isImporting, setIsImporting ] = useState( false );
 	const [ mapsPreviewUrl, setMapsPreviewUrl ] = useState( null );
 	const [ isMapsPreviewLoading, setIsMapsPreviewLoading ] = useState( false );
 	const [ mapsPreviewError, setMapsPreviewError ] = useState( null );
 	const mapsPreviewRequest = useRef( 0 );
 
-	const matchingVenues = filterVenues( venues, searchQuery );
-	// Only venues that are both visible and still loaded count as selected,
-	// so hidden or deleted venues can never be exported.
-	const selectedMatchingVenues = matchingVenues.filter( ( v ) =>
-		selectedVenues.has( v.id )
+	const listRef = useRef( null );
+	const addButtonRef = useRef( null );
+	// The venue whose row gets keyboard focus once its dialog is gone.
+	const focusVenueIdRef = useRef( null );
+
+	const matchingVenues = useMemo(
+		() => filterVenues( venues, view.search ),
+		[ venues, view.search ]
 	);
-	const allMatchingSelected =
-		matchingVenues.length > 0 &&
-		selectedMatchingVenues.length === matchingVenues.length;
+	const paginationInfo = useMemo(
+		() => ( { totalItems: matchingVenues.length, totalPages: 1 } ),
+		[ matchingVenues ]
+	);
 
 	const coordinateError = getCoordinateError(
 		formData.latitude,
@@ -259,23 +330,55 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 		coordinateError,
 	] );
 
+	// Venues that are gone also leave the selection.
+	const applyVenues = ( data ) => {
+		const ids = new Set( data.map( getVenueId ) );
+		setVenues( data );
+		setSelection( ( prev ) => prev.filter( ( id ) => ids.has( id ) ) );
+		setHasLoaded( true );
+	};
+
 	const loadVenues = async () => {
 		setLoading( true );
-		setError( null );
+		setLoadError( null );
 
 		try {
 			const data = await apiFetch( {
 				path: '/fair-events/v1/venues',
 			} );
-			setVenues( data );
+			applyVenues( data );
 		} catch ( err ) {
-			setError(
+			setLoadError(
 				err.message || __( 'Failed to load venues.', 'fair-events' )
 			);
 		} finally {
 			setLoading( false );
 		}
 	};
+
+	// A menu item that opened a dialog is gone by the time the dialog closes,
+	// and DataViews makes the table inert while it reloads. Hand focus back
+	// once both are over, unless the user has moved on by then.
+	const isDialogOpen = isFormOpen || !! deleteTarget;
+	useEffect( () => {
+		if ( isDialogOpen || loading || focusVenueIdRef.current === null ) {
+			return;
+		}
+		const { activeElement, body } = document;
+		if ( ! activeElement || activeElement === body ) {
+			const row = listRef.current
+				?.querySelector(
+					`[data-venue-id="${ focusVenueIdRef.current }"]`
+				)
+				?.closest( 'tr' );
+			(
+				row?.querySelector( 'button[aria-haspopup]' ) ||
+				listRef.current?.querySelector( 'input[type="search"]' ) ||
+				addButtonRef.current
+			)?.focus();
+		}
+		focusVenueIdRef.current = null;
+	}, [ isDialogOpen, loading ] );
 
 	const handleCreate = () => {
 		setEditingVenue( null );
@@ -292,6 +395,7 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 	};
 
 	const handleEdit = ( venue ) => {
+		focusVenueIdRef.current = venue.id;
 		setEditingVenue( venue );
 		setFormData( {
 			name: venue.name,
@@ -306,6 +410,7 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 	};
 
 	const handleDelete = ( venue ) => {
+		focusVenueIdRef.current = venue.id;
 		setDeleteError( null );
 		setDeleteOutcomeUnknown( false );
 		setDeleteTarget( venue );
@@ -341,6 +446,8 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 			} );
 			closeDeleteDialog();
 			setSuccess( deletedMessage );
+			// Drop the row at once, also when the refresh fails.
+			applyVenues( venues.filter( ( v ) => v.id !== venue.id ) );
 			loadVenues();
 		} catch ( err ) {
 			// A failed request says nothing certain about what was saved, so
@@ -349,7 +456,8 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 				const data = await apiFetch( {
 					path: '/fair-events/v1/venues',
 				} );
-				setVenues( data );
+				applyVenues( data );
+				setLoadError( null );
 				if ( data.some( ( v ) => v.id === venue.id ) ) {
 					setDeleteError(
 						sprintf(
@@ -445,33 +553,15 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 		setEditingVenue( null );
 	};
 
-	const toggleVenueSelection = ( id ) => {
-		setSelectedVenues( ( prev ) => {
-			const next = new Set( prev );
-			if ( next.has( id ) ) {
-				next.delete( id );
-			} else {
-				next.add( id );
-			}
-			return next;
-		} );
-	};
-
-	const toggleAllVenues = () => {
-		if ( allMatchingSelected ) {
-			setSelectedVenues( new Set() );
-		} else {
-			setSelectedVenues( new Set( matchingVenues.map( ( v ) => v.id ) ) );
+	const handleChangeView = ( nextView ) => {
+		if ( nextView.search !== view.search ) {
+			setSelection( [] );
 		}
+		setView( nextView );
 	};
 
-	const handleSearchChange = ( value ) => {
-		setSearchQuery( value );
-		setSelectedVenues( new Set() );
-	};
-
-	const handleExport = () => {
-		const venuesToExport = selectedMatchingVenues.map( ( v ) => {
+	const handleExport = ( items ) => {
+		const venuesToExport = items.map( ( v ) => {
 			const exported = {};
 			VENUE_FIELDS.forEach( ( field ) => {
 				if ( v[ field ] ) {
@@ -583,6 +673,34 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 		}
 	};
 
+	const actions = useMemo(
+		() => [
+			{
+				id: 'edit',
+				label: __( 'Edit', 'fair-events' ),
+				isPrimary: true,
+				callback: ( [ venue ] ) => handleEdit( venue ),
+			},
+			{
+				id: 'export',
+				label: __( 'Export', 'fair-events' ),
+				supportsBulk: true,
+				callback: handleExport,
+			},
+			...( canDeleteVenues
+				? [
+						{
+							id: 'delete',
+							label: __( 'Delete', 'fair-events' ),
+							callback: ( [ venue ] ) => handleDelete( venue ),
+						},
+					]
+				: [] ),
+		],
+		// The handlers only call state setters and write refs.
+		[ canDeleteVenues ]
+	);
+
 	return (
 		<div className="wrap fair-events-venues">
 			<h1>{ __( 'Venues', 'fair-events' ) }</h1>
@@ -594,6 +712,21 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 					onRemove={ () => setError( null ) }
 				>
 					{ error }
+				</Notice>
+			) }
+
+			{ loadError && (
+				<Notice
+					status="error"
+					isDismissible={ false }
+					actions={ [
+						{
+							label: __( 'Refresh the list', 'fair-events' ),
+							onClick: loadVenues,
+						},
+					] }
+				>
+					{ loadError }
 				</Notice>
 			) }
 
@@ -611,14 +744,6 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 				<CardHeader>
 					<h2>{ __( 'All Venues', 'fair-events' ) }</h2>
 					<HStack spacing={ 2 } expanded={ false }>
-						{ selectedMatchingVenues.length > 0 && (
-							<Button
-								variant="secondary"
-								onClick={ handleExport }
-							>
-								{ __( 'Export Selected', 'fair-events' ) }
-							</Button>
-						) }
 						<Button
 							variant="secondary"
 							onClick={ () =>
@@ -640,179 +765,75 @@ const VenuesApp = ( { canDeleteVenues = false } ) => {
 							style={ { display: 'none' } }
 							onChange={ handleImport }
 						/>
-						<Button variant="primary" onClick={ handleCreate }>
+						<Button
+							ref={ addButtonRef }
+							variant="primary"
+							onClick={ handleCreate }
+						>
 							{ __( 'Add New Venue', 'fair-events' ) }
 						</Button>
 					</HStack>
 				</CardHeader>
-				<CardBody>
-					<VStack spacing={ 4 }>
-						{ loading && (
-							<div className="venues-loading">
-								<Spinner />
-								<p>
-									{ __( 'Loading venues...', 'fair-events' ) }
-								</p>
-							</div>
-						) }
-
-						{ ! loading && venues.length === 0 && (
-							<div className="venues-empty">
+				{ ! hasLoaded && loading && (
+					<CardBody>
+						<div className="venues-loading" role="status">
+							<Spinner />
+							<p>{ __( 'Loading venues...', 'fair-events' ) }</p>
+						</div>
+					</CardBody>
+				) }
+				{ hasLoaded && venues.length === 0 && (
+					<CardBody>
+						<p className="venues-empty">
+							{ __(
+								'No venues found. Create your first venue to get started.',
+								'fair-events'
+							) }
+						</p>
+					</CardBody>
+				) }
+				{ venues.length > 0 && (
+					<CardBody ref={ listRef }>
+						<DataViews
+							data={ matchingVenues }
+							fields={ FIELDS }
+							view={ view }
+							onChangeView={ handleChangeView }
+							paginationInfo={ paginationInfo }
+							defaultLayouts={ DEFAULT_LAYOUTS }
+							actions={ actions }
+							getItemId={ getVenueId }
+							isLoading={ loading }
+							selection={ selection }
+							onChangeSelection={ setSelection }
+							empty={
 								<p>
 									{ __(
-										'No venues found. Create your first venue to get started.',
+										'No matching venues.',
+										'fair-events'
+									) }
+								</p>
+							}
+						>
+							<div className="fair-events-venues__toolbar">
+								<DataViews.Search
+									label={ __(
+										'Search venues',
+										'fair-events'
+									) }
+								/>
+								<p className="description">
+									{ __(
+										'Search by name or address',
 										'fair-events'
 									) }
 								</p>
 							</div>
-						) }
-
-						{ ! loading && venues.length > 0 && (
-							<SearchControl
-								__nextHasNoMarginBottom
-								label={ __( 'Search venues', 'fair-events' ) }
-								hideLabelFromVision={ false }
-								help={ __(
-									'Search by name or address',
-									'fair-events'
-								) }
-								placeholder={ __(
-									'Search venues',
-									'fair-events'
-								) }
-								value={ searchQuery }
-								onChange={ handleSearchChange }
-							/>
-						) }
-
-						{ ! loading &&
-							venues.length > 0 &&
-							matchingVenues.length === 0 && (
-								<div className="venues-no-matches">
-									<p>
-										{ __(
-											'No matching venues.',
-											'fair-events'
-										) }
-									</p>
-								</div>
-							) }
-
-						{ ! loading && matchingVenues.length > 0 && (
-							<table className="wp-list-table widefat fixed striped">
-								<thead>
-									<tr>
-										<td className="check-column">
-											<input
-												type="checkbox"
-												checked={ allMatchingSelected }
-												onChange={ toggleAllVenues }
-												aria-label={ __(
-													'Select all matching venues',
-													'fair-events'
-												) }
-											/>
-										</td>
-										<th>{ __( 'Name', 'fair-events' ) }</th>
-										<th>
-											{ __( 'Address', 'fair-events' ) }
-										</th>
-										<th>
-											{ __( 'Actions', 'fair-events' ) }
-										</th>
-									</tr>
-								</thead>
-								<tbody>
-									{ matchingVenues.map( ( venue ) => (
-										<tr key={ venue.id }>
-											<th className="check-column">
-												<input
-													type="checkbox"
-													checked={ selectedVenues.has(
-														venue.id
-													) }
-													onChange={ () =>
-														toggleVenueSelection(
-															venue.id
-														)
-													}
-												/>
-											</th>
-											<td>
-												<strong>
-													{ venue.maps_url ? (
-														<a
-															href={
-																venue.maps_url
-															}
-															target="_blank"
-															rel="noopener noreferrer"
-															aria-label={ sprintf(
-																/* translators: %s is the venue name. */
-																__(
-																	'%s — open in Google Maps (opens in a new tab)',
-																	'fair-events'
-																),
-																venue.name
-															) }
-														>
-															{ venue.name }
-														</a>
-													) : (
-														venue.name
-													) }
-												</strong>
-											</td>
-											<td>
-												{ venue.address || (
-													<em>
-														{ __(
-															'No address',
-															'fair-events'
-														) }
-													</em>
-												) }
-											</td>
-											<td>
-												<HStack spacing={ 2 }>
-													<Button
-														variant="secondary"
-														size="small"
-														onClick={ () =>
-															handleEdit( venue )
-														}
-													>
-														{ __(
-															'Edit',
-															'fair-events'
-														) }
-													</Button>
-													{ canDeleteVenues && (
-														<Button
-															variant="tertiary"
-															size="small"
-															isDestructive
-															onClick={ () =>
-																handleDelete(
-																	venue
-																)
-															}
-														>
-															{ __(
-																'Delete',
-																'fair-events'
-															) }
-														</Button>
-													) }
-												</HStack>
-											</td>
-										</tr>
-									) ) }
-								</tbody>
-							</table>
-						) }
-					</VStack>
-				</CardBody>
+							<DataViews.Layout />
+							<DataViews.Footer />
+						</DataViews>
+					</CardBody>
+				) }
 			</Card>
 
 			{ deleteTarget && (

@@ -242,6 +242,10 @@ rightmost Actions column with one frequent text action plus an overflow menu.
 The contract, components, responsive layout and toolbar anatomy live in
 [fair-events-shared/src/admin-table/README.md](./fair-events-shared/src/admin-table/README.md).
 
+Lists built on WordPress DataViews follow the
+[DataViews conventions](./fair-events-shared/src/admin-table/README.md#dataviews-conventions)
+in the same file; the reference screen is Venues.
+
 ## Dates and times: one interpretation, everywhere
 
 - Stored dates and times (`start_date`, `start_time` etc.) are naive site-local

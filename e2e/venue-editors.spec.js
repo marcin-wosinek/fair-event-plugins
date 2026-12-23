@@ -95,9 +95,14 @@ test.describe( 'Venue management — event editor access', () => {
 				hasText: venueName,
 			} );
 			await expect( venueRow ).toBeVisible();
+			await venueRow.getByRole( 'button', { name: 'Actions' } ).click();
 			await expect(
-				venueRow.getByRole( 'button', { name: 'Delete' } )
+				contributorPage.getByRole( 'menuitem', { name: 'Export' } )
+			).toBeVisible();
+			await expect(
+				contributorPage.getByRole( 'menuitem', { name: 'Delete' } )
 			).toHaveCount( 0 );
+			await contributorPage.keyboard.press( 'Escape' );
 
 			await venueRow.getByRole( 'button', { name: 'Edit' } ).click();
 			const previewLink = contributorPage.getByRole( 'link', {
@@ -155,8 +160,11 @@ test.describe( 'Venue management — event editor access', () => {
 			const adminVenueRow = page.locator( 'tr', {
 				hasText: venueName,
 			} );
+			await adminVenueRow
+				.getByRole( 'button', { name: 'Actions' } )
+				.click();
 			await expect(
-				adminVenueRow.getByRole( 'button', { name: 'Delete' } )
+				page.getByRole( 'menuitem', { name: 'Delete' } )
 			).toBeVisible();
 		} finally {
 			await loginAsAdmin( page );

@@ -54,7 +54,8 @@ test.describe( 'Venues admin search', () => {
 			const rows = root.locator( 'tbody tr' );
 			const rowFor = ( name ) => root.locator( 'tr', { hasText: name } );
 			const exportButton = root.getByRole( 'button', {
-				name: 'Export Selected',
+				name: 'Export',
+				exact: true,
 			} );
 
 			// Partial, accent- and case-insensitive name match.
@@ -91,9 +92,7 @@ test.describe( 'Venues admin search', () => {
 			// Select all only selects matches; the export holds only them.
 			await search.fill( `${ suffix }, valencia` );
 			await expect( rows ).toHaveCount( 2 );
-			await root
-				.getByRole( 'checkbox', { name: 'Select all matching venues' } )
-				.check();
+			await root.getByRole( 'checkbox', { name: 'Select all' } ).check();
 
 			const downloadPromise = page.waitForEvent( 'download' );
 			await exportButton.click();

@@ -150,11 +150,15 @@ test.describe( 'Confirmation dialogs (#1772)', () => {
 
 		await page.goto( '/wp-admin/admin.php?page=fair-events-venues' );
 		const row = page.getByRole( 'row', { name: new RegExp( name ) } );
-		const deleteButton = row.getByRole( 'button', { name: 'Delete' } );
+		const actionsButton = row.getByRole( 'button', { name: 'Actions' } );
+		const openDialog = async () => {
+			await actionsButton.click();
+			await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+		};
 		const dialog = page.getByRole( 'dialog', { name: 'Delete venue?' } );
 
-		// Escape dismisses and hands focus back to the button that opened it.
-		await deleteButton.click();
+		// Escape dismisses and hands focus back to the row's menu button.
+		await openDialog();
 		await expect( dialog ).toContainText(
 			`Delete the venue ${ name } (1 Example Street, Sampletown)?`
 		);
@@ -163,9 +167,9 @@ test.describe( 'Confirmation dialogs (#1772)', () => {
 		);
 		await page.keyboard.press( 'Escape' );
 		await expect( dialog ).toBeHidden();
-		await expect( deleteButton ).toBeFocused();
+		await expect( actionsButton ).toBeFocused();
 
-		await deleteButton.click();
+		await openDialog();
 		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
 		await expect( dialog ).toBeHidden();
 		await expect( row ).toBeVisible();
@@ -177,7 +181,7 @@ test.describe( 'Confirmation dialogs (#1772)', () => {
 			).venue_id
 		).toBe( venue.id );
 
-		await deleteButton.click();
+		await openDialog();
 		await dialog.getByRole( 'button', { name: 'Delete venue' } ).click();
 		await expect( dialog ).toBeHidden();
 		await expect(

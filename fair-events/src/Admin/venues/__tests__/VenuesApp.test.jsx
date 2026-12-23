@@ -8,6 +8,7 @@ import {
 	waitFor,
 	fireEvent,
 	act,
+	within,
 } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import VenuesApp, { filterVenues } from '../VenuesApp.js';
@@ -41,6 +42,23 @@ const openCreateForm = async () => {
 		).toBeInTheDocument()
 	);
 	fireEvent.click( screen.getByRole( 'button', { name: /Add New Venue/i } ) );
+};
+
+// Floating UI positions the opened menu asynchronously; let it settle.
+const openRowMenu = async ( name ) => {
+	const row = ( await screen.findByText( name ) ).closest( 'tr' );
+	await act( async () => {
+		fireEvent.click(
+			within( row ).getByRole( 'button', { name: 'Actions' } )
+		);
+	} );
+};
+
+const chooseRowAction = async ( name, action ) => {
+	await openRowMenu( name );
+	await act( async () => {
+		fireEvent.click( screen.getByRole( 'menuitem', { name: action } ) );
+	} );
 };
 
 const saveButton = () =>
@@ -209,9 +227,10 @@ describe( 'venue deletion visibility (#1621)', () => {
 		expect(
 			screen.getByRole( 'button', { name: /Edit/i } )
 		).toBeInTheDocument();
+		await openRowMenu( 'Existing Venue' );
 		expect(
-			screen.queryByRole( 'button', { name: /Delete/i } )
-		).not.toBeInTheDocument();
+			screen.getAllByRole( 'menuitem' ).map( ( i ) => i.textContent )
+		).toEqual( [ 'Edit', 'Export' ] );
 	} );
 
 	test( 'shows the Delete action for an administrator (canDeleteVenues=true)', async () => {
@@ -220,8 +239,9 @@ describe( 'venue deletion visibility (#1621)', () => {
 		render( <VenuesApp canDeleteVenues /> );
 
 		await screen.findByText( 'Existing Venue' );
+		await openRowMenu( 'Existing Venue' );
 		expect(
-			screen.getByRole( 'button', { name: /Delete/i } )
+			screen.getByRole( 'menuitem', { name: 'Delete' } )
 		).toBeInTheDocument();
 	} );
 
@@ -231,9 +251,10 @@ describe( 'venue deletion visibility (#1621)', () => {
 		render( <VenuesApp /> );
 
 		await screen.findByText( 'Existing Venue' );
+		await openRowMenu( 'Existing Venue' );
 		expect(
-			screen.queryByRole( 'button', { name: /Delete/i } )
-		).not.toBeInTheDocument();
+			screen.getAllByRole( 'menuitem' ).map( ( i ) => i.textContent )
+		).toEqual( [ 'Edit', 'Export' ] );
 	} );
 
 	test( 'lets an event editor without delete access still create and edit venues', async () => {
@@ -474,9 +495,7 @@ describe( 'venue deletion confirmation (#1772)', () => {
 
 	const openDeleteDialog = async () => {
 		render( <VenuesApp canDeleteVenues /> );
-		fireEvent.click(
-			await screen.findByRole( 'button', { name: 'Delete' } )
-		);
+		await chooseRowAction( 'Existing Venue', 'Delete' );
 		return screen.findByRole( 'dialog', { name: 'Delete venue?' } );
 	};
 
@@ -542,9 +561,7 @@ describe( 'venue deletion confirmation (#1772)', () => {
 		} );
 
 		render( <VenuesApp canDeleteVenues /> );
-		fireEvent.click(
-			( await screen.findAllByRole( 'button', { name: 'Delete' } ) )[ 0 ]
-		);
+		await chooseRowAction( 'Existing Venue', 'Delete' );
 		const confirm = await screen.findByRole( 'button', {
 			name: 'Delete venue',
 		} );
@@ -697,24 +714,28 @@ describe( 'venue search (#2123)', () => {
 		{ ...existingVenue, id: 3, name: 'Plaza Redonda', address: '' },
 	];
 
+	const searchField = () => screen.getByLabelText( 'Search venues' );
+	// DataViews debounces the search field; `renderList()` turns on fake
+	// timers so the wait can be skipped.
+	const searchBy = ( interact ) => {
+		interact();
+		act( () => jest.advanceTimersByTime( 1000 ) );
+	};
 	const search = ( value ) =>
-		fireEvent.change( screen.getByLabelText( 'Search venues' ), {
-			target: { value },
-		} );
+		searchBy( () =>
+			fireEvent.change( searchField(), { target: { value } } )
+		);
 	const rowNames = () =>
-		screen
-			.queryAllByRole( 'row' )
-			.slice( 1 )
-			.map( ( row ) => row.querySelector( 'strong' ).textContent );
+		Array.from( document.querySelectorAll( '[data-venue-id]' ) ).map(
+			( name ) => name.textContent
+		);
 	const rowCheckbox = ( name ) =>
-		screen
-			.getByText( name )
-			.closest( 'tr' )
-			.querySelector( 'input[type="checkbox"]' );
-	const selectAll = () =>
-		screen.getByRole( 'checkbox', { name: 'Select all matching venues' } );
+		screen.getByRole( 'checkbox', { name: `Select ${ name }` } );
+	const exportButton = () =>
+		screen.queryByRole( 'button', { name: 'Export' } );
 
 	const renderList = async ( props = {} ) => {
+		jest.useFakeTimers();
 		apiFetch.mockImplementation( ( options ) =>
 			options.method === 'DELETE'
 				? Promise.resolve( {} )
@@ -722,12 +743,15 @@ describe( 'venue search (#2123)', () => {
 		);
 		render( <VenuesApp { ...props } /> );
 		await screen.findByText( 'La Mutable' );
+		act( () => jest.advanceTimersByTime( 1000 ) );
 	};
+
+	afterEach( () => {
+		jest.useRealTimers();
+	} );
 
 	test( 'filters by partial, accent-insensitive name and address', async () => {
 		await renderList();
-
-		expect( screen.getByText( 'Search by name or address' ) ).toBeVisible();
 
 		search( 'arboles' );
 		expect( rowNames() ).toEqual( [ 'Árboles Botella' ] );
@@ -745,10 +769,12 @@ describe( 'venue search (#2123)', () => {
 		search( 'redonda' );
 		expect( rowNames() ).toEqual( [ 'Plaza Redonda' ] );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Reset search' } )
+		searchBy( () =>
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Reset search' } )
+			)
 		);
-		expect( screen.getByLabelText( 'Search venues' ) ).toHaveValue( '' );
+		expect( searchField() ).toHaveValue( '' );
 		expect( rowNames() ).toHaveLength( 3 );
 	} );
 
@@ -762,7 +788,7 @@ describe( 'venue search (#2123)', () => {
 		expect(
 			screen.queryByText( /No venues found/ )
 		).not.toBeInTheDocument();
-		expect( screen.getByLabelText( 'Search venues' ) ).toBeEnabled();
+		expect( searchField() ).toBeEnabled();
 	} );
 
 	test( 'an empty database keeps its own message', async () => {
@@ -777,15 +803,11 @@ describe( 'venue search (#2123)', () => {
 		await renderList();
 
 		fireEvent.click( rowCheckbox( 'La Mutable' ) );
-		expect(
-			screen.getByRole( 'button', { name: 'Export Selected' } )
-		).toBeVisible();
+		expect( exportButton() ).toBeInTheDocument();
 
 		search( 'la' );
 		expect( rowCheckbox( 'La Mutable' ) ).not.toBeChecked();
-		expect(
-			screen.queryByRole( 'button', { name: 'Export Selected' } )
-		).toBeNull();
+		expect( exportButton() ).toBeNull();
 
 		fireEvent.click( rowCheckbox( 'La Mutable' ) );
 		search( '' );
@@ -810,13 +832,17 @@ describe( 'venue search (#2123)', () => {
 			search( 'ca' );
 			expect( rowNames() ).toEqual( [ 'Árboles Botella', 'La Mutable' ] );
 
-			fireEvent.click( selectAll() );
-			expect( selectAll() ).toBeChecked();
+			fireEvent.click(
+				screen.getByRole( 'checkbox', { name: 'Select all' } )
+			);
+			expect(
+				screen.getByRole( 'checkbox', { name: 'Deselect all' } )
+			).toBeChecked();
 			expect( rowCheckbox( 'Árboles Botella' ) ).toBeChecked();
 
-			fireEvent.click(
-				screen.getByRole( 'button', { name: 'Export Selected' } )
-			);
+			await act( async () => {
+				fireEvent.click( exportButton() );
+			} );
 
 			const exported = JSON.parse( blobParts[ 0 ] );
 			expect( exported.map( ( v ) => v.name ) ).toEqual( [
@@ -825,7 +851,9 @@ describe( 'venue search (#2123)', () => {
 			] );
 
 			search( '' );
-			expect( selectAll() ).not.toBeChecked();
+			expect(
+				screen.getByRole( 'checkbox', { name: 'Select all' } )
+			).not.toBeChecked();
 			expect( rowCheckbox( 'Plaza Redonda' ) ).not.toBeChecked();
 		} finally {
 			global.Blob = OriginalBlob;
@@ -846,7 +874,7 @@ describe( 'venue search (#2123)', () => {
 		await renderList( { canDeleteVenues: true } );
 
 		search( 'redonda' );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Delete' } ) );
+		await chooseRowAction( 'Plaza Redonda', 'Delete' );
 		const dialog = await screen.findByRole( 'dialog', {
 			name: 'Delete venue?',
 		} );
@@ -865,8 +893,72 @@ describe( 'venue search (#2123)', () => {
 				[ { path: '/fair-events/v1/venues/3', method: 'DELETE' } ],
 			] )
 		);
-		expect( screen.getByLabelText( 'Search venues' ) ).toHaveValue(
-			'redonda'
-		);
+		expect( searchField() ).toHaveValue( 'redonda' );
+	} );
+} );
+
+describe( 'venue list states (#2826)', () => {
+	const venues = [
+		existingVenue,
+		{ ...existingVenue, id: 2, name: 'Other Venue' },
+	];
+	const refresh = async () => {
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Refresh the list' } )
+			);
+		} );
+	};
+
+	test( 'a failed first load offers a retry instead of the empty message', async () => {
+		apiFetch
+			.mockRejectedValueOnce( { message: 'Server unavailable.' } )
+			.mockResolvedValueOnce( venues );
+		render( <VenuesApp /> );
+
+		expect( screen.getByText( 'Loading venues...' ) ).toBeVisible();
+		await screen.findByRole( 'button', { name: 'Refresh the list' } );
+		expect( screen.queryByText( 'Loading venues...' ) ).toBeNull();
+		expect( screen.queryByText( /No venues found/ ) ).toBeNull();
+
+		await refresh();
+		expect( screen.getByText( 'Existing Venue' ) ).toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'button', { name: 'Refresh the list' } )
+		).toBeNull();
+	} );
+
+	test( 'a deleted venue leaves the list and selection even when the refresh fails', async () => {
+		let deleted = false;
+		apiFetch.mockImplementation( ( { method } ) => {
+			if ( method === 'DELETE' ) {
+				deleted = true;
+				return Promise.resolve( {} );
+			}
+			return deleted
+				? Promise.reject( { message: 'Offline.' } )
+				: Promise.resolve( venues );
+		} );
+		render( <VenuesApp canDeleteVenues /> );
+
+		await screen.findByText( 'Existing Venue' );
+		for ( const { name } of venues ) {
+			fireEvent.click(
+				screen.getByRole( 'checkbox', { name: `Select ${ name }` } )
+			);
+		}
+		expect( screen.getByText( '2 items selected' ) ).toBeInTheDocument();
+
+		await chooseRowAction( 'Existing Venue', 'Delete' );
+		await act( async () => {
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Delete venue' } )
+			);
+		} );
+
+		await screen.findByRole( 'button', { name: 'Refresh the list' } );
+		expect( screen.queryByText( 'Existing Venue' ) ).toBeNull();
+		expect( screen.getByText( 'Other Venue' ) ).toBeInTheDocument();
+		expect( screen.getByText( '1 item selected' ) ).toBeInTheDocument();
 	} );
 } );

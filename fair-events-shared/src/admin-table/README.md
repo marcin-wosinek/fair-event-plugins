@@ -243,6 +243,109 @@ row under the position.
 Transactions keeps "Reset filters" (back to Paid + Live) next to "Clear
 filters" (every criterion off).
 
+## DataViews conventions
+
+Lists built on `DataViews` from `@wordpress/dataviews` don't use the
+components above. The reference is **Venues**
+(`fair-events/src/Admin/venues/VenuesApp.js`, #2826); follow it when moving
+another admin list (#2827–#2833).
+
+### Fields, view and row identifiers
+
+- Keep `FIELDS`, `DEFAULT_VIEW` and `DEFAULT_LAYOUTS` at module level when
+  they need no component state, otherwise memoize them.
+- The item's name is the view's `titleField`, not one of its `fields`.
+  DataViews then names each row's checkbox after it ("Select Blue Door
+  Studio"), from the field's `getValue`.
+- `getItemId` must return a **string**. DataViews compares selected IDs
+  strictly, so convert numeric IDs with `String( item.id )`.
+- Control the view (`view` + `onChangeView`). Switch off what the list doesn't
+  support: `enableSorting`, `enableHiding` and `filterBy` on fields,
+  `layout.enableMoving` on the view.
+- When the default toolbar would offer settings with no effect, compose the
+  screen from `DataViews.Search`, `DataViews.Layout` and `DataViews.Footer`
+  as children instead.
+
+### Selection, bulk actions and permissions
+
+- Control the selection (`selection` + `onChangeSelection`) as an array of
+  string IDs.
+- Checkboxes appear only for rows with an action that has `supportsBulk` and
+  passes `isEligible`. The callback receives the eligible selected items.
+- A bulk action is also listed in each row's menu, so its label must suit one
+  item and many: "Export", not "Export selected".
+- "Select all" covers the rows passed in `data`. If it must cover every match,
+  keep all matches on one page; with server pagination it covers the page.
+- Leave an action out of `actions` when the user may not run it. This only
+  hides it: the REST controller checks the permission itself.
+- Actions that need confirmation open the page's own `ConfirmActionModal` from
+  `callback`. DataViews' `RenderModal` adds a second modal around it.
+- `isPrimary` shows an action as a button beside the menu on wide screens. Use
+  it for the most frequent action. The stylesheet reveals it on hover only;
+  override that, since controls must not depend on hover.
+
+### Search and refresh
+
+- `DataViews.Search` debounces typing (250 ms) and reports it through
+  `onChangeView`. DataViews doesn't filter `data`: filter it before passing it
+  in, or query the server.
+- Keep the screen's matching rules when migrating. Venues matches name and
+  address ignoring case and accents with its own `filterVenues()`.
+- Clear the selection in `onChangeView` when `search` changes, so nothing
+  hidden stays selected.
+- After a refresh, remove IDs that are gone from the selection. After a
+  deletion, remove the row at once and then refresh.
+- The table is `inert` while `isLoading`, and a menu item that opened a dialog
+  is gone when the dialog closes. Restore focus once both are over: to the
+  row's Actions button, else the search field, else the page's main button.
+
+### Loading, empty and error states
+
+| State           | What to show                                                         |
+| --------------- | -------------------------------------------------------------------- |
+| First load      | Spinner with text, `role="status"`, before mounting `DataViews`      |
+| Reload          | The current rows, with `isLoading`                                   |
+| Nothing exists  | The page's own message with the first step; no search field           |
+| No matches      | The `empty` prop; search stays available                             |
+| First load fails | Error `Notice` with a retry, and never the "nothing exists" message |
+| Reload fails    | The same `Notice` above the rows already loaded                      |
+
+### Styles and responsive layout
+
+- DataViews is bundled into each page, so WordPress doesn't load its styles.
+  Import them from the page's `style.css`:
+  `@import "@wordpress/dataviews/build-style/style.css";`. An import from
+  JavaScript is dropped by webpack, because the package is marked
+  `sideEffects: false`.
+- Enqueue the built `style-index.css` in PHP with `wp-components` as its
+  dependency, and `wp_style_add_data( $handle, 'rtl', 'replace' )`.
+- Scope overrides to the page's wrapper class. DataViews keeps cells on one
+  line and shrinks every column but the title: let long text wrap with
+  `overflow-wrap: break-word` (`anywhere` collapses columns to one letter),
+  and set column widths in `view.layout.styles`.
+- Below 782px DataViews moves primary actions into the row menu and bulk
+  actions into an "Actions" menu. Lower the cells' `min-width` so the table
+  fits 375px; more columns than fit scroll inside the table, never the page.
+
+### Server-side filtering and pagination
+
+- Venues loads its whole collection, which other screens also use, and
+  filters in the browser. Do this only for small, unpaginated collections.
+- For a paginated endpoint use `usePaginatedDataView.js` (below). Search,
+  filters, sort and page then all go to the server; filtering or sorting one
+  loaded page in the browser gives wrong results and totals.
+- Pass its `items`, `isLoading` and `paginationInfo` to `DataViews` unchanged,
+  and `onPageOutOfRange` when rows can be deleted.
+- Clear the selection when the page or a filter changes too, unless the
+  screen deliberately supports selecting across pages.
+
+### Tests
+
+- jsdom needs `ResizeObserver` and `PointerEvent` stand-ins
+  (`fair-events/jest.setup.js`).
+- Row actions other than primary ones are `menuitem`s behind the row's
+  "Actions" button. Turn on fake timers before rendering to skip the search debounce.
+
 ## DataViews request lifecycle
 
 `usePaginatedDataView.js` is the one exception to "the shared code only
