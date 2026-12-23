@@ -8,6 +8,7 @@
  */
 import '@testing-library/jest-dom';
 import {
+	act,
 	fireEvent,
 	render,
 	screen,
@@ -325,6 +326,218 @@ describe( 'TransactionPage — Event field', () => {
 				selector: '.components-notice__content',
 			} )
 		).toBeInTheDocument();
+	} );
+} );
+
+describe( 'TransactionPage — Participant field', () => {
+	const ANA = {
+		id: 5,
+		name: 'Ana García',
+		email: 'ana@example.test',
+		admin_url:
+			'admin.php?page=fair-audience-participant-detail&participant_id=5',
+	};
+	const BRUNO = {
+		id: 6,
+		name: 'Bruno Díaz',
+		email: 'bruno@example.test',
+		admin_url:
+			'admin.php?page=fair-audience-participant-detail&participant_id=6',
+	};
+	const LINKED = {
+		...BASE_TRANSACTION,
+		participant_id: 5,
+		participant: ANA,
+	};
+	const WITH_BRUNO = {
+		...BASE_TRANSACTION,
+		participant_id: 6,
+		participant: BRUNO,
+	};
+
+	// jsdom has no layout; the suggestions scroll the active option.
+	beforeAll( () => {
+		window.HTMLElement.prototype.scrollIntoView = jest.fn();
+	} );
+	afterAll( () => {
+		delete window.HTMLElement.prototype.scrollIntoView;
+	} );
+
+	function mockParticipantApi( { transaction, onUpdate, onSearch } ) {
+		apiFetch.mockImplementation( ( options ) => {
+			if ( options.path.endsWith( '/log' ) ) {
+				return Promise.resolve( [] );
+			}
+			if (
+				options.path.startsWith( '/fair-audience/v1/participants?' )
+			) {
+				return onSearch
+					? onSearch( options )
+					: Promise.resolve( [
+							{ ...BRUNO, name: 'Bruno', surname: 'Díaz' },
+						] );
+			}
+			if ( 'POST' === options.method ) {
+				return onUpdate( options.data );
+			}
+			return Promise.resolve( transaction );
+		} );
+	}
+
+	const field = () => screen.getByRole( 'combobox', { name: 'Participant' } );
+	const row = () =>
+		screen.getByText( 'Participant', { selector: 'th' } ).closest( 'tr' );
+	const button = ( name ) => within( row() ).getByRole( 'button', { name } );
+
+	async function openEditor( name = 'Edit' ) {
+		render( <TransactionPage /> );
+		await screen.findByText( 'Participant', { selector: 'th' } );
+		fireEvent.click( button( name ) );
+	}
+
+	function type( value ) {
+		fireEvent.focus( field() );
+		fireEvent.change( field(), { target: { value } } );
+	}
+
+	// The save starts with the click; let its response settle inside act().
+	const click = ( element ) =>
+		act( async () => {
+			fireEvent.click( element );
+		} );
+
+	async function chooseBruno() {
+		type( 'bruno' );
+		await click(
+			await screen.findByRole( 'option', { name: /Bruno Díaz/ } )
+		);
+	}
+
+	it( 'saves a chosen participant at once and shows the returned identity', async () => {
+		const onUpdate = jest.fn( () => Promise.resolve( WITH_BRUNO ) );
+		mockParticipantApi( { transaction: LINKED, onUpdate } );
+		await openEditor();
+		expect( field() ).toHaveValue( 'Ana García — ana@example.test' );
+
+		await chooseBruno();
+		expect( onUpdate ).toHaveBeenCalledTimes( 1 );
+		expect( onUpdate ).toHaveBeenCalledWith( { participant_id: 6 } );
+		expect(
+			await screen.findByRole( 'link', { name: 'Bruno Díaz' } )
+		).toHaveAttribute( 'href', BRUNO.admin_url );
+
+		const searches = apiFetch.mock.calls
+			.map( ( [ options ] ) => options )
+			.filter( ( { path } ) => path.includes( '/participants?' ) );
+		expect( searches ).toHaveLength( 1 );
+		expect( searches[ 0 ].path ).toBe(
+			'/fair-audience/v1/participants?search=bruno&per_page=10'
+		);
+		expect( searches[ 0 ].signal ).toBeInstanceOf( AbortSignal );
+	} );
+
+	it( 'adds a participant to an unlinked transaction', async () => {
+		const onUpdate = jest.fn( () => Promise.resolve( WITH_BRUNO ) );
+		mockParticipantApi( { transaction: BASE_TRANSACTION, onUpdate } );
+		await openEditor( 'Add' );
+		expect(
+			within( row() ).queryByRole( 'button', { name: 'Reset' } )
+		).not.toBeInTheDocument();
+		await chooseBruno();
+		expect(
+			await screen.findByRole( 'link', { name: 'Bruno Díaz' } )
+		).toBeInTheDocument();
+	} );
+
+	it( 'removes the link at once, sending 0', async () => {
+		const onUpdate = jest.fn( () => Promise.resolve( BASE_TRANSACTION ) );
+		mockParticipantApi( { transaction: LINKED, onUpdate } );
+		await openEditor();
+		fireEvent.click( button( 'Reset' ) );
+		expect( onUpdate ).toHaveBeenCalledWith( { participant_id: 0 } );
+		expect( await within( row() ).findByText( '-' ) ).toBeInTheDocument();
+	} );
+
+	it( 'names a link whose identity is unavailable by its ID', async () => {
+		mockParticipantApi( {
+			transaction: { ...LINKED, participant: null },
+		} );
+		await openEditor();
+		expect( field() ).toHaveValue( '#5' );
+	} );
+
+	it( 'cancelling sends no update and keeps the link', async () => {
+		const onUpdate = jest.fn();
+		mockParticipantApi( { transaction: LINKED, onUpdate } );
+		await openEditor();
+		type( 'b' );
+		expect(
+			screen.getByText( 'Type at least 2 characters to search.' )
+		).toBeVisible();
+		fireEvent.click( button( 'Cancel' ) );
+		expect(
+			screen.getByRole( 'link', { name: 'Ana García' } )
+		).toBeInTheDocument();
+		expect( onUpdate ).not.toHaveBeenCalled();
+	} );
+
+	it.each( [
+		[ 'choosing', chooseBruno, 6 ],
+		[ 'removing', () => click( button( 'Reset' ) ), 0 ],
+	] )(
+		'locks the editor while %s saves, and allows a retry after a failure',
+		async ( label, change, expected ) => {
+			let fail;
+			const onUpdate = jest.fn(
+				() =>
+					new Promise( ( resolve, reject ) => {
+						fail = reject;
+					} )
+			);
+			mockParticipantApi( { transaction: LINKED, onUpdate } );
+			await openEditor();
+			await change();
+			expect( field() ).toBeDisabled();
+			expect( button( 'Reset' ) ).toBeDisabled();
+			expect( button( 'Cancel' ) ).toBeDisabled();
+
+			await act( async () => fail( new Error( 'Update failed' ) ) );
+			expect(
+				screen.getByText( 'Update failed', {
+					selector: '.components-notice__content',
+				} )
+			).toBeVisible();
+			// Still editing, still linked to the previous participant.
+			expect( field() ).toBeEnabled();
+			expect( field() ).toHaveValue( 'Ana García — ana@example.test' );
+			expect( button( 'Cancel' ) ).toBeEnabled();
+
+			onUpdate.mockResolvedValue(
+				expected ? WITH_BRUNO : BASE_TRANSACTION
+			);
+			await change();
+			await waitFor( () =>
+				expect( screen.queryByRole( 'combobox' ) ).toBeNull()
+			);
+			expect( onUpdate ).toHaveBeenCalledTimes( 2 );
+			expect( onUpdate ).toHaveBeenLastCalledWith( {
+				participant_id: expected,
+			} );
+		}
+	);
+
+	it( 'shows an error when the search fails', async () => {
+		mockParticipantApi( {
+			transaction: LINKED,
+			onSearch: () => Promise.reject( new Error( 'Search is down' ) ),
+		} );
+		await openEditor();
+		type( 'bruno' );
+		expect(
+			await screen.findByText( 'Search is down', {
+				selector: '.components-notice__content',
+			} )
+		).toBeVisible();
 	} );
 } );
 

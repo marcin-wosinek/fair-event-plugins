@@ -1,203 +1,78 @@
 /**
  * WordPress dependencies
  */
-import { useState, useEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
-import {
-	TextControl,
-	Button,
-	Spinner,
-	__experimentalHStack as HStack,
-} from '@wordpress/components';
 
-const ParticipantField = ( { participantId, participant, onChange } ) => {
-	const [ search, setSearch ] = useState( '' );
-	const [ results, setResults ] = useState( [] );
-	const [ isSearching, setIsSearching ] = useState( false );
-	const [ showDropdown, setShowDropdown ] = useState( false );
-	const debounceRef = useRef( null );
-	const wrapperRef = useRef( null );
+/**
+ * Internal dependencies
+ */
+import SingleParticipantSelector from 'fair-events-shared/src/participant-selection/SingleParticipantSelector.js';
 
-	useEffect( () => {
-		const handleClickOutside = ( event ) => {
-			if (
-				wrapperRef.current &&
-				! wrapperRef.current.contains( event.target )
-			) {
-				setShowDropdown( false );
-			}
-		};
-		document.addEventListener( 'mousedown', handleClickOutside );
-		return () =>
-			document.removeEventListener( 'mousedown', handleClickOutside );
-	}, [] );
+const searchParticipants = ( term, { signal } ) =>
+	apiFetch( {
+		path: `/fair-audience/v1/participants?search=${ encodeURIComponent(
+			term
+		) }&per_page=10`,
+		signal,
+	} );
 
-	useEffect( () => {
-		if ( search.length < 2 ) {
-			setResults( [] );
-			setShowDropdown( false );
+/**
+ * The participant a transfer is linked to. The choice stays in the dialog
+ * until the transfer is submitted.
+ *
+ * @param {Object}      props               Component props.
+ * @param {number|null} props.participantId Linked participant ID.
+ * @param {Object|null} props.participant   Its identity (`id`, `name`, `email`); null when it can't be
+ *                                          resolved, as while Fair Audience is inactive.
+ * @param {boolean}     props.disabled      Whether the transfer is being saved.
+ * @param {Function}    props.onChange      Called with the new ID and identity, or two nulls.
+ * @return {Element} Participant field.
+ */
+const ParticipantField = ( {
+	participantId,
+	participant,
+	disabled,
+	onChange,
+} ) => {
+	const handleChange = ( selected ) => {
+		if ( ! selected ) {
+			onChange( null, null );
 			return;
 		}
-
-		clearTimeout( debounceRef.current );
-		debounceRef.current = setTimeout( async () => {
-			setIsSearching( true );
-			try {
-				const data = await apiFetch( {
-					path: `/fair-audience/v1/participants?search=${ encodeURIComponent(
-						search
-					) }&per_page=10`,
-				} );
-				setResults( data );
-				setShowDropdown( true );
-			} catch {
-				setResults( [] );
-			} finally {
-				setIsSearching( false );
-			}
-		}, 300 );
-
-		return () => clearTimeout( debounceRef.current );
-	}, [ search ] );
-
-	const handleSelect = ( p ) => {
-		onChange( p.id, {
-			id: p.id,
-			name: [ p.name, p.surname ].filter( Boolean ).join( ' ' ),
-			email: p.email,
+		onChange( selected.id, {
+			id: selected.id,
+			name: [ selected.name, selected.surname ]
+				.filter( Boolean )
+				.join( ' ' ),
+			email: selected.email,
 		} );
-		setSearch( '' );
-		setShowDropdown( false );
 	};
-
-	const handleClear = () => {
-		onChange( null, null );
-		setSearch( '' );
-	};
-
-	if ( participantId && participant ) {
-		return (
-			<div>
-				<label
-					style={ {
-						display: 'block',
-						marginBottom: '4px',
-						fontWeight: 600,
-						fontSize: '11px',
-						textTransform: 'uppercase',
-					} }
-				>
-					{ __( 'Participant', 'fair-finance' ) }
-				</label>
-				<HStack spacing={ 2 }>
-					<span>
-						{ participant.name }
-						{ participant.email && (
-							<span style={ { color: '#757575' } }>
-								{ ' ' }
-								({ participant.email })
-							</span>
-						) }
-					</span>
-					<Button
-						variant="tertiary"
-						size="small"
-						isDestructive
-						onClick={ handleClear }
-					>
-						{ __( 'Remove', 'fair-finance' ) }
-					</Button>
-				</HStack>
-			</div>
-		);
-	}
 
 	return (
-		<div ref={ wrapperRef } style={ { position: 'relative' } }>
-			<TextControl
-				label={ __( 'Participant', 'fair-finance' ) }
-				value={ search }
-				onChange={ setSearch }
-				placeholder={ __( 'Search by name or email…', 'fair-finance' ) }
-				help={ __(
-					'Link this transfer to a participant',
+		<SingleParticipantSelector
+			label={ __( 'Participant', 'fair-finance' ) }
+			value={
+				participantId ? participant || { id: participantId } : null
+			}
+			onChange={ handleChange }
+			searchFn={ searchParticipants }
+			minSearchLength={ 2 }
+			disabled={ disabled }
+			help={ __( 'Link this transfer to a participant', 'fair-finance' ) }
+			labels={ {
+				placeholder: __( 'Search by name or email…', 'fair-finance' ),
+				minSearchLength: __(
+					'Type at least 2 characters to search.',
 					'fair-finance'
-				) }
-				autoComplete="off"
-			/>
-			{ isSearching && (
-				<div
-					style={ {
-						position: 'absolute',
-						right: '8px',
-						top: '28px',
-					} }
-				>
-					<Spinner />
-				</div>
-			) }
-			{ showDropdown && results.length > 0 && (
-				<ul
-					style={ {
-						position: 'absolute',
-						zIndex: 100,
-						background: '#fff',
-						border: '1px solid #ddd',
-						borderRadius: '2px',
-						maxHeight: '200px',
-						overflowY: 'auto',
-						width: '100%',
-						margin: '-8px 0 0',
-						padding: 0,
-						listStyle: 'none',
-						boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-					} }
-				>
-					{ results.map( ( p ) => (
-						<li
-							key={ p.id }
-							style={ {
-								padding: '8px 12px',
-								cursor: 'pointer',
-								borderBottom: '1px solid #f0f0f0',
-							} }
-							onMouseDown={ () => handleSelect( p ) }
-						>
-							<strong>
-								{ [ p.name, p.surname ]
-									.filter( Boolean )
-									.join( ' ' ) }
-							</strong>
-							{ p.email && (
-								<span style={ { color: '#757575' } }>
-									{ ' ' }
-									— { p.email }
-								</span>
-							) }
-						</li>
-					) ) }
-				</ul>
-			) }
-			{ showDropdown && results.length === 0 && ! isSearching && (
-				<div
-					style={ {
-						position: 'absolute',
-						zIndex: 100,
-						background: '#fff',
-						border: '1px solid #ddd',
-						borderRadius: '2px',
-						width: '100%',
-						margin: '-8px 0 0',
-						padding: '8px 12px',
-						color: '#757575',
-						boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-					} }
-				>
-					{ __( 'No participants found.', 'fair-finance' ) }
-				</div>
-			) }
-		</div>
+				),
+				searchError: __(
+					'Search failed. Please try again.',
+					'fair-finance'
+				),
+				selected: __( 'Participant selected.', 'fair-finance' ),
+			} }
+		/>
 	);
 };
 

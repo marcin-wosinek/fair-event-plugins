@@ -292,6 +292,7 @@ const TransferModal = ( {
 					<ParticipantField
 						participantId={ formData.participant_id }
 						participant={ participant }
+						disabled={ isSaving }
 						onChange={ ( id, p ) => {
 							updateFormData( { participant_id: id } );
 							setParticipant( p );
