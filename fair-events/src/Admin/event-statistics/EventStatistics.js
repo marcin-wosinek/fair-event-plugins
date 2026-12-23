@@ -363,15 +363,30 @@ function TicketsPerActivityChart( { data } ) {
 	);
 }
 
+// The ticket sale periods running during a week, as one label; empty when none.
+const getSalePeriodsLabel = ( week ) =>
+	( week.sale_periods || [] ).join( ' / ' );
+
+// A week's dates with its sale periods, for text on a single line.
+function getWeekText( week ) {
+	const periods = getSalePeriodsLabel( week );
+	return periods
+		? sprintf(
+				/* translators: 1: date range of the week, for example 16–22 Jun 2026, 2: names of the ticket sale periods in that week. */
+				__( '%1$s (%2$s)', 'fair-events' ),
+				week.label,
+				periods
+			)
+		: week.label;
+}
+
 // Sales per calendar week, oldest first, as horizontal bars: a row per week
 // keeps every date range and value readable at any width, without hovering.
 function WeeklyChart( { weeks, dataKey, name, formatValue = String } ) {
 	const { containerRef, axisWidth, labelLines, height } = useCategoryAxis(
 		weeks.map( ( week ) => [
 			week.start_date,
-			week.is_event_week
-				? [ week.label, __( 'Event week', 'fair-events' ) ]
-				: [ week.label ],
+			[ week.label, getSalePeriodsLabel( week ) ].filter( Boolean ),
 		] )
 	);
 	const longestValue = Math.max(
@@ -421,11 +436,13 @@ function WeeklyChart( { weeks, dataKey, name, formatValue = String } ) {
 						/>
 						<Tooltip
 							formatter={ formatValue }
-							labelFormatter={ ( startDate ) =>
-								weeks.find(
-									( week ) => week.start_date === startDate
-								)?.label
-							}
+							labelFormatter={ ( startDate ) => {
+								const week = weeks.find(
+									( { start_date: start } ) =>
+										start === startDate
+								);
+								return week && getWeekText( week );
+							} }
 						/>
 						<Bar
 							dataKey={ dataKey }
@@ -459,18 +476,7 @@ function WeeklyChart( { weeks, dataKey, name, formatValue = String } ) {
 					<tbody>
 						{ weeks.map( ( week ) => (
 							<tr key={ week.start_date }>
-								<th scope="row">
-									{ week.is_event_week
-										? sprintf(
-												/* translators: %s: date range of the week, for example 16–22 Jun 2026. */
-												__(
-													'%s (event week)',
-													'fair-events'
-												),
-												week.label
-											)
-										: week.label }
-								</th>
+								<th scope="row">{ getWeekText( week ) }</th>
 								<td>{ formatValue( week[ dataKey ] ) }</td>
 							</tr>
 						) ) }

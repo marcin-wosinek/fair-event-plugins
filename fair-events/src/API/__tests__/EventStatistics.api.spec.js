@@ -92,6 +92,8 @@ function expectedWeeks( {
 			end_date: end,
 			label: expect.any( String ),
 			is_event_week: isEventWeek,
+			// These events have no sale periods.
+			sale_periods: [],
 			tickets: inWeek.length,
 			amount: inWeek.reduce( ( sum, { amount } ) => sum + amount, 0 ),
 		} );
@@ -1421,6 +1423,90 @@ test.describe( 'EventStatisticsController', () => {
 		}
 	} );
 
+	test( 'weekly sales name the sale periods running in each week', async () => {
+		occurrences.weeklyPeriods = await createOccurrence(
+			'weekly periods',
+			10
+		);
+		const { eventDateId } = occurrences.weeklyPeriods;
+		const eventDay = addDays( today, 10 );
+		const monday = weekStart( addDays( today, -8 ), 1 );
+		const setPeriods = ( salePeriods ) =>
+			runFixtureAsync(
+				'fresh-install.php',
+				[
+					'seed',
+					JSON.stringify( {
+						eventDateId,
+						ticketTypeId: 0,
+						salePeriods,
+					} ),
+				],
+				'E2E_FRESH_INSTALL'
+			);
+		const namesByWeek = async () =>
+			( await getRange( eventDateId, 60 ) ).weekly_series.map(
+				( week ) => [ week.start_date, week.sale_periods ]
+			);
+
+		try {
+			await updateSettings( { start_of_week: 1 } );
+			// Early ends as a week starts; the last period's end is left to
+			// the event. Only one week has a sale.
+			await seedSales( eventDateId, [ { date: monday, amount: 6 } ] );
+			await setPeriods( [
+				{
+					name: 'Early',
+					start: `${ addDays( monday, -7 ) } 00:00:00`,
+					end: `${ monday } 00:00:00`,
+				},
+				{
+					name: 'Regular',
+					start: `${ monday } 00:00:00`,
+					end: `${ eventDay } 00:00:00`,
+				},
+				{ name: 'Event day', start: `${ eventDay } 00:00:00` },
+			] );
+			const eventWeek = weekStart( eventDay, 1 );
+			const configured = await namesByWeek();
+			expect( configured.length ).toBeGreaterThan( 4 );
+			for ( const [ start, names ] of configured ) {
+				const expected = [];
+				if ( start === addDays( monday, -7 ) ) {
+					expected.push( 'Early' );
+				}
+				if ( start >= monday && start < eventDay ) {
+					expected.push( 'Regular' );
+				}
+				if ( start === eventWeek ) {
+					expected.push( 'Event day' );
+				}
+				expect( { start, names } ).toEqual( {
+					start,
+					names: expected,
+				} );
+			}
+			expect(
+				( await getRange( eventDateId, 60 ) ).weekly_series.reduce(
+					( sum, week ) => sum + week.tickets,
+					0
+				)
+			).toBe( 1 );
+
+			// With both ends automatic, sales run from the event's creation
+			// today: no finished week has the period.
+			await setPeriods( [ { name: 'Automatic' } ] );
+			const automatic = await namesByWeek();
+			expect( automatic.at( -1 )[ 1 ] ).toEqual( [ 'Automatic' ] );
+			expect(
+				automatic.slice( 0, -1 ).flatMap( ( [ , names ] ) => names )
+			).toEqual( [] );
+		} finally {
+			await setPeriods( [] );
+			await updateSettings( { start_of_week: originalStartOfWeek } );
+		}
+	} );
+
 	test( 'weekly sales keep the whole-series ticket and revenue rules', async () => {
 		const weeklySeries = runFixture(
 			'seed-event.php',
@@ -1442,6 +1528,25 @@ test.describe( 'EventStatisticsController', () => {
 				} );
 				await payment( [ [ signupId, amount ] ], date );
 			};
+			// Sale periods belong to the series, not to its generated dates.
+			await runFixtureAsync(
+				'fresh-install.php',
+				[
+					'seed',
+					JSON.stringify( {
+						eventDateId: masterId,
+						ticketTypeId: weeklySeries.ticketTypeId,
+						salePeriods: [
+							{
+								name: 'Series sale',
+								start: `${ date } 00:00:00`,
+								end: `${ today } 00:00:00`,
+							},
+						],
+					} ),
+				],
+				'E2E_FRESH_INSTALL'
+			);
 			await sell( masterId, weeklySeries.extraTypeIds[ 0 ], 80 );
 			await sell( firstId, weeklySeries.ticketTypeId, 20 );
 
@@ -1453,11 +1558,13 @@ test.describe( 'EventStatisticsController', () => {
 			expect( weekOf( await getRange( masterId, 60 ) ) ).toMatchObject( {
 				tickets: 1,
 				amount: 80,
+				sale_periods: [ 'Series sale' ],
 			} );
 			const first = await getRange( firstId, 60 );
 			expect( weekOf( first ) ).toMatchObject( {
 				tickets: 2,
 				amount: 20,
+				sale_periods: [ 'Series sale' ],
 			} );
 			expect( first.series_pass_revenue ).toBe( 80 );
 		} finally {

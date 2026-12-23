@@ -11,8 +11,10 @@ use DateInterval;
 use DateTimeImmutable;
 use FairEvents\Models\EventDates;
 use FairEvents\Services\EventCapacityStatistics;
+use FairEvents\Services\EventSchedule;
 use FairEvents\Services\EventTicketStatistics;
 use FairEvents\Services\PurchasePaymentHistory;
+use FairEvents\Services\TicketAvailability;
 use FairEvents\Services\WeeklySalesSeries;
 use FairEvents\Settings\Settings;
 use FairEventsShared\Money;
@@ -36,7 +38,8 @@ defined( 'WPINC' ) || die;
  * `incomplete` or `unavailable`; an unavailable amount is null, never 0.
  *
  * `weekly_series` reports the same sales per calendar week on their recorded
- * days, without an opening balance (see WeeklySalesSeries).
+ * days, without an opening balance, and names the sale periods of each week
+ * (see WeeklySalesSeries).
  *
  * Serves the canonical fair-events/v1 route and, for existing consumers, the
  * fair-audience/v1 path the endpoint had before it moved here.
@@ -238,7 +241,8 @@ class EventStatisticsController extends WP_REST_Controller {
 					$today->format( 'Y-m-d' ),
 					Settings::get_start_of_week(),
 					$daily_sales,
-					$available ? $daily_amounts : null
+					$available ? $daily_amounts : null,
+					TicketAvailability::get_resolved_periods( EventSchedule::config_event_date_id( $event_date ) )
 				),
 				'tickets_per_activity'        => $tickets['tickets_per_activity'],
 				'activities_per_ticket'       => $tickets['activities_per_ticket'],

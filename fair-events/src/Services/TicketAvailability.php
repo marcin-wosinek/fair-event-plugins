@@ -151,6 +151,24 @@ class TicketAvailability {
 	}
 
 	/**
+	 * Read an event date's sale periods with their effective boundaries.
+	 *
+	 * @param int $event_date_id Event date ID that owns the ticket configuration
+	 *                           (the series master for a generated occurrence).
+	 * @return TicketSalePeriod[] Periods in sort order, post resolve_periods().
+	 */
+	public static function get_resolved_periods( $event_date_id ) {
+		$now = current_time( 'mysql' );
+
+		return self::resolve_periods(
+			TicketSalePeriod::get_all_by_event_date_id( $event_date_id ),
+			$now,
+			self::compute_default_sale_end( EventDates::get_last_occurrence_boundary( $event_date_id ) ),
+			self::resolve_default_sale_start( $event_date_id, $now )
+		);
+	}
+
+	/**
 	 * Pure period-selection math, split out from resolve_active_sale_period()
 	 * for unit testing without a database.
 	 *
