@@ -14,6 +14,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
+// Each suite autoloads only its own plugin; load both classes for isolation.
+require_once dirname( __DIR__, 3 ) . '/fair-finance/src/Core/Features.php';
+require_once dirname( __DIR__, 3 ) . '/fair-form/src/Core/Features.php';
+
 /**
  * Runs the same rules against each plugin's own `Features` class, option,
  * constants, and filter. The Fair Finance and Fair Form suites both use it.
@@ -21,33 +25,51 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 trait BundledTranslationFeaturesContract {
 
 	/**
-	 * The plugin's `Features` class.
-	 *
-	 * @return string
-	 */
-	abstract protected static function features();
-
-	/**
-	 * The plugin's identifier, e.g. `fair_form`; option, filter, and
-	 * constant names are built from it.
+	 * The tested plugin's identifier, a key of plugins(); option, filter,
+	 * and constant names are built from it.
 	 *
 	 * @return string
 	 */
 	abstract protected static function id();
 
 	/**
-	 * `Features` class of the other plugin, loaded next to this one.
+	 * `Features` class of every plugin using the shared trait.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function plugins() {
+		return array(
+			'fair_finance' => \FairFinance\Core\Features::class,
+			'fair_form'    => \FairForm\Core\Features::class,
+		);
+	}
+
+	/**
+	 * The tested plugin's `Features` class.
 	 *
 	 * @return string
 	 */
-	abstract protected static function other_features();
+	private static function features() {
+		return self::plugins()[ static::id() ];
+	}
 
 	/**
 	 * Identifier of the other plugin.
 	 *
 	 * @return string
 	 */
-	abstract protected static function other_id();
+	private static function other_id() {
+		return 'fair_form' === static::id() ? 'fair_finance' : 'fair_form';
+	}
+
+	/**
+	 * `Features` class of the other plugin, loaded next to this one.
+	 *
+	 * @return string
+	 */
+	private static function other_features() {
+		return self::plugins()[ self::other_id() ];
+	}
 
 	/**
 	 * Clear the option store and filter registry around each test.
@@ -92,7 +114,7 @@ trait BundledTranslationFeaturesContract {
 	 * @return void
 	 */
 	public function test_defaults_and_unknown_keys() {
-		$features = static::features();
+		$features = self::features();
 
 		$this->assertSame( array( 'bundled-translations' ), array_keys( $features::registry() ) );
 		$this->assertFalse( $features::is_enabled( 'bundled-translations' ) );
@@ -108,7 +130,7 @@ trait BundledTranslationFeaturesContract {
 	 * @return void
 	 */
 	public function test_stored_values_override_defaults() {
-		$features = static::features();
+		$features = self::features();
 
 		foreach ( array( true, 1, false, null ) as $value ) {
 			$this->store( static::id(), $value );
@@ -127,7 +149,7 @@ trait BundledTranslationFeaturesContract {
 	 * @return void
 	 */
 	public function test_filter_overrides_stored_value() {
-		$features = static::features();
+		$features = self::features();
 		$seen     = array();
 		$this->store( static::id(), true );
 
@@ -147,7 +169,7 @@ trait BundledTranslationFeaturesContract {
 	 * @return void
 	 */
 	public function test_sanitize_option() {
-		$features = static::features();
+		$features = self::features();
 
 		foreach ( array( 'x', null, array(), array( 'unknown' => true ) ) as $submitted ) {
 			$this->assertSame( array(), $features::sanitize_option( $submitted ) );
@@ -208,10 +230,10 @@ trait BundledTranslationFeaturesContract {
 	 * @return void
 	 */
 	public function test_plugins_are_isolated_from_each_other() {
-		$features = static::features();
-		$other    = static::other_features();
+		$features = self::features();
+		$other    = self::other_features();
 		$this->store( static::id(), true );
-		$this->store( static::other_id(), false );
+		$this->store( self::other_id(), false );
 
 		$this->assertTrue( $features::is_enabled( 'bundled-translations' ) );
 		$this->assertFalse( $other::is_enabled( 'bundled-translations' ) );
@@ -221,7 +243,7 @@ trait BundledTranslationFeaturesContract {
 		$this->filter( static::id(), false );
 		$this->assertFalse( $features::is_enabled( 'bundled-translations' ) );
 
-		$this->filter( static::other_id(), true );
+		$this->filter( self::other_id(), true );
 		$this->assertFalse( $features::is_enabled( 'bundled-translations' ) );
 		$this->assertTrue( $other::is_enabled( 'bundled-translations' ) );
 	}
@@ -250,8 +272,8 @@ trait BundledTranslationFeaturesContract {
 	#[RunInSeparateProcess]
 	#[PreserveGlobalState( false )]
 	public function test_per_feature_constant_wins( $forced ) {
-		$features = static::features();
-		$other    = static::other_features();
+		$features = self::features();
+		$other    = self::other_features();
 		$stored   = array( 'bundled-translations' => ! $forced );
 		$this->store( static::id(), ! $forced );
 		$this->filter( static::id(), ! $forced );
@@ -280,7 +302,7 @@ trait BundledTranslationFeaturesContract {
 	#[RunInSeparateProcess]
 	#[PreserveGlobalState( false )]
 	public function test_master_switch_forces_features() {
-		$features = static::features();
+		$features = self::features();
 		$this->store( static::id(), false );
 		define( strtoupper( static::id() ) . '_INTERNAL', true );
 
@@ -304,7 +326,7 @@ trait BundledTranslationFeaturesContract {
 	#[RunInSeparateProcess]
 	#[PreserveGlobalState( false )]
 	public function test_non_true_master_switch_is_ignored() {
-		$features = static::features();
+		$features = self::features();
 		define( strtoupper( static::id() ) . '_INTERNAL', 1 );
 
 		$this->assertFalse( $features::is_enabled( 'bundled-translations' ) );
@@ -320,9 +342,9 @@ trait BundledTranslationFeaturesContract {
 	#[RunInSeparateProcess]
 	#[PreserveGlobalState( false )]
 	public function test_translations_path_follows_flag() {
-		$features = static::features();
+		$features = self::features();
 		define( strtoupper( static::id() ) . '_DIR', '/plugin/' );
-		define( strtoupper( static::other_id() ) . '_DIR', '/other/' );
+		define( strtoupper( self::other_id() ) . '_DIR', '/other/' );
 		$this->assertNull( $features::script_translations_path() );
 
 		$this->store( static::id(), true );
