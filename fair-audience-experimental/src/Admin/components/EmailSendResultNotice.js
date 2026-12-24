@@ -6,8 +6,14 @@ export default function EmailSendResultNotice( { result, onDismiss } ) {
 		return null;
 	}
 
+	const hasFailures = result.failed && result.failed.length > 0;
+
 	return (
-		<Notice status="success" isDismissible={ true } onRemove={ onDismiss }>
+		<Notice
+			status={ hasFailures ? 'warning' : 'success' }
+			isDismissible={ true }
+			onRemove={ onDismiss }
+		>
 			<p>
 				<strong>
 					{ sprintf(
@@ -32,7 +38,7 @@ export default function EmailSendResultNotice( { result, onDismiss } ) {
 					) }
 				</p>
 			) }
-			{ result.failed && result.failed.length > 0 && (
+			{ hasFailures && (
 				<>
 					<p>
 						{ __(

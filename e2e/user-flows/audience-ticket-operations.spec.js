@@ -101,7 +101,9 @@ test.describe( 'Manage individual tickets from the Audience tab', () => {
 			.getByRole( 'button', { name: 'Change ticket holder' } )
 			.click();
 		await expect(
-			page.getByText( 'Ticket holder changed to Gil Guest.' )
+			page
+				.locator( '.components-snackbar' )
+				.getByText( 'Ticket holder changed to Gil Guest.' )
 		).toBeVisible();
 		await expect( tickets( 'Gil Guest' ) ).toHaveCount( 1 );
 		await expect( tickets( 'Paula Purchaser' ) ).toHaveCount( 1 );
@@ -174,7 +176,11 @@ test.describe( 'Manage individual tickets from the Audience tab', () => {
 			.getByLabel( 'Move to date' )
 			.selectOption( String( otherDateId ) );
 		await dialog.getByRole( 'button', { name: 'Move ticket' } ).click();
-		await expect( page.getByText( /^Ticket moved to / ) ).toBeVisible();
+		await expect(
+			page
+				.locator( '.components-snackbar' )
+				.getByText( /^Ticket moved to / )
+		).toBeVisible();
 		await expect( dialog ).toBeHidden();
 		// The sibling ticket stays, with its holder; the purchaser stays
 		// listed for the purchase.
@@ -313,7 +319,9 @@ test.describe( 'Manage individual tickets from the Audience tab', () => {
 		);
 		await dialog.getByRole( 'button', { name: 'Cancel ticket' } ).click();
 		await expect(
-			page.getByText( 'Ticket cancelled. No refund was issued.' )
+			page
+				.locator( '.components-snackbar' )
+				.getByText( 'Ticket cancelled. No refund was issued.' )
 		).toBeVisible();
 		await expect( tickets( 'Gil Guest' ) ).toHaveCount( 1 );
 		await expect( tickets( 'Gil Guest' ) ).toContainText( 'Cancelled' );
@@ -341,7 +349,11 @@ test.describe( 'Manage individual tickets from the Audience tab', () => {
 			'Deleting does not refund anything and does not change the payment.'
 		);
 		await dialog.getByRole( 'button', { name: 'Delete ticket' } ).click();
-		await expect( page.getByText( 'Ticket deleted.' ) ).toBeVisible();
+		await expect(
+			page
+				.locator( '.components-snackbar' )
+				.getByText( 'Ticket deleted.' )
+		).toBeVisible();
 		await expect( allTickets ).toHaveCount( 0 );
 		await expect( group( 'Gil Guest' ) ).toHaveCount( 1 );
 		await expect( group( 'Paula Purchaser' ) ).toHaveCount( 1 );

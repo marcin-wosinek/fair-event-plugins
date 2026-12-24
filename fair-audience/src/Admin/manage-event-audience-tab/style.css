@@ -182,3 +182,33 @@
 		display: block !important;
 	}
 }
+
+/*
+ * Problems from an action anywhere in the tab, kept in view below the admin
+ * bar because the row that caused one can be far down the list.
+ */
+.fair-audience-audience-notices {
+	position: sticky;
+	top: 32px;
+	z-index: 10;
+	margin-top: 16px;
+}
+
+.fair-audience-audience-notices .components-notice {
+	margin: 0 0 8px;
+	overflow-wrap: anywhere;
+}
+
+/* The admin bar is taller here... */
+@media screen and (max-width: 782px) {
+	.fair-audience-audience-notices {
+		top: 46px;
+	}
+}
+
+/* ...and scrolls away with the page here. */
+@media screen and (max-width: 600px) {
+	.fair-audience-audience-notices {
+		top: 0;
+	}
+}

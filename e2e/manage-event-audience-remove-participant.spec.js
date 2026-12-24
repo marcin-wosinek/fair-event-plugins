@@ -173,9 +173,11 @@ test.describe( 'Manage Event — remove a participant from the audience', () => 
 		expect( ( await sent ).ok() ).toBeTruthy();
 
 		await expect(
-			adminPage.getByText(
-				`${ removed.fullName } was removed from this date.`
-			)
+			adminPage
+				.locator( '.components-snackbar' )
+				.getByText(
+					`${ removed.fullName } was removed from this date.`
+				)
 		).toBeVisible();
 		await expect( dialog ).toBeHidden();
 		await expect( groupOf( removed.fullName ) ).toHaveCount( 0 );
@@ -226,9 +228,11 @@ test.describe( 'Manage Event — remove a participant from the audience', () => 
 			.getByRole( 'button', { name: 'Remove participant' } )
 			.click();
 		await expect(
-			adminPage.getByText(
-				`${ retried.fullName } was removed from this date.`
-			)
+			adminPage
+				.locator( '.components-snackbar' )
+				.getByText(
+					`${ retried.fullName } was removed from this date.`
+				)
 		).toBeVisible();
 		await expect( groupOf( retried.fullName ) ).toHaveCount( 0 );
 	} );

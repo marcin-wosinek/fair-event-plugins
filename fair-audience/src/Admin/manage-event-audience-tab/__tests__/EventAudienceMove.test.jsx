@@ -367,7 +367,9 @@ describe( 'EventAudience — moving one ticket (#1699)', () => {
 			within( dialog ).getByRole( 'button', { name: 'Move ticket' } )
 		);
 
-		await screen.findByText( /^Ticket moved to / );
+		await screen.findByText( /^Ticket moved to /, {
+			selector: '.components-snackbar__content',
+		} );
 		expect( moveCalls() ).toEqual( [
 			{
 				path: '/fair-audience/v1/event-dates/5/tickets/101/move',
@@ -429,7 +431,9 @@ describe( 'EventAudience — moving one ticket (#1699)', () => {
 		await waitFor( () => expect( confirm ).toBeEnabled() );
 		fireEvent.click( confirm );
 
-		await screen.findByText( /^Ticket moved to / );
+		await screen.findByText( /^Ticket moved to /, {
+			selector: '.components-snackbar__content',
+		} );
 		expect( moveCalls().map( ( call ) => call.data ) ).toEqual( [
 			{ target_event_date_id: 6 },
 			{

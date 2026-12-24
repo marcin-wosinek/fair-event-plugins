@@ -184,6 +184,18 @@ describe( 'EventParticipants — removal and feedback (#1775)', () => {
 		jest.clearAllMocks();
 	} );
 
+	it( 'shows a failed load as an error notice', async () => {
+		mockApi( { rows: () => Promise.reject( new Error( 'Timeout' ) ) } );
+		render( <EventParticipants /> );
+
+		const message = await screen.findByText( 'Timeout', {
+			selector: '.components-notice__content',
+		} );
+		expect( message.closest( '.components-notice' ) ).toHaveClass(
+			'is-error'
+		);
+	} );
+
 	it( 'asks in a popup naming the participant, the event and its date', async () => {
 		mockApi();
 		render( <EventParticipants /> );
