@@ -1,7 +1,7 @@
 /**
  * WordPress dependencies
  */
-import { useState, useEffect } from '@wordpress/element';
+import { useState, useEffect, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import {
@@ -24,21 +24,7 @@ import {
 import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
-
-const STATUS_LABELS = {
-	connected: {
-		text: __( 'Connected', 'fair-payments-connector-experimental' ),
-		color: '#007017',
-	},
-	error: {
-		text: __( 'Error', 'fair-payments-connector-experimental' ),
-		color: '#d63638',
-	},
-	unverified: {
-		text: __( 'Unverified', 'fair-payments-connector-experimental' ),
-		color: '#946800',
-	},
-};
+import ConnectedSitesList from './ConnectedSitesList.js';
 
 const usableMessage = ( value ) =>
 	typeof value === 'string' && value.trim() !== '' ? value : null;
@@ -53,10 +39,12 @@ const testFailureReason = ( err ) =>
 const ConnectedSitesApp = () => {
 	const [ sites, setSites ] = useState( [] );
 	const [ loading, setLoading ] = useState( true );
+	const [ hasLoaded, setHasLoaded ] = useState( false );
+	const [ loadError, setLoadError ] = useState( null );
 	const [ error, setError ] = useState( null );
 	const [ success, setSuccess ] = useState( null );
-	// Kept apart from `error`, which every table reload clears: the outcome
-	// of a connection test must outlive the refresh that follows it.
+	// Kept apart from `error` and `loadError`: the outcome of a connection
+	// test must outlive the refresh that follows it.
 	const [ testFeedback, setTestFeedback ] = useState( null );
 	const [ isFormOpen, setIsFormOpen ] = useState( false );
 	const [ isSaving, setIsSaving ] = useState( false );
@@ -70,6 +58,11 @@ const ConnectedSitesApp = () => {
 	const [ budgets, setBudgets ] = useState( [] );
 	const [ budgetsError, setBudgetsError ] = useState( null );
 	const removeSite = useConfirmAction();
+	const pageRef = useRef( null );
+	const addButtonRef = useRef( null );
+	const latestLoadRef = useRef( 0 );
+	// The row action used last, as `{ siteId, action }`, until focus is settled.
+	const lastActionRef = useRef( null );
 
 	useEffect( () => {
 		loadSites();
@@ -96,31 +89,63 @@ const ConnectedSitesApp = () => {
 		}
 	};
 
-	const budgetName = ( id ) => {
-		const budget = budgets.find( ( b ) => b.id === id );
-		return budget ? budget.name : null;
-	};
-
 	const loadSites = async () => {
+		latestLoadRef.current += 1;
+		const thisLoad = latestLoadRef.current;
+		const isSuperseded = () => thisLoad !== latestLoadRef.current;
 		setLoading( true );
-		setError( null );
+		setLoadError( null );
 
 		try {
 			const data = await apiFetch( {
 				path: '/fair-payments-connector/v1/admin/connected-sites',
 			} );
+			if ( isSuperseded() ) {
+				return;
+			}
 			setSites( data );
+			setHasLoaded( true );
 		} catch ( err ) {
-			setError(
-				err.message ||
+			if ( isSuperseded() ) {
+				return;
+			}
+			setLoadError(
+				err?.message ||
 					__(
 						'Failed to load connected sites.',
 						'fair-payments-connector-experimental'
 					)
 			);
-		} finally {
-			setLoading( false );
 		}
+		setLoading( false );
+	};
+
+	// The table is inert while it reloads and a removed row takes its buttons
+	// with it, so focus can fall back to the page. Hand it back to the button
+	// that was used, or to Add Site, unless the user has moved on by then.
+	const isDialogOpen = isFormOpen || !! removeSite.target;
+	const isRowBusy = testingId !== null || togglingId !== null;
+	useEffect( () => {
+		if ( isDialogOpen || loading || isRowBusy || ! lastActionRef.current ) {
+			return;
+		}
+		const { siteId, action } = lastActionRef.current;
+		lastActionRef.current = null;
+		const { activeElement, body } = pageRef.current.ownerDocument;
+		if ( ! activeElement || activeElement === body ) {
+			(
+				pageRef.current.querySelector(
+					`[data-site-id="${ siteId }"] [data-site-action="${ action }"]`
+				) || addButtonRef.current
+			)?.focus();
+		}
+	}, [ isDialogOpen, loading, isRowBusy ] );
+
+	const handleRetry = () => {
+		// The notice, and its button, go away while the list loads.
+		lastActionRef.current = { siteId: null, action: null };
+		// Every failure is handled inside.
+		void loadSites();
 	};
 
 	const handleOpenAdd = () => {
@@ -134,6 +159,7 @@ const ConnectedSitesApp = () => {
 	};
 
 	const handleOpenEdit = ( site ) => {
+		lastActionRef.current = { siteId: site.id, action: 'edit' };
 		setEditingId( site.id );
 		setLabel( site.label );
 		setBaseUrl( site.base_url );
@@ -213,6 +239,7 @@ const ConnectedSitesApp = () => {
 	};
 
 	const handleTest = async ( site ) => {
+		lastActionRef.current = { siteId: site.id, action: 'test' };
 		const siteLabel = site.label;
 		setTestingId( site.id );
 		setError( null );
@@ -261,6 +288,7 @@ const ConnectedSitesApp = () => {
 	};
 
 	const handleToggleEnabled = async ( site ) => {
+		lastActionRef.current = { siteId: site.id, action: 'toggle' };
 		setTogglingId( site.id );
 		setError( null );
 		setSuccess( null );
@@ -297,6 +325,11 @@ const ConnectedSitesApp = () => {
 		}
 	};
 
+	const handleOpenRemove = ( site ) => {
+		lastActionRef.current = { siteId: site.id, action: 'remove' };
+		removeSite.open( site );
+	};
+
 	const handleRemove = () =>
 		removeSite.run(
 			async ( site ) => {
@@ -316,6 +349,10 @@ const ConnectedSitesApp = () => {
 						site.label
 					)
 				);
+				// Drop the row at once, also when the refresh fails.
+				setSites( ( current ) =>
+					current.filter( ( { id } ) => id !== site.id )
+				);
 				loadSites();
 			},
 			__(
@@ -324,56 +361,11 @@ const ConnectedSitesApp = () => {
 			)
 		);
 
-	const renderStatus = ( status ) => {
-		const meta = STATUS_LABELS[ status ] || STATUS_LABELS.unverified;
-		return (
-			<span style={ { color: meta.color, fontWeight: 'bold' } }>
-				{ meta.text }
-			</span>
-		);
-	};
-
-	// Availability (enabled/disabled) is distinct from connection status
-	// (connected/unverified/error) — a disabled site can be in any
-	// connection state, so this renders in its own column.
-	const renderEnabled = ( enabled ) => (
-		<span
-			style={ {
-				color: enabled ? '#007017' : '#646970',
-				fontWeight: 'bold',
-			} }
-		>
-			{ enabled
-				? __( 'Enabled', 'fair-payments-connector-experimental' )
-				: __( 'Disabled', 'fair-payments-connector-experimental' ) }
-		</span>
-	);
-
-	// A budget_id that doesn't resolve to a known budget (deleted, or
-	// budgets failed to load) reads as unlinked rather than showing a raw id.
-	const renderBudget = ( budgetIdValue ) => {
-		if ( ! budgetIdValue ) {
-			return (
-				<em>
-					{ __(
-						'No budget',
-						'fair-payments-connector-experimental'
-					) }
-				</em>
-			);
-		}
-		const name = budgetName( budgetIdValue );
-		return (
-			name || (
-				<em>
-					{ __( 'Unlinked', 'fair-payments-connector-experimental' ) }
-				</em>
-			)
-		);
-	};
-
 	return (
-		<div className="wrap fair-payments-connector-connected-sites-page">
+		<div
+			ref={ pageRef }
+			className="wrap fair-payments-connector-connected-sites-page"
+		>
 			<VStack spacing={ 4 }>
 				<Card>
 					<CardHeader>
@@ -384,7 +376,11 @@ const ConnectedSitesApp = () => {
 									'fair-payments-connector-experimental'
 								) }
 							</h1>
-							<Button variant="primary" onClick={ handleOpenAdd }>
+							<Button
+								ref={ addButtonRef }
+								variant="primary"
+								onClick={ handleOpenAdd }
+							>
 								{ __(
 									'Add Site',
 									'fair-payments-connector-experimental'
@@ -400,6 +396,24 @@ const ConnectedSitesApp = () => {
 									'fair-payments-connector-experimental'
 								) }
 							</p>
+
+							{ loadError && (
+								<Notice
+									status="error"
+									isDismissible={ false }
+									actions={ [
+										{
+											label: __(
+												'Try again',
+												'fair-payments-connector-experimental'
+											),
+											onClick: handleRetry,
+										},
+									] }
+								>
+									{ loadError }
+								</Notice>
+							) }
 
 							{ error && (
 								<Notice
@@ -431,8 +445,8 @@ const ConnectedSitesApp = () => {
 								</Notice>
 							) }
 
-							{ loading && (
-								<div>
+							{ loading && ! hasLoaded && (
+								<div role="status">
 									<Spinner />
 									<p>
 										{ __(
@@ -443,7 +457,7 @@ const ConnectedSitesApp = () => {
 								</div>
 							) }
 
-							{ ! loading && sites.length === 0 && (
+							{ hasLoaded && sites.length === 0 && (
 								<p>
 									{ __(
 										'No connected sites yet. Add one to pull data from another site.',
@@ -452,190 +466,18 @@ const ConnectedSitesApp = () => {
 								</p>
 							) }
 
-							{ ! loading && sites.length > 0 && (
-								<table className="wp-list-table widefat fixed striped">
-									<thead>
-										<tr>
-											<th>
-												{ __(
-													'Label',
-													'fair-payments-connector-experimental'
-												) }
-											</th>
-											<th>
-												{ __(
-													'Base URL',
-													'fair-payments-connector-experimental'
-												) }
-											</th>
-											<th>
-												{ __(
-													'Scopes',
-													'fair-payments-connector-experimental'
-												) }
-											</th>
-											<th>
-												{ __(
-													'Budget',
-													'fair-payments-connector-experimental'
-												) }
-											</th>
-											<th>
-												{ __(
-													'Status',
-													'fair-payments-connector-experimental'
-												) }
-											</th>
-											<th>
-												{ __(
-													'Enabled',
-													'fair-payments-connector-experimental'
-												) }
-											</th>
-											<th>
-												{ __(
-													'Last sync',
-													'fair-payments-connector-experimental'
-												) }
-											</th>
-											<th style={ { width: '260px' } }>
-												{ __(
-													'Actions',
-													'fair-payments-connector-experimental'
-												) }
-											</th>
-										</tr>
-									</thead>
-									<tbody>
-										{ sites.map( ( site ) => (
-											<tr key={ site.id }>
-												<td>
-													<strong>
-														{ site.label }
-													</strong>
-												</td>
-												<td>{ site.base_url }</td>
-												<td>
-													{ site.scopes.length ? (
-														site.scopes.join( ', ' )
-													) : (
-														<em>—</em>
-													) }
-												</td>
-												<td>
-													{ renderBudget(
-														site.budget_id
-													) }
-												</td>
-												<td>
-													{ renderStatus(
-														site.status
-													) }
-												</td>
-												<td>
-													{ renderEnabled(
-														site.enabled
-													) }
-												</td>
-												<td>
-													{ site.last_sync_at || (
-														<em>
-															{ __(
-																'Never',
-																'fair-payments-connector-experimental'
-															) }
-														</em>
-													) }
-												</td>
-												<td>
-													<HStack
-														spacing={ 1 }
-														justify="flex-start"
-													>
-														<Button
-															variant="secondary"
-															size="small"
-															isBusy={
-																testingId ===
-																site.id
-															}
-															disabled={
-																testingId !==
-																null
-															}
-															onClick={ () =>
-																handleTest(
-																	site
-																)
-															}
-														>
-															{ __(
-																'Test',
-																'fair-payments-connector-experimental'
-															) }
-														</Button>
-														<Button
-															variant="tertiary"
-															size="small"
-															onClick={ () =>
-																handleOpenEdit(
-																	site
-																)
-															}
-														>
-															{ __(
-																'Edit',
-																'fair-payments-connector-experimental'
-															) }
-														</Button>
-														<Button
-															variant="tertiary"
-															size="small"
-															isBusy={
-																togglingId ===
-																site.id
-															}
-															disabled={
-																togglingId !==
-																null
-															}
-															onClick={ () =>
-																handleToggleEnabled(
-																	site
-																)
-															}
-														>
-															{ site.enabled
-																? __(
-																		'Disable',
-																		'fair-payments-connector-experimental'
-																	)
-																: __(
-																		'Enable',
-																		'fair-payments-connector-experimental'
-																	) }
-														</Button>
-														<Button
-															variant="tertiary"
-															size="small"
-															isDestructive
-															onClick={ () =>
-																removeSite.open(
-																	site
-																)
-															}
-														>
-															{ __(
-																'Remove',
-																'fair-payments-connector-experimental'
-															) }
-														</Button>
-													</HStack>
-												</td>
-											</tr>
-										) ) }
-									</tbody>
-								</table>
+							{ sites.length > 0 && (
+								<ConnectedSitesList
+									sites={ sites }
+									budgets={ budgets }
+									isLoading={ loading }
+									testingId={ testingId }
+									togglingId={ togglingId }
+									onTest={ handleTest }
+									onEdit={ handleOpenEdit }
+									onToggleEnabled={ handleToggleEnabled }
+									onRemove={ handleOpenRemove }
+								/>
 							) }
 						</VStack>
 					</CardBody>
