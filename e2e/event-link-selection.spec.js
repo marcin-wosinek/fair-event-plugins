@@ -55,7 +55,8 @@ test.describe( 'Event link selection', () => {
 			`/wp-admin/admin.php?page=fair-finance-entries&entry_id=${ id }`
 		);
 		await page
-			.getByRole( 'button', { name: `Edit “${ description }”` } )
+			.getByRole( 'row', { name: new RegExp( description ) } )
+			.getByRole( 'button', { name: 'Edit', exact: true } )
 			.click();
 		return page.getByRole( 'dialog', { name: 'Edit Financial Entry' } );
 	};
@@ -179,7 +180,8 @@ test.describe( 'Event link selection', () => {
 			`/wp-admin/admin.php?page=fair-finance-entries&entry_id=${ id }`
 		);
 		await page
-			.getByRole( 'button', { name: `More actions for “${ name }”` } )
+			.getByRole( 'row', { name: new RegExp( name ) } )
+			.getByRole( 'button', { name: 'Actions' } )
 			.click();
 		await page.getByRole( 'menuitem', { name: 'Split' } ).click();
 		const dialog = page.getByRole( 'dialog', { name: 'Split Entry' } );

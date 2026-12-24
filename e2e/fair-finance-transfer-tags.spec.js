@@ -156,7 +156,7 @@ test.describe( 'Fair Finance transfer tags', () => {
 
 		// Reopen: the saved tag is shown; pick an existing one by keyboard.
 		await transferRows
-			.getByRole( 'button', { name: `Edit “${ NAME }”` } )
+			.getByRole( 'button', { name: 'Edit', exact: true } )
 			.click();
 		dialog = page.getByRole( 'dialog', { name: 'Edit Transfer' } );
 		const tagField = dialog.getByRole( 'textbox', { name: 'Tag' } );
@@ -192,7 +192,7 @@ test.describe( 'Fair Finance transfer tags', () => {
 
 		// Clear it: the transfer moves under "No tag".
 		await transferRows
-			.getByRole( 'button', { name: `Edit “${ NAME }”` } )
+			.getByRole( 'button', { name: 'Edit', exact: true } )
 			.click();
 		await expect( tagField ).toHaveValue( EXISTING_TAG );
 		await tagField.fill( '' );

@@ -16,6 +16,12 @@ import {
 import apiFetch from '@wordpress/api-fetch';
 import EntriesApp from '../EntriesApp.js';
 import { downloadCsv } from '../exportEntriesCsv.js';
+import {
+	chooseMenuItem,
+	openRowMenu,
+	rowButton,
+	rowOf,
+} from './helpers/entriesList.js';
 
 jest.mock( '@wordpress/api-fetch' );
 jest.mock( '../exportEntriesCsv.js', () => ( {
@@ -95,41 +101,6 @@ const openAt = ( search ) => {
 
 // Notices are also announced in an a11y live region; match the visible one.
 const IN_NOTICE = { selector: '.components-notice__content' };
-
-/**
- * Open an entry's overflow menu.
- *
- * @param {string} entry Entry description.
- * @return {Promise<{toggle: HTMLElement, menu: HTMLElement}>} Trigger and menu.
- */
-const openRowMenu = async ( entry ) => {
-	const toggle = await screen.findByRole( 'button', {
-		name: `More actions for “${ entry }”`,
-	} );
-	act( () => toggle.focus() );
-	fireEvent.click( toggle );
-	const menu = await screen.findByRole( 'menu', {
-		name: `More actions for “${ entry }”`,
-	} );
-	return { toggle, menu };
-};
-
-/**
- * Open an entry's overflow menu and choose one of its items.
- *
- * @param {string} entry Entry description.
- * @param {string} item  Menu item label.
- * @return {Promise<HTMLElement>} The menu trigger, focused by the menu.
- */
-const chooseMenuItem = async ( entry, item ) => {
-	const { toggle, menu } = await openRowMenu( entry );
-	await act( async () =>
-		fireEvent.click(
-			within( menu ).getByRole( 'menuitem', { name: item } )
-		)
-	);
-	return toggle;
-};
 
 afterEach( () => {
 	jest.clearAllMocks();
@@ -217,13 +188,10 @@ describe( 'EntriesApp — focused entry view (#1291)', () => {
 			screen.getByText( 'Part of split entry “Split parent”' )
 		).toBeInTheDocument();
 		expect(
-			screen.getByRole( 'button', { name: 'Edit split “Split parent”' } )
-		).toBeInTheDocument();
-		expect(
-			screen.queryByRole( 'button', {
-				name: 'More actions for “Child A”',
-			} )
-		).not.toBeInTheDocument();
+			within( rowOf( 'Child A' ) )
+				.getAllByRole( 'button' )
+				.map( ( button ) => button.textContent )
+		).toEqual( [ 'Edit split' ] );
 		expect( screen.queryByText( 'Child B' ) ).not.toBeInTheDocument();
 		expect( screen.queryByText( 'Split parent' ) ).not.toBeInTheDocument();
 	} );
@@ -559,11 +527,7 @@ describe( 'EntriesApp — unmatching an entry (#1986)', () => {
 		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
 		expect( deleteRequests() ).toHaveLength( 1 );
 		// Focus returns to the row's menu, which now offers Match instead.
-		expect(
-			screen.getByRole( 'button', {
-				name: 'More actions for “Mollie payout”',
-			} )
-		).toHaveFocus();
+		expect( rowButton( 'Mollie payout', 'Actions' ) ).toHaveFocus();
 		await waitFor( () =>
 			expect( screen.getByText( 'No' ) ).toBeInTheDocument()
 		);
@@ -810,15 +774,20 @@ describe( 'EntriesApp — deleting and unsplitting entries (#1936)', () => {
 	 * @param {Function} remove Response to every DELETE (may reject).
 	 */
 	const mockRemovalApi = ( remove ) => {
+		let isDeleted = false;
 		apiFetch.mockImplementation( ( { path, method } ) => {
 			const route = path.split( '?' )[ 0 ];
 			if ( method === 'DELETE' ) {
-				return remove( route );
+				return remove( route ).then( ( response ) => {
+					isDeleted = route.endsWith( `/${ ENTRY.id }` );
+					return response;
+				} );
 			}
 			if ( route === '/fair-finance/v1/financial-entries' ) {
+				const entries = isDeleted ? [ SPLIT ] : [ ENTRY, SPLIT ];
 				return Promise.resolve( {
-					entries: [ ENTRY, SPLIT ],
-					total: 2,
+					entries,
+					total: entries.length,
 					pages: 1,
 				} );
 			}
@@ -926,9 +895,7 @@ describe( 'EntriesApp — deleting and unsplitting entries (#1936)', () => {
 		render( <EntriesApp /> );
 		await screen.findByText( 'Projector rental' );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Edit split “Bulk purchase”' } )
-		);
+		fireEvent.click( rowButton( 'Bulk purchase', 'Edit split' ) );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Unsplit' } ) );
 
 		const confirmDialog = screen.getByRole( 'dialog', {
@@ -979,9 +946,7 @@ describe( 'EntriesApp — deleting and unsplitting entries (#1936)', () => {
 		mockRemovalApi( () => new Promise( ( done ) => ( resolve = done ) ) );
 		render( <EntriesApp /> );
 		await screen.findByText( 'Projector rental' );
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Edit split “Bulk purchase”' } )
-		);
+		fireEvent.click( rowButton( 'Bulk purchase', 'Edit split' ) );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Unsplit' } ) );
 		await act( async () => {
 			fireEvent.click(
@@ -1503,11 +1468,7 @@ describe( 'EntriesApp — entity-encoded descriptions in confirmations (#2412)',
 		render( <EntriesApp /> );
 		await screen.findByText( SPLIT_TEXT );
 
-		fireEvent.click(
-			screen.getByRole( 'button', {
-				name: `Edit split “${ SPLIT_TEXT }”`,
-			} )
-		);
+		fireEvent.click( rowButton( SPLIT_TEXT, 'Edit split' ) );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Unsplit' } ) );
 		expect(
 			screen.getByRole( 'dialog', {

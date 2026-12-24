@@ -9,6 +9,7 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import EntryForm from '../components/EntryForm.js';
+import { menuLabels, rowButton } from './helpers/entriesList.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -78,36 +79,21 @@ describe( 'EntriesApp — payment source', () => {
 		render( <EntriesApp /> );
 
 		const note = await screen.findByText( 'Personal funds, paid by Anna' );
-		const row = note.closest( 'tr' );
-		expect(
-			within( row ).getByRole( 'button', { name: 'Edit “Decorations”' } )
-		).toBeInTheDocument();
-
-		const menuItems = async ( entry ) => {
-			fireEvent.click(
-				screen.getByRole( 'button', {
-					name: `More actions for “${ entry }”`,
-				} )
-			);
-			const menu = await screen.findByRole( 'menu', {
-				name: `More actions for “${ entry }”`,
-			} );
-			const labels = within( menu )
-				.getAllByRole( 'menuitem' )
-				.map( ( item ) => item.textContent );
-			await act( async () => {
-				fireEvent.keyDown( menu, { key: 'Escape' } );
-			} );
-			return labels;
-		};
+		expect( note.closest( 'tr' ) ).toContainElement(
+			rowButton( 'Decorations', 'Edit' )
+		);
 
 		// Event cash and personally paid entries are neither split nor matched.
-		expect( await menuItems( 'Decorations' ) ).toEqual( [ 'Delete' ] );
+		expect( ( await menuLabels( 'Decorations' ) ).labels ).toEqual( [
+			'Edit',
+			'Delete',
+		] );
 
 		const legacyRow = screen.getByText( 'Old cost' ).closest( 'tr' );
 		expect( legacyRow ).not.toHaveTextContent( 'Event cash' );
 		expect( legacyRow ).not.toHaveTextContent( 'Personal funds' );
-		expect( await menuItems( 'Old cost' ) ).toEqual( [
+		expect( ( await menuLabels( 'Old cost' ) ).labels ).toEqual( [
+			'Edit',
 			'Split',
 			'Match',
 			'Delete',

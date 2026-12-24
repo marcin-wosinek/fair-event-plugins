@@ -9,7 +9,12 @@
  * Scoped under `.wrap.fair-finance-entries-page` so nothing else
  * is touched, and lives inside a media query so the desktop layout is
  * unchanged.
+ *
+ * The DataViews package is marked free of side effects, so webpack drops a
+ * stylesheet imported from JavaScript; importing it here keeps it.
  */
+
+@import "@wordpress/dataviews/build-style/style.css";
 
 .wrap.fair-finance-entries-page {
 	/* Entries awaiting a budget: a single line that wraps on narrow screens. */
@@ -28,23 +33,6 @@
 		/* A failed count shows a notice instead. */
 		&:empty {
 			min-height: 0;
-		}
-	}
-
-	/* Sortable column headers: a button that looks like the header text. */
-	.fair-finance-entries__sort {
-		padding: 0;
-		border: 0;
-		background: none;
-		color: inherit;
-		font: inherit;
-		text-align: inherit;
-		cursor: pointer;
-
-		&:focus-visible {
-			border-radius: 2px;
-			box-shadow: 0 0 0 2px var(--wp-admin-theme-color, #3858e9);
-			outline: 2px solid transparent;
 		}
 	}
 
@@ -69,38 +57,159 @@
 		color: #0a4b78;
 	}
 
-	.fair-finance-entries__toggle {
+	.dataviews-title-field .fair-finance-entries__toggle {
 		align-self: flex-start;
+		width: auto;
 		height: auto;
 		padding: 0;
+		color: var(--wp-admin-theme-color, #3858e9);
+		text-decoration: underline;
+	}
+
+	.fair-finance-entries-table {
+		background: #fff;
+		border: 1px solid #dcdcde;
+		border-radius: 2px;
+
+		/* Descriptions, budgets and links wrap instead of being cut off. */
+		.dataviews-view-table .dataviews-view-table__cell-content-wrapper {
+			min-width: 0;
+			max-width: none;
+			overflow-wrap: break-word;
+			white-space: normal;
+		}
+
+		.dataviews-view-table__primary-column-content {
+			min-width: 20ch;
+		}
+
+		/* DataViews emphasizes the whole title cell; only the name is. */
+		.fair-admin-table__identity-meta,
+		.fair-finance-entries__toggle,
+		.fair-finance-entries__allocations {
+			font-weight: 400;
+		}
+
+		/* Links to a participant or an event, not to the entry itself. */
+		.dataviews-view-table .dataviews-title-field a {
+			display: inline;
+			color: var(--wp-admin-theme-color, #3858e9);
+			text-decoration: underline;
+			white-space: normal;
+		}
+
+		/* DataViews shows primary row actions on hover only. */
+		.dataviews-view-table
+			tbody
+			tr
+			.dataviews-item-actions
+			.components-button {
+			opacity: 1;
+		}
+	}
+
+	.fair-finance-entries__amount {
+		white-space: nowrap;
 	}
 
 	/* Allocations of an expanded split or transfer, under their entry. */
-	.fair-finance-entries__allocation {
-		background: #f6f7f7;
+	.fair-finance-entries__allocations {
+		margin: 8px 0 0;
+		padding-left: 12px;
+		border-left: 4px solid #c3c4c7;
 
-		.fair-admin-table__cell--identity {
-			padding-left: 32px;
-		}
+		li {
+			margin: 0 0 8px;
 
-		.fair-admin-table__identity-name {
-			font-size: 13px;
-			font-weight: 400;
+			&:last-child {
+				margin-bottom: 0;
+			}
 		}
 	}
 
+	.fair-finance-entries__allocation-name {
+		display: block;
+	}
+
+	.fair-finance-entries__allocation-details {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 12px;
+	}
+
+	.fair-finance-entries__allocation-amount {
+		font-variant-numeric: tabular-nums;
+	}
+
+	/*
+	 * Each row stacks into a block of labelled values, so every value can be
+	 * told apart without scrolling the table sideways.
+	 */
 	@media screen and (max-width: 782px) {
-		/* Empty desktop cells have nothing to label on a stacked row. */
-		.fair-finance-entries__empty-cell {
-			display: none;
+		.fair-finance-entries-table .dataviews-view-table {
+			&,
+			tbody,
+			tbody tr,
+			tbody td {
+				display: block;
+				width: auto;
+			}
+
+			colgroup,
+			thead,
+			tbody tr::before {
+				display: none;
+			}
+
+			tbody tr {
+				padding: 12px 16px;
+			}
+
+			tbody tr + tr {
+				border-top: 1px solid #dcdcde;
+			}
+
+			tbody tr > td,
+			tbody tr > td.dataviews-view-table__actions-column {
+				position: static;
+				padding: 4px 0;
+				background: none;
+			}
+
+			.dataviews-view-table__actions-column::before,
+			.dataviews-view-table__actions-column::after {
+				display: none;
+			}
+
+			.dataviews-view-table__cell-content-wrapper {
+				display: block;
+				min-width: 0;
+				min-height: 0;
+			}
+
+			.dataviews-view-table__primary-column-content {
+				min-width: 0;
+			}
 		}
 
-		/* The parent context line says which entry an allocation belongs to. */
-		.fair-finance-entries__allocation {
-			border-left: 4px solid #c3c4c7;
+		.fair-finance-entries__value {
+			display: flex;
+			gap: 16px;
+			justify-content: space-between;
+			text-align: right;
 
-			.fair-admin-table__cell--identity {
-				padding-left: 0;
+			&::before {
+				flex: none;
+				max-width: 45%;
+				color: #50575e;
+				content: attr(data-label);
+				font-weight: 600;
+				text-align: left;
+			}
+
+			> span {
+				min-width: 0;
+				overflow-wrap: anywhere;
 			}
 		}
 	}

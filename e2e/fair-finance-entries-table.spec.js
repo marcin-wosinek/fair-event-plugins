@@ -1,5 +1,5 @@
 /**
- * Fair Finance Entries on the shared admin table (#2208): row menus work
+ * Fair Finance Entries in WordPress DataViews (#2208, #2827): row menus work
  * from the keyboard, dialogs return focus to the row that opened them,
  * a deletion moves focus to the page heading, split and transfer
  * allocations name their entry, and the list stacks into labeled rows
@@ -125,26 +125,24 @@ test.describe( 'Fair Finance entries table', () => {
 
 		// The menu opens from the keyboard, moves with arrows, and Escape
 		// returns focus to its trigger.
-		const trigger = row.getByRole( 'button', {
-			name: `More actions for “${ NAMES.ordinary }”`,
-		} );
+		const trigger = row.getByRole( 'button', { name: 'Actions' } );
 		await trigger.focus();
 		await page.keyboard.press( 'Enter' );
-		const menu = page.getByRole( 'menu', {
-			name: `More actions for “${ NAMES.ordinary }”`,
-		} );
+		// The admin bar is a menu too.
+		const menu = page.getByRole( 'menu' ).filter( { hasText: 'Split' } );
 		await expect( menu.getByRole( 'menuitem' ) ).toHaveText( [
+			'Edit',
 			'Split',
 			'Match',
 			'Delete',
 		] );
 		// Opening focuses the first item; arrows move through the menu.
 		await expect(
-			menu.getByRole( 'menuitem', { name: 'Split' } )
+			menu.getByRole( 'menuitem', { name: 'Edit' } )
 		).toBeFocused();
 		await page.keyboard.press( 'ArrowDown' );
 		await expect(
-			menu.getByRole( 'menuitem', { name: 'Match' } )
+			menu.getByRole( 'menuitem', { name: 'Split' } )
 		).toBeFocused();
 		await page.keyboard.press( 'Escape' );
 		await expect( menu ).toHaveCount( 0 );
@@ -152,7 +150,8 @@ test.describe( 'Fair Finance entries table', () => {
 
 		// The editor returns focus to the Edit action on cancel.
 		const edit = row.getByRole( 'button', {
-			name: `Edit “${ NAMES.ordinary }”`,
+			name: 'Edit',
+			exact: true,
 		} );
 		await edit.focus();
 		await page.keyboard.press( 'Enter' );
@@ -183,35 +182,29 @@ test.describe( 'Fair Finance entries table', () => {
 		await expect(
 			splitRow.getByRole( 'button', { name: 'Hide 2 allocations' } )
 		).toHaveAttribute( 'aria-expanded', 'true' );
-		const allocation = page.getByRole( 'row', {
-			name: new RegExp( `Allocation A ${ STAMP }` ),
+		const allocations = splitRow.getByRole( 'list', {
+			name: `Part of split entry “${ NAMES.split }”`,
 		} );
-		await expect( allocation ).toContainText(
-			`Part of split entry “${ NAMES.split }”`
-		);
-		await expect( allocation ).toContainText( '€200.00' );
-		await expect( allocation.getByRole( 'button' ) ).toHaveCount( 0 );
+		await expect( allocations.getByRole( 'listitem' ) ).toHaveText( [
+			new RegExp( `Allocation A ${ STAMP }.*€200\\.00` ),
+			new RegExp( `Allocation B ${ STAMP }.*€100\\.00` ),
+		] );
+		await expect( allocations.getByRole( 'button' ) ).toHaveCount( 0 );
 
 		// Deleting a split entry is unavailable, with the reason shown.
-		await splitRow
-			.getByRole( 'button', {
-				name: `More actions for “${ NAMES.split }”`,
-			} )
-			.click();
+		await splitRow.getByRole( 'button', { name: 'Actions' } ).click();
 		const blockedDelete = page.getByRole( 'menuitem', { name: /Delete/ } );
 		await expect( blockedDelete ).toHaveAttribute(
 			'aria-disabled',
 			'true'
 		);
 		await expect( blockedDelete ).toContainText(
-			'Unsplit this entry before deleting it.'
+			'unsplit this entry first'
 		);
 		await page.keyboard.press( 'Escape' );
 
 		// Edit split opens the split editor.
-		await splitRow
-			.getByRole( 'button', { name: `Edit split “${ NAMES.split }”` } )
-			.click();
+		await splitRow.getByRole( 'button', { name: 'Edit split' } ).click();
 		await expect( page.getByRole( 'dialog' ) ).toBeVisible();
 		await page.keyboard.press( 'Escape' );
 		await expect( page.getByRole( 'dialog' ) ).toHaveCount( 0 );
@@ -228,10 +221,15 @@ test.describe( 'Fair Finance entries table', () => {
 			.getByRole( 'button', { name: 'Show 2 allocations' } )
 			.click();
 		await expect(
-			page.getByText( `Part of transfer “${ NAMES.transfer }”` )
+			transferRow
+				.getByRole( 'list', {
+					name: `Part of transfer “${ NAMES.transfer }”`,
+				} )
+				.getByRole( 'listitem' )
 		).toHaveCount( 2 );
 		const editTransfer = transferRow.getByRole( 'button', {
-			name: `Edit “${ NAMES.transfer }”`,
+			name: 'Edit',
+			exact: true,
 		} );
 		await editTransfer.click();
 		await expect(
@@ -255,10 +253,10 @@ test.describe( 'Fair Finance entries table', () => {
 			await expect( row ).toContainText(
 				`Part of transfer “${ NAMES.transfer }”`
 			);
-			await row
-				.getByRole( 'button', {
-					name: `Edit transfer “${ NAMES.transfer }”`,
-				} )
+			// On narrow screens every action is in the row's menu.
+			await row.getByRole( 'button', { name: 'Actions' } ).click();
+			await page
+				.getByRole( 'menuitem', { name: 'Edit transfer' } )
 				.click();
 			const dialog = page.getByRole( 'dialog', {
 				name: 'Edit Transfer',
@@ -330,9 +328,8 @@ test.describe( 'Fair Finance entries table', () => {
 		);
 		const [ split ] = ( await splitRes.json() ).entries;
 		await page.goto( focusedPage( split.children[ 0 ].id ) );
-		await page
-			.getByRole( 'button', { name: `Edit split “${ NAMES.split }”` } )
-			.click();
+		await page.getByRole( 'button', { name: 'Actions' } ).click();
+		await page.getByRole( 'menuitem', { name: 'Edit split' } ).click();
 		await expect(
 			page.getByRole( 'dialog', { name: 'Edit Split' } )
 		).toBeVisible();
@@ -344,11 +341,7 @@ test.describe( 'Fair Finance entries table', () => {
 		await loginAsAdmin( page );
 		await page.goto( focusedPage( ids.removable ) );
 
-		await page
-			.getByRole( 'button', {
-				name: `More actions for “${ NAMES.removable }”`,
-			} )
-			.click();
+		await page.getByRole( 'button', { name: 'Actions' } ).click();
 		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
 		const confirm = page.getByRole( 'dialog', {
 			name: `Delete entry — ${ NAMES.removable }`,
@@ -378,33 +371,45 @@ test.describe( 'Fair Finance entries table', () => {
 			.getByRole( 'row', { name: new RegExp( NAMES.split ) } )
 			.first();
 		await row.getByRole( 'button', { name: 'Show 2 allocations' } ).click();
-		await expect( row.locator( 'td[data-label="Amount"]' ) ).toContainText(
+		await expect( row.locator( '[data-label="Amount"]' ) ).toContainText(
 			'€300.00'
 		);
+		await expect(
+			row.getByRole( 'list', {
+				name: `Part of split entry “${ NAMES.split }”`,
+			} )
+		).toContainText( `Allocation A ${ STAMP }` );
 
-		const overflow = await page.evaluate(
-			() =>
-				document.documentElement.scrollWidth -
-				document.documentElement.clientWidth
-		);
-		expect( overflow ).toBeLessThanOrEqual( 0 );
-
-		// Empty desktop cells are hidden rather than shown as blank labels.
-		const allocation = page.getByRole( 'row', {
-			name: new RegExp( `Allocation A ${ STAMP }` ),
+		// Neither the page nor the table scrolls sideways, and every value
+		// shows with its label.
+		const layout = await row.evaluate( ( node ) => {
+			const { scrollWidth, clientWidth } = document.documentElement;
+			const values = [ ...node.querySelectorAll( '[data-label]' ) ];
+			return {
+				pageOverflow: scrollWidth - clientWidth,
+				outside: values.filter(
+					( value ) =>
+						value.getBoundingClientRect().right > clientWidth
+				).length,
+				labels: values.map( ( value ) =>
+					getComputedStyle( value, '::before' ).content.replaceAll(
+						'"',
+						''
+					)
+				),
+			};
 		} );
-		await expect( allocation ).toContainText(
-			`Part of split entry “${ NAMES.split }”`
-		);
-		const visibleEmpty = await allocation
-			.locator( '.fair-finance-entries__empty-cell' )
-			.evaluateAll(
-				( cells ) =>
-					cells.filter(
-						( cell ) => getComputedStyle( cell ).display !== 'none'
-					).length
-			);
-		expect( visibleEmpty ).toBe( 0 );
+		expect( layout.pageOverflow ).toBeLessThanOrEqual( 0 );
+		expect( layout.outside ).toBe( 0 );
+		expect( layout.labels ).toEqual( [
+			'Date',
+			'Type',
+			'Amount',
+			'Budget',
+			'Link',
+			'Matched',
+			'Imported',
+		] );
 	} );
 } );
 
@@ -485,14 +490,30 @@ test.describe( 'Fair Finance tag chart follows the entry filters (#2638)', () =>
 
 		// Paging and sorting leave the chart, and its requests, alone.
 		const requestsBefore = chartRequests.length;
+		const next = page.getByRole( 'button', { name: 'Next page' } );
+		await next.focus();
+		await page.keyboard.press( 'Enter' );
+		await expect(
+			page.getByText( `51–51 of ${ TAGGED_COUNT } entries` )
+		).toBeVisible();
+		await expect( page.locator( '[data-entry-id]' ) ).toHaveCount( 1 );
+		// The pages were inert while loading; focus is back on the button.
+		await expect( next ).toBeFocused();
+
+		const amount = page.getByRole( 'button', { name: 'Amount' } );
+		await amount.focus();
+		await page.keyboard.press( 'Enter' );
 		await page
-			.getByRole( 'navigation', { name: 'Entry pages' } )
-			.getByRole( 'button', { name: 'Next page' } )
+			.getByRole( 'menuitemradio', { name: 'Sort ascending' } )
 			.click();
-		await page
-			.getByRole( 'button', { name: /^Amount/ } )
-			.first()
-			.click();
+		await expect(
+			page.getByRole( 'columnheader', { name: 'Amount' } )
+		).toHaveAttribute( 'aria-sort', 'ascending' );
+		await page.keyboard.press( 'Escape' );
+		await expect( amount ).toBeFocused();
+		await expect(
+			page.getByText( `1–50 of ${ TAGGED_COUNT } entries` )
+		).toBeVisible();
 		await expect( chart( page ) ).toContainText(
 			`${ TAG } cost: ${ TAGGED_COUNT }.00`
 		);
