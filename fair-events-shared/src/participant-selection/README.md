@@ -28,6 +28,14 @@ transaction page of Fair Payments Connector
 (`fair-payments-connector/src/Admin/transaction/ParticipantField.js`) use the
 single one.
 
+Event pickers use the single selector with `getIdentity` built on
+`eventIdentity( event, untitledLabel )` (`eventIdentity.js`), which gives the
+decoded title and the formatted start: the link field of Fair Finance's entry,
+split and transfer dialogs
+(`fair-finance/src/Admin/entries/components/EventUrlField.js`) and the event of
+a Fair Payments Connector transaction
+(`fair-payments-connector/src/Admin/transaction/EventField.js`).
+
 ## Importing
 
 Import the modules directly, not the package root:
@@ -209,6 +217,6 @@ through all of this.
 
 `__tests__/participantSelection.test.jsx` covers both selection modes, Select
 All with hidden and ineligible items, duplicate names and missing fields,
-asynchronous loading, empty results, errors, out-of-order responses and
-independent instances. jsdom lacks `scrollIntoView`, which `ComboboxControl`
+asynchronous loading, empty results, errors, out-of-order responses,
+independent instances and `eventIdentity`. jsdom lacks `scrollIntoView`, which `ComboboxControl`
 calls; stub it in tests that open the suggestions.

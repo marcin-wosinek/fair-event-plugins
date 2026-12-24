@@ -279,7 +279,7 @@ const TransferModal = ( {
 					{ eventsEnabled && (
 						<EventUrlField
 							value={ formData.event_url }
-							eventDateId={ formData.event_date_id }
+							disabled={ isSaving }
 							onChange={ ( url, dateId ) =>
 								updateFormData( {
 									event_url: url,

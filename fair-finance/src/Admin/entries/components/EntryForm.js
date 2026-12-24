@@ -310,6 +310,7 @@ const EntryForm = ( {
 					{ eventsEnabled && (
 						<EventUrlField
 							value={ formData.event_url }
+							disabled={ isSaving }
 							onChange={ ( url, dateId ) =>
 								updateFormData( {
 									event_url: url,

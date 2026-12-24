@@ -1,10 +1,18 @@
 /**
  * Event-link lookup fixtures shared by the entry form and split modal specs.
  */
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 
-export const SEARCH_PLACEHOLDER = 'Search events or paste a URL...';
+// jsdom has no layout; the suggestions scroll the active option.
+export const stubScrollIntoView = () => {
+	beforeAll( () => {
+		window.HTMLElement.prototype.scrollIntoView = jest.fn();
+	} );
+	afterAll( () => {
+		delete window.HTMLElement.prototype.scrollIntoView;
+	} );
+};
 
 export const LOCAL_RESULT = {
 	id: 31,
@@ -53,13 +61,36 @@ export const deferred = () => {
 	return { promise, resolve };
 };
 
-// Types into a search field and lets the debounced lookup run; needs fake
+export const eventFields = () =>
+	screen.queryAllByRole( 'combobox', { name: 'Event' } );
+
+export const urlFields = () => screen.queryAllByLabelText( 'Or enter a URL' );
+
+// Types into an event search and lets the debounced lookup run; needs fake
 // timers.
 export const searchIn = async ( input, term ) => {
+	fireEvent.focus( input );
 	fireEvent.change( input, { target: { value: term } } );
 	await act( async () => {
 		jest.advanceTimersByTime( 300 );
 	} );
 };
 
-export const resultButton = ( name ) => screen.getByRole( 'button', { name } );
+// Suggestions of the event search, without the options of native selects.
+export const suggestions = () => {
+	const list = screen.queryByRole( 'listbox' );
+	return list ? within( list ).queryAllByRole( 'option' ) : [];
+};
+
+export const option = ( name ) => screen.getByRole( 'option', { name } );
+
+// Moves to the first suggestion and takes it, as a keyboard user does.
+export const pickFirstByKeyboard = ( input ) => {
+	fireEvent.keyDown( input, { key: 'ArrowDown', code: 'ArrowDown' } );
+	fireEvent.keyDown( input, { key: 'Enter', code: 'Enter' } );
+};
+
+export const applyUrl = ( input, url ) => {
+	fireEvent.change( input, { target: { value: url } } );
+	fireEvent.click( screen.getByRole( 'button', { name: 'Use this URL' } ) );
+};

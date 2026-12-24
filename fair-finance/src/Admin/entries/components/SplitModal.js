@@ -1,7 +1,7 @@
 /**
  * WordPress dependencies
  */
-import { useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
 import apiFetch from '@wordpress/api-fetch';
@@ -11,7 +11,6 @@ import {
 	TextareaControl,
 	SelectControl,
 	Button,
-	Spinner,
 	__experimentalVStack as VStack,
 	__experimentalHStack as HStack,
 } from '@wordpress/components';
@@ -20,103 +19,8 @@ import {
  * Internal dependencies
  */
 import { bankOriginLabel } from './bankOrigin.js';
+import EventUrlField from './EventUrlField.js';
 import TagField from './TagField.js';
-import useEventLinkLookup from './useEventLinkLookup.js';
-
-const SplitEventUrlField = ( { value, onChange } ) => {
-	const {
-		searchTerm,
-		setSearchTerm,
-		results,
-		isSearching,
-		hasTypedUrl,
-		applyTypedUrl,
-		clear,
-		getResultProps,
-	} = useEventLinkLookup( onChange );
-
-	if ( value ) {
-		return (
-			<HStack spacing={ 2 }>
-				<span
-					style={ {
-						fontSize: '12px',
-						wordBreak: 'break-all',
-						flex: 1,
-					} }
-				>
-					{ value }
-				</span>
-				<Button
-					variant="tertiary"
-					size="small"
-					isDestructive
-					onClick={ clear }
-				>
-					{ __( 'Clear', 'fair-finance' ) }
-				</Button>
-			</HStack>
-		);
-	}
-
-	return (
-		<div>
-			<TextControl
-				value={ searchTerm }
-				onChange={ setSearchTerm }
-				placeholder={ __(
-					'Search events or paste a URL...',
-					'fair-finance'
-				) }
-				autoComplete="off"
-			/>
-			{ hasTypedUrl && (
-				<Button
-					variant="primary"
-					size="compact"
-					style={ { marginBottom: '4px' } }
-					onClick={ applyTypedUrl }
-				>
-					{ __( 'Use this URL', 'fair-finance' ) }
-				</Button>
-			) }
-			{ isSearching && <Spinner /> }
-			{ results.length > 0 && (
-				<div
-					style={ {
-						border: '1px solid #ddd',
-						borderRadius: '4px',
-						maxHeight: '150px',
-						overflowY: 'auto',
-					} }
-				>
-					{ results.map( ( event ) => (
-						<div
-							key={ event.id }
-							style={ {
-								padding: '6px 10px',
-								cursor: 'pointer',
-								borderBottom: '1px solid #eee',
-								fontSize: '13px',
-							} }
-							{ ...getResultProps( event ) }
-						>
-							<strong>{ decodeEntityText( event.title ) }</strong>
-							<span
-								style={ {
-									marginLeft: '8px',
-									color: '#666',
-								} }
-							>
-								{ event.start_date }
-							</span>
-						</div>
-					) ) }
-				</div>
-			) }
-		</div>
-	);
-};
 
 const SplitModal = ( {
 	entry,
@@ -129,9 +33,14 @@ const SplitModal = ( {
 	confirmation = null,
 } ) => {
 	const isEditMode = entry.children && entry.children.length > 0;
+	const nextRow = useRef( 0 );
+	// Identifies a row while the dialog is open, so removing one never moves
+	// its search or unapplied URL to another. Not saved.
+	const rowKey = () => `row-${ nextRow.current++ }`;
 	// A new allocation starts with the original entry's tag; each one can
 	// then be changed or cleared on its own.
 	const newAllocation = () => ( {
+		key: rowKey(),
 		budget_id: '',
 		amount: '',
 		description: entry.description || '',
@@ -139,9 +48,10 @@ const SplitModal = ( {
 		event_date_id: null,
 		tag: entry.tag || '',
 	} );
-	const [ allocations, setAllocations ] = useState(
+	const [ allocations, setAllocations ] = useState( () =>
 		isEditMode
 			? entry.children.map( ( child ) => ( {
+					key: rowKey(),
 					// The ID keeps the allocation, and everything the editor
 					// does not show (its payment link and reconciliation
 					// identity), when the split is saved.
@@ -171,20 +81,22 @@ const SplitModal = ( {
 		} ) ),
 	];
 
-	const updateAllocation = ( index, key, value ) => {
-		setAllocations( ( prev ) => {
-			const updated = [ ...prev ];
-			updated[ index ] = { ...updated[ index ], [ key ]: value };
-			return updated;
-		} );
-	};
+	const updateAllocation = ( key, changes ) =>
+		setAllocations( ( prev ) =>
+			prev.map( ( allocation ) =>
+				allocation.key === key
+					? { ...allocation, ...changes }
+					: allocation
+			)
+		);
 
 	const addRow = () => {
-		setAllocations( ( prev ) => [ ...prev, newAllocation() ] );
+		const added = newAllocation();
+		setAllocations( ( prev ) => [ ...prev, added ] );
 	};
 
-	const removeRow = ( index ) => {
-		setAllocations( ( prev ) => prev.filter( ( _, i ) => i !== index ) );
+	const removeRow = ( key ) => {
+		setAllocations( ( prev ) => prev.filter( ( a ) => a.key !== key ) );
 	};
 
 	const totalAllocated = allocations.reduce(
@@ -319,11 +231,9 @@ const SplitModal = ( {
 					) }
 
 					{ /* Allocation rows */ }
-					{ allocations.map( ( allocation, index ) => (
+					{ allocations.map( ( allocation ) => (
 						<div
-							key={
-								allocation.id ? `id:${ allocation.id }` : index
-							}
+							key={ allocation.key }
 							style={ {
 								padding: '12px',
 								border: '1px solid #ddd',
@@ -342,11 +252,9 @@ const SplitModal = ( {
 										value={ allocation.budget_id }
 										options={ budgetOptions }
 										onChange={ ( value ) =>
-											updateAllocation(
-												index,
-												'budget_id',
-												value
-											)
+											updateAllocation( allocation.key, {
+												budget_id: value,
+											} )
 										}
 									/>
 								</div>
@@ -355,11 +263,9 @@ const SplitModal = ( {
 										label={ __( 'Amount', 'fair-finance' ) }
 										value={ allocation.amount }
 										onChange={ ( value ) =>
-											updateAllocation(
-												index,
-												'amount',
-												value
-											)
+											updateAllocation( allocation.key, {
+												amount: value,
+											} )
 										}
 										type="number"
 										step="0.01"
@@ -372,7 +278,9 @@ const SplitModal = ( {
 											variant="tertiary"
 											isDestructive
 											size="small"
-											onClick={ () => removeRow( index ) }
+											onClick={ () =>
+												removeRow( allocation.key )
+											}
 										>
 											{ __( 'Remove', 'fair-finance' ) }
 										</Button>
@@ -383,11 +291,9 @@ const SplitModal = ( {
 								label={ __( 'Description', 'fair-finance' ) }
 								value={ allocation.description }
 								onChange={ ( value ) =>
-									updateAllocation(
-										index,
-										'description',
-										value
-									)
+									updateAllocation( allocation.key, {
+										description: value,
+									} )
 								}
 								rows={ 2 }
 							/>
@@ -396,34 +302,23 @@ const SplitModal = ( {
 									value={ allocation.tag }
 									tags={ tags }
 									onChange={ ( value ) =>
-										updateAllocation( index, 'tag', value )
+										updateAllocation( allocation.key, {
+											tag: value,
+										} )
 									}
 								/>
 							</div>
 							{ eventsEnabled && (
 								<div style={ { marginTop: '8px' } }>
-									<div
-										style={ {
-											marginBottom: '4px',
-											fontWeight: '600',
-											fontSize: '13px',
-										} }
-									>
-										{ __( 'Link', 'fair-finance' ) }
-									</div>
-									<SplitEventUrlField
+									<EventUrlField
 										value={ allocation.event_url }
-										onChange={ ( url, dateId ) => {
-											setAllocations( ( prev ) => {
-												const updated = [ ...prev ];
-												updated[ index ] = {
-													...updated[ index ],
-													event_url: url,
-													event_date_id: dateId,
-												};
-												return updated;
-											} );
-										} }
+										disabled={ isSaving }
+										onChange={ ( url, dateId ) =>
+											updateAllocation( allocation.key, {
+												event_url: url,
+												event_date_id: dateId,
+											} )
+										}
 									/>
 								</div>
 							) }

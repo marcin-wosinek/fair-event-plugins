@@ -13,6 +13,12 @@ import {
 import apiFetch from '@wordpress/api-fetch';
 import { getSettings, setSettings } from '@wordpress/date';
 import TransferModal from '../TransferModal.js';
+import {
+	applyUrl,
+	eventFields,
+	savedData,
+	urlFields,
+} from './helpers/eventLinkLookup.js';
 import { expectTagKeptForRetry } from './helpers/tagRetry.js';
 
 jest.mock( '@wordpress/api-fetch' );
@@ -443,6 +449,45 @@ describe( 'TransferModal', () => {
 					selector: '.components-notice__content',
 				} )
 			).toBeVisible();
+		} );
+	} );
+
+	describe( 'event link', () => {
+		const LINK = 'https://example.org/meetup';
+
+		it( 'locks the link while saving and keeps it after a failure', async () => {
+			let fail;
+			apiFetch.mockImplementation(
+				() =>
+					new Promise( ( resolve, reject ) => {
+						fail = reject;
+					} )
+			);
+			render(
+				<TransferModal
+					entry={ TRANSFER }
+					budgets={ BUDGETS }
+					eventsEnabled
+					onSave={ jest.fn() }
+					onCancel={ jest.fn() }
+				/>
+			);
+			applyUrl( urlFields()[ 0 ], LINK );
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Update Transfer' } )
+			);
+			const clear = screen.getByRole( 'button', { name: 'Clear' } );
+			expect( clear ).toBeDisabled();
+			expect( savedData() ).toMatchObject( {
+				event_url: LINK,
+				event_date_id: null,
+			} );
+
+			await act( async () => fail( new Error( 'Save failed' ) ) );
+			expect( screen.getByRole( 'link', { name: LINK } ) ).toBeVisible();
+			expect( clear ).toBeEnabled();
+			fireEvent.click( clear );
+			expect( eventFields() ).toHaveLength( 1 );
 		} );
 	} );
 

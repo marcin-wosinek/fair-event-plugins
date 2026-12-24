@@ -13,16 +13,22 @@ import {
 import apiFetch from '@wordpress/api-fetch';
 import EntryForm from '../EntryForm.js';
 import {
-	SEARCH_PLACEHOLDER,
 	LOCAL_RESULT,
 	EXTERNAL_RESULT,
 	RESULT_WITHOUT_URL,
+	applyUrl,
 	deferred,
+	eventFields,
 	isLookup,
 	lookupCalls,
+	option,
+	pickFirstByKeyboard,
 	respondWithResults,
 	savedData,
 	searchIn,
+	stubScrollIntoView,
+	suggestions,
+	urlFields,
 } from './helpers/eventLinkLookup.js';
 import { expectTagKeptForRetry } from './helpers/tagRetry.js';
 
@@ -287,8 +293,9 @@ describe( 'EntryForm', () => {
 	} );
 
 	describe( 'event links', () => {
-		const search = ( term ) =>
-			searchIn( screen.getByPlaceholderText( SEARCH_PLACEHOLDER ), term );
+		stubScrollIntoView();
+
+		const search = ( term ) => searchIn( eventFields()[ 0 ], term );
 
 		const save = async ( onSave ) => {
 			await act( async () => {
@@ -323,14 +330,10 @@ describe( 'EntryForm', () => {
 				'/fair-events/v1/event-dates?search=Work&per_page=10&include_sources=true'
 			);
 			// Decoded once; results without a link target are left out.
-			expect(
-				screen.getByRole( 'button', { name: /Workshop & Jam/ } )
-			).toBeInTheDocument();
+			expect( option( /Workshop & Jam/ ) ).toBeInTheDocument();
 			expect( screen.queryByText( 'Workshop draft' ) ).toBeNull();
 
-			fireEvent.click(
-				screen.getByRole( 'button', { name: /Workshop & Jam/ } )
-			);
+			fireEvent.click( option( /Workshop & Jam/ ) );
 
 			expect(
 				screen.getByRole( 'link', { name: LOCAL_RESULT.display_url } )
@@ -351,10 +354,7 @@ describe( 'EntryForm', () => {
 			fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
 			// Clearing a saved link returns the field to search.
 			await search( 'park' );
-			fireEvent.keyDown(
-				screen.getByRole( 'button', { name: /Workshop in the park/ } ),
-				{ key: 'Enter' }
-			);
+			pickFirstByKeyboard( eventFields()[ 0 ] );
 
 			expect(
 				screen.getByRole( 'link', {
@@ -375,10 +375,7 @@ describe( 'EntryForm', () => {
 			renderForm( { onSave } );
 
 			fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
-			await search( '  https://example.org/meetup ' );
-			fireEvent.click(
-				screen.getByRole( 'button', { name: 'Use this URL' } )
-			);
+			applyUrl( urlFields()[ 0 ], '  https://example.org/meetup ' );
 
 			expect( lookupCalls() ).toHaveLength( 0 );
 			await save( onSave );
@@ -394,14 +391,10 @@ describe( 'EntryForm', () => {
 			renderForm( { entry: OTHER_ENTRY, onSave } );
 
 			await search( 'Work' );
-			fireEvent.click(
-				screen.getByRole( 'button', { name: /Workshop & Jam/ } )
-			);
+			fireEvent.click( option( /Workshop & Jam/ ) );
 			fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
 
-			expect(
-				screen.getByPlaceholderText( SEARCH_PLACEHOLDER )
-			).toHaveValue( '' );
+			expect( eventFields()[ 0 ] ).toHaveValue( '' );
 			await save( onSave );
 			expect( savedData() ).toMatchObject( {
 				event_url: null,
@@ -433,26 +426,80 @@ describe( 'EntryForm', () => {
 			} );
 
 			expect( screen.queryByText( 'Workshop & Jam' ) ).toBeNull();
-			expect(
-				screen.getByRole( 'button', { name: /Workshop in the park/ } )
-			).toBeInTheDocument();
+			expect( option( /Workshop in the park/ ) ).toBeInTheDocument();
 
-			// A response arriving after a selection does not bring the
-			// results back once the link is cleared.
+			// While a newer search runs, the older results can't be chosen.
 			const late = deferred();
 			pending.push( late );
 			await search( 'Workshop' );
-			fireEvent.click(
-				screen.getByRole( 'button', { name: /Workshop in the park/ } )
-			);
+			expect( suggestions() ).toEqual( [] );
+
+			// A response arriving after another link was set does not bring
+			// the results back once that link is cleared.
+			applyUrl( urlFields()[ 0 ], 'https://example.org/meetup' );
 			fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
 			await act( async () => {
 				late.resolve( [ LOCAL_RESULT ] );
 			} );
-
 			expect(
-				screen.queryByRole( 'button', { name: /Workshop/ } )
+				screen.queryByRole( 'option', { name: /Workshop/ } )
 			).toBeNull();
+		} );
+
+		it( 'tells events of the same name apart by date', async () => {
+			const later = {
+				...LOCAL_RESULT,
+				id: 33,
+				start_date: '2026-06-01',
+				display_url: 'https://example.com/events/jam-2',
+			};
+			respondWithResults( [ LOCAL_RESULT, later ] );
+			const onSave = jest.fn();
+			renderForm( { entry: OTHER_ENTRY, onSave } );
+
+			await search( 'Work' );
+			expect( suggestions() ).toHaveLength( 2 );
+			fireEvent.click( option( /Workshop & Jam.*June 1, 2026/ ) );
+			await save( onSave );
+			expect( savedData() ).toMatchObject( {
+				event_url: later.display_url,
+				event_date_id: 33,
+			} );
+		} );
+
+		it( 'reports a failed search and still accepts a URL with Enter', async () => {
+			apiFetch.mockImplementation( ( options ) =>
+				isLookup( options )
+					? Promise.reject( {} )
+					: Promise.resolve( {} )
+			);
+			const onSave = jest.fn();
+			renderForm( { entry: OTHER_ENTRY, onSave } );
+
+			await search( 'Work' );
+			expect(
+				screen.getByText( 'Search failed. Please try again.', {
+					selector: '.components-notice__content',
+				} )
+			).toBeVisible();
+
+			const [ url ] = urlFields();
+			fireEvent.change( url, { target: { value: 'not a link' } } );
+			expect(
+				screen.queryByRole( 'button', { name: 'Use this URL' } )
+			).toBeNull();
+			fireEvent.keyDown( url, { key: 'Enter' } );
+			expect( url ).toHaveValue( 'not a link' );
+
+			fireEvent.change( url, {
+				target: { value: 'https://example.org/meetup' },
+			} );
+			fireEvent.keyDown( url, { key: 'Enter' } );
+			await save( onSave );
+			expect( savedData() ).toMatchObject( {
+				event_url: 'https://example.org/meetup',
+				event_date_id: null,
+			} );
 		} );
 	} );
 
