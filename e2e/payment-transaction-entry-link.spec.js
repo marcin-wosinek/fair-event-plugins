@@ -188,7 +188,7 @@ test.describe( 'Transaction entry link', () => {
 		} );
 		await expect( notice ).toBeVisible();
 		const rows = page
-			.getByRole( 'table', { name: 'Financial entries' } )
+			.getByRole( 'region', { name: 'Financial entries' } )
 			.locator( 'tbody > tr' );
 		await expect( rows ).toHaveCount( 1 );
 		await expect( rows ).toContainText( `${ KEY } ticket share` );

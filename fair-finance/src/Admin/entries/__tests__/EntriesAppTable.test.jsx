@@ -1,5 +1,5 @@
 /**
- * Shared admin table on the entries screen (#2208): each entry kind shows
+ * DataViews list on the entries screen (#2208, #2827): each entry kind shows
  * its contextual primary action and only eligible menu actions, grouped
  * rows keep their allocations, amounts keep their currency and precision,
  * and the list distinguishes loading, empty, no-results and failure states.
@@ -15,6 +15,12 @@ import {
 } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import EntriesApp from '../EntriesApp.js';
+import {
+	chooseMenuItem,
+	menuLabels,
+	rowButton,
+	rowOf,
+} from './helpers/entriesList.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -143,52 +149,20 @@ const mockApi = ( {
 // Notices are also announced in an a11y live region; match the visible one.
 const IN_NOTICE = { selector: '.components-notice__content' };
 
-const rowOf = ( description ) =>
-	screen
-		.getAllByText( description, {
-			selector: '.fair-admin-table__identity-name',
-		} )[ 0 ]
-		.closest( 'tr' );
-
-/**
- * Labels of an entry's overflow menu items, closing the menu afterwards.
- *
- * @param {string} entry Entry description.
- * @return {Promise<string[]>} Menu item labels, including disabled reasons.
- */
-const menuLabels = async ( entry ) => {
-	const toggle = screen.getByRole( 'button', {
-		name: `More actions for “${ entry }”`,
-	} );
-	fireEvent.click( toggle );
-	const menu = await screen.findByRole( 'menu', {
-		name: `More actions for “${ entry }”`,
-	} );
-	const items = within( menu ).getAllByRole( 'menuitem' );
-	const labels = items.map( ( item ) => item.textContent );
-	await act( async () => {
-		fireEvent.keyDown( menu, { key: 'Escape' } );
-	} );
-	return { labels, items };
-};
-
 afterEach( () => {
 	jest.clearAllMocks();
 } );
 
-describe( 'EntriesApp — shared table (#2208)', () => {
+describe( 'EntriesApp — list (#2208, #2827)', () => {
 	it( 'shows the contextual primary action and only eligible menu actions per entry kind', async () => {
 		mockApi();
 		render( <EntriesApp /> );
 		await screen.findByText( 'Flyers' );
 
 		// Ordinary entry: Edit, then Split, Match and Delete.
-		expect(
-			within( rowOf( 'Flyers' ) ).getByRole( 'button', {
-				name: 'Edit “Flyers”',
-			} )
-		).toHaveTextContent( 'Edit' );
+		expect( rowButton( 'Flyers', 'Edit' ) ).toBeInTheDocument();
 		expect( ( await menuLabels( 'Flyers' ) ).labels ).toEqual( [
+			'Edit',
 			'Split',
 			'Match',
 			'Delete',
@@ -196,34 +170,29 @@ describe( 'EntriesApp — shared table (#2208)', () => {
 
 		// Matched entry offers Unmatch instead of Match.
 		expect( ( await menuLabels( 'Ticket payout' ) ).labels ).toEqual( [
+			'Edit',
 			'Split',
 			'Unmatch',
 			'Delete',
 		] );
 
 		// Split parent: Edit split, Match, and a Delete that says why not.
-		expect(
-			within( rowOf( 'Teacher fees' ) ).getByRole( 'button', {
-				name: 'Edit split “Teacher fees”',
-			} )
-		).toHaveTextContent( 'Edit split' );
+		expect( rowButton( 'Teacher fees', 'Edit split' ) ).toBeInTheDocument();
 		const split = await menuLabels( 'Teacher fees' );
-		expect( split.labels[ 0 ] ).toBe( 'Match' );
-		expect( split.labels[ 1 ] ).toContain(
-			'Unsplit this entry before deleting it.'
-		);
-		expect( split.items[ 1 ] ).toHaveAttribute( 'aria-disabled', 'true' );
+		expect( split.labels ).toEqual( [
+			'Edit split',
+			'Match',
+			'Delete (unsplit this entry first)',
+		] );
+		expect( split.items[ 2 ] ).toHaveAttribute( 'aria-disabled', 'true' );
 
-		// Transfer: Edit opens the transfer editor; only Delete in the menu.
+		// Transfer: Edit opens the transfer editor; Delete is the only other action.
 		expect( ( await menuLabels( 'Cash to venue' ) ).labels ).toEqual( [
+			'Edit',
 			'Delete',
 		] );
 		await act( async () => {
-			fireEvent.click(
-				within( rowOf( 'Cash to venue' ) ).getByRole( 'button', {
-					name: 'Edit “Cash to venue”',
-				} )
-			);
+			fireEvent.click( rowButton( 'Cash to venue', 'Edit' ) );
 		} );
 		expect(
 			await screen.findByRole( 'dialog', { name: /transfer/i } )
@@ -237,6 +206,7 @@ describe( 'EntriesApp — shared table (#2208)', () => {
 
 		expect( within( rowOf( 'Door sales' ) ).getByText( 'Event cash' ) );
 		expect( ( await menuLabels( 'Door sales' ) ).labels ).toEqual( [
+			'Edit',
 			'Delete',
 		] );
 	} );
@@ -282,46 +252,192 @@ describe( 'EntriesApp — shared table (#2208)', () => {
 		expect( toggles ).toHaveLength( 2 );
 		toggles.forEach( ( toggle ) => fireEvent.click( toggle ) );
 
-		const childRow = screen.getByText( 'Teacher A' ).closest( 'tr' );
-		expect(
-			within( childRow ).getByText( 'Part of split entry “Teacher fees”' )
-		).toBeInTheDocument();
-		expect( within( childRow ).getByText( '€200.00' ) ).toBeInTheDocument();
+		const allocations = within( rowOf( 'Teacher fees' ) ).getByRole(
+			'list',
+			{ name: 'Part of split entry “Teacher fees”' }
+		);
+		const [ teacherA, unnamed ] =
+			within( allocations ).getAllByRole( 'listitem' );
+		expect( teacherA ).toHaveTextContent( 'Teacher A€200.00Venue' );
+		expect( unnamed ).toHaveTextContent( '(no description)€100.00—' );
 		// Allocations are read-only.
-		expect( within( childRow ).queryByRole( 'button' ) ).toBeNull();
-		expect( screen.getByText( '(no description)' ) ).toBeInTheDocument();
+		expect( within( allocations ).queryByRole( 'button' ) ).toBeNull();
 
 		expect(
-			screen.getAllByText( 'Part of transfer “Cash to venue”' )
-		).toHaveLength( 2 );
+			within(
+				screen.getByRole( 'list', {
+					name: 'Part of transfer “Cash to venue”',
+				} )
+			)
+				.getAllByRole( 'listitem' )
+				.map( ( item ) => item.textContent )
+		).toEqual( [
+			'Cash to venueCost€120.00Cash box',
+			'Cash to venueIncome€120.00Venue',
+		] );
 	} );
 
-	it( 'sorts from a header button and announces the order', async () => {
+	const lastListRequest = () =>
+		new URLSearchParams(
+			apiFetch.mock.calls
+				.map( ( [ { path } ] ) => path )
+				.filter( ( path ) =>
+					path.startsWith( '/fair-finance/v1/financial-entries?' )
+				)
+				.at( -1 )
+				.split( '?' )[ 1 ]
+		);
+
+	const sortBy = async ( column, direction ) => {
+		await act( async () =>
+			fireEvent.click( screen.getByRole( 'button', { name: column } ) )
+		);
+		const item = await screen.findByRole( 'menuitemradio', {
+			name: direction,
+		} );
+		await act( async () => fireEvent.click( item ) );
+	};
+
+	it( 'sorts from a header menu, announces the order and goes to the first page', async () => {
+		mockApi( {
+			list: () =>
+				Promise.resolve( {
+					entries: [ ORDINARY ],
+					total: 120,
+					pages: 3,
+				} ),
+		} );
+		render( <EntriesApp /> );
+		await screen.findByText( 'Flyers' );
+		expect(
+			screen.getByRole( 'columnheader', { name: /Date/ } )
+		).toHaveAttribute( 'aria-sort', 'descending' );
+		expect( Object.fromEntries( lastListRequest() ) ).toEqual( {
+			page: '1',
+			per_page: '50',
+			orderby: 'entry_date',
+			order: 'desc',
+		} );
+
+		await act( async () =>
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Next page' } )
+			)
+		);
+		expect( lastListRequest().get( 'page' ) ).toBe( '2' );
+
+		await sortBy( 'Amount', 'Sort ascending' );
+
+		expect( Object.fromEntries( lastListRequest() ) ).toEqual( {
+			page: '1',
+			per_page: '50',
+			orderby: 'amount',
+			order: 'asc',
+		} );
+		expect(
+			screen.getByRole( 'columnheader', { name: /Amount/ } )
+		).toHaveAttribute( 'aria-sort', 'ascending' );
+	} );
+
+	it( 'offers sorting only on the columns the server sorts by', async () => {
 		mockApi();
 		render( <EntriesApp /> );
 		await screen.findByText( 'Flyers' );
 
-		const dateHeader = screen.getByRole( 'columnheader', { name: /Date/ } );
-		expect( dateHeader ).toHaveAttribute( 'aria-sort', 'descending' );
-
-		const amount = screen.getByRole( 'button', { name: 'Amount' } );
-		act( () => amount.focus() );
-		await act( async () => {
-			fireEvent.click( amount );
-		} );
-
-		const lastList = apiFetch.mock.calls
-			.map( ( [ { path } ] ) => path )
-			.filter( ( path ) =>
-				path.startsWith( '/fair-finance/v1/financial-entries?' )
-			)
-			.pop();
-		expect( lastList ).toContain( 'orderby=amount' );
 		expect(
-			screen.getByRole( 'columnheader', { name: /Amount/ } )
-		).toHaveAttribute( 'aria-sort', 'descending' );
-		// The rows and the header stay mounted, so focus stays put.
-		expect( amount ).toHaveFocus();
+			screen
+				.getAllByRole( 'columnheader' )
+				.filter( ( header ) =>
+					within( header ).queryByRole( 'button' )
+				)
+				.map( ( header ) => header.textContent.replace( /\W/g, '' ) )
+		).toEqual( [ 'Date', 'Amount', 'Budget', 'Imported' ] );
+	} );
+
+	it( 'shows only the latest page asked for', async () => {
+		const pending = {};
+		mockApi( {
+			list: ( params ) =>
+				params.get( 'page' ) === '1'
+					? Promise.resolve( {
+							entries: [ ORDINARY ],
+							total: 120,
+							pages: 3,
+						} )
+					: new Promise( ( resolve ) => {
+							pending[
+								params.get( 'order' ) + params.get( 'page' )
+							] = resolve;
+						} ),
+		} );
+		render( <EntriesApp /> );
+		await screen.findByText( 'Flyers' );
+		const next = screen.getByRole( 'button', { name: 'Next page' } );
+		await act( async () => fireEvent.click( next ) );
+		// The rows stay while the next page loads.
+		expect( screen.getByText( 'Flyers' ) ).toBeInTheDocument();
+		await act( async () => fireEvent.click( next ) );
+
+		await act( async () =>
+			pending.desc3( { entries: [ MATCHED ], total: 120, pages: 3 } )
+		);
+		await act( async () =>
+			pending.desc2( { entries: [ EVENT_CASH ], total: 120, pages: 3 } )
+		);
+
+		expect( screen.getByText( 'Ticket payout' ) ).toBeInTheDocument();
+		expect( screen.queryByText( 'Door sales' ) ).not.toBeInTheDocument();
+		expect( screen.getByText( '101–120 of 120 entries' ) ).toBeVisible();
+	} );
+
+	it( 'goes to the last page there is once the last entry of a page is deleted', async () => {
+		let deleted = false;
+		mockApi( {
+			list: ( params ) => {
+				const page = Number( params.get( 'page' ) );
+				if ( deleted ) {
+					return Promise.resolve( {
+						entries: page === 1 ? [ ORDINARY ] : [],
+						total: 50,
+						pages: 1,
+					} );
+				}
+				return Promise.resolve( {
+					entries: [ page === 1 ? ORDINARY : MATCHED ],
+					total: 51,
+					pages: 2,
+				} );
+			},
+		} );
+		const respond = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation( ( options ) => {
+			if ( options.method === 'DELETE' ) {
+				deleted = true;
+				return Promise.resolve( {} );
+			}
+			return respond( options );
+		} );
+		render( <EntriesApp /> );
+		await screen.findByText( 'Flyers' );
+		await act( async () =>
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Next page' } )
+			)
+		);
+		await chooseMenuItem( 'Ticket payout', 'Delete' );
+		await act( async () =>
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Delete entry' } )
+			)
+		);
+
+		expect( await screen.findByText( 'Flyers' ) ).toBeInTheDocument();
+		expect( lastListRequest().get( 'page' ) ).toBe( '1' );
+		expect( screen.getByText( '50 entries' ) ).toBeInTheDocument();
+		expect( screen.queryByText( /No entries/ ) ).not.toBeInTheDocument();
+		expect(
+			screen.getByRole( 'heading', { name: 'Financial Entries' } )
+		).toHaveFocus();
 	} );
 
 	it( 'offers a retry when the first load fails', async () => {
@@ -482,7 +598,9 @@ describe( 'EntriesApp — entity-encoded descriptions (#2412)', () => {
 
 	const identityNames = () =>
 		Array.from(
-			document.querySelectorAll( '.fair-admin-table__identity-name' )
+			document.querySelectorAll(
+				'.fair-admin-table__identity-name, .fair-finance-entries__allocation-name'
+			)
 		).map( ( node ) => node.textContent );
 
 	const metaTexts = () =>
@@ -544,37 +662,17 @@ describe( 'EntriesApp — entity-encoded descriptions (#2412)', () => {
 		expect( names ).toContain( '(no description)' );
 
 		const meta = metaTexts();
-		expect( meta ).toContain( `Part of split entry “${ REPORTED_TEXT }”` );
 		expect(
-			meta.filter( ( text ) => text === 'Part of transfer “Cash → bank”' )
-		).toHaveLength( 2 );
+			screen
+				.getAllByRole( 'list' )
+				.map( ( list ) => list.getAttribute( 'aria-label' ) )
+		).toEqual( [
+			`Part of split entry “${ REPORTED_TEXT }”`,
+			'Part of transfer “Cash → bank”',
+		] );
 		// An independently listed allocation names its parent decoded.
 		expect( meta ).toContain( 'Part of split entry “Night – split”' );
 		expect( meta.join( '' ) ).not.toMatch( /&[a-z#0-9]+;/i );
-	} );
-
-	it( 'names entries decoded in their action labels', async () => {
-		render( <EntriesApp /> );
-		await screen.findByText( /Rock & Roll/ );
-
-		expect(
-			screen.getByRole( 'button', {
-				name: 'Edit “Rock & Roll “Live” – Bar”',
-			} )
-		).toBeInTheDocument();
-		expect(
-			screen.getByRole( 'button', {
-				name: 'More actions for “Tickets &lt;VIP&gt;”',
-			} )
-		).toBeInTheDocument();
-		expect(
-			screen.getByRole( 'button', { name: 'Edit split “Night – split”' } )
-		).toBeInTheDocument();
-		// Accessible names keep the exact U+00A0.
-		const edits = screen
-			.getAllByRole( 'button', { name: /^Edit split/ } )
-			.map( ( button ) => button.getAttribute( 'aria-label' ) );
-		expect( edits ).toContain( `Edit split “${ REPORTED_TEXT }”` );
 	} );
 } );
 
@@ -630,9 +728,7 @@ describe( 'EntriesApp — focused transfer legs (#2479)', () => {
 			expect( row ).not.toHaveTextContent( 'Part of split entry' );
 
 			fireEvent.click(
-				within( row ).getByRole( 'button', {
-					name: 'Edit transfer “Scholarship top-up”',
-				} )
+				rowButton( 'Scholarship top-up', 'Edit transfer' )
 			);
 			const dialog = await screen.findByRole( 'dialog', {
 				name: 'Edit Transfer',
@@ -669,11 +765,7 @@ describe( 'EntriesApp — focused transfer legs (#2479)', () => {
 
 		const row = rowOf( 'Teacher A' );
 		expect( row ).toHaveTextContent( 'Part of split entry “Teacher fees”' );
-		fireEvent.click(
-			within( row ).getByRole( 'button', {
-				name: 'Edit split “Teacher fees”',
-			} )
-		);
+		fireEvent.click( rowButton( 'Teacher A', 'Edit split' ) );
 		expect(
 			await screen.findByRole( 'dialog', { name: 'Edit Split' } )
 		).toBeInTheDocument();

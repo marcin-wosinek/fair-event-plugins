@@ -25,7 +25,7 @@ export default {
 	],
 	coverageDirectory: 'coverage',
 	coverageReporters: [ 'text', 'lcov', 'html' ],
-	setupFiles: [ '<rootDir>/jest.setup.js' ],
+	setupFiles: [ '<rootDir>/jest.setup.cjs' ],
 	setupFilesAfterEnv: [],
 	transform: {
 		'^.+\\.m?[jt]sx?$': [

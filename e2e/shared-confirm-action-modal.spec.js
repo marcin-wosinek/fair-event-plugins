@@ -499,7 +499,7 @@ test.describe( 'Shared confirmation dialog (#2228)', () => {
 			};
 
 			await page
-				.getByRole( 'button', { name: `Edit split “${ LONG }”` } )
+				.getByRole( 'button', { name: 'Edit split', exact: true } )
 				.click();
 			await expect( editor ).toBeVisible();
 

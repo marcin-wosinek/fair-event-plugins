@@ -95,10 +95,11 @@ it( 'counts server entries, and pages below the table keep focus', async () => {
 		'role',
 		'status'
 	);
-	const pages = screen.getByRole( 'navigation', { name: 'Entry pages' } );
-	expect( within( pages ).getByText( 'Page 1 of 3' ) ).toBeInTheDocument();
+	expect(
+		screen.getByRole( 'combobox', { name: 'Current page' } )
+	).toHaveTextContent( '1' );
 
-	const next = within( pages ).getByRole( 'button', { name: 'Next page' } );
+	const next = screen.getByRole( 'button', { name: 'Next page' } );
 	next.focus();
 	await act( async () => fireEvent.click( next ) );
 	await screen.findByText( 'Entry 201' );
@@ -241,12 +242,9 @@ describe( 'No tag filter (#2385)', () => {
 				{ target: { value: '2' } }
 			)
 		);
-		const pages = screen.getByRole( 'navigation', {
-			name: 'Entry pages',
-		} );
 		await act( async () =>
 			fireEvent.click(
-				within( pages ).getByRole( 'button', { name: 'Next page' } )
+				screen.getByRole( 'button', { name: 'Next page' } )
 			)
 		);
 		await screen.findByText( 'Entry 201' );
@@ -340,9 +338,9 @@ describe( 'No tag filter (#2385)', () => {
 		await chooseTag( 'none' );
 		await screen.findByText( 'Untagged share' );
 
-		const table = screen.getByRole( 'table', {
-			name: 'Financial entries',
-		} );
+		const table = within(
+			screen.getByRole( 'region', { name: 'Financial entries' } )
+		).getByRole( 'table' );
 		const rows = within( table ).getAllByRole( 'row' ).slice( 1 );
 		expect( rows ).toHaveLength( 1 );
 		expect( within( rows[ 0 ] ).getByText( '€40.00' ) ).toBeInTheDocument();
@@ -418,12 +416,9 @@ describe( 'tag chart follows the entry filters (#2638)', () => {
 		);
 
 		const before = tagRequests().length;
-		const pages = screen.getByRole( 'navigation', {
-			name: 'Entry pages',
-		} );
 		await act( async () =>
 			fireEvent.click(
-				within( pages ).getByRole( 'button', { name: 'Next page' } )
+				screen.getByRole( 'button', { name: 'Next page' } )
 			)
 		);
 		await screen.findByText( 'Entry 201' );

@@ -3,7 +3,6 @@
 One presentation pattern for the admin lists that show items with actions:
 
 - **Event Feeds** — `fair-events-experimental/src/Admin/sources/SourcesList.js` (pilot, #2206)
-- **Finance Entries** — `fair-finance/src/Admin/entries/EntriesApp.js`
 
 **Transactions** (`fair-payments-connector/src/Admin/transactions/TransactionsApp.js`)
 uses the header, toolbar and messages from here around a `DataViews` table
@@ -14,7 +13,9 @@ This folder holds the shared look and a few small components: the table
 around it (#2210). **Event Notifications**
 (`fair-events/src/Admin/event-notifications/NotificationList.js`) shows its
 rows with [DataViews](#dataviews-conventions) (#2829) and keeps the header,
-toolbar and pagination from here, because its view is in the URL.
+toolbar and pagination from here, because its view is in the URL. **Finance
+Entries** (`fair-finance/src/Admin/entries/EntriesApp.js`) does the same with
+the header and toolbar (#2827), whose filters its chart and export share.
 
 The shared code only renders. Each page keeps its own requests, filters,
 pagination state, permissions, confirmations and mutations. There is no
@@ -343,6 +344,9 @@ another admin list (#2827–#2833).
 - Below 782px DataViews moves primary actions into the row menu and bulk
   actions into an "Actions" menu. Lower the cells' `min-width` so the table
   fits 375px; more columns than fit scroll inside the table, never the page.
+  When every value must be readable without scrolling, stack the rows instead
+  and label each value, as Finance Entries does (`labelledField()` in
+  `listFields.js`, and its `style.scss`).
 
 ### Server-side filtering and pagination
 
@@ -360,6 +364,13 @@ another admin list (#2827–#2833).
 - To drop text `DataViews.Search` has not reported yet (Reset, Clear), remount
   it with a new `key`. Setting `view.search` does nothing when the reported
   value hasn't changed.
+- An endpoint that returns its totals in the response body, not in headers,
+  keeps the page's own loader. Finance Entries
+  (`fair-finance/src/Admin/entries/`) drives it from the view and passes the
+  totals as `paginationInfo`.
+- The table and the footer are `inert` while `isLoading`, so the header or
+  page button that asked for the change loses focus. `EntriesTable.js` there
+  hands it back once the rows are in.
 - Clear the selection when the page or a filter changes too, unless the
   screen deliberately supports selecting across pages.
 

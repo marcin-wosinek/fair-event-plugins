@@ -78,7 +78,7 @@ test.describe( 'Fair Finance entry unmatching', () => {
 			name: new RegExp( DESCRIPTION ),
 		} );
 		const trigger = row.getByRole( 'button', {
-			name: `More actions for “${ DESCRIPTION }”`,
+			name: 'Actions',
 		} );
 		const unmatchItem = page.getByRole( 'menuitem', { name: 'Unmatch' } );
 		await expect( row ).toContainText( 'Yes (2)' );

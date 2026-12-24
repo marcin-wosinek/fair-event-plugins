@@ -82,9 +82,7 @@ test.describe( 'Fair Finance split allocation tags', () => {
 		await page.goto( `${ ENTRIES_PAGE }&entry_id=${ ids.split }` );
 
 		// Create: both allocations start with the entry's tag.
-		await page
-			.getByRole( 'button', { name: `More actions for “${ NAME }”` } )
-			.click();
+		await page.getByRole( 'button', { name: 'Actions' } ).click();
 		await page.getByRole( 'menuitem', { name: 'Split' } ).click();
 		let dialog = page.getByRole( 'dialog', { name: 'Split Entry' } );
 		let tags = dialog.getByRole( 'textbox', { name: 'Tag' } );
@@ -138,7 +136,7 @@ test.describe( 'Fair Finance split allocation tags', () => {
 
 		// Reopen: the saved tags are shown. Cancelling discards the edit.
 		const editSplit = page.getByRole( 'button', {
-			name: `Edit split “${ NAME }”`,
+			name: 'Edit split',
 		} );
 		await editSplit.click();
 		dialog = page.getByRole( 'dialog', { name: 'Edit Split' } );

@@ -235,7 +235,7 @@ specific behaviour, not certification that each satisfies every rule above.
 
 ## Lists: one table pattern
 
-Admin lists of items with actions (Event Feeds, Finance Entries) share one
+Admin lists of items with actions (Event Feeds) share one
 presentation: linked item identity first,
 right-aligned amounts with currency, sentence-case status text, and a
 rightmost Actions column with one frequent text action plus an overflow menu.

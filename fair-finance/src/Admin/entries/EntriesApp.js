@@ -5,8 +5,8 @@ import {
 	useState,
 	useEffect,
 	useCallback,
+	useMemo,
 	useRef,
-	Fragment,
 } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
@@ -36,13 +36,16 @@ import TagChart from './components/TagChart.js';
 import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
-import { buildEntriesCsv, downloadCsv } from './exportEntriesCsv.js';
+import EntriesTable from './EntriesTable.js';
 import {
-	AdminTable,
-	AdminTableCell,
-	ItemIdentity,
-	RowActions,
-	StatusLabel,
+	entryLabel,
+	formatAmount,
+	getBudgetName,
+	getEventUrlLabel,
+} from './entryDisplay.js';
+import { buildEntriesCsv, downloadCsv } from './exportEntriesCsv.js';
+import { createActions } from './listFields.js';
+import {
 	TableMessage,
 	ListHeader,
 	ListToolbar,
@@ -51,22 +54,10 @@ import {
 	MoreFiltersPanel,
 	ResultCount,
 	AppliedFilters,
-	ListPagination,
 	pageRange,
 } from 'fair-events-shared/src/admin-table/index.js';
 
 const eventsEnabled = window.fairPaymentSettings?.eventsEnabled === '1';
-
-const getEventUrlLabel = ( url ) => {
-	try {
-		const parsed = new URL( url );
-		const path = parsed.pathname.replace( /\/$/, '' );
-		const segment = path.split( '/' ).pop();
-		return segment ? segment.replace( /-/g, ' ' ) : parsed.hostname;
-	} catch {
-		return url;
-	}
-};
 
 const EVENT_DATE_PREFIX = 'id:';
 const EVENT_URL_PREFIX = 'url:';
@@ -115,8 +106,31 @@ const getEventFilterValue = ( filters ) => {
 	return '';
 };
 
-// Entries per page, as requested from the server.
-const PER_PAGE = 50;
+// The view is controlled: its page and sort go to the server, which returns
+// the rows of that page only.
+const DEFAULT_VIEW = {
+	type: 'table',
+	filters: [],
+	page: 1,
+	perPage: 50,
+	sort: { field: 'entry_date', direction: 'desc' },
+	titleField: 'description',
+	fields: [
+		'entry_date',
+		'type',
+		'amount',
+		'budget_id',
+		...( eventsEnabled ? [ 'link' ] : [] ),
+		'matched',
+		'imported_at',
+	],
+	layout: {
+		enableMoving: false,
+		// Every column fits a 1280px wide screen.
+		density: 'compact',
+		styles: { amount: { align: 'end' }, budget_id: { minWidth: '120px' } },
+	},
+};
 
 const MORE_FILTERS_ID = 'fair-finance-entries-more-filters';
 
@@ -226,25 +240,6 @@ const UnbudgetedCount = ( { state, onRetry } ) => {
 	);
 };
 
-/**
- * Source line under a classified entry's description: how it was paid and,
- * for a personal expense, by whom. Personally paid amounts are a record of
- * who paid, not a balance owed.
- *
- * @param {Object} props
- * @param {Object} props.entry Financial entry with a payment source.
- */
-const PaymentSourceNote = ( { entry } ) => (
-	<span className="fair-admin-table__identity-meta">
-		{ 'personal_funds' === entry.payment_source
-			? sprintf(
-					/* translators: %s: name of the person who paid */
-					__( 'Personal funds, paid by %s', 'fair-finance' ),
-					entry.payer_name || __( '(unnamed)', 'fair-finance' )
-				)
-			: __( 'Event cash', 'fair-finance' ) }
-	</span>
-);
 const EntriesApp = () => {
 	// Focus is read before the first data request so a focused link never
 	// loads the full list first.
@@ -277,23 +272,19 @@ const EntriesApp = () => {
 		total_income: 0,
 		balance: 0,
 	} );
-	const [ pagination, setPagination ] = useState( {
-		total: 0,
-		pages: 0,
-		page: 1,
-	} );
+	const [ view, setView ] = useState( DEFAULT_VIEW );
+	const { page, perPage, sort } = view;
+	const [ pagination, setPagination ] = useState( { total: 0, pages: 0 } );
 	const [ filters, setFilters ] = useState( DEFAULT_FILTERS );
-	const [ sort, setSort ] = useState( {
-		orderby: 'entry_date',
-		order: 'desc',
-	} );
 	const [ loading, setLoading ] = useState( true );
 	// Rows stay mounted after the first successful load, so dialogs can
 	// return focus to the row that opened them.
 	const [ hasLoaded, setHasLoaded ] = useState( false );
 	const [ loadError, setLoadError ] = useState( null );
-	const [ focusHeading, setFocusHeading ] = useState( false );
 	const headingRef = useRef( null );
+	const listRef = useRef( null );
+	// The entry whose row gets keyboard focus once its dialog is gone.
+	const focusEntryIdRef = useRef( null );
 	const [ exportLoading, setExportLoading ] = useState( false );
 	const [ error, setError ] = useState( null );
 	const [ success, setSuccess ] = useState( null );
@@ -312,14 +303,33 @@ const EntriesApp = () => {
 	const [ expandedEntries, setExpandedEntries ] = useState( {} );
 	const [ moreFiltersOpen, setMoreFiltersOpen ] = useState( false );
 
-	// After a deletion the row and its menu trigger are gone. Focus the
-	// heading once the confirmation has unmounted and returned focus.
+	// A menu item that opened a dialog is gone by the time the dialog closes.
+	// Focus the row's menu instead, or the heading when the row is gone too.
+	const isDialogOpen =
+		isFormOpen ||
+		isTransferOpen ||
+		!! matchingEntry ||
+		!! unmatchingEntry ||
+		!! splittingEntry ||
+		!! deleteEntry.target;
 	useEffect( () => {
-		if ( focusHeading && ! deleteEntry.target ) {
-			headingRef.current?.focus();
-			setFocusHeading( false );
+		if ( isDialogOpen || focusEntryIdRef.current === null ) {
+			return;
 		}
-	}, [ focusHeading, deleteEntry.target ] );
+		const { activeElement, body } = document;
+		if ( ! activeElement || activeElement === body ) {
+			const row = listRef.current
+				?.querySelector(
+					`[data-entry-id="${ focusEntryIdRef.current }"]`
+				)
+				?.closest( 'tr' );
+			(
+				row?.querySelector( '.dataviews-all-actions-button' ) ||
+				headingRef.current
+			)?.focus();
+		}
+		focusEntryIdRef.current = null;
+	}, [ isDialogOpen ] );
 
 	useEffect( () => {
 		loadBudgets();
@@ -353,7 +363,7 @@ const EntriesApp = () => {
 		}
 		loadEntries();
 		loadTotals();
-	}, [ filters, pagination.page, sort, focus ] );
+	}, [ filters, page, sort, focus ] );
 
 	// The tag chart follows the filters only: paging and sorting leave it
 	// alone, and it is hidden while a single entry is focused.
@@ -403,6 +413,8 @@ const EntriesApp = () => {
 		return params.toString();
 	} )();
 
+	const goToFirstPage = () => setView( ( prev ) => ( { ...prev, page: 1 } ) );
+
 	const clearFocus = () => {
 		const url = new URL( window.location.href );
 		url.searchParams.delete( 'entry_id' );
@@ -411,7 +423,7 @@ const EntriesApp = () => {
 		setError( null );
 		setLoadError( null );
 		setFilters( DEFAULT_FILTERS );
-		setPagination( ( prev ) => ( { ...prev, page: 1 } ) );
+		goToFirstPage();
 		setFocus( { id: null, invalid: false } );
 	};
 
@@ -531,6 +543,7 @@ const EntriesApp = () => {
 		// Only the latest request may update the list, so a slow response
 		// for a previous view (e.g. before focus was cleared) is dropped.
 		const requestId = ++entriesRequestRef.current;
+		let isLeavingPage = false;
 		if ( ! quiet ) {
 			setLoading( true );
 		}
@@ -538,11 +551,11 @@ const EntriesApp = () => {
 
 		try {
 			const params = new URLSearchParams();
-			params.append( 'page', pagination.page );
-			params.append( 'per_page', PER_PAGE );
+			params.append( 'page', page );
+			params.append( 'per_page', perPage );
 			appendFilterParams( params, { includeEntryType: true } );
-			params.append( 'orderby', sort.orderby );
-			params.append( 'order', sort.order );
+			params.append( 'orderby', sort.field );
+			params.append( 'order', sort.direction );
 
 			const data = await apiFetch( {
 				path: `/fair-finance/v1/financial-entries?${ params.toString() }`,
@@ -551,13 +564,21 @@ const EntriesApp = () => {
 				return;
 			}
 
+			// The page is gone, e.g. its last entry was deleted: load the
+			// last one there is.
+			if ( data.entries.length === 0 && page > 1 ) {
+				isLeavingPage = true;
+				setLoading( true );
+				setView( ( prev ) => ( {
+					...prev,
+					page: Math.max( 1, Math.min( data.pages, page - 1 ) ),
+				} ) );
+				return;
+			}
+
 			setEntries( data.entries );
 			setHasLoaded( true );
-			setPagination( ( prev ) => ( {
-				...prev,
-				total: data.total,
-				pages: data.pages,
-			} ) );
+			setPagination( { total: data.total, pages: data.pages } );
 		} catch ( err ) {
 			if ( requestId !== entriesRequestRef.current ) {
 				return;
@@ -578,7 +599,7 @@ const EntriesApp = () => {
 				err.message || __( 'Failed to load entries.', 'fair-finance' )
 			);
 		} finally {
-			if ( requestId === entriesRequestRef.current ) {
+			if ( requestId === entriesRequestRef.current && ! isLeavingPage ) {
 				setLoading( false );
 			}
 		}
@@ -633,22 +654,22 @@ const EntriesApp = () => {
 		try {
 			const params = new URLSearchParams();
 			appendFilterParams( params, { includeEntryType: true } );
-			params.append( 'orderby', sort.orderby );
-			params.append( 'order', sort.order );
+			params.append( 'orderby', sort.field );
+			params.append( 'order', sort.direction );
 			params.append( 'per_page', 100 );
 
 			let allEntries = [];
-			let page = 1;
+			let exportPage = 1;
 			let totalPages = 1;
 			do {
-				params.set( 'page', page );
+				params.set( 'page', exportPage );
 				const data = await apiFetch( {
 					path: `/fair-finance/v1/financial-entries?${ params.toString() }`,
 				} );
 				allEntries = allEntries.concat( data.entries );
 				totalPages = data.pages;
-				page++;
-			} while ( page <= totalPages );
+				exportPage++;
+			} while ( exportPage <= totalPages );
 
 			let scope = 'all';
 			if ( focus.id !== null ) {
@@ -679,8 +700,8 @@ const EntriesApp = () => {
 
 	// Mutations refresh in place: the rows stay mounted, so a dialog can
 	// return focus to the control that opened it.
-	const reloadAfterRemoval = () => {
-		loadEntries( { quiet: true } );
+	const reloadAfterRemoval = ( { quiet = true } = {} ) => {
+		loadEntries( { quiet } );
 		loadTotals();
 		void loadTagTotals();
 		loadUnbudgetedCount();
@@ -705,9 +726,12 @@ const EntriesApp = () => {
 						entryLabel( entry )
 					)
 				);
-				// The row and its menu are gone; move focus to the heading.
-				setFocusHeading( true );
-				reloadAfterRemoval();
+				// Drop the row at once, also when the refresh fails.
+				const remaining = entries.filter(
+					( { id } ) => id !== entry.id
+				);
+				setEntries( remaining );
+				reloadAfterRemoval( { quiet: remaining.length > 0 } );
 			},
 			__( 'The entry could not be deleted. Try again.', 'fair-finance' )
 		);
@@ -875,16 +899,35 @@ const EntriesApp = () => {
 		setTransferEntry( null );
 	};
 
-	const toggleExpanded = ( entryId ) => {
+	const toggleExpanded = useCallback( ( entryId ) => {
 		setExpandedEntries( ( prev ) => ( {
 			...prev,
 			[ entryId ]: ! prev[ entryId ],
 		} ) );
-	};
+	}, [] );
+
+	const actions = useMemo(
+		() =>
+			createActions(
+				{
+					onEdit: handleEdit,
+					onEditSplit: handleSplit,
+					onEditTransfer: handleEditTransfer,
+					onMatch: handleMatch,
+					onUnmatch: handleUnmatch,
+					onDelete: deleteEntry.open,
+				},
+				( entry ) => {
+					focusEntryIdRef.current = entry.id;
+				}
+			),
+		// The handlers only call state setters.
+		[]
+	);
 
 	const handleFilterChange = ( key, value ) => {
 		setFilters( ( prev ) => ( { ...prev, [ key ]: value } ) );
-		setPagination( ( prev ) => ( { ...prev, page: 1 } ) );
+		goToFirstPage();
 	};
 
 	/**
@@ -905,88 +948,15 @@ const EntriesApp = () => {
 			event_date_id: eventDateId,
 			event_url: eventUrl,
 		} ) );
-		setPagination( ( prev ) => ( { ...prev, page: 1 } ) );
+		goToFirstPage();
 	};
 
-	const handlePageChange = ( newPage ) => {
-		setPagination( ( prev ) => ( { ...prev, page: newPage } ) );
+	const handleChangeView = ( nextView ) => {
+		const isSorted =
+			nextView.sort.field !== sort.field ||
+			nextView.sort.direction !== sort.direction;
+		setView( isSorted ? { ...nextView, page: 1 } : nextView );
 	};
-
-	const handleSort = ( column ) => {
-		setSort( ( prev ) => ( {
-			orderby: column,
-			order:
-				prev.orderby === column && prev.order === 'desc'
-					? 'asc'
-					: 'desc',
-		} ) );
-		setPagination( ( prev ) => ( { ...prev, page: 1 } ) );
-	};
-
-	/**
-	 * Column header. Sortable columns hold a button, so sorting works from
-	 * the keyboard, and announce their order with `aria-sort`. Called as a
-	 * function, not rendered as a component, so the button keeps its DOM
-	 * node (and focus) across re-renders.
-	 *
-	 * @param {string} label   Header text.
-	 * @param {string} column  Sort key, or empty for a plain header.
-	 * @param {string} variant Shared table cell variant.
-	 * @return {Element} The header cell.
-	 */
-	const headerCell = ( label, column = '', variant = '' ) => {
-		const isActive = column && sort.orderby === column;
-		let ariaSort;
-		if ( isActive ) {
-			ariaSort = sort.order === 'asc' ? 'ascending' : 'descending';
-		}
-		const variantClass = variant
-			? ` fair-admin-table__header--${ variant }`
-			: '';
-		return (
-			<th
-				key={ label }
-				scope="col"
-				aria-sort={ ariaSort }
-				className={ `fair-admin-table__header${ variantClass }` }
-			>
-				{ column ? (
-					<button
-						type="button"
-						className="fair-finance-entries__sort"
-						onClick={ () => handleSort( column ) }
-					>
-						{ label }
-						{ isActive && (
-							<span aria-hidden="true">
-								{ sort.order === 'asc' ? ' \u25B2' : ' \u25BC' }
-							</span>
-						) }
-					</button>
-				) : (
-					label
-				) }
-			</th>
-		);
-	};
-
-	const formatAmount = ( amount ) => {
-		return new Intl.NumberFormat( 'en-US', {
-			style: 'currency',
-			currency: 'EUR',
-		} ).format( amount );
-	};
-
-	const getBudgetName = ( budgetId ) => {
-		const budget = budgets.find( ( b ) => b.id === budgetId );
-		return budget ? budget.name : '—';
-	};
-
-	// Display text only: descriptions stay raw in state, forms and payloads.
-	const entryLabel = ( entry ) =>
-		decodeEntityText( entry.description ) ||
-		/* translators: %d: financial entry ID */
-		sprintf( __( 'Entry #%d', 'fair-finance' ), entry.id );
 
 	// Date and amount, so entries sharing a description stay distinguishable.
 	const entrySummary = ( entry ) =>
@@ -1014,7 +984,7 @@ const EntriesApp = () => {
 
 	const clearFilters = () => {
 		setFilters( DEFAULT_FILTERS );
-		setPagination( ( prev ) => ( { ...prev, page: 1 } ) );
+		goToFirstPage();
 	};
 
 	const TYPE_OPTIONS = [
@@ -1207,11 +1177,7 @@ const EntriesApp = () => {
 
 	// The server pages top-level entries; split allocations shown under
 	// them are not counted separately.
-	const { first, last } = pageRange(
-		pagination.page,
-		PER_PAGE,
-		pagination.total
-	);
+	const { first, last } = pageRange( page, perPage, pagination.total );
 	const resultCountText =
 		pagination.pages > 1
 			? sprintf(
@@ -1243,451 +1209,6 @@ const EntriesApp = () => {
 		void loadTagTotals();
 	};
 
-	const columns = {
-		description: __( 'Description', 'fair-finance' ),
-		date: __( 'Date', 'fair-finance' ),
-		type: __( 'Type', 'fair-finance' ),
-		amount: __( 'Amount', 'fair-finance' ),
-		budget: __( 'Budget', 'fair-finance' ),
-		link: __( 'Link', 'fair-finance' ),
-		matched: __( 'Matched', 'fair-finance' ),
-		imported: __( 'Imported', 'fair-finance' ),
-		actions: __( 'Actions', 'fair-finance' ),
-	};
-
-	const noValue = '—';
-
-	const typeLabel = ( type ) => {
-		if ( 'transfer' === type ) {
-			return __( 'Transfer', 'fair-finance' );
-		}
-		return 'cost' === type
-			? __( 'Cost', 'fair-finance' )
-			: __( 'Income', 'fair-finance' );
-	};
-
-	const renderType = ( type ) => (
-		<span
-			className={ `fair-finance-entries__type fair-finance-entries__type--${ type }` }
-		>
-			{ typeLabel( type ) }
-		</span>
-	);
-
-	const renderLink = ( url ) =>
-		url ? (
-			<a
-				href={ url }
-				target="_blank"
-				rel="noopener noreferrer"
-				title={ url }
-			>
-				{ getEventUrlLabel( url ) }
-			</a>
-		) : (
-			noValue
-		);
-
-	// Keeps desktop columns aligned without an empty labeled block on
-	// narrow screens, where it is hidden.
-	const emptyCell = ( key ) => (
-		<td
-			key={ key }
-			className="fair-admin-table__cell fair-finance-entries__empty-cell"
-		/>
-	);
-
-	const renderBudget = ( entry, isTransfer, isSplit ) => {
-		if ( isTransfer ) {
-			const costChild = entry.children?.find(
-				( c ) => c.entry_type === 'cost'
-			);
-			const incomeChild = entry.children?.find(
-				( c ) => c.entry_type === 'income'
-			);
-			return sprintf(
-				/* translators: 1: source budget name, 2: target budget name */
-				__( '%1$s → %2$s', 'fair-finance' ),
-				getBudgetName( costChild?.budget_id ),
-				getBudgetName( incomeChild?.budget_id )
-			);
-		}
-		if ( isSplit ) {
-			return sprintf(
-				/* translators: %d: number of split allocations */
-				_n(
-					'Split into %d allocation',
-					'Split into %d allocations',
-					entry.children.length,
-					'fair-finance'
-				),
-				entry.children.length
-			);
-		}
-		return getBudgetName( entry.budget_id );
-	};
-
-	const renderMatched = ( entry ) => {
-		const count = entry.transaction_ids?.length || 0;
-		if ( count === 0 ) {
-			return (
-				<StatusLabel tone="warning">
-					{ __( 'No', 'fair-finance' ) }
-				</StatusLabel>
-			);
-		}
-		return (
-			<StatusLabel tone="success">
-				{ count > 1
-					? sprintf(
-							/* translators: %d: number of matched transactions */
-							__( 'Yes (%d)', 'fair-finance' ),
-							count
-						)
-					: __( 'Yes', 'fair-finance' ) }
-			</StatusLabel>
-		);
-	};
-
-	/**
-	 * Whether a focused allocation row is one leg of a recorded transfer,
-	 * judged by the parent the REST response carries.
-	 *
-	 * @param {Object} entry Financial entry.
-	 * @return {boolean} True for a transfer leg.
-	 */
-	const isTransferLeg = ( entry ) =>
-		!! entry.parent_entry_id && entry.parent?.entry_type === 'transfer';
-
-	/**
-	 * The note naming the entry a focused allocation row belongs to.
-	 *
-	 * @param {Object} entry Allocation entry.
-	 * @return {string} Parent note.
-	 */
-	const parentNote = ( entry ) => {
-		if ( isTransferLeg( entry ) ) {
-			return sprintf(
-				/* translators: %s: transfer description */
-				__( 'Part of transfer “%s”', 'fair-finance' ),
-				entryLabel( entry.parent )
-			);
-		}
-		return entry.parent
-			? sprintf(
-					/* translators: %s: split entry description */
-					__( 'Part of split entry “%s”', 'fair-finance' ),
-					entryLabel( entry.parent )
-				)
-			: __( 'Part of a split entry', 'fair-finance' );
-	};
-
-	/**
-	 * The row's visible action and its overflow menu. Eligibility follows
-	 * the entry kind: transfers open the transfer editor, split entries and
-	 * their allocations open the split editor, and entries recorded as event
-	 * cash or personally paid are neither split nor matched.
-	 *
-	 * @param {Object} entry Financial entry.
-	 * @return {Object} RowActions props.
-	 */
-	const getRowActions = ( entry ) => {
-		const name = entryLabel( entry );
-		const isTransfer = entry.entry_type === 'transfer';
-		const isSplit = ! isTransfer && entry.children?.length > 0;
-		const isClassified = !! entry.payment_source;
-		const isMatched = entry.transaction_ids?.length > 0;
-		const moreLabel = sprintf(
-			/* translators: %s: financial entry description */
-			__( 'More actions for “%s”', 'fair-finance' ),
-			name
-		);
-		const editAction = ( onClick ) => ( {
-			label: __( 'Edit', 'fair-finance' ),
-			accessibleLabel: sprintf(
-				/* translators: %s: financial entry description */
-				__( 'Edit “%s”', 'fair-finance' ),
-				name
-			),
-			onClick,
-		} );
-		const editSplitAction = ( target ) => ( {
-			label: __( 'Edit split', 'fair-finance' ),
-			accessibleLabel: sprintf(
-				/* translators: %s: description of the split financial entry */
-				__( 'Edit split “%s”', 'fair-finance' ),
-				entryLabel( target )
-			),
-			onClick: () => handleSplit( target ),
-		} );
-		const matchAction = isMatched
-			? {
-					label: __( 'Unmatch', 'fair-finance' ),
-					onClick: () => handleUnmatch( entry ),
-				}
-			: {
-					label: __( 'Match', 'fair-finance' ),
-					onClick: () => handleMatch( entry ),
-				};
-		const deleteAction = {
-			label: __( 'Delete', 'fair-finance' ),
-			isDestructive: true,
-			onClick: () => deleteEntry.open( entry ),
-		};
-
-		if ( entry.parent_entry_id ) {
-			// A focused allocation edits its parent: a transfer leg opens
-			// the transfer editor, a split allocation the split editor.
-			if ( isTransferLeg( entry ) ) {
-				return {
-					primary: {
-						label: __( 'Edit transfer', 'fair-finance' ),
-						accessibleLabel: sprintf(
-							/* translators: %s: transfer description */
-							__( 'Edit transfer “%s”', 'fair-finance' ),
-							entryLabel( entry.parent )
-						),
-						onClick: () => handleEditTransfer( entry.parent ),
-					},
-					secondary: [],
-					moreLabel,
-				};
-			}
-			return {
-				primary: editSplitAction( entry.parent || entry ),
-				secondary: [],
-				moreLabel,
-			};
-		}
-		if ( isTransfer ) {
-			return {
-				primary: editAction( () => handleEditTransfer( entry ) ),
-				secondary: [ deleteAction ],
-				moreLabel,
-			};
-		}
-		if ( isSplit ) {
-			return {
-				primary: editSplitAction( entry ),
-				secondary: [
-					...( isClassified ? [] : [ matchAction ] ),
-					{
-						...deleteAction,
-						disabled: true,
-						disabledReason: __(
-							'Unsplit this entry before deleting it.',
-							'fair-finance'
-						),
-					},
-				],
-				moreLabel,
-			};
-		}
-		return {
-			primary: editAction( () => handleEdit( entry ) ),
-			secondary: isClassified
-				? [ deleteAction ]
-				: [
-						{
-							label: __( 'Split', 'fair-finance' ),
-							onClick: () => handleSplit( entry ),
-						},
-						matchAction,
-						deleteAction,
-					],
-			moreLabel,
-		};
-	};
-
-	const renderAllocationRow = ( child, parent, isTransfer ) => (
-		<tr
-			key={ `child-${ child.id }` }
-			className="fair-finance-entries__allocation"
-		>
-			<AdminTableCell variant="identity">
-				<ItemIdentity
-					title={ decodeEntityText( child.description ) }
-					fallback={ __( '(no description)', 'fair-finance' ) }
-					meta={
-						isTransfer
-							? sprintf(
-									/* translators: %s: transfer description */
-									__(
-										'Part of transfer “%s”',
-										'fair-finance'
-									),
-									entryLabel( parent )
-								)
-							: sprintf(
-									/* translators: %s: split entry description */
-									__(
-										'Part of split entry “%s”',
-										'fair-finance'
-									),
-									entryLabel( parent )
-								)
-					}
-				/>
-			</AdminTableCell>
-			{ emptyCell( 'date' ) }
-			{ isTransfer ? (
-				<AdminTableCell label={ columns.type }>
-					{ renderType( child.entry_type ) }
-				</AdminTableCell>
-			) : (
-				emptyCell( 'type' )
-			) }
-			<AdminTableCell label={ columns.amount } variant="amount">
-				{ formatAmount( child.amount ) }
-			</AdminTableCell>
-			<AdminTableCell label={ columns.budget }>
-				{ getBudgetName( child.budget_id ) }
-			</AdminTableCell>
-			{ eventsEnabled &&
-				( child.event_url ? (
-					<AdminTableCell label={ columns.link }>
-						{ renderLink( child.event_url ) }
-					</AdminTableCell>
-				) : (
-					emptyCell( 'link' )
-				) ) }
-			{ emptyCell( 'matched' ) }
-			{ emptyCell( 'imported' ) }
-			{ emptyCell( 'actions' ) }
-		</tr>
-	);
-
-	const renderEntryRow = ( entry ) => {
-		const isTransfer = entry.entry_type === 'transfer';
-		const isSplit = ! isTransfer && entry.children?.length > 0;
-		const hasAllocations = isTransfer
-			? entry.children?.length > 0
-			: isSplit;
-		const isChild = !! entry.parent_entry_id;
-		const isExpanded = !! expandedEntries[ entry.id ];
-		const allocationCount = entry.children?.length || 0;
-
-		return (
-			<Fragment key={ entry.id }>
-				<tr
-					className={
-						hasAllocations && isExpanded
-							? 'fair-finance-entries__group is-expanded'
-							: undefined
-					}
-				>
-					<AdminTableCell variant="identity">
-						<ItemIdentity
-							title={ decodeEntityText( entry.description ) }
-							fallback={ __(
-								'(no description)',
-								'fair-finance'
-							) }
-							meta={
-								entry.tag
-									? sprintf(
-											/* translators: %s: tag label */
-											__( 'Tag: %s', 'fair-finance' ),
-											entry.tag
-										)
-									: undefined
-							}
-						>
-							{ isChild && (
-								<span className="fair-admin-table__identity-meta">
-									{ parentNote( entry ) }
-								</span>
-							) }
-							{ !! entry.payment_source && (
-								<PaymentSourceNote entry={ entry } />
-							) }
-							{ entry.participant && (
-								<span className="fair-admin-table__identity-meta">
-									{ entry.participant.admin_url ? (
-										<a href={ entry.participant.admin_url }>
-											{ entry.participant.name }
-										</a>
-									) : (
-										entry.participant.name
-									) }
-								</span>
-							) }
-							{ hasAllocations && (
-								<Button
-									variant="link"
-									className="fair-finance-entries__toggle"
-									aria-expanded={ isExpanded }
-									onClick={ () => toggleExpanded( entry.id ) }
-								>
-									{ isExpanded
-										? sprintf(
-												/* translators: %d: number of allocations */
-												_n(
-													'Hide %d allocation',
-													'Hide %d allocations',
-													allocationCount,
-													'fair-finance'
-												),
-												allocationCount
-											)
-										: sprintf(
-												/* translators: %d: number of allocations */
-												_n(
-													'Show %d allocation',
-													'Show %d allocations',
-													allocationCount,
-													'fair-finance'
-												),
-												allocationCount
-											) }
-								</Button>
-							) }
-						</ItemIdentity>
-					</AdminTableCell>
-					<AdminTableCell label={ columns.date }>
-						<span className="fair-finance-entries__date">
-							{ entry.entry_date }
-						</span>
-					</AdminTableCell>
-					<AdminTableCell label={ columns.type }>
-						{ renderType( entry.entry_type ) }
-					</AdminTableCell>
-					<AdminTableCell label={ columns.amount } variant="amount">
-						<strong>{ formatAmount( entry.amount ) }</strong>
-					</AdminTableCell>
-					<AdminTableCell label={ columns.budget }>
-						{ renderBudget( entry, isTransfer, isSplit ) }
-					</AdminTableCell>
-					{ eventsEnabled && (
-						<AdminTableCell label={ columns.link }>
-							{ renderLink( entry.event_url ) }
-						</AdminTableCell>
-					) }
-					<AdminTableCell label={ columns.matched } variant="status">
-						{ renderMatched( entry ) }
-					</AdminTableCell>
-					<AdminTableCell label={ columns.imported }>
-						{ entry.imported_at ? (
-							<span title={ entry.import_source || undefined }>
-								{ entry.imported_at }
-							</span>
-						) : (
-							noValue
-						) }
-					</AdminTableCell>
-					<AdminTableCell label={ columns.actions } variant="actions">
-						<RowActions { ...getRowActions( entry ) } />
-					</AdminTableCell>
-				</tr>
-				{ hasAllocations &&
-					isExpanded &&
-					entry.children.map( ( child ) =>
-						renderAllocationRow( child, entry, isTransfer )
-					) }
-			</Fragment>
-		);
-	};
-
 	const loadErrorMessage = loadError && (
 		<TableMessage
 			status="error"
@@ -1705,37 +1226,20 @@ const EntriesApp = () => {
 		listBody = (
 			<>
 				{ loadErrorMessage }
-				{ loading && (
-					<TableMessage status="loading">
-						{ __( 'Loading entries…', 'fair-finance' ) }
-					</TableMessage>
-				) }
-				<AdminTable
-					caption={ __( 'Financial entries', 'fair-finance' ) }
-					className="fair-finance-entries-table"
-				>
-					<thead>
-						<tr>
-							{ headerCell(
-								columns.description,
-								'',
-								'identity'
-							) }
-							{ headerCell( columns.date, 'entry_date' ) }
-							{ headerCell( columns.type ) }
-							{ headerCell( columns.amount, 'amount', 'amount' ) }
-							{ headerCell( columns.budget, 'budget_id' ) }
-							{ eventsEnabled &&
-								headerCell( columns.link, 'event_date_id' ) }
-							{ headerCell( columns.matched, '', 'status' ) }
-							{ headerCell( columns.imported, 'imported_at' ) }
-							{ headerCell( columns.actions, '', 'actions' ) }
-						</tr>
-					</thead>
-					<tbody aria-busy={ loading || undefined }>
-						{ entries.map( renderEntryRow ) }
-					</tbody>
-				</AdminTable>
+				<div ref={ listRef }>
+					<EntriesTable
+						entries={ entries }
+						budgets={ budgets }
+						view={ view }
+						onChangeView={ handleChangeView }
+						total={ pagination.total }
+						pages={ pagination.pages }
+						actions={ actions }
+						isLoading={ loading }
+						expandedEntries={ expandedEntries }
+						toggleExpanded={ toggleExpanded }
+					/>
+				</div>
 			</>
 		);
 	} else if ( loading ) {
@@ -2063,24 +1567,6 @@ const EntriesApp = () => {
 				) }
 
 				{ listBody }
-
-				{ /* Pagination */ }
-				{ ! focus.invalid && entries.length > 0 && (
-					<ListPagination
-						page={ pagination.page }
-						totalPages={ pagination.pages }
-						label={ __( 'Entry pages', 'fair-finance' ) }
-						positionLabel={ sprintf(
-							/* translators: 1: current page number, 2: number of pages */
-							__( 'Page %1$d of %2$d', 'fair-finance' ),
-							pagination.page,
-							pagination.pages
-						) }
-						previousLabel={ __( 'Previous page', 'fair-finance' ) }
-						nextLabel={ __( 'Next page', 'fair-finance' ) }
-						onChange={ handlePageChange }
-					/>
-				) }
 			</VStack>
 
 			{ /* Entry Form Modal */ }
@@ -2184,6 +1670,7 @@ const EntriesApp = () => {
 												formatAmount( child.amount ),
 												child.budget_id
 													? getBudgetName(
+															budgets,
 															child.budget_id
 														)
 													: __(
