@@ -462,7 +462,9 @@ describe( 'TransferModal', () => {
 			expect( resetButton() ).toBeDisabled();
 
 			await act( async () => fail( new Error( 'Save failed' ) ) );
-			expect( screen.getByText( 'Save failed', IN_NOTICE ) ).toBeVisible();
+			expect(
+				screen.getByText( 'Save failed', IN_NOTICE )
+			).toBeVisible();
 			expect( field() ).toBeEnabled();
 			expect( field() ).toHaveValue( NAMED_BRUNO );
 
