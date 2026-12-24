@@ -15,6 +15,8 @@ import {
 	CardBody,
 	CardHeader,
 	Notice,
+	Panel,
+	PanelBody,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -355,105 +357,113 @@ function PublicationRecords( { records, disabled, onCorrect, onRemove } ) {
 		return null;
 	}
 	return (
-		<details className="fair-events-workflow-history">
-			<summary>
-				{ sprintf(
+		<Panel className="fair-events-workflow-history">
+			<PanelBody
+				title={ sprintf(
 					/* translators: %d: number of publication records */
 					__( 'Publications (%d)', 'fair-events-experimental' ),
 					records.length
 				) }
-			</summary>
-			<ul className="fair-events-publication-records">
-				{ records.map( ( record ) => (
-					<li key={ record.id }>
-						<p>
-							<strong>{ placeText( record ) }</strong>
-							{ ' · ' }
-							{ sprintf(
-								/* translators: 1: person's name, 2: revision number */
-								__(
-									'by %1$s, revision %2$d',
-									'fair-events-experimental'
-								),
-								record.published_by,
-								record.revision.number
-							) }
-							{ record.url && (
-								<>
-									{ ' · ' }
-									<a
-										href={ record.url }
-										target="_blank"
-										rel="noopener noreferrer"
-									>
-										{ __(
-											'Open post',
-											'fair-events-experimental'
-										) }
-									</a>
-								</>
-							) }
-						</p>
-						{ record.task && (
-							<p className="fair-events-marketing-hint">
+				initialOpen={ false }
+			>
+				<ul className="fair-events-publication-records">
+					{ records.map( ( record ) => (
+						<li key={ record.id }>
+							<p>
+								<strong>{ placeText( record ) }</strong>
+								{ ' · ' }
 								{ sprintf(
-									/* translators: %s: task title */
+									/* translators: 1: person's name, 2: revision number */
 									__(
-										'Recorded from the task “%s”',
+										'by %1$s, revision %2$d',
 										'fair-events-experimental'
 									),
-									record.task.title
+									record.published_by,
+									record.revision.number
+								) }
+								{ record.url && (
+									<>
+										{ ' · ' }
+										<a
+											href={ record.url }
+											target="_blank"
+											rel="noopener noreferrer"
+										>
+											{ __(
+												'Open post',
+												'fair-events-experimental'
+											) }
+										</a>
+									</>
 								) }
 							</p>
-						) }
-						{ ! record.current && (
-							<>
+							{ record.task && (
 								<p className="fair-events-marketing-hint">
-									{ __(
-										'An earlier version, as it was published:',
-										'fair-events-experimental'
+									{ sprintf(
+										/* translators: %s: task title */
+										__(
+											'Recorded from the task “%s”',
+											'fair-events-experimental'
+										),
+										record.task.title
 									) }
 								</p>
-								<RecordedVersion record={ record } />
-							</>
-						) }
-						<div className="fair-events-marketing-buttons">
-							<Button
-								variant="link"
-								onClick={ () => onCorrect( record ) }
-								disabled={ disabled }
-								aria-label={ sprintf(
-									/* translators: %s: channel and date, e.g. "Instagram story on Dec 19, 2026" */
-									__(
-										'Correct: %s',
+							) }
+							{ ! record.current && (
+								<>
+									<p className="fair-events-marketing-hint">
+										{ __(
+											'An earlier version, as it was published:',
+											'fair-events-experimental'
+										) }
+									</p>
+									<RecordedVersion record={ record } />
+								</>
+							) }
+							<div className="fair-events-marketing-buttons">
+								<Button
+									variant="link"
+									onClick={ () => onCorrect( record ) }
+									disabled={ disabled }
+									aria-label={ sprintf(
+										/* translators: %s: channel and date, e.g. "Instagram story on Dec 19, 2026" */
+										__(
+											'Correct: %s',
+											'fair-events-experimental'
+										),
+										placeText( record )
+									) }
+								>
+									{ __(
+										'Correct',
 										'fair-events-experimental'
-									),
-									placeText( record )
-								) }
-							>
-								{ __( 'Correct', 'fair-events-experimental' ) }
-							</Button>
-							<Button
-								variant="link"
-								isDestructive
-								onClick={ () => onRemove( record ) }
-								disabled={ disabled }
-								aria-label={ sprintf(
-									/* translators: %s: channel and date, e.g. "Instagram story on Dec 19, 2026" */
-									__(
-										'Remove: %s',
+									) }
+								</Button>
+								<Button
+									variant="link"
+									isDestructive
+									onClick={ () => onRemove( record ) }
+									disabled={ disabled }
+									aria-label={ sprintf(
+										/* translators: %s: channel and date, e.g. "Instagram story on Dec 19, 2026" */
+										__(
+											'Remove: %s',
+											'fair-events-experimental'
+										),
+										placeText( record )
+									) }
+								>
+									{ __(
+										'Remove',
 										'fair-events-experimental'
-									),
-									placeText( record )
-								) }
-							>
-								{ __( 'Remove', 'fair-events-experimental' ) }
-							</Button>
-						</div>
-					</li>
-				) ) }
-			</ul>
-		</details>
+									) }
+								</Button>
+							</div>
+						</li>
+					) ) }
+				</ul>
+			</PanelBody>
+		</Panel>
 	);
 }
 

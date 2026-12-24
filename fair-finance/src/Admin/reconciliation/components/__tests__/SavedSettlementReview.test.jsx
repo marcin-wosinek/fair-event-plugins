@@ -539,3 +539,52 @@ test( 'a fully reconciled split offers no recalculation and keeps historical rec
 		)
 	).toBe( false );
 } );
+
+test( 'expands and collapses the evidence of each past decision on its own', async () => {
+	const decision = ( id, amount ) => ( {
+		id,
+		state: 'partial',
+		actor_id: 1,
+		confirmed_at: '2026-05-04 09:30:00',
+		reviewed: JSON.stringify( {
+			preview: {
+				bank: { id: 8, amount },
+				currency: 'EUR',
+				settlement: { currency: 'EUR' },
+				explanation: { net: amount },
+				movements: [],
+			},
+		} ),
+	} );
+	apiFetch.mockImplementation( ( { path } ) =>
+		Promise.resolve(
+			path.endsWith( '/preview' )
+				? {
+						...base,
+						history: [
+							decision( 2, '38.55' ),
+							decision( 1, '12.00' ),
+						],
+					}
+				: []
+		)
+	);
+	await open();
+	const [ latest, earlier ] = screen.getAllByRole( 'button', {
+		name: 'Show the evidence reviewed for this decision',
+	} );
+	expect( latest ).toHaveAttribute( 'aria-expanded', 'false' );
+	expect( earlier ).toHaveAttribute( 'aria-expanded', 'false' );
+	expect( screen.queryByText( 'Bank entry #8: 38.55 EUR' ) ).toBeNull();
+
+	fireEvent.click( latest );
+	expect( latest ).toHaveAttribute( 'aria-expanded', 'true' );
+	expect( earlier ).toHaveAttribute( 'aria-expanded', 'false' );
+	expect( screen.getByText( 'Bank entry #8: 38.55 EUR' ) ).toBeVisible();
+	expect( screen.queryByText( 'Bank entry #8: 12.00 EUR' ) ).toBeNull();
+
+	fireEvent.click( latest );
+	expect( screen.queryByText( 'Bank entry #8: 38.55 EUR' ) ).toBeNull();
+	fireEvent.click( latest );
+	expect( screen.getByText( 'Bank entry #8: 38.55 EUR' ) ).toBeVisible();
+} );

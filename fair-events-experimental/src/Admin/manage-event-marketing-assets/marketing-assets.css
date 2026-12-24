@@ -418,9 +418,8 @@
 	overflow-wrap: anywhere;
 }
 
-.fair-events-workflow-history summary {
-	cursor: pointer;
-	font-weight: 600;
+.fair-events-workflow-history {
+	margin: 8px 0;
 }
 
 .fair-events-workflow-history .fair-events-workflow-revision {

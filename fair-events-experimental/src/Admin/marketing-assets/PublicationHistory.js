@@ -10,6 +10,8 @@ import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import {
 	Button,
 	Notice,
+	Panel,
+	PanelBody,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
 import {
@@ -177,9 +179,9 @@ export default function PublicationHistory( { onBack } ) {
 											) }
 										</StatusLabel>
 									) }
-									<details className="fair-events-workflow-history">
-										<summary>
-											{ sprintf(
+									<Panel className="fair-events-workflow-history">
+										<PanelBody
+											title={ sprintf(
 												/* translators: %d: revision number */
 												__(
 													'Published version (revision %d)',
@@ -187,9 +189,13 @@ export default function PublicationHistory( { onBack } ) {
 												),
 												record.revision.number
 											) }
-										</summary>
-										<RecordedVersion record={ record } />
-									</details>
+											initialOpen={ false }
+										>
+											<RecordedVersion
+												record={ record }
+											/>
+										</PanelBody>
+									</Panel>
 								</ItemIdentity>
 							</AdminTableCell>
 							<AdminTableCell

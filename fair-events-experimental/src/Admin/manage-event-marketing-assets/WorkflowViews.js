@@ -8,6 +8,7 @@
  * @package FairEventsExperimental
  */
 
+import { Panel, PanelBody } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import { formatDateOnly } from 'fair-events-shared/src/dateTime.js';
 import { when } from '../components/ReviewRequestsCard.js';
@@ -347,11 +348,11 @@ export function RevisionView( { kind, revision, title } ) {
 
 /**
  * Every alternative and revision of a deliverable with its feedback,
- * newest revision first within each alternative, in a disclosure.
+ * newest revision first within each alternative, in a collapsed panel.
  *
  * @param {Object} props             Props.
  * @param {Object} props.deliverable Deliverable.
- * @param {string} props.summary     Disclosure label.
+ * @param {string} props.summary     Panel title.
  * @param {number} [props.skip]      A revision ID shown elsewhere.
  * @return {JSX.Element|null} History.
  */
@@ -369,22 +370,23 @@ export function HistoryView( { deliverable, summary, skip = null } ) {
 		return null;
 	}
 	return (
-		<details className="fair-events-workflow-history">
-			<summary>{ summary }</summary>
-			{ groups.map( ( group ) =>
-				group.revisions.map( ( revision ) => (
-					<RevisionView
-						key={ revision.id }
-						kind={ deliverable.kind }
-						revision={ revision }
-						title={ revisionName(
-							group.alternative,
-							group.index,
-							revision
-						) }
-					/>
-				) )
-			) }
-		</details>
+		<Panel className="fair-events-workflow-history">
+			<PanelBody title={ summary } initialOpen={ false }>
+				{ groups.map( ( group ) =>
+					group.revisions.map( ( revision ) => (
+						<RevisionView
+							key={ revision.id }
+							kind={ deliverable.kind }
+							revision={ revision }
+							title={ revisionName(
+								group.alternative,
+								group.index,
+								revision
+							) }
+						/>
+					) )
+				) }
+			</PanelBody>
+		</Panel>
 	);
 }

@@ -4,10 +4,9 @@
  * @package FairEventsExperimental
  */
 
-import { useState } from '@wordpress/element';
+import { Panel, PanelBody } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import CopyUrlButton from '../components/CopyUrlButton.js';
-import Disclosure from './Disclosure.js';
 
 /**
  * @param {Object} props
@@ -17,17 +16,14 @@ import Disclosure from './Disclosure.js';
  * @return {JSX.Element} The section
  */
 export default function IntegrationsSection( { source, icalUrl, jsonUrl } ) {
-	const [ isOpen, setIsOpen ] = useState( false );
-
 	return (
-		<section className="fair-events-feed-section fair-events-feed-section--compact">
-			<Disclosure
-				label={ __(
+		<Panel className="fair-events-feed-panel">
+			<PanelBody
+				title={ __(
 					'Subscription and integrations',
 					'fair-events-experimental'
 				) }
-				isOpen={ isOpen }
-				onToggle={ setIsOpen }
+				initialOpen={ false }
 			>
 				<p className="fair-events-feed-section__text">
 					{ __(
@@ -60,7 +56,7 @@ export default function IntegrationsSection( { source, icalUrl, jsonUrl } ) {
 						/>
 					</dd>
 				</dl>
-			</Disclosure>
-		</section>
+			</PanelBody>
+		</Panel>
 	);
 }
