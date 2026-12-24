@@ -5,9 +5,9 @@ import {
 	Button,
 	ToggleControl,
 	SelectControl,
-	Spinner,
 	Notice,
 } from '@wordpress/components';
+import EditorLoadStatus from '../components/EditorLoadStatus.js';
 
 const LIST_URL = 'admin.php?page=fair-audience-extra-messages';
 
@@ -182,32 +182,15 @@ export default function EditExtraMessage() {
 		return (
 			<div className="wrap">
 				{ heading }
-				{ loadError ? (
-					<Notice
-						status="error"
-						isDismissible={ false }
-						actions={ [
-							{
-								label: __(
-									'Try again',
-									'fair-audience-experimental'
-								),
-								onClick: handleRetryLoad,
-							},
-							{
-								label: __(
-									'Back to extra messages',
-									'fair-audience-experimental'
-								),
-								url: LIST_URL,
-							},
-						] }
-					>
-						{ loadError }
-					</Notice>
-				) : (
-					<Spinner />
-				) }
+				<EditorLoadStatus
+					error={ loadError }
+					onRetry={ handleRetryLoad }
+					backLabel={ __(
+						'Back to extra messages',
+						'fair-audience-experimental'
+					) }
+					backUrl={ LIST_URL }
+				/>
 			</div>
 		);
 	}

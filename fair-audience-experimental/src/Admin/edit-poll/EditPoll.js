@@ -7,9 +7,9 @@ import {
 	TextControl,
 	TextareaControl,
 	SelectControl,
-	Spinner,
 	Notice,
 } from '@wordpress/components';
+import EditorLoadStatus from '../components/EditorLoadStatus.js';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import EmailSendResultNotice from '../components/EmailSendResultNotice.js';
@@ -387,32 +387,15 @@ export default function EditPoll() {
 		return (
 			<div className="wrap">
 				{ heading }
-				{ loadError ? (
-					<Notice
-						status="error"
-						isDismissible={ false }
-						actions={ [
-							{
-								label: __(
-									'Try again',
-									'fair-audience-experimental'
-								),
-								onClick: handleRetryLoad,
-							},
-							{
-								label: __(
-									'Back to polls',
-									'fair-audience-experimental'
-								),
-								url: LIST_URL,
-							},
-						] }
-					>
-						{ loadError }
-					</Notice>
-				) : (
-					<Spinner />
-				) }
+				<EditorLoadStatus
+					error={ loadError }
+					onRetry={ handleRetryLoad }
+					backLabel={ __(
+						'Back to polls',
+						'fair-audience-experimental'
+					) }
+					backUrl={ LIST_URL }
+				/>
 			</div>
 		);
 	}
