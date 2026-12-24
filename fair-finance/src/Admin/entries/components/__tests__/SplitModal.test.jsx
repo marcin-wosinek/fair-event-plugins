@@ -23,6 +23,7 @@ import {
 	suggestions,
 	urlFields,
 } from './helpers/eventLinkLookup.js';
+import { IN_NOTICE } from './helpers/tagRetry.js';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -321,12 +322,21 @@ describe( 'SplitModal', () => {
 			await submit( 'Split Entry' );
 
 			expect(
-				screen.getByText( 'Database unavailable.' )
-			).toBeInTheDocument();
+				screen
+					.getByText( 'Database unavailable.', IN_NOTICE )
+					.closest( '.components-notice' )
+			).toHaveClass( 'is-error' );
 			expect( onSplit ).not.toHaveBeenCalled();
 			expect( tagValues() ).toEqual( [ 'venue', 'travel' ] );
+			expect(
+				screen.getAllByLabelText( 'Amount' ).map( ( el ) => el.value )
+			).toEqual( [ '60', '40' ] );
 
 			await submit( 'Split Entry' );
+
+			expect(
+				screen.queryByText( 'Database unavailable.', IN_NOTICE )
+			).not.toBeInTheDocument();
 
 			expect( sentTags( 1 ) ).toEqual( [ 'venue', 'travel' ] );
 			expect( onSplit ).toHaveBeenCalled();

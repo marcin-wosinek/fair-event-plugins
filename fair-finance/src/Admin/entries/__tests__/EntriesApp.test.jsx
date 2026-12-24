@@ -1133,12 +1133,16 @@ describe( 'EntriesApp — entries awaiting a budget (#2088)', () => {
 
 		expect(
 			await screen.findByText(
-				'The number of entries without a budget could not be loaded.'
+				'The number of entries without a budget could not be loaded.',
+				IN_NOTICE
 			)
 		).toBeInTheDocument();
 		expect(
 			screen.queryByText( /entries are waiting for a budget/ )
 		).not.toBeInTheDocument();
+		// The notice announces itself; the status region must not repeat it.
+		expect( countRegion() ).toHaveAttribute( 'role', 'status' );
+		expect( countRegion() ).toBeEmptyDOMElement();
 
 		await act( async () => {
 			fireEvent.click( screen.getByRole( 'button', { name: 'Retry' } ) );
@@ -1158,7 +1162,8 @@ describe( 'EntriesApp — entries awaiting a budget (#2088)', () => {
 
 		expect(
 			await screen.findByText(
-				'The number of entries without a budget could not be loaded.'
+				'The number of entries without a budget could not be loaded.',
+				IN_NOTICE
 			)
 		).toBeInTheDocument();
 	} );

@@ -150,17 +150,15 @@ const EntryForm = ( {
 					: __( 'Add Financial Entry', 'fair-finance' )
 			}
 			onRequestClose={ onCancel }
+			className="fair-finance-entry-dialog"
 			style={ { maxWidth: '500px', width: '100%' } }
 		>
 			<form onSubmit={ handleSubmit }>
 				<VStack spacing={ 4 }>
 					{ error && (
-						<div
-							className="notice notice-error"
-							style={ { margin: 0, padding: '8px' } }
-						>
+						<Notice status="error" isDismissible={ false }>
 							{ error }
-						</div>
+						</Notice>
 					) }
 
 					<SelectControl

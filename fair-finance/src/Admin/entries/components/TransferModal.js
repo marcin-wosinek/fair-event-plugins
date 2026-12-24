@@ -10,6 +10,7 @@ import {
 	TextareaControl,
 	SelectControl,
 	Button,
+	Notice,
 	__experimentalVStack as VStack,
 	__experimentalHStack as HStack,
 } from '@wordpress/components';
@@ -196,17 +197,15 @@ const TransferModal = ( {
 					: __( 'New Transfer', 'fair-finance' )
 			}
 			onRequestClose={ onCancel }
+			className="fair-finance-entry-dialog"
 			style={ { maxWidth: '500px', width: '100%' } }
 		>
 			<form onSubmit={ handleSubmit }>
 				<VStack spacing={ 4 }>
 					{ error && (
-						<div
-							className="notice notice-error"
-							style={ { margin: 0, padding: '8px' } }
-						>
+						<Notice status="error" isDismissible={ false }>
 							{ error }
-						</div>
+						</Notice>
 					) }
 
 					{ isEditMode && <CreationMetadata entry={ entry } /> }
@@ -265,15 +264,12 @@ const TransferModal = ( {
 					/>
 
 					{ isSameBudget && (
-						<div
-							className="notice notice-warning"
-							style={ { margin: 0, padding: '8px' } }
-						>
+						<Notice status="warning" isDismissible={ false }>
 							{ __(
 								'Source and target budgets must be different.',
 								'fair-finance'
 							) }
-						</div>
+						</Notice>
 					) }
 
 					{ eventsEnabled && (

@@ -25,8 +25,9 @@
 			margin: 0;
 		}
 
-		&.is-error {
-			color: #d63638;
+		/* A failed count shows a notice instead. */
+		&:empty {
+			min-height: 0;
 		}
 	}
 
@@ -147,6 +148,14 @@
 		background: #f0f0f1;
 		border-radius: 4px;
 	}
+}
+
+/**
+ * Entry, match, transfer and split dialogs, also rendered in a portal. Server
+ * messages can hold long unbroken strings; wrap them inside the notice.
+ */
+.fair-finance-entry-dialog .components-notice__content {
+	overflow-wrap: anywhere;
 }
 
 /**
