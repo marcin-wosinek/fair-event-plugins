@@ -277,6 +277,7 @@ class AdminPages {
 
 			case 'fair-audience-polls':
 				$this->enqueue_page_script( 'polls-list', $exp_url, $exp_dir );
+				$this->enqueue_page_style( 'polls-list', $exp_url, $exp_dir );
 				break;
 
 			case 'fair-audience-edit-poll':
@@ -344,6 +345,27 @@ class AdminPages {
 		wp_set_script_translations( $handle, 'fair-audience-experimental', \FairAudienceExperimental\Core\Features::script_translations_path() );
 
 		wp_enqueue_style( 'wp-components' );
+	}
+
+	/**
+	 * Enqueue the built stylesheet of a bundle admin page that has its own.
+	 *
+	 * @param string $page_name Page directory name under src/Admin (and build/admin).
+	 * @param string $exp_url   This plugin's URL.
+	 * @param string $exp_dir   This plugin's directory path.
+	 * @return void
+	 */
+	private function enqueue_page_style( $page_name, $exp_url, $exp_dir ) {
+		$asset_file = include $exp_dir . "build/admin/{$page_name}/index.asset.php";
+		$handle     = "fair-audience-experimental-{$page_name}";
+
+		wp_enqueue_style(
+			$handle,
+			$exp_url . "build/admin/{$page_name}/style-index.css",
+			array( 'wp-components' ),
+			$asset_file['version']
+		);
+		wp_style_add_data( $handle, 'rtl', 'replace' );
 	}
 
 	/**
