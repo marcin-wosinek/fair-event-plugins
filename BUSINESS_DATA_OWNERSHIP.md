@@ -1,0 +1,392 @@
+# Business data ownership
+
+Which Fair plugin owns each business concept, and what the other plugins may
+do with it. Read this before adding a write, a copy or a deletion that touches
+another plugin's data (#2926).
+
+Two kinds of statement appear below, and they are kept apart:
+
+- **Rule:** the intended ownership. New code follows it.
+- **Today:** what the code on `main` does. Where it breaks a rule, the text
+  names an exception (E1–E14) listed in [Known exceptions](#known-exceptions).
+  An exception is recorded, not approved: don't copy it into new code.
+
+## Contents
+
+1. [Owners](#owners)
+2. [Rules for every concept](#rules-for-every-concept)
+3. [Shared identifiers](#shared-identifiers)
+4. [Derived data and snapshots](#derived-data-and-snapshots)
+5. [Concepts](#concepts)
+6. [Known exceptions](#known-exceptions)
+7. [Relation to the payment history migration](#relation-to-the-payment-history-migration)
+
+## Owners
+
+Each concept has exactly one owner.
+
+| Business concept               | Owner                   | Main records                                                                                       |
+| ------------------------------ | ----------------------- | -------------------------------------------------------------------------------------------------- |
+| Event and occurrence           | Fair Events             | `fair_event_dates`                                                                                 |
+| Registration and ticket        | Fair Events             | `fair_events_signups`, `fair_events_tickets`, `fair_events_ticket_activities`                      |
+| Participant profile            | Fair Audience           | `fair_audience_participants`                                                                       |
+| Mailing consent                | Fair Audience           | `email_profile` and `status` on the profile, `fair_audience_email_consent_log`                     |
+| Payment provider interaction   | Fair Payments Connector | `fair_payment_transactions`, `fair_payment_line_items`, `fair_payment_log`, saved settlements      |
+| Ticket purchase history        | Fair Events             | `fair_events_signup_payment_links`, `fair_events_ticket_refunds`                                   |
+| Accounting and reconciliation  | Fair Finance            | `fair_payment_financial_entries`, `fair_payment_budgets`, bank accounts, reconciliation decisions  |
+| Form definitions and answers   | Fair Form               | Question blocks, `fair_audience_questionnaire_submissions`, `fair_audience_questionnaire_answers`  |
+
+**A table prefix does not name the owner.** Fair Finance's entries and budgets
+start with `fair_payment_`, and Fair Form's answers start with
+`fair_audience_`, because the tables predate the plugins that own them now.
+The table above decides.
+
+The owner's experimental companion counts as part of the owner. For example,
+Fair Audience Experimental may create participant profiles.
+
+## Rules for every concept
+
+1. **Only the owner changes a record's state.** A consumer asks the owner
+   through a method, REST route or hook the owner publishes. It never runs SQL
+   writes against the owner's tables.
+2. **Calling the owner's model is not enough.** A consumer that calls
+   `EventTicket::cancel()` itself decides when a ticket is cancelled. Prefer an
+   owner service that holds the whole transition, such as
+   `PurchaseLifecycle::record_attempt()`.
+3. **Consumers store the owner's ID**, and copy a value only as a
+   [snapshot](#derived-data-and-snapshots) with a stated purpose.
+4. **Deletion stays with the owner.** The owner announces it with a hook, and
+   each consumer detaches or removes its own records.
+5. **Optional means optional.** A consumer guards every call
+   (`class_exists()`, `method_exists()`, or `PaymentGateway` for payments). When
+   the owner is absent, it does one of:
+    - skips the extra feature and keeps its own record;
+    - refuses with a 503 when continuing would lose or misstate data;
+    - reports the information as unavailable. Unavailable is never shown as
+      zero, "no" or "deleted".
+6. **Deactivating a plugin doesn't delete its data.** A check that protects
+   records reads them even while their plugin is inactive, as
+   `EventDateDeletion` does.
+
+## Shared identifiers
+
+IDs are plain integers without foreign keys, so any of them can point at a row
+that no longer exists.
+
+| ID                                  | Names                                                                              | Don't confuse it with                                                                                        |
+| ----------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `event_date_id`                     | One `fair_event_dates` row: a single event, a series master or one occurrence      | `event_id`, the linked WordPress post                                                                        |
+| `event_id`                          | The linked post, shared by a series and absent for an unlinked event               | An occurrence. Resolve it with `EventDates::get_resolved_event_id()`; generated occurrences don't store it   |
+| `signup_id`                         | One registration, which is also one **purchase**, on one event date                | A person, or a payment                                                                                       |
+| `ticket_id`                         | One admission of a purchase                                                        | `ticket_type_id`, what is on sale                                                                            |
+| `transaction_id`                    | One payment **attempt**                                                            | A purchase. A retry is a new attempt; one attempt may pay for several purchases                              |
+| Payment link `id`                   | One purchase tied to one attempt in one role                                       | `signup.transaction_id`, which only points at the latest attempt                                             |
+| `participant_id`                    | One Fair Audience profile                                                          | The WordPress `user_id`, or an email address                                                                 |
+| `event_participant_id`              | A **relationship**: one participant's role on one event date                       | A registration. Several purchases on a date share one relationship                                           |
+| `purchaser_` / `holder_participant_id` | Who bought a ticket, and who holds it now                                       | Each other, once a ticket was transferred                                                                    |
+| Financial entry `id`                | One accounting line in Fair Finance                                                | A transaction. One bank entry may cover many                                                                 |
+
+- Store the most specific ID. Registrations, answers and entries belong to an
+  `event_date_id`, not to the post.
+- Never infer an ID link from a matching email, name, amount or an
+  administrator-editable column. The transaction's `participant_id` and
+  `event_date_id` can be edited, so purchases come from payment links only.
+- An ID that finds nothing means "source unavailable". It isn't permission to
+  delete the record that holds it.
+
+## Derived data and snapshots
+
+Decide which of these a value is before storing or displaying it.
+
+| Kind         | Rule                                                                                 | Examples                                                                                                                                                                               |
+| ------------ | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Live**     | Read from the owner on every request; keep only the ID                               | Transaction status and total in `PurchasePaymentHistory`; the budget an event links to; ticket purchaser and holder names in the get-tickets list                                      |
+| **Derived**  | Can be rebuilt from the source, and is rebuilt when the source changes. Never edited | The Audience relationship a confirmed registration produces; Statistics revenue; the reconciliation's `needs_review` state, from comparing a hash of current facts with the reviewed one |
+| **Snapshot** | Records what was true at one moment. A later change to the source doesn't alter it   | A registration's name, surname and email; a payment link's allocated amount and currency; an answer's question text, type and value; the reviewed facts of a confirmed reconciliation     |
+
+**Refreshing derived data.** The owner announces a change once it is
+committed, and the consumer repeats its projection safely. When a paid
+Audience purchase is applied, Fair Events commits its purchase, then fires
+`fair_events_purchase_payment_applied`. Fair Audience projects that onto the
+relationship, and Fair Events' recovery cron retries an interrupted step.
+
+**Preserving snapshots.** Editing a profile after a purchase changes what is
+live and nothing else:
+
+| Shown after the profile is edited                           | Value            |
+| ----------------------------------------------------------- | ---------------- |
+| Registration name and email in the get-tickets list         | As registered    |
+| Purchase name in the Connector's transaction view           | As registered    |
+| Ticket purchaser and holder in the get-tickets list         | Current profile  |
+| Newsletter consent in the get-tickets list                  | Current profile  |
+| Respondent name and email of a form response                | Current profile  |
+| The answers in that response, including a typed name        | As submitted     |
+
+Two values for one person can therefore appear side by side (E12). A new
+screen says which one it shows.
+
+An owner may correct its own snapshot on purpose. An organizer can change the
+name on a registration, and that never changes the profile.
+
+**When the source is unavailable:**
+
+- Fair Audience inactive or the profile deleted: a ticket shows its purchaser's
+  name and email from the registration. A ticket given to someone else names nobody
+  (`available: false`), rather than its purchaser.
+- Payment tables missing: purchase history returns its links with
+  `payment_information: unavailable`.
+- Transaction deleted: the link stays, with `transaction_missing: true` and its
+  allocated amount.
+- Fair Finance inactive: the event finance summary is `incomplete` and names
+  `finance_inactive`. Costs are null, not 0.
+
+## Concepts
+
+### Event and occurrence
+
+**Owner: Fair Events.**
+
+- **Created and updated** through `fair-events/src/API/EventDatesController.php`
+  and `Models\EventDates`. Generated occurrences follow their series master
+  unless they carry an override.
+- **Retired** by `Services\EventDateDeletion`. It refuses with a 409 while
+  registrations, signed-up or pending relationships, tickets, payments or a covering
+  series pass exist, including records of inactive plugins. After the commit it
+  fires `fair_events_event_date_deleted` for each date.
+- **Consumers may** store `event_date_id`, read timing and titles through
+  `EventDates`, and remove their own records on the deletion hook. They don't
+  write timing, status or occurrences.
+- **Without Fair Events,** other plugins keep the stored `event_date_id` but
+  can't resolve or validate it. Fair Form lists an empty event name, Fair Finance
+  shows no event details, and the Connector rejects a new event date on a
+  transaction, since nothing answers `fair_payment_validate_event_date_id`.
+
+### Registration and ticket
+
+**Owner: Fair Events.**
+
+- **Created** by `POST fair-events/v1/get-tickets`: a registration
+  (`EventSignup`), one ticket per admission (`EventTicket`) and its activities
+  (`EventTicketActivity`). An unpaid one holds its places for 15 minutes.
+- **Confirmed or failed** by `Services\PurchaseLifecycle`, from payment links.
+  `Services\TicketCapacity` alone decides whether places are left.
+- **Retired** by hold expiry (the row stays, `expired`), cancellation, a
+  completed ticket refund, or deletion of the registration.
+- **Consumers may** store `signup_id` or `ticket_id` and follow the
+  `fair_events_signup_*` and `fair_events_ticket_*` hooks.
+- **Fair Audience's relationship is not a registration.** It says someone is
+  interested, signed up, awaiting payment or a collaborator. For a get-tickets
+  purchase it is derived: `SignupHookBridge` creates and updates it.
+- **Today** the direction is reversed for Fair Audience's own signup route and
+  for organizer changes on the Audience tab. There the relationship is written
+  first and Fair Events derives the purchase from it (E1). Fair Audience also
+  edits, assigns, moves, cancels and deletes tickets by calling Fair Events'
+  models (E2).
+- **Without Fair Audience,** registrations, tickets and capacity work in full.
+  There is no profile, relationship or transfer to another participant.
+  **Without Fair Events,** Fair Audience can't record a purchase: see
+  [Ticket purchase history](#ticket-purchase-history).
+
+### Participant profile
+
+**Owner: Fair Audience.**
+
+- **Created and updated** through `Models\Participant` and
+  `Database\ParticipantRepository`, by organizers, imports, mailing signup and
+  the bridge from a registration. A registration creates a profile only for an
+  unknown person. It never overwrites the name or consent of a known one. A
+  registration for an event without a linked post gets no profile or relationship.
+- **Retired** in two ways that differ:
+    - `ParticipantAnonymizationService` (the person's own request) blanks the
+      profile, keeps its row and clears identity in the other plugins' records.
+    - Deletion by an organizer removes the profile, its feeds and pending
+      confirmations. Registrations, answers and transactions keep the old ID (E11).
+- **Consumers may** store `participant_id` and take a name or email snapshot
+  for their own record, as a registration does.
+- **Today** Fair Form creates profiles itself (E6).
+- **Without Fair Audience,** registrations keep their own name and email, and
+  Fair Form stores answers with no participant. Reactivating it links older
+  registrations by email (E3).
+
+### Mailing consent
+
+**Owner: Fair Audience.** Consent belongs to a profile. Buying a ticket,
+answering a form or having an email address on file is not consent.
+
+- **States.** `email_profile` is `minimal`, `marketing` or `declined`, and
+  `status` is `pending` or `confirmed`. Marketing email goes only to
+  `marketing` with `confirmed`. Weekly event feeds are a separate choice.
+- **Granted** by confirming an emailed link (`Services\EmailConfirmation`), by
+  a signed-in user's own subscription, or by an organizer recording verbal
+  consent, which only upgrades `minimal`. An unconfirmed `marketing` request
+  returns to `minimal` after a week.
+- **Withdrawn** on the subscription page (`ManageSubscriptionPage`), which
+  accepts `minimal` or `marketing`. **Resubscribing** there takes effect at
+  once, because the page's link already proves the address. Resubscribing from
+  a public form needs a new confirmation.
+- **Evidence** is `fair_audience_email_consent_log`, which is insert-only.
+  **Rule:** every change of `email_profile` adds a row with its source.
+  **Today** only verbal consent and declines, the one-week timeout and audience
+  migration do (E8).
+- **Consumers may** pass on an explicit request, such as a ticked checkbox,
+  and display the current state. They don't set `email_profile` or `status`,
+  and don't use their own copy to choose recipients. A registration's
+  `mailing_opt_in` only records what was ticked at that checkout (E9).
+- **Without Fair Audience,** a request can't become consent. Fair Form keeps
+  the answers and skips the profile, token and confirmation email.
+
+### Payment provider interaction
+
+**Owner: Fair Payments Connector.** It owns requests to Mollie, attempts
+(transactions and line items), provider status, fees, imported settlements and
+the payment log.
+
+- **Created and updated** through `TransactionAPI`, the webhook and status
+  sync. Status changes are announced with `fair_payment_paid`,
+  `fair_payment_failed` and `fair_payment_status_changed`. Refund requests go
+  through `RefundAPI`.
+- **Facts are read-only to consumers:** amount, currency, status, fees and
+  settlement movements. A consumer may copy them as evidence of a decision,
+  never as a second current value.
+- **The payment log is diagnostic.** `PaymentLogRepository` keeps a fixed list
+  of context fields, and rows are pruned after 90 days by default. Never use it
+  as payment or purchase history.
+- **Retired** by `TransactionDeletionService`, which removes local rows only.
+  It never refunds or cancels at Mollie, and announces nothing (E5).
+- **Without the Connector,** Fair Events handles its own ticket payments:
+  `Payments\PaymentGateway` chooses `StandaloneCheckout` and
+  `StandaloneRefunds`, using the same tables, statuses and hooks (#2739,
+  #2750). This is a designed stand-in, not shared ownership: exactly one plugin
+  writes at a time, and the Connector takes over whenever it is loaded. Always
+  call `PaymentGateway` from Fair Events. Fair Audience's paid routes don't have
+  the stand-in and answer 503 `payment_unavailable` (E14).
+
+### Ticket purchase history
+
+**Owner: Fair Events.** It answers which purchases an attempt paid for, and how
+much of it belongs to each.
+
+- **Created** by `PurchaseLifecycle::record_attempt()` before the buyer is sent
+  to pay. A payment link stores the role, allocated amount, currency and how it
+  was attributed. Every attempt keeps its link, including failed ones.
+- **Updated** only by adding links. An organizer resolves an unclear payment in
+  Payment history (`Services\PaymentHistoryReconciliation`), which writes an
+  audit record and may remove only links made that way.
+- **Refunds.** `Services\TicketRefunds` decides what may be refunded, and
+  records it beside the unchanged charge. Mollie's refund state still belongs
+  to the provider interaction.
+- **Read** through `PurchasePaymentHistory`. It takes ownership from links
+  only, never from metadata, an email or `signup.transaction_id`.
+- **An attempt without links names no purchase.** Retry and cancel both answer
+  409 (`invalid_retry_state`, `invalid_cancel_state`) and change nothing.
+- **Without Fair Events, or with one lacking the lifecycle,** Fair Audience
+  refuses with 503 `payment_not_recorded`, reason
+  `events_lifecycle_unavailable`. Nothing is charged. Purchase history is
+  reported as unavailable.
+- **Without Fair Audience or the Connector,** history is recorded and read as
+  usual.
+- **Today** deleting a registration deletes the purchase, and leaves its
+  payment links pointing at nothing (E10).
+
+### Accounting and reconciliation
+
+**Owner: Fair Finance.** It owns financial entries, budgets, bank accounts, and
+the decision that a bank entry settles certain payments.
+
+- **Created and updated** through `Models\FinancialEntry`, `Models\Budget` and
+  the REST controllers. `Services\ReconciliationAllocation` plans and writes a
+  reconciled entry's allocations for every screen.
+- **Decisions keep evidence.** `Services\SettlementReconciliation` stores the
+  facts reviewed at confirmation. When the current facts differ, the decision
+  shows `needs_review`. Neither the evidence nor the provider's facts change.
+- **Consumers may** link a budget by ID, as an event does, and read totals.
+  They don't create entries or choose allocations.
+- **Without Fair Finance,** payments and purchases are unaffected. Budget
+  routes in Fair Events answer 503. **Without the Connector,** entries and
+  budgets work, and reconciliation answers 503.
+
+"Reconciliation" and "allocation" each mean two things:
+
+|                | Fair Finance                                     | Fair Events                                       |
+| -------------- | ------------------------------------------------ | ------------------------------------------------- |
+| Question       | Which payments does this bank entry settle?      | Which purchases did this payment pay for?         |
+| Allocates      | A bank entry between budgets and event dates     | A transaction between purchases                   |
+| Code           | `SettlementReconciliation`, `ReconciliationAllocation` | `PaymentHistoryReconciliation`, `PaymentLinks` |
+| Effect on other | Never changes payment links                     | Never changes entries or bank matches             |
+
+### Form definitions and answers
+
+**Owner: Fair Form.** It owns the question types and their validation, and the
+submissions and answers.
+
+- **Definitions** are question blocks. The page or template that contains them
+  holds each form's content, and Fair Events holds the shared signup questions
+  in its own option. Neither owns the question types.
+- **Answers are created** by `Services\QuestionnaireService::save_answers()`,
+  which validates that a ticket is on the submission's event date. Each answer
+  keeps the question text and type as asked, so editing a form doesn't rewrite
+  old answers.
+- **Updated** only when the same ticket or signup is submitted again, which
+  replaces the whole set. **Retired** by deleting the response, or when the
+  person's data is deleted (E13). When a ticket is deleted, Fair Form detaches
+  its answers and keeps them.
+- **Consumers may** collect answers in their own form, save them through
+  `QuestionnaireService`, and read them through `TicketAnswers`. **Today** the
+  audience signup writes submissions through Fair Form's models (E7).
+- **Without Fair Audience,** a submission is stored with no participant, and
+  the response list and detail still work, with empty respondent fields. Typed names and
+  emails remain in the answers. **Without Fair Events,** there is no ticket to
+  link and no event name. **Without Fair Form,** signups succeed and answers
+  aren't stored.
+
+## Known exceptions
+
+Each is a place where a plugin other than the intended owner writes the data,
+or where the record breaks a rule above. They are listed for joint review.
+Fixing them is out of scope for this guide.
+
+| #   | Current writer or behaviour                                                                                                                                                                                                                                       | Intended owner          | Consequence                                                                                                                             | Follow-up       |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| E1  | Fair Audience's `event-signup` route and organizer changes write a relationship first; Fair Events derives the purchase (`ShadowPurchases`)                                                                                                                       | Fair Events             | Two directions of truth for one registration. A failed sync waits for the recovery cron                                                 | #2928, #2927    |
+| E2  | Fair Audience changes tickets, activities and capacity marks through Fair Events' models (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2927, #2928    |
+| E3  | `SignupHookBridge::backfill_signup_participant_ids()` updates `fair_events_signups` with SQL, matching by email                                                                                                                                                   | Fair Events             | A shared or reused email can attach a registration to the wrong person                                                                  | #2928           |
+| E4  | Fair Audience writes `participant_id` on transactions with SQL: `TransactionParticipantLink` (also used by `TransactionParticipantRepair`) and `PaymentHooks::backfill_participant_ids()`. Both only fill an empty value                                                                                            | Fair Payments Connector | A Connector schema change can break Fair Audience                                                                                       | #2929           |
+| E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | #2929           |
+| E6  | `FairFormController` creates a `Participant`, with a name guessed from the email, and sets an existing one to `pending` when mailing is requested                                                                                                                 | Fair Audience           | Profile creation and consent requests have rules in two plugins                                                                         | #2928           |
+| E7  | `AudienceSignupController` saves submissions through Fair Form's model and repository, not `QuestionnaireService`                                                                                                                                                 | Fair Form               | Rules added to the service don't apply to this route                                                                                    | None filed yet  |
+| E8  | Email confirmation, the subscription page, a signed-in subscription, organizer edits and imports change `email_profile` without a consent log row                                                                                                                 | Fair Audience           | Most grants and withdrawals can't be evidenced from the log                                                                             | #2928           |
+| E9  | A known participant's ticked mailing checkbox is stored as `mailing_opt_in` on the registration, and `SignupHookBridge` starts no confirmation                                                                                                                    | Fair Audience           | The registration says yes while consent is unchanged                                                                                    | #2928           |
+| E10 | `EventSignup::delete()` removes the registration, its tickets and so the purchase, while its payment links stay                                                                                                                                                   | Fair Events             | Purchase history is lost; the transaction no longer resolves to a purchase                                                              | #2927, #2929    |
+| E11 | Organizer deletion of a profile leaves its ID in registrations, tickets, answers and transactions. Anonymization reaches Fair Events and Fair Form only while they are active, and doesn't clear `participant_id` on transactions or entries                      | Fair Audience           | References to a missing person. Personal data stays in an inactive plugin's tables                                                      | #2928           |
+| E12 | Ticket people and form respondents show the current profile beside snapshots of the original                                                                                                                                                                      | Each displaying plugin  | After a profile edit, a historical record shows two names without saying which is which                                                 | #2928           |
+| E13 | `QuestionnaireSubmissionRepository::delete_by_participant()`, used by anonymization, deletes submissions but not their answers                                                                                                                                    | Fair Form               | Personal data in answers survives the person's deletion request, out of reach of every screen                                           | None filed yet  |
+| E14 | Fair Audience's paid routes call the Connector's `TransactionAPI` directly instead of Fair Events' `PaymentGateway`                                                                                                                                               | Fair Payments Connector | They refuse payment on a site where Fair Events takes payments itself                                                                   | #2929           |
+
+When you fix an exception, remove its row and update the concept's **Today**
+text in the same pull request. When you find a new one, add a row.
+
+## Relation to the payment history migration
+
+[PAYMENT_HISTORY_MIGRATION.md](./PAYMENT_HISTORY_MIGRATION.md) records how
+purchases and payment history moved to Fair Events. This guide states the
+permanent result:
+
+- Fair Events owns purchases and their links to transactions, on every site and
+  without an activation (§2, §8.16).
+- The Connector owns transaction amount, currency, status, fees and line items.
+  A link's allocated amount and currency are the only copy Fair Events keeps.
+- Fair Audience owns profiles and relationships, and participant fee payments.
+  It keeps no purchase accounting.
+
+Superseded parts of that document, useful as history only:
+
+- **§3 inventory and §8.1–§8.15 stages.** The gates between stages, the shadow
+  writes and the fallback to metadata no longer exist.
+- **The Audience ledger** (`fair_audience_event_participant_transactions`).
+  Nothing reads or writes it (§8.20). An upgraded site may still hold the table
+  until an administrator removes it (§8.21). It is not evidence of a payment's
+  purchase.
+- **§2's payment row, when the Connector is absent.** Fair Events now stands in
+  for it, as described under
+  [Payment provider interaction](#payment-provider-interaction).
+- **§11 on refunds.** Fair Events has recorded ticket refunds since #2469.
