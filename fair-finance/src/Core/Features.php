@@ -7,7 +7,7 @@
 
 namespace FairFinance\Core;
 
-use FairEventsShared\BundledTranslations;
+use FairEventsShared\BundledTranslationFeatures;
 use FairEventsShared\FeatureFlags;
 
 defined( 'WPINC' ) || die;
@@ -16,77 +16,24 @@ defined( 'WPINC' ) || die;
  * Feature flag registry.
  *
  * Resolution for is_enabled(), implemented by
- * {@see \FairEventsShared\FeatureFlags}:
+ * {@see \FairEventsShared\FeatureFlags} behind the shared static methods:
  *
  *   1. Per-feature constant `FAIR_FINANCE_FEATURE_<UPPER>` (true/false) wins outright;
  *      the filter is not applied.
  *   2. Master switch `FAIR_FINANCE_INTERNAL` (strictly true) → enabled; otherwise
  *      the stored option `fair_finance_features` ([ key => bool ]) from the
- *      Settings UI, then the hardcoded default in the registry below.
+ *      Settings UI, then the hardcoded default in the shared registry.
  *   3. `fair_finance_feature_enabled` filter receives the step-2 result and has the
  *      last word — it can override the master switch, although
  *      is_forced() still reports the key as forced.
  */
 class Features {
 
+	use BundledTranslationFeatures;
+
 	public const OPTION = 'fair_finance_features';
 
 	public const MASTER_CONSTANT = 'FAIR_FINANCE_INTERNAL';
-
-	/**
-	 * Canonical bundle registry.
-	 *
-	 * @return array<string,array{label:string,description:string,default:bool,always_on?:bool}>
-	 */
-	public static function registry() {
-		return BundledTranslations::registry();
-	}
-
-	/**
-	 * Resolve whether a feature bundle is enabled.
-	 *
-	 * @param string $key Bundle key.
-	 * @return bool
-	 */
-	public static function is_enabled( $key ) {
-		return self::flags()->is_enabled( $key );
-	}
-
-	/**
-	 * Whether the resolved value is forced (always-on, a per-feature
-	 * constant, or the master switch) — used by the Settings UI to render the
-	 * toggle disabled and by the option sanitizer so a UI write cannot
-	 * override wp-config.
-	 *
-	 * @param string $key Bundle key.
-	 * @return bool
-	 */
-	public static function is_forced( $key ) {
-		return self::flags()->is_forced( $key );
-	}
-
-	/**
-	 * Sanitize an option payload to the known key set. Forced keys keep their
-	 * stored value (so a UI write cannot contradict a wp-config decision) and
-	 * known keys omitted from the payload keep their existing value.
-	 *
-	 * @param mixed $value Raw option value.
-	 * @return array<string,bool>
-	 */
-	public static function sanitize_option( $value ) {
-		return self::flags()->sanitize_option( $value );
-	}
-
-	/**
-	 * Path passed to wp_set_script_translations() for the bundled-translations
-	 * opt-in: this plugin's build/languages directory, or null when the flag is
-	 * off so WordPress resolves language packs.
-	 *
-	 * @return string|null
-	 */
-	public static function script_translations_path() {
-		return BundledTranslations::script_translations_path( self::flags(), FAIR_FINANCE_DIR );
-	}
 
 	/**
 	 * Shared resolver configured with this plugin's registry, option,
@@ -94,7 +41,7 @@ class Features {
 	 *
 	 * @return FeatureFlags
 	 */
-	private static function flags() {
+	protected static function flags() {
 		return new FeatureFlags(
 			self::registry(),
 			self::OPTION,
@@ -102,5 +49,14 @@ class Features {
 			self::MASTER_CONSTANT,
 			'fair_finance_feature_enabled'
 		);
+	}
+
+	/**
+	 * This plugin's directory.
+	 *
+	 * @return string
+	 */
+	protected static function plugin_dir() {
+		return FAIR_FINANCE_DIR;
 	}
 }
