@@ -144,7 +144,8 @@ const ConnectedSitesApp = () => {
 	const handleRetry = () => {
 		// The notice, and its button, go away while the list loads.
 		lastActionRef.current = { siteId: null, action: null };
-		loadSites();
+		// Every failure is handled inside.
+		void loadSites();
 	};
 
 	const handleOpenAdd = () => {
