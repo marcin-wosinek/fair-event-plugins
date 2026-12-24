@@ -135,7 +135,7 @@ test.describe( 'Individual email notifications on a standalone site', () => {
 		).toBeVisible();
 
 		await listRow( page, 'Individual email' )
-			.getByRole( 'link', { name: 'Edit' } )
+			.getByRole( 'button', { name: 'Edit', exact: true } )
 			.click();
 		await expect( page ).toHaveURL( /configuration=individual_email/ );
 		const own = channel( page );

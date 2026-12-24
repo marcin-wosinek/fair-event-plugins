@@ -3,7 +3,7 @@
  */
 import apiFetch from '@wordpress/api-fetch';
 import { __, sprintf } from '@wordpress/i18n';
-import { useRef, useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 
 /**
  * Internal dependencies
@@ -12,7 +12,7 @@ import ConfirmActionModal from '../components/ConfirmActionModal.js';
 import { PATH, TYPE_LABELS, errorMessage } from './shared.js';
 
 /**
- * A list row's Delete action: asks for confirmation naming the notification
+ * The list's Delete action: asks for confirmation naming the notification
  * and what deleting it does, then deletes it and hands it to `onDeleted`.
  *
  * The dialog stays open while the request runs and after a failure, so the
@@ -20,45 +20,54 @@ import { PATH, TYPE_LABELS, errorMessage } from './shared.js';
  * A notification the server no longer has counts as deleted. Available for
  * every notification, also one whose kind cannot be delivered right now.
  *
- * The row menu item opens the dialog; the dialog itself is rendered by the
- * row, outside the menu, so it stays open once the menu closes. Cancelling
- * returns focus to the row's menu trigger.
+ * The list renders the dialog, outside the row menu it is opened from, so
+ * it stays open once the menu closes. The menu item is gone by the time the
+ * dialog closes, so the list puts focus back itself.
  *
  * @param {Object}   props
- * @param {Object}   props.configuration Configuration payload of the row.
- * @param {string}   props.audience      Who or where it sends to.
- * @param {boolean}  props.isDirty       Whether it has unsaved changes.
- * @param {Function} props.onDeleted     Receives the deleted configuration payload.
- * @return {Object} `action`, the row menu item, and `dialog`, the confirmation.
+ * @param {Function} props.onDeleted   Receives the deleted configuration payload.
+ * @param {Function} props.onCancelled Receives the target of a cancelled
+ *                                     dialog once it is gone, to restore focus.
+ * @return {Object} `ask( target )`, which opens the confirmation for
+ *                  `{ itemId, configuration, audience, isDirty }`, and
+ *                  `dialog`, the confirmation.
  */
-export default function useDeleteAction( {
-	configuration,
-	audience,
-	isDirty,
-	onDeleted,
-} ) {
-	const [ confirming, setConfirming ] = useState( false );
+export default function useDeleteAction( { onDeleted, onCancelled } ) {
+	const [ target, setTarget ] = useState( null );
 	const [ pending, setPending ] = useState( false );
 	const [ error, setError ] = useState( null );
 	// Guards against a double click firing before the re-render.
 	const busy = useRef( false );
-	const restoreFocus = useRef( null );
+	const cancelled = useRef( null );
 
+	useEffect( () => {
+		if ( ! target && cancelled.current ) {
+			const previous = cancelled.current;
+			cancelled.current = null;
+			onCancelled( previous );
+		}
+	}, [ target, onCancelled ] );
+
+	const ask = ( next ) => {
+		setError( null );
+		setTarget( next );
+	};
+
+	if ( ! target ) {
+		return { ask, dialog: null };
+	}
+
+	const { configuration, audience, isDirty } = target;
 	const kind = TYPE_LABELS[ configuration.type ];
 	const name = configuration.name || kind;
 
-	const open = ( { restoreFocus: restore } = {} ) => {
-		restoreFocus.current = restore || null;
-		setError( null );
-		setConfirming( true );
-	};
 	const close = () => {
 		if ( busy.current ) {
 			return;
 		}
+		cancelled.current = target;
 		setError( null );
-		setConfirming( false );
-		restoreFocus.current?.();
+		setTarget( null );
 	};
 
 	const confirm = async () => {
@@ -96,17 +105,12 @@ export default function useDeleteAction( {
 			}
 		}
 		busy.current = false;
-		// The row and this dialog go with the notification.
+		setPending( false );
+		setTarget( null );
 		onDeleted( configuration );
 	};
 
-	const action = {
-		label: __( 'Delete', 'fair-events' ),
-		isDestructive: true,
-		onClick: open,
-	};
-
-	const dialog = confirming && (
+	const dialog = (
 		<ConfirmActionModal
 			title={ sprintf(
 				/* translators: %s: notification name */
@@ -194,5 +198,5 @@ export default function useDeleteAction( {
 		</ConfirmActionModal>
 	);
 
-	return { action, dialog };
+	return { ask, dialog };
 }

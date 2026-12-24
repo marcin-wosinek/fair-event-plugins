@@ -17,8 +17,8 @@
  * buttons, can be cleared, and a feed that does not exist lists nothing.
  *
  * Each row keeps Edit visible and moves History, Duplicate and Delete into
- * its menu (#2207); the menu works with the keyboard, and stacked rows on a
- * phone do not scroll the page sideways.
+ * its menu (#2207); the menu works with the keyboard. The list's layout on a
+ * phone is covered by event-notifications-dataviews.spec.js (#2829).
  *
  * A notification can be duplicated from the list with the keyboard (#2130):
  * the copy opens paused with the saved settings, sends nothing, and is saved
@@ -72,12 +72,13 @@ function listRow( page, name ) {
 
 function moreActions( page, name ) {
 	return listRow( page, name ).getByRole( 'button', {
-		name: `More actions for “${ name }”`,
+		name: 'Actions',
+		exact: true,
 	} );
 }
 
 // The items of a row's menu, in order.
-const MENU_ITEMS = [ 'History', 'Duplicate', 'Delete' ];
+const MENU_ITEMS = [ 'Edit', 'History', 'Duplicate', 'Delete' ];
 
 // Opens a row's menu and focuses an item with the keyboard only. The menu
 // moves focus to its first item one task after it opens; a key pressed
@@ -87,9 +88,7 @@ async function focusMenuItem( page, name, item ) {
 	await trigger.focus();
 	await expect( trigger ).toBeFocused();
 	await page.keyboard.press( 'Enter' );
-	const menu = page.getByRole( 'menu', {
-		name: `More actions for “${ name }”`,
-	} );
+	const menu = page.getByRole( 'menu', { name: 'Actions', exact: true } );
 	await expect( menu ).toBeVisible();
 	const steps = MENU_ITEMS.indexOf( item );
 	expect( steps ).toBeGreaterThanOrEqual( 0 );
@@ -117,7 +116,7 @@ async function open( page, name, link = name ) {
 	if ( 'History' === link ) {
 		await moreActions( page, name ).click();
 		await page
-			.getByRole( 'menu', { name: `More actions for “${ name }”` } )
+			.getByRole( 'menu', { name: 'Actions', exact: true } )
 			.getByRole( 'menuitem', { name: 'History', exact: true } )
 			.click();
 	} else {
@@ -673,30 +672,5 @@ test.describe( 'Deleting a notification', () => {
 		await expect(
 			view( page ).getByText( 'This notification no longer exists.' )
 		).toBeVisible();
-	} );
-} );
-
-test.describe( 'Notification list layout', () => {
-	test( 'stacks rows on a phone without scrolling sideways', async ( {
-		page,
-	} ) => {
-		await loginAsAdmin( page );
-		await page.setViewportSize( { width: 375, height: 812 } );
-		await page.goto( SETTINGS_URL );
-		const table = view( page ).locator( '.fair-admin-table' );
-		await expect( table ).toBeVisible();
-		const row = table.locator( 'tbody tr' ).first();
-		await expect(
-			row.getByRole( 'link', { name: /^Edit “/ } )
-		).toBeVisible();
-		await expect(
-			row.getByRole( 'button', { name: /^More actions for “/ } )
-		).toBeVisible();
-		const overflow = await page.evaluate(
-			() =>
-				document.documentElement.scrollWidth -
-				document.documentElement.clientWidth
-		);
-		expect( overflow ).toBeLessThanOrEqual( 0 );
 	} );
 } );
