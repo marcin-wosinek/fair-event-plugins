@@ -1,10 +1,11 @@
 /**
  * Payment Transactions — search and filters (#1753).
  *
- * An organizer narrows the list with search and an amount range, exports the
- * rows selected in the displayed results, sees the empty state for a query
- * with no matches, and resets to the Paid / Live defaults. Rows are seeded
- * under a per-run key by the test-only fair-e2e/v1/transaction-filters routes.
+ * The list follows the filters on its own (#2828). An organizer narrows it with
+ * search and an amount range, exports the rows selected in the displayed
+ * results, sees the empty state for a query with no matches, and resets to the
+ * Paid / Live defaults. Rows are seeded under a per-run key by the test-only
+ * fair-e2e/v1/transaction-filters routes.
  *
  * Run: `npm run test:e2e:local -- e2e/payment-transactions-filters.spec.js`.
  */
@@ -24,6 +25,28 @@ const adminAuth = {
 		Buffer.from( `${ ADMIN_USER }:${ ADMIN_PASSWORD }` ).toString(
 			'base64'
 		),
+};
+
+const LIST_ROUTE =
+	/fair-payments-connector(\/|%2F)v1(\/|%2F)transactions(\?|&)/;
+
+const filterForm = ( page ) =>
+	page.getByRole( 'form', { name: 'Filter transactions' } );
+
+const resultCount = ( page ) =>
+	page.locator( '.fair-admin-list-toolbar__count' );
+
+const list = ( page ) =>
+	page.getByRole( 'region', { name: 'Payment transactions' } );
+
+const sortBy = async ( page, column, direction ) => {
+	await list( page )
+		.getByRole( 'columnheader', { name: column } )
+		.getByRole( 'button' )
+		.press( 'Enter' );
+	await page
+		.getByRole( 'menuitemradio', { name: `Sort ${ direction }` } )
+		.click();
 };
 
 test.describe( 'Payment Transactions filters', () => {
@@ -79,75 +102,92 @@ test.describe( 'Payment Transactions filters', () => {
 		await loginAsAdmin( page );
 		await page.goto( PAGE_PATH );
 
-		const form = page.getByRole( 'form', { name: 'Filter transactions' } );
-		const search = form.getByLabel( 'Search' );
-		const apply = form.getByRole( 'button', { name: 'Apply filters' } );
-		const exportButton = page.getByRole( 'button', {
-			name: 'Export Selected',
+		const form = filterForm( page );
+		const search = form.getByLabel( 'Search', { exact: true } );
+		const minimum = form.getByLabel( 'Minimum amount' );
+		const maximum = form.getByLabel( 'Maximum amount' );
+		const exportButton = list( page ).getByRole( 'button', {
+			name: 'Export',
+			exact: true,
 		} );
-		const count = page.locator( '.fair-admin-list-toolbar__count' );
+		const count = resultCount( page );
 		// Dates and amounts are under More filters.
 		const more = form.getByRole( 'button', { name: /^More filters/ } );
 
 		await expect( page.getByText( 'Status: Paid' ) ).toBeVisible();
 		await expect( page.getByText( 'Mode: Live' ) ).toBeVisible();
 
-		// Typing alone changes nothing; Enter applies the search.
-		await search.fill( KEY );
-		await expect(
-			page.getByText( 'Filters changed. Select “Apply filters”' )
-		).toBeVisible();
-		await search.press( 'Enter' );
+		// Typing is enough: one request once it pauses, not one per letter.
+		await expect( count ).toBeVisible();
+		const searches = [];
+		page.on( 'request', ( req ) => {
+			if ( LIST_ROUTE.test( req.url() ) ) {
+				searches.push( req.url() );
+			}
+		} );
+		await search.pressSequentially( KEY, { delay: 20 } );
 		await expect( count ).toHaveText( '3 transactions' );
 		await expect( page.getByText( `Search: ${ KEY }` ) ).toBeVisible();
+		expect( searches ).toHaveLength( 1 );
 		await expect( page.getByText( `${ KEY } failed hoodie` ) ).toHaveCount(
 			0
 		);
 
+		// A choice reloads at once and keeps the search.
+		await form.getByLabel( 'Status' ).selectOption( 'failed' );
+		await expect( count ).toHaveText( '1 transaction' );
+		await expect(
+			page.getByText( `${ KEY } failed hoodie` )
+		).toBeVisible();
+		await form.getByLabel( 'Status' ).selectOption( 'paid' );
+		await expect( count ).toHaveText( '3 transactions' );
+
 		// The person shown on a row is searchable.
 		await search.fill( `Ines Buyer${ KEY }` );
-		await apply.click();
-		await expect(
-			page.locator( '.fair-admin-list-toolbar__count' )
-		).toHaveText( '1 transaction' );
+		await expect( count ).toHaveText( '1 transaction' );
 		await expect( page.getByText( `${ KEY } poster` ) ).toBeVisible();
-
-		// A reversed range is explained and cannot be applied.
 		await search.fill( KEY );
+		await expect( count ).toHaveText( '3 transactions' );
+
+		// A reversed range is explained; the rows stay, named by the last
+		// valid filters.
 		await expect( more ).toHaveAttribute( 'aria-expanded', 'false' );
 		await more.click();
-		await form.getByLabel( 'Minimum amount' ).fill( '50' );
-		await form.getByLabel( 'Maximum amount' ).fill( '10' );
+		await minimum.fill( '10' );
+		await expect( count ).toHaveText( '2 transactions' );
+		await maximum.fill( '5' );
 		await expect(
 			page.getByText(
 				'The maximum amount must not be less than the minimum amount.'
 			)
 		).toBeVisible();
-		await expect( apply ).toHaveAttribute( 'aria-disabled', 'true' );
-
-		await form.getByLabel( 'Minimum amount' ).fill( '10' );
-		await form.getByLabel( 'Maximum amount' ).fill( '' );
-		await apply.click();
-		await expect( count ).toHaveText( '2 transactions' );
+		await expect( page.getByText( /Still showing:$/ ) ).toBeVisible();
 		await expect( page.getByText( 'Amount at least 10' ) ).toBeVisible();
+		await expect( page.getByText( 'Amount at most 5' ) ).toHaveCount( 0 );
+		await expect( count ).toHaveText( '2 transactions' );
 
 		// Select both displayed rows, then narrow the list: the selection is
 		// dropped, so only what is selected afterwards is exported.
-		await page.locator( 'thead input[type="checkbox"]' ).check();
+		await list( page )
+			.getByRole( 'columnheader' )
+			.getByRole( 'checkbox', { name: 'Select all' } )
+			.click();
+		await expect( page.getByText( '2 items selected' ) ).toBeVisible();
 		await expect( exportButton ).toBeVisible();
 
-		await form.getByLabel( 'Maximum amount' ).fill( '20' );
-		await apply.click();
-		await expect(
-			page.locator( '.fair-admin-list-toolbar__count' )
-		).toHaveText( '1 transaction' );
+		await maximum.fill( '20' );
+		await expect( count ).toHaveText( '1 transaction' );
+		await expect( page.getByText( 'Applied filters:' ) ).toBeVisible();
 		await expect( exportButton ).toHaveCount( 0 );
 
-		await page.locator( 'tbody input[type="checkbox"]' ).check();
+		await list( page )
+			.getByRole( 'checkbox', { name: /^Select #\d+$/ } )
+			.click();
 		const [ download ] = await Promise.all( [
 			page.waitForEvent( 'download' ),
 			exportButton.click(),
 		] );
+		expect( download.suggestedFilename() ).toBe( 'transactions.json' );
 		const exported = JSON.parse(
 			await readFile( await download.path(), 'utf8' )
 		);
@@ -160,7 +200,6 @@ test.describe( 'Payment Transactions filters', () => {
 
 		// A valid query with no matches is an empty state, not an error.
 		await search.fill( `${ KEY } nothing like this` );
-		await apply.click();
 		await expect(
 			page.getByText( 'No transactions match these filters.' )
 		).toBeVisible();
@@ -169,109 +208,98 @@ test.describe( 'Payment Transactions filters', () => {
 			page.locator( '.components-notice.is-error' )
 		).toHaveCount( 0 );
 
+		// Reset wins over text that was still being typed.
+		await search.fill( `${ KEY } pending` );
 		await form.getByRole( 'button', { name: 'Reset filters' } ).click();
 		await expect( search ).toHaveValue( '' );
-		await expect( form.getByLabel( 'Maximum amount' ) ).toHaveValue( '' );
+		await expect( maximum ).toHaveValue( '' );
 		await expect( form.getByLabel( 'Status' ) ).toHaveValue( 'paid' );
 		await expect( form.getByLabel( 'Mode' ) ).toHaveValue( 'live' );
-		await expect( page.getByText( `Search: ${ KEY }` ) ).toHaveCount( 0 );
 		await expect( page.getByText( 'Status: Paid' ) ).toBeVisible();
 		await expect( page.getByText( 'Mode: Live' ) ).toBeVisible();
+		await expect( count ).toBeVisible();
+		await expect( page.getByText( `Search: ${ KEY }` ) ).toHaveCount( 0 );
 	} );
 
-	test( 'rows sort from the keyboard and View details opens the transaction', async ( {
+	test( 'rows sort from the keyboard and link to the transaction', async ( {
 		page,
 	} ) => {
 		await loginAsAdmin( page );
 		await page.goto( PAGE_PATH );
 
-		const form = page.getByRole( 'form', { name: 'Filter transactions' } );
-		await form.getByLabel( 'Search' ).fill( KEY );
-		await form.getByLabel( 'Search' ).press( 'Enter' );
-		await expect(
-			page.locator( '.fair-admin-list-toolbar__count' )
-		).toHaveText( '3 transactions' );
+		await filterForm( page )
+			.getByLabel( 'Search', { exact: true } )
+			.fill( KEY );
+		await expect( resultCount( page ) ).toHaveText( '3 transactions' );
 
-		const table = page.getByRole( 'table', {
-			name: 'Payment transactions',
+		const amountHeader = list( page ).getByRole( 'columnheader', {
+			name: 'Amount',
 		} );
-		const amountSort = table.getByRole( 'button', { name: /^Amount/ } );
-		const amountHeader = table.locator( 'th', {
-			has: page.getByRole( 'button', { name: /^Amount/ } ),
-		} );
-		const descriptions = table.locator(
-			'.fair-admin-table__identity-meta'
-		);
+		const rows = list( page ).locator( 'tbody tr' );
 
-		// Enter on the focused header button sorts, and the order is announced.
-		await amountSort.focus();
+		// The header menu sorts from the keyboard, the order is announced and
+		// focus comes back to the header.
+		await amountHeader.getByRole( 'button' ).focus();
 		await page.keyboard.press( 'Enter' );
-		await expect( amountHeader ).toHaveAttribute(
-			'aria-sort',
-			'descending'
-		);
-		await expect( descriptions.first() ).toHaveText( `${ KEY } hoodie` );
-		await table.getByRole( 'button', { name: /^Amount/ } ).focus();
-		await page.keyboard.press( 'Space' );
+		await expect(
+			page.getByRole( 'menuitemradio', { name: 'Sort ascending' } )
+		).toBeFocused();
+		await page.keyboard.press( 'Enter' );
 		await expect( amountHeader ).toHaveAttribute(
 			'aria-sort',
 			'ascending'
 		);
-		await expect( descriptions.first() ).toHaveText( `${ KEY } sticker` );
+		await expect( rows.first() ).toContainText( `${ KEY } sticker` );
+		await expect( amountHeader.getByRole( 'button' ) ).toBeFocused();
+		await sortBy( page, 'Amount', 'descending' );
+		await expect( amountHeader ).toHaveAttribute(
+			'aria-sort',
+			'descending'
+		);
+		await expect( rows.first() ).toContainText( `${ KEY } hoodie` );
 
 		// Select-all and per-row checkboxes are named.
-		await table
-			.getByRole( 'checkbox', {
-				name: 'Select all transactions on this page',
-			} )
-			.check();
-		await expect(
-			table.getByRole( 'checkbox', { name: /^Select transaction #/ } )
-		).toHaveCount( 3 );
-		for ( const box of await table
-			.getByRole( 'checkbox', { name: /^Select transaction #/ } )
-			.all() ) {
+		await list( page )
+			.getByRole( 'columnheader' )
+			.getByRole( 'checkbox', { name: 'Select all' } )
+			.click();
+		const boxes = list( page ).getByRole( 'checkbox', {
+			name: /^Select #\d+$/,
+		} );
+		await expect( boxes ).toHaveCount( 3 );
+		for ( const box of await boxes.all() ) {
 			await expect( box ).toBeChecked();
 		}
-		await expect(
-			page.getByRole( 'button', { name: 'Export Selected' } )
-		).toBeVisible();
 
-		// View details points at the same transaction as the reference link.
-		const row = table.locator( 'tbody tr', {
-			hasText: `${ KEY } sticker`,
-		} );
-		const reference = row.locator( '.fair-admin-table__identity-name a' );
-		const href = await reference.getAttribute( 'href' );
-		const view = row.getByRole( 'link', {
-			name: /^View details for transaction #\d+$/,
-		} );
-		await expect( view ).toHaveAttribute( 'href', href );
-		// A clicked in-page link can stall headless Chromium; follow the href.
-		await page.goto( `/wp-admin/${ href }` );
+		// View details opens the same transaction as the reference link.
+		const row = rows.filter( { hasText: `${ KEY } sticker` } );
+		const href = await row
+			.getByRole( 'link', { name: /^#\d+$/ } )
+			.first()
+			.getAttribute( 'href' );
+		await row.getByRole( 'button', { name: 'View details' } ).click();
 		await expect( page ).toHaveURL(
-			/page=fair-payments-connector-transaction&/
+			new RegExp( `${ href.split( '?' )[ 1 ] }$` )
 		);
 		await expect(
 			page.getByText( `${ KEY } sticker` ).first()
 		).toBeVisible();
 	} );
 
-	test( 'stacked rows keep every value and sort on a phone', async ( {
+	test( 'a phone keeps every value, sorting, selection and actions', async ( {
 		page,
 	} ) => {
 		await page.setViewportSize( { width: 375, height: 812 } );
 		await loginAsAdmin( page );
 		await page.goto( PAGE_PATH );
 
-		const form = page.getByRole( 'form', { name: 'Filter transactions' } );
-		await form.getByLabel( 'Search' ).fill( `Ines Buyer${ KEY }` );
-		await form.getByLabel( 'Search' ).press( 'Enter' );
-		await expect(
-			page.locator( '.fair-admin-list-toolbar__count' )
-		).toHaveText( '1 transaction' );
+		await filterForm( page )
+			.getByLabel( 'Search', { exact: true } )
+			.fill( `Ines Buyer${ KEY }` );
+		await expect( resultCount( page ) ).toHaveText( '1 transaction' );
 
-		const row = page.locator( '.fair-admin-table tbody tr' ).first();
+		// The table scrolls inside its surface, never the page.
+		const row = list( page ).locator( 'tbody tr' ).first();
 		for ( const text of [
 			`${ KEY } poster`,
 			'15.00',
@@ -280,13 +308,11 @@ test.describe( 'Payment Transactions filters', () => {
 			'Paid',
 			'Live mode',
 			`Ines Buyer${ KEY }`,
-			'View details',
 		] ) {
-			await expect( row.getByText( text ).first(), text ).toBeVisible();
+			const value = row.getByText( text ).first();
+			await value.scrollIntoViewIfNeeded();
+			await expect( value, text ).toBeInViewport();
 		}
-		await expect( row.getByRole( 'checkbox' ) ).toBeVisible();
-
-		// No horizontal page scroll.
 		const overflow = await page.evaluate(
 			() =>
 				document.documentElement.scrollWidth -
@@ -294,18 +320,25 @@ test.describe( 'Payment Transactions filters', () => {
 		);
 		expect( overflow ).toBeLessThanOrEqual( 0 );
 
-		// Headers are hidden, so a labeled control sorts instead.
-		const sortBy = page.getByLabel( 'Sort by' );
-		await expect( sortBy ).toBeVisible();
-		await sortBy.selectOption( 'amount:asc' );
+		await row.getByRole( 'button', { name: 'Actions' } ).click();
+		for ( const name of [ 'View details', 'Export' ] ) {
+			await expect(
+				page.getByRole( 'menuitem', { name } )
+			).toBeVisible();
+		}
+		await page.keyboard.press( 'Escape' );
+
+		await sortBy( page, 'Amount', 'ascending' );
 		await expect(
-			page.locator( '.fair-admin-list-toolbar__count' )
-		).toHaveText( '1 transaction' );
-		await expect(
-			page.getByRole( 'checkbox', {
-				name: 'Select all transactions on this page',
-			} )
-		).toBeVisible();
+			list( page ).getByRole( 'columnheader', { name: 'Amount' } )
+		).toHaveAttribute( 'aria-sort', 'ascending' );
+		await expect( resultCount( page ) ).toHaveText( '1 transaction' );
+
+		await list( page )
+			.getByRole( 'columnheader' )
+			.getByRole( 'checkbox', { name: 'Select all' } )
+			.click();
+		await expect( page.getByText( '1 item selected' ) ).toBeVisible();
 	} );
 
 	for ( const [ name, viewport ] of [
@@ -319,11 +352,9 @@ test.describe( 'Payment Transactions filters', () => {
 			await loginAsAdmin( page );
 			await page.goto( PAGE_PATH );
 
-			const form = page.getByRole( 'form', {
-				name: 'Filter transactions',
-			} );
+			const form = filterForm( page );
 			await expect(
-				form.getByRole( 'button', { name: 'Apply filters' } )
+				form.getByRole( 'button', { name: 'Reset filters' } )
 			).toBeVisible();
 
 			await form.getByRole( 'button', { name: /^More filters/ } ).click();
@@ -341,7 +372,9 @@ test.describe( 'Payment Transactions filters', () => {
 				'Minimum amount',
 				'Maximum amount',
 			] ) {
-				const box = await form.getByLabel( label ).boundingBox();
+				const box = await form
+					.getByLabel( label, { exact: true } )
+					.boundingBox();
 				expect( box.x, label ).toBeGreaterThanOrEqual( formBox.x );
 				expect( box.x + box.width, label ).toBeLessThanOrEqual(
 					formBox.x + formBox.width + 1

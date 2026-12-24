@@ -4,7 +4,10 @@ One presentation pattern for the admin lists that show items with actions:
 
 - **Event Feeds** — `fair-events-experimental/src/Admin/sources/SourcesList.js` (pilot, #2206)
 - **Finance Entries** — `fair-finance/src/Admin/entries/EntriesApp.js`
-- **Transactions** — `fair-payments-connector/src/Admin/transactions/TransactionsApp.js`
+
+**Transactions** (`fair-payments-connector/src/Admin/transactions/TransactionsApp.js`)
+uses the header, toolbar and messages from here around a `DataViews` table
+(#2828).
 
 This folder holds the shared look and a few small components: the table
 (#2205, rolled out in #2206–#2209) and the header, toolbar and pagination
@@ -211,8 +214,8 @@ server pagination, selection or bulk actions just to fill the layout.
      shows a validation error.
 4. **`AppliedFilters`**: the criteria that produced the shown rows,
    including those inside a collapsed More filters panel. Where drafts are
-   applied explicitly (Transactions), list the applied criteria, not the
-   draft.
+   applied explicitly, or an invalid value holds the list back
+   (Transactions), list the applied criteria, not the draft.
 5. The table, or a `TableMessage`. An empty dataset offers its first steps
    through `actions` ("Add your first event feed", "Import transactions");
    no results offers `onClear`. Clear-filters labels may repeat the
@@ -240,15 +243,16 @@ row under the position.
 | Notifications | Add a notification (moves to the add form)     | Search, Event feed     | —                             | —             | Client-side, URL-backed |
 | Event Feeds   | Add Event Feed                                 | —                      | —                             | —             | — (complete list)       |
 | Entries       | Add Entry, Transfer, Import, Export CSV        | Budget, Type, Matching | Dates, Link, Tag              | —             | Server, in place        |
-| Transactions  | Import, Load missing Mollie fees               | Search, Status, Mode   | Dates, amounts                | Export Selected | Server, in place      |
+| Transactions  | Import, Load missing Mollie fees               | Search, Status, Mode   | Dates, amounts                | Export (DataViews) | Server, DataViews footer |
 
 Transactions keeps "Reset filters" (back to Paid + Live) next to "Clear
 filters" (every criterion off).
 
 ## DataViews conventions
 
-Lists built on `DataViews` from `@wordpress/dataviews` don't use the
-components above. The reference is **Venues**
+Lists built on `DataViews` from `@wordpress/dataviews` don't use the table
+components above; a screen with its own filters may keep the header, toolbar
+and `TableMessage`. The reference is **Venues**
 (`fair-events/src/Admin/venues/VenuesApp.js`, #2826); follow it when moving
 another admin list (#2827–#2833).
 
@@ -349,6 +353,13 @@ another admin list (#2827–#2833).
   loaded page in the browser gives wrong results and totals.
 - Pass its `items`, `isLoading` and `paginationInfo` to `DataViews` unchanged,
   and `onPageOutOfRange` when rows can be deleted.
+- Where a new query must hide the previous rows, as in Transactions
+  (`{ transactions, total, pages }` in the response body), the page loads the
+  list itself and sets `isLoading` for refreshes of the same query only:
+  while it is set, DataViews keeps showing the rows it had before.
+- To drop text `DataViews.Search` has not reported yet (Reset, Clear), remount
+  it with a new `key`. Setting `view.search` does nothing when the reported
+  value hasn't changed.
 - Clear the selection when the page or a filter changes too, unless the
   screen deliberately supports selecting across pages.
 

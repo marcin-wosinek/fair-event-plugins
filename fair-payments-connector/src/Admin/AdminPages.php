@@ -330,6 +330,8 @@ class AdminPages {
 				array( 'wp-components' ),
 				$asset_file['version']
 			);
+			// wp-scripts writes style-index-rtl.css beside it.
+			wp_style_add_data( 'fair-payments-connector-' . $page, 'rtl', 'replace' );
 		}
 	}
 
