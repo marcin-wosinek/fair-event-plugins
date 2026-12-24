@@ -491,8 +491,9 @@ class AdminPages {
 					)
 				);
 				wp_set_script_translations( 'fair-events-sources', 'fair-events-experimental', \FairEventsExperimental\Core\Features::script_translations_path() );
-				// The list and shared admin table styles are bundled from fair-events-shared.
+				// The DataViews and shared admin list styles are bundled in it.
 				wp_enqueue_style( 'fair-events-sources', $exp_url . 'build/admin/sources/style-index.css', array( 'wp-components' ), $asset_file['version'] );
+				wp_style_add_data( 'fair-events-sources', 'rtl', 'replace' );
 				break;
 
 			case 'fair-events-source-view':

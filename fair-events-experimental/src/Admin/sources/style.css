@@ -1,7 +1,77 @@
+/**
+ * Event Feeds admin page styles, on top of the DataViews stylesheet.
+ *
+ * The package is marked free of side effects, so webpack drops a stylesheet
+ * imported from JavaScript; importing it here keeps it.
+ */
+
+@import "@wordpress/dataviews/build-style/style.css";
+
 .fair-events-sources-page .fair-events-sources-page__notice {
 	margin: 0 0 16px;
 }
 
 .fair-events-sources-page .fair-admin-table__message {
 	margin: 0 0 16px;
+}
+
+.fair-events-sources-page__list {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 2px;
+}
+
+/* Long names, slugs and WhatsApp hints wrap instead of being cut off. */
+.fair-events-sources-page
+	.dataviews-view-table
+	.dataviews-view-table__cell-content-wrapper,
+.fair-events-sources-page .dataviews-view-table .dataviews-title-field a {
+	overflow-wrap: break-word;
+	white-space: normal;
+}
+
+.fair-events-sources-page .dataviews-view-table .dataviews-title-field a {
+	color: var(--wp-admin-theme-color);
+	font-weight: 600;
+}
+
+.fair-events-sources-page__slug {
+	color: #646970;
+	overflow-wrap: anywhere;
+}
+
+/* DataViews shows primary row actions on hover only. */
+.fair-events-sources-page
+	.dataviews-view-table
+	tbody
+	tr
+	.dataviews-item-actions
+	.components-button {
+	opacity: 1;
+}
+
+@media (max-width: 782px) {
+	/* The columns and the row menu fit 375px without scrolling. */
+	.fair-events-sources-page .dataviews-view-table__cell-content-wrapper,
+	.fair-events-sources-page .dataviews-view-table__primary-column-content {
+		min-width: 0;
+	}
+
+	.fair-events-sources-page .dataviews-view-table td,
+	.fair-events-sources-page .dataviews-view-table th {
+		padding-inline: 6px;
+	}
+
+	.fair-events-sources-page
+		.dataviews-view-table
+		tbody
+		tr
+		> .dataviews-view-table__actions-column,
+	.fair-events-sources-page
+		.dataviews-view-table
+		thead
+		tr
+		> .dataviews-view-table__actions-column {
+		padding-inline: 6px 12px;
+	}
 }

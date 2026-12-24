@@ -1,21 +1,22 @@
 # Shared admin table
 
-One presentation pattern for the admin lists that show items with actions:
-
-- **Event Feeds** — `fair-events-experimental/src/Admin/sources/SourcesList.js` (pilot, #2206)
-
-**Transactions** (`fair-payments-connector/src/Admin/transactions/TransactionsApp.js`)
-uses the header, toolbar and messages from here around a `DataViews` table
-(#2828).
+One presentation pattern for the admin lists that show items with actions.
 
 This folder holds the shared look and a few small components: the table
 (#2205, rolled out in #2206–#2209) and the header, toolbar and pagination
-around it (#2210). **Event Notifications**
-(`fair-events/src/Admin/event-notifications/NotificationList.js`) shows its
-rows with [DataViews](#dataviews-conventions) (#2829) and keeps the header,
-toolbar and pagination from here, because its view is in the URL. **Finance
-Entries** (`fair-finance/src/Admin/entries/EntriesApp.js`) does the same with
-the header and toolbar (#2827), whose filters its chart and export share.
+around it (#2210). Four lists show their rows with
+[DataViews](#dataviews-conventions) and keep parts from here:
+
+- **Event Notifications**
+  (`fair-events/src/Admin/event-notifications/NotificationList.js`, #2829)
+  keeps the header, toolbar and pagination, because its view is in the URL.
+- **Event Feeds** (`fair-events-experimental/src/Admin/sources/SourcesList.js`,
+  #2830) keeps the header, result count, messages and status labels.
+- **Finance Entries** (`fair-finance/src/Admin/entries/EntriesApp.js`, #2827)
+  keeps the header and toolbar, whose filters its chart and export share.
+- **Transactions**
+  (`fair-payments-connector/src/Admin/transactions/TransactionsApp.js`, #2828)
+  keeps the header, toolbar and messages.
 
 The shared code only renders. Each page keeps its own requests, filters,
 pagination state, permissions, confirmations and mutations. There is no
@@ -436,7 +437,8 @@ Tests: `src/admin-table/__tests__/` (Jest) and
 
 ## Pilot outcome: Event Feeds (#2206)
 
-Event Feeds was the first page migrated. What it settled for the rollouts:
+Event Feeds was the first page migrated; its table has since moved to
+DataViews (#2830). What it settled for the rollouts:
 
 - **Primary action is the most frequent in-page action, not navigation.**
   When the identity link already opens the item, don't repeat it as "View";

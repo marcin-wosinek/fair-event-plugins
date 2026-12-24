@@ -56,22 +56,21 @@ const NOTICE = { selector: '.components-notice__content' };
 
 const rowOf = ( name ) => screen.getByRole( 'link', { name } ).closest( 'tr' );
 
-/** Open a feed's overflow menu and choose one of its items. */
+const menuButton = ( feed ) =>
+	within( rowOf( feed ) ).getByRole( 'button', { name: 'Actions' } );
+
+const editButton = ( feed ) =>
+	within( rowOf( feed ) ).getByRole( 'button', { name: 'Edit' } );
+
+/** Open a feed's Actions menu and choose one of its items. */
 async function chooseMenuItem( feed, item ) {
-	const toggle = screen.getByRole( 'button', {
-		name: `More actions for “${ feed }”`,
-	} );
+	const toggle = menuButton( feed );
 	act( () => toggle.focus() );
-	fireEvent.click( toggle );
-	const menu = await screen.findByRole( 'menu', {
-		name: `More actions for “${ feed }”`,
-	} );
+	// Floating UI positions the opened menu asynchronously; let it settle.
+	await act( async () => fireEvent.click( toggle ) );
 	await act( async () =>
-		fireEvent.click(
-			within( menu ).getByRole( 'menuitem', { name: item } )
-		)
+		fireEvent.click( screen.getByRole( 'menuitem', { name: item } ) )
 	);
-	return toggle;
 }
 
 describe( 'SourcesList', () => {
@@ -107,6 +106,12 @@ describe( 'SourcesList', () => {
 		expect( screen.getByRole( 'status' ) ).toHaveTextContent(
 			'2 event feeds'
 		);
+		expect(
+			screen
+				.getAllByRole( 'row' )
+				.slice( 1 )
+				.map( ( row ) => within( row ).getByRole( 'link' ).textContent )
+		).toEqual( [ 'Club nights', 'Workshops' ] );
 		// The complete list: no search, filters, selection or pagination.
 		expect( screen.queryByRole( 'searchbox' ) ).not.toBeInTheDocument();
 		expect( screen.queryByRole( 'checkbox' ) ).not.toBeInTheDocument();
@@ -168,9 +173,7 @@ describe( 'SourcesList', () => {
 		render( <SourcesList /> );
 		await screen.findByRole( 'link', { name: 'Club nights' } );
 
-		fireEvent.click(
-			screen.getByRole( 'button', { name: 'Edit “Club nights”' } )
-		);
+		fireEvent.click( editButton( 'Club nights' ) );
 
 		const dialog = screen.getByRole( 'dialog', {
 			name: 'Edit Event Feed',
@@ -209,18 +212,31 @@ describe( 'SourcesList', () => {
 				'Actions',
 			] );
 			const club = within( rowOf( 'Club nights' ) );
-			expect( club.getByText( 'club-nights' ) ).toHaveClass(
-				'fair-admin-table__identity-meta'
-			);
-			expect( club.getByText( 'Enabled' ) ).toHaveClass(
-				'fair-admin-table__status--success'
-			);
+			expect( club.getByText( 'club-nights' ) ).toBeInTheDocument();
+			expect( club.getByText( 'Enabled' ) ).toBeInTheDocument();
 			expect(
 				within( rowOf( 'Workshops' ) ).getByText( 'Disabled' )
-			).toHaveClass( 'fair-admin-table__status--neutral' );
+			).toBeInTheDocument();
+		} );
+
+		it( 'offers Edit on the row and every action in its menu', async () => {
+			render( <SourcesList /> );
+			await screen.findByRole( 'link', { name: 'Club nights' } );
+
+			expect( editButton( 'Club nights' ) ).toBeInTheDocument();
+			await act( async () =>
+				fireEvent.click( menuButton( 'Club nights' ) )
+			);
 			expect(
-				screen.queryByRole( 'button', { name: 'View' } )
-			).not.toBeInTheDocument();
+				screen
+					.getAllByRole( 'menuitem' )
+					.map( ( item ) => item.textContent )
+			).toEqual( [
+				'Edit',
+				'Copy iCal feed URL',
+				'Copy JSON API URL',
+				'Delete',
+			] );
 		} );
 
 		it( 'names an unnamed feed with a fallback', async () => {
@@ -233,9 +249,10 @@ describe( 'SourcesList', () => {
 				'href',
 				'admin.php?page=fair-events-source-view&source_id=3'
 			);
+			await chooseMenuItem( '(untitled feed)', 'Delete' );
 			expect(
-				screen.getByRole( 'button', {
-					name: 'More actions for “(untitled feed)”',
+				screen.getByRole( 'dialog', {
+					name: 'Delete event feed — (untitled feed)',
 				} )
 			).toBeInTheDocument();
 		} );
@@ -267,10 +284,7 @@ describe( 'SourcesList', () => {
 			render( <SourcesList /> );
 			await screen.findByRole( 'link', { name: 'Club nights' } );
 
-			const toggle = await chooseMenuItem(
-				'Club nights',
-				'Copy iCal feed URL'
-			);
+			await chooseMenuItem( 'Club nights', 'Copy iCal feed URL' );
 			expect( writeText ).toHaveBeenLastCalledWith(
 				'https://example.test/?rest_route=/fair-events/v1/sources/club-nights/ical'
 			);
@@ -280,7 +294,6 @@ describe( 'SourcesList', () => {
 					NOTICE
 				)
 			).toBeInTheDocument();
-			expect( toggle ).toHaveFocus();
 
 			await chooseMenuItem( 'Workshops', 'Copy JSON API URL' );
 			expect( writeText ).toHaveBeenLastCalledWith(
@@ -332,6 +345,29 @@ describe( 'SourcesList', () => {
 	} );
 
 	describe( 'list states', () => {
+		it( 'announces the first load', async () => {
+			let finish;
+			apiFetch.mockReturnValueOnce(
+				new Promise( ( resolve ) => {
+					finish = resolve;
+				} )
+			);
+			render( <SourcesList /> );
+
+			expect( screen.getByRole( 'status' ) ).toHaveTextContent(
+				'Loading event feeds…'
+			);
+			expect( screen.queryByRole( 'table' ) ).not.toBeInTheDocument();
+
+			await act( async () => finish( FEEDS ) );
+			expect(
+				screen.getByRole( 'link', { name: 'Club nights' } )
+			).toBeInTheDocument();
+			expect(
+				screen.queryByText( 'Loading event feeds…' )
+			).not.toBeInTheDocument();
+		} );
+
 		it( 'reports an initial load failure and retries', async () => {
 			apiFetch.mockRejectedValueOnce( { message: 'Server down.' } );
 			render( <SourcesList /> );
@@ -537,6 +573,7 @@ describe( 'SourcesList', () => {
 
 			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
 			expect( deleteCalls() ).toHaveLength( 0 );
+			expect( menuButton( 'Club nights' ) ).toHaveFocus();
 		} );
 
 		it( 'moves focus to the heading after deleting', async () => {

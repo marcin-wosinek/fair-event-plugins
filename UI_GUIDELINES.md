@@ -235,7 +235,7 @@ specific behaviour, not certification that each satisfies every rule above.
 
 ## Lists: one table pattern
 
-Admin lists of items with actions (Event Feeds) share one
+Admin lists of items with actions share one
 presentation: linked item identity first,
 right-aligned amounts with currency, sentence-case status text, and a
 rightmost Actions column with one frequent text action plus an overflow menu.
@@ -244,8 +244,8 @@ The contract, components, responsive layout and toolbar anatomy live in
 
 Lists built on WordPress DataViews follow the
 [DataViews conventions](./fair-events-shared/src/admin-table/README.md#dataviews-conventions)
-in the same file; the reference screen is Venues, and Transactions shows
-server-side filters and pagination.
+in the same file; the reference screen is Venues, Event Feeds follows it, and
+Transactions shows server-side filters and pagination.
 
 ## Dates and times: one interpretation, everywhere
 
