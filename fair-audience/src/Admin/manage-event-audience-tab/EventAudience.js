@@ -1378,8 +1378,7 @@ export default function EventAudience( {
 	};
 
 	const renderParticipantCheckIn = ( p ) => (
-		<input
-			type="checkbox"
+		<CheckboxControl
 			aria-label={ __( 'Shown up', 'fair-audience' ) }
 			checked={ !! p.attended_at }
 			disabled={ p.is_series_pass }
@@ -1391,7 +1390,8 @@ export default function EventAudience( {
 						)
 					: undefined
 			}
-			onChange={ ( e ) => handleToggleAttended( p, e.target.checked ) }
+			onChange={ ( attended ) => handleToggleAttended( p, attended ) }
+			__nextHasNoMarginBottom
 		/>
 	);
 
@@ -1650,8 +1650,7 @@ export default function EventAudience( {
 					{ cell(
 						'shown',
 						colShownUp,
-						<input
-							type="checkbox"
+						<CheckboxControl
 							aria-label={ sprintf(
 								/* translators: %s: ticket label, e.g. "Ticket 1 — Regular (AB12CD34)" */
 								__( 'Checked in: %s', 'fair-audience' ),
@@ -1668,13 +1667,14 @@ export default function EventAudience( {
 										)
 									: undefined
 							}
-							onChange={ ( e ) =>
+							onChange={ ( attended ) =>
 								handleToggleTicketAttended(
 									p,
 									ticket,
-									e.target.checked
+									attended
 								)
 							}
+							__nextHasNoMarginBottom
 						/>
 					) }
 					{ cell(
