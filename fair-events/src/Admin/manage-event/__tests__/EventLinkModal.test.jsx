@@ -175,6 +175,10 @@ it( 'link-existing-post UI still renders when the event already has a linked pos
 	fireEvent.change( screen.getByLabelText( 'Select a post' ), {
 		target: { value: '9' },
 	} );
+	// Clearing the search keeps the post chosen for linking.
+	fireEvent.click( screen.getByRole( 'button', { name: 'Reset search' } ) );
+	expect( screen.getByLabelText( 'Select a post' ) ).toHaveValue( '9' );
+	expect( screen.getByText( 'Another Page' ) ).toBeInTheDocument();
 	fireEvent.click( screen.getByRole( 'button', { name: /Link Post/i } ) );
 
 	await waitFor( () => expect( apiFetch ).toHaveBeenCalledTimes( 2 ) );
@@ -184,6 +188,9 @@ it( 'link-existing-post UI still renders when the event already has a linked pos
 		data: { post_id: 9 },
 	} );
 	expect( onSaved ).toHaveBeenCalledWith( updated );
+	expect(
+		screen.queryByLabelText( 'Select a post' )
+	).not.toBeInTheDocument();
 } );
 
 it( 'linked-posts list shows view/edit links and unlink DELETEs and calls onSaved', async () => {

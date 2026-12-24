@@ -6,10 +6,11 @@ import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import {
 	Modal,
-	TextControl,
+	SearchControl,
 	Button,
 	Notice,
 	Spinner,
+	FlexBlock,
 	__experimentalVStack as VStack,
 	__experimentalHStack as HStack,
 } from '@wordpress/components';
@@ -131,22 +132,24 @@ const MatchModal = ( { entry, onMatch, onCancel } ) => {
 					</p>
 				</div>
 
-				<HStack>
-					<TextControl
-						label={ __( 'Search', 'fair-finance' ) }
-						value={ searchTerm }
-						onChange={ setSearchTerm }
-						placeholder={ __(
-							'Search by description or Mollie ID...',
-							'fair-finance'
-						) }
-						style={ { flex: 1 } }
-					/>
+				<HStack alignment="bottom">
+					<FlexBlock>
+						<SearchControl
+							label={ __( 'Search', 'fair-finance' ) }
+							hideLabelFromVision={ false }
+							value={ searchTerm }
+							onChange={ setSearchTerm }
+							placeholder={ __(
+								'Search by description or Mollie ID...',
+								'fair-finance'
+							) }
+						/>
+					</FlexBlock>
 					<Button
 						variant="secondary"
 						onClick={ handleSearch }
 						disabled={ loading }
-						style={ { marginTop: '24px' } }
+						__next40pxDefaultSize
 					>
 						{ __( 'Search', 'fair-finance' ) }
 					</Button>

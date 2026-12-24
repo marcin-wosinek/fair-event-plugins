@@ -39,7 +39,7 @@ const click = ( name ) =>
 		fireEvent.click( screen.getByRole( 'button', { name } ) );
 	} );
 
-const searchField = () => screen.getByRole( 'textbox', { name: 'Search' } );
+const searchField = () => screen.getByRole( 'searchbox', { name: 'Search' } );
 
 const expectError = ( message ) =>
 	expect(
@@ -114,6 +114,40 @@ describe( 'MatchModal errors', () => {
 			path: '/fair-finance/v1/financial-entries/5/match',
 			method: 'POST',
 			data: { transaction_id: 12, transaction_ids: [ 12 ] },
+		} );
+	} );
+} );
+
+describe( 'MatchModal search', () => {
+	beforeEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	it( 'searches only when submitted, always within the entry amount', async () => {
+		apiFetch.mockResolvedValue( [ TRANSACTION ] );
+		await renderModal();
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+
+		fireEvent.change( searchField(), { target: { value: 'ticket' } } );
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+
+		await click( 'Search' );
+		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/fair-finance/v1/transactions/search?search=ticket&amount=40',
+		} );
+
+		// Clearing prepares the next submission and keeps the results.
+		await click( 'Reset search' );
+		expect( searchField() ).toHaveValue( '' );
+		expect( searchField() ).toHaveFocus();
+		expect( screen.getByText( 'Workshop ticket' ) ).toBeInTheDocument();
+		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+
+		await click( 'Search' );
+		expect( apiFetch ).toHaveBeenCalledTimes( 3 );
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/fair-finance/v1/transactions/search?amount=40',
 		} );
 	} );
 } );

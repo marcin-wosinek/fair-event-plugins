@@ -14,7 +14,7 @@ import {
 	__experimentalVStack as VStack,
 	__experimentalHStack as HStack,
 	__experimentalText as Text,
-	TextControl,
+	SearchControl,
 	SelectControl,
 } from '@wordpress/components';
 
@@ -604,11 +604,12 @@ const ReconciliationApp = ( { onReviewSettlement = () => {} } ) => {
 							}
 							initialOpen={ true }
 						>
-							<TextControl
+							<SearchControl
 								label={ __(
 									'Filter by description',
 									'fair-finance'
 								) }
+								hideLabelFromVision={ false }
 								value={ descriptionFilter }
 								onChange={ setDescriptionFilter }
 								placeholder={ __(

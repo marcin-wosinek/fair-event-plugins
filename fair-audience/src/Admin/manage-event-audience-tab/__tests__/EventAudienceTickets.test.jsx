@@ -1447,6 +1447,12 @@ describe( 'EventAudience — searching and exporting tickets (#1699)', () => {
 		expect( shownTicketIds() ).toEqual( [ 102 ] );
 		expect( screen.queryByText( 'Jane Doe' ) ).not.toBeInTheDocument();
 		expect( screen.getByText( 'Gil Guest' ) ).toBeInTheDocument();
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Reset search' } )
+		);
+		expect( screen.getByLabelText( 'Search' ) ).toHaveFocus();
+		expect( shownTicketIds() ).toEqual( [ 102, 101, 103 ] );
 	} );
 
 	it( 'tells apart tickets bought with one email by their assignee', async () => {

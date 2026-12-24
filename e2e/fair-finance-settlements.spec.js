@@ -844,6 +844,17 @@ test.describe( 'Fair Finance settlements', () => {
 			await page
 				.getByLabel( 'Bank entry', { exact: true } )
 				.selectOption( String( fixture.entry_id ) );
+			// Narrowing or clearing the filter keeps the chosen entry.
+			const bankEntry = page.getByLabel( 'Bank entry', { exact: true } );
+			await page
+				.getByLabel( 'Filter by description' )
+				.fill( 'no such entry' );
+			await expect( bankEntry ).toHaveValue( String( fixture.entry_id ) );
+			await page.getByRole( 'button', { name: 'Reset search' } ).click();
+			await expect(
+				page.getByLabel( 'Filter by description' )
+			).toHaveValue( '' );
+			await expect( bankEntry ).toHaveValue( String( fixture.entry_id ) );
 			await page.getByLabel( 'Bank entry currency' ).fill( 'EUR' );
 			await page.getByLabel( /I confirm this bank entry/ ).check();
 			await page
