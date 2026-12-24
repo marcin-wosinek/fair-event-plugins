@@ -11,7 +11,7 @@ const { verify: verifyDistArchive } = require( './verify-dist-archive.cjs' );
  * dist archive.
  *
  * Usage:
- *   node scripts/svn-tag.cjs <plugin> [--version <x.y.z>] [--mode <reuse|rebuild>] [--root <dir>]
+ *   node scripts/svn-tag.cjs <plugin> [--version <x.y.z>] [--mode <reuse|rebuild>] [--root <dir>] [--tag-only]
  *
  * - `--root` is the repository checkout holding the plugin source, its
  *   `dist/` and its `svn/` working copy. It defaults to this script's
@@ -28,6 +28,10 @@ const { verify: verifyDistArchive } = require( './verify-dist-archive.cjs' );
  *   `build-<version>` release asset, #729) without installing or building,
  *   and also refreshes trunk from it. `SVN_TAG_REUSE_ZIP=1` still selects
  *   reuse when no `--mode` is given.
+ * - `--tag-only` backfills a missing historical tag, in either mode. It only
+ *   adds `tags/<version>`: trunk is never touched and an existing tag is
+ *   never replaced. The version must be older than the stable tag that
+ *   trunk's readme.txt names, and that tag must exist (#2891).
  *
  * Every input is validated before any filesystem change or subprocess. Tools
  * run through execFileSync with argument arrays, so values stay data. The
@@ -53,7 +57,7 @@ const MODES = [ 'reuse', 'rebuild' ];
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 
 const USAGE =
-	'Usage: node scripts/svn-tag.cjs <plugin> [--version <x.y.z>] [--mode <reuse|rebuild>] [--root <dir>]';
+	'Usage: node scripts/svn-tag.cjs <plugin> [--version <x.y.z>] [--mode <reuse|rebuild>] [--root <dir>] [--tag-only]';
 
 class SvnTagError extends Error {}
 
@@ -62,10 +66,16 @@ class SvnTagError extends Error {}
  * `resolveOptions` validates them against the plugin.
  *
  * @param {string[]} argv Arguments after the script path.
- * @return {{plugin: string, version: string|null, mode: string|null, root: string|null}}
+ * @return {{plugin: string, version: string|null, mode: string|null, root: string|null, tagOnly: boolean}}
  */
 function parseArgs( argv ) {
-	const result = { plugin: null, version: null, mode: null, root: null };
+	const result = {
+		plugin: null,
+		version: null,
+		mode: null,
+		root: null,
+		tagOnly: false,
+	};
 	for ( let i = 0; i < argv.length; i++ ) {
 		const arg = argv[ i ];
 		const match = arg.match( /^--(version|mode|root)(?:=(.*))?$/s );
@@ -86,6 +96,8 @@ function parseArgs( argv ) {
 				);
 			}
 			result[ name ] = value;
+		} else if ( arg === '--tag-only' ) {
+			result.tagOnly = true;
 		} else if ( arg.startsWith( '-' ) ) {
 			throw new SvnTagError( `Unknown option.\n${ USAGE }` );
 		} else if ( result.plugin === null ) {
@@ -109,10 +121,19 @@ function parseArgs( argv ) {
  * @param {string}   options.plugin
  * @param {?string}  options.version Expected release version.
  * @param {?string}  options.mode    `reuse` or `rebuild`.
+ * @param {boolean}  options.tagOnly Only add a missing historical tag.
  * @param {object}   options.env     Environment (for SVN_TAG_REUSE_ZIP).
  * @param {string[]} options.plugins Supported plugin slugs.
  */
-function resolveOptions( { rootDir, plugin, version, mode, env, plugins } ) {
+function resolveOptions( {
+	rootDir,
+	plugin,
+	version,
+	mode,
+	tagOnly,
+	env,
+	plugins,
+} ) {
 	// Never echo an unsupported value: it may carry terminal or workflow
 	// command sequences.
 	if ( ! plugins.includes( plugin ) ) {
@@ -179,10 +200,11 @@ function resolveOptions( { rootDir, plugin, version, mode, env, plugins } ) {
 		assertSafeDirectory( trunkDir, svnDir, { optional: true } );
 	}
 
-	return {
+	const target = {
 		plugin,
 		version: packageVersion,
 		mode: resolvedMode,
+		tagOnly,
 		rootDir,
 		pluginDir,
 		svnDir,
@@ -196,6 +218,78 @@ function resolveOptions( { rootDir, plugin, version, mode, env, plugins } ) {
 			`${ plugin }.${ packageVersion }.zip`
 		),
 	};
+	if ( tagOnly ) {
+		assertBackfillEligible( target );
+	}
+	return target;
+}
+
+/** Compares two MAJOR.MINOR.PATCH versions, like a sort callback. */
+function compareVersions( a, b ) {
+	const left = a.split( '.' ).map( Number );
+	const right = b.split( '.' ).map( Number );
+	const index = left.findIndex( ( part, i ) => part !== right[ i ] );
+	return index === -1 ? 0 : left[ index ] - right[ index ];
+}
+
+/**
+ * Reads the published stable version from trunk's readme.txt, which is where
+ * WordPress.org resolves it from. The value is never echoed when malformed.
+ */
+function readStableVersion( trunkDir ) {
+	const readme = path.join( trunkDir, 'readme.txt' );
+	let stat;
+	try {
+		stat = fs.lstatSync( readme );
+	} catch ( error ) {
+		throw new SvnTagError( `Cannot read ${ readme }: ${ error.code }` );
+	}
+	if ( ! stat.isFile() ) {
+		throw new SvnTagError( `${ readme } is not a regular file.` );
+	}
+	const match = fs
+		.readFileSync( readme, 'utf8' )
+		.match( /^[ \t]*Stable tag[ \t]*:(.*)$/im );
+	const stable = match ? match[ 1 ].trim() : '';
+	if ( ! VERSION_PATTERN.test( stable ) ) {
+		throw new SvnTagError(
+			`${ readme } must declare a MAJOR.MINOR.PATCH stable tag for tag-only publishing.`
+		);
+	}
+	return stable;
+}
+
+/**
+ * Checks that adding `tags/<version>` cannot change what WordPress.org
+ * serves: the tag is missing, and an existing newer tag is the stable one.
+ */
+function assertBackfillEligible( {
+	version,
+	svnDir,
+	tagsDir,
+	tagDir,
+	trunkDir,
+} ) {
+	assertSafeDirectory( tagDir, tagsDir, { optional: true } );
+	if ( fs.existsSync( tagDir ) ) {
+		throw new SvnTagError(
+			`tags/${ version } already exists; tag-only publishing never replaces a tag.`
+		);
+	}
+	assertSafeDirectory( trunkDir, svnDir );
+	const stable = readStableVersion( trunkDir );
+	if ( compareVersions( version, stable ) >= 0 ) {
+		throw new SvnTagError(
+			`Tag-only publishing needs a version older than the stable tag ${ stable }; got ${ version }.`
+		);
+	}
+	const stableDir = path.join( tagsDir, stable );
+	if ( ! fs.existsSync( stableDir ) ) {
+		throw new SvnTagError(
+			`The stable tag directory tags/${ stable } does not exist.`
+		);
+	}
+	assertSafeDirectory( stableDir, tagsDir );
 }
 
 function isRealDirectory( dir ) {
@@ -412,6 +506,7 @@ async function prepareSvnTag( {
 	plugin,
 	version = null,
 	mode = null,
+	tagOnly = false,
 	rootDir = path.join( __dirname, '..' ),
 	env = process.env,
 	exec = childProcess.execFileSync,
@@ -423,11 +518,12 @@ async function prepareSvnTag( {
 		plugin,
 		version,
 		mode,
+		tagOnly,
 		env,
 		plugins,
 	} );
 	log(
-		`Creating SVN tag for ${ target.plugin } version ${ target.version } (${ target.mode })...`
+		`Creating SVN tag for ${ target.plugin } version ${ target.version } (${ target.mode }${ tagOnly ? ', tag only' : '' })...`
 	);
 
 	let extractDir = null;
@@ -492,13 +588,21 @@ async function prepareSvnTag( {
 			optional: true,
 		} );
 
-		log( `Replacing tags/${ target.version }...` );
-		replaceDirectory( extracted, target.tagDir );
+		if ( tagOnly ) {
+			assertBackfillEligible( target );
+			log( `Adding tags/${ target.version }...` );
+			// Not recursive: fails if the directory has appeared meanwhile.
+			fs.mkdirSync( target.tagDir );
+			fs.cpSync( extracted, target.tagDir, { recursive: true } );
+		} else {
+			log( `Replacing tags/${ target.version }...` );
+			replaceDirectory( extracted, target.tagDir );
+		}
 
 		// Reuse mode also refreshes trunk from the same build, so trunk
 		// matches exactly what is tagged (#727). The rebuild path refreshes
 		// trunk from source with the workspace's `svn:copy`.
-		if ( target.mode === 'reuse' ) {
+		if ( target.mode === 'reuse' && ! tagOnly ) {
 			assertSafeDirectory( target.trunkDir, target.svnDir, {
 				optional: true,
 			} );
@@ -526,7 +630,7 @@ async function prepareSvnTag( {
 	);
 	log( `  Location: ${ target.tagDir }` );
 	log(
-		`\nNext steps:\n  cd ${ target.plugin }/svn\n  svn add tags/${ target.version }\n  svn ci -m "Tagging version ${ target.version }"`
+		`\nNext steps:\n  cd ${ target.plugin }/svn\n  svn add tags/${ target.version }\n  svn ci ${ tagOnly ? `tags/${ target.version } ` : '' }-m "Tagging version ${ target.version }"`
 	);
 	return target;
 }

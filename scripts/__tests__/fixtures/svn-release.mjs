@@ -74,6 +74,19 @@ export function initialSvn( plugin = PLUGIN ) {
 /** What the SVN checkout holds before preparation. */
 export const INITIAL_SVN = initialSvn();
 
+/** A stable release newer than VERSION, for tag-only backfills (#2891). */
+export const STABLE_VERSION = '3.10.0';
+
+/** An SVN checkout where VERSION was never tagged and a newer one is stable. */
+export function backfillSvn( plugin = PLUGIN ) {
+	return Object.freeze( {
+		[ `tags/${ SIBLING_VERSION }/${ plugin }.php` ]: 'sibling tag',
+		[ `tags/${ STABLE_VERSION }/${ plugin }.php` ]: 'stable tag',
+		'trunk/readme.txt': `=== Fair Example ===\nStable tag: ${ STABLE_VERSION }\n`,
+		'assets/banner-772x250.png': 'old banner',
+	} );
+}
+
 function writeTree( dir, files ) {
 	for ( const [ file, content ] of Object.entries( files ) ) {
 		const full = join( dir, file );
@@ -190,7 +203,7 @@ export function hasSvn() {
 /**
  * Creates a temporary repository root with the synthetic plugin's source
  * and a WordPress.org-style SVN working copy at `<plugin>/svn`, checked out
- * from a local repository holding INITIAL_SVN.
+ * from a local repository holding `svnFiles` (INITIAL_SVN by default).
  *
  * @return {{root: string, pluginDir: string, svnDir: string, zipPath: string, cleanup: Function}}
  */
@@ -199,6 +212,7 @@ export function createReleaseRoot( {
 	plugin = PLUGIN,
 	root = mkdtempSync( join( tmpdir(), 'svn-release-' ) ),
 	pluginScripts,
+	svnFiles = initialSvn( plugin ),
 } = {} ) {
 	mkdirSync( root, { recursive: true } );
 	const pluginDir = join( root, plugin );
@@ -227,7 +241,7 @@ export function createReleaseRoot( {
 		const repo = join( root, '.svn-repo' );
 		const seed = join( root, '.svn-seed' );
 		execFileSync( 'svnadmin', [ 'create', repo ] );
-		writeTree( seed, initialSvn( plugin ) );
+		writeTree( seed, svnFiles );
 		execFileSync( 'svn', [
 			'import',
 			'-q',

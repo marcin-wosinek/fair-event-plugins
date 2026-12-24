@@ -27,9 +27,11 @@ import {
 	INITIAL_SVN,
 	PLUGIN,
 	SIBLING_VERSION,
+	STABLE_VERSION,
 	VERSION,
 	archiveEntries,
 	assertArchiveTree,
+	backfillSvn,
 	createReleaseRoot,
 	hasSvn,
 	releaseTools,
@@ -96,7 +98,9 @@ test( 'parseArgs: one argument keeps the package-version and mode defaults', () 
 		version: null,
 		mode: null,
 		root: null,
+		tagOnly: false,
 	} );
+	assert.equal( parseArgs( [ 'fair-events', '--tag-only' ] ).tagOnly, true );
 	assert.deepEqual(
 		parseArgs( [
 			'fair-events',
@@ -111,6 +115,7 @@ test( 'parseArgs: one argument keeps the package-version and mode defaults', () 
 			version: '1.2.3',
 			mode: 'reuse',
 			root: 'release',
+			tagOnly: false,
 		}
 	);
 	for ( const argv of [
@@ -121,6 +126,7 @@ test( 'parseArgs: one argument keeps the package-version and mode defaults', () 
 		[ 'fair-events', 'extra' ],
 		[ 'fair-events', '--mode', 'reuse', '--mode', 'rebuild' ],
 		[ 'fair-events', '--root' ],
+		[ 'fair-events', '--tag-only=false' ],
 		[ 'fair-events', '--root', 'a', '--root=b' ],
 	] ) {
 		assert.throws( () => parseArgs( argv ), JSON.stringify( argv ) );
@@ -520,3 +526,121 @@ test( 'a missing SVN checkout stops with the checkout hint', async () => {
 		fixture.cleanup();
 	}
 } );
+
+// --- Tag only ------------------------------------------------------------------
+
+for ( const mode of [ 'reuse', 'rebuild' ] ) {
+	test(
+		`tag only (${ mode }): adds the missing tag and nothing else`,
+		svn,
+		async () => {
+			const fixture = createReleaseRoot( { svnFiles: backfillSvn() } );
+			try {
+				if ( mode === 'reuse' ) {
+					writeArchive( fixture.zipPath );
+				}
+				const before = snapshot( fixture.svnDir );
+				await prepare( fixture, { mode, tagOnly: true } ).run;
+				const tag = `tags/${ VERSION }`;
+				assertArchiveTree( join( fixture.svnDir, tag ), 'tag' );
+				assert.deepEqual( svnStatus( fixture.svnDir ), [
+					`?       ${ tag }`,
+				] );
+				rmSync( join( fixture.svnDir, tag ), { recursive: true } );
+				assert.deepEqual( snapshot( fixture.svnDir ), before );
+			} finally {
+				fixture.cleanup();
+			}
+		}
+	);
+}
+
+test(
+	'tag only: ineligible versions and stable pointers fail before any tool runs',
+	svn,
+	async () => {
+		const readme = ( stable ) => ( {
+			...backfillSvn(),
+			'trunk/readme.txt': `=== Fair Example ===\n${ stable }\n`,
+		} );
+		const without = ( prefix ) =>
+			Object.fromEntries(
+				Object.entries( backfillSvn() ).filter(
+					( [ file ] ) => ! file.startsWith( prefix )
+				)
+			);
+		const cases = {
+			'existing tag': [
+				{ ...backfillSvn(), [ `tags/${ VERSION }/old.txt` ]: 'old' },
+				/already exists/,
+			],
+			'version equal to stable': [
+				readme( `Stable tag: ${ VERSION }` ),
+				/older than the stable tag/,
+			],
+			'version newer than stable': [
+				readme( `Stable tag: ${ SIBLING_VERSION }` ),
+				/older than the stable tag/,
+			],
+			'trunk as stable': [
+				readme( 'Stable tag: trunk' ),
+				/must declare a MAJOR/,
+			],
+			'no stable tag line': [ readme( '' ), /must declare a MAJOR/ ],
+			'no trunk readme': [
+				{ ...without( 'trunk/' ), 'trunk/other.txt': 'x' },
+				/Cannot read .*readme\.txt/,
+			],
+			'missing stable tag directory': [
+				without( `tags/${ STABLE_VERSION }/` ),
+				/does not exist/,
+			],
+		};
+		for ( const [ label, [ svnFiles, pattern ] ] of Object.entries(
+			cases
+		) ) {
+			const fixture = createReleaseRoot( { svnFiles } );
+			try {
+				writeArchive( fixture.zipPath );
+				for ( const mode of [ 'reuse', 'rebuild' ] ) {
+					const { run, calls } = prepare( fixture, {
+						mode,
+						tagOnly: true,
+					} );
+					await assertRejectedUnchanged( fixture, run, pattern );
+					assert.deepEqual( calls, [], label );
+				}
+			} finally {
+				fixture.cleanup();
+			}
+		}
+	}
+);
+
+test(
+	'tag only: a tag that appears during preparation is not replaced',
+	svn,
+	async () => {
+		const fixture = createReleaseRoot( { svnFiles: backfillSvn() } );
+		try {
+			writeArchive( fixture.zipPath );
+			const tag = join( fixture.svnDir, 'tags', VERSION );
+			const tools = releaseTools( { root: fixture.root } );
+			const { run } = prepare( fixture, {
+				mode: 'reuse',
+				tagOnly: true,
+				exec: ( command, args, options ) => {
+					if ( args[ 0 ] === '-q' ) {
+						mkdirSync( tag );
+						writeFileSync( join( tag, 'other.txt' ), 'other' );
+					}
+					return tools.exec( command, args, options );
+				},
+			} );
+			await assert.rejects( run, /already exists/ );
+			assert.deepEqual( snapshot( tag ), { 'other.txt': 'other' } );
+		} finally {
+			fixture.cleanup();
+		}
+	}
+);

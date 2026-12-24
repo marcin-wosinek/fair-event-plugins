@@ -14,8 +14,8 @@
  * `composer` and `wp` are recorders (`npm run svn:*` runs for real, `wp
  * dist-archive` writes the fixture ZIP). Action steps (`uses:`) and runner
  * provisioning steps are not run. No credentials are used and nothing is
- * committed: the SVN repository is a local `file://` one, and the test
- * asserts its revision never moves.
+ * published: the SVN repository is a local `file://` one. Dry runs assert
+ * that its revision never moves; live runs commit only to it.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,9 +42,11 @@ import {
 import {
 	LISTING_ASSETS,
 	SIBLING_VERSION,
+	STABLE_VERSION,
 	VERSION,
 	archiveFiles,
 	assertArchiveTree,
+	backfillSvn,
 	createReleaseRoot,
 	hasSvn,
 	initialSvn,
@@ -105,7 +107,7 @@ process.exit(1);
  * Builds the workspace. `scenario({zip, size})` returns the fake gh
  * scenario; `zip` is the CI-built fixture archive.
  */
-function createWorkspace( scenario, { servedZip } = {} ) {
+function createWorkspace( scenario, { servedZip, svnFiles } = {} ) {
 	const work = realpathSync(
 		mkdtempSync( join( tmpdir(), 'publish-workflow-' ) )
 	);
@@ -124,6 +126,7 @@ function createWorkspace( scenario, { servedZip } = {} ) {
 	const fixture = createReleaseRoot( {
 		root: join( work, 'release' ),
 		plugin: PLUGIN,
+		svnFiles,
 		pluginScripts: {
 			'svn:checkout': 'test -d svn/.svn',
 			'svn:copy': `cp -r readme.txt ${ PLUGIN }.php src languages CHANGELOG.md svn/trunk; cp assets/* svn/assets`,
@@ -174,6 +177,11 @@ function evaluateCondition( condition, state ) {
 	if ( condition === null ) {
 		return true;
 	}
+	if ( condition.includes( ' && ' ) ) {
+		return condition
+			.split( ' && ' )
+			.every( ( part ) => evaluateCondition( part, state ) );
+	}
 	let match = condition.match( /^steps\.asset\.outputs\.mode == '(\w+)'$/ );
 	if ( match ) {
 		return state.mode === match[ 1 ];
@@ -181,6 +189,10 @@ function evaluateCondition( condition, state ) {
 	match = condition.match( /^inputs\.dry_run == (true|false)$/ );
 	if ( match ) {
 		return String( state.dryRun ) === match[ 1 ];
+	}
+	match = condition.match( /^inputs\.tag_only == (true|false)$/ );
+	if ( match ) {
+		return String( state.tagOnly ) === match[ 1 ];
 	}
 	throw new Error( `Unsupported condition: ${ condition }` );
 }
@@ -196,6 +208,9 @@ function evaluateValue( value, state, workspace ) {
 				return state.mode || '';
 			case 'inputs.plugin':
 				return PLUGIN;
+			case 'secrets.WPORG_SVN_USERNAME':
+			case 'secrets.WPORG_SVN_PASSWORD':
+				return 'fake';
 			default:
 				throw new Error( `Unsupported expression: ${ whole }` );
 		}
@@ -203,12 +218,16 @@ function evaluateValue( value, state, workspace ) {
 }
 
 /**
- * Runs the job's steps in order until one fails, as a dry run.
+ * Runs the job's steps in order until one fails, as a dry run by default.
+ * `beforeStep( name )` can change the workspace right before a step runs.
  *
  * @return {{steps: object[], mode: ?string, failed: ?string, tools: object[], gh: string[][]}}
  */
-function runWorkflow( workspace ) {
-	const state = { mode: null, dryRun: true };
+function runWorkflow(
+	workspace,
+	{ dryRun = true, tagOnly = false, beforeStep = () => {} } = {}
+) {
+	const state = { mode: null, dryRun, tagOnly };
 	const steps = [];
 	let failed = null;
 	const output = join( workspace.work, 'github-output' );
@@ -227,6 +246,7 @@ function runWorkflow( workspace ) {
 			GITHUB_REPOSITORY: 'example/repo',
 			PLUGIN,
 			VERSION,
+			TAG_ONLY: String( tagOnly ),
 			REAL_NPM,
 			TOOL_LOG: join( workspace.work, 'tool-log' ),
 			WP_ARCHIVE: workspace.built,
@@ -242,6 +262,7 @@ function runWorkflow( workspace ) {
 					evaluateValue( info.workingDirectory, state, workspace )
 				)
 			: workspace.work;
+		beforeStep( name );
 		const result = spawnSync(
 			'bash',
 			[ '--noprofile', '--norc', '-eo', 'pipefail', '-c', info.script ],
@@ -624,3 +645,233 @@ test( 'an invalid downloaded ZIP stops before the tag changes', svn, () => {
 		cleanup( workspace );
 	}
 } );
+
+// --- Tag only ------------------------------------------------------------------
+
+const TAG = `tags/${ VERSION }`;
+const noRelease = ABSENT[ 'the release is missing' ];
+
+function svnCommand( cwd, ...args ) {
+	return execFileSync( 'svn', args, { cwd, encoding: 'utf8' } );
+}
+
+/** Exports the repository's HEAD and returns its files. */
+function publishedTree( workspace ) {
+	const target = mkdtempSync( join( workspace.work, 'export-' ) );
+	svnCommand(
+		workspace.fixture.svnDir,
+		'export',
+		'-q',
+		'--force',
+		'-r',
+		'HEAD',
+		'^/',
+		target
+	);
+	return snapshot( target );
+}
+
+function taggedFiles( files = archiveFiles( PLUGIN ) ) {
+	return Object.fromEntries(
+		Object.entries( files ).map( ( [ file, content ] ) => [
+			`${ TAG }/${ file }`,
+			content,
+		] )
+	);
+}
+
+function backfillWorkspace( scenario, options = {} ) {
+	return createWorkspace( scenario, {
+		svnFiles: backfillSvn( PLUGIN ),
+		...options,
+	} );
+}
+
+for ( const [ mode, scenario ] of [
+	[ 'reuse', releaseWithAsset ],
+	[ 'rebuild', noRelease ],
+] ) {
+	test( `tag only (${ mode }): a dry run stages only the tag`, svn, () => {
+		const workspace = backfillWorkspace( scenario );
+		try {
+			const { svnDir } = workspace.fixture;
+			const run = runWorkflow( workspace, { tagOnly: true } );
+			assert.equal( run.failed, null, run.steps.at( -1 ).stderr );
+			assert.equal( run.mode, mode );
+			assert.equal( svnRevision( svnDir ), '1' );
+			for ( const name of [
+				'Refresh trunk and assets',
+				'Refresh assets',
+				'Commit to WordPress.org SVN',
+			] ) {
+				assert.ok( ! executed( run ).includes( name ), name );
+			}
+			assertArchiveTree( join( svnDir, TAG ), 'tag', PLUGIN );
+			const status = svnStatus( svnDir );
+			for ( const line of status ) {
+				assert.ok(
+					line === `A       ${ TAG }` ||
+						line.startsWith( `A       ${ TAG }/` ),
+					line
+				);
+			}
+			const stage = run.steps.find(
+				( step ) => step.name === 'Stage SVN changes'
+			);
+			for ( const line of status ) {
+				assert.ok( stage.stdout.includes( line ), line );
+			}
+		} finally {
+			cleanup( workspace );
+		}
+	} );
+}
+
+test( 'tag only: a live run commits just the new tag, once', svn, () => {
+	// `.o` matches SVN's default ignores and must still be published.
+	const files = { ...archiveFiles( PLUGIN ), 'vendor/data.o': 'data' };
+	const workspace = backfillWorkspace( releaseWithAsset, {
+		servedZip: ( work ) =>
+			writeArchive( join( work, 'served.zip' ), files, {
+				plugin: PLUGIN,
+			} ),
+	} );
+	try {
+		const run = runWorkflow( workspace, { tagOnly: true, dryRun: false } );
+		assert.equal( run.failed, null, run.steps.at( -1 ).stderr );
+		assert.equal( svnRevision( workspace.fixture.svnDir ), '2' );
+		assert.deepEqual( publishedTree( workspace ), {
+			...backfillSvn( PLUGIN ),
+			...taggedFiles( files ),
+		} );
+	} finally {
+		cleanup( workspace );
+	}
+} );
+
+test( 'tag only: ineligible versions stop before staging', svn, () => {
+	const cases = [
+		[
+			{ ...backfillSvn( PLUGIN ), [ `${ TAG }/old.txt` ]: 'old' },
+			/already exists/,
+		],
+		[
+			{
+				...backfillSvn( PLUGIN ),
+				'trunk/readme.txt': `Stable tag: ${ VERSION }\n`,
+			},
+			/older than the stable tag/,
+		],
+	];
+	for ( const [ svnFiles, pattern ] of cases ) {
+		const workspace = createWorkspace( releaseWithAsset, { svnFiles } );
+		try {
+			const run = runWorkflow( workspace, {
+				tagOnly: true,
+				dryRun: false,
+			} );
+			assert.equal( run.failed, 'Create SVN tag from dist archive' );
+			assert.match( run.steps.at( -1 ).stderr, pattern );
+			assert.equal( svnRevision( workspace.fixture.svnDir ), '1' );
+			assert.deepEqual( svnStatus( workspace.fixture.svnDir ), [] );
+		} finally {
+			cleanup( workspace );
+		}
+	}
+} );
+
+test( 'tag only: any other working-copy change blocks the commit', svn, () => {
+	const changes = {
+		'modified trunk': ( dir ) =>
+			writeFileSync( join( dir, 'trunk/readme.txt' ), 'changed' ),
+		'untracked asset': ( dir ) =>
+			writeFileSync( join( dir, 'assets/new.png' ), 'new' ),
+		'missing stable tag': ( dir ) =>
+			rmSync( join( dir, 'tags', STABLE_VERSION ), { recursive: true } ),
+		'tag with a similar name': ( dir ) =>
+			mkdirSync( join( dir, `${ TAG }0` ) ),
+		'missing file in the new tag': ( dir ) => {
+			svnCommand( dir, 'add', '-q', TAG );
+			rmSync( join( dir, TAG, 'readme.txt' ) );
+		},
+	};
+	for ( const [ label, change ] of Object.entries( changes ) ) {
+		const workspace = backfillWorkspace( releaseWithAsset );
+		try {
+			const { svnDir } = workspace.fixture;
+			const run = runWorkflow( workspace, {
+				tagOnly: true,
+				dryRun: false,
+				beforeStep: ( name ) => {
+					if ( name === 'Stage SVN changes' ) {
+						change( svnDir );
+					}
+				},
+			} );
+			assert.equal( run.failed, 'Stage SVN changes', label );
+			assert.match(
+				run.steps.at( -1 ).stdout,
+				/^::error::Tag-only publishing may only add/m,
+				label
+			);
+			assert.equal( svnRevision( svnDir ), '1', label );
+		} finally {
+			cleanup( workspace );
+		}
+	}
+} );
+
+test( 'tag only: losing a race for the same tag fails the run', svn, () => {
+	const workspace = backfillWorkspace( releaseWithAsset );
+	try {
+		const { svnDir } = workspace.fixture;
+		const url = svnCommand( svnDir, 'info', '--show-item', 'url' ).trim();
+		const run = runWorkflow( workspace, {
+			tagOnly: true,
+			dryRun: false,
+			beforeStep: ( name ) => {
+				if ( name === 'Commit to WordPress.org SVN' ) {
+					svnCommand(
+						svnDir,
+						'mkdir',
+						'-q',
+						'-m',
+						'Other publisher',
+						`${ url }/${ TAG }`
+					);
+				}
+			},
+		} );
+		assert.equal( run.failed, 'Commit to WordPress.org SVN' );
+		assert.equal( svnRevision( svnDir ), '2', 'only the other commit' );
+		assert.deepEqual( publishedTree( workspace ), {
+			...backfillSvn( PLUGIN ),
+		} );
+	} finally {
+		cleanup( workspace );
+	}
+} );
+
+test(
+	'a standard live run still commits trunk, assets and the tag',
+	svn,
+	() => {
+		const workspace = createWorkspace( releaseWithAsset );
+		try {
+			const run = runWorkflow( workspace, { dryRun: false } );
+			assert.equal( run.failed, null, run.steps.at( -1 ).stderr );
+			assert.equal( svnRevision( workspace.fixture.svnDir ), '2' );
+			const published = publishedTree( workspace );
+			for ( const [ file, content ] of Object.entries( {
+				...taggedFiles(),
+				'trunk/readme.txt': archiveFiles( PLUGIN )[ 'readme.txt' ],
+				'assets/banner-772x250.png':
+					LISTING_ASSETS[ 'banner-772x250.png' ],
+			} ) ) {
+				assert.equal( published[ file ], content, file );
+			}
+		} finally {
+			cleanup( workspace );
+		}
+	}
+);
