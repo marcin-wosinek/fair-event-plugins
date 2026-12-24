@@ -28,7 +28,8 @@ import {
 	previewRecipients,
 } from './custom-mail-api.js';
 import ContentEditor from './ContentEditor.js';
-import RecipientPreview, { isEligible } from './RecipientPreview.js';
+import RecipientPreview from './RecipientPreview.js';
+import { useRecipientSelection } from './useRecipientSelection.js';
 import SendResult from './SendResult.js';
 import MailHistory from './MailHistory.js';
 import { subjectOf } from './mail-format.js';
@@ -52,7 +53,12 @@ const EMPTY_DRAFT = {
 	groupIds: [],
 };
 
-const IDLE_PREVIEW = { status: 'idle', recipients: [], error: null };
+const IDLE_PREVIEW = {
+	key: null,
+	status: 'idle',
+	recipients: [],
+	error: null,
+};
 
 /**
  * Custom Mail page: compose an email for the participants of one event
@@ -81,7 +87,15 @@ export default function CustomMail( { onOpenMail, focusMailId = null } = {} ) {
 
 	const [ draft, setDraft ] = useState( EMPTY_DRAFT );
 	const [ preview, setPreview ] = useState( IDLE_PREVIEW );
-	const [ excludedIds, setExcludedIds ] = useState( new Set() );
+	// Bumped to load the preview of the same selection again.
+	const [ previewAttempt, setPreviewAttempt ] = useState( 0 );
+	const {
+		selection: recipientSelection,
+		receiving,
+		excludedIds,
+		retainExclusions,
+		reset: resetRecipients,
+	} = useRecipientSelection( preview.recipients );
 	const [ isSending, setIsSending ] = useState( false );
 	const [ sendResult, setSendResult ] = useState( null );
 	// History record awaiting confirmation (null = closed), whether its
@@ -106,8 +120,6 @@ export default function CustomMail( { onOpenMail, focusMailId = null } = {} ) {
 	const selectedLabels = AUDIENCE_TYPES.filter(
 		( type ) => draft.labels[ type ]
 	);
-	const labelsKey = selectedLabels.join( ',' );
-	const groupsKey = draft.groupIds.join( ',' );
 	const eventSelected = draft.eventDateId !== '';
 
 	const reloadHistory = () =>
@@ -141,80 +153,70 @@ export default function CustomMail( { onOpenMail, focusMailId = null } = {} ) {
 			.finally( () => setIsLoading( false ) );
 	}, [ groupsEnabled ] );
 
+	const hasScope =
+		! isLoading &&
+		( eventSelected ? selectedLabels.length > 0 : allAudience );
+	// The preview request for what is selected now, as a comparable key;
+	// null while there is nobody to preview.
+	const previewKey = hasScope
+		? JSON.stringify( {
+				is_marketing: draft.isMarketing,
+				...( draft.groupIds.length > 0 && {
+					group_ids: draft.groupIds,
+				} ),
+				...( eventSelected && {
+					event_date_id: Number.parseInt( draft.eventDateId, 10 ),
+					labels: selectedLabels,
+				} ),
+			} )
+		: null;
+
 	// Refresh the recipient preview whenever the selection changes. Only the
 	// answer to the latest request is kept: an earlier one arriving late would
 	// show the recipients of a selection the organizer has moved on from.
 	useEffect( () => {
-		if ( isLoading ) {
-			return;
-		}
-
 		previewRequest.current += 1;
 		const requestId = previewRequest.current;
 
-		const hasScope = eventSelected || allAudience;
-		if ( ! hasScope || ( eventSelected && labelsKey === '' ) ) {
+		if ( previewKey === null ) {
 			setPreview( IDLE_PREVIEW );
 			return;
 		}
 
-		const data = { is_marketing: draft.isMarketing };
-		if ( groupsKey !== '' ) {
-			data.group_ids = groupsKey.split( ',' ).map( Number );
-		}
-		if ( eventSelected ) {
-			data.event_date_id = Number.parseInt( draft.eventDateId, 10 );
-			data.labels = labelsKey.split( ',' );
-		}
-
-		setPreview( ( current ) => ( { ...current, status: 'loading' } ) );
-		previewRecipients( data )
+		setPreview( { ...IDLE_PREVIEW, key: previewKey, status: 'loading' } );
+		previewRecipients( JSON.parse( previewKey ) )
 			.then( ( recipients ) => {
 				if ( requestId !== previewRequest.current ) {
 					return;
 				}
-				setPreview( { status: 'ready', recipients, error: null } );
-				// Keep exclusions for people still on the list.
-				setExcludedIds( ( current ) => {
-					const ids = new Set(
-						recipients.map( ( r ) => r.participant_id )
-					);
-					return new Set(
-						[ ...current ].filter( ( id ) => ids.has( id ) )
-					);
+				setPreview( {
+					key: previewKey,
+					status: 'ready',
+					recipients,
+					error: null,
 				} );
+				retainExclusions( recipients );
 			} )
 			.catch( ( error ) => {
 				if ( requestId !== previewRequest.current ) {
 					return;
 				}
 				setPreview( {
+					key: previewKey,
 					status: 'error',
 					recipients: [],
 					error: error.message || null,
 				} );
 			} );
-	}, [
-		isLoading,
-		allAudience,
-		eventSelected,
-		draft.eventDateId,
-		draft.isMarketing,
-		labelsKey,
-		groupsKey,
-	] );
+	}, [ previewKey, previewAttempt ] );
 
-	const toggleExcluded = ( participantId ) => {
-		setExcludedIds( ( current ) => {
-			const next = new Set( current );
-			if ( next.has( participantId ) ) {
-				next.delete( participantId );
-			} else {
-				next.add( participantId );
-			}
-			return next;
-		} );
-	};
+	// A preview of an earlier selection never counts as the current one.
+	let previewStatus = 'loading';
+	if ( previewKey === null ) {
+		previewStatus = 'idle';
+	} else if ( preview.key === previewKey ) {
+		previewStatus = preview.status;
+	}
 
 	const toggleGroup = ( groupId ) => {
 		updateDraft( {
@@ -223,10 +225,6 @@ export default function CustomMail( { onOpenMail, focusMailId = null } = {} ) {
 				: [ ...draft.groupIds, groupId ],
 		} );
 	};
-
-	const receivingCount = preview.recipients.filter(
-		( r ) => isEligible( r ) && ! excludedIds.has( r.participant_id )
-	).length;
 
 	/**
 	 * Why the email cannot be sent yet, in the order the form is filled in.
@@ -250,10 +248,16 @@ export default function CustomMail( { onOpenMail, focusMailId = null } = {} ) {
 		if ( eventSelected && selectedLabels.length === 0 ) {
 			return __( 'Select at least one audience type.', 'fair-audience' );
 		}
-		if ( preview.status === 'loading' ) {
+		if ( previewStatus === 'error' ) {
+			return __(
+				'Load the recipients again before sending.',
+				'fair-audience'
+			);
+		}
+		if ( previewStatus !== 'ready' ) {
 			return __( 'Loading recipients…', 'fair-audience' );
 		}
-		if ( preview.status === 'ready' && receivingCount === 0 ) {
+		if ( receiving.length === 0 ) {
 			return __( 'No one would receive this email.', 'fair-audience' );
 		}
 		return null;
@@ -306,7 +310,7 @@ export default function CustomMail( { onOpenMail, focusMailId = null } = {} ) {
 				// The message is in Mail History now; a fresh form keeps it
 				// from being sent a second time by accident.
 				setDraft( EMPTY_DRAFT );
-				setExcludedIds( new Set() );
+				resetRecipients();
 				reloadHistory();
 			} )
 			.catch( ( error ) => {
@@ -654,9 +658,13 @@ export default function CustomMail( { onOpenMail, focusMailId = null } = {} ) {
 						/>
 
 						<RecipientPreview
-							preview={ preview }
-							excludedIds={ excludedIds }
-							onToggle={ toggleExcluded }
+							status={ previewStatus }
+							recipients={ preview.recipients }
+							error={ preview.error }
+							selection={ recipientSelection }
+							onRetry={ () =>
+								setPreviewAttempt( ( n ) => n + 1 )
+							}
 							disabled={ isSending }
 						/>
 

@@ -336,18 +336,18 @@ describe( 'recipient preview', () => {
 
 		// People who cannot receive the email cannot be toggled.
 		expect(
-			screen.getByRole( 'checkbox', { name: 'Do not send to Carla' } )
+			screen.getByRole( 'checkbox', { name: 'Carla carla@example.test' } )
 		).toBeDisabled();
 
 		fireEvent.click(
-			screen.getByRole( 'checkbox', { name: 'Do not send to Ana' } )
+			screen.getByRole( 'checkbox', { name: 'Ana ana@example.test' } )
 		);
 		expect(
 			getText( '1 person will receive this email.' )
 		).toBeInTheDocument();
 
 		fireEvent.click(
-			screen.getByRole( 'checkbox', { name: 'Do not send to Bruno' } )
+			screen.getByRole( 'checkbox', { name: 'Bruno bruno@example.test' } )
 		);
 		expect( sendButton() ).toBeDisabled();
 		expect(
@@ -355,13 +355,155 @@ describe( 'recipient preview', () => {
 		).toBeInTheDocument();
 
 		fireEvent.click(
-			screen.getByRole( 'checkbox', { name: 'Do not send to Bruno' } )
+			screen.getByRole( 'checkbox', { name: 'Bruno bruno@example.test' } )
 		);
 		fireEvent.click( sendButton() );
 		await findText( '2 emails were sent.' );
 
 		const [ sendCall ] = callsTo( '/fair-audience/v1/custom-mail', 'POST' );
 		expect( sendCall.data.skip_participant_ids ).toEqual( [ 1 ] );
+	} );
+
+	const box = ( name ) =>
+		screen.getByRole( 'checkbox', {
+			name: `${ name } ${ name.toLowerCase() }@example.test`,
+		} );
+	const sentData = () =>
+		callsTo( '/fair-audience/v1/custom-mail', 'POST' )[ 0 ].data;
+
+	it( 'includes eligible people and shows each one’s role and status', async () => {
+		mockApi();
+		await renderPage();
+		selectEvent( 16 );
+		await findText( '2 people will receive this email.' );
+
+		expect( box( 'Ana' ) ).toBeChecked();
+		expect( box( 'Ana' ) ).toHaveAccessibleDescription(
+			'Participant · Will receive'
+		);
+		expect( box( 'Carla' ) ).not.toBeChecked();
+		expect( box( 'Carla' ) ).toHaveAccessibleDescription(
+			'Participant No marketing consent'
+		);
+		fireEvent.click( box( 'Ana' ) );
+		expect( box( 'Ana' ) ).toHaveAccessibleDescription(
+			'Participant · Excluded'
+		);
+	} );
+
+	it( 'keeps counting and excluding people a search hides', async () => {
+		mockApi();
+		await renderPage();
+		selectEvent( 16 );
+		await findText( '2 people will receive this email.' );
+		writeMessage();
+		fireEvent.click( box( 'Ana' ) );
+
+		const search = screen.getByRole( 'searchbox', {
+			name: 'Search participants',
+		} );
+		fireEvent.change( search, { target: { value: 'bruno' } } );
+		expect( screen.queryByText( 'Ana' ) ).not.toBeInTheDocument();
+		expect(
+			getText( '1 person will receive this email.' )
+		).toBeInTheDocument();
+		// Enter in the search must not submit the email form.
+		expect( fireEvent.keyDown( search, { key: 'Enter' } ) ).toBe( false );
+
+		fireEvent.click( sendButton() );
+		await findText( '2 emails were sent.' );
+		expect( sentData().skip_participant_ids ).toEqual( [ 1 ] );
+	} );
+
+	it( 'keeps exclusions across refreshed previews and includes whoever becomes eligible', async () => {
+		mockApi( {
+			preview: ( data ) =>
+				data.is_marketing
+					? WORKSHOP_RECIPIENTS
+					: WORKSHOP_RECIPIENTS.map( ( r ) => ( {
+							...r,
+							would_skip_marketing: false,
+						} ) ),
+		} );
+		await renderPage();
+		selectEvent( 16 );
+		await findText( '2 people will receive this email.' );
+		writeMessage();
+		fireEvent.click( box( 'Ana' ) );
+
+		fireEvent.click(
+			screen.getByRole( 'checkbox', { name: 'Marketing email' } )
+		);
+		await waitFor( () => expect( box( 'Carla' ) ).toBeChecked() );
+		expect( box( 'Ana' ) ).not.toBeChecked();
+		expect( box( 'Bruno' ) ).toBeChecked();
+		expect(
+			getText( '2 people will receive this email.' )
+		).toBeInTheDocument();
+
+		fireEvent.click( sendButton() );
+		await findText( '2 emails were sent.' );
+		expect( sentData() ).toMatchObject( {
+			is_marketing: false,
+			skip_participant_ids: [ 1 ],
+		} );
+	} );
+
+	it( 'blocks sending until a failed preview is loaded again', async () => {
+		let attempts = 0;
+		mockApi( {
+			preview: () => {
+				attempts++;
+				return attempts === 1
+					? Promise.reject( { message: 'Preview timed out.' } )
+					: WORKSHOP_RECIPIENTS;
+			},
+		} );
+		await renderPage();
+		selectEvent( 16 );
+		await findText( 'Preview timed out.' );
+		writeMessage();
+
+		expect( sendButton() ).toBeDisabled();
+		expect(
+			getText( 'Load the recipients again before sending.' )
+		).toBeInTheDocument();
+		fireEvent.submit( sendButton().closest( 'form' ) );
+		expect(
+			callsTo( '/fair-audience/v1/custom-mail', 'POST' )
+		).toHaveLength( 0 );
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Try again' } ) );
+		await findText( '2 people will receive this email.' );
+		expect( attempts ).toBe( 2 );
+		expect( sendButton() ).toBeEnabled();
+	} );
+
+	it( 'blocks sending while a changed selection is being previewed', async () => {
+		const second = deferred();
+		mockApi( {
+			preview: ( data ) =>
+				data.event_date_id === 16
+					? WORKSHOP_RECIPIENTS
+					: second.promise,
+		} );
+		await renderPage();
+		selectEvent( 16 );
+		await findText( '2 people will receive this email.' );
+		writeMessage();
+		expect( sendButton() ).toBeEnabled();
+
+		selectEvent( 18 );
+		expect( sendButton() ).toBeDisabled();
+		fireEvent.submit( sendButton().closest( 'form' ) );
+		expect(
+			callsTo( '/fair-audience/v1/custom-mail', 'POST' )
+		).toHaveLength( 0 );
+
+		await act( async () => {
+			second.resolve( [ recipient( 9, 'Felix' ) ] );
+		} );
+		expect( sendButton() ).toBeEnabled();
 	} );
 } );
 
@@ -475,6 +617,12 @@ describe( 'sending', () => {
 		).toHaveLength( 1 );
 		expect(
 			screen.getByRole( 'button', { name: 'Sending…' } )
+		).toBeDisabled();
+		expect(
+			screen.getByRole( 'checkbox', { name: 'Ana ana@example.test' } )
+		).toBeDisabled();
+		expect(
+			screen.getByRole( 'searchbox', { name: 'Search participants' } )
 		).toBeDisabled();
 
 		await act( async () => {

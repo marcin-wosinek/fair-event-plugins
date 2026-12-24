@@ -17,8 +17,12 @@ and `getIdentity`.
 Current consumers: the Add Participants dialogs of the Event Participants page
 (`fair-audience/src/Admin/event-participants/EventParticipants.js`) and the
 Manage Event Audience tab
-(`fair-audience/src/Admin/manage-event-audience-tab/EventAudience.js`) use the
-multiple selector; the transfer dialog of Fair Finance
+(`fair-audience/src/Admin/manage-event-audience-tab/EventAudience.js`), the
+event invitation dialog (`EventParticipants.js`) and the Custom Mail recipients
+(`fair-audience/src/Admin/custom-mail/RecipientPreview.js`) use the multiple
+selector; the ticket holder dialog
+(`fair-audience/src/Admin/manage-event-audience-tab/AssignTicketModal.js`), the
+transfer dialog of Fair Finance
 (`fair-finance/src/Admin/entries/components/ParticipantField.js`) and the
 transaction page of Fair Payments Connector
 (`fair-payments-connector/src/Admin/transaction/ParticipantField.js`) use the
@@ -72,6 +76,13 @@ const toAdd = eligibleSelection( selection, { candidates: available } );
 // selectedCount={ toAdd.length } … participant_ids: toAdd.map( ( p ) => p.id )
 ```
 
+**Included by default.** Custom Mail checks everyone eligible and stores only
+the exclusions, so its `useRecipientSelection()`
+(`fair-audience/src/Admin/custom-mail/useRecipientSelection.js`) passes an
+object with the members above, derived from the exclusions, instead of
+`useItemSelection()`. It leaves out the bulk members, which only
+`showSelectAll` needs.
+
 Without `candidates` (asynchronous consumers that never hold the full list),
 it starts from `selectedItems`.
 
@@ -89,15 +100,18 @@ it starts from `selectedItems`.
 | `orderItems`          | Shown items → display order                                                               |
 | `getSearchFields`     | Item → searchable text (name, surname, full name, email)                                  |
 | `getIdentity`         | Item → `{ name, detail }` (full name and email)                                           |
+| `getDescription`      | Item → translated line under the identity (a role, a status), or `null`                   |
 | `selectedCount`       | Count to report; pass `eligibleSelection(...).length`                                     |
 | `showSelectAll`       | Select All / Deselect All for the **shown eligible** items                                |
 | `controls`            | Elements beside the search field (a group or role `SelectControl` with a hidden label)    |
+| `disabled`            | Locks the search, checkboxes, Select All and `controls`, as while an operation is pending |
 | `labels`              | `search`, `searchPlaceholder`, `noResults`, and as used `selectAll`, `deselectAll`, `loading`, `searchError`, `retry`, `minSearchLength`, `unnamed( item )` |
 | `formatSummary`       | `{ selected, shown }` → summary, with `_n()`                                              |
 
 Each checkbox is labelled by the name and the email together, so people of the
-same name read differently; an ineligibility reason is its description. Names
-and emails wrap, and the list scrolls inside the dialog (at most 400px or half
+same name read differently; the `getDescription` line and an ineligibility
+reason are its description. Enter in the search field or on a checkbox never
+submits a surrounding form. Names and emails wrap, and the list scrolls inside the dialog (at most 400px or half
 the viewport).
 
 Local use:
@@ -116,7 +130,7 @@ const toAdd = eligibleSelection( selection, { candidates: available } );
 />;
 ```
 
-Asynchronous use with ordering and eligibility (the shape #2838 needs):
+Asynchronous use with ordering and eligibility:
 
 ```javascript
 const searchFn = ( term, { signal } ) =>
@@ -148,13 +162,18 @@ whole item, so the field keeps naming it when later results no longer include
 it. Takes `label`, `items` or `searchFn`, `debounceMs`, `minSearchLength`,
 `allowClear` (default `true`; `false` hides the reset button and ignores
 clearing), `getId`, `getIneligibleReason` (disabled option with its reason),
-`orderItems`, `getSearchFields`, `getIdentity`, `help`,
+`orderItems`, `getSearchFields`, `getIdentity`, `getDescription` (a line under
+the identity), `maxResults` (most results listed at once, after ordering),
+`help`,
 `hideLabelFromVision`, `disabled` (blocks searching, choosing and clearing, as
 while a save is pending) and `labels` (`placeholder`, `searchError`,
-`minSearchLength`, `selected` announcement, `unnamed( item )`).
+`minSearchLength`, `selected` announcement, `unnamed( item )`,
+`moreResults( { shown, total } )`, which replaces the help text when
+`maxResults` cuts the list).
 
 The option label is "name — email", which is what `ComboboxControl` matches
-the typed text against. Asynchronous results are all listed, including those
+the typed text against. While searching, WordPress lists labels starting with
+the typed text before the others; `orderItems` decides within each. Asynchronous results are all listed, including those
 the server matched on a field the identity doesn't show (a username). While a
 search runs the list is hidden and nothing can be chosen.
 

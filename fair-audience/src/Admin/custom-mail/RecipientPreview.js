@@ -2,36 +2,22 @@
  * WordPress dependencies
  */
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { Notice, Spinner } from '@wordpress/components';
+import { Button, Notice, Spinner } from '@wordpress/components';
+import MultiParticipantSelector from 'fair-events-shared/src/participant-selection/MultiParticipantSelector.js';
 
 /**
- * Whether the server would deliver to this recipient at all.
- *
- * @param {Object} recipient Recipient row from the preview endpoint.
- * @return {boolean} True when the recipient has an address and consent.
+ * Internal dependencies
  */
-export function isEligible( recipient ) {
-	return recipient.has_valid_email && ! recipient.would_skip_marketing;
-}
-
-/**
- * Display name of a recipient, never blank.
- *
- * @param {Object} recipient Recipient row.
- * @return {string} Name.
- */
-function recipientName( recipient ) {
-	const name = [ recipient.name, recipient.surname ]
-		.filter( Boolean )
-		.join( ' ' );
-	return name || __( '(no name)', 'fair-audience' );
-}
+import {
+	formatParticipantSelectionSummary,
+	participantSelectorLabels,
+} from '../components/participantSelectionLabels.js';
 
 /**
  * How the participant relates to the event.
  *
  * @param {string} label Event-participant label.
- * @return {string} Translated label.
+ * @return {string|null} Translated label, or null outside an event.
  */
 function audienceLabel( label ) {
 	switch ( label ) {
@@ -42,51 +28,51 @@ function audienceLabel( label ) {
 		case 'interested':
 			return __( 'Interested', 'fair-audience' );
 		default:
-			return '—';
+			return null;
 	}
 }
 
 /**
- * What will happen to a recipient when the email is sent.
+ * Why a recipient can't be included, whatever the organizer chooses.
  *
- * @param {Object}  recipient  Recipient row.
- * @param {boolean} isExcluded Whether the organizer excluded them.
- * @return {string} Translated status.
+ * @param {Object} recipient Recipient row.
+ * @return {string|null} Translated reason, or null when they can.
  */
-function recipientStatus( recipient, isExcluded ) {
+function ineligibleReason( recipient ) {
 	if ( ! recipient.has_valid_email ) {
 		return __( 'No valid email address', 'fair-audience' );
 	}
 	if ( recipient.would_skip_marketing ) {
 		return __( 'No marketing consent', 'fair-audience' );
 	}
-	if ( isExcluded ) {
-		return __( 'Excluded', 'fair-audience' );
-	}
-	return __( 'Will receive', 'fair-audience' );
+	return null;
 }
 
 /**
- * The list of people a send would reach, with per-person exclusion.
+ * The people a send would reach, with a checkbox to exclude each of them.
  *
- * @param {Object}   props             Component props.
- * @param {Object}   props.preview     Preview state: status, recipients, error.
- * @param {Set}      props.excludedIds Participant IDs the organizer excluded.
- * @param {Function} props.onToggle    Called with a participant ID to toggle.
- * @param {boolean}  props.disabled    Whether exclusions are locked.
+ * @param {Object}   props            Component props.
+ * @param {string}   props.status     Preview status: idle, loading, error or ready.
+ * @param {Array}    props.recipients Recipient rows of the current preview.
+ * @param {string}   [props.error]    Server's reason for a failed preview.
+ * @param {Object}   props.selection  Included people, from `useRecipientSelection()`.
+ * @param {Function} props.onRetry    Loads the preview again after a failure.
+ * @param {boolean}  props.disabled   Whether the choice is locked.
  * @return {JSX.Element|null} The preview.
  */
 export default function RecipientPreview( {
-	preview,
-	excludedIds,
-	onToggle,
+	status,
+	recipients,
+	error,
+	selection,
+	onRetry,
 	disabled,
 } ) {
-	if ( preview.status === 'idle' ) {
+	if ( status === 'idle' ) {
 		return null;
 	}
 
-	if ( preview.status === 'loading' ) {
+	if ( status === 'loading' ) {
 		return (
 			<div className="fair-audience-custom-mail__loading" role="status">
 				<Spinner />
@@ -95,19 +81,22 @@ export default function RecipientPreview( {
 		);
 	}
 
-	if ( preview.status === 'error' ) {
+	const labels = participantSelectorLabels();
+
+	if ( status === 'error' ) {
 		return (
 			<Notice status="error" isDismissible={ false }>
-				{ preview.error ||
+				{ error ||
 					__(
 						'The recipients could not be loaded.',
 						'fair-audience'
-					) }
+					) }{ ' ' }
+				<Button variant="link" onClick={ onRetry }>
+					{ labels.retry }
+				</Button>
 			</Notice>
 		);
 	}
-
-	const { recipients } = preview;
 
 	if ( recipients.length === 0 ) {
 		return (
@@ -117,10 +106,33 @@ export default function RecipientPreview( {
 		);
 	}
 
-	const receiving = recipients.filter(
-		( r ) => isEligible( r ) && ! excludedIds.has( r.participant_id )
-	).length;
+	const receiving = selection.selectedItems.length;
 	const notReceiving = recipients.length - receiving;
+
+	/**
+	 * The recipient's role and, unless a reason rules them out, whether they
+	 * are included.
+	 *
+	 * @param {Object} recipient Recipient row.
+	 * @return {string|null} Translated line.
+	 */
+	const describe = ( recipient ) => {
+		const role = audienceLabel( recipient.label );
+		if ( ineligibleReason( recipient ) ) {
+			return role;
+		}
+		const outcome = selection.isSelected( recipient.participant_id )
+			? __( 'Will receive', 'fair-audience' )
+			: __( 'Excluded', 'fair-audience' );
+		return role
+			? sprintf(
+					/* translators: 1: role at the event, e.g. "Collaborator", 2: "Will receive" or "Excluded" */
+					__( '%1$s · %2$s', 'fair-audience' ),
+					role,
+					outcome
+				)
+			: outcome;
+	};
 
 	return (
 		<div className="fair-audience-custom-mail__preview">
@@ -149,91 +161,26 @@ export default function RecipientPreview( {
 						notReceiving
 					) }
 			</p>
-			<table className="widefat striped fair-audience-custom-mail__table">
-				<thead>
-					<tr>
-						<th scope="col">
-							{ __( 'Exclude', 'fair-audience' ) }
-						</th>
-						<th scope="col">{ __( 'Name', 'fair-audience' ) }</th>
-						<th scope="col">{ __( 'Email', 'fair-audience' ) }</th>
-						<th scope="col">
-							{ __( 'Audience', 'fair-audience' ) }
-						</th>
-						<th scope="col">{ __( 'Status', 'fair-audience' ) }</th>
-					</tr>
-				</thead>
-				<tbody>
-					{ recipients.map( ( r ) => {
-						const eligible = isEligible( r );
-						const isExcluded = excludedIds.has( r.participant_id );
-						const name = recipientName( r );
-						return (
-							<tr
-								key={ r.participant_id }
-								className={
-									! eligible || isExcluded
-										? 'is-not-receiving'
-										: undefined
-								}
-							>
-								<td
-									data-label={ __(
-										'Exclude',
-										'fair-audience'
-									) }
-								>
-									<input
-										type="checkbox"
-										checked={ isExcluded }
-										onChange={ () =>
-											onToggle( r.participant_id )
-										}
-										disabled={ disabled || ! eligible }
-										aria-label={ sprintf(
-											/* translators: %s: participant name */
-											__(
-												'Do not send to %s',
-												'fair-audience'
-											),
-											name
-										) }
-									/>
-								</td>
-								<td
-									data-label={ __( 'Name', 'fair-audience' ) }
-								>
-									{ name }
-								</td>
-								<td
-									data-label={ __(
-										'Email',
-										'fair-audience'
-									) }
-								>
-									{ r.email || '—' }
-								</td>
-								<td
-									data-label={ __(
-										'Audience',
-										'fair-audience'
-									) }
-								>
-									{ audienceLabel( r.label ) }
-								</td>
-								<td
-									data-label={ __(
-										'Status',
-										'fair-audience'
-									) }
-								>
-									{ recipientStatus( r, isExcluded ) }
-								</td>
-							</tr>
-						);
-					} ) }
-				</tbody>
-			</table>
+			<p className="fair-audience-custom-mail__help">
+				{ __(
+					'Uncheck anyone who should not receive this email.',
+					'fair-audience'
+				) }
+			</p>
+			<MultiParticipantSelector
+				items={ recipients }
+				selection={ selection }
+				getIneligibleReason={ ineligibleReason }
+				getDescription={ describe }
+				ignoreBlankSearch
+				disabled={ disabled }
+				labels={ {
+					...labels,
+					unnamed: ( recipient ) =>
+						labels.unnamed( { id: recipient.participant_id } ),
+				} }
+				formatSummary={ formatParticipantSelectionSummary }
+			/>
 		</div>
 	);
 }
