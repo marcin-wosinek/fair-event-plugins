@@ -18,6 +18,8 @@ defined( 'WPINC' ) || die;
  */
 class TicketType {
 
+	use TicketRecordOperations;
+
 	/**
 	 * Ticket type ID
 	 *
@@ -232,17 +234,12 @@ class TicketType {
 	}
 
 	/**
-	 * Update a ticket type
+	 * Collect the supported ticket type fields to update, except sort_order.
 	 *
-	 * @param int   $id   Ticket type ID.
 	 * @param array $data Data to update.
-	 * @return bool True on success, false on failure.
+	 * @return array{0: array, 1: string[]} Values by column, and their formats.
 	 */
-	public static function update( $id, $data ) {
-		global $wpdb;
-
-		$table_name = self::get_table_name();
-
+	private static function get_update_fields( $data ) {
 		$update_data   = array();
 		$update_format = array();
 
@@ -299,44 +296,7 @@ class TicketType {
 			$update_format[]     = '%s';
 		}
 
-		if ( isset( $data['sort_order'] ) ) {
-			$update_data['sort_order'] = $data['sort_order'];
-			$update_format[]           = '%d';
-		}
-
-		if ( empty( $update_data ) ) {
-			return false;
-		}
-
-		$result = $wpdb->update(
-			$table_name,
-			$update_data,
-			array( 'id' => $id ),
-			$update_format,
-			array( '%d' )
-		);
-
-		return false !== $result;
-	}
-
-	/**
-	 * Delete a ticket type
-	 *
-	 * @param int $id Ticket type ID.
-	 * @return bool True on success, false on failure.
-	 */
-	public static function delete( $id ) {
-		return TableOperations::delete_where( self::get_table_name(), 'id', $id );
-	}
-
-	/**
-	 * Delete all ticket types for an event date
-	 *
-	 * @param int $event_date_id Event date ID.
-	 * @return bool True on success, false on failure.
-	 */
-	public static function delete_by_event_date_id( $event_date_id ) {
-		return TableOperations::delete_where( self::get_table_name(), 'event_date_id', $event_date_id );
+		return array( $update_data, $update_format );
 	}
 
 	/**
@@ -346,10 +306,9 @@ class TicketType {
 	 * @return TicketType Ticket type object.
 	 */
 	private static function hydrate( $row ) {
-		$item                     = new self();
-		$item->id                 = (int) $row->id;
-		$item->event_date_id      = (int) $row->event_date_id;
-		$item->name               = $row->name;
+		$item = new self();
+		$item->assign_common_fields( $row );
+
 		$item->capacity           = null !== $row->capacity ? (int) $row->capacity : null;
 		$item->activities_enabled = ! isset( $row->activities_enabled ) || ! empty( $row->activities_enabled );
 		$item->minimum_activities = isset( $row->minimum_activities ) ? (int) $row->minimum_activities : 0;
@@ -360,9 +319,6 @@ class TicketType {
 		$item->minimum_instances  = isset( $row->minimum_instances ) ? (int) $row->minimum_instances : 0;
 		$item->disabled           = ! empty( $row->disabled );
 		$item->kind               = isset( $row->kind ) && in_array( $row->kind, self::KINDS, true ) ? $row->kind : self::KIND_STANDARD;
-		$item->sort_order         = (int) $row->sort_order;
-		$item->created_at         = $row->created_at;
-		$item->updated_at         = $row->updated_at;
 
 		return $item;
 	}
