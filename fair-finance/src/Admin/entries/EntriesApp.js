@@ -701,7 +701,7 @@ const EntriesApp = () => {
 	// Mutations refresh in place: the rows stay mounted, so a dialog can
 	// return focus to the control that opened it.
 	const reloadAfterRemoval = ( { quiet = true } = {} ) => {
-		loadEntries( { quiet } );
+		void loadEntries( { quiet } );
 		loadTotals();
 		void loadTagTotals();
 		loadUnbudgetedCount();
