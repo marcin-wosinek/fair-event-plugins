@@ -20,7 +20,8 @@ import FeedList from './FeedList.js';
 import FeedView from './FeedView.js';
 import HistoryView from './HistoryView.js';
 import useFeedRows from './rows.js';
-import '../whatsapp-reminders/style.css';
+// The query gives this entry its own copy; webpack drops it otherwise.
+import '../whatsapp-reminders/style.css?event-notifications';
 import './style.css';
 
 addFilter(

@@ -9,6 +9,10 @@ namespace FairEventsExperimental\API;
 
 use FairEvents\Models\EventDates;
 use FairEventsExperimental\EventImages\Source;
+use FairEventsExperimental\Frontend\NotificationPreferencesPage;
+use FairEventsExperimental\MemberNotifications\Channels;
+use FairEventsExperimental\MemberNotifications\Preferences;
+use FairEventsExperimental\MemberNotifications\PreferencesToken;
 use FairEventsExperimental\Models\TeamMemberRepository;
 use FairEventsExperimental\Services\PromotionalTeamProfiles;
 use FairEventsExperimental\Services\TeamMembership;
@@ -40,6 +44,10 @@ defined( 'WPINC' ) || die;
  * assigned to an event or one of its programme items cannot be deleted
  * (409 `rest_team_member_linked`, with the events and their programme
  * items in `data.events`).
+ *
+ * `/fair-events/v1/team-members/{id}/preferences-link` (#2608) reads, issues
+ * and replaces the private link with which a member chooses their
+ * notifications. Replacing a link that still works must be explicit.
  */
 class TeamMembersController extends WP_REST_Controller {
 
@@ -93,6 +101,8 @@ class TeamMembersController extends WP_REST_Controller {
 	 * @return void
 	 */
 	public function register_routes() {
+		$this->register_link_route();
+
 		register_rest_route(
 			$this->namespace,
 			'/' . $this->rest_base,
@@ -139,6 +149,120 @@ class TeamMembersController extends WP_REST_Controller {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Register the private preferences link of a member.
+	 *
+	 * @return void
+	 */
+	private function register_link_route() {
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/(?P<id>\d+)/preferences-link',
+			array(
+				'args' => array(
+					'id' => array(
+						'description' => __( 'Unique identifier for the team member.', 'fair-events-experimental' ),
+						'type'        => 'integer',
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_preferences_link' ),
+					'permission_callback' => array( $this, 'get_item_permissions_check' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'issue_preferences_link' ),
+					'permission_callback' => array( $this, 'update_item_permissions_check' ),
+					'args'                => array(
+						'replace' => array(
+							'description' => __( 'Whether to replace a link that still works.', 'fair-events-experimental' ),
+							'type'        => 'boolean',
+							'default'     => false,
+						),
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * A member's private preferences link and what they chose.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function get_preferences_link( $request ) {
+		$member = $this->repository->find( (int) $request['id'] );
+		return $member ? $this->present_link( $member ) : $this->not_found();
+	}
+
+	/**
+	 * Issue a member's private preferences link, or replace it.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function issue_preferences_link( $request ) {
+		$member = $this->repository->find( (int) $request['id'] );
+		if ( ! $member ) {
+			return $this->not_found();
+		}
+		$preferences = Preferences::get( $member['id'] );
+		if ( self::link_works( $preferences ) && ! $request->get_param( 'replace' ) ) {
+			return new WP_Error(
+				'rest_preferences_link_active',
+				__( 'This team member already has a link that works. Copy it, or replace it to stop the old one.', 'fair-events-experimental' ),
+				array( 'status' => 409 )
+			);
+		}
+		if ( ! Preferences::issue_link( $member['id'], $preferences['link_generation'] ) ) {
+			return new WP_Error(
+				'rest_preferences_link_not_issued',
+				__( 'The link was not created, because another one was created at the same time or it could not be stored. Reload the page and check the link shown.', 'fair-events-experimental' ),
+				array( 'status' => 409 )
+			);
+		}
+		return $this->present_link( $member );
+	}
+
+	/**
+	 * Whether a member's link opens their preferences now.
+	 *
+	 * @param array $preferences Preferences.
+	 * @return bool
+	 */
+	private static function link_works( array $preferences ) {
+		return '' !== $preferences['link_generation'] && strtotime( $preferences['link_expires_at'] . ' UTC' ) > time();
+	}
+
+	/**
+	 * A member's link for the editor. An expired link has no address.
+	 *
+	 * @param array $member Profile.
+	 * @return WP_REST_Response
+	 */
+	private function present_link( array $member ) {
+		$preferences = Preferences::get( $member['id'] );
+		$issued      = '' !== $preferences['link_generation'];
+		$works       = self::link_works( $preferences );
+		$expires     = $issued ? strtotime( $preferences['link_expires_at'] . ' UTC' ) : 0;
+		$format      = get_option( 'date_format' );
+		$response    = new WP_REST_Response(
+			array(
+				'state'      => $issued ? ( $works ? 'active' : 'expired' ) : 'none',
+				'url'        => $works ? NotificationPreferencesPage::link( PreferencesToken::encode( $member['id'], $preferences['link_generation'], $expires ) ) : null,
+				'issued_on'  => $issued ? wp_date( $format, strtotime( $preferences['link_issued_at'] . ' UTC' ) ) : null,
+				'expires_on' => $issued ? wp_date( $format, $expires ) : null,
+				'hour'       => $preferences['send_hour'],
+				'channels'   => Channels::present( Channels::resolve( $member, $preferences ) ),
+			),
+			200
+		);
+		$response->header( 'Cache-Control', 'no-store, private' );
+		return $response;
 	}
 
 	/**

@@ -12,6 +12,7 @@ import {
 	runTone,
 	summaryProblem,
 } from '../whatsapp-reminders/model.js';
+import { datedStatus } from './dated.js';
 import useReminders from './useReminders.js';
 
 /**
@@ -32,6 +33,9 @@ export function feedName( feed ) {
  * @return {string} Summary.
  */
 export function feedAudience( feed, remindersOn ) {
+	if ( feed.dated?.pending ) {
+		return feed.dated.pending.member_name;
+	}
 	if ( ! remindersOn ) {
 		return __(
 			'Nobody: copy and share the weekly summary yourself',
@@ -48,7 +52,8 @@ export function feedAudience( feed, remindersOn ) {
  * One event feed's WhatsApp reminder as a row of Fair Events' notification
  * list (see its `fairEvents.eventNotifications.whatsapp` filter).
  *
- * With reminders off, the row still opens the feed's weekly summary and
+ * A reminder waiting for a date comes before the weekly one, which is off
+ * then, and needs no WhatsApp. With reminders off, the row still opens the feed's weekly summary and
  * says that reminders are disabled. A reminder that is on but cannot send
  * says why; otherwise an unavailable weekly summary is explained.
  *
@@ -62,8 +67,11 @@ export function feedAudience( feed, remindersOn ) {
 export function feedRow( feed, { remindersOn, ready, context } ) {
 	const name = feedName( feed );
 	const link = context.links.feed( feed.source_id );
+	const dated = feed.dated?.pending || null;
+	const lastDated = feed.dated?.history?.[ 0 ] || null;
+	const editable = remindersOn || !! feed.dated;
 	const history =
-		remindersOn && context.links.feedHistory
+		editable && context.links.feedHistory
 			? context.links.feedHistory( feed.source_id )
 			: null;
 
@@ -72,7 +80,11 @@ export function feedRow( feed, { remindersOn, ready, context } ) {
 		label: __( 'Reminders disabled', 'fair-events-experimental' ),
 	};
 	let problem = null;
-	if ( remindersOn ) {
+	if ( dated ) {
+		const planned = datedStatus( dated );
+		status = { tone: planned.tone, label: planned.label };
+		problem = 'warning' === planned.tone ? planned.detail : null;
+	} else if ( remindersOn ) {
 		const reminder = feedStatus( feed, ready );
 		status = { tone: reminder.tone, label: reminder.label };
 		problem = reminder.detail;
@@ -82,7 +94,7 @@ export function feedRow( feed, { remindersOn, ready, context } ) {
 	}
 
 	const run = remindersOn ? feed.latest_run : null;
-	const latest = run
+	let latest = run
 		? {
 				text: run.created_at_local,
 				tone: runTone( run ),
@@ -90,6 +102,21 @@ export function feedRow( feed, { remindersOn, ready, context } ) {
 				link: history || link,
 			}
 		: null;
+	// Once the weekly reminder is off, the reminders on a date are newer.
+	if ( lastDated && ( ! run || ! feed.reminder?.enabled ) ) {
+		const ended = datedStatus( lastDated );
+		latest = {
+			text: lastDated.send_date_local,
+			tone: ended.tone,
+			label: ended.label,
+			link: history || link,
+		};
+	}
+
+	let nextSend = remindersOn ? feed.next_run || null : null;
+	if ( dated ) {
+		nextSend = dated.next_send;
+	}
 
 	return {
 		key: `whatsapp:${ feed.source_id }`,
@@ -98,10 +125,10 @@ export function feedRow( feed, { remindersOn, ready, context } ) {
 		audience: feedAudience( feed, remindersOn ),
 		status,
 		problem,
-		nextSend: remindersOn ? feed.next_run || null : null,
+		nextSend,
 		latest,
 		isDirty: context.drafts.isDirty( feed.source_id ),
-		primary: remindersOn
+		primary: editable
 			? {
 					label: __( 'Edit', 'fair-events-experimental' ),
 					accessibleLabel: sprintf(
@@ -149,6 +176,7 @@ export default function useFeedRows( context ) {
 			: null,
 		error,
 		reload: load,
-		historyAvailable: remindersOn,
+		historyAvailable:
+			remindersOn || !! data?.feeds.some( ( feed ) => feed.dated ),
 	};
 }

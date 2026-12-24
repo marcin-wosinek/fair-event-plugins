@@ -21,6 +21,7 @@ import {
 	createTeamMember,
 	deleteTeamMember,
 	loadAttachmentUrl,
+	loadPreferencesLink,
 	loadTeamMember,
 	loadTeamMembers,
 	updateTeamMember,
@@ -28,6 +29,8 @@ import {
 import { navigateTo, requestedMember } from '../utils.js';
 
 jest.mock( '../team-members-api.js' );
+// Covered by its own test.
+jest.mock( '../TelegramSetup.js', () => () => null );
 // jsdom can't navigate, so record where the page would go.
 jest.mock( '../utils.js', () => ( {
 	...jest.requireActual( '../utils.js' ),
@@ -139,6 +142,11 @@ beforeEach( () => {
 	jest.resetAllMocks();
 	visit();
 	loadAttachmentUrl.mockResolvedValue( null );
+	loadPreferencesLink.mockResolvedValue( {
+		state: 'none',
+		url: null,
+		channels: {},
+	} );
 	loadTeamMembers.mockResolvedValue( [
 		profile(),
 		profile( {

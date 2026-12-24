@@ -29,7 +29,7 @@ defined( 'WPINC' ) || die;
 class ReminderDispatcher {
 
 	/** Skip reasons: nothing was sent and nothing needs fixing in WhatsApp. */
-	public const SKIP_REASONS = array( 'feed_unavailable', 'no_recipient', 'recipient_unavailable', 'recipient_needs_confirmation', 'no_template', 'template_url_changed', 'summary_unavailable', 'empty_week' );
+	public const SKIP_REASONS = array( 'feed_unavailable', 'no_recipient', 'recipient_unavailable', 'recipient_needs_confirmation', 'no_template', 'template_url_changed', 'summary_unavailable', 'empty_week', 'converted' );
 
 	/**
 	 * Delivery records.
@@ -156,6 +156,14 @@ class ReminderDispatcher {
 		}
 		if ( ! self::offered( $templates['templates'], $template, $expected_url ) ) {
 			return self::fail( 'template_invalid', $base );
+		}
+
+		// Turned off or replaced by a date-only reminder (#2608) while this
+		// run was busy: it has not sent anything yet, so it stops here. The
+		// other side waits for claimed runs, so only one of the two sends.
+		$latest = SharingReminders::get( $source_id );
+		if ( ! $latest || ! $latest['enabled'] ) {
+			return self::skip( 'converted', $base );
 		}
 
 		$delivery = $this->deliveries->start(

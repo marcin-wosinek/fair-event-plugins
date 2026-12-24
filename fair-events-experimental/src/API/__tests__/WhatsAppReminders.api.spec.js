@@ -1080,6 +1080,9 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		expect( body.whatsapp_enabled ).toBe( false );
 		expect( Object.keys( body ).sort() ).toEqual( [
 			'feeds',
+			'notification_members',
+			'team_members_available',
+			'today',
 			'whatsapp_enabled',
 		] );
 		const feed = body.feeds.find(

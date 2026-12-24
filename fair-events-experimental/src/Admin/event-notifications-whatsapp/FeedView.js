@@ -20,6 +20,9 @@ import {
 	TEMPLATES_PATH,
 	draftFromReminder,
 } from '../whatsapp-reminders/model.js';
+import DateReminder from './DateReminder.js';
+import DatedHistory from './DatedHistory.js';
+import { datedDraft } from './dated.js';
 import SummaryPanel, { wordingFromFeed } from './SummaryPanel.js';
 import useReminders from './useReminders.js';
 
@@ -82,8 +85,11 @@ const differs = ( draft, saved ) =>
  * One event feed on Event notifications: its weekly summary first, then its
  * sharing reminder and that reminder's history.
  *
- * The unsaved summary wording and reminder are kept by the page, by feed,
- * as `{ summary, reminder }`, so they survive opening another view; the
+ * While the team member directory is on, the feed can also have a reminder
+ * on a date, whatever the state of WhatsApp.
+ *
+ * The unsaved summary wording and reminders are kept by the page, by feed,
+ * as `{ summary, reminder, dated }`, so they survive opening another view; the
  * page warns before they are lost. Each card saves only its own draft and
  * keeps the other's.
  *
@@ -104,7 +110,9 @@ export default function FeedView( { feedId, section = '', context } ) {
 	const templates = useTemplates( remindersOn && ready );
 	const feed = data?.feeds.find( ( shown ) => shown.source_id === feedId );
 	const historyRef = useRef();
-	const showHistory = 'history' === section && !! feed && remindersOn;
+	const datedOn = !! data?.team_members_available && !! feed?.dated;
+	const showHistory =
+		'history' === section && !! feed && ( remindersOn || datedOn );
 
 	useEffect( () => {
 		if ( showHistory && historyRef.current ) {
@@ -118,6 +126,7 @@ export default function FeedView( { feedId, section = '', context } ) {
 	const [ drafts, setDrafts ] = useState( () => ( {
 		summary: null,
 		reminder: null,
+		dated: null,
 		...context.drafts.get( feedId ),
 	} ) );
 	const saved = feed ? draftFromReminder( feed.reminder ) : null;
@@ -126,18 +135,21 @@ export default function FeedView( { feedId, section = '', context } ) {
 	const shownWording = drafts.summary || savedWording;
 	const dirty = differs( drafts.reminder, saved );
 	const wordingDirty = differs( drafts.summary, savedWording );
+	const savedDated = datedOn ? datedDraft( feed ) : null;
+	const datedDirty = differs( drafts.dated, savedDated );
 
 	// The latest drafts and saved states, for changes made after a save
 	// answers, when this render's values may be out of date.
 	const latest = useRef( {} );
 	latest.current.saved = saved;
 	latest.current.savedWording = savedWording;
+	latest.current.savedDated = savedDated;
 	if ( ! latest.current.drafts ) {
 		latest.current.drafts = drafts;
 	}
 
 	// Every change goes through here, so the page's store always holds
-	// both drafts and knows whether either is unsaved.
+	// all drafts and knows whether any is unsaved.
 	const storeDrafts = useCallback(
 		( update ) => {
 			const next = { ...latest.current.drafts, ...update };
@@ -145,9 +157,10 @@ export default function FeedView( { feedId, section = '', context } ) {
 			setDrafts( next );
 			context.drafts.set(
 				feedId,
-				next.reminder || next.summary ? next : undefined,
+				next.reminder || next.summary || next.dated ? next : undefined,
 				differs( next.reminder, latest.current.saved ) ||
-					differs( next.summary, latest.current.savedWording )
+					differs( next.summary, latest.current.savedWording ) ||
+					differs( next.dated, latest.current.savedDated )
 			);
 		},
 		[ context.drafts, feedId ]
@@ -161,6 +174,15 @@ export default function FeedView( { feedId, section = '', context } ) {
 			replaceFeed( next );
 			storeDrafts( { reminder: null } );
 			// The history and next send reflect the saved state.
+			load();
+		},
+		[ load, replaceFeed, storeDrafts ]
+	);
+
+	const onDatedSaved = useCallback(
+		( next ) => {
+			replaceFeed( next );
+			storeDrafts( { dated: null } );
 			load();
 		},
 		[ load, replaceFeed, storeDrafts ]
@@ -235,7 +257,7 @@ export default function FeedView( { feedId, section = '', context } ) {
 					__( 'WhatsApp — %s', 'fair-events-experimental' ),
 					name
 				) }{ ' ' }
-				{ ( dirty || wordingDirty ) && (
+				{ ( dirty || wordingDirty || datedDirty ) && (
 					<span className="fair-whatsapp-reminders__unsaved">
 						{ __( 'Unsaved changes', 'fair-events-experimental' ) }
 					</span>
@@ -311,7 +333,22 @@ export default function FeedView( { feedId, section = '', context } ) {
 				/>
 			) }
 
-			{ remindersOn && (
+			{ datedOn && (
+				<DateReminder
+					feed={ feed }
+					draft={ drafts.dated || savedDated }
+					dirty={ datedDirty }
+					onDraft={ ( next ) => storeDrafts( { dated: next } ) }
+					members={ data.notification_members }
+					today={ data.today }
+					teamMembersUrl={ teamMembersUrl || null }
+					whatsappOn={ remindersOn }
+					templates={ templates }
+					onSaved={ onDatedSaved }
+				/>
+			) }
+
+			{ ( remindersOn || datedOn ) && (
 				<div
 					ref={ historyRef }
 					tabIndex={ -1 }
@@ -322,12 +359,24 @@ export default function FeedView( { feedId, section = '', context } ) {
 					) }
 					role="region"
 				>
-					<RunHistory
-						runs={ runs }
-						retentionDays={ data.retention_days }
-						onRefresh={ load }
-						refreshing={ refreshing }
-					/>
+					{ datedOn && (
+						<DatedHistory
+							reminders={ feed.dated.history.map(
+								( reminder ) => ( {
+									...reminder,
+									feed_name: name,
+								} )
+							) }
+						/>
+					) }
+					{ remindersOn && (
+						<RunHistory
+							runs={ runs }
+							retentionDays={ data.retention_days }
+							onRefresh={ load }
+							refreshing={ refreshing }
+						/>
+					) }
 				</div>
 			) }
 		</div>

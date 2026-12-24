@@ -76,3 +76,30 @@ export function loadAttachmentUrl( attachmentId ) {
 		.then( ( media ) => media?.source_url || null )
 		.catch( () => null );
 }
+
+/**
+ * Read a member's private preferences link and chosen channels.
+ *
+ * @param {number} id Profile ID.
+ * @return {Promise<Object>} Link.
+ */
+export function loadPreferencesLink( id ) {
+	return apiFetch( {
+		path: `/fair-events/v1/team-members/${ id }/preferences-link`,
+	} );
+}
+
+/**
+ * Create a member's private preferences link.
+ *
+ * @param {number}  id      Profile ID.
+ * @param {boolean} replace Whether to replace a link that still works.
+ * @return {Promise<Object>} The new link.
+ */
+export function issuePreferencesLink( id, replace ) {
+	return apiFetch( {
+		path: `/fair-events/v1/team-members/${ id }/preferences-link`,
+		method: 'POST',
+		data: { replace },
+	} );
+}

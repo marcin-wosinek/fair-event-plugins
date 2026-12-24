@@ -139,8 +139,9 @@ The CI deploy path remains the canonical/recommended flow — local deploy is an
 
 By default WordPress runs scheduled work only when someone visits the site,
 so on a quiet site it can be hours late. Sites that send daily payment
-reports (Fair Payments Connector, 08:00 site time) need a server cron job
-that runs due events every five minutes instead.
+reports (Fair Payments Connector, 08:00 site time) or reminders to team
+members (Fair Events Experimental, within the hour each member chose) need a
+server cron job that runs due events every five minutes instead.
 
 The runner belongs to the WordPress installation, not to a plugin. Each
 plugin registers its own WP-Cron events and the one job runs them all, so
@@ -187,6 +188,14 @@ any combination of Fair plugins works without further setup.
 - For an end-to-end check, make a test-mode payment on a site with a daily
   route to an address you control. The report arrives between 08:00 and 08:05
   the next morning, site time, without anyone opening the site.
+- With Fair Events Experimental's team members on,
+  `wp cron event list --hook=fair_events_experimental_dated_reminders` also
+  shows one event, due within five minutes, and the log has
+  `Executed the cron event 'fair_events_experimental_dated_reminders'`. For an
+  end-to-end check, plan a reminder on a date for a test member whose email
+  you control, a day ahead: it arrives within the member's hour without
+  anyone opening the site. Without the job it may miss that hour, and then
+  goes out in the same hour of a later day.
 
 ### Monitoring
 

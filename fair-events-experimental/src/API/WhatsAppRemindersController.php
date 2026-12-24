@@ -10,6 +10,11 @@ namespace FairEventsExperimental\API;
 use FairEventsExperimental\Core\Features;
 use FairEventsExperimental\Core\Plugin;
 use FairEventsExperimental\Frontend\WeeklySummaryPage;
+use FairEventsExperimental\MemberNotifications\Channels;
+use FairEventsExperimental\MemberNotifications\DatedReminderDispatcher;
+use FairEventsExperimental\MemberNotifications\DatedReminders;
+use FairEventsExperimental\MemberNotifications\Preferences;
+use FairEventsExperimental\MemberNotifications\SendWindow;
 use FairEventsExperimental\Models\TeamMemberRepository;
 use FairEventsExperimental\Services\SummaryWording;
 use FairEventsExperimental\Services\WeeklySummary;
@@ -39,6 +44,10 @@ defined( 'WPINC' ) || die;
  * wording are served, with each feed's identity and whether its weekly
  * summary opens: organizers still word, open and copy the summary by hand
  * from Event notifications.
+ *
+ * While the team member directory is on, each feed can instead have one
+ * date-only reminder (`/{source_id}/date`, #2608), sent once to a member on
+ * the channels they chose. It needs no WhatsApp connection.
  */
 class WhatsAppRemindersController extends WP_REST_Controller {
 	protected $namespace = 'fair-events-experimental/v1';
@@ -112,6 +121,9 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 				),
 			)
 		);
+		if ( Plugin::team_members_available() ) {
+			$this->register_date_routes();
+		}
 		if ( ! $this->whatsapp_enabled ) {
 			return;
 		}
@@ -167,6 +179,52 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 				array(
 					'methods'             => WP_REST_Server::DELETABLE,
 					'callback'            => array( $this, 'delete_item' ),
+					'permission_callback' => array( $this, 'permissions_check' ),
+				),
+			)
+		);
+	}
+
+	/** Register the date-only reminder of a feed. */
+	private function register_date_routes() {
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/(?P<source_id>\d+)/date',
+			array(
+				'args' => array(
+					'source_id' => array(
+						'type'              => 'integer',
+						'minimum'           => 1,
+						'sanitize_callback' => 'absint',
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'update_dated' ),
+					'permission_callback' => array( $this, 'permissions_check' ),
+					'args'                => array(
+						'member_id' => array(
+							'type'     => 'integer',
+							'required' => true,
+						),
+						'send_date' => array(
+							'type'              => 'string',
+							'required'          => true,
+							'validate_callback' => array( SendWindow::class, 'valid_date' ),
+						),
+						'template'  => array(
+							'type'    => array( 'object', 'null' ),
+							'default' => null,
+						),
+						'convert'   => array(
+							'type'    => 'boolean',
+							'default' => false,
+						),
+					),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'delete_dated' ),
 					'permission_callback' => array( $this, 'permissions_check' ),
 				),
 			)
@@ -267,8 +325,11 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 		if ( ! $this->whatsapp_enabled ) {
 			return rest_ensure_response(
 				array(
-					'whatsapp_enabled' => false,
-					'feeds'            => $feeds,
+					'whatsapp_enabled'       => false,
+					'feeds'                  => $feeds,
+					'team_members_available' => Plugin::team_members_available(),
+					'notification_members'   => self::notification_members(),
+					'today'                  => wp_date( 'Y-m-d' ),
 				)
 			);
 		}
@@ -280,6 +341,8 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 				'connection'             => self::connection(),
 				'team_members_available' => Plugin::team_members_available(),
 				'team_members'           => self::team_members(),
+				'notification_members'   => self::notification_members(),
+				'today'                  => wp_date( 'Y-m-d' ),
 				'history'                => array_map( array( $this, 'present_run' ), ( new ReminderRuns() )->recent( self::HISTORY_SIZE ) ),
 				'retention_days'         => ReminderRuns::RETENTION_DAYS,
 			)
@@ -299,6 +362,14 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 		$source    = $this->find_source( $source_id );
 		if ( is_wp_error( $source ) ) {
 			return $source;
+		}
+
+		if ( $request->get_param( 'enabled' ) && Plugin::team_members_available() && DatedReminders::pending_for( $source_id ) ) {
+			return new WP_Error(
+				'date_reminder_pending',
+				__( 'This feed has a reminder waiting for a date. Remove it before turning the weekly reminder on. Nothing was saved.', 'fair-events-experimental' ),
+				array( 'status' => 409 )
+			);
 		}
 
 		$saved     = SharingReminders::get( $source_id );
@@ -386,7 +457,7 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 			);
 		}
 
-		return rest_ensure_response( $this->whatsapp_enabled ? $this->present_feed( $source ) : self::present_feed_summary( $source ) );
+		return rest_ensure_response( $this->present_any( $source ) );
 	}
 
 	/**
@@ -413,6 +484,125 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 				'reminder'  => null,
 			)
 		);
+	}
+
+	/**
+	 * Save a feed's date-only reminder. An enabled weekly reminder is only
+	 * replaced when the request says so; its settings, consent and history
+	 * are kept.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|WP_Error
+	 */
+	public function update_dated( $request ) {
+		$source_id = (int) $request->get_param( 'source_id' );
+		$source    = $this->find_source( $source_id );
+		if ( is_wp_error( $source ) ) {
+			return $source;
+		}
+		$member = ( new TeamMemberRepository() )->find( (int) $request->get_param( 'member_id' ) );
+		if ( ! $member ) {
+			return self::refuse( 'member_not_found', __( 'This team member no longer exists. Choose another one.', 'fair-events-experimental' ) );
+		}
+		$channels = Channels::resolve( $member, Preferences::get( $member['id'] ) );
+		if ( ! Channels::any_opted_in( $channels ) ) {
+			return self::refuse( 'no_channel_opt_in', __( 'This team member has not turned on any channel yet. Send them their preferences link from Team members and ask them to choose one. Nothing was saved.', 'fair-events-experimental' ) );
+		}
+
+		$pending = DatedReminders::pending_for( $source_id );
+		$date    = (string) $request->get_param( 'send_date' );
+		if ( $date < wp_date( 'Y-m-d' ) && ( ! $pending || $pending['send_date'] !== $date ) ) {
+			return self::refuse( 'date_in_past', __( 'Choose today or a later date. Nothing was saved.', 'fair-events-experimental' ) );
+		}
+
+		if ( $this->whatsapp_enabled ) {
+			$template = $this->parse_template( $request->get_param( 'template' ), $pending, WeeklySummaryPage::url( (string) $source['slug'] ) );
+			if ( is_wp_error( $template ) ) {
+				return $template;
+			}
+		} else {
+			// The editor cannot show templates now; keep the choice.
+			$template = $pending ? $pending['template'] : null;
+		}
+
+		$weekly  = $this->whatsapp_enabled ? SharingReminders::get( $source_id ) : null;
+		$convert = $weekly && $weekly['enabled'];
+		// A reminder that replaced a weekly one keeps guarding against a
+		// weekly send in the week it is moved to.
+		$guarded = $convert || ( $pending && '' !== $pending['converted_week'] );
+		$week    = ReminderSchedule::iso_week( new \DateTimeImmutable( $date, wp_timezone() ) );
+		if ( $convert && ! $request->get_param( 'convert' ) ) {
+			return self::refuse( 'conversion_required', __( 'This feed has a weekly reminder. Confirm that the date-only reminder replaces it. Nothing was saved.', 'fair-events-experimental' ), 409 );
+		}
+		if ( $guarded && '' !== DatedReminderDispatcher::weekly_run( $source_id, $week ) ) {
+			return self::refuse( 'week_already_reminded', __( 'The weekly reminder of that week has already gone out. Choose a date in a later week. Nothing was saved.', 'fair-events-experimental' ), 409 );
+		}
+
+		// Saved first: it waits while the weekly reminder is still on, so
+		// neither order of the two writes can send twice.
+		$reminder = DatedReminders::save(
+			$source_id,
+			array(
+				'member_id'      => $member['id'],
+				'member_name'    => SharingReminders::member_name( $member ),
+				'send_date'      => $date,
+				'template'       => $template,
+				'converted_week' => $guarded ? $week : '',
+			)
+		);
+		if ( 'started' === $reminder ) {
+			return self::refuse( 'reminder_started', __( 'This reminder has already started to go out, so it can no longer be changed. Reload the page to see what was sent.', 'fair-events-experimental' ), 409 );
+		}
+		if ( ! is_array( $reminder ) ) {
+			return self::refuse( 'reminder_not_saved', __( 'The reminder could not be saved. Try again; if it keeps failing, check the site\'s database.', 'fair-events-experimental' ), 500 );
+		}
+		if ( $convert && ! SharingReminders::convert( $source_id ) ) {
+			DatedReminders::finish( $reminder['id'], DatedReminders::CANCELLED, 'not_converted' );
+			return self::refuse( 'reminder_not_converted', __( 'The weekly reminder could not be turned off, so it stays as it was and no date-only reminder was added. Try again.', 'fair-events-experimental' ), 500 );
+		}
+		return rest_ensure_response( $this->present_any( $source ) );
+	}
+
+	/**
+	 * Cancel a feed's date-only reminder. What was already sent stays in
+	 * its history.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|WP_Error
+	 */
+	public function delete_dated( $request ) {
+		$source_id = (int) $request->get_param( 'source_id' );
+		$source    = $this->find_source( $source_id );
+		if ( is_wp_error( $source ) ) {
+			return $source;
+		}
+		$pending = DatedReminders::pending_for( $source_id );
+		if ( ! $pending || ! DatedReminders::finish( $pending['id'], DatedReminders::CANCELLED, 'removed' ) ) {
+			return self::refuse( 'reminder_not_found', __( 'This event feed has no reminder waiting for a date.', 'fair-events-experimental' ), 404 );
+		}
+		return rest_ensure_response( $this->present_any( $source ) );
+	}
+
+	/**
+	 * A refused request.
+	 *
+	 * @param string $code    Error code.
+	 * @param string $message Message.
+	 * @param int    $status  HTTP status.
+	 * @return WP_Error
+	 */
+	private static function refuse( $code, $message, $status = 400 ) {
+		return new WP_Error( $code, $message, array( 'status' => $status ) );
+	}
+
+	/**
+	 * A feed as the list shows it, whatever the `whatsapp` bundle's state.
+	 *
+	 * @param array $source Event feed.
+	 * @return array
+	 */
+	private function present_any( array $source ) {
+		return $this->whatsapp_enabled ? $this->present_feed( $source ) : self::present_feed_summary( $source );
 	}
 
 	/**
@@ -617,6 +807,7 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 				// Whether Fair Events can fill in an event-line template.
 				'line_template_supported' => WeeklySummary::supports_line_template(),
 			),
+			'dated'        => self::present_dated( $source ),
 			// Where the feed's state and page are changed, while Event Feeds is on.
 			'feed_url'     => Features::is_enabled( 'sources' ) ? admin_url( 'admin.php?page=fair-events-source-view&source_id=' . $source_id ) : null,
 		);
@@ -681,6 +872,8 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 
 		return array(
 			'enabled'            => $reminder['enabled'],
+			// When a date-only reminder replaced it, or null.
+			'converted_on'       => '' === $reminder['converted'] ? null : self::local_time( $reminder['converted'] ),
 			'day_of_week'        => $reminder['day_of_week'],
 			'time_of_day'        => $reminder['time_of_day'],
 			'recipient'          => $recipient,
@@ -741,6 +934,8 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 				return __( 'Not sent: the feed\'s weekly summary is unavailable. Check that the feed has a published page.', 'fair-events-experimental' );
 			case 'empty_week':
 				return __( 'Not sent: the feed has no public events this week.', 'fair-events-experimental' );
+			case 'converted':
+				return __( 'Not sent: the weekly reminder was turned off or replaced by a date-only one.', 'fair-events-experimental' );
 			case 'whatsapp_not_ready':
 				return __( 'Failed: the WhatsApp connection is not set up or not validated.', 'fair-events-experimental' );
 			case 'template_invalid':
@@ -764,6 +959,112 @@ class WhatsAppRemindersController extends WP_REST_Controller {
 			default:
 				return '';
 		}
+	}
+
+	/**
+	 * A feed's date-only reminders: the pending one with what each channel
+	 * needs, and the finished ones. Null while the directory is off.
+	 *
+	 * @param array $source Event feed.
+	 * @return array{pending: array|null, history: array[]}|null
+	 */
+	private static function present_dated( array $source ) {
+		if ( ! Plugin::team_members_available() ) {
+			return null;
+		}
+		$pending = DatedReminders::pending_for( (int) $source['id'] );
+		return array(
+			'pending' => $pending ? self::present_pending( $pending, WeeklySummaryPage::url( (string) $source['slug'] ) ) : null,
+			'history' => array_map( array( self::class, 'present_dated_reminder' ), DatedReminders::history( (int) $source['id'] ) ),
+		);
+	}
+
+	/**
+	 * The pending date-only reminder, for the editor.
+	 *
+	 * @param array  $reminder Reminder.
+	 * @param string $url      The feed's weekly-summary link.
+	 * @return array
+	 */
+	private static function present_pending( array $reminder, $url ) {
+		$member      = ( new TeamMemberRepository() )->find( $reminder['member_id'] );
+		$preferences = Preferences::get( $reminder['member_id'] );
+		$channels    = $member ? DatedReminderDispatcher::channels( $member, $preferences, $reminder, $url ) : array();
+		$next        = SendWindow::next( ReminderSchedule::now(), $preferences['send_hour'], $reminder['send_date'] );
+		return array_merge(
+			self::present_dated_reminder( $reminder ),
+			array(
+				'member_name' => $member ? SharingReminders::member_name( $member ) : $reminder['member_name'],
+				'hour'        => $preferences['send_hour'],
+				'next_send'   => wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next->getTimestamp() ),
+				'channels'    => Channels::present( $channels ),
+				'can_send'    => in_array( true, array_column( $channels, 'ready' ), true ),
+				'template'    => $reminder['template'] ? array(
+					'name'         => $reminder['template']['name'],
+					'language'     => $reminder['template']['language'],
+					'matches_feed' => SharingReminders::same_url( $reminder['template']['url'], $url ),
+				) : null,
+				// Once a message may have gone out, only removing is left.
+				'locked'      => DatedReminders::started( $reminder['id'] ),
+			)
+		);
+	}
+
+	/**
+	 * A date-only reminder with its result on each channel.
+	 *
+	 * @param array $reminder Reminder.
+	 * @return array
+	 */
+	private static function present_dated_reminder( array $reminder ) {
+		$sends = array();
+		foreach ( DatedReminders::sends( $reminder['id'] ) as $send ) {
+			$sends[] = array(
+				'channel'      => $send['channel'],
+				'state'        => $send['state'],
+				'reason'       => $send['reason'],
+				'attempts'     => $send['attempts'],
+				'recipient'    => $send['recipient'],
+				'attempted_at' => self::local_time( $send['attempted_at'] ),
+				'delivery'     => $send['delivery'] ? ( new WhatsAppController() )->present_delivery( $send['delivery'] ) : null,
+			);
+		}
+		return array(
+			'id'              => $reminder['id'],
+			'member_id'       => $reminder['member_id'],
+			'member_name'     => $reminder['member_name'],
+			'send_date'       => $reminder['send_date'],
+			'send_date_local' => wp_date( get_option( 'date_format' ), ( new \DateTimeImmutable( $reminder['send_date'] . ' 12:00', wp_timezone() ) )->getTimestamp() ),
+			'state'           => $reminder['state'],
+			'reason'          => $reminder['reason'],
+			'sends'           => $sends,
+		);
+	}
+
+	/**
+	 * Members to choose for a date-only reminder, with their channels but
+	 * without their addresses.
+	 *
+	 * @return array[]
+	 */
+	private static function notification_members() {
+		if ( ! Plugin::team_members_available() ) {
+			return array();
+		}
+		$saved   = Preferences::all();
+		$members = array();
+		foreach ( ( new TeamMemberRepository() )->all() as $member ) {
+			$preferences = $saved[ (int) $member['id'] ] ?? Preferences::defaults( (int) $member['id'] );
+			$channels    = Channels::resolve( $member, $preferences );
+			$members[]   = array(
+				'id'       => (int) $member['id'],
+				'name'     => SharingReminders::member_name( $member ),
+				'hour'     => $preferences['send_hour'],
+				'opted_in' => Channels::any_opted_in( $channels ),
+				'channels' => Channels::present( $channels ),
+			);
+		}
+		return $members;
 	}
 
 	/**

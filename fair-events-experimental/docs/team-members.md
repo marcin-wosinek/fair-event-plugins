@@ -64,6 +64,9 @@ routes.
 Profile deletion and linking both lock the profile row, so a deletion and a
 concurrent link never leave a membership pointing at a deleted profile.
 
+Each member's private notification preferences, their link and the Telegram
+bot are described in [notification-preferences.md](notification-preferences.md).
+
 ## Lifecycle
 
 Registered whether or not the bundle is on, and a no-op until the tables

@@ -50,6 +50,11 @@ class ReminderRuns {
 		return $wpdb->prefix . self::TABLE_SUFFIX;
 	}
 
+	/** @return bool Whether the table was installed on this site. */
+	public static function is_installed() {
+		return '' !== (string) get_option( self::DB_VERSION_OPTION, '' );
+	}
+
 	/** Install or upgrade the table when the stored version differs. */
 	public static function maybe_install() {
 		if ( self::DB_VERSION !== (string) get_option( self::DB_VERSION_OPTION, '' ) ) {
@@ -161,6 +166,19 @@ class ReminderRuns {
 	public function get( $id ) {
 		global $wpdb;
 		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::table_name(), (int) $id ), ARRAY_A );
+		return $row ? $row : null;
+	}
+
+	/**
+	 * A feed's run of one week.
+	 *
+	 * @param int    $source_id Event feed ID.
+	 * @param string $send_week ISO week.
+	 * @return array|null Raw row.
+	 */
+	public function for_week( $source_id, $send_week ) {
+		global $wpdb;
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE source_id = %d AND send_week = %s', self::table_name(), absint( $source_id ), (string) $send_week ), ARRAY_A );
 		return $row ? $row : null;
 	}
 

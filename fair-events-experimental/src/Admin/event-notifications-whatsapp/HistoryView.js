@@ -13,10 +13,12 @@ import { TableMessage } from 'fair-events-shared/src/admin-table/index.js';
  * Internal dependencies
  */
 import RunHistory from '../whatsapp-reminders/RunHistory.js';
+import DatedHistory from './DatedHistory.js';
+import { feedName } from './rows.js';
 import useReminders from './useReminders.js';
 
 /**
- * The history of every feed's WhatsApp sharing reminder, newest first.
+ * The history of every feed's sharing reminders, newest first.
  *
  * @return {JSX.Element} The view.
  */
@@ -60,6 +62,15 @@ export default function HistoryView() {
 		);
 	}
 
+	const dated = ( data?.feeds || [] )
+		.flatMap( ( feed ) =>
+			( feed.dated?.history || [] ).map( ( reminder ) => ( {
+				...reminder,
+				feed_name: feedName( feed ),
+			} ) )
+		)
+		.sort( ( a, b ) => b.id - a.id );
+
 	return (
 		<div className="fair-whatsapp-reminders">
 			<h2>
@@ -68,6 +79,7 @@ export default function HistoryView() {
 					'fair-events-experimental'
 				) }
 			</h2>
+			<DatedHistory reminders={ dated } />
 			{ content }
 		</div>
 	);

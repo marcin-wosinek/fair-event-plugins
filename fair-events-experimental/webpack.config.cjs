@@ -113,6 +113,10 @@ module.exports = {
 			process.cwd(),
 			'src/Frontend/marketing-occasion/index.js'
 		),
+		'frontend/notification-preferences': path.resolve(
+			process.cwd(),
+			'src/Frontend/notification-preferences/index.js'
+		),
 		'frontend/marketing-tasks': path.resolve(
 			process.cwd(),
 			'src/Frontend/marketing-tasks/index.js'

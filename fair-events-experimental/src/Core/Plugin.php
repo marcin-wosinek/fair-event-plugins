@@ -496,16 +496,36 @@ class Plugin {
 		// is off, so lifecycle cleanup runs against the current schema.
 		add_action( 'init', array( \FairEventsExperimental\Models\TeamMemberRepository::class, 'maybe_upgrade' ), 5 );
 
+		// The bot's secrets are encrypted at rest with every bundle state.
+		\FairEventsExperimental\Telegram\Configuration::init();
+		// Private pages where members choose their notifications (#2608);
+		// they answer 404 while the directory is off.
+		\FairEventsExperimental\Frontend\NotificationPreferencesPage::init();
+
 		if ( ! self::team_members_available() ) {
+			// Due reminders stay stored and are picked up once it is back.
+			add_action(
+				'init',
+				static function () {
+					Cron::unschedule( array( \FairEventsExperimental\MemberNotifications\DatedReminderSchedule::HOOK ) );
+				},
+				11
+			);
 			return;
 		}
 
+		add_action( 'init', array( \FairEventsExperimental\MemberNotifications\Storage::class, 'maybe_install' ), 5 );
+		\FairEventsExperimental\MemberNotifications\DatedReminderSchedule::init();
+		add_action( \FairEventsExperimental\WhatsApp\Webhook::INCOMING_HOOK, array( \FairEventsExperimental\MemberNotifications\WhatsAppOptOut::class, 'handle' ) );
 		add_action( 'init', array( \FairEventsExperimental\Models\TeamMemberRepository::class, 'maybe_install' ), 5 );
 		add_action(
 			'rest_api_init',
 			static function () {
 				( new \FairEventsExperimental\API\TeamMembersController() )->register_routes();
 				( new \FairEventsExperimental\API\EventTeamMembersController() )->register_routes();
+				( new \FairEventsExperimental\API\NotificationPreferencesController() )->register_routes();
+				( new \FairEventsExperimental\API\TelegramController() )->register_routes();
+				( new \FairEventsExperimental\API\TelegramWebhookController() )->register_routes();
 			}
 		);
 	}
