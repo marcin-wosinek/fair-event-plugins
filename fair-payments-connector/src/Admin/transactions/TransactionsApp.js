@@ -5,6 +5,7 @@ import {
 	useState,
 	useEffect,
 	useCallback,
+	useMemo,
 	useRef,
 	Fragment,
 } from '@wordpress/element';
@@ -15,14 +16,10 @@ import {
 	SelectControl,
 	TextControl,
 	Button,
-	CheckboxControl,
 } from '@wordpress/components';
+import { DataViews } from '@wordpress/dataviews';
 import {
-	AdminTable,
-	AdminTableCell,
-	ItemIdentity,
 	StatusLabel,
-	RowActions,
 	TableMessage,
 	ListHeader,
 	ListToolbar,
@@ -31,8 +28,6 @@ import {
 	MoreFiltersPanel,
 	ResultCount,
 	AppliedFilters,
-	SelectionSummary,
-	ListPagination,
 	pageRange,
 } from 'fair-events-shared/src/admin-table/index.js';
 import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
@@ -94,12 +89,36 @@ const UNFILTERED_CRITERIA = { ...DEFAULT_CRITERIA, status: '', mode: '' };
 // Transactions per page, as requested from the server.
 const PER_PAGE = 50;
 
+// The endpoint refuses longer searches.
+const MAX_SEARCH_LENGTH = 200;
+
+// Typing an amount reloads the list after this pause, like DataViews.Search.
+const TYPING_DELAY = 250;
+
 const MORE_FILTERS_ID = 'fair-payments-transactions-more-filters';
 
 // Criteria kept under More filters; Search, Status and Mode stay visible.
 const MORE_CRITERIA = [ 'dateFrom', 'dateTo', 'amountMin', 'amountMax' ];
 
 const AMOUNT_PATTERN = /^\d{1,9}(\.\d{1,2})?$/;
+
+const DEFAULT_LAYOUTS = { table: {} };
+
+// The parts of the view that never change; sort, page and search follow the
+// screen's own state. The sortable fields' IDs are the endpoint's `orderby`
+// values.
+const BASE_VIEW = {
+	type: 'table',
+	perPage: PER_PAGE,
+	filters: [],
+	titleField: 'id',
+	descriptionField: 'description',
+	fields: [ 'person', 'created_at', 'amount', 'status', 'entries' ],
+	layout: {
+		enableMoving: false,
+		styles: { amount: { align: 'end' } },
+	},
+};
 
 const sameCriteria = ( a, b ) =>
 	Object.keys( DEFAULT_CRITERIA ).every( ( key ) => a[ key ] === b[ key ] );
@@ -122,7 +141,16 @@ const optionLabel = ( options, value ) =>
  */
 const getCriteriaErrors = ( criteria ) => {
 	const errors = {};
-	const { amountMin, amountMax, dateFrom, dateTo } = trimCriteria( criteria );
+	const { search, amountMin, amountMax, dateFrom, dateTo } =
+		trimCriteria( criteria );
+
+	// Counted in characters, not UTF-16 units, as the server does.
+	if ( [ ...search ].length > MAX_SEARCH_LENGTH ) {
+		errors.search = __(
+			'Enter a search of at most 200 characters.',
+			'fair-payments-connector'
+		);
+	}
 
 	[
 		[ 'amountMin', amountMin ],
@@ -296,81 +324,239 @@ const formatMoney = ( amount, currency ) =>
 const transactionUrl = ( id ) =>
 	`admin.php?page=fair-payments-connector-transaction&transaction_id=${ id }`;
 
-const SORT_OPTIONS = [
-	{
-		label: __( 'Date, newest first', 'fair-payments-connector' ),
-		value: 'created_at:desc',
-	},
-	{
-		label: __( 'Date, oldest first', 'fair-payments-connector' ),
-		value: 'created_at:asc',
-	},
-	{
-		label: __( 'Amount, highest first', 'fair-payments-connector' ),
-		value: 'amount:desc',
-	},
-	{
-		label: __( 'Amount, lowest first', 'fair-payments-connector' ),
-		value: 'amount:asc',
-	},
-	{
-		label: __( 'Transaction ID, highest first', 'fair-payments-connector' ),
-		value: 'id:desc',
-	},
-	{
-		label: __( 'Transaction ID, lowest first', 'fair-payments-connector' ),
-		value: 'id:asc',
-	},
-	{
-		label: __( 'Status, descending', 'fair-payments-connector' ),
-		value: 'status:desc',
-	},
-	{
-		label: __( 'Status, ascending', 'fair-payments-connector' ),
-		value: 'status:asc',
-	},
-];
+// DataViews compares selected IDs as strings.
+const getTransactionId = ( transaction ) => String( transaction.id );
+
+const renderPerson = ( { item: t } ) => {
+	let person = t.user_name || '—';
+	if ( t.participant ) {
+		person = (
+			<a href={ t.participant.admin_url }>
+				{ t.participant.name ||
+					t.participant.email ||
+					`#${ t.participant.id }` }
+			</a>
+		);
+	}
+	return (
+		<span className="fair-payments-transactions__person">{ person }</span>
+	);
+};
+
+const renderAmount = ( { item: t } ) => (
+	<div className="fair-payments-transactions__amount">
+		<span className="fair-payments-transactions__amount-main">
+			{ formatMoney( t.amount, t.currency ) }
+		</span>
+		<span className="fair-payments-transactions__fee">
+			{ sprintf(
+				// translators: %s is the Mollie fee with its currency, e.g. "0.54 EUR", or "—" when not recorded.
+				__( 'Mollie fee: %s', 'fair-payments-connector' ),
+				formatMoney( t.mollie_fee, t.currency )
+			) }
+		</span>
+		<span className="fair-payments-transactions__fee">
+			{ sprintf(
+				// translators: %s is the integration fee with its currency, e.g. "0.90 EUR", or "—" when not recorded.
+				__( 'Integration fee: %s', 'fair-payments-connector' ),
+				formatMoney( t.application_fee, t.currency )
+			) }
+		</span>
+	</div>
+);
+
+const renderStatus = ( { item: t } ) => (
+	<div className="fair-payments-transactions__status">
+		<StatusLabel tone={ STATUS_TONES[ t.status ] }>
+			{ statusLabel( t.status ) }
+		</StatusLabel>
+		<span
+			className={ `fair-payments-transactions__mode fair-payments-transactions__mode--${
+				t.testmode ? 'test' : 'live'
+			}` }
+		>
+			{ t.testmode
+				? __( 'Test mode', 'fair-payments-connector' )
+				: __( 'Live mode', 'fair-payments-connector' ) }
+		</span>
+	</div>
+);
+
+/**
+ * Column definitions. Filters live in the toolbar and every column stays
+ * visible, so DataViews' own filter and hiding controls are off.
+ *
+ * @param {string|undefined} financeEntriesUrl Fair Finance entries screen, or
+ *                                             undefined while it is inactive.
+ * @return {Object[]} DataViews fields.
+ */
+const getFields = ( financeEntriesUrl ) =>
+	[
+		{
+			id: 'id',
+			label: __( 'Transaction', 'fair-payments-connector' ),
+			enableSorting: true,
+			// Also names the row's checkbox: "Select #42".
+			getValue: ( { item } ) => `#${ item.id }`,
+			render: ( { item } ) => (
+				<a
+					className="fair-payments-transactions__reference"
+					href={ transactionUrl( item.id ) }
+				>
+					{ `#${ item.id }` }
+				</a>
+			),
+		},
+		{
+			id: 'description',
+			label: __( 'Description', 'fair-payments-connector' ),
+			render: ( { item } ) => (
+				<span className="fair-payments-transactions__description">
+					{ decodeEntityText( item.description ) ||
+						__( '(no description)', 'fair-payments-connector' ) }
+				</span>
+			),
+		},
+		{
+			id: 'person',
+			label: __( 'Person', 'fair-payments-connector' ),
+			render: renderPerson,
+		},
+		{
+			id: 'created_at',
+			label: __( 'Date', 'fair-payments-connector' ),
+			enableSorting: true,
+			render: ( { item } ) => (
+				<span className="fair-payments-transactions__date">
+					{ item.created_at }
+				</span>
+			),
+		},
+		{
+			id: 'amount',
+			label: __( 'Amount', 'fair-payments-connector' ),
+			enableSorting: true,
+			render: renderAmount,
+		},
+		{
+			id: 'status',
+			label: __( 'Status', 'fair-payments-connector' ),
+			enableSorting: true,
+			render: renderStatus,
+		},
+		{
+			id: 'entries',
+			label: __( 'Entry', 'fair-payments-connector' ),
+			render: ( { item } ) => {
+				if ( ! item.entry_ids || item.entry_ids.length === 0 ) {
+					return '—';
+				}
+				return (
+					<span>
+						{ item.entry_ids.map( ( entryId, index ) => (
+							<Fragment key={ entryId }>
+								{ index > 0 && ', ' }
+								{ financeEntriesUrl ? (
+									<a
+										href={ `${ financeEntriesUrl }&entry_id=${ entryId }` }
+									>
+										{ `#${ entryId }` }
+									</a>
+								) : (
+									`#${ entryId }`
+								) }
+							</Fragment>
+						) ) }
+					</span>
+				);
+			},
+		},
+	].map( ( field ) => ( {
+		enableSorting: false,
+		enableHiding: false,
+		filterBy: false,
+		...field,
+	} ) );
+
+/**
+ * Download transactions as `transactions.json`, the format Import reads.
+ *
+ * @param {Object[]} transactions Transactions in display order.
+ */
+const downloadTransactions = ( transactions ) => {
+	const sourceDomain = window.location.hostname;
+	const toExport = transactions.map( ( t ) => ( {
+		amount: t.amount,
+		currency: t.currency,
+		mollie_fee: t.mollie_fee,
+		application_fee: t.application_fee,
+		status: t.status,
+		testmode: t.testmode,
+		description: t.description,
+		created_at: t.created_at,
+		mollie_payment_id: t.mollie_payment_id,
+		source_domain: sourceDomain,
+		detail_url: t.event_url || '',
+		event_date_id: t.event_date_id ?? null,
+	} ) );
+
+	const blob = new Blob( [ JSON.stringify( toExport, null, 2 ) ], {
+		type: 'application/json',
+	} );
+	const url = URL.createObjectURL( blob );
+	const a = document.createElement( 'a' );
+	a.href = url;
+	a.download = 'transactions.json';
+	a.click();
+	URL.revokeObjectURL( url );
+};
 
 const TransactionsApp = () => {
 	// Present only while Fair Finance is active; entry references stay plain
 	// text otherwise so no link points at a missing screen.
 	const financeEntriesUrl = window.fairPaymentTransactions?.financeEntriesUrl;
-	// Draft inputs stay separate from the applied query; only Apply and
-	// Reset move them into it.
+	// What the filter controls show. Valid edits move into the query on their
+	// own; invalid ones stay here until they are corrected.
 	const [ draft, setDraft ] = useState( DEFAULT_CRITERIA );
 	const [ query, setQuery ] = useState( DEFAULT_QUERY );
 	const [ result, setResult ] = useState( EMPTY_RESULT );
 	const [ loading, setLoading ] = useState( true );
-	const [ loadError, setLoadError ] = useState( null );
-	const [ error, setError ] = useState( null );
+	// Like the result, a failure and a selection belong to one query.
+	const [ failure, setFailure ] = useState( { query: null, message: '' } );
+	const [ selection, setSelection ] = useState( { query: null, ids: [] } );
 	const [ success, setSuccess ] = useState( null );
-	const [ selectedTransactions, setSelectedTransactions ] = useState(
-		new Set()
-	);
 	const [ isImportModalOpen, setIsImportModalOpen ] = useState( false );
 	const [ loadingFees, setLoadingFees ] = useState( false );
 	const [ moreFiltersOpen, setMoreFiltersOpen ] = useState( false );
+	// Remounts DataViews.Search: the only way to drop text it has not
+	// reported yet.
+	const [ searchKey, setSearchKey ] = useState( 0 );
 	// A ref closes the gap before re-render, so a double click can't start
 	// two fee runs.
 	const feesBusyRef = useRef( false );
 	const queryRef = useRef( query );
+	// The newest draft, for edits combined after a pause.
+	const draftRef = useRef( draft );
+	const typingTimerRef = useRef( null );
 	// Identifies the newest list request, so an older response arriving late
 	// can't replace newer results.
 	const requestRef = useRef( 0 );
+	const listRef = useRef( null );
+	const importButtonRef = useRef( null );
+	// Finds the control that gets focus back once the list has settled.
+	const focusAfterLoadRef = useRef( null );
+	const focusSearchRef = useRef( false );
 
 	// Rows are shown only for the query that produced them. A refresh of the
 	// same query (retry, fee load, import) keeps them on screen; a new
 	// filter, sort or page hides them until its own response arrives.
 	const isCurrent = result.query === query;
 	const transactions = isCurrent ? result.transactions : [];
+	const loadError = failure.query === query ? failure.message : null;
+	const isBusy = loading || ( ! isCurrent && ! loadError );
 	const { criteria } = query;
 	const draftErrors = getCriteriaErrors( draft );
-	const canApply = Object.keys( draftErrors ).length === 0;
-	const hasUnappliedChanges = ! sameCriteria(
-		trimCriteria( draft ),
-		criteria
-	);
-	const isDefaultCriteria = sameCriteria( criteria, DEFAULT_CRITERIA );
+	const isPaused = Object.keys( draftErrors ).length > 0;
 
 	// One-use success marker set by the transaction detail page after a
 	// deletion redirect; shown once and stripped so a refresh doesn't repeat it.
@@ -402,7 +588,7 @@ const TransactionsApp = () => {
 		const requestId = ++requestRef.current;
 		const requested = queryRef.current;
 		setLoading( true );
-		setLoadError( null );
+		setFailure( { query: null, message: '' } );
 
 		try {
 			const data = await apiFetch( {
@@ -420,14 +606,12 @@ const TransactionsApp = () => {
 			} );
 			// A refresh keeps only the selected rows that are still shown.
 			const visibleIds = new Set(
-				data.transactions.map( ( t ) => t.id )
+				data.transactions.map( getTransactionId )
 			);
-			setSelectedTransactions(
-				( prev ) =>
-					new Set(
-						[ ...prev ].filter( ( id ) => visibleIds.has( id ) )
-					)
-			);
+			setSelection( ( prev ) => ( {
+				...prev,
+				ids: prev.ids.filter( ( id ) => visibleIds.has( id ) ),
+			} ) );
 		} catch ( err ) {
 			if ( requestId !== requestRef.current ) {
 				return;
@@ -435,13 +619,15 @@ const TransactionsApp = () => {
 
 			// Keep the rows and selection already shown; a failure of a new
 			// query has none of its own, since they belong to the old one.
-			setLoadError(
-				err.message ||
+			setFailure( {
+				query: requested,
+				message:
+					err.message ||
 					__(
 						'Failed to load transactions.',
 						'fair-payments-connector'
-					)
-			);
+					),
+			} );
 		} finally {
 			if ( requestId === requestRef.current ) {
 				setLoading( false );
@@ -454,38 +640,84 @@ const TransactionsApp = () => {
 		loadTransactions();
 	}, [ query, loadTransactions ] );
 
-	// Criteria, page and sort changes show different rows, so they drop the
-	// selection made on the previous ones.
-	const changeQuery = ( changes ) => {
-		setSelectedTransactions( new Set() );
-		setQuery( ( prev ) => ( { ...prev, ...changes } ) );
-	};
+	useEffect( () => () => clearTimeout( typingTimerRef.current ), [] );
 
-	const handleApply = ( event ) => {
-		event.preventDefault();
-		if ( ! canApply ) {
+	// Sorting unmounts the header that was used, and an import can replace
+	// the button that opened it. Hand focus back once the list has settled,
+	// unless the user has moved on by then.
+	useEffect( () => {
+		if ( isBusy || isImportModalOpen || ! focusAfterLoadRef.current ) {
 			return;
 		}
+		const findTarget = focusAfterLoadRef.current;
+		focusAfterLoadRef.current = null;
+		const { activeElement } = document;
+		if ( ! activeElement || activeElement === document.body ) {
+			findTarget()?.focus();
+		}
+	}, [ isBusy, isImportModalOpen, result ] );
 
-		const applied = trimCriteria( draft );
-		setDraft( applied );
-		changeQuery( { criteria: applied, page: 1 } );
+	// Clear filters removes itself; the search field is always there.
+	useEffect( () => {
+		if ( focusSearchRef.current ) {
+			focusSearchRef.current = false;
+			listRef.current?.querySelector( 'input[type="search"]' )?.focus();
+		}
+	}, [ searchKey ] );
+
+	// Page and sort changes keep the criteria. Every new query object loads
+	// its own rows and leaves the selection made on the previous ones behind.
+	const changeQuery = ( changes ) =>
+		setQuery( ( prev ) => ( { ...prev, ...changes } ) );
+
+	// Move the newest draft into the query, unless a value is invalid or the
+	// list already answers it.
+	const applyDraft = () => {
+		clearTimeout( typingTimerRef.current );
+		const applied = trimCriteria( draftRef.current );
+		if ( Object.keys( getCriteriaErrors( applied ) ).length > 0 ) {
+			return;
+		}
+		setQuery( ( prev ) =>
+			sameCriteria( prev.criteria, applied )
+				? prev
+				: { ...prev, criteria: applied, page: 1 }
+		);
 	};
 
-	const handleReset = () => {
-		setDraft( DEFAULT_CRITERIA );
-		changeQuery( { criteria: DEFAULT_CRITERIA, page: 1 } );
+	const updateDraft = ( changes ) => {
+		clearTimeout( typingTimerRef.current );
+		draftRef.current = { ...draftRef.current, ...changes };
+		setDraft( draftRef.current );
 	};
 
-	// Every criterion off, including the default Paid and Live.
+	const setFilter = ( field ) => ( value ) => {
+		updateDraft( { [ field ]: value } );
+		applyDraft();
+	};
+
+	const setTypedFilter = ( field ) => ( value ) => {
+		updateDraft( { [ field ]: value } );
+		typingTimerRef.current = setTimeout( applyDraft, TYPING_DELAY );
+	};
+
+	// Reset and Clear replace every criterion at once, drop pending typing
+	// and reload even when nothing changed.
+	const replaceCriteria = ( next ) => {
+		updateDraft( next );
+		setSearchKey( ( key ) => key + 1 );
+		changeQuery( { criteria: next, page: 1 } );
+	};
+	const handleReset = () => replaceCriteria( DEFAULT_CRITERIA );
 	const handleClear = () => {
-		setDraft( UNFILTERED_CRITERIA );
-		changeQuery( { criteria: UNFILTERED_CRITERIA, page: 1 } );
+		focusSearchRef.current = true;
+		replaceCriteria( UNFILTERED_CRITERIA );
 	};
-	const isUnfiltered = sameCriteria( criteria, UNFILTERED_CRITERIA );
 
-	const setDraftField = ( field ) => ( value ) =>
-		setDraft( ( prev ) => ( { ...prev, [ field ]: value } ) );
+	const handleFilterSubmit = ( event ) => {
+		event.preventDefault();
+		applyDraft();
+	};
 
 	const fieldHelp = ( field, help ) =>
 		draftErrors[ field ] ? (
@@ -495,7 +727,7 @@ const TransactionsApp = () => {
 		);
 
 	// The fee run is logged on External Updates like any other; this page
-	// scopes it with the Mode filter and refreshes the list when it ends.
+	// scopes it with the displayed Mode and refreshes the list when it ends.
 	const feeLoad = useMollieFeeLoad( {
 		onBegin: () => {
 			if ( feesBusyRef.current ) {
@@ -512,315 +744,81 @@ const TransactionsApp = () => {
 		},
 	} );
 
-	const handleSort = ( column ) => {
-		changeQuery( {
-			orderby: column,
-			order:
-				query.orderby === column && query.order === 'desc'
-					? 'asc'
-					: 'desc',
-		} );
-	};
-
-	const handleSortSelect = ( value ) => {
-		const [ orderby, order ] = value.split( ':' );
-		changeQuery( { orderby, order } );
-	};
-
-	const toggleTransactionSelection = ( id ) => {
-		setSelectedTransactions( ( prev ) => {
-			const next = new Set( prev );
-			if ( next.has( id ) ) {
-				next.delete( id );
-			} else {
-				next.add( id );
-			}
-			return next;
-		} );
-	};
-
-	const allVisibleSelected =
-		transactions.length > 0 &&
-		transactions.every( ( t ) => selectedTransactions.has( t.id ) );
-
-	const toggleAllTransactions = () => {
-		if ( allVisibleSelected ) {
-			setSelectedTransactions( new Set() );
-		} else {
-			setSelectedTransactions(
-				new Set( transactions.map( ( t ) => t.id ) )
-			);
-		}
-	};
-
-	const handleExport = () => {
-		const sourceDomain = window.location.hostname;
-
-		const toExport = transactions
-			.filter( ( t ) => selectedTransactions.has( t.id ) )
-			.map( ( t ) => ( {
-				amount: t.amount,
-				currency: t.currency,
-				mollie_fee: t.mollie_fee,
-				application_fee: t.application_fee,
-				status: t.status,
-				testmode: t.testmode,
-				description: t.description,
-				created_at: t.created_at,
-				mollie_payment_id: t.mollie_payment_id,
-				source_domain: sourceDomain,
-				detail_url: t.event_url || '',
-				event_date_id: t.event_date_id ?? null,
-			} ) );
-
-		const blob = new Blob( [ JSON.stringify( toExport, null, 2 ) ], {
-			type: 'application/json',
-		} );
-		const url = URL.createObjectURL( blob );
-		const a = document.createElement( 'a' );
-		a.href = url;
-		a.download = 'transactions.json';
-		a.click();
-		URL.revokeObjectURL( url );
-		setSuccess(
-			// translators: %d is the number of exported transactions
-			__(
-				'%d transaction(s) exported.',
-				'fair-payments-connector'
-			).replace( '%d', toExport.length )
-		);
-	};
-
 	const handleImported = ( message ) => {
-		setError( null );
 		setSuccess( message );
 		setIsImportModalOpen( false );
+		focusAfterLoadRef.current = () => importButtonRef.current;
 		loadTransactions();
 	};
 
-	const columns = {
-		select: __( 'Select', 'fair-payments-connector' ),
-		transaction: __( 'Transaction', 'fair-payments-connector' ),
-		person: __( 'Person', 'fair-payments-connector' ),
-		date: __( 'Date', 'fair-payments-connector' ),
-		amount: __( 'Amount', 'fair-payments-connector' ),
-		status: __( 'Status', 'fair-payments-connector' ),
-		entry: __( 'Entry', 'fair-payments-connector' ),
-		actions: __( 'Actions', 'fair-payments-connector' ),
-	};
-	const selectAllLabel = __(
-		'Select all transactions on this page',
-		'fair-payments-connector'
+	const fields = useMemo(
+		() => getFields( financeEntriesUrl ),
+		[ financeEntriesUrl ]
 	);
 
-	/**
-	 * Column header. Sortable columns hold a button, so sorting works from
-	 * the keyboard, and announce their order with `aria-sort`. Called as a
-	 * function, not rendered as a component, so the button keeps its DOM
-	 * node (and focus) across re-renders.
-	 *
-	 * @param {string} label   Header text.
-	 * @param {string} column  Sort key, or empty for a plain header.
-	 * @param {string} variant Shared table cell variant.
-	 * @return {Element} The header cell.
-	 */
-	const headerCell = ( label, column = '', variant = '' ) => {
-		const isActive = column && query.orderby === column;
-		let ariaSort;
-		if ( isActive ) {
-			ariaSort = query.order === 'asc' ? 'ascending' : 'descending';
-		}
-		const variantClass = variant
-			? ` fair-admin-table__header--${ variant }`
-			: '';
-		return (
-			<th
-				key={ label }
-				scope="col"
-				aria-sort={ ariaSort }
-				className={ `fair-admin-table__header${ variantClass }` }
-			>
-				{ column ? (
-					<button
-						type="button"
-						className="fair-payments-transactions__sort"
-						onClick={ () => handleSort( column ) }
-					>
-						{ label }
-						{ isActive && (
-							<span aria-hidden="true">
-								{ query.order === 'asc' ? ' ▲' : ' ▼' }
-							</span>
-						) }
-					</button>
-				) : (
-					label
-				) }
-			</th>
-		);
-	};
-
-	const renderPerson = ( t ) => {
-		if ( t.participant ) {
-			return (
-				<a href={ t.participant.admin_url }>
-					{ t.participant.name ||
-						t.participant.email ||
-						`#${ t.participant.id }` }
-				</a>
-			);
-		}
-		return t.user_name || '—';
-	};
-
-	const renderEntries = ( t ) => {
-		if ( ! t.entry_ids || t.entry_ids.length === 0 ) {
-			return '—';
-		}
-		return (
-			<span>
-				{ t.entry_ids.map( ( entryId, index ) => (
-					<Fragment key={ entryId }>
-						{ index > 0 && ', ' }
-						{ financeEntriesUrl ? (
-							<a
-								href={ `${ financeEntriesUrl }&entry_id=${ entryId }` }
-							>
-								{ `#${ entryId }` }
-							</a>
-						) : (
-							`#${ entryId }`
-						) }
-					</Fragment>
-				) ) }
-			</span>
-		);
-	};
-
-	const renderRow = ( t ) => {
-		const reference = `#${ t.id }`;
-		const url = transactionUrl( t.id );
-		return (
-			<tr key={ t.id }>
-				<td
-					className="fair-admin-table__cell fair-payments-transactions__select"
-					data-label={ columns.select }
-				>
-					<input
-						type="checkbox"
-						aria-label={ sprintf(
-							// translators: %d is the transaction ID.
-							__(
-								'Select transaction #%d',
-								'fair-payments-connector'
-							),
-							t.id
-						) }
-						checked={ selectedTransactions.has( t.id ) }
-						onChange={ () => toggleTransactionSelection( t.id ) }
-					/>
-				</td>
-				<AdminTableCell variant="identity">
-					<ItemIdentity
-						title={ reference }
-						href={ url }
-						meta={
-							decodeEntityText( t.description ) ||
-							__( '(no description)', 'fair-payments-connector' )
-						}
-					/>
-				</AdminTableCell>
-				<AdminTableCell label={ columns.person }>
-					<span className="fair-payments-transactions__person">
-						{ renderPerson( t ) }
-					</span>
-				</AdminTableCell>
-				<AdminTableCell label={ columns.date }>
-					<span className="fair-payments-transactions__date">
-						{ t.created_at }
-					</span>
-				</AdminTableCell>
-				<AdminTableCell label={ columns.amount } variant="amount">
-					<div className="fair-payments-transactions__amount">
-						<span className="fair-payments-transactions__amount-main">
-							{ formatMoney( t.amount, t.currency ) }
-						</span>
-						<span className="fair-payments-transactions__fee">
-							{ sprintf(
-								// translators: %s is the Mollie fee with its currency, e.g. "0.54 EUR", or "—" when not recorded.
-								__(
-									'Mollie fee: %s',
-									'fair-payments-connector'
-								),
-								formatMoney( t.mollie_fee, t.currency )
-							) }
-						</span>
-						<span className="fair-payments-transactions__fee">
-							{ sprintf(
-								// translators: %s is the integration fee with its currency, e.g. "0.90 EUR", or "—" when not recorded.
-								__(
-									'Integration fee: %s',
-									'fair-payments-connector'
-								),
-								formatMoney( t.application_fee, t.currency )
-							) }
-						</span>
-					</div>
-				</AdminTableCell>
-				<AdminTableCell label={ columns.status } variant="status">
-					<div className="fair-payments-transactions__status">
-						<StatusLabel tone={ STATUS_TONES[ t.status ] }>
-							{ statusLabel( t.status ) }
-						</StatusLabel>
-						<span
-							className={ `fair-payments-transactions__mode fair-payments-transactions__mode--${
-								t.testmode ? 'test' : 'live'
-							}` }
-						>
-							{ t.testmode
-								? __( 'Test mode', 'fair-payments-connector' )
-								: __( 'Live mode', 'fair-payments-connector' ) }
-						</span>
-					</div>
-				</AdminTableCell>
-				<AdminTableCell label={ columns.entry }>
-					{ renderEntries( t ) }
-				</AdminTableCell>
-				<AdminTableCell label={ columns.actions } variant="actions">
-					<RowActions
-						primary={ {
-							label: __(
-								'View details',
-								'fair-payments-connector'
-							),
-							accessibleLabel: sprintf(
-								// translators: %d is the transaction ID.
-								__(
-									'View details for transaction #%d',
-									'fair-payments-connector'
-								),
-								t.id
-							),
-							href: url,
-						} }
-					/>
-				</AdminTableCell>
-			</tr>
-		);
-	};
-
-	const loadErrorMessage = loadError && (
-		<TableMessage
-			status="error"
-			onRetry={ loadTransactions }
-			retryLabel={ __( 'Try again', 'fair-payments-connector' ) }
-		>
-			{ loadError }
-		</TableMessage>
+	const actions = useMemo(
+		() => [
+			{
+				id: 'view',
+				label: __( 'View details', 'fair-payments-connector' ),
+				isPrimary: true,
+				callback: ( [ item ] ) => {
+					window.location.href = transactionUrl( item.id );
+				},
+			},
+			{
+				id: 'export',
+				label: __( 'Export', 'fair-payments-connector' ),
+				supportsBulk: true,
+				disabled: isBusy,
+				callback: ( items ) => {
+					downloadTransactions( items );
+					setSuccess(
+						// translators: %d is the number of exported transactions
+						__(
+							'%d transaction(s) exported.',
+							'fair-payments-connector'
+						).replace( '%d', items.length )
+					);
+				},
+			},
+		],
+		[ isBusy ]
 	);
 
+	const view = useMemo(
+		() => ( {
+			...BASE_VIEW,
+			search: draft.search,
+			page: query.page,
+			sort: { field: query.orderby, direction: query.order },
+		} ),
+		[ draft.search, query.page, query.orderby, query.order ]
+	);
+
+	const handleChangeView = ( nextView ) => {
+		// DataViews also asks for page one here; applying the draft does it.
+		if ( nextView.search !== view.search ) {
+			setFilter( 'search' )( nextView.search );
+			return;
+		}
+
+		const { field, direction } = nextView.sort;
+		if ( field !== query.orderby || direction !== query.order ) {
+			focusAfterLoadRef.current = () =>
+				listRef.current?.querySelector( 'th[aria-sort] button' );
+			changeQuery( { orderby: field, order: direction } );
+			return;
+		}
+
+		if ( nextView.page !== query.page ) {
+			changeQuery( { page: nextView.page } );
+		}
+	};
+
+	const isUnfiltered = sameCriteria( criteria, UNFILTERED_CRITERIA );
 	let emptyMessage;
-	if ( sameCriteria( criteria, UNFILTERED_CRITERIA ) ) {
+	if ( isUnfiltered ) {
 		emptyMessage = (
 			<TableMessage
 				status="empty"
@@ -842,19 +840,6 @@ const TransactionsApp = () => {
 				) }
 			</TableMessage>
 		);
-	} else if ( isDefaultCriteria ) {
-		emptyMessage = (
-			<TableMessage
-				status="no-results"
-				onClear={ handleClear }
-				clearLabel={ __( 'Clear filters', 'fair-payments-connector' ) }
-			>
-				{ __(
-					'No paid live transactions. Change the Status or Mode filter to see other transactions.',
-					'fair-payments-connector'
-				) }
-			</TableMessage>
-		);
 	} else {
 		emptyMessage = (
 			<TableMessage
@@ -862,22 +847,21 @@ const TransactionsApp = () => {
 				onClear={ handleClear }
 				clearLabel={ __( 'Clear filters', 'fair-payments-connector' ) }
 			>
-				{ __(
-					'No transactions match these filters. Change them or select “Reset filters”.',
-					'fair-payments-connector'
-				) }
+				{ sameCriteria( criteria, DEFAULT_CRITERIA )
+					? __(
+							'No paid live transactions. Change the Status or Mode filter to see other transactions.',
+							'fair-payments-connector'
+						)
+					: __(
+							'No transactions match these filters. Change them or select “Reset filters”.',
+							'fair-payments-connector'
+						) }
 			</TableMessage>
 		);
 	}
 
-	const loadingMessage = (
-		<TableMessage status="loading">
-			{ __( 'Loading transactions…', 'fair-payments-connector' ) }
-		</TableMessage>
-	);
-
-	// A draft error under More filters keeps the panel open, so the reason
-	// Apply is unavailable stays visible.
+	// An error under More filters keeps the panel open, so the reason the
+	// list stopped following the filters stays visible.
 	const moreHasError = MORE_CRITERIA.some( ( key ) => draftErrors[ key ] );
 	const isMoreOpen = moreFiltersOpen || moreHasError;
 	const moreActive = MORE_CRITERIA.filter(
@@ -925,78 +909,17 @@ const TransactionsApp = () => {
 					);
 	}
 
-	const selectedOnPage = transactions.filter( ( t ) =>
-		selectedTransactions.has( t.id )
-	).length;
-
-	let listBody;
-	if ( transactions.length > 0 ) {
-		listBody = (
-			<>
-				{ loadErrorMessage }
-				{ loading && loadingMessage }
-				<div className="fair-payments-transactions__narrow-controls">
-					<SelectControl
-						label={ __( 'Sort by', 'fair-payments-connector' ) }
-						value={ `${ query.orderby }:${ query.order }` }
-						options={ SORT_OPTIONS }
-						onChange={ handleSortSelect }
-						__nextHasNoMarginBottom
-						__next40pxDefaultSize
-					/>
-					<CheckboxControl
-						label={ selectAllLabel }
-						checked={ allVisibleSelected }
-						onChange={ toggleAllTransactions }
-						__nextHasNoMarginBottom
-					/>
-				</div>
-				<AdminTable
-					caption={ __(
-						'Payment transactions',
-						'fair-payments-connector'
-					) }
-					className="fair-payments-transactions__table"
-				>
-					<thead>
-						<tr>
-							<th
-								scope="col"
-								className="fair-admin-table__header fair-payments-transactions__select"
-							>
-								<input
-									type="checkbox"
-									aria-label={ selectAllLabel }
-									checked={ allVisibleSelected }
-									onChange={ toggleAllTransactions }
-								/>
-							</th>
-							{ headerCell(
-								columns.transaction,
-								'id',
-								'identity'
-							) }
-							{ headerCell( columns.person ) }
-							{ headerCell( columns.date, 'created_at' ) }
-							{ headerCell( columns.amount, 'amount', 'amount' ) }
-							{ headerCell( columns.status, 'status', 'status' ) }
-							{ headerCell( columns.entry ) }
-							{ headerCell( columns.actions, '', 'actions' ) }
-						</tr>
-					</thead>
-					<tbody aria-busy={ loading || undefined }>
-						{ transactions.map( renderRow ) }
-					</tbody>
-				</AdminTable>
-			</>
-		);
-	} else if ( loading ) {
-		listBody = loadingMessage;
-	} else if ( loadError ) {
-		listBody = loadErrorMessage;
-	} else {
-		listBody = emptyMessage;
-	}
+	const paginationInfo = useMemo(
+		() => ( { totalItems: result.total, totalPages: result.pages } ),
+		[ result.total, result.pages ]
+	);
+	// The table shows rows, or why there are none; a query without an answer
+	// yet has neither.
+	const showLayout =
+		transactions.length > 0 || ( isCurrent && ! isBusy && ! loadError );
+	// Stays mounted while another page loads, so the button that was used
+	// keeps focus; hidden when that load fails.
+	const showFooter = result.pages > 1 && ( isCurrent || ! loadError );
 
 	return (
 		<div className="wrap fair-payments-transactions">
@@ -1008,6 +931,7 @@ const TransactionsApp = () => {
 				actions={
 					<>
 						<Button
+							ref={ importButtonRef }
 							variant="secondary"
 							onClick={ () => setIsImportModalOpen( true ) }
 						>
@@ -1034,264 +958,270 @@ const TransactionsApp = () => {
 				}
 			/>
 
-			<form
-				onSubmit={ handleApply }
-				noValidate
+			<section
+				ref={ listRef }
 				aria-label={ __(
-					'Filter transactions',
+					'Payment transactions',
 					'fair-payments-connector'
 				) }
 			>
-				<ListToolbar
-					selection={
-						selectedOnPage > 0 && (
-							<SelectionSummary
-								label={ sprintf(
-									// translators: %d is the number of selected transactions.
-									_n(
-										'%d transaction selected',
-										'%d transactions selected',
-										selectedOnPage,
-										'fair-payments-connector'
-									),
-									selectedOnPage
-								) }
-							>
-								<Button
-									variant="secondary"
-									size="compact"
-									onClick={ handleExport }
-									disabled={ loading }
-									accessibleWhenDisabled
-								>
-									{ __(
-										'Export Selected',
+				{ /*
+				 * `isLoading` is for refreshes only: while it is set,
+				 * DataViews keeps showing the rows it had before.
+				 */ }
+				<DataViews
+					data={ transactions }
+					fields={ fields }
+					view={ view }
+					onChangeView={ handleChangeView }
+					actions={ actions }
+					defaultLayouts={ DEFAULT_LAYOUTS }
+					getItemId={ getTransactionId }
+					isLoading={ loading && isCurrent }
+					paginationInfo={ paginationInfo }
+					selection={ selection.query === query ? selection.ids : [] }
+					onChangeSelection={ ( ids ) =>
+						setSelection( { query, ids } )
+					}
+					empty={ emptyMessage }
+				>
+					<form
+						onSubmit={ handleFilterSubmit }
+						noValidate
+						aria-label={ __(
+							'Filter transactions',
+							'fair-payments-connector'
+						) }
+					>
+						<ListToolbar
+							actions={
+								<>
+									<MoreFiltersToggle
+										panelId={ MORE_FILTERS_ID }
+										isOpen={ isMoreOpen }
+										onToggle={ () =>
+											setMoreFiltersOpen( ! isMoreOpen )
+										}
+										label={ moreFiltersLabel }
+									/>
+									<Button
+										variant="tertiary"
+										onClick={ handleReset }
+									>
+										{ __(
+											'Reset filters',
+											'fair-payments-connector'
+										) }
+									</Button>
+									{ ! (
+										isUnfiltered &&
+										sameCriteria(
+											draft,
+											UNFILTERED_CRITERIA
+										)
+									) && (
+										<Button
+											variant="tertiary"
+											onClick={ handleClear }
+										>
+											{ __(
+												'Clear filters',
+												'fair-payments-connector'
+											) }
+										</Button>
+									) }
+								</>
+							}
+							count={
+								resultCountText && (
+									<ResultCount>
+										{ resultCountText }
+									</ResultCount>
+								)
+							}
+							panel={
+								<MoreFiltersPanel
+									id={ MORE_FILTERS_ID }
+									isOpen={ isMoreOpen }
+									label={ __(
+										'More filters',
 										'fair-payments-connector'
 									) }
-								</Button>
-							</SelectionSummary>
-						)
-					}
-					actions={
-						<>
-							<MoreFiltersToggle
-								panelId={ MORE_FILTERS_ID }
-								isOpen={ isMoreOpen }
-								onToggle={ () =>
-									setMoreFiltersOpen( ! isMoreOpen )
-								}
-								label={ moreFiltersLabel }
-							/>
-							<Button
-								variant="primary"
-								type="submit"
-								disabled={ ! canApply }
-								accessibleWhenDisabled
-							>
-								{ __(
-									'Apply filters',
-									'fair-payments-connector'
-								) }
-							</Button>
-							<Button variant="tertiary" onClick={ handleReset }>
-								{ __(
-									'Reset filters',
-									'fair-payments-connector'
-								) }
-							</Button>
-							{ ! isUnfiltered && (
-								<Button
-									variant="tertiary"
-									onClick={ handleClear }
 								>
-									{ __(
-										'Clear filters',
+									<TextControl
+										type="date"
+										label={ __(
+											'From date',
+											'fair-payments-connector'
+										) }
+										value={ draft.dateFrom }
+										onChange={ setFilter( 'dateFrom' ) }
+										__nextHasNoMarginBottom
+										__next40pxDefaultSize
+									/>
+									<TextControl
+										type="date"
+										label={ __(
+											'To date',
+											'fair-payments-connector'
+										) }
+										help={ fieldHelp( 'dateTo' ) }
+										value={ draft.dateTo }
+										onChange={ setFilter( 'dateTo' ) }
+										__nextHasNoMarginBottom
+										__next40pxDefaultSize
+									/>
+									<TextControl
+										type="number"
+										min={ 0 }
+										step="0.01"
+										label={ __(
+											'Minimum amount',
+											'fair-payments-connector'
+										) }
+										help={ fieldHelp( 'amountMin' ) }
+										value={ draft.amountMin }
+										onChange={ setTypedFilter(
+											'amountMin'
+										) }
+										__nextHasNoMarginBottom
+										__next40pxDefaultSize
+									/>
+									<TextControl
+										type="number"
+										min={ 0 }
+										step="0.01"
+										label={ __(
+											'Maximum amount',
+											'fair-payments-connector'
+										) }
+										help={ fieldHelp( 'amountMax' ) }
+										value={ draft.amountMax }
+										onChange={ setTypedFilter(
+											'amountMax'
+										) }
+										__nextHasNoMarginBottom
+										__next40pxDefaultSize
+									/>
+									<p className="description fair-admin-list-toolbar__panel-note">
+										{ __(
+											'Dates include the whole day in the site timezone. Amounts are compared as recorded, in each transaction’s own currency, without conversion.',
+											'fair-payments-connector'
+										) }
+									</p>
+								</MoreFiltersPanel>
+							}
+						>
+							<ListToolbarField wide>
+								<div className="fair-payments-transactions__search">
+									<DataViews.Search
+										key={ searchKey }
+										label={ __(
+											'Search',
+											'fair-payments-connector'
+										) }
+									/>
+									<p className="description">
+										{ fieldHelp(
+											'search',
+											__(
+												'Transaction ID, Mollie payment ID, description, or person name or email.',
+												'fair-payments-connector'
+											)
+										) }
+									</p>
+								</div>
+							</ListToolbarField>
+							<ListToolbarField>
+								<SelectControl
+									label={ __(
+										'Status',
 										'fair-payments-connector'
 									) }
-								</Button>
-							) }
-						</>
-					}
-					count={
-						resultCountText && (
-							<ResultCount>{ resultCountText }</ResultCount>
-						)
-					}
-					panel={
-						<MoreFiltersPanel
-							id={ MORE_FILTERS_ID }
-							isOpen={ isMoreOpen }
-							label={ __(
-								'More filters',
+									value={ draft.status }
+									options={ STATUS_OPTIONS }
+									onChange={ setFilter( 'status' ) }
+									__nextHasNoMarginBottom
+									__next40pxDefaultSize
+								/>
+							</ListToolbarField>
+							<ListToolbarField>
+								<SelectControl
+									label={ __(
+										'Mode',
+										'fair-payments-connector'
+									) }
+									value={ draft.mode }
+									options={ MODE_OPTIONS }
+									onChange={ setFilter( 'mode' ) }
+									__nextHasNoMarginBottom
+									__next40pxDefaultSize
+								/>
+							</ListToolbarField>
+						</ListToolbar>
+					</form>
+
+					{ success && (
+						<Notice
+							status="success"
+							isDismissible
+							onRemove={ () => setSuccess( null ) }
+						>
+							{ success }
+						</Notice>
+					) }
+
+					<MollieFeeFeedback
+						progress={ feeLoad.progress }
+						result={ feeLoad.result }
+						clearResult={ feeLoad.clearResult }
+					/>
+
+					{ /* The criteria that produced the shown rows, not the draft. */ }
+					<AppliedFilters
+						label={
+							isPaused
+								? __(
+										'Correct the filters above to update the list. Still showing:',
+										'fair-payments-connector'
+									)
+								: __(
+										'Applied filters:',
+										'fair-payments-connector'
+									)
+						}
+						items={ describeCriteria( criteria ) }
+					/>
+
+					{ loadError && ! loading && (
+						<TableMessage
+							status="error"
+							onRetry={ loadTransactions }
+							retryLabel={ __(
+								'Try again',
 								'fair-payments-connector'
 							) }
 						>
-							<TextControl
-								type="date"
-								label={ __(
-									'From date',
-									'fair-payments-connector'
-								) }
-								value={ draft.dateFrom }
-								onChange={ setDraftField( 'dateFrom' ) }
-								__nextHasNoMarginBottom
-								__next40pxDefaultSize
-							/>
-							<TextControl
-								type="date"
-								label={ __(
-									'To date',
-									'fair-payments-connector'
-								) }
-								help={ fieldHelp( 'dateTo' ) }
-								value={ draft.dateTo }
-								onChange={ setDraftField( 'dateTo' ) }
-								__nextHasNoMarginBottom
-								__next40pxDefaultSize
-							/>
-							<TextControl
-								type="number"
-								min={ 0 }
-								step="0.01"
-								label={ __(
-									'Minimum amount',
-									'fair-payments-connector'
-								) }
-								help={ fieldHelp( 'amountMin' ) }
-								value={ draft.amountMin }
-								onChange={ setDraftField( 'amountMin' ) }
-								__nextHasNoMarginBottom
-								__next40pxDefaultSize
-							/>
-							<TextControl
-								type="number"
-								min={ 0 }
-								step="0.01"
-								label={ __(
-									'Maximum amount',
-									'fair-payments-connector'
-								) }
-								help={ fieldHelp( 'amountMax' ) }
-								value={ draft.amountMax }
-								onChange={ setDraftField( 'amountMax' ) }
-								__nextHasNoMarginBottom
-								__next40pxDefaultSize
-							/>
-							<p className="description fair-admin-list-toolbar__panel-note">
-								{ __(
-									'Dates include the whole day in the site timezone. Amounts are compared as recorded, in each transaction’s own currency, without conversion.',
-									'fair-payments-connector'
-								) }
-							</p>
-						</MoreFiltersPanel>
-					}
-				>
-					<ListToolbarField wide>
-						<TextControl
-							type="search"
-							label={ __( 'Search', 'fair-payments-connector' ) }
-							help={ __(
-								'Transaction ID, Mollie payment ID, description, or person name or email.',
+							{ loadError }
+						</TableMessage>
+					) }
+					{ isBusy && (
+						<TableMessage status="loading">
+							{ __(
+								'Loading transactions…',
 								'fair-payments-connector'
 							) }
-							value={ draft.search }
-							onChange={ setDraftField( 'search' ) }
-							maxLength={ 200 }
-							__nextHasNoMarginBottom
-							__next40pxDefaultSize
-						/>
-					</ListToolbarField>
-					<ListToolbarField>
-						<SelectControl
-							label={ __( 'Status', 'fair-payments-connector' ) }
-							value={ draft.status }
-							options={ STATUS_OPTIONS }
-							onChange={ setDraftField( 'status' ) }
-							__nextHasNoMarginBottom
-							__next40pxDefaultSize
-						/>
-					</ListToolbarField>
-					<ListToolbarField>
-						<SelectControl
-							label={ __( 'Mode', 'fair-payments-connector' ) }
-							value={ draft.mode }
-							options={ MODE_OPTIONS }
-							onChange={ setDraftField( 'mode' ) }
-							__nextHasNoMarginBottom
-							__next40pxDefaultSize
-						/>
-					</ListToolbarField>
-				</ListToolbar>
-				{ canApply && hasUnappliedChanges && (
-					<p className="fair-payments-transactions__unapplied">
-						{ __(
-							'Filters changed. Select “Apply filters” to update the list.',
-							'fair-payments-connector'
-						) }
-					</p>
-				) }
-			</form>
-
-			{ error && (
-				<Notice
-					status="error"
-					isDismissible
-					onRemove={ () => setError( null ) }
-				>
-					{ error }
-				</Notice>
-			) }
-
-			{ success && (
-				<Notice
-					status="success"
-					isDismissible
-					onRemove={ () => setSuccess( null ) }
-				>
-					{ success }
-				</Notice>
-			) }
-
-			<MollieFeeFeedback
-				progress={ feeLoad.progress }
-				result={ feeLoad.result }
-				clearResult={ feeLoad.clearResult }
-			/>
-
-			{ /* The criteria that produced the shown rows, not the draft. */ }
-			<AppliedFilters
-				label={ __( 'Applied filters:', 'fair-payments-connector' ) }
-				items={ describeCriteria( criteria ) }
-			/>
-
-			{ listBody }
-
-			{ /*
-			 * Stays mounted while another page loads, so the button that
-			 * was used keeps focus; hidden when that load fails.
-			 */ }
-			{ result.pages > 1 && ( isCurrent || ! loadError ) && (
-				<ListPagination
-					page={ query.page }
-					totalPages={ result.pages }
-					label={ __(
-						'Transaction pages',
-						'fair-payments-connector'
+						</TableMessage>
 					) }
-					positionLabel={ sprintf(
-						// translators: 1: current page number, 2: number of pages.
-						__( 'Page %1$d of %2$d', 'fair-payments-connector' ),
-						query.page,
-						result.pages
+
+					{ ( showLayout || showFooter ) && (
+						<div className="fair-payments-transactions__list">
+							{ showLayout && <DataViews.Layout /> }
+							{ showFooter && <DataViews.Footer /> }
+						</div>
 					) }
-					previousLabel={ __(
-						'Previous page',
-						'fair-payments-connector'
-					) }
-					nextLabel={ __( 'Next page', 'fair-payments-connector' ) }
-					onChange={ ( page ) => changeQuery( { page } ) }
-				/>
-			) }
+				</DataViews>
+			</section>
 
 			{ isImportModalOpen && (
 				<ImportTransactionsModal

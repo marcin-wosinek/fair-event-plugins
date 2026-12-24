@@ -13,6 +13,7 @@ module.exports = {
 		'/__tests__/helpers/',
 		'\\.api\\.spec\\.js$',
 	],
+	setupFiles: [ '<rootDir>/jest.setup.js' ],
 	transformIgnorePatterns: [
 		'/node_modules/(?!(uuid|@wordpress/components|@wordpress/dataviews|@wordpress/ui|@wordpress/theme)/)',
 	],

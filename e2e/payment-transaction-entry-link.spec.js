@@ -147,8 +147,7 @@ test.describe( 'Transaction entry link', () => {
 		await page.goto( TRANSACTIONS_PATH );
 
 		const form = page.getByRole( 'form', { name: 'Filter transactions' } );
-		await form.getByLabel( 'Search' ).fill( KEY );
-		await form.getByLabel( 'Search' ).press( 'Enter' );
+		await form.getByLabel( 'Search', { exact: true } ).fill( KEY );
 		const transactionRow = page
 			.getByRole( 'row' )
 			.filter( { hasText: `${ KEY } workshop ticket` } );
