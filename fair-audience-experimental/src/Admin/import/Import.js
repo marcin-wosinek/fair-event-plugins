@@ -6,6 +6,7 @@ import {
 	Button,
 	Card,
 	CardBody,
+	CheckboxControl,
 	Notice,
 	Spinner,
 	SelectControl,
@@ -622,41 +623,28 @@ export default function Import() {
 																							) }
 																						</Button>
 
-																						<label
-																							style={ {
-																								marginLeft:
-																									'10px',
-																							} }
-																						>
-																							<input
-																								type="checkbox"
-																								checked={
-																									resolution?.action ===
-																									'skip'
-																								}
-																								onChange={ (
-																									e
-																								) =>
-																									handleResolutionChange(
-																										key,
-																										'action',
-																										e
-																											.target
-																											.checked
-																											? 'skip'
-																											: 'edit'
-																									)
-																								}
-																								style={ {
-																									marginRight:
-																										'5px',
-																								} }
-																							/>
-																							{ __(
+																						<CheckboxControl
+																							label={ __(
 																								'Skip this person',
 																								'fair-audience-experimental'
 																							) }
-																						</label>
+																							checked={
+																								resolution?.action ===
+																								'skip'
+																							}
+																							onChange={ (
+																								skip
+																							) =>
+																								handleResolutionChange(
+																									key,
+																									'action',
+																									skip
+																										? 'skip'
+																										: 'edit'
+																								)
+																							}
+																							__nextHasNoMarginBottom
+																						/>
 																					</div>
 																				</div>
 																			);

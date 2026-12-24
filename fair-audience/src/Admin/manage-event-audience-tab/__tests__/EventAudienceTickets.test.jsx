@@ -6,6 +6,8 @@
  * Exercises:
  *   - A purchaser holding two tickets gets one row per ticket under their
  *     participant row, and checking one in updates only that ticket.
+ *   - A check-in can be cleared again, a participant without tickets has
+ *     their own, and a series-pass holder's is read-only (#2835).
  *   - "Edit ticket" edits one ticket's activities without touching its
  *     sibling; "Edit participant" never sends ticket activities.
  *   - Activity totals count tickets, with participant-level activity
@@ -298,6 +300,35 @@ describe( 'EventAudience — tickets in the Audience tab', () => {
 		expect( first ).not.toBeChecked();
 	} );
 
+	it( 'clears the check-in of one ticket and keeps its sibling checked in', async () => {
+		const attendedAt = '2026-01-01 18:00:00';
+		mockApi( {
+			...PARTICIPANT,
+			tickets: [
+				{ ...TICKET_ONE, attended_at: attendedAt },
+				{ ...TICKET_TWO, attended_at: attendedAt },
+			],
+		} );
+		renderAudience();
+
+		await screen.findByText( 'Jane Doe' );
+		const first = within( ticketRow( 101 ) ).getByRole( 'checkbox' );
+		const second = within( ticketRow( 102 ) ).getByRole( 'checkbox' );
+		expect( first ).toBeChecked();
+		expect( second ).toBeChecked();
+
+		fireEvent.click( first );
+
+		await waitFor( () => expect( ticketCalls() ).toHaveLength( 1 ) );
+		expect( ticketCalls()[ 0 ] ).toEqual( {
+			path: '/fair-audience/v1/event-dates/5/tickets/101',
+			method: 'PUT',
+			data: { attended: false },
+		} );
+		expect( first ).not.toBeChecked();
+		expect( second ).toBeChecked();
+	} );
+
 	it( 'edits only the selected ticket’s activities', async () => {
 		mockApi();
 		renderAudience();
@@ -395,6 +426,54 @@ describe( 'EventAudience — tickets in the Audience tab', () => {
 		expect(
 			row.querySelectorAll( 'td.is-activity' )[ 1 ]
 		).toHaveTextContent( '✓' );
+	} );
+
+	it( 'checks in a participant without tickets and clears it again', async () => {
+		mockApi( WALK_IN );
+		const respond = apiFetch.getMockImplementation();
+		const saved = [];
+		apiFetch.mockImplementation( ( args ) => {
+			if (
+				args.method === 'PUT' &&
+				args.path.endsWith( '/participants/11' )
+			) {
+				saved.push( args.data );
+				return Promise.resolve( {
+					attended_at: args.data.attended
+						? '2026-01-01 18:00:00'
+						: null,
+				} );
+			}
+			return respond( args );
+		} );
+		renderAudience();
+
+		const checkIn = await screen.findByRole( 'checkbox', {
+			name: 'Shown up',
+		} );
+		expect( checkIn ).not.toBeChecked();
+
+		fireEvent.click( checkIn );
+		await waitFor( () => expect( checkIn ).toBeChecked() );
+		expect( saved ).toEqual( [ { attended: true } ] );
+
+		fireEvent.click( checkIn );
+		await waitFor( () => expect( checkIn ).not.toBeChecked() );
+		expect( saved ).toEqual( [ { attended: true }, { attended: false } ] );
+	} );
+
+	it( 'keeps the check-in of a series-pass holder read-only and says why', async () => {
+		mockApi( { ...WALK_IN, is_series_pass: true } );
+		renderAudience();
+
+		const checkIn = await screen.findByRole( 'checkbox', {
+			name: 'Shown up',
+		} );
+		expect( checkIn ).toBeDisabled();
+		expect( checkIn ).toHaveAttribute(
+			'title',
+			'Attendance for series-pass holders is managed on the series’ master date.'
+		);
 	} );
 
 	it( 'shows history not tied to a ticket as such', async () => {
