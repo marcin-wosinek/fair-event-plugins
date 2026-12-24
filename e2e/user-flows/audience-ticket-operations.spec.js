@@ -73,7 +73,7 @@ test.describe( 'Manage individual tickets from the Audience tab', () => {
 			'tr.fair-audience-audience-table__ticket'
 		);
 		// By role: the classic editor's hidden link dialog has a Search field too.
-		const search = page.getByRole( 'textbox', {
+		const search = page.getByRole( 'searchbox', {
 			name: 'Search',
 			exact: true,
 		} );

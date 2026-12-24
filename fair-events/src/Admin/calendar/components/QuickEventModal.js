@@ -35,6 +35,7 @@ import { getLookupTiming } from '../../components/lookupTiming.js';
 import CategoryInput, {
 	mergeCategories,
 } from '../../components/CategoryInput.js';
+import PostSearchField from '../../components/PostSearchField.js';
 import InlineVenueCreator, {
 	ADD_NEW_VENUE_VALUE,
 } from '../../components/InlineVenueCreator.js';
@@ -78,8 +79,7 @@ export default function QuickEventModal( { date, onClose, onSuccess } ) {
 	// Link type: 'none' | 'external' | 'post'.
 	const [ linkType, setLinkType ] = useState( 'none' );
 	const [ externalUrl, setExternalUrl ] = useState( '' );
-	const [ searchResults, setSearchResults ] = useState( [] );
-	const [ linkPostId, setLinkPostId ] = useState( '' );
+	const [ selectedPost, setSelectedPost ] = useState( null );
 
 	// Recurrence.
 	const [ recurrence, setRecurrence ] = useState( {
@@ -110,24 +110,6 @@ export default function QuickEventModal( { date, onClose, onSuccess } ) {
 				// Categories are optional, ignore errors.
 			} );
 	}, [] );
-
-	const handleSearchPosts = async ( searchTerm ) => {
-		if ( ! searchTerm || searchTerm.length < 2 ) {
-			setSearchResults( [] );
-			return;
-		}
-
-		try {
-			const results = await apiFetch( {
-				path: `/wp/v2/search?search=${ encodeURIComponent(
-					searchTerm
-				) }&type=post&subtype=any&per_page=10`,
-			} );
-			setSearchResults( results );
-		} catch {
-			// Ignore search errors.
-		}
-	};
 
 	const handleLookup = async () => {
 		if ( isLookingUp ) {
@@ -312,27 +294,22 @@ export default function QuickEventModal( { date, onClose, onSuccess } ) {
 				},
 			} );
 
-			if ( linkType === 'post' && linkPostId ) {
+			if ( linkType === 'post' && selectedPost ) {
 				try {
 					await apiFetch( {
 						path: `/fair-events/v1/event-dates/${ eventDate.id }/link-post`,
 						method: 'POST',
 						data: {
-							post_id: Number.parseInt( linkPostId, 10 ),
+							post_id: selectedPost.id,
 						},
 					} );
 				} catch ( linkErr ) {
 					// The event exists, so the popup closes and the calendar
 					// reports the partial result with a retry for this event.
-					const linkedPost = searchResults.find(
-						( result ) => String( result.id ) === linkPostId
-					);
 					onSuccess( eventDate, {
 						linkFailure: {
-							postId: Number.parseInt( linkPostId, 10 ),
-							postTitle: linkedPost
-								? decodeEntityText( linkedPost.title )
-								: '',
+							postId: selectedPost.id,
+							postTitle: decodeEntityText( selectedPost.title ),
 							message: linkErr.message || '',
 						},
 					} );
@@ -593,48 +570,10 @@ export default function QuickEventModal( { date, onClose, onSuccess } ) {
 									) }
 
 									{ linkType === 'post' && (
-										<VStack spacing={ 2 }>
-											<TextControl
-												label={ __(
-													'Search posts by title',
-													'fair-events'
-												) }
-												onChange={ handleSearchPosts }
-												placeholder={ __(
-													'Start typing to search...',
-													'fair-events'
-												) }
-											/>
-											{ searchResults.length > 0 && (
-												<SelectControl
-													label={ __(
-														'Select a post',
-														'fair-events'
-													) }
-													value={ linkPostId }
-													options={ [
-														{
-															label: __(
-																'Select...',
-																'fair-events'
-															),
-															value: '',
-														},
-														...searchResults.map(
-															( r ) => ( {
-																label: decodeEntityText(
-																	r.title
-																),
-																value: String(
-																	r.id
-																),
-															} )
-														),
-													] }
-													onChange={ setLinkPostId }
-												/>
-											) }
-										</VStack>
+										<PostSearchField
+											selectedPost={ selectedPost }
+											onSelect={ setSelectedPost }
+										/>
 									) }
 
 									<RecurrenceControl

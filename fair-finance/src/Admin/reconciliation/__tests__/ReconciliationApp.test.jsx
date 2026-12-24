@@ -770,3 +770,32 @@ describe( 'ReconciliationApp — shared allocation proposal (#1854)', () => {
 		).toBeInTheDocument();
 	} );
 } );
+
+describe( 'ReconciliationApp — bank entry filter (#2834)', () => {
+	it( 'keeps the selected entry and transactions while filtering and clearing', async () => {
+		mockApiFetchByPath( { transactions: [ txFromSiteA ] } );
+		await selectEntryAndOpenPanel();
+		fireEvent.click( checkboxForRow( 'From site A' ) );
+		await waitFor( () =>
+			expect( screen.getByLabelText( 'Budget' ).value ).toBe(
+				String( budgetA.id )
+			)
+		);
+
+		const filter = screen.getByRole( 'searchbox', {
+			name: 'Filter by description',
+		} );
+		fireEvent.change( filter, { target: { value: 'no such entry' } } );
+		expect(
+			screen.queryByRole( 'button', { name: 'Select' } )
+		).not.toBeInTheDocument();
+		expect( screen.getByText( 'Matching entry:' ) ).toBeInTheDocument();
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Reset search' } )
+		);
+		expect( filter ).toHaveValue( '' );
+		expect( screen.getByText( 'Matching entry:' ) ).toBeInTheDocument();
+		expect( checkboxForRow( 'From site A' ) ).toBeChecked();
+	} );
+} );

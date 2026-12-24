@@ -881,7 +881,7 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 
 		const toolbar = await audienceToolbar( seriesMasterId );
 		await page
-			.getByRole( 'textbox', { name: 'Search' } )
+			.getByRole( 'searchbox', { name: 'Search' } )
 			.fill( row.tickets[ 1 ].reference );
 		await listButton( toolbar, 'Participant' ).click();
 		await expect(
@@ -892,6 +892,20 @@ test.describe( 'Manage Event — List Summary popup with Fair Audience (#2526)',
 		const copied = await readClipboard();
 		expect( copied ).toContain( `*${ people.master }*\n` );
 		expect( copied ).not.toContain( 'tickets)' );
+
+		// Clearing the search from the keyboard brings both tickets back.
+		const search = page.getByRole( 'searchbox', { name: 'Search' } );
+		await search.press( 'Tab' );
+		await expect(
+			page.getByRole( 'button', { name: 'Reset search' } )
+		).toBeFocused();
+		await page.keyboard.press( 'Enter' );
+		await expect( search ).toHaveValue( '' );
+		await expect( search ).toBeFocused();
+		await listButton( toolbar, 'Participant' ).click();
+		await expect
+			.poll( readClipboard )
+			.toContain( `*${ people.master }* (2 tickets)\n` );
 	} );
 
 	test( 'follows the Audience availability rules', async () => {

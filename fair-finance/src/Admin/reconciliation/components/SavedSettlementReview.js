@@ -13,6 +13,7 @@ import {
 	Notice,
 	Panel,
 	PanelBody,
+	SearchControl,
 	SelectControl,
 	Spinner,
 	TextControl,
@@ -556,8 +557,9 @@ export default function SavedSettlementReview( {
 					'fair-finance'
 				) }
 			</p>
-			<TextControl
+			<SearchControl
 				label={ __( 'Filter by description', 'fair-finance' ) }
+				hideLabelFromVision={ false }
 				value={ descriptionFilter }
 				onChange={ setDescriptionFilter }
 				placeholder={ __( 'Type to filter…', 'fair-finance' ) }
@@ -571,14 +573,6 @@ export default function SavedSettlementReview( {
 					candidates.length
 				) }
 			/>
-			{ descriptionFilter && (
-				<Button
-					variant="tertiary"
-					onClick={ () => setDescriptionFilter( '' ) }
-				>
-					{ __( 'Show all candidates', 'fair-finance' ) }
-				</Button>
-			) }
 			{ filteredCandidates.length === 0 && (
 				<p>
 					{ candidates.length

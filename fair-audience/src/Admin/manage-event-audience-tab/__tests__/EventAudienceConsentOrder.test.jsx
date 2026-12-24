@@ -277,6 +277,53 @@ describe( 'EventAudience — shared participant ordering (#1549)', () => {
 		).toBeGreaterThan( 0 );
 	} );
 
+	it( 'keeps a recorded choice when searching for someone else and clearing the search', async () => {
+		renderAudience();
+
+		await screen.findByText( 'Charlie Doe' );
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Record email consent' } )
+		);
+		const modal = within( screen.getByRole( 'dialog' ) );
+		const charlieRow = modal
+			.getByText( 'Charlie Doe' )
+			.closest( 'div[style*="space-between"]' );
+		fireEvent.click(
+			within( charlieRow ).getByRole( 'button', { name: 'No' } )
+		);
+
+		const search = modal.getByRole( 'searchbox', {
+			name: 'Search by name or email',
+		} );
+		fireEvent.change( search, { target: { value: 'alice' } } );
+		expect( rowNames() ).toEqual( [ 'Alice Smith' ] );
+
+		fireEvent.change( search, { target: { value: 'nobody' } } );
+		expect(
+			modal.getByText( 'No participants match your search.' )
+		).toBeInTheDocument();
+
+		fireEvent.click(
+			modal.getByRole( 'button', { name: 'Reset search' } )
+		);
+		expect( search ).toHaveValue( '' );
+		expect( search ).toHaveFocus();
+		expect( rowNames() ).toHaveLength( 3 );
+
+		fireEvent.click(
+			modal.getByRole( 'button', { name: 'Save consent' } )
+		);
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				path: '/fair-audience/v1/event-dates/5/participants/marketing-consent',
+				data: { marketing_ids: [], declined_ids: [ 10 ] },
+			} )
+		);
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
+		);
+	} );
+
 	it( 'disables "Yes" but keeps "No" available for a participant without an email', async () => {
 		renderAudience();
 

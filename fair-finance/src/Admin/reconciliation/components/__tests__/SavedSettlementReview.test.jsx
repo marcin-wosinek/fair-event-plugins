@@ -268,9 +268,7 @@ test( 'filters bank candidates by description and keeps a hidden selection', asy
 		screen.getByRole( 'button', { name: 'Confirm Fully reconciled' } )
 	).toBeEnabled();
 
-	fireEvent.click(
-		screen.getByRole( 'button', { name: 'Show all candidates' } )
-	);
+	fireEvent.click( screen.getByRole( 'button', { name: 'Reset search' } ) );
 	expect( screen.getByLabelText( 'Filter by description' ) ).toHaveValue(
 		''
 	);
@@ -278,6 +276,11 @@ test( 'filters bank candidates by description and keeps a hidden selection', asy
 		screen.getByText( 'Showing 2 of 2 bank candidates.' )
 	).toBeInTheDocument();
 	expect( optionLabels() ).toHaveLength( 3 );
+	// Clearing the filter keeps the selection and the reviewed proposal.
+	expect( screen.getByLabelText( 'Bank entry' ) ).toHaveValue( '8' );
+	expect(
+		screen.getByRole( 'button', { name: 'Confirm Fully reconciled' } )
+	).toBeEnabled();
 } );
 
 test( 'opens with the bank entry chosen on the main screen', async () => {

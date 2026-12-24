@@ -23,6 +23,7 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
+import PostSearchField from '../components/PostSearchField.js';
 
 /**
  * @param {Object}   props
@@ -50,8 +51,9 @@ export default function EventLinkModal( {
 	const [ selectedPostType, setSelectedPostType ] = useState(
 		enabledPostTypes[ 0 ]?.slug || 'fair_event'
 	);
-	const [ linkPostId, setLinkPostId ] = useState( '' );
-	const [ searchResults, setSearchResults ] = useState( [] );
+	const [ selectedPost, setSelectedPost ] = useState( null );
+	// Changes after each successful link, so the next search starts empty.
+	const [ searchKey, setSearchKey ] = useState( 0 );
 	const [ creatingPost, setCreatingPost ] = useState( false );
 	const [ linkingPost, setLinkingPost ] = useState( false );
 	const [ unlinkingPostId, setUnlinkingPostId ] = useState( null );
@@ -107,26 +109,8 @@ export default function EventLinkModal( {
 		}
 	};
 
-	const handleSearchPosts = async ( searchTerm ) => {
-		if ( ! searchTerm || searchTerm.length < 2 ) {
-			setSearchResults( [] );
-			return;
-		}
-
-		try {
-			const results = await apiFetch( {
-				path: `/wp/v2/search?search=${ encodeURIComponent(
-					searchTerm
-				) }&type=post&subtype=any&per_page=10`,
-			} );
-			setSearchResults( results );
-		} catch {
-			// Ignore search errors.
-		}
-	};
-
 	const handleLinkPost = async () => {
-		if ( ! linkPostId ) return;
+		if ( ! selectedPost ) return;
 		setLinkingPost( true );
 		setError( null );
 
@@ -135,11 +119,11 @@ export default function EventLinkModal( {
 				path: `/fair-events/v1/event-dates/${ eventDateId }/link-post`,
 				method: 'POST',
 				data: {
-					post_id: Number.parseInt( linkPostId, 10 ),
+					post_id: selectedPost.id,
 				},
 			} );
-			setLinkPostId( '' );
-			setSearchResults( [] );
+			setSelectedPost( null );
+			setSearchKey( ( key ) => key + 1 );
 			onSaved( updated );
 		} catch ( err ) {
 			setError(
@@ -351,41 +335,12 @@ export default function EventLinkModal( {
 							<h3 style={ { margin: 0 } }>
 								{ __( 'Link Existing Post', 'fair-events' ) }
 							</h3>
-							<TextControl
-								label={ __(
-									'Search posts by title',
-									'fair-events'
-								) }
-								onChange={ handleSearchPosts }
-								placeholder={ __(
-									'Start typing to search...',
-									'fair-events'
-								) }
+							<PostSearchField
+								key={ searchKey }
+								selectedPost={ selectedPost }
+								onSelect={ setSelectedPost }
 							/>
-							{ searchResults.length > 0 && (
-								<SelectControl
-									label={ __(
-										'Select a post',
-										'fair-events'
-									) }
-									value={ linkPostId }
-									options={ [
-										{
-											label: __(
-												'Select...',
-												'fair-events'
-											),
-											value: '',
-										},
-										...searchResults.map( ( r ) => ( {
-											label: decodeEntityText( r.title ),
-											value: String( r.id ),
-										} ) ),
-									] }
-									onChange={ setLinkPostId }
-								/>
-							) }
-							{ linkPostId && (
+							{ selectedPost && (
 								<Button
 									variant="primary"
 									onClick={ handleLinkPost }

@@ -7,9 +7,9 @@ import {
 	CheckboxControl,
 	Modal,
 	Notice,
+	SearchControl,
 	Spinner,
 	SelectControl,
-	TextControl,
 	TextareaControl,
 	__experimentalVStack as VStack,
 	__experimentalHStack as HStack,
@@ -2269,18 +2269,18 @@ export default function EventAudience( {
 								</HStack>
 
 								<HStack spacing={ 4 } wrap alignment="bottom">
-									<TextControl
+									<SearchControl
 										label={ __(
 											'Search',
 											'fair-audience'
 										) }
+										hideLabelFromVision={ false }
 										value={ searchText }
 										onChange={ setSearchText }
 										placeholder={ __(
 											'Name, email, reference…',
 											'fair-audience'
 										) }
-										__nextHasNoMarginBottom
 									/>
 									<SelectControl
 										label={ __( 'Role', 'fair-audience' ) }
@@ -2711,30 +2711,18 @@ export default function EventAudience( {
 								) }
 							</p>
 
-							<div
-								style={ {
-									display: 'flex',
-									gap: '10px',
-									marginBottom: '10px',
-									alignItems: 'center',
-								} }
-							>
-								<input
-									type="text"
+							<div style={ { marginBottom: '10px' } }>
+								<SearchControl
+									label={ __(
+										'Search by name or email',
+										'fair-audience'
+									) }
+									value={ mailingSearch }
+									onChange={ setMailingSearch }
 									placeholder={ __(
 										'Search by name or email…',
 										'fair-audience'
 									) }
-									value={ mailingSearch }
-									onChange={ ( e ) =>
-										setMailingSearch( e.target.value )
-									}
-									style={ {
-										flex: 1,
-										padding: '8px 12px',
-										border: '1px solid #ddd',
-										borderRadius: '4px',
-									} }
 								/>
 							</div>
 

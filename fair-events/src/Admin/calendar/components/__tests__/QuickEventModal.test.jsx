@@ -776,6 +776,11 @@ describe( 'QuickEventModal failure recovery (#2823)', () => {
 		fireEvent.change( await screen.findByLabelText( 'Select a post' ), {
 			target: { value: '7' },
 		} );
+		// The chosen post and its title outlive the search that found it.
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Reset search' } )
+		);
+		expect( screen.getByLabelText( 'Select a post' ) ).toHaveValue( '7' );
 
 		fireEvent.click(
 			screen.getByRole( 'button', { name: 'Create Event' } )
