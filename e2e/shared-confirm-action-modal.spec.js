@@ -291,9 +291,10 @@ test.describe( 'Shared confirmation dialog (#2228)', () => {
 		await page.goto( '/wp-admin/admin.php?page=fair-events-sources' );
 		await exerciseConfirmation( page, {
 			open: async () => {
-				const trigger = page.getByRole( 'button', {
-					name: `More actions for “${ LONG }”`,
-				} );
+				const trigger = page
+					.getByRole( 'row' )
+					.filter( { has: page.getByRole( 'link', { name: LONG } ) } )
+					.getByRole( 'button', { name: 'Actions' } );
 				await trigger.click();
 				await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
 				return trigger;

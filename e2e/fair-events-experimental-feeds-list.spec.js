@@ -1,7 +1,7 @@
 /**
- * Event Feeds list on the shared admin table (#2206): identity, status,
- * keyboard-operable row menus, copy feedback, deletion focus and the
- * stacked layout on narrow screens.
+ * Event Feeds list in WordPress DataViews (#2830): identity, status,
+ * keyboard-operable row menus, copy feedback, focus after dialogs and
+ * reachable actions on narrow screens.
  *
  * Needs a current `npm run build` in fair-events-experimental.
  */
@@ -31,7 +31,13 @@ const row = ( page, name ) =>
 	} );
 
 const moreButton = ( page, name ) =>
-	page.getByRole( 'button', { name: `More actions for “${ name }”` } );
+	row( page, name ).getByRole( 'button', { name: 'Actions' } );
+
+// The admin bar has menus too.
+const actionsMenu = ( page ) => page.getByRole( 'menu', { name: 'Actions' } );
+
+const editButton = ( page, name ) =>
+	row( page, name ).getByRole( 'button', { name: 'Edit' } );
 
 test.describe( 'Fair Events Experimental — Event Feeds list', () => {
 	test.beforeAll( async ( { browser }, testInfo ) => {
@@ -109,6 +115,12 @@ test.describe( 'Fair Events Experimental — Event Feeds list', () => {
 		await openList( page );
 
 		const keep = row( page, KEEP );
+		await expect(
+			keep.getByRole( 'link', { name: KEEP } )
+		).toHaveAttribute(
+			'href',
+			`admin.php?page=fair-events-source-view&source_id=${ created[ 0 ] }`
+		);
 		await expect( keep.getByText( KEEP_SLUG ) ).toBeVisible();
 		await expect( keep.getByText( 'Enabled' ) ).toBeVisible();
 		await expect(
@@ -121,11 +133,10 @@ test.describe( 'Fair Events Experimental — Event Feeds list', () => {
 		const trigger = moreButton( page, KEEP );
 		await trigger.focus();
 		await page.keyboard.press( 'Enter' );
-		const menu = page.getByRole( 'menu', {
-			name: `More actions for “${ KEEP }”`,
-		} );
+		const menu = actionsMenu( page );
 		await expect( menu ).toBeVisible();
 		await expect( menu.getByRole( 'menuitem' ) ).toHaveText( [
+			'Edit',
 			'Copy iCal feed URL',
 			'Copy JSON API URL',
 			'Delete',
@@ -133,15 +144,16 @@ test.describe( 'Fair Events Experimental — Event Feeds list', () => {
 
 		await expect( trigger ).toHaveAttribute( 'aria-expanded', 'true' );
 
-		// Escape straight away, without waiting for focus to enter the menu:
-		// the popover moves focus one task after opening, and an Escape that
-		// arrived first used to be lost on the trigger (#2440).
 		await page.keyboard.press( 'Escape' );
 		await expect( menu ).toBeHidden();
 		await expect( trigger ).toBeFocused();
 		await expect( trigger ).toHaveAttribute( 'aria-expanded', 'false' );
 
 		await page.keyboard.press( 'Enter' );
+		await expect(
+			menu.getByRole( 'menuitem', { name: 'Edit' } )
+		).toBeFocused();
+		await page.keyboard.press( 'ArrowDown' );
 		await expect(
 			menu.getByRole( 'menuitem', { name: 'Copy iCal feed URL' } )
 		).toBeFocused();
@@ -162,8 +174,9 @@ test.describe( 'Fair Events Experimental — Event Feeds list', () => {
 
 		await page.keyboard.press( 'Enter' );
 		await expect(
-			menu.getByRole( 'menuitem', { name: 'Copy iCal feed URL' } )
+			menu.getByRole( 'menuitem', { name: 'Edit' } )
 		).toBeFocused();
+		await page.keyboard.press( 'ArrowDown' );
 		await page.keyboard.press( 'ArrowDown' );
 		await expect(
 			menu.getByRole( 'menuitem', { name: 'Copy JSON API URL' } )
@@ -183,12 +196,12 @@ test.describe( 'Fair Events Experimental — Event Feeds list', () => {
 		);
 	} );
 
-	test( 'returns focus to Edit after closing the editor', async ( {
+	test( 'returns focus to Edit after closing or saving the editor', async ( {
 		page,
 	} ) => {
 		await openList( page );
 
-		const edit = page.getByRole( 'button', { name: `Edit “${ KEEP }”` } );
+		const edit = editButton( page, KEEP );
 		await edit.focus();
 		await page.keyboard.press( 'Enter' );
 		const dialog = page.getByRole( 'dialog', { name: 'Edit Event Feed' } );
@@ -196,6 +209,19 @@ test.describe( 'Fair Events Experimental — Event Feeds list', () => {
 		await page.keyboard.press( 'Escape' );
 
 		await expect( dialog ).toBeHidden();
+		await expect( edit ).toBeFocused();
+
+		// Saving reloads the list, which makes the table inert for a moment.
+		await page.keyboard.press( 'Enter' );
+		await dialog
+			.getByRole( 'button', { name: 'Update event feed' } )
+			.click();
+		await expect( dialog ).toBeHidden();
+		await expect(
+			page
+				.locator( '.components-notice__content' )
+				.getByText( 'Event feed updated.' )
+		).toBeVisible();
 		await expect( edit ).toBeFocused();
 	} );
 
@@ -214,6 +240,8 @@ test.describe( 'Fair Events Experimental — Event Feeds list', () => {
 		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
 		await expect( dialog ).toBeHidden();
 		await expect( trigger ).toBeFocused();
+		await openList( page );
+		await expect( row( page, DOOMED ) ).toBeVisible();
 
 		await trigger.click();
 		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
@@ -233,28 +261,44 @@ test.describe( 'Fair Events Experimental — Event Feeds list', () => {
 		await expect(
 			page.getByRole( 'heading', { name: 'Event Feeds' } )
 		).toBeFocused();
-		await expect( page.getByRole( 'link', { name: KEEP } ) ).toBeVisible();
+
+		await openList( page );
+		await expect( page.getByRole( 'link', { name: DOOMED } ) ).toHaveCount(
+			0
+		);
 	} );
 
 	for ( const [ label, width, height ] of [
 		[ 'tablet', 768, 1024 ],
 		[ 'mobile', 375, 812 ],
 	] ) {
-		test( `stacks rows without horizontal scrolling on ${ label }`, async ( {
+		test( `keeps every action reachable without page overflow on ${ label }`, async ( {
 			page,
 		} ) => {
 			await page.setViewportSize( { width, height } );
 			await openList( page );
 
 			await expect(
-				page.getByRole( 'columnheader', { name: 'Status' } )
-			).toBeHidden();
-			const keep = row( page, KEEP );
-			await expect( keep.getByText( 'Enabled' ) ).toBeVisible();
-			await expect(
-				keep.getByRole( 'button', { name: `Edit “${ KEEP }”` } )
+				row( page, KEEP ).getByText( 'Enabled' )
 			).toBeVisible();
-			await expect( moreButton( page, KEEP ) ).toBeVisible();
+			const trigger = moreButton( page, KEEP );
+			await expect( trigger ).toBeInViewport( { ratio: 1 } );
+			await trigger.click();
+			const menu = actionsMenu( page );
+			await expect( menu.getByRole( 'menuitem' ) ).toHaveText( [
+				'Edit',
+				'Copy iCal feed URL',
+				'Copy JSON API URL',
+				'Delete',
+			] );
+			await menu.getByRole( 'menuitem', { name: 'Edit' } ).click();
+			const dialog = page.getByRole( 'dialog', {
+				name: 'Edit Event Feed',
+			} );
+			await expect( dialog ).toBeVisible();
+			await page.keyboard.press( 'Escape' );
+			await expect( dialog ).toBeHidden();
+			await expect( trigger ).toBeFocused();
 			const overflow = await page.evaluate(
 				() =>
 					document.documentElement.scrollWidth >

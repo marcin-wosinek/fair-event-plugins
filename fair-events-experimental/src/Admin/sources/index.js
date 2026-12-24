@@ -13,6 +13,7 @@ import 'fair-events-shared/src/admin-table/style.css';
  * Internal dependencies
  */
 import SourcesList from './SourcesList.js';
+import './style.css';
 
 // Render the app when DOM is ready
 domReady( () => {
