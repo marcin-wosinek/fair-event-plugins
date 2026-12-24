@@ -7,14 +7,21 @@ import { act, render, screen, fireEvent } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import SplitModal from '../SplitModal.js';
 import {
-	SEARCH_PLACEHOLDER,
 	LOCAL_RESULT,
 	EXTERNAL_RESULT,
+	applyUrl,
+	deferred,
+	eventFields,
+	isLookup,
 	lookupCalls,
+	option,
+	pickFirstByKeyboard,
 	respondWithResults,
 	savedData,
 	searchIn,
-	resultButton,
+	stubScrollIntoView,
+	suggestions,
+	urlFields,
 } from './helpers/eventLinkLookup.js';
 
 jest.mock( '@wordpress/api-fetch' );
@@ -327,8 +334,8 @@ describe( 'SplitModal', () => {
 	} );
 
 	describe( 'allocation event links', () => {
-		const searchInputs = () =>
-			screen.queryAllByPlaceholderText( SEARCH_PLACEHOLDER );
+		stubScrollIntoView();
+
 		const sentLinks = () =>
 			savedData().allocations.map( ( a ) => [
 				a.event_url,
@@ -364,22 +371,20 @@ describe( 'SplitModal', () => {
 			respondWithResults( [ LOCAL_RESULT, EXTERNAL_RESULT ] );
 			renderLinked( TAGGED_ENTRY );
 
-			expect( searchInputs() ).toHaveLength( 2 );
-			await searchIn( searchInputs()[ 0 ], 'Work' );
+			expect( eventFields() ).toHaveLength( 2 );
+			await searchIn( eventFields()[ 0 ], 'Work' );
 
 			// Only the row being searched lists results.
-			expect( searchInputs()[ 1 ] ).toHaveValue( '' );
+			expect( eventFields()[ 1 ] ).toHaveValue( '' );
 			expect(
-				screen.getAllByRole( 'button', { name: /Workshop & Jam/ } )
+				screen.getAllByRole( 'option', { name: /Workshop & Jam/ } )
 			).toHaveLength( 1 );
 
-			fireEvent.click( resultButton( /Workshop & Jam/ ) );
-			expect( searchInputs() ).toHaveLength( 1 );
+			fireEvent.click( option( /Workshop & Jam/ ) );
+			expect( eventFields() ).toHaveLength( 1 );
 
-			await searchIn( searchInputs()[ 0 ], 'park' );
-			fireEvent.keyDown( resultButton( /Workshop in the park/ ), {
-				key: 'Enter',
-			} );
+			await searchIn( eventFields()[ 0 ], 'park' );
+			pickFirstByKeyboard( eventFields()[ 0 ] );
 
 			expect(
 				screen.getByText( LOCAL_RESULT.display_url )
@@ -426,10 +431,7 @@ describe( 'SplitModal', () => {
 
 			// Clear the first row and paste a URL in its place.
 			fireEvent.click( clearButtons()[ 0 ] );
-			await searchIn( searchInputs()[ 0 ], 'https://example.org/meetup' );
-			fireEvent.click(
-				screen.getByRole( 'button', { name: 'Use this URL' } )
-			);
+			applyUrl( urlFields()[ 0 ], 'https://example.org/meetup' );
 			await submit( 'Update Split' );
 
 			expect( lookupCalls() ).toHaveLength( 0 );
@@ -454,13 +456,62 @@ describe( 'SplitModal', () => {
 			} );
 
 			fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
-			expect( searchInputs() ).toHaveLength( 2 );
+			expect( eventFields() ).toHaveLength( 2 );
 			await submit( 'Update Split' );
 
 			expect( sentLinks() ).toEqual( [
 				[ null, null ],
 				[ null, null ],
 			] );
+		} );
+
+		it( 'keeps a pending search and typed URL with their row when another is removed', async () => {
+			const pending = deferred();
+			apiFetch.mockImplementation( ( options ) =>
+				isLookup( options ) ? pending.promise : Promise.resolve( {} )
+			);
+			renderLinked( TAGGED_ENTRY );
+			fireEvent.click(
+				screen.getByRole( 'button', { name: '+ Add Row' } )
+			);
+
+			// The first row searches, the last has an unapplied URL.
+			await searchIn( eventFields()[ 0 ], 'Work' );
+			fireEvent.change( urlFields()[ 2 ], {
+				target: { value: 'https://example.org/third' },
+			} );
+			fireEvent.click(
+				screen.getAllByRole( 'button', { name: 'Remove' } )[ 0 ]
+			);
+			await act( async () => {
+				pending.resolve( [ LOCAL_RESULT ] );
+			} );
+
+			expect( suggestions() ).toEqual( [] );
+			expect( eventFields().map( ( el ) => el.value ) ).toEqual( [
+				'',
+				'',
+			] );
+			expect( urlFields().map( ( el ) => el.value ) ).toEqual( [
+				'',
+				'https://example.org/third',
+			] );
+
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Use this URL' } )
+			);
+			screen
+				.getAllByLabelText( 'Amount' )
+				.forEach( ( el ) =>
+					fireEvent.change( el, { target: { value: '50' } } )
+				);
+			await submit( 'Split Entry' );
+			expect( sentLinks() ).toEqual( [
+				[ null, null ],
+				[ 'https://example.org/third', null ],
+			] );
+			// The row identity stays in the dialog.
+			expect( savedData().allocations[ 0 ] ).not.toHaveProperty( 'key' );
 		} );
 	} );
 

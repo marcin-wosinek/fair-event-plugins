@@ -12,6 +12,7 @@ import {
 	SingleParticipantSelector,
 	useItemSelection,
 	eligibleSelection,
+	eventIdentity,
 	filterBySearch,
 	participantIdentity,
 	participantSearchFields,
@@ -664,5 +665,26 @@ describe( 'SingleParticipantSelector', () => {
 				'none'
 			);
 		} );
+	} );
+} );
+
+describe( 'eventIdentity', () => {
+	it( 'decodes the title once and adds the start', () => {
+		expect(
+			eventIdentity( {
+				id: 1,
+				title: 'Rock &amp;amp; Roll ',
+				start_date: '2026-05-01',
+			} )
+		).toEqual( { name: 'Rock &amp; Roll', detail: 'May 1, 2026' } );
+	} );
+
+	it( 'names an untitled, undated event', () => {
+		const event = { id: 4, title: null, start_date: null };
+		expect( eventIdentity( event, '(untitled event)' ) ).toEqual( {
+			name: '(untitled event)',
+			detail: '',
+		} );
+		expect( eventIdentity( event ).name ).toBe( '#4' );
 	} );
 } );

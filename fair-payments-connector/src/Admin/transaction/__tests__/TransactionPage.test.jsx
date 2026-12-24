@@ -82,11 +82,18 @@ async function search( row, text ) {
 	fireEvent.click(
 		within( row ).getByRole( 'button', { name: /Add|Edit/ } )
 	);
-	fireEvent.change(
-		await within( row ).findByPlaceholderText( 'Search by event title…' ),
-		{ target: { value: text } }
-	);
+	const field = within( row ).getByRole( 'combobox', { name: 'Event' } );
+	fireEvent.focus( field );
+	fireEvent.change( field, { target: { value: text } } );
 }
+
+// jsdom has no layout; the suggestions scroll the active option.
+beforeAll( () => {
+	window.HTMLElement.prototype.scrollIntoView = jest.fn();
+} );
+afterAll( () => {
+	delete window.HTMLElement.prototype.scrollIntoView;
+} );
 
 beforeEach( () => {
 	setTransactionId( BASE_TRANSACTION.id );
@@ -174,7 +181,8 @@ describe( 'TransactionPage — Event field', () => {
 					},
 					{
 						id: 7,
-						title: 'Weekly Standup',
+						// Goes by the series title.
+						title: null,
 						start_date: '2027-04-08',
 						start_time: '09:00:00',
 						occurrence_type: 'generated',
@@ -194,7 +202,7 @@ describe( 'TransactionPage — Event field', () => {
 		await search( row, 'Weekly' );
 
 		// Only the two individual occurrences are offered — never the master.
-		const options = await within( row ).findAllByRole( 'button', {
+		const options = await within( row ).findAllByRole( 'option', {
 			name: /Weekly Standup/,
 		} );
 		expect( options ).toHaveLength( 2 );
@@ -276,7 +284,9 @@ describe( 'TransactionPage — Event field', () => {
 		await search( row, 'Weekly' );
 
 		expect(
-			await within( row ).findByText( 'Search failed. Please try again.' )
+			await within( row ).findByText( 'network error', {
+				selector: '.components-notice__content',
+			} )
 		).toBeInTheDocument();
 	} );
 
@@ -316,7 +326,7 @@ describe( 'TransactionPage — Event field', () => {
 		const row = await getEventRow();
 		await search( row, 'Spring' );
 		fireEvent.click(
-			await within( row ).findByRole( 'button', {
+			await within( row ).findByRole( 'option', {
 				name: /Spring Meetup/,
 			} )
 		);
@@ -326,6 +336,100 @@ describe( 'TransactionPage — Event field', () => {
 				selector: '.components-notice__content',
 			} )
 		).toBeInTheDocument();
+	} );
+
+	it( 'locks the editor while saving and allows a retry after a failure', async () => {
+		const event = { title: 'Spring Meetup', start_date: '2027-03-01' };
+		const linked = {
+			...BASE_TRANSACTION,
+			event_date_id: 7,
+			event: { ...event, id: 7, manage_url: 'manage-7' },
+		};
+		let fail;
+		const onUpdate = jest.fn(
+			() =>
+				new Promise( ( resolve, reject ) => {
+					fail = reject;
+				} )
+		);
+		mockApiFetch( {
+			transaction: linked,
+			onUpdate,
+			// The same name on another date.
+			searchResults: [ { ...event, id: 8, start_date: '2027-05-01' } ],
+		} );
+		render( <TransactionPage /> );
+		await screen.findByRole( 'link', { name: /Spring Meetup/ } );
+		const row = await getEventRow();
+		const field = () => within( row ).getByRole( 'combobox' );
+		const button = ( name ) =>
+			within( row ).getByRole( 'button', { name } );
+		const choose = async () => {
+			fireEvent.focus( field() );
+			fireEvent.change( field(), { target: { value: 'Spring' } } );
+			await within( row ).findByRole( 'option', { name: /May 1/ } );
+			// The new result comes after the linked event.
+			fireEvent.keyDown( field(), {
+				key: 'ArrowDown',
+				code: 'ArrowDown',
+			} );
+			const active = field().getAttribute( 'aria-activedescendant' );
+			if (
+				! /May 1/.test( document.getElementById( active ).textContent )
+			) {
+				fireEvent.keyDown( field(), {
+					key: 'ArrowDown',
+					code: 'ArrowDown',
+				} );
+			}
+			await act( async () => {
+				fireEvent.keyDown( field(), { key: 'Enter', code: 'Enter' } );
+			} );
+		};
+
+		fireEvent.click( button( 'Edit' ) );
+		expect( field() ).toHaveValue( 'Spring Meetup — March 1, 2027' );
+		await choose();
+		expect( onUpdate ).toHaveBeenCalledTimes( 1 );
+		expect( onUpdate ).toHaveBeenCalledWith( { event_date_id: 8 } );
+		expect( field() ).toBeDisabled();
+		expect( button( 'Remove' ) ).toBeDisabled();
+		expect( button( 'Cancel' ) ).toBeDisabled();
+
+		await act( async () => fail( new Error( 'Update failed' ) ) );
+		expect( field() ).toBeEnabled();
+		expect( field() ).toHaveValue( 'Spring Meetup — March 1, 2027' );
+
+		onUpdate.mockResolvedValue( {
+			...linked,
+			event_date_id: 8,
+			event: { ...linked.event, id: 8, manage_url: 'manage-8' },
+		} );
+		await choose();
+		expect(
+			await screen.findByRole( 'link', { name: /Spring Meetup/ } )
+		).toHaveAttribute( 'href', 'manage-8' );
+		expect( onUpdate ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'names an unresolved link by its ID while editing, and cancels', async () => {
+		const onUpdate = jest.fn();
+		mockApiFetch( {
+			transaction: { ...BASE_TRANSACTION, event_date_id: 99 },
+			onUpdate,
+		} );
+		render( <TransactionPage /> );
+		await screen.findByText( '#99' );
+		const row = await getEventRow();
+		fireEvent.click(
+			within( row ).getByRole( 'button', { name: 'Edit' } )
+		);
+		expect( within( row ).getByRole( 'combobox' ) ).toHaveValue( '#99' );
+		fireEvent.click(
+			within( row ).getByRole( 'button', { name: 'Cancel' } )
+		);
+		expect( within( row ).getByText( '#99' ) ).toBeInTheDocument();
+		expect( onUpdate ).not.toHaveBeenCalled();
 	} );
 } );
 
@@ -354,14 +458,6 @@ describe( 'TransactionPage — Participant field', () => {
 		participant_id: 6,
 		participant: BRUNO,
 	};
-
-	// jsdom has no layout; the suggestions scroll the active option.
-	beforeAll( () => {
-		window.HTMLElement.prototype.scrollIntoView = jest.fn();
-	} );
-	afterAll( () => {
-		delete window.HTMLElement.prototype.scrollIntoView;
-	} );
 
 	function mockParticipantApi( { transaction, onUpdate, onSearch } ) {
 		apiFetch.mockImplementation( ( options ) => {

@@ -9,3 +9,4 @@ export { useItemSelection, eligibleSelection } from './useItemSelection.js';
 export { useSearchResults } from './useSearchResults.js';
 export { filterBySearch, isSearchActive, matchesSearch } from './search.js';
 export { participantIdentity, participantSearchFields } from './identity.js';
+export { eventIdentity } from './eventIdentity.js';
