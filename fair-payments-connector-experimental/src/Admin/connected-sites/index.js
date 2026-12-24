@@ -8,6 +8,7 @@ import { createRoot } from '@wordpress/element';
  * Internal dependencies
  */
 import ConnectedSitesApp from './ConnectedSitesApp.js';
+import './style.css';
 
 /**
  * Initialize the connected sites page

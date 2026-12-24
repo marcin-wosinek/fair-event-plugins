@@ -1,0 +1,37 @@
+/**
+ * Connected Sites admin page styles, on top of the DataViews stylesheet.
+ *
+ * The package is marked free of side effects, so webpack drops a stylesheet
+ * imported from JavaScript; importing it here keeps it.
+ */
+
+@import "@wordpress/dataviews/build-style/style.css";
+
+.fair-payments-connector-connected-sites-page .dataviews-wrapper {
+	height: auto;
+}
+
+/* Long labels, addresses and scope lists wrap instead of being cut off. */
+.fair-payments-connector-connected-sites-page
+	.dataviews-view-table
+	.dataviews-view-table__cell-content-wrapper {
+	min-width: 0;
+	overflow-wrap: break-word;
+	white-space: normal;
+}
+
+/* An address has no spaces to wrap at. */
+.fair-payments-connector-connected-sites-url {
+	overflow-wrap: anywhere;
+}
+
+/* Room for two buttons side by side. */
+.fair-payments-connector-connected-sites-actions {
+	min-width: 136px;
+}
+
+/* On narrow screens the buttons are under the label. */
+.fair-payments-connector-connected-sites-page
+	.dataviews-view-table__primary-column-content {
+	row-gap: 6px;
+}
