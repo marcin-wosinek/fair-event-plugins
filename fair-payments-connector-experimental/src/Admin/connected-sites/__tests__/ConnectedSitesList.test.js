@@ -228,10 +228,7 @@ describe( 'ConnectedSitesApp — row actions (#2832)', () => {
 			const change = deferred();
 			mockApi( {
 				listSites: () =>
-					Promise.resolve( [
-						zebra,
-						{ ...apple, enabled: true },
-					] ),
+					Promise.resolve( [ zebra, { ...apple, enabled: true } ] ),
 				change: () => change.promise,
 			} );
 			await renderApp();
@@ -264,7 +261,9 @@ describe( 'ConnectedSitesApp — row actions (#2832)', () => {
 
 		expect( screen.queryByText( zebra.label ) ).not.toBeInTheDocument();
 		expect( rowOf( apple ) ).toBeInTheDocument();
-		expect( screen.getByRole( 'button', { name: 'Add Site' } ) ).toHaveFocus();
+		expect(
+			screen.getByRole( 'button', { name: 'Add Site' } )
+		).toHaveFocus();
 	} );
 
 	it( 'ignores a list answer overtaken by a newer request', async () => {
