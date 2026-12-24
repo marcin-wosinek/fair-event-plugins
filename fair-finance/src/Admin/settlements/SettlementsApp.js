@@ -130,7 +130,8 @@ export default function SettlementsApp() {
 				}
 			}
 		};
-		load();
+		// Every failure is handled inside.
+		void load();
 
 		return () => {
 			superseded = true;
