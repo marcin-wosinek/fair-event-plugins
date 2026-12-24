@@ -382,8 +382,9 @@ Manual only — **Actions → Publish to WordPress.org SVN → Run workflow**. I
 - `plugin` — one of `fair-events`, `fair-audience`, `fair-timetable`, `fair-payments-connector`, `fair-calendar-button`.
 - `version` — semver string (e.g. `1.2.3`). Validated against `^[0-9]+\.[0-9]+\.[0-9]+$`.
 - `dry_run` — defaults to `true`. When `true`, the workflow performs every step except the final `svn ci` and prints `svn status` so you can confirm the staged changes.
+- `tag_only` — defaults to `false`. When `true`, the workflow only adds a missing `tags/<version>/` and leaves trunk, listing assets and the stable version alone. See [Backfilling a historical version](#backfilling-a-historical-version).
 
-The first step validates both values, before checkout or any other side effect, and fails on anything else. Later steps read the inputs from environment variables, never from expressions inside a script, so a supplied value is never run as shell syntax.
+The first step validates `plugin` and `version`, before checkout or any other side effect, and fails on anything else. Later steps read the inputs from environment variables, never from expressions inside a script, so a supplied value is never run as shell syntax.
 
 ### Two checkouts
 
@@ -458,6 +459,31 @@ default and locale sets must be re-captured together whenever the plugin UI
 changes, or the listing's localized gallery drifts out of sync with the
 English one.
 
+### Backfilling a historical version
+
+Standard publishing refreshes trunk and assets, so it must not be used for a
+version older than the published one. Set `tag_only=true` to add only the
+missing tag. For example, to backfill Fair Timetable 0.6.4:
+
+1. Run the workflow with `plugin=fair-timetable`, `version=0.6.4`,
+   `tag_only=true`, `dry_run=true`.
+2. Inspect the `svn status` output. Every line must be an addition (`A`)
+   under `tags/0.6.4`.
+3. Re-run with `tag_only=true` and `dry_run=false` to commit the tag.
+
+`tag_only` and `dry_run` are independent, and both archive paths (reuse and
+rebuild) work with it. The run fails without committing when:
+
+- `tags/<version>` already exists. An existing tag is never replaced.
+- The version is not strictly older than the `Stable tag` in the published
+  `trunk/readme.txt`, or that value is not `MAJOR.MINOR.PATCH`.
+- The stable version's own tag directory does not exist.
+- The SVN working copy holds any change other than the new tag's additions.
+- Someone else creates the same tag before the commit.
+
+WordPress.org reads the stable version from trunk's readme, so the published
+release stays the same.
+
 ### Preparation command
 
 The workflow prepares the SVN tag with
@@ -486,6 +512,9 @@ takes the version from the plugin's `package.json` and uses rebuild mode;
   block-documentation checks. The archive is then extracted to a temporary
   directory. Only `tags/<version>` is removed, plus trunk's contents in
   reuse mode.
+- **Tag only** (`--tag-only`) works with either mode. It checks eligibility
+  before building and again before copying, adds `tags/<version>`, and
+  removes nothing from the working copy.
 
 `scripts/__tests__/svn-tag.test.mjs` covers both modes in a temporary
 local SVN working copy. Its synthetic plugin, version and archive manifest
@@ -493,7 +522,8 @@ live in `scripts/__tests__/fixtures/svn-release.mjs`.
 `scripts/__tests__/publish-workflow.test.mjs` uses the same fixture to run
 the workflow's steps in order, with their conditions and working
 directories, against a fake `gh`. It covers reuse, both rebuild cases, the
-lookup failures and an invalid downloaded ZIP, all as dry runs.
+lookup failures and an invalid downloaded ZIP as dry runs. Tag-only runs
+and live commits are covered too, against the temporary local repository.
 `scripts/__tests__/release-asset.test.mjs` covers the lookup on its own.
 
 ### Optional hardening

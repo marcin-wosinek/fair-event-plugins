@@ -464,6 +464,7 @@ function publishSteps() {
 
 const REBUILD = "steps.asset.outputs.mode == 'rebuild'";
 const REUSE = "steps.asset.outputs.mode == 'reuse'";
+const NOT_TAG_ONLY = 'inputs.tag_only == false';
 
 test( 'publish: the release lookup runs before any build dependency installs', () => {
 	const steps = publishSteps();
@@ -487,18 +488,18 @@ test( 'publish: the release lookup runs before any build dependency installs', (
 	}
 	assert.equal(
 		steps.find( ( [ step ] ) => step === 'Refresh trunk and assets' )[ 1 ],
-		REBUILD
+		`${ REBUILD } && ${ NOT_TAG_ONLY }`
 	);
 	assert.equal(
 		steps.find( ( [ step ] ) => step === 'Refresh assets' )[ 1 ],
-		REUSE
+		`${ REUSE } && ${ NOT_TAG_ONLY }`
 	);
 	// Every other conditional step is one of the two dry-run gates.
 	for ( const [ name, condition ] of steps ) {
 		if ( condition ) {
 			assert.match(
 				condition,
-				/^(steps\.asset\.outputs\.mode == '(reuse|rebuild)'|inputs\.dry_run == (true|false))$/,
+				/^(steps\.asset\.outputs\.mode == '(reuse|rebuild)'( && inputs\.tag_only == false)?|inputs\.dry_run == (true|false))$/,
 				name
 			);
 		}
@@ -572,6 +573,15 @@ test( 'publish: the tag source and the tooling come from separate checkouts', ()
 			name
 		);
 	}
+} );
+
+test( 'publish: tag-only is an optional input that defaults to off', () => {
+	const text = workflowText( 'publish-to-svn' );
+	assert.match(
+		text,
+		/tag_only:\n\s+description: .+\n\s+required: false\n\s+type: boolean\n\s+default: false/
+	);
+	assert.match( text, /TAG_ONLY: \$\{\{ inputs\.tag_only \}\}/ );
 } );
 
 test( 'publish: dry run stays the default and gates the SVN commit', () => {

@@ -25,6 +25,11 @@ on:
                 required: true
                 type: boolean
                 default: true
+            tag_only:
+                description: Tag only (add a missing version older than the stable tag; leave trunk and assets unchanged)
+                required: false
+                type: boolean
+                default: false
 
 jobs:
     publish:
@@ -35,6 +40,7 @@ jobs:
         env:
             PLUGIN: ${{ inputs.plugin }}
             VERSION: ${{ inputs.version }}
+            TAG_ONLY: ${{ inputs.tag_only }}
 
         steps:
             # Runs before checkout and every side effect. The messages never
@@ -154,11 +160,18 @@ jobs:
             # Passes the plugin, dispatch version, selected mode and release
             # checkout explicitly. The command rejects a version that differs
             # from the tagged package.json before changing anything (#2503).
+            # With --tag-only it also rejects an existing tag and a version
+            # that is not older than the published stable tag (#2891).
             - name: Create SVN tag from dist archive
               env:
                   COMPOSER_HOME: ${{ runner.temp }}/wp-cli-composer
                   SVN_TAG_MODE: ${{ steps.asset.outputs.mode }}
-              run: node tools/scripts/svn-tag.cjs "$PLUGIN" --version "$VERSION" --mode "$SVN_TAG_MODE" --root release
+              run: |
+                  options=()
+                  if [ "$TAG_ONLY" = true ]; then
+                      options+=(--tag-only)
+                  fi
+                  node tools/scripts/svn-tag.cjs "$PLUGIN" --version "$VERSION" --mode "$SVN_TAG_MODE" --root release "${options[@]}"
 
             # Guards both the reuse and rebuild branches against shipping a
             # ZIP whose entry point requires a file the archive doesn't
@@ -170,25 +183,45 @@ jobs:
             # Rebuild path: refresh trunk + assets from source. Reuse path: trunk
             # is already populated from the extracted build by svn:tag, so only
             # the wordpress.org assets (banners/screenshots) need copying.
+            # Tag-only publishing skips both.
             - name: Refresh trunk and assets
-              if: ${{ steps.asset.outputs.mode == 'rebuild' }}
+              if: ${{ steps.asset.outputs.mode == 'rebuild' && inputs.tag_only == false }}
               working-directory: release
               run: npm run svn:copy -w "$PLUGIN"
 
             - name: Refresh assets
-              if: ${{ steps.asset.outputs.mode == 'reuse' }}
+              if: ${{ steps.asset.outputs.mode == 'reuse' && inputs.tag_only == false }}
               working-directory: release/${{ inputs.plugin }}
               run: |
                   if [ -d assets ]; then
                       cp assets/* svn/assets/
                   fi
 
+            # Tag-only: the whole working copy may hold nothing but the
+            # additions that make up the new tag. `--no-ignore` keeps files
+            # matching SVN's default ignores from being dropped silently.
             - name: Stage SVN changes
               working-directory: release/${{ inputs.plugin }}/svn
               run: |
-                  svn add --force trunk assets "tags/$VERSION"
+                  if [ "$TAG_ONLY" != true ]; then
+                      svn add --force trunk assets "tags/$VERSION"
+                      echo "=== svn status ==="
+                      svn status
+                      exit 0
+                  fi
+                  svn add --force --no-ignore "tags/$VERSION"
                   echo "=== svn status ==="
-                  svn status
+                  status="$(svn status --no-ignore)"
+                  printf '%s\n' "$status"
+                  printf '%s\n' "$status" | TAG="tags/$VERSION" awk '
+                      { path = substr($0, 9) }
+                      !/^A[ M]      / || (path != ENVIRON["TAG"] && index(path, ENVIRON["TAG"] "/") != 1) { unexpected = 1 }
+                      path == ENVIRON["TAG"] { added = 1 }
+                      END { exit (unexpected || !added) }
+                  ' || {
+                      echo "::error::Tag-only publishing may only add tags/$VERSION, but the SVN working copy has other changes."
+                      exit 1
+                  }
 
             - name: Commit to WordPress.org SVN
               if: ${{ inputs.dry_run == false }}
@@ -196,13 +229,20 @@ jobs:
               env:
                   SVN_USER: ${{ secrets.WPORG_SVN_USERNAME }}
                   SVN_PASS: ${{ secrets.WPORG_SVN_PASSWORD }}
+              # Tag-only commits name the new tag as the only target. The
+              # commit fails if someone else created the tag meanwhile.
               run: |
+                  targets=()
+                  if [ "$TAG_ONLY" = true ]; then
+                      targets+=("tags/$VERSION")
+                  fi
                   svn ci \
                       -m "Release $PLUGIN $VERSION" \
                       --username "$SVN_USER" \
                       --password "$SVN_PASS" \
                       --non-interactive \
-                      --no-auth-cache
+                      --no-auth-cache \
+                      "${targets[@]}"
 
             - name: Dry-run notice
               if: ${{ inputs.dry_run == true }}
