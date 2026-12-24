@@ -159,8 +159,10 @@ test.describe( 'Native popup replacements (#1936)', () => {
 		} );
 
 		await page.goto( '/wp-admin/admin.php?page=fair-audience-polls' );
-		const trigger = page.getByRole( 'button', { name: 'Delete' } );
+		const trigger = page.getByRole( 'button', { name: 'Actions' } );
+		const deleteItem = page.getByRole( 'menuitem', { name: 'Delete' } );
 		await trigger.click();
+		await deleteItem.click();
 
 		const dialog = page.getByRole( 'dialog', {
 			name: 'Delete poll — E2E Venue poll',
@@ -176,8 +178,12 @@ test.describe( 'Native popup replacements (#1936)', () => {
 		expect( deletes ).toHaveLength( 0 );
 
 		await trigger.click();
+		await deleteItem.click();
 		await dialog.getByRole( 'button', { name: 'Delete poll' } ).click();
 		await expect( dialog ).toBeHidden();
+		await expect(
+			page.getByRole( 'link', { name: 'Add New', exact: true } )
+		).toBeFocused();
 		await expect(
 			page.locator( '.components-notice__content', {
 				hasText: 'Poll “E2E Venue poll” deleted.',

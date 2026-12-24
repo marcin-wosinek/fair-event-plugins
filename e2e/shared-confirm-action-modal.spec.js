@@ -256,14 +256,18 @@ test.describe( 'Shared confirmation dialog (#2228)', () => {
 		await page.goto( '/wp-admin/admin.php?page=fair-audience-polls' );
 		await exerciseConfirmation( page, {
 			open: async () => {
-				const trigger = page.getByRole( 'button', { name: 'Delete' } );
+				const trigger = page.getByRole( 'button', {
+					name: 'Actions',
+				} );
 				await trigger.click();
+				await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
 				return trigger;
 			},
 			title: `Delete poll — ${ LONG }`,
 			confirm: 'Delete poll',
 			busy: 'Deleting…',
 			writes,
+			pageFits: true,
 		} );
 		expect( writes.writes[ 1 ] ).toContain( 'polls/987101' );
 	} );

@@ -1,0 +1,44 @@
+/**
+ * Polls admin page styles, on top of the DataViews stylesheet.
+ *
+ * The package is marked free of side effects, so webpack drops a stylesheet
+ * imported from JavaScript; importing it here keeps it.
+ */
+
+@import "@wordpress/dataviews/build-style/style.css";
+
+.fair-audience-polls .dataviews-wrapper {
+	height: auto;
+}
+
+/* Long titles and questions wrap instead of being cut off. */
+.fair-audience-polls
+	.dataviews-view-table
+	.dataviews-view-table__cell-content-wrapper,
+.fair-audience-polls .dataviews-view-table .dataviews-title-field {
+	overflow-wrap: break-word;
+	white-space: normal;
+}
+
+/* DataViews shows primary row actions on hover only. */
+.fair-audience-polls
+	.dataviews-view-table
+	tbody
+	tr
+	.dataviews-item-actions
+	.components-button {
+	opacity: 1;
+}
+
+.fair-audience-polls__status {
+	color: #646970;
+	font-weight: 600;
+}
+
+.fair-audience-polls__status.is-active {
+	color: #007017;
+}
+
+.fair-audience-polls__status.is-draft {
+	color: #996800;
+}
