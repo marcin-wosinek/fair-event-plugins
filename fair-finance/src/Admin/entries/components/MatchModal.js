@@ -8,6 +8,7 @@ import {
 	Modal,
 	TextControl,
 	Button,
+	Notice,
 	Spinner,
 	__experimentalVStack as VStack,
 	__experimentalHStack as HStack,
@@ -111,6 +112,7 @@ const MatchModal = ( { entry, onMatch, onCancel } ) => {
 		<Modal
 			title={ __( 'Match to Transaction', 'fair-finance' ) }
 			onRequestClose={ onCancel }
+			className="fair-finance-entry-dialog"
 			style={ { maxWidth: '640px', width: '100%' } }
 		>
 			<VStack spacing={ 4 }>
@@ -151,12 +153,9 @@ const MatchModal = ( { entry, onMatch, onCancel } ) => {
 				</HStack>
 
 				{ error && (
-					<div
-						className="notice notice-error"
-						style={ { margin: 0, padding: '8px' } }
-					>
+					<Notice status="error" isDismissible={ false }>
 						{ error }
-					</div>
+					</Notice>
 				) }
 
 				{ loading && (

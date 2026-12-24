@@ -11,6 +11,7 @@ import {
 	TextareaControl,
 	SelectControl,
 	Button,
+	Notice,
 	__experimentalVStack as VStack,
 	__experimentalHStack as HStack,
 } from '@wordpress/components';
@@ -160,6 +161,7 @@ const SplitModal = ( {
 					: __( 'Split Entry', 'fair-finance' )
 			}
 			onRequestClose={ onCancel }
+			className="fair-finance-entry-dialog"
 			style={ { maxWidth: '640px', width: '100%' } }
 		>
 			<form onSubmit={ handleSubmit }>
@@ -222,12 +224,9 @@ const SplitModal = ( {
 					</div>
 
 					{ error && (
-						<div
-							className="notice notice-error"
-							style={ { margin: 0, padding: '8px' } }
-						>
+						<Notice status="error" isDismissible={ false }>
 							{ error }
-						</div>
+						</Notice>
 					) }
 
 					{ /* Allocation rows */ }

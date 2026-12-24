@@ -19,7 +19,7 @@ import {
 	savedData,
 	urlFields,
 } from './helpers/eventLinkLookup.js';
-import { expectTagKeptForRetry } from './helpers/tagRetry.js';
+import { expectTagKeptForRetry, IN_NOTICE } from './helpers/tagRetry.js';
 
 jest.mock( '@wordpress/api-fetch' );
 // The race test leaves the participant field out: its mount-time state
@@ -277,6 +277,38 @@ describe( 'TransferModal', () => {
 		} );
 	} );
 
+	it( 'warns about matching budgets and blocks saving until they differ', () => {
+		const message = 'Source and target budgets must be different.';
+		render(
+			<TransferModal
+				entry={ TRANSFER }
+				budgets={ BUDGETS }
+				eventsEnabled={ false }
+				onSave={ jest.fn() }
+				onCancel={ jest.fn() }
+			/>
+		);
+		const target = screen.getByLabelText( 'To Budget (Target)' );
+		const save = screen.getByRole( 'button', { name: 'Update Transfer' } );
+		expect( save ).toBeEnabled();
+
+		fireEvent.change( target, { target: { value: '1' } } );
+
+		expect(
+			screen
+				.getByText( message, IN_NOTICE )
+				.closest( '.components-notice' )
+		).toHaveClass( 'is-warning' );
+		expect( save ).toBeDisabled();
+
+		fireEvent.change( target, { target: { value: '3' } } );
+
+		expect(
+			screen.queryByText( message, IN_NOTICE )
+		).not.toBeInTheDocument();
+		expect( save ).toBeEnabled();
+	} );
+
 	describe( 'participant', () => {
 		const ANA = { id: 5, name: 'Ana García', email: 'ana@example.test' };
 		const LINKED = { ...TRANSFER, participant_id: 5, participant: ANA };
@@ -430,7 +462,9 @@ describe( 'TransferModal', () => {
 			expect( resetButton() ).toBeDisabled();
 
 			await act( async () => fail( new Error( 'Save failed' ) ) );
-			expect( screen.getByText( 'Save failed' ) ).toBeVisible();
+			expect(
+				screen.getByText( 'Save failed', IN_NOTICE )
+			).toBeVisible();
 			expect( field() ).toBeEnabled();
 			expect( field() ).toHaveValue( NAMED_BRUNO );
 

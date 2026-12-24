@@ -169,22 +169,12 @@ const readFocusFromUrl = () => {
  * @param {Function} props.onRetry Reloads the count after a failure.
  */
 const UnbudgetedCount = ( { state, onRetry } ) => {
-	let content;
-	if ( state.status === 'error' ) {
-		content = (
-			<>
-				<span>
-					{ __(
-						'The number of entries without a budget could not be loaded.',
-						'fair-finance'
-					) }
-				</span>
-				<Button variant="link" onClick={ onRetry }>
-					{ __( 'Retry', 'fair-finance' ) }
-				</Button>
-			</>
-		);
-	} else if ( state.status === 'success' ) {
+	const errorMessage = __(
+		'The number of entries without a budget could not be loaded.',
+		'fair-finance'
+	);
+	let content = null;
+	if ( state.status === 'success' ) {
 		content = (
 			<strong>
 				{ sprintf(
@@ -199,7 +189,7 @@ const UnbudgetedCount = ( { state, onRetry } ) => {
 				) }
 			</strong>
 		);
-	} else {
+	} else if ( state.status === 'loading' ) {
 		content = (
 			<>
 				<Spinner />
@@ -213,12 +203,25 @@ const UnbudgetedCount = ( { state, onRetry } ) => {
 		);
 	}
 
+	// Notice announces the error itself, so it sits outside the status region,
+	// which stays mounted (empty) to announce a later retry.
 	return (
-		<div
-			className={ `fair-finance-unbudgeted-count is-${ state.status }` }
-			role="status"
-		>
-			{ content }
+		<div>
+			<div className="fair-finance-unbudgeted-count" role="status">
+				{ content }
+			</div>
+			{ state.status === 'error' && (
+				<Notice
+					status="error"
+					isDismissible={ false }
+					spokenMessage={ errorMessage }
+				>
+					{ errorMessage }{ ' ' }
+					<Button variant="link" onClick={ onRetry }>
+						{ __( 'Retry', 'fair-finance' ) }
+					</Button>
+				</Notice>
+			) }
 		</div>
 	);
 };

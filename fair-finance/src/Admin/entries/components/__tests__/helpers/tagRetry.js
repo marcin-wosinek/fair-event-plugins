@@ -7,6 +7,9 @@ import apiFetch from '@wordpress/api-fetch';
 
 const TAG = 'sound & light';
 
+// Notices are also announced in an a11y live region; match the visible one.
+export const IN_NOTICE = { selector: '.components-notice__content' };
+
 /**
  * Type a tag, fail the first save and retry it.
  *
@@ -21,11 +24,16 @@ export const expectTagKeptForRetry = async ( saveLabel, onSave ) => {
 		fireEvent.click( screen.getByRole( 'button', { name: saveLabel } ) );
 
 	save();
-	expect( await screen.findByText( 'Save failed.' ) ).toBeInTheDocument();
+	const notice = await screen.findByText( 'Save failed.', IN_NOTICE );
+	expect( notice.closest( '.components-notice' ) ).toHaveClass( 'is-error' );
 	expect( onSave ).not.toHaveBeenCalled();
 	expect( tag ).toHaveValue( TAG );
 
 	save();
+	// The stale error is gone as soon as the retry starts.
+	expect(
+		screen.queryByText( 'Save failed.', IN_NOTICE )
+	).not.toBeInTheDocument();
 	await waitFor( () => expect( onSave ).toHaveBeenCalled() );
 	const sentTags = apiFetch.mock.calls
 		.map( ( [ options ] ) => options )
