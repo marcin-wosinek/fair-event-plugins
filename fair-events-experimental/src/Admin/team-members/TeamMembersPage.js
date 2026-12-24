@@ -34,7 +34,9 @@ import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
  */
 import ConfirmActionModal from '../components/ConfirmActionModal.js';
 import useEditorView from '../components/useEditorView.js';
+import PreferencesLink from './PreferencesLink.js';
 import TeamMemberForm from './TeamMemberForm.js';
+import TelegramSetup from './TelegramSetup.js';
 import {
 	createTeamMember,
 	deleteTeamMember,
@@ -819,6 +821,7 @@ export default function TeamMembersPage() {
 						</ListToolbar>
 					) }
 					{ renderList() }
+					<TelegramSetup />
 				</VStack>
 				{ deleteModal }
 			</div>
@@ -876,6 +879,13 @@ export default function TeamMembersPage() {
 					isNew={ ! editor.id }
 					errors={ errors }
 				/>
+				{ editor.id && (
+					<PreferencesLink
+						key={ editor.id }
+						memberId={ editor.id }
+						name={ savedName }
+					/>
+				) }
 				{ editor.id && (
 					<section className="fair-events-team-members__linked">
 						<h2>{ __( 'Events', 'fair-events-experimental' ) }</h2>

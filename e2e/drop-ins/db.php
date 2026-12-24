@@ -38,6 +38,7 @@ const FAIR_E2E_FRESH_SITES = array(
 	'mollie-ui-both'       => 'e2efresh_moluiboth_',
 	// Event notification startup and migration spec (#2846).
 	'notification-startup' => 'e2efresh_nstart_',
+	'member-preferences'   => 'e2efresh_mprefs_',
 );
 
 ( static function () {

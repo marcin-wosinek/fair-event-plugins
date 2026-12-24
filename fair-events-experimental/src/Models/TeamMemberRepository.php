@@ -7,6 +7,10 @@
 
 namespace FairEventsExperimental\Models;
 
+use FairEventsExperimental\MemberNotifications\DatedReminders;
+use FairEventsExperimental\MemberNotifications\Preferences;
+use FairEventsExperimental\WhatsApp\Client;
+
 defined( 'WPINC' ) || die;
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery
@@ -457,8 +461,14 @@ class TeamMemberRepository {
 	public function update( $id, array $data ) {
 		global $wpdb;
 
-		if ( null === $this->find( $id ) ) {
+		$previous = $this->find( $id );
+		if ( null === $previous ) {
 			return null;
+		}
+		if ( isset( $data['phone'] ) && Client::normalize_recipient( (string) $data['phone'] ) !== Client::normalize_recipient( (string) $previous['phone'] ) ) {
+			// Consent was given for the previous number. Cleared first: a
+			// failed update then only asks the member to agree again.
+			Preferences::clear_whatsapp_consent( $id );
 		}
 
 		$row               = self::to_row( $data );
@@ -506,7 +516,11 @@ class TeamMemberRepository {
 			return 'linked';
 		}
 
-		if ( false === $wpdb->delete( self::members_table(), array( 'id' => (int) $id ), array( '%d' ) ) ) {
+		if (
+			! Preferences::delete( $id )
+			|| ! DatedReminders::cancel_for_member( $id )
+			|| false === $wpdb->delete( self::members_table(), array( 'id' => (int) $id ), array( '%d' ) )
+		) {
 			$wpdb->query( 'ROLLBACK' );
 			return 'failed';
 		}

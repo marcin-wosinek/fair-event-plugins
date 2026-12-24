@@ -38,6 +38,7 @@ class Cron {
 		\FairEventsExperimental\Meta\Conversions::CLEANUP_HOOK,
 		\FairEventsExperimental\WhatsApp\Deliveries::CLEANUP_HOOK,
 		\FairEventsExperimental\WhatsApp\ReminderSchedule::HOOK,
+		\FairEventsExperimental\MemberNotifications\DatedReminderSchedule::HOOK,
 		\FairEventsExperimental\Instagram\Connection::REFRESH_HOOK,
 		\FairEventsExperimental\Services\MarketingWorkflow\RevisionUploads::CLEANUP_HOOK,
 		// Cron event of the former weekly notification sender.

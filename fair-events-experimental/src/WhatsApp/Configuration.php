@@ -62,6 +62,10 @@ class Configuration {
 		if ( self::ids() !== $next ) {
 			self::clear_validation();
 		}
+		if ( self::ids()['phone_number_id'] !== $next['phone_number_id'] ) {
+			// Team members agreed to messages from the previous sender.
+			\FairEventsExperimental\MemberNotifications\Preferences::clear_whatsapp_consent();
+		}
 		update_option( self::WABA_OPTION, $next['waba_id'], false );
 		update_option( self::PHONE_OPTION, $next['phone_number_id'], false );
 	}

@@ -42,3 +42,42 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 }
+
+.fair-events-team-members__preferences,
+.fair-events-telegram-setup {
+	max-width: 960px;
+}
+
+.fair-events-team-members__preferences h2,
+.fair-events-team-members__preferences h3 {
+	margin: 16px 0 8px;
+}
+
+.fair-events-team-members__link-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	margin-top: 8px;
+}
+
+.fair-events-telegram-setup .components-card__header {
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.fair-events-telegram-setup h2 {
+	margin: 0;
+	font-size: 1.2em;
+}
+
+.fair-events-channel-list {
+	margin: 8px 0;
+	padding: 0;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+.fair-events-channel-list li {
+	margin: 0 0 8px;
+}

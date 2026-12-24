@@ -104,6 +104,28 @@ class SharingReminders {
 	}
 
 	/**
+	 * Stop a feed's weekly reminder because a date-only one replaces it. Its
+	 * weekday, time, collaborator, consent and template are kept.
+	 *
+	 * @param int $source_id Event feed ID.
+	 * @return bool Whether the reminder is stopped.
+	 */
+	public static function convert( $source_id ) {
+		$reminder = self::get( $source_id );
+		if ( ! $reminder || ! $reminder['enabled'] ) {
+			return true;
+		}
+		$reminder['enabled']   = false;
+		$reminder['converted'] = current_time( 'mysql', true );
+		$saved                 = self::save( $source_id, $reminder );
+		if ( ! $saved || $saved['enabled'] ) {
+			return false;
+		}
+		ReminderSchedule::unschedule( $source_id );
+		return true;
+	}
+
+	/**
 	 * Remove a feed's reminder.
 	 *
 	 * @param int $source_id Event feed ID.
@@ -245,6 +267,9 @@ class SharingReminders {
 			'recipient'   => self::normalize_recipient( $raw['recipient'] ?? null ),
 			'consent'     => self::normalize_consent( $raw['consent'] ?? null ),
 			'template'    => self::normalize_template( $raw['template'] ?? null ),
+			// When a date-only reminder replaced this one (UTC), or ''. The
+			// weekday, time, collaborator and consent stay as they were.
+			'converted'   => is_string( $raw['converted'] ?? null ) ? $raw['converted'] : '',
 		);
 	}
 

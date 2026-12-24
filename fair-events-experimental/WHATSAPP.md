@@ -309,13 +309,22 @@ to 30 times after each send or **Refresh statuses**.
 
 Authenticated incoming messages for the saved account are passed to
 `do_action( 'fair_events_experimental_whatsapp_incoming_message', $message )`
-for the opt-out feature that follows. `$message` holds `id`, `from` (digits),
+for features such as opt-outs. `$message` holds `id`, `from` (digits),
 `timestamp`, `type`, `text` (the body of a text message or button reply,
 otherwise null), `waba_id` and `phone_number_id`. The hook runs synchronously
 and **at least once**: Meta resends a callback this site did not acknowledge,
 so consumers must deduplicate by `id`. A consumer that throws makes the
 callback answer 500. This plugin does not store, log or reply to incoming
-messages, and nothing subscribes to the hook yet.
+messages.
+
+`MemberNotifications\WhatsAppOptOut` subscribes: a message that is nothing
+but STOP (or its Spanish, German or Polish equivalent) turns WhatsApp off and
+removes the consent in the preferences of every team member with that number,
+also for a reminder already waiting. Consent given after the message was sent
+stays, so a repeated callback changes nothing. The separate consent of the
+weekly reminder below is an administrator's record and is not touched: turn
+that reminder off, or replace it with one on a date, when its collaborator
+opts out.
 
 ## Sharing reminders
 
@@ -392,6 +401,13 @@ current Fair Events, that legacy URL redirects to Event notifications.
   reminder editor and unschedules the runs: `GET` then lists only each
   feed's identity and summary (`whatsapp_enabled: false`), so the summary
   can still be opened and copied. The reminders and their history stay.
+
+**Reminder on a date** (#2608): with the team member directory on, a feed can
+instead have one reminder sent once to a team member, on the channels and in
+the hour they chose. See
+[docs/notification-preferences.md](docs/notification-preferences.md). Weekly
+reminders stay as they are until an administrator replaces one; that turns
+the weekly one off and keeps its settings, consent and history.
 
 ## Sources
 

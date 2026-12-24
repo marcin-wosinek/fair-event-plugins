@@ -35,7 +35,8 @@
  * never stored; `token_suffix` keeps its last four characters so a spec can
  * tell which one was used. A spec can store `{transport: true}` in the
  * `fair_e2e_whatsapp_response` option to fail the next sends like a network
- * timeout, and should delete it afterwards.
+ * timeout, or `{rate_limited: true}` to refuse them for now, and should
+ * delete it afterwards.
  *
  * An accepted send answers with a fresh `wamid.E2E…` ID, logged as
  * `message_id` so a spec can post delivery callbacks for it. A spec can store
@@ -147,6 +148,9 @@ add_filter(
 			$override = get_option( 'fair_e2e_whatsapp_response', null );
 			if ( is_array( $override ) && ! empty( $override['transport'] ) ) {
 				return new WP_Error( 'http_request_failed', 'E2E simulated timeout' );
+			}
+			if ( is_array( $override ) && ! empty( $override['rate_limited'] ) ) {
+				return fair_e2e_whatsapp_error( 429, 130429 );
 			}
 			if ( '131030' === substr( $entry['to'] ?? '', -6 ) ) {
 				return fair_e2e_whatsapp_error( 400, 131030 );

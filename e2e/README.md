@@ -402,6 +402,7 @@ of site names:
 | `mollie-ui-solo`       | `e2efresh_moluisolo_` | same                                                                   |
 | `mollie-ui-both`       | `e2efresh_moluiboth_` | same                                                                   |
 | `notification-startup` | `e2efresh_nstart_`    | same                                                                   |
+| `member-preferences`   | `e2efresh_mprefs_`    | same                                                                   |
 
 The `mollie-*` sites belong to the Fair Events Mollie connection specs
 (#2741). They set `fair_e2e_mollie_real_grant`, so `fair-e2e-support.php`

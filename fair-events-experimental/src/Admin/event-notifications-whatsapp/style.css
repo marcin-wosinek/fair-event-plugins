@@ -71,3 +71,14 @@
 .fair-whatsapp-feed__line-template input {
 	font-family: Menlo, Consolas, monospace;
 }
+
+.fair-events-channel-list {
+	margin: 8px 0;
+	padding: 0;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+.fair-events-channel-list li {
+	margin: 0 0 8px;
+}
