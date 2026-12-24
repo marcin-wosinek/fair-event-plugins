@@ -55,54 +55,87 @@ const requestedSettlement = () => {
 export default function SettlementsApp() {
 	const [ settlementId ] = useState( requestedSettlement );
 
-	// What the page shows comes from this one model.
-	const [ view, setView ] = useState( { phase: 'loading' } );
+	// What the page shows comes from this one model. `error` is a failed
+	// request; a list loaded before it stays in `data`.
+	const [ view, setView ] = useState( {
+		phase: 'loading',
+		data: null,
+		error: null,
+		isLoading: true,
+	} );
 	const [ context, setContext ] = useState( {
 		accounts: [],
 		connection: null,
 		openRun: null,
 	} );
-	const [ page, setPage ] = useState( 1 );
-	const [ accountId, setAccountId ] = useState( 0 );
+	// Every new query object is requested once, even with the same values.
+	const [ query, setQuery ] = useState( { page: 1, accountId: 0 } );
 	const [ showCsvModal, setShowCsvModal ] = useState( false );
 	const [ confirming, setConfirming ] = useState( null );
 	const [ message, setMessage ] = useState( null );
 
-	const load = useCallback( async () => {
-		try {
-			const [ data, accounts ] = await Promise.all( [
-				settlementId
-					? fetchSettlement( settlementId )
-					: fetchSettlements( page, accountId ),
-				fetchAccounts(),
-			] );
-			setContext( ( current ) => ( { ...current, ...accounts } ) );
-			setView( { phase: 'ready', data } );
-		} catch ( error ) {
-			if ( isConnectorMissing( error ) ) {
-				setView( { phase: 'connector-missing' } );
-			} else if (
-				settlementId &&
-				error?.code === 'settlement_not_found'
-			) {
-				setView( { phase: 'not-found' } );
-			} else {
-				setView( {
-					phase: 'error',
-					message:
-						error?.message ||
-						__(
-							'Settlements could not be loaded.',
-							'fair-finance'
-						),
-				} );
-			}
-		}
-	}, [ settlementId, page, accountId ] );
+	const reload = useCallback(
+		() => setQuery( ( current ) => ( { ...current } ) ),
+		[]
+	);
 
 	useEffect( () => {
+		// A newer query makes the answer to this one irrelevant.
+		let superseded = false;
+		const { page, accountId } = query;
+
+		const load = async () => {
+			setView( ( current ) => ( { ...current, isLoading: true } ) );
+			try {
+				const [ data, accounts ] = await Promise.all( [
+					settlementId
+						? fetchSettlement( settlementId )
+						: fetchSettlements( page, accountId ),
+					fetchAccounts(),
+				] );
+				if ( superseded ) {
+					return;
+				}
+				setContext( ( current ) => ( { ...current, ...accounts } ) );
+				setView( {
+					phase: 'ready',
+					data: settlementId ? data : { ...data, accountId },
+					error: null,
+					isLoading: false,
+				} );
+			} catch ( error ) {
+				if ( superseded ) {
+					return;
+				}
+				if ( isConnectorMissing( error ) ) {
+					setView( { phase: 'connector-missing' } );
+				} else if (
+					settlementId &&
+					error?.code === 'settlement_not_found'
+				) {
+					setView( { phase: 'not-found' } );
+				} else {
+					setView( ( current ) => ( {
+						phase:
+							! settlementId && current.data ? 'ready' : 'error',
+						data: current.data,
+						error:
+							error?.message ||
+							__(
+								'Settlements could not be loaded.',
+								'fair-finance'
+							),
+						isLoading: false,
+					} ) );
+				}
+			}
+		};
 		load();
-	}, [ load ] );
+
+		return () => {
+			superseded = true;
+		};
+	}, [ settlementId, query ] );
 
 	// A run left unfinished is offered again when the page is reopened.
 	useEffect( () => {
@@ -135,9 +168,7 @@ export default function SettlementsApp() {
 					account.label
 				),
 			} );
-			setAccountId( 0 );
-			setPage( 1 );
-			load();
+			setQuery( { page: 1, accountId: 0 } );
 		} catch ( error ) {
 			setMessage( {
 				status: 'error',
@@ -152,8 +183,13 @@ export default function SettlementsApp() {
 		return (
 			<div className="wrap fair-finance-settlements-page">
 				<h1>{ __( 'Settlements', 'fair-finance' ) }</h1>
-				<div className="fair-finance-settlements-loading">
+				<div className="fair-finance-settlements-loading" role="status">
 					<Spinner />
+					<p>
+						{ settlementId
+							? __( 'Loading settlement…', 'fair-finance' )
+							: __( 'Loading settlements…', 'fair-finance' ) }
+					</p>
 				</div>
 			</div>
 		);
@@ -173,17 +209,29 @@ export default function SettlementsApp() {
 		);
 	}
 
+	const retryActions = [
+		{
+			label: __( 'Try again', 'fair-finance' ),
+			onClick: reload,
+			disabled: view.isLoading,
+		},
+	];
+
 	if ( view.phase === 'not-found' || view.phase === 'error' ) {
 		return (
 			<div className="wrap fair-finance-settlements-page">
 				<h1>{ __( 'Settlements', 'fair-finance' ) }</h1>
-				<Notice status="error" isDismissible={ false }>
+				<Notice
+					status="error"
+					isDismissible={ false }
+					actions={ view.phase === 'error' ? retryActions : [] }
+				>
 					{ view.phase === 'not-found'
 						? __(
 								'This settlement is not saved on this site.',
 								'fair-finance'
 							)
-						: view.message }
+						: view.error }
 				</Notice>
 				{ settlementId > 0 && (
 					<p>
@@ -202,7 +250,7 @@ export default function SettlementsApp() {
 				<SettlementDetail
 					settlement={ view.data }
 					connection={ context.connection }
-					onChanged={ load }
+					onChanged={ reload }
 				/>
 			</div>
 		);
@@ -248,7 +296,7 @@ export default function SettlementsApp() {
 			<MollieImportPanel
 				connection={ connection }
 				openRun={ context.openRun }
-				onChanged={ load }
+				onChanged={ reload }
 			/>
 
 			{ unconfirmed.map( ( account ) => (
@@ -285,21 +333,40 @@ export default function SettlementsApp() {
 				</Notice>
 			) ) }
 
+			{ view.error && (
+				<Notice
+					status="error"
+					isDismissible={ false }
+					actions={ retryActions }
+				>
+					<p>{ view.error }</p>
+					<p>
+						{ __(
+							'The list below still shows what was loaded before.',
+							'fair-finance'
+						) }
+					</p>
+				</Notice>
+			) }
+
 			<SettlementList
 				result={ view.data }
 				accounts={ context.accounts }
-				accountId={ accountId }
-				onAccountChange={ ( value ) => {
-					setAccountId( value );
-					setPage( 1 );
-				} }
-				onPageChange={ setPage }
+				accountId={ query.accountId }
+				page={ query.page }
+				isLoading={ view.isLoading }
+				onAccountChange={ ( accountId ) =>
+					setQuery( { page: 1, accountId } )
+				}
+				onPageChange={ ( page ) =>
+					setQuery( ( current ) => ( { ...current, page } ) )
+				}
 			/>
 
 			{ showCsvModal && (
 				<CsvImportModal
 					accounts={ context.accounts }
-					onImported={ load }
+					onImported={ reload }
 					onClose={ () => setShowCsvModal( false ) }
 				/>
 			) }

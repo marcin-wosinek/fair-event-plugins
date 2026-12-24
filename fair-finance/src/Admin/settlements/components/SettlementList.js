@@ -1,12 +1,10 @@
 /**
  * WordPress dependencies
  */
+import { useEffect, useMemo, useRef } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import {
-	Button,
-	SelectControl,
-	__experimentalHStack as HStack,
-} from '@wordpress/components';
+import { SelectControl } from '@wordpress/components';
+import { DataViews } from '@wordpress/dataviews';
 
 /**
  * Internal dependencies
@@ -19,6 +17,7 @@ import {
 	settlementUrl,
 	sourcesLabel,
 } from '../format.js';
+import { PER_PAGE } from '../settlements-api.js';
 
 /**
  * Small status label.
@@ -34,13 +33,158 @@ export const Badge = ( { tone, children } ) => (
 	</span>
 );
 
+const DEFAULT_LAYOUTS = {
+	table: {},
+};
+
+// No `sort`: the server returns the most recent payout first.
+const BASE_VIEW = {
+	type: 'table',
+	perPage: PER_PAGE,
+	filters: [],
+	titleField: 'settlement',
+	fields: [ 'account', 'paid_out', 'payout', 'status', 'source', 'data' ],
+	layout: {
+		enableMoving: false,
+		styles: {
+			account: { width: '24%' },
+			paid_out: { width: '17%' },
+			payout: { align: 'end' },
+		},
+	},
+};
+
+// What the list never offered stays off.
+const FIXED = {
+	enableSorting: false,
+	enableHiding: false,
+	filterBy: false,
+};
+
+const statusText = ( item ) => item.status || __( 'Unknown', 'fair-finance' );
+
+const FIELDS = [
+	{
+		...FIXED,
+		id: 'settlement',
+		label: __( 'Settlement', 'fair-finance' ),
+		getValue: ( { item } ) => settlementName( item ),
+		render: ( { item } ) => (
+			<a href={ settlementUrl( item.id ) }>{ settlementName( item ) }</a>
+		),
+	},
+	{
+		...FIXED,
+		id: 'account',
+		label: __( 'Account', 'fair-finance' ),
+		getValue: ( { item } ) => item.account?.label || '',
+		render: ( { item } ) => (
+			<>
+				{ item.account?.label }
+				{ item.account && ! item.account.verified && (
+					<>
+						{ ' ' }
+						<Badge tone="neutral">
+							{ __( 'Not confirmed', 'fair-finance' ) }
+						</Badge>
+					</>
+				) }
+			</>
+		),
+	},
+	{
+		...FIXED,
+		id: 'paid_out',
+		label: __( 'Paid out', 'fair-finance' ),
+		getValue: ( { item } ) => item.settled_at || '',
+		render: ( { item } ) =>
+			formatDatetime( item.settled_at, __( 'Unknown', 'fair-finance' ) ),
+	},
+	{
+		...FIXED,
+		id: 'payout',
+		label: __( 'Payout', 'fair-finance' ),
+		getValue: ( { item } ) => formatMoney( item.amount, item.currency ),
+		render: ( { item } ) => formatMoney( item.amount, item.currency ),
+	},
+	{
+		...FIXED,
+		id: 'status',
+		label: __( 'Mollie status', 'fair-finance' ),
+		getValue: ( { item } ) => statusText( item ),
+		render: ( { item } ) => statusText( item ),
+	},
+	{
+		...FIXED,
+		id: 'source',
+		label: __( 'Source', 'fair-finance' ),
+		getValue: ( { item } ) => sourcesLabel( item.sources ),
+		render: ( { item } ) => sourcesLabel( item.sources ),
+	},
+	{
+		...FIXED,
+		id: 'data',
+		label: __( 'Data', 'fair-finance' ),
+		getValue: ( { item } ) => completenessBadge( item.completeness ).label,
+		render: ( { item } ) => <DataBadges item={ item } />,
+	},
+];
+
+// DataViews identifies rows by string.
+const getSettlementId = ( item ) => String( item.id );
+
+/**
+ * How far one settlement's saved data can be relied on.
+ *
+ * @param {Object} props
+ * @param {Object} props.item Settlement.
+ * @return {JSX.Element} Badges.
+ */
+function DataBadges( { item } ) {
+	const badge = completenessBadge( item.completeness );
+
+	return (
+		<>
+			<Badge tone={ badge.tone }>{ badge.label }</Badge>
+			{ item.discrepancy_count > 0 && (
+				<>
+					{ ' ' }
+					<Badge tone="warning">
+						{ sprintf(
+							/* translators: %d: number of points to review */
+							_n(
+								'%d point to review',
+								'%d points to review',
+								item.discrepancy_count,
+								'fair-finance'
+							),
+							item.discrepancy_count
+						) }
+					</Badge>
+				</>
+			) }
+			{ item.last_failure && (
+				<>
+					{ ' ' }
+					<Badge tone="warning">
+						{ __( 'Last load failed', 'fair-finance' ) }
+					</Badge>
+				</>
+			) }
+		</>
+	);
+}
+
 /**
  * The saved settlements, most recent payout first.
  *
  * @param {Object}   props
- * @param {Object}   props.result          `{ items, total, pages, page }`.
+ * @param {Object}   props.result          Loaded `{ items, total, pages, accountId }`,
+ *                                         where `accountId` is the account it was loaded for.
  * @param {Object[]} props.accounts        Accounts to filter by.
  * @param {number}   props.accountId       Selected account, or 0 for all.
+ * @param {number}   props.page            Requested page.
+ * @param {boolean}  props.isLoading       Whether other rows are on their way.
  * @param {Function} props.onAccountChange Called with the chosen account ID.
  * @param {Function} props.onPageChange    Called with the page to show.
  * @return {JSX.Element} List.
@@ -49,13 +193,50 @@ export default function SettlementList( {
 	result,
 	accounts,
 	accountId,
+	page,
+	isLoading,
 	onAccountChange,
 	onPageChange,
 } ) {
-	const { items, total, pages, page } = result;
+	const { items, total, pages } = result;
+
+	const view = useMemo( () => ( { ...BASE_VIEW, page } ), [ page ] );
+	const paginationInfo = useMemo(
+		() => ( { totalItems: total, totalPages: pages } ),
+		[ total, pages ]
+	);
+
+	// DataViews makes the pagination inert while a page loads, which drops
+	// keyboard focus. The control that asked for the page gets it back.
+	const listRef = useRef( null );
+	const pagingControl = useRef( null );
+
+	const changePage = ( next ) => {
+		const { activeElement } = listRef.current.ownerDocument;
+		pagingControl.current = listRef.current.contains( activeElement )
+			? activeElement
+			: listRef.current.querySelector( '.dataviews-footer button' );
+		onPageChange( next.page ?? 1 );
+	};
+
+	useEffect( () => {
+		const control = pagingControl.current;
+		if ( isLoading || ! control ) {
+			return;
+		}
+		pagingControl.current = null;
+		const { activeElement, body } = control.ownerDocument;
+		if ( ! activeElement || activeElement === body ) {
+			control.focus();
+		}
+	}, [ isLoading ] );
 
 	return (
-		<>
+		<section
+			ref={ listRef }
+			className="fair-finance-settlements-list"
+			aria-label={ __( 'Saved settlements', 'fair-finance' ) }
+		>
 			{ accounts.length > 1 && (
 				<div className="fair-finance-settlements-filter">
 					<SelectControl
@@ -79,187 +260,36 @@ export default function SettlementList( {
 				</div>
 			) }
 
-			{ items.length === 0 ? (
-				<p className="fair-finance-settlements-empty">
+			{ total === 0 && result.accountId === 0 ? (
+				<p>
 					{ __(
 						'No settlements are saved yet. Load them from Mollie or import a settlement CSV.',
 						'fair-finance'
 					) }
 				</p>
 			) : (
-				<table className="wp-list-table widefat striped fair-finance-settlements-table">
-					<thead>
-						<tr>
-							<th>{ __( 'Settlement', 'fair-finance' ) }</th>
-							<th>{ __( 'Account', 'fair-finance' ) }</th>
-							<th>{ __( 'Paid out', 'fair-finance' ) }</th>
-							<th>{ __( 'Payout', 'fair-finance' ) }</th>
-							<th>{ __( 'Mollie status', 'fair-finance' ) }</th>
-							<th>{ __( 'Source', 'fair-finance' ) }</th>
-							<th>{ __( 'Data', 'fair-finance' ) }</th>
-						</tr>
-					</thead>
-					<tbody>
-						{ items.map( ( item ) => {
-							const badge = completenessBadge(
-								item.completeness
-							);
-							return (
-								<tr key={ item.id }>
-									<td
-										data-label={ __(
-											'Settlement',
-											'fair-finance'
-										) }
-									>
-										<a href={ settlementUrl( item.id ) }>
-											<strong>
-												{ settlementName( item ) }
-											</strong>
-										</a>
-									</td>
-									<td
-										data-label={ __(
-											'Account',
-											'fair-finance'
-										) }
-									>
-										{ item.account?.label }
-										{ item.account &&
-											! item.account.verified && (
-												<>
-													{ ' ' }
-													<Badge tone="neutral">
-														{ __(
-															'Not confirmed',
-															'fair-finance'
-														) }
-													</Badge>
-												</>
-											) }
-									</td>
-									<td
-										data-label={ __(
-											'Paid out',
-											'fair-finance'
-										) }
-									>
-										{ formatDatetime(
-											item.settled_at,
-											__( 'Unknown', 'fair-finance' )
-										) }
-									</td>
-									<td
-										data-label={ __(
-											'Payout',
-											'fair-finance'
-										) }
-									>
-										{ formatMoney(
-											item.amount,
-											item.currency
-										) }
-									</td>
-									<td
-										data-label={ __(
-											'Mollie status',
-											'fair-finance'
-										) }
-									>
-										{ item.status ||
-											__( 'Unknown', 'fair-finance' ) }
-									</td>
-									<td
-										data-label={ __(
-											'Source',
-											'fair-finance'
-										) }
-									>
-										{ sourcesLabel( item.sources ) }
-									</td>
-									<td
-										data-label={ __(
-											'Data',
-											'fair-finance'
-										) }
-									>
-										<Badge tone={ badge.tone }>
-											{ badge.label }
-										</Badge>
-										{ item.discrepancy_count > 0 && (
-											<>
-												{ ' ' }
-												<Badge tone="warning">
-													{ sprintf(
-														/* translators: %d: number of points to review */
-														_n(
-															'%d point to review',
-															'%d points to review',
-															item.discrepancy_count,
-															'fair-finance'
-														),
-														item.discrepancy_count
-													) }
-												</Badge>
-											</>
-										) }
-										{ item.last_failure && (
-											<>
-												{ ' ' }
-												<Badge tone="warning">
-													{ __(
-														'Last load failed',
-														'fair-finance'
-													) }
-												</Badge>
-											</>
-										) }
-									</td>
-								</tr>
-							);
-						} ) }
-					</tbody>
-				</table>
-			) }
-
-			{ pages > 1 && (
-				<HStack
-					justify="space-between"
-					className="fair-finance-settlements-pagination"
-					wrap
-				>
-					<span>
-						{ sprintf(
-							/* translators: 1: current page, 2: number of pages, 3: number of settlements */
-							_n(
-								'Page %1$d of %2$d (%3$d settlement)',
-								'Page %1$d of %2$d (%3$d settlements)',
-								total,
+				<DataViews
+					data={ items }
+					fields={ FIELDS }
+					view={ view }
+					onChangeView={ changePage }
+					paginationInfo={ paginationInfo }
+					defaultLayouts={ DEFAULT_LAYOUTS }
+					getItemId={ getSettlementId }
+					isLoading={ isLoading }
+					empty={
+						<p>
+							{ __(
+								'No settlements are saved for this account. Choose “All accounts” above to see the others.',
 								'fair-finance'
-							),
-							page,
-							pages,
-							total
-						) }
-					</span>
-					<HStack justify="flex-end" expanded={ false }>
-						<Button
-							variant="secondary"
-							disabled={ page <= 1 }
-							onClick={ () => onPageChange( page - 1 ) }
-						>
-							{ __( 'Previous', 'fair-finance' ) }
-						</Button>
-						<Button
-							variant="secondary"
-							disabled={ page >= pages }
-							onClick={ () => onPageChange( page + 1 ) }
-						>
-							{ __( 'Next', 'fair-finance' ) }
-						</Button>
-					</HStack>
-				</HStack>
+							) }
+						</p>
+					}
+				>
+					<DataViews.Layout />
+					<DataViews.Footer />
+				</DataViews>
 			) }
-		</>
+		</section>
 	);
 }

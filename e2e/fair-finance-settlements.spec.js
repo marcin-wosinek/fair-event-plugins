@@ -7,7 +7,8 @@
  * Mollie is served by lib/mollie-http-double.php and steered through the
  * helper routes in fair-e2e-settlements.php, so no request leaves the host.
  */
-import { test, expect, request } from '@playwright/test';
+import { request } from '@playwright/test';
+import { test, expect } from './support/plugin-state.js';
 import { loginAsAdmin, ADMIN_USER, ADMIN_PASSWORD } from './support/wp-cli.js';
 
 const adminHeaders = {
@@ -69,10 +70,50 @@ test.describe( 'Fair Finance settlements', () => {
 		await page.goto( `/wp-admin/${ href }` );
 	};
 
+	const list = ( page ) =>
+		page.getByRole( 'region', { name: 'Saved settlements' } );
+
 	const rowFor = ( page, name ) =>
-		page.locator( '.fair-finance-settlements-table tbody tr', {
-			has: page.getByRole( 'link', { name, exact: true } ),
-		} );
+		list( page )
+			.getByRole( 'row' )
+			.filter( {
+				has: page.getByRole( 'link', { name, exact: true } ),
+			} );
+
+	// Every saved payout is one link in the list.
+	const payoutLinks = ( page ) => list( page ).getByRole( 'link' );
+
+	const importCsv = async ( accountLabel, reference, paymentId ) => {
+		const res = await api.post(
+			'/wp-json/fair-payments-connector/v1/settlements/csv/import',
+			{
+				headers: adminHeaders,
+				multipart: {
+					file: {
+						name: 'settlement.csv',
+						mimeType: 'text/csv',
+						buffer: Buffer.from(
+							[
+								CSV.split( '\n' )[ 0 ],
+								`2026-04-01 10:00:00,ideal,EUR,25.00,paid,${ paymentId },Ticket,,,,EUR,25.00,${ reference },`,
+								'',
+							].join( '\n' ),
+							'utf8'
+						),
+					},
+					account_label: accountLabel,
+				},
+			}
+		);
+		expect( res.ok(), await res.text() ).toBeTruthy();
+	};
+
+	const fitsScreen = ( page ) =>
+		page.evaluate(
+			() =>
+				document.documentElement.scrollWidth <=
+				document.documentElement.clientWidth
+		);
 
 	test.beforeAll( async ( { baseURL } ) => {
 		api = await request.newContext( { baseURL } );
@@ -186,9 +227,7 @@ test.describe( 'Fair Finance settlements', () => {
 		).toBeVisible( { timeout: 30000 } );
 
 		// The file's account is not confirmed, so its settlement stays apart.
-		await expect(
-			page.locator( '.fair-finance-settlements-table tbody tr' )
-		).toHaveCount( 4 );
+		await expect( payoutLinks( page ) ).toHaveCount( 4 );
 		await expect(
 			page.getByRole( 'link', { name: 'E2E.2605.01', exact: true } )
 		).toHaveCount( 2 );
@@ -197,19 +236,27 @@ test.describe( 'Fair Finance settlements', () => {
 		);
 		await expect( rowFor( page, 'stl_e2e0003' ) ).toContainText( 'open' );
 
-		// 3. Confirm the account: both sources become one record.
+		// 3. Cancelling the confirmation keeps both records.
+		const confirmIt = page.getByRole( 'button', {
+			name: 'Confirm it is org_e2e0001',
+		} );
+		await confirmIt.click();
 		await page
-			.getByRole( 'button', { name: 'Confirm it is org_e2e0001' } )
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Cancel' } )
 			.click();
+		await expect( page.getByRole( 'dialog' ) ).toHaveCount( 0 );
+		await expect( payoutLinks( page ) ).toHaveCount( 4 );
+
+		// Confirm the account: both sources become one record.
+		await confirmIt.click();
 		await page.getByRole( 'button', { name: 'Confirm account' } ).click();
 		await expect(
 			inApp( page ).getByText( 'Old exports is now confirmed.', {
 				exact: false,
 			} )
 		).toBeVisible();
-		await expect(
-			page.locator( '.fair-finance-settlements-table tbody tr' )
-		).toHaveCount( 3 );
+		await expect( payoutLinks( page ) ).toHaveCount( 3 );
 		const merged = rowFor( page, 'E2E.2605.01' );
 		await expect( merged ).toContainText( 'Mollie API and file' );
 		await expect( merged ).toContainText( '38.55 EUR' );
@@ -286,6 +333,87 @@ test.describe( 'Fair Finance settlements', () => {
 		).toBeVisible();
 	} );
 
+	test( 'pages through saved settlements and filters them by account', async ( {
+		page,
+	} ) => {
+		// 21 payouts in one account and 2 in another: 23 in all.
+		for ( let n = 1; n <= 21; n++ ) {
+			const number = String( n ).padStart( 2, '0' );
+			await importCsv(
+				'Old exports',
+				`E2EOLD.${ number }`,
+				`tr_e2eold${ number }`
+			);
+		}
+		await importCsv( 'New exports', 'E2ENEW.01', 'tr_e2enew01' );
+		await importCsv( 'New exports', 'E2ENEW.02', 'tr_e2enew02' );
+
+		await page.setViewportSize( { width: 375, height: 812 } );
+		await loginAsAdmin( page );
+		await page.goto( PAGE );
+		await expect( payoutLinks( page ) ).toHaveCount( 20 );
+		await expect( list( page ) ).toContainText( 'of 2' );
+		// Seven columns scroll inside the list, never the page.
+		expect( await fitsScreen( page ) ).toBe( true );
+
+		// Paging by keyboard keeps focus on the pagination.
+		const next = page.getByRole( 'button', { name: 'Next page' } );
+		await next.focus();
+		await page.keyboard.press( 'Enter' );
+		await expect( payoutLinks( page ) ).toHaveCount( 3 );
+		await expect( rowFor( page, 'E2EOLD.01' ) ).toBeVisible();
+		await expect( next ).toBeFocused();
+
+		// Another account starts at page 1 with its own total.
+		const account = page.getByLabel( 'Mollie account' );
+		await account.selectOption( { label: 'Old exports' } );
+		await expect( payoutLinks( page ) ).toHaveCount( 20 );
+		await expect( rowFor( page, 'E2EOLD.21' ) ).toBeVisible();
+		await expect( rowFor( page, 'E2ENEW.02' ) ).toHaveCount( 0 );
+		await expect(
+			list( page ).getByRole( 'combobox', { name: 'Current page' } )
+		).toHaveText( '1' );
+		await next.click();
+		await expect( payoutLinks( page ) ).toHaveCount( 1 );
+
+		await account.selectOption( { label: 'New exports' } );
+		await expect( payoutLinks( page ) ).toHaveCount( 2 );
+		await expect( next ).toHaveCount( 0 );
+
+		await follow(
+			page,
+			rowFor( page, 'E2ENEW.01' ).getByRole( 'link', {
+				name: 'E2ENEW.01',
+			} )
+		);
+		await expect(
+			page.getByRole( 'heading', { name: /Settlement E2ENEW\.01/ } )
+		).toBeVisible();
+		await follow(
+			page,
+			page.getByRole( 'link', { name: '← All settlements' } )
+		);
+		await expect( payoutLinks( page ) ).toHaveCount( 20 );
+	} );
+
+	test( 'asks for Fair Payments Connector while it is inactive', async ( {
+		page,
+		pluginState,
+	} ) => {
+		pluginState.deactivate( 'fair-payments-connector' );
+
+		await loginAsAdmin( page );
+		await page.goto( PAGE );
+
+		await expect(
+			inApp( page ).getByText(
+				'Saved settlements are kept by Fair Payments Connector.',
+				{ exact: false }
+			)
+		).toBeVisible();
+		await expect( list( page ) ).toHaveCount( 0 );
+	} );
+
 	test( 'continues an interrupted import after the page is reopened', async ( {
 		page,
 	} ) => {
@@ -320,9 +448,7 @@ test.describe( 'Fair Finance settlements', () => {
 		const complete = rowFor( page, 'E2E.2605.01' );
 		await expect( complete ).toContainText( 'Adds up to payout' );
 		await expect( complete ).not.toContainText( 'Last load failed' );
-		await expect(
-			page.locator( '.fair-finance-settlements-table tbody tr' )
-		).toHaveCount( 3 );
+		await expect( payoutLinks( page ) ).toHaveCount( 3 );
 	} );
 
 	test( 'loads only what is new, and everything again on request', async ( {
@@ -357,18 +483,14 @@ test.describe( 'Fair Finance settlements', () => {
 			)
 		).toBeVisible( { timeout: 30000 } );
 		expect( ( await mollieRequests() ) - afterFirst ).toBe( 2 );
-		await expect(
-			page.locator( '.fair-finance-settlements-table tbody tr' )
-		).toHaveCount( 3 );
+		await expect( payoutLinks( page ) ).toHaveCount( 3 );
 
 		await reloadAll.click();
 		await expect(
 			inApp( page ).getByText( 'Loaded 3 settlements from Mollie.' )
 		).toBeVisible( { timeout: 30000 } );
 		expect( ( await mollieRequests() ) - afterFirst ).toBeGreaterThan( 4 );
-		await expect(
-			page.locator( '.fair-finance-settlements-table tbody tr' )
-		).toHaveCount( 3 );
+		await expect( payoutLinks( page ) ).toHaveCount( 3 );
 	} );
 
 	test( 'shows what a refresh changed and keeps the earlier data on failure', async ( {
