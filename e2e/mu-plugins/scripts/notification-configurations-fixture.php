@@ -8,6 +8,7 @@
  *   wp eval-file wp-content/mu-plugins/scripts/notification-configurations-fixture.php state <id> [<type>]
  *   wp eval-file wp-content/mu-plugins/scripts/notification-configurations-fixture.php run <id>
  *   wp eval-file wp-content/mu-plugins/scripts/notification-configurations-fixture.php seed-feeds <suffix>
+ *   wp eval-file wp-content/mu-plugins/scripts/notification-configurations-fixture.php seed-many <feed-slug> <count> <label>
  *   wp eval-file wp-content/mu-plugins/scripts/notification-configurations-fixture.php remove-feeds <source-id>...
  *
  * `reset` puts the configuration a type started with (its ID is the type)
@@ -24,7 +25,8 @@
  * `seed-feeds` creates two enabled event feeds, North and South, each with
  * an individual email that sends its events (#2084), and reports the feeds
  * and the configuration IDs; `remove` deletes those configurations and
- * `remove-feeds` the feeds.
+ * `remove-feeds` the feeds. `seed-many` adds individual emails of a feed,
+ * named by the label and a two-digit number, for a list of several pages.
  *
  * Prints a single `E2E_NOTIFICATION_CONFIGURATIONS:{json}` line.
  *
@@ -141,6 +143,23 @@ if ( 'reset' === $fixture_action ) {
 		);
 		$out['configurations'][]      = $fixture_record['id'];
 	}
+} elseif ( 'seed-many' === $fixture_action ) {
+	list( $fixture_slug, $fixture_count, $fixture_label ) = array_pad( $fixture_ids, 3, '' );
+	$out = array( 'configurations' => array() );
+	for ( $fixture_number = 1; $fixture_number <= (int) $fixture_count; $fixture_number++ ) {
+		$fixture_record = Configurations::create(
+			Configurations::INDIVIDUAL_EMAIL,
+			sprintf( '%s %02d', $fixture_label, $fixture_number ),
+			array(
+				'recipient'       => 'paged@example.test',
+				'event_selection' => $fixture_slug,
+			)
+		);
+		if ( ! $fixture_record ) {
+			WP_CLI::error( "Could not create notification {$fixture_number} of {$fixture_slug}." );
+		}
+		$out['configurations'][] = $fixture_record['id'];
+	}
 } elseif ( 'remove-feeds' === $fixture_action ) {
 	$fixture_sources = new EventSourceRepository();
 	foreach ( $fixture_ids as $fixture_id ) {
@@ -178,7 +197,7 @@ if ( 'reset' === $fixture_action ) {
 		'settings'     => (object) ( $fixture_record ? $fixture_record['settings'] : array() ),
 	);
 } else {
-	WP_CLI::error( 'Expected reset <type>..., remove <id>..., state <id>, run <id>, seed-feeds <suffix> or remove-feeds <source-id>....' );
+	WP_CLI::error( 'Expected reset <type>..., remove <id>..., state <id>, run <id>, seed-feeds <suffix>, seed-many <feed-slug> <count> <label> or remove-feeds <source-id>....' );
 }
 
 echo 'E2E_NOTIFICATION_CONFIGURATIONS:' . wp_json_encode( (object) $out ) . "\n";

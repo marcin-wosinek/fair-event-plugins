@@ -787,6 +787,7 @@ class AdminPages {
 				array( 'wp-components' ),
 				$asset_file['version']
 			);
+			wp_style_add_data( 'fair-events-event-notifications', 'rtl', 'replace' );
 
 			wp_localize_script(
 				'fair-events-event-notifications',

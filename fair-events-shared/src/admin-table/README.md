@@ -2,14 +2,16 @@
 
 One presentation pattern for the admin lists that show items with actions:
 
-- **Event Notifications** — `fair-events/src/Admin/event-notifications/NotificationList.js`
 - **Event Feeds** — `fair-events-experimental/src/Admin/sources/SourcesList.js` (pilot, #2206)
 - **Finance Entries** — `fair-finance/src/Admin/entries/EntriesApp.js`
 - **Transactions** — `fair-payments-connector/src/Admin/transactions/TransactionsApp.js`
 
 This folder holds the shared look and a few small components: the table
 (#2205, rolled out in #2206–#2209) and the header, toolbar and pagination
-around it (#2210).
+around it (#2210). **Event Notifications**
+(`fair-events/src/Admin/event-notifications/NotificationList.js`) shows its
+rows with [DataViews](#dataviews-conventions) (#2829) and keeps the header,
+toolbar and pagination from here, because its view is in the URL.
 
 The shared code only renders. Each page keeps its own requests, filters,
 pagination state, permissions, confirmations and mutations. There is no
@@ -265,6 +267,17 @@ another admin list (#2827–#2833).
 - When the default toolbar would offer settings with no effect, compose the
   screen from `DataViews.Search`, `DataViews.Layout` and `DataViews.Footer`
   as children instead.
+
+- Keep field `render` functions stable, at module level: DataViews mounts a
+  cell again when its `render` changes, which drops focus. Pass changing state
+  and handlers in the items, as Event Notifications does
+  (`event-notifications/listItems.js` and `listFields.js`).
+- An action's `disabled` applies to every row. To disable it for one row, add
+  a second, disabled action with its own `isEligible` and a label that says
+  why.
+- Actions are buttons. Keep a real link to the item in its title field, so it
+  can open in a new tab.
+- The table has no accessible name; wrap it in a labelled `section`.
 
 ### Selection, bulk actions and permissions
 

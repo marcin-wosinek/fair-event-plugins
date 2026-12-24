@@ -88,7 +88,7 @@ async function openFeedEditor( page, feed ) {
 		`${ NOTIFICATIONS }&s=${ encodeURIComponent( `Weekly feed ${ feed }` ) }`
 	);
 	await page
-		.getByRole( 'table', { name: 'Notifications' } )
+		.getByRole( 'region', { name: 'Notifications', exact: true } )
 		.getByRole( 'link', { name: `Weekly feed ${ feed }`, exact: true } )
 		.click();
 	await expectFeedEditor( page, feed );

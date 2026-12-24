@@ -2,7 +2,8 @@
  * WordPress dependencies
  */
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { useEffect, useRef } from '@wordpress/element';
+import { useCallback, useEffect, useMemo, useRef } from '@wordpress/element';
+import { DataViews } from '@wordpress/dataviews';
 import {
 	Button,
 	Notice,
@@ -14,8 +15,6 @@ import {
  * Shared dependencies
  */
 import {
-	AdminTable,
-	AdminTableHeaderCell,
 	TableMessage,
 	ListToolbar,
 	ListToolbarField,
@@ -28,14 +27,42 @@ import {
 /**
  * Internal dependencies
  */
-import NotificationRow from './NotificationRow.js';
-import WhatsAppRow from './WhatsAppRow.js';
+import useDeleteAction from './useDeleteAction.js';
+import useDuplicateAction from './useDuplicateAction.js';
+import { ACTIONS, FIELDS } from './listFields.js';
+import { notificationItem, whatsappItem } from './listItems.js';
 import { tokenStatus } from './TelegramChannel.js';
 import { linkTo } from './navigation.js';
 import { rowMatchesSearch } from './whatsapp.js';
 import { TYPE_LABELS } from './shared.js';
 
 const PER_PAGE = 20;
+
+const DEFAULT_LAYOUTS = {
+	table: {},
+};
+
+const DEFAULT_VIEW = {
+	type: 'table',
+	filters: [],
+	titleField: 'name',
+	fields: [ 'audience', 'status', 'next_send', 'latest' ],
+	layout: {
+		enableMoving: false,
+		styles: {
+			audience: { width: '20%' },
+			status: { width: '13%' },
+			next_send: { width: '14%' },
+			latest: { width: '18%' },
+		},
+	},
+};
+
+const getItemId = ( item ) => item.id;
+
+// The URL holds the search, the feed and the page, changed by the list's
+// own controls; the table offers nothing that changes the view.
+const keepView = () => {};
 
 /**
  * How many notifications match, with the shown range when there are pages.
@@ -238,12 +265,12 @@ function emptyMessage( { total, inFeed, feedName, search } ) {
 
 /**
  * Every notification in a searchable list of pages, which can be narrowed
- * to one event feed. Each row (see NotificationRow) links to its editor and
+ * to one event feed. Each row (see listFields.js) links to its editor and
  * shows whether it is on, where it sends, its next send and its latest send
  * or test, with Edit and a menu of History, Duplicate and Delete. Once one
  * is deleted, focus moves to the search, the list's first control, and the
- * result is reported above the list. On narrow screens each row stacks into
- * labeled lines.
+ * result is reported above the list. On narrow screens the table scrolls
+ * sideways inside its frame, with the actions always in view.
  *
  * Membership follows saved settings: a draft that changes a notification's
  * feed moves it only once it is saved.
@@ -288,6 +315,23 @@ export default function NotificationList( {
 		}
 	}, [ deleted ] );
 
+	const listRef = useRef();
+	const duplication = useDuplicateAction( { onDuplicated } );
+	const focusRowActions = useCallback( ( { itemId } ) => {
+		const row = listRef.current
+			?.querySelector( `[data-notification-item="${ itemId }"]` )
+			?.closest( 'tr' );
+		// A refresh may have removed the row meanwhile.
+		(
+			row?.querySelector( '.dataviews-all-actions-button' ) ||
+			searchField.current
+		)?.focus();
+	}, [] );
+	const deletion = useDeleteAction( {
+		onDeleted,
+		onCancelled: focusRowActions,
+	} );
+
 	const { feed } = location;
 	const selectedFeed = feed
 		? sources.find( ( source ) => source.slug === feed )
@@ -296,12 +340,10 @@ export default function NotificationList( {
 	// Every row of the list: the notifications, then the WhatsApp feeds.
 	const items = [
 		...configurations.map( ( configuration ) => ( {
-			key: configuration.id,
 			feed: feedOf( configuration ),
 			configuration,
 		} ) ),
 		...( whatsapp?.rows || [] ).map( ( row ) => ( {
-			key: row.key,
 			feed: row.feed,
 			whatsapp: row,
 		} ) ),
@@ -318,7 +360,30 @@ export default function NotificationList( {
 		navigate( { ...location, feed: slug, listPage: 1 } );
 	const totalPages = Math.max( 1, Math.ceil( matching.length / PER_PAGE ) );
 	const page = Math.min( location.listPage, totalPages );
-	const shown = matching.slice( ( page - 1 ) * PER_PAGE, page * PER_PAGE );
+	const shown = matching
+		.slice( ( page - 1 ) * PER_PAGE, page * PER_PAGE )
+		.map( ( { configuration, whatsapp: row } ) =>
+			configuration
+				? notificationItem( configuration, {
+						audience: audienceSummary( configuration ),
+						problem: integrationProblem( configuration ),
+						isDirty: dirty.includes( configuration.id ),
+						navigate,
+						duplication,
+						askDelete: deletion.ask,
+					} )
+				: whatsappItem( row )
+		);
+	const view = useMemo(
+		() => ( {
+			...DEFAULT_VIEW,
+			search: location.search,
+			page,
+			perPage: PER_PAGE,
+		} ),
+		[ location.search, page ]
+	);
+	const paginationInfo = { totalItems: matching.length, totalPages };
 	const feedLabel = selectedFeed
 		? selectedFeed.name || selectedFeed.slug
 		: feed;
@@ -483,58 +548,24 @@ export default function NotificationList( {
 			) }
 
 			{ 0 < matching.length && (
-				<AdminTable
-					caption={ __( 'Notifications', 'fair-events' ) }
+				<section
+					ref={ listRef }
+					aria-label={ __( 'Notifications', 'fair-events' ) }
 					className="fair-events-notifications__list-table"
 				>
-					<thead>
-						<tr>
-							<AdminTableHeaderCell variant="identity">
-								{ __( 'Notification', 'fair-events' ) }
-							</AdminTableHeaderCell>
-							<AdminTableHeaderCell>
-								{ __( 'Sends to', 'fair-events' ) }
-							</AdminTableHeaderCell>
-							<AdminTableHeaderCell variant="status">
-								{ __( 'Status', 'fair-events' ) }
-							</AdminTableHeaderCell>
-							<AdminTableHeaderCell>
-								{ __( 'Next send', 'fair-events' ) }
-							</AdminTableHeaderCell>
-							<AdminTableHeaderCell>
-								{ __( 'Latest send or test', 'fair-events' ) }
-							</AdminTableHeaderCell>
-							<AdminTableHeaderCell variant="actions">
-								{ __( 'Actions', 'fair-events' ) }
-							</AdminTableHeaderCell>
-						</tr>
-					</thead>
-					<tbody>
-						{ shown.map(
-							( { key, configuration, whatsapp: row } ) =>
-								configuration ? (
-									<NotificationRow
-										key={ key }
-										configuration={ configuration }
-										audience={ audienceSummary(
-											configuration
-										) }
-										problem={ integrationProblem(
-											configuration
-										) }
-										isDirty={ dirty.includes(
-											configuration.id
-										) }
-										navigate={ navigate }
-										onDuplicated={ onDuplicated }
-										onDeleted={ onDeleted }
-									/>
-								) : (
-									<WhatsAppRow key={ key } row={ row } />
-								)
-						) }
-					</tbody>
-				</AdminTable>
+					<DataViews
+						data={ shown }
+						fields={ FIELDS }
+						view={ view }
+						onChangeView={ keepView }
+						paginationInfo={ paginationInfo }
+						defaultLayouts={ DEFAULT_LAYOUTS }
+						actions={ ACTIONS }
+						getItemId={ getItemId }
+					>
+						<DataViews.Layout />
+					</DataViews>
+				</section>
 			) }
 
 			{ whatsappError && (
@@ -568,6 +599,7 @@ export default function NotificationList( {
 					linkTo( navigate, { ...location, listPage: number } )
 				}
 			/>
+			{ deletion.dialog }
 		</div>
 	);
 }

@@ -368,14 +368,13 @@ function leavingIsGuarded() {
 /**
  * Open a list row's action menu.
  *
- * @param {HTMLElement} row  The row.
- * @param {string}      name The notification's name, as the menu names it.
+ * @param {HTMLElement} row The row.
  * @return {Promise<Object>} Queries within the open menu.
  */
-async function rowMenu( row, name ) {
+async function rowMenu( row ) {
 	fireEvent.click(
 		within( row ).getByRole( 'button', {
-			name: `More actions for “${ name }”`,
+			name: 'Actions',
 			hidden: true,
 		} )
 	);
@@ -409,14 +408,23 @@ async function waitForMenuToClose() {
 }
 
 /**
+ * Labels of an open row menu, in order.
+ *
+ * @param {Object} menu From rowMenu().
+ * @return {string[]} Labels.
+ */
+function menuItems( menu ) {
+	return menu.getAllByRole( 'menuitem' ).map( ( item ) => item.textContent );
+}
+
+/**
  * Choose an action from a list row's menu.
  *
  * @param {HTMLElement} row    The row.
- * @param {string}      name   The notification's name.
  * @param {string}      action Menu item label.
  */
-async function chooseAction( row, name, action ) {
-	const menu = await rowMenu( row, name );
+async function chooseAction( row, action ) {
+	const menu = await rowMenu( row );
 	// The action's request may settle at once; let it inside act().
 	await act( async () => {
 		fireEvent.click( menu.getByRole( 'menuitem', { name: action } ) );
@@ -1031,7 +1039,7 @@ describe( 'EventNotifications', () => {
 		} );
 
 		function table() {
-			return screen.getByRole( 'table', { name: 'Notifications' } );
+			return screen.getByRole( 'region', { name: 'Notifications' } );
 		}
 		function rowOf( name ) {
 			return within( table() )
@@ -1044,7 +1052,7 @@ describe( 'EventNotifications', () => {
 		it( 'lists each feed’s WhatsApp row with the other channels, not in a section of its own', async () => {
 			mockApi( payload() );
 			render( <EventNotifications sourcesUrl={ null } /> );
-			await screen.findByRole( 'table', { name: 'Notifications' } );
+			await screen.findByRole( 'region', { name: 'Notifications' } );
 
 			expect(
 				screen.queryByRole( 'region', {
@@ -1082,7 +1090,7 @@ describe( 'EventNotifications', () => {
 			mockApi( payload() );
 			visit( '&feed=city' );
 			render( <EventNotifications sourcesUrl={ null } /> );
-			await screen.findByRole( 'table', { name: 'Notifications' } );
+			await screen.findByRole( 'region', { name: 'Notifications' } );
 
 			// The feed's Telegram notification and its WhatsApp row.
 			expect( screen.getByText( '2 notifications' ) ).toBeInTheDocument();
@@ -1108,7 +1116,7 @@ describe( 'EventNotifications', () => {
 			mockApi( payload() );
 			visit( '&list_page=2' );
 			render( <EventNotifications sourcesUrl={ null } /> );
-			await screen.findByRole( 'table', { name: 'Notifications' } );
+			await screen.findByRole( 'region', { name: 'Notifications' } );
 
 			expect(
 				screen.getByText( '21–21 of 21 notifications' )
@@ -1119,11 +1127,11 @@ describe( 'EventNotifications', () => {
 		it( 'opens the feed from Edit and its history from the row menu', async () => {
 			mockApi( payload() );
 			render( <EventNotifications sourcesUrl={ null } /> );
-			await screen.findByRole( 'table', { name: 'Notifications' } );
+			await screen.findByRole( 'region', { name: 'Notifications' } );
 
 			fireEvent.click(
-				screen.getByRole( 'link', {
-					name: 'Edit the WhatsApp reminder of “City events”',
+				within( rowOf( 'City events' ) ).getByRole( 'button', {
+					name: 'Edit',
 				} )
 			);
 			expect( currentSearch() ).toMatchObject( { whatsapp: '7' } );
@@ -1136,14 +1144,14 @@ describe( 'EventNotifications', () => {
 			);
 			// Coming back reads the feeds again.
 			await waitFor( () => expect( reload ).toHaveBeenCalled() );
-			fireEvent.click(
-				await screen.findByRole( 'button', {
-					name: 'More actions for WhatsApp of “City events”',
-				} )
-			);
-			fireEvent.click(
-				screen.getByRole( 'menuitem', { name: 'History' } )
-			);
+			const menu = await rowMenu( rowOf( 'City events' ) );
+			// The companion offers no copy or deletion of its rows.
+			expect( menuItems( menu ) ).toEqual( [ 'Edit', 'History' ] );
+			await act( async () => {
+				fireEvent.click(
+					menu.getByRole( 'menuitem', { name: 'History' } )
+				);
+			} );
 			expect( currentSearch() ).toMatchObject( {
 				whatsapp: '7',
 				tab: 'history',
@@ -1168,20 +1176,17 @@ describe( 'EventNotifications', () => {
 			];
 			mockApi( payload() );
 			render( <EventNotifications sourcesUrl={ null } /> );
-			await screen.findByRole( 'table', { name: 'Notifications' } );
+			await screen.findByRole( 'region', { name: 'Notifications' } );
 
 			const city = within( rowOf( 'City events' ) );
 			expect(
 				city.getByText( 'Reminders disabled' )
 			).toBeInTheDocument();
 			expect(
-				city.getByRole( 'link', {
-					name: 'Open the WhatsApp summary of “City events”',
-				} )
-			).toBeInTheDocument();
-			expect(
-				city.queryByRole( 'button', { name: /More actions/ } )
-			).not.toBeInTheDocument();
+				city
+					.getAllByRole( 'button' )
+					.map( ( button ) => button.textContent )
+			).toEqual( [ 'Open' ] );
 		} );
 
 		it( 'says while the feeds load and when they fail, with a retry', async () => {
@@ -2445,46 +2450,25 @@ describe( 'Notification list', () => {
 
 		for ( const name of [ 'Telegram', 'Bulk email', 'Individual email' ] ) {
 			const row = rowOf( name );
-			const edit = within( row ).getByRole( 'link', {
-				name: `Edit “${ name }”`,
-			} );
-			expect( edit ).toHaveTextContent( /^Edit$/ );
-			expect( edit ).toHaveAttribute(
-				'href',
-				within( row )
-					.getByRole( 'link', { name } )
-					.getAttribute( 'href' )
-			);
-			const menu = await rowMenu( row, name );
 			expect(
-				menu
-					.getAllByRole( 'menuitem' )
-					.map( ( item ) => item.firstChild.textContent )
-			).toEqual( [ 'History', 'Duplicate', 'Delete' ] );
+				within( row ).getByRole( 'button', { name: 'Edit' } )
+			).toBeInTheDocument();
+			const menu = await rowMenu( row );
+			expect( menuItems( menu ) ).toEqual( [
+				'Edit',
+				'History',
+				'Duplicate',
+				'Delete',
+			] );
 			fireEvent.keyDown( screen.getByRole( 'menu' ), { key: 'Escape' } );
 			await waitForMenuToClose();
 		}
 	} );
 
-	it( 'opens History in place, and leaves a modified click to the browser', async () => {
+	it( 'opens History in place', async () => {
 		await renderPage( payload(), {}, null );
 
-		let menu = await rowMenu( rowOf( 'Telegram' ), 'Telegram' );
-		const history = menu.getByRole( 'menuitem', { name: 'History' } );
-		expect( history ).toHaveAttribute(
-			'href',
-			expect.stringContaining( 'configuration=telegram&tab=history' )
-		);
-		// A new tab opens; this one stays on the list.
-		expect( clickLeftToBrowser( history, { ctrlKey: true } ) ).toBe( true );
-		expect( currentSearch() ).not.toHaveProperty( 'configuration' );
-		await waitForMenuToClose();
-
-		menu = await rowMenu( rowOf( 'Telegram' ), 'Telegram' );
-		const item = menu.getByRole( 'menuitem', { name: 'History' } );
-		await act( async () => {
-			expect( clickLeftToBrowser( item ) ).toBe( false );
-		} );
+		await chooseAction( rowOf( 'Telegram' ), 'History' );
 		expect( currentSearch() ).toMatchObject( {
 			configuration: 'telegram',
 			tab: 'history',
@@ -2494,18 +2478,52 @@ describe( 'Notification list', () => {
 	it( 'opens the editor in place from the name and from Edit', async () => {
 		await renderPage( payload(), {}, null );
 
-		const edit = within( rowOf( 'Telegram' ) ).getByRole( 'link', {
-			name: 'Edit “Telegram”',
+		// The name is a real link: a new tab opens and the list stays.
+		const name = within( rowOf( 'Telegram' ) ).getByRole( 'link', {
+			name: 'Telegram',
 		} );
-		expect( clickLeftToBrowser( edit, { metaKey: true } ) ).toBe( true );
+		expect( name ).toHaveAttribute(
+			'href',
+			expect.stringContaining( 'configuration=telegram' )
+		);
+		expect( clickLeftToBrowser( name, { metaKey: true } ) ).toBe( true );
 		expect( currentSearch() ).not.toHaveProperty( 'configuration' );
-		fireEvent.click( edit );
+		fireEvent.click( name );
 		await screen.findByRole( 'navigation', {
 			name: 'Notification sections',
 		} );
 		expect( currentSearch() ).toMatchObject( {
 			configuration: 'telegram',
 		} );
+
+		fireEvent.click(
+			screen.getByRole( 'link', { name: '← All notifications' } )
+		);
+		await screen.findByRole( 'table' );
+		fireEvent.click(
+			within( rowOf( 'Bulk email' ) ).getByRole( 'button', {
+				name: 'Edit',
+			} )
+		);
+		await screen.findByRole( 'navigation', {
+			name: 'Notification sections',
+		} );
+		expect( currentSearch() ).toMatchObject( {
+			configuration: 'bulk_email',
+		} );
+	} );
+
+	it( 'offers no selection, sorting or column settings', async () => {
+		await renderPage( payload(), {}, null );
+
+		expect( screen.queryByRole( 'checkbox' ) ).not.toBeInTheDocument();
+		screen
+			.getAllByRole( 'columnheader' )
+			.forEach( ( header ) =>
+				expect(
+					within( header ).queryByRole( 'button' )
+				).not.toBeInTheDocument()
+			);
 	} );
 
 	it( 'keeps the rows when a refresh fails and offers to try again', async () => {
@@ -2660,6 +2678,32 @@ describe( 'Notification list', () => {
 		expect(
 			screen.getByText( '21–25 of 25 notifications' )
 		).toBeInTheDocument();
+	} );
+
+	it( 'searches the whole list, from the first page, and shows the last page past its end', async () => {
+		const many = Array.from( { length: 42 }, ( unused, index ) => ( {
+			...configuration( 'individual_email' ),
+			id: `extra-${ index }`,
+			name: `Digest ${ index + 1 }`,
+		} ) );
+		mockApi( payload( {}, many ) );
+		visit( '&list_page=9' );
+		render( <EventNotifications sourcesUrl={ null } /> );
+		await screen.findByRole( 'table' );
+
+		// 45 notifications: the page past the end shows the last one.
+		expect( screen.getByText( 'Page 3 of 3' ) ).toBeInTheDocument();
+		expect( rowOf( 'Digest 42' ) ).toBeDefined();
+		expect( screen.getAllByRole( 'row' ) ).toHaveLength( 6 );
+
+		// The match is on the first page of the whole list.
+		fireEvent.change(
+			screen.getByRole( 'textbox', { name: 'Search notifications' } ),
+			{ target: { value: ' TELEGRAM ' } }
+		);
+		expect( screen.getByText( '1 notification' ) ).toBeInTheDocument();
+		expect( rowOf( 'Telegram' ) ).toBeDefined();
+		expect( currentSearch() ).not.toHaveProperty( 'list_page' );
 	} );
 } );
 
@@ -3522,19 +3566,18 @@ describe( 'Duplicating a notification', () => {
 			null
 		);
 
-		await chooseAction( rowOf( 'Telegram' ), 'Telegram', 'Duplicate' );
+		await chooseAction( rowOf( 'Telegram' ), 'Duplicate' );
 		await waitForMenuToClose();
 		// The progress stays in the row once the menu has closed.
 		expect(
 			within( rowOf( 'Telegram' ) ).getByRole( 'status' )
 		).toHaveTextContent( 'Duplicating “Telegram”…' );
-		const menu = await rowMenu( rowOf( 'Telegram' ), 'Telegram' );
+		const menu = await rowMenu( rowOf( 'Telegram' ) );
 		const pending = menu.getByRole( 'menuitem', {
 			name: /^Duplicating…/,
 		} );
 		// Stays focusable while pending, but cannot be used.
 		expect( pending ).toHaveAttribute( 'aria-disabled', 'true' );
-		expect( pending ).toHaveTextContent( 'A copy is being made.' );
 		fireEvent.click( pending );
 		expect( calls( 'POST', DUPLICATE ) ).toHaveLength( 1 );
 		expect( calls( 'POST', DUPLICATE )[ 0 ][ 0 ] ).not.toHaveProperty(
@@ -3590,7 +3633,7 @@ describe( 'Duplicating a notification', () => {
 			null
 		);
 
-		await chooseAction( rowOf( 'Telegram' ), 'Telegram', 'Duplicate' );
+		await chooseAction( rowOf( 'Telegram' ), 'Duplicate' );
 		expect(
 			await within( rowOf( 'Telegram' ) ).findByText(
 				'“Telegram” was not duplicated: The notification could not be duplicated. Please try again.'
@@ -3619,7 +3662,7 @@ describe( 'Duplicating a notification', () => {
 			null
 		);
 
-		await chooseAction( rowOf( 'Telegram' ), 'Telegram', 'Duplicate' );
+		await chooseAction( rowOf( 'Telegram' ), 'Duplicate' );
 
 		expect(
 			await screen.findByText(
@@ -3643,11 +3686,11 @@ describe( 'Duplicating a notification', () => {
 		expect(
 			within( rowOf( 'Bulk email' ) ).getByText( message )
 		).toBeVisible();
-		const menu = await rowMenu( rowOf( 'Bulk email' ), 'Bulk email' );
+		const menu = await rowMenu( rowOf( 'Bulk email' ) );
 		const item = menu.getByRole( 'menuitem', { name: /^Duplicate/ } );
 		expect( item ).toHaveAttribute( 'aria-disabled', 'true' );
 		expect( item ).toHaveTextContent(
-			'Cannot be duplicated now, see the warning next to its name.'
+			'Duplicate (not available now, see the warning next to its name)'
 		);
 		fireEvent.click( item );
 		expect(
@@ -3656,10 +3699,9 @@ describe( 'Duplicating a notification', () => {
 		fireEvent.keyDown( screen.getByRole( 'menu' ), { key: 'Escape' } );
 		await waitForMenuToClose();
 		expect(
-			( await rowMenu( rowOf( 'Telegram' ), 'Telegram' ) ).getByRole(
-				'menuitem',
-				{ name: 'Duplicate' }
-			)
+			( await rowMenu( rowOf( 'Telegram' ) ) ).getByRole( 'menuitem', {
+				name: 'Duplicate',
+			} )
 		).toBeEnabled();
 	} );
 
@@ -3676,7 +3718,7 @@ describe( 'Duplicating a notification', () => {
 			screen.getByRole( 'link', { name: '← All notifications' } )
 		);
 		await screen.findByRole( 'table' );
-		await chooseAction( rowOf( 'Telegram' ), 'Telegram', 'Duplicate' );
+		await chooseAction( rowOf( 'Telegram' ), 'Duplicate' );
 
 		const named = within(
 			( await screen.findByRole( 'heading', {
@@ -3710,7 +3752,7 @@ describe( 'Duplicating a notification', () => {
 
 		// Coming back to the tab issues a read that is still pending.
 		await returnToPage();
-		await chooseAction( rowOf( 'Telegram' ), 'Telegram', 'Duplicate' );
+		await chooseAction( rowOf( 'Telegram' ), 'Duplicate' );
 		await screen.findByRole( 'heading', { name: /^Copy of Telegram/ } );
 		await act( async () => read.resolve( payload() ) );
 		expect(
@@ -3752,7 +3794,7 @@ describe( 'Deleting a notification', () => {
 	}
 
 	async function openDialog( name = 'Team digest' ) {
-		await chooseAction( rowOf( name ), name, 'Delete' );
+		await chooseAction( rowOf( name ), 'Delete' );
 		return within( await screen.findByRole( 'dialog' ) );
 	}
 
@@ -3798,7 +3840,7 @@ describe( 'Deleting a notification', () => {
 		// Focus goes back to the menu the dialog was opened from.
 		expect(
 			within( rowOf( 'Team digest' ) ).getByRole( 'button', {
-				name: 'More actions for “Team digest”',
+				name: 'Actions',
 			} )
 		).toHaveFocus();
 
@@ -3989,7 +4031,7 @@ describe( 'Deleting a notification', () => {
 			null
 		);
 
-		const menu = await rowMenu( rowOf( 'Bulk email' ), 'Bulk email' );
+		const menu = await rowMenu( rowOf( 'Bulk email' ) );
 		expect(
 			menu.getByRole( 'menuitem', { name: 'Delete' } )
 		).toBeEnabled();

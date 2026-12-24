@@ -77,7 +77,7 @@ function sendCount() {
 
 /** The notification list. */
 function list( page ) {
-	return page.getByRole( 'table', { name: 'Notifications' } );
+	return page.getByRole( 'region', { name: 'Notifications', exact: true } );
 }
 
 /** The feed's WhatsApp row in the notification list. */
@@ -102,9 +102,7 @@ async function openReminders( page ) {
 
 async function openEditor( page ) {
 	await feedRow( page )
-		.getByRole( 'link', {
-			name: `Edit the WhatsApp reminder of “${ feed.name }”`,
-		} )
+		.getByRole( 'link', { name: feed.name, exact: true } )
 		.click();
 	await expect( page ).toHaveURL(
 		new RegExp( `whatsapp=${ feed.sourceId }` )
@@ -240,9 +238,7 @@ test.describe( 'WhatsApp sharing reminders', () => {
 		await expect( row.getByText( 'Ana Demo' ) ).toBeVisible();
 		await expect( row.getByText( 'Skipped' ) ).toBeVisible();
 		await row
-			.getByRole( 'button', {
-				name: `More actions for WhatsApp of “${ feed.name }”`,
-			} )
+			.getByRole( 'button', { name: 'Actions', exact: true } )
 			.click();
 		await page.getByRole( 'menuitem', { name: 'History' } ).click();
 		await expect( page ).toHaveURL(
