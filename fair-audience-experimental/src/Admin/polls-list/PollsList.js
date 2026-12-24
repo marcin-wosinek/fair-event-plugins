@@ -113,6 +113,7 @@ export default function PollsList() {
 		[ pollCount ]
 	);
 
+	// Reports its own failures, so callers need not wait for it.
 	const loadPolls = async () => {
 		// Only the newest request counts: an overtaken one could bring back a
 		// poll deleted in the meantime.
@@ -141,7 +142,7 @@ export default function PollsList() {
 	};
 
 	useEffect( () => {
-		loadPolls();
+		void loadPolls();
 	}, [] );
 
 	// The menu item that opened the dialog is gone when the dialog closes, so
@@ -163,7 +164,7 @@ export default function PollsList() {
 	const handleRetry = () => {
 		// The retry button goes away with the error it belongs to.
 		addNewRef.current?.focus();
-		loadPolls();
+		void loadPolls();
 	};
 
 	const handleDelete = () =>
@@ -188,7 +189,7 @@ export default function PollsList() {
 				setPolls( ( current ) =>
 					current.filter( ( { id } ) => id !== poll.id )
 				);
-				loadPolls();
+				void loadPolls();
 			},
 			__(
 				'The poll could not be deleted. Try again.',
