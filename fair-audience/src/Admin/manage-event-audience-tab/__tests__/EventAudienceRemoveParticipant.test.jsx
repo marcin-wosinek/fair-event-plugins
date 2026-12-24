@@ -251,7 +251,9 @@ describe( 'EventAudience — Remove participant (#1820)', () => {
 		finishRemoval();
 
 		expect(
-			await screen.findByText( 'Jane Doe was removed from this date.' )
+			await screen.findByText( 'Jane Doe was removed from this date.', {
+				selector: '.components-snackbar__content',
+			} )
 		).toBeInTheDocument();
 		await waitFor( () =>
 			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
@@ -305,7 +307,9 @@ describe( 'EventAudience — Remove participant (#1820)', () => {
 		fireEvent.click( retry );
 
 		expect(
-			await screen.findByText( 'Jane Doe was removed from this date.' )
+			await screen.findByText( 'Jane Doe was removed from this date.', {
+				selector: '.components-snackbar__content',
+			} )
 		).toBeInTheDocument();
 		expect( removalCalls() ).toHaveLength( 2 );
 	} );

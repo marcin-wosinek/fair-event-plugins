@@ -254,7 +254,13 @@ export default function EventParticipants() {
 				}
 			} )
 			.catch( ( err ) => {
-				setError( err.message );
+				setError(
+					err?.message ||
+						__(
+							'The participants could not be loaded. Reload the page to try again.',
+							'fair-audience'
+						)
+				);
 				setIsLoading( false );
 			} );
 	}, [ urlEventDateId, legacyEventId ] );
@@ -293,7 +299,13 @@ export default function EventParticipants() {
 				setIsLoading( false );
 			} )
 			.catch( ( err ) => {
-				setError( err.message );
+				setError(
+					err?.message ||
+						__(
+							'The participants could not be loaded. Reload the page to try again.',
+							'fair-audience'
+						)
+				);
 				setIsLoading( false );
 			} );
 	};
@@ -728,9 +740,9 @@ export default function EventParticipants() {
 		return (
 			<div className="wrap">
 				<h1>{ __( 'Event Participants', 'fair-audience' ) }</h1>
-				<div className="notice notice-error">
-					<p>{ __( 'Error: ', 'fair-audience' ) + error }</p>
-				</div>
+				<Notice status="error" isDismissible={ false }>
+					{ error }
+				</Notice>
 			</div>
 		);
 	}

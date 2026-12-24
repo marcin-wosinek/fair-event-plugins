@@ -831,7 +831,8 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		);
 		expect(
 			await screen.findByText(
-				'Ticket holder changed to Casey Companion.'
+				'Ticket holder changed to Casey Companion.',
+				{ selector: '.components-snackbar__content' }
 			)
 		).toBeInTheDocument();
 
@@ -909,7 +910,10 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 			expected_holder_participant_id: 10,
 		} );
 		expect(
-			await screen.findByText( 'Ticket holder changed to Nico Newcomer.' )
+			await screen.findByText(
+				'Ticket holder changed to Nico Newcomer.',
+				{ selector: '.components-snackbar__content' }
+			)
 		).toBeInTheDocument();
 	} );
 
@@ -1303,7 +1307,9 @@ describe( 'EventAudience — cancelling and deleting a ticket (#1699)', () => {
 			within( dialog ).getByRole( 'button', { name: 'Cancel ticket' } )
 		);
 
-		await screen.findByText( 'Ticket cancelled. No refund was issued.' );
+		await screen.findByText( 'Ticket cancelled. No refund was issued.', {
+			selector: '.components-snackbar__content',
+		} );
 		expect( mutations() ).toEqual( [
 			{
 				path: '/fair-audience/v1/event-dates/5/tickets/101/cancel',
@@ -1407,7 +1413,9 @@ describe( 'EventAudience — cancelling and deleting a ticket (#1699)', () => {
 			within( dialog ).getByRole( 'button', { name: 'Delete ticket' } )
 		);
 
-		await screen.findByText( 'Ticket deleted.' );
+		await screen.findByText( 'Ticket deleted.', {
+			selector: '.components-snackbar__content',
+		} );
 		expect( mutations() ).toEqual( [
 			{
 				path: '/fair-audience/v1/event-dates/5/tickets/103',

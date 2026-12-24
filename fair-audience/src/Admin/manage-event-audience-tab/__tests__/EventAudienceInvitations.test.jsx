@@ -214,7 +214,9 @@ describe( 'EventAudience — Send Invitations (#1776)', () => {
 		} );
 		await waitFor( () => expect( dialog ).not.toBeInTheDocument() );
 		expect(
-			await screen.findByText( '2 invitations sent. 1 skipped.' )
+			await screen.findByText( '2 invitations sent. 1 skipped.', {
+				selector: '.components-snackbar__content',
+			} )
 		).toBeInTheDocument();
 	} );
 

@@ -287,7 +287,11 @@ test.describe( 'Review event invitations before sending', () => {
 			.getByRole( 'button', { name: 'Send 2 invitations' } )
 			.click();
 		await expect( dialog ).toBeHidden();
-		await expect( page.getByText( '2 invitations sent.' ) ).toBeVisible();
+		await expect(
+			page
+				.locator( '.components-snackbar' )
+				.getByText( '2 invitations sent.' )
+		).toBeVisible();
 		expect( await delivered( request ) ).toEqual(
 			[ email( 'ada' ), email( 'bo' ) ].sort()
 		);

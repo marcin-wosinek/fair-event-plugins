@@ -1,15 +1,15 @@
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { decodeEntityText } from 'fair-events-shared/src/event-utils.js';
-import { useState, useEffect } from '@wordpress/element';
+import { useState, useEffect, useRef } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import {
 	Button,
 	TextControl,
 	TextareaControl,
 	SelectControl,
-	Spinner,
 	Notice,
 } from '@wordpress/components';
+import EditorLoadStatus from '../components/EditorLoadStatus.js';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import EmailSendResultNotice from '../components/EmailSendResultNotice.js';
@@ -17,16 +17,25 @@ import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
 
+const LIST_URL = 'admin.php?page=fair-audience-polls';
+
 export default function EditPoll() {
+	// Known from the start, so a poll that fails to load is never mistaken
+	// for a new one.
+	const [ pollId ] = useState( () =>
+		new URLSearchParams( window.location.search ).get( 'poll_id' )
+	);
 	const [ isLoading, setIsLoading ] = useState( true );
+	const [ loadError, setLoadError ] = useState( null );
 	const [ isSaving, setIsSaving ] = useState( false );
 	const sendInvitations = useConfirmAction();
 	const [ isGeneratingPDF, setIsGeneratingPDF ] = useState( false );
-	const [ error, setError ] = useState( null );
-	const [ validationError, setValidationError ] = useState( null );
+	const [ pdfError, setPdfError ] = useState( null );
+	const [ statsWarning, setStatsWarning ] = useState( null );
+	// Why the form could not be saved: a missing field or a failed request.
+	const [ saveError, setSaveError ] = useState( null );
 	const [ sendResult, setSendResult ] = useState( null );
 	const [ events, setEvents ] = useState( [] );
-	const [ pollId, setPollId ] = useState( null );
 	const [ pollStats, setPollStats ] = useState( null );
 	const [ formData, setFormData ] = useState( {
 		event_id: '',
@@ -35,16 +44,13 @@ export default function EditPoll() {
 		status: 'draft',
 		options: [ { text: '', order: 0 } ],
 	} );
+	const headingRef = useRef( null );
 
 	useEffect( () => {
 		loadData();
 	}, [] );
 
 	const loadData = async () => {
-		// Get poll_id from URL if editing
-		const urlParams = new URLSearchParams( window.location.search );
-		const id = urlParams.get( 'poll_id' );
-
 		try {
 			// Load events
 			const eventsResponse = await apiFetch( {
@@ -53,11 +59,10 @@ export default function EditPoll() {
 			setEvents( eventsResponse );
 
 			// Load poll if editing
-			if ( id ) {
+			if ( pollId ) {
 				const pollResponse = await apiFetch( {
-					path: `/fair-audience/v1/polls/${ id }`,
+					path: `/fair-audience/v1/polls/${ pollId }`,
 				} );
-				setPollId( id );
 				setPollStats( pollResponse.stats );
 				setFormData( {
 					event_id: pollResponse.event_id.toString(),
@@ -73,9 +78,28 @@ export default function EditPoll() {
 
 			setIsLoading( false );
 		} catch ( err ) {
-			setError( err.message );
+			setLoadError(
+				err?.message ||
+					( pollId
+						? __(
+								'The poll could not be loaded.',
+								'fair-audience-experimental'
+							)
+						: __(
+								'The events could not be loaded.',
+								'fair-audience-experimental'
+							) )
+			);
 			setIsLoading( false );
 		}
+	};
+
+	const handleRetryLoad = () => {
+		// The retry button goes away with the error it belongs to.
+		headingRef.current?.focus();
+		setLoadError( null );
+		setIsLoading( true );
+		void loadData();
 	};
 
 	const handleAddOption = () => {
@@ -132,28 +156,28 @@ export default function EditPoll() {
 	};
 
 	const handleSubmit = async () => {
-		setValidationError( null );
+		setSaveError( null );
 		// Validate
 		if ( ! formData.event_id ) {
-			setValidationError(
+			setSaveError(
 				__( 'Please select an event.', 'fair-audience-experimental' )
 			);
 			return;
 		}
 		if ( ! formData.title ) {
-			setValidationError(
+			setSaveError(
 				__( 'Please enter a title.', 'fair-audience-experimental' )
 			);
 			return;
 		}
 		if ( ! formData.question ) {
-			setValidationError(
+			setSaveError(
 				__( 'Please enter a question.', 'fair-audience-experimental' )
 			);
 			return;
 		}
 		if ( formData.options.length === 0 ) {
-			setValidationError(
+			setSaveError(
 				__(
 					'Please add at least one option.',
 					'fair-audience-experimental'
@@ -166,7 +190,7 @@ export default function EditPoll() {
 			( opt ) => ! opt.text.trim()
 		);
 		if ( emptyOptions ) {
-			setValidationError(
+			setSaveError(
 				__(
 					'Please fill in all option texts or remove empty options.',
 					'fair-audience-experimental'
@@ -176,7 +200,6 @@ export default function EditPoll() {
 		}
 
 		setIsSaving( true );
-		setError( null );
 
 		try {
 			const method = pollId ? 'PUT' : 'POST';
@@ -197,9 +220,15 @@ export default function EditPoll() {
 			} );
 
 			// Redirect back to polls list
-			window.location.href = 'admin.php?page=fair-audience-polls';
+			window.location.href = LIST_URL;
 		} catch ( err ) {
-			setError( err.message );
+			setSaveError(
+				err?.message ||
+					__(
+						'The poll could not be saved. Your changes are still here: try again.',
+						'fair-audience-experimental'
+					)
+			);
 			setIsSaving( false );
 		}
 	};
@@ -207,7 +236,7 @@ export default function EditPoll() {
 	const handleSendInvitations = () =>
 		sendInvitations.run(
 			async () => {
-				setError( null );
+				setStatsWarning( null );
 				setSendResult( null );
 				const response = await apiFetch( {
 					path: `/fair-audience/v1/polls/${ pollId }/send-invitations`,
@@ -226,7 +255,7 @@ export default function EditPoll() {
 						setPollStats( pollResponse.stats )
 					)
 					.catch( () =>
-						setError(
+						setStatsWarning(
 							__(
 								'Invitations were sent, but the statistics could not be refreshed. Reload the page to see them.',
 								'fair-audience-experimental'
@@ -248,7 +277,7 @@ export default function EditPoll() {
 
 	const handleGeneratePDF = async () => {
 		setIsGeneratingPDF( true );
-		setError( null );
+		setPdfError( null );
 
 		try {
 			// Fetch poll results
@@ -334,43 +363,60 @@ export default function EditPoll() {
 			}-${ Date.now() }.pdf`;
 			doc.save( filename );
 		} catch ( err ) {
-			setError( err.message );
+			setPdfError(
+				err?.message ||
+					__(
+						'The results PDF could not be created. Try again.',
+						'fair-audience-experimental'
+					)
+			);
 		} finally {
 			setIsGeneratingPDF( false );
 		}
 	};
 
-	if ( isLoading ) {
+	const heading = (
+		<h1 ref={ headingRef } tabIndex={ -1 }>
+			{ pollId
+				? __( 'Edit Poll', 'fair-audience-experimental' )
+				: __( 'Add New Poll', 'fair-audience-experimental' ) }
+		</h1>
+	);
+
+	if ( isLoading || loadError ) {
 		return (
 			<div className="wrap">
-				<h1>
-					{ pollId
-						? __( 'Edit Poll', 'fair-audience-experimental' )
-						: __( 'Add New Poll', 'fair-audience-experimental' ) }
-				</h1>
-				<Spinner />
+				{ heading }
+				<EditorLoadStatus
+					error={ loadError }
+					onRetry={ handleRetryLoad }
+					backLabel={ __(
+						'Back to polls',
+						'fair-audience-experimental'
+					) }
+					backUrl={ LIST_URL }
+				/>
 			</div>
 		);
 	}
 
 	return (
 		<div className="wrap">
-			<h1>
-				{ pollId
-					? __( 'Edit Poll', 'fair-audience-experimental' )
-					: __( 'Add New Poll', 'fair-audience-experimental' ) }
-			</h1>
-
-			{ error && (
-				<div className="notice notice-error">
-					<p>{ error }</p>
-				</div>
-			) }
+			{ heading }
 
 			<EmailSendResultNotice
 				result={ sendResult }
 				onDismiss={ () => setSendResult( null ) }
 			/>
+
+			{ statsWarning && (
+				<Notice
+					status="warning"
+					onRemove={ () => setStatsWarning( null ) }
+				>
+					{ statsWarning }
+				</Notice>
+			) }
 
 			{ sendInvitations.target && (
 				<ConfirmActionModal
@@ -558,6 +604,11 @@ export default function EditPoll() {
 							'fair-audience-experimental'
 						) }
 					</p>
+					{ pdfError && (
+						<Notice status="error" isDismissible={ false }>
+							{ pdfError }
+						</Notice>
+					) }
 				</div>
 			) }
 
@@ -746,9 +797,9 @@ export default function EditPoll() {
 				</div>
 			</div>
 
-			{ validationError && (
+			{ saveError && (
 				<Notice status="error" isDismissible={ false }>
-					{ validationError }
+					{ saveError }
 				</Notice>
 			) }
 
@@ -767,11 +818,7 @@ export default function EditPoll() {
 									'fair-audience-experimental'
 								) }
 				</Button>{ ' ' }
-				<Button
-					isSecondary
-					href="admin.php?page=fair-audience-polls"
-					disabled={ isSaving }
-				>
+				<Button isSecondary href={ LIST_URL } disabled={ isSaving }>
 					{ __( 'Cancel', 'fair-audience-experimental' ) }
 				</Button>
 			</div>

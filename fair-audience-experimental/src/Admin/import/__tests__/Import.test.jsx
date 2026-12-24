@@ -115,6 +115,18 @@ describe( 'Import — resolving duplicate emails', () => {
 		);
 	} );
 
+	it( 'asks for the missing emails in a warning', async () => {
+		await importDuplicates();
+		const warnings = Array.from(
+			document.querySelectorAll( '.components-notice.is-warning' )
+		).map( ( notice ) => notice.textContent );
+		expect( warnings ).toContainEqual(
+			expect.stringContaining(
+				'The following people have duplicate email addresses.'
+			)
+		);
+	} );
+
 	it( 'includes a person again, with their typed email, when Skip is cleared', async () => {
 		const { faySkip, fayEmail } = await importDuplicates();
 		type( fayEmail, 'fay@example.test' );

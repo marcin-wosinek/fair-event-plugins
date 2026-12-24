@@ -24,6 +24,7 @@ import {
 } from './ticketLabels.js';
 import AssignTicketModal, { personLabel } from './AssignTicketModal.js';
 import RemoveParticipantModal from './RemoveParticipantModal.js';
+import FeedbackSnackbar from '../components/FeedbackSnackbar.js';
 import MultiParticipantSelector from 'fair-events-shared/src/participant-selection/MultiParticipantSelector.js';
 import {
 	eligibleSelection,
@@ -202,6 +203,7 @@ export default function EventAudience( {
 	const [ mailingSearch, setMailingSearch ] = useState( '' );
 	const [ consentChoices, setConsentChoices ] = useState( {} );
 	const [ isRecordingConsent, setIsRecordingConsent ] = useState( false );
+	const [ consentError, setConsentError ] = useState( null );
 
 	// Invite groups state
 	const [ invitedGroups, setInvitedGroups ] = useState( [] );
@@ -219,6 +221,7 @@ export default function EventAudience( {
 	const [ editStaleDecision, setEditStaleDecision ] = useState( null );
 	const [ editLabel, setEditLabel ] = useState( 'signed_up' );
 	const [ isSavingOptions, setIsSavingOptions ] = useState( false );
+	const [ optionsError, setOptionsError ] = useState( null );
 
 	// Edit-ticket modal state: { participant, ticket } or null.
 	const [ editingTicket, setEditingTicket ] = useState( null );
@@ -235,23 +238,22 @@ export default function EventAudience( {
 	const [ movingParticipant, setMovingParticipant ] = useState( null );
 	const [ moveTargetId, setMoveTargetId ] = useState( '' );
 	const [ isMoving, setIsMoving ] = useState( false );
+	const [ moveError, setMoveError ] = useState( null );
 
 	// Remove-participant modal state: the participant row, or null.
 	const [ removingParticipant, setRemovingParticipant ] = useState( null );
 
-	const [ toast, setToast ] = useState( null );
-	const toastTimerRef = useRef( null );
-	const showToast = ( message, type = 'success' ) => {
-		if ( toastTimerRef.current ) clearTimeout( toastTimerRef.current );
-		setToast( { message, type } );
-		toastTimerRef.current = setTimeout( () => setToast( null ), 3500 );
-	};
-	useEffect(
-		() => () => {
-			if ( toastTimerRef.current ) clearTimeout( toastTimerRef.current );
-		},
-		[]
-	);
+	// Brief confirmation of the last successful action.
+	const [ snackbar, setSnackbar ] = useState( null );
+
+	// Failures and partial results outside a dialog, by the action they belong
+	// to. Each stays until it is dismissed or that action is tried again, so
+	// another action's result never hides it.
+	const [ problems, setProblems ] = useState( {} );
+	const clearProblem = ( key ) =>
+		setProblems( ( { [ key ]: cleared, ...others } ) => others );
+	const reportProblem = ( key, problem ) =>
+		setProblems( ( current ) => ( { ...current, [ key ]: problem } ) );
 
 	useEffect( () => {
 		if ( ! eventDateId ) {
@@ -558,7 +560,7 @@ export default function EventAudience( {
 			const added = response?.added ?? 0;
 			const failed = response?.failed ?? 0;
 			if ( added > 0 ) {
-				showToast(
+				setSnackbar(
 					sprintf(
 						/* translators: %d: number of participants */
 						_n(
@@ -624,16 +626,20 @@ export default function EventAudience( {
 		);
 	}, [ mailingEligible, mailingSearch ] );
 
-	const handleOpenMailingModal = () => {
-		setMailingModalOpen( true );
+	const resetMailingModal = ( isOpen ) => {
+		setMailingModalOpen( isOpen );
 		setConsentChoices( {} );
 		setMailingSearch( '' );
+		setConsentError( null );
 	};
 
+	const handleOpenMailingModal = () => resetMailingModal( true );
+
+	// Closing mid-request would hide a failure and drop the answers.
 	const handleCloseMailingModal = () => {
-		setMailingModalOpen( false );
-		setConsentChoices( {} );
-		setMailingSearch( '' );
+		if ( ! isRecordingConsent ) {
+			resetMailingModal( false );
+		}
 	};
 
 	const handleConsentChoice = ( participantId, choice ) => {
@@ -652,6 +658,8 @@ export default function EventAudience( {
 			.map( ( [ id ] ) => Number.parseInt( id, 10 ) );
 		if ( marketingIds.length === 0 && declinedIds.length === 0 ) return;
 		setIsRecordingConsent( true );
+		setConsentError( null );
+		clearProblem( 'consent' );
 		try {
 			const response = await apiFetch( {
 				path: `/fair-audience/v1/event-dates/${ eventDateId }/participants/marketing-consent`,
@@ -661,31 +669,35 @@ export default function EventAudience( {
 					declined_ids: declinedIds,
 				},
 			} );
-			handleCloseMailingModal();
+			resetMailingModal( false );
 			loadParticipants();
 			const upgraded = response.upgraded ?? 0;
 			const declined = response.declined ?? 0;
 			const skipped = response.skipped ?? 0;
 			const emailFailed = response.email_failed ?? 0;
-			showToast(
-				sprintf(
-					/* translators: 1: number upgraded, 2: number declined, 3: number skipped, 4: number of failed emails */
-					__(
-						'Added %1$d to the mailing list, recorded %2$d as declined. Skipped %3$d, %4$d email(s) failed.',
-						'fair-audience'
-					),
-					upgraded,
-					declined,
-					skipped,
-					emailFailed
+			const message = sprintf(
+				/* translators: 1: number upgraded, 2: number declined, 3: number skipped, 4: number of failed emails */
+				__(
+					'Added %1$d to the mailing list, recorded %2$d as declined. Skipped %3$d, %4$d email(s) failed.',
+					'fair-audience'
 				),
-				emailFailed > 0 ? 'error' : 'success'
+				upgraded,
+				declined,
+				skipped,
+				emailFailed
 			);
+			if ( emailFailed > 0 ) {
+				reportProblem( 'consent', { status: 'warning', message } );
+			} else {
+				setSnackbar( message );
+			}
 		} catch ( err ) {
-			showToast(
-				__( 'Error recording consent: ', 'fair-audience' ) +
-					err.message,
-				'error'
+			setConsentError(
+				err?.message ||
+					__(
+						'The answers could not be saved. They are still selected: try again.',
+						'fair-audience'
+					)
 			);
 		} finally {
 			setIsRecordingConsent( false );
@@ -717,6 +729,7 @@ export default function EventAudience( {
 		invitationInFlight.current = true;
 		setIsSendingInvitations( true );
 		setInvitationError( null );
+		clearProblem( 'invitations' );
 		try {
 			// Exactly the people the summary counted: the server checks each
 			// one again, but invites nobody who joined a group since.
@@ -734,45 +747,47 @@ export default function EventAudience( {
 			const failed = Array.isArray( response.failed )
 				? response.failed.length
 				: 0;
-			showToast(
-				[
+			const message = [
+				sprintf(
+					/* translators: %d: number of sent invitations */
+					_n(
+						'%d invitation sent.',
+						'%d invitations sent.',
+						sent,
+						'fair-audience'
+					),
+					sent
+				),
+				skipped > 0 &&
 					sprintf(
-						/* translators: %d: number of sent invitations */
+						/* translators: %d: number of skipped recipients */
 						_n(
-							'%d invitation sent.',
-							'%d invitations sent.',
-							sent,
+							'%d skipped.',
+							'%d skipped.',
+							skipped,
 							'fair-audience'
 						),
-						sent
+						skipped
 					),
-					skipped > 0 &&
-						sprintf(
-							/* translators: %d: number of skipped recipients */
-							_n(
-								'%d skipped.',
-								'%d skipped.',
-								skipped,
-								'fair-audience'
-							),
-							skipped
+				failed > 0 &&
+					sprintf(
+						/* translators: %d: number of failed invitations */
+						_n(
+							'%d could not be sent.',
+							'%d could not be sent.',
+							failed,
+							'fair-audience'
 						),
-					failed > 0 &&
-						sprintf(
-							/* translators: %d: number of failed invitations */
-							_n(
-								'%d could not be sent.',
-								'%d could not be sent.',
-								failed,
-								'fair-audience'
-							),
-							failed
-						),
-				]
-					.filter( Boolean )
-					.join( ' ' ),
-				failed > 0 ? 'error' : 'success'
-			);
+						failed
+					),
+			]
+				.filter( Boolean )
+				.join( ' ' );
+			if ( failed > 0 ) {
+				reportProblem( 'invitations', { status: 'warning', message } );
+			} else {
+				setSnackbar( message );
+			}
 		} catch ( err ) {
 			setInvitationError(
 				err?.message ||
@@ -839,6 +854,8 @@ export default function EventAudience( {
 				)
 			);
 
+		const problemKey = `check-in-${ ticket.id }`;
+		clearProblem( problemKey );
 		setTicket( {
 			...ticket,
 			attended_at: attended
@@ -854,11 +871,19 @@ export default function EventAudience( {
 			.then( setTicket )
 			.catch( ( err ) => {
 				setTicket( ticket );
-				showToast(
-					__( 'Error saving check-in: ', 'fair-audience' ) +
-						( err.message || '' ),
-					'error'
-				);
+				reportProblem( problemKey, {
+					status: 'error',
+					message: sprintf(
+						/* translators: 1: participant name, 2: ticket reference */
+						__(
+							'The check-in of %1$s (ticket %2$s) could not be saved. Try again.',
+							'fair-audience'
+						),
+						participant.participant_name,
+						ticket.reference
+					),
+					detail: err?.message,
+				} );
 			} );
 	};
 
@@ -869,7 +894,7 @@ export default function EventAudience( {
 			)
 		);
 		setEditingTicket( null );
-		showToast( __( 'Ticket saved.', 'fair-audience' ) );
+		setSnackbar( __( 'Ticket saved.', 'fair-audience' ) );
 	};
 
 	// The ticket now belongs under another participant, who may be new to
@@ -877,7 +902,7 @@ export default function EventAudience( {
 	const handleTicketAssigned = ( updatedTicket ) => {
 		setAssigningTicket( null );
 		loadParticipants();
-		showToast(
+		setSnackbar(
 			sprintf(
 				/* translators: %s: name of the ticket's new holder */
 				__( 'Ticket holder changed to %s.', 'fair-audience' ),
@@ -891,7 +916,7 @@ export default function EventAudience( {
 	const handleTicketMoved = ( movedTicket, dateLabel ) => {
 		setMovingTicket( null );
 		loadParticipants();
-		showToast(
+		setSnackbar(
 			sprintf(
 				/* translators: %s: date and time the ticket was moved to */
 				__( 'Ticket moved to %s.', 'fair-audience' ),
@@ -903,7 +928,7 @@ export default function EventAudience( {
 	const handleTicketCancelled = () => {
 		setCancellingTicket( null );
 		loadParticipants();
-		showToast(
+		setSnackbar(
 			__( 'Ticket cancelled. No refund was issued.', 'fair-audience' )
 		);
 	};
@@ -911,7 +936,7 @@ export default function EventAudience( {
 	const handleTicketDeleted = () => {
 		setDeletingTicket( null );
 		loadParticipants();
-		showToast( __( 'Ticket deleted.', 'fair-audience' ) );
+		setSnackbar( __( 'Ticket deleted.', 'fair-audience' ) );
 	};
 
 	const handleExportTicketsCsv = () => {
@@ -939,6 +964,7 @@ export default function EventAudience( {
 			return;
 		}
 		setEditingParticipant( participant );
+		setOptionsError( null );
 		// Only participant-level activities are edited here; each ticket's
 		// activities are edited on the ticket itself.
 		const initialIds = participantScopeIds( participant );
@@ -965,6 +991,13 @@ export default function EventAudience( {
 		setEditLabel( participant.label );
 	};
 
+	// Closing mid-request would hide a failure and drop the edits.
+	const handleCloseEditOptions = () => {
+		if ( ! isSavingOptions ) {
+			setEditingParticipant( null );
+		}
+	};
+
 	const handleToggleOptionId = ( id ) => {
 		setEditOptionIds( ( current ) =>
 			current.includes( id )
@@ -976,6 +1009,7 @@ export default function EventAudience( {
 	const handleSaveOptions = async () => {
 		if ( ! editingParticipant ) return;
 		setIsSavingOptions( true );
+		setOptionsError( null );
 		try {
 			const editsParticipantActivities =
 				showsParticipantActivities( editingParticipant );
@@ -1045,7 +1079,7 @@ export default function EventAudience( {
 			);
 			setEditingParticipant( null );
 			if ( stalenessResolved ) {
-				showToast(
+				setSnackbar(
 					editStaleDecision === 'confirm'
 						? __( 'Signup confirmed.', 'fair-audience' )
 						: __(
@@ -1055,9 +1089,12 @@ export default function EventAudience( {
 				);
 			}
 		} catch ( err ) {
-			showToast(
-				__( 'Error saving options: ', 'fair-audience' ) + err.message,
-				'error'
+			setOptionsError(
+				err?.message ||
+					__(
+						'The changes could not be saved. Try again.',
+						'fair-audience'
+					)
 			);
 		} finally {
 			setIsSavingOptions( false );
@@ -1069,6 +1106,7 @@ export default function EventAudience( {
 			return;
 		}
 		setMovingParticipant( participant );
+		setMoveError( null );
 		setMoveTargetId(
 			otherOccurrences.length > 0
 				? String( otherOccurrences[ 0 ].id )
@@ -1076,27 +1114,38 @@ export default function EventAudience( {
 		);
 	};
 
-	const handleCloseMoveModal = () => {
+	const resetMoveModal = () => {
 		setMovingParticipant( null );
 		setMoveTargetId( '' );
+	};
+
+	// Closing mid-request would hide a failure.
+	const handleCloseMoveModal = () => {
+		if ( ! isMoving ) {
+			resetMoveModal();
+		}
 	};
 
 	const handleMove = async () => {
 		if ( ! movingParticipant || ! moveTargetId ) return;
 		setIsMoving( true );
+		setMoveError( null );
 		try {
 			await apiFetch( {
 				path: `/fair-audience/v1/event-dates/${ eventDateId }/participants/${ movingParticipant.participant_id }/move`,
 				method: 'POST',
 				data: { target_event_date_id: Number( moveTargetId ) },
 			} );
-			handleCloseMoveModal();
+			resetMoveModal();
 			loadParticipants();
-			showToast( __( 'Signup moved successfully.', 'fair-audience' ) );
+			setSnackbar( __( 'Signup moved successfully.', 'fair-audience' ) );
 		} catch ( err ) {
-			showToast(
-				__( 'Error moving signup: ', 'fair-audience' ) + err.message,
-				'error'
+			setMoveError(
+				err?.message ||
+					__(
+						'The signup could not be moved. Try again.',
+						'fair-audience'
+					)
 			);
 		} finally {
 			setIsMoving( false );
@@ -1106,7 +1155,7 @@ export default function EventAudience( {
 	const handleParticipantRemoved = ( [ removed ] ) => {
 		setRemovingParticipant( null );
 		loadParticipants();
-		showToast(
+		setSnackbar(
 			sprintf(
 				/* translators: %s: participant name */
 				__( '%s was removed from this date.', 'fair-audience' ),
@@ -1318,15 +1367,16 @@ export default function EventAudience( {
 </body>
 </html>`;
 
+		clearProblem( 'print' );
 		const printWindow = window.open( '', '_blank' );
 		if ( ! printWindow ) {
-			showToast(
-				__(
+			reportProblem( 'print', {
+				status: 'error',
+				message: __(
 					'Could not open print window. Please allow pop-ups.',
 					'fair-audience'
 				),
-				'error'
-			);
+			} );
 			return;
 		}
 		printWindow.document.open();
@@ -1335,15 +1385,19 @@ export default function EventAudience( {
 	};
 
 	const copyToClipboard = async ( text, successMessage ) => {
+		clearProblem( 'copy' );
 		try {
 			await navigator.clipboard.writeText( text );
-			showToast( successMessage, 'success' );
+			setSnackbar( successMessage );
 		} catch ( err ) {
-			showToast(
-				__( 'Error copying to clipboard: ', 'fair-audience' ) +
-					err.message,
-				'error'
-			);
+			reportProblem( 'copy', {
+				status: 'error',
+				message: __(
+					'The list could not be copied to the clipboard.',
+					'fair-audience'
+				),
+				detail: err?.message,
+			} );
 		}
 	};
 
@@ -1961,8 +2015,49 @@ export default function EventAudience( {
 		</table>
 	);
 
+	const staleHoldTitle = __(
+		'Pending payment hold expired',
+		'fair-audience'
+	);
+	const staleHoldMessage = {
+		confirm: __(
+			'Will mark as Signed up and count toward activity capacity. Click Save to apply.',
+			'fair-audience'
+		),
+		cancel: __(
+			'Will mark as Interested and free the seat (record kept for history). Click Save to apply.',
+			'fair-audience'
+		),
+		undecided: __(
+			'Pick how to resolve this expired hold, edit any other fields below, then Save to apply everything in one go.',
+			'fair-audience'
+		),
+	}[ editStaleDecision || 'undecided' ];
+
+	const problemEntries = Object.entries( problems );
+
 	return (
 		<>
+			{ problemEntries.length > 0 && (
+				<div className="fair-audience-audience-notices">
+					{ problemEntries.map(
+						( [ key, { status, message, detail } ] ) => (
+							<Notice
+								key={ key }
+								status={ status }
+								spokenMessage={ [ message, detail ]
+									.filter( Boolean )
+									.join( ' ' ) }
+								onRemove={ () => clearProblem( key ) }
+							>
+								{ message }
+								{ detail && <div>{ detail }</div> }
+							</Notice>
+						)
+					) }
+				</div>
+			) }
+
 			{ eventId && stalePending.length > 0 && (
 				<Card style={ { marginTop: '16px' } }>
 					<CardHeader>
@@ -2789,6 +2884,17 @@ export default function EventAudience( {
 								) }
 							</div>
 
+							{ consentError && (
+								<div style={ { marginTop: '16px' } }>
+									<Notice
+										status="error"
+										isDismissible={ false }
+									>
+										{ consentError }
+									</Notice>
+								</div>
+							) }
+
 							<div
 								style={ {
 									marginTop: '20px',
@@ -2800,6 +2906,7 @@ export default function EventAudience( {
 								<Button
 									variant="secondary"
 									onClick={ handleCloseMailingModal }
+									disabled={ isRecordingConsent }
 								>
 									{ __( 'Cancel', 'fair-audience' ) }
 								</Button>
@@ -2832,52 +2939,23 @@ export default function EventAudience( {
 						__( 'Edit options — %s', 'fair-audience' ),
 						editingParticipant.participant_name
 					) }
-					onRequestClose={ () => setEditingParticipant( null ) }
+					onRequestClose={ handleCloseEditOptions }
 					style={ { maxWidth: '520px', width: '100%' } }
 				>
 					<VStack spacing={ 3 }>
 						{ isStalePendingPayment( editingParticipant ) && (
-							<div
-								style={ {
-									padding: '12px',
-									borderRadius: '4px',
-									backgroundColor: '#fcf0d6',
-									border: '1px solid #f0c33c',
-								} }
+							<Notice
+								status="warning"
+								isDismissible={ false }
+								spokenMessage={ `${ staleHoldTitle }. ${ staleHoldMessage }` }
 							>
-								<p
-									style={ {
-										margin: '0 0 8px 0',
-										fontWeight: 600,
-									} }
-								>
-									{ __(
-										'Pending payment hold expired',
-										'fair-audience'
-									) }
+								<p style={ { margin: 0, fontWeight: 600 } }>
+									{ staleHoldTitle }
 								</p>
-								<p
-									style={ {
-										margin: '0 0 12px 0',
-										fontSize: '13px',
-									} }
-								>
-									{ editStaleDecision === 'confirm'
-										? __(
-												'Will mark as Signed up and count toward activity capacity. Click Save to apply.',
-												'fair-audience'
-											)
-										: editStaleDecision === 'cancel'
-											? __(
-													'Will mark as Interested and free the seat (record kept for history). Click Save to apply.',
-													'fair-audience'
-												)
-											: __(
-													'Pick how to resolve this expired hold, edit any other fields below, then Save to apply everything in one go.',
-													'fair-audience'
-												) }
+								<p style={ { margin: '8px 0 12px' } }>
+									{ staleHoldMessage }
 								</p>
-								<HStack spacing={ 2 }>
+								<HStack spacing={ 2 } wrap justify="flex-start">
 									<Button
 										variant={
 											editStaleDecision === 'confirm'
@@ -2920,7 +2998,7 @@ export default function EventAudience( {
 										) }
 									</Button>
 								</HStack>
-							</div>
+							</Notice>
 						) }
 						{ ! isStalePendingPayment( editingParticipant ) && (
 							<SelectControl
@@ -3032,13 +3110,19 @@ export default function EventAudience( {
 							rows={ 3 }
 							__nextHasNoMarginBottom
 						/>
+						{ optionsError && (
+							<Notice status="error" isDismissible={ false }>
+								{ optionsError }
+							</Notice>
+						) }
 						<HStack
 							spacing={ 3 }
 							style={ { justifyContent: 'flex-end' } }
 						>
 							<Button
 								variant="secondary"
-								onClick={ () => setEditingParticipant( null ) }
+								onClick={ handleCloseEditOptions }
+								disabled={ isSavingOptions }
 							>
 								{ __( 'Cancel', 'fair-audience' ) }
 							</Button>
@@ -3152,6 +3236,11 @@ export default function EventAudience( {
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 						/>
+						{ moveError && (
+							<Notice status="error" isDismissible={ false }>
+								{ moveError }
+							</Notice>
+						) }
 						<HStack
 							spacing={ 3 }
 							style={ { justifyContent: 'flex-end' } }
@@ -3177,30 +3266,10 @@ export default function EventAudience( {
 				</Modal>
 			) }
 
-			{ toast && (
-				<div
-					role="status"
-					aria-live="polite"
-					onClick={ () => setToast( null ) }
-					style={ {
-						position: 'fixed',
-						bottom: '20px',
-						right: '20px',
-						padding: '12px 18px',
-						borderRadius: '4px',
-						color: 'white',
-						fontWeight: 500,
-						zIndex: 100000,
-						maxWidth: '400px',
-						boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-						cursor: 'pointer',
-						backgroundColor:
-							toast.type === 'error' ? '#d63638' : '#00a32a',
-					} }
-				>
-					{ toast.message }
-				</div>
-			) }
+			<FeedbackSnackbar
+				message={ snackbar }
+				onRemove={ () => setSnackbar( null ) }
+			/>
 		</>
 	);
 }

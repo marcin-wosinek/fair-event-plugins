@@ -151,7 +151,11 @@ test.describe( 'Manage Event — per-ticket check-in and activities', () => {
 			.getByRole( 'checkbox', { name: 'Morning session' } )
 			.check();
 		await dialog.getByRole( 'button', { name: 'Save ticket' } ).click();
-		await expect( adminPage.getByText( 'Ticket saved.' ) ).toBeVisible();
+		await expect(
+			adminPage
+				.locator( '.components-snackbar' )
+				.getByText( 'Ticket saved.' )
+		).toBeVisible();
 		await expect( dialog ).toBeHidden();
 
 		group = await openAudience();

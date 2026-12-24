@@ -455,12 +455,17 @@ export default function Import() {
 																'fair-audience-experimental'
 															) }
 														</h3>
-														<p>
+														<Notice
+															status="warning"
+															isDismissible={
+																false
+															}
+														>
 															{ __(
 																'The following people have duplicate email addresses. Please provide a unique email for each person or skip them.',
 																'fair-audience-experimental'
 															) }
-														</p>
+														</Notice>
 
 														{ results.duplicates.map(
 															(
@@ -477,8 +482,8 @@ export default function Import() {
 																		padding:
 																			'15px',
 																		backgroundColor:
-																			'#fff3cd',
-																		border: '1px solid #ffc107',
+																			'#fff',
+																		border: '1px solid #ddd',
 																		borderRadius:
 																			'4px',
 																	} }

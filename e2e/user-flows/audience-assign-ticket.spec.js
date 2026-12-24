@@ -114,7 +114,9 @@ test.describe( 'Change a ticket holder from the Audience tab', () => {
 			.click();
 
 		await expect(
-			page.getByText( 'Ticket holder changed to Gil Guest.' )
+			page
+				.locator( '.components-snackbar' )
+				.getByText( 'Ticket holder changed to Gil Guest.' )
 		).toBeVisible();
 		await expect( dialog ).toBeHidden();
 		await expect( tickets( 'Gil Guest' ) ).toHaveCount( 1 );
@@ -192,7 +194,9 @@ test.describe( 'Change a ticket holder from the Audience tab', () => {
 			.click();
 
 		await expect(
-			page.getByText( 'Ticket holder changed to Paula Purchaser.' )
+			page
+				.locator( '.components-snackbar' )
+				.getByText( 'Ticket holder changed to Paula Purchaser.' )
 		).toBeVisible();
 		await expect( tickets( 'Paula Purchaser' ) ).toHaveCount( 2 );
 		await expect( group( 'Paula Purchaser' ) ).not.toContainText(
@@ -278,7 +282,9 @@ test.describe( 'Change a ticket holder from the Audience tab', () => {
 			.getByRole( 'button', { name: 'Change ticket holder' } )
 			.click();
 		await expect(
-			page.getByText( `Ticket holder changed to ${ known.name }.` )
+			page
+				.locator( '.components-snackbar' )
+				.getByText( `Ticket holder changed to ${ known.name }.` )
 		).toBeVisible();
 	} );
 
@@ -328,7 +334,9 @@ test.describe( 'Change a ticket holder from the Audience tab', () => {
 			.getByRole( 'button', { name: 'Change ticket holder' } )
 			.click();
 		await expect(
-			page.getByText( 'Ticket holder changed to Theo Holder.' )
+			page
+				.locator( '.components-snackbar' )
+				.getByText( 'Ticket holder changed to Theo Holder.' )
 		).toBeVisible();
 
 		await page.goto( `${ manageEvent }&tab=list` );
@@ -447,7 +455,9 @@ test.describe( 'Change a ticket holder from the Audience tab', () => {
 				.getByRole( 'button', { name: 'Change ticket holder' } )
 				.click();
 			await expect(
-				page.getByText( `Ticket holder changed to ${ holder.name }.` )
+				page
+					.locator( '.components-snackbar' )
+					.getByText( `Ticket holder changed to ${ holder.name }.` )
 			).toBeVisible();
 
 			// The purchaser: no card, and the form as a first purchase.

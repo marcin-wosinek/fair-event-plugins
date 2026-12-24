@@ -5,16 +5,23 @@ import {
 	Button,
 	ToggleControl,
 	SelectControl,
-	Spinner,
 	Notice,
 } from '@wordpress/components';
+import EditorLoadStatus from '../components/EditorLoadStatus.js';
+
+const LIST_URL = 'admin.php?page=fair-audience-extra-messages';
 
 export default function EditExtraMessage() {
+	// Known from the start, so a message that fails to load is never
+	// mistaken for a new one.
+	const [ messageId ] = useState( () =>
+		new URLSearchParams( window.location.search ).get( 'message_id' )
+	);
 	const [ isLoading, setIsLoading ] = useState( true );
+	const [ loadError, setLoadError ] = useState( null );
 	const [ isSaving, setIsSaving ] = useState( false );
-	const [ error, setError ] = useState( null );
-	const [ validationError, setValidationError ] = useState( null );
-	const [ messageId, setMessageId ] = useState( null );
+	// Why the form could not be saved: missing content or a failed request.
+	const [ saveError, setSaveError ] = useState( null );
 	const [ formData, setFormData ] = useState( {
 		content: '',
 		is_active: true,
@@ -22,14 +29,16 @@ export default function EditExtraMessage() {
 	} );
 	const [ categories, setCategories ] = useState( [] );
 	const editorInitialized = useRef( false );
+	const headingRef = useRef( null );
+	const isFormShown = ! isLoading && ! loadError;
 
 	useEffect( () => {
 		loadData();
 	}, [] );
 
-	// Initialize TinyMCE after data loads.
+	// Initialize TinyMCE once its textarea is on the page.
 	useEffect( () => {
-		if ( isLoading || editorInitialized.current ) {
+		if ( ! isFormShown || editorInitialized.current ) {
 			return;
 		}
 
@@ -55,7 +64,7 @@ export default function EditExtraMessage() {
 				editorInitialized.current = false;
 			}
 		};
-	}, [ isLoading ] );
+	}, [ isFormShown ] );
 
 	const loadData = async () => {
 		// Fetch categories.
@@ -68,15 +77,11 @@ export default function EditExtraMessage() {
 			// Non-critical: categories dropdown will just show "All".
 		}
 
-		const urlParams = new URLSearchParams( window.location.search );
-		const id = urlParams.get( 'message_id' );
-
-		if ( id ) {
+		if ( messageId ) {
 			try {
 				const response = await apiFetch( {
-					path: `/fair-audience/v1/extra-messages/${ id }`,
+					path: `/fair-audience/v1/extra-messages/${ messageId }`,
 				} );
-				setMessageId( id );
 				setFormData( {
 					content: response.content,
 					is_active: response.is_active,
@@ -86,11 +91,25 @@ export default function EditExtraMessage() {
 							: '',
 				} );
 			} catch ( err ) {
-				setError( err.message );
+				setLoadError(
+					err?.message ||
+						__(
+							'The extra message could not be loaded.',
+							'fair-audience-experimental'
+						)
+				);
 			}
 		}
 
 		setIsLoading( false );
+	};
+
+	const handleRetryLoad = () => {
+		// The retry button goes away with the error it belongs to.
+		headingRef.current?.focus();
+		setLoadError( null );
+		setIsLoading( true );
+		void loadData();
 	};
 
 	const getEditorContent = () => {
@@ -106,10 +125,10 @@ export default function EditExtraMessage() {
 
 	const handleSubmit = async () => {
 		const content = getEditorContent();
-		setValidationError( null );
+		setSaveError( null );
 
 		if ( ! content || content === '<p></p>' || content === '<br>' ) {
-			setValidationError(
+			setSaveError(
 				__(
 					'Please enter message content.',
 					'fair-audience-experimental'
@@ -119,7 +138,6 @@ export default function EditExtraMessage() {
 		}
 
 		setIsSaving( true );
-		setError( null );
 
 		try {
 			const method = messageId ? 'PUT' : 'POST';
@@ -139,49 +157,47 @@ export default function EditExtraMessage() {
 				},
 			} );
 
-			window.location.href =
-				'admin.php?page=fair-audience-extra-messages';
+			window.location.href = LIST_URL;
 		} catch ( err ) {
-			setError( err.message );
+			setSaveError(
+				err?.message ||
+					__(
+						'The extra message could not be saved. Your changes are still here: try again.',
+						'fair-audience-experimental'
+					)
+			);
 			setIsSaving( false );
 		}
 	};
 
-	if ( isLoading ) {
+	const heading = (
+		<h1 ref={ headingRef } tabIndex={ -1 }>
+			{ messageId
+				? __( 'Edit Extra Message', 'fair-audience-experimental' )
+				: __( 'Add New Extra Message', 'fair-audience-experimental' ) }
+		</h1>
+	);
+
+	if ( isLoading || loadError ) {
 		return (
 			<div className="wrap">
-				<h1>
-					{ messageId
-						? __(
-								'Edit Extra Message',
-								'fair-audience-experimental'
-							)
-						: __(
-								'Add New Extra Message',
-								'fair-audience-experimental'
-							) }
-				</h1>
-				<Spinner />
+				{ heading }
+				<EditorLoadStatus
+					error={ loadError }
+					onRetry={ handleRetryLoad }
+					backLabel={ __(
+						'Back to extra messages',
+						'fair-audience-experimental'
+					) }
+					backUrl={ LIST_URL }
+				/>
 			</div>
 		);
 	}
 
 	return (
 		<div className="wrap">
-			<h1>
-				{ messageId
-					? __( 'Edit Extra Message', 'fair-audience-experimental' )
-					: __(
-							'Add New Extra Message',
-							'fair-audience-experimental'
-						) }
-			</h1>
-
-			{ error && (
-				<div className="notice notice-error">
-					<p>{ error }</p>
-				</div>
-			) }
+			{ heading }
 
 			<div
 				style={ {
@@ -255,9 +271,9 @@ export default function EditExtraMessage() {
 				</div>
 			</div>
 
-			{ validationError && (
+			{ saveError && (
 				<Notice status="error" isDismissible={ false }>
-					{ validationError }
+					{ saveError }
 				</Notice>
 			) }
 
@@ -279,11 +295,7 @@ export default function EditExtraMessage() {
 									'fair-audience-experimental'
 								) }
 				</Button>{ ' ' }
-				<Button
-					isSecondary
-					href="admin.php?page=fair-audience-extra-messages"
-					disabled={ isSaving }
-				>
+				<Button isSecondary href={ LIST_URL } disabled={ isSaving }>
 					{ __( 'Cancel', 'fair-audience-experimental' ) }
 				</Button>
 			</div>
