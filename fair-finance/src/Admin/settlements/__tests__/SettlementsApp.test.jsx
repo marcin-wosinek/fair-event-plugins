@@ -299,6 +299,287 @@ describe( 'SettlementsApp — saved list', () => {
 		);
 	} );
 
+	const pageOf = ( items, overrides = {} ) => ( {
+		items,
+		total: items.length,
+		pages: items.length ? 1 : 0,
+		page: 1,
+		...overrides,
+	} );
+	const firstPage = pageOf( [ summary( { reference: 'FIRST' } ) ], {
+		total: 41,
+		pages: 3,
+	} );
+	const twoAccounts = {
+		accounts: [ VERIFIED, LOCAL ],
+		connection: CONNECTED,
+	};
+	const listRequests = ( calls ) =>
+		calls
+			.map( ( call ) => call.key )
+			.filter( ( key ) => key.includes( '?per_page=' ) );
+	const deferred = () => {
+		const result = {};
+		result.promise = new Promise( ( resolve, reject ) => {
+			result.resolve = resolve;
+			result.reject = reject;
+		} );
+		return result;
+	};
+	const chooseAccount = ( value ) =>
+		fireEvent.change( screen.getByLabelText( 'Mollie account' ), {
+			target: { value },
+		} );
+
+	it( 'shows every column in a labelled section, without sorting', async () => {
+		mockApi( {
+			[ `GET ${ BASE }?per_page=20&page=1` ]: pageOf( [
+				summary( {
+					completeness: 'incomplete',
+					last_failure: { code: 'x' },
+				} ),
+			] ),
+		} );
+
+		render( <SettlementsApp /> );
+
+		expect( screen.getByRole( 'status' ) ).toHaveTextContent(
+			'Loading settlements…'
+		);
+		const list = await screen.findByRole( 'region', {
+			name: 'Saved settlements',
+		} );
+		expect(
+			within( list )
+				.getAllByRole( 'columnheader' )
+				.map( ( header ) => header.textContent )
+		).toEqual( [
+			'Settlement',
+			'Account',
+			'Paid out',
+			'Payout',
+			'Mollie status',
+			'Source',
+			'Data',
+		] );
+		within( list )
+			.getAllByRole( 'columnheader' )
+			.forEach( ( header ) =>
+				expect(
+					within( header ).queryByRole( 'button' )
+				).not.toBeInTheDocument()
+			);
+		expect(
+			within( list ).getByText( 'Last load failed' )
+		).toBeInTheDocument();
+		// One account and one page need neither control.
+		expect(
+			screen.queryByLabelText( 'Mollie account' )
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'button', { name: 'Next page' } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'pages through the server totals, keeps the account and returns to page 1 on another', async () => {
+		const calls = mockApi( {
+			[ `GET ${ BASE }?per_page=20&page=1` ]: firstPage,
+			[ `GET ${ BASE }?per_page=20&page=1&account_id=2` ]: pageOf(
+				[ summary( { reference: 'LOCAL-1' } ) ],
+				{ total: 21, pages: 2 }
+			),
+			[ `GET ${ BASE }?per_page=20&page=2&account_id=2` ]: pageOf(
+				[ summary( { reference: 'LOCAL-2' } ) ],
+				{ total: 21, pages: 2, page: 2 }
+			),
+			[ `GET ${ BASE }/accounts` ]: twoAccounts,
+		} );
+
+		render( <SettlementsApp /> );
+		await screen.findByRole( 'link', { name: 'FIRST' } );
+		expect( screen.getByText( 'of 3' ) ).toBeInTheDocument();
+
+		chooseAccount( '2' );
+		await screen.findByRole( 'link', { name: 'LOCAL-1' } );
+		expect( screen.getByText( 'of 2' ) ).toBeInTheDocument();
+
+		const next = screen.getByRole( 'button', { name: 'Next page' } );
+		next.focus();
+		fireEvent.click( next );
+		await screen.findByRole( 'link', { name: 'LOCAL-2' } );
+
+		chooseAccount( '0' );
+		await screen.findByRole( 'link', { name: 'FIRST' } );
+
+		expect( listRequests( calls ) ).toEqual( [
+			`GET ${ BASE }?per_page=20&page=1`,
+			`GET ${ BASE }?per_page=20&page=1&account_id=2`,
+			`GET ${ BASE }?per_page=20&page=2&account_id=2`,
+			`GET ${ BASE }?per_page=20&page=1`,
+		] );
+	} );
+
+	it( 'ignores an answer overtaken by a newer request', async () => {
+		const slow = deferred();
+		mockApi( {
+			[ `GET ${ BASE }?per_page=20&page=1` ]: firstPage,
+			[ `GET ${ BASE }?per_page=20&page=1&account_id=1` ]: () =>
+				slow.promise,
+			[ `GET ${ BASE }?per_page=20&page=1&account_id=2` ]: pageOf( [
+				summary( { reference: 'NEWER' } ),
+			] ),
+			[ `GET ${ BASE }/accounts` ]: twoAccounts,
+		} );
+
+		render( <SettlementsApp /> );
+		await screen.findByRole( 'link', { name: 'FIRST' } );
+
+		chooseAccount( '1' );
+		// The rows stay while others are on their way.
+		expect( screen.getByText( 'FIRST' ) ).toBeInTheDocument();
+		chooseAccount( '2' );
+		await screen.findByRole( 'link', { name: 'NEWER' } );
+
+		await act( async () => {
+			slow.resolve( pageOf( [ summary( { reference: 'OVERTAKEN' } ) ] ) );
+		} );
+		expect( screen.queryByText( 'OVERTAKEN' ) ).not.toBeInTheDocument();
+		expect( screen.getByText( 'NEWER' ) ).toBeInTheDocument();
+	} );
+
+	it( 'tells an account without settlements from a site without any', async () => {
+		mockApi( {
+			[ `GET ${ BASE }?per_page=20&page=1` ]: firstPage,
+			[ `GET ${ BASE }?per_page=20&page=1&account_id=2` ]: pageOf( [] ),
+			[ `GET ${ BASE }/accounts` ]: twoAccounts,
+		} );
+
+		render( <SettlementsApp /> );
+		await screen.findByRole( 'link', { name: 'FIRST' } );
+		chooseAccount( '2' );
+
+		expect(
+			await screen.findByText( /Choose “All accounts” above/ )
+		).toBeInTheDocument();
+		expect(
+			screen.queryByText( /No settlements are saved yet/ )
+		).not.toBeInTheDocument();
+		expect( screen.getByLabelText( 'Mollie account' ) ).toHaveValue( '2' );
+	} );
+
+	it( 'explains the first import when nothing is saved', async () => {
+		mockApi();
+
+		render( <SettlementsApp /> );
+
+		expect(
+			await screen.findByText( /No settlements are saved yet/ )
+		).toBeInTheDocument();
+		expect( screen.queryByRole( 'table' ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'offers a retry when the first load fails', async () => {
+		const answers = [ { reject: { message: 'Server is busy.' } } ];
+		mockApi( {
+			[ `GET ${ BASE }?per_page=20&page=1` ]: () =>
+				answers.shift() || firstPage,
+		} );
+
+		render( <SettlementsApp /> );
+
+		expect(
+			await screen.findByText( 'Server is busy.' )
+		).toBeInTheDocument();
+		expect(
+			screen.queryByText( /No settlements are saved yet/ )
+		).not.toBeInTheDocument();
+		fireEvent.click( screen.getByRole( 'button', { name: 'Try again' } ) );
+
+		expect(
+			await screen.findByRole( 'link', { name: 'FIRST' } )
+		).toBeInTheDocument();
+		expect(
+			screen.queryByText( 'Server is busy.' )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'keeps the rows when a later load fails, and retries that request', async () => {
+		const answers = [ { reject: { message: 'Server is busy.' } } ];
+		const calls = mockApi( {
+			[ `GET ${ BASE }?per_page=20&page=1` ]: firstPage,
+			[ `GET ${ BASE }?per_page=20&page=2` ]: () =>
+				answers.shift() ||
+				pageOf( [ summary( { reference: 'SECOND' } ) ], {
+					total: 41,
+					pages: 3,
+					page: 2,
+				} ),
+		} );
+
+		render( <SettlementsApp /> );
+		await screen.findByRole( 'link', { name: 'FIRST' } );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Next page' } ) );
+
+		expect(
+			await screen.findByText( 'Server is busy.' )
+		).toBeInTheDocument();
+		expect(
+			screen.getByText( /still shows what was loaded before/ )
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole( 'link', { name: 'FIRST' } )
+		).toBeInTheDocument();
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Try again' } ) );
+		expect(
+			await screen.findByRole( 'link', { name: 'SECOND' } )
+		).toBeInTheDocument();
+		expect(
+			screen.queryByText( 'Server is busy.' )
+		).not.toBeInTheDocument();
+		expect( listRequests( calls ).slice( 1 ) ).toEqual( [
+			`GET ${ BASE }?per_page=20&page=2`,
+			`GET ${ BASE }?per_page=20&page=2`,
+		] );
+	} );
+
+	it( 'shows all accounts from page 1, requested once, after confirming an account', async () => {
+		const calls = mockApi( {
+			[ `GET ${ BASE }?per_page=20&page=1` ]: firstPage,
+			[ `GET ${ BASE }?per_page=20&page=1&account_id=2` ]: pageOf(
+				[ summary( { reference: 'LOCAL-1' } ) ],
+				{ total: 21, pages: 2 }
+			),
+			[ `GET ${ BASE }?per_page=20&page=2&account_id=2` ]: pageOf(
+				[ summary( { reference: 'LOCAL-2' } ) ],
+				{ total: 21, pages: 2, page: 2 }
+			),
+			[ `GET ${ BASE }/accounts` ]: twoAccounts,
+			[ `POST ${ BASE }/accounts/2/confirm` ]: { account: VERIFIED },
+		} );
+
+		render( <SettlementsApp /> );
+		await screen.findByRole( 'link', { name: 'FIRST' } );
+		chooseAccount( '2' );
+		await screen.findByRole( 'link', { name: 'LOCAL-1' } );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Next page' } ) );
+		await screen.findByRole( 'link', { name: 'LOCAL-2' } );
+		const before = listRequests( calls ).length;
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Confirm it is org_test' } )
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Confirm account' } )
+		);
+
+		await screen.findByRole( 'link', { name: 'FIRST' } );
+		expect( screen.getByLabelText( 'Mollie account' ) ).toHaveValue( '0' );
+		expect( listRequests( calls ).slice( before ) ).toEqual( [
+			`GET ${ BASE }?per_page=20&page=1`,
+		] );
+	} );
+
 	it( 'says what to do when Fair Payments Connector does not offer settlements', async () => {
 		mockApi( {
 			[ `GET ${ BASE }?per_page=20&page=1` ]: {

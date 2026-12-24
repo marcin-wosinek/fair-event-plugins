@@ -5,12 +5,18 @@
  * dialog's own class, which renders outside it) so other admin screens are
  * untouched.
  *
- * Below the mobile breakpoint the list and movement tables drop the grid and
+ * The list is a DataViews table, which scrolls inside its own box on narrow
+ * screens. The package is marked free of side effects, so webpack drops a
+ * stylesheet imported from JavaScript; importing it here keeps it.
+ *
+ * Below the mobile breakpoint the detail page's tables drop the grid and
  * render each row as a stacked card with label/value pairs. The selectors
  * stack `.wrap.fair-finance-settlements-page` and `.wp-list-table.widefat` to
  * outweigh WordPress core's responsive list-table rules, which would
  * otherwise blank out the `data-label` text.
  */
+
+@import "@wordpress/dataviews/build-style/style.css";
 
 .fair-finance-settlements-page,
 .fair-finance-settlements-csv-modal {
@@ -112,8 +118,32 @@
 		text-align: center;
 	}
 
-	.fair-finance-settlements-pagination {
-		margin-top: 12px;
+	.fair-finance-settlements-list {
+		margin: 16px 0;
+
+		.dataviews-wrapper {
+			height: auto;
+			border: 1px solid #c3c4c7;
+		}
+
+		// Long references and account names wrap instead of being cut off.
+		.dataviews-view-table .dataviews-view-table__cell-content-wrapper,
+		.dataviews-view-table .dataviews-title-field a {
+			overflow-wrap: break-word;
+			white-space: normal;
+		}
+
+		// Seven columns fit a desktop screen; badges go below their text
+		// when there is no room beside it.
+		.dataviews-view-table__cell-content-wrapper {
+			flex-wrap: wrap;
+			gap: 4px;
+			min-width: 10ch;
+		}
+
+		.dataviews-view-table .dataviews-title-field a {
+			color: var(--wp-admin-theme-color);
+		}
 	}
 
 	.fair-finance-settlements-scroll {

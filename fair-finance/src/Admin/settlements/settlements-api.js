@@ -7,6 +7,9 @@ import apiFetch from '@wordpress/api-fetch';
  * Saved settlements live in Fair Payments Connector; these are its routes.
  */
 
+/** Settlements on one page of the list. */
+export const PER_PAGE = 20;
+
 /**
  * Load a page of saved settlements.
  *
@@ -17,8 +20,8 @@ import apiFetch from '@wordpress/api-fetch';
 export const fetchSettlements = ( page, accountId ) =>
 	apiFetch( {
 		path: accountId
-			? `/fair-payments-connector/v1/settlements?per_page=20&page=${ page }&account_id=${ accountId }`
-			: `/fair-payments-connector/v1/settlements?per_page=20&page=${ page }`,
+			? `/fair-payments-connector/v1/settlements?per_page=${ PER_PAGE }&page=${ page }&account_id=${ accountId }`
+			: `/fair-payments-connector/v1/settlements?per_page=${ PER_PAGE }&page=${ page }`,
 	} );
 
 /**

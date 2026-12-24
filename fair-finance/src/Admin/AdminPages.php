@@ -166,6 +166,7 @@ class AdminPages {
 				array( 'wp-components' ),
 				$asset_file['version']
 			);
+			wp_style_add_data( 'fair-finance-' . $page, 'rtl', 'replace' );
 		}
 	}
 
