@@ -230,6 +230,9 @@ test.describe( 'Payment Transactions filters', () => {
 		await filterForm( page )
 			.getByLabel( 'Search', { exact: true } )
 			.fill( KEY );
+		// The unfiltered list can also hold three transactions, so wait for the
+		// search to apply: its reload would close the sort menu opened below.
+		await expect( page.getByText( `Search: ${ KEY }` ) ).toBeVisible();
 		await expect( resultCount( page ) ).toHaveText( '3 transactions' );
 
 		const amountHeader = list( page ).getByRole( 'columnheader', {
