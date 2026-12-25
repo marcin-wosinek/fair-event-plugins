@@ -46,10 +46,14 @@ const wrap = { overflowWrap: 'anywhere' };
 /**
  * A ticket's status, in words.
  *
- * @param {string} status Ticket status from the API.
+ * @param {string}  status            Ticket status from the API.
+ * @param {boolean} attendanceRemoved Whether its registration was deleted.
  * @return {string} Label
  */
-function ticketStatusLabel( status ) {
+function ticketStatusLabel( status, attendanceRemoved ) {
+	if ( attendanceRemoved && status === 'cancelled' ) {
+		return __( 'Registration deleted', 'fair-events' );
+	}
 	switch ( status ) {
 		case 'confirmed':
 			return __( 'Confirmed', 'fair-events' );
@@ -184,7 +188,7 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 	const showOutcome = ( refund, what ) => {
 		const help = what.session
 			? sessionRefundHelp( refund )
-			: refundStatusHelp( refund );
+			: refundStatusHelp( refund, ticket?.attendance_removed );
 		let status = 'warning';
 		if ( refund.status === 'refunded' ) {
 			status = 'success';
@@ -311,6 +315,17 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 				</Notice>
 			) }
 
+			{ ticket.attendance_removed && (
+				<div style={ { marginBottom: '16px' } }>
+					<Notice status="info" isDismissible={ false }>
+						{ __(
+							'The registration of this ticket was deleted, so it admits nobody and holds no place. The purchase is kept as history. Deleting it refunded nothing.',
+							'fair-events'
+						) }
+					</Notice>
+				</div>
+			) }
+
 			<Card style={ { marginBottom: '16px' } }>
 				<CardHeader>
 					<strong>{ __( 'Who signed up', 'fair-events' ) }</strong>
@@ -353,7 +368,10 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 						) }
 						<dt>{ __( 'Ticket status', 'fair-events' ) }</dt>
 						<dd style={ { margin: 0 } }>
-							{ ticketStatusLabel( ticket.status ) }
+							{ ticketStatusLabel(
+								ticket.status,
+								ticket.attendance_removed
+							) }
 							{ ticket.attended_at &&
 								` — ${ __( 'checked in', 'fair-events' ) }` }
 						</dd>
@@ -709,7 +727,10 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 
 			{ refundingTicket && (
 				<TicketRefundModal
-					ticket={ { id: ticket.id } }
+					ticket={ {
+						id: ticket.id,
+						attendance_removed: ticket.attendance_removed,
+					} }
 					ticketLabel={ wholeLabel }
 					holderName={ holderName }
 					onClose={ () => setRefundingTicket( false ) }

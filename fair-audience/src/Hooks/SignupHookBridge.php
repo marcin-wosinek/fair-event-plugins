@@ -14,12 +14,14 @@ namespace FairAudience\Hooks;
 use FairAudience\Database\ParticipantRepository;
 use FairAudience\Database\EmailConfirmationTokenRepository;
 use FairAudience\Database\EventParticipantRepository;
+use FairAudience\Models\EventParticipant;
 use FairAudience\Models\Participant;
 use FairAudience\Services\AudienceSession;
 use FairAudience\Services\EmailService;
 use FairAudience\Services\GroupSignupPricing;
 use FairAudience\Services\ParticipantToken;
 use FairAudience\Services\PendingSignupStash;
+use FairAudience\Services\RegistrationRemovalSync;
 use FairAudience\Services\SignupActivities;
 use FairAudience\Services\SignupPriceResolver;
 use FairAudience\Services\TicketActivities;
@@ -64,6 +66,7 @@ class SignupHookBridge {
 		add_action( 'fair_events_signup_confirmed', array( static::class, 'handle_signup_confirmed' ), 10, 2 );
 		add_action( 'fair_events_signup_payment_failed', array( static::class, 'handle_signup_payment_failed' ), 10, 2 );
 		add_action( 'fair_events_backfill_signup_participant_ids', array( static::class, 'backfill_signup_participant_ids' ) );
+		add_action( 'fair_events_registration_removed', array( RegistrationRemovalSync::class, 'handle_removed' ), 10, 1 );
 		add_action( 'fair_events_signup_moved', array( static::class, 'handle_signup_moved' ), 10, 2 );
 		add_action( 'fair_events_signup_ticket_type_changed', array( static::class, 'handle_signup_ticket_type_changed' ), 10, 1 );
 	}
@@ -1138,11 +1141,11 @@ class SignupHookBridge {
 			$keeps_role = 'signed_up' === $existing->label
 				|| ( 'pending_payment' === $label && self::has_standing_role( $existing ) );
 			if ( ! $keeps_role ) {
-				$event_participant_repository->update_label_by_event_date( $event_date_id, $participant->id, $label );
+				$event_participant_repository->raise_label_by_event_date( $event_date_id, $participant->id, $label );
 				$stamp_metadata = true;
 			}
 		} else {
-			$event_participant_id = (int) $event_participant_repository->add_participant_to_event( $event_id, $participant->id, $label, $event_date_id );
+			$event_participant_id = (int) $event_participant_repository->add_participant_to_event( $event_id, $participant->id, $label, $event_date_id, EventParticipant::ORIGIN_REGISTRATION );
 			$stamp_metadata       = true;
 		}
 
@@ -1572,7 +1575,8 @@ class SignupHookBridge {
 				(int) $event_date->get_resolved_event_id(),
 				(int) $signup->participant_id,
 				'signed_up',
-				(int) $signup->event_date_id
+				(int) $signup->event_date_id,
+				EventParticipant::ORIGIN_REGISTRATION
 			);
 			$event_participant = $repository->get_by_event_date_and_participant(
 				(int) $signup->event_date_id,
@@ -1584,7 +1588,7 @@ class SignupHookBridge {
 			return;
 		}
 
-		$event_participant->label              = 'signed_up';
+		$event_participant->raise_for_registration( 'signed_up' );
 		$event_participant->payment_expires_at = null;
 		$event_participant->ticket_type_id     = ! empty( $signup->ticket_type_id ) ? (int) $signup->ticket_type_id : null;
 		$event_participant->save();

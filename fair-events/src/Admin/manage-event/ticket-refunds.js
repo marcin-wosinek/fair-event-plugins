@@ -78,10 +78,36 @@ export function refundStatusLabel( refund ) {
 /**
  * What a refund's state means for the ticket.
  *
- * @param {Object} refund Refund from the API.
+ * @param {Object}  refund            Refund from the API.
+ * @param {boolean} attendanceRemoved Whether the ticket's registration was
+ *                                    deleted, so it admits nobody anyway.
  * @return {string} Explanation
  */
-export function refundStatusHelp( refund ) {
+export function refundStatusHelp( refund, attendanceRemoved = false ) {
+	if ( attendanceRemoved ) {
+		if ( isRefundInProgress( refund ) ) {
+			return __(
+				'Mollie hasn’t confirmed this refund yet.',
+				'fair-events'
+			);
+		}
+		if ( refund.status === 'refunded' ) {
+			return __( 'The money was returned.', 'fair-events' );
+		}
+		return refund.error_message
+			? sprintf(
+					/* translators: %s: why the refund wasn't made */
+					__(
+						'%s Nothing was refunded. The ticket can be refunded again.',
+						'fair-events'
+					),
+					refund.error_message
+				)
+			: __(
+					'Nothing was refunded. The ticket can be refunded again.',
+					'fair-events'
+				);
+	}
 	if ( refund.status === 'uncertain' || refund.status === 'requested' ) {
 		return __(
 			'Mollie hasn’t confirmed this refund yet. The ticket can’t be checked in until its outcome is known.',

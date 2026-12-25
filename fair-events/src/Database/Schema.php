@@ -17,7 +17,7 @@ class Schema {
 	/**
 	 * Database version
 	 */
-	const DB_VERSION = '3.66.0';
+	const DB_VERSION = '3.67.0';
 
 	/**
 	 * Get the SQL for creating the fair_event_dates table
@@ -501,7 +501,11 @@ class Schema {
 	 * yields two purchases. It is a plain integer, not a foreign key, and
 	 * outlives Fair Audience being deactivated. surname is optional and
 	 * separate from name (#2215); signups made before it existed keep their
-	 * whole name in name, with an empty surname.
+	 * whole name in name, with an empty surname. attendance_removed_at marks
+	 * a purchase whose registration an administrator deleted: the row, its
+	 * tickets and its payments stay as purchase history, with the status
+	 * `cancelled`, and it never admits anyone again
+	 * (REGISTRATION_DELETION.md).
 	 *
 	 * @return string SQL statement for creating the table.
 	 */
@@ -527,6 +531,7 @@ class Schema {
 			participant_id BIGINT UNSIGNED DEFAULT NULL,
 			over_capacity TINYINT(1) NOT NULL DEFAULT 0,
 			legacy_event_participant_id BIGINT UNSIGNED DEFAULT NULL,
+			attendance_removed_at DATETIME DEFAULT NULL,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY (id),
 			KEY idx_event_date_id (event_date_id),
@@ -706,7 +711,9 @@ class Schema {
 	 * unit's own date: it follows the signup until the unit is moved on its
 	 * own. deleted_at marks a cancelled unit an administrator removed from
 	 * view; the row stays, so its position is never filled again and the
-	 * purchase keeps its history.
+	 * purchase keeps its history. attendance_removed_at marks a unit that was
+	 * cancelled because its whole registration was deleted, which leaves it
+	 * refundable (REGISTRATION_DELETION.md).
 	 *
 	 * @return string SQL statement for creating the table.
 	 */
@@ -728,6 +735,7 @@ class Schema {
 			holder_participant_id BIGINT UNSIGNED DEFAULT NULL,
 			attended_at DATETIME DEFAULT NULL,
 			deleted_at DATETIME DEFAULT NULL,
+			attendance_removed_at DATETIME DEFAULT NULL,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY (id),
@@ -844,6 +852,33 @@ class Schema {
 			KEY idx_state_next_attempt (state, next_attempt_at),
 			KEY idx_state_updated (state, updated_at),
 			KEY idx_signup_id (signup_id)
+		) ENGINE=InnoDB {$charset_collate};";
+	}
+
+	/**
+	 * Get the SQL for creating the fair_events_registration_removals table
+	 *
+	 * One row per event date and participant a deleted registration counted
+	 * for, written with the deletion itself and removed once Fair Audience
+	 * brought its participation in step. Rows wait here while Fair Audience
+	 * is inactive (REGISTRATION_DELETION.md).
+	 *
+	 * @return string SQL statement for creating the table.
+	 */
+	public static function get_registration_removals_table_sql() {
+		global $wpdb;
+
+		$table_name      = $wpdb->prefix . 'fair_events_registration_removals';
+		$charset_collate = $wpdb->get_charset_collate();
+
+		return "CREATE TABLE {$table_name} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			signup_id BIGINT UNSIGNED NOT NULL,
+			event_date_id BIGINT UNSIGNED NOT NULL,
+			participant_id BIGINT UNSIGNED NOT NULL,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY idx_removal (signup_id, event_date_id, participant_id)
 		) ENGINE=InnoDB {$charset_collate};";
 	}
 

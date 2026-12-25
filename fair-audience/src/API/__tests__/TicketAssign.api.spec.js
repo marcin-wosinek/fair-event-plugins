@@ -1122,7 +1122,7 @@ test.describe.serial( 'Assign one ticket (#1535)', () => {
 			).toHaveLength( 1 );
 		} );
 
-		test( 'detaches an anonymized participant from the history, which goes with a deleted purchase', async () => {
+		test( 'detaches an anonymized participant from the history, which outlives a deleted paid registration', async () => {
 			// The new participant held the first ticket in between; erase them.
 			const res = await api.post(
 				'/wp-json/fair-e2e/v1/ticket-transfers/anonymize',
@@ -1146,15 +1146,24 @@ test.describe.serial( 'Assign one ticket (#1535)', () => {
 			expect( details.transfers[ 2 ].from ).toBeNull();
 			expect( details.purchaser.participant_id ).toBe( payerId );
 
+			// Deleting a paid registration removes only its attendance: the
+			// tickets and their transfers stay as purchase history.
+			const before = (
+				await transferState( [ transferOne, transferTwo ] )
+			).transfers;
+			expect( before ).toHaveLength( 4 );
 			const deleted = await api.delete(
 				`/wp-json/fair-events/v1/get-tickets/${ paidSignupId }`,
 				{ headers: adminHeaders }
 			);
 			expect( deleted.ok(), await deleted.text() ).toBeTruthy();
+			expect( ( await deleted.json() ).outcome ).toBe(
+				'attendance_removed'
+			);
 			expect(
 				( await transferState( [ transferOne, transferTwo ] ) )
 					.transfers
-			).toEqual( [] );
+			).toEqual( before );
 		} );
 	} );
 

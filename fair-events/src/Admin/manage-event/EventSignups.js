@@ -54,6 +54,7 @@ import SignupEditModal, {
 } from './SignupEditModal.js';
 import SignupNameModal from './SignupNameModal.js';
 import ConfirmActionModal from '../components/ConfirmActionModal.js';
+import RemovedRegistrations from './RemovedRegistrations.js';
 import TicketRefundModal from './TicketRefundModal.js';
 import {
 	canOfferRefund,
@@ -158,6 +159,21 @@ export function listedTickets( signup ) {
 	const listedIds = signup.listed_ticket_ids.map( Number );
 	return tickets.filter( ( ticket ) =>
 		listedIds.includes( Number( ticket.id ) )
+	);
+}
+
+/**
+ * Whether deleting a registration keeps its purchase as history: it has an
+ * amount or a payment attempt. The server decides; this words the dialog.
+ *
+ * @param {Object} signup Registration returned by the API.
+ * @return {boolean} Whether the purchase is kept
+ */
+export function keepsPurchaseHistory( signup ) {
+	return (
+		!! signup.transaction_id ||
+		Number( signup.amount ) > 0 ||
+		( signup.payment_history?.payments || [] ).length > 0
 	);
 }
 
@@ -887,6 +903,8 @@ export default function EventSignups( {
 	const [ isDeleting, setIsDeleting ] = useState( false );
 	const [ deleteError, setDeleteError ] = useState( null );
 	const [ deleteNotice, setDeleteNotice ] = useState( null );
+	// Bumped to load the kept purchases again after one more was kept.
+	const [ removedVersion, setRemovedVersion ] = useState( 0 );
 	// Refuses a second confirmation before the first one re-rendered.
 	const deleteInFlight = useRef( false );
 	// The deleted row took its Delete button along, so focus moves here.
@@ -1465,6 +1483,8 @@ export default function EventSignups( {
 	const deleteCounts = selectedSignup
 		? purchaseTicketCounts( selectedSignup )
 		: null;
+	const deleteKeepsPurchase =
+		!! selectedSignup && keepsPurchaseHistory( selectedSignup );
 
 	const openDelete = ( signup ) => {
 		setDeleteError( null );
@@ -1491,18 +1511,28 @@ export default function EventSignups( {
 		setDeleteNotice( null );
 		setEditNotice( null );
 		try {
-			await apiFetch( {
+			const result = await apiFetch( {
 				path: `/fair-events/v1/get-tickets/${ signup.id }`,
 				method: 'DELETE',
 			} );
+			const kept = result?.outcome === 'attendance_removed';
+			if ( kept ) {
+				setRemovedVersion( ( version ) => version + 1 );
+			}
 			setSignups( ( current ) =>
 				current.filter( ( row ) => row.id !== signup.id )
 			);
 			setSelectedSignup( null );
 			setDeleteNotice(
 				sprintf(
-					/* translators: %s: registrant name and ticket reference */
-					__( 'Registration for %s deleted.', 'fair-events' ),
+					kept
+						? /* translators: %s: registrant name and ticket reference */
+							__(
+								'Registration for %s deleted. Its purchase is kept under Deleted registrations with purchase history. Nothing was refunded.',
+								'fair-events'
+							)
+						: /* translators: %s: registrant name and ticket reference */
+							__( 'Registration for %s deleted.', 'fair-events' ),
 					signupIdentity( signup )
 				)
 			);
@@ -1521,390 +1551,429 @@ export default function EventSignups( {
 	};
 
 	return (
-		<Card className="fair-events-signups" style={ { marginTop: '16px' } }>
-			<CardHeader style={ { flexWrap: 'wrap', gap: '8px' } }>
-				<h2 ref={ listHeadingRef } tabIndex={ -1 }>
-					{ __( 'List', 'fair-events' ) }
-				</h2>
-				<Flex
-					justify="flex-end"
-					gap={ 2 }
-					wrap
-					style={ { width: 'auto', flex: '1 1 auto' } }
-				>
-					<FlexItem>
-						<ToggleControl
-							__nextHasNoMarginBottom
-							label={ __(
-								'Registration mailing opt-ins only',
-								'fair-events'
-							) }
-							checked={ mailingOnly }
-							onChange={ setMailingOnly }
-						/>
-					</FlexItem>
-					<FlexItem>
-						<Button
-							variant="secondary"
-							onClick={ () => setIsSummaryOpen( true ) }
-							aria-haspopup="dialog"
-							description={ __(
-								'Choose a summary of this date to copy to the clipboard',
-								'fair-events'
-							) }
-						>
-							{ __( 'Summary', 'fair-events' ) }
-						</Button>
-					</FlexItem>
-					<FlexItem>
-						<Button
-							variant="secondary"
-							onClick={ () => setIsExportModalOpen( true ) }
-							disabled={ visibleRows.length === 0 }
-						>
-							{ __( 'Export', 'fair-events' ) }
-						</Button>
-					</FlexItem>
-					<FlexItem>
-						<Button
-							variant="secondary"
-							onClick={ handlePrint }
-							disabled={ completeRows.length === 0 }
-						>
-							{ __( 'Print list', 'fair-events' ) }
-						</Button>
-					</FlexItem>
-					<FlexItem>
-						<Button
-							variant="secondary"
-							onClick={ handleGateSheet }
-							isBusy={ gateLoading }
-							disabled={ gateLoading }
-							accessibleWhenDisabled
-							description={ __(
-								'Print the prices and blank rows for people who register and pay at the event, without existing registrations',
-								'fair-events'
-							) }
-						>
-							{ __( 'Print gate sheet', 'fair-events' ) }
-						</Button>
-					</FlexItem>
-				</Flex>
-			</CardHeader>
-			<CardBody>
-				{ printError && (
-					<Notice
-						status="error"
-						onRemove={ () => setPrintError( null ) }
+		<>
+			<Card
+				className="fair-events-signups"
+				style={ { marginTop: '16px' } }
+			>
+				<CardHeader style={ { flexWrap: 'wrap', gap: '8px' } }>
+					<h2 ref={ listHeadingRef } tabIndex={ -1 }>
+						{ __( 'List', 'fair-events' ) }
+					</h2>
+					<Flex
+						justify="flex-end"
+						gap={ 2 }
+						wrap
+						style={ { width: 'auto', flex: '1 1 auto' } }
 					>
-						{ printError }
-					</Notice>
-				) }
-				{ gateNotice && gatePeriodPicker === null && (
-					<Notice
-						status="error"
-						onRemove={ () => setGateNotice( null ) }
-						actions={
-							gateNotice.canRetry
-								? [
-										{
-											label: __(
-												'Load prices again',
-												'fair-events'
-											),
-											onClick: retryGateSheetConfig,
-										},
-									]
-								: []
-						}
-					>
-						{ gateNotice.message }
-					</Notice>
-				) }
-				{ deleteNotice && (
-					<Notice
-						status="success"
-						onRemove={ () => setDeleteNotice( null ) }
-					>
-						{ deleteNotice }
-					</Notice>
-				) }
-				{ editNotice && (
-					<Notice
-						status={ editNotice.status || 'success' }
-						onRemove={ () => setEditNotice( null ) }
-					>
-						{ editNotice.message }
-					</Notice>
-				) }
-				{ hasPendingTickets && (
-					<Notice status="warning" isDismissible={ false }>
-						{ __(
-							'Some older registrations are still being split into individual tickets. They are listed as one row for now; reload this page in a few minutes to see their tickets.',
-							'fair-events'
-						) }
-					</Notice>
-				) }
-				{ visibleRows.length === 0 ? (
-					<p>
-						{ completeRows.length === 0
-							? __(
-									'No confirmed registrations yet.',
-									'fair-events'
-								)
-							: __(
-									'Nothing to export — no registrations match the current filter.',
+						<FlexItem>
+							<ToggleControl
+								__nextHasNoMarginBottom
+								label={ __(
+									'Registration mailing opt-ins only',
 									'fair-events'
 								) }
-					</p>
-				) : (
-					<div style={ { overflowX: 'auto', width: '100%' } }>
-						<table
-							style={ {
-								width: '100%',
-								borderCollapse: 'collapse',
-							} }
-						>
-							<thead>
-								<tr>
-									{ headers.map( ( h ) => (
-										<th
-											key={ h.key }
-											style={ {
-												textAlign: headerAlign( h ),
-												padding: '8px',
-												borderBottom: '1px solid #ddd',
-												whiteSpace:
-													h.key === 'number' ||
-													h.isExtra
-														? 'nowrap'
-														: undefined,
-											} }
-										>
-											{ h.label }
-										</th>
-									) ) }
-								</tr>
-							</thead>
-							<tbody>{ visibleRows.map( renderRow ) }</tbody>
-						</table>
-					</div>
-				) }
-			</CardBody>
-			{ selectedSignup && (
-				<ConfirmActionModal
-					title={ sprintf(
-						/* translators: %s: registrant name and ticket reference */
-						__( 'Delete registration — %s', 'fair-events' ),
-						signupIdentity( selectedSignup )
-					) }
-					confirmLabel={ __( 'Delete registration', 'fair-events' ) }
-					busyLabel={ __( 'Deleting registration…', 'fair-events' ) }
-					isDestructive
-					isBusy={ isDeleting }
-					error={ deleteError }
-					onConfirm={ handleDelete }
-					onCancel={ closeDelete }
-				>
-					<>
-						<p>
-							{ sprintf(
-								/* translators: 1: signup name, 2: number of tickets, 3: payment status */
-								_n(
-									'Delete the registration for %1$s, with its %2$d ticket? Its current payment status is %3$s.',
-									'Delete the registration for %1$s, with all %2$d of its tickets? Its current payment status is %3$s.',
-									Math.max( deleteCounts.confirmed, 1 ),
+								checked={ mailingOnly }
+								onChange={ setMailingOnly }
+							/>
+						</FlexItem>
+						<FlexItem>
+							<Button
+								variant="secondary"
+								onClick={ () => setIsSummaryOpen( true ) }
+								aria-haspopup="dialog"
+								description={ __(
+									'Choose a summary of this date to copy to the clipboard',
 									'fair-events'
-								),
-								signupFullName( selectedSignup ),
-								Math.max( deleteCounts.confirmed, 1 ),
-								selectedSignup.status
-							) }
-						</p>
-						{ deleteCounts.onOtherDates > 0 && (
-							<p>
-								{ sprintf(
-									/* translators: 1: number of tickets on the date shown, 2: number of tickets on other dates */
-									_n(
-										'This deletes the entire purchase on every date: %1$d on this date and %2$d ticket on another date.',
-										'This deletes the entire purchase on every date: %1$d on this date and %2$d tickets on other dates.',
-										deleteCounts.onOtherDates,
-										'fair-events'
-									),
-									deleteCounts.onThisDate,
-									deleteCounts.onOtherDates
 								) }
-							</p>
-						) }
-						{ deleteCounts.inactive > 0 && (
-							<p>
-								{ sprintf(
-									/* translators: %d: number of cancelled or otherwise inactive tickets */
-									_n(
-										'It also removes %d cancelled or otherwise inactive ticket of this purchase.',
-										'It also removes %d cancelled or otherwise inactive tickets of this purchase.',
-										deleteCounts.inactive,
-										'fair-events'
-									),
-									deleteCounts.inactive
+							>
+								{ __( 'Summary', 'fair-events' ) }
+							</Button>
+						</FlexItem>
+						<FlexItem>
+							<Button
+								variant="secondary"
+								onClick={ () => setIsExportModalOpen( true ) }
+								disabled={ visibleRows.length === 0 }
+							>
+								{ __( 'Export', 'fair-events' ) }
+							</Button>
+						</FlexItem>
+						<FlexItem>
+							<Button
+								variant="secondary"
+								onClick={ handlePrint }
+								disabled={ completeRows.length === 0 }
+							>
+								{ __( 'Print list', 'fair-events' ) }
+							</Button>
+						</FlexItem>
+						<FlexItem>
+							<Button
+								variant="secondary"
+								onClick={ handleGateSheet }
+								isBusy={ gateLoading }
+								disabled={ gateLoading }
+								accessibleWhenDisabled
+								description={ __(
+									'Print the prices and blank rows for people who register and pay at the event, without existing registrations',
+									'fair-events'
 								) }
-							</p>
-						) }
-						<p>
-							{ __(
-								'This deletion is permanent. It removes only the local signup record and does not refund or cancel any payment-provider transaction.',
-								'fair-events'
-							) }
-						</p>
-					</>
-				</ConfirmActionModal>
-			) }
-			{ editing && (
-				<SignupEditModal
-					signup={ editing.signup }
-					action={ editing.action }
-					counts={ purchaseTicketCounts( editing.signup ) }
-					onClose={ () => setEditing( null ) }
-					onSaved={ () => {
-						const { signup, action } = editing;
-						setEditing( null );
-						// A moved registration leaves this date's list.
-						showEditNotice(
-							action === ACTION_MOVE
-								? sprintf(
-										/* translators: %s: registrant name and ticket reference */
-										__(
-											'Registration for %s moved to another date.',
-											'fair-events'
-										),
-										signupIdentity( signup )
-									)
-								: sprintf(
-										/* translators: %s: registrant name and ticket reference */
-										__(
-											'Ticket type changed for %s.',
-											'fair-events'
-										),
-										signupIdentity( signup )
-									),
-							action === ACTION_MOVE
-						);
-						loadSignups();
-					} }
-				/>
-			) }
-			{ editingName && (
-				<SignupNameModal
-					signup={ editingName }
-					onClose={ () => setEditingName( null ) }
-					onSaved={ ( updated ) => {
-						setEditingName( null );
-						showEditNotice(
-							sprintf(
-								/* translators: %s: registrant's new complete name */
-								__( 'Name changed to %s.', 'fair-events' ),
-								signupFullName( updated ) ||
-									signupFullName( editingName )
-							)
-						);
-						loadSignups();
-					} }
-				/>
-			) }
-			{ editingTicketId && (
-				<TicketEditModal
-					eventDateId={ eventDateId }
-					ticketId={ editingTicketId }
-					onClose={ () => setEditingTicketId( null ) }
-					onSaved={ () => {
-						setEditingTicketId( null );
-						showEditNotice( __( 'Ticket saved.', 'fair-events' ) );
-						loadSignups();
-					} }
-				/>
-			) }
-			{ refunding && (
-				<TicketRefundModal
-					ticket={ refunding.ticket }
-					ticketLabel={ ticketRowLabel( refunding.ticket ) }
-					holderName={ ticketHolderName( refunding ) }
-					onClose={ () => setRefunding( null ) }
-					onRefunded={ ( refund ) => {
-						const label = ticketRowLabel( refunding.ticket );
-						setRefunding( null );
-						showRefundOutcome( refund, label );
-						loadSignups();
-					} }
-				/>
-			) }
-			{ gatePeriodPicker !== null && (
-				<Modal
-					title={ __(
-						'Choose the prices for the gate sheet',
-						'fair-events'
-					) }
-					onRequestClose={ () => {
-						setGatePeriodPicker( null );
-						setGateNotice( null );
-					} }
-					style={ { maxWidth: '560px', width: '100%' } }
-				>
-					<p style={ { overflowWrap: 'anywhere' } }>
-						{ __(
-							'The event start is not within exactly one pricing period, so the gate sheet cannot pick its prices. Choose the pricing period to print; the sheet will say it was chosen manually.',
-							'fair-events'
-						) }
-					</p>
-					<RadioControl
-						label={ __( 'Pricing period', 'fair-events' ) }
-						selected={ String( gatePeriodPicker ) }
-						options={ gatePeriodOptions(
-							ticketConfig.salePeriods
-						) }
-						onChange={ ( value ) =>
-							setGatePeriodPicker( Number( value ) )
-						}
-					/>
-					<Flex justify="flex-end" gap={ 2 } wrap>
-						<Button
-							variant="tertiary"
-							onClick={ () => {
-								setGatePeriodPicker( null );
-								setGateNotice( null );
-							} }
-						>
-							{ __( 'Cancel', 'fair-events' ) }
-						</Button>
-						<Button
-							variant="primary"
-							onClick={ () => printGateSheet( gatePeriodPicker ) }
-						>
-							{ __( 'Print gate sheet', 'fair-events' ) }
-						</Button>
+							>
+								{ __( 'Print gate sheet', 'fair-events' ) }
+							</Button>
+						</FlexItem>
 					</Flex>
-					{ gateNotice && (
-						<Notice status="error" isDismissible={ false }>
+				</CardHeader>
+				<CardBody>
+					{ printError && (
+						<Notice
+							status="error"
+							onRemove={ () => setPrintError( null ) }
+						>
+							{ printError }
+						</Notice>
+					) }
+					{ gateNotice && gatePeriodPicker === null && (
+						<Notice
+							status="error"
+							onRemove={ () => setGateNotice( null ) }
+							actions={
+								gateNotice.canRetry
+									? [
+											{
+												label: __(
+													'Load prices again',
+													'fair-events'
+												),
+												onClick: retryGateSheetConfig,
+											},
+										]
+									: []
+							}
+						>
 							{ gateNotice.message }
 						</Notice>
 					) }
-				</Modal>
-			) }
-			{ isExportModalOpen && (
-				<SignupExportModal
-					eventDateId={ eventDateId }
-					rows={ visibleRows }
-					ticketOptions={ ticketOptions }
-					onClose={ () => setIsExportModalOpen( false ) }
-				/>
-			) }
-			{ isSummaryOpen && (
-				<SignupSummaryModal
-					eventDateId={ eventDateId }
-					aggregateLoading={ ticketConfig.status === 'loading' }
-					buildAggregate={ buildAggregateSummary }
-					onClose={ () => setIsSummaryOpen( false ) }
-				/>
-			) }
-		</Card>
+					{ deleteNotice && (
+						<Notice
+							status="success"
+							onRemove={ () => setDeleteNotice( null ) }
+						>
+							{ deleteNotice }
+						</Notice>
+					) }
+					{ editNotice && (
+						<Notice
+							status={ editNotice.status || 'success' }
+							onRemove={ () => setEditNotice( null ) }
+						>
+							{ editNotice.message }
+						</Notice>
+					) }
+					{ hasPendingTickets && (
+						<Notice status="warning" isDismissible={ false }>
+							{ __(
+								'Some older registrations are still being split into individual tickets. They are listed as one row for now; reload this page in a few minutes to see their tickets.',
+								'fair-events'
+							) }
+						</Notice>
+					) }
+					{ visibleRows.length === 0 ? (
+						<p>
+							{ completeRows.length === 0
+								? __(
+										'No confirmed registrations yet.',
+										'fair-events'
+									)
+								: __(
+										'Nothing to export — no registrations match the current filter.',
+										'fair-events'
+									) }
+						</p>
+					) : (
+						<div style={ { overflowX: 'auto', width: '100%' } }>
+							<table
+								style={ {
+									width: '100%',
+									borderCollapse: 'collapse',
+								} }
+							>
+								<thead>
+									<tr>
+										{ headers.map( ( h ) => (
+											<th
+												key={ h.key }
+												style={ {
+													textAlign: headerAlign( h ),
+													padding: '8px',
+													borderBottom:
+														'1px solid #ddd',
+													whiteSpace:
+														h.key === 'number' ||
+														h.isExtra
+															? 'nowrap'
+															: undefined,
+												} }
+											>
+												{ h.label }
+											</th>
+										) ) }
+									</tr>
+								</thead>
+								<tbody>{ visibleRows.map( renderRow ) }</tbody>
+							</table>
+						</div>
+					) }
+				</CardBody>
+				{ selectedSignup && (
+					<ConfirmActionModal
+						title={ sprintf(
+							/* translators: %s: registrant name and ticket reference */
+							__( 'Delete registration — %s', 'fair-events' ),
+							signupIdentity( selectedSignup )
+						) }
+						confirmLabel={ __(
+							'Delete registration',
+							'fair-events'
+						) }
+						busyLabel={ __(
+							'Deleting registration…',
+							'fair-events'
+						) }
+						isDestructive
+						isBusy={ isDeleting }
+						error={ deleteError }
+						onConfirm={ handleDelete }
+						onCancel={ closeDelete }
+					>
+						<>
+							<p>
+								{ sprintf(
+									/* translators: 1: signup name, 2: number of tickets, 3: payment status */
+									_n(
+										'Delete the registration for %1$s, with its %2$d ticket? Its current payment status is %3$s.',
+										'Delete the registration for %1$s, with all %2$d of its tickets? Its current payment status is %3$s.',
+										Math.max( deleteCounts.confirmed, 1 ),
+										'fair-events'
+									),
+									signupFullName( selectedSignup ),
+									Math.max( deleteCounts.confirmed, 1 ),
+									selectedSignup.status
+								) }
+							</p>
+							{ deleteCounts.onOtherDates > 0 && (
+								<p>
+									{ deleteKeepsPurchase
+										? sprintf(
+												/* translators: 1: number of tickets on the date shown, 2: number of tickets on other dates */
+												_n(
+													'This ends the registration on every date: %1$d on this date and %2$d ticket on another date.',
+													'This ends the registration on every date: %1$d on this date and %2$d tickets on other dates.',
+													deleteCounts.onOtherDates,
+													'fair-events'
+												),
+												deleteCounts.onThisDate,
+												deleteCounts.onOtherDates
+											)
+										: sprintf(
+												/* translators: 1: number of tickets on the date shown, 2: number of tickets on other dates */
+												_n(
+													'This deletes the entire purchase on every date: %1$d on this date and %2$d ticket on another date.',
+													'This deletes the entire purchase on every date: %1$d on this date and %2$d tickets on other dates.',
+													deleteCounts.onOtherDates,
+													'fair-events'
+												),
+												deleteCounts.onThisDate,
+												deleteCounts.onOtherDates
+											) }
+								</p>
+							) }
+							{ ! deleteKeepsPurchase &&
+								deleteCounts.inactive > 0 && (
+									<p>
+										{ sprintf(
+											/* translators: %d: number of cancelled or otherwise inactive tickets */
+											_n(
+												'It also removes %d cancelled or otherwise inactive ticket of this purchase.',
+												'It also removes %d cancelled or otherwise inactive tickets of this purchase.',
+												deleteCounts.inactive,
+												'fair-events'
+											),
+											deleteCounts.inactive
+										) }
+									</p>
+								) }
+							<p>
+								{ deleteKeepsPurchase
+									? __(
+											'This deletion is permanent. The tickets stop admitting anyone and their places are released. The purchase, its tickets and its payments are kept below the List. This does not refund or cancel any payment-provider transaction; you can refund a ticket from there afterwards.',
+											'fair-events'
+										)
+									: __(
+											'This deletion is permanent. It removes only the local signup record and does not refund or cancel any payment-provider transaction.',
+											'fair-events'
+										) }
+							</p>
+						</>
+					</ConfirmActionModal>
+				) }
+				{ editing && (
+					<SignupEditModal
+						signup={ editing.signup }
+						action={ editing.action }
+						counts={ purchaseTicketCounts( editing.signup ) }
+						onClose={ () => setEditing( null ) }
+						onSaved={ () => {
+							const { signup, action } = editing;
+							setEditing( null );
+							// A moved registration leaves this date's list.
+							showEditNotice(
+								action === ACTION_MOVE
+									? sprintf(
+											/* translators: %s: registrant name and ticket reference */
+											__(
+												'Registration for %s moved to another date.',
+												'fair-events'
+											),
+											signupIdentity( signup )
+										)
+									: sprintf(
+											/* translators: %s: registrant name and ticket reference */
+											__(
+												'Ticket type changed for %s.',
+												'fair-events'
+											),
+											signupIdentity( signup )
+										),
+								action === ACTION_MOVE
+							);
+							loadSignups();
+						} }
+					/>
+				) }
+				{ editingName && (
+					<SignupNameModal
+						signup={ editingName }
+						onClose={ () => setEditingName( null ) }
+						onSaved={ ( updated ) => {
+							setEditingName( null );
+							showEditNotice(
+								sprintf(
+									/* translators: %s: registrant's new complete name */
+									__( 'Name changed to %s.', 'fair-events' ),
+									signupFullName( updated ) ||
+										signupFullName( editingName )
+								)
+							);
+							loadSignups();
+						} }
+					/>
+				) }
+				{ editingTicketId && (
+					<TicketEditModal
+						eventDateId={ eventDateId }
+						ticketId={ editingTicketId }
+						onClose={ () => setEditingTicketId( null ) }
+						onSaved={ () => {
+							setEditingTicketId( null );
+							showEditNotice(
+								__( 'Ticket saved.', 'fair-events' )
+							);
+							loadSignups();
+						} }
+					/>
+				) }
+				{ refunding && (
+					<TicketRefundModal
+						ticket={ refunding.ticket }
+						ticketLabel={ ticketRowLabel( refunding.ticket ) }
+						holderName={ ticketHolderName( refunding ) }
+						onClose={ () => setRefunding( null ) }
+						onRefunded={ ( refund ) => {
+							const label = ticketRowLabel( refunding.ticket );
+							setRefunding( null );
+							showRefundOutcome( refund, label );
+							loadSignups();
+						} }
+					/>
+				) }
+				{ gatePeriodPicker !== null && (
+					<Modal
+						title={ __(
+							'Choose the prices for the gate sheet',
+							'fair-events'
+						) }
+						onRequestClose={ () => {
+							setGatePeriodPicker( null );
+							setGateNotice( null );
+						} }
+						style={ { maxWidth: '560px', width: '100%' } }
+					>
+						<p style={ { overflowWrap: 'anywhere' } }>
+							{ __(
+								'The event start is not within exactly one pricing period, so the gate sheet cannot pick its prices. Choose the pricing period to print; the sheet will say it was chosen manually.',
+								'fair-events'
+							) }
+						</p>
+						<RadioControl
+							label={ __( 'Pricing period', 'fair-events' ) }
+							selected={ String( gatePeriodPicker ) }
+							options={ gatePeriodOptions(
+								ticketConfig.salePeriods
+							) }
+							onChange={ ( value ) =>
+								setGatePeriodPicker( Number( value ) )
+							}
+						/>
+						<Flex justify="flex-end" gap={ 2 } wrap>
+							<Button
+								variant="tertiary"
+								onClick={ () => {
+									setGatePeriodPicker( null );
+									setGateNotice( null );
+								} }
+							>
+								{ __( 'Cancel', 'fair-events' ) }
+							</Button>
+							<Button
+								variant="primary"
+								onClick={ () =>
+									printGateSheet( gatePeriodPicker )
+								}
+							>
+								{ __( 'Print gate sheet', 'fair-events' ) }
+							</Button>
+						</Flex>
+						{ gateNotice && (
+							<Notice status="error" isDismissible={ false }>
+								{ gateNotice.message }
+							</Notice>
+						) }
+					</Modal>
+				) }
+				{ isExportModalOpen && (
+					<SignupExportModal
+						eventDateId={ eventDateId }
+						rows={ visibleRows }
+						ticketOptions={ ticketOptions }
+						onClose={ () => setIsExportModalOpen( false ) }
+					/>
+				) }
+				{ isSummaryOpen && (
+					<SignupSummaryModal
+						eventDateId={ eventDateId }
+						aggregateLoading={ ticketConfig.status === 'loading' }
+						buildAggregate={ buildAggregateSummary }
+						onClose={ () => setIsSummaryOpen( false ) }
+					/>
+				) }
+			</Card>
+			<RemovedRegistrations
+				eventDateId={ eventDateId }
+				version={ removedVersion }
+				onViewTicket={ onViewTicket }
+			/>
+		</>
 	);
 }

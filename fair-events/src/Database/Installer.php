@@ -133,7 +133,9 @@ class Installer {
 	 * type keeps its behaviour, and the "A la carta" activity tables start
 	 * empty (#2600). The 3.65.0 ticket option booking_closed column
 	 * defaults to open; migrate_to_3_65_0() backfills it from the retired
-	 * schedule column (#2703).
+	 * schedule column (#2703). The 3.67.0 attendance_removed_at columns
+	 * start NULL and the registration removals table empty: earlier
+	 * deletions left nothing to mark or follow (#2927).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */
@@ -170,6 +172,7 @@ class Installer {
 			Schema::get_thank_you_deliveries_table_sql(),
 			Schema::get_checkout_rejections_table_sql(),
 			Schema::get_ticket_refunds_table_sql(),
+			Schema::get_registration_removals_table_sql(),
 		);
 	}
 

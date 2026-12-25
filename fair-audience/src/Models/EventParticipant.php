@@ -15,6 +15,15 @@ defined( 'WPINC' ) || die;
 class EventParticipant {
 
 	/**
+	 * Where the participation comes from (REGISTRATION_DELETION.md):
+	 * recorded before origins were, created by a registration or a ticket,
+	 * or established on its own (an organizer, or an expressed interest).
+	 */
+	const ORIGIN_UNKNOWN      = 'unknown';
+	const ORIGIN_REGISTRATION = 'registration';
+	const ORIGIN_INDEPENDENT  = 'independent';
+
+	/**
 	 * Junction record ID.
 	 *
 	 * @var int|null
@@ -86,6 +95,21 @@ class EventParticipant {
 	public $admin_comment;
 
 	/**
+	 * Where the participation comes from: one of the ORIGIN_* values.
+	 *
+	 * @var string
+	 */
+	public $origin;
+
+	/**
+	 * The label an independent participation had before a registration
+	 * raised it, to return to once no registration remains.
+	 *
+	 * @var string|null
+	 */
+	public $independent_label;
+
+	/**
 	 * Created timestamp.
 	 *
 	 * @var string
@@ -126,8 +150,75 @@ class EventParticipant {
 		$this->attended_at        = isset( $data['attended_at'] ) && $data['attended_at'] ? $data['attended_at'] : null;
 		$this->attended_ticket_id = ! empty( $data['attended_ticket_id'] ) ? (int) $data['attended_ticket_id'] : null;
 		$this->admin_comment      = isset( $data['admin_comment'] ) && '' !== $data['admin_comment'] ? $data['admin_comment'] : null;
+		$this->origin             = in_array( $data['origin'] ?? '', array( self::ORIGIN_REGISTRATION, self::ORIGIN_INDEPENDENT ), true ) ? $data['origin'] : self::ORIGIN_UNKNOWN;
+		$this->independent_label  = ! empty( $data['independent_label'] ) ? $data['independent_label'] : null;
 		$this->created_at         = isset( $data['created_at'] ) ? $data['created_at'] : '';
 		$this->updated_at         = isset( $data['updated_at'] ) ? $data['updated_at'] : '';
+	}
+
+	/**
+	 * Give the participation the label a registration calls for, keeping
+	 * the role an independent one had. The caller saves it.
+	 *
+	 * @param string $label New label.
+	 * @return void
+	 */
+	public function raise_for_registration( $label ) {
+		if ( self::ORIGIN_INDEPENDENT === $this->origin && null === $this->independent_label && $label !== $this->label ) {
+			$this->independent_label = $this->label;
+		}
+		$this->label = $label;
+	}
+
+	/**
+	 * Give the participation a role an organizer chose, which stands
+	 * without any registration. Choosing the role it already has changes
+	 * nothing. The caller saves it.
+	 *
+	 * @param string $label New label.
+	 * @return void
+	 */
+	public function set_independent_role( $label ) {
+		if ( $label === $this->label ) {
+			return;
+		}
+		$this->label             = $label;
+		$this->origin            = self::ORIGIN_INDEPENDENT;
+		$this->independent_label = null;
+	}
+
+	/**
+	 * Record that a participation a registration created also stands on its
+	 * own, with the given role once no registration remains. The caller
+	 * saves it.
+	 *
+	 * @param string $label Independent role.
+	 * @return bool False when nothing changed: its origin isn't a registration.
+	 */
+	public function establish_independently( $label ) {
+		if ( self::ORIGIN_REGISTRATION !== $this->origin ) {
+			return false;
+		}
+		$this->origin            = self::ORIGIN_INDEPENDENT;
+		$this->independent_label = $label === $this->label ? null : $label;
+		return true;
+	}
+
+	/**
+	 * Return an independent participation a registration raised to the role
+	 * it had before. The caller saves it.
+	 *
+	 * @return bool False when there is no such role.
+	 */
+	public function restore_independent_role() {
+		if ( self::ORIGIN_INDEPENDENT !== $this->origin || null === $this->independent_label ) {
+			return false;
+		}
+		$this->label              = $this->independent_label;
+		$this->independent_label  = null;
+		$this->ticket_type_id     = null;
+		$this->payment_expires_at = null;
+		return true;
 	}
 
 	/**
@@ -158,9 +249,11 @@ class EventParticipant {
 			'ticket_type_id'     => $this->ticket_type_id,
 			'attended_at'        => $this->attended_at,
 			'admin_comment'      => $this->admin_comment,
+			'origin'             => $this->origin ? $this->origin : self::ORIGIN_UNKNOWN,
+			'independent_label'  => $this->independent_label,
 		);
 
-		$format = array( '%d', '%d', '%d', '%s', '%s', '%d', '%s', '%s' );
+		$format = array( '%d', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s', '%s' );
 
 		if ( $this->id ) {
 			// Update existing.
@@ -179,7 +272,7 @@ class EventParticipant {
 			}
 		}
 
-		return $result !== false;
+		return false !== $result;
 	}
 
 	/**

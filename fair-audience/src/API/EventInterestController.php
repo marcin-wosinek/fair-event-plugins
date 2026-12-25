@@ -209,12 +209,22 @@ class EventInterestController extends WP_REST_Controller {
 		// add_participant_to_event() returns false when the row already exists —
 		// for interest signup that is a no-op success: we never want to demote
 		// a signed_up / collaborator row back to "interested".
-		$this->event_participant_repository->add_participant_to_event(
+		$added = $this->event_participant_repository->add_participant_to_event(
 			$event_id,
 			(int) $participant->id,
 			'interested',
-			$event_date_id
+			$event_date_id,
+			\FairAudience\Models\EventParticipant::ORIGIN_INDEPENDENT
 		);
+
+		// Someone registered who also asks to hear about the event stays
+		// interested if that registration is deleted.
+		if ( ! $added ) {
+			$existing = $this->event_participant_repository->get_by_event_date_and_participant( $event_date_id, (int) $participant->id );
+			if ( $existing && $existing->establish_independently( 'interested' ) ) {
+				$existing->save();
+			}
+		}
 
 		// Best-effort confirmation email, deferred to a cron tick so a slow or
 		// unreachable mail transport can't make this request time out — the row

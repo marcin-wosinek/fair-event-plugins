@@ -1033,6 +1033,14 @@ sub-route) expose:
     purchaser's relationship with the tickets they still hold, as for a
     cancelled ticket.
 
+-   **`fair_events_registration_removed` action** — `RegistrationRemoval` fires
+    it after an administrator's deletion of a registration committed
+    (`$signup_id, $outcome`: `deleted` when the row is gone,
+    `attendance_removed` when the purchase was kept, #2927). It may fire again
+    for the same registration. fair-audience settles the participations stored
+    in `fair_events_registration_removals`; the whole contract is in
+    [REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md).
+
 **`accepted_args` contract.** Register each hook with `accepted_args` matching
 what the call site above actually passes — not the callback's own parameter
 count, and never a value the callback can't accept. A callback that requires
@@ -1066,6 +1074,7 @@ unified-signup submission fatal'd):
 | `fair_events_signup_moved`             | 2           | `add_action( ..., 10, 2 )`                 |
 | `fair_events_signup_ticket_type_changed` | 2         | `add_action( ..., 10, 1 )` or `2`          |
 | `fair_events_ticket_refunded`          | 2           | `add_action( ..., 10, 1 )`                 |
+| `fair_events_registration_removed`     | 2           | `add_action( ..., 10, 1 )`                 |
 
 A registered `accepted_args` may be lower than "args passed" — the callback
 just won't receive the trailing ones — but never lower than the callback's own

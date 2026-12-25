@@ -171,7 +171,8 @@ name on a registration, and that never changes the profile.
 - **Confirmed or failed** by `Services\PurchaseLifecycle`, from payment links.
   `Services\TicketCapacity` alone decides whether places are left.
 - **Retired** by hold expiry (the row stays, `expired`), cancellation, a
-  completed ticket refund, or deletion of the registration.
+  completed ticket refund, or deletion of the registration
+  ([REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md)).
 - **Consumers may** store `signup_id` or `ticket_id` and follow the
   `fair_events_signup_*` and `fair_events_ticket_*` hooks.
 - **Fair Audience's relationship is not a registration.** It says someone is
@@ -285,8 +286,8 @@ much of it belongs to each.
   reported as unavailable.
 - **Without Fair Audience or the Connector,** history is recorded and read as
   usual.
-- **Today** deleting a registration deletes the purchase, and leaves its
-  payment links pointing at nothing (E10).
+- **Deleting a registration keeps its purchase** when it has financial
+  history: see [REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md).
 
 ### Accounting and reconciliation
 
@@ -356,7 +357,6 @@ Fixing them is out of scope for this guide.
 | E7  | `AudienceSignupController` saves submissions through Fair Form's model and repository, not `QuestionnaireService`                                                                                                                                                 | Fair Form               | Rules added to the service don't apply to this route                                                                                    | #2938           |
 | E8  | Email confirmation, the subscription page, a signed-in subscription, organizer edits and imports change `email_profile` without a consent log row                                                                                                                 | Fair Audience           | Most grants and withdrawals can't be evidenced from the log                                                                             | #2942           |
 | E9  | A known participant's ticked mailing checkbox is stored as `mailing_opt_in` on the registration, and `SignupHookBridge` starts no confirmation                                                                                                                    | Fair Audience           | The registration says yes while consent is unchanged                                                                                    | #2928           |
-| E10 | `EventSignup::delete()` removes the registration, its tickets and so the purchase, while its payment links stay                                                                                                                                                   | Fair Events             | Purchase history is lost; the transaction no longer resolves to a purchase                                                              | #2927, #2929    |
 | E11 | Organizer deletion of a profile leaves its ID in registrations, tickets, answers and transactions. Anonymization reaches Fair Events and Fair Form only while they are active, and doesn't clear `participant_id` on transactions or entries                      | Fair Audience           | References to a missing person. Personal data stays in an inactive plugin's tables                                                      | #2943           |
 | E12 | Ticket people and form respondents show the current profile beside snapshots of the original                                                                                                                                                                      | Each displaying plugin  | After a profile edit, a historical record shows two names without saying which is which                                                 | #2928           |
 | E13 | `QuestionnaireSubmissionRepository::delete_by_participant()`, used by anonymization, deletes submissions but not their answers                                                                                                                                    | Fair Form               | Personal data in answers survives the person's deletion request, out of reach of every screen                                           | #2937           |

@@ -208,7 +208,7 @@ $fair_e2e_delete( 'fair_audience_event_participant_transactions', 'event_partici
 $fair_e2e_delete( 'fair_audience_event_participants', 'id', $fair_e2e_attendance_ids );
 
 // Signups and what refers to them.
-foreach ( array( 'fair_events_signup_payment_links', 'fair_events_thank_you_deliveries', 'fair_events_capacity_overrides', 'fair_events_ticket_refunds' ) as $fair_e2e_table ) {
+foreach ( array( 'fair_events_signup_payment_links', 'fair_events_thank_you_deliveries', 'fair_events_capacity_overrides', 'fair_events_ticket_refunds', 'fair_events_registration_removals' ) as $fair_e2e_table ) {
 	$fair_e2e_delete( $fair_e2e_table, 'signup_id', $fair_e2e_signup_ids );
 }
 $fair_e2e_delete( 'fair_events_tickets', 'id', $fair_e2e_ticket_ids );

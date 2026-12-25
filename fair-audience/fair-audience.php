@@ -97,11 +97,16 @@ function fair_audience_activate() {
 
 	// Update database version.
 	update_option( 'fair_audience_db_version', '1.42.0' );
+	update_option( 'fair_audience_participation_origin_ready', '1' );
 
 	// Link any existing fair_events_signups rows to participants by email —
 	// the fair-events migration that adds participant_id may already have
 	// run while fair-audience was inactive.
 	\FairAudience\Hooks\SignupHookBridge::backfill_signup_participant_ids();
+
+	// Follow registrations deleted while this plugin was inactive, after the
+	// link above so newer registrations of the same people count.
+	\FairAudience\Services\RegistrationRemovalSync::run();
 }
 register_activation_hook( __FILE__, __NAMESPACE__ . '\\fair_audience_activate' );
 
@@ -874,6 +879,16 @@ function fair_audience_maybe_upgrade_db() {
 		dbDelta( \FairAudience\Database\Schema::get_participants_table_sql() );
 		update_option( 'fair_audience_db_version', '1.49.0' );
 		$db_version = '1.49.0';
+	}
+
+	// Record where each participation comes from (#2927); existing rows stay
+	// 'unknown'. Kept apart from the version steps because the 1.50.0 step
+	// can wait for Fair Events, while every participation written from now on
+	// needs the columns.
+	if ( '1' !== get_option( 'fair_audience_participation_origin_ready' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( \FairAudience\Database\Schema::get_event_participants_table_sql() );
+		update_option( 'fair_audience_participation_origin_ready', '1' );
 	}
 
 	// The batch repairs below go through Fair Events and Fair Payments

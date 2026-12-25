@@ -127,10 +127,15 @@ export default function TicketRefundModal( {
 			onRefunded={ onRefunded }
 		>
 			<p style={ { margin: 0 } }>
-				{ __(
-					'Mollie returns the money to the original payment method. Until Mollie confirms the refund, the ticket shows Refund pending, can’t be checked in and keeps its place. Once it is refunded, the ticket no longer admits anyone and its place is released. If the refund fails, the ticket admits its holder again.',
-					'fair-events'
-				) }
+				{ ticket.attendance_removed
+					? __(
+							'Mollie returns the money to the original payment method. The registration of this ticket was deleted, so the refund only returns the money.',
+							'fair-events'
+						)
+					: __(
+							'Mollie returns the money to the original payment method. Until Mollie confirms the refund, the ticket shows Refund pending, can’t be checked in and keeps its place. Once it is refunded, the ticket no longer admits anyone and its place is released. If the refund fails, the ticket admits its holder again.',
+							'fair-events'
+						) }
 			</p>
 			<p style={ { margin: 0 } }>
 				{ __(
