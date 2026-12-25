@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-19T15:46:54+00:00\n"
+"POT-Creation-Date: 2026-12-25T12:27:24+00:00\n"
 "Project-Id-Version: Fair Audience Experimental 1.7.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-audience-experimental\n"
 "X-Domain: fair-audience-experimental\n"
@@ -73,7 +73,7 @@ msgstr ""
 #: src/Admin/AdminPages.php:106
 #: src/Admin/AdminPages.php:107
 #: src/Core/Features.php:159
-#: src/Admin/import/Import.js:320
+#: src/Admin/import/Import.js:321
 #: src/Admin/import/KitImport.js:186
 msgid "Import"
 msgstr ""
@@ -81,17 +81,14 @@ msgstr ""
 #: src/Admin/AdminPages.php:118
 #: src/Admin/AdminPages.php:119
 #: src/Core/Features.php:139
-#: src/Admin/polls-list/PollsList.js:74
-#: src/Admin/polls-list/PollsList.js:83
-#: src/Admin/polls-list/PollsList.js:94
+#: src/Admin/polls-list/PollsList.js:228
 msgid "Polls"
 msgstr ""
 
 #: src/Admin/AdminPages.php:127
 #: src/Admin/AdminPages.php:128
 #: src/Admin/AdminPages.php:134
-#: src/Admin/edit-poll/EditPoll.js:348
-#: src/Admin/edit-poll/EditPoll.js:360
+#: src/Admin/edit-poll/EditPoll.js:381
 msgid "Edit Poll"
 msgstr ""
 
@@ -117,17 +114,14 @@ msgstr ""
 
 #: src/Admin/AdminPages.php:177
 #: src/Admin/AdminPages.php:178
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:101
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:112
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:124
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:136
 msgid "Extra Messages"
 msgstr ""
 
 #: src/Admin/AdminPages.php:186
 #: src/Admin/AdminPages.php:187
 #: src/Admin/AdminPages.php:193
-#: src/Admin/edit-extra-message/EditExtraMessage.js:155
-#: src/Admin/edit-extra-message/EditExtraMessage.js:173
+#: src/Admin/edit-extra-message/EditExtraMessage.js:176
 msgid "Edit Extra Message"
 msgstr ""
 
@@ -1008,8 +1002,8 @@ msgid "Retry"
 msgstr ""
 
 #: src/Admin/components/ConfirmActionModal.js:24
-#: src/Admin/edit-extra-message/EditExtraMessage.js:287
-#: src/Admin/edit-poll/EditPoll.js:775
+#: src/Admin/edit-extra-message/EditExtraMessage.js:299
+#: src/Admin/edit-poll/EditPoll.js:822
 #: src/Admin/fee-detail/FeeDetail.js:806
 #: src/Admin/fee-detail/FeeDetail.js:1299
 #: src/Admin/fee-detail/FeeDetail.js:1470
@@ -1025,103 +1019,133 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
+#: src/Admin/components/EditorLoadStatus.js:32
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:161
+#: src/Admin/polls-list/PollsList.js:250
+msgid "Try again"
+msgstr ""
+
 #. translators: %d: number of emails sent
-#: src/Admin/components/EmailSendResultNotice.js:15
+#: src/Admin/components/EmailSendResultNotice.js:21
 #, js-format
 msgid "Invitations sent to %d participants"
 msgstr ""
 
 #. translators: %d: number of skipped participants
-#: src/Admin/components/EmailSendResultNotice.js:27
+#: src/Admin/components/EmailSendResultNotice.js:33
 #, js-format
 msgid "%d skipped (already signed up or opted out of marketing)."
 msgstr ""
 
-#: src/Admin/components/EmailSendResultNotice.js:38
+#: src/Admin/components/EmailSendResultNotice.js:44
 msgid "Failed to send to:"
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:113
+#: src/Admin/edit-extra-message/EditExtraMessage.js:96
+msgid "The extra message could not be loaded."
+msgstr ""
+
+#: src/Admin/edit-extra-message/EditExtraMessage.js:132
 msgid "Please enter message content."
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:159
-#: src/Admin/edit-extra-message/EditExtraMessage.js:174
+#: src/Admin/edit-extra-message/EditExtraMessage.js:164
+msgid "The extra message could not be saved. Your changes are still here: try again."
+msgstr ""
+
+#: src/Admin/edit-extra-message/EditExtraMessage.js:177
 msgid "Add New Extra Message"
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:204
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:196
+#: src/Admin/edit-extra-message/EditExtraMessage.js:188
+msgid "Back to extra messages"
+msgstr ""
+
+#: src/Admin/edit-extra-message/EditExtraMessage.js:220
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:230
 msgid "Content"
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:215
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:202
+#: src/Admin/edit-extra-message/EditExtraMessage.js:231
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:236
 msgid "Category"
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:219
+#: src/Admin/edit-extra-message/EditExtraMessage.js:235
 msgid "All categories"
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:236
+#: src/Admin/edit-extra-message/EditExtraMessage.js:252
 msgid "Limit this message to events in a specific category, or leave as \"All categories\" for all events."
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:245
-#: src/Admin/edit-poll/EditPoll.js:727
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:249
+#: src/Admin/edit-extra-message/EditExtraMessage.js:261
+#: src/Admin/edit-poll/EditPoll.js:778
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:289
 #: src/Admin/fees-list/FeesList.js:756
+#: src/Admin/polls-list/PollsList.js:16
 msgid "Active"
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:250
+#: src/Admin/edit-extra-message/EditExtraMessage.js:266
 msgid "Active messages are appended to system emails."
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:271
-#: src/Admin/edit-poll/EditPoll.js:762
+#: src/Admin/edit-extra-message/EditExtraMessage.js:287
+#: src/Admin/edit-poll/EditPoll.js:813
 #: src/Admin/settings/FeaturesTab.js:178
 msgid "Saving..."
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:273
+#: src/Admin/edit-extra-message/EditExtraMessage.js:289
 msgid "Update Message"
 msgstr ""
 
-#: src/Admin/edit-extra-message/EditExtraMessage.js:277
+#: src/Admin/edit-extra-message/EditExtraMessage.js:293
 msgid "Create Message"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:139
+#: src/Admin/edit-poll/EditPoll.js:84
+msgid "The poll could not be loaded."
+msgstr ""
+
+#: src/Admin/edit-poll/EditPoll.js:88
+msgid "The events could not be loaded."
+msgstr ""
+
+#: src/Admin/edit-poll/EditPoll.js:163
 msgid "Please select an event."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:145
+#: src/Admin/edit-poll/EditPoll.js:169
 msgid "Please enter a title."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:151
+#: src/Admin/edit-poll/EditPoll.js:175
 msgid "Please enter a question."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:157
+#: src/Admin/edit-poll/EditPoll.js:181
 msgid "Please add at least one option."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:170
+#: src/Admin/edit-poll/EditPoll.js:194
 msgid "Please fill in all option texts or remove empty options."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:230
+#: src/Admin/edit-poll/EditPoll.js:227
+msgid "The poll could not be saved. Your changes are still here: try again."
+msgstr ""
+
+#: src/Admin/edit-poll/EditPoll.js:259
 msgid "Invitations were sent, but the statistics could not be refreshed. Reload the page to see them."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:237
+#: src/Admin/edit-poll/EditPoll.js:266
 msgid "The invitations could not be sent. Some may already have gone out; check the statistics before trying again."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:270
+#: src/Admin/edit-poll/EditPoll.js:299
 #: src/Admin/fee-detail/FeeDetail.js:181
 #: src/Admin/fees-list/FeesList.js:86
 #: src/Admin/fees-list/FeesList.js:596
@@ -1131,266 +1155,278 @@ msgstr ""
 #: src/Admin/groups/Groups.js:72
 #: src/Admin/groups/Groups.js:418
 #: src/Admin/import/WordPressUsersImport.js:259
-#: src/Admin/manage-event-ext/MailBodyEditor.js:24
+#: src/Admin/manage-event-ext/MailBodyEditor.js:29
 msgid "Name"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:271
+#: src/Admin/edit-poll/EditPoll.js:300
 msgid "Surname"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:280
+#: src/Admin/edit-poll/EditPoll.js:309
 msgid "Comments"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:293
+#: src/Admin/edit-poll/EditPoll.js:322
 msgid "Yes"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:349
-#: src/Admin/edit-poll/EditPoll.js:361
+#: src/Admin/edit-poll/EditPoll.js:368
+msgid "The results PDF could not be created. Try again."
+msgstr ""
+
+#: src/Admin/edit-poll/EditPoll.js:382
 msgid "Add New Poll"
 msgstr ""
 
+#: src/Admin/edit-poll/EditPoll.js:393
+msgid "Back to polls"
+msgstr ""
+
 #. translators: %s: poll title
-#: src/Admin/edit-poll/EditPoll.js:379
+#: src/Admin/edit-poll/EditPoll.js:425
 #, js-format
 msgid "Send poll invitations — %s"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:385
+#: src/Admin/edit-poll/EditPoll.js:431
 msgid "Send invitations"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:389
+#: src/Admin/edit-poll/EditPoll.js:435
 #: src/Admin/fee-detail/FeeDetail.js:1127
 msgid "Sending…"
 msgstr ""
 
 #. translators: %s: event title
-#: src/Admin/edit-poll/EditPoll.js:398
+#: src/Admin/edit-poll/EditPoll.js:444
 #, js-format
 msgid "An invitation email goes to every participant of %s who has not answered this poll yet, including those who already received one."
 msgstr ""
 
 #. translators: %d: number of participants who answered
-#: src/Admin/edit-poll/EditPoll.js:409
+#: src/Admin/edit-poll/EditPoll.js:455
 #, js-format
 msgid "%d participant has already answered and is skipped."
 msgid_plural "%d participants have already answered and are skipped."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/edit-poll/EditPoll.js:420
+#: src/Admin/edit-poll/EditPoll.js:466
 msgid "Sent emails cannot be recalled. Unsaved changes on this page are not saved and not used in the email."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:440
+#: src/Admin/edit-poll/EditPoll.js:486
 msgid "Poll Statistics"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:470
+#: src/Admin/edit-poll/EditPoll.js:516
 msgid "Answered"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:494
+#: src/Admin/edit-poll/EditPoll.js:540
 msgid "Received Email"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:518
+#: src/Admin/edit-poll/EditPoll.js:564
 msgid "Did Not Receive Email"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:535
+#: src/Admin/edit-poll/EditPoll.js:581
 msgid "Send Poll Invitations"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:546
+#: src/Admin/edit-poll/EditPoll.js:592
 msgid "Generating PDF..."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:550
+#: src/Admin/edit-poll/EditPoll.js:596
 msgid "Download Results PDF"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:556
+#: src/Admin/edit-poll/EditPoll.js:602
 msgid "Send this poll to all event participants who have not yet responded. Participants who have already answered will be skipped."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:575
+#: src/Admin/edit-poll/EditPoll.js:626
 msgid "Event"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:582
+#: src/Admin/edit-poll/EditPoll.js:633
 msgid "Select an event..."
 msgstr ""
 
 #. translators: %1$s: event title, %2$d: number of participants
-#: src/Admin/edit-poll/EditPoll.js:591
+#: src/Admin/edit-poll/EditPoll.js:642
 #, js-format
 msgid "%1$s (%2$d participants)"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:605
+#: src/Admin/edit-poll/EditPoll.js:656
 msgid "Poll Title (Internal)"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:613
+#: src/Admin/edit-poll/EditPoll.js:664
 msgid "Internal reference for this poll."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:620
-#: src/Admin/polls-list/PollsList.js:160
+#: src/Admin/edit-poll/EditPoll.js:671
+#: src/Admin/polls-list/PollsList.js:47
 msgid "Question"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:625
+#: src/Admin/edit-poll/EditPoll.js:676
 msgid "The question shown to participants."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:632
+#: src/Admin/edit-poll/EditPoll.js:683
 msgid "Options"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:634
+#: src/Admin/edit-poll/EditPoll.js:685
 msgid "Add the multiple-choice options for participants to select from."
 msgstr ""
 
 #. translators: %d: option number (1, 2, 3, etc.)
-#: src/Admin/edit-poll/EditPoll.js:658
+#: src/Admin/edit-poll/EditPoll.js:709
 #, js-format
 msgid "Option %d"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:677
+#: src/Admin/edit-poll/EditPoll.js:728
 msgid "Move up"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:688
+#: src/Admin/edit-poll/EditPoll.js:739
 msgid "Move down"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:697
+#: src/Admin/edit-poll/EditPoll.js:748
 #: src/Admin/group-detail/GroupDetail.js:415
 #: src/Admin/manage-event-ext/GroupRules.js:698
 msgid "Remove"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:708
+#: src/Admin/edit-poll/EditPoll.js:759
 msgid "Add Option"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:713
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:208
+#: src/Admin/edit-poll/EditPoll.js:764
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:242
 #: src/Admin/fee-detail/FeeDetail.js:208
 #: src/Admin/fees-list/FeesList.js:151
 #: src/Admin/fees-list/FeesList.js:745
 #: src/Admin/import/WordPressUsersImport.js:277
 #: src/Admin/instagram-posts/InstagramPosts.js:527
-#: src/Admin/polls-list/PollsList.js:166
+#: src/Admin/polls-list/PollsList.js:54
 msgid "Status"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:720
+#: src/Admin/edit-poll/EditPoll.js:771
 #: src/Admin/fees-list/FeesList.js:749
+#: src/Admin/polls-list/PollsList.js:15
 msgid "Draft"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:734
+#: src/Admin/edit-poll/EditPoll.js:785
 #: src/Admin/fees-list/FeesList.js:763
+#: src/Admin/polls-list/PollsList.js:17
 msgid "Closed"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:741
+#: src/Admin/edit-poll/EditPoll.js:792
 msgid "Active polls can receive responses. Closed polls do not accept new responses."
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:764
+#: src/Admin/edit-poll/EditPoll.js:815
 msgid "Update Poll"
 msgstr ""
 
-#: src/Admin/edit-poll/EditPoll.js:765
+#: src/Admin/edit-poll/EditPoll.js:816
 msgid "Create Poll"
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:45
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:44
+msgid "The extra messages could not be loaded."
+msgstr ""
+
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:69
 msgid "Extra message deleted."
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:52
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:80
 msgid "The extra message could not be deleted. Try again."
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:81
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:117
 msgid "The message status could not be changed. Try again."
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:130
-#: src/Admin/polls-list/PollsList.js:100
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:143
+#: src/Admin/polls-list/PollsList.js:235
 msgid "Add New"
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:144
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:175
 msgid "Delete extra message"
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:148
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:179
 msgid "Delete message"
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:152
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:183
 #: src/Admin/fees-list/FeesList.js:503
 #: src/Admin/groups/Groups.js:350
 #: src/Admin/instagram-posts/InstagramPosts.js:330
-#: src/Admin/polls-list/PollsList.js:120
+#: src/Admin/polls-list/PollsList.js:273
 msgid "Deleting…"
 msgstr ""
 
 #. translators: %s: category name, or "All"
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:168
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:199
 #, js-format
 msgid "Category: %s"
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:170
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:229
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:201
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:265
 msgid "All"
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:174
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:205
 msgid "Emails sent from now on no longer include it; emails already sent are not changed. To pause it instead, set it to Inactive. Deleting cannot be undone."
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:186
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:220
 msgid "No extra messages found. Create your first extra message to get started."
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:214
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:248
 #: src/Admin/group-detail/GroupDetail.js:379
 #: src/Admin/instagram-posts/InstagramPosts.js:539
-#: src/Admin/polls-list/PollsList.js:178
 msgid "Actions"
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:253
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:293
 msgid "Inactive"
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:264
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:304
 #: src/Admin/fees-list/FeesList.js:401
 #: src/Admin/group-detail/GroupDetail.js:330
 #: src/Admin/groups/Groups.js:295
 #: src/Admin/manage-event-ext/EventMailings.js:686
 #: src/Admin/manage-event-ext/GroupRules.js:683
-#: src/Admin/polls-list/PollsList.js:226
+#: src/Admin/polls-list/PollsList.js:205
 msgid "Edit"
 msgstr ""
 
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:280
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:322
 #: src/Admin/fees-list/FeesList.js:408
 #: src/Admin/groups/Groups.js:309
 #: src/Admin/instagram-posts/InstagramPosts.js:618
-#: src/Admin/polls-list/PollsList.js:240
+#: src/Admin/polls-list/PollsList.js:213
 msgid "Delete"
 msgstr ""
 
@@ -2122,149 +2158,149 @@ msgstr ""
 msgid "New group name"
 msgstr ""
 
-#: src/Admin/import/Import.js:53
+#: src/Admin/import/Import.js:54
 #: src/Admin/import/KitImport.js:46
 msgid "Please select a file to import."
 msgstr ""
 
-#: src/Admin/import/Import.js:105
+#: src/Admin/import/Import.js:106
 #: src/Admin/import/KitImport.js:78
 msgid "Import failed. Please try again."
 msgstr ""
 
-#: src/Admin/import/Import.js:159
+#: src/Admin/import/Import.js:160
 msgid "No participants to create. Please provide email addresses or select skip."
 msgstr ""
 
-#: src/Admin/import/Import.js:195
+#: src/Admin/import/Import.js:196
 msgid "Failed to resolve duplicates. Please try again."
 msgstr ""
 
-#: src/Admin/import/Import.js:208
+#: src/Admin/import/Import.js:209
 msgid "Import Participants"
 msgstr ""
 
-#: src/Admin/import/Import.js:217
+#: src/Admin/import/Import.js:218
 msgid "Entradium"
 msgstr ""
 
-#: src/Admin/import/Import.js:221
+#: src/Admin/import/Import.js:222
 msgid "WordPress Users"
 msgstr ""
 
-#: src/Admin/import/Import.js:228
+#: src/Admin/import/Import.js:229
 msgid "Kit.com"
 msgstr ""
 
-#: src/Admin/import/Import.js:238
+#: src/Admin/import/Import.js:239
 msgid "Import from Entradium"
 msgstr ""
 
-#: src/Admin/import/Import.js:244
+#: src/Admin/import/Import.js:245
 msgid "Upload an Entradium Excel file (.xlsx) to import participants. The file must contain columns: Nombre, Apellidos, and Email."
 msgstr ""
 
-#: src/Admin/import/Import.js:252
+#: src/Admin/import/Import.js:253
 msgid "Related Event (Optional)"
 msgstr ""
 
-#: src/Admin/import/Import.js:261
+#: src/Admin/import/Import.js:262
 msgid "Select an event to associate imported participants with it. Leave empty to import without event association."
 msgstr ""
 
-#: src/Admin/import/Import.js:267
+#: src/Admin/import/Import.js:268
 msgid "No event association"
 msgstr ""
 
-#: src/Admin/import/Import.js:299
+#: src/Admin/import/Import.js:300
 #: src/Admin/import/KitImport.js:168
 msgid "Selected file:"
 msgstr ""
 
-#: src/Admin/import/Import.js:316
+#: src/Admin/import/Import.js:317
 #: src/Admin/import/KitImport.js:185
 #: src/Admin/import/WordPressUsersImport.js:386
 msgid "Importing..."
 msgstr ""
 
-#: src/Admin/import/Import.js:361
+#: src/Admin/import/Import.js:362
 msgid "Import Partially Complete"
 msgstr ""
 
-#: src/Admin/import/Import.js:365
+#: src/Admin/import/Import.js:366
 #: src/Admin/import/KitImport.js:209
 #: src/Admin/import/WordPressUsersImport.js:415
 msgid "Import Complete"
 msgstr ""
 
-#: src/Admin/import/Import.js:373
+#: src/Admin/import/Import.js:374
 #: src/Admin/import/KitImport.js:217
 #: src/Admin/import/WordPressUsersImport.js:423
 msgid "Imported:"
 msgstr ""
 
-#: src/Admin/import/Import.js:382
+#: src/Admin/import/Import.js:383
 msgid "Existing linked to event:"
 msgstr ""
 
-#: src/Admin/import/Import.js:393
+#: src/Admin/import/Import.js:394
 msgid "Set to marketing profile (Newsletter):"
 msgstr ""
 
-#: src/Admin/import/Import.js:405
+#: src/Admin/import/Import.js:406
 msgid "Auto-resolved from previous imports:"
 msgstr ""
 
-#: src/Admin/import/Import.js:415
+#: src/Admin/import/Import.js:416
 #: src/Admin/import/KitImport.js:233
 msgid "Skipped (already exists):"
 msgstr ""
 
-#: src/Admin/import/Import.js:425
+#: src/Admin/import/Import.js:426
 msgid "Duplicates requiring resolution:"
 msgstr ""
 
-#: src/Admin/import/Import.js:452
+#: src/Admin/import/Import.js:453
 msgid "Resolve Duplicate Emails"
 msgstr ""
 
-#: src/Admin/import/Import.js:458
+#: src/Admin/import/Import.js:464
 msgid "The following people have duplicate email addresses. Please provide a unique email for each person or skip them."
 msgstr ""
 
-#: src/Admin/import/Import.js:487
+#: src/Admin/import/Import.js:493
 msgid "Original Email:"
 msgstr ""
 
-#: src/Admin/import/Import.js:556
+#: src/Admin/import/Import.js:562
 msgid "New Email:"
 msgstr ""
 
-#: src/Admin/import/Import.js:584
+#: src/Admin/import/Import.js:590
 msgid "Enter new email"
 msgstr ""
 
-#: src/Admin/import/Import.js:603
+#: src/Admin/import/Import.js:609
 msgid "Use Gmail Alias"
 msgstr ""
 
-#: src/Admin/import/Import.js:619
+#: src/Admin/import/Import.js:625
 msgid "Use Original Email"
 msgstr ""
 
-#: src/Admin/import/Import.js:655
+#: src/Admin/import/Import.js:632
 msgid "Skip this person"
 msgstr ""
 
-#: src/Admin/import/Import.js:685
+#: src/Admin/import/Import.js:678
 msgid "Resolving..."
 msgstr ""
 
-#: src/Admin/import/Import.js:689
+#: src/Admin/import/Import.js:682
 msgid "Create Participants"
 msgstr ""
 
-#: src/Admin/import/Import.js:709
+#: src/Admin/import/Import.js:702
 #: src/Admin/import/KitImport.js:250
 #: src/Admin/import/WordPressUsersImport.js:449
 msgid "Errors:"
@@ -2476,7 +2512,7 @@ msgid "No posts yet. Create your first post above!"
 msgstr ""
 
 #: src/Admin/instagram-posts/InstagramPosts.js:533
-#: src/Admin/polls-list/PollsList.js:172
+#: src/Admin/polls-list/PollsList.js:67
 msgid "Created"
 msgstr ""
 
@@ -2834,72 +2870,80 @@ msgstr ""
 msgid "Mailings"
 msgstr ""
 
-#: src/Admin/manage-event-ext/MailBodyEditor.js:28
+#: src/Admin/manage-event-ext/MailBodyEditor.js:33
 msgid "Event name"
 msgstr ""
 
-#: src/Admin/manage-event-ext/MailBodyEditor.js:32
+#: src/Admin/manage-event-ext/MailBodyEditor.js:37
 msgid "Event date"
 msgstr ""
 
-#: src/Admin/manage-event-ext/MailBodyEditor.js:36
+#: src/Admin/manage-event-ext/MailBodyEditor.js:41
 msgid "Unsubscribe"
 msgstr ""
 
-#: src/Admin/manage-event-ext/MailBodyEditor.js:130
+#: src/Admin/manage-event-ext/MailBodyEditor.js:128
 msgid "Body"
 msgstr ""
 
-#: src/Admin/manage-event-ext/MailBodyEditor.js:157
+#: src/Admin/manage-event-ext/MailBodyEditor.js:152
 msgid "Open event page"
 msgstr ""
 
-#: src/Admin/manage-event-ext/MailBodyEditor.js:165
+#: src/Admin/manage-event-ext/MailBodyEditor.js:160
 msgid "Insert event page link"
 msgstr ""
 
-#: src/Admin/manage-event-ext/MailBodyEditor.js:180
+#: src/Admin/manage-event-ext/MailBodyEditor.js:175
 msgid "Search page…"
 msgstr ""
 
-#: src/Admin/manage-event-ext/MailBodyEditor.js:245
+#: src/Admin/manage-event-ext/MailBodyEditor.js:240
 msgid "Insert token link"
 msgstr ""
 
-#: src/Admin/manage-event-ext/MailBodyEditor.js:263
+#: src/Admin/manage-event-ext/MailBodyEditor.js:258
 msgid "Insert token:"
 msgstr ""
 
+#: src/Admin/polls-list/PollsList.js:38
+msgid "Title"
+msgstr ""
+
+#: src/Admin/polls-list/PollsList.js:134
+msgid "The polls could not be loaded."
+msgstr ""
+
 #. translators: %s: poll title
-#: src/Admin/polls-list/PollsList.js:44
+#: src/Admin/polls-list/PollsList.js:181
 #, js-format
 msgid "Poll “%s” deleted."
 msgstr ""
 
-#: src/Admin/polls-list/PollsList.js:53
+#: src/Admin/polls-list/PollsList.js:194
 msgid "The poll could not be deleted. Try again."
 msgstr ""
 
 #. translators: %s: poll title
-#: src/Admin/polls-list/PollsList.js:113
+#: src/Admin/polls-list/PollsList.js:266
 #, js-format
 msgid "Delete poll — %s"
 msgstr ""
 
-#: src/Admin/polls-list/PollsList.js:116
+#: src/Admin/polls-list/PollsList.js:269
 msgid "Delete poll"
 msgstr ""
 
-#: src/Admin/polls-list/PollsList.js:132
+#: src/Admin/polls-list/PollsList.js:285
 msgid "Invitation links already sent stop working, and its responses are no longer shown. This cannot be undone."
 msgstr ""
 
-#: src/Admin/polls-list/PollsList.js:144
-msgid "No polls found. Create your first poll to get started."
+#: src/Admin/polls-list/PollsList.js:299
+msgid "Loading polls…"
 msgstr ""
 
-#: src/Admin/polls-list/PollsList.js:154
-msgid "Title"
+#: src/Admin/polls-list/PollsList.js:307
+msgid "No polls found. Create your first poll to get started."
 msgstr ""
 
 #: src/Admin/settings/FeaturesTab.js:54

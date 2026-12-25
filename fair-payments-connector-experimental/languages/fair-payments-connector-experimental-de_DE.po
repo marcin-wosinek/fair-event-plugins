@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: German\n"
 "Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-19T15:46:53+00:00\n"
+"PO-Revision-Date: 2026-12-25T12:27:23+00:00\n"
 "POT-Creation-Date: 2026-06-25T10:53:24+00:00\n"
 "Project-Id-Version: Fair Payments Connector Experimental 0.2.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-payments-connector-experimental\n"
@@ -46,7 +46,7 @@ msgstr "API-Token"
 
 #: src/Admin/AdminPages.php:50
 #: src/Admin/AdminPages.php:51
-#: src/Admin/connected-sites/ConnectedSitesApp.js:382
+#: src/Admin/connected-sites/ConnectedSitesApp.js:374
 msgid "Connected Sites"
 msgstr "Verbundene Websites"
 
@@ -210,14 +210,14 @@ msgstr "Noch keine API-Tokens vorhanden. Generieren Sie einen, um Daten mit eine
 
 #: src/Admin/api-tokens/ApiTokensApp.js:243
 #: src/Admin/api-tokens/ApiTokensApp.js:464
-#: src/Admin/connected-sites/ConnectedSitesApp.js:460
-#: src/Admin/connected-sites/ConnectedSitesApp.js:707
+#: src/Admin/connected-sites/ConnectedSitesApp.js:549
+#: src/Admin/connected-sites/ConnectedSitesList.js:150
 msgid "Label"
 msgstr "Bezeichnung"
 
 #: src/Admin/api-tokens/ApiTokensApp.js:249
 #: src/Admin/api-tokens/ApiTokensApp.js:483
-#: src/Admin/connected-sites/ConnectedSitesApp.js:472
+#: src/Admin/connected-sites/ConnectedSitesList.js:167
 msgid "Scopes"
 msgstr "Bereiche"
 
@@ -230,17 +230,17 @@ msgid "Last used"
 msgstr "Zuletzt verwendet"
 
 #: src/Admin/api-tokens/ApiTokensApp.js:267
-#: src/Admin/connected-sites/ConnectedSitesApp.js:484
+#: src/Admin/connected-sites/ConnectedSitesList.js:181
 msgid "Status"
 msgstr "Status"
 
 #: src/Admin/api-tokens/ApiTokensApp.js:273
-#: src/Admin/connected-sites/ConnectedSitesApp.js:502
+#: src/Admin/connected-sites/ConnectedSitesList.js:215
 msgid "Actions"
 msgstr "Aktionen"
 
 #: src/Admin/api-tokens/ApiTokensApp.js:297
-#: src/Admin/connected-sites/ConnectedSitesApp.js:543
+#: src/Admin/connected-sites/ConnectedSitesList.js:208
 msgid "Never"
 msgstr "Nie"
 
@@ -310,7 +310,7 @@ msgstr "Ein Name, um zu identifizieren, für wen dieser Token ist, z. B. lamutab
 
 #: src/Admin/api-tokens/ApiTokensApp.js:512
 #: src/Admin/components/ConfirmActionModal.js:24
-#: src/Admin/connected-sites/ConnectedSitesApp.js:795
+#: src/Admin/connected-sites/ConnectedSitesApp.js:637
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -318,209 +318,214 @@ msgstr "Abbrechen"
 msgid "Generate"
 msgstr "Generieren"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:30
-msgid "Connected"
-msgstr "Verbunden"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:34
-msgid "Error"
-msgstr "Fehler"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:38
-msgid "Unverified"
-msgstr "Nicht verifiziert"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:51
+#: src/Admin/connected-sites/ConnectedSitesApp.js:37
 msgid "Connection test failed."
 msgstr "Verbindungstest fehlgeschlagen."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:91
+#: src/Admin/connected-sites/ConnectedSitesApp.js:84
 msgid "Budgets are unavailable."
 msgstr "Budgets sind nicht verfügbar."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:116
+#: src/Admin/connected-sites/ConnectedSitesApp.js:114
 msgid "Failed to load connected sites."
 msgstr "Fehler beim Laden der verbundenen Websites."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:175
+#: src/Admin/connected-sites/ConnectedSitesApp.js:201
 msgid "Connected site updated."
 msgstr "Verbundene Website aktualisiert."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:194
+#: src/Admin/connected-sites/ConnectedSitesApp.js:220
 msgid "Connected site added."
 msgstr "Verbundene Website hinzugefügt."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:205
+#: src/Admin/connected-sites/ConnectedSitesApp.js:231
 msgid "Failed to save connected site."
 msgstr "Fehler beim Speichern der verbundenen Website."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:230
+#: src/Admin/connected-sites/ConnectedSitesApp.js:257
 msgid "no scopes"
 msgstr "keine Bereiche"
 
 #. translators: %s: comma-separated list of granted scopes
-#: src/Admin/connected-sites/ConnectedSitesApp.js:235
+#: src/Admin/connected-sites/ConnectedSitesApp.js:262
 #, js-format
 msgid "Connection succeeded. Granted scopes: %s"
 msgstr "Verbindung erfolgreich. Gewährte Bereiche: %s"
 
 #. translators: 1: connected site label, 2: reason the test failed
-#: src/Admin/connected-sites/ConnectedSitesApp.js:247
+#: src/Admin/connected-sites/ConnectedSitesApp.js:274
 #, js-format
 msgid "Connection test failed for %1$s: %2$s"
 msgstr "Verbindungstest für %1$s fehlgeschlagen: %2$s"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:277
+#: src/Admin/connected-sites/ConnectedSitesApp.js:305
 msgid "Connected site disabled."
 msgstr "Verbundene Website deaktiviert."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:281
+#: src/Admin/connected-sites/ConnectedSitesApp.js:309
 msgid "Connected site enabled."
 msgstr "Verbundene Website aktiviert."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:290
+#: src/Admin/connected-sites/ConnectedSitesApp.js:318
 msgid "Failed to update the connected site."
 msgstr "Fehler beim Aktualisieren der verbundenen Website."
 
 #. translators: %s: connected site label
-#: src/Admin/connected-sites/ConnectedSitesApp.js:312
+#: src/Admin/connected-sites/ConnectedSitesApp.js:345
 #, js-format
 msgid "Connected site “%s” removed."
 msgstr "Verbundene Website „%s“ entfernt."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:321
+#: src/Admin/connected-sites/ConnectedSitesApp.js:358
 msgid "The connected site could not be removed. Try again."
 msgstr "Die verbundene Website konnte nicht entfernt werden. Bitte versuchen Sie es erneut."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:347
-#: src/Admin/connected-sites/ConnectedSitesApp.js:490
-msgid "Enabled"
-msgstr "Aktiviert"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:348
-msgid "Disabled"
-msgstr "Deaktiviert"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:358
-#: src/Admin/connected-sites/ConnectedSitesApp.js:770
-msgid "No budget"
-msgstr "Kein Budget"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:369
-msgid "Unlinked"
-msgstr "Nicht verknüpft"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:388
-#: src/Admin/connected-sites/ConnectedSitesApp.js:816
+#: src/Admin/connected-sites/ConnectedSitesApp.js:384
+#: src/Admin/connected-sites/ConnectedSitesApp.js:658
 msgid "Add Site"
 msgstr "Website hinzufügen"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:398
+#: src/Admin/connected-sites/ConnectedSitesApp.js:394
 msgid "Register other sites this site pulls data from. Paste a token generated on the other site’s API Tokens page."
 msgstr "Registrieren Sie andere Websites, von denen diese Website Daten abruft. Fügen Sie ein Token ein, das auf der API-Token-Seite der anderen Website generiert wurde."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:438
+#: src/Admin/connected-sites/ConnectedSitesApp.js:406
+msgid "Try again"
+msgstr "Erneut versuchen"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:452
 msgid "Loading sites…"
 msgstr "Websites werden geladen…"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:448
+#: src/Admin/connected-sites/ConnectedSitesApp.js:462
 msgid "No connected sites yet. Add one to pull data from another site."
 msgstr "Noch keine verbundenen Websites. Fügen Sie eine hinzu, um Daten von einer anderen Website abzurufen."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:466
-#: src/Admin/connected-sites/ConnectedSitesApp.js:720
-msgid "Base URL"
-msgstr "Basis-URL"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:478
-#: src/Admin/connected-sites/ConnectedSitesApp.js:763
-msgid "Budget"
-msgstr "Budget"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:496
-msgid "Last sync"
-msgstr "Letzte Synchronisierung"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:572
-msgid "Test"
-msgstr "Test"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:586
-msgid "Edit"
-msgstr "Bearbeiten"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:609
-msgid "Disable"
-msgstr "Deaktivieren"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:613
-msgid "Enable"
-msgstr "Aktivieren"
-
-#: src/Admin/connected-sites/ConnectedSitesApp.js:628
-msgid "Remove"
-msgstr "Entfernen"
-
 #. translators: %s: connected site label
-#: src/Admin/connected-sites/ConnectedSitesApp.js:649
+#: src/Admin/connected-sites/ConnectedSitesApp.js:491
 #, js-format
 msgid "Remove connected site — %s"
 msgstr "Verbundene Website entfernen — %s"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:655
+#: src/Admin/connected-sites/ConnectedSitesApp.js:497
 msgid "Remove site"
 msgstr "Website entfernen"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:659
+#: src/Admin/connected-sites/ConnectedSitesApp.js:501
 msgid "Removing…"
 msgstr "Wird entfernt…"
 
 #. translators: %s: connected site base URL
-#: src/Admin/connected-sites/ConnectedSitesApp.js:672
+#: src/Admin/connected-sites/ConnectedSitesApp.js:514
 #, js-format
 msgid "This site stops reading data from %s, and the token stored for it is deleted here. To add the site again you need its token."
 msgstr "Diese Website liest keine Daten mehr von %s, und das dafür gespeicherte Token wird hier gelöscht. Um die Website erneut hinzuzufügen, benötigen Sie ihr Token."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:680
+#: src/Admin/connected-sites/ConnectedSitesApp.js:522
 msgid "Transactions already imported from it are kept. The token is not revoked on the other site; revoke it there if it should stop working."
 msgstr "Bereits von ihr importierte Transaktionen werden beibehalten. Das Token wird auf der anderen Website nicht widerrufen; widerrufen Sie es dort, wenn es nicht mehr funktionieren soll."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:692
+#: src/Admin/connected-sites/ConnectedSitesApp.js:534
 msgid "Edit Connected Site"
 msgstr "Verbundene Website bearbeiten"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:696
+#: src/Admin/connected-sites/ConnectedSitesApp.js:538
 msgid "Add Connected Site"
 msgstr "Verbundene Website hinzufügen"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:713
+#: src/Admin/connected-sites/ConnectedSitesApp.js:555
 msgid "A name to identify this site, e.g. acroyoga-club.es"
 msgstr "Ein Name zur Identifizierung dieser Website, z. B. acroyoga-club.es"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:727
+#: src/Admin/connected-sites/ConnectedSitesApp.js:562
+#: src/Admin/connected-sites/ConnectedSitesList.js:156
+msgid "Base URL"
+msgstr "Basis-URL"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:569
 msgid "The other site’s address, e.g. https://acroyoga-club.es"
 msgstr "Die Adresse der anderen Website, z. B. https://acroyoga-club.es"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:734
+#: src/Admin/connected-sites/ConnectedSitesApp.js:576
 msgid "Token"
 msgstr "Token"
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:743
+#: src/Admin/connected-sites/ConnectedSitesApp.js:585
 msgid "Leave blank to keep the existing token."
 msgstr "Lassen Sie das Feld leer, um das vorhandene Token beizubehalten."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:747
+#: src/Admin/connected-sites/ConnectedSitesApp.js:589
 msgid "Paste the token from the other site’s API Tokens page."
 msgstr "Fügen Sie das Token von der API-Token-Seite der anderen Website ein."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:756
+#: src/Admin/connected-sites/ConnectedSitesApp.js:598
 msgid "Budgets are unavailable right now; the site can still be saved without one."
 msgstr "Budgets sind derzeit nicht verfügbar; die Website kann auch ohne Budget gespeichert werden."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:782
+#: src/Admin/connected-sites/ConnectedSitesApp.js:605
+#: src/Admin/connected-sites/ConnectedSitesList.js:174
+msgid "Budget"
+msgstr "Budget"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:612
+#: src/Admin/connected-sites/ConnectedSitesList.js:62
+msgid "No budget"
+msgstr "Kein Budget"
+
+#: src/Admin/connected-sites/ConnectedSitesApp.js:624
 msgid "Reconciliation proposes this budget for transactions imported from this site."
 msgstr "Die Abstimmung schlägt dieses Budget für Transaktionen vor, die von dieser Website importiert werden."
 
-#: src/Admin/connected-sites/ConnectedSitesApp.js:812
+#: src/Admin/connected-sites/ConnectedSitesApp.js:654
 msgid "Save"
 msgstr "Speichern"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:17
+msgid "Connected"
+msgstr "Verbunden"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:21
+msgid "Error"
+msgstr "Fehler"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:25
+msgid "Unverified"
+msgstr "Nicht verifiziert"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:38
+#: src/Admin/connected-sites/ConnectedSitesList.js:192
+msgid "Enabled"
+msgstr "Aktiviert"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:39
+msgid "Disabled"
+msgstr "Deaktiviert"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:70
+msgid "Unlinked"
+msgstr "Nicht verknüpft"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:104
+msgid "Test"
+msgstr "Test"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:112
+msgid "Edit"
+msgstr "Bearbeiten"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:123
+msgid "Disable"
+msgstr "Deaktivieren"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:124
+msgid "Enable"
+msgstr "Aktivieren"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:133
+msgid "Remove"
+msgstr "Entfernen"
+
+#: src/Admin/connected-sites/ConnectedSitesList.js:203
+msgid "Last sync"
+msgstr "Letzte Synchronisierung"
+
