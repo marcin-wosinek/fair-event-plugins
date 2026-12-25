@@ -96,6 +96,65 @@ The implementation report maps these scenarios to evidence and names any
 unverified cases. When a testing follow-up exposes a missed scenario, reproduce
 it before changing code and add regression coverage where appropriate.
 
+### Cross-plugin ownership check
+
+Applies when work changes shared business data or integration behavior:
+
+- a write, copy or deletion of a concept listed in
+  [BUSINESS_DATA_OWNERSHIP.md](./BUSINESS_DATA_OWNERSHIP.md);
+- the states of such a concept, or when they change;
+- a hook, REST route, service or stored ID another plugin relies on;
+- behavior when an optional plugin is absent.
+
+A change inside a single plugin can qualify. When none of these apply, skip
+the check: the plan needs no ownership section and no extra documents. When
+unsure, look the concept up in the ownership table; if it isn't there and no
+other plugin uses the behavior, the check doesn't apply.
+
+**Plan.** For each affected concept, name:
+
+- the authoritative plugin, and the consumers;
+- who maintains each derived record or historical snapshot;
+- the existing integration point (service, route or hook) and the document
+  that describes its contract;
+- behavior when an optional plugin is absent, where relevant.
+
+For each new or changed transition, state the trigger, the prior and resulting
+states, who authorizes it, who performs it, and what consumers observe. For a
+change to an established transition, describe the current contract and what
+changes in it. Then name its integration test: the initial site state, the
+action, the expected result in the owner and in each consumer, and the focused
+command that runs it. List `BUSINESS_DATA_OWNERSHIP.md` and the exact
+integration documents under `## Read first`.
+
+**Conflicts.** Compare the proposal with the ownership rules, the
+[known exceptions](./BUSINESS_DATA_OWNERSHIP.md#known-exceptions) and the
+current code. A conflict is a proposal that writes another plugin's records,
+decides another plugin's transition, or copies or extends a known exception.
+Name the conflict, recommend a resolution and give the alternatives. Get a
+decision before implementation starts, and record it under `## Decisions` in
+the plan, or in a `## Decision` comment when a plan is already posted. An
+existing exception the work leaves unchanged is not a conflict.
+
+**Implement.** Update the affected contract documentation and integration
+coverage in the same PR as the behavior. Document a changed transition in the
+reference that already covers it. Where none does, add a focused section to
+the closest relevant document. When the work fixes or finds an ownership
+exception, update that list too.
+
+**Review before the PR.** Compare the diff with the approved responsibilities.
+Look for:
+
+- unexpected writes to another plugin's records;
+- lifecycle decisions duplicated outside the owner;
+- contract documentation the change made stale;
+- transitions without an integration test.
+
+Fix what is in scope. A newly found ownership conflict needs a decision, as
+above. List anything unresolved under **Remaining** in the testing handoff,
+and recommend an ownership review when a finding stays open or a transition
+changed.
+
 ### Browser spec placement and discovery
 
 A plan that adds or moves a behavioral browser spec names its root path

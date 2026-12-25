@@ -31,6 +31,17 @@ const SONAR_REVIEW_PROCEDURE = '### SonarQube review';
 
 const SONAR_REVIEW_REFERENCE = '`TESTING.md` § SonarQube review';
 
+const OWNERSHIP_CHECK_PROCEDURE = '### Cross-plugin ownership check';
+
+const OWNERSHIP_CHECK_REFERENCE = '`TESTING.md` § Cross-plugin ownership check';
+
+const OWNERSHIP_CHECK_RULE_LINKS = [
+	'./TESTING.md#cross-plugin-ownership-check',
+	'./BUSINESS_DATA_OWNERSHIP.md',
+];
+
+const OWNERSHIP_CHECK_WORKFLOWS = [ 'plan-ticket', 'reopen-ticket', 'make-pr' ];
+
 const STATUS_TRANSITIONS = {
 	'plan-ticket': 'Ready',
 	'reopen-ticket': 'Ready',
@@ -165,6 +176,39 @@ export function validateAgentWorkflows( root ) {
 		errors.push(
 			'Missing SonarQube review helper: scripts/sonar-review.mjs'
 		);
+	}
+
+	if ( ! read( root, 'TESTING.md' ).includes( OWNERSHIP_CHECK_PROCEDURE ) ) {
+		errors.push( 'Missing cross-plugin ownership procedure: TESTING.md' );
+	}
+	if ( ! existsSync( path.join( root, 'BUSINESS_DATA_OWNERSHIP.md' ) ) ) {
+		errors.push(
+			'Missing business data ownership reference: BUSINESS_DATA_OWNERSHIP.md'
+		);
+	}
+	const ownershipRule =
+		read( root, 'AGENTS.md' )
+			.split( /^(?=#{2,3} )/m )
+			.find( ( section ) =>
+				section.startsWith( OWNERSHIP_CHECK_PROCEDURE )
+			) ?? '';
+	if (
+		! OWNERSHIP_CHECK_RULE_LINKS.every( ( link ) =>
+			ownershipRule.includes( link )
+		)
+	) {
+		errors.push( 'Missing cross-plugin ownership rule: AGENTS.md' );
+	}
+	for ( const workflow of OWNERSHIP_CHECK_WORKFLOWS ) {
+		const skillPath = `.agents/skills/${ workflow }/SKILL.md`;
+		if (
+			existsSync( path.join( root, skillPath ) ) &&
+			! read( root, skillPath ).includes( OWNERSHIP_CHECK_REFERENCE )
+		) {
+			errors.push(
+				`Missing cross-plugin ownership check: ${ skillPath }`
+			);
+		}
 	}
 
 	const runnerPath = 'scripts/agent-hook.mjs';

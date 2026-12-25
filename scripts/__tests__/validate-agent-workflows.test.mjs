@@ -19,6 +19,8 @@ function fixture() {
 		'.claude',
 		'.codex',
 		'scripts',
+		'AGENTS.md',
+		'BUSINESS_DATA_OWNERSHIP.md',
 		'TICKETS.md',
 		'TESTING.md',
 	] ) {
@@ -190,6 +192,70 @@ test( 'detects a missing SonarQube review step or procedure', () => {
 				validateAgentWorkflows( root ).join( '\n' ),
 				message
 			);
+		} );
+	}
+} );
+
+test( 'detects a missing cross-plugin ownership procedure', () => {
+	withFixture( ( root ) => {
+		const file = path.join( root, 'TESTING.md' );
+		writeFileSync(
+			file,
+			readFileSync( file, 'utf8' ).replace(
+				'### Cross-plugin ownership check',
+				'### Ownership'
+			)
+		);
+		assert.deepEqual( validateAgentWorkflows( root ), [
+			'Missing cross-plugin ownership procedure: TESTING.md',
+		] );
+	} );
+} );
+
+test( 'detects a missing cross-plugin ownership rule', () => {
+	for ( const link of [
+		'./TESTING.md#cross-plugin-ownership-check',
+		'./BUSINESS_DATA_OWNERSHIP.md',
+	] ) {
+		withFixture( ( root ) => {
+			const file = path.join( root, 'AGENTS.md' );
+			// The first occurrence is in the rule; the reference table
+			// further down also links the ownership document.
+			writeFileSync(
+				file,
+				readFileSync( file, 'utf8' ).replace( link, './OTHER.md' )
+			);
+			assert.deepEqual( validateAgentWorkflows( root ), [
+				'Missing cross-plugin ownership rule: AGENTS.md',
+			] );
+		} );
+	}
+} );
+
+test( 'detects a missing business data ownership reference', () => {
+	withFixture( ( root ) => {
+		rmSync( path.join( root, 'BUSINESS_DATA_OWNERSHIP.md' ) );
+		assert.deepEqual( validateAgentWorkflows( root ), [
+			'Missing business data ownership reference: BUSINESS_DATA_OWNERSHIP.md',
+		] );
+	} );
+} );
+
+test( 'detects a missing ownership check in each ticket workflow', () => {
+	for ( const workflow of [ 'plan-ticket', 'reopen-ticket', 'make-pr' ] ) {
+		withFixture( ( root ) => {
+			const relative = `.agents/skills/${ workflow }/SKILL.md`;
+			const file = path.join( root, relative );
+			writeFileSync(
+				file,
+				readFileSync( file, 'utf8' ).replaceAll(
+					'`TESTING.md` § Cross-plugin ownership check',
+					'the ownership check'
+				)
+			);
+			assert.deepEqual( validateAgentWorkflows( root ), [
+				`Missing cross-plugin ownership check: ${ relative }`,
+			] );
 		} );
 	}
 } );

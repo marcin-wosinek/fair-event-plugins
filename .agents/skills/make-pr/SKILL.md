@@ -16,11 +16,15 @@ This guards work not yet begun; work already underway may be finished.
 
 If the spec and current code diverge materially, or a scope/design decision remains unresolved, stop and ask. Record an agreed new decision as a timestamped `## Decision` issue comment rather than editing the plan.
 
+When the work changes shared business data or integration behavior, even inside one plugin, apply `TESTING.md` § Cross-plugin ownership check before setting the status to Implementation. Do this even when the plan predates the check or there is no plan. If the spec conflicts with the ownership rules and no recorded decision resolves it, leave the status unchanged, name the conflict with a recommended resolution and alternatives, and stop and ask; record the outcome as a `## Decision` comment as above. A conflict discovered later pauses the affected work in the same way.
+
 After resolving the issue and implementation scope, and before implementation begins, set the ticket's project status to Implementation following `TICKETS.md` § Project status transitions. This applies to whole-issue and issue-comment inputs alike: check the current Status first, write only when needed, never move a later status backward, and read the item back to verify. Report a missing project item, missing status option, or unverified update with the exact remaining action, separately from the implementation outcome.
 
 Never work on `main`. Update `main`, create a short issue-suffixed topic branch, read every document in `## Read first`, and implement against current sibling patterns and `AGENTS.md`.
 
 Before committing, satisfy the complete Definition of Done in `AGENTS.md`. Verify user-facing behavior in the running WordPress site. Add a changeset for user-visible changes according to `RELEASES.md`. For `responsive-ui` issues, capture the required before/after screenshots at all three viewports.
+
+When the ownership check applies, update the affected contract documentation and integration tests in the same PR, and run the focused command for each changed transition. Before opening the PR, do that section's pre-PR review of the diff against the approved responsibilities. Put unresolved findings in the testing handoff and, when relevant, recommend an ownership review in the final report.
 
 Put new behavioral browser specs in the repository-root `e2e/` suite, never in a workspace, and run `npm run validate:e2e-placement`. When adding or moving a spec, run the exact focused command the plan names (or the one from `TESTING.md` § Browser spec placement and discovery) and report its result. Before opening or updating the PR, record the spec's test titles from the standard CI listing in that section, and list the standard `E2E` status, including the shard inventory check, as pending in the testing handoff.
 
