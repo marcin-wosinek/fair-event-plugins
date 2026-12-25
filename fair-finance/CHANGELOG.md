@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.10.0
+
+### Minor Changes
+
+- 05c9297: The Settlements list now uses the standard WordPress list table. Page numbers can be chosen directly, all columns stay readable on phones, an account without settlements says how to return to the full list, and a list that can't be loaded offers a retry while keeping the settlements already shown.
+- b9abcbc: These plugins now require WordPress 7.0 or later, the same minimum as the rest
+  of the Fair Event Plugins. Upgrade WordPress before installing this release:
+  older WordPress versions won't install it, and those sites stay on the release
+  they already have without receiving further fixes.
+
+### Patch Changes
+
+- c1f3438: Search fields on the Audience tab, in the email consent popup, in both post-link popups and on the Finance matching and reconciliation screens now use the standard WordPress search field, with a button that clears the search. Clearing a search keeps what you already selected, and a slow response no longer brings back results of an earlier search for posts.
+- f30202d: Linking a finance entry, split allocation, transfer or transaction to an event now uses the WordPress searchable selector: events can be chosen with the keyboard, events of the same name are told apart by date, and a failed search is reported. In Fair Finance, a link that isn't an event goes in its own URL field. Removing a split allocation no longer moves an unfinished link search to another allocation. On the transaction page, dates of a recurring event show the event's title.
+- f0e1af1: Errors and warnings when adding, matching, transferring or splitting financial entries, and when the count of entries without a budget cannot be loaded, now appear as standard WordPress notices that screen readers announce. They stay until you retry or resolve them.
+- f99f349: The Finance Entries list now uses the standard WordPress data table. Filters, the tag chart, CSV export, pages and row actions work as before; sort from the menu on a column header. The allocations of a split or transfer open inside its row, and on small screens each value still shows with its label.
+- 6e704c3: Tag suggestions in the entry, split and transfer editors now use the standard WordPress popover and buttons, and open where there is room for them instead of running below the visible part of the editor. Typing a new tag, clearing one and picking one with the keyboard work as before.
+- 6ad7b50: Fair Finance and Fair Form now check and save their feature settings through the same shared code. Stored preferences, `wp-config.php` constants and filters stay separate for each plugin and work as before.
+- 5bfe6c5: The transfer dialog in Fair Finance and the transaction page in Fair Payments Connector now use the shared participant search. The linked participant is shown in the field and can be cleared there, results can be chosen with the keyboard, results wrap on small screens, and a failed search is reported. The choice can't be changed while a save is running.
+- 2378510: The scheduled mailing body, the evidence of past settlement decisions, the marketing publication and revision history, and an event feed's subscription addresses now use the standard WordPress text area and collapsible panels.
+- Updated dependencies [a99533e]
+- Updated dependencies [f30202d]
+- Updated dependencies [6ad7b50]
+- Updated dependencies [5bfe6c5]
+- Updated dependencies [86e045b]
+- Updated dependencies [b9abcbc]
+    - fair-payments-connector@2.11.0
+    - fair-events-shared@0.9.5
+
 ## 1.9.2
 
 ### Patch Changes

@@ -4,7 +4,7 @@ Tags: form, events, fair
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.8.5
+Stable tag: 1.8.6
 License: Private
 License URI: https://fair-event-plugins.com
 
@@ -21,6 +21,14 @@ Fair Form provides the form block family (`fair-form*`) and the questionnaire an
 Every release ships `block-docs/index.json` in the plugin folder. It lists each block the plugin supplies (its blocks use the `fair-audience/` namespace; the index records Fair Form as their owner), with its block.json, a usage guide, and serialized examples that match this release. To check which blocks are registered on a particular site, use the authenticated WordPress endpoint `/wp-json/wp/v2/block-types` (it requires the `edit_posts` capability). `block-docs/README.md` explains the difference between shipped, registered, and insertable blocks.
 
 == Changelog ==
+
+## 1.8.6
+
+### Patch Changes
+
+- 6ad7b50: Fair Finance and Fair Form now check and save their feature settings through the same shared code. Stored preferences, `wp-config.php` constants and filters stay separate for each plugin and work as before.
+- Updated dependencies [6ad7b50]
+    - fair-events-shared@0.9.5
 
 ## 1.8.5
 

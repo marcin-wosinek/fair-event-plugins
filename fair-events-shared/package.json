@@ -1,6 +1,6 @@
 {
 	"name": "fair-events-shared",
-	"version": "0.9.4",
+	"version": "0.9.5",
 	"description": "Shared utilities for Fair Event plugins",
 	"type": "module",
 	"main": "src/index.js",

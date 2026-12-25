@@ -1,5 +1,32 @@
 # fair-events-experimental
 
+## 2.8.0
+
+### Minor Changes
+
+- ae97894: The Event Feeds list now uses the standard WordPress list table. Edit stays one click away on wide screens, and every action, including copying the iCal and JSON URLs and deleting, is in each feed's Actions menu. On phones and tablets the list keeps its columns instead of stacking them, with the Actions menu always in reach.
+- a167af6: Record where and when Ready to publish marketing items were published. Organizers see which approved versions are not published yet, and keep a history with the text and files of each publication. A marketing task can carry an approved item for its assignee to download, copy and record as published; tasks with instructions only can be marked as done.
+- 6297849: Receive complete, ordered image revisions from Event Content Studio in Production, for event dates and marketing occasions. Interrupted uploads can be retried without duplicates, and a revision appears only when all its frames have arrived.
+- 4683be3: Give each team member an edit URL, so their editor can be bookmarked, refreshed, opened in a new tab and shared with another administrator.
+- a228208: Team members can choose how and when they are reminded to share your events. Send a member their private link from Fair Events > Team members: without an account, they turn on email, WhatsApp or Telegram and pick the hour. Everything is off until they do. In Event notifications, plan a reminder for a member on a date; it goes out in their hour, on the channels they chose, also without WhatsApp. Existing weekly WhatsApp reminders continue unchanged until you replace one. Sites with little traffic need a server cron job for reminders to arrive on time.
+
+### Patch Changes
+
+- 2378510: The scheduled mailing body, the evidence of past settlement decisions, the marketing publication and revision history, and an event feed's subscription addresses now use the standard WordPress text area and collapsible panels.
+- 17845e9: Open a feed's WhatsApp summary editor in Event notifications reliably. When the page loaded slowly, it could say that Fair Events Experimental was not active until it was reloaded.
+- Updated dependencies [c1f3438]
+- Updated dependencies [406b3d2]
+- Updated dependencies [992f64d]
+- Updated dependencies [cb1cdb4]
+- Updated dependencies [0a39e90]
+- Updated dependencies [a351aa2]
+- Updated dependencies [1a71bfa]
+- Updated dependencies [7bda7f4]
+- Updated dependencies [6ad7b50]
+- Updated dependencies [0260593]
+    - fair-events@2.9.0
+    - fair-events-shared@0.9.5
+
 ## 2.7.0
 
 ### Minor Changes

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.7.0
+
+### Minor Changes
+
+- b9abcbc: These plugins now require WordPress 7.0 or later, the same minimum as the rest
+  of the Fair Event Plugins. Upgrade WordPress before installing this release:
+  older WordPress versions won't install it, and those sites stay on the release
+  they already have without receiving further fixes.
+
+### Patch Changes
+
+- Updated dependencies [6ad7b50]
+    - fair-events-shared@0.9.5
+
 ## 1.6.1
 
 ### Patch Changes

@@ -1,5 +1,23 @@
 # fair-payments-connector
 
+## 2.11.0
+
+### Minor Changes
+
+- a99533e: Send the daily payment report at 08:00 in the site timezone, by email and Telegram. Payments from a missed or failed run follow as a clearly marked catch-up report with a total for each day. A report whose delivery can't be confirmed is put on hold instead of being sent twice (`wp fair-payments-connector reports`). Sites with little traffic need a server cron job to get the report on time.
+- 86e045b: The Transactions list now uses the standard WordPress list table and follows the filters on its own: results update as you type or choose, without an Apply button. While a date or amount range is invalid, the last results stay on screen, labelled with the filters that produced them. Sorting is in the column headers, and Export works for a single transaction or for everything selected on the page.
+- b9abcbc: These plugins now require WordPress 7.0 or later, the same minimum as the rest
+  of the Fair Event Plugins. Upgrade WordPress before installing this release:
+  older WordPress versions won't install it, and those sites stay on the release
+  they already have without receiving further fixes.
+
+### Patch Changes
+
+- f30202d: Linking a finance entry, split allocation, transfer or transaction to an event now uses the WordPress searchable selector: events can be chosen with the keyboard, events of the same name are told apart by date, and a failed search is reported. In Fair Finance, a link that isn't an event goes in its own URL field. Removing a split allocation no longer moves an unfinished link search to another allocation. On the transaction page, dates of a recurring event show the event's title.
+- 5bfe6c5: The transfer dialog in Fair Finance and the transaction page in Fair Payments Connector now use the shared participant search. The linked participant is shown in the field and can be cleared there, results can be chosen with the keyboard, results wrap on small screens, and a failed search is reported. The choice can't be changed while a save is running.
+- Updated dependencies [6ad7b50]
+    - fair-events-shared@0.9.5
+
 ## 2.10.0
 
 ### Minor Changes

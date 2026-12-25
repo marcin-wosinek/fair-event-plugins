@@ -1,5 +1,24 @@
 # fair-events
 
+## 2.9.0
+
+### Minor Changes
+
+- 406b3d2: Delete events, whole series or single dates straight from Fair Events > All Events. The confirmation names the event, its date and how many dates are affected. A single date deleted from a series no longer comes back when the series is changed, while a cancelled date can still be restored. Dates with registrations, tickets or payments can no longer be deleted, also from Manage Event. The All Events and Audience event lists no longer show the results of an outdated search.
+- cb1cdb4: Show the names of the ticket sale periods under each week's dates in the weekly event Statistics charts.
+- 0a39e90: Add a Weekly view to event Statistics that shows tickets sold and the sales amount for each completed calendar week in the selected period, plus the event week.
+- 7bda7f4: Deleting a paid registration now removes only the attendance: its places are released and its tickets stop admitting anyone, while the purchase, its tickets and its payments stay under "Deleted registrations with purchase history" on the List tab, where a ticket can still be refunded. Nothing is refunded by deleting. The Audience tab follows the deletion: people who were there only because of that registration are removed once their last one is gone, while organizers' own additions, earlier records, profiles and mailing consent stay. Deletions made while Fair Audience is inactive are followed when it is activated again.
+- 0260593: The Venues list now uses the standard WordPress list table. Edit stays one click away, and Export and Delete are in each venue's Actions menu. Selected venues are exported from the bar above the list. When the list can't be loaded, the page says so and offers a retry.
+
+### Patch Changes
+
+- c1f3438: Search fields on the Audience tab, in the email consent popup, in both post-link popups and on the Finance matching and reconciliation screens now use the standard WordPress search field, with a button that clears the search. Clearing a search keeps what you already selected, and a slow response no longer brings back results of an earlier search for posts.
+- 992f64d: The Event notifications list now uses the standard WordPress data table. Search, the event feed filter, pages and the Edit, History, Duplicate and Delete actions work as before; on small screens the table scrolls inside its frame with the actions always in view.
+- a351aa2: Errors on the Events Calendar, in Quick Add and in the event box of the post editor now appear as standard WordPress notices that screen readers announce, and they stay until a retry succeeds. When creating, linking or unlinking an event fails in the post editor, the editor and your selection stay on screen so you can try again; a newly created event whose link failed is linked on retry instead of being created twice. When Quick Add creates an event but cannot link its page, the calendar now says so and offers to try linking that event again.
+- 1a71bfa: Events List layouts built on a Query Loop now list an event through its published translation in the page's language, with that translation's title, image, link and date, even when the event's primary post is in another language. On sites using Polylang, selected categories also match their translated equivalents, and only the listed translation's own categories count.
+- Updated dependencies [6ad7b50]
+    - fair-events-shared@0.9.5
+
 ## 2.8.0
 
 ### Minor Changes

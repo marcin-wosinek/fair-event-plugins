@@ -1,3 +1,18 @@
+## 1.8.0
+
+### Minor Changes
+
+- 8d5f2d6: The Polls list now uses the standard WordPress list table, with Delete in each poll's Actions menu. A list that can't be loaded offers a retry, and polls already shown stay on the page while it reloads.
+
+### Patch Changes
+
+- 22987b9: Problems in participant management, polls, extra messages and imports now appear as standard WordPress notices. Errors stay visible until you resolve or dismiss them, and a dialog that could not save stays open with what you entered. A poll or extra message that fails to load offers a retry instead of an empty form that would create a duplicate.
+- 7bda7f4: Deleting a paid registration now removes only the attendance: its places are released and its tickets stop admitting anyone, while the purchase, its tickets and its payments stay under "Deleted registrations with purchase history" on the List tab, where a ticket can still be refunded. Nothing is refunded by deleting. The Audience tab follows the deletion: people who were there only because of that registration are removed once their last one is gone, while organizers' own additions, earlier records, profiles and mailing consent stay. Deletions made while Fair Audience is inactive are followed when it is activated again.
+- 03508e5: The check-in boxes in the Audience tab and "Skip this person" in the participant import now use the standard WordPress checkbox. Checking people in, clearing a check-in and skipping duplicates work as before.
+- 2378510: The scheduled mailing body, the evidence of past settlement decisions, the marketing publication and revision history, and an event feed's subscription addresses now use the standard WordPress text area and collapsible panels.
+- Updated dependencies [6ad7b50]
+    - fair-events-shared@0.9.5
+
 ## 1.7.1
 
 ### Patch Changes

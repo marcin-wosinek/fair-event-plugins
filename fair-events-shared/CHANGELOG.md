@@ -1,5 +1,11 @@
 # fair-events-shared
 
+## 0.9.5
+
+### Patch Changes
+
+- 6ad7b50: Fair Finance and Fair Form now check and save their feature settings through the same shared code. Stored preferences, `wp-config.php` constants and filters stay separate for each plugin and work as before.
+
 ## 0.9.4
 
 ### Patch Changes

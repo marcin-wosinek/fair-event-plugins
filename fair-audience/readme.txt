@@ -3,7 +3,7 @@ Contributors: marcinwosinek
 Tags: events, participants, audience, management
 Requires at least: 7.0
 Tested up to: 7.2
-Stable tag: 2.3.2
+Stable tag: 2.4.0
 Requires PHP: 8.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -48,6 +48,24 @@ Yes, it integrates with the fair_event post type from the Fair Events plugin.
 Every release ships `block-docs/index.json` in the plugin folder. It lists each block the plugin supplies, with its block.json, a usage guide, and serialized examples that match this release. To check which blocks are registered on a particular site, use the authenticated WordPress endpoint `/wp-json/wp/v2/block-types` (it requires the `edit_posts` capability). `block-docs/README.md` explains the difference between shipped, registered, and insertable blocks.
 
 == Changelog ==
+
+## 2.4.0
+
+### Minor Changes
+
+- 7bda7f4: Deleting a paid registration now removes only the attendance: its places are released and its tickets stop admitting anyone, while the purchase, its tickets and its payments stay under "Deleted registrations with purchase history" on the List tab, where a ticket can still be refunded. Nothing is refunded by deleting. The Audience tab follows the deletion: people who were there only because of that registration are removed once their last one is gone, while organizers' own additions, earlier records, profiles and mailing consent stay. Deletions made while Fair Audience is inactive are followed when it is activated again.
+
+### Patch Changes
+
+- c1f3438: Search fields on the Audience tab, in the email consent popup, in both post-link popups and on the Finance matching and reconciliation screens now use the standard WordPress search field, with a button that clears the search. Clearing a search keeps what you already selected, and a slow response no longer brings back results of an earlier search for posts.
+- 406b3d2: Delete events, whole series or single dates straight from Fair Events > All Events. The confirmation names the event, its date and how many dates are affected. A single date deleted from a series no longer comes back when the series is changed, while a cancelled date can still be restored. Dates with registrations, tickets or payments can no longer be deleted, also from Manage Event. The All Events and Audience event lists no longer show the results of an outdated search.
+- 22987b9: Problems in participant management, polls, extra messages and imports now appear as standard WordPress notices. Errors stay visible until you resolve or dismiss them, and a dialog that could not save stays open with what you entered. A poll or extra message that fails to load offers a retry instead of an empty form that would create a duplicate.
+- 0ca5c27: Linking a participant to a WordPress user now uses the standard searchable selector, with keyboard selection, and tells accounts of the same name apart by their email. The suggestion of the account with the participant's email works again and follows changes to that email, and the warning about differing emails shows for a newly chosen account.
+- d1554b5: The Add Participants dialogs on the Event Participants page and the Manage Event Audience tab now use shared WordPress search and selection controls. Participants of the same name are told apart by their email, counts are plural-aware, and the dialogs fit small screens. On the Audience tab, a failed addition now shows the error inside the dialog and keeps the selection for a retry, the dialog can't be closed while the request runs, and a participant list that fails to load is reported instead of appearing empty.
+- 6516220: Changing a ticket holder, inviting people to an event and choosing who receives a Custom Mail now use the shared WordPress participant search. In Custom Mail, checked people receive the email: uncheck someone to exclude them, search the list by name or email, and exclusions are kept when you change the filters. An email can't be sent until its current recipients have loaded, and a failed recipient list can be loaded again.
+- 03508e5: The check-in boxes in the Audience tab and "Skip this person" in the participant import now use the standard WordPress checkbox. Checking people in, clearing a check-in and skipping duplicates work as before.
+- Updated dependencies [6ad7b50]
+    - fair-events-shared@0.9.5
 
 ## 2.3.2
 

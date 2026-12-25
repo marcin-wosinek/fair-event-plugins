@@ -1,3 +1,18 @@
+## 0.7.0
+
+### Minor Changes
+
+- b5d9fc4: The Connected Sites list now uses the standard WordPress list table. Each site's actions stay in view on phones and tablets. A list that can't be loaded says so and offers a retry, and sites already shown stay on the page while it reloads.
+- b9abcbc: These plugins now require WordPress 7.0 or later, the same minimum as the rest
+  of the Fair Event Plugins. Upgrade WordPress before installing this release:
+  older WordPress versions won't install it, and those sites stay on the release
+  they already have without receiving further fixes.
+
+### Patch Changes
+
+- Updated dependencies [6ad7b50]
+    - fair-events-shared@0.9.5
+
 ## 0.6.4
 
 ### Patch Changes
