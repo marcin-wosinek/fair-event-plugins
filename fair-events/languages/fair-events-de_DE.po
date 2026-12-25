@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: German\n"
 "Last-Translator: Marcin Wosinek <marcin@wosinek.net>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-19T15:46:44+00:00\n"
+"PO-Revision-Date: 2026-12-25T12:27:13+00:00\n"
 "POT-Creation-Date: 2025-10-08T07:54:03+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: Fair Events 0.3.2\n"
@@ -55,7 +55,7 @@ msgstr "Einige Tickettypen sind auf Mitglieder bestimmter Gruppen beschränkt, a
 
 #: src/Admin/AdminPages.php:125
 #: src/Admin/AdminPages.php:142
-#: src/Admin/calendar/CalendarApp.js:471
+#: src/Admin/calendar/CalendarApp.js:514
 msgid "Events Calendar"
 msgstr "Termine-Kalender"
 
@@ -66,14 +66,14 @@ msgstr "Kalender"
 
 #: src/Admin/AdminPages.php:152
 #: src/Admin/AdminPages.php:153
-#: src/Admin/all-events/AllEvents.js:348
+#: src/Admin/all-events/AllEvents.js:490
 msgid "All Events"
 msgstr "Alle Veranstaltungen"
 
 #: src/Admin/AdminPages.php:165
 #: src/Admin/AdminPages.php:166
 #: src/Core/Features.php:155
-#: src/Admin/venues/VenuesApp.js:588
+#: src/Admin/venues/VenuesApp.js:706
 msgid "Venues"
 msgstr "Veranstaltungsorte"
 
@@ -110,9 +110,10 @@ msgstr "Einstellungen"
 #: src/Admin/AdminPages.php:221
 #: src/Admin/AdminPages.php:228
 #: src/Hooks/AdminBarHooks.php:60
-#: src/Admin/calendar/CalendarApp.js:502
-#: src/Admin/manage-event/ManageEventApp.js:1328
-#: src/Admin/manage-event/ManageEventApp.js:1690
+#: src/Admin/calendar/CalendarApp.js:573
+#: src/Admin/calendar/CalendarApp.js:593
+#: src/Admin/manage-event/ManageEventApp.js:1281
+#: src/Admin/manage-event/ManageEventApp.js:1643
 msgid "Manage Event"
 msgstr "Veranstaltung verwalten"
 
@@ -132,7 +133,7 @@ msgstr "Veranstaltung kopieren"
 
 #: src/Admin/AdminPages.php:315
 #: src/PostTypes/Event.php:487
-#: src/Admin/all-events/AllEvents.js:336
+#: src/Admin/all-events/AllEvents.js:469
 msgid "Copy"
 msgstr "Kopieren"
 
@@ -140,7 +141,7 @@ msgstr "Kopieren"
 msgid "Copy this event"
 msgstr "Diese Veranstaltung kopieren"
 
-#: src/Admin/AdminPages.php:1119
+#: src/Admin/AdminPages.php:1127
 msgid "Upcoming"
 msgstr "Bevorstehende"
 
@@ -155,8 +156,8 @@ msgid "Security check failed. Please try again."
 msgstr "Sicherheitsprüfung fehlgeschlagen. Bitte versuchen Sie es erneut."
 
 #: src/Admin/CopyEventPage.php:51
-#: src/API/EventDatesController.php:1140
-#: src/API/EventDatesController.php:1676
+#: src/API/EventDatesController.php:1142
+#: src/API/EventDatesController.php:1678
 msgid "Event title is required."
 msgstr "Veranstaltungstitel ist erforderlich."
 
@@ -229,8 +230,8 @@ msgid "What Will Be Created"
 msgstr "Was wird erstellt"
 
 #: src/Admin/CopyEventPage.php:291
-#: src/Admin/calendar/components/QuickEventModal.js:467
-#: src/Admin/manage-event/ManageEventApp.js:1381
+#: src/Admin/calendar/components/QuickEventModal.js:457
+#: src/Admin/manage-event/ManageEventApp.js:1334
 msgid "Title"
 msgstr "Titel"
 
@@ -248,7 +249,7 @@ msgstr "Dauer"
 
 #: src/Admin/CopyEventPage.php:312
 #: src/blocks/event-proposal/render.php:139
-#: src/Admin/all-events/AllEvents.js:205
+#: src/Admin/all-events/AllEvents.js:251
 msgid "Location"
 msgstr "Ort"
 
@@ -258,7 +259,7 @@ msgstr "Beitragsbild"
 
 #: src/Admin/CopyEventPage.php:324
 #: src/blocks/event-proposal/render.php:156
-#: src/Admin/all-events/AllEvents.js:225
+#: src/Admin/all-events/AllEvents.js:271
 #: src/Admin/components/CategoryInput.js:124
 #: src/blocks/components/CategorySelector.js:60
 msgid "Categories"
@@ -281,20 +282,20 @@ msgid "Create Copy"
 msgstr "Kopie erstellen"
 
 #: src/Admin/CopyEventPage.php:348
-#: src/Admin/calendar/components/QuickEventModal.js:642
+#: src/Admin/calendar/components/QuickEventModal.js:594
 #: src/Admin/components/ConfirmActionModal.js:96
 #: src/Admin/components/InlineVenueCreator.js:95
 #: src/Admin/manage-event/CashOperationForm.js:401
 #: src/Admin/manage-event/EditInstancesModal.js:83
 #: src/Admin/manage-event/EventSignups.js:1876
-#: src/Admin/manage-event/ManageEventApp.js:1877
-#: src/Admin/manage-event/SeriesModal.js:535
+#: src/Admin/manage-event/ManageEventApp.js:1822
+#: src/Admin/manage-event/SeriesModal.js:570
 #: src/Admin/manage-event/SignupEditModal.js:366
 #: src/Admin/manage-event/SignupNameModal.js:155
 #: src/Admin/payment-history/FindingModal.js:754
 #: src/Admin/payment-history/FindingModal.js:996
 #: src/Admin/settings/PaymentModeControl.js:162
-#: src/Admin/venues/VenuesApp.js:1048
+#: src/Admin/venues/VenuesApp.js:1069
 #: ../fair-events-shared/src/TicketEditModal.js:769
 msgid "Cancel"
 msgstr "Abbrechen"
@@ -319,8 +320,8 @@ msgstr "Nach Kategorie-Slugs filtern (kommagetrennt)."
 #: src/API/CampaignFactsController.php:53
 #: src/API/CampaignFactsController.php:73
 #: src/API/CampaignFactsController.php:96
-#: src/API/EventDatesController.php:173
-#: src/API/EventDatesController.php:197
+#: src/API/EventDatesController.php:175
+#: src/API/EventDatesController.php:199
 #: src/API/EventScheduleController.php:48
 #: src/API/EventScheduleController.php:60
 #: src/API/TicketsController.php:58
@@ -333,7 +334,7 @@ msgstr "Veranstaltungsdatum-ID."
 #: src/API/CheckoutDiagnosticsController.php:121
 #: src/API/EventFinanceSummaryController.php:74
 #: src/API/EventScheduleController.php:97
-#: src/API/EventStatisticsController.php:118
+#: src/API/EventStatisticsController.php:126
 #: src/API/PaymentHistoryController.php:291
 #: src/API/PaymentHistoryUpgradeController.php:136
 msgid "You must be logged in."
@@ -383,327 +384,326 @@ msgstr "ID eines veröffentlichten, synchronisierten Musters."
 msgid "Choose a published synced pattern without a password."
 msgstr "Wählen Sie ein veröffentlichtes synchronisiertes Muster ohne Passwort."
 
-#: src/API/EventDatesController.php:67
+#: src/API/EventDatesController.php:69
 msgid "Post ID that should have event data."
 msgstr "Post-ID, die Ereignisdaten enthalten sollte."
 
-#: src/API/EventDatesController.php:108
-#: src/API/EventDatesController.php:125
-#: src/API/EventDatesController.php:271
-#: src/API/EventDatesController.php:282
-#: src/API/EventDatesController.php:332
-#: src/API/EventDatesController.php:2461
+#: src/API/EventDatesController.php:110
+#: src/API/EventDatesController.php:127
+#: src/API/EventDatesController.php:273
+#: src/API/EventDatesController.php:284
+#: src/API/EventDatesController.php:334
+#: src/API/EventDatesController.php:2466
 msgid "Unique identifier for the event date."
 msgstr "Eindeutige Kennung für das Veranstaltungsdatum."
 
-#: src/API/EventDatesController.php:144
+#: src/API/EventDatesController.php:146
 msgid "Event date ID to link to."
 msgstr "Veranstaltungsdatum-ID zum Verknüpfen."
 
-#: src/API/EventDatesController.php:148
+#: src/API/EventDatesController.php:150
 msgid "Post type for the new post."
 msgstr "Posttyp für den neuen Beitrag."
 
-#: src/API/EventDatesController.php:153
+#: src/API/EventDatesController.php:155
 msgid "Status for the new post."
 msgstr "Status für den neuen Beitrag."
 
-#: src/API/EventDatesController.php:177
+#: src/API/EventDatesController.php:179
 msgid "Post ID to link."
 msgstr "Post-ID zum Verknüpfen."
 
-#: src/API/EventDatesController.php:201
+#: src/API/EventDatesController.php:203
 msgid "Post ID to unlink."
 msgstr "Post-ID zum Aufheben der Verknüpfung."
 
-#: src/API/EventDatesController.php:221
+#: src/API/EventDatesController.php:223
 msgid "Master event date ID."
 msgstr "Hauptereignisdatum-ID."
 
-#: src/API/EventDatesController.php:225
+#: src/API/EventDatesController.php:227
 msgid "Date to toggle (Y-m-d format)."
 msgstr "Datum zum Umschalten (Format Y-m-d)."
 
-#: src/API/EventDatesController.php:246
+#: src/API/EventDatesController.php:248
 msgid "Event date ID. A date of a series applies to the whole series."
 msgstr "ID des Veranstaltungstermins. Ein Termin einer Serie gilt für die gesamte Serie."
 
-#: src/API/EventDatesController.php:250
+#: src/API/EventDatesController.php:252
 msgid "Publication status to set (publish, draft)."
 msgstr "Zu setzender Veröffentlichungsstatus (publish, draft)."
 
-#: src/API/EventDatesController.php:286
+#: src/API/EventDatesController.php:288
 msgid "Fair Finance budget ID to link, or null to clear."
 msgstr "Fair Finance Budget-ID zum Verknüpfen oder null zum Löschen."
 
-#: src/API/EventDatesController.php:309
+#: src/API/EventDatesController.php:311
 msgid "Message HTML added to booking confirmation emails. An empty string clears it."
 msgstr "HTML-Nachricht, die zu Buchungsbestätigungse-Mails hinzugefügt wird. Ein leerer String löscht sie."
 
-#: src/API/EventDatesController.php:318
+#: src/API/EventDatesController.php:320
 msgid "Message HTML emailed to confirmed attendees after the event ends. An empty string clears it."
 msgstr "HTML-Nachricht, die an bestätigte Teilnehmer nach Ende der Veranstaltung gesendet wird. Eine leere Zeichenkette löscht sie."
 
-#: src/API/EventDatesController.php:351
+#: src/API/EventDatesController.php:353
 msgid "Comma-separated list of event date IDs."
 msgstr "Kommagetrennte Liste von Veranstaltungsdatum-IDs."
 
-#: src/API/EventDatesController.php:372
+#: src/API/EventDatesController.php:374
 msgid "Current page of the collection."
 msgstr "Aktuelle Seite der Sammlung."
 
-#: src/API/EventDatesController.php:378
+#: src/API/EventDatesController.php:380
 msgid "Maximum number of items per page."
 msgstr "Maximale Anzahl von Elementen pro Seite."
 
-#: src/API/EventDatesController.php:385
+#: src/API/EventDatesController.php:387
 msgid "Sort collection by field."
 msgstr "Sammlung nach Feld sortieren."
 
-#: src/API/EventDatesController.php:391
+#: src/API/EventDatesController.php:393
 msgid "Order sort attribute ascending or descending."
 msgstr "Sortierattribut aufsteigend oder absteigend ordnen."
 
-#: src/API/EventDatesController.php:397
+#: src/API/EventDatesController.php:399
 msgid "Limit results to those matching a string."
 msgstr "Ergebnisse auf Übereinstimmungen mit einer Zeichenkette begrenzen."
 
-#: src/API/EventDatesController.php:402
+#: src/API/EventDatesController.php:404
 msgid "Filter by link type."
 msgstr "Nach Link-Typ filtern."
 
-#: src/API/EventDatesController.php:407
+#: src/API/EventDatesController.php:409
 msgid "Filter by occurrence type."
 msgstr "Nach Vorkommen-Typ filtern."
 
-#: src/API/EventDatesController.php:412
+#: src/API/EventDatesController.php:414
 msgid "Filter by venue ID, or \"none\" for events with no venue."
 msgstr "Nach Veranstaltungsort-ID filtern oder \"none\" für Veranstaltungen ohne Veranstaltungsort."
 
-#: src/API/EventDatesController.php:436
+#: src/API/EventDatesController.php:438
 msgid "venue_id must be \"none\" or a numeric venue ID."
 msgstr "venue_id muss \"none\" oder eine numerische Veranstaltungsort-ID sein."
 
-#: src/API/EventDatesController.php:449
+#: src/API/EventDatesController.php:451
 msgid "Event title."
 msgstr "Veranstaltungstitel."
 
-#: src/API/EventDatesController.php:455
+#: src/API/EventDatesController.php:457
 msgid "Site-local start date (Y-m-d)."
 msgstr "Startdatum in der Zeitzone der Website (Y-m-d)."
 
-#: src/API/EventDatesController.php:460
+#: src/API/EventDatesController.php:462
 msgid "Site-local inclusive end date (Y-m-d). Defaults to the start date on create."
 msgstr "Enddatum (einschließlich) in der Zeitzone der Website (Y-m-d). Beim Erstellen standardmäßig gleich dem Startdatum."
 
-#: src/API/EventDatesController.php:465
+#: src/API/EventDatesController.php:467
 msgid "Site-local start time (H:i or H:i:s), or null when not specified."
 msgstr "Startzeit in der Zeitzone der Website (H:i oder H:i:s) oder null, wenn nicht angegeben."
 
-#: src/API/EventDatesController.php:470
+#: src/API/EventDatesController.php:472
 msgid "Site-local end time (H:i or H:i:s), or null when not specified."
 msgstr "Endzeit in der Zeitzone der Website (H:i oder H:i:s) oder null, wenn nicht angegeben."
 
-#: src/API/EventDatesController.php:475
+#: src/API/EventDatesController.php:477
 msgid "Whether this is an all-day event."
 msgstr "Ob dies ein ganztägiges Event ist."
 
-#: src/API/EventDatesController.php:480
+#: src/API/EventDatesController.php:482
 msgid "Venue ID."
 msgstr "Veranstaltungsort-ID."
 
-#: src/API/EventDatesController.php:485
+#: src/API/EventDatesController.php:487
 msgid "Free-text address, used as a fallback when no venue is selected."
 msgstr "Freitextadresse, wird verwendet, wenn kein Veranstaltungsort ausgewählt ist."
 
-#: src/API/EventDatesController.php:491
+#: src/API/EventDatesController.php:493
 msgid "Link type (post, external, none)."
 msgstr "Linktyp (Beitrag, extern, keine)."
 
-#: src/API/EventDatesController.php:498
+#: src/API/EventDatesController.php:500
 msgid "External URL for the event."
 msgstr "Externe URL für das Ereignis."
 
-#: src/API/EventDatesController.php:504
+#: src/API/EventDatesController.php:506
 msgid "Attendance mode (in_person, online, hybrid)."
 msgstr "Teilnahmemodus (in_person, online, hybrid)."
 
-#: src/API/EventDatesController.php:511
+#: src/API/EventDatesController.php:513
 msgid "Public joining URL for online/hybrid events. Falls back to the event page URL when empty."
 msgstr "Öffentliche Beitritts-URL für Online-/Hybrid-Veranstaltungen. Fällt auf die Veranstaltungsseiten-URL zurück, wenn leer."
 
-#: src/API/EventDatesController.php:518
+#: src/API/EventDatesController.php:520
 msgid "Recurrence rule in RRULE format."
 msgstr "Wiederholungsregel im RRULE-Format."
 
-#: src/API/EventDatesController.php:524
+#: src/API/EventDatesController.php:526
 msgid "Recurrence shape: none (single date), rule (RRULE-based), or manual (hand-picked dates)."
 msgstr "Wiederholungsmuster: keine (einzelnes Datum), Regel (RRULE-basiert) oder manuell (handverlesene Daten)."
 
-#: src/API/EventDatesController.php:530
+#: src/API/EventDatesController.php:532
 msgid "Hand-picked occurrence dates (Y-m-d) for a manual-mode series. The earliest date becomes the master."
 msgstr "Handverlesene Vorkommen-Daten (Y-m-d) für eine Serie im manuellen Modus. Das früheste Datum wird zum Master."
 
-#: src/API/EventDatesController.php:540
+#: src/API/EventDatesController.php:542
 msgid "Category term IDs."
 msgstr "Kategorie-Begriff-IDs."
 
-#: src/API/EventDatesController.php:594
+#: src/API/EventDatesController.php:596
 msgid "Linked post ID."
 msgstr "ID des verknüpften Beitrags."
 
-#: src/API/EventDatesController.php:601
+#: src/API/EventDatesController.php:603
 msgid "Timing groups of a date of a series to reset to the series values: \"dates\" (start and end date) and \"times\" (start time, end time and all-day)."
 msgstr "Zeitgruppen eines Termins einer Serie, die auf die Werte der Serie zurückgesetzt werden: „dates“ (Start- und Enddatum) und „times“ (Startzeit, Endzeit und ganztägig)."
 
-#: src/API/EventDatesController.php:612
+#: src/API/EventDatesController.php:614
 msgid "Complete list of dates (Y-m-d) in the regular schedule to keep cancelled. An empty list restores every date."
 msgstr "Vollständige Liste der Daten (Y-m-d) im regulären Zeitplan, die storniert bleiben sollen. Eine leere Liste stellt alle Daten wieder her."
 
-#: src/API/EventDatesController.php:639
+#: src/API/EventDatesController.php:641
 msgid "excluded_dates must be an array of Y-m-d dates."
 msgstr "excluded_dates muss ein Array von Y-m-d-Daten sein."
 
-#: src/API/EventDatesController.php:651
+#: src/API/EventDatesController.php:653
 msgid "Each excluded date must be a valid calendar date in Y-m-d format."
 msgstr "Jedes ausgeschlossene Datum muss ein gültiges Kalenderdatum im Format Y-m-d sein."
 
-#: src/API/EventDatesController.php:676
+#: src/API/EventDatesController.php:678
 msgid "Excluded dates cannot be combined with hand-picked dates."
 msgstr "Ausgeschlossene Daten können nicht mit handverlesenen Daten kombiniert werden."
 
-#: src/API/EventDatesController.php:684
+#: src/API/EventDatesController.php:686
 msgid "Excluded dates can only be set on the series, not on one of its dates."
 msgstr "Ausgeschlossene Daten können nur in der Serie festgelegt werden, nicht in einem ihrer Daten."
 
-#: src/API/EventDatesController.php:699
+#: src/API/EventDatesController.php:701
 msgid "Excluded dates need a regular schedule."
 msgstr "Ausgeschlossene Daten benötigen einen regulären Zeitplan."
 
-#: src/API/EventDatesController.php:710
+#: src/API/EventDatesController.php:712
 msgid "The original event date cannot be excluded from the series."
 msgstr "Das ursprüngliche Ereignisdatum kann nicht aus der Serie ausgeschlossen werden."
 
 #. translators: %s: date in Y-m-d format.
-#: src/API/EventDatesController.php:719
+#: src/API/EventDatesController.php:721
 #, php-format
 msgid "%s is not part of this schedule."
 msgstr "%s ist nicht Teil dieses Zeitplans."
 
-#: src/API/EventDatesController.php:746
+#: src/API/EventDatesController.php:748
 msgid "manual_dates must be an array of Y-m-d dates."
 msgstr "manual_dates muss ein Array von Y-m-d Daten sein."
 
 #. translators: %d: maximum allowed occurrence count.
-#: src/API/EventDatesController.php:756
+#: src/API/EventDatesController.php:758
 #, php-format
 msgid "A series can have at most %d dates."
 msgstr "Eine Serie kann maximal %d Daten enthalten."
 
-#: src/API/EventDatesController.php:768
+#: src/API/EventDatesController.php:770
 msgid "Each manual date must be in Y-m-d format."
 msgstr "Jedes manuelle Datum muss im Y-m-d Format sein."
 
-#: src/API/EventDatesController.php:777
+#: src/API/EventDatesController.php:779
 msgid "Each manual date must be a valid calendar date."
 msgstr "Jedes manuelle Datum muss ein gültiges Kalenderdatum sein."
 
-#: src/API/EventDatesController.php:785
+#: src/API/EventDatesController.php:787
 msgid "Manual dates must not contain duplicates — only one occurrence per day is supported."
 msgstr "Manuelle Daten dürfen keine Duplikate enthalten — nur ein Vorkommen pro Tag wird unterstützt."
 
-#: src/API/EventDatesController.php:812
+#: src/API/EventDatesController.php:814
 msgid "The joining link must be a valid URL."
 msgstr "Der Beitrittslink muss eine gültige URL sein."
 
 #. translators: %s: comma-separated list of request field names.
-#: src/API/EventDatesController.php:869
+#: src/API/EventDatesController.php:871
 #, php-format
 msgid "These fields are no longer supported: %s. Send start_date, end_date, start_time and end_time instead."
 msgstr "Diese Felder werden nicht mehr unterstützt: %s. Senden Sie stattdessen start_date, end_date, start_time und end_time."
 
-#: src/API/EventDatesController.php:917
+#: src/API/EventDatesController.php:919
 msgid "Dates must be valid calendar dates in YYYY-MM-DD format."
 msgstr "Datumsangaben müssen gültige Kalenderdaten im Format JJJJ-MM-TT sein."
 
-#: src/API/EventDatesController.php:918
+#: src/API/EventDatesController.php:920
 msgid "Times must be valid 24-hour times in HH:MM or HH:MM:SS format."
 msgstr "Zeitangaben müssen gültige 24-Stunden-Zeiten im Format HH:MM oder HH:MM:SS sein."
 
-#: src/API/EventDatesController.php:919
+#: src/API/EventDatesController.php:921
 msgid "A start date is required when an end date or a time is set."
 msgstr "Ein Startdatum ist erforderlich, wenn ein Enddatum oder eine Uhrzeit festgelegt ist."
 
-#: src/API/EventDatesController.php:920
+#: src/API/EventDatesController.php:922
 msgid "All-day events cannot have a start or end time."
 msgstr "Ganztägige Veranstaltungen können keine Start- oder Endzeit haben."
 
-#: src/API/EventDatesController.php:921
+#: src/API/EventDatesController.php:923
 msgid "The end date cannot be before the start date."
 msgstr "Das Enddatum darf nicht vor dem Startdatum liegen."
 
-#: src/API/EventDatesController.php:922
+#: src/API/EventDatesController.php:924
 msgid "The end time cannot be before the start time."
 msgstr "Die Endzeit darf nicht vor der Startzeit liegen."
 
-#: src/API/EventDatesController.php:960
+#: src/API/EventDatesController.php:962
 msgid "Only a date of a series can inherit its timing from the series."
 msgstr "Nur ein Termin einer Serie kann seine Zeitangaben von der Serie übernehmen."
 
-#: src/API/EventDatesController.php:983
+#: src/API/EventDatesController.php:985
 msgid "A timing group cannot be changed and reset to the series in the same request."
 msgstr "Eine Zeitgruppe kann nicht in derselben Anfrage geändert und auf die Serie zurückgesetzt werden."
 
-#: src/API/EventDatesController.php:997
+#: src/API/EventDatesController.php:999
 msgid "The series of this date could not be found."
 msgstr "Die Serie dieses Termins wurde nicht gefunden."
 
-#: src/API/EventDatesController.php:1083
+#: src/API/EventDatesController.php:1085
 msgid "Some dates of this series have their own timing that cannot be combined with this change. Change those dates, or reset their timing to the series, first."
 msgstr "Einige Termine dieser Serie haben eigene Zeitangaben, die sich nicht mit dieser Änderung kombinieren lassen. Ändere zuerst diese Termine oder setze ihre Zeitangaben auf die Serie zurück."
 
-#: src/API/EventDatesController.php:1153
+#: src/API/EventDatesController.php:1155
 msgid "A start date is required."
 msgstr "Ein Startdatum ist erforderlich."
 
-#: src/API/EventDatesController.php:1190
+#: src/API/EventDatesController.php:1192
 msgid "Failed to create event date."
 msgstr "Fehler beim Erstellen des Ereignisdatums."
 
-#: src/API/EventDatesController.php:1312
-#: src/API/EventDatesController.php:2059
+#: src/API/EventDatesController.php:1314
+#: src/API/EventDatesController.php:2056
 msgid "Post not found."
 msgstr "Beitrag nicht gefunden."
 
-#: src/API/EventDatesController.php:1320
-#: src/API/EventDatesController.php:1979
+#: src/API/EventDatesController.php:1322
+#: src/API/EventDatesController.php:1976
 msgid "The specified post type is not enabled."
 msgstr "Der angegebene Beitragstyp ist nicht aktiviert."
 
-#: src/API/EventDatesController.php:1328
+#: src/API/EventDatesController.php:1330
 msgid "You do not have permission to edit this post."
 msgstr "Sie haben keine Berechtigung, diesen Beitrag zu bearbeiten."
 
-#: src/API/EventDatesController.php:1349
+#: src/API/EventDatesController.php:1351
 msgid "Failed to create event data."
 msgstr "Fehler beim Erstellen von Ereignisdaten."
 
-#: src/API/EventDatesController.php:1525
-#: src/API/EventDatesController.php:1556
-#: src/API/EventDatesController.php:1629
-#: src/API/EventDatesController.php:1929
-#: src/API/EventDatesController.php:1969
-#: src/API/EventDatesController.php:2050
-#: src/API/EventDatesController.php:2090
-#: src/API/EventDatesController.php:2188
-#: src/API/EventDatesController.php:2276
-#: src/API/EventDatesController.php:2306
-#: src/API/EventDatesController.php:2343
-#: src/API/EventDatesController.php:2580
+#: src/API/EventDatesController.php:1527
+#: src/API/EventDatesController.php:1558
+#: src/API/EventDatesController.php:1631
+#: src/API/EventDatesController.php:1966
+#: src/API/EventDatesController.php:2047
+#: src/API/EventDatesController.php:2087
+#: src/API/EventDatesController.php:2185
+#: src/API/EventDatesController.php:2281
+#: src/API/EventDatesController.php:2311
+#: src/API/EventDatesController.php:2348
+#: src/API/EventDatesController.php:2585
 #: src/API/EventFinanceSummaryController.php:91
 #: src/API/EventScheduleController.php:125
 #: src/API/EventScheduleController.php:145
-#: src/API/EventStatisticsController.php:136
+#: src/API/EventStatisticsController.php:144
 #: src/API/GetTicketsController.php:632
 #: src/API/GetTicketsController.php:641
 #: src/API/GetTicketsController.php:1853
@@ -713,68 +713,69 @@ msgstr "Fehler beim Erstellen von Ereignisdaten."
 #: src/API/TicketsController.php:303
 #: src/Services/CampaignFacts.php:255
 #: src/Services/CompleteCampaignFacts.php:88
+#: src/Services/EventDateDeletion.php:250
 msgid "Event date not found."
 msgstr "Ereignisdatum nicht gefunden."
 
-#: src/API/EventDatesController.php:1761
+#: src/API/EventDatesController.php:1763
 msgid "Failed to update event date."
 msgstr "Fehler beim Aktualisieren des Ereignisdatums."
 
-#: src/API/EventDatesController.php:1832
+#: src/API/EventDatesController.php:1834
 msgid "Failed to save the series dates."
 msgstr "Fehler beim Speichern der Seriendaten."
 
-#: src/API/EventDatesController.php:1939
-msgid "Failed to delete event date."
-msgstr "Fehler beim Löschen des Ereignisdatums."
-
-#: src/API/EventDatesController.php:1996
-#: src/Admin/event-meta-box/LinkOptions.js:53
+#: src/API/EventDatesController.php:1993
+#: src/Admin/event-meta-box/LinkOptions.js:69
 msgid "Untitled Event"
 msgstr "Ereignis ohne Titel"
 
-#: src/API/EventDatesController.php:2196
+#: src/API/EventDatesController.php:2193
 msgid "Dates can only be cancelled on master events."
 msgstr "Daten können nur bei Master-Events storniert werden."
 
-#: src/API/EventDatesController.php:2205
+#: src/API/EventDatesController.php:2202
 msgid "Cannot cancel the master event date."
 msgstr "Das Master-Event-Datum kann nicht storniert werden."
 
-#: src/API/EventDatesController.php:2222
+#: src/API/EventDatesController.php:2212
+msgid "This date was permanently deleted from the series."
+msgstr "Dieser Termin wurde dauerhaft aus der Serie gelöscht."
+
+#: src/API/EventDatesController.php:2227
 msgid "Invalid date."
 msgstr "Ungültiges Datum."
 
-#: src/API/EventDatesController.php:2314
-#: src/API/EventDatesController.php:2351
+#: src/API/EventDatesController.php:2319
+#: src/API/EventDatesController.php:2356
 msgid "The Fair Finance plugin is required to manage a budget link."
 msgstr "Das Fair Finance Plugin ist erforderlich, um eine Budget-Verknüpfung zu verwalten."
 
-#: src/API/EventDatesController.php:2361
+#: src/API/EventDatesController.php:2366
 msgid "Budget not found."
 msgstr "Budget nicht gefunden."
 
-#: src/API/EventDatesController.php:2370
+#: src/API/EventDatesController.php:2375
 msgid "This event has no linked page, so it cannot store a budget."
 msgstr "Diese Veranstaltung hat keine verknüpfte Seite, daher kann sie kein Budget speichern."
 
-#: src/API/EventDatesController.php:2418
+#: src/API/EventDatesController.php:2423
 msgid "This date is part of a series. Edit the message on the series."
 msgstr "Dieses Datum ist Teil einer Serie. Bearbeiten Sie die Nachricht in der Serie."
 
-#: src/API/EventDatesController.php:2426
+#: src/API/EventDatesController.php:2431
 msgid "The message could not be saved."
 msgstr "Die Nachricht konnte nicht gespeichert werden."
 
-#: src/API/EventDatesController.php:2526
+#: src/API/EventDatesController.php:2531
 msgid "This date is part of a series. Edit the thank-you message on the series."
 msgstr "Dieses Datum ist Teil einer Serie. Bearbeiten Sie die Dankesnachricht in der Serie."
 
-#: src/API/EventDatesController.php:2534
+#: src/API/EventDatesController.php:2539
 msgid "The thank-you message could not be saved."
 msgstr "Die Dankesnachricht konnte nicht gespeichert werden."
 
-#: src/API/EventDatesController.php:3011
+#: src/API/EventDatesController.php:3024
 msgid "You do not have permission to manage this event's booking message."
 msgstr "Sie haben keine Berechtigung, die Buchungsnachricht dieses Events zu verwalten."
 
@@ -985,7 +986,7 @@ msgstr "Wählen Sie einen Veranstaltungs-Feed aus und speichern Sie, bevor Sie d
 
 #: src/API/EventNotificationsController.php:2015
 #: src/Notifications/TelegramFormatter.php:66
-#: src/Admin/manage-event/ManageEventApp.js:1925
+#: src/Admin/manage-event/ManageEventApp.js:1870
 msgid "(no title)"
 msgstr "(kein Titel)"
 
@@ -1005,28 +1006,28 @@ msgstr "Du bist nicht berechtigt, das Programm dieser Veranstaltung zu verwalten
 msgid "Send the schedule entries, the schedule_enabled flag, or both."
 msgstr "Senden Sie die Zeitplaneinträge, das Flag `schedule_enabled` oder beides."
 
-#: src/API/EventStatisticsController.php:121
+#: src/API/EventStatisticsController.php:129
 msgid "You do not have permission to view event statistics."
 msgstr "Sie haben keine Berechtigung, um Veranstaltungsstatistiken anzuzeigen."
 
-#: src/API/EventStatisticsController.php:142
+#: src/API/EventStatisticsController.php:150
 msgid "The event start date is invalid."
 msgstr "Das Veranstaltungsstartdatum ist ungültig."
 
 #. translators: %d: number of calendar days before the event.
-#: src/API/EventStatisticsController.php:252
+#: src/API/EventStatisticsController.php:269
 #, php-format
 msgid "%d day before the event"
 msgid_plural "%d days before the event"
 msgstr[0] "%d Tag vor dem Event"
 msgstr[1] "%d Tage vor dem Event"
 
-#: src/API/EventStatisticsController.php:257
+#: src/API/EventStatisticsController.php:274
 msgid "Day of the event"
 msgstr "Tag der Veranstaltung"
 
 #. translators: %s: ordinal event-day number, for example 1st or 2nd.
-#: src/API/EventStatisticsController.php:262
+#: src/API/EventStatisticsController.php:279
 #, php-format
 msgid "%s day of the event"
 msgstr "%s. Tag der Veranstaltung"
@@ -1618,17 +1619,17 @@ msgstr "Name des Veranstaltungsortes ist erforderlich."
 
 #: src/API/VenueController.php:287
 #: src/Admin/components/InlineVenueCreator.js:55
-#: src/Admin/venues/VenuesApp.js:421
+#: src/Admin/venues/VenuesApp.js:529
 msgid "Failed to create venue."
 msgstr "Fehler beim Erstellen des Veranstaltungsortes."
 
 #: src/API/VenueController.php:347
-#: src/Admin/venues/VenuesApp.js:420
+#: src/Admin/venues/VenuesApp.js:528
 msgid "Failed to update venue."
 msgstr "Fehler beim Aktualisieren des Veranstaltungsortes."
 
 #: src/API/VenueController.php:381
-#: src/Admin/venues/VenuesApp.js:363
+#: src/Admin/venues/VenuesApp.js:471
 msgid "Failed to delete venue."
 msgstr "Fehler beim Löschen des Veranstaltungsortes."
 
@@ -2029,12 +2030,12 @@ msgstr "Apple Calendar"
 msgid "Subscribed calendars refresh on your calendar app's own schedule (often hours, not instant)."
 msgstr "Abonnierte Kalender werden nach dem eigenen Zeitplan Ihrer Kalender-App aktualisiert (oft Stunden, nicht sofort)."
 
-#: src/blocks/events-list/render.php:163
+#: src/blocks/events-list/render.php:166
 msgid "The selected display pattern is no longer available. Choose a different pattern to display these events."
 msgstr "Das ausgewählte Anzeigemuster ist nicht mehr verfügbar. Wähle ein anderes Muster, um diese Events anzuzeigen."
 
-#: src/blocks/events-list/render.php:187
-#: src/blocks/events-list/render.php:192
+#: src/blocks/events-list/render.php:190
+#: src/blocks/events-list/render.php:195
 msgid "No events found."
 msgstr "Keine Events gefunden."
 
@@ -2254,7 +2255,7 @@ msgid "%1$s—ends %2$s %3$s"
 msgstr "%1$s—endet um %2$s am %3$s"
 
 #: src/Helpers/OccurrenceFields.php:147
-#: src/Admin/manage-event/ManageEventApp.js:1468
+#: src/Admin/manage-event/ManageEventApp.js:1421
 msgid "Online"
 msgstr "Online"
 
@@ -2412,22 +2413,22 @@ msgstr "Sonntags"
 msgid "Both start and end times are required to add this event to a calendar."
 msgstr "Um dieses Event zu einem Kalender hinzuzufügen, werden Start- und Endzeit benötigt."
 
-#: src/Models/EventDates.php:1491
-#: src/Models/EventDates.php:2065
-#: src/Models/EventDates.php:2435
-#: src/Models/EventDates.php:2496
+#: src/Models/EventDates.php:1492
+#: src/Models/EventDates.php:2116
+#: src/Models/EventDates.php:2486
+#: src/Models/EventDates.php:2547
 #: src/Services/CampaignBookingFacts.php:329
 #: src/Services/CampaignLinkedSections.php:412
 #: src/Services/CompleteCampaignFacts.php:555
 msgid "Event data could not be read."
 msgstr "Veranstaltungsdaten konnten nicht gelesen werden."
 
-#: src/Models/EventDates.php:2404
+#: src/Models/EventDates.php:2455
 #: src/Services/CompleteCampaignFacts.php:217
 msgid "The series of this event date could not be found."
 msgstr "Die Serie dieses Veranstaltungstermins konnte nicht gefunden werden."
 
-#: src/Models/EventDates.php:2512
+#: src/Models/EventDates.php:2563
 msgid "The page linked to this event could not be found."
 msgstr "Die mit dieser Veranstaltung verknüpfte Seite konnte nicht gefunden werden."
 
@@ -2436,27 +2437,27 @@ msgid "Venue data could not be read."
 msgstr "Veranstaltungsstättendaten konnten nicht gelesen werden."
 
 #: src/Models/Venue.php:458
-#: src/Admin/venues/VenuesApp.js:85
+#: src/Admin/venues/VenuesApp.js:150
 msgid "Enter both latitude and longitude, or leave both blank."
 msgstr "Geben Sie sowohl Breitengrad als auch Längengrad ein, oder lassen Sie beide leer."
 
 #: src/Models/Venue.php:466
-#: src/Admin/venues/VenuesApp.js:92
+#: src/Admin/venues/VenuesApp.js:157
 msgid "Latitude and longitude must be numbers, e.g. 39.4878023, -0.3613204."
 msgstr "Breitengrad und Längengrad müssen Zahlen sein, z. B. 39.4878023, -0.3613204."
 
 #: src/Models/Venue.php:474
-#: src/Admin/venues/VenuesApp.js:99
+#: src/Admin/venues/VenuesApp.js:164
 msgid "Latitude must be between -90 and 90."
 msgstr "Der Breitengrad muss zwischen -90 und 90 liegen."
 
 #: src/Models/Venue.php:482
-#: src/Admin/venues/VenuesApp.js:103
+#: src/Admin/venues/VenuesApp.js:168
 msgid "Longitude must be between -180 and 180."
 msgstr "Der Längengrad muss zwischen -180 und 180 liegen."
 
 #: src/Models/Venue.php:490
-#: src/Admin/venues/VenuesApp.js:107
+#: src/Admin/venues/VenuesApp.js:172
 msgid "Latitude and longitude must be 20 characters or fewer."
 msgstr "Breitengrad und Längengrad müssen 20 Zeichen oder weniger sein."
 
@@ -2576,7 +2577,7 @@ msgid "Not posted: the week had already ended when the scheduled post ran."
 msgstr "Nicht gepostet: Die Woche war bereits beendet, als der geplante Beitrag ausgeführt wurde."
 
 #: src/Notifications/InstagramDispatcher.php:227
-#: src/Admin/event-notifications/NotificationList.js:123
+#: src/Admin/event-notifications/NotificationList.js:150
 msgid "Instagram is not connected. Connect an account in Fair Events → Instagram."
 msgstr "Instagram ist nicht verbunden. Verbinden Sie ein Konto in Fair Events → Instagram."
 
@@ -2934,7 +2935,7 @@ msgid "Incomplete: some paid money for the event is not assigned to its purchase
 msgstr "Unvollständig: Einige Zahlungen für die Veranstaltung sind noch nicht ihren Käufen zugeordnet. Der angezeigte Betrag ist das, was bisher zugeordnet wurde."
 
 #: src/Notifications/SalesSummaryRenderer.php:338
-#: src/Admin/event-statistics/EventStatistics.js:847
+#: src/Admin/event-statistics/EventStatistics.js:1055
 msgid "Revenue isn’t available because payment information can’t be read."
 msgstr "Umsatz ist nicht verfügbar, da Zahlungsinformationen nicht gelesen werden können."
 
@@ -3522,41 +3523,73 @@ msgstr "Betrag:"
 msgid "Return to the event page to try again"
 msgstr "Kehren Sie zur Veranstaltungsseite zurück, um es erneut zu versuchen"
 
-#: src/Services/EventCopyService.php:31
+#: src/Services/EventCopyService.php:32
 msgid "The event to copy could not be found."
 msgstr "Das zu kopierende Ereignis konnte nicht gefunden werden."
 
-#: src/Services/EventCopyService.php:39
+#: src/Services/EventCopyService.php:40
 msgid "This event has a source state that cannot be copied."
 msgstr "Dieses Ereignis hat einen Quellstatus, der nicht kopiert werden kann."
 
-#: src/Services/EventCopyService.php:45
+#: src/Services/EventCopyService.php:46
 msgid "The post linked to this event could not be found."
 msgstr "Der mit diesem Ereignis verknüpfte Beitrag konnte nicht gefunden werden."
 
-#: src/Services/EventCopyService.php:50
+#: src/Services/EventCopyService.php:51
 msgid "The post type linked to this event is not enabled for Fair Events."
 msgstr "Der mit diesem Ereignis verknüpfte Beitragstyp ist nicht für Fair Events aktiviert."
 
-#: src/Services/EventCopyService.php:55
+#: src/Services/EventCopyService.php:56
 msgid "The event and its primary post are not linked consistently."
 msgstr "Das Ereignis und sein primärer Beitrag sind nicht konsistent verknüpft."
 
-#: src/Services/EventCopyService.php:60
+#: src/Services/EventCopyService.php:61
 msgid "You do not have permission to edit the source and create its copy."
 msgstr "Sie haben keine Berechtigung, die Quelle zu bearbeiten und ihre Kopie zu erstellen."
 
-#: src/Services/EventCopyService.php:72
+#: src/Services/EventCopyService.php:73
 msgid "This calendar event has an inconsistent post link and cannot be copied."
 msgstr "Dieses Kalenderereignis hat eine inkonsistente Beitragsverknüpfung und kann nicht kopiert werden."
 
-#: src/Services/EventCopyService.php:76
+#: src/Services/EventCopyService.php:77
 msgid "You do not have permission to copy calendar events."
 msgstr "Sie haben keine Berechtigung, Kalenderereignisse zu kopieren."
 
-#: src/Services/EventCopyService.php:236
+#: src/Services/EventCopyService.php:237
 msgid "The event copy could not be completed, and any partial copy was removed. Please try again."
 msgstr "Das Ereignis konnte nicht vollständig kopiert werden, und jede teilweise Kopie wurde entfernt. Bitte versuchen Sie es erneut."
+
+#: src/Services/EventDateDeletion.php:223
+msgid "This date cannot be deleted because payments are recorded for it. To keep its payment history, cancel the date instead."
+msgstr "Dieser Termin kann nicht gelöscht werden, da Zahlungen dafür erfasst sind. Um die Zahlungshistorie zu behalten, sagen Sie den Termin stattdessen ab."
+
+#: src/Services/EventDateDeletion.php:226
+msgid "This date cannot be deleted because it has registrations or tickets. Delete them first, or cancel the date instead."
+msgstr "Dieser Termin kann nicht gelöscht werden, da er Anmeldungen oder Tickets hat. Löschen Sie diese zuerst, oder sagen Sie den Termin stattdessen ab."
+
+#: src/Services/EventDateDeletion.php:228
+msgid "This date cannot be deleted because tickets sold for the whole series include it. Cancel the date instead."
+msgstr "Dieser Termin kann nicht gelöscht werden, da er in Tickets enthalten ist, die für die gesamte Serie verkauft wurden. Sagen Sie den Termin stattdessen ab."
+
+#: src/Services/EventDateDeletion.php:233
+msgid "This series cannot be deleted because payments are recorded for its dates. To keep its payment history, move the series to draft instead."
+msgstr "Diese Serie kann nicht gelöscht werden, da Zahlungen für ihre Termine erfasst sind. Um die Zahlungshistorie zu behalten, verschieben Sie die Serie stattdessen in den Entwurf."
+
+#: src/Services/EventDateDeletion.php:234
+msgid "This series cannot be deleted because its dates have registrations or tickets. Delete them first, or move the series to draft instead."
+msgstr "Diese Serie kann nicht gelöscht werden, da ihre Termine Anmeldungen oder Tickets haben. Löschen Sie diese zuerst, oder verschieben Sie die Serie stattdessen in den Entwurf."
+
+#: src/Services/EventDateDeletion.php:238
+msgid "This event cannot be deleted because payments are recorded for it. To keep its payment history, move the event to draft instead."
+msgstr "Diese Veranstaltung kann nicht gelöscht werden, da Zahlungen dafür erfasst sind. Um die Zahlungshistorie zu behalten, verschieben Sie die Veranstaltung stattdessen in den Entwurf."
+
+#: src/Services/EventDateDeletion.php:239
+msgid "This event cannot be deleted because it has registrations or tickets. Delete them first, or move the event to draft instead."
+msgstr "Diese Veranstaltung kann nicht gelöscht werden, da sie Anmeldungen oder Tickets hat. Löschen Sie diese zuerst, oder verschieben Sie die Veranstaltung stattdessen in den Entwurf."
+
+#: src/Services/EventDateDeletion.php:263
+msgid "The event could not be deleted, and nothing was changed. Try again."
+msgstr "Die Veranstaltung konnte nicht gelöscht werden, und es wurde nichts geändert. Versuchen Sie es erneut."
 
 #: src/Services/EventPublication.php:49
 msgid "The publication status must be \"publish\" or \"draft\"."
@@ -4247,37 +4280,74 @@ msgstr "Zeige eine \"Powered by Fair Event Plugins\"-Zeile auf Anmeldeformularen
 msgid "Sitewide organizer identity for structured data"
 msgstr "Sitewide-Organisatoridentität für strukturierte Daten"
 
-#: src/Admin/all-events/AllEvents.js:19
+#: src/Admin/all-events/AllEvents.js:31
 msgid "Page"
 msgstr "Seite"
 
-#: src/Admin/all-events/AllEvents.js:20
+#: src/Admin/all-events/AllEvents.js:32
 msgid "External"
 msgstr "Extern"
 
-#: src/Admin/all-events/AllEvents.js:21
+#: src/Admin/all-events/AllEvents.js:33
 #: ../fair-events-shared/src/TicketEditModal.js:516
 msgid "None"
 msgstr "Keine"
 
-#: src/Admin/all-events/AllEvents.js:25
+#: src/Admin/all-events/AllEvents.js:37
 msgid "Single date"
 msgstr "Einzelnes Datum"
 
-#: src/Admin/all-events/AllEvents.js:26
+#: src/Admin/all-events/AllEvents.js:38
 msgid "Series"
 msgstr "Serie"
 
-#: src/Admin/all-events/AllEvents.js:27
+#: src/Admin/all-events/AllEvents.js:39
 msgid "Series date"
 msgstr "Seriendatum"
 
-#: src/Admin/all-events/AllEvents.js:96
-#: src/Admin/all-events/AllEvents.js:208
+#: src/Admin/all-events/AllEvents.js:101
+#: src/Admin/components/DeletionConsequences.js:130
+msgid "Delete event"
+msgstr "Ereignis löschen"
+
+#: src/Admin/all-events/AllEvents.js:106
+#: src/Admin/components/DeletionConsequences.js:45
+msgid "Delete series"
+msgstr "Serie löschen"
+
+#: src/Admin/all-events/AllEvents.js:111
+#: src/Admin/components/DeletionConsequences.js:80
+msgid "Delete occurrence"
+msgstr "Termin löschen"
+
+#: src/Admin/all-events/AllEvents.js:143
+#: src/Admin/all-events/AllEvents.js:254
 msgid "No location"
 msgstr "Kein Ort"
 
-#: src/Admin/all-events/AllEvents.js:117
+#: src/Admin/all-events/AllEvents.js:171
+#: src/Admin/manage-event/EditInstancesModal.js:72
+#: src/Admin/manage-event/RecurrenceCalendar.js:171
+#: src/Admin/manage-event/TicketDetail.js:59
+#: src/Admin/payment-history/labels.js:196
+msgid "Cancelled"
+msgstr "Abgebrochen"
+
+#: src/Admin/all-events/AllEvents.js:196
+msgid "Collapse series dates"
+msgstr "Serientermine ausblenden"
+
+#: src/Admin/all-events/AllEvents.js:200
+msgid "Expand series dates"
+msgstr "Serientermine anzeigen"
+
+#. translators: %d: number of dates in the series.
+#: src/Admin/all-events/AllEvents.js:211
+#, js-format
+msgid "(%d dates)"
+msgstr "(%d Termine)"
+
+#: src/Admin/all-events/AllEvents.js:231
 #: src/Admin/event-notifications/AddNotification.js:126
 #: src/Admin/event-notifications/NotificationEditor.js:74
 #: src/Admin/manage-event/EventSignups.js:615
@@ -4287,34 +4357,12 @@ msgstr "Kein Ort"
 #: src/Admin/manage-event/gate-sheet-print.js:27
 #: src/Admin/manage-event/SignupNameModal.js:119
 #: src/Admin/settings/OrganizerForm.js:255
-#: src/Admin/venues/VenuesApp.js:716
-#: src/Admin/venues/VenuesApp.js:875
+#: src/Admin/venues/VenuesApp.js:58
+#: src/Admin/venues/VenuesApp.js:896
 msgid "Name"
 msgstr "Name"
 
-#: src/Admin/all-events/AllEvents.js:131
-#: src/Admin/manage-event/EditInstancesModal.js:72
-#: src/Admin/manage-event/RecurrenceCalendar.js:171
-#: src/Admin/manage-event/TicketDetail.js:59
-#: src/Admin/payment-history/labels.js:196
-msgid "Cancelled"
-msgstr "Abgebrochen"
-
-#: src/Admin/all-events/AllEvents.js:158
-msgid "Collapse series dates"
-msgstr "Serientermine ausblenden"
-
-#: src/Admin/all-events/AllEvents.js:162
-msgid "Expand series dates"
-msgstr "Serientermine anzeigen"
-
-#. translators: %d: number of dates in the series.
-#: src/Admin/all-events/AllEvents.js:176
-#, js-format
-msgid "(%d dates)"
-msgstr "(%d Termine)"
-
-#: src/Admin/all-events/AllEvents.js:198
+#: src/Admin/all-events/AllEvents.js:244
 #: src/Admin/manage-event/CashOperationForm.js:312
 #: src/Admin/manage-event/EventCashOperations.js:239
 #: src/Admin/manage-event/EventCashOperations.js:270
@@ -4324,27 +4372,36 @@ msgstr "(%d Termine)"
 msgid "Date"
 msgstr "Datum"
 
-#: src/Admin/all-events/AllEvents.js:236
+#: src/Admin/all-events/AllEvents.js:282
 msgid "Link Type"
 msgstr "Linktyp"
 
-#: src/Admin/all-events/AllEvents.js:247
+#: src/Admin/all-events/AllEvents.js:293
 msgid "Linked Post / URL"
 msgstr "Verknüpfter Beitrag / URL"
 
-#: src/Admin/all-events/AllEvents.js:274
+#: src/Admin/all-events/AllEvents.js:320
 msgid "Type"
 msgstr "Typ"
 
-#: src/Admin/all-events/AllEvents.js:329
-#: src/Admin/event-notifications/NotificationRow.js:172
+#: src/Admin/all-events/AllEvents.js:462
+#: src/Admin/event-notifications/listItems.js:108
 #: src/Admin/manage-event/EventCashOperations.js:321
-#: src/Admin/venues/VenuesApp.js:785
+#: src/Admin/venues/VenuesApp.js:680
 msgid "Edit"
 msgstr "Bearbeiten"
 
+#: src/Admin/all-events/AllEvents.js:506
+#: src/Admin/venues/VenuesApp.js:724
+msgid "Refresh the list"
+msgstr "Liste aktualisieren"
+
+#: src/Admin/all-events/AllEvents.js:511
+msgid "The list could not be refreshed and may be out of date."
+msgstr "Die Liste konnte nicht aktualisiert werden und ist möglicherweise veraltet."
+
 #. translators: 1: event name, 2: event start date.
-#: src/Admin/calendar/CalendarApp.js:108
+#: src/Admin/calendar/CalendarApp.js:110
 #: src/Admin/components/CategoryInput.js:34
 #: src/blocks/components/CategorySelector.js:85
 #: src/blocks/sales-open-content/event-options.js:52
@@ -4352,41 +4409,61 @@ msgstr "Bearbeiten"
 msgid "%1$s — %2$s"
 msgstr "%1$s — %2$s"
 
-#: src/Admin/calendar/CalendarApp.js:210
+#: src/Admin/calendar/CalendarApp.js:214
 #: src/blocks/components/CategorySelector.js:41
 msgid "Failed to load categories."
 msgstr "Fehler beim Laden von Kategorien."
 
-#: src/Admin/calendar/CalendarApp.js:282
+#: src/Admin/calendar/CalendarApp.js:286
 msgid "Failed to load events."
 msgstr "Ereignisse konnten nicht geladen werden."
 
-#: src/Admin/calendar/CalendarApp.js:423
+#: src/Admin/calendar/CalendarApp.js:455
+msgid "The event could not be linked to the post. Try again."
+msgstr "Die Veranstaltung konnte nicht mit dem Beitrag verknüpft werden. Versuchen Sie es erneut."
+
+#: src/Admin/calendar/CalendarApp.js:466
 msgid "All categories"
 msgstr "Alle Kategorien"
 
-#: src/Admin/calendar/CalendarApp.js:433
+#: src/Admin/calendar/CalendarApp.js:476
 msgid "Selected category"
 msgstr "Ausgewählte Kategorie"
 
-#: src/Admin/calendar/CalendarApp.js:473
+#: src/Admin/calendar/CalendarApp.js:516
 #: src/Admin/calendar/calendarLabels.js:19
-#: src/Admin/calendar/components/QuickEventModal.js:378
+#: src/Admin/calendar/components/QuickEventModal.js:368
 #: src/Admin/calendar/components/ScheduleMessage.js:133
 msgid "Add event"
 msgstr "Ereignis hinzufügen"
 
-#: src/Admin/calendar/CalendarApp.js:481
+#: src/Admin/calendar/CalendarApp.js:524
 msgid "Category"
 msgstr "Kategorie"
 
+#. translators: 1: event title, 2: post title
+#: src/Admin/calendar/CalendarApp.js:542
+#, js-format
+msgid "Event \"%1$s\" was created, but it could not be linked to \"%2$s\"."
+msgstr "Veranstaltung „%1$s“ wurde erstellt, konnte aber nicht mit „%2$s“ verknüpft werden."
+
 #. translators: %s: event title
-#: src/Admin/calendar/CalendarApp.js:497
+#: src/Admin/calendar/CalendarApp.js:551
+#, js-format
+msgid "Event \"%s\" was created, but it could not be linked to the selected post."
+msgstr "Veranstaltung „%s“ wurde erstellt, konnte aber nicht mit dem ausgewählten Beitrag verknüpft werden."
+
+#: src/Admin/calendar/CalendarApp.js:566
+msgid "Try linking again"
+msgstr "Verknüpfung erneut versuchen"
+
+#. translators: %s: event title
+#: src/Admin/calendar/CalendarApp.js:588
 #, js-format
 msgid "Event \"%s\" created."
 msgstr "Ereignis \"%s\" erstellt."
 
-#: src/Admin/calendar/CalendarApp.js:576
+#: src/Admin/calendar/CalendarApp.js:672
 msgid "Show month grid"
 msgstr "Monatsraster anzeigen"
 
@@ -4399,7 +4476,7 @@ msgid "Open link destination"
 msgstr "Link-Ziel öffnen"
 
 #: src/Admin/calendar/calendarLabels.js:22
-#: src/Admin/calendar/components/ScheduleMessage.js:34
+#: src/Admin/calendar/components/ScheduleMessage.js:36
 msgid "No events this month."
 msgstr "Keine Ereignisse in diesem Monat."
 
@@ -4446,185 +4523,160 @@ msgstr "Externe Seite"
 msgid "No public page yet"
 msgstr "Noch keine öffentliche Seite"
 
-#: src/Admin/calendar/components/QuickEventModal.js:134
+#: src/Admin/calendar/components/QuickEventModal.js:119
 msgid "Enter a URL to look up."
 msgstr "Geben Sie eine URL zum Nachschlagen ein."
 
-#: src/Admin/calendar/components/QuickEventModal.js:207
+#: src/Admin/calendar/components/QuickEventModal.js:192
 msgid "Could not look up that page."
 msgstr "Diese Seite konnte nicht nachgeschlagen werden."
 
-#: src/Admin/calendar/components/QuickEventModal.js:268
+#: src/Admin/calendar/components/QuickEventModal.js:258
 msgid "Title is required."
 msgstr "Titel ist erforderlich."
 
-#: src/Admin/calendar/components/QuickEventModal.js:320
-msgid "Event created, but linking the post failed."
-msgstr "Veranstaltung erstellt, aber das Verlinken des Beitrags ist fehlgeschlagen."
-
-#: src/Admin/calendar/components/QuickEventModal.js:333
-#: src/Admin/event-meta-box/LinkOptions.js:82
+#: src/Admin/calendar/components/QuickEventModal.js:323
 msgid "Failed to create event."
 msgstr "Fehler beim Erstellen des Events."
 
-#: src/Admin/calendar/components/QuickEventModal.js:341
+#: src/Admin/calendar/components/QuickEventModal.js:331
 #: src/Admin/event-meta-box/EventEditForm.js:242
-#: src/Admin/manage-event/ManageEventApp.js:963
+#: src/Admin/manage-event/ManageEventApp.js:916
 msgid "— No venue —"
 msgstr "— Kein Veranstaltungsort —"
 
-#: src/Admin/calendar/components/QuickEventModal.js:344
-#: src/Admin/manage-event/ManageEventApp.js:966
+#: src/Admin/calendar/components/QuickEventModal.js:334
+#: src/Admin/manage-event/ManageEventApp.js:919
 msgid "Add new venue"
 msgstr "Neue Venue hinzufügen"
 
-#: src/Admin/calendar/components/QuickEventModal.js:365
+#: src/Admin/calendar/components/QuickEventModal.js:355
 msgid "Quick Add Event"
 msgstr "Event schnell hinzufügen"
 
-#: src/Admin/calendar/components/QuickEventModal.js:386
+#: src/Admin/calendar/components/QuickEventModal.js:376
 msgid "Manual"
 msgstr "Manuell"
 
-#: src/Admin/calendar/components/QuickEventModal.js:390
+#: src/Admin/calendar/components/QuickEventModal.js:380
 msgid "From URL"
 msgstr "Aus URL"
 
-#: src/Admin/calendar/components/QuickEventModal.js:403
+#: src/Admin/calendar/components/QuickEventModal.js:393
 msgid "Event page URL"
 msgstr "Event-Seiten-URL"
 
-#: src/Admin/calendar/components/QuickEventModal.js:420
+#: src/Admin/calendar/components/QuickEventModal.js:410
 msgid "Look up"
 msgstr "Nachschlagen"
 
-#: src/Admin/calendar/components/QuickEventModal.js:428
+#: src/Admin/calendar/components/QuickEventModal.js:418
 msgid "This page lists several sessions. Enter the date and times of the one you are adding."
 msgstr "Diese Seite listet mehrere Sitzungen auf. Geben Sie das Datum und die Uhrzeit der Sitzung ein, die Sie hinzufügen."
 
 #. translators: %s: comma-separated list of missing field names
-#: src/Admin/calendar/components/QuickEventModal.js:439
+#: src/Admin/calendar/components/QuickEventModal.js:429
 #, js-format
 msgid "This page didn't specify: %s. Fill these in manually."
 msgstr "Diese Seite hat nicht angegeben: %s. Bitte füllen Sie diese manuell aus."
 
-#: src/Admin/calendar/components/QuickEventModal.js:446
+#: src/Admin/calendar/components/QuickEventModal.js:436
 msgid "start date"
 msgstr "Startdatum"
 
-#: src/Admin/calendar/components/QuickEventModal.js:452
+#: src/Admin/calendar/components/QuickEventModal.js:442
 msgid "end date"
 msgstr "Enddatum"
 
-#: src/Admin/calendar/components/QuickEventModal.js:457
+#: src/Admin/calendar/components/QuickEventModal.js:447
 msgid "location"
 msgstr "Ort"
 
-#: src/Admin/calendar/components/QuickEventModal.js:508
+#: src/Admin/calendar/components/QuickEventModal.js:498
 #: src/Admin/event-meta-box/EventEditForm.js:268
-#: src/Admin/manage-event/ManageEventApp.js:1422
+#: src/Admin/manage-event/ManageEventApp.js:1375
 #: src/blocks/venue-info/components/EditComponent.js:81
 #: src/blocks/venue-info/components/EditComponent.js:194
 msgid "Venue"
 msgstr "Veranstaltungsort"
 
 #. translators: %s: location name found on the source page
-#: src/Admin/calendar/components/QuickEventModal.js:516
+#: src/Admin/calendar/components/QuickEventModal.js:506
 #, js-format
 msgid "From the page: %s"
 msgstr "Von der Seite: %s"
 
-#: src/Admin/calendar/components/QuickEventModal.js:536
+#: src/Admin/calendar/components/QuickEventModal.js:526
 #: src/Admin/manage-event/EventTickets.js:3351
 msgid "More options"
 msgstr "Weitere Optionen"
 
-#: src/Admin/calendar/components/QuickEventModal.js:541
+#: src/Admin/calendar/components/QuickEventModal.js:531
 msgid "Link to"
 msgstr "Verlinken zu"
 
-#: src/Admin/calendar/components/QuickEventModal.js:545
-#: src/Admin/manage-event/EventLinkModal.js:277
+#: src/Admin/calendar/components/QuickEventModal.js:535
+#: src/Admin/manage-event/EventLinkModal.js:261
 msgid "Nowhere — show details only"
 msgstr "Nirgendwo – nur Details anzeigen"
 
-#: src/Admin/calendar/components/QuickEventModal.js:552
-#: src/Admin/manage-event/EventLinkModal.js:270
+#: src/Admin/calendar/components/QuickEventModal.js:542
+#: src/Admin/manage-event/EventLinkModal.js:254
 msgid "An external website"
 msgstr "Eine externe Website"
 
-#: src/Admin/calendar/components/QuickEventModal.js:559
-#: src/Admin/manage-event/EventLinkModal.js:263
+#: src/Admin/calendar/components/QuickEventModal.js:549
+#: src/Admin/manage-event/EventLinkModal.js:247
 msgid "A page on this site"
 msgstr "Eine Seite auf dieser Website"
 
-#: src/Admin/calendar/components/QuickEventModal.js:571
-#: src/Admin/manage-event/EventLinkModal.js:290
+#: src/Admin/calendar/components/QuickEventModal.js:561
+#: src/Admin/manage-event/EventLinkModal.js:274
 msgid "External URL"
 msgstr "Externe URL"
 
-#: src/Admin/calendar/components/QuickEventModal.js:585
-#: src/Admin/manage-event/EventLinkModal.js:355
-msgid "Search posts by title"
-msgstr "Beiträge nach Titel durchsuchen"
-
-#: src/Admin/calendar/components/QuickEventModal.js:590
-#: src/Admin/manage-event/EventLinkModal.js:360
-msgid "Start typing to search..."
-msgstr "Zum Suchen eingeben..."
-
-#: src/Admin/calendar/components/QuickEventModal.js:597
-#: src/Admin/manage-event/EventLinkModal.js:367
-msgid "Select a post"
-msgstr "Beitrag auswählen"
-
-#: src/Admin/calendar/components/QuickEventModal.js:604
-#: src/Admin/manage-event/EventLinkModal.js:374
-msgid "Select..."
-msgstr "Auswählen..."
-
-#: src/Admin/calendar/components/QuickEventModal.js:653
+#: src/Admin/calendar/components/QuickEventModal.js:605
 msgid "Create Event"
 msgstr "Event erstellen"
 
 #. translators: %s: category name
-#: src/Admin/calendar/components/ScheduleMessage.js:31
+#: src/Admin/calendar/components/ScheduleMessage.js:33
 #, js-format
 msgid "No events in \"%s\" this month."
 msgstr "Keine Ereignisse in „%s“ diesen Monat."
 
 #. translators: 1: date of the last event, e.g. "30 December", 2: category name, 3: end of the checked period, e.g. "31 March"
-#: src/Admin/calendar/components/ScheduleMessage.js:43
+#: src/Admin/calendar/components/ScheduleMessage.js:45
 #, js-format
 msgid "After %1$s, no events in \"%2$s\" are scheduled through %3$s."
 msgstr "Nach %1$s sind keine Ereignisse in „%2$s“ bis %3$s geplant."
 
 #. translators: 1: date of the last event, e.g. "30 December", 2: end of the checked period, e.g. "31 March"
-#: src/Admin/calendar/components/ScheduleMessage.js:53
+#: src/Admin/calendar/components/ScheduleMessage.js:55
 #, js-format
 msgid "After %1$s, no events are scheduled through %2$s."
 msgstr "Nach %1$s sind keine Ereignisse bis %2$s geplant."
 
 #. translators: 1: category name, 2: date of the next event, e.g. "14 March"
-#: src/Admin/calendar/components/ScheduleMessage.js:67
+#: src/Admin/calendar/components/ScheduleMessage.js:69
 #, js-format
 msgid "The next event in \"%1$s\" is on %2$s."
 msgstr "Das nächste Ereignis in „%1$s“ ist am %2$s."
 
 #. translators: %s: date of the next event, e.g. "14 March"
-#: src/Admin/calendar/components/ScheduleMessage.js:73
+#: src/Admin/calendar/components/ScheduleMessage.js:75
 #, js-format
 msgid "The next event is on %s."
 msgstr "Das nächste Ereignis ist am %s."
 
 #. translators: 1: category name, 2: first day of the range, e.g. "1 December", 3: last day of the range, e.g. "31 March"
-#: src/Admin/calendar/components/ScheduleMessage.js:84
+#: src/Admin/calendar/components/ScheduleMessage.js:86
 #, js-format
 msgid "No events in \"%1$s\" are scheduled from %2$s through %3$s."
 msgstr "Keine Ereignisse in „%1$s“ sind von %2$s bis %3$s geplant."
 
 #. translators: 1: first day of the range, e.g. "1 December", 2: last day of the range, e.g. "31 March"
-#: src/Admin/calendar/components/ScheduleMessage.js:94
+#: src/Admin/calendar/components/ScheduleMessage.js:96
 #, js-format
 msgid "No events are scheduled from %1$s through %2$s."
 msgstr "Keine Ereignisse sind von %1$s bis %2$s geplant."
@@ -4639,24 +4691,20 @@ msgstr "Gehe zu %s"
 msgid "Show all categories"
 msgstr "Alle Kategorien anzeigen"
 
-#: src/Admin/calendar/components/ScheduleMessage.js:171
+#: src/Admin/calendar/components/ScheduleMessage.js:178
 msgid "Checking the next three months…"
 msgstr "Überprüfe die nächsten drei Monate…"
 
-#: src/Admin/calendar/components/ScheduleMessage.js:177
-msgid "Could not check the next three months."
-msgstr "Die nächsten drei Monate konnten nicht überprüft werden."
-
-#: src/Admin/calendar/components/ScheduleMessage.js:183
+#: src/Admin/calendar/components/ScheduleMessage.js:207
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:478
 #: src/Admin/event-notifications/EventNotifications.js:472
 #: src/Admin/event-notifications/ExecutionDetails.js:138
 #: src/Admin/event-notifications/ExecutionDetails.js:266
 #: src/Admin/event-notifications/HistoryView.js:264
-#: src/Admin/event-notifications/NotificationList.js:544
+#: src/Admin/event-notifications/listFields.js:54
+#: src/Admin/event-notifications/NotificationList.js:575
 #: src/Admin/event-notifications/SaleAlertsSection.js:201
-#: src/Admin/event-notifications/useDuplicateAction.js:114
-#: src/Admin/event-statistics/EventStatistics.js:612
+#: src/Admin/event-statistics/EventStatistics.js:795
 #: src/Admin/manage-event/EventCashOperations.js:215
 #: src/Admin/manage-event/EventMessages.js:460
 #: src/Admin/manage-event/FinanceSummary.js:320
@@ -4667,6 +4715,10 @@ msgstr "Die nächsten drei Monate konnten nicht überprüft werden."
 #: src/blocks/event-prices/components/EditComponent.js:159
 msgid "Try again"
 msgstr "Erneut versuchen"
+
+#: src/Admin/calendar/components/ScheduleMessage.js:213
+msgid "Could not check the next three months."
+msgstr "Die nächsten drei Monate konnten nicht überprüft werden."
 
 #. translators: %d: number of blocked checkout attempts
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:113
@@ -4761,8 +4813,8 @@ msgstr[1] "Checkout-Versuche, die in den letzten %d Tagen durch einen Schutz blo
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:385
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:497
 #: src/Admin/event-notifications/HistoryView.js:246
-#: src/Admin/event-notifications/NotificationList.js:385
-#: src/Admin/event-notifications/NotificationList.js:462
+#: src/Admin/event-notifications/NotificationList.js:450
+#: src/Admin/event-notifications/NotificationList.js:527
 #: src/Admin/payment-history/FindingsPanel.js:465
 msgid "Clear filters"
 msgstr "Filter zurücksetzen"
@@ -4795,7 +4847,7 @@ msgid "All reasons"
 msgstr "Alle Gründe"
 
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:470
-#: src/Admin/event-notifications/NotificationList.js:431
+#: src/Admin/event-notifications/NotificationList.js:496
 msgid "Applied filters:"
 msgstr "Angewendete Filter:"
 
@@ -4830,7 +4882,7 @@ msgstr "Seiten mit blockierten Versuchen"
 
 #. translators: 1: current page number, 2: number of pages
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:588
-#: src/Admin/event-notifications/NotificationList.js:561
+#: src/Admin/event-notifications/NotificationList.js:592
 #: src/Admin/event-notifications/Pagination.js:37
 #: src/Admin/payment-history/FindingsPanel.js:544
 #, js-format
@@ -4838,7 +4890,7 @@ msgid "Page %1$d of %2$d"
 msgstr "Seite %1$d von %2$d"
 
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:592
-#: src/Admin/event-notifications/NotificationList.js:565
+#: src/Admin/event-notifications/NotificationList.js:596
 #: src/Admin/event-notifications/Pagination.js:32
 #: src/Admin/manage-event/EventCashOperations.js:379
 #: src/Admin/payment-history/FindingsPanel.js:539
@@ -4846,7 +4898,7 @@ msgid "Previous page"
 msgstr "Vorherige Seite"
 
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:593
-#: src/Admin/event-notifications/NotificationList.js:566
+#: src/Admin/event-notifications/NotificationList.js:597
 #: src/Admin/event-notifications/Pagination.js:47
 #: src/Admin/manage-event/EventCashOperations.js:398
 #: src/Admin/payment-history/FindingsPanel.js:554
@@ -4945,6 +4997,115 @@ msgstr "URL in die Zwischenablage kopieren"
 msgid "Copied!"
 msgstr "Kopiert!"
 
+#. translators: 1: title of the series, 2: number of dates in the series
+#: src/Admin/components/DeletionConsequences.js:15
+#, js-format
+msgid "Delete series — %1$s (%2$d date)"
+msgid_plural "Delete series — %1$s (%2$d dates)"
+msgstr[0] "Reihe löschen — %1$s (%2$d Datum)"
+msgstr[1] "Reihe löschen — %1$s (%2$d Daten)"
+
+#. translators: 1: title of the series, 2: number of dates in the series, cancelled ones included
+#: src/Admin/components/DeletionConsequences.js:26
+#, js-format
+msgid "Delete the series %1$s with its %2$d date? This cannot be undone."
+msgid_plural "Delete the series %1$s with all its %2$d dates, including cancelled ones? This cannot be undone."
+msgstr[0] "Die Serie %1$s mit ihrem %2$d Termin löschen? Dies kann nicht rückgängig gemacht werden."
+msgstr[1] "Die Serie %1$s mit allen ihren %2$d Terminen, einschließlich abgesagter, löschen? Dies kann nicht rückgängig gemacht werden."
+
+#: src/Admin/components/DeletionConsequences.js:36
+msgid "The schedule, ticket setup and other details saved for these dates are deleted too. Linked pages are kept."
+msgstr "Der Zeitplan, die Ticket-Einrichtung und andere Details, die für diese Termine gespeichert sind, werden ebenfalls gelöscht. Verknüpfte Seiten werden beibehalten."
+
+#: src/Admin/components/DeletionConsequences.js:40
+msgid "A series with registrations, tickets or payments cannot be deleted."
+msgstr "Eine Serie mit Anmeldungen, Tickets oder Zahlungen kann nicht gelöscht werden."
+
+#: src/Admin/components/DeletionConsequences.js:46
+msgid "Deleting series…"
+msgstr "Serie wird gelöscht…"
+
+#. translators: %s: title of the deleted series
+#: src/Admin/components/DeletionConsequences.js:48
+#, js-format
+msgid "Series %s deleted."
+msgstr "Serie %s gelöscht."
+
+#. translators: 1: event title, 2: date and time of one date of the series
+#: src/Admin/components/DeletionConsequences.js:56
+#, js-format
+msgid "Delete occurrence — %1$s, %2$s"
+msgstr "Termin löschen — %1$s, %2$s"
+
+#. translators: 1: event title, 2: event date
+#: src/Admin/components/DeletionConsequences.js:62
+#: src/Admin/components/DeletionConsequences.js:108
+#, js-format
+msgid "Delete %1$s on %2$s? This cannot be undone."
+msgstr "Löschen Sie %1$s am %2$s? Dies kann nicht rückgängig gemacht werden."
+
+#: src/Admin/components/DeletionConsequences.js:67
+msgid "Only this date and the details saved for it alone are deleted. The series, its other dates and linked pages are kept."
+msgstr "Nur dieser Termin und die ausschließlich dafür gespeicherten Details werden gelöscht. Die Serie, ihre anderen Termine und verknüpfte Seiten bleiben erhalten."
+
+#: src/Admin/components/DeletionConsequences.js:71
+msgid "Later changes to the series do not bring this date back. To be able to restore it, cancel the date instead."
+msgstr "Spätere Änderungen an der Serie stellen diesen Termin nicht wieder her. Um ihn wiederherstellen zu können, sagen Sie ihn stattdessen ab."
+
+#: src/Admin/components/DeletionConsequences.js:75
+msgid "A date with registrations, tickets or payments cannot be deleted."
+msgstr "Ein Termin mit Anmeldungen, Tickets oder Zahlungen kann nicht gelöscht werden."
+
+#: src/Admin/components/DeletionConsequences.js:81
+msgid "Deleting occurrence…"
+msgstr "Termin wird gelöscht…"
+
+#. translators: 1: event title, 2: date and time of the deleted date
+#: src/Admin/components/DeletionConsequences.js:84
+#, js-format
+msgid "%1$s on %2$s deleted."
+msgstr "%1$s am %2$s gelöscht."
+
+#. translators: 1: event title, 2: event date and time
+#: src/Admin/components/DeletionConsequences.js:96
+#, js-format
+msgid "Delete event — %1$s, %2$s"
+msgstr "Event löschen — %1$s, %2$s"
+
+#. translators: %s: title of an event without a date
+#: src/Admin/components/DeletionConsequences.js:102
+#, js-format
+msgid "Delete event — %s"
+msgstr "Veranstaltung löschen — %s"
+
+#. translators: %s: title of an event without a date
+#: src/Admin/components/DeletionConsequences.js:117
+#, js-format
+msgid "Delete %s? This cannot be undone."
+msgstr "%s löschen? Dies kann nicht rückgängig gemacht werden."
+
+#: src/Admin/components/DeletionConsequences.js:121
+msgid "The schedule, ticket setup and other details saved for this event are deleted too. Linked pages are kept."
+msgstr "Der Zeitplan, die Ticket-Einrichtung und andere für diese Veranstaltung gespeicherte Details werden ebenfalls gelöscht. Verknüpfte Seiten bleiben erhalten."
+
+#: src/Admin/components/DeletionConsequences.js:125
+msgid "An event with registrations, tickets or payments cannot be deleted."
+msgstr "Eine Veranstaltung mit Anmeldungen, Tickets oder Zahlungen kann nicht gelöscht werden."
+
+#: src/Admin/components/DeletionConsequences.js:131
+msgid "Deleting event…"
+msgstr "Event wird gelöscht…"
+
+#. translators: %s: title of the deleted event
+#: src/Admin/components/DeletionConsequences.js:133
+#, js-format
+msgid "Event %s deleted."
+msgstr "Veranstaltung %s gelöscht."
+
+#: src/Admin/components/DeletionConsequences.js:167
+msgid "The event could not be deleted. Try again."
+msgstr "Das Event konnte nicht gelöscht werden. Bitte versuchen Sie es erneut."
+
 #. translators: %d: number of minutes
 #: src/Admin/components/durationLabels.js:14
 #, js-format
@@ -4985,8 +5146,8 @@ msgstr "Andere"
 #: src/Admin/components/eventDateLabel.js:22
 #: src/Admin/components/eventTiming.js:60
 #: src/Admin/event-notifications/ExecutionDetails.js:159
-#: src/Admin/event-notifications/NotificationRow.js:148
-#: src/Admin/event-statistics/EventStatistics.js:599
+#: src/Admin/event-notifications/listItems.js:96
+#: src/Admin/event-statistics/EventStatistics.js:782
 #, js-format
 msgid "%1$s, %2$s"
 msgstr "%1$s, %2$s"
@@ -5064,10 +5225,10 @@ msgstr "Venue-Name"
 
 #: src/Admin/components/InlineVenueCreator.js:83
 #: src/Admin/event-meta-box/EventEditForm.js:275
-#: src/Admin/manage-event/ManageEventApp.js:1439
+#: src/Admin/manage-event/ManageEventApp.js:1392
 #: src/Admin/settings/OrganizerForm.js:404
-#: src/Admin/venues/VenuesApp.js:718
-#: src/Admin/venues/VenuesApp.js:883
+#: src/Admin/venues/VenuesApp.js:89
+#: src/Admin/venues/VenuesApp.js:904
 msgid "Address"
 msgstr "Adresse"
 
@@ -5078,6 +5239,22 @@ msgstr "Optional."
 #: src/Admin/components/InlineVenueCreator.js:103
 msgid "Create venue"
 msgstr "Venue erstellen"
+
+#: src/Admin/components/PostSearchField.js:65
+msgid "Search posts by title"
+msgstr "Beiträge nach Titel durchsuchen"
+
+#: src/Admin/components/PostSearchField.js:69
+msgid "Start typing to search..."
+msgstr "Zum Suchen eingeben..."
+
+#: src/Admin/components/PostSearchField.js:73
+msgid "Select a post"
+msgstr "Beitrag auswählen"
+
+#: src/Admin/components/PostSearchField.js:77
+msgid "Select..."
+msgstr "Auswählen..."
 
 #: src/Admin/event-meta-box/EventEditForm.js:91
 msgid "Failed to load event data."
@@ -5092,7 +5269,7 @@ msgid "Failed to save event."
 msgstr "Fehler beim Speichern des Events."
 
 #: src/Admin/event-meta-box/EventEditForm.js:278
-#: src/Admin/manage-event/ManageEventApp.js:1445
+#: src/Admin/manage-event/ManageEventApp.js:1398
 msgid "Used as the event location only when no venue is selected above."
 msgstr "Wird als Veranstaltungsort nur verwendet, wenn oben kein Veranstaltungsort ausgewählt ist."
 
@@ -5108,31 +5285,43 @@ msgstr "Vollständige Details bearbeiten"
 msgid "Unlink from event"
 msgstr "Von Ereignis trennen"
 
-#: src/Admin/event-meta-box/EventMetaBox.js:128
-msgid "Failed to unlink event."
-msgstr "Fehler beim Aufheben der Ereignisverknüpfung."
+#: src/Admin/event-meta-box/EventMetaBox.js:142
+msgid "The event could not be unlinked from this post. Try again."
+msgstr "Die Veranstaltung konnte nicht von diesem Beitrag getrennt werden. Versuchen Sie es erneut."
 
-#: src/Admin/event-meta-box/LinkOptions.js:102
-msgid "Failed to link event."
-msgstr "Fehler beim Verknüpfen des Ereignisses."
+#: src/Admin/event-meta-box/LinkOptions.js:103
+msgid "The event could not be created. Try again."
+msgstr "Die Veranstaltung konnte nicht erstellt werden. Versuchen Sie es erneut."
 
-#: src/Admin/event-meta-box/LinkOptions.js:110
+#: src/Admin/event-meta-box/LinkOptions.js:129
+msgid "The event could not be linked to this post. Try again."
+msgstr "Die Veranstaltung konnte nicht mit diesem Beitrag verknüpft werden. Versuchen Sie es erneut."
+
+#: src/Admin/event-meta-box/LinkOptions.js:141
 msgid "Select an event..."
 msgstr "Wählen Sie ein Ereignis..."
 
-#: src/Admin/event-meta-box/LinkOptions.js:139
+#: src/Admin/event-meta-box/LinkOptions.js:164
+msgid "The event was created, but it could not be linked to this post. Link it to finish, or link a different event below."
+msgstr "Die Veranstaltung wurde erstellt, konnte aber nicht mit diesem Beitrag verknüpft werden. Verknüpfen Sie sie zum Abschluss, oder verknüpfen Sie unten eine andere Veranstaltung."
+
+#: src/Admin/event-meta-box/LinkOptions.js:185
+msgid "Link Created Event"
+msgstr "Erstellte Veranstaltung verknüpfen"
+
+#: src/Admin/event-meta-box/LinkOptions.js:186
 msgid "Create New Event"
 msgstr "Neues Ereignis erstellen"
 
-#: src/Admin/event-meta-box/LinkOptions.js:149
+#: src/Admin/event-meta-box/LinkOptions.js:196
 msgid "or"
 msgstr "oder"
 
-#: src/Admin/event-meta-box/LinkOptions.js:153
+#: src/Admin/event-meta-box/LinkOptions.js:200
 msgid "Link Existing Event"
 msgstr "Vorhandenes Ereignis verknüpfen"
 
-#: src/Admin/event-meta-box/LinkOptions.js:171
+#: src/Admin/event-meta-box/LinkOptions.js:218
 msgid "Link Event"
 msgstr "Ereignis verknüpfen"
 
@@ -5258,8 +5447,7 @@ msgid "This notification does not exist. It may have been removed, or the link i
 msgstr "Diese Benachrichtigung existiert nicht. Sie wurde möglicherweise entfernt, oder der Link ist unvollständig."
 
 #: src/Admin/event-notifications/ConfigurationView.js:113
-#: src/Admin/event-notifications/NotificationRow.js:106
-#: src/Admin/event-notifications/WhatsAppRow.js:53
+#: src/Admin/event-notifications/listFields.js:95
 #: src/Admin/manage-event/EventTickets.js:2184
 #: src/Admin/settings/SaleAlertCard.js:626
 #: src/Admin/settings/SalesSummaryCard.js:444
@@ -5281,8 +5469,7 @@ msgid "Notification sections"
 msgstr "Benachrichtigungsbereiche"
 
 #: src/Admin/event-notifications/ConfigurationView.js:140
-#: src/Admin/event-notifications/NotificationRow.js:182
-#: src/Admin/event-notifications/WhatsAppRow.js:106
+#: src/Admin/event-notifications/listFields.js:177
 msgid "History"
 msgstr "Verlauf"
 
@@ -5424,7 +5611,7 @@ msgstr "Dieser Verlaufseintrag existiert hier nicht. Er gehört möglicherweise 
 #: src/Admin/event-notifications/HistoryView.js:86
 #: src/Admin/event-notifications/HistoryView.js:305
 #: src/Admin/event-notifications/HistoryView.js:342
-#: src/Admin/event-notifications/NotificationList.js:493
+#: src/Admin/event-notifications/listFields.js:83
 msgid "Notification"
 msgstr "Benachrichtigung"
 
@@ -5487,7 +5674,7 @@ msgstr "Ergebnis"
 #: src/Admin/event-notifications/ExecutionDetails.js:226
 #: src/Admin/event-notifications/HistoryView.js:315
 #: src/Admin/event-notifications/HistoryView.js:388
-#: src/Admin/manage-event/ManageEventApp.js:1151
+#: src/Admin/manage-event/ManageEventApp.js:1104
 msgid "Messages"
 msgstr "Nachrichten"
 
@@ -5787,6 +5974,7 @@ msgstr "Alle Benachrichtigungen"
 
 #. translators: 1: registrant name, 2: short ticket reference
 #: src/Admin/event-notifications/HistoryView.js:65
+#: src/Admin/event-statistics/EventStatistics.js:376
 #: src/Admin/manage-event/EventSignups.js:97
 #: ../fair-events-shared/src/TicketEditModal.js:253
 #, js-format
@@ -5851,7 +6039,7 @@ msgstr "Alle veröffentlichten lokalen Veranstaltungen"
 
 #. translators: %s: event feed slug
 #: src/Admin/event-notifications/IndividualEmailChannel.js:79
-#: src/Admin/event-notifications/NotificationList.js:192
+#: src/Admin/event-notifications/NotificationList.js:219
 #: src/Admin/event-notifications/shared.js:131
 #, js-format
 msgid "%s (unavailable)"
@@ -6086,6 +6274,76 @@ msgstr "Instagram-Bild mit den Veranstaltungen von %s"
 msgid "Instagram caption"
 msgstr "Instagram-Bildunterschrift"
 
+#. translators: %s: notification name
+#: src/Admin/event-notifications/listFields.js:42
+#, js-format
+msgid "Duplicating “%s”…"
+msgstr "„%s“ wird dupliziert…"
+
+#: src/Admin/event-notifications/listFields.js:111
+msgid "Sends to"
+msgstr "Sendet an"
+
+#: src/Admin/event-notifications/listFields.js:122
+#: src/Admin/event-notifications/SaleAlertsSection.js:320
+#: src/Admin/event-notifications/SaleAlertsSection.js:354
+#: src/Admin/manage-event/EventSignups.js:623
+#: src/Admin/manage-event/OnlinePayments.js:382
+#: src/Admin/manage-event/PurchasePayments.js:306
+#: src/Admin/manage-event/SignupExportModal.js:135
+#: src/Admin/payment-history/FindingModal.js:598
+#: src/Admin/payment-history/FindingsPanel.js:348
+msgid "Status"
+msgstr "Status"
+
+#: src/Admin/event-notifications/listFields.js:133
+msgid "Next send"
+msgstr "Nächster Versand"
+
+#: src/Admin/event-notifications/listFields.js:138
+msgid "Not scheduled"
+msgstr "Nicht geplant"
+
+#: src/Admin/event-notifications/listFields.js:145
+msgid "Latest send or test"
+msgstr "Letzter Versand oder Test"
+
+#: src/Admin/event-notifications/listFields.js:158
+msgid "Nothing sent yet"
+msgstr "Noch nichts versendet"
+
+#: src/Admin/event-notifications/listFields.js:183
+#: src/Admin/manage-event/EventTickets.js:3269
+msgid "Duplicate"
+msgstr "Duplizieren"
+
+#: src/Admin/event-notifications/listFields.js:190
+msgid "Duplicating…"
+msgstr "Wird dupliziert…"
+
+#: src/Admin/event-notifications/listFields.js:197
+msgid "Duplicate (not available now, see the warning next to its name)"
+msgstr "Duplizieren (momentan nicht verfügbar, siehe die Warnung neben dem Namen)"
+
+#: src/Admin/event-notifications/listFields.js:208
+#: src/Admin/manage-event/EventCashOperations.js:330
+#: src/Admin/manage-event/EventSignups.js:1292
+#: src/Admin/venues/VenuesApp.js:694
+msgid "Delete"
+msgstr "Löschen"
+
+#: src/Admin/event-notifications/listItems.js:89
+msgid "On"
+msgstr "An"
+
+#: src/Admin/event-notifications/listItems.js:90
+msgid "Paused"
+msgstr "Pausiert"
+
+#: src/Admin/event-notifications/listItems.js:135
+msgid "(untitled feed)"
+msgstr "(Unbenannter Feed)"
+
 #: src/Admin/event-notifications/NotificationEditor.js:58
 msgid "Your unsaved changes are kept and shown again here once this channel is available."
 msgstr "Ihre nicht gespeicherten Änderungen bleiben erhalten und werden hier wieder angezeigt, sobald dieser Kanal verfügbar ist."
@@ -6101,7 +6359,7 @@ msgid "These settings were saved somewhere else, for example in another tab, aft
 msgstr "Diese Einstellungen wurden an anderer Stelle gespeichert, zum Beispiel in einem anderen Tab, nachdem Sie mit der Bearbeitung begonnen haben. Beim Speichern werden sie durch die hier angezeigten Werte ersetzt."
 
 #. translators: %d: number of notifications
-#: src/Admin/event-notifications/NotificationList.js:51
+#: src/Admin/event-notifications/NotificationList.js:78
 #, js-format
 msgid "%d notification"
 msgid_plural "%d notifications"
@@ -6109,190 +6367,120 @@ msgstr[0] "%d Benachrichtigung"
 msgstr[1] "%d Benachrichtigungen"
 
 #. translators: 1: first shown position, 2: last shown position, 3: number of notifications
-#: src/Admin/event-notifications/NotificationList.js:58
+#: src/Admin/event-notifications/NotificationList.js:85
 #, js-format
 msgid "%1$d–%2$d of %3$d notification"
 msgid_plural "%1$d–%2$d of %3$d notifications"
 msgstr[0] "%1$d–%2$d von %3$d Benachrichtigung"
 msgstr[1] "%1$d–%2$d von %3$d Benachrichtigungen"
 
-#: src/Admin/event-notifications/NotificationList.js:81
+#: src/Admin/event-notifications/NotificationList.js:108
 msgid "No chat or channel yet"
 msgstr "Noch kein Chat oder Kanal"
 
-#: src/Admin/event-notifications/NotificationList.js:86
+#: src/Admin/event-notifications/NotificationList.js:113
 msgid "The connected Instagram account"
 msgstr "Das verbundene Instagram-Konto"
 
-#: src/Admin/event-notifications/NotificationList.js:89
+#: src/Admin/event-notifications/NotificationList.js:116
 msgid "Subscribers of this event feed, chosen by Fair Audience"
 msgstr "Abonnenten dieses Ereignis-Feeds, ausgewählt von Fair Audience"
 
-#: src/Admin/event-notifications/NotificationList.js:94
+#: src/Admin/event-notifications/NotificationList.js:121
 msgid "No address yet"
 msgstr "Noch keine Adresse"
 
-#: src/Admin/event-notifications/NotificationList.js:181
+#: src/Admin/event-notifications/NotificationList.js:208
 msgid "All feeds"
 msgstr "Alle Feeds"
 
-#: src/Admin/event-notifications/NotificationList.js:212
+#: src/Admin/event-notifications/NotificationList.js:239
 msgid "There is no notification yet. Add one below."
 msgstr "Es gibt noch keine Benachrichtigung. Fügen Sie unten eine hinzu."
 
 #. translators: %s: event feed name
-#: src/Admin/event-notifications/NotificationList.js:220
+#: src/Admin/event-notifications/NotificationList.js:247
 #, js-format
 msgid "No notification sends events from “%s”."
 msgstr "Keine Benachrichtigung sendet Events von „%s“."
 
 #. translators: 1: the typed search, 2: event feed name
-#: src/Admin/event-notifications/NotificationList.js:227
+#: src/Admin/event-notifications/NotificationList.js:254
 #, js-format
 msgid "No notification of “%2$s” matches “%1$s”."
 msgstr "Keine Benachrichtigung von „%2$s“ entspricht „%1$s“."
 
 #. translators: %s: the typed search
-#: src/Admin/event-notifications/NotificationList.js:234
+#: src/Admin/event-notifications/NotificationList.js:261
 #, js-format
 msgid "No notification matches “%s”."
 msgstr "Keine Benachrichtigung entspricht „%s“."
 
 #. translators: %s: error message
-#: src/Admin/event-notifications/NotificationList.js:335
+#: src/Admin/event-notifications/NotificationList.js:400
 #, js-format
 msgid "The WhatsApp feeds could not be refreshed, so what is shown may be out of date. %s"
 msgstr "Die WhatsApp-Feeds konnten nicht aktualisiert werden, daher kann das Angezeigte veraltet sein. %s"
 
 #. translators: %s: error message
-#: src/Admin/event-notifications/NotificationList.js:344
+#: src/Admin/event-notifications/NotificationList.js:409
 #, js-format
 msgid "The WhatsApp feeds could not be loaded, so they are missing from the list. %s"
 msgstr "Die WhatsApp-Feeds konnten nicht geladen werden, daher fehlen sie in der Liste. %s"
 
 #. translators: %s: the typed search
-#: src/Admin/event-notifications/NotificationList.js:356
+#: src/Admin/event-notifications/NotificationList.js:421
 #, js-format
 msgid "Search: %s"
 msgstr "Suche: %s"
 
 #. translators: %s: event feed name
-#: src/Admin/event-notifications/NotificationList.js:365
+#: src/Admin/event-notifications/NotificationList.js:430
 #, js-format
 msgid "Event feed: %s"
 msgstr "Ereignis-Feed: %s"
 
-#: src/Admin/event-notifications/NotificationList.js:402
+#: src/Admin/event-notifications/NotificationList.js:467
 msgid "Search notifications"
 msgstr "Benachrichtigungen durchsuchen"
 
-#: src/Admin/event-notifications/NotificationList.js:403
+#: src/Admin/event-notifications/NotificationList.js:468
 msgid "By name, kind, address or chat."
 msgstr "Nach Name, Art, Adresse oder Chat."
 
-#: src/Admin/event-notifications/NotificationList.js:419
+#: src/Admin/event-notifications/NotificationList.js:484
 msgid "Event feed"
 msgstr "Event-Feed"
 
-#: src/Admin/event-notifications/NotificationList.js:420
+#: src/Admin/event-notifications/NotificationList.js:485
 msgid "Shows the notifications that send events from this feed."
 msgstr "Zeigt die Benachrichtigungen an, die Events von diesem Feed senden."
 
-#: src/Admin/event-notifications/NotificationList.js:441
+#: src/Admin/event-notifications/NotificationList.js:506
 msgid "Show all feeds"
 msgstr "Alle Feeds anzeigen"
 
 #. translators: %s: event feed slug
-#: src/Admin/event-notifications/NotificationList.js:449
+#: src/Admin/event-notifications/NotificationList.js:514
 #, js-format
 msgid "The event feed “%s” is not available: it does not exist, was deleted or is turned off. No notification is listed for it."
 msgstr "Der Event-Feed „%s“ ist nicht verfügbar: er existiert nicht, wurde gelöscht oder ist deaktiviert. Für ihn ist keine Benachrichtigung aufgelistet."
 
-#: src/Admin/event-notifications/NotificationList.js:466
+#: src/Admin/event-notifications/NotificationList.js:531
 msgid "Add your first notification"
 msgstr "Fügen Sie Ihre erste Benachrichtigung hinzu"
 
-#: src/Admin/event-notifications/NotificationList.js:487
+#: src/Admin/event-notifications/NotificationList.js:553
 msgid "Notifications"
 msgstr "Benachrichtigungen"
 
-#: src/Admin/event-notifications/NotificationList.js:496
-#: src/Admin/event-notifications/NotificationRow.js:116
-#: src/Admin/event-notifications/WhatsAppRow.js:63
-msgid "Sends to"
-msgstr "Sendet an"
-
-#: src/Admin/event-notifications/NotificationList.js:499
-#: src/Admin/event-notifications/NotificationRow.js:122
-#: src/Admin/event-notifications/SaleAlertsSection.js:320
-#: src/Admin/event-notifications/SaleAlertsSection.js:354
-#: src/Admin/event-notifications/WhatsAppRow.js:69
-#: src/Admin/manage-event/EventSignups.js:623
-#: src/Admin/manage-event/OnlinePayments.js:382
-#: src/Admin/manage-event/PurchasePayments.js:306
-#: src/Admin/manage-event/SignupExportModal.js:135
-#: src/Admin/payment-history/FindingModal.js:598
-#: src/Admin/payment-history/FindingsPanel.js:348
-msgid "Status"
-msgstr "Status"
-
-#: src/Admin/event-notifications/NotificationList.js:502
-#: src/Admin/event-notifications/NotificationRow.js:135
-#: src/Admin/event-notifications/WhatsAppRow.js:76
-msgid "Next send"
-msgstr "Nächster Versand"
-
-#: src/Admin/event-notifications/NotificationList.js:505
-#: src/Admin/event-notifications/NotificationRow.js:141
-#: src/Admin/event-notifications/WhatsAppRow.js:80
-msgid "Latest send or test"
-msgstr "Letzter Versand oder Test"
-
-#: src/Admin/event-notifications/NotificationList.js:508
-#: src/Admin/manage-event/EventCashOperations.js:253
-#: src/Admin/manage-event/EventSignups.js:1098
-#: src/Admin/venues/VenuesApp.js:721
-msgid "Actions"
-msgstr "Aktionen"
-
-#: src/Admin/event-notifications/NotificationList.js:551
+#: src/Admin/event-notifications/NotificationList.js:582
 msgid "Loading WhatsApp feeds…"
 msgstr "WhatsApp-Feeds werden geladen…"
 
-#: src/Admin/event-notifications/NotificationList.js:558
+#: src/Admin/event-notifications/NotificationList.js:589
 msgid "Notification pages"
 msgstr "Benachrichtigungsseiten"
-
-#: src/Admin/event-notifications/NotificationRow.js:127
-msgid "On"
-msgstr "An"
-
-#: src/Admin/event-notifications/NotificationRow.js:131
-msgid "Paused"
-msgstr "Pausiert"
-
-#: src/Admin/event-notifications/NotificationRow.js:138
-#: src/Admin/event-notifications/WhatsAppRow.js:77
-msgid "Not scheduled"
-msgstr "Nicht geplant"
-
-#: src/Admin/event-notifications/NotificationRow.js:166
-#: src/Admin/event-notifications/WhatsAppRow.js:92
-msgid "Nothing sent yet"
-msgstr "Noch nichts versendet"
-
-#. translators: %s: notification name
-#: src/Admin/event-notifications/NotificationRow.js:175
-#, js-format
-msgid "Edit “%s”"
-msgstr "„%s“ bearbeiten"
-
-#. translators: %s: operation, e.g. "Cash income of €115.00 on 2026-11-13"
-#: src/Admin/event-notifications/NotificationRow.js:190
-#: src/Admin/manage-event/EventCashOperations.js:341
-#, js-format
-msgid "More actions for “%s”"
-msgstr "Weitere Aktionen für „%s“"
 
 #: src/Admin/event-notifications/SaleAlertsSection.js:38
 msgid "Sent in a digest"
@@ -6706,113 +6894,83 @@ msgid "Telegram message %1$d of %2$d"
 msgstr "Telegram-Nachricht %1$d von %2$d"
 
 #. translators: 1: notification name, 2: error message
-#: src/Admin/event-notifications/useDeleteAction.js:84
+#: src/Admin/event-notifications/useDeleteAction.js:93
 #, js-format
 msgid "“%1$s” was not deleted: %2$s"
 msgstr "„%1$s“ wurde nicht gelöscht: %2$s"
 
-#: src/Admin/event-notifications/useDeleteAction.js:88
+#: src/Admin/event-notifications/useDeleteAction.js:97
 msgid "Failed to delete the notification. Please try again."
 msgstr "Benachrichtigung konnte nicht gelöscht werden. Bitte versuchen Sie es erneut."
 
-#: src/Admin/event-notifications/useDeleteAction.js:104
-#: src/Admin/manage-event/EventCashOperations.js:330
-#: src/Admin/manage-event/EventSignups.js:1292
-#: src/Admin/venues/VenuesApp.js:801
-msgid "Delete"
-msgstr "Löschen"
-
 #. translators: %s: notification name
-#: src/Admin/event-notifications/useDeleteAction.js:113
+#: src/Admin/event-notifications/useDeleteAction.js:117
 #, js-format
 msgid "Delete notification — %s"
 msgstr "Benachrichtigung löschen — %s"
 
-#: src/Admin/event-notifications/useDeleteAction.js:116
+#: src/Admin/event-notifications/useDeleteAction.js:120
 msgid "Delete notification"
 msgstr "Benachrichtigung löschen"
 
-#: src/Admin/event-notifications/useDeleteAction.js:117
+#: src/Admin/event-notifications/useDeleteAction.js:121
 #: src/Admin/manage-event/EventCashOperations.js:690
-#: src/Admin/venues/VenuesApp.js:822
+#: src/Admin/venues/VenuesApp.js:843
 msgid "Deleting…"
 msgstr "Wird gelöscht…"
 
 #. translators: 1: notification name, 2: its kind, e.g. "Telegram", 3: who or where it sends to
-#: src/Admin/event-notifications/useDeleteAction.js:128
+#: src/Admin/event-notifications/useDeleteAction.js:132
 #, js-format
 msgid "Delete the notification “%1$s” (%2$s), which sends to: %3$s?"
 msgstr "Die Benachrichtigung „%1$s“ (%2$s) löschen, die an folgende Adresse gesendet wird: %3$s?"
 
 #. translators: 1: notification kind, e.g. "Telegram", 2: who or where it sends to
-#: src/Admin/event-notifications/useDeleteAction.js:138
+#: src/Admin/event-notifications/useDeleteAction.js:142
 #, js-format
 msgid "Delete the unnamed %1$s notification, which sends to: %2$s?"
 msgstr "Die unbenannte %1$s-Benachrichtigung löschen, die an folgende Adresse gesendet wird: %2$s?"
 
 #. translators: %s: date and time of the next scheduled send
-#: src/Admin/event-notifications/useDeleteAction.js:151
+#: src/Admin/event-notifications/useDeleteAction.js:155
 #, js-format
 msgid "Its next send, planned for %s, and every later one are cancelled."
 msgstr "Der nächste geplante Versand für %s und alle späteren Versände werden abgebrochen."
 
-#: src/Admin/event-notifications/useDeleteAction.js:157
+#: src/Admin/event-notifications/useDeleteAction.js:161
 msgid "It will never be scheduled again."
 msgstr "Sie wird nie wieder geplant."
 
-#: src/Admin/event-notifications/useDeleteAction.js:163
+#: src/Admin/event-notifications/useDeleteAction.js:167
 msgid "A send that has already started finishes and is recorded. Messages already delivered cannot be recalled."
 msgstr "Ein bereits gestarteter Versand wird abgeschlossen und aufgezeichnet. Bereits zugestellte Nachrichten können nicht zurückgerufen werden."
 
-#: src/Admin/event-notifications/useDeleteAction.js:169
+#: src/Admin/event-notifications/useDeleteAction.js:173
 msgid "Its past sends and tests stay in All notification history."
 msgstr "Ihre bisherigen Versände und Tests bleiben im Verlauf aller Benachrichtigungen erhalten."
 
-#: src/Admin/event-notifications/useDeleteAction.js:175
+#: src/Admin/event-notifications/useDeleteAction.js:179
 msgid "Other notifications, event feeds, subscribers and connector settings do not change."
 msgstr "Andere Benachrichtigungen, Event-Feeds, Abonnenten und Connector-Einstellungen ändern sich nicht."
 
-#: src/Admin/event-notifications/useDeleteAction.js:182
+#: src/Admin/event-notifications/useDeleteAction.js:186
 msgid "Its unsaved changes are discarded."
 msgstr "Nicht gespeicherte Änderungen werden verworfen."
 
-#: src/Admin/event-notifications/useDeleteAction.js:191
-#: src/Admin/venues/VenuesApp.js:857
+#: src/Admin/event-notifications/useDeleteAction.js:195
+#: src/Admin/venues/VenuesApp.js:878
 msgid "This cannot be undone."
 msgstr "Dies kann nicht rückgängig gemacht werden."
 
 #. translators: 1: notification name, 2: error message
-#: src/Admin/event-notifications/useDuplicateAction.js:58
+#: src/Admin/event-notifications/useDuplicateAction.js:53
 #, js-format
 msgid "“%1$s” was not duplicated: %2$s"
 msgstr "„%1$s“ wurde nicht dupliziert: %2$s"
 
-#: src/Admin/event-notifications/useDuplicateAction.js:62
+#: src/Admin/event-notifications/useDuplicateAction.js:57
 msgid "Failed to duplicate the notification. Please try again."
 msgstr "Fehler beim Duplizieren der Benachrichtigung. Bitte versuchen Sie es erneut."
-
-#: src/Admin/event-notifications/useDuplicateAction.js:76
-msgid "A copy is being made."
-msgstr "Eine Kopie wird erstellt."
-
-#: src/Admin/event-notifications/useDuplicateAction.js:78
-msgid "Cannot be duplicated now, see the warning next to its name."
-msgstr "Kann jetzt nicht dupliziert werden. Beachten Sie die Warnung neben dem Namen."
-
-#: src/Admin/event-notifications/useDuplicateAction.js:86
-msgid "Duplicating…"
-msgstr "Wird dupliziert…"
-
-#: src/Admin/event-notifications/useDuplicateAction.js:87
-#: src/Admin/manage-event/EventTickets.js:3269
-msgid "Duplicate"
-msgstr "Duplizieren"
-
-#. translators: %s: notification name
-#: src/Admin/event-notifications/useDuplicateAction.js:102
-#, js-format
-msgid "Duplicating “%s”…"
-msgstr "„%s“ wird dupliziert…"
 
 #: src/Admin/event-notifications/useNotificationEditor.js:215
 msgid "Failed to build the preview."
@@ -6838,94 +6996,114 @@ msgstr "Erinnern Sie einen Mitarbeiter pro Event-Feed jede Woche auf WhatsApp. D
 msgid "Manage WhatsApp sharing reminders"
 msgstr "WhatsApp-Sharing-Erinnerungen verwalten"
 
-#: src/Admin/event-notifications/WhatsAppRow.js:33
-msgid "(untitled feed)"
-msgstr "(Unbenannter Feed)"
-
-#. translators: %s: event feed name
-#: src/Admin/event-notifications/WhatsAppRow.js:114
-#, js-format
-msgid "More actions for WhatsApp of “%s”"
-msgstr "Weitere Aktionen für WhatsApp von „%s“"
-
 #. translators: %d: number of calendar days before the event that the sales charts start.
-#: src/Admin/event-statistics/EventStatistics.js:53
+#: src/Admin/event-statistics/EventStatistics.js:59
 #, js-format
 msgid "From %d day before the event"
 msgid_plural "From %d days before the event"
 msgstr[0] "Ab %d Tag vor dem Event"
 msgstr[1] "Ab %d Tagen vor dem Event"
 
-#: src/Admin/event-statistics/EventStatistics.js:111
+#: src/Admin/event-statistics/EventStatistics.js:117
 msgid "Download PNG"
 msgstr "PNG herunterladen"
 
-#: src/Admin/event-statistics/EventStatistics.js:331
-#: src/Admin/event-statistics/EventStatistics.js:822
-#: src/Admin/event-statistics/EventStatistics.js:951
+#: src/Admin/event-statistics/EventStatistics.js:356
+#: src/Admin/event-statistics/EventStatistics.js:1018
+#: src/Admin/event-statistics/EventStatistics.js:1026
+#: src/Admin/event-statistics/EventStatistics.js:1167
 #: src/Admin/manage-event/PurchasePayments.js:38
 msgid "Tickets"
 msgstr "Tickets"
 
-#: src/Admin/event-statistics/EventStatistics.js:381
+#: src/Admin/event-statistics/EventStatistics.js:472
+msgid "Week"
+msgstr "Woche"
+
+#: src/Admin/event-statistics/EventStatistics.js:493
+msgid "Cumulative"
+msgstr "Kumulativ"
+
+#: src/Admin/event-statistics/EventStatistics.js:494
+#: ../fair-events-shared/src/recurrence.js:13
+msgid "Weekly"
+msgstr "Wöchentlich"
+
+#: src/Admin/event-statistics/EventStatistics.js:500
+msgid "Sales view"
+msgstr "Verkaufsansicht"
+
+#: src/Admin/event-statistics/EventStatistics.js:559
 msgid "Full"
 msgstr "Voll"
 
 #. translators: %d: number of places taken beyond the capacity limit.
-#: src/Admin/event-statistics/EventStatistics.js:388
+#: src/Admin/event-statistics/EventStatistics.js:566
 #, js-format
 msgid "Over capacity by %d place"
 msgid_plural "Over capacity by %d places"
 msgstr[0] "Kapazität um %d Platz überschritten"
 msgstr[1] "Kapazität um %d Plätze überschritten"
 
-#: src/Admin/event-statistics/EventStatistics.js:412
+#: src/Admin/event-statistics/EventStatistics.js:590
 msgid "Places taken"
 msgstr "Belegte Plätze"
 
-#: src/Admin/event-statistics/EventStatistics.js:416
+#: src/Admin/event-statistics/EventStatistics.js:594
 #: src/Admin/manage-event/EventTickets.js:2271
 #: src/Admin/manage-event/EventTickets.js:3035
 msgid "Capacity"
 msgstr "Kapazität"
 
-#: src/Admin/event-statistics/EventStatistics.js:419
+#: src/Admin/event-statistics/EventStatistics.js:597
 #: src/Admin/manage-event/EventTickets.js:2432
 #: src/Admin/manage-event/EventTickets.js:2790
 #: src/Admin/manage-event/EventTickets.js:3186
 msgid "Unlimited"
 msgstr "Unbegrenzt"
 
-#: src/Admin/event-statistics/EventStatistics.js:425
+#: src/Admin/event-statistics/EventStatistics.js:603
 msgid "Remaining"
 msgstr "Verbleibend"
 
-#: src/Admin/event-statistics/EventStatistics.js:492
+#: src/Admin/event-statistics/EventStatistics.js:671
 msgid "Event sales statistics could not be loaded."
 msgstr "Ereignisverkaufsstatistiken konnten nicht geladen werden."
 
-#: src/Admin/event-statistics/EventStatistics.js:549
+#: src/Admin/event-statistics/EventStatistics.js:730
+msgid "Tickets sold per week"
+msgstr "Pro Woche verkaufte Tickets"
+
+#: src/Admin/event-statistics/EventStatistics.js:731
 msgid "Cumulative tickets sold"
 msgstr "Kumulativ verkaufte Tickets"
 
-#: src/Admin/event-statistics/EventStatistics.js:550
+#: src/Admin/event-statistics/EventStatistics.js:733
+msgid "Sales amount per week"
+msgstr "Verkaufsbetrag pro Woche"
+
+#: src/Admin/event-statistics/EventStatistics.js:734
 msgid "Cumulative sales amount"
 msgstr "Kumulativer Verkaufsbetrag"
 
-#: src/Admin/event-statistics/EventStatistics.js:569
+#: src/Admin/event-statistics/EventStatistics.js:735
+msgid "Net sales amount"
+msgstr "Netto-Verkaufsbetrag"
+
+#: src/Admin/event-statistics/EventStatistics.js:752
 msgid "The chart image could not be downloaded. Please try again."
 msgstr "Das Diagrammbild konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut."
 
-#: src/Admin/event-statistics/EventStatistics.js:625
+#: src/Admin/event-statistics/EventStatistics.js:808
 msgid "Revenue isn’t available because payment information can’t be read: the payment tables are missing."
 msgstr "Umsatz ist nicht verfügbar, da Zahlungsinformationen nicht gelesen werden können: Die Zahlungstabellen fehlen."
 
-#: src/Admin/event-statistics/EventStatistics.js:639
+#: src/Admin/event-statistics/EventStatistics.js:822
 msgid "Review payment history"
 msgstr "Zahlungsverlauf überprüfen"
 
 #. translators: %d: number of paid payments not yet linked to this event's purchases.
-#: src/Admin/event-statistics/EventStatistics.js:651
+#: src/Admin/event-statistics/EventStatistics.js:834
 #, js-format
 msgid "Revenue is incomplete: %d paid payment isn’t linked to this event’s purchases yet. The total shows only linked payments."
 msgid_plural "Revenue is incomplete: %d paid payments aren’t linked to this event’s purchases yet. The total shows only linked payments."
@@ -6933,13 +7111,13 @@ msgstr[0] "Umsatz ist unvollständig: %d bezahlte Zahlung ist noch nicht mit den
 msgstr[1] "Umsatz ist unvollständig: %d bezahlte Zahlungen sind noch nicht mit den Käufen dieses Events verknüpft. Die Summe zeigt nur verknüpfte Zahlungen."
 
 #. translators: %s: comma-separated currency codes excluded from event revenue.
-#: src/Admin/event-statistics/EventStatistics.js:665
+#: src/Admin/event-statistics/EventStatistics.js:848
 #, js-format
 msgid "Some payments were excluded because they use different currencies: %s."
 msgstr "Einige Zahlungen wurden ausgeschlossen, da sie unterschiedliche Währungen verwenden: %s."
 
 #. translators: %d: number of tickets on the printed list
-#: src/Admin/event-statistics/EventStatistics.js:679
+#: src/Admin/event-statistics/EventStatistics.js:862
 #: src/Admin/manage-event/signup-print.js:193
 #, js-format
 msgid "%d ticket"
@@ -6947,98 +7125,98 @@ msgid_plural "%d tickets"
 msgstr[0] "%d Ticket"
 msgstr[1] "%d Tickets"
 
-#: src/Admin/event-statistics/EventStatistics.js:695
+#: src/Admin/event-statistics/EventStatistics.js:878
 msgid "(incomplete)"
 msgstr "(unvollständig)"
 
-#: src/Admin/event-statistics/EventStatistics.js:704
+#: src/Admin/event-statistics/EventStatistics.js:887
 msgid "Revenue unavailable"
 msgstr "Umsatz nicht verfügbar"
 
 #. translators: %s: formatted amount of whole-series pass revenue covering this occurrence.
-#: src/Admin/event-statistics/EventStatistics.js:715
+#: src/Admin/event-statistics/EventStatistics.js:898
 #, js-format
 msgid "Plus %s from series passes, counted on the series’ first date"
 msgstr "Plus %s aus Serienkartenverkäufen, gezählt am ersten Datum der Serie"
 
 #. translators: %d: calendar days until the event.
-#: src/Admin/event-statistics/EventStatistics.js:729
+#: src/Admin/event-statistics/EventStatistics.js:912
 #, js-format
 msgid "%d day until the event"
 msgid_plural "%d days until the event"
 msgstr[0] "%d Tag bis zum Event"
 msgstr[1] "%d Tage bis zum Event"
 
-#: src/Admin/event-statistics/EventStatistics.js:742
+#: src/Admin/event-statistics/EventStatistics.js:925
 msgid "No tickets have been confirmed for this date yet. The charts fill in as tickets are confirmed."
 msgstr "Für dieses Datum wurden noch keine Tickets bestätigt. Die Diagramme werden ausgefüllt, wenn Tickets bestätigt werden."
 
-#: src/Admin/event-statistics/EventStatistics.js:752
+#: src/Admin/event-statistics/EventStatistics.js:935
 msgid "Counts confirmed tickets only. Pending, failed, expired, cancelled, and refunded tickets are not included."
 msgstr "Zählt nur bestätigte Tickets. Ausstehende, fehlgeschlagene, abgelaufene, stornierte und rückerstattete Tickets sind nicht enthalten."
 
 #. translators: %d: number of purchases with missing ticket records.
-#: src/Admin/event-statistics/EventStatistics.js:761
+#: src/Admin/event-statistics/EventStatistics.js:944
 #, js-format
 msgid "%d purchase has fewer ticket records than tickets bought. Its missing tickets are not counted until their records are created."
 msgid_plural "%d purchases have fewer ticket records than tickets bought. Their missing tickets are not counted until their records are created."
 msgstr[0] "%d Kauf hat weniger Ticketdatensätze als gekaufte Tickets. Die fehlenden Tickets werden nicht gezählt, bis ihre Datensätze erstellt werden."
 msgstr[1] "%d Käufe haben weniger Ticketdatensätze als gekaufte Tickets. Die fehlenden Tickets werden nicht gezählt, bis ihre Datensätze erstellt werden."
 
-#: src/Admin/event-statistics/EventStatistics.js:784
+#: src/Admin/event-statistics/EventStatistics.js:967
 msgid "Sales history"
 msgstr "Verkaufsverlauf"
 
-#: src/Admin/event-statistics/EventStatistics.js:861
-msgid "Net sales amount"
-msgstr "Netto-Verkaufsbetrag"
+#: src/Admin/event-statistics/EventStatistics.js:988
+msgid "Shows every completed week within the selected period, and the week the event ends in. Sales count in the week they were made."
+msgstr "Zeigt jede abgeschlossene Woche innerhalb des ausgewählten Zeitraums und die Woche, in der die Veranstaltung endet. Verkäufe werden in der Woche gezählt, in der sie getätigt wurden."
 
-#: src/Admin/event-statistics/EventStatistics.js:872
+#: src/Admin/event-statistics/EventStatistics.js:1088
 msgid "Incomplete: only payments linked to this event’s purchases are included."
 msgstr "Unvollständig: Nur Zahlungen, die mit den Käufen dieses Events verknüpft sind, sind enthalten."
 
-#: src/Admin/event-statistics/EventStatistics.js:889
+#: src/Admin/event-statistics/EventStatistics.js:1105
 msgid "Tickets per activity"
 msgstr "Tickets pro Aktivität"
 
-#: src/Admin/event-statistics/EventStatistics.js:896
+#: src/Admin/event-statistics/EventStatistics.js:1112
 msgid "No activities recorded for confirmed tickets."
 msgstr "Keine Aktivitäten für bestätigte Tickets aufgezeichnet."
 
-#: src/Admin/event-statistics/EventStatistics.js:909
-#: src/Admin/event-statistics/EventStatistics.js:939
+#: src/Admin/event-statistics/EventStatistics.js:1125
+#: src/Admin/event-statistics/EventStatistics.js:1155
 msgid "Activities per ticket"
 msgstr "Aktivitäten pro Ticket"
 
-#: src/Admin/event-statistics/EventStatistics.js:916
+#: src/Admin/event-statistics/EventStatistics.js:1132
 msgid "No confirmed tickets to chart."
 msgstr "Keine bestätigten Tickets zum Darstellen."
 
-#: src/Admin/event-statistics/EventStatistics.js:966
+#: src/Admin/event-statistics/EventStatistics.js:1182
 msgid "Capacity shows the places taken right now: confirmed tickets and tickets held while their payment is in progress. This can be more than the confirmed tickets sold."
 msgstr "Die Kapazität zeigt die aktuell belegten Plätze: bestätigte Tickets und Tickets, die während einer laufenden Zahlung reserviert sind. Das können mehr sein als die bestätigten verkauften Tickets."
 
-#: src/Admin/event-statistics/EventStatistics.js:972
+#: src/Admin/event-statistics/EventStatistics.js:1188
 msgid "Event capacity"
 msgstr "Kapazität der Veranstaltung"
 
-#: src/Admin/event-statistics/EventStatistics.js:981
+#: src/Admin/event-statistics/EventStatistics.js:1197
 msgid "Capacity by ticket type"
 msgstr "Kapazität nach Tickettyp"
 
-#: src/Admin/event-statistics/EventStatistics.js:988
+#: src/Admin/event-statistics/EventStatistics.js:1204
 msgid "This event has no ticket types."
 msgstr "Diese Veranstaltung hat keine Tickettypen."
 
-#: src/Admin/event-statistics/EventStatistics.js:999
+#: src/Admin/event-statistics/EventStatistics.js:1215
 msgid "Each ticket type has one limit for the whole series, so these places are counted across all its dates."
 msgstr "Jeder Tickettyp hat ein Limit für die gesamte Serie, daher werden diese Plätze über alle ihre Termine gezählt."
 
-#: src/Admin/event-statistics/EventStatistics.js:1012
+#: src/Admin/event-statistics/EventStatistics.js:1228
 msgid "Capacity by activity"
 msgstr "Kapazität nach Aktivität"
 
-#: src/Admin/event-statistics/EventStatistics.js:1019
+#: src/Admin/event-statistics/EventStatistics.js:1235
 msgid "This event has no activities."
 msgstr "Diese Veranstaltung hat keine Aktivitäten."
 
@@ -7188,7 +7366,7 @@ msgid "What the expense was for."
 msgstr "Wofür die Ausgabe bestimmt war."
 
 #: src/Admin/manage-event/EditInstancesModal.js:41
-#: src/Admin/manage-event/ManageEventApp.js:1606
+#: src/Admin/manage-event/ManageEventApp.js:1559
 msgid "Edit instances"
 msgstr "Instanzen bearbeiten"
 
@@ -7205,7 +7383,7 @@ msgid "Restore"
 msgstr "Wiederherstellen"
 
 #: src/Admin/manage-event/EditInstancesModal.js:92
-#: src/Admin/manage-event/EventLinkModal.js:404
+#: src/Admin/manage-event/EventLinkModal.js:359
 #: src/Admin/manage-event/SignupExportModal.js:530
 #: ../fair-events-shared/src/TicketEditModal.js:442
 #: ../fair-events-shared/src/TicketEditModal.js:529
@@ -7265,6 +7443,11 @@ msgstr "Vorgang"
 msgid "Amount"
 msgstr "Betrag"
 
+#: src/Admin/manage-event/EventCashOperations.js:253
+#: src/Admin/manage-event/EventSignups.js:1098
+msgid "Actions"
+msgstr "Aktionen"
+
 #: src/Admin/manage-event/EventCashOperations.js:265
 msgid "(no note)"
 msgstr "(keine Notiz)"
@@ -7274,6 +7457,12 @@ msgstr "(keine Notiz)"
 #, js-format
 msgid "Entry #%1$d, %2$s"
 msgstr "Eintrag #%1$d, %2$s"
+
+#. translators: %s: operation, e.g. "Cash income of €115.00 on 2026-11-13"
+#: src/Admin/manage-event/EventCashOperations.js:341
+#, js-format
+msgid "More actions for “%s”"
+msgstr "Weitere Aktionen für „%s“"
 
 #: src/Admin/manage-event/EventCashOperations.js:351
 msgid "Open in Fair Finance"
@@ -7467,12 +7656,12 @@ msgid "Published"
 msgstr "Veröffentlicht"
 
 #: src/Admin/manage-event/EventContextHeader.js:300
-#: src/Admin/manage-event/ManageEventApp.js:1891
+#: src/Admin/manage-event/ManageEventApp.js:1836
 msgid "Publish event"
 msgstr "Veranstaltung veröffentlichen"
 
 #: src/Admin/manage-event/EventContextHeader.js:301
-#: src/Admin/manage-event/ManageEventApp.js:1890
+#: src/Admin/manage-event/ManageEventApp.js:1835
 msgid "Move to draft"
 msgstr "In Entwurf verschieben"
 
@@ -7521,75 +7710,75 @@ msgstr "Kein Budget"
 msgid "Save budget"
 msgstr "Budget speichern"
 
-#: src/Admin/manage-event/EventLinkModal.js:77
+#: src/Admin/manage-event/EventLinkModal.js:79
 msgid "Failed to update the link."
 msgstr "Fehler beim Aktualisieren des Links."
 
-#: src/Admin/manage-event/EventLinkModal.js:103
+#: src/Admin/manage-event/EventLinkModal.js:105
 msgid "Failed to create post."
 msgstr "Fehler beim Erstellen des Beitrags."
 
-#: src/Admin/manage-event/EventLinkModal.js:146
+#: src/Admin/manage-event/EventLinkModal.js:130
 msgid "Failed to link post."
 msgstr "Fehler beim Verknüpfen des Beitrags."
 
-#: src/Admin/manage-event/EventLinkModal.js:168
+#: src/Admin/manage-event/EventLinkModal.js:152
 msgid "Failed to unlink post."
 msgstr "Fehler beim Trennen des Beitrags."
 
-#: src/Admin/manage-event/EventLinkModal.js:177
+#: src/Admin/manage-event/EventLinkModal.js:161
 msgid "Where does this event link to?"
 msgstr "Worauf verlinkt dieses Ereignis?"
 
 #. translators: %d: number of linked posts
-#: src/Admin/manage-event/EventLinkModal.js:193
+#: src/Admin/manage-event/EventLinkModal.js:177
 #, js-format
 msgid "This event is linked to %d post."
 msgid_plural "This event is linked to %d posts."
 msgstr[0] "Dieses Event ist mit %d Beitrag verknüpft."
 msgstr[1] "Dieses Event ist mit %d Beiträgen verknüpft."
 
-#: src/Admin/manage-event/EventLinkModal.js:217
+#: src/Admin/manage-event/EventLinkModal.js:201
 msgid "Primary"
 msgstr "Primär"
 
-#: src/Admin/manage-event/EventLinkModal.js:228
+#: src/Admin/manage-event/EventLinkModal.js:212
 msgid "View Entry"
 msgstr "Eintrag anzeigen"
 
-#: src/Admin/manage-event/EventLinkModal.js:237
+#: src/Admin/manage-event/EventLinkModal.js:221
 msgid "Edit Post"
 msgstr "Beitrag bearbeiten"
 
-#: src/Admin/manage-event/EventLinkModal.js:248
+#: src/Admin/manage-event/EventLinkModal.js:232
 msgid "Unlink"
 msgstr "Verknüpfung aufheben"
 
-#: src/Admin/manage-event/EventLinkModal.js:258
+#: src/Admin/manage-event/EventLinkModal.js:242
 msgid "Link type"
 msgstr "Link-Typ"
 
-#: src/Admin/manage-event/EventLinkModal.js:306
+#: src/Admin/manage-event/EventLinkModal.js:290
 msgid "Set external link"
 msgstr "Externen Link festlegen"
 
-#: src/Admin/manage-event/EventLinkModal.js:323
+#: src/Admin/manage-event/EventLinkModal.js:307
 msgid "Confirm"
 msgstr "Bestätigen"
 
-#: src/Admin/manage-event/EventLinkModal.js:333
+#: src/Admin/manage-event/EventLinkModal.js:317
 msgid "Post type"
 msgstr "Beitragstyp"
 
-#: src/Admin/manage-event/EventLinkModal.js:347
+#: src/Admin/manage-event/EventLinkModal.js:331
 msgid "Create New Post"
 msgstr "Neuen Beitrag erstellen"
 
-#: src/Admin/manage-event/EventLinkModal.js:352
+#: src/Admin/manage-event/EventLinkModal.js:336
 msgid "Link Existing Post"
 msgstr "Vorhandenen Beitrag verknüpfen"
 
-#: src/Admin/manage-event/EventLinkModal.js:395
+#: src/Admin/manage-event/EventLinkModal.js:350
 msgid "Link Post"
 msgstr "Beitrag verknüpfen"
 
@@ -7797,7 +7986,7 @@ msgid "Hide details"
 msgstr "Details ausblenden"
 
 #: src/Admin/manage-event/EventSignups.js:477
-#: src/Admin/manage-event/ManageEventApp.js:1375
+#: src/Admin/manage-event/ManageEventApp.js:1328
 msgid "Details"
 msgstr "Details"
 
@@ -8002,7 +8191,7 @@ msgid "The registration could not be deleted. Try again."
 msgstr "Die Anmeldung konnte nicht gelöscht werden. Versuche es erneut."
 
 #: src/Admin/manage-event/EventSignups.js:1527
-#: src/Admin/manage-event/ManageEventApp.js:1114
+#: src/Admin/manage-event/ManageEventApp.js:1067
 #: src/Admin/manage-event/signup-print.js:190
 msgid "List"
 msgstr "Liste"
@@ -8022,6 +8211,7 @@ msgstr "Zusammenfassung"
 
 #: src/Admin/manage-event/EventSignups.js:1565
 #: src/Admin/manage-event/SignupExportModal.js:423
+#: src/Admin/venues/VenuesApp.js:686
 msgid "Export"
 msgstr "Exportieren"
 
@@ -8398,7 +8588,7 @@ msgid "Includes the complete day of the last occurrence."
 msgstr "Umfasst den kompletten Tag des letzten Vorkommens."
 
 #: src/Admin/manage-event/EventTickets.js:2177
-#: src/Admin/manage-event/ManageEventApp.js:1095
+#: src/Admin/manage-event/ManageEventApp.js:1048
 msgid "Prices"
 msgstr "Preise"
 
@@ -9016,88 +9206,56 @@ msgstr "Der Veranstaltungsbeginn liegt nicht innerhalb genau einer Preisperiode.
 msgid "Some prices are not configured. Do not treat them as free; check the Prices tab."
 msgstr "Einige Preise sind nicht konfiguriert. Behandeln Sie sie nicht als kostenlos; prüfen Sie die Registerkarte „Preise“."
 
-#: src/Admin/manage-event/ManageEventApp.js:200
+#: src/Admin/manage-event/ManageEventApp.js:204
 msgid "No event date ID specified."
 msgstr "Keine Ereignisdatum-ID angegeben."
 
-#: src/Admin/manage-event/ManageEventApp.js:219
+#: src/Admin/manage-event/ManageEventApp.js:223
 msgid "Failed to load event date."
 msgstr "Fehler beim Laden des Ereignisdatums."
 
-#: src/Admin/manage-event/ManageEventApp.js:266
+#: src/Admin/manage-event/ManageEventApp.js:270
 msgid "Failed to create category."
 msgstr "Kategorie konnte nicht erstellt werden."
 
-#: src/Admin/manage-event/ManageEventApp.js:383
+#: src/Admin/manage-event/ManageEventApp.js:387
 msgid "The series timing could not be restored. Please try again."
 msgstr "Die Zeiten der Serie konnten nicht wiederhergestellt werden. Bitte versuche es erneut."
 
-#: src/Admin/manage-event/ManageEventApp.js:436
+#: src/Admin/manage-event/ManageEventApp.js:440
 msgid "Some selected categories were not saved. Please try again."
 msgstr "Einige ausgewählte Kategorien wurden nicht gespeichert. Bitte versuchen Sie es erneut."
 
-#: src/Admin/manage-event/ManageEventApp.js:448
+#: src/Admin/manage-event/ManageEventApp.js:452
 msgid "Event updated successfully."
 msgstr "Ereignis erfolgreich aktualisiert."
 
-#: src/Admin/manage-event/ManageEventApp.js:452
+#: src/Admin/manage-event/ManageEventApp.js:456
 msgid "Failed to update event."
 msgstr "Fehler beim Aktualisieren des Ereignisses."
 
-#: src/Admin/manage-event/ManageEventApp.js:496
-msgid "The event could not be deleted. Try again."
-msgstr "Das Event konnte nicht gelöscht werden. Bitte versuchen Sie es erneut."
-
-#. translators: 1: title of the series, 2: number of dates in the series
-#: src/Admin/manage-event/ManageEventApp.js:518
-#, js-format
-msgid "Delete series — %1$s (%2$d date)"
-msgid_plural "Delete series — %1$s (%2$d dates)"
-msgstr[0] "Reihe löschen — %1$s (%2$d Datum)"
-msgstr[1] "Reihe löschen — %1$s (%2$d Daten)"
-
-#. translators: 1: event title, 2: event date and time
-#: src/Admin/manage-event/ManageEventApp.js:531
-#, js-format
-msgid "Delete event — %1$s, %2$s"
-msgstr "Event löschen — %1$s, %2$s"
-
-#. translators: 1: event title, 2: number of occurrences
-#: src/Admin/manage-event/ManageEventApp.js:544
-#, js-format
-msgid "Delete %1$s and its %2$d occurrence? This cannot be undone."
-msgid_plural "Delete %1$s and its %2$d occurrences? This cannot be undone."
-msgstr[0] "Lösche %1$s und sein %2$d Vorkommen? Dies kann nicht rückgängig gemacht werden."
-msgstr[1] "Lösche %1$s und seine %2$d Vorkommen? Dies kann nicht rückgängig gemacht werden."
-
-#. translators: 1: event title, 2: event date
-#: src/Admin/manage-event/ManageEventApp.js:557
-#, js-format
-msgid "Delete %1$s on %2$s? This cannot be undone."
-msgstr "Löschen Sie %1$s am %2$s? Dies kann nicht rückgängig gemacht werden."
-
 #. translators: %s: event title
-#: src/Admin/manage-event/ManageEventApp.js:593
+#: src/Admin/manage-event/ManageEventApp.js:546
 #, js-format
 msgid "Series %s ended."
 msgstr "Serie %s beendet."
 
 #. translators: %s: error message
-#: src/Admin/manage-event/ManageEventApp.js:629
+#: src/Admin/manage-event/ManageEventApp.js:582
 #, js-format
 msgid "The series was not ended: %s The dates listed here are the ones saved now."
 msgstr "Die Serie wurde nicht beendet: %s Die hier aufgeführten Termine sind die aktuell gespeicherten."
 
-#: src/Admin/manage-event/ManageEventApp.js:634
+#: src/Admin/manage-event/ManageEventApp.js:587
 msgid "Failed to end the series."
 msgstr "Fehler beim Beenden der Serie."
 
-#: src/Admin/manage-event/ManageEventApp.js:641
+#: src/Admin/manage-event/ManageEventApp.js:594
 msgid "Could not confirm whether the series was ended. Reload the page to see its current dates before trying again."
 msgstr "Es konnte nicht bestätigt werden, ob die Serie beendet wurde. Laden Sie die Seite neu, um die aktuellen Termine zu sehen, bevor Sie es erneut versuchen."
 
 #. translators: %d: number of dates in the series
-#: src/Admin/manage-event/ManageEventApp.js:677
+#: src/Admin/manage-event/ManageEventApp.js:630
 #, js-format
 msgid "Irregular series · %d date"
 msgid_plural "Irregular series · %d dates"
@@ -9105,71 +9263,71 @@ msgstr[0] "Unregelmäßige Serie · %d Datum"
 msgstr[1] "Unregelmäßige Serie · %d Daten"
 
 #. translators: 1: frequency label (e.g. Weekly), 2: number of dates, 3: end date
-#: src/Admin/manage-event/ManageEventApp.js:709
+#: src/Admin/manage-event/ManageEventApp.js:662
 #, js-format
 msgid "Repeats %1$s · %2$d dates · ends %3$s"
 msgstr "Wiederholt sich %1$s · %2$d Termine · endet %3$s"
 
 #. translators: 1: frequency label (e.g. Weekly), 2: number of dates
-#: src/Admin/manage-event/ManageEventApp.js:719
+#: src/Admin/manage-event/ManageEventApp.js:672
 #, js-format
 msgid "Repeats %1$s · %2$d dates"
 msgstr "Wiederholt sich %1$s · %2$d Termine"
 
-#: src/Admin/manage-event/ManageEventApp.js:781
+#: src/Admin/manage-event/ManageEventApp.js:734
 msgid "Event moved to draft."
 msgstr "Veranstaltung in den Entwurf verschoben."
 
-#: src/Admin/manage-event/ManageEventApp.js:782
+#: src/Admin/manage-event/ManageEventApp.js:735
 msgid "Event published."
 msgstr "Veranstaltung veröffentlicht."
 
-#: src/Admin/manage-event/ManageEventApp.js:785
+#: src/Admin/manage-event/ManageEventApp.js:738
 msgid "Failed to publish the event."
 msgstr "Die Veranstaltung konnte nicht veröffentlicht werden."
 
-#: src/Admin/manage-event/ManageEventApp.js:787
+#: src/Admin/manage-event/ManageEventApp.js:740
 msgid "Failed to move the event to draft."
 msgstr "Die Veranstaltung konnte nicht in den Entwurf verschoben werden."
 
 #. translators: %s: title of the series
-#: src/Admin/manage-event/ManageEventApp.js:827
+#: src/Admin/manage-event/ManageEventApp.js:780
 #, js-format
 msgid "Move series to draft — %s"
 msgstr "Serie in Entwurf verschieben — %s"
 
 #. translators: %s: title of the series
-#: src/Admin/manage-event/ManageEventApp.js:832
+#: src/Admin/manage-event/ManageEventApp.js:785
 #, js-format
 msgid "Publish series — %s"
 msgstr "Serie veröffentlichen — %s"
 
 #. translators: 1: event title, 2: event date and time
-#: src/Admin/manage-event/ManageEventApp.js:842
+#: src/Admin/manage-event/ManageEventApp.js:795
 #, js-format
 msgid "Move to draft — %1$s, %2$s"
 msgstr "In Entwurf verschieben — %1$s, %2$s"
 
 #. translators: 1: event title, 2: event date and time
-#: src/Admin/manage-event/ManageEventApp.js:848
+#: src/Admin/manage-event/ManageEventApp.js:801
 #, js-format
 msgid "Publish event — %1$s, %2$s"
 msgstr "Event veröffentlichen — %1$s, %2$s"
 
 #. translators: %s: title of the series
-#: src/Admin/manage-event/ManageEventApp.js:868
+#: src/Admin/manage-event/ManageEventApp.js:821
 #, js-format
 msgid "This date is part of the series %s. Move the whole series to draft? All its dates will be hidden from public event lists, calendars and feeds."
 msgstr "Dieser Termin gehört zur Serie %s. Die gesamte Serie in den Entwurf verschieben? Alle ihre Termine werden in öffentlichen Veranstaltungslisten, Kalendern und Feeds ausgeblendet."
 
 #. translators: %s: title of the series
-#: src/Admin/manage-event/ManageEventApp.js:876
+#: src/Admin/manage-event/ManageEventApp.js:829
 #, js-format
 msgid "This date is part of the series %s. Publish the whole series? All its dates will be shown in public event lists, calendars and feeds."
 msgstr "Dieser Termin gehört zur Serie %s. Die gesamte Serie veröffentlichen? Alle ihre Termine werden in öffentlichen Veranstaltungslisten, Kalendern und Feeds angezeigt."
 
 #. translators: 1: title of the series, 2: number of dates in the series
-#: src/Admin/manage-event/ManageEventApp.js:890
+#: src/Admin/manage-event/ManageEventApp.js:843
 #, js-format
 msgid "Move the whole series %1$s (%2$d date) to draft? It will be hidden from public event lists, calendars and feeds."
 msgid_plural "Move the whole series %1$s (%2$d dates) to draft? All its dates will be hidden from public event lists, calendars and feeds."
@@ -9177,7 +9335,7 @@ msgstr[0] "Die gesamte Serie %1$s (%2$d Termin) in den Entwurf verschieben? Sie 
 msgstr[1] "Die gesamte Serie %1$s (%2$d Termine) in den Entwurf verschieben? Alle ihre Termine werden in öffentlichen Veranstaltungslisten, Kalendern und Feeds ausgeblendet."
 
 #. translators: 1: title of the series, 2: number of dates in the series
-#: src/Admin/manage-event/ManageEventApp.js:901
+#: src/Admin/manage-event/ManageEventApp.js:854
 #, js-format
 msgid "Publish the whole series %1$s (%2$d date)? It will be shown in public event lists, calendars and feeds."
 msgid_plural "Publish the whole series %1$s (%2$d dates)? All its dates will be shown in public event lists, calendars and feeds."
@@ -9185,156 +9343,140 @@ msgstr[0] "Die gesamte Serie %1$s (%2$d Termin) veröffentlichen? Sie wird in ö
 msgstr[1] "Die gesamte Serie %1$s (%2$d Termine) veröffentlichen? Alle ihre Termine werden in öffentlichen Veranstaltungslisten, Kalendern und Feeds angezeigt."
 
 #. translators: %s: event title
-#: src/Admin/manage-event/ManageEventApp.js:915
+#: src/Admin/manage-event/ManageEventApp.js:868
 #, js-format
 msgid "Move %s to draft? It will be hidden from public event lists, calendars and feeds."
 msgstr "%s in den Entwurf verschieben? Die Veranstaltung wird in öffentlichen Veranstaltungslisten, Kalendern und Feeds ausgeblendet."
 
 #. translators: %s: event title
-#: src/Admin/manage-event/ManageEventApp.js:923
+#: src/Admin/manage-event/ManageEventApp.js:876
 #, js-format
 msgid "Publish %s? It will be shown in public event lists, calendars and feeds."
 msgstr "%s veröffentlichen? Die Veranstaltung wird in öffentlichen Veranstaltungslisten, Kalendern und Feeds angezeigt."
 
-#: src/Admin/manage-event/ManageEventApp.js:950
+#: src/Admin/manage-event/ManageEventApp.js:903
 msgid "Failed to toggle occurrence."
 msgstr "Fehler beim Umschalten des Vorkommens."
 
-#: src/Admin/manage-event/ManageEventApp.js:1088
+#: src/Admin/manage-event/ManageEventApp.js:1041
 msgid "Overview"
 msgstr "Übersicht"
 
-#: src/Admin/manage-event/ManageEventApp.js:1169
+#: src/Admin/manage-event/ManageEventApp.js:1122
 msgid "Statistics"
 msgstr "Statistiken"
 
-#: src/Admin/manage-event/ManageEventApp.js:1182
+#: src/Admin/manage-event/ManageEventApp.js:1135
 msgid "Finance"
 msgstr "Finanzen"
 
-#: src/Admin/manage-event/ManageEventApp.js:1205
+#: src/Admin/manage-event/ManageEventApp.js:1158
 msgid "Admin"
 msgstr "Admin"
 
-#: src/Admin/manage-event/ManageEventApp.js:1211
+#: src/Admin/manage-event/ManageEventApp.js:1164
 msgid "Event Administration"
 msgstr "Event-Verwaltung"
 
-#: src/Admin/manage-event/ManageEventApp.js:1220
+#: src/Admin/manage-event/ManageEventApp.js:1173
 msgid "Open copy options for the underlying recurring event, not only this date."
 msgstr "Öffnen Sie die Kopieroptionen für das zugrunde liegende wiederkehrende Ereignis, nicht nur für dieses Datum."
 
-#: src/Admin/manage-event/ManageEventApp.js:1224
+#: src/Admin/manage-event/ManageEventApp.js:1177
 msgid "Open copy options with this event selected as the source."
 msgstr "Öffnen Sie die Kopieroptionen mit diesem Ereignis als Quelle."
 
-#: src/Admin/manage-event/ManageEventApp.js:1234
+#: src/Admin/manage-event/ManageEventApp.js:1187
 msgid "Copy event"
 msgstr "Ereignis kopieren"
 
-#: src/Admin/manage-event/ManageEventApp.js:1257
+#: src/Admin/manage-event/ManageEventApp.js:1210
 msgid "Permanently delete this event and all associated data. This action cannot be undone."
 msgstr "Löschen Sie dieses Event und alle zugehörigen Daten dauerhaft. Diese Aktion kann nicht rückgängig gemacht werden."
 
-#: src/Admin/manage-event/ManageEventApp.js:1268
+#: src/Admin/manage-event/ManageEventApp.js:1221
 msgid "Delete Event"
 msgstr "Veranstaltung löschen"
 
-#: src/Admin/manage-event/ManageEventApp.js:1336
+#: src/Admin/manage-event/ManageEventApp.js:1289
 msgid "Back to Calendar"
 msgstr "Zurück zum Kalender"
 
-#: src/Admin/manage-event/ManageEventApp.js:1454
+#: src/Admin/manage-event/ManageEventApp.js:1407
 msgid "Attendance mode"
 msgstr "Teilnahmemodus"
 
-#: src/Admin/manage-event/ManageEventApp.js:1461
+#: src/Admin/manage-event/ManageEventApp.js:1414
 msgid "In person"
 msgstr "Persönlich"
 
-#: src/Admin/manage-event/ManageEventApp.js:1475
+#: src/Admin/manage-event/ManageEventApp.js:1428
 msgid "Hybrid"
 msgstr "Hybrid"
 
-#: src/Admin/manage-event/ManageEventApp.js:1488
+#: src/Admin/manage-event/ManageEventApp.js:1441
 msgid "Joining link"
 msgstr "Beitrittslink"
 
-#: src/Admin/manage-event/ManageEventApp.js:1492
+#: src/Admin/manage-event/ManageEventApp.js:1445
 msgid "Shown publicly. Leave empty to link to the event page instead."
 msgstr "Öffentlich angezeigt. Lassen Sie das Feld leer, um stattdessen auf die Veranstaltungsseite zu verlinken."
 
-#: src/Admin/manage-event/ManageEventApp.js:1510
+#: src/Admin/manage-event/ManageEventApp.js:1463
 msgid "Organizer and team"
 msgstr "Organisator und Team"
 
-#: src/Admin/manage-event/ManageEventApp.js:1539
+#: src/Admin/manage-event/ManageEventApp.js:1492
 msgid "Recurrence"
 msgstr "Wiederholung"
 
-#: src/Admin/manage-event/ManageEventApp.js:1551
-#: src/Admin/manage-event/SeriesModal.js:368
+#: src/Admin/manage-event/ManageEventApp.js:1504
+#: src/Admin/manage-event/SeriesModal.js:403
 msgid "Edit series"
 msgstr "Serie bearbeiten"
 
-#: src/Admin/manage-event/ManageEventApp.js:1561
-#: src/Admin/manage-event/ManageEventApp.js:1776
+#: src/Admin/manage-event/ManageEventApp.js:1514
+#: src/Admin/manage-event/ManageEventApp.js:1721
 msgid "End series"
 msgstr "Serie beenden"
 
-#: src/Admin/manage-event/ManageEventApp.js:1621
-#: src/Admin/manage-event/SeriesModal.js:369
+#: src/Admin/manage-event/ManageEventApp.js:1574
+#: src/Admin/manage-event/SeriesModal.js:404
 msgid "Turn into a series"
 msgstr "In eine Serie umwandeln"
 
-#: src/Admin/manage-event/ManageEventApp.js:1638
+#: src/Admin/manage-event/ManageEventApp.js:1591
 msgid "Save event details"
 msgstr "Ereignisdetails speichern"
 
-#: src/Admin/manage-event/ManageEventApp.js:1642
+#: src/Admin/manage-event/ManageEventApp.js:1595
 msgid "Title is required"
 msgstr "Titel ist erforderlich"
 
-#: src/Admin/manage-event/ManageEventApp.js:1751
-msgid "Delete series"
-msgstr "Serie löschen"
-
-#: src/Admin/manage-event/ManageEventApp.js:1752
-msgid "Delete event"
-msgstr "Ereignis löschen"
-
-#: src/Admin/manage-event/ManageEventApp.js:1756
-msgid "Deleting series…"
-msgstr "Serie wird gelöscht…"
-
-#: src/Admin/manage-event/ManageEventApp.js:1757
-msgid "Deleting event…"
-msgstr "Event wird gelöscht…"
-
 #. translators: %s: title of the series
-#: src/Admin/manage-event/ManageEventApp.js:1773
+#: src/Admin/manage-event/ManageEventApp.js:1718
 #, js-format
 msgid "End series — %s"
 msgstr "Serie beenden — %s"
 
-#: src/Admin/manage-event/ManageEventApp.js:1777
+#: src/Admin/manage-event/ManageEventApp.js:1722
 msgid "Ending series…"
 msgstr "Serie wird beendet…"
 
 #. translators: %s: event title
-#: src/Admin/manage-event/ManageEventApp.js:1788
+#: src/Admin/manage-event/ManageEventApp.js:1733
 #, js-format
 msgid "End the series %s?"
 msgstr "Die Serie %s beenden?"
 
 #. translators: %s: date and time of the first date of the series
-#: src/Admin/manage-event/ManageEventApp.js:1795
+#: src/Admin/manage-event/ManageEventApp.js:1740
 #, js-format
 msgid "Its first date, %s, is kept as a single event."
 msgstr "Der erste Termin, %s, bleibt als einzelnes Ereignis erhalten."
 
 #. translators: %d: number of dates that will be deleted
-#: src/Admin/manage-event/ManageEventApp.js:1807
+#: src/Admin/manage-event/ManageEventApp.js:1752
 #, js-format
 msgid "%d other date is deleted:"
 msgid_plural "All %d other dates are deleted:"
@@ -9342,58 +9484,58 @@ msgstr[0] "%d weiterer Termin wird gelöscht:"
 msgstr[1] "Alle %d weiteren Termine werden gelöscht:"
 
 #. translators: %d: number of further dates not listed individually
-#: src/Admin/manage-event/ManageEventApp.js:1835
+#: src/Admin/manage-event/ManageEventApp.js:1780
 #, js-format
 msgid "and %d more date"
 msgid_plural "and %d more dates"
 msgstr[0] "und %d weiterer Termin"
 msgstr[1] "und %d weitere Termine"
 
-#: src/Admin/manage-event/ManageEventApp.js:1849
+#: src/Admin/manage-event/ManageEventApp.js:1794
 msgid "Registrations and ticket types that belong to a deleted date are not moved to the first date."
 msgstr "Registrierungen und Tickettypen, die zu einem gelöschten Termin gehören, werden nicht auf den ersten Termin übertragen."
 
-#: src/Admin/manage-event/ManageEventApp.js:1857
+#: src/Admin/manage-event/ManageEventApp.js:1802
 msgid "The series has no other dates to delete."
 msgstr "Die Serie hat keine weiteren Termine, die gelöscht werden könnten."
 
-#: src/Admin/manage-event/ManageEventApp.js:1864
+#: src/Admin/manage-event/ManageEventApp.js:1809
 msgid "This is saved immediately and cannot be undone."
 msgstr "Dies wird sofort gespeichert und kann nicht rückgängig gemacht werden."
 
-#: src/Admin/manage-event/ManageEventApp.js:1876
+#: src/Admin/manage-event/ManageEventApp.js:1821
 msgid "Save and continue"
 msgstr "Speichern und fortfahren"
 
-#: src/Admin/manage-event/ManageEventApp.js:1879
+#: src/Admin/manage-event/ManageEventApp.js:1824
 msgid "You have unsaved changes. Save event details before setting up the link?"
 msgstr "Sie haben ungespeicherte Änderungen. Ereignisdetails speichern, bevor Sie den Link einrichten?"
 
-#: src/Admin/manage-event/ManageEventApp.js:1895
+#: src/Admin/manage-event/ManageEventApp.js:1840
 msgid "Moving to draft…"
 msgstr "Wird in Entwurf verschoben…"
 
-#: src/Admin/manage-event/ManageEventApp.js:1896
+#: src/Admin/manage-event/ManageEventApp.js:1841
 msgid "Publishing…"
 msgstr "Wird veröffentlicht…"
 
-#: src/Admin/manage-event/ManageEventApp.js:1908
+#: src/Admin/manage-event/ManageEventApp.js:1853
 msgid "This linked page will be moved to draft too:"
 msgid_plural "These linked pages will be moved to draft too:"
 msgstr[0] "Diese verknüpfte Seite wird ebenfalls in den Entwurf verschoben:"
 msgstr[1] "Diese verknüpften Seiten werden ebenfalls in den Entwurf verschoben:"
 
-#: src/Admin/manage-event/ManageEventApp.js:1914
+#: src/Admin/manage-event/ManageEventApp.js:1859
 msgid "This linked page will be published too, even if it is a draft now:"
 msgid_plural "These linked pages will be published too, even if they are drafts now:"
 msgstr[0] "Diese verknüpfte Seite wird ebenfalls veröffentlicht, auch wenn sie jetzt ein Entwurf ist:"
 msgstr[1] "Diese verknüpften Seiten werden ebenfalls veröffentlicht, auch wenn sie jetzt Entwürfe sind:"
 
-#: src/Admin/manage-event/ManageEventApp.js:1934
+#: src/Admin/manage-event/ManageEventApp.js:1879
 msgid "The external page this event links to is not changed."
 msgstr "Die externe Seite, auf die diese Veranstaltung verlinkt, wird nicht geändert."
 
-#: src/Admin/manage-event/ManageEventApp.js:1942
+#: src/Admin/manage-event/ManageEventApp.js:1887
 msgid "Your unsaved changes to the event details stay on this screen, but this action does not save them."
 msgstr "Ihre ungespeicherten Änderungen an den Veranstaltungsdetails bleiben auf diesem Bildschirm erhalten, werden durch diese Aktion aber nicht gespeichert."
 
@@ -9763,53 +9905,63 @@ msgid "Sale Periods Timeline"
 msgstr "Verkaufszeiträume-Zeitstrahl"
 
 #. translators: %s: full date, e.g. "November 3, 2026"
-#: src/Admin/manage-event/SeriesModal.js:193
+#: src/Admin/manage-event/SeriesModal.js:205
+#, js-format
+msgid "%s — permanently deleted from this series"
+msgstr "%s — dauerhaft aus dieser Serie gelöscht"
+
+#: src/Admin/manage-event/SeriesModal.js:208
+msgid "Permanently deleted from this series"
+msgstr "Dauerhaft aus dieser Serie gelöscht"
+
+#. translators: %s: full date, e.g. "November 3, 2026"
+#: src/Admin/manage-event/SeriesModal.js:226
 #, js-format
 msgid "%s — original date, always included"
 msgstr "%s — Originaldatum, immer enthalten"
 
-#: src/Admin/manage-event/SeriesModal.js:196
+#: src/Admin/manage-event/SeriesModal.js:229
 msgid "Original date — change it in Event Details"
 msgstr "Originaldatum — ändern Sie es in Ereignisdetails"
 
 #. translators: %s: full date, e.g. "November 3, 2026"
-#: src/Admin/manage-event/SeriesModal.js:214
+#: src/Admin/manage-event/SeriesModal.js:247
 #, js-format
 msgid "%s — skipped, activate to restore"
 msgstr "%s — übersprungen, aktivieren zum Wiederherstellen"
 
-#: src/Admin/manage-event/SeriesModal.js:217
+#: src/Admin/manage-event/SeriesModal.js:250
 msgid "Skipped — click to restore"
 msgstr "Übersprungen — klicken zum Wiederherstellen"
 
 #. translators: %s: full date, e.g. "November 3, 2026"
-#: src/Admin/manage-event/SeriesModal.js:230
+#: src/Admin/manage-event/SeriesModal.js:263
 #, js-format
 msgid "%s — included, activate to skip"
 msgstr "%s — enthalten, aktivieren zum Überspringen"
 
-#: src/Admin/manage-event/SeriesModal.js:233
+#: src/Admin/manage-event/SeriesModal.js:266
 msgid "Click to skip this date"
 msgstr "Klicken Sie hier, um dieses Datum zu überspringen"
 
-#: src/Admin/manage-event/SeriesModal.js:263
+#: src/Admin/manage-event/SeriesModal.js:298
 msgid "Master date — edit it from Event Details"
 msgstr "Masterdatum — bearbeiten Sie es unter Veranstaltungsdetails"
 
-#: src/Admin/manage-event/SeriesModal.js:278
+#: src/Admin/manage-event/SeriesModal.js:313
 msgid "Selected — click to remove this date"
 msgstr "Ausgewählt — klicken Sie, um dieses Datum zu entfernen"
 
-#: src/Admin/manage-event/SeriesModal.js:279
+#: src/Admin/manage-event/SeriesModal.js:314
 msgid "Click to add this date"
 msgstr "Klicken Sie, um dieses Datum hinzuzufügen"
 
-#: src/Admin/manage-event/SeriesModal.js:310
+#: src/Admin/manage-event/SeriesModal.js:345
 msgid "Failed to save the series."
 msgstr "Fehler beim Speichern der Serie."
 
 #. translators: %d: number of dates in the series
-#: src/Admin/manage-event/SeriesModal.js:328
+#: src/Admin/manage-event/SeriesModal.js:363
 #, js-format
 msgid "Update series — %d date"
 msgid_plural "Update series — %d dates"
@@ -9817,31 +9969,31 @@ msgstr[0] "Serie aktualisieren — %d Termin"
 msgstr[1] "Serie aktualisieren — %d Termine"
 
 #. translators: %d: number of dates in the series
-#: src/Admin/manage-event/SeriesModal.js:338
+#: src/Admin/manage-event/SeriesModal.js:373
 #, js-format
 msgid "Create series — %d date"
 msgid_plural "Create series — %d dates"
 msgstr[0] "Serie erstellen — %d Termin"
 msgstr[1] "Serie erstellen — %d Termine"
 
-#: src/Admin/manage-event/SeriesModal.js:356
+#: src/Admin/manage-event/SeriesModal.js:391
 msgid "Regular schedule"
 msgstr "Regelmäßiger Zeitplan"
 
-#: src/Admin/manage-event/SeriesModal.js:360
+#: src/Admin/manage-event/SeriesModal.js:395
 msgid "Irregular series"
 msgstr "Unregelmäßige Serie"
 
-#: src/Admin/manage-event/SeriesModal.js:409
+#: src/Admin/manage-event/SeriesModal.js:444
 msgid "Schedule preview"
 msgstr "Zeitplan-Vorschau"
 
-#: src/Admin/manage-event/SeriesModal.js:423
+#: src/Admin/manage-event/SeriesModal.js:458
 msgid "No dates match this schedule yet."
 msgstr "Keine Termine entsprechen diesem Zeitplan."
 
 #. translators: 1: number of dates in the series, 2: last date in the series
-#: src/Admin/manage-event/SeriesModal.js:433
+#: src/Admin/manage-event/SeriesModal.js:468
 #, js-format
 msgid "%1$d date, until %2$s"
 msgid_plural "%1$d dates, until %2$s"
@@ -9849,31 +10001,31 @@ msgstr[0] "%1$d Datum, bis %2$s"
 msgstr[1] "%1$d Daten, bis %2$s"
 
 #. translators: %d: number of dates the organizer skipped
-#: src/Admin/manage-event/SeriesModal.js:452
+#: src/Admin/manage-event/SeriesModal.js:487
 #, js-format
 msgid "%d date skipped"
 msgid_plural "%d dates skipped"
 msgstr[0] "%d Datum übersprungen"
 msgstr[1] "%d Daten übersprungen"
 
-#: src/Admin/manage-event/SeriesModal.js:469
+#: src/Admin/manage-event/SeriesModal.js:504
 msgid "Click a date to skip it, and click it again to restore it. The original date (blue) is always part of the series."
 msgstr "Klicken Sie auf ein Datum, um es zu überspringen, und klicken Sie erneut darauf, um es wiederherzustellen. Das Originaldatum (blau) ist immer Teil der Serie."
 
-#: src/Admin/manage-event/SeriesModal.js:481
+#: src/Admin/manage-event/SeriesModal.js:516
 msgid "Pick the exact dates this event happens on."
 msgstr "Wählen Sie die genauen Daten aus, an denen dieses Event stattfindet."
 
-#: src/Admin/manage-event/SeriesModal.js:487
+#: src/Admin/manage-event/SeriesModal.js:522
 msgid "One session per day. All dates share the event’s start time and length."
 msgstr "Eine Sitzung pro Tag. Alle Daten verwenden die Startzeit und Dauer des Events."
 
-#: src/Admin/manage-event/SeriesModal.js:495
+#: src/Admin/manage-event/SeriesModal.js:530
 msgid "Each date can only be used once — remove the duplicate before saving."
 msgstr "Jedes Datum kann nur einmal verwendet werden – entfernen Sie das Duplikat vor dem Speichern."
 
 #. translators: %d: number of selected dates
-#: src/Admin/manage-event/SeriesModal.js:516
+#: src/Admin/manage-event/SeriesModal.js:551
 #, js-format
 msgid "%d dates selected"
 msgstr "%d Termine ausgewählt"
@@ -12263,52 +12415,62 @@ msgstr "Blockeinstellungen"
 msgid "Use site-wide shared blocks"
 msgstr "Siteweite gemeinsame Blöcke verwenden"
 
-#: src/Admin/venues/VenuesApp.js:240
+#. translators: %s is the venue name.
+#: src/Admin/venues/VenuesApp.js:72
+#, js-format
+msgid "%s — open in Google Maps (opens in a new tab)"
+msgstr "%s — in Google Maps öffnen (öffnet in einem neuen Tab)"
+
+#: src/Admin/venues/VenuesApp.js:95
+msgid "No address"
+msgstr "Keine Adresse"
+
+#: src/Admin/venues/VenuesApp.js:311
 msgid "The Google Maps link could not be generated."
 msgstr "Der Google Maps-Link konnte nicht generiert werden."
 
-#: src/Admin/venues/VenuesApp.js:273
+#: src/Admin/venues/VenuesApp.js:352
 msgid "Failed to load venues."
 msgstr "Fehler beim Laden von Veranstaltungsorten."
 
 #. translators: %s: venue name
-#: src/Admin/venues/VenuesApp.js:328
+#: src/Admin/venues/VenuesApp.js:433
 #, js-format
 msgid "Venue %s deleted."
 msgstr "Veranstaltungsort %s gelöscht."
 
 #. translators: 1: venue name, 2: error message
-#: src/Admin/venues/VenuesApp.js:357
+#: src/Admin/venues/VenuesApp.js:465
 #, js-format
 msgid "%1$s was not deleted: %2$s It is still in the list, but event dates may already have lost it as their venue — check them before trying again."
 msgstr "%1$s wurde nicht gelöscht: %2$s Der Eintrag steht weiterhin in der Liste, aber Ereignistermine haben ihn möglicherweise bereits als Veranstaltungsort verloren – prüfen Sie sie, bevor Sie es erneut versuchen."
 
 #. translators: %s: venue name
-#: src/Admin/venues/VenuesApp.js:375
+#: src/Admin/venues/VenuesApp.js:483
 #, js-format
 msgid "Could not confirm whether %s was deleted. Reload the page to see the current venues before trying again."
 msgstr "Es konnte nicht bestätigt werden, ob %s gelöscht wurde. Laden Sie die Seite neu, um die aktuellen Veranstaltungsorte zu sehen, bevor Sie es erneut versuchen."
 
-#: src/Admin/venues/VenuesApp.js:401
+#: src/Admin/venues/VenuesApp.js:509
 msgid "Venue updated successfully."
 msgstr "Veranstaltungsort erfolgreich aktualisiert."
 
-#: src/Admin/venues/VenuesApp.js:410
+#: src/Admin/venues/VenuesApp.js:518
 msgid "Venue created successfully."
 msgstr "Veranstaltungsort erfolgreich erstellt."
 
 #. translators: %d is the number of exported venues
-#: src/Admin/venues/VenuesApp.js:495
+#: src/Admin/venues/VenuesApp.js:585
 #, js-format
 msgid "%d venue(s) exported."
 msgstr "%d Veranstaltungsort(e) exportiert."
 
-#: src/Admin/venues/VenuesApp.js:521
+#: src/Admin/venues/VenuesApp.js:611
 msgid "Invalid file format. Expected a JSON array."
 msgstr "Ungültiges Dateiformat. Ein JSON-Array wird erwartet."
 
 #. translators: %d is the number of imported venues
-#: src/Admin/venues/VenuesApp.js:557
+#: src/Admin/venues/VenuesApp.js:647
 #, js-format
 msgid "%d venue imported."
 msgid_plural "%d venues imported."
@@ -12316,168 +12478,149 @@ msgstr[0] "%d Veranstaltungsort importiert."
 msgstr[1] "%d Veranstaltungsorte importiert."
 
 #. translators: %s is a comma-separated list of venue names
-#: src/Admin/venues/VenuesApp.js:568
+#: src/Admin/venues/VenuesApp.js:658
 #, js-format
 msgid "Imported without coordinates (invalid): %s"
 msgstr "Importiert ohne Koordinaten (ungültig): %s"
 
-#: src/Admin/venues/VenuesApp.js:579
+#: src/Admin/venues/VenuesApp.js:669
 msgid "Failed to import venues."
 msgstr "Fehler beim Importieren von Veranstaltungsorten."
 
-#: src/Admin/venues/VenuesApp.js:612
+#: src/Admin/venues/VenuesApp.js:745
 msgid "All Venues"
 msgstr "Alle Veranstaltungsorte"
 
-#: src/Admin/venues/VenuesApp.js:619
-msgid "Export Selected"
-msgstr "Ausgewählte exportieren"
-
-#: src/Admin/venues/VenuesApp.js:634
+#: src/Admin/venues/VenuesApp.js:759
 msgid "Import"
 msgstr "Importieren"
 
-#: src/Admin/venues/VenuesApp.js:644
-#: src/Admin/venues/VenuesApp.js:867
+#: src/Admin/venues/VenuesApp.js:773
+#: src/Admin/venues/VenuesApp.js:888
 msgid "Add New Venue"
 msgstr "Neuen Veranstaltungsort hinzufügen"
 
-#: src/Admin/venues/VenuesApp.js:654
+#: src/Admin/venues/VenuesApp.js:781
 msgid "Loading venues..."
 msgstr "Veranstaltungsorte werden geladen..."
 
-#: src/Admin/venues/VenuesApp.js:662
+#: src/Admin/venues/VenuesApp.js:788
 msgid "No venues found. Create your first venue to get started."
 msgstr "Keine Veranstaltungsorte gefunden. Erstellen Sie Ihren ersten Veranstaltungsort, um zu beginnen."
 
-#: src/Admin/venues/VenuesApp.js:673
-#: src/Admin/venues/VenuesApp.js:679
-msgid "Search venues"
-msgstr "Veranstaltungsorte suchen"
-
-#: src/Admin/venues/VenuesApp.js:675
-msgid "Search by name or address"
-msgstr "Nach Name oder Adresse suchen"
-
-#: src/Admin/venues/VenuesApp.js:693
+#: src/Admin/venues/VenuesApp.js:811
 msgid "No matching venues."
 msgstr "Keine passenden Veranstaltungsorte."
 
-#: src/Admin/venues/VenuesApp.js:710
-msgid "Select all matching venues"
-msgstr "Alle passenden Veranstaltungsorte auswählen"
-
-#. translators: %s is the venue name.
-#: src/Admin/venues/VenuesApp.js:752
-#, js-format
-msgid "%s — open in Google Maps (opens in a new tab)"
-msgstr "%s — in Google Maps öffnen (öffnet in einem neuen Tab)"
-
-#: src/Admin/venues/VenuesApp.js:769
-msgid "No address"
-msgstr "Keine Adresse"
-
 #: src/Admin/venues/VenuesApp.js:820
+msgid "Search venues"
+msgstr "Veranstaltungsorte suchen"
+
+#: src/Admin/venues/VenuesApp.js:826
+msgid "Search by name or address"
+msgstr "Nach Name oder Adresse suchen"
+
+#: src/Admin/venues/VenuesApp.js:841
 msgid "Delete venue?"
 msgstr "Veranstaltungsort löschen?"
 
-#: src/Admin/venues/VenuesApp.js:821
+#: src/Admin/venues/VenuesApp.js:842
 msgid "Delete venue"
 msgstr "Veranstaltungsort löschen"
 
 #. translators: 1: venue name, 2: venue address
-#: src/Admin/venues/VenuesApp.js:834
+#: src/Admin/venues/VenuesApp.js:855
 #, js-format
 msgid "Delete the venue %1$s (%2$s)?"
 msgstr "Den Veranstaltungsort %1$s (%2$s) löschen?"
 
 #. translators: %s: venue name
-#: src/Admin/venues/VenuesApp.js:843
+#: src/Admin/venues/VenuesApp.js:864
 #, js-format
 msgid "Delete the venue %s? It has no address."
 msgstr "Den Veranstaltungsort %s löschen? Er hat keine Adresse."
 
-#: src/Admin/venues/VenuesApp.js:851
+#: src/Admin/venues/VenuesApp.js:872
 msgid "Event dates that use this venue will be left without a venue. The events themselves and all their other details are kept."
 msgstr "Ereignistermine, die diesen Veranstaltungsort verwenden, haben danach keinen Veranstaltungsort mehr. Die Ereignisse selbst und alle ihre übrigen Angaben bleiben erhalten."
 
-#: src/Admin/venues/VenuesApp.js:866
+#: src/Admin/venues/VenuesApp.js:887
 msgid "Edit Venue"
 msgstr "Veranstaltungsort bearbeiten"
 
-#: src/Admin/venues/VenuesApp.js:891
+#: src/Admin/venues/VenuesApp.js:912
 msgid "Full address of the venue"
 msgstr "Vollständige Adresse des Veranstaltungsortes"
 
-#: src/Admin/venues/VenuesApp.js:903
+#: src/Admin/venues/VenuesApp.js:924
 msgid "A map link will be generated from the address, but it may not point to an exact location. Add latitude and longitude coordinates for a precise pin."
 msgstr "Ein Kartenlink wird aus der Adresse generiert, kann aber möglicherweise nicht auf einen genauen Ort verweisen. Fügen Sie Breiten- und Längengradkoordinaten hinzu, um eine genaue Markierung zu erhalten."
 
-#: src/Admin/venues/VenuesApp.js:910
+#: src/Admin/venues/VenuesApp.js:931
 msgid "Latitude"
 msgstr "Breitengrad"
 
-#: src/Admin/venues/VenuesApp.js:915
+#: src/Admin/venues/VenuesApp.js:936
 msgid "Latitude coordinate (e.g., 39.4878023). You can also paste a latitude, longitude pair."
 msgstr "Breitengrad-Koordinate (z. B. 39.4878023). Sie können auch ein Breitengrad-, Längengradpaar einfügen."
 
-#: src/Admin/venues/VenuesApp.js:925
+#: src/Admin/venues/VenuesApp.js:946
 msgid "Longitude"
 msgstr "Längengrad"
 
-#: src/Admin/venues/VenuesApp.js:935
+#: src/Admin/venues/VenuesApp.js:956
 msgid "Longitude coordinate (e.g., -0.3613204)"
 msgstr "Längengradkoordinate (z. B. -0.3613204)"
 
-#: src/Admin/venues/VenuesApp.js:961
+#: src/Admin/venues/VenuesApp.js:982
 msgid "Test Google Maps link"
 msgstr "Google Maps-Link testen"
 
-#: src/Admin/venues/VenuesApp.js:968
+#: src/Admin/venues/VenuesApp.js:989
 msgid "Generating the Google Maps link…"
 msgstr "Google Maps-Link wird generiert…"
 
-#: src/Admin/venues/VenuesApp.js:977
+#: src/Admin/venues/VenuesApp.js:998
 msgid "Enter an address or coordinates to test the Google Maps link."
 msgstr "Geben Sie eine Adresse oder Koordinaten ein, um den Google Maps-Link zu testen."
 
-#: src/Admin/venues/VenuesApp.js:982
+#: src/Admin/venues/VenuesApp.js:1003
 msgid "The link uses the current unsaved location values."
 msgstr "Der Link verwendet die aktuellen nicht gespeicherten Standortwerte."
 
-#: src/Admin/venues/VenuesApp.js:986
+#: src/Admin/venues/VenuesApp.js:1007
 msgid "A Google Maps link is not available for these values."
 msgstr "Ein Google Maps-Link ist für diese Werte nicht verfügbar."
 
-#: src/Admin/venues/VenuesApp.js:993
+#: src/Admin/venues/VenuesApp.js:1014
 msgid "Facebook Page Link"
 msgstr "Facebook-Seiten-Link"
 
-#: src/Admin/venues/VenuesApp.js:1005
+#: src/Admin/venues/VenuesApp.js:1026
 msgid "URL to Facebook page"
 msgstr "URL zur Facebook-Seite"
 
-#: src/Admin/venues/VenuesApp.js:1011
+#: src/Admin/venues/VenuesApp.js:1032
 msgid "Instagram Handle"
 msgstr "Instagram-Handle"
 
-#: src/Admin/venues/VenuesApp.js:1022
+#: src/Admin/venues/VenuesApp.js:1043
 msgid "Instagram username without @ (e.g., venue_name)"
 msgstr "Instagram-Benutzername ohne @ (z. B. venue_name)"
 
-#: src/Admin/venues/VenuesApp.js:1028
+#: src/Admin/venues/VenuesApp.js:1049
 msgid "Website URL"
 msgstr "Website-URL"
 
-#: src/Admin/venues/VenuesApp.js:1037
+#: src/Admin/venues/VenuesApp.js:1058
 msgid "Website URL of the venue"
 msgstr "Website-URL des Veranstaltungsortes"
 
-#: src/Admin/venues/VenuesApp.js:1061
+#: src/Admin/venues/VenuesApp.js:1082
 msgid "Update Venue"
 msgstr "Veranstaltungsort aktualisieren"
 
-#: src/Admin/venues/VenuesApp.js:1062
+#: src/Admin/venues/VenuesApp.js:1083
 msgid "Create Venue"
 msgstr "Veranstaltungsort erstellen"
 
@@ -13423,10 +13566,6 @@ msgstr "Vorherige Monate"
 #: ../fair-events-shared/src/MiniCalendar.js:271
 msgid "Next months"
 msgstr "Nächste Monate"
-
-#: ../fair-events-shared/src/recurrence.js:13
-msgid "Weekly"
-msgstr "Wöchentlich"
 
 #: ../fair-events-shared/src/recurrence.js:14
 msgid "Biweekly"

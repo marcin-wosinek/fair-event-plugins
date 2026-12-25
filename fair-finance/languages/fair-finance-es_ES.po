@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: Spanish\n"
 "Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-19T15:46:51+00:00\n"
+"PO-Revision-Date: 2026-12-25T12:27:21+00:00\n"
 "POT-Creation-Date: 2026-06-25T10:53:23+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: Fair Finance 1.0.2\n"
@@ -43,7 +43,7 @@ msgid "https://github.com/marcin-wosinek"
 msgstr "https://github.com/marcin-wosinek"
 
 #: src/Admin/AdminPages.php:45
-#: src/Admin/entries/EntriesApp.js:1800
+#: src/Admin/entries/EntriesApp.js:1307
 msgid "Financial Entries"
 msgstr "Entradas financieras"
 
@@ -64,17 +64,17 @@ msgstr "Presupuestos"
 #: src/Admin/AdminPages.php:65
 #: src/Admin/reconciliation/ReconciliationApp.js:511
 #: src/Admin/reconciliation/ReconciliationApp.js:522
-#: src/Admin/reconciliation/ReconciliationApp.js:1411
-#: src/Admin/settlements/SettlementsApp.js:222
+#: src/Admin/reconciliation/ReconciliationApp.js:1412
+#: src/Admin/settlements/SettlementsApp.js:271
 msgid "Reconciliation"
 msgstr "Conciliación"
 
 #: src/Admin/AdminPages.php:74
 #: src/Admin/AdminPages.php:75
-#: src/Admin/settlements/SettlementsApp.js:154
-#: src/Admin/settlements/SettlementsApp.js:165
-#: src/Admin/settlements/SettlementsApp.js:179
-#: src/Admin/settlements/SettlementsApp.js:219
+#: src/Admin/settlements/SettlementsApp.js:186
+#: src/Admin/settlements/SettlementsApp.js:202
+#: src/Admin/settlements/SettlementsApp.js:224
+#: src/Admin/settlements/SettlementsApp.js:268
 msgid "Settlements"
 msgstr "Liquidaciones"
 
@@ -417,7 +417,7 @@ msgid "An entry matched to online payments cannot be recorded as event cash or p
 msgstr "Una entrada vinculada a pagos en línea no se puede registrar como efectivo del evento o pagada personalmente. Desvincula primero."
 
 #: src/API/FinancialEntryController.php:1230
-#: src/Admin/entries/EntriesApp.js:177
+#: src/Admin/entries/EntriesApp.js:186
 msgid "The number of entries without a budget could not be loaded."
 msgstr "No se pudo cargar el número de asientos sin presupuesto."
 
@@ -484,7 +484,7 @@ msgid "Entry is already split."
 msgstr "La entrada ya está dividida."
 
 #: src/API/FinancialEntryController.php:1787
-#: src/Admin/entries/components/SplitModal.js:229
+#: src/Admin/entries/components/SplitModal.js:142
 msgid "Failed to split entry."
 msgstr "No se pudo dividir la entrada."
 
@@ -544,7 +544,7 @@ msgstr "Se requieren tanto el presupuesto de origen como el de destino."
 
 #: src/API/FinancialEntryController.php:2035
 #: src/API/FinancialEntryController.php:2141
-#: src/Admin/entries/components/TransferModal.js:272
+#: src/Admin/entries/components/TransferModal.js:268
 msgid "Source and target budgets must be different."
 msgstr "Los presupuestos de origen y destino deben ser diferentes."
 
@@ -743,7 +743,7 @@ msgid "The local reconciliation evidence could not be read. Try again."
 msgstr "Las pruebas de reconciliación local no se pudieron leer. Inténtalo de nuevo."
 
 #: src/Services/SettlementReconciliation.php:281
-#: src/Admin/settlements/SettlementsApp.js:182
+#: src/Admin/settlements/SettlementsApp.js:231
 msgid "This settlement is not saved on this site."
 msgstr "Este liquidación no está guardado en este sitio."
 
@@ -1081,16 +1081,16 @@ msgstr "Nombre"
 #: src/Admin/budgets/BudgetsApp.js:340
 #: src/Admin/budgets/BudgetsApp.js:446
 #: src/Admin/budgets/BudgetsApp.js:600
-#: src/Admin/entries/components/EntryForm.js:208
+#: src/Admin/entries/components/EntryForm.js:206
 #: src/Admin/entries/components/ImportModal.js:412
-#: src/Admin/entries/components/MatchModal.js:191
-#: src/Admin/entries/components/SplitModal.js:383
-#: src/Admin/entries/components/TransferModal.js:238
-#: src/Admin/entries/EntriesApp.js:1244
+#: src/Admin/entries/components/MatchModal.js:193
+#: src/Admin/entries/components/SplitModal.js:290
+#: src/Admin/entries/components/TransferModal.js:237
 #: src/Admin/entries/exportEntriesCsv.js:44
-#: src/Admin/reconciliation/ReconciliationApp.js:646
-#: src/Admin/reconciliation/ReconciliationApp.js:1055
-#: src/Admin/reconciliation/ReconciliationApp.js:1293
+#: src/Admin/entries/listFields.js:316
+#: src/Admin/reconciliation/ReconciliationApp.js:647
+#: src/Admin/reconciliation/ReconciliationApp.js:1056
+#: src/Admin/reconciliation/ReconciliationApp.js:1294
 #: src/Admin/settlements/components/SettlementDetail.js:593
 #: src/Admin/settlements/components/SettlementDetail.js:678
 #: src/Admin/settlements/components/SettlementDetail.js:847
@@ -1103,23 +1103,22 @@ msgstr "Descripción"
 #: src/Admin/budgets/BudgetsApp.js:309
 #: src/Admin/budgets/BudgetsApp.js:355
 #: src/Admin/budgets/BudgetsApp.js:459
-#: src/Admin/entries/EntriesApp.js:1881
+#: src/Admin/entries/EntriesApp.js:1388
 msgid "Balance"
 msgstr "Saldo"
 
 #: src/Admin/budgets/BudgetsApp.js:315
 #: src/Admin/budgets/BudgetsApp.js:377
 #: src/Admin/budgets/BudgetsApp.js:480
-#: src/Admin/entries/EntriesApp.js:1252
 msgid "Actions"
 msgstr "Acciones"
 
 #: src/Admin/budgets/BudgetsApp.js:347
-#: src/Admin/entries/components/MatchModal.js:216
+#: src/Admin/entries/components/MatchModal.js:218
 #: src/Admin/entries/components/UnmatchModal.js:266
 #: src/Admin/reconciliation/components/AllocationProposal.js:77
-#: src/Admin/reconciliation/ReconciliationApp.js:688
-#: src/Admin/reconciliation/ReconciliationApp.js:1119
+#: src/Admin/reconciliation/ReconciliationApp.js:689
+#: src/Admin/reconciliation/ReconciliationApp.js:1120
 msgid "No description"
 msgstr "Sin descripción"
 
@@ -1129,18 +1128,18 @@ msgid "View"
 msgstr "Ver"
 
 #: src/Admin/budgets/BudgetsApp.js:405
-#: src/Admin/entries/EntriesApp.js:1403
+#: src/Admin/entries/listFields.js:427
 msgid "Edit"
 msgstr "Editar"
 
 #: src/Admin/budgets/BudgetsApp.js:420
-#: src/Admin/entries/EntriesApp.js:1430
+#: src/Admin/entries/listFields.js:463
 msgid "Delete"
 msgstr "Eliminar"
 
 #: src/Admin/budgets/BudgetsApp.js:439
-#: src/Admin/entries/EntriesApp.js:1003
-#: src/Admin/entries/EntriesApp.js:2186
+#: src/Admin/entries/EntriesApp.js:976
+#: src/Admin/entries/EntriesApp.js:1676
 msgid "Unbudgeted"
 msgstr "Sin presupuestar"
 
@@ -1164,7 +1163,7 @@ msgid "Delete budget"
 msgstr "Eliminar presupuesto"
 
 #: src/Admin/budgets/BudgetsApp.js:550
-#: src/Admin/entries/EntriesApp.js:2221
+#: src/Admin/entries/EntriesApp.js:1711
 msgid "Deleting…"
 msgstr "Eliminando…"
 
@@ -1190,14 +1189,14 @@ msgstr "Descripción opcional para esta categoría de presupuesto"
 
 #: src/Admin/budgets/BudgetsApp.js:619
 #: src/Admin/components/ConfirmActionModal.js:24
-#: src/Admin/entries/components/EntryForm.js:336
+#: src/Admin/entries/components/EntryForm.js:335
 #: src/Admin/entries/components/ImportModal.js:313
 #: src/Admin/entries/components/ImportModal.js:479
-#: src/Admin/entries/components/MatchModal.js:253
-#: src/Admin/entries/components/SplitModal.js:482
-#: src/Admin/entries/components/TransferModal.js:315
+#: src/Admin/entries/components/MatchModal.js:255
+#: src/Admin/entries/components/SplitModal.js:376
+#: src/Admin/entries/components/TransferModal.js:312
 #: src/Admin/entries/components/UnmatchModal.js:299
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:1046
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:1048
 #: src/Admin/reconciliation/components/SettlementImportModal.js:393
 #: src/Admin/settlements/components/CsvImportModal.js:416
 msgid "Cancel"
@@ -1228,7 +1227,7 @@ msgid "This bank import was recorded as paid from personal funds by %s before ba
 msgstr "Esta importación bancaria se registró como pagada con fondos personales por %s antes de que las importaciones bancarias estuvieran protegidas. Ese registro se mantiene tal como está y no se puede cambiar aquí."
 
 #: src/Admin/entries/components/bankOrigin.js:47
-#: src/Admin/entries/EntriesApp.js:240
+#: src/Admin/entries/listFields.js:92
 msgid "(unnamed)"
 msgstr "(sin nombre)"
 
@@ -1241,7 +1240,7 @@ msgid "Failed to save entry."
 msgstr "Error al guardar la entrada."
 
 #: src/Admin/entries/components/EntryForm.js:136
-#: src/Admin/entries/components/SplitModal.js:165
+#: src/Admin/entries/components/SplitModal.js:76
 msgid "-- No Budget --"
 msgstr "-- Sin Presupuesto --"
 
@@ -1253,12 +1252,12 @@ msgstr "Editar Entrada Financiera"
 msgid "Add Financial Entry"
 msgstr "Agregar Entrada Financiera"
 
-#: src/Admin/entries/components/EntryForm.js:167
+#: src/Admin/entries/components/EntryForm.js:165
 #: src/Admin/entries/components/ImportModal.js:401
-#: src/Admin/entries/EntriesApp.js:1038
-#: src/Admin/entries/EntriesApp.js:1246
+#: src/Admin/entries/EntriesApp.js:1011
 #: src/Admin/entries/exportEntriesCsv.js:42
-#: src/Admin/reconciliation/ReconciliationApp.js:643
+#: src/Admin/entries/listFields.js:335
+#: src/Admin/reconciliation/ReconciliationApp.js:644
 #: src/Admin/settlements/components/SettlementDetail.js:588
 #: src/Admin/settlements/components/SettlementDetail.js:611
 #: src/Admin/settlements/components/SettlementDetail.js:845
@@ -1266,36 +1265,36 @@ msgstr "Agregar Entrada Financiera"
 msgid "Type"
 msgstr "Tipo"
 
-#: src/Admin/entries/components/EntryForm.js:171
+#: src/Admin/entries/components/EntryForm.js:169
 #: src/Admin/entries/components/ImportModal.js:437
-#: src/Admin/entries/components/SplitModal.js:275
+#: src/Admin/entries/components/SplitModal.js:189
 #: src/Admin/entries/components/TagChart.js:134
-#: src/Admin/entries/EntriesApp.js:1019
-#: src/Admin/entries/EntriesApp.js:1262
+#: src/Admin/entries/EntriesApp.js:992
+#: src/Admin/entries/listFields.js:103
 msgid "Cost"
 msgstr "Coste"
 
-#: src/Admin/entries/components/EntryForm.js:175
+#: src/Admin/entries/components/EntryForm.js:173
 #: src/Admin/entries/components/ImportModal.js:441
-#: src/Admin/entries/components/SplitModal.js:276
+#: src/Admin/entries/components/SplitModal.js:190
 #: src/Admin/entries/components/TagChart.js:150
-#: src/Admin/entries/EntriesApp.js:1020
-#: src/Admin/entries/EntriesApp.js:1263
+#: src/Admin/entries/EntriesApp.js:993
+#: src/Admin/entries/listFields.js:104
 msgid "Income"
 msgstr "Ingresos"
 
-#: src/Admin/entries/components/EntryForm.js:185
+#: src/Admin/entries/components/EntryForm.js:183
 #: src/Admin/entries/components/ImportModal.js:406
-#: src/Admin/entries/components/MatchModal.js:190
-#: src/Admin/entries/components/SplitModal.js:355
-#: src/Admin/entries/components/TransferModal.js:215
-#: src/Admin/entries/EntriesApp.js:1247
+#: src/Admin/entries/components/MatchModal.js:192
+#: src/Admin/entries/components/SplitModal.js:262
+#: src/Admin/entries/components/TransferModal.js:214
 #: src/Admin/entries/exportEntriesCsv.js:43
+#: src/Admin/entries/listFields.js:342
 #: src/Admin/reconciliation/components/AllocationProposal.js:62
 #: src/Admin/reconciliation/components/AllocationProposal.js:110
-#: src/Admin/reconciliation/ReconciliationApp.js:637
-#: src/Admin/reconciliation/ReconciliationApp.js:1043
-#: src/Admin/reconciliation/ReconciliationApp.js:1287
+#: src/Admin/reconciliation/ReconciliationApp.js:638
+#: src/Admin/reconciliation/ReconciliationApp.js:1044
+#: src/Admin/reconciliation/ReconciliationApp.js:1288
 #: src/Admin/settlements/components/SettlementDetail.js:596
 #: src/Admin/settlements/components/SettlementDetail.js:701
 #: src/Admin/settlements/components/SettlementDetail.js:849
@@ -1303,94 +1302,117 @@ msgstr "Ingresos"
 msgid "Amount"
 msgstr "Importe"
 
-#: src/Admin/entries/components/EntryForm.js:194
-#: src/Admin/entries/components/TransferModal.js:224
+#: src/Admin/entries/components/EntryForm.js:192
+#: src/Admin/entries/components/TransferModal.js:223
 msgid "Enter amount in EUR"
 msgstr "Ingrese la cantidad en EUR"
 
-#: src/Admin/entries/components/EntryForm.js:198
+#: src/Admin/entries/components/EntryForm.js:196
 #: src/Admin/entries/components/ImportModal.js:398
-#: src/Admin/entries/components/MatchModal.js:189
-#: src/Admin/entries/EntriesApp.js:1245
+#: src/Admin/entries/components/MatchModal.js:191
 #: src/Admin/entries/exportEntriesCsv.js:41
-#: src/Admin/reconciliation/ReconciliationApp.js:634
-#: src/Admin/reconciliation/ReconciliationApp.js:1037
-#: src/Admin/reconciliation/ReconciliationApp.js:1281
+#: src/Admin/entries/listFields.js:325
+#: src/Admin/reconciliation/ReconciliationApp.js:635
+#: src/Admin/reconciliation/ReconciliationApp.js:1038
+#: src/Admin/reconciliation/ReconciliationApp.js:1282
 #: src/Admin/settlements/components/SettlementDetail.js:595
 #: src/Admin/settlements/components/SettlementDetail.js:690
 msgid "Date"
 msgstr "Fecha"
 
-#: src/Admin/entries/components/EntryForm.js:213
+#: src/Admin/entries/components/EntryForm.js:211
 msgid "Optional description for this entry"
 msgstr "Descripción opcional para esta entrada"
 
-#: src/Admin/entries/components/EntryForm.js:222
-#: src/Admin/entries/components/EntryForm.js:252
+#: src/Admin/entries/components/EntryForm.js:220
+#: src/Admin/entries/components/EntryForm.js:250
 msgid "Paid from"
 msgstr "Pagado desde"
 
-#: src/Admin/entries/components/EntryForm.js:236
+#: src/Admin/entries/components/EntryForm.js:234
 msgid "Bank imports keep their bank origin and cannot be recorded as event cash or personal funds."
 msgstr "Las importaciones bancarias mantienen su origen bancario y no se pueden registrar como efectivo del evento o fondos personales."
 
-#: src/Admin/entries/components/EntryForm.js:256
+#: src/Admin/entries/components/EntryForm.js:254
 msgid "Unspecified"
 msgstr "Sin especificar"
 
-#: src/Admin/entries/components/EntryForm.js:260
-#: src/Admin/entries/EntriesApp.js:242
+#: src/Admin/entries/components/EntryForm.js:258
+#: src/Admin/entries/listFields.js:94
 msgid "Event cash"
 msgstr "Efectivo del evento"
 
-#: src/Admin/entries/components/EntryForm.js:267
+#: src/Admin/entries/components/EntryForm.js:265
 msgid "Personal funds"
 msgstr "Fondos personales"
 
-#: src/Admin/entries/components/EntryForm.js:278
+#: src/Admin/entries/components/EntryForm.js:276
 msgid "Event cash and personal funds are recorded from the event’s Finance tab and must stay linked to an event."
 msgstr "El efectivo del evento y los fondos personales se registran desde la pestaña «Finanzas» del evento y deben permanecer vinculados a un evento."
 
-#: src/Admin/entries/components/EntryForm.js:289
+#: src/Admin/entries/components/EntryForm.js:287
 msgid "Paid by"
 msgstr "Pagado por"
 
-#: src/Admin/entries/components/EntryForm.js:294
+#: src/Admin/entries/components/EntryForm.js:292
 msgid "Name of the person who paid."
 msgstr "Nombre de la persona que pagó."
 
-#: src/Admin/entries/components/EntryForm.js:302
+#: src/Admin/entries/components/EntryForm.js:300
 msgid "Budget Category"
 msgstr "Categoría de Presupuesto"
 
-#: src/Admin/entries/components/EntryForm.js:349
+#: src/Admin/entries/components/EntryForm.js:348
 msgid "Update Entry"
 msgstr "Actualizar Entrada"
 
-#: src/Admin/entries/components/EntryForm.js:350
+#: src/Admin/entries/components/EntryForm.js:349
 msgid "Create Entry"
 msgstr "Crear Entrada"
 
-#: src/Admin/entries/components/EventUrlField.js:34
-#: src/Admin/entries/components/EventUrlField.js:61
-#: src/Admin/entries/components/SplitModal.js:412
-#: src/Admin/entries/EntriesApp.js:1090
-#: src/Admin/entries/EntriesApp.js:1249
+#: src/Admin/entries/components/EventUrlField.js:43
+msgid "(untitled event)"
+msgstr "(evento sin título)"
+
+#: src/Admin/entries/components/EventUrlField.js:74
+#: src/Admin/entries/EntriesApp.js:1063
+#: src/Admin/entries/listFields.js:358
 msgid "Link"
 msgstr "Enlace"
 
-#: src/Admin/entries/components/EventUrlField.js:51
-#: src/Admin/entries/components/SplitModal.js:56
+#: src/Admin/entries/components/EventUrlField.js:92
 msgid "Clear"
 msgstr "Limpiar"
 
-#: src/Admin/entries/components/EventUrlField.js:66
-#: src/Admin/entries/components/SplitModal.js:67
-msgid "Search events or paste a URL..."
-msgstr "Buscar eventos o pegar una URL..."
+#: src/Admin/entries/components/EventUrlField.js:98
+#: src/Admin/reconciliation/components/AllocationProposal.js:63
+#: src/Admin/reconciliation/components/AllocationProposal.js:119
+msgid "Event"
+msgstr "Evento"
 
-#: src/Admin/entries/components/EventUrlField.js:79
-#: src/Admin/entries/components/SplitModal.js:80
+#: src/Admin/entries/components/EventUrlField.js:112
+msgid "Search events…"
+msgstr "Buscar eventos…"
+
+#: src/Admin/entries/components/EventUrlField.js:113
+#: src/Admin/entries/components/ParticipantField.js:65
+msgid "Type at least 2 characters to search."
+msgstr "Escribe al menos 2 caracteres para buscar."
+
+#: src/Admin/entries/components/EventUrlField.js:117
+#: src/Admin/entries/components/ParticipantField.js:69
+msgid "Search failed. Please try again."
+msgstr "La búsqueda falló. Por favor, inténtalo de nuevo."
+
+#: src/Admin/entries/components/EventUrlField.js:121
+msgid "Event selected."
+msgstr "Evento seleccionado."
+
+#: src/Admin/entries/components/EventUrlField.js:125
+msgid "Or enter a URL"
+msgstr "O introduce una URL"
+
+#: src/Admin/entries/components/EventUrlField.js:148
 msgid "Use this URL"
 msgstr "Usar esta URL"
 
@@ -1477,148 +1499,146 @@ msgid "Entries to import:"
 msgstr "Entradas a importar:"
 
 #: src/Admin/entries/components/ImportModal.js:492
-#: src/Admin/entries/EntriesApp.js:1816
+#: src/Admin/entries/EntriesApp.js:1323
 msgid "Import"
 msgstr "Importar"
 
-#: src/Admin/entries/components/MatchModal.js:46
+#: src/Admin/entries/components/MatchModal.js:48
 msgid "Failed to load transactions."
 msgstr "No se pudieron cargar las transacciones."
 
-#: src/Admin/entries/components/MatchModal.js:73
+#: src/Admin/entries/components/MatchModal.js:75
 msgid "Failed to search transactions."
 msgstr "Error al buscar transacciones."
 
-#: src/Admin/entries/components/MatchModal.js:97
+#: src/Admin/entries/components/MatchModal.js:99
 msgid "Failed to match transaction."
 msgstr "Error al coincidir transacción."
 
-#: src/Admin/entries/components/MatchModal.js:112
+#: src/Admin/entries/components/MatchModal.js:114
 msgid "Match to Transaction"
 msgstr "Coincidir con transacción"
 
-#: src/Admin/entries/components/MatchModal.js:125
+#: src/Admin/entries/components/MatchModal.js:128
 msgid "Entry:"
 msgstr "Entrada:"
 
-#: src/Admin/entries/components/MatchModal.js:134
-#: src/Admin/entries/components/MatchModal.js:149
+#: src/Admin/entries/components/MatchModal.js:138
+#: src/Admin/entries/components/MatchModal.js:154
 msgid "Search"
 msgstr "Buscar"
 
-#: src/Admin/entries/components/MatchModal.js:137
+#: src/Admin/entries/components/MatchModal.js:142
 msgid "Search by description or Mollie ID..."
 msgstr "Buscar por descripción o ID de Mollie..."
 
-#: src/Admin/entries/components/MatchModal.js:166
+#: src/Admin/entries/components/MatchModal.js:168
 msgid "Loading transactions..."
 msgstr "Cargando transacciones..."
 
-#: src/Admin/entries/components/MatchModal.js:174
+#: src/Admin/entries/components/MatchModal.js:176
 msgid "No matching transactions found. Try adjusting your search."
 msgstr "No se encontraron transacciones coincidentes. Intenta ajustar tu búsqueda."
 
-#: src/Admin/entries/components/MatchModal.js:192
-#: src/Admin/reconciliation/ReconciliationApp.js:1061
-#: src/Admin/reconciliation/ReconciliationApp.js:1299
+#: src/Admin/entries/components/MatchModal.js:194
+#: src/Admin/reconciliation/ReconciliationApp.js:1062
+#: src/Admin/reconciliation/ReconciliationApp.js:1300
 msgid "Mollie ID"
 msgstr "ID de Mollie"
 
-#: src/Admin/entries/components/MatchModal.js:194
-#: src/Admin/reconciliation/ReconciliationApp.js:652
-#: src/Admin/reconciliation/ReconciliationApp.js:1309
+#: src/Admin/entries/components/MatchModal.js:196
+#: src/Admin/reconciliation/ReconciliationApp.js:653
+#: src/Admin/reconciliation/ReconciliationApp.js:1310
 msgid "Action"
 msgstr "Acción"
 
-#: src/Admin/entries/components/MatchModal.js:238
-#: src/Admin/entries/EntriesApp.js:1426
+#: src/Admin/entries/components/MatchModal.js:240
+#: src/Admin/entries/listFields.js:450
 msgid "Match"
 msgstr "Coincidir"
 
-#: src/Admin/entries/components/ParticipantField.js:91
-#: src/Admin/entries/components/ParticipantField.js:119
+#: src/Admin/entries/components/ParticipantField.js:54
 msgid "Participant"
 msgstr "Participante"
 
-#: src/Admin/entries/components/ParticipantField.js:109
-#: src/Admin/entries/components/SplitModal.js:377
-msgid "Remove"
-msgstr "Eliminar"
-
-#: src/Admin/entries/components/ParticipantField.js:122
-msgid "Search by name or email…"
-msgstr "Buscar por nombre o correo electrónico…"
-
-#: src/Admin/entries/components/ParticipantField.js:123
+#: src/Admin/entries/components/ParticipantField.js:62
 msgid "Link this transfer to a participant"
 msgstr "Vincular esta transferencia a un participante"
 
-#: src/Admin/entries/components/ParticipantField.js:197
-msgid "No participants found."
-msgstr "No se encontraron participantes."
+#: src/Admin/entries/components/ParticipantField.js:64
+msgid "Search by name or email…"
+msgstr "Buscar por nombre o correo electrónico…"
 
-#: src/Admin/entries/components/SplitModal.js:247
+#: src/Admin/entries/components/ParticipantField.js:73
+msgid "Participant selected."
+msgstr "Participante seleccionado."
+
+#: src/Admin/entries/components/SplitModal.js:160
 msgid "Edit Split"
 msgstr "Editar División"
 
-#: src/Admin/entries/components/SplitModal.js:248
-#: src/Admin/entries/components/SplitModal.js:496
+#: src/Admin/entries/components/SplitModal.js:161
+#: src/Admin/entries/components/SplitModal.js:390
 msgid "Split Entry"
 msgstr "Entrada Dividida"
 
-#: src/Admin/entries/components/SplitModal.js:266
+#: src/Admin/entries/components/SplitModal.js:180
 #: src/Admin/entries/components/UnmatchModal.js:177
 msgid "Amount:"
 msgstr "Cantidad:"
 
-#: src/Admin/entries/components/SplitModal.js:272
+#: src/Admin/entries/components/SplitModal.js:186
 msgid "Type:"
 msgstr "Tipo:"
 
-#: src/Admin/entries/components/SplitModal.js:280
+#: src/Admin/entries/components/SplitModal.js:194
 #: src/Admin/entries/components/UnmatchModal.js:173
 msgid "Date:"
 msgstr "Fecha:"
 
-#: src/Admin/entries/components/SplitModal.js:288
+#: src/Admin/entries/components/SplitModal.js:202
 msgid "Description:"
 msgstr "Descripción:"
 
-#: src/Admin/entries/components/SplitModal.js:301
+#: src/Admin/entries/components/SplitModal.js:215
 msgid "Paid from:"
 msgstr "Pagado desde:"
 
-#: src/Admin/entries/components/SplitModal.js:304
+#: src/Admin/entries/components/SplitModal.js:218
 msgid "Every allocation keeps this bank origin."
 msgstr "Cada asignación mantiene este origen bancario."
 
-#: src/Admin/entries/components/SplitModal.js:341
-#: src/Admin/entries/EntriesApp.js:1028
-#: src/Admin/entries/EntriesApp.js:1248
+#: src/Admin/entries/components/SplitModal.js:250
+#: src/Admin/entries/EntriesApp.js:1001
 #: src/Admin/entries/exportEntriesCsv.js:45
+#: src/Admin/entries/listFields.js:352
 #: src/Admin/reconciliation/components/AllocationProposal.js:64
 #: src/Admin/reconciliation/components/AllocationProposal.js:136
-#: src/Admin/reconciliation/ReconciliationApp.js:945
+#: src/Admin/reconciliation/ReconciliationApp.js:946
 msgid "Budget"
 msgstr "Presupuesto"
 
-#: src/Admin/entries/components/SplitModal.js:434
+#: src/Admin/entries/components/SplitModal.js:284
+msgid "Remove"
+msgstr "Eliminar"
+
+#: src/Admin/entries/components/SplitModal.js:328
 msgid "+ Add Row"
 msgstr "+ Añadir Fila"
 
-#: src/Admin/entries/components/SplitModal.js:446
+#: src/Admin/entries/components/SplitModal.js:340
 msgid "Allocated:"
 msgstr "Asignado:"
 
-#: src/Admin/entries/components/SplitModal.js:456
+#: src/Admin/entries/components/SplitModal.js:350
 msgid "Remaining:"
 msgstr "Restante:"
 
-#: src/Admin/entries/components/SplitModal.js:473
+#: src/Admin/entries/components/SplitModal.js:367
 msgid "Unsplit"
-msgstr "Sin dividir"
+msgstr "Deshacer división"
 
-#: src/Admin/entries/components/SplitModal.js:495
+#: src/Admin/entries/components/SplitModal.js:389
 msgid "Update Split"
 msgstr "Actualizar División"
 
@@ -1638,72 +1658,72 @@ msgstr "gasto"
 msgid "income"
 msgstr "ingreso"
 
-#: src/Admin/entries/components/TagField.js:55
-#: src/Admin/entries/EntriesApp.js:1107
+#: src/Admin/entries/components/TagField.js:64
+#: src/Admin/entries/EntriesApp.js:1080
 msgid "Tag"
 msgstr "Etiqueta"
 
-#: src/Admin/entries/components/TagField.js:66
+#: src/Admin/entries/components/TagField.js:75
 msgid "e.g. venue, catering, travel"
 msgstr "p. ej. lugar, catering, viajes"
 
-#: src/Admin/entries/components/TransferModal.js:36
-#: src/Admin/entries/components/TransferModal.js:64
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:30
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:502
+#: src/Admin/entries/components/TransferModal.js:37
+#: src/Admin/entries/components/TransferModal.js:65
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:33
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:511
 #: src/Admin/reconciliation/ReconciliationApp.js:68
 #: src/Admin/settlements/components/SettlementDetail.js:131
-#: src/Admin/settlements/components/SettlementList.js:149
-#: src/Admin/settlements/components/SettlementList.js:170
+#: src/Admin/settlements/components/SettlementList.js:64
+#: src/Admin/settlements/components/SettlementList.js:101
 #: src/Admin/settlements/format.js:31
 msgid "Unknown"
 msgstr "Desconocido"
 
-#: src/Admin/entries/components/TransferModal.js:61
+#: src/Admin/entries/components/TransferModal.js:62
 msgid "Created by"
 msgstr "Creado por"
 
-#: src/Admin/entries/components/TransferModal.js:69
+#: src/Admin/entries/components/TransferModal.js:70
 msgid "Created at"
 msgstr "Creado en"
 
-#: src/Admin/entries/components/TransferModal.js:125
+#: src/Admin/entries/components/TransferModal.js:126
 msgid "-- Select Budget --"
 msgstr "-- Seleccionar Presupuesto --"
 
-#: src/Admin/entries/components/TransferModal.js:184
+#: src/Admin/entries/components/TransferModal.js:185
 msgid "Failed to save transfer."
 msgstr "Error al guardar la transferencia."
 
-#: src/Admin/entries/components/TransferModal.js:195
+#: src/Admin/entries/components/TransferModal.js:196
 msgid "Edit Transfer"
 msgstr "Editar Transferencia"
 
-#: src/Admin/entries/components/TransferModal.js:196
+#: src/Admin/entries/components/TransferModal.js:197
 msgid "New Transfer"
 msgstr "Nueva Transferencia"
 
-#: src/Admin/entries/components/TransferModal.js:228
+#: src/Admin/entries/components/TransferModal.js:227
 msgid "Accounting date"
 msgstr "Fecha de contabilidad"
 
-#: src/Admin/entries/components/TransferModal.js:243
+#: src/Admin/entries/components/TransferModal.js:242
 msgid "Optional description for this transfer"
 msgstr "Descripción opcional para esta transferencia"
 
-#: src/Admin/entries/components/TransferModal.js:250
+#: src/Admin/entries/components/TransferModal.js:249
 msgid "From Budget (Source)"
 msgstr "Desde Presupuesto (Origen)"
 
-#: src/Admin/entries/components/TransferModal.js:259
+#: src/Admin/entries/components/TransferModal.js:258
 msgid "To Budget (Target)"
 msgstr "Hacia Presupuesto (Destino)"
 
-#: src/Admin/entries/components/TransferModal.js:331
+#: src/Admin/entries/components/TransferModal.js:328
 msgid "Update Transfer"
 msgstr "Actualizar Transferencia"
 
-#: src/Admin/entries/components/TransferModal.js:332
+#: src/Admin/entries/components/TransferModal.js:329
 msgid "Create Transfer"
 msgstr "Crear Transferencia"
 
@@ -1735,10 +1755,9 @@ msgstr[1] "Se eliminarán los vínculos con las %d transacciones:"
 msgid "This entry has no linked transactions left. Unmatching only refreshes the list."
 msgstr "Esta entrada ya no tiene transacciones vinculadas. Deshacer la coincidencia solo actualizará la lista."
 
-#. translators: %d: financial entry ID.
 #. translators: %d: financial entry ID
 #: src/Admin/entries/components/UnmatchModal.js:155
-#: src/Admin/entries/EntriesApp.js:986
+#: src/Admin/entries/entryDisplay.js:48
 #, js-format
 msgid "Entry #%d"
 msgstr "Entrada #%d"
@@ -1767,9 +1786,10 @@ msgstr "No se pudo comprobar si esta entrada pertenece a una conciliación de li
 
 #: src/Admin/entries/components/UnmatchModal.js:209
 #: src/Admin/entries/components/UnmatchModal.js:230
-#: src/Admin/entries/EntriesApp.js:1692
-#: src/Admin/entries/EntriesApp.js:1916
+#: src/Admin/entries/EntriesApp.js:1216
+#: src/Admin/entries/EntriesApp.js:1423
 #: src/Admin/settlements/components/SettlementDetail.js:217
+#: src/Admin/settlements/SettlementsApp.js:215
 msgid "Try again"
 msgstr "Intentar de nuevo"
 
@@ -1798,217 +1818,210 @@ msgid "Unmatching…"
 msgstr "Deshaciendo coincidencia…"
 
 #: src/Admin/entries/components/UnmatchModal.js:314
-#: src/Admin/entries/EntriesApp.js:1422
-#: src/Admin/reconciliation/ReconciliationApp.js:1361
+#: src/Admin/entries/listFields.js:457
+#: src/Admin/reconciliation/ReconciliationApp.js:1362
 msgid "Unmatch"
 msgstr "Deshacer coincidencia"
 
-#: src/Admin/entries/EntriesApp.js:183
-msgid "Retry"
-msgstr "Reintentar"
-
 #. translators: %d: number of financial entries without a budget
-#: src/Admin/entries/EntriesApp.js:192
+#: src/Admin/entries/EntriesApp.js:196
 #, js-format
 msgid "%d entry is waiting for a budget."
 msgid_plural "%d entries are waiting for a budget."
 msgstr[0] "%d asiento está pendiente de presupuesto."
 msgstr[1] "%d asientos están pendientes de presupuesto."
 
-#: src/Admin/entries/EntriesApp.js:207
+#: src/Admin/entries/EntriesApp.js:211
 msgid "Counting entries without a budget…"
 msgstr "Contando asientos sin presupuesto…"
 
-#. translators: %s: name of the person who paid
-#: src/Admin/entries/EntriesApp.js:239
-#, js-format
-msgid "Personal funds, paid by %s"
-msgstr "Fondos personales, pagados por %s"
+#: src/Admin/entries/EntriesApp.js:235
+msgid "Retry"
+msgstr "Reintentar"
 
-#: src/Admin/entries/EntriesApp.js:566
+#: src/Admin/entries/EntriesApp.js:590
 msgid "The list could not be refreshed. Try again to see the current entries."
 msgstr "No se pudo actualizar la lista. Intenta de nuevo para ver las entradas actuales."
 
-#: src/Admin/entries/EntriesApp.js:575
+#: src/Admin/entries/EntriesApp.js:599
 msgid "Failed to load entries."
 msgstr "Error al cargar los asientos."
 
-#: src/Admin/entries/EntriesApp.js:660
+#: src/Admin/entries/EntriesApp.js:684
 msgid "Failed to export entries."
 msgstr "Error al exportar los asientos."
 
 #. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:701
+#: src/Admin/entries/EntriesApp.js:725
 #, js-format
 msgid "Entry “%s” deleted."
 msgstr "Entrada «%s» eliminada."
 
-#: src/Admin/entries/EntriesApp.js:709
+#: src/Admin/entries/EntriesApp.js:736
 msgid "The entry could not be deleted. Try again."
 msgstr "No se pudo eliminar la entrada. Inténtalo de nuevo."
 
-#: src/Admin/entries/EntriesApp.js:717
+#: src/Admin/entries/EntriesApp.js:744
 msgid "Entry updated successfully."
 msgstr "Asiento actualizado correctamente."
 
-#: src/Admin/entries/EntriesApp.js:718
+#: src/Admin/entries/EntriesApp.js:745
 msgid "Entry created successfully."
 msgstr "Asiento creado correctamente."
 
-#: src/Admin/entries/EntriesApp.js:747
+#: src/Admin/entries/EntriesApp.js:774
 msgid "Entry unmatched successfully."
 msgstr "Asiento desemparejado correctamente."
 
-#: src/Admin/entries/EntriesApp.js:758
+#: src/Admin/entries/EntriesApp.js:785
 msgid "Entry matched to transaction."
 msgstr "Asiento emparejado con la transacción."
 
-#: src/Admin/entries/EntriesApp.js:773
+#: src/Admin/entries/EntriesApp.js:800
 msgid "Entries imported successfully."
 msgstr "Asientos importados correctamente."
 
-#: src/Admin/entries/EntriesApp.js:798
+#: src/Admin/entries/EntriesApp.js:825
 msgid "Split updated successfully."
 msgstr "División actualizada correctamente."
 
-#: src/Admin/entries/EntriesApp.js:799
+#: src/Admin/entries/EntriesApp.js:826
 msgid "Entry split successfully."
 msgstr "Asiento dividido correctamente."
 
 #. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:830
+#: src/Admin/entries/EntriesApp.js:857
 #, js-format
 msgid "Entry “%s” unsplit."
-msgstr "Entrada «%s» dividida."
+msgstr "División de la entrada «%s» deshecha."
 
-#: src/Admin/entries/EntriesApp.js:836
+#: src/Admin/entries/EntriesApp.js:863
 msgid "The entry could not be unsplit. Try again."
-msgstr "No se pudo dividir la entrada. Inténtalo de nuevo."
+msgstr "No se pudo deshacer la división de la entrada. Inténtalo de nuevo."
 
-#: src/Admin/entries/EntriesApp.js:854
+#: src/Admin/entries/EntriesApp.js:881
 msgid "Transfer updated successfully."
 msgstr "Transferencia actualizada correctamente."
 
-#: src/Admin/entries/EntriesApp.js:855
+#: src/Admin/entries/EntriesApp.js:882
 msgid "Transfer created successfully."
 msgstr "Transferencia creada correctamente."
 
 #. translators: 1: entry date, 2: entry amount
-#: src/Admin/entries/EntriesApp.js:992
+#: src/Admin/entries/EntriesApp.js:965
 #, js-format
 msgid "Dated %1$s, %2$s."
 msgstr "Fechado %1$s, %2$s."
 
-#: src/Admin/entries/EntriesApp.js:998
+#: src/Admin/entries/EntriesApp.js:971
 msgid "All Budgets"
 msgstr "Todos los Presupuestos"
 
-#: src/Admin/entries/EntriesApp.js:1018
+#: src/Admin/entries/EntriesApp.js:991
 msgid "All Types"
 msgstr "Todos los Tipos"
 
-#: src/Admin/entries/EntriesApp.js:1021
-#: src/Admin/entries/EntriesApp.js:1259
-#: src/Admin/entries/EntriesApp.js:1810
+#: src/Admin/entries/EntriesApp.js:994
+#: src/Admin/entries/EntriesApp.js:1317
+#: src/Admin/entries/listFields.js:100
 msgid "Transfer"
 msgstr "Transferencia"
 
-#: src/Admin/entries/EntriesApp.js:1048
+#: src/Admin/entries/EntriesApp.js:1021
 msgid "Matching"
 msgstr "Coincidencia"
 
-#: src/Admin/entries/EntriesApp.js:1051
+#: src/Admin/entries/EntriesApp.js:1024
 msgid "All"
 msgstr "Todos"
 
-#: src/Admin/entries/EntriesApp.js:1053
+#: src/Admin/entries/EntriesApp.js:1026
 msgid "Unmatched Only"
 msgstr "Solo No Coincidentes"
 
-#: src/Admin/entries/EntriesApp.js:1066
+#: src/Admin/entries/EntriesApp.js:1039
 msgid "From Date"
 msgstr "Desde Fecha"
 
-#: src/Admin/entries/EntriesApp.js:1076
+#: src/Admin/entries/EntriesApp.js:1049
 msgid "To Date"
 msgstr "Hasta Fecha"
 
-#: src/Admin/entries/EntriesApp.js:1085
+#: src/Admin/entries/EntriesApp.js:1058
 msgid "All Links"
 msgstr "Todos los enlaces"
 
-#: src/Admin/entries/EntriesApp.js:1101
+#: src/Admin/entries/EntriesApp.js:1074
 msgid "All Tags"
 msgstr "Todas las etiquetas"
 
-#: src/Admin/entries/EntriesApp.js:1102
-#: src/Admin/entries/EntriesApp.js:1183
+#: src/Admin/entries/EntriesApp.js:1075
+#: src/Admin/entries/EntriesApp.js:1156
 msgid "No tag"
 msgstr "Sin etiqueta"
 
 #. translators: %s: event date ID
-#: src/Admin/entries/EntriesApp.js:1124
+#: src/Admin/entries/EntriesApp.js:1097
 #, js-format
 msgid "Event date #%s"
 msgstr "Fecha del evento #%s"
 
 #. translators: %s: budget name
-#: src/Admin/entries/EntriesApp.js:1133
+#: src/Admin/entries/EntriesApp.js:1106
 #, js-format
 msgid "Budget: %s"
 msgstr "Presupuesto: %s"
 
 #. translators: %s: entry type, e.g. "Cost"
-#: src/Admin/entries/EntriesApp.js:1142
+#: src/Admin/entries/EntriesApp.js:1115
 #, js-format
 msgid "Type: %s"
 msgstr "Tipo: %s"
 
-#: src/Admin/entries/EntriesApp.js:1148
+#: src/Admin/entries/EntriesApp.js:1121
 msgid "Unmatched only"
 msgstr "Solo sin coincidencias"
 
 #. translators: %s: a date, e.g. 2026-03-01
-#: src/Admin/entries/EntriesApp.js:1154
+#: src/Admin/entries/EntriesApp.js:1127
 #, js-format
 msgid "From %s"
 msgstr "Desde %s"
 
 #. translators: %s: a date, e.g. 2026-03-31
-#: src/Admin/entries/EntriesApp.js:1163
+#: src/Admin/entries/EntriesApp.js:1136
 #, js-format
 msgid "Until %s"
 msgstr "Hasta %s"
 
 #. translators: %s: event or link name
-#: src/Admin/entries/EntriesApp.js:1172
+#: src/Admin/entries/EntriesApp.js:1145
 #, js-format
 msgid "Link: %s"
 msgstr "Enlace: %s"
 
-#. translators: %s: tag
 #. translators: %s: tag label
-#: src/Admin/entries/EntriesApp.js:1181
-#: src/Admin/entries/EntriesApp.js:1587
+#: src/Admin/entries/EntriesApp.js:1154
+#: src/Admin/entries/listFields.js:178
 #, js-format
 msgid "Tag: %s"
 msgstr "Etiqueta: %s"
 
 #. translators: %d: number of active filters under More filters
-#: src/Admin/entries/EntriesApp.js:1195
+#: src/Admin/entries/EntriesApp.js:1168
 #, js-format
 msgid "More filters (%d active)"
 msgid_plural "More filters (%d active)"
 msgstr[0] "Más filtros (%d activo)"
 msgstr[1] "Más filtros (%d activos)"
 
-#: src/Admin/entries/EntriesApp.js:1203
-#: src/Admin/entries/EntriesApp.js:2014
+#: src/Admin/entries/EntriesApp.js:1176
+#: src/Admin/entries/EntriesApp.js:1521
 msgid "More filters"
 msgstr "Más filtros"
 
 #. translators: 1: first shown position, 2: last shown position, 3: number of entries
-#: src/Admin/entries/EntriesApp.js:1216
+#: src/Admin/entries/EntriesApp.js:1185
 #, js-format
 msgid "%1$d–%2$d of %3$d entry"
 msgid_plural "%1$d–%2$d of %3$d entries"
@@ -2016,246 +2029,102 @@ msgstr[0] "%1$d–%2$d de %3$d entrada"
 msgstr[1] "%1$d–%2$d de %3$d entradas"
 
 #. translators: %d: number of entries
-#: src/Admin/entries/EntriesApp.js:1228
+#: src/Admin/entries/EntriesApp.js:1197
 #, js-format
 msgid "%d entry"
 msgid_plural "%d entries"
 msgstr[0] "%d entrada"
 msgstr[1] "%d entradas"
 
-#: src/Admin/entries/EntriesApp.js:1250
-msgid "Matched"
-msgstr "Coincidente"
-
-#: src/Admin/entries/EntriesApp.js:1251
-#: src/Admin/entries/exportEntriesCsv.js:47
-msgid "Imported"
-msgstr "Importado"
-
-#. translators: 1: source budget name, 2: target budget name
-#: src/Admin/entries/EntriesApp.js:1307
-#, js-format
-msgid "%1$s → %2$s"
-msgstr "%1$s → %2$s"
-
-#. translators: %d: number of split allocations
-#: src/Admin/entries/EntriesApp.js:1315
-#, js-format
-msgid "Split into %d allocation"
-msgid_plural "Split into %d allocations"
-msgstr[0] "Dividir en %d asignación"
-msgstr[1] "Dividir en %d asignaciones"
-
-#: src/Admin/entries/EntriesApp.js:1332
-msgid "No"
-msgstr "No"
-
-#. translators: %d: number of matched transactions
-#: src/Admin/entries/EntriesApp.js:1341
-#, js-format
-msgid "Yes (%d)"
-msgstr "Sí (%d)"
-
-#: src/Admin/entries/EntriesApp.js:1344
-msgid "Yes"
-msgstr "Sí"
-
-#. translators: %s: transfer description
-#: src/Admin/entries/EntriesApp.js:1369
-#: src/Admin/entries/EntriesApp.js:1512
-#, js-format
-msgid "Part of transfer “%s”"
-msgstr "Parte de la transferencia «%s»"
-
-#. translators: %s: split entry description
-#: src/Admin/entries/EntriesApp.js:1376
-#: src/Admin/entries/EntriesApp.js:1520
-#, js-format
-msgid "Part of split entry “%s”"
-msgstr "Parte de la entrada dividida «%s»"
-
-#: src/Admin/entries/EntriesApp.js:1379
-msgid "Part of a split entry"
-msgstr "Parte de una entrada dividida"
-
-#. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:1399
-#, js-format
-msgid "More actions for “%s”"
-msgstr "Más acciones para «%s»"
-
-#. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:1406
-#, js-format
-msgid "Edit “%s”"
-msgstr "Editar «%s»"
-
-#: src/Admin/entries/EntriesApp.js:1412
-msgid "Edit split"
-msgstr "Editar división"
-
-#. translators: %s: description of the split financial entry
-#: src/Admin/entries/EntriesApp.js:1415
-#, js-format
-msgid "Edit split “%s”"
-msgstr "Editar división «%s»"
-
-#: src/Admin/entries/EntriesApp.js:1441
-msgid "Edit transfer"
-msgstr "Editar transferencia"
-
-#. translators: %s: transfer description
-#: src/Admin/entries/EntriesApp.js:1444
-#, js-format
-msgid "Edit transfer “%s”"
-msgstr "Editar transferencia «%s»"
-
-#: src/Admin/entries/EntriesApp.js:1474
-msgid "Unsplit this entry before deleting it."
-msgstr "Divide esta entrada antes de eliminarla."
-
-#: src/Admin/entries/EntriesApp.js:1489
-msgid "Split"
-msgstr "Dividir"
-
-#: src/Admin/entries/EntriesApp.js:1507
-#: src/Admin/entries/EntriesApp.js:1579
-#: src/Admin/settlements/components/SettlementDetail.js:684
-#: src/Admin/settlements/components/SettlementDetail.js:871
-#: src/Admin/settlements/components/SettlementReport.js:141
-msgid "(no description)"
-msgstr "(sin descripción)"
-
-#. translators: %d: number of allocations
-#: src/Admin/entries/EntriesApp.js:1622
-#, js-format
-msgid "Hide %d allocation"
-msgid_plural "Hide %d allocations"
-msgstr[0] "Ocultar %d asignación"
-msgstr[1] "Ocultar %d asignaciones"
-
-#. translators: %d: number of allocations
-#: src/Admin/entries/EntriesApp.js:1632
-#, js-format
-msgid "Show %d allocation"
-msgid_plural "Show %d allocations"
-msgstr[0] "Mostrar %d asignación"
-msgstr[1] "Mostrar %d asignaciones"
-
-#: src/Admin/entries/EntriesApp.js:1707
-#: src/Admin/entries/EntriesApp.js:1741
+#: src/Admin/entries/EntriesApp.js:1248
 msgid "Loading entries…"
 msgstr "Cargando entradas…"
 
-#: src/Admin/entries/EntriesApp.js:1711
-msgid "Financial entries"
-msgstr "Entradas financieras"
-
 #. translators: %d: financial entry ID.
-#: src/Admin/entries/EntriesApp.js:1751
+#: src/Admin/entries/EntriesApp.js:1258
 #, js-format
 msgid "Entry #%d was not found. It may have been deleted."
 msgstr "La entrada #%d no fue encontrada. Es posible que haya sido eliminada."
 
-#: src/Admin/entries/EntriesApp.js:1764
-#: src/Admin/entries/EntriesApp.js:1993
+#: src/Admin/entries/EntriesApp.js:1271
+#: src/Admin/entries/EntriesApp.js:1500
 msgid "Clear filters"
 msgstr "Limpiar filtros"
 
-#: src/Admin/entries/EntriesApp.js:1766
+#: src/Admin/entries/EntriesApp.js:1273
 msgid "No entries match the selected filters."
 msgstr "Ninguna entrada coincide con los filtros seleccionados."
 
-#: src/Admin/entries/EntriesApp.js:1779
+#: src/Admin/entries/EntriesApp.js:1286
 msgid "Add your first entry"
 msgstr "Añade tu primera entrada"
 
-#: src/Admin/entries/EntriesApp.js:1782
+#: src/Admin/entries/EntriesApp.js:1289
 msgid "Import entries"
 msgstr "Importar entradas"
 
-#: src/Admin/entries/EntriesApp.js:1787
+#: src/Admin/entries/EntriesApp.js:1294
 msgid "No entries found. Add your first entry to start tracking costs and income."
 msgstr "No se encontraron entradas. Agregue su primera entrada para comenzar a rastrear costos e ingresos."
 
-#: src/Admin/entries/EntriesApp.js:1804
+#: src/Admin/entries/EntriesApp.js:1311
 msgid "Add Entry"
 msgstr "Agregar Entrada"
 
-#: src/Admin/entries/EntriesApp.js:1826
+#: src/Admin/entries/EntriesApp.js:1333
 msgid "Export CSV"
 msgstr "Exportar CSV"
 
-#: src/Admin/entries/EntriesApp.js:1850
+#: src/Admin/entries/EntriesApp.js:1357
 msgid "Total Costs"
 msgstr "Costos Totales"
 
-#: src/Admin/entries/EntriesApp.js:1864
+#: src/Admin/entries/EntriesApp.js:1371
 msgid "Total Income"
 msgstr "Ingresos Totales"
 
-#: src/Admin/entries/EntriesApp.js:1898
+#: src/Admin/entries/EntriesApp.js:1405
 msgid "Loading tag chart…"
 msgstr "Cargando gráfico de etiquetas…"
 
-#: src/Admin/entries/EntriesApp.js:1911
+#: src/Admin/entries/EntriesApp.js:1418
 msgid "The tag chart could not be loaded."
 msgstr "No se pudo cargar el gráfico de etiquetas."
 
-#: src/Admin/entries/EntriesApp.js:1944
+#: src/Admin/entries/EntriesApp.js:1451
 msgid "Show all entries"
 msgstr "Mostrar todas las entradas"
 
-#: src/Admin/entries/EntriesApp.js:1951
+#: src/Admin/entries/EntriesApp.js:1458
 msgid "This entry link is not valid."
 msgstr "Este enlace de entrada no es válido."
 
 #. translators: %d: financial entry ID.
-#: src/Admin/entries/EntriesApp.js:1957
+#: src/Admin/entries/EntriesApp.js:1464
 #, js-format
 msgid "Showing entry #%d"
 msgstr "Mostrando entrada #%d"
 
-#: src/Admin/entries/EntriesApp.js:2035
+#: src/Admin/entries/EntriesApp.js:1542
 msgid "Applied filters:"
 msgstr "Filtros aplicados:"
 
-#: src/Admin/entries/EntriesApp.js:2069
-msgid "Entry pages"
-msgstr "Páginas de entrada"
-
-#. translators: 1: current page number, 2: number of pages
-#. translators: 1: current page, 2: number of pages.
-#: src/Admin/entries/EntriesApp.js:2072
-#: src/Admin/reconciliation/ReconciliationApp.js:178
-#, js-format
-msgid "Page %1$d of %2$d"
-msgstr "Página %1$d de %2$d"
-
-#: src/Admin/entries/EntriesApp.js:2076
-msgid "Previous page"
-msgstr "Página anterior"
-
-#: src/Admin/entries/EntriesApp.js:2077
-msgid "Next page"
-msgstr "Página siguiente"
-
 #. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:2138
+#: src/Admin/entries/EntriesApp.js:1627
 #, js-format
 msgid "Unsplit entry — %s"
-msgstr "Dividir entrada — %s"
+msgstr "Deshacer división de la entrada — %s"
 
-#: src/Admin/entries/EntriesApp.js:2141
+#: src/Admin/entries/EntriesApp.js:1630
 msgid "Unsplit entry"
-msgstr "Dividir entrada"
+msgstr "Deshacer división"
 
-#: src/Admin/entries/EntriesApp.js:2145
+#: src/Admin/entries/EntriesApp.js:1634
 msgid "Unsplitting…"
-msgstr "Dividiendo…"
+msgstr "Deshaciendo división…"
 
 #. translators: %d: number of split allocations
-#: src/Admin/entries/EntriesApp.js:2159
+#: src/Admin/entries/EntriesApp.js:1648
 #, js-format
 msgid "This deletes its %d allocation:"
 msgid_plural "This deletes all %d of its allocations:"
@@ -2263,54 +2132,157 @@ msgstr[0] "Esto elimina su %d asignación:"
 msgstr[1] "Esto elimina todas sus %d asignaciones:"
 
 #. translators: 1: allocation amount, 2: budget name
-#: src/Admin/entries/EntriesApp.js:2177
+#: src/Admin/entries/EntriesApp.js:1666
 #, js-format
 msgid "%1$s to %2$s"
 msgstr "%1$s a %2$s"
 
-#: src/Admin/entries/EntriesApp.js:2195
+#: src/Admin/entries/EntriesApp.js:1685
 msgid "The entry itself and its matched transactions are kept. You can split it again later."
 msgstr "La entrada en sí y sus transacciones coincidentes se conservan. Puedes dividirla de nuevo más tarde."
 
 #. translators: %s: transfer description
-#: src/Admin/entries/EntriesApp.js:2211
+#: src/Admin/entries/EntriesApp.js:1701
 #, js-format
 msgid "Delete transfer — %s"
 msgstr "Eliminar transferencia — %s"
 
 #. translators: %s: financial entry description
-#: src/Admin/entries/EntriesApp.js:2213
+#: src/Admin/entries/EntriesApp.js:1703
 #, js-format
 msgid "Delete entry — %s"
 msgstr "Eliminar entrada — %s"
 
-#: src/Admin/entries/EntriesApp.js:2218
+#: src/Admin/entries/EntriesApp.js:1708
 msgid "Delete transfer"
 msgstr "Eliminar transferencia"
 
-#: src/Admin/entries/EntriesApp.js:2219
+#: src/Admin/entries/EntriesApp.js:1709
 msgid "Delete entry"
 msgstr "Eliminar entrada"
 
-#: src/Admin/entries/EntriesApp.js:2231
+#: src/Admin/entries/EntriesApp.js:1721
 msgid "Both of its budget allocations are deleted with it."
 msgstr "Sus asignaciones de presupuesto se eliminan con él."
 
 #. translators: %d: number of matched transactions
-#: src/Admin/entries/EntriesApp.js:2241
+#: src/Admin/entries/EntriesApp.js:1731
 #, js-format
 msgid "It is matched to %d transaction, which is not deleted."
 msgid_plural "It is matched to %d transactions, which are not deleted."
 msgstr[0] "Se corresponde con %d transacción, que no se elimina."
 msgstr[1] "Se corresponde con %d transacciones, que no se eliminan."
 
-#: src/Admin/entries/EntriesApp.js:2251
+#: src/Admin/entries/EntriesApp.js:1741
 msgid "This cannot be undone."
 msgstr "Esto no se puede deshacer."
+
+#: src/Admin/entries/EntriesTable.js:89
+msgid "Financial entries"
+msgstr "Entradas financieras"
 
 #: src/Admin/entries/exportEntriesCsv.js:46
 msgid "Event Date"
 msgstr "Fecha del evento"
+
+#: src/Admin/entries/exportEntriesCsv.js:47
+#: src/Admin/entries/listFields.js:373
+msgid "Imported"
+msgstr "Importado"
+
+#: src/Admin/entries/listFields.js:63
+msgid "Part of a split entry"
+msgstr "Parte de una entrada dividida"
+
+#. translators: %s: transfer description
+#: src/Admin/entries/listFields.js:68
+#, js-format
+msgid "Part of transfer “%s”"
+msgstr "Parte de la transferencia «%s»"
+
+#. translators: %s: split entry description
+#: src/Admin/entries/listFields.js:73
+#, js-format
+msgid "Part of split entry “%s”"
+msgstr "Parte de la entrada dividida «%s»"
+
+#. translators: %s: name of the person who paid
+#: src/Admin/entries/listFields.js:91
+#, js-format
+msgid "Personal funds, paid by %s"
+msgstr "Fondos personales, pagados por %s"
+
+#: src/Admin/entries/listFields.js:138
+#: src/Admin/entries/listFields.js:173
+#: src/Admin/settlements/components/SettlementDetail.js:684
+#: src/Admin/settlements/components/SettlementDetail.js:871
+#: src/Admin/settlements/components/SettlementReport.js:141
+msgid "(no description)"
+msgstr "(sin descripción)"
+
+#. translators: %d: number of allocations
+#: src/Admin/entries/listFields.js:213
+#, js-format
+msgid "Hide %d allocation"
+msgid_plural "Hide %d allocations"
+msgstr[0] "Ocultar %d asignación"
+msgstr[1] "Ocultar %d asignaciones"
+
+#. translators: %d: number of allocations
+#: src/Admin/entries/listFields.js:223
+#, js-format
+msgid "Show %d allocation"
+msgid_plural "Show %d allocations"
+msgstr[0] "Mostrar %d asignación"
+msgstr[1] "Mostrar %d asignaciones"
+
+#. translators: 1: source budget name, 2: target budget name
+#: src/Admin/entries/listFields.js:248
+#, js-format
+msgid "%1$s → %2$s"
+msgstr "%1$s → %2$s"
+
+#. translators: %d: number of split allocations
+#: src/Admin/entries/listFields.js:256
+#, js-format
+msgid "Split into %d allocation"
+msgid_plural "Split into %d allocations"
+msgstr[0] "Dividir en %d asignación"
+msgstr[1] "Dividir en %d asignaciones"
+
+#: src/Admin/entries/listFields.js:273
+msgid "No"
+msgstr "No"
+
+#. translators: %d: number of matched transactions
+#: src/Admin/entries/listFields.js:282
+#, js-format
+msgid "Yes (%d)"
+msgstr "Sí (%d)"
+
+#: src/Admin/entries/listFields.js:285
+msgid "Yes"
+msgstr "Sí"
+
+#: src/Admin/entries/listFields.js:366
+msgid "Matched"
+msgstr "Coincidente"
+
+#: src/Admin/entries/listFields.js:423
+msgid "Edit transfer"
+msgstr "Editar transferencia"
+
+#: src/Admin/entries/listFields.js:426
+msgid "Edit split"
+msgstr "Editar división"
+
+#: src/Admin/entries/listFields.js:444
+msgid "Split"
+msgstr "Dividir"
+
+#: src/Admin/entries/listFields.js:472
+msgid "Delete (unsplit this entry first)"
+msgstr "Eliminar (primero deshaz la división de esta entrada)"
 
 #: src/Admin/entries/parseEntries.js:43
 msgid "Could not find header row in the file."
@@ -2325,8 +2297,8 @@ msgid "Failed to read file."
 msgstr "Error al leer el archivo."
 
 #: src/Admin/reconciliation/components/AllocationProposal.js:33
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:840
-#: src/Admin/reconciliation/ReconciliationApp.js:957
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:842
+#: src/Admin/reconciliation/ReconciliationApp.js:958
 msgid "No budget"
 msgstr "Sin presupuesto"
 
@@ -2340,11 +2312,6 @@ msgstr "Presupuesto #%d"
 #: src/Admin/reconciliation/components/AllocationProposal.js:71
 msgid "Allocation"
 msgstr "Asignación"
-
-#: src/Admin/reconciliation/components/AllocationProposal.js:63
-#: src/Admin/reconciliation/components/AllocationProposal.js:119
-msgid "Event"
-msgstr "Evento"
 
 #. translators: 1: Mollie fee included in the amount, 2: currency code.
 #: src/Admin/reconciliation/components/AllocationProposal.js:87
@@ -2376,364 +2343,360 @@ msgstr "Las transacciones coincidieron y la entrada se dividió en %d asignacion
 msgid "Transactions matched. The allocation still needs review: %s"
 msgstr "Las transacciones coincidieron. La asignación aún necesita revisión: %s"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:22
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:25
 msgid "Partial"
 msgstr "Parcial"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:23
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:26
 msgid "Fully reconciled"
 msgstr "Totalmente conciliado"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:24
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:27
 msgid "Needs review"
 msgstr "Necesita revisión"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:25
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:28
 msgid "Released"
 msgstr "Liberado"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:26
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:29
 msgid "Split recalculated"
 msgstr "División recalculada"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:27
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:30
 msgid "Not reconciled"
 msgstr "No conciliado"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:51
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:54
 msgid "Show the evidence reviewed for this decision"
 msgstr "Muestra la evidencia revisada para esta decisión"
 
 #. translators: 1: bank entry ID, 2: exact amount and currency.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:59
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:63
 #, js-format
 msgid "Bank entry #%1$d: %2$s"
 msgstr "Entrada bancaria #%1$d: %2$s"
 
 #. translators: %s: exact amount and currency.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:67
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:73
 #, js-format
 msgid "Reviewed payout explanation: %s"
 msgstr "Explicación del pago revisada: %s"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:110
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:119
 msgid "Saved settlements could not be loaded."
 msgstr "Las liquidaciones guardadas no se pudieron cargar."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:123
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:132
 msgid "Saved settlement"
 msgstr "Liquidación guardada"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:128
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:137
 msgid "Use the existing CSV and manual workflow"
 msgstr "Usa el CSV existente y el flujo de trabajo manual"
 
 #. translators: %d: saved settlement ID.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:142
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:151
 #: src/Admin/reconciliation/ReconciliationApp.js:62
 #, js-format
 msgid "Settlement #%d"
 msgstr "Liquidación #%d"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:162
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:171
 msgid "Previous settlements"
 msgstr "Liquidaciones anteriores"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:169
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:178
 msgid "Next settlements"
 msgstr "Próximas liquidaciones"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:269
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:278
 msgid "The settlement could not be opened."
 msgstr "La liquidación no se pudo abrir."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:317
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:326
 msgid "Preview failed. Try again."
 msgstr "La vista previa falló. Inténtalo de nuevo."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:350
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:359
 msgid "The reconciliation decision was saved."
 msgstr "La decisión de conciliación se guardó."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:355
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:364
 msgid "The decision could not be saved. Try again."
 msgstr "La decisión no se pudo guardar. Inténtalo de nuevo."
 
 #. translators: %s: payout reference or settlement ID.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:408
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:417
 #, js-format
 msgid "Reconcile settlement %s"
 msgstr "Conciliar liquidación %s"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:413
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:422
 msgid "Review saved evidence and choose the bank entry. This review uses local records only."
 msgstr "Revisa la evidencia guardada y elige el movimiento bancario. Esta revisión utiliza solo registros locales."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:433
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:442
 msgid "Payout account"
 msgstr "Cuenta de pago"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:440
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:449
 msgid "Provider payout"
 msgstr "Pago del proveedor"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:450
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:459
 msgid "Supported payout explanation"
 msgstr "Explicación de pago admitido"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:461
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:470
 msgid "Difference from bank entry"
 msgstr "Diferencia respecto al movimiento bancario"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:468
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:477
 msgid "Import completeness"
 msgstr "Completitud de la importación"
 
 #. translators: 1: last provider refresh time in UTC, 2: last CSV import time in UTC, or Never.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:480
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:489
 #, js-format
 msgid "Last provider refresh (UTC): %1$s · Last CSV import (UTC): %2$s"
 msgstr "Última actualización del proveedor (UTC): %1$s · Última importación CSV (UTC): %2$s"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:485
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:487
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:494
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:496
 #: src/Admin/settlements/components/SettlementDetail.js:349
 #: src/Admin/settlements/components/SettlementDetail.js:357
 msgid "Never"
 msgstr "Nunca"
 
 #. translators: 1: source name, 2: revision ID, 3: saved time in UTC.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:495
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:504
 #, js-format
 msgid "Source: %1$s · Revision: %2$d · Saved (UTC): %3$s"
 msgstr "Origen: %1$s · Revisión: %2$d · Guardado (UTC): %3$s"
 
 #. translators: 1: bank entry ID selected on the main screen, 2: bank entry ID already associated with this settlement.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:511
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:520
 #, js-format
 msgid "Bank entry #%1$d was not applied: this settlement is already associated with bank entry #%2$d. Release that association before choosing a different entry."
 msgstr "El movimiento bancario #%1$d no se aplicó: esta liquidación ya está asociada al movimiento bancario #%2$d. Libera esa asociación antes de elegir un movimiento diferente."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:522
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:531
 msgid "For a CSV-only settlement, full reconciliation relies on the supported movements matching the selected bank entry exactly."
 msgstr "Para una liquidación solo CSV, la conciliación completa depende de que los movimientos admitidos coincidan exactamente con el movimiento bancario seleccionado."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:532
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:541
 msgid "Saved settlement details"
 msgstr "Detalles de liquidación guardados"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:535
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:544
 msgid "Bank candidates"
 msgstr "Candidatos bancarios"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:539
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:548
 msgid "Several bank entries have equally strong evidence. Review their references and account context before selecting one."
 msgstr "Varios movimientos bancarios tienen evidencia igualmente sólida. Revisa sus referencias y el contexto de la cuenta antes de seleccionar uno."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:546
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:555
 msgid "Suggestions are ranked by reference, confirmed account and currency, exact amount, and date. Select the entry yourself; matching amounts alone do not establish currency or account."
 msgstr "Las sugerencias se clasifican por referencia, cuenta confirmada y moneda, cantidad exacta y fecha. Selecciona el movimiento tú mismo; las cantidades coincidentes por sí solas no establecen la moneda ni la cuenta."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:552
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:561
 #: src/Admin/reconciliation/ReconciliationApp.js:608
 msgid "Filter by description"
 msgstr "Filtrar por descripción"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:555
-#: src/Admin/reconciliation/ReconciliationApp.js:614
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:565
+#: src/Admin/reconciliation/ReconciliationApp.js:615
 msgid "Type to filter…"
 msgstr "Escribe para filtrar…"
 
 #. translators: 1: number of bank candidates matching the filter, 2: number of all bank candidates.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:558
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:568
 #, js-format
 msgid "Showing %1$d of %2$d bank candidates."
 msgstr "Mostrando %1$d de %2$d candidatos bancarios."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:571
-msgid "Show all candidates"
-msgstr "Mostrar todos los candidatos"
-
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:577
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:579
 msgid "No bank candidates match this filter. Change or clear the filter to see all candidates."
 msgstr "Ningún candidato bancario coincide con este filtro. Cambia o borra el filtro para ver todos los candidatos."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:581
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:583
 msgid "There are no eligible bank income entries."
 msgstr "No hay entradas bancarias elegibles."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:588
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:590
 msgid "Bank entry"
 msgstr "Entrada bancaria"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:593
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:595
 msgid "Release this bank association before choosing a different entry."
 msgstr "Libera esta asociación bancaria antes de elegir una entrada diferente."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:602
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:604
 msgid "Select a bank entry"
 msgstr "Selecciona una entrada bancaria"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:629
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:631
 msgid "This entry has conflicting confirmed account or currency context."
 msgstr "Esta entrada tiene un contexto de cuenta o moneda confirmado conflictivo."
 
 #. translators: 1: administrator user ID, 2: confirmation time in UTC.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:641
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:643
 #, js-format
 msgid "Bank context confirmed by administrator #%1$d on %2$s (UTC)."
 msgstr "Contexto bancario confirmado por el administrador #%1$d el %2$s (UTC)."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:651
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:653
 msgid "Bank entry currency"
 msgstr "Moneda de la entrada bancaria"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:652
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:654
 msgid "Enter the currency confirmed from your bank records, for example EUR."
 msgstr "Introduce la moneda confirmada de tus registros bancarios, por ejemplo EUR."
 
 #. translators: %s: provider account label.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:667
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:669
 #, js-format
 msgid "I confirm this bank entry is the payout from account %s."
 msgstr "Confirmo que esta entrada bancaria es el pago de la cuenta %s."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:690
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:692
 msgid "Refresh local preview"
 msgstr "Actualizar vista previa local"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:694
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:696
 msgid "Refresh the preview after changing your selection, then review the result before confirming."
 msgstr "Actualiza la vista previa después de cambiar tu selección, luego revisa el resultado antes de confirmar."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:710
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:712
 msgid "Movements and local transactions"
 msgstr "Movimientos y transacciones locales"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:716
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:732
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:718
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:734
 msgid "Movement"
 msgstr "Movimiento"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:717
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:746
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:719
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:748
 msgid "Original amount"
 msgstr "Importe original"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:719
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:754
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:721
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:756
 msgid "Settlement amount"
 msgstr "Importe de liquidación"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:722
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:765
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:724
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:767
 msgid "Local transactions"
 msgstr "Transacciones locales"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:787
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:789
 #: src/Admin/settlements/components/SettlementDetail.js:767
 msgid "Not imported yet"
 msgstr "Aún no importado"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:791
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:793
 msgid "Settlement-level evidence"
 msgstr "Prueba a nivel de liquidación"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:797
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:799
 msgid "Conflicting source values"
 msgstr "Valores de origen en conflicto"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:810
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:812
 msgid "Allocations and existing matches"
 msgstr "Asignaciones y coincidencias existentes"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:820
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:822
 msgid "The reconciliation evidence is complete, so the bank association can be confirmed. The allocation still needs review: no split is created."
 msgstr "La evidencia de reconciliación está completa, por lo que la asociación bancaria puede confirmarse. La asignación aún necesita revisión: no se crea ninguna división."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:828
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:830
 msgid "Budget for new allocations"
 msgstr "Presupuesto para nuevas asignaciones"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:833
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:835
 msgid "Use each transaction’s proposed budget"
 msgstr "Usa el presupuesto propuesto de cada transacción"
 
 #. translators: 1: financial entry ID, 2: local transaction ID.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:858
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:860
 #, js-format
 msgid "Existing match: bank entry #%1$d and transaction #%2$d."
 msgstr "Coincidencia existente: entrada bancaria #%1$d y transacción #%2$d."
 
 #. translators: 1: financial entry ID, 2: exact amount, 3: budget ID or an em dash.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:875
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:877
 #, js-format
 msgid "Entry #%1$d: %2$s · Budget #%3$s"
 msgstr "Entrada #%1$d: %2$s · Presupuesto #%3$s"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:889
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:891
 msgid "Adopt the compatible existing payment matches shown in this preview."
 msgstr "Adopta las coincidencias de pago compatibles que se muestran en esta vista previa."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:901
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:903
 msgid "This settlement is fully reconciled, but its bank entry was not split. Applying the split keeps the bank association and records it in the confirmation history."
 msgstr "Esta liquidación está completamente reconciliada, pero su entrada bancaria no fue dividida. Aplicar la división mantiene la asociación bancaria y la registra en el historial de confirmación."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:914
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:916
 msgid "Apply the proposed split"
 msgstr "Aplicar la división propuesta"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:927
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:929
 msgid "Save as Partial"
 msgstr "Guardar como parcial"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:937
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:939
 msgid "Confirm Fully reconciled"
 msgstr "Confirmar completamente reconciliado"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:948
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:950
 msgid "Release bank association"
 msgstr "Desvinculación bancaria"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:954
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:956
 msgid "Confirmation history"
 msgstr "Historial de confirmación"
 
 #. translators: 1: decision state, 2: administrator user ID, 3: confirmation time in UTC.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:960
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:962
 #, js-format
 msgid "%1$s · Administrator #%2$d · %3$s (UTC)"
 msgstr "%1$s · Administrador #%2$d · %3$s (UTC)"
 
 #. translators: %s: payout reference or settlement ID.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:978
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:980
 #, js-format
 msgid "Save reconciliation — %s"
 msgstr "Guardar reconciliación — %s"
 
 #. translators: 1: decision state, 2: payout reference, 3: bank entry ID.
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:994
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:996
 #, js-format
 msgid "Save %1$s for settlement %2$s and bank entry #%3$d?"
 msgstr "¿Guardar %1$s para el acuerdo %2$s y la entrada bancaria #%3$d?"
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:1008
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:1010
 msgid "This saves local evidence only and does not move or refund money. You can release the bank association later; confirmation history is retained."
 msgstr "Esto guarda solo la evidencia local y no mueve ni reembolsa dinero. Puedes liberar la asociación bancaria más tarde; el historial de confirmación se conserva."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:1015
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:1017
 msgid "The bank entry is also split into the proposed allocations shown in the review. Existing allocations are never replaced."
 msgstr "La entrada bancaria también se divide en las asignaciones propuestas que se muestran en la revisión. Las asignaciones existentes nunca se reemplazan."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:1019
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:1021
 msgid "Existing allocations are not changed."
 msgstr "Las asignaciones existentes no se modifican."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:1031
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:1033
 msgid "Cancel and refresh the preview before confirming again."
 msgstr "Cancela y actualiza la vista previa antes de confirmar de nuevo."
 
-#: src/Admin/reconciliation/components/SavedSettlementReview.js:1054
+#: src/Admin/reconciliation/components/SavedSettlementReview.js:1056
 msgid "Save reconciliation decision"
 msgstr "Guardar decisión de reconciliación"
 
@@ -2831,7 +2794,7 @@ msgid "%d unmatched transaction(s) in this date window are absent from the CSV:"
 msgstr "%d transacción(es) sin coincidencia en esta ventana de fecha están ausentes del CSV:"
 
 #: src/Admin/reconciliation/components/SettlementImportModal.js:409
-#: src/Admin/reconciliation/ReconciliationApp.js:998
+#: src/Admin/reconciliation/ReconciliationApp.js:999
 msgid "Confirm Match"
 msgstr "Confirmar coincidencia"
 
@@ -2886,13 +2849,19 @@ msgid "This bank entry has conflicting confirmed account or currency context."
 msgstr "Esta entrada bancaria tiene un contexto de cuenta o moneda confirmado conflictivo."
 
 #: src/Admin/reconciliation/ReconciliationApp.js:160
-#: src/Admin/reconciliation/ReconciliationApp.js:1250
+#: src/Admin/reconciliation/ReconciliationApp.js:1251
 msgid "Review settlement"
 msgstr "Revisar liquidación"
 
 #: src/Admin/reconciliation/ReconciliationApp.js:173
 msgid "Previous suggestions"
 msgstr "Sugerencias anteriores"
+
+#. translators: 1: current page, 2: number of pages.
+#: src/Admin/reconciliation/ReconciliationApp.js:178
+#, js-format
+msgid "Page %1$d of %2$d"
+msgstr "Página %1$d de %2$d"
 
 #: src/Admin/reconciliation/ReconciliationApp.js:189
 msgid "Next suggestions"
@@ -2923,12 +2892,13 @@ msgid "Failed to unmatch transactions."
 msgstr "Error al desemparejar transacciones."
 
 #: src/Admin/reconciliation/ReconciliationApp.js:528
+#: src/Admin/settlements/components/SettlementList.js:238
 msgid "Saved settlements"
 msgstr "Liquidaciones guardadas"
 
 #: src/Admin/reconciliation/ReconciliationApp.js:534
 #: src/Admin/settlements/components/CsvImportModal.js:186
-#: src/Admin/settlements/SettlementsApp.js:228
+#: src/Admin/settlements/SettlementsApp.js:277
 msgid "Import settlement CSV"
 msgstr "Importar CSV de liquidación"
 
@@ -2945,111 +2915,111 @@ msgstr "Mollie aún no ha autorizado a este sitio a leer liquidaciones, por lo q
 msgid "Unmatched Bank Entries"
 msgstr "Entradas bancarias sin emparejar"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:621
+#: src/Admin/reconciliation/ReconciliationApp.js:622
 msgid "All bank entries are matched."
 msgstr "Todas las entradas bancarias están emparejadas."
 
-#: src/Admin/reconciliation/ReconciliationApp.js:712
+#: src/Admin/reconciliation/ReconciliationApp.js:713
 msgid "Selected"
 msgstr "Seleccionado"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:716
+#: src/Admin/reconciliation/ReconciliationApp.js:717
 msgid "Select"
 msgstr "Seleccionar"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:737
-#: src/Admin/reconciliation/ReconciliationApp.js:1153
+#: src/Admin/reconciliation/ReconciliationApp.js:738
+#: src/Admin/reconciliation/ReconciliationApp.js:1154
 msgid "Match Transactions"
 msgstr "Coincidir transacciones"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:754
+#: src/Admin/reconciliation/ReconciliationApp.js:755
 msgid "Matching entry:"
 msgstr "Entrada coincidente:"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:771
+#: src/Admin/reconciliation/ReconciliationApp.js:772
 msgid "Suggested settlements"
 msgstr "Liquidaciones sugeridas"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:798
+#: src/Admin/reconciliation/ReconciliationApp.js:799
 msgid "Finding suggestions..."
 msgstr "Buscando sugerencias..."
 
-#: src/Admin/reconciliation/ReconciliationApp.js:810
+#: src/Admin/reconciliation/ReconciliationApp.js:811
 msgid "Suggestions:"
 msgstr "Sugerencias:"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:839
-#: src/Admin/reconciliation/ReconciliationApp.js:903
+#: src/Admin/reconciliation/ReconciliationApp.js:840
+#: src/Admin/reconciliation/ReconciliationApp.js:904
 msgid "transactions"
 msgstr "transacciones"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:844
+#: src/Admin/reconciliation/ReconciliationApp.js:845
 msgid "Net:"
 msgstr "Neto:"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:852
+#: src/Admin/reconciliation/ReconciliationApp.js:853
 msgid "diff:"
 msgstr "diferencia:"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:870
+#: src/Admin/reconciliation/ReconciliationApp.js:871
 msgid "Apply"
 msgstr "Aplicar"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:895
+#: src/Admin/reconciliation/ReconciliationApp.js:896
 msgid "Selected:"
 msgstr "Seleccionado:"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:910
+#: src/Admin/reconciliation/ReconciliationApp.js:911
 msgid "Gross total:"
 msgstr "Total bruto:"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:921
+#: src/Admin/reconciliation/ReconciliationApp.js:922
 msgid "Net total (after fees):"
 msgstr "Total neto (después de comisiones):"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:932
+#: src/Admin/reconciliation/ReconciliationApp.js:933
 msgid "Difference from entry:"
 msgstr "Diferencia de la entrada:"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:979
+#: src/Admin/reconciliation/ReconciliationApp.js:980
 msgid "This entry already has a budget; matching keeps it."
 msgstr "Este asiento ya tiene un presupuesto; al emparejarlo se conserva."
 
-#: src/Admin/reconciliation/ReconciliationApp.js:983
+#: src/Admin/reconciliation/ReconciliationApp.js:984
 msgid "Proposed from the selected transactions’ source; change it if needed."
 msgstr "Propuesto a partir del origen de las transacciones seleccionadas; cámbialo si es necesario."
 
-#: src/Admin/reconciliation/ReconciliationApp.js:1019
+#: src/Admin/reconciliation/ReconciliationApp.js:1020
 msgid "No unmatched transactions found."
 msgstr "No se encontraron transacciones sin coincidir."
 
-#: src/Admin/reconciliation/ReconciliationApp.js:1049
+#: src/Admin/reconciliation/ReconciliationApp.js:1050
 msgid "Net"
 msgstr "Neto"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:1160
+#: src/Admin/reconciliation/ReconciliationApp.js:1161
 msgid "Select a bank entry from the left panel to start matching."
 msgstr "Selecciona una entrada bancaria del panel izquierdo para comenzar a coincidir."
 
-#: src/Admin/reconciliation/ReconciliationApp.js:1176
+#: src/Admin/reconciliation/ReconciliationApp.js:1177
 msgid "Matched Entries"
 msgstr "Entradas coincidentes"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:1183
+#: src/Admin/reconciliation/ReconciliationApp.js:1184
 msgid "No matched entries yet."
 msgstr "Sin entradas coincidentes aún."
 
-#: src/Admin/reconciliation/ReconciliationApp.js:1213
+#: src/Admin/reconciliation/ReconciliationApp.js:1214
 msgid "matched transactions"
 msgstr "transacciones coincidentes"
 
 #. translators: 1: payout reference or settlement ID, 2: payout amount and currency, 3: reconciliation state.
-#: src/Admin/reconciliation/ReconciliationApp.js:1222
+#: src/Admin/reconciliation/ReconciliationApp.js:1223
 #, js-format
 msgid "Settlement %1$s · %2$s · %3$s"
 msgstr "Liquidación %1$s · %2$s · %3$s"
 
-#: src/Admin/reconciliation/ReconciliationApp.js:1264
+#: src/Admin/reconciliation/ReconciliationApp.js:1265
 msgid "Unmatch All"
 msgstr "Deshacer coincidencia de todos"
 
@@ -3125,7 +3095,7 @@ msgstr "Archivo de liquidación"
 
 #: src/Admin/settlements/components/CsvImportModal.js:242
 #: src/Admin/settlements/components/SettlementDetail.js:301
-#: src/Admin/settlements/components/SettlementList.js:63
+#: src/Admin/settlements/components/SettlementList.js:244
 msgid "Mollie account"
 msgstr "Cuenta de Mollie"
 
@@ -3315,7 +3285,7 @@ msgid "Every page Mollie lists for this settlement was loaded, but Mollie gave n
 msgstr "Se cargó cada página que Mollie lista para esta liquidación, pero Mollie no proporcionó un resumen que confirme el importe del pago. Los movimientos siguientes pueden no ser el pago completo."
 
 #: src/Admin/settlements/components/SettlementDetail.js:149
-#: src/Admin/settlements/SettlementsApp.js:191
+#: src/Admin/settlements/SettlementsApp.js:240
 msgid "← All settlements"
 msgstr "← Todos los liquidaciones"
 
@@ -3354,8 +3324,7 @@ msgid "To review"
 msgstr "Por revisar"
 
 #: src/Admin/settlements/components/SettlementDetail.js:274
-#: src/Admin/settlements/components/SettlementList.js:96
-#: src/Admin/settlements/components/SettlementList.js:153
+#: src/Admin/settlements/components/SettlementList.js:106
 #: src/Admin/settlements/components/SettlementReport.js:446
 msgid "Payout"
 msgstr "Pago"
@@ -3373,14 +3342,12 @@ msgid "Currency"
 msgstr "Moneda"
 
 #: src/Admin/settlements/components/SettlementDetail.js:292
-#: src/Admin/settlements/components/SettlementList.js:97
-#: src/Admin/settlements/components/SettlementList.js:164
+#: src/Admin/settlements/components/SettlementList.js:113
 msgid "Mollie status"
 msgstr "Estado de Mollie"
 
 #: src/Admin/settlements/components/SettlementDetail.js:295
-#: src/Admin/settlements/components/SettlementList.js:95
-#: src/Admin/settlements/components/SettlementList.js:142
+#: src/Admin/settlements/components/SettlementList.js:98
 msgid "Paid out"
 msgstr "Pagado"
 
@@ -3389,7 +3356,7 @@ msgid "Created"
 msgstr "Creado"
 
 #: src/Admin/settlements/components/SettlementDetail.js:308
-#: src/Admin/settlements/components/SettlementList.js:133
+#: src/Admin/settlements/components/SettlementList.js:88
 msgid "Not confirmed"
 msgstr "No confirmado"
 
@@ -3408,8 +3375,7 @@ msgstr "Factura de Mollie"
 #: src/Admin/settlements/components/SettlementDetail.js:738
 #: src/Admin/settlements/components/SettlementDetail.js:850
 #: src/Admin/settlements/components/SettlementDetail.js:888
-#: src/Admin/settlements/components/SettlementList.js:98
-#: src/Admin/settlements/components/SettlementList.js:173
+#: src/Admin/settlements/components/SettlementList.js:120
 msgid "Source"
 msgstr "Origen"
 
@@ -3547,56 +3513,41 @@ msgstr "Filas y comisiones sumadas"
 msgid "These rows are totals reported by the source, not single movements. They may cover the same money as the movements above, so they are shown apart and not added to them."
 msgstr "Estas filas son totales reportados por la fuente, no movimientos individuales. Pueden cubrir el mismo dinero que los movimientos anteriores, por lo que se muestran aparte y no se añaden a ellos."
 
-#: src/Admin/settlements/components/SettlementList.js:68
-msgid "All accounts"
-msgstr "Todas las cuentas"
-
-#: src/Admin/settlements/components/SettlementList.js:84
-msgid "No settlements are saved yet. Load them from Mollie or import a settlement CSV."
-msgstr "Aún no hay liquidaciones guardadas. Cárgalas desde Mollie o importa un CSV de liquidación."
-
-#: src/Admin/settlements/components/SettlementList.js:93
-#: src/Admin/settlements/components/SettlementList.js:110
+#: src/Admin/settlements/components/SettlementList.js:70
 msgid "Settlement"
 msgstr "Liquidación"
 
-#: src/Admin/settlements/components/SettlementList.js:94
-#: src/Admin/settlements/components/SettlementList.js:122
+#: src/Admin/settlements/components/SettlementList.js:79
 msgid "Account"
 msgstr "Cuenta"
 
-#: src/Admin/settlements/components/SettlementList.js:99
-#: src/Admin/settlements/components/SettlementList.js:181
+#: src/Admin/settlements/components/SettlementList.js:127
 msgid "Data"
 msgstr "Datos"
 
 #. translators: %d: number of points to review
-#: src/Admin/settlements/components/SettlementList.js:195
+#: src/Admin/settlements/components/SettlementList.js:155
 #, js-format
 msgid "%d point to review"
 msgid_plural "%d points to review"
 msgstr[0] "%d punto para revisar"
 msgstr[1] "%d puntos para revisar"
 
-#: src/Admin/settlements/components/SettlementList.js:210
+#: src/Admin/settlements/components/SettlementList.js:170
 msgid "Last load failed"
 msgstr "La última carga falló"
 
-#. translators: 1: current page, 2: number of pages, 3: number of settlements
-#: src/Admin/settlements/components/SettlementList.js:234
-#, js-format
-msgid "Page %1$d of %2$d (%3$d settlement)"
-msgid_plural "Page %1$d of %2$d (%3$d settlements)"
-msgstr[0] "Página %1$d de %2$d (%3$d liquidación)"
-msgstr[1] "Página %1$d de %2$d (%3$d liquidaciones)"
+#: src/Admin/settlements/components/SettlementList.js:249
+msgid "All accounts"
+msgstr "Todas las cuentas"
 
-#: src/Admin/settlements/components/SettlementList.js:251
-msgid "Previous"
-msgstr "Anterior"
+#: src/Admin/settlements/components/SettlementList.js:265
+msgid "No settlements are saved yet. Load them from Mollie or import a settlement CSV."
+msgstr "Aún no hay liquidaciones guardadas. Cárgalas desde Mollie o importa un CSV de liquidación."
 
-#: src/Admin/settlements/components/SettlementList.js:258
-msgid "Next"
-msgstr "Siguiente"
+#: src/Admin/settlements/components/SettlementList.js:282
+msgid "No settlements are saved for this account. Choose “All accounts” above to see the others."
+msgstr "No hay liquidaciones guardadas para esta cuenta. Elige «Todas las cuentas» arriba para ver las demás."
 
 #: src/Admin/settlements/components/SettlementReport.js:39
 #: src/Admin/settlements/components/SettlementReport.js:114
@@ -3861,46 +3812,59 @@ msgstr "No se pudo leer el estado de la importación. Intenta de nuevo en un mom
 msgid "The import could not continue. Its last known state is shown below."
 msgstr "No se pudo continuar con la importación. Se muestra su último estado conocido a continuación."
 
-#: src/Admin/settlements/SettlementsApp.js:94
+#: src/Admin/settlements/SettlementsApp.js:124
 msgid "Settlements could not be loaded."
 msgstr "No se pudieron cargar los liquidaciones."
 
 #. translators: %s: account name
-#: src/Admin/settlements/SettlementsApp.js:131
+#: src/Admin/settlements/SettlementsApp.js:165
 #, js-format
 msgid "%s is now confirmed. Its settlements were matched with those loaded from Mollie."
 msgstr "%s ahora está confirmado. Sus liquidaciones coincidieron con las cargadas desde Mollie."
 
-#: src/Admin/settlements/SettlementsApp.js:146
+#: src/Admin/settlements/SettlementsApp.js:178
 msgid "The account could not be confirmed."
 msgstr "No se pudo confirmar la cuenta."
 
-#: src/Admin/settlements/SettlementsApp.js:167
+#: src/Admin/settlements/SettlementsApp.js:191
+msgid "Loading settlement…"
+msgstr "Cargando liquidación…"
+
+#: src/Admin/settlements/SettlementsApp.js:192
+msgid "Loading settlements…"
+msgstr "Cargando liquidaciones…"
+
+#: src/Admin/settlements/SettlementsApp.js:204
 msgid "Saved settlements are kept by Fair Payments Connector. Install and activate it, or update it to a version that saves settlements, then reload this page."
 msgstr "Los liquidaciones guardados se mantienen mediante Fair Payments Connector. Instálalo y actívalo, o actualízalo a una versión que guarde liquidaciones, luego recarga esta página."
 
-#: src/Admin/settlements/SettlementsApp.js:233
+#: src/Admin/settlements/SettlementsApp.js:282
 msgid "Mollie payouts saved on this site, from Mollie itself or from a CSV export. Saved settlements stay available without a Mollie connection. Matching them with bank entries happens on the Reconciliation page."
 msgstr "Pagos de Mollie guardados en este sitio, desde el propio Mollie o desde una exportación CSV. Los liquidaciones guardados permanecen disponibles sin una conexión a Mollie. Su coincidencia con los movimientos bancarios ocurre en la página de Conciliación."
 
 #. translators: %s: Mollie organization ID
-#: src/Admin/settlements/SettlementsApp.js:265
+#: src/Admin/settlements/SettlementsApp.js:314
 #, js-format
 msgid "Confirm it is %s"
 msgstr "Confirma que es %s"
 
 #. translators: %s: account name
-#: src/Admin/settlements/SettlementsApp.js:279
+#: src/Admin/settlements/SettlementsApp.js:328
 #, js-format
 msgid "Settlements imported from files into “%s” are kept apart from those loaded from Mollie, because a file does not say which Mollie organization it came from."
 msgstr "Los liquidaciones importados desde archivos en «%s» se mantienen separados de los cargados desde Mollie, porque un archivo no indica de qué organización de Mollie procede."
 
-#: src/Admin/settlements/SettlementsApp.js:312
+#: src/Admin/settlements/SettlementsApp.js:345
+msgid "The list below still shows what was loaded before."
+msgstr "La lista inferior sigue mostrando lo que se cargó anteriormente."
+
+#: src/Admin/settlements/SettlementsApp.js:380
 msgid "Confirm account"
 msgstr "Confirmar cuenta"
 
 #. translators: 1: account name, 2: Mollie organization ID
-#: src/Admin/settlements/SettlementsApp.js:319
+#: src/Admin/settlements/SettlementsApp.js:387
 #, js-format
 msgid "Confirm that every file imported into “%1$s” was exported from the connected Mollie organization %2$s? Its settlements will be matched with those loaded from Mollie by payout reference. This cannot be undone."
 msgstr "¿Confirmas que cada archivo importado en «%1$s» fue exportado desde la organización de Mollie conectada %2$s? Sus liquidaciones se harán coincidir con las cargadas desde Mollie por referencia de pago. Esto no se puede deshacer."
+

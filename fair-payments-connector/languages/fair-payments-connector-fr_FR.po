@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-19T15:46:46+00:00\n"
+"PO-Revision-Date: 2026-12-25T12:27:15+00:00\n"
 "POT-Creation-Date: 2026-03-17T10:37:21+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "Project-Id-Version: Fair Payment 0.2.0\n"
@@ -51,7 +51,7 @@ msgstr "Transactions"
 #: src/Admin/AdminPages.php:67
 #: src/Admin/AdminPages.php:68
 #: src/Admin/AdminPages.php:75
-#: src/Admin/transaction/TransactionPage.js:1034
+#: src/Admin/transaction/TransactionPage.js:551
 msgid "Transaction Detail"
 msgstr "Détail de la transaction"
 
@@ -626,11 +626,12 @@ msgid "Enter a valid date as YYYY-MM-DD."
 msgstr "Saisissez une date valide au format AAAA-MM-JJ."
 
 #: src/API/TransactionsController.php:1185
-#: src/Admin/transactions/TransactionsApp.js:132
+#: src/Admin/transactions/TransactionsApp.js:160
 msgid "Enter an amount of zero or more with at most two decimal places."
 msgstr "Saisissez un montant supérieur ou égal à zéro avec au plus deux décimales."
 
 #: src/API/TransactionsController.php:1203
+#: src/Admin/transactions/TransactionsApp.js:149
 msgid "Enter a search of at most 200 characters."
 msgstr "Saisissez une recherche de 200 caractères au maximum."
 
@@ -794,15 +795,15 @@ msgid_plural "%1$s include outdated copies of the Fair Event Plugins shared libr
 msgstr[0] "%1$s inclut une copie obsolète de la bibliothèque partagée Fair Event Plugins. Mettez à jour %1$s pour que toutes les extensions Fair fonctionnent correctement."
 msgstr[1] "%1$s incluent des copies obsolètes de la bibliothèque partagée Fair Event Plugins. Mettez à jour %1$s pour que toutes les extensions Fair fonctionnent correctement."
 
-#: src/Hooks/DigestHooks.php:137
+#: src/Hooks/DigestHooks.php:162
 msgid "Every hour (fair-payments digest)"
 msgstr "Chaque heure (résumé fair-payments)"
 
-#: src/Hooks/DigestHooks.php:143
-msgid "Every day (fair-payments digest)"
-msgstr "Chaque jour (résumé fair-payments)"
+#: src/Hooks/DigestHooks.php:168
+msgid "Every five minutes (daily payment report check)"
+msgstr "Toutes les cinq minutes (vérification du rapport de paiement quotidien)"
 
-#: src/Hooks/DigestHooks.php:149
+#: src/Hooks/DigestHooks.php:174
 msgid "Every week (fair-payments digest)"
 msgstr "Chaque semaine (résumé fair-payments)"
 
@@ -944,40 +945,74 @@ msgstr "Le profil Mollie connecté n'a aucune méthode de paiement appropriée a
 msgid "The payment gateway rejected the request. See the payment log for technical details."
 msgstr "La passerelle de paiement a rejeté la demande. Consultez le journal des paiements pour plus de détails techniques."
 
-#. translators: %s: date the payments were recorded, e.g. "December 2, 2026"
-#: src/Services/DigestBuilder.php:116
-#: src/Services/DigestBuilder.php:152
-#, php-format
-msgid "Payments recorded on %s"
-msgstr "Paiements enregistrés le %s"
-
-#: src/Services/DigestBuilder.php:128
+#: src/Services/DigestBuilder.php:113
 msgid "Recorded on an unknown date"
 msgstr "Enregistré à une date inconnue"
 
-#: src/Services/DigestBuilder.php:130
+#. translators: %s: date the payment was recorded, e.g. "November 29, 2026"
+#: src/Services/DigestBuilder.php:120
 #, php-format
 msgid "Recorded on %s"
 msgstr "Enregistré le %s"
 
-#: src/Services/DigestBuilder.php:136
-msgid "Late deliveries"
-msgstr "Livraisons tardives"
+#: src/Services/DigestBuilder.php:124
+msgid "Daily payment report"
+msgstr "Rapport de paiement quotidien"
 
-#. translators: %s: the digest's reporting date, e.g. "December 1, 2026"
-#: src/Services/DigestBuilder.php:140
+#. translators: %s: date or date range the payments were recorded, e.g. "December 14, 2026"
+#: src/Services/DigestBuilder.php:129
 #, php-format
-msgid "Recorded before %1$s and delivered late. Not included in the %1$s total."
-msgstr "Enregistré avant %1$s et livré tardivement. Non inclus dans le total %1$s."
+msgid "Catch-up report for %s"
+msgstr "Rapport de rattrapage pour %s"
 
-#. translators: %s: the digest's reporting date, e.g. "December 1, 2026"
-#: src/Services/DigestBuilder.php:156
+#: src/Services/DigestBuilder.php:131
+msgid "These payments were not reported on time."
+msgstr "Ces paiements n'ont pas été signalés à temps."
+
+#: src/Services/DigestBuilder.php:137
 #, php-format
-msgid "Not included in the %s total."
-msgstr "Non inclus dans le total %s."
+msgid "Payments recorded on %s"
+msgstr "Paiements enregistrés le %s"
+
+#: src/Services/DigestBuilder.php:139
+#, php-format
+msgid "Regular daily report: payments recorded on %s"
+msgstr "Rapport quotidien régulier : paiements enregistrés le %s"
+
+#: src/Services/DigestBuilder.php:147
+msgid "Individual payments are left out to fit the message length."
+msgstr "Les paiements individuels sont omis pour respecter la longueur du message."
+
+#. translators: 1: report title, 2: message number, 3: number of messages
+#: src/Services/DigestBuilder.php:232
+#, php-format
+msgid "%1$s (%2$d of %3$d)"
+msgstr "%1$s (%2$d sur %3$d)"
+
+#. translators: %s: section heading, e.g. "Recorded on December 14, 2026"
+#: src/Services/DigestBuilder.php:253
+#, php-format
+msgid "%s (continued)"
+msgstr "%s (suite)"
+
+#. translators: %s: comma-separated totals per currency, e.g. "40.00 EUR, 20.00 USD"
+#: src/Services/DigestBuilder.php:255
+#, php-format
+msgid "More totals: %s."
+msgstr "Autres totaux : %s."
+
+#: src/Services/DigestBuilder.php:283
+msgid "an unknown date"
+msgstr "une date inconnue"
+
+#. translators: 1: first date, 2: last date
+#: src/Services/DigestBuilder.php:292
+#, php-format
+msgid "%1$s – %2$s"
+msgstr "%1$s – %2$s"
 
 #. translators: %s: number of payments
-#: src/Services/DigestBuilder.php:219
+#: src/Services/DigestBuilder.php:371
 #, php-format
 msgid "%s payment."
 msgid_plural "%s payments."
@@ -985,7 +1020,7 @@ msgstr[0] "%s paiement."
 msgstr[1] "%s paiements."
 
 #. translators: 1: number of payments, 2: comma-separated totals per currency, e.g. "40.00 EUR, 20.00 USD"
-#: src/Services/DigestBuilder.php:233
+#: src/Services/DigestBuilder.php:380
 #, php-format
 msgid "%1$s payment, totalling %2$s."
 msgid_plural "%1$s payments, totalling %2$s."
@@ -997,6 +1032,12 @@ msgstr[1] "%1$s paiements, totalisant %2$s."
 #, php-format
 msgid "Payment notification — %s"
 msgstr "Notification de paiement — %s"
+
+#. translators: 1: date or date range the payments were recorded, e.g. "December 14, 2026", 2: site name
+#: src/Services/EmailChannel.php:66
+#, php-format
+msgid "Catch-up payment report for %1$s — %2$s"
+msgstr "Rapport de paiement de rattrapage pour %1$s — %2$s"
 
 #: src/Services/ExternalUpdateRuns.php:79
 msgid "The connected site could not be reached."
@@ -1097,7 +1138,7 @@ msgstr "Charger les frais manquants"
 
 #: src/Services/ExternalUpdateRuns.php:412
 #: src/Admin/external-updates/components/ConnectedSitesPanel.js:205
-#: src/Admin/transactions/TransactionsApp.js:832
+#: src/Admin/transactions/TransactionsApp.js:830
 msgid "Import transactions"
 msgstr "Importer les transactions"
 
@@ -1496,28 +1537,28 @@ msgid "Fetch the Mollie processing fee for paid transactions that do not have on
 msgstr "Récupérez les frais de traitement Mollie pour les transactions payées qui n'en ont pas encore."
 
 #: src/Admin/external-updates/components/MollieFeesPanel.js:69
-#: src/Admin/transactions/TransactionsApp.js:782
+#: src/Admin/transactions/TransactionsApp.js:380
 msgid "Live mode"
 msgstr "Mode en direct"
 
 #: src/Admin/external-updates/components/MollieFeesPanel.js:76
-#: src/Admin/transactions/TransactionsApp.js:781
+#: src/Admin/transactions/TransactionsApp.js:379
 #: src/payment-callback.js:151
 msgid "Test mode"
 msgstr "Mode test"
 
 #: src/Admin/external-updates/components/MollieFeesPanel.js:83
-#: src/Admin/transactions/TransactionsApp.js:65
+#: src/Admin/transactions/TransactionsApp.js:60
 msgid "All modes"
 msgstr "Tous les modes"
 
 #: src/Admin/external-updates/components/MollieFeesPanel.js:103
-#: src/Admin/transactions/TransactionsApp.js:1024
+#: src/Admin/transactions/TransactionsApp.js:948
 msgid "Loading fees…"
 msgstr "Chargement des frais…"
 
 #: src/Admin/external-updates/components/MollieFeesPanel.js:107
-#: src/Admin/transactions/TransactionsApp.js:1028
+#: src/Admin/transactions/TransactionsApp.js:952
 msgid "Load missing Mollie fees"
 msgstr "Charger les frais Mollie manquants"
 
@@ -1528,16 +1569,16 @@ msgstr "Ouvrir les paramètres Mollie"
 #: src/Admin/external-updates/components/MollieImportPanel.js:252
 #: src/Admin/external-updates/components/MollieImportPanel.js:301
 #: src/Admin/settings/ConnectionTab.js:367
-#: src/Admin/transaction/TransactionPage.js:1204
-#: src/Admin/transactions/TransactionsApp.js:64
+#: src/Admin/transaction/TransactionPage.js:721
+#: src/Admin/transactions/TransactionsApp.js:59
 msgid "Test"
 msgstr "Test"
 
 #: src/Admin/external-updates/components/MollieImportPanel.js:253
 #: src/Admin/external-updates/components/MollieImportPanel.js:308
 #: src/Admin/settings/ConnectionTab.js:368
-#: src/Admin/transaction/TransactionPage.js:1208
-#: src/Admin/transactions/TransactionsApp.js:63
+#: src/Admin/transaction/TransactionPage.js:725
+#: src/Admin/transactions/TransactionsApp.js:58
 msgid "Live"
 msgstr "En direct"
 
@@ -1555,8 +1596,8 @@ msgstr "Trouvez les paiements Mollie payés créés au cours d'une période pouv
 
 #: src/Admin/external-updates/components/MollieImportPanel.js:294
 #: src/Admin/settings/ConnectionTab.js:1160
-#: src/Admin/transaction/TransactionPage.js:1185
-#: src/Admin/transactions/TransactionsApp.js:1216
+#: src/Admin/transaction/TransactionPage.js:702
+#: src/Admin/transactions/TransactionsApp.js:1150
 msgid "Mode"
 msgstr "Mode"
 
@@ -1733,10 +1774,9 @@ msgstr "Aucune mise à jour externe n'a encore été exécutée."
 msgid "Newer"
 msgstr "Plus récent"
 
-#. translators: 1: current page number, 2: number of pages.
+#. translators: 1: current page, 2: total pages
 #: src/Admin/external-updates/components/OperationLog.js:206
 #: src/Admin/settings/AuditLogTab.js:187
-#: src/Admin/transactions/TransactionsApp.js:1283
 #, js-format
 msgid "Page %1$d of %2$d"
 msgstr "Page %1$d sur %2$d"
@@ -1820,7 +1860,7 @@ msgid "Partly completed"
 msgstr "Partiellement complété"
 
 #: src/Admin/external-updates/format.js:95
-#: src/Admin/transactions/TransactionsApp.js:52
+#: src/Admin/transactions/TransactionsApp.js:47
 msgid "Failed"
 msgstr "Échoué"
 
@@ -1916,7 +1956,7 @@ msgstr "Mode test — ces chiffres reflètent uniquement les transactions de tes
 
 #: src/Admin/fee-dashboard/FeeDashboardApp.js:344
 #: src/Admin/settings/PrivacyTab.js:119
-#: src/Admin/transactions/TransactionsApp.js:816
+#: src/Admin/transactions/TransactionsApp.js:1200
 msgid "Try again"
 msgstr "Réessayer"
 
@@ -1985,8 +2025,7 @@ msgid "Name & email in messages."
 msgstr "Nom et email dans les messages."
 
 #: src/Admin/notifications/NotificationsTab.js:219
-#: src/Admin/transaction/TransactionPage.js:272
-#: src/Admin/transaction/TransactionPage.js:496
+#: src/Admin/transaction/EventField.js:121
 msgid "Remove"
 msgstr "Supprimer"
 
@@ -2098,7 +2137,7 @@ msgstr "Portées"
 
 #: src/Admin/settings/ApiTokensTab.js:277
 #: src/Admin/settings/ApiTokensTab.js:329
-#: src/Admin/transaction/TransactionPage.js:1243
+#: src/Admin/transaction/TransactionPage.js:760
 msgid "Created"
 msgstr "Créé"
 
@@ -2109,14 +2148,13 @@ msgstr "Dernière utilisation"
 
 #: src/Admin/settings/ApiTokensTab.js:289
 #: src/Admin/settings/ApiTokensTab.js:350
-#: src/Admin/transaction/TransactionPage.js:1232
-#: src/Admin/transactions/TransactionsApp.js:607
-#: src/Admin/transactions/TransactionsApp.js:1206
+#: src/Admin/transaction/TransactionPage.js:749
+#: src/Admin/transactions/TransactionsApp.js:443
+#: src/Admin/transactions/TransactionsApp.js:1137
 msgid "Status"
 msgstr "Statut"
 
 #: src/Admin/settings/ApiTokensTab.js:295
-#: src/Admin/transactions/TransactionsApp.js:609
 msgid "Actions"
 msgstr "Actions"
 
@@ -2160,10 +2198,10 @@ msgstr "Sélectionnez au moins une portée pour générer le jeton."
 #: src/Admin/settings/ApiTokensTab.js:578
 #: src/Admin/settings/ConnectionTab.js:709
 #: src/Admin/settings/ConnectionTab.js:825
-#: src/Admin/transaction/TransactionPage.js:151
-#: src/Admin/transaction/TransactionPage.js:281
-#: src/Admin/transaction/TransactionPage.js:505
-#: src/Admin/transaction/TransactionPage.js:1593
+#: src/Admin/transaction/EventField.js:130
+#: src/Admin/transaction/ParticipantField.js:96
+#: src/Admin/transaction/TransactionPage.js:128
+#: src/Admin/transaction/TransactionPage.js:1110
 #: src/Admin/transactions/components/ImportTransactionsModal.js:243
 msgid "Cancel"
 msgstr "Annuler"
@@ -2555,7 +2593,7 @@ msgstr "Devise du site"
 
 #: src/Admin/settings/CurrencyTab.js:127
 #: src/Admin/settings/PaymentMethodsTab.js:155
-#: src/Admin/transaction/TransactionPage.js:143
+#: src/Admin/transaction/TransactionPage.js:120
 msgid "Save"
 msgstr "Enregistrer"
 
@@ -2678,6 +2716,62 @@ msgstr "Confidentialité"
 msgid "Need help?"
 msgstr "Besoin d'aide ?"
 
+#: src/Admin/transaction/EventField.js:41
+msgid "(untitled event)"
+msgstr "(événement sans titre)"
+
+#: src/Admin/transaction/EventField.js:72
+#: src/Admin/transaction/EventField.js:76
+#: src/Admin/transaction/EventField.js:148
+#: src/Admin/transaction/TransactionLog.js:131
+#: src/Admin/transaction/TransactionPage.js:325
+msgid "Event"
+msgstr "Événement"
+
+#: src/Admin/transaction/EventField.js:94
+msgid "Search by event title…"
+msgstr "Rechercher par titre d'événement…"
+
+#: src/Admin/transaction/EventField.js:98
+#: src/Admin/transaction/ParticipantField.js:75
+msgid "Type at least 2 characters to search."
+msgstr "Tapez au moins 2 caractères pour rechercher."
+
+#: src/Admin/transaction/EventField.js:102
+#: src/Admin/transaction/ParticipantField.js:79
+msgid "Search failed. Please try again."
+msgstr "La recherche a échoué. Veuillez réessayer."
+
+#: src/Admin/transaction/EventField.js:106
+msgid "Event selected."
+msgstr "Événement sélectionné."
+
+#: src/Admin/transaction/EventField.js:158
+#: src/Admin/transaction/ParticipantField.js:124
+#: src/Admin/transaction/TransactionPage.js:146
+msgid "Edit"
+msgstr "Modifier"
+
+#: src/Admin/transaction/EventField.js:159
+#: src/Admin/transaction/ParticipantField.js:125
+#: src/Admin/transaction/TransactionPage.js:147
+msgid "Add"
+msgstr "Ajouter"
+
+#: src/Admin/transaction/ParticipantField.js:52
+#: src/Admin/transaction/ParticipantField.js:56
+#: src/Admin/transaction/ParticipantField.js:104
+msgid "Participant"
+msgstr "Participant"
+
+#: src/Admin/transaction/ParticipantField.js:71
+msgid "Search by name or email…"
+msgstr "Rechercher par nom ou email…"
+
+#: src/Admin/transaction/ParticipantField.js:83
+msgid "Participant selected."
+msgstr "Participant sélectionné."
+
 #: src/Admin/transaction/TransactionLog.js:66
 msgid "Failed to load log entries."
 msgstr "Échec du chargement des entrées du journal."
@@ -2702,13 +2796,6 @@ msgstr "Heure"
 msgid "Level"
 msgstr "Niveau"
 
-#: src/Admin/transaction/TransactionLog.js:131
-#: src/Admin/transaction/TransactionPage.js:475
-#: src/Admin/transaction/TransactionPage.js:603
-#: src/Admin/transaction/TransactionPage.js:808
-msgid "Event"
-msgstr "Événement"
-
 #: src/Admin/transaction/TransactionLog.js:134
 msgid "Message"
 msgstr "Message"
@@ -2721,263 +2808,231 @@ msgstr "Demande"
 msgid "Context"
 msgstr "Contexte"
 
-#: src/Admin/transaction/TransactionPage.js:169
-#: src/Admin/transaction/TransactionPage.js:377
-#: src/Admin/transaction/TransactionPage.js:629
-msgid "Edit"
-msgstr "Modifier"
-
 #: src/Admin/transaction/TransactionPage.js:170
-#: src/Admin/transaction/TransactionPage.js:378
-#: src/Admin/transaction/TransactionPage.js:630
-msgid "Add"
-msgstr "Ajouter"
-
-#: src/Admin/transaction/TransactionPage.js:251
-#: src/Admin/transaction/TransactionPage.js:357
-msgid "Participant"
-msgstr "Participant"
-
-#: src/Admin/transaction/TransactionPage.js:257
-msgid "Search by name or email…"
-msgstr "Rechercher par nom ou email…"
-
-#: src/Admin/transaction/TransactionPage.js:420
-msgid "Search failed. Please try again."
-msgstr "La recherche a échoué. Veuillez réessayer."
-
-#: src/Admin/transaction/TransactionPage.js:481
-msgid "Search by event title…"
-msgstr "Rechercher par titre d'événement…"
-
-#: src/Admin/transaction/TransactionPage.js:545
-msgid "No matching events."
-msgstr "Aucun événement correspondant."
-
-#: src/Admin/transaction/TransactionPage.js:653
 msgid "Failed to update."
 msgstr "Échec de la mise à jour."
 
-#: src/Admin/transaction/TransactionPage.js:663
+#: src/Admin/transaction/TransactionPage.js:180
 msgid "Person, Post & Event"
 msgstr "Personne, Article et Événement"
 
-#: src/Admin/transaction/TransactionPage.js:686
+#: src/Admin/transaction/TransactionPage.js:203
 msgid "User"
 msgstr "Utilisateur"
 
-#: src/Admin/transaction/TransactionPage.js:703
+#: src/Admin/transaction/TransactionPage.js:220
 msgid "Post"
 msgstr "Article"
 
-#: src/Admin/transaction/TransactionPage.js:741
+#: src/Admin/transaction/TransactionPage.js:258
 msgid "Tickets"
 msgstr "Billets"
 
-#: src/Admin/transaction/TransactionPage.js:743
+#: src/Admin/transaction/TransactionPage.js:260
 msgid "Added activities"
 msgstr "Activités ajoutées"
 
-#: src/Admin/transaction/TransactionPage.js:745
+#: src/Admin/transaction/TransactionPage.js:262
 msgid "Series upgrade"
 msgstr "Mise à niveau de série"
 
-#: src/Admin/transaction/TransactionPage.js:747
+#: src/Admin/transaction/TransactionPage.js:264
 msgid "Refund record (not counted)"
 msgstr "Enregistrement de remboursement (non compté)"
 
-#: src/Admin/transaction/TransactionPage.js:785
+#: src/Admin/transaction/TransactionPage.js:302
 msgid "Purchases"
 msgstr "Achats"
 
-#: src/Admin/transaction/TransactionPage.js:791
+#: src/Admin/transaction/TransactionPage.js:308
 msgid "This transaction isn’t linked to any purchase."
 msgstr "Cette transaction n'est liée à aucun achat."
 
-#: src/Admin/transaction/TransactionPage.js:802
+#: src/Admin/transaction/TransactionPage.js:319
 msgid "Purchase"
 msgstr "Achat"
 
-#: src/Admin/transaction/TransactionPage.js:814
+#: src/Admin/transaction/TransactionPage.js:331
 msgid "For"
 msgstr "Pour"
 
-#: src/Admin/transaction/TransactionPage.js:820
+#: src/Admin/transaction/TransactionPage.js:337
 msgid "Share"
 msgstr "Partager"
 
 #. translators: %d: purchase ID
-#: src/Admin/transaction/TransactionPage.js:836
+#: src/Admin/transaction/TransactionPage.js:353
 #, js-format
 msgid "Purchase #%d"
 msgstr "Achat n°%d"
 
 #. translators: %d: event date ID
-#: src/Admin/transaction/TransactionPage.js:867
+#: src/Admin/transaction/TransactionPage.js:384
 #, js-format
 msgid "Event date #%d"
 msgstr "Date de l'événement n°%d"
 
-#: src/Admin/transaction/TransactionPage.js:944
+#: src/Admin/transaction/TransactionPage.js:461
 msgid "Failed to delete transaction."
 msgstr "Impossible de supprimer la transaction."
 
-#: src/Admin/transaction/TransactionPage.js:966
+#: src/Admin/transaction/TransactionPage.js:483
 msgid "Synced with Mollie successfully."
 msgstr "Synchronisé avec Mollie avec succès."
 
-#: src/Admin/transaction/TransactionPage.js:970
+#: src/Admin/transaction/TransactionPage.js:487
 msgid "Mollie responded but the settlement fee could not be extracted. See Mollie response below."
 msgstr "Mollie a répondu mais les frais de règlement n'ont pas pu être extraits. Voir la réponse Mollie ci-dessous."
 
-#: src/Admin/transaction/TransactionPage.js:982
+#: src/Admin/transaction/TransactionPage.js:499
 msgid "Failed to sync with Mollie."
 msgstr "Échec de la synchronisation avec Mollie."
 
-#: src/Admin/transaction/TransactionPage.js:996
+#: src/Admin/transaction/TransactionPage.js:513
 msgid "No transaction ID provided."
 msgstr "Aucun ID de transaction fourni."
 
-#: src/Admin/transaction/TransactionPage.js:1011
+#: src/Admin/transaction/TransactionPage.js:528
 msgid "Failed to load transaction."
 msgstr "Échec du chargement de la transaction."
 
-#: src/Admin/transaction/TransactionPage.js:1042
-#: src/Admin/transaction/TransactionPage.js:1061
+#: src/Admin/transaction/TransactionPage.js:559
+#: src/Admin/transaction/TransactionPage.js:578
 msgid "Back to Transactions"
 msgstr "Retour aux Transactions"
 
-#: src/Admin/transaction/TransactionPage.js:1067
-#: src/Admin/transactions/TransactionsApp.js:603
+#: src/Admin/transaction/TransactionPage.js:584
+#: src/Admin/transactions/TransactionsApp.js:397
 msgid "Transaction"
 msgstr "Transaction"
 
-#: src/Admin/transaction/TransactionPage.js:1082
+#: src/Admin/transaction/TransactionPage.js:599
 msgid "Payment Details"
 msgstr "Détails du Paiement"
 
-#: src/Admin/transaction/TransactionPage.js:1095
+#: src/Admin/transaction/TransactionPage.js:612
 msgid "Syncing…"
 msgstr "Synchronisation en cours…"
 
-#: src/Admin/transaction/TransactionPage.js:1099
+#: src/Admin/transaction/TransactionPage.js:616
 msgid "Sync with Mollie"
 msgstr "Synchroniser avec Mollie"
 
-#: src/Admin/transaction/TransactionPage.js:1123
+#: src/Admin/transaction/TransactionPage.js:640
 msgid "See Mollie response"
 msgstr "Voir la réponse Mollie"
 
-#: src/Admin/transaction/TransactionPage.js:1152
-#: src/Admin/transactions/TransactionsApp.js:606
+#: src/Admin/transaction/TransactionPage.js:669
+#: src/Admin/transactions/TransactionsApp.js:437
 #: src/blocks/simple-payment/index.js:118
 msgid "Amount"
 msgstr "Montant"
 
-#: src/Admin/transaction/TransactionPage.js:1161
+#: src/Admin/transaction/TransactionPage.js:678
 msgid "Mollie Fee"
 msgstr "Frais Mollie"
 
-#: src/Admin/transaction/TransactionPage.js:1173
+#: src/Admin/transaction/TransactionPage.js:690
 msgid "Integration Fee"
 msgstr "Frais d'Intégration"
 
-#: src/Admin/transaction/TransactionPage.js:1222
+#: src/Admin/transaction/TransactionPage.js:739
 msgid "Status & Timing"
 msgstr "Statut et Timing"
 
-#: src/Admin/transaction/TransactionPage.js:1251
+#: src/Admin/transaction/TransactionPage.js:768
 msgid "Payment Initiated"
 msgstr "Paiement Initié"
 
-#: src/Admin/transaction/TransactionPage.js:1259
+#: src/Admin/transaction/TransactionPage.js:776
 msgid "Updated"
 msgstr "Mis à jour"
 
-#: src/Admin/transaction/TransactionPage.js:1275
-#: src/Admin/transaction/TransactionPage.js:1343
+#: src/Admin/transaction/TransactionPage.js:792
+#: src/Admin/transaction/TransactionPage.js:860
+#: src/Admin/transactions/TransactionsApp.js:412
 msgid "Description"
 msgstr "Description"
 
-#: src/Admin/transaction/TransactionPage.js:1293
+#: src/Admin/transaction/TransactionPage.js:810
 msgid "Details"
 msgstr "Détails"
 
-#: src/Admin/transaction/TransactionPage.js:1326
+#: src/Admin/transaction/TransactionPage.js:843
 msgid "Line Items"
 msgstr "Articles"
 
-#: src/Admin/transaction/TransactionPage.js:1337
+#: src/Admin/transaction/TransactionPage.js:854
 msgid "Name"
 msgstr "Nom"
 
-#: src/Admin/transaction/TransactionPage.js:1349
+#: src/Admin/transaction/TransactionPage.js:866
 msgid "Quantity"
 msgstr "Quantité"
 
-#: src/Admin/transaction/TransactionPage.js:1355
+#: src/Admin/transaction/TransactionPage.js:872
 msgid "Unit Amount"
 msgstr "Montant Unitaire"
 
-#: src/Admin/transaction/TransactionPage.js:1361
+#: src/Admin/transaction/TransactionPage.js:878
 msgid "Total"
 msgstr "Total"
 
-#: src/Admin/transaction/TransactionPage.js:1413
+#: src/Admin/transaction/TransactionPage.js:930
 msgid "URLs & Mollie"
 msgstr "URLs et Mollie"
 
-#: src/Admin/transaction/TransactionPage.js:1420
+#: src/Admin/transaction/TransactionPage.js:937
 msgid "Mollie Payment ID"
 msgstr "ID de Paiement Mollie"
 
-#: src/Admin/transaction/TransactionPage.js:1444
+#: src/Admin/transaction/TransactionPage.js:961
 msgid "Redirect URL"
 msgstr "URL de Redirection"
 
-#: src/Admin/transaction/TransactionPage.js:1462
+#: src/Admin/transaction/TransactionPage.js:979
 msgid "Webhook URL"
 msgstr "URL du webhook"
 
-#: src/Admin/transaction/TransactionPage.js:1480
+#: src/Admin/transaction/TransactionPage.js:997
 msgid "Checkout URL"
 msgstr "URL de paiement"
 
-#: src/Admin/transaction/TransactionPage.js:1510
+#: src/Admin/transaction/TransactionPage.js:1027
 msgid "Danger Zone"
 msgstr "Zone de danger"
 
-#: src/Admin/transaction/TransactionPage.js:1515
+#: src/Admin/transaction/TransactionPage.js:1032
 msgid "Permanently delete this local transaction record. This does not cancel, refund, or delete the payment in Mollie or any other external service."
 msgstr "Supprimer définitivement cet enregistrement de transaction local. Cela n'annule pas, ne rembourse pas et ne supprime pas le paiement dans Mollie ou tout autre service externe."
 
-#: src/Admin/transaction/TransactionPage.js:1528
-#: src/Admin/transaction/TransactionPage.js:1539
-#: src/Admin/transaction/TransactionPage.js:1604
+#: src/Admin/transaction/TransactionPage.js:1045
+#: src/Admin/transaction/TransactionPage.js:1056
+#: src/Admin/transaction/TransactionPage.js:1121
 msgid "Delete local transaction"
 msgstr "Supprimer la transaction locale"
 
 #. translators: 1: transaction ID, 2: amount, e.g. "12.50", 3: currency code, e.g. "EUR"
-#: src/Admin/transaction/TransactionPage.js:1557
+#: src/Admin/transaction/TransactionPage.js:1074
 #, js-format
 msgid "Permanently delete transaction #%1$d for %2$s %3$s? This cannot be undone."
 msgstr "Supprimer définitivement la transaction #%1$d pour %2$s %3$s ? Cette action ne peut pas être annulée."
 
 #. translators: %s: transaction description
-#: src/Admin/transaction/TransactionPage.js:1570
+#: src/Admin/transaction/TransactionPage.js:1087
 #, js-format
 msgid "Description: %s"
 msgstr "Description : %s"
 
-#: src/Admin/transaction/TransactionPage.js:1576
+#: src/Admin/transaction/TransactionPage.js:1093
 msgid "This transaction has no description."
 msgstr "Cette transaction n'a pas de description."
 
-#: src/Admin/transaction/TransactionPage.js:1582
+#: src/Admin/transaction/TransactionPage.js:1099
 msgid "Only the local transaction record and its exclusively owned local data are removed. The payment in Mollie or any other external service is not cancelled, refunded, or deleted."
 msgstr "Seul l'enregistrement de transaction local et ses données locales exclusivement détenues sont supprimés. Le paiement dans Mollie ou tout autre service externe n'est pas annulé, remboursé ou supprimé."
 
-#: src/Admin/transaction/TransactionPage.js:1603
+#: src/Admin/transaction/TransactionPage.js:1120
 msgid "Deleting…"
 msgstr "Suppression en cours…"
 
@@ -3025,223 +3080,170 @@ msgstr "Ouvrir les mises à jour externes"
 msgid "Retry import"
 msgstr "Réessayer l’importation"
 
-#: src/Admin/transactions/TransactionsApp.js:48
+#: src/Admin/transactions/TransactionsApp.js:43
 msgid "All statuses"
 msgstr "Tous les statuts"
 
-#: src/Admin/transactions/TransactionsApp.js:49
+#: src/Admin/transactions/TransactionsApp.js:44
 msgid "Paid"
 msgstr "Payé"
 
-#: src/Admin/transactions/TransactionsApp.js:50
+#: src/Admin/transactions/TransactionsApp.js:45
 msgid "Pending"
 msgstr "En attente"
 
-#: src/Admin/transactions/TransactionsApp.js:51
+#: src/Admin/transactions/TransactionsApp.js:46
 msgid "Open"
 msgstr "Ouvert"
 
-#: src/Admin/transactions/TransactionsApp.js:53
+#: src/Admin/transactions/TransactionsApp.js:48
 msgid "Canceled"
 msgstr "Annulé"
 
-#: src/Admin/transactions/TransactionsApp.js:54
+#: src/Admin/transactions/TransactionsApp.js:49
 msgid "Expired"
 msgstr "Expiré"
 
-#: src/Admin/transactions/TransactionsApp.js:55
+#: src/Admin/transactions/TransactionsApp.js:50
 msgid "Draft"
 msgstr "Brouillon"
 
-#: src/Admin/transactions/TransactionsApp.js:57
+#: src/Admin/transactions/TransactionsApp.js:52
 msgid "Pending payment"
 msgstr "Paiement en attente"
 
-#: src/Admin/transactions/TransactionsApp.js:146
+#: src/Admin/transactions/TransactionsApp.js:174
 msgid "The maximum amount must not be less than the minimum amount."
 msgstr "Le montant maximum ne doit pas être inférieur au montant minimum."
 
-#: src/Admin/transactions/TransactionsApp.js:153
+#: src/Admin/transactions/TransactionsApp.js:181
 msgid "The end date must be on or after the start date."
 msgstr "La date de fin doit être postérieure ou égale à la date de début."
 
 #. translators: %s is the selected transaction status, e.g. "Paid".
-#: src/Admin/transactions/TransactionsApp.js:172
+#: src/Admin/transactions/TransactionsApp.js:200
 #, js-format
 msgid "Status: %s"
 msgstr "Statut : %s"
 
 #. translators: %s is the selected payment mode, e.g. "Live".
-#: src/Admin/transactions/TransactionsApp.js:177
+#: src/Admin/transactions/TransactionsApp.js:205
 #, js-format
 msgid "Mode: %s"
 msgstr "Mode : %s"
 
 #. translators: %s is the text the organizer searched for.
-#: src/Admin/transactions/TransactionsApp.js:186
+#: src/Admin/transactions/TransactionsApp.js:214
 #, js-format
 msgid "Search: %s"
 msgstr "Recherche : %s"
 
 #. translators: %s is a date, e.g. 2026-03-01.
-#: src/Admin/transactions/TransactionsApp.js:195
+#: src/Admin/transactions/TransactionsApp.js:223
 #, js-format
 msgid "From %s"
 msgstr "À partir du %s"
 
 #. translators: %s is a date, e.g. 2026-03-31.
-#: src/Admin/transactions/TransactionsApp.js:204
+#: src/Admin/transactions/TransactionsApp.js:232
 #, js-format
 msgid "Until %s"
 msgstr "Jusqu’au %s"
 
 #. translators: %s is an amount, e.g. 10.00.
-#: src/Admin/transactions/TransactionsApp.js:213
+#: src/Admin/transactions/TransactionsApp.js:241
 #, js-format
 msgid "Amount at least %s"
 msgstr "Montant d’au moins %s"
 
 #. translators: %s is an amount, e.g. 50.00.
-#: src/Admin/transactions/TransactionsApp.js:222
+#: src/Admin/transactions/TransactionsApp.js:250
 #, js-format
 msgid "Amount at most %s"
 msgstr "Montant d’au plus %s"
 
-#: src/Admin/transactions/TransactionsApp.js:301
-msgid "Date, newest first"
-msgstr "Date, plus récente en premier"
-
-#: src/Admin/transactions/TransactionsApp.js:305
-msgid "Date, oldest first"
-msgstr "Date, plus ancienne en premier"
-
-#: src/Admin/transactions/TransactionsApp.js:309
-msgid "Amount, highest first"
-msgstr "Montant, le plus élevé en premier"
-
-#: src/Admin/transactions/TransactionsApp.js:313
-msgid "Amount, lowest first"
-msgstr "Montant, le plus bas en premier"
-
-#: src/Admin/transactions/TransactionsApp.js:317
-msgid "Transaction ID, highest first"
-msgstr "ID de transaction, le plus élevé en premier"
-
-#: src/Admin/transactions/TransactionsApp.js:321
-msgid "Transaction ID, lowest first"
-msgstr "ID de transaction, le plus bas en premier"
-
-#: src/Admin/transactions/TransactionsApp.js:325
-msgid "Status, descending"
-msgstr "Statut, décroissant"
-
-#: src/Admin/transactions/TransactionsApp.js:329
-msgid "Status, ascending"
-msgstr "Statut, croissant"
-
-#: src/Admin/transactions/TransactionsApp.js:384
-msgid "Transaction deleted. The payment in Mollie or any other external service was not changed."
-msgstr "Transaction supprimée. Le paiement dans Mollie ou tout autre service externe n'a pas été modifié."
-
-#: src/Admin/transactions/TransactionsApp.js:440
-msgid "Failed to load transactions."
-msgstr "Impossible de charger les transactions."
-
-#. translators: %d is the number of exported transactions
-#: src/Admin/transactions/TransactionsApp.js:587
-#, js-format
-msgid "%d transaction(s) exported."
-msgstr "%d transaction(s) exportée(s)."
-
-#: src/Admin/transactions/TransactionsApp.js:602
-msgid "Select"
-msgstr "Sélectionner"
-
-#: src/Admin/transactions/TransactionsApp.js:604
-msgid "Person"
-msgstr "Personne"
-
-#: src/Admin/transactions/TransactionsApp.js:605
-msgid "Date"
-msgstr "Date"
-
-#: src/Admin/transactions/TransactionsApp.js:608
-msgid "Entry"
-msgstr "Entrée"
-
-#: src/Admin/transactions/TransactionsApp.js:611
-msgid "Select all transactions on this page"
-msgstr "Sélectionner toutes les transactions de cette page"
-
-#. translators: %d is the transaction ID.
-#: src/Admin/transactions/TransactionsApp.js:713
-#, js-format
-msgid "Select transaction #%d"
-msgstr "Sélectionner la transaction n°%d"
-
-#: src/Admin/transactions/TransactionsApp.js:729
-msgid "(no description)"
-msgstr "(aucune description)"
-
 #. translators: %s is the Mollie fee with its currency, e.g. "0.54 EUR", or "—" when not recorded.
-#: src/Admin/transactions/TransactionsApp.js:751
+#: src/Admin/transactions/TransactionsApp.js:354
 #, js-format
 msgid "Mollie fee: %s"
 msgstr "Frais Mollie : %s"
 
 #. translators: %s is the integration fee with its currency, e.g. "0.90 EUR", or "—" when not recorded.
-#: src/Admin/transactions/TransactionsApp.js:761
+#: src/Admin/transactions/TransactionsApp.js:361
 #, js-format
 msgid "Integration fee: %s"
 msgstr "Frais d'intégration : %s"
 
-#: src/Admin/transactions/TransactionsApp.js:792
+#: src/Admin/transactions/TransactionsApp.js:416
+msgid "(no description)"
+msgstr "(aucune description)"
+
+#: src/Admin/transactions/TransactionsApp.js:422
+msgid "Person"
+msgstr "Personne"
+
+#: src/Admin/transactions/TransactionsApp.js:427
+msgid "Date"
+msgstr "Date"
+
+#: src/Admin/transactions/TransactionsApp.js:449
+msgid "Entry"
+msgstr "Entrée"
+
+#: src/Admin/transactions/TransactionsApp.js:570
+msgid "Transaction deleted. The payment in Mollie or any other external service was not changed."
+msgstr "Transaction supprimée. Le paiement dans Mollie ou tout autre service externe n'a pas été modifié."
+
+#: src/Admin/transactions/TransactionsApp.js:626
+msgid "Failed to load transactions."
+msgstr "Impossible de charger les transactions."
+
+#: src/Admin/transactions/TransactionsApp.js:763
 msgid "View details"
 msgstr "Voir les détails"
 
-#. translators: %d is the transaction ID.
-#: src/Admin/transactions/TransactionsApp.js:798
-#, js-format
-msgid "View details for transaction #%d"
-msgstr "Voir les détails de la transaction n°%d"
+#: src/Admin/transactions/TransactionsApp.js:771
+msgid "Export"
+msgstr "Exporter"
 
-#: src/Admin/transactions/TransactionsApp.js:839
+#. translators: %d is the number of exported transactions
+#: src/Admin/transactions/TransactionsApp.js:778
+#, js-format
+msgid "%d transaction(s) exported."
+msgstr "%d transaction(s) exportée(s)."
+
+#: src/Admin/transactions/TransactionsApp.js:837
 msgid "No transactions yet. Payments appear here once someone pays or after an import."
 msgstr "Aucune transaction pour le moment. Les paiements apparaîtront ici une fois que quelqu'un paiera ou après une importation."
 
-#: src/Admin/transactions/TransactionsApp.js:850
-#: src/Admin/transactions/TransactionsApp.js:863
-#: src/Admin/transactions/TransactionsApp.js:1107
+#: src/Admin/transactions/TransactionsApp.js:848
+#: src/Admin/transactions/TransactionsApp.js:1027
 msgid "Clear filters"
 msgstr "Effacer les filtres"
 
-#: src/Admin/transactions/TransactionsApp.js:852
+#: src/Admin/transactions/TransactionsApp.js:851
 msgid "No paid live transactions. Change the Status or Mode filter to see other transactions."
 msgstr "Aucune transaction en direct payée. Modifiez le filtre Statut ou Mode pour voir d'autres transactions."
 
-#: src/Admin/transactions/TransactionsApp.js:865
+#: src/Admin/transactions/TransactionsApp.js:855
 msgid "No transactions match these filters. Change them or select “Reset filters”."
 msgstr "Aucune transaction ne correspond à ces filtres. Modifiez-les ou sélectionnez « Réinitialiser les filtres »."
 
-#: src/Admin/transactions/TransactionsApp.js:875
-msgid "Loading transactions…"
-msgstr "Chargement des transactions…"
-
 #. translators: %d is the number of filled-in filters under More filters.
-#: src/Admin/transactions/TransactionsApp.js:889
+#: src/Admin/transactions/TransactionsApp.js:873
 #, js-format
 msgid "More filters (%d active)"
 msgid_plural "More filters (%d active)"
 msgstr[0] "Plus de filtres (%d actif)"
 msgstr[1] "Plus de filtres (%d actifs)"
 
-#: src/Admin/transactions/TransactionsApp.js:897
-#: src/Admin/transactions/TransactionsApp.js:1124
+#: src/Admin/transactions/TransactionsApp.js:881
+#: src/Admin/transactions/TransactionsApp.js:1046
 msgid "More filters"
 msgstr "Plus de filtres"
 
 #. translators: 1: first shown position, 2: last shown position, 3: number of transactions matching the applied filters.
-#: src/Admin/transactions/TransactionsApp.js:906
+#: src/Admin/transactions/TransactionsApp.js:890
 #, js-format
 msgid "%1$d–%2$d of %3$d transaction"
 msgid_plural "%1$d–%2$d of %3$d transactions"
@@ -3249,100 +3251,72 @@ msgstr[0] "%1$d–%2$d sur %3$d transaction"
 msgstr[1] "%1$d–%2$d sur %3$d transactions"
 
 #. translators: %d is the number of transactions matching the applied filters.
-#: src/Admin/transactions/TransactionsApp.js:918
+#: src/Admin/transactions/TransactionsApp.js:902
 #, js-format
 msgid "%d transaction"
 msgid_plural "%d transactions"
 msgstr[0] "%d transaction"
 msgstr[1] "%d transactions"
 
-#: src/Admin/transactions/TransactionsApp.js:940
-msgid "Sort by"
-msgstr "Trier par"
-
-#: src/Admin/transactions/TransactionsApp.js:955
-msgid "Payment transactions"
-msgstr "Transactions de paiement"
-
-#: src/Admin/transactions/TransactionsApp.js:1004
+#: src/Admin/transactions/TransactionsApp.js:927
 msgid "Payment Transactions"
 msgstr "Transactions de paiement"
 
-#: src/Admin/transactions/TransactionsApp.js:1014
+#: src/Admin/transactions/TransactionsApp.js:938
 msgid "Import"
 msgstr "Importer"
 
-#: src/Admin/transactions/TransactionsApp.js:1040
+#: src/Admin/transactions/TransactionsApp.js:963
+msgid "Payment transactions"
+msgstr "Transactions de paiement"
+
+#: src/Admin/transactions/TransactionsApp.js:991
 msgid "Filter transactions"
 msgstr "Filtrer les transactions"
 
-#. translators: %d is the number of selected transactions.
-#: src/Admin/transactions/TransactionsApp.js:1051
-#, js-format
-msgid "%d transaction selected"
-msgid_plural "%d transactions selected"
-msgstr[0] "%d transaction sélectionnée"
-msgstr[1] "%d transactions sélectionnées"
-
-#: src/Admin/transactions/TransactionsApp.js:1067
-msgid "Export Selected"
-msgstr "Exporter la sélection"
-
-#: src/Admin/transactions/TransactionsApp.js:1091
-msgid "Apply filters"
-msgstr "Appliquer les filtres"
-
-#: src/Admin/transactions/TransactionsApp.js:1097
+#: src/Admin/transactions/TransactionsApp.js:1011
 msgid "Reset filters"
 msgstr "Réinitialiser les filtres"
 
-#: src/Admin/transactions/TransactionsApp.js:1131
+#: src/Admin/transactions/TransactionsApp.js:1053
 msgid "From date"
 msgstr "Date de début"
 
-#: src/Admin/transactions/TransactionsApp.js:1142
+#: src/Admin/transactions/TransactionsApp.js:1064
 msgid "To date"
 msgstr "Date de fin"
 
-#: src/Admin/transactions/TransactionsApp.js:1156
+#: src/Admin/transactions/TransactionsApp.js:1078
 msgid "Minimum amount"
 msgstr "Montant minimum"
 
-#: src/Admin/transactions/TransactionsApp.js:1170
+#: src/Admin/transactions/TransactionsApp.js:1094
 msgid "Maximum amount"
 msgstr "Montant maximum"
 
-#: src/Admin/transactions/TransactionsApp.js:1181
+#: src/Admin/transactions/TransactionsApp.js:1107
 msgid "Dates include the whole day in the site timezone. Amounts are compared as recorded, in each transaction’s own currency, without conversion."
 msgstr "Les dates incluent la journée entière dans le fuseau horaire du site. Les montants sont comparés tels qu’enregistrés, dans la devise de chaque transaction, sans conversion."
 
-#: src/Admin/transactions/TransactionsApp.js:1192
+#: src/Admin/transactions/TransactionsApp.js:1119
 msgid "Search"
 msgstr "Rechercher"
 
-#: src/Admin/transactions/TransactionsApp.js:1193
+#: src/Admin/transactions/TransactionsApp.js:1127
 msgid "Transaction ID, Mollie payment ID, description, or person name or email."
 msgstr "ID de transaction, ID de paiement Mollie, description, ou nom ou e-mail de la personne."
 
-#: src/Admin/transactions/TransactionsApp.js:1227
-msgid "Filters changed. Select “Apply filters” to update the list."
-msgstr "Les filtres ont changé. Sélectionnez « Appliquer les filtres » pour mettre à jour la liste."
+#: src/Admin/transactions/TransactionsApp.js:1184
+msgid "Correct the filters above to update the list. Still showing:"
+msgstr "Corrigez les filtres ci-dessus pour mettre à jour la liste. Affichage toujours :"
 
-#: src/Admin/transactions/TransactionsApp.js:1263
+#: src/Admin/transactions/TransactionsApp.js:1188
 msgid "Applied filters:"
 msgstr "Filtres appliqués :"
 
-#: src/Admin/transactions/TransactionsApp.js:1277
-msgid "Transaction pages"
-msgstr "Pages de transactions"
-
-#: src/Admin/transactions/TransactionsApp.js:1287
-msgid "Previous page"
-msgstr "Page précédente"
-
-#: src/Admin/transactions/TransactionsApp.js:1291
-msgid "Next page"
-msgstr "Page suivante"
+#: src/Admin/transactions/TransactionsApp.js:1210
+msgid "Loading transactions…"
+msgstr "Chargement des transactions…"
 
 #: src/blocks/simple-payment/index.js:96
 msgid "Simple Payment Block"
