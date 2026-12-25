@@ -72,6 +72,8 @@ class Schema {
 			attended_ticket_id BIGINT UNSIGNED DEFAULT NULL,
 			ticket_history_checked_at DATETIME DEFAULT NULL,
 			admin_comment TEXT DEFAULT NULL,
+			origin VARCHAR(20) NOT NULL DEFAULT 'unknown',
+			independent_label VARCHAR(20) DEFAULT NULL,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),

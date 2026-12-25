@@ -149,7 +149,23 @@ class EventSignup {
 	}
 
 	/**
-	 * Delete a single signup row by its exact ID.
+	 * Read a signup and lock its row until the surrounding transaction ends.
+	 *
+	 * @param int $signup_id Signup row ID.
+	 * @return object|null
+	 */
+	public static function get_for_update( int $signup_id ) {
+		global $wpdb;
+
+		return $wpdb->get_row(
+			$wpdb->prepare( 'SELECT * FROM %i WHERE id = %d FOR UPDATE', $wpdb->prefix . 'fair_events_signups', $signup_id )
+		);
+	}
+
+	/**
+	 * Physically delete a single signup row by its exact ID, with its
+	 * tickets. Administrators delete registrations through
+	 * RegistrationRemoval, which keeps purchases with financial history.
 	 *
 	 * @param int $signup_id Signup row ID.
 	 * @return bool True when the row was deleted.
@@ -157,20 +173,9 @@ class EventSignup {
 	public static function delete( int $signup_id ) {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'fair_events_signups';
-
 		$wpdb->query( 'START TRANSACTION' );
 
-		$deleted = 1 === $wpdb->delete(
-			$table,
-			array( 'id' => $signup_id ),
-			array( '%d' )
-		);
-
-		if ( ! $deleted
-			|| false === EventTicket::delete_by_signup_id( $signup_id )
-			|| false === EventCapacityOverride::delete_by_signup_id( $signup_id )
-		) {
+		if ( ! self::delete_in_transaction( $signup_id ) ) {
 			$wpdb->query( 'ROLLBACK' );
 			return false;
 		}
@@ -178,6 +183,65 @@ class EventSignup {
 		$wpdb->query( 'COMMIT' );
 
 		return true;
+	}
+
+	/**
+	 * Delete a signup row with its tickets and capacity overrides, inside a
+	 * transaction the caller already opened and rolls back on failure.
+	 *
+	 * @param int $signup_id Signup row ID.
+	 * @return bool True when the row was deleted.
+	 */
+	public static function delete_in_transaction( int $signup_id ) {
+		global $wpdb;
+
+		$deleted = 1 === $wpdb->delete(
+			$wpdb->prefix . 'fair_events_signups',
+			array( 'id' => $signup_id ),
+			array( '%d' )
+		);
+
+		return $deleted
+			&& false !== EventTicket::delete_by_signup_id( $signup_id )
+			&& false !== EventCapacityOverride::delete_by_signup_id( $signup_id );
+	}
+
+	/**
+	 * End a signup's attendance and keep it as purchase history, inside a
+	 * transaction the caller already opened. `cancelled` is final: no
+	 * payment, retry or sync turns it back into a registration. It lets go
+	 * of the Fair Audience relationship it mirrored, so a later signup
+	 * through that relationship is a purchase of its own.
+	 *
+	 * @param int $signup_id Signup row ID.
+	 * @return bool
+	 */
+	public static function remove_attendance_in_transaction( int $signup_id ) {
+		global $wpdb;
+
+		$removed_at = current_time( 'mysql' );
+		$updated    = $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET status = %s, payment_expires_at = NULL, legacy_event_participant_id = NULL, attendance_removed_at = %s WHERE id = %d AND attendance_removed_at IS NULL',
+				$wpdb->prefix . 'fair_events_signups',
+				'cancelled',
+				$removed_at,
+				$signup_id
+			)
+		);
+
+		return 1 === $updated && EventTicket::remove_attendance_by_signup_id( $signup_id, $removed_at );
+	}
+
+	/**
+	 * Whether a signup is kept only as purchase history, its registration
+	 * having been deleted.
+	 *
+	 * @param object|null $signup Signup row.
+	 * @return bool
+	 */
+	public static function is_attendance_removed( $signup ) {
+		return $signup && ! empty( $signup->attendance_removed_at );
 	}
 
 	/**
@@ -477,10 +541,25 @@ class EventSignup {
 		$updated = (bool) $wpdb->update(
 			$table,
 			$data,
-			array( 'id' => $signup_id ),
+			array(
+				'id'                    => $signup_id,
+				'attendance_removed_at' => null,
+			),
 			$formats,
-			array( '%d' )
+			array( '%d', '%s' )
 		);
+
+		// A registration deleted while its payment was being started stays
+		// deleted: its history names the attempt, nothing is reopened.
+		if ( ! $updated && self::is_attendance_removed( self::get_by_id( $signup_id ) ) ) {
+			return (bool) $wpdb->update(
+				$table,
+				array( 'transaction_id' => $transaction_id ),
+				array( 'id' => $signup_id ),
+				array( '%d' ),
+				array( '%d' )
+			);
+		}
 
 		if ( $updated && null !== $status ) {
 			EventTicket::sync_status_from_signup( $signup_id );
@@ -707,6 +786,8 @@ class EventSignup {
 	 * made for the date, and every signup made for another date that has a
 	 * confirmed ticket on it — one an administrator moved here on its own.
 	 *
+	 * Registrations an administrator deleted are left out.
+	 *
 	 * @param int $event_date_id Event date ID.
 	 * @return array
 	 */
@@ -716,12 +797,43 @@ class EventSignup {
 		return $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT s.* FROM %i AS s
-				WHERE s.event_date_id = %d
-					OR s.id IN (
-						SELECT t.signup_id FROM %i AS t
-						WHERE t.event_date_id = %d AND t.status = 'confirmed' AND t.deleted_at IS NULL
+				WHERE s.attendance_removed_at IS NULL
+					AND ( s.event_date_id = %d
+						OR s.id IN (
+							SELECT t.signup_id FROM %i AS t
+							WHERE t.event_date_id = %d AND t.status = 'confirmed' AND t.deleted_at IS NULL
+						)
 					)
 				ORDER BY s.created_at DESC",
+				$wpdb->prefix . 'fair_events_signups',
+				$event_date_id,
+				EventTicket::table(),
+				$event_date_id
+			)
+		);
+	}
+
+	/**
+	 * Get the purchases kept after their registration was deleted: those
+	 * made for the date, and those with a ticket that was on it.
+	 *
+	 * @param int $event_date_id Event date ID.
+	 * @return array
+	 */
+	public static function get_removed_by_event_date_id( int $event_date_id ) {
+		global $wpdb;
+
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT s.* FROM %i AS s
+				WHERE s.attendance_removed_at IS NOT NULL
+					AND ( s.event_date_id = %d
+						OR s.id IN (
+							SELECT t.signup_id FROM %i AS t
+							WHERE t.event_date_id = %d AND t.attendance_removed_at IS NOT NULL
+						)
+					)
+				ORDER BY s.attendance_removed_at DESC, s.id DESC',
 				$wpdb->prefix . 'fair_events_signups',
 				$event_date_id,
 				EventTicket::table(),

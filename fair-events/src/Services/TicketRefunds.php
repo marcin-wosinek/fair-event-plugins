@@ -449,7 +449,11 @@ class TicketRefunds {
 	 * @return string|null
 	 */
 	private static function ticket_refusal( $ticket ) {
-		if ( EventTicket::is_deleted( $ticket ) || 'confirmed' !== (string) $ticket->status ) {
+		// Deleting a paid registration refunds nothing by itself, so its
+		// tickets stay refundable (REGISTRATION_DELETION.md).
+		$refundable = 'confirmed' === (string) $ticket->status
+			|| ( 'cancelled' === (string) $ticket->status && EventTicket::is_attendance_removed( $ticket ) );
+		if ( EventTicket::is_deleted( $ticket ) || ! $refundable ) {
 			return 'ticket_inactive';
 		}
 		if ( ! empty( $ticket->attended_at ) ) {

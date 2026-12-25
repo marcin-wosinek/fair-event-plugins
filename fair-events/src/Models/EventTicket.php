@@ -546,10 +546,47 @@ class EventTicket {
 	}
 
 	/**
+	 * Cancel every unit of a registration being deleted while its purchase
+	 * is kept, inside a transaction the caller already opened. Units
+	 * cancelled or refunded on their own keep that status.
+	 *
+	 * @param int    $signup_id  Signup row ID.
+	 * @param string $removed_at Site-local removal time.
+	 * @return bool
+	 */
+	public static function remove_attendance_by_signup_id( int $signup_id, string $removed_at ) {
+		global $wpdb;
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET status = %s, attendance_removed_at = %s WHERE signup_id = %d AND status NOT IN (%s, %s)',
+				self::table(),
+				'cancelled',
+				$removed_at,
+				$signup_id,
+				self::FINAL_UNIT_STATUSES[0],
+				self::FINAL_UNIT_STATUSES[1]
+			)
+		);
+	}
+
+	/**
+	 * Whether a unit was cancelled because its registration was deleted
+	 * while the purchase was kept.
+	 *
+	 * @param object $ticket Ticket row.
+	 * @return bool
+	 */
+	public static function is_attendance_removed( $ticket ) {
+		return ! empty( $ticket->attendance_removed_at );
+	}
+
+	/**
 	 * Mark one unit refunded after its refund completed (#2469). Like a
 	 * cancellation, it stops admitting anyone and releases its places, and
 	 * the status is final. Its purchase, siblings, activities and check-in
-	 * stay as they are.
+	 * stay as they are. A unit cancelled by deleting its registration can
+	 * still be refunded.
 	 *
 	 * @param int $ticket_id Ticket ID.
 	 * @return bool True when the unit was marked by this call.
@@ -559,8 +596,8 @@ class EventTicket {
 
 		return 1 === $wpdb->query(
 			$wpdb->prepare(
-				'UPDATE %i SET status = %s WHERE id = %d AND status NOT IN (' . implode( ', ', array_fill( 0, count( self::INACTIVE_STATUSES ), '%s' ) ) . ')',
-				array_merge( array( self::table(), 'refunded', $ticket_id ), self::INACTIVE_STATUSES )
+				'UPDATE %i SET status = %s WHERE id = %d AND ( status NOT IN (' . implode( ', ', array_fill( 0, count( self::INACTIVE_STATUSES ), '%s' ) ) . ') OR ( status = %s AND attendance_removed_at IS NOT NULL ) )',
+				array_merge( array( self::table(), 'refunded', $ticket_id ), self::INACTIVE_STATUSES, array( 'cancelled' ) )
 			)
 		);
 	}
@@ -623,6 +660,27 @@ class EventTicket {
 	}
 
 	/**
+	 * Whether a participant holds or bought a confirmed unit on an event date.
+	 *
+	 * @param int $event_date_id  Event date ID.
+	 * @param int $participant_id Participant ID.
+	 * @return bool
+	 */
+	public static function has_confirmed_for_participant( int $event_date_id, int $participant_id ) {
+		global $wpdb;
+
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT 1 FROM %i WHERE event_date_id = %d AND ( holder_participant_id = %d OR purchaser_participant_id = %d ) AND status = 'confirmed' LIMIT 1",
+				self::table(),
+				$event_date_id,
+				$participant_id,
+				$participant_id
+			)
+		);
+	}
+
+	/**
 	 * Read one unit and lock its row until the surrounding transaction
 	 * ends, so a check made on it still holds when the unit is written.
 	 *
@@ -635,6 +693,23 @@ class EventTicket {
 		return $wpdb->get_row(
 			$wpdb->prepare( 'SELECT * FROM %i WHERE id = %d FOR UPDATE', self::table(), $ticket_id )
 		);
+	}
+
+	/**
+	 * Read a signup's units and lock their rows until the surrounding
+	 * transaction ends.
+	 *
+	 * @param int $signup_id Signup row ID.
+	 * @return object[]|null Null when they could not be read.
+	 */
+	public static function lock_by_signup_id( int $signup_id ) {
+		global $wpdb;
+
+		$units = $wpdb->get_results(
+			$wpdb->prepare( 'SELECT * FROM %i WHERE signup_id = %d ORDER BY id ASC FOR UPDATE', self::table(), $signup_id )
+		);
+
+		return '' === (string) $wpdb->last_error ? (array) $units : null;
 	}
 
 	/**

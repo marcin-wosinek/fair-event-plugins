@@ -151,7 +151,7 @@ describe( 'PurchasePayments', () => {
 		await renderOpen();
 
 		expect( apiFetch ).toHaveBeenCalledWith( {
-			path: '/fair-events/v1/get-tickets?event_date=7',
+			path: '/fair-events/v1/get-tickets?event_date=7&attendance=all',
 		} );
 		const table = await screen.findByRole( 'table' );
 		const rows = within( table ).getAllByRole( 'row' ).slice( 1 );
@@ -253,14 +253,14 @@ describe( 'EventFinance purchase payments', () => {
 		} );
 		await waitFor( () => expect( apiFetch ).toHaveBeenCalled() );
 		expect( apiFetch ).not.toHaveBeenCalledWith( {
-			path: '/fair-events/v1/get-tickets?event_date=7',
+			path: '/fair-events/v1/get-tickets?event_date=7&attendance=all',
 		} );
 
 		await act( async () => {
 			fireEvent.click( toggle );
 		} );
 		expect( apiFetch ).toHaveBeenCalledWith( {
-			path: '/fair-events/v1/get-tickets?event_date=7',
+			path: '/fair-events/v1/get-tickets?event_date=7&attendance=all',
 		} );
 	} );
 

@@ -287,7 +287,9 @@ class ImportController extends WP_REST_Controller {
 									$link_result = $this->event_participant_repository->add_participant_to_event(
 										$event_id,
 										$existing_participant->id,
-										'signed_up'
+										'signed_up',
+										0,
+										'independent'
 									);
 									if ( false !== $link_result ) {
 										++$results['existing_linked'];
@@ -316,7 +318,9 @@ class ImportController extends WP_REST_Controller {
 										$this->event_participant_repository->add_participant_to_event(
 											$event_id,
 											$participant->id,
-											'signed_up'
+											'signed_up',
+											0,
+											'independent'
 										);
 									}
 								}
@@ -393,7 +397,9 @@ class ImportController extends WP_REST_Controller {
 						$link_result = $this->event_participant_repository->add_participant_to_event(
 							$event_id,
 							$existing->id,
-							'signed_up'
+							'signed_up',
+							0,
+							'independent'
 						);
 						// Only count if relationship was actually created.
 						if ( false !== $link_result ) {
@@ -428,7 +434,9 @@ class ImportController extends WP_REST_Controller {
 						$link_result = $this->event_participant_repository->add_participant_to_event(
 							$event_id,
 							$participant->id,
-							'signed_up'
+							'signed_up',
+							0,
+							'independent'
 						);
 						// Log error if linking fails for a newly created participant.
 						if ( ! $link_result ) {
@@ -735,7 +743,9 @@ class ImportController extends WP_REST_Controller {
 					$link_result = $this->event_participant_repository->add_participant_to_event(
 						$event_id,
 						$existing->id,
-						'signed_up'
+						'signed_up',
+						0,
+						'independent'
 					);
 					// Only count if relationship was actually created.
 					if ( false !== $link_result ) {
@@ -782,7 +792,9 @@ class ImportController extends WP_REST_Controller {
 					$link_result = $this->event_participant_repository->add_participant_to_event(
 						$event_id,
 						$participant->id,
-						'signed_up'
+						'signed_up',
+						0,
+						'independent'
 					);
 					// Log error if linking fails for a newly created participant.
 					if ( ! $link_result ) {

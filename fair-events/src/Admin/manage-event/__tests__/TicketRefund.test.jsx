@@ -313,6 +313,9 @@ describe( 'EventSignups — ticket refunds', () => {
 	function mockList( rowsForCall ) {
 		let listCalls = 0;
 		apiFetch.mockImplementation( ( { path, method } ) => {
+			if ( path.endsWith( '&attendance=removed' ) ) {
+				return Promise.resolve( [] );
+			}
 			if ( path.startsWith( '/fair-events/v1/get-tickets' ) ) {
 				const rows = rowsForCall( listCalls );
 				listCalls++;

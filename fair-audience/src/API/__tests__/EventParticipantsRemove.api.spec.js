@@ -364,7 +364,7 @@ test.describe( 'Remove a participant from an event date (#1820)', () => {
 		).toBe( 404 );
 	} );
 
-	test( 'refuses while a registration stands, and removes once it is deleted', async () => {
+	test( 'refuses while a registration stands, and deleting it removes the participation', async () => {
 		const event = await createEvent();
 		const buyer = await purchase( event );
 		const row = await audienceRow( event.eventDateId, buyer.email );
@@ -394,17 +394,16 @@ test.describe( 'Remove a participant from an event date (#1820)', () => {
 			{ headers: adminHeaders }
 		);
 		expect( deleted.ok() ).toBeTruthy();
-		expect( await blockerCodes( event.eventDateId, buyer.email ) ).toEqual(
-			[]
-		);
 
-		expect(
-			( await remove( event.eventDateId, buyer.participantId ) ).status
-		).toBe( 200 );
+		// It was there only because of that registration (#2927), so nothing
+		// is left to remove by hand.
 		expect( await records( row.id, buyer.participantId ) ).toMatchObject( {
 			relationship: 0,
 			participant: 1,
 		} );
+		expect(
+			( await remove( event.eventDateId, buyer.participantId ) ).status
+		).toBe( 404 );
 	} );
 
 	test( 'refuses for a ticket someone was given, until it is cancelled and deleted', async () => {

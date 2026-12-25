@@ -409,7 +409,9 @@ class TicketOperations {
 	 * @return void
 	 */
 	public function follow_ticket_refund( $ticket ) {
-		if ( ! is_object( $ticket ) ) {
+		// A ticket whose registration was deleted stopped admitting anyone
+		// then; refunding it later changes no participation.
+		if ( ! is_object( $ticket ) || ! empty( $ticket->attendance_removed_at ) ) {
 			return;
 		}
 

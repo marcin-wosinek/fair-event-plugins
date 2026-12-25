@@ -61,6 +61,7 @@ guessing which ones matter.
 | Fair Form question blocks (field types)            | [FAIR_FORM_QUESTION_BLOCKS.md](./FAIR_FORM_QUESTION_BLOCKS.md) |
 | Deployment / releases                              | [DEPLOYMENT.md](./DEPLOYMENT.md), [RELEASES.md](./RELEASES.md) |
 | Data shared between plugins (owners, exceptions)   | [BUSINESS_DATA_OWNERSHIP.md](./BUSINESS_DATA_OWNERSHIP.md)     |
+| Deleting a registration (cross-plugin contract)    | [REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md)         |
 | Ticket payment history migration (#2111)           | [PAYMENT_HISTORY_MIGRATION.md](./PAYMENT_HISTORY_MIGRATION.md) |
 | Adding/updating dependencies, audits, exceptions   | [DEPENDENCY_SECURITY.md](./DEPENDENCY_SECURITY.md)             |
 

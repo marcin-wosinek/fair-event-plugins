@@ -193,9 +193,10 @@ class EventParticipantRepository {
 	 * @param int    $participant_id Participant ID.
 	 * @param string $label          Label (interested or signed_up).
 	 * @param int    $event_date_id  Event date ID (resolved from event_id if 0).
+	 * @param string $origin         Where the participation comes from: an EventParticipant::ORIGIN_* value.
 	 * @return int|false Relationship ID or false on failure.
 	 */
-	public function add_participant_to_event( $event_id, $participant_id, $label = 'interested', $event_date_id = 0 ) {
+	public function add_participant_to_event( $event_id, $participant_id, $label = 'interested', $event_date_id = 0, $origin = EventParticipant::ORIGIN_UNKNOWN ) {
 		// Resolve event_date_id if not provided.
 		if ( empty( $event_date_id ) && class_exists( \FairEvents\Models\EventDates::class ) ) {
 			$event_dates_obj = \FairEvents\Models\EventDates::get_by_event_id( $event_id );
@@ -215,6 +216,7 @@ class EventParticipantRepository {
 				'event_date_id'  => $event_date_id,
 				'participant_id' => $participant_id,
 				'label'          => $label,
+				'origin'         => $origin,
 			)
 		);
 
@@ -286,6 +288,7 @@ class EventParticipantRepository {
 				'event_date_id'  => (int) $event_date_id,
 				'participant_id' => (int) $participant_id,
 				'label'          => $label,
+				'origin'         => EventParticipant::ORIGIN_REGISTRATION,
 			)
 		);
 
@@ -369,7 +372,7 @@ class EventParticipantRepository {
 			return false;
 		}
 		if ( $existing ) {
-			if ( 'interested' === $existing->label && ! $this->update_label_by_event_date( $event_date_id, $participant_id, 'signed_up' ) ) {
+			if ( 'interested' === $existing->label && ! $this->raise_label_by_event_date( $event_date_id, $participant_id, 'signed_up' ) ) {
 				return false;
 			}
 
@@ -401,7 +404,56 @@ class EventParticipantRepository {
 			return true;
 		}
 
+		// An independent role the registration had raised stands again.
+		if ( $relationship->restore_independent_role() ) {
+			return $relationship->save();
+		}
+
 		return (bool) $this->update_label_by_event_date( $event_date_id, $participant_id, 'interested' );
+	}
+
+	/**
+	 * Bring a participation in line after a registration it may rest on was
+	 * deleted (REGISTRATION_DELETION.md). While another registration of the
+	 * participant counts on the date it stays as it is. Without one, a
+	 * participation a registration created is removed, an independent one a
+	 * registration raised gets its former role back, and any other,
+	 * including one of unknown origin, is left exactly as it is.
+	 *
+	 * @param int $event_date_id  Event date ID.
+	 * @param int $participant_id Participant ID.
+	 * @return bool True when settled; false to check again later, because writing failed or only a registration awaiting payment remains.
+	 */
+	public function release_after_registration_removal( $event_date_id, $participant_id ) {
+		global $wpdb;
+
+		$wpdb->query( 'START TRANSACTION' );
+
+		$relationship = $this->get_for_update( $event_date_id, $participant_id );
+		if ( ! $relationship ) {
+			$wpdb->query( 'ROLLBACK' );
+			return null === $relationship;
+		}
+
+		$state = \FairEvents\Services\RegistrationRemoval::registration_state( (int) $event_date_id, (int) $participant_id );
+		if ( \FairEvents\Services\RegistrationRemoval::REGISTRATION_NONE !== $state ) {
+			$wpdb->query( 'ROLLBACK' );
+			return \FairEvents\Services\RegistrationRemoval::REGISTRATION_CONFIRMED === $state;
+		}
+
+		$written = true;
+		if ( EventParticipant::ORIGIN_REGISTRATION === $relationship->origin ) {
+			$written = $this->delete_with_activities( $relationship );
+		} elseif ( $relationship->restore_independent_role() ) {
+			$written = $relationship->save();
+		}
+
+		if ( ! $written ) {
+			$wpdb->query( 'ROLLBACK' );
+			return false;
+		}
+
+		return false !== $wpdb->query( 'COMMIT' );
 	}
 
 	/**
@@ -454,6 +506,49 @@ class EventParticipantRepository {
 		}
 
 		$relationship->label = $label;
+		if ( 'pending_payment' !== $label ) {
+			$relationship->payment_expires_at = null;
+		}
+		return $relationship->save();
+	}
+
+	/**
+	 * Raise a relationship to the label a registration calls for, keeping
+	 * the role an independent participation had.
+	 *
+	 * @param int    $event_date_id  Event date ID.
+	 * @param int    $participant_id Participant ID.
+	 * @param string $label          New label.
+	 * @return bool Success.
+	 */
+	public function raise_label_by_event_date( $event_date_id, $participant_id, $label ) {
+		$relationship = $this->get_by_event_date_and_participant( $event_date_id, $participant_id );
+		if ( ! $relationship ) {
+			return false;
+		}
+
+		$relationship->raise_for_registration( $label );
+		if ( 'pending_payment' !== $label ) {
+			$relationship->payment_expires_at = null;
+		}
+		return $relationship->save();
+	}
+
+	/**
+	 * Give a relationship the role an organizer chose for it.
+	 *
+	 * @param int    $event_date_id  Event date ID.
+	 * @param int    $participant_id Participant ID.
+	 * @param string $label          New label.
+	 * @return bool Success.
+	 */
+	public function set_role_by_event_date( $event_date_id, $participant_id, $label ) {
+		$relationship = $this->get_by_event_date_and_participant( $event_date_id, $participant_id );
+		if ( ! $relationship ) {
+			return false;
+		}
+
+		$relationship->set_independent_role( $label );
 		if ( 'pending_payment' !== $label ) {
 			$relationship->payment_expires_at = null;
 		}
@@ -1054,7 +1149,7 @@ class EventParticipantRepository {
 
 		$candidates = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, event_date_id, participant_id FROM %i
+				"SELECT id, event_date_id, participant_id, independent_label FROM %i
 				 WHERE label = 'pending_payment'
 				 AND payment_expires_at IS NOT NULL
 				 AND payment_expires_at <= %s",
@@ -1075,6 +1170,12 @@ class EventParticipantRepository {
 			if ( $has_signup_guard
 				&& \FairEvents\Models\EventSignup::has_confirmed_signup( (int) $row->event_date_id, (int) $row->participant_id )
 			) {
+				continue;
+			}
+			// A role held before the unpaid registration stands without it.
+			$relationship = empty( $row->independent_label ) ? null : $this->get_by_id( (int) $row->id );
+			if ( $relationship && $relationship->restore_independent_role() ) {
+				$relationship->save();
 				continue;
 			}
 			if ( $has_ticket_guard

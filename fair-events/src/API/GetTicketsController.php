@@ -286,6 +286,16 @@ class GetTicketsController extends WP_REST_Controller {
 							'default'           => false,
 							'sanitize_callback' => 'rest_sanitize_boolean',
 						),
+						// 'removed' lists the purchases kept after their
+						// registration was deleted, instead of the List;
+						// 'all' lists both.
+						'attendance'      => array(
+							'type'              => 'string',
+							'required'          => false,
+							'default'           => 'active',
+							'enum'              => array( 'active', 'removed', 'all' ),
+							'validate_callback' => 'rest_validate_request_arg',
+						),
 					),
 				),
 			)
@@ -1323,6 +1333,13 @@ class GetTicketsController extends WP_REST_Controller {
 		);
 		if ( ! $signups || count( $signups ) !== count( $checkout['signup_ids'] ) ) {
 			return $this->checkout_closed_error();
+		}
+
+		// Repeating the key never brings a deleted registration back.
+		foreach ( $signups as $signup ) {
+			if ( \FairEvents\Models\EventSignup::is_attendance_removed( $signup ) ) {
+				return $this->checkout_closed_error();
+			}
 		}
 
 		$open      = CheckoutKey::STATE_OPEN === $checkout['state'];
@@ -2718,7 +2735,13 @@ class GetTicketsController extends WP_REST_Controller {
 	 */
 	public function get_items( $request ) {
 		$event_date_id = (int) $request->get_param( 'event_date' );
-		$signups       = \FairEvents\Models\EventSignup::get_all_listed_on_event_date_id( $event_date_id );
+		$attendance    = $request->get_param( 'attendance' );
+		$signups       = 'removed' === $attendance
+			? array()
+			: \FairEvents\Models\EventSignup::get_all_listed_on_event_date_id( $event_date_id );
+		if ( in_array( $attendance, array( 'removed', 'all' ), true ) ) {
+			$signups = array_merge( $signups, \FairEvents\Models\EventSignup::get_removed_by_event_date_id( $event_date_id ) );
+		}
 
 		$ticket_type_names  = array();
 		$ticket_type_scopes = array();
@@ -2929,6 +2952,7 @@ class GetTicketsController extends WP_REST_Controller {
 						'event_date_id'          => (int) $ticket->event_date_id,
 						'status'                 => (string) $ticket->status,
 						'attended_at'            => $ticket->attended_at,
+						'attendance_removed'     => \FairEvents\Models\EventTicket::is_attendance_removed( $ticket ),
 						'activity_ids'           => $activity_ids,
 						'confirmed_activity_ids' => $confirmed_activity_ids,
 						'purchaser'              => $purchaser,
@@ -3001,6 +3025,7 @@ class GetTicketsController extends WP_REST_Controller {
 				'position'            => (int) $ticket->unit_position,
 				'status'              => (string) $ticket->status,
 				'attended_at'         => $ticket->attended_at,
+				'attendance_removed'  => \FairEvents\Models\EventTicket::is_attendance_removed( $ticket ),
 				'event_date_id'       => (int) $ticket->event_date_id,
 				'ticket_type_name'    => $type_name,
 				'signup_id'           => (int) $signup->id,
@@ -3368,46 +3393,29 @@ class GetTicketsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Delete one signup by its exact row ID (admin).
+	 * Delete one registration by its exact row ID (admin), by the contract
+	 * in REGISTRATION_DELETION.md.
 	 *
-	 * This removes only the local signup. It intentionally does not touch a
-	 * companion participant record or payment-provider transaction.
+	 * `outcome` is `deleted` when the rows are gone, or `attendance_removed`
+	 * when the purchase was kept for its financial history. Nothing is
+	 * refunded either way.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function delete_item( $request ) {
-		$id     = (int) $request->get_param( 'id' );
-		$signup = \FairEvents\Models\EventSignup::get_by_id( $id );
+		$id      = (int) $request->get_param( 'id' );
+		$signup  = \FairEvents\Models\EventSignup::get_by_id( $id );
+		$outcome = \FairEvents\Services\RegistrationRemoval::remove( $id );
 
-		if ( ! $signup ) {
-			return new WP_Error(
-				'rest_signup_not_found',
-				__( 'Signup not found.', 'fair-events' ),
-				array( 'status' => 404 )
-			);
-		}
-
-		// A refund in progress still needs its ticket to apply its outcome.
-		if ( \FairEvents\Services\TicketRefunds::purchase_has_refund_in_progress( $id ) ) {
-			return new WP_Error(
-				'refund_in_progress',
-				__( 'A ticket of this registration has a refund in progress. Wait for its outcome before deleting the registration.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		if ( ! \FairEvents\Models\EventSignup::delete( $id ) ) {
-			return new WP_Error(
-				'rest_signup_delete_failed',
-				__( 'Failed to delete signup.', 'fair-events' ),
-				array( 'status' => 500 )
-			);
+		if ( is_wp_error( $outcome ) ) {
+			return $outcome;
 		}
 
 		return new WP_REST_Response(
 			array(
 				'deleted' => true,
+				'outcome' => $outcome,
 				'signup'  => $signup,
 			),
 			200

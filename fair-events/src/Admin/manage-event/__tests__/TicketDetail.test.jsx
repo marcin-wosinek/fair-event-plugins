@@ -188,6 +188,25 @@ describe( 'TicketDetail', () => {
 		).toBeInTheDocument();
 	} );
 
+	it( 'explains a ticket kept after its registration was deleted and still offers its refund', async () => {
+		apiFetch.mockResolvedValueOnce(
+			detail( { status: 'cancelled', attendance_removed: true } )
+		);
+		renderDetail();
+
+		expect(
+			await screen.findByText( 'Registration deleted' )
+		).toBeInTheDocument();
+		expect(
+			screen.getByText( /Deleting it refunded nothing\./, {
+				selector: '.components-notice__content',
+			} )
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole( 'button', { name: /^Refund ticket/ } )
+		).toBeInTheDocument();
+	} );
+
 	it( 'lists the workshop dates selected in the purchase in Sessions', async () => {
 		apiFetch.mockResolvedValueOnce(
 			detail( {

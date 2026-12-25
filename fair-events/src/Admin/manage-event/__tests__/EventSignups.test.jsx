@@ -151,6 +151,7 @@ const options = [
  * @param {*}      config.deleteResult DELETE response, or an Error to reject.
  * @param {Object} config.targets      Targets endpoint response.
  * @param {Array}  config.putResults   PUT responses in call order; Errors reject.
+ * @param {Array}  config.removedRows  Purchases kept after their registration was deleted.
  */
 function mockApi( {
 	rows = signups,
@@ -161,6 +162,7 @@ function mockApi( {
 	deleteResult = { deleted: true },
 	targets = { event_dates: [], ticket_types: [] },
 	putResults = [],
+	removedRows = [],
 } = {} ) {
 	const puts = [ ...putResults ];
 	apiFetch.mockImplementation( ( { path, method } ) => {
@@ -182,6 +184,9 @@ function mockApi( {
 			return Promise.resolve(
 				rows.map( ( row ) => ( { ...row, answers: [] } ) )
 			);
+		}
+		if ( path.endsWith( '&attendance=removed' ) ) {
+			return Promise.resolve( removedRows );
 		}
 		if ( path.startsWith( '/fair-events/v1/get-tickets' ) ) {
 			return Promise.resolve( rows );
@@ -831,6 +836,86 @@ describe( 'EventSignups — delete signup (#1464)', () => {
 		expect( dialog ).toHaveTextContent(
 			'does not refund or cancel any payment-provider transaction'
 		);
+		expect( dialog ).toHaveTextContent(
+			'The purchase, its tickets and its payments are kept below the List.'
+		);
+	} );
+
+	it( 'does not promise to keep a registration without payments', async () => {
+		await renderSignups( { rows: [ signupWithMissingTicketType ] } );
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Delete' } ) );
+
+		const dialog = screen.getByRole( 'dialog' );
+		expect( dialog ).toHaveTextContent(
+			'It removes only the local signup record'
+		);
+		expect( dialog ).not.toHaveTextContent( 'are kept below the List' );
+	} );
+
+	it( 'shows a purchase kept after its registration was deleted, linking to its tickets', async () => {
+		const removedRows = [];
+		const onViewTicket = jest.fn();
+		mockApi( {
+			removedRows,
+			deleteResult: { deleted: true, outcome: 'attendance_removed' },
+		} );
+		render(
+			<EventSignups eventDateId={ 42 } onViewTicket={ onViewTicket } />
+		);
+		await screen.findAllByText( 'Ada Lovelace' );
+		expect(
+			screen.queryByRole( 'heading', {
+				name: 'Deleted registrations with purchase history',
+			} )
+		).not.toBeInTheDocument();
+
+		removedRows.push( {
+			...signups[ 0 ],
+			status: 'cancelled',
+			attendance_removed_at: '2026-07-22 09:00:00',
+			tickets: [
+				ticket( 101, 1, {
+					status: 'cancelled',
+					attendance_removed: true,
+				} ),
+			],
+		} );
+		fireEvent.click(
+			screen.getAllByRole( 'button', { name: 'Delete' } )[ 0 ]
+		);
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Delete registration' } )
+		);
+
+		const link = await screen.findByRole( 'button', {
+			name: 'View ticket REF00101',
+		} );
+		expect(
+			screen.getByText( /Its purchase is kept under/, {
+				selector: '.components-notice__content',
+			} )
+		).toHaveTextContent( 'Nothing was refunded.' );
+		fireEvent.click( link );
+		expect( onViewTicket ).toHaveBeenCalledWith( 101 );
+	} );
+
+	it( 'says when kept purchases could not be loaded and tries again', async () => {
+		mockApi();
+		const route = apiFetch.getMockImplementation();
+		let fail = true;
+		apiFetch.mockImplementation( ( options ) =>
+			fail && options.path.endsWith( '&attendance=removed' )
+				? Promise.reject( new Error( 'Down.' ) )
+				: route( options )
+		);
+		render( <EventSignups eventDateId={ 42 } /> );
+		const retry = await screen.findByRole( 'button', {
+			name: 'Try again',
+		} );
+		fail = false;
+		fireEvent.click( retry );
+		await waitFor( () => expect( retry ).not.toBeInTheDocument() );
 	} );
 
 	it( 'cancels without deleting or changing the list', async () => {
@@ -1785,11 +1870,25 @@ describe( 'EventSignups — tickets listed under their own date (#1791)', () => 
 		);
 	} );
 
+	it( 'explains that a kept purchase stops counting on every date', async () => {
+		await renderSignups( { rows: [ stayed ] } );
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Delete' } ) );
+
+		const dialog = screen.getByRole( 'dialog' );
+		expect( dialog ).toHaveTextContent(
+			'This ends the registration on every date: 1 on this date and 1 ticket on another date.'
+		);
+		expect( dialog ).not.toHaveTextContent( 'deletes the entire purchase' );
+	} );
+
 	it( 'explains that deleting removes the purchase on every date, and its inactive tickets', async () => {
 		await renderSignups( {
 			rows: [
 				{
 					...stayed,
+					amount: '0.00',
+					transaction_id: null,
 					quantity: 3,
 					tickets: [
 						...stayed.tickets,
@@ -2929,6 +3028,9 @@ describe( 'EventSignups — Summary (#1839)', () => {
 	it( 'waits for the ticket configuration and ignores a late response for another date', async () => {
 		const pending = {};
 		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.endsWith( '&attendance=removed' ) ) {
+				return Promise.resolve( [] );
+			}
 			if ( path.startsWith( '/fair-events/v1/get-tickets' ) ) {
 				return Promise.resolve( [ livePurchase ] );
 			}

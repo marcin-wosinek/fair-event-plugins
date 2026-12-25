@@ -565,13 +565,13 @@ class EventSignupController extends WP_REST_Controller {
 		// Free path: no ticket type selected, or the price resolved to 0 (an explicit zero price or a 100% discount).
 		if ( $existing ) {
 			if ( $event_date_id ) {
-				$this->event_participant_repository->update_label_by_event_date( $event_date_id, $participant->id, 'signed_up' );
+				$this->event_participant_repository->raise_label_by_event_date( $event_date_id, $participant->id, 'signed_up' );
 			} else {
 				$this->event_participant_repository->update_label( $event_id, $participant->id, 'signed_up' );
 			}
 			$event_participant_id = (int) $existing->id;
 		} else {
-			$event_participant_id = (int) $this->event_participant_repository->add_participant_to_event( $event_id, $participant->id, 'signed_up', $event_date_id );
+			$event_participant_id = (int) $this->event_participant_repository->add_participant_to_event( $event_id, $participant->id, 'signed_up', $event_date_id, \FairAudience\Models\EventParticipant::ORIGIN_REGISTRATION );
 		}
 
 		$this->snapshot_ticket_type_on_signup( $event_date_id, $participant->id, $ticket_type_id );
@@ -736,10 +736,10 @@ class EventSignupController extends WP_REST_Controller {
 			foreach ( $pending_occurrences as $occ ) {
 				$existing_occ = $this->event_participant_repository->get_by_event_date_and_participant( (int) $occ->id, $participant->id );
 				if ( $existing_occ ) {
-					$this->event_participant_repository->update_label_by_event_date( (int) $occ->id, $participant->id, 'signed_up' );
+					$this->event_participant_repository->raise_label_by_event_date( (int) $occ->id, $participant->id, 'signed_up' );
 					$occurrence_participant_id = (int) $existing_occ->id;
 				} else {
-					$occurrence_participant_id = (int) $this->event_participant_repository->add_participant_to_event( $event_id, $participant->id, 'signed_up', (int) $occ->id );
+					$occurrence_participant_id = (int) $this->event_participant_repository->add_participant_to_event( $event_id, $participant->id, 'signed_up', (int) $occ->id, \FairAudience\Models\EventParticipant::ORIGIN_REGISTRATION );
 				}
 				$this->snapshot_ticket_type_on_signup( (int) $occ->id, $participant->id, $ticket_type->id );
 				EventsLifecycle::record_signup( $occurrence_participant_id );
@@ -789,7 +789,7 @@ class EventSignupController extends WP_REST_Controller {
 		foreach ( $pending_occurrences as $occ ) {
 			$existing_occ = $this->event_participant_repository->get_by_event_date_and_participant( (int) $occ->id, $participant->id );
 			if ( $existing_occ ) {
-				$existing_occ->label              = 'pending_payment';
+				$existing_occ->raise_for_registration( 'pending_payment' );
 				$existing_occ->payment_expires_at = $expires_at;
 				$existing_occ->ticket_type_id     = $ticket_type->id;
 				$existing_occ->save();
@@ -801,6 +801,7 @@ class EventSignupController extends WP_REST_Controller {
 						'event_date_id'      => (int) $occ->id,
 						'participant_id'     => $participant->id,
 						'label'              => 'pending_payment',
+						'origin'             => \FairAudience\Models\EventParticipant::ORIGIN_REGISTRATION,
 						'payment_expires_at' => $expires_at,
 						'ticket_type_id'     => $ticket_type->id,
 					)
@@ -1794,7 +1795,7 @@ class EventSignupController extends WP_REST_Controller {
 		$expires_at = gmdate( 'Y-m-d H:i:s', time() + 15 * MINUTE_IN_SECONDS );
 
 		if ( $existing ) {
-			$existing->label              = 'pending_payment';
+			$existing->raise_for_registration( 'pending_payment' );
 			$existing->payment_expires_at = $expires_at;
 			$existing->ticket_type_id     = $ticket_type_id ? $ticket_type_id : null;
 			$existing->save();
@@ -1806,6 +1807,7 @@ class EventSignupController extends WP_REST_Controller {
 					'event_date_id'      => $event_date_id,
 					'participant_id'     => $participant->id,
 					'label'              => 'pending_payment',
+					'origin'             => \FairAudience\Models\EventParticipant::ORIGIN_REGISTRATION,
 					'payment_expires_at' => $expires_at,
 					'ticket_type_id'     => $ticket_type_id ? $ticket_type_id : null,
 				)
@@ -2195,7 +2197,7 @@ class EventSignupController extends WP_REST_Controller {
 		$expires_at = gmdate( 'Y-m-d H:i:s', time() + 15 * MINUTE_IN_SECONDS );
 
 		if ( $event_participant ) {
-			$event_participant->label              = 'pending_payment';
+			$event_participant->raise_for_registration( 'pending_payment' );
 			$event_participant->payment_expires_at = $expires_at;
 			$event_participant->ticket_type_id     = $retry_ticket_type_id;
 			$event_participant->save();
@@ -2206,6 +2208,7 @@ class EventSignupController extends WP_REST_Controller {
 					'event_date_id'      => $event_date_id,
 					'participant_id'     => $participant_id,
 					'label'              => 'pending_payment',
+					'origin'             => \FairAudience\Models\EventParticipant::ORIGIN_REGISTRATION,
 					'payment_expires_at' => $expires_at,
 					'ticket_type_id'     => $retry_ticket_type_id,
 				)
@@ -2298,7 +2301,7 @@ class EventSignupController extends WP_REST_Controller {
 
 		$expires_at = gmdate( 'Y-m-d H:i:s', time() + 15 * MINUTE_IN_SECONDS );
 		foreach ( $rows as $row ) {
-			$row->label              = 'pending_payment';
+			$row->raise_for_registration( 'pending_payment' );
 			$row->payment_expires_at = $expires_at;
 			$row->save();
 		}

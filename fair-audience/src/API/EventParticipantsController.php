@@ -1085,7 +1085,7 @@ class EventParticipantsController extends WP_REST_Controller {
 			);
 		}
 
-		$id = $this->event_participant_repo->add_participant_to_event( $event_id, $participant_id, $label, $event_date_id );
+		$id = $this->event_participant_repo->add_participant_to_event( $event_id, $participant_id, $label, $event_date_id, \FairAudience\Models\EventParticipant::ORIGIN_INDEPENDENT );
 
 		if ( false === $id ) {
 			return new WP_Error(
@@ -1135,7 +1135,7 @@ class EventParticipantsController extends WP_REST_Controller {
 		}
 
 		if ( null !== $label ) {
-			$success = $this->event_participant_repo->update_label_by_event_date( $event_date_id, $participant_id, $label );
+			$success = $this->event_participant_repo->set_role_by_event_date( $event_date_id, $participant_id, $label );
 			if ( ! $success ) {
 				return new WP_Error(
 					'update_failed',
@@ -2598,7 +2598,8 @@ class EventParticipantsController extends WP_REST_Controller {
 				$event_id,
 				$participant_id,
 				$label,
-				$event_date_id
+				$event_date_id,
+				\FairAudience\Models\EventParticipant::ORIGIN_INDEPENDENT
 			);
 
 			if ( false === $id ) {

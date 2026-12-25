@@ -17,6 +17,7 @@ use FairAudience\Database\ParticipantRepository;
 use FairAudience\Database\EventParticipantRepository;
 use FairAudience\Services\EmailService;
 use FairAudience\Services\EventsLifecycle;
+use FairAudience\Services\RegistrationRemovalSync;
 use FairAudience\Services\TicketActivities;
 use FairAudience\Services\TransactionPurchases;
 use FairEventsShared\Money;
@@ -466,11 +467,13 @@ class PaymentHooks {
 	 * which already filters on payment_expires_at). Also releases expired
 	 * add-on activity holds (pending junction rows on an otherwise signed_up
 	 * subscription), the same latency the base signup path already tolerates.
+	 * Deleted registrations not followed yet are retried last.
 	 */
 	public static function cleanup_expired_signups() {
 		$repo = new EventParticipantRepository();
 		$repo->delete_expired_pending_payments();
 		$repo->delete_expired_pending_options();
+		RegistrationRemovalSync::run();
 	}
 
 	/**
@@ -612,7 +615,7 @@ class PaymentHooks {
 				}
 
 				if ( 'signed_up' !== $event_participant->label || null !== $event_participant->payment_expires_at ) {
-					$event_participant->label              = 'signed_up';
+					$event_participant->raise_for_registration( 'signed_up' );
 					$event_participant->payment_expires_at = null;
 					$event_participant->save();
 				}
@@ -697,6 +700,7 @@ class PaymentHooks {
 				'event_date_id'  => $event_date_id,
 				'participant_id' => $participant_id,
 				'label'          => 'signed_up',
+				'origin'         => \FairAudience\Models\EventParticipant::ORIGIN_REGISTRATION,
 				'ticket_type_id' => $signup->ticket_type_id ? (int) $signup->ticket_type_id : null,
 			)
 		);

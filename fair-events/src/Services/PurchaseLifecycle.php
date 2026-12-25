@@ -656,6 +656,11 @@ class PurchaseLifecycle {
 		$changed  = array();
 		try {
 			foreach ( $signup_ids as $signup_id ) {
+				// The payment stays linked to a purchase whose registration
+				// was deleted, but gives nothing back to attend.
+				if ( EventSignup::is_attendance_removed( EventSignup::get_by_id( $signup_id ) ) ) {
+					continue;
+				}
 				if ( PaymentAttribution::SOURCE_ADDON === $source ) {
 					$applied = self::confirm_addon( $signup_id, $metadata );
 				} elseif ( PaymentAttribution::SOURCE_UPGRADE === $source ) {
@@ -915,17 +920,18 @@ class PurchaseLifecycle {
 		$signup_ids = in_array( $source, self::audience_sources(), true )
 			? self::linked_signup_ids( $transaction_id, array( self::audience_role( $source ) ) )
 			: array();
-		if ( PaymentAttribution::SOURCE_AUDIENCE === $source ) {
-			$signup_ids = array_values(
-				array_filter(
-					$signup_ids,
-					static function ( $signup_id ) {
-						$signup = EventSignup::get_by_id( $signup_id );
-						return $signup && 'confirmed' === $signup->status;
+		$signup_ids = array_values(
+			array_filter(
+				$signup_ids,
+				static function ( $signup_id ) use ( $source ) {
+					$signup = EventSignup::get_by_id( $signup_id );
+					if ( EventSignup::is_attendance_removed( $signup ) ) {
+						return false;
 					}
-				)
-			);
-		}
+					return PaymentAttribution::SOURCE_AUDIENCE !== $source || ( $signup && 'confirmed' === $signup->status );
+				}
+			)
+		);
 
 		if ( $signup_ids ) {
 			self::announce_applied( $transaction, $source, $signup_ids );

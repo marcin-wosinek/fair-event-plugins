@@ -178,7 +178,7 @@ export default function PurchasePayments( { eventDateId } ) {
 		setLoading( true );
 		setError( null );
 		apiFetch( {
-			path: `/fair-events/v1/get-tickets?event_date=${ eventDateId }`,
+			path: `/fair-events/v1/get-tickets?event_date=${ eventDateId }&attendance=all`,
 		} )
 			.then( ( data ) => {
 				if ( ! cancelled ) {
@@ -236,7 +236,7 @@ export default function PurchasePayments( { eventDateId } ) {
 						<VStack spacing={ 4 }>
 							<p style={ { margin: 0 } }>
 								{ __(
-									'Every payment attempt of the purchases listed for this date, from Fair Events records. A payment shared by several purchases shows only this purchase’s share.',
+									'Every payment attempt of the purchases listed for this date, from Fair Events records, including purchases whose registration was deleted. A payment shared by several purchases shows only this purchase’s share.',
 									'fair-events'
 								) }
 							</p>

@@ -53,6 +53,7 @@ class SignupHookBridgeRegistrationTest extends TestCase {
 		'fair_events_signup_moved'                        => 2,
 		'fair_events_signup_ticket_type_changed'          => 2,
 		'fair_events_ticket_refunded'                     => 2,
+		'fair_events_registration_removed'                => 2,
 	);
 
 	/**
