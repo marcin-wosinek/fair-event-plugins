@@ -11,6 +11,8 @@ Inspect the current code and read the applicable reference documents listed in `
 
 Follow `TESTING.md` § Verification planning and handoff: verify the deployed build and required companion plugin versions before diagnosing a site failure, reproduce the missed representative scenario, and plan focused regression coverage where appropriate. Revisit external discovery evidence if the failure challenges a provider, permission, or page-format assumption. Include `TESTING.md` in Read first when these procedures apply.
 
+When the correction changes shared business data or integration behavior, even inside one plugin, follow `TESTING.md` § Cross-plugin ownership check: name the owner, consumers, and maintainers of derived records and snapshots for each affected concept, describe each new or changed transition and its integration test, and list the applicable ownership and integration docs under Read first. Check whether the earlier plan missed an ownership conflict; present any conflict as a decision with a recommended resolution and alternatives. Otherwise, add no ownership section or extra reading.
+
 Plan changes to the existing implementation. Identify what already works, the remaining discrepancy, concrete affected paths, and focused regression coverage. Do not repeat completed implementation work as new tasks.
 
 Present the full proposed plan in chat, opening with the issue number, link, title, and a short summary of the testing findings. Resolve genuine decisions with the user, recommending an option for each fork.

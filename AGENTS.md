@@ -20,6 +20,16 @@ drop the `responsive-ui` label: the unattended chain depends on them.
 Use `reopen-ticket` for testing findings on an existing implementation: post
 a new corrective plan after approval and return the issue to Ready.
 
+### Cross-plugin ownership check
+
+When work changes shared business data or integration behavior (who writes a
+record, when its state changes, or what other plugins observe), follow
+[TESTING.md § Cross-plugin ownership check](./TESTING.md#cross-plugin-ownership-check)
+with [BUSINESS_DATA_OWNERSHIP.md](./BUSINESS_DATA_OWNERSHIP.md). The trigger is
+the behavior, not the number of workspaces touched: a change inside one plugin
+can qualify. Other changes, such as a plugin-local label, need no ownership
+section and no extra reading.
+
 ## Reference Docs
 
 Detailed guides live next to this file. Load the relevant one **before** working
