@@ -61,6 +61,7 @@ class Plugin {
 		);
 		new \FairFinance\API\RestHooks();
 		\FairFinance\Services\SettlementReconciliation::register_guards();
+		\FairFinance\Services\SettledSales::register_hooks();
 
 		// Settlement reconciliation needs to read Mollie settlements, so ask
 		// Fair Payments Connector to request that permission when connecting.

@@ -50,7 +50,7 @@ class BudgetProtection {
 		global $wpdb;
 
 		$table = Schema::get_financial_entries_table_name();
-		$entry = self::checked( $wpdb->get_results( $wpdb->prepare( 'SELECT id, parent_entry_id, amount, entry_type, budget_id FROM %i WHERE id = %d FOR UPDATE', $table, $entry_id ), ARRAY_A ) );
+		$entry = self::checked( $wpdb->get_results( $wpdb->prepare( 'SELECT id, parent_entry_id, amount, entry_type, budget_id, entry_date, event_url, event_date_id FROM %i WHERE id = %d FOR UPDATE', $table, $entry_id ), ARRAY_A ) );
 
 		if ( $entry && $entry[0]['parent_entry_id'] ) {
 			$parent = self::entry_rows( (int) $entry[0]['parent_entry_id'] );
@@ -60,7 +60,7 @@ class BudgetProtection {
 
 		return array_merge(
 			$entry,
-			self::checked( $wpdb->get_results( $wpdb->prepare( 'SELECT id, parent_entry_id, amount, entry_type, budget_id FROM %i WHERE parent_entry_id = %d ORDER BY id ASC FOR UPDATE', $table, $entry_id ), ARRAY_A ) )
+			self::checked( $wpdb->get_results( $wpdb->prepare( 'SELECT id, parent_entry_id, amount, entry_type, budget_id, entry_date, event_url, event_date_id FROM %i WHERE parent_entry_id = %d ORDER BY id ASC FOR UPDATE', $table, $entry_id ), ARRAY_A ) )
 		);
 	}
 

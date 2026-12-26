@@ -8,6 +8,7 @@
 namespace FairFinance\Models;
 
 use FairFinance\Database\Schema;
+use FairFinance\Services\SettledSales;
 
 defined( 'WPINC' ) || die;
 
@@ -264,7 +265,7 @@ class Budget {
 	 * Delete a budget
 	 *
 	 * @param int $id Budget ID.
-	 * @return bool True on success, false on failure.
+	 * @return bool|\WP_Error True on success, false on failure, or the refusal while it settles cash sales.
 	 */
 	public static function delete( $id ) {
 		global $wpdb;
@@ -274,9 +275,15 @@ class Budget {
 		try {
 			// Waits for an archive or entry change in progress on this budget.
 			self::lock( array( $id ) );
+			$refusal = SettledSales::refuse_budget_deletion( $id );
 		} catch ( \RuntimeException $error ) {
 			$wpdb->query( 'ROLLBACK' );
 			return false;
+		}
+
+		if ( $refusal ) {
+			$wpdb->query( 'ROLLBACK' );
+			return $refusal;
 		}
 
 		// First, clear budget_id references from financial entries.

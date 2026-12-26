@@ -771,3 +771,62 @@ describe( 'EntriesApp — focused transfer legs (#2479)', () => {
 		).toBeInTheDocument();
 	} );
 } );
+
+describe( 'EntriesApp — transfer that settles a cash sale (#2872)', () => {
+	const SETTLING = {
+		...TRANSFER,
+		settled_sale: {
+			id: 9,
+			event_date_id: 42,
+			event_finance_url: 'admin.php?page=event&tab=finance',
+		},
+	};
+
+	it( 'says so, sends corrections to the event and keeps notes editable', async () => {
+		mockApi( {
+			list: () =>
+				Promise.resolve( {
+					entries: [ SETTLING ],
+					total: 1,
+					pages: 1,
+				} ),
+		} );
+		render( <EntriesApp /> );
+		await screen.findByText( 'Cash to venue' );
+
+		expect(
+			within( rowOf( 'Cash to venue' ) ).getByText(
+				'Settles a cash sale of an event'
+			)
+		).toBeInTheDocument();
+		const { labels, items } = await menuLabels( 'Cash to venue' );
+		expect( labels ).toEqual( [
+			'Edit',
+			'Delete (delete the cash sale on the event instead)',
+		] );
+		expect( items[ 1 ] ).toHaveAttribute( 'aria-disabled', 'true' );
+
+		await act( async () => {
+			fireEvent.click( rowButton( 'Cash to venue', 'Edit' ) );
+		} );
+		const dialog = await screen.findByRole( 'dialog', {
+			name: /transfer/i,
+		} );
+		for ( const label of [
+			'Amount',
+			'Accounting date',
+			'From Budget (Source)',
+			'To Budget (Target)',
+		] ) {
+			expect( within( dialog ).getByLabelText( label ) ).toBeDisabled();
+		}
+		expect(
+			within( dialog ).getByLabelText( /Description/ )
+		).toBeEnabled();
+		expect(
+			within( dialog ).getByRole( 'link', {
+				name: 'Open the event’s finances',
+			} )
+		).toHaveAttribute( 'href', SETTLING.settled_sale.event_finance_url );
+	} );
+} );

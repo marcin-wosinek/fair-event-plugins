@@ -190,6 +190,10 @@ export default function EventFinance( {
 					defaultDate={ defaultEntryDate }
 					entriesUrl={ entriesUrl }
 					summary={ summary }
+					budgets={ budgets }
+					assignedBudgetId={ savedBudgetId }
+					budgetsLoading={ budgetLoading }
+					budgetsError={ budgetLoadError }
 					onChanged={ loadSummary }
 				/>
 			) }

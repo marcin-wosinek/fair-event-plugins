@@ -87,6 +87,9 @@ const TransferModal = ( {
 	onCancel,
 } ) => {
 	const isEditMode = !! entry;
+	// A transfer that settles a cash sale is corrected on the event; only its
+	// note, tag and participant are edited here.
+	const settledSale = entry?.settled_sale;
 
 	// When editing, find the cost child (source) and income child (target).
 	const costChild = isEditMode
@@ -215,8 +218,34 @@ const TransferModal = ( {
 						</p>
 					) }
 
+					{ settledSale && (
+						<Notice
+							status="info"
+							isDismissible={ false }
+							actions={
+								settledSale.event_finance_url
+									? [
+											{
+												label: __(
+													'Open the event’s finances',
+													'fair-finance'
+												),
+												url: settledSale.event_finance_url,
+											},
+										]
+									: []
+							}
+						>
+							{ __(
+								'This transfer settles a cash sale of an event. Change its amount, date or budgets, or delete it, on the event’s Finance tab.',
+								'fair-finance'
+							) }
+						</Notice>
+					) }
+
 					<TextControl
 						label={ __( 'Amount', 'fair-finance' ) }
+						disabled={ !! settledSale }
 						value={ formData.amount }
 						onChange={ ( value ) =>
 							updateFormData( { amount: value } )
@@ -230,6 +259,7 @@ const TransferModal = ( {
 
 					<TextControl
 						label={ __( 'Accounting date', 'fair-finance' ) }
+						disabled={ !! settledSale }
 						value={ formData.entry_date }
 						onChange={ ( value ) =>
 							updateFormData( { entry_date: value } )
@@ -252,6 +282,7 @@ const TransferModal = ( {
 
 					<SelectControl
 						label={ __( 'From Budget (Source)', 'fair-finance' ) }
+						disabled={ !! settledSale }
 						value={ formData.source_budget_id }
 						options={ budgetOptions( costChild?.budget_id ) }
 						onChange={ ( value ) =>
@@ -261,6 +292,7 @@ const TransferModal = ( {
 
 					<SelectControl
 						label={ __( 'To Budget (Target)', 'fair-finance' ) }
+						disabled={ !! settledSale }
 						value={ formData.target_budget_id }
 						options={ budgetOptions( incomeChild?.budget_id ) }
 						onChange={ ( value ) =>
@@ -280,7 +312,7 @@ const TransferModal = ( {
 					{ eventsEnabled && (
 						<EventUrlField
 							value={ formData.event_url }
-							disabled={ isSaving }
+							disabled={ isSaving || !! settledSale }
 							onChange={ ( url, dateId ) =>
 								updateFormData( {
 									event_url: url,

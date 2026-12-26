@@ -3,7 +3,7 @@
  * Finance tab an organizer records €115 cash income, a €20 event-cash
  * expense and a €30 personal expense, corrects and deletes operations, and
  * finds them in Fair Finance accounting — with the payments connector
- * inactive.
+ * inactive. Cash an organizer kept is settled by a budget transfer (#2872).
  */
 import { test, expect, request } from '@playwright/test';
 import {
@@ -253,5 +253,128 @@ test.describe( 'Event Finance income and expenses', () => {
 				.getByRole( 'row' )
 				.filter( { hasText: `Gate sales ${ STAMP }` } )
 		).toContainText( 'Event cash' );
+	} );
+
+	test( 'settles cash income by transfer and verifies Entries', async ( {
+		page,
+	} ) => {
+		const BUDGETS_API = '/wp-json/fair-finance/v1/budgets';
+		const SALES_API = '/wp-json/fair-finance/v1/settled-sales';
+		const personalName = `Organizer ${ STAMP }`;
+		const eventBudgetName = `Event budget ${ STAMP }`;
+		const note = `Settled sales ${ STAMP }`;
+		const send = async ( method, path, data ) => {
+			const res = await api[ method ]( path, {
+				headers: adminHeaders,
+				data,
+			} );
+			expect( res.ok(), await res.text() ).toBeTruthy();
+			return res.json();
+		};
+		const budgetIds = [];
+		for ( const name of [ personalName, eventBudgetName ] ) {
+			budgetIds.push(
+				( await send( 'post', BUDGETS_API, { name } ) ).id
+			);
+		}
+		const [ personal, eventBudget ] = budgetIds;
+		const eventBudgetPath = `/wp-json/fair-events/v1/event-dates/${ eventDateId }/budget`;
+		await send( 'put', eventBudgetPath, { budget_id: eventBudget } );
+		const sales = () =>
+			send(
+				'get',
+				`${ ENTRIES_API }?event_date_id=${ eventDateId }&entry_type=income&event_operations=1`
+			);
+
+		try {
+			await loginAsAdmin( page );
+			const financeTab = `/wp-admin/admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }&tab=finance`;
+			await page.goto( financeTab );
+
+			await page.getByRole( 'button', { name: 'Add income' } ).click();
+			const dialog = page.getByRole( 'dialog', { name: 'Add income' } );
+			await dialog.getByLabel( 'Amount (EUR)' ).fill( '100' );
+			await dialog.getByLabel( /^Note/ ).fill( note );
+			await dialog.getByLabel( /create a transfer/ ).check();
+			await expect( dialog.getByLabel( 'To budget' ) ).toHaveValue(
+				String( eventBudget )
+			);
+			await dialog
+				.getByLabel( 'From budget' )
+				.selectOption( { label: personalName } );
+			await dialog.getByRole( 'button', { name: 'Save income' } ).click();
+			await expect( dialog ).toBeHidden();
+
+			// The event keeps showing the sale once, settled, after a reload.
+			await page.reload();
+			await expect( cashMovement( page ) ).toContainText(
+				'€100.00 settled by budget transfers'
+			);
+			await openList( page, /^Cash sales/ );
+			const sale = page
+				.getByRole( 'table', { name: 'Cash sales' } )
+				.getByRole( 'row' )
+				.filter( { hasText: note } );
+			await expect( sale ).toHaveCount( 1 );
+			await expect( sale ).toContainText(
+				`${ personalName } → ${ eventBudgetName }`
+			);
+
+			// Entries shows the transfer only, before and after a reload.
+			await sale.getByRole( 'link', { name: /^Settled by/ } ).click();
+			await page.waitForURL( /page=fair-finance-entries/ );
+			await page.goto( '/wp-admin/admin.php?page=fair-finance-entries' );
+			await page.reload();
+			const transfer = page
+				.getByRole( 'row' )
+				.filter( { hasText: note } );
+			await expect( transfer ).toHaveCount( 1 );
+			await expect( transfer ).toContainText(
+				'Settles a cash sale of an event'
+			);
+			await expect( transfer ).toContainText(
+				`${ personalName } → ${ eventBudgetName }`
+			);
+			const stats = await send( 'get', `${ BUDGETS_API }/stats` );
+			expect(
+				budgetIds.map( ( id ) => Number( stats[ id ].balance ) )
+			).toEqual( [ -100, 100 ] );
+
+			// Deleting the sale on the event deletes its transfer.
+			await page.goto( financeTab );
+			await openList( page, /^Cash sales/ );
+			await sale
+				.getByRole( 'button', { name: /^More actions for/ } )
+				.click();
+			await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+			const confirm = page.getByRole( 'dialog', {
+				name: 'Delete income',
+			} );
+			await expect( confirm ).toContainText( 'is deleted with it' );
+			await confirm
+				.getByRole( 'button', { name: 'Delete income' } )
+				.click();
+			await expect( confirm ).toBeHidden();
+			await expect( sale ).toHaveCount( 0 );
+			await page.goto(
+				`/wp-admin/admin.php?page=fair-finance-entries&budget_id=${ personal }`
+			);
+			await expect(
+				page
+					.getByText( 'No entries match the selected filters.' )
+					.first()
+			).toBeVisible();
+			await expect( transfer ).toHaveCount( 0 );
+		} finally {
+			for ( const { kind, id } of ( await sales() ).entries ) {
+				if ( 'settled_sale' === kind ) {
+					await send( 'delete', `${ SALES_API }/${ id }` );
+				}
+			}
+			await send( 'put', eventBudgetPath, { budget_id: null } );
+			for ( const id of budgetIds ) {
+				await send( 'delete', `${ BUDGETS_API }/${ id }` );
+			}
+		}
 	} );
 } );

@@ -11,6 +11,7 @@ namespace FairFinance\Models;
 
 use FairFinance\Database\Schema;
 use FairFinance\Services\BudgetProtection;
+use FairFinance\Services\SettledSales;
 
 defined( 'WPINC' ) || die;
 
@@ -232,11 +233,12 @@ class FinancialEntry {
 	/**
 	 * Run a write that can change budget balances, atomically.
 	 *
-	 * Rolls back when the write fails or would change an archived budget.
+	 * Rolls back when the write fails, would change an archived budget, or
+	 * would change a transfer that settles an event's cash sale.
 	 *
 	 * @param int|null $entry_id Entry written to, or null when the write creates one and returns its ID.
 	 * @param callable $write    Writes without opening or committing a transaction; returns false on failure.
-	 * @return mixed|false|\WP_Error The write's result, false on failure, or the refusal naming the archived budget.
+	 * @return mixed|false|\WP_Error The write's result, false on failure, or the refusal.
 	 */
 	private static function guarded( $entry_id, callable $write ) {
 		global $wpdb;
@@ -251,7 +253,8 @@ class FinancialEntry {
 				// An allocation is compared with its whole family, which stays
 				// identifiable by its parent when the allocation is deleted.
 				$family  = null === $entry_id ? $result : ( $before[0]['id'] ?? $entry_id );
-				$refusal = BudgetProtection::check( $before, BudgetProtection::entry_rows( (int) $family ) );
+				$after   = BudgetProtection::entry_rows( (int) $family );
+				$refusal = SettledSales::refuse_direct_change( $before, $after ) ?? BudgetProtection::check( $before, $after );
 
 				if ( $refusal ) {
 					$wpdb->query( 'ROLLBACK' );
@@ -347,6 +350,7 @@ class FinancialEntry {
 	 *     @type int    $budget_id   Filter by budget ID.
 	 *     @type string $entry_type  Filter by type: 'cost' or 'income'.
 	 *     @type bool   $unmatched   If true, only return entries without transaction_id.
+	 *     @type bool   $own_costs   Leave out the legs of transfers that settle a cash sale.
 	 *     @type int    $entry_id    Focus on this entry only; every other filter is ignored.
 	 *     @type int    $per_page    Items per page (default 50).
 	 *     @type int    $page        Page number (default 1).
@@ -373,6 +377,7 @@ class FinancialEntry {
 			'unmatched'     => false,
 			'classified'    => false,
 			'entry_id'      => null,
+			'own_costs'     => false,
 			'per_page'      => 50,
 			'page'          => 1,
 		);
@@ -433,6 +438,14 @@ class FinancialEntry {
 		}
 
 		self::add_shared_clauses( $filters, $where_clauses, $where_values, false );
+
+		if ( ! empty( $filters['own_costs'] ) ) {
+			$where_clauses[] = $wpdb->prepare(
+				'NOT EXISTS (SELECT 1 FROM %i ss WHERE ss.transfer_id = %i.parent_entry_id)',
+				Schema::get_settled_sales_table_name(),
+				$table_name
+			);
+		}
 
 		if ( ! empty( $filters['tag'] ) ) {
 			if ( 'none' === $filters['tag'] ) {
@@ -632,7 +645,7 @@ class FinancialEntry {
 	 * @return string|null The display URL, or null when Fair Events is
 	 *                     unavailable or the event date has no link.
 	 */
-	private static function get_event_date_display_url( $event_date_id ) {
+	public static function get_event_date_display_url( $event_date_id ) {
 		if ( ! class_exists( '\\FairEvents\\Models\\EventDates' ) ) {
 			return null;
 		}
@@ -982,18 +995,28 @@ class FinancialEntry {
 	 * @return bool|\WP_Error True on success, false on failure, or the refusal naming an archived budget.
 	 */
 	public static function delete( $id ) {
+		return self::guarded(
+			$id,
+			static function () use ( $id ) {
+				return self::write_delete( $id );
+			}
+		);
+	}
+
+	/**
+	 * Delete an entry and its children inside the caller's transaction.
+	 *
+	 * @param int $id Entry ID.
+	 * @return bool True on success, false on failure.
+	 */
+	public static function write_delete( $id ) {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
 
-		return self::guarded(
-			$id,
-			static function () use ( $wpdb, $table_name, $id ) {
-				// Cascade delete children before parent.
-				return false !== $wpdb->delete( $table_name, array( 'parent_entry_id' => $id ), array( '%d' ) )
-					&& false !== $wpdb->delete( $table_name, array( 'id' => $id ), array( '%d' ) );
-			}
-		);
+		// Cascade delete children before parent.
+		return false !== $wpdb->delete( $table_name, array( 'parent_entry_id' => $id ), array( '%d' ) )
+			&& false !== $wpdb->delete( $table_name, array( 'id' => $id ), array( '%d' ) );
 	}
 
 	/**
@@ -1713,6 +1736,26 @@ class FinancialEntry {
 	 * @return bool|\WP_Error True on success, false on failure, or the refusal naming an archived budget.
 	 */
 	public static function update_transfer( $id, $amount, $entry_date, $source_budget_id, $target_budget_id, $details = array() ) {
+		return self::guarded(
+			$id,
+			static function () use ( $id, $amount, $entry_date, $source_budget_id, $target_budget_id, $details ) {
+				return self::write_transfer_update( $id, $amount, $entry_date, $source_budget_id, $target_budget_id, $details );
+			}
+		);
+	}
+
+	/**
+	 * Update a transfer and its two legs inside the caller's transaction.
+	 *
+	 * @param int    $id               Parent transfer entry ID.
+	 * @param float  $amount           Transfer amount (positive value).
+	 * @param string $entry_date       Entry date (Y-m-d format).
+	 * @param int    $source_budget_id Source budget ID (cost leg).
+	 * @param int    $target_budget_id Target budget ID (income leg).
+	 * @param array  $details          See update_transfer().
+	 * @return bool True on success, false when it isn't an intact transfer or any write failed.
+	 */
+	public static function write_transfer_update( $id, $amount, $entry_date, $source_budget_id, $target_budget_id, array $details = array() ) {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
@@ -1777,17 +1820,13 @@ class FinancialEntry {
 			array( $legs['income']->id, array_merge( $leg_data, array( 'budget_id' => (int) $target_budget_id ) ), array_merge( $leg_formats, array( '%d' ) ) ),
 		);
 
-		return self::guarded(
-			$id,
-			static function () use ( $wpdb, $table_name, $updates ) {
-				foreach ( $updates as list( $row_id, $data, $formats ) ) {
-					if ( false === $wpdb->update( $table_name, $data, array( 'id' => (int) $row_id ), $formats, array( '%d' ) ) ) {
-						return false;
-					}
-				}
-				return true;
+		foreach ( $updates as list( $row_id, $data, $formats ) ) {
+			if ( false === $wpdb->update( $table_name, $data, array( 'id' => (int) $row_id ), $formats, array( '%d' ) ) ) {
+				return false;
 			}
-		);
+		}
+
+		return true;
 	}
 
 	/**
@@ -2083,12 +2122,16 @@ class FinancialEntry {
 	 * Split parents are excluded, so each operation is counted once, exactly
 	 * like get_totals(). Entries are matched with the same event filter as
 	 * the accounting list, so total_expenses equals get_totals()' total_cost
-	 * for the event date.
+	 * for the event date, apart from transfers that settle a cash sale: the
+	 * sale counts once as cash income, its transfer's legs never count.
 	 *
-	 * - cash_income: income recorded as event cash.
+	 * - cash_income: income recorded as event cash, settled or not.
+	 * - settled_cash_income: the part an organizer kept and settled by a
+	 *   budget transfer (see SettledSales).
 	 * - event_cash_expenses: costs paid from event cash.
-	 * - net_cash_movement: cash_income minus event_cash_expenses. Not a
-	 *   counted cash balance; no opening float is included.
+	 * - net_cash_movement: cash_income minus event_cash_expenses and
+	 *   settled_cash_income. Not a counted cash balance; no opening float is
+	 *   included.
 	 * - total_expenses: every cost, classified or not, counted once.
 	 * - personally_paid: costs paid from personal funds.
 	 * - personally_paid_by_payer: personal costs grouped by payer name.
@@ -2107,8 +2150,11 @@ class FinancialEntry {
 		global $wpdb;
 
 		$table_name    = self::get_table_name();
-		$where_clauses = array( 'id NOT IN (SELECT DISTINCT parent_entry_id FROM %i WHERE parent_entry_id IS NOT NULL)' );
-		$where_values  = array( $table_name );
+		$where_clauses = array(
+			'id NOT IN (SELECT DISTINCT parent_entry_id FROM %i WHERE parent_entry_id IS NOT NULL)',
+			'NOT EXISTS (SELECT 1 FROM %i ss WHERE ss.transfer_id = e.parent_entry_id)',
+		);
+		$where_values  = array( $table_name, Schema::get_settled_sales_table_name() );
 		self::add_event_clauses( array( 'event_date_id' => (int) $event_date_id ), $where_clauses, $where_values );
 
 		// One prepare() over every placeholder, so values such as a
@@ -2130,7 +2176,12 @@ class FinancialEntry {
 			return null;
 		}
 
-		$cash_income         = 0.0;
+		$settled = SettledSales::total_for_event_date( $event_date_id );
+		if ( null === $settled ) {
+			return null;
+		}
+
+		$cash_income         = $settled;
 		$event_cash_expenses = 0.0;
 		$total_expenses      = 0.0;
 		$personally_paid     = 0.0;
@@ -2182,13 +2233,68 @@ class FinancialEntry {
 
 		return array(
 			'cash_income'              => round( $cash_income, 2 ),
+			'settled_cash_income'      => $settled,
 			'event_cash_expenses'      => round( $event_cash_expenses, 2 ),
-			'net_cash_movement'        => round( $cash_income - $event_cash_expenses, 2 ),
+			'net_cash_movement'        => round( $cash_income - $settled - $event_cash_expenses, 2 ),
 			'total_expenses'           => round( $total_expenses, 2 ),
 			'personally_paid'          => round( $personally_paid, 2 ),
 			'personally_paid_by_payer' => $by_payer,
 			'bank_paid_expenses'       => round( $bank_paid, 2 ),
 			'unclassified_expenses'    => round( $unclassified, 2 ),
+		);
+	}
+
+	/**
+	 * One page of an event date's cash sales: income recorded as event cash
+	 * and settled sales, newest first.
+	 *
+	 * @param int $event_date_id Event date ID.
+	 * @param int $page          Page number.
+	 * @param int $per_page      Sales per page.
+	 * @return array|null `sales` (each FinancialEntry or a settled sale's row),
+	 *                    `total` and `pages`; null when a query failed.
+	 */
+	public static function get_event_cash_sales( $event_date_id, $page, $per_page ) {
+		global $wpdb;
+
+		$clauses = array( "entry_type = 'income'", 'payment_source IS NOT NULL' );
+		$values  = array();
+		self::add_event_clauses( array( 'event_date_id' => (int) $event_date_id ), $clauses, $values );
+
+		$union = 'SELECT 0 AS settled, id, entry_date FROM %i WHERE ' . implode( ' AND ', $clauses )
+			. ' UNION ALL SELECT 1 AS settled, id, entry_date FROM %i WHERE event_date_id = %d';
+		$args  = array_merge(
+			array( self::get_table_name() ),
+			$values,
+			array( Schema::get_settled_sales_table_name(), (int) $event_date_id )
+		);
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $union is built from fixed strings.
+		$total = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM ( {$union} ) AS sales", $args ) );
+		$rows  = null === $total ? null : $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT settled, id FROM ( {$union} ) AS sales ORDER BY entry_date DESC, settled DESC, id DESC LIMIT %d OFFSET %d",
+				array_merge( $args, array( $per_page, ( max( 1, $page ) - 1 ) * $per_page ) )
+			)
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		if ( null === $rows || '' !== $wpdb->last_error ) {
+			return null;
+		}
+
+		return array(
+			'sales' => array_values(
+				array_filter(
+					array_map(
+						static function ( $row ) {
+							return (int) $row->settled ? SettledSales::get( (int) $row->id ) : self::get_by_id( (int) $row->id );
+						},
+						$rows
+					)
+				)
+			),
+			'total' => (int) $total,
+			'pages' => (int) ceil( (int) $total / $per_page ),
 		);
 	}
 

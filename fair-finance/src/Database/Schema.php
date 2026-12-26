@@ -33,8 +33,11 @@ class Schema {
 	 * Version 6 adds the is_active flag on budgets, on for every existing
 	 * budget, and the nullable archive_budget_id column on financial entries:
 	 * the budget whose archiving created a transfer.
+	 *
+	 * Version 7 adds the settled sales table: event cash income settled by a
+	 * budget transfer. Existing cash income and transfers aren't converted.
 	 */
-	const VERSION = '6';
+	const VERSION = '7';
 
 	/**
 	 * Get the table name for budgets
@@ -67,6 +70,16 @@ class Schema {
 	}
 
 	/**
+	 * Get the table name for settled sales
+	 *
+	 * @return string Full table name with prefix.
+	 */
+	public static function get_settled_sales_table_name() {
+		global $wpdb;
+		return $wpdb->prefix . 'fair_finance_settled_sales';
+	}
+
+	/**
 	 * Create database tables
 	 *
 	 * @return void
@@ -75,6 +88,7 @@ class Schema {
 		self::create_budgets_table();
 		self::create_bank_accounts_table();
 		self::create_financial_entries_table();
+		self::create_settled_sales_table();
 		self::create_reconciliation_tables();
 		update_option( 'fair_finance_schema_version', self::VERSION );
 	}
@@ -181,6 +195,41 @@ class Schema {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( $sql );
 	}
+
+	/**
+	 * Create settled sales table
+	 *
+	 * The unique transfer keeps one transfer from settling two sales.
+	 * Services\SettledSales is the only writer.
+	 *
+	 * @return void
+	 */
+	public static function create_settled_sales_table() {
+		global $wpdb;
+
+		$table_name      = self::get_settled_sales_table_name();
+		$charset_collate = $wpdb->get_charset_collate();
+
+		$sql = "CREATE TABLE $table_name (
+			id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+			event_date_id bigint(20) UNSIGNED NOT NULL,
+			amount decimal(10,2) NOT NULL,
+			entry_date date NOT NULL,
+			description text DEFAULT NULL,
+			transfer_id bigint(20) UNSIGNED NOT NULL,
+			transfer_origin varchar(20) NOT NULL,
+			created_by bigint(20) UNSIGNED DEFAULT NULL,
+			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			UNIQUE KEY transfer_id (transfer_id),
+			KEY event_date_id (event_date_id)
+		) $charset_collate;";
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( $sql );
+	}
+
 	/**
 	 * Reconciliation table name.
 	 *
