@@ -1028,6 +1028,11 @@ file to `SHARED` in `scripts/integration-suites.mjs` and a case to
 `scripts/__tests__/integration-suites.test.mjs`
 (`node --test scripts/__tests__/integration-suites.test.mjs`).
 
+**Superseded runs (#2886).** Pushing a new revision to a pull request cancels
+that PR's older run of this workflow and of `continuous-integration.yml`.
+Other PRs, pushes to `main` and manual runs are never cancelled this way, and
+manual runs on one ref can overlap.
+
 **Manual runs.** Actions → _Integration Tests_ → _Run workflow_, or
 `gh workflow run integration-tests.yml --ref <branch> -f suites=api|e2e|both`
 (add `-f php_diagnostics=true` for the

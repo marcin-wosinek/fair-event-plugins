@@ -47,6 +47,12 @@ on:
                 type: string
                 default: '30'
 
+# A new PR revision cancels the superseded run. Pushes to main and manual runs
+# get a group of their own, so they never cancel or queue behind each other.
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
     # Applies the suites' path filters (scripts/integration-suites.mjs) to the
     # change, or the manual selection. If the changed files cannot be listed,
