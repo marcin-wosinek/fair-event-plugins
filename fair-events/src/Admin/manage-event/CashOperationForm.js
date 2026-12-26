@@ -21,6 +21,12 @@ import {
 } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
+import SettlementFields, {
+	SETTLE_CREATE,
+	SETTLE_NONE,
+	initialSettlement,
+	validateSettlement,
+} from './SettlementFields.js';
 
 export const SOURCE_EVENT_CASH = 'event_cash';
 export const SOURCE_PERSONAL_FUNDS = 'personal_funds';
@@ -97,7 +103,50 @@ export function validateOperation( values ) {
 		}
 	}
 
-	return errors;
+	return 'income' === values.entry_type
+		? { ...errors, ...validateSettlement( values, amount ) }
+		: errors;
+}
+
+/**
+ * The request that saves an income settled by a transfer.
+ *
+ * @param {Object}      values      Form values.
+ * @param {Object|null} entry       Income being edited, or null.
+ * @param {number}      eventDateId Event date.
+ * @return {Object} apiFetch options.
+ */
+function settledSaleRequest( values, entry, eventDateId ) {
+	const data = {
+		amount: parseAmount( values.amount ),
+		entry_date: values.entry_date,
+		description: values.description.trim(),
+		settlement: values.settlement,
+		target_budget_id: Number.parseInt( values.target_budget_id, 10 ),
+	};
+	if ( SETTLE_CREATE === values.settlement ) {
+		data.source_budget_id = Number.parseInt( values.source_budget_id, 10 );
+	} else {
+		data.transfer_id = values.transfer.transfer_id;
+	}
+
+	if ( entry?.settlement ) {
+		return {
+			path: `/fair-finance/v1/settled-sales/${ entry.id }`,
+			method: 'PUT',
+			data,
+		};
+	}
+	return {
+		path: '/fair-finance/v1/settled-sales',
+		method: 'POST',
+		data: {
+			...data,
+			event_date_id: eventDateId,
+			// Ordinary cash income is replaced, so it never counts twice.
+			...( entry ? { replaces_entry_id: entry.id } : {} ),
+		},
+	};
 }
 
 /**
@@ -141,6 +190,10 @@ function initialValues( entry, entryType, defaultDate ) {
  * @param {Object|null} props.entry       Entry being edited, or null to add.
  * @param {string}      props.entryType   'income' or 'cost' when adding.
  * @param {string}      props.defaultDate The event's date (Y-m-d), or ''.
+ * @param {boolean}     props.settleable  Income can be settled by a budget transfer.
+ * @param {Array}       props.budgets     Budgets, archived ones included.
+ * @param {string}      props.assignedBudgetId Budget assigned to the event, or ''.
+ * @param {string|null} props.budgetsError Why the budgets aren't available.
  * @param {Function}    props.onSaved     Receives the saved entry.
  * @param {Function}    props.onCancel    Called when the dialog is dismissed.
  * @return {Element} The dialog.
@@ -150,17 +203,35 @@ export default function CashOperationForm( {
 	entry = null,
 	entryType = 'income',
 	defaultDate = '',
+	settleable = false,
+	budgets = [],
+	assignedBudgetId = '',
+	budgetsError = null,
 	onSaved,
 	onCancel,
 } ) {
-	const [ values, setValues ] = useState( () =>
-		initialValues( entry, entryType, defaultDate )
-	);
+	const [ entered, setValues ] = useState( () => ( {
+		...initialValues( entry, entryType, defaultDate ),
+		...initialSettlement( entry, budgets, assignedBudgetId ),
+	} ) );
 	const [ saving, setSaving ] = useState( false );
 	const [ error, setError ] = useState( null );
 	// Fields the organizer has changed: their messages show right away,
 	// while an untouched new form doesn't open covered in errors.
 	const [ touched, setTouched ] = useState( {} );
+	// The form can open before the budgets are loaded, so the destination
+	// follows its default until one is chosen.
+	const values = touched.target_budget_id
+		? entered
+		: {
+				...entered,
+				target_budget_id: initialSettlement(
+					entry,
+					budgets,
+					assignedBudgetId
+				).target_budget_id,
+			};
+
 	// Guards against a double click firing before the re-render.
 	const busy = useRef( false );
 
@@ -177,10 +248,16 @@ export default function CashOperationForm( {
 	// The disabled save button says why: the first remaining problem.
 	const blockingReason = Object.values( fieldErrors )[ 0 ];
 
-	const set = ( field ) => ( value ) => {
-		setValues( ( current ) => ( { ...current, [ field ]: value } ) );
-		setTouched( ( current ) => ( { ...current, [ field ]: true } ) );
+	const change = ( changes ) => {
+		setValues( ( current ) => ( { ...current, ...changes } ) );
+		setTouched( ( current ) => ( {
+			...current,
+			...Object.fromEntries(
+				Object.keys( changes ).map( ( field ) => [ field, true ] )
+			),
+		} ) );
 	};
+	const set = ( field ) => ( value ) => change( { [ field ]: value } );
 
 	let title;
 	if ( entry ) {
@@ -226,7 +303,11 @@ export default function CashOperationForm( {
 
 		try {
 			let saved;
-			if ( entry ) {
+			if ( isIncome && SETTLE_NONE !== values.settlement ) {
+				saved = await apiFetch(
+					settledSaleRequest( values, entry, eventDateId )
+				);
+			} else if ( entry ) {
 				// PUT replaces the entry, so carry over what this form
 				// doesn't edit.
 				saved = await apiFetch( {
@@ -391,6 +472,21 @@ export default function CashOperationForm( {
 						}
 						aria-invalid={ !! shownErrors.description }
 					/>
+
+					{ isIncome && ( settleable || entry?.settlement ) && (
+						<SettlementFields
+							eventDateId={ eventDateId }
+							entry={ entry }
+							values={ values }
+							amount={ parseAmount( values.amount ) }
+							shownErrors={ shownErrors }
+							onChange={ change }
+							budgets={ budgets }
+							assignedBudgetId={ assignedBudgetId }
+							budgetsError={ budgetsError }
+							disabled={ saving }
+						/>
+					) }
 
 					<HStack justify="flex-end" spacing={ 3 } wrap>
 						<Button

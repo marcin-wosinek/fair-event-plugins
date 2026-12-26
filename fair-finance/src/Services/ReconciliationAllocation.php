@@ -153,12 +153,13 @@ class ReconciliationAllocation {
 	 * @param array      $plan Proposal from plan_match() or a settlement preview.
 	 * @param array|null $reviewed_budget Null for proposed budgets, or array( 'budget_id' => int|null ) for an administrator-reviewed budget (null clears it).
 	 * @return int[] New allocation IDs.
-	 * @throws ArchivedBudgetException When it would change an archived budget, for the caller to roll back and report. Any failed write throws a plain \RuntimeException.
+	 * @throws ArchivedBudgetException When it would change an archived budget or a transfer that settles a cash sale, for the caller to roll back and report. Any failed write throws a plain \RuntimeException.
 	 */
 	public function apply( $entry_id, array $plan, ?array $reviewed_budget = null ) {
 		$before  = BudgetProtection::entry_rows( $entry_id );
 		$ids     = $this->write( $entry_id, $plan, $reviewed_budget );
-		$refusal = BudgetProtection::check( $before, BudgetProtection::entry_rows( $entry_id ) );
+		$after   = BudgetProtection::entry_rows( $entry_id );
+		$refusal = SettledSales::refuse_direct_change( $before, $after ) ?? BudgetProtection::check( $before, $after );
 		if ( $refusal ) {
 			throw new ArchivedBudgetException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- returned as a REST error, never printed.
 		}

@@ -1,6 +1,7 @@
 <?php
 /**
- * Raised when a write would change an archived budget.
+ * Raised when a write would change an archived budget, or a transfer that
+ * settles a cash sale.
  *
  * @package FairFinance
  */

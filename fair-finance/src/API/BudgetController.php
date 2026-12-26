@@ -364,6 +364,9 @@ class BudgetController extends WP_REST_Controller {
 
 		$success = Budget::delete( $id );
 
+		if ( is_wp_error( $success ) ) {
+			return $success;
+		}
 		if ( ! $success ) {
 			return new WP_Error(
 				'rest_budget_delete_failed',

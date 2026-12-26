@@ -15,6 +15,7 @@ use FairFinance\Models\Budget;
 use FairFinance\Models\FinancialEntry;
 use FairFinance\Services\ConnectedSiteBudgetResolver;
 use FairFinance\Services\ReconciliationAllocation;
+use FairFinance\Services\SettledSales;
 use FairPaymentsConnector\Models\Transaction;
 use WP_REST_Controller;
 use WP_REST_Server;
@@ -50,7 +51,18 @@ class FinancialEntryController extends WP_REST_Controller {
 					'methods'             => WP_REST_Server::READABLE,
 					'callback'            => array( $this, 'get_items' ),
 					'permission_callback' => array( $this, 'get_items_permissions_check' ),
-					'args'                => $this->get_collection_params(),
+					'args'                => array_merge(
+						$this->get_collection_params(),
+						array(
+							'event_operations' => array(
+								'description'       => __( 'With an event date: list each settled cash sale once among the income, and leave the transfers that settle them out.', 'fair-finance' ),
+								'type'              => 'boolean',
+								'default'           => false,
+								'validate_callback' => 'rest_validate_request_arg',
+								'sanitize_callback' => 'rest_sanitize_boolean',
+							),
+						)
+					),
 				),
 				array(
 					'methods'             => WP_REST_Server::CREATABLE,
@@ -201,6 +213,8 @@ class FinancialEntryController extends WP_REST_Controller {
 				),
 			)
 		);
+
+		$this->register_settled_sale_routes();
 
 		// GET /fair-finance/v1/financial-entries/{id} - Get single entry.
 		// PUT /fair-finance/v1/financial-entries/{id} - Update entry.
@@ -503,6 +517,295 @@ class FinancialEntryController extends WP_REST_Controller {
 	}
 
 	/**
+	 * Register the routes of cash sales settled by a budget transfer.
+	 *
+	 * Their IDs are sale IDs, unrelated to financial entry IDs.
+	 *
+	 * @return void
+	 */
+	private function register_settled_sale_routes() {
+		$id = array(
+			'id' => array(
+				'description' => __( 'Unique identifier for the settled cash sale.', 'fair-finance' ),
+				'type'        => 'integer',
+			),
+		);
+
+		// POST /fair-finance/v1/settled-sales - Record a sale with its transfer.
+		register_rest_route(
+			$this->namespace,
+			'/settled-sales',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'create_settled_sale' ),
+					'permission_callback' => array( $this, 'create_item_permissions_check' ),
+					'args'                => array_merge(
+						$this->get_settled_sale_args(),
+						array(
+							'event_date_id'     => self::id_arg( __( 'Event date the cash was received at.', 'fair-finance' ), true ),
+							'replaces_entry_id' => self::id_arg( __( 'Ordinary cash income the settled sale replaces.', 'fair-finance' ) ),
+						)
+					),
+				),
+			)
+		);
+
+		// PUT /fair-finance/v1/settled-sales/{id} - Correct a sale and its settlement.
+		// DELETE /fair-finance/v1/settled-sales/{id} - Delete a sale.
+		register_rest_route(
+			$this->namespace,
+			'/settled-sales/(?P<id>\d+)',
+			array(
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'update_settled_sale' ),
+					'permission_callback' => array( $this, 'update_item_permissions_check' ),
+					'args'                => array_merge( $id, $this->get_settled_sale_args() ),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'delete_settled_sale' ),
+					'permission_callback' => array( $this, 'delete_item_permissions_check' ),
+					'args'                => $id,
+				),
+			)
+		);
+
+		// GET /fair-finance/v1/settled-sales/eligible-transfers - Transfers a sale can be linked to.
+		register_rest_route(
+			$this->namespace,
+			'/settled-sales/eligible-transfers',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_eligible_transfers' ),
+					'permission_callback' => array( $this, 'get_items_permissions_check' ),
+					'args'                => array(
+						'event_date_id'    => self::id_arg( __( 'Event date of the sale.', 'fair-finance' ), true ),
+						'target_budget_id' => self::id_arg( __( 'Budget the money was transferred to.', 'fair-finance' ), true ),
+						'sale_id'          => self::id_arg( __( 'Sale being corrected, whose own transfer stays eligible.', 'fair-finance' ) ),
+						'amount'           => array(
+							'description'       => __( 'Exact amount of the sale.', 'fair-finance' ),
+							'type'              => 'number',
+							'required'          => true,
+							'minimum'           => 0.01,
+							'validate_callback' => 'rest_validate_request_arg',
+						),
+						'per_page'         => array(
+							'type'              => 'integer',
+							'default'           => 10,
+							'minimum'           => 1,
+							'maximum'           => 100,
+							'validate_callback' => 'rest_validate_request_arg',
+							'sanitize_callback' => 'absint',
+						),
+						'page'             => array(
+							'type'              => 'integer',
+							'default'           => 1,
+							'minimum'           => 1,
+							'validate_callback' => 'rest_validate_request_arg',
+							'sanitize_callback' => 'absint',
+						),
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Definition of an ID argument, validated by its schema.
+	 *
+	 * @param string $description Description.
+	 * @param bool   $required    Whether the request must carry it.
+	 * @return array
+	 */
+	private static function id_arg( $description, $required = false ) {
+		return array(
+			'description'       => $description,
+			'type'              => 'integer',
+			'minimum'           => 1,
+			'required'          => $required,
+			'validate_callback' => 'rest_validate_request_arg',
+			'sanitize_callback' => 'absint',
+		);
+	}
+
+	/**
+	 * Arguments of a settled sale, for creating and correcting it.
+	 *
+	 * @return array Arguments definition.
+	 */
+	private function get_settled_sale_args() {
+		$fields = $this->get_create_update_args();
+
+		return array(
+			'amount'           => $fields['amount'],
+			'entry_date'       => $fields['entry_date'],
+			'description'      => $fields['description'],
+			'settlement'       => array(
+				'description'       => __( 'How the cash was settled: create a transfer, or link an existing one.', 'fair-finance' ),
+				'type'              => 'string',
+				'required'          => true,
+				'enum'              => array( SettledSales::MODE_CREATE, SettledSales::MODE_LINK ),
+				'validate_callback' => 'rest_validate_request_arg',
+			),
+			'target_budget_id' => self::id_arg( __( 'Budget that receives the money.', 'fair-finance' ), true ),
+			'source_budget_id' => self::id_arg( __( 'Budget of the person who kept the cash, for a new transfer.', 'fair-finance' ) ),
+			'transfer_id'      => self::id_arg( __( 'Existing transfer to link.', 'fair-finance' ) ),
+		);
+	}
+
+	/**
+	 * Read and validate a settled sale from a request.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error Input for SettledSales, without the event date.
+	 */
+	private static function settled_sale_input( $request ) {
+		$invalid = self::validate_amount_and_date( $request->get_param( 'amount' ), $request->get_param( 'entry_date' ) );
+		if ( $invalid ) {
+			return $invalid;
+		}
+
+		$mode   = $request->get_param( 'settlement' );
+		$source = (int) $request->get_param( 'source_budget_id' );
+		$target = (int) $request->get_param( 'target_budget_id' );
+		if ( SettledSales::MODE_CREATE === $mode ) {
+			if ( ! $source ) {
+				return self::field_error( 'source_budget_id', __( 'Choose the budget the money comes from.', 'fair-finance' ), 'rest_invalid_budgets' );
+			}
+			if ( $source === $target ) {
+				return self::field_error( 'target_budget_id', __( 'Source and target budgets must be different.', 'fair-finance' ), 'rest_same_budget' );
+			}
+		} elseif ( ! $request->get_param( 'transfer_id' ) ) {
+			return self::field_error( 'transfer_id', __( 'Choose the transfer that settles the sale.', 'fair-finance' ) );
+		}
+
+		return array(
+			'amount'           => round( (float) $request->get_param( 'amount' ), 2 ),
+			'entry_date'       => $request->get_param( 'entry_date' ),
+			'description'      => trim( (string) $request->get_param( 'description' ) ),
+			'mode'             => $mode,
+			'source_budget_id' => $source,
+			'target_budget_id' => $target,
+			'transfer_id'      => (int) $request->get_param( 'transfer_id' ),
+		);
+	}
+
+	/**
+	 * Record cash income with the budget transfer that settles it.
+	 *
+	 * @param WP_REST_Request $request Full data about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 */
+	public function create_settled_sale( $request ) {
+		$input = self::settled_sale_input( $request );
+		if ( is_wp_error( $input ) ) {
+			return $input;
+		}
+
+		$input['event_date_id'] = (int) $request->get_param( 'event_date_id' );
+		if ( ! self::event_date_exists( $input['event_date_id'] ) ) {
+			return self::field_error( 'event_date_id', __( 'The selected event was not found.', 'fair-finance' ), 'rest_event_date_not_found' );
+		}
+
+		$sale = SettledSales::create( $input, $request->get_param( 'replaces_entry_id' ) );
+
+		return is_wp_error( $sale ) ? $sale : new WP_REST_Response( $sale, 201 );
+	}
+
+	/**
+	 * Correct a settled sale and its settlement.
+	 *
+	 * @param WP_REST_Request $request Full data about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 */
+	public function update_settled_sale( $request ) {
+		$input = self::settled_sale_input( $request );
+		if ( is_wp_error( $input ) ) {
+			return $input;
+		}
+
+		return rest_ensure_response( SettledSales::update( (int) $request->get_param( 'id' ), $input ) );
+	}
+
+	/**
+	 * Delete a settled sale.
+	 *
+	 * @param WP_REST_Request $request Full data about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 */
+	public function delete_settled_sale( $request ) {
+		return rest_ensure_response( SettledSales::delete( (int) $request->get_param( 'id' ) ) );
+	}
+
+	/**
+	 * Transfers a sale can be linked to.
+	 *
+	 * @param WP_REST_Request $request Full data about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 */
+	public function get_eligible_transfers( $request ) {
+		try {
+			return new WP_REST_Response(
+				SettledSales::eligible_transfers(
+					array(
+						'event_date_id'    => $request->get_param( 'event_date_id' ),
+						'amount'           => $request->get_param( 'amount' ),
+						'target_budget_id' => $request->get_param( 'target_budget_id' ),
+						'sale_id'          => $request->get_param( 'sale_id' ),
+					),
+					(int) $request->get_param( 'page' ),
+					(int) $request->get_param( 'per_page' )
+				),
+				200
+			);
+		} catch ( \RuntimeException $error ) {
+			return new WP_Error(
+				'rest_eligible_transfers_failed',
+				__( 'The transfers could not be loaded.', 'fair-finance' ),
+				array( 'status' => 500 )
+			);
+		}
+	}
+
+	/**
+	 * One page of an event's cash sales, settled ones included.
+	 *
+	 * @param WP_REST_Request $request Full data about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 */
+	private function get_event_cash_sales( $request ) {
+		$result = FinancialEntry::get_event_cash_sales(
+			(int) $request->get_param( 'event_date_id' ),
+			(int) $request->get_param( 'page' ),
+			min( 100, max( 1, (int) $request->get_param( 'per_page' ) ) )
+		);
+		if ( null === $result ) {
+			return new WP_Error(
+				'rest_event_cash_sales_failed',
+				__( 'The event’s cash sales could not be loaded.', 'fair-finance' ),
+				array( 'status' => 500 )
+			);
+		}
+
+		return new WP_REST_Response(
+			array(
+				'entries' => array_map(
+					function ( $sale ) {
+						return $sale instanceof FinancialEntry ? $this->prepare_entry_data( $sale ) : SettledSales::prepare( $sale );
+					},
+					$result['sales']
+				),
+				'total'   => $result['total'],
+				'pages'   => $result['pages'],
+			),
+			200
+		);
+	}
+
+	/**
 	 * Get filter parameters for totals and listing
 	 *
 	 * @return array Arguments definition.
@@ -768,14 +1071,20 @@ class FinancialEntryController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
 	 */
 	public function get_items( $request ) {
+		$event_operations = $request->get_param( 'event_operations' ) && $request->get_param( 'event_date_id' );
+		if ( $event_operations && 'income' === $request->get_param( 'entry_type' ) ) {
+			return $this->get_event_cash_sales( $request );
+		}
+
 		$filters = array_merge(
 			$this->get_list_filters( $request ),
 			array(
-				'entry_id' => $request->get_param( 'entry_id' ),
-				'per_page' => $request->get_param( 'per_page' ),
-				'page'     => $request->get_param( 'page' ),
-				'orderby'  => $request->get_param( 'orderby' ),
-				'order'    => $request->get_param( 'order' ),
+				'entry_id'  => $request->get_param( 'entry_id' ),
+				'own_costs' => $event_operations,
+				'per_page'  => $request->get_param( 'per_page' ),
+				'page'      => $request->get_param( 'page' ),
+				'orderby'   => $request->get_param( 'orderby' ),
+				'order'     => $request->get_param( 'order' ),
 			)
 		);
 
@@ -837,6 +1146,7 @@ class FinancialEntryController extends WP_REST_Controller {
 		if ( 'transfer' === $entry->entry_type ) {
 			$entry_data['created_by_name']  = self::creator_display_name( $entry->created_by );
 			$entry_data['created_at_local'] = self::utc_to_site_local( $entry->created_at );
+			$entry_data['settled_sale']     = SettledSales::transfer_note( $entry->id );
 		}
 
 		return $entry_data;

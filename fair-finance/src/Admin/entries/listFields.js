@@ -161,8 +161,8 @@ const Allocations = ( { entry } ) => {
 const EntryIdentity = ( { entry } ) => {
 	const { budgets, expandedEntries, toggleExpanded } =
 		useContext( EntriesListContext );
-	// A budget's own list shows the transfer's legs; the marker is on the parent.
-	const archiveTransfer = entry.parent_entry_id ? entry.parent : entry;
+	// A budget's own list shows the transfer's legs; its markers are on the parent.
+	const transfer = entry.parent_entry_id ? entry.parent : entry;
 	const allocationCount = entry.children?.length || 0;
 	const isExpanded = !! expandedEntries[ entry.id ];
 
@@ -189,9 +189,17 @@ const EntryIdentity = ( { entry } ) => {
 						{ parentNote( entry.parent ) }
 					</span>
 				) }
-				{ !! archiveTransfer?.archive_budget_id && (
+				{ !! transfer?.archive_budget_id && (
 					<span className="fair-admin-table__identity-meta">
-						{ archiveTransferNote( archiveTransfer, budgets ) }
+						{ archiveTransferNote( transfer, budgets ) }
+					</span>
+				) }
+				{ !! transfer?.settled_sale && (
+					<span className="fair-admin-table__identity-meta">
+						{ __(
+							'Settles a cash sale of an event',
+							'fair-finance'
+						) }
 					</span>
 				) }
 				{ !! entry.payment_source && (
@@ -470,7 +478,9 @@ export const createActions = ( handlers, onOpen ) => {
 			id: 'delete',
 			label: __( 'Delete', 'fair-finance' ),
 			isEligible: ( entry ) =>
-				! isAllocation( entry ) && ! isSplit( entry ),
+				! isAllocation( entry ) &&
+				! isSplit( entry ) &&
+				! entry.settled_sale,
 			callback: run( handlers.onDelete ),
 		},
 		// DataViews disables an action for every row at once, so the delete a
@@ -481,6 +491,16 @@ export const createActions = ( handlers, onOpen ) => {
 			disabled: true,
 			isEligible: ( entry ) =>
 				! isAllocation( entry ) && isSplit( entry ),
+			callback: () => {},
+		},
+		{
+			id: 'delete-settled',
+			label: __(
+				'Delete (delete the cash sale on the event instead)',
+				'fair-finance'
+			),
+			disabled: true,
+			isEligible: ( entry ) => !! entry.settled_sale,
 			callback: () => {},
 		},
 	];

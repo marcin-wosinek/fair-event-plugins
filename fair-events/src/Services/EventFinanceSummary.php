@@ -17,7 +17,8 @@ defined( 'WPINC' ) || die;
  * the Finance tab (#2398).
  *
  * - Sales: successful live online payments attributed to the date, plus cash
- *   sales recorded in Fair Finance. A payment linked to purchases counts
+ *   sales recorded in Fair Finance, whether or not a budget transfer settled
+ *   them. A payment linked to purchases counts
  *   only the allocations of this date's purchases (PurchasePaymentHistory,
  *   PAYMENT_HISTORY_MIGRATION.md §5); a paid transaction no purchase is
  *   linked to counts in full when Connector attributes it to the date. Each
@@ -128,7 +129,10 @@ class EventFinanceSummary {
 	 *   currency.
 	 *
 	 * The result holds currency, state, issues[], sales { total, online,
-	 * cash }, costs { total, expenses, payment_fees }, net_result and payout.
+	 * cash }, costs { total, expenses, payment_fees }, net_result, cash and
+	 * payout. `cash` { settled, net_movement } is Fair Finance's own account of
+	 * the event cash, passed through rather than derived here; `settled` is
+	 * null when that Fair Finance can't settle sales by a transfer.
 	 * Amounts that can't be read are null, never 0.
 	 *
 	 * @param array $input Read sources.
@@ -149,6 +153,7 @@ class EventFinanceSummary {
 
 		$finance  = $input['finance'] ?? null;
 		$cash     = null;
+		$movement = null;
 		$expenses = null;
 		if ( null === $finance ) {
 			$issues[] = self::ISSUE_FINANCE_INACTIVE;
@@ -159,6 +164,10 @@ class EventFinanceSummary {
 				$issues[] = self::ISSUE_CURRENCY_MISMATCH;
 			}
 			$cash     = self::cents( $finance['cash_income'] ?? 0 );
+			$movement = array(
+				'settled'      => isset( $finance['settled_cash_income'] ) ? self::amount( self::cents( $finance['settled_cash_income'] ) ) : null,
+				'net_movement' => self::amount( self::cents( $finance['net_cash_movement'] ?? 0 ) ),
+			);
 			$expenses = array(
 				'total'             => self::cents( $finance['total_expenses'] ?? 0 ),
 				'event_cash'        => self::cents( $finance['event_cash_expenses'] ?? 0 ),
@@ -211,6 +220,7 @@ class EventFinanceSummary {
 				'payment_fees' => self::amount( $fees ),
 			),
 			'net_result' => self::amount( $net_result ),
+			'cash'       => $movement,
 			'payout'     => $payout,
 		);
 	}

@@ -40,6 +40,7 @@ const SUMMARY = {
 		payment_fees: null,
 	},
 	net_result: 65,
+	cash: { settled: 0, net_movement: 95 },
 	payout: null,
 };
 

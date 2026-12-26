@@ -42,16 +42,10 @@ import CashOperationForm, {
 	SOURCE_EVENT_CASH,
 	SOURCE_PERSONAL_FUNDS,
 } from './CashOperationForm.js';
+import { budgetName, formatEuro } from './SettlementFields.js';
 import ConfirmActionModal from '../components/ConfirmActionModal.js';
 
 const PER_PAGE = 10;
-
-// Fair Finance records every entry in EUR.
-export const formatEuro = ( amount ) =>
-	new Intl.NumberFormat( 'en-US', {
-		style: 'currency',
-		currency: 'EUR',
-	} ).format( amount || 0 );
 
 /**
  * Whether the entry was recorded on this tab, so it can be edited here.
@@ -106,6 +100,51 @@ export function paidFromLabel( entry ) {
 }
 
 /**
+ * Whether a list item is a sale settled by a transfer. Its ID is a sale ID,
+ * unrelated to the financial entries listed with it.
+ *
+ * @param {Object} entry List item.
+ * @return {boolean} Settled sale.
+ */
+const isSettledSale = ( entry ) => 'settled_sale' === entry.kind;
+
+/**
+ * The transfer that settled a sale, linked to Fair Finance's entries.
+ *
+ * @param {Object} props
+ * @param {Object} props.settlement Settlement of the sale.
+ * @param {string} props.entriesUrl Fair Finance entries screen URL.
+ * @return {Element} One line of details.
+ */
+function SettlementDetails( { settlement, entriesUrl } ) {
+	const text = sprintf(
+		/* translators: 1: transfer number, 2: amount, 3: date, 4: source budget, 5: destination budget */
+		__(
+			'Settled by transfer #%1$d: %2$s on %3$s, %4$s → %5$s',
+			'fair-events'
+		),
+		settlement.transfer_id,
+		formatEuro( settlement.amount ),
+		settlement.entry_date,
+		budgetName( settlement.source_budget ),
+		budgetName( settlement.target_budget )
+	);
+	return (
+		<span className="fair-admin-table__identity-meta">
+			{ entriesUrl ? (
+				<a
+					href={ `${ entriesUrl }&entry_id=${ settlement.transfer_id }` }
+				>
+					{ text }
+				</a>
+			) : (
+				text
+			) }
+		</span>
+	);
+}
+
+/**
  * One collapsed, paginated list of entries. Loads when first opened and
  * again whenever `refreshKey` changes after that.
  *
@@ -151,7 +190,7 @@ function EntryList( {
 			setError( null );
 			try {
 				const data = await apiFetch( {
-					path: `/fair-finance/v1/financial-entries?event_date_id=${ eventDateId }&${ query }&per_page=${ PER_PAGE }&page=${ targetPage }&orderby=entry_date&order=desc`,
+					path: `/fair-finance/v1/financial-entries?event_date_id=${ eventDateId }&${ query }&event_operations=1&per_page=${ PER_PAGE }&page=${ targetPage }&orderby=entry_date&order=desc`,
 				} );
 				const loadedPages = Math.max( 1, data.pages || 1 );
 				// A deletion can empty the last page: step back to the new last one.
@@ -195,7 +234,9 @@ function EntryList( {
 	}, [ opened, load, page, refreshKey ] );
 
 	const entryLink = ( entry ) =>
-		entriesUrl ? `${ entriesUrl }&entry_id=${ entry.id }` : undefined;
+		entriesUrl && ! isSettledSale( entry )
+			? `${ entriesUrl }&entry_id=${ entry.id }`
+			: undefined;
 
 	return (
 		<PanelBody
@@ -256,7 +297,9 @@ function EntryList( {
 						</thead>
 						<tbody>
 							{ entries.map( ( entry ) => (
-								<tr key={ entry.id }>
+								<tr
+									key={ `${ entry.kind || 'entry' }-${ entry.id }` }
+								>
 									<AdminTableCell variant="identity">
 										<ItemIdentity
 											title={ operationLabel( entry ) }
@@ -264,7 +307,16 @@ function EntryList( {
 												entry.description ||
 												__( '(no note)', 'fair-events' )
 											}
-										/>
+										>
+											{ entry.settlement && (
+												<SettlementDetails
+													settlement={
+														entry.settlement
+													}
+													entriesUrl={ entriesUrl }
+												/>
+											) }
+										</ItemIdentity>
 									</AdminTableCell>
 									<AdminTableCell
 										label={ __( 'Date', 'fair-events' ) }
@@ -406,6 +458,62 @@ function EntryList( {
 }
 
 /**
+ * What deleting an operation removes, and what it leaves.
+ *
+ * @param {Object} props
+ * @param {Object} props.entry Operation to delete.
+ * @return {Element} The consequences.
+ */
+function DeletionScope( { entry } ) {
+	const { settlement } = entry;
+	if ( ! settlement ) {
+		return (
+			<p style={ { margin: 0 } }>
+				{ __(
+					'It is removed from this event’s totals and from Fair Finance accounting. Tickets and participants are not affected. This cannot be undone.',
+					'fair-events'
+				) }
+			</p>
+		);
+	}
+	const names = [
+		settlement.transfer_id,
+		formatEuro( settlement.amount ),
+		budgetName( settlement.source_budget ),
+		budgetName( settlement.target_budget ),
+	];
+	return (
+		<>
+			<p style={ { margin: 0 } }>
+				{ 'created' === settlement.origin
+					? sprintf(
+							/* translators: 1: transfer number, 2: amount, 3: source budget, 4: destination budget */
+							__(
+								'Transfer #%1$d of %2$s from %3$s to %4$s is deleted with it, so both budget balances change back.',
+								'fair-events'
+							),
+							...names
+						)
+					: sprintf(
+							/* translators: 1: transfer number, 2: amount, 3: source budget, 4: destination budget */
+							__(
+								'Transfer #%1$d of %2$s from %3$s to %4$s existed before and stays in Fair Finance. It can be linked to another sale.',
+								'fair-events'
+							),
+							...names
+						) }
+			</p>
+			<p style={ { margin: 0 } }>
+				{ __(
+					'The income is removed from this event’s totals. Tickets and participants are not affected. This cannot be undone.',
+					'fair-events'
+				) }
+			</p>
+		</>
+	);
+}
+
+/**
  * "Expenses and cash sales" section.
  *
  * Calls `onChanged` after every successful change so the parent reloads
@@ -416,6 +524,10 @@ function EntryList( {
  * @param {string}      props.defaultDate The event's date (Y-m-d), or ''.
  * @param {string}      props.entriesUrl  Fair Finance entries screen URL.
  * @param {Object|null} props.summary     Finance summary, once loaded.
+ * @param {Array}       props.budgets     Fair Finance budgets, archived ones included.
+ * @param {string}      props.assignedBudgetId Budget assigned to the event, or ''.
+ * @param {boolean}     props.budgetsLoading Whether the budgets are still loading.
+ * @param {string|null} props.budgetsError Why the budgets could not be loaded.
  * @param {Function}    props.onChanged   Called after a save or deletion.
  * @return {Element} The section.
  */
@@ -424,6 +536,10 @@ export default function EventCashOperations( {
 	defaultDate = '',
 	entriesUrl = '',
 	summary = null,
+	budgets = [],
+	assignedBudgetId = '',
+	budgetsLoading = false,
+	budgetsError = null,
 	onChanged,
 } ) {
 	const [ refreshKey, setRefreshKey ] = useState( 0 );
@@ -484,12 +600,19 @@ export default function EventCashOperations( {
 		setDeleteError( null );
 		try {
 			await apiFetch( {
-				path: `/fair-finance/v1/financial-entries/${ deleting.id }`,
+				path: isSettledSale( deleting )
+					? `/fair-finance/v1/settled-sales/${ deleting.id }`
+					: `/fair-finance/v1/financial-entries/${ deleting.id }`,
 				method: 'DELETE',
 			} );
 		} catch ( err ) {
 			// Deleted already, e.g. by an earlier attempt whose answer was lost.
-			if ( 'rest_entry_not_found' !== err?.code ) {
+			if (
+				! [
+					'rest_entry_not_found',
+					'rest_settled_sale_not_found',
+				].includes( err?.code )
+			) {
 				deleteBusy.current = false;
 				setDeletePending( false );
 				setDeleteError(
@@ -527,11 +650,11 @@ export default function EventCashOperations( {
 	const expensesTotal = summary?.costs?.expenses?.total;
 	const cashTotal = summary?.sales?.cash;
 	const cashExpenses = summary?.costs?.expenses?.event_cash;
-	const cashKnown =
-		null !== cashTotal &&
-		undefined !== cashTotal &&
-		null !== cashExpenses &&
-		undefined !== cashExpenses;
+	// Fair Finance's own movement of the event cash; never derived here.
+	const cashMovement = summary?.cash;
+	const settledCash = cashMovement?.settled;
+	// An older Fair Finance can't settle sales and reports no settled cash.
+	const settleable = null !== settledCash && undefined !== settledCash;
 
 	return (
 		<Card style={ { marginTop: '16px' } }>
@@ -577,25 +700,33 @@ export default function EventCashOperations( {
 						</Notice>
 					</div>
 				) }
-				{ cashKnown && (
+				{ cashMovement && (
 					<p
 						style={ { margin: 0, padding: '16px' } }
 						data-testid="event-cash-movement"
 					>
-						{ sprintf(
-							/* translators: 1: cash received, 2: expenses paid from event cash, 3: difference */
-							__(
-								'Event cash: %1$s received, %2$s paid out, %3$s net cash movement. Not a counted cash balance; no opening float is included.',
-								'fair-events'
-							),
-							formatEuro( cashTotal ),
-							formatEuro( cashExpenses ),
-							formatEuro(
-								Math.round(
-									( cashTotal - cashExpenses ) * 100
-								) / 100
-							)
-						) }
+						{ settledCash > 0
+							? sprintf(
+									/* translators: 1: cash received, 2: cash kept by organizers and settled by budget transfers, 3: expenses paid from event cash, 4: what remains of these */
+									__(
+										'Event cash: %1$s received, %2$s settled by budget transfers, %3$s paid out, %4$s net cash movement. Not a counted cash balance; no opening float is included.',
+										'fair-events'
+									),
+									formatEuro( cashTotal ),
+									formatEuro( settledCash ),
+									formatEuro( cashExpenses ),
+									formatEuro( cashMovement.net_movement )
+								)
+							: sprintf(
+									/* translators: 1: cash received, 2: expenses paid from event cash, 3: difference */
+									__(
+										'Event cash: %1$s received, %2$s paid out, %3$s net cash movement. Not a counted cash balance; no opening float is included.',
+										'fair-events'
+									),
+									formatEuro( cashTotal ),
+									formatEuro( cashExpenses ),
+									formatEuro( cashMovement.net_movement )
+								) }
 					</p>
 				) }
 				<Panel>
@@ -670,6 +801,10 @@ export default function EventCashOperations( {
 					entry={ form.entry }
 					entryType={ form.entryType }
 					defaultDate={ defaultDate }
+					settleable={ settleable && ! budgetsLoading }
+					budgets={ budgets }
+					assignedBudgetId={ assignedBudgetId }
+					budgetsError={ budgetsError }
 					onSaved={ handleSaved }
 					onCancel={ () => setForm( null ) }
 				/>
@@ -710,12 +845,7 @@ export default function EventCashOperations( {
 								) }
 							</p>
 						) }
-					<p style={ { margin: 0 } }>
-						{ __(
-							'It is removed from this event’s totals and from Fair Finance accounting. Tickets and participants are not affected. This cannot be undone.',
-							'fair-events'
-						) }
-					</p>
+					<DeletionScope entry={ deleting } />
 				</ConfirmActionModal>
 			) }
 		</Card>

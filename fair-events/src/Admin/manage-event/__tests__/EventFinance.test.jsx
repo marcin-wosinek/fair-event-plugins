@@ -12,6 +12,8 @@ import {
 	fireEvent,
 	waitFor,
 	within,
+	act,
+	cleanup,
 } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
 import EventFinance from '../EventFinance.js';
@@ -766,4 +768,334 @@ describe( 'EventFinance — event-name entities in descriptions (#2399)', () => 
 			expect( table.querySelector( 'img, b' ) ).toBeNull();
 		}
 	);
+} );
+
+describe( 'EventFinance — cash settled by a transfer (#2872)', () => {
+	const personal = { id: 21, name: 'Ana', is_active: true };
+	const camp = { id: 3, name: 'Summer camp', is_active: true };
+	const closed = { id: 8, name: 'Camp 2025', is_active: false };
+	const SETTLEABLE = {
+		...VALENCIA,
+		cash: { settled: 0, net_movement: 335 },
+	};
+	const settledSale = {
+		kind: 'settled_sale',
+		id: 9,
+		entry_type: 'income',
+		amount: 100,
+		entry_date: '2026-07-19',
+		description: 'Gate sales',
+		event_date_id: 42,
+		payment_source: 'event_cash',
+		settlement: {
+			origin: 'created',
+			transfer_id: 77,
+			amount: 100,
+			entry_date: '2026-07-19',
+			description: 'Gate sales',
+			source_budget: personal,
+			target_budget: camp,
+		},
+	};
+	const historical = {
+		transfer_id: 55,
+		amount: 100,
+		entry_date: '2026-07-01',
+		description: 'Handed over',
+		source_budget: personal,
+		target_budget: closed,
+	};
+
+	/** Mock the tab, with an answer for the settled sales routes. */
+	const mockSettlement = ( options = {}, onSale = () => ( {} ) ) => {
+		mockApiFetchByPath( {
+			summary: SETTLEABLE,
+			budgets: [ personal, camp, closed ],
+			eventBudgetId: 3,
+			...options,
+		} );
+		const base = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation( ( request ) =>
+			request.path.startsWith( '/fair-finance/v1/settled-sales' )
+				? Promise.resolve().then( () => onSale( request ) )
+				: base( request )
+		);
+	};
+
+	const click = ( element ) =>
+		act( async () => {
+			fireEvent.click( element );
+		} );
+	const type = ( label, value ) =>
+		act( async () => {
+			fireEvent.change( screen.getByLabelText( label ), {
+				target: { value },
+			} );
+		} );
+	const button = ( name ) => screen.getByRole( 'button', { name } );
+	const optionNames = ( label ) =>
+		within( screen.getByLabelText( label ) )
+			.getAllByRole( 'option' )
+			.map( ( option ) => option.textContent );
+	const writes = () =>
+		apiFetch.mock.calls
+			.map( ( [ request ] ) => request )
+			.filter( ( { method } ) => method && 'GET' !== method );
+
+	const openIncomeForm = async ( props ) => {
+		renderTab( { defaultEntryDate: '2026-07-19', ...props } );
+		await screen.findByTestId( 'finance-headline' );
+		await click( button( 'Add income' ) );
+		await type( 'Amount (EUR)', '100' );
+	};
+	const openSales = async () => {
+		await screen.findByTestId( 'finance-headline' );
+		await click( screen.getByRole( 'button', { name: /^Cash sales/ } ) );
+		return screen.findByRole( 'table', { name: 'Cash sales' } );
+	};
+
+	it( 'creates a transfer into the event budget, offering active budgets only', async () => {
+		mockSettlement();
+		await openIncomeForm();
+		await click( screen.getByLabelText( /create a transfer/ ) );
+
+		expect( screen.getByLabelText( 'To budget' ) ).toHaveValue( '3' );
+		expect( optionNames( 'From budget' ) ).toEqual( [
+			'Choose a budget',
+			'Ana',
+			'Summer camp',
+		] );
+		expect( button( 'Save income' ) ).toHaveAttribute(
+			'aria-disabled',
+			'true'
+		);
+
+		// The same budget on both sides is refused.
+		await type( 'From budget', '3' );
+		expect( button( 'Save income' ) ).toHaveAttribute(
+			'aria-disabled',
+			'true'
+		);
+		await type( 'From budget', '21' );
+		await click( button( 'Save income' ) );
+
+		expect( writes() ).toEqual( [
+			{
+				path: '/fair-finance/v1/settled-sales',
+				method: 'POST',
+				data: {
+					amount: 100,
+					entry_date: '2026-07-19',
+					description: '',
+					settlement: 'create',
+					target_budget_id: 3,
+					source_budget_id: 21,
+					event_date_id: 42,
+				},
+			},
+		] );
+	} );
+
+	it( 'selects the event budget when the budgets load after the form opened', async () => {
+		mockSettlement();
+		const base = apiFetch.getMockImplementation();
+		let loadBudgets;
+		apiFetch.mockImplementation( ( request ) =>
+			'/fair-finance/v1/budgets' === request.path
+				? new Promise( ( resolve ) => {
+						loadBudgets = () =>
+							resolve( [ personal, camp, closed ] );
+					} )
+				: base( request )
+		);
+		await openIncomeForm();
+		await act( async () => loadBudgets() );
+		await click( screen.getByLabelText( /create a transfer/ ) );
+		expect( screen.getByLabelText( 'To budget' ) ).toHaveValue( '3' );
+	} );
+
+	it( 'explains an archived event budget and leaves the destination blank', async () => {
+		mockSettlement( { eventBudgetId: 8 } );
+		await openIncomeForm();
+		await click( screen.getByLabelText( /create a transfer/ ) );
+
+		expect( screen.getByLabelText( 'To budget' ) ).toHaveValue( '' );
+		expect(
+			screen.getAllByText(
+				'The event’s budget “Camp 2025” is archived, so it is not selected.'
+			).length
+		).toBeGreaterThan( 0 );
+	} );
+
+	it( 'links a matching transfer, also into an archived budget', async () => {
+		mockSettlement( {}, ( { method } ) =>
+			method
+				? settledSale
+				: { transfers: [ historical ], total: 1, pages: 1 }
+		);
+		await openIncomeForm();
+		await click( screen.getByLabelText( /link an existing transfer/ ) );
+		expect( optionNames( 'To budget' ) ).toContain(
+			'Camp 2025 (archived)'
+		);
+		await type( 'To budget', '8' );
+
+		const choice = await screen.findByLabelText(
+			'#55, €100.00 on 2026-07-01, Ana → Camp 2025 (archived)'
+		);
+		await click( choice );
+		// Another amount no longer matches the chosen transfer.
+		await type( 'Amount (EUR)', '90' );
+		expect( button( 'Save income' ) ).toHaveAttribute(
+			'aria-disabled',
+			'true'
+		);
+		await type( 'Amount (EUR)', '100' );
+		await click( button( 'Save income' ) );
+
+		expect( writes()[ 0 ].data ).toEqual( {
+			amount: 100,
+			entry_date: '2026-07-19',
+			description: '',
+			settlement: 'link',
+			target_budget_id: 8,
+			transfer_id: 55,
+			event_date_id: 42,
+		} );
+	} );
+
+	it( 'shows the settlement of a saved sale and the authoritative movement', async () => {
+		mockSettlement( {
+			summary: {
+				...SETTLEABLE,
+				cash: { settled: 100, net_movement: 230 },
+			},
+			incomeEntries: [ settledSale ],
+		} );
+		renderTab();
+		const table = await openSales();
+
+		expect(
+			within( table ).getByRole( 'link', {
+				name: 'Settled by transfer #77: €100.00 on 2026-07-19, Ana → Summer camp',
+			} )
+		).toHaveAttribute(
+			'href',
+			'admin.php?page=fair-finance-entries&entry_id=77'
+		);
+		expect( screen.getByTestId( 'event-cash-movement' ) ).toHaveTextContent(
+			'€335.00 received, €100.00 settled by budget transfers, €0.00 paid out, €230.00 net cash movement'
+		);
+	} );
+
+	it( 'keeps the form and shows why a correction was refused', async () => {
+		mockSettlement( { incomeEntries: [ settledSale ] }, () =>
+			Promise.reject( {
+				code: 'rest_budget_archived',
+				message: 'The budget “Ana” is archived. Reactivate it first.',
+			} )
+		);
+		renderTab();
+		const table = await openSales();
+		await click( within( table ).getByRole( 'button', { name: 'Edit' } ) );
+		expect(
+			screen.queryByLabelText( 'Still with the event' )
+		).not.toBeInTheDocument();
+		await type( 'Amount (EUR)', '90' );
+		await click( button( 'Save income' ) );
+
+		expect( writes()[ 0 ] ).toMatchObject( {
+			path: '/fair-finance/v1/settled-sales/9',
+			method: 'PUT',
+			data: { amount: 90, settlement: 'create', source_budget_id: 21 },
+		} );
+		expect( screen.getByLabelText( 'Amount (EUR)' ) ).toHaveValue( '90' );
+		expect(
+			screen.getAllByText( /Reactivate it first/ ).length
+		).toBeGreaterThan( 0 );
+	} );
+
+	it.each( [
+		[ 'created', /Transfer #77 .* is deleted with it/ ],
+		[ 'existing', /Transfer #77 .* stays in Fair Finance/ ],
+	] )(
+		'says what deleting a sale with a transfer of origin %s does',
+		async ( origin, text ) => {
+			mockSettlement( {
+				incomeEntries: [
+					{
+						...settledSale,
+						settlement: { ...settledSale.settlement, origin },
+					},
+				],
+			} );
+			renderTab();
+			const table = await openSales();
+			await click(
+				within( table ).getByRole( 'button', {
+					name: /^More actions for/,
+				} )
+			);
+			await click( screen.getByRole( 'menuitem', { name: 'Delete' } ) );
+			const dialog = screen.getByRole( 'dialog' );
+			expect( within( dialog ).getByText( text ) ).toBeInTheDocument();
+			await click(
+				within( dialog ).getByRole( 'button', {
+					name: 'Delete income',
+				} )
+			);
+			expect( writes()[ 0 ] ).toMatchObject( {
+				path: '/fair-finance/v1/settled-sales/9',
+				method: 'DELETE',
+			} );
+		}
+	);
+
+	it( 'replaces ordinary cash income when it is settled later', async () => {
+		mockSettlement( {
+			incomeEntries: [
+				{
+					id: 9,
+					entry_type: 'income',
+					amount: 100,
+					entry_date: '2026-07-19',
+					description: 'Gate sales',
+					event_date_id: 42,
+					payment_source: 'event_cash',
+				},
+			],
+		} );
+		renderTab();
+		const table = await openSales();
+		await click( within( table ).getByRole( 'button', { name: 'Edit' } ) );
+		await click( screen.getByLabelText( /create a transfer/ ) );
+		await type( 'From budget', '21' );
+		await click( button( 'Save income' ) );
+		expect( writes()[ 0 ] ).toMatchObject( {
+			path: '/fair-finance/v1/settled-sales',
+			method: 'POST',
+			data: { replaces_entry_id: 9, event_date_id: 42 },
+		} );
+	} );
+
+	it( 'offers no settlement with a Fair Finance that lacks it, nor to users without access', async () => {
+		mockSettlement( {
+			summary: {
+				...VALENCIA,
+				cash: { settled: null, net_movement: 335 },
+			},
+		} );
+		await openIncomeForm();
+		expect(
+			screen.queryByLabelText( /create a transfer/ )
+		).not.toBeInTheDocument();
+		cleanup();
+
+		mockSettlement();
+		renderTab( { financeManageable: false } );
+		await screen.findByTestId( 'finance-headline' );
+		expect(
+			screen.queryByRole( 'button', { name: 'Add income' } )
+		).not.toBeInTheDocument();
+	} );
 } );

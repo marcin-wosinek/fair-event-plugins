@@ -98,6 +98,53 @@ class EventFinanceSummaryTest extends TestCase {
 	}
 
 	/**
+	 * Settled cash counts once as sales, and the cash movement is Fair
+	 * Finance's own figure. An older Fair Finance reports no settled cash.
+	 *
+	 * @return void
+	 */
+	public function test_cash_movement_is_passed_through() {
+		$input = array(
+			'currency' => 'EUR',
+			'online'   => array(
+				'transactions' => array(),
+				'unallocated'  => 0,
+			),
+			'finance'  => self::finance(
+				array(
+					'cash_income'       => 140,
+					'net_cash_movement' => 40,
+				)
+			),
+		);
+
+		$older = EventFinanceSummary::calculate( $input );
+		$this->assertSame(
+			array(
+				'settled'      => null,
+				'net_movement' => 40.0,
+			),
+			$older['cash']
+		);
+
+		$input['finance']['settled_cash_income'] = 100;
+
+		$summary = EventFinanceSummary::calculate( $input );
+		$this->assertSame(
+			array(
+				'settled'      => 100.0,
+				'net_movement' => 40.0,
+			),
+			$summary['cash']
+		);
+		$this->assertSame( 140.0, $summary['sales']['total'] );
+		$this->assertSame( 140.0, $summary['net_result'] );
+
+		$input['finance'] = null;
+		$this->assertNull( EventFinanceSummary::calculate( $input )['cash'] );
+	}
+
+	/**
 	 * The ticket example: €3,950.00 − €340.78 = €3,609.22.
 	 *
 	 * @return void

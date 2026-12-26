@@ -33,7 +33,7 @@ Each concept has exactly one owner.
 | Mailing consent                | Fair Audience           | `email_profile` and `status` on the profile, `fair_audience_email_consent_log`                     |
 | Payment provider interaction   | Fair Payments Connector | `fair_payment_transactions`, `fair_payment_line_items`, `fair_payment_log`, saved settlements      |
 | Ticket purchase history        | Fair Events             | `fair_events_signup_payment_links`, `fair_events_ticket_refunds`                                   |
-| Accounting and reconciliation  | Fair Finance            | `fair_payment_financial_entries`, `fair_payment_budgets`, bank accounts, reconciliation decisions  |
+| Accounting and reconciliation  | Fair Finance            | `fair_payment_financial_entries`, `fair_payment_budgets`, `fair_finance_settled_sales`, bank accounts, reconciliation decisions  |
 | Form definitions and answers   | Fair Form               | Question blocks, `fair_audience_questionnaire_submissions`, `fair_audience_questionnaire_answers`  |
 
 **A table prefix does not name the owner.** Fair Finance's entries and budgets
@@ -85,6 +85,7 @@ that no longer exists.
 | `event_participant_id`              | A **relationship**: one participant's role on one event date                       | A registration. Several purchases on a date share one relationship                                           |
 | `purchaser_` / `holder_participant_id` | Who bought a ticket, and who holds it now                                       | Each other, once a ticket was transferred                                                                    |
 | Financial entry `id`                | One accounting line in Fair Finance                                                | A transaction. One bank entry may cover many                                                                 |
+| Settled sale `id`                   | One event cash sale settled by a budget transfer                                   | A financial entry, although the event's cash list shows both (`kind` tells them apart)                        |
 
 - Store the most specific ID. Registrations, answers and entries belong to an
   `event_date_id`, not to the post.
@@ -308,6 +309,18 @@ the decision that a bank entry settles certain payments.
   a transfer, and answers 409 `rest_budget_archived` naming the budget. Notes
   and tags stay editable. The entry write methods return that `WP_Error`, so
   callers must check for it.
+- **A cash sale settled by a transfer is not an entry.** When an organizer keeps
+  event cash, `Services\SettledSales` stores the sale and its transfer in one
+  transaction, and is the only writer of both. The sale counts once as event
+  income; only the transfer changes budgets and appears in Entries. A transfer
+  created with the sale is changed and deleted with it. A transfer that existed
+  before is only linked, never written, and is released when the sale is
+  deleted. Every other write that would change a linked transfer's amount, date,
+  budgets or event answers 409 `rest_transfer_settles_sale`, and its budgets
+  can't be deleted; notes, tags and participants stay editable. Deleting the
+  event date removes its sales and leaves their transfers as ordinary ones.
+  Fair Events records and shows settled sales through the REST API, and takes
+  the event's cash movement from Fair Finance instead of deriving it.
 - **Consumers may** link a budget by ID, as an event does, and read totals.
   They don't create entries or choose allocations. A link to an archived budget
   stays saved and resolves to no budget, with no fallback to another rule, until
