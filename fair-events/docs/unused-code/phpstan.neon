@@ -1,0 +1,28 @@
+# Report-only unused-code scan of fair-events (#2900). See README.md.
+# UNUSED_CODE_TOOLS is the temporary directory holding the pinned scanners.
+parameters:
+    # Level 4 is the first level that reports unused private members and
+    # unreachable code.
+    level: 4
+    phpVersion: 70400
+    # WordPress docblocks are not reliable enough to call a check redundant.
+    treatPhpDocTypesAsCertain: false
+    tmpDir: %env.UNUSED_CODE_TOOLS%/phpstan-cache
+    paths:
+        - ../../src
+        - ../../fair-events.php
+        - ../../uninstall.php
+    excludePaths:
+        analyse:
+            - ../../src/*/__tests__/*
+    bootstrapFiles:
+        - phpstan-bootstrap.php
+        - ../../vendor/autoload.php
+    scanFiles:
+        - %env.UNUSED_CODE_TOOLS%/php/vendor/php-stubs/wordpress-stubs/wordpress-stubs.php
+        - ../../vendor/fair-events/shared/bootstrap.php
+    # Values differ per site, so no path or comparison may rely on them.
+    dynamicConstantNames:
+        - ABSPATH
+        - FAIR_EVENTS_PLUGIN_DIR
+        - FAIR_EVENTS_PLUGIN_URL

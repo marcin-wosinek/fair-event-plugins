@@ -17,3 +17,4 @@ scripts
 .env.example
 assets/.DS_Store
 svn
+docs/unused-code
