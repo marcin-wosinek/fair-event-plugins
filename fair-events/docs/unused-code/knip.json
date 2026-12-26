@@ -1,0 +1,40 @@
+{
+	"$schema": "https://unpkg.com/knip@6.58.0/schema.json",
+	"workspaces": {
+		"fair-events": {
+			"entry": [
+				"src/blocks/event-dates/editor.js!",
+				"src/blocks/events-list/editor.js!",
+				"src/blocks/events-calendar/editor.js!",
+				"src/blocks/events-week/editor.js!",
+				"src/blocks/event-proposal/editor.js!",
+				"src/blocks/event-proposal/frontend.js!",
+				"src/blocks/event-info/editor.js!",
+				"src/blocks/other-sessions/editor.js!",
+				"src/blocks/event-prices/editor.js!",
+				"src/blocks/venue-info/editor.js!",
+				"src/blocks/event-signup/editor.js!",
+				"src/blocks/event-signup/frontend.js!",
+				"src/blocks/sales-open-content/editor.js!",
+				"src/blocks/get-tickets/editor.js!",
+				"src/blocks/calendar-button/editor.js!",
+				"src/blocks/calendar-button/frontend.js!",
+				"src/Admin/settings/index.js!",
+				"src/Admin/shared-signup-blocks/index.js!",
+				"src/Admin/event-meta-box/index.js!",
+				"src/Admin/calendar/index.js!",
+				"src/Admin/manage-event/index.js!",
+				"src/Admin/event-statistics/index.js!",
+				"src/Admin/payment-history/index.js!",
+				"src/Admin/all-events/index.js!",
+				"src/Admin/venues/index.js!",
+				"src/Admin/checkout-diagnostics/index.js!",
+				"src/Admin/event-notifications/index.js!",
+				"src/blocks/events-calendar/view.js!",
+				"src/blocks/events-week/view.js!"
+			],
+			"project": [ "src/**/*.{js,jsx}!", "!src/**/__tests__/**!" ],
+			"webpack": false
+		}
+	}
+}
