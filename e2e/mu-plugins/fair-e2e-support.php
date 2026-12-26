@@ -208,6 +208,18 @@ function pll_get_term( $term_id, $language = '' ) {
 	return isset( $translations[ $term_id ][ $language ] ) ? (int) $translations[ $term_id ][ $language ] : false;
 }
 
+/**
+ * Test-only Polylang term translations (#2877), from the configured
+ * `term_translations`.
+ *
+ * @param int $term_id Term ID.
+ * @return int[] Language slug => term ID, empty without translations.
+ */
+function pll_get_term_translations( $term_id ) {
+	$translations = (array) ( fair_e2e_polylang_query()['term_translations'] ?? array() );
+	return array_map( 'intval', (array) ( $translations[ $term_id ] ?? array() ) );
+}
+
 // Polylang's private language taxonomy, for the query stub below.
 add_action(
 	'init',

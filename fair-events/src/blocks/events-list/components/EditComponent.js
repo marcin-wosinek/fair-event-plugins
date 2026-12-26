@@ -7,6 +7,7 @@ import {
 	SelectControl,
 	CheckboxControl,
 	Notice,
+	ToggleControl,
 } from '@wordpress/components';
 import { useSelect } from '@wordpress/data';
 import { __, sprintf } from '@wordpress/i18n';
@@ -35,7 +36,12 @@ import {
  * @return {JSX.Element} The edit component
  */
 export default function EditComponent( { attributes, setAttributes } ) {
-	const { categories, displayPattern, eventSources } = attributes;
+	const {
+		categories,
+		displayPattern,
+		eventSources,
+		showUntranslatedEvents = true,
+	} = attributes;
 	const timePeriods = normalizeTimeFilters( attributes );
 	const periodOptions = [
 		{ value: PERIOD_PAST, label: __( 'Past', 'fair-events' ) },
@@ -216,6 +222,21 @@ export default function EditComponent( { attributes, setAttributes } ) {
 							</p>
 						) }
 					</fieldset>
+					<ToggleControl
+						__nextHasNoMarginBottom
+						label={ __(
+							'Show untranslated events',
+							'fair-events'
+						) }
+						checked={ showUntranslatedEvents }
+						onChange={ ( value ) =>
+							setAttributes( { showUntranslatedEvents: value } )
+						}
+						help={ __(
+							'On a multilingual site, events without a published translation link to their original page. Turn off to list only events in the page’s language.',
+							'fair-events'
+						) }
+					/>
 					<CategorySelector
 						selectedCategories={ categories }
 						onChange={ ( ids ) =>

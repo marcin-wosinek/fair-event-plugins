@@ -209,6 +209,13 @@ class QueryHelper {
 	const LANGUAGE_FALLBACK_VAR = 'fair_events_language_fallback';
 
 	/**
+	 * Query var, read only alongside LANGUAGE_FALLBACK_VAR: also list an event
+	 * without a post in the page's language, through its published primary
+	 * post (#2877).
+	 */
+	const SHOW_UNTRANSLATED_VAR = 'fair_events_show_untranslated';
+
+	/**
 	 * Query var holding the default-language fallback state that
 	 * filter_language_fallback_types() reads: the managed post types and the
 	 * default language's term_taxonomy_id.
@@ -231,6 +238,11 @@ class QueryHelper {
 	 * a query filtered by a translated category, so the resolved posts are
 	 * restricted to the page's language here.
 	 *
+	 * With SHOW_UNTRANSLATED_VAR, an event without such a post resolves to
+	 * its published primary post instead. Polylang has already mapped the
+	 * queried categories to the page's language by now, so they are widened
+	 * to their translations for that post to match its own (#2877).
+	 *
 	 * Left untouched, joining primary posts only: a query that asked for a
 	 * language itself, a request without a current language, and post types
 	 * Polylang does not manage.
@@ -247,7 +259,29 @@ class QueryHelper {
 
 		// Always overwritten; never trust a state passed in by a caller.
 		$state = self::language_context( $query );
+		if ( $state ) {
+			$state['show_untranslated'] = (bool) $query->get( self::SHOW_UNTRANSLATED_VAR );
+		}
 		$query->set( self::TRANSLATION_STATE_VAR, $state ? $state : '' );
+
+		$tax_query = $query->get( 'tax_query' );
+		if ( self::shows_untranslated( $query ) && is_array( $tax_query ) ) {
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+			$query->set( 'tax_query', self::expand_category_clauses( $tax_query ) );
+		}
+	}
+
+	/**
+	 * Whether a query lists untranslated events through their primary post.
+	 * Requires the event join, which then picks each event's one post.
+	 *
+	 * @param \WP_Query $query Query object.
+	 * @return bool
+	 */
+	private static function shows_untranslated( $query ) {
+		$state = self::translation_state( $query );
+
+		return $state && ! empty( $state['show_untranslated'] ) && isset( $query->query_vars['fair_events_date_query'] );
 	}
 
 	/**
@@ -282,6 +316,20 @@ class QueryHelper {
 	 *                    when the query does not follow a page language.
 	 */
 	private static function language_context( $query ) {
+		if ( self::has_explicit_language( is_array( $query->query ) ? $query->query : array() ) ) {
+			return null;
+		}
+
+		return self::page_language( (array) $query->get( 'post_type' ) );
+	}
+
+	/**
+	 * The page's Polylang language, for listing posts of the given types.
+	 *
+	 * @param array $post_types Queried post types.
+	 * @return array|null See language_context().
+	 */
+	private static function page_language( array $post_types ) {
 		if ( ! function_exists( 'pll_default_language' ) || ! function_exists( 'pll_current_language' ) || ! function_exists( 'pll_is_translated_post_type' ) ) {
 			return null;
 		}
@@ -291,11 +339,7 @@ class QueryHelper {
 			return null;
 		}
 
-		if ( self::has_explicit_language( is_array( $query->query ) ? $query->query : array() ) ) {
-			return null;
-		}
-
-		$post_types    = array_values( array_filter( (array) $query->get( 'post_type' ), 'is_string' ) );
+		$post_types    = array_values( array_filter( $post_types, 'is_string' ) );
 		$managed_types = array_values( array_filter( $post_types, 'pll_is_translated_post_type' ) );
 		if ( empty( $managed_types ) ) {
 			return null;
@@ -346,9 +390,11 @@ class QueryHelper {
 	 * SQL resolving each event to the one post displayed for it: a published
 	 * linked post in the current language, or, in the default language only,
 	 * one with no language. The primary post wins among equals, then the
-	 * lowest post ID. Events without such a post are absent.
+	 * lowest post ID. An event without such a post is absent, unless
+	 * `show_untranslated` is set and its primary post is published.
 	 *
-	 * @param array $state State from language_context().
+	 * @param array $state State from language_context(), optionally with
+	 *                     `show_untranslated`.
 	 * @return string Prepared SQL yielding `event_date_id` and `post_id`.
 	 */
 	private static function displayed_posts_sql( array $state ) {
@@ -358,32 +404,121 @@ class QueryHelper {
 		$managed_types = array_map( 'strval', $state['managed_types'] );
 		$type_list     = implode( ', ', array_fill( 0, count( $post_types ), '%s' ) );
 		$eligible      = 'fair_lang.object_id IS NOT NULL';
-		$args          = array_merge( array( $wpdb->posts, $wpdb->term_relationships, (int) $state['language_tt_id'] ), $post_types );
+		$eligible_args = array();
 
 		if ( $state['is_default'] ) {
-			$managed_list = implode( ', ', array_fill( 0, count( $managed_types ), '%s' ) );
-			$eligible     = "( {$eligible} OR ( fair_post.post_type IN ( {$managed_list} ) AND NOT EXISTS ( SELECT 1 FROM %i fair_any_tr INNER JOIN %i fair_any_tt ON fair_any_tt.term_taxonomy_id = fair_any_tr.term_taxonomy_id WHERE fair_any_tr.object_id = fair_post.ID AND fair_any_tt.taxonomy = 'language' ) ) )";
-			$args         = array_merge( $args, $managed_types, array( $wpdb->term_relationships, $wpdb->term_taxonomy ) );
+			$managed_list  = implode( ', ', array_fill( 0, count( $managed_types ), '%s' ) );
+			$eligible      = "( {$eligible} OR ( fair_post.post_type IN ( {$managed_list} ) AND NOT EXISTS ( SELECT 1 FROM %i fair_any_tr INNER JOIN %i fair_any_tt ON fair_any_tt.term_taxonomy_id = fair_any_tr.term_taxonomy_id WHERE fair_any_tr.object_id = fair_post.ID AND fair_any_tt.taxonomy = 'language' ) ) )";
+			$eligible_args = array_merge( $managed_types, array( $wpdb->term_relationships, $wpdb->term_taxonomy ) );
+		}
+
+		$join_args = array_merge( array( $wpdb->posts, $wpdb->term_relationships, (int) $state['language_tt_id'] ), $post_types );
+		if ( empty( $state['show_untranslated'] ) ) {
+			$other_posts = 'MIN( CASE WHEN fair_link.is_primary = 1 THEN fair_post.ID END ), MIN( fair_post.ID )';
+			$listed      = $eligible;
+			$args        = array_merge( $join_args, $eligible_args );
+		} else {
+			$other_posts = "MIN( CASE WHEN {$eligible} AND fair_link.is_primary = 1 THEN fair_post.ID END ), MIN( CASE WHEN {$eligible} THEN fair_post.ID END ), MIN( CASE WHEN fair_link.is_primary = 1 THEN fair_post.ID END )";
+			$listed      = "( {$eligible} OR fair_link.is_primary = 1 )";
+			$args        = array_merge( $eligible_args, $eligible_args, $join_args, $eligible_args );
 		}
 
 		$links_sql = self::event_links_sql();
 
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $links_sql is prepared without string values; $type_list and $eligible are static templates whose values are in $args.
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $links_sql is prepared without string values; $type_list, $other_posts and $listed are static templates whose values are in $args.
 		return $wpdb->prepare(
 			"SELECT fair_link.event_date_id, COALESCE(
 				MIN( CASE WHEN fair_lang.object_id IS NOT NULL AND fair_link.is_primary = 1 THEN fair_post.ID END ),
 				MIN( CASE WHEN fair_lang.object_id IS NOT NULL THEN fair_post.ID END ),
-				MIN( CASE WHEN fair_link.is_primary = 1 THEN fair_post.ID END ),
-				MIN( fair_post.ID )
+				{$other_posts}
 			) AS post_id
 			FROM ( {$links_sql} ) AS fair_link
 			INNER JOIN %i fair_post ON fair_post.ID = fair_link.post_id
 			LEFT JOIN %i fair_lang ON fair_lang.object_id = fair_post.ID AND fair_lang.term_taxonomy_id = %d
-			WHERE fair_post.post_status = 'publish' AND fair_post.post_type IN ( {$type_list} ) AND {$eligible}
+			WHERE fair_post.post_status = 'publish' AND fair_post.post_type IN ( {$type_list} ) AND {$listed}
 			GROUP BY fair_link.event_date_id",
 			$args
 		);
 		// phpcs:enable
+	}
+
+	/**
+	 * The one post displayed for each event on a page in the current
+	 * language, for lists that don't go through WP_Query. Follows the same
+	 * rules as apply_translation_links().
+	 *
+	 * @param string[] $post_types        Listed post types.
+	 * @param bool     $show_untranslated Whether an event without a post in the
+	 *                                    page's language uses its primary post.
+	 * @return array<int, int>|null Post IDs keyed by the single or master event
+	 *                              date ID; events without a displayed post are
+	 *                              absent. Null when no page language applies.
+	 */
+	public static function displayed_post_ids( array $post_types, $show_untranslated ) {
+		global $wpdb;
+
+		$state = self::page_language( $post_types );
+		if ( ! $state ) {
+			return null;
+		}
+		$state['show_untranslated'] = (bool) $show_untranslated;
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- displayed_posts_sql() returns prepared SQL; per-render lookup on the plugin's own tables.
+		$rows = $wpdb->get_results( self::displayed_posts_sql( $state ) );
+
+		$post_ids = array();
+		foreach ( (array) $rows as $row ) {
+			$post_ids[ (int) $row->event_date_id ] = (int) $row->post_id;
+		}
+
+		return $post_ids;
+	}
+
+	/**
+	 * Add every translation of the given categories, so posts in any language
+	 * match. Unchanged when Polylang does not manage categories.
+	 *
+	 * @param int[] $category_ids Category term IDs.
+	 * @return int[] Unique term IDs.
+	 */
+	public static function expand_categories( array $category_ids ) {
+		$category_ids = array_map( 'intval', $category_ids );
+
+		if ( function_exists( 'pll_is_translated_taxonomy' ) && function_exists( 'pll_get_term_translations' ) && pll_is_translated_taxonomy( 'category' ) ) {
+			foreach ( $category_ids as $category_id ) {
+				$category_ids = array_merge( $category_ids, array_map( 'intval', array_values( (array) pll_get_term_translations( $category_id ) ) ) );
+			}
+		}
+
+		return array_values( array_unique( $category_ids ) );
+	}
+
+	/**
+	 * Apply expand_categories() to a taxonomy query's clauses, at any depth,
+	 * that match or exclude any of the given category IDs.
+	 *
+	 * @param array $tax_query Taxonomy query.
+	 * @return array Taxonomy query.
+	 */
+	private static function expand_category_clauses( array $tax_query ) {
+		foreach ( $tax_query as $key => $clause ) {
+			if ( ! is_array( $clause ) ) {
+				continue;
+			}
+			if ( ! isset( $clause['taxonomy'] ) ) {
+				$tax_query[ $key ] = self::expand_category_clauses( $clause );
+				continue;
+			}
+			if (
+				'category' === $clause['taxonomy']
+				&& 'term_id' === ( $clause['field'] ?? 'term_id' )
+				&& in_array( strtoupper( (string) ( $clause['operator'] ?? 'IN' ) ), array( 'IN', 'NOT IN' ), true )
+			) {
+				$tax_query[ $key ]['terms'] = self::expand_categories( (array) ( $clause['terms'] ?? array() ) );
+			}
+		}
+
+		return $tax_query;
 	}
 
 	/**
@@ -433,6 +568,10 @@ class QueryHelper {
 	 * Polylang's own default-language condition (see
 	 * filter_language_fallback_types()).
 	 *
+	 * A query that shows untranslated events drops Polylang's clause in any
+	 * page language instead: the event join already picks each event's one
+	 * displayed post, which may be in another language (#2877).
+	 *
 	 * Hooked on `pre_get_posts`, after Polylang's `parse_query` has added its
 	 * clause and before WP_Query parses the taxonomy query, orders and
 	 * paginates.
@@ -447,21 +586,32 @@ class QueryHelper {
 		// The state is set below; never trust one passed in by a caller.
 		$query->set( self::LANGUAGE_FALLBACK_STATE_VAR, '' );
 
-		$context = self::language_context( $query );
-		if ( ! $context || ! $context['is_default'] ) {
+		$context   = self::language_context( $query );
+		$tax_query = $query->get( 'tax_query' );
+		if ( ! $context || ! is_array( $tax_query ) ) {
+			return;
+		}
+
+		if ( self::shows_untranslated( $query ) ) {
+			foreach ( $tax_query as $key => $clause ) {
+				if ( self::is_automatic_language_clause( $clause, $context['language_tt_id'] ) ) {
+					unset( $tax_query[ $key ] );
+				}
+			}
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+			$query->set( 'tax_query', $tax_query );
+			return;
+		}
+
+		if ( ! $context['is_default'] ) {
 			return;
 		}
 		$managed_types = $context['managed_types'];
 		$default_tt_id = $context['language_tt_id'];
 
-		$tax_query = $query->get( 'tax_query' );
-		if ( ! is_array( $tax_query ) ) {
-			return;
-		}
-
 		$replaced = false;
 		foreach ( $tax_query as $key => $clause ) {
-			if ( 'relation' === $key || ! self::is_default_language_clause( $clause, $default_tt_id ) ) {
+			if ( 'relation' === $key || ! self::is_automatic_language_clause( $clause, $default_tt_id ) ) {
 				continue;
 			}
 			$tax_query[ $key ] = array(
@@ -562,14 +712,13 @@ class QueryHelper {
 	}
 
 	/**
-	 * Whether a clause is Polylang's automatic clause for the default
-	 * language alone.
+	 * Whether a clause is Polylang's automatic clause for one language alone.
 	 *
-	 * @param mixed $clause        Taxonomy query clause.
-	 * @param int   $default_tt_id Default language term_taxonomy_id.
+	 * @param mixed $clause         Taxonomy query clause.
+	 * @param int   $language_tt_id Language term_taxonomy_id.
 	 * @return bool
 	 */
-	private static function is_default_language_clause( $clause, $default_tt_id ) {
+	private static function is_automatic_language_clause( $clause, $language_tt_id ) {
 		if ( ! is_array( $clause ) || 'language' !== ( $clause['taxonomy'] ?? '' ) ) {
 			return false;
 		}
@@ -577,7 +726,7 @@ class QueryHelper {
 			return false;
 		}
 
-		return array( $default_tt_id ) === array_values( array_map( 'intval', (array) ( $clause['terms'] ?? array() ) ) );
+		return array( $language_tt_id ) === array_values( array_map( 'intval', (array) ( $clause['terms'] ?? array() ) ) );
 	}
 
 	/**

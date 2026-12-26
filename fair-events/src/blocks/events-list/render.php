@@ -25,6 +25,7 @@ $time_filter        = EventsListTimeFilters::mode( $time_periods );
 $categories         = $attributes['categories'] ?? array();
 $display_pattern    = $attributes['displayPattern'] ?? 'default';
 $event_source_slugs = $attributes['eventSources'] ?? array();
+$show_untranslated  = (bool) ( $attributes['showUntranslatedEvents'] ?? true );
 
 $current_time = current_time( 'Y-m-d H:i:s' );
 
@@ -58,7 +59,8 @@ add_filter( 'posts_where', array( 'FairEvents\\Helpers\\QueryHelper', 'filter_by
 add_filter( 'posts_groupby', array( 'FairEvents\\Helpers\\QueryHelper', 'group_by_post' ), 10, 2 );
 add_filter( 'posts_orderby', array( 'FairEvents\\Helpers\\QueryHelper', 'order_by_dates' ), 10, 2 );
 // Polylang: each event resolves to its linked post in the page's language
-// (#2796).
+// (#2796), or to its original post when the block shows untranslated events
+// (#2877).
 add_action( 'pre_get_posts', array( 'FairEvents\\Helpers\\QueryHelper', 'apply_translation_links' ), 20 );
 // Polylang: unassigned event posts count as default-language posts (#2786).
 add_action( 'pre_get_posts', array( 'FairEvents\\Helpers\\QueryHelper', 'apply_language_fallback' ), 20 );
@@ -70,6 +72,7 @@ $query_args = array(
 	'fair_events_date_query'           => $query_args_date_filter,
 	'fair_events_order'                => $query_order,
 	QueryHelper::LANGUAGE_FALLBACK_VAR => true,
+	QueryHelper::SHOW_UNTRANSLATED_VAR => $show_untranslated,
 );
 
 if ( ! empty( $categories ) ) {
@@ -96,6 +99,7 @@ $query_loop_filter_callback = function ( $query, $block ) use ( $query_args ) { 
 		$query['fair_events_date_query']             = $query_args['fair_events_date_query'];
 		$query['fair_events_order']                  = $query_args['fair_events_order'];
 		$query[ QueryHelper::LANGUAGE_FALLBACK_VAR ] = true;
+		$query[ QueryHelper::SHOW_UNTRANSLATED_VAR ] = $query_args[ QueryHelper::SHOW_UNTRANSLATED_VAR ];
 		if ( isset( $query_args['tax_query'] ) ) {
 			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
 			$query['tax_query'] = $query_args['tax_query'];
@@ -119,8 +123,10 @@ if ( $has_time_periods && PatternResolver::TYPE_QUERY_LOOP === $resolved['type']
 		$range_start,
 		$range_end,
 		array(
-			'categories'         => $categories,
-			'event_source_slugs' => is_array( $event_source_slugs ) ? $event_source_slugs : array(),
+			'categories'           => $categories,
+			'event_source_slugs'   => is_array( $event_source_slugs ) ? $event_source_slugs : array(),
+			'follow_page_language' => true,
+			'show_untranslated'    => $show_untranslated,
 		)
 	);
 

@@ -98,3 +98,13 @@ function pll_is_translated_taxonomy( $taxonomy ) {
 function pll_get_term( $term_id, $language ) {
 	return $GLOBALS['_fair_query_pll']['categories'][ $term_id ][ $language ] ?? false;
 }
+
+/**
+ * Stub for a term's Polylang translations.
+ *
+ * @param int $term_id Term ID.
+ * @return int[]
+ */
+function pll_get_term_translations( $term_id ) {
+	return $GLOBALS['_fair_query_pll']['categories'][ $term_id ] ?? array();
+}
