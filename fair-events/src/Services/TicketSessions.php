@@ -212,7 +212,7 @@ class TicketSessions {
 
 		return array(
 			'start' => $items[0]->start_datetime,
-			'end'   => '' !== $end && ! 0 === strpos( $end, '0000' ) ? $end : null,
+			'end'   => '' !== $end && 0 !== strpos( $end, '0000' ) ? $end : null,
 		);
 	}
 }

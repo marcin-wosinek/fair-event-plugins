@@ -122,6 +122,35 @@ describe( 'sessionWhenLabel', () => {
 	it( 'gives no time for a session without a linked schedule item', () => {
 		expect( sessionWhenLabel( { start: null, end: null } ) ).toBe( '' );
 	} );
+
+	it( 'gives the start alone for a session without a known end', () => {
+		const label = sessionWhenLabel( {
+			start: '2026-12-12 22:00:00',
+			end: null,
+		} );
+		expect( label ).toMatch( /2026/ );
+		expect( label ).not.toMatch( /–/ );
+	} );
+
+	it( 'gives only the end time when the session ends the same day', () => {
+		const [ start, end ] = sessionWhenLabel( {
+			start: '2026-12-12 10:00:00',
+			end: '2026-12-12 12:00:00',
+		} ).split( ' – ' );
+		expect( start ).toMatch( /2026/ );
+		expect( end ).toMatch( /12:00/ );
+		expect( end ).not.toMatch( /2026/ );
+	} );
+
+	it( 'gives the full end date and time when the session ends on another day', () => {
+		const [ start, end ] = sessionWhenLabel( {
+			start: '2026-12-31 22:00:00',
+			end: '2027-01-01 01:30:00',
+		} ).split( ' – ' );
+		expect( start ).toMatch( /2026/ );
+		expect( end ).toMatch( /2027/ );
+		expect( end ).toMatch( /1:30/ );
+	} );
 } );
 
 describe( 'occurrenceWhenLabel', () => {
@@ -186,6 +215,20 @@ describe( 'TicketDetail', () => {
 		expect(
 			screen.getByText( 'Date and time not set' )
 		).toBeInTheDocument();
+	} );
+
+	it( 'shows when an overnight session ends', async () => {
+		const overnight = {
+			...detail().sessions[ 0 ],
+			start: '2026-12-31 22:00:00',
+			end: '2027-01-01 01:30:00',
+		};
+		apiFetch.mockResolvedValueOnce( detail( { sessions: [ overnight ] } ) );
+		renderDetail();
+
+		expect(
+			await screen.findByText( sessionWhenLabel( overnight ) )
+		).toHaveTextContent( /2026.* – .*2027/ );
 	} );
 
 	it( 'explains a ticket kept after its registration was deleted and still offers its refund', async () => {

@@ -32,6 +32,10 @@
  * and nothing else: not an unselected date, not another purchase by the
  * same person, not another event's. A purchase without payment links
  * shows the date of the ticket opened.
+ *
+ * Session times (#2967): each session shows the start and end of its one
+ * linked schedule item; an empty or zero end is left out, and a session
+ * with no linked item, or several, has no time.
  */
 
 import { test, expect, request } from '@playwright/test';
@@ -47,6 +51,7 @@ import {
 	storedTransactions,
 	takeMollieRequests,
 } from '../../../../e2e/support/standalone-payments.js';
+import { runScriptAsync } from '../../../../e2e/support/wp-cli.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -945,6 +950,101 @@ test.describe( 'Ticket refunds (#2469)', () => {
 
 		const detail = await ticketDetail( first, signup.tickets[ 0 ].id );
 		expect( datesOf( detail ) ).toEqual( [ first ] );
+	} );
+
+	test( 'ticket session end times come from the one linked schedule item', async () => {
+		const day = '2035-12-01';
+		const names = [
+			'Same day',
+			'Overnight',
+			'Empty end',
+			'Zero end',
+			'Unlinked',
+			'Shared one',
+			'Shared two',
+		];
+		const target = await createEvent( {
+			price: 15,
+			activities: names.map( ( name ) => ( { name, price: 0 } ) ),
+		} );
+		const { eventDateId, optionIds } = target;
+		const signup = await buy( target, 1, {
+			ticket_option_ids: names.map( ( name ) => optionIds[ name ] ),
+		} );
+		const ticketId = signup.tickets[ 0 ].id;
+
+		const sessionTimes = ( action, data ) =>
+			runScriptAsync( 'ticket-session-times.php', 'E2E_SESSION_TIMES', [
+				action,
+				JSON.stringify( { eventDateId, ...data } ),
+			] );
+		const item = ( name, start, end ) => ( {
+			optionId: optionIds[ name ],
+			title: name,
+			start,
+			end,
+		} );
+		const timesByName = ( sessions ) =>
+			Object.fromEntries(
+				sessions.map( ( { name, start, end } ) => [
+					name,
+					{ start, end },
+				] )
+			);
+
+		// Scheduled after the booking: an existing ticket shows the times too.
+		const seeded = await sessionTimes( 'seed', {
+			items: [
+				item( 'Same day', `${ day } 10:00:00`, `${ day } 11:30:00` ),
+				item( 'Overnight', `${ day } 22:00:00`, '2035-12-02 01:00:00' ),
+				item( 'Empty end', `${ day } 12:00:00`, '' ),
+				item( 'Zero end', `${ day } 13:00:00`, '0000-00-00 00:00:00' ),
+				item( 'Shared one', `${ day } 14:00:00`, `${ day } 15:00:00` ),
+				item( 'Shared two', `${ day } 16:00:00`, `${ day } 17:00:00` ),
+			],
+		} );
+		expect( seeded.ids.every( Boolean ) ).toBe( true );
+
+		const expected = {
+			'Same day': {
+				start: `${ day } 10:00:00`,
+				end: `${ day } 11:30:00`,
+			},
+			Overnight: {
+				start: `${ day } 22:00:00`,
+				end: '2035-12-02 01:00:00',
+			},
+			'Empty end': { start: `${ day } 12:00:00`, end: null },
+			'Zero end': { start: `${ day } 13:00:00`, end: null },
+			Unlinked: { start: null, end: null },
+			'Shared one': {
+				start: `${ day } 14:00:00`,
+				end: `${ day } 15:00:00`,
+			},
+			'Shared two': {
+				start: `${ day } 16:00:00`,
+				end: `${ day } 17:00:00`,
+			},
+		};
+		const detail = await ticketDetail( eventDateId, ticketId );
+		expect( timesByName( detail.sessions ) ).toEqual( expected );
+
+		// The table can't store an empty string as an end, or two items for
+		// one option, so the fixture supplies those rows while reading.
+		const read = await sessionTimes( 'read', {
+			ticketId,
+			emptyEndOptionId: optionIds[ 'Empty end' ],
+			sharedOptionIds: [
+				optionIds[ 'Shared one' ],
+				optionIds[ 'Shared two' ],
+			],
+		} );
+		expect( read.status ).toBe( 200 );
+		expect( timesByName( read.sessions ) ).toEqual( {
+			...expected,
+			'Shared one': { start: null, end: null },
+			'Shared two': { start: null, end: null },
+		} );
 	} );
 
 	test( 'only administrators open a ticket or refund a session, and only through its own event', async () => {
