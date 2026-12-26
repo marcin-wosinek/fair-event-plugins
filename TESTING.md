@@ -329,19 +329,20 @@ Repository-level Node utilities use the built-in Node test runner under
 `scripts/__tests__/*.test.mjs`; `npm test` includes them through
 `test:tooling`.
 
-In CI the two suites run as separate jobs with their own statuses:
-**JavaScript tests** (`js-tests`, `npm run test:js`) and **Tooling tests**
-(`tooling-tests`, `npm run test:tooling`). Neither waits for the build, so
-a test failure doesn't stop the build from uploading the `plugins`
-artifact. Both release jobs still require them; see
+In CI the two suites run in separate jobs: `npm run test:js` in **JavaScript
+tests** (`js-tests`), and `npm run test:tooling` as the last step of
+**Repository validation** (`validation`), described below. Neither waits for
+the build, so a test failure doesn't stop the build from uploading the
+`plugins` artifact. Both release jobs still require them; see
 [DEPLOYMENT.md](./DEPLOYMENT.md). Neither suite may depend on compiled
-`build/` output or Composer dependencies, because their jobs install only
-npm dependencies.
+`build/` output or Composer dependencies, because their jobs don't
+install or build them.
 
 ### Repository validation
 
 The **Repository validation** CI job (`validation`) runs the source-level
-documentation and policy checks, each as its own step:
+documentation and policy checks, each as its own step, and then the tooling
+tests. The checks are
 `composer:validate`, `node scripts/block-docs.mjs check`, `lint:docs`,
 `node scripts/validate-agent-workflows.mjs`, `validate:native-popups`,
 `validate:text-domains`, `validate:php-compat`, `validate:shared-version`,
@@ -351,11 +352,17 @@ each plugin declares the shared WordPress minimum; see
 `validate:e2e-placement` ([Spec placement check](#spec-placement-check)).
 Like the test jobs it doesn't wait for the build, and both release jobs
 require it; see [DEPLOYMENT.md](./DEPLOYMENT.md). It installs only npm
-dependencies and PHP (for `composer validate`), so these checks may not
-depend on `build/` output or Composer dependencies.
+dependencies, PHP (for `composer validate`) and Subversion (for the tooling
+tests), so these checks may not depend on `build/` output or Composer
+dependencies.
+
+The tooling tests share the job because both need the same setup (#2889).
+A failed check skips the checks after it, but **Run tooling tests** still
+runs unless setup failed or the run was cancelled. Either failure fails the
+job; the step list shows which one it was.
 
 CI calls the agent workflow validator directly: its fixture tests are part of
-`test:tooling` and run in `tooling-tests`. Locally,
+`test:tooling`, which runs later in the same job. Locally,
 `npm run validate:agent-workflows` still runs the validator and those fixtures
 together.
 
