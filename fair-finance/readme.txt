@@ -4,7 +4,7 @@ Tags: finance, budgeting, events
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.10.0
+Stable tag: 1.11.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,6 +20,13 @@ Fair Finance provides budgeting, financial entries, and reconciliation features 
 2. Activate the plugin through the **Plugins** screen in WordPress.
 
 == Changelog ==
+
+## 1.11.0
+
+### Minor Changes
+
+- 231bf22: Archive completed budgets in Fair Finance. An archived budget keeps its entries and statistics, receives no new entries, and its balance cannot change until it is reactivated. When archiving, keep the outstanding balance or transfer it to another active budget. Events, connected sites and fees keep a budget that is archived, but only active budgets can be newly chosen.
+- e394499: Record event cash that an organizer kept in one step. On an event's Finance tab, cash income can be settled by a transfer from the organizer's budget to the event's budget: create the transfer with the income, or link one already recorded in Fair Finance. The income counts once in the event's sales and result, and Fair Finance Entries shows only the transfer. Correcting or deleting the income keeps its transfer in step, and a linked transfer is corrected from the event. Existing cash income can be settled later; nothing is converted on upgrade.
 
 ## 1.10.0
 

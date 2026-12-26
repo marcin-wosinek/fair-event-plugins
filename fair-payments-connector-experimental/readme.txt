@@ -4,7 +4,7 @@ Tags: payments, mollie
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.7.0
+Stable tag: 0.8.0
 License: Private
 License URI: https://fair-event-plugins.com
 
@@ -19,6 +19,12 @@ This plugin houses features that are under active development and not yet ready 
 * Connected Sites — pull transaction data from other sites over the data sharing API
 
 == Changelog ==
+
+## 0.8.0
+
+### Minor Changes
+
+- 231bf22: Archive completed budgets in Fair Finance. An archived budget keeps its entries and statistics, receives no new entries, and its balance cannot change until it is reactivated. When archiving, keep the outstanding balance or transfer it to another active budget. Events, connected sites and fees keep a budget that is archived, but only active budgets can be newly chosen.
 
 ## 0.7.0
 
