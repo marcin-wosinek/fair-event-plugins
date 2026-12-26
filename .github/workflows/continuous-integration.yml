@@ -5,9 +5,9 @@ permissions:
 
 on:
     push:
-        branches: [main]
+        branches: [main, ci-check-2889-validation-failure]
     pull_request:
-        branches: [main]
+        branches: [main, ci-check-2889-validation-failure]
 
 # A new PR revision cancels the superseded run. Pushes to main and manual runs
 # get a group of their own, so they never cancel or queue behind each other.

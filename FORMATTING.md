@@ -51,3 +51,5 @@ printed as manual lint cleanup; they do not fail the check. Run
 
 Update `EXCLUDED_SEGMENTS` / `EXCLUDED_FILE_PATTERNS` in `scripts/format.mjs`
 and `.prettierignore` together, and extend `scripts/__tests__/format.test.mjs`.
+
+[Forced failure](./does-not-exist-2889.md)
