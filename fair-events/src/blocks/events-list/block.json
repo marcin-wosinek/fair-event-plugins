@@ -33,6 +33,10 @@
 			"type": "string",
 			"default": "fair-events/event-list"
 		},
+		"showUntranslatedEvents": {
+			"type": "boolean",
+			"default": true
+		},
 		"eventSources": {
 			"type": "array",
 			"default": [],

@@ -775,16 +775,18 @@ class EventDates {
 	 * linked post for generated occurrences with no event_id of their own
 	 * (see get_master_event_id()).
 	 *
+	 * @param int|null $post_id Linked post to show instead of the resolved one
+	 *                          (a translation), or null.
 	 * @return string|null The display title, or null if no title available.
 	 */
-	public function get_display_title() {
+	public function get_display_title( $post_id = null ) {
 		// For external/unlinked events, use stored title.
 		if ( 'post' !== $this->link_type ) {
 			return $this->title;
 		}
 
 		// For post-linked events, get the post title.
-		$event_id = $this->get_resolved_event_id();
+		$event_id = $post_id ? $post_id : $this->get_resolved_event_id();
 
 		return $event_id ? get_the_title( $event_id ) : null;
 	}
@@ -824,19 +826,21 @@ class EventDates {
 	 * master, which is also the series' first session, links to that session
 	 * rather than to the overview.
 	 *
-	 * @param bool $as_session Whether a series master links to its own session.
+	 * @param bool     $as_session Whether a series master links to its own session.
+	 * @param int|null $post_id    Linked post to link to instead of the
+	 *                             resolved one (a translation), or null.
 	 * @return string|null The display URL, or null if no link.
 	 */
-	public function get_display_url( $as_session = false ) {
+	public function get_display_url( $as_session = false, $post_id = null ) {
 		switch ( $this->link_type ) {
 			case 'external':
 				return $this->external_url;
 			case 'post':
-				$event_id = $this->get_resolved_event_id();
+				$event_id = $post_id ? $post_id : $this->get_resolved_event_id();
 				return $event_id ? $this->with_occurrence_arg( get_permalink( $event_id ), $as_session ) : null;
 			case 'none':
 			default:
-				$linked_post_id = $this->get_primary_linked_post_id();
+				$linked_post_id = $post_id ? $post_id : $this->get_primary_linked_post_id();
 				return $linked_post_id ? $this->with_occurrence_arg( get_permalink( $linked_post_id ), $as_session ) : null;
 		}
 	}

@@ -315,7 +315,9 @@ describe( 'EventsList EditComponent', () => {
 		expect(
 			container.querySelector( '.components-notice' ).textContent
 		).toContain( 'Select at least one period to display events.' );
-		within( container )
+		within(
+			within( container ).getByRole( 'group', { name: 'Show events' } )
+		)
 			.getAllByRole( 'checkbox' )
 			.forEach( ( box ) => expect( box ).not.toBeChecked() );
 	} );
@@ -342,6 +344,27 @@ describe( 'EventsList EditComponent', () => {
 			expect.objectContaining( { httpMethod: 'POST' } )
 		);
 	} );
+
+	it.each( [
+		[ 'an omitted attribute', {}, true ],
+		[ 'an explicit false', { showUntranslatedEvents: false }, false ],
+	] )(
+		'reflects %s in the untranslated events toggle and saves changes',
+		async ( _case, overrides, checked ) => {
+			const { container, setAttributes } = await renderBlock( overrides );
+			const toggle = within( container ).getByRole( 'checkbox', {
+				name: 'Show untranslated events',
+			} );
+
+			expect( toggle.checked ).toBe( checked );
+
+			await act( async () => toggle.click() );
+
+			expect( setAttributes ).toHaveBeenCalledWith( {
+				showUntranslatedEvents: ! checked,
+			} );
+		}
+	);
 
 	it( 'keeps an empty selection in the preview attributes', async () => {
 		const { container } = await renderBlock( { timeFilters: [] } );

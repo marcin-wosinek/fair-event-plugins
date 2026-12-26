@@ -18,6 +18,7 @@ use FairEvents\Helpers\EventsListSeries;
 use FairEvents\Helpers\EventTiming;
 use FairEvents\Helpers\FairEventsApiParser;
 use FairEvents\Helpers\ICalParser;
+use FairEvents\Helpers\QueryHelper;
 use FairEvents\Models\EventDates;
 use FairEvents\Models\Venue;
 use FairEvents\Settings\Settings;
@@ -96,6 +97,16 @@ class EventFeedProvider {
 	 *                                        events drafted in Fair Events.
 	 *                                        For authenticated admin
 	 *                                        surfaces only.
+	 *     @type bool   $follow_page_language Show each local event through its
+	 *                                        linked post in the page's Polylang
+	 *                                        language and leave out events
+	 *                                        without one. Default false: the
+	 *                                        primary post, whatever its
+	 *                                        language.
+	 *     @type bool   $show_untranslated    With follow_page_language, keep
+	 *                                        events without such a post,
+	 *                                        through their published primary
+	 *                                        post.
 	 * }
 	 * @return array[] Flat array of occurrence DTOs, sorted by 'start' ASC.
 	 */
@@ -109,6 +120,8 @@ class EventFeedProvider {
 				'event_source_slugs'   => array(),
 				'include_drafts'       => false,
 				'include_all_statuses' => false,
+				'follow_page_language' => false,
+				'show_untranslated'    => false,
 			),
 			$filters
 		);
@@ -130,7 +143,9 @@ class EventFeedProvider {
 			$end,
 			$category_ids,
 			$filters['include_drafts'],
-			$filters['include_all_statuses']
+			$filters['include_all_statuses'],
+			$filters['follow_page_language'],
+			$filters['show_untranslated']
 		);
 
 		$occurrences = array_merge( $local_occurrences, $external_occurrences );
@@ -217,18 +232,34 @@ class EventFeedProvider {
 	 * @param int[]  $category_ids          Category term IDs to filter by (empty = no filter).
 	 * @param bool   $include_drafts        Include draft posts.
 	 * @param bool   $include_all_statuses  Include posts of any status and drafted events.
+	 * @param bool   $follow_page_language  Show events through their post in the page's language.
+	 * @param bool   $show_untranslated     Keep events without such a post.
 	 * @return array[] Occurrence DTOs.
 	 */
-	private function get_local_stream( $start, $end, $category_ids, $include_drafts, $include_all_statuses ) {
+	private function get_local_stream( $start, $end, $category_ids, $include_drafts, $include_all_statuses, $follow_page_language, $show_untranslated ) {
 		$rows               = EventDates::get_for_date_range( $start, $end, $include_all_statuses );
-		$related            = $this->load_related( $rows );
 		$enabled_post_types = Settings::get_enabled_post_types();
-		$site_host          = wp_parse_url( get_site_url(), PHP_URL_HOST );
+		$displayed_post_ids = $follow_page_language ? QueryHelper::displayed_post_ids( $enabled_post_types, $show_untranslated ) : null;
+		$related            = $this->load_related( $rows, $displayed_post_ids );
+
+		// The categories a displayed post is matched against, in its language.
+		$post_category_ids = $category_ids;
+		if ( null !== $displayed_post_ids ) {
+			$post_category_ids = $show_untranslated ? QueryHelper::expand_categories( $category_ids ) : QueryHelper::resolve_categories( $category_ids );
+		}
+		$site_host = wp_parse_url( get_site_url(), PHP_URL_HOST );
 
 		$occurrences = array();
 
 		foreach ( $rows as $row ) {
 			$resolved_event_id = $row->get_resolved_event_id();
+
+			if ( $resolved_event_id && null !== $displayed_post_ids ) {
+				$resolved_event_id = $this->displayed_post_id( $row, $displayed_post_ids );
+				if ( ! $resolved_event_id ) {
+					continue;
+				}
+			}
 
 			if ( $resolved_event_id ) {
 				$occurrence = $this->format_post_occurrence(
@@ -237,12 +268,15 @@ class EventFeedProvider {
 					$enabled_post_types,
 					$include_drafts,
 					$include_all_statuses,
-					$category_ids,
+					$post_category_ids,
 					$site_host,
 					$related
 				);
 			} else {
 				$occurrence = $this->format_standalone_occurrence( $row, $category_ids, $site_host, $related );
+				if ( null !== $occurrence && null !== $displayed_post_ids ) {
+					$occurrence = $this->localize_standalone_occurrence( $row, $occurrence, $displayed_post_ids, $show_untranslated );
+				}
 			}
 
 			if ( null !== $occurrence ) {
@@ -254,6 +288,52 @@ class EventFeedProvider {
 	}
 
 	/**
+	 * The post displayed for a row, from QueryHelper::displayed_post_ids().
+	 *
+	 * @param EventDates      $row                Event date row.
+	 * @param array<int, int> $displayed_post_ids Post IDs keyed by single or master row ID.
+	 * @return int|null Post ID, or null when the event has none to display.
+	 */
+	private function displayed_post_id( EventDates $row, array $displayed_post_ids ) {
+		return $displayed_post_ids[ (int) ( $row->master_id ? $row->master_id : $row->id ) ] ?? null;
+	}
+
+	/**
+	 * Make a standalone occurrence follow the page's language: an event with
+	 * its own title that only links to local pages links to the displayed one.
+	 * Without one it is left out, or, when untranslated events are shown,
+	 * keeps its link unless that page is not published.
+	 *
+	 * @param EventDates      $row                Event date row.
+	 * @param array           $occurrence         Its occurrence DTO.
+	 * @param array<int, int> $displayed_post_ids See displayed_post_id().
+	 * @param bool            $show_untranslated  Keep events without a displayed post.
+	 * @return array|null Occurrence DTO, or null if filtered out.
+	 */
+	private function localize_standalone_occurrence( EventDates $row, array $occurrence, array $displayed_post_ids, $show_untranslated ) {
+		$linked_post_id = 'external' === $row->link_type ? null : $row->get_primary_linked_post_id();
+		if ( ! $linked_post_id ) {
+			return $occurrence;
+		}
+
+		$displayed_post_id = $this->displayed_post_id( $row, $displayed_post_ids );
+		if ( $displayed_post_id ) {
+			$occurrence['url'] = $row->get_display_url( true, $displayed_post_id );
+			return $occurrence;
+		}
+
+		if ( ! $show_untranslated ) {
+			return null;
+		}
+
+		if ( 'publish' !== get_post_status( $linked_post_id ) ) {
+			$occurrence['url'] = null;
+		}
+
+		return $occurrence;
+	}
+
+	/**
 	 * Load what the formatters read for each row — linked posts with their
 	 * terms and meta, category selections, venues — for the whole range at
 	 * once, so the number of queries doesn't grow with the occurrences.
@@ -261,10 +341,12 @@ class EventFeedProvider {
 	 * Scoped to this call: the custom-table data is returned, not cached;
 	 * posts, terms and meta go to WordPress's own object cache.
 	 *
-	 * @param EventDates[] $rows Event date rows in the range.
-	 * @return array{category_ids: array<int, int[]>, venues: array<int, Venue|null>}
+	 * @param EventDates[]         $rows               Event date rows in the range.
+	 * @param array<int, int>|null $displayed_post_ids Posts displayed instead of the primary
+	 *                                                 ones, see displayed_post_id().
+	 * @return array{category_ids: array<int, int[]>, venues: array<int, Venue|null>, displayed_post_ids: array<int, int>|null}
 	 */
-	private function load_related( array $rows ) {
+	private function load_related( array $rows, $displayed_post_ids = null ) {
 		EventDates::preload_linked_post_ids( $rows );
 
 		$post_ids  = array();
@@ -272,6 +354,7 @@ class EventFeedProvider {
 		foreach ( $rows as $row ) {
 			$post_ids[]  = $row->get_resolved_event_id();
 			$post_ids[]  = $row->get_primary_linked_post_id();
+			$post_ids[]  = null !== $displayed_post_ids ? $this->displayed_post_id( $row, $displayed_post_ids ) : null;
 			$venue_ids[] = $row->venue_id;
 		}
 
@@ -289,8 +372,9 @@ class EventFeedProvider {
 		}
 
 		return array(
-			'category_ids' => $category_ids,
-			'venues'       => Venue::get_by_ids( $venue_ids ),
+			'category_ids'       => $category_ids,
+			'venues'             => Venue::get_by_ids( $venue_ids ),
+			'displayed_post_ids' => $displayed_post_ids,
 		);
 	}
 
@@ -298,7 +382,7 @@ class EventFeedProvider {
 	 * Build a DTO for a post-linked row, or null if it's filtered out.
 	 *
 	 * @param EventDates $row                   Event date row.
-	 * @param int        $event_id              Resolved linked post ID.
+	 * @param int        $event_id              Linked post to display: the resolved one or a translation.
 	 * @param string[]   $enabled_post_types    Post types eligible for the feed.
 	 * @param bool       $include_drafts        Include draft posts.
 	 * @param bool       $include_all_statuses  Include posts of any status.
@@ -320,13 +404,21 @@ class EventFeedProvider {
 			return null;
 		}
 
-		$post_terms            = get_the_terms( $event_id, 'category' );
-		$post_category_ids     = is_array( $post_terms ) ? wp_list_pluck( $post_terms, 'term_id' ) : array();
-		$selected_category_ids = $related['category_ids'][ $row->id ] ?? array();
+		$post_terms        = get_the_terms( $event_id, 'category' );
+		$post_category_ids = is_array( $post_terms ) ? wp_list_pluck( $post_terms, 'term_id' ) : array();
+		// The event's own selection describes its primary post; a translation
+		// has its own categories.
+		$selected_category_ids = (int) $row->get_resolved_event_id() === (int) $event_id
+			? ( $related['category_ids'][ $row->id ] ?? array() )
+			: $post_category_ids;
 
 		if ( ! empty( $category_ids ) && empty( array_intersect( $selected_category_ids, $category_ids ) ) ) {
 			return null;
 		}
+
+		// Named explicitly only when the list follows the page's language, so
+		// an event with its own title links to that same post.
+		$display_post_id = null !== $related['displayed_post_ids'] ? $event_id : null;
 
 		$range = EventTiming::range_keys( $row->get_timing() );
 		// A password-protected event stays listed, as WordPress lists its
@@ -346,20 +438,20 @@ class EventFeedProvider {
 			'event_id'        => (int) $event_id,
 			'occurrence_type' => $row->occurrence_type,
 			'series_id'       => EventsListSeries::series_id_for_row( $row ),
-			'title'           => $row->get_display_title(),
+			'title'           => $row->get_display_title( $display_post_id ),
 			'description'     => $description,
 			'start'           => $range['start'],
 			'end'             => $range['end'],
 			'all_day'         => (bool) $row->all_day,
 			'timing'          => $row->get_timing(),
 			'calendar_export' => EventTiming::is_calendar_exportable( $row->get_timing() ),
-			'url'             => $row->get_display_url( true ),
+			'url'             => $row->get_display_url( true, $display_post_id ),
 			'categories'      => $this->get_category_objects( $post_category_ids ),
 			'source'          => 'post',
 			'link_type'       => $row->link_type,
 			'is_draft'        => $is_draft || $row->is_event_draft(),
 			'source_color'    => null,
-			'location'        => EventLocation::resolve( $row, $event_id, $related['venues'] ),
+			'location'        => EventLocation::resolve( $row, $row->get_resolved_event_id(), $related['venues'] ),
 		);
 	}
 

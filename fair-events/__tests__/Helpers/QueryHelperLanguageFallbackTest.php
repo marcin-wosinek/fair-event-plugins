@@ -228,6 +228,72 @@ class QueryHelperLanguageFallbackTest extends TestCase {
 	}
 
 	/**
+	 * Showing untranslated events drops Polylang's clause, widens categories
+	 * to their translations, and falls back to published primary posts.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_untranslated_events_fall_back_to_primary_posts() {
+		$category                              = array(
+			'taxonomy' => 'category',
+			'field'    => 'term_id',
+			'terms'    => array( 6, 9 ),
+		);
+		$query                                 = self::query( array( QueryHelper::SHOW_UNTRANSLATED_VAR => true ), array( $category, self::language_clause( 12 ) ) );
+		$GLOBALS['_fair_query_pll']['current'] = 'fr';
+
+		QueryHelper::apply_translation_links( $query );
+		QueryHelper::apply_language_fallback( $query );
+		$join = QueryHelper::join_dates_table( '', $query );
+
+		$this->assertSame(
+			array( array_merge( $category, array( 'terms' => array( 6, 9, 5 ) ) ) ),
+			$query->get( 'tax_query' )
+		);
+		$this->assertStringContainsString( "fair_post.post_status = 'publish' AND fair_post.post_type IN ( 'fair_event' ) AND ( fair_lang.object_id IS NOT NULL OR fair_link.is_primary = 1 )", $join );
+	}
+
+	/**
+	 * In the default language, an unassigned post still comes before a
+	 * primary post in another language.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_untranslated_fallback_ranks_unassigned_posts_first() {
+		$query = self::query( array( QueryHelper::SHOW_UNTRANSLATED_VAR => true ) );
+
+		QueryHelper::apply_translation_links( $query );
+		$join = QueryHelper::join_dates_table( '', $query );
+
+		$this->assertDoesNotMatchRegularExpression( '/%[sdi]/', $join );
+		$unassigned = strrpos( substr( $join, 0, strpos( $join, 'AS post_id' ) ), 'NOT EXISTS' );
+		$primary    = strrpos( $join, 'MIN( CASE WHEN fair_link.is_primary = 1' );
+		$this->assertNotFalse( $unassigned );
+		$this->assertGreaterThan( $unassigned, $primary );
+	}
+
+	/**
+	 * A language the query asked for is kept with untranslated events shown.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_untranslated_events_respect_an_explicit_language() {
+		$query = self::query(
+			array(
+				'lang'                             => 'en',
+				QueryHelper::SHOW_UNTRANSLATED_VAR => true,
+			),
+			array( self::language_clause( 11 ) )
+		);
+
+		QueryHelper::apply_translation_links( $query );
+		QueryHelper::apply_language_fallback( $query );
+
+		$this->assertSame( array( self::language_clause( 11 ) ), $query->get( 'tax_query' ) );
+		$this->assertFalse( QueryHelper::uses_translation_links( $query ) );
+	}
+
+	/**
 	 * Queries that do not follow the page language keep the primary-post
 	 * join, even with a state passed in by the caller.
 	 */
@@ -295,5 +361,7 @@ class QueryHelperLanguageFallbackTest extends TestCase {
 	 */
 	public function test_categories_are_unchanged_without_polylang() {
 		$this->assertSame( array( 5, 9 ), QueryHelper::resolve_categories( array( 5, 9 ) ) );
+		$this->assertSame( array( 5, 9 ), QueryHelper::expand_categories( array( '5', 9 ) ) );
+		$this->assertNull( QueryHelper::displayed_post_ids( array( 'fair_event' ), true ) );
 	}
 }

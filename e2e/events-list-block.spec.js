@@ -38,8 +38,8 @@ const createPublished = ( page, records, path, title, content ) =>
  * layouts, editor preview agreement, several lists on one page), and
  * combined time periods (Past/Current/Future unions in both layouts, the
  * empty selection, legacy single filters, save/reopen in the editor), and
- * Polylang page languages (unassigned posts, linked translations and
- * translated categories).
+ * Polylang page languages (unassigned posts, linked translations,
+ * translated categories and untranslated events).
  * Boundary timing in a non-UTC site timezone and external (iCal/API) source
  * filtering are not covered here — see RecurrenceSummaryTest/
  * EventsListSeriesTest and TESTING.md's WP-CLI eval-file manual check.
@@ -683,7 +683,7 @@ test.describe( 'Events List block', () => {
 			records,
 			'/wp/v2/pages',
 			`Events List Language Page ${ suffix }`,
-			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${ pattern.id }","categories":[${ category.id }],"className":"language-list"} /-->`
+			`<!-- wp:fair-events/events-list {"timeFilter":"upcoming","displayPattern":"wp_block:${ pattern.id }","categories":[${ category.id }],"showUntranslatedEvents":false,"className":"language-list"} /-->`
 		);
 
 		const languageTerms = new Set();
@@ -837,6 +837,8 @@ test.describe( 'Events List block', () => {
 								)
 							),
 							all_day: false,
+							// A PUT without it stores the default, `none`.
+							link_type: 'post',
 							...data,
 						},
 					} );
@@ -999,6 +1001,7 @@ test.describe( 'Events List block', () => {
 				`<!-- wp:fair-events/events-list ${ JSON.stringify( {
 					categories,
 					displayPattern: 'fair-events/event-list',
+					showUntranslatedEvents: false,
 					...attributes,
 				} ) } /-->`;
 			const listPage = await createPublished(
@@ -1160,6 +1163,7 @@ test.describe( 'Events List block', () => {
 				`<!-- wp:fair-events/events-list ${ JSON.stringify( {
 					timeFilter: 'upcoming',
 					displayPattern: 'fair-events/event-list',
+					showUntranslatedEvents: false,
 					categories,
 					className,
 				} ) } /-->`;
@@ -1210,6 +1214,222 @@ test.describe( 'Events List block', () => {
 			expect( await titles( 'cat-fr' ) ).toEqual( danceOnFrench );
 			await fixtures.open( listPage, en );
 			expect( await titles( 'cat-fr' ) ).toEqual( [ 'Loose' ] );
+		} );
+
+		// #2877: with the default setting, an event without a published post
+		// in the page's language is listed through its original post.
+		test( 'lists untranslated events through their original unless turned off', async ( {
+			page,
+			records,
+		} ) => {
+			test.setTimeout( 300_000 );
+			const fixtures = translationFixtures( page, records );
+			const { en, fr, now, links, createPost, createEvent } = fixtures;
+
+			const [ dance, danse, other ] = [
+				await createCategory( page, records, `Dance ${ now }` ),
+				await createCategory( page, records, `Danse ${ now }` ),
+				await createCategory( page, records, `Other ${ now }` ),
+			].map( ( term ) => term.id );
+			const post = ( name, language, status, category ) =>
+				createPost( name, language, {
+					status,
+					categories: [
+						category ?? ( language === fr ? danse : dance ),
+					],
+				} );
+
+			// Upcoming, in date order. Each primary post comes first.
+			await createEvent(
+				[
+					await post( 'Translated EN', en ),
+					await post( 'Translated FR', fr ),
+				],
+				2
+			);
+			await createEvent( [ await post( 'Only EN', en ) ], 4 );
+			const draftFr = await post( 'Pending FR', fr, 'draft' );
+			await createEvent( [ await post( 'Pending EN', en ), draftFr ], 6 );
+			await createEvent( [ await post( 'Unassigned' ) ], 8 );
+			await createEvent( [ await post( 'Draft EN', en, 'draft' ) ], 9 );
+			// The displayed French post is not in the category, so the event
+			// is left out even though its original matches.
+			await createEvent(
+				[
+					await post( 'Recategorized EN', en ),
+					await post( 'Recategorized FR', fr, 'publish', other ),
+				],
+				10
+			);
+			await createEvent( [ await post( 'Only FR', fr ) ], 12 );
+			await createEvent( [ await post( 'Weekly EN', en ) ], -6 * 24, {
+				rrule: 'FREQ=WEEKLY;COUNT=2',
+			} );
+			await createEvent( [ await post( 'Past EN', en ) ], -48 );
+
+			const perEvent = await createPublished(
+				page,
+				records,
+				'/wp/v2/blocks',
+				`Events List Untranslated Per Event ${ now }`,
+				'<!-- wp:html --><h3 class="wp-block-post-title">{{title_link_open}}{{title}}{{title_link_close}}</h3><p class="event-dates">{{date_range}}</p><!-- /wp:html -->'
+			);
+			const paged = await createPublished(
+				page,
+				records,
+				'/wp/v2/blocks',
+				`Events List Untranslated Paged ${ now }`,
+				'<!-- wp:query {"queryId":9,"query":{"perPage":2,"pages":0,"offset":0,"postType":"fair_event","order":"asc","orderBy":"date","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->'
+			);
+			const list = ( className, attributes ) =>
+				`<!-- wp:fair-events/events-list ${ JSON.stringify( {
+					timeFilter: 'upcoming',
+					displayPattern: 'fair-events/event-list',
+					categories: [ dance ],
+					className,
+					...attributes,
+				} ) } /-->`;
+			const custom = { displayPattern: `wp_block:${ perEvent.id }` };
+			const off = { showUntranslatedEvents: false };
+			const listPage = await createPublished(
+				page,
+				records,
+				'/wp/v2/pages',
+				`Events List Untranslated Page ${ now }`,
+				list( 'loop-default', {} ) +
+					list( 'loop-off', off ) +
+					list( 'loop-on', { showUntranslatedEvents: true } ) +
+					list( 'event-default', custom ) +
+					list( 'event-off', { ...custom, ...off } ) +
+					list( 'loop-past', { timeFilter: 'past' } ) +
+					list( 'event-past', { ...custom, timeFilter: 'past' } ) +
+					list( 'loop-paged', {
+						displayPattern: `wp_block:${ paged.id }`,
+					} )
+			);
+
+			const managed = {
+				taxonomies: [ 'category' ],
+				term_translations: {
+					[ dance ]: { [ en ]: dance, [ fr ]: danse },
+					[ danse ]: { [ en ]: dance, [ fr ]: danse },
+				},
+			};
+			const expectTitles = async ( expected, classNames ) => {
+				for ( const className of classNames ) {
+					expect(
+						await fixtures.titles( className ),
+						className
+					).toEqual( expected );
+				}
+			};
+			const shown = [ 'loop-default', 'loop-on', 'event-default' ];
+			const hidden = [ 'loop-off', 'event-off' ];
+
+			await fixtures.configure( managed );
+			await fixtures.open( listPage, fr );
+			const onFrench = [
+				'Translated FR',
+				'Only EN',
+				'Pending EN',
+				'Unassigned',
+				'Only FR',
+				'Weekly EN',
+			];
+			await expectTitles( onFrench, shown );
+			await expectTitles( [ 'Translated FR', 'Only FR' ], hidden );
+			await expectTitles(
+				[ 'Past EN', 'Weekly EN' ],
+				[ 'loop-past', 'event-past' ]
+			);
+			// Titles, links and dates describe the same post in both layouts.
+			for ( const className of [ 'loop-default', 'event-default' ] ) {
+				const titleLinks = page.locator(
+					`.${ className } .wp-block-post-title a`
+				);
+				await expect( titleLinks.nth( 0 ) ).toHaveAttribute(
+					'href',
+					links[ 'Translated FR' ]
+				);
+				await expect( titleLinks.nth( 1 ) ).toHaveAttribute(
+					'href',
+					links[ 'Only EN' ]
+				);
+			}
+			const dates = async ( className ) =>
+				(
+					await page
+						.locator( `.${ className } .event-dates` )
+						.allTextContents()
+				).map( ( text ) => text.trim() );
+			expect( await dates( 'loop-default' ) ).toHaveLength(
+				onFrench.length
+			);
+			expect( await dates( 'event-default' ) ).toEqual(
+				await dates( 'loop-default' )
+			);
+
+			// Pages are cut after the original was chosen.
+			await expectTitles( onFrench.slice( 0, 2 ), [ 'loop-paged' ] );
+			const pageTwo = new URL( page.url() );
+			pageTwo.searchParams.set( 'query-9-page', '2' );
+			await page.goto( pageTwo.toString() );
+			await expectTitles( onFrench.slice( 2, 4 ), [ 'loop-paged' ] );
+
+			// On an English page, the French-only event is the original.
+			await fixtures.open( listPage, en );
+			const english = [
+				'Translated EN',
+				'Only EN',
+				'Pending EN',
+				'Unassigned',
+				'Recategorized EN',
+			];
+			await expectTitles( [ ...english, 'Only FR', 'Weekly EN' ], shown );
+			await expectTitles( [ ...english, 'Weekly EN' ], hidden );
+
+			// The automatic language clause applies when categories are not
+			// managed; the original still gets through it.
+			await fixtures.configure();
+			await fixtures.open( listPage, fr );
+			await expectTitles(
+				[ 'Only EN', 'Pending EN', 'Unassigned', 'Weekly EN' ],
+				shown
+			);
+			await expect(
+				page.locator( '.loop-off .no-events' )
+			).toBeVisible();
+			await expect(
+				page.locator( '.event-off .no-events' )
+			).toBeVisible();
+
+			// Once published, the translation is listed in both.
+			await openAdminApi( page );
+			await apiFetch( page, {
+				path: `/wp/v2/fair_event/${ draftFr.id }`,
+				method: 'PUT',
+				data: { status: 'publish' },
+			} );
+			await fixtures.configure( managed );
+			await fixtures.open( listPage, fr );
+			await expectTitles(
+				onFrench.map( ( name ) =>
+					name === 'Pending EN' ? 'Pending FR' : name
+				),
+				shown
+			);
+			await expectTitles(
+				[ 'Translated FR', 'Pending FR', 'Only FR' ],
+				hidden
+			);
+
+			// Without Polylang, the setting changes nothing.
+			await fixtures.configure( { default: '' } );
+			await fixtures.open( listPage, fr );
+			await expectTitles(
+				[ ...english, 'Weekly EN' ],
+				[ ...shown, ...hidden ]
+			);
 		} );
 	} );
 

@@ -29,6 +29,13 @@ pattern show the data of each listed event.
   future until it ends.
 - `categories` — post category term IDs; when non-empty only events in any of
   them are listed.
+- `showUntranslatedEvents` — with Polylang managing the event post type, whether
+  an event without a published post in the page's language is listed through
+  its original (primary) post. On by default, also for blocks saved before the
+  setting existed; `false` lists only events with a post in the page's
+  language. Either way an event is listed once, a published translation is
+  preferred, drafts are never listed, and `categories` applies to the listed
+  post. Without Polylang it has no effect.
 - `displayPattern` — the pattern used for each event (or the whole list):
   - bundled patterns: `fair-events/event-list` (default) or
     `fair-events/event-grid`;
