@@ -13,6 +13,44 @@ import {
 
 jest.mock( '../api.js' );
 
+// Clipboard events need a real editor store; see SharedBlocksClipboard.test.
+// Here a button stands in for a refused paste.
+jest.mock(
+	'../SharedBlocksClipboard.js',
+	() =>
+		function MockClipboard( { children, onPasteResult } ) {
+			return (
+				<div>
+					<button
+						type="button"
+						onClick={ () => onPasteResult( 'Not supported.' ) }
+					>
+						Simulate refused paste
+					</button>
+					{ children }
+				</div>
+			);
+		}
+);
+
+// Real markup is covered in markup.test.js. Here "BROKEN" stands for markup
+// that can't be read, on line 2.
+jest.mock( '../markup.js', () => ( {
+	parseMarkup: ( markup ) =>
+		markup.includes( 'BROKEN' )
+			? { blocks: [], error: { message: 'Broken block.', line: 2 } }
+			: {
+					blocks: require( '@wordpress/blocks' ).parse( markup ),
+					error: null,
+				},
+	knownQuestions: () => new Set(),
+	findKeyProblems: ( markup ) =>
+		markup.includes( 'TWICE' )
+			? [ { message: 'Key used twice.', line: 3 } ]
+			: [],
+	findMissingKey: () => null,
+} ) );
+
 // A tiny stand-in for the block parser: one block per "|"-separated part.
 jest.mock( '@wordpress/blocks', () => ( {
 	parse: ( content ) =>
@@ -69,6 +107,7 @@ jest.mock( '@wordpress/block-editor', () => ( {
 			{ children }
 		</div>
 	),
+	BlockEditorKeyboardShortcuts: { Register: () => null },
 	BlockInspector: () => null,
 	BlockList: () => null,
 	BlockTools: ( { children } ) => children,
@@ -438,5 +477,189 @@ describe( 'Polylang language variants (#2635)', () => {
 		expect(
 			screen.getByRole( 'option', { name: 'English (unsaved changes)' } )
 		).toBeInTheDocument();
+	} );
+} );
+
+describe( 'code editing and pasting (#2874)', () => {
+	const LANGUAGES = [
+		{ slug: 'en', name: 'English', content: 'Hello' },
+		{ slug: 'es', name: 'Español', content: null },
+	];
+	const load = () =>
+		renderLoaded( {
+			content: 'Site',
+			questions_available: true,
+			languages: LANGUAGES,
+		} );
+	const click = ( name ) =>
+		fireEvent.click( screen.getByRole( 'button', { name } ) );
+	const choose = ( slug ) =>
+		fireEvent.change(
+			screen.getByRole( 'combobox', { name: 'Edit shared blocks for' } ),
+			{ target: { value: slug } }
+		);
+	const code = () => screen.getByRole( 'textbox', { name: 'Block markup' } );
+	const type = ( value ) => fireEvent.change( code(), { target: { value } } );
+
+	test( 'unsaved changes survive switching views both ways', async () => {
+		await load();
+		click( 'Simulate edit' );
+		click( 'Code' );
+		expect( code() ).toHaveValue( 'Site|Added' );
+		expect(
+			screen.getByRole( 'button', { name: 'Code' } )
+		).toHaveAttribute( 'aria-pressed', 'true' );
+
+		type( 'Site|Typed' );
+		click( 'Visual' );
+		expect( screen.getByTestId( 'blocks' ) ).toHaveTextContent(
+			'Site|Typed'
+		);
+		expect( screen.getByText( 'You have unsaved changes.' ) ).toBeVisible();
+	} );
+
+	test( 'only looking at the code changes nothing', async () => {
+		await load();
+		click( 'Code' );
+		expect( screen.getByText( 'No unsaved changes.' ) ).toBeVisible();
+		click( 'Visual' );
+		expect( screen.getByText( 'No unsaved changes.' ) ).toBeVisible();
+	} );
+
+	test( 'invalid code is neither shown visually nor saved, and can be discarded', async () => {
+		await load();
+		click( 'Simulate edit' );
+		click( 'Code' );
+		type( 'BROKEN' );
+
+		click( 'Visual' );
+		expect(
+			screen.getByText( 'Line 2: Broken block.', NOTICE )
+		).toBeVisible();
+		expect( code() ).toHaveValue( 'BROKEN' );
+		expect( code() ).toHaveAttribute( 'aria-invalid', 'true' );
+
+		fireEvent.click( saveButton() );
+		expect( saveSharedSignupBlocks ).not.toHaveBeenCalled();
+
+		click( /restore the last valid blocks/ );
+		expect( code() ).toHaveValue( 'Site|Added' );
+		expect(
+			screen.queryByText( 'Line 2: Broken block.', NOTICE )
+		).not.toBeInTheDocument();
+	} );
+
+	test( 'a key problem stops saving code but not showing the blocks', async () => {
+		await load();
+		click( 'Code' );
+		type( 'TWICE' );
+		fireEvent.click( saveButton() );
+		expect(
+			screen.getByText( 'Line 3: Key used twice.', NOTICE )
+		).toBeVisible();
+		expect( saveSharedSignupBlocks ).not.toHaveBeenCalled();
+
+		click( 'Visual' );
+		expect( screen.getByText( 'Key used twice.', NOTICE ) ).toBeVisible();
+	} );
+
+	test( 'saving code keeps the view, and a failure keeps the code', async () => {
+		await load();
+		click( 'Code' );
+		type( 'New' );
+		saveSharedSignupBlocks.mockRejectedValueOnce( { message: 'No.' } );
+		await act( async () => {
+			fireEvent.click( saveButton() );
+		} );
+		expect( screen.getByText( 'No.', NOTICE ) ).toBeVisible();
+		expect( code() ).toHaveValue( 'New' );
+
+		saveSharedSignupBlocks.mockResolvedValue( {
+			content: 'Normalized',
+			questions_available: true,
+		} );
+		await act( async () => {
+			fireEvent.click( saveButton() );
+		} );
+		expect( saveSharedSignupBlocks ).toHaveBeenLastCalledWith( 'New' );
+		expect( code() ).toHaveValue( 'Normalized' );
+		expect( screen.getByText( 'No unsaved changes.' ) ).toBeVisible();
+	} );
+
+	test( 'edits made while saving are not overwritten', async () => {
+		await load();
+		click( 'Code' );
+		type( 'First' );
+		let finish;
+		saveSharedSignupBlocks.mockReturnValue(
+			new Promise( ( resolve ) => {
+				finish = resolve;
+			} )
+		);
+		fireEvent.click( saveButton() );
+		type( 'Second' );
+		await act( async () => {
+			finish( { content: 'First', questions_available: true } );
+		} );
+		expect( code() ).toHaveValue( 'Second' );
+		expect( screen.getByText( 'You have unsaved changes.' ) ).toBeVisible();
+	} );
+
+	test( 'each selection keeps its own view and code, also while it uses the site-wide blocks', async () => {
+		await load();
+		choose( 'en' );
+		click( 'Code' );
+		type( 'BROKEN' );
+		click( 'Visual' );
+
+		choose( '' );
+		expect( screen.getByTestId( 'blocks' ) ).toHaveTextContent( 'Site' );
+		expect(
+			screen.getByRole( 'option', { name: 'English (unsaved changes)' } )
+		).toBeInTheDocument();
+
+		choose( 'en' );
+		expect( code() ).toHaveValue( 'BROKEN' );
+		expect(
+			screen.getByText( 'Line 2: Broken block.', NOTICE )
+		).toBeVisible();
+
+		click( 'Use site-wide shared blocks' );
+		expect( screen.queryByRole( 'textbox' ) ).not.toBeInTheDocument();
+		click( 'Keep this language’s own blocks' );
+		expect( code() ).toHaveValue( 'BROKEN' );
+	} );
+
+	test( 'an inherited language offers the code only once customized', async () => {
+		await load();
+		choose( 'es' );
+		expect(
+			screen.queryByRole( 'button', { name: 'Code' } )
+		).not.toBeInTheDocument();
+		click( 'Customize for this language' );
+		click( 'Code' );
+		expect( code() ).toHaveValue( 'Site' );
+
+		type( ' ' );
+		expect(
+			screen.getByText(
+				'No shared blocks for this language',
+				NOTICE_HEADING
+			)
+		).toBeVisible();
+	} );
+
+	test( 'a refused paste says why until the next edit', async () => {
+		await load();
+		click( 'Simulate refused paste' );
+		expect(
+			screen.getByText( 'Nothing was pasted. Not supported.', NOTICE )
+		).toBeVisible();
+		expect( screen.getByText( 'No unsaved changes.' ) ).toBeVisible();
+
+		click( 'Simulate edit' );
+		expect(
+			screen.queryByText( 'Nothing was pasted. Not supported.', NOTICE )
+		).not.toBeInTheDocument();
 	} );
 } );

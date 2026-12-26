@@ -92,7 +92,9 @@ The site-wide signup blocks (#2577) repeat that subset twice more —
 `QUESTION_BLOCKS` in `fair-events/src/Admin/shared-signup-blocks/parent-block.js`
 (the Settings editor) and `SharedSignupBlocks::QUESTION_BLOCKS` in
 `fair-events/src/Services/SharedSignupBlocks.php` (checked on save) — so a
-type added to Event Signup goes into both as well.
+type added to Event Signup goes into both as well. A type whose children are
+options also goes into `CHOICE_BLOCKS` in `markup.js` next to that editor
+(checks typed and pasted markup) and in the PHP service.
 
 A block with a correct `ancestor` array and no entry in these arrays will
 register cleanly, pass review, and simply never show up in the inserter.

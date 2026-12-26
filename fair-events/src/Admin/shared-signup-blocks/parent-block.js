@@ -23,11 +23,13 @@ import { __ } from '@wordpress/i18n';
 export const PARENT_BLOCK_NAME = 'fair-events/shared-signup-blocks';
 
 // Text blocks always offered.
-const TEXT_BLOCKS = [ 'core/heading', 'core/paragraph', 'core/list' ];
+export const TEXT_BLOCKS = [ 'core/heading', 'core/paragraph', 'core/list' ];
+
+export const CONDITIONAL_BLOCK = 'fair-form/fair-form-conditional';
 
 // Event Signup's question set (see event-signup/editor.js), offered while
 // Fair Form is active. Uploads and mailing signup stay out.
-const QUESTION_BLOCKS = [
+export const QUESTION_BLOCKS = [
 	'fair-form/fair-form-short-text',
 	'fair-form/fair-form-long-text',
 	'fair-form/fair-form-email',
@@ -39,7 +41,7 @@ const QUESTION_BLOCKS = [
 	'fair-form/fair-form-radio',
 	'fair-form/fair-form-multiselect',
 	'fair-form/fair-form-consent',
-	'fair-form/fair-form-conditional',
+	CONDITIONAL_BLOCK,
 ];
 
 /**
@@ -63,7 +65,9 @@ function Edit() {
 	const innerBlocksProps = useInnerBlocksProps( blockProps, {
 		allowedBlocks: questionsRegistered
 			? [ ...TEXT_BLOCKS, ...QUESTION_BLOCKS ]
-			: TEXT_BLOCKS,
+			: // Saved questions stay as WordPress' placeholder for a
+				// missing block, which can then be cut and pasted back.
+				[ ...TEXT_BLOCKS, 'core/missing' ],
 		renderAppender: InnerBlocks.ButtonBlockAppender,
 	} );
 
@@ -83,11 +87,18 @@ export function registerParentBlock() {
 		apiVersion: 3,
 		title: __( 'Shared signup blocks', 'fair-events' ),
 		category: 'widgets',
+		// Not a real block: this one can't be inserted anywhere. It also
+		// keeps WordPress, which removes an unchanged parent along with its
+		// last block even when locked, from emptying the editor of it.
+		parent: [ 'fair-events/settings-page' ],
 		supports: {
 			html: false,
 			inserter: false,
 			reusable: false,
 			lock: false,
+			// Its toolbar offers only actions on the parent itself, such
+			// as copying it, which must stay out of the clipboard.
+			__experimentalToolbar: false,
 		},
 		attributes: {
 			lock: {

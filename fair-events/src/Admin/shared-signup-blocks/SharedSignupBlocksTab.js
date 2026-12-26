@@ -1,6 +1,7 @@
 /**
  * Event Signup settings tab: blocks shown in every signup form (#2577), and
- * each Polylang language's own variant of them (#2635).
+ * each Polylang language's own variant of them (#2635), edited visually or as
+ * block markup (#2874).
  *
  * @package
  */
@@ -25,8 +26,10 @@ import {
 	SelectControl,
 	SlotFillProvider,
 	Spinner,
+	TextareaControl,
 } from '@wordpress/components';
 import {
+	BlockEditorKeyboardShortcuts,
 	BlockEditorProvider,
 	BlockInspector,
 	BlockList,
@@ -45,7 +48,14 @@ import {
 	saveLanguageSharedSignupBlocks,
 	saveSharedSignupBlocks,
 } from './api.js';
+import {
+	findKeyProblems,
+	findMissingKey,
+	knownQuestions,
+	parseMarkup,
+} from './markup.js';
 import { PARENT_BLOCK_NAME } from './parent-block.js';
+import SharedBlocksClipboard from './SharedBlocksClipboard.js';
 
 // The block toolbar floats beside the selected block (BlockTools), giving
 // move up/down and delete without a host-rendered fixed toolbar.
@@ -96,23 +106,59 @@ function savedEntry( content ) {
 }
 
 /**
+ * Editor draft of one selection.
+ *
+ * `blocks` are the last valid ones; while `view` is 'code', `code` is what
+ * is being edited and `codeError` why it can't become blocks or be saved.
+ * `mode` only says whether a language uses its own blocks, so both survive
+ * a switch to the site-wide blocks and back (`isStarted`).
+ *
+ * @typedef {Object} Draft
+ * @property {string}      mode      'inherit' or 'custom'.
+ * @property {boolean}     isStarted Whether the selection has its own blocks to return to.
+ * @property {string}      view      'visual' or 'code'.
+ * @property {Array}       blocks    Editor blocks.
+ * @property {string}      code      Block markup being edited.
+ * @property {string|null} codeError Problem found in the markup.
+ */
+
+/**
  * Editor draft of one selection, starting from its stored markup.
  *
  * @param {string|null} content Stored markup; null when a language has no variant.
- * @return {{mode: string, blocks: Array}} Draft.
+ * @param {string}      view    'visual' or 'code'.
+ * @return {Draft} Draft.
  */
-function draftEntry( content ) {
+function draftEntry( content, view = 'visual' ) {
+	const isOwn = content !== null && content !== undefined;
+	const blocks = toEditorBlocks( content || '' );
 	return {
-		mode: content === null || content === undefined ? 'inherit' : 'custom',
-		blocks: toEditorBlocks( content || '' ),
+		mode: isOwn ? 'custom' : 'inherit',
+		isStarted: isOwn,
+		view,
+		blocks,
+		code: toContent( blocks ),
+		codeError: null,
 	};
+}
+
+/**
+ * Markup a draft holds, as edited in its current view.
+ *
+ * @param {Draft} draft Draft.
+ * @return {string} Block markup.
+ */
+function draftContent( draft ) {
+	return draft.view === 'code'
+		? draft.code.trim()
+		: toContent( draft.blocks );
 }
 
 /**
  * Whether a draft differs from what is saved.
  *
- * @param {{mode: string, blocks: Array}}   draft Draft.
- * @param {{mode: string, content: string}} saved Saved state.
+ * @param {Draft}                           draft Draft.
+ * @param {{mode: string, content: string}} saved Saved state, or a request's.
  * @return {boolean} True with unsaved changes.
  */
 function isDraftDirty( draft, saved ) {
@@ -122,8 +168,21 @@ function isDraftDirty( draft, saved ) {
 	if ( draft.mode !== saved.mode ) {
 		return true;
 	}
-	return (
-		draft.mode === 'custom' && toContent( draft.blocks ) !== saved.content
+	return draft.mode === 'custom' && draftContent( draft ) !== saved.content;
+}
+
+/**
+ * Describe a problem in the code editor, with its line.
+ *
+ * @param {import('./markup.js').MarkupError} error Problem.
+ * @return {string} Message.
+ */
+function codeErrorMessage( { line, message } ) {
+	return sprintf(
+		/* translators: 1: line number, 2: a full sentence describing the problem */
+		__( 'Line %1$d: %2$s', 'fair-events' ),
+		line,
+		message
 	);
 }
 
@@ -146,17 +205,23 @@ export default function SharedSignupBlocksTab() {
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ saveError, setSaveError ] = useState( null );
 	const [ savedNotice, setSavedNotice ] = useState( false );
+	const [ pasteError, setPasteError ] = useState( null );
 	const savingRef = useRef( false );
 
-	const applyEntry = useCallback( ( key, content ) => {
+	const applyEntry = useCallback( ( key, content, sent ) => {
 		setSaved( ( previous ) => ( {
 			...previous,
 			[ key ]: savedEntry( content ),
 		} ) );
-		setDrafts( ( previous ) => ( {
-			...previous,
-			[ key ]: draftEntry( content ),
-		} ) );
+		// Edits made while the request ran stay, as unsaved changes.
+		setDrafts( ( previous ) =>
+			isDraftDirty( previous[ key ], sent )
+				? previous
+				: {
+						...previous,
+						[ key ]: draftEntry( content, previous[ key ].view ),
+					}
+		);
 	}, [] );
 
 	useEffect( () => {
@@ -224,6 +289,7 @@ export default function SharedSignupBlocksTab() {
 				[ selection ]: { ...previous[ selection ], ...changes },
 			} ) );
 			setSavedNotice( false );
+			setPasteError( null );
 		},
 		[ selection ]
 	);
@@ -238,16 +304,57 @@ export default function SharedSignupBlocksTab() {
 	);
 	const draft = drafts[ selection ] || draftEntry( '' );
 	const savedState = saved[ selection ] || savedEntry( '' );
-	const content = toContent( draft.blocks );
+	const content = draftContent( draft );
+	const isCode = draft.view === 'code';
+
+	// A pasted question keeps its key; say so when that needs a change.
+	const keyProblems = useMemo(
+		() => ( isCode ? [] : findKeyProblems( content ) ),
+		[ isCode, content ]
+	);
+
+	// While Fair Form is inactive, only questions already here may stay.
+	const getKnownQuestions = () =>
+		knownQuestions( [ savedState.content, toContent( draft.blocks ) ] );
+
+	const showCode = () =>
+		updateDraft( {
+			view: 'code',
+			code: toContent( draft.blocks ),
+			codeError: null,
+		} );
+
+	// Invalid markup stays in the code editor, with the reason.
+	const showVisual = () => {
+		if ( content === toContent( draft.blocks ) ) {
+			updateDraft( { view: 'visual', codeError: null } );
+			return;
+		}
+		const { blocks, error } = parseMarkup( draft.code, {
+			known: getKnownQuestions(),
+		} );
+		if ( error ) {
+			updateDraft( { codeError: codeErrorMessage( error ) } );
+			return;
+		}
+		updateDraft( {
+			view: 'visual',
+			blocks: [ createBlock( PARENT_BLOCK_NAME, {}, blocks ) ],
+			codeError: null,
+		} );
+	};
+
+	const restoreBlocks = () =>
+		updateDraft( { code: toContent( draft.blocks ), codeError: null } );
 
 	// A language starts its own blocks from the site-wide ones (or, when a
-	// pending switch to the site-wide blocks is undone, from its own).
+	// pending switch to the site-wide blocks is undone, from its own draft).
 	const customize = () => {
-		const source =
-			savedState.mode === 'custom'
-				? savedState.content
-				: saved[ SITE ]?.content || '';
-		updateDraft( { mode: 'custom', blocks: toEditorBlocks( source ) } );
+		updateDraft(
+			draft.isStarted
+				? { mode: 'custom' }
+				: draftEntry( saved[ SITE ]?.content || '', draft.view )
+		);
 	};
 
 	const switchToSiteWide = () => {
@@ -258,11 +365,24 @@ export default function SharedSignupBlocksTab() {
 		setSelection( next );
 		setSaveError( null );
 		setSavedNotice( false );
+		setPasteError( null );
 	};
 
 	const handleSave = () => {
 		if ( savingRef.current ) {
 			return;
+		}
+		if ( isCode && draft.mode === 'custom' ) {
+			const error =
+				parseMarkup( draft.code, { known: getKnownQuestions() } )
+					.error ||
+				findMissingKey( draft.code ) ||
+				findKeyProblems( draft.code )[ 0 ];
+			if ( error ) {
+				setSaveError( null );
+				updateDraft( { codeError: codeErrorMessage( error ) } );
+				return;
+			}
 		}
 		savingRef.current = true;
 		setIsSaving( true );
@@ -270,6 +390,7 @@ export default function SharedSignupBlocksTab() {
 		setSavedNotice( false );
 
 		const key = selection;
+		const sent = { mode: draft.mode, content };
 		let request;
 		if ( key === SITE ) {
 			request = saveSharedSignupBlocks( content );
@@ -282,7 +403,7 @@ export default function SharedSignupBlocksTab() {
 		request
 			.then( ( response ) => {
 				// Only the saved selection changes; other drafts stay.
-				applyEntry( key, response.content );
+				applyEntry( key, response.content, sent );
 				setQuestionsAvailable( response.questions_available !== false );
 				setSavedNotice( true );
 			} )
@@ -488,7 +609,94 @@ export default function SharedSignupBlocksTab() {
 				</Notice>
 			) }
 
+			{ showEditor &&
+				keyProblems.map( ( { message } ) => (
+					<Notice
+						key={ message }
+						status="warning"
+						isDismissible={ false }
+					>
+						{ message }
+					</Notice>
+				) ) }
+
+			{ showEditor && pasteError && (
+				<Notice status="error" onRemove={ () => setPasteError( null ) }>
+					{ sprintf(
+						/* translators: %s: a full sentence saying why */
+						__( 'Nothing was pasted. %s', 'fair-events' ),
+						pasteError
+					) }
+				</Notice>
+			) }
+
 			{ showEditor && (
+				<div
+					className="fair-events-shared-signup-view"
+					role="group"
+					aria-label={ __( 'Editor view', 'fair-events' ) }
+				>
+					<Button
+						variant="tertiary"
+						isPressed={ ! isCode }
+						onClick={ isCode ? showVisual : undefined }
+						__next40pxDefaultSize
+					>
+						{ __( 'Visual', 'fair-events' ) }
+					</Button>
+					<Button
+						variant="tertiary"
+						isPressed={ isCode }
+						onClick={ isCode ? undefined : showCode }
+						__next40pxDefaultSize
+					>
+						{ __( 'Code', 'fair-events' ) }
+					</Button>
+				</div>
+			) }
+
+			{ showEditor && isCode && (
+				<Card>
+					<CardBody>
+						{ draft.codeError && (
+							<Notice status="error" isDismissible={ false }>
+								{ draft.codeError }
+							</Notice>
+						) }
+						<TextareaControl
+							className="fair-events-shared-signup-code"
+							label={ __( 'Block markup', 'fair-events' ) }
+							help={ __(
+								'WordPress block markup, as in the post editor’s code view. It is checked when you save or switch to Visual.',
+								'fair-events'
+							) }
+							value={ draft.code }
+							onChange={ ( code ) =>
+								updateDraft( { code, codeError: null } )
+							}
+							rows={ 16 }
+							dir="ltr"
+							spellCheck={ false }
+							aria-invalid={ !! draft.codeError }
+							__nextHasNoMarginBottom
+						/>
+						{ content !== toContent( draft.blocks ) && (
+							<Button
+								variant="secondary"
+								onClick={ restoreBlocks }
+								__next40pxDefaultSize
+							>
+								{ __(
+									'Discard code changes and restore the last valid blocks',
+									'fair-events'
+								) }
+							</Button>
+						) }
+					</CardBody>
+				</Card>
+			) }
+
+			{ showEditor && ! isCode && (
 				<Card>
 					<CardBody>
 						<SlotFillProvider>
@@ -501,15 +709,24 @@ export default function SharedSignupBlocksTab() {
 								onChange={ onEdit }
 								settings={ EDITOR_SETTINGS }
 							>
+								{ /* Select all blocks, delete, duplicate… */ }
+								<BlockEditorKeyboardShortcuts.Register />
 								<div className="fair-events-shared-signup-editor">
 									<div className="fair-events-shared-signup-editor__canvas editor-styles-wrapper">
-										<BlockTools>
-											<WritingFlow>
-												<ObserveTyping>
-													<BlockList />
-												</ObserveTyping>
-											</WritingFlow>
-										</BlockTools>
+										<SharedBlocksClipboard
+											getKnownQuestions={
+												getKnownQuestions
+											}
+											onPasteResult={ setPasteError }
+										>
+											<BlockTools>
+												<WritingFlow>
+													<ObserveTyping>
+														<BlockList />
+													</ObserveTyping>
+												</WritingFlow>
+											</BlockTools>
+										</SharedBlocksClipboard>
 									</div>
 									<div
 										className="fair-events-shared-signup-editor__sidebar"

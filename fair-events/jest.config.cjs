@@ -10,7 +10,8 @@ module.exports = {
 	],
 	setupFiles: [ '<rootDir>/jest.setup.js' ],
 	transformIgnorePatterns: [
-		'/node_modules/(?!(uuid|@wordpress/components|@wordpress/dataviews|@wordpress/ui|@wordpress/theme)/)',
+		// `marked` (used by @wordpress/blocks) ships ES modules only.
+		'/node_modules/(?!(marked|@wordpress/blocks/node_modules/marked|uuid|@wordpress/components|@wordpress/dataviews|@wordpress/ui|@wordpress/theme)/)',
 	],
 	transform: {
 		'^.+\\.(mjs|[jt]sx?)$': [
