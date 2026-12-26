@@ -971,8 +971,8 @@ broken environment but are not: counts off by one (`Expected: 2, Received:
 entry point for the API and E2E suites in CI (#2326). It runs on every push to
 `main` and every pull request:
 
-1. **`Select suites`** applies each suite's path filters, kept in
-   `scripts/integration-suites.mjs`, to the change (`git diff` against the
+1. **`Select suites`** applies the path rules in
+   `scripts/integration-suites.mjs` to the change (`git diff` against the
    pull request's base, or the pushed range). Pushes and pull requests use
    the same filters. If the changed files can't be listed, both suites run.
    A change that selects neither runs nothing else. See
@@ -1007,24 +1007,47 @@ entry point for the API and E2E suites in CI (#2326). It runs on every push to
 <a id="integration-trigger-policy"></a>**Trigger policy (#2327).** The
 filters favor correctness over CI time, and each selected suite runs in full:
 
-- **Both suites:** any file in any workspace listed in the root
-  `package.json` (backend services, repositories, hooks, bootstrap PHP,
-  shared PHP and JavaScript, manifests, lockfiles, webpack configuration and
-  the workspace's own docs); root `package.json`, `package-lock.json`,
-  `composer.json` and `composer.lock`; `.wp-env.json`, `e2e/mu-plugins/`,
-  `e2e/drop-ins/` and `e2e/support/` (API specs import those helpers too);
-  and the preparation and lifecycle tooling, including the local scripts it
-  imports or the builds run (`block-docs.mjs`, `check-e2e-shards.mjs`), the
-  shard timings and their tests.
-- **API only:** `check-api-shards.mjs`, its test and `api-tests.yml`.
-- **E2E only:** the rest of `e2e/`, the root `playwright.config.js`,
-  `workspace-e2e-runner.mjs`, the E2E inventory test and `e2e.yml`.
-- **Neither:** root documentation (`*.md`, `docs/`) and unrelated tooling.
+- **Both suites:** everything in a workspace listed in the root
+  `package.json` that no narrower rule below covers (backend services,
+  repositories, hooks, bootstrap PHP, shared PHP and JavaScript, manifests,
+  lockfiles, webpack configuration, block documentation in
+  `src/blocks/*/docs/`, which is a build input, and unclassified files);
+  root `package.json`, `package-lock.json`, `composer.json` and
+  `composer.lock`; `.wp-env.json`, `e2e/mu-plugins/`, `e2e/drop-ins/`, and
+  anything in `e2e/` not listed as E2E only, including the `e2e/support/`
+  helpers API specs also import; `integration-tests.yml`; and the preparation
+  and lifecycle tooling, including the local scripts it imports or the builds
+  run (`block-docs.mjs`, `check-e2e-shards.mjs`), the shard timings and their
+  tests.
+- **API only:** `<workspace>/src/API/__tests__/` (specs, helpers and
+  fixtures), `check-api-shards.mjs`, its test, `verify-oauth-proxy.mjs` and
+  `api-tests.yml`.
+- **E2E only:** browser specs, `e2e/global-setup.js`,
+  `e2e/global-teardown.js`, `e2e/screenshots/`, the `e2e/support/` helpers the
+  script lists by name, the root `playwright.config.js`,
+  `workspace-e2e-runner.mjs`, `wordpress-pin.mjs`, the E2E inventory test and
+  `e2e.yml`.
+- **Neither:** Jest and PHPUnit tests with their helpers, fixtures and
+  configuration (`__tests__/` outside `src/API/`, `*.test.js`,
+  `jest.config.*`, `jest.setup.*`, `phpunit.xml`); standalone documentation
+  (root `*.md` and `docs/`, a workspace's other `*.md` files and
+  `readme.txt`, `e2e/README.md`); and unrelated tooling.
+
+A pull request runs every suite any of its files needs, so adding
+documentation or unit tests to a runtime change skips nothing. A move counts
+as both its old and new path.
+
+A unit-test fixture that a suite or an `e2e/mu-plugins/` double also reads
+needs its own rule (for example `bank-entries.xlsx`). The selector's test
+follows the imports and fixture paths of both suites, and fails when a file
+one of them uses doesn't select it: move that file to the rule for the suites
+that use it. A new `e2e/support/` helper runs both suites until it is listed
+as E2E only.
 
 A new workspace is covered as soon as it is added to the root
 `package.json`. When a preparation or lifecycle script gains a new local
 import, or a workspace build starts running another root script, add that
-file to `SHARED` in `scripts/integration-suites.mjs` and a case to
+file to the shared rule in `scripts/integration-suites.mjs` and a case to
 `scripts/__tests__/integration-suites.test.mjs`
 (`node --test scripts/__tests__/integration-suites.test.mjs`).
 
@@ -1194,8 +1217,8 @@ retry in fair-audience's `SignupHookBridge` free-signup test, in both layouts.
 The failed sequential run lost its wp-env site mid-suite (`Environment not
 initialized`).
 
-Its path filters include API sources, Playwright configuration, wp-env
-configuration, lifecycle and shard-check code, and test support mu-plugins.
+The changes that run it are listed in the
+[trigger policy](#integration-trigger-policy).
 
 ### End-to-end tests
 
