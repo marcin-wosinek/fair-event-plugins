@@ -1,5 +1,18 @@
 # fair-events
 
+## 2.10.0
+
+### Minor Changes
+
+- 231bf22: Archive completed budgets in Fair Finance. An archived budget keeps its entries and statistics, receives no new entries, and its balance cannot change until it is reactivated. When archiving, keep the outstanding balance or transfer it to another active budget. Events, connected sites and fees keep a budget that is archived, but only active budgets can be newly chosen.
+- e394499: Record event cash that an organizer kept in one step. On an event's Finance tab, cash income can be settled by a transfer from the organizer's budget to the event's budget: create the transfer with the income, or link one already recorded in Fair Finance. The income counts once in the event's sales and result, and Fair Finance Entries shows only the transfer. Correcting or deleting the income keeps its transfer in step, and a linked transfer is corrected from the event. Existing cash income can be settled later; nothing is converted on upgrade.
+- 4f4fd22: Fair Events → Settings → Event Signup: the shared blocks can be edited as WordPress block markup, with a Visual/Code switch for the site-wide blocks and each language's own. Blocks can be copied, cut and pasted by keyboard, one or several at a time, to and from the post editor and other sites. Markup or a paste that can't be used is refused with the reason and leaves the existing blocks unchanged. Removing every block no longer breaks the editor until the page is reloaded.
+- 08bda00: Events List block: a new "Show untranslated events" setting, on by default and also for existing blocks. On a site translated with Polylang, an event without a published translation in the page's language is now listed through its original page instead of being left out. Turn it off to list only events in the page's language. Custom per-event patterns now also show each event's translation when there is one.
+
+### Patch Changes
+
+- 456a21d: Show when each session ends on the ticket detail page, for sessions whose schedule item has an end time. Existing tickets show it too.
+
 ## 2.9.0
 
 ### Minor Changes
