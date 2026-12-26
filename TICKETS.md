@@ -119,7 +119,8 @@ order is Backlog → Planning → Ready → Implementation → Testing → Done.
 
 `/reopen-ticket` handles corrections found while testing an existing
 implementation. After approval, it posts a new follow-up plan, reopens the
-issue if closed, and returns Status to **Ready**. For this workflow only,
+issue if closed, records the approved reason (see
+[Correction records](#correction-records)), and returns Status to **Ready**. For this workflow only,
 approval authorizes moving Implementation, Testing, or Done back to Ready;
 this is the exception to the forward-only rule below. Earlier plans remain
 unchanged, and the sprint is preserved.
@@ -159,6 +160,76 @@ unchanged, and the sprint is preserved.
    unverified transition never undoes or hides the workflow's other outcome
    (a posted plan, a started implementation); name the exact remaining
    action, e.g. "set #123 Status to Ready in Project 5".
+
+## Correction records
+
+Every corrective plan posted by `/reopen-ticket` records why the correction
+was needed, whether the ticket is open or closed. The weekly rework report
+([REWORK_PILOT.md](./REWORK_PILOT.md)) counts these records.
+
+Choose the one primary reason the evidence supports:
+
+| Reason                 | Use it when                                                       |
+| ---------------------- | ----------------------------------------------------------------- |
+| `missed-requirement`   | The ticket or plan asked for it and the implementation omitted it |
+| `incorrect-assumption` | The plan relied on something about the code or data that is wrong |
+| `regression`           | The change broke behavior that worked before                      |
+| `integration-gap`      | Plugins or an external service do not work together as planned    |
+| `visual-issue`         | The behavior is right but the layout or appearance is not         |
+| `test-infrastructure`  | Only tests, fixtures or CI need correcting                        |
+| `unclassified`         | The evidence does not settle on one of the above                  |
+
+Put this section in the plan comment, after its opening paragraph:
+
+```markdown
+### Correction record
+
+- Round: 2932-202612261530
+- Reason: regression
+- Original PR: #2940
+```
+
+- **Round** is the issue number and the UTC minute the draft was first
+  presented (`date -u +%Y%m%d%H%M`). It never changes for that correction, so
+  a retried publication is found again and counted once.
+- **Original PR** is the merged PR being corrected, or `unknown`.
+
+After approval, add the label named like the reason, except for
+`unclassified`. Labels accumulate over several corrections; the comments hold
+the history of each round. Never edit an earlier record or remove its label.
+
+## Intervention records
+
+During the pilot, record each time a person had to unblock or redo agent
+work, as a comment on the ticket:
+
+```markdown
+### Intervention record
+
+- ID: 2932-202612281015
+- Type: unblock
+```
+
+- **ID** is the issue number and the UTC minute of the intervention. Reuse it
+  when retrying the same comment.
+- **Type** is `unblock` (the agent could not continue without help) or `redo`
+  (a person replaced or repeated the agent's work).
+
+Don't record routine approvals or planned acceptance checks. The comment is
+public: leave out private chat content, credentials and personal data.
+
+When the ticket is closed, a maintainer confirms that the records are
+complete, including when there were none:
+
+```markdown
+### Intervention coverage
+
+- Confirmed interventions: 0
+```
+
+If the ticket is reopened, confirm again when it is next closed, counting only
+the interventions since it was reopened. Without a confirmation the report
+shows the ticket as incomplete, never as zero.
 
 ## Acceptance after merge
 

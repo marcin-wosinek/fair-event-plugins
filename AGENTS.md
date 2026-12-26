@@ -59,6 +59,7 @@ guessing which ones matter.
 | Webpack config                                     | [WEBPACK_CONFIG.md](./WEBPACK_CONFIG.md)                       |
 | Block creation                                     | [BLOCK_CREATION.md](./BLOCK_CREATION.md)                       |
 | Fair Form question blocks (field types)            | [FAIR_FORM_QUESTION_BLOCKS.md](./FAIR_FORM_QUESTION_BLOCKS.md) |
+| Ticket rework pilot (weekly report, records)       | [REWORK_PILOT.md](./REWORK_PILOT.md)                           |
 | Deployment / releases                              | [DEPLOYMENT.md](./DEPLOYMENT.md), [RELEASES.md](./RELEASES.md) |
 | Data shared between plugins (owners, exceptions)   | [BUSINESS_DATA_OWNERSHIP.md](./BUSINESS_DATA_OWNERSHIP.md)     |
 | Deleting a registration (cross-plugin contract)    | [REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md)         |

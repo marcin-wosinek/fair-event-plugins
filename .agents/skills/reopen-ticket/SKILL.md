@@ -17,26 +17,30 @@ Plan changes to the existing implementation. Identify what already works, the re
 
 Present the full proposed plan in chat, opening with the issue number, link, title, and a short summary of the testing findings. Resolve genuine decisions with the user, recommending an option for each fork.
 
+Propose one primary correction reason with its supporting evidence, following `TICKETS.md` § Correction records. Use `unclassified` when the evidence does not settle it. Give the draft a round ID when you first present it, and keep that ID through every revision and retry.
+
 The proposed comment must:
 
 - Begin with `## Implementation plan`.
 - State that it is a follow-up based on testing the existing implementation.
+- Contain the `### Correction record` section from `TICKETS.md` § Correction records, with the round ID, the reason, and the original PR when known.
 - Describe the findings, corrective changes, and verification.
 - Record resolved outcomes under `## Decisions`.
 - End with `## Read first`, listing exact applicable reference docs.
 
-Before publishing, obtain explicit approval of the plan. Make clear that approval also authorizes reopening the issue if closed and returning its Project 5 Status to Ready. Existing explicit approval in the conversation remains valid.
+Before publishing, obtain explicit approval of the plan. Make clear that approval also covers the proposed reason, and authorizes adding its label, reopening the issue if closed, and returning its Project 5 Status to Ready. Existing explicit approval in the conversation remains valid.
 
 After approval:
 
 1. Post a new plan comment using a temporary body file. Preserve earlier plans and comments unchanged. Do not add AI attribution.
-2. Reopen the GitHub issue if closed; leave an open issue open.
-3. Set the ticket's project status to Ready following `TICKETS.md` § Project status transitions, including its explicit `reopen-ticket` exception. Check the current Status first, write only when needed, and read the item back to verify.
-4. Read back the comment and issue state to verify.
-5. Remove the temporary body file.
+2. Add the reason's label to the issue and read the labels back to verify. Keep every earlier reason label. `unclassified` has no label. If the label does not exist in the repository, do not create it; report the exact remaining action.
+3. Reopen the GitHub issue if closed; leave an open issue open.
+4. Set the ticket's project status to Ready following `TICKETS.md` § Project status transitions, including its explicit `reopen-ticket` exception. Check the current Status first, write only when needed, and read the item back to verify.
+5. Read back the comment and issue state to verify.
+6. Remove the temporary body file.
 
 Do not alter the sprint or project-wide configuration. If the project item or Ready option is missing, report the exact remaining action.
 
-On retry, find the follow-up comment for these testing findings and finish only incomplete steps. An older implementation plan is not this follow-up; do not edit it or mistake it for a duplicate. If a write errors, read back its state before retrying.
+On retry, find the follow-up comment by its round ID and finish only incomplete steps; never post a second comment with the same ID. A later correction gets a new comment, a new round ID and its own reason. An older implementation plan is not this follow-up; do not edit it or mistake it for a duplicate. If a write errors, read back its state before retrying.
 
-Report the new comment URL, issue reopening outcome, and verified project status separately.
+Report the new comment URL, the reason label, the issue reopening outcome, and the verified project status separately.

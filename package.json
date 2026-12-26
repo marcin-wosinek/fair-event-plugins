@@ -39,6 +39,7 @@
 		"screenshot:attach": "node scripts/pr-assets.mjs attach",
 		"screenshot:verify": "node scripts/pr-assets.mjs verify",
 		"lint:docs": "node scripts/lint-docs.js",
+		"report:rework": "node scripts/rework-report.mjs",
 		"lint:openapi": "REDOCLY_TELEMETRY=off REDOCLY_SUPPRESS_UPDATE_NOTICE=true redocly lint",
 		"validate:native-popups": "node scripts/validate-native-popups.mjs",
 		"validate:text-domains": "node scripts/validate-text-domains.mjs",
