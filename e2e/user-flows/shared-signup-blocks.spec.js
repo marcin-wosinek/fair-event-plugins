@@ -17,9 +17,15 @@
  * on mobile and desktop. Spanish is then saved empty (only the event's
  * question remains) and finally returned to the site-wide blocks, whose later
  * edits it follows while English keeps its own.
+ *
+ * Copying, pasting and code editing (#2874): blocks travel by keyboard between
+ * Settings and the post editor in both directions, a paste holding anything
+ * unsupported is refused as a whole, markup from another site is edited as
+ * code, each selection keeps its own unsaved (even invalid) markup, and saved
+ * questions survive edits made while Fair Form is inactive.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../support/plugin-state.js';
 import { loginAsAdmin, runScript, wpCli } from '../support/wp-cli.js';
 
 const OPTION = 'fair_events_shared_signup_blocks';
@@ -687,5 +693,459 @@ test.describe.serial( 'Polylang language variants of the shared blocks', () => {
 			s.answers.map( ( a ) => a.question_key )
 		);
 		expect( keys ).toContain( EN_KEY );
+	} );
+} );
+
+test.describe( 'copying blocks and editing their code', () => {
+	const SETTINGS =
+		'/wp-admin/admin.php?page=fair-events-settings&tab=event-signup';
+	const PARENT = 'fair-events/shared-signup-blocks';
+	const CONDITIONAL = `<!-- wp:fair-form/fair-form-conditional {"conditionQuestionKey":"meal","conditionValue":"Vegan"} -->
+<!-- wp:paragraph -->
+<p>Tell us about allergies.</p>
+<!-- /wp:paragraph -->
+<!-- /wp:fair-form/fair-form-conditional -->`;
+	const RADIO = `<!-- wp:fair-form/fair-form-radio {"questionText":"Meal","questionKey":"meal","required":true} -->
+<!-- wp:fair-form/fair-form-option {"value":"Vegan"} /-->
+
+<!-- wp:fair-form/fair-form-option {"value":"Fish"} /-->
+<!-- /wp:fair-form/fair-form-radio -->`;
+	const paragraph = ( text ) =>
+		`<!-- wp:paragraph -->\n<p>${ text }</p>\n<!-- /wp:paragraph -->`;
+	// Copied from another site: every kind of block, with nested content.
+	const OTHER_SITE = `<!-- wp:heading {"level":3} -->
+<h3 class="wp-block-heading">Before you sign up</h3>
+<!-- /wp:heading -->
+
+<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>Bring<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>Water</li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list --></li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->
+
+${ RADIO }
+
+${ CONDITIONAL }`;
+	const KEYS = 'ControlOrMeta';
+	let event;
+	let pages;
+
+	const editor = ( page ) =>
+		page.locator( '.fair-events-shared-signup-editor__canvas' );
+	const code = ( page ) => page.getByLabel( 'Block markup' );
+	const view = ( page, name ) =>
+		page
+			.getByRole( 'group', { name: 'Editor view' } )
+			.getByRole( 'button', { name } );
+	const visibleNotice = ( page, text ) =>
+		page.locator( '.fair-events-shared-signup-tab .components-notice', {
+			hasText: text,
+		} );
+	const select = ( page, slug ) =>
+		page.getByLabel( 'Edit shared blocks for' ).selectOption( slug );
+	const saved = ( slug = '' ) =>
+		wpCli(
+			`option get ${ OPTION }${ slug ? `_lang_${ slug }` : '' }`
+		).trim();
+
+	/** Save the site-wide blocks directly. */
+	const seed = ( markup ) =>
+		wpCli( `option update ${ OPTION } '${ markup }'` );
+
+	async function openSettings( page ) {
+		await page.goto( SETTINGS );
+		await expect(
+			page.getByText( 'No unsaved changes.' ).first()
+		).toBeVisible();
+	}
+
+	async function save( page, name = 'Save shared signup blocks' ) {
+		await page.getByRole( 'button', { name, exact: true } ).click();
+		await expect(
+			visibleNotice( page, 'Shared signup blocks saved.' )
+		).toBeVisible();
+	}
+
+	/** Replace the whole markup in the code editor. */
+	async function writeCode( page, markup ) {
+		await view( page, 'Code' ).click();
+		await code( page ).fill( markup );
+	}
+
+	/** Select every shared block from the caret in the first one. */
+	async function selectAll( page, text ) {
+		await editor( page ).getByText( text ).click();
+		await page.keyboard.press( `${ KEYS }+a` );
+		await page.keyboard.press( `${ KEYS }+a` );
+		await expect(
+			editor( page ).locator( '.is-multi-selected' ).first()
+		).toBeVisible();
+	}
+
+	/** Open the English page in the post editor, on its signup block. */
+	async function openPostEditor( page ) {
+		await page.goto(
+			`/wp-admin/post.php?post=${ pages.en.id }&action=edit`
+		);
+		await page.waitForFunction( () =>
+			window.wp?.data
+				?.select( 'core/block-editor' )
+				?.getBlocks()
+				.some( ( { name } ) => name === 'fair-events/event-signup' )
+		);
+		await page.evaluate( () => {
+			const { dispatch } = window.wp.data;
+			dispatch( 'core/preferences' ).set(
+				'core/edit-post',
+				'welcomeGuide',
+				false
+			);
+			dispatch( 'core/preferences' ).set(
+				'core',
+				'enableChoosePatternModal',
+				false
+			);
+		} );
+		return page
+			.frameLocator( 'iframe[name="editor-canvas"]' )
+			.locator( '[data-type="fair-events/event-signup"]' );
+	}
+
+	/** Markup of the blocks inside the signup block of the post editor. */
+	const signupMarkup = ( page ) =>
+		page.evaluate( () => {
+			const { select: read } = window.wp.data;
+			return window.wp.blocks.serialize(
+				read( 'core/block-editor' )
+					.getBlocks()
+					.find( ( { name } ) => name === 'fair-events/event-signup' )
+					.innerBlocks
+			);
+		} );
+
+	test.beforeAll( () => {
+		wpCli( `option delete ${ OPTION }`, { allowFailure: true } );
+		event = runScript( 'seed-event.php', 'E2E_SEED', 'free' );
+		pages = runScript(
+			'shared-signup-language-pages.php',
+			'E2E_LANG_PAGES',
+			`setup ${ event.eventDateId }`
+		);
+	} );
+
+	test.afterAll( () => {
+		wpCli( `option delete ${ OPTION }`, { allowFailure: true } );
+		if ( pages ) {
+			runScript(
+				'shared-signup-language-pages.php',
+				'E2E_LANG_PAGES',
+				`cleanup ${ pages.en.id } ${ pages.es.id }`
+			);
+		}
+		if ( event ) {
+			runScript(
+				'cleanup-event.php',
+				'E2E_CLEANUP',
+				`${ event.eventId } ${ event.eventDateId } 0`
+			);
+		}
+	} );
+
+	test( 'markup from another site is edited as code, saved and restored', async ( {
+		page,
+	} ) => {
+		await loginAsAdmin( page );
+		await openSettings( page );
+		await writeCode( page, OTHER_SITE );
+		await view( page, 'Visual' ).click();
+		await expect( editor( page ).getByText( 'Water' ) ).toBeVisible();
+		await expect(
+			editor( page ).locator( '[data-type="fair-form/fair-form-option"]' )
+		).toHaveCount( 2 );
+
+		// The unsaved blocks come back as the same markup.
+		await view( page, 'Code' ).click();
+		await expect( code( page ) ).toHaveValue( OTHER_SITE );
+
+		await save( page );
+		await expect( code( page ) ).toHaveValue( OTHER_SITE );
+		await openSettings( page );
+		await view( page, 'Code' ).click();
+		await expect( code( page ) ).toHaveValue( OTHER_SITE );
+	} );
+
+	test( 'blocks copied in Settings paste into a signup block in the post editor', async ( {
+		page,
+	} ) => {
+		seed( OTHER_SITE );
+		await loginAsAdmin( page );
+		await openSettings( page );
+		await selectAll( page, 'Before you sign up' );
+		await page.keyboard.press( `${ KEYS }+c` );
+
+		const signup = await openPostEditor( page );
+		await signup
+			.locator( '[data-type="fair-form/fair-form-short-text"]' )
+			.first()
+			.click( { position: { x: 5, y: 2 } } );
+		await page.evaluate( () => {
+			const { select: read, dispatch } = window.wp.data;
+			const [ own ] = read( 'core/block-editor' )
+				.getBlocks()
+				.find(
+					( { name } ) => name === 'fair-events/event-signup'
+				).innerBlocks;
+			dispatch( 'core/block-editor' ).selectBlock( own.clientId, null );
+		} );
+		await signup
+			.locator( '[data-type="fair-form/fair-form-short-text"]' )
+			.first()
+			.focus();
+		await page.keyboard.press( `${ KEYS }+v` );
+		await expect.poll( () => signupMarkup( page ) ).toBe( OTHER_SITE );
+		expect( await signupMarkup( page ) ).not.toContain( PARENT );
+	} );
+
+	test( 'one block and several copied in the post editor paste into Settings', async ( {
+		page,
+	} ) => {
+		await loginAsAdmin( page );
+		wpCli( `option delete ${ OPTION }` );
+		const source = await openPostEditor( page );
+
+		// A question with its options, into an empty editor.
+		await page.evaluate( ( markup ) => {
+			const { select: read, dispatch } = window.wp.data;
+			const signup = read( 'core/block-editor' )
+				.getBlocks()
+				.find( ( { name } ) => name === 'fair-events/event-signup' );
+			dispatch( 'core/block-editor' ).replaceInnerBlocks(
+				signup.clientId,
+				window.wp.blocks.parse( markup )
+			);
+		}, OTHER_SITE );
+		const radio = source.locator(
+			'[data-type="fair-form/fair-form-radio"]'
+		);
+		await radio.focus();
+		await page.keyboard.press( `${ KEYS }+c` );
+
+		const settings = await page.context().newPage();
+		await openSettings( settings );
+		const root = settings.locator( `[data-type="${ PARENT }"]` );
+		await root.focus();
+		await settings.keyboard.press( `${ KEYS }+v` );
+		await expect(
+			editor( settings ).locator(
+				'[data-type="fair-form/fair-form-option"]'
+			)
+		).toHaveCount( 2 );
+
+		// All of them, after the question: its key is now used twice.
+		await source.getByText( 'Before you sign up' ).click();
+		await page.keyboard.press( `${ KEYS }+a` );
+		await page.keyboard.press( `${ KEYS }+a` );
+		await page.keyboard.press( `${ KEYS }+c` );
+		await settings.bringToFront();
+		await root.focus();
+		await settings.keyboard.press( `${ KEYS }+v` );
+		await expect(
+			visibleNotice(
+				settings,
+				'Two shared questions use the key "meal".'
+			)
+		).toBeVisible();
+
+		await view( settings, 'Code' ).click();
+		await expect( code( settings ) ).toHaveValue(
+			`${ RADIO }\n\n${ OTHER_SITE }`
+		);
+		await code( settings ).fill( OTHER_SITE );
+		await save( settings );
+		await openSettings( settings );
+		await view( settings, 'Code' ).click();
+		await expect( code( settings ) ).toHaveValue( OTHER_SITE );
+	} );
+
+	test( 'cutting every block and pasting them back restores them', async ( {
+		page,
+	} ) => {
+		seed( OTHER_SITE );
+		await loginAsAdmin( page );
+		await openSettings( page );
+		await selectAll( page, 'Before you sign up' );
+		await page.keyboard.press( `${ KEYS }+x` );
+		await expect(
+			editor( page ).locator( `[data-type="${ PARENT }"] [data-type]` )
+		).toHaveCount( 0 );
+		await page.keyboard.press( `${ KEYS }+v` );
+		await view( page, 'Code' ).click();
+		await expect( code( page ) ).toHaveValue( OTHER_SITE );
+	} );
+
+	test( 'a paste with an unsupported block changes nothing, and text fields keep theirs', async ( {
+		page,
+	} ) => {
+		seed( OTHER_SITE );
+		await loginAsAdmin( page );
+		await openSettings( page );
+		// Real copy events, from a page holding the wanted clipboard.
+		const copy = async ( markup ) => {
+			const source = await page.context().newPage();
+			await source.goto( '/wp-login.php' );
+			await source.evaluate( ( html ) => {
+				document.addEventListener( 'copy', ( e ) => {
+					e.clipboardData.setData( 'text/html', html );
+					e.clipboardData.setData( 'text/plain', 'Plain words' );
+					e.preventDefault();
+				} );
+			}, markup );
+			await source.keyboard.press( `${ KEYS }+c` );
+			await source.close();
+			await page.bringToFront();
+		};
+
+		await copy(
+			`${ paragraph( 'Good' ) }\n\n<!-- wp:image {"id":1} -->\n<figure class="wp-block-image"><img src="x.png" alt=""/></figure>\n<!-- /wp:image -->`
+		);
+		await editor( page ).getByText( 'Tell us about allergies.' ).click();
+		await page.keyboard.press( `${ KEYS }+v` );
+		await expect(
+			visibleNotice(
+				page,
+				'Nothing was pasted. The "core/image" block can\'t be used'
+			)
+		).toBeVisible();
+		await expect(
+			page.locator( '.fair-events-shared-signup-status' ).first()
+		).toHaveText( 'No unsaved changes.' );
+
+		// A question's text is a field: it takes the plain words.
+		const question = editor( page )
+			.locator( '[data-type="fair-form/fair-form-radio"] textarea' )
+			.first();
+		await question.click();
+		await page.keyboard.press( `${ KEYS }+a` );
+		await page.keyboard.press( `${ KEYS }+v` );
+		await expect( question ).toHaveValue( 'Plain words' );
+
+		// A question can't go into a list: it is placed after it.
+		await copy( RADIO.replaceAll( 'meal', 'drink' ) );
+		await editor( page ).getByText( 'Water' ).click();
+		await page.keyboard.press( `${ KEYS }+v` );
+		await expect(
+			page.locator( `[data-type="${ PARENT }"] > [data-type]` ).nth( 2 )
+		).toHaveAttribute( 'data-type', 'fair-form/fair-form-radio' );
+	} );
+
+	test( 'each selection keeps its own draft, valid or not', async ( {
+		page,
+	} ) => {
+		await loginAsAdmin( page );
+		seed( paragraph( 'Site text' ) );
+		await openSettings( page );
+		for ( const [ slug, name ] of [
+			[ 'en', 'English' ],
+			[ 'es', 'Español' ],
+		] ) {
+			await select( page, slug );
+			await page
+				.getByRole( 'button', { name: 'Customize for this language' } )
+				.click();
+			await writeCode( page, paragraph( `${ name } text` ) );
+			await save( page, `Save shared signup blocks for ${ name }` );
+		}
+
+		// English is left broken, Spanish is edited and saved.
+		const broken = '<!-- wp:paragraph -->\n<p>Half';
+		await select( page, 'en' );
+		await code( page ).fill( broken );
+		await view( page, 'Visual' ).click();
+		const reason = 'The "core/paragraph" block is never closed.';
+		await expect( visibleNotice( page, reason ) ).toBeVisible();
+		await page
+			.getByRole( 'button', {
+				name: 'Save shared signup blocks for English',
+			} )
+			.click();
+		await expect( visibleNotice( page, reason ) ).toBeVisible();
+
+		await select( page, 'es' );
+		await code( page ).fill( paragraph( 'Nuevo' ) );
+		await save( page, 'Save shared signup blocks for Español' );
+
+		await select( page, 'en' );
+		await expect( code( page ) ).toHaveValue( broken );
+		await expect( visibleNotice( page, reason ) ).toBeVisible();
+		await page
+			.getByRole( 'button', { name: /restore the last valid blocks/ } )
+			.click();
+		await expect( code( page ) ).toHaveValue( paragraph( 'English text' ) );
+
+		page.on( 'dialog', ( dialog ) => dialog.accept() );
+		await openSettings( page );
+		expect( saved() ).toBe( paragraph( 'Site text' ) );
+		expect( saved( 'en' ) ).toBe( paragraph( 'English text' ) );
+		expect( saved( 'es' ) ).toBe( paragraph( 'Nuevo' ) );
+
+		// Emptied in code, Spanish shows none; then the site-wide ones again.
+		await select( page, 'es' );
+		await writeCode( page, '' );
+		await save( page, 'Save shared signup blocks for Español' );
+		const visitor = await page.context().browser().newPage();
+		const form = visitor.locator( '.fair-events-get-tickets-form' );
+		await visitor.goto( new URL( pages.es.url, page.url() ).href );
+		await expect(
+			form.locator( '[data-question-key="own_q"]' )
+		).toBeVisible();
+		await expect( form.getByText( /Nuevo|Site text/ ) ).toHaveCount( 0 );
+
+		await page
+			.getByRole( 'button', { name: 'Use site-wide shared blocks' } )
+			.click();
+		await save( page, 'Save shared signup blocks for Español' );
+		await visitor.reload();
+		await expect( form.getByText( 'Site text' ) ).toBeVisible();
+		await visitor.close();
+	} );
+
+	test( 'saved questions survive edits made while Fair Form is inactive', async ( {
+		page,
+		pluginState,
+	} ) => {
+		test.slow();
+		await loginAsAdmin( page );
+		await openSettings( page );
+		const questions = `${ RADIO }\n\n${ CONDITIONAL }`;
+		await writeCode( page, `${ paragraph( 'Before' ) }\n\n${ questions }` );
+		await save( page );
+
+		pluginState.deactivate( 'fair-form' );
+		await openSettings( page );
+		await view( page, 'Code' ).click();
+		const markup = await code( page ).inputValue();
+		await code( page ).fill(
+			`${ markup }\n\n${ RADIO.replaceAll( 'meal', 'drink' ) }`
+		);
+		await view( page, 'Visual' ).click();
+		await expect(
+			visibleNotice( page, 'can’t be added while Fair Form is inactive' )
+		).toBeVisible();
+
+		await code( page ).fill( markup.replace( 'Before', 'Edited' ) );
+		await view( page, 'Visual' ).click();
+		await expect( editor( page ).getByText( 'Edited' ) ).toBeVisible();
+		await save( page );
+
+		pluginState.activate( 'fair-form' );
+		await openSettings( page );
+		await view( page, 'Code' ).click();
+		await expect( code( page ) ).toHaveValue(
+			`${ paragraph( 'Edited' ) }\n\n${ questions }`
+		);
 	} );
 } );

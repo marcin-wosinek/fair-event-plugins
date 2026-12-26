@@ -81,6 +81,28 @@
 	margin: 0 0 8px;
 }
 
+/* Visual or code editing (#2874). */
+.fair-events-shared-signup-view {
+	display: flex;
+	gap: 4px;
+	margin-bottom: 8px;
+}
+
+.fair-events-shared-signup-code textarea {
+	min-height: 240px;
+	font-family: Menlo, Consolas, monaco, monospace;
+	font-size: 13px;
+	line-height: 1.6;
+}
+
+.fair-events-shared-signup-code + .components-button {
+	height: auto;
+	min-height: 40px;
+	margin-top: 12px;
+	white-space: normal;
+	text-align: left;
+}
+
 /* Default closed-sales patterns (#2672). */
 .fair-events-closed-sales-patterns {
 	max-width: 1100px;
