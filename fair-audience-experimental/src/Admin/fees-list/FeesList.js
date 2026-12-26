@@ -74,7 +74,12 @@ export default function FeesList() {
 	const [ groups, setGroups ] = useState( [] );
 
 	// Budgets for select, reloaded each time either modal opens.
-	const { status: budgetsStatus, budgets, load: loadBudgets } = useBudgets();
+	const {
+		status: budgetsStatus,
+		budgets,
+		activeBudgets,
+		load: loadBudgets,
+	} = useBudgets();
 	// Fair Finance is not active: the budget controls are left out entirely.
 	const budgetsUnavailable = budgetsStatus === 'unavailable';
 
@@ -438,11 +443,14 @@ export default function FeesList() {
 			label: __( '-- No Budget --', 'fair-audience-experimental' ),
 			value: '',
 		},
-		...budgets.map( ( b ) => ( { label: b.name, value: String( b.id ) } ) ),
+		...activeBudgets.map( ( b ) => ( {
+			label: b.name,
+			value: String( b.id ),
+		} ) ),
 	];
 
 	// A budget counts as selected only while it is in the loaded list.
-	const selectedBudgetId = budgets.some(
+	const selectedBudgetId = activeBudgets.some(
 		( b ) => String( b.id ) === feeBudgetId
 	)
 		? feeBudgetId
@@ -455,18 +463,33 @@ export default function FeesList() {
 		: '';
 	const savedBudgetMissing =
 		savedBudgetId !== '' &&
-		! budgets.some( ( b ) => String( b.id ) === savedBudgetId );
+		! activeBudgets.some( ( b ) => String( b.id ) === savedBudgetId );
+	// Missing because it is archived, rather than deleted or not loaded.
+	const savedArchivedBudget = savedBudgetMissing
+		? budgets.find( ( b ) => String( b.id ) === savedBudgetId )
+		: undefined;
 	const editBudgetOptions = savedBudgetMissing
 		? [
 				...budgetOptions,
 				{
-					label:
-						editingFee.budget_name ||
-						sprintf(
-							/* translators: %d: budget ID */
-							__( 'Budget #%d', 'fair-audience-experimental' ),
-							editingFee.budget_id
-						),
+					label: savedArchivedBudget
+						? sprintf(
+								/* translators: %s: budget name */
+								__(
+									'%s (archived)',
+									'fair-audience-experimental'
+								),
+								savedArchivedBudget.name
+							)
+						: editingFee.budget_name ||
+							sprintf(
+								/* translators: %d: budget ID */
+								__(
+									'Budget #%d',
+									'fair-audience-experimental'
+								),
+								editingFee.budget_id
+							),
 					value: savedBudgetId,
 				},
 			]
@@ -658,14 +681,14 @@ export default function FeesList() {
 
 							<BudgetLoadStatus
 								status={ budgetsStatus }
-								budgets={ budgets }
+								budgets={ activeBudgets }
 								onRetry={ loadBudgets }
 								failureMessage={ __(
 									'You can still create this fee without a budget.',
 									'fair-audience-experimental'
 								) }
 								emptyMessage={ __(
-									'There are no budgets yet. Add one in Fair Finance to link fees to it.',
+									'There are no active budgets. Add or reactivate one in Fair Finance to link fees to it.',
 									'fair-audience-experimental'
 								) }
 							/>
@@ -784,29 +807,34 @@ export default function FeesList() {
 								onChange={ setEditBudgetId }
 								disabled={ budgetsStatus === 'loading' }
 								help={
-									budgetsStatus === 'success' &&
-									savedBudgetMissing
+									savedArchivedBudget
 										? __(
-												'The budget this fee is linked to is not in the list. The fee stays linked to it unless you choose another.',
+												'The budget this fee is linked to is archived. The fee stays linked to it unless you choose another.',
 												'fair-audience-experimental'
 											)
-										: __(
-												'Optionally link to a budget for financial tracking.',
-												'fair-audience-experimental'
-											)
+										: budgetsStatus === 'success' &&
+											  savedBudgetMissing
+											? __(
+													'The budget this fee is linked to is not in the list. The fee stays linked to it unless you choose another.',
+													'fair-audience-experimental'
+												)
+											: __(
+													'Optionally link to a budget for financial tracking.',
+													'fair-audience-experimental'
+												)
 								}
 							/>
 
 							<BudgetLoadStatus
 								status={ budgetsStatus }
-								budgets={ budgets }
+								budgets={ activeBudgets }
 								onRetry={ loadBudgets }
 								failureMessage={ __(
 									'The fee keeps its current budget unless you choose another.',
 									'fair-audience-experimental'
 								) }
 								emptyMessage={ __(
-									'There are no budgets yet. Add one in Fair Finance to link fees to it.',
+									'There are no active budgets. Add or reactivate one in Fair Finance to link fees to it.',
 									'fair-audience-experimental'
 								) }
 							/>

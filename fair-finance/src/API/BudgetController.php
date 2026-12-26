@@ -10,6 +10,7 @@ namespace FairFinance\API;
 defined( 'WPINC' ) || die;
 
 use FairFinance\Models\Budget;
+use FairFinance\Services\BudgetArchive;
 use WP_REST_Controller;
 use WP_REST_Server;
 use WP_REST_Request;
@@ -44,6 +45,13 @@ class BudgetController extends WP_REST_Controller {
 					'methods'             => WP_REST_Server::READABLE,
 					'callback'            => array( $this, 'get_items' ),
 					'permission_callback' => array( $this, 'get_items_permissions_check' ),
+					'args'                => array(
+						'active_only' => array(
+							'description' => __( 'Leave archived budgets out.', 'fair-finance' ),
+							'type'        => 'boolean',
+							'default'     => false,
+						),
+					),
 				),
 				array(
 					'methods'             => WP_REST_Server::CREATABLE,
@@ -92,6 +100,45 @@ class BudgetController extends WP_REST_Controller {
 			)
 		);
 
+		// POST /fair-finance/v1/budgets/{id}/archive - Archive budget.
+		register_rest_route(
+			$this->namespace,
+			'/budgets/(?P<id>\d+)/archive',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'archive_item' ),
+					'permission_callback' => array( $this, 'update_item_permissions_check' ),
+					'args'                => array(
+						'balance'          => array(
+							'description' => __( 'Balance shown to the administrator who confirms.', 'fair-finance' ),
+							'type'        => 'number',
+							'required'    => true,
+						),
+						'target_budget_id' => array(
+							'description' => __( 'Active budget that takes over the balance, or null to keep it in the archived budget.', 'fair-finance' ),
+							'type'        => array( 'integer', 'null' ),
+							'minimum'     => 1,
+							'default'     => null,
+						),
+					),
+				),
+			)
+		);
+
+		// POST /fair-finance/v1/budgets/{id}/reactivate - Reactivate budget.
+		register_rest_route(
+			$this->namespace,
+			'/budgets/(?P<id>\d+)/reactivate',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'reactivate_item' ),
+					'permission_callback' => array( $this, 'update_item_permissions_check' ),
+				),
+			)
+		);
+
 		// GET /fair-finance/v1/budgets/stats - Get budget statistics.
 		register_rest_route(
 			$this->namespace,
@@ -129,13 +176,52 @@ class BudgetController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Get all budgets
+	 * Archive a budget
+	 *
+	 * @param WP_REST_Request $request Full data about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 */
+	public function archive_item( $request ) {
+		$target_id = $request->get_param( 'target_budget_id' );
+		$result    = BudgetArchive::archive(
+			(int) $request->get_param( 'id' ),
+			(float) $request->get_param( 'balance' ),
+			null === $target_id ? null : (int) $target_id
+		);
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return new WP_REST_Response(
+			array(
+				'budget'      => $result['budget']->to_array(),
+				'transfer_id' => $result['transfer_id'],
+			),
+			200
+		);
+	}
+
+	/**
+	 * Reactivate an archived budget
+	 *
+	 * @param WP_REST_Request $request Full data about the request.
+	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
+	 */
+	public function reactivate_item( $request ) {
+		$budget = BudgetArchive::reactivate( (int) $request->get_param( 'id' ) );
+
+		return is_wp_error( $budget ) ? $budget : new WP_REST_Response( $budget->to_array(), 200 );
+	}
+
+	/**
+	 * Get budgets, archived ones included unless `active_only` is set
 	 *
 	 * @param WP_REST_Request $request Full data about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error on failure.
 	 */
 	public function get_items( $request ) {
-		$budgets = Budget::get_all();
+		$budgets = Budget::get_all( 'name', 'ASC', (bool) $request->get_param( 'active_only' ) );
 
 		$data = array_map(
 			function ( $budget ) {

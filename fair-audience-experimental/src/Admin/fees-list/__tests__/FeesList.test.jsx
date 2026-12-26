@@ -35,7 +35,7 @@ const BUDGETS = [
 ];
 
 const EMPTY_MESSAGE =
-	'There are no budgets yet. Add one in Fair Finance to link fees to it.';
+	'There are no active budgets. Add or reactivate one in Fair Finance to link fees to it.';
 const FAILURE_MESSAGE = 'Budgets could not be loaded.';
 const STILL_CREATABLE = 'You can still create this fee without a budget.';
 const UNAVAILABLE_MESSAGE =
@@ -663,6 +663,41 @@ describe( 'FeesList — the budget of a fee being edited', () => {
 		).toBeInTheDocument();
 
 		expect( await update( dialog ) ).not.toHaveProperty( 'budget_id' );
+	} );
+
+	it( 'keeps an archived budget on the fee saved with it and offers it nowhere else', async () => {
+		mockApi( {
+			budgets: () =>
+				Promise.resolve( [
+					{ ...BUDGETS[ 0 ], is_active: true },
+					{ ...BUDGETS[ 1 ], is_active: false },
+				] ),
+			fees: [ LINKED_FEE ],
+		} );
+		render( <FeesList /> );
+
+		const dialog = await openEditDialog();
+		await within( dialog ).findByRole( 'option', {
+			name: 'Events (archived)',
+		} );
+		expect( budgetSelect( dialog ) ).toHaveValue( '12' );
+		expect(
+			within( dialog ).getByText( /is linked to is archived/ )
+		).toBeInTheDocument();
+		expect( await update( dialog ) ).not.toHaveProperty( 'budget_id' );
+		// The page behind an open dialog is hidden from role queries.
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
+		);
+
+		const create = await openCreateDialog();
+		await within( create ).findByRole( 'option', {
+			name: 'Membership income',
+		} );
+		expect( optionLabels( budgetSelect( create ) ) ).toEqual( [
+			'-- No Budget --',
+			'Membership income',
+		] );
 	} );
 } );
 

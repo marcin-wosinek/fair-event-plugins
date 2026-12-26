@@ -211,4 +211,60 @@ test.describe( 'ConnectedSitesController — budget association (#1612)', () => 
 		const second = await createSite();
 		expect( second.id ).toBeGreaterThan( first.id );
 	} );
+
+	const act = ( budgetId, action ) =>
+		api.post(
+			`/wp-json/fair-finance/v1/budgets/${ budgetId }/${ action }`,
+			{
+				headers: adminHeaders,
+				data: { balance: 0 },
+			}
+		);
+
+	test( 'an archived budget stays linked through unrelated edits and cannot be newly chosen (#2884)', async () => {
+		const SITES =
+			'/wp-json/fair-payments-connector/v1/admin/connected-sites';
+		const budgetId = await createBudget();
+		const linked = await createSite( { budget_id: budgetId } );
+		const other = await createSite();
+		const update = ( site, data ) =>
+			api.put( `${ SITES }/${ site.id }`, {
+				headers: adminHeaders,
+				data: {
+					label: site.label,
+					base_url: site.base_url,
+					budget_id: budgetId,
+					...data,
+				},
+			} );
+		expect( ( await act( budgetId, 'archive' ) ).ok() ).toBeTruthy();
+
+		const renamed = await update( linked, { label: 'Renamed site' } );
+		expect( renamed.ok(), await renamed.text() ).toBeTruthy();
+		expect( await renamed.json() ).toMatchObject( {
+			label: 'Renamed site',
+			budget_id: budgetId,
+		} );
+
+		const created = await api.post( SITES, {
+			headers: adminHeaders,
+			data: {
+				label: 'Archived budget site',
+				base_url: 'https://example.test',
+				token: 'test-token',
+				budget_id: budgetId,
+			},
+		} );
+		for ( const refused of [ await update( other ), created ] ) {
+			expect( refused.status() ).toBe( 409 );
+			expect( ( await refused.json() ).code ).toBe(
+				'rest_budget_archived'
+			);
+		}
+
+		expect( ( await act( budgetId, 'reactivate' ) ).ok() ).toBeTruthy();
+		const chosen = await update( other );
+		expect( chosen.ok() ).toBeTruthy();
+		expect( ( await chosen.json() ).budget_id ).toBe( budgetId );
+	} );
 } );

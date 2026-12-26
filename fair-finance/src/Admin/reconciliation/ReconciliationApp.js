@@ -21,6 +21,7 @@ import {
 /**
  * Internal dependencies
  */
+import { budgetChoices } from '../components/budgetChoices.js';
 import SavedSettlementReview, {
 	DEFAULT_DESCRIPTION_FILTER,
 	SavedSettlementSelector,
@@ -961,15 +962,9 @@ const ReconciliationApp = ( { onReviewSettlement = () => {} } ) => {
 																),
 																value: '',
 															},
-															...budgets.map(
-																(
-																	budget
-																) => ( {
-																	label: budget.name,
-																	value: String(
-																		budget.id
-																	),
-																} )
+															...budgetChoices(
+																budgets,
+																selectedEntry.budget_id
 															),
 														] }
 														onChange={

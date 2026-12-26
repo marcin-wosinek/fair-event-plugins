@@ -2360,11 +2360,26 @@ class EventDatesController extends WP_REST_Controller {
 
 		if ( null !== $budget_id ) {
 			$budget_id = (int) $budget_id;
-			if ( ! class_exists( '\FairFinance\Models\Budget' ) || ! \FairFinance\Models\Budget::get_by_id( $budget_id ) ) {
+			$budget    = class_exists( '\FairFinance\Models\Budget' ) ? \FairFinance\Models\Budget::get_by_id( $budget_id ) : null;
+			if ( ! $budget ) {
 				return new WP_Error(
 					'rest_budget_not_found',
 					__( 'Budget not found.', 'fair-events' ),
 					array( 'status' => 404 )
+				);
+			}
+
+			// An archived budget stays linked but cannot be newly chosen.
+			// Fair Finance releases without archiving have no is_active.
+			if ( ! ( $budget->is_active ?? true ) && EventBudget::get_budget_id( $id ) !== $budget_id ) {
+				return new WP_Error(
+					'rest_budget_archived',
+					sprintf(
+						/* translators: %s: budget name */
+						__( 'The budget “%s” is archived. Reactivate it in Fair Finance or choose an active budget.', 'fair-events' ),
+						$budget->name
+					),
+					array( 'status' => 409 )
 				);
 			}
 		}

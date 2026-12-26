@@ -9,6 +9,7 @@ const headers = {
 };
 const FIXTURE = '/wp-json/fair-e2e/v1/settlements/reconciliation';
 const ROOT = '/wp-json/fair-finance/v1/reconciliation/settlements';
+const BUDGETS = '/wp-json/fair-finance/v1/budgets';
 const ENTRIES = '/wp-json/fair-finance/v1/financial-entries';
 
 test.describe( 'Saved settlement reconciliation', () => {
@@ -272,6 +273,46 @@ test.describe( 'Saved settlement reconciliation', () => {
 		expect( unchanged.links ).toHaveLength( 0 );
 		expect( ( await confirm( unchanged ) ).ok() ).toBeTruthy();
 		expect( ( await preview() ).bank_rows ).toHaveLength( 3 );
+	} );
+
+	test( 'refuses an archived budget for the new allocations without saving a decision (#2884)', async () => {
+		await seed( { variant: 'plain' } );
+		const created = await post( BUDGETS, {
+			name: `Settlement archive ${ Date.now() }`,
+		} );
+		const budget = await created.json();
+		const act = ( action, data = {} ) =>
+			post( `${ BUDGETS }/${ budget.id }/${ action }`, data );
+		try {
+			expect( ( await act( 'archive', { balance: 0 } ) ).ok() ).toBe(
+				true
+			);
+			const refused = await confirm( await preview(), {
+				budget_id: budget.id,
+			} );
+			expect( refused.status() ).toBe( 409 );
+			const body = await refused.json();
+			expect( body.code ).toBe( 'rest_budget_archived' );
+			expect( body.message ).toContain( budget.name );
+			const unchanged = await preview();
+			expect( unchanged.decision ).toBeNull();
+			expect( unchanged.bank_rows ).toHaveLength( 1 );
+			expect( unchanged.links ).toHaveLength( 0 );
+
+			expect( ( await act( 'reactivate' ) ).ok() ).toBe( true );
+			const confirmed = await confirm( unchanged, {
+				budget_id: budget.id,
+			} );
+			expect( confirmed.ok(), await confirmed.text() ).toBeTruthy();
+			expect(
+				allocations( await preview() ).map( ( row ) =>
+					Number( row.budget_id )
+				)
+			).toEqual( [ budget.id, budget.id ] );
+		} finally {
+			await cleanup();
+			await api.delete( `${ BUDGETS }/${ budget.id }`, { headers } );
+		}
 	} );
 
 	test( 'a fee-bearing payout splits equivalently from settlement review and manual matching', async () => {

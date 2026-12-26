@@ -34,7 +34,8 @@ class ConnectedSiteBudgetResolver {
 	 *
 	 * Resolves to "no budget", never an error: fair-payments-connector-
 	 * experimental inactive, the site not found, it has no linked budget, or
-	 * the linked budget has been deleted.
+	 * the linked budget has been deleted. An archived budget resolves to none
+	 * too: the link stays saved, and applies again on reactivation.
 	 *
 	 * @param int|null $connected_site_id Local Connected Site id, or null.
 	 * @return int|null Resolved budget ID, or null.
@@ -64,6 +65,6 @@ class ConnectedSiteBudgetResolver {
 			return null;
 		}
 
-		return \FairPaymentsConnectorExperimental\Models\ConnectedSite::get_budget_id( $connected_site_id );
+		return BudgetProtection::active_id( \FairPaymentsConnectorExperimental\Models\ConnectedSite::get_budget_id( $connected_site_id ) );
 	}
 }

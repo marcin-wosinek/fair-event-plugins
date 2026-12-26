@@ -244,6 +244,59 @@ test.describe( 'FeesController: the budget a fee is linked to', () => {
 		expect( fee.budget_name ).toBe( budgetName );
 	} );
 
+	test( 'an archived budget stays on its fee, cannot be newly chosen, and can be after reactivation (#2884)', async () => {
+		const archivable = await adminPost( '/fair-finance/v1/budgets', {
+			name: `Archivable Fee Budget ${ Date.now() }`,
+		} );
+		const path = `/fair-finance/v1/budgets/${ archivable.id }`;
+		try {
+			const linkedId = await createFee( { budget_id: archivable.id } );
+			const otherId = await createFee( {} );
+			await adminPost( `${ path }/archive`, { balance: 0 } );
+
+			for ( const data of [
+				{ description: 'Budget left out.' },
+				{ description: 'Budget sent.', budget_id: archivable.id },
+			] ) {
+				expect( ( await updateFee( linkedId, data ) ).status() ).toBe(
+					200
+				);
+			}
+			const linked = await listedFee( linkedId );
+			expect( Number( linked.budget_id ) ).toBe( archivable.id );
+			expect( linked.budget_name ).toBe( archivable.name );
+
+			const created = await api.post( '/wp-json/fair-audience/v1/fees', {
+				headers: adminHeaders,
+				data: {
+					name: 'Refused fee',
+					group_id: groupId,
+					amount: 25,
+					budget_id: archivable.id,
+				},
+			} );
+			const updated = await updateFee( otherId, {
+				budget_id: archivable.id,
+			} );
+			for ( const refused of [ created, updated ] ) {
+				expect( refused.status() ).toBe( 409 );
+				expect( ( await refused.json() ).message ).toContain(
+					archivable.name
+				);
+			}
+			expect( ( await listedFee( otherId ) ).budget_id ).toBeNull();
+
+			await adminPost( `${ path }/reactivate` );
+			expect(
+				(
+					await updateFee( otherId, { budget_id: archivable.id } )
+				).status()
+			).toBe( 200 );
+		} finally {
+			await api.delete( `/wp-json${ path }`, { headers: adminHeaders } );
+		}
+	} );
+
 	test( 'an update with a null budget clears the link and nothing else', async () => {
 		const feeId = await createFee( { budget_id: budgetId } );
 		const before = await adminGet( `/fair-audience/v1/fees/${ feeId }` );

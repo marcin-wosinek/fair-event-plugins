@@ -13,7 +13,10 @@ export const BUDGETS_PATH = '/fair-finance/v1/budgets';
  * in flight and after a failure, so a select built from it never offers a
  * budget that was not just confirmed.
  *
- * @return {{status: string, budgets: Array, error: ?Object, load: Function}} Budget state and loader.
+ * `budgets` includes archived ones, to name a saved link; `activeBudgets` are
+ * the ones to offer as a new choice.
+ *
+ * @return {{status: string, budgets: Array, activeBudgets: Array, error: ?Object, load: Function}} Budget state and loader.
  */
 export default function useBudgets() {
 	const [ state, setState ] = useState( {
@@ -54,5 +57,10 @@ export default function useBudgets() {
 			} );
 	}, [] );
 
-	return { ...state, load };
+	// Fair Finance releases without archiving send no is_active.
+	const activeBudgets = state.budgets.filter(
+		( budget ) => budget.is_active !== false
+	);
+
+	return { ...state, activeBudgets, load };
 }

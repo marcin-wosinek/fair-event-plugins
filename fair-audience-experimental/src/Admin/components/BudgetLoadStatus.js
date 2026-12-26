@@ -8,7 +8,7 @@ import { Notice, Spinner } from '@wordpress/components';
  *
  * @param {Object}   props
  * @param {string}   props.status         Load status from `useBudgets`.
- * @param {Array}    props.budgets        Loaded budgets.
+ * @param {Array}    props.budgets        Loaded budgets that can be chosen.
  * @param {Function} props.onRetry        Starts another load.
  * @param {string}   props.failureMessage What the failure means on this screen.
  * @param {string}   props.emptyMessage   What an empty list means on this screen.

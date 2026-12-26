@@ -565,7 +565,7 @@ describe( 'FeeDetail — individual and bulk sends do not overlap', () => {
 
 describe( 'FeeDetail — budgets in the transfer dialog', () => {
 	const EMPTY_MESSAGE =
-		'There are no budgets yet. Add budgets in Fair Finance to create a transfer.';
+		'There are no active budgets. Add or reactivate budgets in Fair Finance to create a transfer.';
 	const FAILURE_MESSAGE = 'Budgets could not be loaded.';
 
 	it( 'asks Fair Finance for budgets when the dialog opens and lists them by name', async () => {
@@ -617,6 +617,30 @@ describe( 'FeeDetail — budgets in the transfer dialog', () => {
 		).not.toBeInTheDocument();
 		for ( const select of budgetSelects( dialog ) ) {
 			expect( select ).toBeEnabled();
+		}
+	} );
+
+	it( 'offers active budgets only', async () => {
+		mockApi( {
+			routes: {
+				[ BUDGETS_PATH ]: () =>
+					Promise.resolve( [
+						{ ...BUDGETS[ 0 ], is_active: false },
+						{ ...BUDGETS[ 1 ], is_active: true },
+					] ),
+			},
+		} );
+		render( <FeeDetail /> );
+
+		const dialog = await openTransferDialog();
+		await within( dialog ).findAllByRole( 'option', {
+			name: 'Bank account',
+		} );
+		for ( const select of budgetSelects( dialog ) ) {
+			expect( optionLabels( select ) ).toEqual( [
+				'-- Select Budget --',
+				'Bank account',
+			] );
 		}
 	} );
 

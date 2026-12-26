@@ -180,8 +180,9 @@ class ConnectedSitesController extends WP_REST_Controller {
 			);
 		}
 
-		if ( ! empty( $budget_id ) && ! self::budget_exists( $budget_id ) ) {
-			return $this->invalid_budget();
+		$budget_error = $this->budget_error( $budget_id );
+		if ( $budget_error ) {
+			return $budget_error;
 		}
 
 		$record = ConnectedSite::create(
@@ -205,7 +206,8 @@ class ConnectedSitesController extends WP_REST_Controller {
 	public function update_item( $request ) {
 		$id = (int) $request->get_param( 'id' );
 
-		if ( ! ConnectedSite::get_by_id( $id ) ) {
+		$existing = ConnectedSite::get_by_id( $id );
+		if ( ! $existing ) {
 			return $this->not_found();
 		}
 
@@ -220,9 +222,10 @@ class ConnectedSitesController extends WP_REST_Controller {
 			$data['token'] = (string) $request->get_param( 'token' );
 		}
 		if ( $request->has_param( 'budget_id' ) ) {
-			$budget_id = $request->get_param( 'budget_id' );
-			if ( ! empty( $budget_id ) && ! self::budget_exists( $budget_id ) ) {
-				return $this->invalid_budget();
+			$budget_id    = $request->get_param( 'budget_id' );
+			$budget_error = $this->budget_error( $budget_id, (int) ( $existing['budget_id'] ?? 0 ) );
+			if ( $budget_error ) {
+				return $budget_error;
 			}
 			$data['budget_id'] = $budget_id;
 		}
@@ -620,33 +623,46 @@ class ConnectedSitesController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Whether a budget id identifies an existing Fair Finance budget.
+	 * Why a budget cannot be linked to a site, if it cannot.
 	 *
-	 * When Fair Finance isn't active there is nothing to validate against;
-	 * the id is accepted and simply resolves to no budget everywhere it's
-	 * read until Fair Finance (and the referenced budget) exist.
+	 * An archived budget stays linked to a site that already uses it, but
+	 * cannot be newly chosen. When Fair Finance isn't active there is nothing
+	 * to validate against; the id is accepted and simply resolves to no budget
+	 * everywhere it's read until Fair Finance (and the referenced budget)
+	 * exist.
 	 *
-	 * @param int $budget_id Budget id.
-	 * @return bool
+	 * @param mixed $budget_id Requested budget id; empty for none.
+	 * @param int   $linked_id Budget id the site is already linked to.
+	 * @return WP_Error|null
 	 */
-	private static function budget_exists( $budget_id ) {
-		if ( ! class_exists( '\FairFinance\Models\Budget' ) ) {
-			return true;
+	private function budget_error( $budget_id, $linked_id = 0 ) {
+		if ( empty( $budget_id ) || ! class_exists( '\FairFinance\Models\Budget' ) ) {
+			return null;
 		}
 
-		return (bool) \FairFinance\Models\Budget::get_by_id( (int) $budget_id );
-	}
+		$budget = \FairFinance\Models\Budget::get_by_id( (int) $budget_id );
 
-	/**
-	 * Standard error for a budget id that doesn't identify an existing budget.
-	 *
-	 * @return WP_Error
-	 */
-	private function invalid_budget() {
-		return new WP_Error(
-			'rest_invalid_budget',
-			__( 'Budget not found.', 'fair-payments-connector-experimental' ),
-			array( 'status' => 400 )
-		);
+		if ( ! $budget ) {
+			return new WP_Error(
+				'rest_invalid_budget',
+				__( 'Budget not found.', 'fair-payments-connector-experimental' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		// Fair Finance releases without archiving have no is_active.
+		if ( ! ( $budget->is_active ?? true ) && (int) $budget_id !== $linked_id ) {
+			return new WP_Error(
+				'rest_budget_archived',
+				sprintf(
+					/* translators: %s: budget name */
+					__( 'The budget “%s” is archived. Reactivate it in Fair Finance or choose an active budget.', 'fair-payments-connector-experimental' ),
+					$budget->name
+				),
+				array( 'status' => 409 )
+			);
+		}
+
+		return null;
 	}
 }

@@ -1407,6 +1407,9 @@ class FinancialEntryController extends WP_REST_Controller {
 			$payment
 		);
 
+		if ( is_wp_error( $entry_id ) ) {
+			return $entry_id;
+		}
 		if ( ! $entry_id ) {
 			return new WP_Error(
 				'rest_entry_creation_failed',
@@ -1494,6 +1497,9 @@ class FinancialEntryController extends WP_REST_Controller {
 			$payment
 		);
 
+		if ( is_wp_error( $success ) ) {
+			return $success;
+		}
 		if ( ! $success ) {
 			return new WP_Error(
 				'rest_entry_update_failed',
@@ -1528,6 +1534,9 @@ class FinancialEntryController extends WP_REST_Controller {
 
 		$success = FinancialEntry::delete( $id );
 
+		if ( is_wp_error( $success ) ) {
+			return $success;
+		}
 		if ( ! $success ) {
 			return new WP_Error(
 				'rest_entry_delete_failed',
@@ -1781,6 +1790,9 @@ class FinancialEntryController extends WP_REST_Controller {
 
 		$child_ids = FinancialEntry::split_entry( $id, $allocations );
 
+		if ( is_wp_error( $child_ids ) ) {
+			return $child_ids;
+		}
 		if ( ! $child_ids ) {
 			return new WP_Error(
 				'rest_split_failed',
@@ -1866,6 +1878,9 @@ class FinancialEntryController extends WP_REST_Controller {
 
 		$child_ids = FinancialEntry::update_split( $id, $allocations );
 
+		if ( is_wp_error( $child_ids ) ) {
+			return $child_ids;
+		}
 		if ( ! $child_ids ) {
 			return new WP_Error(
 				'rest_update_split_failed',
@@ -1920,6 +1935,9 @@ class FinancialEntryController extends WP_REST_Controller {
 
 		$success = FinancialEntry::unsplit_entry( $id );
 
+		if ( is_wp_error( $success ) ) {
+			return $success;
+		}
 		if ( ! $success ) {
 			return new WP_Error(
 				'rest_unsplit_failed',
@@ -2049,6 +2067,9 @@ class FinancialEntryController extends WP_REST_Controller {
 			! empty( $tag ) ? $tag : null
 		);
 
+		if ( is_wp_error( $parent_id ) ) {
+			return $parent_id;
+		}
 		if ( ! $parent_id ) {
 			return new WP_Error(
 				'rest_transfer_creation_failed',
@@ -2152,6 +2173,9 @@ class FinancialEntryController extends WP_REST_Controller {
 			$details
 		);
 
+		if ( is_wp_error( $success ) ) {
+			return $success;
+		}
 		if ( ! $success ) {
 			return new WP_Error(
 				'rest_transfer_update_failed',

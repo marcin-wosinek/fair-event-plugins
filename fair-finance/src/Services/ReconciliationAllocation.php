@@ -153,9 +153,28 @@ class ReconciliationAllocation {
 	 * @param array      $plan Proposal from plan_match() or a settlement preview.
 	 * @param array|null $reviewed_budget Null for proposed budgets, or array( 'budget_id' => int|null ) for an administrator-reviewed budget (null clears it).
 	 * @return int[] New allocation IDs.
-	 * @throws \RuntimeException On any failed write, for the caller to roll back.
+	 * @throws ArchivedBudgetException When it would change an archived budget, for the caller to roll back and report. Any failed write throws a plain \RuntimeException.
 	 */
 	public function apply( $entry_id, array $plan, ?array $reviewed_budget = null ) {
+		$before  = BudgetProtection::entry_rows( $entry_id );
+		$ids     = $this->write( $entry_id, $plan, $reviewed_budget );
+		$refusal = BudgetProtection::check( $before, BudgetProtection::entry_rows( $entry_id ) );
+		if ( $refusal ) {
+			throw new ArchivedBudgetException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- returned as a REST error, never printed.
+		}
+		return $ids;
+	}
+
+	/**
+	 * Write a reviewed proposal inside the caller's transaction.
+	 *
+	 * @param int        $entry_id Bank entry ID.
+	 * @param array      $plan Proposal.
+	 * @param array|null $reviewed_budget See apply().
+	 * @return int[] New allocation IDs.
+	 * @throws \RuntimeException On any failed write.
+	 */
+	private function write( $entry_id, array $plan, ?array $reviewed_budget ) {
 		global $wpdb;
 		$rows = $plan['rows'];
 		if ( null !== $reviewed_budget ) {
@@ -225,6 +244,9 @@ class ReconciliationAllocation {
 			$plan['allocation_ids'] = $this->apply( $entry_id, $plan, $reviewed_budget );
 			$wpdb->query( 'COMMIT' );
 			return $plan;
+		} catch ( ArchivedBudgetException $error ) {
+			$wpdb->query( 'ROLLBACK' );
+			return $error->error();
 		} catch ( \Throwable $error ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'rest_match_failed', __( 'Failed to match entry to transaction. Nothing was changed.', 'fair-finance' ), array( 'status' => 500 ) );

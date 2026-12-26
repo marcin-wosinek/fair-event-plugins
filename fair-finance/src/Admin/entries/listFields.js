@@ -20,6 +20,7 @@ import {
 import {
 	entryLabel,
 	formatAmount,
+	archiveTransferNote,
 	getBudgetName,
 	getEventUrlLabel,
 } from './entryDisplay.js';
@@ -158,8 +159,10 @@ const Allocations = ( { entry } ) => {
 };
 
 const EntryIdentity = ( { entry } ) => {
-	const { expandedEntries, toggleExpanded } =
+	const { budgets, expandedEntries, toggleExpanded } =
 		useContext( EntriesListContext );
+	// A budget's own list shows the transfer's legs; the marker is on the parent.
+	const archiveTransfer = entry.parent_entry_id ? entry.parent : entry;
 	const allocationCount = entry.children?.length || 0;
 	const isExpanded = !! expandedEntries[ entry.id ];
 
@@ -184,6 +187,11 @@ const EntryIdentity = ( { entry } ) => {
 				{ !! entry.parent_entry_id && (
 					<span className="fair-admin-table__identity-meta">
 						{ parentNote( entry.parent ) }
+					</span>
+				) }
+				{ !! archiveTransfer?.archive_budget_id && (
+					<span className="fair-admin-table__identity-meta">
+						{ archiveTransferNote( archiveTransfer, budgets ) }
 					</span>
 				) }
 				{ !! entry.payment_source && (

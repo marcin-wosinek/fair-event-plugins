@@ -288,6 +288,36 @@ class FeesController extends WP_REST_Controller {
 	}
 
 	/**
+	 * Refuse an archived budget as a new choice for a fee.
+	 *
+	 * A fee already linked to it keeps the link. Without Fair Finance, or with
+	 * a release that has no archiving, there is nothing to check.
+	 *
+	 * @param int|null $budget_id Requested budget.
+	 * @return WP_Error|null
+	 */
+	private function archived_budget_error( $budget_id ) {
+		if ( ! $budget_id || ! class_exists( '\FairFinance\Models\Budget' ) ) {
+			return null;
+		}
+
+		$budget = \FairFinance\Models\Budget::get_by_id( (int) $budget_id );
+		if ( ! $budget || ( $budget->is_active ?? true ) ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'rest_budget_archived',
+			sprintf(
+				/* translators: %s: budget name */
+				__( 'The budget “%s” is archived. Reactivate it in Fair Finance or choose an active budget.', 'fair-audience-experimental' ),
+				$budget->name
+			),
+			array( 'status' => 409 )
+		);
+	}
+
+	/**
 	 * Whether a budget_id is null or a positive integer ID.
 	 *
 	 * @param mixed $value Submitted value.
@@ -380,7 +410,11 @@ class FeesController extends WP_REST_Controller {
 			);
 		}
 
-		$budget_id = $request->get_param( 'budget_id' );
+		$budget_id    = $request->get_param( 'budget_id' );
+		$budget_error = $this->archived_budget_error( $budget_id );
+		if ( $budget_error ) {
+			return $budget_error;
+		}
 
 		$fee = new Fee();
 		$fee->populate(
@@ -437,6 +471,11 @@ class FeesController extends WP_REST_Controller {
 
 		// A request that leaves budget_id out keeps the link; null clears it.
 		$budget_id = $request->has_param( 'budget_id' ) ? $request->get_param( 'budget_id' ) : $fee->budget_id;
+
+		$budget_error = (int) $budget_id !== (int) $fee->budget_id ? $this->archived_budget_error( $budget_id ) : null;
+		if ( $budget_error ) {
+			return $budget_error;
+		}
 
 		$fee->populate(
 			array(

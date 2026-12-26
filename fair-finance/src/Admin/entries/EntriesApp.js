@@ -36,6 +36,7 @@ import TagChart from './components/TagChart.js';
 import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
+import { budgetLabel } from '../components/budgetChoices.js';
 import EntriesTable from './EntriesTable.js';
 import {
 	entryLabel,
@@ -970,8 +971,8 @@ const EntriesApp = () => {
 	const budgetOptions = [
 		{ label: __( 'All Budgets', 'fair-finance' ), value: '' },
 		...budgets.map( ( budget ) => ( {
-			label: budget.name,
-			value: budget.id.toString(),
+			label: budgetLabel( budget ),
+			value: String( budget.id ),
 		} ) ),
 		{ label: __( 'Unbudgeted', 'fair-finance' ), value: 'none' },
 	];

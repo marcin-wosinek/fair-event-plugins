@@ -19,6 +19,7 @@ import {
 /**
  * Internal dependencies
  */
+import { budgetChoices } from '../../components/budgetChoices.js';
 import EventUrlField from './EventUrlField.js';
 import TagField from './TagField.js';
 import { bankOriginLabel, legacyClassificationNotice } from './bankOrigin.js';
@@ -136,10 +137,7 @@ const EntryForm = ( {
 			label: __( '-- No Budget --', 'fair-finance' ),
 			value: '',
 		},
-		...budgets.map( ( budget ) => ( {
-			label: budget.name,
-			value: budget.id.toString(),
-		} ) ),
+		...budgetChoices( budgets, entry?.budget_id ),
 	];
 
 	return (

@@ -368,10 +368,10 @@ test.describe( 'Shared confirmation dialog (#2228)', () => {
 		await exerciseConfirmation( page, {
 			open: async () => {
 				const trigger = page.getByRole( 'button', {
-					name: 'Delete',
-					exact: true,
+					name: `More actions for “${ LONG }”`,
 				} );
 				await trigger.click();
+				await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
 				return trigger;
 			},
 			title: `Delete budget — ${ LONG }`,

@@ -19,6 +19,8 @@ import {
  * Internal dependencies
  */
 import { formatSiteLocalDatetime } from 'fair-events-shared/src/dateTime.js';
+import { budgetChoices } from '../../components/budgetChoices.js';
+import { archiveTransferNote } from '../entryDisplay.js';
 import EventUrlField from './EventUrlField.js';
 import ParticipantField from './ParticipantField.js';
 import TagField from './TagField.js';
@@ -121,15 +123,12 @@ const TransferModal = ( {
 	const updateFormData = ( changes ) =>
 		setFormData( ( current ) => ( { ...current, ...changes } ) );
 
-	const budgetOptions = [
+	const budgetOptions = ( savedId ) => [
 		{
 			label: __( '-- Select Budget --', 'fair-finance' ),
 			value: '',
 		},
-		...budgets.map( ( budget ) => ( {
-			label: budget.name,
-			value: budget.id.toString(),
-		} ) ),
+		...budgetChoices( budgets, savedId ),
 	];
 
 	const isSameBudget =
@@ -210,6 +209,12 @@ const TransferModal = ( {
 
 					{ isEditMode && <CreationMetadata entry={ entry } /> }
 
+					{ isEditMode && !! entry.archive_budget_id && (
+						<p style={ { margin: 0 } }>
+							{ archiveTransferNote( entry, budgets ) }
+						</p>
+					) }
+
 					<TextControl
 						label={ __( 'Amount', 'fair-finance' ) }
 						value={ formData.amount }
@@ -248,7 +253,7 @@ const TransferModal = ( {
 					<SelectControl
 						label={ __( 'From Budget (Source)', 'fair-finance' ) }
 						value={ formData.source_budget_id }
-						options={ budgetOptions }
+						options={ budgetOptions( costChild?.budget_id ) }
 						onChange={ ( value ) =>
 							updateFormData( { source_budget_id: value } )
 						}
@@ -257,7 +262,7 @@ const TransferModal = ( {
 					<SelectControl
 						label={ __( 'To Budget (Target)', 'fair-finance' ) }
 						value={ formData.target_budget_id }
-						options={ budgetOptions }
+						options={ budgetOptions( incomeChild?.budget_id ) }
 						onChange={ ( value ) =>
 							updateFormData( { target_budget_id: value } )
 						}

@@ -24,6 +24,7 @@ import {
 import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
+import { budgetLabel } from './budgetLabel.js';
 import ConnectedSitesList from './ConnectedSitesList.js';
 
 const usableMessage = ( value ) =>
@@ -55,6 +56,7 @@ const ConnectedSitesApp = () => {
 	const [ baseUrl, setBaseUrl ] = useState( '' );
 	const [ token, setToken ] = useState( '' );
 	const [ budgetId, setBudgetId ] = useState( '' );
+	const [ savedBudgetId, setSavedBudgetId ] = useState( null );
 	const [ budgets, setBudgets ] = useState( [] );
 	const [ budgetsError, setBudgetsError ] = useState( null );
 	const removeSite = useConfirmAction();
@@ -154,6 +156,7 @@ const ConnectedSitesApp = () => {
 		setBaseUrl( '' );
 		setToken( '' );
 		setBudgetId( '' );
+		setSavedBudgetId( null );
 		setError( null );
 		setIsFormOpen( true );
 	};
@@ -165,6 +168,7 @@ const ConnectedSitesApp = () => {
 		setBaseUrl( site.base_url );
 		setToken( '' );
 		setBudgetId( site.budget_id ? String( site.budget_id ) : '' );
+		setSavedBudgetId( site.budget_id || null );
 		setError( null );
 		setIsFormOpen( true );
 	};
@@ -615,10 +619,19 @@ const ConnectedSitesApp = () => {
 											),
 											value: '',
 										},
-										...budgets.map( ( budget ) => ( {
-											label: budget.name,
-											value: String( budget.id ),
-										} ) ),
+										// An archived budget is offered only to
+										// the site still saved with it.
+										...budgets
+											.filter(
+												( budget ) =>
+													budget.is_active !==
+														false ||
+													budget.id === savedBudgetId
+											)
+											.map( ( budget ) => ( {
+												label: budgetLabel( budget ),
+												value: String( budget.id ),
+											} ) ),
 									] }
 									onChange={ setBudgetId }
 									help={ __(

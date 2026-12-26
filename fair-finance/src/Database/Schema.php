@@ -29,8 +29,12 @@ class Schema {
 	 * Version 5 adds the nullable created_by column on financial entries:
 	 * the WordPress user who created a transfer. Existing rows keep NULL
 	 * (creator unknown) and their recorded created_at.
+	 *
+	 * Version 6 adds the is_active flag on budgets, on for every existing
+	 * budget, and the nullable archive_budget_id column on financial entries:
+	 * the budget whose archiving created a transfer.
 	 */
-	const VERSION = '5';
+	const VERSION = '6';
 
 	/**
 	 * Get the table name for budgets
@@ -90,6 +94,7 @@ class Schema {
 			id bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
 			name varchar(255) NOT NULL,
 			description text DEFAULT NULL,
+			is_active tinyint(1) NOT NULL DEFAULT 1,
 			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id)
@@ -156,6 +161,7 @@ class Schema {
 			imported_at datetime DEFAULT NULL,
 			bank_account_id bigint(20) UNSIGNED DEFAULT NULL,
 			created_by bigint(20) UNSIGNED DEFAULT NULL,
+			archive_budget_id bigint(20) UNSIGNED DEFAULT NULL,
 			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),

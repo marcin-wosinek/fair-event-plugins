@@ -9,6 +9,9 @@ import { createRoot } from '@wordpress/element';
  */
 import BudgetsApp from './BudgetsApp.js';
 import './style.scss';
+// A query of its own: without one, webpack merges the sheet shared with the
+// entries page into that page's bundle only.
+import 'fair-events-shared/src/admin-table/style.css?budgets';
 
 /**
  * Initialize the budgets page

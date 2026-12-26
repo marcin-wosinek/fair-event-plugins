@@ -32,7 +32,8 @@ class EventBudgetResolver {
 	 *
 	 * Every one of these resolves to "no budget", never an error: fair-events
 	 * inactive, the event date not found, its event has no linked post, or
-	 * the linked budget is missing/deleted.
+	 * the linked budget is missing/deleted. An archived budget resolves to
+	 * none too: the link stays saved, and applies again on reactivation.
 	 *
 	 * @param int|null $event_date_id Local fair-events event_date_id, or null.
 	 * @return int|null Resolved budget ID, or null.
@@ -62,6 +63,6 @@ class EventBudgetResolver {
 			return null;
 		}
 
-		return \FairEvents\Services\EventBudget::get_budget_id( $event_date_id );
+		return BudgetProtection::active_id( \FairEvents\Services\EventBudget::get_budget_id( $event_date_id ) );
 	}
 }

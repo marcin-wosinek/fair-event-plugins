@@ -37,6 +37,8 @@ test.describe( 'FinancialEntryController — Connected Site budget resolution (#
 	const siteIds = [];
 	const transactionIds = [];
 	const entryIds = [];
+	const eventDateIds = [];
+	const postIds = [];
 
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
@@ -52,6 +54,18 @@ test.describe( 'FinancialEntryController — Connected Site budget resolution (#
 		for ( const transactionId of transactionIds ) {
 			await api.delete(
 				`/wp-json/fair-e2e/v1/test-transactions?id=${ transactionId }`,
+				{ headers: adminHeaders }
+			);
+		}
+		for ( const eventDateId of eventDateIds ) {
+			await api.delete(
+				`/wp-json/fair-events/v1/event-dates/${ eventDateId }`,
+				{ headers: adminHeaders }
+			);
+		}
+		for ( const postId of postIds ) {
+			await api.delete(
+				`/wp-json/wp/v2/fair_event/${ postId }?force=true`,
 				{ headers: adminHeaders }
 			);
 		}
@@ -107,12 +121,14 @@ test.describe( 'FinancialEntryController — Connected Site budget resolution (#
 	const createTransaction = async ( {
 		amount = 20,
 		connectedSiteId = null,
+		eventDateId = null,
 	} = {} ) => {
 		const res = await api.post( '/wp-json/fair-e2e/v1/test-transactions', {
 			headers: adminHeaders,
 			data: {
 				amount,
 				connected_site_id: connectedSiteId,
+				event_date_id: eventDateId,
 				description: `Site reconciliation transaction ${ Date.now() }`,
 			},
 		} );
@@ -292,5 +308,117 @@ test.describe( 'FinancialEntryController — Connected Site budget resolution (#
 			}
 		);
 		expect( matchRes.status() ).toBe( 400 );
+	} );
+
+	const setArchived = async ( budgetId, archived ) => {
+		const path = `/wp-json/fair-finance/v1/budgets/${ budgetId }`;
+		const stats = await (
+			await api.get( '/wp-json/fair-finance/v1/budgets/stats', {
+				headers: adminHeaders,
+			} )
+		).json();
+		const res = await api.post(
+			`${ path }/${ archived ? 'archive' : 'reactivate' }`,
+			{
+				headers: adminHeaders,
+				data: archived
+					? { balance: stats[ budgetId ]?.balance ?? 0 }
+					: {},
+			}
+		);
+		expect( res.ok(), await res.text() ).toBeTruthy();
+	};
+
+	test( 'an archived site budget is not replaced by another rule and applies again after reactivation (#2884)', async () => {
+		const budgetId = await createBudget();
+		const siteId = await createSite( budgetId );
+
+		// The event has an active budget that must not take over.
+		const eventBudgetId = await createBudget();
+		const postRes = await api.post( '/wp-json/wp/v2/fair_event', {
+			headers: adminHeaders,
+			data: {
+				title: `Archived site budget ${ Date.now() }`,
+				status: 'publish',
+			},
+		} );
+		expect( postRes.ok(), await postRes.text() ).toBeTruthy();
+		const postId = ( await postRes.json() ).id;
+		postIds.push( postId );
+		const eventRes = await api.post(
+			'/wp-json/fair-events/v1/event-dates/ensure-for-post',
+			{ headers: adminHeaders, data: { post_id: postId } }
+		);
+		expect( eventRes.ok(), await eventRes.text() ).toBeTruthy();
+		const eventDateId = ( await eventRes.json() ).id;
+		eventDateIds.push( eventDateId );
+		const linkRes = await api.put(
+			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/budget`,
+			{ headers: adminHeaders, data: { budget_id: eventBudgetId } }
+		);
+		expect( linkRes.ok(), await linkRes.text() ).toBeTruthy();
+
+		const processPayment = async ( amount ) => {
+			const transactionId = await createTransaction( {
+				amount,
+				connectedSiteId: siteId,
+				eventDateId,
+			} );
+			const entryId = await createBankEntry( amount );
+			const res = await api.post(
+				`/wp-json/fair-finance/v1/financial-entries/${ entryId }/match`,
+				{
+					headers: adminHeaders,
+					data: { transaction_id: transactionId },
+				}
+			);
+			expect( res.ok(), await res.text() ).toBeTruthy();
+			return ( await res.json() ).budget_id;
+		};
+
+		expect( await processPayment( 31 ) ).toBe( budgetId );
+		await setArchived( budgetId, true );
+		expect( await processPayment( 32 ) ).toBeNull();
+		await setArchived( budgetId, false );
+		expect( await processPayment( 33 ) ).toBe( budgetId );
+	} );
+
+	test( 'a reviewed archived budget is refused and leaves the entry unmatched (#2884)', async () => {
+		const budgetId = await createBudget();
+		await setArchived( budgetId, true );
+		const txOne = await createTransaction( { amount: 12 } );
+		const txTwo = await createTransaction( { amount: 13 } );
+
+		for ( const [ amount, transactionIdsToMatch ] of [
+			[ 12, [ txOne ] ],
+			[ 25, [ txOne, txTwo ] ],
+		] ) {
+			const entryId = await createBankEntry( amount );
+			const match = ( reviewed ) =>
+				api.post(
+					`/wp-json/fair-finance/v1/financial-entries/${ entryId }/match`,
+					{
+						headers: adminHeaders,
+						data: {
+							transaction_ids: transactionIdsToMatch,
+							budget_id: reviewed,
+						},
+					}
+				);
+			const refused = await match( budgetId );
+			expect( refused.status(), await refused.text() ).toBe( 409 );
+			expect( ( await refused.json() ).code ).toBe(
+				'rest_budget_archived'
+			);
+
+			const res = await api.get(
+				`/wp-json/fair-finance/v1/financial-entries/${ entryId }`,
+				{ headers: adminHeaders }
+			);
+			const entry = await res.json();
+			expect( entry.budget_id ).toBeNull();
+			expect( entry.transaction_ids ?? [] ).toEqual( [] );
+			expect( entry.children ?? [] ).toEqual( [] );
+		}
 	} );
 } );

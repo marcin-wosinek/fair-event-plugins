@@ -18,6 +18,7 @@ import {
 	Spinner,
 	TextControl,
 } from '@wordpress/components';
+import { budgetChoices } from '../../components/budgetChoices.js';
 import AllocationProposal from './AllocationProposal.js';
 
 export const stateLabel = ( state ) =>
@@ -842,10 +843,7 @@ export default function SavedSettlementReview( {
 							label: __( 'No budget', 'fair-finance' ),
 							value: '',
 						},
-						...budgets.map( ( budget ) => ( {
-							label: budget.name,
-							value: String( budget.id ),
-						} ) ),
+						...budgetChoices( budgets ),
 					] }
 				/>
 			) }

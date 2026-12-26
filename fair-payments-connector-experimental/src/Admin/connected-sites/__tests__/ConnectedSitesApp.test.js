@@ -131,6 +131,39 @@ describe( 'ConnectedSitesApp — budget association (#1612)', () => {
 		);
 	} );
 
+	it( 'labels an archived budget and offers it only to the site saved with it', async () => {
+		mockApiFetchByPath( {
+			sites: [ siteWithBudget, siteWithoutBudget ],
+			budgets: [
+				{ ...budgetA, is_active: false },
+				{ id: 4, name: 'Workshops', is_active: true },
+			],
+		} );
+		render( <ConnectedSitesApp /> );
+
+		expect(
+			await screen.findByText( 'Acroyoga club (archived)' )
+		).toBeInTheDocument();
+		const options = async ( index ) => {
+			fireEvent.click(
+				screen.getAllByRole( 'button', { name: 'Edit' } )[ index ]
+			);
+			const select = await screen.findByLabelText( 'Budget' );
+			const labels = Array.from( select.options ).map(
+				( option ) => option.text
+			);
+			fireEvent.click( screen.getByRole( 'button', { name: 'Cancel' } ) );
+			return labels;
+		};
+
+		expect( await options( 0 ) ).toEqual( [
+			'No budget',
+			'Acroyoga club (archived)',
+			'Workshops',
+		] );
+		expect( await options( 1 ) ).toEqual( [ 'No budget', 'Workshops' ] );
+	} );
+
 	it( 'submits the chosen budget_id when adding a new site', async () => {
 		mockApiFetchByPath( { sites: [] } );
 		render( <ConnectedSitesApp /> );
