@@ -280,9 +280,82 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 					200
 				);
 				expect( result.body.status ).toBe( 'confirmed' );
+				expect( result.body ).toEqual( results[ 0 ].body );
 			}
-			expect( ( await state( eventDateId ) ).signups ).toHaveLength( 1 );
+			const { signups, keys } = await state( eventDateId );
+			expect( signups ).toHaveLength( 1 );
+			expect( keys ).toHaveLength( 1 );
+			expect( keys[ 0 ].signup_ids ).toEqual( [ signups[ 0 ].id ] );
 			expect( await taken( { eventDateId } ) ).toBe( 1 );
+
+			// The event is full for anyone else, not for the repeated key.
+			const other = await buy( {
+				...purchase,
+				email: uniqueEmail( 'concurrent-other' ),
+				idempotency_key: newKey(),
+			} );
+			expect( other.status ).toBe( 409 );
+			expect( other.body.code ).toBe( 'event_full' );
+			expect( ( await buy( purchase ) ).body ).toEqual(
+				results[ 0 ].body
+			);
+			expect( await state( eventDateId ) ).toMatchObject( {
+				signups,
+				keys,
+			} );
+		} );
+
+		test( 'concurrent submissions of one key with different details keep one purchase', async () => {
+			const { eventDateId } = await createEvent( { capacity: 5 } );
+			const purchase = {
+				event_date_id: eventDateId,
+				email: uniqueEmail( 'concurrent-conflict' ),
+				idempotency_key: newKey(),
+			};
+
+			const results = await Promise.all(
+				[ 1, 2 ].map( ( quantity ) => buy( { ...purchase, quantity } ) )
+			);
+
+			// Either may win; the other is refused, never merged or added.
+			const won = results.findIndex( ( { status } ) => status === 200 );
+			expect( won, JSON.stringify( results ) ).not.toBe( -1 );
+			const refused = results[ 1 - won ];
+			expect( refused.status ).toBe( 409 );
+			expect( refused.body.code ).toBe( 'idempotency_key_reused' );
+
+			const { signups, keys } = await state( eventDateId );
+			expect( signups ).toHaveLength( 1 );
+			expect( signups[ 0 ].quantity ).toBe( won + 1 );
+			expect( keys ).toHaveLength( 1 );
+			expect( await taken( { eventDateId } ) ).toBe( won + 1 );
+		} );
+
+		test( 'a conflicting key leaves a paid purchase, its payment and its places untouched', async () => {
+			const {
+				eventDateId,
+				typeIds: [ typeId ],
+			} = await createEvent( {
+				ticketTypes: [ { name: 'Paid', price: 10, capacity: 3 } ],
+			} );
+			const purchase = {
+				event_date_id: eventDateId,
+				ticket_type_id: typeId,
+				email: uniqueEmail( 'paid-conflict' ),
+				quantity: 1,
+				idempotency_key: newKey(),
+			};
+			const first = await buy( purchase );
+			expect( first.status, JSON.stringify( first.body ) ).toBe( 200 );
+			const before = await state( eventDateId );
+
+			const changed = await buy( { ...purchase, quantity: 2 } );
+			expect( changed.status ).toBe( 409 );
+			expect( changed.body.code ).toBe( 'idempotency_key_reused' );
+
+			expect( await state( eventDateId ) ).toEqual( before );
+			expect( await taken( { typeId } ) ).toBe( 1 );
+			expect( ( await buy( purchase ) ).body ).toEqual( first.body );
 		} );
 
 		test( 'concurrent submissions of one key start one payment', async () => {
@@ -290,7 +363,7 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 				eventDateId,
 				typeIds: [ typeId ],
 			} = await createEvent( {
-				ticketTypes: [ { name: 'Paid', price: 12 } ],
+				ticketTypes: [ { name: 'Paid', price: 12, capacity: 3 } ],
 			} );
 			const before = ( await state( eventDateId ) ).mollie_create_count;
 			const purchase = {
@@ -322,6 +395,16 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 			);
 			expect( after.mollie_create_count - before ).toBe( 1 );
 			expect( await taken( { typeId } ) ).toBe( 2 );
+
+			// The place left over goes to another buyer.
+			const other = await buy( {
+				...purchase,
+				email: uniqueEmail( 'concurrent-paid-other' ),
+				quantity: 1,
+				idempotency_key: newKey(),
+			} );
+			expect( other.status, JSON.stringify( other.body ) ).toBe( 200 );
+			expect( await taken( { typeId } ) ).toBe( 3 );
 		} );
 
 		test( 'repeating a paid checkout returns its open payment and never a second one', async () => {
@@ -582,7 +665,8 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 				eventDateId,
 				typeIds: [ typeId ],
 			} = await createEvent( {
-				ticketTypes: [ { name: 'Paid', price: 15 } ],
+				// Full once held: continuing must not reserve again.
+				ticketTypes: [ { name: 'Paid', price: 15, capacity: 1 } ],
 			} );
 			const before = ( await state( eventDateId ) ).mollie_create_count;
 			const purchase = {
@@ -647,7 +731,8 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 				eventDateId,
 				typeIds: [ typeId ],
 			} = await createEvent( {
-				ticketTypes: [ { name: 'Paid', price: 9 } ],
+				// Full once held: continuing must not reserve again.
+				ticketTypes: [ { name: 'Paid', price: 9, capacity: 2 } ],
 			} );
 			const before = ( await state( eventDateId ) ).mollie_create_count;
 			const purchase = {
@@ -708,6 +793,53 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 			} );
 			expect( after.mollie_create_count - before ).toBe( 1 );
 			expect( await taken( { typeId } ) ).toBe( 2 );
+		} );
+
+		test( 'a repeat already waiting continues the checkout once its claim runs out', async () => {
+			const {
+				eventDateId,
+				typeIds: [ typeId ],
+			} = await createEvent( {
+				ticketTypes: [ { name: 'Paid', price: 7, capacity: 1 } ],
+			} );
+			const purchase = {
+				event_date_id: eventDateId,
+				ticket_type_id: typeId,
+				email: uniqueEmail( 'waiting' ),
+				quantity: 1,
+				idempotency_key: newKey(),
+			};
+
+			await fixture(
+				'checkout-keys/faults',
+				{ crash_transaction_creates: 1 },
+				'put'
+			);
+			expect( ( await buy( purchase ) ).status ).toBe( 500 );
+			const [ held ] = ( await state( eventDateId ) ).signups;
+
+			let answered = false;
+			const waiting = buy( purchase ).then( ( result ) => {
+				answered = true;
+				return result;
+			} );
+			await new Promise( ( resolve ) => setTimeout( resolve, 1500 ) );
+			expect( answered ).toBe( false );
+			await fixture( 'checkout-keys/expire-claims', {
+				event_date_ids: [ eventDateId ],
+			} );
+
+			const finished = await waiting;
+			expect( finished.status, JSON.stringify( finished.body ) ).toBe(
+				200
+			);
+			expect( finished.body.status ).toBe( 'payment_required' );
+
+			const after = await state( eventDateId );
+			expect( after.signups.map( ( s ) => s.id ) ).toEqual( [ held.id ] );
+			expect( after.transactions ).toHaveLength( 1 );
+			expect( after.keys[ 0 ].state ).toBe( 'completed' );
+			expect( await taken( { typeId } ) ).toBe( 1 );
 		} );
 	} );
 
