@@ -48,6 +48,24 @@ export const entryLabel = ( entry ) =>
 	sprintf( __( 'Entry #%d', 'fair-finance' ), entry.id );
 
 /**
+ * Says that a transfer moved a balance out of a budget being archived.
+ *
+ * @param {Object} entry   Transfer with an `archive_budget_id`.
+ * @param {Array}  budgets Budgets.
+ * @return {string} Note naming the budget while it still exists.
+ */
+export const archiveTransferNote = ( entry, budgets ) => {
+	const budget = budgets.find( ( { id } ) => id === entry.archive_budget_id );
+	return budget
+		? sprintf(
+				/* translators: %s: budget name */
+				__( 'Balance transfer from archiving “%s”', 'fair-finance' ),
+				budget.name
+			)
+		: __( 'Balance transfer from archiving a budget', 'fair-finance' );
+};
+
+/**
  * @param {Array}       budgets  Budgets.
  * @param {number|null} budgetId Budget ID.
  * @return {string} Budget name, or a dash without a known budget.

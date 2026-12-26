@@ -516,8 +516,9 @@ class SettlementReconciliation {
 	private static function material_rows( array $rows ) {
 		foreach ( $rows as &$row ) {
 			// The bank account is fixed at import, and existing decisions were
-			// hashed before the column existed.
-			unset( $row['created_at'], $row['updated_at'], $row['imported_at'], $row['bank_account_id'] );
+			// hashed before the column existed. The archive marker is only ever
+			// set on transfers, which are never bank entries.
+			unset( $row['created_at'], $row['updated_at'], $row['imported_at'], $row['bank_account_id'], $row['archive_budget_id'] );
 			if ( isset( $row['mollie_payment_id'] ) ) {
 				unset( $row['description'] );
 				$metadata        = (array) json_decode( (string) $row['metadata'], true );
@@ -1439,6 +1440,9 @@ class SettlementReconciliation {
 			}
 			$this->provider->commit();
 			return $this->preview( $id, $proposal );
+		} catch ( ArchivedBudgetException $error ) {
+			$this->provider->rollback();
+			return $error->error();
 		} catch ( \Throwable $error ) {
 			$this->provider->rollback();
 			return self::error( 'reconciliation_save_failed', __( 'Reconciliation could not be saved. Nothing was changed.', 'fair-finance' ), 500 );

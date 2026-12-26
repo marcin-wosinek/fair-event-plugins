@@ -20,6 +20,7 @@ import {
  * Internal dependencies
  */
 import { bankOriginLabel } from './bankOrigin.js';
+import { budgetChoices } from '../../components/budgetChoices.js';
 import EventUrlField from './EventUrlField.js';
 import TagField from './TagField.js';
 
@@ -57,6 +58,9 @@ const SplitModal = ( {
 					// does not show (its payment link and reconciliation
 					// identity), when the split is saved.
 					id: child.id,
+					// An archived budget stays a choice only for the
+					// allocation already saved with it.
+					saved_budget_id: child.budget_id,
 					budget_id: child.budget_id
 						? child.budget_id.toString()
 						: '',
@@ -71,15 +75,12 @@ const SplitModal = ( {
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ error, setError ] = useState( null );
 
-	const budgetOptions = [
+	const budgetOptions = ( savedId ) => [
 		{
 			label: __( '-- No Budget --', 'fair-finance' ),
 			value: '',
 		},
-		...budgets.map( ( budget ) => ( {
-			label: budget.name,
-			value: budget.id.toString(),
-		} ) ),
+		...budgetChoices( budgets, savedId ),
 	];
 
 	const updateAllocation = ( key, changes ) =>
@@ -249,7 +250,9 @@ const SplitModal = ( {
 									<SelectControl
 										label={ __( 'Budget', 'fair-finance' ) }
 										value={ allocation.budget_id }
-										options={ budgetOptions }
+										options={ budgetOptions(
+											allocation.saved_budget_id
+										) }
 										onChange={ ( value ) =>
 											updateAllocation( allocation.key, {
 												budget_id: value,

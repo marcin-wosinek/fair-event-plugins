@@ -124,7 +124,11 @@ export default function FeeDetail() {
 	const [ isTransferModalOpen, setIsTransferModalOpen ] = useState( false );
 	const [ transferPayment, setTransferPayment ] = useState( null );
 	// Reloaded each time the transfer modal opens.
-	const { status: budgetsStatus, budgets, load: loadBudgets } = useBudgets();
+	const {
+		status: budgetsStatus,
+		activeBudgets,
+		load: loadBudgets,
+	} = useBudgets();
 	const [ transferData, setTransferData ] = useState( {
 		amount: '',
 		entry_date: '',
@@ -499,6 +503,16 @@ export default function FeeDetail() {
 		loadBudgets();
 	};
 
+	// The fee's own budget is preselected before the budgets load; an archived
+	// one is not offered, so it does not count as chosen.
+	const transferTargetId =
+		budgetsStatus !== 'success' ||
+		activeBudgets.some(
+			( b ) => b.id.toString() === transferData.target_budget_id
+		)
+			? transferData.target_budget_id
+			: '';
+
 	const closeTransferModal = () => {
 		if ( isCreatingTransfer ) {
 			return;
@@ -524,10 +538,7 @@ export default function FeeDetail() {
 				transferData.source_budget_id,
 				10
 			),
-			target_budget_id: Number.parseInt(
-				transferData.target_budget_id,
-				10
-			),
+			target_budget_id: Number.parseInt( transferTargetId, 10 ),
 			participant_id: transferPayment.participant_id,
 		};
 		// The endpoint declares the description as a string: omit it if empty.
@@ -1782,14 +1793,14 @@ export default function FeeDetail() {
 
 					<BudgetLoadStatus
 						status={ budgetsStatus }
-						budgets={ budgets }
+						budgets={ activeBudgets }
 						onRetry={ loadBudgets }
 						failureMessage={ __(
 							'A transfer needs a source and a target budget.',
 							'fair-audience-experimental'
 						) }
 						emptyMessage={ __(
-							'There are no budgets yet. Add budgets in Fair Finance to create a transfer.',
+							'There are no active budgets. Add or reactivate budgets in Fair Finance to create a transfer.',
 							'fair-audience-experimental'
 						) }
 					/>
@@ -1808,7 +1819,7 @@ export default function FeeDetail() {
 								),
 								value: '',
 							},
-							...budgets.map( ( b ) => ( {
+							...activeBudgets.map( ( b ) => ( {
 								label: b.name,
 								value: b.id.toString(),
 							} ) ),
@@ -1827,7 +1838,7 @@ export default function FeeDetail() {
 							'To Budget (Target)',
 							'fair-audience-experimental'
 						) }
-						value={ transferData.target_budget_id }
+						value={ transferTargetId }
 						options={ [
 							{
 								label: __(
@@ -1836,7 +1847,7 @@ export default function FeeDetail() {
 								),
 								value: '',
 							},
-							...budgets.map( ( b ) => ( {
+							...activeBudgets.map( ( b ) => ( {
 								label: b.name,
 								value: b.id.toString(),
 							} ) ),
@@ -1851,9 +1862,8 @@ export default function FeeDetail() {
 					/>
 
 					{ transferData.source_budget_id &&
-						transferData.target_budget_id &&
-						transferData.source_budget_id ===
-							transferData.target_budget_id && (
+						transferTargetId &&
+						transferData.source_budget_id === transferTargetId && (
 							<Notice status="warning" isDismissible={ false }>
 								{ __(
 									'Source and target budgets must be different.',
@@ -1891,9 +1901,9 @@ export default function FeeDetail() {
 								! transferData.amount ||
 								! transferData.entry_date ||
 								! transferData.source_budget_id ||
-								! transferData.target_budget_id ||
+								! transferTargetId ||
 								transferData.source_budget_id ===
-									transferData.target_budget_id
+									transferTargetId
 							}
 							isBusy={ isCreatingTransfer }
 						>

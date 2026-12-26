@@ -20,7 +20,7 @@ import {
 	__experimentalVStack as VStack,
 	__experimentalHStack as HStack,
 } from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import FinanceSummary from './FinanceSummary.js';
 import OnlinePayments from './OnlinePayments.js';
@@ -243,10 +243,29 @@ export default function EventFinance( {
 										label: __( 'No budget', 'fair-events' ),
 										value: '',
 									},
-									...budgets.map( ( budget ) => ( {
-										label: budget.name,
-										value: String( budget.id ),
-									} ) ),
+									// An archived budget is offered only while the
+									// event is still saved with it.
+									...budgets
+										.filter(
+											( budget ) =>
+												budget.is_active !== false ||
+												String( budget.id ) ===
+													savedBudgetId
+										)
+										.map( ( budget ) => ( {
+											label:
+												budget.is_active === false
+													? sprintf(
+															/* translators: %s: budget name */
+															__(
+																'%s (archived)',
+																'fair-events'
+															),
+															budget.name
+														)
+													: budget.name,
+											value: String( budget.id ),
+										} ) ),
 								] }
 								onChange={ setBudgetId }
 								disabled={ budgetLoading || !! budgetLoadError }

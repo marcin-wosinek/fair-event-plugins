@@ -548,6 +548,44 @@ describe( 'EventFinance — event budget link (#1608)', () => {
 		);
 	} );
 
+	it( 'keeps an archived budget only while the event is saved with it', async () => {
+		const archived = { ...budgetB, is_active: false };
+		const renderWith = ( eventBudgetId ) => {
+			mockApiFetchByPath( {
+				budgets: [ budgetA, archived ],
+				eventBudgetId,
+			} );
+			return render(
+				<EventFinance
+					{ ...bothActive }
+					eventDateId={ 42 }
+					entriesUrl="admin.php"
+				/>
+			);
+		};
+		const labels = () =>
+			Array.from( screen.getByLabelText( 'Budget' ).options ).map(
+				( option ) => option.text
+			);
+
+		const { unmount } = renderWith( archived.id );
+		await waitFor( () =>
+			expect( screen.getByLabelText( 'Budget' ) ).toHaveValue(
+				String( archived.id )
+			)
+		);
+		expect( labels() ).toEqual( [
+			'No budget',
+			'Summer camp',
+			'General fund (archived)',
+		] );
+		unmount();
+
+		renderWith( null );
+		await screen.findByRole( 'option', { name: 'Summer camp' } );
+		expect( labels() ).toEqual( [ 'No budget', 'Summer camp' ] );
+	} );
+
 	it( 'saves the selected budget to the event-budget endpoint', async () => {
 		mockApiFetchByPath( { budgets: [ budgetA, budgetB ] } );
 

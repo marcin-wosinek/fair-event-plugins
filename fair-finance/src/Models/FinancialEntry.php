@@ -10,6 +10,7 @@
 namespace FairFinance\Models;
 
 use FairFinance\Database\Schema;
+use FairFinance\Services\BudgetProtection;
 
 defined( 'WPINC' ) || die;
 
@@ -198,6 +199,14 @@ class FinancialEntry {
 	public $created_by;
 
 	/**
+	 * Budget whose archiving created this transfer, or null for every other
+	 * entry. Kept through edits and after the budget is reactivated.
+	 *
+	 * @var int|null
+	 */
+	public $archive_budget_id;
+
+	/**
 	 * Created at timestamp
 	 *
 	 * @var string
@@ -218,6 +227,46 @@ class FinancialEntry {
 	 */
 	private static function get_table_name() {
 		return Schema::get_financial_entries_table_name();
+	}
+
+	/**
+	 * Run a write that can change budget balances, atomically.
+	 *
+	 * Rolls back when the write fails or would change an archived budget.
+	 *
+	 * @param int|null $entry_id Entry written to, or null when the write creates one and returns its ID.
+	 * @param callable $write    Writes without opening or committing a transaction; returns false on failure.
+	 * @return mixed|false|\WP_Error The write's result, false on failure, or the refusal naming the archived budget.
+	 */
+	private static function guarded( $entry_id, callable $write ) {
+		global $wpdb;
+
+		$wpdb->query( 'START TRANSACTION' );
+
+		try {
+			$before = null === $entry_id ? array() : BudgetProtection::entry_rows( $entry_id );
+			$result = $write();
+
+			if ( false !== $result ) {
+				// An allocation is compared with its whole family, which stays
+				// identifiable by its parent when the allocation is deleted.
+				$family  = null === $entry_id ? $result : ( $before[0]['id'] ?? $entry_id );
+				$refusal = BudgetProtection::check( $before, BudgetProtection::entry_rows( (int) $family ) );
+
+				if ( $refusal ) {
+					$wpdb->query( 'ROLLBACK' );
+					return $refusal;
+				}
+				if ( false !== $wpdb->query( 'COMMIT' ) ) {
+					return $result;
+				}
+			}
+		} catch ( \RuntimeException $error ) {
+			$result = false;
+		}
+
+		$wpdb->query( 'ROLLBACK' );
+		return false;
 	}
 
 	/**
@@ -815,7 +864,7 @@ class FinancialEntry {
 	 * @param array|null  $payment        Optional payment metadata with
 	 *                                    `payment_source` and `payer_name`;
 	 *                                    null leaves both unset.
-	 * @return int|false The entry ID on success, false on failure.
+	 * @return int|false|\WP_Error The entry ID on success, false on failure, or the refusal naming an archived budget.
 	 */
 	public static function create( $amount, $entry_type, $entry_date, $description = null, $budget_id = null, $transaction_id = null, $event_url = null, $event_date_id = null, $tag = null, $payment = null ) {
 		global $wpdb;
@@ -850,13 +899,12 @@ class FinancialEntry {
 			$format[]               = '%s';
 		}
 
-		$result = $wpdb->insert( $table_name, $data, $format );
-
-		if ( $result ) {
-			return $wpdb->insert_id;
-		}
-
-		return false;
+		return self::guarded(
+			null,
+			static function () use ( $wpdb, $table_name, $data, $format ) {
+				return $wpdb->insert( $table_name, $data, $format ) ? $wpdb->insert_id : false;
+			}
+		);
 	}
 
 	/**
@@ -875,7 +923,7 @@ class FinancialEntry {
 	 * @param array|null  $payment        Optional payment metadata with
 	 *                                    `payment_source` and `payer_name`;
 	 *                                    null leaves the stored values alone.
-	 * @return bool True on success, false on failure.
+	 * @return bool|\WP_Error True on success, false on failure, or the refusal naming an archived budget.
 	 */
 	public static function update( $id, $amount, $entry_type, $entry_date, $description = null, $budget_id = null, $transaction_id = null, $event_url = null, $event_date_id = null, $tag = null, $payment = null ) {
 		global $wpdb;
@@ -919,42 +967,33 @@ class FinancialEntry {
 			}
 		}
 
-		$result = $wpdb->update(
-			$table_name,
-			$data,
-			array( 'id' => $id ),
-			$format,
-			array( '%d' )
+		return self::guarded(
+			$id,
+			static function () use ( $wpdb, $table_name, $data, $format, $id ) {
+				return false !== $wpdb->update( $table_name, $data, array( 'id' => $id ), $format, array( '%d' ) );
+			}
 		);
-
-		return false !== $result;
 	}
 
 	/**
 	 * Delete a financial entry
 	 *
 	 * @param int $id Entry ID.
-	 * @return bool True on success, false on failure.
+	 * @return bool|\WP_Error True on success, false on failure, or the refusal naming an archived budget.
 	 */
 	public static function delete( $id ) {
 		global $wpdb;
 
 		$table_name = self::get_table_name();
 
-		// Cascade delete children before parent.
-		$wpdb->delete(
-			$table_name,
-			array( 'parent_entry_id' => $id ),
-			array( '%d' )
+		return self::guarded(
+			$id,
+			static function () use ( $wpdb, $table_name, $id ) {
+				// Cascade delete children before parent.
+				return false !== $wpdb->delete( $table_name, array( 'parent_entry_id' => $id ), array( '%d' ) )
+					&& false !== $wpdb->delete( $table_name, array( 'id' => $id ), array( '%d' ) );
+			}
 		);
-
-		$result = $wpdb->delete(
-			$table_name,
-			array( 'id' => $id ),
-			array( '%d' )
-		);
-
-		return false !== $result;
 	}
 
 	/**
@@ -1125,7 +1164,7 @@ class FinancialEntry {
 	 * @param int|null    $budget_id          Budget ID.
 	 * @param string|null $import_source      Import source filename.
 	 * @param int|null    $bank_account_id    Bank account the entry comes from, already validated; null when unknown.
-	 * @return int|false The entry ID on success, false on failure.
+	 * @return int|false|\WP_Error The entry ID on success, false on failure, or the refusal naming an archived budget.
 	 */
 	public static function create_with_external_reference( $amount, $entry_type, $entry_date, $external_reference, $description = null, $budget_id = null, $import_source = null, $bank_account_id = null ) {
 		global $wpdb;
@@ -1156,13 +1195,12 @@ class FinancialEntry {
 
 		$format = array( '%f', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%d' );
 
-		$result = $wpdb->insert( $table_name, $data, $format );
-
-		if ( $result ) {
-			return $wpdb->insert_id;
-		}
-
-		return false;
+		return self::guarded(
+			null,
+			static function () use ( $wpdb, $table_name, $data, $format ) {
+				return $wpdb->insert( $table_name, $data, $format ) ? $wpdb->insert_id : false;
+			}
+		);
 	}
 
 	/**
@@ -1223,11 +1261,9 @@ class FinancialEntry {
 	 *
 	 * @param int   $id          Entry ID to split.
 	 * @param array $allocations Array of allocations, each with budget_id, amount, description.
-	 * @return int[]|false Array of new child entry IDs on success, false on failure.
+	 * @return int[]|false|\WP_Error New child entry IDs on success, false on failure, or the refusal naming an archived budget.
 	 */
 	public static function split_entry( $id, $allocations ) {
-		global $wpdb;
-
 		// Validate the entry exists.
 		$entry = self::get_by_id( $id );
 		if ( ! $entry ) {
@@ -1244,21 +1280,12 @@ class FinancialEntry {
 			return false;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( 'START TRANSACTION' );
-
-		$child_ids = self::write_split( $entry, $allocations );
-
-		if ( false === $child_ids ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
-			return false;
-		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( 'COMMIT' );
-
-		return $child_ids;
+		return self::guarded(
+			$id,
+			static function () use ( $entry, $allocations ) {
+				return self::write_split( $entry, $allocations );
+			}
+		);
 	}
 
 	/**
@@ -1409,13 +1436,9 @@ class FinancialEntry {
 	 *
 	 * @param int   $id          Parent entry ID.
 	 * @param array $allocations Allocations, each with an optional id, amount, and optional description, budget_id, event_url, event_date_id and tag.
-	 * @return int[]|false Child entry IDs in submission order on success, false on failure or invalid IDs.
+	 * @return int[]|false|\WP_Error Child entry IDs in submission order on success, false on failure or invalid IDs, or the refusal naming an archived budget.
 	 */
 	public static function update_split( $id, $allocations ) {
-		global $wpdb;
-
-		$table_name = self::get_table_name();
-
 		// Validate the entry exists.
 		$entry = self::get_by_id( $id );
 		if ( ! $entry ) {
@@ -1427,13 +1450,29 @@ class FinancialEntry {
 			return false;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( 'START TRANSACTION' );
+		return self::guarded(
+			$id,
+			static function () use ( $entry, $allocations ) {
+				return self::write_split_update( $entry, $allocations );
+			}
+		);
+	}
+
+	/**
+	 * Write a split update inside the caller's transaction.
+	 *
+	 * @param FinancialEntry $entry       Split parent.
+	 * @param array          $allocations See update_split().
+	 * @return int[]|false Child entry IDs in submission order, or false when the IDs are invalid or any write failed.
+	 */
+	private static function write_split_update( $entry, $allocations ) {
+		global $wpdb;
+
+		$table_name = self::get_table_name();
+		$id         = $entry->id;
 
 		// Revalidate the submitted IDs against the locked allocations.
 		if ( null !== self::split_id_error( $id, $allocations, true ) ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
 			return false;
 		}
 
@@ -1452,8 +1491,6 @@ class FinancialEntry {
 		);
 
 		if ( false === $cleared ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
 			return false;
 		}
 
@@ -1478,8 +1515,6 @@ class FinancialEntry {
 				array( '%d', '%d' )
 			);
 			if ( 1 !== $deleted ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->query( 'ROLLBACK' );
 				return false;
 			}
 		}
@@ -1498,8 +1533,6 @@ class FinancialEntry {
 			if ( ! isset( $allocation['id'] ) || null === $allocation['id'] ) {
 				$inserted = self::write_children( $entry, array( $allocation ) );
 				if ( false === $inserted ) {
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-					$wpdb->query( 'ROLLBACK' );
 					return false;
 				}
 				$child_ids[] = $inserted[0];
@@ -1542,16 +1575,11 @@ class FinancialEntry {
 			);
 
 			if ( false === $updated ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->query( 'ROLLBACK' );
 				return false;
 			}
 
 			$child_ids[] = (int) $allocation['id'];
 		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( 'COMMIT' );
 
 		return $child_ids;
 	}
@@ -1571,87 +1599,94 @@ class FinancialEntry {
 	 * @param int|null    $event_date_id     Event date ID.
 	 * @param int|null    $participant_id    Participant ID.
 	 * @param string|null $tag               Optional tag label.
-	 * @return int|false The parent entry ID on success, false on failure.
+	 * @return int|false|\WP_Error The parent entry ID on success, false on failure, or the refusal naming an archived budget.
 	 */
 	public static function create_transfer( $amount, $entry_date, $source_budget_id, $target_budget_id, $description = null, $event_url = null, $event_date_id = null, $participant_id = null, $tag = null ) {
+		return self::guarded(
+			null,
+			static function () use ( $amount, $entry_date, $source_budget_id, $target_budget_id, $description, $event_url, $event_date_id, $participant_id, $tag ) {
+				return self::write_transfer(
+					$amount,
+					$entry_date,
+					$source_budget_id,
+					$target_budget_id,
+					compact( 'description', 'event_url', 'event_date_id', 'participant_id', 'tag' )
+				);
+			}
+		);
+	}
+
+	/**
+	 * Write a transfer and its two legs inside the caller's transaction.
+	 *
+	 * Issues no START TRANSACTION or COMMIT of its own, so archiving can roll
+	 * the transfer back together with the budget's new state.
+	 *
+	 * @param float  $amount           Transfer amount (positive value).
+	 * @param string $entry_date       Entry date (Y-m-d format).
+	 * @param int    $source_budget_id Source budget ID (cost leg).
+	 * @param int    $target_budget_id Target budget ID (income leg).
+	 * @param array  $details          Optional `description`, `event_url`, `event_date_id`, `participant_id`, `tag` and,
+	 *                                 for a transfer made by archiving a budget, that budget's `archive_budget_id`.
+	 * @return int|false The parent entry ID, or false when any write failed.
+	 */
+	public static function write_transfer( $amount, $entry_date, $source_budget_id, $target_budget_id, array $details = array() ) {
 		global $wpdb;
 
-		$table_name = self::get_table_name();
+		$table_name  = self::get_table_name();
+		$description = $details['description'] ?? null;
+		$tag         = ! empty( $details['tag'] ) ? sanitize_text_field( $details['tag'] ) : null;
 
-		$tag = $tag ? sanitize_text_field( $tag ) : null;
-
-		// Start transaction.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( 'START TRANSACTION' );
-
-		// Create parent entry (transfer).
-		$parent_data = array(
-			'amount'         => abs( (float) $amount ),
-			'entry_type'     => 'transfer',
-			'entry_date'     => $entry_date,
-			'description'    => $description,
-			'participant_id' => $participant_id ? (int) $participant_id : null,
-			'tag'            => $tag,
-			// Creation metadata is server-derived: the authenticated user and
-			// an explicit UTC instant, never values from the request.
-			'created_by'     => get_current_user_id() ? get_current_user_id() : null,
-			'created_at'     => current_time( 'mysql', true ),
+		$written = $wpdb->insert(
+			$table_name,
+			array(
+				'amount'            => abs( (float) $amount ),
+				'entry_type'        => 'transfer',
+				'entry_date'        => $entry_date,
+				'description'       => $description,
+				'participant_id'    => ! empty( $details['participant_id'] ) ? (int) $details['participant_id'] : null,
+				'tag'               => $tag,
+				// Creation metadata is server-derived: the authenticated user and
+				// an explicit UTC instant, never values from the request.
+				'created_by'        => get_current_user_id() ? get_current_user_id() : null,
+				'created_at'        => current_time( 'mysql', true ),
+				'archive_budget_id' => ! empty( $details['archive_budget_id'] ) ? (int) $details['archive_budget_id'] : null,
+			),
+			array( '%f', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%d' )
 		);
 
-		$result = $wpdb->insert( $table_name, $parent_data, array( '%f', '%s', '%s', '%s', '%d', '%s', '%d', '%s' ) );
-
-		if ( ! $result ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
+		if ( ! $written ) {
 			return false;
 		}
 
 		$parent_id = $wpdb->insert_id;
 
-		// Create cost child (source budget).
-		$cost_data = array(
-			'amount'          => abs( (float) $amount ),
-			'entry_type'      => 'cost',
-			'entry_date'      => $entry_date,
-			'description'     => $description,
-			'budget_id'       => (int) $source_budget_id,
-			'parent_entry_id' => $parent_id,
-			'event_url'       => $event_url ? $event_url : null,
-			'event_date_id'   => $event_date_id ? (int) $event_date_id : null,
-			'tag'             => $tag,
+		// The source budget pays a cost, the target budget receives income.
+		$legs = array(
+			'cost'   => $source_budget_id,
+			'income' => $target_budget_id,
 		);
+		foreach ( $legs as $entry_type => $budget_id ) {
+			$written = $wpdb->insert(
+				$table_name,
+				array(
+					'amount'          => abs( (float) $amount ),
+					'entry_type'      => $entry_type,
+					'entry_date'      => $entry_date,
+					'description'     => $description,
+					'budget_id'       => (int) $budget_id,
+					'parent_entry_id' => $parent_id,
+					'event_url'       => ! empty( $details['event_url'] ) ? $details['event_url'] : null,
+					'event_date_id'   => ! empty( $details['event_date_id'] ) ? (int) $details['event_date_id'] : null,
+					'tag'             => $tag,
+				),
+				array( '%f', '%s', '%s', '%s', '%d', '%d', '%s', '%d', '%s' )
+			);
 
-		$result = $wpdb->insert( $table_name, $cost_data, array( '%f', '%s', '%s', '%s', '%d', '%d', '%s', '%d', '%s' ) );
-
-		if ( ! $result ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
-			return false;
+			if ( ! $written ) {
+				return false;
+			}
 		}
-
-		// Create income child (target budget).
-		$income_data = array(
-			'amount'          => abs( (float) $amount ),
-			'entry_type'      => 'income',
-			'entry_date'      => $entry_date,
-			'description'     => $description,
-			'budget_id'       => (int) $target_budget_id,
-			'parent_entry_id' => $parent_id,
-			'event_url'       => $event_url ? $event_url : null,
-			'event_date_id'   => $event_date_id ? (int) $event_date_id : null,
-			'tag'             => $tag,
-		);
-
-		$result = $wpdb->insert( $table_name, $income_data, array( '%f', '%s', '%s', '%s', '%d', '%d', '%s', '%d', '%s' ) );
-
-		if ( ! $result ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
-			return false;
-		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( 'COMMIT' );
 
 		return $parent_id;
 	}
@@ -1675,7 +1710,7 @@ class FinancialEntry {
 	 * @param int    $source_budget_id  Source budget ID (cost leg).
 	 * @param int    $target_budget_id  Target budget ID (income leg).
 	 * @param array  $details           Optional details to change.
-	 * @return bool True on success, false on failure.
+	 * @return bool|\WP_Error True on success, false on failure, or the refusal naming an archived budget.
 	 */
 	public static function update_transfer( $id, $amount, $entry_date, $source_budget_id, $target_budget_id, $details = array() ) {
 		global $wpdb;
@@ -1742,32 +1777,24 @@ class FinancialEntry {
 			array( $legs['income']->id, array_merge( $leg_data, array( 'budget_id' => (int) $target_budget_id ) ), array_merge( $leg_formats, array( '%d' ) ) ),
 		);
 
-		// Start transaction.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( 'START TRANSACTION' );
-
-		foreach ( $updates as list( $row_id, $data, $formats ) ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$result = $wpdb->update( $table_name, $data, array( 'id' => (int) $row_id ), $formats, array( '%d' ) );
-
-			if ( false === $result ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->query( 'ROLLBACK' );
-				return false;
+		return self::guarded(
+			$id,
+			static function () use ( $wpdb, $table_name, $updates ) {
+				foreach ( $updates as list( $row_id, $data, $formats ) ) {
+					if ( false === $wpdb->update( $table_name, $data, array( 'id' => (int) $row_id ), $formats, array( '%d' ) ) ) {
+						return false;
+					}
+				}
+				return true;
 			}
-		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( 'COMMIT' );
-
-		return true;
+		);
 	}
 
 	/**
 	 * Unsplit an entry by deleting all child entries
 	 *
 	 * @param int $id Parent entry ID.
-	 * @return bool True on success, false on failure.
+	 * @return bool|\WP_Error True on success, false on failure, or the refusal naming an archived budget.
 	 */
 	public static function unsplit_entry( $id ) {
 		global $wpdb;
@@ -1785,13 +1812,12 @@ class FinancialEntry {
 		}
 
 		// Delete all child entries.
-		$result = $wpdb->delete(
-			$table_name,
-			array( 'parent_entry_id' => $id ),
-			array( '%d' )
+		return self::guarded(
+			$id,
+			static function () use ( $wpdb, $table_name, $id ) {
+				return false !== $wpdb->delete( $table_name, array( 'parent_entry_id' => $id ), array( '%d' ) );
+			}
 		);
-
-		return false !== $result;
 	}
 
 	/**
@@ -2193,6 +2219,7 @@ class FinancialEntry {
 		$entry->imported_at        = isset( $row->imported_at ) ? $row->imported_at : null;
 		$entry->bank_account_id    = isset( $row->bank_account_id ) && $row->bank_account_id ? (int) $row->bank_account_id : null;
 		$entry->created_by         = isset( $row->created_by ) && $row->created_by ? (int) $row->created_by : null;
+		$entry->archive_budget_id  = isset( $row->archive_budget_id ) && $row->archive_budget_id ? (int) $row->archive_budget_id : null;
 		$entry->created_at         = $row->created_at;
 		$entry->updated_at         = $row->updated_at;
 
@@ -2232,6 +2259,7 @@ class FinancialEntry {
 			'bank_account_id'    => $this->bank_account_id,
 			'bank_origin'        => $this->bank_origin(),
 			'created_by'         => $this->created_by,
+			'archive_budget_id'  => $this->archive_budget_id,
 			'created_at'         => $this->created_at,
 			'updated_at'         => $this->updated_at,
 		);

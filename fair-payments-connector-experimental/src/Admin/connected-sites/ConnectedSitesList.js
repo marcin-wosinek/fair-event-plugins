@@ -11,6 +11,7 @@ import {
 import { __ } from '@wordpress/i18n';
 import { Button, __experimentalHStack as HStack } from '@wordpress/components';
 import { DataViews } from '@wordpress/dataviews';
+import { budgetLabel } from './budgetLabel.js';
 
 const STATUS_LABELS = {
 	connected: {
@@ -64,12 +65,10 @@ function SiteBudget( { item } ) {
 		);
 	}
 	const budget = budgets.find( ( { id } ) => id === item.budget_id );
-	return (
-		budget?.name || (
-			<em>
-				{ __( 'Unlinked', 'fair-payments-connector-experimental' ) }
-			</em>
-		)
+	return budget ? (
+		budgetLabel( budget )
+	) : (
+		<em>{ __( 'Unlinked', 'fair-payments-connector-experimental' ) }</em>
 	);
 }
 

@@ -385,4 +385,59 @@ test.describe( 'FinancialEntryController — event budget resolution on match', 
 			preExistingBudgetId
 		);
 	} );
+
+	const setArchived = async ( budgetId, archived ) => {
+		const path = `/wp-json/fair-finance/v1/budgets/${ budgetId }`;
+		const stats = await (
+			await api.get( '/wp-json/fair-finance/v1/budgets/stats', {
+				headers: adminHeaders,
+			} )
+		).json();
+		const res = await api.post(
+			`${ path }/${ archived ? 'archive' : 'reactivate' }`,
+			{
+				headers: adminHeaders,
+				data: archived
+					? { balance: stats[ budgetId ]?.balance ?? 0 }
+					: {},
+			}
+		);
+		expect( res.ok(), await res.text() ).toBeTruthy();
+	};
+
+	test( 'an archived event budget gets no new entries, keeps its event, and applies again after reactivation (#2884)', async () => {
+		const budgetId = await createBudget();
+		const eventDateId = await createEventWithBudget( budgetId );
+
+		// Match one payment of the event and return the entry's budget.
+		const processPayment = async ( amount ) => {
+			const transactionId = await createTransaction( {
+				amount,
+				eventDateId,
+			} );
+			const entryId = await createBankEntry( amount );
+			const res = await api.post(
+				`/wp-json/fair-finance/v1/financial-entries/${ entryId }/match`,
+				{
+					headers: adminHeaders,
+					data: { transaction_id: transactionId },
+				}
+			);
+			expect( res.ok(), await res.text() ).toBeTruthy();
+			return ( await res.json() ).budget_id;
+		};
+
+		expect( await processPayment( 21 ) ).toBe( budgetId );
+
+		await setArchived( budgetId, true );
+		expect( await processPayment( 22 ) ).toBeNull();
+		const link = await api.get(
+			`/wp-json/fair-events/v1/event-dates/${ eventDateId }/budget`,
+			{ headers: adminHeaders }
+		);
+		expect( ( await link.json() ).budget_id ).toBe( budgetId );
+
+		await setArchived( budgetId, false );
+		expect( await processPayment( 23 ) ).toBe( budgetId );
+	} );
 } );

@@ -71,6 +71,80 @@ describe( 'TransferModal', () => {
 		apiFetch.mockResolvedValue( {} );
 	} );
 
+	it( 'offers active budgets, and an archived one only where it is saved', () => {
+		const budgets = [
+			{ ...BUDGETS[ 0 ], is_active: false },
+			{ ...BUDGETS[ 1 ], is_active: true },
+			{ ...BUDGETS[ 2 ], is_active: false },
+		];
+		const props = {
+			budgets,
+			eventsEnabled: false,
+			onSave: jest.fn(),
+			onCancel: jest.fn(),
+		};
+		const labels = ( name ) =>
+			Array.from( screen.getByLabelText( name ).options ).map(
+				( option ) => option.text
+			);
+
+		const { unmount } = render( <TransferModal { ...props } /> );
+		for ( const name of [ 'From Budget (Source)', 'To Budget (Target)' ] ) {
+			expect( labels( name ) ).toEqual( [
+				'-- Select Budget --',
+				'Catering',
+			] );
+		}
+		unmount();
+
+		render( <TransferModal { ...props } entry={ TRANSFER } /> );
+		expect( labels( 'From Budget (Source)' ) ).toEqual( [
+			'-- Select Budget --',
+			'Venue (archived)',
+			'Catering',
+		] );
+		expect( labels( 'To Budget (Target)' ) ).toEqual( [
+			'-- Select Budget --',
+			'Catering',
+		] );
+	} );
+
+	it( 'marks a transfer created by archiving and keeps the edits after a refusal', async () => {
+		const refusal =
+			'The budget “Venue” is archived, so its balance cannot change. Reactivate it first. Nothing was changed.';
+		apiFetch.mockImplementation( ( { method } ) =>
+			method === 'PUT'
+				? Promise.reject( { message: refusal } )
+				: Promise.resolve( {} )
+		);
+		const onSave = jest.fn();
+		render(
+			<TransferModal
+				entry={ { ...TRANSFER, archive_budget_id: 1 } }
+				budgets={ BUDGETS }
+				eventsEnabled={ false }
+				onSave={ onSave }
+				onCancel={ jest.fn() }
+			/>
+		);
+		expect(
+			screen.getByText( 'Balance transfer from archiving “Venue”' )
+		).toBeInTheDocument();
+
+		fireEvent.change( screen.getByLabelText( 'Amount' ), {
+			target: { value: '95' },
+		} );
+		await act( async () =>
+			fireEvent.click(
+				screen.getByRole( 'button', { name: 'Update Transfer' } )
+			)
+		);
+
+		expect( screen.getByText( refusal, IN_NOTICE ) ).toBeInTheDocument();
+		expect( screen.getByLabelText( 'Amount' ) ).toHaveValue( 95 );
+		expect( onSave ).not.toHaveBeenCalled();
+	} );
+
 	it( 'keeps the loaded values when a field changes as the dialog opens', async () => {
 		mockHideParticipantField = true;
 		const onSave = jest.fn();

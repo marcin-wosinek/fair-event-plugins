@@ -56,6 +56,34 @@ const TAGGED_ENTRY = {
 };
 
 describe( 'SplitModal', () => {
+	it( 'offers an archived budget only to the allocation saved with it', () => {
+		render(
+			<SplitModal
+				entry={ SPLIT_ENTRY }
+				budgets={ [
+					{ ...BUDGETS[ 0 ], is_active: false },
+					{ ...BUDGETS[ 1 ], is_active: true },
+				] }
+				eventsEnabled={ false }
+				onSplit={ jest.fn() }
+				onCancel={ jest.fn() }
+				onUnsplit={ jest.fn() }
+			/>
+		);
+
+		const [ room, snacks ] = screen
+			.getAllByLabelText( 'Budget' )
+			.map( ( select ) =>
+				Array.from( select.options ).map( ( option ) => option.text )
+			);
+		expect( room ).toEqual( [
+			'-- No Budget --',
+			'Venue (archived)',
+			'Catering',
+		] );
+		expect( snacks ).toEqual( [ '-- No Budget --', 'Catering' ] );
+	} );
+
 	it( 'keeps the loaded allocations when one changes as the dialog opens', () => {
 		let committed = false;
 		render(

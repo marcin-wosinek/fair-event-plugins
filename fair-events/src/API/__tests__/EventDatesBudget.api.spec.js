@@ -218,4 +218,47 @@ test.describe( 'EventDatesController — budget link', () => {
 		);
 		expect( res.status() ).toBe( 403 );
 	} );
+
+	const act = ( budgetId, action ) =>
+		api.post(
+			`/wp-json/fair-finance/v1/budgets/${ budgetId }/${ action }`,
+			{
+				headers: adminHeaders,
+				data: { balance: 0 },
+			}
+		);
+
+	test( 'an archived budget stays linked, cannot be newly chosen, and can be after reactivation (#2884)', async () => {
+		const linkedId = await createLinkedEventDate();
+		const otherId = await createLinkedEventDate();
+		const budgetId = await createBudget();
+		const setBudget = ( eventDateId ) =>
+			api.put(
+				`/wp-json/fair-events/v1/event-dates/${ eventDateId }/budget`,
+				{ headers: adminHeaders, data: { budget_id: budgetId } }
+			);
+		const getBudget = async ( eventDateId ) =>
+			(
+				await (
+					await api.get(
+						`/wp-json/fair-events/v1/event-dates/${ eventDateId }/budget`,
+						{ headers: adminHeaders }
+					)
+				).json()
+			).budget_id;
+
+		expect( ( await setBudget( linkedId ) ).ok() ).toBeTruthy();
+		expect( ( await act( budgetId, 'archive' ) ).ok() ).toBeTruthy();
+
+		expect( await getBudget( linkedId ) ).toBe( budgetId );
+		expect( ( await setBudget( linkedId ) ).status() ).toBe( 200 );
+		const refused = await setBudget( otherId );
+		expect( refused.status() ).toBe( 409 );
+		expect( ( await refused.json() ).code ).toBe( 'rest_budget_archived' );
+		expect( await getBudget( otherId ) ).toBeNull();
+
+		expect( ( await act( budgetId, 'reactivate' ) ).ok() ).toBeTruthy();
+		expect( ( await setBudget( otherId ) ).status() ).toBe( 200 );
+		expect( await getBudget( otherId ) ).toBe( budgetId );
+	} );
 } );

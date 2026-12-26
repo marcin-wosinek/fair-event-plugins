@@ -300,8 +300,19 @@ the decision that a bank entry settles certain payments.
 - **Decisions keep evidence.** `Services\SettlementReconciliation` stores the
   facts reviewed at confirmation. When the current facts differ, the decision
   shows `needs_review`. Neither the evidence nor the provider's facts change.
+- **An archived budget's balance is fixed.** `Services\BudgetArchive` is the
+  only writer of `is_active`. Archiving can move the balance to an active budget
+  in the same transaction; that transfer keeps `archive_budget_id`, and
+  reactivating doesn't reverse it. `Services\BudgetProtection` rolls back any
+  entry write that would change what an archived budget holds, on either side of
+  a transfer, and answers 409 `rest_budget_archived` naming the budget. Notes
+  and tags stay editable. The entry write methods return that `WP_Error`, so
+  callers must check for it.
 - **Consumers may** link a budget by ID, as an event does, and read totals.
-  They don't create entries or choose allocations.
+  They don't create entries or choose allocations. A link to an archived budget
+  stays saved and resolves to no budget, with no fallback to another rule, until
+  the budget is reactivated. Consumers refuse an archived budget as a new or
+  changed choice, and leave a saved one alone in unrelated edits.
 - **Without Fair Finance,** payments and purchases are unaffected. Budget
   routes in Fair Events answer 503. **Without the Connector,** entries and
   budgets work, and reconciliation answers 503.

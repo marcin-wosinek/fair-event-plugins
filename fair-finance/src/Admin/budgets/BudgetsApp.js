@@ -1,7 +1,7 @@
 /**
  * WordPress dependencies
  */
-import { useState, useEffect } from '@wordpress/element';
+import { useState, useEffect, useRef } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import {
@@ -19,8 +19,17 @@ import {
 } from '@wordpress/components';
 
 /**
+ * Shared dependencies
+ */
+import RowActions from 'fair-events-shared/src/admin-table/RowActions.js';
+import StatusLabel from 'fair-events-shared/src/admin-table/StatusLabel.js';
+
+/**
  * Internal dependencies
  */
+import ArchiveBudgetModal from './ArchiveBudgetModal.js';
+import { isArchived } from '../components/budgetChoices.js';
+import { formatAmount as formatMoney } from '../entries/entryDisplay.js';
 import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
@@ -39,13 +48,20 @@ const BudgetsApp = () => {
 	} );
 	const [ isSaving, setIsSaving ] = useState( false );
 	const deleteBudget = useConfirmAction();
+	const archiveBudget = useConfirmAction();
+	// Balance shown in the archive dialog; the server refuses any other.
+	const [ archiveBalance, setArchiveBalance ] = useState( 0 );
+	const [ reactivatingId, setReactivatingId ] = useState( null );
+	const reactivating = useRef( false );
 
 	useEffect( () => {
 		loadData();
 	}, [] );
 
-	const loadData = async () => {
-		setLoading( true );
+	const loadData = async ( { quiet = false } = {} ) => {
+		if ( ! quiet ) {
+			setLoading( true );
+		}
 		setError( null );
 
 		try {
@@ -102,6 +118,93 @@ const BudgetsApp = () => {
 			__( 'The budget could not be deleted. Try again.', 'fair-finance' )
 		);
 
+	const handleArchiveOpen = ( budget ) => {
+		setArchiveBalance( getBudgetStats( budget.id ).balance );
+		archiveBudget.open( budget );
+	};
+
+	const handleArchive = ( target ) =>
+		archiveBudget.run(
+			async ( budget ) => {
+				try {
+					await apiFetch( {
+						path: `/fair-finance/v1/budgets/${ budget.id }/archive`,
+						method: 'POST',
+						data: {
+							balance: archiveBalance,
+							target_budget_id: target ? target.id : null,
+						},
+					} );
+				} catch ( err ) {
+					// Show the current balance and wait for a new confirmation.
+					if ( typeof err?.data?.balance === 'number' ) {
+						setArchiveBalance( err.data.balance );
+					}
+					// Another administrator may have changed the budgets.
+					if ( err?.data?.status < 500 ) {
+						void loadData( { quiet: true } );
+					}
+					throw err;
+				}
+				setSuccess(
+					target
+						? sprintf(
+								/* translators: 1: archived budget name, 2: amount of money, 3: name of the budget it was exchanged with */
+								__(
+									'Budget “%1$s” archived. Its balance of %2$s was transferred to “%3$s”.',
+									'fair-finance'
+								),
+								budget.name,
+								formatAmount( archiveBalance ),
+								target.name
+							)
+						: sprintf(
+								/* translators: %s: budget name */
+								__( 'Budget “%s” archived.', 'fair-finance' ),
+								budget.name
+							)
+				);
+				void loadData( { quiet: true } );
+			},
+			__( 'The budget could not be archived. Try again.', 'fair-finance' )
+		);
+
+	const handleReactivate = async ( budget ) => {
+		if ( reactivating.current ) {
+			return;
+		}
+		reactivating.current = true;
+		setReactivatingId( budget.id );
+		setError( null );
+		setSuccess( null );
+
+		try {
+			await apiFetch( {
+				path: `/fair-finance/v1/budgets/${ budget.id }/reactivate`,
+				method: 'POST',
+			} );
+			setSuccess(
+				sprintf(
+					/* translators: %s: budget name */
+					__( 'Budget “%s” reactivated.', 'fair-finance' ),
+					budget.name
+				)
+			);
+			await loadData( { quiet: true } );
+		} catch ( err ) {
+			setError(
+				err.message ||
+					__(
+						'The budget could not be reactivated. Try again.',
+						'fair-finance'
+					)
+			);
+		} finally {
+			reactivating.current = false;
+			setReactivatingId( null );
+		}
+	};
+
 	const handleFormSubmit = async ( e ) => {
 		e.preventDefault();
 		setIsSaving( true );
@@ -148,10 +251,7 @@ const BudgetsApp = () => {
 	};
 
 	const formatAmount = ( amount ) => {
-		return new Intl.NumberFormat( 'en-US', {
-			style: 'currency',
-			currency: 'EUR',
-		} ).format( amount || 0 );
+		return formatMoney( amount || 0 );
 	};
 
 	const getBudgetStats = ( budgetId ) => {
@@ -164,6 +264,12 @@ const BudgetsApp = () => {
 			}
 		);
 	};
+
+	// Active budgets first; the API's order by name is kept within each group.
+	const listedBudgets = [
+		...budgets.filter( ( budget ) => ! isArchived( budget ) ),
+		...budgets.filter( isArchived ),
+	];
 
 	const unbudgeted = stats.unbudgeted || {
 		total_cost: 0,
@@ -305,13 +411,13 @@ const BudgetsApp = () => {
 													'fair-finance'
 												) }
 											</th>
-											<th style={ { width: '120px' } }>
+											<th style={ { width: '150px' } }>
 												{ __(
 													'Balance',
 													'fair-finance'
 												) }
 											</th>
-											<th style={ { width: '180px' } }>
+											<th className="fair-finance-budgets-actions-column">
 												{ __(
 													'Actions',
 													'fair-finance'
@@ -320,7 +426,7 @@ const BudgetsApp = () => {
 										</tr>
 									</thead>
 									<tbody>
-										{ budgets.map( ( budget ) => {
+										{ listedBudgets.map( ( budget ) => {
 											const budgetStats = getBudgetStats(
 												budget.id
 											);
@@ -332,9 +438,21 @@ const BudgetsApp = () => {
 															'fair-finance'
 														) }
 													>
-														<strong>
-															{ budget.name }
-														</strong>
+														<span className="fair-finance-budget-name">
+															<strong>
+																{ budget.name }
+															</strong>
+															{ isArchived(
+																budget
+															) && (
+																<StatusLabel>
+																	{ __(
+																		'Archived',
+																		'fair-finance'
+																	) }
+																</StatusLabel>
+															) }
+														</span>
 													</td>
 													<td
 														data-label={ __(
@@ -357,21 +475,46 @@ const BudgetsApp = () => {
 															'fair-finance'
 														) }
 													>
-														<span
-															style={ {
-																color:
-																	budgetStats.balance >=
-																	0
-																		? '#007017'
-																		: '#d63638',
-																fontWeight:
-																	'bold',
-															} }
-														>
-															{ formatAmount(
-																budgetStats.balance
-															) }
-														</span>
+														<div className="fair-finance-budget-balance">
+															<span
+																style={ {
+																	color:
+																		budgetStats.balance >=
+																		0
+																			? '#007017'
+																			: '#d63638',
+																	fontWeight:
+																		'bold',
+																} }
+															>
+																{ formatAmount(
+																	budgetStats.balance
+																) }
+															</span>
+															<span className="fair-finance-budget-statistics">
+																{ sprintf(
+																	/* translators: %s: amount of money */
+																	__(
+																		'Income: %s',
+																		'fair-finance'
+																	),
+																	formatAmount(
+																		budgetStats.total_income
+																	)
+																) }
+																<br />
+																{ sprintf(
+																	/* translators: %s: amount of money */
+																	__(
+																		'Costs: %s',
+																		'fair-finance'
+																	),
+																	formatAmount(
+																		budgetStats.total_cost
+																	)
+																) }
+															</span>
+														</div>
 													</td>
 													<td
 														data-label={ __(
@@ -407,21 +550,88 @@ const BudgetsApp = () => {
 																	'fair-finance'
 																) }
 															</Button>
-															<Button
-																variant="tertiary"
-																size="small"
-																isDestructive
-																onClick={ () =>
-																	deleteBudget.open(
-																		budget
-																	)
-																}
-															>
-																{ __(
-																	'Delete',
-																	'fair-finance'
+															{ isArchived(
+																budget
+															) ? (
+																<Button
+																	variant="secondary"
+																	size="small"
+																	isBusy={
+																		reactivatingId ===
+																		budget.id
+																	}
+																	disabled={
+																		reactivatingId !==
+																		null
+																	}
+																	accessibleWhenDisabled
+																	aria-label={ sprintf(
+																		/* translators: %s: budget name */
+																		__(
+																			'Reactivate “%s”',
+																			'fair-finance'
+																		),
+																		budget.name
+																	) }
+																	onClick={ () =>
+																		handleReactivate(
+																			budget
+																		)
+																	}
+																>
+																	{ __(
+																		'Reactivate',
+																		'fair-finance'
+																	) }
+																</Button>
+															) : (
+																<Button
+																	variant="secondary"
+																	size="small"
+																	aria-label={ sprintf(
+																		/* translators: %s: budget name */
+																		__(
+																			'Archive “%s”',
+																			'fair-finance'
+																		),
+																		budget.name
+																	) }
+																	onClick={ () =>
+																		handleArchiveOpen(
+																			budget
+																		)
+																	}
+																>
+																	{ __(
+																		'Archive',
+																		'fair-finance'
+																	) }
+																</Button>
+															) }
+															<RowActions
+																moreLabel={ sprintf(
+																	/* translators: %s: budget name */
+																	__(
+																		'More actions for “%s”',
+																		'fair-finance'
+																	),
+																	budget.name
 																) }
-															</Button>
+																secondary={ [
+																	{
+																		label: __(
+																			'Delete',
+																			'fair-finance'
+																		),
+																		isDestructive: true,
+																		onClick:
+																			() =>
+																				deleteBudget.open(
+																					budget
+																				),
+																	},
+																] }
+															/>
 														</HStack>
 													</td>
 												</tr>
@@ -538,6 +748,18 @@ const BudgetsApp = () => {
 					</CardBody>
 				</Card>
 			</VStack>
+
+			{ archiveBudget.target && (
+				<ArchiveBudgetModal
+					budget={ archiveBudget.target }
+					balance={ archiveBalance }
+					budgets={ budgets }
+					isBusy={ archiveBudget.isBusy }
+					error={ archiveBudget.error }
+					onConfirm={ handleArchive }
+					onCancel={ archiveBudget.close }
+				/>
+			) }
 
 			{ deleteBudget.target && (
 				<ConfirmActionModal
