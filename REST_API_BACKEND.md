@@ -758,7 +758,9 @@ sub-route) expose:
         any purchase.
 -   **Idempotency key** — `POST fair-events/v1/get-tickets` accepts an
     optional `idempotency_key` (16–128 characters of `A-Za-z0-9_-`; the
-    public form sends a random one). One key is one intended purchase:
+    public form sends a random one). `Services\CheckoutReservation` reserves
+    the places and resolves a repeated key; the controller finishes the
+    checkout it returns. One key is one intended purchase:
     -   The first request with a key saves the key (hashed) with its signup
         row(s) in `fair_events_checkout_keys`, in the same transaction and
         under the same capacity locks, so concurrent requests with one key

@@ -16,6 +16,7 @@ use WP_REST_Response;
 use WP_Error;
 use FairEvents\Models\CheckoutKey;
 use FairEvents\Services\CheckoutDiagnostics;
+use FairEvents\Services\CheckoutReservation;
 use FairEventsShared\LineItemTotals;
 use FairEventsShared\Money;
 
@@ -66,12 +67,6 @@ class GetTicketsController extends WP_REST_Controller {
 	 * last checkout created for the email.
 	 */
 	const RATE_LIMIT_EMAIL_WINDOW = 900;
-
-	/**
-	 * How long a repeated request waits for the request already finishing
-	 * its checkout, in seconds.
-	 */
-	const CHECKOUT_WAIT_SECONDS = 8;
 
 	/**
 	 * Register REST API routes.
@@ -593,7 +588,9 @@ class GetTicketsController extends WP_REST_Controller {
 		if ( '' !== $idempotency_key ) {
 			$existing = CheckoutKey::find( $idempotency_key );
 			if ( $existing ) {
-				return $this->replay_checkout( $request, $existing, $fingerprint );
+				$checkout = CheckoutReservation::replay( $existing, $fingerprint );
+
+				return is_wp_error( $checkout ) ? $checkout : $this->finish_checkout( $request, $checkout );
 			}
 		}
 
@@ -608,7 +605,7 @@ class GetTicketsController extends WP_REST_Controller {
 
 		// Server-side rate limit by IP and by email, counted separately: the
 		// IP counter takes every attempt that reaches a checkout, the email
-		// counter only checkouts that were created (see reserve_checkout()).
+		// counter only checkouts that were created (see CheckoutReservation::reserve()).
 		// The answer is the same for both; only diagnostics tell them apart.
 		$rate_limit = $this->rate_limit_reason( $email );
 		if ( null !== $rate_limit ) {
@@ -883,7 +880,7 @@ class GetTicketsController extends WP_REST_Controller {
 		// signup row, its tickets and their activities under the same row
 		// locks, so concurrent buyers can't both take the last place. A paid
 		// signup is saved holding its places until its payment hold expires.
-		$checkout = $this->reserve_checkout(
+		$checkout = CheckoutReservation::reserve(
 			$idempotency_key,
 			$fingerprint,
 			array(
@@ -944,14 +941,12 @@ class GetTicketsController extends WP_REST_Controller {
 			return $checkout;
 		}
 
-		if ( isset( $checkout['replay'] ) ) {
-			return $this->replay_checkout( $request, $checkout['replay'], $fingerprint );
-		}
-
 		// The signup exists from here on, whatever happens to its payment:
 		// one checkout counted for the email, however many tickets or
-		// occurrences it holds.
-		$this->increment_email_rate_limit( $email );
+		// occurrences it holds. A repeated key counts nothing.
+		if ( $checkout['created'] ) {
+			$this->increment_email_rate_limit( $email );
+		}
 
 		return $this->finish_checkout( $request, $checkout );
 	}
@@ -1115,173 +1110,12 @@ class GetTicketsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Save a checkout's signup rows once every place they need is available,
-	 * and — for a request carrying an idempotency key — record the key with
-	 * them, in the same transaction and under the same capacity locks. Two
-	 * requests with one key therefore run one after the other, and the
-	 * second finds the first one's record instead of checking capacity or
-	 * saving again.
-	 *
-	 * @param string   $idempotency_key Idempotency key, or '' for none.
-	 * @param string   $fingerprint     Fingerprint of the purchase details.
-	 * @param array    $context         What finishing the checkout needs: 'ticket_selection', 'amount',
-	 *                                  'payment' (line_items, description, currency, event_date_id; null when
-	 *                                  free), 'shared' (several signups under one transaction) and
-	 *                                  'answers' (the custom-question answers accepted for the purchase).
-	 * @param array[]  $demands         Places needed, see TicketCapacity::reserve().
-	 * @param callable $save            Saves the signup rows; returns their IDs or false.
-	 * @return array|WP_Error The new checkout, array( 'replay' => record ) when the key already
-	 *                        has a purchase, or an error.
-	 */
-	private function reserve_checkout( $idempotency_key, $fingerprint, array $context, array $demands, callable $save ) {
-		$claim_token = wp_generate_password( 32, false );
-		$key_id      = 0;
-
-		$result = \FairEvents\Services\TicketCapacity::reserve(
-			$demands,
-			static function () use ( $idempotency_key, $fingerprint, $context, $claim_token, $save, &$key_id ) {
-				if ( '' !== $idempotency_key ) {
-					$key_id = (int) CheckoutKey::create( $idempotency_key, $fingerprint, $context, $claim_token );
-					if ( ! $key_id ) {
-						return false;
-					}
-				}
-
-				$signup_ids = $save();
-				if ( ! $signup_ids ) {
-					return false;
-				}
-
-				if ( $key_id && ! CheckoutKey::set_signup_ids( $key_id, $signup_ids ) ) {
-					return false;
-				}
-
-				return array_map( 'intval', $signup_ids );
-			},
-			'' === $idempotency_key
-				? null
-				: static function () use ( $idempotency_key ) {
-					return CheckoutKey::find( $idempotency_key );
-				}
-		);
-
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
-		if ( is_object( $result ) ) {
-			return array( 'replay' => $result );
-		}
-
-		if ( ! $result ) {
-			// A request with the same key may have recorded it meanwhile.
-			$existing = '' !== $idempotency_key ? CheckoutKey::find( $idempotency_key ) : null;
-			if ( $existing ) {
-				return array( 'replay' => $existing );
-			}
-
-			return new WP_Error(
-				'db_error',
-				__( 'Failed to save signup. Please try again.', 'fair-events' ),
-				array( 'status' => 500 )
-			);
-		}
-
-		return array(
-			'id'          => $key_id,
-			'state'       => CheckoutKey::STATE_OPEN,
-			'claim_token' => $claim_token,
-			'signup_ids'  => $result,
-			'context'     => $context,
-			'hooks_fired' => false,
-		);
-	}
-
-	/**
-	 * Answer a request whose idempotency key already has a purchase: return
-	 * that purchase's result, never a new signup, reservation or charge.
-	 *
-	 * A checkout that was interrupted (the first request failed part-way,
-	 * e.g. at the payment provider) is continued from what was saved. While
-	 * the first request is still finishing it, this one waits for its result.
-	 *
-	 * @param WP_REST_Request $request     Request object.
-	 * @param object          $record      Checkout key row.
-	 * @param string          $fingerprint Fingerprint of this request's purchase details.
-	 * @return WP_REST_Response|WP_Error
-	 */
-	private function replay_checkout( $request, $record, $fingerprint ) {
-		if ( ! hash_equals( (string) $record->fingerprint, (string) $fingerprint ) ) {
-			return new WP_Error(
-				'idempotency_key_reused',
-				__( 'This purchase was already submitted with different details. Reload the page and try again.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		$claim_token = '';
-		if ( CheckoutKey::STATE_OPEN === $record->state ) {
-			$claim_token = wp_generate_password( 32, false );
-			$claimed     = $this->claim_checkout( (int) $record->id, $claim_token );
-			$record      = CheckoutKey::get_by_id( (int) $record->id );
-
-			if ( ! $record ) {
-				return $this->checkout_closed_error();
-			}
-
-			if ( CheckoutKey::STATE_OPEN === $record->state && ! $claimed ) {
-				return $this->checkout_in_progress_error();
-			}
-		}
-
-		return $this->finish_checkout(
-			$request,
-			array(
-				'id'          => (int) $record->id,
-				'state'       => (string) $record->state,
-				'claim_token' => $claim_token,
-				'signup_ids'  => CheckoutKey::signup_ids( $record ),
-				'context'     => CheckoutKey::context( $record ),
-				'hooks_fired' => (bool) $record->hooks_fired,
-			)
-		);
-	}
-
-	/**
-	 * Claim an open checkout to continue it, waiting a moment for the
-	 * request that is finishing it.
-	 *
-	 * @param int    $checkout_id Checkout key row ID.
-	 * @param string $claim_token Claim token of this request.
-	 * @return bool True when this request holds the claim; false when the checkout
-	 *              was finished meanwhile or is still being worked on.
-	 */
-	private function claim_checkout( $checkout_id, $claim_token ) {
-		$deadline = microtime( true ) + self::CHECKOUT_WAIT_SECONDS;
-
-		do {
-			if ( CheckoutKey::claim( $checkout_id, $claim_token ) ) {
-				return true;
-			}
-
-			$record = CheckoutKey::get_by_id( $checkout_id );
-			if ( ! $record || CheckoutKey::STATE_OPEN !== $record->state ) {
-				return false;
-			}
-
-			usleep( 200000 );
-		} while ( microtime( true ) < $deadline );
-
-		return false;
-	}
-
-	/**
 	 * Carry a checkout to its result and record how far it got: finished,
 	 * ended, or — after an error it can recover from — left open for the
 	 * next request with its key.
 	 *
 	 * @param WP_REST_Request $request  Request object.
-	 * @param array           $checkout Checkout, see reserve_checkout().
+	 * @param array           $checkout Checkout, see CheckoutReservation::reserve().
 	 * @return WP_REST_Response|WP_Error
 	 */
 	private function finish_checkout( $request, array $checkout ) {
@@ -1317,7 +1151,7 @@ class GetTicketsController extends WP_REST_Controller {
 	 * cancelled, expired) is closed: its key never starts another one.
 	 *
 	 * @param WP_REST_Request $request  Request object.
-	 * @param array           $checkout Checkout, see reserve_checkout().
+	 * @param array           $checkout Checkout, see CheckoutReservation::reserve().
 	 * @return array|WP_Error Response data, or an error.
 	 */
 	private function advance_checkout( $request, array $checkout ) {
@@ -1332,13 +1166,13 @@ class GetTicketsController extends WP_REST_Controller {
 			)
 		);
 		if ( ! $signups || count( $signups ) !== count( $checkout['signup_ids'] ) ) {
-			return $this->checkout_closed_error();
+			return CheckoutReservation::closed_error();
 		}
 
 		// Repeating the key never brings a deleted registration back.
 		foreach ( $signups as $signup ) {
 			if ( \FairEvents\Models\EventSignup::is_attendance_removed( $signup ) ) {
-				return $this->checkout_closed_error();
+				return CheckoutReservation::closed_error();
 			}
 		}
 
@@ -1353,7 +1187,7 @@ class GetTicketsController extends WP_REST_Controller {
 		if ( ! $payment ) {
 			if ( ! $checkout['hooks_fired'] ) {
 				if ( ! $open ) {
-					return $this->checkout_closed_error();
+					return CheckoutReservation::closed_error();
 				}
 				$this->fire_checkout_hooks( $request, $checkout, $signups, null );
 			}
@@ -1382,12 +1216,12 @@ class GetTicketsController extends WP_REST_Controller {
 		// The payment failed, was cancelled, or its hold ran out: the places
 		// are released, so nothing more is charged for this checkout.
 		if ( ! $holds_places ) {
-			return $this->checkout_closed_error();
+			return CheckoutReservation::closed_error();
 		}
 
 		if ( ! $transaction ) {
 			if ( ! $open ) {
-				return $this->checkout_closed_error();
+				return CheckoutReservation::closed_error();
 			}
 
 			$transaction_id = $this->create_checkout_transaction( $request, $checkout, $signups );
@@ -1406,7 +1240,7 @@ class GetTicketsController extends WP_REST_Controller {
 
 		if ( ! $checkout['hooks_fired'] ) {
 			if ( ! $open ) {
-				return $this->checkout_closed_error();
+				return CheckoutReservation::closed_error();
 			}
 			$this->fire_checkout_hooks( $request, $checkout, $signups, $transaction_id );
 		}
@@ -1416,17 +1250,17 @@ class GetTicketsController extends WP_REST_Controller {
 		// gates the shared /payments/{id}/status endpoint this now polls.
 		$transaction = \FairEvents\Payments\TransactionStore::get( $transaction_id );
 		if ( ! $transaction ) {
-			return $this->checkout_closed_error();
+			return CheckoutReservation::closed_error();
 		}
 
 		if ( 'draft' === $transaction->status ) {
 			// Starting the payment is the one step that must not run twice:
 			// only the request still holding the checkout's claim does it.
 			if ( ! $open ) {
-				return $this->checkout_closed_error();
+				return CheckoutReservation::closed_error();
 			}
 			if ( $checkout['id'] && ! CheckoutKey::renew_claim( $checkout['id'], $checkout['claim_token'] ) ) {
-				return $this->checkout_in_progress_error();
+				return CheckoutReservation::in_progress_error();
 			}
 		}
 
@@ -1457,7 +1291,7 @@ class GetTicketsController extends WP_REST_Controller {
 					__( 'Your payment is being processed. You will receive a confirmation email once it is complete.', 'fair-events' ),
 					array( 'status' => 409 )
 				)
-				: $this->checkout_closed_error();
+				: CheckoutReservation::closed_error();
 		}
 
 		\FairEvents\Services\SignupPaymentSession::set( (int) $signups[0]->id, $transaction_id );
@@ -1476,7 +1310,7 @@ class GetTicketsController extends WP_REST_Controller {
 	 * payment planned when they were saved, and attach it to them.
 	 *
 	 * @param WP_REST_Request $request  Request object.
-	 * @param array           $checkout Checkout, see reserve_checkout().
+	 * @param array           $checkout Checkout, see CheckoutReservation::reserve().
 	 * @param object[]        $signups  The checkout's signup rows.
 	 * @return int|WP_Error Transaction ID, or an error.
 	 */
@@ -1541,7 +1375,7 @@ class GetTicketsController extends WP_REST_Controller {
 	 * custom-question answers, and — when paid — the transaction link.
 	 *
 	 * @param WP_REST_Request $request        Request object.
-	 * @param array           $checkout       Checkout, see reserve_checkout().
+	 * @param array           $checkout       Checkout, see CheckoutReservation::reserve().
 	 * @param object[]        $signups        The checkout's signup rows.
 	 * @param int|null        $transaction_id Transaction paying for them, or null on the free path.
 	 * @return void
@@ -1602,33 +1436,6 @@ class GetTicketsController extends WP_REST_Controller {
 				'status' => 503,
 				'reason' => $recorded->get_error_code(),
 			)
-		);
-	}
-
-	/**
-	 * Error for a key whose purchase is over without being confirmed. The
-	 * key stays used: buying again takes a new key.
-	 *
-	 * @return WP_Error
-	 */
-	private function checkout_closed_error() {
-		return new WP_Error(
-			'checkout_closed',
-			__( 'This purchase has ended and can no longer be paid. Submit the form again to start a new one.', 'fair-events' ),
-			array( 'status' => 409 )
-		);
-	}
-
-	/**
-	 * Error for a key whose checkout another request is still finishing.
-	 *
-	 * @return WP_Error
-	 */
-	private function checkout_in_progress_error() {
-		return new WP_Error(
-			'checkout_in_progress',
-			__( 'This purchase is still being processed. Please wait a moment and try again.', 'fair-events' ),
-			array( 'status' => 409 )
 		);
 	}
 
@@ -2607,7 +2414,7 @@ class GetTicketsController extends WP_REST_Controller {
 			);
 		}
 
-		$checkout = $this->reserve_checkout(
+		$checkout = CheckoutReservation::reserve(
 			$idempotency_key,
 			$fingerprint,
 			array(
@@ -2648,14 +2455,12 @@ class GetTicketsController extends WP_REST_Controller {
 			return $checkout;
 		}
 
-		if ( isset( $checkout['replay'] ) ) {
-			return $this->replay_checkout( $request, $checkout['replay'], $fingerprint );
-		}
-
 		// The signup exists from here on, whatever happens to its payment:
 		// one checkout counted for the email, however many tickets or
-		// occurrences it holds.
-		$this->increment_email_rate_limit( $email );
+		// occurrences it holds. A repeated key counts nothing.
+		if ( $checkout['created'] ) {
+			$this->increment_email_rate_limit( $email );
+		}
 
 		return $this->finish_checkout( $request, $checkout );
 	}
