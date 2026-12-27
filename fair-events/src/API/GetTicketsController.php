@@ -17,6 +17,7 @@ use WP_Error;
 use FairEvents\Models\CheckoutKey;
 use FairEvents\Services\CheckoutDiagnostics;
 use FairEvents\Services\CheckoutReservation;
+use FairEvents\Services\TicketEligibility;
 use FairEventsShared\LineItemTotals;
 use FairEventsShared\Money;
 
@@ -619,7 +620,7 @@ class GetTicketsController extends WP_REST_Controller {
 
 		// Chosen activities, one list per ticket. Several tickets must each
 		// name their own; one list is never copied across the quantity.
-		$unit_option_ids = $this->resolve_unit_option_ids( $request, $quantity );
+		$unit_option_ids = TicketEligibility::unit_option_ids( $request->get_param( 'ticket_option_ids' ), $request->get_param( 'ticket_activities' ), $quantity );
 		if ( is_wp_error( $unit_option_ids ) ) {
 			return $unit_option_ids;
 		}
@@ -692,56 +693,19 @@ class GetTicketsController extends WP_REST_Controller {
 			return rest_ensure_response( $deferred_response );
 		}
 
-		// Validate ticket type belongs to this event date (or its series master)
-		// and has not been disabled.
+		// The ticket type must belong to this event date (or its series master)
+		// and be one this buyer may purchase. Applies to both the single- and
+		// multiple_instances paths below, since this runs before either
+		// dispatches.
 		$ticket_unit_price    = null;
-		$config_event_date_id = $this->resolve_master_event_date_id( $event_date_id );
+		$config_event_date_id = TicketEligibility::series_master_id( $event_date_id );
 		if ( ! $config_event_date_id ) {
 			$config_event_date_id = $event_date_id;
 		}
 		if ( $ticket_type_id && class_exists( \FairEvents\Models\TicketType::class ) ) {
-			$ticket_type = \FairEvents\Models\TicketType::get_by_id( $ticket_type_id );
-			if ( ! $ticket_type
-				|| ( (int) $ticket_type->event_date_id !== (int) $event_date_id
-					&& (int) $ticket_type->event_date_id !== (int) $config_event_date_id ) ) {
-				return new WP_Error(
-					'invalid_ticket_type',
-					__( 'Invalid ticket type.', 'fair-events' ),
-					array( 'status' => 400 )
-				);
-			}
-			if ( ! \FairEvents\Services\TicketPricing::is_ticket_type_enabled( $ticket_type ) ) {
-				return new WP_Error(
-					'ticket_type_disabled',
-					__( 'This ticket type is no longer available.', 'fair-events' ),
-					array( 'status' => 409 )
-				);
-			}
-
-			// A group-restricted ticket type is refused outright while group
-			// membership can't be verified (#1298) — whether or not a
-			// companion plugin is there to hook the filter below.
-			$restriction_error = \FairEvents\Services\GroupMembershipSupport::unavailable_restriction_error( (int) $ticket_type_id );
-			if ( is_wp_error( $restriction_error ) ) {
-				return $restriction_error;
-			}
-
-			// Extension point for plugins (e.g. fair-audience) that restrict a
-			// ticket type to specific groups. Applies to both the single- and
-			// multiple_instances paths below, since this runs before either
-			// dispatches. See REST_API_BACKEND.md.
-			$restriction_error = apply_filters( 'fair_events_signup_ticket_type_error', null, (int) $ticket_type_id, (int) $event_date_id, $participant_token, $request_context );
-			if ( is_wp_error( $restriction_error ) ) {
-				return $restriction_error;
-			}
-
-			// An A la carta ticket is bought for one occurrence, at the quote
-			// the buyer was shown (#2600).
-			if ( \FairEvents\Services\ALaCartaPricing::is_a_la_carta( $ticket_type ) ) {
-				$quote_error = $this->a_la_carta_quote_error( $ticket_type, (string) $request->get_param( 'quote_revision' ) );
-				if ( is_wp_error( $quote_error ) ) {
-					return $quote_error;
-				}
+			$ticket_type = TicketEligibility::ticket_type( $ticket_type_id, $event_date_id, $config_event_date_id, (string) $request->get_param( 'quote_revision' ), $participant_token, $request_context );
+			if ( is_wp_error( $ticket_type ) ) {
+				return $ticket_type;
 			}
 
 			// 'multiple_instances' ticket types pick several specific occurrences
@@ -755,45 +719,20 @@ class GetTicketsController extends WP_REST_Controller {
 			// Resolve price from the active sale period (server-side; client amount is ignored).
 			// The filter is the extension point a companion plugin uses to apply
 			// participant-specific discounts on top of this base price.
-			$unit_price = \FairEvents\Services\TicketPricing::resolve_unit_price( $ticket_type_id );
-			$unit_price = apply_filters( 'fair_events_signup_unit_price', $unit_price, (int) $ticket_type_id, (int) $event_date_id, $participant_token, $request_context );
-			if ( null === $unit_price ) {
-				return new WP_Error(
-					'ticket_type_unavailable',
-					__( 'This ticket type is not currently on sale.', 'fair-events' ),
-					array( 'status' => 409 )
-				);
+			$unit_price  = \FairEvents\Services\TicketPricing::resolve_unit_price( $ticket_type_id );
+			$unit_price  = apply_filters( 'fair_events_signup_unit_price', $unit_price, (int) $ticket_type_id, (int) $event_date_id, $participant_token, $request_context );
+			$price_error = TicketEligibility::price_error( $unit_price );
+			if ( is_wp_error( $price_error ) ) {
+				return $price_error;
 			}
 			$ticket_unit_price = $unit_price;
 		}
 
-		$unit_options = $this->load_unit_options( $unit_option_ids, (int) $config_event_date_id );
+		$unit_options = TicketEligibility::unit_options( $unit_option_ids, $config_event_date_id, $ticket_type_id, $event_date_id, $participant_token, $request_context );
 		if ( is_wp_error( $unit_options ) ) {
 			return $unit_options;
 		}
 		$priced_ticket_type = isset( $ticket_type ) ? $ticket_type : null;
-
-		// Validate each distinct selection among the tickets: the activities
-		// belong to the event, are on sale and have a place left, and the
-		// selection satisfies the ticket type's activity rule. Runs
-		// unconditionally — even a signup with no ticket type can carry a
-		// minimum-activities requirement. Capacity across all tickets is
-		// enforced below, under the lock. The filter lets a companion plugin
-		// add its own restriction. See REST_API_BACKEND.md.
-		$validated_selections = array();
-		foreach ( $unit_option_ids as $selection ) {
-			$selection_key = implode( ',', $selection );
-			if ( isset( $validated_selections[ $selection_key ] ) ) {
-				continue;
-			}
-			$validated_selections[ $selection_key ] = true;
-
-			$options_error = \FairEvents\Services\ActivitySelection::validate( $selection, (int) $config_event_date_id, (int) $ticket_type_id, (int) $event_date_id );
-			$options_error = apply_filters( 'fair_events_signup_options_error', $options_error, $selection, (int) $config_event_date_id, (int) $ticket_type_id, $participant_token, (int) $event_date_id, $request_context );
-			if ( is_wp_error( $options_error ) ) {
-				return $options_error;
-			}
-		}
 
 		// Each activity is priced once and charged for every ticket that
 		// selected it, as its own line item so the finance ledger names what
@@ -1437,139 +1376,6 @@ class GetTicketsController extends WP_REST_Controller {
 				'reason' => $recorded->get_error_code(),
 			)
 		);
-	}
-
-	/**
-	 * Resolve the activities chosen for each ticket of a purchase. Several
-	 * tickets need ticket_activities, one list per ticket; a single ticket
-	 * may send ticket_option_ids instead. A single list sent with several
-	 * tickets is refused rather than copied to each or used for just one.
-	 *
-	 * @param WP_REST_Request $request  Request object.
-	 * @param int             $quantity Number of tickets bought.
-	 * @return int[][]|WP_Error One list of option IDs per ticket, in ticket order.
-	 */
-	private function resolve_unit_option_ids( $request, $quantity ) {
-		$normalize = static function ( $ids ) {
-			return array_values( array_filter( array_unique( array_map( 'absint', (array) $ids ) ) ) );
-		};
-
-		$single = $normalize( $request->get_param( 'ticket_option_ids' ) ?? array() );
-		$units  = $request->get_param( 'ticket_activities' );
-
-		if ( is_array( $units ) ) {
-			if ( $single ) {
-				return new WP_Error(
-					'ambiguous_activity_selection',
-					__( 'Send activities either for each ticket or for a single ticket, not both.', 'fair-events' ),
-					array( 'status' => 400 )
-				);
-			}
-			if ( count( $units ) !== (int) $quantity ) {
-				return new WP_Error(
-					'activity_selection_mismatch',
-					__( 'Choose the activities for each ticket.', 'fair-events' ),
-					array( 'status' => 400 )
-				);
-			}
-
-			return array_map( $normalize, array_values( $units ) );
-		}
-
-		if ( $single && $quantity > 1 ) {
-			return new WP_Error(
-				'activity_selection_mismatch',
-				__( 'Choose the activities for each ticket.', 'fair-events' ),
-				array( 'status' => 400 )
-			);
-		}
-
-		$unit_option_ids = array_fill( 0, (int) $quantity, array() );
-		if ( $single ) {
-			$unit_option_ids[0] = $single;
-		}
-
-		return $unit_option_ids;
-	}
-
-	/**
-	 * Load the activities chosen for each ticket from the event's activity
-	 * catalogue. A selection naming an activity outside it is refused.
-	 *
-	 * @param int[][] $unit_option_ids      One list of option IDs per ticket.
-	 * @param int     $config_event_date_id Event date the catalogue belongs to.
-	 * @return array[]|WP_Error One list of TicketOption objects per ticket.
-	 */
-	private function load_unit_options( array $unit_option_ids, $config_event_date_id ) {
-		if ( ! array_filter( $unit_option_ids ) ) {
-			return array_fill( 0, count( $unit_option_ids ), array() );
-		}
-
-		$catalogue = array();
-		foreach ( \FairEvents\Models\TicketOption::get_all_by_event_date_id( (int) $config_event_date_id ) as $option ) {
-			$catalogue[ (int) $option->id ] = $option;
-		}
-
-		$unit_options = array();
-		foreach ( $unit_option_ids as $option_ids ) {
-			$options = array();
-			foreach ( $option_ids as $option_id ) {
-				if ( ! isset( $catalogue[ $option_id ] ) ) {
-					return new WP_Error(
-						'invalid_ticket_option',
-						__( 'One of the selected activities is not available for this event.', 'fair-events' ),
-						array( 'status' => 400 )
-					);
-				}
-				$options[] = $catalogue[ $option_id ];
-			}
-			$unit_options[] = $options;
-		}
-
-		return $unit_options;
-	}
-
-	/**
-	 * Refuse an A la carta purchase whose ticket cannot be bought as quoted:
-	 * a scope other than one occurrence, no price right now, or a quote that
-	 * changed since the buyer was shown it. The changed quote is returned
-	 * with the error so the form can show it and ask the buyer to submit
-	 * again; nothing is created.
-	 *
-	 * @param object $ticket_type    A la carta ticket type.
-	 * @param string $quote_revision Revision the buyer was shown.
-	 * @return WP_Error|null
-	 */
-	private function a_la_carta_quote_error( $ticket_type, $quote_revision ) {
-		if ( 'single_instance' !== $ticket_type->recurrence_scope ) {
-			return new WP_Error(
-				'ticket_type_unavailable',
-				__( 'This ticket type is not currently on sale.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		$quote = \FairEvents\Services\ALaCartaPricing::quote_for_ticket_type( $ticket_type );
-		if ( ! $quote ) {
-			return new WP_Error(
-				'ticket_type_unavailable',
-				__( 'This ticket type is not currently on sale.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		if ( ! hash_equals( $quote['revision'], $quote_revision ) ) {
-			return new WP_Error(
-				'quote_changed',
-				__( 'The prices changed while you were filling in the form. Check the updated prices and submit again.', 'fair-events' ),
-				array(
-					'status' => 409,
-					'quote'  => array( 'ticket_type_id' => (int) $ticket_type->id ) + \FairEvents\Services\ALaCartaPricing::public_quotes( array( (int) $ticket_type->id => $quote ) )[ (int) $ticket_type->id ],
-				)
-			);
-		}
-
-		return null;
 	}
 
 	/**
@@ -2264,71 +2070,21 @@ class GetTicketsController extends WP_REST_Controller {
 	 */
 	private function create_multi_instance_signup( $request, $ticket_type, $series_page_id, $name, $email, $mailing_opt_in, $idempotency_key = '', $fingerprint = '', array $questionnaire_answers = array() ) {
 		$surname = $this->request_surname( $request );
-		$raw_ids = $request->get_param( 'event_date_ids' ) ?? array();
-		$raw_ids = array_slice( array_values( array_unique( array_map( 'absint', (array) $raw_ids ) ) ), 0, 50 );
-		$raw_ids = array_filter( $raw_ids );
 
-		if ( empty( $raw_ids ) ) {
-			return new WP_Error(
-				'no_occurrences_selected',
-				__( 'Please select at least one occurrence.', 'fair-events' ),
-				array( 'status' => 400 )
-			);
+		$selection = TicketEligibility::occurrences( $ticket_type, $request->get_param( 'event_date_ids' ), $series_page_id );
+		if ( is_wp_error( $selection ) ) {
+			return $selection;
 		}
-
-		// Resolve the series master from the page's own event date (the ticket
-		// type's row) and validate every submitted ID belongs to that same
-		// series — never trust the client list.
-		$series_master_id = $this->resolve_master_event_date_id( $series_page_id );
-		if ( ! $series_master_id ) {
-			return new WP_Error(
-				'invalid_ticket_type',
-				__( 'Invalid ticket type.', 'fair-events' ),
-				array( 'status' => 400 )
-			);
-		}
-
-		$occurrences = array();
-		foreach ( $raw_ids as $occ_id ) {
-			$occ = \FairEvents\Models\EventDates::get_by_id( $occ_id );
-			if ( ! $occ || $this->resolve_master_event_date_id( $occ_id ) !== $series_master_id ) {
-				return new WP_Error(
-					'invalid_occurrence',
-					__( 'One of the selected occurrences is not valid for this ticket.', 'fair-events' ),
-					array( 'status' => 400 )
-				);
-			}
-			$occurrences[] = $occ;
-		}
-
-		$minimum_instances = max( 1, (int) $ticket_type->minimum_instances );
-		if ( count( $occurrences ) < $minimum_instances ) {
-			return new WP_Error(
-				'minimum_instances_not_met',
-				sprintf(
-					/* translators: %d: minimum number of occurrences required */
-					_n(
-						'Please select at least %d occurrence.',
-						'Please select at least %d occurrences.',
-						$minimum_instances,
-						'fair-events'
-					),
-					$minimum_instances
-				),
-				array( 'status' => 400 )
-			);
-		}
+		$occurrences      = $selection['occurrences'];
+		$series_master_id = $selection['series_master_id'];
 
 		// Resolve the per-instance price from the active sale period (server-side; client amount is ignored).
 		$unit_price        = \FairEvents\Services\TicketPricing::resolve_unit_price( $ticket_type->id );
 		$participant_token = (string) $request->get_param( 'participant_token' );
 		$unit_price        = apply_filters( 'fair_events_signup_unit_price', $unit_price, (int) $ticket_type->id, (int) $series_page_id, $participant_token, $this->signup_request_context( $request ) );
-		if ( null === $unit_price ) {
-			return new WP_Error(
-				'ticket_type_unavailable',
-				__( 'This ticket type is not currently on sale.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
+		$price_error       = TicketEligibility::price_error( $unit_price );
+		if ( is_wp_error( $price_error ) ) {
+			return $price_error;
 		}
 
 		// One line item per occurrence, built before anything is decided: each
@@ -2481,31 +2237,6 @@ class GetTicketsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Resolve the recurring-series master event_date_id for a given event
-	 * date row: itself when it's already the master, or its master_id when
-	 * it's a generated occurrence. Null when the row isn't part of a series.
-	 *
-	 * @param int $event_date_id Event-date ID (master or generated occurrence).
-	 * @return int|null Master event_date_id, or null when not resolvable.
-	 */
-	private function resolve_master_event_date_id( $event_date_id ) {
-		if ( ! $event_date_id || ! class_exists( \FairEvents\Models\EventDates::class ) ) {
-			return null;
-		}
-		$ed = \FairEvents\Models\EventDates::get_by_id( $event_date_id );
-		if ( ! $ed ) {
-			return null;
-		}
-		if ( 'generated' === $ed->occurrence_type && $ed->master_id ) {
-			return (int) $ed->master_id;
-		}
-		if ( 'master' === $ed->occurrence_type ) {
-			return (int) $ed->id;
-		}
-		return null;
-	}
-
-	/**
 	 * Resolve the human-readable event title for a transaction description,
 	 * mirroring EmailService::send_signup_confirmation()'s title lookup.
 	 *
@@ -2558,7 +2289,7 @@ class GetTicketsController extends WP_REST_Controller {
 			// against (see create_signup()'s $config_event_date_id pivot
 			// above) — pull those in too so a child-occurrence signup still
 			// resolves the name instead of falling back to null.
-			$master_event_date_id = $this->resolve_master_event_date_id( $event_date_id );
+			$master_event_date_id = TicketEligibility::series_master_id( $event_date_id );
 			if ( $master_event_date_id && (int) $master_event_date_id !== (int) $event_date_id ) {
 				$ticket_types = array_merge(
 					$ticket_types,
@@ -2607,7 +2338,7 @@ class GetTicketsController extends WP_REST_Controller {
 		);
 
 		// Whether this date has other active occurrences a signup can move to.
-		$master_event_date_id = $this->resolve_master_event_date_id( $event_date_id );
+		$master_event_date_id = TicketEligibility::series_master_id( $event_date_id );
 		$active_dates         = $master_event_date_id
 			? array_filter(
 				\FairEvents\Models\EventDates::get_all_by_master_id( $master_event_date_id ),
@@ -3713,7 +3444,7 @@ class GetTicketsController extends WP_REST_Controller {
 			}
 		}
 
-		$master_id = $this->resolve_master_event_date_id( (int) $signup->event_date_id );
+		$master_id = TicketEligibility::series_master_id( (int) $signup->event_date_id );
 		$siblings  = $master_id
 			? array_filter(
 				array_values( \FairEvents\Models\EventDates::get_all_by_master_id( $master_id ) ),

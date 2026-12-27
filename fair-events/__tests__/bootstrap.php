@@ -570,11 +570,12 @@ if ( ! function_exists( 'apply_filters' ) ) {
 	 *
 	 * @param string $tag   Filter name.
 	 * @param mixed  $value Value to filter.
+	 * @param mixed  ...$args Further arguments handed to the callback.
 	 * @return mixed Filtered (or unmodified) value.
 	 */
-	function apply_filters( $tag, $value ) {
+	function apply_filters( $tag, $value, ...$args ) {
 		if ( isset( $GLOBALS['_fair_test_filters'][ $tag ] ) ) {
-			return call_user_func( $GLOBALS['_fair_test_filters'][ $tag ], $value );
+			return call_user_func( $GLOBALS['_fair_test_filters'][ $tag ], $value, ...$args );
 		}
 		return $value;
 	}
