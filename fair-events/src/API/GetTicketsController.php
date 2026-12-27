@@ -15,7 +15,9 @@ use WP_REST_Request;
 use WP_REST_Response;
 use WP_Error;
 use FairEvents\Models\CheckoutKey;
+use FairEvents\Services\CheckoutDemand;
 use FairEvents\Services\CheckoutDiagnostics;
+use FairEvents\Services\CheckoutPricing;
 use FairEvents\Services\CheckoutReservation;
 use FairEvents\Services\TicketEligibility;
 use FairEventsShared\LineItemTotals;
@@ -759,21 +761,10 @@ class GetTicketsController extends WP_REST_Controller {
 		// the transaction charges all come from this one list (see
 		// FairEventsShared\LineItemTotals). Activities get their own line
 		// item(s) instead of being folded into the ticket line, so the finance
-		// ledger names what was bought. A ticket priced at zero gets no line —
-		// a pure activity-only signup (free/no ticket type + paid activity)
-		// skips a nonsensical €0 line.
-		$line_items = array();
-		if ( null !== $ticket_unit_price && 0.0 !== LineItemTotals::normalize_amount( $ticket_unit_price ) ) {
-			$line_items[] = array(
-				'name'     => $description,
-				'quantity' => $quantity,
-				'amount'   => $ticket_unit_price,
-			);
-		}
-		foreach ( $option_line_items as $item ) {
-			$line_items[] = $item;
-		}
-		$amount = LineItemTotals::total( $line_items );
+		// ledger names what was bought.
+		$pricing    = CheckoutPricing::for_tickets( $description, $quantity, $ticket_unit_price, $option_line_items );
+		$line_items = $pricing['line_items'];
+		$amount     = $pricing['amount'];
 
 		// Fail closed: a priced ticket must never be saved when payment can't
 		// be collected. Rejecting up front avoids the orphaned pending_payment
@@ -831,14 +822,7 @@ class GetTicketsController extends WP_REST_Controller {
 				// shared blocks look like when the checkout completes.
 				'answers'          => $questionnaire_answers,
 			),
-			array(
-				array(
-					'event_date_id'  => (int) $event_date_id,
-					'ticket_type_id' => (int) $ticket_type_id,
-					'quantity'       => $quantity,
-					'option_ids'     => array_merge( array(), ...$unit_option_ids ),
-				),
-			),
+			CheckoutDemand::for_tickets( $event_date_id, $ticket_type_id, $quantity, $unit_option_ids ),
 			static function () use ( $event_date_id, $ticket_type_id, $name, $surname, $email, $quantity, $mailing_opt_in, $amount, $unit_options ) {
 				$signup_id = \FairEvents\Models\EventSignup::save_in_transaction(
 					array(
@@ -1393,57 +1377,37 @@ class GetTicketsController extends WP_REST_Controller {
 	 * @return array[]|WP_Error List of [ name, quantity, amount, option_id ].
 	 */
 	private function option_line_items( array $unit_options, $config_event_date_id, $participant_token, array $request_context = array(), $ticket_type = null ) {
-		$options  = array();
-		$selected = array();
-		foreach ( $unit_options as $ticket_options ) {
-			foreach ( $ticket_options as $option ) {
-				$options[ (int) $option->id ]  = $option;
-				$selected[ (int) $option->id ] = ( $selected[ (int) $option->id ] ?? 0 ) + 1;
-			}
-		}
-		if ( ! $options ) {
+		$selected = CheckoutPricing::count_options( $unit_options );
+		if ( ! $selected ) {
 			return array();
 		}
 
 		$base_prices = \FairEvents\Services\ActivityOptionPriceResolver::resolve_for_event_date( (int) $config_event_date_id )['price_by_option_id'];
 		if ( \FairEvents\Services\ALaCartaPricing::is_a_la_carta( $ticket_type ) ) {
-			$base_prices = \FairEvents\Services\ALaCartaPricing::activity_prices( $ticket_type, array_keys( $options ) );
+			$base_prices = \FairEvents\Services\ALaCartaPricing::activity_prices( $ticket_type, array_keys( $selected ) );
 		}
 		$prices = \FairEvents\Services\ActivityOptionPriceResolver::charged_prices(
-			array_intersect_key( $base_prices, $options ),
+			array_intersect_key( $base_prices, $selected ),
 			(int) $config_event_date_id,
 			$participant_token,
 			$request_context
 		);
 
-		$line_items = array();
-		foreach ( $options as $option_id => $option ) {
-			$price = $prices[ $option_id ] ?? null;
-			if ( null === $price ) {
+		foreach ( $selected as $option_id => $option ) {
+			if ( ! isset( $prices[ $option_id ] ) ) {
 				return new WP_Error(
 					'ticket_option_unavailable',
 					sprintf(
 						/* translators: %s: activity name */
 						__( '"%s" is not currently on sale. Reload the page and choose again.', 'fair-events' ),
-						$option->name
+						$option['name']
 					),
 					array( 'status' => 409 )
 				);
 			}
-			if ( 0.0 === LineItemTotals::normalize_amount( $price ) ) {
-				continue;
-			}
-			$line_items[] = array(
-				'name'      => $option->name,
-				'quantity'  => $selected[ $option_id ],
-				'amount'    => (float) $price,
-				// Names the activity the line paid for, so the checkout can
-				// record what each reservation cost (#2637).
-				'option_id' => (int) $option_id,
-			);
 		}
 
-		return $line_items;
+		return CheckoutPricing::option_line_items( $selected, $prices );
 	}
 
 	/**
@@ -2091,21 +2055,18 @@ class GetTicketsController extends WP_REST_Controller {
 		// signup row's amount, the free-or-paid decision and the shared
 		// transaction all come from this list (see
 		// FairEventsShared\LineItemTotals).
-		$line_items = array();
+		$descriptions = array();
 		foreach ( $occurrences as $occ ) {
-			$occ_label    = \FairEvents\Helpers\DateRangeFormatter::format_timing( $occ->get_timing() );
-			$line_items[] = array(
-				'name'     => sprintf(
-					/* translators: %s: occurrence date/time label */
-					__( 'Ticket for %s', 'fair-events' ),
-					$occ_label
-				),
-				'quantity' => 1,
-				'amount'   => $unit_price,
+			$descriptions[] = sprintf(
+				/* translators: %s: occurrence date/time label */
+				__( 'Ticket for %s', 'fair-events' ),
+				\FairEvents\Helpers\DateRangeFormatter::format_timing( $occ->get_timing() )
 			);
 		}
-		$occurrence_amount = LineItemTotals::line_total( 1, $unit_price );
-		$total_amount      = LineItemTotals::total( $line_items );
+		$pricing           = CheckoutPricing::for_occurrences( $descriptions, $unit_price );
+		$line_items        = $pricing['line_items'];
+		$occurrence_amount = $pricing['occurrence_amount'];
+		$total_amount      = $pricing['amount'];
 
 		// Fail closed before any row is written: reject a priced multi-instance
 		// signup when payment can't be collected, mirroring create_signup().
@@ -2161,15 +2122,6 @@ class GetTicketsController extends WP_REST_Controller {
 		// instance count is the only multiplier for this scope). Every row is
 		// checked and written in one locked transaction: each occurrence
 		// needs a place, and the ticket type needs one per occurrence.
-		$demands = array();
-		foreach ( $occurrences as $occ ) {
-			$demands[] = array(
-				'event_date_id'  => (int) $occ->id,
-				'ticket_type_id' => (int) $ticket_type->id,
-				'quantity'       => 1,
-			);
-		}
-
 		$checkout = CheckoutReservation::reserve(
 			$idempotency_key,
 			$fingerprint,
@@ -2181,7 +2133,7 @@ class GetTicketsController extends WP_REST_Controller {
 				'shared'           => true,
 				'answers'          => $questionnaire_answers,
 			),
-			$demands,
+			CheckoutDemand::for_occurrences( $occurrence_ids, $ticket_type->id ),
 			static function () use ( $occurrences, $ticket_type, $name, $surname, $email, $mailing_opt_in, $occurrence_amount, $total_amount ) {
 				$saved_ids = array();
 				foreach ( $occurrences as $occ ) {

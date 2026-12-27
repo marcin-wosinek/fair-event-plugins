@@ -30,16 +30,22 @@ export async function checkoutState( api, headers, eventDateIds ) {
 }
 
 /**
- * Places taken on an event date or of a ticket type.
+ * Places taken on an event date, of a ticket type, or of an activity on an
+ * event date.
  *
  * @param {import('@playwright/test').APIRequestContext} api                   Request context.
  * @param {Object}                                       headers               Administrator request headers.
  * @param {Object}                                       target
  * @param {number}                                       [target.eventDateId] Event date.
  * @param {number}                                       [target.typeId]      Ticket type, read instead when given.
+ * @param {number}                                       [target.optionId]    Activity, counted on the event date when given.
  * @return {Promise<number>} Places taken.
  */
-export async function takenPlaces( api, headers, { eventDateId, typeId } ) {
+export async function takenPlaces(
+	api,
+	headers,
+	{ eventDateId, typeId, optionId }
+) {
 	const params = new URLSearchParams();
 	if ( eventDateId ) {
 		params.append( 'event_date_ids[]', eventDateId );
@@ -47,12 +53,18 @@ export async function takenPlaces( api, headers, { eventDateId, typeId } ) {
 	if ( typeId ) {
 		params.append( 'ticket_type_ids[]', typeId );
 	}
+	if ( optionId ) {
+		params.append( 'options[]', `${ optionId }:${ eventDateId }` );
+	}
 	const res = await api.get(
 		`/wp-json/fair-e2e/v1/ticket-capacity?${ params }`,
 		{ headers }
 	);
 	expect( res.ok() ).toBeTruthy();
 	const body = await res.json();
+	if ( optionId ) {
+		return body.ticket_options[ `${ optionId }:${ eventDateId }` ];
+	}
 	return typeId
 		? body.ticket_types[ typeId ]
 		: body.event_dates[ eventDateId ];
