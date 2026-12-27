@@ -242,7 +242,7 @@ class ManageSubscriptionPage {
 
 		if ( ! call_user_func( $this->anonymize, $page['participant'] ) ) {
 			$page['status']  = 500;
-			$page['message'] = __( 'Your data could not be deleted and nothing was changed. Please try again.', 'fair-audience' );
+			$page['message'] = __( 'Your data could not be fully deleted. Some of it may already be deleted. Please try again.', 'fair-audience' );
 			return $page;
 		}
 
@@ -359,9 +359,11 @@ class ManageSubscriptionPage {
 			__( 'Your name, email address, phone number and Instagram handle are deleted from your profile.', 'fair-audience' ),
 			__( 'Your email preferences and pending confirmation links are deleted.', 'fair-audience' ),
 		);
+		$kept    = array();
 
 		if ( class_exists( '\FairForm\Database\QuestionnaireSubmissionRepository' ) ) {
 			$changed[] = __( 'Your questionnaire answers are deleted.', 'fair-audience' );
+			$kept[]    = __( 'Files you uploaded with your questionnaire answers are kept.', 'fair-audience' );
 		}
 		if ( class_exists( '\FairAudienceExperimental\Database\PollAccessKeyRepository' ) ) {
 			$changed[] = __( 'Your poll responses and poll links are deleted.', 'fair-audience' );
@@ -369,8 +371,6 @@ class ManageSubscriptionPage {
 		if ( class_exists( '\FairAudienceExperimental\Database\GroupParticipantRepository' ) ) {
 			$changed[] = __( 'Your group memberships are deleted.', 'fair-audience' );
 		}
-
-		$kept = array();
 
 		if ( class_exists( '\FairEvents\Models\EventSignup' )
 			&& method_exists( '\FairEvents\Models\EventSignup', 'anonymize_by_participant_id' )

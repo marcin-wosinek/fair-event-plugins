@@ -517,3 +517,121 @@ test.describe( 'QuestionnaireResponsesController — answer formatting (#2510)',
 		expect( missing.status() ).toBe( 404 );
 	} );
 } );
+
+test.describe( 'QuestionnaireResponsesController — deletion failure and retry (#2937)', () => {
+	const FIXTURES_PATH = '/wp-json/fair-e2e/v1/data-deletion';
+
+	let api;
+	const responseIds = [];
+
+	async function createResponse( answers ) {
+		const res = await api.post( `${ FIXTURES_PATH }/form-responses`, {
+			headers: adminHeaders,
+			data: { form_id: 'api-spec-deletion', answers },
+		} );
+		expect( res.ok() ).toBeTruthy();
+		const { id } = await res.json();
+		responseIds.push( id );
+		return id;
+	}
+
+	async function stored( id ) {
+		const res = await api.get( `${ FIXTURES_PATH }/form-responses`, {
+			headers: adminHeaders,
+			params: { ids: id },
+		} );
+		expect( res.ok() ).toBeTruthy();
+		const { submission, answers } = ( await res.json() )[ id ];
+		return { submission, answers };
+	}
+
+	async function setDeletionFails( table, submissionId ) {
+		const res = await api.post( `${ FIXTURES_PATH }/fail-form-response`, {
+			headers: adminHeaders,
+			data: { table, submission_id: submissionId },
+		} );
+		expect( res.ok() ).toBeTruthy();
+	}
+
+	const deleteResponse = ( id ) =>
+		api.delete( `/wp-json/fair-form/v1/questionnaire-responses/${ id }`, {
+			headers: adminHeaders,
+		} );
+
+	async function expectDeleteFailed( id ) {
+		const res = await deleteResponse( id );
+		expect( res.status() ).toBe( 500 );
+		expect( await res.json() ).toMatchObject( {
+			code: 'delete_failed',
+			message: 'The response could not be deleted. Please try again.',
+		} );
+	}
+
+	test.beforeAll( async () => {
+		api = await request.newContext( { baseURL: BASE_URL } );
+	} );
+
+	test.afterEach( async () => {
+		await setDeletionFails( '', 0 );
+	} );
+
+	test.afterAll( async () => {
+		if ( responseIds.length ) {
+			await api.delete( `${ FIXTURES_PATH }/form-responses`, {
+				headers: adminHeaders,
+				params: { ids: responseIds.join( ',' ) },
+			} );
+		}
+		await api.dispose();
+	} );
+
+	test( 'a failed answer deletion keeps the response and can be retried', async () => {
+		const id = await createResponse( [
+			{ value: 'one' },
+			{ value: 'two' },
+		] );
+
+		await setDeletionFails( 'answers', id );
+		await expectDeleteFailed( id );
+		expect( await stored( id ) ).toEqual( {
+			submission: true,
+			answers: [ 'one', 'two' ],
+		} );
+
+		await setDeletionFails( '', 0 );
+		expect( ( await deleteResponse( id ) ).status() ).toBe( 204 );
+		expect( await stored( id ) ).toEqual( {
+			submission: false,
+			answers: [],
+		} );
+		expect( ( await deleteResponse( id ) ).status() ).toBe( 404 );
+	} );
+
+	test( 'a failed submission deletion leaves no answers behind and can be retried', async () => {
+		const id = await createResponse( [ { value: 'one' } ] );
+
+		await setDeletionFails( 'submissions', id );
+		await expectDeleteFailed( id );
+		expect( await stored( id ) ).toEqual( {
+			submission: true,
+			answers: [],
+		} );
+
+		await setDeletionFails( '', 0 );
+		expect( ( await deleteResponse( id ) ).status() ).toBe( 204 );
+		expect( await stored( id ) ).toEqual( {
+			submission: false,
+			answers: [],
+		} );
+	} );
+
+	test( 'a response without answers is deleted', async () => {
+		const id = await createResponse( [] );
+
+		expect( ( await deleteResponse( id ) ).status() ).toBe( 204 );
+		expect( await stored( id ) ).toEqual( {
+			submission: false,
+			answers: [],
+		} );
+	} );
+} );

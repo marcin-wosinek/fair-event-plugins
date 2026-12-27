@@ -643,9 +643,13 @@ class QuestionnaireResponsesController extends WP_REST_Controller {
 			);
 		}
 
-		$answer_repo = new QuestionnaireAnswerRepository();
-		$answer_repo->delete_by_submission( $id );
-		$submission_repo->delete_by_id( $id );
+		if ( ! $submission_repo->delete_by_id( $id ) ) {
+			return new WP_Error(
+				'delete_failed',
+				__( 'The response could not be deleted. Please try again.', 'fair-form' ),
+				array( 'status' => 500 )
+			);
+		}
 
 		return new WP_REST_Response( null, 204 );
 	}

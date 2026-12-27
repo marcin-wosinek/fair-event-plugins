@@ -25,6 +25,11 @@ class ParticipantAnonymizationService {
 	/**
 	 * Anonymize a participant's personal data and clean up related records.
 	 *
+	 * Fair Form erases the linked responses first: if that fails, the profile
+	 * stays as it was and the person can ask again. A failure can leave some
+	 * responses already erased. Repeating the call is safe, also for a profile
+	 * that was anonymized before.
+	 *
 	 * @param Participant $participant Participant to anonymize.
 	 * @return bool Success.
 	 */
@@ -33,20 +38,21 @@ class ParticipantAnonymizationService {
 			return false;
 		}
 
-		$success = $participant->anonymize();
+		$id = $participant->id;
 
-		if ( ! $success ) {
+		if ( class_exists( '\FairForm\Database\QuestionnaireSubmissionRepository' )
+			&& ! ( new \FairForm\Database\QuestionnaireSubmissionRepository() )->delete_by_participant( $id )
+		) {
 			return false;
 		}
 
-		$id = $participant->id;
+		if ( ! $participant->anonymize() ) {
+			return false;
+		}
 
 		( new EmailConfirmationTokenRepository() )->delete_by_participant_id( $id );
 		( new ParticipantCategoryRepository() )->delete_by_participant( $id );
 		( new ParticipantFeedRepository() )->delete_by_participant( $id );
-		if ( class_exists( '\FairForm\Database\QuestionnaireSubmissionRepository' ) ) {
-			( new \FairForm\Database\QuestionnaireSubmissionRepository() )->delete_by_participant( $id );
-		}
 		if ( class_exists( PollAccessKeyRepository::class ) ) {
 			( new PollAccessKeyRepository() )->delete_by_participant( $id );
 			( new PollResponseRepository() )->delete_all_by_participant( $id );

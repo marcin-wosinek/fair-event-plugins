@@ -201,6 +201,9 @@ name on a registration, and that never changes the profile.
 - **Retired** in two ways that differ:
     - `ParticipantAnonymizationService` (the person's own request) blanks the
       profile, keeps its row and clears identity in the other plugins' records.
+      It asks Fair Form to erase the linked responses first. If that fails, it
+      reports the failure and leaves the profile unchanged. Calling it again is
+      safe, also for a profile that is already anonymized.
     - Deletion by an organizer removes the profile, its feeds and pending
       confirmations. Registrations, answers and transactions keep the old ID (E11).
 - **Consumers may** store `participant_id` and take a name or email snapshot
@@ -352,9 +355,19 @@ submissions and answers.
   keeps the question text and type as asked, so editing a form doesn't rewrite
   old answers.
 - **Updated** only when the same ticket or signup is submitted again, which
-  replaces the whole set. **Retired** by deleting the response, or when the
-  person's data is deleted (E13). When a ticket is deleted, Fair Form detaches
-  its answers and keeps them.
+  replaces the whole set. When a ticket is deleted, Fair Form detaches its
+  answers and keeps them.
+- **Retired** by `QuestionnaireSubmissionRepository`, always the answers first
+  and then the submission. If either step fails, the submission stays with its
+  participant link, so the deletion can be retried.
+    - `delete_by_id()` removes one response, for an organizer using Fair Form's
+      REST route. A failure is a 500.
+    - `delete_by_participant()` removes every response linked to a
+      `participant_id`, when Fair Audience anonymizes the person. It never
+      matches by email, name or answer content, so other people's and anonymous
+      responses stay. It stops at the first failure and returns false; responses
+      erased before that stay erased, and a repeat continues with the rest.
+    - Uploaded files and detached responses are kept (E13).
 - **Consumers may** collect answers in their own form, save them through
   `QuestionnaireService`, and read them through `TicketAnswers`. **Today** the
   audience signup writes submissions through Fair Form's models (E7).
@@ -383,7 +396,7 @@ Fixing them is out of scope for this guide.
 | E9  | A known participant's ticked mailing checkbox is stored as `mailing_opt_in` on the registration, and `SignupHookBridge` starts no confirmation                                                                                                                    | Fair Audience           | The registration says yes while consent is unchanged                                                                                    | #2928           |
 | E11 | Organizer deletion of a profile leaves its ID in registrations, tickets, answers and transactions. Anonymization reaches Fair Events and Fair Form only while they are active, and doesn't clear `participant_id` on transactions or entries                      | Fair Audience           | References to a missing person. Personal data stays in an inactive plugin's tables                                                      | #2943           |
 | E12 | Ticket people and form respondents show the current profile beside snapshots of the original                                                                                                                                                                      | Each displaying plugin  | After a profile edit, a historical record shows two names without saying which is which                                                 | #2928           |
-| E13 | `QuestionnaireSubmissionRepository::delete_by_participant()`, used by anonymization, deletes submissions but not their answers                                                                                                                                    | Fair Form               | Personal data in answers survives the person's deletion request, out of reach of every screen                                           | #2937           |
+| E13 | Erasing a person's responses keeps the files uploaded through them. Responses whose participant link was already cleared, and answers orphaned before #2937, are not found                                                                                        | Fair Form               | Uploaded files stay in the Media Library, where only an organizer can remove them. Detached answers can still hold personal data        | #2943 (detached responses); uploads need a ticket |
 | E14 | Fair Audience's paid routes call the Connector's `TransactionAPI` directly instead of Fair Events' `PaymentGateway`                                                                                                                                               | Fair Payments Connector | They refuse payment on a site where Fair Events takes payments itself                                                                   | #2929           |
 
 When you fix an exception, remove its row and update the concept's **Today**

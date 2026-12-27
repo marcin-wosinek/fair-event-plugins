@@ -427,38 +427,65 @@ class QuestionnaireSubmissionRepository {
 	}
 
 	/**
-	 * Delete a submission by ID.
+	 * Delete a submission and its answers.
+	 *
+	 * The answers go first. If they can't be deleted, the submission and its
+	 * participant link stay, so the deletion can be retried.
 	 *
 	 * @param int $id Submission ID.
-	 * @return bool Success.
+	 * @return bool True when nothing is left to delete, false on failure.
 	 */
 	public function delete_by_id( $id ) {
 		global $wpdb;
 
-		$table_name = $this->get_table_name();
+		if ( ! ( new QuestionnaireAnswerRepository() )->delete_by_submission( $id ) ) {
+			return false;
+		}
 
 		return $wpdb->delete(
-			$table_name,
+			$this->get_table_name(),
 			array( 'id' => $id ),
 			array( '%d' )
 		) !== false;
 	}
 
 	/**
-	 * Delete all submissions for a participant.
+	 * Delete all submissions linked to a participant, with their answers.
+	 *
+	 * Selects by the stored participant link only, never by email, name or
+	 * answer content. Stops at the first failure; calling it again deletes
+	 * the submissions that are still linked.
 	 *
 	 * @param int $participant_id Participant ID.
-	 * @return bool Success.
+	 * @return bool True when no linked submission is left, false on failure.
 	 */
 	public function delete_by_participant( $participant_id ) {
 		global $wpdb;
 
-		$table_name = $this->get_table_name();
+		$participant_id = (int) $participant_id;
+		if ( $participant_id <= 0 ) {
+			return false;
+		}
 
-		return $wpdb->delete(
-			$table_name,
-			array( 'participant_id' => $participant_id ),
-			array( '%d' )
-		) !== false;
+		$submission_ids = $wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE participant_id = %d ORDER BY id ASC',
+				$this->get_table_name(),
+				$participant_id
+			)
+		);
+
+		// A failed query also returns an empty list.
+		if ( '' !== $wpdb->last_error ) {
+			return false;
+		}
+
+		foreach ( $submission_ids as $submission_id ) {
+			if ( ! $this->delete_by_id( (int) $submission_id ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 }
