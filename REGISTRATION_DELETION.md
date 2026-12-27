@@ -110,7 +110,7 @@ the expired-signup cleanup. Settling a row twice changes nothing.
   Fair Audience's actions, `TicketOperations`.
 - Deleting a **transaction**: see
   [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md#removing-a-transaction).
-- Deleting a **participant** (#2928).
+- Deleting a **participant** (#2943).
 - `EventSignup::delete()` is the physical deletion only. Don't call it for an
   administrator's deletion; call `RegistrationRemoval::remove()`.
 

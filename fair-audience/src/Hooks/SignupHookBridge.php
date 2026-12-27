@@ -68,7 +68,6 @@ class SignupHookBridge {
 		add_action( 'fair_events_signup_transaction_created', array( static::class, 'link_transaction' ), 10, 2 );
 		add_action( 'fair_events_signup_confirmed', array( static::class, 'handle_signup_confirmed' ), 10, 2 );
 		add_action( 'fair_events_signup_payment_failed', array( static::class, 'handle_signup_payment_failed' ), 10, 2 );
-		add_action( 'fair_events_backfill_signup_participant_ids', array( static::class, 'backfill_signup_participant_ids' ) );
 		add_action( 'fair_events_registration_removed', array( RegistrationRemovalSync::class, 'handle_removed' ), 10, 1 );
 		add_action( 'fair_events_signup_moved', array( static::class, 'handle_signup_moved' ), 10, 2 );
 		add_action( 'fair_events_signup_ticket_type_changed', array( static::class, 'handle_signup_ticket_type_changed' ), 10, 1 );
@@ -1651,60 +1650,5 @@ class SignupHookBridge {
 	 */
 	public static function handle_signup_payment_failed( $signup, $transaction ) {
 		// Intentionally no-op — see method docblock above.
-	}
-
-	/**
-	 * Backfill participant_id on existing fair_events_signups rows by
-	 * matching their stored email to a fair-audience Participant, then link
-	 * their ticket units' purchaser and initial holder.
-	 *
-	 * Triggered by fair-events' 3.24.0 migration. Idempotent: only touches
-	 * rows where participant_id IS NULL, matching participants by email in a
-	 * single UPDATE ... JOIN. Also run directly from fair-audience's own
-	 * activation/upgrade path, since the fair-events migration may run while
-	 * fair-audience is inactive.
-	 *
-	 * @return void
-	 */
-	public static function backfill_signup_participant_ids() {
-		global $wpdb;
-
-		$signups_table      = $wpdb->prefix . 'fair_events_signups';
-		$participants_table = $wpdb->prefix . 'fair_audience_participants';
-
-		// The signups table may not have gained its participant_id column yet
-		// (e.g. this runs from fair-audience's own upgrade path before
-		// fair-events applies its 3.24.0 migration). Skip quietly — the
-		// fair-events migration fires this same action once the column exists.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$column_exists = $wpdb->get_results(
-			$wpdb->prepare(
-				'SHOW COLUMNS FROM %i LIKE %s',
-				$signups_table,
-				'participant_id'
-			)
-		);
-		if ( empty( $column_exists ) ) {
-			return;
-		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query(
-			$wpdb->prepare(
-				'UPDATE %i AS s
-				INNER JOIN %i AS p ON p.email = s.email
-				SET s.participant_id = p.id
-				WHERE s.participant_id IS NULL',
-				$signups_table,
-				$participants_table
-			)
-		);
-
-		// Carry the newly matched purchasers onto their ticket units.
-		if ( class_exists( \FairEvents\Models\EventTicket::class )
-			&& method_exists( \FairEvents\Models\EventTicket::class, 'sync_participants_from_signups' )
-		) {
-			\FairEvents\Models\EventTicket::sync_participants_from_signups();
-		}
 	}
 }

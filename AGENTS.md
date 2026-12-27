@@ -64,6 +64,7 @@ guessing which ones matter.
 | Data shared between plugins (owners, exceptions)   | [BUSINESS_DATA_OWNERSHIP.md](./BUSINESS_DATA_OWNERSHIP.md)     |
 | Deleting a registration (cross-plugin contract)    | [REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md)         |
 | Ticket payments, refunds and admission (contract)  | [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md)   |
+| Linking registrations to participant profiles      | [REGISTRATION_PROFILE_LINKING.md](./REGISTRATION_PROFILE_LINKING.md) |
 | Ticket payment history migration (#2111)           | [PAYMENT_HISTORY_MIGRATION.md](./PAYMENT_HISTORY_MIGRATION.md) |
 | Adding/updating dependencies, audits, exceptions   | [DEPENDENCY_SECURITY.md](./DEPENDENCY_SECURITY.md)             |
 

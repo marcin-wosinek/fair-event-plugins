@@ -789,8 +789,9 @@ class EventTicket {
 	}
 
 	/**
-	 * Link unlinked units to participants their signups were matched to
-	 * later (e.g. fair-audience's email backfill). Never creates units.
+	 * Give unlinked units the participant their signup is already linked to.
+	 * Never creates units. Called only by fair-audience versions that still
+	 * link historical signups by email, so their units agree with the signup.
 	 *
 	 * @return void
 	 */

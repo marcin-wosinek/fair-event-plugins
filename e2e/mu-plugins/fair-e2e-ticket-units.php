@@ -225,9 +225,6 @@ add_action(
 							$participant = ( new \FairAudience\Database\ParticipantRepository() )->get_by_id( absint( $request->get_param( 'participant_id' ) ) );
 							$result      = $participant && \FairAudience\Services\ParticipantAnonymizationService::anonymize( $participant );
 							break;
-						case 'backfill_participants':
-							$result = \FairAudience\Hooks\SignupHookBridge::backfill_signup_participant_ids();
-							break;
 						default:
 							return new WP_Error( 'unknown_action', 'Unknown action.', array( 'status' => 400 ) );
 					}

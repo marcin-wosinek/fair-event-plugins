@@ -156,7 +156,6 @@ the only evidence administrators can't edit, so attribution starts from them
 | Series upgrade paid                    | `PaymentHooks::handle_series_upgrade_paid()`                                                            | —                                                                                                      | Relationship `ticket_type_id` → whole-series type, ledger `charge`; email                                                                      | —                                                       |
 | Administrator moves / retypes a signup | `fair_events_signup_moved` / `fair_events_signup_ticket_type_changed`                                   | Signup and active units                                                                                | `SignupHookBridge::handle_signup_moved()` / `handle_signup_ticket_type_changed()` follow the relationship                                      | —                                                       |
 | Participant link repair                | `fair-audience/src/Services/TransactionParticipantRepair.php` (upgrade routine)                         | —                                                                                                      | Ledger rows, transaction `participant_id`                                                                                                      | `participant_id`                                        |
-| Participant backfill                   | `SignupHookBridge::backfill_signup_participant_ids()`                                                   | Signup `participant_id` **by email match**, unit purchaser/holder                                      | —                                                                                                                                              | —                                                       |
 | Participant anonymization              | `EventSignup::anonymize_by_participant_id()`                                                            | Signup name/email cleared, `participant_id` nulled                                                     | —                                                                                                                                              | —                                                       |
 | Transaction deletion                   | `DELETE fair-payments-connector/v1/transactions/{id}`                                                   | — (dangling `transaction_id`)                                                                          | — (dangling ledger rows)                                                                                                                       | Deletes transaction and line items                      |
 | Transaction edit                       | `PUT fair-payments-connector/v1/transactions/{id}`                                                      | —                                                                                                      | —                                                                                                                                              | `participant_id`, `event_date_id`, `post_id`, `user_id` |
@@ -195,8 +194,7 @@ They're the integration surface ([RELEASES.md § Cross-plugin interface changes]
 - Events actions: `fair_events_signup_created`,
   `fair_events_signup_transaction_created`, `fair_events_signup_confirmed`,
   `fair_events_signup_payment_failed`, `fair_events_signup_moved`,
-  `fair_events_signup_ticket_type_changed`,
-  `fair_events_backfill_signup_participant_ids`.
+  `fair_events_signup_ticket_type_changed`.
 - Events filters: `fair_events_signup_transaction_participant_id`,
   `fair_events_capacity_legacy_admissions`,
   `fair_events_capacity_legacy_activity_selections`.
@@ -311,10 +309,10 @@ relationship never decides either one once a purchase exists. A purchase
 without a participant is valid: Events must not need Audience to know who
 bought it.
 
-`SignupHookBridge::backfill_signup_participant_ids()` matches participants by
-email. Stage 3 must not use that as attribution evidence (§6.1). It may keep
-running as the existing profile link, but a purchase's payment attribution
-never depends on it.
+A matching email is never evidence of who made an existing purchase, neither
+for payment attribution (§6.1) nor for the purchase's profile link. The email
+backfill that once filled empty links was removed in #2928: see
+[REGISTRATION_PROFILE_LINKING.md](./REGISTRATION_PROFILE_LINKING.md).
 
 ## 5. Charge attribution and allocation
 
