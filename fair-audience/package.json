@@ -39,9 +39,7 @@
 		"@wordpress/element": "10.4.1",
 		"@wordpress/i18n": "7.4.1",
 		"@wordpress/icons": "21.2.1",
-		"fair-events-shared": "*",
-		"jspdf": "^4.0.0",
-		"jspdf-autotable": "^5.0.9"
+		"fair-events-shared": "*"
 	},
 	"devDependencies": {
 		"@babel/core": "^8.1.8",

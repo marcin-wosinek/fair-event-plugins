@@ -2,8 +2,8 @@
 /**
  * Feature flag registry for Fair Audience Experimental.
  *
- * Manages the nine advanced bundles carried by this companion: fees,
- * polls, Instagram, groups, messaging, timeline, import, invitations,
+ * Manages the eight advanced bundles carried by this companion: fees,
+ * Instagram, groups, messaging, timeline, import, invitations,
  * manage-event-ext. All default to true — installing this plugin signals
  * intent to use the full internal feature set.
  *
@@ -56,11 +56,6 @@ class Features {
 			'fees'             => array(
 				'label'       => 'Fees',
 				'description' => 'Event fees, fee payments, fee audit log.',
-				'default'     => true,
-			),
-			'polls'            => array(
-				'label'       => 'Polls',
-				'description' => 'Attendee polls and responses.',
 				'default'     => true,
 			),
 			'instagram'        => array(
@@ -134,10 +129,6 @@ class Features {
 			'fees'             => array(
 				'label'       => __( 'Fees', 'fair-audience-experimental' ),
 				'description' => __( 'Event fees, fee payments, fee audit log.', 'fair-audience-experimental' ),
-			),
-			'polls'            => array(
-				'label'       => __( 'Polls', 'fair-audience-experimental' ),
-				'description' => __( 'Attendee polls and responses.', 'fair-audience-experimental' ),
 			),
 			'instagram'        => array(
 				'label'       => __( 'Instagram', 'fair-audience-experimental' ),

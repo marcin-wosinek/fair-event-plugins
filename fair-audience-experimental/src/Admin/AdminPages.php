@@ -111,29 +111,6 @@ class AdminPages {
 			);
 		}
 
-		// Polls — `polls` bundle.
-		if ( \FairAudienceExperimental\Core\Features::is_enabled( 'polls' ) ) {
-			$this->page_hooks['fair-audience-polls'] = add_submenu_page(
-				$parent,
-				__( 'Polls', 'fair-audience-experimental' ),
-				__( 'Polls', 'fair-audience-experimental' ),
-				'manage_options',
-				'fair-audience-polls',
-				array( $this, 'render_polls_list_page' )
-			);
-
-			$this->page_hooks['fair-audience-edit-poll'] = add_submenu_page(
-				'',
-				__( 'Edit Poll', 'fair-audience-experimental' ),
-				__( 'Edit Poll', 'fair-audience-experimental' ),
-				'manage_options',
-				'fair-audience-edit-poll',
-				array( $this, 'render_edit_poll_page' )
-			);
-
-			$this->set_hidden_page_title( $this->page_hooks['fair-audience-edit-poll'], __( 'Edit Poll', 'fair-audience-experimental' ) );
-		}
-
 		// Instagram Posts — `instagram` bundle.
 		if ( \FairAudienceExperimental\Core\Features::is_enabled( 'instagram' ) ) {
 			$this->page_hooks['fair-audience-instagram-posts'] = add_submenu_page(
@@ -275,15 +252,6 @@ class AdminPages {
 				$this->enqueue_page_script( 'import', $exp_url, $exp_dir );
 				break;
 
-			case 'fair-audience-polls':
-				$this->enqueue_page_script( 'polls-list', $exp_url, $exp_dir );
-				$this->enqueue_page_style( 'polls-list', $exp_url, $exp_dir );
-				break;
-
-			case 'fair-audience-edit-poll':
-				$this->enqueue_page_script( 'edit-poll', $exp_url, $exp_dir );
-				break;
-
 			case 'fair-audience-instagram-posts':
 				wp_enqueue_media();
 				$this->enqueue_page_script( 'instagram-posts', $exp_url, $exp_dir );
@@ -416,26 +384,6 @@ class AdminPages {
 	 */
 	public function render_import_page() {
 		$page = new \FairAudienceExperimental\Admin\ImportPage();
-		$page->render();
-	}
-
-	/**
-	 * Render Polls List page.
-	 *
-	 * @return void
-	 */
-	public function render_polls_list_page() {
-		$page = new \FairAudienceExperimental\Admin\PollsListPage();
-		$page->render();
-	}
-
-	/**
-	 * Render Edit Poll page.
-	 *
-	 * @return void
-	 */
-	public function render_edit_poll_page() {
-		$page = new \FairAudienceExperimental\Admin\EditPollPage();
 		$page->render();
 	}
 

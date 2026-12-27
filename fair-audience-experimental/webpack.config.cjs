@@ -17,14 +17,6 @@ module.exports = {
 			process.cwd(),
 			'src/Admin/import/index.js'
 		),
-		'admin/polls-list/index': path.resolve(
-			process.cwd(),
-			'src/Admin/polls-list/index.js'
-		),
-		'admin/edit-poll/index': path.resolve(
-			process.cwd(),
-			'src/Admin/edit-poll/index.js'
-		),
 		'admin/instagram-posts/index': path.resolve(
 			process.cwd(),
 			'src/Admin/instagram-posts/index.js'
@@ -56,10 +48,6 @@ module.exports = {
 		'admin/manage-event-ext/index': path.resolve(
 			process.cwd(),
 			'src/Admin/manage-event-ext/index.js'
-		),
-		'public/poll-response/index': path.resolve(
-			process.cwd(),
-			'src/public/poll-response/index.js'
 		),
 	},
 	plugins: [

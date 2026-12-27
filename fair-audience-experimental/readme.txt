@@ -8,14 +8,13 @@ Requires PHP: 8.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
-Activates advanced feature bundles for Fair Audience: fees, polls, Instagram, groups, messaging, timeline, import, invitations, manage-event-ext.
+Activates advanced feature bundles for Fair Audience: fees, Instagram, groups, messaging, timeline, import, invitations, manage-event-ext.
 
 == Description ==
 
 This plugin is a companion to Fair Audience. It carries the advanced feature bundles that are excluded from the public Fair Audience build:
 
 * **Fees** — Event fees, fee payments, fee audit log.
-* **Polls** — Attendee polls and responses.
 * **Instagram** — Instagram post import and scheduling.
 * **Groups** — Participant groups.
 * **Messaging** — Custom mail to the whole audience, extra messages, scheduled messages.

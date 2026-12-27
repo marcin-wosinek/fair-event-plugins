@@ -139,37 +139,35 @@ test.describe( 'Native popup replacements (#1936)', () => {
 		expect( cleanups[ 1 ] ).toContain( 'days=90' );
 	} );
 
-	test( 'poll deletion names the poll and sends nothing when cancelled', async ( {
+	test( 'group deletion names the group and sends nothing when cancelled', async ( {
 		page,
 	} ) => {
-		const poll = {
+		const group = {
 			id: 987001,
-			title: 'E2E Venue poll',
-			question: 'Which evening suits you?',
-			status: 'draft',
-			created_at: '2026-10-01 10:00:00',
+			name: 'E2E Volunteers',
+			description: '',
+			member_count: 2,
 		};
 		const deletes = [];
-		await routeRest( page, 'fair-audience/v1/polls', ( route ) => {
+		await routeRest( page, 'fair-audience/v1/groups', ( route ) => {
 			if ( methodOf( route.request() ) === 'DELETE' ) {
 				deletes.push( route.request().url() );
 				return json( route, { deleted: true } );
 			}
-			return json( route, deletes.length ? [] : [ poll ] );
+			return json( route, deletes.length ? [] : [ group ] );
 		} );
 
-		await page.goto( '/wp-admin/admin.php?page=fair-audience-polls' );
+		await page.goto( '/wp-admin/admin.php?page=fair-audience-groups' );
 		const trigger = page.getByRole( 'button', { name: 'Actions' } );
 		const deleteItem = page.getByRole( 'menuitem', { name: 'Delete' } );
 		await trigger.click();
 		await deleteItem.click();
 
 		const dialog = page.getByRole( 'dialog', {
-			name: 'Delete poll — E2E Venue poll',
+			name: 'Delete group — E2E Volunteers',
 		} );
-		await expect( dialog ).toContainText( 'Which evening suits you?' );
 		await expect( dialog ).toContainText(
-			'Invitation links already sent stop working'
+			'Its 2 members stay in your audience'
 		);
 
 		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
@@ -179,19 +177,16 @@ test.describe( 'Native popup replacements (#1936)', () => {
 
 		await trigger.click();
 		await deleteItem.click();
-		await dialog.getByRole( 'button', { name: 'Delete poll' } ).click();
+		await dialog.getByRole( 'button', { name: 'Delete group' } ).click();
 		await expect( dialog ).toBeHidden();
 		await expect(
-			page.getByRole( 'link', { name: 'Add New', exact: true } )
-		).toBeFocused();
-		await expect(
 			page.locator( '.components-notice__content', {
-				hasText: 'Poll “E2E Venue poll” deleted.',
+				hasText: 'Group “E2E Volunteers” deleted.',
 			} )
 		).toBeVisible();
 		expect( deletes ).toHaveLength( 1 );
 		expect( decodeURIComponent( deletes[ 0 ] ) ).toContain(
-			'polls/987001'
+			'groups/987001'
 		);
 	} );
 } );

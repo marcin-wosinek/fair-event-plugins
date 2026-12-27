@@ -42,7 +42,7 @@ class Features {
 		return array(
 			'core'                 => array(
 				'label'       => 'Core',
-				'description' => 'Participants, polls, signups, blocks. Always on.',
+				'description' => 'Participants, signups, blocks. Always on.',
 				'default'     => true,
 				'always_on'   => true,
 			),
@@ -86,7 +86,7 @@ class Features {
 		$translated = array(
 			'core'                 => array(
 				'label'       => __( 'Core', 'fair-audience' ),
-				'description' => __( 'Participants, polls, signups, blocks. Always on.', 'fair-audience' ),
+				'description' => __( 'Participants, signups, blocks. Always on.', 'fair-audience' ),
 			),
 			'bundled-translations' => array(
 				'label'       => __( 'Bundled translations', 'fair-audience' ),

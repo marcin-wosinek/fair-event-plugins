@@ -216,30 +216,6 @@ class TimelineRepository {
 	}
 
 	/**
-	 * Get recent polls.
-	 *
-	 * @param int $limit Maximum number of rows.
-	 * @return array Raw rows.
-	 */
-	public function get_recent_polls( $limit ) {
-		global $wpdb;
-
-		$table = $wpdb->prefix . 'fair_audience_polls';
-
-		return $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT id, title, status, created_at
-				FROM %i
-				ORDER BY created_at DESC
-				LIMIT %d',
-				$table,
-				$limit
-			),
-			ARRAY_A
-		);
-	}
-
-	/**
 	 * Get recent paid ticket sales (transactions from fair-payments-connector).
 	 *
 	 * Returns paid transactions ordered by created_at descending, joined with
@@ -340,7 +316,6 @@ class TimelineRepository {
 			$wpdb->prefix . 'fair_audience_questionnaire_submissions',
 			$wpdb->prefix . 'fair_audience_custom_mail_messages',
 			$wpdb->prefix . 'fair_audience_instagram_posts',
-			$wpdb->prefix . 'fair_audience_polls',
 			$wpdb->prefix . 'fair_audience_participants',
 		);
 

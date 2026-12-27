@@ -135,12 +135,6 @@ class EmailCompositionTest extends TestCase {
 		);
 
 		return array(
-			'poll-invitation'                  => array(
-				static fn( EmailService $s ) => $s->send_poll_invitation( (object) array( 'id' => 3 ), self::event(), self::participant(), 'poll-key', "Line one\nLine <two>" ),
-			),
-			'poll-invitation-no-message'       => array(
-				static fn( EmailService $s ) => $s->send_poll_invitation( (object) array( 'id' => 3 ), self::event(), self::participant(), 'poll-key' ),
-			),
 			'confirmation'                     => array(
 				static fn( EmailService $s ) => $s->send_confirmation_email( self::participant(), 'confirm-token' ),
 			),

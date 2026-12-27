@@ -7,8 +7,6 @@
 
 namespace FairAudience\Services;
 
-use FairAudienceExperimental\Database\PollRepository;
-use FairAudienceExperimental\Database\PollAccessKeyRepository;
 use FairAudience\Database\EventParticipantRepository;
 use FairAudience\Database\ParticipantRepository;
 use FairAudience\Database\ParticipantFeedRepository;
@@ -35,7 +33,7 @@ use FairEventsShared\Notifications\SignupConfirmationEmail;
 defined( 'WPINC' ) || die;
 
 /**
- * Service for sending poll invitation emails.
+ * Service for sending participant emails.
  */
 class EmailService {
 
@@ -58,20 +56,6 @@ class EmailService {
 	 * Why an event invitation leaves someone out: no confirmed marketing consent.
 	 */
 	const INVITATION_EXCLUDED_NO_CONSENT = 'no_marketing_consent';
-
-	/**
-	 * Poll repository instance.
-	 *
-	 * @var PollRepository|null Null when fair-audience-experimental's `polls` bundle is inactive.
-	 */
-	private $poll_repository;
-
-	/**
-	 * Poll access key repository instance.
-	 *
-	 * @var PollAccessKeyRepository|null Null when fair-audience-experimental's `polls` bundle is inactive.
-	 */
-	private $access_key_repository;
 
 	/**
 	 * Event participant repository instance.
@@ -119,12 +103,6 @@ class EmailService {
 	 * Constructor.
 	 */
 	public function __construct() {
-		// Polls live in fair-audience-experimental; only instantiate their
-		// repositories when the companion (and its `polls` bundle) is active.
-		if ( class_exists( PollRepository::class ) ) {
-			$this->poll_repository       = new PollRepository();
-			$this->access_key_repository = new PollAccessKeyRepository();
-		}
 		$this->event_participant_repository = new EventParticipantRepository();
 		$this->participant_repository       = new ParticipantRepository();
 		$this->participant_feed_repository  = new ParticipantFeedRepository();
@@ -221,148 +199,6 @@ class EmailService {
 	 */
 	private function get_participant_ids_for_groups( $group_ids ) {
 		return $this->recipient_resolver->get_participant_ids_for_groups( $group_ids );
-	}
-
-	/**
-	 * Send poll invitation to a single participant.
-	 *
-	 * @param object $poll         Poll object.
-	 * @param object $event        Event post object.
-	 * @param object $participant  Participant object.
-	 * @param string $access_token Access token (not hashed).
-	 * @param string $custom_message Optional custom message.
-	 * @return bool Success.
-	 */
-	public function send_poll_invitation( $poll, $event, $participant, $access_token, $custom_message = '' ) {
-		if ( ! $this->has_valid_email( $participant ) ) {
-			return false;
-		}
-
-		$site_name = wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES );
-
-		// Build poll URL.
-		$poll_url = add_query_arg( 'poll_key', $access_token, home_url( '/' ) );
-
-		// Subject line.
-		$subject = sprintf(
-			/* translators: %s: event title */
-			__( 'Quick question about %s', 'fair-audience' ),
-			DisplayText::decode( $event->post_title )
-		);
-
-		$content = $this->greeting_html( $participant->name )
-			. EmailLayout::paragraph(
-				sprintf(
-					/* translators: %s: event title */
-					esc_html__( "We'd love to hear from you about %s!", 'fair-audience' ),
-					'<strong>' . esc_html( $event->post_title ) . '</strong>'
-				)
-			);
-
-		if ( ! empty( $custom_message ) ) {
-			$content .= EmailLayout::paragraph( nl2br( esc_html( $custom_message ) ) );
-		}
-
-		$content .= EmailLayout::paragraph( esc_html__( 'Please take a moment to answer our quick poll:', 'fair-audience' ) )
-			. EmailLayout::button( esc_url( $poll_url ), esc_html__( 'Answer Poll', 'fair-audience' ) )
-			. $this->thanks_html( $site_name, EmailLayout::NOTE );
-
-		$message = EmailLayout::document( esc_html( $site_name ), $content, $this->button_fallback_html( $poll_url ) );
-
-		return 'sent' === $this->deliver( $participant, $subject, $message, EmailType::MINIMAL );
-	}
-
-	/**
-	 * Send poll invitations to all event participants (bulk).
-	 *
-	 * @param int    $poll_id Poll ID.
-	 * @param string $subject Optional custom subject.
-	 * @param string $message Optional custom message.
-	 * @return array Results array with 'sent' and 'failed' keys.
-	 */
-	public function send_bulk_invitations( $poll_id, $subject = '', $message = '' ) {
-		// Increase time limit for bulk sending.
-		set_time_limit( 300 ); // 5 minutes.
-
-		$results = array(
-			'sent'   => array(),
-			'failed' => array(),
-		);
-
-		// Get poll.
-		$poll = $this->poll_repository->get_by_id( $poll_id );
-
-		if ( ! $poll ) {
-			$results['failed'][] = array(
-				'email'  => '',
-				'reason' => __( 'Poll not found.', 'fair-audience' ),
-			);
-			return $results;
-		}
-
-		// Get event.
-		$event = get_post( $poll->event_id );
-
-		if ( ! $event ) {
-			$results['failed'][] = array(
-				'email'  => '',
-				'reason' => __( 'Event not found.', 'fair-audience' ),
-			);
-			return $results;
-		}
-
-		// Generate access keys for all event participants.
-		$this->access_key_repository->generate_keys_for_event_participants( $poll_id, $poll->event_id );
-
-		// Get all access keys for this poll.
-		$access_keys = $this->access_key_repository->get_by_poll( $poll_id );
-
-		foreach ( $access_keys as $access_key ) {
-			// Skip participants who have already responded.
-			if ( 'responded' === $access_key->status ) {
-				continue;
-			}
-
-			// Get participant.
-			$participant = $this->participant_repository->get_by_id( $access_key->participant_id );
-
-			if ( ! $participant ) {
-				$results['failed'][] = array(
-					'name'   => '',
-					'email'  => '',
-					'reason' => __( 'Participant not found.', 'fair-audience' ),
-				);
-				continue;
-			}
-
-			if ( ! $this->has_valid_email( $participant ) ) {
-				$results['failed'][] = array(
-					'name'   => $participant->name,
-					'email'  => '',
-					'reason' => __( 'Participant has no valid email address.', 'fair-audience' ),
-				);
-				continue;
-			}
-
-			// Send invitation.
-			$success = $this->send_poll_invitation( $poll, $event, $participant, $access_key->token, $message );
-
-			if ( $success ) {
-				$results['sent'][] = $participant->email;
-
-				// Update sent_at timestamp.
-				$access_key->sent_at = current_time( 'mysql' );
-				$access_key->save();
-			} else {
-				$results['failed'][] = array(
-					'name'   => $participant->name,
-					'email'  => $participant->email,
-					'reason' => __( 'wp_mail() failed to send.', 'fair-audience' ),
-				);
-			}
-		}
-
-		return $results;
 	}
 
 	/**

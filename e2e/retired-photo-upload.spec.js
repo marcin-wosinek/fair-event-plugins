@@ -75,7 +75,7 @@ test.describe( 'Retired photo authors, tags and upload page', () => {
 
 			expect( state.photoTableExists ).toBe( false );
 			expect( state.bulkUploadMeta ).toBe( 0 );
-			expect( state.audienceFeatures ).toEqual( { polls: true } );
+			expect( state.audienceFeatures ).toEqual( { groups: true } );
 			expect( state.attachmentExists ).toBe( true );
 			expect( state.participants ).toBe( 2 );
 			expect( versionAtLeast( state.audienceDbVersion, '1.46.0' ) ).toBe(

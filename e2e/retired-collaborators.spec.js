@@ -120,7 +120,7 @@ test.describe( 'Retired Collaborators page and registration form', () => {
 				stateArgs
 			);
 
-			expect( state.audienceFeatures ).toEqual( { polls: true } );
+			expect( state.audienceFeatures ).toEqual( { groups: true } );
 			expect( state.participantExists ).toBe( true );
 			expect( state.collaboratorLabels ).toBe( 1 );
 			expect( versionAtLeast( state.audienceDbVersion, '1.47.0' ) ).toBe(
@@ -223,13 +223,13 @@ test.describe( 'Retired Collaborators page and registration form', () => {
 		);
 		// Another bundle's toggle and menu entry prove both lists rendered.
 		await expect(
-			page.getByLabel( 'Polls', { exact: true } )
+			page.getByLabel( 'Groups', { exact: true } )
 		).toBeVisible();
 		await expect(
 			page.getByLabel( 'Collaborators', { exact: true } )
 		).toHaveCount( 0 );
 		await expect(
-			page.locator( '#adminmenu a[href*="fair-audience-polls"]' )
+			page.locator( '#adminmenu a[href*="fair-audience-groups"]' )
 		).toHaveCount( 1 );
 		await expect(
 			page.locator( `#adminmenu a[href*="${ SLUG }"]` )

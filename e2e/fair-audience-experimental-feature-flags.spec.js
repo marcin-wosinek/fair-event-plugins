@@ -53,7 +53,6 @@ function clearExperimentalFeatures() {
 /** Bundle keys mirror FairAudienceExperimental\\Core\\Features::registry(). */
 const ALL_BUNDLES_ON = {
 	fees: true,
-	polls: true,
 	instagram: true,
 	groups: true,
 	messaging: true,
@@ -65,7 +64,6 @@ const ALL_BUNDLES_ON = {
 
 const ALL_BUNDLES_OFF = {
 	fees: false,
-	polls: false,
 	instagram: false,
 	groups: false,
 	messaging: false,
@@ -82,9 +80,6 @@ const ALL_BUNDLES_OFF = {
 const BUNDLE_PAGES = {
 	fees: [
 		{ slug: 'fair-audience-fees', root: 'fair-audience-fees-list-root' },
-	],
-	polls: [
-		{ slug: 'fair-audience-polls', root: 'fair-audience-polls-root' },
 	],
 	instagram: [
 		{
@@ -116,7 +111,6 @@ const BUNDLE_PAGES = {
  */
 const BUNDLE_PROBE_ROUTES = {
 	fees: '/fair-audience/v1/fees',
-	polls: '/fair-audience/v1/polls',
 	instagram: '/fair-audience/v1/instagram/posts',
 	timeline: '/fair-audience/v1/timeline',
 	import: '/fair-audience/v1/import/entradium',

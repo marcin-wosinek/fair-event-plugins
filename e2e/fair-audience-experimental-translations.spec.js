@@ -3,7 +3,7 @@
  * English on an English site.
  *
  * Their strings used to sit in Fair Audience's catalog, so the React screens
- * and the public poll page rendered in English on a translated site. The
+ * and the public pages rendered in English on a translated site. The
  * plugin always loads its bundled catalog, so only the locale changes here.
  *
  * Needs a current `npm run makemo` and `npm run build` in
@@ -14,23 +14,22 @@ import { loginAsAdmin, runScript, wpCli } from './support/wp-cli.js';
 
 const FEES_PAGE = '/wp-admin/admin.php?page=fair-audience-fees';
 const GROUPS_PAGE = '/wp-admin/admin.php?page=fair-audience-groups';
-const POLLS_PAGE = '/wp-admin/admin.php?page=fair-audience-polls';
-const POLL_RESPONSE_PAGE = '/?poll_key=e2e-unknown-poll-key';
+const FEE_PAYMENT_PAGE = '/?fee_payment=e2e-unknown-token';
 
 const TEXT = {
 	en: {
 		fees: 'Membership Fees',
 		createFee: 'Create Fee',
 		groups: 'Groups',
-		polls: 'Polls',
-		invalidPoll: 'Invalid or expired poll link.',
+		invalidPayment:
+			'Invalid or expired link. Please use the link from your email.',
 	},
 	es: {
 		fees: 'Cuotas de membresía',
 		createFee: 'Crear tarifa',
 		groups: 'Grupos',
-		polls: 'Encuestas',
-		invalidPoll: 'Enlace de encuesta no válido o caducado.',
+		invalidPayment:
+			'Enlace inválido o caducado. Usa el enlace de tu correo electrónico.',
 	},
 };
 
@@ -55,14 +54,9 @@ async function expectScreens( page, text ) {
 		page.getByRole( 'heading', { level: 1, name: text.groups } )
 	).toBeVisible( { timeout: 20_000 } );
 
-	await page.goto( POLLS_PAGE );
-	await expect(
-		page.getByRole( 'heading', { level: 1, name: text.polls } )
-	).toBeVisible( { timeout: 20_000 } );
-
-	// Public page, rendered by the poll-response bundle.
-	await page.goto( POLL_RESPONSE_PAGE );
-	await expect( page.getByText( text.invalidPoll ) ).toBeVisible( {
+	// Public page.
+	await page.goto( FEE_PAYMENT_PAGE );
+	await expect( page.getByText( text.invalidPayment ) ).toBeVisible( {
 		timeout: 20_000,
 	} );
 }
