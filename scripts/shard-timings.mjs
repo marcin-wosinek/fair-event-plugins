@@ -661,7 +661,9 @@ async function refresh( { suite, runs } ) {
 
 async function report( { suite, runs, referenceRuns, label } ) {
 	// Sorted, so a before and an after report over the same runs share a scale.
-	const all = [ ...new Set( [ ...runs, ...referenceRuns ] ) ].sort();
+	const all = [ ...new Set( [ ...runs, ...referenceRuns ] ) ].sort(
+		( a, b ) => Number( a ) - Number( b )
+	);
 	const { loaded, linked } = await loadRuns( all, suite );
 	const rows = runs.map( ( run ) => {
 		const { metadata, shards, speeds } = loaded.find(
