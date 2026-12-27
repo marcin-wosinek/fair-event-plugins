@@ -21,6 +21,7 @@ function fixture() {
 		'scripts',
 		'AGENTS.md',
 		'BUSINESS_DATA_OWNERSHIP.md',
+		'COMMIT_GUIDE.md',
 		'TICKETS.md',
 		'TESTING.md',
 	] ) {
@@ -256,6 +257,30 @@ test( 'detects a missing ownership check in each ticket workflow', () => {
 			assert.deepEqual( validateAgentWorkflows( root ), [
 				`Missing cross-plugin ownership check: ${ relative }`,
 			] );
+		} );
+	}
+} );
+
+test( 'detects a missing rework rule in each document', () => {
+	for ( const [ relative, rule ] of [
+		[ 'TICKETS.md', '### Correction record' ],
+		[ 'TICKETS.md', '| `integration-gap`' ],
+		[ 'TICKETS.md', '- Confirmed interventions: ' ],
+		[ 'COMMIT_GUIDE.md', '`Corrects: …`' ],
+		[ '.agents/skills/reopen-ticket/SKILL.md', 'by its round ID' ],
+		[ '.agents/skills/make-pr/SKILL.md', '`Primary ticket: #N`' ],
+	] ) {
+		withFixture( ( root ) => {
+			const file = path.join( root, relative );
+			writeFileSync(
+				file,
+				readFileSync( file, 'utf8' ).replaceAll( rule, '' )
+			);
+			assert.ok(
+				validateAgentWorkflows( root ).includes(
+					`Missing rework rule "${ rule }": ${ relative }`
+				)
+			);
 		} );
 	}
 } );

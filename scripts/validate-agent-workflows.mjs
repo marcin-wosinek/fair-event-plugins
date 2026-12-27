@@ -4,6 +4,14 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import {
+	CORRECTION_HEADING,
+	COVERAGE_HEADING,
+	INTERVENTION_HEADING,
+	REASONS,
+	UNCLASSIFIED,
+} from './rework-report/records.mjs';
+
 export const WORKFLOWS = [
 	'write-ticket',
 	'plan-ticket',
@@ -47,6 +55,57 @@ const STATUS_TRANSITIONS = {
 	'reopen-ticket': 'Ready',
 	'make-pr': 'Implementation',
 };
+
+/** What the weekly rework report relies on (REWORK_PILOT.md). */
+const REWORK_RULES = {
+	'TICKETS.md': [
+		'## Correction records',
+		'## Intervention records',
+		CORRECTION_HEADING,
+		INTERVENTION_HEADING,
+		COVERAGE_HEADING,
+		'- Round: ',
+		'- Reason: ',
+		'- Original PR: ',
+		'- ID: ',
+		'- Type: ',
+		'- Confirmed interventions: ',
+		...[ ...REASONS, UNCLASSIFIED ].map(
+			( reason ) => `| \`${ reason }\``
+		),
+	],
+	'COMMIT_GUIDE.md': [
+		'## Linking tickets and corrections',
+		'`Primary ticket: #NNN`',
+		'`Corrects: …`',
+	],
+	'.agents/skills/reopen-ticket/SKILL.md': [
+		'`TICKETS.md` § Correction records',
+		CORRECTION_HEADING,
+		'one primary correction reason',
+		'Keep every earlier reason label',
+		'by its round ID',
+	],
+	'.agents/skills/make-pr/SKILL.md': [
+		'`Primary ticket: #N`',
+		'`Corrects:`',
+		'`COMMIT_GUIDE.md` § Linking tickets and corrections',
+		'`TICKETS.md` § Intervention records',
+	],
+};
+
+function validateReworkRules( root ) {
+	return Object.entries( REWORK_RULES )
+		.filter( ( [ file ] ) => existsSync( path.join( root, file ) ) )
+		.flatMap( ( [ file, rules ] ) => {
+			const text = read( root, file );
+			return rules
+				.filter( ( rule ) => ! text.includes( rule ) )
+				.map(
+					( rule ) => `Missing rework rule "${ rule }": ${ file }`
+				);
+		} );
+}
 
 function read( root, relative ) {
 	return readFileSync( path.join( root, relative ), 'utf8' );
@@ -210,6 +269,8 @@ export function validateAgentWorkflows( root ) {
 			);
 		}
 	}
+
+	errors.push( ...validateReworkRules( root ) );
 
 	const runnerPath = 'scripts/agent-hook.mjs';
 	if ( ! existsSync( path.join( root, runnerPath ) ) ) {

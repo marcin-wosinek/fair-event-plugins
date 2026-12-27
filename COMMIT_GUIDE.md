@@ -74,8 +74,25 @@ sign the stranger up under the real participant's identity.
 Closes #557
 ```
 
+## Linking tickets and corrections
+
+The weekly rework report ([REWORK_PILOT.md](./REWORK_PILOT.md)) reads two
+lines from PR descriptions. Write each on its own line, outside code blocks:
+
+-   **`Primary ticket: #NNN`**: the one issue the PR implements. Add it to
+    every PR that has a ticket, besides `Refs #NNN` or `Closes #NNN`. It
+    settles which ticket counts when the description names several.
+-   **`Corrects: …`**: only on a PR that fixes earlier work. Name the original
+    PR (`Corrects: #2756`), the URL of the corrective plan comment, or both.
+    Use the PR when you know it: a plan that records no original PR leaves the
+    link unresolved. Don't use it for a planned next part of the same ticket.
+
+Neither line closes an issue; `Refs` and `Closes` keep their meaning.
+
 ## PR descriptions
 
+-   Start with the `Primary ticket:` line, and `Corrects:` when it applies
+    (see [Linking tickets and corrections](#linking-tickets-and-corrections)).
 -   Open with a short **Summary** (bulleted or 1–2 sentences) — what changed
     from the user's perspective.
 -   Add a **Notes** section for trade-offs, deferred work, or follow-ups worth
