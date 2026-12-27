@@ -36,18 +36,16 @@ defined( 'WPINC' ) || die;
  *
  * The attempt is recorded, holding the ticket's admission, before Mollie is
  * contacted. A refund whose answer was lost is found again through its
- * operation identifier, never sent twice. Only a refund Mollie reports as
- * `refunded` invalidates the ticket and releases its places, once; a
- * failed, canceled or refused one lifts the hold and leaves the places
- * held as they were.
+ * operation identifier, never sent twice. A refund only returns money
+ * (#2929): whatever its outcome, the hold is lifted and the ticket keeps
+ * its admission and places. Ending those is TicketRevocation's.
  *
  * A ticket's paid sessions (#2637) are refunded the same way, one
  * reservation at a time, each for the net amount its checkout recorded
  * (see TicketSessionCharges). Such a refund holds only its reservation: it
- * reserves its amount against the original payment, and its success marks
- * that reservation refunded, releasing its place once, while the ticket and
- * its other sessions stay valid. A whole-ticket refund then covers what
- * remains, and waits while a session refund of the ticket is undecided.
+ * reserves its amount against the original payment, and leaves the
+ * reservation booked. A whole-ticket refund then covers what remains, and
+ * waits while a session refund of the ticket is undecided.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery
  */
@@ -855,9 +853,9 @@ class TicketRefunds {
 	 */
 	private static function reconcile( $refund ) {
 		if ( TicketRefund::STATUS_REFUNDED === $refund->status ) {
-			// A completed refund whose ticket wasn't invalidated yet, after
-			// an interrupted request.
-			self::apply_success( (int) $refund->id );
+			// A completed refund that wasn't announced yet, after an
+			// interrupted request.
+			self::announce( (int) $refund->id );
 			return;
 		}
 		if ( ! in_array( (string) $refund->status, TicketRefund::HOLDING_STATUSES, true ) ) {
@@ -919,7 +917,7 @@ class TicketRefunds {
 		switch ( $provided['status'] ) {
 			case 'refunded':
 				if ( TicketRefund::transition( (int) $refund->id, TicketRefund::HOLDING_STATUSES, TicketRefund::STATUS_REFUNDED, $fields ) ) {
-					self::apply_success( (int) $refund->id );
+					self::announce( (int) $refund->id );
 				}
 				return;
 			case 'failed':
@@ -938,59 +936,45 @@ class TicketRefunds {
 	}
 
 	/**
-	 * Invalidate the refunded ticket and release its places, once.
+	 * Announce a completed refund, once. The ticket, its reservations and
+	 * their places are not touched: a refund returns money, and only an
+	 * explicit revocation ends admission (#2929).
 	 *
 	 * @param int $refund_id Refund ID.
 	 * @return void
 	 */
-	private static function apply_success( int $refund_id ) {
-		global $wpdb;
-
-		$wpdb->query( 'START TRANSACTION' );
-
-		$refund = TicketRefund::get( $refund_id, true );
-		if ( ! $refund || TicketRefund::STATUS_REFUNDED !== $refund->status || ! empty( $refund->applied_at ) ) {
-			$wpdb->query( 'ROLLBACK' );
+	private static function announce( int $refund_id ) {
+		if ( ! TicketRefund::mark_applied( $refund_id ) ) {
 			return;
 		}
 
-		EventTicket::get_for_update( (int) $refund->ticket_id );
-		if ( TicketRefund::SCOPE_ACTIVITY === (string) $refund->scope ) {
-			// One reservation: it stops taking its place, once. The ticket
-			// and its other sessions stay as they are.
-			EventTicketActivity::get_by_id( (int) $refund->activity_id, true );
-			EventTicketActivity::mark_refunded( (int) $refund->activity_id );
-		} else {
-			EventTicket::mark_refunded( (int) $refund->ticket_id );
-		}
-		if ( ! TicketRefund::mark_applied( $refund_id ) || false === $wpdb->query( 'COMMIT' ) ) {
-			$wpdb->query( 'ROLLBACK' );
+		$refund = TicketRefund::get( $refund_id );
+		$ticket = EventTicket::get_by_id( (int) $refund->ticket_id );
+		if ( ! $ticket ) {
 			return;
 		}
 
 		if ( TicketRefund::SCOPE_ACTIVITY === (string) $refund->scope ) {
 			/**
-			 * Fires once after a completed session refund released its
-			 * reservation. The ticket stays valid for its other sessions.
+			 * Fires once after a session refund completed. The session stays
+			 * booked until it is revoked.
 			 *
 			 * @param object      $ticket   Ticket row.
-			 * @param object|null $activity Reservation row, now `refunded`.
+			 * @param object|null $activity Reservation row, unchanged by the refund.
 			 * @param object      $refund   Refund row.
 			 */
-			do_action( 'fair_events_ticket_session_refunded', EventTicket::get_by_id( (int) $refund->ticket_id ), EventTicketActivity::get_by_id( (int) $refund->activity_id ), TicketRefund::get( $refund_id ) );
+			do_action( 'fair_events_ticket_session_refunded', $ticket, EventTicketActivity::get_by_id( (int) $refund->activity_id ), $refund );
 			return;
 		}
 
-		$ticket = EventTicket::get_by_id( (int) $refund->ticket_id );
-
 		/**
-		 * Fires once after a completed refund invalidated its ticket and
-		 * released its places. Other tickets of the purchase are unchanged.
+		 * Fires once after a ticket refund completed. The ticket keeps its
+		 * admission and places until it is revoked.
 		 *
-		 * @param object $ticket Ticket row, now `refunded`.
+		 * @param object $ticket Ticket row, unchanged by the refund.
 		 * @param object $refund Refund row.
 		 */
-		do_action( 'fair_events_ticket_refunded', $ticket, TicketRefund::get( $refund_id ) );
+		do_action( 'fair_events_ticket_refunded', $ticket, $refund );
 	}
 
 	/**

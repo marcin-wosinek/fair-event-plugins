@@ -933,7 +933,7 @@ export default function EventStatistics( {
 
 					<p className="fair-event-statistics__section-intro">
 						{ __(
-							'Counts confirmed tickets only. Pending, failed, expired, cancelled, and refunded tickets are not included.',
+							'Counts confirmed tickets only. Pending, failed, expired and cancelled tickets are not included. A refunded ticket counts until it is cancelled.',
 							'fair-events'
 						) }
 					</p>

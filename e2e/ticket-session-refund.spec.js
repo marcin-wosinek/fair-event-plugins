@@ -7,8 +7,9 @@
  * up and both sessions, and refunds one session: the dialog names the
  * session, €30.00 and the original payment. While Mollie hasn't confirmed,
  * Refund ticket is withheld with a reason. Once it completes, only that
- * session is refunded and the ticket offers €70.00 with €30.00 already
- * refunded; the other session stays booked. A refund Mollie reports failed
+ * session is refunded, it stays booked until Cancel session releases it
+ * (#2929), and the ticket offers €70.00 with €30.00 already refunded; the
+ * other session stays booked. A refund Mollie reports failed
  * leaves the booking in place and the ticket offers €100.00 again.
  *
  * Mollie's refund outcomes are steered through fair-e2e/v1/ticket-refunds
@@ -138,6 +139,27 @@ test.describe( 'Refund one session from a ticket in Manage Event', () => {
 			} )
 		).toBeVisible();
 
+		// The session stays booked until it is cancelled on its own.
+		await expect( session( page, 'Pottery workshop' ) ).toContainText(
+			'stays booked and keeps its place until you cancel it'
+		);
+		await session( page, 'Pottery workshop' )
+			.getByRole( 'button', { name: /^Cancel session/ } )
+			.click();
+		const cancelDialog = page.getByRole( 'dialog', {
+			name: /^Cancel session Pottery workshop/,
+		} );
+		await expect( cancelDialog ).toContainText(
+			'It was refunded already.'
+		);
+		await cancelDialog
+			.getByRole( 'button', { name: 'Cancel session' } )
+			.click();
+		await expect( cancelDialog ).toBeHidden();
+		await expect( session( page, 'Pottery workshop' ) ).toContainText(
+			'Cancelled'
+		);
+
 		// The ticket offers the rest, naming what was refunded already.
 		await expect(
 			page.getByText( '€30.00 already refunded' )
@@ -156,7 +178,7 @@ test.describe( 'Refund one session from a ticket in Manage Event', () => {
 		await expect( ticketDialog ).toBeHidden();
 		await expect(
 			page.getByText( 'This ticket was refunded.' )
-		).toBeVisible();
+		).toContainText( 'It still admits its holder' );
 	} );
 
 	test( 'a failed session refund keeps the booking and the ticket offers the full amount again', async ( {

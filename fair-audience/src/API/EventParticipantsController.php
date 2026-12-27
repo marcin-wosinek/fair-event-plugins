@@ -2235,6 +2235,9 @@ class EventParticipantsController extends WP_REST_Controller {
 		$ticket_id = (int) $ticket->id;
 		$rows      = array();
 		foreach ( \FairEvents\Models\EventTicketActivity::get_by_ticket_ids( array( $ticket_id ) )[ $ticket_id ] ?? array() as $activity ) {
+			if ( TicketActivities::is_released( $activity ) ) {
+				continue;
+			}
 			$rows[] = (object) array(
 				'ticket_option_id'   => (int) $activity->ticket_option_id,
 				'ticket_option_name' => (string) $activity->ticket_option_name,

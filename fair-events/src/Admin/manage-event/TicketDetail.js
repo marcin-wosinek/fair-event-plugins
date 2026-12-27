@@ -6,6 +6,9 @@
  * the ticket once, keeps that response as its single model, and renders the
  * whole-ticket and per-session controls from it. After a refund is
  * requested or checked, the model is reloaded rather than patched.
+ *
+ * A refund only returns money. Cancelling the ticket, or one session, is a
+ * separate action and the only one here that releases places (#2929).
  */
 
 /**
@@ -31,6 +34,7 @@ import {
 	formatSiteLocalDatetime,
 	formatSiteLocalTime,
 } from 'fair-events-shared';
+import RevokeModal from './RevokeModal.js';
 import SessionRefundModal from './SessionRefundModal.js';
 import TicketRefundModal from './TicketRefundModal.js';
 import { formatPaymentAmount } from './PurchasePayments.js';
@@ -148,6 +152,8 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 	} );
 	const [ refundingSession, setRefundingSession ] = useState( null );
 	const [ refundingTicket, setRefundingTicket ] = useState( false );
+	// What is being cancelled: { type: 'ticket' } or { type: 'session', session }.
+	const [ revoking, setRevoking ] = useState( null );
 	const [ checking, setChecking ] = useState( [] );
 	const [ notice, setNotice ] = useState( null );
 	const headingRef = useRef( null );
@@ -188,7 +194,7 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 	const showOutcome = ( refund, what ) => {
 		const help = what.session
 			? sessionRefundHelp( refund )
-			: refundStatusHelp( refund, ticket?.attendance_removed );
+			: refundStatusHelp( refund, ticket?.status !== 'confirmed' );
 		let status = 'warning';
 		if ( refund.status === 'refunded' ) {
 			status = 'success';
@@ -262,6 +268,12 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 		);
 	}
 
+	const isActive = ticket.status === 'confirmed';
+	const refundPending =
+		isRefundInProgress( ticket.refund?.refund ) ||
+		ticket.sessions.some( ( session ) =>
+			isRefundInProgress( session.refund )
+		);
 	const holderName = personName( ticket.holder );
 	const purchaser = ticket.purchaser;
 	const wholeRefund = ticket.refund;
@@ -477,40 +489,41 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 														'fair-events'
 													) }
 											</div>
-											{ session.status === 'refunded' && (
+											{ session.status ===
+												'cancelled' && (
 												<div>
 													<strong>
 														{ __(
-															'Refunded',
+															'Cancelled',
 															'fair-events'
 														) }
 													</strong>
 												</div>
 											) }
-											{ session.refund &&
-												session.status !==
-													'refunded' && (
+											{ session.refund && (
+												<div
+													style={ {
+														fontSize: '12px',
+													} }
+												>
+													<strong>
+														{ refundStatusLabel(
+															session.refund
+														) }
+													</strong>
 													<div
 														style={ {
-															fontSize: '12px',
+															color: '#757575',
 														} }
 													>
-														<strong>
-															{ refundStatusLabel(
-																session.refund
-															) }
-														</strong>
-														<div
-															style={ {
-																color: '#757575',
-															} }
-														>
-															{ sessionRefundHelp(
-																session.refund
-															) }
-														</div>
+														{ sessionRefundHelp(
+															session.refund,
+															session.status !==
+																'confirmed'
+														) }
 													</div>
-												) }
+												</div>
+											) }
 										</div>
 										<div
 											style={ {
@@ -573,6 +586,49 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 															) }
 													</span>
 												) }
+											{ isActive &&
+												session.status ===
+													'confirmed' &&
+												! isRefundInProgress(
+													session.refund
+												) &&
+												! isRefundInProgress(
+													wholeRefund?.refund
+												) && (
+													<div
+														style={ {
+															marginTop: '8px',
+														} }
+													>
+														<Button
+															variant="link"
+															isDestructive
+															aria-haspopup="dialog"
+															label={ sprintf(
+																/* translators: %s: session and ticket, e.g. "session Workshop on ticket AE2671B5" */
+																__(
+																	'Cancel %s',
+																	'fair-events'
+																),
+																label
+															) }
+															showTooltip={
+																false
+															}
+															onClick={ () =>
+																setRevoking( {
+																	type: 'session',
+																	session,
+																} )
+															}
+														>
+															{ __(
+																'Cancel session',
+																'fair-events'
+															) }
+														</Button>
+													</div>
+												) }
 											{ isRefundInProgress(
 												session.refund
 											) && (
@@ -622,10 +678,15 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 					{ ticket.status === 'refunded' ||
 					wholeRefund?.refund?.status === 'refunded' ? (
 						<p style={ { margin: 0 } }>
-							{ __(
-								'This ticket was refunded. It no longer admits anyone and its places were released.',
-								'fair-events'
-							) }
+							{ isActive
+								? __(
+										'This ticket was refunded. It still admits its holder and keeps its places until you cancel it.',
+										'fair-events'
+									)
+								: __(
+										'This ticket was refunded.',
+										'fair-events'
+									) }
 						</p>
 					) : (
 						<>
@@ -697,6 +758,76 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 					) }
 				</CardBody>
 			</Card>
+
+			{ isActive && (
+				<Card style={ { marginTop: '16px' } }>
+					<CardHeader>
+						<strong>
+							{ __( 'Cancel ticket', 'fair-events' ) }
+						</strong>
+					</CardHeader>
+					<CardBody>
+						<p style={ { margin: '0 0 8px' } }>
+							{ refundPending
+								? __(
+										'A refund is in progress. The ticket can be cancelled once its outcome is known.',
+										'fair-events'
+									)
+								: __(
+										'Cancelling ends admission with this ticket and releases its places. It refunds nothing.',
+										'fair-events'
+									) }
+						</p>
+						{ ! refundPending && (
+							<Button
+								variant="secondary"
+								isDestructive
+								aria-haspopup="dialog"
+								onClick={ () =>
+									setRevoking( { type: 'ticket' } )
+								}
+							>
+								{ __( 'Cancel ticket', 'fair-events' ) }
+							</Button>
+						) }
+					</CardBody>
+				</Card>
+			) }
+
+			{ revoking && (
+				<RevokeModal
+					ticket={ ticket }
+					session={ revoking.session || null }
+					holderName={ holderName }
+					onClose={ () => setRevoking( null ) }
+					onRevoked={ () => {
+						setNotice( {
+							status: 'success',
+							message: revoking.session
+								? sprintf(
+										/* translators: 1: session name, 2: ticket reference */
+										__(
+											'Session %1$s on ticket %2$s was cancelled and its place released. Cancelling it returned no money.',
+											'fair-events'
+										),
+										revoking.session.name,
+										ticket.reference
+									)
+								: sprintf(
+										/* translators: %s: ticket, e.g. "Ticket AE2671B5" */
+										__(
+											'%s was cancelled. It no longer admits anyone and its places were released. Cancelling it returned no money.',
+											'fair-events'
+										),
+										wholeLabel
+									),
+						} );
+						setRevoking( null );
+						headingRef.current?.focus();
+						load();
+					} }
+				/>
+			) }
 
 			{ refundingSession && (
 				<SessionRefundModal

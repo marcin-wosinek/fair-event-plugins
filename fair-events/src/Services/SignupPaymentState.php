@@ -156,6 +156,9 @@ class SignupPaymentState {
 				$unit_type_id = (int) ( $unit->ticket_type_id ?? 0 );
 				$activities   = array();
 				foreach ( $activity_rows[ (int) $unit->id ] ?? array() as $row ) {
+					if ( \FairEvents\Models\EventTicketActivity::is_released_row( $row ) ) {
+						continue;
+					}
 					$activities[] = self::ticket_option_name( $row );
 				}
 				$tickets[] = array(

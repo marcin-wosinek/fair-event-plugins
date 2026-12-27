@@ -1274,7 +1274,7 @@ class GetTicketsController extends WP_REST_Controller {
 					// the same way without the request that started it.
 					$request_context['register_another_person'] ? array( 'register_another_person' => true ) : array(),
 					// What each activity reservation cost, so one can be
-					// refunded on its own (#2637).
+					// released on its own (#2637, #2929).
 					\FairEvents\Services\TicketSessionCharges::metadata( $payment['line_items'], $signup_ids ),
 					$this->get_meta_attribution( $request )
 				),
@@ -2471,8 +2471,8 @@ class GetTicketsController extends WP_REST_Controller {
 	 *
 	 * The ticket must be one the List shows for the date: on that date, or a
 	 * whole-series pass bought for it. Anything else is a 404, so a ticket
-	 * can't be read through another event's date. A ticket that was refunded
-	 * stays readable with its outcome.
+	 * can't be read through another event's date. A ticket that was cancelled
+	 * stays readable, with its refund's outcome.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error
@@ -2630,14 +2630,16 @@ class GetTicketsController extends WP_REST_Controller {
 	 *
 	 * Refunds of the purchase's tickets are listed apart from the payments,
 	 * each naming its ticket and original payment (#2469); `paid_amount`
-	 * stays what was paid, and `refunded_amount` is what completed refunds
-	 * returned in the site currency.
+	 * stays what was paid, `refunded_amount` is what completed refunds
+	 * returned and `pending_refund_amount` what undecided ones may, in the
+	 * site currency. `refund_state` says whether that is `none`, `partial` or
+	 * `full` (PurchasePaymentHistory::refund_summary()).
 	 *
 	 * @param object $signup   Purchase row.
 	 * @param array  $history  Result of PurchasePaymentHistory::for_signups().
 	 * @param string $currency Site currency.
 	 * @param array  $refunds  The purchase's refunds (TicketRefunds::format()).
-	 * @return array{payment_information: string, currency: string, paid_amount: float|null, refunded_amount: float, payments: array[], refunds: array[]}
+	 * @return array{payment_information: string, currency: string, paid_amount: float|null, payments: array[], refunds: array[], refunded_amount: float, pending_refund_amount: float, refund_state: string|null}
 	 */
 	private function format_payment_history( $signup, array $history, $currency, array $refunds = array() ) {
 		$latest   = (int) ( $signup->transaction_id ?? 0 );
@@ -2650,20 +2652,20 @@ class GetTicketsController extends WP_REST_Controller {
 		);
 		$readable = \FairEvents\Services\PurchasePaymentHistory::STATE_AVAILABLE === $history['payment_information'];
 
-		return array(
-			'payment_information' => $history['payment_information'],
-			'currency'            => $currency,
-			'paid_amount'         => $readable ? \FairEvents\Services\PurchasePaymentHistory::paid_amount( $payments, $currency ) : null,
-			'refunded_amount'     => array_sum(
-				array_map(
-					static function ( $refund ) use ( $currency ) {
-						return 'refunded' === $refund['status'] && strtoupper( (string) $currency ) === $refund['currency'] ? (int) round( 100 * $refund['amount'] ) : 0;
-					},
-					$refunds
-				)
-			) / 100,
-			'payments'            => $payments,
-			'refunds'             => $refunds,
+		$paid = $readable ? \FairEvents\Services\PurchasePaymentHistory::paid_amount( $payments, $currency ) : null;
+		// A deleted transaction no longer says whether it was paid, so what
+		// it paid is unknown rather than zero.
+		$paid_known = $readable && ! array_filter( array_column( $payments, 'transaction_missing' ) );
+
+		return array_merge(
+			array(
+				'payment_information' => $history['payment_information'],
+				'currency'            => $currency,
+				'paid_amount'         => $paid,
+				'payments'            => $payments,
+				'refunds'             => $refunds,
+			),
+			\FairEvents\Services\PurchasePaymentHistory::refund_summary( $refunds, $currency, $paid_known ? $paid : null )
 		);
 	}
 

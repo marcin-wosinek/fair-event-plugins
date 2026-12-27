@@ -78,13 +78,13 @@ export function refundStatusLabel( refund ) {
 /**
  * What a refund's state means for the ticket.
  *
- * @param {Object}  refund            Refund from the API.
- * @param {boolean} attendanceRemoved Whether the ticket's registration was
- *                                    deleted, so it admits nobody anyway.
+ * @param {Object}  refund   Refund from the API.
+ * @param {boolean} released Whether the ticket admits nobody anyway: it was
+ *                           cancelled, or its registration was deleted.
  * @return {string} Explanation
  */
-export function refundStatusHelp( refund, attendanceRemoved = false ) {
-	if ( attendanceRemoved ) {
+export function refundStatusHelp( refund, released = false ) {
+	if ( released ) {
 		if ( isRefundInProgress( refund ) ) {
 			return __(
 				'Mollie hasn’t confirmed this refund yet.',
@@ -122,7 +122,7 @@ export function refundStatusHelp( refund, attendanceRemoved = false ) {
 	}
 	if ( refund.status === 'refunded' ) {
 		return __(
-			'The ticket no longer admits anyone and its place was released.',
+			'The money was returned. The ticket still admits its holder and keeps its place until you cancel it.',
 			'fair-events'
 		);
 	}
@@ -155,7 +155,10 @@ export function refundRowNote( refund ) {
 		);
 	}
 	if ( refund.status === 'refunded' ) {
-		return '';
+		return __(
+			'Still admits its holder until you cancel the ticket.',
+			'fair-events'
+		);
 	}
 	return __( 'Nothing was refunded.', 'fair-events' );
 }
@@ -174,10 +177,16 @@ export function isSessionRefund( refund ) {
 /**
  * What a session refund's state means for the session and the ticket.
  *
- * @param {Object} refund Session refund from the API.
+ * @param {Object}  refund   Session refund from the API.
+ * @param {boolean} released Whether the session was cancelled since.
  * @return {string} Explanation
  */
-export function sessionRefundHelp( refund ) {
+export function sessionRefundHelp( refund, released = false ) {
+	if ( released ) {
+		return refund.status === 'refunded'
+			? __( 'The money was returned.', 'fair-events' )
+			: __( 'Nothing was refunded.', 'fair-events' );
+	}
 	if ( isRefundInProgress( refund ) ) {
 		return __(
 			'Mollie hasn’t confirmed this refund yet. The session keeps its place, and the ticket can’t be refunded as a whole, until the outcome is known.',
@@ -186,7 +195,7 @@ export function sessionRefundHelp( refund ) {
 	}
 	if ( refund.status === 'refunded' ) {
 		return __(
-			'The session’s place was released. The ticket stays valid for its other sessions.',
+			'The money was returned. The session stays booked and keeps its place until you cancel it.',
 			'fair-events'
 		);
 	}

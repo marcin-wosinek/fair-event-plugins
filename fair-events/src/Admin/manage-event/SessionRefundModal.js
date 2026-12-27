@@ -101,7 +101,7 @@ export default function SessionRefundModal( {
 		>
 			<p style={ { margin: 0 } }>
 				{ __(
-					'Mollie returns the money to the original payment method. While Mollie processes the refund, the session keeps its place. Once it is refunded, the session’s place is released. If the refund fails, the booking stays as it is.',
+					'Mollie returns the money to the original payment method. The refund only returns the money: the session stays booked and keeps its place. To release the place, cancel the session once it is refunded.',
 					'fair-events'
 				) }
 			</p>

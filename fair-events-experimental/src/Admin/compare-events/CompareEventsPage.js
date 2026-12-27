@@ -413,7 +413,7 @@ function Comparison( { selected } ) {
 			</div>
 			<Notice status="info" isDismissible={ false }>
 				{ __(
-					'Each event is lined up by the days before and during its own start. Counts confirmed tickets only: pending, failed, expired, cancelled, and refunded tickets are not included.',
+					'Each event is lined up by the days before and during its own start. Counts confirmed tickets only: pending, failed, expired and cancelled tickets are not included. A refunded ticket counts until it is cancelled.',
 					'fair-events-experimental'
 				) }
 			</Notice>

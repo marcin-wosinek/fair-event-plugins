@@ -413,17 +413,26 @@ class ShadowPurchases {
 		);
 		foreach ( (array) $options as $option ) {
 			$status = 'pending_payment' === $option->status ? 'pending_payment' : 'confirmed';
-			$result = $wpdb->query(
-				$wpdb->prepare(
-					'INSERT INTO %i (ticket_id, ticket_option_id, ticket_option_name, status, expires_at, created_at) VALUES (%d, %d, %s, %s, NULLIF(%s, \'\'), %s)
-					ON DUPLICATE KEY UPDATE status = VALUES(status), expires_at = VALUES(expires_at)',
+			$params = array_merge(
+				array(
 					\FairEvents\Models\EventTicketActivity::table(),
 					$ticket_id,
 					(int) $option->ticket_option_id,
 					(string) $option->ticket_option_name,
 					$status,
 					'pending_payment' === $status ? (string) $option->expires_at : '',
-					current_time( 'mysql' )
+					current_time( 'mysql' ),
+				),
+				\FairEvents\Models\EventTicketActivity::RELEASED_STATUSES,
+				\FairEvents\Models\EventTicketActivity::RELEASED_STATUSES
+			);
+			// An activity an organizer revoked stays revoked (#2929).
+			$result = $wpdb->query(
+				// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $params holds one value per placeholder.
+				$wpdb->prepare(
+					'INSERT INTO %i (ticket_id, ticket_option_id, ticket_option_name, status, expires_at, created_at) VALUES (%d, %d, %s, %s, NULLIF(%s, \'\'), %s)
+					ON DUPLICATE KEY UPDATE expires_at = IF(status IN (%s, %s), NULL, VALUES(expires_at)), status = IF(status IN (%s, %s), status, VALUES(status))',
+					$params
 				)
 			);
 			if ( false === $result ) {

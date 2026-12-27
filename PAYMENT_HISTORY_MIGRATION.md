@@ -2086,7 +2086,8 @@ Run locally only the focused specs named here, as
   writes no payment link and no ledger row, and allocations and Statistics
   revenue are unchanged. The get-tickets list shows each refund in the
   purchase's `payment_history.refunds`, with `refunded_amount`, beside the
-  unchanged charge.
+  unchanged charge. The permanent contract for payments, refunds and admission
+  is [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md).
 - Participant fee payments (`fee_payment_id`) and unrelated Fair Audience
   features.
 - Deleting source history (ledger, relationships, participant-scope options).

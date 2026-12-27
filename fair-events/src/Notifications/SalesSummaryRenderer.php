@@ -314,7 +314,7 @@ class SalesSummaryRenderer {
 	 */
 	private static function notes( $currency, array $excluded, $incomplete, $missing, array $modes = array() ) {
 		$notes = array(
-			__( 'Tickets sold counts the confirmed tickets bought in this period. Cancelled and refunded tickets are not counted.', 'fair-events' ),
+			__( 'Tickets sold counts the confirmed tickets bought in this period. Cancelled tickets are not counted. A refunded ticket counts until it is cancelled.', 'fair-events' ),
 			/* translators: %s: currency code, e.g. "EUR" */
 			sprintf( __( 'Paid revenue is the paid amount assigned to each event’s purchases in %s. Refunded payments are not counted.', 'fair-events' ), $currency ),
 			__( 'A whole-series purchase is counted once, under its series.', 'fair-events' ),

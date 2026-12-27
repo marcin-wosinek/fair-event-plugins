@@ -598,7 +598,7 @@ test.describe( 'Registration deletion across Fair plugins (#2927)', () => {
 		expect( outcome.status ).toBe( 'refunded' );
 		expect( await refundRequests() ).toBe( requestsBefore + 1 );
 		const after = await stored( event, email );
-		expect( after.tickets[ 0 ].status ).toBe( 'refunded' );
+		expect( after.tickets[ 0 ].status ).toBe( 'cancelled' );
 		expect( after.participation ).toEqual( [] );
 		expect( ( await call( 'POST', refundRoute ) ).status ).toBe( 409 );
 	} );

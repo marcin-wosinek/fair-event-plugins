@@ -43,7 +43,7 @@ class TicketRefund {
 	const HOLDING_STATUSES = array( self::STATUS_REQUESTED, self::STATUS_UNCERTAIN, self::STATUS_PENDING );
 
 	/**
-	 * States after which the ticket admits its holder again.
+	 * States that returned no money, so the ticket can be refunded again.
 	 */
 	const RELEASED_STATUSES = array( self::STATUS_FAILED, self::STATUS_CANCELED, self::STATUS_NOT_CREATED );
 
@@ -278,8 +278,8 @@ class TicketRefund {
 	}
 
 	/**
-	 * Refunds whose outcome isn't known yet, and completed ones whose ticket
-	 * wasn't invalidated yet, least recently checked first.
+	 * Refunds whose outcome isn't known yet, and completed ones that weren't
+	 * announced yet, least recently checked first.
 	 *
 	 * @param int $limit Maximum rows.
 	 * @return object[]
@@ -397,8 +397,8 @@ class TicketRefund {
 	}
 
 	/**
-	 * Record that a completed refund invalidated its ticket. Only the first
-	 * call succeeds.
+	 * Claim the announcement of a completed refund. Only the first call
+	 * succeeds.
 	 *
 	 * @param int $id Refund ID.
 	 * @return bool

@@ -14,8 +14,8 @@ defined( 'WPINC' ) || die;
  * tab (#1725), and how their activities are spread.
  *
  * A confirmed ticket unit counts once, whoever holds it; unit status alone
- * decides, so cancelling or refunding one ticket of a purchase removes just
- * that one. Occurrence scope follows TicketCapacity: a
+ * decides, so cancelling one ticket of a purchase removes just that one, and
+ * a refunded ticket counts until it is cancelled. Occurrence scope follows TicketCapacity: a
  * whole_series ticket counts on every occurrence of its series that starts
  * at or after its purchase.
  *

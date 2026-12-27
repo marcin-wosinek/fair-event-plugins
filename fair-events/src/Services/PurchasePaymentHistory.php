@@ -10,6 +10,7 @@ namespace FairEvents\Services;
 use FairEvents\Helpers\EventTiming;
 use FairEvents\Models\PaymentHistoryFinding;
 use FairEvents\Models\SignupPaymentLink;
+use FairEvents\Models\TicketRefund;
 use FairEventsShared\LineItemTotals;
 use FairEventsShared\Payments\PaymentTables;
 
@@ -335,6 +336,46 @@ class PurchasePaymentHistory {
 			}
 		}
 		return self::amount( $cents );
+	}
+
+	/**
+	 * What a purchase's refunds returned, and what they still may (#2929).
+	 *
+	 * @param array[]    $refunds     The purchase's refunds (TicketRefunds::format()).
+	 * @param string     $currency    Currency to sum in.
+	 * @param float|null $paid_amount What the purchase paid, or null when that can't be read.
+	 * @return array{refunded_amount: float, pending_refund_amount: float, refund_state: string|null}
+	 *         `refund_state` is `none`, `partial` or `full`, and null when
+	 *         money was returned but what was paid is unknown.
+	 */
+	public static function refund_summary( array $refunds, $currency, $paid_amount ) {
+		$currency = strtoupper( (string) $currency );
+		$refunded = 0;
+		$pending  = 0;
+		foreach ( $refunds as $refund ) {
+			if ( strtoupper( (string) $refund['currency'] ) !== $currency ) {
+				continue;
+			}
+			if ( TicketRefund::STATUS_REFUNDED === $refund['status'] ) {
+				$refunded += self::cents( $refund['amount'] );
+			} elseif ( in_array( $refund['status'], TicketRefund::HOLDING_STATUSES, true ) ) {
+				$pending += self::cents( $refund['amount'] );
+			}
+		}
+
+		if ( ! $refunded ) {
+			$state = 'none';
+		} elseif ( null === $paid_amount ) {
+			$state = null;
+		} else {
+			$state = $refunded >= self::cents( $paid_amount ) ? 'full' : 'partial';
+		}
+
+		return array(
+			'refunded_amount'       => self::amount( $refunded ),
+			'pending_refund_amount' => self::amount( $pending ),
+			'refund_state'          => $state,
+		);
 	}
 
 	/**

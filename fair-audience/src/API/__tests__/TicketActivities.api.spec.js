@@ -782,4 +782,37 @@ test.describe.serial( 'Activities and attendance per ticket', () => {
 		const holderAgain = await state( { eventParticipantId: holder.id } );
 		expect( holderAgain.relationship.attended_ticket_id ).toBeNull();
 	} );
+
+	test( 'an activity the organizer revoked is not sold or restored on that ticket', async () => {
+		const sessions = await api.get(
+			`/wp-json/fair-events/v1/get-tickets/${ eventDateId }/tickets/${ ticketOne }`,
+			{ headers: adminHeaders }
+		);
+		expect( sessions.ok(), await sessions.text() ).toBeTruthy();
+		const evening = ( await sessions.json() ).sessions.find(
+			( session ) => session.option_id === option.Evening
+		);
+		expect( evening.status ).toBe( 'confirmed' );
+		const revoked = await api.post(
+			`/wp-json/fair-events/v1/ticket-sessions/${ evening.id }/revoke`,
+			{ headers: adminHeaders }
+		);
+		expect( revoked.ok(), await revoked.text() ).toBeTruthy();
+
+		const added = await addActivities( {
+			ticket_option_ids: [ option.Evening ],
+			ticket_id: ticketOne,
+		} );
+		expect( added.status ).toBe( 409 );
+		expect( added.body.code ).toBe( 'activity_released' );
+
+		const current = await state( { signupIds: [ holderSignupId ] } );
+		const eveningOn = ( ticketId ) =>
+			activitiesOf( ticketIn( current, ticketId ) ).find(
+				( activity ) => activity.option === option.Evening
+			).status;
+		expect( eveningOn( ticketOne ) ).toBe( 'cancelled' );
+		// The sibling ticket keeps the same activity.
+		expect( eveningOn( ticketTwo ) ).toBe( 'confirmed' );
+	} );
 } );

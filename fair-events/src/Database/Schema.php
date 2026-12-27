@@ -755,7 +755,8 @@ class Schema {
 	 * after the option is renamed or deleted. A pending_payment row holds its
 	 * place until expires_at while an add-on payment is in flight; the
 	 * ticket's own status decides whether a selection made at purchase
-	 * counts. over_capacity flags a selection that went past the activity's
+	 * counts. A cancelled row was revoked by an organizer and takes no
+	 * place, as does a refunded one from before #2929. over_capacity flags a selection that went past the activity's
 	 * limit through an administrator's override or a late payment.
 	 *
 	 * @return string SQL statement for creating the table.
@@ -897,9 +898,9 @@ class Schema {
 	 * first three hold the ticket's admission. active_ticket_id equals
 	 * ticket_id while a refund holds or completed the ticket and is NULL
 	 * otherwise: its unique key allows one such refund per ticket.
-	 * applied_at records when a completed refund invalidated the ticket and
-	 * released its places, which happens once. Amounts are in the original
-	 * payment's currency; times are UTC.
+	 * applied_at records when a completed refund was announced, which
+	 * happens once; before #2929 it also invalidated the ticket. Amounts are
+	 * in the original payment's currency; times are UTC.
 	 *
 	 * scope is `ticket` (a whole-ticket refund, also every row written before
 	 * 3.63.0) or `activity` (#2637): a refund of one activity reservation,

@@ -17,11 +17,18 @@ import {
 import apiFetch from '@wordpress/api-fetch';
 import EventSignups from '../EventSignups.js';
 import TicketRefundModal from '../TicketRefundModal.js';
-import { purchasePaymentRows, refundForLabel } from '../PurchasePayments.js';
+import {
+	purchasePaymentRows,
+	purchaseRefundLines,
+	refundForLabel,
+} from '../PurchasePayments.js';
 import {
 	canOfferRefund,
 	isRefundInProgress,
+	refundRowNote,
+	refundStatusHelp,
 	refundStatusLabel,
+	sessionRefundHelp,
 } from '../ticket-refunds.js';
 
 jest.mock( '@wordpress/api-fetch' );
@@ -156,6 +163,32 @@ describe( 'ticket refund helpers', () => {
 	} );
 } );
 
+describe( 'what a completed refund means', () => {
+	const refunded = { status: 'refunded' };
+
+	it( 'says the entitlement stays until it is cancelled', () => {
+		expect( refundStatusHelp( refunded ) ).toMatch(
+			/still admits its holder .* until you cancel it/
+		);
+		expect( refundRowNote( refunded ) ).toMatch( /until you cancel/ );
+		expect( sessionRefundHelp( refunded ) ).toMatch(
+			/stays booked .* until you cancel it/
+		);
+	} );
+
+	it( 'only names the money once the ticket or session was cancelled', () => {
+		expect( refundStatusHelp( refunded, true ) ).toBe(
+			'The money was returned.'
+		);
+		expect( sessionRefundHelp( refunded, true ) ).toBe(
+			'The money was returned.'
+		);
+		expect( sessionRefundHelp( { status: 'failed' }, true ) ).toBe(
+			'Nothing was refunded.'
+		);
+	} );
+} );
+
 describe( 'TicketRefundModal', () => {
 	function renderModal( props = {} ) {
 		const onRefunded = jest.fn();
@@ -186,7 +219,9 @@ describe( 'TicketRefundModal', () => {
 		expect( dialog ).toHaveTextContent( '#77' );
 		expect( dialog ).toHaveTextContent( '(test payment)' );
 		expect( dialog ).toHaveTextContent( 'Refund pending' );
-		expect( dialog ).toHaveTextContent( 'its place is released' );
+		expect( dialog ).toHaveTextContent(
+			'To release its place, cancel the ticket once it is refunded.'
+		);
 		expect( dialog ).toHaveTextContent(
 			'Other tickets of this purchase aren’t affected.'
 		);
@@ -449,6 +484,44 @@ describe( 'EventSignups — ticket refunds', () => {
 } );
 
 describe( 'PurchasePayments — refunds beside the charge', () => {
+	it( 'keeps pending refunds apart from completed ones, and names a full refund', () => {
+		const lines = ( history ) =>
+			purchaseRefundLines( {
+				payment_history: { currency: 'EUR', ...history },
+			} ).join( '; ' );
+
+		expect(
+			lines( {
+				refund_state: 'none',
+				refunded_amount: 0,
+				pending_refund_amount: 0,
+			} )
+		).toBe( '' );
+		expect(
+			lines( {
+				refund_state: 'partial',
+				refunded_amount: 15,
+				pending_refund_amount: 10,
+			} )
+		).toMatch( /15\.00 refunded; .*10\.00 refund pending/ );
+		expect(
+			lines( {
+				refund_state: 'full',
+				refunded_amount: 30,
+				pending_refund_amount: 0,
+			} )
+		).toMatch( /^Fully refunded \(.*30\.00\)$/ );
+		// What was paid is unknown: the amount is shown without a verdict.
+		expect(
+			lines( {
+				refund_state: null,
+				refunded_amount: 15,
+				pending_refund_amount: 0,
+			} )
+		).toMatch( /^.*15\.00 refunded$/ );
+		expect( purchaseRefundLines( {} ) ).toEqual( [] );
+	} );
+
 	it( 'lists each refund after its purchase’s payments', () => {
 		const signup = purchase( [ ticket( 1 ) ], {
 			payment_history: {

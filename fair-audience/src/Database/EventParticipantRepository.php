@@ -900,6 +900,9 @@ class EventParticipantRepository {
 			$activities = \FairEvents\Models\EventTicketActivity::get_by_ticket_ids( wp_list_pluck( $tickets, 'id' ) );
 			foreach ( $tickets as $ticket ) {
 				foreach ( $activities[ (int) $ticket->id ] ?? array() as $activity ) {
+					if ( \FairAudience\Services\TicketActivities::is_released( $activity ) ) {
+						continue;
+					}
 					$rows_by_relationship[ $relationship_id ][] = (object) array(
 						'ticket_option_id'   => (int) $activity->ticket_option_id,
 						'ticket_option_name' => (string) $activity->ticket_option_name,
