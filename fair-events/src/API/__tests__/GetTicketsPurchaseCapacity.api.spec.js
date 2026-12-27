@@ -7,7 +7,9 @@
  * with a 400 before anything is saved, while a retry of a checkout recorded
  * before the limit still replays. Within the limit, checkout keeps counting
  * the event date's and the ticket type's places under its lock, and the
- * viewer-context response reports the same places to the form.
+ * viewer-context response reports the same places to the form. An activity
+ * chosen by several tickets takes one place for each of them, free or not, and
+ * a purchase of several dates takes a place on every one or on none (#2913).
  *
  * Every purchase goes through the public fair-events/v1/get-tickets route;
  * holds, counts and checkout records are read through the test-only
@@ -71,12 +73,14 @@ test.describe( 'GetTicketsController — purchase limit and capacity recheck', (
 	 * @param {Object}   options
 	 * @param {?number}  [options.capacity]    Places per date, null for no limit.
 	 * @param {Object[]} [options.ticketTypes] { name, capacity, price, scope, minimum_instances }.
+	 * @param {Object[]} [options.activities]  { name, price, capacity }.
 	 * @param {string}   [options.rrule]       Recurrence rule for a series.
-	 * @return {Promise<Object>} eventDateId, occurrenceIds, typeIds.
+	 * @return {Promise<Object>} eventDateId, occurrenceIds, typeIds, optionIds.
 	 */
 	async function createEvent( {
 		capacity = null,
 		ticketTypes = [ { name: 'General' } ],
+		activities,
 		rrule,
 	} = {} ) {
 		return createTicketedEvent( requestSender( api, adminHeaders ), {
@@ -94,7 +98,7 @@ test.describe( 'GetTicketsController — purchase limit and capacity recheck', (
 					minimum_instances: type.minimum_instances ?? 1,
 					price: type.price || 0,
 				} ) ),
-				activities: undefined,
+				activities,
 			},
 			track: trackInto( createdPostIds, createdEventDateIds ),
 		} );
@@ -128,6 +132,16 @@ test.describe( 'GetTicketsController — purchase limit and capacity recheck', (
 	const state = ( eventDateIds ) =>
 		checkoutState( api, adminHeaders, eventDateIds );
 	const taken = ( target ) => takenPlaces( api, adminHeaders, target );
+
+	// Stored signup amounts and transaction line items of one event date.
+	async function storedAmounts( eventDateId ) {
+		const res = await api.get( '/wp-json/fair-e2e/v1/line-item-totals', {
+			headers: adminHeaders,
+			params: { 'event_date_ids[]': eventDateId },
+		} );
+		expect( res.ok(), await res.text() ).toBeTruthy();
+		return res.json();
+	}
 
 	test.beforeAll( async () => {
 		api = await request.newContext( { baseURL: BASE_URL } );
@@ -410,5 +424,150 @@ test.describe( 'GetTicketsController — purchase limit and capacity recheck', (
 
 		const context = await viewerContext( eventDateId );
 		expect( context.purchase_availability.event_date ).toBe( 1 );
+	} );
+
+	test( 'activities shared by two tickets are charged and take a place for each', async () => {
+		const { eventDateId, typeIds, optionIds } = await createEvent( {
+			capacity: 5,
+			ticketTypes: [ { name: 'Standard', price: 10 } ],
+			activities: [
+				{ name: 'Workshop', price: 5, capacity: 4 },
+				{ name: 'Dinner', price: 3, capacity: 4 },
+				{ name: 'Tour', price: 0, capacity: 4 },
+			],
+		} );
+		const { Workshop, Dinner, Tour } = optionIds;
+
+		const bought = await buy( {
+			event_date_id: eventDateId,
+			ticket_type_id: typeIds[ 0 ],
+			email: uniqueEmail( 'shared-activity' ),
+			quantity: 2,
+			ticket_activities: [
+				[ Workshop, Tour ],
+				[ Tour, Dinner, Workshop ],
+			],
+		} );
+		expect( bought.status, JSON.stringify( bought.body ) ).toBe( 200 );
+		expect( Number( bought.body.amount ) ).toBe( 33 );
+
+		const { signups, transactions } = await storedAmounts( eventDateId );
+		expect( signups ).toHaveLength( 1 );
+		expect( signups[ 0 ] ).toMatchObject( {
+			quantity: 2,
+			amount: '33.00',
+		} );
+		expect( transactions ).toHaveLength( 1 );
+		expect( transactions[ 0 ].amount ).toBe( '33.00' );
+		// The ticket, then each activity in the order it was first chosen.
+		// The free one gets no line, but takes its places below.
+		expect(
+			transactions[ 0 ].line_items
+				.slice( 1 )
+				.map( ( line ) => [
+					line.name,
+					line.quantity,
+					line.total_amount,
+				] )
+		).toEqual( [
+			[ 'Workshop', 2, '10.00' ],
+			[ 'Dinner', 1, '3.00' ],
+		] );
+		expect( transactions[ 0 ].line_items[ 0 ] ).toMatchObject( {
+			quantity: 2,
+			total_amount: '20.00',
+		} );
+
+		expect( await taken( { eventDateId } ) ).toBe( 2 );
+		expect( await taken( { eventDateId, optionId: Workshop } ) ).toBe( 2 );
+		expect( await taken( { eventDateId, optionId: Dinner } ) ).toBe( 1 );
+		expect( await taken( { eventDateId, optionId: Tour } ) ).toBe( 2 );
+	} );
+
+	test( 'two tickets need two places of the activity they share', async () => {
+		const { eventDateId, typeIds, optionIds } = await createEvent( {
+			ticketTypes: [ { name: 'Standard' } ],
+			activities: [
+				{ name: 'One place', capacity: 1 },
+				{ name: 'Two places', capacity: 2 },
+			],
+		} );
+		const one = optionIds[ 'One place' ];
+		const two = optionIds[ 'Two places' ];
+		const buyForBoth = ( optionId, label ) =>
+			buy( {
+				event_date_id: eventDateId,
+				ticket_type_id: typeIds[ 0 ],
+				email: uniqueEmail( label ),
+				quantity: 2,
+				ticket_activities: [ [ optionId ], [ optionId ] ],
+			} );
+
+		const refused = await buyForBoth( one, 'activity-short' );
+		expect( refused.status ).toBe( 409 );
+		expect( refused.body.code ).toBe( 'ticket_option_full' );
+		expect( ( await state( eventDateId ) ).signups ).toHaveLength( 0 );
+		expect( await taken( { eventDateId } ) ).toBe( 0 );
+		expect( await taken( { eventDateId, optionId: one } ) ).toBe( 0 );
+
+		const exact = await buyForBoth( two, 'activity-exact' );
+		expect( exact.status, JSON.stringify( exact.body ) ).toBe( 200 );
+		expect( await taken( { eventDateId } ) ).toBe( 2 );
+		expect( await taken( { eventDateId, optionId: two } ) ).toBe( 2 );
+	} );
+
+	test( 'one full date refuses every chosen date, and a replay takes no more places', async () => {
+		const { eventDateId, occurrenceIds, typeIds } = await createEvent( {
+			capacity: 1,
+			rrule: 'FREQ=WEEKLY;COUNT=3',
+			ticketTypes: [
+				{ name: 'Drop-in' },
+				{ name: 'Class pack', scope: 'multiple_instances' },
+			],
+		} );
+		const [ dropIn, pack ] = typeIds;
+		const [ first, second, third ] = occurrenceIds;
+		const takenPerDate = async () => [
+			await taken( { eventDateId: first } ),
+			await taken( { eventDateId: second } ),
+			await taken( { eventDateId: third } ),
+		];
+
+		const filled = await buy( {
+			event_date_id: second,
+			ticket_type_id: dropIn,
+			email: uniqueEmail( 'fill-date' ),
+		} );
+		expect( filled.status, JSON.stringify( filled.body ) ).toBe( 200 );
+
+		const refused = await buy( {
+			event_date_id: eventDateId,
+			ticket_type_id: pack,
+			email: uniqueEmail( 'pack-full' ),
+			event_date_ids: occurrenceIds,
+		} );
+		expect( refused.status ).toBe( 409 );
+		expect( refused.body.code ).toBe( 'event_full' );
+		expect( refused.body.data ).toMatchObject( {
+			remaining: 0,
+			event_date_id: second,
+		} );
+		expect( await takenPerDate() ).toEqual( [ 0, 1, 0 ] );
+		expect( await taken( { typeId: pack } ) ).toBe( 0 );
+
+		const purchase = {
+			event_date_id: eventDateId,
+			ticket_type_id: pack,
+			email: uniqueEmail( 'pack-replay' ),
+			event_date_ids: [ first, third ],
+			idempotency_key: randomUUID(),
+		};
+		const bought = await buy( purchase );
+		expect( bought.status, JSON.stringify( bought.body ) ).toBe( 200 );
+		const replay = await buy( purchase );
+		expect( replay.status, JSON.stringify( replay.body ) ).toBe( 200 );
+		expect( replay.body ).toEqual( bought.body );
+		expect( await takenPerDate() ).toEqual( [ 1, 1, 1 ] );
+		expect( await taken( { typeId: pack } ) ).toBe( 2 );
 	} );
 } );
