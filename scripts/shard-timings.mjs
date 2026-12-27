@@ -12,12 +12,16 @@
  * spec file's clean execution time, and writes the median per file to
  * scripts/shard-timings/<suite>.json. A file sample is clean when every test in
  * it ran once and passed or was skipped; samples with retries, failures or
- * tests that never ran are counted as excluded, not used as timings.
+ * tests that never ran are counted as excluded, not used as timings. Each
+ * shard job's runner speed is divided out first (see jobSpeeds()).
  *
  * Compare CI runs (workflow elapsed, per-shard test time, runner minutes,
  * retries and failures):
  *
  *   node scripts/shard-timings.mjs report --suite=api --run=<id> … [--label=After]
+ *     [--reference-run=<id> …]
+ *
+ * Reference runs only help to estimate runner speed; they get no table row.
  */
 
 import { execFile } from 'node:child_process';
@@ -51,10 +55,15 @@ export function parseOptions( args ) {
 	if ( ! runs.length || runs.some( ( run ) => ! /^\d+$/.test( run ) ) ) {
 		throw new Error( 'Pass at least one numeric --run=<workflow run id>.' );
 	}
+	const referenceRuns = values( 'reference-run' );
+	if ( referenceRuns.some( ( run ) => ! /^\d+$/.test( run ) ) ) {
+		throw new Error( 'Pass a workflow run id to --reference-run=<id>.' );
+	}
 	return {
 		command,
 		suite,
 		runs,
+		referenceRuns,
 		label: values( 'label' )[ 0 ] ?? 'Runs',
 	};
 }
@@ -127,6 +136,84 @@ export function fileSamples( report, workspace ) {
 			failures,
 		};
 	} );
+}
+
+/**
+ * Relative runner speed of each shard job: 1.2 means its files took 20%
+ * longer than on the median job.
+ *
+ * GitHub's runners differ by up to 60% for the same work, and a slow runner
+ * slows all files of its job alike. The factors are the least-squares fit of
+ * log(seconds) = file + job over clean samples, weighted by file duration.
+ *
+ * Jobs are only comparable through files they share, directly or through
+ * other jobs. Runs that all use one shard assignment never link shard 1 to
+ * shard 2, so a shard that kept getting slow runners looks like a shard of
+ * slow files. `linked` is false then.
+ *
+ * @param {Object[][]} jobs Samples per shard job (fileSamples()).
+ * @return {{speeds: number[], linked: boolean}} One factor per job, in order.
+ */
+export function jobSpeeds( jobs ) {
+	const usable = jobs.map( ( samples ) =>
+		samples.filter( ( sample ) => sample.clean && sample.seconds > 0 )
+	);
+	const byFile = new Map();
+	usable.forEach( ( samples, job ) => {
+		for ( const { id, seconds } of samples ) {
+			const file = byFile.get( id ) ?? { observations: [] };
+			file.observations.push( { job, log: Math.log( seconds ) } );
+			byFile.set( id, file );
+		}
+	} );
+	for ( const file of byFile.values() ) {
+		file.log = median( file.observations.map( ( { log } ) => log ) );
+		file.weight = Math.exp( file.log );
+	}
+
+	const reached = new Set( [ 0 ] );
+	for ( const job of reached ) {
+		for ( const { id } of usable[ job ] ?? [] ) {
+			for ( const other of byFile.get( id ).observations ) {
+				reached.add( other.job );
+			}
+		}
+	}
+
+	let logs = jobs.map( () => 0 );
+	for ( let pass = 0; pass < 5000; pass++ ) {
+		const next = usable.map( ( samples ) => {
+			let sum = 0;
+			let weights = 0;
+			for ( const { id, seconds } of samples ) {
+				const { log, weight } = byFile.get( id );
+				sum += weight * ( Math.log( seconds ) - log );
+				weights += weight;
+			}
+			return weights ? sum / weights : 0;
+		} );
+		const center = median( next ) ?? 0;
+		const centered = next.map( ( log ) => log - center );
+		const change = Math.max(
+			0,
+			...centered.map( ( log, job ) => Math.abs( log - logs[ job ] ) )
+		);
+		logs = centered;
+		for ( const file of byFile.values() ) {
+			file.log =
+				file.observations.reduce(
+					( sum, { job, log } ) => sum + log - logs[ job ],
+					0
+				) / file.observations.length;
+		}
+		if ( change < 1e-9 ) {
+			break;
+		}
+	}
+	return {
+		speeds: logs.map( ( log ) => Math.exp( log ) ),
+		linked: reached.size === jobs.length,
+	};
 }
 
 /**
@@ -303,9 +390,11 @@ export function otherSuiteJob( job, suite ) {
  * @param {Object}   metadata `gh run view --json` output.
  * @param {Object[]} shards   downloadShards() output.
  * @param {string}   suite    "e2e" or "api".
+ * @param {number[]} [speeds] Runner speed per shard (jobSpeeds()); adds the
+ *                            speed-adjusted figures.
  * @return {Object} Figures in minutes.
  */
-export function runFigures( metadata, shards, suite ) {
+export function runFigures( metadata, shards, suite, speeds ) {
 	const jobs = metadata.jobs.filter(
 		( job ) =>
 			job.startedAt && job.completedAt && ! otherSuiteJob( job, suite )
@@ -329,6 +418,9 @@ export function runFigures( metadata, shards, suite ) {
 			) / 60000
 		);
 	} );
+	const adjusted = speeds
+		? shardMinutes.map( ( value, index ) => value / speeds[ index ] )
+		: undefined;
 	const stat = ( name ) =>
 		shards.reduce(
 			( sum, { reports } ) =>
@@ -365,6 +457,11 @@ export function runFigures( metadata, shards, suite ) {
 		slowest: Math.max( ...shardMinutes ),
 		fastest: Math.min( ...shardMinutes ),
 		gap: Math.max( ...shardMinutes ) - Math.min( ...shardMinutes ),
+		...( adjusted && {
+			adjusted,
+			adjustedSlowest: Math.max( ...adjusted ),
+			adjustedGap: Math.max( ...adjusted ) - Math.min( ...adjusted ),
+		} ),
 		flaky: stat( 'flaky' ),
 		failed: stat( 'unexpected' ),
 	};
@@ -429,6 +526,16 @@ export function formatReport( label, rows ) {
 		`| Slowest shard, test time | ${ summary( column( ( f ) => f.slowest ) ) } |`,
 		`| Fastest shard, test time | ${ summary( column( ( f ) => f.fastest ) ) } |`,
 		`| Fastest-to-slowest gap | ${ summary( column( ( f ) => f.gap ) ) } |`,
+		...( rows.every( ( { figures } ) => figures.adjusted )
+			? [
+					`| Slowest shard, speed-adjusted | ${ summary(
+						column( ( f ) => f.adjustedSlowest )
+					) } |`,
+					`| Fastest-to-slowest gap, speed-adjusted | ${ summary(
+						column( ( f ) => f.adjustedGap )
+					) } |`,
+				]
+			: [] ),
 		`| Runner minutes, all jobs | ${ summary(
 			column( ( f ) => f.runnerMinutes )
 		) } |`,
@@ -449,18 +556,54 @@ export function formatReport( label, rows ) {
 	return lines.join( '\n' );
 }
 
+const UNLINKED =
+	'these runs all split the files the same way, so runner speed cannot be told apart from slow files';
+
+/**
+ * Metadata, shard reports, file samples per shard and runner speeds of runs.
+ *
+ * @param {string[]} runs  Workflow run ids.
+ * @param {string}   suite "e2e" or "api".
+ * @return {Promise<{loaded: Object[], linked: boolean}>} Runs in given order.
+ */
+async function loadRuns( runs, suite ) {
+	const loaded = await Promise.all(
+		runs.map( async ( run ) => {
+			const [ metadata, shards ] = await Promise.all( [
+				runMetadata( run ),
+				downloadShards( run, suite ),
+			] );
+			const samples = shards.map( ( { reports } ) =>
+				reports.flatMap( ( { workspace, report: shardReport } ) =>
+					fileSamples( shardReport, workspace )
+				)
+			);
+			return { run, metadata, shards, samples };
+		} )
+	);
+	const { speeds, linked } = jobSpeeds(
+		loaded.flatMap( ( { samples } ) => samples )
+	);
+	let offset = 0;
+	for ( const entry of loaded ) {
+		entry.speeds = speeds.slice( offset, offset + entry.samples.length );
+		offset += entry.samples.length;
+	}
+	return { loaded, linked };
+}
+
 async function refresh( { suite, runs } ) {
 	const rootDirectory = fileURLToPath( new URL( '..', import.meta.url ) );
 	const samples = [];
 	const sources = [];
-	for ( const run of runs ) {
-		const metadata = await runMetadata( run );
-		const shards = await downloadShards( run, suite );
-		const runSamples = shards.flatMap( ( { reports } ) =>
-			reports.flatMap( ( { workspace, report } ) =>
-				fileSamples( report, workspace )
-			)
+	const { loaded, linked } = await loadRuns( runs, suite );
+	if ( ! linked ) {
+		console.warn(
+			`Warning: ${ UNLINKED }. Add runs with another assignment, see TESTING.md § Rebalancing shards.`
 		);
+	}
+	for ( const { run, metadata, shards, samples: jobs, speeds } of loaded ) {
+		const runSamples = jobs.flat();
 		const excluded = runSamples.filter( ( sample ) => ! sample.clean );
 		console.log(
 			`Run ${ run } (${ metadata.headBranch }@${ metadata.headSha.slice(
@@ -479,13 +622,21 @@ async function refresh( { suite, runs } ) {
 					: ''
 			}`
 		);
-		samples.push( runSamples );
+		samples.push(
+			jobs.flatMap( ( job, index ) =>
+				job.map( ( sample ) => ( {
+					...sample,
+					seconds: sample.seconds / speeds[ index ],
+				} ) )
+			)
+		);
 		sources.push( {
 			run: Number( run ),
 			attempt: metadata.attempt,
 			headSha: metadata.headSha,
 			createdAt: metadata.createdAt,
 			conclusion: metadata.conclusion,
+			shardSpeeds: speeds.map( ( speed ) => round( speed, 2 ) ),
 		} );
 	}
 	const files = aggregateSamples( samples );
@@ -495,7 +646,7 @@ async function refresh( { suite, runs } ) {
 		`${ JSON.stringify(
 			{
 				suite,
-				about: 'Median clean seconds per spec file. Refresh with: node scripts/shard-timings.mjs refresh (TESTING.md § Rebalancing shards).',
+				about: 'Median clean seconds per spec file, with runner speed divided out. Refresh with: node scripts/shard-timings.mjs refresh (TESTING.md § Rebalancing shards).',
 				runs: sources,
 				files,
 			},
@@ -508,12 +659,30 @@ async function refresh( { suite, runs } ) {
 	);
 }
 
-async function report( { suite, runs, label } ) {
-	const rows = [];
-	for ( const run of runs ) {
-		const metadata = await runMetadata( run );
-		const shards = await downloadShards( run, suite );
-		rows.push( { run, figures: runFigures( metadata, shards, suite ) } );
+async function report( { suite, runs, referenceRuns, label } ) {
+	// Sorted, so a before and an after report over the same runs share a scale.
+	const all = [ ...new Set( [ ...runs, ...referenceRuns ] ) ].sort(
+		( a, b ) => Number( a ) - Number( b )
+	);
+	const { loaded, linked } = await loadRuns( all, suite );
+	const rows = runs.map( ( run ) => {
+		const { metadata, shards, speeds } = loaded.find(
+			( entry ) => entry.run === run
+		);
+		return {
+			run,
+			figures: runFigures(
+				metadata,
+				shards,
+				suite,
+				linked ? speeds : undefined
+			),
+		};
+	} );
+	if ( ! linked ) {
+		console.warn(
+			`No speed-adjusted figures: ${ UNLINKED }. Pass runs of the other side with --reference-run=<id>.`
+		);
 	}
 	console.log( formatReport( label, rows ) );
 }

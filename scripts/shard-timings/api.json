@@ -1,893 +1,1062 @@
 {
 	"suite": "api",
-	"about": "Median clean seconds per spec file. Refresh with: node scripts/shard-timings.mjs refresh (TESTING.md § Rebalancing shards).",
+	"about": "Median clean seconds per spec file, with runner speed divided out. Refresh with: node scripts/shard-timings.mjs refresh (TESTING.md § Rebalancing shards).",
 	"runs": [
 		{
-			"run": 47632738869,
+			"run": 52109844586,
 			"attempt": 1,
-			"headSha": "55facbc9be908ef5ea2394e18492591e52f5d172",
-			"createdAt": "2026-12-06T09:22:08Z",
-			"conclusion": "success"
+			"headSha": "c3195af4c30dcf7ade4a31372d1d4afc580f5d0a",
+			"createdAt": "2026-12-27T12:39:26Z",
+			"conclusion": "success",
+			"shardSpeeds": [ 1.02, 0.91, 0.87, 1.04 ]
 		},
 		{
-			"run": 47631109127,
+			"run": 52110202645,
 			"attempt": 1,
-			"headSha": "026a6dadea5d6271c3aca3e82370fea050786ad0",
-			"createdAt": "2026-12-06T09:03:55Z",
-			"conclusion": "success"
+			"headSha": "c3195af4c30dcf7ade4a31372d1d4afc580f5d0a",
+			"createdAt": "2026-12-27T12:42:29Z",
+			"conclusion": "success",
+			"shardSpeeds": [ 0.8, 1.05, 0.86, 0.88 ]
 		},
 		{
-			"run": 47570510331,
+			"run": 52110205534,
 			"attempt": 1,
-			"headSha": "194452beaf3f656029510474348916f08931a4b6",
-			"createdAt": "2026-12-05T21:19:30Z",
-			"conclusion": "success"
+			"headSha": "c3195af4c30dcf7ade4a31372d1d4afc580f5d0a",
+			"createdAt": "2026-12-27T12:42:30Z",
+			"conclusion": "success",
+			"shardSpeeds": [ 1.02, 0.87, 1.02, 0.8 ]
+		},
+		{
+			"run": 52110208410,
+			"attempt": 1,
+			"headSha": "c3195af4c30dcf7ade4a31372d1d4afc580f5d0a",
+			"createdAt": "2026-12-27T12:42:32Z",
+			"conclusion": "success",
+			"shardSpeeds": [ 1.03, 0.88, 1.04, 0.71 ]
+		},
+		{
+			"run": 52119509072,
+			"attempt": 1,
+			"headSha": "c3195af4c30dcf7ade4a31372d1d4afc580f5d0a",
+			"createdAt": "2026-12-27T14:01:11Z",
+			"conclusion": "success",
+			"shardSpeeds": [ 0.72, 1.04, 0.71, 1.03 ]
+		},
+		{
+			"run": 52119515890,
+			"attempt": 1,
+			"headSha": "c3195af4c30dcf7ade4a31372d1d4afc580f5d0a",
+			"createdAt": "2026-12-27T14:01:14Z",
+			"conclusion": "success",
+			"shardSpeeds": [ 0.88, 0.89, 1.05, 1.03 ]
+		},
+		{
+			"run": 52119522414,
+			"attempt": 1,
+			"headSha": "c3195af4c30dcf7ade4a31372d1d4afc580f5d0a",
+			"createdAt": "2026-12-27T14:01:17Z",
+			"conclusion": "success",
+			"shardSpeeds": [ 0.81, 1.03, 1.02, 1.03 ]
+		},
+		{
+			"run": 52119512561,
+			"attempt": 1,
+			"headSha": "cd92a9f6be8ea80f563a99d49201abffad9fc89e",
+			"createdAt": "2026-12-27T14:01:12Z",
+			"conclusion": "success",
+			"shardSpeeds": [ 1.05, 1.03, 0.98, 0.9 ]
+		},
+		{
+			"run": 52119518978,
+			"attempt": 1,
+			"headSha": "cd92a9f6be8ea80f563a99d49201abffad9fc89e",
+			"createdAt": "2026-12-27T14:01:15Z",
+			"conclusion": "success",
+			"shardSpeeds": [ 1.03, 1.04, 0.79, 1.06 ]
+		},
+		{
+			"run": 52119525830,
+			"attempt": 1,
+			"headSha": "cd92a9f6be8ea80f563a99d49201abffad9fc89e",
+			"createdAt": "2026-12-27T14:01:18Z",
+			"conclusion": "success",
+			"shardSpeeds": [ 0.89, 1.05, 0.7, 0.72 ]
 		}
 	],
 	"files": {
 		"fair-audience-experimental/src/API/__tests__/EventInvitations.api.spec.js": {
-			"seconds": 9.1,
-			"samples": 3,
+			"seconds": 11,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience-experimental/src/API/__tests__/FeesBudget.api.spec.js": {
-			"seconds": 10.3,
-			"samples": 3,
+			"seconds": 17.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience-experimental/src/API/__tests__/FeesController.api.spec.js": {
-			"seconds": 28.6,
-			"samples": 3,
+			"seconds": 28.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience-experimental/src/API/__tests__/ImportController.api.spec.js": {
 			"seconds": 2.6,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience-experimental/src/API/__tests__/InstagramPostsController.api.spec.js": {
-			"seconds": 1.8,
-			"samples": 3,
+			"seconds": 1.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience-experimental/src/API/__tests__/ScheduledMessagesController.api.spec.js": {
-			"seconds": 8.9,
-			"samples": 3,
+			"seconds": 8.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience-experimental/src/API/__tests__/TimelineController.api.spec.js": {
-			"seconds": 2.5,
-			"samples": 3,
+			"seconds": 3.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/ActivityCapacity.api.spec.js": {
-			"seconds": 11,
-			"samples": 3,
+			"seconds": 13.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/ActivityOptionPricing.api.spec.js": {
-			"seconds": 16.2,
-			"samples": 3,
+			"seconds": 22.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/AudienceLifecycleCutover.api.spec.js": {
-			"seconds": 77,
-			"samples": 3,
+			"seconds": 75.3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/BuyAnotherTicket.api.spec.js": {
-			"seconds": 4.1,
-			"samples": 3,
+			"seconds": 4.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/CustomMail.api.spec.js": {
-			"seconds": 15.4,
-			"samples": 3,
+			"seconds": 21.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventInterestController.api.spec.js": {
 			"seconds": 0.5,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventParticipantsMarketingConsent.api.spec.js": {
-			"seconds": 7.4,
-			"samples": 3,
+			"seconds": 10.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventParticipantsMove.api.spec.js": {
 			"seconds": 5.2,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventParticipantsRemove.api.spec.js": {
-			"seconds": 23,
-			"samples": 3,
+			"seconds": 31.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupActivities.api.spec.js": {
-			"seconds": 1.1,
-			"samples": 3,
+			"seconds": 1.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupAddActivities.api.spec.js": {
-			"seconds": 3,
-			"samples": 3,
+			"seconds": 4.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupAvailability.api.spec.js": {
 			"seconds": 0.3,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupBasePricing.api.spec.js": {
-			"seconds": 4.1,
-			"samples": 3,
+			"seconds": 5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupCheckout.api.spec.js": {
-			"seconds": 39.8,
-			"samples": 3,
+			"seconds": 38.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupGroupPricing.api.spec.js": {
-			"seconds": 4.9,
-			"samples": 3,
+			"seconds": 6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupHookBridge.api.spec.js": {
-			"seconds": 17,
-			"samples": 3,
+			"seconds": 21,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupLedgerResolution.api.spec.js": {
 			"seconds": 0.1,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupLineItemTotals.api.spec.js": {
-			"seconds": 20.4,
-			"samples": 3,
+			"seconds": 24.7,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-audience/src/API/__tests__/EventSignupLookup.api.spec.js": {
+			"seconds": 26.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupRecurrenceScope.api.spec.js": {
-			"seconds": 14.1,
-			"samples": 3,
+			"seconds": 16.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupResume.api.spec.js": {
-			"seconds": 7.1,
-			"samples": 3,
+			"seconds": 8.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/EventSignupSavedBlock.api.spec.js": {
-			"seconds": 2.4,
-			"samples": 3,
+			"seconds": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/InstagramCredentials.api.spec.js": {
-			"seconds": 16.9,
-			"samples": 3,
+			"seconds": 18.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/MailingSignupWeeklyFeeds.api.spec.js": {
-			"seconds": 53.9,
-			"samples": 3,
+			"seconds": 70.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/ParticipantFeedSummary.api.spec.js": {
-			"seconds": 11.9,
-			"samples": 3,
+			"seconds": 15.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/ParticipantMigration.api.spec.js": {
-			"seconds": 24,
-			"samples": 3,
+			"seconds": 33,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/ParticipantPreferences.api.spec.js": {
-			"seconds": 23.4,
-			"samples": 3,
+			"seconds": 29.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/ParticipantsActivityTransactionStatus.api.spec.js": {
-			"seconds": 1.2,
-			"samples": 3,
+			"seconds": 1.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/ParticipantsStats.api.spec.js": {
-			"seconds": 0.7,
-			"samples": 3,
+			"seconds": 0.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/RepeatPurchases.api.spec.js": {
-			"seconds": 6,
-			"samples": 3,
+			"seconds": 6.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/SessionController.api.spec.js": {
 			"seconds": 0,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/TicketActivities.api.spec.js": {
-			"seconds": 22.1,
-			"samples": 3,
+			"seconds": 26.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/TicketAssign.api.spec.js": {
-			"seconds": 33,
-			"samples": 3,
+			"seconds": 40.3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/TicketEdit.api.spec.js": {
-			"seconds": 9.5,
-			"samples": 3,
+			"seconds": 11.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/TicketOperations.api.spec.js": {
-			"seconds": 28.8,
-			"samples": 3,
+			"seconds": 39.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/TicketTransferAdmission.api.spec.js": {
-			"seconds": 13.4,
-			"samples": 3,
+			"seconds": 16.3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/TransactionParticipantLink.api.spec.js": {
-			"seconds": 12.6,
-			"samples": 3,
+			"seconds": 15.3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-audience/src/API/__tests__/UnfinishedPurchases.api.spec.js": {
-			"seconds": 18.1,
-			"samples": 3,
+			"seconds": 21.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/CampaignFactsComplete.api.spec.js": {
-			"seconds": 87.6,
-			"samples": 3,
+			"seconds": 87.9,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/DatedReminders.api.spec.js": {
+			"seconds": 38.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/EventContributors.api.spec.js": {
-			"seconds": 42.1,
-			"samples": 3,
+			"seconds": 51.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/EventImagesController.api.spec.js": {
-			"seconds": 46.8,
-			"samples": 3,
+			"seconds": 65.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/EventOrganizerController.api.spec.js": {
-			"seconds": 30.9,
-			"samples": 3,
+			"seconds": 39.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/GroupRulesControllers.api.spec.js": {
-			"seconds": 16.2,
-			"samples": 3,
+			"seconds": 22.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/InstagramConnectionController.api.spec.js": {
-			"seconds": 68.2,
-			"samples": 3,
+			"seconds": 68.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/MarketingAssetsController.api.spec.js": {
-			"seconds": 34.9,
-			"samples": 3,
+			"seconds": 67.9,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/MarketingDeliverablesController.api.spec.js": {
+			"seconds": 24.8,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/MarketingOccasionWorkflow.api.spec.js": {
+			"seconds": 61.1,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/MarketingOccasionsController.api.spec.js": {
+			"seconds": 46.3,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/MarketingOverviewController.api.spec.js": {
+			"seconds": 27.3,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/MarketingPublicationsController.api.spec.js": {
+			"seconds": 63.5,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/MarketingReviewsController.api.spec.js": {
+			"seconds": 30.2,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/MarketingRevisionUploadsController.api.spec.js": {
+			"seconds": 61.1,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/MarketingTasksController.api.spec.js": {
+			"seconds": 47.9,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/MarketingWorkflowMigration.api.spec.js": {
+			"seconds": 23.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/MetaConversionsController.api.spec.js": {
-			"seconds": 65.5,
-			"samples": 3,
+			"seconds": 81.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/MetaDeliveryQueue.api.spec.js": {
-			"seconds": 86.1,
-			"samples": 3,
+			"seconds": 89.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/MetaEngagementController.api.spec.js": {
-			"seconds": 61,
-			"samples": 3,
+			"seconds": 82.3,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/NotificationPreferences.api.spec.js": {
+			"seconds": 26.5,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/NotificationPreferencesFreshInstall.api.spec.js": {
+			"seconds": 0.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/OrganizersController.api.spec.js": {
-			"seconds": 13.8,
-			"samples": 3,
+			"seconds": 20,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events-experimental/src/API/__tests__/ProductionAssetsController.api.spec.js": {
+			"seconds": 38.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/PublicMarketingAssetsController.api.spec.js": {
-			"seconds": 30.4,
-			"samples": 3,
+			"seconds": 45.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/RetiredRoutes.api.spec.js": {
-			"seconds": 4.2,
-			"samples": 3,
+			"seconds": 6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/SalesSummary.api.spec.js": {
-			"seconds": 27.5,
-			"samples": 3,
+			"seconds": 28.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/TeamMembersController.api.spec.js": {
-			"seconds": 60.2,
-			"samples": 3,
+			"seconds": 76.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/WhatsAppController.api.spec.js": {
-			"seconds": 45.6,
-			"samples": 3,
+			"seconds": 63.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/WhatsAppReminders.api.spec.js": {
-			"seconds": 45.9,
-			"samples": 3,
+			"seconds": 92.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events-experimental/src/API/__tests__/WhatsAppWebhook.api.spec.js": {
-			"seconds": 27.1,
-			"samples": 3,
+			"seconds": 34,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events/src/API/__tests__/ALaCartaCheckout.api.spec.js": {
+			"seconds": 7.6,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events/src/API/__tests__/ALaCartaTicketConfiguration.api.spec.js": {
+			"seconds": 7.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/ActivityCapacity.api.spec.js": {
-			"seconds": 20.9,
-			"samples": 3,
+			"seconds": 28.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/ActivityOptionPricing.api.spec.js": {
-			"seconds": 45.9,
-			"samples": 3,
+			"seconds": 45.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/ActivityOrder.api.spec.js": {
-			"seconds": 1.2,
-			"samples": 3,
+			"seconds": 1.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/AllEventsList.api.spec.js": {
-			"seconds": 11.1,
-			"samples": 3,
+			"seconds": 15.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/AllEventsVenueFilter.api.spec.js": {
-			"seconds": 2.1,
-			"samples": 3,
+			"seconds": 2.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/BlockDiscovery.api.spec.js": {
-			"seconds": 13.1,
-			"samples": 3,
+			"seconds": 18.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/CalendarExportEligibility.api.spec.js": {
-			"seconds": 9.9,
-			"samples": 3,
+			"seconds": 12,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/CalendarFeedController.api.spec.js": {
-			"seconds": 10.4,
-			"samples": 3,
+			"seconds": 13.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/CampaignFacts.api.spec.js": {
-			"seconds": 49.7,
-			"samples": 3,
+			"seconds": 65,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/CategoriesController.api.spec.js": {
-			"seconds": 6,
-			"samples": 3,
+			"seconds": 5.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/CheckoutDiagnostics.api.spec.js": {
-			"seconds": 47.9,
-			"samples": 3,
+			"seconds": 48,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events/src/API/__tests__/ClosedSalesPatterns.api.spec.js": {
+			"seconds": 23.7,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events/src/API/__tests__/ConnectorCoexistence.api.spec.js": {
+			"seconds": 19.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventDatesBookingMessage.api.spec.js": {
-			"seconds": 14.7,
-			"samples": 3,
+			"seconds": 18.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventDatesBudget.api.spec.js": {
-			"seconds": 5.9,
-			"samples": 3,
+			"seconds": 11,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventDatesController.api.spec.js": {
-			"seconds": 90.6,
-			"samples": 3,
+			"seconds": 91,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events/src/API/__tests__/EventDatesDeletion.api.spec.js": {
+			"seconds": 34.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventDatesOverrides.api.spec.js": {
-			"seconds": 9.2,
-			"samples": 3,
+			"seconds": 11,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventDatesPublication.api.spec.js": {
-			"seconds": 25.6,
-			"samples": 3,
+			"seconds": 30.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventDatesSiblings.api.spec.js": {
-			"seconds": 1.4,
-			"samples": 3,
+			"seconds": 2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventDatesThankYouMessage.api.spec.js": {
-			"seconds": 43.4,
-			"samples": 3,
+			"seconds": 56.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventDatesTiming.api.spec.js": {
-			"seconds": 12.2,
-			"samples": 3,
+			"seconds": 14.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventFinanceSummary.api.spec.js": {
-			"seconds": 3.2,
-			"samples": 3,
+			"seconds": 4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventLookupController.api.spec.js": {
-			"seconds": 1.3,
-			"samples": 3,
+			"seconds": 1.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventNotificationsController.api.spec.js": {
-			"seconds": 106.6,
-			"samples": 3,
+			"seconds": 147.3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventSchedule.api.spec.js": {
-			"seconds": 22.4,
-			"samples": 3,
+			"seconds": 40.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventStatistics.api.spec.js": {
-			"seconds": 68.3,
-			"samples": 3,
+			"seconds": 129.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventStatisticsFreshInstall.api.spec.js": {
-			"seconds": 22.3,
-			"samples": 3,
+			"seconds": 29.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/EventStatisticsReaders.api.spec.js": {
-			"seconds": 22.6,
-			"samples": 3,
+			"seconds": 30.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsExpiredTicketType.api.spec.js": {
-			"seconds": 1.2,
-			"samples": 3,
+			"seconds": 1.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsGroupRestrictionUnavailable.api.spec.js": {
-			"seconds": 16,
-			"samples": 3,
+			"seconds": 15.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsIdempotency.api.spec.js": {
-			"seconds": 57.4,
-			"samples": 3,
+			"seconds": 86.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsInactiveSalePeriod.api.spec.js": {
 			"seconds": 1.2,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsIrregularSeries.api.spec.js": {
-			"seconds": 0.8,
-			"samples": 3,
+			"seconds": 1.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsLineItemTotals.api.spec.js": {
-			"seconds": 19.2,
-			"samples": 3,
+			"seconds": 26.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsMultipleInstances.api.spec.js": {
 			"seconds": 1.2,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsNewsletterConsent.api.spec.js": {
-			"seconds": 5.5,
-			"samples": 3,
+			"seconds": 6.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsPaymentState.api.spec.js": {
-			"seconds": 10.4,
-			"samples": 3,
+			"seconds": 10.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsPaymentUnavailable.api.spec.js": {
-			"seconds": 0.9,
-			"samples": 3,
+			"seconds": 1.2,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events/src/API/__tests__/GetTicketsPurchaseCapacity.api.spec.js": {
+			"seconds": 11.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsQuestionnaire.api.spec.js": {
-			"seconds": 2.6,
-			"samples": 3,
+			"seconds": 3.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsRateLimit.api.spec.js": {
-			"seconds": 37.1,
-			"samples": 3,
+			"seconds": 37.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsRecurringMaster.api.spec.js": {
 			"seconds": 1.2,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsSeriesCoverage.api.spec.js": {
-			"seconds": 70,
-			"samples": 3,
+			"seconds": 71,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsSignupDeletion.api.spec.js": {
-			"seconds": 1.4,
-			"samples": 3,
+			"seconds": 60.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsSignupsAnswers.api.spec.js": {
-			"seconds": 2.7,
-			"samples": 3,
+			"seconds": 3.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsSignupsList.api.spec.js": {
-			"seconds": 19.2,
-			"samples": 3,
+			"seconds": 18.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsSurname.api.spec.js": {
-			"seconds": 8.2,
-			"samples": 3,
+			"seconds": 10,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsTestPayment.api.spec.js": {
 			"seconds": 11.1,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsTicketAnswers.api.spec.js": {
-			"seconds": 11.2,
-			"samples": 3,
+			"seconds": 13.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsTransactionDescription.api.spec.js": {
-			"seconds": 4.2,
-			"samples": 3,
+			"seconds": 5.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsUnsetSalePeriod.api.spec.js": {
-			"seconds": 2,
-			"samples": 3,
+			"seconds": 2.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/GetTicketsViewerContext.api.spec.js": {
 			"seconds": 2,
-			"samples": 3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/InstagramNotifications.api.spec.js": {
-			"seconds": 12.7,
-			"samples": 3,
+			"seconds": 26.7,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-events/src/API/__tests__/MollieConnection.api.spec.js": {
+			"seconds": 47,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/NotificationHistoryController.api.spec.js": {
-			"seconds": 35.3,
-			"samples": 3,
+			"seconds": 44.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/OrganizerSettings.api.spec.js": {
-			"seconds": 7.1,
-			"samples": 3,
+			"seconds": 8.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/PaymentHistoryFoundation.api.spec.js": {
-			"seconds": 29.1,
-			"samples": 3,
+			"seconds": 38.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/PaymentHistoryReconciliation.api.spec.js": {
-			"seconds": 21,
-			"samples": 3,
+			"seconds": 28.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/PaymentHistoryUpgrade.api.spec.js": {
-			"seconds": 43.6,
-			"samples": 3,
+			"seconds": 54,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/PaymentLifecycleCutover.api.spec.js": {
-			"seconds": 19.8,
-			"samples": 3,
+			"seconds": 77.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/PublicEventsController.api.spec.js": {
-			"seconds": 10.3,
-			"samples": 3,
+			"seconds": 12.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/PurchasePaymentReaders.api.spec.js": {
-			"seconds": 27.9,
-			"samples": 3,
+			"seconds": 28.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/PurchaseRecovery.api.spec.js": {
-			"seconds": 29.4,
-			"samples": 3,
+			"seconds": 30,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/SaleAlerts.api.spec.js": {
-			"seconds": 59.4,
-			"samples": 3,
+			"seconds": 84.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/SharedLibraryLoader.api.spec.js": {
-			"seconds": 5.3,
-			"samples": 3,
+			"seconds": 7.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/SharedSignupBlocks.api.spec.js": {
-			"seconds": 5.7,
-			"samples": 3,
+			"seconds": 16,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/SignupAdminEdits.api.spec.js": {
-			"seconds": 25.5,
-			"samples": 3,
+			"seconds": 25.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/TicketCapacity.api.spec.js": {
-			"seconds": 27,
-			"samples": 3,
+			"seconds": 26.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/TicketRefunds.api.spec.js": {
-			"seconds": 23.7,
-			"samples": 3,
+			"seconds": 68,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/TicketTypeOrder.api.spec.js": {
-			"seconds": 1.8,
-			"samples": 3,
+			"seconds": 2.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/TicketUnits.api.spec.js": {
-			"seconds": 21.3,
-			"samples": 3,
+			"seconds": 20.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/TicketsController.api.spec.js": {
-			"seconds": 28.2,
-			"samples": 3,
+			"seconds": 33.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/TimingConsumers.api.spec.js": {
-			"seconds": 7.3,
-			"samples": 3,
+			"seconds": 9.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-events/src/API/__tests__/VenueController.api.spec.js": {
-			"seconds": 8.7,
-			"samples": 3,
+			"seconds": 11.3,
+			"samples": 10,
+			"excluded": 0
+		},
+		"fair-finance/src/API/__tests__/BudgetArchive.api.spec.js": {
+			"seconds": 79.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/ConnectedSiteBudgetReconciliation.api.spec.js": {
-			"seconds": 8.4,
-			"samples": 3,
+			"seconds": 17.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/EventBudgetReconciliation.api.spec.js": {
-			"seconds": 15.1,
-			"samples": 3,
+			"seconds": 19.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/FinancialEntryBankOrigin.api.spec.js": {
-			"seconds": 18,
-			"samples": 3,
+			"seconds": 18.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/FinancialEntryEventCash.api.spec.js": {
-			"seconds": 13.8,
-			"samples": 3,
+			"seconds": 153.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/FinancialEntryEventFilter.api.spec.js": {
-			"seconds": 8.8,
-			"samples": 3,
+			"seconds": 8.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/FinancialEntryFocus.api.spec.js": {
-			"seconds": 4.6,
-			"samples": 3,
+			"seconds": 6.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/FinancialEntrySplitValidation.api.spec.js": {
-			"seconds": 12.6,
-			"samples": 3,
+			"seconds": 17.3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/FinancialEntryTagRoutes.api.spec.js": {
-			"seconds": 10,
-			"samples": 3,
+			"seconds": 17.3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/FinancialEntryTransfer.api.spec.js": {
-			"seconds": 19.7,
-			"samples": 3,
+			"seconds": 23.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/FinancialEntryUnbudgetedCount.api.spec.js": {
-			"seconds": 7.8,
-			"samples": 3,
+			"seconds": 7.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/FinancialEntryUnbudgetedFilter.api.spec.js": {
-			"seconds": 8.7,
-			"samples": 3,
+			"seconds": 10.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/FinancialEntryUnmatch.api.spec.js": {
-			"seconds": 5.2,
-			"samples": 3,
+			"seconds": 6.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-finance/src/API/__tests__/SavedSettlementReconciliation.api.spec.js": {
-			"seconds": 53.9,
-			"samples": 3,
+			"seconds": 79.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-form/src/API/__tests__/FairFormDateAnswers.api.spec.js": {
-			"seconds": 2.3,
-			"samples": 3,
+			"seconds": 2.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-form/src/API/__tests__/FairFormDatetimeAnswers.api.spec.js": {
-			"seconds": 1.9,
-			"samples": 3,
+			"seconds": 2.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-form/src/API/__tests__/FairFormPhoneAnswers.api.spec.js": {
-			"seconds": 4,
-			"samples": 3,
+			"seconds": 4.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-form/src/API/__tests__/FairFormUrlAnswers.api.spec.js": {
-			"seconds": 3.3,
-			"samples": 3,
+			"seconds": 3.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-form/src/API/__tests__/QuestionnaireResponses.api.spec.js": {
-			"seconds": 13.9,
-			"samples": 3,
+			"seconds": 14.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-form/src/API/__tests__/UrlPreview.api.spec.js": {
-			"seconds": 0.7,
-			"samples": 3,
+			"seconds": 1.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector-experimental/src/API/__tests__/ConnectedSitesBudget.api.spec.js": {
-			"seconds": 4.1,
-			"samples": 3,
+			"seconds": 8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector-experimental/src/API/__tests__/ConnectedSitesEnabled.api.spec.js": {
-			"seconds": 3.8,
-			"samples": 3,
+			"seconds": 4.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector-experimental/src/API/__tests__/ConnectedSitesExternalUpdates.api.spec.js": {
-			"seconds": 18.6,
-			"samples": 3,
+			"seconds": 22.6,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/ApiTokens.api.spec.js": {
-			"seconds": 37,
-			"samples": 3,
+			"seconds": 45.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/AuditLogController.api.spec.js": {
-			"seconds": 1.1,
-			"samples": 3,
+			"seconds": 2.1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/ConnectionController.api.spec.js": {
-			"seconds": 1.3,
-			"samples": 3,
+			"seconds": 1,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/DashboardController.api.spec.js": {
-			"seconds": 4.4,
-			"samples": 3,
+			"seconds": 5.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/ExternalUpdates.api.spec.js": {
-			"seconds": 17.7,
-			"samples": 3,
+			"seconds": 17.3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/MollieCredentials.api.spec.js": {
-			"seconds": 7.4,
-			"samples": 3,
+			"seconds": 10.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/NotificationsController.api.spec.js": {
-			"seconds": 5,
-			"samples": 3,
+			"seconds": 4.9,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/OAuthCallbackController.api.spec.js": {
-			"seconds": 11.1,
-			"samples": 3,
+			"seconds": 13.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/PaymentEndpoint.api.spec.js": {
-			"seconds": 13.4,
-			"samples": 3,
+			"seconds": 18.4,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/SettingsWriteController.api.spec.js": {
-			"seconds": 5,
-			"samples": 3,
+			"seconds": 6.8,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/Settlements.api.spec.js": {
-			"seconds": 264.3,
-			"samples": 3,
+			"seconds": 316.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/TelegramCredentials.api.spec.js": {
-			"seconds": 9.6,
-			"samples": 3,
+			"seconds": 11.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/TestPayment.api.spec.js": {
-			"seconds": 5.5,
-			"samples": 3,
+			"seconds": 6.7,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/Transaction.api.spec.js": {
-			"seconds": 21.1,
-			"samples": 3,
+			"seconds": 28.3,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/TransactionsList.api.spec.js": {
-			"seconds": 14.4,
-			"samples": 3,
+			"seconds": 17,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-payments-connector/src/API/__tests__/WebhookEndpoint.api.spec.js": {
-			"seconds": 6.4,
-			"samples": 3,
+			"seconds": 8.2,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-platform/src/API/__tests__/Connections.api.spec.js": {
-			"seconds": 33.2,
-			"samples": 3,
+			"seconds": 42,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-platform/src/API/__tests__/Health.api.spec.js": {
-			"seconds": 0.4,
-			"samples": 3,
+			"seconds": 0.5,
+			"samples": 10,
 			"excluded": 0
 		},
 		"fair-platform/src/API/__tests__/TokenRefresh.api.spec.js": {
-			"seconds": 27.6,
-			"samples": 3,
+			"seconds": 36.3,
+			"samples": 10,
 			"excluded": 0
 		}
 	}

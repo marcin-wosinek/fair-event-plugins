@@ -1523,10 +1523,19 @@ node scripts/check-api-shards.mjs --total=4
 `gh`. A file's duration runs from its first test start to its last test end.
 Only clean samples count, meaning every test ran once and passed or was
 skipped; samples with retries, failures or tests that never ran are reported
-per run and counted as `excluded`. A file that was never clean keeps the
+per run and counted as `excluded`. Each shard job's runner speed is divided
+out before the median is taken, and saved per run as `shardSpeeds`: GitHub's
+runners differ by up to 60% for the same work, and a slow one slows every file
+of its job alike (#2887). A file that was never clean keeps the
 median of its excluded samples with `samples: 0`. The known flaky
 `EventSignupHookBridge` spec is one of these. Review the timing diff and the
 check output (estimated minutes per shard) in the PR that refreshes them.
+
+Runner speed can only be told apart from slow files when the runs include at
+least two different shard assignments. Runs of one commit all use the same
+one, so a shard that happened to get slow runners looks like a shard of slow
+files; `refresh` warns about it. Refresh from those runs, dispatch the branch
+with the new assignment, then refresh again from both sets of runs.
 
 **Measuring a change.** Dispatch the baseline and the candidate together and
 in alternation, at least three of each per suite, so both see the same runner
@@ -1534,9 +1543,16 @@ image and caches. Then compare them:
 
 ```bash
 gh workflow run integration-tests.yml --ref <baseline-branch> -f suites=e2e; gh workflow run integration-tests.yml --ref <candidate-branch> -f suites=e2e
-node scripts/shard-timings.mjs report --suite=e2e --label=Before --run=<id> …
-node scripts/shard-timings.mjs report --suite=e2e --label=After --run=<id> …
+node scripts/shard-timings.mjs report --suite=e2e --label=Before --run=<before id> … --reference-run=<after id> …
+node scripts/shard-timings.mjs report --suite=e2e --label=After --run=<after id> … --reference-run=<before id> …
 ```
+
+Judge the balance by the **speed-adjusted** gap and slowest shard. The raw gap
+mostly shows which runners the shards got: with the speeds seen in #2887, even
+four equal E2E shards would have a median raw gap of 5–6 minutes.
+`--reference-run` adds the other side's runs to the speed estimate without
+listing them. Both reports must cover the same set of runs to share a scale,
+and without a second assignment the adjusted figures are left out.
 
 `report` gives, per run and as medians with ranges, the workflow elapsed
 time from first job start to last job end (queue delay excluded), each
