@@ -161,9 +161,12 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 			'put'
 		);
 		await fixture( 'mollie-status', { status: 'paid' }, 'put' );
+		await fixture( 'checkout-keys/hooks', { record: false }, 'put' );
 	} );
 
 	test.afterAll( async () => {
+		// One request or more per purchase the whole file made.
+		test.setTimeout( 120000 );
 		await removeCheckoutFixtures(
 			api,
 			adminHeaders,
@@ -501,6 +504,509 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 			} );
 			expect( changed.status ).toBe( 409 );
 			expect( changed.body.code ).toBe( 'idempotency_key_reused' );
+		} );
+	} );
+
+	test.describe( 'what a checkout answers and leaves behind (#2915)', () => {
+		const CONFIRMED = {
+			status: 'confirmed',
+			message:
+				'You have successfully registered! A confirmation email is on its way.',
+		};
+		const refusal = ( code, message ) => ( {
+			status: 409,
+			body: { code, message, data: { status: 409 } },
+		} );
+		const REUSED = refusal(
+			'idempotency_key_reused',
+			'This purchase was already submitted with different details. Reload the page and try again.'
+		);
+		const CLOSED = refusal(
+			'checkout_closed',
+			'This purchase has ended and can no longer be paid. Submit the form again to start a new one.'
+		);
+
+		const answer = ( value ) => ( {
+			question_key: 'favorite_color',
+			question_text: 'Favorite color?',
+			question_type: 'short_text',
+			answer_value: value,
+			display_order: 0,
+		} );
+
+		const record = () =>
+			fixture( 'checkout-keys/hooks', { record: true }, 'put' );
+		const hookCalls = () =>
+			fixture( 'checkout-keys/hooks', undefined, 'get' );
+		const names = ( calls ) => calls.map( ( { hook } ) => hook );
+
+		async function submissions( eventDateId ) {
+			const res = await api.get(
+				'/wp-json/fair-form/v1/questionnaire-responses',
+				{
+					headers: adminHeaders,
+					params: { event_date_id: eventDateId },
+				}
+			);
+			expect( res.ok() ).toBeTruthy();
+			return res.json();
+		}
+
+		const answerValues = async ( eventDateId ) =>
+			( await submissions( eventDateId ) ).map( ( submission ) =>
+				submission.answers.map( ( item ) => item.answer_value )
+			);
+
+		async function participantOf( email ) {
+			const res = await api.get(
+				'/wp-json/fair-audience/v1/participants',
+				{ headers: adminHeaders, params: { search: email } }
+			);
+			expect( res.ok() ).toBeTruthy();
+			return ( await res.json() ).filter(
+				( participant ) => participant.email === email
+			);
+		}
+
+		/**
+		 * Everything one purchase wrote, for comparing before and after a
+		 * request that must add nothing.
+		 *
+		 * @param {number|number[]} eventDateIds Event date ID(s).
+		 * @param {string}          email        Buyer email.
+		 * @return {Promise<Object>} Records and hook calls.
+		 */
+		const written = async ( eventDateIds, email ) => ( {
+			records: await state( eventDateIds ),
+			answers: await Promise.all(
+				[].concat( eventDateIds ).map( submissions )
+			),
+			participants: await participantOf( email ),
+			hooks: await hookCalls(),
+		} );
+
+		/**
+		 * Assert a payment_required answer, field by field, against the
+		 * transaction it names.
+		 *
+		 * @param {Object} result      Result of buy().
+		 * @param {Object} transaction The purchase's transaction record.
+		 * @param {number} amount      Expected amount.
+		 */
+		function expectPaymentRequired( result, transaction, amount ) {
+			expect( result ).toEqual( {
+				status: 200,
+				body: {
+					status: 'payment_required',
+					checkout_url: expect.any( String ),
+					transaction_id: transaction.id,
+					amount,
+					currency: 'EUR',
+				},
+			} );
+			const params = new URL( result.body.checkout_url ).searchParams;
+			expect( params.get( 'fair_payment_callback' ) ).toBe( 'true' );
+			expect( params.get( 'transaction_id' ) ).toBe(
+				String( transaction.id )
+			);
+			expect( transaction.access_token ).not.toBe( '' );
+			expect( params.get( 'token' ) ).toBe( transaction.access_token );
+		}
+
+		test( 'a free checkout confirms, saves consent and answers and fires its hook once', async () => {
+			const {
+				eventDateId,
+				typeIds: [ typeId ],
+			} = await createEvent( { ticketTypes: [ { name: 'Free' } ] } );
+			const email = uniqueEmail( 'free-full' );
+			const purchase = {
+				event_date_id: eventDateId,
+				ticket_type_id: typeId,
+				surname: 'Tester',
+				email,
+				quantity: 2,
+				mailing_opt_in: true,
+				questionnaire_answers: [ answer( 'Teal' ) ],
+				idempotency_key: newKey(),
+			};
+
+			await record();
+			const first = await buy( purchase );
+			expect( first ).toEqual( { status: 200, body: CONFIRMED } );
+
+			const after = await written( eventDateId, email );
+			const { signups, transactions, keys } = after.records;
+			expect( signups ).toHaveLength( 1 );
+			expect( signups[ 0 ] ).toMatchObject( {
+				status: 'confirmed',
+				mailing_opt_in: true,
+				transaction_id: null,
+			} );
+			expect( transactions ).toEqual( [] );
+			expect( keys[ 0 ] ).toMatchObject( {
+				state: 'completed',
+				hooks_fired: true,
+			} );
+
+			// The newsletter consent waits for its double opt-in.
+			expect( after.participants ).toHaveLength( 1 );
+			expect( after.participants[ 0 ] ).toMatchObject( {
+				id: signups[ 0 ].participant_id,
+				email_profile: 'marketing',
+				status: 'pending',
+			} );
+
+			// Saved after the hook, so linked to the participant it set.
+			expect( after.answers[ 0 ] ).toHaveLength( 1 );
+			expect( after.answers[ 0 ][ 0 ] ).toMatchObject( {
+				participant_id: signups[ 0 ].participant_id,
+				title: 'Event Signup',
+			} );
+			expect( await answerValues( eventDateId ) ).toEqual( [
+				[ 'Teal' ],
+			] );
+
+			expect( after.hooks ).toEqual( [
+				{
+					hook: 'signup_created',
+					args: [
+						signups[ 0 ].id,
+						eventDateId,
+						'Repeat Buyer',
+						email,
+						{
+							ticket_type_id: typeId,
+							quantity: 2,
+							ticket_option_ids: [],
+							ticket_activities: [ [], [] ],
+							activities_stored: true,
+							mailing_opt_in: true,
+						},
+						null,
+						'',
+						{ register_another_person: false, surname: 'Tester' },
+					],
+					signup_ids: [ signups[ 0 ].id ],
+					answered: [],
+					payment_started: false,
+				},
+			] );
+
+			expect( await buy( purchase ) ).toEqual( first );
+			expect( await written( eventDateId, email ) ).toEqual( after );
+		} );
+
+		test( 'a paid checkout answers with its payment, fires its hooks once and keeps consent', async () => {
+			const {
+				eventDateId,
+				typeIds: [ typeId ],
+			} = await createEvent( {
+				ticketTypes: [ { name: 'Paid', price: 12.5 } ],
+			} );
+			const before = ( await state( eventDateId ) ).mollie_create_count;
+			const email = uniqueEmail( 'paid-full' );
+			const fbp = 'fb.1.1700000000000.123456789';
+			const purchase = {
+				event_date_id: eventDateId,
+				ticket_type_id: typeId,
+				email,
+				quantity: 2,
+				mailing_opt_in: true,
+				marketing_consent: true,
+				meta_fbp: fbp,
+				questionnaire_answers: [ answer( 'Amber' ) ],
+				idempotency_key: newKey(),
+			};
+
+			await record();
+			const first = await buy( purchase );
+
+			const after = await written( eventDateId, email );
+			const { signups, transactions, keys } = after.records;
+			expect( signups ).toHaveLength( 1 );
+			expect( transactions ).toHaveLength( 1 );
+			expectPaymentRequired( first, transactions[ 0 ], 25 );
+			expect( signups[ 0 ] ).toMatchObject( {
+				status: 'pending_payment',
+				mailing_opt_in: true,
+				transaction_id: transactions[ 0 ].id,
+			} );
+			expect( transactions[ 0 ].metadata ).toMatchObject( {
+				source: 'fair-events-get-tickets',
+				signup_id: signups[ 0 ].id,
+				email,
+				meta_consent: true,
+				meta_fbp: fbp,
+			} );
+			expect( keys[ 0 ] ).toMatchObject( {
+				state: 'completed',
+				hooks_fired: true,
+			} );
+			expect( after.participants ).toHaveLength( 1 );
+			expect( after.participants[ 0 ].email_profile ).toBe( 'marketing' );
+			expect( await answerValues( eventDateId ) ).toEqual( [
+				[ 'Amber' ],
+			] );
+
+			// Hook, answers, transaction hook, then the payment.
+			const [ signupId ] = keys[ 0 ].signup_ids;
+			expect( names( after.hooks ) ).toEqual( [
+				'signup_created',
+				'transaction_created',
+			] );
+			expect( after.hooks[ 0 ].args[ 5 ] ).toBe( transactions[ 0 ].id );
+			expect( after.hooks[ 0 ] ).toMatchObject( {
+				answered: [],
+				payment_started: false,
+			} );
+			expect( after.hooks[ 1 ] ).toMatchObject( {
+				args: [ transactions[ 0 ].id, [ signupId ] ],
+				answered: [ signupId ],
+				payment_started: false,
+			} );
+
+			expect( await buy( purchase ) ).toEqual( first );
+			const replayed = await written( eventDateId, email );
+			expect( replayed ).toEqual( after );
+			expect( replayed.records.mollie_create_count - before ).toBe( 1 );
+
+			// Once paid, the key answers like a free purchase.
+			await pay( signupId );
+			expect( await buy( purchase ) ).toEqual( {
+				status: 200,
+				body: CONFIRMED,
+			} );
+			expect( await hookCalls() ).toEqual( after.hooks );
+		} );
+
+		test( 'a multiple-date checkout saves each signup’s answers after its own hook', async () => {
+			const {
+				eventDateId,
+				occurrenceIds,
+				typeIds: [ typeId ],
+			} = await createEvent( {
+				rrule: 'FREQ=WEEKLY;COUNT=3',
+				ticketTypes: [
+					{
+						name: 'Pick dates',
+						price: 8,
+						scope: 'multiple_instances',
+					},
+				],
+			} );
+			const dates = occurrenceIds.slice( 0, 2 );
+			const email = uniqueEmail( 'multi-full' );
+			const purchase = {
+				event_date_id: eventDateId,
+				ticket_type_id: typeId,
+				event_date_ids: dates,
+				email,
+				questionnaire_answers: [ answer( 'Olive' ) ],
+				idempotency_key: newKey(),
+			};
+
+			await record();
+			const first = await buy( purchase );
+			const after = await written( dates, email );
+			const { transactions, keys } = after.records;
+			expect( transactions ).toHaveLength( 1 );
+			expectPaymentRequired( first, transactions[ 0 ], 16 );
+
+			const [ one, two ] = keys[ 0 ].signup_ids;
+			expect(
+				after.hooks.map( ( { hook, signup_ids: ids, answered } ) => [
+					hook,
+					ids,
+					answered,
+				] )
+			).toEqual( [
+				[ 'signup_created', [ one ], [] ],
+				[ 'signup_created', [ two ], [ one ] ],
+				[ 'transaction_created', [ one, two ], [ one, two ] ],
+			] );
+			expect( after.answers.map( ( list ) => list.length ) ).toEqual( [
+				1, 1,
+			] );
+
+			expect( await buy( purchase ) ).toEqual( first );
+			expect( await written( dates, email ) ).toEqual( after );
+		} );
+
+		test( 'a free checkout cut off after its hooks confirms without running them again', async () => {
+			const { eventDateId } = await createEvent();
+			const email = uniqueEmail( 'free-resumed' );
+			const purchase = {
+				event_date_id: eventDateId,
+				email,
+				questionnaire_answers: [ answer( 'Coral' ) ],
+				idempotency_key: newKey(),
+			};
+
+			await record();
+			const first = await buy( purchase );
+			expect( first ).toEqual( { status: 200, body: CONFIRMED } );
+			const after = await written( eventDateId, email );
+			await fixture( 'checkout-keys/rewind', {
+				event_date_ids: [ eventDateId ],
+				reopen: true,
+			} );
+			await fixture( 'checkout-keys/expire-claims', {
+				event_date_ids: [ eventDateId ],
+			} );
+			expect( ( await state( eventDateId ) ).keys[ 0 ] ).toMatchObject( {
+				state: 'open',
+				hooks_fired: true,
+			} );
+
+			expect( await buy( purchase ) ).toEqual( first );
+			expect( await written( eventDateId, email ) ).toEqual( after );
+		} );
+
+		test( 'a paid checkout cut off after its hooks answers like an uninterrupted one', async () => {
+			const {
+				eventDateId,
+				typeIds: [ typeId ],
+			} = await createEvent( {
+				ticketTypes: [ { name: 'Paid', price: 15 } ],
+			} );
+			const email = uniqueEmail( 'paid-resumed' );
+			const purchase = {
+				event_date_id: eventDateId,
+				ticket_type_id: typeId,
+				email,
+				questionnaire_answers: [ answer( 'Indigo' ) ],
+				idempotency_key: newKey(),
+			};
+
+			await record();
+			await fixture(
+				'checkout-keys/faults',
+				{ fail_mollie_creates: 1 },
+				'put'
+			);
+			expect( ( await buy( purchase ) ).status ).toBeGreaterThanOrEqual(
+				400
+			);
+			const interrupted = await written( eventDateId, email );
+			expect( interrupted.records.keys[ 0 ] ).toMatchObject( {
+				state: 'open',
+				hooks_fired: true,
+			} );
+			expect( names( interrupted.hooks ) ).toEqual( [
+				'signup_created',
+				'transaction_created',
+			] );
+
+			const resumed = await buy( purchase );
+			const after = await written( eventDateId, email );
+			expect( after.hooks ).toEqual( interrupted.hooks );
+			expect( after.answers ).toEqual( interrupted.answers );
+			expect( after.answers[ 0 ] ).toHaveLength( 1 );
+			expect( after.participants ).toEqual( interrupted.participants );
+			expect( after.records.signups ).toEqual(
+				interrupted.records.signups
+			);
+			expect( after.records.transactions ).toHaveLength( 1 );
+			expectPaymentRequired(
+				resumed,
+				after.records.transactions[ 0 ],
+				15
+			);
+
+			// The same purchase by someone else, never interrupted, gets
+			// the same answer for its own transaction.
+			const whole = await buy( {
+				...purchase,
+				email: uniqueEmail( 'paid-whole' ),
+				idempotency_key: newKey(),
+			} );
+			const { transactions } = await state( eventDateId );
+			expectPaymentRequired( whole, transactions[ 1 ], 15 );
+			expect( Object.keys( whole.body ) ).toEqual(
+				Object.keys( resumed.body )
+			);
+		} );
+
+		test( 'a checkout saved without its answers takes them from the request that finishes it', async () => {
+			const {
+				eventDateId,
+				typeIds: [ typeId ],
+			} = await createEvent( {
+				ticketTypes: [ { name: 'Paid', price: 6 } ],
+			} );
+			const email = uniqueEmail( 'older' );
+			const purchase = {
+				event_date_id: eventDateId,
+				ticket_type_id: typeId,
+				email,
+				questionnaire_answers: [ answer( 'Sienna' ) ],
+				idempotency_key: newKey(),
+			};
+
+			await record();
+			await fixture(
+				'checkout-keys/faults',
+				{ crash_transaction_creates: 1 },
+				'put'
+			);
+			expect( ( await buy( purchase ) ).status ).toBe( 500 );
+			expect( await hookCalls() ).toEqual( [] );
+			expect( await submissions( eventDateId ) ).toEqual( [] );
+			await fixture( 'checkout-keys/rewind', {
+				event_date_ids: [ eventDateId ],
+				drop_answers: true,
+			} );
+			await fixture( 'checkout-keys/expire-claims', {
+				event_date_ids: [ eventDateId ],
+			} );
+
+			const finished = await buy( purchase );
+			const { transactions } = await state( eventDateId );
+			expectPaymentRequired( finished, transactions[ 0 ], 6 );
+			expect( names( await hookCalls() ) ).toEqual( [
+				'signup_created',
+				'transaction_created',
+			] );
+			expect( await answerValues( eventDateId ) ).toEqual( [
+				[ 'Sienna' ],
+			] );
+		} );
+
+		test( 'a refused repeat answers with its full error and adds nothing', async () => {
+			const {
+				eventDateId,
+				typeIds: [ typeId ],
+			} = await createEvent( {
+				ticketTypes: [ { name: 'Paid', price: 10 } ],
+			} );
+			const email = uniqueEmail( 'refused' );
+			const purchase = {
+				event_date_id: eventDateId,
+				ticket_type_id: typeId,
+				email,
+				questionnaire_answers: [ answer( 'Red' ) ],
+				idempotency_key: newKey(),
+			};
+
+			await record();
+			expect( ( await buy( purchase ) ).status ).toBe( 200 );
+			const open = await written( eventDateId, email );
+			for ( const change of [
+				{ quantity: 2 },
+				{ mailing_opt_in: true },
+				{ questionnaire_answers: [ answer( 'Blue' ) ] },
+			] ) {
+				expect( await buy( { ...purchase, ...change } ) ).toEqual(
+					REUSED
+				);
+			}
+			expect( await written( eventDateId, email ) ).toEqual( open );
+
+			await fail( open.records.signups[ 0 ].id );
+			const closed = await written( eventDateId, email );
+			expect( await buy( purchase ) ).toEqual( CLOSED );
+			expect( await written( eventDateId, email ) ).toEqual( closed );
+			expect( closed.hooks ).toEqual( open.hooks );
 		} );
 	} );
 
