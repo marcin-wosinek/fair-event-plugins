@@ -5,6 +5,7 @@ import {
 	aggregateSamples,
 	fileSamples,
 	formatReport,
+	jobSpeeds,
 	latestShardFolders,
 	median,
 	parseOptions,
@@ -131,6 +132,57 @@ test( 'timings are the median of clean samples; excluded ones stay counted', () 
 	// Never clean: keeps its observed cost, marked with samples: 0.
 	assert.deepEqual( files.a, { seconds: 40, samples: 0, excluded: 3 } );
 	assert.equal( median( [] ), undefined );
+} );
+
+const FILE_SECONDS = { a: 40, b: 30, c: 20, d: 10 };
+const job = ( speed, ids ) =>
+	[ ...ids ].map( ( id ) => ( {
+		id,
+		seconds: FILE_SECONDS[ id ] * speed,
+		clean: true,
+	} ) );
+
+test( 'runner speed is told apart from file duration across assignments', () => {
+	// Shard ab always got a slow runner; the second assignment reveals it.
+	const jobs = [
+		job( 1.2, 'ab' ),
+		job( 0.8, 'cd' ),
+		job( 1.2, 'ab' ),
+		job( 0.8, 'cd' ),
+		job( 1, 'ac' ),
+		job( 1, 'bd' ),
+	];
+	const { speeds, linked } = jobSpeeds( jobs );
+	assert.equal( linked, true );
+	[ 1.2, 0.8, 1.2, 0.8, 1, 1 ].forEach( ( speed, index ) =>
+		assert.ok(
+			Math.abs( speeds[ index ] - speed ) < 1e-6,
+			`job ${ index }: ${ speeds[ index ] }`
+		)
+	);
+} );
+
+test( 'retried samples and empty files do not affect runner speed', () => {
+	const { speeds } = jobSpeeds( [
+		[
+			...job( 1, 'ab' ),
+			{ id: 'c', seconds: 900, clean: false },
+			{ id: 'd', seconds: 0, clean: true },
+		],
+		job( 1, 'abcd' ),
+	] );
+	assert.deepEqual( speeds, [ 1, 1 ] );
+} );
+
+test( 'runs sharing one assignment cannot separate speed from duration', () => {
+	const { speeds, linked } = jobSpeeds( [
+		job( 1.2, 'ab' ),
+		job( 0.8, 'cd' ),
+		job( 1.2, 'ab' ),
+		job( 0.8, 'cd' ),
+	] );
+	assert.equal( linked, false );
+	assert.ok( speeds.every( Number.isFinite ) );
 } );
 
 test( 'only the latest attempt of each shard artifact is read', () => {
@@ -265,6 +317,15 @@ test( 'run figures exclude queue time and use per-shard test time', () => {
 	const e2e = runFigures( metadata, [ { reports: [ { report } ] } ], 'e2e' );
 	assert.deepEqual( e2e.shardMinutes, [ 2 ] );
 
+	assert.equal( figures.adjustedGap, undefined );
+	const adjusted = runFigures( metadata, apiShards, 'api', [ 1.5, 0.5 ] );
+	assert.deepEqual( adjusted.adjusted, [ 4, 2 ] );
+	assert.equal( adjusted.gap, 5 );
+	assert.match(
+		formatReport( 'After', [ { run: '1', figures: adjusted } ] ),
+		/\| Fastest-to-slowest gap, speed-adjusted \| 2\.0 \(2\.0–2\.0\) \|/
+	);
+
 	const markdown = formatReport( 'After', [
 		{ run: '1', figures },
 		{ run: '2', figures: { ...figures, attempt: 2 } },
@@ -277,6 +338,7 @@ test( 'run figures exclude queue time and use per-shard test time', () => {
 		markdown,
 		/\| Slowest shard, test time \| 6\.0 \(6\.0–6\.0\) \|/
 	);
+	assert.doesNotMatch( markdown, /speed-adjusted/ );
 } );
 
 test( 'options name a command, a suite and at least one run', () => {
@@ -288,13 +350,29 @@ test( 'options name a command, a suite and at least one run', () => {
 			'--run=2',
 			'--label=Before',
 		] ),
-		{ command: 'report', suite: 'api', runs: [ '1', '2' ], label: 'Before' }
+		{
+			command: 'report',
+			suite: 'api',
+			runs: [ '1', '2' ],
+			referenceRuns: [],
+			label: 'Before',
+		}
+	);
+	assert.deepEqual(
+		parseOptions( [
+			'report',
+			'--suite=e2e',
+			'--run=1',
+			'--reference-run=3',
+		] ).referenceRuns,
+		[ '3' ]
 	);
 	for ( const args of [
 		[],
 		[ 'refresh', '--suite=unit', '--run=1' ],
 		[ 'refresh', '--suite=e2e' ],
 		[ 'refresh', '--suite=e2e', '--run=abc' ],
+		[ 'report', '--suite=e2e', '--run=1', '--reference-run=abc' ],
 	] ) {
 		assert.throws(
 			() => parseOptions( args ),
