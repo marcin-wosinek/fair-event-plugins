@@ -3,8 +3,8 @@
  * Plugin Name: Fair Events E2E Data Deletion
  * Description: Test-only fixtures for a subscriber deleting their own data
  *              from the manage-subscription page: add records related to a
- *              participant, read what a deletion left behind, and make the
- *              next deletion fail. Loaded ONLY inside the Playwright wp-env
+ *              participant, store form responses, read what a deletion left
+ *              behind, and make the next deletion fail. Loaded ONLY inside the Playwright wp-env
  *              instance (mounted via the `mappings` entry in .wp-env.json).
  *              Never shipped to production and never mounted by the dev
  *              `docker compose` stack.
@@ -31,6 +31,33 @@ add_filter(
 
 		$wpdb->suppress_errors( true );
 		return 'SELECT fair_e2e_data_deletion_failed_on_purpose FROM';
+	}
+);
+
+// Fail the deletion of one form response's answers, or of the response itself.
+add_filter(
+	'query',
+	static function ( $query ) {
+		global $wpdb;
+
+		$columns = array(
+			'answers'     => 'submission_id',
+			'submissions' => 'id',
+		);
+		foreach ( $columns as $table => $column ) {
+			$delete = "DELETE FROM `{$wpdb->prefix}fair_audience_questionnaire_{$table}` WHERE `{$column}` = ";
+			if ( 0 !== strpos( $query, $delete ) ) {
+				continue;
+			}
+
+			$fault = get_option( 'fair_e2e_fail_form_deletion' );
+			if ( is_array( $fault ) && $table === $fault['table'] && (int) substr( $query, strlen( $delete ) ) === $fault['submission_id'] ) {
+				$wpdb->suppress_errors( true );
+				return 'SELECT fair_e2e_form_deletion_failed_on_purpose FROM';
+			}
+		}
+
+		return $query;
 	}
 );
 
@@ -196,6 +223,117 @@ add_action(
 					$wpdb->delete( $wpdb->prefix . 'fair_events_signups', array( 'id' => absint( $request->get_param( 'signup_id' ) ) ), array( '%d' ) );
 
 					return rest_ensure_response( array( 'deleted' => true ) );
+				},
+			)
+		);
+
+		$submissions_table = $GLOBALS['wpdb']->prefix . 'fair_audience_questionnaire_submissions';
+		$answers_table     = $GLOBALS['wpdb']->prefix . 'fair_audience_questionnaire_answers';
+
+		// Form responses stored as given: add one with its answers (or only
+		// answers, for `submission_id` without a response), read the rows
+		// left for some IDs, and remove them.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/data-deletion/form-responses',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'permission_callback' => $admin_only,
+					'callback'            => static function ( WP_REST_Request $request ) use ( $submissions_table, $answers_table ) {
+						global $wpdb;
+
+						$submission_id = absint( $request->get_param( 'submission_id' ) );
+						if ( ! $submission_id ) {
+							$participant_id = absint( $request->get_param( 'participant_id' ) );
+							$wpdb->insert(
+								$submissions_table,
+								array(
+									'participant_id' => $participant_id ? $participant_id : null,
+									'title'          => 'Fair Form',
+									'form_id'        => sanitize_text_field( (string) $request->get_param( 'form_id' ) ),
+								),
+								array( '%d', '%s', '%s' )
+							);
+							$submission_id = (int) $wpdb->insert_id;
+						}
+
+						foreach ( (array) $request->get_param( 'answers' ) as $position => $answer ) {
+							$wpdb->insert(
+								$answers_table,
+								array(
+									'submission_id' => $submission_id,
+									'question_key'  => 'question-' . $position,
+									'question_text' => 'Question ' . $position,
+									'question_type' => sanitize_key( $answer['type'] ?? 'short_text' ),
+									'answer_value'  => sanitize_text_field( (string) $answer['value'] ),
+									'display_order' => $position,
+								),
+								array( '%d', '%s', '%s', '%s', '%s', '%d' )
+							);
+						}
+
+						return rest_ensure_response( array( 'id' => $submission_id ) );
+					},
+				),
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'permission_callback' => $admin_only,
+					'callback'            => static function ( WP_REST_Request $request ) use ( $submissions_table, $answers_table ) {
+						global $wpdb;
+
+						$stored = array();
+						foreach ( wp_parse_id_list( $request->get_param( 'ids' ) ) as $id ) {
+							$submission = $wpdb->get_row( $wpdb->prepare( 'SELECT participant_id FROM %i WHERE id = %d', $submissions_table, $id ), ARRAY_A );
+
+							$stored[ $id ] = array(
+								'submission'     => null !== $submission,
+								'participant_id' => isset( $submission['participant_id'] ) ? (int) $submission['participant_id'] : null,
+								'answers'        => $wpdb->get_col( $wpdb->prepare( 'SELECT answer_value FROM %i WHERE submission_id = %d ORDER BY display_order ASC', $answers_table, $id ) ),
+							);
+						}
+
+						return rest_ensure_response( (object) $stored );
+					},
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'permission_callback' => $admin_only,
+					'callback'            => static function ( WP_REST_Request $request ) use ( $submissions_table, $answers_table ) {
+						global $wpdb;
+
+						foreach ( wp_parse_id_list( $request->get_param( 'ids' ) ) as $id ) {
+							$wpdb->delete( $answers_table, array( 'submission_id' => $id ), array( '%d' ) );
+							$wpdb->delete( $submissions_table, array( 'id' => $id ), array( '%d' ) );
+						}
+
+						return rest_ensure_response( array( 'deleted' => true ) );
+					},
+				),
+			)
+		);
+
+		// Make deleting one response's `answers`, or its row in `submissions`,
+		// fail. Without a table, stop doing so.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/data-deletion/fail-form-response',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => $admin_only,
+				'callback'            => static function ( WP_REST_Request $request ) {
+					$table = sanitize_key( (string) $request->get_param( 'table' ) );
+					if ( $table ) {
+						$fault = array(
+							'table'         => $table,
+							'submission_id' => absint( $request->get_param( 'submission_id' ) ),
+						);
+						update_option( 'fair_e2e_fail_form_deletion', $fault, false );
+					} else {
+						delete_option( 'fair_e2e_fail_form_deletion' );
+					}
+
+					return rest_ensure_response( array( 'enabled' => (bool) $table ) );
 				},
 			)
 		);

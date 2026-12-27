@@ -3,14 +3,16 @@
  * manage-subscription page (#1777).
  *
  * The page asks for confirmation in a dialog that names the profile and
- * says what is deleted and what is kept. Opening, cancelling or dismissing
+ * says what is deleted and what is kept, and erases the form responses
+ * linked to the profile with their answers (#2937). Opening, cancelling or dismissing
  * it changes nothing; only a confirmed request carrying the proof issued
  * with the page deletes. Without scripting the same confirmation is a page.
  * Fixtures are created through the admin REST API and the test-only
  * `fair-e2e/v1/data-deletion` routes, and removed afterwards.
  */
 
-import { test, expect, request } from '@playwright/test';
+import { request } from '@playwright/test';
+import { test, expect } from './support/plugin-state.js';
 
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
@@ -38,6 +40,8 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 	let api;
 	let visitor;
 	const subscribers = [];
+	const responseIds = [];
+	const mediaIds = [];
 
 	async function createSubscriber( { withEmail = true } = {} ) {
 		const email = withEmail ? uniqueEmail( 'delete-my-data' ) : '';
@@ -142,6 +146,63 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 		expect( res.ok() ).toBeTruthy();
 	}
 
+	// A form response stored as given. Without a participant it is anonymous.
+	async function createResponse( data ) {
+		const res = await api.post( `${ FIXTURES_PATH }/form-responses`, {
+			headers: authHeaders,
+			data,
+		} );
+		expect( res.ok() ).toBeTruthy();
+		const { id } = await res.json();
+		responseIds.push( id );
+		return id;
+	}
+
+	async function storedResponses( ids ) {
+		const res = await api.get( `${ FIXTURES_PATH }/form-responses`, {
+			headers: authHeaders,
+			params: { ids: ids.join( ',' ) },
+		} );
+		expect( res.ok() ).toBeTruthy();
+		return res.json();
+	}
+
+	const ERASED = { submission: false, participant_id: null, answers: [] };
+
+	async function expectErased( ids ) {
+		expect( await storedResponses( ids ) ).toEqual(
+			Object.fromEntries( ids.map( ( id ) => [ id, ERASED ] ) )
+		);
+	}
+
+	async function setResponseDeletionFails( table, submissionId ) {
+		const res = await api.post( `${ FIXTURES_PATH }/fail-form-response`, {
+			headers: authHeaders,
+			data: { table, submission_id: submissionId },
+		} );
+		expect( res.ok() ).toBeTruthy();
+	}
+
+	// The anonymization service, called directly for a participant.
+	async function anonymize( subscriber ) {
+		const res = await api.post(
+			'/wp-json/fair-e2e/v1/ticket-transfers/anonymize',
+			{
+				headers: authHeaders,
+				data: { participant_id: subscriber.id },
+			}
+		);
+		expect( res.ok() ).toBeTruthy();
+		return ( await res.json() ).anonymized;
+	}
+
+	async function confirmDeletion( page ) {
+		const dialog = await openDialog( page );
+		await dialog
+			.locator( '.fair-audience-delete-confirmation-submit' )
+			.click();
+	}
+
 	const openDialog = async ( page ) => {
 		await page
 			.locator( '.fair-audience-subscription-delete-button' )
@@ -170,9 +231,22 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 
 	test.afterEach( async () => {
 		await setDeletionFails( false );
+		await setResponseDeletionFails( '', 0 );
 	} );
 
 	test.afterAll( async () => {
+		if ( responseIds.length ) {
+			await api.delete( `${ FIXTURES_PATH }/form-responses`, {
+				headers: authHeaders,
+				params: { ids: responseIds.join( ',' ) },
+			} );
+		}
+		for ( const id of mediaIds ) {
+			await api.delete( `/wp-json/wp/v2/media/${ id }`, {
+				headers: authHeaders,
+				params: { force: true },
+			} );
+		}
 		for ( const subscriber of subscribers ) {
 			await api.delete( `${ FIXTURES_PATH }/related-records`, {
 				headers: authHeaders,
@@ -405,7 +479,7 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 		await expect(
 			page.locator( '.fair-audience-subscription-message.error' )
 		).toContainText(
-			'Your data could not be deleted and nothing was changed.'
+			'Your data could not be fully deleted. Some of it may already be deleted. Please try again.'
 		);
 		await expectUntouched( subscriber );
 
@@ -414,6 +488,191 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 		await dialog
 			.locator( '.fair-audience-delete-confirmation-submit' )
 			.click();
+
+		await expect(
+			page.locator( '.fair-audience-subscription-message.success' )
+		).toBeVisible();
+		await expectDeleted( subscriber );
+	} );
+
+	test( 'deleting erases every linked form response and only those', async ( {
+		page,
+	} ) => {
+		const subscriber = await createSubscriber();
+		const other = await createSubscriber();
+		const form = `deletion-${ subscriber.id }`;
+
+		const mediaRes = await api.post( '/wp-json/wp/v2/media', {
+			headers: {
+				...authHeaders,
+				'Content-Type': 'text/plain',
+				'Content-Disposition': `attachment; filename="${ form }.txt"`,
+			},
+			data: Buffer.from( 'notes' ),
+		} );
+		expect( mediaRes.status() ).toBe( 201 );
+		const mediaId = ( await mediaRes.json() ).id;
+		mediaIds.push( mediaId );
+
+		const linked = [
+			await createResponse( {
+				participant_id: subscriber.id,
+				form_id: form,
+				answers: [ { value: 'Synthetic' }, { value: 'Vegan' } ],
+			} ),
+			await createResponse( {
+				participant_id: subscriber.id,
+				form_id: `${ form }-second`,
+				answers: [ { type: 'file_upload', value: String( mediaId ) } ],
+			} ),
+			await createResponse( {
+				participant_id: subscriber.id,
+				form_id: form,
+				answers: [],
+			} ),
+		];
+
+		// All of these name the subscriber's email, but none is linked.
+		const sameEmail = [ { type: 'email', value: subscriber.email } ];
+		const otherResponse = await createResponse( {
+			participant_id: other.id,
+			form_id: form,
+			answers: sameEmail,
+		} );
+		const anonymous = await createResponse( {
+			form_id: form,
+			answers: sameEmail,
+		} );
+		const orphaned = await createResponse( {
+			submission_id: 900000000 + subscriber.id,
+			answers: sameEmail,
+		} );
+		const unrelated = [ otherResponse, anonymous, orphaned ];
+		const before = await storedResponses( unrelated );
+		expect( before ).toEqual( {
+			[ otherResponse ]: {
+				submission: true,
+				participant_id: other.id,
+				answers: [ subscriber.email ],
+			},
+			[ anonymous ]: {
+				submission: true,
+				participant_id: null,
+				answers: [ subscriber.email ],
+			},
+			[ orphaned ]: {
+				submission: false,
+				participant_id: null,
+				answers: [ subscriber.email ],
+			},
+		} );
+
+		await page.goto( subscriber.url );
+		await expect( await openDialog( page ) ).toContainText(
+			'Files you uploaded with your questionnaire answers are kept.'
+		);
+		await page.keyboard.press( 'Escape' );
+		await confirmDeletion( page );
+		await expect(
+			page.locator( '.fair-audience-subscription-message.success' )
+		).toBeVisible();
+
+		await expectDeleted( subscriber );
+		await expectErased( linked );
+		expect( await storedResponses( unrelated ) ).toEqual( before );
+		const media = await api.get( `/wp-json/wp/v2/media/${ mediaId }`, {
+			headers: authHeaders,
+		} );
+		expect( media.status() ).toBe( 200 );
+
+		// Repeating the completed erasure succeeds and changes nothing.
+		expect( await anonymize( subscriber ) ).toBe( true );
+		await expectDeleted( subscriber );
+		await expectErased( linked );
+		expect( await storedResponses( unrelated ) ).toEqual( before );
+		await expectUntouched( other );
+	} );
+
+	test( 'a failed answer deletion keeps the response linked for a retry', async ( {
+		page,
+	} ) => {
+		const subscriber = await createSubscriber();
+		const first = await createResponse( {
+			participant_id: subscriber.id,
+			form_id: 'deletion-retry',
+			answers: [ { value: 'First' } ],
+		} );
+		const second = await createResponse( {
+			participant_id: subscriber.id,
+			form_id: 'deletion-retry',
+			answers: [ { value: 'Second' } ],
+		} );
+
+		await setResponseDeletionFails( 'answers', second );
+		await page.goto( subscriber.url );
+		await confirmDeletion( page );
+
+		await expect(
+			page.locator( '.fair-audience-subscription-message.error' )
+		).toContainText(
+			'Your data could not be fully deleted. Some of it may already be deleted. Please try again.'
+		);
+		await expectUntouched( subscriber );
+		await expectErased( [ first ] );
+		expect( await storedResponses( [ second ] ) ).toEqual( {
+			[ second ]: {
+				submission: true,
+				participant_id: subscriber.id,
+				answers: [ 'Second' ],
+			},
+		} );
+
+		await setResponseDeletionFails( '', 0 );
+		await confirmDeletion( page );
+		await expect(
+			page.locator( '.fair-audience-subscription-message.success' )
+		).toBeVisible();
+		await expectDeleted( subscriber );
+		await expectErased( [ first, second ] );
+	} );
+
+	test( 'an already anonymized profile can have its responses erased again', async () => {
+		const subscriber = await createSubscriber();
+		expect( await anonymize( subscriber ) ).toBe( true );
+		const late = await createResponse( {
+			participant_id: subscriber.id,
+			form_id: 'deletion-late',
+			answers: [ { value: 'Late' } ],
+		} );
+
+		await setResponseDeletionFails( 'answers', late );
+		expect( await anonymize( subscriber ) ).toBe( false );
+		expect( await storedResponses( [ late ] ) ).toEqual( {
+			[ late ]: {
+				submission: true,
+				participant_id: subscriber.id,
+				answers: [ 'Late' ],
+			},
+		} );
+
+		await setResponseDeletionFails( '', 0 );
+		expect( await anonymize( subscriber ) ).toBe( true );
+		await expectErased( [ late ] );
+		await expectDeleted( subscriber );
+	} );
+
+	test( 'without Fair Form the profile is still deleted', async ( {
+		page,
+		pluginState,
+	} ) => {
+		const subscriber = await createSubscriber();
+		pluginState.deactivate( 'fair-form' );
+
+		await page.goto( subscriber.url );
+		const dialog = await openDialog( page );
+		await expect( dialog ).not.toContainText( 'questionnaire answers' );
+		await page.keyboard.press( 'Escape' );
+		await confirmDeletion( page );
 
 		await expect(
 			page.locator( '.fair-audience-subscription-message.success' )
