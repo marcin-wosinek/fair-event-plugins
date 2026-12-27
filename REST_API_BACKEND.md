@@ -845,7 +845,12 @@ sub-route) expose:
     the URL and fetches the stash once from
     `GET fair-audience/v1/event-signup/resume`, a route fair-audience names
     in its `fair_events_signup_render_before_form` fragment.
--   **`fair_events_signup_ticket_type_error` filter** — `GetTicketsController::create_signup()`
+-   **Ticket eligibility** — `Services\TicketEligibility` holds the rules for
+    which tickets a buyer may purchase: the ticket type, its restrictions and
+    A la carta quote, the chosen occurrences, the activities, and refusing a
+    ticket without a price. `GetTicketsController` decides when each rule
+    runs, since the other checks and filters listed here sit between them.
+-   **`fair_events_signup_ticket_type_error` filter** — `TicketEligibility::ticket_type()`
     runs this right after a submitted ticket type is validated and confirmed
     not disabled: `apply_filters( 'fair_events_signup_ticket_type_error', null, $ticket_type_id, $event_date_id, $participant_token, $request_context )`.
     Returning a `WP_Error` rejects the signup with that error (fair-audience
@@ -872,7 +877,7 @@ sub-route) expose:
     `ambiguous_activity_selection`. One selection is never copied across the
     quantity, and the quantity is never reduced to fit it.
 -   **Activity selection and pricing are owned by fair-events.**
-    `GetTicketsController::create_signup()` validates each distinct selection
+    `TicketEligibility::unit_options()` validates each distinct selection
     among the purchase's tickets with
     `FairEvents\Services\ActivitySelection::validate()` — unconditionally
     (outside the `if ( $ticket_type_id )` block, so a global
