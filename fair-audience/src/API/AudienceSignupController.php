@@ -131,39 +131,12 @@ class AudienceSignupController extends WP_REST_Controller {
 							'required' => false,
 							'default'  => 0,
 						),
+						// No 'type' or item schema: Fair Form owns the question
+						// types and their validation, and answers are ignored
+						// without it.
 						'questionnaire_answers' => array(
-							'type'     => 'array',
 							'required' => false,
 							'default'  => array(),
-							'items'    => array(
-								'type'       => 'object',
-								'properties' => array(
-									'question_key'  => array(
-										'type'     => 'string',
-										'required' => true,
-										'sanitize_callback' => 'sanitize_key',
-									),
-									'question_text' => array(
-										'type'     => 'string',
-										'required' => true,
-										'sanitize_callback' => 'sanitize_text_field',
-									),
-									'question_type' => array(
-										'type'     => 'string',
-										'required' => true,
-										'enum'     => array( 'radio', 'checkbox', 'short_text', 'long_text', 'select', 'number', 'date' ),
-									),
-									'answer_value'  => array(
-										'type'     => 'string',
-										'required' => true,
-										'sanitize_callback' => 'sanitize_text_field',
-									),
-									'display_order' => array(
-										'type'     => 'integer',
-										'required' => true,
-									),
-								),
-							),
 						),
 					),
 				),
@@ -181,15 +154,14 @@ class AudienceSignupController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
 	public function create_item( $request ) {
-		$name                  = $request->get_param( 'name' );
-		$surname               = $request->get_param( 'surname' );
-		$email                 = $request->get_param( 'email' );
-		$instagram             = $request->get_param( 'instagram' );
-		$keep_informed         = $request->get_param( 'keep_informed' );
-		$questionnaire_answers = $request->get_param( 'questionnaire_answers' );
-		$event_date_id         = $request->get_param( 'event_date_id' );
-		$post_id               = $request->get_param( 'post_id' );
-		$participant_id        = $request->get_param( 'participant_id' );
+		$name           = $request->get_param( 'name' );
+		$surname        = $request->get_param( 'surname' );
+		$email          = $request->get_param( 'email' );
+		$instagram      = $request->get_param( 'instagram' );
+		$keep_informed  = $request->get_param( 'keep_informed' );
+		$event_date_id  = $request->get_param( 'event_date_id' );
+		$post_id        = $request->get_param( 'post_id' );
+		$participant_id = $request->get_param( 'participant_id' );
 
 		// Validate email.
 		if ( ! is_email( $email ) ) {
@@ -243,6 +215,12 @@ class AudienceSignupController extends WP_REST_Controller {
 			$participant = $participant ?? $this->participant_repository->get_by_email( $email );
 		}
 
+		// Validate the answers before anything is written.
+		$questionnaire_answers = $this->prepare_questionnaire_answers( $request );
+		if ( is_wp_error( $questionnaire_answers ) ) {
+			return $questionnaire_answers;
+		}
+
 		if ( $participant ) {
 			// Update instagram if provided and different.
 			if ( ! empty( $instagram ) && $participant->instagram !== $instagram ) {
@@ -267,16 +245,11 @@ class AudienceSignupController extends WP_REST_Controller {
 			}
 		}
 
-		// Save questionnaire answers, also for existing participants.
-		$submission_id = $this->save_questionnaire_answers( $participant->id, $questionnaire_answers, $event_date_id, $post_id );
-
-		// Send answers email if there are answers (deferred so a slow mail
-		// transport can't make this request time out).
-		if ( $submission_id > 0 && ! empty( $questionnaire_answers ) ) {
-			EmailService::defer(
-				'send_audience_signup_answers_email',
-				array( $participant, $submission_id, $questionnaire_answers, $post_id )
-			);
+		// Save questionnaire answers, also for existing participants. A failure
+		// ends here, so the retry is what starts the mailing request.
+		$saved = $this->save_questionnaire_answers( $participant, $questionnaire_answers, $event_date_id, $post_id );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
 		}
 
 		if ( $is_own ) {
@@ -358,46 +331,76 @@ class AudienceSignupController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Save questionnaire answers for a participant.
+	 * Parse and check the questionnaire answers with Fair Form's rules.
 	 *
-	 * @param int   $participant_id Participant ID.
-	 * @param array $answers        Questionnaire answers from request.
-	 * @param int   $event_date_id  Optional event date ID.
-	 * @param int   $post_id        Optional post ID.
-	 * @return int Submission ID, or 0 on failure.
+	 * @param WP_REST_Request $request Request object.
+	 * @return array|WP_Error Sanitized answers, empty without Fair Form, or an error on invalid input.
 	 */
-	private function save_questionnaire_answers( $participant_id, $answers, $event_date_id = 0, $post_id = 0 ) {
+	private function prepare_questionnaire_answers( $request ) {
+		if ( ! class_exists( '\FairForm\Services\QuestionnaireService' ) ) {
+			return array();
+		}
+
+		$service = new \FairForm\Services\QuestionnaireService();
+		$answers = $service->sanitize_answers(
+			$service->parse_answers( $request->get_param( 'questionnaire_answers' ) )
+		);
+		if ( is_wp_error( $answers ) ) {
+			return $answers;
+		}
+
+		// This form takes no uploads. A file answer could only name someone
+		// else's attachment, which the answers email would then link to.
+		return array_values(
+			array_filter(
+				$answers,
+				static function ( $answer ) {
+					return 'file_upload' !== $answer['question_type'];
+				}
+			)
+		);
+	}
+
+	/**
+	 * Save questionnaire answers through Fair Form and queue the email with
+	 * them. Does nothing when there are no answers.
+	 *
+	 * @param Participant $participant   Participant the answers belong to.
+	 * @param array       $answers       Answers from prepare_questionnaire_answers().
+	 * @param int         $event_date_id Event date ID, or 0.
+	 * @param int         $post_id       Source post ID, or 0.
+	 * @return true|WP_Error True, or an error when the answers were not stored.
+	 */
+	private function save_questionnaire_answers( $participant, $answers, $event_date_id, $post_id ) {
 		if ( empty( $answers ) ) {
-			return 0;
+			return true;
 		}
 
-		if ( ! class_exists( '\FairForm\Database\QuestionnaireSubmissionRepository' ) ) {
-			return 0;
-		}
-
-		$submission_data = array(
-			'participant_id' => $participant_id,
-			'title'          => __( 'Audience Signup', 'fair-audience' ),
+		$submission_id = ( new \FairForm\Services\QuestionnaireService() )->save_answers(
+			$participant->id,
+			$answers,
+			$event_date_id,
+			$post_id,
+			__( 'Audience Signup', 'fair-audience' )
 		);
 
-		if ( $event_date_id > 0 ) {
-			$submission_data['event_date_id'] = $event_date_id;
+		if ( ! $submission_id ) {
+			// The same for new and known participants, so it doesn't tell
+			// whether the email was registered before.
+			return new WP_Error(
+				'questionnaire_save_failed',
+				__( 'Your answers could not be saved. Please try again.', 'fair-audience' ),
+				array( 'status' => 500 )
+			);
 		}
 
-		if ( $post_id > 0 ) {
-			$submission_data['post_id'] = $post_id;
-		}
+		// Deferred so a slow mail transport can't make this request time out.
+		EmailService::defer(
+			'send_audience_signup_answers_email',
+			array( $participant, $submission_id, $answers, $post_id )
+		);
 
-		$submission = new \FairForm\Models\QuestionnaireSubmission();
-		$submission->populate( $submission_data );
-
-		if ( ! $submission->save() ) {
-			return 0;
-		}
-
-		( new \FairForm\Database\QuestionnaireAnswerRepository() )->save_answers( $submission->id, $answers );
-
-		return $submission->id;
+		return true;
 	}
 
 	/**
