@@ -760,7 +760,10 @@ sub-route) expose:
     optional `idempotency_key` (16–128 characters of `A-Za-z0-9_-`; the
     public form sends a random one). `Services\CheckoutReservation` reserves
     the places and resolves a repeated key; the controller finishes the
-    checkout it returns. One key is one intended purchase:
+    checkout it returns. `Services\CheckoutCompletion` runs its signup
+    hooks and saves its answers, and `API\CheckoutResponse` builds the
+    success payload, the same for a new and a repeated request. One key is
+    one intended purchase:
     -   The first request with a key saves the key (hashed) with its signup
         row(s) in `fair_events_checkout_keys`, in the same transaction and
         under the same capacity locks, so concurrent requests with one key
@@ -1367,7 +1370,7 @@ ticket it belongs to (`ticket_id` and `ticket_link` on
 and `FairForm\Services\TicketAnswers` (the read side); fair-events and
 fair-audience call it behind `class_exists()` guards.
 
--   **Write.** A signup still collects one answer set. `GetTicketsController`
+-   **Write.** A signup still collects one answer set. `CheckoutCompletion`
     passes the purchase's first ticket (lowest `unit_position`, looked up from
     the signup it just saved — never from the request) to
     `QuestionnaireService::save_answers()`, which reuses a submission by

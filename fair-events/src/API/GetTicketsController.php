@@ -15,6 +15,7 @@ use WP_REST_Request;
 use WP_REST_Response;
 use WP_Error;
 use FairEvents\Models\CheckoutKey;
+use FairEvents\Services\CheckoutCompletion;
 use FairEvents\Services\CheckoutDemand;
 use FairEvents\Services\CheckoutDiagnostics;
 use FairEvents\Services\CheckoutPricing;
@@ -629,7 +630,7 @@ class GetTicketsController extends WP_REST_Controller {
 		$ticket_option_ids = array_values( array_unique( array_merge( array(), ...$unit_option_ids ) ) );
 
 		// Validated here, before any signup is written; saved with the
-		// signup's hooks (see fire_checkout_hooks()).
+		// signup's hooks (see CheckoutCompletion).
 		$questionnaire_answers = $this->prepare_questionnaire_answers( $request );
 		if ( is_wp_error( $questionnaire_answers ) ) {
 			return $questionnaire_answers;
@@ -1101,10 +1102,7 @@ class GetTicketsController extends WP_REST_Controller {
 
 		$open      = CheckoutKey::STATE_OPEN === $checkout['state'];
 		$payment   = $checkout['context']['payment'] ?? null;
-		$confirmed = array(
-			'status'  => 'confirmed',
-			'message' => __( 'You have successfully registered! A confirmation email is on its way.', 'fair-events' ),
-		);
+		$confirmed = CheckoutResponse::confirmed( __( 'You have successfully registered! A confirmation email is on its way.', 'fair-events' ) );
 
 		// Free path.
 		if ( ! $payment ) {
@@ -1112,7 +1110,7 @@ class GetTicketsController extends WP_REST_Controller {
 				if ( ! $open ) {
 					return CheckoutReservation::closed_error();
 				}
-				$this->fire_checkout_hooks( $request, $checkout, $signups, null );
+				$this->complete_checkout( $request, $checkout, $signups, null );
 			}
 
 			return $confirmed;
@@ -1165,7 +1163,7 @@ class GetTicketsController extends WP_REST_Controller {
 			if ( ! $open ) {
 				return CheckoutReservation::closed_error();
 			}
-			$this->fire_checkout_hooks( $request, $checkout, $signups, $transaction_id );
+			$this->complete_checkout( $request, $checkout, $signups, $transaction_id );
 		}
 
 		// Load the transaction so its access token can be attached to the
@@ -1219,12 +1217,11 @@ class GetTicketsController extends WP_REST_Controller {
 
 		\FairEvents\Services\SignupPaymentSession::set( (int) $signups[0]->id, $transaction_id );
 
-		return array(
-			'status'         => 'payment_required',
-			'checkout_url'   => esc_url_raw( $started['checkout_url'] ),
-			'transaction_id' => $transaction_id,
-			'amount'         => $checkout['context']['amount'],
-			'currency'       => $payment['currency'],
+		return CheckoutResponse::payment_required(
+			esc_url_raw( $started['checkout_url'] ),
+			$transaction_id,
+			$checkout['context']['amount'],
+			$payment['currency']
 		);
 	}
 
@@ -1293,9 +1290,8 @@ class GetTicketsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Run a checkout's signup hooks, once: the companion plugin's
-	 * participant link and confirmation for each signup row, the buyer's
-	 * custom-question answers, and — when paid — the transaction link.
+	 * Hand a checkout to CheckoutCompletion with what this request says
+	 * about its buyer.
 	 *
 	 * @param WP_REST_Request $request        Request object.
 	 * @param array           $checkout       Checkout, see CheckoutReservation::reserve().
@@ -1303,39 +1299,17 @@ class GetTicketsController extends WP_REST_Controller {
 	 * @param int|null        $transaction_id Transaction paying for them, or null on the free path.
 	 * @return void
 	 */
-	private function fire_checkout_hooks( $request, array $checkout, array $signups, $transaction_id ) {
-		$ticket_selection  = $checkout['context']['ticket_selection'] ?? array();
-		$participant_token = (string) $request->get_param( 'participant_token' );
-		$request_context   = $this->signup_request_context( $request );
-		// The answers accepted when the checkout was created. A checkout
-		// recorded before they were kept with it reads them from the request.
-		$answers = $checkout['context']['answers'] ?? null;
-		if ( ! is_array( $answers ) ) {
-			$answers = $this->prepare_questionnaire_answers( $request );
-		}
-		if ( is_wp_error( $answers ) ) {
-			$answers = array();
-		}
-
-		$signup_ids = array();
-		foreach ( $signups as $signup ) {
-			$signup_ids[] = (int) $signup->id;
-			// The positional name stays the stored name; the surname is added
-			// to the context so listeners written for a single name keep
-			// working (#2215).
-			$signup_context            = $request_context;
-			$signup_context['surname'] = (string) ( $signup->surname ?? '' );
-			$this->fire_signup_created( (int) $signup->id, (int) $signup->event_date_id, (string) $signup->name, (string) $signup->email, $ticket_selection, $transaction_id, $participant_token, $signup_context );
-			$this->persist_questionnaire_answers( (int) $signup->id, (int) $signup->event_date_id, $answers );
-		}
-
-		if ( $transaction_id ) {
-			$this->fire_signup_transaction_created( (int) $transaction_id, $signup_ids );
-		}
-
-		if ( $checkout['id'] ) {
-			CheckoutKey::mark_hooks_fired( $checkout['id'] );
-		}
+	private function complete_checkout( $request, array $checkout, array $signups, $transaction_id ) {
+		CheckoutCompletion::complete(
+			$checkout,
+			$signups,
+			$transaction_id,
+			(string) $request->get_param( 'participant_token' ),
+			$this->signup_request_context( $request ),
+			function () use ( $request ) {
+				return $this->prepare_questionnaire_answers( $request );
+			}
+		);
 	}
 
 	/**
@@ -1748,41 +1722,6 @@ class GetTicketsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Fire the sanctioned extension point for plugins (e.g. fair-audience)
-	 * that want to attach viewer identity / participant records to a signup
-	 * created through the base route, instead of owning a competing create
-	 * route. See REST_API_BACKEND.md for the documented contract.
-	 *
-	 * @param int      $signup_id        The fair_events_signups row just created.
-	 * @param int      $event_date_id    Event-date ID the signup targets.
-	 * @param string   $name             Buyer name.
-	 * @param string   $email            Buyer email.
-	 * @param array    $ticket_selection Ticket selection: 'ticket_type_id', 'quantity',
-	 *                                   'ticket_option_ids' (or 'event_date_ids' for
-	 *                                   'multiple_instances' types), and 'mailing_opt_in'.
-	 * @param int|null $transaction_id   fair-payments-connector transaction ID, or null on the free path.
-	 * @param string   $participant_token Optional companion credential.
-	 * @param array    $request_context  See signup_request_context().
-	 * @return void
-	 */
-	private function fire_signup_created( $signup_id, $event_date_id, $name, $email, $ticket_selection, $transaction_id, $participant_token = '', array $request_context = array() ) {
-		/**
-		 * Fires after a signup row is persisted through the base create path.
-		 *
-		 * @param int      $signup_id        The fair_events_signups row just created.
-		 * @param int      $event_date_id    Event-date ID the signup targets.
-		 * @param string   $name             Buyer name as stored (without the surname).
-		 * @param string   $email            Buyer email.
-		 * @param array    $ticket_selection Ticket selection details.
-		 * @param int|null $transaction_id   fair-payments-connector transaction ID, or null on the free path.
-		 * @param string   $participant_token Optional companion credential.
-		 * @param array    $request_context  What the request says about itself: 'register_another_person' (bool),
-		 *                                   and 'surname' (string, empty when none) — the buyer's surname.
-		 */
-		do_action( 'fair_events_signup_created', $signup_id, $event_date_id, $name, $email, $ticket_selection, $transaction_id, $participant_token, $request_context );
-	}
-
-	/**
 	 * Ask a companion plugin which participant a purchase's transaction
 	 * belongs to, before the transaction is created, so it is linked to the
 	 * same participant the fair_events_signup_created listener will use
@@ -1807,27 +1746,6 @@ class GetTicketsController extends WP_REST_Controller {
 		$participant_id = apply_filters( 'fair_events_signup_transaction_participant_id', null, $signup_ids, $email, $participant_token, $request_context );
 
 		return $participant_id ? (int) $participant_id : null;
-	}
-
-	/**
-	 * Fire the post-signup transaction hook, once every signup row a
-	 * transaction pays for has been attached to it and had its
-	 * fair_events_signup_created listeners run, and before payment is
-	 * initiated. A companion plugin links the transaction to the
-	 * participant its signups now carry.
-	 *
-	 * @param int   $transaction_id fair-payments-connector transaction ID.
-	 * @param int[] $signup_ids     Signup rows the transaction pays for.
-	 * @return void
-	 */
-	private function fire_signup_transaction_created( $transaction_id, array $signup_ids ) {
-		/**
-		 * Fires after a get-tickets transaction is attached to its signups.
-		 *
-		 * @param int   $transaction_id fair-payments-connector transaction ID.
-		 * @param int[] $signup_ids     Signup rows the transaction pays for.
-		 */
-		do_action( 'fair_events_signup_transaction_created', $transaction_id, $signup_ids );
 	}
 
 	/**
@@ -1881,76 +1799,6 @@ class GetTicketsController extends WP_REST_Controller {
 		}
 
 		return $service->sanitize_answers( $answers );
-	}
-
-	/**
-	 * Persist sanitized custom-question answers for a signup, called right
-	 * after fire_signup_created() so the participant_id fair-audience's
-	 * SignupHookBridge::link_participant() may have just set on the row is
-	 * picked up; the submission stores null (anonymous) when fair-audience
-	 * is inactive or the bridge left it unset. Nothing is persisted for
-	 * signups without custom questions, avoiding empty submissions.
-	 *
-	 * The purchase's one answer set belongs to its first ticket (lowest
-	 * position), looked up here from the signup just saved — never taken
-	 * from the request — so a later purchase by the same participant gets
-	 * its own submission instead of replacing this one's answers.
-	 *
-	 * @param int   $signup_id     The fair_events_signups row just created.
-	 * @param int   $event_date_id Event-date ID the signup targets.
-	 * @param array $answers       Sanitized answers from prepare_questionnaire_answers().
-	 * @return void
-	 */
-	private function persist_questionnaire_answers( $signup_id, $event_date_id, $answers ) {
-		if ( empty( $answers ) ) {
-			return;
-		}
-		if ( ! class_exists( \FairForm\Services\QuestionnaireService::class ) ) {
-			return;
-		}
-
-		$signup         = \FairEvents\Models\EventSignup::get_by_id( $signup_id );
-		$participant_id = $signup && $signup->participant_id ? (int) $signup->participant_id : null;
-
-		$event_id = 0;
-		if ( class_exists( \FairEvents\Models\EventDates::class ) ) {
-			$event_date = \FairEvents\Models\EventDates::get_by_id( $event_date_id );
-			if ( $event_date && ! empty( $event_date->event_id ) ) {
-				$event_id = (int) $event_date->event_id;
-			}
-		}
-
-		$service = new \FairForm\Services\QuestionnaireService();
-		$service->save_answers(
-			$participant_id,
-			$answers,
-			$event_date_id,
-			$event_id,
-			__( 'Event Signup', 'fair-events' ),
-			true,
-			'',
-			'',
-			$this->first_ticket_id( (int) $signup_id, (int) $event_date_id )
-		);
-	}
-
-	/**
-	 * First ticket (lowest position) of a signup, provided it is on the
-	 * event date the answers are saved for.
-	 *
-	 * @param int $signup_id     Signup row ID.
-	 * @param int $event_date_id Event date the answers are saved for.
-	 * @return int Ticket ID, or 0 when the signup has no such ticket.
-	 */
-	private function first_ticket_id( $signup_id, $event_date_id ) {
-		$tickets = \FairEvents\Models\EventTicket::get_by_signup_id( $signup_id );
-		$first   = $tickets[0] ?? null;
-
-		if ( ! $first || (int) $first->signup_id !== $signup_id || (int) $first->event_date_id !== $event_date_id ) {
-			return 0;
-		}
-
-		return (int) $first->id;
 	}
 
 	/**
@@ -3779,7 +3627,7 @@ class GetTicketsController extends WP_REST_Controller {
 		foreach ( $signup_rows as $row ) {
 			\FairEvents\Models\EventSignup::update_transaction( (int) $row->id, (int) $new_transaction_id, 'pending_payment' );
 		}
-		$this->fire_signup_transaction_created( (int) $new_transaction_id, $new_signup_ids );
+		CheckoutCompletion::transaction_created( (int) $new_transaction_id, $new_signup_ids );
 
 		$new_transaction = \FairEvents\Payments\TransactionStore::get( $new_transaction_id );
 

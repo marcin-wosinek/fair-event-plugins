@@ -6,7 +6,8 @@
  *              checkout keys, signups and transactions of an event date,
  *              interrupts a checkout the way a crash or a provider outage
  *              would, lets a claim run out without waiting for it, ages
- *              keys for the cleanup, and reads a buyer's captured mail.
+ *              keys for the cleanup, records the signup hooks a checkout
+ *              fires, and reads a buyer's captured mail.
  *
  * @package FairEventsE2E
  */
@@ -28,6 +29,55 @@ add_filter(
 
 		return $transaction_data;
 	}
+);
+
+// While armed, record every signup hook with its arguments and what the
+// purchase had saved by then: the signups whose answers exist, and whether a
+// payment was started. Runs first, before any companion plugin's listener.
+$fair_e2e_record_signup_hook = static function ( $hook, array $args, array $signup_ids, $transaction_id ) {
+	global $wpdb;
+
+	$calls = get_option( 'fair_e2e_signup_hook_calls', null );
+	if ( ! is_array( $calls ) ) {
+		return;
+	}
+
+	$seen     = array_merge( array( $signup_ids ), array_column( $calls, 'signup_ids' ) );
+	$answered = array();
+	foreach ( array_unique( array_merge( ...$seen ) ) as $signup_id ) {
+		foreach ( \FairEvents\Models\EventTicket::get_by_signup_id( (int) $signup_id ) as $ticket ) {
+			if ( $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE ticket_id = %d', $wpdb->prefix . 'fair_audience_questionnaire_submissions', (int) $ticket->id ) ) ) {
+				$answered[] = (int) $signup_id;
+			}
+		}
+	}
+	sort( $answered );
+
+	$transaction = $transaction_id ? \FairPaymentsConnector\Models\Transaction::get_by_id( (int) $transaction_id ) : null;
+	$calls[]     = array(
+		'hook'            => $hook,
+		'args'            => $args,
+		'signup_ids'      => $signup_ids,
+		'answered'        => $answered,
+		'payment_started' => $transaction && '' !== (string) $transaction->mollie_payment_id,
+	);
+	update_option( 'fair_e2e_signup_hook_calls', $calls, false );
+};
+add_action(
+	'fair_events_signup_created',
+	static function ( ...$args ) use ( $fair_e2e_record_signup_hook ) {
+		$fair_e2e_record_signup_hook( 'signup_created', $args, array( (int) $args[0] ), $args[5] );
+	},
+	1,
+	8
+);
+add_action(
+	'fair_events_signup_transaction_created',
+	static function ( ...$args ) use ( $fair_e2e_record_signup_hook ) {
+		$fair_e2e_record_signup_hook( 'transaction_created', $args, array_map( 'intval', $args[1] ), $args[0] );
+	},
+	1,
+	2
 );
 
 add_action(
@@ -94,6 +144,8 @@ add_action(
 							'status'            => (string) $transaction->status,
 							'amount'            => (float) $transaction->amount,
 							'mollie_payment_id' => (string) $transaction->mollie_payment_id,
+							'access_token'      => (string) $transaction->access_token,
+							'metadata'          => json_decode( (string) $transaction->metadata, true ),
 							'participant_id'    => $transaction->participant_id ? (int) $transaction->participant_id : null,
 							'event_date_id'     => $transaction->event_date_id ? (int) $transaction->event_date_id : null,
 						);
@@ -110,6 +162,7 @@ add_action(
 										'email'           => (string) $signup->email,
 										'status'          => (string) $signup->status,
 										'quantity'        => (int) $signup->quantity,
+										'mailing_opt_in'  => (bool) $signup->mailing_opt_in,
 										'ticket_type_id'  => $signup->ticket_type_id ? (int) $signup->ticket_type_id : null,
 										'transaction_id'  => $signup->transaction_id ? (int) $signup->transaction_id : null,
 										'participant_id'  => $signup->participant_id ? (int) $signup->participant_id : null,
@@ -177,6 +230,69 @@ add_action(
 					update_option( 'fair_e2e_mollie_fail_creates', absint( $request->get_param( 'fail_mollie_creates' ) ), false );
 
 					return rest_ensure_response( array( 'armed' => true ) );
+				},
+			)
+		);
+
+		// The signup hooks fired since recording was armed: PUT { record }
+		// starts a new recording or, when false, drops it.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/checkout-keys/hooks',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'permission_callback' => $admin_only,
+					'callback'            => static function () {
+						return rest_ensure_response( (array) get_option( 'fair_e2e_signup_hook_calls', array() ) );
+					},
+				),
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'permission_callback' => $admin_only,
+					'callback'            => static function ( WP_REST_Request $request ) {
+						delete_option( 'fair_e2e_signup_hook_calls' );
+						if ( $request->get_param( 'record' ) ) {
+							add_option( 'fair_e2e_signup_hook_calls', array(), '', false );
+						}
+
+						return rest_ensure_response( array( 'recording' => (bool) $request->get_param( 'record' ) ) );
+					},
+				),
+			)
+		);
+
+		// Put an event date's checkout records in a state a deployed site can
+		// hold: { reopen } as if the request died right after its signup hooks
+		// were marked fired, { drop_answers } as if saved before answers were
+		// kept with the checkout.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/checkout-keys/rewind',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => $admin_only,
+				'callback'            => static function ( WP_REST_Request $request ) use ( $signups_of, $keys_of ) {
+					global $wpdb;
+
+					$signup_ids = array_map( static fn( $signup ) => (int) $signup->id, $signups_of( (array) $request->get_param( 'event_date_ids' ) ) );
+					$records    = $keys_of( $signup_ids );
+					foreach ( $records as $record ) {
+						$changes = array();
+						if ( $request->get_param( 'reopen' ) ) {
+							$changes['state'] = \FairEvents\Models\CheckoutKey::STATE_OPEN;
+						}
+						if ( $request->get_param( 'drop_answers' ) ) {
+							$context = \FairEvents\Models\CheckoutKey::context( $record );
+							unset( $context['answers'] );
+							$changes['context'] = wp_json_encode( $context );
+						}
+						if ( $changes ) {
+							$wpdb->update( \FairEvents\Models\CheckoutKey::table(), $changes, array( 'id' => (int) $record->id ) );
+						}
+					}
+
+					return rest_ensure_response( array( 'rewound' => count( $records ) ) );
 				},
 			)
 		);
