@@ -318,6 +318,16 @@ class EventParticipantsController extends WP_REST_Controller {
 							'required'          => false,
 							'sanitize_callback' => 'sanitize_textarea_field',
 						),
+						// Names this move attempt, so repeating it after a lost
+						// answer returns the saved move instead of a refusal.
+						'request_id'           => array(
+							'type'              => 'string',
+							'required'          => false,
+							'default'           => '',
+							'pattern'           => '^([A-Za-z0-9_-]{16,128})?$',
+							'validate_callback' => 'rest_validate_request_arg',
+							'sanitize_callback' => 'sanitize_text_field',
+						),
 					),
 				),
 			)
@@ -2067,15 +2077,13 @@ class EventParticipantsController extends WP_REST_Controller {
 	 * The ticket keeps its type, activities, answers, check-in, purchaser
 	 * and holder; its holder is admitted on the target date.
 	 *
+	 * Whether the ticket is on this date is left to Fair Events: when a
+	 * saved move is requested again, the ticket already left it.
+	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
 	public function move_ticket( $request ) {
-		$ticket = $this->find_operable_ticket( $request );
-		if ( is_wp_error( $ticket ) ) {
-			return $ticket;
-		}
-
 		$reason = null;
 		if ( $request->has_param( 'override_reason' ) ) {
 			$reason = trim( (string) $request->get_param( 'override_reason' ) );
@@ -2088,12 +2096,41 @@ class EventParticipantsController extends WP_REST_Controller {
 			}
 		}
 
-		$moved = ( new TicketOperations( $this->event_participant_repo ) )->move( $ticket, (int) $request->get_param( 'target_event_date_id' ), $reason );
+		$moved = ( new TicketOperations( $this->event_participant_repo ) )->move(
+			array(
+				'ticket_id'          => (int) $request->get_param( 'ticket_id' ),
+				'from_event_date_id' => (int) $request->get_param( 'event_date_id' ),
+				'to_event_date_id'   => (int) $request->get_param( 'target_event_date_id' ),
+				'reason'             => $reason,
+				'request_id'         => (string) $request->get_param( 'request_id' ),
+				'user_id'            => get_current_user_id(),
+			)
+		);
 		if ( is_wp_error( $moved ) ) {
 			return $moved;
 		}
 
-		return $this->ticket_response( (int) $ticket->id );
+		// A repeated request may find the ticket deleted since its move.
+		$ticket   = \FairEvents\Models\EventTicket::get_by_id( $moved['ticket_id'] );
+		$response = $ticket && ! \FairEvents\Models\EventTicket::is_deleted( $ticket )
+			? $this->ticket_response( $moved['ticket_id'] )
+			: rest_ensure_response( array( 'id' => $moved['ticket_id'] ) );
+
+		$response->set_data(
+			array_merge(
+				$response->get_data(),
+				array(
+					'move' => array(
+						'from_event_date_id' => $moved['from_event_date_id'],
+						'to_event_date_id'   => $moved['to_event_date_id'],
+						'moved_at'           => $moved['moved_at'],
+						'replayed'           => $moved['replayed'],
+					),
+				)
+			)
+		);
+
+		return $response;
 	}
 
 	/**
@@ -2144,7 +2181,7 @@ class EventParticipantsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Find the ticket a move, cancellation or deletion names, once
+	 * Find the ticket a cancellation or deletion names, once
 	 * fair-events can do those.
 	 *
 	 * @param WP_REST_Request $request Request object.
@@ -2159,7 +2196,7 @@ class EventParticipantsController extends WP_REST_Controller {
 		if ( ! TicketOperations::available() ) {
 			return new WP_Error(
 				'fair_events_unavailable',
-				__( 'Update Fair Events to move, cancel or delete tickets.', 'fair-audience' ),
+				__( 'Update Fair Events to cancel or delete tickets.', 'fair-audience' ),
 				array( 'status' => 500 )
 			);
 		}
@@ -2289,6 +2326,8 @@ class EventParticipantsController extends WP_REST_Controller {
 		$purchaser = $this->ticket_purchaser( $ticket );
 		$assignee  = $this->ticket_person( $ticket->holder_participant_id ?? 0 ) ?? $purchaser;
 
+		$move_unavailable = TicketOperations::move_unavailable();
+
 		return array(
 			'id'                         => (int) $ticket->id,
 			'position'                   => (int) $ticket->unit_position,
@@ -2297,6 +2336,8 @@ class EventParticipantsController extends WP_REST_Controller {
 			'event_date_id'              => (int) $ticket->event_date_id,
 			// A whole-series pass covers every date, so it has none to move to.
 			'whole_series'               => $whole_series,
+			// Why no ticket can be moved on this site, or null.
+			'move_unavailable'           => $move_unavailable ? $move_unavailable->get_error_message() : null,
 			'ticket_type_id'             => $ticket->ticket_type_id ? (int) $ticket->ticket_type_id : null,
 			'ticket_type_name'           => $ticket_type_name,
 			'status'                     => (string) $ticket->status,

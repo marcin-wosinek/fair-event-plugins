@@ -257,8 +257,10 @@ class EventParticipantRepository {
 	 * @return EventParticipant|null|false Null without a relationship, false when it could not be locked.
 	 */
 	private function lock_existing( $event_date_id, $participant_id ) {
+		global $wpdb;
+
 		if ( ! $this->get_by_event_date_and_participant( $event_date_id, $participant_id ) ) {
-			return null;
+			return $wpdb->last_error ? false : null;
 		}
 
 		return $this->get_for_update( $event_date_id, $participant_id );
@@ -372,8 +374,12 @@ class EventParticipantRepository {
 			return false;
 		}
 		if ( $existing ) {
-			if ( 'interested' === $existing->label && ! $this->raise_label_by_event_date( $event_date_id, $participant_id, 'signed_up' ) ) {
-				return false;
+			if ( 'interested' === $existing->label ) {
+				$existing->raise_for_registration( 'signed_up' );
+				$existing->payment_expires_at = null;
+				if ( ! $existing->save() ) {
+					return false;
+				}
 			}
 
 			return (int) $existing->id;
@@ -392,10 +398,15 @@ class EventParticipantRepository {
 	 *
 	 * @param int $event_date_id  Event date ID.
 	 * @param int $participant_id Purchaser participant ID.
-	 * @return bool False only when the relationship could not be written.
+	 * @return bool False only when the records could not be read or written.
 	 */
 	public function reconcile_ticket_admission( $event_date_id, $participant_id ) {
-		$relationship = $this->get_by_event_date_and_participant( $event_date_id, $participant_id );
+		global $wpdb;
+
+		$relationship = $this->lock_existing( $event_date_id, $participant_id );
+		if ( false === $relationship ) {
+			return false;
+		}
 		if ( ! $relationship || ! in_array( $relationship->label, array( 'signed_up', 'pending_payment' ), true ) ) {
 			return true;
 		}
@@ -403,13 +414,17 @@ class EventParticipantRepository {
 		if ( \FairEvents\Models\EventTicket::count_active_for_participant( (int) $event_date_id, (int) $participant_id ) > 0 ) {
 			return true;
 		}
-
-		// An independent role the registration had raised stands again.
-		if ( $relationship->restore_independent_role() ) {
-			return $relationship->save();
+		if ( $wpdb->last_error ) {
+			return false;
 		}
 
-		return (bool) $this->update_label_by_event_date( $event_date_id, $participant_id, 'interested' );
+		// An independent role the registration had raised stands again.
+		if ( ! $relationship->restore_independent_role() ) {
+			$relationship->label              = 'interested';
+			$relationship->payment_expires_at = null;
+		}
+
+		return $relationship->save();
 	}
 
 	/**

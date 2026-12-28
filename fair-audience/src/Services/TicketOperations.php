@@ -22,16 +22,23 @@ defined( 'WPINC' ) || die;
  * participants' relationships are brought in line with the tickets left on
  * each date, keeping every participant listed.
  *
- * Every check is repeated on the locked ticket row inside the transaction
- * that writes, so a refused or failed operation changes nothing.
+ * Cancelling and deleting repeat every check on the locked ticket row inside
+ * the transaction that writes, so a refused or failed operation changes
+ * nothing. Moving belongs to Fair Events (TicketMove, #2952), which decides
+ * and writes it; this class only adds the relationships to its transaction.
  */
 class TicketOperations {
 
 	/**
-	 * Database version of fair-events that can move, cancel and mark
-	 * individual tickets as deleted.
+	 * Database version of fair-events that can cancel individual tickets and
+	 * mark them as deleted.
 	 */
 	const REQUIRED_EVENTS_DB_VERSION = '3.42.0';
+
+	/**
+	 * Version of Fair Events' move contract this plugin was written for.
+	 */
+	const MOVE_CONTRACT_VERSION = 1;
 
 	/**
 	 * Event-participant repository.
@@ -50,7 +57,7 @@ class TicketOperations {
 	}
 
 	/**
-	 * Whether fair-events supports these operations.
+	 * Whether fair-events supports cancelling and deleting tickets.
 	 *
 	 * @return bool
 	 */
@@ -61,231 +68,75 @@ class TicketOperations {
 	}
 
 	/**
-	 * Whether a ticket can be moved at all: it admits someone, and is not a
-	 * whole-series pass, which covers every date.
+	 * Why tickets cannot be moved with the installed Fair Events, if they
+	 * cannot: it is missing, or lacks this version of the move contract.
 	 *
-	 * @param object $ticket Ticket row.
-	 * @return bool
-	 */
-	public static function is_movable( $ticket ) {
-		return null === self::move_refusal( $ticket );
-	}
-
-	/**
-	 * Why a ticket cannot be moved, if it cannot. Confirmed tickets and
-	 * tickets awaiting payment within their hold can move, checked in or
-	 * not; the check-in stays on the ticket.
-	 *
-	 * @param object $ticket Ticket row.
 	 * @return WP_Error|null
 	 */
-	public static function move_refusal( $ticket ) {
-		$refusal = self::inactive_refusal( $ticket );
-		if ( $refusal ) {
-			return $refusal;
+	public static function move_unavailable() {
+		if ( class_exists( \FairEvents\Services\TicketMove::class )
+			&& method_exists( \FairEvents\Services\TicketMove::class, 'supports' )
+			&& \FairEvents\Services\TicketMove::supports( self::MOVE_CONTRACT_VERSION )
+		) {
+			return null;
 		}
 
-		if ( 'confirmed' !== (string) $ticket->status ) {
-			$signup = \FairEvents\Models\EventSignup::get_by_id( (int) $ticket->signup_id );
-			if ( ! $signup || ! \FairEvents\Services\TicketCapacity::signup_holds_places( $signup ) ) {
-				return new WP_Error(
-					'ticket_payment_expired',
-					__( 'The payment for this ticket was not completed in time, so it cannot be moved.', 'fair-audience' ),
-					array( 'status' => 409 )
-				);
-			}
-		}
-
-		$ticket_type = $ticket->ticket_type_id ? \FairEvents\Models\TicketType::get_by_id( (int) $ticket->ticket_type_id ) : null;
-		if ( $ticket_type && $ticket_type->is_whole_series() ) {
-			return new WP_Error(
-				'ticket_not_movable',
-				__( 'A whole-series ticket covers every date and cannot be moved.', 'fair-audience' ),
-				array( 'status' => 400 )
-			);
-		}
-
-		return null;
+		return new WP_Error(
+			'fair_events_unavailable',
+			__( 'To move tickets, install or update Fair Events. Nothing was changed.', 'fair-audience' ),
+			array( 'status' => 503 )
+		);
 	}
 
 	/**
-	 * The dates a ticket can move to: the other active dates of its
-	 * recurring event.
+	 * Move one ticket to another date of its recurring event, together with
+	 * the participants' relationships on both dates. Fair Events decides
+	 * whether it may move and saves it; when a relationship cannot be
+	 * updated, it undoes the whole move.
 	 *
-	 * @param object $ticket Ticket row.
-	 * @return object[] Event dates keyed by ID.
+	 * @param array $request Keys: ticket_id, from_event_date_id, to_event_date_id, reason (or null), request_id (or ''), user_id.
+	 * @return array|WP_Error See \FairEvents\Services\TicketMove::move().
 	 */
-	public static function move_targets( $ticket ) {
-		$event_date = \FairEvents\Models\EventDates::get_by_id( (int) $ticket->event_date_id );
-		if ( ! $event_date ) {
-			return array();
-		}
+	public function move( array $request ) {
+		global $wpdb;
 
-		$master_id = ( 'generated' === $event_date->occurrence_type && $event_date->master_id )
-			? (int) $event_date->master_id
-			: (int) $event_date->id;
-
-		$targets = array();
-		foreach ( \FairEvents\Models\EventDates::get_all_by_master_id( $master_id ) as $sibling ) {
-			if ( (int) $sibling->id !== (int) $ticket->event_date_id && 'active' === $sibling->status ) {
-				$targets[ (int) $sibling->id ] = $sibling;
-			}
-		}
-
-		return $targets;
+		return self::move_unavailable() ?? \FairEvents\Services\TicketMove::move(
+			$request,
+			array( $this, 'follow_move' ),
+			array( $wpdb->prefix . 'fair_audience_event_participants' )
+		);
 	}
 
 	/**
-	 * Move one ticket to another date of its recurring event.
+	 * Bring relationships in line with a ticket that was just moved: its
+	 * holder is admitted on the new date, and its purchaser's relationship
+	 * on the old date follows the tickets left there. Runs inside the move's
+	 * transaction, so it only writes rows that can be rolled back.
 	 *
-	 * The target date needs one place, and each activity the ticket holds
-	 * one place there. Every limit the move would go past is reported at
-	 * once with a 409 carrying the projections, unless a reason is given:
-	 * then the move is saved, flagged over capacity and recorded in the
-	 * override audit. The ticket's holder is admitted on the target date,
-	 * and its purchaser's relationship on the source date follows the
-	 * tickets left there.
-	 *
-	 * @param object      $ticket               Ticket row.
-	 * @param int         $target_event_date_id Target event date ID.
-	 * @param string|null $reason               Override reason, or null when none was given.
-	 * @return true|WP_Error
+	 * @param object $ticket               Ticket row, on its new date.
+	 * @param int    $source_event_date_id Event date it was on.
+	 * @return bool False undoes the move.
 	 */
-	public function move( $ticket, $target_event_date_id, $reason ) {
-		$ticket_id            = (int) $ticket->id;
-		$source_event_date_id = (int) $ticket->event_date_id;
-		$target_event_date_id = (int) $target_event_date_id;
+	public function follow_move( $ticket, $source_event_date_id ) {
+		global $wpdb;
 
-		$refusal = self::move_refusal( $ticket );
-		if ( $refusal ) {
-			return $refusal;
+		$purchaser_id = self::purchaser_id( $ticket );
+		if ( ! $purchaser_id && $wpdb->last_error ) {
+			return false;
 		}
 
-		if ( ! isset( self::move_targets( $ticket )[ $target_event_date_id ] ) ) {
-			return new WP_Error(
-				'invalid_target',
-				__( 'The target date is not another active date of this recurring event.', 'fair-audience' ),
-				array( 'status' => 400 )
-			);
+		$holder_id = (int) $ticket->holder_participant_id;
+		if ( $holder_id
+			&& ! $this->event_participant_repo->ensure_ticket_admission(
+				(int) $ticket->event_date_id,
+				$holder_id,
+				$holder_id === $purchaser_id && 'confirmed' === (string) $ticket->status
+			)
+		) {
+			return false;
 		}
 
-		$activity_demand = array(
-			'event_date_id'  => $target_event_date_id,
-			'ticket_type_id' => 0,
-			'quantity'       => 0,
-			'option_ids'     => \FairEvents\Models\EventTicketActivity::get_active_option_ids( array( $ticket_id ) ),
-		);
-		$repository      = $this->event_participant_repo;
-
-		// The ticket keeps its type, so only the target date and the
-		// activities it brings along need places.
-		return \FairEvents\Services\TicketCapacity::with_capacity_lock(
-			array( array_merge( $activity_demand, array( 'quantity' => 1 ) ) ),
-			static function () use ( $ticket_id, $source_event_date_id, $target_event_date_id, $activity_demand, $reason, $repository ) {
-				$failed = new WP_Error(
-					'move_failed',
-					__( 'Failed to move the ticket.', 'fair-audience' ),
-					array( 'status' => 500 )
-				);
-
-				$locked = self::lock_ticket( $ticket_id, $source_event_date_id );
-				if ( is_wp_error( $locked ) ) {
-					return $locked;
-				}
-
-				$refusal = self::move_refusal( $locked );
-				if ( $refusal ) {
-					return $refusal;
-				}
-
-				$projection = \FairEvents\Services\TicketCapacity::projection( 'event_date', $target_event_date_id, 1 );
-				if ( ! $projection ) {
-					return $failed;
-				}
-
-				$exceeding = \FairEvents\Services\TicketCapacity::projection_exceeds( $projection ) ? array( $projection ) : array();
-				foreach ( \FairEvents\Services\TicketCapacity::activity_projections( array( $activity_demand ) ) as $activity_projection ) {
-					if ( \FairEvents\Services\TicketCapacity::projection_exceeds( $activity_projection ) ) {
-						$exceeding[] = $activity_projection;
-					}
-				}
-
-				if ( $exceeding && null === $reason ) {
-					return new WP_Error(
-						'capacity_exceeded',
-						sprintf(
-							/* translators: 1: event date or activity name, 2: places taken after the move, 3: capacity */
-							_n(
-								'%1$s would have %2$d of %3$d place taken.',
-								'%1$s would have %2$d of %3$d places taken.',
-								(int) $exceeding[0]['capacity'],
-								'fair-audience'
-							),
-							$exceeding[0]['label'],
-							$exceeding[0]['after'],
-							$exceeding[0]['capacity']
-						),
-						array(
-							'status'      => 409,
-							'projection'  => $exceeding[0],
-							'projections' => $exceeding,
-						)
-					);
-				}
-
-				if ( ! \FairEvents\Models\EventTicket::set_event_date( $ticket_id, $target_event_date_id ) ) {
-					return $failed;
-				}
-
-				foreach ( $exceeding as $exceeded ) {
-					$is_activity = 'ticket_option' === $exceeded['scope'];
-					if ( $is_activity ) {
-						\FairEvents\Models\EventTicketActivity::mark_over_capacity( $ticket_id, array( (int) $exceeded['id'] ) );
-					}
-					\FairEvents\Models\EventSignup::mark_over_capacity( (int) $locked->signup_id );
-
-					$recorded = \FairEvents\Models\EventCapacityOverride::create(
-						array(
-							'signup_id'           => (int) $locked->signup_id,
-							'action'              => 'move',
-							'from_event_date_id'  => $source_event_date_id,
-							'to_event_date_id'    => $target_event_date_id,
-							'from_ticket_type_id' => (int) $locked->ticket_type_id,
-							'to_ticket_type_id'   => (int) $locked->ticket_type_id,
-							'ticket_id'           => $ticket_id,
-							'ticket_option_id'    => $is_activity ? (int) $exceeded['id'] : 0,
-							'ticket_option_name'  => $is_activity ? $exceeded['label'] : '',
-							'ticket_count'        => 1,
-							'taken'               => (int) $exceeded['taken'],
-							'capacity'            => (int) $exceeded['capacity'],
-							'reason'              => $reason,
-							'user_id'             => get_current_user_id(),
-						)
-					);
-					if ( ! $recorded ) {
-						return $failed;
-					}
-				}
-
-				$purchaser_id = self::purchaser_id( $locked );
-				$holder_id    = (int) $locked->holder_participant_id;
-				if ( $holder_id
-					&& ! $repository->ensure_ticket_admission(
-						$target_event_date_id,
-						$holder_id,
-						$holder_id === $purchaser_id && 'confirmed' === (string) $locked->status
-					)
-				) {
-					return $failed;
-				}
-
-				if ( $purchaser_id && ! $repository->reconcile_ticket_admission( $source_event_date_id, $purchaser_id ) ) {
-					return $failed;
-				}
-
-				return true;
-			}
-		);
+		return ! $purchaser_id || $this->event_participant_repo->reconcile_ticket_admission( (int) $source_event_date_id, $purchaser_id );
 	}
 
 	/**

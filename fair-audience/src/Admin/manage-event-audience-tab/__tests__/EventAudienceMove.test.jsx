@@ -15,6 +15,8 @@
  *   - "Move ticket" moves one ticket to another date, names its purchaser
  *     and assignee, is not offered for a whole-series pass or without other
  *     dates, and asks for a reason before going over capacity (#1699).
+ *   - A move keeps its request ID when it is sent again after a lost answer,
+ *     and gets a new one for another date or an added reason (#2952).
  */
 import '@testing-library/jest-dom';
 import {
@@ -266,7 +268,11 @@ const SERIES_PASS = {
 	assignee: BUYER,
 };
 
-function mockTicketMove( { siblings = SIBLINGS, refusal = null } = {} ) {
+function mockTicketMove( {
+	siblings = SIBLINGS,
+	refusal = null,
+	ticket = MOVABLE_TICKET,
+} = {} ) {
 	let refused = false;
 	apiFetch.mockImplementation( ( { path, data } ) => {
 		if ( /\/tickets\/\d+\/move$/.test( path ) ) {
@@ -280,7 +286,7 @@ function mockTicketMove( { siblings = SIBLINGS, refusal = null } = {} ) {
 			return Promise.resolve( [
 				{
 					...PARTICIPANT,
-					tickets: [ MOVABLE_TICKET, SIBLING_TICKET, SERIES_PASS ],
+					tickets: [ ticket, SIBLING_TICKET, SERIES_PASS ],
 					cancelled_tickets: [],
 				},
 			] );
@@ -302,6 +308,21 @@ const moveCalls = () =>
 	apiFetch.mock.calls
 		.map( ( [ args ] ) => args )
 		.filter( ( args ) => /\/tickets\/\d+\/move$/.test( args.path ) );
+
+const REQUEST_ID = /^[0-9a-f-]{36}$/;
+const requestIds = () => moveCalls().map( ( call ) => call.data.request_id );
+
+// Open the popup that moves the first ticket.
+async function openTicketMove() {
+	renderAudience();
+	await screen.findByText( 'Jane Doe' );
+	fireEvent.click(
+		within( ticketRowOf( 101 ) ).getByRole( 'button', {
+			name: 'Move Ticket 1 — Regular (AAAA1111)',
+		} )
+	);
+	return screen.getByRole( 'dialog' );
+}
 
 describe( 'EventAudience — moving one ticket (#1699)', () => {
 	it( 'offers no ticket move without another date, or for a whole-series pass', async () => {
@@ -374,7 +395,10 @@ describe( 'EventAudience — moving one ticket (#1699)', () => {
 			{
 				path: '/fair-audience/v1/event-dates/5/tickets/101/move',
 				method: 'POST',
-				data: { target_event_date_id: 7 },
+				data: {
+					target_event_date_id: 7,
+					request_id: expect.stringMatching( REQUEST_ID ),
+				},
 			},
 		] );
 		expect(
@@ -435,11 +459,97 @@ describe( 'EventAudience — moving one ticket (#1699)', () => {
 			selector: '.components-snackbar__content',
 		} );
 		expect( moveCalls().map( ( call ) => call.data ) ).toEqual( [
-			{ target_event_date_id: 6 },
+			{
+				target_event_date_id: 6,
+				request_id: expect.stringMatching( REQUEST_ID ),
+			},
 			{
 				target_event_date_id: 6,
 				override_reason: 'Organizer approved an extra place',
+				request_id: expect.stringMatching( REQUEST_ID ),
 			},
 		] );
+		const [ first, second ] = requestIds();
+		expect( second ).not.toBe( first );
+	} );
+
+	it( 'reuses the request ID after a lost answer, and not for another date', async () => {
+		mockTicketMove( {
+			refusal: { code: 'fetch_error', message: 'You are offline.' },
+		} );
+		const dialog = await openTicketMove();
+		const send = () =>
+			fireEvent.click(
+				within( dialog ).getByRole( 'button', { name: 'Move ticket' } )
+			);
+
+		send();
+		expect(
+			await within( dialog ).findByText(
+				'You can safely try again: a move that was already saved is not repeated.'
+			)
+		).toBeInTheDocument();
+		// The choice survives the failure.
+		expect( within( dialog ).getByLabelText( 'Move to date' ).value ).toBe(
+			'6'
+		);
+
+		send();
+		await screen.findByText( /^Ticket moved to /, {
+			selector: '.components-snackbar__content',
+		} );
+		const [ first, second ] = requestIds();
+		expect( first ).toMatch( REQUEST_ID );
+		expect( second ).toBe( first );
+	} );
+
+	it( 'sends a new request ID once another date is chosen', async () => {
+		mockTicketMove( {
+			refusal: {
+				code: 'invalid_target',
+				message: 'Not another active date.',
+				data: { status: 400 },
+			},
+		} );
+		const dialog = await openTicketMove();
+		const move = within( dialog ).getByRole( 'button', {
+			name: 'Move ticket',
+		} );
+
+		fireEvent.click( move );
+		await within( dialog ).findByText( 'Not another active date.' );
+		// A definite refusal saved nothing, so there is nothing to reassure about.
+		expect( dialog ).not.toHaveTextContent( 'You can safely try again' );
+
+		fireEvent.change( within( dialog ).getByLabelText( 'Move to date' ), {
+			target: { value: '7' },
+		} );
+		fireEvent.click( move );
+		await screen.findByText( /^Ticket moved to /, {
+			selector: '.components-snackbar__content',
+		} );
+		const [ first, second ] = requestIds();
+		expect( second ).not.toBe( first );
+	} );
+
+	it( 'explains an incompatible Fair Events instead of offering dates', async () => {
+		mockTicketMove( {
+			ticket: {
+				...MOVABLE_TICKET,
+				move_unavailable:
+					'To move tickets, install or update Fair Events.',
+			},
+		} );
+		const dialog = await openTicketMove();
+
+		expect( dialog ).toHaveTextContent(
+			'To move tickets, install or update Fair Events.'
+		);
+		expect(
+			within( dialog ).getByLabelText( 'Move to date' )
+		).toBeDisabled();
+		expect(
+			within( dialog ).getByRole( 'button', { name: 'Move ticket' } )
+		).toBeDisabled();
 	} );
 } );

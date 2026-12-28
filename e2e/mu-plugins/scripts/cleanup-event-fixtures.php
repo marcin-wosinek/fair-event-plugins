@@ -198,7 +198,7 @@ foreach ( array_unique( array_filter( array_map( 'strval', $fair_e2e_buyer_email
 }
 
 // Tickets and what refers to them.
-foreach ( array( 'fair_events_ticket_activities', 'fair_events_ticket_transfers', 'fair_events_ticket_refunds', 'fair_events_capacity_overrides', 'fair_audience_event_participant_options' ) as $fair_e2e_table ) {
+foreach ( array( 'fair_events_ticket_activities', 'fair_events_ticket_transfers', 'fair_events_ticket_refunds', 'fair_events_capacity_overrides', 'fair_events_ticket_moves', 'fair_audience_event_participant_options' ) as $fair_e2e_table ) {
 	$fair_e2e_delete( $fair_e2e_table, 'ticket_id', $fair_e2e_ticket_ids );
 }
 
