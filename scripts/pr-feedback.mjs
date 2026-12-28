@@ -57,10 +57,13 @@ export function feedbackFigures( runs, jobs ) {
 	if ( ! ran.length ) {
 		throw new Error( 'No finished jobs.' );
 	}
-	const created = runs.map( ( run ) => run.created_at ).sort()[ 0 ];
-	const last = ran.reduce( ( a, b ) =>
-		Date.parse( b.completed_at ) > Date.parse( a.completed_at ) ? b : a
+	const created = Math.min(
+		...runs.map( ( run ) => Date.parse( run.created_at ) )
 	);
+	const end = Math.max(
+		...ran.map( ( job ) => Date.parse( job.completed_at ) )
+	);
+	const last = ran.find( ( job ) => Date.parse( job.completed_at ) === end );
 	const queues = ran.map( ( job ) =>
 		Math.max( 0, minutes( job.created_at, job.started_at ) )
 	);
@@ -77,7 +80,7 @@ export function feedbackFigures( runs, jobs ) {
 		e2eShards: ran.filter( ( job ) =>
 			/E2E shard \d+\/\d+$/.test( job.name )
 		).length,
-		feedback: minutes( created, last.completed_at ),
+		feedback: ( end - created ) / 60000,
 		last: last.name,
 		runnerMinutes: sum(
 			ran.map( ( job ) => minutes( job.started_at, job.completed_at ) )
