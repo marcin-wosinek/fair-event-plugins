@@ -582,27 +582,6 @@ class EventTicket {
 	}
 
 	/**
-	 * Mark one unit refunded after its refund completed (#2469). Like a
-	 * cancellation, it stops admitting anyone and releases its places, and
-	 * the status is final. Its purchase, siblings, activities and check-in
-	 * stay as they are. A unit cancelled by deleting its registration can
-	 * still be refunded.
-	 *
-	 * @param int $ticket_id Ticket ID.
-	 * @return bool True when the unit was marked by this call.
-	 */
-	public static function mark_refunded( int $ticket_id ) {
-		global $wpdb;
-
-		return 1 === $wpdb->query(
-			$wpdb->prepare(
-				'UPDATE %i SET status = %s WHERE id = %d AND ( status NOT IN (' . implode( ', ', array_fill( 0, count( self::INACTIVE_STATUSES ), '%s' ) ) . ') OR ( status = %s AND attendance_removed_at IS NOT NULL ) )',
-				array_merge( array( self::table(), 'refunded', $ticket_id ), self::INACTIVE_STATUSES, array( 'cancelled' ) )
-			)
-		);
-	}
-
-	/**
 	 * Mark one cancelled unit as deleted. The row stays, with its position,
 	 * purchaser and signup, so the purchase's history and amounts are kept
 	 * and reconcile_signup() never fills the position again. Companion

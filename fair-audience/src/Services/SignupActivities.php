@@ -150,7 +150,8 @@ class SignupActivities {
 		$owned_option_ids = $confirmed_option_ids;
 
 		// Added activities go to one of the viewer's tickets. An activity is
-		// addable while at least one of those tickets has not confirmed it;
+		// addable while at least one of those tickets has not confirmed it,
+		// nor had it cancelled by an organizer (#2929);
 		// with several tickets the viewer chooses which one receives it.
 		$addon_tickets = $signed_row ? TicketActivities::addon_tickets( (int) $signed_row->event_date_id, (int) $participant_id ) : array();
 		if ( $addon_tickets ) {
@@ -159,7 +160,7 @@ class SignupActivities {
 			foreach ( $addon_tickets as $position => $ticket ) {
 				$confirmed = array();
 				foreach ( $rows_by_ticket[ (int) $ticket->id ] ?? array() as $row ) {
-					if ( 'confirmed' === $row->status ) {
+					if ( 'confirmed' === $row->status || TicketActivities::is_released( $row ) ) {
 						$confirmed[] = (int) $row->ticket_option_id;
 					}
 				}

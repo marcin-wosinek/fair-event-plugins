@@ -23,8 +23,8 @@ defined( 'WPINC' ) || die;
  * Tickets follow {@see EventTicketStatistics}: confirmed ticket units count
  * one each, and a confirmed purchase not yet backfilled to units counts by
  * its quantity. A ticket belongs to the period its purchase was made in, by
- * the purchase's site-local `created_at`; cancelling or refunding a ticket
- * removes it. Revenue follows {@see PurchasePaymentHistory::event_dates_revenue_by_mode()}.
+ * the purchase's site-local `created_at`; cancelling a ticket removes it,
+ * refunding it alone doesn't. Revenue follows {@see PurchasePaymentHistory::event_dates_revenue_by_mode()}.
  * Totals are counted when the summary is generated, whenever the tickets
  * were sold.
  *
@@ -86,7 +86,7 @@ class SalesSummaryStatistics {
 				$active         = $active || $period_count > 0 || self::has_amount( $revenue[ $mode ]['period'] );
 			}
 			if ( ! $active ) {
-				// Only a cancelled or refunded sale touched it.
+				// Only a cancelled sale touched it.
 				continue;
 			}
 

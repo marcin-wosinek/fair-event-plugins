@@ -106,8 +106,11 @@ the expired-signup cleanup. Settling a row twice changes nothing.
 ## Not covered
 
 - Cancelling, deleting or refunding **one ticket** keeps the registration:
-  see `TicketOperations` and `TicketRefunds`.
-- Deleting a **participant** (#2928) or a **transaction** (#2929).
+  see [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md) and, for
+  Fair Audience's actions, `TicketOperations`.
+- Deleting a **transaction**: see
+  [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md#removing-a-transaction).
+- Deleting a **participant** (#2928).
 - `EventSignup::delete()` is the physical deletion only. Don't call it for an
   administrator's deletion; call `RegistrationRemoval::remove()`.
 

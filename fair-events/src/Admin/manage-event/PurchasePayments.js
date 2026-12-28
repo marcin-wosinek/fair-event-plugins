@@ -114,19 +114,64 @@ export function formatPaymentAmount( amount, currency ) {
  * (#2469), oldest first.
  *
  * @param {Object[]} signups Purchases from GET get-tickets.
- * @return {Object[]} Rows: { signup, payment } or { signup, refund }
+ * @return {Object[]} Rows: { signup, payment, index } or { signup, refund }
  */
 export function purchasePaymentRows( signups ) {
 	return ( signups || [] ).flatMap( ( signup ) => [
-		...( signup.payment_history?.payments || [] ).map( ( payment ) => ( {
-			signup,
-			payment,
-		} ) ),
+		...( signup.payment_history?.payments || [] ).map(
+			( payment, index ) => ( {
+				signup,
+				payment,
+				index,
+			} )
+		),
 		...( signup.payment_history?.refunds || [] ).map( ( refund ) => ( {
 			signup,
 			refund,
 		} ) ),
 	] );
+}
+
+/**
+ * What a purchase's refunds returned and still may, in words. Undecided
+ * refunds are named apart from completed ones (#2929).
+ *
+ * @param {Object} signup Purchase from GET get-tickets.
+ * @return {string[]} Sentences, none when nothing was refunded
+ */
+export function purchaseRefundLines( signup ) {
+	const history = signup.payment_history || {};
+	const lines = [];
+	if ( history.refund_state === 'full' ) {
+		lines.push(
+			sprintf(
+				/* translators: %s: refunded amount, e.g. €30.00 */
+				__( 'Fully refunded (%s)', 'fair-events' ),
+				formatPaymentAmount( history.refunded_amount, history.currency )
+			)
+		);
+	} else if ( history.refunded_amount > 0 ) {
+		lines.push(
+			sprintf(
+				/* translators: %s: refunded amount, e.g. €15.00 */
+				__( '%s refunded', 'fair-events' ),
+				formatPaymentAmount( history.refunded_amount, history.currency )
+			)
+		);
+	}
+	if ( history.pending_refund_amount > 0 ) {
+		lines.push(
+			sprintf(
+				/* translators: %s: amount of refunds in progress, e.g. €15.00 */
+				__( '%s refund pending', 'fair-events' ),
+				formatPaymentAmount(
+					history.pending_refund_amount,
+					history.currency
+				)
+			)
+		);
+	}
+	return lines;
 }
 
 /**
@@ -327,6 +372,7 @@ export default function PurchasePayments( { eventDateId } ) {
 												( {
 													signup,
 													payment,
+													index,
 													refund,
 												} ) =>
 													refund ? (
@@ -410,6 +456,26 @@ export default function PurchasePayments( { eventDateId } ) {
 																			'fair-events'
 																		),
 																		signup.id
+																	) }
+																{ index === 0 &&
+																	purchaseRefundLines(
+																		signup
+																	).map(
+																		(
+																			line
+																		) => (
+																			<div
+																				key={
+																					line
+																				}
+																			>
+																				<strong>
+																					{
+																						line
+																					}
+																				</strong>
+																			</div>
+																		)
 																	) }
 															</td>
 															<td>

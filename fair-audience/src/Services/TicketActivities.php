@@ -40,6 +40,35 @@ class TicketActivities {
 	}
 
 	/**
+	 * Whether an activity was released from its ticket: it is history, not a
+	 * booking. A refunded one is from before #2929.
+	 *
+	 * @param object $activity fair_events_ticket_activities row.
+	 * @return bool
+	 */
+	public static function is_released( $activity ) {
+		return in_array( (string) $activity->status, array( 'cancelled', 'refunded' ), true );
+	}
+
+	/**
+	 * Whether any of the activities was released from the ticket.
+	 *
+	 * @param int   $ticket_id  Ticket ID.
+	 * @param array $option_ids Ticket option IDs.
+	 * @return bool
+	 */
+	public static function has_released( $ticket_id, array $option_ids ) {
+		$option_ids = array_map( 'intval', $option_ids );
+		foreach ( \FairEvents\Models\EventTicketActivity::get_by_ticket_ids( array( (int) $ticket_id ) )[ (int) $ticket_id ] ?? array() as $activity ) {
+			if ( self::is_released( $activity ) && in_array( (int) $activity->ticket_option_id, $option_ids, true ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * The tickets a participant holds on an event date that can receive
 	 * added activities: confirmed and not cancelled or refunded.
 	 *

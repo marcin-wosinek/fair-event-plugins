@@ -25,7 +25,7 @@ class TicketSessions {
 
 	/**
 	 * Sessions of a ticket, in the order they were booked. A session that
-	 * lapsed unpaid isn't listed; a refunded one stays, with its outcome.
+	 * lapsed unpaid isn't listed; a released one stays, with its outcome.
 	 *
 	 * @param object $ticket Ticket row.
 	 * @return array[]
@@ -36,7 +36,7 @@ class TicketSessions {
 		$sessions  = array();
 
 		foreach ( EventTicketActivity::get_by_ticket_ids( array( $ticket_id ) )[ $ticket_id ] ?? array() as $row ) {
-			if ( 'refunded' !== $row->status && ! EventTicketActivity::is_active_row( $row ) ) {
+			if ( ! EventTicketActivity::is_released_row( $row ) && ! EventTicketActivity::is_active_row( $row ) ) {
 				continue;
 			}
 

@@ -17,13 +17,22 @@ defined( 'WPINC' ) || die;
  * ticket's own status decides whether it counts, so a failed or lapsed
  * payment releases it with the ticket. An activity added later and paid on
  * its own is written 'pending_payment' with an expiry, and becomes
- * 'confirmed' once paid. A reservation whose price was refunded on its own
- * (#2637) is 'refunded': final, it takes no place and no later write
- * restores it.
+ * 'confirmed' once paid.
+ *
+ * A reservation an organizer revoked is 'cancelled' (#2929): it stays on the
+ * ticket as history, takes no place, and no payment restores it. Only an
+ * organizer selecting it again does. 'refunded' is what a completed session
+ * refund wrote before #2929, when it also released the place; a refund now
+ * leaves the reservation as it is.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery
  */
 class EventTicketActivity {
+
+	/**
+	 * States of a reservation that was released: it takes no place.
+	 */
+	const RELEASED_STATUSES = array( 'cancelled', 'refunded' );
 
 	/**
 	 * Get the ticket activities table name.
@@ -54,21 +63,21 @@ class EventTicketActivity {
 	}
 
 	/**
-	 * Release one reservation after its own refund completed (#2637): it
-	 * stops taking a place and stays on the ticket as refunded. Only a
-	 * confirmed reservation moves, so repeating it changes nothing.
+	 * Revoke one reservation (#2929): it stops taking a place and stays on
+	 * the ticket as cancelled. Only a confirmed reservation moves, so
+	 * repeating it changes nothing.
 	 *
 	 * @param int $id Activity row ID.
 	 * @return bool True when this call moved it.
 	 */
-	public static function mark_refunded( int $id ) {
+	public static function cancel( int $id ) {
 		global $wpdb;
 
 		return 1 === $wpdb->query(
 			$wpdb->prepare(
 				'UPDATE %i SET status = %s, expires_at = NULL WHERE id = %d AND status = %s',
 				self::table(),
-				'refunded',
+				'cancelled',
 				$id,
 				'confirmed'
 			)
@@ -120,6 +129,34 @@ class EventTicketActivity {
 		}
 
 		return $option_ids;
+	}
+
+	/**
+	 * Activities that were released from a ticket and must not be sold to
+	 * its holder again: no payment restores them.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return int[] Ticket option IDs.
+	 */
+	public static function get_released_option_ids( int $ticket_id ) {
+		$option_ids = array();
+		foreach ( self::get_by_ticket_ids( array( $ticket_id ) )[ $ticket_id ] ?? array() as $row ) {
+			if ( self::is_released_row( $row ) ) {
+				$option_ids[] = (int) $row->ticket_option_id;
+			}
+		}
+
+		return $option_ids;
+	}
+
+	/**
+	 * Whether an activity row was released from its ticket.
+	 *
+	 * @param object $row Activity row.
+	 * @return bool
+	 */
+	public static function is_released_row( $row ) {
+		return in_array( (string) $row->status, self::RELEASED_STATUSES, true );
 	}
 
 	/**
@@ -213,7 +250,8 @@ class EventTicketActivity {
 
 	/**
 	 * Confirm activities on a ticket: add the missing ones and settle any
-	 * still awaiting payment. Safe to repeat.
+	 * still awaiting payment. Safe to repeat. A released activity stays
+	 * released, so a repeated payment notification never restores it.
 	 *
 	 * @param int   $ticket_id Ticket ID.
 	 * @param array $options   Objects or arrays with `id` and `name`.
@@ -226,15 +264,15 @@ class EventTicketActivity {
 			$written = $wpdb->query(
 				$wpdb->prepare(
 					'INSERT INTO %i (ticket_id, ticket_option_id, ticket_option_name, status, expires_at, created_at) VALUES (%d, %d, %s, %s, NULL, %s)
-					ON DUPLICATE KEY UPDATE ticket_option_name = VALUES(ticket_option_name), status = IF(status = %s, status, VALUES(status)), expires_at = IF(status = %s, expires_at, NULL)',
+					ON DUPLICATE KEY UPDATE ticket_option_name = VALUES(ticket_option_name), status = IF(status IN (%s, %s), status, VALUES(status)), expires_at = NULL',
 					self::table(),
 					$ticket_id,
 					$option_id,
 					$option_name,
 					'confirmed',
 					current_time( 'mysql' ),
-					'refunded',
-					'refunded'
+					self::RELEASED_STATUSES[0],
+					self::RELEASED_STATUSES[1]
 				)
 			);
 			if ( false === $written ) {
@@ -308,7 +346,8 @@ class EventTicketActivity {
 	/**
 	 * Replace a ticket's activities with an administrator's selection.
 	 * Activities no longer selected are removed; new ones are added as
-	 * confirmed; kept ones keep their status.
+	 * confirmed; kept ones keep their status. A cancelled one stays as
+	 * history until it is selected again, which books it again.
 	 *
 	 * @param int   $ticket_id Ticket ID.
 	 * @param array $options   Objects or arrays with `id` and `name`.
@@ -322,13 +361,13 @@ class EventTicketActivity {
 		if ( $selected ) {
 			$removed = $wpdb->query(
 				$wpdb->prepare(
-					'DELETE FROM %i WHERE ticket_id = %d AND status <> %s AND ticket_option_id NOT IN (' . implode( ', ', array_fill( 0, count( $selected ), '%d' ) ) . ')',
-					array_merge( array( self::table(), $ticket_id, 'refunded' ), array_keys( $selected ) )
+					'DELETE FROM %i WHERE ticket_id = %d AND status NOT IN (%s, %s) AND ticket_option_id NOT IN (' . implode( ', ', array_fill( 0, count( $selected ), '%d' ) ) . ')',
+					array_merge( array( self::table(), $ticket_id ), self::RELEASED_STATUSES, array_keys( $selected ) )
 				)
 			);
 		} else {
 			$removed = $wpdb->query(
-				$wpdb->prepare( 'DELETE FROM %i WHERE ticket_id = %d AND status <> %s', self::table(), $ticket_id, 'refunded' )
+				$wpdb->prepare( 'DELETE FROM %i WHERE ticket_id = %d AND status NOT IN (%s, %s)', self::table(), $ticket_id, self::RELEASED_STATUSES[0], self::RELEASED_STATUSES[1] )
 			);
 		}
 
@@ -340,13 +379,14 @@ class EventTicketActivity {
 			$added = $wpdb->query(
 				$wpdb->prepare(
 					'INSERT INTO %i (ticket_id, ticket_option_id, ticket_option_name, status, expires_at, created_at) VALUES (%d, %d, %s, %s, NULL, %s)
-					ON DUPLICATE KEY UPDATE ticket_option_name = VALUES(ticket_option_name)',
+					ON DUPLICATE KEY UPDATE ticket_option_name = VALUES(ticket_option_name), status = IF(status = %s, VALUES(status), status)',
 					self::table(),
 					$ticket_id,
 					$option_id,
 					$option_name,
 					'confirmed',
-					current_time( 'mysql' )
+					current_time( 'mysql' ),
+					'cancelled'
 				)
 			);
 			if ( false === $added ) {

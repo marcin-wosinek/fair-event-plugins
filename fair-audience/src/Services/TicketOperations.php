@@ -401,16 +401,16 @@ class TicketOperations {
 	}
 
 	/**
-	 * Follow a ticket Fair Events refunded (#2469): like a cancelled ticket,
-	 * it no longer admits its purchaser, so their relationship follows the
-	 * tickets they still hold.
+	 * Follow a ticket whose admission Fair Events may have ended (#2929): the
+	 * purchaser's relationship follows the tickets that still admit them, so
+	 * repeating it, or a ticket that still does, changes nothing.
 	 *
-	 * @param object $ticket Ticket row, now refunded.
+	 * @param object $ticket Ticket row as it is now.
 	 * @return void
 	 */
-	public function follow_ticket_refund( $ticket ) {
+	public function follow_ticket_release( $ticket ) {
 		// A ticket whose registration was deleted stopped admitting anyone
-		// then; refunding it later changes no participation.
+		// then; what happens to it later changes no participation.
 		if ( ! is_object( $ticket ) || ! empty( $ticket->attendance_removed_at ) ) {
 			return;
 		}

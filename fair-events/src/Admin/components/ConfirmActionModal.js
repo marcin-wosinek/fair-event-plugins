@@ -35,6 +35,7 @@ const MODAL_CSS = `
  * @param {string}      props.title             Dialog title, naming the action.
  * @param {JSX.Element} props.children          Target and consequences.
  * @param {string}      props.confirmLabel      Label of the confirming button.
+ * @param {string}      [props.cancelLabel]     Label of the dismissing button, when the action is itself a cancellation.
  * @param {string}      [props.busyLabel]       Label of the confirming button while pending.
  * @param {boolean}     [props.isDestructive]   Style the confirming button as destructive.
  * @param {boolean}     [props.isBusy]          Whether the action is running.
@@ -49,6 +50,7 @@ export default function ConfirmActionModal( {
 	title,
 	children,
 	confirmLabel,
+	cancelLabel,
 	busyLabel,
 	isDestructive = false,
 	isBusy = false,
@@ -93,7 +95,7 @@ export default function ConfirmActionModal( {
 						onClick={ handleCancel }
 						disabled={ isBusy }
 					>
-						{ __( 'Cancel', 'fair-events' ) }
+						{ cancelLabel || __( 'Cancel', 'fair-events' ) }
 					</Button>
 					<Button
 						variant="primary"

@@ -212,6 +212,15 @@ class Plugin {
 			}
 		);
 
+		// Ticket revocations controller (#2929).
+		add_action(
+			'rest_api_init',
+			function () {
+				$controller = new \FairEvents\API\TicketRevocationsController();
+				$controller->register_routes();
+			}
+		);
+
 		// Event Dates controller.
 		add_action(
 			'rest_api_init',

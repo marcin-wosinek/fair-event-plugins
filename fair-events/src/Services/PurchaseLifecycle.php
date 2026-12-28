@@ -701,7 +701,8 @@ class PurchaseLifecycle {
 	 * payment is always honoured. Activities whose hold lapsed released
 	 * their places, so they are rechecked under the capacity lock and
 	 * flagged over capacity, with the purchase, when they went past their
-	 * limit meanwhile.
+	 * limit meanwhile. An activity an organizer revoked since stays revoked
+	 * (#2929): the payment is recorded and restores nothing.
 	 *
 	 * @param int   $signup_id Purchase the add-on is linked to.
 	 * @param array $metadata  Transaction metadata.
@@ -719,7 +720,7 @@ class PurchaseLifecycle {
 		}
 		$ticket_id = (int) $ticket->id;
 
-		$missing = array_values( array_diff( $option_ids, EventTicketActivity::get_option_ids( $ticket_id, true ) ) );
+		$missing = array_values( array_diff( $option_ids, EventTicketActivity::get_option_ids( $ticket_id, true ), EventTicketActivity::get_released_option_ids( $ticket_id ) ) );
 		$options = array();
 		foreach ( $missing as $option_id ) {
 			$option = \FairEvents\Models\TicketOption::get_by_id( $option_id );

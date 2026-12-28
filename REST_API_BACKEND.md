@@ -1033,12 +1033,23 @@ sub-route) expose:
 
 -   **`fair_events_ticket_refunded` action** — `TicketRefunds` fires it once,
     after Mollie reported an organizer's refund of one ticket as completed
-    and the ticket was marked `refunded` (`$ticket, $refund`: the updated
-    `fair_events_tickets` row and its `fair_events_ticket_refunds` row,
-    #2469). The ticket no longer admits anyone and its places are released;
-    the purchase's other tickets are unchanged. fair-audience reconciles the
-    purchaser's relationship with the tickets they still hold, as for a
-    cancelled ticket.
+    (`$ticket, $refund`: the `fair_events_tickets` row and its
+    `fair_events_ticket_refunds` row, #2469). Only money was returned: the
+    ticket keeps its status and places (#2929). A completed session refund fires
+    `fair_events_ticket_session_refunded` (`$ticket, $activity, $refund`)
+    instead. fair-audience reconciles the purchaser's relationship on the
+    former, which changes nothing while the ticket is active, and still follows
+    a Fair Events version that released the ticket.
+
+-   **`fair_events_ticket_revoked` / `fair_events_ticket_session_revoked`
+    actions** — `TicketRevocation` fires one after an administrator cancelled a
+    ticket (`$ticket`) or one of its sessions (`$ticket, $activity`) through
+    `POST fair-events/v1/tickets/{id}/revoke` or
+    `POST fair-events/v1/ticket-sessions/{id}/revoke` (#2929). They may fire
+    again for the same row. Admission has ended and the places are free; no
+    money moved. fair-audience reconciles the purchaser's relationship with the
+    tickets they still hold. Nothing consumes the session action. See
+    [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md).
 
 -   **`fair_events_registration_removed` action** — `RegistrationRemoval` fires
     it after an administrator's deletion of a registration committed
@@ -1081,6 +1092,9 @@ unified-signup submission fatal'd):
 | `fair_events_signup_moved`             | 2           | `add_action( ..., 10, 2 )`                 |
 | `fair_events_signup_ticket_type_changed` | 2         | `add_action( ..., 10, 1 )` or `2`          |
 | `fair_events_ticket_refunded`          | 2           | `add_action( ..., 10, 1 )`                 |
+| `fair_events_ticket_session_refunded`  | 3           | `add_action( ..., 10, 3 )` (no consumer)   |
+| `fair_events_ticket_revoked`           | 1           | `add_action( ..., 10, 1 )`                 |
+| `fair_events_ticket_session_revoked`   | 2           | `add_action( ..., 10, 2 )` (no consumer)   |
 | `fair_events_registration_removed`     | 2           | `add_action( ..., 10, 1 )`                 |
 
 A registered `accepted_args` may be lower than "args passed" — the callback

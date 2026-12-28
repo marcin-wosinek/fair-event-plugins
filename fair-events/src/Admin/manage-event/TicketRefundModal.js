@@ -133,7 +133,7 @@ export default function TicketRefundModal( {
 							'fair-events'
 						)
 					: __(
-							'Mollie returns the money to the original payment method. Until Mollie confirms the refund, the ticket shows Refund pending, can’t be checked in and keeps its place. Once it is refunded, the ticket no longer admits anyone and its place is released. If the refund fails, the ticket admits its holder again.',
+							'Mollie returns the money to the original payment method. Until Mollie confirms the refund, the ticket shows Refund pending, can’t be checked in and keeps its place. After that the ticket admits its holder again, whether or not the refund succeeded: a refund only returns the money. To release its place, cancel the ticket once it is refunded.',
 							'fair-events'
 						) }
 			</p>

@@ -903,6 +903,9 @@ class EventSignupController extends WP_REST_Controller {
 		// Drop options the target already confirmed — the duplicate-add guard.
 		// One still awaiting payment from an abandoned, failed or expired
 		// checkout can be bought again (issue #1821).
+		if ( $ticket && TicketActivities::has_released( (int) $ticket->id, $raw_option_ids ) ) {
+			return $this->released_activity_error();
+		}
 		$already_ids = $ticket
 			? \FairEvents\Models\EventTicketActivity::get_option_ids( (int) $ticket->id, true )
 			: $this->get_participant_scope_option_ids( (int) $existing->id, true );
@@ -1386,6 +1389,20 @@ class EventSignupController extends WP_REST_Controller {
 		}
 
 		return SignupActivities::resolve_prices_for_participant( $base_price_by_option_id, $event_date_id, $participant_id );
+	}
+
+	/**
+	 * The refusal for buying an activity an organizer took off the ticket:
+	 * a payment for it would restore nothing.
+	 *
+	 * @return WP_Error
+	 */
+	private function released_activity_error() {
+		return new WP_Error(
+			'activity_released',
+			__( 'The organizer cancelled this activity on your ticket, so it can’t be added again here. Contact them if you still want to take part.', 'fair-audience' ),
+			array( 'status' => 409 )
+		);
 	}
 
 	/**
@@ -2384,6 +2401,10 @@ class EventSignupController extends WP_REST_Controller {
 					array( 'status' => 409 )
 				);
 			}
+		}
+
+		if ( $ticket_id && TicketActivities::has_released( (int) $ticket_id, $option_ids ) ) {
+			return $this->released_activity_error();
 		}
 
 		// Already confirmed (e.g. the original payment landed after all)?

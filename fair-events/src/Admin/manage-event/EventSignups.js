@@ -134,7 +134,7 @@ export function isConfirmedSignup( signup ) {
 
 /**
  * Whether a ticket admits its holder: its payment succeeded (or it was free)
- * and it was not cancelled or refunded since.
+ * and it was not cancelled since.
  *
  * @param {Object} ticket Ticket returned by the API.
  * @return {boolean} Whether the ticket is confirmed
@@ -971,12 +971,11 @@ export default function EventSignups( {
 				sprintf(
 					/* translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)" */
 					__(
-						'%s was refunded. It no longer admits anyone and its place was released.',
+						'%s was refunded. It still admits its holder and keeps its place until you cancel it under View ticket.',
 						'fair-events'
 					),
 					label
-				),
-				true
+				)
 			);
 		} else if ( isRefundInProgress( refund ) ) {
 			showEditNotice(

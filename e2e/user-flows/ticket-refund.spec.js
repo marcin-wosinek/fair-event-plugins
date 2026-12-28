@@ -6,8 +6,9 @@
  * holder, the amount, the original payment and what happens to admission.
  * After confirming, the ticket shows Refund pending and has no Refund action,
  * while its sibling keeps its own. When Mollie reports the refund completed,
- * Check refund status says so and the refunded ticket leaves the List; the
- * sibling stays, and Finance's purchase attempt history lists the refund next to the
+ * Check refund status says so and the ticket stays on the List, because a
+ * refund only returns money (#2929). Cancel ticket on its detail page takes
+ * it off; the sibling stays, and Finance's purchase attempt history lists the refund next to the
  * original charge. A refund Mollie reports failed lifts the hold: the ticket
  * can be refunded again.
  *
@@ -65,7 +66,24 @@ test.describe( 'Refund one ticket from Manage Event', () => {
 	const ticketRows = ( page ) =>
 		page.locator( 'tr.fair-events-signups__ticket' );
 
-	test( 'a refund holds the ticket until it completes, leaving its sibling usable', async ( {
+	// Open a listed ticket, cancel it there and return to the List.
+	async function cancelFromDetail( page, row ) {
+		await row.getByRole( 'button', { name: /^View Ticket/ } ).click();
+		await expect(
+			page.getByText( 'This ticket was refunded.' )
+		).toBeVisible();
+		await page.getByRole( 'button', { name: 'Cancel ticket' } ).click();
+		const dialog = page.getByRole( 'dialog', { name: /^Cancel ticket / } );
+		await expect( dialog ).toContainText( 'It was refunded already.' );
+		await dialog.getByRole( 'button', { name: 'Cancel ticket' } ).click();
+		await expect( dialog ).toBeHidden();
+		await expect(
+			page.locator( '.components-notice' ).first()
+		).toContainText( 'was cancelled' );
+		await page.getByRole( 'button', { name: '← Back to List' } ).click();
+	}
+
+	test( 'a refund returns the money, and cancelling the ticket releases it, leaving its sibling usable', async ( {
 		page,
 		playwright,
 		baseURL,
@@ -122,7 +140,14 @@ test.describe( 'Refund one ticket from Manage Event', () => {
 		await expect(
 			page.locator( '.components-notice' ).first()
 		).toContainText( 'was refunded' );
-		// The refunded ticket no longer admits anyone; its sibling does.
+		// A refund only returns money: both tickets stay on the List.
+		await expect( ticketRows( page ) ).toHaveCount( 2 );
+		await expect( first ).toContainText(
+			'Still admits its holder until you cancel the ticket.'
+		);
+
+		// Cancelling the ticket is what takes it off.
+		await cancelFromDetail( page, first );
 		await expect( ticketRows( page ) ).toHaveCount( 1 );
 		await expect( ticketRows( page ).first() ).toContainText( 'Confirmed' );
 
@@ -224,6 +249,8 @@ test.describe( 'Refund one ticket from Manage Event', () => {
 			await first
 				.getByRole( 'button', { name: 'Check refund status' } )
 				.click();
+			await expect( first ).toContainText( 'Still admits its holder' );
+			await cancelFromDetail( page, first );
 			await expect( ticketRows( page ) ).toHaveCount( 1 );
 
 			await page.getByRole( 'tab', { name: 'Finance' } ).click();

@@ -349,7 +349,6 @@ describe( 'TicketDetail', () => {
 				sessions: [
 					{
 						...detail().sessions[ 0 ],
-						status: 'refunded',
 						refund: { ...pendingSessionRefund, status: 'refunded' },
 						refundable: {
 							...sessionPreview,
@@ -412,6 +411,119 @@ describe( 'TicketDetail', () => {
 		} );
 	} );
 
+	it( 'cancels a ticket after naming it and the money, and reloads it', async () => {
+		apiFetch
+			.mockResolvedValueOnce( detail() )
+			.mockResolvedValueOnce( {
+				ticket_id: 1,
+				status: 'cancelled',
+				changed: true,
+			} )
+			.mockResolvedValueOnce( detail( { status: 'cancelled' } ) );
+		renderDetail();
+
+		fireEvent.click(
+			await screen.findByRole( 'button', { name: 'Cancel ticket' } )
+		);
+		const dialog = await screen.findByRole( 'dialog', {
+			name: 'Cancel ticket AE2671B5',
+		} );
+		expect( dialog ).toHaveTextContent( 'Held by Ada Lovelace.' );
+		expect( dialog ).toHaveTextContent( 'If money is due' );
+		const confirm = within( dialog ).getByRole( 'button', {
+			name: 'Cancel ticket',
+		} );
+		await act( async () => {
+			fireEvent.click( confirm );
+			fireEvent.click( confirm );
+		} );
+
+		expect(
+			apiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' )
+		).toEqual( [
+			[ { path: '/fair-events/v1/tickets/1/revoke', method: 'POST' } ],
+		] );
+		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
+		expect(
+			document.querySelector( '.components-notice__content' )
+		).toHaveTextContent( 'Ticket AE2671B5 was cancelled.' );
+		expect(
+			screen.queryByRole( 'button', { name: 'Cancel ticket' } )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'cancels one refunded session, keeping the dialog open on an error', async () => {
+		apiFetch
+			.mockResolvedValueOnce(
+				detail( {
+					sessions: [
+						{
+							...detail().sessions[ 0 ],
+							refund: {
+								...pendingSessionRefund,
+								status: 'refunded',
+							},
+							refundable: { ...sessionPreview, eligible: false },
+						},
+					],
+				} )
+			)
+			.mockRejectedValueOnce( { message: 'Try again later.' } )
+			.mockResolvedValueOnce( { status: 'cancelled', changed: true } )
+			.mockResolvedValueOnce( detail() );
+		renderDetail();
+
+		fireEvent.click(
+			await screen.findByRole( 'button', {
+				name: 'Cancel session Pottery workshop on ticket AE2671B5',
+			} )
+		);
+		const dialog = await screen.findByRole( 'dialog', {
+			name: 'Cancel session Pottery workshop — ticket AE2671B5',
+		} );
+		expect( dialog ).toHaveTextContent( 'It was refunded already.' );
+		const confirm = () =>
+			act( async () => {
+				fireEvent.click(
+					within( dialog ).getByRole( 'button', {
+						name: 'Cancel session',
+					} )
+				);
+			} );
+		await confirm();
+		expect(
+			dialog.querySelector( '.components-notice__content' )
+		).toHaveTextContent( 'Try again later.' );
+
+		await confirm();
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/fair-events/v1/ticket-sessions/31/revoke',
+			method: 'POST',
+		} );
+		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'offers no cancellation while a refund is in progress', async () => {
+		apiFetch.mockResolvedValueOnce(
+			detail( {
+				sessions: [
+					{
+						...detail().sessions[ 0 ],
+						refund: pendingSessionRefund,
+					},
+				],
+			} )
+		);
+		renderDetail();
+
+		expect(
+			await screen.findByText( /can be cancelled once its outcome/ )
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'button', { name: /^Cancel/ } )
+		).not.toBeInTheDocument();
+	} );
+
 	it( 'reports a ticket that can’t be loaded and returns to the List', async () => {
 		apiFetch.mockRejectedValueOnce( { message: 'Ticket not found.' } );
 		const { onBack } = renderDetail();
@@ -455,7 +567,9 @@ describe( 'SessionRefundModal', () => {
 		await within( dialog ).findByText( /30\.00 to refund/ );
 		expect( dialog ).toHaveTextContent( 'Pottery workshop — Dec 12, 2026' );
 		expect( dialog ).toHaveTextContent( 'EUR' );
-		expect( dialog ).toHaveTextContent( 'the session’s place is released' );
+		expect( dialog ).toHaveTextContent(
+			'the session stays booked and keeps its place'
+		);
 		expect( dialog ).toHaveTextContent(
 			'The ticket stays valid for its other sessions'
 		);

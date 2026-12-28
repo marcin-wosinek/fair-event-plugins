@@ -1,0 +1,193 @@
+# Ticket payments, refunds and admission
+
+What happens to a registration, its tickets, its purchase history, the
+person's participation and the accounts when a payment or a refund changes
+state (#2929). This page is the **permanent contract**: code, dialogs and tests
+follow it. How purchases got their current records is history, kept in
+[PAYMENT_HISTORY_MIGRATION.md](./PAYMENT_HISTORY_MIGRATION.md); none of its
+steps is needed to understand or change what is described here. Which plugin
+owns each record is in
+[BUSINESS_DATA_OWNERSHIP.md](./BUSINESS_DATA_OWNERSHIP.md).
+
+Three things are decided separately and never derived from one another:
+
+- **The money received**, in payment links. It is added to, never rewritten.
+- **The money returned**, in `fair_events_ticket_refunds`, beside the charge.
+- **The entitlement**: whether a ticket admits its holder and which places it
+  holds. A payment grants it, and after that only an explicit
+  [revocation](#revocation) takes it away.
+
+A refund therefore never cancels a ticket, and a refunded amount never decides
+which ticket loses admission.
+
+## Who decides
+
+| Step | Owner | Consumers |
+| ---- | ----- | --------- |
+| Talk to Mollie; store the attempt and its provider status | Fair Payments Connector, or Fair Events' stand-in while it is inactive | Fair Events, through `Payments\PaymentGateway` |
+| Register, hold places, confirm, fail, expire | Fair Events: `Services\PurchaseLifecycle`, `Services\TicketCapacity` | Fair Audience (relationship), notifications |
+| Which purchase a payment paid for | Fair Events: `fair_events_signup_payment_links` | Every reader, through `PurchasePaymentHistory` |
+| Whether a ticket or session may be refunded, and the refund's state | Fair Events: `Services\TicketRefunds`, `Models\TicketRefund` | List, ticket detail, purchase history |
+| End an entitlement | Fair Events: `Services\TicketRevocation` | Fair Audience (relationship) |
+| Interested, signed up, awaiting payment | Fair Audience, following Fair Events' hooks | – |
+| Financial entries and their matches | Fair Finance | – |
+
+Fair Audience's own **Cancel** on the Audience tab still changes the ticket
+itself, with the same result. That is exception E2, to be moved in #2953.
+
+## Payment transitions
+
+| Transition | Registration and tickets | Purchase history | Participation | Accounts |
+| ---------- | ------------------------ | ---------------- | ------------- | -------- |
+| **Started** | `pending_payment`; places held for 15 minutes | The attempt is linked before the buyer is sent to pay | Awaiting payment, unless a role already stands | Nothing |
+| **Confirmed** | `confirmed`, once | Unchanged; the link's transaction is now paid | Signed up | Nothing |
+| **Failed or cancelled** | `failed`, if it is still the latest attempt; places released | The failed attempt stays listed | Awaiting payment until cleaned up; other roles stand | Nothing |
+| **Hold expired** | `expired`; places released | The attempt stays listed | As above | Nothing |
+| **Paid after expiry or failure** | `confirmed`. When its places were taken meanwhile, it is marked over capacity | Unchanged. Two paid attempts are both counted, and reported for review | Signed up | Nothing |
+| **Same notification again** | Unchanged | Unchanged | Unchanged | Nothing |
+| **Late failure of an older or paid attempt** | Unchanged | Unchanged | Unchanged | Nothing |
+| **Paid after the registration was deleted** | Stays cancelled ([REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md)) | The payment is recorded and can be refunded | None restored | Nothing |
+
+No payment or refund transition writes a financial entry. Entries come from
+imports and organizers, so a repeated notification has nothing to repeat there.
+
+## Refund transitions
+
+`POST fair-events/v1/tickets/{id}/refund` returns a ticket's price and
+`POST fair-events/v1/ticket-sessions/{id}/refund` one session's. A
+purchase can so be returned in several partial refunds.
+
+| Refund | Money shown | Ticket, session and places | Restrictions |
+| ------ | ----------- | -------------------------- | ------------ |
+| **Pending** (`requested`, `uncertain`, `pending`) | As pending, apart from what was refunded | Kept | The ticket can't be checked in, refunded again or cancelled. For a session, that session |
+| **Completed, part of the price** | Recorded once and added to the total | Kept | Lifted |
+| **Completed, the whole price**, also through several refunds | The purchase shows as fully refunded beside its original charge | Kept until revoked | Lifted |
+| **Failed, cancelled or not created** | Pending amount cleared; earlier completed refunds stay | Kept | Lifted; it can be requested again |
+| **Repeated or out of order** | Counted once. A completed, failed or cancelled refund never returns to pending | Kept as they are, including an earlier revocation | Unchanged |
+
+Participation doesn't change with a refund. Neither do financial entries.
+
+`payment_history` on each purchase carries `refunded_amount`,
+`pending_refund_amount` and `refund_state`: `none`, `partial`, `full`, or
+`null` when the paid amount can't be read, for example because the transaction
+was deleted. Unknown is never shown as "partial".
+
+## Revocation
+
+`POST fair-events/v1/tickets/{id}/revoke` and
+`POST fair-events/v1/ticket-sessions/{id}/revoke`, both `manage_options`, run
+`Services\TicketRevocation`. Organizers find them as **Cancel ticket** and
+**Cancel session** on the ticket's page.
+
+- The ticket, or the one session, becomes `cancelled` and its places are free.
+  Sibling tickets and other sessions are untouched.
+- It refunds nothing and changes no payment, refund or entry. A cancelled
+  ticket can't be refunded here afterwards, so refund first when money is due.
+- It is refused with 409 while a refund is undecided
+  (`ticket_refund_pending`, `session_refund_pending`), and for a ticket or
+  session that isn't confirmed (`ticket_inactive`, `session_not_booked`).
+- Repeating it answers 200 with `changed: false`.
+- **It is final for later events.** A replayed payment, a repeated refund
+  notification, a relationship sync or a purchase by the holder doesn't bring a
+  revoked ticket or session back. Only an organizer who edits the ticket's
+  activities can book a revoked session again.
+- `fair_events_ticket_revoked` and `fair_events_ticket_session_revoked` announce
+  it. Fair Audience then keeps the person signed up while another ticket still
+  admits them, and lists them as interested otherwise.
+
+Tickets refunded before #2929 were released at once and keep their `refunded`
+status. They admit nobody, as before; nothing is migrated.
+
+## Removing a transaction
+
+**Delete** on a transaction in Fair Payments Connector removes the
+Connector's local row, line items and matches to financial entries. Mollie
+isn't contacted.
+
+- The purchase, its tickets, places, payment link and refunds stay. The payment
+  is listed with the amount recorded for the purchase and marked
+  `transaction_missing`.
+- Financial entries keep their amount and lose the match (exception E5).
+- What only the transaction held, such as status, fees and the total paid,
+  can't be shown any more. The ticket can't be refunded through Fair Events.
+- **Known limit:** a refund that is undecided at that moment stays so, because
+  its outcome can't be read. Its ticket or session can then not be checked in
+  or cancelled. Wait for open refunds before deleting a transaction.
+
+## When a plugin is absent
+
+| Inactive | Effect |
+| -------- | ------ |
+| Fair Payments Connector | Fair Events takes, confirms and refunds payments on the same records. Revocation needs no provider |
+| Fair Audience | Everything above works; there is no relationship to update. Reactivating it doesn't restore an entitlement |
+| Fair Finance | No effect on payments, refunds or tickets |
+
+Deactivating any of them deletes nothing.
+
+## What Mollie tells us, and when
+
+Checked on 2026-12-27 in Mollie's documentation on
+[refunds](https://docs.mollie.com/docs/refunds) and
+[webhooks](https://docs.mollie.com/docs/webhooks).
+
+**Documented by Mollie**
+
+- A refund has its own status, separate from its payment's.
+- A webhook carries only an ID. Its receiver must fetch the current state.
+- Webhooks are sent when a refund becomes `processing`, `refunded` or `failed`.
+  **None is sent** for `queued`, `pending` or `canceled`.
+- `queued` means the balance is too low, and can last.
+- Failed webhook deliveries are retried for about a day, so they can arrive
+  late and more than once.
+- A payment can be refunded in several parts.
+
+**What follows for the code**
+
+- `TicketRefunds::sync()` reads each open refund from Mollie every 15 minutes,
+  and **Check refund status** does so on request. This is the only way a
+  cancelled refund is noticed, so it can't be replaced by a webhook.
+- Reading the current state makes delivery order irrelevant. Against two readers
+  finishing in the wrong order, `TicketRefund` only changes a refund that is
+  still undecided.
+- After an unanswered request the refund is looked up by its operation, never
+  sent again.
+
+**Not established**
+
+- Whether Mollie can change a refund it reported as `refunded`. The code treats
+  that state as final.
+- Refunds made in Mollie's own dashboard aren't recorded by Fair Events. The
+  Connector shows them on the transaction only.
+
+These were checked against documentation and the test double, not by sending
+refunds to Mollie.
+
+## Tests
+
+| Rule | Test |
+| ---- | ---- |
+| Attempt recorded before payment | `PaymentLifecycleCutover`: a checkout records its attempt before the buyer pays |
+| Failure and expiry release places | `TicketCapacity`: a pending payment holds its places until its hold lapses; failed and cancelled payments release their places. `TicketUnits`: unit status follows payment hold, expiry, retry, and confirmation |
+| Payment after expiry | `TicketCapacity`: a late payment is honored and flagged; a late payment with room left |
+| Payment for an older attempt, late failures | `PaymentLifecycleCutover`: a late payment for a superseded attempt; a delayed failure of an older attempt |
+| Repeated and concurrent notifications | `PaymentLifecycleCutover`: concurrent paid notifications; a purchase is confirmed once, however often |
+| Payment after deletion | `GetTicketsSignupDeletion`: a payment that completes after the deletion |
+| Pending, completed and repeated refunds; siblings | `TicketRefunds`: a completed refund counts once |
+| Full refund in several parts | `TicketRefunds`: several partial refunds that return the whole price |
+| Failed and cancelled refunds | `TicketRefunds`: a failed / canceled refund clears its pending amount |
+| Revocation, replays after it, capacity, participation, accounts | `TicketRefunds`: only a revocation ends admission |
+| Revoked session isn't sold again | `TicketActivities` (Fair Audience): an activity the organizer revoked |
+| Transaction removed | `TicketRefunds`: deleting the provider transaction. `TransactionDeletionServiceTest` for the Connector's side |
+| Plugins absent | `TicketRefunds`: refunded after it is deactivated. `PurchasePaymentReaders`: the two deactivation tests. `GetTicketsSignupDeletion`: deletion works without the payment and accounting plugins |
+| Refund totals | `PurchaseRefundSummaryTest` |
+| Organizer's screens | `e2e/user-flows/ticket-refund.spec.js`, `e2e/ticket-session-refund.spec.js` |
+
+API specs are in `fair-events/src/API/__tests__/` unless noted.
+
+## Not covered
+
+- Which refunds are offered, such as for checked-in tickets or tickets without
+  a recorded price: see `Services\TicketRefunds`, and #2948 for matching.
+- Where payments are available: #2949.
+- Deleting a whole registration:
+  [REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md).

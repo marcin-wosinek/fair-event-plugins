@@ -46,7 +46,10 @@ class SignupHookBridge {
 	 * @return void
 	 */
 	public static function init() {
-		add_action( 'fair_events_ticket_refunded', array( static::class, 'handle_ticket_refunded' ), 10, 1 );
+		add_action( 'fair_events_ticket_revoked', array( static::class, 'handle_ticket_released' ), 10, 1 );
+		// Fair Events before #2929 ended a ticket's admission when its refund
+		// completed. Now a refund leaves it, and following it changes nothing.
+		add_action( 'fair_events_ticket_refunded', array( static::class, 'handle_ticket_released' ), 10, 1 );
 		add_filter( 'fair_events_signup_viewer_context', array( static::class, 'enrich_render_context' ), 10, 1 );
 		add_action( 'fair_events_signup_render_existing_signup', array( static::class, 'render_existing_signup' ), 10, 1 );
 		add_action( 'fair_events_signup_render_before_form', array( static::class, 'render_signed_up_card' ), 10, 1 );
@@ -1373,13 +1376,13 @@ class SignupHookBridge {
 	}
 
 	/**
-	 * A ticket Fair Events refunded stops admitting its purchaser (#2469).
+	 * Follow a ticket Fair Events may have ended the admission of (#2929).
 	 *
-	 * @param object $ticket Ticket row, now refunded.
+	 * @param object $ticket Ticket row as it is now.
 	 * @return void
 	 */
-	public static function handle_ticket_refunded( $ticket ) {
-		( new TicketOperations( new EventParticipantRepository() ) )->follow_ticket_refund( $ticket );
+	public static function handle_ticket_released( $ticket ) {
+		( new TicketOperations( new EventParticipantRepository() ) )->follow_ticket_release( $ticket );
 	}
 
 	/**
