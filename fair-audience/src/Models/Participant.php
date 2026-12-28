@@ -7,6 +7,9 @@
 
 namespace FairAudience\Models;
 
+use FairAudience\Database\ParticipantRepository;
+use FairAudience\Services\MailingRequests;
+
 defined( 'WPINC' ) || die;
 
 /**
@@ -85,7 +88,10 @@ class Participant {
 	public $weekly_feed_mode;
 
 	/**
-	 * Subscription status (pending or confirmed).
+	 * Whether the address was confirmed on this site: 'pending' only for a
+	 * profile imported from another site. A mailing request that waits for
+	 * confirmation is kept apart ({@see \FairAudience\Services\MailingRequests})
+	 * and does not change it.
 	 *
 	 * @var string
 	 */
@@ -145,11 +151,60 @@ class Participant {
 	}
 
 	/**
+	 * Save a new profile whose address still has to be confirmed on this
+	 * site, as an audience import does.
+	 *
+	 * @return bool Success.
+	 */
+	public function save_unconfirmed() {
+		$this->status = 'pending';
+
+		return $this->write();
+	}
+
+	/**
 	 * Save to database.
+	 *
+	 * Marking a profile 'pending' was how a mailing request used to be
+	 * stored, and Fair Form before #2951 still does it. Such a save records
+	 * the request instead and leaves permission as it is.
 	 *
 	 * @return bool Success.
 	 */
 	public function save() {
+		$requests_mailing = false;
+
+		if ( 'pending' === $this->status ) {
+			$stored = $this->id ? ( new ParticipantRepository() )->get_by_id( $this->id ) : null;
+
+			if ( ! $stored || 'pending' !== $stored->status ) {
+				$requests_mailing = true;
+				$this->status     = 'confirmed';
+				if ( $stored ) {
+					$this->email_profile = $stored->email_profile;
+				} elseif ( 'marketing' === $this->email_profile ) {
+					$this->email_profile = 'minimal';
+				}
+			}
+		}
+
+		if ( ! $this->write() ) {
+			return false;
+		}
+
+		if ( $requests_mailing ) {
+			( new MailingRequests() )->capture( (int) $this->id );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Write the profile as it is.
+	 *
+	 * @return bool Success.
+	 */
+	private function write() {
 		global $wpdb;
 
 		$table_name = $wpdb->prefix . 'fair_audience_participants';

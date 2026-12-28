@@ -8,7 +8,6 @@
 namespace FairAudience\Services;
 
 use FairAudience\Models\Participant;
-use FairAudience\Database\EmailConfirmationTokenRepository;
 use FairAudience\Database\LegacyPollRecords;
 use FairAudience\Database\ParticipantCategoryRepository;
 use FairAudience\Database\ParticipantFeedRepository;
@@ -45,11 +44,18 @@ class ParticipantAnonymizationService {
 			return false;
 		}
 
-		if ( ! $participant->anonymize() ) {
+		// Together, so a confirmation link cannot be used in between.
+		$requests = new MailingRequests();
+		$cleared  = $requests->locked(
+			(int) $id,
+			static function () use ( $requests, $participant, $id ) {
+				return $participant->anonymize() && $requests->forget( (int) $id ) ? 'cleared' : 'failed';
+			}
+		);
+		if ( 'cleared' !== $cleared ) {
 			return false;
 		}
 
-		( new EmailConfirmationTokenRepository() )->delete_by_participant_id( $id );
 		( new ParticipantCategoryRepository() )->delete_by_participant( $id );
 		( new ParticipantFeedRepository() )->delete_by_participant( $id );
 		LegacyPollRecords::delete_by_participant( $id );

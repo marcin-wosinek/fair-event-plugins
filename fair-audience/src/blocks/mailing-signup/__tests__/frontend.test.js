@@ -112,10 +112,10 @@ it( 'sends once while a signup is running', async () => {
 	expect( apiFetch ).toHaveBeenCalledTimes( 2 );
 } );
 
-it( 'shows the server message and keeps the choice when only a link is sent', async () => {
+it( 'shows the server message and keeps the choice when a signed-in user is already subscribed', async () => {
 	apiFetch.mockResolvedValue( {
-		status: 'manage_link_sent',
-		message: 'We sent it a link.',
+		status: 'already_subscribed',
+		message: 'Already subscribed.',
 	} );
 	check( '#multi [value="3"]' );
 
@@ -123,7 +123,7 @@ it( 'shows the server message and keeps the choice when only a link is sent', as
 	await flush();
 
 	expect( $( '#multi .fair-audience-mailing-message' ).textContent ).toBe(
-		'We sent it a link.'
+		'Already subscribed.'
 	);
 	expect( $( '#multi [value="3"]' ).checked ).toBe( true );
 } );

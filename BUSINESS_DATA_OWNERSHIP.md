@@ -30,7 +30,7 @@ Each concept has exactly one owner.
 | Event and occurrence           | Fair Events             | `fair_event_dates`                                                                                 |
 | Registration and ticket        | Fair Events             | `fair_events_signups`, `fair_events_tickets`, `fair_events_ticket_activities`                      |
 | Participant profile            | Fair Audience           | `fair_audience_participants`                                                                       |
-| Mailing consent                | Fair Audience           | `email_profile` and `status` on the profile, `fair_audience_email_consent_log`                     |
+| Mailing consent                | Fair Audience           | `email_profile` and `status` on the profile, `fair_audience_mailing_requests`, `fair_audience_email_consent_log` |
 | Payment provider interaction   | Fair Payments Connector | `fair_payment_transactions`, `fair_payment_line_items`, `fair_payment_log`, saved settlements      |
 | Ticket purchase history        | Fair Events             | `fair_events_signup_payment_links`, `fair_events_ticket_refunds`                                   |
 | Accounting and reconciliation  | Fair Finance            | `fair_payment_financial_entries`, `fair_payment_budgets`, `fair_finance_settled_sales`, bank accounts, reconciliation decisions  |
@@ -233,25 +233,39 @@ name on a registration, and that never changes the profile.
 **Owner: Fair Audience.** Consent belongs to a profile. Buying a ticket,
 answering a form or having an email address on file is not consent.
 
-- **States.** `email_profile` is `minimal`, `marketing` or `declined`, and
-  `status` is `pending` or `confirmed`. Marketing email goes only to
-  `marketing` with `confirmed`. Weekly event feeds are a separate choice.
-- **Granted** by confirming an emailed link (`Services\EmailConfirmation`), by
-  a signed-in user's own subscription, or by an organizer recording verbal
-  consent, which only upgrades `minimal`. An unconfirmed `marketing` request
-  returns to `minimal` after a week.
+- **States.** `email_profile` is `minimal`, `marketing` or `declined`.
+  Marketing email goes only to `marketing` with `status` `confirmed`; `status`
+  is `pending` only for a profile imported from another site, whose address is
+  not confirmed here. Weekly event feeds are a separate choice.
+- **Requested** by a ticked checkbox at checkout or a public signup form. A
+  request is a row in `fair_audience_mailing_requests`, never a change of the
+  profile, so the person keeps receiving exactly what they received before.
+  `Services\MailingRequests` starts, renews, cancels and expires it. It lasts a
+  week from the last time the person asked, each emailed link lasts 48 hours,
+  and an organizer can resend the link without moving the deadline. A request
+  from an audience import doesn't expire. Public forms answer the same for known
+  and unknown addresses.
+- **Granted** by confirming the link of the current request
+  (`Services\EmailConfirmation`), by a signed-in user's own subscription, or by
+  an organizer, who edits the profile or records verbal consent, which only
+  upgrades `minimal`. A direct grant ends a pending request.
 - **Withdrawn** on the subscription page (`ManageSubscriptionPage`), which
   accepts `minimal` or `marketing`. **Resubscribing** there takes effect at
   once, because the page's link already proves the address. Resubscribing from
-  a public form needs a new confirmation.
+  a public form needs a new confirmation. Withdrawing also cancels a pending
+  request, and its link stops working.
 - **Evidence** is `fair_audience_email_consent_log`, which is insert-only.
   **Rule:** every change of `email_profile` adds a row with its source.
-  **Today** only verbal consent and declines, the one-week timeout and audience
-  migration do (E8).
+  Permission changes of an existing profile go through
+  `MailingRequests::change_permission()` or `EmailConfirmation`, which do.
+  **Today** a profile an organizer creates with `marketing` doesn't (E8).
 - **Consumers may** pass on an explicit request, such as a ticked checkbox,
   and display the current state. They don't set `email_profile` or `status`,
   and don't use their own copy to choose recipients. A registration's
-  `mailing_opt_in` only records what was ticked at that checkout (E9).
+  `mailing_opt_in` only records what was ticked at that checkout.
+- **Today** Fair Form asks by marking the profile `pending` and creating a token
+  (E6). Until #2951, `Participant::save()` and `create_token()` turn that into a
+  request.
 - **Without Fair Audience,** a request can't become consent. Fair Form keeps
   the answers and skips the profile, token and confirmation email.
 
@@ -409,8 +423,7 @@ Fixing them is out of scope for this guide.
 | E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | None yet        |
 | E6  | `FairFormController` creates a `Participant`, with a name guessed from the email, and sets an existing one to `pending` when mailing is requested                                                                                                                 | Fair Audience           | Profile creation and consent requests have rules in two plugins                                                                         | #2951           |
 | E7  | `AudienceSignupController` saves submissions through Fair Form's model and repository, not `QuestionnaireService`                                                                                                                                                 | Fair Form               | Rules added to the service don't apply to this route                                                                                    | #2938           |
-| E8  | Email confirmation, the subscription page, a signed-in subscription, organizer edits and imports change `email_profile` without a consent log row                                                                                                                 | Fair Audience           | Most grants and withdrawals can't be evidenced from the log                                                                             | #2942           |
-| E9  | A known participant's ticked mailing checkbox is stored as `mailing_opt_in` on the registration, and `SignupHookBridge` starts no confirmation                                                                                                                    | Fair Audience           | The registration says yes while consent is unchanged                                                                                    | #2950           |
+| E8  | A profile an organizer creates with `marketing` or `declined` has no consent log row | Fair Audience | That grant or decline can't be evidenced from the log | #2942 |
 | E11 | Organizer deletion of a profile leaves its ID in registrations, tickets, answers and transactions. Anonymization reaches Fair Events and Fair Form only while they are active, and doesn't clear `participant_id` on transactions or entries                      | Fair Audience           | References to a missing person. Personal data stays in an inactive plugin's tables                                                      | #2943           |
 | E12 | Ticket people and form respondents show the current profile beside snapshots of the original                                                                                                                                                                      | Each displaying plugin  | After a profile edit, a historical record shows two names without saying which is which                                                 | #2928           |
 | E13 | Erasing a person's responses keeps the files uploaded through them. Responses whose participant link was already cleared, and answers orphaned before #2937, are not found                                                                                        | Fair Form               | Uploaded files stay in the Media Library, where only an organizer can remove them. Detached answers can still hold personal data        | #2943 (detached responses); uploads need a ticket |

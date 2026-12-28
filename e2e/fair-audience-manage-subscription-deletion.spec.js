@@ -105,6 +105,7 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 		expect( stored.participant.name ).toBe( 'Synthetic' );
 		expect( stored.participant.email ).toBe( subscriber.email );
 		expect( stored.categories ).toBe( 1 );
+		expect( stored.requests ).toBe( 1 );
 		expect( Number( stored.signup.participant_id ) ).toBe( subscriber.id );
 	}
 
@@ -122,6 +123,7 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 			wp_user_id: null,
 		} );
 		expect( stored.categories ).toBe( 0 );
+		expect( stored.requests ).toBe( 0 );
 
 		// Kept, with the signup and ticket detached from the profile.
 		expect( stored.attendance ).toBe( 1 );

@@ -86,6 +86,13 @@ class EmailService {
 	private $group_participant_repository;
 
 	/**
+	 * Mailing requests.
+	 *
+	 * @var MailingRequests
+	 */
+	private $mailing_requests;
+
+	/**
 	 * Cached active extra messages per event (lazy-loaded).
 	 *
 	 * @var array
@@ -112,6 +119,7 @@ class EmailService {
 			? new GroupParticipantRepository()
 			: null;
 		$this->recipient_resolver           = new RecipientResolver();
+		$this->mailing_requests             = new MailingRequests();
 	}
 
 	/**
@@ -155,7 +163,7 @@ class EmailService {
 				: __( 'Participant has not yet confirmed their email address.', 'fair-audience' );
 		}
 
-		if ( 'marketing' === $participant->email_profile && 'pending' === $participant->status ) {
+		if ( $this->awaits_mailing_confirmation( $participant ) ) {
 			return __( 'Participant has not yet confirmed their marketing subscription.', 'fair-audience' );
 		}
 
@@ -174,11 +182,22 @@ class EmailService {
 			return 'confirmed' === $participant->status ? 'weekly_summary_opt_out' : 'consent_pending';
 		}
 
-		if ( 'marketing' === $participant->email_profile && 'pending' === $participant->status ) {
+		if ( $this->awaits_mailing_confirmation( $participant ) ) {
 			return 'consent_pending';
 		}
 
 		return 'marketing_opt_out';
+	}
+
+	/**
+	 * Whether a participant without mailing permission has asked for it and
+	 * not confirmed yet.
+	 *
+	 * @param Participant $participant The skipped participant.
+	 * @return bool
+	 */
+	private function awaits_mailing_confirmation( Participant $participant ): bool {
+		return null !== $this->mailing_requests->pending( (int) $participant->id );
 	}
 
 	/**

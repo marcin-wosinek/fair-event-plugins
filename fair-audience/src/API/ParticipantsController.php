@@ -7,13 +7,14 @@
 
 namespace FairAudience\API;
 
+use FairAudience\Database\MailingRequestRepository;
 use FairAudience\Database\ParticipantRepository;
 use FairAudience\Database\EventParticipantRepository;
 use FairAudience\Services\EventsPaymentReaders;
-use FairAudience\Database\EmailConfirmationTokenRepository;
 use FairAudience\Database\ParticipantFeedRepository;
 use FairAudience\Models\Participant;
 use FairAudience\Services\EmailService;
+use FairAudience\Services\MailingRequests;
 use FairAudience\Services\ManageSubscriptionToken;
 use FairAudience\Services\WeeklyFeeds;
 use WP_REST_Controller;
@@ -258,13 +259,14 @@ class ParticipantsController extends WP_REST_Controller {
 		$page     = $request->get_param( 'page' );
 
 		$args = array(
-			'search'        => $request->get_param( 'search' ) ?? '',
-			'email_profile' => $request->get_param( 'email_profile' ) ?? '',
-			'status'        => $request->get_param( 'status' ) ?? '',
-			'orderby'       => $request->get_param( 'orderby' ) ?? 'surname',
-			'order'         => $request->get_param( 'order' ) ?? 'ASC',
-			'per_page'      => $per_page ? (int) $per_page : 0,
-			'page'          => $page ? (int) $page : 1,
+			'search'          => $request->get_param( 'search' ) ?? '',
+			'email_profile'   => $request->get_param( 'email_profile' ) ?? '',
+			'status'          => $request->get_param( 'status' ) ?? '',
+			'mailing_request' => $request->get_param( 'mailing_request' ) ?? '',
+			'orderby'         => $request->get_param( 'orderby' ) ?? 'surname',
+			'order'           => $request->get_param( 'order' ) ?? 'ASC',
+			'per_page'        => $per_page ? (int) $per_page : 0,
+			'page'            => $page ? (int) $page : 1,
 		);
 
 		$participants = $this->repository->get_filtered( $args );
@@ -279,13 +281,15 @@ class ParticipantsController extends WP_REST_Controller {
 		);
 		$event_counts    = $this->event_participant_repository->get_event_counts_for_participants( $participant_ids );
 
+		$mailing_requests = ( new MailingRequestRepository() )->get_for_participants( $participant_ids );
+
 		// Get groups for all participants in one query.
 		$participant_groups = $this->group_participant_repository
 			? $this->group_participant_repository->get_groups_for_participants( $participant_ids )
 			: array();
 
 		$items = array_map(
-			function ( $participant ) use ( $request, $event_counts, $participant_groups ) {
+			function ( $participant ) use ( $request, $event_counts, $participant_groups, $mailing_requests ) {
 				$item = $this->prepare_item_for_response( $participant, $request );
 
 				// Add event counts.
@@ -300,6 +304,8 @@ class ParticipantsController extends WP_REST_Controller {
 
 				// Add groups.
 				$item['groups'] = $participant_groups[ $participant->id ] ?? array();
+
+				$item['mailing_request'] = isset( $mailing_requests[ $participant->id ] ) ? $mailing_requests[ $participant->id ]->to_response() : null;
 
 				return $item;
 			},
@@ -581,6 +587,9 @@ class ParticipantsController extends WP_REST_Controller {
 			: array();
 		$item['groups'] = $groups_by_pid[ $participant->id ] ?? array();
 
+		$mailing_request         = ( new MailingRequests() )->pending( (int) $participant->id );
+		$item['mailing_request'] = $mailing_request ? $mailing_request->to_response() : null;
+
 		$item['weekly_feed_ids']     = ( new ParticipantFeedRepository() )->get_feed_ids_by_participant( (int) $participant->id );
 		$item['weekly_feed_summary'] = ( new WeeklyFeeds() )->summary( $item['weekly_feed_ids'] );
 
@@ -766,6 +775,7 @@ class ParticipantsController extends WP_REST_Controller {
 		}
 
 		$opt_out_param = $request->get_param( 'weekly_summary_opt_out' );
+		$old_profile   = $participant->email_profile;
 
 		// Confirmation status and weekly preferences are not contact details:
 		// a contact edit keeps them as stored unless this request sets them.
@@ -794,17 +804,31 @@ class ParticipantsController extends WP_REST_Controller {
 		$last_error_before = $wpdb->last_error;
 
 		// The profile and its feeds are saved together or not at all.
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- transaction control.
-		$wpdb->query( 'START TRANSACTION' );
-		$result = ! ( $feed_choice && null !== $feed_choice['feed_ids'] )
-			|| $feed_repository->replace_feeds( (int) $participant->id, $feed_choice['feed_ids'] );
-		$result = $result && $participant->save();
-		if ( $result ) {
-			$wpdb->query( 'COMMIT' );
-		} else {
-			$wpdb->query( 'ROLLBACK' );
+		$save = static function () use ( $wpdb, $participant, $feed_choice, $feed_repository ) {
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- transaction control.
+			$wpdb->query( 'START TRANSACTION' );
+			$saved = ! ( $feed_choice && null !== $feed_choice['feed_ids'] )
+				|| $feed_repository->replace_feeds( (int) $participant->id, $feed_choice['feed_ids'] );
+			$saved = $saved && $participant->save();
+			if ( $saved ) {
+				$wpdb->query( 'COMMIT' );
+			} else {
+				$wpdb->query( 'ROLLBACK' );
+			}
+			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			return $saved;
+		};
+
+		// Granting, withdrawing or declining also settles a pending mailing
+		// request. Any other edit leaves the request and its deadline alone.
+		$settles_request = $participant->email_profile !== $old_profile
+			&& ! ( 'declined' === $old_profile && 'minimal' === $participant->email_profile );
+		if ( $settles_request && 'marketing' === $participant->email_profile ) {
+			$participant->status = 'confirmed';
 		}
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$result = $settles_request
+			? ( new MailingRequests() )->change_permission( (int) $participant->id, $participant->email_profile, 'admin_edit', $save )
+			: $save();
 
 		$wpdb->suppress_errors( false );
 		$db_error = $wpdb->last_error;
@@ -847,7 +871,15 @@ class ParticipantsController extends WP_REST_Controller {
 			);
 		}
 
-		if ( ! $participant->delete() ) {
+		$requests = new MailingRequests();
+		$deleted  = $requests->locked(
+			(int) $id,
+			static function () use ( $requests, $participant, $id ) {
+				// Pending confirmations belong to the deleted profile.
+				return $participant->delete() && $requests->forget( (int) $id ) ? 'deleted' : 'failed';
+			}
+		);
+		if ( 'deleted' !== $deleted ) {
 			return new WP_Error(
 				'deletion_failed',
 				__( 'Failed to delete participant.', 'fair-audience' ),
@@ -855,9 +887,7 @@ class ParticipantsController extends WP_REST_Controller {
 			);
 		}
 
-		// Preferences and pending confirmations belong to the deleted profile.
 		( new ParticipantFeedRepository() )->delete_by_participant( (int) $id );
-		( new EmailConfirmationTokenRepository() )->delete_by_participant_id( (int) $id );
 
 		return rest_ensure_response(
 			array(
@@ -892,9 +922,9 @@ class ParticipantsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Resend the mailing-list confirmation email to a participant stuck in
-	 * 'pending' status — used to recover subscribers who slipped through the
-	 * paid-signup gap (where the original confirmation email was never sent).
+	 * Resend the confirmation email of a pending mailing request, also after
+	 * its link expired or was never delivered. The new link replaces the
+	 * earlier one; the request keeps its deadline.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error
@@ -911,7 +941,8 @@ class ParticipantsController extends WP_REST_Controller {
 			);
 		}
 
-		if ( 'pending' !== $participant->status ) {
+		$requests = new MailingRequests();
+		if ( ! $requests->pending( $id ) ) {
 			return new WP_Error(
 				'participant_not_pending',
 				__( 'Participant is not awaiting mailing-list confirmation.', 'fair-audience' ),
@@ -919,8 +950,7 @@ class ParticipantsController extends WP_REST_Controller {
 			);
 		}
 
-		$token_repository = new EmailConfirmationTokenRepository();
-		$token            = $token_repository->create_token( $participant->id );
+		$token = $requests->renew_link( $id );
 		if ( ! $token ) {
 			return new WP_Error(
 				'token_creation_failed',

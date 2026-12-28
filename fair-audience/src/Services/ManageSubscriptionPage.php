@@ -74,20 +74,29 @@ class ManageSubscriptionPage {
 	private $categories;
 
 	/**
+	 * Mailing requests, created when first needed.
+	 *
+	 * @var MailingRequests|object|null
+	 */
+	private $requests;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param callable|null    $find_participant Participant lookup by ID; defaults to the repository.
 	 * @param callable|null    $anonymize        Anonymization of a participant; defaults to the service.
 	 * @param WeeklyFeeds|null $weekly_feeds     Weekly email feeds; defaults to Fair Events' feeds.
 	 * @param object|null      $categories       Participant category repository.
+	 * @param object|null      $requests         Mailing requests; defaults to the service.
 	 */
-	public function __construct( ?callable $find_participant = null, ?callable $anonymize = null, ?WeeklyFeeds $weekly_feeds = null, $categories = null ) {
+	public function __construct( ?callable $find_participant = null, ?callable $anonymize = null, ?WeeklyFeeds $weekly_feeds = null, $categories = null, $requests = null ) {
 		$this->find_participant = $find_participant ?? static function ( $participant_id ) {
 			return ( new ParticipantRepository() )->get_by_id( $participant_id );
 		};
 		$this->anonymize        = $anonymize ?? array( ParticipantAnonymizationService::class, 'anonymize' );
 		$this->weekly_feeds     = $weekly_feeds;
 		$this->categories       = $categories;
+		$this->requests         = $requests;
 	}
 
 	/**
@@ -261,6 +270,10 @@ class ManageSubscriptionPage {
 	 * summary or a feed list that could not be shown keeps the stored feeds.
 	 * A feed that cannot be chosen rejects the whole save.
 	 *
+	 * The marketing choice takes effect at once, because the page's link
+	 * proves the address. Either choice settles a pending mailing request:
+	 * its confirmation link stops working.
+	 *
 	 * @param array $page Page state so far.
 	 * @param array $post Unslashed POST fields.
 	 * @return array Page state.
@@ -287,10 +300,21 @@ class ManageSubscriptionPage {
 		}
 
 		$participant->email_profile = $new_profile;
+		if ( 'marketing' === $new_profile ) {
+			$participant->status = 'confirmed';
+		}
 
-		$saved = $weekly
-			? true === $this->weekly_feeds()->apply( $participant, $weekly )
-			: $participant->save();
+		$requests = $this->requests ?? new MailingRequests();
+		$saved    = $requests->change_permission(
+			(int) $participant->id,
+			$new_profile,
+			'subscription_page',
+			function () use ( $participant, $weekly ) {
+				return $weekly
+					? true === $this->weekly_feeds()->apply( $participant, $weekly )
+					: $participant->save();
+			}
+		);
 
 		if ( ! $saved ) {
 			$page['status']  = 500;

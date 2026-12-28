@@ -83,6 +83,8 @@ $confirmation_tokens = (int) $wpdb->get_var(
 	)
 );
 
+$mailing_request = ( new \FairAudience\Services\MailingRequests() )->pending( (int) $participant->id );
+
 // Mail addressed to this buyer, captured by fair-e2e-support.php.
 $mail = array();
 foreach ( get_option( 'fair_e2e_captured_mail', array() ) as $entry ) {
@@ -106,6 +108,7 @@ echo 'E2E_STATE:' . wp_json_encode(
 		'email_profile'        => $participant->email_profile,
 		'status'               => $participant->status,
 		'confirmation_tokens'  => $confirmation_tokens,
+		'mailing_request'      => $mailing_request ? $mailing_request->source : null,
 		'label'                => $label,
 		'option_ids'           => $option_ids,
 		'confirmed_option_ids' => $confirmed,

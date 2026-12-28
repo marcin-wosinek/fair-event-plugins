@@ -128,7 +128,7 @@ class ParticipantMigrationController extends WP_REST_Controller {
 				'filename' => 'fair-audience-' . ( $subscribers ? 'subscribers-' : '' ) . gmdate( 'Y-m-d' ) . '.csv',
 				'scope'    => $subscribers ? self::SCOPE_SUBSCRIBERS : self::SCOPE_ALL,
 				'count'    => count( $participants ),
-				'content'  => AudienceMigration::export_csv( $participants ),
+				'content'  => AudienceMigration::export_csv( AudienceMigration::with_pending_requests( $participants ) ),
 			)
 		);
 	}

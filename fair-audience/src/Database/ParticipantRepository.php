@@ -227,6 +227,13 @@ class ParticipantRepository {
 			$prepare_args[]  = $args['status'];
 		}
 
+		// Pending mailing request, whatever the current permission is.
+		if ( 'pending' === ( $args['mailing_request'] ?? '' ) ) {
+			$where_clauses[] = 'id IN ( SELECT participant_id FROM %i WHERE expires_at IS NULL OR expires_at > %s )';
+			$prepare_args[]  = MailingRequestRepository::table();
+			$prepare_args[]  = gmdate( 'Y-m-d H:i:s' );
+		}
+
 		$where_sql = '';
 		if ( ! empty( $where_clauses ) ) {
 			$where_sql = 'WHERE ' . implode( ' AND ', $where_clauses );
@@ -247,6 +254,7 @@ class ParticipantRepository {
 	 *     @type string $search        Search term for name/surname/email.
 	 *     @type string $email_profile Filter by email profile (minimal, marketing).
 	 *     @type string $status        Filter by status (pending, confirmed).
+	 *     @type string $mailing_request 'pending' for participants with a pending mailing request.
 	 *     @type string $orderby       Column to order by.
 	 *     @type string $order         Order direction (ASC/DESC).
 	 *     @type int    $per_page      Number of items per page (0 for all).
@@ -284,7 +292,7 @@ class ParticipantRepository {
 		// Build WHERE clause.
 		$where_data   = $this->build_where_clause( $args );
 		$where_sql    = $where_data['where_sql'];
-		$prepare_args = array_merge( array( $table_name ), $where_data['prepare_args'] );
+		$prepare_args = array( $table_name );
 
 		// Build pagination.
 		$limit_sql = '';
@@ -306,6 +314,7 @@ class ParticipantRepository {
 			// Add event table and label to prepare args.
 			$prepare_args[] = $event_table_name;
 			$prepare_args[] = $label;
+			$prepare_args   = array_merge( $prepare_args, $where_data['prepare_args'] );
 
 			if ( $args['per_page'] > 0 ) {
 				$prepare_args[] = (int) $args['per_page'];
@@ -334,6 +343,7 @@ class ParticipantRepository {
 		} elseif ( $is_group_count_order ) {
 			// Add group table to prepare args.
 			$prepare_args[] = $group_table_name;
+			$prepare_args   = array_merge( $prepare_args, $where_data['prepare_args'] );
 
 			if ( $args['per_page'] > 0 ) {
 				$prepare_args[] = (int) $args['per_page'];
@@ -360,6 +370,7 @@ class ParticipantRepository {
 			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 		} else {
 			// Regular column sorting.
+			$prepare_args   = array_merge( $prepare_args, $where_data['prepare_args'] );
 			$prepare_args[] = $orderby;
 
 			if ( $args['per_page'] > 0 ) {
@@ -395,6 +406,7 @@ class ParticipantRepository {
 	 *     @type string $search        Search term for name/surname/email.
 	 *     @type string $email_profile Filter by email profile (minimal, marketing).
 	 *     @type string $status        Filter by status (pending, confirmed).
+	 *     @type string $mailing_request 'pending' for participants with a pending mailing request.
 	 * }
 	 * @return int Count of matching participants.
 	 */
@@ -434,60 +446,14 @@ class ParticipantRepository {
 	}
 
 	/**
-	 * Get participants stuck at marketing+pending past the given cutoff.
-	 *
-	 * Used by the pending-subscription timeout sweep; rows are returned (not
-	 * bulk-updated) because each revert needs its own EmailConsentLog entry.
-	 *
-	 * A member whose latest consent entry is a CSV import is left out: its
-	 * marketing preference came from another site and is not an unconfirmed
-	 * signup to undo (#2218). A later signup logs a newer entry and makes the
-	 * member eligible again.
-	 *
-	 * @param string $cutoff Datetime string (UTC, 'Y-m-d H:i:s'); rows with
-	 *                       updated_at older than this are returned.
-	 * @return Participant[] Array of participants.
-	 */
-	public function get_expired_pending_marketing( $cutoff ) {
-		global $wpdb;
-
-		$table_name = $this->get_table_name();
-		$log_table  = $wpdb->prefix . 'fair_audience_email_consent_log';
-
-		$results = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT p.* FROM %i p
-				WHERE p.email_profile = 'marketing' AND p.status = 'pending' AND p.updated_at < %s
-				AND NOT EXISTS (
-					SELECT 1 FROM %i l
-					WHERE l.participant_id = p.id AND l.source = %s
-					AND NOT EXISTS ( SELECT 1 FROM %i newer WHERE newer.participant_id = p.id AND newer.id > l.id )
-				)",
-				$table_name,
-				$cutoff,
-				$log_table,
-				\FairAudience\Services\AudienceMigration::CONSENT_SOURCE,
-				$log_table
-			),
-			ARRAY_A
-		);
-
-		return array_map(
-			function ( $row ) {
-				return new Participant( $row );
-			},
-			$results
-		);
-	}
-
-	/**
 	 * Get audience stats: total participants, and how many are in the
-	 * mailing (marketing + confirmed), pending confirmation, or declined.
+	 * mailing (marketing + confirmed), have a pending mailing request, or
+	 * declined. A participant with a request also counts by permission.
 	 *
 	 * @return array {
 	 *     @type int $total    Total participant count.
 	 *     @type int $mailing  Confirmed marketing subscribers.
-	 *     @type int $pending  Participants pending confirmation.
+	 *     @type int $pending  Pending mailing requests.
 	 *     @type int $declined Participants who declined email.
 	 * }
 	 */
@@ -506,7 +472,7 @@ class ParticipantRepository {
 		$stats = array(
 			'total'    => 0,
 			'mailing'  => 0,
-			'pending'  => 0,
+			'pending'  => ( new MailingRequestRepository() )->count(),
 			'declined' => 0,
 		);
 
@@ -517,10 +483,6 @@ class ParticipantRepository {
 
 			if ( 'marketing' === $row['email_profile'] && 'confirmed' === $row['status'] ) {
 				$stats['mailing'] += $cnt;
-			}
-
-			if ( 'pending' === $row['status'] ) {
-				$stats['pending'] += $cnt;
 			}
 
 			if ( 'declined' === $row['email_profile'] ) {

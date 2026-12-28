@@ -17,7 +17,7 @@
  *
  *   … mailing-signup-compatibility.php state <email> <pageId>
  *     Prints `E2E_MAILING_COMPAT_STATE:{json}`: the participant with that
- *     email (or null), its confirmation token, pending and confirmed
+ *     email (or null), its confirmation token, mailing request, pending and confirmed
  *     categories, and the number of form submissions stored for the page.
  *
  *   … mailing-signup-compatibility.php cleanup <pageIds> <categoryIds> <emails>
@@ -40,6 +40,7 @@ $mailing_compat_mode = isset( $args[0] ) ? $args[0] : '';
 $mailing_compat_tables = array(
 	'participants' => $GLOBALS['wpdb']->prefix . 'fair_audience_participants',
 	'tokens'       => $GLOBALS['wpdb']->prefix . 'fair_audience_email_confirmation_tokens',
+	'requests'     => $GLOBALS['wpdb']->prefix . 'fair_audience_mailing_requests',
 	'categories'   => $GLOBALS['wpdb']->prefix . 'fair_audience_participant_categories',
 	'submissions'  => $GLOBALS['wpdb']->prefix . 'fair_audience_questionnaire_submissions',
 	'answers'      => $GLOBALS['wpdb']->prefix . 'fair_audience_questionnaire_answers',
@@ -148,6 +149,9 @@ if ( 'state' === $mailing_compat_mode ) {
 			'token'        => $wpdb->get_var(
 				$wpdb->prepare( 'SELECT token FROM %i WHERE participant_id = %d ORDER BY id DESC LIMIT 1', $mailing_compat_tables['tokens'], $participant_id )
 			),
+			'requested'    => (bool) $wpdb->get_var(
+				$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE participant_id = %d', $mailing_compat_tables['requests'], $participant_id )
+			),
 			'pending'      => is_array( $pending ) ? array_map( 'intval', $pending ) : array(),
 			'categories'   => array_map(
 				'intval',
@@ -200,7 +204,7 @@ if ( 'cleanup' === $mailing_compat_mode ) {
 			$wpdb->prepare( 'SELECT id FROM %i WHERE email = %s', $mailing_compat_tables['participants'], $email )
 		);
 		foreach ( $participant_ids as $participant_id ) {
-			foreach ( array( 'tokens', 'categories' ) as $table ) {
+			foreach ( array( 'tokens', 'requests', 'categories' ) as $table ) {
 				$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE participant_id = %d', $mailing_compat_tables[ $table ], $participant_id ) );
 			}
 			delete_transient( 'fair_audience_pending_cats_' . $participant_id );

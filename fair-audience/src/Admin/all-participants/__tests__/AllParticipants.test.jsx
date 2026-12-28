@@ -49,8 +49,13 @@ const PARTICIPANTS = [
 		email: 'john@example.com',
 		phone: '',
 		instagram: '',
-		email_profile: 'marketing',
-		status: 'pending',
+		email_profile: 'minimal',
+		status: 'confirmed',
+		mailing_request: {
+			source: 'checkout',
+			requested_at: '2026-06-01T10:00:00Z',
+			expires_at: '2026-06-08T10:00:00Z',
+		},
 		groups: [],
 		wp_user: null,
 		events_signed_up: 0,
@@ -79,6 +84,11 @@ const PARTICIPANTS = [
 		instagram: '',
 		email_profile: 'declined',
 		status: 'confirmed',
+		mailing_request: {
+			source: 'csv_import',
+			requested_at: '2026-06-01T10:00:00Z',
+			expires_at: null,
+		},
 		groups: [],
 		wp_user: null,
 		events_signed_up: 0,
@@ -117,7 +127,12 @@ const mockParticipant = {
 	name: 'John',
 	surname: 'Doe',
 	email: 'john@example.com',
-	status: 'pending',
+	status: 'confirmed',
+	mailing_request: {
+		source: 'checkout',
+		requested_at: '2026-06-01T10:00:00Z',
+		expires_at: '2026-06-08T10:00:00Z',
+	},
 };
 
 function mockList( items ) {
@@ -190,7 +205,7 @@ describe( 'AllParticipants — default columns', () => {
 } );
 
 describe( 'AllParticipants — Mailing column mapping', () => {
-	it( 'maps email_profile/status combinations to readable labels', async () => {
+	it( 'shows the current permission, with a pending request beside it', async () => {
 		render( <AllParticipants /> );
 
 		const janeRow = ( await screen.findByText( 'Jane Doe' ) ).closest(
@@ -202,14 +217,16 @@ describe( 'AllParticipants — Mailing column mapping', () => {
 
 		const johnRow = screen.getByText( 'John Roe' ).closest( 'tr' );
 		expect(
-			within( johnRow ).getByText( 'Marketing — pending confirmation' )
+			within( johnRow ).getByText( 'Minimal — mailing request pending' )
 		).toBeInTheDocument();
 
 		const amyRow = screen.getByText( 'Amy Fox' ).closest( 'tr' );
 		expect( within( amyRow ).getByText( 'Minimal' ) ).toBeInTheDocument();
 
 		const boRow = screen.getByText( 'Bo Lee' ).closest( 'tr' );
-		expect( within( boRow ).getByText( 'No' ) ).toBeInTheDocument();
+		expect(
+			within( boRow ).getByText( 'No — mailing request pending' )
+		).toBeInTheDocument();
 	} );
 } );
 
@@ -253,7 +270,7 @@ describe( 'AllParticipants — stat tiles (#1054)', () => {
 		expect( screen.getAllByText( '1' ).length ).toBe( 3 );
 	} );
 
-	it( 'clicking the Pending tile filters the participants list by status=pending', async () => {
+	it( 'clicking the Pending tile filters the participants list by pending requests', async () => {
 		render( <AllParticipants /> );
 
 		await screen.findByText( 'Jane Doe' );
@@ -266,7 +283,7 @@ describe( 'AllParticipants — stat tiles (#1054)', () => {
 		await waitFor( () =>
 			expect( apiFetch ).toHaveBeenCalledWith(
 				expect.objectContaining( {
-					path: expect.stringContaining( 'status=pending' ),
+					path: expect.stringContaining( 'mailing_request=pending' ),
 					parse: false,
 				} )
 			)

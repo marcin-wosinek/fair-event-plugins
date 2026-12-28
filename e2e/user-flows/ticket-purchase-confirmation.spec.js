@@ -27,14 +27,14 @@ import { runScript, loginAsAdmin } from '../support/wp-cli.js';
 
 const scenarios = [
 	{
-		name: 'records marketing consent when the buyer opts in',
+		name: 'requests the mailing when the buyer opts in',
 		optIn: true,
-		expectedProfile: 'marketing',
+		expectedRequest: 'checkout',
 	},
 	{
-		name: 'does not record marketing consent when the buyer opts out',
+		name: 'requests nothing when the buyer opts out',
 		optIn: false,
-		expectedProfile: 'minimal',
+		expectedRequest: null,
 	},
 ];
 
@@ -85,7 +85,7 @@ test.describe( 'ticket purchase confirmation', () => {
 			).toBeVisible( { timeout: 30000 } );
 			await expect( page ).toHaveURL( /fair_payment_callback=true/ );
 
-			// Server-side state: consent recorded per opt-in, row signed up, and
+			// Server-side state: mailing requested per opt-in, row signed up, and
 			// the captured mail for this buyer.
 			const state = runScript(
 				'signup-state.php',
@@ -95,7 +95,9 @@ test.describe( 'ticket purchase confirmation', () => {
 
 			expect( state.found ).toBe( true );
 			expect( state.label ).toBe( 'signed_up' );
-			expect( state.email_profile ).toBe( scenario.expectedProfile );
+			// Only the emailed link grants permission.
+			expect( state.email_profile ).toBe( 'minimal' );
+			expect( state.mailing_request ).toBe( scenario.expectedRequest );
 
 			// The payment confirmation email goes out in both cases.
 			const confirmation = state.mail.find( ( m ) =>
@@ -114,18 +116,21 @@ test.describe( 'ticket purchase confirmation', () => {
 			expect( confirmation.body ).toContain( 'General Admission' );
 			expect( confirmation.body ).toContain( 'Amount paid:' );
 
-			// The marketing (double opt-in) email is sent ONLY when opting in.
-			const marketing = state.mail.find( ( m ) =>
-				m.subject.includes( 'Confirm your subscription' )
-			);
+			// The confirmation email waits for WP-Cron, and only when opting
+			// in; the fixture sends it and fails when there is none.
 			if ( scenario.optIn ) {
-				expect(
-					marketing,
-					'a "Confirm your subscription" email should be sent when opting in'
-				).toBeTruthy();
+				const { link } = runScript(
+					'weekly-feeds-fixture.php',
+					'E2E_WEEKLY_FEEDS',
+					`confirmation-link ${ email }`
+				);
+				expect( link ).toContain( 'confirm_email_key=' );
 			} else {
+				expect( state.confirmation_tokens ).toBe( 0 );
 				expect(
-					marketing,
+					state.mail.find( ( m ) =>
+						m.subject.includes( 'Confirm your subscription' )
+					),
 					'no marketing email should be sent when opting out'
 				).toBeFalsy();
 			}

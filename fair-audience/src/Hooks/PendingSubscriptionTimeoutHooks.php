@@ -2,10 +2,8 @@
 /**
  * Pending Subscription Timeout Hooks
  *
- * Drives the pending-marketing-subscription timeout sweep: a 5-minute cron
- * tick reverts participants stuck at marketing+pending for over a week back
- * to minimal+confirmed, logs the change, and clears expired confirmation
- * tokens.
+ * Drives the sweep of unanswered mailing requests: a 5-minute cron tick
+ * deletes requests past their own deadline and expired confirmation tokens.
  *
  * @package FairAudience
  */
@@ -14,8 +12,8 @@ namespace FairAudience\Hooks;
 
 use FairAudience\Core\Cron;
 use FairAudience\Database\EmailConfirmationTokenRepository;
-use FairAudience\Database\ParticipantRepository;
-use FairAudience\Models\EmailConsentLog;
+use FairAudience\Database\MailingRequestRepository;
+use FairAudience\Database\MailingRequestUpgrade;
 
 defined( 'WPINC' ) || die;
 
@@ -52,46 +50,17 @@ class PendingSubscriptionTimeoutHooks {
 	}
 
 	/**
-	 * Cron tick: revert long-pending marketing subscribers to minimal and
-	 * clear expired confirmation tokens.
+	 * Cron tick: delete expired mailing requests and confirmation tokens.
 	 *
-	 * Runs unconditionally each tick — idempotent, since only rows past the
-	 * cutoff match.
+	 * Permission and weekly feeds stay as they are. Requests of earlier
+	 * versions must be converted first, or their time would not be known.
 	 */
 	public static function run() {
-		$repository = new ParticipantRepository();
-
-		foreach ( $repository->get_expired_pending_marketing( self::cutoff() ) as $participant ) {
-			$old_profile = $participant->email_profile;
-
-			$participant->email_profile = 'minimal';
-			$participant->status        = 'confirmed';
-
-			if ( ! $participant->save() ) {
-				continue;
-			}
-
-			EmailConsentLog::create(
-				array(
-					'participant_id' => $participant->id,
-					'old_profile'    => $old_profile,
-					'new_profile'    => 'minimal',
-					'source'         => 'pending_timeout',
-					'comment'        => __( 'Reverted to minimal: marketing subscription was never confirmed within a week.', 'fair-audience' ),
-				)
-			);
+		if ( ! MailingRequestUpgrade::run() ) {
+			return;
 		}
 
+		( new MailingRequestRepository() )->delete_expired();
 		( new EmailConfirmationTokenRepository() )->delete_expired();
-	}
-
-	/**
-	 * The cutoff datetime (UTC): rows with updated_at older than this are
-	 * considered timed out.
-	 *
-	 * @return string Datetime string ('Y-m-d H:i:s').
-	 */
-	public static function cutoff() {
-		return gmdate( 'Y-m-d H:i:s', time() - WEEK_IN_SECONDS );
 	}
 }

@@ -7,6 +7,7 @@
 
 namespace FairAudience\Services;
 
+use FairAudience\Database\MailingRequestRepository;
 use FairAudience\Database\ParticipantRepository;
 use FairAudience\Models\EmailConsentLog;
 use FairAudience\Models\Participant;
@@ -136,6 +137,30 @@ class AudienceMigration {
 			);
 		}
 		return AudienceCsv::serialize( self::COLUMNS, $rows );
+	}
+
+	/**
+	 * Participants as a file describes them: a pending mailing request is
+	 * written as the `marketing` preference, which another site imports as a
+	 * request again, never as permission. A declined profile stays declined.
+	 *
+	 * @param Participant[] $participants Participants.
+	 * @return Participant[] Copies where a request changes the preference.
+	 */
+	public static function with_pending_requests( array $participants ): array {
+		$requests = ( new MailingRequestRepository() )->get_for_participants( array_column( $participants, 'id' ) );
+
+		return array_map(
+			static function ( $participant ) use ( $requests ) {
+				if ( 'minimal' !== $participant->email_profile || ! isset( $requests[ $participant->id ] ) ) {
+					return $participant;
+				}
+				$copy                = clone $participant;
+				$copy->email_profile = 'marketing';
+				return $copy;
+			},
+			$participants
+		);
 	}
 
 	/**
@@ -469,34 +494,43 @@ class AudienceMigration {
 			'surname'                => $participant->surname,
 			'phone'                  => $participant->phone,
 			'instagram'              => $participant->instagram,
-			'email_profile'          => $participant->email_profile,
+			'email_profile'          => self::with_pending_requests( array( $participant ) )[0]->email_profile,
 			'weekly_summary_opt_out' => (bool) $participant->weekly_summary_opt_out,
 		);
 	}
 
 	/**
-	 * Default insert: a new pending participant with no feed subscriptions,
-	 * no account and no tokens, and a consent log entry. Sends nothing.
+	 * Default insert: a new unconfirmed participant with no feed
+	 * subscriptions, no account and no tokens, and a consent log entry. A
+	 * marketing preference from the other site becomes a mailing request
+	 * that does not expire. Sends nothing.
 	 *
 	 * @param array<string, mixed> $values Normalized row values.
 	 * @return bool Success.
 	 */
 	public static function insert_member( array $values ): bool {
-		$participant = new Participant(
+		$asks_for_mailing = 'marketing' === $values['email_profile'];
+		$participant      = new Participant(
 			array(
 				'name'                   => $values['name'],
 				'surname'                => $values['surname'],
 				'email'                  => $values['email'],
 				'phone'                  => $values['phone'],
 				'instagram'              => $values['instagram'],
-				'email_profile'          => $values['email_profile'],
+				'email_profile'          => $asks_for_mailing ? 'minimal' : $values['email_profile'],
 				'weekly_summary_opt_out' => $values['weekly_summary_opt_out'] ? 1 : 0,
 				'weekly_feed_mode'       => 'selected',
-				'status'                 => 'pending',
 			)
 		);
 
-		if ( ! $participant->save() || ! $participant->id ) {
+		if ( ! $participant->save_unconfirmed() || ! $participant->id ) {
+			return false;
+		}
+
+		// Without its request the row would look imported while its preference
+		// is lost, so it is reported as failed instead and can be repeated.
+		if ( $asks_for_mailing && ! ( new MailingRequests() )->import( (int) $participant->id ) ) {
+			$participant->delete();
 			return false;
 		}
 

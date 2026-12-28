@@ -168,8 +168,6 @@ export function weeklyRequestData( weekly ) {
 export function responseNotice( response, successMessage ) {
 	switch ( response?.status ) {
 		case 'already_subscribed':
-		case 'resent':
-		case 'manage_link_sent':
 			return { message: response.message, type: 'info', reset: false };
 		case 'preferences_updated':
 		case 'confirmed':

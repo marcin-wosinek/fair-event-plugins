@@ -1,6 +1,6 @@
 /**
  * E2E: the public Mailing Signup block validates its fields, submits to
- * `/fair-audience/v1/mailing-signup`, and shows its success, info, and error
+ * `/fair-audience/v1/mailing-signup`, and shows its success and error
  * states — without loading the editor component bundle on the public page
  * (#1668).
  */
@@ -75,17 +75,20 @@ test.describe( 'Mailing signup block', () => {
 		await expect( submit ).toBeEnabled();
 		await expect( submit ).toHaveText( 'Subscribe' );
 
-		// The same pending address gets another confirmation email.
+		// The same address again: the answer doesn't tell that it is known.
 		await name.fill( 'E2E' );
 		await surname.fill( 'Tester' );
 		await emailInput.fill( email );
 		await submit.click();
 		await expect( message ).toHaveText(
-			'We sent you another confirmation email. Please check your inbox.'
+			'Please check your email to confirm your subscription.'
 		);
 		await expect( message ).toHaveClass(
-			/fair-audience-mailing-message-info/
+			/fair-audience-mailing-message-success/
 		);
+		await expect( emailInput ).toHaveValue( '' );
+		await name.fill( 'E2E' );
+		await surname.fill( 'Tester' );
 
 		// `a@b` passes the browser's email check but the endpoint's argument
 		// validation rejects it; its error message is shown as-is.

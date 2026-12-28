@@ -19,11 +19,11 @@ defined( 'WPINC' ) || die;
  *
  * The weekly preferences and announcement categories submitted with the
  * signup apply here. Confirming proves the participant owns the address;
- * it grants general marketing consent only when the signup asked for it.
- * A token from an older signup, without a `marketing` choice, keeps its
- * original meaning and grants it. The token is used up only once
- * everything is stored, so a failure leaves the link working for another
- * try.
+ * it grants mailing permission only when the token belongs to the
+ * participant's current mailing request ({@see MailingRequests}). A token
+ * for weekly choices only (`marketing` false) grants none, and any other
+ * token is refused. The token is used up only once everything is stored,
+ * so a failure leaves the link working for another try.
  */
 class EmailConfirmation {
 
@@ -54,21 +54,6 @@ class EmailConfirmation {
 	private $find_participant;
 
 	/**
-	 * Whether confirming a token grants general marketing consent.
-	 *
-	 * Only an explicit `false` declines it: tokens from older signups, and
-	 * those of other confirmation flows, carry no choice and grant it as
-	 * they always did. Declining keeps the stored profile; it never revokes
-	 * consent given earlier.
-	 *
-	 * @param array|null $preferences Token's pending preferences.
-	 * @return bool
-	 */
-	public static function grants_marketing( $preferences ): bool {
-		return ! is_array( $preferences ) || ! array_key_exists( 'marketing', $preferences ) || false !== $preferences['marketing'];
-	}
-
-	/**
 	 * Weekly email feeds, created when first needed.
 	 *
 	 * @var WeeklyFeeds|null
@@ -90,6 +75,13 @@ class EmailConfirmation {
 	private $start_session;
 
 	/**
+	 * Mailing requests.
+	 *
+	 * @var MailingRequests|object
+	 */
+	private $requests;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param callable|null    $find_token       Token lookup by token string; defaults to the repository.
@@ -97,8 +89,9 @@ class EmailConfirmation {
 	 * @param WeeklyFeeds|null $weekly_feeds     Weekly email feeds; defaults to Fair Events' feeds.
 	 * @param object|null      $categories       Participant category repository.
 	 * @param callable|null    $start_session    Audience session start; defaults to AudienceSession::set().
+	 * @param object|null      $requests         Mailing requests; defaults to the service.
 	 */
-	public function __construct( ?callable $find_token = null, ?callable $find_participant = null, ?WeeklyFeeds $weekly_feeds = null, $categories = null, ?callable $start_session = null ) {
+	public function __construct( ?callable $find_token = null, ?callable $find_participant = null, ?WeeklyFeeds $weekly_feeds = null, $categories = null, ?callable $start_session = null, $requests = null ) {
 		$this->find_token       = $find_token ?? static function ( $token ) {
 			return ( new EmailConfirmationTokenRepository() )->get_by_token( $token );
 		};
@@ -108,6 +101,7 @@ class EmailConfirmation {
 		$this->weekly_feeds     = $weekly_feeds;
 		$this->categories       = $categories;
 		$this->start_session    = $start_session ?? array( AudienceSession::class, 'set' );
+		$this->requests         = $requests ?? new MailingRequests();
 	}
 
 	/**
@@ -127,6 +121,25 @@ class EmailConfirmation {
 			return self::INVALID_TOKEN;
 		}
 
+		// Read again under the lock: a withdrawal may have just cancelled it.
+		$outcome = $this->requests->locked(
+			(int) $confirmation->participant_id,
+			function () use ( $token ) {
+				$confirmation = call_user_func( $this->find_token, $token );
+				return $confirmation ? $this->apply( $confirmation ) : self::INVALID_TOKEN;
+			}
+		);
+
+		return is_string( $outcome ) ? $outcome : self::UPDATE_FAILED;
+	}
+
+	/**
+	 * Apply what a stored token confirms.
+	 *
+	 * @param object $confirmation Token.
+	 * @return string One of the outcome constants.
+	 */
+	private function apply( $confirmation ): string {
 		if ( $confirmation->is_expired() ) {
 			$confirmation->delete();
 			return self::TOKEN_EXPIRED;
@@ -140,25 +153,34 @@ class EmailConfirmation {
 			return self::PARTICIPANT_NOT_FOUND;
 		}
 
-		$transient_key      = self::PENDING_CATEGORIES_PREFIX . $participant->id;
-		$pending_categories = get_transient( $transient_key );
-		$pending_categories = is_array( $pending_categories ) ? $pending_categories : array();
-		$preferences        = is_array( $confirmation->pending_preferences ) ? $confirmation->pending_preferences : null;
-		$grants_marketing   = self::grants_marketing( $preferences );
-		$was_subscribed     = 'confirmed' === $participant->status && 'marketing' === $participant->email_profile
-			&& null === $preferences && empty( $pending_categories );
+		$preferences = is_array( $confirmation->pending_preferences ) ? $confirmation->pending_preferences : array();
+		$request     = null;
 
-		// Feeds that cannot be chosen any more are left out; none is added.
-		if ( null !== $preferences ) {
-			unset( $preferences['marketing'] );
-			$applied = $this->weekly_feeds()->apply( $participant, $preferences, false );
-			if ( is_wp_error( $applied ) ) {
-				return self::UPDATE_FAILED;
+		if ( ! MailingRequests::is_weekly_only( $preferences ) ) {
+			$request = $this->requests->pending( (int) $participant->id );
+			if ( ! $request || '' === $request->revision || ! hash_equals( $request->revision, (string) $confirmation->request_revision ) ) {
+				// The request was cancelled, renewed or answered since.
+				$confirmation->delete();
+				return self::INVALID_TOKEN;
 			}
 		}
 
+		$transient_key      = self::PENDING_CATEGORIES_PREFIX . $participant->id;
+		$pending_categories = get_transient( $transient_key );
+		if ( ! is_array( $pending_categories ) ) {
+			$pending_categories = $request ? ( $request->preferences['category_ids'] ?? array() ) : array();
+		}
+		$old_profile    = $participant->email_profile;
+		$was_subscribed = MailingRequests::is_subscriber( $participant );
+
+		// Feeds that cannot be chosen any more are left out; none is added.
+		$weekly = MailingRequests::weekly_choices( $preferences );
+		if ( $weekly && is_wp_error( $this->weekly_feeds()->apply( $participant, $weekly, false ) ) ) {
+			return self::UPDATE_FAILED;
+		}
+
 		$participant->status = 'confirmed';
-		if ( $grants_marketing ) {
+		if ( $request ) {
 			$participant->email_profile = 'marketing';
 		}
 
@@ -166,19 +188,24 @@ class EmailConfirmation {
 			return self::UPDATE_FAILED;
 		}
 
-		if ( ! empty( $pending_categories ) ) {
-			if ( ! $this->categories()->set_categories( $participant->id, $pending_categories ) ) {
-				return self::UPDATE_FAILED;
-			}
-			delete_transient( $transient_key );
+		if ( $request && 'marketing' !== $old_profile ) {
+			$this->requests->log( (int) $participant->id, $old_profile, 'marketing', 'email_confirmation' );
+		}
+
+		if ( ! empty( $pending_categories ) && ! $this->categories()->set_categories( $participant->id, $pending_categories ) ) {
+			return self::UPDATE_FAILED;
 		}
 
 		// One-time use.
+		if ( $request ) {
+			$this->requests->cancel( (int) $participant->id );
+		}
+		delete_transient( $transient_key );
 		$confirmation->delete();
 
 		call_user_func( $this->start_session, (int) $participant->id );
 
-		return $was_subscribed ? self::ALREADY_CONFIRMED : self::CONFIRMED;
+		return $was_subscribed && ! $weekly && empty( $pending_categories ) ? self::ALREADY_CONFIRMED : self::CONFIRMED;
 	}
 
 	/**

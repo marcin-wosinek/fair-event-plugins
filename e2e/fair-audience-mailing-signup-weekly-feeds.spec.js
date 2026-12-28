@@ -322,10 +322,9 @@ test.describe( 'Mailing Signup block — weekly update and event feeds', () => {
 		await form.getByRole( 'button', { name: 'Subscribe' } ).click();
 
 		await expect( form.getByRole( 'status' ) ).toHaveText(
-			'This email address is already subscribed. We sent it a link to review and change its email preferences.'
+			'Please check your email to confirm your subscription.'
 		);
-		await expect( feedB ).toBeChecked();
-		await expect( form.getByLabel( 'Email' ) ).toHaveValue( address );
+		await expect( form.getByLabel( 'Email' ) ).toHaveValue( '' );
 
 		const state = await fixture( 'state', address );
 		expect( state.participant.weekly_feed_mode ).toBe( 'selected' );

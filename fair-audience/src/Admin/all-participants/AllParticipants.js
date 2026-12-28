@@ -21,8 +21,15 @@ import { Icon, caution, link, send } from '@wordpress/icons';
 import ParticipantEditModal from '../components/ParticipantEditModal.js';
 import DeleteParticipantsModal from '../components/DeleteParticipantsModal.js';
 import EmailSendResultNotice from '../components/EmailSendResultNotice.js';
+import { mailingRequestLabel } from '../components/mailingRequest.js';
 import AudienceMigrationMenu from './AudienceMigrationMenu.js';
 import { parseListLocation, replaceListLocation } from './listLocation.js';
+
+const EMAIL_PROFILE_LABELS = {
+	minimal: __( 'Minimal', 'fair-audience' ),
+	marketing: __( 'Marketing', 'fair-audience' ),
+	declined: __( 'No', 'fair-audience' ),
+};
 
 const DEFAULT_VIEW = {
 	type: 'table',
@@ -126,21 +133,38 @@ export default function AllParticipants() {
 				id: 'mailing',
 				label: __( 'Mailing', 'fair-audience' ),
 				render: ( { item } ) => {
-					if ( 'marketing' === item.email_profile ) {
-						return 'pending' === item.status
-							? __(
-									'Marketing — pending confirmation',
+					const permission =
+						EMAIL_PROFILE_LABELS[ item.email_profile ] ||
+						item.email_profile ||
+						'—';
+					return item.mailing_request
+						? sprintf(
+								/* translators: %s: current mailing permission, such as "Minimal" or "No" */
+								__(
+									'%s — mailing request pending',
 									'fair-audience'
-								)
-							: __( 'Marketing', 'fair-audience' );
-					}
-					if ( 'minimal' === item.email_profile ) {
-						return __( 'Minimal', 'fair-audience' );
-					}
-					if ( 'declined' === item.email_profile ) {
-						return __( 'No', 'fair-audience' );
-					}
-					return item.email_profile || '—';
+								),
+								permission
+							)
+						: permission;
+				},
+				enableSorting: false,
+			},
+			{
+				id: 'mailing_request',
+				label: __( 'Mailing request', 'fair-audience' ),
+				render: ( { item } ) =>
+					mailingRequestLabel( item.mailing_request ),
+				getValue: ( { item } ) =>
+					item.mailing_request ? 'pending' : '',
+				elements: [
+					{
+						value: 'pending',
+						label: __( 'Pending', 'fair-audience' ),
+					},
+				],
+				filterBy: {
+					operators: [ 'is' ],
 				},
 				enableSorting: false,
 			},
@@ -170,14 +194,9 @@ export default function AllParticipants() {
 			{
 				id: 'email_profile',
 				label: __( 'Email Profile', 'fair-audience' ),
-				render: ( { item } ) => {
-					const labels = {
-						minimal: __( 'Minimal', 'fair-audience' ),
-						marketing: __( 'Marketing', 'fair-audience' ),
-						declined: __( 'No', 'fair-audience' ),
-					};
-					return labels[ item.email_profile ] || item.email_profile;
-				},
+				render: ( { item } ) =>
+					EMAIL_PROFILE_LABELS[ item.email_profile ] ||
+					item.email_profile,
 				elements: [
 					{
 						value: 'minimal',
@@ -499,7 +518,7 @@ export default function AllParticipants() {
 					'fair-audience'
 				),
 				icon: send,
-				isEligible: ( item ) => 'pending' === item.status,
+				isEligible: ( item ) => !! item.mailing_request,
 				callback: async ( items ) => {
 					const results = await Promise.all(
 						items.map( ( item ) =>
@@ -572,7 +591,11 @@ export default function AllParticipants() {
 				label: __( 'Pending confirmation', 'fair-audience' ),
 				value: stats?.pending,
 				filters: [
-					{ field: 'status', operator: 'is', value: 'pending' },
+					{
+						field: 'mailing_request',
+						operator: 'is',
+						value: 'pending',
+					},
 				],
 			},
 			{

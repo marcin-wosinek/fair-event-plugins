@@ -195,7 +195,7 @@ describe( 'responseNotice', () => {
 		).toEqual( { message: 'Check mail', type: 'success', reset: true } );
 	} );
 
-	it.each( [ 'already_subscribed', 'resent', 'manage_link_sent' ] )(
+	it.each( [ 'already_subscribed' ] )(
 		'shows the server message for %s and keeps the input',
 		( status ) => {
 			expect(

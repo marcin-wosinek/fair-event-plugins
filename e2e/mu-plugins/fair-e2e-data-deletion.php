@@ -106,6 +106,16 @@ add_action(
 						array( '%d', '%s', '%s', '%s', '%d' )
 					);
 					$wpdb->insert(
+						$wpdb->prefix . 'fair_audience_mailing_requests',
+						array(
+							'participant_id' => $participant_id,
+							'revision'       => 'fair-e2e',
+							'source'         => 'checkout',
+							'requested_at'   => gmdate( 'Y-m-d H:i:s' ),
+						),
+						array( '%d', '%s', '%s', '%s' )
+					);
+					$wpdb->insert(
 						$wpdb->prefix . 'fair_audience_participant_categories',
 						array(
 							'participant_id' => $participant_id,
@@ -182,6 +192,7 @@ add_action(
 							'attendance'  => $count( 'fair_audience_event_participants' ),
 							'consent_log' => $count( 'fair_audience_email_consent_log' ),
 							'categories'  => $count( 'fair_audience_participant_categories' ),
+							'requests'    => $count( 'fair_audience_mailing_requests' ),
 							'signup'      => $wpdb->get_row(
 								$wpdb->prepare(
 									'SELECT name, email, mailing_opt_in, participant_id FROM %i WHERE id = %d',
@@ -216,7 +227,7 @@ add_action(
 
 					$participant_id = absint( $request->get_param( 'participant_id' ) );
 
-					foreach ( array( 'fair_audience_event_participants', 'fair_audience_email_consent_log', 'fair_audience_participant_categories' ) as $table ) {
+					foreach ( array( 'fair_audience_event_participants', 'fair_audience_email_consent_log', 'fair_audience_mailing_requests', 'fair_audience_participant_categories' ) as $table ) {
 						$wpdb->delete( $wpdb->prefix . $table, array( 'participant_id' => $participant_id ), array( '%d' ) );
 					}
 					$wpdb->delete( $wpdb->prefix . 'fair_events_tickets', array( 'id' => absint( $request->get_param( 'ticket_id' ) ) ), array( '%d' ) );

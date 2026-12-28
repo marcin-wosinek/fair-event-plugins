@@ -12,13 +12,13 @@
 namespace FairAudience\Hooks;
 
 use FairAudience\Database\ParticipantRepository;
-use FairAudience\Database\EmailConfirmationTokenRepository;
 use FairAudience\Database\EventParticipantRepository;
 use FairAudience\Models\EventParticipant;
 use FairAudience\Models\Participant;
 use FairAudience\Services\AudienceSession;
 use FairAudience\Services\EmailService;
 use FairAudience\Services\GroupSignupPricing;
+use FairAudience\Services\MailingRequests;
 use FairAudience\Services\ParticipantToken;
 use FairAudience\Services\PendingSignupStash;
 use FairAudience\Services\RegistrationRemovalSync;
@@ -1085,43 +1085,29 @@ class SignupHookBridge {
 			return;
 		}
 
-		$request_context    = (array) $request_context;
-		$participant        = self::resolve_buyer( $email, $participant_token, $request_context );
-		$mailing_opt_in     = ! empty( $ticket_selection['mailing_opt_in'] );
-		$is_new_participant = false;
+		$request_context = (array) $request_context;
+		$participant     = self::resolve_buyer( $email, $participant_token, $request_context );
 
 		if ( ! $participant ) {
 			$participant = new Participant();
 			$participant->populate(
 				array(
-					'name'          => $name,
-					'surname'       => (string) ( $request_context['surname'] ?? '' ),
-					'email'         => $email,
-					// Mirrors EventSignupController::register()'s new-participant
-					// branch: only a brand-new participant's consent is recorded
-					// here — an existing participant's profile/status is never
-					// overwritten by a later signup's checkbox state.
-					'email_profile' => $mailing_opt_in ? 'marketing' : 'minimal',
-					'status'        => $mailing_opt_in ? 'pending' : 'confirmed',
+					'name'    => $name,
+					'surname' => (string) ( $request_context['surname'] ?? '' ),
+					'email'   => $email,
 				)
 			);
 			if ( ! $participant->save() ) {
 				return;
 			}
-			$is_new_participant = true;
 		}
 
-		// Mailing-list double opt-in: dispatch the confirmation email as soon
-		// as the participant lands in 'pending' status, mirroring
-		// EventSignupController::register() (see #1112 for why this can't
-		// wait until the free-signup tail below — a paid signup never
-		// reaches it).
-		if ( $is_new_participant && $mailing_opt_in ) {
-			$token_repository = new EmailConfirmationTokenRepository();
-			$token            = $token_repository->create_token( $participant->id );
-			if ( $token ) {
-				( new EmailService() )->send_confirmation_email( $participant, $token->token );
-			}
+		// A ticked mailing checkbox asks for permission, whoever the buyer is;
+		// only the emailed link grants it. It can't wait until the free-signup
+		// tail below, which a paid signup never reaches (#1112). An unticked
+		// one changes nothing.
+		if ( ! empty( $ticket_selection['mailing_opt_in'] ) ) {
+			( new MailingRequests() )->request( $participant, MailingRequests::SOURCE_CHECKOUT );
 		}
 
 		if ( class_exists( \FairEvents\Models\EventSignup::class ) ) {

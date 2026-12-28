@@ -79,6 +79,29 @@ afterEach( () => {
 } );
 
 describe( 'ParticipantDetail', () => {
+	it.each( [
+		[ null, '—' ],
+		[ { expires_at: '2026-06-08T10:00:00Z' }, /^Pending until .*2026/ ],
+		[ { expires_at: null }, 'Pending, does not expire' ],
+	] )(
+		'shows the mailing request %j beside the permission',
+		async ( request, text ) => {
+			apiFetch.mockImplementation( ( { path } ) =>
+				Promise.resolve(
+					path.endsWith( '/activity' )
+						? ACTIVITY
+						: { ...PARTICIPANT, mailing_request: request }
+				)
+			);
+			render( <ParticipantDetail /> );
+
+			const row = (
+				await screen.findByText( 'Mailing request' )
+			).closest( 'tr' );
+			expect( within( row ).getByText( text ) ).toBeInTheDocument();
+		}
+	);
+
 	it( 'renders the root with the wrap and page classes, and both activity tables', async () => {
 		const { container } = render( <ParticipantDetail /> );
 

@@ -32,6 +32,7 @@ import {
 	requestSender,
 	trackInto,
 } from '../../../../e2e/support/ticketed-event.js';
+import { wpCli } from './support/signup-fixtures.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -43,6 +44,21 @@ const adminHeaders = {
 		Buffer.from( `${ ADMIN_USER }:${ ADMIN_PASSWORD }` ).toString(
 			'base64'
 		),
+};
+
+// Sends the address's waiting confirmation email, as WP-Cron would, and
+// returns the token its link carries.
+const confirmationToken = async ( email ) => {
+	const stdout = await wpCli(
+		'eval-file',
+		'wp-content/mu-plugins/scripts/weekly-feeds-fixture.php',
+		'confirmation-link',
+		email
+	);
+	const { link } = JSON.parse(
+		stdout.match( /E2E_WEEKLY_FEEDS:(\{.*\})/ )[ 1 ]
+	);
+	return new URL( link, BASE_URL ).searchParams.get( 'confirm_email_key' );
 };
 
 const sessionCookie = async ( context ) =>
@@ -624,23 +640,12 @@ test.describe( 'SignupHookBridge — base get-tickets route links a Participant'
 			expect( participant ).toMatchObject( {
 				name: 'Zoë',
 				surname: 'Álvarez',
-				status: 'pending',
+				status: 'confirmed',
+				email_profile: 'minimal',
 			} );
+			expect( participant.mailing_request.source ).toBe( 'checkout' );
 
-			const mailRes = await api.get(
-				'/wp-json/fair-e2e/v1/checkout-keys/mail',
-				{ headers: adminHeaders, params: { email } }
-			);
-			expect( mailRes.ok() ).toBeTruthy();
-			const token = ( await mailRes.json() )
-				.map( ( mail ) =>
-					mail.body.match( /confirm_email_key=([^"&#\s]+)/ )
-				)
-				.find( Boolean )?.[ 1 ];
-			expect(
-				token,
-				'confirmation link in the captured mail'
-			).toBeTruthy();
+			const token = await confirmationToken( email );
 
 			const confirmRes = await visitor.post(
 				'/wp-json/fair-audience/v1/mailing-signup/confirm',
@@ -652,8 +657,81 @@ test.describe( 'SignupHookBridge — base get-tickets route links a Participant'
 				name: 'Zoë',
 				surname: 'Álvarez',
 				status: 'confirmed',
+				email_profile: 'marketing',
+				mailing_request: null,
 			} );
 		} );
+
+		for ( const profile of [ 'minimal', 'declined' ] ) {
+			test( `a ticked checkbox starts a request for a known ${ profile } participant and changes no permission`, async ( {
+				request: visitor,
+			} ) => {
+				test.skip( ! fairAudienceActive, 'fair-audience not active' );
+
+				const email = `known-${ profile }-${ Date.now() }@example.test`;
+				// Registering unticked makes the visitor known, starts nothing
+				// and gives this browser its session.
+				let res = await register( visitor, { name: 'Known', email } );
+				expect( res.ok(), await res.text() ).toBeTruthy();
+				const { id } = await participantByEmail( email );
+				createdParticipantIds.push( id );
+				const edited = await api.put(
+					`/wp-json/fair-audience/v1/participants/${ id }`,
+					{
+						headers: adminHeaders,
+						data: { name: 'Known', email, email_profile: profile },
+					}
+				);
+				expect( edited.ok(), await edited.text() ).toBeTruthy();
+				expect( await participantByEmail( email ) ).toMatchObject( {
+					email_profile: profile,
+					status: 'confirmed',
+					mailing_request: null,
+				} );
+
+				res = await register( visitor, {
+					name: 'Known',
+					email,
+					mailing_opt_in: true,
+				} );
+				expect( res.ok(), await res.text() ).toBeTruthy();
+				const asked = await participantByEmail( email );
+				expect( asked ).toMatchObject( {
+					email_profile: profile,
+					status: 'confirmed',
+				} );
+				expect( asked.mailing_request.source ).toBe( 'checkout' );
+
+				// An unticked signup afterwards leaves the request alone.
+				res = await register( visitor, { name: 'Known', email } );
+				expect( res.ok(), await res.text() ).toBeTruthy();
+				expect(
+					( await participantByEmail( email ) ).mailing_request
+				).toEqual( asked.mailing_request );
+
+				const confirmed = await visitor.post(
+					'/wp-json/fair-audience/v1/mailing-signup/confirm',
+					{ data: { token: await confirmationToken( email ) } }
+				);
+				expect( confirmed.ok(), await confirmed.text() ).toBeTruthy();
+				expect( await participantByEmail( email ) ).toMatchObject( {
+					email_profile: 'marketing',
+					mailing_request: null,
+				} );
+
+				// A subscriber has nothing to confirm.
+				res = await register( visitor, {
+					name: 'Known',
+					email,
+					mailing_opt_in: true,
+				} );
+				expect( res.ok(), await res.text() ).toBeTruthy();
+				expect( await participantByEmail( email ) ).toMatchObject( {
+					email_profile: 'marketing',
+					mailing_request: null,
+				} );
+			} );
+		}
 	} );
 
 	test.describe( 'registering another person (#1528)', () => {

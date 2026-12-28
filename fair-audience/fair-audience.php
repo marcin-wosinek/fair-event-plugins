@@ -90,6 +90,7 @@ function fair_audience_activate() {
 	dbDelta( \FairAudience\Database\Schema::get_event_participant_options_table_sql() );
 	dbDelta( \FairAudience\Database\Schema::get_email_consent_log_table_sql() );
 	dbDelta( \FairAudience\Database\Schema::get_event_scheduled_messages_table_sql() );
+	\FairAudience\Database\MailingRequestUpgrade::run();
 
 	// Update database version.
 	update_option( 'fair_audience_db_version', '1.42.0' );
@@ -858,6 +859,11 @@ function fair_audience_maybe_upgrade_db() {
 		dbDelta( \FairAudience\Database\Schema::get_event_participants_table_sql() );
 		update_option( 'fair_audience_participation_origin_ready', '1' );
 	}
+
+	// Keep pending mailing requests apart from permission (#2950). Outside the
+	// version steps for the same reason: every signup, confirmation and
+	// withdrawal from now on needs the converted requests.
+	\FairAudience\Database\MailingRequestUpgrade::run();
 
 	// The batch repairs below go through Fair Events and Fair Payments
 	// Connector models, which stay off when the shared library could not be

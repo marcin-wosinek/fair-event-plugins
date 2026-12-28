@@ -184,7 +184,7 @@ test.describe( 'Event Signup block mailing signup checkbox setting', () => {
 	} );
 
 	test.describe( 'signup with fair-audience active', () => {
-		test( 'a ticked visible checkbox records mailing consent', async ( {
+		test( 'a ticked visible checkbox asks for confirmation without granting consent', async ( {
 			page,
 			seedEvent,
 		} ) => {
@@ -206,8 +206,9 @@ test.describe( 'Event Signup block mailing signup checkbox setting', () => {
 			);
 			expect( state.found ).toBe( true );
 			expect( state.label ).toBe( 'signed_up' );
-			expect( state.email_profile ).toBe( 'marketing' );
-			expect( state.status ).toBe( 'pending' );
+			expect( state.email_profile ).toBe( 'minimal' );
+			expect( state.status ).toBe( 'confirmed' );
+			expect( state.mailing_request ).toBe( 'checkout' );
 			expect( state.confirmation_tokens ).toBe( 1 );
 		} );
 

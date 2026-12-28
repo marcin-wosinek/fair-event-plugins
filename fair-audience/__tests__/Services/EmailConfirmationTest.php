@@ -11,11 +11,13 @@ use PHPUnit\Framework\TestCase;
 use FairAudience\Models\Participant;
 use FairAudience\Services\EmailConfirmation;
 use FairAudience\Services\WeeklyFeeds;
+use FairAudience\Tests\Services\Fakes\FakeMailingRequests;
 use FairAudience\Tests\Services\Fakes\FakeParticipantFeedRepository;
 use FairAudience\Tests\Services\Fakes\FakeWeeklyFeedCatalog;
 
 require_once __DIR__ . '/fakes/FakeWeeklyFeedCatalog.php';
 require_once __DIR__ . '/fakes/FakeParticipantFeedRepository.php';
+require_once __DIR__ . '/fakes/FakeMailingRequests.php';
 
 /**
  * A confirmation applies the preferences submitted with its token, and
@@ -50,6 +52,13 @@ class EmailConfirmationTest extends TestCase {
 	 * @var object
 	 */
 	private $categories;
+
+	/**
+	 * Mailing requests; participant 7 has one with the token's revision.
+	 *
+	 * @var FakeMailingRequests
+	 */
+	private $requests;
 
 	/**
 	 * Participant IDs whose audience session was started.
@@ -94,9 +103,11 @@ class EmailConfirmationTest extends TestCase {
 				return true;
 			}
 		};
-		$this->participants               = array( 7 => self::participant() );
-		$this->tokens                     = array();
-		$this->sessions                   = array();
+		$this->requests                   = new FakeMailingRequests();
+		$this->requests->start( 7, 'r1' );
+		$this->participants = array( 7 => self::participant() );
+		$this->tokens       = array();
+		$this->sessions     = array();
 	}
 
 	/**
@@ -159,6 +170,13 @@ class EmailConfirmationTest extends TestCase {
 			 * @var array|null
 			 */
 			public $pending_preferences;
+
+			/**
+			 * Request it confirms.
+			 *
+			 * @var string
+			 */
+			public $request_revision = 'r1';
 
 			/**
 			 * Whether it was deleted.
@@ -225,7 +243,8 @@ class EmailConfirmationTest extends TestCase {
 			$this->categories,
 			function ( $participant_id ) {
 				$this->sessions[] = $participant_id;
-			}
+			},
+			$this->requests
 		);
 	}
 
@@ -253,12 +272,8 @@ class EmailConfirmationTest extends TestCase {
 		$this->assertSame( array( 7 ), $this->sessions );
 	}
 
-	/**
-	 * A legacy token without preferences keeps its original meaning: it
-	 * grants marketing consent, and subscribes to no feeds rather than
-	 * restoring "all weekly emails".
-	 */
-	public function test_legacy_token_grants_marketing_but_no_feeds() {
+	/** A request without preferences grants mailing permission and subscribes to no feeds. */
+	public function test_request_grants_marketing_but_no_feeds() {
 		$this->token();
 
 		$this->assertSame( EmailConfirmation::CONFIRMED, $this->confirmation()->confirm( 'abc' ) );
@@ -269,14 +284,64 @@ class EmailConfirmationTest extends TestCase {
 		$this->assertArrayNotHasKey( 7, $this->feed_repository->feeds );
 	}
 
-	/** A legacy token with feeds but no marketing choice still grants marketing. */
-	public function test_legacy_token_with_feeds_grants_marketing() {
-		$this->token( array( 'feed_ids' => array( 1 ) ) );
+	/** Granting logs the change once and settles the request. */
+	public function test_grant_is_logged_and_settles_the_request() {
+		$this->token();
 
-		$this->assertSame( EmailConfirmation::CONFIRMED, $this->confirmation()->confirm( 'abc' ) );
+		$this->confirmation()->confirm( 'abc' );
 
-		$this->assertSame( 'marketing', $this->participants[7]->email_profile );
-		$this->assertSame( array( 1 ), $this->feed_repository->feeds[7] );
+		$this->assertSame( array( array( 7, 'minimal', 'marketing', 'email_confirmation' ) ), $this->requests->logged );
+		$this->assertNull( $this->requests->pending( 7 ) );
+	}
+
+	/**
+	 * A token that is not of the current request grants nothing, whatever
+	 * choices it carries, and does not apply its feeds either.
+	 */
+	public function test_token_without_a_current_request_is_refused() {
+		$cases = array(
+			'withdrawn'   => array( null, 'r1' ),
+			'renewed'     => array( 'r2', 'r1' ),
+			'no revision' => array( 'r1', '' ),
+		);
+		foreach ( $cases as $case => list( $current, $revision ) ) {
+			$this->requests->cancel( 7 );
+			if ( null !== $current ) {
+				$this->requests->start( 7, $current );
+			}
+			$token                   = $this->token(
+				array(
+					'feed_ids'  => array( 1 ),
+					'marketing' => true,
+				)
+			);
+			$token->request_revision = $revision;
+
+			$this->assertSame( EmailConfirmation::INVALID_TOKEN, $this->confirmation()->confirm( 'abc' ), $case );
+			$this->assertSame( 'minimal', $this->participants[7]->email_profile, $case );
+			$this->assertSame( array(), $this->feed_repository->feeds, $case );
+			$this->assertTrue( $token->deleted, $case );
+		}
+	}
+
+	/** Categories come from the request once their transient is gone. */
+	public function test_request_keeps_the_categories() {
+		$this->requests->start( 7, 'r1', array( 'category_ids' => array( 5 ) ) );
+		$this->token();
+
+		$this->confirmation()->confirm( 'abc' );
+
+		$this->assertSame( array( 5 ), $this->categories->stored[7] );
+	}
+
+	/** Without the participant's lock nothing changes, and the link still works later. */
+	public function test_busy_participant_keeps_the_link() {
+		$token                = $this->token();
+		$this->requests->busy = true;
+
+		$this->assertSame( EmailConfirmation::UPDATE_FAILED, $this->confirmation()->confirm( 'abc' ) );
+		$this->assertSame( 'minimal', $this->participants[7]->email_profile );
+		$this->assertFalse( $token->deleted );
 	}
 
 	/** Confirming a feeds-only signup verifies the address without granting marketing consent. */
@@ -297,6 +362,8 @@ class EmailConfirmationTest extends TestCase {
 		$this->assertSame( 0, $participant->weekly_summary_opt_out );
 		$this->assertSame( array( 2 ), $this->feed_repository->feeds[7] );
 		$this->assertTrue( $token->deleted );
+		$this->assertSame( array(), $this->requests->logged );
+		$this->assertNotNull( $this->requests->pending( 7 ), 'A separate request keeps waiting.' );
 	}
 
 	/** Declining marketing on a signup never revokes consent given earlier. */
