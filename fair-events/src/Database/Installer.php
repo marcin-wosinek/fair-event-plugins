@@ -1899,10 +1899,9 @@ class Installer {
 	/**
 	 * Migrate to version 3.24.0 - Add participant_id column to signups table.
 	 *
-	 * Links each purchase record to a fair-audience Participant. Fires an
-	 * action so fair-audience can backfill existing rows by matching email
-	 * addresses, since the plugin owning the participant table may be
-	 * inactive when this migration runs.
+	 * Links each purchase record to a fair-audience Participant. Existing
+	 * rows stay without one: a matching email doesn't prove who registered
+	 * (REGISTRATION_PROFILE_LINKING.md).
 	 *
 	 * @return void
 	 */
@@ -1926,12 +1925,6 @@ class Installer {
 				)
 			);
 		}
-
-		/**
-		 * Fires after the signups table gains a participant_id column, so
-		 * fair-audience can link existing signup rows to participants.
-		 */
-		do_action( 'fair_events_backfill_signup_participant_ids' );
 	}
 
 	/**

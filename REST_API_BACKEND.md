@@ -1085,7 +1085,6 @@ unified-signup submission fatal'd):
 | `fair_events_signup_transaction_created` | 2         | `add_action( ..., 10, 2 )`                 |
 | `fair_events_signup_confirmed`         | 2           | `add_action( ..., 10, 2 )`                 |
 | `fair_events_signup_payment_failed`    | 2           | `add_action( ..., 10, 2 )`                 |
-| `fair_events_backfill_signup_participant_ids` | 0    | `add_action( ... )` (default, no args)     |
 | `fair_events_capacity_legacy_admissions` | 3          | `add_filter( ..., 10, 3 )`                 |
 | `fair_events_capacity_legacy_activity_selections` | 4 | `add_filter( ..., 10, 4 )`                 |
 | `fair_events_tickets_deleting`         | 1           | `add_action( ..., 10, 1 )`                 |
@@ -1130,11 +1129,10 @@ template.
 
 `fair_events_signups.participant_id` links each purchase record back to the
 companion plugin's participant, written by the `fair_events_signup_created`
-hook consumer (see `SignupHookBridge::link_participant()`). It is backfilled
-on existing rows by the `fair_events_backfill_signup_participant_ids` action,
-fired once by the fair-events migration that adds the column and available
-for a companion plugin to re-run from its own activation/upgrade path (the
-migration may run while that plugin is inactive).
+hook consumer (see `SignupHookBridge::link_participant()`) while the purchase
+is created. Existing rows are never linked afterwards: an email match doesn't
+prove who registered. The contract is in
+[REGISTRATION_PROFILE_LINKING.md](./REGISTRATION_PROFILE_LINKING.md).
 
 Get-tickets transactions created before their participant link was
 written at purchase time are repaired by fair-audience's

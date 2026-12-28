@@ -180,6 +180,11 @@ name on a registration, and that never changes the profile.
   See [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md).
 - **Consumers may** store `signup_id` or `ticket_id` and follow the
   `fair_events_signup_*` and `fair_events_ticket_*` hooks.
+- **Its link to a profile** (`participant_id`) belongs to the registration, as
+  do the name, surname and email typed for it. Fair Audience sets the link
+  while the registration is created, through `EventSignup::update_participant()`.
+  An empty link is never filled later:
+  [REGISTRATION_PROFILE_LINKING.md](./REGISTRATION_PROFILE_LINKING.md).
 - **Fair Audience's relationship is not a registration.** It says someone is
   interested, signed up, awaiting payment or a collaborator. For a get-tickets
   purchase it is derived: `SignupHookBridge` creates and updates it.
@@ -202,6 +207,8 @@ name on a registration, and that never changes the profile.
   the bridge from a registration. A registration creates a profile only for an
   unknown person. It never overwrites the name or consent of a known one. A
   registration for an event without a linked post gets no profile or relationship.
+  Who is matched, and when, is in
+  [REGISTRATION_PROFILE_LINKING.md](./REGISTRATION_PROFILE_LINKING.md).
 - **Retired** in two ways that differ:
     - `ParticipantAnonymizationService` (the person's own request) blanks the
       profile, keeps its row and clears identity in the other plugins' records.
@@ -218,8 +225,8 @@ name on a registration, and that never changes the profile.
   for their own record, as a registration does.
 - **Today** Fair Form creates profiles itself (E6).
 - **Without Fair Audience,** registrations keep their own name and email, and
-  Fair Form stores answers with no participant. Reactivating it links older
-  registrations by email (E3).
+  Fair Form stores answers with no participant. Reactivating it links none of
+  them: a matching email doesn't prove who registered.
 
 ### Mailing consent
 
@@ -398,13 +405,12 @@ Fixing them is out of scope for this guide.
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | E1  | Fair Audience's `event-signup` route and organizer changes write a relationship first; Fair Events derives the purchase (`ShadowPurchases`)                                                                                                                       | Fair Events             | Two directions of truth for one registration. A failed sync waits for the recovery cron                                                 | #2928, #2927    |
 | E2  | Fair Audience changes tickets, activities and capacity marks through Fair Events' models (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941, #2953    |
-| E3  | `SignupHookBridge::backfill_signup_participant_ids()` updates `fair_events_signups` with SQL, matching by email                                                                                                                                                   | Fair Events             | A shared or reused email can attach a registration to the wrong person                                                                  | #2928           |
 | E4  | Fair Audience writes `participant_id` on transactions with SQL: `TransactionParticipantLink` (also used by `TransactionParticipantRepair`) and `PaymentHooks::backfill_participant_ids()`. Both only fill an empty value                                                                                            | Fair Payments Connector | A Connector schema change can break Fair Audience                                                                                       | #2948           |
 | E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | None yet        |
-| E6  | `FairFormController` creates a `Participant`, with a name guessed from the email, and sets an existing one to `pending` when mailing is requested                                                                                                                 | Fair Audience           | Profile creation and consent requests have rules in two plugins                                                                         | #2928           |
+| E6  | `FairFormController` creates a `Participant`, with a name guessed from the email, and sets an existing one to `pending` when mailing is requested                                                                                                                 | Fair Audience           | Profile creation and consent requests have rules in two plugins                                                                         | #2951           |
 | E7  | `AudienceSignupController` saves submissions through Fair Form's model and repository, not `QuestionnaireService`                                                                                                                                                 | Fair Form               | Rules added to the service don't apply to this route                                                                                    | #2938           |
 | E8  | Email confirmation, the subscription page, a signed-in subscription, organizer edits and imports change `email_profile` without a consent log row                                                                                                                 | Fair Audience           | Most grants and withdrawals can't be evidenced from the log                                                                             | #2942           |
-| E9  | A known participant's ticked mailing checkbox is stored as `mailing_opt_in` on the registration, and `SignupHookBridge` starts no confirmation                                                                                                                    | Fair Audience           | The registration says yes while consent is unchanged                                                                                    | #2928           |
+| E9  | A known participant's ticked mailing checkbox is stored as `mailing_opt_in` on the registration, and `SignupHookBridge` starts no confirmation                                                                                                                    | Fair Audience           | The registration says yes while consent is unchanged                                                                                    | #2950           |
 | E11 | Organizer deletion of a profile leaves its ID in registrations, tickets, answers and transactions. Anonymization reaches Fair Events and Fair Form only while they are active, and doesn't clear `participant_id` on transactions or entries                      | Fair Audience           | References to a missing person. Personal data stays in an inactive plugin's tables                                                      | #2943           |
 | E12 | Ticket people and form respondents show the current profile beside snapshots of the original                                                                                                                                                                      | Each displaying plugin  | After a profile edit, a historical record shows two names without saying which is which                                                 | #2928           |
 | E13 | Erasing a person's responses keeps the files uploaded through them. Responses whose participant link was already cleared, and answers orphaned before #2937, are not found                                                                                        | Fair Form               | Uploaded files stay in the Media Library, where only an organizer can remove them. Detached answers can still hold personal data        | #2943 (detached responses); uploads need a ticket |

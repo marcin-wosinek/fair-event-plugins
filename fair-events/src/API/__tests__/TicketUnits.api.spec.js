@@ -642,26 +642,22 @@ test.describe( 'Ticket units', () => {
 			);
 		} );
 
-		test( 'later participant matching links legacy units without new rows', async () => {
-			// The legacy email matches no participant yet; buying with it
-			// creates one, then the email backfill links the legacy rows.
+		test( 'a later purchase with the same email leaves legacy units unlinked', async () => {
+			// Buying with the legacy email creates its participant. An email
+			// alone never links the earlier registration (#2928).
 			const before = await unitsOf( legacyIds[ 4 ] );
 			expect( before.signup.participant_id ).toBeNull();
+			expect( before.tickets ).toHaveLength( 2 );
 			expect( before.tickets[ 0 ].purchaser_participant_id ).toBeNull();
 
 			const purchaseId = ( await buyFreeTickets( email, 1 ) ).pop();
-			const participantId = ( await unitsOf( purchaseId ) ).signup
-				.participant_id;
-
-			await transition( legacyIds[ 4 ], 'backfill_participants' );
+			expect(
+				( await unitsOf( purchaseId ) ).signup.participant_id
+			).toBeTruthy();
 
 			const after = await unitsOf( legacyIds[ 4 ] );
-			expect( after.signup.participant_id ).toBe( participantId );
-			expect( after.tickets ).toHaveLength( 2 );
-			for ( const unit of after.tickets ) {
-				expect( unit.purchaser_participant_id ).toBe( participantId );
-				expect( unit.holder_participant_id ).toBe( participantId );
-			}
+			expect( after.signup ).toEqual( before.signup );
+			expect( after.tickets ).toEqual( before.tickets );
 			expect( after.participants_with_email ).toBe( 1 );
 		} );
 	} );

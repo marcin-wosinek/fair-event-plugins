@@ -95,13 +95,10 @@ function fair_audience_activate() {
 	update_option( 'fair_audience_db_version', '1.42.0' );
 	update_option( 'fair_audience_participation_origin_ready', '1' );
 
-	// Link any existing fair_events_signups rows to participants by email —
-	// the fair-events migration that adds participant_id may already have
-	// run while fair-audience was inactive.
-	\FairAudience\Hooks\SignupHookBridge::backfill_signup_participant_ids();
+	// Registrations made while this plugin was inactive stay without a
+	// profile: an email alone never links one (REGISTRATION_PROFILE_LINKING.md).
 
-	// Follow registrations deleted while this plugin was inactive, after the
-	// link above so newer registrations of the same people count.
+	// Follow registrations deleted while this plugin was inactive.
 	\FairAudience\Services\RegistrationRemovalSync::run();
 }
 register_activation_hook( __FILE__, __NAMESPACE__ . '\\fair_audience_activate' );
@@ -733,11 +730,9 @@ function fair_audience_maybe_upgrade_db() {
 	}
 
 	if ( version_compare( $db_version, '1.40.0', '<' ) ) {
-		// Link any existing fair_events_signups rows to participants by
-		// email, in case the fair-events migration that adds
-		// participant_id ran while fair-audience was inactive.
-		\FairAudience\Hooks\SignupHookBridge::backfill_signup_participant_ids();
-
+		// 1.40.0 linked existing registrations to participants by email. An
+		// email doesn't prove who registered, so an install that reaches
+		// this step leaves them as they are (REGISTRATION_PROFILE_LINKING.md).
 		update_option( 'fair_audience_db_version', '1.40.0' );
 	}
 
