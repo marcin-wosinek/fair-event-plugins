@@ -64,6 +64,8 @@ jobs:
             api: ${{ steps.select.outputs.api }}
             e2e: ${{ steps.select.outputs.e2e }}
             wordpress-core: ${{ steps.core.outputs.core }}
+            api-shard-total: ${{ steps.api-shards.outputs.total }}
+            api-shard-list: ${{ steps.api-shards.outputs.list }}
 
         steps:
             # Turns the manual version into the wp-env core source the shards
@@ -88,6 +90,16 @@ jobs:
                       echo "- WordPress: $WORDPRESS_VERSION"
                       echo "- Commit: \`$GITHUB_SHA\`"
                   } >> "$GITHUB_STEP_SUMMARY"
+
+            # The only place that sets the API shard count: the inventory,
+            # matrix, job names and artifact names all follow it.
+            - name: Set API shard count
+              id: api-shards
+              env:
+                  API_SHARDS: 4
+              run: |
+                  echo "total=$API_SHARDS" >> "$GITHUB_OUTPUT"
+                  echo "list=[$(seq -s, 1 "$API_SHARDS")]" >> "$GITHUB_OUTPUT"
 
             - uses: actions/checkout@v7
               with:
@@ -232,6 +244,8 @@ jobs:
         if: ${{ needs.suites.outputs.api == 'true' && needs.prepare.result == 'success' }}
         uses: ./.github/workflows/api-tests.yml
         with:
+            shard_total: ${{ needs.suites.outputs.api-shard-total }}
+            shard_list: ${{ needs.suites.outputs.api-shard-list }}
             artifact_id: ${{ needs.prepare.outputs.artifact-id }}
             prepared_attempt: ${{ needs.prepare.outputs.attempt }}
             php_diagnostics: ${{ inputs.php_diagnostics == true }}
@@ -307,6 +321,7 @@ jobs:
                   SUITES_RESULT: ${{ needs.suites.result }}
                   PREPARE_RESULT: ${{ needs.prepare.result }}
                   SHARDS_RESULT: ${{ needs.api-suite.result }}
+                  SHARD_TOTAL: ${{ needs.suites.outputs.api-shard-total }}
                   COVERAGE_RESULT: ${{ steps.coverage.outcome }}
                   ENVIRONMENT_FAILURES: ${{ steps.environment.outputs.environment_failures }}
               run: |
@@ -323,7 +338,7 @@ jobs:
                       if [ "${ENVIRONMENT_FAILURES:-0}" != 0 ]; then
                           echo "::error::API tests failed: $ENVIRONMENT_FAILURES shard(s) could not prepare the WordPress environment (see the errors above); rerun them. Any other failing shard failed in its tests."
                       else
-                          echo "::error::API tests failed; open the failing 'API shard N/4' job (its log names the failing workspace) and its api-report-shard-N-of-4 artifact."
+                          echo "::error::API tests failed; open the failing 'API shard N/$SHARD_TOTAL' job (its log names the failing workspace) and its api-report-shard-N-of-$SHARD_TOTAL artifact."
                       fi
                       exit 1
                   fi

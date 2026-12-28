@@ -1202,7 +1202,9 @@ phase timings. Reports are not merged. For benchmark runs, dispatch
 
 Shards hold whole spec files, balanced by recorded duration across all
 workspaces ([Rebalancing shards](#rebalancing-shards)). Change the shard count
-in both the matrix and the inventory check's `--total`.
+in one place, `API_SHARDS` in the `Select suites` job of
+`integration-tests.yml`: the inventory check, matrix, job names and artifact
+names follow it.
 
 Before rebalancing, measured in November 2026 (#2153; five runs each of one commit per layout,
 dispatched together, 1250 tests, PHP 8.5, Playwright 1.64.1,
@@ -1562,6 +1564,33 @@ jobs, and flaky and failed tests. In an Integration Tests run holding both
 suites, the figures for one suite leave out the other suite's jobs but keep
 the shared `Select suites` and `Prepare integration build` jobs. Keep failed
 runs in the table and say why any run is excluded.
+
+<a id="comparing-shard-counts"></a>**Comparing shard counts (#2890).** A shard
+count changes the wait for a whole pull request and the load on the runner
+pool, so compare paired draft PRs instead of dispatched runs:
+
+1. On one benchmark commit, replace the count with a branch-name switch:
+   `API_SHARDS: ${{ endsWith(github.head_ref, '-six') && 6 || 4 }}`. The edit
+   to `integration-tests.yml` selects both suites.
+2. Per pair, push that commit to two new branches (`…-1-four`, `…-1-six`) and
+   open a draft PR to `main` from the first. Open the second only after all
+   checks of the first finish, and alternate which count goes first. Start
+   when no other runs are queued, and don't let `main` move within a pair.
+3. Compare the pairs, then explain the shard balance:
+
+   ```bash
+   node scripts/pr-feedback.mjs --pr=<four> --pr=<four> --pr=<four>
+   node scripts/pr-feedback.mjs --pr=<six> --pr=<six> --pr=<six>
+   node scripts/shard-timings.mjs report --suite=api --label=Six --run=<id> … --reference-run=<four id> …
+   ```
+
+`pr-feedback.mjs` covers every workflow of the PR's head revision. Feedback
+runs from the earliest workflow creation to the last job's end; `main` has no
+required checks configured, so every check counts. Queue delay runs from a
+job's creation, when the jobs it needs are done, to its start. A pair is valid
+only if both rows show the same head and tested tree, `success`, and shards of
+both suites. Keep excluded runs listed with the reason, and repeat a pair when
+its queue difference could change the decision.
 
 **Results (#2224).** Measured on 2026-11-09 with interleaved
 `workflow_dispatch` runs of a baseline branch (`main` plus a manual trigger)
