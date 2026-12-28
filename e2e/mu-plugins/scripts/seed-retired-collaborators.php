@@ -42,7 +42,7 @@ update_option(
 	'fair_audience_experimental_features',
 	array(
 		'collaborators' => true,
-		'polls'         => true,
+		'groups'        => true,
 	)
 );
 update_option( 'fair_audience_db_version', '1.46.0' );

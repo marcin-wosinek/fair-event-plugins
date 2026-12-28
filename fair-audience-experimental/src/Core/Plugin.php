@@ -204,24 +204,6 @@ class Plugin {
 			);
 		}
 
-		if ( Features::is_enabled( 'polls' ) ) {
-			add_action(
-				'rest_api_init',
-				function () {
-					$controller = new \FairAudienceExperimental\API\PollsController();
-					$controller->register_routes();
-				}
-			);
-
-			add_action(
-				'rest_api_init',
-				function () {
-					$controller = new \FairAudienceExperimental\API\PollResponseController();
-					$controller->register_routes();
-				}
-			);
-		}
-
 		if ( Features::is_enabled( 'instagram' ) ) {
 			add_action(
 				'rest_api_init',
@@ -302,10 +284,10 @@ class Plugin {
 	}
 
 	/**
-	 * Load frontend `template_redirect` handlers and query vars for the
-	 * companion's public-facing pages (poll response, fee payment).
-	 * Retired collaborator registration links are answered by core
-	 * fair-audience.
+	 * Load the frontend `template_redirect` handler and query var for the
+	 * companion's public fee payment page. Retired collaborator registration
+	 * links are answered by core fair-audience; retired `poll_key` links open
+	 * the page they point at.
 	 *
 	 * @return void
 	 */
@@ -313,9 +295,6 @@ class Plugin {
 		add_filter(
 			'query_vars',
 			function ( $vars ) {
-				if ( Features::is_enabled( 'polls' ) ) {
-					$vars[] = 'poll_key';
-				}
 				if ( Features::is_enabled( 'fees' ) ) {
 					$vars[] = 'fee_payment';
 				}
@@ -323,29 +302,9 @@ class Plugin {
 			}
 		);
 
-		if ( Features::is_enabled( 'polls' ) ) {
-			add_action( 'template_redirect', array( $this, 'handle_poll_response' ) );
-		}
-
 		if ( Features::is_enabled( 'fees' ) ) {
 			add_action( 'template_redirect', array( $this, 'handle_fee_payment' ) );
 		}
-	}
-
-	/**
-	 * Handle poll response page requests.
-	 *
-	 * @return void
-	 */
-	public function handle_poll_response() {
-		$poll_key = get_query_var( 'poll_key' );
-
-		if ( empty( $poll_key ) ) {
-			return;
-		}
-
-		include FAIR_AUDIENCE_EXPERIMENTAL_PLUGIN_DIR . 'templates/poll-response.php';
-		exit;
 	}
 
 	/**

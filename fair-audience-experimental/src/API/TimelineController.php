@@ -413,21 +413,6 @@ class TimelineController extends WP_REST_Controller {
 			);
 		}
 
-		// Polls.
-		$polls = $this->repository->get_recent_polls( $fetch_limit );
-		foreach ( $polls as $row ) {
-			$items[] = array(
-				'id'         => 'poll_' . $row['id'],
-				'type'       => 'poll',
-				'created_at' => $row['created_at'],
-				'summary'    => sprintf( 'Poll "%s" created (%s)', $row['title'], $row['status'] ),
-				'details'    => array(
-					'title'  => $row['title'],
-					'status' => $row['status'],
-				),
-			);
-		}
-
 		// New participants – group by calendar day when multiple register the same day.
 		$participants       = $this->repository->get_recent_participants( $fetch_limit );
 		$participant_groups = array();

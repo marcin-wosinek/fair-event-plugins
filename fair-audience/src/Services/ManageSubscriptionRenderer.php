@@ -130,11 +130,11 @@ class ManageSubscriptionRenderer {
 		$profiles    = array(
 			'marketing' => array(
 				__( 'All emails', 'fair-audience' ),
-				__( 'Receive event invitations, photos, polls, and other updates.', 'fair-audience' ),
+				__( 'Receive event invitations, photos, and other updates.', 'fair-audience' ),
 			),
 			'minimal'   => array(
 				__( 'Essential emails only', 'fair-audience' ),
-				__( 'Only receive emails about events you signed up for (photos, polls, confirmations), plus the weekly event feeds you choose below. No other promotional emails.', 'fair-audience' ),
+				__( 'Only receive emails about events you signed up for (photos, confirmations), plus the weekly event feeds you choose below. No other promotional emails.', 'fair-audience' ),
 			),
 		);
 		?>

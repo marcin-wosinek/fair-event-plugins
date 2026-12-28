@@ -9,10 +9,9 @@ namespace FairAudience\Services;
 
 use FairAudience\Models\Participant;
 use FairAudience\Database\EmailConfirmationTokenRepository;
+use FairAudience\Database\LegacyPollRecords;
 use FairAudience\Database\ParticipantCategoryRepository;
 use FairAudience\Database\ParticipantFeedRepository;
-use FairAudienceExperimental\Database\PollAccessKeyRepository;
-use FairAudienceExperimental\Database\PollResponseRepository;
 use FairAudienceExperimental\Database\GroupParticipantRepository;
 
 defined( 'WPINC' ) || die;
@@ -53,10 +52,7 @@ class ParticipantAnonymizationService {
 		( new EmailConfirmationTokenRepository() )->delete_by_participant_id( $id );
 		( new ParticipantCategoryRepository() )->delete_by_participant( $id );
 		( new ParticipantFeedRepository() )->delete_by_participant( $id );
-		if ( class_exists( PollAccessKeyRepository::class ) ) {
-			( new PollAccessKeyRepository() )->delete_by_participant( $id );
-			( new PollResponseRepository() )->delete_all_by_participant( $id );
-		}
+		LegacyPollRecords::delete_by_participant( $id );
 		if ( class_exists( GroupParticipantRepository::class ) ) {
 			( new GroupParticipantRepository() )->delete_by_participant( $id );
 		}

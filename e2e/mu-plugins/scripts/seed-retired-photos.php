@@ -77,7 +77,7 @@ update_option(
 	'fair_audience_experimental_features',
 	array(
 		'photos' => true,
-		'polls'  => true,
+		'groups' => true,
 	)
 );
 update_option( 'fair_audience_db_version', '1.45.0' );

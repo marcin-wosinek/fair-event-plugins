@@ -238,22 +238,21 @@ test.describe( 'Shared confirmation dialog (#2228)', () => {
 		} );
 	} );
 
-	test( 'Audience Experimental: poll deletion', async ( { page } ) => {
-		const poll = {
+	test( 'Audience Experimental: group deletion', async ( { page } ) => {
+		const group = {
 			id: 987101,
-			title: LONG,
-			question: 'Which evening suits you?',
-			status: 'draft',
-			created_at: '2026-10-01 10:00:00',
+			name: LONG,
+			description: '',
+			member_count: 2,
 		};
 		const writes = await interceptWrites( page, {
-			match: 'fair-audience/v1/polls',
+			match: 'fair-audience/v1/groups',
 			list: ( route ) =>
-				json( route, writes.writes.length > 1 ? [] : [ poll ] ),
+				json( route, writes.writes.length > 1 ? [] : [ group ] ),
 			success: { deleted: true },
 		} );
 
-		await page.goto( '/wp-admin/admin.php?page=fair-audience-polls' );
+		await page.goto( '/wp-admin/admin.php?page=fair-audience-groups' );
 		await exerciseConfirmation( page, {
 			open: async () => {
 				const trigger = page.getByRole( 'button', {
@@ -263,13 +262,13 @@ test.describe( 'Shared confirmation dialog (#2228)', () => {
 				await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
 				return trigger;
 			},
-			title: `Delete poll — ${ LONG }`,
-			confirm: 'Delete poll',
+			title: `Delete group — ${ LONG }`,
+			confirm: 'Delete group',
 			busy: 'Deleting…',
 			writes,
 			pageFits: true,
 		} );
-		expect( writes.writes[ 1 ] ).toContain( 'polls/987101' );
+		expect( writes.writes[ 1 ] ).toContain( 'groups/987101' );
 	} );
 
 	test( 'Events Experimental: event feed deletion', async ( { page } ) => {

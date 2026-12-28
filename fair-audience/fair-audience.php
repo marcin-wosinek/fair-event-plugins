@@ -70,10 +70,6 @@ function fair_audience_activate() {
 	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 	dbDelta( \FairAudience\Database\Schema::get_participants_table_sql() );
 	dbDelta( \FairAudience\Database\Schema::get_event_participants_table_sql() );
-	dbDelta( \FairAudience\Database\Schema::get_polls_table_sql() );
-	dbDelta( \FairAudience\Database\Schema::get_poll_options_table_sql() );
-	dbDelta( \FairAudience\Database\Schema::get_poll_access_keys_table_sql() );
-	dbDelta( \FairAudience\Database\Schema::get_poll_responses_table_sql() );
 	dbDelta( \FairAudience\Database\Schema::get_import_resolutions_table_sql() );
 	dbDelta( \FairAudience\Database\Schema::get_email_confirmation_tokens_table_sql() );
 	dbDelta( \FairAudience\Database\Schema::get_groups_table_sql() );
@@ -85,7 +81,7 @@ function fair_audience_activate() {
 	dbDelta( \FairAudience\Database\Schema::get_fee_payments_table_sql() );
 	dbDelta( \FairAudience\Database\Schema::get_fee_audit_log_table_sql() );
 
-	// Flush rewrite rules for poll_key and confirm_email_key query vars.
+	// Flush rewrite rules for the confirm_email_key query var.
 	flush_rewrite_rules();
 
 	dbDelta( \FairAudience\Database\Schema::get_fee_payment_transactions_table_sql() );
@@ -129,12 +125,8 @@ function fair_audience_maybe_upgrade_db() {
 	}
 
 	if ( version_compare( $db_version, '1.1.0', '<' ) ) {
-		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-		dbDelta( \FairAudience\Database\Schema::get_polls_table_sql() );
-		dbDelta( \FairAudience\Database\Schema::get_poll_options_table_sql() );
-		dbDelta( \FairAudience\Database\Schema::get_poll_access_keys_table_sql() );
-		dbDelta( \FairAudience\Database\Schema::get_poll_responses_table_sql() );
-		flush_rewrite_rules();
+		// 1.1.0 created the poll tables, retired in #2939. Existing tables and
+		// their rows are kept; see Database\LegacyPollRecords.
 		update_option( 'fair_audience_db_version', '1.1.0' );
 	}
 
@@ -373,36 +365,29 @@ function fair_audience_maybe_upgrade_db() {
 	if ( version_compare( $db_version, '1.20.0', '<' ) ) {
 		global $wpdb;
 
-		$tables = array(
-			$wpdb->prefix . 'fair_audience_event_participants',
-			$wpdb->prefix . 'fair_audience_polls',
+		$table_name = $wpdb->prefix . 'fair_audience_event_participants';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
+		$wpdb->query(
+			"ALTER TABLE {$table_name}
+			 ADD COLUMN IF NOT EXISTS event_date_id BIGINT UNSIGNED DEFAULT NULL AFTER event_id"
 		);
 
-		foreach ( $tables as $table_name ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
-			$wpdb->query(
-				"ALTER TABLE {$table_name}
-				 ADD COLUMN IF NOT EXISTS event_date_id BIGINT UNSIGNED DEFAULT NULL AFTER event_id"
-			);
-
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
-			$wpdb->query(
-				"ALTER TABLE {$table_name}
-				 ADD INDEX IF NOT EXISTS idx_event_date_id (event_date_id)"
-			);
-		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
+		$wpdb->query(
+			"ALTER TABLE {$table_name}
+			 ADD INDEX IF NOT EXISTS idx_event_date_id (event_date_id)"
+		);
 
 		// Backfill event_date_id from fair_event_dates where event_id matches.
 		$event_dates_table = $wpdb->prefix . 'fair_event_dates';
-		foreach ( $tables as $table_name ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query(
-				"UPDATE {$table_name} t
-				 JOIN {$event_dates_table} ed ON ed.event_id = t.event_id
-				 SET t.event_date_id = ed.id
-				 WHERE t.event_date_id IS NULL"
-			);
-		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query(
+			"UPDATE {$table_name} t
+			 JOIN {$event_dates_table} ed ON ed.event_id = t.event_id
+			 SET t.event_date_id = ed.id
+			 WHERE t.event_date_id IS NULL"
+		);
 
 		update_option( 'fair_audience_db_version', '1.20.0' );
 	}
@@ -442,17 +427,6 @@ function fair_audience_maybe_upgrade_db() {
 			WHERE ep.event_date_id IS NULL OR ep.event_date_id = 0"
 		);
 
-		// Backfill event_date_id for polls where it is NULL.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query(
-			"UPDATE {$wpdb->prefix}fair_audience_polls p
-			SET p.event_date_id = (
-				SELECT ed.id FROM {$wpdb->prefix}fair_event_dates ed
-				WHERE ed.event_id = p.event_id LIMIT 1
-			)
-			WHERE p.event_date_id IS NULL OR p.event_date_id = 0"
-		);
-
 		// Drop old unique keys and add new ones for event_participants.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
 		$wpdb->query( "ALTER TABLE {$wpdb->prefix}fair_audience_event_participants DROP INDEX IF EXISTS idx_event_participant" );
@@ -461,7 +435,6 @@ function fair_audience_maybe_upgrade_db() {
 
 		// Re-run dbDelta to update column definitions (NOT NULL).
 		dbDelta( \FairAudience\Database\Schema::get_event_participants_table_sql() );
-		dbDelta( \FairAudience\Database\Schema::get_polls_table_sql() );
 
 		update_option( 'fair_audience_db_version', '1.24.0' );
 	}

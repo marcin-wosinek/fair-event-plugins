@@ -365,9 +365,6 @@ class ManageSubscriptionPage {
 			$changed[] = __( 'Your questionnaire answers are deleted.', 'fair-audience' );
 			$kept[]    = __( 'Files you uploaded with your questionnaire answers are kept.', 'fair-audience' );
 		}
-		if ( class_exists( '\FairAudienceExperimental\Database\PollAccessKeyRepository' ) ) {
-			$changed[] = __( 'Your poll responses and poll links are deleted.', 'fair-audience' );
-		}
 		if ( class_exists( '\FairAudienceExperimental\Database\GroupParticipantRepository' ) ) {
 			$changed[] = __( 'Your group memberships are deleted.', 'fair-audience' );
 		}

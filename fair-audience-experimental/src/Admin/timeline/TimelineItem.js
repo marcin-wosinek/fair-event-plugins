@@ -20,7 +20,6 @@ function getIcon( type ) {
 		ticket_sales_day: 'tickets-alt',
 		email: 'email',
 		instagram: 'camera',
-		poll: 'chart-bar',
 		new_participant: 'admin-users',
 	};
 	return icons[ type ] || 'marker';
@@ -41,7 +40,6 @@ function getTypeColor( type ) {
 		ticket_sales_day: '#1a8a5f',
 		email: '#e67e22',
 		instagram: '#e91e63',
-		poll: '#3498db',
 		new_participant: '#2ecc71',
 	};
 	return colors[ type ] || '#999';

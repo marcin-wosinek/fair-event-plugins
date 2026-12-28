@@ -207,7 +207,11 @@ name on a registration, and that never changes the profile.
       profile, keeps its row and clears identity in the other plugins' records.
       It asks Fair Form to erase the linked responses first. If that fails, it
       reports the failure and leaves the profile unchanged. Calling it again is
-      safe, also for a profile that is already anonymized.
+      safe, also for a profile that is already anonymized. It also deletes the
+      person's links and answers in the tables of the retired Polls feature
+      (`Database\LegacyPollRecords`), with or without Fair Audience
+      Experimental. An upgrade keeps those tables; nothing else reads or
+      writes them, and a new installation has none.
     - Deletion by an organizer removes the profile, its feeds and pending
       confirmations. Registrations, answers and transactions keep the old ID (E11).
 - **Consumers may** store `participant_id` and take a name or email snapshot

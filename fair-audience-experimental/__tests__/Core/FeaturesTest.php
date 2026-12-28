@@ -71,7 +71,6 @@ class FeaturesTest extends TestCase {
 		$this->assertSame(
 			array(
 				'fees'             => true,
-				'polls'            => true,
 				'instagram'        => true,
 				'groups'           => true,
 				'messaging'        => true,
@@ -142,9 +141,9 @@ class FeaturesTest extends TestCase {
 			Features::sanitize_option( array( 'fees' => 0 ) )
 		);
 
-		$GLOBALS['_fair_test_options']['fair_audience_experimental_features'] = array( 'polls' => false );
+		$GLOBALS['_fair_test_options']['fair_audience_experimental_features'] = array( 'groups' => false );
 		$this->assertSame(
-			array( 'polls' => false ),
+			array( 'groups' => false ),
 			Features::sanitize_option( array() )
 		);
 	}
@@ -157,7 +156,7 @@ class FeaturesTest extends TestCase {
 	public function test_snapshot_keeps_keys_and_state() {
 		$all = Features::all();
 
-		$this->assertSame( array( 'fees', 'polls', 'instagram', 'groups', 'messaging', 'timeline', 'import', 'invitations', 'manage-event-ext' ), array_keys( $all ) );
+		$this->assertSame( array( 'fees', 'instagram', 'groups', 'messaging', 'timeline', 'import', 'invitations', 'manage-event-ext' ), array_keys( $all ) );
 		$entry = $all['fees'];
 		$this->assertSame( Features::registry()['fees']['label'], $entry['label'] );
 		$this->assertSame( true, $entry['default'] );
