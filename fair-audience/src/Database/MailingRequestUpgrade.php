@@ -54,7 +54,7 @@ class MailingRequestUpgrade {
 			return true;
 		}
 
-		$lock = 'fair_audience_mailing_upgrade_' . md5( $wpdb->prefix );
+		$lock = 'fair_audience_mailing_upgrade_' . substr( hash( 'sha256', $wpdb->prefix ), 0, 32 );
 		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $lock, 15 ) ) ) {
 			return false;
 		}

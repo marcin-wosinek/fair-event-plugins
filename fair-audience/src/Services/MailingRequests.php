@@ -99,7 +99,7 @@ class MailingRequests {
 	public function locked( int $participant_id, callable $change ) {
 		global $wpdb;
 
-		$lock = 'fair_audience_mailing_' . md5( $wpdb->prefix . $participant_id );
+		$lock = 'fair_audience_mailing_' . substr( hash( 'sha256', $wpdb->prefix . $participant_id ), 0, 32 );
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- named lock.
 		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $lock, self::LOCK_TIMEOUT ) ) ) {
