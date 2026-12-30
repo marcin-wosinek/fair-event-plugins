@@ -15,29 +15,41 @@ artifact. The private record holds those (see [Private record](#private-record))
 
 ## Upgrade paths
 
-**Policy for now: consecutive updates are supported.** A site may update from
-one sprint's `build-X.Y.Z` release to the next one, for example 2.8.0 to
-2.9.0. A site that is further behind installs every release in between, in
-order, and finishes the checks of each step before the next. Jumping over a
-release isn't supported.
+### Release skipping policy
 
-This is a working assumption of the maintainer, not a rehearsal result. The
-before and after checks are still required on every step, and a difference
+> **Skipping releases: supported** (since 2026-12-30)
+
+A site may update from an older release straight to the current one. The only
+required stop is `build-2.2.0`, for a site whose payment history was never
+migrated (path C).
+
+This line is the only place that decides it; the rest of this guide refers
+here. **To end support for skipping,** change it to **not supported** with the
+date. From then on a site that is behind installs every release in between, in
+order, with the full procedure for each, and path E is no longer available as
+a direct update. Nothing in the plugins enforces the policy.
+
+The policy is a working assumption of the maintainer, not a rehearsal result.
+The before and after checks are required on every update, and a difference
 pauses the rollout as usual.
+
+### Paths
 
 Sites are grouped by the versions they start from and the data they hold:
 
-- **Supported:** consecutive updates, under the policy above.
-- **Staged:** supported only through the named intermediate releases.
+- **Supported:** update directly to the target release.
+- **By policy:** direct while the policy above supports skipping, otherwise one
+  release at a time.
+- **Staged:** supported only through the named intermediate release.
 - **Not supported:** don't upgrade a live site along it.
 
 | Path | Starting state | Route | Decision | Automated coverage |
 | ---- | -------------- | ----- | -------- | ------------------ |
 | A | Previous stable release, with signups and tickets | Next release | Supported | [#2920](https://github.com/marcin-wosinek/fair-event-plugins/issues/2920) |
-| B | Paid, partially paid, refunded or pending purchases, payment history migration finished | Next release | Supported. An earlier rehearsal covers part of it, see below | [#2918](https://github.com/marcin-wosinek/fair-event-plugins/issues/2918) |
-| C | Payment history that was never migrated | Staged through `build-2.2.0`, then each release | Staged. Skipping `build-2.2.0` is refused by design | [#2918](https://github.com/marcin-wosinek/fair-event-plugins/issues/2918) |
-| D | Recurring events with a rescheduled date across a daylight saving change | Next release | Supported | [#2921](https://github.com/marcin-wosinek/fair-event-plugins/issues/2921) |
-| E | More than one release behind, including Fair Events before 2.8.0 with schedules or workshops marked Not bookable | Every release in between, in order | Staged. A direct jump is not supported | None for jumps while they are unsupported. [#2917](https://github.com/marcin-wosinek/fair-event-plugins/issues/2917) covers the schedule change from 2.7.0 |
+| B | Paid, partially paid, refunded or pending purchases, payment history migration finished | Direct | Supported. An earlier rehearsal covers part of it, see below | [#2918](https://github.com/marcin-wosinek/fair-event-plugins/issues/2918) |
+| C | Payment history that was never migrated | Through `build-2.2.0`, then by policy | Staged. Skipping `build-2.2.0` is refused by design | [#2918](https://github.com/marcin-wosinek/fair-event-plugins/issues/2918) |
+| D | Recurring events with a rescheduled date across a daylight saving change | Direct | Supported | [#2921](https://github.com/marcin-wosinek/fair-event-plugins/issues/2921) |
+| E | More than one release behind, including Fair Events before 2.8.0 with schedules or workshops marked Not bookable | Direct | By policy | [#2920](https://github.com/marcin-wosinek/fair-event-plugins/issues/2920), on top of the 2.7.0 smoke scenario of [#2917](https://github.com/marcin-wosinek/fair-event-plugins/issues/2917) |
 | F | Fair Events and Fair Audience updated one after the other, in either order | Events first, same target release | Supported. Audience first is a compatibility check, not a route | [#3054](https://github.com/marcin-wosinek/fair-event-plugins/issues/3054) |
 | G | An upgrade that stopped halfway | Retry, else restore | Recovery only, see [Pause, recover, restore](#pause-recover-restore) | [#2924](https://github.com/marcin-wosinek/fair-event-plugins/issues/2924) |
 
@@ -94,11 +106,10 @@ Path C applies when **Payment history** in `build-2.2.0` shows an unfinished
 migration, or when a newer Fair Events refuses to start and says history was
 found or couldn't be read. Follow
 [the supported upgrade path](./DEPLOYMENT_HISTORY.md#upgrade-notes-supported-upgrade-path-after-the-payment-history-migration-2255),
-finish the migration on `build-2.2.0`, then update one release at a time.
+finish the migration on `build-2.2.0`, then update.
 
 Keep a private copy of its three archives and check them against the
-checksums in those notes. Do the same for every release that a site still has
-to pass through. GitHub build releases are temporary: the daily
+checksums in those notes. GitHub build releases are temporary: the daily
 cleanup deletes prereleases older than 30 days among those it lists, so the
 download may disappear.
 
@@ -114,8 +125,8 @@ someone a restore operator.
 
 ## Before the release
 
-1. **Rehearse the step** on a disposable site with synthetic data, using the
-   real archives of both releases. Run every check below before and after.
+1. **Rehearse the path** on a disposable site with synthetic data, using the
+   real archives of the starting and target releases. Run every check below before and after.
    Block outgoing email and payment requests there. The policy above doesn't
    wait for this, but without a rehearsal the first live site is the test:
    record that in the private record.
@@ -133,8 +144,8 @@ someone a restore operator.
 
 ### 1. Prepare
 
-1. Confirm the target is the next release after the installed one. If not,
-   list the releases in between and repeat this whole procedure for each.
+1. Confirm the site matches an available path. If it skips releases, check the
+   [release skipping policy](#release-skipping-policy) first.
 2. Confirm the restore operator is available for the whole window.
 3. Pick a quiet time. List open checkouts and undecided refunds; wait for
    them where possible.
