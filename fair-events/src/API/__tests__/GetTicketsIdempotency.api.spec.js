@@ -648,12 +648,14 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 				hooks_fired: true,
 			} );
 
-			// The newsletter consent waits for its double opt-in.
+			// The newsletter request waits for its double opt-in, and changes
+			// no permission until then.
 			expect( after.participants ).toHaveLength( 1 );
 			expect( after.participants[ 0 ] ).toMatchObject( {
 				id: signups[ 0 ].participant_id,
-				email_profile: 'marketing',
-				status: 'pending',
+				email_profile: 'minimal',
+				status: 'confirmed',
+				mailing_request: { source: 'checkout' },
 			} );
 
 			// Saved after the hook, so linked to the participant it set.
@@ -743,7 +745,11 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 				hooks_fired: true,
 			} );
 			expect( after.participants ).toHaveLength( 1 );
-			expect( after.participants[ 0 ].email_profile ).toBe( 'marketing' );
+			expect( after.participants[ 0 ] ).toMatchObject( {
+				email_profile: 'minimal',
+				status: 'confirmed',
+				mailing_request: { source: 'checkout' },
+			} );
 			expect( await answerValues( eventDateId ) ).toEqual( [
 				[ 'Amber' ],
 			] );
