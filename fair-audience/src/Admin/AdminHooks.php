@@ -7,12 +7,19 @@
 
 namespace FairAudience\Admin;
 
+use FairAudience\Database\ConsentRepository;
+
 defined( 'WPINC' ) || die;
 
 /**
  * Admin hooks for menu and script registration.
  */
 class AdminHooks {
+
+	/**
+	 * Most participants the notice about unlogged withdrawals names.
+	 */
+	private const NAMED_WITHDRAWALS = 5;
 
 	/**
 	 * Hidden submenu pages configuration.
@@ -44,6 +51,7 @@ class AdminHooks {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_scripts' ) );
 		add_action( 'current_screen', array( $this, 'set_title_for_hidden_pages' ) );
 		add_action( 'admin_notices', array( $this, 'render_outdated_companion_notice' ) );
+		add_action( 'admin_notices', array( $this, 'render_unlogged_withdrawals_notice' ) );
 		add_filter( 'parent_file', array( $this, 'fix_parent_file_for_hidden_pages' ) );
 		add_filter( 'submenu_file', array( $this, 'fix_submenu_file_for_hidden_pages' ), 10, 2 );
 
@@ -269,6 +277,56 @@ class AdminHooks {
 			'<div class="notice notice-warning"><p>%s</p></div>',
 			esc_html__( 'Custom Mail is now part of Fair Audience. Update Fair Audience Experimental to its latest version, or deactivate it, to send emails to event participants from Fair Audience.', 'fair-audience' )
 		);
+	}
+
+	/**
+	 * Tell administrators which mailing withdrawals still miss their consent
+	 * log entry, on the Dashboard and the Fair Audience screens.
+	 *
+	 * Read from the profiles every time, so the notice is gone once the
+	 * entries are written or the person is anonymized.
+	 */
+	public function render_unlogged_withdrawals_notice() {
+		$screen = current_user_can( 'manage_options' ) ? get_current_screen() : null;
+		if ( ! $screen || ( 'dashboard' !== $screen->id && false === strpos( $screen->id, 'fair-audience' ) ) ) {
+			return;
+		}
+
+		$consent = new ConsentRepository();
+		$people  = $consent->get_unlogged_participants( self::NAMED_WITHDRAWALS );
+		if ( ! $people ) {
+			return;
+		}
+
+		$count  = max( count( $people ), $consent->count_unlogged_participants() );
+		$others = $count - count( $people );
+
+		echo '<div class="notice notice-warning"><p>';
+		echo esc_html(
+			sprintf(
+				/* translators: %d: number of participants */
+				_n(
+					'%d participant withdrew from your mailing, but the record of it could not be saved yet. They no longer receive the mailing. Fair Audience keeps trying to save the record.',
+					'%d participants withdrew from your mailing, but the records of it could not be saved yet. They no longer receive the mailing. Fair Audience keeps trying to save the records.',
+					$count,
+					'fair-audience'
+				),
+				$count
+			)
+		);
+		echo '</p><ul class="ul-disc">';
+		foreach ( $people as $person ) {
+			printf(
+				'<li><a href="%1$s">%2$s</a></li>',
+				esc_url( admin_url( 'admin.php?page=fair-audience-participant-detail&participant_id=' . (int) $person['id'] ) ),
+				esc_html( trim( $person['name'] . ' ' . $person['surname'] ) )
+			);
+		}
+		if ( $others > 0 ) {
+			/* translators: %d: number of further participants */
+			echo '<li>' . esc_html( sprintf( _n( 'and %d more', 'and %d more', $others, 'fair-audience' ), $others ) ) . '</li>';
+		}
+		echo '</ul></div>';
 	}
 
 	/**

@@ -128,6 +128,11 @@ test.describe( 'Mailing requests', () => {
 		expect( stored.token ).toBeNull();
 		expect( stored.log ).toEqual( [
 			{
+				old_profile: null,
+				new_profile: 'declined',
+				source: 'admin_create',
+			},
+			{
 				old_profile: 'declined',
 				new_profile: 'marketing',
 				source: 'email_confirmation',
@@ -216,7 +221,14 @@ test.describe( 'Mailing requests', () => {
 			email_profile: 'declined',
 			status: 'confirmed',
 		} );
-		expect( stored.log ).toEqual( [] );
+		// Only the profile's creation, nothing for the expiry.
+		expect( stored.log ).toEqual( [
+			{
+				old_profile: null,
+				new_profile: 'declined',
+				source: 'admin_create',
+			},
+		] );
 		expect( ( await resend( id ) ).status() ).toBe( 409 );
 	} );
 

@@ -9,7 +9,6 @@ namespace FairAudience\Services;
 
 use FairAudience\Database\MailingRequestRepository;
 use FairAudience\Database\ParticipantRepository;
-use FairAudience\Models\EmailConsentLog;
 use FairAudience\Models\Participant;
 
 defined( 'WPINC' ) || die;
@@ -63,9 +62,6 @@ class AudienceMigration {
 
 	/**
 	 * Consent log source for members created by an import.
-	 *
-	 * Also tells the pending-subscription timeout to leave the member's
-	 * imported marketing preference alone.
 	 */
 	const CONSENT_SOURCE = 'csv_import';
 
@@ -523,28 +519,21 @@ class AudienceMigration {
 			)
 		);
 
-		if ( ! $participant->save_unconfirmed() || ! $participant->id ) {
-			return false;
-		}
-
 		// Without its request the row would look imported while its preference
 		// is lost, so it is reported as failed instead and can be repeated.
-		if ( $asks_for_mailing && ! ( new MailingRequests() )->import( (int) $participant->id ) ) {
-			$participant->delete();
-			return false;
-		}
-
-		EmailConsentLog::create(
+		$requests = new MailingRequests();
+		return $requests->create_profile(
+			$participant,
+			self::CONSENT_SOURCE,
 			array(
-				'participant_id' => $participant->id,
-				'old_profile'    => null,
-				'new_profile'    => $participant->email_profile,
-				'source'         => self::CONSENT_SOURCE,
-				'comment'        => __( 'Imported from another Fair Audience site; awaiting confirmation on this site.', 'fair-audience' ),
+				'log'         => array( 'comment' => __( 'Imported from another Fair Audience site; awaiting confirmation on this site.', 'fair-audience' ) ),
+				'log_minimal' => true,
+				'insert'      => static function () use ( $requests, $participant, $asks_for_mailing ) {
+					return $participant->save_unconfirmed()
+						&& ( ! $asks_for_mailing || $requests->import( (int) $participant->id ) );
+				},
 			)
 		);
-
-		return true;
 	}
 
 	/**

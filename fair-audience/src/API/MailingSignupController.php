@@ -398,30 +398,26 @@ class MailingSignupController extends WP_REST_Controller {
 		$was_marketing   = ( 'marketing' === $participant->email_profile && 'confirmed' === $participant->status );
 		$wants_marketing = false !== $marketing;
 
-		if ( $weekly_preferences ) {
-			$applied = $this->weekly_feeds->apply( $participant, $weekly_preferences );
-			if ( is_wp_error( $applied ) ) {
-				return $applied;
+		$rejected = null;
+		$save     = function () use ( $participant, $category_ids, $weekly_preferences, &$rejected ) {
+			if ( $weekly_preferences ) {
+				$applied = $this->weekly_feeds->apply( $participant, $weekly_preferences );
+				if ( is_wp_error( $applied ) ) {
+					$rejected = $applied;
+					return false;
+				}
 			}
-		}
 
-		$participant->status = 'confirmed';
-		if ( $wants_marketing ) {
-			$participant->email_profile = 'marketing';
-			$saved                      = $was_marketing
-				|| $this->mailing_requests->change_permission( (int) $participant->id, 'marketing', 'signed_in', array( $participant, 'save' ) );
-		} else {
-			$saved = $participant->save();
-		}
+			$participant->status = 'confirmed';
+			return $participant->save()
+				&& ( empty( $category_ids ) || $this->category_repository->set_categories( $participant->id, array_map( 'intval', $category_ids ) ) );
+		};
+
+		$saved = $wants_marketing
+			? $this->mailing_requests->change_permission( (int) $participant->id, 'marketing', 'signed_in', $save )
+			: $this->mailing_requests->transaction( $save );
 		if ( ! $saved ) {
-			return self::signup_failed();
-		}
-
-		if ( ! empty( $category_ids ) ) {
-			$this->category_repository->set_categories(
-				$participant->id,
-				array_map( 'intval', $category_ids )
-			);
+			return $rejected ?? self::signup_failed();
 		}
 
 		if ( ( $was_marketing || ! $wants_marketing ) && $weekly_preferences ) {

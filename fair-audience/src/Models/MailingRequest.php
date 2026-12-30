@@ -10,12 +10,33 @@ namespace FairAudience\Models;
 defined( 'WPINC' ) || die;
 
 /**
- * A participant's unanswered request to join the mailing.
+ * A participant's request to join the mailing: pending, or ended with an
+ * outcome.
  *
  * A request asks for permission and never is one: the participant's
  * `email_profile` stays as it was until the emailed link confirms it.
  */
 class MailingRequest {
+
+	/**
+	 * The emailed link confirmed it.
+	 */
+	const OUTCOME_CONFIRMED = 'confirmed';
+
+	/**
+	 * Permission was granted another way meanwhile.
+	 */
+	const OUTCOME_GRANTED = 'granted';
+
+	/**
+	 * The participant or an organizer chose against the mailing.
+	 */
+	const OUTCOME_CANCELLED = 'cancelled';
+
+	/**
+	 * Nobody confirmed it in time.
+	 */
+	const OUTCOME_EXPIRED = 'expired';
 
 	/**
 	 * Participant ID; a participant has at most one request.
@@ -69,6 +90,14 @@ class MailingRequest {
 	public $expires_at;
 
 	/**
+	 * How the request ended, one of the OUTCOME_* constants; null while it
+	 * is pending.
+	 *
+	 * @var string|null
+	 */
+	public $outcome;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param array $data Column values.
@@ -86,6 +115,7 @@ class MailingRequest {
 		$this->import_protected = ! empty( $data['import_protected'] );
 		$this->requested_at     = (string) ( $data['requested_at'] ?? '' );
 		$this->expires_at       = empty( $data['expires_at'] ) ? null : (string) $data['expires_at'];
+		$this->outcome          = empty( $data['outcome'] ) ? null : (string) $data['outcome'];
 	}
 
 	/**
@@ -94,7 +124,7 @@ class MailingRequest {
 	 * @return bool
 	 */
 	public function is_live(): bool {
-		return null === $this->expires_at || strtotime( $this->expires_at . ' UTC' ) > time();
+		return null === $this->outcome && ( null === $this->expires_at || strtotime( $this->expires_at . ' UTC' ) > time() );
 	}
 
 	/**

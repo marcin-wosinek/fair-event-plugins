@@ -264,6 +264,8 @@ class WeeklyFeeds {
 	 * also choosing none, never clears the weekly opt-out, and neither
 	 * preference changes the participant's general marketing consent.
 	 *
+	 * Runs within the caller's transaction, which rolls back on an error.
+	 *
 	 * @param Participant $participant Participant; saved when a preference changes.
 	 * @param array       $preferences `weekly_summary` (bool) and/or `feed_ids` (int[]).
 	 * @param bool        $strict      True to reject a feed that cannot be chosen now; false to
@@ -283,7 +285,7 @@ class WeeklyFeeds {
 		}
 
 		if ( null !== $feed_ids ) {
-			if ( ! $this->feed_repository->set_feeds( (int) $participant->id, $feed_ids ) ) {
+			if ( ! $this->feed_repository->replace_feeds( (int) $participant->id, $feed_ids ) ) {
 				return self::save_error();
 			}
 			$participant->weekly_feed_mode = self::MODE_SELECTED;

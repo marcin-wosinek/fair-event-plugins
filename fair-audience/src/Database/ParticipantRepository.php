@@ -229,7 +229,7 @@ class ParticipantRepository {
 
 		// Pending mailing request, whatever the current permission is.
 		if ( 'pending' === ( $args['mailing_request'] ?? '' ) ) {
-			$where_clauses[] = 'id IN ( SELECT participant_id FROM %i WHERE expires_at IS NULL OR expires_at > %s )';
+			$where_clauses[] = 'id IN ( SELECT participant_id FROM %i WHERE outcome IS NULL AND ( expires_at IS NULL OR expires_at > %s ) )';
 			$prepare_args[]  = MailingRequestRepository::table();
 			$prepare_args[]  = gmdate( 'Y-m-d H:i:s' );
 		}

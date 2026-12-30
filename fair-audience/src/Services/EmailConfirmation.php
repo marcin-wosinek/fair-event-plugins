@@ -10,6 +10,7 @@ namespace FairAudience\Services;
 use FairAudience\Database\EmailConfirmationTokenRepository;
 use FairAudience\Database\ParticipantCategoryRepository;
 use FairAudience\Database\ParticipantRepository;
+use FairAudience\Models\MailingRequest;
 
 defined( 'WPINC' ) || die;
 
@@ -22,8 +23,9 @@ defined( 'WPINC' ) || die;
  * it grants mailing permission only when the token belongs to the
  * participant's current mailing request ({@see MailingRequests}). A token
  * for weekly choices only (`marketing` false) grants none, and any other
- * token is refused. The token is used up only once everything is stored,
- * so a failure leaves the link working for another try.
+ * token is refused. Everything is stored together, the consent log entry
+ * and the use of the token included, so a failure changes nothing and leaves
+ * the link working for another try.
  */
 class EmailConfirmation {
 
@@ -170,38 +172,29 @@ class EmailConfirmation {
 		if ( ! is_array( $pending_categories ) ) {
 			$pending_categories = $request ? ( $request->preferences['category_ids'] ?? array() ) : array();
 		}
-		$old_profile    = $participant->email_profile;
 		$was_subscribed = MailingRequests::is_subscriber( $participant );
 
-		// Feeds that cannot be chosen any more are left out; none is added.
 		$weekly = MailingRequests::weekly_choices( $preferences );
-		if ( $weekly && is_wp_error( $this->weekly_feeds()->apply( $participant, $weekly, false ) ) ) {
+		$save   = function () use ( $participant, $confirmation, $weekly, $pending_categories ) {
+			// Feeds that cannot be chosen any more are left out; none is added.
+			if ( $weekly && is_wp_error( $this->weekly_feeds()->apply( $participant, $weekly, false ) ) ) {
+				return false;
+			}
+
+			$participant->status = 'confirmed';
+			return $participant->save()
+				&& ( empty( $pending_categories ) || $this->categories()->set_categories( $participant->id, $pending_categories ) )
+				&& $confirmation->delete();
+		};
+
+		$saved = $request
+			? $this->requests->change_permission_locked( (int) $participant->id, 'marketing', 'email_confirmation', $save, array( 'outcome' => MailingRequest::OUTCOME_CONFIRMED ) )
+			: $this->requests->transaction( $save );
+		if ( ! $saved ) {
 			return self::UPDATE_FAILED;
 		}
 
-		$participant->status = 'confirmed';
-		if ( $request ) {
-			$participant->email_profile = 'marketing';
-		}
-
-		if ( ! $participant->save() ) {
-			return self::UPDATE_FAILED;
-		}
-
-		if ( $request && 'marketing' !== $old_profile ) {
-			$this->requests->log( (int) $participant->id, $old_profile, 'marketing', 'email_confirmation' );
-		}
-
-		if ( ! empty( $pending_categories ) && ! $this->categories()->set_categories( $participant->id, $pending_categories ) ) {
-			return self::UPDATE_FAILED;
-		}
-
-		// One-time use.
-		if ( $request ) {
-			$this->requests->cancel( (int) $participant->id );
-		}
 		delete_transient( $transient_key );
-		$confirmation->delete();
 
 		call_user_func( $this->start_session, (int) $participant->id );
 

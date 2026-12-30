@@ -61,7 +61,7 @@ if ( 'member' === $fixture_action ) {
 	);
 
 	$fixture_out['requested'] = (bool) $wpdb->get_var(
-		$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE participant_id = %d', $wpdb->prefix . 'fair_audience_mailing_requests', $fixture_id )
+		$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE participant_id = %d AND outcome IS NULL', $wpdb->prefix . 'fair_audience_mailing_requests', $fixture_id )
 	);
 } elseif ( 'cleanup' === $fixture_action ) {
 	foreach ( array_filter( explode( ',', (string) ( $args[1] ?? '' ) ) ) as $fixture_email ) {

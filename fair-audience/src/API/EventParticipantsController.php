@@ -2756,18 +2756,27 @@ class EventParticipantsController extends WP_REST_Controller {
 				'verbal_admin',
 				array( $participant, 'save' ),
 				array(
-					'event_id'      => $event_id,
-					'event_date_id' => $event_date_id,
-					'comment'       => sprintf(
-						/* translators: 1: admin display name, 2: date, 3: event title */
-						__( 'Verbal consent recorded by %1$s on %2$s at event %3$s', 'fair-audience' ),
-						$admin_name,
-						$today,
-						$event_title
+					'expected' => 'minimal',
+					'log'      => array(
+						'event_id'      => $event_id,
+						'event_date_id' => $event_date_id,
+						'comment'       => sprintf(
+							/* translators: 1: admin display name, 2: date, 3: event title */
+							__( 'Verbal consent recorded by %1$s on %2$s at event %3$s', 'fair-audience' ),
+							$admin_name,
+							$today,
+							$event_title
+						),
+						'performed_by'  => $performed_by,
 					),
-					'performed_by'  => $performed_by,
 				)
 			);
+
+			// The person chose for themselves meanwhile.
+			if ( null === $recorded ) {
+				++$results['skipped'];
+				continue;
+			}
 
 			if ( ! $recorded ) {
 				++$results['failed'];
@@ -2814,26 +2823,33 @@ class EventParticipantsController extends WP_REST_Controller {
 				continue;
 			}
 
-			$participant->email_profile = 'declined';
-
 			$recorded = $mailing_requests->change_permission(
 				$participant_id,
 				'declined',
 				'verbal_admin',
 				array( $participant, 'save' ),
 				array(
-					'event_id'      => $event_id,
-					'event_date_id' => $event_date_id,
-					'comment'       => sprintf(
-						/* translators: 1: admin display name, 2: date, 3: event title */
-						__( 'Decline recorded by %1$s on %2$s at event %3$s', 'fair-audience' ),
-						$admin_name,
-						$today,
-						$event_title
+					'expected' => 'minimal',
+					'log'      => array(
+						'event_id'      => $event_id,
+						'event_date_id' => $event_date_id,
+						'comment'       => sprintf(
+							/* translators: 1: admin display name, 2: date, 3: event title */
+							__( 'Decline recorded by %1$s on %2$s at event %3$s', 'fair-audience' ),
+							$admin_name,
+							$today,
+							$event_title
+						),
+						'performed_by'  => $performed_by,
 					),
-					'performed_by'  => $performed_by,
 				)
 			);
+
+			// The person chose for themselves meanwhile.
+			if ( null === $recorded ) {
+				++$results['skipped'];
+				continue;
+			}
 
 			if ( ! $recorded ) {
 				++$results['failed'];
