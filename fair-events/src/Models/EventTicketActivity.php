@@ -114,6 +114,23 @@ class EventTicketActivity {
 	}
 
 	/**
+	 * Read the activities of a ticket and lock their rows until the
+	 * surrounding transaction ends.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return object[]|null Null when they could not be read.
+	 */
+	public static function lock_by_ticket_id( int $ticket_id ) {
+		global $wpdb;
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( 'SELECT * FROM %i WHERE ticket_id = %d ORDER BY id ASC FOR UPDATE', self::table(), $ticket_id )
+		);
+
+		return '' === (string) $wpdb->last_error ? (array) $rows : null;
+	}
+
+	/**
 	 * Get the option IDs selected for a ticket.
 	 *
 	 * @param int  $ticket_id      Ticket ID.
@@ -206,17 +223,17 @@ class EventTicketActivity {
 	 *
 	 * @param int   $ticket_id  Ticket ID.
 	 * @param int[] $option_ids Ticket option IDs.
-	 * @return void
+	 * @return bool False when the flags could not be written.
 	 */
 	public static function mark_over_capacity( int $ticket_id, array $option_ids ) {
 		global $wpdb;
 
 		$option_ids = array_values( array_unique( array_filter( array_map( 'intval', $option_ids ) ) ) );
 		if ( ! $option_ids ) {
-			return;
+			return true;
 		}
 
-		$wpdb->query(
+		return false !== $wpdb->query(
 			$wpdb->prepare(
 				'UPDATE %i SET over_capacity = 1 WHERE ticket_id = %d AND ticket_option_id IN (' . implode( ', ', array_fill( 0, count( $option_ids ), '%d' ) ) . ')',
 				array_merge( array( self::table(), $ticket_id ), $option_ids )

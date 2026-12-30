@@ -876,7 +876,7 @@ class EventSignup {
 	public static function mark_over_capacity( int $signup_id ) {
 		global $wpdb;
 
-		return (bool) $wpdb->update(
+		return false !== $wpdb->update(
 			$wpdb->prefix . 'fair_events_signups',
 			array( 'over_capacity' => 1 ),
 			array( 'id' => $signup_id ),

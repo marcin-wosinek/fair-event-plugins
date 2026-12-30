@@ -135,7 +135,9 @@ class Installer {
 	 * defaults to open; migrate_to_3_65_0() backfills it from the retired
 	 * schedule column (#2703). The 3.67.0 attendance_removed_at columns
 	 * start NULL and the registration removals table empty: earlier
-	 * deletions left nothing to mark or follow (#2927).
+	 * deletions left nothing to mark or follow (#2927). The 3.68.0 ticket
+	 * moves table starts empty: only moves requested after the upgrade
+	 * leave a receipt (#2952).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */
@@ -173,6 +175,7 @@ class Installer {
 			Schema::get_checkout_rejections_table_sql(),
 			Schema::get_ticket_refunds_table_sql(),
 			Schema::get_registration_removals_table_sql(),
+			Schema::get_ticket_moves_table_sql(),
 		);
 	}
 

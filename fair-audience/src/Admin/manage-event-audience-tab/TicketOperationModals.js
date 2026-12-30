@@ -8,7 +8,7 @@
  * @package FairAudience
  */
 
-import { useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import {
 	Button,
 	Modal,
@@ -20,6 +20,7 @@ import {
 } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
+import { generateUuid } from 'fair-events-shared/src/uuid.js';
 import { ticketLabel } from './ticketLabels.js';
 import { personLabel } from './AssignTicketModal.js';
 
@@ -94,17 +95,29 @@ export function MoveTicketModal( {
 	// move then needs a reason.
 	const [ overCapacity, setOverCapacity ] = useState( null );
 
+	// The last move sent and its request ID. Sending the same move again
+	// reuses the ID, so one that was saved without us hearing back is
+	// recognized; another date or reason is a new move.
+	const attempt = useRef( null );
+	const requestIdFor = ( data ) => {
+		const key = JSON.stringify( data );
+		if ( attempt.current?.key !== key ) {
+			attempt.current = { key, id: generateUuid() };
+		}
+		return attempt.current.id;
+	};
+
 	const { isSaving, error, submit } = useTicketRequest(
-		() =>
-			apiFetch( {
+		() => {
+			const data = {
+				target_event_date_id: Number( targetId ),
+				...( overCapacity ? { override_reason: reason.trim() } : {} ),
+			};
+
+			return apiFetch( {
 				path: `/fair-audience/v1/event-dates/${ eventDateId }/tickets/${ ticket.id }/move`,
 				method: 'POST',
-				data: {
-					target_event_date_id: Number( targetId ),
-					...( overCapacity
-						? { override_reason: reason.trim() }
-						: {} ),
-				},
+				data: { ...data, request_id: requestIdFor( data ) },
 			} ).catch( ( err ) => {
 				if ( err.code === 'capacity_exceeded' ) {
 					setOverCapacity(
@@ -112,7 +125,8 @@ export function MoveTicketModal( {
 					);
 				}
 				throw err;
-			} ),
+			} );
+		},
 		( moved ) =>
 			onMoved(
 				moved,
@@ -121,7 +135,10 @@ export function MoveTicketModal( {
 			)
 	);
 
+	// Without a definite refusal the move may or may not have been saved.
+	const isUncertain = !! error && ! ( error.data?.status < 500 );
 	const needsReason = !! overCapacity && reason.trim() === '';
+	const unavailable = ticket.move_unavailable || null;
 	let disabledReason = null;
 	if ( ! targetId ) {
 		disabledReason = __( 'Choose a date to move to.', 'fair-audience' );
@@ -146,11 +163,17 @@ export function MoveTicketModal( {
 				__( 'Move ticket — %s', 'fair-audience' ),
 				ticketLabel( ticket, position )
 			) }
-			onRequestClose={ onClose }
+			onRequestClose={ () => ! isSaving && onClose() }
 			style={ { maxWidth: '560px', width: '100%' } }
 		>
 			<VStack spacing={ 4 }>
 				<TicketPeople ticket={ ticket } />
+
+				{ unavailable && (
+					<Notice status="warning" isDismissible={ false }>
+						{ unavailable }
+					</Notice>
+				) }
 
 				<p className="fair-audience-assign-ticket__note">
 					{ __(
@@ -166,12 +189,21 @@ export function MoveTicketModal( {
 								'Failed to move the ticket.',
 								'fair-audience'
 							) }
+						{ isUncertain && (
+							<p>
+								{ __(
+									'You can safely try again: a move that was already saved is not repeated.',
+									'fair-audience'
+								) }
+							</p>
+						) }
 					</Notice>
 				) }
 
 				<SelectControl
 					label={ __( 'Move to date', 'fair-audience' ) }
 					value={ targetId }
+					disabled={ isSaving || !! unavailable }
 					options={ occurrences.map( ( o ) => ( {
 						label: o.label,
 						value: String( o.id ),
@@ -196,6 +228,7 @@ export function MoveTicketModal( {
 						) }
 						value={ reason }
 						onChange={ setReason }
+						disabled={ isSaving }
 						rows={ 2 }
 						__nextHasNoMarginBottom
 					/>
@@ -218,7 +251,9 @@ export function MoveTicketModal( {
 						variant="primary"
 						onClick={ submit }
 						isBusy={ isSaving }
-						disabled={ !! disabledReason || isSaving }
+						disabled={
+							!! disabledReason || !! unavailable || isSaving
+						}
 					>
 						{ moveLabel }
 					</Button>

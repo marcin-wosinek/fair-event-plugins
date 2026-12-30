@@ -191,12 +191,47 @@ name on a registration, and that never changes the profile.
 - **Today** the direction is reversed for Fair Audience's own signup route and
   for organizer changes on the Audience tab. There the relationship is written
   first and Fair Events derives the purchase from it (E1). Fair Audience also
-  edits, assigns, moves, cancels and deletes tickets by calling Fair Events'
-  models (E2).
+  edits, assigns, cancels and deletes tickets by calling Fair Events'
+  models (E2). Moving one is Fair Events' own transition, described next.
 - **Without Fair Audience,** registrations, tickets and capacity work in full.
   There is no profile, relationship or transfer to another participant.
   **Without Fair Events,** Fair Audience can't record a purchase: see
   [Ticket purchase history](#ticket-purchase-history).
+
+#### Moving a ticket to another date
+
+`Services\TicketMove::move()` in Fair Events moves one ticket to another active
+date of its recurring event (#2952). An organizer asks for it on Fair Audience's
+Audience tab.
+
+- **Fair Events** decides whether the ticket may move and whether there is
+  room. It writes the ticket's date, the capacity flags, the override history
+  and the move receipt. Places are counted from tickets, so the source places
+  are released and the destination ones taken together.
+- **Fair Audience** authorizes the organizer and maintains the relationships
+  derived from tickets. It passes `TicketOperations::follow_move()` as a
+  callback, which admits the holder on the destination and reconciles the
+  purchaser on the source.
+- **One transaction.** The callback runs after Fair Events' writes and before
+  the commit. When it returns false or a `WP_Error`, or throws, everything on
+  both dates is undone. A callback must not start or end a transaction, or do
+  anything that can't be rolled back, such as sending an email. The caller
+  names the tables it writes to. A move is refused before the first write
+  unless all tables use InnoDB on the same connection.
+- **Retry.** With a request ID, a saved move leaves a receipt in
+  `fair_events_ticket_moves`, bound to the organizer, ticket, both dates and the
+  reason. Repeating the request returns that move and writes nothing, also
+  after the ticket moved again. A move that was undone leaves no receipt.
+  Receipts hold no personal data and are kept.
+- **Compatibility.** A caller checks
+  `TicketMove::supports( <contract version> )` before moving, or offering to.
+  It is false until the database upgrade that adds receipts has run. A change to
+  the arguments, the callback or the replay raises `CONTRACT_VERSION`. Fair
+  Audience refuses with 503 `fair_events_unavailable` and changes nothing.
+- **Without Fair Audience,** the service works without a callback.
+
+`fair-audience/src/API/__tests__/TicketOperations.api.spec.js` covers success,
+refusals, a failure at each step, retry and concurrency.
 
 ### Participant profile
 
@@ -418,7 +453,7 @@ Fixing them is out of scope for this guide.
 | #   | Current writer or behaviour                                                                                                                                                                                                                                       | Intended owner          | Consequence                                                                                                                             | Follow-up       |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | E1  | Fair Audience's `event-signup` route and organizer changes write a relationship first; Fair Events derives the purchase (`ShadowPurchases`)                                                                                                                       | Fair Events             | Two directions of truth for one registration. A failed sync waits for the recovery cron                                                 | #2928, #2927    |
-| E2  | Fair Audience changes tickets, activities and capacity marks through Fair Events' models (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941, #2953    |
+| E2  | Fair Audience edits, assigns, cancels and deletes tickets, and changes their activities and capacity marks, through Fair Events' models (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941, #2953    |
 | E4  | Fair Audience writes `participant_id` on transactions with SQL: `TransactionParticipantLink` (also used by `TransactionParticipantRepair`) and `PaymentHooks::backfill_participant_ids()`. Both only fill an empty value                                                                                            | Fair Payments Connector | A Connector schema change can break Fair Audience                                                                                       | #2948           |
 | E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | None yet        |
 | E6  | `FairFormController` creates a `Participant`, with a name guessed from the email, and sets an existing one to `pending` when mailing is requested                                                                                                                 | Fair Audience           | Profile creation and consent requests have rules in two plugins                                                                         | #2951           |

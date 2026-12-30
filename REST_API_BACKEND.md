@@ -1283,9 +1283,10 @@ and an add-on hold expiry). fair-events owns the tables and models
     amounts, and the purchase's other tickets, are never written, and none of
     them refunds anything or removes a participant. All return 404
     `ticket_not_found` for a ticket on another event date or a deleted one.
-    fair-audience's `TicketOperations` service runs each in one transaction
-    with the ticket row locked, so a refused or failed operation changes
-    nothing.
+    Each runs in one transaction with the ticket row locked, so a refused or
+    failed operation changes nothing. A move is decided and saved by
+    fair-events' `TicketMove` service (#2952), cancelling and deleting by
+    fair-audience's `TicketOperations`.
 
     -   `POST …/tickets/{ticket_id}/move` takes `target_event_date_id`: another
         active date of the same recurring event (400 `invalid_target`
@@ -1301,6 +1302,24 @@ and an add-on hold expiry). fair-events owns the tables and models
         `projections` unless `override_reason` is given, which saves the
         move, flags it and records it in the override audit (action `move`,
         with the ticket's ID).
+        A move that can't be saved with its relationships is undone and
+        answers 500 `relationship_update_failed` or `move_failed`; 409
+        `move_conflict` means the ticket changed meanwhile. All three can be
+        retried, and so can 503 `capacity_lock_failed` and 503
+        `capacity_commit_uncertain`, where the move may have been saved.
+        `request_id` (optional, 16–128 letters, digits, `-` or `_`) makes
+        that safe: repeating a saved move with the same ID, organizer, dates
+        and reason returns it again without writing, even after the ticket
+        moved on. The same ID for anything else is refused with 409
+        `request_id_reused`. Without an ID, a repeated request is a new one:
+        once the ticket has left the date it answers 404.
+        The response is the ticket as it is now, plus `move`
+        (`from_event_date_id`, `to_event_date_id`, `moved_at` in UTC,
+        `replayed`); for a ticket deleted since, only `id` and `move`.
+        503 `fair_events_unavailable` (Fair Events is missing or too old)
+        and 503 `atomic_save_unavailable` (a table without rollback) save
+        nothing. Ticket payloads carry the former's message as
+        `move_unavailable`, else null.
     -   `POST …/tickets/{ticket_id}/cancel` sets the ticket to `cancelled`
         (409 `ticket_inactive` when it already admits nobody). It releases
         its places and activities at once. The status is final: signup

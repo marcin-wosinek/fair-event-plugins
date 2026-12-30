@@ -564,26 +564,50 @@ class TicketCapacity {
 	 * Never make an external call (e.g. to a payment provider) inside the
 	 * callback: the locks are held until it returns.
 	 *
+	 * Options, for a write that must be saved as a whole or not at all:
+	 * - event_date_ids: further event dates to lock, in the same ID order,
+	 *   although nothing is added there.
+	 * - before_read: runs once the rows are locked and before the first plain
+	 *   read, so it can lock more rows that the snapshot then includes. A
+	 *   WP_Error rolls back without running the callback.
+	 * - checked: report a transaction that could not start, lock or commit
+	 *   as a WP_Error (`capacity_lock_failed`, `capacity_commit_uncertain`).
+	 *
 	 * @param array[]  $demands  Each: event_date_id, ticket_type_id, quantity, option_ids.
 	 * @param callable $callback Receives the shortage array or null.
+	 * @param array    $options  Optional: event_date_ids (int[]), before_read (callable), checked (bool).
 	 * @return mixed The callback's result.
 	 * @throws \Throwable Re-thrown from the callback after rolling back.
 	 */
-	public static function with_capacity_lock( array $demands, callable $callback ) {
+	public static function with_capacity_lock( array $demands, callable $callback, array $options = array() ) {
 		global $wpdb;
 
-		$needed = self::places_needed( $demands );
+		$needed      = self::places_needed( $demands );
+		$checked     = ! empty( $options['checked'] );
+		$before_read = $options['before_read'] ?? null;
 
-		$wpdb->query( 'START TRANSACTION' );
+		$started = $wpdb->query( 'START TRANSACTION' );
+		if ( $checked && false === $started ) {
+			return self::transaction_error( 'capacity_lock_failed' );
+		}
 
 		try {
 			// Lock before the first plain read, so the transaction's
 			// snapshot includes every purchase committed before the lock.
-			self::lock_rows( self::event_dates_table(), array_keys( $needed['event_dates'] ) );
-			self::lock_rows( self::ticket_types_table(), array_keys( $needed['ticket_types'] ) );
-			self::lock_rows( self::ticket_options_table(), array_keys( $needed['ticket_options'] ) );
+			$locked = array(
+				self::lock_rows( self::event_dates_table(), array_merge( array_keys( $needed['event_dates'] ), $options['event_date_ids'] ?? array() ) ),
+				self::lock_rows( self::ticket_types_table(), array_keys( $needed['ticket_types'] ) ),
+				self::lock_rows( self::ticket_options_table(), array_keys( $needed['ticket_options'] ) ),
+			);
 
-			$result = $callback( self::find_shortage( $needed ) );
+			$blocked = null;
+			if ( $checked && in_array( false, $locked, true ) ) {
+				$blocked = self::transaction_error( 'capacity_lock_failed' );
+			} elseif ( $before_read ) {
+				$blocked = $before_read();
+			}
+
+			$result = is_wp_error( $blocked ) ? $blocked : $callback( self::find_shortage( $needed ) );
 		} catch ( \Throwable $e ) {
 			$wpdb->query( 'ROLLBACK' );
 			throw $e;
@@ -591,11 +615,28 @@ class TicketCapacity {
 
 		if ( false === $result || is_wp_error( $result ) ) {
 			$wpdb->query( 'ROLLBACK' );
-		} else {
-			$wpdb->query( 'COMMIT' );
+		} elseif ( false === $wpdb->query( 'COMMIT' ) && $checked ) {
+			$wpdb->query( 'ROLLBACK' );
+			return self::transaction_error( 'capacity_commit_uncertain' );
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Why a checked transaction gave no usable result.
+	 *
+	 * @param string $code capacity_lock_failed (nothing was changed) or capacity_commit_uncertain (it may have been saved).
+	 * @return WP_Error
+	 */
+	private static function transaction_error( string $code ) {
+		return new WP_Error(
+			$code,
+			'capacity_lock_failed' === $code
+				? __( 'The change could not be saved. Nothing was changed. Try again.', 'fair-events' )
+				: __( 'We could not confirm whether the change was saved. Try again to check.', 'fair-events' ),
+			array( 'status' => 503 )
+		);
 	}
 
 	/**
@@ -988,14 +1029,14 @@ class TicketCapacity {
 	 *
 	 * @param string $table Table name.
 	 * @param int[]  $ids   Row IDs.
-	 * @return void
+	 * @return bool False when the rows could not be locked.
 	 */
 	private static function lock_rows( string $table, array $ids ) {
 		global $wpdb;
 
 		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
 		if ( ! $ids ) {
-			return;
+			return true;
 		}
 		sort( $ids );
 
@@ -1005,6 +1046,8 @@ class TicketCapacity {
 				array_merge( array( $table ), $ids )
 			)
 		);
+
+		return '' === (string) ( $wpdb->last_error ?? '' );
 	}
 
 	/**
