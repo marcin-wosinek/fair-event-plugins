@@ -98,6 +98,9 @@ class MailingRequestUpgrade {
 	/**
 	 * Convert every pending profile.
 	 *
+	 * An import converted by an interrupted run is known by its protected
+	 * request, whatever was logged since.
+	 *
 	 * @return bool Success.
 	 */
 	private static function convert(): bool {
@@ -109,11 +112,17 @@ class MailingRequestUpgrade {
 				$wpdb->prepare(
 					'SELECT p.id, p.email_profile, p.updated_at,
 						t.id AS token_id, t.expires_at AS token_expires_at, t.pending_preferences,
-						( SELECT l.source FROM %i l WHERE l.participant_id = p.id ORDER BY l.id DESC LIMIT 1 ) AS consent_source
+						IF(
+							EXISTS ( SELECT 1 FROM %i r WHERE r.participant_id = p.id AND r.import_protected = 1 ),
+							%s,
+							( SELECT l.source FROM %i l WHERE l.participant_id = p.id ORDER BY l.id DESC LIMIT 1 )
+						) AS consent_source
 					FROM %i p
 					LEFT JOIN %i t ON t.participant_id = p.id
 					WHERE p.status = %s AND p.id > %d
 					ORDER BY p.id ASC LIMIT %d',
+					MailingRequestRepository::table(),
+					AudienceMigration::CONSENT_SOURCE,
 					$wpdb->prefix . 'fair_audience_email_consent_log',
 					$wpdb->prefix . 'fair_audience_participants',
 					$wpdb->prefix . 'fair_audience_email_confirmation_tokens',

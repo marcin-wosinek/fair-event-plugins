@@ -59,7 +59,7 @@ class FakeParticipantFeedRepository {
 	 * @param int[] $feed_ids       Feed IDs.
 	 * @return bool
 	 */
-	public function set_feeds( $participant_id, array $feed_ids ) {
+	public function replace_feeds( $participant_id, array $feed_ids ) {
 		if ( $this->fails ) {
 			return false;
 		}

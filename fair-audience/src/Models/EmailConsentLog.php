@@ -13,7 +13,9 @@ defined( 'WPINC' ) || die;
  * Email consent log model (insert-only).
  *
  * Records changes to a participant's email_profile so there is an audit trail
- * of who recorded a marketing consent, when, and at which event.
+ * of who recorded a marketing consent, when, and at which event. Entries are
+ * written by {@see \FairAudience\Services\MailingRequests} and leave only when
+ * the participant is anonymized.
  */
 class EmailConsentLog {
 
@@ -74,14 +76,14 @@ class EmailConsentLog {
 	public $comment;
 
 	/**
-	 * Performed by user ID.
+	 * Performed by user ID; 0 for nobody signed in, null for the current user.
 	 *
-	 * @var int
+	 * @var int|null
 	 */
 	public $performed_by;
 
 	/**
-	 * Created timestamp.
+	 * When the change happened (UTC); empty for now.
 	 *
 	 * @var string
 	 */
@@ -112,7 +114,7 @@ class EmailConsentLog {
 		$this->new_profile    = isset( $data['new_profile'] ) ? sanitize_text_field( $data['new_profile'] ) : '';
 		$this->source         = isset( $data['source'] ) ? sanitize_text_field( $data['source'] ) : '';
 		$this->comment        = isset( $data['comment'] ) ? sanitize_textarea_field( $data['comment'] ) : null;
-		$this->performed_by   = isset( $data['performed_by'] ) ? (int) $data['performed_by'] : 0;
+		$this->performed_by   = isset( $data['performed_by'] ) ? (int) $data['performed_by'] : null;
 		$this->created_at     = isset( $data['created_at'] ) ? $data['created_at'] : '';
 	}
 
@@ -136,9 +138,11 @@ class EmailConsentLog {
 			return false;
 		}
 
-		// Auto-set performed_by from current user if not set.
-		if ( empty( $this->performed_by ) ) {
+		if ( null === $this->performed_by ) {
 			$this->performed_by = get_current_user_id();
+		}
+		if ( '' === (string) $this->created_at ) {
+			$this->created_at = gmdate( 'Y-m-d H:i:s' );
 		}
 
 		$data = array(
@@ -150,9 +154,10 @@ class EmailConsentLog {
 			'source'         => $this->source,
 			'comment'        => $this->comment,
 			'performed_by'   => $this->performed_by,
+			'created_at'     => $this->created_at,
 		);
 
-		$format = array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%d' );
+		$format = array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%d', '%s' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$result = $wpdb->insert( $table_name, $data, $format );
@@ -172,5 +177,18 @@ class EmailConsentLog {
 	public static function create( $data ) {
 		$entry = new self( $data );
 		return $entry->save();
+	}
+
+	/**
+	 * Erase the consent history of an anonymized participant.
+	 *
+	 * @param int $participant_id Participant ID.
+	 * @return bool Success.
+	 */
+	public static function delete_by_participant( int $participant_id ): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return false !== $wpdb->delete( $wpdb->prefix . 'fair_audience_email_consent_log', array( 'participant_id' => $participant_id ), array( '%d' ) );
 	}
 }

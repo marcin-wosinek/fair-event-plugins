@@ -171,7 +171,7 @@ class ManageSubscriptionPage {
 			}
 
 			$page['view']         = self::VIEW_DELETED;
-			$page['message']      = __( 'Your personal data has been deleted from your profile. Records such as tickets, event attendance, consent history and payments were kept.', 'fair-audience' );
+			$page['message']      = __( 'Your personal data has been deleted from your profile. Records such as tickets, event attendance and payments were kept.', 'fair-audience' );
 			$page['message_type'] = 'success';
 			return $page;
 		}
@@ -381,7 +381,7 @@ class ManageSubscriptionPage {
 	public static function deletion_scope(): array {
 		$changed = array(
 			__( 'Your name, email address, phone number and Instagram handle are deleted from your profile.', 'fair-audience' ),
-			__( 'Your email preferences and pending confirmation links are deleted.', 'fair-audience' ),
+			__( 'Your email preferences, the history of your mailing consent and pending confirmation links are deleted.', 'fair-audience' ),
 		);
 		$kept    = array();
 
@@ -400,7 +400,7 @@ class ManageSubscriptionPage {
 			$kept[]    = __( 'Your event signups and tickets are kept, but are no longer connected to your profile.', 'fair-audience' );
 		}
 
-		$kept[] = __( 'Records of the events you took part in, your consent history and payment records are kept and may still contain your details.', 'fair-audience' );
+		$kept[] = __( 'Records of the events you took part in and payment records are kept and may still contain your details.', 'fair-audience' );
 		$kept[] = __( 'If you have a user account on this site, it is disconnected from your profile but not deleted.', 'fair-audience' );
 
 		return array(

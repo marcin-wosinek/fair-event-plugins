@@ -6,7 +6,8 @@
  * imports its rows with the expected participant data and per-row errors,
  * a sheet missing required columns is rejected with the columns it found,
  * and a corrupt file fails with a controlled error. Also covers who may
- * import and the upload checks that run before parsing.
+ * import, the upload checks that run before parsing, and the consent log
+ * entry of every imported subscriber, also for a Kit import (#2942).
  *
  * Fixtures in ./fixtures/ were written with SheetJS, independently of the
  * library under test. Their participants use the import-1853.example.test
@@ -15,6 +16,7 @@
 
 import { test, expect, request } from '@playwright/test';
 import { readFileSync } from 'fs';
+import { mailingRequests } from '../../../../e2e/support/mailing-requests.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -69,6 +71,34 @@ test.describe( 'ImportController: Entradium spreadsheet import', () => {
 		return res.json();
 	};
 
+	const consentEntries = async ( address ) =>
+		( await mailingRequests( 'state', address ) ).evidence.map(
+			( entry ) => [
+				entry.old_profile,
+				entry.new_profile,
+				entry.source,
+				Number( entry.performed_by ),
+			]
+		);
+
+	const adminId = async () =>
+		(
+			await (
+				await api.get( '/wp-json/wp/v2/users/me', {
+					headers: adminHeaders,
+				} )
+			).json()
+		).id;
+
+	// Make the consent log entries of one source fail; none for ''.
+	const failLog = async ( source ) => {
+		const res = await api.post( '/wp-json/fair-e2e/v1/consent-log/fail', {
+			headers: adminHeaders,
+			data: { source },
+		} );
+		expect( res.ok(), await res.text() ).toBeTruthy();
+	};
+
 	const deleteFixtureParticipants = async () => {
 		for ( const participant of await fixtureParticipants() ) {
 			const res = await api.delete(
@@ -85,6 +115,7 @@ test.describe( 'ImportController: Entradium spreadsheet import', () => {
 	} );
 
 	test.afterAll( async () => {
+		await failLog( '' );
 		await deleteFixtureParticipants();
 		await api.dispose();
 	} );
@@ -162,6 +193,15 @@ test.describe( 'ImportController: Entradium spreadsheet import', () => {
 		] );
 	} );
 
+	test( 'logs each subscriber once, with the importer', async () => {
+		expect( await consentEntries( `ana@${ FIXTURE_DOMAIN }` ) ).toEqual( [
+			[ null, 'marketing', 'import_entradium', await adminId() ],
+		] );
+		expect( await consentEntries( `bob@${ FIXTURE_DOMAIN }` ) ).toEqual(
+			[]
+		);
+	} );
+
 	test( 'skips rows whose participants already exist', async () => {
 		const { status, body } = await importFile(
 			fixtureFile( 'entradium-valid.xlsx' )
@@ -193,5 +233,63 @@ test.describe( 'ImportController: Entradium spreadsheet import', () => {
 		expect( body.message ).toBe(
 			'Import failed: Unable to identify a reader for this file'
 		);
+	} );
+
+	test( 'a row whose consent cannot be logged is reported and can be repeated', async () => {
+		await deleteFixtureParticipants();
+		await failLog( 'import_entradium' );
+		const { body } = await importFile(
+			fixtureFile( 'entradium-valid.xlsx' )
+		);
+		await failLog( '' );
+		expect( body ).toMatchObject( { imported: 1, marketing: 0 } );
+		expect( body.errors ).toContain(
+			`Row 2: Failed to save participant: ana@${ FIXTURE_DOMAIN }`
+		);
+		expect( await fixtureParticipants() ).toHaveLength( 1 );
+
+		const again = await importFile( fixtureFile( 'entradium-valid.xlsx' ) );
+		expect( again.body ).toMatchObject( { imported: 2, skipped: 1 } );
+	} );
+
+	test( 'a Kit import logs subscribers only', async () => {
+		const importKit = async ( name, profile ) => {
+			const res = await api.post(
+				'/wp-json/fair-audience/v1/import/kit',
+				{
+					headers: adminHeaders,
+					multipart: {
+						email_profile: profile,
+						file: {
+							name: 'kit.csv',
+							mimeType: 'text/csv',
+							buffer: Buffer.from(
+								`first_name,email\nKit,${ name }@${ FIXTURE_DOMAIN }\n`
+							),
+						},
+					},
+				}
+			);
+			expect( res.ok(), await res.text() ).toBeTruthy();
+			return res.json();
+		};
+
+		await failLog( 'import_kit' );
+		const failed = await importKit( 'kit', 'marketing' );
+		await failLog( '' );
+		expect( failed.imported ).toBe( 0 );
+		expect( failed.errors ).toEqual( [
+			`Row 2: Failed to save participant: kit@${ FIXTURE_DOMAIN }`,
+		] );
+
+		expect( ( await importKit( 'kit', 'marketing' ) ).imported ).toBe( 1 );
+		expect( ( await importKit( 'kit', 'marketing' ) ).skipped ).toBe( 1 );
+		await importKit( 'kit-minimal', 'minimal' );
+		expect( await consentEntries( `kit@${ FIXTURE_DOMAIN }` ) ).toEqual( [
+			[ null, 'marketing', 'import_kit', await adminId() ],
+		] );
+		expect(
+			await consentEntries( `kit-minimal@${ FIXTURE_DOMAIN }` )
+		).toEqual( [] );
 	} );
 } );

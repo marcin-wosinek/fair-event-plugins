@@ -121,12 +121,14 @@ A new member is added with:
   confirmation token and sends no email;
 - **no feed subscriptions**;
 - no WordPress account;
-- a consent log entry with source `csv_import`.
+- a consent log entry with source `csv_import` and the administrator who ran
+  the import. A member whose entry can't be saved is not added, and is reported
+  as **could not be saved**.
 
-The weekly unconfirmed-signup timeout, which reverts pending marketing members
-to minimal after a week, skips members whose latest consent entry is the
-import. Their mailing choice stays as imported until they confirm or an
-administrator changes it.
+A `marketing` choice arrives as a mailing request, not as permission: the member
+starts as `minimal` until they confirm or an administrator changes it. Unlike
+other requests, an imported one never expires. That protection is stored with
+the request, so later consent log entries don't affect it.
 
 The file is checked before anything is written: missing, unsupported or
 duplicate columns, broken quoting, rows with the wrong number of values, a

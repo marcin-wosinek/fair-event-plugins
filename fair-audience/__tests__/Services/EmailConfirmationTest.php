@@ -262,7 +262,7 @@ class EmailConfirmationTest extends TestCase {
 
 		$participant = $this->participants[7];
 		$this->assertSame( 'confirmed', $participant->status );
-		$this->assertSame( 'marketing', $participant->email_profile );
+		$this->assertSame( array( array( 7, 'marketing', 'email_confirmation' ) ), $this->requests->changes );
 		$this->assertSame( WeeklyFeeds::MODE_SELECTED, $participant->weekly_feed_mode );
 		$this->assertSame( 1, $participant->weekly_summary_opt_out );
 		$this->assertSame( array( 1 ), $this->feed_repository->feeds[7] );
@@ -278,19 +278,19 @@ class EmailConfirmationTest extends TestCase {
 
 		$this->assertSame( EmailConfirmation::CONFIRMED, $this->confirmation()->confirm( 'abc' ) );
 
-		$this->assertSame( 'marketing', $this->participants[7]->email_profile );
+		$this->assertSame( array( array( 7, 'marketing', 'email_confirmation' ) ), $this->requests->changes );
 		$this->assertSame( WeeklyFeeds::MODE_SELECTED, $this->participants[7]->weekly_feed_mode );
 		$this->assertSame( 0, $this->participants[7]->weekly_summary_opt_out );
 		$this->assertArrayNotHasKey( 7, $this->feed_repository->feeds );
 	}
 
-	/** Granting logs the change once and settles the request. */
-	public function test_grant_is_logged_and_settles_the_request() {
+	/** Granting changes permission once and settles the request. */
+	public function test_grant_settles_the_request() {
 		$this->token();
 
 		$this->confirmation()->confirm( 'abc' );
 
-		$this->assertSame( array( array( 7, 'minimal', 'marketing', 'email_confirmation' ) ), $this->requests->logged );
+		$this->assertSame( array( array( 7, 'marketing', 'email_confirmation' ) ), $this->requests->changes );
 		$this->assertNull( $this->requests->pending( 7 ) );
 	}
 
@@ -318,7 +318,7 @@ class EmailConfirmationTest extends TestCase {
 			$token->request_revision = $revision;
 
 			$this->assertSame( EmailConfirmation::INVALID_TOKEN, $this->confirmation()->confirm( 'abc' ), $case );
-			$this->assertSame( 'minimal', $this->participants[7]->email_profile, $case );
+			$this->assertSame( array(), $this->requests->changes, $case );
 			$this->assertSame( array(), $this->feed_repository->feeds, $case );
 			$this->assertTrue( $token->deleted, $case );
 		}
@@ -340,7 +340,7 @@ class EmailConfirmationTest extends TestCase {
 		$this->requests->busy = true;
 
 		$this->assertSame( EmailConfirmation::UPDATE_FAILED, $this->confirmation()->confirm( 'abc' ) );
-		$this->assertSame( 'minimal', $this->participants[7]->email_profile );
+		$this->assertSame( array(), $this->requests->changes );
 		$this->assertFalse( $token->deleted );
 	}
 
@@ -362,7 +362,7 @@ class EmailConfirmationTest extends TestCase {
 		$this->assertSame( 0, $participant->weekly_summary_opt_out );
 		$this->assertSame( array( 2 ), $this->feed_repository->feeds[7] );
 		$this->assertTrue( $token->deleted );
-		$this->assertSame( array(), $this->requests->logged );
+		$this->assertSame( array(), $this->requests->changes );
 		$this->assertNotNull( $this->requests->pending( 7 ), 'A separate request keeps waiting.' );
 	}
 
@@ -390,7 +390,7 @@ class EmailConfirmationTest extends TestCase {
 		);
 
 		$this->assertSame( EmailConfirmation::CONFIRMED, $this->confirmation()->confirm( 'abc' ) );
-		$this->assertSame( 'marketing', $this->participants[7]->email_profile );
+		$this->assertSame( array( array( 7, 'marketing', 'email_confirmation' ) ), $this->requests->changes );
 		$this->assertSame( array(), $this->feed_repository->feeds[7] );
 	}
 

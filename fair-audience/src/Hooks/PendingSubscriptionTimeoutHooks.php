@@ -2,8 +2,9 @@
 /**
  * Pending Subscription Timeout Hooks
  *
- * Drives the sweep of unanswered mailing requests: a 5-minute cron tick
- * deletes requests past their own deadline and expired confirmation tokens.
+ * Drives the upkeep of mailing consent: a 5-minute cron tick ends requests
+ * past their own deadline, deletes expired confirmation tokens and writes
+ * consent log entries that could not be written earlier.
  *
  * @package FairAudience
  */
@@ -11,9 +12,11 @@
 namespace FairAudience\Hooks;
 
 use FairAudience\Core\Cron;
+use FairAudience\Database\ConsentLogUpgrade;
 use FairAudience\Database\EmailConfirmationTokenRepository;
 use FairAudience\Database\MailingRequestRepository;
 use FairAudience\Database\MailingRequestUpgrade;
+use FairAudience\Services\MailingRequests;
 
 defined( 'WPINC' ) || die;
 
@@ -50,17 +53,19 @@ class PendingSubscriptionTimeoutHooks {
 	}
 
 	/**
-	 * Cron tick: delete expired mailing requests and confirmation tokens.
+	 * Cron tick: end expired mailing requests, delete expired confirmation
+	 * tokens and log earlier withdrawals.
 	 *
 	 * Permission and weekly feeds stay as they are. Requests of earlier
 	 * versions must be converted first, or their time would not be known.
 	 */
 	public static function run() {
-		if ( ! MailingRequestUpgrade::run() ) {
+		if ( ! MailingRequestUpgrade::run() || ! ConsentLogUpgrade::run() ) {
 			return;
 		}
 
-		( new MailingRequestRepository() )->delete_expired();
+		( new MailingRequestRepository() )->expire_due();
 		( new EmailConfirmationTokenRepository() )->delete_expired();
+		( new MailingRequests() )->retry_unlogged();
 	}
 }

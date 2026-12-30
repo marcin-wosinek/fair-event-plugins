@@ -29,13 +29,6 @@ class FakeMailingRequests {
 	public $busy = false;
 
 	/**
-	 * Logged permission changes.
-	 *
-	 * @var array[]
-	 */
-	public $logged = array();
-
-	/**
 	 * Permission changes: participant ID, profile and source.
 	 *
 	 * @var array[]
@@ -86,7 +79,7 @@ class FakeMailingRequests {
 	}
 
 	/**
-	 * Save a permission change and cancel the request.
+	 * Save a permission change and end the request.
 	 *
 	 * @param int      $participant_id Participant ID.
 	 * @param string   $profile        New profile.
@@ -103,11 +96,22 @@ class FakeMailingRequests {
 	}
 
 	/**
-	 * Remember a logged change.
+	 * The same change for a caller that holds the lock.
 	 *
-	 * @param mixed ...$entry Log entry.
+	 * @param mixed ...$change Arguments of change_permission().
+	 * @return bool
 	 */
-	public function log( ...$entry ) {
-		$this->logged[] = $entry;
+	public function change_permission_locked( ...$change ) {
+		return $this->change_permission( ...$change );
+	}
+
+	/**
+	 * Run a change that is stored as a whole.
+	 *
+	 * @param callable $change Change.
+	 * @return bool
+	 */
+	public function transaction( callable $change ) {
+		return $change();
 	}
 }

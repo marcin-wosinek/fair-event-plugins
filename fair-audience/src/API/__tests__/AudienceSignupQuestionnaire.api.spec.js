@@ -10,7 +10,10 @@
 
 import { test, expect, request } from '@playwright/test';
 import { BASE_URL, authHeaders, wpCli } from './support/signup-fixtures.js';
-import { mailingRequests, testAddresses } from './support/mailing-requests.js';
+import {
+	mailingRequests,
+	testAddresses,
+} from '../../../../e2e/support/mailing-requests.js';
 import {
 	createEventDate,
 	eventDateFields,

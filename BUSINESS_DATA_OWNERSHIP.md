@@ -248,14 +248,17 @@ refusals, a failure at each step, retry and concurrency.
     - `ParticipantAnonymizationService` (the person's own request) blanks the
       profile, keeps its row and clears identity in the other plugins' records.
       It asks Fair Form to erase the linked responses first. If that fails, it
-      reports the failure and leaves the profile unchanged. Calling it again is
+      reports the failure and leaves the profile unchanged. The consent history
+      and entries still to be written go in the same transaction as the profile's
+      identity. Calling it again is
       safe, also for a profile that is already anonymized. It also deletes the
       person's links and answers in the tables of the retired Polls feature
       (`Database\LegacyPollRecords`), with or without Fair Audience
       Experimental. An upgrade keeps those tables; nothing else reads or
       writes them, and a new installation has none.
     - Deletion by an organizer removes the profile, its feeds and pending
-      confirmations. Registrations, answers and transactions keep the old ID (E11).
+      confirmations. It is refused while a withdrawal of that person is still to
+      be logged. The consent history stays. Registrations, answers and transactions keep the old ID (E11).
 - **Consumers may** store `participant_id` and take a name or email snapshot
   for their own record, as a registration does.
 - **Today** Fair Form creates profiles itself (E6).
@@ -275,7 +278,9 @@ answering a form or having an email address on file is not consent.
 - **Requested** by a ticked checkbox at checkout or a public signup form. A
   request is a row in `fair_audience_mailing_requests`, never a change of the
   profile, so the person keeps receiving exactly what they received before.
-  `Services\MailingRequests` starts, renews, cancels and expires it. It lasts a
+  `Services\MailingRequests` starts, renews and ends it. An ended request keeps
+  its outcome (`confirmed`, `granted`, `cancelled` or `expired`) without the
+  waiting choices, until a new request replaces it. A request lasts a
   week from the last time the person asked, each emailed link lasts 48 hours,
   and an organizer can resend the link without moving the deadline. A request
   from an audience import doesn't expire. Public forms answer the same for known
@@ -290,10 +295,24 @@ answering a form or having an email address on file is not consent.
   a public form needs a new confirmation. Withdrawing also cancels a pending
   request, and its link stops working.
 - **Evidence** is `fair_audience_email_consent_log`, which is insert-only.
-  **Rule:** every change of `email_profile` adds a row with its source.
-  Permission changes of an existing profile go through
-  `MailingRequests::change_permission()` or `EmailConfirmation`, which do.
-  **Today** a profile an organizer creates with `marketing` doesn't (E8).
+  **Rule:** every change of `email_profile` adds a row with the previous and
+  new value, the source, the UTC time and the acting user, if any. Requests,
+  their outcomes and unchanged saves add none. `Services\MailingRequests` is the
+  only writer: `change_permission()` for an existing profile and
+  `create_profile()` for a new one, which imports of Fair Audience Experimental
+  call too. `Participant::save()` never changes the permission of an existing
+  profile. The option `fair_audience_consent_log_complete_since` holds the time
+  since which the log is complete; earlier changes are not reconstructed.
+- **When the log can't be written,** a grant, taking back a decline, or a new
+  profile with consent is refused and can be repeated. A withdrawal or decline
+  takes effect, and its entry waits in the profile's `unlogged_withdrawals`
+  column with its original time, source and actor. The five-minute tick
+  (`PendingSubscriptionTimeoutHooks`) writes it later and never changes the
+  current permission. Until then administrators see a notice, which is read
+  from that column.
+- **Anonymizing** deletes the log entries, those still to be written and the
+  request, and adds no entry. People anonymized before #2942 keep the entries
+  they were told would be kept.
 - **Consumers may** pass on an explicit request, such as a ticked checkbox,
   and display the current state. They don't set `email_profile` or `status`,
   and don't use their own copy to choose recipients. A registration's
@@ -468,7 +487,6 @@ Fixing them is out of scope for this guide.
 | E4  | Fair Audience writes `participant_id` on transactions with SQL: `TransactionParticipantLink` (also used by `TransactionParticipantRepair`) and `PaymentHooks::backfill_participant_ids()`. Both only fill an empty value                                                                                            | Fair Payments Connector | A Connector schema change can break Fair Audience                                                                                       | #2948           |
 | E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | None yet        |
 | E6  | `FairFormController` creates a `Participant`, with a name guessed from the email, and sets an existing one to `pending` when mailing is requested                                                                                                                 | Fair Audience           | Profile creation and consent requests have rules in two plugins                                                                         | #2951           |
-| E8  | A profile an organizer creates with `marketing` or `declined` has no consent log row | Fair Audience | That grant or decline can't be evidenced from the log | #2942 |
 | E11 | Organizer deletion of a profile leaves its ID in registrations, tickets, answers and transactions. Anonymization reaches Fair Events and Fair Form only while they are active, and doesn't clear `participant_id` on transactions or entries                      | Fair Audience           | References to a missing person. Personal data stays in an inactive plugin's tables                                                      | #2943           |
 | E12 | Ticket people and form respondents show the current profile beside snapshots of the original                                                                                                                                                                      | Each displaying plugin  | After a profile edit, a historical record shows two names without saying which is which                                                 | #2928           |
 | E13 | Erasing a person's responses keeps the files uploaded through them. Responses whose participant link was already cleared, and answers orphaned before #2937, are not found                                                                                        | Fair Form               | Uploaded files stay in the Media Library, where only an organizer can remove them. Detached answers can still hold personal data        | #2943 (detached responses); uploads need a ticket |

@@ -60,7 +60,9 @@ class Participant {
 	public $instagram;
 
 	/**
-	 * Email profile preference.
+	 * Mailing permission: 'minimal', 'marketing' or 'declined'. Stored only
+	 * for a new profile; an existing one changes through
+	 * {@see \FairAudience\Services\MailingRequests::change_permission()}.
 	 *
 	 * @var string
 	 */
@@ -169,6 +171,10 @@ class Participant {
 	 * stored, and Fair Form before #2951 still does it. Such a save records
 	 * the request instead and leaves permission as it is.
 	 *
+	 * Updating never touches mailing permission, so an edit made from earlier
+	 * data cannot undo a withdrawal. A new profile that carries consent is
+	 * logged, also for a plugin that does not know the consent log.
+	 *
 	 * @return bool Success.
 	 */
 	public function save() {
@@ -180,15 +186,16 @@ class Participant {
 			if ( ! $stored || 'pending' !== $stored->status ) {
 				$requests_mailing = true;
 				$this->status     = 'confirmed';
-				if ( $stored ) {
-					$this->email_profile = $stored->email_profile;
-				} elseif ( 'marketing' === $this->email_profile ) {
+				if ( ! $stored && 'marketing' === $this->email_profile ) {
 					$this->email_profile = 'minimal';
 				}
 			}
 		}
 
-		if ( ! $this->write() ) {
+		$saved = $this->id
+			? $this->write()
+			: ( new MailingRequests() )->create_profile( $this, MailingRequests::SOURCE_OTHER_PLUGIN );
+		if ( ! $saved ) {
 			return false;
 		}
 
@@ -200,11 +207,24 @@ class Participant {
 	}
 
 	/**
-	 * Write the profile as it is.
+	 * Insert a new profile. Create one through
+	 * {@see \FairAudience\Services\MailingRequests::create_profile()}, which
+	 * logs the consent it carries.
 	 *
 	 * @return bool Success.
 	 */
-	private function write() {
+	public function insert() {
+		return ! $this->id && $this->write();
+	}
+
+	/**
+	 * Write the profile as it is.
+	 *
+	 * @param bool $reset_consent On an update, whether to withdraw mailing permission and drop
+	 *                            the log entries still to be written; otherwise both stay.
+	 * @return bool Success.
+	 */
+	private function write( $reset_consent = false ) {
 		global $wpdb;
 
 		$table_name = $wpdb->prefix . 'fair_audience_participants';
@@ -239,13 +259,14 @@ class Participant {
 
 		if ( $this->id ) {
 			// Update existing - use raw query to properly handle NULL values.
-			$sql  = "UPDATE {$table_name} SET name = %s, surname = %s, phone = %s, instagram = %s, email_profile = %s, weekly_summary_opt_out = %d, weekly_feed_mode = %s, status = %s, {$email_sql}, {$wp_user_id_sql} WHERE id = %d";
+			$consent_sql = $reset_consent ? ", email_profile = 'minimal', unlogged_withdrawals = NULL" : '';
+
+			$sql  = "UPDATE {$table_name} SET name = %s, surname = %s, phone = %s, instagram = %s, weekly_summary_opt_out = %d, weekly_feed_mode = %s, status = %s, {$email_sql}, {$wp_user_id_sql}{$consent_sql} WHERE id = %d";
 			$args = array(
 				$this->name,
 				$this->surname,
 				$this->phone,
 				$this->instagram,
-				$this->email_profile,
 				(int) $this->weekly_summary_opt_out,
 				$this->weekly_feed_mode,
 				$this->status,
@@ -315,7 +336,8 @@ class Participant {
 	}
 
 	/**
-	 * Anonymize personal data while keeping the record.
+	 * Anonymize personal data while keeping the record, without mailing
+	 * permission.
 	 *
 	 * @return bool Success.
 	 */
@@ -334,6 +356,6 @@ class Participant {
 		$this->weekly_feed_mode       = 'selected';
 		$this->wp_user_id             = null;
 
-		return $this->save();
+		return $this->write( true );
 	}
 }

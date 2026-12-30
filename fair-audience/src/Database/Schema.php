@@ -37,6 +37,7 @@ class Schema {
 			weekly_feed_mode ENUM('all', 'selected') NOT NULL DEFAULT 'selected' COMMENT 'selected = only participant_feeds, all = legacy awaiting FeedModeConversion',
 			status ENUM('pending', 'confirmed') NOT NULL DEFAULT 'confirmed',
 			wp_user_id BIGINT UNSIGNED DEFAULT NULL,
+			unlogged_withdrawals TEXT DEFAULT NULL COMMENT 'JSON consent log entries still to be written',
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),
@@ -166,6 +167,8 @@ class Schema {
 			import_protected TINYINT(1) NOT NULL DEFAULT 0,
 			requested_at DATETIME NOT NULL,
 			expires_at DATETIME DEFAULT NULL COMMENT 'UTC, NULL = never',
+			outcome VARCHAR(20) DEFAULT NULL COMMENT 'confirmed, granted, cancelled or expired, NULL = pending',
+			resolved_at DATETIME DEFAULT NULL COMMENT 'UTC',
 			PRIMARY KEY  (participant_id),
 			KEY idx_expires_at (expires_at)
 		) ENGINE=InnoDB $charset_collate;";

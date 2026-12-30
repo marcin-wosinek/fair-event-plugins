@@ -11,6 +11,7 @@ use FairAudience\Database\ParticipantRepository;
 use FairAudience\Database\EventParticipantRepository;
 use FairAudienceExperimental\Database\ImportResolutionRepository;
 use FairAudience\Models\Participant;
+use FairAudience\Services\MailingRequests;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use WP_REST_Controller;
 use WP_REST_Server;
@@ -129,6 +130,10 @@ class ImportController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
 	public function import_entradium( $request ) {
+		if ( ! self::can_log_consent() ) {
+			return self::outdated_fair_audience();
+		}
+
 		// Get uploaded files.
 		$files = $request->get_file_params();
 
@@ -309,7 +314,7 @@ class ImportController extends WP_REST_Controller {
 									)
 								);
 
-								if ( $participant->save() ) {
+								if ( ( new MailingRequests() )->create_profile( $participant, 'import_entradium' ) ) {
 									++$results['imported'];
 									++$results['auto_resolved'];
 
@@ -323,6 +328,13 @@ class ImportController extends WP_REST_Controller {
 											'independent'
 										);
 									}
+								} else {
+									$results['errors'][] = sprintf(
+										/* translators: 1: row number, 2: email address */
+										__( 'Row %1$d: Failed to save participant: %2$s', 'fair-audience-experimental' ),
+										$row_data['row'],
+										$resolved_email
+									);
 								}
 							}
 						} else {
@@ -423,7 +435,7 @@ class ImportController extends WP_REST_Controller {
 					)
 				);
 
-				if ( $participant->save() ) {
+				if ( ( new MailingRequests() )->create_profile( $participant, 'import_entradium' ) ) {
 					++$results['imported'];
 					if ( 'marketing' === $email_profile ) {
 						++$results['marketing'];
@@ -480,6 +492,10 @@ class ImportController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
 	public function import_kit( $request ) {
+		if ( ! self::can_log_consent() ) {
+			return self::outdated_fair_audience();
+		}
+
 		$files = $request->get_file_params();
 
 		if ( empty( $files['file'] ) ) {
@@ -616,7 +632,7 @@ class ImportController extends WP_REST_Controller {
 					)
 				);
 
-				if ( $participant->save() ) {
+				if ( ( new MailingRequests() )->create_profile( $participant, 'import_kit' ) ) {
 					++$results['imported'];
 
 					if ( $group_id ) {
@@ -831,6 +847,29 @@ class ImportController extends WP_REST_Controller {
 		}
 
 		return rest_ensure_response( $results );
+	}
+
+	/**
+	 * Whether Fair Audience can create profiles together with the log entry of
+	 * their mailing consent.
+	 *
+	 * @return bool
+	 */
+	private static function can_log_consent(): bool {
+		return class_exists( MailingRequests::class ) && method_exists( MailingRequests::class, 'create_profile' );
+	}
+
+	/**
+	 * Refusal of an import that could not log mailing consent.
+	 *
+	 * @return WP_Error
+	 */
+	private static function outdated_fair_audience(): WP_Error {
+		return new WP_Error(
+			'fair_audience_outdated',
+			__( 'Nothing was imported. Update Fair Audience to its latest version, so that mailing consent is recorded, and import the file again.', 'fair-audience-experimental' ),
+			array( 'status' => 503 )
+		);
 	}
 
 	/**

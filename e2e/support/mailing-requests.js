@@ -1,8 +1,8 @@
 /**
- * Helpers for the mailing request API specs (#2950).
+ * Helpers for the mailing request and consent log specs (#2950, #2942).
  */
 
-import { wpCli } from './signup-fixtures.js';
+import { runScriptAsync } from './wp-cli.js';
 
 /**
  * Run one action of e2e/mu-plugins/scripts/mailing-requests-fixture.php.
@@ -10,19 +10,12 @@ import { wpCli } from './signup-fixtures.js';
  * @param {...string} args Action and its arguments.
  * @return {Promise<Object>} The action's result.
  */
-export async function mailingRequests( ...args ) {
-	const stdout = await wpCli(
-		'eval-file',
-		'wp-content/mu-plugins/scripts/mailing-requests-fixture.php',
-		...args
+export function mailingRequests( ...args ) {
+	return runScriptAsync(
+		'mailing-requests-fixture.php',
+		'E2E_MAILING_REQUESTS',
+		args
 	);
-	const match = stdout.match( /E2E_MAILING_REQUESTS:(\{.*\})/ );
-	if ( ! match ) {
-		throw new Error(
-			`Expected E2E_MAILING_REQUESTS in output:\n${ stdout }`
-		);
-	}
-	return JSON.parse( match[ 1 ] );
 }
 
 /**

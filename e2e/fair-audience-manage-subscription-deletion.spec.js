@@ -106,6 +106,8 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 		expect( stored.participant.email ).toBe( subscriber.email );
 		expect( stored.categories ).toBe( 1 );
 		expect( stored.requests ).toBe( 1 );
+		// The entry of the created subscriber and the added one.
+		expect( stored.consent_log ).toBe( 2 );
 		expect( Number( stored.signup.participant_id ) ).toBe( subscriber.id );
 	}
 
@@ -125,9 +127,10 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 		expect( stored.categories ).toBe( 0 );
 		expect( stored.requests ).toBe( 0 );
 
+		expect( stored.consent_log ).toBe( 0 );
+
 		// Kept, with the signup and ticket detached from the profile.
 		expect( stored.attendance ).toBe( 1 );
-		expect( stored.consent_log ).toBe( 1 );
 		expect( stored.signup ).toMatchObject( {
 			name: '',
 			email: '',
@@ -291,7 +294,7 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 			'Your event signups and tickets are kept, but are no longer connected to your profile.'
 		);
 		await expect( dialog ).toContainText(
-			'your consent history and payment records are kept'
+			'Your email preferences, the history of your mailing consent and pending confirmation links are deleted.'
 		);
 		await expect( dialog ).toContainText( 'This cannot be undone.' );
 		await expect(

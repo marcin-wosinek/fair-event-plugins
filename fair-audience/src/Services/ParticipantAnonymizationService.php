@@ -7,6 +7,7 @@
 
 namespace FairAudience\Services;
 
+use FairAudience\Models\EmailConsentLog;
 use FairAudience\Models\Participant;
 use FairAudience\Database\LegacyPollRecords;
 use FairAudience\Database\ParticipantCategoryRepository;
@@ -27,6 +28,9 @@ class ParticipantAnonymizationService {
 	 * stays as it was and the person can ask again. A failure can leave some
 	 * responses already erased. Repeating the call is safe, also for a profile
 	 * that was anonymized before.
+	 *
+	 * The consent history goes with the profile, and so do entries still to
+	 * be written: a later retry has nothing left to restore.
 	 *
 	 * @param Participant $participant Participant to anonymize.
 	 * @return bool Success.
@@ -49,13 +53,21 @@ class ParticipantAnonymizationService {
 		$cleared  = $requests->locked(
 			(int) $id,
 			static function () use ( $requests, $participant, $id ) {
-				return $participant->anonymize() && $requests->forget( (int) $id ) ? 'cleared' : 'failed';
+				$cleared = $requests->transaction(
+					static function () use ( $requests, $participant, $id ) {
+						return $participant->anonymize()
+							&& EmailConsentLog::delete_by_participant( (int) $id )
+							&& $requests->forget( (int) $id );
+					}
+				);
+				return $cleared ? 'cleared' : 'failed';
 			}
 		);
 		if ( 'cleared' !== $cleared ) {
 			return false;
 		}
 
+		MailingRequests::forget_waiting_categories( (int) $id );
 		( new ParticipantCategoryRepository() )->delete_by_participant( $id );
 		( new ParticipantFeedRepository() )->delete_by_participant( $id );
 		LegacyPollRecords::delete_by_participant( $id );

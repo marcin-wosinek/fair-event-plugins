@@ -292,8 +292,7 @@ class AudienceSignupController extends WP_REST_Controller {
 	 */
 	private function answer_own_signup( Participant $participant, bool $keep_informed ) {
 		if ( $keep_informed && ! MailingRequests::is_subscriber( $participant ) ) {
-			$participant->email_profile = 'marketing';
-			$participant->status        = 'confirmed';
+			$participant->status = 'confirmed';
 
 			if ( ! $this->mailing_requests->change_permission( (int) $participant->id, 'marketing', 'signed_in', array( $participant, 'save' ) ) ) {
 				return $this->creation_failed();

@@ -7,6 +7,7 @@
 
 namespace FairAudience\Services;
 
+use FairAudience\Database\ConsentRepository;
 use FairAudience\Database\EmailConfirmationTokenRepository;
 use FairAudience\Database\MailingRequestRepository;
 use FairAudience\Database\ParticipantRepository;
@@ -18,8 +19,9 @@ use FairAudience\Models\Participant;
 defined( 'WPINC' ) || die;
 
 /**
- * Starts, renews, resends, cancels and expires mailing requests, and records
- * the permission changes that settle them.
+ * Starts, renews, resends and ends mailing requests, and is the only writer
+ * of mailing permission: every change is stored together with its consent log
+ * entry.
  *
  * A request is kept apart from permission (`email_profile` on the profile):
  * while it waits, the participant receives exactly what they received
@@ -29,6 +31,9 @@ defined( 'WPINC' ) || die;
  *
  * Changes of one participant run one at a time ({@see self::locked()}), so
  * a link opened during a withdrawal cannot bring the permission back.
+ *
+ * A grant without its log entry is refused. A withdrawal takes effect anyway:
+ * its entry is queued on the profile and written later, as it happened.
  */
 class MailingRequests {
 
@@ -48,6 +53,16 @@ class MailingRequests {
 	const SOURCE_FAIR_FORM       = 'fair_form';
 	const SOURCE_IMPORT          = 'csv_import';
 	const SOURCE_UPGRADE         = 'upgrade';
+
+	/**
+	 * Consent log source of a profile another plugin created with consent.
+	 */
+	const SOURCE_OTHER_PLUGIN = 'other_plugin';
+
+	/**
+	 * Participants whose queued log entries are retried at a time.
+	 */
+	const RETRY_BATCH = 50;
 
 	/**
 	 * Mailing request repository.
@@ -71,12 +86,20 @@ class MailingRequests {
 	private $participants;
 
 	/**
+	 * Permission and queued log entries.
+	 *
+	 * @var ConsentRepository
+	 */
+	private $consent;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
 		$this->requests     = new MailingRequestRepository();
 		$this->tokens       = new EmailConfirmationTokenRepository();
 		$this->participants = new ParticipantRepository();
+		$this->consent      = new ConsentRepository();
 	}
 
 	/**
@@ -264,67 +287,270 @@ class MailingRequests {
 	}
 
 	/**
-	 * Change mailing permission now, and settle the pending request.
+	 * Run a change whose database writes are all stored or none.
 	 *
-	 * Used for every direct grant, withdrawal and decline. Granting makes
-	 * the request obsolete; anything else cancels it. Either way its link
-	 * stops working. The change is logged when permission really changed.
+	 * The change must not start a transaction of its own: MySQL would commit
+	 * this one.
+	 *
+	 * @param callable $change Change to run; returns success.
+	 * @return bool Success.
+	 */
+	public function transaction( callable $change ): bool {
+		global $wpdb;
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- transaction control.
+		$wpdb->query( 'START TRANSACTION' );
+		$done = false;
+		try {
+			$done = $change() && false !== $wpdb->query( 'COMMIT' );
+		} finally {
+			if ( ! $done ) {
+				$wpdb->query( 'ROLLBACK' );
+			}
+		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+		return $done;
+	}
+
+	/**
+	 * Create a profile together with the log entry of the consent it carries.
+	 *
+	 * A profile without a mailing choice (`minimal`) needs no entry.
+	 * Creating one with an entry starts a transaction, so it must not happen
+	 * inside another.
+	 *
+	 * @param Participant $participant New participant.
+	 * @param string      $source      Consent log source.
+	 * @param array       $options     {
+	 *     Optional.
+	 *
+	 *     @type array    $log         More consent log fields.
+	 *     @type bool     $log_minimal Whether to log a profile without a choice too.
+	 *     @type callable $insert      Inserts the participant with related rows; returns success.
+	 * }
+	 * @return bool Success. On failure nothing is stored.
+	 */
+	public function create_profile( Participant $participant, string $source, array $options = array() ): bool {
+		$insert = $options['insert'] ?? array( $participant, 'insert' );
+		$logged = 'minimal' !== $participant->email_profile || ! empty( $options['log_minimal'] );
+
+		// One insert needs no transaction, and starting one would commit that
+		// of a caller, such as assigning a ticket to a new participant.
+		if ( ! $logged && ! isset( $options['insert'] ) ) {
+			return (bool) $insert();
+		}
+
+		$created = $this->transaction(
+			static function () use ( $participant, $source, $options, $insert, $logged ) {
+				if ( ! $insert() || ! $participant->id ) {
+					return false;
+				}
+
+				return ! $logged
+					|| EmailConsentLog::create( self::entry( (int) $participant->id, null, $participant->email_profile, $source, $options['log'] ?? array() ) );
+			}
+		);
+
+		if ( ! $created ) {
+			$participant->id = null;
+		}
+
+		return $created;
+	}
+
+	/**
+	 * Change mailing permission now, log it and settle the pending request.
+	 *
+	 * Used for every direct grant, withdrawal and decline. Either way the
+	 * request ends and its link stops working. Permission that stays the same
+	 * is not logged.
 	 *
 	 * @param int      $participant_id Participant ID.
 	 * @param string   $profile        New email profile.
 	 * @param string   $source         Consent log source.
-	 * @param callable $save           Saves the participant with that profile; returns success.
-	 * @param array    $log            More consent log fields.
-	 * @return bool Success.
+	 * @param callable $save           Saves what belongs to the change, within its transaction;
+	 *                                 returns success. It can run more than once.
+	 * @param array    $options        {
+	 *     Optional.
+	 *
+	 *     @type array       $log      More consent log fields.
+	 *     @type string|null $outcome  How the pending request ends, a MailingRequest::OUTCOME_*
+	 *                                 constant; null to leave it pending. Follows the new profile
+	 *                                 when omitted.
+	 *     @type string      $expected Change nothing unless this is the current profile.
+	 * }
+	 * @return bool|null Success, or null when the current profile is not the expected one.
 	 */
-	public function change_permission( int $participant_id, string $profile, string $source, callable $save, array $log = array() ): bool {
-		return 'changed' === $this->locked(
+	public function change_permission( int $participant_id, string $profile, string $source, callable $save, array $options = array() ): ?bool {
+		$changed = $this->locked(
 			$participant_id,
-			function () use ( $participant_id, $profile, $source, $save, $log ) {
-				$before = $this->participants->get_by_id( $participant_id );
-				if ( ! $before || ! $save() ) {
-					return 'failed';
-				}
+			function () use ( $participant_id, $profile, $source, $save, $options ) {
+				$saved = $this->change_permission_locked( $participant_id, $profile, $source, $save, $options );
+				return null === $saved ? 'unexpected' : ( $saved ? 'changed' : 'failed' );
+			}
+		);
 
-				if ( $before->email_profile !== $profile ) {
-					self::log( $participant_id, $before->email_profile, $profile, $source, $log );
-				}
+		return 'unexpected' === $changed ? null : 'changed' === $changed;
+	}
 
-				return $this->cancel( $participant_id ) ? 'changed' : 'failed';
+	/**
+	 * The change of {@see self::change_permission()}, for a caller that
+	 * already holds the participant's lock.
+	 *
+	 * @param int      $participant_id Participant ID.
+	 * @param string   $profile        New email profile.
+	 * @param string   $source         Consent log source.
+	 * @param callable $save           See {@see self::change_permission()}.
+	 * @param array    $options        See {@see self::change_permission()}.
+	 * @return bool|null See {@see self::change_permission()}.
+	 */
+	public function change_permission_locked( int $participant_id, string $profile, string $source, callable $save, array $options = array() ): ?bool {
+		$before = $this->participants->get_by_id( $participant_id );
+		if ( ! $before || ManageSubscriptionPage::is_anonymized( $before ) || ! in_array( $profile, array( 'minimal', 'marketing', 'declined' ), true ) ) {
+			return false;
+		}
+		if ( isset( $options['expected'] ) && $before->email_profile !== $options['expected'] ) {
+			return null;
+		}
+
+		// Earlier entries go first when they can; otherwise they stay queued.
+		$this->record_unlogged( $participant_id );
+
+		if ( ! array_key_exists( 'outcome', $options ) ) {
+			$options['outcome'] = 'marketing' === $profile ? MailingRequest::OUTCOME_GRANTED : MailingRequest::OUTCOME_CANCELLED;
+		}
+		$outcome = $options['outcome'];
+		$store   = function ( callable $set_permission ) use ( $participant_id, $save, $outcome ) {
+			return $this->transaction(
+				function () use ( $participant_id, $save, $outcome, $set_permission ) {
+					return $save() && $set_permission() && ( null === $outcome || $this->settle( $participant_id, $outcome ) );
+				}
+			);
+		};
+		$set     = function () use ( $participant_id, $profile ) {
+			return $this->consent->set_permission( $participant_id, $profile );
+		};
+
+		if ( $before->email_profile === $profile ) {
+			$stored = $store( $set );
+		} else {
+			$entry      = self::entry( $participant_id, $before->email_profile, $profile, $source, $options['log'] ?? array() );
+			$log_failed = false;
+			$stored     = $store(
+				static function () use ( $set, $entry, &$log_failed ) {
+					if ( ! $set() ) {
+						return false;
+					}
+					$log_failed = ! EmailConsentLog::create( $entry );
+					return ! $log_failed;
+				}
+			);
+
+			if ( $log_failed && ( 'marketing' === $before->email_profile || 'declined' === $profile ) ) {
+				$stored = $store(
+					function () use ( $participant_id, $profile, $entry ) {
+						return $this->consent->set_permission_unlogged( $participant_id, $profile, $entry );
+					}
+				);
+				if ( ! $stored ) {
+					$stored = $store( $set );
+					if ( $stored ) {
+						// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operators need to see lost consent evidence.
+						error_log( 'Fair Audience: a mailing withdrawal took effect, but neither its consent log entry nor a retry could be stored.' );
+					}
+				}
+			}
+		}
+
+		if ( $stored && null !== $outcome ) {
+			self::forget_waiting_categories( $participant_id );
+		}
+
+		return $stored;
+	}
+
+	/**
+	 * Write a participant's queued log entries. Permission stays as it is.
+	 *
+	 * Call it inside {@see self::locked()}.
+	 *
+	 * @param int $participant_id Participant ID.
+	 * @return bool Whether nothing is queued any more.
+	 */
+	public function record_unlogged( int $participant_id ): bool {
+		$entries = $this->consent->get_unlogged( $participant_id );
+
+		return ! $entries || $this->transaction(
+			function () use ( $participant_id, $entries ) {
+				foreach ( $entries as $entry ) {
+					if ( ! EmailConsentLog::create( array( 'participant_id' => $participant_id ) + $entry ) ) {
+						return false;
+					}
+				}
+				return $this->consent->clear_unlogged( $participant_id );
 			}
 		);
 	}
 
 	/**
-	 * Cancel a pending request with its link and waiting categories. A link
-	 * that carries only weekly choices is kept.
+	 * Retry queued log entries, a batch at a time. Stops at the first
+	 * failure: the log cannot be written yet.
 	 *
-	 * Call it inside {@see self::locked()}.
+	 * @return void
+	 */
+	public function retry_unlogged(): void {
+		foreach ( $this->consent->get_unlogged_participants( self::RETRY_BATCH ) as $row ) {
+			$recorded = $this->locked(
+				(int) $row['id'],
+				function () use ( $row ) {
+					return $this->record_unlogged( (int) $row['id'] ) ? 'recorded' : 'failed';
+				}
+			);
+			if ( 'failed' === $recorded ) {
+				return;
+			}
+		}
+	}
+
+	/**
+	 * End a pending request with its link. A link that carries only weekly
+	 * choices is kept.
 	 *
-	 * @param int $participant_id Participant ID.
+	 * @param int    $participant_id Participant ID.
+	 * @param string $outcome        One of the MailingRequest::OUTCOME_* constants.
 	 * @return bool Success, also when nothing was pending.
 	 */
-	public function cancel( int $participant_id ): bool {
+	private function settle( int $participant_id, string $outcome ): bool {
 		$token = $this->tokens->get_by_participant_id( $participant_id );
 		if ( $token && ! self::is_weekly_only( $token->pending_preferences ) && ! $token->delete() ) {
 			return false;
 		}
 
-		delete_transient( EmailConfirmation::PENDING_CATEGORIES_PREFIX . $participant_id );
-
-		return $this->requests->delete( $participant_id );
+		return $this->requests->resolve( $participant_id, $outcome );
 	}
 
 	/**
-	 * Delete everything pending for a deleted or anonymized participant.
+	 * Delete the request and links of a deleted or anonymized participant.
+	 *
+	 * Call it inside {@see self::locked()} and {@see self::transaction()},
+	 * then {@see self::forget_waiting_categories()} once that is stored.
 	 *
 	 * @param int $participant_id Participant ID.
 	 * @return bool Success.
 	 */
 	public function forget( int $participant_id ): bool {
-		$cancelled = $this->cancel( $participant_id );
+		return $this->requests->delete( $participant_id ) && $this->tokens->delete_by_participant_id( $participant_id );
+	}
 
-		return $this->tokens->delete_by_participant_id( $participant_id ) && $cancelled;
+	/**
+	 * Drop the announcement categories that waited for a confirmation.
+	 *
+	 * @param int $participant_id Participant ID.
+	 * @return void
+	 */
+	public static function forget_waiting_categories( int $participant_id ): void {
+		delete_transient( EmailConfirmation::PENDING_CATEGORIES_PREFIX . $participant_id );
 	}
 
 	/**
@@ -338,27 +564,23 @@ class MailingRequests {
 	}
 
 	/**
-	 * Add a permission change to the consent log.
+	 * Consent log fields of a change that happens now, by the current user.
 	 *
 	 * @param int         $participant_id Participant ID.
-	 * @param string|null $old_profile    Email profile before.
+	 * @param string|null $old_profile    Email profile before; null for a new profile.
 	 * @param string      $new_profile    Email profile after.
 	 * @param string      $source         Source.
 	 * @param array       $fields         More log fields.
-	 * @return void
+	 * @return array
 	 */
-	public static function log( int $participant_id, $old_profile, string $new_profile, string $source, array $fields = array() ): void {
-		EmailConsentLog::create(
-			array_merge(
-				$fields,
-				array(
-					'participant_id' => $participant_id,
-					'old_profile'    => $old_profile,
-					'new_profile'    => $new_profile,
-					'source'         => $source,
-				)
-			)
-		);
+	private static function entry( int $participant_id, ?string $old_profile, string $new_profile, string $source, array $fields ): array {
+		return array(
+			'participant_id' => $participant_id,
+			'old_profile'    => $old_profile,
+			'new_profile'    => $new_profile,
+			'source'         => $source,
+			'created_at'     => gmdate( 'Y-m-d H:i:s' ),
+		) + $fields + array( 'performed_by' => get_current_user_id() );
 	}
 
 	/**

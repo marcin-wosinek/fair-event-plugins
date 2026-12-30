@@ -663,7 +663,7 @@ class ParticipantsController extends WP_REST_Controller {
 		$wpdb->suppress_errors( true );
 		$last_error_before = $wpdb->last_error;
 
-		$result = $participant->save();
+		$result = ( new MailingRequests() )->create_profile( $participant, 'admin_create' );
 
 		$wpdb->suppress_errors( false );
 		$db_error = $wpdb->last_error;
@@ -775,7 +775,17 @@ class ParticipantsController extends WP_REST_Controller {
 		}
 
 		$opt_out_param = $request->get_param( 'weekly_summary_opt_out' );
-		$old_profile   = $participant->email_profile;
+
+		// A contact edit without a mailing choice changes no permission.
+		$old_profile = $participant->email_profile;
+		$new_profile = $request->get_param( 'email_profile' ) ?? $old_profile;
+		if ( ! in_array( $new_profile, array( 'minimal', 'marketing', 'declined' ), true ) ) {
+			return new WP_Error(
+				'invalid_email_profile',
+				__( 'The mailing choice is not valid.', 'fair-audience' ),
+				array( 'status' => 400 )
+			);
+		}
 
 		// Confirmation status and weekly preferences are not contact details:
 		// a contact edit keeps them as stored unless this request sets them.
@@ -787,7 +797,7 @@ class ParticipantsController extends WP_REST_Controller {
 				'email'                  => $new_email,
 				'phone'                  => $request->get_param( 'phone' ),
 				'instagram'              => $request->get_param( 'instagram' ),
-				'email_profile'          => $request->get_param( 'email_profile' ),
+				'email_profile'          => $new_profile,
 				'wp_user_id'             => $new_wp_user_id,
 				'status'                 => $participant->status,
 				'weekly_summary_opt_out' => null === $opt_out_param
@@ -804,31 +814,24 @@ class ParticipantsController extends WP_REST_Controller {
 		$last_error_before = $wpdb->last_error;
 
 		// The profile and its feeds are saved together or not at all.
-		$save = static function () use ( $wpdb, $participant, $feed_choice, $feed_repository ) {
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- transaction control.
-			$wpdb->query( 'START TRANSACTION' );
+		$save = static function () use ( $participant, $feed_choice, $feed_repository ) {
 			$saved = ! ( $feed_choice && null !== $feed_choice['feed_ids'] )
 				|| $feed_repository->replace_feeds( (int) $participant->id, $feed_choice['feed_ids'] );
-			$saved = $saved && $participant->save();
-			if ( $saved ) {
-				$wpdb->query( 'COMMIT' );
-			} else {
-				$wpdb->query( 'ROLLBACK' );
-			}
-			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			return $saved;
+			return $saved && $participant->save();
 		};
 
-		// Granting, withdrawing or declining also settles a pending mailing
-		// request. Any other edit leaves the request and its deadline alone.
-		$settles_request = $participant->email_profile !== $old_profile
-			&& ! ( 'declined' === $old_profile && 'minimal' === $participant->email_profile );
-		if ( $settles_request && 'marketing' === $participant->email_profile ) {
-			$participant->status = 'confirmed';
+		$requests = new MailingRequests();
+		if ( $new_profile === $old_profile ) {
+			$result = $requests->transaction( $save );
+		} else {
+			// Granting, withdrawing or declining also settles a pending mailing
+			// request. Taking a decline back leaves it and its deadline alone.
+			$options = 'declined' === $old_profile && 'minimal' === $new_profile ? array( 'outcome' => null ) : array();
+			if ( 'marketing' === $new_profile ) {
+				$participant->status = 'confirmed';
+			}
+			$result = $requests->change_permission( (int) $participant->id, $new_profile, 'admin_edit', $save, $options );
 		}
-		$result = $settles_request
-			? ( new MailingRequests() )->change_permission( (int) $participant->id, $participant->email_profile, 'admin_edit', $save )
-			: $save();
 
 		$wpdb->suppress_errors( false );
 		$db_error = $wpdb->last_error;
@@ -875,10 +878,27 @@ class ParticipantsController extends WP_REST_Controller {
 		$deleted  = $requests->locked(
 			(int) $id,
 			static function () use ( $requests, $participant, $id ) {
-				// Pending confirmations belong to the deleted profile.
-				return $participant->delete() && $requests->forget( (int) $id ) ? 'deleted' : 'failed';
+				// The profile holds the only record of a withdrawal still to be logged.
+				if ( ! $requests->record_unlogged( (int) $id ) ) {
+					return 'unlogged';
+				}
+
+				$deleted = $requests->transaction(
+					static function () use ( $requests, $participant, $id ) {
+						// Pending confirmations belong to the deleted profile.
+						return $participant->delete() && $requests->forget( (int) $id );
+					}
+				);
+				return $deleted ? 'deleted' : 'failed';
 			}
 		);
+		if ( 'unlogged' === $deleted ) {
+			return new WP_Error(
+				'consent_record_pending',
+				__( 'The participant was not deleted, because the record of their mailing withdrawal could not be saved yet. Please try again later.', 'fair-audience' ),
+				array( 'status' => 503 )
+			);
+		}
 		if ( 'deleted' !== $deleted ) {
 			return new WP_Error(
 				'deletion_failed',
@@ -887,6 +907,7 @@ class ParticipantsController extends WP_REST_Controller {
 			);
 		}
 
+		MailingRequests::forget_waiting_categories( (int) $id );
 		( new ParticipantFeedRepository() )->delete_by_participant( (int) $id );
 
 		return rest_ensure_response(

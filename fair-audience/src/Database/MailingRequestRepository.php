@@ -12,8 +12,8 @@ use FairAudience\Models\MailingRequest;
 defined( 'WPINC' ) || die;
 
 /**
- * Stores pending mailing requests, one row per participant. A confirmed,
- * cancelled or expired request has no row.
+ * Stores mailing requests, one row per participant: the pending one, or the
+ * latest with its outcome. A new request replaces the row.
  *
  * Change requests through {@see \FairAudience\Services\MailingRequests}, which
  * serializes the changes of one participant.
@@ -36,7 +36,7 @@ class MailingRequestRepository {
 	 * A participant's pending request.
 	 *
 	 * @param int $participant_id Participant ID.
-	 * @return MailingRequest|null Null when there is none, or it expired.
+	 * @return MailingRequest|null Null when there is none, or it ended.
 	 */
 	public function get( int $participant_id ): ?MailingRequest {
 		return $this->get_for_participants( array( $participant_id ) )[ $participant_id ] ?? null;
@@ -46,7 +46,7 @@ class MailingRequestRepository {
 	 * Pending requests of several participants.
 	 *
 	 * @param int[] $participant_ids Participant IDs.
-	 * @return MailingRequest[] By participant ID, without expired requests.
+	 * @return MailingRequest[] By participant ID, without ended requests.
 	 */
 	public function get_for_participants( array $participant_ids ): array {
 		global $wpdb;
@@ -109,15 +109,47 @@ class MailingRequestRepository {
 	}
 
 	/**
-	 * Delete expired requests. Permission and weekly feeds stay as they are.
+	 * End a participant's pending request. Its waiting choices are cleared; a
+	 * request past its deadline is left to {@see self::expire_due()}.
 	 *
-	 * @return int Number of deleted requests.
+	 * @param int    $participant_id Participant ID.
+	 * @param string $outcome        One of the MailingRequest::OUTCOME_* constants.
+	 * @return bool Success, also when nothing was pending.
 	 */
-	public function delete_expired(): int {
+	public function resolve( int $participant_id, string $outcome ): bool {
 		global $wpdb;
 
-		return (int) $wpdb->query(
-			$wpdb->prepare( 'DELETE FROM %i WHERE expires_at <= %s', self::table(), gmdate( 'Y-m-d H:i:s' ) )
+		$now = gmdate( 'Y-m-d H:i:s' );
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET outcome = %s, resolved_at = %s, preferences = NULL
+				WHERE participant_id = %d AND outcome IS NULL AND ( expires_at IS NULL OR expires_at > %s )',
+				self::table(),
+				$outcome,
+				$now,
+				$participant_id,
+				$now
+			)
+		);
+	}
+
+	/**
+	 * End the requests whose deadline passed, at that deadline. Permission
+	 * and weekly feeds stay as they are.
+	 *
+	 * @return void
+	 */
+	public function expire_due(): void {
+		global $wpdb;
+
+		$wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET outcome = %s, resolved_at = expires_at, preferences = NULL WHERE outcome IS NULL AND expires_at <= %s',
+				self::table(),
+				MailingRequest::OUTCOME_EXPIRED,
+				gmdate( 'Y-m-d H:i:s' )
+			)
 		);
 	}
 
@@ -130,7 +162,7 @@ class MailingRequestRepository {
 		global $wpdb;
 
 		return (int) $wpdb->get_var(
-			$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE expires_at IS NULL OR expires_at > %s', self::table(), gmdate( 'Y-m-d H:i:s' ) )
+			$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE outcome IS NULL AND ( expires_at IS NULL OR expires_at > %s )', self::table(), gmdate( 'Y-m-d H:i:s' ) )
 		);
 	}
 

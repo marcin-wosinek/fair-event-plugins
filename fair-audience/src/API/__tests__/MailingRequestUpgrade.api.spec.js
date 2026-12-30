@@ -6,7 +6,7 @@
 
 import { test, expect, request } from '@playwright/test';
 import { BASE_URL } from './support/signup-fixtures.js';
-import { mailingRequests } from './support/mailing-requests.js';
+import { mailingRequests } from '../../../../e2e/support/mailing-requests.js';
 
 const CASES = [
 	'subscriber',
@@ -31,13 +31,16 @@ test.describe( 'Mailing request upgrade', () => {
 	} );
 
 	test( 'converts pending profiles once, granting nothing', async () => {
-		const { done, first, second } = await mailingRequests(
+		const { done, first, second, log } = await mailingRequests(
 			'upgrade',
 			suffix
 		);
 
 		expect( done ).toBe( true );
-		// Repeating it, as after an interruption, changes nothing.
+		// No consent entry is made up for them.
+		expect( log[ 1 ] ).toBe( log[ 0 ] );
+		// Repeating it, as after an interruption, changes nothing, also for an
+		// import with a later log entry.
 		expect( second ).toEqual( first );
 
 		const profiles = Object.fromEntries(
@@ -73,6 +76,24 @@ test.describe( 'Mailing request upgrade', () => {
 		expect( days( first.signup.request.expires_at ) ).toBeCloseTo( 5, 1 );
 		expect( days( first.expired.request.expires_at ) ).toBeLessThan( 0 );
 		expect( days( first.form.request.expires_at ) ).toBeCloseTo( 7, 1 );
+	} );
+
+	test( 'complete consent logging starts once and makes up no entries', async () => {
+		const name = `upgrade-import-${ suffix }@example.test`;
+		const { before, done, first, again, second } = await mailingRequests(
+			'upgrade-log',
+			name
+		);
+		expect( done ).toBe( true );
+		expect( first.log ).toBe( before );
+		expect( first.since ).toMatch( /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/ );
+		expect( first.request ).toEqual( {
+			import_protected: '1',
+			expires_at: null,
+			outcome: null,
+		} );
+		expect( again ).toBe( true );
+		expect( second ).toEqual( first );
 	} );
 
 	test( 'a link sent before the upgrade still confirms its request', async () => {
