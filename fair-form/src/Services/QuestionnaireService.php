@@ -22,6 +22,8 @@ defined( 'WPINC' ) || die;
 
 /**
  * Service for processing and persisting questionnaire answers.
+ *
+ * phpcs:disable WordPress.DB.DirectDatabaseQuery -- transaction control only.
  */
 class QuestionnaireService {
 
@@ -471,6 +473,10 @@ class QuestionnaireService {
 	/**
 	 * Save questionnaire answers for a participant.
 	 *
+	 * The submission and its answers are written in one transaction: either
+	 * the complete response is stored, or nothing changes. Don't call it with
+	 * a transaction already open, because starting this one commits it.
+	 *
 	 * @param int|null $participant_id Participant ID, or null for anonymous submissions.
 	 * @param array    $answers        Questionnaire answers to persist.
 	 * @param int      $event_date_id  Optional event date ID.
@@ -489,10 +495,16 @@ class QuestionnaireService {
 	 * @return int Submission ID, or 0 on failure.
 	 */
 	public function save_answers( $participant_id, $answers, $event_date_id = 0, $post_id = 0, $title = '', $reuse_existing = false, $form_id = '', $form_title = '', $ticket_id = 0 ) {
+		global $wpdb;
+
 		$title     = '' !== $title ? $title : __( 'Fair Form', 'fair-form' );
 		$ticket_id = (int) $ticket_id;
 
 		if ( $ticket_id > 0 && ! $this->is_ticket_on_event_date( $ticket_id, (int) $event_date_id ) ) {
+			return 0;
+		}
+
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 			return 0;
 		}
 
@@ -554,12 +566,19 @@ class QuestionnaireService {
 			$submission->populate( $submission_data );
 
 			if ( ! $submission->save() ) {
+				$wpdb->query( 'ROLLBACK' );
 				return 0;
 			}
+
+			$saved = $this->answer_repository->insert_answers( $submission->id, $answers );
+		} else {
+			$saved = $this->answer_repository->replace_answers( $submission->id, $answers );
 		}
 
-		// save_answers() atomically replaces any existing answers for the submission.
-		$this->answer_repository->save_answers( $submission->id, $answers );
+		if ( ! $saved || false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return 0;
+		}
 
 		return $submission->id;
 	}

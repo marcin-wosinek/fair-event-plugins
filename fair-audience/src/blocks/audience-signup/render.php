@@ -25,8 +25,18 @@ $submit_text        = __( $attributes['submitButtonText'] ?? 'Register', 'fair-a
 $success_message    = __( $attributes['successMessage'] ?? 'You have been registered successfully!', 'fair-audience' );
 $show_instagram     = $attributes['showInstagram'] ?? false;
 $show_keep_informed = $attributes['showKeepInformed'] ?? true;
-$questions          = $attributes['questions'] ?? array();
 $event_date_id_attr = $attributes['eventDateId'] ?? 0;
+
+// Like Fair Form's question blocks, a question without text isn't shown: its
+// answer could not be stored.
+$questions = array_values(
+	array_filter(
+		$attributes['questions'] ?? array(),
+		static function ( $question ) {
+			return ! empty( $question['text'] );
+		}
+	)
+);
 
 // Resolve event_date_id: use attribute if set, otherwise auto-detect from current event post.
 $event_date_id = '';

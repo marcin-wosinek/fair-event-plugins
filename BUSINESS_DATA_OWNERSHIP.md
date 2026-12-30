@@ -420,7 +420,19 @@ submissions and answers.
 - **Answers are created** by `Services\QuestionnaireService::save_answers()`,
   which validates that a ticket is on the submission's event date. Each answer
   keeps the question text and type as asked, so editing a form doesn't rewrite
-  old answers.
+  old answers. The submission and its answers are written in one transaction:
+  a failure stores nothing, keeps the answers being replaced, and returns 0.
+    - Fair Form's `fair-form-submit` route and Fair Audience's
+      `audience-signup` route check answers with `sanitize_answers()` before
+      they write anything, so both reject the same answers with the same 400.
+      A failed save is a 500 (`questionnaire_save_failed`), and no email about
+      the answers is queued. A retry stores one complete response. Repeated
+      submissions that succeed stay separate responses.
+    - A new participant stays after a failed save. If they asked for marketing
+      emails, Fair Audience sends the confirmation request with the first
+      retry that saves the answers.
+    - Event signups validate before the registration too, but a failed save of
+      their answers doesn't fail the registration.
 - **Updated** only when the same ticket or signup is submitted again, which
   replaces the whole set. When a ticket is deleted, Fair Form detaches its
   answers and keeps them.
@@ -436,8 +448,7 @@ submissions and answers.
       erased before that stay erased, and a repeat continues with the rest.
     - Uploaded files and detached responses are kept (E13).
 - **Consumers may** collect answers in their own form, save them through
-  `QuestionnaireService`, and read them through `TicketAnswers`. **Today** the
-  audience signup writes submissions through Fair Form's models (E7).
+  `QuestionnaireService`, and read them through `TicketAnswers`.
 - **Without Fair Audience,** a submission is stored with no participant, and
   the response list and detail still work, with empty respondent fields. Typed names and
   emails remain in the answers. **Without Fair Events,** there is no ticket to
@@ -457,7 +468,6 @@ Fixing them is out of scope for this guide.
 | E4  | Fair Audience writes `participant_id` on transactions with SQL: `TransactionParticipantLink` (also used by `TransactionParticipantRepair`) and `PaymentHooks::backfill_participant_ids()`. Both only fill an empty value                                                                                            | Fair Payments Connector | A Connector schema change can break Fair Audience                                                                                       | #2948           |
 | E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | None yet        |
 | E6  | `FairFormController` creates a `Participant`, with a name guessed from the email, and sets an existing one to `pending` when mailing is requested                                                                                                                 | Fair Audience           | Profile creation and consent requests have rules in two plugins                                                                         | #2951           |
-| E7  | `AudienceSignupController` saves submissions through Fair Form's model and repository, not `QuestionnaireService`                                                                                                                                                 | Fair Form               | Rules added to the service don't apply to this route                                                                                    | #2938           |
 | E8  | A profile an organizer creates with `marketing` or `declined` has no consent log row | Fair Audience | That grant or decline can't be evidenced from the log | #2942 |
 | E11 | Organizer deletion of a profile leaves its ID in registrations, tickets, answers and transactions. Anonymization reaches Fair Events and Fair Form only while they are active, and doesn't clear `participant_id` on transactions or entries                      | Fair Audience           | References to a missing person. Personal data stays in an inactive plugin's tables                                                      | #2943           |
 | E12 | Ticket people and form respondents show the current profile beside snapshots of the original                                                                                                                                                                      | Each displaying plugin  | After a profile edit, a historical record shows two names without saying which is which                                                 | #2928           |

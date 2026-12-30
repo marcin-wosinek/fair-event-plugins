@@ -59,7 +59,8 @@ class QuestionnaireAnswerRepository {
 
 	/**
 	 * Save answers for a submission (atomic operation).
-	 * Deletes existing answers and inserts new ones.
+	 * Deletes existing answers and inserts new ones. On failure the previous
+	 * answers are kept.
 	 *
 	 * @param int   $submission_id Submission ID.
 	 * @param array $answers       Array of answer data arrays.
@@ -68,13 +69,45 @@ class QuestionnaireAnswerRepository {
 	public function save_answers( $submission_id, $answers ) {
 		global $wpdb;
 
-		// Start transaction.
-		$wpdb->query( 'START TRANSACTION' );
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return false;
+		}
 
-		// Delete existing answers.
-		$this->delete_by_submission( $submission_id );
+		if ( ! $this->replace_answers( $submission_id, $answers ) || false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return false;
+		}
 
-		// Insert new answers.
+		return true;
+	}
+
+	/**
+	 * Replace the answers of a submission inside the caller's transaction.
+	 *
+	 * Never starts, commits or rolls back: on failure the caller must roll
+	 * back, or the submission is left with part of its answers.
+	 *
+	 * @param int   $submission_id Submission ID.
+	 * @param array $answers       Array of answer data arrays.
+	 * @return bool Success.
+	 */
+	public function replace_answers( $submission_id, $answers ) {
+		return $this->delete_by_submission( $submission_id )
+			&& $this->insert_answers( $submission_id, $answers );
+	}
+
+	/**
+	 * Insert the answers of a new submission inside the caller's transaction.
+	 *
+	 * A new submission has nothing to delete, and deleting anyway would lock
+	 * the end of the index, where simultaneous submissions insert their own
+	 * answers: they would deadlock.
+	 *
+	 * @param int   $submission_id Submission ID.
+	 * @param array $answers       Array of answer data arrays.
+	 * @return bool Success. On failure the caller must roll back.
+	 */
+	public function insert_answers( $submission_id, $answers ) {
 		foreach ( $answers as $answer_data ) {
 			$answer = new QuestionnaireAnswer();
 			$answer->populate(
@@ -85,13 +118,9 @@ class QuestionnaireAnswerRepository {
 			);
 
 			if ( ! $answer->save() ) {
-				$wpdb->query( 'ROLLBACK' );
 				return false;
 			}
 		}
-
-		// Commit transaction.
-		$wpdb->query( 'COMMIT' );
 
 		return true;
 	}

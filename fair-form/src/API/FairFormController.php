@@ -191,6 +191,35 @@ class FairFormController extends WP_REST_Controller {
 			$participant_id = $participant->id;
 		}
 
+		// Process file uploads and update answer values with attachment IDs.
+		$file_result = $this->questionnaire_service->process_file_uploads( $request, $questionnaire_answers, $event_date_id, $participant_id );
+		if ( is_wp_error( $file_result ) ) {
+			return $file_result;
+		}
+		$questionnaire_answers = $file_result;
+
+		// Save questionnaire answers (participant_id may be null for anonymous submissions).
+		$submission_id = $this->questionnaire_service->save_answers(
+			$participant_id,
+			$questionnaire_answers,
+			$event_date_id,
+			$post_id,
+			__( 'Fair Form', 'fair-form' ),
+			false,
+			$request->get_param( 'form_id' ),
+			$request->get_param( 'form_title' )
+		);
+
+		if ( ! $submission_id ) {
+			FormNotificationService::notify_submission_not_persisted( $post_id, $request->get_param( 'form_id' ) );
+
+			return new WP_Error(
+				'questionnaire_save_failed',
+				__( 'Your answers could not be saved. Please try again.', 'fair-form' ),
+				array( 'status' => 500 )
+			);
+		}
+
 		// Handle mailing signup if opted in — trigger email confirmation workflow.
 		$mailing_signup = $request->get_param( 'mailing_signup' );
 		if ( null !== $participant && $mailing_signup && '0' !== $mailing_signup
@@ -221,25 +250,6 @@ class FairFormController extends WP_REST_Controller {
 			}
 		}
 
-		// Process file uploads and update answer values with attachment IDs.
-		$file_result = $this->questionnaire_service->process_file_uploads( $request, $questionnaire_answers, $event_date_id, $participant_id );
-		if ( is_wp_error( $file_result ) ) {
-			return $file_result;
-		}
-		$questionnaire_answers = $file_result;
-
-		// Save questionnaire answers (participant_id may be null for anonymous submissions).
-		$submission_id = $this->questionnaire_service->save_answers(
-			$participant_id,
-			$questionnaire_answers,
-			$event_date_id,
-			$post_id,
-			__( 'Fair Form', 'fair-form' ),
-			false,
-			$request->get_param( 'form_id' ),
-			$request->get_param( 'form_title' )
-		);
-
 		// Send confirmation email to the submitter when participant exists (deferred).
 		if ( null !== $participant && class_exists( '\FairAudience\Services\EmailService' ) ) {
 			\FairAudience\Services\EmailService::defer(
@@ -252,17 +262,13 @@ class FairFormController extends WP_REST_Controller {
 		// fire regardless of whether the form collected an email address or
 		// fair-audience is active. Recipient is resolved server-side from the
 		// block's own attributes, not the (now-removed) client-supplied param.
-		if ( $submission_id > 0 ) {
-			$notification_email = FormNotificationService::resolve_notification_email(
-				$post_id,
-				$request->get_param( 'form_id' )
-			);
+		$notification_email = FormNotificationService::resolve_notification_email(
+			$post_id,
+			$request->get_param( 'form_id' )
+		);
 
-			if ( '' !== $notification_email ) {
-				FormNotificationService::defer( $submission_id, $notification_email );
-			}
-		} else {
-			FormNotificationService::notify_submission_not_persisted( $post_id, $request->get_param( 'form_id' ) );
+		if ( '' !== $notification_email ) {
+			FormNotificationService::defer( $submission_id, $notification_email );
 		}
 
 		return rest_ensure_response(
