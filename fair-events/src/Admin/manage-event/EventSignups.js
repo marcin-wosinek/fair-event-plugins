@@ -80,6 +80,10 @@ const EMPTY_TICKET_CONFIG = {
 // past its limit (fair-audience's Audience tab).
 const ACTION_ACTIVITY = 'activity';
 
+// Override recorded when an administrator signed a participant up past a
+// limit (fair-audience's Audience tab).
+const ACTION_ADD = 'add';
+
 /**
  * How the organizer recognizes a registration: the registrant's name with
  * the reference of its first ticket listed here, as the List shows them in
@@ -447,6 +451,18 @@ export function overrideActionLabel( override ) {
 					override.activity_name
 				)
 			: __( 'Moved', 'fair-events' );
+	}
+	if ( override.action === ACTION_ADD ) {
+		return override.activity_name
+			? sprintf(
+					/* translators: %s: activity name */
+					__(
+						'Added by an organizer (activity %s over capacity)',
+						'fair-events'
+					),
+					override.activity_name
+				)
+			: __( 'Added by an organizer', 'fair-events' );
 	}
 	return __( 'Ticket type changed', 'fair-events' );
 }

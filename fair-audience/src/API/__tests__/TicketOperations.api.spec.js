@@ -1,7 +1,10 @@
 /**
- * Playwright API tests for moving, cancelling and deleting one ticket
- * (#1699):
+ * Playwright API tests for creating, moving, cancelling and deleting one
+ * ticket (#1699, #2955):
  *
+ *   POST   fair-audience/v1/event-dates/{event_date_id}/participants
+ *   POST   fair-audience/v1/event-dates/{event_date_id}/participants/batch
+ *   PUT    fair-audience/v1/event-dates/{event_date_id}/participants/{participant_id}
  *   POST   fair-audience/v1/event-dates/{event_date_id}/tickets/{ticket_id}/move
  *   POST   fair-audience/v1/event-dates/{event_date_id}/tickets/{ticket_id}/cancel
  *   DELETE fair-audience/v1/event-dates/{event_date_id}/tickets/{ticket_id}
@@ -16,6 +19,9 @@
  * A move is saved by Fair Events together with Fair Audience's relationships
  * (#2952): every record is compared before and after a failure at each step,
  * and a repeated, concurrent or delayed request never moves a ticket twice.
+ *
+ * So is the ticket of someone an organizer signs up (#2955): adding them, or
+ * changing their role, saves the ticket and the relationship together.
  *
  * Capacity counts, signup rows and payment callbacks use the test-only
  * fair-e2e/v1/ticket-capacity routes. Move faults and the records a move
@@ -1276,6 +1282,634 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 			const moved = await move( first, ticketId, data );
 			expect( moved.status, JSON.stringify( moved.body ) ).toBe( 200 );
 			expect( moved.body.move.replayed ).toBe( replayed );
+		}
+	} );
+} );
+
+test.describe( 'Create the ticket of a participant an organizer signs up (#2955)', () => {
+	let api;
+	const createdPostIds = [];
+	const createdEventDateIds = [];
+	const createdParticipantIds = [];
+
+	const faulty = ( fault ) => ( {
+		...adminHeaders,
+		...( fault ? { 'X-Fair-E2E-Ticket-Move-Fault': fault } : {} ),
+	} );
+
+	async function createEvent( { capacity = null, options = [] } = {} ) {
+		const event = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
+			{
+				title: `Ticket creation ${ randomUUID() }`,
+				date: { start_date: '2035-11-03' },
+				track: trackInto( createdPostIds, createdEventDateIds ),
+				tickets: {
+					capacity,
+					types: scopedTypes( [ { name: 'Regular' } ] ),
+					activities: options,
+				},
+			}
+		);
+		return {
+			dateId: event.eventDateId,
+			typeId: event.typeIds[ 0 ],
+			optionIds: event.tickets.options.map( ( o ) => o.id ),
+		};
+	}
+
+	async function createParticipant( name = 'Listed' ) {
+		const res = await api.post( '/wp-json/fair-audience/v1/participants', {
+			headers: adminHeaders,
+			data: {
+				name,
+				surname: 'Person',
+				email: uniqueEmail( 'created' ),
+			},
+		} );
+		const body = await res.json();
+		expect( res.ok(), JSON.stringify( body ) ).toBeTruthy();
+		createdParticipantIds.push( body.id );
+		return body.id;
+	}
+
+	async function send( method, path, data, fault, headers = null ) {
+		const res = await api[ method ](
+			`/wp-json/fair-audience/v1/event-dates/${ path }`,
+			{ headers: headers || faulty( fault ), data }
+		);
+		return { status: res.status(), body: await res.json() };
+	}
+
+	const add = ( dateId, participantId, data = {}, fault = '' ) =>
+		send(
+			'post',
+			`${ dateId }/participants`,
+			{ participant_id: participantId, label: 'signed_up', ...data },
+			fault
+		);
+	const addBatch = ( dateId, participantIds, data = {}, fault = '' ) =>
+		send(
+			'post',
+			`${ dateId }/participants/batch`,
+			{ participant_ids: participantIds, label: 'signed_up', ...data },
+			fault
+		);
+	const update = ( dateId, participantId, data, fault = '' ) =>
+		send(
+			'put',
+			`${ dateId }/participants/${ participantId }`,
+			data,
+			fault
+		);
+
+	// Every record a creation writes on an event date.
+	async function records( dateId ) {
+		const res = await api.get( '/wp-json/fair-e2e/v1/ticket-creations', {
+			headers: adminHeaders,
+			params: { event_date_id: dateId },
+		} );
+		expect( res.ok(), await res.text() ).toBeTruthy();
+		return res.json();
+	}
+
+	async function places( dateId, optionId = 0 ) {
+		const params = new URLSearchParams();
+		params.append( 'event_date_ids[]', dateId );
+		if ( optionId ) {
+			params.append( 'options[]', `${ optionId }:${ dateId }` );
+		}
+		const res = await api.get(
+			`/wp-json/fair-e2e/v1/ticket-capacity?${ params }`,
+			{ headers: adminHeaders }
+		);
+		const body = await res.json();
+		return optionId
+			? body.ticket_options[ `${ optionId }:${ dateId }` ]
+			: body.event_dates[ dateId ];
+	}
+
+	async function checkout( dateId, typeId, fault = '' ) {
+		const visitor = await request.newContext( { baseURL: BASE_URL } );
+		const res = await visitor.post( '/wp-json/fair-events/v1/get-tickets', {
+			headers: fault ? { 'X-Fair-E2E-Ticket-Move-Fault': fault } : {},
+			data: {
+				event_date_id: dateId,
+				ticket_type_id: typeId,
+				quantity: 1,
+				name: 'Checkout Buyer',
+				email: uniqueEmail( 'checkout' ),
+				_honeypot: '',
+			},
+		} );
+		const result = { status: res.status(), body: await res.json() };
+		await visitor.dispose();
+		return result;
+	}
+
+	const counts = ( all ) =>
+		Object.fromEntries(
+			Object.entries( all ).map( ( [ name, rows ] ) => [
+				name,
+				rows.length,
+			] )
+		);
+
+	test.beforeAll( async () => {
+		api = await request.newContext( { baseURL: BASE_URL } );
+	} );
+
+	test.afterAll( async () => {
+		for ( const dateId of createdEventDateIds ) {
+			for ( const signup of ( await records( dateId ) ).signups ) {
+				await api.delete(
+					`/wp-json/fair-events/v1/get-tickets/${ signup.id }`,
+					{ headers: adminHeaders }
+				);
+			}
+		}
+		for ( const postId of createdPostIds ) {
+			await api.delete(
+				`/wp-json/wp/v2/fair_event/${ postId }?force=true`,
+				{ headers: adminHeaders }
+			);
+		}
+		for ( const id of createdParticipantIds ) {
+			await api.delete(
+				`/wp-json/fair-audience/v1/participants/${ id }`,
+				{
+					headers: adminHeaders,
+				}
+			);
+		}
+		await api.dispose();
+	} );
+
+	test( 'signs a listed participant up with their places, once', async () => {
+		const { dateId, typeId, optionIds } = await createEvent( {
+			capacity: 5,
+			options: [ { name: 'Workshop', price: 0, capacity: 3 } ],
+		} );
+		const participantId = await createParticipant();
+
+		// Listing someone admits nobody, so it needs no ticket.
+		const listed = await add( dateId, participantId, {
+			label: 'interested',
+		} );
+		expect( listed.status, JSON.stringify( listed.body ) ).toBe( 200 );
+		expect( counts( await records( dateId ) ) ).toMatchObject( {
+			signups: 0,
+			receipts: 0,
+			relationships: 1,
+		} );
+
+		const data = {
+			label: 'signed_up',
+			ticket_type_id: typeId,
+			ticket_option_ids: optionIds,
+			attended: true,
+			admin_comment: 'Invited by the organizer',
+			request_id: randomUUID(),
+		};
+		const signedUp = await update( dateId, participantId, data );
+		expect( signedUp.status, JSON.stringify( signedUp.body ) ).toBe( 200 );
+		expect( signedUp.body ).toMatchObject( {
+			label: 'signed_up',
+			ticket_type_id: typeId,
+			ticket_type_name: 'Regular',
+			ticket_option_ids: optionIds,
+			ticket_option_names: [ 'Workshop' ],
+			admin_comment: 'Invited by the organizer',
+			admission: { replayed: false },
+		} );
+
+		const saved = await records( dateId );
+		expect( counts( saved ) ).toEqual( {
+			signups: 1,
+			tickets: 1,
+			activities: 1,
+			overrides: 0,
+			receipts: 1,
+			relationships: 1,
+			options: 1,
+		} );
+		const [ relationship ] = saved.relationships;
+		expect( saved.signups[ 0 ] ).toMatchObject( {
+			status: 'confirmed',
+			quantity: '1',
+			participant_id: String( participantId ),
+			ticket_type_id: String( typeId ),
+			legacy_event_participant_id: relationship.id,
+			over_capacity: '0',
+		} );
+		expect( Number( saved.signups[ 0 ].amount ) ).toBe( 0 );
+		expect( saved.tickets[ 0 ].attended_at ).toBe(
+			relationship.attended_at
+		);
+		expect( saved.receipts[ 0 ] ).toMatchObject( {
+			signup_id: saved.signups[ 0 ].id,
+			ticket_id: saved.tickets[ 0 ].id,
+			relationship_id: relationship.id,
+		} );
+		expect( await places( dateId ) ).toBe( 1 );
+		expect( await places( dateId, optionIds[ 0 ] ) ).toBe( 1 );
+
+		// Later edits follow the same ticket; nothing derives another one.
+		const edited = await update( dateId, participantId, {
+			admin_comment: 'Changed',
+		} );
+		expect( edited.status ).toBe( 200 );
+		const later = await records( dateId );
+		expect( counts( later ) ).toEqual( counts( saved ) );
+		expect( later.tickets[ 0 ].id ).toBe( saved.tickets[ 0 ].id );
+
+		// Taking the role away and giving it back uses the same registration.
+		await update( dateId, participantId, { label: 'interested' } );
+		expect( await places( dateId ) ).toBe( 0 );
+		const again = await update( dateId, participantId, {
+			label: 'signed_up',
+			request_id: randomUUID(),
+		} );
+		expect( again.status, JSON.stringify( again.body ) ).toBe( 200 );
+		expect( again.body.admission.ticket_id ).toBe(
+			Number( saved.tickets[ 0 ].id )
+		);
+		expect( await places( dateId ) ).toBe( 1 );
+	} );
+
+	test( 'leaves an admission the participant already has alone', async () => {
+		const { dateId, typeId } = await createEvent( { capacity: 1 } );
+		const bought = await checkout( dateId, typeId );
+		expect( bought.status, JSON.stringify( bought.body ) ).toBe( 200 );
+		const before = await records( dateId );
+		const participantId = Number( before.signups[ 0 ].participant_id );
+
+		// Their purchase admits them, whatever their role becomes, and a full
+		// date doesn't stand in the way.
+		await update( dateId, participantId, { label: 'interested' } );
+		const signedUp = await update( dateId, participantId, {
+			label: 'signed_up',
+			request_id: randomUUID(),
+		} );
+		expect( signedUp.status, JSON.stringify( signedUp.body ) ).toBe( 200 );
+		expect( signedUp.body.admission ).toMatchObject( {
+			signup_id: 0,
+			ticket_id: 0,
+		} );
+		const after = await records( dateId );
+		expect( after.signups ).toEqual( before.signups );
+		expect( after.tickets ).toEqual( before.tickets );
+		expect( after.relationships[ 0 ].label ).toBe( 'signed_up' );
+
+		// Adding them again is refused as before.
+		const repeated = await add( dateId, participantId, {
+			request_id: randomUUID(),
+		} );
+		expect( repeated.status ).toBe( 400 );
+		expect( repeated.body.code ).toBe( 'creation_failed' );
+		expect( await records( dateId ) ).toEqual( after );
+	} );
+
+	test( 'reports each participant of a batch, and a repeated batch adds only those missed', async () => {
+		const { dateId } = await createEvent( { capacity: 2 } );
+		const [ listed, first, second, third ] = [
+			await createParticipant( 'Already' ),
+			await createParticipant( 'First' ),
+			await createParticipant( 'Second' ),
+			await createParticipant( 'Third' ),
+		];
+		await add( dateId, listed, { label: 'interested' } );
+		const all = [ listed, first, second, third, 999999999 ];
+		const requestId = randomUUID();
+
+		const batch = await addBatch( dateId, all, { request_id: requestId } );
+		expect( batch.status, JSON.stringify( batch.body ) ).toBe( 200 );
+		expect( batch.body ).toMatchObject( {
+			added: 2,
+			skipped: 1,
+			failed: 2,
+		} );
+		expect( batch.body.errors ).toHaveLength( 2 );
+		expect(
+			batch.body.failures.map( ( { participant_id: id, code } ) => [
+				id,
+				code,
+			] )
+		).toEqual( [
+			[ third, 'capacity_exceeded' ],
+			[ 999999999, 'invalid_participant' ],
+		] );
+		const saved = await records( dateId );
+		expect( saved.tickets ).toHaveLength( 2 );
+
+		// The same batch again: those added are recognized.
+		const repeated = await addBatch( dateId, all, {
+			request_id: requestId,
+		} );
+		expect( repeated.body ).toMatchObject( {
+			added: 2,
+			skipped: 1,
+			failed: 2,
+		} );
+		expect( await records( dateId ) ).toEqual( saved );
+
+		const approved = await addBatch( dateId, [ third ], {
+			request_id: randomUUID(),
+			override_reason: 'One more chair',
+		} );
+		expect( approved.body ).toMatchObject( { added: 1, failed: 0 } );
+		const after = await records( dateId );
+		expect( after.overrides ).toHaveLength( 1 );
+		expect( await places( dateId ) ).toBe( 3 );
+	} );
+
+	test( 'refuses what it may not do before writing anything', async () => {
+		const { dateId, optionIds } = await createEvent( {
+			capacity: 1,
+			options: [ { name: 'Workshop', price: 0, capacity: 1 } ],
+		} );
+		const other = await createEvent();
+		const holder = await createParticipant( 'Holder' );
+		const waiting = await createParticipant( 'Waiting' );
+		await add( dateId, holder, { label: 'interested' } );
+		await add( dateId, waiting, { label: 'interested' } );
+		const held = await update( dateId, holder, {
+			label: 'signed_up',
+			ticket_option_ids: optionIds,
+		} );
+		expect( held.status, JSON.stringify( held.body ) ).toBe( 200 );
+		const before = await records( dateId );
+		const signUp = { label: 'signed_up', ticket_option_ids: optionIds };
+
+		const anonymous = await send(
+			'post',
+			`${ dateId }/participants`,
+			{ participant_id: waiting, label: 'signed_up' },
+			'',
+			{}
+		);
+		expect( anonymous.status ).toBe( 401 );
+
+		for ( const [ data, status, code ] of [
+			[ { ticket_type_id: other.typeId }, 400, 'invalid_ticket_type' ],
+			[ { override_reason: '  ' }, 400, 'override_reason_required' ],
+			[ { request_id: 'short' }, 400, 'rest_invalid_param' ],
+			[ {}, 409, 'capacity_exceeded' ],
+		] ) {
+			const refused = await update( dateId, waiting, {
+				...signUp,
+				...data,
+			} );
+			expect( [ refused.status, refused.body.code ] ).toEqual( [
+				status,
+				code,
+			] );
+		}
+		expect( await records( dateId ) ).toEqual( before );
+
+		// Every limit is reported at once, and each is recorded once.
+		const refused = await update( dateId, waiting, signUp );
+		expect(
+			refused.body.data.projections
+				.map( ( { scope, after } ) => [ scope, after ] )
+				.sort()
+		).toEqual( [
+			[ 'event_date', 2 ],
+			[ 'ticket_option', 2 ],
+		] );
+		const approved = await update( dateId, waiting, {
+			...signUp,
+			override_reason: 'Speaker',
+			request_id: randomUUID(),
+		} );
+		expect( approved.status, JSON.stringify( approved.body ) ).toBe( 200 );
+		const after = await records( dateId );
+		expect(
+			after.overrides.map( ( row ) => [
+				row.action,
+				row.taken,
+				row.capacity,
+				row.reason,
+				row.ticket_option_id,
+			] )
+		).toEqual(
+			expect.arrayContaining( [
+				[ 'add', '1', '1', 'Speaker', null ],
+				[ 'add', '1', '1', 'Speaker', String( optionIds[ 0 ] ) ],
+			] )
+		);
+		expect( after.overrides ).toHaveLength( 2 );
+		expect( after.signups[ 1 ].over_capacity ).toBe( '1' );
+		expect( after.activities[ 1 ].over_capacity ).toBe( '1' );
+	} );
+
+	test( 'a failure at any step undoes the ticket and the relationship', async () => {
+		const { dateId, optionIds } = await createEvent( {
+			capacity: 1,
+			options: [ { name: 'Workshop', price: 0, capacity: 1 } ],
+		} );
+		const listed = await createParticipant( 'Listed' );
+		const fresh = await createParticipant( 'Fresh' );
+		await add( dateId, listed, { label: 'interested' } );
+		const before = await records( dateId );
+
+		const addition = { request_id: randomUUID() };
+		const change = {
+			label: 'signed_up',
+			ticket_option_ids: optionIds,
+			request_id: randomUUID(),
+		};
+		for ( const [ run, fault, code ] of [
+			[ 'add', 'insert-relationship', 'relationship_update_failed' ],
+			[ 'add', 'failed-commit', 'capacity_commit_uncertain' ],
+			[ 'add', 'dropped-connection', null ],
+			[ 'change', 'update-relationship', 'relationship_update_failed' ],
+			[
+				'change',
+				'insert-relationship-activity',
+				'relationship_update_failed',
+			],
+			[ 'change', 'failed-commit', 'capacity_commit_uncertain' ],
+		] ) {
+			const failed =
+				run === 'add'
+					? await add( dateId, fresh, addition, fault )
+					: await update( dateId, listed, change, fault );
+			expect( failed.status, fault ).toBeGreaterThanOrEqual( 500 );
+			if ( code ) {
+				expect( failed.body.code, fault ).toBe( code );
+			}
+			expect( await records( dateId ), fault ).toEqual( before );
+			expect( await places( dateId ) ).toBe( 0 );
+			expect( await places( dateId, optionIds[ 0 ] ) ).toBe( 0 );
+		}
+
+		// The same request then succeeds, once.
+		for ( const replayed of [ false, true ] ) {
+			const retried = await update( dateId, listed, change );
+			expect( retried.status, JSON.stringify( retried.body ) ).toBe(
+				200
+			);
+			expect( retried.body.admission.replayed ).toBe( replayed );
+			expect( await places( dateId ) ).toBe( 1 );
+			expect( await places( dateId, optionIds[ 0 ] ) ).toBe( 1 );
+		}
+	} );
+
+	test( 'a repeated request returns the saved ticket without repeating it', async () => {
+		const { dateId } = await createEvent( { capacity: 1 } );
+		const participantId = await createParticipant();
+		const other = await createParticipant( 'Other' );
+		const data = { request_id: randomUUID() };
+
+		const lost = await add( dateId, participantId, data, 'lost-commit' );
+		expect( lost.status ).toBe( 503 );
+		const saved = await records( dateId );
+		expect( saved.tickets ).toHaveLength( 1 );
+
+		// The date is full and the participant listed by now, both of which
+		// would refuse a new request.
+		const replayed = await add( dateId, participantId, data );
+		expect( replayed.status, JSON.stringify( replayed.body ) ).toBe( 200 );
+		expect( replayed.body ).toMatchObject( {
+			id: Number( saved.relationships[ 0 ].id ),
+			admission: {
+				signup_id: Number( saved.signups[ 0 ].id ),
+				ticket_id: Number( saved.tickets[ 0 ].id ),
+				replayed: true,
+			},
+		} );
+
+		for ( const reused of [
+			await add( dateId, other, data ),
+			await add( dateId, participantId, {
+				...data,
+				override_reason: 'Another reason',
+			} ),
+			await update( dateId, participantId, {
+				label: 'signed_up',
+				...data,
+			} ),
+		] ) {
+			expect( reused.status ).toBe( 409 );
+			expect( reused.body.code ).toBe( 'request_id_reused' );
+		}
+		expect( await records( dateId ) ).toEqual( saved );
+	} );
+
+	test( 'concurrent requests never repeat one another or share the last place', async () => {
+		const { dateId } = await createEvent( { capacity: 2 } );
+		const [ one, two, three ] = [
+			await createParticipant( 'One' ),
+			await createParticipant( 'Two' ),
+			await createParticipant( 'Three' ),
+		];
+
+		// The same request, twice at once.
+		const data = { request_id: randomUUID() };
+		const duplicates = await Promise.all(
+			[ 1, 2 ].map( () => add( dateId, one, data, 'pause' ) )
+		);
+		expect(
+			duplicates
+				.map( ( { status, body } ) => [
+					status,
+					body.admission?.replayed,
+				] )
+				.sort()
+		).toEqual( [
+			[ 200, false ],
+			[ 200, true ],
+		] );
+		expect( duplicates[ 0 ].body.id ).toBe( duplicates[ 1 ].body.id );
+		expect( await places( dateId ) ).toBe( 1 );
+
+		// Two participants, one place.
+		const contested = await Promise.all(
+			[ two, three ].map( ( id ) =>
+				add( dateId, id, { request_id: randomUUID() }, 'pause' )
+			)
+		);
+		expect( contested.map( ( { status } ) => status ).sort() ).toEqual( [
+			200, 409,
+		] );
+		expect( await places( dateId ) ).toBe( 2 );
+		expect( ( await records( dateId ) ).relationships ).toHaveLength( 2 );
+
+		// An organizer and a visitor's checkout, one place.
+		const last = await createEvent( { capacity: 1 } );
+		const race = await Promise.all( [
+			add( last.dateId, one, { request_id: randomUUID() }, 'pause' ),
+			checkout( last.dateId, last.typeId, 'pause' ),
+		] );
+		expect(
+			race.filter( ( { status } ) => status === 200 ),
+			JSON.stringify( race )
+		).toHaveLength( 1 );
+		expect( await places( last.dateId ) ).toBe( 1 );
+	} );
+
+	test( 'refuses to sign anyone up on an installation that cannot undo it', async () => {
+		const { dateId } = await createEvent();
+		const listed = await createParticipant( 'Listed' );
+		const fresh = await createParticipant( 'Fresh' );
+		await add( dateId, listed, { label: 'interested' } );
+		const before = await records( dateId );
+		const data = { request_id: randomUUID() };
+
+		for ( const fault of [ 'old-events', 'pending-upgrade' ] ) {
+			for ( const refused of [
+				await add( dateId, fresh, data, fault ),
+				await addBatch( dateId, [ fresh ], data, fault ),
+				await update(
+					dateId,
+					listed,
+					{ label: 'signed_up', ...data },
+					fault
+				),
+			] ) {
+				expect( refused.status ).toBe( 503 );
+				expect( refused.body.code ).toBe( 'fair_events_unavailable' );
+				expect( refused.body.message ).toContain(
+					'install or update Fair Events'
+				);
+			}
+		}
+
+		const setEngine = async ( engine ) => {
+			const res = await api.post(
+				'/wp-json/fair-e2e/v1/ticket-moves/engine',
+				{ headers: adminHeaders, data: { engine } }
+			);
+			expect( await res.json() ).toEqual( { changed: true } );
+		};
+		await setEngine( 'MyISAM' );
+		try {
+			const refused = await add( dateId, fresh, data );
+			expect( refused.status ).toBe( 503 );
+			expect( refused.body.code ).toBe( 'atomic_save_unavailable' );
+		} finally {
+			await setEngine( 'InnoDB' );
+		}
+		expect( await records( dateId ) ).toEqual( before );
+
+		// What admits nobody still works with an outdated Fair Events.
+		const comment = await update(
+			dateId,
+			listed,
+			{ admin_comment: 'Call back' },
+			'old-events'
+		);
+		expect( comment.status ).toBe( 200 );
+
+		// Once upgraded, the same request goes through.
+		await api.post( '/wp-json/fair-e2e/v1/ticket-moves/downgrade', {
+			headers: adminHeaders,
+		} );
+		for ( const replayed of [ false, true ] ) {
+			const added = await add( dateId, fresh, data );
+			expect( added.status, JSON.stringify( added.body ) ).toBe( 200 );
+			expect( added.body.admission.replayed ).toBe( replayed );
 		}
 	} );
 } );

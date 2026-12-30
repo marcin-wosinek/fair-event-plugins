@@ -994,6 +994,43 @@ class EventParticipantRepository {
 	}
 
 	/**
+	 * Replace the activities recorded on a relationship itself with an
+	 * organizer's selection, confirmed. History carried over to a ticket
+	 * stays, and tickets are edited on their own.
+	 *
+	 * @param int   $event_participant_id Event participant row ID.
+	 * @param array $options              Objects with `id` and `name`.
+	 * @return bool False when something could not be written.
+	 */
+	public function replace_participant_options( $event_participant_id, array $options ) {
+		global $wpdb;
+
+		$options_table = $wpdb->prefix . 'fair_audience_event_participant_options';
+		$written       = false !== $wpdb->query(
+			$wpdb->prepare(
+				'DELETE FROM %i WHERE event_participant_id = %d AND ticket_id IS NULL',
+				$options_table,
+				(int) $event_participant_id
+			)
+		);
+
+		foreach ( $options as $option ) {
+			$written = false !== $wpdb->query(
+				$wpdb->prepare(
+					"INSERT INTO %i (event_participant_id, ticket_option_id, ticket_option_name, status, expires_at) VALUES (%d, %d, %s, 'confirmed', NULL)
+					 ON DUPLICATE KEY UPDATE ticket_option_name = VALUES(ticket_option_name), status = 'confirmed', expires_at = NULL, ticket_id = NULL",
+					$options_table,
+					(int) $event_participant_id,
+					(int) $option->id,
+					$option->name
+				)
+			) && $written;
+		}
+
+		return $written;
+	}
+
+	/**
 	 * Attach ticket options to an event participant at participant scope.
 	 * Idempotent: re-attaching an existing option only refreshes its
 	 * snapshotted name and confirms it. A historical row already carried

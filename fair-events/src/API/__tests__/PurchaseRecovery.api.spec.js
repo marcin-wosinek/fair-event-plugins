@@ -153,7 +153,7 @@ test.describe.serial( 'Purchase recovery', () => {
 		);
 		expect( after ).toEqual(
 			expect.objectContaining( {
-				version: '3.68.0',
+				version: '3.69.0',
 				retired: false,
 				lifecycle: true,
 				relationship: true,

@@ -137,7 +137,8 @@ class Installer {
 	 * start NULL and the registration removals table empty: earlier
 	 * deletions left nothing to mark or follow (#2927). The 3.68.0 ticket
 	 * moves table starts empty: only moves requested after the upgrade
-	 * leave a receipt (#2952).
+	 * leave a receipt (#2952). So does the 3.69.0 ticket creations table
+	 * (#2955).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */
@@ -176,6 +177,7 @@ class Installer {
 			Schema::get_ticket_refunds_table_sql(),
 			Schema::get_registration_removals_table_sql(),
 			Schema::get_ticket_moves_table_sql(),
+			Schema::get_ticket_creations_table_sql(),
 		);
 	}
 

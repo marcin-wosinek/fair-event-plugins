@@ -13,8 +13,9 @@ use WP_Error;
 defined( 'WPINC' ) || die;
 
 /**
- * An administrator's operations on one individual ticket: moving it to
- * another date of its series, cancelling it, and deleting it once cancelled.
+ * An administrator's operations on one individual ticket: creating it for a
+ * participant they sign up, moving it to another date of its series,
+ * cancelling it, and deleting it once cancelled.
  *
  * Each changes only the selected ticket. Its signup, purchaser, transaction
  * and amounts, and the purchase's other tickets, stay as they are: none of
@@ -24,8 +25,9 @@ defined( 'WPINC' ) || die;
  *
  * Cancelling and deleting repeat every check on the locked ticket row inside
  * the transaction that writes, so a refused or failed operation changes
- * nothing. Moving belongs to Fair Events (TicketMove, #2952), which decides
- * and writes it; this class only adds the relationships to its transaction.
+ * nothing. Creating and moving belong to Fair Events (TicketCreation, #2955,
+ * and TicketMove, #2952), which decides and writes them; this class only adds
+ * the relationships to their transactions.
  */
 class TicketOperations {
 
@@ -39,6 +41,11 @@ class TicketOperations {
 	 * Version of Fair Events' move contract this plugin was written for.
 	 */
 	const MOVE_CONTRACT_VERSION = 1;
+
+	/**
+	 * Version of Fair Events' creation contract this plugin was written for.
+	 */
+	const CREATION_CONTRACT_VERSION = 1;
 
 	/**
 	 * Event-participant repository.
@@ -74,18 +81,78 @@ class TicketOperations {
 	 * @return WP_Error|null
 	 */
 	public static function move_unavailable() {
-		if ( class_exists( \FairEvents\Services\TicketMove::class )
-			&& method_exists( \FairEvents\Services\TicketMove::class, 'supports' )
-			&& \FairEvents\Services\TicketMove::supports( self::MOVE_CONTRACT_VERSION )
-		) {
-			return null;
-		}
+		return self::offers( 'TicketMove', self::MOVE_CONTRACT_VERSION )
+			? null
+			: self::events_unavailable( __( 'To move tickets, install or update Fair Events. Nothing was changed.', 'fair-audience' ) );
+	}
 
-		return new WP_Error(
-			'fair_events_unavailable',
-			__( 'To move tickets, install or update Fair Events. Nothing was changed.', 'fair-audience' ),
-			array( 'status' => 503 )
+	/**
+	 * Why participants cannot be signed up with the installed Fair Events, if
+	 * they cannot: it is missing, or lacks this version of the creation
+	 * contract.
+	 *
+	 * @return WP_Error|null
+	 */
+	public static function creation_unavailable() {
+		return self::offers( 'TicketCreation', self::CREATION_CONTRACT_VERSION )
+			? null
+			: self::events_unavailable( __( 'To sign participants up, install or update Fair Events. Nothing was changed.', 'fair-audience' ) );
+	}
+
+	/**
+	 * Whether Fair Events has a service that supports a contract version.
+	 *
+	 * @param string $service          Class name within Fair Events' services.
+	 * @param int    $contract_version Contract version.
+	 * @return bool
+	 */
+	private static function offers( $service, $contract_version ) {
+		$service = 'FairEvents\\Services\\' . $service;
+
+		return class_exists( $service ) && method_exists( $service, 'supports' ) && $service::supports( $contract_version );
+	}
+
+	/**
+	 * The refusal of an operation Fair Events is needed for.
+	 *
+	 * @param string $message What to do about it.
+	 * @return WP_Error
+	 */
+	private static function events_unavailable( $message ) {
+		return new WP_Error( 'fair_events_unavailable', $message, array( 'status' => 503 ) );
+	}
+
+	/**
+	 * Create the ticket that admits a participant, together with their
+	 * relationship. Fair Events decides whether there is room and saves the
+	 * registration and ticket; when the relationship cannot be saved, it
+	 * undoes everything.
+	 *
+	 * @param array    $request           See \FairEvents\Services\TicketCreation::create().
+	 * @param callable $save_relationship Writes the relationship and its activities in the same transaction; returns its ID, false or a WP_Error.
+	 * @return array|WP_Error See \FairEvents\Services\TicketCreation::create().
+	 */
+	public function create( array $request, callable $save_relationship ) {
+		global $wpdb;
+
+		return self::creation_unavailable() ?? \FairEvents\Services\TicketCreation::create(
+			$request,
+			$save_relationship,
+			array(
+				$wpdb->prefix . 'fair_audience_event_participants',
+				$wpdb->prefix . 'fair_audience_event_participant_options',
+			)
 		);
+	}
+
+	/**
+	 * The result of a creation an earlier request with the same ID saved.
+	 *
+	 * @param array $request See create().
+	 * @return array|WP_Error|null Null when there is none.
+	 */
+	public function replay_creation( array $request ) {
+		return self::creation_unavailable() ?? \FairEvents\Services\TicketCreation::replay( $request );
 	}
 
 	/**

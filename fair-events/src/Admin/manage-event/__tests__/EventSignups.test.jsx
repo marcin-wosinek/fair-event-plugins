@@ -1480,6 +1480,19 @@ describe( 'EventSignups — move and change ticket type (#1532)', () => {
 							user_display_name: 'Admin',
 							created_at: '2026-09-27 11:00:00',
 						},
+						{
+							action: 'add',
+							reason: 'Speaker',
+							user_display_name: 'Admin',
+							created_at: '2026-09-27 12:00:00',
+						},
+						{
+							action: 'add',
+							activity_name: 'Workshop',
+							reason: 'Speaker',
+							user_display_name: 'Admin',
+							created_at: '2026-09-27 12:00:00',
+						},
 					],
 				},
 			],
@@ -1499,6 +1512,16 @@ describe( 'EventSignups — move and change ticket type (#1532)', () => {
 				'Ticket type changed by Admin on 2026-09-27 11:00:00: Upgrade promised'
 			)
 		).toBeInTheDocument();
+		for ( const change of [
+			'Added by an organizer',
+			'Added by an organizer (activity Workshop over capacity)',
+		] ) {
+			expect(
+				screen.getByText(
+					`${ change } by Admin on 2026-09-27 12:00:00: Speaker`
+				)
+			).toBeInTheDocument();
+		}
 		expect(
 			screen.getByRole( 'button', { name: 'Hide details' } )
 		).toHaveAttribute( 'aria-expanded', 'true' );

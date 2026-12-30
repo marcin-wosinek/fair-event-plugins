@@ -351,6 +351,51 @@ describe( 'EventParticipants — removal and feedback (#1775)', () => {
 		).toBeGreaterThan( 0 );
 	} );
 
+	it( 'asks for a reason when signing someone up goes over capacity (#2955)', async () => {
+		const message = 'Weekly class would have 3 of 2 places taken.';
+		mockApi( {
+			mutate: ( { data } ) =>
+				data.override_reason
+					? Promise.resolve( {} )
+					: Promise.reject( { code: 'capacity_exceeded', message } ),
+		} );
+		render( <EventParticipants /> );
+
+		await openRowAction( 'Edit' );
+		const dialog = await screen.findByRole( 'dialog', {
+			name: 'Edit Participant',
+		} );
+		const save = () =>
+			within( dialog ).getByRole( 'button', { name: 'Save' } );
+		fireEvent.change( within( dialog ).getByLabelText( 'Label' ), {
+			target: { value: 'signed_up' },
+		} );
+		fireEvent.click( save() );
+
+		expect( await within( dialog ).findByText( message ) ).toBeVisible();
+		await waitFor( () => expect( save() ).toBeDisabled() );
+		fireEvent.change(
+			within( dialog ).getByRole( 'textbox', {
+				name: 'Reason for going over capacity',
+			} ),
+			{ target: { value: 'Speaker' } }
+		);
+		fireEvent.click( save() );
+
+		await waitFor( () => expect( dialog ).not.toBeInTheDocument() );
+		const [ refused, approved ] = mutations().map( ( { data } ) => data );
+		expect( refused ).toEqual( {
+			label: 'signed_up',
+			request_id: expect.any( String ),
+		} );
+		expect( approved ).toEqual( {
+			label: 'signed_up',
+			override_reason: 'Speaker',
+			request_id: expect.any( String ),
+		} );
+		expect( approved.request_id ).not.toBe( refused.request_id );
+	} );
+
 	it( 'keeps the selection when adding fails, and reports the addition after a retry', async () => {
 		let fails = true;
 		mockApi( {
