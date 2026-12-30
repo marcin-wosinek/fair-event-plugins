@@ -6,7 +6,7 @@
  *
  * Planning (no WordPress needed), run by the inventory job:
  *
- *   node scripts/check-api-shards.mjs --total=4 --output=api-inventory.json
+ *   node scripts/check-api-shards.mjs --total=6 --output=api-inventory.json
  *
  * Lists each workspace's tests through its own `test:api` script, assigns the
  * files of all workspaces to shards the way the lifecycle runner does

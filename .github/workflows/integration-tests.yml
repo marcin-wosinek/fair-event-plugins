@@ -96,7 +96,7 @@ jobs:
             - name: Set API shard count
               id: api-shards
               env:
-                  API_SHARDS: 4
+                  API_SHARDS: 6
               run: |
                   echo "total=$API_SHARDS" >> "$GITHUB_OUTPUT"
                   echo "list=[$(seq -s, 1 "$API_SHARDS")]" >> "$GITHUB_OUTPUT"
