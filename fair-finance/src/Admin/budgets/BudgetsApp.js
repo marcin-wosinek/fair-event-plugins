@@ -19,20 +19,32 @@ import {
 } from '@wordpress/components';
 
 /**
- * Shared dependencies
- */
-import RowActions from 'fair-events-shared/src/admin-table/RowActions.js';
-import StatusLabel from 'fair-events-shared/src/admin-table/StatusLabel.js';
-
-/**
  * Internal dependencies
  */
 import ArchiveBudgetModal from './ArchiveBudgetModal.js';
+import ArchivedBudgetsRow from './ArchivedBudgetsRow.js';
+import BudgetRow from './BudgetRow.js';
 import { isArchived } from '../components/budgetChoices.js';
 import { formatAmount as formatMoney } from '../entries/entryDisplay.js';
 import ConfirmActionModal, {
 	useConfirmAction,
 } from '../components/ConfirmActionModal.js';
+
+const ARCHIVED_ROWS_ID = 'fair-finance-archived-budgets';
+
+/** Add up budgets' statistics, rounded to cents to drop float residue. */
+const sumStats = ( list ) => {
+	const sum = ( key ) =>
+		Math.round(
+			list.reduce( ( total, item ) => total + ( item[ key ] || 0 ), 0 ) *
+				100
+		) / 100 || 0;
+	return {
+		balance: sum( 'balance' ),
+		total_income: sum( 'total_income' ),
+		total_cost: sum( 'total_cost' ),
+	};
+};
 
 const BudgetsApp = () => {
 	const [ budgets, setBudgets ] = useState( [] );
@@ -53,10 +65,39 @@ const BudgetsApp = () => {
 	const [ archiveBalance, setArchiveBalance ] = useState( 0 );
 	const [ reactivatingId, setReactivatingId ] = useState( null );
 	const reactivating = useRef( false );
+	const [ showArchived, setShowArchived ] = useState( false );
+	const tableRef = useRef( null );
+	const archivedToggle = useRef( null );
+	// Budget that is moving between the groups, which remounts its row.
+	const movedBudget = useRef( null );
 
 	useEffect( () => {
 		loadData();
 	}, [] );
+
+	// Keep keyboard users in the table when the row they acted on moves.
+	useEffect( () => {
+		const moved = movedBudget.current;
+		const current = budgets.find( ( { id } ) => id === moved?.id );
+		if (
+			! current ||
+			archiveBudget.target ||
+			isArchived( current ) !== moved.archived
+		) {
+			return;
+		}
+		movedBudget.current = null;
+		const { activeElement, body } = document;
+		if ( activeElement && activeElement !== body ) {
+			return;
+		}
+		const next = moved.archived
+			? archivedToggle.current
+			: tableRef.current?.querySelector(
+					`tr[data-budget-id="${ moved.id }"] button[aria-haspopup]`
+				);
+		next?.focus();
+	}, [ budgets, archiveBudget.target ] );
 
 	const loadData = async ( { quiet = false } = {} ) => {
 		if ( ! quiet ) {
@@ -71,6 +112,10 @@ const BudgetsApp = () => {
 			] );
 			setBudgets( budgetsData );
 			setStats( statsData );
+			// A group that comes back later starts collapsed again.
+			if ( ! budgetsData.some( isArchived ) ) {
+				setShowArchived( false );
+			}
 		} catch ( err ) {
 			setError(
 				err.message || __( 'Failed to load budgets.', 'fair-finance' )
@@ -146,6 +191,7 @@ const BudgetsApp = () => {
 					}
 					throw err;
 				}
+				movedBudget.current = { id: budget.id, archived: true };
 				setSuccess(
 					target
 						? sprintf(
@@ -183,6 +229,7 @@ const BudgetsApp = () => {
 				path: `/fair-finance/v1/budgets/${ budget.id }/reactivate`,
 				method: 'POST',
 			} );
+			movedBudget.current = { id: budget.id, archived: false };
 			setSuccess(
 				sprintf(
 					/* translators: %s: budget name */
@@ -265,11 +312,24 @@ const BudgetsApp = () => {
 		);
 	};
 
-	// Active budgets first; the API's order by name is kept within each group.
-	const listedBudgets = [
-		...budgets.filter( ( budget ) => ! isArchived( budget ) ),
-		...budgets.filter( isArchived ),
-	];
+	// The API's order by name is kept within each group.
+	const activeBudgets = budgets.filter(
+		( budget ) => ! isArchived( budget )
+	);
+	const archivedBudgets = budgets.filter( isArchived );
+
+	const renderBudgetRow = ( budget ) => (
+		<BudgetRow
+			key={ budget.id }
+			budget={ budget }
+			stats={ getBudgetStats( budget.id ) }
+			reactivatingId={ reactivatingId }
+			onEdit={ handleEdit }
+			onArchive={ handleArchiveOpen }
+			onReactivate={ handleReactivate }
+			onDelete={ deleteBudget.open }
+		/>
+	);
 
 	const unbudgeted = stats.unbudgeted || {
 		total_cost: 0,
@@ -399,7 +459,10 @@ const BudgetsApp = () => {
 							) }
 
 							{ ! loading && (
-								<table className="wp-list-table widefat fixed striped">
+								<table
+									ref={ tableRef }
+									className="wp-list-table widefat fixed striped"
+								>
 									<thead>
 										<tr>
 											<th>
@@ -426,217 +489,7 @@ const BudgetsApp = () => {
 										</tr>
 									</thead>
 									<tbody>
-										{ listedBudgets.map( ( budget ) => {
-											const budgetStats = getBudgetStats(
-												budget.id
-											);
-											return (
-												<tr key={ budget.id }>
-													<td
-														data-label={ __(
-															'Name',
-															'fair-finance'
-														) }
-													>
-														<span className="fair-finance-budget-name">
-															<strong>
-																{ budget.name }
-															</strong>
-															{ isArchived(
-																budget
-															) && (
-																<StatusLabel>
-																	{ __(
-																		'Archived',
-																		'fair-finance'
-																	) }
-																</StatusLabel>
-															) }
-														</span>
-													</td>
-													<td
-														data-label={ __(
-															'Description',
-															'fair-finance'
-														) }
-													>
-														{ budget.description || (
-															<em>
-																{ __(
-																	'No description',
-																	'fair-finance'
-																) }
-															</em>
-														) }
-													</td>
-													<td
-														data-label={ __(
-															'Balance',
-															'fair-finance'
-														) }
-													>
-														<div className="fair-finance-budget-balance">
-															<span
-																style={ {
-																	color:
-																		budgetStats.balance >=
-																		0
-																			? '#007017'
-																			: '#d63638',
-																	fontWeight:
-																		'bold',
-																} }
-															>
-																{ formatAmount(
-																	budgetStats.balance
-																) }
-															</span>
-															<span className="fair-finance-budget-statistics">
-																{ sprintf(
-																	/* translators: %s: amount of money */
-																	__(
-																		'Income: %s',
-																		'fair-finance'
-																	),
-																	formatAmount(
-																		budgetStats.total_income
-																	)
-																) }
-																<br />
-																{ sprintf(
-																	/* translators: %s: amount of money */
-																	__(
-																		'Costs: %s',
-																		'fair-finance'
-																	),
-																	formatAmount(
-																		budgetStats.total_cost
-																	)
-																) }
-															</span>
-														</div>
-													</td>
-													<td
-														data-label={ __(
-															'Actions',
-															'fair-finance'
-														) }
-													>
-														<HStack
-															spacing={ 2 }
-															className="fair-finance-budget-actions"
-														>
-															<Button
-																variant="secondary"
-																size="small"
-																href={ `admin.php?page=fair-finance-entries&budget_id=${ budget.id }` }
-															>
-																{ __(
-																	'View',
-																	'fair-finance'
-																) }
-															</Button>
-															<Button
-																variant="secondary"
-																size="small"
-																onClick={ () =>
-																	handleEdit(
-																		budget
-																	)
-																}
-															>
-																{ __(
-																	'Edit',
-																	'fair-finance'
-																) }
-															</Button>
-															{ isArchived(
-																budget
-															) ? (
-																<Button
-																	variant="secondary"
-																	size="small"
-																	isBusy={
-																		reactivatingId ===
-																		budget.id
-																	}
-																	disabled={
-																		reactivatingId !==
-																		null
-																	}
-																	accessibleWhenDisabled
-																	aria-label={ sprintf(
-																		/* translators: %s: budget name */
-																		__(
-																			'Reactivate “%s”',
-																			'fair-finance'
-																		),
-																		budget.name
-																	) }
-																	onClick={ () =>
-																		handleReactivate(
-																			budget
-																		)
-																	}
-																>
-																	{ __(
-																		'Reactivate',
-																		'fair-finance'
-																	) }
-																</Button>
-															) : (
-																<Button
-																	variant="secondary"
-																	size="small"
-																	aria-label={ sprintf(
-																		/* translators: %s: budget name */
-																		__(
-																			'Archive “%s”',
-																			'fair-finance'
-																		),
-																		budget.name
-																	) }
-																	onClick={ () =>
-																		handleArchiveOpen(
-																			budget
-																		)
-																	}
-																>
-																	{ __(
-																		'Archive',
-																		'fair-finance'
-																	) }
-																</Button>
-															) }
-															<RowActions
-																moreLabel={ sprintf(
-																	/* translators: %s: budget name */
-																	__(
-																		'More actions for “%s”',
-																		'fair-finance'
-																	),
-																	budget.name
-																) }
-																secondary={ [
-																	{
-																		label: __(
-																			'Delete',
-																			'fair-finance'
-																		),
-																		isDestructive: true,
-																		onClick:
-																			() =>
-																				deleteBudget.open(
-																					budget
-																				),
-																	},
-																] }
-															/>
-														</HStack>
-													</td>
-												</tr>
-											);
-										} ) }
+										{ activeBudgets.map( renderBudgetRow ) }
 										{ /* Unbudgeted row */ }
 										<tr>
 											<td
@@ -704,7 +557,34 @@ const BudgetsApp = () => {
 												</Button>
 											</td>
 										</tr>
+										{ archivedBudgets.length > 0 && (
+											<ArchivedBudgetsRow
+												count={ archivedBudgets.length }
+												stats={ sumStats(
+													archivedBudgets.map(
+														( { id } ) =>
+															getBudgetStats( id )
+													)
+												) }
+												isOpen={ showArchived }
+												onToggle={ () =>
+													setShowArchived(
+														! showArchived
+													)
+												}
+												controls={ ARCHIVED_ROWS_ID }
+												toggleRef={ archivedToggle }
+											/>
+										) }
 									</tbody>
+									{ showArchived &&
+										archivedBudgets.length > 0 && (
+											<tbody id={ ARCHIVED_ROWS_ID }>
+												{ archivedBudgets.map(
+													renderBudgetRow
+												) }
+											</tbody>
+										) }
 									<tfoot>
 										<tr
 											style={ {
