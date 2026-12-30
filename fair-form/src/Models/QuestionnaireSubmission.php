@@ -7,6 +7,8 @@
 
 namespace FairForm\Models;
 
+use FairEventsShared\Participants\LinkState;
+
 defined( 'WPINC' ) || die;
 
 /**
@@ -94,6 +96,14 @@ class QuestionnaireSubmission {
 	public $form_title;
 
 	/**
+	 * Why participant_id is empty, a LinkState value; null when the caller
+	 * doesn't say, which for a new submission means it never had one.
+	 *
+	 * @var string|null
+	 */
+	public $participant_link_state;
+
+	/**
 	 * Ticket the submission was collected for (fair-events ticket unit),
 	 * or null when it has none.
 	 *
@@ -142,6 +152,8 @@ class QuestionnaireSubmission {
 			$this->participant_id = null;
 		}
 
+		$this->participant_link_state = isset( $data['participant_link_state'] ) ? (string) $data['participant_link_state'] : null;
+
 		$this->event_date_id = isset( $data['event_date_id'] ) ? (int) $data['event_date_id'] : null;
 		$this->post_id       = isset( $data['post_id'] ) ? (int) $data['post_id'] : null;
 		$this->title         = isset( $data['title'] ) ? $data['title'] : '';
@@ -180,6 +192,12 @@ class QuestionnaireSubmission {
 		if ( null !== $this->participant_id ) {
 			$data   = array_merge( array( 'participant_id' => (int) $this->participant_id ), $data );
 			$format = array_merge( array( '%d' ), $format );
+		}
+
+		// An existing submission's state changes only with its link.
+		if ( ! $this->id ) {
+			$data['participant_link_state'] = LinkState::for_new( $this->participant_id, $this->participant_link_state );
+			$format[]                       = '%s';
 		}
 
 		if ( null !== $this->event_date_id ) {

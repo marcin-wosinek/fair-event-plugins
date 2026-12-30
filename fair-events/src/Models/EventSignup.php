@@ -7,6 +7,10 @@
 
 namespace FairEvents\Models;
 
+use FairEventsShared\Participants\LinkCleanup;
+use FairEventsShared\Participants\LinkedRecords;
+use FairEventsShared\Participants\LinkState;
+
 defined( 'WPINC' ) || die;
 
 /**
@@ -59,25 +63,27 @@ class EventSignup {
 	public static function save_in_transaction( array $data ) {
 		global $wpdb;
 
-		$status = $data['status'] ?? 'confirmed';
+		$status         = $data['status'] ?? 'confirmed';
+		$participant_id = ! empty( $data['participant_id'] ) ? (int) $data['participant_id'] : null;
 
 		$inserted = $wpdb->insert(
 			$wpdb->prefix . 'fair_events_signups',
 			array(
-				'event_date_id'      => (int) ( $data['event_date_id'] ?? 0 ),
-				'ticket_type_id'     => isset( $data['ticket_type_id'] ) && $data['ticket_type_id'] ? (int) $data['ticket_type_id'] : null,
-				'name'               => $data['name'] ?? '',
-				'surname'            => (string) ( $data['surname'] ?? '' ),
-				'email'              => $data['email'] ?? '',
-				'quantity'           => max( 1, (int) ( $data['quantity'] ?? 1 ) ),
-				'mailing_opt_in'     => (int) ( $data['mailing_opt_in'] ?? 0 ),
-				'amount'             => (float) ( $data['amount'] ?? 0.00 ),
-				'status'             => $status,
-				'participant_id'     => isset( $data['participant_id'] ) && $data['participant_id'] ? (int) $data['participant_id'] : null,
-				'payment_expires_at' => 'pending_payment' === $status ? self::new_hold_expiry() : null,
-				'created_at'         => current_time( 'mysql' ),
+				'event_date_id'          => (int) ( $data['event_date_id'] ?? 0 ),
+				'ticket_type_id'         => isset( $data['ticket_type_id'] ) && $data['ticket_type_id'] ? (int) $data['ticket_type_id'] : null,
+				'name'                   => $data['name'] ?? '',
+				'surname'                => (string) ( $data['surname'] ?? '' ),
+				'email'                  => $data['email'] ?? '',
+				'quantity'               => max( 1, (int) ( $data['quantity'] ?? 1 ) ),
+				'mailing_opt_in'         => (int) ( $data['mailing_opt_in'] ?? 0 ),
+				'amount'                 => (float) ( $data['amount'] ?? 0.00 ),
+				'status'                 => $status,
+				'participant_id'         => $participant_id,
+				'participant_link_state' => LinkState::for_new( $participant_id ),
+				'payment_expires_at'     => 'pending_payment' === $status ? self::new_hold_expiry() : null,
+				'created_at'             => current_time( 'mysql' ),
 			),
-			array( '%d', '%d', '%s', '%s', '%s', '%d', '%d', '%f', '%s', '%d', '%s', '%s' )
+			array( '%d', '%d', '%s', '%s', '%s', '%d', '%d', '%f', '%s', '%d', '%s', '%s', '%s' )
 		);
 
 		if ( ! $inserted ) {
@@ -247,26 +253,66 @@ class EventSignup {
 	/**
 	 * Link a signup row to a fair-audience Participant.
 	 *
+	 * Fills an empty link only when the signup is known to never have had
+	 * one: a cleared link, or one empty for an unknown reason, stays empty
+	 * (#2943).
+	 *
 	 * @param int $signup_id      Signup row ID.
 	 * @param int $participant_id Participant ID.
-	 * @return bool
+	 * @return bool Whether the signup names the participant now.
 	 */
 	public static function update_participant( int $signup_id, int $participant_id ) {
 		global $wpdb;
 
 		$table = $wpdb->prefix . 'fair_events_signups';
 
-		$updated = (bool) $wpdb->update(
-			$table,
-			array( 'participant_id' => $participant_id ),
-			array( 'id' => $signup_id ),
-			array( '%d' ),
-			array( '%d' )
+		$wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET participant_id = %d, participant_link_state = %s WHERE id = %d AND ( participant_id IS NOT NULL OR participant_link_state = %s )',
+				$table,
+				$participant_id,
+				LinkState::LINKED,
+				$signup_id,
+				LinkState::NEVER_LINKED
+			)
 		);
+
+		$signup = self::get_by_id( $signup_id );
+		if ( ! $signup || (int) $signup->participant_id !== $participant_id ) {
+			return false;
+		}
 
 		EventTicket::link_purchaser( $signup_id, $participant_id );
 
-		return $updated;
+		return true;
+	}
+
+	/**
+	 * Whether a signup's participant may be decided by automatic matching:
+	 * it already names one, or is known to never have had one.
+	 *
+	 * @param object $signup Signup row.
+	 * @return bool
+	 */
+	public static function accepts_participant( $signup ) {
+		return ! empty( $signup->participant_id ) || LinkState::can_fill( null, $signup->participant_link_state ?? null );
+	}
+
+	/**
+	 * The link state records derived from several signups start with while
+	 * they name no participant: never linked only when every signup accepts
+	 * one.
+	 *
+	 * @param object[] $signups Signup rows.
+	 * @return string LinkState value.
+	 */
+	public static function derived_link_state( array $signups ) {
+		foreach ( $signups as $signup ) {
+			if ( ! self::accepts_participant( $signup ) ) {
+				return LinkState::for_empty( $signup->participant_link_state ?? null );
+			}
+		}
+		return LinkState::NEVER_LINKED;
 	}
 
 	/**
@@ -886,28 +932,16 @@ class EventSignup {
 	}
 
 	/**
-	 * Scrub signup-owned personal data linked to a participant.
+	 * Remove an anonymized participant from signups, tickets and transfers.
+	 * Kept for Fair Audience versions that call it directly; newer ones use
+	 * the cleanup handler (Services\ParticipantCleanup).
 	 *
 	 * @param int $participant_id Participant ID.
-	 * @return int Number of rows anonymized.
+	 * @return bool Whether nothing names the participant any more.
 	 */
 	public static function anonymize_by_participant_id( int $participant_id ) {
-		global $wpdb;
+		$result = LinkCleanup::clear( LinkedRecords::EVENTS, $participant_id, LinkCleanup::ANONYMIZE, PHP_INT_MAX );
 
-		EventTicket::anonymize_participant( $participant_id );
-
-		return (int) $wpdb->update(
-			$wpdb->prefix . 'fair_events_signups',
-			array(
-				'name'           => '',
-				'surname'        => '',
-				'email'          => '',
-				'mailing_opt_in' => 0,
-				'participant_id' => null,
-			),
-			array( 'participant_id' => $participant_id ),
-			array( '%s', '%s', '%s', '%d', '%d' ),
-			array( '%d' )
-		);
+		return LinkCleanup::COMPLETE === $result['status'];
 	}
 }

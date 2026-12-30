@@ -9,6 +9,7 @@
 
 namespace FairFinance\Models;
 
+use FairEventsShared\Participants\LinkState;
 use FairFinance\Database\Schema;
 use FairFinance\Services\BudgetProtection;
 use FairFinance\Services\SettledSales;
@@ -136,6 +137,13 @@ class FinancialEntry {
 	 * @var int|null
 	 */
 	public $participant_id;
+
+	/**
+	 * Why participant_id is empty, a LinkState value (#2943).
+	 *
+	 * @var string
+	 */
+	public $participant_link_state = LinkState::UNKNOWN;
 
 	/**
 	 * Where the money for this operation came from or went to:
@@ -1649,7 +1657,7 @@ class FinancialEntry {
 	 * @param string $entry_date       Entry date (Y-m-d format).
 	 * @param int    $source_budget_id Source budget ID (cost leg).
 	 * @param int    $target_budget_id Target budget ID (income leg).
-	 * @param array  $details          Optional `description`, `event_url`, `event_date_id`, `participant_id`, `tag` and,
+	 * @param array  $details          Optional `description`, `event_url`, `event_date_id`, `participant_id`, `participant_link_state`, `tag` and,
 	 *                                 for a transfer made by archiving a budget, that budget's `archive_budget_id`.
 	 * @return int|false The parent entry ID, or false when any write failed.
 	 */
@@ -1663,19 +1671,20 @@ class FinancialEntry {
 		$written = $wpdb->insert(
 			$table_name,
 			array(
-				'amount'            => abs( (float) $amount ),
-				'entry_type'        => 'transfer',
-				'entry_date'        => $entry_date,
-				'description'       => $description,
-				'participant_id'    => ! empty( $details['participant_id'] ) ? (int) $details['participant_id'] : null,
-				'tag'               => $tag,
+				'amount'                 => abs( (float) $amount ),
+				'entry_type'             => 'transfer',
+				'entry_date'             => $entry_date,
+				'description'            => $description,
+				'participant_id'         => ! empty( $details['participant_id'] ) ? (int) $details['participant_id'] : null,
+				'participant_link_state' => LinkState::for_new( $details['participant_id'] ?? null, $details['participant_link_state'] ?? null ),
+				'tag'                    => $tag,
 				// Creation metadata is server-derived: the authenticated user and
 				// an explicit UTC instant, never values from the request.
-				'created_by'        => get_current_user_id() ? get_current_user_id() : null,
-				'created_at'        => current_time( 'mysql', true ),
-				'archive_budget_id' => ! empty( $details['archive_budget_id'] ) ? (int) $details['archive_budget_id'] : null,
+				'created_by'             => get_current_user_id() ? get_current_user_id() : null,
+				'created_at'             => current_time( 'mysql', true ),
+				'archive_budget_id'      => ! empty( $details['archive_budget_id'] ) ? (int) $details['archive_budget_id'] : null,
 			),
-			array( '%f', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%d' )
+			array( '%f', '%s', '%s', '%s', '%d', '%s', '%s', '%d', '%s', '%d' )
 		);
 
 		if ( ! $written ) {
@@ -1804,6 +1813,10 @@ class FinancialEntry {
 		if ( array_key_exists( 'participant_id', $details ) ) {
 			$parent_data['participant_id'] = $details['participant_id'] ? (int) $details['participant_id'] : null;
 			$parent_formats[]              = '%d';
+
+			// An organizer's choice: a removed participant stays removed.
+			$parent_data['participant_link_state'] = $details['participant_id'] ? LinkState::LINKED : LinkState::CLEARED;
+			$parent_formats[]                      = '%s';
 		}
 		if ( array_key_exists( 'event_url', $details ) ) {
 			$leg_data['event_url'] = $details['event_url'] ? $details['event_url'] : null;
@@ -2305,29 +2318,30 @@ class FinancialEntry {
 	 * @return FinancialEntry Entry object.
 	 */
 	private static function hydrate( $row ) {
-		$entry                     = new self();
-		$entry->id                 = (int) $row->id;
-		$entry->amount             = (float) $row->amount;
-		$entry->entry_type         = $row->entry_type;
-		$entry->entry_date         = $row->entry_date;
-		$entry->description        = $row->description;
-		$entry->budget_id          = $row->budget_id ? (int) $row->budget_id : null;
-		$entry->transaction_id     = $row->transaction_id ? (int) $row->transaction_id : null;
-		$entry->external_reference = isset( $row->external_reference ) ? $row->external_reference : null;
-		$entry->parent_entry_id    = isset( $row->parent_entry_id ) && $row->parent_entry_id ? (int) $row->parent_entry_id : null;
-		$entry->event_url          = isset( $row->event_url ) ? $row->event_url : null;
-		$entry->event_date_id      = isset( $row->event_date_id ) && $row->event_date_id ? (int) $row->event_date_id : null;
-		$entry->participant_id     = isset( $row->participant_id ) && $row->participant_id ? (int) $row->participant_id : null;
-		$entry->tag                = isset( $row->tag ) ? $row->tag : null;
-		$entry->payment_source     = isset( $row->payment_source ) ? self::normalize_payment_source( $row->payment_source ) : null;
-		$entry->payer_name         = isset( $row->payer_name ) ? $row->payer_name : null;
-		$entry->import_source      = isset( $row->import_source ) ? $row->import_source : null;
-		$entry->imported_at        = isset( $row->imported_at ) ? $row->imported_at : null;
-		$entry->bank_account_id    = isset( $row->bank_account_id ) && $row->bank_account_id ? (int) $row->bank_account_id : null;
-		$entry->created_by         = isset( $row->created_by ) && $row->created_by ? (int) $row->created_by : null;
-		$entry->archive_budget_id  = isset( $row->archive_budget_id ) && $row->archive_budget_id ? (int) $row->archive_budget_id : null;
-		$entry->created_at         = $row->created_at;
-		$entry->updated_at         = $row->updated_at;
+		$entry                         = new self();
+		$entry->id                     = (int) $row->id;
+		$entry->amount                 = (float) $row->amount;
+		$entry->entry_type             = $row->entry_type;
+		$entry->entry_date             = $row->entry_date;
+		$entry->description            = $row->description;
+		$entry->budget_id              = $row->budget_id ? (int) $row->budget_id : null;
+		$entry->transaction_id         = $row->transaction_id ? (int) $row->transaction_id : null;
+		$entry->external_reference     = isset( $row->external_reference ) ? $row->external_reference : null;
+		$entry->parent_entry_id        = isset( $row->parent_entry_id ) && $row->parent_entry_id ? (int) $row->parent_entry_id : null;
+		$entry->event_url              = isset( $row->event_url ) ? $row->event_url : null;
+		$entry->event_date_id          = isset( $row->event_date_id ) && $row->event_date_id ? (int) $row->event_date_id : null;
+		$entry->participant_id         = isset( $row->participant_id ) && $row->participant_id ? (int) $row->participant_id : null;
+		$entry->participant_link_state = isset( $row->participant_link_state ) ? (string) $row->participant_link_state : LinkState::UNKNOWN;
+		$entry->tag                    = isset( $row->tag ) ? $row->tag : null;
+		$entry->payment_source         = isset( $row->payment_source ) ? self::normalize_payment_source( $row->payment_source ) : null;
+		$entry->payer_name             = isset( $row->payer_name ) ? $row->payer_name : null;
+		$entry->import_source          = isset( $row->import_source ) ? $row->import_source : null;
+		$entry->imported_at            = isset( $row->imported_at ) ? $row->imported_at : null;
+		$entry->bank_account_id        = isset( $row->bank_account_id ) && $row->bank_account_id ? (int) $row->bank_account_id : null;
+		$entry->created_by             = isset( $row->created_by ) && $row->created_by ? (int) $row->created_by : null;
+		$entry->archive_budget_id      = isset( $row->archive_budget_id ) && $row->archive_budget_id ? (int) $row->archive_budget_id : null;
+		$entry->created_at             = $row->created_at;
+		$entry->updated_at             = $row->updated_at;
 
 		// Load transaction IDs from junction table when connector is active.
 		if ( $entry->id && class_exists( '\\FairPaymentsConnector\\Models\\EntryTransaction' ) ) {

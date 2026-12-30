@@ -158,6 +158,16 @@ class Plugin {
 		// rejection of a checkout's nonce before the handler runs (#2583).
 		\FairEvents\Services\CheckoutDiagnostics::init();
 		\FairEvents\Services\TicketRefunds::init();
+
+		// Clear deleted participants from signups, tickets and transfers. While
+		// Fair Events takes payments itself, it also stands in for the
+		// Connector on the shared transactions (#2943).
+		\FairEventsShared\Participants\CleanupOwner::register( \FairEventsShared\Participants\LinkedRecords::EVENTS );
+		\FairEventsShared\Participants\CleanupOwner::register(
+			\FairEventsShared\Participants\LinkedRecords::PAYMENTS,
+			null,
+			array( \FairEvents\Payments\PaymentGateway::class, 'is_standalone' )
+		);
 	}
 
 	/**

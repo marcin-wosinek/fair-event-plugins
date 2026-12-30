@@ -138,7 +138,8 @@ class Installer {
 	 * deletions left nothing to mark or follow (#2927). The 3.68.0 ticket
 	 * moves table starts empty: only moves requested after the upgrade
 	 * leave a receipt (#2952). So does the 3.69.0 ticket creations table
-	 * (#2955).
+	 * (#2955). The 3.70.0 participant link states default to 'unknown':
+	 * nobody recorded why older empty links are empty (#2943).
 	 *
 	 * @return string[] Statements for dbDelta().
 	 */

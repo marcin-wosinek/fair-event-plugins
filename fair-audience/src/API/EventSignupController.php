@@ -343,7 +343,9 @@ class EventSignupController extends WP_REST_Controller {
 			$participant = $this->participant_repository->get_by_user_id( $user_id );
 		}
 
-		if ( ! $participant ) {
+		// A link sent before the person's data was deleted no longer signs
+		// anyone up: the profile can't get new records (#2943).
+		if ( ! $participant || $participant->anonymized_at ) {
 			return new WP_Error(
 				'no_participant',
 				__( 'Could not find your participant profile.', 'fair-audience' ),

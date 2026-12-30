@@ -1249,17 +1249,18 @@ class GetTicketsController extends WP_REST_Controller {
 		$transaction_id = \FairEvents\Payments\PaymentGateway::create_transaction(
 			$payment['line_items'],
 			array(
-				'currency'        => $payment['currency'],
-				'description'     => $payment['description'],
-				'event_date_id'   => (int) $payment['event_date_id'],
-				'post_id'         => $this->resolve_event_post_id( (int) $payment['event_date_id'] ),
-				'user_id'         => $user_id ? $user_id : null,
-				'participant_id'  => $this->resolve_transaction_participant_id( $signup_ids, $email, (string) $request->get_param( 'participant_token' ), $request_context ),
-				'email'           => $email,
+				'currency'               => $payment['currency'],
+				'description'            => $payment['description'],
+				'event_date_id'          => (int) $payment['event_date_id'],
+				'post_id'                => $this->resolve_event_post_id( (int) $payment['event_date_id'] ),
+				'user_id'                => $user_id ? $user_id : null,
+				'participant_id'         => $this->resolve_transaction_participant_id( $signup_ids, $email, (string) $request->get_param( 'participant_token' ), $request_context ),
+				'email'                  => $email,
+				'participant_link_state' => \FairEvents\Models\EventSignup::derived_link_state( $signups ),
 				// The amount the signups were saved with; a transaction for
 				// any other total is refused.
-				'expected_amount' => LineItemTotals::normalize_amount( $checkout['context']['amount'] ),
-				'metadata'        => array_merge(
+				'expected_amount'        => LineItemTotals::normalize_amount( $checkout['context']['amount'] ),
+				'metadata'               => array_merge(
 					array(
 						'source'        => 'fair-events-get-tickets',
 						'event_date_id' => (int) $payment['event_date_id'],
@@ -3590,14 +3591,15 @@ class GetTicketsController extends WP_REST_Controller {
 		$new_transaction_id = \FairEvents\Payments\PaymentGateway::create_transaction(
 			$line_items,
 			array(
-				'currency'       => $transaction->currency,
-				'description'    => $transaction->description,
-				'event_date_id'  => $event_date_id,
-				'post_id'        => $this->resolve_event_post_id( $event_date_id ),
-				'user_id'        => $user_id ? $user_id : null,
-				'participant_id' => $this->resolve_transaction_participant_id( $new_signup_ids, $buyer_email, '', $request_context ),
-				'email'          => $buyer_email,
-				'metadata'       => array_merge(
+				'currency'               => $transaction->currency,
+				'description'            => $transaction->description,
+				'event_date_id'          => $event_date_id,
+				'post_id'                => $this->resolve_event_post_id( $event_date_id ),
+				'user_id'                => $user_id ? $user_id : null,
+				'participant_id'         => $this->resolve_transaction_participant_id( $new_signup_ids, $buyer_email, '', $request_context ),
+				'email'                  => $buyer_email,
+				'participant_link_state' => \FairEvents\Models\EventSignup::derived_link_state( $signup_rows ),
+				'metadata'               => array_merge(
 					array(
 						'source'                  => 'fair-events-get-tickets',
 						'event_date_id'           => $event_date_id,

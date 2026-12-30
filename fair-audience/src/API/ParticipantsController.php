@@ -15,6 +15,8 @@ use FairAudience\Database\ParticipantFeedRepository;
 use FairAudience\Models\Participant;
 use FairAudience\Services\EmailService;
 use FairAudience\Services\MailingRequests;
+use FairEventsShared\Participants\LinkCleanup;
+use FairAudience\Services\ParticipantCleanup;
 use FairAudience\Services\ManageSubscriptionToken;
 use FairAudience\Services\WeeklyFeeds;
 use WP_REST_Controller;
@@ -160,9 +162,14 @@ class ParticipantsController extends WP_REST_Controller {
 					'callback'            => array( $this, 'delete_item' ),
 					'permission_callback' => array( $this, 'delete_item_permissions_check' ),
 					'args'                => array(
-						'id' => array(
+						'id'              => array(
 							'type'     => 'integer',
 							'required' => true,
+						),
+						'erase_responses' => array(
+							'description' => __( 'Also erase the form responses linked to the profile.', 'fair-audience' ),
+							'type'        => 'boolean',
+							'default'     => false,
 						),
 					),
 				),
@@ -725,6 +732,15 @@ class ParticipantsController extends WP_REST_Controller {
 			);
 		}
 
+		// Its records were detached for good; a new person needs a new profile.
+		if ( $participant->anonymized_at ) {
+			return new WP_Error(
+				'participant_anonymized',
+				__( 'The personal data of this profile was deleted. Add a new participant instead of editing it.', 'fair-audience' ),
+				array( 'status' => 409 )
+			);
+		}
+
 		// Normalize email: convert empty string to null.
 		$new_email = $this->normalize_email( $request->get_param( 'email' ) );
 
@@ -896,32 +912,40 @@ class ParticipantsController extends WP_REST_Controller {
 			);
 		}
 
-		$requests = new MailingRequests();
-		$deleted  = $requests->locked(
-			(int) $id,
-			static function () use ( $requests, $participant, $id ) {
-				// The profile holds the only record of a withdrawal still to be logged.
-				if ( ! $requests->record_unlogged( (int) $id ) ) {
-					return 'unlogged';
-				}
-
-				$deleted = $requests->transaction(
+		$outcome = '';
+		$result  = ( new ParticipantCleanup() )->remove(
+			$participant,
+			$request->get_param( 'erase_responses' ) ? LinkCleanup::DELETE_WITH_RESPONSES : LinkCleanup::DELETE,
+			static function () use ( $participant, $id, &$outcome ) {
+				$requests = new MailingRequests();
+				$outcome  = $requests->locked(
+					(int) $id,
 					static function () use ( $requests, $participant, $id ) {
-						// Pending confirmations belong to the deleted profile.
-						return $participant->delete() && $requests->forget( (int) $id );
+						// The profile holds the only record of a withdrawal still to be logged.
+						if ( ! $requests->record_unlogged( (int) $id ) ) {
+							return 'unlogged';
+						}
+
+						$deleted = $requests->transaction(
+							static function () use ( $requests, $participant, $id ) {
+								// Pending confirmations belong to the deleted profile.
+								return $participant->delete() && $requests->forget( (int) $id );
+							}
+						);
+						return $deleted ? 'deleted' : 'failed';
 					}
 				);
-				return $deleted ? 'deleted' : 'failed';
+				return 'deleted' === $outcome;
 			}
 		);
-		if ( 'unlogged' === $deleted ) {
+		if ( 'unlogged' === $outcome ) {
 			return new WP_Error(
 				'consent_record_pending',
 				__( 'The participant was not deleted, because the record of their mailing withdrawal could not be saved yet. Please try again later.', 'fair-audience' ),
 				array( 'status' => 503 )
 			);
 		}
-		if ( 'deleted' !== $deleted ) {
+		if ( ! $result['done'] ) {
 			return new WP_Error(
 				'deletion_failed',
 				__( 'Failed to delete participant.', 'fair-audience' ),
@@ -935,6 +959,8 @@ class ParticipantsController extends WP_REST_Controller {
 		return rest_ensure_response(
 			array(
 				'message' => __( 'Participant deleted successfully.', 'fair-audience' ),
+				// Plugins whose records still name the deleted profile.
+				'pending' => $result['pending'],
 			)
 		);
 	}

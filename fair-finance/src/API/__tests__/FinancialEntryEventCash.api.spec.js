@@ -10,6 +10,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
+import { runScriptAsync } from '../../../../e2e/support/wp-cli.js';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -1250,6 +1251,55 @@ test.describe( 'cash settlement', () => {
 			settled_cash_income: 100,
 			net_cash_movement: 0,
 		} );
+	} );
+
+	test( 'a sale converted after its participant was deleted stays without one', async () => {
+		const site = await setup();
+		const person = await ok(
+			'post',
+			'/wp-json/fair-audience/v1/participants',
+			{ name: 'Synthetic', email: `settled-${ suffix }@example.test` }
+		);
+		const income = await createEntry( {
+			amount: 100,
+			event_date_id: site.event,
+			payment_source: 'event_cash',
+		} );
+		const cleanup = ( action, input ) =>
+			runScriptAsync(
+				'participant-cleanup.php',
+				'E2E_PARTICIPANT_CLEANUP',
+				[ action, JSON.stringify( input ) ]
+			);
+		const stored = async ( id ) =>
+			( await cleanup( 'state', { entries: [ id ] } ) ).entries[ 0 ];
+		// Only older entries that aren't transfers name a participant.
+		await cleanup( 'raw', [
+			{
+				kind: 'entries',
+				id: income.id,
+				participant_id: person.id,
+				state: 'linked',
+			},
+		] );
+
+		await ok(
+			'delete',
+			`/wp-json/fair-audience/v1/participants/${ person.id }`
+		);
+		const cleared = {
+			participant_id: null,
+			participant_link_state: 'cleared',
+			amount: '100.00',
+		};
+		expect( await stored( income.id ) ).toMatchObject( cleared );
+
+		const sale = await settle(
+			saleData( site, { replaces_entry_id: income.id } )
+		);
+		expect( await stored( sale.settlement.transfer_id ) ).toMatchObject(
+			cleared
+		);
 	} );
 
 	test( 'refuses to convert anything but unlinked cash income of the event', async () => {

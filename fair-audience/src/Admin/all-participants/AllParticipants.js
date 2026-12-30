@@ -27,6 +27,7 @@ import {
 	personFromProfile,
 } from '../components/participantIdentity.js';
 import AudienceMigrationMenu from './AudienceMigrationMenu.js';
+import ParticipantCleanup from './ParticipantCleanup.js';
 import { parseListLocation, replaceListLocation } from './listLocation.js';
 
 const EMAIL_PROFILE_LABELS = {
@@ -82,6 +83,7 @@ export default function AllParticipants() {
 	const [ deleteItems, setDeleteItems ] = useState( null );
 	const [ resendResult, setResendResult ] = useState( null );
 	const [ snackbar, setSnackbar ] = useState( null );
+	const [ cleanupKey, setCleanupKey ] = useState( 0 );
 	const [ errorMessage, setErrorMessage ] = useState( null );
 
 	// Events popover state.
@@ -454,6 +456,7 @@ export default function AllParticipants() {
 	// could not be deleted stays selected, and in the popup with the reason.
 	const handleDeleted = ( deleted, remaining ) => {
 		refresh();
+		setCleanupKey( ( key ) => key + 1 );
 		setSelection( remaining.map( ( participant ) => participant.id ) );
 
 		if ( remaining.length > 0 ) {
@@ -676,6 +679,10 @@ export default function AllParticipants() {
 			<AudienceMigrationMenu
 				onMessage={ setSnackbar }
 				onImported={ refresh }
+			/>
+			<ParticipantCleanup
+				refreshKey={ cleanupKey }
+				onAnonymized={ refresh }
 			/>
 			<hr className="wp-header-end" />
 

@@ -37,6 +37,7 @@ class Schema {
 		return "CREATE TABLE $table_name (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			participant_id BIGINT UNSIGNED NULL,
+			participant_link_state VARCHAR(20) NOT NULL DEFAULT 'unknown',
 			event_date_id BIGINT UNSIGNED DEFAULT NULL,
 			post_id BIGINT UNSIGNED DEFAULT NULL,
 			title VARCHAR(255) DEFAULT '',

@@ -37,6 +37,7 @@ class Cron {
 	public const OWNED_HOOKS = array(
 		\FairAudience\Hooks\PaymentHooks::CLEANUP_HOOK,
 		\FairAudience\Hooks\PendingSubscriptionTimeoutHooks::CRON_HOOK,
+		'fair_audience_participant_cleanup',
 		// Former weekly events email, now scheduled by Fair Events.
 		\FairAudience\Services\WeeklyDigestMailer::LEGACY_CRON_HOOK,
 	);

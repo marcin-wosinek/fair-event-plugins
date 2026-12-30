@@ -109,6 +109,9 @@ class Plugin {
 		// this plugin's former cron event.
 		\FairAudience\Services\WeeklyDigestMailer::init();
 
+		// Retry what other plugins still owe deleted participants (#2943).
+		\FairAudience\Services\ParticipantCleanup::init();
+
 		// Initialize the pending-subscription timeout sweep cron.
 		\FairAudience\Hooks\PendingSubscriptionTimeoutHooks::init();
 
@@ -172,6 +175,9 @@ class Plugin {
 
 		$participant_migration_controller = new \FairAudience\API\ParticipantMigrationController();
 		$participant_migration_controller->register_routes();
+
+		$participant_cleanup_controller = new \FairAudience\API\ParticipantCleanupController();
+		$participant_cleanup_controller->register_routes();
 
 		$event_participants_controller = new \FairAudience\API\EventParticipantsController();
 		$event_participants_controller->register_routes();

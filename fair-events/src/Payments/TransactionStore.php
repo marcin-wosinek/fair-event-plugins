@@ -9,6 +9,7 @@
 
 namespace FairEvents\Payments;
 
+use FairEventsShared\Participants\LinkState;
 use FairEventsShared\LineItemTotals;
 use FairEventsShared\Payments\IntegrationFee;
 use FairEventsShared\Payments\MollieGrant;
@@ -102,24 +103,25 @@ class TransactionStore {
 		$inserted = $wpdb->insert(
 			PaymentTables::transactions(),
 			array(
-				'mollie_payment_id' => '',
-				'post_id'           => $data['post_id'] ?? null,
-				'event_date_id'     => $data['event_date_id'] ?? null,
-				'user_id'           => $data['user_id'] ?? null,
-				'participant_id'    => $data['participant_id'] ?? null,
-				'amount'            => $data['amount'],
-				'currency'          => $data['currency'],
-				'application_fee'   => IntegrationFee::calculate( $data['amount'], $now ),
-				'status'            => 'draft',
-				'testmode'          => 'live' === MollieGrant::mode() ? 0 : 1,
-				'description'       => $data['description'] ?? '',
-				'redirect_url'      => '',
-				'webhook_url'       => '',
-				'checkout_url'      => '',
-				'metadata'          => is_array( $metadata ) ? wp_json_encode( $metadata ) : (string) $metadata,
-				'access_token'      => $data['access_token'],
+				'mollie_payment_id'      => '',
+				'post_id'                => $data['post_id'] ?? null,
+				'event_date_id'          => $data['event_date_id'] ?? null,
+				'user_id'                => $data['user_id'] ?? null,
+				'participant_id'         => $data['participant_id'] ?? null,
+				'participant_link_state' => LinkState::for_new( $data['participant_id'] ?? null, $data['participant_link_state'] ?? null ),
+				'amount'                 => $data['amount'],
+				'currency'               => $data['currency'],
+				'application_fee'        => IntegrationFee::calculate( $data['amount'], $now ),
+				'status'                 => 'draft',
+				'testmode'               => 'live' === MollieGrant::mode() ? 0 : 1,
+				'description'            => $data['description'] ?? '',
+				'redirect_url'           => '',
+				'webhook_url'            => '',
+				'checkout_url'           => '',
+				'metadata'               => is_array( $metadata ) ? wp_json_encode( $metadata ) : (string) $metadata,
+				'access_token'           => $data['access_token'],
 			),
-			array( '%s', '%d', '%d', '%d', '%d', '%f', '%s', '%f', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%d', '%d', '%d', '%d', '%s', '%f', '%s', '%f', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 		if ( ! $inserted ) {
 			return 0;

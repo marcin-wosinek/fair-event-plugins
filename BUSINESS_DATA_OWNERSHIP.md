@@ -288,19 +288,21 @@ refusals, a failure at each step, retry and concurrency for both transitions.
   [REGISTRATION_PROFILE_LINKING.md](./REGISTRATION_PROFILE_LINKING.md).
 - **Retired** in two ways that differ:
     - `ParticipantAnonymizationService` (the person's own request) blanks the
-      profile, keeps its row and clears identity in the other plugins' records.
-      It asks Fair Form to erase the linked responses first. If that fails, it
-      reports the failure and leaves the profile unchanged. The consent history
-      and entries still to be written go in the same transaction as the profile's
-      identity. Calling it again is
-      safe, also for a profile that is already anonymized. It also deletes the
+      profile, marks it with `anonymized_at` and keeps its row. A marked
+      profile can't be edited or get new records. The consent history and
+      entries still to be written go in the same transaction as the profile's
+      identity. It also deletes the
       person's links and answers in the tables of the retired Polls feature
       (`Database\LegacyPollRecords`), with or without Fair Audience
       Experimental. An upgrade keeps those tables; nothing else reads or
       writes them, and a new installation has none.
     - Deletion by an organizer removes the profile, its feeds and pending
       confirmations. It is refused while a withdrawal of that person is still to
-      be logged. The consent history stays. Registrations, answers and transactions keep the old ID (E11).
+      be logged. The consent history stays. The organizer can choose to erase
+      the linked form responses too.
+    - Both go through `Services\ParticipantCleanup::remove()`, which has every
+      owner clean up its own records:
+      [Removing a person from other records](#removing-a-person-from-other-records).
 - **Consumers may** store `participant_id` and take a name or email snapshot
   for their own record, as a registration does.
 - **Fair Form** passes the typed email to `Services\FormSubmissions` and stores
@@ -310,6 +312,69 @@ refusals, a failure at each step, retry and concurrency for both transitions.
 - **Without Fair Audience,** registrations keep their own name and email, and
   Fair Form stores answers with no participant. Reactivating it links none of
   them: a matching email doesn't prove who registered.
+
+#### Removing a person from other records
+
+When a profile is deleted or anonymized, each owner changes its own records
+(#2943). Amounts, currencies, statuses and dates never change.
+
+| Record                                 | Owner                   | Profile deleted                                      | Profile anonymized                                  |
+| -------------------------------------- | ----------------------- | ---------------------------------------------------- | --------------------------------------------------- |
+| Registrations, tickets, transfers      | Fair Events             | Link cleared; the name and email typed for it stay   | Link cleared; name, surname and email cleared       |
+| Form responses                         | Fair Form               | Link cleared, or erased when the organizer chose it  | Erased with their answers                           |
+| Transactions                           | Fair Payments Connector | Link cleared, also in the metadata                   | Also the buyer's identity in the metadata           |
+| Finance entries                        | Fair Finance            | Link cleared                                         | Link cleared                                        |
+
+On a ticket and a transfer each role has its own link. Only the removed
+person's is cleared. While Fair Events takes payments without the Connector, it
+stands in as the owner of transactions.
+
+**Why a link is empty.** Every nullable link has a state column beside it
+(`participant_link_state`, `purchaser_link_state` and so on), with a value from
+`FairEventsShared\Participants\LinkState`:
+
+- `linked`: it names a participant.
+- `never_linked`: the record was created without one, and says so.
+- `cleared`: it was emptied on purpose. Who it named is not kept.
+- `unknown`: the record is older than the states.
+
+**Only `never_linked` may be filled automatically.** A matching email never
+settles the others. The ID and its state change in one statement. A record
+derived from another one, such as a transaction or an entry, takes over a
+`cleared` state.
+
+**The handler contract.** An owner calls `CleanupOwner::register()` with its
+slug and a handler: `( int $participant_id, string $action, int $limit ): array`.
+
+- `$action` is `delete`, `delete_responses` or `anonymize` (`LinkCleanup`).
+- It changes at most `$limit` rows of its own plugin and is safe to repeat.
+- It answers with `LinkCleanup::acknowledge()`: `complete` only when nothing it
+  stores names the participant, `partial` when more is left. Any other answer,
+  an exception or no handler leaves the work pending.
+
+**The queue.** `fair_audience_participant_cleanup` holds one row per
+participant and plugin: the ID, action, dates and status, no contact details.
+
+- Rows are prepared before the profile changes and count only once it did. A
+  request that stopped half-way is settled by what the profile looks like.
+- Fair Form erases responses first while it is active. If that fails, the
+  profile stays as it was and the action can be repeated.
+- Unfinished work is tried again every five minutes, by an organizer under
+  **Data cleanup** on the participants list, and when the plugin returns. It
+  never expires and can't be dismissed.
+- For a plugin that isn't running, `LinkedRecords` only looks: no table or no
+  matching row completes the work. Tables that can't be read keep it pending.
+- A pending deletion can be raised to an anonymization. Records detached
+  before that can no longer be found.
+
+**Older links.** After an upgrade, or when Fair Audience or the owner returns,
+`LinkRepair` clears links to profiles that no longer exist, in batches that
+resume. It does nothing unless the participants can be read and there is at
+least one, and leaves work that is still queued alone. Profiles that only look
+anonymized by an earlier version are proposed to an organizer, who confirms
+each one.
+
+`fair-audience/src/API/__tests__/ParticipantCleanup.api.spec.js` covers this.
 
 ### Mailing consent
 
@@ -532,11 +597,9 @@ Fixing them is out of scope for this guide.
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | E1  | Fair Audience's `event-signup` route, and organizer edits or removals of someone already signed up, write the relationship first; Fair Events follows it (`ShadowPurchases`). Signing someone up is not included: see [Creating a ticket for a participant](#creating-a-ticket-for-a-participant)                                                                                                                       | Fair Events             | Two directions of truth for one registration. A failed sync waits for the recovery cron                                                 | #2928, #2927    |
 | E2  | Fair Audience edits, assigns and deletes existing tickets, and changes their activities and capacity marks, through Fair Events' models. Creating a ticket for an organizer, moving one and cancelling one are not included (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941           |
-| E4  | Fair Audience writes `participant_id` on transactions with SQL: `TransactionParticipantLink` (also used by `TransactionParticipantRepair`) and `PaymentHooks::backfill_participant_ids()`. Both only fill an empty value                                                                                            | Fair Payments Connector | A Connector schema change can break Fair Audience                                                                                       | #2948           |
 | E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | None yet        |
-| E11 | Organizer deletion of a profile leaves its ID in registrations, tickets, answers and transactions. Anonymization reaches Fair Events and Fair Form only while they are active, and doesn't clear `participant_id` on transactions or entries                      | Fair Audience           | References to a missing person. Personal data stays in an inactive plugin's tables                                                      | #2943           |
 | E12 | Ticket people and form respondents show the current profile beside snapshots of the original                                                                                                                                                                      | Each displaying plugin  | After a profile edit, a historical record shows two names without saying which is which                                                 | #2928           |
-| E13 | Erasing a person's responses keeps the files uploaded through them. Responses whose participant link was already cleared, and answers orphaned before #2937, are not found                                                                                        | Fair Form               | Uploaded files stay in the Media Library, where only an organizer can remove them. Detached answers can still hold personal data        | #2943 (detached responses); uploads need a ticket |
+| E13 | Erasing a person's responses keeps the files uploaded through them. Responses detached when a profile was deleted, and answers orphaned before #2937, are not found by a later erasure | Fair Form | Uploaded files stay in the Media Library, where only an organizer can remove them. Detached answers can still hold personal data until an organizer deletes them one by one | Uploads need a ticket. Detached responses are intended: the organizer is told before deleting |
 | E14 | Fair Audience's paid routes call the Connector's `TransactionAPI` directly instead of Fair Events' `PaymentGateway`                                                                                                                                               | Fair Payments Connector | They refuse payment on a site where Fair Events takes payments itself                                                                   | #2949           |
 
 When you fix an exception, remove its row and update the concept's **Today**

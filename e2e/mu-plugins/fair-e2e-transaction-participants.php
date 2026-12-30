@@ -5,8 +5,8 @@
  *              specs, loaded ONLY inside the Playwright wp-env instance.
  *              Reads a transaction's participant link and payment links,
  *              reproduces the history and conflicts production data can
- *              hold, replays the post-signup transaction hook, runs the
- *              repair, and simulates Fair Audience being inactive.
+ *              hold, replays the post-signup transaction hook, and
+ *              simulates Fair Audience being inactive.
  *
  * @package FairEventsE2E
  */
@@ -49,7 +49,7 @@ add_action(
 add_action(
 	'rest_api_init',
 	static function () {
-		if ( ! class_exists( '\FairAudience\Services\TransactionParticipantRepair' ) ) {
+		if ( ! class_exists( '\FairAudience\Services\TransactionParticipantLink' ) ) {
 			return;
 		}
 
@@ -124,8 +124,8 @@ add_action(
 		);
 
 		// Put a transaction back into a state production history can hold:
-		// a given (or no) participant link, and optionally a failed payment
-		// status.
+		// a given (or no) participant link, why it is empty, and optionally
+		// a failed payment status.
 		register_rest_route(
 			'fair-e2e/v1',
 			'/transaction-participants/transaction',
@@ -146,6 +146,16 @@ add_action(
 								$participant_id,
 								$transaction_id
 							)
+						);
+					}
+
+					if ( $request->get_param( 'link_state' ) ) {
+						$wpdb->update(
+							$transactions_table(),
+							array( 'participant_link_state' => sanitize_key( $request->get_param( 'link_state' ) ) ),
+							array( 'id' => $transaction_id ),
+							array( '%s' ),
+							array( '%d' )
 						);
 					}
 
@@ -204,21 +214,6 @@ add_action(
 					);
 
 					return rest_ensure_response( array( 'replayed' => true ) );
-				},
-			)
-		);
-
-		// Run the repair from a fresh start, as the upgrade does.
-		register_rest_route(
-			'fair-e2e/v1',
-			'/transaction-participants/repair',
-			array(
-				'methods'             => WP_REST_Server::CREATABLE,
-				'permission_callback' => $admin_only,
-				'callback'            => static function () {
-					delete_option( \FairAudience\Services\TransactionParticipantRepair::STATE_OPTION );
-
-					return rest_ensure_response( \FairAudience\Services\TransactionParticipantRepair::run_batch( 100000 ) );
 				},
 			)
 		);

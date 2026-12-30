@@ -7,6 +7,7 @@
 
 namespace FairEvents\Services;
 
+use FairEventsShared\Participants\LinkState;
 use FairEvents\Models\CheckoutKey;
 use FairEvents\Models\EventDates;
 use FairEvents\Models\EventSignup;
@@ -153,9 +154,17 @@ class CheckoutCompletion {
 		}
 
 		$signup         = EventSignup::get_by_id( $signup_id );
+		$link_state     = $signup ? EventSignup::derived_link_state( array( $signup ) ) : LinkState::UNKNOWN;
 		$participant_id = $signup && $signup->participant_id ? (int) $signup->participant_id : null;
-		$event_date     = EventDates::get_by_id( $event_date_id );
-		$event_id       = $event_date && ! empty( $event_date->event_id ) ? (int) $event_date->event_id : 0;
+
+		// Anonymized between the purchase and this late finish: the buyer's
+		// answers were erased and must not come back.
+		if ( $signup && LinkState::CLEARED === $link_state && '' === (string) $signup->email ) {
+			return;
+		}
+
+		$event_date = EventDates::get_by_id( $event_date_id );
+		$event_id   = $event_date && ! empty( $event_date->event_id ) ? (int) $event_date->event_id : 0;
 
 		$service = new \FairForm\Services\QuestionnaireService();
 		$service->save_answers(
@@ -167,7 +176,8 @@ class CheckoutCompletion {
 			true,
 			'',
 			'',
-			self::first_ticket_id( $signup_id, $event_date_id )
+			self::first_ticket_id( $signup_id, $event_date_id ),
+			$link_state
 		);
 	}
 

@@ -7,6 +7,7 @@
 
 namespace FairEvents\Services;
 
+use FairEventsShared\Participants\LinkState;
 use FairEvents\Models\EventTicket;
 
 defined( 'WPINC' ) || die;
@@ -189,6 +190,10 @@ class ShadowPurchases {
 	public static function qualifies( $relationship, $checkout = false ) {
 		global $wpdb;
 
+		if ( ! self::participant_is_active( (int) $relationship->participant_id ) ) {
+			return false;
+		}
+
 		$now = gmdate( 'Y-m-d H:i:s' );
 		if ( 'signed_up' !== $relationship->label ) {
 			if ( 'pending_payment' !== $relationship->label
@@ -312,11 +317,12 @@ class ShadowPurchases {
 				'amount'                      => 0,
 				'status'                      => $state['status'],
 				'participant_id'              => (int) $relationship->participant_id,
+				'participant_link_state'      => LinkState::LINKED,
 				'payment_expires_at'          => $state['payment_expires_at'],
 				'legacy_event_participant_id' => (int) $relationship->id,
 				'created_at'                  => $created_at,
 			),
-			array( '%d', '%d', '%s', '%s', '%s', '%d', '%d', '%f', '%s', '%d', '%s', '%d', '%s' )
+			array( '%d', '%d', '%s', '%s', '%s', '%d', '%d', '%f', '%s', '%d', '%s', '%s', '%d', '%s' )
 		);
 		if ( ! $inserted ) {
 			return new \WP_Error( 'shadow_purchase_write_failed', 'The shadow purchase could not be stored.', array( 'event_participant_id' => (int) $relationship->id ) );
@@ -519,6 +525,22 @@ class ShadowPurchases {
 			$wpdb->prepare( 'SELECT * FROM %i WHERE legacy_event_participant_id = %d', $wpdb->prefix . 'fair_events_signups', (int) $relationship_id )
 		);
 		return $row ? $row : null;
+	}
+
+	/**
+	 * Whether a relationship's participant still has a profile that wasn't
+	 * anonymized. A relationship outlives its participant, and a purchase
+	 * made from it would name them again (#2943).
+	 *
+	 * @param int $participant_id Participant ID.
+	 * @return bool
+	 */
+	private static function participant_is_active( $participant_id ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'fair_audience_participants', (int) $participant_id ) );
+
+		return $row && empty( $row->anonymized_at );
 	}
 
 	/**

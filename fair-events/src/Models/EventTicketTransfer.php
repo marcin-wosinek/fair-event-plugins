@@ -7,6 +7,8 @@
 
 namespace FairEvents\Models;
 
+use FairEventsShared\Participants\LinkState;
+
 defined( 'WPINC' ) || die;
 
 /**
@@ -43,11 +45,13 @@ class EventTicketTransfer {
 
 		$inserted = $wpdb->query(
 			$wpdb->prepare(
-				'INSERT INTO %i (ticket_id, from_participant_id, to_participant_id, user_id, created_at) VALUES (%d, NULLIF(%d, 0), NULLIF(%d, 0), %d, %s)',
+				'INSERT INTO %i (ticket_id, from_participant_id, to_participant_id, from_link_state, to_link_state, user_id, created_at) VALUES (%d, NULLIF(%d, 0), NULLIF(%d, 0), %s, %s, %d, %s)',
 				self::table(),
 				$ticket_id,
 				$from_participant_id,
 				$to_participant_id,
+				LinkState::for_new( $from_participant_id, LinkState::UNKNOWN ),
+				LinkState::for_new( $to_participant_id, LinkState::UNKNOWN ),
 				$user_id,
 				gmdate( 'Y-m-d H:i:s' )
 			)
@@ -94,28 +98,5 @@ class EventTicketTransfer {
 				array_merge( array( self::table() ), $ticket_ids )
 			)
 		);
-	}
-
-	/**
-	 * Detach an anonymized participant from every transfer, keeping the
-	 * records themselves as non-personal history.
-	 *
-	 * @param int $participant_id Participant ID.
-	 * @return void
-	 */
-	public static function anonymize_participant( int $participant_id ) {
-		global $wpdb;
-
-		foreach ( array( 'from_participant_id', 'to_participant_id' ) as $column ) {
-			$wpdb->query(
-				$wpdb->prepare(
-					'UPDATE %i SET %i = NULL WHERE %i = %d',
-					self::table(),
-					$column,
-					$column,
-					$participant_id
-				)
-			);
-		}
 	}
 }

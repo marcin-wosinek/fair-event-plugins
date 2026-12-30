@@ -52,7 +52,6 @@ class PaymentHooks {
 		add_filter( 'fair_payment_prepare_participant', array( static::class, 'prepare_participant' ), 10, 2 );
 		add_filter( 'fair_payment_participant_search_source', array( static::class, 'participant_search_source' ) );
 		add_filter( 'fair_payment_notification_context', array( static::class, 'enrich_notification_context' ), 10, 3 );
-		add_action( 'fair_payment_backfill_participant_ids', array( static::class, 'backfill_participant_ids' ) );
 
 		// Expire pending signup rows whose payment never completed.
 		// The interval is registered before anything schedules with it, and
@@ -429,32 +428,6 @@ class PaymentHooks {
 		}
 
 		return $labels;
-	}
-
-	/**
-	 * Backfill participant_id on transactions that only have user_id.
-	 *
-	 * Triggered by fair-payments-connector's v15 migration. Idempotent: only touches rows
-	 * where participant_id IS NULL AND user_id IS NOT NULL, matching against
-	 * the participants table by wp_user_id in a single UPDATE ... JOIN.
-	 */
-	public static function backfill_participant_ids() {
-		global $wpdb;
-
-		$transactions_table = $wpdb->prefix . 'fair_payment_transactions';
-		$participants_table = $wpdb->prefix . 'fair_audience_participants';
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query(
-			$wpdb->prepare(
-				'UPDATE %i AS t
-				INNER JOIN %i AS p ON p.wp_user_id = t.user_id
-				SET t.participant_id = p.id
-				WHERE t.participant_id IS NULL AND t.user_id IS NOT NULL',
-				$transactions_table,
-				$participants_table
-			)
-		);
 	}
 
 	/**

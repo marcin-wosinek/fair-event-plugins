@@ -251,4 +251,36 @@ describe( 'DeleteParticipantsModal', () => {
 			expect( onDeleted ).toHaveBeenCalledWith( [ JANE ], [] )
 		);
 	} );
+
+	it( 'keeps form responses unless erasing them is chosen, and says what that means', async () => {
+		renderModal( [ JANE ] );
+		const dialog = screen.getByRole( 'dialog' );
+		const erase = within( dialog ).getByRole( 'checkbox', {
+			name: 'Erase linked form responses',
+		} );
+		expect( erase ).not.toBeChecked();
+		expect( dialog ).toHaveTextContent(
+			'they can no longer be erased for this person automatically'
+		);
+		expect( dialog ).toHaveTextContent(
+			'The name and email typed into a registration stay on it.'
+		);
+
+		fireEvent.click( erase );
+		expect( dialog ).toHaveTextContent(
+			'The responses and their answers are deleted.'
+		);
+		fireEvent.click(
+			within( dialog ).getByRole( 'button', {
+				name: 'Delete participant',
+			} )
+		);
+		await waitFor( () =>
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/fair-audience/v1/participants/1?erase_responses=true',
+				method: 'DELETE',
+			} )
+		);
+		await waitFor( () => expect( erase ).toBeEnabled() );
+	} );
 } );

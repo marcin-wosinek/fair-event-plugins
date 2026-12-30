@@ -87,6 +87,7 @@ class PaymentTables {
 			event_date_id bigint(20) UNSIGNED DEFAULT NULL,
 			user_id bigint(20) UNSIGNED DEFAULT NULL,
 			participant_id bigint(20) UNSIGNED DEFAULT NULL,
+			participant_link_state varchar(20) NOT NULL DEFAULT 'unknown',
 			amount decimal(10,2) NOT NULL,
 			currency varchar(3) NOT NULL DEFAULT 'EUR',
 			application_fee decimal(10,2) DEFAULT NULL,

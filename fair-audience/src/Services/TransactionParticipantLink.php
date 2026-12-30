@@ -20,9 +20,8 @@ defined( 'WPINC' ) || die;
  * A transaction already linked to another participant is left as it is.
  * Participant activity reads Fair Events' payment links, not this link.
  *
- * Safe to repeat: the participant link is only written while empty.
- *
- * phpcs:disable WordPress.DB.DirectDatabaseQuery
+ * Safe to repeat: the Connector writes the link only while it is empty and
+ * known to never have had a participant (#2943).
  */
 class TransactionParticipantLink {
 
@@ -37,7 +36,8 @@ class TransactionParticipantLink {
 	const CONFLICT = 'conflict';
 
 	/**
-	 * The signups do not establish one participant, or are missing.
+	 * The signups do not establish one participant, or are missing, or the
+	 * transaction's participant was removed or is empty for an unknown reason.
 	 */
 	const AMBIGUOUS = 'ambiguous';
 
@@ -48,7 +48,7 @@ class TransactionParticipantLink {
 	 */
 	public static function available() {
 		return class_exists( \FairEvents\Models\EventSignup::class )
-			&& class_exists( \FairPaymentsConnector\Database\Schema::class );
+			&& method_exists( \FairPaymentsConnector\Models\Transaction::class, 'link_participant' );
 	}
 
 	/**
@@ -107,8 +107,6 @@ class TransactionParticipantLink {
 	 * @return string One of the LINKED, CONFLICT or AMBIGUOUS constants.
 	 */
 	public static function link( $transaction_id, array $signup_ids ) {
-		global $wpdb;
-
 		$transaction_id = (int) $transaction_id;
 		$signups        = self::load_signups( $signup_ids );
 		$participant_id = $signups ? self::participant_for_signups( $signups ) : 0;
@@ -117,23 +115,9 @@ class TransactionParticipantLink {
 			return self::AMBIGUOUS;
 		}
 
-		$table = \FairPaymentsConnector\Database\Schema::get_payments_table_name();
-
-		// Only fills an empty link, so a participant set meanwhile — by a
-		// concurrent callback or anyone else — is never replaced.
-		$wpdb->query(
-			$wpdb->prepare(
-				'UPDATE %i SET participant_id = %d WHERE id = %d AND participant_id IS NULL',
-				$table,
-				$participant_id,
-				$transaction_id
-			)
-		);
-
-		$linked_participant_id = $wpdb->get_var(
-			$wpdb->prepare( 'SELECT participant_id FROM %i WHERE id = %d', $table, $transaction_id )
-		);
-		if ( null === $linked_participant_id ) {
+		// The Connector fills only a link known to never have had anyone.
+		$linked_participant_id = \FairPaymentsConnector\Models\Transaction::link_participant( $transaction_id, $participant_id );
+		if ( ! $linked_participant_id ) {
 			return self::AMBIGUOUS;
 		}
 		if ( (int) $linked_participant_id !== $participant_id ) {

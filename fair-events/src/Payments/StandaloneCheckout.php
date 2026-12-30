@@ -7,6 +7,7 @@
 
 namespace FairEvents\Payments;
 
+use FairEventsShared\Participants\LinkState;
 use FairEvents\Mollie\Grant;
 use FairEvents\Models\EventDates;
 use FairEvents\Models\PaymentShadowWork;
@@ -91,18 +92,21 @@ class StandaloneCheckout {
 		$args = wp_parse_args(
 			$args,
 			array(
-				'currency'       => Money::site_currency(),
-				'description'    => '',
-				'post_id'        => null,
-				'event_date_id'  => null,
-				'user_id'        => null,
-				'participant_id' => null,
-				'email'          => null,
-				'metadata'       => array(),
+				'currency'               => Money::site_currency(),
+				'description'            => '',
+				'post_id'                => null,
+				'event_date_id'          => null,
+				'user_id'                => null,
+				'participant_id'         => null,
+				'participant_link_state' => null,
+				'email'                  => null,
+				'metadata'               => array(),
 			)
 		);
 
-		if ( null === $args['participant_id'] ) {
+		// A caller that knows the buyer was removed, or can't tell, says so; an
+		// email or account match must not name them again (#2943).
+		if ( null === $args['participant_id'] && in_array( $args['participant_link_state'], array( null, LinkState::NEVER_LINKED ), true ) ) {
 			$args['participant_id'] = apply_filters(
 				'fair_payment_resolve_participant_id',
 				null,

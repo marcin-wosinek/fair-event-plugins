@@ -84,6 +84,10 @@ function fair_payment_activate() {
 		FairPaymentsConnector\Database\Schema::create_tables();
 	}
 
+	// Profiles may have been deleted while this plugin was inactive, so its
+	// participant links are examined again (#2943).
+	delete_option( 'fair_participant_link_repair_fair-payments-connector' );
+
 	// Flush rewrite rules to ensure REST API routes are available.
 	flush_rewrite_rules();
 }

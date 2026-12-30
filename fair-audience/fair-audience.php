@@ -92,6 +92,10 @@ function fair_audience_activate() {
 	dbDelta( \FairAudience\Database\Schema::get_event_scheduled_messages_table_sql() );
 	\FairAudience\Database\MailingRequestUpgrade::run();
 	\FairAudience\Database\ConsentLogUpgrade::run();
+	\FairAudience\Database\ParticipantCleanupRepository::install();
+
+	// Other plugins look again for profiles deleted while this one was off.
+	update_option( 'fair_audience_participant_cleanup_epoch', (string) time() );
 
 	// Update database version.
 	update_option( 'fair_audience_db_version', '1.42.0' );
@@ -869,6 +873,9 @@ function fair_audience_maybe_upgrade_db() {
 	// Log every consent change from now on (#2942).
 	\FairAudience\Database\ConsentLogUpgrade::run();
 
+	// Queue what other plugins still owe deleted participants (#2943).
+	\FairAudience\Database\ParticipantCleanupRepository::install();
+
 	// The batch repairs below go through Fair Events and Fair Payments
 	// Connector models, which stay off when the shared library could not be
 	// selected; they resume on the next request that selects it.
@@ -890,10 +897,6 @@ function fair_audience_maybe_upgrade_db() {
 	if ( version_compare( $db_version, '1.45.0', '>=' ) ) {
 		\FairAudience\Services\TicketHistoryBackfill::maybe_run();
 	}
-
-	// Link earlier ticket transactions to the participant their signups
-	// record, a batch per request until done.
-	\FairAudience\Services\TransactionParticipantRepair::maybe_run();
 }
 add_action( 'plugins_loaded', __NAMESPACE__ . '\\fair_audience_maybe_upgrade_db' );
 

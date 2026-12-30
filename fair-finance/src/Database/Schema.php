@@ -36,8 +36,10 @@ class Schema {
 	 *
 	 * Version 7 adds the settled sales table: event cash income settled by a
 	 * budget transfer. Existing cash income and transfers aren't converted.
+	 *
+	 * Version 8 records why an entry names no participant (#2943).
 	 */
-	const VERSION = '7';
+	const VERSION = '8';
 
 	/**
 	 * Get the table name for budgets
@@ -169,6 +171,7 @@ class Schema {
 			event_url varchar(500) DEFAULT NULL,
 			event_date_id bigint(20) UNSIGNED DEFAULT NULL,
 			participant_id bigint(20) UNSIGNED DEFAULT NULL,
+			participant_link_state varchar(20) NOT NULL DEFAULT 'unknown',
 			tag varchar(100) DEFAULT NULL,
 			payment_source varchar(20) DEFAULT NULL,
 			payer_name varchar(255) DEFAULT NULL,
