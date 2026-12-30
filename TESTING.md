@@ -1592,7 +1592,7 @@ only if both rows show the same head and tested tree, `success`, and shards of
 both suites. Keep excluded runs listed with the reason, and repeat a pair when
 its queue difference could change the decision.
 
-**Results (#2890): six API shards adopted.** Measured on 2026-12-28 to
+**Results (#2890): six API shards adopted.** Measured on 2026-12-29 to
 2026-12-30 with four matched pairs of draft PRs, all on head `83d22c59b` and
 `main` at `d0a0a5ad5`, with four E2E shards on both sides. Which count ran
 first alternated. All eight runs passed on the first attempt, with no flaky tests
