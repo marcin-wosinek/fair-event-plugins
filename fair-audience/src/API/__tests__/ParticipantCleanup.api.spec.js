@@ -547,6 +547,11 @@ test.describe( 'Participant cleanup across plugins (#2943)', () => {
 	test( 'a profile that only looks anonymized is cleaned after it is confirmed', async () => {
 		const { id, ids } = await seed( 'legacy' );
 		await send( 'PUT', `/fair-audience/v1/participants/${ id }`, {
+			name: 'Synthetic',
+			surname: 'Buyer',
+			email_profile: 'marketing',
+		} );
+		await send( 'PUT', `/fair-audience/v1/participants/${ id }`, {
 			name: 'Deleted',
 			surname: '',
 			email: '',
@@ -575,13 +580,56 @@ test.describe( 'Participant cleanup across plugins (#2943)', () => {
 			before.signups
 		);
 
+		const { consent_log: consentLog } = await script( 'consent', {
+			participant_id: id,
+		} );
+		expect( consentLog ).toBeGreaterThan( 0 );
 		await send( 'POST', `${ CLEANUP }/legacy-profiles/${ id }`, {
 			records,
+		} );
+		// They were told that their consent history is kept (#2942).
+		expect( await script( 'consent', { participant_id: id } ) ).toEqual( {
+			consent_log: consentLog,
 		} );
 		expectDetached( before, await script( 'state', ids ), {
 			identity: true,
 			responses: 'erased',
 		} );
+	} );
+
+	test( 'an anonymized participant cannot be signed up any more', async () => {
+		const path = `/fair-audience/v1/event-dates/${ event.eventDateId }/participants`;
+		const listed = await person( 'listed' );
+		const unlisted = await person( 'unlisted' );
+		await send( 'POST', path, {
+			participant_id: listed.id,
+			label: 'interested',
+		} );
+		await anonymize( listed.id );
+		await anonymize( unlisted.id );
+
+		const role = await api.put( `/wp-json${ path }/${ listed.id }`, {
+			headers: adminHeaders,
+			data: { label: 'signed_up' },
+		} );
+		const added = await api.post( `/wp-json${ path }`, {
+			headers: adminHeaders,
+			data: { participant_id: unlisted.id, label: 'signed_up' },
+		} );
+		for ( const res of [ role, added ] ) {
+			expect( res.status() ).toBe( 409 );
+			expect( ( await res.json() ).code ).toBe(
+				'participant_anonymized'
+			);
+		}
+
+		const rows = await send( 'GET', path );
+		const labels = rows
+			.filter( ( row ) =>
+				[ listed.id, unlisted.id ].includes( row.participant_id )
+			)
+			.map( ( row ) => [ row.participant_id, row.label ] );
+		expect( labels ).toEqual( [ [ listed.id, 'interested' ] ] );
 	} );
 
 	test( 'only an administrator can see or change the cleanup', async () => {

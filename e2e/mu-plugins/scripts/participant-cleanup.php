@@ -8,7 +8,7 @@
  * `seed` creates records of every plugin naming one participant, through the
  * owners' own writers. `state` reads them from the tables, so it works with
  * any plugin inactive. `relink` runs every automatic writer that could name
- * someone again, twice. `cron` is the scheduled run. `raw` puts link columns in a
+ * someone again, twice. `consent` counts consent log rows. `cron` is the scheduled run. `raw` puts link columns in a
  * state older versions left. `repair` runs the owners' repair, optionally
  * against a missing or empty participants table. `interrupt` leaves the queue
  * as a request that stopped half-way does, or with released work. `rename` hides or restores a
@@ -162,6 +162,12 @@ switch ( $fair_e2e_action ) {
 			\FairAudience\Hooks\PaymentHooks::cleanup_expired_signups();
 			\FairAudience\Services\ParticipantCleanup::run_scheduled();
 		}
+		break;
+
+	case 'consent':
+		$fair_e2e_out = array(
+			'consent_log' => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE participant_id = %d', $wpdb->prefix . 'fair_audience_email_consent_log', (int) $fair_e2e_in['participant_id'] ) ),
+		);
 		break;
 
 	case 'cron':
