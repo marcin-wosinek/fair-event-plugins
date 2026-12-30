@@ -6,7 +6,7 @@
  */
 
 import { test, expect, request } from '@playwright/test';
-import { mailingRequests } from '../fair-audience/src/API/__tests__/support/mailing-requests.js';
+import { mailingRequests } from './support/mailing-requests.js';
 import {
 	ADMIN_BASIC_AUTH_HEADERS as headers,
 	loginAsAdmin,

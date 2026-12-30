@@ -16,7 +16,7 @@
 
 import { test, expect, request } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { mailingRequests } from '../../../../fair-audience/src/API/__tests__/support/mailing-requests.js';
+import { mailingRequests } from '../../../../e2e/support/mailing-requests.js';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 

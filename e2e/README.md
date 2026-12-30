@@ -17,6 +17,7 @@ e2e/
 │   ├── event-fixtures.js                 # tracked REST-built events, teardown and restore helpers
 │   ├── fixtures.js                       # `seedEvent` fixture with per-test cleanup
 │   ├── fixture-records.js                # `records` fixture: deletes tracked records, restores options
+│   ├── mailing-requests.js               # runs mailing-requests-fixture.php (E2E and API specs)
 │   ├── payment-history-findings.js       # runs payment-history-findings.php (E2E and API specs)
 │   ├── weekly-feeds.js                   # seeded weekly event feeds, cleanup with mail and settings checks
 │   └── wp-cli.js                         # wpCli / runScript (+ async variants) / resetCapturedMail / loginAsAdmin

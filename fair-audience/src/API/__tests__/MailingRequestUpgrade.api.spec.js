@@ -6,7 +6,7 @@
 
 import { test, expect, request } from '@playwright/test';
 import { BASE_URL } from './support/signup-fixtures.js';
-import { mailingRequests } from './support/mailing-requests.js';
+import { mailingRequests } from '../../../../e2e/support/mailing-requests.js';
 
 const CASES = [
 	'subscriber',

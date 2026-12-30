@@ -5,7 +5,10 @@
 
 import { test, expect, request } from '@playwright/test';
 import { authHeaders, BASE_URL } from './support/signup-fixtures.js';
-import { mailingRequests, testAddresses } from './support/mailing-requests.js';
+import {
+	mailingRequests,
+	testAddresses,
+} from '../../../../e2e/support/mailing-requests.js';
 
 const PARTICIPANTS = '/wp-json/fair-audience/v1/participants';
 const MAILING = '/wp-json/fair-audience/v1/mailing-signup';
