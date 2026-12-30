@@ -320,7 +320,11 @@ test.describe( 'Mailing signup inside a saved Fair Form', () => {
 		await submit( form, emails.optIn );
 
 		const pending = readState( emails.optIn, pageId );
-		expect( pending.participant.status ).toBe( 'pending' );
+		expect( pending.participant ).toMatchObject( {
+			status: 'confirmed',
+			emailProfile: 'minimal',
+			requested: true,
+		} );
 		expect( pending.participant.token ).toEqual( expect.any( String ) );
 		expect( [ ...pending.participant.pending ].sort() ).toEqual(
 			[ beta.id, gamma.id ].sort()
@@ -330,7 +334,11 @@ test.describe( 'Mailing signup inside a saved Fair Form', () => {
 		await page.goto( `/?confirm_email_key=${ pending.participant.token }` );
 
 		const confirmed = readState( emails.optIn, pageId );
-		expect( confirmed.participant.status ).toBe( 'confirmed' );
+		expect( confirmed.participant ).toMatchObject( {
+			status: 'confirmed',
+			emailProfile: 'marketing',
+			requested: false,
+		} );
 		expect( confirmed.participant.categories ).toEqual(
 			[ beta.id, gamma.id ].sort( ( a, b ) => a - b )
 		);

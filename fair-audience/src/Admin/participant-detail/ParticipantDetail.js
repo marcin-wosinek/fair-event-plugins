@@ -13,6 +13,7 @@ import {
 import ParticipantEditModal from '../components/ParticipantEditModal.js';
 import DeleteParticipantsModal from '../components/DeleteParticipantsModal.js';
 import FeedbackSnackbar from '../components/FeedbackSnackbar.js';
+import { mailingRequestLabel } from '../components/mailingRequest.js';
 import ParticipantPurchases from './ParticipantPurchases.js';
 import { formatTimingStart } from 'fair-events-shared/src/dateTime.js';
 
@@ -292,6 +293,16 @@ export default function ParticipantDetail() {
 									] ||
 										participant.email_profile ||
 										'—' }
+								</td>
+							</tr>
+							<tr>
+								<th>
+									{ __( 'Mailing request', 'fair-audience' ) }
+								</th>
+								<td>
+									{ mailingRequestLabel(
+										participant.mailing_request
+									) }
 								</td>
 							</tr>
 							<tr>

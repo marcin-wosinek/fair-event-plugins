@@ -8,6 +8,7 @@
 namespace FairAudience\Database;
 
 use FairAudience\Models\EmailConfirmationToken;
+use FairAudience\Services\MailingRequests;
 
 defined( 'WPINC' ) || die;
 
@@ -80,40 +81,44 @@ class EmailConfirmationTokenRepository {
 	}
 
 	/**
-	 * Create a new token for a participant.
+	 * Start or renew a participant's mailing request and return its token.
 	 *
-	 * Replaces the participant's earlier token, together with any preferences
-	 * that were waiting on it.
+	 * Kept for Fair Form before #2951, which creates the token and sends the
+	 * email by itself. Everything else uses {@see MailingRequests}.
 	 *
 	 * @param int        $participant_id      Participant ID.
-	 * @param array|null $pending_preferences Preferences to apply only when this token confirms.
-	 * @return EmailConfirmationToken|null Created token or null on failure.
+	 * @param array|null $pending_preferences Weekly choices to apply when the token confirms.
+	 * @return EmailConfirmationToken|null Created token, or null for a current subscriber or on failure.
 	 */
 	public function create_token( $participant_id, $pending_preferences = null ) {
-		// Delete any existing token for this participant.
+		return ( new MailingRequests() )->request_link( (int) $participant_id, MailingRequests::weekly_choices( $pending_preferences ) );
+	}
+
+	/**
+	 * Create a token, replacing the participant's earlier one.
+	 *
+	 * @param int         $participant_id   Participant ID.
+	 * @param array       $preferences      Choices to apply only when this token confirms.
+	 * @param string      $request_revision Mailing request it confirms; empty when it confirms none.
+	 * @param string|null $not_after        Latest expiry (UTC): a token never outlives its request.
+	 * @return EmailConfirmationToken|null Created token or null on failure.
+	 */
+	public function issue( int $participant_id, array $preferences, string $request_revision = '', ?string $not_after = null ) {
 		$this->delete_by_participant_id( $participant_id );
 
-		// Generate a random 32-character token.
-		$token_string = wp_generate_password( 32, false );
-
-		// Calculate expiration time.
 		$expires_at = gmdate( 'Y-m-d H:i:s', time() + ( self::EXPIRATION_HOURS * 60 * 60 ) );
 
 		$token = new EmailConfirmationToken(
 			array(
-				'participant_id' => $participant_id,
-				'token'          => $token_string,
-				'expires_at'     => $expires_at,
+				'participant_id'      => $participant_id,
+				'token'               => wp_generate_password( 32, false ),
+				'expires_at'          => null === $not_after ? $expires_at : min( $expires_at, $not_after ),
+				'pending_preferences' => $preferences,
+				'request_revision'    => $request_revision,
 			)
 		);
 
-		$token->pending_preferences = is_array( $pending_preferences ) ? $pending_preferences : null;
-
-		if ( $token->save() ) {
-			return $token;
-		}
-
-		return null;
+		return $token->save() ? $token : null;
 	}
 
 	/**

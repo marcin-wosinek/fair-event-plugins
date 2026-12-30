@@ -14,7 +14,8 @@
  *
  * `seed` creates four event feeds: A and B with an enabled weekly email, C
  * enabled without one, and D disabled with one. `state` reports a
- * participant's weekly preferences, categories and pending confirmation.
+ * participant's weekly preferences, categories, pending mailing request and
+ * pending confirmation.
  * `confirmation-link` sends the address's deferred confirmation email, as
  * WP-Cron would, and reports the link it carries. `choose` stores
  * a feed mode and comma-separated feed IDs for a participant as they are,
@@ -104,7 +105,9 @@ if ( 'seed' === $fixture_action ) {
 			$wpdb->prepare( 'SELECT token, pending_preferences FROM %i WHERE participant_id = %d', $wpdb->prefix . 'fair_audience_email_confirmation_tokens', $fixture_id ),
 			ARRAY_A
 		);
+		$fixture_ask   = ( new \FairAudience\Services\MailingRequests() )->pending( $fixture_id );
 		$fixture_out   = array(
+			'request'     => $fixture_ask ? $fixture_ask->to_response() : null,
 			'participant' => array(
 				'id'                     => $fixture_id,
 				'status'                 => $fixture_participant['status'],
@@ -228,7 +231,7 @@ if ( 'seed' === $fixture_action ) {
 			$wpdb->prepare( 'SELECT id FROM %i WHERE email = %s', $wpdb->prefix . 'fair_audience_participants', $fixture_email )
 		);
 		if ( $fixture_id ) {
-			foreach ( array( 'fair_audience_email_confirmation_tokens', 'fair_audience_participant_feeds', 'fair_audience_participant_categories' ) as $fixture_table ) {
+			foreach ( array( 'fair_audience_email_confirmation_tokens', 'fair_audience_mailing_requests', 'fair_audience_participant_feeds', 'fair_audience_participant_categories' ) as $fixture_table ) {
 				$wpdb->delete( $wpdb->prefix . $fixture_table, array( 'participant_id' => $fixture_id ), array( '%d' ) );
 			}
 			$wpdb->delete( $wpdb->prefix . 'fair_audience_participants', array( 'id' => $fixture_id ), array( '%d' ) );

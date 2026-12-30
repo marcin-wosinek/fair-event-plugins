@@ -8,10 +8,9 @@
 namespace FairAudience\API;
 
 use FairAudience\Database\ParticipantRepository;
-use FairAudience\Database\EmailConfirmationTokenRepository;
 use FairAudience\Models\Participant;
-use FairAudience\Services\AudienceSession;
 use FairAudience\Services\EmailService;
+use FairAudience\Services\MailingRequests;
 use WP_REST_Controller;
 use WP_REST_Server;
 use WP_REST_Request;
@@ -47,18 +46,11 @@ class AudienceSignupController extends WP_REST_Controller {
 	private $participant_repository;
 
 	/**
-	 * Token repository instance.
+	 * Mailing requests.
 	 *
-	 * @var EmailConfirmationTokenRepository
+	 * @var MailingRequests
 	 */
-	private $token_repository;
-
-	/**
-	 * Email service instance.
-	 *
-	 * @var EmailService
-	 */
-	private $email_service;
+	private $mailing_requests;
 
 	/**
 	 * Rate limit: max requests per email per hour.
@@ -75,8 +67,7 @@ class AudienceSignupController extends WP_REST_Controller {
 	 */
 	public function __construct() {
 		$this->participant_repository = new ParticipantRepository();
-		$this->token_repository       = new EmailConfirmationTokenRepository();
-		$this->email_service          = new EmailService();
+		$this->mailing_requests       = new MailingRequests();
 	}
 
 	/**
@@ -183,6 +174,9 @@ class AudienceSignupController extends WP_REST_Controller {
 	/**
 	 * Create signup (submit form).
 	 *
+	 * An anonymous visitor gets the same answer, and no session, whether the
+	 * address is known or not: the email that follows tells its owner more.
+	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
@@ -210,13 +204,14 @@ class AudienceSignupController extends WP_REST_Controller {
 		// and rate limit. Their wp_user_id is a stronger identity than the
 		// typed email — typing someone else's email mustn't let them update
 		// that participant's record.
-		$existing   = null;
-		$wp_user_id = get_current_user_id();
+		$participant = null;
+		$wp_user_id  = get_current_user_id();
 		if ( $wp_user_id ) {
-			$existing = $this->participant_repository->get_by_user_id( $wp_user_id );
+			$participant = $this->participant_repository->get_by_user_id( $wp_user_id );
 		}
+		$is_own = (bool) $participant;
 
-		if ( ! $existing ) {
+		if ( ! $is_own ) {
 			if ( $this->is_rate_limited( $email ) ) {
 				return new WP_Error(
 					'rate_limited',
@@ -228,63 +223,51 @@ class AudienceSignupController extends WP_REST_Controller {
 
 			if ( $participant_id > 0 ) {
 				// If a participant_id was provided via token, use that participant directly.
-				$existing = $this->participant_repository->get_by_id( $participant_id );
-			} else {
-				// Check if email already exists.
-				$existing = $this->participant_repository->get_by_email( $email );
+				$participant = $this->participant_repository->get_by_id( $participant_id );
+
+				// The confirmation goes to that participant's own address, so
+				// its limit counts as well as the typed one's.
+				if ( $participant && $keep_informed && $participant->email && 0 !== strcasecmp( $participant->email, $email ) ) {
+					if ( $this->is_rate_limited( $participant->email ) ) {
+						return new WP_Error(
+							'rate_limited',
+							__( 'Too many requests. Please try again later.', 'fair-audience' ),
+							array( 'status' => 429 )
+						);
+					}
+					$this->increment_rate_limit( $participant->email );
+				}
 			}
+
+			// Check if email already exists.
+			$participant = $participant ?? $this->participant_repository->get_by_email( $email );
 		}
 
-		if ( $existing ) {
+		if ( $participant ) {
 			// Update instagram if provided and different.
-			if ( ! empty( $instagram ) && $existing->instagram !== $instagram ) {
-				$existing->instagram = $instagram;
-				$existing->save();
+			if ( ! empty( $instagram ) && $participant->instagram !== $instagram ) {
+				$participant->instagram = $instagram;
+				$participant->save();
 			}
-
-			// Save questionnaire answers even for existing participants.
-			$submission_id = $this->save_questionnaire_answers( $existing->id, $questionnaire_answers, $event_date_id, $post_id );
-
-			// Send answers email if there are answers (deferred so a slow mail
-			// transport can't make this request time out).
-			if ( $submission_id > 0 && ! empty( $questionnaire_answers ) ) {
-				EmailService::defer(
-					'send_audience_signup_answers_email',
-					array( $existing, $submission_id, $questionnaire_answers, $post_id )
-				);
-			}
-
-			return rest_ensure_response(
+		} else {
+			// Asking for the mailing grants nothing: the profile starts
+			// without permission, whatever was ticked.
+			$participant = new Participant();
+			$participant->populate(
 				array(
-					'success' => true,
-					'message' => __( "You're already registered!", 'fair-audience' ),
-					'status'  => 'already_registered',
+					'name'      => $name,
+					'surname'   => $surname,
+					'email'     => $email,
+					'instagram' => $instagram,
 				)
 			);
+
+			if ( ! $participant->save() ) {
+				return $this->creation_failed();
+			}
 		}
 
-		// Create new participant.
-		$participant = new Participant();
-		$participant->populate(
-			array(
-				'name'          => $name,
-				'surname'       => $surname,
-				'email'         => $email,
-				'instagram'     => $instagram,
-				'email_profile' => $keep_informed ? 'marketing' : 'minimal',
-				'status'        => $keep_informed ? 'pending' : 'confirmed',
-			)
-		);
-
-		if ( ! $participant->save() ) {
-			return new WP_Error(
-				'creation_failed',
-				__( 'Failed to process signup. Please try again.', 'fair-audience' ),
-				array( 'status' => 500 )
-			);
-		}
-
-		// Save questionnaire answers.
+		// Save questionnaire answers, also for existing participants.
 		$submission_id = $this->save_questionnaire_answers( $participant->id, $questionnaire_answers, $event_date_id, $post_id );
 
 		// Send answers email if there are answers (deferred so a slow mail
@@ -296,14 +279,16 @@ class AudienceSignupController extends WP_REST_Controller {
 			);
 		}
 
-		AudienceSession::set( (int) $participant->id );
+		if ( $is_own ) {
+			return $this->answer_own_signup( $participant, (bool) $keep_informed );
+		}
 
-		// If keep_informed, send confirmation email (deferred so a slow mail
-		// transport can't make this request time out).
 		if ( $keep_informed ) {
-			$token = $this->token_repository->create_token( $participant->id );
-			if ( $token ) {
-				EmailService::defer( 'send_confirmation_email', array( $participant, $token->token ) );
+			if ( MailingRequests::is_subscriber( $participant ) ) {
+				// Already subscribed: the promised email says so.
+				EmailService::defer( 'send_manage_subscription_link', array( $participant ) );
+			} elseif ( ! $this->mailing_requests->request( $participant, MailingRequests::SOURCE_AUDIENCE_SIGNUP ) ) {
+				return $this->creation_failed();
 			}
 
 			return rest_ensure_response(
@@ -321,6 +306,54 @@ class AudienceSignupController extends WP_REST_Controller {
 				'message' => __( 'You have been registered successfully!', 'fair-audience' ),
 				'status'  => 'registered',
 			)
+		);
+	}
+
+	/**
+	 * Answer a signed-in user who used the form for their own participant.
+	 * Their account proves who they are, so the mailing starts at once.
+	 *
+	 * @param Participant $participant   The user's participant.
+	 * @param bool        $keep_informed Whether they asked for the mailing.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private function answer_own_signup( Participant $participant, bool $keep_informed ) {
+		if ( $keep_informed && ! MailingRequests::is_subscriber( $participant ) ) {
+			$participant->email_profile = 'marketing';
+			$participant->status        = 'confirmed';
+
+			if ( ! $this->mailing_requests->change_permission( (int) $participant->id, 'marketing', 'signed_in', array( $participant, 'save' ) ) ) {
+				return $this->creation_failed();
+			}
+
+			return rest_ensure_response(
+				array(
+					'success' => true,
+					'message' => __( 'You have been subscribed.', 'fair-audience' ),
+					'status'  => 'confirmed',
+				)
+			);
+		}
+
+		return rest_ensure_response(
+			array(
+				'success' => true,
+				'message' => __( "You're already registered!", 'fair-audience' ),
+				'status'  => 'already_registered',
+			)
+		);
+	}
+
+	/**
+	 * Error for a signup that could not be stored.
+	 *
+	 * @return WP_Error
+	 */
+	private function creation_failed(): WP_Error {
+		return new WP_Error(
+			'creation_failed',
+			__( 'Failed to process signup. Please try again.', 'fair-audience' ),
+			array( 'status' => 500 )
 		);
 	}
 

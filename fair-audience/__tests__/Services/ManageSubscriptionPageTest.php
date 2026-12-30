@@ -13,11 +13,13 @@ use FairAudience\Services\ManageSubscriptionPage;
 use FairAudience\Services\ManageSubscriptionToken;
 use FairAudience\Services\WeeklyDigestMailer;
 use FairAudience\Services\WeeklyFeeds;
+use FairAudience\Tests\Services\Fakes\FakeMailingRequests;
 use FairAudience\Tests\Services\Fakes\FakeParticipantFeedRepository;
 use FairAudience\Tests\Services\Fakes\FakeWeeklyFeedCatalog;
 
 require_once __DIR__ . '/fakes/FakeWeeklyFeedCatalog.php';
 require_once __DIR__ . '/fakes/FakeParticipantFeedRepository.php';
+require_once __DIR__ . '/fakes/FakeMailingRequests.php';
 
 /**
  * Deleting personal data needs the signed link, an explicit confirmed
@@ -61,6 +63,13 @@ class ManageSubscriptionPageTest extends TestCase {
 	private $categories;
 
 	/**
+	 * Mailing requests.
+	 *
+	 * @var FakeMailingRequests
+	 */
+	private $requests;
+
+	/**
 	 * Seed two ordinary participants.
 	 */
 	protected function setUp(): void {
@@ -68,6 +77,7 @@ class ManageSubscriptionPageTest extends TestCase {
 			WeeklyDigestMailer::LEGACY_OPTION => array( 'enabled' => true ),
 		);
 		$this->feed_repository         = new FakeParticipantFeedRepository();
+		$this->requests                = new FakeMailingRequests();
 		$this->categories              = new class() {
 			/**
 			 * Categories by participant.
@@ -130,7 +140,8 @@ class ManageSubscriptionPageTest extends TestCase {
 				return $this->anonymize_succeeds;
 			},
 			new WeeklyFeeds( new FakeWeeklyFeedCatalog(), $this->feed_repository ),
-			$this->categories
+			$this->categories,
+			$this->requests
 		);
 	}
 
@@ -387,7 +398,8 @@ class ManageSubscriptionPageTest extends TestCase {
 			},
 			null,
 			new WeeklyFeeds( new FakeWeeklyFeedCatalog(), $this->feed_repository ),
-			$this->categories
+			$this->categories,
+			$this->requests
 		);
 
 		return $page->handle( ManageSubscriptionToken::generate( 9 ), $post );

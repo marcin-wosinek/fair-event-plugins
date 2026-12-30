@@ -136,10 +136,38 @@ class Schema {
 			token CHAR(32) NOT NULL COMMENT 'Random token for email confirmation URL',
 			expires_at DATETIME NOT NULL,
 			pending_preferences TEXT DEFAULT NULL COMMENT 'JSON preferences applied only when this token confirms',
+			request_revision VARCHAR(32) NOT NULL DEFAULT '' COMMENT 'Mailing request this token confirms, empty for none',
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),
 			UNIQUE KEY idx_token (token),
 			UNIQUE KEY idx_participant (participant_id)
+		) ENGINE=InnoDB $charset_collate;";
+	}
+
+	/**
+	 * Get SQL for creating the mailing requests table.
+	 *
+	 * Holds only pending requests: one that was confirmed, cancelled or
+	 * expired has no row.
+	 *
+	 * @return string SQL statement.
+	 */
+	public static function get_mailing_requests_table_sql() {
+		global $wpdb;
+
+		$table_name      = $wpdb->prefix . 'fair_audience_mailing_requests';
+		$charset_collate = $wpdb->get_charset_collate();
+
+		return "CREATE TABLE $table_name (
+			participant_id BIGINT UNSIGNED NOT NULL,
+			revision VARCHAR(32) NOT NULL COMMENT 'Changes with every renewal, so earlier links stop working',
+			source VARCHAR(50) NOT NULL,
+			preferences TEXT DEFAULT NULL COMMENT 'JSON weekly choices and categories applied on confirmation',
+			import_protected TINYINT(1) NOT NULL DEFAULT 0,
+			requested_at DATETIME NOT NULL,
+			expires_at DATETIME DEFAULT NULL COMMENT 'UTC, NULL = never',
+			PRIMARY KEY  (participant_id),
+			KEY idx_expires_at (expires_at)
 		) ENGINE=InnoDB $charset_collate;";
 	}
 

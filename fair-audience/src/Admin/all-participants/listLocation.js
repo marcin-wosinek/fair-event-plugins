@@ -14,6 +14,7 @@
 export const FILTER_VALUES = {
 	email_profile: [ 'minimal', 'marketing', 'declined' ],
 	status: [ 'pending', 'confirmed' ],
+	mailing_request: [ 'pending' ],
 };
 
 const SEARCH_PARAM = 'search';

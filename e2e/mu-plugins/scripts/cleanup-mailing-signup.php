@@ -37,9 +37,10 @@ $participant_ids = $wpdb->get_col(
 );
 
 foreach ( $participant_ids as $participant_id ) {
-	$deleted['tokens']       += (int) $wpdb->query(
+	$deleted['tokens'] += (int) $wpdb->query(
 		$wpdb->prepare( 'DELETE FROM %i WHERE participant_id = %d', $tokens_table, $participant_id )
 	);
+	$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE participant_id = %d', $wpdb->prefix . 'fair_audience_mailing_requests', $participant_id ) );
 	$deleted['participants'] += (int) $wpdb->query(
 		$wpdb->prepare( 'DELETE FROM %i WHERE id = %d', $participants_table, $participant_id )
 	);

@@ -434,10 +434,9 @@ test.describe( 'EmailService consent enforcement (bulk sends)', () => {
 		} );
 
 		// Mirrors the #1106 regression shape: created through the public
-		// audience-signup "keep me informed" flow, which sets
-		// email_profile=marketing but leaves status=pending until the
-		// participant clicks the confirmation link — there is no admin API
-		// to create this combination directly.
+		// audience-signup "keep me informed" flow, which starts a mailing
+		// request and grants nothing until the participant clicks the
+		// confirmation link.
 		pendingEmail = uniqueEmail( 'consent-pending' );
 		const signupRes = await api.post(
 			'/wp-json/fair-audience/v1/audience-signup',
@@ -464,8 +463,10 @@ test.describe( 'EmailService consent enforcement (bulk sends)', () => {
 			pendingParticipant,
 			'pending participant created via audience-signup'
 		).toBeTruthy();
-		expect( pendingParticipant.email_profile ).toBe( 'marketing' );
-		expect( pendingParticipant.status ).toBe( 'pending' );
+		expect( pendingParticipant.email_profile ).toBe( 'minimal' );
+		expect( pendingParticipant.mailing_request.source ).toBe(
+			'audience_signup'
+		);
 		pendingId = pendingParticipant.id;
 
 		// Link all three to the test event as signed_up — required for the

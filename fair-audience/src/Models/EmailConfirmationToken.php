@@ -51,6 +51,14 @@ class EmailConfirmationToken {
 	public $pending_preferences;
 
 	/**
+	 * Revision of the mailing request this token confirms; empty when it
+	 * confirms none.
+	 *
+	 * @var string
+	 */
+	public $request_revision;
+
+	/**
 	 * Created timestamp.
 	 *
 	 * @var string
@@ -79,6 +87,7 @@ class EmailConfirmationToken {
 		$this->token               = isset( $data['token'] ) ? $data['token'] : '';
 		$this->expires_at          = isset( $data['expires_at'] ) ? $data['expires_at'] : '';
 		$this->pending_preferences = self::decode_preferences( $data['pending_preferences'] ?? null );
+		$this->request_revision    = isset( $data['request_revision'] ) ? (string) $data['request_revision'] : '';
 		$this->created_at          = isset( $data['created_at'] ) ? $data['created_at'] : '';
 	}
 
@@ -110,7 +119,7 @@ class EmailConfirmationToken {
 			return true;
 		}
 
-		$expires = strtotime( $this->expires_at );
+		$expires = strtotime( $this->expires_at . ' UTC' );
 		return $expires < time();
 	}
 
@@ -134,9 +143,10 @@ class EmailConfirmationToken {
 			'token'               => $this->token,
 			'expires_at'          => $this->expires_at,
 			'pending_preferences' => is_array( $this->pending_preferences ) ? wp_json_encode( $this->pending_preferences ) : null,
+			'request_revision'    => (string) $this->request_revision,
 		);
 
-		$format = array( '%d', '%s', '%s', '%s' );
+		$format = array( '%d', '%s', '%s', '%s', '%s' );
 
 		if ( $this->id ) {
 			// Update existing.

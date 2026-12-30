@@ -230,13 +230,23 @@ test.describe( 'Audience CSV export and import', () => {
 			{ line: 2, name: 'Zoë O\'Neil, "Jr"', email: destination },
 		] );
 
-		const { participant, token, mail } = await state( destination );
+		const {
+			participant,
+			request: mailingRequest,
+			token,
+			mail,
+		} = await state( destination );
 		expect( participant ).toMatchObject( {
 			status: 'pending',
-			email_profile: 'marketing',
+			email_profile: 'minimal',
 			weekly_summary_opt_out: true,
 			weekly_feed_mode: 'selected',
 			feed_ids: [],
+		} );
+		// The other site's preference is a request here, never permission.
+		expect( mailingRequest ).toMatchObject( {
+			source: 'csv_import',
+			expires_at: null,
 		} );
 		expect( token ).toBeNull();
 		expect( mail ).toEqual( [] );
@@ -352,13 +362,15 @@ test.describe( 'Audience CSV export and import', () => {
 		);
 		expect( result.imported ).toHaveLength( 2 );
 
-		for ( const [ address, profile ] of [
-			[ all, 'minimal' ],
-			[ selected, 'marketing' ],
+		for ( const [ address, requested ] of [
+			[ all, false ],
+			[ selected, true ],
 		] ) {
-			const { participant } = await state( address );
+			const { participant, request: mailingRequest } =
+				await state( address );
+			expect( Boolean( mailingRequest ) ).toBe( requested );
 			expect( participant ).toMatchObject( {
-				email_profile: profile,
+				email_profile: 'minimal',
 				weekly_feed_mode: 'selected',
 				feed_ids: [],
 				status: 'pending',
@@ -516,20 +528,22 @@ test.describe( 'Audience CSV export and import', () => {
 		expect( ( await state( untouched ) ).participant ).toBeNull();
 	} );
 
-	test( 'the pending timeout leaves imported marketing preferences alone', async () => {
+	test( 'the pending timeout leaves imported mailing requests alone', async () => {
 		const imported = email( 'timeout-imported' );
 		const signup = email( 'timeout-signup' );
 		await importCsv( csv( [ `1,Imp,Orted,${ imported },,,marketing,0` ] ) );
 		await member( signup, 'marketing', false, 'pending' );
 
 		expect( await migration( 'sweep', imported ) ).toEqual( {
-			email_profile: 'marketing',
+			email_profile: 'minimal',
 			status: 'pending',
+			requested: true,
 		} );
-		// An unconfirmed signup is still reverted, as before.
+		// An unanswered signup request ends without touching the profile.
 		expect( await migration( 'sweep', signup ) ).toEqual( {
 			email_profile: 'minimal',
 			status: 'confirmed',
+			requested: false,
 		} );
 	} );
 } );

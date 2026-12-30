@@ -9,9 +9,9 @@ namespace FairAudience\API;
 
 use FairAudience\Database\EventParticipantRepository;
 use FairAudience\Database\ParticipantRepository;
-use FairAudience\Models\EmailConsentLog;
 use FairAudience\Services\EmailService;
 use FairAudience\Services\EventsLifecycle;
+use FairAudience\Services\MailingRequests;
 use FairAudience\Services\ParticipantRemoval;
 use FairAudience\Services\TicketActivities;
 use FairAudience\Services\TicketOperations;
@@ -2669,6 +2669,8 @@ class EventParticipantsController extends WP_REST_Controller {
 
 		$email_service = new EmailService();
 
+		$mailing_requests = new MailingRequests();
+
 		$performed_by = get_current_user_id();
 		$admin_user   = get_userdata( $performed_by );
 		$admin_name   = $admin_user ? $admin_user->display_name : '';
@@ -2702,10 +2704,31 @@ class EventParticipantsController extends WP_REST_Controller {
 				continue;
 			}
 
-			$old_profile                = $participant->email_profile;
+			// Consent given in person takes effect at once, also while a
+			// mailing request waits, and makes that request obsolete.
 			$participant->email_profile = 'marketing';
+			$participant->status        = 'confirmed';
 
-			if ( ! $participant->save() ) {
+			$recorded = $mailing_requests->change_permission(
+				$participant_id,
+				'marketing',
+				'verbal_admin',
+				array( $participant, 'save' ),
+				array(
+					'event_id'      => $event_id,
+					'event_date_id' => $event_date_id,
+					'comment'       => sprintf(
+						/* translators: 1: admin display name, 2: date, 3: event title */
+						__( 'Verbal consent recorded by %1$s on %2$s at event %3$s', 'fair-audience' ),
+						$admin_name,
+						$today,
+						$event_title
+					),
+					'performed_by'  => $performed_by,
+				)
+			);
+
+			if ( ! $recorded ) {
 				++$results['failed'];
 				$results['errors'][] = sprintf(
 					/* translators: %d: participant ID */
@@ -2716,25 +2739,6 @@ class EventParticipantsController extends WP_REST_Controller {
 			}
 
 			++$results['upgraded'];
-
-			EmailConsentLog::create(
-				array(
-					'participant_id' => $participant_id,
-					'event_id'       => $event_id,
-					'event_date_id'  => $event_date_id,
-					'old_profile'    => $old_profile,
-					'new_profile'    => 'marketing',
-					'source'         => 'verbal_admin',
-					'comment'        => sprintf(
-						/* translators: 1: admin display name, 2: date, 3: event title */
-						__( 'Verbal consent recorded by %1$s on %2$s at event %3$s', 'fair-audience' ),
-						$admin_name,
-						$today,
-						$event_title
-					),
-					'performed_by'   => $performed_by,
-				)
-			);
 
 			// Welcome email (single opt-in: they already consented in person).
 			if ( $email_service->send_mailing_list_welcome( $participant, $event_id ) ) {
@@ -2769,10 +2773,28 @@ class EventParticipantsController extends WP_REST_Controller {
 				continue;
 			}
 
-			$old_profile                = $participant->email_profile;
 			$participant->email_profile = 'declined';
 
-			if ( ! $participant->save() ) {
+			$recorded = $mailing_requests->change_permission(
+				$participant_id,
+				'declined',
+				'verbal_admin',
+				array( $participant, 'save' ),
+				array(
+					'event_id'      => $event_id,
+					'event_date_id' => $event_date_id,
+					'comment'       => sprintf(
+						/* translators: 1: admin display name, 2: date, 3: event title */
+						__( 'Decline recorded by %1$s on %2$s at event %3$s', 'fair-audience' ),
+						$admin_name,
+						$today,
+						$event_title
+					),
+					'performed_by'  => $performed_by,
+				)
+			);
+
+			if ( ! $recorded ) {
 				++$results['failed'];
 				$results['errors'][] = sprintf(
 					/* translators: %d: participant ID */
@@ -2783,25 +2805,6 @@ class EventParticipantsController extends WP_REST_Controller {
 			}
 
 			++$results['declined'];
-
-			EmailConsentLog::create(
-				array(
-					'participant_id' => $participant_id,
-					'event_id'       => $event_id,
-					'event_date_id'  => $event_date_id,
-					'old_profile'    => $old_profile,
-					'new_profile'    => 'declined',
-					'source'         => 'verbal_admin',
-					'comment'        => sprintf(
-						/* translators: 1: admin display name, 2: date, 3: event title */
-						__( 'Decline recorded by %1$s on %2$s at event %3$s', 'fair-audience' ),
-						$admin_name,
-						$today,
-						$event_title
-					),
-					'performed_by'   => $performed_by,
-				)
-			);
 		}
 
 		return rest_ensure_response( $results );

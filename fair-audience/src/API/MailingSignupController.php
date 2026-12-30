@@ -9,11 +9,10 @@ namespace FairAudience\API;
 
 use FairAudience\Database\ParticipantRepository;
 use FairAudience\Database\ParticipantCategoryRepository;
-use FairAudience\Database\EmailConfirmationTokenRepository;
 use FairAudience\Models\Participant;
-use FairAudience\Services\AudienceSession;
 use FairAudience\Services\EmailConfirmation;
 use FairAudience\Services\EmailService;
+use FairAudience\Services\MailingRequests;
 use FairAudience\Services\MailingSignupWeeklyPolicy;
 use FairAudience\Services\WeeklyFeeds;
 use WP_REST_Controller;
@@ -51,18 +50,11 @@ class MailingSignupController extends WP_REST_Controller {
 	private $participant_repository;
 
 	/**
-	 * Token repository instance.
+	 * Mailing requests.
 	 *
-	 * @var EmailConfirmationTokenRepository
+	 * @var MailingRequests
 	 */
-	private $token_repository;
-
-	/**
-	 * Email service instance.
-	 *
-	 * @var EmailService
-	 */
-	private $email_service;
+	private $mailing_requests;
 
 	/**
 	 * Participant category repository instance.
@@ -93,8 +85,7 @@ class MailingSignupController extends WP_REST_Controller {
 	 */
 	public function __construct() {
 		$this->participant_repository = new ParticipantRepository();
-		$this->token_repository       = new EmailConfirmationTokenRepository();
-		$this->email_service          = new EmailService();
+		$this->mailing_requests       = new MailingRequests();
 		$this->category_repository    = new ParticipantCategoryRepository();
 		$this->weekly_feeds           = new WeeklyFeeds();
 	}
@@ -203,6 +194,9 @@ class MailingSignupController extends WP_REST_Controller {
 	/**
 	 * Create signup (submit form).
 	 *
+	 * An anonymous visitor gets the same answer, and no session, whether the
+	 * address is known or not: the email that follows tells its owner more.
+	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
@@ -248,14 +242,6 @@ class MailingSignupController extends WP_REST_Controller {
 			);
 		}
 
-		// What the confirmation link applies: the weekly preferences and,
-		// when the form said, the marketing choice. A token without the
-		// `marketing` key grants marketing consent, as signups always did.
-		$pending = $weekly_preferences;
-		if ( null !== $marketing ) {
-			$pending['marketing'] = $marketing;
-		}
-
 		// Logged-in WP users with a linked participant skip the email
 		// confirmation dance: we already trust their identity, so just apply
 		// the marketing choice, weekly preferences and category selections.
@@ -280,121 +266,90 @@ class MailingSignupController extends WP_REST_Controller {
 		// Increment rate limit counter.
 		$this->increment_rate_limit( $email );
 
-		// Check if email already exists.
-		$existing = $this->participant_repository->get_by_email( $email );
+		$participant = $this->participant_repository->get_by_email( $email );
 
-		if ( $existing ) {
-			// Email exists.
-			$is_marketing      = 'marketing' === $existing->email_profile;
-			$changes_marketing = null !== $marketing && $is_marketing !== $marketing;
-			if ( 'confirmed' === $existing->status && ( ! empty( $weekly_preferences ) || $changes_marketing ) ) {
-				// Only the address's owner may change its preferences, so
-				// nothing submitted here is applied or kept for later: the
-				// owner chooses on the page the emailed link opens.
-				EmailService::defer( 'send_manage_subscription_link', array( $existing ) );
+		if ( ! $participant ) {
+			// The profile starts without permission; the link grants it.
+			$participant = new Participant();
+			$participant->populate(
+				array(
+					'name'    => $name,
+					'surname' => $surname,
+					'email'   => $email,
+				)
+			);
 
-				return rest_ensure_response(
-					array(
-						'success' => true,
-						'message' => __( 'This email address is already subscribed. We sent it a link to review and change its email preferences.', 'fair-audience' ),
-						'status'  => 'manage_link_sent',
-					)
-				);
-			}
-
-			if ( 'confirmed' === $existing->status ) {
-				// Already confirmed.
-				return rest_ensure_response(
-					array(
-						'success' => true,
-						'message' => __( "You're already subscribed!", 'fair-audience' ),
-						'status'  => 'already_subscribed',
-					)
-				);
-			} else {
-				// Pending - resend confirmation email. Weekly preferences wait
-				// on the new token and apply only when it confirms.
-				$token = $this->token_repository->create_token( $existing->id, $pending ? $pending : null );
-
-				// Update pending category selections.
-				if ( ! empty( $category_ids ) ) {
-					set_transient(
-						'fair_audience_pending_cats_' . $existing->id,
-						array_map( 'intval', $category_ids ),
-						48 * HOUR_IN_SECONDS
-					);
-				}
-
-				if ( $token ) {
-					EmailService::defer( 'send_confirmation_email', array( $existing, $token->token ) );
-				}
-
-				return rest_ensure_response(
-					array(
-						'success' => true,
-						'message' => __( 'We sent you another confirmation email. Please check your inbox.', 'fair-audience' ),
-						'status'  => 'resent',
-					)
-				);
+			if ( ! $participant->save() ) {
+				return self::signup_failed();
 			}
 		}
 
-		// Create new pending participant.
-		$participant = new Participant();
-		$participant->populate(
-			array(
-				'name'    => $name,
-				'surname' => $surname,
-				'email'   => $email,
-				'status'  => 'pending',
-			)
-		);
-
-		if ( ! $participant->save() ) {
-			return new WP_Error(
-				'creation_failed',
-				__( 'Failed to process signup. Please try again.', 'fair-audience' ),
-				array( 'status' => 500 )
-			);
+		if ( ! $this->ask_for_confirmation( $participant, $weekly_preferences, array_map( 'intval', $category_ids ), $marketing ) ) {
+			return self::signup_failed();
 		}
 
-		// Create confirmation token. Weekly preferences wait on it and apply
-		// only when it confirms.
-		$token = $this->token_repository->create_token( $participant->id, $pending ? $pending : null );
-
-		if ( ! $token ) {
-			return new WP_Error(
-				'token_failed',
-				__( 'Failed to process signup. Please try again.', 'fair-audience' ),
-				array( 'status' => 500 )
-			);
-		}
-
-		// Store pending category selections (48 hours, matching token expiry).
-		if ( ! empty( $category_ids ) ) {
-			set_transient(
-				'fair_audience_pending_cats_' . $participant->id,
-				array_map( 'intval', $category_ids ),
-				48 * HOUR_IN_SECONDS
-			);
-		}
-
-		// Send confirmation email, deferred to a cron tick so a slow or
-		// unreachable mail transport can't make this request time out. The
-		// pending participant + token are already persisted, so we report
-		// success optimistically; if delivery fails the visitor simply doesn't
-		// receive the mail and can sign up again (same outcome as the mail
-		// landing in spam). We can no longer surface a send failure here.
-		EmailService::defer( 'send_confirmation_email', array( $participant, $token->token ) );
-
-		AudienceSession::set( (int) $participant->id );
-
+		// The email is deferred to a cron tick so a slow or unreachable mail
+		// transport can't make this request time out. If it isn't delivered,
+		// the request stays, and an organizer can resend it.
 		return rest_ensure_response(
 			array(
 				'success' => true,
 				'message' => __( 'Please check your email to confirm your subscription.', 'fair-audience' ),
 				'status'  => 'pending',
 			)
+		);
+	}
+
+	/**
+	 * Send the owner of a typed address the email that settles the signup.
+	 *
+	 * Someone who already receives what the signup asks for gets the link to
+	 * their subscription page instead of a confirmation: only the address's
+	 * owner may change its preferences, so nothing submitted is kept.
+	 *
+	 * @param Participant $participant  Participant with the typed address.
+	 * @param array       $weekly       Checked weekly preferences.
+	 * @param int[]       $category_ids Selected category IDs.
+	 * @param bool|null   $marketing    Marketing choice; null asks for it, as older forms do.
+	 * @return bool Success.
+	 */
+	private function ask_for_confirmation( Participant $participant, array $weekly, array $category_ids, $marketing ): bool {
+		$weekly_only = false === $marketing;
+
+		if ( MailingRequests::is_subscriber( $participant )
+			|| ( $weekly_only && $this->weekly_feeds->selected( (int) $participant->id ) )
+		) {
+			EmailService::defer( 'send_manage_subscription_link', array( $participant ) );
+			return true;
+		}
+
+		$preferences = $weekly;
+		if ( $category_ids ) {
+			$preferences['category_ids'] = $category_ids;
+		}
+
+		$asked = $weekly_only
+			? $this->mailing_requests->request_weekly_only( $participant, $weekly )
+			: $this->mailing_requests->request( $participant, MailingRequests::SOURCE_MAILING_SIGNUP, $preferences );
+
+		// Categories wait as long as the link does (48 hours).
+		if ( $asked && $category_ids ) {
+			set_transient( EmailConfirmation::PENDING_CATEGORIES_PREFIX . $participant->id, $category_ids, 48 * HOUR_IN_SECONDS );
+		}
+
+		return $asked;
+	}
+
+	/**
+	 * Error for a signup that could not be stored.
+	 *
+	 * @return WP_Error
+	 */
+	private static function signup_failed(): WP_Error {
+		return new WP_Error(
+			'creation_failed',
+			__( 'Failed to process signup. Please try again.', 'fair-audience' ),
+			array( 'status' => 500 )
 		);
 	}
 
@@ -450,12 +405,16 @@ class MailingSignupController extends WP_REST_Controller {
 			}
 		}
 
-		if ( ( $wants_marketing && ! $was_marketing ) || 'confirmed' !== $participant->status ) {
-			if ( $wants_marketing ) {
-				$participant->email_profile = 'marketing';
-			}
-			$participant->status = 'confirmed';
-			$participant->save();
+		$participant->status = 'confirmed';
+		if ( $wants_marketing ) {
+			$participant->email_profile = 'marketing';
+			$saved                      = $was_marketing
+				|| $this->mailing_requests->change_permission( (int) $participant->id, 'marketing', 'signed_in', array( $participant, 'save' ) );
+		} else {
+			$saved = $participant->save();
+		}
+		if ( ! $saved ) {
+			return self::signup_failed();
 		}
 
 		if ( ! empty( $category_ids ) ) {

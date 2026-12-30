@@ -10,6 +10,9 @@ namespace FairAudience\Tests\Services;
 use PHPUnit\Framework\TestCase;
 use FairAudience\Services\EmailService;
 use FairAudience\Models\Participant;
+use FairAudience\Tests\Services\Fakes\FakeMailingRequests;
+
+require_once __DIR__ . '/fakes/FakeMailingRequests.php';
 
 /**
  * The invitation preview and the send share one resolution, so the summary
@@ -88,6 +91,8 @@ class EventInvitationRecipientsTest extends TestCase {
 	private function service( array $groups, array $signups_by_id = array() ) {
 		$service      = new EmailService();
 		$participants = $this->participants;
+
+		$this->set_private( $service, 'mailing_requests', new FakeMailingRequests() );
 
 		$this->set_private(
 			$service,

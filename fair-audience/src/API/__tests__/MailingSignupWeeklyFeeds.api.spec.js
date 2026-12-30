@@ -126,7 +126,9 @@ test.describe( 'Mailing signup — weekly email feeds', () => {
 		const address = email( 'omitted' );
 		const res = await signup( { email: address } );
 		expect( ( await res.json() ).status ).toBe( 'pending' );
-		expect( ( await fixture( 'state', address ) ).pending ).toBe( null );
+		expect( ( await fixture( 'state', address ) ).pending ).toEqual( {
+			marketing: true,
+		} );
 
 		const participant = await confirm( address );
 
@@ -190,7 +192,10 @@ test.describe( 'Mailing signup — weekly email feeds', () => {
 		const pending = await fixture( 'state', address );
 		expect( pending.participant.weekly_feed_mode ).toBe( 'selected' );
 		expect( pending.participant.feed_ids ).toEqual( [] );
-		expect( pending.pending ).toEqual( { feed_ids: [ feeds.a ] } );
+		expect( pending.pending ).toEqual( {
+			feed_ids: [ feeds.a ],
+			marketing: true,
+		} );
 
 		const participant = await confirm( address );
 
@@ -320,7 +325,7 @@ test.describe( 'Mailing signup — weekly email feeds', () => {
 		const body = await res.json();
 
 		expect( res.ok() ).toBeTruthy();
-		expect( body.status ).toBe( 'manage_link_sent' );
+		expect( body.status ).toBe( 'pending' );
 
 		const state = await fixture( 'state', address );
 		expect( state.participant.weekly_feed_mode ).toBe( 'selected' );
@@ -334,9 +339,7 @@ test.describe( 'Mailing signup — weekly email feeds', () => {
 			marketing: false,
 			weekly_feed_ids: [ feeds.a ],
 		} );
-		expect( ( await unsubscribe.json() ).status ).toBe(
-			'manage_link_sent'
-		);
+		expect( ( await unsubscribe.json() ).status ).toBe( 'pending' );
 		const after = await fixture( 'state', address );
 		expect( after.participant.email_profile ).toBe( 'marketing' );
 		expect( after.participant.feed_ids ).toEqual( [] );
@@ -622,6 +625,7 @@ test.describe( 'Mailing signup — Mailing Signup block feed policy', () => {
 		expect( await pending( address ) ).toEqual( {
 			weekly_summary: true,
 			feed_ids: [ feeds.a ],
+			marketing: true,
 		} );
 
 		const { token } = await fixture( 'state', address );
@@ -647,6 +651,7 @@ test.describe( 'Mailing signup — Mailing Signup block feed policy', () => {
 
 		expect( await pending( address ) ).toEqual( {
 			weekly_summary: false,
+			marketing: true,
 		} );
 	} );
 
@@ -737,6 +742,7 @@ test.describe( 'Mailing signup — Mailing Signup block feed policy', () => {
 		} );
 		expect( await pending( declined ) ).toEqual( {
 			weekly_summary: false,
+			marketing: true,
 		} );
 
 		const omitted = email( 'multi-omitted' );
@@ -774,7 +780,7 @@ test.describe( 'Mailing signup — Mailing Signup block feed policy', () => {
 			weekly_config: config,
 			weekly_summary: true,
 		} );
-		expect( ( await res.json() ).status ).toBe( 'manage_link_sent' );
+		expect( ( await res.json() ).status ).toBe( 'pending' );
 
 		const state = await fixture( 'state', address );
 		expect( state.participant.weekly_feed_mode ).toBe( 'selected' );

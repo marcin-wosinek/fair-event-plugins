@@ -12,9 +12,11 @@ use FairAudience\Services\EmailService;
 use FairAudience\Services\EmailType;
 use FairAudience\Services\WeeklyDigestMailer;
 use FairAudience\Services\WeeklyFeeds;
+use FairAudience\Tests\Services\Fakes\FakeMailingRequests;
 use FairAudience\Tests\Services\Fakes\FakeParticipantFeedRepository;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/fakes/FakeMailingRequests.php';
 require_once __DIR__ . '/fakes/FakeParticipantFeedRepository.php';
 
 /**
@@ -89,6 +91,7 @@ class EmailServiceBulkObserverTest extends TestCase {
 			}
 		};
 		( new \ReflectionProperty( EmailService::class, 'participant_repository' ) )->setValue( $service, $repository );
+		( new \ReflectionProperty( EmailService::class, 'mailing_requests' ) )->setValue( $service, new FakeMailingRequests() );
 		( new \ReflectionProperty( EmailService::class, 'participant_feed_repository' ) )->setValue( $service, $feeds ?? new FakeParticipantFeedRepository() );
 		return $service;
 	}
