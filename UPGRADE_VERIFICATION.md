@@ -15,25 +15,31 @@ artifact. The private record holds those (see [Private record](#private-record))
 
 ## Upgrade paths
 
-Sites are grouped by the versions they start from and the data they hold. A
-path is one of:
+**Policy for now: consecutive updates are supported.** A site may update from
+one sprint's `build-X.Y.Z` release to the next one, for example 2.8.0 to
+2.9.0. A site that is further behind installs every release in between, in
+order, and finishes the checks of each step before the next. Jumping over a
+release isn't supported.
 
-- **Supported:** a representative rehearsal passed for this target build.
-- **Staged:** supported only through the named intermediate release.
-- **Blocked:** not rehearsed yet. Don't upgrade a live site along it.
+This is a working assumption of the maintainer, not a rehearsal result. The
+before and after checks are still required on every step, and a difference
+pauses the rollout as usual.
 
-A pass counts only for the target it ran against. A later release that
-changes the same data needs a new rehearsal.
+Sites are grouped by the versions they start from and the data they hold:
+
+- **Supported:** consecutive updates, under the policy above.
+- **Staged:** supported only through the named intermediate releases.
+- **Not supported:** don't upgrade a live site along it.
 
 | Path | Starting state | Route | Decision | Automated coverage |
 | ---- | -------------- | ----- | -------- | ------------------ |
-| A | Previous stable release, with signups and tickets | Direct | Blocked until rehearsed | [#2920](https://github.com/marcin-wosinek/fair-event-plugins/issues/2920) |
-| B | Paid, partially paid, refunded or pending purchases, payment history migration finished | Direct | Blocked until rehearsed. An earlier rehearsal covers only part of it, see below | [#2918](https://github.com/marcin-wosinek/fair-event-plugins/issues/2918) |
-| C | Payment history that was never migrated | Staged through `build-2.2.0` | Blocked until rehearsed. The direct jump is refused by design | [#2918](https://github.com/marcin-wosinek/fair-event-plugins/issues/2918) |
-| D | Recurring events with a rescheduled date across a daylight saving change | Direct | Blocked until rehearsed | [#2921](https://github.com/marcin-wosinek/fair-event-plugins/issues/2921) |
-| E | Fair Events before 2.8.0, with schedules or workshops marked Not bookable, skipping releases | Direct | Blocked until rehearsed | [#2920](https://github.com/marcin-wosinek/fair-event-plugins/issues/2920), on top of the 2.7.0 smoke scenario of [#2917](https://github.com/marcin-wosinek/fair-event-plugins/issues/2917) |
-| F | Fair Events and Fair Audience updated one after the other, in either order | Events first | Blocked until rehearsed. Audience first is a compatibility check, not a route | [#3054](https://github.com/marcin-wosinek/fair-event-plugins/issues/3054) |
-| G | An upgrade that stopped halfway | Retry, else restore | Blocked until rehearsed | [#2924](https://github.com/marcin-wosinek/fair-event-plugins/issues/2924) |
+| A | Previous stable release, with signups and tickets | Next release | Supported | [#2920](https://github.com/marcin-wosinek/fair-event-plugins/issues/2920) |
+| B | Paid, partially paid, refunded or pending purchases, payment history migration finished | Next release | Supported. An earlier rehearsal covers part of it, see below | [#2918](https://github.com/marcin-wosinek/fair-event-plugins/issues/2918) |
+| C | Payment history that was never migrated | Staged through `build-2.2.0`, then each release | Staged. Skipping `build-2.2.0` is refused by design | [#2918](https://github.com/marcin-wosinek/fair-event-plugins/issues/2918) |
+| D | Recurring events with a rescheduled date across a daylight saving change | Next release | Supported | [#2921](https://github.com/marcin-wosinek/fair-event-plugins/issues/2921) |
+| E | More than one release behind, including Fair Events before 2.8.0 with schedules or workshops marked Not bookable | Every release in between, in order | Staged. A direct jump is not supported | None for jumps while they are unsupported. [#2917](https://github.com/marcin-wosinek/fair-event-plugins/issues/2917) covers the schedule change from 2.7.0 |
+| F | Fair Events and Fair Audience updated one after the other, in either order | Events first, same target release | Supported. Audience first is a compatibility check, not a route | [#3054](https://github.com/marcin-wosinek/fair-event-plugins/issues/3054) |
+| G | An upgrade that stopped halfway | Retry, else restore | Recovery only, see [Pause, recover, restore](#pause-recover-restore) | [#2924](https://github.com/marcin-wosinek/fair-event-plugins/issues/2924) |
 
 A site can match several rows; all of them must allow the upgrade.
 
@@ -88,10 +94,11 @@ Path C applies when **Payment history** in `build-2.2.0` shows an unfinished
 migration, or when a newer Fair Events refuses to start and says history was
 found or couldn't be read. Follow
 [the supported upgrade path](./DEPLOYMENT_HISTORY.md#upgrade-notes-supported-upgrade-path-after-the-payment-history-migration-2255),
-finish the migration on `build-2.2.0`, then update.
+finish the migration on `build-2.2.0`, then update one release at a time.
 
 Keep a private copy of its three archives and check them against the
-checksums in those notes. GitHub build releases are temporary: the daily
+checksums in those notes. Do the same for every release that a site still has
+to pass through. GitHub build releases are temporary: the daily
 cleanup deletes prereleases older than 30 days among those it lists, so the
 download may disappear.
 
@@ -107,9 +114,11 @@ someone a restore operator.
 
 ## Before the release
 
-1. **Rehearse the path** on a disposable site with synthetic data, using the
-   real archives of the starting versions. Run every check below before and
-   after. Block outgoing email and payment requests there.
+1. **Rehearse the step** on a disposable site with synthetic data, using the
+   real archives of both releases. Run every check below before and after.
+   Block outgoing email and payment requests there. The policy above doesn't
+   wait for this, but without a rehearsal the first live site is the test:
+   record that in the private record.
 2. **Stop automatic deployment.** Publishing a clean `build-X.Y.Z` release
    deploys at once, in parallel, to every GitHub environment with
    `AUTO_DEPLOY_ON_RELEASE=true`. Check the variable in **every** environment
@@ -124,7 +133,8 @@ someone a restore operator.
 
 ### 1. Prepare
 
-1. Confirm the site matches a supported path.
+1. Confirm the target is the next release after the installed one. If not,
+   list the releases in between and repeat this whole procedure for each.
 2. Confirm the restore operator is available for the whole window.
 3. Pick a quiet time. List open checkouts and undecided refunds; wait for
    them where possible.
@@ -228,8 +238,8 @@ sampled, not as passed.
 
 - **Screens:** Plugins; Fair Events → Payment history → Upgrade readiness.
 - **Expect:** the intended versions are active, and the stored data versions
-  equal those the rehearsal ended with on the same build. Payment history says
-  **Safe to upgrade**. `fair_events_program_migration_unresolved` isn't set.
+  equal those of a rehearsal or a fresh install of the same build.
+  Payment history says **Safe to upgrade**. `fair_events_program_migration_unresolved` isn't set.
 - **A lower Fair Events data version** means the upgrade is incomplete. A
   stop at 3.64.0 with unresolved entries lists workshops whose name can't be
   determined. Give each a title (an event → Schedule, with Fair Events
