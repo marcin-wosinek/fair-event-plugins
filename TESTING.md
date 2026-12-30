@@ -1124,8 +1124,8 @@ omit it.
 Two runner options exist mainly for CI, and work locally too:
 
 ```bash
-# Run the second of four duration-balanced API shards.
-npm run test:api:local -- --shard=2/4
+# Run the second of six duration-balanced API shards.
+npm run test:api:local -- --shard=2/6
 # Write api-results/<workspace>.json (Playwright JSON) and
 # api-results/timings.json (build, Composer, wp-env start, readiness,
 # each workspace, cleanup).
@@ -1172,10 +1172,10 @@ pattern:
 `.github/workflows/api-tests.yml`, called by the
 [integration test workflow](#integration-test-workflow), uses the same
 lifecycle command and test-only authentication as local development, split
-into four isolated shards:
+into six isolated shards:
 
-- **`API shard N/4`** jobs each restore the run's prepared build and run
-  `npm run test:api:local -- --prepared --shard=N/4 --results-dir=api-results` on their
+- **`API shard N/6`** jobs each restore the run's prepared build and run
+  `npm run test:api:local -- --prepared --shard=N/6 --results-dir=api-results` on their
   own runner, so every shard has its own wp-env containers, database, uploads,
   captured emails and settings. Inside a shard the suite stays sequential
   (`workers: 1`, `fullyParallel: false`, two CI retries), because specs share
@@ -1184,16 +1184,16 @@ into four isolated shards:
   `test:api` script, without WordPress, computes the same assignment as the
   shards, lists each shard through the same `--test-list` files, and fails on
   listing errors, an empty suite, or a test that is missing from every shard or
-  assigned to more than one (`scripts/check-api-shards.mjs --total=4`). Test
+  assigned to more than one (`scripts/check-api-shards.mjs --total=6`). Test
   keys include the workspace. The uploaded inventory also records each
   shard's files and estimated seconds.
 - **`API Tests`** is the single status. It fails unless the inventory check
-  and all four shards succeeded, and it compares each shard's JSON results with
+  and all six shards succeeded, and it compares each shard's JSON results with
   the planned inventory: a planned test that never ran, or an unplanned one
   that did, fails it. Existing skips count as run; flaky retries and failures
   are listed in its step summary.
 
-Every shard uploads `api-report-shard-N-of-4-attempt-A` (`api-results/` with
+Every shard uploads `api-report-shard-N-of-6-attempt-A` (`api-results/` with
 timings and JSON results, plus each workspace's HTML report and
 `test-results/` traces) on success as well as failure. Open the failing shard's
 job: its log ends with the failing workspaces, and its step summary has the
@@ -1423,8 +1423,8 @@ npm run test:e2e:local -- --php-diagnostics e2e/smoke.spec.js
 **In CI**, open the Integration Tests workflow under Actions, choose
 _Run workflow_, pick the suites, and tick _PHP diagnostics sweep_. Every shard runs its usual
 files. Each shard's job summary shows the grouped results, and its
-`php-diagnostics-<suite>-shard-N-of-4-attempt-M` artifact holds the raw logs
-and the report.
+`php-diagnostics-<suite>-shard-N-of-T-attempt-M` artifact (`T`: the suite's shard count)
+holds the raw logs and the report.
 
 What a sweep does, after WordPress is ready and before any test:
 
@@ -1480,8 +1480,8 @@ stdout are unaffected.
 
 ### Rebalancing shards
 
-Both CI suites keep four isolated shards, but which spec files run in which
-shard comes from recorded durations rather than Playwright's file-count
+CI runs six isolated API shards and four isolated E2E shards. Which spec files
+run in which shard comes from recorded durations rather than Playwright's file-count
 split (#2224). `scripts/shard-assignment.mjs` is the single assignment path;
 the lifecycle runner and both inventory checks use it.
 
@@ -1518,7 +1518,7 @@ gh run list --workflow=integration-tests.yml --branch=main --status=success --li
 node scripts/shard-timings.mjs refresh --suite=e2e --run=<id> --run=<id> --run=<id>
 node scripts/shard-timings.mjs refresh --suite=api --run=<id> --run=<id> --run=<id>
 node scripts/check-e2e-shards.mjs --total=4
-node scripts/check-api-shards.mjs --total=4
+node scripts/check-api-shards.mjs --total=6
 ```
 
 `refresh` downloads each run's shard reports (latest attempt per shard) with
@@ -1591,6 +1591,32 @@ job's creation, when the jobs it needs are done, to its start. A pair is valid
 only if both rows show the same head and tested tree, `success`, and shards of
 both suites. Keep excluded runs listed with the reason, and repeat a pair when
 its queue difference could change the decision.
+
+**Results (#2890): six API shards adopted.** Measured on 2026-12-29 to
+2026-12-30 with four matched pairs of draft PRs, all on head `83d22c59b` and
+`main` at `d0a0a5ad5`, with four E2E shards on both sides. Which count ran
+first alternated. All eight runs passed on the first attempt, with no flaky tests
+in the API suite. Medians (range), in minutes:
+
+| Whole PR                 | 4 API shards        | 6 API shards        | Change |
+| ------------------------ | ------------------- | ------------------- | ------ |
+| Feedback time            | 34.2 (27.8–36.3)    | 25.6 (24.4–26.4)    | -25%   |
+| Runner minutes, all jobs | 209.6 (181.2–223.8) | 206.6 (195.0–209.9) | -1%    |
+| Queue delay, sum         | 3.7 (3.6–3.9)       | 3.8 (3.3–4.9)       |        |
+| Slowest API shard, test  | 28.9 (23.4–30.7)    | 19.5 (19.2–19.6)    | -33%   |
+
+The rule was to adopt six if median feedback fell by at least 15% and runner
+minutes rose by at most 10%. Six was faster in every pair (by 12%, 18%, 30%
+and 29%). The small drop in runner minutes is within the variation between
+runs, not a saving. With six API shards, E2E finished last in two of the four
+runs, so more API shards alone would gain little.
+
+- Four: #3010 (run 52592650497), #3036 (52623872843), #3037 (52633468819),
+  #3040 (52659934574).
+- Six: #3011 (run 52603207000), #3035 (52613745457), #3038 (52642605566),
+  #3039 (52651560320).
+- Excluded: #3007 (four) passed, but its partner #3009 (six) conflicted with
+  `main` and never ran, so they form no pair.
 
 **Results (#2224).** Measured on 2026-11-09 with interleaved
 `workflow_dispatch` runs of a baseline branch (`main` plus a manual trigger)
