@@ -1,12 +1,13 @@
 <?php
 /**
  * Plugin Name: Fair Events E2E Ticket Moves
- * Description: Test-only faults and state for moving one ticket (#2952),
- *              loaded ONLY inside the Playwright wp-env instance. A request
- *              names one fault in the X-Fair-E2E-Ticket-Move-Fault header, so
- *              nothing stays armed for the next request. The routes read
- *              every record a move writes, change a table's storage engine
- *              and bring back the schema from before move receipts.
+ * Description: Test-only faults and state for moving one ticket (#2952) and
+ *              creating one for a participant (#2955), loaded ONLY inside the
+ *              Playwright wp-env instance. A request names one fault in the
+ *              X-Fair-E2E-Ticket-Move-Fault header, so nothing stays armed
+ *              for the next request. The routes read every record a move or
+ *              creation writes, change a table's storage engine and bring
+ *              back the schema from before the receipts.
  *
  * @package FairEventsE2E
  */
@@ -38,6 +39,8 @@ if ( $fair_e2e_move_fault ) {
 					return $is( 'INSERT', $relationships ) ? $failing : $query;
 				case 'update-relationship':
 					return $is( 'UPDATE', $relationships ) ? $failing : $query;
+				case 'insert-relationship-activity':
+					return $is( 'INSERT', $wpdb->prefix . 'fair_audience_event_participant_options' ) ? $failing : $query;
 				case 'failed-commit':
 					return 'COMMIT' === $query ? $failing : $query;
 				case 'lost-commit':
@@ -55,7 +58,7 @@ if ( $fair_e2e_move_fault ) {
 					return $query;
 				case 'pause':
 					// Hold the locks, so another request has to wait for them.
-					if ( $is( 'UPDATE', $wpdb->prefix . 'fair_events_tickets' ) ) {
+					if ( $is( 'UPDATE', $wpdb->prefix . 'fair_events_tickets' ) || $is( 'INSERT', $wpdb->prefix . 'fair_events_signups' ) ) {
 						mysqli_query( $wpdb->dbh, 'DO SLEEP(1)' ); // phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_query -- bypasses $wpdb on purpose.
 					}
 					return $query;
@@ -80,6 +83,16 @@ add_action(
 				'option_fair_events_db_version',
 				static function () {
 					return '3.67.0';
+				}
+			);
+		}
+
+		// The files of this version, before its database upgrade ran.
+		if ( 'pending-upgrade' === $fair_e2e_move_fault ) {
+			add_filter(
+				'option_fair_events_db_version',
+				static function () {
+					return '3.68.0';
 				}
 			);
 		}
@@ -123,6 +136,39 @@ add_action(
 			)
 		);
 
+		// Every record a creation writes, for one event date.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/ticket-creations',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => $admin_only,
+				'callback'            => static function ( WP_REST_Request $request ) {
+					global $wpdb;
+
+					$event_date_id = absint( $request->get_param( 'event_date_id' ) );
+					$rows          = static function ( $table ) use ( $wpdb, $event_date_id ) {
+						return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE event_date_id = %d ORDER BY id ASC', $wpdb->prefix . $table, $event_date_id ) );
+					};
+					$children      = static function ( $table, $column, $owner ) use ( $wpdb, $event_date_id ) {
+						return $wpdb->get_results( $wpdb->prepare( 'SELECT child.* FROM %i child INNER JOIN %i owner ON owner.id = child.%i WHERE owner.event_date_id = %d ORDER BY child.id ASC', $wpdb->prefix . $table, $wpdb->prefix . $owner, $column, $event_date_id ) );
+					};
+
+					return rest_ensure_response(
+						array(
+							'signups'       => $rows( 'fair_events_signups' ),
+							'tickets'       => $rows( 'fair_events_tickets' ),
+							'activities'    => $children( 'fair_events_ticket_activities', 'ticket_id', 'fair_events_tickets' ),
+							'overrides'     => $children( 'fair_events_capacity_overrides', 'signup_id', 'fair_events_signups' ),
+							'receipts'      => $rows( 'fair_events_ticket_creations' ),
+							'relationships' => $rows( 'fair_audience_event_participants' ),
+							'options'       => $children( 'fair_audience_event_participant_options', 'event_participant_id', 'fair_audience_event_participants' ),
+						)
+					);
+				},
+			)
+		);
+
 		// Store the override audit in an engine with or without rollback.
 		register_rest_route(
 			'fair-e2e/v1',
@@ -154,6 +200,7 @@ add_action(
 					global $wpdb;
 
 					$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', \FairEvents\Models\TicketMoveReceipt::table() ) );
+					$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', \FairEvents\Models\TicketCreationReceipt::table() ) );
 					\FairEvents\Database\Schema::update_db_version( '3.67.0' );
 
 					return rest_ensure_response( array( 'db_version' => \FairEvents\Database\Schema::get_db_version() ) );

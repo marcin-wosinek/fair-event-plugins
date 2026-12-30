@@ -12,6 +12,7 @@ use FairAudience\Database\ParticipantRepository;
 use FairAudience\Services\EmailService;
 use FairAudience\Services\EventsLifecycle;
 use FairAudience\Services\MailingRequests;
+use FairAudience\Services\ParticipantAdmission;
 use FairAudience\Services\ParticipantRemoval;
 use FairAudience\Services\TicketActivities;
 use FairAudience\Services\TicketOperations;
@@ -111,7 +112,7 @@ class EventParticipantsController extends WP_REST_Controller {
 							'enum'    => array( 'interested', 'signed_up', 'collaborator' ),
 							'default' => 'interested',
 						),
-					),
+					) + self::admission_args(),
 				),
 			)
 		);
@@ -166,7 +167,7 @@ class EventParticipantsController extends WP_REST_Controller {
 							'type'     => array( 'string', 'null' ),
 							'required' => false,
 						),
-					),
+					) + self::admission_args(),
 				),
 				array(
 					'methods'             => WP_REST_Server::DELETABLE,
@@ -312,23 +313,7 @@ class EventParticipantsController extends WP_REST_Controller {
 							'required' => true,
 							'minimum'  => 1,
 						),
-						// Confirms moving past the target date's or an activity's limit.
-						'override_reason'      => array(
-							'type'              => 'string',
-							'required'          => false,
-							'sanitize_callback' => 'sanitize_textarea_field',
-						),
-						// Names this move attempt, so repeating it after a lost
-						// answer returns the saved move instead of a refusal.
-						'request_id'           => array(
-							'type'              => 'string',
-							'required'          => false,
-							'default'           => '',
-							'pattern'           => '^([A-Za-z0-9_-]{16,128})?$',
-							'validate_callback' => 'rest_validate_request_arg',
-							'sanitize_callback' => 'sanitize_text_field',
-						),
-					),
+					) + self::admission_args(),
 				),
 			)
 		);
@@ -459,7 +444,7 @@ class EventParticipantsController extends WP_REST_Controller {
 							'enum'     => array( 'interested', 'signed_up', 'collaborator' ),
 							'required' => true,
 						),
-					),
+					) + self::admission_args(),
 				),
 			)
 		);
@@ -553,6 +538,69 @@ class EventParticipantsController extends WP_REST_Controller {
 					),
 				),
 			)
+		);
+	}
+
+	/**
+	 * Arguments of a request that takes a place: signing someone up, or
+	 * moving a ticket.
+	 *
+	 * @return array
+	 */
+	private static function admission_args() {
+		return array(
+			// Confirms going past a limit of the date, ticket type or activity.
+			'override_reason' => array(
+				'type'              => 'string',
+				'required'          => false,
+				'sanitize_callback' => 'sanitize_textarea_field',
+			),
+			// Names this attempt, so repeating it after a lost answer returns
+			// what was saved instead of saving it again or refusing it.
+			'request_id'      => array(
+				'type'              => 'string',
+				'required'          => false,
+				'default'           => '',
+				'pattern'           => '^([A-Za-z0-9_-]{16,128})?$',
+				'validate_callback' => 'rest_validate_request_arg',
+				'sanitize_callback' => 'sanitize_text_field',
+			),
+		);
+	}
+
+	/**
+	 * The reason a request gives for going past a limit.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return string|null|WP_Error Null when none was sent; an error when it is blank.
+	 */
+	private static function override_reason( $request ) {
+		if ( ! $request->has_param( 'override_reason' ) ) {
+			return null;
+		}
+
+		$reason = trim( (string) $request->get_param( 'override_reason' ) );
+
+		return '' !== $reason ? $reason : new WP_Error(
+			'override_reason_required',
+			__( 'Enter a reason for going over capacity.', 'fair-audience' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	/**
+	 * What a request that signs someone up carries for their ticket.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return array|WP_Error See ParticipantAdmission; an error when nobody can be signed up.
+	 */
+	private static function admission_submission( $request ) {
+		$reason = TicketOperations::creation_unavailable() ?? self::override_reason( $request );
+
+		return is_wp_error( $reason ) ? $reason : array(
+			'reason'     => $reason,
+			'request_id' => (string) $request->get_param( 'request_id' ),
+			'user_id'    => get_current_user_id(),
 		);
 	}
 
@@ -1064,6 +1112,11 @@ class EventParticipantsController extends WP_REST_Controller {
 		$participant_id = $request->get_param( 'participant_id' );
 		$label          = $request->get_param( 'label' );
 
+		$submission = 'signed_up' === $label ? self::admission_submission( $request ) : null;
+		if ( is_wp_error( $submission ) ) {
+			return $submission;
+		}
+
 		// Resolve event_id from event_date_id.
 		$event_date = \FairEvents\Models\EventDates::get_by_id( $event_date_id );
 		if ( ! $event_date ) {
@@ -1095,6 +1148,20 @@ class EventParticipantsController extends WP_REST_Controller {
 			);
 		}
 
+		if ( $submission ) {
+			$added = $this->admission()->add( $event_id, $event_date_id, $participant_id, $submission );
+			if ( is_wp_error( $added ) ) {
+				return $added;
+			}
+
+			return rest_ensure_response(
+				array(
+					'id'      => $added['relationship_id'],
+					'message' => __( 'Participant added successfully.', 'fair-audience' ),
+				) + self::admission_result( $added )
+			);
+		}
+
 		$id = $this->event_participant_repo->add_participant_to_event( $event_id, $participant_id, $label, $event_date_id, \FairAudience\Models\EventParticipant::ORIGIN_INDEPENDENT );
 
 		if ( false === $id ) {
@@ -1112,6 +1179,31 @@ class EventParticipantsController extends WP_REST_Controller {
 				'id'      => $id,
 				'message' => __( 'Participant added successfully.', 'fair-audience' ),
 			)
+		);
+	}
+
+	/**
+	 * The service that signs participants up.
+	 *
+	 * @return ParticipantAdmission
+	 */
+	private function admission() {
+		return new ParticipantAdmission( $this->event_participant_repo, $this->participant_repo );
+	}
+
+	/**
+	 * What signing someone up saved, added to a response.
+	 *
+	 * @param array $admitted Result of ParticipantAdmission.
+	 * @return array
+	 */
+	private static function admission_result( array $admitted ) {
+		return array(
+			'admission' => array(
+				'signup_id' => $admitted['signup_id'],
+				'ticket_id' => $admitted['ticket_id'],
+				'replayed'  => $admitted['replayed'],
+			),
 		);
 	}
 
@@ -1142,6 +1234,15 @@ class EventParticipantsController extends WP_REST_Controller {
 				__( 'Provide at least one of: label, attended, ticket_type_id, ticket_option_ids, admin_comment.', 'fair-audience' ),
 				array( 'status' => 400 )
 			);
+		}
+
+		$options = $has_options_payload ? self::resolve_options( (int) $event_date_id, $ticket_option_ids, $ticket_option_names ) : null;
+
+		if ( 'signed_up' === $label ) {
+			$admitted = $this->sign_up_participant( $request, $options );
+			if ( null !== $admitted ) {
+				return $admitted;
+			}
 		}
 
 		if ( null !== $label ) {
@@ -1227,78 +1328,12 @@ class EventParticipantsController extends WP_REST_Controller {
 			);
 		}
 
-		$saved_option_ids   = array();
-		$saved_option_names = array();
-		if ( $has_options_payload ) {
+		if ( null !== $options ) {
 			$updated_ep = $this->event_participant_repo->get_by_event_date_and_participant( $event_date_id, $participant_id );
 			if ( $updated_ep ) {
-				$ep_id      = (int) $updated_ep->id;
-				$table_name = $wpdb->prefix . 'fair_audience_event_participant_options';
-
-				// Only participant-scope activities are replaced here; history
-				// carried over to a ticket stays, and tickets are edited on
-				// their own (update_ticket()).
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->query(
-					$wpdb->prepare(
-						'DELETE FROM %i WHERE event_participant_id = %d AND ticket_id IS NULL',
-						$table_name,
-						$ep_id
-					)
-				);
-
-				$lookup_event_date_id = $event_date_id;
-				if ( class_exists( \FairEvents\Models\EventDates::class ) ) {
-					$ed = \FairEvents\Models\EventDates::get_by_id( $event_date_id );
-					if ( $ed && 'generated' === $ed->occurrence_type && $ed->master_id ) {
-						$lookup_event_date_id = (int) $ed->master_id;
-					}
-				}
-
-				$by_id   = array();
-				$by_name = array();
-				if ( class_exists( \FairEvents\Models\TicketOption::class ) ) {
-					$all_options = \FairEvents\Models\TicketOption::get_all_by_event_date_id( $lookup_event_date_id );
-					foreach ( $all_options as $opt ) {
-						$by_id[ (int) $opt->id ] = $opt;
-						$by_name[ $opt->name ]   = $opt;
-					}
-				}
-
-				$resolved_ids = array();
-				if ( null !== $ticket_option_ids ) {
-					foreach ( (array) $ticket_option_ids as $oid ) {
-						$oid = (int) $oid;
-						if ( $oid && isset( $by_id[ $oid ] ) ) {
-							$resolved_ids[ $oid ] = true;
-						}
-					}
-				} elseif ( null !== $ticket_option_names ) {
-					// Backward-compat: resolve names to IDs.
-					foreach ( (array) $ticket_option_names as $name ) {
-						$name = sanitize_text_field( $name );
-						if ( isset( $by_name[ $name ] ) ) {
-							$resolved_ids[ (int) $by_name[ $name ]->id ] = true;
-						}
-					}
-				}
-
-				foreach ( array_keys( $resolved_ids ) as $oid ) {
-					$opt = $by_id[ $oid ];
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-					$wpdb->query(
-						$wpdb->prepare(
-							"INSERT INTO %i (event_participant_id, ticket_option_id, ticket_option_name, status, expires_at) VALUES (%d, %d, %s, 'confirmed', NULL)
-							 ON DUPLICATE KEY UPDATE ticket_option_name = VALUES(ticket_option_name), status = 'confirmed', expires_at = NULL, ticket_id = NULL",
-							$table_name,
-							$ep_id,
-							(int) $opt->id,
-							$opt->name
-						)
-					);
-					$saved_option_ids[]   = (int) $opt->id;
-					$saved_option_names[] = $opt->name;
-				}
+				$this->event_participant_repo->replace_participant_options( (int) $updated_ep->id, $options );
+			} else {
+				$options = array();
 			}
 		}
 
@@ -1307,25 +1342,105 @@ class EventParticipantsController extends WP_REST_Controller {
 			EventsLifecycle::relationship_changed( (int) $updated->id );
 		}
 
-		$updated_ticket_type_name = null;
-		if ( $updated && $updated->ticket_type_id && class_exists( \FairEvents\Models\TicketType::class ) ) {
-			$tt = \FairEvents\Models\TicketType::get_by_id( (int) $updated->ticket_type_id );
-			if ( $tt ) {
-				$updated_ticket_type_name = $tt->name;
-			}
+		return rest_ensure_response( $this->updated_item( $updated, $options ) );
+	}
+
+	/**
+	 * Save a role change to signed up, with the request's other details and
+	 * the ticket it needs, all or nothing.
+	 *
+	 * @param WP_REST_Request                        $request Request object.
+	 * @param \FairEvents\Models\TicketOption[]|null $options Submitted activities, or null when none were sent.
+	 * @return WP_REST_Response|WP_Error|null Null when the participant is signed up already, so nothing was saved.
+	 */
+	private function sign_up_participant( $request, $options ) {
+		$event_date_id  = (int) $request->get_param( 'event_date_id' );
+		$participant_id = (int) $request->get_param( 'participant_id' );
+		$relationship   = $this->event_participant_repo->get_by_event_date_and_participant( $event_date_id, $participant_id );
+
+		$submission = self::admission_submission( $request );
+		if ( is_wp_error( $submission ) ) {
+			// Other details of someone already signed up need no ticket.
+			$needs_none = 'fair_events_unavailable' === $submission->get_error_code() && $relationship && 'signed_up' === $relationship->label;
+
+			return $needs_none ? null : $submission;
 		}
 
-		return rest_ensure_response(
-			array(
-				'message'             => __( 'Participant updated successfully.', 'fair-audience' ),
-				'label'               => $updated ? $updated->label : null,
-				'attended_at'         => $updated ? $updated->attended_at : null,
-				'ticket_type_id'      => $updated && $updated->ticket_type_id ? (int) $updated->ticket_type_id : null,
-				'ticket_type_name'    => $updated_ticket_type_name,
-				'ticket_option_ids'   => $has_options_payload ? $saved_option_ids : null,
-				'ticket_option_names' => $has_options_payload ? $saved_option_names : null,
-				'admin_comment'       => $updated && null !== $updated->admin_comment ? $updated->admin_comment : '',
-			)
+		$changes = array();
+		if ( null !== $request->get_param( 'attended' ) ) {
+			$changes['attended'] = (bool) $request->get_param( 'attended' );
+		}
+		if ( $request->has_param( 'ticket_type_id' ) ) {
+			$changes['ticket_type_id'] = $request->get_param( 'ticket_type_id' ) ? (int) $request->get_param( 'ticket_type_id' ) : null;
+		}
+		if ( $request->has_param( 'admin_comment' ) ) {
+			$comment                  = sanitize_textarea_field( (string) $request->get_param( 'admin_comment' ) );
+			$changes['admin_comment'] = '' === $comment ? null : $comment;
+		}
+		if ( null !== $options ) {
+			$changes['options'] = $options;
+		}
+
+		$admitted = $this->admission()->sign_up( $event_date_id, $participant_id, $changes, $submission );
+		if ( null === $admitted || is_wp_error( $admitted ) ) {
+			return $admitted;
+		}
+
+		$updated = $this->event_participant_repo->get_by_event_date_and_participant( $event_date_id, $participant_id );
+
+		return rest_ensure_response( $this->updated_item( $updated, $options ) + self::admission_result( $admitted ) );
+	}
+
+	/**
+	 * The activities of an event date that a request names, by ID or, for
+	 * older clients, by name. Unknown ones are left out.
+	 *
+	 * @param int           $event_date_id Event date ID.
+	 * @param int[]|null    $option_ids    Submitted IDs, or null when names were sent.
+	 * @param string[]|null $option_names  Submitted names.
+	 * @return \FairEvents\Models\TicketOption[] Keyed by ID.
+	 */
+	private static function resolve_options( $event_date_id, $option_ids, $option_names ) {
+		$by_id   = array();
+		$by_name = array();
+		foreach ( TicketActivities::catalogue( $event_date_id ) as $option ) {
+			$by_id[ (int) $option->id ] = $option;
+			$by_name[ $option->name ]   = $option;
+		}
+
+		$submitted = null !== $option_ids
+			? array_map( static fn( $id ) => $by_id[ (int) $id ] ?? null, (array) $option_ids )
+			: array_map( static fn( $name ) => $by_name[ sanitize_text_field( $name ) ] ?? null, (array) $option_names );
+
+		$options = array();
+		foreach ( array_filter( $submitted ) as $option ) {
+			$options[ (int) $option->id ] = $option;
+		}
+
+		return $options;
+	}
+
+	/**
+	 * The response of a participant update.
+	 *
+	 * @param \FairAudience\Models\EventParticipant|null $updated Relationship as saved.
+	 * @param \FairEvents\Models\TicketOption[]|null     $options Activities saved, or null when none were sent.
+	 * @return array
+	 */
+	private function updated_item( $updated, $options ) {
+		$ticket_type = $updated && $updated->ticket_type_id && class_exists( \FairEvents\Models\TicketType::class )
+			? \FairEvents\Models\TicketType::get_by_id( (int) $updated->ticket_type_id )
+			: null;
+
+		return array(
+			'message'             => __( 'Participant updated successfully.', 'fair-audience' ),
+			'label'               => $updated ? $updated->label : null,
+			'attended_at'         => $updated ? $updated->attended_at : null,
+			'ticket_type_id'      => $updated && $updated->ticket_type_id ? (int) $updated->ticket_type_id : null,
+			'ticket_type_name'    => $ticket_type ? $ticket_type->name : null,
+			'ticket_option_ids'   => null === $options ? null : array_map( static fn( $option ) => (int) $option->id, array_values( $options ) ),
+			'ticket_option_names' => null === $options ? null : array_map( static fn( $option ) => $option->name, array_values( $options ) ),
+			'admin_comment'       => $updated && null !== $updated->admin_comment ? $updated->admin_comment : '',
 		);
 	}
 
@@ -1371,7 +1486,7 @@ class EventParticipantsController extends WP_REST_Controller {
 		}
 
 		$activities = array();
-		foreach ( $this->activity_catalogue( (int) $ticket->event_date_id ) as $option ) {
+		foreach ( TicketActivities::catalogue( (int) $ticket->event_date_id ) as $option ) {
 			$activities[] = array(
 				'id'        => (int) $option->id,
 				'name'      => (string) $option->name,
@@ -1495,7 +1610,7 @@ class EventParticipantsController extends WP_REST_Controller {
 		$activities_changed = false;
 		if ( null !== $activity_ids ) {
 			$catalogue = array();
-			foreach ( $this->activity_catalogue( (int) $ticket->event_date_id ) as $option ) {
+			foreach ( TicketActivities::catalogue( (int) $ticket->event_date_id ) as $option ) {
 				$catalogue[ (int) $option->id ] = $option;
 			}
 
@@ -1529,16 +1644,9 @@ class EventParticipantsController extends WP_REST_Controller {
 			}
 		}
 
-		$reason = null;
-		if ( $request->has_param( 'override_reason' ) ) {
-			$reason = trim( (string) $request->get_param( 'override_reason' ) );
-			if ( '' === $reason ) {
-				return new WP_Error(
-					'override_reason_required',
-					__( 'Enter a reason for going over capacity.', 'fair-audience' ),
-					array( 'status' => 400 )
-				);
-			}
+		$reason = self::override_reason( $request );
+		if ( is_wp_error( $reason ) ) {
+			return $reason;
 		}
 
 		$saved = $this->save_ticket(
@@ -2084,16 +2192,9 @@ class EventParticipantsController extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
 	public function move_ticket( $request ) {
-		$reason = null;
-		if ( $request->has_param( 'override_reason' ) ) {
-			$reason = trim( (string) $request->get_param( 'override_reason' ) );
-			if ( '' === $reason ) {
-				return new WP_Error(
-					'override_reason_required',
-					__( 'Enter a reason for going over capacity.', 'fair-audience' ),
-					array( 'status' => 400 )
-				);
-			}
+		$reason = self::override_reason( $request );
+		if ( is_wp_error( $reason ) ) {
+			return $reason;
 		}
 
 		$moved = ( new TicketOperations( $this->event_participant_repo ) )->move(
@@ -2240,26 +2341,6 @@ class EventParticipantsController extends WP_REST_Controller {
 		}
 
 		return $ticket;
-	}
-
-	/**
-	 * The activities configured for an event date, from its series master
-	 * for a generated occurrence.
-	 *
-	 * @param int $event_date_id Event date ID.
-	 * @return object[] TicketOption objects.
-	 */
-	private function activity_catalogue( $event_date_id ) {
-		if ( ! class_exists( \FairEvents\Models\TicketOption::class ) ) {
-			return array();
-		}
-
-		$event_date = \FairEvents\Models\EventDates::get_by_id( $event_date_id );
-		if ( $event_date && 'generated' === $event_date->occurrence_type && $event_date->master_id ) {
-			$event_date_id = (int) $event_date->master_id;
-		}
-
-		return \FairEvents\Models\TicketOption::get_all_by_event_date_id( $event_date_id );
 	}
 
 	/**
@@ -2595,6 +2676,11 @@ class EventParticipantsController extends WP_REST_Controller {
 		$participant_ids = $request->get_param( 'participant_ids' );
 		$label           = $request->get_param( 'label' );
 
+		$submission = 'signed_up' === $label ? self::admission_submission( $request ) : null;
+		if ( is_wp_error( $submission ) ) {
+			return $submission;
+		}
+
 		// Resolve event_id from event_date_id.
 		$event_date = \FairEvents\Models\EventDates::get_by_id( $event_date_id );
 		if ( ! $event_date ) {
@@ -2616,15 +2702,22 @@ class EventParticipantsController extends WP_REST_Controller {
 			);
 		}
 
+		// 'failures' says who was not added and why; 'errors' is the same as
+		// readable sentences.
 		$results = array(
-			'added'   => 0,
-			'skipped' => 0,
-			'failed'  => 0,
-			'errors'  => array(),
+			'added'    => 0,
+			'skipped'  => 0,
+			'failed'   => 0,
+			'errors'   => array(),
+			'failures' => array(),
 		);
 
+		// Someone listed twice is added once.
+		$requested          = count( $participant_ids );
+		$participant_ids    = array_unique( array_map( 'intval', $participant_ids ) );
+		$results['skipped'] = $requested - count( $participant_ids );
+
 		foreach ( $participant_ids as $participant_id ) {
-			$participant_id = (int) $participant_id;
 
 			// Verify participant exists.
 			$participant = $this->participant_repo->get_by_id( $participant_id );
@@ -2635,6 +2728,32 @@ class EventParticipantsController extends WP_REST_Controller {
 					__( 'Participant ID %d not found', 'fair-audience' ),
 					$participant_id
 				);
+				$results['failures'][] = self::batch_failure(
+					$participant_id,
+					new WP_Error( 'invalid_participant', __( 'Participant not found.', 'fair-audience' ) )
+				);
+				continue;
+			}
+
+			// Each one is signed up on their own, with an ID of their own, so
+			// repeating the batch adds only those it missed.
+			if ( $submission ) {
+				$own_id = '' === $submission['request_id'] ? '' : $submission['request_id'] . ':' . $participant_id;
+				$added  = $this->admission()->add( $event_id, $event_date_id, $participant_id, array( 'request_id' => $own_id ) + $submission );
+				if ( ! is_wp_error( $added ) ) {
+					++$results['added'];
+				} elseif ( 'creation_failed' === $added->get_error_code() ) {
+					++$results['skipped'];
+				} else {
+					++$results['failed'];
+					$results['errors'][] = sprintf(
+						/* translators: 1: participant ID, 2: why they were not added */
+						__( 'Failed to add participant ID %1$d: %2$s', 'fair-audience' ),
+						$participant_id,
+						$added->get_error_message()
+					);
+					$results['failures'][] = self::batch_failure( $participant_id, $added );
+				}
 				continue;
 			}
 
@@ -2656,6 +2775,24 @@ class EventParticipantsController extends WP_REST_Controller {
 		}
 
 		return rest_ensure_response( $results );
+	}
+
+	/**
+	 * Why one participant of a batch was not added.
+	 *
+	 * @param int      $participant_id Participant ID.
+	 * @param WP_Error $error          Refusal.
+	 * @return array
+	 */
+	private static function batch_failure( $participant_id, WP_Error $error ) {
+		$data = $error->get_error_data();
+
+		return array(
+			'participant_id' => $participant_id,
+			'code'           => $error->get_error_code(),
+			'message'        => $error->get_error_message(),
+			'projections'    => is_array( $data ) && isset( $data['projections'] ) ? $data['projections'] : array(),
+		);
 	}
 
 	/**

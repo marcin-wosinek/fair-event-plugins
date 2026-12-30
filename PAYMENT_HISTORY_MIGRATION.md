@@ -1765,7 +1765,9 @@ did for current purchases moved to `Services\PurchaseRecovery`.
   `ShadowPurchases::sync()` lost its floor argument.
 - **Organizer changes.** Fair Audience calls
   `EventsLifecycle::relationship_changed()` after an organizer adds a
-  participant (alone or in bulk), changes a registration's label, ticket
+  participant (alone or in bulk; since #2955 Fair Events'
+  `TicketCreation` saves the purchase of someone added as signed up with the
+  relationship instead), changes a registration's label, ticket
   type, activities or attendance, moves it to another occurrence, or removes
   it. Fair Events queues the relationship
   (`PurchaseLifecycle::relationship_changed()` →

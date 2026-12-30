@@ -40,6 +40,26 @@ class TicketActivities {
 	}
 
 	/**
+	 * The activities configured for an event date, from its series master
+	 * for a generated occurrence.
+	 *
+	 * @param int $event_date_id Event date ID.
+	 * @return object[] TicketOption objects.
+	 */
+	public static function catalogue( $event_date_id ) {
+		if ( ! class_exists( \FairEvents\Models\TicketOption::class ) ) {
+			return array();
+		}
+
+		$event_date = \FairEvents\Models\EventDates::get_by_id( $event_date_id );
+		if ( $event_date && 'generated' === $event_date->occurrence_type && $event_date->master_id ) {
+			$event_date_id = (int) $event_date->master_id;
+		}
+
+		return \FairEvents\Models\TicketOption::get_all_by_event_date_id( $event_date_id );
+	}
+
+	/**
 	 * Whether an activity was released from its ticket: it is history, not a
 	 * booking. A refunded one is from before #2929.
 	 *

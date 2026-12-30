@@ -1278,6 +1278,32 @@ and an add-on hold expiry). fair-events owns the tables and models
     holds a confirmed ticket into `interested` instead of deleting it. The
     List tab shows confirmed tickets of confirmed signups only; the
     `get-tickets` admin list still returns every signup and ticket status.
+-   **Sign a participant up (#2955).** `POST …/participants` and
+    `POST …/participants/batch` with `label: signed_up`, and
+    `PUT …/participants/{participant_id}` changing the label to it, create the
+    ticket that admits them. Fair Events' `TicketCreation` service saves it
+    together with the relationship and, for `PUT`, the request's other
+    details, or saves nothing. Other labels, and edits of someone already
+    signed up, need no ticket and work as before.
+
+    -   `override_reason` and `request_id` work as for a move, below: 409
+        `capacity_exceeded` with `projections`, 400
+        `override_reason_required`, and 409 `request_id_reused` for the same
+        ID with another organizer, date, participant, reason or details. The
+        override audit's action is `add`.
+    -   The response has its usual fields plus `admission` (`signup_id`,
+        `ticket_id`, `replayed`). Both IDs are 0 when another purchase or
+        ticket already admits the participant.
+    -   A batch saves each participant on their own and answers 200 with
+        `added`, `skipped`, `failed` and `errors`, plus `failures`
+        (`participant_id`, `code`, `message`, `projections`). Repeating it
+        with the same `request_id` counts those already saved as `added`.
+    -   Nothing is saved with 400 `invalid_ticket_type` or
+        `invalid_ticket_option`, 500 `relationship_update_failed` or
+        `ticket_creation_failed`, 409 `creation_conflict`, 503
+        `fair_events_unavailable` or `atomic_save_unavailable`. 503
+        `capacity_commit_uncertain` may have been saved: repeat it with the
+        same ID.
 -   **Move, cancel, delete (#1699).** Three `manage_options` routes act on
     one ticket and nothing else: its signup, purchaser, transaction and
     amounts, and the purchase's other tickets, are never written, and none of

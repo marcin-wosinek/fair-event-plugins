@@ -17,6 +17,12 @@ import { DataViews } from '@wordpress/dataviews';
 import { formatTimingStart } from 'fair-events-shared/src/dateTime.js';
 import EmailSendResultNotice from '../components/EmailSendResultNotice.js';
 import FeedbackSnackbar from '../components/FeedbackSnackbar.js';
+import {
+	AdmissionError,
+	OverCapacityReason,
+	batchFailureMessages,
+	useAdmission,
+} from '../components/useAdmission.js';
 import InvitationSummary, {
 	invitationBlockReason,
 	useInvitationPreview,
@@ -214,6 +220,8 @@ export default function EventParticipants() {
 	const [ invitationError, setInvitationError ] = useState( null );
 	// Refuse a second submission before the first one re-rendered its popup.
 	const addInFlight = useRef( false );
+	const addAdmission = useAdmission();
+	const labelAdmission = useAdmission();
 	const labelInFlight = useRef( false );
 	const invitationInFlight = useRef( false );
 
@@ -357,6 +365,7 @@ export default function EventParticipants() {
 		addSelection.reset();
 		setAddGroupFilter( '' );
 		setAddError( null );
+		addAdmission.reset();
 	};
 
 	const handleOpenAddModal = ( label ) => resetAddModal( label );
@@ -386,10 +395,10 @@ export default function EventParticipants() {
 			const response = await apiFetch( {
 				path: batchBasePath,
 				method: 'POST',
-				data: {
+				data: addAdmission.request( {
 					participant_ids: selectedAvailableIds,
 					label: addModalLabel,
-				},
+				} ),
 			} );
 
 			loadParticipants();
@@ -413,18 +422,8 @@ export default function EventParticipants() {
 			if ( response.failed > 0 ) {
 				// The ones added drop out of the list; the rest stay selected.
 				loadAllParticipants();
-				setAddError(
-					sprintf(
-						/* translators: %d: number of participants */
-						_n(
-							'%d participant could not be added. They are still selected: try again.',
-							'%d participants could not be added. They are still selected: try again.',
-							response.failed,
-							'fair-audience'
-						),
-						response.failed
-					)
-				);
+				setAddError( batchFailureMessages( response ) );
+				addAdmission.refused( response.failures || [] );
 			} else {
 				resetAddModal( null );
 			}
@@ -455,7 +454,7 @@ export default function EventParticipants() {
 			await apiFetch( {
 				path: updatePath,
 				method: 'PUT',
-				data: { label: newLabel },
+				data: labelAdmission.request( { label: newLabel } ),
 			} );
 			loadParticipants();
 			loadEventInfo();
@@ -464,6 +463,7 @@ export default function EventParticipants() {
 			setEditLabel( '' );
 			setSnackbar( __( 'Role updated.', 'fair-audience' ) );
 		} catch ( err ) {
+			labelAdmission.refused( [ err || {} ] );
 			setLabelError(
 				err.message ||
 					__(
@@ -518,6 +518,7 @@ export default function EventParticipants() {
 		setEditingParticipant( item );
 		setEditLabel( item.label );
 		setLabelError( null );
+		labelAdmission.reset();
 		setEditModalOpen( true );
 	};
 
@@ -900,9 +901,7 @@ export default function EventParticipants() {
 				>
 					{ addError && (
 						<div style={ { marginBottom: '16px' } }>
-							<Notice status="error" isDismissible={ false }>
-								{ addError }
-							</Notice>
+							<AdmissionError messages={ addError } />
 						</div>
 					) }
 					{ availableParticipants.length === 0 ? (
@@ -953,6 +952,11 @@ export default function EventParticipants() {
 								}
 							/>
 
+							<OverCapacityReason
+								admission={ addAdmission }
+								disabled={ isAdding }
+							/>
+
 							<div
 								style={ {
 									marginTop: '20px',
@@ -975,6 +979,7 @@ export default function EventParticipants() {
 									isBusy={ isAdding }
 									disabled={
 										selectedAvailableIds.length === 0 ||
+										addAdmission.needsReason ||
 										isAdding
 									}
 								>
@@ -1016,7 +1021,10 @@ export default function EventParticipants() {
 								value: 'collaborator',
 							},
 						] }
-						onChange={ ( value ) => setEditLabel( value ) }
+						onChange={ ( value ) => {
+							setEditLabel( value );
+							labelAdmission.reset();
+						} }
 					/>
 					{ labelError && (
 						<div style={ { marginTop: '16px' } }>
@@ -1025,6 +1033,10 @@ export default function EventParticipants() {
 							</Notice>
 						</div>
 					) }
+					<OverCapacityReason
+						admission={ labelAdmission }
+						disabled={ isSavingLabel }
+					/>
 					<div
 						style={ {
 							marginTop: '20px',
@@ -1044,7 +1056,9 @@ export default function EventParticipants() {
 							isPrimary
 							onClick={ handleSaveEdit }
 							isBusy={ isSavingLabel }
-							disabled={ isSavingLabel }
+							disabled={
+								isSavingLabel || labelAdmission.needsReason
+							}
 						>
 							{ __( 'Save', 'fair-audience' ) }
 						</Button>

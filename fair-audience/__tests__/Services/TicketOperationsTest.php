@@ -11,8 +11,8 @@ use FairAudience\Services\TicketOperations;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Moving a ticket without Fair Events. Moves with it, and with an outdated
- * one, are covered against a real database by TicketOperations.api.spec.js.
+ * Creating and moving a ticket without Fair Events. Both with it, and with an
+ * outdated one, are covered against a real database by TicketOperations.api.spec.js.
  */
 class TicketOperationsTest extends TestCase {
 
@@ -38,5 +38,40 @@ class TicketOperationsTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'fair_events_unavailable', $result->get_error_code() );
 		$this->assertStringContainsString( 'install or update Fair Events', $result->get_error_message() );
+	}
+
+	/**
+	 * Without Fair Events' creation service the relationship is never
+	 * written, and the organizer is told what to install.
+	 */
+	public function test_creation_is_refused_without_fair_events(): void {
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- test-only fake: any query would be an error.
+		$GLOBALS['wpdb'] = (object) array( 'prefix' => 'wp_' );
+		$request         = array(
+			'event_date_id'  => 1,
+			'participant_id' => 2,
+			'request_id'     => 'any-request-id-1234',
+			'user_id'        => 1,
+		);
+		$saved           = false;
+
+		$operations = new TicketOperations();
+		$results    = array(
+			$operations->replay_creation( $request ),
+			$operations->create(
+				$request,
+				static function () use ( &$saved ) {
+					$saved = true;
+					return 5;
+				}
+			),
+		);
+
+		foreach ( $results as $result ) {
+			$this->assertInstanceOf( \WP_Error::class, $result );
+			$this->assertSame( 'fair_events_unavailable', $result->get_error_code() );
+			$this->assertStringContainsString( 'install or update Fair Events', $result->get_error_message() );
+		}
+		$this->assertFalse( $saved );
 	}
 }

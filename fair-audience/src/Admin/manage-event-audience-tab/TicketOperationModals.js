@@ -8,7 +8,7 @@
  * @package FairAudience
  */
 
-import { useRef, useState } from '@wordpress/element';
+import { useState } from '@wordpress/element';
 import {
 	Button,
 	Modal,
@@ -20,9 +20,9 @@ import {
 } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
-import { generateUuid } from 'fair-events-shared/src/uuid.js';
 import { ticketLabel } from './ticketLabels.js';
 import { personLabel } from './AssignTicketModal.js';
+import useRequestId from '../components/useRequestId.js';
 
 /**
  * Who a ticket was bought by and who holds it.
@@ -95,17 +95,8 @@ export function MoveTicketModal( {
 	// move then needs a reason.
 	const [ overCapacity, setOverCapacity ] = useState( null );
 
-	// The last move sent and its request ID. Sending the same move again
-	// reuses the ID, so one that was saved without us hearing back is
-	// recognized; another date or reason is a new move.
-	const attempt = useRef( null );
-	const requestIdFor = ( data ) => {
-		const key = JSON.stringify( data );
-		if ( attempt.current?.key !== key ) {
-			attempt.current = { key, id: generateUuid() };
-		}
-		return attempt.current.id;
-	};
+	// Another date or reason is a new move.
+	const requestId = useRequestId();
 
 	const { isSaving, error, submit } = useTicketRequest(
 		() => {
@@ -117,7 +108,7 @@ export function MoveTicketModal( {
 			return apiFetch( {
 				path: `/fair-audience/v1/event-dates/${ eventDateId }/tickets/${ ticket.id }/move`,
 				method: 'POST',
-				data: { ...data, request_id: requestIdFor( data ) },
+				data: { ...data, request_id: requestId.idFor( data ) },
 			} ).catch( ( err ) => {
 				if ( err.code === 'capacity_exceeded' ) {
 					setOverCapacity(

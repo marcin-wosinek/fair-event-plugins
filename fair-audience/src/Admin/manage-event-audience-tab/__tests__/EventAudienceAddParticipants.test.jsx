@@ -340,6 +340,86 @@ describe( 'EventAudience — Add Participants (#2437)', () => {
 		expect( batchCalls()[ 0 ].data.participant_ids ).toEqual( [ 11, 12 ] );
 	} );
 
+	const choose = ( dialog, name ) =>
+		fireEvent.click( within( dialog ).getByRole( 'checkbox', { name } ) );
+	const submit = ( dialog, name = 'Add 1 participant' ) =>
+		fireEvent.click( within( dialog ).getByRole( 'button', { name } ) );
+
+	it( 'names a repeated submission by the same request, and another choice by a new one', async () => {
+		mockApi( () => Promise.reject( { message: 'Connection lost.' } ) );
+		const dialog = await openAdd();
+		const failed = async ( times ) => {
+			await waitFor( () => expect( batchCalls() ).toHaveLength( times ) );
+			await within( dialog ).findByRole( 'button', { name: /^Add \d/ } );
+		};
+
+		choose( dialog, 'Sam Lee sam@example.com' );
+		submit( dialog );
+		await failed( 1 );
+		submit( dialog );
+		await failed( 2 );
+		choose( dialog, 'Sam Lee sam.lee@other.test' );
+		submit( dialog, 'Add 2 participants' );
+		await failed( 3 );
+
+		const [ first, second, third ] = batchCalls().map(
+			( { data } ) => data.request_id
+		);
+		expect( first ).toMatch( /^[A-Za-z0-9_-]{16,128}$/ );
+		expect( second ).toBe( first );
+		expect( third ).not.toBe( first );
+	} );
+
+	it( 'asks for a reason when the date is full, and sends it as a new request', async () => {
+		const message = 'Weekly class would have 3 of 2 places taken.';
+		mockApi( ( { data } ) =>
+			Promise.resolve(
+				data.override_reason
+					? { added: 1, skipped: 0, failed: 0, failures: [] }
+					: {
+							added: 0,
+							skipped: 0,
+							failed: 1,
+							failures: [
+								{
+									participant_id: 11,
+									code: 'capacity_exceeded',
+									message,
+								},
+							],
+						}
+			)
+		);
+		const dialog = await openAdd();
+		choose( dialog, 'Sam Lee sam@example.com' );
+		expect(
+			within( dialog ).queryByRole( 'textbox', {
+				name: 'Reason for going over capacity',
+			} )
+		).not.toBeInTheDocument();
+		submit( dialog );
+
+		expect( await within( dialog ).findByText( message ) ).toBeVisible();
+		const reason = within( dialog ).getByRole( 'textbox', {
+			name: 'Reason for going over capacity',
+		} );
+		await waitFor( () =>
+			expect(
+				within( dialog ).getByRole( 'button', {
+					name: 'Add 1 participant',
+				} )
+			).toBeDisabled()
+		);
+		fireEvent.change( reason, { target: { value: ' One more chair ' } } );
+		submit( dialog );
+
+		await waitFor( () => expect( dialog ).not.toBeInTheDocument() );
+		const [ refused, approved ] = batchCalls().map( ( { data } ) => data );
+		expect( refused ).not.toHaveProperty( 'override_reason' );
+		expect( approved.override_reason ).toBe( 'One more chair' );
+		expect( approved.request_id ).not.toBe( refused.request_id );
+	} );
+
 	it( 'says when the participant list cannot be loaded', async () => {
 		apiFetch.mockImplementation( ( { path } ) => {
 			if ( path === '/fair-audience/v1/participants?per_page=0' ) {

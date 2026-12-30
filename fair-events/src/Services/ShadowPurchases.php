@@ -14,9 +14,10 @@ defined( 'WPINC' ) || die;
 /**
  * Keeps one Events purchase in step with a Fair Audience relationship that
  * admits someone without an Events purchase behind it
- * (PAYMENT_HISTORY_MIGRATION.md §8.8): Audience's own purchase route, its
- * retries, and organizers adding participants by hand. Payment links need a
- * purchase, and those paths create none.
+ * (PAYMENT_HISTORY_MIGRATION.md §8.8): Audience's own purchase route and its
+ * retries. Payment links need a purchase, and those paths create none. A
+ * participant an organizer signs up gets theirs from TicketCreation (#2955),
+ * linked to the relationship in the same way, so a sync only follows it.
  *
  * The relationship stays authoritative. The purchase names it as its
  * provenance (legacy_event_participant_id), so both legacy filters skip

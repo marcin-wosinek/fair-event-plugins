@@ -17,7 +17,7 @@ class Schema {
 	/**
 	 * Database version
 	 */
-	const DB_VERSION = '3.68.0';
+	const DB_VERSION = '3.69.0';
 
 	/**
 	 * Get the SQL for creating the fair_event_dates table
@@ -495,9 +495,10 @@ class Schema {
 	 * The transaction_id column is the latest payment attempt only, used by the retry,
 	 * cancel and session flows; the payment history lives in
 	 * fair_events_signup_payment_links. legacy_event_participant_id is the
-	 * purchase's provenance: the Fair Audience relationship a historical
-	 * backfill created it from (PAYMENT_HISTORY_MIGRATION.md §4.2). It is
-	 * null for ordinary purchases, and unique, so one relationship never
+	 * purchase's provenance: the Fair Audience relationship it belongs to,
+	 * for a purchase a historical backfill or a sync created from one
+	 * (PAYMENT_HISTORY_MIGRATION.md §4.2) and for an organizer's addition
+	 * (TicketCreation). It is null for ordinary purchases, and unique, so one relationship never
 	 * yields two purchases. It is a plain integer, not a foreign key, and
 	 * outlives Fair Audience being deactivated. surname is optional and
 	 * separate from name (#2215); signups made before it existed keep their
@@ -1012,6 +1013,42 @@ class Schema {
 			ticket_id BIGINT UNSIGNED NOT NULL,
 			from_event_date_id BIGINT UNSIGNED NOT NULL,
 			to_event_date_id BIGINT UNSIGNED NOT NULL,
+			user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY idx_request_hash (request_hash),
+			KEY idx_ticket_id (ticket_id)
+		) ENGINE=InnoDB {$charset_collate};";
+	}
+
+	/**
+	 * Get the SQL for creating the fair_events_ticket_creations table
+	 *
+	 * One receipt per ticket an organizer's request with a request ID created
+	 * (#2955), written in the transaction that saves the ticket: it exists
+	 * exactly when the ticket was saved. The unique request hash makes a
+	 * repeated request resolve to that ticket, and the fingerprint identifies
+	 * the organizer and what the ID was first used for. signup_id and ticket_id
+	 * are 0 when the participant was already admitted and only their
+	 * relationship changed. Rows hold IDs only and are kept for good. Times
+	 * are UTC.
+	 *
+	 * @return string SQL statement for creating the table.
+	 */
+	public static function get_ticket_creations_table_sql() {
+		global $wpdb;
+
+		$table_name      = $wpdb->prefix . 'fair_events_ticket_creations';
+		$charset_collate = $wpdb->get_charset_collate();
+
+		return "CREATE TABLE {$table_name} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			request_hash CHAR(64) NOT NULL,
+			fingerprint CHAR(64) NOT NULL,
+			event_date_id BIGINT UNSIGNED NOT NULL,
+			signup_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			ticket_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			relationship_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL,
 			PRIMARY KEY (id),

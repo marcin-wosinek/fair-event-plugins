@@ -188,11 +188,12 @@ name on a registration, and that never changes the profile.
 - **Fair Audience's relationship is not a registration.** It says someone is
   interested, signed up, awaiting payment or a collaborator. For a get-tickets
   purchase it is derived: `SignupHookBridge` creates and updates it.
-- **Today** the direction is reversed for Fair Audience's own signup route and
-  for organizer changes on the Audience tab. There the relationship is written
-  first and Fair Events derives the purchase from it (E1). Fair Audience also
-  edits, assigns, cancels and deletes tickets by calling Fair Events'
-  models (E2). Moving one is Fair Events' own transition, described next.
+- **Today** the direction is reversed for Fair Audience's own signup route, and
+  for organizer edits of someone already signed up. There the relationship is
+  written first and Fair Events brings the purchase in step with it (E1). Fair
+  Audience also edits, assigns, cancels and deletes tickets by calling Fair
+  Events' models (E2). Creating one for a participant an organizer signs up,
+  and moving one, are Fair Events' own transitions, described next.
 - **Without Fair Audience,** registrations, tickets and capacity work in full.
   There is no profile, relationship or transfer to another participant.
   **Without Fair Events,** Fair Audience can't record a purchase: see
@@ -230,8 +231,43 @@ Audience tab.
   Audience refuses with 503 `fair_events_unavailable` and changes nothing.
 - **Without Fair Audience,** the service works without a callback.
 
+#### Creating a ticket for a participant
+
+`Services\TicketCreation::create()` in Fair Events creates the ticket of a
+participant an organizer signs up (#2955): added as **Signed up** on their own
+or in a batch, or listed already and given that role. Adding someone as
+interested or as a collaborator admits nobody, so it only writes the
+relationship.
+
+- **Fair Events** decides whether there is room and whether the ticket type and
+  activities can be chosen. It writes a free, confirmed registration with one
+  ticket, its activities, the capacity flags, the override history and the
+  receipt. Going past a limit takes a reason. No payment is started or
+  completed.
+- **Fair Audience** authorizes the organizer, validates the participant and
+  passes `Services\ParticipantAdmission`'s callback, which writes the
+  relationship and its activities.
+- **One registration per relationship.** The registration names the
+  relationship in `legacy_event_participant_id`, as one derived by
+  `ShadowPurchases` does. A later sync or recovery therefore finds it and never
+  derives a second one. A participant admitted by another purchase or ticket
+  keeps it: only the relationship changes. A registration that ended with the
+  role is confirmed again when the role comes back, and needs its places again.
+  A ticket cancelled, refunded or moved on its own never comes back.
+- **One transaction** and **compatibility** work as for moving a ticket, with
+  `TicketCreation::supports( <contract version> )`. A refusal by the callback
+  with a 4xx status is passed on; any other failure is
+  `relationship_update_failed`.
+- **Retry.** With a request ID, a saved creation leaves a receipt in
+  `fair_events_ticket_creations`, bound to the organizer, date, participant,
+  reason and submitted details. Repeating the request returns that ticket and
+  writes nothing, although the participant is listed and the date may be full
+  by then. In a batch each participant is saved on their own under an ID
+  derived from the batch's, so repeating it adds only those it missed.
+- **Without Fair Audience,** nothing calls the service.
+
 `fair-audience/src/API/__tests__/TicketOperations.api.spec.js` covers success,
-refusals, a failure at each step, retry and concurrency.
+refusals, a failure at each step, retry and concurrency for both transitions.
 
 ### Participant profile
 
@@ -482,8 +518,8 @@ Fixing them is out of scope for this guide.
 
 | #   | Current writer or behaviour                                                                                                                                                                                                                                       | Intended owner          | Consequence                                                                                                                             | Follow-up       |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| E1  | Fair Audience's `event-signup` route and organizer changes write a relationship first; Fair Events derives the purchase (`ShadowPurchases`)                                                                                                                       | Fair Events             | Two directions of truth for one registration. A failed sync waits for the recovery cron                                                 | #2928, #2927    |
-| E2  | Fair Audience edits, assigns, cancels and deletes tickets, and changes their activities and capacity marks, through Fair Events' models (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941, #2953    |
+| E1  | Fair Audience's `event-signup` route, and organizer edits or removals of someone already signed up, write the relationship first; Fair Events follows it (`ShadowPurchases`). Signing someone up is not included: see [Creating a ticket for a participant](#creating-a-ticket-for-a-participant)                                                                                                                       | Fair Events             | Two directions of truth for one registration. A failed sync waits for the recovery cron                                                 | #2928, #2927    |
+| E2  | Fair Audience edits, assigns, cancels and deletes existing tickets, and changes their activities and capacity marks, through Fair Events' models. Creating a ticket for an organizer and moving one are not included (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941, #2953    |
 | E4  | Fair Audience writes `participant_id` on transactions with SQL: `TransactionParticipantLink` (also used by `TransactionParticipantRepair`) and `PaymentHooks::backfill_participant_ids()`. Both only fill an empty value                                                                                            | Fair Payments Connector | A Connector schema change can break Fair Audience                                                                                       | #2948           |
 | E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | None yet        |
 | E6  | `FairFormController` creates a `Participant`, with a name guessed from the email, and sets an existing one to `pending` when mailing is requested                                                                                                                 | Fair Audience           | Profile creation and consent requests have rules in two plugins                                                                         | #2951           |

@@ -163,7 +163,7 @@ class TicketMove {
 			return $completed;
 		}
 
-		if ( ! self::can_save_atomically( array_merge( self::tables(), $callback_tables ) ) ) {
+		if ( ! AtomicSave::covers( array_merge( self::tables(), $callback_tables ) ) ) {
 			return self::error( 'atomic_save_unavailable' );
 		}
 
@@ -225,7 +225,7 @@ class TicketMove {
 		);
 
 		try {
-			return self::without_reconnecting(
+			return AtomicSave::without_reconnecting(
 				static function () use ( $move, $demand, $update_relationships, &$ticket ) {
 					return TicketCapacity::with_capacity_lock(
 						array( $demand ),
@@ -329,7 +329,7 @@ class TicketMove {
 			)
 		);
 		if ( $exceeding && null === $move['reason'] ) {
-			return self::capacity_error( $exceeding );
+			return AtomicSave::capacity_error( $exceeding );
 		}
 
 		if ( ! EventTicket::set_event_date( $move['ticket_id'], $move['to_event_date_id'] )
@@ -416,67 +416,6 @@ class TicketMove {
 	}
 
 	/**
-	 * Whether one transaction covers all these tables: each exists, uses
-	 * InnoDB, and is reached over the same database connection. An older site
-	 * may keep tables in an engine without rollback, and a database drop-in
-	 * may split tables between servers.
-	 *
-	 * @param string[] $tables Prefixed table names.
-	 * @return bool
-	 */
-	private static function can_save_atomically( array $tables ) {
-		global $wpdb;
-
-		$tables        = array_values( array_unique( $tables ) );
-		$transactional = $wpdb->get_col(
-			$wpdb->prepare(
-				'SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND ENGINE = %s AND TABLE_NAME IN (' . implode( ', ', array_fill( 0, count( $tables ), '%s' ) ) . ')',
-				array_merge( array( 'InnoDB' ), $tables )
-			)
-		);
-		if ( count( (array) $transactional ) !== count( $tables ) ) {
-			return false;
-		}
-
-		$connection = (int) $wpdb->get_var( 'SELECT CONNECTION_ID()' );
-		foreach ( $tables as $table ) {
-			$used = (int) $wpdb->get_var(
-				$wpdb->prepare( 'SELECT CONNECTION_ID() + 0 * COUNT(*) FROM ( SELECT 1 FROM %i LIMIT 1 ) AS probe', $table )
-			);
-			if ( ! $connection || $used !== $connection ) {
-				return false;
-			}
-		}
-
-		return true;
-	}
-
-	/**
-	 * Run a transaction without letting $wpdb reconnect. When the connection
-	 * drops, the server undoes the transaction, but $wpdb would open a new
-	 * one and save each remaining write on its own. Without retries, the
-	 * request ends instead.
-	 *
-	 * @param callable $transaction Starts and ends the transaction.
-	 * @return mixed Its result.
-	 */
-	private static function without_reconnecting( callable $transaction ) {
-		global $wpdb;
-
-		if ( ! isset( $wpdb->reconnect_retries ) ) {
-			return $transaction();
-		}
-
-		$retries                 = $wpdb->reconnect_retries;
-		$wpdb->reconnect_retries = 0;
-		try {
-			return $transaction();
-		} finally {
-			$wpdb->reconnect_retries = $retries;
-		}
-	}
-
-	/**
 	 * A saved move, as reported to the caller.
 	 *
 	 * @param array  $move     Normalized move.
@@ -491,35 +430,6 @@ class TicketMove {
 			'to_event_date_id'   => $move['to_event_date_id'],
 			'moved_at'           => $moved_at,
 			'replayed'           => $replayed,
-		);
-	}
-
-	/**
-	 * The refusal of a move past a limit, with every limit it goes past.
-	 *
-	 * @param array[] $exceeding Projections past their limit.
-	 * @return WP_Error
-	 */
-	private static function capacity_error( array $exceeding ) {
-		return new WP_Error(
-			'capacity_exceeded',
-			sprintf(
-				/* translators: 1: event date, ticket type or activity name, 2: places taken after the change, 3: capacity */
-				_n(
-					'%1$s would have %2$d of %3$d place taken.',
-					'%1$s would have %2$d of %3$d places taken.',
-					(int) $exceeding[0]['capacity'],
-					'fair-events'
-				),
-				$exceeding[0]['label'],
-				$exceeding[0]['after'],
-				$exceeding[0]['capacity']
-			),
-			array(
-				'status'      => 409,
-				'projection'  => $exceeding[0],
-				'projections' => $exceeding,
-			)
 		);
 	}
 

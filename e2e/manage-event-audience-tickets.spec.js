@@ -3,7 +3,8 @@
  * gets its own row; an administrator checks in and edits the activities of
  * one of them while the sibling keeps its own state (#1533, #1530). Totals
  * and the printed list count tickets, and participant-level history stays
- * apart from them.
+ * apart from them. An organizer who signs someone up and never hears back
+ * tries again without creating a second ticket (#2955).
  */
 
 import { test, expect } from '@playwright/test';
@@ -247,5 +248,55 @@ test.describe( 'Manage Event — per-ticket check-in and activities', () => {
 			'0',
 			'1',
 		] );
+	} );
+
+	test( 'signs a participant up once when the first answer is lost', async () => {
+		const name = `Added By Organizer ${ stamp }`;
+		await apiFetch( adminPage, {
+			path: '/fair-audience/v1/participants',
+			method: 'POST',
+			data: {
+				name,
+				surname: '',
+				email: `organizer-added-${ stamp }@example.test`,
+			},
+		} );
+		await openAudience();
+		await adminPage
+			.getByRole( 'button', { name: 'Add Participants' } )
+			.click();
+		const dialog = adminPage.getByRole( 'dialog', {
+			name: 'Add Participants',
+		} );
+		await dialog.getByRole( 'checkbox', { name } ).check();
+
+		// The server saves the ticket, but its answer never arrives.
+		const requestIds = [];
+		await adminPage.route( /participants(\/|%2F)batch/, async ( route ) => {
+			requestIds.push( route.request().postDataJSON().request_id );
+			if ( requestIds.length === 1 ) {
+				await route.fetch();
+				await route.abort();
+			} else {
+				await route.continue();
+			}
+		} );
+		const submit = dialog.getByRole( 'button', {
+			name: 'Add 1 participant',
+		} );
+		await submit.click();
+		await expect(
+			dialog.locator( '.components-notice.is-error' )
+		).toBeVisible();
+		await submit.click();
+		await expect( dialog ).toBeHidden();
+		await adminPage.unrouteAll();
+
+		expect( requestIds ).toHaveLength( 2 );
+		expect( requestIds[ 1 ] ).toBe( requestIds[ 0 ] );
+		const group = adminPage.locator( 'tbody', {
+			has: adminPage.getByRole( 'link', { name } ),
+		} );
+		await expect( group.locator( 'tr[data-ticket-id]' ) ).toHaveCount( 1 );
 	} );
 } );

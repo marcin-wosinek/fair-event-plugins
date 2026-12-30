@@ -7,8 +7,10 @@ plugin owns each record is in
 registration does is in [REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md).
 
 It covers registrations made through `POST fair-events/v1/get-tickets`. Fair
-Audience's own signup route and organizer changes write the relationship first
-(exception E1). Mailing requests (#2950) and profiles created from forms
+Audience's own signup route writes the relationship first, and so do organizer
+edits of someone already signed up (exception E1). When an organizer signs a
+participant up, the registration is created for that known profile and saved
+together with the relationship (#2955). Mailing requests (#2950) and profiles created from forms
 (#2951) are separate.
 
 ## Who owns what

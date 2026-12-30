@@ -25,6 +25,12 @@ import {
 import AssignTicketModal, { personLabel } from './AssignTicketModal.js';
 import RemoveParticipantModal from './RemoveParticipantModal.js';
 import FeedbackSnackbar from '../components/FeedbackSnackbar.js';
+import {
+	AdmissionError,
+	OverCapacityReason,
+	batchFailureMessages,
+	useAdmission,
+} from '../components/useAdmission.js';
 import MultiParticipantSelector from 'fair-events-shared/src/participant-selection/MultiParticipantSelector.js';
 import {
 	eligibleSelection,
@@ -197,6 +203,7 @@ export default function EventAudience( {
 	const [ isAdding, setIsAdding ] = useState( false );
 	const [ addError, setAddError ] = useState( null );
 	const addInFlight = useRef( false );
+	const addAdmission = useAdmission();
 
 	// Consent modal state: maps participant_id → 'yes' | 'no' | null (null = skip)
 	const [ mailingModalOpen, setMailingModalOpen ] = useState( false );
@@ -222,6 +229,7 @@ export default function EventAudience( {
 	const [ editLabel, setEditLabel ] = useState( 'signed_up' );
 	const [ isSavingOptions, setIsSavingOptions ] = useState( false );
 	const [ optionsError, setOptionsError ] = useState( null );
+	const editAdmission = useAdmission();
 
 	// Edit-ticket modal state: { participant, ticket } or null.
 	const [ editingTicket, setEditingTicket ] = useState( null );
@@ -513,6 +521,7 @@ export default function EventAudience( {
 		addSelection.reset();
 		setAddModalLabel( 'signed_up' );
 		setAddError( null );
+		addAdmission.reset();
 		loadAllParticipants();
 	};
 
@@ -523,6 +532,7 @@ export default function EventAudience( {
 		}
 		setAddModalOpen( false );
 		setAddError( null );
+		addAdmission.reset();
 		addSelection.reset();
 	};
 
@@ -550,10 +560,10 @@ export default function EventAudience( {
 			const response = await apiFetch( {
 				path: `/fair-audience/v1/event-dates/${ eventDateId }/participants/batch`,
 				method: 'POST',
-				data: {
+				data: addAdmission.request( {
 					participant_ids: selectedAvailableIds,
 					label: addModalLabel,
-				},
+				} ),
 			} );
 			loadParticipants();
 
@@ -576,18 +586,8 @@ export default function EventAudience( {
 			if ( failed > 0 ) {
 				// The ones added drop out of the list; the rest stay selected.
 				loadAllParticipants( { quiet: true } );
-				setAddError(
-					sprintf(
-						/* translators: %d: number of participants */
-						_n(
-							'%d participant could not be added. They are still selected: try again.',
-							'%d participants could not be added. They are still selected: try again.',
-							failed,
-							'fair-audience'
-						),
-						failed
-					)
-				);
+				setAddError( batchFailureMessages( response ) );
+				addAdmission.refused( response.failures || [] );
 			} else {
 				addInFlight.current = false;
 				handleCloseAddModal();
@@ -965,6 +965,7 @@ export default function EventAudience( {
 		}
 		setEditingParticipant( participant );
 		setOptionsError( null );
+		editAdmission.reset();
 		// Only participant-level activities are edited here; each ticket's
 		// activities are edited on the ticket itself.
 		const initialIds = participantScopeIds( participant );
@@ -1038,7 +1039,7 @@ export default function EventAudience( {
 			const response = await apiFetch( {
 				path: `/fair-audience/v1/event-dates/${ eventDateId }/participants/${ editingParticipant.participant_id }`,
 				method: 'PUT',
-				data,
+				data: editAdmission.request( data ),
 			} );
 			setParticipants( ( current ) =>
 				current.map( ( p ) =>
@@ -1089,6 +1090,7 @@ export default function EventAudience( {
 				);
 			}
 		} catch ( err ) {
+			editAdmission.refused( [ err || {} ] );
 			setOptionsError(
 				err?.message ||
 					__(
@@ -2596,9 +2598,7 @@ export default function EventAudience( {
 						) }
 					{ addError && (
 						<div style={ { marginBottom: '16px' } }>
-							<Notice status="error" isDismissible={ false }>
-								{ addError }
-							</Notice>
+							<AdmissionError messages={ addError } />
 						</div>
 					) }
 					{ ! loadingAllParticipants &&
@@ -2646,11 +2646,18 @@ export default function EventAudience( {
 													value: 'interested',
 												},
 											] }
-											onChange={ setAddModalLabel }
+											onChange={ ( label ) => {
+												setAddModalLabel( label );
+												addAdmission.reset();
+											} }
 											disabled={ isAdding }
 											__nextHasNoMarginBottom
 										/>
 									}
+								/>
+								<OverCapacityReason
+									admission={ addAdmission }
+									disabled={ isAdding }
 								/>
 								<div
 									style={ {
@@ -2674,6 +2681,7 @@ export default function EventAudience( {
 										isBusy={ isAdding }
 										disabled={
 											selectedAvailableIds.length === 0 ||
+											addAdmission.needsReason ||
 											isAdding
 										}
 									>
@@ -2950,13 +2958,14 @@ export default function EventAudience( {
 												? 'primary'
 												: 'secondary'
 										}
-										onClick={ () =>
+										onClick={ () => {
 											setEditStaleDecision(
 												editStaleDecision === 'confirm'
 													? null
 													: 'confirm'
-											)
-										}
+											);
+											editAdmission.reset();
+										} }
 									>
 										{ __(
 											'Confirm signup',
@@ -2972,13 +2981,14 @@ export default function EventAudience( {
 										isDestructive={
 											editStaleDecision !== 'cancel'
 										}
-										onClick={ () =>
+										onClick={ () => {
 											setEditStaleDecision(
 												editStaleDecision === 'cancel'
 													? null
 													: 'cancel'
-											)
-										}
+											);
+											editAdmission.reset();
+										} }
 									>
 										{ __(
 											'Cancel signup',
@@ -3025,7 +3035,10 @@ export default function EventAudience( {
 										value: 'interested',
 									},
 								] }
-								onChange={ ( value ) => setEditLabel( value ) }
+								onChange={ ( value ) => {
+									setEditLabel( value );
+									editAdmission.reset();
+								} }
 								__nextHasNoMarginBottom
 							/>
 						) }
@@ -3103,6 +3116,10 @@ export default function EventAudience( {
 								{ optionsError }
 							</Notice>
 						) }
+						<OverCapacityReason
+							admission={ editAdmission }
+							disabled={ isSavingOptions }
+						/>
 						<HStack
 							spacing={ 3 }
 							style={ { justifyContent: 'flex-end' } }
@@ -3117,7 +3134,9 @@ export default function EventAudience( {
 							<Button
 								variant="primary"
 								onClick={ handleSaveOptions }
-								disabled={ isSavingOptions }
+								disabled={
+									isSavingOptions || editAdmission.needsReason
+								}
 							>
 								{ isSavingOptions
 									? __( 'Saving…', 'fair-audience' )
