@@ -88,6 +88,17 @@ class Plugin {
 			array( \FairForm\Services\ParticipantCleanup::class, 'handle' )
 		);
 
+		// Fair Events deletes a ticket only when the write above can be
+		// undone together with its own.
+		add_filter(
+			'fair_events_ticket_deletion_tables',
+			static function ( $tables ) {
+				global $wpdb;
+
+				return array_merge( (array) $tables, array( $wpdb->prefix . 'fair_audience_questionnaire_submissions' ) );
+			}
+		);
+
 		// Deferred notification dispatch: the admin notification email is
 		// scheduled rather than sent inline so a slow/unreachable mail
 		// transport can't make submit requests time out. See

@@ -1020,7 +1020,9 @@ sub-route) expose:
     (`delete_by_signup_id()`). It also fires right after an administrator
     deletes one cancelled ticket (`mark_deleted()`), whose row stays but is
     hidden for good. It runs inside the caller's transaction, where there is
-    one. fair-form detaches the Fair Form answers linked to those tickets
+    one. A listener that writes also adds its tables to the
+    `fair_events_ticket_deletion_tables` filter, so a ticket is only deleted
+    when they can be rolled back too. fair-form detaches the Fair Form answers linked to those tickets
     (see "Fair Form answers per ticket" below).
 
 -   **`fair_events_signup_moved` / `fair_events_signup_ticket_type_changed`
@@ -1308,12 +1310,13 @@ and an add-on hold expiry). fair-events owns the tables and models
     one ticket and nothing else: its signup, purchaser, transaction and
     amounts, and the purchase's other tickets, are never written, and none of
     them refunds anything or removes a participant. All return 404
-    `ticket_not_found` for a ticket on another event date or a deleted one.
+    `ticket_not_found` for a ticket on another event date, and moving or
+    cancelling does for a deleted one.
     Each runs in one transaction with the ticket row locked, so a refused or
     failed operation changes nothing. A move is decided and saved by
     fair-events' `TicketMove` service (#2952), a cancellation by its
-    `TicketRevocation` (#2953), and a deletion by fair-audience's
-    `TicketOperations`.
+    `TicketRevocation` (#2953), and a deletion by its `TicketDeletion`
+    (#2954). fair-audience's `TicketOperations` adds the relationships.
 
     -   `POST …/tickets/{ticket_id}/move` takes `target_event_date_id`: another
         active date of the same recurring event (400 `invalid_target`
@@ -1365,7 +1368,14 @@ and an add-on hold expiry). fair-events owns the tables and models
         its position, purchaser and signup, so `reconcile_signup()` never
         fills the position again and the capacity fallback for signups
         without units never counts the signup's quantity. Deleted tickets are
-        left out of every admin ticket response.
+        left out of every admin ticket response. Its activity reservations
+        become `cancelled`. Deleting it again answers the same
+        `{ deleted: true, id }` without writing. 500 `delete_failed` and
+        `relationship_update_failed`, and 503 `capacity_lock_failed`, changed
+        nothing and can be retried; so can 503 `capacity_commit_uncertain`,
+        where the deletion may have been saved. 503
+        `fair_events_unavailable` and `atomic_save_unavailable` change
+        nothing.
 
     **A ticket's date is its own.** It starts on its signup's date and
     follows the signup when that is moved, until it is moved individually:

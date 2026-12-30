@@ -11,8 +11,8 @@ use FairAudience\Services\TicketOperations;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Creating, moving and cancelling a ticket without Fair Events. Both with it,
- * and with an outdated one, are covered against a real database by
+ * Creating, moving, cancelling and deleting a ticket without Fair Events. All
+ * of them with it, and with an outdated one, are covered against a real database by
  * TicketOperations.api.spec.js.
  */
 class TicketOperationsTest extends TestCase {
@@ -88,5 +88,53 @@ class TicketOperationsTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'fair_events_unavailable', $result->get_error_code() );
 		$this->assertSame( 'To cancel tickets, install or update Fair Events. Nothing was changed.', $result->get_error_message() );
+	}
+
+	/**
+	 * Nor is anything deleted, or even read, without its deletion service.
+	 */
+	public function test_deletion_is_refused_without_fair_events(): void {
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- test-only fake: any query would be an error.
+		$GLOBALS['wpdb'] = (object) array( 'prefix' => 'wp_' );
+
+		$result = ( new TicketOperations() )->delete( 1, 7 );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'fair_events_unavailable', $result->get_error_code() );
+		$this->assertStringContainsString( 'install or update Fair Events', $result->get_error_message() );
+	}
+
+	/**
+	 * Only roles that came from a registration end with its last ticket.
+	 *
+	 * @param string      $origin            Stored origin.
+	 * @param string|null $independent_label Role from before a registration.
+	 * @param bool        $expected          Whether the role ends with the tickets.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'provide_origins' )]
+	public function test_which_roles_rest_on_a_registration( string $origin, ?string $independent_label, bool $expected ): void {
+		$relationship = new \FairAudience\Models\EventParticipant(
+			array(
+				'label'             => 'signed_up',
+				'origin'            => $origin,
+				'independent_label' => $independent_label,
+			)
+		);
+
+		$this->assertSame( $expected, $relationship->rests_on_registration() );
+	}
+
+	/**
+	 * Origins and former roles.
+	 *
+	 * @return array<string, array{string, string|null, bool}>
+	 */
+	public static function provide_origins(): array {
+		return array(
+			'registration'       => array( 'registration', null, true ),
+			'raised independent' => array( 'independent', 'interested', true ),
+			'independent'        => array( 'independent', null, false ),
+			'unknown'            => array( 'unknown', null, false ),
+		);
 	}
 }

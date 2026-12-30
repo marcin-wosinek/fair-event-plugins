@@ -25,7 +25,9 @@
  *
  * A cancellation is saved the same way (#2953): it releases one ticket's
  * places, follows the tickets left for purchaser and holder, changes no
- * payment or refund, and announces itself once.
+ * payment or refund, and announces itself once. So is a deletion (#2954): it
+ * follows the tickets left, a failure at any step undoes it, and deleting a
+ * ticket again succeeds without repeating anything.
  *
  * Capacity counts, signup rows and payment callbacks use the test-only
  * fair-e2e/v1/ticket-capacity routes. Faults, the records these operations
@@ -246,9 +248,12 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 		};
 	}
 
-	async function remove( eventDateId, ticketId ) {
+	async function remove( eventDateId, ticketId, fault = '' ) {
 		const res = await api.delete( ticketUrl( eventDateId, ticketId ), {
-			headers: adminHeaders,
+			headers: {
+				...adminHeaders,
+				...( fault ? { 'X-Fair-E2E-Ticket-Move-Fault': fault } : {} ),
+			},
 		} );
 		return { status: res.status(), body: await res.json() };
 	}
@@ -677,8 +682,8 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 				} )
 			).status()
 		).toBe( 404 );
+		expect( ( await remove( second, one ) ).status ).toBe( 404 );
 		for ( const response of [
-			await remove( first, one ),
 			await cancel( first, one ),
 			await move( first, one, { target_event_date_id: second } ),
 		] ) {
@@ -1699,6 +1704,273 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 		expect( await moveRecords( ticketId, [ date ] ) ).toEqual( before );
 
 		expect( ( await cancel( date, ticketId ) ).status ).toBe( 200 );
+	} );
+
+	// Change records as an organizer or an earlier version left them.
+	async function ticketFixture( path, data ) {
+		const res = await api.post(
+			`/wp-json/fair-e2e/v1/ticket-moves/${ path }`,
+			{ headers: adminHeaders, data }
+		);
+		expect( await res.json() ).toEqual( { changed: true } );
+	}
+
+	/**
+	 * A cancelled ticket held by someone other than its purchaser, with a
+	 * workshop and a form response. Both people are still listed as signed
+	 * up through a registration, as when the cancellation wasn't followed.
+	 *
+	 * @param {number} quantity Tickets of the purchase.
+	 * @return {Promise<Object>} See heldTicketTowardsFullDate().
+	 */
+	async function cancelledHeldTicket( quantity ) {
+		const held = await heldTicketTowardsFullDate( quantity );
+		await ticketFixture( 'submission', {
+			event_date_id: held.first,
+			ticket_id: held.ticketId,
+		} );
+		expect( ( await cancel( held.first, held.ticketId ) ).status ).toBe(
+			200
+		);
+		for ( const participantId of [ held.purchaserId, held.holderId ] ) {
+			await ticketFixture( 'relationship', {
+				event_date_id: held.first,
+				participant_id: participantId,
+				label: 'signed_up',
+				origin: 'registration',
+			} );
+		}
+		return held;
+	}
+
+	test( 'deletes a ticket with its reservations and follows the tickets left (#2954)', async () => {
+		const held = await cancelledHeldTicket( 2 );
+		const { first, ticketId, siblings, purchaserId, holderId } = held;
+		const before = await moveRecords( ticketId, [ first ] );
+		const siblingBefore = await moveRecords( siblings[ 0 ], [ first ] );
+		expect( before.submissions ).toHaveLength( 1 );
+		expect( await taken( first ) ).toBe( 1 );
+
+		const deleted = await remove( first, ticketId );
+		expect( deleted.status, JSON.stringify( deleted.body ) ).toBe( 200 );
+
+		const after = await moveRecords( ticketId, [ first ] );
+		expect( after.ticket ).toEqual( {
+			...before.ticket,
+			deleted_at: expect.any( String ),
+			updated_at: expect.any( String ),
+		} );
+		// The reservation is released and stays as history.
+		expect( after.activities ).toEqual( [
+			{ ...before.activities[ 0 ], status: 'cancelled' },
+		] );
+		expect( after.submissions ).toEqual( [] );
+		expect( after.signup ).toEqual( before.signup );
+
+		// The purchaser still has a ticket there, the holder has none.
+		expect( labels( after, first ) ).toEqual( {
+			[ purchaserId ]: 'signed_up',
+			[ holderId ]: 'interested',
+		} );
+		const siblingAfter = await moveRecords( siblings[ 0 ], [ first ] );
+		expect( siblingAfter.ticket ).toEqual( siblingBefore.ticket );
+		expect( siblingAfter.activities ).toEqual( siblingBefore.activities );
+		expect( await taken( first ) ).toBe( 1 );
+
+		// The answer was lost: the same request succeeds and writes nothing.
+		const repeated = await remove( first, ticketId );
+		expect( repeated ).toEqual( deleted );
+		expect( await moveRecords( ticketId, [ first ] ) ).toEqual( after );
+		expect( await moveRecords( siblings[ 0 ], [ first ] ) ).toEqual(
+			siblingAfter
+		);
+	} );
+
+	test( 'deleting the last ticket ends only roles that came from a registration (#2954)', async () => {
+		for ( const [ stored, expected ] of [
+			[ { origin: 'registration' }, { label: 'interested' } ],
+			[
+				{ origin: 'independent', independent_label: 'interested' },
+				{
+					label: 'interested',
+					independent_label: null,
+					ticket_type_id: null,
+				},
+			],
+			// An organizer's own choice, and a row from before origins.
+			[ { origin: 'independent' }, {} ],
+			[ { origin: 'unknown' }, {} ],
+		] ) {
+			const held = await cancelledHeldTicket( 1 );
+			const { first, ticketId, purchaserId } = held;
+			await ticketFixture( 'relationship', {
+				event_date_id: first,
+				participant_id: purchaserId,
+				label: 'signed_up',
+				...stored,
+			} );
+			const relationship = async () =>
+				( await moveRecords( ticketId, [ first ] ) ).relationships[
+					first
+				].find(
+					( row ) => Number( row.participant_id ) === purchaserId
+				);
+			const before = await relationship();
+
+			expect( ( await remove( first, ticketId ) ).status ).toBe( 200 );
+			const after = await relationship();
+			expect( after, JSON.stringify( stored ) ).toEqual( {
+				...before,
+				...expected,
+				...( expected.label
+					? { updated_at: expect.any( String ) }
+					: {} ),
+			} );
+		}
+	} );
+
+	test( 'a failed deletion restores the ticket, reservations, answers and relationships (#2954)', async () => {
+		const held = await cancelledHeldTicket( 1 );
+		const { first, ticketId } = held;
+		const before = await moveRecords( ticketId, [ first ] );
+
+		for ( const [ fault, code ] of [
+			[ 'detach-answers', 'delete_failed' ],
+			[ 'release-activities', 'delete_failed' ],
+			[ 'read-relationship', 'relationship_update_failed' ],
+			[ 'update-relationship', 'relationship_update_failed' ],
+			[ 'failed-commit', 'capacity_commit_uncertain' ],
+		] ) {
+			const failed = await remove( first, ticketId, fault );
+			expect( failed.status, fault ).toBeGreaterThanOrEqual( 500 );
+			expect( failed.body.code, fault ).toBe( code );
+			expect( failed.body.message, fault ).toContain( 'ry again' );
+			expect( await moveRecords( ticketId, [ first ] ), fault ).toEqual(
+				before
+			);
+			expect( await taken( first ) ).toBe( 0 );
+		}
+
+		// Saved this time, but the organizer is told it may not have been.
+		const lost = await remove( first, ticketId, 'lost-commit' );
+		expect( lost.body.code ).toBe( 'capacity_commit_uncertain' );
+		const saved = await moveRecords( ticketId, [ first ] );
+		expect( saved.ticket.deleted_at ).toBeTruthy();
+
+		const retried = await remove( first, ticketId );
+		expect( retried.status ).toBe( 200 );
+		expect( retried.body ).toEqual( { deleted: true, id: ticketId } );
+		expect( await moveRecords( ticketId, [ first ] ) ).toEqual( saved );
+	} );
+
+	test( 'concurrent deletions and purchases never share the last place (#2954)', async () => {
+		const event = await createEvent( {
+			capacity: 2,
+			ticketTypes: [ { name: 'Regular' } ],
+			rrule: 'FREQ=WEEKLY;COUNT=2',
+		} );
+		const [ first, second ] = event.occurrenceIds;
+		const [ typeId ] = event.typeIds;
+		const signup = await purchase( first, {
+			ticket_type_id: typeId,
+			quantity: 2,
+		} );
+		const [ one, two ] = signup.ticketIds;
+		expect( ( await cancel( first, one ) ).status ).toBe( 200 );
+		expect( await taken( first ) ).toBe( 1 );
+
+		const buyLast = async () => {
+			const visitor = await request.newContext( { baseURL: BASE_URL } );
+			const res = await visitor.post(
+				'/wp-json/fair-events/v1/get-tickets',
+				{
+					data: {
+						name: 'Ticket Ops Buyer',
+						email: uniqueEmail( 'race' ),
+						event_date_id: first,
+						ticket_type_id: typeId,
+						_honeypot: '',
+					},
+				}
+			);
+			const status = res.status();
+			await visitor.dispose();
+			return status;
+		};
+		const [ deletedOnce, deletedTwice, ...bought ] = await Promise.all( [
+			remove( first, one, 'pause' ),
+			remove( first, one, 'pause' ),
+			buyLast(),
+			buyLast(),
+		] );
+		for ( const deleted of [ deletedOnce, deletedTwice ] ) {
+			expect( deleted.status, JSON.stringify( deleted.body ) ).toBe(
+				200
+			);
+			expect( deleted.body ).toEqual( { deleted: true, id: one } );
+		}
+		expect( bought.sort() ).toEqual( [ 200, 409 ] );
+		expect( await taken( first ) ).toBe( 2 );
+		expect( ( await state( signup.id ) ).tickets[ two ].status ).toBe(
+			'confirmed'
+		);
+
+		// The full date still warns before going over its limit.
+		const other = await purchase( second, { ticket_type_id: typeId } );
+		const refused = await move( second, other.ticketIds[ 0 ], {
+			target_event_date_id: first,
+		} );
+		expect( refused.status ).toBe( 409 );
+		expect( refused.body.code ).toBe( 'capacity_exceeded' );
+	} );
+
+	test( 'a refused deletion changes nothing (#2954)', async () => {
+		const held = await heldTicketTowardsFullDate();
+		const { first, second, ticketId } = held;
+		const active = await moveRecords( ticketId, [ first, second ] );
+		expect( ( await remove( first, ticketId ) ).body.code ).toBe(
+			'ticket_not_cancelled'
+		);
+		expect( await moveRecords( ticketId, [ first, second ] ) ).toEqual(
+			active
+		);
+
+		expect( ( await cancel( first, ticketId ) ).status ).toBe( 200 );
+		const before = await moveRecords( ticketId, [ first, second ] );
+
+		const outdated = await remove( first, ticketId, 'before-deletion' );
+		expect( outdated.status ).toBe( 503 );
+		expect( outdated.body.code ).toBe( 'fair_events_unavailable' );
+		expect( outdated.body.message ).toContain(
+			'install or update Fair Events'
+		);
+		for ( const [ date, id ] of [
+			[ second, ticketId ],
+			[ first, 999999999 ],
+		] ) {
+			const missing = await remove( date, id );
+			expect( missing.status ).toBe( 404 );
+			expect( missing.body.code ).toBe( 'ticket_not_found' );
+		}
+
+		// Fair Form's responses are part of what has to be undone.
+		await ticketFixture( 'engine', {
+			engine: 'MyISAM',
+			table: 'responses',
+		} );
+		try {
+			const refused = await remove( first, ticketId );
+			expect( refused.status ).toBe( 503 );
+			expect( refused.body.code ).toBe( 'atomic_save_unavailable' );
+		} finally {
+			await ticketFixture( 'engine', {
+				engine: 'InnoDB',
+				table: 'responses',
+			} );
+		}
+		expect( await moveRecords( ticketId, [ first, second ] ) ).toEqual(
+			before
+		);
 	} );
 } );
 

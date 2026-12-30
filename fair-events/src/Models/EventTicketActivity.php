@@ -19,7 +19,8 @@ defined( 'WPINC' ) || die;
  * its own is written 'pending_payment' with an expiry, and becomes
  * 'confirmed' once paid.
  *
- * A reservation an organizer revoked is 'cancelled' (#2929): it stays on the
+ * A reservation an organizer revoked, or whose ticket was deleted (#2954), is
+ * 'cancelled' (#2929): it stays on the
  * ticket as history, takes no place, and no payment restores it. Only an
  * organizer selecting it again does. 'refunded' is what a completed session
  * refund wrote before #2929, when it also released the place; a refund now
@@ -80,6 +81,29 @@ class EventTicketActivity {
 				'cancelled',
 				$id,
 				'confirmed'
+			)
+		);
+	}
+
+	/**
+	 * Release every reservation of a ticket being deleted. The rows stay as
+	 * cancelled, like a revoked one: refunds of the purchase's other tickets
+	 * are worked out from them, and a late payment can't book them again.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return bool False when they could not be written.
+	 */
+	public static function release_by_ticket_id( int $ticket_id ) {
+		global $wpdb;
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET status = %s, expires_at = NULL WHERE ticket_id = %d AND status NOT IN (%s, %s)',
+				self::table(),
+				'cancelled',
+				$ticket_id,
+				self::RELEASED_STATUSES[0],
+				self::RELEASED_STATUSES[1]
 			)
 		);
 	}

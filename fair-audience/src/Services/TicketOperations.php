@@ -23,11 +23,11 @@ defined( 'WPINC' ) || die;
  * participants' relationships are brought in line with the tickets left on
  * each date, keeping every participant listed.
  *
- * Creating, moving and cancelling belong to Fair Events (TicketCreation,
- * #2955; TicketMove, #2952; TicketRevocation, #2953), which decides and
- * writes them; this class only adds the relationships to their transactions.
- * Deleting repeats every check on the locked ticket row inside the
- * transaction that writes. So a refused or failed operation changes nothing.
+ * Creating, moving, cancelling and deleting belong to Fair Events
+ * (TicketCreation, #2955; TicketMove, #2952; TicketRevocation, #2953;
+ * TicketDeletion, #2954), which decides and writes them; this class only adds
+ * the relationships to their transactions. So a refused or failed operation
+ * changes nothing.
  */
 class TicketOperations {
 
@@ -51,6 +51,11 @@ class TicketOperations {
 	 * Version of Fair Events' revocation contract this plugin was written for.
 	 */
 	const REVOCATION_CONTRACT_VERSION = 1;
+
+	/**
+	 * Version of Fair Events' deletion contract this plugin was written for.
+	 */
+	const DELETION_CONTRACT_VERSION = 1;
 
 	/**
 	 * Event-participant repository.
@@ -173,6 +178,18 @@ class TicketOperations {
 	}
 
 	/**
+	 * Why tickets cannot be deleted with the installed Fair Events, if they
+	 * cannot: it is missing, or lacks this version of the deletion contract.
+	 *
+	 * @return WP_Error|null
+	 */
+	public static function deletion_unavailable() {
+		return self::offers( 'TicketDeletion', self::DELETION_CONTRACT_VERSION )
+			? null
+			: self::events_unavailable( __( 'To delete tickets, install or update Fair Events. Nothing was changed.', 'fair-audience' ) );
+	}
+
+	/**
 	 * Move one ticket to another date of its recurring event, together with
 	 * the participants' relationships on both dates. Fair Events decides
 	 * whether it may move and saves it; when a relationship cannot be
@@ -283,41 +300,58 @@ class TicketOperations {
 	}
 
 	/**
-	 * Delete one cancelled ticket: it is hidden for good from the audience,
-	 * its searches and exports, while its record stays with the purchase.
-	 * A ticket has to be cancelled first, so deleting never ends an
-	 * admission by itself.
+	 * Delete one cancelled ticket, together with the relationships that
+	 * rested on it: it is hidden for good from the audience, its searches and
+	 * exports, while its record stays with the purchase. Fair Events decides
+	 * whether it may be deleted and saves it; when a relationship cannot be
+	 * updated, it undoes the whole deletion. Deleting a ticket again succeeds
+	 * without changing anything.
 	 *
-	 * @param object $ticket Ticket row.
-	 * @return true|WP_Error
+	 * @param int $event_date_id Event date the ticket is on.
+	 * @param int $ticket_id     Ticket ID.
+	 * @return array|WP_Error See \FairEvents\Services\TicketDeletion::delete().
 	 */
-	public function delete( $ticket ) {
-		return self::in_transaction(
-			static function () use ( $ticket ) {
-				$locked = self::lock_ticket( (int) $ticket->id, (int) $ticket->event_date_id );
-				if ( is_wp_error( $locked ) ) {
-					return $locked;
-				}
+	public function delete( $event_date_id, $ticket_id ) {
+		global $wpdb;
 
-				if ( 'cancelled' !== (string) $locked->status ) {
-					return new WP_Error(
-						'ticket_not_cancelled',
-						__( 'Cancel this ticket before deleting it.', 'fair-audience' ),
-						array( 'status' => 409 )
-					);
-				}
-
-				if ( ! \FairEvents\Models\EventTicket::mark_deleted( (int) $locked->id ) ) {
-					return new WP_Error(
-						'delete_failed',
-						__( 'Failed to delete the ticket.', 'fair-audience' ),
-						array( 'status' => 500 )
-					);
-				}
-
-				return true;
-			}
+		return self::deletion_unavailable() ?? \FairEvents\Services\TicketDeletion::delete(
+			(int) $event_date_id,
+			(int) $ticket_id,
+			array( $this, 'follow_deletion' ),
+			array( $wpdb->prefix . 'fair_audience_event_participants' )
 		);
+	}
+
+	/**
+	 * Bring relationships in line with a ticket that was just deleted: its
+	 * purchaser's, and its holder's when someone else held it, follow the
+	 * tickets left on the date. Runs inside the deletion's transaction, so it
+	 * only writes rows that can be rolled back.
+	 *
+	 * @param object $ticket Ticket row, as it was before.
+	 * @return bool False undoes the deletion.
+	 */
+	public function follow_deletion( $ticket ) {
+		global $wpdb;
+
+		// Deleting its registration already settled the participation.
+		if ( ! empty( $ticket->attendance_removed_at ) ) {
+			return true;
+		}
+
+		$purchaser_id = self::purchaser_id( $ticket );
+		if ( ! $purchaser_id && $wpdb->last_error ) {
+			return false;
+		}
+
+		$participant_ids = array_unique( array_filter( array( $purchaser_id, (int) $ticket->holder_participant_id ) ) );
+		foreach ( $participant_ids as $participant_id ) {
+			if ( ! $this->event_participant_repo->reconcile_after_ticket_deletion( (int) $ticket->event_date_id, $participant_id ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -392,30 +426,6 @@ class TicketOperations {
 	}
 
 	/**
-	 * Read a ticket under a row lock and make sure it is still the one the
-	 * request named: on the same event date and not deleted.
-	 *
-	 * @param int $ticket_id     Ticket ID.
-	 * @param int $event_date_id Event date the ticket was on when the request was checked.
-	 * @return object|WP_Error
-	 */
-	private static function lock_ticket( $ticket_id, $event_date_id ) {
-		$locked = \FairEvents\Models\EventTicket::get_for_update( (int) $ticket_id );
-		if ( ! $locked
-			|| (int) $locked->event_date_id !== (int) $event_date_id
-			|| \FairEvents\Models\EventTicket::is_deleted( $locked )
-		) {
-			return new WP_Error(
-				'ticket_not_found',
-				__( 'Ticket not found for this event date.', 'fair-audience' ),
-				array( 'status' => 404 )
-			);
-		}
-
-		return $locked;
-	}
-
-	/**
 	 * The participant who bought a ticket: its purchaser link, else its
 	 * signup's participant.
 	 *
@@ -430,36 +440,5 @@ class TicketOperations {
 		$signup = \FairEvents\Models\EventSignup::get_by_id( (int) $ticket->signup_id );
 
 		return $signup ? (int) ( $signup->participant_id ?? 0 ) : 0;
-	}
-
-	/**
-	 * Run writes in one transaction. A WP_Error result or an exception rolls
-	 * back; anything else commits.
-	 *
-	 * @param callable $callback The writes.
-	 * @return mixed The callback's result.
-	 * @throws \Throwable Re-thrown after rolling back.
-	 */
-	private static function in_transaction( callable $callback ) {
-		global $wpdb;
-
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( 'START TRANSACTION' );
-
-		try {
-			$result = $callback();
-		} catch ( \Throwable $e ) {
-			$wpdb->query( 'ROLLBACK' );
-			throw $e;
-		}
-
-		if ( is_wp_error( $result ) ) {
-			$wpdb->query( 'ROLLBACK' );
-		} else {
-			$wpdb->query( 'COMMIT' );
-		}
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-
-		return $result;
 	}
 }
