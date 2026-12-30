@@ -2,8 +2,9 @@
  * Archiving budgets in Fair Finance (#2884): an administrator archives a
  * budget and moves its surplus to another one, still reads its history, is
  * refused a balance change without losing the edit, reactivates it, corrects
- * the entry, and archives it again with the new balance. Delete is reached
- * from the overflow menu with the keyboard.
+ * the entry, and archives it again with the new balance. Archived budgets sit
+ * in a collapsed group. Archive and Delete are reached from the overflow menu
+ * with the keyboard.
  */
 import { test, expect, request } from '@playwright/test';
 import { loginAsAdmin, ADMIN_USER, ADMIN_PASSWORD } from './support/wp-cli.js';
@@ -92,10 +93,26 @@ test.describe( 'Fair Finance budget archiving', () => {
 			page
 				.locator( '.components-notice__content' )
 				.filter( { hasText: text } );
-		const archiveWithTransfer = async ( balance ) => {
+		const openArchive = async () => {
 			await page
-				.getByRole( 'button', { name: `Archive “${ NAME }”` } )
+				.getByRole( 'button', {
+					name: `More actions for “${ NAME }”`,
+				} )
 				.click();
+			await page.getByRole( 'menuitem', { name: 'Archive' } ).click();
+		};
+		// Other specs may leave archived budgets, so any count will do.
+		const group = page.getByRole( 'button', {
+			name: /^Archived budgets \(\d+\)$/,
+		} );
+		const expandArchived = async () => {
+			await expect( group ).toHaveAttribute( 'aria-expanded', 'false' );
+			await expect( row( NAME ) ).toHaveCount( 0 );
+			await group.click();
+			await expect( group ).toHaveAttribute( 'aria-expanded', 'true' );
+		};
+		const archiveWithTransfer = async ( balance ) => {
+			await openArchive();
 			const dialog = page.getByRole( 'dialog', {
 				name: `Archive budget — ${ NAME }`,
 			} );
@@ -128,9 +145,7 @@ test.describe( 'Fair Finance budget archiving', () => {
 		};
 
 		// Cancelling changes nothing.
-		await page
-			.getByRole( 'button', { name: `Archive “${ NAME }”` } )
-			.click();
+		await openArchive();
 		await page
 			.getByRole( 'dialog' )
 			.getByRole( 'button', { name: 'Cancel' } )
@@ -139,6 +154,7 @@ test.describe( 'Fair Finance budget archiving', () => {
 		await expect( row( NAME ) ).not.toContainText( 'Archived' );
 
 		await archiveWithTransfer( '€120.00' );
+		await expandArchived();
 		await expect( row( NAME ) ).toContainText( 'Archived' );
 		await expect( row( NAME ) ).toContainText( '€0.00' );
 		await expect( row( NAME ) ).toContainText( 'Income: €120.00' );
@@ -185,6 +201,7 @@ test.describe( 'Fair Finance budget archiving', () => {
 
 		// Reactivating leaves the transfer; the correction is then saved.
 		await page.goto( BUDGETS_PAGE );
+		await expandArchived();
 		await page
 			.getByRole( 'button', { name: `Reactivate “${ NAME }”` } )
 			.click();
@@ -199,9 +216,26 @@ test.describe( 'Fair Finance budget archiving', () => {
 		await page.goto( BUDGETS_PAGE );
 		await archiveWithTransfer( '€30.00' );
 		await expect( row( TARGET ) ).toContainText( '€150.00' );
+
+		// The group opens and closes with the keyboard and from its row, and
+		// the total counts its budgets either way.
+		const total = page.locator( 'tfoot' );
+		const collapsedTotal = await total.textContent();
+		await group.focus();
+		await page.keyboard.press( 'Enter' );
+		await expect( row( NAME ) ).toBeVisible();
+		await expect( total ).toHaveText( collapsedTotal );
+		await page.keyboard.press( 'Space' );
+		await expect( row( NAME ) ).toHaveCount( 0 );
+		await page
+			.getByRole( 'row' )
+			.filter( { has: group } )
+			.getByText( /^Income:/ )
+			.click();
+		await expect( row( NAME ) ).toBeVisible();
 	} );
 
-	test( 'reaches Delete from the overflow menu with the keyboard', async ( {
+	test( 'reaches Archive and Delete from the overflow menu with the keyboard', async ( {
 		page,
 	} ) => {
 		await loginAsAdmin( page );
@@ -210,17 +244,26 @@ test.describe( 'Fair Finance budget archiving', () => {
 		const more = page.getByRole( 'button', {
 			name: `More actions for “${ TARGET }”`,
 		} );
+		const archive = page.getByRole( 'menuitem', { name: 'Archive' } );
+		const remove = page.getByRole( 'menuitem', { name: 'Delete' } );
+		const cancel = async ( title ) => {
+			const dialog = page.getByRole( 'dialog', { name: title } );
+			await expect( dialog ).toBeVisible();
+			await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+			await expect( more ).toBeFocused();
+		};
+
 		await more.focus();
 		await page.keyboard.press( 'Enter' );
-		const item = page.getByRole( 'menuitem', { name: 'Delete' } );
-		await expect( item ).toBeFocused();
+		await expect( archive ).toBeFocused();
 		await page.keyboard.press( 'Enter' );
+		await cancel( `Archive budget — ${ TARGET }` );
 
-		const dialog = page.getByRole( 'dialog', {
-			name: `Delete budget — ${ TARGET }`,
-		} );
-		await expect( dialog ).toBeVisible();
-		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
-		await expect( more ).toBeFocused();
+		await page.keyboard.press( 'Enter' );
+		await expect( archive ).toBeFocused();
+		await page.keyboard.press( 'ArrowDown' );
+		await expect( remove ).toBeFocused();
+		await page.keyboard.press( 'Enter' );
+		await cancel( `Delete budget — ${ TARGET }` );
 	} );
 } );

@@ -45,6 +45,33 @@
 		justify-content: flex-start;
 	}
 
+	.fair-finance-archived-summary {
+		cursor: pointer;
+	}
+
+	.fair-finance-archived-toggle.components-button {
+		gap: 4px;
+		height: auto;
+		min-height: 24px;
+		// Line the arrow up with the names above it.
+		margin-left: -4px;
+		padding: 0 4px 0 0;
+		font-size: inherit;
+		font-weight: 600;
+		text-align: left;
+		white-space: normal;
+	}
+
+	// Expanded budgets read as part of the summary row above them.
+	.fair-finance-archived-budget {
+		background-color: #f6f7f7;
+
+		> td:first-child {
+			padding-left: 26px;
+			box-shadow: inset 4px 0 0 #c3c4c7;
+		}
+	}
+
 	// Leave the name readable on tablets: the actions wrap instead.
 	@media screen and (max-width: 960px) {
 		.fair-finance-budgets-actions-column {
@@ -105,6 +132,16 @@
 						font-weight: 600;
 						color: #1e1e1e;
 					}
+				}
+			}
+
+			.fair-finance-archived-budget {
+				border-left: 4px solid #8c8f94;
+				background: #f6f7f7;
+
+				> td:first-child {
+					padding-left: 0;
+					box-shadow: none;
 				}
 			}
 
