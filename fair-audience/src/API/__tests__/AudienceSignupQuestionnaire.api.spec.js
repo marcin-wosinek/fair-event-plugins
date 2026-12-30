@@ -23,6 +23,7 @@ const SIGNUP = '/wp-json/fair-audience/v1/audience-signup';
 const STORAGE = '/wp-json/fair-e2e/v1/questionnaire-storage';
 const CONFIRMATION = /^Confirm your subscription/;
 const ANSWERS = /^Your signup answers/;
+const DEFERRED_EMAIL_HOOK = 'fair_audience_send_deferred_email';
 
 test.describe( 'Audience signup questionnaire', () => {
 	test.describe.configure( { mode: 'serial' } );
@@ -85,12 +86,39 @@ test.describe( 'Audience signup questionnaire', () => {
 		expect( res.ok() ).toBeTruthy();
 	};
 
-	const deliveredSubjects = async ( email ) => {
-		await wpCli( 'cron', 'event', 'run', '--due-now' );
+	// Run the queued emails by hook name: `--due-now` skips them all while a
+	// web-spawned wp-cron.php holds the cron lock (TESTING.md).
+	const runDeferredEmails = async () => {
+		try {
+			await wpCli( 'cron', 'event', 'run', DEFERRED_EMAIL_HOOK );
+		} catch ( error ) {
+			// Nothing is queued, or web cron took it first.
+			if (
+				! `${ error.stderr }`.includes(
+					`Invalid cron event '${ DEFERRED_EMAIL_HOOK }'`
+				)
+			) {
+				throw error;
+			}
+		}
+	};
+
+	const capturedSubjects = async ( email ) => {
 		const res = await admin.get( '/wp-json/fair-e2e/v1/captured-mail', {
 			params: { to: email },
 		} );
+		expect( res.ok() ).toBeTruthy();
 		return ( await res.json() ).map( ( { subject } ) => subject ).sort();
+	};
+
+	// Polled, because web cron may still be sending an email it took.
+	const expectDelivered = async ( email, subjects ) => {
+		await runDeferredEmails();
+		await expect
+			.poll( () => capturedSubjects( email ), { timeout: 10_000 } )
+			.toEqual(
+				subjects.map( ( subject ) => expect.stringMatching( subject ) )
+			);
 	};
 
 	const setFairForm = async ( status ) => {
@@ -178,9 +206,7 @@ test.describe( 'Audience signup questionnaire', () => {
 				answers: storedAnswers( 'linked' ),
 			},
 		] );
-		expect( await deliveredSubjects( email ) ).toEqual( [
-			expect.stringMatching( ANSWERS ),
-		] );
+		await expectDelivered( email, [ ANSWERS ] );
 	} );
 
 	test( 'stores a known participant’s response without links that were not sent', async () => {
@@ -203,10 +229,7 @@ test.describe( 'Audience signup questionnaire', () => {
 			} ),
 		] );
 		// Asking for the mailing sends them a confirmation too (#2950).
-		expect( await deliveredSubjects( email ) ).toEqual( [
-			expect.stringMatching( CONFIRMATION ),
-			expect.stringMatching( ANSWERS ),
-		] );
+		await expectDelivered( email, [ CONFIRMATION, ANSWERS ] );
 	} );
 
 	test( 'keeps repeated signups as separate responses', async () => {
@@ -323,7 +346,7 @@ test.describe( 'Audience signup questionnaire', () => {
 				mailing_request: false,
 			},
 		} );
-		expect( await deliveredSubjects( email ) ).toEqual( [] );
+		await expectDelivered( email, [] );
 
 		await failAnswer( '' );
 		const retried = await signup( data );
@@ -343,10 +366,7 @@ test.describe( 'Audience signup questionnaire', () => {
 		expect( markedAnswers ).toBe( 2 );
 
 		// Only the retry asked for confirmation.
-		expect( await deliveredSubjects( email ) ).toEqual( [
-			expect.stringMatching( CONFIRMATION ),
-			expect.stringMatching( ANSWERS ),
-		] );
+		await expectDelivered( email, [ CONFIRMATION, ANSWERS ] );
 	} );
 
 	test( 'a known participant gets the same error, and the retry stores one response', async () => {
@@ -367,7 +387,7 @@ test.describe( 'Audience signup questionnaire', () => {
 		const afterFailure = await stored( email, 'knownretry' );
 		expect( afterFailure.submissions ).toEqual( [] );
 		expect( afterFailure.marked_answers ).toBe( 0 );
-		expect( await deliveredSubjects( email ) ).toEqual( [] );
+		await expectDelivered( email, [] );
 
 		await failAnswer( '' );
 		expect( ( await signup( data ) ).status() ).toBe( 200 );
@@ -375,9 +395,7 @@ test.describe( 'Audience signup questionnaire', () => {
 		expect( submissions.map( ( s ) => s.answers ) ).toEqual( [
 			storedAnswers( 'knownretry' ),
 		] );
-		expect( await deliveredSubjects( email ) ).toEqual( [
-			expect.stringMatching( ANSWERS ),
-		] );
+		await expectDelivered( email, [ ANSWERS ] );
 	} );
 
 	test( 'signs up without storing answers while Fair Form is inactive', async () => {
@@ -400,9 +418,7 @@ test.describe( 'Audience signup questionnaire', () => {
 		);
 		expect( submissions ).toEqual( [] );
 		expect( markedAnswers ).toBe( 0 );
-		expect( await deliveredSubjects( email ) ).toEqual( [
-			expect.stringMatching( CONFIRMATION ),
-		] );
+		await expectDelivered( email, [ CONFIRMATION ] );
 	} );
 } );
 

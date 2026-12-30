@@ -110,7 +110,7 @@ add_action(
 						$submissions = array();
 						$rows        = $wpdb->get_results(
 							$wpdb->prepare(
-								'SELECT id, participant_id, event_date_id, post_id, title FROM %i WHERE post_id = %d OR participant_id = %d ORDER BY id ASC',
+								'SELECT id, participant_id, event_date_id, post_id, title FROM %i WHERE post_id = NULLIF(%d, 0) OR participant_id = NULLIF(%d, 0) ORDER BY id ASC',
 								$submissions_table,
 								absint( $request->get_param( 'post_id' ) ),
 								$participant_id
