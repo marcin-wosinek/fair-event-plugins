@@ -150,7 +150,7 @@ if ( 'state' === $mailing_compat_mode ) {
 				$wpdb->prepare( 'SELECT token FROM %i WHERE participant_id = %d ORDER BY id DESC LIMIT 1', $mailing_compat_tables['tokens'], $participant_id )
 			),
 			'requested'    => (bool) $wpdb->get_var(
-				$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE participant_id = %d', $mailing_compat_tables['requests'], $participant_id )
+				$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE participant_id = %d AND outcome IS NULL', $mailing_compat_tables['requests'], $participant_id )
 			),
 			'pending'      => is_array( $pending ) ? array_map( 'intval', $pending ) : array(),
 			'categories'   => array_map(
