@@ -63,6 +63,12 @@ npm run version-packages
 npm run release
 ```
 
+### 4. Releases that change stored data
+
+Before merging the release PR of a release that changes stored signup, schedule
+or payment data, follow [UPGRADE_VERIFICATION.md](./UPGRADE_VERIFICATION.md):
+publishing deploys to every opted-in environment at once.
+
 ## 🏷️ Git Tags
 
 Tags are automatically created in the format:

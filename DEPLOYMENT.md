@@ -3,7 +3,8 @@
 This guide covers deployment configuration, routine operations, monitoring and
 WordPress.org publishing. Release versioning and tagging are documented in
 [RELEASES.md](./RELEASES.md). One-time upgrade instructions from past releases
-are kept in [DEPLOYMENT_HISTORY.md](./DEPLOYMENT_HISTORY.md).
+are kept in [DEPLOYMENT_HISTORY.md](./DEPLOYMENT_HISTORY.md). Supervised upgrades
+of live sites are described in [UPGRADE_VERIFICATION.md](./UPGRADE_VERIFICATION.md).
 
 The deployment workflow uses a reusable workflow architecture:
 
