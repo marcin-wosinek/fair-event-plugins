@@ -1468,7 +1468,8 @@ class EventParticipantsController extends WP_REST_Controller {
 			? $this->participant_repo->get_by_id( (int) $ticket->holder_participant_id )
 			: null;
 		if ( $participant ) {
-			$payload['participant_name'] = trim( $participant->name . ' ' . $participant->surname );
+			$full_name                   = trim( $participant->name . ' ' . $participant->surname );
+			$payload['participant_name'] = '' !== $full_name ? $full_name : (string) $participant->email;
 		} else {
 			$signup                      = \FairEvents\Models\EventSignup::get_by_id( (int) $ticket->signup_id );
 			$payload['participant_name'] = $signup ? trim( (string) $signup->name . ' ' . (string) ( $signup->surname ?? '' ) ) : '';

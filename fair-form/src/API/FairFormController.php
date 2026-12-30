@@ -7,6 +7,7 @@
 
 namespace FairForm\API;
 
+use FairForm\Services\AudienceRespondents;
 use FairForm\Services\QuestionnaireService;
 use FairForm\Services\FormNotificationService;
 use WP_REST_Controller;
@@ -152,53 +153,18 @@ class FairFormController extends WP_REST_Controller {
 		}
 		$this->increment_rate_limit( $rate_limit_key );
 
-		// Participant creation is an opt-in enhancement: only run when
-		// fair-audience is active AND an email field was submitted.
-		$participant    = null;
-		$participant_id = null;
-
-		if ( null !== $email
-			&& class_exists( '\FairAudience\Database\ParticipantRepository' )
-			&& class_exists( '\FairAudience\Models\Participant' ) ) {
-			$participant_repo = new \FairAudience\Database\ParticipantRepository();
-			$existing         = $participant_repo->get_by_email( $email );
-
-			if ( $existing ) {
-				$participant = $existing;
-			} else {
-				$participant = new \FairAudience\Models\Participant();
-				$participant->populate(
-					array(
-						// Fair Form has no dedicated "name" question type, but
-						// Participant::save() requires a non-empty name — fall
-						// back to the email's local part rather than 500ing.
-						'name'          => $this->derive_name_from_email( $email ),
-						'email'         => $email,
-						'email_profile' => 'minimal',
-						'status'        => 'confirmed',
-					)
-				);
-
-				if ( ! $participant->save() ) {
-					return new WP_Error(
-						'creation_failed',
-						__( 'Failed to process submission. Please try again.', 'fair-form' ),
-						array( 'status' => 500 )
-					);
-				}
-			}
-
-			$participant_id = $participant->id;
-		}
-
 		// Process file uploads and update answer values with attachment IDs.
-		$file_result = $this->questionnaire_service->process_file_uploads( $request, $questionnaire_answers, $event_date_id, $participant_id );
+		$file_result = $this->questionnaire_service->process_file_uploads( $request, $questionnaire_answers );
 		if ( is_wp_error( $file_result ) ) {
 			return $file_result;
 		}
 		$questionnaire_answers = $file_result;
 
-		// Save questionnaire answers (participant_id may be null for anonymous submissions).
+		// Fair Audience decides whose submission this is. Without it, or without
+		// an email answer, the submission is stored with no participant.
+		$participant_id = AudienceRespondents::participant_id( $email );
+
+		// Save questionnaire answers.
 		$submission_id = $this->questionnaire_service->save_answers(
 			$participant_id,
 			$questionnaire_answers,
@@ -220,41 +186,15 @@ class FairFormController extends WP_REST_Controller {
 			);
 		}
 
-		// Handle mailing signup if opted in — trigger email confirmation workflow.
-		$mailing_signup = $request->get_param( 'mailing_signup' );
-		if ( null !== $participant && $mailing_signup && '0' !== $mailing_signup
-			&& class_exists( '\FairAudience\Database\EmailConfirmationTokenRepository' )
-			&& class_exists( '\FairAudience\Services\EmailService' ) ) {
-			if ( 'marketing' !== $participant->email_profile ) {
-				// Set status to pending until email is confirmed.
-				$participant->status = 'pending';
-				$participant->save();
-
-				// Create confirmation token and send email (deferred so a slow
-				// mail transport can't make this request time out).
-				$token_repo = new \FairAudience\Database\EmailConfirmationTokenRepository();
-				$token      = $token_repo->create_token( $participant->id );
-				if ( $token ) {
-					\FairAudience\Services\EmailService::defer( 'send_confirmation_email', array( $participant, $token->token ) );
-				}
-			}
-
-			// Store pending category selections (applied upon confirmation).
-			$mailing_category_ids = $this->parse_mailing_category_ids( $request->get_param( 'mailing_category_ids' ) );
-			if ( ! empty( $mailing_category_ids ) ) {
-				set_transient(
-					'fair_audience_pending_cats_' . $participant->id,
-					array_map( 'intval', $mailing_category_ids ),
-					48 * HOUR_IN_SECONDS
-				);
-			}
-		}
-
-		// Send confirmation email to the submitter when participant exists (deferred).
-		if ( null !== $participant && class_exists( '\FairAudience\Services\EmailService' ) ) {
-			\FairAudience\Services\EmailService::defer(
-				'send_form_confirmation',
-				array( $participant, $questionnaire_answers, $post_id )
+		// The answers are safe now: Fair Audience takes the mailing request and
+		// the respondent's confirmation email from here.
+		if ( null !== $participant_id ) {
+			AudienceRespondents::submission_stored(
+				$participant_id,
+				$questionnaire_answers,
+				(int) $post_id,
+				rest_sanitize_boolean( $request->get_param( 'mailing_signup' ) ),
+				$this->parse_mailing_category_ids( $request->get_param( 'mailing_category_ids' ) )
 			);
 		}
 
@@ -277,23 +217,6 @@ class FairFormController extends WP_REST_Controller {
 				'message' => __( 'Thank you for your submission!', 'fair-form' ),
 			)
 		);
-	}
-
-	/**
-	 * Derive a fallback participant name from an email address.
-	 *
-	 * Fair Form questionnaires have no dedicated "name" question type, so a
-	 * submission that only collects an email has nothing else to populate
-	 * `Participant::name` with — and `Participant::save()` rejects an empty
-	 * name. Uses the local part (before `@`) rather than leaving it blank.
-	 *
-	 * @param string $email Sanitized submitter email.
-	 * @return string Fallback name, never empty.
-	 */
-	private function derive_name_from_email( $email ) {
-		$local_part = strstr( $email, '@', true );
-
-		return $local_part ? sanitize_text_field( $local_part ) : __( 'Guest', 'fair-form' );
 	}
 
 	/**

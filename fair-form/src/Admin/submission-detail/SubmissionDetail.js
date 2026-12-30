@@ -13,6 +13,7 @@ import {
 } from '@wordpress/components';
 import { submissionToMarkdown } from '../utils/submission-markdown.js';
 import { formatDate } from '../utils/format-date.js';
+import { respondentName } from '../utils/respondent-name.js';
 import { sourceFormLabel } from '../utils/source-form.js';
 import {
 	formatSiteLocalDatetime,
@@ -420,10 +421,10 @@ export default function SubmissionDetail() {
 										<a
 											href={ `admin.php?page=fair-audience-participant-detail&participant_id=${ submission.participant_id }` }
 										>
-											{ submission.participant_name }
+											{ respondentName( submission ) }
 										</a>
 									) : (
-										submission.participant_name
+										respondentName( submission )
 									) }
 								</td>
 							</tr>

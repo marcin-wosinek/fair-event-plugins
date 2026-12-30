@@ -22,6 +22,10 @@ import ParticipantEditModal from '../components/ParticipantEditModal.js';
 import DeleteParticipantsModal from '../components/DeleteParticipantsModal.js';
 import EmailSendResultNotice from '../components/EmailSendResultNotice.js';
 import { mailingRequestLabel } from '../components/mailingRequest.js';
+import {
+	participantLabel,
+	personFromProfile,
+} from '../components/participantIdentity.js';
 import AudienceMigrationMenu from './AudienceMigrationMenu.js';
 import { parseListLocation, replaceListLocation } from './listLocation.js';
 
@@ -115,7 +119,7 @@ export default function AllParticipants() {
 					<a
 						href={ `admin.php?page=fair-audience-participant-detail&participant_id=${ item.id }` }
 					>
-						{ `${ item.name } ${ item.surname }` }
+						{ participantLabel( personFromProfile( item ) ) }
 					</a>
 				),
 				enableSorting: true,
@@ -539,7 +543,9 @@ export default function AllParticipants() {
 					setResendResult( {
 						sent_count: results.length - failures.length,
 						failed: failures.map( ( r ) => ( {
-							name: `${ r.item.name } ${ r.item.surname }`,
+							name: participantLabel(
+								personFromProfile( r.item )
+							),
 							reason: r.err?.message,
 						} ) ),
 					} );

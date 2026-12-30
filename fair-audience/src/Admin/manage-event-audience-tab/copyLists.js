@@ -10,6 +10,7 @@
  */
 
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { eventRowName } from '../components/participantIdentity.js';
 
 export const LABEL_ORDER = { collaborator: 0, signed_up: 1, interested: 2 };
 
@@ -81,8 +82,6 @@ export const holdsOption = ( ids, names, opt ) =>
 const participantHasOption = ( p, opt ) =>
 	holdsOption( p.ticket_option_ids, p.ticket_option_names, opt );
 
-const nameOf = ( p ) => p.participant_name || '—';
-
 /**
  * Participants in the Audience table's order.
  *
@@ -103,9 +102,7 @@ export function sortParticipants(
 				( LABEL_ORDER[ a.label ] ?? 3 ) -
 				( LABEL_ORDER[ b.label ] ?? 3 );
 			if ( cmp === 0 ) {
-				cmp = ( a.participant_name || '' ).localeCompare(
-					b.participant_name || ''
-				);
+				cmp = eventRowName( a ).localeCompare( eventRowName( b ) );
 			}
 		} else if ( sortBy === 'ticket_type' ) {
 			const ttA = a.ticket_type_name || '';
@@ -118,14 +115,10 @@ export function sortParticipants(
 				cmp = ttA.localeCompare( ttB );
 			}
 			if ( cmp === 0 ) {
-				cmp = ( a.participant_name || '' ).localeCompare(
-					b.participant_name || ''
-				);
+				cmp = eventRowName( a ).localeCompare( eventRowName( b ) );
 			}
 		} else {
-			cmp = ( a.participant_name || '' ).localeCompare(
-				b.participant_name || ''
-			);
+			cmp = eventRowName( a ).localeCompare( eventRowName( b ) );
 			if ( cmp === 0 ) {
 				cmp =
 					( LABEL_ORDER[ a.label ] ?? 3 ) -
@@ -229,7 +222,7 @@ export function buildCopyByTicketType( participants ) {
 		if ( ! groups.has( key ) ) {
 			groups.set( key, [] );
 		}
-		groups.get( key ).push( nameOf( p ) );
+		groups.get( key ).push( eventRowName( p ) );
 	} );
 	const sortedKeys = Array.from( groups.keys() ).sort( ( a, b ) =>
 		a.localeCompare( b )
@@ -251,7 +244,7 @@ export function buildCopyByTicketType( participants ) {
 const rosterLine = ( p, opt ) => {
 	const tickets = participantActivityTickets( p, opt );
 	if ( tickets < 2 ) {
-		return nameOf( p );
+		return eventRowName( p );
 	}
 	return sprintf(
 		/* translators: 1: participant name, 2: number of tickets (two or more) */
@@ -261,7 +254,7 @@ const rosterLine = ( p, opt ) => {
 			tickets,
 			'fair-audience'
 		),
-		nameOf( p ),
+		eventRowName( p ),
 		tickets
 	);
 };
@@ -288,7 +281,9 @@ export function buildCopyByActivity( participants, ticketOptions ) {
 							p.label === 'collaborator' ) &&
 						participantHasOption( p, opt )
 				)
-				.sort( ( a, b ) => nameOf( a ).localeCompare( nameOf( b ) ) )
+				.sort( ( a, b ) =>
+					eventRowName( a ).localeCompare( eventRowName( b ) )
+				)
 				.map( ( p ) => rosterLine( p, opt ) );
 			const tickets = totals.byTicket[ opt.id ] || 0;
 			const heading = sprintf(
@@ -343,9 +338,7 @@ export function buildCopyByParticipant( participants, ticketOptions ) {
 	return participants
 		.filter( ( p ) => p.label === 'signed_up' )
 		.sort( ( a, b ) =>
-			( a.participant_name || '' ).localeCompare(
-				b.participant_name || ''
-			)
+			eventRowName( a ).localeCompare( eventRowName( b ) )
 		)
 		.map( ( p ) => {
 			// Tickets shown for the participant across all activities; a
@@ -362,10 +355,10 @@ export function buildCopyByParticipant( participants, ticketOptions ) {
 								tickets,
 								'fair-audience'
 							),
-							nameOf( p ),
+							eventRowName( p ),
 							tickets
 						)
-					: `*${ nameOf( p ) }*`;
+					: `*${ eventRowName( p ) }*`;
 			const lines = [ heading ];
 			if ( p.ticket_type_name ) {
 				lines.push( p.ticket_type_name );

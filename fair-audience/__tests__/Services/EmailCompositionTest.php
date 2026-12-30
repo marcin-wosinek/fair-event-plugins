@@ -266,6 +266,19 @@ class EmailCompositionTest extends TestCase {
 	}
 
 	/**
+	 * A participant without a name is greeted with "there" (#2951).
+	 */
+	public function test_a_nameless_participant_is_greeted_without_a_name(): void {
+		$service = new EmailService();
+		$service->send_form_confirmation( self::participant( '' ), self::answers(), 9 );
+		$service->send_custom_mail_without_event( self::participant( '' ), 'News', self::custom_content() );
+
+		list( $confirmation, $custom ) = $GLOBALS['_fair_test_sent_emails'];
+		$this->assertStringContainsString( 'Hi <strong>there</strong>,', $confirmation['message'] );
+		$this->assertStringContainsString( 'Hello there, see', $custom['message'] );
+	}
+
+	/**
 	 * With branding on, the attribution sits just before </body>; the rest of
 	 * the message is the unbranded baseline.
 	 */

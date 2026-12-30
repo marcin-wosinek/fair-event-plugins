@@ -12,6 +12,7 @@ import {
 } from '@wordpress/components';
 import { DataViews } from '@wordpress/dataviews';
 import { formatDate } from '../utils/format-date.js';
+import { respondentName } from '../utils/respondent-name.js';
 import {
 	formatSiteLocalDatetime,
 	formatDateOnly,
@@ -148,10 +149,10 @@ export default function QuestionnaireResponses() {
 						<a
 							href={ `admin.php?page=fair-audience-participant-detail&participant_id=${ item.participant_id }` }
 						>
-							{ item.participant_name || '' }
+							{ respondentName( item ) }
 						</a>
 					) : (
-						item.participant_name || ''
+						respondentName( item )
 					),
 			},
 			{

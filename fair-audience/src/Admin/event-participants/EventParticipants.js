@@ -27,7 +27,10 @@ import InvitationSummary, {
 	invitationBlockReason,
 	useInvitationPreview,
 } from '../components/InvitationSummary.js';
-import { personFromProfile } from '../components/participantIdentity.js';
+import {
+	eventRowName,
+	personFromProfile,
+} from '../components/participantIdentity.js';
 import MultiParticipantSelector from 'fair-events-shared/src/participant-selection/MultiParticipantSelector.js';
 import {
 	eligibleSelection,
@@ -493,7 +496,11 @@ export default function EventParticipants() {
 		}
 
 		setRemoving( null );
-		const removedName = ( removedRows[ 0 ].participant_name || '' ).trim();
+		const removedName = (
+			removedRows[ 0 ].participant_name ||
+			removedRows[ 0 ].participant_email ||
+			''
+		).trim();
 		setSnackbar(
 			removedRows.length === 1 && removedName
 				? sprintf(
@@ -667,11 +674,10 @@ export default function EventParticipants() {
 			{
 				id: 'name',
 				label: __( 'Name', 'fair-audience' ),
-				render: ( { item } ) => item.participant_name,
+				render: ( { item } ) => eventRowName( item ),
 				enableSorting: true,
 				enableHiding: false,
-				getValue: ( { item } ) =>
-					item.participant_name?.toLowerCase() || '',
+				getValue: ( { item } ) => eventRowName( item ).toLowerCase(),
 			},
 			{
 				id: 'role',
@@ -1002,7 +1008,7 @@ export default function EventParticipants() {
 					style={ { maxWidth: '500px', width: '100%' } }
 				>
 					<p>
-						<strong>{ editingParticipant.participant_name }</strong>
+						<strong>{ eventRowName( editingParticipant ) }</strong>
 					</p>
 					<SelectControl
 						label={ __( 'Label', 'fair-audience' ) }

@@ -647,6 +647,10 @@ class ParticipantsController extends WP_REST_Controller {
 			)
 		);
 
+		if ( ! $participant->is_identifiable() ) {
+			return self::name_or_email_required();
+		}
+
 		// Check if email already exists (only if email is provided).
 		if ( ! empty( $participant->email ) ) {
 			$existing = $this->repository->get_by_email( $participant->email );
@@ -685,6 +689,19 @@ class ParticipantsController extends WP_REST_Controller {
 				'id'      => $participant->id,
 				'message' => __( 'Participant created successfully.', 'fair-audience' ),
 			)
+		);
+	}
+
+	/**
+	 * Error for a profile with neither a name nor an email address.
+	 *
+	 * @return WP_Error
+	 */
+	private static function name_or_email_required(): WP_Error {
+		return new WP_Error(
+			'name_or_email_required',
+			__( 'Enter a name or an email address.', 'fair-audience' ),
+			array( 'status' => 400 )
 		);
 	}
 
@@ -792,7 +809,8 @@ class ParticipantsController extends WP_REST_Controller {
 		$participant->populate(
 			array(
 				'id'                     => $participant->id,
-				'name'                   => $request->get_param( 'name' ),
+				// Blank clears the name; an omitted one keeps it.
+				'name'                   => $request->get_param( 'name' ) ?? $participant->name,
 				'surname'                => $request->get_param( 'surname' ),
 				'email'                  => $new_email,
 				'phone'                  => $request->get_param( 'phone' ),
@@ -808,6 +826,10 @@ class ParticipantsController extends WP_REST_Controller {
 				'updated_at'             => $participant->updated_at,
 			)
 		);
+
+		if ( ! $participant->is_identifiable() ) {
+			return self::name_or_email_required();
+		}
 
 		// Suppress wpdb error output and capture any DB errors.
 		$wpdb->suppress_errors( true );

@@ -53,6 +53,17 @@ export const participantLabel = ( person ) =>
 	);
 
 /**
+ * What a row of an event date's audience shows as the person's name.
+ *
+ * @param {Object} row Row with participant_name and participant_email.
+ * @return {string} Their name, else their email, else a dash.
+ */
+export const eventRowName = ( row ) => {
+	const { name, email } = personFromEventRow( row );
+	return name || email || '—';
+};
+
+/**
  * What to call each person of a list, so that no two read the same.
  *
  * @param {Array<{id: number, name: string, email: string}>} people People to identify.

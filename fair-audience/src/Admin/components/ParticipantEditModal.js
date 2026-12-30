@@ -325,12 +325,16 @@ export default function ParticipantEditModal( {
 			<Card>
 				<CardBody>
 					<TextControl
-						label={ __( 'Name *', 'fair-audience' ) }
+						label={ __( 'Name', 'fair-audience' ) }
 						value={ formData.name }
 						onChange={ ( value ) =>
 							setFormData( { ...formData, name: value } )
 						}
-						required
+						help={ __(
+							'Required when there is no email address.',
+							'fair-audience'
+						) }
+						required={ ! formData.email.trim() }
 					/>
 					<TextControl
 						label={ __( 'Surname', 'fair-audience' ) }

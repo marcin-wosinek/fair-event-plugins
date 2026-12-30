@@ -10,8 +10,9 @@ It covers registrations made through `POST fair-events/v1/get-tickets`. Fair
 Audience's own signup route writes the relationship first, and so do organizer
 edits of someone already signed up (exception E1). When an organizer signs a
 participant up, the registration is created for that known profile and saved
-together with the relationship (#2955). Mailing requests (#2950) and profiles created from forms
-(#2951) are separate.
+together with the relationship (#2955). [Profiles from forms](#profiles-from-forms)
+follow the same rule for finding and creating a profile. Mailing requests
+(#2950) are separate.
 
 ## Who owns what
 
@@ -25,8 +26,9 @@ together with the relationship (#2955). Mailing requests (#2950) and profiles cr
 | Relationship on the date, `fair_audience_event_participants`           | Fair Audience | Derived from the registrations; one per participant and date                                   |
 | Answers given with the registration                                    | Fair Form     | Saved for the registration's participant and first ticket, after the link is made              |
 
-**A registration never writes to a known profile.** Its names, email and
-mailing checkbox stay on the registration.
+**A registration never writes to a known profile,** with one exception: it
+[names a nameless one](#profiles-without-a-name). Its names, email and mailing
+checkbox stay on the registration.
 
 ## Four people who may differ
 
@@ -53,7 +55,8 @@ being created (`fair_events_signup_created`). The first match wins:
 2. **The email of an existing profile, typed by anyone else,** creates no
    registration. The submission is held and a link goes to that address
    (`email_recognized`). Opening it leads back to step 1.
-3. **An unknown email** creates a profile from the submitted details.
+3. **An unknown email** creates a profile from the submitted details
+   (`ParticipantProfiles`, shared with the public forms).
 
 The relationship on the date is then created, or raised if there is one. The
 **confirmation** goes to the linked profile's address, and answers belong to the
@@ -69,6 +72,18 @@ it.
 **Transfers.** Giving a ticket to someone else changes its holder. The
 registration, its link and the purchaser stay.
 
+### Profiles without a name
+
+A Fair Form or an event interest form may collect only an email address. Its
+profile then has no name: none is guessed, and organizers see the email
+instead. A registration fills the blank name and surname only when both hold:
+
+- the person is **recognised** (step 1);
+- they typed **the profile's own email**, so the details are theirs.
+
+A name that exists is never changed. Names guessed from the email by earlier
+Fair Form versions stay, because they can't be told apart from real ones.
+
 ### Without a link
 
 - **Fair Audience inactive.** Registration, tickets and capacity work in full,
@@ -78,6 +93,34 @@ registration, its link and the purchaser stay.
   post, so with Fair Audience active the registration gets no profile, link or
   relationship. It also gets no confirmation email, because Fair Events leaves
   that to Fair Audience (#2994).
+
+## Profiles from forms
+
+Fair Form's submissions, Audience Signup, Mailing Signup and event interest
+find or create the profile through `Services\ParticipantProfiles`, as step 3
+does:
+
+- A known email returns its profile **unchanged**. Submitting a form is not
+  held for verification as a registration is, because it reveals and changes
+  nothing.
+- An unknown email creates one with `minimal` permission.
+- When two requests create the same email at once, both get the one profile.
+
+Audience Signup and Mailing Signup first recognise a signed-in account or a
+link, and require a name for a new profile. Audience Signup may also store the
+Instagram handle a known person enters.
+
+Fair Form calls `Services\FormSubmissions` only. It stores the submission with
+no participant when Fair Audience is inactive, too old to have that service, or
+can't create the profile. Then there is no mailing request and no email to the
+respondent, and nothing links the submission later. The organizer is notified
+either way.
+
+| Fair Form | Fair Audience | A submission with an email                                                            |
+| --------- | ------------- | ------------------------------------------------------------------------------------- |
+| Updated   | Updated       | Linked to a profile, as above                                                         |
+| Older     | Updated       | Linked. Fair Form still guesses a name; a mailing request is stored as one            |
+| Updated   | Older         | Stored with no participant, mailing request or email to the respondent                |
 
 ## An empty link stays empty
 
@@ -137,3 +180,9 @@ Paths are under each plugin's `src/API/__tests__/`.
 | New registration after deletion or anonymization                 | fair-audience `RegistrationProfileLinking.api.spec.js` | after a profile is deleted (and: anonymized), only a new registration with its email gets a link                               |
 | Fair Audience inactive, then active again                        | fair-audience `RegistrationProfileLinking.api.spec.js` | a registration made without Fair Audience works in full and stays unlinked when it returns                                     |
 | A later purchase doesn't link earlier tickets                    | fair-events `TicketUnits.api.spec.js`                | a later purchase with the same email leaves legacy units unlinked                                                                |
+| Unknown email in a form gets a nameless profile | fair-form `FormParticipantProfiles.api.spec.js` | an unknown email gets one nameless profile, linked to its submission |
+| Simultaneous requests share one profile | fair-form `FormParticipantProfiles.api.spec.js` | simultaneous submissions of an unknown email share one profile |
+| A form never changes a known profile | fair-form `FormParticipantProfiles.api.spec.js` | a known participant keeps every field |
+| Forms and registrations share a profile; blank name filled | fair-form `FormParticipantProfiles.api.spec.js` | a form and a registration share one profile and its name, in either order |
+| A submission is stored without Fair Audience | fair-form `FormParticipantProfiles.api.spec.js` | answers are stored without a participant while Fair Audience is inactive |
+| A submission is stored when the profile fails | fair-form `FormParticipantProfiles.api.spec.js` | answers are stored without a participant when the profile cannot be created |

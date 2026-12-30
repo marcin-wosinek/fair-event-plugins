@@ -106,7 +106,8 @@ class PaymentHooks {
 	}
 
 	/**
-	 * Prepare a participant summary for API responses.
+	 * Prepare a participant summary for API responses. A profile without a
+	 * name is named by its email, because consumers show `name` alone.
 	 *
 	 * @param array|null $prepared       Current value (null if not yet prepared).
 	 * @param int|null   $participant_id Participant ID.
@@ -128,7 +129,7 @@ class PaymentHooks {
 
 		return array(
 			'id'        => (int) $participant->id,
-			'name'      => $full_name,
+			'name'      => '' !== $full_name ? $full_name : (string) $participant->email,
 			'email'     => $participant->email,
 			'admin_url' => admin_url( 'admin.php?page=fair-audience-participant-detail&participant_id=' . (int) $participant->id ),
 		);
@@ -223,8 +224,14 @@ class PaymentHooks {
 				$surname_initial                   = '' !== $surname ? mb_strtoupper( mb_substr( $surname, 0, 1 ) ) . '.' : '';
 				$context['participant_name']       = $full_name;
 				$context['participant_name_short'] = trim( $participant->name . ' ' . $surname_initial );
-				$context['participant_email']      = isset( $participant->email ) ? (string) $participant->email : '';
-				$context['participant_url']        = admin_url( 'admin.php?page=fair-audience-participant-detail&participant_id=' . (int) $participant->id );
+				// A profile without a name is shown by its email, but never
+				// in the short form, which channels without personal data use.
+				if ( '' === $full_name ) {
+					$context['participant_name']       = (string) $participant->email;
+					$context['participant_name_short'] = __( 'Participant', 'fair-audience' );
+				}
+				$context['participant_email'] = isset( $participant->email ) ? (string) $participant->email : '';
+				$context['participant_url']   = admin_url( 'admin.php?page=fair-audience-participant-detail&participant_id=' . (int) $participant->id );
 			}
 		}
 

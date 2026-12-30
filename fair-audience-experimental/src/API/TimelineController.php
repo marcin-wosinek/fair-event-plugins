@@ -132,7 +132,7 @@ class TimelineController extends WP_REST_Controller {
 				);
 				$id = 'signup_group_' . $first['event_date_id'] . '_' . substr( $first['created_at'], 0, 10 );
 			} else {
-				$name = trim( $first['participant_name'] . ' ' . $first['participant_surname'] );
+				$name = self::person_name( $first );
 
 				$label_text = 'signed up';
 				if ( 'interested' === $first['label'] ) {
@@ -163,7 +163,7 @@ class TimelineController extends WP_REST_Controller {
 		// Questionnaire submissions.
 		$submissions = $this->repository->get_recent_submissions( $fetch_limit );
 		foreach ( $submissions as $row ) {
-			$name       = trim( $row['participant_name'] . ' ' . $row['participant_surname'] );
+			$name       = self::person_name( $row );
 			$form_name  = $row['title'] ? $row['title'] : __( 'Fair Form', 'fair-audience-experimental' );
 			$post_id    = (int) $row['post_id'];
 			$page_title = $post_id ? get_the_title( $post_id ) : '';
@@ -228,10 +228,7 @@ class TimelineController extends WP_REST_Controller {
 					$payment_groups[ $day ]['latest_at'] = $row['paid_at'];
 				}
 
-				$name = trim( $row['participant_name'] . ' ' . $row['participant_surname'] );
-				if ( '' === $name ) {
-					$name = __( 'Unknown', 'fair-audience-experimental' );
-				}
+				$name = self::person_name( $row );
 
 				$payment_groups[ $day ]['participants'][] = array(
 					'payment_id'     => (int) $row['id'],
@@ -331,10 +328,7 @@ class TimelineController extends WP_REST_Controller {
 					$ticket_groups[ $day ]['latest_at'] = $row['created_at'];
 				}
 
-				$name = trim( $row['participant_name'] . ' ' . $row['participant_surname'] );
-				if ( '' === $name ) {
-					$name = __( 'Unknown', 'fair-audience-experimental' );
-				}
+				$name = self::person_name( $row );
 
 				$post_id     = ! empty( $row['post_id'] ) ? (int) $row['post_id'] : 0;
 				$event_title = $post_id ? get_the_title( $post_id ) : '';
@@ -432,7 +426,13 @@ class TimelineController extends WP_REST_Controller {
 				function ( $r ) {
 					return array(
 						'participant_id' => (int) $r['id'],
-						'name'           => trim( $r['name'] . ' ' . $r['surname'] ),
+						'name'           => self::person_name(
+							array(
+								'participant_name'    => $r['name'],
+								'participant_surname' => $r['surname'],
+								'participant_email'   => $r['email'],
+							)
+						),
 						'email'          => $r['email'],
 					);
 				},
@@ -488,5 +488,20 @@ class TimelineController extends WP_REST_Controller {
 		$response->header( 'X-WP-TotalPages', $total_pages );
 
 		return $response;
+	}
+
+	/**
+	 * What to call the person of a timeline row.
+	 *
+	 * @param array $row Row with participant_name, participant_surname and participant_email.
+	 * @return string Their name, else their email, else "Unknown".
+	 */
+	private static function person_name( array $row ): string {
+		$name = trim( $row['participant_name'] . ' ' . $row['participant_surname'] );
+		if ( '' === $name ) {
+			$name = (string) $row['participant_email'];
+		}
+
+		return '' !== $name ? $name : __( 'Unknown', 'fair-audience-experimental' );
 	}
 }

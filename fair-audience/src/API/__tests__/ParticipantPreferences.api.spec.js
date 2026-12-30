@@ -311,12 +311,22 @@ test.describe( 'Participant popup — weekly preferences', () => {
 			feeds.a,
 		] );
 
-		// A profile without a name is not saved, after the feeds were.
-		const res = await update( id, {
-			...contact( email ),
-			name: '',
-			weekly_feed_mode: 'none',
-		} );
+		// The profile is not saved, after the feeds were.
+		const failSaving = ( address ) =>
+			api.post(
+				'/wp-json/fair-e2e/v1/questionnaire-storage/fail-participant',
+				{ headers: adminHeaders, data: { email: address } }
+			);
+		expect( ( await failSaving( email ) ).ok() ).toBeTruthy();
+		let res;
+		try {
+			res = await update( id, {
+				...contact( email ),
+				weekly_feed_mode: 'none',
+			} );
+		} finally {
+			await failSaving( '' );
+		}
 
 		expect( res.status() ).toBe( 500 );
 		const state = await stored( email );

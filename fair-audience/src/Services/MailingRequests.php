@@ -173,6 +173,46 @@ class MailingRequests {
 	}
 
 	/**
+	 * Someone typed a participant's address in a public form and asked for
+	 * emails.
+	 *
+	 * A typed address doesn't prove who is asking, so nothing changes for a
+	 * current subscriber: they get the link to their subscription page, and
+	 * the submitted choices are dropped. Anyone else gets a confirmation link.
+	 *
+	 * @param Participant $participant  Participant.
+	 * @param string      $source       One of the SOURCE_* constants.
+	 * @param array       $weekly       `weekly_summary` and `feed_ids`, when submitted.
+	 * @param int[]       $category_ids Mailing categories to apply on confirmation.
+	 * @param bool        $weekly_only  Whether marketing emails were declined.
+	 * @return bool Whether the request is stored, or not needed.
+	 */
+	public function ask( Participant $participant, string $source, array $weekly = array(), array $category_ids = array(), bool $weekly_only = false ): bool {
+		if ( self::is_subscriber( $participant )
+			|| ( $weekly_only && ( new WeeklyFeeds() )->selected( (int) $participant->id ) )
+		) {
+			EmailService::defer( 'send_manage_subscription_link', array( $participant ) );
+			return true;
+		}
+
+		$preferences = $weekly;
+		if ( $category_ids ) {
+			$preferences['category_ids'] = $category_ids;
+		}
+
+		$asked = $weekly_only
+			? $this->request_weekly_only( $participant, $weekly )
+			: $this->request( $participant, $source, $preferences );
+
+		// Categories wait as long as the link does (48 hours).
+		if ( $asked && $category_ids ) {
+			set_transient( EmailConfirmation::PENDING_CATEGORIES_PREFIX . $participant->id, $category_ids, 48 * HOUR_IN_SECONDS );
+		}
+
+		return $asked;
+	}
+
+	/**
 	 * Email a link that applies only weekly choices and grants nothing else.
 	 *
 	 * A pending request stays, but its earlier link is replaced.

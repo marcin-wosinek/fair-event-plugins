@@ -19,6 +19,7 @@ use FairAudience\Services\AudienceSession;
 use FairAudience\Services\EmailService;
 use FairAudience\Services\GroupSignupPricing;
 use FairAudience\Services\MailingRequests;
+use FairAudience\Services\ParticipantProfiles;
 use FairAudience\Services\ParticipantToken;
 use FairAudience\Services\PendingSignupStash;
 use FairAudience\Services\RegistrationRemovalSync;
@@ -1086,18 +1087,21 @@ class SignupHookBridge {
 		}
 
 		$request_context = (array) $request_context;
-		$participant     = self::resolve_buyer( $email, $participant_token, $request_context );
+		$surname         = (string) ( $request_context['surname'] ?? '' );
+		$profiles        = new ParticipantProfiles();
+		$participant     = GroupSignupPricing::resolve_viewer_participant( (string) $participant_token, $request_context );
 
-		if ( ! $participant ) {
-			$participant = new Participant();
-			$participant->populate(
+		if ( $participant ) {
+			$profiles->fill_blank_name( $participant, (string) $email, (string) $name, $surname );
+		} else {
+			$participant = $profiles->find_or_create_named(
+				(string) $email,
 				array(
 					'name'    => $name,
-					'surname' => (string) ( $request_context['surname'] ?? '' ),
-					'email'   => $email,
+					'surname' => $surname,
 				)
 			);
-			if ( ! $participant->save() ) {
+			if ( ! $participant ) {
 				return;
 			}
 		}
@@ -1202,10 +1206,10 @@ class SignupHookBridge {
 
 	/**
 	 * The existing participant a get-tickets buyer is: the trusted viewer
-	 * identity, else the participant with the submitted email. Shared by
-	 * link_participant() and the transaction's participant, so both name the
-	 * same person. A purchase made for another person (#1528) has no viewer
-	 * identity, so only the submitted email decides.
+	 * identity, else the participant with the submitted email. It decides the
+	 * transaction's participant in the same order as link_participant(), so
+	 * both name the same person. A purchase made for another person (#1528) has
+	 * no viewer identity, so only the submitted email decides.
 	 *
 	 * @param string $email             Buyer email.
 	 * @param string $participant_token Optional request token.

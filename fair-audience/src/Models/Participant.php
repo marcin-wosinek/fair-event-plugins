@@ -25,7 +25,7 @@ class Participant {
 	public $id;
 
 	/**
-	 * First name.
+	 * First name. May be empty when there is an email address.
 	 *
 	 * @var string
 	 */
@@ -153,6 +153,16 @@ class Participant {
 	}
 
 	/**
+	 * Whether the profile has something to identify it by: a name, or an
+	 * email address when the form that created it asked for no name.
+	 *
+	 * @return bool
+	 */
+	public function is_identifiable(): bool {
+		return '' !== trim( (string) $this->name ) || ! empty( $this->email );
+	}
+
+	/**
 	 * Save a new profile whose address still has to be confirmed on this
 	 * site, as an audience import does.
 	 *
@@ -229,8 +239,7 @@ class Participant {
 
 		$table_name = $wpdb->prefix . 'fair_audience_participants';
 
-		// Validate required fields (email and surname are optional).
-		if ( empty( $this->name ) ) {
+		if ( ! $this->is_identifiable() ) {
 			return false;
 		}
 
@@ -311,7 +320,7 @@ class Participant {
 			}
 		}
 
-		return $result !== false;
+		return false !== $result;
 	}
 
 	/**

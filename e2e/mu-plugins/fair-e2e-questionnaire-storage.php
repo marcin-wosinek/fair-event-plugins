@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Fair Events E2E Questionnaire Storage
  * Description: Test-only fixtures for saving form responses: make storing one
- *              answer fail, read and remove what was stored for a page and a
+ *              answer or one participant fail, read and remove what was stored for a page and a
  *              person, and replace a response's answers through Fair Form's
  *              repository. Loaded ONLY inside the Playwright wp-env instance
  *              (mounted via the `mappings` entry in .wp-env.json). Never
@@ -36,6 +36,25 @@ add_filter(
 	}
 );
 
+// Fail storing the participant whose email a spec named, new or known.
+add_filter(
+	'query',
+	static function ( $query ) {
+		global $wpdb;
+
+		$table = $wpdb->prefix . 'fair_audience_participants ';
+		if ( 0 !== strpos( $query, "INSERT INTO {$table}" ) && 0 !== strpos( $query, "UPDATE {$table}" ) ) {
+			return $query;
+		}
+
+		$email = (string) get_option( 'fair_e2e_fail_participant_write', '' );
+
+		return '' !== $email && false !== strpos( $query, "'{$email}'" )
+			? 'SELECT fair_e2e_participant_write_failed_on_purpose FROM'
+			: $query;
+	}
+);
+
 add_action(
 	'rest_api_init',
 	static function () {
@@ -61,6 +80,26 @@ add_action(
 					}
 
 					return rest_ensure_response( array( 'answer_value' => $value ) );
+				},
+			)
+		);
+
+		// Make storing the participant with this email fail; without one, stop.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/questionnaire-storage/fail-participant',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => $admin_only,
+				'callback'            => static function ( WP_REST_Request $request ) {
+					$email = sanitize_email( (string) $request->get_param( 'email' ) );
+					if ( '' === $email ) {
+						delete_option( 'fair_e2e_fail_participant_write' );
+					} else {
+						update_option( 'fair_e2e_fail_participant_write', $email, false );
+					}
+
+					return rest_ensure_response( array( 'email' => $email ) );
 				},
 			)
 		);
@@ -143,7 +182,7 @@ add_action(
 										'status'          => $participant['status'],
 										'email_profile'   => $participant['email_profile'],
 										'mailing_request' => (bool) $wpdb->get_var(
-											$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE participant_id = %d', $wpdb->prefix . 'fair_audience_mailing_requests', $participant_id )
+											$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE participant_id = %d AND outcome IS NULL', $wpdb->prefix . 'fair_audience_mailing_requests', $participant_id )
 										),
 									)
 									: null,
@@ -173,6 +212,7 @@ add_action(
 								$remove( 'participant_id', $id );
 								$wpdb->delete( $wpdb->prefix . 'fair_audience_email_confirmation_tokens', array( 'participant_id' => $id ), array( '%d' ) );
 								$wpdb->delete( $wpdb->prefix . 'fair_audience_mailing_requests', array( 'participant_id' => $id ), array( '%d' ) );
+								$wpdb->delete( $wpdb->prefix . 'fair_audience_email_consent_log', array( 'participant_id' => $id ), array( '%d' ) );
 								$wpdb->delete( $wpdb->prefix . 'fair_audience_participants', array( 'id' => $id ), array( '%d' ) );
 							}
 						}

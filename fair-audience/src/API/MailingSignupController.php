@@ -9,11 +9,10 @@ namespace FairAudience\API;
 
 use FairAudience\Database\ParticipantRepository;
 use FairAudience\Database\ParticipantCategoryRepository;
-use FairAudience\Models\Participant;
 use FairAudience\Services\EmailConfirmation;
-use FairAudience\Services\EmailService;
 use FairAudience\Services\MailingRequests;
 use FairAudience\Services\MailingSignupWeeklyPolicy;
+use FairAudience\Services\ParticipantProfiles;
 use FairAudience\Services\WeeklyFeeds;
 use WP_REST_Controller;
 use WP_REST_Server;
@@ -266,25 +265,16 @@ class MailingSignupController extends WP_REST_Controller {
 		// Increment rate limit counter.
 		$this->increment_rate_limit( $email );
 
-		$participant = $this->participant_repository->get_by_email( $email );
+		// The profile starts without permission; the link grants it.
+		$participant = ( new ParticipantProfiles( $this->participant_repository ) )->find_or_create_named(
+			$email,
+			array(
+				'name'    => $name,
+				'surname' => $surname,
+			)
+		);
 
-		if ( ! $participant ) {
-			// The profile starts without permission; the link grants it.
-			$participant = new Participant();
-			$participant->populate(
-				array(
-					'name'    => $name,
-					'surname' => $surname,
-					'email'   => $email,
-				)
-			);
-
-			if ( ! $participant->save() ) {
-				return self::signup_failed();
-			}
-		}
-
-		if ( ! $this->ask_for_confirmation( $participant, $weekly_preferences, array_map( 'intval', $category_ids ), $marketing ) ) {
+		if ( ! $participant || ! $this->mailing_requests->ask( $participant, MailingRequests::SOURCE_MAILING_SIGNUP, $weekly_preferences, array_map( 'intval', $category_ids ), false === $marketing ) ) {
 			return self::signup_failed();
 		}
 
@@ -298,46 +288,6 @@ class MailingSignupController extends WP_REST_Controller {
 				'status'  => 'pending',
 			)
 		);
-	}
-
-	/**
-	 * Send the owner of a typed address the email that settles the signup.
-	 *
-	 * Someone who already receives what the signup asks for gets the link to
-	 * their subscription page instead of a confirmation: only the address's
-	 * owner may change its preferences, so nothing submitted is kept.
-	 *
-	 * @param Participant $participant  Participant with the typed address.
-	 * @param array       $weekly       Checked weekly preferences.
-	 * @param int[]       $category_ids Selected category IDs.
-	 * @param bool|null   $marketing    Marketing choice; null asks for it, as older forms do.
-	 * @return bool Success.
-	 */
-	private function ask_for_confirmation( Participant $participant, array $weekly, array $category_ids, $marketing ): bool {
-		$weekly_only = false === $marketing;
-
-		if ( MailingRequests::is_subscriber( $participant )
-			|| ( $weekly_only && $this->weekly_feeds->selected( (int) $participant->id ) )
-		) {
-			EmailService::defer( 'send_manage_subscription_link', array( $participant ) );
-			return true;
-		}
-
-		$preferences = $weekly;
-		if ( $category_ids ) {
-			$preferences['category_ids'] = $category_ids;
-		}
-
-		$asked = $weekly_only
-			? $this->mailing_requests->request_weekly_only( $participant, $weekly )
-			: $this->mailing_requests->request( $participant, MailingRequests::SOURCE_MAILING_SIGNUP, $preferences );
-
-		// Categories wait as long as the link does (48 hours).
-		if ( $asked && $category_ids ) {
-			set_transient( EmailConfirmation::PENDING_CATEGORIES_PREFIX . $participant->id, $category_ids, 48 * HOUR_IN_SECONDS );
-		}
-
-		return $asked;
 	}
 
 	/**

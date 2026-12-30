@@ -10,12 +10,9 @@
  * FairFormController rate limiter (3/hour, keyed on email when present) keys
  * per-submission instead of falling back to the shared IP key.
  *
- * When fair-audience is active, FairFormController opportunistically creates
- * a Participant from that email — but Participant::save() requires a
- * non-empty `name`, which the controller never supplies. Pre-creating each
- * accept case's participant via the admin API (name + email) sidesteps that
- * pre-existing gap so this spec stays focused on URL validation; reject
- * cases never reach participant creation (sanitize_answers() fails first).
+ * Each accept case's participant is created up front, so with Fair Audience
+ * active the submission belongs to a known one. Whose submission it is has
+ * its own spec, FormParticipantProfiles.api.spec.js.
  */
 
 import { test, expect, request } from '@playwright/test';
