@@ -23,9 +23,15 @@
  * So is the ticket of someone an organizer signs up (#2955): adding them, or
  * changing their role, saves the ticket and the relationship together.
  *
+ * A cancellation is saved the same way (#2953): it releases one ticket's
+ * places, follows the tickets left for purchaser and holder, changes no
+ * payment or refund, and announces itself once.
+ *
  * Capacity counts, signup rows and payment callbacks use the test-only
- * fair-e2e/v1/ticket-capacity routes. Move faults and the records a move
- * writes come from fair-e2e-ticket-moves.php.
+ * fair-e2e/v1/ticket-capacity routes. Faults, the records these operations
+ * touch and the count of announced revocations come from
+ * fair-e2e-ticket-moves.php; refunds are steered by
+ * fair-e2e-ticket-refunds.php.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -220,12 +226,24 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 		return { status: res.status(), body: await res.json() };
 	}
 
-	async function cancel( eventDateId, ticketId ) {
+	// `revoked` counts the revocations this request announced.
+	async function cancel( eventDateId, ticketId, fault = '' ) {
 		const res = await api.post(
 			ticketUrl( eventDateId, ticketId, '/cancel' ),
-			{ headers: adminHeaders }
+			{
+				headers: {
+					...adminHeaders,
+					...( fault
+						? { 'X-Fair-E2E-Ticket-Move-Fault': fault }
+						: {} ),
+				},
+			}
 		);
-		return { status: res.status(), body: await res.json() };
+		return {
+			status: res.status(),
+			body: await res.json(),
+			revoked: Number( res.headers()[ 'x-fair-e2e-tickets-revoked' ] ),
+		};
 	}
 
 	async function remove( eventDateId, ticketId ) {
@@ -254,7 +272,13 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 	} );
 
 	test.afterAll( async () => {
-		for ( const dateId of createdEventDateIds ) {
+		// A few at a time: one by one, this many events outlast the hook.
+		const inBatches = async ( ids, clean ) => {
+			for ( let start = 0; start < ids.length; start += 4 ) {
+				await Promise.all( ids.slice( start, start + 4 ).map( clean ) );
+			}
+		};
+		await inBatches( createdEventDateIds, async ( dateId ) => {
 			const res = await api.get( '/wp-json/fair-events/v1/get-tickets', {
 				headers: adminHeaders,
 				params: { event_date: dateId },
@@ -265,15 +289,12 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 					{ headers: adminHeaders }
 				);
 			}
-		}
-		for ( const postId of createdPostIds ) {
-			await api.delete(
-				`/wp-json/wp/v2/fair_event/${ postId }?force=true`,
-				{
-					headers: adminHeaders,
-				}
-			);
-		}
+		} );
+		await inBatches( createdPostIds, ( postId ) =>
+			api.delete( `/wp-json/wp/v2/fair_event/${ postId }?force=true`, {
+				headers: adminHeaders,
+			} )
+		);
 		await api.dispose();
 	} );
 
@@ -579,10 +600,13 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 		expect( ids( row.tickets ) ).toEqual( [ two ] );
 		expect( ids( row.cancelled_tickets ) ).toEqual( [ one ] );
 
-		// A cancelled ticket cannot be cancelled again, moved or edited.
+		// Cancelling it again recognizes the completed cancellation.
+		expect( cancelled.revoked ).toBe( 1 );
 		const again = await cancel( date, one );
-		expect( again.status ).toBe( 409 );
-		expect( again.body.code ).toBe( 'ticket_inactive' );
+		expect( again.status ).toBe( 200 );
+		expect( again.body ).toEqual( cancelled.body );
+		expect( again.revoked ).toBe( 0 );
+		expect( await state( signup.id ) ).toEqual( after );
 	} );
 
 	test( 'a participant left without tickets stays listed but is no longer signed up', async () => {
@@ -689,7 +713,7 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 		expect( await taken( first ) ).toBe( 0 );
 	} );
 
-	test( 'a payment completed later never revives a cancelled or deleted ticket', async () => {
+	test( 'a payment completed or repeated later never revives a cancelled or deleted ticket', async () => {
 		const event = await createEvent( {
 			capacity: 5,
 			ticketTypes: [ { name: 'Paid', price: 10 } ],
@@ -707,17 +731,24 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 		expect( before.signup.status ).toBe( 'pending_payment' );
 		expect( await taken( first ) ).toBe( 3 );
 
-		// While the payment is awaited: one ticket is cancelled and
-		// deleted, another moved to the second date.
-		expect( ( await cancel( first, one ) ).status ).toBe( 200 );
-		expect( ( await remove( first, one ) ).status ).toBe( 200 );
+		// While the payment is awaited, no ticket can be cancelled, but one
+		// moves to the second date.
+		const early = await cancel( first, one );
+		expect( early.status ).toBe( 409 );
+		expect( early.body.code ).toBe( 'ticket_inactive' );
+		expect( early.revoked ).toBe( 0 );
 		const moved = await move( first, two, {
 			target_event_date_id: second,
 		} );
 		expect( moved.status, JSON.stringify( moved.body ) ).toBe( 200 );
-		expect( await taken( first ) ).toBe( 1 );
+		expect( await taken( first ) ).toBe( 2 );
 		expect( await taken( second ) ).toBe( 1 );
 
+		// Once paid, one is cancelled and deleted, and the provider reports
+		// the same payment again.
+		await fixture( 'pay', { signup_id: row.id } );
+		expect( ( await cancel( first, one ) ).status ).toBe( 200 );
+		expect( ( await remove( first, one ) ).status ).toBe( 200 );
 		const paid = await fixture( 'pay', { signup_id: row.id } );
 		expect( paid.signup.status ).toBe( 'confirmed' );
 		// The amount and the transaction are the purchase's own.
@@ -901,20 +932,10 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 	test( 'moves a ticket held by someone else, with its places, exactly once', async () => {
 		const held = await heldTicketTowardsFullDate( 2 );
 		const { first, third, ticketId, purchaserId, holderId } = held;
-		const workshopTaken = async ( date ) => {
-			const params = new URLSearchParams();
-			params.append( 'options[]', `${ held.optionId }:${ date }` );
-			const res = await api.get(
-				`/wp-json/fair-e2e/v1/ticket-capacity?${ params }`,
-				{ headers: adminHeaders }
-			);
-			return ( await res.json() ).ticket_options[
-				`${ held.optionId }:${ date }`
-			];
-		};
+		const workshops = ( date ) => workshopTaken( held.optionId, date );
 		const before = await moveRecords( ticketId, [ first, third ] );
 		expect( await taken( first ) ).toBe( 2 );
-		expect( await workshopTaken( first ) ).toBe( 2 );
+		expect( await workshops( first ) ).toBe( 2 );
 
 		const requestId = randomUUID();
 		const moved = await move( first, ticketId, {
@@ -932,7 +953,7 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 			},
 		} );
 
-		for ( const count of [ taken, workshopTaken ] ) {
+		for ( const count of [ taken, workshops ] ) {
 			expect( await count( first ) ).toBe( 1 );
 			expect( await count( third ) ).toBe( 1 );
 		}
@@ -1283,6 +1304,401 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 			expect( moved.status, JSON.stringify( moved.body ) ).toBe( 200 );
 			expect( moved.body.move.replayed ).toBe( replayed );
 		}
+	} );
+
+	async function workshopTaken( optionId, eventDateId ) {
+		const pair = `${ optionId }:${ eventDateId }`;
+		const res = await api.get( '/wp-json/fair-e2e/v1/ticket-capacity', {
+			headers: adminHeaders,
+			params: { 'options[]': pair },
+		} );
+		expect( res.ok() ).toBeTruthy();
+		return ( await res.json() ).ticket_options[ pair ];
+	}
+
+	async function assign( eventDateId, ticketId, data ) {
+		const res = await api.post(
+			ticketUrl( eventDateId, ticketId, '/assign' ),
+			{ headers: adminHeaders, data }
+		);
+		expect( res.status(), await res.text() ).toBe( 200 );
+		return res.json();
+	}
+
+	// What cancelling a ticket may never change.
+	const financialHistory = ( {
+		signup,
+		refunds,
+		payment_links: links,
+	} ) => ( {
+		signup,
+		refunds,
+		links,
+	} );
+
+	test( 'cancelling releases one ticket at a time and follows the tickets left', async () => {
+		const held = await heldTicketTowardsFullDate( 2 );
+		const { first, optionId, ticketId, siblings, purchaserId, holderId } =
+			held;
+		const [ own ] = siblings;
+		const checkedIn = await api.put( ticketUrl( first, ticketId ), {
+			headers: adminHeaders,
+			data: { attended: true },
+		} );
+		expect( checkedIn.ok() ).toBeTruthy();
+		// Someone with an unrelated role on the date.
+		const helper = await api.post(
+			`/wp-json/fair-audience/v1/participants`,
+			{
+				headers: adminHeaders,
+				data: { name: 'Helper', email: uniqueEmail( 'helper' ) },
+			}
+		);
+		expect( helper.ok(), await helper.text() ).toBeTruthy();
+		const helperId = ( await helper.json() ).id;
+		const listed = await api.post(
+			`/wp-json/fair-audience/v1/event-dates/${ first }/participants`,
+			{
+				headers: adminHeaders,
+				data: { participant_id: helperId, label: 'collaborator' },
+			}
+		);
+		expect( listed.ok(), await listed.text() ).toBeTruthy();
+
+		const before = await moveRecords( ticketId, [ first ] );
+		expect( labels( before, first ) ).toEqual( {
+			[ purchaserId ]: 'signed_up',
+			[ holderId ]: 'interested',
+			[ helperId ]: 'collaborator',
+		} );
+
+		// The assigned ticket: its purchaser still holds another.
+		const cancelled = await cancel( first, ticketId );
+		expect( cancelled.status, JSON.stringify( cancelled.body ) ).toBe(
+			200
+		);
+		expect( cancelled.revoked ).toBe( 1 );
+		expect( await taken( first ) ).toBe( 1 );
+		expect( await workshopTaken( optionId, first ) ).toBe( 1 );
+		const between = await moveRecords( ticketId, [ first ] );
+		expect( between ).toEqual( {
+			...before,
+			// Its check-in stays on record.
+			ticket: {
+				...before.ticket,
+				status: 'cancelled',
+				updated_at: expect.any( String ),
+			},
+		} );
+		expect( between.ticket.attended_at ).toBeTruthy();
+
+		// Then the purchaser's own, the last one.
+		expect( ( await cancel( first, own ) ).status ).toBe( 200 );
+		expect( await taken( first ) ).toBe( 0 );
+		expect( await workshopTaken( optionId, first ) ).toBe( 0 );
+		const after = await moveRecords( ticketId, [ first ] );
+		expect( labels( after, first ) ).toEqual( {
+			[ purchaserId ]: 'interested',
+			[ holderId ]: 'interested',
+			[ helperId ]: 'collaborator',
+		} );
+		expect( financialHistory( after ) ).toEqual(
+			financialHistory( before )
+		);
+	} );
+
+	test( 'a holder kept signed up by an assigned ticket stops being so with it', async () => {
+		const event = await createEvent( {
+			ticketTypes: [ { name: 'Regular' } ],
+		} );
+		const date = event.eventDateId;
+		const given = await purchase( date, {
+			ticket_type_id: event.typeIds[ 0 ],
+		} );
+		const own = await purchase( date, {
+			ticket_type_id: event.typeIds[ 0 ],
+		} );
+		const holder = await audienceRow( date, own.email );
+		await assign( date, given.ticketIds[ 0 ], {
+			participant_id: holder.participant_id,
+		} );
+
+		const labelOf = async () =>
+			labels( await moveRecords( given.ticketIds[ 0 ], [ date ] ), date )[
+				holder.participant_id
+			];
+		expect( ( await cancel( date, own.ticketIds[ 0 ] ) ).status ).toBe(
+			200
+		);
+		expect( await labelOf() ).toBe( 'signed_up' );
+		expect( ( await cancel( date, given.ticketIds[ 0 ] ) ).status ).toBe(
+			200
+		);
+		expect( await labelOf() ).toBe( 'interested' );
+	} );
+
+	test( 'a failed cancellation keeps admission and places, and a retry releases them once', async () => {
+		const held = await heldTicketTowardsFullDate();
+		const { first, optionId, ticketId, purchaserId } = held;
+		const before = await moveRecords( ticketId, [ first ] );
+
+		for ( const [ fault, code ] of [
+			[ 'read-relationship', 'relationship_update_failed' ],
+			[ 'update-relationship', 'relationship_update_failed' ],
+			[ 'failed-commit', 'capacity_commit_uncertain' ],
+		] ) {
+			const failed = await cancel( first, ticketId, fault );
+			expect( failed.status, fault ).toBeGreaterThanOrEqual( 500 );
+			expect( failed.body.code, fault ).toBe( code );
+			expect( failed.body.message, fault ).toContain( 'ry again' );
+			expect( failed.revoked, fault ).toBe( 0 );
+			expect( await moveRecords( ticketId, [ first ] ), fault ).toEqual(
+				before
+			);
+			expect( await taken( first ) ).toBe( 1 );
+			expect( await workshopTaken( optionId, first ) ).toBe( 1 );
+		}
+
+		const retried = await cancel( first, ticketId );
+		expect( retried.status, JSON.stringify( retried.body ) ).toBe( 200 );
+		expect( retried.revoked ).toBe( 1 );
+		const after = await moveRecords( ticketId, [ first ] );
+		expect( labels( after, first )[ purchaserId ] ).toBe( 'interested' );
+
+		// Its answer was lost: the organizer sends it again.
+		const repeated = await cancel( first, ticketId );
+		expect( repeated.status ).toBe( 200 );
+		expect( repeated.body ).toEqual( retried.body );
+		expect( repeated.revoked ).toBe( 0 );
+		expect( await moveRecords( ticketId, [ first ] ) ).toEqual( after );
+		expect( await taken( first ) ).toBe( 0 );
+		expect( await workshopTaken( optionId, first ) ).toBe( 0 );
+	} );
+
+	test( 'a cancellation saved without its confirmation is recognized by the retry', async () => {
+		const event = await createEvent( {
+			ticketTypes: [ { name: 'Regular' } ],
+		} );
+		const date = event.eventDateId;
+		const signup = await purchase( date, {
+			ticket_type_id: event.typeIds[ 0 ],
+		} );
+		const [ ticketId ] = signup.ticketIds;
+
+		const lost = await cancel( date, ticketId, 'lost-commit' );
+		expect( lost.status ).toBe( 503 );
+		expect( lost.body.code ).toBe( 'capacity_commit_uncertain' );
+		const saved = await moveRecords( ticketId, [ date ] );
+		expect( saved.ticket.status ).toBe( 'cancelled' );
+		expect( Object.values( labels( saved, date ) ) ).toEqual( [
+			'interested',
+		] );
+
+		expect( ( await cancel( date, ticketId ) ).status ).toBe( 200 );
+		expect( await moveRecords( ticketId, [ date ] ) ).toEqual( saved );
+	} );
+
+	test( 'concurrent cancellations and purchases release and sell the last place once', async () => {
+		const event = await createEvent( {
+			capacity: 1,
+			ticketTypes: [ { name: 'Regular' } ],
+		} );
+		const date = event.eventDateId;
+		const signup = await purchase( date, {
+			ticket_type_id: event.typeIds[ 0 ],
+		} );
+		const [ ticketId ] = signup.ticketIds;
+
+		const attempt = async ( label ) => {
+			const visitor = await request.newContext( { baseURL: BASE_URL } );
+			const res = await visitor.post(
+				'/wp-json/fair-events/v1/get-tickets',
+				{
+					data: {
+						name: 'Ticket Ops Buyer',
+						_honeypot: '',
+						event_date_id: date,
+						ticket_type_id: event.typeIds[ 0 ],
+						email: uniqueEmail( label ),
+					},
+				}
+			);
+			await visitor.dispose();
+			return res.ok();
+		};
+
+		// The first cancellation holds its locks for a while, so the others
+		// meet them.
+		const [ one, two, ...racing ] = await Promise.all( [
+			cancel( date, ticketId, 'pause' ),
+			cancel( date, ticketId, 'pause' ),
+			attempt( 'racing-one' ),
+			attempt( 'racing-two' ),
+		] );
+		expect( [ one.status, two.status ] ).toEqual( [ 200, 200 ] );
+		expect( one.revoked + two.revoked ).toBe( 1 );
+
+		// Whether a purchase came before or after the release, no more than
+		// the one place is ever sold.
+		const late = await attempt( 'late' );
+		expect(
+			[ ...racing, late ].filter( ( bought ) => bought )
+		).toHaveLength( 1 );
+		expect( await taken( date ) ).toBe( 1 );
+		expect( ( await audienceRow( date, signup.email ) ).label ).toBe(
+			'interested'
+		);
+	} );
+
+	test( 'a pending refund blocks cancelling, a settled one does not', async () => {
+		const steer = async ( data ) => {
+			const res = await api.post( '/wp-json/fair-e2e/v1/ticket-refunds', {
+				headers: adminHeaders,
+				data,
+			} );
+			expect( res.ok(), await res.text() ).toBeTruthy();
+		};
+		const refund = async ( path, data ) => {
+			const res = await api.post( `/wp-json/fair-events/v1/${ path }`, {
+				headers: adminHeaders,
+				data,
+			} );
+			expect( res.status(), await res.text() ).toBe( 201 );
+			return res.json();
+		};
+		const refresh = async ( { id } ) => {
+			const res = await api.post(
+				`/wp-json/fair-events/v1/ticket-refunds/${ id }/refresh`,
+				{ headers: adminHeaders }
+			);
+			expect( res.status(), await res.text() ).toBe( 200 );
+		};
+
+		await steer( { reset: true, scopes: 'granted', status: 'pending' } );
+		try {
+			const event = await createEvent( {
+				ticketTypes: [ { name: 'Paid', price: 15 } ],
+				options: [ { name: 'Workshop', price: 5 } ],
+			} );
+			const date = event.eventDateId;
+			const signup = await purchase( date, {
+				ticket_type_id: event.typeIds[ 0 ],
+				ticket_option_ids: [ event.optionIds[ 0 ] ],
+			} );
+			const [ ticketId ] = signup.ticketIds;
+			const sync = await api.post(
+				`/wp-json/fair-payments-connector/v1/transactions/${ signup.result.transaction_id }/sync-mollie`,
+				{ headers: adminHeaders }
+			);
+			expect( sync.ok(), await sync.text() ).toBeTruthy();
+
+			const refusedWhilePending = async () => {
+				const before = await moveRecords( ticketId, [ date ] );
+				expect( before.ticket.status ).toBe( 'confirmed' );
+				const refused = await cancel( date, ticketId );
+				expect( refused.status ).toBe( 409 );
+				expect( refused.body.code ).toBe( 'ticket_refund_pending' );
+				expect( refused.body.message ).toContain(
+					'Wait for its outcome'
+				);
+				expect( refused.revoked ).toBe( 0 );
+				expect( await moveRecords( ticketId, [ date ] ) ).toEqual(
+					before
+				);
+			};
+
+			// Its session first, then the rest of the ticket.
+			const [ session ] = ( await moveRecords( ticketId, [ date ] ) )
+				.activities;
+			const preview = await api.get(
+				`/wp-json/fair-events/v1/ticket-sessions/${ session.id }/refund`,
+				{ headers: adminHeaders }
+			);
+			expect( preview.ok(), await preview.text() ).toBeTruthy();
+			const sessionRefund = await refund(
+				`ticket-sessions/${ session.id }/refund`,
+				{ amount: ( await preview.json() ).amount }
+			);
+			await refusedWhilePending();
+			await steer( { status: 'refunded' } );
+			await refresh( sessionRefund );
+
+			await steer( { status: 'pending' } );
+			const ticketRefund = await refund( `tickets/${ ticketId }/refund` );
+			await refusedWhilePending();
+			await steer( { status: 'refunded' } );
+			await refresh( ticketRefund );
+
+			// Fully refunded, and still admitting until it is cancelled.
+			const before = await moveRecords( ticketId, [ date ] );
+			expect( before.ticket.status ).toBe( 'confirmed' );
+			expect( before.refunds ).toHaveLength( 2 );
+			expect( before.payment_links ).toHaveLength( 1 );
+			expect( await taken( date ) ).toBe( 1 );
+			const doubleState = async () =>
+				(
+					await api.get( '/wp-json/fair-e2e/v1/ticket-refunds', {
+						headers: adminHeaders,
+					} )
+				).json();
+			const { creates } = await doubleState();
+
+			const cancelled = await cancel( date, ticketId );
+			expect( cancelled.status, JSON.stringify( cancelled.body ) ).toBe(
+				200
+			);
+			expect( await taken( date ) ).toBe( 0 );
+			const after = await moveRecords( ticketId, [ date ] );
+			expect( financialHistory( after ) ).toEqual(
+				financialHistory( before )
+			);
+			expect( ( await doubleState() ).creates ).toBe( creates );
+		} finally {
+			await steer( { reset: true } );
+		}
+	} );
+
+	test( 'refuses to cancel anything on an installation that cannot undo it', async () => {
+		const event = await createEvent( {
+			ticketTypes: [ { name: 'Regular' } ],
+		} );
+		const date = event.eventDateId;
+		const signup = await purchase( date, {
+			ticket_type_id: event.typeIds[ 0 ],
+		} );
+		const [ ticketId ] = signup.ticketIds;
+		const before = await moveRecords( ticketId, [ date ] );
+
+		const outdated = await cancel( date, ticketId, 'old-session-refunds' );
+		expect( outdated.status ).toBe( 503 );
+		expect( outdated.body.code ).toBe( 'fair_events_unavailable' );
+		expect( outdated.body.message ).toContain(
+			'install or update Fair Events'
+		);
+		expect( outdated.revoked ).toBe( 0 );
+
+		const setEngine = async ( engine ) => {
+			const res = await api.post(
+				'/wp-json/fair-e2e/v1/ticket-moves/engine',
+				{
+					headers: adminHeaders,
+					data: { engine, table: 'relationships' },
+				}
+			);
+			expect( await res.json() ).toEqual( { changed: true } );
+		};
+		await setEngine( 'MyISAM' );
+		try {
+			const refused = await cancel( date, ticketId );
+			expect( refused.status ).toBe( 503 );
+			expect( refused.body.code ).toBe( 'atomic_save_unavailable' );
+			expect( refused.revoked ).toBe( 0 );
+		} finally {
+			await setEngine( 'InnoDB' );
+		}
+		expect( await moveRecords( ticketId, [ date ] ) ).toEqual( before );
+
+		expect( ( await cancel( date, ticketId ) ).status ).toBe( 200 );
 	} );
 } );
 

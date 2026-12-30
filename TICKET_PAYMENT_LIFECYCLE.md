@@ -32,8 +32,8 @@ which ticket loses admission.
 | Interested, signed up, awaiting payment | Fair Audience, following Fair Events' hooks | – |
 | Financial entries and their matches | Fair Finance | – |
 
-Fair Audience's own **Cancel** on the Audience tab still changes the ticket
-itself, with the same result. That is exception E2, to be moved in #2953.
+**Cancel ticket** on Fair Audience's Audience tab asks Fair Events for the same
+[revocation](#from-the-audience-tab) and adds its relationships to it (#2953).
 
 ## Payment transitions
 
@@ -94,6 +94,42 @@ was deleted. Unknown is never shown as "partial".
 - `fair_events_ticket_revoked` and `fair_events_ticket_session_revoked` announce
   it. Fair Audience then keeps the person signed up while another ticket still
   admits them, and lists them as interested otherwise.
+
+### From the Audience tab
+
+`POST fair-audience/v1/event-dates/{date}/tickets/{id}/cancel` revokes one
+ticket through `TicketRevocation::revoke_ticket_on_date()` (#2953). Fair
+Audience authorizes the organizer and shows the result. Fair Events applies the
+rules above and writes the ticket.
+
+- **One transaction.** Fair Events locks the event date, the ticket and its
+  sessions, checks them again and cancels the ticket. Before the commit it calls
+  `TicketOperations::follow_cancellation()`, which derives the relationships of
+  the purchaser and the holder from the tickets left on that date. Other roles
+  stay. When the callback returns false or a `WP_Error`, or throws, everything
+  is undone: the ticket keeps its admission and places, and the organizer can
+  try again (500 `relationship_update_failed`). A callback must not start or end
+  a transaction, or do anything that can't be rolled back. The caller names the
+  tables it writes to; unless all tables use InnoDB on the same connection, it
+  is refused before the first write (503 `atomic_save_unavailable`).
+- **Retry.** A ticket that is `cancelled` already, on the same date, answers 200
+  with the ticket as it is. Nothing is written, released or announced again. So
+  503 `capacity_commit_uncertain`, where the cancellation may have been saved,
+  can be retried too.
+- **Refusals** are the same: 409 `ticket_refund_pending` while a refund of the
+  ticket or a session is undecided, 409 `ticket_inactive` for a ticket that isn't
+  confirmed, including one awaiting payment. A deleted ticket, or one on another
+  date, is 404 `ticket_not_found`.
+- **Hook.** `fair_events_ticket_revoked` fires once, after the commit, and not
+  on a retry. When the commit's outcome is unknown it isn't fired. The
+  `fair-events/v1` route above keeps firing it on every repetition, so repeating
+  the revocation there lets a consumer catch up. Fair Audience's listener follows
+  that route; after its own cancellation it finds nothing left to change.
+- **Compatibility.** Fair Audience checks
+  `TicketRevocation::supports( <contract version> )` first. It is false until
+  Fair Events' database records session refunds. A change to the arguments, the
+  callback, the retry or the hook's timing raises `CONTRACT_VERSION`. Fair
+  Audience then refuses with 503 `fair_events_unavailable` and changes nothing.
 
 Tickets refunded before #2929 were released at once and keep their `refunded`
 status. They admit nobody, as before; nothing is migrated.
@@ -176,6 +212,7 @@ refunds to Mollie.
 | Full refund in several parts | `TicketRefunds`: several partial refunds that return the whole price |
 | Failed and cancelled refunds | `TicketRefunds`: a failed / canceled refund clears its pending amount |
 | Revocation, replays after it, capacity, participation, accounts | `TicketRefunds`: only a revocation ends admission |
+| Cancelling from the Audience tab: relationships, rollback, retry, concurrency, refunds, compatibility | `TicketOperations` (Fair Audience): the tests on cancelling |
 | Revoked session isn't sold again | `TicketActivities` (Fair Audience): an activity the organizer revoked |
 | Transaction removed | `TicketRefunds`: deleting the provider transaction. `TransactionDeletionServiceTest` for the Connector's side |
 | Plugins absent | `TicketRefunds`: refunded after it is deactivated. `PurchasePaymentReaders`: the two deactivation tests. `GetTicketsSignupDeletion`: deletion works without the payment and accounting plugins |

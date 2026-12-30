@@ -621,6 +621,29 @@ class EventTicket {
 	}
 
 	/**
+	 * Whether a participant bought any unit on an event date, whatever became
+	 * of it since.
+	 *
+	 * @param int $event_date_id  Event date ID.
+	 * @param int $participant_id Participant ID.
+	 * @return bool|null Null when it could not be read.
+	 */
+	public static function has_purchase_by_participant( int $event_date_id, int $participant_id ) {
+		global $wpdb;
+
+		$found = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE event_date_id = %d AND purchaser_participant_id = %d LIMIT 1',
+				self::table(),
+				$event_date_id,
+				$participant_id
+			)
+		);
+
+		return $wpdb->last_error ? null : null !== $found;
+	}
+
+	/**
 	 * Count the active units a participant holds or bought on an event date.
 	 *
 	 * @param int $event_date_id  Event date ID.
