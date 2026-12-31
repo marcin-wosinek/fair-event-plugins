@@ -1,0 +1,9 @@
+{
+	"name": "Workshop schedule from 2.7.0",
+	"startingRelease": "../releases/fair-events-2.7.0.json",
+	"dataset": "../datasets/workshop-schedule",
+	"observeOptions": [
+		"fair_events_db_version",
+		"fair_events_program_migration_unresolved"
+	]
+}

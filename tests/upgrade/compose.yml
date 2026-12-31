@@ -1,0 +1,90 @@
+# Disposable WordPress for `npm run test:upgrade` (scripts/test-upgrade.mjs).
+# Run it only through that command: it sets the project name and the UPGRADE_*
+# paths, checks this file's isolation and removes everything afterwards.
+#
+# Isolation: no published ports, no route out of the internal network, volumes
+# owned by the run's own project, and read-only mounts of the repository.
+# Images match the root compose.yml (checked by the runner's tests).
+services:
+    wordpress:
+        image: wordpress:7.2-php8.5-apache
+        environment: &wordpress-environment
+            WORDPRESS_DB_HOST: db
+            WORDPRESS_DB_USER: upgrade
+            WORDPRESS_DB_PASSWORD: upgrade
+            WORDPRESS_DB_NAME: upgrade
+        volumes:
+            - wordpress:/var/www/html
+        networks:
+            - isolated
+        healthcheck:
+            # A static file, so waiting never starts WordPress.
+            test:
+                [
+                    'CMD',
+                    'curl',
+                    '-fsS',
+                    '-o',
+                    '/dev/null',
+                    'http://localhost/license.txt',
+                ]
+            interval: 2s
+            timeout: 5s
+            retries: 60
+        depends_on:
+            db:
+                condition: service_healthy
+
+    db:
+        image: mysql:8.0
+        environment:
+            MYSQL_DATABASE: upgrade
+            MYSQL_USER: upgrade
+            MYSQL_PASSWORD: upgrade
+            MYSQL_RANDOM_ROOT_PASSWORD: '1'
+        volumes:
+            - db:/var/lib/mysql
+        networks:
+            - isolated
+        healthcheck:
+            # TCP, because the server MySQL runs during setup has none.
+            test:
+                [
+                    'CMD',
+                    'mysqladmin',
+                    'ping',
+                    '-h',
+                    '127.0.0.1',
+                    '-uupgrade',
+                    '-pupgrade',
+                ]
+            interval: 2s
+            timeout: 5s
+            retries: 90
+
+    wpcli:
+        image: wordpress:cli-php8.5
+        # The volume's files belong to the Apache image's www-data.
+        user: '33:33'
+        command: tail -f /dev/null
+        environment:
+            <<: *wordpress-environment
+            HOME: /tmp
+        volumes:
+            - wordpress:/var/www/html
+            - ${UPGRADE_RUN_DIR:?run through npm run test:upgrade}:/upgrade-run:ro
+            - ${UPGRADE_DATASET_DIR:?run through npm run test:upgrade}:/upgrade-dataset:ro
+            - ${UPGRADE_SUPPORT_DIR:?run through npm run test:upgrade}:/upgrade-support:ro
+        networks:
+            - isolated
+        depends_on:
+            wordpress:
+                condition: service_healthy
+
+networks:
+    isolated:
+        internal: true
+
+volumes:
+    wordpress:
+    db:

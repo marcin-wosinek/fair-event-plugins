@@ -12,6 +12,7 @@ isolated WordPress lifecycle for tests that need a live site.
 | PHP unit        | PHPUnit                      | `__tests__/**/*Test.php`          | Pure PHP and isolated integration boundaries                  |
 | REST API        | Playwright request API       | `src/API/__tests__/*.api.spec.js` | Live WordPress routes, permissions, validation, and responses |
 | End to end      | Playwright browser           | `e2e/**/*.spec.js`                | Complete browser workflows and feature integration            |
+| Upgrade         | `npm run test:upgrade`       | `tests/upgrade/`                  | A populated site updated from an older Fair Events release    |
 
 Screenshot generation, Plugin Check reporting, and temporary WP-CLI checks are
 supporting workflows rather than additional test types.
@@ -1403,6 +1404,114 @@ retries came from the block-docs examples spec (`wp.apiFetch is not a
 function` right after login), which also flaked in sequential runs; see
 [Calling `wp.apiFetch` from a spec](#calling-wpapifetch-from-a-spec) for the
 cause and fix (#2152).
+
+### Upgrade tests
+
+`npm run test:upgrade` updates a populated site from an older Fair Events
+release and checks that its data survived. A fresh install can't show that.
+It is local and opt-in; CI doesn't run it yet (#2923).
+
+```bash
+npm run test:upgrade                                    # smoke scenario, this checkout
+npm run test:upgrade -- --candidate ~/fair-events.zip   # a prebuilt archive
+npm run test:upgrade -- --scenario tests/upgrade/scenarios/smoke-missing-signup.json
+```
+
+A run takes about a minute once the Docker images are present. It:
+
+1. packages the candidate and checks it with `verify-dist-archive.cjs`,
+2. downloads the starting release and checks its pinned SHA-256,
+3. starts a disposable WordPress and activates the starting release,
+4. seeds the dataset and checks the baseline; an invalid one stops the run,
+5. replaces the plugin files while the plugin stays active,
+6. sends one web request, so the upgrade runs as on a normal startup, without
+   reactivation or a direct migration call,
+7. compares the site with the baseline, then removes everything it created.
+
+**Prerequisites:** Docker with Compose v2 as a local engine, `unzip`, and
+access to WordPress.org. To package the checkout, also WP-CLI with the
+[`dist-archive` command](https://github.com/wp-cli/dist-archive-command) and
+current build output, because the runner packages `build/` and `vendor/` as
+they are:
+
+```bash
+npm run build -w fair-events
+npm run composer:install:prod -w fair-events
+```
+
+The candidate's version comes from the last release tag, such as
+`2.9.0-32-g22b471510`; uncommitted changes add `-dirty`. Packaging uses a
+copy, so `dist/` and the working tree stay untouched.
+
+**Isolation.** Every run gets its own Compose project (`fair-upgrade-…`), so
+runs can overlap. The runner accepts no site URL, database or volume, and
+refuses a remote Docker engine or a project that already exists. The site
+publishes no port and has no route to the internet. A test-only must-use
+plugin also suppresses mail and blocks HTTP requests, and each run checks
+both before activating Fair Events. Payments can't leave the site either.
+
+#### Scenarios
+
+| Manifest (`tests/upgrade/scenarios/`) | Result                                                         |
+| ------------------------------------- | -------------------------------------------------------------- |
+| `smoke.json` (default)                | Passes                                                         |
+| `smoke-missing-signup.json`           | Fails at **Baseline check**; the candidate is never installed  |
+| `smoke-missing-add-on.json`           | Fails at **Upgrade check**: the upgrade is not recorded as complete |
+
+The two variants show that the runner notices a problem. They must exit
+nonzero; a pass is a bug.
+
+To add a scenario, write a manifest and, when needed, a release descriptor
+and a dataset. The runner doesn't change. Paths are relative to the manifest,
+and unknown fields are refused.
+
+| Manifest field    | Meaning                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------- |
+| `name`            | Shown in the report                                                                |
+| `startingRelease` | Release descriptor: `version`, `url` (https) and `sha256` of a Fair Events archive |
+| `dataset`         | Directory with the scripts below                                                   |
+| `observeOptions`  | Optional. WordPress options to read right after the candidate's first request      |
+| `options`         | Optional. Passed to the scripts, so variants can share a dataset                   |
+
+Pin WordPress.org archives. GitHub build prereleases are deleted after 30 days.
+
+Each dataset script returns a function
+`( array $context, callable $check ): ?array`. It runs in WordPress through
+WP-CLI, with the plugin version of that moment loaded:
+
+| Script                          | Purpose                                                               | Its result becomes     |
+| ------------------------------- | --------------------------------------------------------------------- | ---------------------- |
+| `seed.php`                      | Creates synthetic records on the starting release                     | `$context['seed']`     |
+| `baseline.php`                  | Checks the seeded records and returns the snapshot to compare with    | `$context['baseline']` |
+| `before-upgrade.php` (optional) | Changes the verified site just before the candidate is installed      | `$context['change']`   |
+| `verify.php`                    | Compares the upgraded site with the snapshot                          | nothing                |
+
+`$check( $label, $passed, $detail )` records an assertion. A failed one ends
+the run after its step, and a baseline or verify step without any fails too.
+Throw an exception when a record can't be created. `$context` also holds
+`options` and, in `verify.php`, `observed`: the `observeOptions` values as
+the first web request left them. Use those to judge whether the upgrade
+finished, because running `verify.php` loads the plugin again and could
+finish it. Knowledge of tables and expected outcomes belongs in the dataset.
+
+#### Failures
+
+The report names the stage, both versions and each failed assertion, then
+shows the last WordPress and PHP log lines. The exit code is 1 for a failure,
+2 for a refused input or environment, and 128 plus the signal number after an
+interruption. Cleanup runs in every case, and leftovers fail the run. Only a
+killed runner (`SIGKILL`) can leave containers behind: find them with
+`docker compose ls --all --filter name=fair-upgrade` and remove one with
+`docker compose -p <name> down --volumes`.
+
+#### What the smoke scenario doesn't cover
+
+It has one free signup and one schedule, from 2.7.0 only. It proves that the
+runner works, not that an upgrade path is supported; see
+[UPGRADE_VERIFICATION.md](./UPGRADE_VERIFICATION.md#upgrade-paths). Not
+covered: payments and refunds (#2918), the previous stable release (#2920),
+recurring events (#2921), interrupted upgrades (#2924) and companion plugins.
+It checks which workshops can be chosen, but doesn't submit a new signup.
 
 ### PHP diagnostics sweep
 
