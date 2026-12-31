@@ -14,6 +14,8 @@
  * anchored to the lowest confirmed ticket of the purchase.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import { test, expect, request } from '@playwright/test';
 import {
 	GENERAL_ADMISSION_TICKETS,
@@ -543,7 +545,13 @@ test.describe
 	async function assign( ticketId, participantId ) {
 		const res = await api.post(
 			`/wp-json/fair-audience/v1/event-dates/${ eventDateId }/tickets/${ ticketId }/assign`,
-			{ headers: adminHeaders, data: { participant_id: participantId } }
+			{
+				headers: adminHeaders,
+				data: {
+					participant_id: participantId,
+					request_id: randomUUID(),
+				},
+			}
 		);
 		expect( res.status(), await res.text() ).toBe( 200 );
 	}

@@ -2,11 +2,11 @@
 /**
  * Plugin Name: Fair Events E2E Ticket Moves
  * Description: Test-only faults and state for moving (#2952), cancelling
- *              (#2953) and deleting (#2954) one ticket, and creating one for a
- *              participant (#2955), loaded ONLY inside the Playwright wp-env
- *              instance. A request names one fault in the
- *              X-Fair-E2E-Ticket-Move-Fault header, so nothing stays armed
- *              for the next request. The routes read every record these
+ *              (#2953), deleting (#2954) and reassigning (#2956) one ticket,
+ *              and creating one for a participant (#2955), loaded ONLY inside
+ *              the Playwright wp-env instance. A request names one fault in
+ *              the X-Fair-E2E-Ticket-Move-Fault header, so nothing stays
+ *              armed for the next request. The routes read every record these
  *              write, set a relationship as an earlier version left it,
  *              change a table's storage engine and bring back the schema from
  *              before the receipts. Every response counts the revocations its
@@ -49,6 +49,12 @@ if ( $fair_e2e_move_fault ) {
 				case 'detach-answers':
 					// Written by Fair Form, following a deleted ticket.
 					return $is( 'UPDATE', $wpdb->prefix . 'fair_audience_questionnaire_submissions' ) ? $failing : $query;
+				case 'insert-participant':
+					return $is( 'INSERT', $wpdb->prefix . 'fair_audience_participants' ) || 0 === strpos( $query, "INSERT INTO {$wpdb->prefix}fair_audience_participants " ) ? $failing : $query;
+				case 'insert-transfer':
+					return $is( 'INSERT', $wpdb->prefix . 'fair_events_ticket_transfers' ) ? $failing : $query;
+				case 'complete-assignment-receipt':
+					return $is( 'UPDATE', $wpdb->prefix . 'fair_events_ticket_assignments' ) ? $failing : $query;
 				case 'failed-commit':
 					return 'COMMIT' === $query ? $failing : $query;
 				case 'lost-commit':
@@ -126,7 +132,7 @@ add_action(
 			return current_user_can( 'manage_options' );
 		};
 
-		// Every record a move, cancellation or deletion may touch, for one ticket and its dates.
+		// Every record a move, cancellation, deletion or change of holder may touch, for one ticket and its dates.
 		register_rest_route(
 			'fair-e2e/v1',
 			'/ticket-moves',
@@ -154,6 +160,8 @@ add_action(
 							'activities'    => $rows( 'fair_events_ticket_activities', 'ticket_id', $ticket_id ),
 							'overrides'     => $rows( 'fair_events_capacity_overrides', 'ticket_id', $ticket_id ),
 							'receipts'      => $rows( 'fair_events_ticket_moves', 'ticket_id', $ticket_id ),
+							'assignments'   => $rows( 'fair_events_ticket_assignments', 'ticket_id', $ticket_id ),
+							'transfers'     => $rows( 'fair_events_ticket_transfers', 'ticket_id', $ticket_id ),
 							'refunds'       => $rows( 'fair_events_ticket_refunds', 'ticket_id', $ticket_id ),
 							'payment_links' => $rows( 'fair_events_signup_payment_links', 'signup_id', (int) $ticket->signup_id ),
 							'submissions'   => $rows( 'fair_audience_questionnaire_submissions', 'ticket_id', $ticket_id ),
@@ -275,6 +283,33 @@ add_action(
 			)
 		);
 
+		// A purchaser still signed up without their ticket, as assignments
+		// from before #2956 left them.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/ticket-moves/legacy-assignment',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => $admin_only,
+				'callback'            => static function ( WP_REST_Request $request ) {
+					global $wpdb;
+
+					$updated = $wpdb->update(
+						$wpdb->prefix . 'fair_audience_event_participants',
+						array( 'label' => 'signed_up' ),
+						array(
+							'event_date_id'  => absint( $request->get_param( 'event_date_id' ) ),
+							'participant_id' => absint( $request->get_param( 'participant_id' ) ),
+						),
+						array( '%s' ),
+						array( '%d', '%d' )
+					);
+
+					return rest_ensure_response( array( 'updated' => $updated ) );
+				},
+			)
+		);
+
 		// The schema from before receipts; the next request upgrades it.
 		register_rest_route(
 			'fair-e2e/v1',
@@ -287,6 +322,7 @@ add_action(
 
 					$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', \FairEvents\Models\TicketMoveReceipt::table() ) );
 					$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', \FairEvents\Models\TicketCreationReceipt::table() ) );
+					$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', \FairEvents\Models\TicketAssignmentReceipt::table() ) );
 					\FairEvents\Database\Schema::update_db_version( '3.67.0' );
 
 					return rest_ensure_response( array( 'db_version' => \FairEvents\Database\Schema::get_db_version() ) );

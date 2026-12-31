@@ -382,6 +382,10 @@ class EventParticipantsController extends WP_REST_Controller {
 							'required' => false,
 							'minimum'  => 0,
 						),
+						'request_id'                     => array(
+							'required' => true,
+							'pattern'  => '^[A-Za-z0-9_-]{16,128}$',
+						) + self::request_id_arg(),
 					),
 				),
 			)
@@ -555,16 +559,26 @@ class EventParticipantsController extends WP_REST_Controller {
 				'required'          => false,
 				'sanitize_callback' => 'sanitize_textarea_field',
 			),
-			// Names this attempt, so repeating it after a lost answer returns
-			// what was saved instead of saving it again or refusing it.
 			'request_id'      => array(
-				'type'              => 'string',
-				'required'          => false,
-				'default'           => '',
-				'pattern'           => '^([A-Za-z0-9_-]{16,128})?$',
-				'validate_callback' => 'rest_validate_request_arg',
-				'sanitize_callback' => 'sanitize_text_field',
-			),
+				'required' => false,
+				'default'  => '',
+				'pattern'  => '^([A-Za-z0-9_-]{16,128})?$',
+			) + self::request_id_arg(),
+		);
+	}
+
+	/**
+	 * What every request ID argument has. The ID names one attempt, so
+	 * repeating it after a lost answer returns what was saved instead of
+	 * saving it again or refusing it.
+	 *
+	 * @return array
+	 */
+	private static function request_id_arg() {
+		return array(
+			'type'              => 'string',
+			'validate_callback' => 'rest_validate_request_arg',
+			'sanitize_callback' => 'sanitize_text_field',
 		);
 	}
 
@@ -1828,15 +1842,14 @@ class EventParticipantsController extends WP_REST_Controller {
 	 * Give one ticket to another participant: an existing one, or one
 	 * created from the given details in the same step. Only the ticket's
 	 * holder changes. Its purchaser, signup, payment, type, activities and
-	 * answers, and the purchase's other tickets, stay as they are. The new
-	 * holder gets a relationship on the event date when they have none, so
-	 * they are listed in the audience; an existing relationship, and the
-	 * previous holder's, are left untouched. Creating the participant, the
-	 * relationship, the change of holder and its transfer record share one
-	 * transaction. With expected_holder_participant_id, a holder changed
-	 * by someone else since the administrator reviewed the change is
-	 * refused with a 409 carrying the ticket as it is now. Giving the
-	 * ticket to its current holder changes and records nothing.
+	 * answers, and the purchase's other tickets, stay as they are.
+	 *
+	 * Fair Events checks and saves it, with the new participant and both
+	 * holders' relationships, or saves nothing. With
+	 * expected_holder_participant_id, a holder changed by someone else since
+	 * the administrator reviewed the change is refused with a 409 carrying
+	 * the ticket as it is now. Repeating a saved change with its request_id
+	 * returns what it did.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error Response object or error.
@@ -1854,114 +1867,67 @@ class EventParticipantsController extends WP_REST_Controller {
 			);
 		}
 
-		$ticket = $this->find_ticket( (int) $request->get_param( 'event_date_id' ), (int) $request->get_param( 'ticket_id' ) );
-		if ( is_wp_error( $ticket ) ) {
-			return $ticket;
+		$assignee = $has_details ? self::new_assignee_details( $details ) : array();
+		if ( is_wp_error( $assignee ) ) {
+			return $assignee;
 		}
 
-		if ( ! method_exists( \FairEvents\Models\EventTicket::class, 'set_holder' )
-			|| ! method_exists( \FairEvents\Models\EventTicketTransfer::class, 'create' )
-		) {
-			return new WP_Error(
-				'fair_events_unavailable',
-				__( 'Update Fair Events to assign tickets.', 'fair-audience' ),
-				array( 'status' => 500 )
-			);
-		}
-
-		$refusal = $this->assignment_refusal( $ticket );
-		if ( $refusal ) {
-			return $refusal;
-		}
-
-		if ( $participant_id ) {
-			$participant = $this->participant_repo->get_by_id( $participant_id );
-			if ( ! $participant ) {
-				return new WP_Error(
-					'invalid_participant',
-					__( 'Participant not found.', 'fair-audience' ),
-					array( 'status' => 404 )
-				);
-			}
-		} else {
-			$participant = $this->new_assignee( $details );
-			if ( is_wp_error( $participant ) ) {
-				return $participant;
-			}
-		}
-
-		$expected = $request->has_param( 'expected_holder_participant_id' )
-			? (int) $request->get_param( 'expected_holder_participant_id' )
-			: null;
-
-		$saved = $this->save_assignment( $ticket, $participant, $expected );
-		if ( is_wp_error( $saved ) ) {
-			return $saved;
-		}
-
-		$ticket = \FairEvents\Models\EventTicket::get_by_id( (int) $ticket->id );
-
-		return rest_ensure_response(
-			$this->build_ticket_payload(
-				$ticket,
-				$this->ticket_activity_rows( $ticket ),
-				$this->get_ticket_answers( array( (int) $ticket->id ) )[ (int) $ticket->id ] ?? null
-			)
+		$ticket_id = (int) $request->get_param( 'ticket_id' );
+		$assigned  = ( new TicketOperations( $this->event_participant_repo ) )->assign(
+			array(
+				'ticket_id'          => $ticket_id,
+				'event_date_id'      => (int) $request->get_param( 'event_date_id' ),
+				'participant_id'     => $participant_id,
+				'assignee'           => $assignee,
+				'expected_holder_id' => $request->has_param( 'expected_holder_participant_id' )
+					? (int) $request->get_param( 'expected_holder_participant_id' )
+					: null,
+				'request_id'         => (string) $request->get_param( 'request_id' ),
+				'user_id'            => get_current_user_id(),
+			),
+			fn() => $participant_id ? $this->existing_assignee( $participant_id ) : $this->create_assignee( $assignee )
 		);
-	}
 
-	/**
-	 * Why a ticket cannot be given to someone else, if it cannot. A ticket
-	 * that no longer admits anyone, or whose payment window has lapsed,
-	 * stays with its holder. A checked-in ticket records that its holder
-	 * arrived, so the check-in has to be cleared first.
-	 *
-	 * @param object $ticket Ticket row.
-	 * @return WP_Error|null
-	 */
-	private function assignment_refusal( $ticket ) {
-		if ( in_array( (string) $ticket->status, \FairEvents\Models\EventTicket::INACTIVE_STATUSES, true ) ) {
-			return new WP_Error(
-				'ticket_inactive',
-				__( 'This ticket is no longer active.', 'fair-audience' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		if ( 'confirmed' !== (string) $ticket->status ) {
-			$signup = \FairEvents\Models\EventSignup::get_by_id( (int) $ticket->signup_id );
-			if ( $signup && ! empty( $signup->payment_expires_at ) && strtotime( $signup->payment_expires_at . ' UTC' ) <= time() ) {
-				return new WP_Error(
-					'ticket_payment_expired',
-					__( 'The payment for this ticket was not completed in time, so it cannot be assigned.', 'fair-audience' ),
-					array( 'status' => 409 )
-				);
+		if ( is_wp_error( $assigned ) ) {
+			if ( 'ticket_holder_changed' === $assigned->get_error_code() ) {
+				$assigned->add_data( array( 'ticket' => $this->ticket_response( $ticket_id )->get_data() ) + $assigned->get_error_data() );
 			}
+
+			return $assigned;
 		}
 
-		if ( ! empty( $ticket->attended_at ) ) {
-			return new WP_Error(
-				'ticket_checked_in',
-				__( 'This ticket is checked in. Clear the check-in before assigning the ticket to someone else.', 'fair-audience' ),
-				array( 'status' => 409 )
-			);
-		}
+		unset( $assigned['ticket_id'] );
 
-		return null;
+		return $this->operated_ticket_response( $ticket_id, array( 'assignment' => $assigned ) );
 	}
 
 	/**
-	 * Build, without saving, the participant a ticket is to be assigned to
-	 * from the details an administrator entered. A name and a valid email
-	 * are required. The email must not belong to an existing participant:
-	 * that identity is offered instead of creating a second one, and its
-	 * profile is left as it is. The participant starts on the minimal
-	 * email profile; marketing consent is recorded through its own flow.
+	 * One ticket as it is now, with what an operation did to it. A repeated
+	 * request may find the ticket deleted since; then only its ID is left.
+	 *
+	 * @param int   $ticket_id Ticket ID.
+	 * @param array $outcome   Fields to add.
+	 * @return WP_REST_Response
+	 */
+	private function operated_ticket_response( $ticket_id, array $outcome ) {
+		$ticket   = \FairEvents\Models\EventTicket::get_by_id( $ticket_id );
+		$response = $ticket && ! \FairEvents\Models\EventTicket::is_deleted( $ticket )
+			? $this->ticket_response( $ticket_id )
+			: rest_ensure_response( array( 'id' => $ticket_id ) );
+
+		$response->set_data( array_merge( $response->get_data(), $outcome ) );
+
+		return $response;
+	}
+
+	/**
+	 * The details an administrator entered for a new ticket holder, cleaned.
+	 * A name and a valid email are required.
 	 *
 	 * @param array $details name, surname, email.
-	 * @return \FairAudience\Models\Participant|WP_Error
+	 * @return array|WP_Error name, surname, email.
 	 */
-	private function new_assignee( array $details ) {
+	private static function new_assignee_details( array $details ) {
 		$name  = trim( sanitize_text_field( (string) ( $details['name'] ?? '' ) ) );
 		$email = trim( (string) ( $details['email'] ?? '' ) );
 
@@ -1989,19 +1955,84 @@ class EventParticipantsController extends WP_REST_Controller {
 			);
 		}
 
-		$email    = sanitize_email( $email );
-		$existing = $this->participant_repo->get_by_email( $email );
-		if ( $existing ) {
-			return $this->email_exists_error( $existing );
+		return array(
+			'name'    => $name,
+			'surname' => trim( sanitize_text_field( (string) ( $details['surname'] ?? '' ) ) ),
+			'email'   => sanitize_email( $email ),
+		);
+	}
+
+	/**
+	 * The existing participant a ticket is given to. The profile is locked,
+	 * so it can't be removed before the assignment is saved. Runs inside the
+	 * assignment's transaction.
+	 *
+	 * @param int $participant_id Participant ID.
+	 * @return int|WP_Error Participant ID.
+	 */
+	private function existing_assignee( $participant_id ) {
+		$participant = $this->participant_repo->get_for_update( $participant_id );
+		if ( false === $participant ) {
+			return self::assignee_not_saved();
+		}
+		if ( ! $participant ) {
+			return new WP_Error(
+				'invalid_participant',
+				__( 'Participant not found.', 'fair-audience' ),
+				array( 'status' => 404 )
+			);
+		}
+		if ( $participant->anonymized_at ) {
+			return new WP_Error(
+				'participant_anonymized',
+				__( 'The personal data of this profile was deleted. Choose or add another participant.', 'fair-audience' ),
+				array( 'status' => 409 )
+			);
 		}
 
-		return new \FairAudience\Models\Participant(
-			array(
-				'name'    => $name,
-				'surname' => (string) ( $details['surname'] ?? '' ),
-				'email'   => $email,
-			)
-		);
+		return (int) $participant->id;
+	}
+
+	/**
+	 * Create the participant a ticket is given to. The email must not belong
+	 * to an existing one: that identity is offered instead of creating a
+	 * second one, and its profile is left as it is. The participant starts on
+	 * the minimal email profile; marketing consent is recorded through its
+	 * own flow. Runs inside the assignment's transaction.
+	 *
+	 * @param array $details name, surname, email, already validated.
+	 * @return int|WP_Error Participant ID.
+	 */
+	private function create_assignee( array $details ) {
+		global $wpdb;
+
+		$existing = $this->participant_repo->get_by_email( $details['email'] );
+		if ( ! $existing ) {
+			$participant = new \FairAudience\Models\Participant( $details );
+
+			// The email's unique key refuses a participant created with the
+			// same email since it was checked.
+			$suppressed = $wpdb->suppress_errors( true );
+			$created    = $participant->save() && $participant->id;
+			$wpdb->suppress_errors( $suppressed );
+			if ( $created ) {
+				return (int) $participant->id;
+			}
+
+			$existing = $this->participant_repo->get_by_email( $details['email'] );
+		}
+
+		return $existing ? $this->email_exists_error( $existing ) : self::assignee_not_saved();
+	}
+
+	/**
+	 * A new holder who could not be read or saved; Fair Events reports it as
+	 * a failed assignment.
+	 *
+	 * @return WP_Error
+	 */
+	private static function assignee_not_saved() {
+		return new WP_Error( 'assignee_not_saved', 'The new ticket holder could not be read or saved.', array( 'status' => 500 ) );
 	}
 
 	/**
@@ -2023,133 +2054,17 @@ class EventParticipantsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Write an assignment in one transaction: create the participant when
-	 * they are new, make sure they have a relationship on the ticket's
-	 * event date, make them the ticket's holder and record the transfer.
-	 * The ticket is checked again under a row lock, so a check-in, status
-	 * change or other holder change made meanwhile is not overwritten. A
-	 * failed step rolls back all of them, so no participant is left behind
-	 * without the ticket and no transfer is recorded without the change.
-	 *
-	 * @param object                           $ticket      Ticket row.
-	 * @param \FairAudience\Models\Participant $participant New holder; saved here when not saved yet.
-	 * @param int|null                         $expected    Holder the change was confirmed from, or null to skip the check.
-	 * @return true|WP_Error
-	 * @throws \Throwable Re-thrown after rolling back.
-	 */
-	private function save_assignment( $ticket, $participant, $expected = null ) {
-		global $wpdb;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( 'START TRANSACTION' );
-
-		try {
-			$result = $this->write_assignment( $ticket, $participant, $expected );
-		} catch ( \Throwable $e ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
-			throw $e;
-		}
-
-		if ( is_wp_error( $result ) ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'ROLLBACK' );
-		} else {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( 'COMMIT' );
-		}
-
-		return $result;
-	}
-
-	/**
-	 * The writes of save_assignment(), run inside its transaction.
-	 *
-	 * @param object                           $ticket      Ticket row.
-	 * @param \FairAudience\Models\Participant $participant New holder; saved here when not saved yet.
-	 * @param int|null                         $expected    Holder the change was confirmed from, or null to skip the check.
-	 * @return true|WP_Error
-	 */
-	private function write_assignment( $ticket, $participant, $expected = null ) {
-		global $wpdb;
-
-		$failed = new WP_Error(
-			'assignment_failed',
-			__( 'Failed to assign the ticket.', 'fair-audience' ),
-			array( 'status' => 500 )
-		);
-
-		$locked = \FairEvents\Models\EventTicket::get_for_update( (int) $ticket->id );
-		if ( ! $locked || (int) $locked->event_date_id !== (int) $ticket->event_date_id ) {
-			return new WP_Error(
-				'ticket_not_found',
-				__( 'Ticket not found for this event date.', 'fair-audience' ),
-				array( 'status' => 404 )
-			);
-		}
-
-		$refusal = $this->assignment_refusal( $locked );
-		if ( $refusal ) {
-			return $refusal;
-		}
-
-		$current_holder = $this->current_holder_id( $locked );
-
-		// Already theirs, e.g. a retried request: nothing changes and no
-		// transfer is recorded.
-		if ( $participant->id && (int) $participant->id === $current_holder ) {
-			return true;
-		}
-
-		if ( null !== $expected && $expected !== $current_holder ) {
-			return new WP_Error(
-				'ticket_holder_changed',
-				__( 'Someone else changed this ticket’s holder in the meantime. Review the change again before saving it.', 'fair-audience' ),
-				array(
-					'status' => 409,
-					'ticket' => $this->build_ticket_payload( $locked, $this->ticket_activity_rows( $locked ) ),
-				)
-			);
-		}
-
-		if ( ! $participant->id ) {
-			// The email's unique key refuses a participant created with the
-			// same email since it was checked.
-			$suppressed = $wpdb->suppress_errors( true );
-			$created    = $participant->save() && $participant->id;
-			$wpdb->suppress_errors( $suppressed );
-
-			if ( ! $created ) {
-				$existing = $participant->email ? $this->participant_repo->get_by_email( $participant->email ) : null;
-
-				return $existing ? $this->email_exists_error( $existing ) : $failed;
-			}
-		}
-
-		if ( ! $this->event_participant_repo->ensure_ticket_holder_relationship( (int) $locked->event_date_id, (int) $participant->id ) ) {
-			return $failed;
-		}
-
-		if ( ! \FairEvents\Models\EventTicket::set_holder( (int) $locked->id, (int) $participant->id )
-			|| ! \FairEvents\Models\EventTicketTransfer::create( (int) $locked->id, $current_holder, (int) $participant->id, get_current_user_id() )
-		) {
-			return $failed;
-		}
-
-		return true;
-	}
-
-	/**
-	 * The participant who holds a ticket now, as the Audience tab shows it:
-	 * its holder, else its purchaser.
+	 * Why a ticket can't be given to someone else now, for its organizer:
+	 * this site's Fair Events doesn't offer it, or Fair Events refuses it for
+	 * this ticket.
 	 *
 	 * @param object $ticket Ticket row.
-	 * @return int Participant ID, or 0 when no existing participant holds it.
+	 * @return string|null Null when it can.
 	 */
-	private function current_holder_id( $ticket ) {
-		$holder = $this->ticket_person( $ticket->holder_participant_id ?? 0 ) ?? $this->ticket_purchaser( $ticket );
+	private static function assignment_refusal_message( $ticket ) {
+		$refusal = TicketOperations::assignment_unavailable() ?? \FairEvents\Services\TicketAssignment::refusal( $ticket );
 
-		return (int) ( $holder['participant_id'] ?? 0 );
+		return $refusal ? $refusal->get_error_message() : null;
 	}
 
 	/**
@@ -2212,27 +2127,17 @@ class EventParticipantsController extends WP_REST_Controller {
 			return $moved;
 		}
 
-		// A repeated request may find the ticket deleted since its move.
-		$ticket   = \FairEvents\Models\EventTicket::get_by_id( $moved['ticket_id'] );
-		$response = $ticket && ! \FairEvents\Models\EventTicket::is_deleted( $ticket )
-			? $this->ticket_response( $moved['ticket_id'] )
-			: rest_ensure_response( array( 'id' => $moved['ticket_id'] ) );
-
-		$response->set_data(
-			array_merge(
-				$response->get_data(),
-				array(
-					'move' => array(
-						'from_event_date_id' => $moved['from_event_date_id'],
-						'to_event_date_id'   => $moved['to_event_date_id'],
-						'moved_at'           => $moved['moved_at'],
-						'replayed'           => $moved['replayed'],
-					),
-				)
+		return $this->operated_ticket_response(
+			$moved['ticket_id'],
+			array(
+				'move' => array(
+					'from_event_date_id' => $moved['from_event_date_id'],
+					'to_event_date_id'   => $moved['to_event_date_id'],
+					'moved_at'           => $moved['moved_at'],
+					'replayed'           => $moved['replayed'],
+				),
 			)
 		);
-
-		return $response;
 	}
 
 	/**
@@ -2395,6 +2300,8 @@ class EventParticipantsController extends WP_REST_Controller {
 			'whole_series'               => $whole_series,
 			// Why no ticket can be moved on this site, or null.
 			'move_unavailable'           => $move_unavailable ? $move_unavailable->get_error_message() : null,
+			// Why this ticket can't change holder now, or null.
+			'assign_unavailable'         => self::assignment_refusal_message( $ticket ),
 			'ticket_type_id'             => $ticket->ticket_type_id ? (int) $ticket->ticket_type_id : null,
 			'ticket_type_name'           => $ticket_type_name,
 			'status'                     => (string) $ticket->status,

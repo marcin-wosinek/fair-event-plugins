@@ -5,7 +5,9 @@
  * ticket changes. The new holder is an existing participant or one created
  * here in the same step. The change is reviewed before it is saved, and the
  * holder seen at review is sent along, so a change someone else made
- * meanwhile is refused instead of overwritten.
+ * meanwhile is refused instead of overwritten. Sending the same change again
+ * after a failure or a lost response repeats its request ID, so one that was
+ * already saved is recognized.
  *
  * @package FairAudience
  */
@@ -26,6 +28,7 @@ import apiFetch from '@wordpress/api-fetch';
 import SingleParticipantSelector from 'fair-events-shared/src/participant-selection/SingleParticipantSelector.js';
 import { participantIdentity } from 'fair-events-shared/src/participant-selection/identity.js';
 import { singleParticipantLabels } from '../components/participantSelectionLabels.js';
+import useRequestId from '../components/useRequestId.js';
 import { ticketLabel } from './ticketLabels.js';
 
 // Matches shown at once; searching narrows a longer list.
@@ -85,6 +88,8 @@ export default function AssignTicketModal( {
 	const purchaserId = ticket.purchaser?.participant_id ?? null;
 	const holderId = ticket.assignee?.participant_id ?? null;
 	const isCheckedIn = !! ticket.attended_at;
+	// Why this ticket can't change holder at all; a check-in has its own notice.
+	const unavailable = isCheckedIn ? null : ticket.assign_unavailable || null;
 
 	const [ step, setStep ] = useState( 'choose' );
 	const [ mode, setMode ] = useState( 'existing' );
@@ -96,9 +101,11 @@ export default function AssignTicketModal( {
 	const [ surname, setSurname ] = useState( '' );
 	const [ email, setEmail ] = useState( '' );
 	const [ isSaving, setIsSaving ] = useState( false );
-	// { message, participant? }: participant is the existing identity an
-	// email conflict names.
+	// { message, participant?, isUncertain }: participant is the existing
+	// identity an email conflict names.
 	const [ error, setError ] = useState( null );
+	// Another person, or another current holder, is a new change.
+	const requestId = useRequestId();
 	// Refuses a second submission before the first one re-rendered.
 	const inFlight = useRef( false );
 
@@ -157,6 +164,11 @@ export default function AssignTicketModal( {
 			'Clear the check-in to change this ticket’s holder.',
 			'fair-audience'
 		);
+	} else if ( unavailable ) {
+		disabledReason = __(
+			'This ticket’s holder can’t be changed now.',
+			'fair-audience'
+		);
 	} else if ( mode === 'existing' && ! selected ) {
 		disabledReason = __( 'Choose a participant.', 'fair-audience' );
 	} else if ( mode === 'existing' && selected.participant_id === holderId ) {
@@ -192,22 +204,23 @@ export default function AssignTicketModal( {
 		inFlight.current = true;
 		setIsSaving( true );
 		setError( null );
+		const data = {
+			...( mode === 'existing'
+				? { participant_id: selected.participant_id }
+				: {
+						participant: {
+							name: name.trim(),
+							surname: surname.trim(),
+							email: email.trim(),
+						},
+					} ),
+			expected_holder_participant_id: holderId ?? 0,
+		};
 		try {
 			const updated = await apiFetch( {
 				path: `/fair-audience/v1/event-dates/${ eventDateId }/tickets/${ ticket.id }/assign`,
 				method: 'POST',
-				data: {
-					...( mode === 'existing'
-						? { participant_id: selected.participant_id }
-						: {
-								participant: {
-									name: name.trim(),
-									surname: surname.trim(),
-									email: email.trim(),
-								},
-							} ),
-					expected_holder_participant_id: holderId ?? 0,
-				},
+				data: { ...data, request_id: requestId.idFor( data ) },
 			} );
 			onAssigned( updated );
 		} catch ( err ) {
@@ -227,6 +240,8 @@ export default function AssignTicketModal( {
 						'fair-audience'
 					),
 				participant: err.data?.participant || null,
+				// Without a definite refusal the change may have been saved.
+				isUncertain: ! ( err.data?.status < 500 ),
 			} );
 		} finally {
 			inFlight.current = false;
@@ -246,6 +261,14 @@ export default function AssignTicketModal( {
 	const errorNotice = error && (
 		<Notice status="error" isDismissible={ false }>
 			{ error.message }
+			{ error.isUncertain && (
+				<p>
+					{ __(
+						'You can safely try again: a change that was already saved is not repeated.',
+						'fair-audience'
+					) }
+				</p>
+			) }
 			{ error.participant && (
 				<>
 					{ ' ' }
@@ -276,6 +299,12 @@ export default function AssignTicketModal( {
 						'This ticket is checked in. Clear the check-in before giving the ticket to someone else.',
 						'fair-audience'
 					) }
+				</Notice>
+			) }
+
+			{ unavailable && (
+				<Notice status="warning" isDismissible={ false }>
+					{ unavailable }
 				</Notice>
 			) }
 

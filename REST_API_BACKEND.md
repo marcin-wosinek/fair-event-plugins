@@ -1231,24 +1231,39 @@ and an add-on hold expiry). fair-events owns the tables and models
     `POST fair-audience/v1/event-dates/{event_date_id}/tickets/{ticket_id}/assign`
     (`manage_options`) takes either `participant_id` or
     `participant: { name, surname, email }` (400 `invalid_assignee` for
-    neither or both) and changes only the ticket's `holder_participant_id`
-    (`EventTicket::set_holder()`): purchaser, signup, transaction, type,
-    activities, answers and sibling tickets stay. It returns the ticket
-    payload. Confirmed tickets and tickets awaiting payment can be assigned;
-    it refuses 409 `ticket_inactive` (failed, expired, cancelled, refunded),
-    409 `ticket_payment_expired` (hold lapsed) and 409 `ticket_checked_in`
-    (clear the check-in first). A new participant needs a name
-    (400 `participant_name_required`); an email is optional, must be valid
-    (400 `invalid_email`) and unused — 409 `email_exists` carries the
-    existing one in `data.participant` and creates nothing. It starts on the
-    `minimal` email profile. Creating the participant, the holder's
-    relationship and the holder change share one transaction, with the ticket
-    row locked.
+    neither or both) and a required `request_id`. It changes only the ticket's
+    `holder_participant_id`: purchaser, signup, transaction, type, activities,
+    answers and sibling tickets stay. It returns the ticket payload plus
+    `assignment: { event_date_id, from_participant_id, to_participant_id,
+    changed, assigned_at, replayed }` (UTC); only `id` and `assignment` when
+    the ticket was deleted since. Confirmed tickets and tickets awaiting
+    payment can be assigned; it refuses 409 `ticket_inactive` (failed,
+    expired, cancelled, refunded), 409 `ticket_payment_expired` (hold lapsed)
+    and 409 `ticket_checked_in` (clear the check-in first). The ticket payload
+    carries that reason, or a missing or outdated Fair Events, in
+    `assign_unavailable`. A new participant needs a name
+    (400 `participant_name_required`) and a valid email
+    (400 `participant_email_required`, `invalid_email`) nobody uses —
+    409 `email_exists` carries the existing one in `data.participant` and
+    creates nothing. It starts on the `minimal` email profile. An anonymized
+    profile is refused with 409 `participant_anonymized`.
+
+    Fair Events saves it (`TicketAssignment`, #2956) with the new participant
+    and both holders' relationships in one transaction, or saves nothing:
+    500 `assignment_failed` or `relationship_update_failed`,
+    503 `fair_events_unavailable` or `atomic_save_unavailable`. After
+    503 `capacity_commit_uncertain`, or no answer, repeat the request with the
+    same `request_id`: a saved change is returned with `replayed: true` and
+    not repeated. The ID refuses any other input with 409 `request_id_reused`.
+    The contract is in
+    [BUSINESS_DATA_OWNERSHIP.md § Giving a ticket to someone else](./BUSINESS_DATA_OWNERSHIP.md#giving-a-ticket-to-someone-else).
 
     **Admission follows the ticket held, not the relationship.** A holder
-    without a relationship on the date gets one labelled `interested`
-    (`EventParticipantRepository::ensure_ticket_holder_relationship()`); an
-    existing relationship, and the previous holder's, are never changed. The
+    without a relationship on the date gets one labelled `interested`; the
+    purchaser getting a confirmed ticket back is signed up again. A former
+    holder whose signed-up role came from a registration and whom no ticket or
+    pass admits any more becomes `interested`, or gets back the independent
+    role the registration had raised; other roles are never changed. The
     participants list then reports the label that applies: `signed_up` for an
     `interested` relationship holding a confirmed ticket someone else bought,
     and `interested` for a `signed_up` purchaser holding none of the active

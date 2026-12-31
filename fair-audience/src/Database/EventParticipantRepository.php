@@ -450,6 +450,41 @@ class EventParticipantRepository {
 	}
 
 	/**
+	 * Bring a former holder's relationship on an event date in line after a
+	 * ticket was given to someone else. A signed-up role that came from a
+	 * registration ends when no ticket they hold, on the date or as a pass
+	 * covering it, admits them any more: having bought one someone else holds
+	 * is not attending. They stay listed as 'interested', or with the
+	 * independent role the registration had raised. Every other role,
+	 * including an independent one, one of unknown origin and one awaiting
+	 * payment, is left exactly as it is.
+	 *
+	 * @param int $event_date_id  Event date ID.
+	 * @param int $participant_id Participant ID.
+	 * @return bool False only when the records could not be read or written.
+	 */
+	public function reconcile_former_holder( $event_date_id, $participant_id ) {
+		$relationship = $this->lock_existing( $event_date_id, $participant_id );
+		if ( false === $relationship ) {
+			return false;
+		}
+		if ( ! $relationship || 'signed_up' !== $relationship->label || ! $relationship->rests_on_registration() ) {
+			return true;
+		}
+
+		$has_place = \FairEvents\Services\TicketCapacity::participant_has_place( (int) $event_date_id, (int) $participant_id );
+		if ( false !== $has_place ) {
+			return true === $has_place;
+		}
+
+		if ( ! $relationship->restore_independent_role() ) {
+			$relationship->label = 'interested';
+		}
+
+		return $relationship->save();
+	}
+
+	/**
 	 * Bring a participation in line after a registration it may rest on was
 	 * deleted (REGISTRATION_DELETION.md). While another registration of the
 	 * participant counts on the date it stays as it is. Without one, a

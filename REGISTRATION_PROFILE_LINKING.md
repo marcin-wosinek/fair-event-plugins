@@ -70,7 +70,11 @@ else supports: a confirmed registration, a former role or a ticket held keeps
 it.
 
 **Transfers.** Giving a ticket to someone else changes its holder. The
-registration, its link and the purchaser stay.
+registration, its link and the purchaser stay. The holders' relationships are
+saved with it, or nothing is:
+[BUSINESS_DATA_OWNERSHIP.md § Giving a ticket to someone else](./BUSINESS_DATA_OWNERSHIP.md#giving-a-ticket-to-someone-else).
+A former holder admitted by no other ticket or pass is no longer signed up,
+unless their role is independent.
 
 ### Profiles without a name
 
@@ -177,6 +181,7 @@ Paths are under each plugin's `src/API/__tests__/`.
 | Repeated confirmation adds nothing                               | fair-audience `RegistrationProfileLinking.api.spec.js` | a repeated payment confirmation keeps every link and adds nothing                                                              |
 | Expired reservation keeps confirmed participation                | fair-audience `UnfinishedPurchases.api.spec.js`      | a later unpaid purchase never hides the confirmed tickets                                                                        |
 | Transfer changes the holder only                                 | fair-audience `TicketAssign.api.spec.js`             | records each change with its administrator and UTC time, and keeps the purchaser and the payment                                 |
+| Transfer saves both relationships                                | fair-audience `TicketAssign.api.spec.js`             | each holder’s stored relationship follows the tickets they hold, there and back                                 |
 | Relationship lasts until the last registration is deleted        | fair-events `GetTicketsSignupDeletion.api.spec.js`   | participation created by registrations lasts until the last one is deleted                                                       |
 | Upgrade, synchronization and reactivation link nothing           | fair-audience `RegistrationProfileLinking.api.spec.js` | upgrades, synchronization and reactivation leave every historical link as it was                                               |
 | New registration after deletion or anonymization                 | fair-audience `RegistrationProfileLinking.api.spec.js` | after a profile is deleted (and: anonymized), only a new registration with its email gets a link                               |

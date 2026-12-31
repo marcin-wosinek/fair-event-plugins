@@ -347,8 +347,8 @@ class TicketCreation {
 
 	/**
 	 * Whether the relationship's own registration can admit the participant
-	 * (again). A ticket that ended on its own, was deleted or left the date
-	 * can't.
+	 * (again). A ticket that ended on its own, was deleted, left the date or
+	 * is held by someone else now can't.
 	 *
 	 * @param object $purchase      Registration row.
 	 * @param object $ticket        Its ticket row.
@@ -357,6 +357,9 @@ class TicketCreation {
 	 */
 	private static function is_usable( $purchase, $ticket, int $event_date_id ) {
 		if ( EventTicket::is_deleted( $ticket ) || (int) $ticket->event_date_id !== $event_date_id || 'refunded' === (string) $ticket->status ) {
+			return false;
+		}
+		if ( ShadowPurchases::is_held_by_another( $purchase ) ) {
 			return false;
 		}
 

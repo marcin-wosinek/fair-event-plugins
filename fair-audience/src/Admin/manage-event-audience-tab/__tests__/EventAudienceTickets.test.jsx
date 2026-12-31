@@ -824,7 +824,11 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		expect( assignCalls()[ 0 ] ).toEqual( {
 			path: '/fair-audience/v1/event-dates/5/tickets/102/assign',
 			method: 'POST',
-			data: { participant_id: 20, expected_holder_participant_id: 10 },
+			data: {
+				participant_id: 20,
+				expected_holder_participant_id: 10,
+				request_id: expect.any( String ),
+			},
 		} );
 		await waitFor( () =>
 			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
@@ -908,6 +912,7 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 				email: 'nico@example.com',
 			},
 			expected_holder_participant_id: 10,
+			request_id: expect.any( String ),
 		} );
 		expect(
 			await screen.findByText(
@@ -953,6 +958,7 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		expect( assignCalls()[ 0 ].data ).toEqual( {
 			participant_id: 20,
 			expected_holder_participant_id: 10,
+			request_id: expect.any( String ),
 		} );
 	} );
 
@@ -1011,6 +1017,7 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		expect( assignCalls()[ 1 ].data ).toEqual( {
 			participant_id: 20,
 			expected_holder_participant_id: 10,
+			request_id: expect.any( String ),
 		} );
 	} );
 
@@ -1063,6 +1070,7 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		expect( assignCalls()[ 1 ].data ).toEqual( {
 			participant_id: 20,
 			expected_holder_participant_id: 30,
+			request_id: expect.any( String ),
 		} );
 	} );
 
@@ -1106,6 +1114,105 @@ describe( 'EventAudience — changing a ticket holder (#1535, #2133)', () => {
 		await waitFor( () =>
 			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
 		);
+	} );
+
+	it( 'repeats the request ID after an uncertain failure, and names another change anew', async () => {
+		let attempts = 0;
+		mockAssignApi( {
+			assign: () => {
+				attempts++;
+				if ( attempts === 1 ) {
+					// No answer at all: it may have been saved.
+					return { error: { message: 'You are probably offline.' } };
+				}
+				if ( attempts === 2 ) {
+					return {
+						error: {
+							code: 'participant_anonymized',
+							message: 'Choose or add another participant.',
+							data: { status: 409 },
+						},
+					};
+				}
+				return {
+					purchaser: JANE,
+					assignee: CASEY,
+					assignment: { changed: true, replayed: true },
+				};
+			},
+		} );
+		renderAudience();
+
+		const modal = await openAssignModal();
+		await chooseHolder( modal, 'casey' );
+		fireEvent.click( reviewButton( modal ) );
+		fireEvent.click( confirmButton( modal ) );
+		expect(
+			await within( modal ).findByText( 'You are probably offline.' )
+		).toBeInTheDocument();
+		expect( modal ).toHaveTextContent( 'You can safely try again' );
+
+		fireEvent.click( confirmButton( modal ) );
+		expect(
+			await within( modal ).findByText(
+				'Choose or add another participant.'
+			)
+		).toBeInTheDocument();
+		// A definite refusal saved nothing.
+		expect( modal ).not.toHaveTextContent( 'You can safely try again' );
+
+		fireEvent.click(
+			within( modal ).getByRole( 'button', { name: 'Back' } )
+		);
+		await chooseHolder( modal, 'alex' );
+		fireEvent.click( reviewButton( modal ) );
+		fireEvent.click( confirmButton( modal ) );
+		await waitFor( () => expect( assignCalls() ).toHaveLength( 3 ) );
+
+		const [ first, second, third ] = assignCalls().map(
+			( { data } ) => data.request_id
+		);
+		expect( first ).toMatch( /^[A-Za-z0-9_-]{16,128}$/ );
+		expect( second ).toBe( first );
+		expect( third ).not.toBe( first );
+
+		// A repeated success refreshes the list like the first one would.
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
+		);
+		expect(
+			await screen.findByText( 'Casey Companion' )
+		).toBeInTheDocument();
+	} );
+
+	it( 'explains why a ticket can’t change holder', async () => {
+		const reason =
+			'To change ticket holders, install or update Fair Events.';
+		mockAssignApi( {
+			audience: [
+				{
+					...PURCHASER,
+					tickets: [
+						owned( TICKET_ONE, 1 ),
+						owned(
+							{ ...TICKET_TWO, assign_unavailable: reason },
+							2
+						),
+					],
+				},
+			],
+		} );
+		renderAudience();
+
+		const modal = await openAssignModal();
+		expect(
+			within( modal ).getByText( reason, {
+				selector: '.components-notice__content',
+			} )
+		).toBeInTheDocument();
+		await chooseHolder( modal, 'casey' );
+		expect( reviewButton( modal ) ).toBeDisabled();
+		expect( assignCalls() ).toHaveLength( 0 );
 	} );
 
 	it( 'explains that a checked-in ticket must have its check-in cleared', async () => {
