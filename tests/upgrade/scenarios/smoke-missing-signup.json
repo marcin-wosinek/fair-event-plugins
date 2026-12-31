@@ -1,0 +1,10 @@
+{
+	"name": "Failure variant: the baseline signup is missing",
+	"startingRelease": "../releases/fair-events-2.7.0.json",
+	"dataset": "../datasets/workshop-schedule",
+	"observeOptions": [
+		"fair_events_db_version",
+		"fair_events_program_migration_unresolved"
+	],
+	"options": { "omitSignup": true }
+}
