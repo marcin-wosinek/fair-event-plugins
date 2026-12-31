@@ -11,6 +11,8 @@
  * TicketActivities.api.spec.js does) and removes it afterwards.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import { test, expect, request } from '@playwright/test';
 import {
 	createTicketedEvent,
@@ -116,10 +118,19 @@ test.describe.serial( 'Activity capacity on audience routes', () => {
 		return body;
 	}
 
-	async function updateTicket( ticketId, data ) {
+	// `fault` names a failure of this one request (fair-e2e-ticket-moves.php).
+	async function updateTicket( ticketId, data, fault = '' ) {
 		const res = await api.put(
 			`/wp-json/fair-audience/v1/event-dates/${ eventDateId }/tickets/${ ticketId }`,
-			{ headers: adminHeaders, data }
+			{
+				headers: {
+					...adminHeaders,
+					...( fault
+						? { 'X-Fair-E2E-Ticket-Move-Fault': fault }
+						: {} ),
+				},
+				data,
+			}
 		);
 		return { status: res.status(), body: await res.json() };
 	}
@@ -155,6 +166,7 @@ test.describe.serial( 'Activity capacity on audience routes', () => {
 						{ name: 'Workshop', price: 0, capacity: 2 },
 						{ name: 'Masterclass', price: 10, capacity: 1 },
 						{ name: 'Legacy', price: 0, capacity: null },
+						{ name: 'Duel', price: 0, capacity: 1 },
 					],
 				},
 			}
@@ -302,6 +314,69 @@ test.describe.serial( 'Activity capacity on audience routes', () => {
 		// Removing an activity frees its place.
 		await updateTicket( ticketTwo, { activity_ids: [] } );
 		expect( await taken( option.Workshop ) ).toBe( 2 );
+	} );
+
+	test( 'two tickets racing for the last place get it once, and one reason audits it once', async () => {
+		const emails = [ uniqueEmail( 'race-one' ), uniqueEmail( 'race-two' ) ];
+		const tickets = [];
+		for ( const email of emails ) {
+			expect( ( await buy( { email } ) ).status ).toBe( 200 );
+			tickets.push( ( await signupOf( email ) ).tickets[ 0 ].id );
+		}
+
+		// Each request holds its locks long enough for the other to meet them.
+		const edits = tickets.map( () => ( {
+			activity_ids: [ option.Duel ],
+			request_id: randomUUID(),
+		} ) );
+		const raced = await Promise.all(
+			tickets.map( ( ticketId, i ) =>
+				updateTicket( ticketId, edits[ i ], 'pause-activities' )
+			)
+		);
+		expect( raced.map( ( { status } ) => status ).sort() ).toEqual( [
+			200, 409,
+		] );
+		const loser = raced.findIndex( ( { status } ) => status === 409 );
+		expect( raced[ loser ].body.code ).toBe( 'capacity_exceeded' );
+		expect( await taken( option.Duel ) ).toBe( 1 );
+		expect( ( await signupOf( emails[ loser ] ) ).overrides ).toEqual( [] );
+
+		// The same request twice at once, with a reason.
+		const override = {
+			...edits[ loser ],
+			override_reason: 'Two may duel',
+		};
+		const duplicates = await Promise.all(
+			[ 1, 2 ].map( () =>
+				updateTicket( tickets[ loser ], override, 'pause-activities' )
+			)
+		);
+		for ( const { status, body } of duplicates ) {
+			expect( status, JSON.stringify( body ) ).toBe( 200 );
+			expect( body.over_capacity_activity_ids ).toEqual( [
+				option.Duel,
+			] );
+		}
+		expect( await taken( option.Duel ) ).toBe( 2 );
+		expect( ( await signupOf( emails[ loser ] ) ).overrides ).toEqual( [
+			expect.objectContaining( {
+				action: 'activity',
+				activity_name: 'Duel',
+				reason: 'Two may duel',
+			} ),
+		] );
+
+		// Without an ID, asking for what the ticket has changes nothing.
+		const repeated = await updateTicket( tickets[ loser ], {
+			activity_ids: [ option.Duel ],
+			override_reason: 'Two may duel',
+		} );
+		expect( repeated.status ).toBe( 200 );
+		expect( await taken( option.Duel ) ).toBe( 2 );
+		expect( ( await signupOf( emails[ loser ] ) ).overrides ).toHaveLength(
+			1
+		);
 	} );
 
 	test( 'a paid add-on holds one place for its ticket; failure releases it, and a late payment is flagged', async () => {

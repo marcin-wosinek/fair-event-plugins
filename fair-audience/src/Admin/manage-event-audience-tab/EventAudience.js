@@ -888,13 +888,11 @@ export default function EventAudience( {
 			} );
 	};
 
-	const handleTicketSaved = ( participant, updatedTicket ) => {
-		setParticipants( ( current ) =>
-			current.map( ( p ) =>
-				p.id === participant.id ? withTicket( p, updatedTicket ) : p
-			)
-		);
+	// Activities recorded on the participant may have moved to the ticket
+	// with the edit, so the rows are reloaded rather than patched.
+	const handleTicketSaved = () => {
 		setEditingTicket( null );
+		loadParticipants();
 		setSnackbar( __( 'Ticket saved.', 'fair-audience' ) );
 	};
 
@@ -3156,9 +3154,7 @@ export default function EventAudience( {
 					eventDateId={ eventDateId }
 					ticketId={ editingTicket.ticket.id }
 					onClose={ () => setEditingTicket( null ) }
-					onSaved={ ( updated ) =>
-						handleTicketSaved( editingTicket.participant, updated )
-					}
+					onSaved={ handleTicketSaved }
 				/>
 			) }
 

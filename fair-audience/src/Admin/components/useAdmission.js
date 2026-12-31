@@ -8,7 +8,7 @@
 import { useState } from '@wordpress/element';
 import { Notice, TextareaControl } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import useRequestId from './useRequestId.js';
+import useRequestId from 'fair-events-shared/src/useRequestId.js';
 
 const CAPACITY_EXCEEDED = 'capacity_exceeded';
 

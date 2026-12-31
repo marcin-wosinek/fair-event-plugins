@@ -240,37 +240,31 @@ class EventParticipantsController extends WP_REST_Controller {
 					'callback'            => array( $this, 'update_ticket' ),
 					'permission_callback' => array( $this, 'update_item_permissions_check' ),
 					'args'                => array(
-						'event_date_id'   => array(
+						'event_date_id'  => array(
 							'type'     => 'integer',
 							'required' => true,
 						),
-						'ticket_id'       => array(
+						'ticket_id'      => array(
 							'type'     => 'integer',
 							'required' => true,
 						),
-						'ticket_type_id'  => array(
+						'ticket_type_id' => array(
 							'type'     => 'integer',
 							'required' => false,
 							'minimum'  => 1,
 						),
-						'activity_ids'    => array(
+						'activity_ids'   => array(
 							'type'     => 'array',
 							'required' => false,
 							'items'    => array(
 								'type' => 'integer',
 							),
 						),
-						'attended'        => array(
+						'attended'       => array(
 							'type'     => 'boolean',
 							'required' => false,
 						),
-						// Confirms adding an activity past its limit.
-						'override_reason' => array(
-							'type'              => 'string',
-							'required'          => false,
-							'sanitize_callback' => 'sanitize_textarea_field',
-						),
-					),
+					) + self::admission_args(),
 				),
 				array(
 					'methods'             => WP_REST_Server::DELETABLE,
@@ -547,7 +541,7 @@ class EventParticipantsController extends WP_REST_Controller {
 
 	/**
 	 * Arguments of a request that takes a place: signing someone up, or
-	 * moving a ticket.
+	 * editing or moving a ticket.
 	 *
 	 * @return array
 	 */
@@ -1538,11 +1532,13 @@ class EventParticipantsController extends WP_REST_Controller {
 	/**
 	 * Update one ticket's type, activities and/or check-in together,
 	 * leaving the holder's other tickets, the purchase and its payment
-	 * unchanged. Every check runs before anything is written, and the
-	 * writes share one transaction: a refused or failed edit changes
-	 * nothing. Checking in again keeps the first check-in time;
-	 * attended = false clears it. A ticket awaiting payment cannot be
-	 * edited.
+	 * unchanged. A refused or failed edit changes nothing. Checking in again
+	 * keeps the first check-in time; attended = false clears it. A ticket
+	 * awaiting payment cannot be edited.
+	 *
+	 * Fair Events decides and saves an edit that names activities, and
+	 * whether the ticket is on this date: when a saved edit is requested
+	 * again, the ticket may have left it.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error Response object or error.
@@ -1559,6 +1555,42 @@ class EventParticipantsController extends WP_REST_Controller {
 				array( 'status' => 400 )
 			);
 		}
+
+		$reason = self::override_reason( $request );
+		if ( is_wp_error( $reason ) ) {
+			return $reason;
+		}
+
+		$ticket_id = (int) $request->get_param( 'ticket_id' );
+		$saved     = null === $activity_ids
+			? $this->update_type_and_check_in( $request, $reason )
+			: ( new TicketOperations( $this->event_participant_repo ) )->change_activities(
+				array(
+					'ticket_id'      => $ticket_id,
+					'event_date_id'  => (int) $request->get_param( 'event_date_id' ),
+					'option_ids'     => (array) $activity_ids,
+					'ticket_type_id' => $ticket_type_id,
+					'attended'       => $attended,
+					'reason'         => $reason,
+					'request_id'     => (string) $request->get_param( 'request_id' ),
+					'user_id'        => get_current_user_id(),
+				)
+			);
+
+		return is_wp_error( $saved ) ? $saved : $this->saved_ticket_response( $ticket_id );
+	}
+
+	/**
+	 * Check and save an edit of one ticket's type and/or check-in. Its
+	 * activities stay, and have to suit the new type.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @param string|null     $reason  Override reason, or null when none was given.
+	 * @return true|WP_Error
+	 */
+	private function update_type_and_check_in( $request, $reason ) {
+		$ticket_type_id = $request->get_param( 'ticket_type_id' );
+		$attended       = $request->get_param( 'attended' );
 
 		$ticket = $this->find_ticket( (int) $request->get_param( 'event_date_id' ), (int) $request->get_param( 'ticket_id' ) );
 		if ( is_wp_error( $ticket ) ) {
@@ -1589,180 +1621,101 @@ class EventParticipantsController extends WP_REST_Controller {
 			);
 		}
 
-		$has_rules    = class_exists( \FairEvents\Services\TicketEditRules::class );
-		$current_type = $ticket->ticket_type_id ? \FairEvents\Models\TicketType::get_by_id( (int) $ticket->ticket_type_id ) : null;
-		$new_type     = $current_type;
-		$type_changed = null !== $ticket_type_id && (int) $ticket_type_id !== (int) $ticket->ticket_type_id;
-
-		if ( $type_changed ) {
-			if ( ! $has_rules || ! $current_type ) {
-				return new WP_Error(
-					'ticket_type_not_changeable',
-					__( 'This ticket’s type cannot be changed.', 'fair-audience' ),
-					array( 'status' => 400 )
-				);
+		$new_type = null;
+		if ( null !== $ticket_type_id && (int) $ticket_type_id !== (int) $ticket->ticket_type_id ) {
+			$new_type = self::new_ticket_type( $ticket, (int) $ticket_type_id );
+			if ( is_wp_error( $new_type ) ) {
+				return $new_type;
 			}
 
-			$target_ids = array_map(
-				static fn( $type ) => (int) $type->id,
-				\FairEvents\Services\TicketEditRules::ticket_type_targets( (int) $ticket->event_date_id, $current_type )
-			);
-			if ( ! in_array( (int) $ticket_type_id, $target_ids, true ) ) {
-				return new WP_Error(
-					'invalid_ticket_type',
-					__( 'The chosen ticket type is not available for this ticket.', 'fair-audience' ),
-					array( 'status' => 400 )
-				);
-			}
-
-			$new_type = \FairEvents\Models\TicketType::get_by_id( (int) $ticket_type_id );
-		}
-
-		$saved_ids = array_map( static fn( $row ) => (int) $row->ticket_option_id, $this->ticket_activity_rows( $ticket ) );
-		$held_ids  = \FairEvents\Models\EventTicketActivity::get_active_option_ids( array( $ticket_id ) );
-
-		$selected           = array();
-		$activities_changed = false;
-		if ( null !== $activity_ids ) {
-			$catalogue = array();
-			foreach ( TicketActivities::catalogue( (int) $ticket->event_date_id ) as $option ) {
-				$catalogue[ (int) $option->id ] = $option;
-			}
-
-			foreach ( array_unique( array_map( 'intval', (array) $activity_ids ) ) as $option_id ) {
-				if ( ! isset( $catalogue[ $option_id ] ) ) {
-					return new WP_Error(
-						'invalid_ticket_option',
-						__( 'One of the selected activities does not belong to this event.', 'fair-audience' ),
-						array( 'status' => 400 )
-					);
-				}
-				$selected[] = $catalogue[ $option_id ];
-			}
-
-			$selected_ids = array_map( static fn( $option ) => (int) $option->id, $selected );
-			sort( $selected_ids );
-			sort( $saved_ids );
-			$activities_changed = $selected_ids !== $saved_ids;
-		}
-
-		// A ticket keeps an activity selection its type allows. Checked only
-		// when the edit changes the type or the activities, so a check-in
-		// never fails over a selection made under older rules.
-		if ( $has_rules && ( $type_changed || $activities_changed ) ) {
 			$rule_error = \FairEvents\Services\TicketEditRules::activity_count_error(
 				$new_type,
-				$activities_changed ? count( $selected ) : count( $held_ids )
+				count( \FairEvents\Models\EventTicketActivity::get_active_option_ids( array( $ticket_id ) ) )
 			);
 			if ( $rule_error ) {
 				return $rule_error;
 			}
 		}
 
-		$reason = self::override_reason( $request );
-		if ( is_wp_error( $reason ) ) {
-			return $reason;
-		}
-
-		$saved = $this->save_ticket(
-			$ticket,
-			array(
-				'new_type'   => $type_changed ? $new_type : null,
-				'activities' => $activities_changed ? $selected : null,
-				'held_ids'   => $held_ids,
-				'attended'   => null === $attended ? null : (bool) $attended,
-			),
-			$reason
-		);
-		if ( is_wp_error( $saved ) ) {
-			return $saved;
-		}
-
-		$ticket = \FairEvents\Models\EventTicket::get_by_id( $ticket_id );
-
-		return rest_ensure_response(
-			$this->build_ticket_payload(
-				$ticket,
-				$this->ticket_activity_rows( $ticket ),
-				$this->get_ticket_answers( array( (int) $ticket->id ) )[ (int) $ticket->id ] ?? null
-			)
-		);
+		return $this->save_type_and_check_in( $ticket, $new_type, null === $attended ? null : (bool) $attended, $reason );
 	}
 
 	/**
-	 * Write an administrator's edit of one ticket in one transaction, under
-	 * fair-events' capacity lock. A new type needs a place of that type, and
-	 * only activities the ticket does not already hold need a place, so
-	 * saving an unchanged selection never asks for another one. Every limit
-	 * the edit would go past is reported at once with a 409 carrying the
-	 * projections, unless a reason is given: then the edit is saved, flagged
+	 * The type a ticket is changed to, if it can take it.
+	 *
+	 * @param object $ticket         Ticket row.
+	 * @param int    $ticket_type_id Chosen ticket type ID.
+	 * @return \FairEvents\Models\TicketType|WP_Error
+	 */
+	private static function new_ticket_type( $ticket, $ticket_type_id ) {
+		$current_type = $ticket->ticket_type_id ? \FairEvents\Models\TicketType::get_by_id( (int) $ticket->ticket_type_id ) : null;
+		if ( ! $current_type || ! class_exists( \FairEvents\Services\TicketEditRules::class ) ) {
+			return new WP_Error(
+				'ticket_type_not_changeable',
+				__( 'This ticket’s type cannot be changed.', 'fair-audience' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$target_ids = array_map(
+			static fn( $type ) => (int) $type->id,
+			\FairEvents\Services\TicketEditRules::ticket_type_targets( (int) $ticket->event_date_id, $current_type )
+		);
+		if ( ! in_array( $ticket_type_id, $target_ids, true ) ) {
+			return new WP_Error(
+				'invalid_ticket_type',
+				__( 'The chosen ticket type is not available for this ticket.', 'fair-audience' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		return \FairEvents\Models\TicketType::get_by_id( $ticket_type_id );
+	}
+
+	/**
+	 * Write an administrator's edit of one ticket's type and check-in in one
+	 * transaction, under fair-events' capacity lock. A new type needs a place
+	 * of that type. Going past its limit is reported with a 409 carrying the
+	 * projection, unless a reason is given: then the edit is saved, flagged
 	 * over capacity and recorded in the override audit. A failed write rolls
 	 * back the whole edit.
 	 *
-	 * @param object      $ticket  Ticket row.
-	 * @param array       $changes new_type (TicketType|null), activities (TicketOption[]|null), held_ids (int[]), attended (bool|null).
-	 * @param string|null $reason  Override reason, or null when none was given.
+	 * @param object                             $ticket   Ticket row.
+	 * @param \FairEvents\Models\TicketType|null $new_type New type, or null to keep the current one.
+	 * @param bool|null                          $attended Check-in, or null to keep it.
+	 * @param string|null                        $reason   Override reason, or null when none was given.
 	 * @return true|WP_Error
 	 */
-	private function save_ticket( $ticket, array $changes, $reason ) {
+	private function save_type_and_check_in( $ticket, $new_type, $attended, $reason ) {
 		$ticket_id = (int) $ticket->id;
-		$new_type  = $changes['new_type'];
-		$selected  = $changes['activities'];
-		$attended  = $changes['attended'];
 		$failed    = new WP_Error(
 			'update_failed',
 			__( 'Failed to update the ticket.', 'fair-audience' ),
 			array( 'status' => 500 )
 		);
 
-		$type_id = $new_type ? (int) $new_type->id : (int) $ticket->ticket_type_id;
-		$added   = null === $selected ? array() : array_values(
-			array_filter(
-				$selected,
-				static fn( $option ) => ! in_array( (int) $option->id, $changes['held_ids'], true )
-			)
-		);
-
 		$demands = array();
 		if ( $new_type ) {
 			$demands[] = array(
 				'event_date_id'  => (int) $ticket->event_date_id,
-				'ticket_type_id' => $type_id,
+				'ticket_type_id' => (int) $new_type->id,
 				'quantity'       => 1,
 			);
-		}
-		$activity_demand = array(
-			'event_date_id'  => (int) $ticket->event_date_id,
-			'ticket_type_id' => $type_id,
-			'quantity'       => 0,
-			'option_ids'     => array_map( static fn( $option ) => (int) $option->id, $added ),
-		);
-		if ( $added ) {
-			$demands[] = $activity_demand;
 		}
 
 		return \FairEvents\Services\TicketCapacity::with_capacity_lock(
 			$demands,
-			static function () use ( $ticket, $ticket_id, $new_type, $selected, $added, $attended, $activity_demand, $reason, $failed ) {
-				$exceeding = array();
+			static function () use ( $ticket, $ticket_id, $new_type, $attended, $reason, $failed ) {
+				$exceeded = null;
 				if ( $new_type ) {
 					$projection = \FairEvents\Services\TicketCapacity::projection( 'ticket_type', (int) $new_type->id, 1 );
 					if ( ! $projection ) {
 						return $failed;
 					}
-					if ( \FairEvents\Services\TicketCapacity::projection_exceeds( $projection ) ) {
-						$exceeding[] = $projection;
-					}
-				}
-				if ( $added && method_exists( \FairEvents\Services\TicketCapacity::class, 'activity_projections' ) ) {
-					foreach ( \FairEvents\Services\TicketCapacity::activity_projections( array( $activity_demand ) ) as $projection ) {
-						if ( \FairEvents\Services\TicketCapacity::projection_exceeds( $projection ) ) {
-							$exceeding[] = $projection;
-						}
-					}
+					$exceeded = \FairEvents\Services\TicketCapacity::projection_exceeds( $projection ) ? $projection : null;
 				}
 
-				if ( $exceeding && null === $reason ) {
+				if ( $exceeded && null === $reason ) {
 					return new WP_Error(
 						'capacity_exceeded',
 						sprintf(
@@ -1770,17 +1723,17 @@ class EventParticipantsController extends WP_REST_Controller {
 							_n(
 								'%1$s would have %2$d of %3$d place taken.',
 								'%1$s would have %2$d of %3$d places taken.',
-								(int) $exceeding[0]['capacity'],
+								(int) $exceeded['capacity'],
 								'fair-audience'
 							),
-							$exceeding[0]['label'],
-							$exceeding[0]['after'],
-							$exceeding[0]['capacity']
+							$exceeded['label'],
+							$exceeded['after'],
+							$exceeded['capacity']
 						),
 						array(
 							'status'      => 409,
-							'projection'  => $exceeding[0],
-							'projections' => $exceeding,
+							'projection'  => $exceeded,
+							'projections' => array( $exceeded ),
 						)
 					);
 				}
@@ -1789,39 +1742,24 @@ class EventParticipantsController extends WP_REST_Controller {
 					return $failed;
 				}
 
-				// Newly added activities are confirmed, including one whose
-				// earlier add-on hold had lapsed; kept ones keep their status.
-				if ( null !== $selected
-					&& ( ! \FairEvents\Models\EventTicketActivity::replace_for_ticket( $ticket_id, $selected )
-						|| ! \FairEvents\Models\EventTicketActivity::confirm( $ticket_id, $added ) )
-				) {
-					return $failed;
-				}
-
 				if ( null !== $attended && ! \FairEvents\Models\EventTicket::set_attended( $ticket_id, $attended ) ) {
 					// A refund recorded since the check above wins.
 					return TicketOperations::refund_pending_refusal( $ticket_id ) ?? $failed;
 				}
 
-				foreach ( $exceeding as $exceeded ) {
-					$is_activity = 'ticket_option' === $exceeded['scope'];
-					if ( $is_activity ) {
-						\FairEvents\Models\EventTicketActivity::mark_over_capacity( $ticket_id, array( (int) $exceeded['id'] ) );
-					}
+				if ( $exceeded ) {
 					\FairEvents\Models\EventSignup::mark_over_capacity( (int) $ticket->signup_id );
 
 					$recorded = \FairEvents\Models\EventCapacityOverride::create(
 						array(
 							'signup_id'           => (int) $ticket->signup_id,
-							'action'              => $is_activity ? 'activity' : 'change_type',
+							'action'              => 'change_type',
 							'from_event_date_id'  => (int) $ticket->event_date_id,
-							'to_event_date_id'    => $is_activity ? (int) $exceeded['event_date_id'] : (int) $ticket->event_date_id,
+							'to_event_date_id'    => (int) $ticket->event_date_id,
 							'from_ticket_type_id' => (int) $ticket->ticket_type_id,
-							'to_ticket_type_id'   => $new_type ? (int) $new_type->id : (int) $ticket->ticket_type_id,
+							'to_ticket_type_id'   => (int) $new_type->id,
 							'ticket_id'           => $ticket_id,
-							'ticket_option_id'    => $is_activity ? (int) $exceeded['id'] : 0,
-							'ticket_option_name'  => $is_activity ? $exceeded['label'] : '',
-							'ticket_count'        => $is_activity ? (int) $exceeded['after'] - (int) $exceeded['taken'] : 1,
+							'ticket_count'        => 1,
 							'taken'               => (int) $exceeded['taken'],
 							'capacity'            => (int) $exceeded['capacity'],
 							'reason'              => $reason,
@@ -1910,11 +1848,7 @@ class EventParticipantsController extends WP_REST_Controller {
 	 * @return WP_REST_Response
 	 */
 	private function operated_ticket_response( $ticket_id, array $outcome ) {
-		$ticket   = \FairEvents\Models\EventTicket::get_by_id( $ticket_id );
-		$response = $ticket && ! \FairEvents\Models\EventTicket::is_deleted( $ticket )
-			? $this->ticket_response( $ticket_id )
-			: rest_ensure_response( array( 'id' => $ticket_id ) );
-
+		$response = $this->saved_ticket_response( $ticket_id );
 		$response->set_data( array_merge( $response->get_data(), $outcome ) );
 
 		return $response;
@@ -2202,6 +2136,21 @@ class EventParticipantsController extends WP_REST_Controller {
 				$this->get_ticket_answers( array( $ticket_id ) )[ $ticket_id ] ?? null
 			)
 		);
+	}
+
+	/**
+	 * The response to a saved change. A repeated request may find the ticket
+	 * deleted since: then only its ID is left to report.
+	 *
+	 * @param int $ticket_id Ticket ID.
+	 * @return WP_REST_Response
+	 */
+	private function saved_ticket_response( $ticket_id ) {
+		$ticket = \FairEvents\Models\EventTicket::get_by_id( $ticket_id );
+
+		return $ticket && ! \FairEvents\Models\EventTicket::is_deleted( $ticket )
+			? $this->ticket_response( $ticket_id )
+			: rest_ensure_response( array( 'id' => (int) $ticket_id ) );
 	}
 
 	/**

@@ -1175,7 +1175,7 @@ Each individual ticket (`fair_events_tickets`) records its own check-in
 (`attended_at`) and activities (`fair_events_ticket_activities`, one row per
 ticket option with a name snapshot, a `confirmed`/`pending_payment` status
 and an add-on hold expiry). fair-events owns the tables and models
-(`EventTicket`, `EventTicketActivity`); fair-audience writes them:
+(`EventTicket`, `EventTicketActivity`). They are written by:
 
 -   **Purchase.** Activities chosen with a get-tickets purchase are confirmed
     on the ticket they were chosen for, in the same transaction that creates
@@ -1213,8 +1213,23 @@ and an add-on hold expiry). fair-events owns the tables and models
     and action `change_type` or `activity`. The checks and all writes run in
     one transaction under `TicketCapacity`'s lock, so a refused or failed
     edit changes nothing. Kept activities keep their status (a pending add-on
-    hold stays pending); the purchase, its payment and sibling tickets are
-    never touched. Checking in again keeps the first time; `attended: false`
+    hold stays pending) and name; the purchase, its payment and sibling
+    tickets are never touched.
+
+    With `activity_ids`, the whole edit is decided and saved by fair-events'
+    `TicketActivityChange` service (#2957). `activity_ids` is the complete
+    selection: `[]` removes every activity, and leaving it out keeps them.
+    `request_id` works as for a move, below: repeating a saved edit returns
+    the ticket as it is now and writes nothing, and the same ID for another
+    edit answers 409 `request_id_reused`. A ticket deleted since answers with
+    only its `id`. Nothing is saved with 409 `session_refund_pending` (a
+    removed activity is being refunded), `ticket_holder_not_listed` (the
+    holder has no relationship on the date) or `change_conflict`, 500
+    `change_failed` or `relationship_update_failed`, 503
+    `fair_events_unavailable` or `atomic_save_unavailable`. 503
+    `capacity_commit_uncertain` may have been saved: repeat it with the same
+    ID. An edit without `activity_ids` ignores `request_id`; repeating it sets
+    the same type and check-in again. Checking in again keeps the first time; `attended: false`
     clears it. From then on each ticket's own type is authoritative: the
     signup's `ticket_type_id` stays as purchase history, the List's
     `get-tickets` rows carry each ticket's own type in `tickets`, and the

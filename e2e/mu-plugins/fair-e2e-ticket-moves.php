@@ -3,10 +3,11 @@
  * Plugin Name: Fair Events E2E Ticket Moves
  * Description: Test-only faults and state for moving (#2952), cancelling
  *              (#2953), deleting (#2954) and reassigning (#2956) one ticket,
- *              and creating one for a participant (#2955), loaded ONLY inside
- *              the Playwright wp-env instance. A request names one fault in
- *              the X-Fair-E2E-Ticket-Move-Fault header, so nothing stays
- *              armed for the next request. The routes read every record these
+ *              changing its activities (#2957), and creating one for a
+ *              participant (#2955), loaded ONLY inside the Playwright wp-env
+ *              instance. A request names one fault in the
+ *              X-Fair-E2E-Ticket-Move-Fault header, so nothing stays armed
+ *              for the next request. The routes read every record these
  *              write, set a relationship as an earlier version left it,
  *              change a table's storage engine and bring back the schema from
  *              before the receipts. Every response counts the revocations its
@@ -55,6 +56,21 @@ if ( $fair_e2e_move_fault ) {
 					return $is( 'INSERT', $wpdb->prefix . 'fair_events_ticket_transfers' ) ? $failing : $query;
 				case 'complete-assignment-receipt':
 					return $is( 'UPDATE', $wpdb->prefix . 'fair_events_ticket_assignments' ) ? $failing : $query;
+				case 'missing-relationship':
+					// The ticket's holder isn't listed on its date.
+					return $is( 'SELECT * FROM', $relationships ) ? 'SELECT * FROM `' . $relationships . '` WHERE 1 = 0' : $query;
+				case 'carry-relationship-activity':
+					return $is( 'UPDATE', $wpdb->prefix . 'fair_audience_event_participant_options' ) ? $failing : $query;
+				case 'insert-activity':
+					return $is( 'INSERT', $wpdb->prefix . 'fair_events_ticket_activities' ) ? $failing : $query;
+				case 'insert-override':
+					return $is( 'INSERT', $wpdb->prefix . 'fair_events_capacity_overrides' ) ? $failing : $query;
+				case 'pause-activities':
+					// Like pause, for an edit of activities.
+					if ( $is( 'INSERT', $wpdb->prefix . 'fair_events_ticket_activities' ) ) {
+						mysqli_query( $wpdb->dbh, 'DO SLEEP(1)' ); // phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_query -- bypasses $wpdb on purpose.
+					}
+					return $query;
 				case 'failed-commit':
 					return 'COMMIT' === $query ? $failing : $query;
 				case 'lost-commit':
@@ -155,17 +171,20 @@ add_action(
 
 					return rest_ensure_response(
 						array(
-							'ticket'        => $ticket,
-							'signup'        => \FairEvents\Models\EventSignup::get_by_id( (int) $ticket->signup_id ),
-							'activities'    => $rows( 'fair_events_ticket_activities', 'ticket_id', $ticket_id ),
-							'overrides'     => $rows( 'fair_events_capacity_overrides', 'ticket_id', $ticket_id ),
-							'receipts'      => $rows( 'fair_events_ticket_moves', 'ticket_id', $ticket_id ),
-							'assignments'   => $rows( 'fair_events_ticket_assignments', 'ticket_id', $ticket_id ),
-							'transfers'     => $rows( 'fair_events_ticket_transfers', 'ticket_id', $ticket_id ),
-							'refunds'       => $rows( 'fair_events_ticket_refunds', 'ticket_id', $ticket_id ),
-							'payment_links' => $rows( 'fair_events_signup_payment_links', 'signup_id', (int) $ticket->signup_id ),
-							'submissions'   => $rows( 'fair_audience_questionnaire_submissions', 'ticket_id', $ticket_id ),
-							'relationships' => $relationships,
+							'ticket'            => $ticket,
+							'signup'            => \FairEvents\Models\EventSignup::get_by_id( (int) $ticket->signup_id ),
+							'activities'        => $rows( 'fair_events_ticket_activities', 'ticket_id', $ticket_id ),
+							'overrides'         => $rows( 'fair_events_capacity_overrides', 'ticket_id', $ticket_id ),
+							'receipts'          => $rows( 'fair_events_ticket_moves', 'ticket_id', $ticket_id ),
+							// Edits of its activities (#2957).
+							'activity_receipts' => $rows( 'fair_events_ticket_activity_changes', 'ticket_id', $ticket_id ),
+							// Changes of its holder (#2956).
+							'assignments'       => $rows( 'fair_events_ticket_assignments', 'ticket_id', $ticket_id ),
+							'transfers'         => $rows( 'fair_events_ticket_transfers', 'ticket_id', $ticket_id ),
+							'refunds'           => $rows( 'fair_events_ticket_refunds', 'ticket_id', $ticket_id ),
+							'payment_links'     => $rows( 'fair_events_signup_payment_links', 'signup_id', (int) $ticket->signup_id ),
+							'submissions'       => $rows( 'fair_audience_questionnaire_submissions', 'ticket_id', $ticket_id ),
+							'relationships'     => $relationships,
 						)
 					);
 				},
@@ -323,6 +342,7 @@ add_action(
 					$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', \FairEvents\Models\TicketMoveReceipt::table() ) );
 					$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', \FairEvents\Models\TicketCreationReceipt::table() ) );
 					$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', \FairEvents\Models\TicketAssignmentReceipt::table() ) );
+					$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', \FairEvents\Models\TicketActivityChangeReceipt::table() ) );
 					\FairEvents\Database\Schema::update_db_version( '3.67.0' );
 
 					return rest_ensure_response( array( 'db_version' => \FairEvents\Database\Schema::get_db_version() ) );

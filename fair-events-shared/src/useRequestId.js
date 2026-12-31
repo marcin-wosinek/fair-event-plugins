@@ -1,11 +1,11 @@
 /**
  * Request IDs that let the server recognize a repeated request.
  *
- * @package FairAudience
+ * @package FairEventsShared
  */
 
 import { useRef } from '@wordpress/element';
-import { generateUuid } from 'fair-events-shared/src/uuid.js';
+import { generateUuid } from './uuid.js';
 
 /**
  * Names each attempt to save something. Sending the same data again reuses

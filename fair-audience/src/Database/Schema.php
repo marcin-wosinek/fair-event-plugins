@@ -537,8 +537,9 @@ class Schema {
 	 * Records activities (ticket options) held at participant scope: those
 	 * from signups that have no individual tickets, and history recorded
 	 * before activities were stored per ticket. ticket_id is set once a
-	 * historical row has been carried over to the one ticket it clearly
-	 * belongs to; such rows are kept only as history.
+	 * row has been carried over to the one ticket it clearly belongs to, by
+	 * the history backfill or because that ticket's activities were edited
+	 * (#2957); such rows are kept only as history.
 	 *
 	 * @return string SQL statement.
 	 */

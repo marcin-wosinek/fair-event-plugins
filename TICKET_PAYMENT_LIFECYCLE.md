@@ -90,7 +90,9 @@ was deleted. Unknown is never shown as "partial".
 - **It is final for later events.** A replayed payment, a repeated refund
   notification, a relationship sync or a purchase by the holder doesn't bring a
   revoked ticket or session back. Only an organizer who edits the ticket's
-  activities can book a revoked session again.
+  activities can book a revoked session again. That edit can also remove a
+  session, except while a refund of it is undecided (409
+  `session_refund_pending`).
 - `fair_events_ticket_revoked` and `fair_events_ticket_session_revoked` announce
   it. Fair Audience then keeps the person signed up while another ticket still
   admits them, and lists them as interested otherwise.

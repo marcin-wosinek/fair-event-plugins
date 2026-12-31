@@ -98,6 +98,8 @@ const PARTICIPANT = {
 };
 
 function mockApi( participant = PARTICIPANT ) {
+	// What the list returns, with the tickets saved meanwhile.
+	let listed = Array.isArray( participant ) ? participant : [ participant ];
 	apiFetch.mockImplementation( ( { path, method, data } ) => {
 		const ticketMatch = path.match(
 			/^\/fair-audience\/v1\/event-dates\/5\/tickets\/(\d+)$/
@@ -139,7 +141,7 @@ function mockApi( participant = PARTICIPANT ) {
 				( t ) => t.id === Number( ticketMatch[ 1 ] )
 			);
 			const activityIds = data.activity_ids ?? source.activity_ids;
-			return Promise.resolve( {
+			const saved = {
 				...source,
 				attended_at:
 					data.attended === undefined
@@ -152,12 +154,17 @@ function mockApi( participant = PARTICIPANT ) {
 					activityIds.includes( o.id )
 				).map( ( o ) => o.name ),
 				confirmed_activity_ids: activityIds,
-			} );
+			};
+			listed = listed.map( ( p ) => ( {
+				...p,
+				tickets: p.tickets.map( ( t ) =>
+					t.id === saved.id ? saved : t
+				),
+			} ) );
+			return Promise.resolve( saved );
 		}
 		if ( path.endsWith( '/participants' ) ) {
-			return Promise.resolve(
-				Array.isArray( participant ) ? participant : [ participant ]
-			);
+			return Promise.resolve( listed );
 		}
 		if ( path.includes( '/fair-events/v1/event-dates/5/tickets' ) ) {
 			return Promise.resolve( { options: OPTIONS, ticket_types: [] } );
@@ -355,7 +362,10 @@ describe( 'EventAudience — tickets in the Audience tab', () => {
 		expect( ticketCalls()[ 0 ] ).toEqual( {
 			path: '/fair-audience/v1/event-dates/5/tickets/102',
 			method: 'PUT',
-			data: { activity_ids: [ 8 ] },
+			data: {
+				activity_ids: [ 8 ],
+				request_id: expect.stringMatching( /^[A-Za-z0-9_-]{16,128}$/ ),
+			},
 		} );
 		await waitFor( () =>
 			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
@@ -364,7 +374,7 @@ describe( 'EventAudience — tickets in the Audience tab', () => {
 		// Ticket 2 lost the morning workshop; ticket 1 keeps it.
 		const morning = ( row ) =>
 			row.querySelectorAll( 'td.is-activity' )[ 0 ].textContent;
-		expect( morning( ticketRow( 102 ) ) ).toBe( '' );
+		await waitFor( () => expect( morning( ticketRow( 102 ) ) ).toBe( '' ) );
 		expect( morning( ticketRow( 101 ) ) ).toBe( '✓' );
 	} );
 

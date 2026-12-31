@@ -11,8 +11,9 @@ use FairAudience\Services\TicketOperations;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Creating, moving, assigning, cancelling and deleting a ticket without Fair
- * Events. All of them with it, and with an outdated one, are covered against a real database by
+ * Creating, moving, assigning, cancelling and deleting a ticket, and changing
+ * its activities, without Fair Events. All of them with it, and with an
+ * outdated one, are covered against a real database by
  * TicketOperations.api.spec.js.
  */
 class TicketOperationsTest extends TestCase {
@@ -164,5 +165,26 @@ class TicketOperationsTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'fair_events_unavailable', $result->get_error_code() );
 		$this->assertFalse( $resolved );
+	}
+
+	/**
+	 * Without Fair Events' activity change service nothing is attempted, and
+	 * the organizer is told what to do.
+	 */
+	public function test_activity_change_is_refused_without_fair_events(): void {
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- test-only fake: any query would be an error.
+		$GLOBALS['wpdb'] = (object) array( 'prefix' => 'wp_' );
+
+		$result = ( new TicketOperations() )->change_activities(
+			array(
+				'ticket_id'     => 7,
+				'event_date_id' => 1,
+				'option_ids'    => array( 3 ),
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'fair_events_unavailable', $result->get_error_code() );
+		$this->assertStringContainsString( 'activate or update Fair Events', $result->get_error_message() );
 	}
 }

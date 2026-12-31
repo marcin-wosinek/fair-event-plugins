@@ -1088,6 +1088,36 @@ class EventParticipantRepository {
 	}
 
 	/**
+	 * Mark activities recorded on a relationship as carried over to a ticket,
+	 * where they are edited from then on. The rows stay only as history.
+	 *
+	 * @param int   $event_participant_id Event participant row ID.
+	 * @param int   $ticket_id            Ticket that has, or had, them.
+	 * @param int[] $option_ids           Ticket option IDs.
+	 * @return bool False when they could not be marked.
+	 */
+	public function carry_options_to_ticket( $event_participant_id, $ticket_id, array $option_ids ) {
+		global $wpdb;
+
+		$option_ids = array_values( array_unique( array_filter( array_map( 'intval', $option_ids ) ) ) );
+		if ( ! $option_ids ) {
+			return true;
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $option_ids ), '%d' ) );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+		$marked = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET ticket_id = %d WHERE event_participant_id = %d AND ticket_id IS NULL AND ticket_option_id IN ($placeholders)",
+				array_merge( array( $wpdb->prefix . 'fair_audience_event_participant_options', (int) $ticket_id, (int) $event_participant_id ), $option_ids )
+			)
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+
+		return false !== $marked;
+	}
+
+	/**
 	 * Attach ticket options to an event participant at participant scope.
 	 * Idempotent: re-attaching an existing option only refreshes its
 	 * snapshotted name and confirms it. A historical row already carried

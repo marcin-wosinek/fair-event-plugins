@@ -193,11 +193,13 @@ name on a registration, and that never changes the profile.
 - **Today** the direction is reversed for Fair Audience's own signup route, and
   for organizer edits of someone already signed up. There the relationship is
   written first and Fair Events brings the purchase in step with it (E1). Fair
-  Audience also edits tickets by calling Fair Events' models (E2). Cancelling
-  one is Fair Events' own transition, described in
+  Audience also edits a ticket's type or check-in on their own by calling
+  Fair Events' models (E2). Cancelling one is Fair Events' own transition,
+  described in
   [TICKET_PAYMENT_LIFECYCLE.md § Revocation](./TICKET_PAYMENT_LIFECYCLE.md#revocation).
   So are creating one for a participant an organizer signs up, moving one,
-  deleting one and giving one to someone else, described next.
+  changing its activities, deleting one and giving one to someone else,
+  described next.
 - **Without Fair Audience,** registrations, tickets and capacity work in full.
   There is no profile, relationship or transfer to another participant.
   **Without Fair Events,** Fair Audience can't record a purchase: see
@@ -234,6 +236,42 @@ Audience tab.
   the arguments, the callback or the replay raises `CONTRACT_VERSION`. Fair
   Audience refuses with 503 `fair_events_unavailable` and changes nothing.
 - **Without Fair Audience,** the service works without a callback.
+
+#### Changing a ticket's activities
+
+`Services\TicketActivityChange::change()` in Fair Events gives one ticket an
+organizer's complete selection of activities (#2957). It comes from the ticket
+editor on the Audience and List tabs, through Fair Audience's ticket route.
+
+- **Fair Events** decides whether the ticket may take the selection and whether
+  there is room. It releases what was left out, reserves what is new, and
+  leaves the rest as it is: status, hold and name. It writes the capacity flags,
+  the override history and the receipt. A ticket type and check-in submitted
+  with the activities are saved in the same step. An empty selection releases
+  every activity if the type allows it, and the ticket still admits its holder.
+- **Fair Audience** authorizes the organizer and passes
+  `TicketOperations::follow_activity_change()` as a callback. It checks that
+  the ticket's holder has a relationship on its date, and never changes that
+  relationship. Without one it refuses with 409 `ticket_holder_not_listed`:
+  repairing links isn't part of the edit. When the ticket was made from the
+  relationship, activities recorded there are marked as carried over to the
+  ticket, so a removed one isn't listed or synced back.
+- **One transaction** works as for moving a ticket. The callback receives the
+  ticket and the activity IDs it had before and has now. It isn't called when
+  nothing changed. A refusal by it with a 4xx status is passed on; any other
+  failure is `relationship_update_failed`.
+- **Retry.** With a request ID, a saved edit leaves a receipt in
+  `fair_events_ticket_activity_changes`, bound to the organizer, date, ticket,
+  submitted values and reason. Repeating the request writes nothing, also after
+  the ticket was edited again or moved. Without an ID, asking for what the
+  ticket already has changes nothing.
+- **Compatibility** works as for moving a ticket, with
+  `TicketActivityChange::supports( <contract version> )`.
+- **Without Fair Audience,** the service works without a callback.
+
+`fair-audience/src/API/__tests__/TicketActivities.api.spec.js` covers success,
+refusals, a failure at each step, retry and an upgraded site;
+`ActivityCapacity.api.spec.js` covers concurrent requests for the last place.
 
 #### Creating a ticket for a participant
 
@@ -680,7 +718,7 @@ Fixing them is out of scope for this guide.
 | #   | Current writer or behaviour                                                                                                                                                                                                                                       | Intended owner          | Consequence                                                                                                                             | Follow-up       |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | E1  | Fair Audience's `event-signup` route, and organizer edits or removals of someone already signed up, write the relationship first; Fair Events follows it (`ShadowPurchases`). Signing someone up is not included: see [Creating a ticket for a participant](#creating-a-ticket-for-a-participant)                                                                                                                       | Fair Events             | Two directions of truth for one registration. A failed sync waits for the recovery cron                                                 | #2928, #2927    |
-| E2  | Fair Audience edits existing tickets, and changes their activities and capacity marks, through Fair Events' models. Creating a ticket for an organizer, moving, cancelling and deleting one, and giving one to someone else, are not included (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941           |
+| E2  | Fair Audience edits a ticket's type or check-in on their own, and changes the activities and capacity marks of add-ons, through Fair Events' models. Creating a ticket for an organizer, changing its activities as an organizer, moving, cancelling and deleting one, and giving one to someone else, are not included (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941           |
 | E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | None yet        |
 | E12 | Ticket people and form respondents show the current profile beside snapshots of the original                                                                                                                                                                      | Each displaying plugin  | After a profile edit, a historical record shows two names without saying which is which                                                 | #2928           |
 | E13 | Erasing a person's responses keeps the files uploaded through them. Responses detached when a profile was deleted, and answers orphaned before #2937, are not found by a later erasure | Fair Form | Uploaded files stay in the Media Library, where only an organizer can remove them. Detached answers can still hold personal data until an organizer deletes them one by one | Uploads need a ticket. Detached responses are intended: the organizer is told before deleting |
