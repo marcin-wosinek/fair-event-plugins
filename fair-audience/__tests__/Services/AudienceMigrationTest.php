@@ -285,19 +285,30 @@ class AudienceMigrationTest extends TestCase {
 	}
 
 	/**
+	 * A profile created from a form has no name (#2951), and its exported row
+	 * can be imported.
+	 */
+	public function test_a_row_with_an_email_needs_no_name() {
+		$result = $this->importer()->import( self::file( array( '1,,,a@example.com,,,minimal,0' ) ) )['result'];
+
+		$this->assertSame( array( 'a@example.com' ), array_column( $result['imported'], 'email' ) );
+		$this->assertCount( 1, $this->inserted );
+	}
+
+	/**
 	 * Invalid values in a row.
 	 *
 	 * @return array<string, array{string, string}>
 	 */
 	public static function invalid_rows(): array {
 		return array(
-			'no name'         => array( '1,,Ruiz,a@example.com,,,minimal,0', 'name' ),
-			'bad email'       => array( '1,Ana,Ruiz,not-an-email,,,minimal,0', 'email' ),
-			'unknown profile' => array( '1,Ana,Ruiz,a@example.com,,,subscribed,0', 'email_profile' ),
-			'empty boolean'   => array( '1,Ana,Ruiz,a@example.com,,,minimal,', 'weekly_summary_opt_out' ),
-			'other boolean'   => array( '1,Ana,Ruiz,a@example.com,,,minimal,2', 'weekly_summary_opt_out' ),
-			'tags'            => array( '1,<b>Ana</b>,Ruiz,a@example.com,,,minimal,0', 'name' ),
-			'phone too long'  => array( '1,Ana,Ruiz,a@example.com,' . str_repeat( '1', 51 ) . ',,minimal,0', 'phone' ),
+			'no name or email' => array( '1,,Ruiz,,,,minimal,0', 'name' ),
+			'bad email'        => array( '1,Ana,Ruiz,not-an-email,,,minimal,0', 'email' ),
+			'unknown profile'  => array( '1,Ana,Ruiz,a@example.com,,,subscribed,0', 'email_profile' ),
+			'empty boolean'    => array( '1,Ana,Ruiz,a@example.com,,,minimal,', 'weekly_summary_opt_out' ),
+			'other boolean'    => array( '1,Ana,Ruiz,a@example.com,,,minimal,2', 'weekly_summary_opt_out' ),
+			'tags'             => array( '1,<b>Ana</b>,Ruiz,a@example.com,,,minimal,0', 'name' ),
+			'phone too long'   => array( '1,Ana,Ruiz,a@example.com,' . str_repeat( '1', 51 ) . ',,minimal,0', 'phone' ),
 		);
 	}
 

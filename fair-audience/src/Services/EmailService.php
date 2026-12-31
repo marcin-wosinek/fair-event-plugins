@@ -386,7 +386,7 @@ class EmailService {
 		}
 
 		if ( false !== strpos( $content, '{participant_name}' ) ) {
-			$content = str_replace( '{participant_name}', esc_html( $participant->name ), $content );
+			$content = str_replace( '{participant_name}', esc_html( self::name_or_fallback( $participant->name ) ), $content );
 		}
 
 		if ( false !== strpos( $content, '{event_name}' ) ) {
@@ -446,9 +446,22 @@ class EmailService {
 			sprintf(
 				/* translators: %s: participant first name */
 				esc_html__( 'Hi %s,', 'fair-audience' ),
-				'<strong>' . esc_html( $name ) . '</strong>'
+				'<strong>' . esc_html( self::name_or_fallback( $name ) ) . '</strong>'
 			)
 		);
+	}
+
+	/**
+	 * How to address a recipient: by name, or "there" for a profile without
+	 * one, as in "Hi there,".
+	 *
+	 * @param string|null $name Unescaped recipient name.
+	 * @return string
+	 */
+	private static function name_or_fallback( $name ) {
+		$name = trim( (string) $name );
+
+		return '' !== $name ? $name : __( 'there', 'fair-audience' );
 	}
 
 	/**
@@ -1329,7 +1342,7 @@ class EmailService {
 		$message = BookingConfirmationDocument::html(
 			array(
 				'event_title'                  => $event_title_html,
-				'participant_name'             => esc_html( $participant->name ),
+				'participant_name'             => esc_html( self::name_or_fallback( $participant->name ) ),
 				'site_name'                    => esc_html( $site_name ),
 				'event_date_display'           => esc_html( $event_date_display ),
 				'registration_reference'       => $registration_reference > 0 ? '#' . $registration_reference : '',
@@ -1849,15 +1862,13 @@ class EmailService {
 			$event_title_text
 		);
 
-		$greeting_name = ! empty( $participant->name ) ? $participant->name : __( 'there', 'fair-audience' );
-
 		$intro = sprintf(
 			/* translators: %s: event title */
 			esc_html__( 'Thanks for registering your interest in %s. We will let you know when there are updates.', 'fair-audience' ),
 			SignupConfirmationEmail::linked_event_title( esc_html( $event_title ), esc_url( $event_url ) )
 		);
 
-		$content = $this->greeting_html( $greeting_name )
+		$content = $this->greeting_html( $participant->name )
 			. EmailLayout::paragraph( $intro )
 			. EmailLayout::paragraph( esc_html__( "If you didn't register your interest, you can safely ignore this email.", 'fair-audience' ), EmailLayout::NOTE );
 
@@ -1902,8 +1913,6 @@ class EmailService {
 			$site_name
 		);
 
-		$greeting_name = ! empty( $participant->name ) ? $participant->name : __( 'there', 'fair-audience' );
-
 		if ( ! empty( $event_title ) ) {
 			$intro = sprintf(
 				/* translators: 1: site name, 2: event title */
@@ -1919,7 +1928,7 @@ class EmailService {
 			);
 		}
 
-		$content = $this->greeting_html( $greeting_name )
+		$content = $this->greeting_html( $participant->name )
 			. EmailLayout::paragraph( $intro );
 
 		$footer = EmailLayout::footer_link(
@@ -1950,7 +1959,6 @@ class EmailService {
 
 		$site_name               = wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES );
 		$manage_subscription_url = ManageSubscriptionToken::get_url( (int) $participant->id );
-		$greeting_name           = ! empty( $participant->name ) ? $participant->name : __( 'there', 'fair-audience' );
 
 		$subject = sprintf(
 			/* translators: %s: site name */
@@ -1958,7 +1966,7 @@ class EmailService {
 			$site_name
 		);
 
-		$content = $this->greeting_html( $greeting_name )
+		$content = $this->greeting_html( $participant->name )
 			. EmailLayout::paragraph( esc_html__( 'Someone asked to subscribe this address, which is already subscribed. Nothing was changed. To review or change which emails you receive, open your subscription page.', 'fair-audience' ) )
 			. EmailLayout::button( esc_url( $manage_subscription_url ), esc_html__( 'Manage your subscription', 'fair-audience' ) )
 			. EmailLayout::paragraph( esc_html__( 'If you did not ask for this, you can ignore this email.', 'fair-audience' ), EmailLayout::NOTE );

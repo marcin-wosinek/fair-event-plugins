@@ -11,6 +11,7 @@ use FairAudience\Database\ParticipantRepository;
 use FairAudience\Models\Participant;
 use FairAudience\Services\EmailService;
 use FairAudience\Services\MailingRequests;
+use FairAudience\Services\ParticipantProfiles;
 use WP_REST_Controller;
 use WP_REST_Server;
 use WP_REST_Request;
@@ -230,17 +231,16 @@ class AudienceSignupController extends WP_REST_Controller {
 		} else {
 			// Asking for the mailing grants nothing: the profile starts
 			// without permission, whatever was ticked.
-			$participant = new Participant();
-			$participant->populate(
+			$participant = ( new ParticipantProfiles( $this->participant_repository ) )->find_or_create_named(
+				$email,
 				array(
 					'name'      => $name,
 					'surname'   => $surname,
-					'email'     => $email,
 					'instagram' => $instagram,
 				)
 			);
 
-			if ( ! $participant->save() ) {
+			if ( ! $participant ) {
 				return $this->creation_failed();
 			}
 		}

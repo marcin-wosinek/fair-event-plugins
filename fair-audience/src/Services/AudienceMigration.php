@@ -284,7 +284,8 @@ class AudienceMigration {
 			$value            = trim( (string) ( $row[ $field ] ?? '' ) );
 			$values[ $field ] = $value;
 
-			if ( 'name' === $field && '' === $value ) {
+			// A profile may have no name when it has an email address.
+			if ( 'name' === $field && '' === $value && '' === trim( (string) ( $row['email'] ?? '' ) ) ) {
 				$errors[] = self::field_error( $field, __( 'The first name is required.', 'fair-audience' ) );
 			} elseif ( self::length( $value ) > self::MAX_LENGTHS[ $field ] ) {
 				$errors[] = self::field_error(

@@ -14,6 +14,7 @@ import {
 import { DataViews } from '@wordpress/dataviews';
 import SubmissionContext from '../components/SubmissionContext.js';
 import DeleteSubmissionDialog from '../components/DeleteSubmissionDialog.js';
+import { respondentName } from '../utils/respondent-name.js';
 import { sourceFormLabel } from '../utils/source-form.js';
 
 const DEFAULT_VIEW = {
@@ -156,7 +157,7 @@ export default function FormAnswers() {
 					<a
 						href={ `admin.php?page=fair-form-submission-detail&submission_id=${ item.id }` }
 					>
-						{ item.participant_name || '—' }
+						{ respondentName( item ) }
 					</a>
 				),
 				getValue: ( { item } ) => item.participant_name || '',

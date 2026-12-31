@@ -21,6 +21,7 @@ import ConfirmActionModal, {
 
 const memberName = ( person ) =>
 	`${ person.name || '' } ${ person.surname || '' }`.trim() ||
+	person.email ||
 	__( '(unnamed)', 'fair-audience-experimental' );
 
 export default function GroupDetail() {
@@ -386,18 +387,11 @@ export default function GroupDetail() {
 							<tbody>
 								{ members.map( ( member ) => {
 									const detailUrl = `admin.php?page=fair-audience-participant-detail&participant_id=${ member.id }`;
-									const fullName = `${ member.name || '' } ${
-										member.surname || ''
-									}`.trim();
 									return (
 										<tr key={ member.id }>
 											<td>
 												<a href={ detailUrl }>
-													{ fullName ||
-														__(
-															'(unnamed)',
-															'fair-audience-experimental'
-														) }
+													{ memberName( member ) }
 												</a>
 											</td>
 											<td>{ member.email || '—' }</td>
@@ -465,13 +459,15 @@ export default function GroupDetail() {
 							availableParticipants.map( ( participant ) => (
 								<CheckboxControl
 									key={ participant.id }
-									label={ `${ participant.name || '' } ${
-										participant.surname || ''
-									}${
-										participant.email
-											? ` (${ participant.email })`
-											: ''
-									}`.trim() }
+									label={
+										participant.email &&
+										memberName( participant ) !==
+											participant.email
+											? `${ memberName( participant ) } (${
+													participant.email
+												})`
+											: memberName( participant )
+									}
 									checked={ selectedParticipants.includes(
 										participant.id
 									) }

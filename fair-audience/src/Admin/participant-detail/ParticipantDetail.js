@@ -242,7 +242,11 @@ export default function ParticipantDetail() {
 				</a>
 			</p>
 			<div className="fair-audience-participant-detail__header">
-				<h1>{ fullName || __( 'Participant', 'fair-audience' ) }</h1>
+				<h1>
+					{ fullName ||
+						participant.email ||
+						__( 'Participant', 'fair-audience' ) }
+				</h1>
 				<div className="fair-audience-participant-detail__actions">
 					<Button
 						variant="secondary"

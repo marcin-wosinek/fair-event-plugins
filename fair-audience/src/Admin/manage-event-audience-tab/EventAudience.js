@@ -31,6 +31,7 @@ import {
 	batchFailureMessages,
 	useAdmission,
 } from '../components/useAdmission.js';
+import { eventRowName } from '../components/participantIdentity.js';
 import MultiParticipantSelector from 'fair-events-shared/src/participant-selection/MultiParticipantSelector.js';
 import {
 	eligibleSelection,
@@ -879,7 +880,7 @@ export default function EventAudience( {
 							'The check-in of %1$s (ticket %2$s) could not be saved. Try again.',
 							'fair-audience'
 						),
-						participant.participant_name,
+						eventRowName( participant ),
 						ticket.reference
 					),
 					detail: err?.message,
@@ -1162,6 +1163,7 @@ export default function EventAudience( {
 				/* translators: %s: participant name */
 				__( '%s was removed from this date.', 'fair-audience' ),
 				( removed.participant_name || '' ).trim() ||
+					removed.participant_email ||
 					__( 'The participant', 'fair-audience' )
 			)
 		);
@@ -1256,9 +1258,7 @@ export default function EventAudience( {
 							: '';
 				const shared = `
 						<td class="num" rowspan="${ span }">${ index + 1 }</td>
-						<td class="name" rowspan="${ span }">${ escape(
-							p.participant_name || ''
-						) }</td>
+						<td class="name" rowspan="${ span }">${ escape( eventRowName( p ) ) }</td>
 						<td class="role" rowspan="${ span }">${ escape(
 							LABEL_DISPLAY[ p.label ] || p.label || ''
 						) }</td>`;
@@ -1555,10 +1555,10 @@ export default function EventAudience( {
 				<a
 					href={ `admin.php?page=fair-audience-participant-detail&participant_id=${ p.participant_id }` }
 				>
-					{ p.participant_name || '—' }
+					{ eventRowName( p ) }
 				</a>
 			) : (
-				p.participant_name || '—'
+				eventRowName( p )
 			) }
 			{ p.is_series_pass && (
 				<span
@@ -2120,9 +2120,7 @@ export default function EventAudience( {
 								<tbody>
 									{ stalePending.map( ( p ) => (
 										<tr key={ p.id }>
-											<td>
-												{ p.participant_name || '—' }
-											</td>
+											<td>{ eventRowName( p ) }</td>
 											<td>
 												{ p.ticket_type_name ||
 													__( '—', 'fair-audience' ) }
@@ -2787,24 +2785,25 @@ export default function EventAudience( {
 												</span>
 												<div>
 													<strong>
-														{ p.name } { p.surname }
+														{ eventRowName( p ) }
 													</strong>
-													{ p.participant_email && (
-														<>
-															<br />
-															<span
-																style={ {
-																	color: '#666',
-																	fontSize:
-																		'12px',
-																} }
-															>
-																{
-																	p.participant_email
-																}
-															</span>
-														</>
-													) }
+													{ p.participant_name &&
+														p.participant_email && (
+															<>
+																<br />
+																<span
+																	style={ {
+																		color: '#666',
+																		fontSize:
+																			'12px',
+																	} }
+																>
+																	{
+																		p.participant_email
+																	}
+																</span>
+															</>
+														) }
 												</div>
 											</div>
 											<div
@@ -2933,7 +2932,7 @@ export default function EventAudience( {
 					title={ sprintf(
 						/* translators: %s: participant name */
 						__( 'Edit options — %s', 'fair-audience' ),
-						editingParticipant.participant_name
+						eventRowName( editingParticipant )
 					) }
 					onRequestClose={ handleCloseEditOptions }
 					style={ { maxWidth: '520px', width: '100%' } }
@@ -3223,7 +3222,7 @@ export default function EventAudience( {
 					title={ sprintf(
 						/* translators: %s: participant name */
 						__( 'Move signup — %s', 'fair-audience' ),
-						movingParticipant.participant_name
+						eventRowName( movingParticipant )
 					) }
 					onRequestClose={ handleCloseMoveModal }
 					style={ { maxWidth: '480px', width: '100%' } }

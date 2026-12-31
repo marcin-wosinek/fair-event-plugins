@@ -72,7 +72,7 @@ function renderModal( props = {} ) {
 }
 
 const typeName = ( value ) =>
-	fireEvent.change( screen.getByLabelText( 'Name *' ), {
+	fireEvent.change( screen.getByLabelText( 'Name' ), {
 		target: { value },
 	} );
 
@@ -108,7 +108,7 @@ describe( 'ParticipantEditModal', () => {
 			)
 		).toBeInTheDocument();
 		expect( window.alert ).not.toHaveBeenCalled();
-		expect( screen.getByLabelText( 'Name *' ) ).toHaveValue( 'Jane' );
+		expect( screen.getByLabelText( 'Name' ) ).toHaveValue( 'Jane' );
 		expect( onClose ).not.toHaveBeenCalled();
 		expect( onSaved ).not.toHaveBeenCalled();
 
@@ -175,7 +175,7 @@ describe( 'ParticipantEditModal', () => {
 			{ id: 77 },
 			{ complete: false, created: true }
 		);
-		expect( screen.getByLabelText( 'Name *' ) ).toHaveValue( 'Jane' );
+		expect( screen.getByLabelText( 'Name' ) ).toHaveValue( 'Jane' );
 		expect( screen.getByLabelText( 'Members' ) ).toBeChecked();
 
 		membersFail = false;
@@ -227,7 +227,7 @@ describe( 'ParticipantEditModal', () => {
 		);
 
 		await waitFor( () =>
-			expect( screen.getByLabelText( 'Name *' ) ).toHaveValue( 'Janet' )
+			expect( screen.getByLabelText( 'Name' ) ).toHaveValue( 'Janet' )
 		);
 	} );
 } );
@@ -478,7 +478,7 @@ describe( 'ParticipantEditModal — weekly preferences', () => {
 		expect(
 			await screen.findByLabelText( 'Send the weekly events summary' )
 		).toBeChecked();
-		expect( screen.getByLabelText( 'Name *' ) ).toHaveValue( 'Janet' );
+		expect( screen.getByLabelText( 'Name' ) ).toHaveValue( 'Janet' );
 
 		detailFails = true;
 		fireEvent.click(
@@ -515,7 +515,7 @@ describe( 'ParticipantEditModal — weekly preferences', () => {
 		feedsFail = false;
 		fireEvent.click( screen.getByRole( 'button', { name: 'Try again' } ) );
 		expect( await screen.findByLabelText( 'Workshops' ) ).toBeChecked();
-		expect( screen.getByLabelText( 'Name *' ) ).toHaveValue( 'Janet' );
+		expect( screen.getByLabelText( 'Name' ) ).toHaveValue( 'Janet' );
 		fireEvent.click( screen.getByLabelText( 'No event feeds' ) );
 
 		update();
@@ -584,7 +584,7 @@ describe( 'ParticipantEditModal — weekly preferences', () => {
 	it( 'leaves preferences out when adding a participant', async () => {
 		mockPreferences();
 		renderModal();
-		await screen.findByLabelText( 'Name *' );
+		await screen.findByLabelText( 'Name' );
 
 		expect(
 			screen.queryByText( 'Weekly summary' )

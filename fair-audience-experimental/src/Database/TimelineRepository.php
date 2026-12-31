@@ -31,7 +31,7 @@ class TimelineRepository {
 		return $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT ep.id, ep.event_id, ep.event_date_id, ep.label, ep.created_at,
-					p.name AS participant_name, p.surname AS participant_surname
+					p.name AS participant_name, p.surname AS participant_surname, p.email AS participant_email
 				FROM %i ep
 				LEFT JOIN %i p ON ep.participant_id = p.id
 				ORDER BY ep.created_at DESC
@@ -59,7 +59,7 @@ class TimelineRepository {
 		return $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT qs.id, qs.title, qs.event_date_id, qs.post_id, qs.participant_id, qs.created_at,
-					p.name AS participant_name, p.surname AS participant_surname
+					p.name AS participant_name, p.surname AS participant_surname, p.email AS participant_email
 				FROM %i qs
 				LEFT JOIN %i p ON qs.participant_id = p.id
 				ORDER BY qs.created_at DESC
@@ -151,7 +151,7 @@ class TimelineRepository {
 			$wpdb->prepare(
 				"SELECT fp.id, fp.fee_id, fp.participant_id, fp.amount, fp.paid_at,
 					f.name AS fee_name, f.currency,
-					p.name AS participant_name, p.surname AS participant_surname
+					p.name AS participant_name, p.surname AS participant_surname, p.email AS participant_email
 				FROM %i fp
 				LEFT JOIN %i f ON fp.fee_id = f.id
 				LEFT JOIN %i p ON fp.participant_id = p.id
@@ -236,7 +236,7 @@ class TimelineRepository {
 			return $wpdb->get_results(
 				$wpdb->prepare(
 					"SELECT t.id, t.participant_id, t.event_date_id, t.post_id, t.amount, t.currency, t.created_at, t.testmode,
-						p.name AS participant_name, p.surname AS participant_surname
+						p.name AS participant_name, p.surname AS participant_surname, p.email AS participant_email
 					FROM %i t
 					LEFT JOIN %i p ON t.participant_id = p.id
 					WHERE t.status = 'paid'
@@ -257,7 +257,7 @@ class TimelineRepository {
 		return $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT t.id, t.participant_id, t.event_date_id, t.post_id, t.amount, t.currency, t.created_at, t.testmode,
-					p.name AS participant_name, p.surname AS participant_surname
+					p.name AS participant_name, p.surname AS participant_surname, p.email AS participant_email
 				FROM %i t
 				LEFT JOIN %i p ON t.participant_id = p.id
 				WHERE t.status = 'paid'

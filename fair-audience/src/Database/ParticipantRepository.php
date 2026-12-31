@@ -116,6 +116,29 @@ class ParticipantRepository {
 	}
 
 	/**
+	 * Name a participant who has neither a name nor a surname. One who has
+	 * either is left as they are, also when they got it a moment ago.
+	 *
+	 * @param int    $id      Participant ID.
+	 * @param string $name    Name.
+	 * @param string $surname Surname.
+	 * @return bool Whether the participant was named.
+	 */
+	public function name_if_nameless( int $id, string $name, string $surname ): bool {
+		global $wpdb;
+
+		return (bool) $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET name = %s, surname = %s WHERE id = %d AND TRIM(name) = '' AND TRIM(COALESCE(surname, '')) = ''",
+				$this->get_table_name(),
+				$name,
+				$surname,
+				$id
+			)
+		);
+	}
+
+	/**
 	 * Get participant by email.
 	 *
 	 * @param string $email Email address.

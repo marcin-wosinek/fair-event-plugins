@@ -62,7 +62,9 @@ const STALE_PAYMENT_ERRORS = [
 const memberName = ( payment ) =>
 	`${ payment.participant_name || '' } ${
 		payment.participant_surname || ''
-	}`.trim();
+	}`.trim() ||
+	payment.participant_email ||
+	'';
 
 export default function FeeDetail() {
 	const urlParams = new URLSearchParams( window.location.search );
@@ -183,10 +185,7 @@ export default function FeeDetail() {
 			{
 				id: 'participant_name',
 				label: __( 'Name', 'fair-audience-experimental' ),
-				render: ( { item } ) =>
-					`${ item.participant_name || '' } ${
-						item.participant_surname || ''
-					}`.trim() || '—',
+				render: ( { item } ) => memberName( item ) || '—',
 				enableSorting: false,
 				enableHiding: false,
 			},
@@ -491,9 +490,7 @@ export default function FeeDetail() {
 			amount: Number.parseFloat( payment.amount ).toFixed( 2 ),
 			entry_date: new Date().toISOString().split( 'T' )[ 0 ],
 			description: fee
-				? `${ fee.name } — ${ payment.participant_name || '' } ${
-						payment.participant_surname || ''
-					}`.trim()
+				? `${ fee.name } — ${ memberName( payment ) }`
 				: '',
 			source_budget_id: '',
 			target_budget_id: fee?.budget_id ? fee.budget_id.toString() : '',
@@ -1744,11 +1741,7 @@ export default function FeeDetail() {
 				>
 					<p>
 						{ __( 'Participant:', 'fair-audience-experimental' ) }{ ' ' }
-						<strong>
-							{ `${ transferPayment.participant_name || '' } ${
-								transferPayment.participant_surname || ''
-							}`.trim() }
-						</strong>
+						<strong>{ memberName( transferPayment ) }</strong>
 					</p>
 
 					<TextControl

@@ -89,6 +89,7 @@ function RemoveOneParticipantModal( {
 
 	const name =
 		( participant.participant_name || '' ).trim() ||
+		participant.participant_email ||
 		__( 'this participant', 'fair-audience' );
 	const isBlocked = blockers.length > 0;
 

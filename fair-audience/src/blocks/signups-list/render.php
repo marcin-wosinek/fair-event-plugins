@@ -12,18 +12,18 @@ defined( 'WPINC' ) || die;
 
 use FairAudience\Services\ParticipantToken;
 
-/**
- * Check if the current viewer has group permission to view signups.
- *
- * Identifies the viewer via participant_token (URL) or logged-in WP user,
- * then checks if the viewer's participant belongs to a group that has
- * view_signups or manage_signups permission for this event's event_date.
- *
- * @param int                                          $event_id        Event post ID.
- * @param \FairAudience\Database\ParticipantRepository $participant_repo Participant repository.
- * @return bool True if viewer has permission.
- */
 if ( ! function_exists( 'fair_audience_check_signup_permission' ) ) {
+	/**
+	 * Check if the current viewer has group permission to view signups.
+	 *
+	 * Identifies the viewer via participant_token (URL) or logged-in WP user,
+	 * then checks if the viewer's participant belongs to a group that has
+	 * view_signups or manage_signups permission for this event's event_date.
+	 *
+	 * @param int                                          $event_id        Event post ID.
+	 * @param \FairAudience\Database\ParticipantRepository $participant_repo Participant repository.
+	 * @return bool True if viewer has permission.
+	 */
 	function fair_audience_check_signup_permission( $event_id, $participant_repo ) {
 		// Need fair-events for event_date lookup, group permission rules, and
 		// fair-audience-experimental for group membership.
@@ -184,8 +184,10 @@ if ( ! function_exists( 'fair_audience_check_signup_permission' ) ) {
 				<?php foreach ( $signed_up_participants as $participant ) : ?>
 					<?php
 					$display_name = trim( $participant->name . ' ' . $participant->surname );
-					if ( empty( $display_name ) ) {
-						$display_name = $participant->email;
+					if ( '' === $display_name ) {
+						// Any signed-in visitor sees this list, so an email
+						// address never stands in for a missing name.
+						$display_name = __( 'Participant', 'fair-audience' );
 					}
 					$avatar_url = get_avatar_url( $participant->email, array( 'size' => 96 ) );
 					?>

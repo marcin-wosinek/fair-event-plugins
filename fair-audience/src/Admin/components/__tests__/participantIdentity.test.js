@@ -4,6 +4,7 @@
  * apart.
  */
 import {
+	eventRowName,
 	identifyParticipants,
 	participantLabel,
 	personFromEventRow,
@@ -21,6 +22,21 @@ describe( 'participantLabel', () => {
 		expect( participantLabel( { id: 7, name: '', email: '' } ) ).toBe(
 			'Participant #7'
 		);
+	} );
+} );
+
+describe( 'eventRowName', () => {
+	it( 'shows the email of a participant without a name', () => {
+		const row = {
+			participant_id: 7,
+			participant_name: 'Jane Doe',
+			participant_email: 'j@x.test',
+		};
+		expect( eventRowName( row ) ).toBe( 'Jane Doe' );
+		expect( eventRowName( { ...row, participant_name: '' } ) ).toBe(
+			'j@x.test'
+		);
+		expect( eventRowName( { participant_id: null } ) ).toBe( '—' );
 	} );
 } );
 

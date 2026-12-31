@@ -9,8 +9,8 @@ namespace FairAudience\API;
 
 use FairAudience\Database\EventParticipantRepository;
 use FairAudience\Database\ParticipantRepository;
-use FairAudience\Models\Participant;
 use FairAudience\Services\EmailService;
+use FairAudience\Services\ParticipantProfiles;
 use FairAudience\Services\ParticipantToken;
 use WP_REST_Controller;
 use WP_REST_Server;
@@ -185,24 +185,15 @@ class EventInterestController extends WP_REST_Controller {
 		}
 		$this->increment_rate_limit( $email );
 
-		// Resolve or create the participant. Identity is the email address —
-		// matches the pattern used by MailingSignupController.
-		$participant = $this->participant_repository->get_by_email( $email );
+		// Resolve or create the participant. Identity is the email address,
+		// and the form's name field is optional.
+		$participant = ( new ParticipantProfiles( $this->participant_repository ) )->find_or_create( $email, array( 'name' => $name ) );
 		if ( ! $participant ) {
-			$participant = new Participant();
-			$participant->populate(
-				array(
-					'name'  => $name,
-					'email' => $email,
-				)
+			return new WP_Error(
+				'creation_failed',
+				__( 'Failed to register interest. Please try again.', 'fair-audience' ),
+				array( 'status' => 500 )
 			);
-			if ( ! $participant->save() ) {
-				return new WP_Error(
-					'creation_failed',
-					__( 'Failed to register interest. Please try again.', 'fair-audience' ),
-					array( 'status' => 500 )
-				);
-			}
 		}
 
 		// Upsert the EventParticipant row.
