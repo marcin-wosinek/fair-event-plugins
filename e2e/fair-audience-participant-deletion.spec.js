@@ -5,9 +5,12 @@
  * failed stays selected for a retry, and the participant page returns to
  * the list once its profile is gone. Profiles left behind by a failed run
  * are removed by address.
+ *
+ * Records another plugin can't clean up yet stay listed under Data cleanup
+ * until it returns and the cleanup is retried (#2943).
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './support/plugin-state.js';
 import { eventFixtures, runTeardown } from './support/event-fixtures.js';
 import { apiFetch, openAdminApi } from './support/wp-admin.js';
 
@@ -36,10 +39,15 @@ test.describe( 'Fair Audience — delete participant profiles', () => {
 		{ name: 'Solo', email: `solo-${ stamp }@example.test` },
 		{ name: 'Detail', email: `detail-${ stamp }@example.test` },
 	];
+	const waitingEmail = `waiting-${ stamp }@example.test`;
 	const ids = [];
 	const phoneEmail = `phone-${ stamp }@example.test`;
 	const fixtures = eventFixtures();
-	for ( const { email } of [ ...people, { email: phoneEmail } ] ) {
+	for ( const { email } of [
+		...people,
+		{ email: phoneEmail },
+		{ email: waitingEmail },
+	] ) {
 		fixtures.participantEmail( email );
 	}
 
@@ -93,7 +101,10 @@ test.describe( 'Fair Audience — delete participant profiles', () => {
 		await expect( rows().first() ).toBeVisible();
 	};
 
-	const openBulkDelete = async ( names ) => {
+	const openBulkDelete = async (
+		names,
+		title = 'Delete participant profiles'
+	) => {
 		for ( const name of names ) {
 			const matching = rows().filter( {
 				hasText: `${ name } ${ surname }`,
@@ -111,9 +122,7 @@ test.describe( 'Fair Audience — delete participant profiles', () => {
 		await adminPage
 			.getByRole( 'button', { name: 'Delete', exact: true } )
 			.click();
-		const dialog = adminPage.getByRole( 'dialog', {
-			name: 'Delete participant profiles',
-		} );
+		const dialog = adminPage.getByRole( 'dialog', { name: title } );
 		await expect( dialog ).toBeVisible();
 		return dialog;
 	};
@@ -257,6 +266,84 @@ test.describe( 'Fair Audience — delete participant profiles', () => {
 		} finally {
 			await adminPage.setViewportSize( viewport );
 		}
+	} );
+
+	test( 'lists what an inactive plugin still has to do, and finishes it on its return', async ( {
+		pluginState,
+	} ) => {
+		const { id } = await apiFetch( adminPage, {
+			path: '/fair-audience/v1/participants',
+			method: 'POST',
+			data: { name: 'Waiting', surname, email: waitingEmail },
+		} );
+		await apiFetch( adminPage, {
+			path: '/fair-e2e/v1/data-deletion/form-responses',
+			method: 'POST',
+			data: {
+				participant_id: id,
+				form_id: 'cleanup-view',
+				answers: [ { value: 'Synthetic' } ],
+			},
+		} );
+		pluginState.deactivate( 'fair-form' );
+
+		await openList();
+		const dialog = await openBulkDelete(
+			[ 'Waiting' ],
+			`Delete participant — Waiting ${ surname }`
+		);
+		const erase = dialog.getByRole( 'checkbox', {
+			name: 'Erase linked form responses',
+		} );
+		await expect( erase ).not.toBeChecked();
+		await expect( dialog ).toContainText(
+			'you can only delete them one by one in Fair Form'
+		);
+		await erase.focus();
+		await adminPage.keyboard.press( 'Space' );
+		await expect( erase ).toBeChecked();
+		await dialog
+			.getByRole( 'button', { name: 'Delete participant' } )
+			.click();
+		await expect( dialog ).toBeHidden();
+		expect( await exists( id ) ).toBe( false );
+		await expect(
+			adminPage
+				.getByText( /of deleted profiles?|of a deleted profile/ )
+				.first()
+		).toBeVisible();
+
+		// The whole view works from the keyboard.
+		const opener = adminPage.getByRole( 'button', {
+			name: 'Data cleanup',
+		} );
+		await opener.focus();
+		await adminPage.keyboard.press( 'Enter' );
+		const cleanup = adminPage.getByRole( 'dialog', {
+			name: 'Data cleanup',
+		} );
+		const entry = cleanup.getByRole( 'group', {
+			name: `Profile #${ id }`,
+		} );
+		await expect( entry ).toContainText(
+			'Erase the linked form responses'
+		);
+		await expect( entry ).toContainText( 'Activate Fair Form' );
+		await expect( entry ).not.toContainText( waitingEmail );
+
+		const retry = cleanup.getByRole( 'button', { name: 'Try again now' } );
+		await retry.focus();
+		await adminPage.keyboard.press( 'Enter' );
+		await expect( cleanup ).toContainText( 'still pending' );
+		await expect( entry ).toBeVisible();
+
+		pluginState.activate( 'fair-form' );
+		await retry.focus();
+		await adminPage.keyboard.press( 'Enter' );
+		await expect( entry ).toBeHidden();
+		await adminPage.keyboard.press( 'Escape' );
+		await expect( cleanup ).toBeHidden();
+		await expect( opener ).toBeFocused();
 	} );
 
 	// Last: the page it leaves behind was reached by a script redirect, which

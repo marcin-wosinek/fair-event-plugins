@@ -130,20 +130,22 @@ including a populated one whose origin is unknown.
 
 An empty link can mean that Fair Audience was inactive, that the date had no
 post, that the registration predates links, or that the link was cleared on
-purpose. The row doesn't say which. A matching email doesn't settle it either:
-addresses are shared and reused, and controlling one today doesn't prove who
-registered then.
+purpose. `participant_link_state` says which for newer registrations, and
+`unknown` for older ones
+([states](./BUSINESS_DATA_OWNERSHIP.md#removing-a-person-from-other-records)).
+A matching email doesn't settle it: addresses are shared and reused, and
+controlling one today doesn't prove who registered then.
 
 Linking a historical registration needs evidence that its link was never
-populated, and a check of the person's identity. No registration carries that
-evidence yet, so none is eligible. #2943 decides how a cleared link is marked,
-and #2929 covers payments. A feature that links historical registrations starts
+populated, and a check of the person's identity. The state `never_linked` is
+the first part only. #2929 covers payments. A feature that links historical registrations starts
 from those rules.
 
 **After a profile is deleted or anonymized,** a new registration with the same
 email gets a new profile, or reuses one that exists by then. Older
-registrations don't follow. Anonymization clears their names, email and link.
-Deletion by an organizer leaves the old ID in place for now (E11).
+registrations don't follow. Anonymization clears their names, email and link;
+deletion by an organizer clears the link only. Either way the link is marked
+`cleared` and stays empty.
 
 ### Mixed plugin versions
 

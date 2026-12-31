@@ -17,7 +17,7 @@ class Schema {
 	/**
 	 * Database version
 	 */
-	const DB_VERSION = '3.69.0';
+	const DB_VERSION = '3.70.0';
 
 	/**
 	 * Get the SQL for creating the fair_event_dates table
@@ -506,7 +506,9 @@ class Schema {
 	 * a purchase whose registration an administrator deleted: the row, its
 	 * tickets and its payments stay as purchase history, with the status
 	 * `cancelled`, and it never admits anyone again
-	 * (REGISTRATION_DELETION.md).
+	 * (REGISTRATION_DELETION.md). participant_link_state says why
+	 * participant_id is empty (#2943, FairEventsShared LinkState); the
+	 * ticket and transfer tables have the same for each of their links.
 	 *
 	 * @return string SQL statement for creating the table.
 	 */
@@ -530,6 +532,7 @@ class Schema {
 			transaction_id BIGINT UNSIGNED DEFAULT NULL,
 			payment_expires_at DATETIME DEFAULT NULL,
 			participant_id BIGINT UNSIGNED DEFAULT NULL,
+			participant_link_state VARCHAR(20) NOT NULL DEFAULT 'unknown',
 			over_capacity TINYINT(1) NOT NULL DEFAULT 0,
 			legacy_event_participant_id BIGINT UNSIGNED DEFAULT NULL,
 			attendance_removed_at DATETIME DEFAULT NULL,
@@ -734,6 +737,8 @@ class Schema {
 			status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
 			purchaser_participant_id BIGINT UNSIGNED DEFAULT NULL,
 			holder_participant_id BIGINT UNSIGNED DEFAULT NULL,
+			purchaser_link_state VARCHAR(20) NOT NULL DEFAULT 'unknown',
+			holder_link_state VARCHAR(20) NOT NULL DEFAULT 'unknown',
 			attended_at DATETIME DEFAULT NULL,
 			deleted_at DATETIME DEFAULT NULL,
 			attendance_removed_at DATETIME DEFAULT NULL,
@@ -808,6 +813,8 @@ class Schema {
 			ticket_id BIGINT UNSIGNED NOT NULL,
 			from_participant_id BIGINT UNSIGNED DEFAULT NULL,
 			to_participant_id BIGINT UNSIGNED DEFAULT NULL,
+			from_link_state VARCHAR(20) NOT NULL DEFAULT 'unknown',
+			to_link_state VARCHAR(20) NOT NULL DEFAULT 'unknown',
 			user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL,
 			PRIMARY KEY (id),

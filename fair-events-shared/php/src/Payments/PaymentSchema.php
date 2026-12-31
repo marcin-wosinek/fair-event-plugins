@@ -34,7 +34,7 @@ class PaymentSchema {
 	/**
 	 * Current shared schema version.
 	 */
-	const VERSION = '31.0';
+	const VERSION = '33.0';
 
 	/**
 	 * Site option holding the shared schema version reached so far.
@@ -75,6 +75,7 @@ class PaymentSchema {
 		'22.0' => 'step_fee_cap_index',
 		'30.0' => 'step_ticket_buyer_email',
 		'31.0' => 'step_provider_mode',
+		'33.0' => 'step_participant_link_state',
 	);
 
 	/**
@@ -91,6 +92,7 @@ class PaymentSchema {
 		'15.0' => 'participant_id',
 		'20.0' => 'access_token',
 		'31.0' => 'provider_mode',
+		'33.0' => 'participant_link_state',
 	);
 
 	/**
@@ -624,5 +626,16 @@ class PaymentSchema {
 	 */
 	private static function step_provider_mode() {
 		return PaymentTables::has_column( PaymentTables::transactions(), 'provider_mode' );
+	}
+
+	/**
+	 * Version 33.0 (#2943): participant_link_state, added by the table
+	 * definition. Nobody recorded why older empty links are empty, so they
+	 * stay unknown and are never matched automatically.
+	 *
+	 * @return bool
+	 */
+	private static function step_participant_link_state() {
+		return PaymentTables::has_column( PaymentTables::transactions(), 'participant_link_state' );
 	}
 }

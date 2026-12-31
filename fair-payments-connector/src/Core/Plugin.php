@@ -70,6 +70,9 @@ class Plugin {
 		// Shared REST API endpoints (block renderer).
 		new \FairEventsShared\API\RestHooks();
 
+		// Clear deleted participants from transactions (#2943).
+		\FairEventsShared\Participants\CleanupOwner::register( \FairEventsShared\Participants\LinkedRecords::PAYMENTS );
+
 		$this->load_admin();
 		$this->load_settings();
 		$this->load_notifications();

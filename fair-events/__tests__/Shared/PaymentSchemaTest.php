@@ -22,7 +22,7 @@ class PaymentSchemaTest extends TestCase {
 	/**
 	 * Columns of a transactions table at Connector v31.
 	 */
-	const CURRENT_COLUMNS = array( 'id', 'mollie_payment_id', 'post_id', 'event_date_id', 'user_id', 'participant_id', 'amount', 'currency', 'application_fee', 'mollie_fee', 'status', 'payment_initiated_at', 'testmode', 'provider_mode', 'description', 'redirect_url', 'webhook_url', 'checkout_url', 'metadata', 'access_token', 'created_at', 'updated_at' );
+	const CURRENT_COLUMNS = array( 'id', 'mollie_payment_id', 'post_id', 'event_date_id', 'user_id', 'participant_id', 'participant_link_state', 'amount', 'currency', 'application_fee', 'mollie_fee', 'status', 'payment_initiated_at', 'testmode', 'provider_mode', 'description', 'redirect_url', 'webhook_url', 'checkout_url', 'metadata', 'access_token', 'created_at', 'updated_at' );
 
 	/**
 	 * The previous $wpdb.
@@ -136,7 +136,7 @@ class PaymentSchemaTest extends TestCase {
 	 * Only the shared steps past a version are pending, in order.
 	 */
 	public function test_pending_steps_are_the_shared_steps_after_the_version() {
-		$this->assertSame( array( '30.0', '31.0' ), PaymentSchema::pending_steps( '25.0' ) );
+		$this->assertSame( array( '30.0', '31.0', '33.0' ), PaymentSchema::pending_steps( '25.0' ) );
 		$this->assertSame( array(), PaymentSchema::pending_steps( PaymentSchema::VERSION ) );
 		$this->assertCount( count( PaymentSchema::STEPS ), PaymentSchema::pending_steps( '1.0' ) );
 	}

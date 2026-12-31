@@ -7,6 +7,7 @@
 
 namespace FairFinance\Services;
 
+use FairEventsShared\Participants\LinkState;
 use FairPaymentsConnector\Settlements\ReportDecimal as Exact;
 
 defined( 'WPINC' ) || die;
@@ -228,7 +229,9 @@ class AllocationPlanner {
 			$single = self::outcome( self::SINGLE, __( 'One transaction explains this bank entry, so no split is needed.', 'fair-finance' ), $plan, $method );
 			return 'transaction' === $plan[0]['kind'] ? $single : self::outcome( self::UNSUPPORTED, __( 'There is no supported evidence to allocate.', 'fair-finance' ) );
 		}
-		$classified = ! empty( $entry['budget_id'] ) || ! empty( $entry['event_url'] ) || ! empty( $entry['event_date_id'] ) || ! empty( $entry['tag'] ) || ! empty( $entry['participant_id'] );
+		$classified = ! empty( $entry['budget_id'] ) || ! empty( $entry['event_url'] ) || ! empty( $entry['event_date_id'] ) || ! empty( $entry['tag'] ) || ! empty( $entry['participant_id'] )
+			// Removing its participant doesn't make a classified entry a new one (#2943).
+			|| LinkState::CLEARED === ( $entry['participant_link_state'] ?? '' );
 		if ( $classified ) {
 			return self::outcome( self::UNSUPPORTED, __( 'This bank entry already has a budget, event, tag or participant. It is kept as it is; split it manually if needed.', 'fair-finance' ), $plan, $method );
 		}

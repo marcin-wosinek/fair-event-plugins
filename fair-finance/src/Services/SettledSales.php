@@ -549,11 +549,13 @@ class SettledSales {
 				$source,
 				$target,
 				array(
-					'description'    => self::transfer_description( $input['description'] ),
-					'event_date_id'  => $input['event_date_id'],
-					'event_url'      => $replaced->event_url ?? null,
-					'participant_id' => $replaced->participant_id ?? null,
-					'tag'            => $replaced->tag ?? null,
+					'description'            => self::transfer_description( $input['description'] ),
+					'event_date_id'          => $input['event_date_id'],
+					'event_url'              => $replaced->event_url ?? null,
+					'participant_id'         => $replaced->participant_id ?? null,
+					// A participant removed from the replaced income stays removed.
+					'participant_link_state' => $replaced->participant_link_state ?? null,
+					'tag'                    => $replaced->tag ?? null,
 				)
 			);
 			$written     = $transfer_id;

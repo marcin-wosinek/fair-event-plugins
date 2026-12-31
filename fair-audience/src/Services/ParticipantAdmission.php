@@ -77,6 +77,10 @@ class ParticipantAdmission {
 			return $replayed;
 		}
 
+		if ( ! $this->has_active_profile( $participant_id ) ) {
+			return self::no_active_profile();
+		}
+
 		$add = function () use ( $event_id, $event_date_id, $participant_id ) {
 			if ( $this->event_participant_repo->get_by_event_date_and_participant( $event_date_id, $participant_id ) ) {
 				return self::already_added();
@@ -116,6 +120,9 @@ class ParticipantAdmission {
 		}
 		if ( ! $relationship ) {
 			return self::not_listed();
+		}
+		if ( ! $this->has_active_profile( $participant_id ) ) {
+			return self::no_active_profile();
 		}
 
 		// What the relationship says once the changes are saved decides the
@@ -231,6 +238,33 @@ class ParticipantAdmission {
 		ksort( $changes );
 
 		return array( 'action' => 'sign_up' ) + $changes;
+	}
+
+	/**
+	 * Whether the participant still has a profile whose personal data wasn't
+	 * deleted. Without one Fair Events creates no ticket, so the role must
+	 * not be saved either (#2943).
+	 *
+	 * @param int $participant_id Participant ID.
+	 * @return bool
+	 */
+	private function has_active_profile( $participant_id ) {
+		$profile = $this->participant_repo->get_by_id( $participant_id );
+
+		return $profile && ! $profile->anonymized_at;
+	}
+
+	/**
+	 * The refusal for someone whose personal data was deleted.
+	 *
+	 * @return WP_Error
+	 */
+	private static function no_active_profile() {
+		return new WP_Error(
+			'participant_anonymized',
+			__( 'The personal data of this profile was deleted. Add a new participant instead.', 'fair-audience' ),
+			array( 'status' => 409 )
+		);
 	}
 
 	/**

@@ -95,6 +95,10 @@ namespace FairEvents {
 		}
 		// Install database tables.
 		\FairEvents\Database\Installer::install();
+		// Profiles may have been deleted while this plugin was inactive, so its
+		// participant links are examined again (#2943). Named literally: shared
+		// classes aren't available during activation.
+		delete_option( 'fair_participant_link_repair_fair-events' );
 		// Trigger post type registration.
 		\FairEvents\PostTypes\Event::register();
 		// Clear the permalinks after the post type has been registered.

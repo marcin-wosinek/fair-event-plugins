@@ -13,6 +13,7 @@
 
 import { request } from '@playwright/test';
 import { test, expect } from './support/plugin-state.js';
+import { runScript } from './support/wp-cli.js';
 
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.WP_ADMIN_PASSWORD || 'password';
@@ -666,16 +667,24 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 		await expectDeleted( subscriber );
 	} );
 
-	test( 'without Fair Form the profile is still deleted', async ( {
+	test( 'without Fair Form the profile is still deleted, and its responses once Fair Form returns', async ( {
 		page,
 		pluginState,
 	} ) => {
 		const subscriber = await createSubscriber();
+		const response = await createResponse( {
+			participant_id: subscriber.id,
+			form_id: 'deletion-inactive',
+			answers: [ { value: 'Waiting' } ],
+		} );
 		pluginState.deactivate( 'fair-form' );
 
 		await page.goto( subscriber.url );
 		const dialog = await openDialog( page );
 		await expect( dialog ).not.toContainText( 'questionnaire answers' );
+		await expect( dialog ).toContainText(
+			'Some of your data is stored by a part of this site that is switched off at the moment.'
+		);
 		await page.keyboard.press( 'Escape' );
 		await confirmDeletion( page );
 
@@ -683,6 +692,21 @@ test.describe( 'Manage-subscription page — delete my data', () => {
 			page.locator( '.fair-audience-subscription-message.success' )
 		).toBeVisible();
 		await expectDeleted( subscriber );
+
+		pluginState.activate( 'fair-form' );
+		expect( await storedResponses( [ response ] ) ).toEqual( {
+			[ response ]: {
+				submission: true,
+				participant_id: subscriber.id,
+				answers: [ 'Waiting' ],
+			},
+		} );
+		runScript(
+			'participant-cleanup.php',
+			'E2E_PARTICIPANT_CLEANUP',
+			'cron'
+		);
+		await expectErased( [ response ] );
 	} );
 
 	test( 'without scripting the confirmation is a page of its own', async ( {

@@ -63,6 +63,9 @@ class Plugin {
 		\FairFinance\Services\SettlementReconciliation::register_guards();
 		\FairFinance\Services\SettledSales::register_hooks();
 
+		// Clear deleted participants from financial entries (#2943).
+		\FairEventsShared\Participants\CleanupOwner::register( \FairEventsShared\Participants\LinkedRecords::FINANCE );
+
 		// Settlement reconciliation needs to read Mollie settlements, so ask
 		// Fair Payments Connector to request that permission when connecting.
 		add_filter( 'fair_payment_request_settlement_access', '__return_true' );
@@ -124,6 +127,11 @@ class Plugin {
 	 */
 	public static function activate() {
 		Schema::create_tables();
+
+		// Profiles may have been deleted while this plugin was inactive, so its
+		// participant links are examined again (#2943). Named literally: shared
+		// classes aren't available during activation.
+		delete_option( 'fair_participant_link_repair_fair-finance' );
 	}
 
 	/**

@@ -38,6 +38,7 @@ class Schema {
 			status ENUM('pending', 'confirmed') NOT NULL DEFAULT 'confirmed',
 			wp_user_id BIGINT UNSIGNED DEFAULT NULL,
 			unlogged_withdrawals TEXT DEFAULT NULL COMMENT 'JSON consent log entries still to be written',
+			anonymized_at DATETIME DEFAULT NULL COMMENT 'UTC, set when the personal data was deleted',
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),
@@ -171,6 +172,31 @@ class Schema {
 			resolved_at DATETIME DEFAULT NULL COMMENT 'UTC',
 			PRIMARY KEY  (participant_id),
 			KEY idx_expires_at (expires_at)
+		) ENGINE=InnoDB $charset_collate;";
+	}
+
+	/**
+	 * Get SQL for creating the participant cleanup queue (#2943).
+	 *
+	 * @return string SQL statement.
+	 */
+	public static function get_participant_cleanup_table_sql() {
+		global $wpdb;
+
+		$table_name      = $wpdb->prefix . 'fair_audience_participant_cleanup';
+		$charset_collate = $wpdb->get_charset_collate();
+
+		return "CREATE TABLE $table_name (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			participant_id BIGINT UNSIGNED NOT NULL,
+			plugin VARCHAR(50) NOT NULL,
+			action VARCHAR(20) NOT NULL,
+			status VARCHAR(20) NOT NULL,
+			created_at DATETIME NOT NULL COMMENT 'UTC',
+			attempted_at DATETIME DEFAULT NULL COMMENT 'UTC, last attempt',
+			PRIMARY KEY  (id),
+			UNIQUE KEY idx_participant_plugin (participant_id, plugin),
+			KEY idx_status (status)
 		) ENGINE=InnoDB $charset_collate;";
 	}
 

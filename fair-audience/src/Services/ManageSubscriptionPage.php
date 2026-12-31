@@ -364,7 +364,7 @@ class ManageSubscriptionPage {
 	 * @return bool
 	 */
 	public static function is_anonymized( $participant ): bool {
-		return 'Deleted' === $participant->name && '' === (string) $participant->email;
+		return ! empty( $participant->anonymized_at ) || ( 'Deleted' === $participant->name && '' === (string) $participant->email );
 	}
 
 	/**
@@ -373,12 +373,13 @@ class ManageSubscriptionPage {
 	 * Mirrors ParticipantAnonymizationService::anonymize(), including which
 	 * integrations it reaches.
 	 *
+	 * @param int $participant_id Participant, to tell whether a plugin that isn't running stores data; 0 for unknown.
 	 * @return array {
 	 *     @type string[] $changed Sentences about data that is deleted or cleared.
 	 *     @type string[] $kept    Sentences about records that stay.
 	 * }
 	 */
-	public static function deletion_scope(): array {
+	public static function deletion_scope( int $participant_id = 0 ): array {
 		$changed = array(
 			__( 'Your name, email address, phone number and Instagram handle are deleted from your profile.', 'fair-audience' ),
 			__( 'Your email preferences, the history of your mailing consent and pending confirmation links are deleted.', 'fair-audience' ),
@@ -398,6 +399,10 @@ class ManageSubscriptionPage {
 		) {
 			$changed[] = __( 'Your name and email address are deleted from your event signups.', 'fair-audience' );
 			$kept[]    = __( 'Your event signups and tickets are kept, but are no longer connected to your profile.', 'fair-audience' );
+		}
+
+		if ( $participant_id > 0 && array_diff_key( LegacyAnonymizedProfiles::records( $participant_id ), ParticipantCleanup::handlers() ) ) {
+			$kept[] = __( 'Some of your data is stored by a part of this site that is switched off at the moment. It is kept until that part is switched on again, and then deleted or disconnected from your profile.', 'fair-audience' );
 		}
 
 		$kept[] = __( 'Records of the events you took part in and payment records are kept and may still contain your details.', 'fair-audience' );

@@ -8,8 +8,8 @@
  * activity through fair-audience/v1/participants/{id}/activity; the
  * purchases each transaction pays for come from Fair Events' payment links
  * (the Fair Audience ledger is retired, #2254). History and
- * conflicts production data can hold, a repeated callback, the repair and
- * Fair Audience being inactive are driven through the test-only
+ * conflicts production data can hold, a repeated callback and Fair Audience
+ * being inactive are driven through the test-only
  * fair-e2e/v1/transaction-participants routes.
  */
 
@@ -493,18 +493,30 @@ test.describe
 		expect( await paymentAdminPerson( purchase.transactionId ) ).toBeNull();
 	} );
 
-	test( 'the repair links unambiguous history and leaves ambiguous or conflicting records unchanged', async () => {
-		// Unambiguous: the link was never written.
-		const unlinked = await state(
+	test( 'a repeated callback fills only a link known to never have had a participant', async () => {
+		const { participant_id: participantId } = await state(
 			returning.transactionId,
 			returning.signupIds
 		);
-		await setTransaction( {
-			transaction_id: returning.transactionId,
-			participant_id: 0,
-		} );
+		expect( participantId ).toBeTruthy();
 
-		// Ambiguous: the series purchase's signups name different people.
+		for ( const [ linkState, expected ] of [
+			[ 'unknown', null ],
+			[ 'cleared', null ],
+			[ 'never_linked', participantId ],
+		] ) {
+			await setTransaction( {
+				transaction_id: returning.transactionId,
+				participant_id: 0,
+				link_state: linkState,
+			} );
+			await replay( returning.transactionId, returning.signupIds );
+			const after = await state( returning.transactionId );
+			expect( after.participant_id, linkState ).toBe( expected );
+		}
+	} );
+
+	test( 'signups naming different people never decide a transaction', async () => {
 		const other = await createParticipant( uniqueEmail( 'ambiguous' ) );
 		const signupRes = await api.post(
 			'/wp-json/fair-e2e/v1/transaction-participants/signup',
@@ -520,37 +532,12 @@ test.describe
 		await setTransaction( {
 			transaction_id: seriesPurchase.transactionId,
 			participant_id: 0,
+			link_state: 'never_linked',
 		} );
 
-		// Conflicting: linked to someone other than its signup's participant.
-		const conflicting = await state(
-			signedUp.transactionId,
-			signedUp.signupIds
-		);
-		await setTransaction( {
-			transaction_id: signedUp.transactionId,
-			participant_id: other,
-		} );
-
-		const repairRes = await api.post(
-			'/wp-json/fair-e2e/v1/transaction-participants/repair',
-			{ headers: adminHeaders }
-		);
-		const summary = await repairRes.json();
-		expect( repairRes.ok(), JSON.stringify( summary ) ).toBeTruthy();
-		expect( summary.done_at ).toBeTruthy();
-		expect( summary.repaired ).toBeGreaterThanOrEqual( 1 );
-		expect( summary.skipped ).toBeGreaterThanOrEqual( 2 );
-
-		const repaired = await state( returning.transactionId );
-		expect( repaired.participant_id ).toBe( unlinked.participant_id );
-		expect( repaired.links ).toEqual( unlinked.links );
-
-		const ambiguous = await state( seriesPurchase.transactionId );
-		expect( ambiguous.participant_id ).toBeNull();
-
-		const conflict = await state( signedUp.transactionId );
-		expect( conflict.participant_id ).toBe( other );
-		expect( conflicting.participant_id ).not.toBe( other );
+		await replay( seriesPurchase.transactionId, seriesPurchase.signupIds );
+		expect(
+			( await state( seriesPurchase.transactionId ) ).participant_id
+		).toBeNull();
 	} );
 } );

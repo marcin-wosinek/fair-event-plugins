@@ -7,6 +7,8 @@
 
 namespace FairEvents\Models;
 
+use FairEventsShared\Participants\LinkState;
+
 defined( 'WPINC' ) || die;
 
 /**
@@ -308,6 +310,7 @@ class EventTicket {
 		}
 
 		$participant_id = ! empty( $signup->participant_id ) ? (int) $signup->participant_id : null;
+		$link_state     = LinkState::for_new( $participant_id, $signup->participant_link_state ?? LinkState::UNKNOWN );
 		$created        = 0;
 
 		for ( $position = 1; $position <= $quantity; $position++ ) {
@@ -317,7 +320,7 @@ class EventTicket {
 
 			$inserted = $wpdb->query(
 				$wpdb->prepare(
-					'INSERT IGNORE INTO %i (reference, signup_id, unit_position, event_date_id, ticket_type_id, status, purchaser_participant_id, holder_participant_id, created_at) VALUES (%s, %d, %d, %d, NULLIF(%d, 0), %s, NULLIF(%d, 0), NULLIF(%d, 0), %s)',
+					'INSERT IGNORE INTO %i (reference, signup_id, unit_position, event_date_id, ticket_type_id, status, purchaser_participant_id, holder_participant_id, purchaser_link_state, holder_link_state, created_at) VALUES (%s, %d, %d, %d, NULLIF(%d, 0), %s, NULLIF(%d, 0), NULLIF(%d, 0), %s, %s, %s)',
 					self::table(),
 					self::generate_reference(),
 					$signup_id,
@@ -327,6 +330,8 @@ class EventTicket {
 					(string) ( $signup->status ?? 'confirmed' ),
 					(int) $participant_id,
 					(int) $participant_id,
+					$link_state,
+					$link_state,
 					current_time( 'mysql' )
 				)
 			);
@@ -495,9 +500,10 @@ class EventTicket {
 
 		return false !== $wpdb->query(
 			$wpdb->prepare(
-				'UPDATE %i SET holder_participant_id = %d WHERE id = %d',
+				'UPDATE %i SET holder_participant_id = %d, holder_link_state = %s WHERE id = %d',
 				self::table(),
 				$participant_id,
+				LinkState::LINKED,
 				$ticket_id
 			)
 		);
@@ -789,7 +795,8 @@ class EventTicket {
 
 	/**
 	 * Link a signup's units to its purchaser. The holder follows the
-	 * purchaser until the unit has been given to someone else.
+	 * purchaser until the unit has been given to someone else. An empty link
+	 * is filled only when it never had a participant (#2943).
 	 *
 	 * @param int $signup_id      Signup row ID.
 	 * @param int $participant_id Purchaser participant ID.
@@ -798,61 +805,58 @@ class EventTicket {
 	public static function link_purchaser( int $signup_id, int $participant_id ) {
 		global $wpdb;
 
-		// Single-table UPDATE assigns left to right, so the holder check
-		// reads the purchaser value from before this statement.
+		// Holders first: this compares them with the purchaser from before.
 		$wpdb->query(
 			$wpdb->prepare(
-				'UPDATE %i SET holder_participant_id = CASE WHEN holder_participant_id IS NULL OR holder_participant_id = purchaser_participant_id THEN %d ELSE holder_participant_id END, purchaser_participant_id = %d WHERE signup_id = %d',
+				'UPDATE %i SET holder_participant_id = %d, holder_link_state = %s WHERE signup_id = %d AND ( holder_participant_id = purchaser_participant_id OR ( holder_participant_id IS NULL AND holder_link_state = %s ) )',
 				self::table(),
 				$participant_id,
+				LinkState::LINKED,
+				$signup_id,
+				LinkState::NEVER_LINKED
+			)
+		);
+		$wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET purchaser_participant_id = %d, purchaser_link_state = %s WHERE signup_id = %d AND ( purchaser_participant_id IS NOT NULL OR purchaser_link_state = %s )',
+				self::table(),
 				$participant_id,
-				$signup_id
+				LinkState::LINKED,
+				$signup_id,
+				LinkState::NEVER_LINKED
 			)
 		);
 	}
 
 	/**
-	 * Give unlinked units the participant their signup is already linked to.
-	 * Never creates units. Called only by fair-audience versions that still
-	 * link historical signups by email, so their units agree with the signup.
+	 * Give units that never had a participant the one their signup is
+	 * already linked to. Never creates units. Called only by fair-audience
+	 * versions that still link historical signups by email, so their units
+	 * agree with the signup.
 	 *
 	 * @return void
 	 */
 	public static function sync_participants_from_signups() {
 		global $wpdb;
 
-		$wpdb->query(
-			$wpdb->prepare(
-				'UPDATE %i AS t INNER JOIN %i AS s ON s.id = t.signup_id SET t.holder_participant_id = COALESCE(t.holder_participant_id, s.participant_id), t.purchaser_participant_id = s.participant_id WHERE t.purchaser_participant_id IS NULL AND s.participant_id IS NOT NULL',
-				self::table(),
-				$wpdb->prefix . 'fair_events_signups'
-			)
-		);
-	}
-
-	/**
-	 * Drop a deleted participant's links while keeping the units, and the
-	 * transfers between holders, as non-personal purchase history.
-	 *
-	 * @param int $participant_id Participant ID.
-	 * @return void
-	 */
-	public static function anonymize_participant( int $participant_id ) {
-		global $wpdb;
-
-		foreach ( array( 'purchaser_participant_id', 'holder_participant_id' ) as $column ) {
+		foreach ( array(
+			'holder_participant_id'    => 'holder_link_state',
+			'purchaser_participant_id' => 'purchaser_link_state',
+		) as $column => $state_column ) {
 			$wpdb->query(
 				$wpdb->prepare(
-					'UPDATE %i SET %i = NULL WHERE %i = %d',
+					'UPDATE %i AS t INNER JOIN %i AS s ON s.id = t.signup_id SET t.%i = s.participant_id, t.%i = %s WHERE t.purchaser_participant_id IS NULL AND t.%i IS NULL AND t.%i = %s AND s.participant_id IS NOT NULL',
 					self::table(),
+					$wpdb->prefix . 'fair_events_signups',
 					$column,
+					$state_column,
+					LinkState::LINKED,
 					$column,
-					$participant_id
+					$state_column,
+					LinkState::NEVER_LINKED
 				)
 			);
 		}
-
-		EventTicketTransfer::anonymize_participant( $participant_id );
 	}
 
 	/**

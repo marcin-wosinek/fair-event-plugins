@@ -155,8 +155,7 @@ the only evidence administrators can't edit, so attribution starts from them
 | Series upgrade                         | `EventSignupController::maybe_start_series_upgrade_payment()` (on `POST fair-audience/v1/event-signup`) | —                                                                                                      | Ledger `charge` at creation                                                                                                                    | Transaction                                             |
 | Series upgrade paid                    | `PaymentHooks::handle_series_upgrade_paid()`                                                            | —                                                                                                      | Relationship `ticket_type_id` → whole-series type, ledger `charge`; email                                                                      | —                                                       |
 | Administrator moves / retypes a signup | `fair_events_signup_moved` / `fair_events_signup_ticket_type_changed`                                   | Signup and active units                                                                                | `SignupHookBridge::handle_signup_moved()` / `handle_signup_ticket_type_changed()` follow the relationship                                      | —                                                       |
-| Participant link repair                | `fair-audience/src/Services/TransactionParticipantRepair.php` (upgrade routine)                         | —                                                                                                      | Ledger rows, transaction `participant_id`                                                                                                      | `participant_id`                                        |
-| Participant anonymization              | `EventSignup::anonymize_by_participant_id()`                                                            | Signup name/email cleared, `participant_id` nulled                                                     | —                                                                                                                                              | —                                                       |
+| Participant anonymization              | `LinkCleanup::clear()` for Fair Events                                                            | Signup name/email cleared, `participant_id` nulled                                                     | —                                                                                                                                              | —                                                       |
 | Transaction deletion                   | `DELETE fair-payments-connector/v1/transactions/{id}`                                                   | — (dangling `transaction_id`)                                                                          | — (dangling ledger rows)                                                                                                                       | Deletes transaction and line items                      |
 | Transaction edit                       | `PUT fair-payments-connector/v1/transactions/{id}`                                                      | —                                                                                                      | —                                                                                                                                              | `participant_id`, `event_date_id`, `post_id`, `user_id` |
 
@@ -582,8 +581,7 @@ that site.
 ### 8.3 Checkpoints and idempotency
 
 **Contract.** The backfill follows the existing restartable pattern
-(`fair-events/src/Services/TicketBackfill.php`,
-`fair-audience/src/Services/TransactionParticipantRepair.php`):
+(`fair-events/src/Services/TicketBackfill.php`):
 
 - Its state lives in one option: status, cutoff, cursor, and counts per
   reason. The schema version is separate, so an unfinished backfill never
@@ -1813,8 +1811,8 @@ until the cleanup (§8.21) removes them.
   checkout, retries, activity add-on and series upgrade no longer record a
   ledger charge before `EventsLifecycle::record_attempt()`; nor do
   `SignupHookBridge` (a get-tickets checkout and its confirmation),
-  `TransactionParticipantLink` (it still fills an empty Connector
-  `participant_id`, and its repair) or `PaymentHooks::project_payment_applied()`.
+  `TransactionParticipantLink` (it still asks the Connector to
+  fill a `participant_id` that was never linked, #2943) or `PaymentHooks::project_payment_applied()`.
   `EventParticipantTransactionRepository` is removed.
 - **Attribution** (`PaymentAttribution`, §6.1). An Audience checkout or
   retry is attributed from the relationships its metadata names

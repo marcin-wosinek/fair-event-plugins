@@ -14,6 +14,7 @@
 import { useMemo, useRef, useState } from '@wordpress/element';
 import {
 	Button,
+	CheckboxControl,
 	Modal,
 	Notice,
 	__experimentalVStack as VStack,
@@ -52,6 +53,7 @@ export default function DeleteParticipantsModal( {
 		participants.map( ( participant ) => ( { participant, error: null } ) )
 	);
 	const [ isBulk ] = useState( participants.length > 1 );
+	const [ eraseResponses, setEraseResponses ] = useState( false );
 	const [ isDeleting, setIsDeleting ] = useState( false );
 	const [ deletedCount, setDeletedCount ] = useState( 0 );
 	// Refuses a second submission before the first one re-rendered the popup.
@@ -82,7 +84,9 @@ export default function DeleteParticipantsModal( {
 		const outcomes = await Promise.all(
 			items.map( ( { participant } ) =>
 				apiFetch( {
-					path: `/fair-audience/v1/participants/${ participant.id }`,
+					path: `/fair-audience/v1/participants/${ participant.id }${
+						eraseResponses ? '?erase_responses=true' : ''
+					}`,
 					method: 'DELETE',
 				} )
 					.then( () => ( { participant, error: null } ) )
@@ -228,6 +232,34 @@ export default function DeleteParticipantsModal( {
 						'fair-audience'
 					) }
 				</p>
+
+				<p style={ { margin: 0 } }>
+					{ __(
+						'Tickets, event registrations, payments and finance entries stay, but no longer point to the profile. The name and email typed into a registration stay on it.',
+						'fair-audience'
+					) }
+				</p>
+				<CheckboxControl
+					__nextHasNoMarginBottom
+					label={ __(
+						'Erase linked form responses',
+						'fair-audience'
+					) }
+					help={
+						eraseResponses
+							? __(
+									'The responses and their answers are deleted. Uploaded files stay in the Media Library.',
+									'fair-audience'
+								)
+							: __(
+									'The responses are kept with their answers and uploaded files, and can still contain personal data. After the profile is deleted they can no longer be erased for this person automatically: you can only delete them one by one in Fair Form.',
+									'fair-audience'
+								)
+					}
+					checked={ eraseResponses }
+					onChange={ setEraseResponses }
+					disabled={ isDeleting }
+				/>
 
 				<HStack spacing={ 3 } justify="flex-end" wrap>
 					<Button

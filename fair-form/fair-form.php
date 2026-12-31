@@ -58,6 +58,11 @@ function fair_form_activate() {
 	dbDelta( \FairForm\Database\Schema::get_questionnaire_answers_table_sql() );
 	Plugin::activate();
 
+	// Profiles may have been deleted while this plugin was inactive, so its
+	// participant links are examined again (#2943). Named literally: shared
+	// classes aren't available during activation.
+	delete_option( 'fair_participant_link_repair_fair-form' );
+
 	// Record the DB version set during activation so maybe_upgrade_db knows
 	// that existing steps are already applied on fresh installs.
 	update_option( 'fair_form_db_version', FAIR_FORM_VERSION );
@@ -145,6 +150,17 @@ function fair_form_maybe_upgrade_db() {
 
 		update_option( 'fair_form_db_version', '1.5.0' );
 		$db_version = '1.5.0';
+	}
+
+	// Numbered above any version activation may have recorded, like 1.5.0.
+	if ( version_compare( $db_version, '1.10.0', '<' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		// Record why a submission names no participant (#2943).
+		dbDelta( \FairForm\Database\Schema::get_questionnaire_submissions_table_sql() );
+
+		update_option( 'fair_form_db_version', '1.10.0' );
+		$db_version = '1.10.0';
 	}
 
 	// Attach submissions collected before tickets were recorded, a batch per

@@ -67,7 +67,7 @@ class GroupSignupPricing {
 			$participant = $token_data
 				? $participant_repository->get_by_id( (int) $token_data['participant_id'] )
 				: null;
-			if ( $participant ) {
+			if ( $participant && empty( $participant->anonymized_at ) ) {
 				AudienceSession::set( (int) $participant->id );
 				return array(
 					'participant' => $participant,
@@ -93,10 +93,15 @@ class GroupSignupPricing {
 
 		$participant_id = AudienceSession::get_participant_id();
 		if ( $participant_id ) {
-			return array(
-				'participant' => $participant_repository->get_by_id( $participant_id ),
-				'source'      => 'audience_session',
-			);
+			$participant = $participant_repository->get_by_id( $participant_id );
+			// A browser that still remembers an anonymized person is a new
+			// visitor: nothing may be linked to that profile again (#2943).
+			if ( ! $participant || empty( $participant->anonymized_at ) ) {
+				return array(
+					'participant' => $participant,
+					'source'      => 'audience_session',
+				);
+			}
 		}
 
 		return array(

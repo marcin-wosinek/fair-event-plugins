@@ -121,6 +121,13 @@ class Participant {
 	public $updated_at;
 
 	/**
+	 * When the personal data was deleted (UTC), or null for a profile in use.
+	 *
+	 * @var string|null
+	 */
+	public $anonymized_at;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param array $data Optional data to populate.
@@ -148,6 +155,7 @@ class Participant {
 		$this->weekly_feed_mode       = isset( $data['weekly_feed_mode'] ) && 'all' === $data['weekly_feed_mode'] ? 'all' : 'selected';
 		$this->status                 = isset( $data['status'] ) ? $data['status'] : 'confirmed';
 		$this->wp_user_id             = isset( $data['wp_user_id'] ) && $data['wp_user_id'] ? (int) $data['wp_user_id'] : null;
+		$this->anonymized_at          = ! empty( $data['anonymized_at'] ) ? (string) $data['anonymized_at'] : null;
 		$this->created_at             = isset( $data['created_at'] ) ? $data['created_at'] : '';
 		$this->updated_at             = isset( $data['updated_at'] ) ? $data['updated_at'] : '';
 	}
@@ -269,8 +277,10 @@ class Participant {
 		if ( $this->id ) {
 			// Update existing - use raw query to properly handle NULL values.
 			$consent_sql = $reset_consent ? ", email_profile = 'minimal', unlogged_withdrawals = NULL" : '';
+			// Marked together with the data it is about, and never unmarked.
+			$anonymized_sql = $this->anonymized_at ? ', anonymized_at = COALESCE( anonymized_at, %s )' : '';
 
-			$sql  = "UPDATE {$table_name} SET name = %s, surname = %s, phone = %s, instagram = %s, weekly_summary_opt_out = %d, weekly_feed_mode = %s, status = %s, {$email_sql}, {$wp_user_id_sql}{$consent_sql} WHERE id = %d";
+			$sql  = "UPDATE {$table_name} SET name = %s, surname = %s, phone = %s, instagram = %s, weekly_summary_opt_out = %d, weekly_feed_mode = %s, status = %s, {$email_sql}, {$wp_user_id_sql}{$consent_sql}{$anonymized_sql} WHERE id = %d";
 			$args = array(
 				$this->name,
 				$this->surname,
@@ -285,6 +295,9 @@ class Participant {
 			}
 			if ( null !== $this->wp_user_id ) {
 				$args[] = $this->wp_user_id;
+			}
+			if ( $this->anonymized_at ) {
+				$args[] = $this->anonymized_at;
 			}
 			$args[] = $this->id;
 
@@ -364,6 +377,7 @@ class Participant {
 		$this->weekly_summary_opt_out = 0;
 		$this->weekly_feed_mode       = 'selected';
 		$this->wp_user_id             = null;
+		$this->anonymized_at          = $this->anonymized_at ? $this->anonymized_at : gmdate( 'Y-m-d H:i:s' );
 
 		return $this->write( true );
 	}

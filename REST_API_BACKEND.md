@@ -1140,14 +1140,11 @@ is created. Existing rows are never linked afterwards: an email match doesn't
 prove who registered. The contract is in
 [REGISTRATION_PROFILE_LINKING.md](./REGISTRATION_PROFILE_LINKING.md).
 
-Get-tickets transactions created before their participant link was
-written at purchase time are repaired by fair-audience's
-`TransactionParticipantRepair`, a batch per request from its upgrade
-routine until done (state, with repaired and skipped counts, in the
-`fair_audience_transaction_participant_repair` option). It uses only the
-signups each transaction's metadata names — including older retries whose
-signups have since moved to a newer transaction — and the same
-`TransactionParticipantLink` rules, never an email match.
+A get-tickets transaction gets its participant while it is created. A repeated
+callback (`TransactionParticipantLink`) fills it only when the transaction is
+marked `never_linked`, from the signups its metadata names and never from an
+email match. Older transactions without a participant stay as they are
+([why a link is empty](./BUSINESS_DATA_OWNERSHIP.md#removing-a-person-from-other-records)).
 
 **Signups are many-per-participant-per-event, never one-to-one.** Because
 recurring series save "all series" tickets on the master event date, one

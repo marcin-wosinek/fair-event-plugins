@@ -58,7 +58,7 @@ class TicketCreation {
 	/**
 	 * Database version that stores creation receipts.
 	 */
-	const REQUIRED_DB_VERSION = '3.69.0';
+	const REQUIRED_DB_VERSION = '3.70.0';
 
 	/**
 	 * How often a creation starts over when the participant's registration

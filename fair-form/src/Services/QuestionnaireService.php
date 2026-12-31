@@ -477,24 +477,27 @@ class QuestionnaireService {
 	 * the complete response is stored, or nothing changes. Don't call it with
 	 * a transaction already open, because starting this one commits it.
 	 *
-	 * @param int|null $participant_id Participant ID, or null for anonymous submissions.
-	 * @param array    $answers        Questionnaire answers to persist.
-	 * @param int      $event_date_id  Optional event date ID.
-	 * @param int      $post_id        Optional post ID.
-	 * @param string   $title          Submission title (e.g. "Fair Form", "Event Signup").
-	 * @param bool     $reuse_existing When true, an existing submission for the same
-	 *                                 ticket — or, without a ticket, the same
-	 *                                 participant, event date and title — is reused
-	 *                                 (its answers replaced) instead of inserting a
-	 *                                 new one. Keeps re-submits/payment retries idempotent.
-	 * @param string   $form_id        Stable UUID from the block attribute (empty for non-block submissions).
-	 * @param string   $form_title     Human-readable form label from the block attribute.
-	 * @param int      $ticket_id      Optional fair-events ticket the answers were collected
-	 *                                 for. It must be on $event_date_id; the caller is
-	 *                                 responsible for choosing a ticket of its own signup.
+	 * @param int|null    $participant_id Participant ID, or null for anonymous submissions.
+	 * @param array       $answers        Questionnaire answers to persist.
+	 * @param int         $event_date_id  Optional event date ID.
+	 * @param int         $post_id        Optional post ID.
+	 * @param string      $title          Submission title (e.g. "Fair Form", "Event Signup").
+	 * @param bool        $reuse_existing When true, an existing submission for the same
+	 *                                    ticket — or, without a ticket, the same
+	 *                                    participant, event date and title — is reused
+	 *                                    (its answers replaced) instead of inserting a
+	 *                                    new one. Keeps re-submits/payment retries idempotent.
+	 * @param string      $form_id        Stable UUID from the block attribute (empty for non-block submissions).
+	 * @param string      $form_title     Human-readable form label from the block attribute.
+	 * @param int         $ticket_id      Optional fair-events ticket the answers were collected
+	 *                                    for. It must be on $event_date_id; the caller is
+	 *                                    responsible for choosing a ticket of its own signup.
+	 * @param string|null $link_state  Why there is no participant, as a LinkState value of
+	 *                                 the record the answers belong to; null when they
+	 *                                 belong to none.
 	 * @return int Submission ID, or 0 on failure.
 	 */
-	public function save_answers( $participant_id, $answers, $event_date_id = 0, $post_id = 0, $title = '', $reuse_existing = false, $form_id = '', $form_title = '', $ticket_id = 0 ) {
+	public function save_answers( $participant_id, $answers, $event_date_id = 0, $post_id = 0, $title = '', $reuse_existing = false, $form_id = '', $form_title = '', $ticket_id = 0, $link_state = null ) {
 		global $wpdb;
 
 		$title     = '' !== $title ? $title : __( 'Fair Form', 'fair-form' );
@@ -537,8 +540,9 @@ class QuestionnaireService {
 
 		if ( null === $submission ) {
 			$submission_data = array(
-				'participant_id' => $participant_id,
-				'title'          => $title,
+				'participant_id'         => $participant_id,
+				'participant_link_state' => $link_state,
+				'title'                  => $title,
 			);
 
 			if ( $event_date_id > 0 ) {

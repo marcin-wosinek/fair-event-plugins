@@ -82,6 +82,12 @@ class Plugin {
 			1
 		);
 
+		// Detach or erase a deleted participant's submissions (#2943).
+		\FairEventsShared\Participants\CleanupOwner::register(
+			\FairEventsShared\Participants\LinkedRecords::FORM,
+			array( \FairForm\Services\ParticipantCleanup::class, 'handle' )
+		);
+
 		// Deferred notification dispatch: the admin notification email is
 		// scheduled rather than sent inline so a slow/unreachable mail
 		// transport can't make submit requests time out. See

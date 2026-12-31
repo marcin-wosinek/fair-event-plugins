@@ -142,4 +142,16 @@ class AllocationPlannerTest extends TestCase {
 		$this->assertSame( Planner::UNSUPPORTED, ( new Planner() )->plan( $this->entry( '40.00', array( 'tag' => 'Kept' ) ), array(), $rows, 'transaction_net' )['status'] );
 		$this->assertSame( Planner::UNSUPPORTED, ( new Planner() )->plan( $this->entry( '40.00', array( 'parent_entry_id' => 3 ) ), array(), $rows, 'transaction_net' )['status'] );
 	}
+
+	/** Removing a deleted participant doesn't reopen their entry (#2943). */
+	public function test_an_entry_whose_participant_was_removed_is_kept() {
+		$rows = array( $this->payment( '25.00', 1 ), $this->payment( '15.00', 2 ) );
+		foreach ( array(
+			'cleared'      => Planner::UNSUPPORTED,
+			'never_linked' => Planner::PROPOSED,
+			'unknown'      => Planner::PROPOSED,
+		) as $state => $expected ) {
+			$this->assertSame( $expected, ( new Planner() )->plan( $this->entry( '40.00', array( 'participant_link_state' => $state ) ), array(), $rows, 'transaction_net' )['status'], $state );
+		}
+	}
 }

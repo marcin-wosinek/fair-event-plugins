@@ -7,6 +7,7 @@
 
 namespace FairPaymentsConnector\API;
 
+use FairEventsShared\Participants\LinkState;
 use FairPaymentsConnector\Models\Transaction;
 use FairPaymentsConnector\Models\LineItem;
 use FairPaymentsConnector\Payment\MollieCredentials;
@@ -84,14 +85,15 @@ class TransactionAPI {
 
 		// 3. Parse arguments.
 		$defaults = array(
-			'currency'       => 'EUR',
-			'description'    => '',
-			'post_id'        => null,
-			'event_date_id'  => null,
-			'user_id'        => get_current_user_id(),
-			'participant_id' => null,
-			'email'          => null,
-			'metadata'       => array(),
+			'currency'               => 'EUR',
+			'description'            => '',
+			'post_id'                => null,
+			'event_date_id'          => null,
+			'user_id'                => get_current_user_id(),
+			'participant_id'         => null,
+			'participant_link_state' => null,
+			'email'                  => null,
+			'metadata'               => array(),
 		);
 		$args     = wp_parse_args( $args, $defaults );
 		unset( $args['expected_amount'] );
@@ -99,7 +101,9 @@ class TransactionAPI {
 		// 4. Resolve participant_id if not explicitly provided.
 		// fair-audience listens to this filter and resolves by email or user_id.
 		// user_id is kept regardless as a fallback link.
-		if ( null === $args['participant_id'] ) {
+		// A caller that knows the buyer was removed, or can't tell, says so; an
+		// email or account match must not name them again (#2943).
+		if ( null === $args['participant_id'] && in_array( $args['participant_link_state'], array( null, LinkState::NEVER_LINKED ), true ) ) {
 			$args['participant_id'] = apply_filters(
 				'fair_payment_resolve_participant_id',
 				null,
@@ -113,20 +117,21 @@ class TransactionAPI {
 
 		// 5. Prepare transaction data.
 		$transaction_data = array(
-			'mollie_payment_id' => '', // Empty until payment initiated.
-			'post_id'           => $args['post_id'],
-			'event_date_id'     => $args['event_date_id'],
-			'user_id'           => $args['user_id'],
-			'participant_id'    => $args['participant_id'],
-			'amount'            => $total,
-			'currency'          => $args['currency'],
-			'status'            => 'draft',
-			'description'       => $args['description'],
-			'redirect_url'      => '',
-			'webhook_url'       => '',
-			'checkout_url'      => '',
-			'metadata'          => $args['metadata'],
-			'access_token'      => wp_generate_password( 64, false ),
+			'mollie_payment_id'      => '', // Empty until payment initiated.
+			'post_id'                => $args['post_id'],
+			'event_date_id'          => $args['event_date_id'],
+			'user_id'                => $args['user_id'],
+			'participant_id'         => $args['participant_id'],
+			'participant_link_state' => $args['participant_link_state'],
+			'amount'                 => $total,
+			'currency'               => $args['currency'],
+			'status'                 => 'draft',
+			'description'            => $args['description'],
+			'redirect_url'           => '',
+			'webhook_url'            => '',
+			'checkout_url'           => '',
+			'metadata'               => $args['metadata'],
+			'access_token'           => wp_generate_password( 64, false ),
 		);
 
 		// Allow filtering of transaction data before creation.

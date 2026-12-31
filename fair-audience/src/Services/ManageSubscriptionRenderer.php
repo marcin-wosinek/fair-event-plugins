@@ -380,7 +380,7 @@ class ManageSubscriptionRenderer {
 	 */
 	private static function render_delete_confirmation( array $page, bool $in_dialog ) {
 		$participant = $page['participant'];
-		$scope       = ManageSubscriptionPage::deletion_scope();
+		$scope       = ManageSubscriptionPage::deletion_scope( (int) $participant->id );
 		?>
 		<form method="post" class="fair-audience-delete-confirmation-form">
 			<h2 class="fair-audience-delete-confirmation-title" id="fair-audience-delete-confirmation-title">

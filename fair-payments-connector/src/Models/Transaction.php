@@ -9,6 +9,7 @@
 
 namespace FairPaymentsConnector\Models;
 
+use FairEventsShared\Participants\LinkState;
 use FairEventsShared\Money;
 use FairEventsShared\Payments\IntegrationFee;
 
@@ -55,21 +56,22 @@ class Transaction {
 		$testmode = ( 'live' === $mode ) ? 0 : 1;
 
 		$defaults = array(
-			'mollie_payment_id' => '',
-			'post_id'           => null,
-			'event_date_id'     => null,
-			'user_id'           => get_current_user_id(),
-			'participant_id'    => null,
-			'amount'            => 0,
-			'currency'          => Money::site_currency(),
-			'status'            => 'draft',
-			'testmode'          => $testmode,
-			'description'       => '',
-			'redirect_url'      => '',
-			'webhook_url'       => '',
-			'checkout_url'      => '',
-			'metadata'          => '',
-			'access_token'      => null,
+			'mollie_payment_id'      => '',
+			'post_id'                => null,
+			'event_date_id'          => null,
+			'user_id'                => get_current_user_id(),
+			'participant_id'         => null,
+			'participant_link_state' => null,
+			'amount'                 => 0,
+			'currency'               => Money::site_currency(),
+			'status'                 => 'draft',
+			'testmode'               => $testmode,
+			'description'            => '',
+			'redirect_url'           => '',
+			'webhook_url'            => '',
+			'checkout_url'           => '',
+			'metadata'               => '',
+			'access_token'           => null,
 		);
 
 		$data = wp_parse_args( $data, $defaults );
@@ -84,24 +86,25 @@ class Transaction {
 		$inserted = $wpdb->insert(
 			$table_name,
 			array(
-				'mollie_payment_id' => $data['mollie_payment_id'],
-				'post_id'           => $data['post_id'],
-				'event_date_id'     => $data['event_date_id'],
-				'user_id'           => $data['user_id'],
-				'participant_id'    => $data['participant_id'],
-				'amount'            => $data['amount'],
-				'currency'          => $data['currency'],
-				'application_fee'   => $data['application_fee'],
-				'status'            => $data['status'],
-				'testmode'          => $data['testmode'],
-				'description'       => $data['description'],
-				'redirect_url'      => $data['redirect_url'],
-				'webhook_url'       => $data['webhook_url'],
-				'checkout_url'      => $data['checkout_url'],
-				'metadata'          => $data['metadata'],
-				'access_token'      => $data['access_token'],
+				'mollie_payment_id'      => $data['mollie_payment_id'],
+				'post_id'                => $data['post_id'],
+				'event_date_id'          => $data['event_date_id'],
+				'user_id'                => $data['user_id'],
+				'participant_id'         => $data['participant_id'],
+				'participant_link_state' => LinkState::for_new( $data['participant_id'], $data['participant_link_state'] ),
+				'amount'                 => $data['amount'],
+				'currency'               => $data['currency'],
+				'application_fee'        => $data['application_fee'],
+				'status'                 => $data['status'],
+				'testmode'               => $data['testmode'],
+				'description'            => $data['description'],
+				'redirect_url'           => $data['redirect_url'],
+				'webhook_url'            => $data['webhook_url'],
+				'checkout_url'           => $data['checkout_url'],
+				'metadata'               => $data['metadata'],
+				'access_token'           => $data['access_token'],
 			),
-			array( '%s', '%d', '%d', '%d', '%d', '%f', '%s', '%f', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%d', '%d', '%d', '%d', '%s', '%f', '%s', '%f', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 
 		return $inserted ? $wpdb->insert_id : false;
@@ -302,6 +305,35 @@ class Transaction {
 	}
 
 	/**
+	 * Link a transaction to the participant its purchase names. Fills the
+	 * link only when the transaction is known to never have had one, so a
+	 * participant set or removed meanwhile is never replaced (#2943).
+	 *
+	 * @param int $transaction_id Transaction ID.
+	 * @param int $participant_id Participant ID.
+	 * @return int Participant the transaction names afterwards, 0 for none.
+	 */
+	public static function link_participant( $transaction_id, $participant_id ) {
+		global $wpdb;
+		$table_name = \FairPaymentsConnector\Database\Schema::get_payments_table_name();
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET participant_id = %d, participant_link_state = %s WHERE id = %d AND participant_id IS NULL AND participant_link_state = %s',
+				$table_name,
+				$participant_id,
+				LinkState::LINKED,
+				$transaction_id,
+				LinkState::NEVER_LINKED
+			)
+		);
+
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT participant_id FROM %i WHERE id = %d', $table_name, $transaction_id ) );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	}
+
+	/**
 	 * Update specific fields on a transaction by ID.
 	 *
 	 * @param int   $transaction_id Transaction ID.
@@ -328,6 +360,12 @@ class Transaction {
 			}
 			$data[ $column ] = $value;
 			$formats[]       = $allowed[ $column ];
+
+			// An organizer's choice: a removed participant stays removed.
+			if ( 'participant_id' === $column ) {
+				$data['participant_link_state'] = $value ? LinkState::LINKED : LinkState::CLEARED;
+				$formats[]                      = '%s';
+			}
 		}
 
 		if ( empty( $data ) ) {

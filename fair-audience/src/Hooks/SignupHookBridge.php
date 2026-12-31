@@ -1086,6 +1086,15 @@ class SignupHookBridge {
 			return;
 		}
 
+		// A checkout finished late must not name a participant who was removed
+		// from it meanwhile, or create them again (#2943).
+		if ( method_exists( \FairEvents\Models\EventSignup::class, 'accepts_participant' ) ) {
+			$signup = \FairEvents\Models\EventSignup::get_by_id( (int) $signup_id );
+			if ( ! $signup || ! \FairEvents\Models\EventSignup::accepts_participant( $signup ) ) {
+				return;
+			}
+		}
+
 		$request_context = (array) $request_context;
 		$surname         = (string) ( $request_context['surname'] ?? '' );
 		$profiles        = new ParticipantProfiles();
@@ -1254,6 +1263,12 @@ class SignupHookBridge {
 			if ( ! empty( $signup->participant_id ) ) {
 				$signup_participant_id = TransactionParticipantLink::participant_for_signups( $signups );
 				return $signup_participant_id ? $signup_participant_id : null;
+			}
+		}
+
+		foreach ( $signups as $signup ) {
+			if ( method_exists( \FairEvents\Models\EventSignup::class, 'accepts_participant' ) && ! \FairEvents\Models\EventSignup::accepts_participant( $signup ) ) {
+				return null;
 			}
 		}
 
