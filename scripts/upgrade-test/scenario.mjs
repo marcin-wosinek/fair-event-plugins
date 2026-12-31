@@ -84,7 +84,7 @@ export async function loadRelease( path ) {
 	rejectUnknownFields( release, RELEASE_FIELDS, what );
 	assertFields(
 		{
-			'"version" must be a version number': /^\d+\.\d+\.\d+\S*$/.test(
+			'"version" must be a version number': /^\d+\.\d+\.\d+(?:-\S+)?$/.test(
 				release.version
 			),
 			'"url" must be an https URL': isHttpsUrl( release.url ),
