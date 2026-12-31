@@ -11,8 +11,9 @@ use FairAudience\Services\TicketOperations;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Creating and moving a ticket without Fair Events. Both with it, and with an
- * outdated one, are covered against a real database by TicketOperations.api.spec.js.
+ * Creating, moving and cancelling a ticket without Fair Events. Both with it,
+ * and with an outdated one, are covered against a real database by
+ * TicketOperations.api.spec.js.
  */
 class TicketOperationsTest extends TestCase {
 
@@ -73,5 +74,19 @@ class TicketOperationsTest extends TestCase {
 			$this->assertStringContainsString( 'install or update Fair Events', $result->get_error_message() );
 		}
 		$this->assertFalse( $saved );
+	}
+
+	/**
+	 * Without Fair Events' revocation service nothing is attempted either.
+	 */
+	public function test_cancellation_is_refused_without_fair_events(): void {
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- test-only fake: any query would be an error.
+		$GLOBALS['wpdb'] = (object) array( 'prefix' => 'wp_' );
+
+		$result = ( new TicketOperations() )->cancel( 7, 1 );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'fair_events_unavailable', $result->get_error_code() );
+		$this->assertSame( 'To cancel tickets, install or update Fair Events. Nothing was changed.', $result->get_error_message() );
 	}
 }

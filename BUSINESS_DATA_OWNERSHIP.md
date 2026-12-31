@@ -175,8 +175,10 @@ name on a registration, and that never changes the profile.
   deletion of the registration
   ([REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md)), or explicit
   revocation. For a confirmed ticket or one of its sessions, revocation is what
-  ends admission and releases places: `Services\TicketRevocation`, or Fair
-  Audience's own Cancel (E2). **A refund, partial or full, retires nothing.**
+  ends admission and releases places: `Services\TicketRevocation`, also for
+  **Cancel ticket** on Fair Audience's Audience tab (#2953), which adds its
+  relationships to that transaction. **A refund, partial or full, retires
+  nothing.**
   See [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md).
 - **Consumers may** store `signup_id` or `ticket_id` and follow the
   `fair_events_signup_*` and `fair_events_ticket_*` hooks.
@@ -191,9 +193,11 @@ name on a registration, and that never changes the profile.
 - **Today** the direction is reversed for Fair Audience's own signup route, and
   for organizer edits of someone already signed up. There the relationship is
   written first and Fair Events brings the purchase in step with it (E1). Fair
-  Audience also edits, assigns, cancels and deletes tickets by calling Fair
-  Events' models (E2). Creating one for a participant an organizer signs up,
-  and moving one, are Fair Events' own transitions, described next.
+  Audience also edits, assigns and deletes tickets by calling Fair Events'
+  models (E2). Cancelling one is Fair Events' own transition, described in
+  [TICKET_PAYMENT_LIFECYCLE.md § Revocation](./TICKET_PAYMENT_LIFECYCLE.md#revocation).
+  So are creating one for a participant an organizer signs up, and moving one,
+  described next.
 - **Without Fair Audience,** registrations, tickets and capacity work in full.
   There is no profile, relationship or transfer to another participant.
   **Without Fair Events,** Fair Audience can't record a purchase: see
@@ -527,7 +531,7 @@ Fixing them is out of scope for this guide.
 | #   | Current writer or behaviour                                                                                                                                                                                                                                       | Intended owner          | Consequence                                                                                                                             | Follow-up       |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | E1  | Fair Audience's `event-signup` route, and organizer edits or removals of someone already signed up, write the relationship first; Fair Events follows it (`ShadowPurchases`). Signing someone up is not included: see [Creating a ticket for a participant](#creating-a-ticket-for-a-participant)                                                                                                                       | Fair Events             | Two directions of truth for one registration. A failed sync waits for the recovery cron                                                 | #2928, #2927    |
-| E2  | Fair Audience edits, assigns, cancels and deletes existing tickets, and changes their activities and capacity marks, through Fair Events' models. Creating a ticket for an organizer and moving one are not included (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941, #2953    |
+| E2  | Fair Audience edits, assigns and deletes existing tickets, and changes their activities and capacity marks, through Fair Events' models. Creating a ticket for an organizer, moving one and cancelling one are not included (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941           |
 | E4  | Fair Audience writes `participant_id` on transactions with SQL: `TransactionParticipantLink` (also used by `TransactionParticipantRepair`) and `PaymentHooks::backfill_participant_ids()`. Both only fill an empty value                                                                                            | Fair Payments Connector | A Connector schema change can break Fair Audience                                                                                       | #2948           |
 | E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | None yet        |
 | E11 | Organizer deletion of a profile leaves its ID in registrations, tickets, answers and transactions. Anonymization reaches Fair Events and Fair Form only while they are active, and doesn't clear `participant_id` on transactions or entries                      | Fair Audience           | References to a missing person. Personal data stays in an inactive plugin's tables                                                      | #2943           |

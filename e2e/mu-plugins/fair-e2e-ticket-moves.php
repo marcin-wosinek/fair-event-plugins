@@ -1,13 +1,15 @@
 <?php
 /**
  * Plugin Name: Fair Events E2E Ticket Moves
- * Description: Test-only faults and state for moving one ticket (#2952) and
- *              creating one for a participant (#2955), loaded ONLY inside the
- *              Playwright wp-env instance. A request names one fault in the
- *              X-Fair-E2E-Ticket-Move-Fault header, so nothing stays armed
- *              for the next request. The routes read every record a move or
- *              creation writes, change a table's storage engine and bring
- *              back the schema from before the receipts.
+ * Description: Test-only faults and state for moving (#2952) and cancelling
+ *              (#2953) one ticket, and creating one for a participant (#2955),
+ *              loaded ONLY inside the Playwright wp-env instance. A request
+ *              names one fault in the X-Fair-E2E-Ticket-Move-Fault header, so
+ *              nothing stays armed for the next request. The routes read
+ *              every record these write, change a table's storage engine and
+ *              bring back the schema from before the receipts. Every
+ *              response counts the revocations its request announced, in
+ *              the X-Fair-E2E-Tickets-Revoked header.
  *
  * @package FairEventsE2E
  */
@@ -69,6 +71,17 @@ if ( $fair_e2e_move_fault ) {
 	);
 }
 
+add_filter(
+	'rest_post_dispatch',
+	static function ( $response ) {
+		if ( $response instanceof WP_HTTP_Response ) {
+			$response->header( 'X-Fair-E2E-Tickets-Revoked', (string) did_action( 'fair_events_ticket_revoked' ) );
+		}
+
+		return $response;
+	}
+);
+
 add_action(
 	'rest_api_init',
 	static function () use ( $fair_e2e_move_fault ) {
@@ -76,13 +89,18 @@ add_action(
 			return;
 		}
 
-		// A Fair Events whose database can't store receipts yet. Set once its
-		// own upgrade check ran.
-		if ( 'old-events' === $fair_e2e_move_fault ) {
+		// A Fair Events whose database can't store receipts yet, or doesn't
+		// record session refunds. Set once its own upgrade check ran.
+		$old_versions = array(
+			'old-events'          => '3.67.0',
+			'old-session-refunds' => '3.62.0',
+		);
+		if ( isset( $old_versions[ $fair_e2e_move_fault ] ) ) {
+			$old_version = $old_versions[ $fair_e2e_move_fault ];
 			add_filter(
 				'option_fair_events_db_version',
-				static function () {
-					return '3.67.0';
+				static function () use ( $old_version ) {
+					return $old_version;
 				}
 			);
 		}
@@ -101,7 +119,7 @@ add_action(
 			return current_user_can( 'manage_options' );
 		};
 
-		// Every record a move writes, for one ticket and its dates.
+		// Every record a move or cancellation may touch, for one ticket and its dates.
 		register_rest_route(
 			'fair-e2e/v1',
 			'/ticket-moves',
@@ -129,6 +147,8 @@ add_action(
 							'activities'    => $rows( 'fair_events_ticket_activities', 'ticket_id', $ticket_id ),
 							'overrides'     => $rows( 'fair_events_capacity_overrides', 'ticket_id', $ticket_id ),
 							'receipts'      => $rows( 'fair_events_ticket_moves', 'ticket_id', $ticket_id ),
+							'refunds'       => $rows( 'fair_events_ticket_refunds', 'ticket_id', $ticket_id ),
+							'payment_links' => $rows( 'fair_events_signup_payment_links', 'signup_id', (int) $ticket->signup_id ),
 							'relationships' => $relationships,
 						)
 					);
@@ -169,7 +189,7 @@ add_action(
 			)
 		);
 
-		// Store the override audit in an engine with or without rollback.
+		// Store the override audit, or the relationships, in an engine with or without rollback.
 		register_rest_route(
 			'fair-e2e/v1',
 			'/ticket-moves/engine',
@@ -179,7 +199,7 @@ add_action(
 				'callback'            => static function ( WP_REST_Request $request ) {
 					global $wpdb;
 
-					$table   = $wpdb->prefix . 'fair_events_capacity_overrides';
+					$table   = $wpdb->prefix . ( 'relationships' === $request->get_param( 'table' ) ? 'fair_audience_event_participants' : 'fair_events_capacity_overrides' );
 					$changed = 'MyISAM' === $request->get_param( 'engine' )
 						? $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ENGINE = MyISAM', $table ) )
 						: $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ENGINE = InnoDB', $table ) );

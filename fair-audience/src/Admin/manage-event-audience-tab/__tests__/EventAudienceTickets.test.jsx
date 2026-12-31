@@ -1231,7 +1231,10 @@ const HOLDER_ROW = {
 	cancelled_tickets: [],
 };
 
-function mockOperationsApi( { cancelError = null } = {} ) {
+function mockOperationsApi( {
+	cancelError = null,
+	purchaserRow = PURCHASER_ROW,
+} = {} ) {
 	apiFetch.mockImplementation( ( { path, method } ) => {
 		if ( /\/tickets\/\d+\/cancel$/.test( path ) ) {
 			return cancelError
@@ -1242,7 +1245,7 @@ function mockOperationsApi( { cancelError = null } = {} ) {
 			return Promise.resolve( { deleted: true, id: 103 } );
 		}
 		if ( path.endsWith( '/participants' ) ) {
-			return Promise.resolve( [ PURCHASER_ROW, HOLDER_ROW ] );
+			return Promise.resolve( [ purchaserRow, HOLDER_ROW ] );
 		}
 		if ( path.includes( '/siblings' ) ) {
 			return Promise.resolve( [
@@ -1347,6 +1350,33 @@ describe( 'EventAudience — cancelling and deleting a ticket (#1699)', () => {
 		);
 
 		expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument();
+		expect( mutations() ).toHaveLength( 0 );
+	} );
+
+	it( 'explains why a ticket awaiting payment cannot be cancelled', async () => {
+		mockOperationsApi( {
+			purchaserRow: {
+				...PURCHASER_ROW,
+				tickets: [ { ...OWN_TICKET, status: 'pending_payment' } ],
+			},
+		} );
+		renderAudience();
+		await screen.findByText( 'Jane Doe' );
+
+		fireEvent.click(
+			within( ticketRow( 101 ) ).getByRole( 'button', {
+				name: 'Cancel Ticket 1 — Regular (AAAA1111)',
+			} )
+		);
+		const dialog = screen.getByRole( 'dialog' );
+		expect( dialog ).toHaveTextContent(
+			'This ticket is awaiting payment, so it can’t be cancelled yet.'
+		);
+		const confirm = within( dialog ).getByRole( 'button', {
+			name: 'Cancel ticket',
+		} );
+		expect( confirm ).toBeDisabled();
+		fireEvent.click( confirm );
 		expect( mutations() ).toHaveLength( 0 );
 	} );
 

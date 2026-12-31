@@ -1049,9 +1049,12 @@ sub-route) expose:
     ticket (`$ticket`) or one of its sessions (`$ticket, $activity`) through
     `POST fair-events/v1/tickets/{id}/revoke` or
     `POST fair-events/v1/ticket-sessions/{id}/revoke` (#2929). They may fire
-    again for the same row. Admission has ended and the places are free; no
-    money moved. fair-audience reconciles the purchaser's relationship with the
-    tickets they still hold. Nothing consumes the session action. See
+    again for the same row. The former also fires, once, after **Cancel ticket**
+    on fair-audience's Audience tab was saved together with its relationships
+    (`TicketRevocation::revoke_ticket_on_date()`, #2953). Admission has ended
+    and the places are free; no money moved. fair-audience reconciles the
+    purchaser's and holder's relationships with the tickets left on the date.
+    Nothing consumes the session action. See
     [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md).
 
 -   **`fair_events_registration_removed` action** — `RegistrationRemoval` fires
@@ -1311,8 +1314,9 @@ and an add-on hold expiry). fair-events owns the tables and models
     `ticket_not_found` for a ticket on another event date or a deleted one.
     Each runs in one transaction with the ticket row locked, so a refused or
     failed operation changes nothing. A move is decided and saved by
-    fair-events' `TicketMove` service (#2952), cancelling and deleting by
-    fair-audience's `TicketOperations`.
+    fair-events' `TicketMove` service (#2952), a cancellation by its
+    `TicketRevocation` (#2953), and a deletion by fair-audience's
+    `TicketOperations`.
 
     -   `POST …/tickets/{ticket_id}/move` takes `target_event_date_id`: another
         active date of the same recurring event (400 `invalid_target`
@@ -1346,9 +1350,18 @@ and an add-on hold expiry). fair-events owns the tables and models
         and 503 `atomic_save_unavailable` (a table without rollback) save
         nothing. Ticket payloads carry the former's message as
         `move_unavailable`, else null.
-    -   `POST …/tickets/{ticket_id}/cancel` sets the ticket to `cancelled`
-        (409 `ticket_inactive` when it already admits nobody). It releases
-        its places and activities at once. The status is final: signup
+    -   `POST …/tickets/{ticket_id}/cancel` sets a confirmed ticket to
+        `cancelled` and returns it. Repeating it for a cancelled ticket
+        answers 200 and changes nothing. Any other status, including awaiting
+        payment, is refused with 409 `ticket_inactive`, and a refund in
+        progress with 409 `ticket_refund_pending`. It releases the ticket's
+        places and activities at once, together with the relationships; 500
+        `relationship_update_failed` or `revocation_failed` and 503
+        `capacity_lock_failed` or `capacity_commit_uncertain` can be retried.
+        503 `fair_events_unavailable` and 503 `atomic_save_unavailable` save
+        nothing. The contract is in
+        [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md#from-the-audience-tab).
+        The status is final: signup
         transitions, including a payment completed later, never revive it.
     -   `DELETE …/tickets/{ticket_id}` needs a cancelled ticket (409
         `ticket_not_cancelled`) and sets its `deleted_at`. The row stays with

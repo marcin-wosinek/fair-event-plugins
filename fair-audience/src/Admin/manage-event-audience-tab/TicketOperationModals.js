@@ -280,6 +280,8 @@ export function CancelTicketModal( {
 			} ),
 		onCancelled
 	);
+	// Only a confirmed ticket can be cancelled; the server checks it again.
+	const isConfirmed = ticket.status === 'confirmed';
 
 	return (
 		<Modal
@@ -295,23 +297,25 @@ export function CancelTicketModal( {
 				<TicketPeople ticket={ ticket } />
 
 				<Notice status="warning" isDismissible={ false }>
-					{ ticket.status === 'confirmed'
+					{ isConfirmed
 						? __(
 								'Cancelling does not refund anything. The payment for this purchase stays as it is; if a refund is due, make it separately with your payment provider.',
 								'fair-audience'
 							)
 						: __(
-								'This ticket is awaiting payment. Cancelling does not change the amount: if the purchaser completes the payment, they pay for the whole purchase and nothing is refunded automatically.',
+								'This ticket is awaiting payment, so it can’t be cancelled yet. If the payment isn’t completed in time, its places become available again without cancelling. Once it is paid, you can cancel it here.',
 								'fair-audience'
 							) }
 				</Notice>
 
-				<p style={ { margin: 0 } }>
-					{ __(
-						'Only this ticket is cancelled. It no longer admits its assignee, and its place and activities become available again. The purchase’s other tickets are not changed, and the participant stays in the audience. A cancelled ticket cannot be reactivated.',
-						'fair-audience'
-					) }
-				</p>
+				{ isConfirmed && (
+					<p style={ { margin: 0 } }>
+						{ __(
+							'Only this ticket is cancelled. It no longer admits its assignee, and its place and activities become available again. The purchase’s other tickets are not changed, and the participant stays in the audience. A cancelled ticket cannot be reactivated.',
+							'fair-audience'
+						) }
+					</p>
+				) }
 
 				{ error && (
 					<Notice status="error" isDismissible={ false }>
@@ -336,7 +340,7 @@ export function CancelTicketModal( {
 						isDestructive
 						onClick={ submit }
 						isBusy={ isSaving }
-						disabled={ isSaving }
+						disabled={ isSaving || ! isConfirmed }
 					>
 						{ isSaving
 							? __( 'Cancelling…', 'fair-audience' )

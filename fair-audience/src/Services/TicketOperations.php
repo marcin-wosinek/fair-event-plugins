@@ -23,16 +23,16 @@ defined( 'WPINC' ) || die;
  * participants' relationships are brought in line with the tickets left on
  * each date, keeping every participant listed.
  *
- * Cancelling and deleting repeat every check on the locked ticket row inside
- * the transaction that writes, so a refused or failed operation changes
- * nothing. Creating and moving belong to Fair Events (TicketCreation, #2955,
- * and TicketMove, #2952), which decides and writes them; this class only adds
- * the relationships to their transactions.
+ * Creating, moving and cancelling belong to Fair Events (TicketCreation,
+ * #2955; TicketMove, #2952; TicketRevocation, #2953), which decides and
+ * writes them; this class only adds the relationships to their transactions.
+ * Deleting repeats every check on the locked ticket row inside the
+ * transaction that writes. So a refused or failed operation changes nothing.
  */
 class TicketOperations {
 
 	/**
-	 * Database version of fair-events that can cancel individual tickets and
+	 * Database version of fair-events that lists cancelled tickets and can
 	 * mark them as deleted.
 	 */
 	const REQUIRED_EVENTS_DB_VERSION = '3.42.0';
@@ -46,6 +46,11 @@ class TicketOperations {
 	 * Version of Fair Events' creation contract this plugin was written for.
 	 */
 	const CREATION_CONTRACT_VERSION = 1;
+
+	/**
+	 * Version of Fair Events' revocation contract this plugin was written for.
+	 */
+	const REVOCATION_CONTRACT_VERSION = 1;
 
 	/**
 	 * Event-participant repository.
@@ -64,7 +69,7 @@ class TicketOperations {
 	}
 
 	/**
-	 * Whether fair-events supports cancelling and deleting tickets.
+	 * Whether fair-events supports cancelled and deleted tickets.
 	 *
 	 * @return bool
 	 */
@@ -156,6 +161,18 @@ class TicketOperations {
 	}
 
 	/**
+	 * Why tickets cannot be cancelled with the installed Fair Events, if they
+	 * cannot: it is missing, or lacks this version of the revocation contract.
+	 *
+	 * @return WP_Error|null
+	 */
+	public static function cancel_unavailable() {
+		return self::offers( 'TicketRevocation', self::REVOCATION_CONTRACT_VERSION )
+			? null
+			: self::events_unavailable( __( 'To cancel tickets, install or update Fair Events. Nothing was changed.', 'fair-audience' ) );
+	}
+
+	/**
 	 * Move one ticket to another date of its recurring event, together with
 	 * the participants' relationships on both dates. Fair Events decides
 	 * whether it may move and saves it; when a relationship cannot be
@@ -207,46 +224,62 @@ class TicketOperations {
 	}
 
 	/**
-	 * Cancel one ticket. It stops admitting its holder and releases its
-	 * places and activities. Nothing is refunded and the purchase keeps its
-	 * amounts: a refund, when one is due, is made separately.
+	 * Cancel one ticket, together with the participants' relationships. Fair
+	 * Events decides whether it may be cancelled, ends its admission and
+	 * releases its places; when a relationship cannot be updated, it undoes
+	 * the whole cancellation. Nothing is refunded.
 	 *
-	 * @param object $ticket Ticket row.
-	 * @return true|WP_Error
+	 * @param int $ticket_id     Ticket ID.
+	 * @param int $event_date_id Event date the ticket must be on.
+	 * @return array|WP_Error See \FairEvents\Services\TicketRevocation::revoke_ticket_on_date().
 	 */
-	public function cancel( $ticket ) {
-		$repository = $this->event_participant_repo;
+	public function cancel( $ticket_id, $event_date_id ) {
+		global $wpdb;
 
-		return self::in_transaction(
-			static function () use ( $ticket, $repository ) {
-				$failed = new WP_Error(
-					'cancel_failed',
-					__( 'Failed to cancel the ticket.', 'fair-audience' ),
-					array( 'status' => 500 )
-				);
-
-				$locked = self::lock_ticket( (int) $ticket->id, (int) $ticket->event_date_id );
-				if ( is_wp_error( $locked ) ) {
-					return $locked;
-				}
-
-				$refusal = self::inactive_refusal( $locked );
-				if ( $refusal ) {
-					return $refusal;
-				}
-
-				if ( ! \FairEvents\Models\EventTicket::cancel( (int) $locked->id ) ) {
-					return $failed;
-				}
-
-				$purchaser_id = self::purchaser_id( $locked );
-				if ( $purchaser_id && ! $repository->reconcile_ticket_admission( (int) $locked->event_date_id, $purchaser_id ) ) {
-					return $failed;
-				}
-
-				return true;
-			}
+		return self::cancel_unavailable() ?? \FairEvents\Services\TicketRevocation::revoke_ticket_on_date(
+			(int) $ticket_id,
+			(int) $event_date_id,
+			array( $this, 'follow_cancellation' ),
+			array( $wpdb->prefix . 'fair_audience_event_participants' )
 		);
+	}
+
+	/**
+	 * Bring relationships in line with a ticket that no longer admits anyone,
+	 * from the tickets left on its date. Repeating it changes nothing. It may
+	 * run inside the cancellation's transaction, so it only writes rows that
+	 * can be rolled back.
+	 *
+	 * A holder who got the ticket from someone else is normally only listed,
+	 * and stays so. One who also bought tickets for this date may be signed up
+	 * just because of this ticket, once their own were cancelled. One who
+	 * bought none was signed up independently, which is left alone.
+	 *
+	 * @param object $ticket Ticket row as it is now.
+	 * @return bool False when a relationship could not be read or updated.
+	 */
+	public function follow_cancellation( $ticket ) {
+		global $wpdb;
+
+		$event_date_id = (int) $ticket->event_date_id;
+		$purchaser_id  = self::purchaser_id( $ticket );
+		if ( ! $purchaser_id && $wpdb->last_error ) {
+			return false;
+		}
+		if ( $purchaser_id && ! $this->event_participant_repo->reconcile_ticket_admission( $event_date_id, $purchaser_id ) ) {
+			return false;
+		}
+
+		$holder_id = (int) $ticket->holder_participant_id;
+		if ( ! $holder_id || $holder_id === $purchaser_id
+			|| ! method_exists( \FairEvents\Models\EventTicket::class, 'has_purchase_by_participant' )
+		) {
+			return true;
+		}
+
+		$bought = \FairEvents\Models\EventTicket::has_purchase_by_participant( $event_date_id, $holder_id );
+
+		return null !== $bought && ( ! $bought || $this->event_participant_repo->reconcile_ticket_admission( $event_date_id, $holder_id ) );
 	}
 
 	/**
@@ -320,8 +353,9 @@ class TicketOperations {
 
 	/**
 	 * Follow a ticket whose admission Fair Events may have ended (#2929): the
-	 * purchaser's relationship follows the tickets that still admit them, so
-	 * repeating it, or a ticket that still does, changes nothing.
+	 * relationships follow the tickets that still admit someone. After a
+	 * cancellation from the Audience tab, which updated them already, or for a
+	 * ticket that still admits its holder, it changes nothing.
 	 *
 	 * @param object $ticket Ticket row as it is now.
 	 * @return void
@@ -333,10 +367,7 @@ class TicketOperations {
 			return;
 		}
 
-		$purchaser_id = self::purchaser_id( $ticket );
-		if ( $purchaser_id ) {
-			$this->event_participant_repo->reconcile_ticket_admission( (int) $ticket->event_date_id, $purchaser_id );
-		}
+		$this->follow_cancellation( $ticket );
 	}
 
 	/**
@@ -358,25 +389,6 @@ class TicketOperations {
 			__( 'Refund pending: this ticket can’t be checked in or changed until its refund is complete or has failed.', 'fair-audience' ),
 			array( 'status' => 409 )
 		);
-	}
-
-	/**
-	 * Why a ticket that no longer admits anyone, or whose refund is in
-	 * progress, cannot be changed.
-	 *
-	 * @param object $ticket Ticket row.
-	 * @return WP_Error|null
-	 */
-	private static function inactive_refusal( $ticket ) {
-		if ( in_array( (string) $ticket->status, \FairEvents\Models\EventTicket::INACTIVE_STATUSES, true ) ) {
-			return new WP_Error(
-				'ticket_inactive',
-				__( 'This ticket is no longer active.', 'fair-audience' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		return self::refund_pending_refusal( (int) $ticket->id );
 	}
 
 	/**

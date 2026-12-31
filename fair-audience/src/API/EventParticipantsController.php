@@ -2237,23 +2237,21 @@ class EventParticipantsController extends WP_REST_Controller {
 
 	/**
 	 * Cancel one ticket, leaving the purchase's other tickets, the signup
-	 * and its payment as they are. Nothing is refunded.
+	 * and its payment as they are. Nothing is refunded. Fair Events checks
+	 * and saves it. A ticket cancelled already is returned as it is, so a
+	 * request whose answer was lost can be repeated.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
 	public function cancel_ticket( $request ) {
-		$ticket = $this->find_operable_ticket( $request );
-		if ( is_wp_error( $ticket ) ) {
-			return $ticket;
-		}
-
-		$cancelled = ( new TicketOperations( $this->event_participant_repo ) )->cancel( $ticket );
+		$ticket_id = (int) $request->get_param( 'ticket_id' );
+		$cancelled = ( new TicketOperations( $this->event_participant_repo ) )->cancel( $ticket_id, (int) $request->get_param( 'event_date_id' ) );
 		if ( is_wp_error( $cancelled ) ) {
 			return $cancelled;
 		}
 
-		return $this->ticket_response( (int) $ticket->id );
+		return $this->ticket_response( $ticket_id );
 	}
 
 	/**
@@ -2283,8 +2281,7 @@ class EventParticipantsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Find the ticket a cancellation or deletion names, once
-	 * fair-events can do those.
+	 * Find the ticket a deletion names, once fair-events can delete it.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return object|WP_Error Ticket row, a 404, or a 500 when fair-events is too old.
@@ -2298,7 +2295,7 @@ class EventParticipantsController extends WP_REST_Controller {
 		if ( ! TicketOperations::available() ) {
 			return new WP_Error(
 				'fair_events_unavailable',
-				__( 'Update Fair Events to cancel or delete tickets.', 'fair-audience' ),
+				__( 'Update Fair Events to delete tickets.', 'fair-audience' ),
 				array( 'status' => 500 )
 			);
 		}
