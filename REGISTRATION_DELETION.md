@@ -107,7 +107,8 @@ the expired-signup cleanup. Settling a row twice changes nothing.
 
 - Cancelling, deleting or refunding **one ticket** keeps the registration:
   see [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md) and, for
-  Fair Audience's actions, `TicketOperations`.
+  Fair Audience's actions,
+  [BUSINESS_DATA_OWNERSHIP.md](./BUSINESS_DATA_OWNERSHIP.md#deleting-a-cancelled-ticket).
 - Deleting a **transaction**: see
   [TICKET_PAYMENT_LIFECYCLE.md](./TICKET_PAYMENT_LIFECYCLE.md#removing-a-transaction).
 - Deleting a **participant** keeps the registration: see

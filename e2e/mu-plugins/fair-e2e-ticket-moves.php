@@ -1,15 +1,16 @@
 <?php
 /**
  * Plugin Name: Fair Events E2E Ticket Moves
- * Description: Test-only faults and state for moving (#2952) and cancelling
- *              (#2953) one ticket, and creating one for a participant (#2955),
- *              loaded ONLY inside the Playwright wp-env instance. A request
- *              names one fault in the X-Fair-E2E-Ticket-Move-Fault header, so
- *              nothing stays armed for the next request. The routes read
- *              every record these write, change a table's storage engine and
- *              bring back the schema from before the receipts. Every
- *              response counts the revocations its request announced, in
- *              the X-Fair-E2E-Tickets-Revoked header.
+ * Description: Test-only faults and state for moving (#2952), cancelling
+ *              (#2953) and deleting (#2954) one ticket, and creating one for a
+ *              participant (#2955), loaded ONLY inside the Playwright wp-env
+ *              instance. A request names one fault in the
+ *              X-Fair-E2E-Ticket-Move-Fault header, so nothing stays armed
+ *              for the next request. The routes read every record these
+ *              write, set a relationship as an earlier version left it,
+ *              change a table's storage engine and bring back the schema from
+ *              before the receipts. Every response counts the revocations its
+ *              request announced, in the X-Fair-E2E-Tickets-Revoked header.
  *
  * @package FairEventsE2E
  */
@@ -43,6 +44,11 @@ if ( $fair_e2e_move_fault ) {
 					return $is( 'UPDATE', $relationships ) ? $failing : $query;
 				case 'insert-relationship-activity':
 					return $is( 'INSERT', $wpdb->prefix . 'fair_audience_event_participant_options' ) ? $failing : $query;
+				case 'release-activities':
+					return $is( 'UPDATE', $wpdb->prefix . 'fair_events_ticket_activities' ) ? $failing : $query;
+				case 'detach-answers':
+					// Written by Fair Form, following a deleted ticket.
+					return $is( 'UPDATE', $wpdb->prefix . 'fair_audience_questionnaire_submissions' ) ? $failing : $query;
 				case 'failed-commit':
 					return 'COMMIT' === $query ? $failing : $query;
 				case 'lost-commit':
@@ -89,11 +95,12 @@ add_action(
 			return;
 		}
 
-		// A Fair Events whose database can't store receipts yet, or doesn't
-		// record session refunds. Set once its own upgrade check ran.
+		// A Fair Events whose database can't store receipts yet, doesn't
+		// record session refunds, or can't mark tickets deleted. Set once its own upgrade check ran.
 		$old_versions = array(
 			'old-events'          => '3.67.0',
 			'old-session-refunds' => '3.62.0',
+			'before-deletion'     => '3.41.0',
 		);
 		if ( isset( $old_versions[ $fair_e2e_move_fault ] ) ) {
 			$old_version = $old_versions[ $fair_e2e_move_fault ];
@@ -119,7 +126,7 @@ add_action(
 			return current_user_can( 'manage_options' );
 		};
 
-		// Every record a move or cancellation may touch, for one ticket and its dates.
+		// Every record a move, cancellation or deletion may touch, for one ticket and its dates.
 		register_rest_route(
 			'fair-e2e/v1',
 			'/ticket-moves',
@@ -149,6 +156,7 @@ add_action(
 							'receipts'      => $rows( 'fair_events_ticket_moves', 'ticket_id', $ticket_id ),
 							'refunds'       => $rows( 'fair_events_ticket_refunds', 'ticket_id', $ticket_id ),
 							'payment_links' => $rows( 'fair_events_signup_payment_links', 'signup_id', (int) $ticket->signup_id ),
+							'submissions'   => $rows( 'fair_audience_questionnaire_submissions', 'ticket_id', $ticket_id ),
 							'relationships' => $relationships,
 						)
 					);
@@ -189,7 +197,61 @@ add_action(
 			)
 		);
 
-		// Store the override audit, or the relationships, in an engine with or without rollback.
+		// Give a relationship a role and origin, as an organizer or an
+		// earlier version left them.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/ticket-moves/relationship',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => $admin_only,
+				'callback'            => static function ( WP_REST_Request $request ) {
+					global $wpdb;
+
+					$changed = $wpdb->update(
+						$wpdb->prefix . 'fair_audience_event_participants',
+						array(
+							'label'             => sanitize_key( $request->get_param( 'label' ) ),
+							'origin'            => sanitize_key( $request->get_param( 'origin' ) ),
+							'independent_label' => $request->get_param( 'independent_label' ) ? sanitize_key( $request->get_param( 'independent_label' ) ) : null,
+						),
+						array(
+							'event_date_id'  => absint( $request->get_param( 'event_date_id' ) ),
+							'participant_id' => absint( $request->get_param( 'participant_id' ) ),
+						)
+					);
+
+					return rest_ensure_response( array( 'changed' => false !== $changed ) );
+				},
+			)
+		);
+
+		// Link a stored form response to a ticket.
+		register_rest_route(
+			'fair-e2e/v1',
+			'/ticket-moves/submission',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => $admin_only,
+				'callback'            => static function ( WP_REST_Request $request ) {
+					global $wpdb;
+
+					$created = $wpdb->insert(
+						$wpdb->prefix . 'fair_audience_questionnaire_submissions',
+						array(
+							'event_date_id' => absint( $request->get_param( 'event_date_id' ) ),
+							'title'         => 'Event Signup',
+							'ticket_id'     => absint( $request->get_param( 'ticket_id' ) ),
+						)
+					);
+
+					return rest_ensure_response( array( 'changed' => (bool) $created ) );
+				},
+			)
+		);
+
+		// Store the override audit, the relationships or Fair Form's
+		// responses in an engine with or without rollback.
 		register_rest_route(
 			'fair-e2e/v1',
 			'/ticket-moves/engine',
@@ -199,7 +261,11 @@ add_action(
 				'callback'            => static function ( WP_REST_Request $request ) {
 					global $wpdb;
 
-					$table   = $wpdb->prefix . ( 'relationships' === $request->get_param( 'table' ) ? 'fair_audience_event_participants' : 'fair_events_capacity_overrides' );
+					$tables  = array(
+						'relationships' => 'fair_audience_event_participants',
+						'responses'     => 'fair_audience_questionnaire_submissions',
+					);
+					$table   = $wpdb->prefix . ( $tables[ $request->get_param( 'table' ) ] ?? 'fair_events_capacity_overrides' );
 					$changed = 'MyISAM' === $request->get_param( 'engine' )
 						? $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ENGINE = MyISAM', $table ) )
 						: $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ENGINE = InnoDB', $table ) );

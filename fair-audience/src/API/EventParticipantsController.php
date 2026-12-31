@@ -2258,16 +2258,17 @@ class EventParticipantsController extends WP_REST_Controller {
 	 * Delete one cancelled ticket: it is no longer listed, searched or
 	 * exported, while its record stays with the purchase.
 	 *
+	 * Finding the ticket is left to Fair Events, which recognizes one that an
+	 * earlier request already deleted.
+	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error Response object or error.
 	 */
 	public function delete_ticket( $request ) {
-		$ticket = $this->find_operable_ticket( $request );
-		if ( is_wp_error( $ticket ) ) {
-			return $ticket;
-		}
-
-		$deleted = ( new TicketOperations( $this->event_participant_repo ) )->delete( $ticket );
+		$deleted = ( new TicketOperations( $this->event_participant_repo ) )->delete(
+			(int) $request->get_param( 'event_date_id' ),
+			(int) $request->get_param( 'ticket_id' )
+		);
 		if ( is_wp_error( $deleted ) ) {
 			return $deleted;
 		}
@@ -2275,32 +2276,9 @@ class EventParticipantsController extends WP_REST_Controller {
 		return rest_ensure_response(
 			array(
 				'deleted' => true,
-				'id'      => (int) $ticket->id,
+				'id'      => (int) $deleted['ticket_id'],
 			)
 		);
-	}
-
-	/**
-	 * Find the ticket a deletion names, once fair-events can delete it.
-	 *
-	 * @param WP_REST_Request $request Request object.
-	 * @return object|WP_Error Ticket row, a 404, or a 500 when fair-events is too old.
-	 */
-	private function find_operable_ticket( $request ) {
-		$ticket = $this->find_ticket( (int) $request->get_param( 'event_date_id' ), (int) $request->get_param( 'ticket_id' ) );
-		if ( is_wp_error( $ticket ) ) {
-			return $ticket;
-		}
-
-		if ( ! TicketOperations::available() ) {
-			return new WP_Error(
-				'fair_events_unavailable',
-				__( 'Update Fair Events to delete tickets.', 'fair-audience' ),
-				array( 'status' => 500 )
-			);
-		}
-
-		return $ticket;
 	}
 
 	/**

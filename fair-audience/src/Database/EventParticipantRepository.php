@@ -428,6 +428,28 @@ class EventParticipantRepository {
 	}
 
 	/**
+	 * Bring a participant's relationship on an event date in line with the
+	 * tickets left there after one was deleted. Unlike
+	 * reconcile_ticket_admission(), it only changes a role that came from a
+	 * registration: an independent one, and one of unknown origin, stay
+	 * exactly as they are.
+	 *
+	 * @param int $event_date_id  Event date ID.
+	 * @param int $participant_id Participant ID.
+	 * @return bool False only when the records could not be read or written.
+	 */
+	public function reconcile_after_ticket_deletion( $event_date_id, $participant_id ) {
+		$relationship = $this->lock_existing( $event_date_id, $participant_id );
+		if ( false === $relationship ) {
+			return false;
+		}
+
+		return ! $relationship
+			|| ! $relationship->rests_on_registration()
+			|| $this->reconcile_ticket_admission( $event_date_id, $participant_id );
+	}
+
+	/**
 	 * Bring a participation in line after a registration it may rest on was
 	 * deleted (REGISTRATION_DELETION.md). While another registration of the
 	 * participant counts on the date it stays as it is. Without one, a

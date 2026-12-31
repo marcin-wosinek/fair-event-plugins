@@ -205,6 +205,18 @@ class EventParticipant {
 	}
 
 	/**
+	 * Whether the current role comes from a registration or its tickets, so
+	 * it ends with them. A role an organizer chose stands on its own, and
+	 * nothing is inferred for one of unknown origin.
+	 *
+	 * @return bool
+	 */
+	public function rests_on_registration() {
+		return self::ORIGIN_REGISTRATION === $this->origin
+			|| ( self::ORIGIN_INDEPENDENT === $this->origin && null !== $this->independent_label );
+	}
+
+	/**
 	 * Return an independent participation a registration raised to the role
 	 * it had before. The caller saves it.
 	 *
