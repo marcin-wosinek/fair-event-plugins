@@ -193,11 +193,11 @@ name on a registration, and that never changes the profile.
 - **Today** the direction is reversed for Fair Audience's own signup route, and
   for organizer edits of someone already signed up. There the relationship is
   written first and Fair Events brings the purchase in step with it (E1). Fair
-  Audience also edits and assigns tickets by calling Fair Events' models (E2).
-  Cancelling one is Fair Events' own transition, described in
+  Audience also edits tickets by calling Fair Events' models (E2). Cancelling
+  one is Fair Events' own transition, described in
   [TICKET_PAYMENT_LIFECYCLE.md § Revocation](./TICKET_PAYMENT_LIFECYCLE.md#revocation).
-  So are creating one for a participant an organizer signs up, moving one and
-  deleting one, described next.
+  So are creating one for a participant an organizer signs up, moving one,
+  deleting one and giving one to someone else, described next.
 - **Without Fair Audience,** registrations, tickets and capacity work in full.
   There is no profile, relationship or transfer to another participant.
   **Without Fair Events,** Fair Audience can't record a purchase: see
@@ -313,6 +313,49 @@ whole registration is separate: see
 
 The same spec covers success, each kind of role, refusals, a failure at each
 step, retry and concurrency.
+
+#### Giving a ticket to someone else
+
+`Services\TicketAssignment::assign()` in Fair Events gives one ticket to
+another holder (#2956): an existing participant, or one created in the same
+step. An organizer asks for it on Fair Audience's Audience tab.
+
+- **Fair Events** decides whether the ticket may change holder and whether the
+  organizer saw its current one. It writes the holder, the transfer and the
+  receipt. The purchaser, payment, activities and the purchase's other tickets
+  stay. The place is handed over with the ticket, so no capacity is needed,
+  and a full date refuses nothing.
+- **Fair Audience** authorizes the organizer and keeps the profiles. It passes
+  two callbacks. The first returns the new holder, creating the profile when
+  needed. The second, `TicketOperations::follow_assignment()`, lists the new
+  holder on the ticket's date and reconciles the former one on every date the
+  ticket admits to, which for a series pass is more than one.
+- **The former holder** stays signed up on a date while a ticket or pass they
+  still hold admits them. Otherwise a signed-up role that came from a
+  registration becomes interested, or the independent role it had raised. An
+  independent role, one of unknown origin and one awaiting payment stay. The
+  same check runs for the purchaser when a purchase is confirmed, so paying for
+  a ticket already given away doesn't sign them up.
+- **The purchase no longer follows its purchaser's relationship** (E1) while
+  someone else holds its ticket: `ShadowPurchases` doesn't cancel it, and
+  `TicketCreation` doesn't reuse it.
+- **One transaction** and **compatibility** work as for moving a ticket, with
+  `TicketAssignment::supports( <contract version> )`. A refusal by the first
+  callback with a 4xx status is passed on. When the second fails, the result is
+  `relationship_update_failed`. Either way nothing is saved, including a new
+  profile.
+- **Retry.** The request ID is required. A saved change leaves a receipt in
+  `fair_events_ticket_assignments`, bound to the organizer, ticket, date,
+  expected holder and new holder. It is looked up before the checks its own
+  success would fail, such as an email that exists by now. Repeating the
+  request returns that change and writes nothing, also after the ticket was
+  given on. A receipt names no participant, only the transfer. The details of a
+  new participant are part of a hash keyed with the request ID, which itself is
+  stored only as a hash.
+- **Without Fair Audience,** its route is absent and nothing calls the service.
+
+`fair-audience/src/API/__tests__/TicketAssign.api.spec.js` covers success,
+refusals, a failure at each step, retry and concurrency.
 
 ### Participant profile
 
@@ -637,7 +680,7 @@ Fixing them is out of scope for this guide.
 | #   | Current writer or behaviour                                                                                                                                                                                                                                       | Intended owner          | Consequence                                                                                                                             | Follow-up       |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | E1  | Fair Audience's `event-signup` route, and organizer edits or removals of someone already signed up, write the relationship first; Fair Events follows it (`ShadowPurchases`). Signing someone up is not included: see [Creating a ticket for a participant](#creating-a-ticket-for-a-participant)                                                                                                                       | Fair Events             | Two directions of truth for one registration. A failed sync waits for the recovery cron                                                 | #2928, #2927    |
-| E2  | Fair Audience edits and assigns existing tickets, and changes their activities and capacity marks, through Fair Events' models. Creating a ticket for an organizer, moving, cancelling and deleting one are not included (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941           |
+| E2  | Fair Audience edits existing tickets, and changes their activities and capacity marks, through Fair Events' models. Creating a ticket for an organizer, moving, cancelling and deleting one, and giving one to someone else, are not included (`TicketOperations`, `EventParticipantsController`, `EventSignupController`, `EventParticipantRepository`, `SignupHookBridge`, `PaymentHooks`)                           | Fair Events             | Ticket transitions are decided in two plugins, and unavailable without Fair Audience                                                    | #2941           |
 | E5  | The Connector's `TransactionDeletionService` clears `transaction_id` on Fair Finance entries with SQL, and fires no hook. Its `Schema` also creates and migrates Fair Finance's tables, and holds the entry–transaction matches (`EntryTransaction`)              | Fair Finance            | Entry amounts stay but their matches go. Other plugins aren't told, so payment links and `signup.transaction_id` keep the deleted ID     | None yet        |
 | E12 | Ticket people and form respondents show the current profile beside snapshots of the original                                                                                                                                                                      | Each displaying plugin  | After a profile edit, a historical record shows two names without saying which is which                                                 | #2928           |
 | E13 | Erasing a person's responses keeps the files uploaded through them. Responses detached when a profile was deleted, and answers orphaned before #2937, are not found by a later erasure | Fair Form | Uploaded files stay in the Media Library, where only an organizer can remove them. Detached answers can still hold personal data until an organizer deletes them one by one | Uploads need a ticket. Detached responses are intended: the organizer is told before deleting |

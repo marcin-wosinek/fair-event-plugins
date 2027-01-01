@@ -924,6 +924,46 @@ class TicketCapacity {
 	}
 
 	/**
+	 * Whether a ticket a participant holds takes a place for them on an event
+	 * date: one of that date, or a whole-series pass covering it. Having
+	 * bought a ticket someone else holds doesn't count.
+	 *
+	 * @param int $event_date_id  Event date ID.
+	 * @param int $participant_id Participant ID.
+	 * @return bool|null Null when it could not be read.
+	 */
+	public static function participant_has_place( int $event_date_id, int $participant_id ) {
+		global $wpdb;
+
+		$event_date = self::get_event_date_row( $event_date_id );
+		if ( ! $event_date ) {
+			return $wpdb->last_error ? null : false;
+		}
+		$series_ids = self::get_series_ids( self::get_series_master_id( $event_date ) );
+		if ( ! $series_ids ) {
+			return null;
+		}
+
+		$found = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT t.id FROM %i AS t INNER JOIN %i AS s ON s.id = t.signup_id LEFT JOIN %i AS tt ON tt.id = t.ticket_type_id
+				WHERE t.holder_participant_id = %d AND t.deleted_at IS NULL
+				AND ( t.status = 'confirmed' OR ( t.status = 'pending_payment' AND s.payment_expires_at > %s ) )
+				AND (
+					t.event_date_id = %d
+					OR ( tt.recurrence_scope = 'whole_series' AND s.created_at <= %s AND t.event_date_id IN ( " . implode( ', ', array_fill( 0, count( $series_ids ), '%d' ) ) . ' ) )
+				) LIMIT 1',
+				array_merge(
+					array( self::tickets_table(), self::signups_table(), self::ticket_types_table(), $participant_id, gmdate( 'Y-m-d H:i:s' ), $event_date_id, (string) $event_date->pass_cutoff ),
+					$series_ids
+				)
+			)
+		);
+
+		return $wpdb->last_error ? null : null !== $found;
+	}
+
+	/**
 	 * Active occurrences of an event date's series that have not started —
 	 * the dates a whole_series ticket bought now covers (see
 	 * EventTiming::series_pass_cutoff()). A date outside any series covers

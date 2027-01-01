@@ -116,6 +116,28 @@ class ParticipantRepository {
 	}
 
 	/**
+	 * Read a participant and lock the row until the surrounding transaction
+	 * ends, so the profile can't be removed while a record that names it is
+	 * being written.
+	 *
+	 * @param int $id Participant ID.
+	 * @return Participant|null|false Null when there is none, false when the read failed.
+	 */
+	public function get_for_update( int $id ) {
+		global $wpdb;
+
+		$result = $wpdb->get_row(
+			$wpdb->prepare( 'SELECT * FROM %i WHERE id = %d FOR UPDATE', $this->get_table_name(), $id ),
+			ARRAY_A
+		);
+		if ( $wpdb->last_error ) {
+			return false;
+		}
+
+		return $result ? new Participant( $result ) : null;
+	}
+
+	/**
 	 * Name a participant who has neither a name nor a surname. One who has
 	 * either is left as they are, also when they got it a moment ago.
 	 *

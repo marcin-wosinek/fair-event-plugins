@@ -15,6 +15,8 @@
  * test-only fair-e2e/v1/participant-removal routes.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import { test, expect, request } from '@playwright/test';
 import {
 	createTicketedEvent,
@@ -417,7 +419,10 @@ test.describe( 'Remove a participant from an event date (#1820)', () => {
 			event.eventDateId,
 			givenTicketId,
 			'/assign',
-			{ participant_id: companion.participantId }
+			{
+				participant_id: companion.participantId,
+				request_id: randomUUID(),
+			}
 		);
 
 		// The companion holds a ticket the buyer's registration owns.
@@ -470,7 +475,10 @@ test.describe( 'Remove a participant from an event date (#1820)', () => {
 			event.eventDateId,
 			buyer.ticketIds[ 0 ],
 			'/assign',
-			{ participant_id: companion.participantId }
+			{
+				participant_id: companion.participantId,
+				request_id: randomUUID(),
+			}
 		);
 
 		// The buyer holds nothing, but the registration is still theirs.

@@ -14,8 +14,8 @@ defined( 'WPINC' ) || die;
 
 /**
  * An administrator's operations on one individual ticket: creating it for a
- * participant they sign up, moving it to another date of its series,
- * cancelling it, and deleting it once cancelled.
+ * participant they sign up, moving it to another date of its series, giving
+ * it to another holder, cancelling it, and deleting it once cancelled.
  *
  * Each changes only the selected ticket. Its signup, purchaser, transaction
  * and amounts, and the purchase's other tickets, stay as they are: none of
@@ -23,11 +23,10 @@ defined( 'WPINC' ) || die;
  * participants' relationships are brought in line with the tickets left on
  * each date, keeping every participant listed.
  *
- * Creating, moving, cancelling and deleting belong to Fair Events
- * (TicketCreation, #2955; TicketMove, #2952; TicketRevocation, #2953;
- * TicketDeletion, #2954), which decides and writes them; this class only adds
- * the relationships to their transactions. So a refused or failed operation
- * changes nothing.
+ * All of them belong to Fair Events (TicketCreation, #2955; TicketMove, #2952;
+ * TicketAssignment, #2956; TicketRevocation, #2953; TicketDeletion, #2954),
+ * which decides and writes them; this class only adds the relationships to
+ * their transactions. So a refused or failed operation changes nothing.
  */
 class TicketOperations {
 
@@ -56,6 +55,11 @@ class TicketOperations {
 	 * Version of Fair Events' deletion contract this plugin was written for.
 	 */
 	const DELETION_CONTRACT_VERSION = 1;
+
+	/**
+	 * Version of Fair Events' assignment contract this plugin was written for.
+	 */
+	const ASSIGNMENT_CONTRACT_VERSION = 1;
 
 	/**
 	 * Event-participant repository.
@@ -94,6 +98,19 @@ class TicketOperations {
 		return self::offers( 'TicketMove', self::MOVE_CONTRACT_VERSION )
 			? null
 			: self::events_unavailable( __( 'To move tickets, install or update Fair Events. Nothing was changed.', 'fair-audience' ) );
+	}
+
+	/**
+	 * Why tickets cannot be given to another holder with the installed Fair
+	 * Events, if they cannot: it is missing, waits for its database upgrade,
+	 * or lacks this version of the assignment contract.
+	 *
+	 * @return WP_Error|null
+	 */
+	public static function assignment_unavailable() {
+		return self::offers( 'TicketAssignment', self::ASSIGNMENT_CONTRACT_VERSION )
+			? null
+			: self::events_unavailable( __( 'To change ticket holders, install or update Fair Events. If you just updated it, reload the page. Nothing was changed.', 'fair-audience' ) );
 	}
 
 	/**
@@ -241,6 +258,68 @@ class TicketOperations {
 	}
 
 	/**
+	 * Give one ticket to another holder, together with the relationships of
+	 * both. Fair Events decides whether it may change holder and saves it;
+	 * when the new holder can't be saved, or a relationship can't be updated,
+	 * it undoes the whole change.
+	 *
+	 * @param array    $request        See \FairEvents\Services\TicketAssignment::assign().
+	 * @param callable $resolve_holder Returns the new holder's participant ID, or a WP_Error; may create the profile.
+	 * @return array|WP_Error See \FairEvents\Services\TicketAssignment::assign().
+	 */
+	public function assign( array $request, callable $resolve_holder ) {
+		global $wpdb;
+
+		return self::assignment_unavailable() ?? \FairEvents\Services\TicketAssignment::assign(
+			$request,
+			$resolve_holder,
+			array( $this, 'follow_assignment' ),
+			array(
+				$wpdb->prefix . 'fair_audience_participants',
+				$wpdb->prefix . 'fair_audience_event_participants',
+			)
+		);
+	}
+
+	/**
+	 * Bring relationships in line with a ticket that was just given to
+	 * someone else: its new holder is listed on its date, or signed up again
+	 * when they bought it, and the former holder's relationships follow the
+	 * tickets they still hold. Runs inside the assignment's transaction, so
+	 * it only writes rows that can be rolled back.
+	 *
+	 * @param object $ticket           Ticket row, with its new holder.
+	 * @param int    $former_holder_id Who held it, 0 for none.
+	 * @param int[]  $event_date_ids   Dates the ticket admits to: more than its own for a whole-series pass.
+	 * @return bool False undoes the assignment.
+	 */
+	public function follow_assignment( $ticket, $former_holder_id, array $event_date_ids ) {
+		global $wpdb;
+
+		$purchaser_id = self::purchaser_id( $ticket );
+		if ( ! $purchaser_id && $wpdb->last_error ) {
+			return false;
+		}
+
+		$holder_id = (int) $ticket->holder_participant_id;
+		if ( ! $this->event_participant_repo->ensure_ticket_admission(
+			(int) $ticket->event_date_id,
+			$holder_id,
+			$holder_id === $purchaser_id && 'confirmed' === (string) $ticket->status
+		) ) {
+			return false;
+		}
+
+		foreach ( $former_holder_id ? $event_date_ids : array() as $event_date_id ) {
+			if ( ! $this->event_participant_repo->reconcile_former_holder( (int) $event_date_id, (int) $former_holder_id ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Cancel one ticket, together with the participants' relationships. Fair
 	 * Events decides whether it may be cancelled, ends its admission and
 	 * releases its places; when a relationship cannot be updated, it undoes
@@ -356,10 +435,11 @@ class TicketOperations {
 
 	/**
 	 * After a purchase is paid, bring relationships in line with tickets an
-	 * administrator moved or cancelled while it was awaiting payment: the
+	 * administrator moved, gave away or cancelled while it was awaiting payment: the
 	 * holder of a ticket now on another date is admitted there, and a
-	 * purchaser left without an active ticket on the purchase's date is no
-	 * longer signed up for it.
+	 * purchaser left without an active ticket on the purchase's date, or
+	 * holding none because they were given to others, is no longer signed up
+	 * for it.
 	 *
 	 * @param object $signup Confirmed signup row.
 	 * @return void
@@ -382,6 +462,9 @@ class TicketOperations {
 
 		if ( $purchaser_id ) {
 			$this->event_participant_repo->reconcile_ticket_admission( (int) $signup->event_date_id, $purchaser_id );
+			if ( null === self::assignment_unavailable() ) {
+				$this->event_participant_repo->reconcile_former_holder( (int) $signup->event_date_id, $purchaser_id );
+			}
 		}
 	}
 

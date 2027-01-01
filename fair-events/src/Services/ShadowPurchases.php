@@ -354,6 +354,16 @@ class ShadowPurchases {
 
 		$state   = self::target_state( $relationship, (string) $signup->status );
 		$changes = array();
+
+		// Once an organizer gave the ticket to someone else, the purchaser's
+		// relationship no longer says whether it admits anyone (#2956).
+		if ( 'confirmed' === (string) $signup->status && 'confirmed' !== $state['status'] && self::is_held_by_another( $signup ) ) {
+			$state = array(
+				'status'             => 'confirmed',
+				'payment_expires_at' => null,
+			);
+		}
+
 		if ( $state['status'] !== (string) $signup->status ) {
 			$changes['status'] = $state['status'];
 		}
@@ -385,6 +395,26 @@ class ShadowPurchases {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether someone other than the purchase's participant holds its ticket,
+	 * and the ticket still admits them.
+	 *
+	 * @param object $signup Purchase row.
+	 * @return bool
+	 */
+	public static function is_held_by_another( $signup ) {
+		foreach ( EventTicket::get_by_signup_id( (int) $signup->id ) as $ticket ) {
+			if ( (int) $ticket->holder_participant_id
+				&& (int) $ticket->holder_participant_id !== (int) $signup->participant_id
+				&& ! in_array( (string) $ticket->status, EventTicket::INACTIVE_STATUSES, true )
+			) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -541,6 +571,20 @@ class ShadowPurchases {
 		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'fair_audience_participants', (int) $participant_id ) );
 
 		return $row && empty( $row->anonymized_at );
+	}
+
+	/**
+	 * Whether a participant ID names a stored profile. Without Fair Audience's
+	 * tables none does.
+	 *
+	 * @param int $participant_id Participant ID.
+	 * @return bool
+	 */
+	public static function participant_exists( $participant_id ) {
+		global $wpdb;
+
+		return self::audience_tables_exist()
+			&& null !== $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE id = %d', $wpdb->prefix . 'fair_audience_participants', (int) $participant_id ) );
 	}
 
 	/**

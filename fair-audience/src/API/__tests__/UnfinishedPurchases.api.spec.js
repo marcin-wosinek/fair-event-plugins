@@ -413,6 +413,7 @@ test.describe.serial( 'Purchases awaiting payment and the rosters', () => {
 		const [ given ] = await listed( 'Paula' );
 		await ticketAction( given, 'assign', {
 			participant_id: gina.participant_id,
+			request_id: randomUUID(),
 		} );
 		expect( ( await audience( 'Gina' ) ).label ).toBe( 'signed_up' );
 
@@ -440,6 +441,7 @@ test.describe.serial( 'Purchases awaiting payment and the rosters', () => {
 		const given = ( await listed( 'Paula' ) ).pop();
 		await ticketAction( given, 'assign', {
 			participant_id: hugo.participant_id,
+			request_id: randomUUID(),
 		} );
 		expect( ( await audience( 'Hugo' ) ).label ).toBe( 'signed_up' );
 

@@ -11,8 +11,8 @@ use FairAudience\Services\TicketOperations;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Creating, moving, cancelling and deleting a ticket without Fair Events. All
- * of them with it, and with an outdated one, are covered against a real database by
+ * Creating, moving, assigning, cancelling and deleting a ticket without Fair
+ * Events. All of them with it, and with an outdated one, are covered against a real database by
  * TicketOperations.api.spec.js.
  */
 class TicketOperationsTest extends TestCase {
@@ -136,5 +136,33 @@ class TicketOperationsTest extends TestCase {
 			'independent'        => array( 'independent', null, false ),
 			'unknown'            => array( 'unknown', null, false ),
 		);
+	}
+
+	/**
+	 * Without Fair Events' assignment service no participant is looked up or
+	 * created.
+	 */
+	public function test_assignment_is_refused_without_fair_events(): void {
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- test-only fake: any query would be an error.
+		$GLOBALS['wpdb'] = (object) array( 'prefix' => 'wp_' );
+		$resolved        = false;
+
+		$result = ( new TicketOperations() )->assign(
+			array(
+				'ticket_id'     => 7,
+				'event_date_id' => 1,
+				'request_id'    => 'any-request-id-1234',
+				'user_id'       => 1,
+			),
+			static function () use ( &$resolved ) {
+				$resolved = true;
+
+				return 3;
+			}
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'fair_events_unavailable', $result->get_error_code() );
+		$this->assertFalse( $resolved );
 	}
 }

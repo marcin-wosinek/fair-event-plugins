@@ -884,7 +884,9 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 
 	/**
 	 * A ticket held by someone other than its purchaser, with a workshop, on
-	 * the first date of a series whose second date and workshop are full.
+	 * the first date of a series whose second date and workshop are full. The
+	 * purchaser is still signed up there, as assignments made before #2956
+	 * left them, so moving or cancelling it updates their relationship.
 	 *
 	 * @param {number} [quantity] Tickets of the purchase.
 	 * @return {Promise<Object>} first, second, ticketId, siblings, purchaserId, holderId.
@@ -915,11 +917,23 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 						name: 'Ticket Holder',
 						email: uniqueEmail( 'holder' ),
 					},
+					request_id: randomUUID(),
 				},
 			}
 		);
 		const ticket = await assigned.json();
 		expect( assigned.status(), JSON.stringify( ticket ) ).toBe( 200 );
+		const legacy = await api.post(
+			'/wp-json/fair-e2e/v1/ticket-moves/legacy-assignment',
+			{
+				headers: adminHeaders,
+				data: {
+					event_date_id: first,
+					participant_id: ticket.purchaser.participant_id,
+				},
+			}
+		);
+		expect( legacy.ok(), await legacy.text() ).toBeTruthy();
 
 		return {
 			first,
@@ -1324,7 +1338,10 @@ test.describe( 'Move, cancel and delete one ticket (#1699)', () => {
 	async function assign( eventDateId, ticketId, data ) {
 		const res = await api.post(
 			ticketUrl( eventDateId, ticketId, '/assign' ),
-			{ headers: adminHeaders, data }
+			{
+				headers: adminHeaders,
+				data: { request_id: randomUUID(), ...data },
+			}
 		);
 		expect( res.status(), await res.text() ).toBe( 200 );
 		return res.json();

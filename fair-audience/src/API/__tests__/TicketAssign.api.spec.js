@@ -17,7 +17,15 @@
  * write rolling the whole change back, a new holder needing an email,
  * sibling tickets and payment links left alone, anonymization detaching the
  * history's identities, and the history going with a deleted purchase.
+ *
+ * Saved by Fair Events together with Fair Audience's records (#2956): every
+ * record is compared before and after a failure at each step, a lost answer
+ * is repeated without a second effect, competing requests take turns, and
+ * each date's relationship follows the tickets a former holder has left.
+ * Faults and records come from fair-e2e-ticket-moves.php.
  */
+
+import { randomUUID } from 'node:crypto';
 
 import { test, expect, request } from '@playwright/test';
 import {
@@ -163,7 +171,7 @@ test.describe.serial( 'Assign one ticket (#1535)', () => {
 	) {
 		const res = await api.post(
 			`/wp-json/fair-audience/v1/event-dates/${ dateId }/tickets/${ ticketId }/assign`,
-			{ headers, data }
+			{ headers, data: { request_id: randomUUID(), ...data } }
 		);
 		return { status: res.status(), body: await res.json() };
 	}
@@ -280,7 +288,12 @@ test.describe.serial( 'Assign one ticket (#1535)', () => {
 		const anonymous = await request.newContext( { baseURL: BASE_URL } );
 		const anonRes = await anonymous.post(
 			`/wp-json/fair-audience/v1/event-dates/${ eventDateId }/tickets/${ ticketOne }/assign`,
-			{ data: { participant_id: companionId } }
+			{
+				data: {
+					participant_id: companionId,
+					request_id: randomUUID(),
+				},
+			}
 		);
 		expect( anonRes.status() ).toBe( 401 );
 		await anonymous.dispose();
@@ -1164,6 +1177,638 @@ test.describe.serial( 'Assign one ticket (#1535)', () => {
 				( await transferState( [ transferOne, transferTwo ] ) )
 					.transfers
 			).toEqual( before );
+		} );
+	} );
+
+	const withFault = ( fault ) => ( {
+		...adminHeaders,
+		'X-Fair-E2E-Ticket-Move-Fault': fault,
+	} );
+
+	// Every record a change of holder may touch, on the given dates.
+	async function records( ticketId, dateIds ) {
+		const params = new URLSearchParams( { ticket_id: ticketId } );
+		dateIds.forEach( ( id ) => params.append( 'event_date_ids[]', id ) );
+		const res = await api.get(
+			`/wp-json/fair-e2e/v1/ticket-moves?${ params }`,
+			{ headers: adminHeaders }
+		);
+		expect( res.ok(), await res.text() ).toBeTruthy();
+		return res.json();
+	}
+
+	const storedLabels = ( state, dateId ) =>
+		Object.fromEntries(
+			state.relationships[ dateId ].map( ( row ) => [
+				Number( row.participant_id ),
+				row.label,
+			] )
+		);
+
+	// A new event with one purchase; see createEvent() for the options.
+	async function purchaseOn( {
+		quantity = 1,
+		price,
+		email = uniqueEmail( 'owner' ),
+		...options
+	} = {} ) {
+		const event = await createEvent( {
+			ticketTypes: [ { name: 'Regular', price } ],
+			...options,
+		} );
+		await buy( {
+			event_date_id: event.eventDateId,
+			email,
+			ticket_type_id: event.typeIds[ 0 ],
+			quantity,
+		} );
+		const signup = await signupOf( event.eventDateId, email );
+		return {
+			...event,
+			email,
+			signupId: signup.id,
+			ownerId: Number( signup.participant_id ),
+			ticketIds: signup.tickets.map( ( ticket ) => ticket.id ),
+		};
+	}
+
+	test.describe( 'one transaction with the relationships (#2956)', () => {
+		test( 'each holder’s stored relationship follows the tickets they hold, there and back', async () => {
+			const {
+				eventDateId: date,
+				ownerId,
+				ticketIds,
+			} = await purchaseOn( { quantity: 2 } );
+			const [ one, two ] = ticketIds;
+			const start = await records( one, [ date ] );
+			expect( storedLabels( start, date ) ).toEqual( {
+				[ ownerId ]: 'signed_up',
+			} );
+
+			// Keeping a ticket keeps the purchaser signed up.
+			let res = await assign(
+				one,
+				{ participant_id: companionId },
+				date
+			);
+			expect( res.status, JSON.stringify( res.body ) ).toBe( 200 );
+			expect( res.body.assignment ).toMatchObject( {
+				event_date_id: date,
+				from_participant_id: ownerId,
+				to_participant_id: companionId,
+				changed: true,
+				replayed: false,
+			} );
+			expect(
+				storedLabels( await records( one, [ date ] ), date )
+			).toEqual( {
+				[ ownerId ]: 'signed_up',
+				[ companionId ]: 'interested',
+			} );
+
+			// Without one they stay listed; the ticket decides the rest.
+			res = await assign( two, { participant_id: companionId }, date );
+			expect( res.status ).toBe( 200 );
+			expect(
+				storedLabels( await records( one, [ date ] ), date )
+			).toEqual( {
+				[ ownerId ]: 'interested',
+				[ companionId ]: 'interested',
+			} );
+
+			for ( const ticketId of ticketIds ) {
+				res = await assign(
+					ticketId,
+					{ participant_id: ownerId },
+					date
+				);
+				expect( res.status ).toBe( 200 );
+			}
+			const back = await records( one, [ date ] );
+			expect( storedLabels( back, date ) ).toEqual( {
+				[ ownerId ]: 'signed_up',
+				[ companionId ]: 'interested',
+			} );
+			expect( back.transfers ).toHaveLength( 2 );
+			expect( back.assignments ).toHaveLength( 2 );
+			expect( back.signup ).toEqual( start.signup );
+			expect( back.payment_links ).toEqual( start.payment_links );
+			expect( await eventDatePlaces( date ) ).toBe( 2 );
+		} );
+
+		test( 'an independent participation survives giving a ticket away', async () => {
+			const { eventDateId: date, ticketIds } = await purchaseOn();
+			const manualId = await createParticipant( {
+				name: 'Manual',
+				email: uniqueEmail( 'manual' ),
+			} );
+			const added = await api.post(
+				`/wp-json/fair-audience/v1/event-dates/${ date }/participants`,
+				{
+					headers: adminHeaders,
+					data: {
+						participant_id: manualId,
+						label: 'signed_up',
+						request_id: randomUUID(),
+					},
+				}
+			);
+			expect( added.ok(), await added.text() ).toBeTruthy();
+			const own = ( await added.json() ).admission.ticket_id;
+
+			for ( const ticketId of [ ticketIds[ 0 ], own ] ) {
+				for ( const holder of [ manualId, companionId ] ) {
+					const res = await assign(
+						ticketId,
+						{ participant_id: holder },
+						date
+					);
+					expect( res.status, JSON.stringify( res.body ) ).toBe(
+						200
+					);
+				}
+			}
+			expect(
+				storedLabels( await records( own, [ date ] ), date )[ manualId ]
+			).toBe( 'signed_up' );
+			expect( await eventDatePlaces( date ) ).toBe( 2 );
+		} );
+
+		test( 'a later edit of the purchaser never cancels the ticket someone else holds', async () => {
+			const { eventDateId: date } = await createEvent( {
+				ticketTypes: [ { name: 'Regular' } ],
+			} );
+			const manualId = await createParticipant( {
+				name: 'Edited',
+				email: uniqueEmail( 'edited' ),
+			} );
+			const participantUrl = `/wp-json/fair-audience/v1/event-dates/${ date }/participants`;
+			const added = await api.post( participantUrl, {
+				headers: adminHeaders,
+				data: { participant_id: manualId, label: 'signed_up' },
+			} );
+			const ticketId = ( await added.json() ).admission.ticket_id;
+			expect(
+				(
+					await assign(
+						ticketId,
+						{ participant_id: companionId },
+						date
+					)
+				).status
+			).toBe( 200 );
+
+			// Their purchase follows their relationship (E1), but no longer
+			// decides about the ticket. Nor does signing them up again.
+			for ( const data of [
+				{ label: 'interested' },
+				{ label: 'signed_up', attended: true },
+			] ) {
+				const edited = await api.put(
+					`${ participantUrl }/${ manualId }`,
+					{ headers: adminHeaders, data }
+				);
+				expect( edited.ok(), await edited.text() ).toBeTruthy();
+				// The purchase follows at the end of that request.
+				await expect
+					.poll(
+						async () =>
+							( await records( ticketId, [] ) ).signup.status
+					)
+					.toBe( 'confirmed' );
+				expect(
+					( await records( ticketId, [] ) ).ticket
+				).toMatchObject( {
+					status: 'confirmed',
+					holder_participant_id: String( companionId ),
+					attended_at: null,
+				} );
+			}
+			expect( await eventDatePlaces( date ) ).toBe( 1 );
+		} );
+
+		test( 'a series pass keeps or ends admission on every date it covers', async () => {
+			const series = await createEvent( {
+				rrule: 'FREQ=WEEKLY;COUNT=3',
+				ticketTypes: [
+					{ name: 'Whole series', scope: 'whole_series' },
+					{ name: 'One date', scope: 'single_instance' },
+				],
+			} );
+			const [ master, second, third ] = series.occurrenceIds;
+			const email = uniqueEmail( 'pass-single' );
+			await buy( {
+				event_date_id: master,
+				email,
+				ticket_type_id: series.typeIds[ 0 ],
+				quantity: 1,
+			} );
+			const pass = await signupOf( master, email );
+			const ownerId = Number( pass.participant_id );
+			const visitorBuys = async ( date ) => {
+				const token = await api.post(
+					'/wp-json/fair-e2e/v1/event-signup/participant-token',
+					{
+						headers: adminHeaders,
+						data: { participant_id: ownerId, event_date_id: date },
+					}
+				);
+				await buy( {
+					event_date_id: date,
+					email,
+					participant_token: ( await token.json() ).token,
+					ticket_type_id: series.typeIds[ 1 ],
+					quantity: 1,
+				} );
+				return ( await signupOf( date, email ) ).tickets[ 0 ].id;
+			};
+			const secondTicket = await visitorBuys( second );
+			await visitorBuys( third );
+			const dates = [ master, second, third ];
+			const ownerLabels = async () => {
+				const state = await records( pass.tickets[ 0 ].id, dates );
+				return dates.map(
+					( date ) => storedLabels( state, date )[ ownerId ]
+				);
+			};
+			expect( await ownerLabels() ).toEqual( [
+				'signed_up',
+				'signed_up',
+				'signed_up',
+			] );
+			const places = await Promise.all( dates.map( eventDatePlaces ) );
+
+			// The pass still admits them on the second date.
+			expect(
+				(
+					await assign(
+						secondTicket,
+						{ participant_id: companionId },
+						second
+					)
+				).status
+			).toBe( 200 );
+			expect( await ownerLabels() ).toEqual( [
+				'signed_up',
+				'signed_up',
+				'signed_up',
+			] );
+
+			// Without the pass only their own ticket for the third is left.
+			expect(
+				(
+					await assign(
+						pass.tickets[ 0 ].id,
+						{ participant_id: companionId },
+						master
+					)
+				).status
+			).toBe( 200 );
+			expect( await ownerLabels() ).toEqual( [
+				'interested',
+				'interested',
+				'signed_up',
+			] );
+			expect( await Promise.all( dates.map( eventDatePlaces ) ) ).toEqual(
+				places
+			);
+		} );
+
+		test( 'a purchaser who gave their unpaid ticket away is not signed up by its payment', async () => {
+			const {
+				eventDateId: date,
+				ownerId,
+				signupId,
+				ticketIds,
+			} = await purchaseOn( { price: 10 } );
+			const res = await assign(
+				ticketIds[ 0 ],
+				{ participant_id: companionId },
+				date
+			);
+			expect( res.status, JSON.stringify( res.body ) ).toBe( 200 );
+			expect(
+				storedLabels( await records( ticketIds[ 0 ], [ date ] ), date )[
+					ownerId
+				]
+			).toBe( 'pending_payment' );
+
+			// Also when the provider reports the payment twice.
+			for ( let i = 0; i < 2; i++ ) {
+				await fixture( 'pay', { signup_id: signupId } );
+				expect(
+					storedLabels(
+						await records( ticketIds[ 0 ], [ date ] ),
+						date
+					)
+				).toEqual( {
+					[ ownerId ]: 'interested',
+					[ companionId ]: 'interested',
+				} );
+			}
+			expect( ( await audience( date ) )[ companionId ].label ).toBe(
+				'signed_up'
+			);
+		} );
+
+		test( 'a failure at any step undoes the holder, profile, history, receipt and both relationships', async () => {
+			const {
+				eventDateId: date,
+				ownerId,
+				ticketIds,
+			} = await purchaseOn();
+			const [ ticketId ] = ticketIds;
+			const before = await records( ticketId, [ date ] );
+			const email = uniqueEmail( 'undone' );
+			const data = {
+				participant: { name: 'Una', surname: 'Done', email },
+				expected_holder_participant_id: ownerId,
+				request_id: randomUUID(),
+			};
+
+			for ( const [ fault, code ] of [
+				[ 'insert-participant', 'assignment_failed' ],
+				[ 'insert-transfer', 'assignment_failed' ],
+				[ 'complete-assignment-receipt', 'assignment_failed' ],
+				// The new holder, then the former one.
+				[ 'insert-relationship', 'relationship_update_failed' ],
+				[ 'update-relationship', 'relationship_update_failed' ],
+				[ 'failed-commit', 'capacity_commit_uncertain' ],
+				[ 'dropped-connection', null ],
+			] ) {
+				const res = await api.post(
+					`/wp-json/fair-audience/v1/event-dates/${ date }/tickets/${ ticketId }/assign`,
+					{ headers: withFault( fault ), data }
+				);
+				expect( res.status(), fault ).toBeGreaterThanOrEqual( 500 );
+				if ( code ) {
+					const body = await res.json();
+					expect( body.code, fault ).toBe( code );
+					expect( body.message, fault ).toMatch( /[Tt]ry again/ );
+				}
+				expect( await records( ticketId, [ date ] ), fault ).toEqual(
+					before
+				);
+				expect( await participantsMatching( email ), fault ).toEqual(
+					[]
+				);
+			}
+
+			// The same request then succeeds, once.
+			const retried = await assign( ticketId, data, date );
+			expect( retried.status, JSON.stringify( retried.body ) ).toBe(
+				200
+			);
+			expect( retried.body.assignment.replayed ).toBe( false );
+			createdParticipantIds.push( retried.body.assignee.participant_id );
+			const after = await records( ticketId, [ date ] );
+			expect( after.transfers ).toHaveLength( 1 );
+			expect( after.assignments ).toHaveLength( 1 );
+			expect( after.relationships[ date ] ).toHaveLength( 2 );
+		} );
+
+		test( 'a repeated request returns the saved change without repeating it', async () => {
+			const {
+				eventDateId: date,
+				ownerId,
+				ticketIds,
+			} = await purchaseOn();
+			const [ ticketId ] = ticketIds;
+			const email = uniqueEmail( 'replayed' );
+			const data = {
+				participant: { name: 'Rhea', surname: 'Play', email },
+				expected_holder_participant_id: ownerId,
+				request_id: randomUUID(),
+			};
+
+			// Saved, but the server never learns that the commit went through.
+			const lost = await assign(
+				ticketId,
+				data,
+				date,
+				withFault( 'lost-commit' )
+			);
+			expect( lost.status ).toBe( 503 );
+			expect( lost.body.code ).toBe( 'capacity_commit_uncertain' );
+			const saved = await records( ticketId, [ date ] );
+			const newId = Number( saved.ticket.holder_participant_id );
+			createdParticipantIds.push( newId );
+
+			const replayed = await assign( ticketId, data, date );
+			expect( replayed.status, JSON.stringify( replayed.body ) ).toBe(
+				200
+			);
+			expect( replayed.body.assignee.participant_id ).toBe( newId );
+			expect( replayed.body.assignment ).toMatchObject( {
+				from_participant_id: ownerId,
+				to_participant_id: newId,
+				changed: true,
+				replayed: true,
+			} );
+			expect( await records( ticketId, [ date ] ) ).toEqual( saved );
+			expect( await participantsMatching( email ) ).toHaveLength( 1 );
+
+			// The ID stands for that one change only.
+			for ( const changed of [
+				{ participant: { ...data.participant, name: 'Other' } },
+				{ expected_holder_participant_id: 0 },
+				{ participant: undefined, participant_id: companionId },
+			] ) {
+				const refused = await assign(
+					ticketId,
+					{ ...data, ...changed },
+					date
+				);
+				expect( refused.status ).toBe( 409 );
+				expect( refused.body.code ).toBe( 'request_id_reused' );
+			}
+
+			// Given on since: the first request still names its own change,
+			// and the ticket stays with its later holder.
+			expect(
+				(
+					await assign(
+						ticketId,
+						{ participant_id: companionId },
+						date
+					)
+				).status
+			).toBe( 200 );
+			const later = await records( ticketId, [ date ] );
+			const delayed = await assign( ticketId, data, date );
+			expect( delayed.status ).toBe( 200 );
+			expect( delayed.body.assignee.participant_id ).toBe( companionId );
+			expect( delayed.body.assignment ).toMatchObject( {
+				to_participant_id: newId,
+				replayed: true,
+			} );
+			expect( await records( ticketId, [ date ] ) ).toEqual( later );
+
+			for ( const requestId of [ undefined, 'short' ] ) {
+				const malformed = await assign(
+					ticketId,
+					{ participant_id: ownerId, request_id: requestId },
+					date
+				);
+				expect( malformed.status ).toBe( 400 );
+			}
+		} );
+
+		test( 'competing organizers take turns, and a request sent twice counts once', async () => {
+			const {
+				eventDateId: date,
+				ownerId,
+				ticketIds,
+			} = await purchaseOn();
+			const [ ticketId ] = ticketIds;
+
+			// Two people reviewed the same change of the same holder.
+			const competing = await Promise.all(
+				[ companionId, newcomerId ].map( ( id ) =>
+					assign(
+						ticketId,
+						{
+							participant_id: id,
+							expected_holder_participant_id: ownerId,
+						},
+						date,
+						withFault( 'pause' )
+					)
+				)
+			);
+			expect( competing.map( ( { status } ) => status ).sort() ).toEqual(
+				[ 200, 409 ]
+			);
+			const refused = competing.find( ( { status } ) => status === 409 );
+			expect( refused.body.code ).toBe( 'ticket_holder_changed' );
+			expect( ( await records( ticketId, [] ) ).transfers ).toHaveLength(
+				1
+			);
+
+			const data = { participant_id: ownerId, request_id: randomUUID() };
+			const twice = await Promise.all(
+				[ 1, 2 ].map( () =>
+					assign( ticketId, data, date, withFault( 'pause' ) )
+				)
+			);
+			expect(
+				twice
+					.map( ( { status, body } ) => [
+						status,
+						body.assignment?.replayed,
+					] )
+					.sort()
+			).toEqual( [
+				[ 200, false ],
+				[ 200, true ],
+			] );
+			expect( ( await records( ticketId, [] ) ).transfers ).toHaveLength(
+				2
+			);
+		} );
+
+		test( 'handing over a ticket while someone buys the last place takes and frees nothing', async () => {
+			const event = await purchaseOn( { quantity: 2, capacity: 3 } );
+			const date = event.eventDateId;
+			const visitor = await request.newContext( { baseURL: BASE_URL } );
+			const checkout = () =>
+				visitor.post( '/wp-json/fair-events/v1/get-tickets', {
+					data: {
+						event_date_id: date,
+						name: 'Last Place',
+						email: uniqueEmail( 'last' ),
+						ticket_type_id: event.typeIds[ 0 ],
+						quantity: 1,
+						_honeypot: '',
+					},
+				} );
+			const [ assigned, bought ] = await Promise.all( [
+				assign(
+					event.ticketIds[ 0 ],
+					{ participant_id: companionId },
+					date,
+					withFault( 'pause' )
+				),
+				checkout(),
+			] );
+			expect( assigned.status, JSON.stringify( assigned.body ) ).toBe(
+				200
+			);
+			expect( bought.status(), await bought.text() ).toBe( 200 );
+			expect( await eventDatePlaces( date ) ).toBe( 3 );
+
+			// A full date accepts no purchase, but tickets still change hands.
+			expect( ( await checkout() ).ok() ).toBeFalsy();
+			const full = await assign(
+				event.ticketIds[ 1 ],
+				{ participant_id: companionId },
+				date
+			);
+			expect( full.status ).toBe( 200 );
+			expect( await eventDatePlaces( date ) ).toBe( 3 );
+			expect(
+				( await records( event.ticketIds[ 1 ], [] ) ).overrides
+			).toEqual( [] );
+			await visitor.dispose();
+		} );
+
+		test( 'refuses to change anything on an installation that cannot undo it', async () => {
+			const { eventDateId: date, ticketIds } = await purchaseOn();
+			const [ ticketId ] = ticketIds;
+			const data = {
+				participant_id: companionId,
+				request_id: randomUUID(),
+			};
+			const before = await records( ticketId, [ date ] );
+
+			for ( const fault of [ 'old-events', 'pending-upgrade' ] ) {
+				const refused = await assign(
+					ticketId,
+					data,
+					date,
+					withFault( fault )
+				);
+				expect( refused.status ).toBe( 503 );
+				expect( refused.body.code ).toBe( 'fair_events_unavailable' );
+				const offered = await api.get(
+					`/wp-json/fair-audience/v1/event-dates/${ date }/tickets/${ ticketId }`,
+					{ headers: withFault( fault ) }
+				);
+				expect(
+					( await offered.json() ).ticket.assign_unavailable
+				).toContain( 'install or update Fair Events' );
+			}
+			expect(
+				( await ticketDetails( ticketId, date ) ).assign_unavailable
+			).toBeNull();
+
+			const setEngine = async ( engine ) => {
+				const res = await api.post(
+					'/wp-json/fair-e2e/v1/ticket-moves/engine',
+					{
+						headers: adminHeaders,
+						data: { engine, table: 'relationships' },
+					}
+				);
+				expect( await res.json() ).toEqual( { changed: true } );
+			};
+			await setEngine( 'MyISAM' );
+			try {
+				const refused = await assign( ticketId, data, date );
+				expect( refused.status ).toBe( 503 );
+				expect( refused.body.code ).toBe( 'atomic_save_unavailable' );
+			} finally {
+				await setEngine( 'InnoDB' );
+			}
+			expect( await records( ticketId, [ date ] ) ).toEqual( before );
+
+			// A site from before receipts, once upgraded.
+			await api.post( '/wp-json/fair-e2e/v1/ticket-moves/downgrade', {
+				headers: adminHeaders,
+			} );
+			expect( ( await assign( ticketId, data, date ) ).status ).toBe(
+				200
+			);
 		} );
 	} );
 

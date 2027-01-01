@@ -61,6 +61,18 @@ class EventTicketTransfer {
 	}
 
 	/**
+	 * One change of holder.
+	 *
+	 * @param int $transfer_id Transfer record ID.
+	 * @return object|null
+	 */
+	public static function get_by_id( int $transfer_id ) {
+		global $wpdb;
+
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::table(), $transfer_id ) );
+	}
+
+	/**
 	 * A ticket's holder changes, oldest first.
 	 *
 	 * @param int $ticket_id Ticket ID.

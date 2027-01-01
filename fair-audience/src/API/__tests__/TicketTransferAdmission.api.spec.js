@@ -22,6 +22,8 @@
  * their webhooks are simulated through fair-e2e/v1/ticket-activities.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import { test, expect, request } from '@playwright/test';
 import {
 	createTicketedEvent,
@@ -157,7 +159,13 @@ test.describe.serial( 'Admission follows the ticket holder (#2133)', () => {
 	async function assign( ticketId, participantId, dateId = eventDateId ) {
 		const res = await api.post(
 			`/wp-json/fair-audience/v1/event-dates/${ dateId }/tickets/${ ticketId }/assign`,
-			{ headers: adminHeaders, data: { participant_id: participantId } }
+			{
+				headers: adminHeaders,
+				data: {
+					participant_id: participantId,
+					request_id: randomUUID(),
+				},
+			}
 		);
 		const body = await res.json();
 		expect( res.status(), JSON.stringify( body ) ).toBe( 200 );
