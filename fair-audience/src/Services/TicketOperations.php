@@ -14,8 +14,9 @@ defined( 'WPINC' ) || die;
 
 /**
  * An administrator's operations on one individual ticket: creating it for a
- * participant they sign up, moving it to another date of its series, giving
- * it to another holder, cancelling it, and deleting it once cancelled.
+ * participant they sign up, changing its activities, moving it to another
+ * date of its series, giving it to another holder, cancelling it, and
+ * deleting it once cancelled.
  *
  * Each changes only the selected ticket. Its signup, purchaser, transaction
  * and amounts, and the purchase's other tickets, stay as they are: none of
@@ -23,10 +24,11 @@ defined( 'WPINC' ) || die;
  * participants' relationships are brought in line with the tickets left on
  * each date, keeping every participant listed.
  *
- * All of them belong to Fair Events (TicketCreation, #2955; TicketMove, #2952;
- * TicketAssignment, #2956; TicketRevocation, #2953; TicketDeletion, #2954),
- * which decides and writes them; this class only adds the relationships to
- * their transactions. So a refused or failed operation changes nothing.
+ * All of them belong to Fair Events (TicketCreation, #2955;
+ * TicketActivityChange, #2957; TicketMove, #2952; TicketAssignment, #2956;
+ * TicketRevocation, #2953; TicketDeletion, #2954), which decides and writes
+ * them; this class only adds the relationships to their transactions. So a
+ * refused or failed operation changes nothing.
  */
 class TicketOperations {
 
@@ -60,6 +62,12 @@ class TicketOperations {
 	 * Version of Fair Events' assignment contract this plugin was written for.
 	 */
 	const ASSIGNMENT_CONTRACT_VERSION = 1;
+
+	/**
+	 * Version of Fair Events' activity change contract this plugin was
+	 * written for.
+	 */
+	const ACTIVITY_CHANGE_CONTRACT_VERSION = 1;
 
 	/**
 	 * Event-participant repository.
@@ -204,6 +212,84 @@ class TicketOperations {
 		return self::offers( 'TicketDeletion', self::DELETION_CONTRACT_VERSION )
 			? null
 			: self::events_unavailable( __( 'To delete tickets, install or update Fair Events. Nothing was changed.', 'fair-audience' ) );
+	}
+
+	/**
+	 * Why activities cannot be changed with the installed Fair Events, if
+	 * they cannot: it is missing, or lacks this version of the contract.
+	 *
+	 * @return WP_Error|null
+	 */
+	public static function activity_change_unavailable() {
+		return self::offers( 'TicketActivityChange', self::ACTIVITY_CHANGE_CONTRACT_VERSION )
+			? null
+			: self::events_unavailable( __( 'To change a ticket’s activities, activate or update Fair Events. Nothing was changed.', 'fair-audience' ) );
+	}
+
+	/**
+	 * Give one ticket a selection of activities, with the type and check-in
+	 * submitted along. Fair Events decides whether it may take them and saves
+	 * everything; when the holder's relationship is inconsistent or cannot be
+	 * updated, it undoes the whole edit.
+	 *
+	 * @param array $request See \FairEvents\Services\TicketActivityChange::change().
+	 * @return array|WP_Error See \FairEvents\Services\TicketActivityChange::change().
+	 */
+	public function change_activities( array $request ) {
+		global $wpdb;
+
+		return self::activity_change_unavailable() ?? \FairEvents\Services\TicketActivityChange::change(
+			$request,
+			array( $this, 'follow_activity_change' ),
+			array(
+				$wpdb->prefix . 'fair_audience_event_participants',
+				$wpdb->prefix . 'fair_audience_event_participant_options',
+			)
+		);
+	}
+
+	/**
+	 * Check that a ticket whose activities were just changed still belongs to
+	 * someone listed on its date, who stays listed whatever they have left.
+	 * Repairing a missing relationship is not this edit's job, so it refuses.
+	 *
+	 * A ticket made from the relationship itself took over the activities
+	 * recorded there. From now on they are the ticket's: otherwise a removed
+	 * one would stay listed, and return with the next sync. Runs inside the
+	 * edit's transaction, so it only writes rows that can be rolled back.
+	 *
+	 * @param object $ticket       Ticket row as it is now.
+	 * @param int[]  $previous_ids Activities it had before.
+	 * @param int[]  $option_ids   Activities it has now.
+	 * @return bool|WP_Error False or an error undoes the edit.
+	 */
+	public function follow_activity_change( $ticket, array $previous_ids, array $option_ids ) {
+		global $wpdb;
+
+		$holder_id = (int) $ticket->holder_participant_id;
+		if ( ! $holder_id ) {
+			return true;
+		}
+
+		$relationship = $this->event_participant_repo->get_for_update( (int) $ticket->event_date_id, $holder_id );
+		if ( null === $relationship ) {
+			return new WP_Error(
+				'ticket_holder_not_listed',
+				__( 'This ticket’s holder is not in the audience of its event date. Nothing was changed. Add them to the audience before changing the ticket’s activities.', 'fair-audience' ),
+				array( 'status' => 409 )
+			);
+		}
+		if ( ! $relationship ) {
+			return false;
+		}
+
+		$signup = \FairEvents\Models\EventSignup::get_by_id( (int) $ticket->signup_id );
+		if ( ! $signup || $wpdb->last_error ) {
+			return false;
+		}
+
+		return (int) ( $signup->legacy_event_participant_id ?? 0 ) !== (int) $relationship->id
+			|| $this->event_participant_repo->carry_options_to_ticket( (int) $relationship->id, (int) $ticket->id, array_merge( $previous_ids, $option_ids ) );
 	}
 
 	/**

@@ -22,7 +22,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { ticketLabel } from './ticketLabels.js';
 import { personLabel } from './AssignTicketModal.js';
-import useRequestId from '../components/useRequestId.js';
+import useRequestId from 'fair-events-shared/src/useRequestId.js';
 
 /**
  * Who a ticket was bought by and who holds it.

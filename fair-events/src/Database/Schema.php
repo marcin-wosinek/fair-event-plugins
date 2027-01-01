@@ -17,7 +17,7 @@ class Schema {
 	/**
 	 * Database version
 	 */
-	const DB_VERSION = '3.71.0';
+	const DB_VERSION = '3.72.0';
 
 	/**
 	 * Get the SQL for creating the fair_event_dates table
@@ -1090,6 +1090,39 @@ class Schema {
 			ticket_id BIGINT UNSIGNED NOT NULL,
 			event_date_id BIGINT UNSIGNED NOT NULL,
 			transfer_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY idx_request_hash (request_hash),
+			KEY idx_ticket_id (ticket_id)
+		) ENGINE=InnoDB {$charset_collate};";
+	}
+
+	/**
+	 * Get the SQL for creating the fair_events_ticket_activity_changes table
+	 *
+	 * One receipt per edit of a ticket's activities requested with a request
+	 * ID (#2957), written in the transaction that saves it: it exists exactly
+	 * when the edit was saved. The unique request hash makes a repeated
+	 * request resolve to that edit, and the fingerprint identifies the
+	 * organizer, ticket, date, submitted values and reason the ID was first
+	 * used with. Rows hold no personal data and are kept for good. Times are
+	 * UTC.
+	 *
+	 * @return string SQL statement for creating the table.
+	 */
+	public static function get_ticket_activity_changes_table_sql() {
+		global $wpdb;
+
+		$table_name      = $wpdb->prefix . 'fair_events_ticket_activity_changes';
+		$charset_collate = $wpdb->get_charset_collate();
+
+		return "CREATE TABLE {$table_name} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			request_hash CHAR(64) NOT NULL,
+			fingerprint CHAR(64) NOT NULL,
+			ticket_id BIGINT UNSIGNED NOT NULL,
+			event_date_id BIGINT UNSIGNED NOT NULL,
 			user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL,
 			PRIMARY KEY (id),

@@ -385,10 +385,71 @@ class EventTicketActivity {
 	}
 
 	/**
+	 * Take activities off a ticket, giving up their places. One that was
+	 * released earlier stays as history.
+	 *
+	 * @param int   $ticket_id  Ticket ID.
+	 * @param int[] $option_ids Ticket option IDs.
+	 * @return bool False when they could not be removed.
+	 */
+	public static function remove( int $ticket_id, array $option_ids ) {
+		global $wpdb;
+
+		$option_ids = array_values( array_unique( array_filter( array_map( 'intval', $option_ids ) ) ) );
+		if ( ! $option_ids ) {
+			return true;
+		}
+
+		return false !== $wpdb->query(
+			$wpdb->prepare(
+				'DELETE FROM %i WHERE ticket_id = %d AND status NOT IN (%s, %s) AND ticket_option_id IN (' . implode( ', ', array_fill( 0, count( $option_ids ), '%d' ) ) . ')',
+				array_merge( array( self::table(), $ticket_id ), self::RELEASED_STATUSES, $option_ids )
+			)
+		);
+	}
+
+	/**
+	 * Reserve activities an organizer chose for a ticket that doesn't hold
+	 * them: they are confirmed under their current name. This is what books
+	 * a released activity, or one whose hold ran out, again. Call it only
+	 * for activities the ticket doesn't hold, once their places were checked.
+	 *
+	 * @param int   $ticket_id Ticket ID.
+	 * @param array $options   Objects or arrays with `id` and `name`.
+	 * @return bool False when a row could not be written.
+	 */
+	public static function reserve( int $ticket_id, array $options ) {
+		global $wpdb;
+
+		foreach ( self::normalize_options( $options ) as $option_id => $option_name ) {
+			$written = $wpdb->query(
+				$wpdb->prepare(
+					'INSERT INTO %i (ticket_id, ticket_option_id, ticket_option_name, status, expires_at, created_at) VALUES (%d, %d, %s, %s, NULL, %s)
+					ON DUPLICATE KEY UPDATE ticket_option_name = VALUES(ticket_option_name), status = VALUES(status), expires_at = NULL, over_capacity = 0',
+					self::table(),
+					$ticket_id,
+					$option_id,
+					$option_name,
+					'confirmed',
+					current_time( 'mysql' )
+				)
+			);
+			if ( false === $written ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Replace a ticket's activities with an administrator's selection.
 	 * Activities no longer selected are removed; new ones are added as
 	 * confirmed; kept ones keep their status. A cancelled one stays as
 	 * history until it is selected again, which books it again.
+	 *
+	 * Only Fair Audience versions from before TicketActivityChange (#2957)
+	 * still call it.
 	 *
 	 * @param int   $ticket_id Ticket ID.
 	 * @param array $options   Objects or arrays with `id` and `name`.

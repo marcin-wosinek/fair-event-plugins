@@ -35,6 +35,9 @@ beforeAll( () => {
 		};
 } );
 
+// What the server accepts.
+const REQUEST_ID = /^[A-Za-z0-9_-]{16,128}$/;
+
 const PATH = '/fair-audience/v1/event-dates/5/tickets/12';
 
 const TYPES = [
@@ -247,6 +250,7 @@ describe( 'TicketEditModal', () => {
 					ticket_type_id: 2,
 					activity_ids: [ 8 ],
 					attended: true,
+					request_id: expect.stringMatching( REQUEST_ID ),
 				},
 			},
 		] );
@@ -304,7 +308,12 @@ describe( 'TicketEditModal', () => {
 			ticket_type_id: 2,
 			activity_ids: [],
 			override_reason: 'Speaker guest',
+			request_id: expect.stringMatching( REQUEST_ID ),
 		} );
+		// Going over capacity is another edit than the refused one.
+		expect( puts()[ 1 ].data.request_id ).not.toBe(
+			puts()[ 0 ].data.request_id
+		);
 	} );
 
 	it( 'keeps the popup open with the edits and an error when saving fails', async () => {
@@ -326,6 +335,54 @@ describe( 'TicketEditModal', () => {
 		).toBeChecked();
 		expect( onSaved ).not.toHaveBeenCalled();
 		expect( onClose ).not.toHaveBeenCalled();
+	} );
+
+	it( 'sends an edit again under its ID, and another edit under a new one', async () => {
+		const refused = new Error( 'This ticket is no longer active.' );
+		refused.data = { status: 409 };
+		mockApi( response(), [
+			new Error( 'The response got lost.' ),
+			refused,
+			{ id: 12 },
+		] );
+		const { modal, onSaved } = await renderModal();
+		const saveTicket = () =>
+			fireEvent.click(
+				within( modal ).getByRole( 'button', { name: 'Save ticket' } )
+			);
+		const retryHint =
+			'You can safely try again: changes that were already saved are not repeated.';
+
+		fireEvent.click(
+			within( modal ).getByRole( 'checkbox', { name: 'Dinner' } )
+		);
+		saveTicket();
+		expect(
+			await within( modal ).findByText( retryHint )
+		).toBeInTheDocument();
+
+		// The same edit, now refused for certain.
+		saveTicket();
+		expect(
+			await within( modal ).findByText(
+				'This ticket is no longer active.'
+			)
+		).toBeInTheDocument();
+		expect( within( modal ).queryByText( retryHint ) ).toBeNull();
+
+		fireEvent.click(
+			within( modal ).getByRole( 'checkbox', { name: 'Checked in' } )
+		);
+		saveTicket();
+		await waitFor( () => expect( onSaved ).toHaveBeenCalled() );
+
+		const [ first, repeated, edited ] = puts().map(
+			( { data } ) => data.request_id
+		);
+		expect( first ).toMatch( REQUEST_ID );
+		expect( repeated ).toBe( first );
+		expect( edited ).toMatch( REQUEST_ID );
+		expect( edited ).not.toBe( first );
 	} );
 
 	it( 'blocks dismissal, Cancel, the fields and a second request while saving', async () => {

@@ -14,7 +14,8 @@ defined( 'WPINC' ) || die;
 /**
  * What the ticket operations saved in one transaction with another plugin's
  * records have in common: TicketMove (#2952), TicketRevocation (#2953),
- * TicketDeletion (#2954), TicketCreation (#2955) and TicketAssignment (#2956).
+ * TicketDeletion (#2954), TicketCreation (#2955), TicketAssignment (#2956) and
+ * TicketActivityChange (#2957).
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery
  */

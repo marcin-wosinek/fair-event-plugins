@@ -28,7 +28,7 @@ import apiFetch from '@wordpress/api-fetch';
 import SingleParticipantSelector from 'fair-events-shared/src/participant-selection/SingleParticipantSelector.js';
 import { participantIdentity } from 'fair-events-shared/src/participant-selection/identity.js';
 import { singleParticipantLabels } from '../components/participantSelectionLabels.js';
-import useRequestId from '../components/useRequestId.js';
+import useRequestId from 'fair-events-shared/src/useRequestId.js';
 import { ticketLabel } from './ticketLabels.js';
 
 // Matches shown at once; searching narrows a longer list.

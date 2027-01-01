@@ -8,6 +8,7 @@
 namespace FairEvents\Services;
 
 use FairEvents\Models\EventDates;
+use FairEvents\Models\TicketOption;
 use FairEvents\Models\TicketType;
 use WP_Error;
 
@@ -52,6 +53,17 @@ class TicketEditRules {
 		}
 
 		return $targets;
+	}
+
+	/**
+	 * The activities a ticket can take on an event date: those configured
+	 * there, or on the series master for a generated occurrence.
+	 *
+	 * @param int $event_date_id Event date the ticket is on.
+	 * @return TicketOption[]
+	 */
+	public static function activities( int $event_date_id ) {
+		return TicketOption::get_all_by_event_date_id( self::series_master_id( $event_date_id ) ?? $event_date_id );
 	}
 
 	/**

@@ -26,6 +26,7 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { dateI18n, getSettings } from '@wordpress/date';
+import useRequestId from './useRequestId.js';
 
 /**
  * Label naming one ticket of a purchase: its number within the purchase and
@@ -398,6 +399,8 @@ export default function TicketEditModal( {
 	const [ saveError, setSaveError ] = useState( null );
 	// Refuses a second submission before the first one re-rendered the popup.
 	const inFlight = useRef( false );
+	// Lets the server recognize this edit when it is sent again.
+	const requestId = useRequestId();
 
 	useEffect( () => {
 		apiFetch( {
@@ -598,7 +601,10 @@ export default function TicketEditModal( {
 				const saved = await apiFetch( {
 					path: `/fair-audience/v1/event-dates/${ eventDateId }/tickets/${ ticketId }`,
 					method: 'PUT',
-					data: payload,
+					data: {
+						...payload,
+						request_id: requestId.idFor( payload ),
+					},
 				} );
 				onSaved( saved );
 			} catch ( err ) {
@@ -610,10 +616,14 @@ export default function TicketEditModal( {
 						err.data.projections || [ err.data.projection ]
 					);
 				} else {
-					setSaveError(
-						err.message ||
-							__( 'Failed to save the ticket.', 'fair-events' )
-					);
+					setSaveError( {
+						message:
+							err.message ||
+							__( 'Failed to save the ticket.', 'fair-events' ),
+						// Without a definite refusal the edit may or may not
+						// have been saved.
+						isUncertain: ! ( err.data?.status < 500 ),
+					} );
 				}
 			} finally {
 				inFlight.current = false;
@@ -717,7 +727,15 @@ export default function TicketEditModal( {
 				{ history }
 				{ saveError && (
 					<Notice status="error" isDismissible={ false }>
-						{ saveError }
+						{ saveError.message }
+						{ saveError.isUncertain && (
+							<p>
+								{ __(
+									'You can safely try again: changes that were already saved are not repeated.',
+									'fair-events'
+								) }
+							</p>
+						) }
 					</Notice>
 				) }
 				{ projections && (

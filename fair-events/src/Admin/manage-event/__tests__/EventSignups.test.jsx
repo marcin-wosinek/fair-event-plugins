@@ -1686,7 +1686,7 @@ describe( 'EventSignups — edit individual tickets (#1709)', () => {
 		expect( apiFetch ).toHaveBeenCalledWith( {
 			path: '/fair-audience/v1/event-dates/42/tickets/302',
 			method: 'PUT',
-			data: { attended: true },
+			data: { attended: true, request_id: expect.any( String ) },
 		} );
 		const listLoads = apiFetch.mock.calls.filter(
 			( [ args ] ) =>
