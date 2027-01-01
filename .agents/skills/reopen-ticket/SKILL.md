@@ -5,6 +5,8 @@ description: Turn testing findings on an existing Fair Event Plugins implementat
 
 # Reopen a ticket after testing
 
+Check the target issue labels first, including for comment URLs. If labelled `epic`, stop and suggest `refine-epic` per EPICS.md. For a child, consult its parent for product decisions and keep work scoped to the child.
+
 Read `TICKETS.md`, the issue and all discussion, and the relevant implementation or linked PR. Treat the user's testing findings, screenshots, and reproduction steps as the starting evidence.
 
 Inspect the current code and read the applicable reference documents listed in `AGENTS.md`. Distinguish observed behavior from inferred causes. Ask only for missing information that materially affects the correction.

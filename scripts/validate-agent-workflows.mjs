@@ -13,6 +13,8 @@ import {
 } from './rework-report/records.mjs';
 
 export const WORKFLOWS = [
+	'write-epic',
+	'refine-epic',
 	'write-ticket',
 	'plan-ticket',
 	'reopen-ticket',

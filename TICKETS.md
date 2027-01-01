@@ -9,6 +9,11 @@ grounding happens at planning time (`/plan-ticket`), not in the ticket.
 
 ## Workflow
 
+For multi-sprint initiatives follow [EPICS.md](EPICS.md). Leave issues labelled
+`epic` unscheduled and outside ticket status transitions. Apply this workflow
+to individual child issues. Check the parent for agreed decisions and link
+children using native sub-issues.
+
 1. **Explore to understand behaviour, not to cite code.** Skim the relevant
    plugin enough to describe what currently happens and what should change.
    Use what you learn to make the behaviour precise — but keep file paths,

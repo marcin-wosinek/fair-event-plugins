@@ -5,6 +5,8 @@ description: Implement a Fair Event Plugins GitHub issue or a specific issue com
 
 # Implement a ticket and open a PR
 
+Check the target issue labels first, including for comment URLs. If labelled `epic`, stop and suggest `refine-epic` per EPICS.md. For a child, consult its parent for product decisions and keep work scoped to the child.
+
 Resolve the supplied issue number, issue URL, or issue-comment URL. For a comment URL, that exact comment is the spec and the rest of the issue is context. For a whole issue, prefer the latest comment whose first line is `## Implementation plan`; its `## Decisions` and `## Read first` sections are authoritative, while the issue body remains context. If no plan exists, use the issue body.
 
 Before starting any new work, check the remaining plan capacity. Read it from the latest `Remaining plan capacity:` line in context (a user-level `UserPromptSubmit` hook adds it to each prompt); if that line is absent, ask the user for their `/usage` numbers instead of guessing.

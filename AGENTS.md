@@ -12,6 +12,9 @@ changing either.
 
 ### Ticket workflow
 
+For multi-sprint work, use `write-epic` → `refine-epic` first. Only the resulting
+child tickets enter the workflow below. See [EPICS.md](./EPICS.md).
+
 `write-ticket` → `plan-ticket` → `make-pr`, each consuming the previous one's
 output. Each skill's SKILL.md holds its part of the contract. Never rename the
 stable headings (`## Implementation plan`, `## Decisions`, `## Read first`) or
