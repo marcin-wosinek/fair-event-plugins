@@ -20,6 +20,8 @@ const FAIR_EVENTS_PLUGINS = [ 'fair-events-experimental', FAIR_EVENTS ];
  *
  * Runs in a browser timezone behind UTC, where a date-only string parsed as
  * UTC would land on the previous day (UI_GUIDELINES.md "Dates and times").
+ * The browser clock is fixed, so the result doesn't depend on when the test
+ * runs or on the timezone of the machine running it.
  *
  * The `pluginState` fixture deactivates the active Fair Events plugins and
  * activates Calendar Button through WP-CLI, and restores every original
@@ -28,6 +30,15 @@ const FAIR_EVENTS_PLUGINS = [ 'fair-events-experimental', FAIR_EVENTS ];
  * Run: `npm run test:e2e:local -- e2e/fair-calendar-button-recurrence-editor.spec.js`.
  */
 test.use( { timezoneId: 'America/Los_Angeles' } );
+
+// 23:30 on 31 December 2026 in Los Angeles (PST, UTC-8), when it is already
+// January in UTC.
+const NOW = new Date( '2026-12-31T23:30:00-08:00' );
+// A weekly event that evening, repeating until the day two weeks later: three
+// occurrences, the last one on the until date itself.
+const START_DAY = '2026-12-31';
+const UNTIL_DAY = '2027-01-14';
+const EXPECTED_RRULE = 'FREQ=WEEKLY;UNTIL=20270114';
 
 function calendarButtonBlocks( page ) {
 	return page.evaluate( () =>
@@ -46,17 +57,9 @@ function calendarButtonBlocks( page ) {
 	);
 }
 
-// Local "Y-m-d" for a Date built from local parts.
-function toDateString( date ) {
-	return `${ date.getFullYear() }-${ String( date.getMonth() + 1 ).padStart(
-		2,
-		'0'
-	) }-${ String( date.getDate() ).padStart( 2, '0' ) }`;
-}
-
 /**
- * Show the month of the given date in the occurrence calendar, which opens on
- * the current month, and return the highlighted days.
+ * Move the occurrence calendar, which opens on the current month, the given
+ * number of months ahead and return the highlighted days.
  */
 async function occurrenceDaysInMonth( page, monthsAhead ) {
 	const calendar = page.locator( '.recurring-events-calendar' );
@@ -71,30 +74,7 @@ test.describe( 'Calendar Button recurrence editor', () => {
 		page,
 		pluginState,
 	} ) => {
-		// A weekly event tonight that repeats until the day two weeks from
-		// now: three occurrences, the last one on the until date itself.
-		const today = new Date();
-		const occurrences = [ 0, 7, 14 ].map(
-			( offset ) =>
-				new Date(
-					today.getFullYear(),
-					today.getMonth(),
-					today.getDate() + offset
-				)
-		);
-		const startDay = toDateString( occurrences[ 0 ] );
-		const untilDay = toDateString( occurrences[ 2 ] );
-		const expectedRRule = `FREQ=WEEKLY;UNTIL=${ untilDay.replace( /-/g, '' ) }`;
-		// Occurrence days per displayed month, starting with the current one.
-		const expectedByMonth = [ [], [] ];
-		occurrences.forEach( ( date ) => {
-			const monthsAhead =
-				( date.getFullYear() - today.getFullYear() ) * 12 +
-				date.getMonth() -
-				today.getMonth();
-			expectedByMonth[ monthsAhead ].push( String( date.getDate() ) );
-		} );
-		const untilMonthsAhead = expectedByMonth[ 1 ].length ? 1 : 0;
+		await page.clock.setFixedTime( NOW );
 
 		for ( const plugin of FAIR_EVENTS_PLUGINS ) {
 			if ( pluginState.status( plugin ) === 'active' ) {
@@ -136,29 +116,28 @@ test.describe( 'Calendar Button recurrence editor', () => {
 						)
 					);
 				},
-				{ start: `${ startDay }T22:30`, end: `${ startDay }T23:30` }
+				{ start: `${ START_DAY }T22:30`, end: `${ START_DAY }T23:30` }
 			);
 			await selectCalendarButton( page );
 
 			// Edit the recurrence through the block's own controls.
 			await page.getByLabel( 'Recurring Event' ).check();
 			await page.getByLabel( 'Frequency' ).selectOption( 'WEEKLY' );
-			await page.getByLabel( 'Until Date' ).fill( untilDay );
+			await page.getByLabel( 'Until Date' ).fill( UNTIL_DAY );
 
 			const calendar = page.locator( '.recurring-events-calendar' );
 			await expect( calendar ).toBeVisible();
-			expect( await occurrenceDaysInMonth( page, 0 ) ).toEqual(
-				expectedByMonth[ 0 ]
-			);
-			if ( untilMonthsAhead ) {
-				expect( await occurrenceDaysInMonth( page, 1 ) ).toEqual(
-					expectedByMonth[ 1 ]
-				);
-			}
+			expect( await occurrenceDaysInMonth( page, 0 ) ).toEqual( [
+				'31',
+			] );
+			expect( await occurrenceDaysInMonth( page, 1 ) ).toEqual( [
+				'7',
+				'14',
+			] );
 			// The until day is both an occurrence and the end date.
 			await expect(
 				calendar.locator( '.calendar-day.has-event.is-end-date' )
-			).toHaveText( String( occurrences[ 2 ].getDate() ) );
+			).toHaveText( '14' );
 
 			postId = await page.evaluate( async () => {
 				// eslint-disable-next-line no-undef
@@ -180,21 +159,22 @@ test.describe( 'Calendar Button recurrence editor', () => {
 				recurrence: {
 					frequency: 'WEEKLY',
 					count: null,
-					until: untilDay,
+					until: UNTIL_DAY,
 				},
-				rRule: expectedRRule,
+				rRule: EXPECTED_RRULE,
 			} );
 
 			await selectCalendarButton( page );
 			await expect( page.getByLabel( 'Until Date' ) ).toHaveValue(
-				untilDay
+				UNTIL_DAY
 			);
-			expect(
-				await occurrenceDaysInMonth( page, untilMonthsAhead )
-			).toEqual( expectedByMonth[ untilMonthsAhead ] );
+			expect( await occurrenceDaysInMonth( page, 1 ) ).toEqual( [
+				'7',
+				'14',
+			] );
 			await expect(
 				calendar.locator( '.calendar-day.has-event.is-end-date' )
-			).toHaveText( String( occurrences[ 2 ].getDate() ) );
+			).toHaveText( '14' );
 
 			// The published block hands the saved rule to the calendar links.
 			await page.goto( `/?p=${ postId }` );
@@ -202,7 +182,7 @@ test.describe( 'Calendar Button recurrence editor', () => {
 			await expect( button ).toHaveAttribute( 'data-recurring', 'true' );
 			await expect( button ).toHaveAttribute(
 				'data-rrule',
-				expectedRRule
+				EXPECTED_RRULE
 			);
 		} finally {
 			// Plugin statuses are restored by the fixture, independently of
