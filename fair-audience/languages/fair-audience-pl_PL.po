@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2027-01-02T05:33:40+00:00\n"
+"PO-Revision-Date: 2027-01-02T17:43:15+00:00\n"
 "POT-Creation-Date: 2026-01-09T08:10:48+00:00\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
 "Project-Id-Version: Fair Audience 0.1.0\n"
@@ -251,17 +251,18 @@ msgstr "Rejestracja na wydarzenie"
 #: src/API/EventParticipantsController.php:1154
 #: src/API/EventParticipantsController.php:1915
 #: src/API/EventParticipantsController.php:2565
-#: src/API/ParticipantsController.php:358
-#: src/API/ParticipantsController.php:404
-#: src/API/ParticipantsController.php:586
-#: src/API/ParticipantsController.php:730
-#: src/API/ParticipantsController.php:910
-#: src/API/ParticipantsController.php:981
-#: src/API/ParticipantsController.php:1008
+#: src/API/ParticipantsController.php:392
+#: src/API/ParticipantsController.php:438
+#: src/API/ParticipantsController.php:623
+#: src/API/ParticipantsController.php:687
+#: src/API/ParticipantsController.php:831
+#: src/API/ParticipantsController.php:1011
+#: src/API/ParticipantsController.php:1082
+#: src/API/ParticipantsController.php:1109
 #: src/Services/EmailService.php:735
 #: src/Services/EmailService.php:1033
 #: src/Services/EmailService.php:1768
-#: src/Admin/participant-detail/ParticipantDetail.js:185
+#: src/Admin/participant-detail/ParticipantDetail.js:184
 msgid "Participant not found."
 msgstr "Nie znaleziono uczestnika."
 
@@ -298,7 +299,7 @@ msgid "Selected ticket type was not found."
 msgstr "Wybrany typ biletu nie został znaleziony."
 
 #: src/API/EventParticipantsController.php:1444
-#: src/API/ParticipantsController.php:892
+#: src/API/ParticipantsController.php:993
 msgid "Participant updated successfully."
 msgstr "Uczestnik został zaktualizowany pomyślnie."
 
@@ -356,8 +357,8 @@ msgid "The personal data of this profile was deleted. Choose or add another part
 msgstr "Dane osobowe tego profilu zostały usunięte. Wybierz lub dodaj innego uczestnika."
 
 #: src/API/EventParticipantsController.php:1982
-#: src/API/ParticipantsController.php:667
-#: src/API/ParticipantsController.php:781
+#: src/API/ParticipantsController.php:768
+#: src/API/ParticipantsController.php:882
 msgid "A participant with this email already exists."
 msgstr "Uczestnik o tym adresie e-mail już istnieje."
 
@@ -765,85 +766,89 @@ msgstr "Nie można było przesłać pliku. Spróbuj ponownie."
 msgid "Choose a .csv file exported from Fair Audience."
 msgstr "Wybierz plik .csv wyeksportowany z Fair Audience."
 
-#: src/API/ParticipantsController.php:170
+#: src/API/ParticipantsController.php:171
 msgid "Also erase the form responses linked to the profile."
 msgstr "Usuń także odpowiedzi z formularzy powiązane z profilem."
 
-#: src/API/ParticipantsController.php:628
-#: src/API/ParticipantsController.php:757
+#: src/API/ParticipantsController.php:633
+msgid "The mailing consent history could not be read."
+msgstr "Nie można było odczytać historii zgód na wysyłkę."
+
+#: src/API/ParticipantsController.php:729
+#: src/API/ParticipantsController.php:858
 msgid "The specified WordPress user does not exist."
 msgstr "Określony użytkownik WordPress nie istnieje."
 
-#: src/API/ParticipantsController.php:638
-#: src/API/ParticipantsController.php:768
+#: src/API/ParticipantsController.php:739
+#: src/API/ParticipantsController.php:869
 msgid "This WordPress user is already linked to another participant."
 msgstr "Ten użytkownik WordPress jest już powiązany z innym uczestnikiem."
 
-#: src/API/ParticipantsController.php:683
+#: src/API/ParticipantsController.php:784
 msgid "Failed to create participant."
 msgstr "Nie udało się utworzyć uczestnika."
 
-#: src/API/ParticipantsController.php:697
+#: src/API/ParticipantsController.php:798
 msgid "Participant created successfully."
 msgstr "Uczestnik został utworzony pomyślnie."
 
-#: src/API/ParticipantsController.php:710
+#: src/API/ParticipantsController.php:811
 msgid "Enter a name or an email address."
 msgstr "Wpisz imię lub adres e-mail."
 
-#: src/API/ParticipantsController.php:739
+#: src/API/ParticipantsController.php:840
 msgid "The personal data of this profile was deleted. Add a new participant instead of editing it."
 msgstr "Dane osobowe tego profilu zostały usunięte. Zamiast go edytować, dodaj nowego uczestnika."
 
-#: src/API/ParticipantsController.php:795
+#: src/API/ParticipantsController.php:896
 msgid "Event feeds can only be chosen together with the selected event feeds option."
 msgstr "Źródła wydarzeń można wybrać tylko razem z opcją wybranych źródeł wydarzeń."
 
-#: src/API/ParticipantsController.php:818
+#: src/API/ParticipantsController.php:919
 msgid "The mailing choice is not valid."
 msgstr "Wybrane ustawienie wysyłki jest nieprawidłowe."
 
-#: src/API/ParticipantsController.php:878
+#: src/API/ParticipantsController.php:979
 msgid "Failed to update participant."
 msgstr "Nie udało się zaktualizować uczestnika."
 
-#: src/API/ParticipantsController.php:944
+#: src/API/ParticipantsController.php:1045
 msgid "The participant was not deleted, because the record of their mailing withdrawal could not be saved yet. Please try again later."
 msgstr "Uczestnik nie został usunięty, ponieważ nie udało się jeszcze zapisać informacji o jego wypisaniu się z wysyłki. Spróbuj ponownie później."
 
-#: src/API/ParticipantsController.php:951
+#: src/API/ParticipantsController.php:1052
 msgid "Failed to delete participant."
 msgstr "Nie udało się usunąć uczestnika."
 
-#: src/API/ParticipantsController.php:961
+#: src/API/ParticipantsController.php:1062
 msgid "Participant deleted successfully."
 msgstr "Uczestnik został usunięty pomyślnie."
 
-#: src/API/ParticipantsController.php:1017
+#: src/API/ParticipantsController.php:1118
 msgid "Participant is not awaiting mailing-list confirmation."
 msgstr "Uczestnik nie czeka na potwierdzenie listy mailingowej."
 
-#: src/API/ParticipantsController.php:1026
+#: src/API/ParticipantsController.php:1127
 msgid "Failed to create confirmation token."
 msgstr "Nie udało się utworzyć tokenu potwierdzenia."
 
-#: src/API/ParticipantsController.php:1036
+#: src/API/ParticipantsController.php:1137
 msgid "Failed to send confirmation email."
 msgstr "Nie udało się wysłać wiadomości e-mail potwierdzającej."
 
-#: src/API/ParticipantsController.php:1044
+#: src/API/ParticipantsController.php:1145
 msgid "Confirmation email sent."
 msgstr "Wiadomość e-mail potwierdzająca została wysłana."
 
-#: src/API/ParticipantsController.php:1096
+#: src/API/ParticipantsController.php:1197
 msgid "Whether the participant opted out of the weekly events summary."
 msgstr "Czy uczestnik zrezygnował z cotygodniowego podsumowania wydarzeń."
 
-#: src/API/ParticipantsController.php:1100
+#: src/API/ParticipantsController.php:1201
 msgid "Which event feeds the participant subscribes to: the selected ones, or none."
 msgstr "Które źródła wydarzeń subskrybuje uczestnik: wybrane, czy żadne."
 
-#: src/API/ParticipantsController.php:1105
+#: src/API/ParticipantsController.php:1206
 msgid "Chosen event feed IDs, with the selected mode."
 msgstr "Wybrane identyfikatory źródeł wydarzeń z wybranym trybem."
 
@@ -927,8 +932,8 @@ msgstr "Ten blok może być używany tylko na stronach wydarzeń."
 #: src/Admin/event-participants/EventParticipants.js:676
 #: src/Admin/manage-event-audience-tab/AssignTicketModal.js:359
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1354
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1613
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1964
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1634
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1957
 #: src/Admin/participant-detail/ParticipantDetail.js:275
 msgid "Name"
 msgstr "Imię"
@@ -967,7 +972,7 @@ msgstr[2] "Zapisanych (%d)"
 #: src/Hooks/PaymentHooks.php:230
 #: src/Admin/custom-mail/RecipientPreview.js:25
 #: src/Admin/manage-event-audience-tab/copyLists.js:404
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2095
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2088
 #: src/Admin/participant-detail/ParticipantDetail.js:248
 msgid "Participant"
 msgstr "Uczestnik"
@@ -1107,7 +1112,7 @@ msgid "View another date"
 msgstr "Wyświetl inną datę"
 
 #: src/Hooks/SignupHookBridge.php:588
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2990
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2983
 msgid "Cancel signup"
 msgstr "Anuluj rejestrację"
 
@@ -1499,8 +1504,8 @@ msgstr "Oto odpowiedzi, które przesłałeś:"
 #: src/Admin/custom-mail/CustomMail.js:517
 #: src/Admin/events-list/EventsList.js:39
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1186
-#: src/Admin/participant-detail/ParticipantDetail.js:384
-#: src/Admin/participant-detail/ParticipantDetail.js:466
+#: src/Admin/participant-detail/ParticipantDetail.js:389
+#: src/Admin/participant-detail/ParticipantDetail.js:471
 #: src/Admin/participant-detail/ParticipantPurchases.js:158
 msgid "Event"
 msgstr "Wydarzenie"
@@ -1929,11 +1934,11 @@ msgstr "Tej czynności nie można cofnąć."
 #: src/Admin/event-participants/EventParticipants.js:1274
 #: src/Admin/manage-event-audience-tab/AssignTicketModal.js:432
 #: src/Admin/manage-event-audience-tab/AssignTicketModal.js:499
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2535
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2672
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2904
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3129
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3255
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2528
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2665
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2897
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3122
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3248
 msgid "Cancel"
 msgstr "Anuluj"
 
@@ -2139,21 +2144,21 @@ msgstr "Przełączniki funkcji dla każdej paczki"
 #: src/Admin/all-participants/AllParticipants.js:34
 #: src/Admin/all-participants/AllParticipants.js:209
 #: src/Admin/components/ParticipantEditModal.js:378
-#: src/Admin/participant-detail/ParticipantDetail.js:43
+#: src/Admin/participant-detail/MailingConsentHistory.js:29
 msgid "Minimal"
 msgstr "Minimalny"
 
 #: src/Admin/all-participants/AllParticipants.js:35
 #: src/Admin/all-participants/AllParticipants.js:213
 #: src/Admin/components/ParticipantEditModal.js:382
-#: src/Admin/participant-detail/ParticipantDetail.js:44
+#: src/Admin/participant-detail/MailingConsentHistory.js:30
 msgid "Marketing"
 msgstr "Marketing"
 
 #: src/Admin/all-participants/AllParticipants.js:36
 #: src/Admin/all-participants/AllParticipants.js:217
 #: src/Admin/custom-mail/MailDetail.js:211
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2856
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2849
 msgid "No"
 msgstr "Nie"
 
@@ -2177,7 +2182,7 @@ msgstr "Prośba o wysyłkę"
 #: src/Admin/all-participants/AllParticipants.js:169
 #: src/Admin/all-participants/AllParticipants.js:230
 #: src/Admin/all-participants/AllParticipants.js:238
-#: src/Admin/participant-detail/ParticipantDetail.js:49
+#: src/Admin/participant-detail/ParticipantDetail.js:46
 #: src/Admin/participant-detail/ParticipantPurchases.js:28
 msgid "Pending"
 msgstr "Oczekujący"
@@ -2195,9 +2200,9 @@ msgid "Email Profile"
 msgstr "Profil E-mail"
 
 #: src/Admin/all-participants/AllParticipants.js:227
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1616
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1986
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2113
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1637
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1979
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2106
 #: src/Admin/manage-event-audience-tab/ticketSearch.js:131
 #: src/Admin/participant-detail/ParticipantDetail.js:283
 #: src/Admin/participant-detail/ParticipantPurchases.js:161
@@ -2207,7 +2212,7 @@ msgstr "Status"
 #: src/Admin/all-participants/AllParticipants.js:231
 #: src/Admin/all-participants/AllParticipants.js:242
 #: src/Admin/manage-event-audience-tab/ticketLabels.js:10
-#: src/Admin/participant-detail/ParticipantDetail.js:50
+#: src/Admin/participant-detail/ParticipantDetail.js:47
 #: src/Admin/participant-detail/ParticipantPurchases.js:19
 msgid "Confirmed"
 msgstr "Potwierdzony"
@@ -3070,7 +3075,7 @@ msgid "Enter handle only (without @)"
 msgstr "Wprowadź uchwyt (bez @)"
 
 #: src/Admin/components/ParticipantEditModal.js:386
-#: src/Admin/participant-detail/ParticipantDetail.js:45
+#: src/Admin/participant-detail/MailingConsentHistory.js:31
 msgid "No marketing"
 msgstr "Brak marketingu"
 
@@ -3105,12 +3110,12 @@ msgid "Search participants"
 msgstr "Wyszukaj uczestników"
 
 #: src/Admin/components/participantSelectionLabels.js:16
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2726
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2719
 msgid "Search by name or email…"
 msgstr "Szukaj po nazwie lub e-mailu…"
 
 #: src/Admin/components/participantSelectionLabels.js:17
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2872
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2865
 msgid "No participants match your search."
 msgstr "Żaden uczestnik nie pasuje do Twojego wyszukiwania."
 
@@ -3135,6 +3140,7 @@ msgstr "Nie można było wyszukać uczestników. Spróbuj ponownie."
 #: src/Admin/components/WeeklyPreferencesFields.js:211
 #: src/Admin/custom-mail/MailDetail.js:161
 #: src/Admin/manage-event-audience-tab/ListSummaryOptions.js:100
+#: src/Admin/participant-detail/MailingConsentHistory.js:268
 msgid "Try again"
 msgstr "Spróbuj ponownie"
 
@@ -3207,7 +3213,7 @@ msgid "Send the weekly events summary"
 msgstr "Wyślij cotygodniowe podsumowanie wydarzeń"
 
 #: src/Admin/components/WeeklyPreferencesFields.js:163
-#: src/Admin/participant-detail/ParticipantDetail.js:67
+#: src/Admin/participant-detail/ParticipantDetail.js:64
 msgid "Saved preference only: weekly summaries go to participants who confirmed their email address."
 msgstr "Tylko zapisana preferencja: cotygodniowe podsumowania trafiają do uczestników, którzy potwierdzili swój adres e-mail."
 
@@ -3216,13 +3222,13 @@ msgid "Event feeds cannot be listed right now. Saving now keeps the feed choice 
 msgstr "Źródła wydarzeń nie mogą być wyświetlone w tej chwili. Zapisanie teraz zachowuje wybór źródła bez zmian."
 
 #: src/Admin/components/WeeklyPreferencesFields.js:241
-#: src/Admin/participant-detail/ParticipantDetail.js:80
-#: src/Admin/participant-detail/ParticipantDetail.js:102
+#: src/Admin/participant-detail/ParticipantDetail.js:77
+#: src/Admin/participant-detail/ParticipantDetail.js:99
 msgid "Selected event feeds"
 msgstr "Wybrane źródła wydarzeń"
 
 #: src/Admin/components/WeeklyPreferencesFields.js:245
-#: src/Admin/participant-detail/ParticipantDetail.js:75
+#: src/Admin/participant-detail/ParticipantDetail.js:72
 msgid "No event feeds"
 msgstr "Brak źródeł wydarzeń"
 
@@ -3236,7 +3242,7 @@ msgstr "Żadne źródła wydarzeń nie mogą być wybrane w tej chwili."
 
 #. translators: %s: event feed name.
 #: src/Admin/components/WeeklyPreferencesFields.js:289
-#: src/Admin/participant-detail/ParticipantDetail.js:113
+#: src/Admin/participant-detail/ParticipantDetail.js:110
 #, js-format
 msgid "%s (not available right now)"
 msgstr "%s (niedostępne w tej chwili)"
@@ -3276,7 +3282,7 @@ msgid "Search page…"
 msgstr "Szukaj strony…"
 
 #: src/Admin/custom-mail/ContentEditor.js:182
-#: src/Admin/participant-detail/ParticipantDetail.js:408
+#: src/Admin/participant-detail/ParticipantDetail.js:413
 #: src/Admin/participant-detail/ParticipantPurchases.js:177
 msgid "(untitled)"
 msgstr "(bez tytułu)"
@@ -3374,7 +3380,7 @@ msgstr "Publiczność"
 
 #: src/Admin/custom-mail/CustomMail.js:535
 #: src/Admin/events-list/EventsList.js:67
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2163
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2156
 msgid "Participants"
 msgstr "Uczestnicy"
 
@@ -3387,9 +3393,9 @@ msgstr "Współpracownicy"
 #: src/Admin/event-participants/EventParticipants.js:666
 #: src/Admin/event-participants/EventParticipants.js:1018
 #: src/Admin/manage-event-audience-tab/EventAudience.js:76
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2310
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2638
-#: src/Admin/participant-detail/ParticipantDetail.js:39
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2303
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2631
+#: src/Admin/participant-detail/ParticipantDetail.js:42
 msgid "Interested"
 msgstr "Zainteresowany"
 
@@ -3420,7 +3426,7 @@ msgstr "Temat"
 
 #: src/Admin/custom-mail/CustomMail.js:685
 #: src/Admin/event-participants/EventParticipants.js:1285
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2546
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2539
 msgid "Sending…"
 msgstr "Wysyłanie…"
 
@@ -3495,7 +3501,8 @@ msgstr "Wysłano do"
 #: src/Admin/custom-mail/MailHistory.js:123
 #: src/Admin/custom-mail/MailHistory.js:193
 #: src/Admin/events-list/EventsList.js:54
-#: src/Admin/participant-detail/ParticipantDetail.js:385
+#: src/Admin/participant-detail/MailingConsentHistory.js:94
+#: src/Admin/participant-detail/ParticipantDetail.js:390
 #: src/Admin/participant-detail/ParticipantPurchases.js:159
 #: src/blocks/audience-signup/QuestionBuilder.js:19
 msgid "Date"
@@ -3521,7 +3528,7 @@ msgid "Skipped"
 msgstr "Pominięte"
 
 #: src/Admin/custom-mail/MailDetail.js:210
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2837
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2830
 msgid "Yes"
 msgstr "Tak"
 
@@ -3539,9 +3546,9 @@ msgstr "Nie wysłano jeszcze żadnych wiadomości."
 
 #: src/Admin/custom-mail/MailHistory.js:126
 #: src/Admin/custom-mail/MailHistory.js:201
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1618
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1988
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2440
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1639
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1981
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2433
 msgid "Actions"
 msgstr "Działania"
 
@@ -3553,9 +3560,9 @@ msgstr "Duplikuj"
 #: src/Admin/event-participants/EventParticipants.js:664
 #: src/Admin/event-participants/EventParticipants.js:1026
 #: src/Admin/manage-event-audience-tab/EventAudience.js:74
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2296
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2631
-#: src/Admin/participant-detail/ParticipantDetail.js:37
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2289
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2624
+#: src/Admin/participant-detail/ParticipantDetail.js:40
 msgid "Collaborator"
 msgstr "Współpracownik"
 
@@ -3737,8 +3744,8 @@ msgstr "Dodaj zainteresowanych"
 
 #: src/Admin/event-participants/EventParticipants.js:652
 #: src/Admin/event-participants/EventParticipants.js:858
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2355
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2574
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2348
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2567
 msgid "Add Participants"
 msgstr "Dodaj uczestników"
 
@@ -3749,12 +3756,12 @@ msgstr "Zapisany"
 
 #: src/Admin/event-participants/EventParticipants.js:684
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1355
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1614
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1971
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2284
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2616
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3000
-#: src/Admin/participant-detail/ParticipantDetail.js:386
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1635
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1964
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2277
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2609
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2993
+#: src/Admin/participant-detail/ParticipantDetail.js:391
 msgid "Role"
 msgstr "Rola"
 
@@ -3803,7 +3810,7 @@ msgid "Send Invitation"
 msgstr "Wyślij zaproszenie"
 
 #: src/Admin/event-participants/EventParticipants.js:915
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2589
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2582
 msgid "All participants are already added to this event."
 msgstr "Wszyscy uczestnicy są już dodani do tego wydarzenia."
 
@@ -3816,7 +3823,7 @@ msgid "All groups"
 msgstr "Wszystkie grupy"
 
 #: src/Admin/event-participants/EventParticipants.js:993
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2685
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2678
 msgid "Adding…"
 msgstr "Dodawanie…"
 
@@ -3825,7 +3832,7 @@ msgid "Label"
 msgstr "Etykieta"
 
 #: src/Admin/event-participants/EventParticipants.js:1069
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3145
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3138
 #: src/Admin/settings/MailingTab.js:134
 msgid "Save"
 msgstr "Zapisz"
@@ -3862,7 +3869,7 @@ msgstr "Brak dostępnych uczestników."
 
 #. translators: %d: number of invitations to send
 #: src/Admin/event-participants/EventParticipants.js:1290
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2552
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2545
 #, js-format
 msgid "Send %d invitation"
 msgid_plural "Send %d invitations"
@@ -3871,9 +3878,9 @@ msgstr[1] "Wyślij %d zaproszenia"
 msgstr[2] "Wyślij %d zaproszeń"
 
 #: src/Admin/event-participants/EventParticipants.js:1300
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2393
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2488
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2562
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2386
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2481
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2555
 msgid "Send Invitations"
 msgstr "Wyślij zaproszenia"
 
@@ -3894,15 +3901,15 @@ msgid "Questionnaire Responses"
 msgstr "Odpowiedzi ankiety"
 
 #: src/Admin/events-list/EventsList.js:110
-#: src/Admin/participant-detail/ParticipantDetail.js:374
+#: src/Admin/participant-detail/ParticipantDetail.js:379
 msgid "Events"
 msgstr "Wydarzenia"
 
 #: src/Admin/manage-event-audience-tab/AssignTicketModal.js:54
 #: src/Admin/manage-event-audience-tab/EventAudience.js:908
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1462
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2124
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2779
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2117
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2772
 msgid "—"
 msgstr "—"
 
@@ -3977,12 +3984,12 @@ msgid "A new participant"
 msgstr "Nowy uczestnik"
 
 #: src/Admin/manage-event-audience-tab/AssignTicketModal.js:337
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2720
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2713
 msgid "Search by name or email"
 msgstr "Szukaj po nazwie lub e-mailu"
 
 #: src/Admin/manage-event-audience-tab/AssignTicketModal.js:348
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1636
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1657
 msgid "Purchaser"
 msgstr "Kupujący"
 
@@ -4008,8 +4015,8 @@ msgstr "Przejrzyj zmianę"
 
 #: src/Admin/manage-event-audience-tab/AssignTicketModal.js:451
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1356
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1674
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1830
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1695
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1837
 #: src/Admin/participant-detail/ParticipantPurchases.js:202
 msgid "Ticket"
 msgstr "Bilet"
@@ -4041,7 +4048,7 @@ msgid "Changing…"
 msgstr "Zmiana…"
 
 #: src/Admin/manage-event-audience-tab/AssignTicketModal.js:510
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1770
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1777
 msgid "Change ticket holder"
 msgstr "Zmień posiadacza biletu"
 
@@ -4081,10 +4088,10 @@ msgstr "(brak)"
 
 #: src/Admin/manage-event-audience-tab/copyLists.js:386
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1357
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1615
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1978
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2101
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3044
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1636
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1971
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2094
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3037
 #: src/Admin/manage-event-audience-tab/ticketSearch.js:130
 msgid "Ticket type"
 msgstr "Typ biletu"
@@ -4114,9 +4121,9 @@ msgid "Copied list by participant"
 msgstr "Skopiowana lista według uczestnika"
 
 #: src/Admin/manage-event-audience-tab/EventAudience.js:75
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2303
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2624
-#: src/Admin/participant-detail/ParticipantDetail.js:38
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2296
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2617
+#: src/Admin/participant-detail/ParticipantDetail.js:41
 msgid "Signed up"
 msgstr "Zarejestrowany"
 
@@ -4224,7 +4231,7 @@ msgid "The participant"
 msgstr "Uczestnik"
 
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1240
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1898
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1891
 msgid "Not tied to a ticket"
 msgstr "Nie powiązany z biletem"
 
@@ -4238,13 +4245,13 @@ msgid "Print"
 msgstr "Drukuj"
 
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1358
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2107
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2100
 #: src/Admin/manage-event-audience-tab/ticketSearch.js:132
 msgid "Activities"
 msgstr "Aktywności"
 
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1359
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3101
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3094
 msgid "Admin comment"
 msgstr "Komentarz administratora"
 
@@ -4291,8 +4298,8 @@ msgid "expired %d d ago"
 msgstr "wygasł %d d temu"
 
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1436
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1617
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1987
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1638
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1980
 msgid "Shown up"
 msgstr "Pojawił się"
 
@@ -4320,7 +4327,7 @@ msgid "Edit participant"
 msgstr "Edytuj uczestnika"
 
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1537
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3264
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3257
 msgid "Move"
 msgstr "Przenieś"
 
@@ -4329,16 +4336,22 @@ msgstr "Przenieś"
 msgid "Remove participant"
 msgstr "Usuń uczestnika"
 
+#. translators: %s: purchaser's name and email
 #: src/Admin/manage-event-audience-tab/EventAudience.js:1563
+#, js-format
+msgid "Purchased by %s"
+msgstr "Kupujący: %s"
+
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1584
 msgid "Holds a whole-series pass. Attendance and edits are managed on the series’ master date."
 msgstr "Posiada przepustkę na całą serię. Frekwencja i edycje są zarządzane w dniu głównym serii."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1569
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1590
 msgid "Series pass"
 msgstr "Przepustka na serię"
 
 #. translators: %d: number of tickets the participant holds
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1576
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1597
 #, js-format
 msgid "%d ticket"
 msgid_plural "%d tickets"
@@ -4347,7 +4360,7 @@ msgstr[1] "%d bilety"
 msgstr[2] "%d biletów"
 
 #. translators: %d: number of tickets the participant bought that someone else holds
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1590
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1611
 #, js-format
 msgid "%d ticket assigned to someone else"
 msgid_plural "%d tickets assigned to others"
@@ -4355,283 +4368,276 @@ msgstr[0] "%d bilet przypisany komuś innemu"
 msgstr[1] "%d bilety przypisane innym osobom"
 msgstr[2] "%d biletów przypisanych innym osobom"
 
-#. translators: %s: purchaser's name and email
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1681
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1837
-#, js-format
-msgid "Purchased by %s"
-msgstr "Kupujący: %s"
-
 #. translators: %s: ticket label, e.g. "Ticket 1 — Regular (AB12CD34)"
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1710
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1717
 #, js-format
 msgid "Checked in: %s"
 msgstr "Check-in: %s"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1718
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1725
 msgid "Check-in is available once the payment is complete."
 msgstr "Check-in będzie dostępny po zakończeniu płatności."
 
 #. translators: %s: ticket label, e.g. "Ticket 1 — Regular (AB12CD34)"
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1748
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1755
 #, js-format
 msgid "Edit %s"
 msgstr "Edytuj %s"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1753
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1760
 msgid "Edit ticket"
 msgstr "Edytuj bilet"
 
 #. translators: %s: ticket label, e.g. "Ticket 1 — Regular (AB12CD34)"
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1762
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1769
 #, js-format
 msgid "Change holder of %s"
 msgstr "Zmień posiadacza %s"
 
 #. translators: %s: ticket label, e.g. "Ticket 1 — Regular (AB12CD34)"
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1787
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1794
 #, js-format
 msgid "Move %s"
 msgstr "Przenieś: %s"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1792
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1799
 #: src/Admin/manage-event-audience-tab/TicketOperationModals.js:143
 msgid "Move ticket"
 msgstr "Przenieś bilet"
 
 #. translators: %s: ticket label, e.g. "Ticket 1 — Regular (AB12CD34)"
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1803
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1810
 #, js-format
 msgid "Cancel %s"
 msgstr "Anuluj: %s"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1808
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1815
 #: src/Admin/manage-event-audience-tab/TicketOperationModals.js:347
 msgid "Cancel ticket"
 msgstr "Anuluj bilet"
 
 #. translators: %s: ticket label, e.g. "Ticket 1 — Regular (AB12CD34)"
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1870
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1863
 #, js-format
 msgid "Delete %s"
 msgstr "Usuń: %s"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1875
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1868
 #: src/Admin/manage-event-audience-tab/TicketOperationModals.js:436
 msgid "Delete ticket"
 msgstr "Usuń bilet"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1893
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1886
 msgid "Recorded for the participant before activities and check-in were kept per ticket, and not linked to a specific ticket. Edit it with “Edit participant”."
 msgstr "Zapisane dla uczestnika, zanim aktywności i check-in były przechowywane dla każdego biletu, i niepowiązane z konkretnym biletem. Edytuj to za pomocą „Edytuj uczestnika”."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:1913
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1906
 msgid "Earlier check-in"
 msgstr "Wcześniejszy check-in"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2001
+#: src/Admin/manage-event-audience-tab/EventAudience.js:1994
 msgid "Total — tickets"
 msgstr "Razem – bilety"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2007
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2000
 msgid "Total — not tied to a ticket"
 msgstr "Razem – niepowiązane z biletem"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2018
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2011
 msgid "Pending payment hold expired"
 msgstr "Wygaśnięcie wstrzymania oczekującej płatności"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2023
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2016
 msgid "Will mark as Signed up and count toward activity capacity. Click Save to apply."
 msgstr "Będzie oznaczone jako Zarejestrowane i będzie się liczyć do pojemności aktywności. Kliknij Zapisz, aby zastosować."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2027
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2020
 msgid "Will mark as Interested and free the seat (record kept for history). Click Save to apply."
 msgstr "Będzie oznaczone jako Zainteresowane i zwolni miejsce (zapis zachowany dla historii). Kliknij Zapisz, aby zastosować."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2031
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2024
 msgid "Pick how to resolve this expired hold, edit any other fields below, then Save to apply everything in one go."
 msgstr "Wybierz sposób rozwiązania tego wygasłego wstrzymania, edytuj inne pola poniżej, a następnie kliknij Zapisz, aby zastosować wszystko jednocześnie."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2065
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2058
 msgid "Pending review"
 msgstr "Oczekuje na przegląd"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2085
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2078
 msgid "These signups had a payment hold that expired. They are not counted toward activity capacity until reviewed. Open a row to confirm (e.g. cash payment promised) or cancel."
 msgstr "Te rejestracje miały wstrzymanie płatności, które wygasło. Nie są liczone do pojemności działań do czasu przeglądu. Otwórz wiersz, aby potwierdzić (np. obiecana płatność gotówką) lub anuluj."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2145
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2138
 msgid "Review"
 msgstr "Przegląd"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2179
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2172
 msgid "Copy lists:"
 msgstr "Kopiuj listy:"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2209
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2202
 msgid "Collaborators:"
 msgstr "Współpracownicy:"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2216
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2209
 msgid "Signed up:"
 msgstr "Zarejestrowani:"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2220
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2213
 msgid "Interested:"
 msgstr "Zainteresowani:"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2225
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2218
 msgid "Unfinished purchases:"
 msgstr "Niedokończone zakupy:"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2235
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2228
 msgid "Tickets:"
 msgstr "Bilety:"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2239
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2232
 msgid "Total:"
 msgstr "Razem:"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2252
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2245
 msgid "Pending_payment signups whose hold expired. They do not count toward activity capacity until reviewed."
 msgstr "Rejestracje oczekujące na płatność, których wstrzymanie wygasło. Nie liczą się do pojemności aktywności do czasu przeglądu."
 
 #. translators: %d: number of stale pending_payment signups
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2259
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2252
 #, js-format
 msgid "%d stale held"
 msgstr "%d stare wstrzymane"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2271
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2264
 msgid "Search"
 msgstr "Szukaj"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2278
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2271
 msgid "Name, email, reference…"
 msgstr "Imię, e-mail, numer…"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2289
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2282
 msgid "All roles"
 msgstr "Wszystkie role"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2339
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2332
 msgid "No participants yet."
 msgstr "Brak jeszcze uczestników."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2343
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2336
 msgid "No participants match the current filters."
 msgstr "Żaden uczestnik nie pasuje do bieżących filtrów."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2364
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2357
 msgid "Manage Participants"
 msgstr "Zarządzaj uczestnikami"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2376
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2369
 msgid "Print list"
 msgstr "Drukuj listę"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2383
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2376
 msgid "Export tickets CSV"
 msgstr "Eksportuj bilety do CSV"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2406
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2698
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2399
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2691
 msgid "Record email consent"
 msgstr "Zarejestruj zgodę na e-mail"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2420
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2413
 msgid "Forms"
 msgstr "Formularze"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2431
-#: src/Admin/participant-detail/ParticipantDetail.js:464
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2424
+#: src/Admin/participant-detail/ParticipantDetail.js:469
 msgid "Form"
 msgstr "Formularz"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2434
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2427
 msgid "Responses"
 msgstr "Odpowiedzi"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2464
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2457
 msgid "View Responses"
 msgstr "Wyświetl odpowiedzi"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2477
-#: src/Admin/participant-detail/ParticipantDetail.js:455
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2470
+#: src/Admin/participant-detail/ParticipantDetail.js:460
 msgid "No form submissions yet."
 msgstr "Brak przesłanych formularzy."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2498
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2491
 msgid "Members of the groups invited to this date receive an invitation email with a signup link."
 msgstr "Członkowie grup zaproszonych na ten termin otrzymają e-mail z zaproszeniem i linkiem do zapisu."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2704
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2697
 msgid "No participants are eligible. People are listed here when they are on the minimal email profile."
 msgstr "Brak uprawnionych uczestników. Osoby są wymieniane tutaj, gdy znajdują się w minimalnym profilu e-mail."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2712
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2705
 msgid "Record each person's answer. \"Yes\" adds them to the mailing list and sends a welcome email. \"No\" records that they declined — they will not be asked again."
 msgstr "Zapisz odpowiedź każdej osoby. \"Tak\" dodaje ją do listy mailingowej i wysyła e-mail powitalny. \"Nie\" rejestruje, że odmówili — nie będą pytani ponownie."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2830
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2823
 msgid "No email — cannot add to mailing list"
 msgstr "Brak e-maila — nie można dodać do listy mailingowej"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2916
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3139
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2909
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3132
 msgid "Saving…"
 msgstr "Zapisywanie…"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2917
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2910
 msgid "Save consent"
 msgstr "Zapisz zgodę"
 
 #. translators: %s: participant name
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2932
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2925
 #, js-format
 msgid "Edit options — %s"
 msgstr "Edytuj opcje — %s"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:2967
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2960
 msgid "Confirm signup"
 msgstr "Potwierdź rejestrację"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3004
+#: src/Admin/manage-event-audience-tab/EventAudience.js:2997
 msgid "This purchase is not paid yet. The role changes to Signed up when the payment succeeds; pick a role only to decide it yourself."
 msgstr "Ten zakup nie został jeszcze opłacony. Rola zmieni się na „Zarejestrowany”, gdy płatność się powiedzie; wybierz rolę tylko wtedy, gdy chcesz zdecydować o niej samodzielnie."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3052
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3045
 msgid "— None —"
 msgstr "— Brak —"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3073
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3066
 msgid "Each ticket keeps its own activities and check-in. Edit them with “Edit ticket” on the ticket’s row."
 msgstr "Każdy bilet ma własne aktywności i check-in. Edytuj je za pomocą „Edytuj bilet” w wierszu biletu."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3082
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3075
 msgid "Activities recorded for this participant before activities were kept per ticket. They are not linked to a specific ticket."
 msgstr "Aktywności zapisane dla tego uczestnika, zanim aktywności były przechowywane dla każdego biletu. Nie są powiązane z konkretnym biletem."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3102
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3095
 msgid "Internal note about this signup (e.g. \"pending 10€ payment\"). Only visible to admins."
 msgstr "Wewnętrzna notatka dotycząca tej rejestracji (np. \"oczekująca płatność 10€\"). Widoczna tylko dla administratorów."
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3141
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3134
 msgid "Save participant"
 msgstr "Zapisz uczestnika"
 
 #. translators: %s: participant name
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3220
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3213
 #, js-format
 msgid "Move signup — %s"
 msgstr "Przenieś rejestrację — %s"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3228
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3221
 msgid "Move to occurrence"
 msgstr "Przenieś do wystąpienia"
 
-#: src/Admin/manage-event-audience-tab/EventAudience.js:3263
+#: src/Admin/manage-event-audience-tab/EventAudience.js:3256
 #: src/Admin/manage-event-audience-tab/TicketOperationModals.js:145
 msgid "Moving…"
 msgstr "Przenoszenie…"
@@ -4924,12 +4930,116 @@ msgstr "Imię i nazwisko posiadacza"
 msgid "Assignee email"
 msgstr "E-mail posiadacza"
 
-#: src/Admin/participant-detail/ParticipantDetail.js:62
+#: src/Admin/participant-detail/MailingConsentHistory.js:35
+msgid "Participant added by an organizer"
+msgstr "Uczestnik dodany przez organizatora"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:36
+msgid "Participant edited by an organizer"
+msgstr "Uczestnik edytowany przez organizatora"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:37
+msgid "Told an organizer, recorded on an event’s Audience tab"
+msgstr "Przekazano organizatorowi, zapisano na karcie „Publiczność” wydarzenia"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:41
+msgid "Subscription page"
+msgstr "Strona subskrypcji"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:42
+msgid "Confirmation link in an email"
+msgstr "Odnośnik potwierdzający w wiadomości e-mail"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:43
+msgid "Signup while logged in"
+msgstr "Zapis po zalogowaniu"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:44
+msgid "Audience import"
+msgstr "Import publiczności"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:45
+msgid "Entradium import"
+msgstr "Import z Entradium"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:46
+msgid "Kit import"
+msgstr "Import z Kit"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:47
+msgid "Another plugin"
+msgstr "Inna wtyczka"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:49
+msgid "Subscription not confirmed in time"
+msgstr "Subskrypcja niepotwierdzona na czas"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:55
+msgid "Not recorded"
+msgstr "Nie zarejestrowano"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:62
+msgid "None (new participant)"
+msgstr "Brak (nowy uczestnik)"
+
+#. translators: %s: internal name of where a mailing choice came from
+#: src/Admin/participant-detail/MailingConsentHistory.js:71
+#, js-format
+msgid "Other source (%s)"
+msgstr "Inne źródło (%s)"
+
+#. translators: %d: ID of a WordPress user who no longer exists
+#: src/Admin/participant-detail/MailingConsentHistory.js:85
+#, js-format
+msgid "Deleted user (#%d)"
+msgstr "Usunięty użytkownik (#%d)"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:104
+msgid "Previous choice"
+msgstr "Poprzedni wybór"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:108
+msgid "New choice"
+msgstr "Nowy wybór"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:113
+msgid "Source"
+msgstr "Źródło"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:117
+msgid "Changed by"
+msgstr "Zmienione przez"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:239
+msgid "Mailing consent history"
+msgstr "Historia zgód na wysyłkę"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:246
+msgid "Mailing choices recorded for this participant, newest first. Earlier changes may be missing, because Fair Audience didn’t always record every change."
+msgstr "Ustawienia wysyłki zapisane dla tego uczestnika, od najnowszych. Może brakować wcześniejszych zmian, ponieważ Fair Audience nie zawsze zapisywało każdą zmianę."
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:253
+msgid "No mailing consent changes recorded."
+msgstr "Nie zarejestrowano zmian zgody na wysyłkę."
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:273
+msgid "The mailing consent history could not be loaded."
+msgstr "Nie można było wczytać historii zgód na wysyłkę."
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:282
+msgid "Loading mailing consent history…"
+msgstr "Wczytywanie historii zgód na wysyłkę…"
+
+#: src/Admin/participant-detail/MailingConsentHistory.js:297
+msgid "Load older changes"
+msgstr "Wczytaj starsze zmiany"
+
+#: src/Admin/participant-detail/ParticipantDetail.js:59
 msgid "Saved preference only: this participant opted out of weekly summaries."
 msgstr "Tylko zapisana preferencja: ten uczestnik zrezygnował z cotygodniowych podsumowań."
 
 #. translators: %d: number of selected event feeds.
-#: src/Admin/participant-detail/ParticipantDetail.js:85
+#: src/Admin/participant-detail/ParticipantDetail.js:82
 #, js-format
 msgid "%d feed is selected, but feed names cannot be retrieved right now."
 msgid_plural "%d feeds are selected, but feed names cannot be retrieved right now."
@@ -4938,7 +5048,7 @@ msgstr[1] "Wybrane są %d źródła, ale nazwy źródeł nie mogą być pobrane 
 msgstr[2] "Wybranych jest %d źródeł, ale nazwy źródeł nie mogą być pobrane w tej chwili."
 
 #. translators: %d: number of deleted event feeds.
-#: src/Admin/participant-detail/ParticipantDetail.js:127
+#: src/Admin/participant-detail/ParticipantDetail.js:124
 #, js-format
 msgid "%d selected feed was deleted."
 msgid_plural "%d selected feeds were deleted."
@@ -4946,7 +5056,7 @@ msgstr[0] "Wybrane źródło %d zostało usunięte."
 msgstr[1] "Wybrane źródła %d zostały usunięte."
 msgstr[2] "Wybranych źródeł %d zostało usuniętych."
 
-#: src/Admin/participant-detail/ParticipantDetail.js:168
+#: src/Admin/participant-detail/ParticipantDetail.js:167
 msgid "No participant ID provided."
 msgstr "Nie podano identyfikatora uczestnika."
 
@@ -4974,27 +5084,27 @@ msgstr "Użytkownik WordPress"
 msgid "Created"
 msgstr "Utworzona"
 
-#: src/Admin/participant-detail/ParticipantDetail.js:379
+#: src/Admin/participant-detail/ParticipantDetail.js:384
 msgid "No events yet."
 msgstr "Brak wydarzeń."
 
-#: src/Admin/participant-detail/ParticipantDetail.js:388
+#: src/Admin/participant-detail/ParticipantDetail.js:393
 msgid "Signed up at"
 msgstr "Zarejestrowany w"
 
-#: src/Admin/participant-detail/ParticipantDetail.js:448
+#: src/Admin/participant-detail/ParticipantDetail.js:453
 msgid "Form submissions"
 msgstr "Przesłane formularze"
 
-#: src/Admin/participant-detail/ParticipantDetail.js:465
+#: src/Admin/participant-detail/ParticipantDetail.js:470
 msgid "Page"
 msgstr "Strona"
 
-#: src/Admin/participant-detail/ParticipantDetail.js:468
+#: src/Admin/participant-detail/ParticipantDetail.js:473
 msgid "Submitted at"
 msgstr "Przesłano w"
 
-#: src/Admin/participant-detail/ParticipantDetail.js:483
+#: src/Admin/participant-detail/ParticipantDetail.js:488
 msgid "Fair Form"
 msgstr "Fair Form"
 

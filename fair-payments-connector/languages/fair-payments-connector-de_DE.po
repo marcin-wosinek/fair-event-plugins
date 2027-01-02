@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2027-01-02T05:33:47+00:00\n"
+"PO-Revision-Date: 2027-01-02T17:43:22+00:00\n"
 "POT-Creation-Date: 2026-03-17T10:37:21+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: Fair Payment 0.2.0\n"
@@ -311,7 +311,7 @@ msgid "Amount does not match block configuration."
 msgstr "Der Betrag stimmt nicht mit der Block-Konfiguration überein."
 
 #: src/API/PaymentEndpoint.php:317
-#: src/API/TransactionAPI.php:253
+#: src/API/TransactionAPI.php:539
 #: src/blocks/simple-payment/render.php:101
 msgid "Online payment is temporarily unavailable. Please try again later or contact the organizer."
 msgstr "Online-Zahlung ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut oder kontaktieren Sie den Organisator."
@@ -332,13 +332,13 @@ msgstr "Zahlung von %1$s %2$s"
 
 #: src/API/PaymentEndpoint.php:501
 #: src/API/PaymentEndpoint.php:554
-#: src/API/TransactionAPI.php:214
-#: src/API/TransactionAPI.php:385
+#: src/API/TransactionAPI.php:215
+#: src/API/TransactionAPI.php:504
 #: src/API/TransactionsController.php:427
 #: src/API/TransactionsController.php:447
 #: src/API/TransactionsController.php:519
 #: src/API/TransactionsController.php:872
-#: src/Models/Transaction.php:836
+#: src/Models/Transaction.php:797
 msgid "Transaction not found."
 msgstr "Transaktion nicht gefunden."
 
@@ -460,82 +460,82 @@ msgstr "Telegram-Testnachricht für alle Chat-IDs fehlgeschlagen."
 msgid "Telegram test message sent."
 msgstr "Telegram-Testnachricht gesendet."
 
-#: src/API/TransactionAPI.php:67
+#: src/API/TransactionAPI.php:68
 msgid "The total of the line items must be positive."
 msgstr "Die Summe der Positionen muss positiv sein."
 
-#: src/API/TransactionAPI.php:81
+#: src/API/TransactionAPI.php:82
 msgid "The price of this purchase changed while it was being prepared. Please try again."
 msgstr "Der Preis dieses Kaufs hat sich geändert, während er vorbereitet wurde. Bitte versuchen Sie es erneut."
 
-#: src/API/TransactionAPI.php:152
+#: src/API/TransactionAPI.php:153
 msgid "Failed to create transaction."
 msgstr "Transaktion konnte nicht erstellt werden."
 
-#: src/API/TransactionAPI.php:168
+#: src/API/TransactionAPI.php:169
 msgid "Failed to create line items."
 msgstr "Positionen konnten nicht erstellt werden."
 
-#: src/API/TransactionAPI.php:244
-#: src/Payment/PaymentGatewayError.php:133
+#: src/API/TransactionAPI.php:245
+#: src/Payment/PaymentGatewayError.php:142
 msgid "Payment settings"
 msgstr "Zahlungseinstellungen"
 
-#: src/API/TransactionAPI.php:262
+#: src/API/TransactionAPI.php:259
 msgid "Redirect URL is required."
 msgstr "Umleitungs-URL ist erforderlich."
 
 #. translators: %d: transaction ID
-#: src/API/TransactionAPI.php:277
+#: src/API/TransactionAPI.php:274
 #, php-format
 msgid "Payment #%d"
 msgstr "Zahlung #%d"
 
-#: src/API/TransactionAPI.php:347
+#: src/API/TransactionAPI.php:430
 msgid "Failed to update transaction with payment details."
 msgstr "Transaktion konnte nicht mit Zahlungsdetails aktualisiert werden."
 
-#: src/API/TransactionAPI.php:404
+#: src/API/TransactionAPI.php:525
 msgid "This payment can no longer be continued."
 msgstr "Diese Zahlung kann nicht mehr fortgesetzt werden."
 
-#: src/API/TransactionAPI.php:530
+#: src/API/TransactionAPI.php:665
 msgid "This transaction has no Mollie payment ID to sync."
 msgstr "Diese Transaktion hat keine Mollie-Zahlungs-ID zum Synchronisieren."
 
-#: src/API/TransactionAPI.php:723
+#: src/API/TransactionAPI.php:858
 msgid "Line items must be an array."
 msgstr "Positionen müssen ein Array sein."
 
-#: src/API/TransactionAPI.php:731
+#: src/API/TransactionAPI.php:866
 msgid "At least one line item is required."
 msgstr "Mindestens eine Position ist erforderlich."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:743
+#: src/API/TransactionAPI.php:878
 #, php-format
 msgid "Line item at index %d must be an array."
 msgstr "Position bei Index %d muss ein Array sein."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:755
+#: src/API/TransactionAPI.php:890
 #, php-format
 msgid "Line item at index %d is missing required \"name\" field."
 msgstr "Position bei Index %d fehlt das erforderliche Feld \"name\"."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:768
+#: src/API/TransactionAPI.php:903
 #, php-format
 msgid "Line item at index %d has invalid \"amount\" field."
 msgstr "Zeilenelement bei Index %d hat ein ungültiges \"amount\"-Feld."
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:782
+#: src/API/TransactionAPI.php:917
 #, php-format
 msgid "Line item at index %d must have positive quantity."
 msgstr "Zeilenelement bei Index %d muss eine positive Menge haben."
 
-#: src/API/TransactionAPI.php:869
+#: src/API/TransactionAPI.php:1004
 msgid "The transaction amount does not match its line items."
 msgstr "Der Transaktionsbetrag stimmt nicht mit seinen Positionen überein."
 
@@ -578,7 +578,7 @@ msgid "Imported %1$d new, updated %2$d, skipped %3$d transaction(s)."
 msgstr "%1$d neue importiert, %2$d aktualisiert, %3$d Transaktion(en) übersprungen."
 
 #: src/API/TransactionsController.php:651
-#: src/Payment/MolliePaymentHandler.php:537
+#: src/Payment/MolliePaymentHandler.php:548
 #: src/Admin/external-updates/components/MollieImportPanel.js:129
 msgid "Mollie payments could not be loaded. Please try again."
 msgstr "Mollie-Zahlungen konnten nicht geladen werden. Bitte versuchen Sie es erneut."
@@ -807,12 +807,12 @@ msgstr "Alle fünf Minuten (tägliche Zahlungsberichtsprüfung)"
 msgid "Every week (fair-payments digest)"
 msgstr "Jede Woche (fair-payments Zusammenfassung)"
 
-#: src/Models/Transaction.php:844
+#: src/Models/Transaction.php:805
 msgid "Payment has already been initiated for this transaction. Create a new transaction to retry."
 msgstr "Zahlung wurde bereits für diese Transaktion eingeleitet. Erstellen Sie eine neue Transaktion, um es erneut zu versuchen."
 
 #. translators: %s: current transaction status
-#: src/Models/Transaction.php:854
+#: src/Models/Transaction.php:815
 #, php-format
 msgid "Transaction status must be \"draft\" to initiate payment. Current status: %s"
 msgstr "Transaktionsstatus muss \"draft\" sein, um die Zahlung einzuleiten. Aktueller Status: %s"
@@ -827,60 +827,60 @@ msgstr "Zahlungen sind unterbrochen: Die Mollie-Verbindung ist verschlüsselt ge
 msgid "Payments are paused: the stored Mollie connection can no longer be read. This happens when the site’s security keys change or the database is moved to another site. Reconnect to Mollie to resume payments."
 msgstr "Zahlungen sind unterbrochen: Die gespeicherte Mollie-Verbindung kann nicht mehr gelesen werden. Dies geschieht, wenn sich die Sicherheitsschlüssel der Website ändern oder die Datenbank auf eine andere Website verschoben wird. Verbinden Sie sich erneut mit Mollie, um Zahlungen fortzusetzen."
 
-#: src/Payment/MolliePaymentHandler.php:72
+#: src/Payment/MolliePaymentHandler.php:74
 msgid "Mollie is not connected. Please connect your Mollie account in settings."
 msgstr "Mollie ist nicht verbunden. Bitte verbinden Sie Ihr Mollie-Konto in den Einstellungen."
 
-#: src/Payment/MolliePaymentHandler.php:107
+#: src/Payment/MolliePaymentHandler.php:109
 msgid "Mollie access token refreshed automatically before expiry."
 msgstr "Mollie-Zugriffstoken wurde automatisch vor Ablauf aktualisiert."
 
-#: src/Payment/MolliePaymentHandler.php:139
+#: src/Payment/MolliePaymentHandler.php:141
 msgid "Mollie connection lost: no refresh token was stored."
 msgstr "Mollie-Verbindung verloren: Es wurde kein Aktualisierungstoken gespeichert."
 
-#: src/Payment/MolliePaymentHandler.php:142
+#: src/Payment/MolliePaymentHandler.php:144
 msgid "Mollie connection lost: the token refresh response was malformed."
 msgstr "Mollie-Verbindung verloren: Die Token-Aktualisierungsantwort war fehlerhaft."
 
-#: src/Payment/MolliePaymentHandler.php:145
+#: src/Payment/MolliePaymentHandler.php:147
 msgid "Mollie connection lost: the token refresh request was rejected."
 msgstr "Mollie-Verbindung verloren: Die Token-Aktualisierungsanfrage wurde abgelehnt."
 
-#: src/Payment/MolliePaymentHandler.php:204
+#: src/Payment/MolliePaymentHandler.php:206
 msgid "Failed to load Mollie connection overview: Mollie profile is not configured."
 msgstr "Mollie-Verbindungsübersicht konnte nicht geladen werden: Mollie-Profil ist nicht konfiguriert."
 
 #. translators: %s: error message
-#: src/Payment/MolliePaymentHandler.php:222
+#: src/Payment/MolliePaymentHandler.php:224
 #, php-format
 msgid "Failed to load Mollie connection overview: %s"
 msgstr "Mollie-Verbindungsübersicht konnte nicht geladen werden: %s"
 
-#: src/Payment/MolliePaymentHandler.php:229
+#: src/Payment/MolliePaymentHandler.php:231
 msgid "Failed to load Mollie connection overview: Mollie returned data that could not be read."
 msgstr "Fehler beim Laden der Mollie-Verbindungsübersicht: Mollie hat Daten zurückgegeben, die nicht gelesen werden konnten."
 
-#: src/Payment/MolliePaymentHandler.php:265
+#: src/Payment/MolliePaymentHandler.php:268
 msgid "Payment"
 msgstr "Zahlung"
 
-#: src/Payment/MolliePaymentHandler.php:307
+#: src/Payment/MolliePaymentHandler.php:312
 msgid "Application fee"
 msgstr "Anwendungsgebühr"
 
 #. translators: %s: error message
-#: src/Payment/MolliePaymentHandler.php:476
+#: src/Payment/MolliePaymentHandler.php:487
 #, php-format
 msgid "Failed to retrieve payment: %s"
 msgstr "Fehler beim Abrufen der Zahlung: %s"
 
-#: src/Payment/MolliePaymentHandler.php:482
+#: src/Payment/MolliePaymentHandler.php:493
 msgid "Failed to retrieve payment: Mollie returned a payment that could not be read."
 msgstr "Fehler beim Abrufen der Zahlung: Mollie hat eine Zahlung zurückgegeben, die nicht gelesen werden konnte."
 
 #. translators: %s: error message
-#: src/Payment/MolliePaymentHandler.php:620
+#: src/Payment/MolliePaymentHandler.php:667
 #, php-format
 msgid "Failed to list balance transactions: %s"
 msgstr "Fehler beim Auflisten der Saldotransaktionen: %s"
@@ -925,23 +925,23 @@ msgstr "Die Rückerstattungen der ursprünglichen Zahlung konnten nicht von Moll
 msgid "The refund could not be processed."
 msgstr "Die Rückerstattung konnte nicht verarbeitet werden."
 
-#: src/Payment/PaymentGatewayError.php:119
+#: src/Payment/PaymentGatewayError.php:128
 msgid "The payment could not be started. Please try again later or contact the organizer."
 msgstr "Die Zahlung konnte nicht gestartet werden. Bitte versuchen Sie es später erneut oder kontaktieren Sie den Veranstalter."
 
-#: src/Payment/PaymentGatewayError.php:140
+#: src/Payment/PaymentGatewayError.php:149
 msgid "Payment log"
 msgstr "Zahlungsprotokoll"
 
-#: src/Payment/PaymentGatewayError.php:147
+#: src/Payment/PaymentGatewayError.php:156
 msgid "Mollie dashboard"
 msgstr "Mollie-Dashboard"
 
-#: src/Payment/PaymentGatewayError.php:152
+#: src/Payment/PaymentGatewayError.php:161
 msgid "The connected Mollie profile has no suitable payment method enabled."
 msgstr "Das verbundene Mollie-Profil hat keine geeignete Zahlungsmethode aktiviert."
 
-#: src/Payment/PaymentGatewayError.php:158
+#: src/Payment/PaymentGatewayError.php:167
 msgid "The payment gateway rejected the request. See the payment log for technical details."
 msgstr "Das Zahlungs-Gateway hat die Anfrage abgelehnt. Technische Details finden Sie im Zahlungsprotokoll."
 
