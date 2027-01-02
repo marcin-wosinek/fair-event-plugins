@@ -538,6 +538,121 @@ describe( 'TicketDetail', () => {
 	} );
 } );
 
+describe( 'holder history', () => {
+	const grace = {
+		participant_id: 7,
+		name: 'Grace Hopper',
+		email: 'g@x.test',
+	};
+	const transfers = [
+		{
+			id: 1,
+			transferred_at: '2027-01-01T10:00:00+00:00',
+			from: {
+				participant_id: 4,
+				name: 'Ada Lovelace',
+				email: 'a@x.test',
+			},
+			to: grace,
+			by: 'Olga Organizer',
+		},
+		{
+			id: 2,
+			transferred_at: '2027-01-02T11:30:00+00:00',
+			from: grace,
+			to: null,
+			by: null,
+		},
+	];
+	const historyPath = '/fair-audience/v1/event-dates/15/tickets/1';
+
+	// The ticket is a series pass on date 15, opened from the List of 12.
+	function mockTicket( history ) {
+		apiFetch.mockImplementation( ( { path } ) =>
+			path === historyPath
+				? history()
+				: Promise.resolve( detail( { event_date_id: 15 } ) )
+		);
+	}
+
+	const renderTicket = () =>
+		render(
+			<TicketDetail
+				eventDateId={ 12 }
+				ticketId={ 1 }
+				onBack={ jest.fn() }
+			/>
+		);
+
+	beforeEach( () => {
+		window.fairEventsManageEventData = { audienceUrl: '/audience' };
+	} );
+
+	afterEach( () => {
+		delete window.fairEventsManageEventData;
+	} );
+
+	it( 'lists every change, oldest first, naming who can’t be named', async () => {
+		mockTicket( () => Promise.resolve( { ticket: { transfers } } ) );
+		const { container } = renderTicket();
+		await screen.findByText( 'Changed by: Olga Organizer' );
+
+		const rows = container.querySelectorAll(
+			'.fair-events-ticket-detail__holder-history li'
+		);
+		expect( rows ).toHaveLength( 2 );
+		expect( rows[ 0 ] ).toHaveTextContent(
+			/January 1, 2027.*Previous holder: Ada Lovelace \(a@x\.test\)New holder: Grace Hopper \(g@x\.test\)Changed by: Olga Organizer/
+		);
+		expect( rows[ 1 ] ).toHaveTextContent(
+			/January 2, 2027.*Previous holder: Grace Hopper \(g@x\.test\)New holder: UnavailableChanged by: Unavailable/
+		);
+	} );
+
+	it( 'says when no change was recorded', async () => {
+		mockTicket( () => Promise.resolve( { ticket: { transfers: [] } } ) );
+		renderTicket();
+		expect(
+			await screen.findByText( 'No holder changes recorded.' )
+		).toBeInTheDocument();
+	} );
+
+	it.each( [
+		[ 'fails to load', () => Promise.reject( new Error( 'Offline' ) ) ],
+		[ 'is not in the answer', () => Promise.resolve( { ticket: {} } ) ],
+	] )(
+		'keeps the ticket usable when its history %s',
+		async ( _, history ) => {
+			mockTicket( history );
+			renderTicket();
+			expect(
+				await screen.findByText(
+					/The holder history could not be loaded/,
+					{
+						selector: '.components-notice__content',
+					}
+				)
+			).toBeInTheDocument();
+			expect(
+				screen.queryByText( 'No holder changes recorded.' )
+			).not.toBeInTheDocument();
+			expect(
+				screen.getByRole( 'button', { name: /^Refund ticket/ } )
+			).toBeInTheDocument();
+		}
+	);
+
+	it( 'explains the missing history without Fair Audience', async () => {
+		delete window.fairEventsManageEventData;
+		mockTicket( () => Promise.resolve( { ticket: { transfers } } ) );
+		renderTicket();
+		expect(
+			await screen.findByText( /Fair Audience is not active/ )
+		).toBeInTheDocument();
+		expect( apiFetch ).not.toHaveBeenCalledWith( { path: historyPath } );
+	} );
+} );
+
 describe( 'SessionRefundModal', () => {
 	const session = detail().sessions[ 0 ];
 

@@ -1011,9 +1011,13 @@ export default function ManageEventApp() {
 		} else {
 			url.searchParams.set( 'tab', tabName );
 		}
-		url.searchParams.delete( 'ticket' );
+		// The tab bar also reports the tab the page opened on, so a link to a
+		// ticket on the List must keep it.
+		if ( tabName !== 'list' ) {
+			url.searchParams.delete( 'ticket' );
+			setOpenTicketId( null );
+		}
 		window.history.replaceState( null, '', url.toString() );
-		setOpenTicketId( null );
 	}, [] );
 
 	const isGeneratedOccurrence = eventDate?.occurrence_type === 'generated';
