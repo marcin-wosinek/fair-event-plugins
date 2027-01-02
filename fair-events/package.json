@@ -1,6 +1,6 @@
 {
 	"name": "fair-events",
-	"version": "2.9.0",
+	"version": "2.10.0",
 	"description": "Recurring events, venues, calendar blocks, ticket configuration and signup for WordPress. Paid ticket checkout through Mollie.",
 	"license": "GPL-3.0-or-later",
 	"author": "Marcin Wosinek",

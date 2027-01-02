@@ -1,5 +1,15 @@
 # fair-payments-connector
 
+## 2.12.0
+
+### Minor Changes
+
+- 70524cc: Deleting or anonymizing a participant now also removes the link to them from registrations, tickets, form responses, payments and finance entries, and nothing links those records again. Amounts stay as they are. When deleting, you can choose to erase the linked form responses. If a plugin is switched off or was removed, its part waits and finishes when it returns: open Data cleanup on the participants list to see what is pending and try again. Update all Fair Event plugins together.
+
+### Patch Changes
+
+- c848f4e: A ticket buyer is no longer at risk of paying twice when the connection to Mollie drops while a payment is being created. Trying again now continues the payment that was already created, or confirms the ticket if it was paid. If Mollie can't be checked at that moment, no new payment is created and the buyer can try again shortly. Repeating "Retry payment" also continues the same payment.
+
 ## 2.11.0
 
 ### Minor Changes

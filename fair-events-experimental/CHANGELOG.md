@@ -1,5 +1,28 @@
 # fair-events-experimental
 
+## 2.8.1
+
+### Patch Changes
+
+- b7c4ccc: Refunding a ticket or a session now only returns the money: the ticket keeps admitting its holder and keeps its place until you cancel it. Cancel ticket and Cancel session on the ticket's page end admission and release the place, also without Fair Audience. The purchase history shows what was refunded, what is still pending, and when a purchase is fully refunded. Tickets refunded earlier stay released.
+- Updated dependencies [231bf22]
+- Updated dependencies [ea97e26]
+- Updated dependencies [22b4715]
+- Updated dependencies [ec08f77]
+- Updated dependencies [c848f4e]
+- Updated dependencies [f6f1284]
+- Updated dependencies [d74be83]
+- Updated dependencies [70524cc]
+- Updated dependencies [b7c4ccc]
+- Updated dependencies [84a032a]
+- Updated dependencies [e394499]
+- Updated dependencies [4f4fd22]
+- Updated dependencies [456a21d]
+- Updated dependencies [08bda00]
+- Updated dependencies [f26f5b2]
+- Updated dependencies [5dce678]
+    - fair-events@2.10.0
+
 ## 2.8.0
 
 ### Minor Changes

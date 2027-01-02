@@ -3,7 +3,7 @@ Contributors: marcinwosinek
 Tags: audience, experimental
 Requires at least: 7.0
 Tested up to: 7.2
-Stable tag: 1.8.0
+Stable tag: 1.9.0
 Requires PHP: 8.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -26,6 +26,20 @@ This plugin is a companion to Fair Audience. It carries the advanced feature bun
 Requires Fair Audience to be active.
 
 == Changelog ==
+
+## 1.9.0
+
+### Minor Changes
+
+- 231bf22: Archive completed budgets in Fair Finance. An archived budget keeps its entries and statistics, receives no new entries, and its balance cannot change until it is reactivated. When archiving, keep the outstanding balance or transfer it to another active budget. Events, connected sites and fees keep a budget that is archived, but only active budgets can be newly chosen.
+- c8d3f75: Record every change of mailing consent. Creating a subscriber, importing one, or taking back a decline now adds an entry to the consent log with the previous and new choice, the source, the time and who did it. If an entry can't be saved, a new consent is refused and can be repeated, while a withdrawal takes effect at once: its record is saved later with the original details, and administrators see a notice until then. Deleting personal data now also deletes the person's consent history. Expired and answered mailing requests keep their outcome. The Entradium and Kit imports need this version of Fair Audience. Consent changes made before this update are not reconstructed; the log is complete from the time of the update.
+- 38db237: Remove Polls. The Polls page, poll invitations, public voting pages and their API are gone, and polls no longer appear in the activity timeline. Links in invitations already sent open the site's home page and accept no votes. Questionnaires built with Fair Form blocks are not affected.
+
+    Existing poll records stay in the database, and deleting a person's data still removes their poll links and answers, now also while Fair Audience Experimental is inactive. New installations create no poll tables. Update both plugins together.
+
+### Patch Changes
+
+- 14a1df6: Form submissions and registrations now follow the same rules for finding and creating participants. A form that collects only an email address no longer guesses a name: the participant has none, organizers see the email instead, and the name is filled in when that person registers for an event. Submitting a form never changes a known participant. Someone who is already subscribed and ticks the mailing checkbox gets a link to manage their subscription. A submission is kept even when the participant can't be created. Update both plugins: with an older Fair Audience, Fair Form stores answers without a participant.
 
 ## 1.8.0
 
