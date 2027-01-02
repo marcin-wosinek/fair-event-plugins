@@ -20,6 +20,11 @@ defined( 'WPINC' ) || die;
 class EmailConsentLog {
 
 	/**
+	 * Sources that log the choice a new profile is created with.
+	 */
+	const NEW_PROFILE_SOURCES = array( 'admin_create', 'csv_import', 'import_entradium', 'import_kit', 'other_plugin' );
+
+	/**
 	 * Log entry ID.
 	 *
 	 * @var int|null
@@ -177,6 +182,62 @@ class EmailConsentLog {
 	public static function create( $data ) {
 		$entry = new self( $data );
 		return $entry->save();
+	}
+
+	/**
+	 * One page of a participant's recorded changes, by when they happened,
+	 * newest first.
+	 *
+	 * @param int $participant_id Participant ID.
+	 * @param int $per_page       Entries per page.
+	 * @param int $page           Page number, from 1.
+	 * @return array{entries: self[], total: int}|null Null when the log could not be read.
+	 */
+	public static function get_by_participant( int $participant_id, int $per_page, int $page ): ?array {
+		global $wpdb;
+
+		$table_name = $wpdb->prefix . 'fair_audience_email_consent_log';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$total = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE participant_id = %d', $table_name, $participant_id ) );
+		if ( null === $total ) {
+			return null;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE participant_id = %d ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d',
+				$table_name,
+				$participant_id,
+				$per_page,
+				( $page - 1 ) * $per_page
+			),
+			ARRAY_A
+		);
+		if ( '' !== $wpdb->last_error ) {
+			return null;
+		}
+
+		return array(
+			'entries' => array_map(
+				static function ( $row ) {
+					return new self( $row );
+				},
+				$rows
+			),
+			'total'   => (int) $total,
+		);
+	}
+
+	/**
+	 * Whether the entry is the choice a new profile started with, rather than
+	 * a change whose previous value was not recorded.
+	 *
+	 * @return bool
+	 */
+	public function is_initial(): bool {
+		return null === $this->old_profile && in_array( $this->source, self::NEW_PROFILE_SOURCES, true );
 	}
 
 	/**

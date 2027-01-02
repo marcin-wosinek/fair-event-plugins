@@ -14,6 +14,9 @@ import ParticipantEditModal from '../components/ParticipantEditModal.js';
 import DeleteParticipantsModal from '../components/DeleteParticipantsModal.js';
 import FeedbackSnackbar from '../components/FeedbackSnackbar.js';
 import { mailingRequestLabel } from '../components/mailingRequest.js';
+import MailingConsentHistory, {
+	EMAIL_PROFILE_DISPLAY,
+} from './MailingConsentHistory.js';
 import ParticipantPurchases from './ParticipantPurchases.js';
 import { formatTimingStart } from 'fair-events-shared/src/dateTime.js';
 
@@ -37,12 +40,6 @@ const LABEL_DISPLAY = {
 	collaborator: __( 'Collaborator', 'fair-audience' ),
 	signed_up: __( 'Signed up', 'fair-audience' ),
 	interested: __( 'Interested', 'fair-audience' ),
-};
-
-const EMAIL_PROFILE_DISPLAY = {
-	minimal: __( 'Minimal', 'fair-audience' ),
-	marketing: __( 'Marketing', 'fair-audience' ),
-	declined: __( 'No marketing', 'fair-audience' ),
 };
 
 const STATUS_DISPLAY = {
@@ -161,6 +158,8 @@ export default function ParticipantDetail() {
 	const [ isEditModalOpen, setIsEditModalOpen ] = useState( false );
 	const [ isDeleteModalOpen, setIsDeleteModalOpen ] = useState( false );
 	const [ snackbar, setSnackbar ] = useState( null );
+	// Counts saved edits, so the consent history knows when it is outdated.
+	const [ saveCount, setSaveCount ] = useState( 0 );
 
 	const loadParticipant = useCallback( () => {
 		if ( ! participantId ) {
@@ -201,6 +200,7 @@ export default function ParticipantDetail() {
 
 	const handleSaved = ( result, outcome ) => {
 		loadParticipant();
+		setSaveCount( ( count ) => count + 1 );
 		if ( outcome?.complete ) {
 			setSnackbar( __( 'Participant updated.', 'fair-audience' ) );
 		}
@@ -367,6 +367,11 @@ export default function ParticipantDetail() {
 					</table>
 				</CardBody>
 			</Card>
+
+			<MailingConsentHistory
+				participantId={ participant.id }
+				version={ saveCount }
+			/>
 
 			<Card className="fair-audience-participant-detail__card">
 				<CardHeader>

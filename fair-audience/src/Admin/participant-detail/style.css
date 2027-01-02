@@ -78,6 +78,27 @@
 	color: #646970;
 }
 
+.fair-audience-participant-detail__card
+	h2
+	.components-button.has-icon.has-text.fair-audience-participant-detail__toggle {
+	padding-inline: 0;
+	font: inherit;
+	color: inherit;
+}
+
+.fair-audience-participant-detail__history-note {
+	margin-top: 0;
+	color: #646970;
+}
+
+.fair-audience-participant-detail__history-table td {
+	overflow-wrap: anywhere;
+}
+
+.fair-audience-participant-detail__load-older {
+	margin-top: 12px;
+}
+
 @media screen and (max-width: 600px) {
 	.fair-audience-participant-detail__header {
 		flex-direction: column;
@@ -122,5 +143,44 @@
 		.widefat.fair-audience-participant-detail__profile-table
 		td {
 		overflow-wrap: anywhere;
+	}
+
+	.wrap.fair-audience-participant-detail
+		.widefat.fair-audience-participant-detail__history-table
+		thead {
+		display: none;
+	}
+
+	.wrap.fair-audience-participant-detail
+		.widefat.fair-audience-participant-detail__history-table,
+	.wrap.fair-audience-participant-detail
+		.widefat.fair-audience-participant-detail__history-table
+		tbody,
+	.wrap.fair-audience-participant-detail
+		.widefat.fair-audience-participant-detail__history-table
+		tr,
+	.wrap.fair-audience-participant-detail
+		.widefat.fair-audience-participant-detail__history-table
+		td {
+		display: block;
+	}
+
+	.wrap.fair-audience-participant-detail
+		.widefat.fair-audience-participant-detail__history-table
+		tr {
+		padding: 0.25em 0;
+	}
+
+	.wrap.fair-audience-participant-detail
+		.widefat.fair-audience-participant-detail__history-table
+		td {
+		padding: 4px 12px;
+	}
+
+	.wrap.fair-audience-participant-detail
+		.widefat.fair-audience-participant-detail__history-table
+		td::before {
+		content: attr(data-label) ": ";
+		font-weight: 600;
 	}
 }
