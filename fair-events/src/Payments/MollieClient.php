@@ -32,14 +32,37 @@ class MollieClient {
 	/**
 	 * Create a payment.
 	 *
-	 * @param array $payload  Payment.
-	 * @param bool  $testmode Mode to create it in.
+	 * @param array  $payload         Payment.
+	 * @param bool   $testmode        Mode to create it in.
+	 * @param string $idempotency_key Key of the request, the same when it is repeated.
 	 * @return object|WP_Error The payment.
 	 */
-	public static function create_payment( array $payload, $testmode ) {
+	public static function create_payment( array $payload, $testmode, $idempotency_key ) {
 		$payload['testmode'] = (bool) $testmode;
 
-		return self::payment( self::request( 'POST', '/payments', array(), $payload, wp_generate_uuid4() ) );
+		return self::payment( self::request( 'POST', '/payments', array(), $payload, $idempotency_key ) );
+	}
+
+	/**
+	 * Read a page of the profile's payments, newest first.
+	 *
+	 * @param string|null $from     Cursor, or null for the first page.
+	 * @param int         $limit    Page size.
+	 * @param bool        $testmode Mode of the payments.
+	 * @param float       $timeout  Seconds to wait for the answer.
+	 * @return object|WP_Error Mollie's answer.
+	 */
+	public static function list_payments( $from, $limit, $testmode, $timeout ) {
+		$query = array(
+			'profileId' => (string) get_option( Grant::PROFILE, '' ),
+			'limit'     => $limit,
+			'sort'      => 'desc',
+		) + self::mode( $testmode );
+		if ( null !== $from ) {
+			$query['from'] = $from;
+		}
+
+		return self::request( 'GET', '/payments', $query, null, null, $timeout );
 	}
 
 	/**
@@ -61,9 +84,10 @@ class MollieClient {
 	 * @param array       $query           Query parameters.
 	 * @param array|null  $body            JSON body.
 	 * @param string|null $idempotency_key Idempotency key of a write.
+	 * @param float       $timeout         Seconds to wait for the answer.
 	 * @return object|WP_Error The decoded answer.
 	 */
-	public static function request( $method, $path, array $query = array(), $body = null, $idempotency_key = null ) {
+	public static function request( $method, $path, array $query = array(), $body = null, $idempotency_key = null, $timeout = self::TIMEOUT ) {
 		$token = Grant::access_token();
 		if ( is_wp_error( $token ) ) {
 			return self::error( 'mollie_connection_unavailable', 0, false );
@@ -75,7 +99,7 @@ class MollieClient {
 		);
 		$args    = array(
 			'method'      => $method,
-			'timeout'     => self::TIMEOUT,
+			'timeout'     => $timeout,
 			'redirection' => 0,
 		);
 		if ( null !== $body ) {

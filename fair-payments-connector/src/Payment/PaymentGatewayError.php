@@ -98,6 +98,15 @@ class PaymentGatewayError {
 	}
 
 	/**
+	 * Gateway HTTP status code.
+	 *
+	 * @return int Status, or 0 when the gateway gave no response.
+	 */
+	public function get_status(): int {
+		return $this->status;
+	}
+
+	/**
 	 * Build the sanitized WP_Error returned to REST consumers.
 	 *
 	 * The message is always the generic visitor-facing string. Admin-only

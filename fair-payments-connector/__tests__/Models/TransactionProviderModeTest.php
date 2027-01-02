@@ -7,6 +7,7 @@
 
 namespace FairPaymentsConnector\Tests\Models;
 
+use FairEventsShared\Payments\PaymentAttempt;
 use FairPaymentsConnector\Models\Transaction;
 use PHPUnit\Framework\TestCase;
 
@@ -96,26 +97,20 @@ class TransactionProviderModeTest extends TestCase {
 		$GLOBALS['wpdb'] = $this->previous_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- restores the suite's $wpdb double.
 	}
 
-	/** Initiating stores Mollie's mode and keeps testmode in step with it. */
+	/** Starting a payment stores Mollie's mode and keeps testmode in step with it. */
 	public function test_initiation_stores_the_reported_mode() {
-		$this->assertTrue( Transaction::mark_payment_initiated( 7, 'tr_x', 'https://example.com/pay', 'test' ) );
+		$payment = array(
+			'id'           => 'tr_x',
+			'checkout_url' => 'https://example.com/pay',
+			'mode'         => 'test',
+		);
+		$this->assertTrue( PaymentAttempt::save( 7, $payment ) );
 
-		$update = $GLOBALS['wpdb']->updates[0];
-		$this->assertSame( 'test', $update['data']['provider_mode'] );
-		$this->assertSame( 1, $update['data']['testmode'] );
-		$this->assertCount( count( $update['data'] ), $update['formats'] );
-		$this->assertSame( array( 'id' => 7 ), $update['where'] );
-	}
-
-	/** Without a reported mode nothing about the mode is written. */
-	public function test_initiation_without_a_mode_leaves_it_alone() {
-		Transaction::mark_payment_initiated( 7, 'tr_x', 'https://example.com/pay' );
-		Transaction::mark_payment_initiated( 8, 'tr_y', 'https://example.com/pay', 'sandbox' );
-
-		foreach ( $GLOBALS['wpdb']->updates as $update ) {
-			$this->assertArrayNotHasKey( 'provider_mode', $update['data'] );
-			$this->assertArrayNotHasKey( 'testmode', $update['data'] );
-		}
+		$query = $GLOBALS['wpdb']->queries[0];
+		$this->assertStringContainsString( "mollie_payment_id = 'tr_x'", $query );
+		$this->assertStringContainsString( "provider_mode = 'test', testmode = 1", $query );
+		// Never over a payment the transaction already has.
+		$this->assertStringContainsString( "WHERE id = 7 AND status = 'draft' AND mollie_payment_id = '' AND payment_initiated_at IS NULL", $query );
 	}
 
 	/** A status sync fills a missing mode only, never overwriting one. */

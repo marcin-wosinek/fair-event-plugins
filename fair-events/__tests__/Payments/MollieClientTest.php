@@ -75,14 +75,14 @@ class MollieClientTest extends TestCase {
 	 * @return void
 	 */
 	public function test_create_names_the_mode_and_is_idempotent() {
-		$payment = MollieClient::create_payment( array( 'description' => 'Ticket' ), true );
+		$payment = MollieClient::create_payment( array( 'description' => 'Ticket' ), true, 'key-1' );
 
 		$this->assertSame( 'tr_unit', $payment->id );
 		$request = $GLOBALS['_fair_test_remote_requests'][0];
 		$this->assertSame( 'https://api.mollie.com/v2/payments', $request['url'] );
 		$this->assertSame( 'POST', $request['args']['method'] );
 		$this->assertSame( 'Bearer access_unit', $request['args']['headers']['Authorization'] );
-		$this->assertNotEmpty( $request['args']['headers']['Idempotency-Key'] );
+		$this->assertSame( 'key-1', $request['args']['headers']['Idempotency-Key'] );
 		$this->assertTrue( json_decode( $request['args']['body'], true )['testmode'] );
 	}
 
@@ -104,6 +104,30 @@ class MollieClientTest extends TestCase {
 			),
 			array_column( $GLOBALS['_fair_test_remote_requests'], 'url' )
 		);
+	}
+
+	/**
+	 * The profile's payments are listed in one mode, newest first, within
+	 * the caller's time.
+	 *
+	 * @return void
+	 */
+	public function test_payments_are_listed_newest_first() {
+		$GLOBALS['_fair_test_options'][ MollieGrant::PROFILE ] = 'pfl_unit';
+		$this->answer( 200, array( 'count' => 0 ) );
+
+		MollieClient::list_payments( null, 250, true, 4.5 );
+		MollieClient::list_payments( 'tr_next', 250, false, 4.5 );
+
+		$requests = $GLOBALS['_fair_test_remote_requests'];
+		$this->assertSame(
+			array(
+				'https://api.mollie.com/v2/payments?profileId=pfl_unit&limit=250&sort=desc&testmode=true',
+				'https://api.mollie.com/v2/payments?profileId=pfl_unit&limit=250&sort=desc&testmode=false&from=tr_next',
+			),
+			array_column( $requests, 'url' )
+		);
+		$this->assertSame( 4.5, $requests[0]['args']['timeout'] );
 	}
 
 	/**
@@ -143,7 +167,7 @@ class MollieClientTest extends TestCase {
 	public function test_a_refusal_keeps_its_status_and_reason() {
 		$this->answer( 422, array( 'detail' => 'Not activated' ) );
 
-		$data = MollieClient::create_payment( array(), false )->get_error_data();
+		$data = MollieClient::create_payment( array(), false, 'key-1' )->get_error_data();
 
 		$this->assertSame( 422, $data['status'] );
 		$this->assertSame( 'Not activated', $data['detail'] );

@@ -46,7 +46,12 @@ if ( 'setup' === $fixture_action ) {
 	}
 
 	sleep( 2 );
-	if ( ! Transaction::mark_payment_initiated( $new_id, 'tr_' . $fixture_key . '_new', 'https://example.com/checkout' ) ) {
+	$payment = array(
+		'id'           => 'tr_' . $fixture_key . '_new',
+		'checkout_url' => 'https://example.com/checkout',
+		'mode'         => 'test',
+	);
+	if ( ! \FairEventsShared\Payments\PaymentAttempt::save( $new_id, $payment ) ) {
 		WP_CLI::error( 'Could not initiate the transaction fixture.' );
 	}
 	// A paid transaction with a recorded fee skips provider sync on REST reads.

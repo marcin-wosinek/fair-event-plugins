@@ -25,6 +25,10 @@
  *                                 the real fair_payment_paid/fair_payment_failed
  *                                 chain fires accordingly. Each one is counted
  *                                 in `fair_e2e_mollie_get_count`.
+ *                                 While lost-answer fixtures are armed
+ *                                 (fair-e2e-lost-payments.php, #3071),
+ *                                 created payments are kept there instead,
+ *                                 and listed and read as Mollie would.
  *   - POST/GET /v2/payments/{id}/refunds[/{refund}] -> refunds kept in the
  *                                 `fair_e2e_mollie_refunds` option and steered
  *                                 by fair-e2e-ticket-refunds.php (#2469).
@@ -93,11 +97,11 @@ class CurlMollieHttpAdapter implements HttpAdapterContract {
 		$payload     = ! empty( $raw_body ) ? \json_decode( $raw_body, true ) : array();
 		$payload     = \is_array( $payload ) ? $payload : array();
 
+		\parse_str( (string) $psr_request->getUri()->getQuery(), $query );
 		if ( 'GET' === $method && \preg_match( '#/settlements(/|$)#', $path ) ) {
-			\parse_str( (string) $psr_request->getUri()->getQuery(), $query );
 			$data = $this->settlement_response( $path, $query );
 		} else {
-			$data = $this->canned_response( $method, $path, $payload );
+			$data = $this->answer( $method, $path, $payload, $query, $psr_request->getHeaderLine( 'Idempotency-Key' ), $psr_request->getHeaderLine( 'Authorization' ) );
 		}
 		// A canned error answer carries its HTTP status.
 		$status = 200;
@@ -119,17 +123,24 @@ class CurlMollieHttpAdapter implements HttpAdapterContract {
 	}
 
 	/**
-	 * Canned answer for a request sent over WordPress HTTP
+	 * Answer a request, also one sent over WordPress HTTP
 	 * (lib/mollie-wp-http-double.php).
 	 *
-	 * @param string $method  HTTP verb.
-	 * @param string $path    URL path component.
-	 * @param array  $payload Decoded request body.
+	 * @param string $method        HTTP verb.
+	 * @param string $path          URL path component.
+	 * @param array  $payload       Decoded request body.
+	 * @param array  $query         Decoded query string.
+	 * @param string $key           Idempotency key.
+	 * @param string $authorization Authorization header.
 	 * @return array|\stdClass
 	 * @throws \RuntimeException When a spec armed a payment creation failure.
 	 */
-	public function answer( string $method, string $path, array $payload ) {
-		return $this->canned_response( $method, $path, $payload );
+	public function answer( string $method, string $path, array $payload, array $query = array(), string $key = '', string $authorization = '' ) {
+		$kept = \class_exists( '\Fair_E2E_Mollie_Ledger' )
+			? \Fair_E2E_Mollie_Ledger::answer( $method, $path, $payload, $query, $key, $authorization )
+			: null;
+
+		return $kept ?? $this->canned_response( $method, $path, $payload );
 	}
 
 	/**

@@ -96,6 +96,7 @@ class PaymentTables {
 			payment_initiated_at datetime DEFAULT NULL,
 			testmode tinyint(1) NOT NULL DEFAULT 1,
 			provider_mode varchar(4) DEFAULT NULL,
+			provider_attempt_key varchar(36) NOT NULL DEFAULT 'unknown',
 			description text DEFAULT NULL,
 			redirect_url text DEFAULT NULL,
 			webhook_url text DEFAULT NULL,

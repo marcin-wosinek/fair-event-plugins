@@ -20,6 +20,9 @@
  * render-context/render-slot enrichment doesn't touch this anonymous
  * return/retry path, so no deactivation is needed here anymore.
  *
+ * A retry whose payment was created but whose answer was lost shows an error;
+ * retrying again finds that payment, and confirms when it was paid (#3071).
+ *
  * The ticket buyer email setting (#1484) is on for the first attempt and
  * turned off before the retry: each payment follows the setting in force
  * when it is initiated, and the buyer's email stays local throughout.
@@ -27,6 +30,7 @@
 
 import { test, expect } from '../support/fixtures.js';
 import {
+	ADMIN_BASIC_AUTH_HEADERS,
 	runScript,
 	wpCli,
 	ticketBuyerEmailSharing,
@@ -154,5 +158,80 @@ test.describe( 'get-tickets block: return and retry', () => {
 		expect( retryTransaction.id ).not.toBe( originalTransactionId );
 		expect( retryTransaction.post_id ).toBe( event.eventId );
 		expect( retryTransaction.metadata.email ).toBe( email );
+	} );
+
+	test( 'retrying again after a lost answer confirms the payment that was made', async ( {
+		page,
+		request,
+		seedEvent,
+	} ) => {
+		const LEDGER = '/wp-json/fair-e2e/v1/lost-payments';
+		const ledger = async ( method, path = '', data = undefined ) => {
+			const res = await request[ method ]( `${ LEDGER }${ path }`, {
+				headers: ADMIN_BASIC_AUTH_HEADERS,
+				data,
+			} );
+			expect( res.ok(), await res.text() ).toBeTruthy();
+			return res.json();
+		};
+		const event = seedEvent( 'paid', { block: 'get-tickets' } );
+		const stamp = Date.now();
+
+		runScript( 'set-mollie-status.php', 'E2E_MOLLIE_STATUS', 'failed' );
+		await page.goto( event.pageUrl );
+		const form = page.locator( '.fair-events-get-tickets-form' );
+		await form
+			.locator( 'input[name="name"]' )
+			.fill( `Lost Answer ${ stamp }` );
+		await form
+			.locator( 'input[name="email"]' )
+			.fill( `get-tickets.lost.${ stamp }@example.test` );
+		await form
+			.locator(
+				`input[name="ticket_type_id"][value="${ event.ticketTypeId }"]`
+			)
+			.check();
+		await form.locator( 'button[type="submit"]' ).click();
+
+		const retryCard = page.locator(
+			'.fair-events-get-tickets-callback-retry'
+		);
+		const retryButton = retryCard.locator(
+			'.fair-events-get-tickets-callback-retry-button'
+		);
+		await expect( retryButton ).toBeVisible( { timeout: 30000 } );
+
+		try {
+			await ledger( 'put', '', { lose_answers: 1 } );
+			await retryButton.click();
+			// showMessage() replaces the message element's classes.
+			await expect(
+				retryCard.locator( '[class*="message-error"]' )
+			).toBeVisible( { timeout: 30000 } );
+
+			const { payments } = await ledger( 'get' );
+			expect( payments ).toHaveLength( 1 );
+			await ledger( 'put', '/payment', {
+				id: payments[ 0 ].id,
+				changes: { status: 'paid' },
+			} );
+
+			await retryButton.click();
+			await expect(
+				page.locator( '.fair-events-get-tickets-callback-confirmed' )
+			).toBeVisible( { timeout: 30000 } );
+			await expect( page.getByText( 'Payment confirmed' ) ).toBeVisible();
+			expect( ( await ledger( 'get' ) ).payments ).toHaveLength( 1 );
+		} finally {
+			await ledger( 'delete' );
+		}
+
+		const state = runScript(
+			'get-tickets-state.php',
+			'E2E_GT_STATE',
+			String( event.eventDateId )
+		);
+		expect( state.signups ).toHaveLength( 1 );
+		expect( state.signups[ 0 ].status ).toBe( 'confirmed' );
 	} );
 } );

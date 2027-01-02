@@ -34,7 +34,7 @@ class PaymentSchema {
 	/**
 	 * Current shared schema version.
 	 */
-	const VERSION = '33.0';
+	const VERSION = '34.0';
 
 	/**
 	 * Site option holding the shared schema version reached so far.
@@ -76,6 +76,7 @@ class PaymentSchema {
 		'30.0' => 'step_ticket_buyer_email',
 		'31.0' => 'step_provider_mode',
 		'33.0' => 'step_participant_link_state',
+		'34.0' => 'step_provider_attempt_key',
 	);
 
 	/**
@@ -93,6 +94,7 @@ class PaymentSchema {
 		'20.0' => 'access_token',
 		'31.0' => 'provider_mode',
 		'33.0' => 'participant_link_state',
+		'34.0' => 'provider_attempt_key',
 	);
 
 	/**
@@ -637,5 +639,17 @@ class PaymentSchema {
 	 */
 	private static function step_participant_link_state() {
 		return PaymentTables::has_column( PaymentTables::transactions(), 'participant_link_state' );
+	}
+
+	/**
+	 * Version 34.0 (#3071): provider_attempt_key, added by the table
+	 * definition. Nobody recorded whether Mollie was asked for the payment
+	 * of an older draft, so its key stays unknown and Mollie is searched
+	 * first.
+	 *
+	 * @return bool
+	 */
+	private static function step_provider_attempt_key() {
+		return PaymentTables::has_column( PaymentTables::transactions(), 'provider_attempt_key' );
 	}
 }

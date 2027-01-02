@@ -302,6 +302,19 @@ if ( ! function_exists( 'wp_http_validate_url' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_parse_str' ) ) {
+	/**
+	 * Stub of WordPress wp_parse_str().
+	 *
+	 * @param string $input  Query string.
+	 * @param array  $result Parsed values.
+	 * @return void
+	 */
+	function wp_parse_str( $input, &$result ) {
+		parse_str( $input, $result );
+	}
+}
+
 if ( ! function_exists( 'wp_parse_url' ) ) {
 	/**
 	 * Stub of WordPress wp_parse_url() — delegates to PHP's parse_url().

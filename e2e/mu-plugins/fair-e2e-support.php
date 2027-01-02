@@ -862,7 +862,7 @@ add_filter(
 add_filter(
 	'pre_option_fair_payment_mollie_access_token',
 	static function () {
-		return get_option( 'fair_e2e_mollie_stored_credentials' ) || fair_e2e_mollie_real_grant() ? false : 'access_e2e_' . str_repeat( 'e', 30 );
+		return get_option( 'fair_e2e_mollie_stored_credentials' ) || fair_e2e_mollie_real_grant() ? false : 'access_e2e_' . str_repeat( 'e', 30 ) . get_option( 'fair_e2e_mollie_token_suffix', '' );
 	}
 );
 add_filter(
