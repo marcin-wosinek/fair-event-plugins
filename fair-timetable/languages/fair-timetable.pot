@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Marcin Wosinek
+# Copyright (C) 2027 Marcin Wosinek
 # This file is distributed under the GPLv3 or later.
 msgid ""
 msgstr ""
@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-25T12:27:16+00:00\n"
-"Project-Id-Version: Fair Timetable 0.8.3\n"
+"POT-Creation-Date: 2027-01-02T05:33:48+00:00\n"
+"Project-Id-Version: Fair Timetable 0.9.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-timetable\n"
 "X-Domain: fair-timetable\n"
 "X-Generator: WP-CLI 3.0.1\n"

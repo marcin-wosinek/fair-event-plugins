@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: Spanish\n"
 "Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-25T12:27:25+00:00\n"
+"PO-Revision-Date: 2027-01-02T05:33:56+00:00\n"
 "POT-Creation-Date: 2026-07-09T11:21:45+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: Fair Audience Experimental 1.0.0\n"
@@ -26,8 +26,8 @@ msgstr ""
 
 #. Description of the plugin
 #: fair-audience-experimental.php:5
-msgid "Activates advanced feature bundles for Fair Audience (fees, polls, Instagram, groups, messaging, timeline, import, invitations, manage-event-ext). Requires fair-audience."
-msgstr "Activa paquetes de funciones avanzadas para Fair Audience (cuotas, encuestas, Instagram, grupos, mensajería, cronología, importación, invitaciones, manage-event-ext). Requiere fair-audience."
+msgid "Activates advanced feature bundles for Fair Audience (fees, Instagram, groups, messaging, timeline, import, invitations, manage-event-ext). Requires fair-audience."
+msgstr "Activa paquetes de funciones avanzadas para Fair Audience (cuotas, Instagram, grupos, mensajería, cronología, importación, invitaciones, manage-event-ext). Requiere fair-audience."
 
 #. Author of the plugin
 #: fair-audience-experimental.php:10
@@ -59,8 +59,8 @@ msgstr "Actividad"
 
 #: src/Admin/AdminPages.php:83
 #: src/Admin/AdminPages.php:84
-#: src/Admin/fee-detail/FeeDetail.js:886
-#: src/Admin/fees-list/FeesList.js:484
+#: src/Admin/fee-detail/FeeDetail.js:894
+#: src/Admin/fees-list/FeesList.js:507
 msgid "Membership Fees"
 msgstr "Cuotas de membresía"
 
@@ -72,7 +72,7 @@ msgstr "Detalle de cuota"
 
 #: src/Admin/AdminPages.php:106
 #: src/Admin/AdminPages.php:107
-#: src/Core/Features.php:159
+#: src/Core/Features.php:150
 #: src/Admin/import/Import.js:321
 #: src/Admin/import/KitImport.js:186
 msgid "Import"
@@ -80,47 +80,33 @@ msgstr "Importación"
 
 #: src/Admin/AdminPages.php:118
 #: src/Admin/AdminPages.php:119
-#: src/Core/Features.php:139
-#: src/Admin/polls-list/PollsList.js:228
-msgid "Polls"
-msgstr "Encuestas"
-
-#: src/Admin/AdminPages.php:127
-#: src/Admin/AdminPages.php:128
-#: src/Admin/AdminPages.php:134
-#: src/Admin/edit-poll/EditPoll.js:381
-msgid "Edit Poll"
-msgstr "Editar encuesta"
-
-#: src/Admin/AdminPages.php:141
-#: src/Admin/AdminPages.php:142
 #: src/Admin/instagram-posts/InstagramPosts.js:318
 msgid "Instagram Posts"
 msgstr "Publicaciones de Instagram"
 
-#: src/Admin/AdminPages.php:153
-#: src/Admin/AdminPages.php:154
-#: src/Core/Features.php:147
+#: src/Admin/AdminPages.php:130
+#: src/Admin/AdminPages.php:131
+#: src/Core/Features.php:138
 #: src/Admin/groups/Groups.js:331
 #: src/Admin/manage-event-ext/index.js:35
 msgid "Groups"
 msgstr "Grupos"
 
-#: src/Admin/AdminPages.php:162
-#: src/Admin/AdminPages.php:163
-#: src/Admin/AdminPages.php:169
+#: src/Admin/AdminPages.php:139
+#: src/Admin/AdminPages.php:140
+#: src/Admin/AdminPages.php:146
 msgid "Group Detail"
 msgstr "Detalle de grupo"
 
-#: src/Admin/AdminPages.php:177
-#: src/Admin/AdminPages.php:178
+#: src/Admin/AdminPages.php:154
+#: src/Admin/AdminPages.php:155
 #: src/Admin/extra-messages-list/ExtraMessagesList.js:136
 msgid "Extra Messages"
 msgstr "Mensajes adicionales"
 
-#: src/Admin/AdminPages.php:186
-#: src/Admin/AdminPages.php:187
-#: src/Admin/AdminPages.php:193
+#: src/Admin/AdminPages.php:163
+#: src/Admin/AdminPages.php:164
+#: src/Admin/AdminPages.php:170
 #: src/Admin/edit-extra-message/EditExtraMessage.js:176
 msgid "Edit Extra Message"
 msgstr "Editar mensaje adicional"
@@ -184,136 +170,142 @@ msgstr "La categoría especificada no existe."
 msgid "Fair Finance budget the fee is linked to, or null for none."
 msgstr "Presupuesto de Fair Finance al que está vinculada la cuota, o null si no hay ninguno."
 
-#: src/API/FeesController.php:340
-#: src/API/FeesController.php:433
-#: src/API/FeesController.php:485
-#: src/API/FeesController.php:518
-#: src/API/FeesController.php:541
-#: src/API/FeesController.php:795
-#: src/API/FeesController.php:818
-#: src/API/FeesController.php:961
+#. translators: %s: budget name
+#: src/API/FeesController.php:313
+#, php-format
+msgid "The budget “%s” is archived. Reactivate it in Fair Finance or choose an active budget."
+msgstr "El presupuesto «%s» está archivado. Reactívalo en Fair Finance o elige un presupuesto activo."
+
+#: src/API/FeesController.php:370
+#: src/API/FeesController.php:467
+#: src/API/FeesController.php:524
+#: src/API/FeesController.php:557
+#: src/API/FeesController.php:580
+#: src/API/FeesController.php:834
+#: src/API/FeesController.php:857
+#: src/API/FeesController.php:1000
 msgid "Fee not found."
 msgstr "Cuota no encontrada."
 
-#: src/API/FeesController.php:362
+#: src/API/FeesController.php:392
 msgid "Fee name is required."
 msgstr "El nombre de la cuota es obligatorio."
 
-#: src/API/FeesController.php:370
+#: src/API/FeesController.php:400
 msgid "Group is required."
 msgstr "El grupo es obligatorio."
 
-#: src/API/FeesController.php:378
+#: src/API/FeesController.php:408
 msgid "Amount must be a positive number."
 msgstr "El importe debe ser un número positivo."
 
-#: src/API/FeesController.php:403
+#: src/API/FeesController.php:437
 msgid "Failed to create fee."
 msgstr "Error al crear la cuota."
 
-#: src/API/FeesController.php:415
+#: src/API/FeesController.php:449
 msgid "Fee created successfully."
 msgstr "Cuota creada correctamente."
 
-#: src/API/FeesController.php:459
+#: src/API/FeesController.php:498
 msgid "Failed to update fee."
 msgstr "Error al actualizar la cuota."
 
-#: src/API/FeesController.php:467
+#: src/API/FeesController.php:506
 msgid "Fee updated successfully."
 msgstr "Cuota actualizada correctamente."
 
-#: src/API/FeesController.php:493
+#: src/API/FeesController.php:532
 msgid "Failed to delete fee."
 msgstr "Error al eliminar la cuota."
 
-#: src/API/FeesController.php:500
+#: src/API/FeesController.php:539
 msgid "Fee deleted successfully."
 msgstr "Cuota eliminada correctamente."
 
-#: src/API/FeesController.php:550
+#: src/API/FeesController.php:589
 msgid "Participant is required."
 msgstr "El participante es obligatorio."
 
-#: src/API/FeesController.php:561
-#: src/API/FeesController.php:648
+#: src/API/FeesController.php:600
+#: src/API/FeesController.php:687
 msgid "Amount must be a non-negative number."
 msgstr "El importe debe ser un número no negativo."
 
-#: src/API/FeesController.php:581
+#: src/API/FeesController.php:620
 msgid "Participant is not a member of this fee's group."
 msgstr "El participante no es miembro del grupo de esta cuota."
 
-#: src/API/FeesController.php:591
+#: src/API/FeesController.php:630
 msgid "This participant already has a payment for this fee."
 msgstr "Este participante ya tiene un pago para esta cuota."
 
-#: src/API/FeesController.php:609
+#: src/API/FeesController.php:648
 msgid "Failed to add participant to fee."
 msgstr "Error al añadir participante a la cuota."
 
-#: src/API/FeesController.php:619
+#: src/API/FeesController.php:658
 msgid "Participant added manually."
 msgstr "Participante añadido manualmente."
 
-#: src/API/FeesController.php:625
-#: src/Admin/fee-detail/FeeDetail.js:463
+#: src/API/FeesController.php:664
+#: src/Admin/fee-detail/FeeDetail.js:466
 msgid "Participant added to fee."
 msgstr "Participante añadido a la cuota."
 
-#: src/API/FeesController.php:656
+#: src/API/FeesController.php:695
 msgid "A reason for the adjustment is required."
 msgstr "Se requiere una razón para el ajuste."
 
-#: src/API/FeesController.php:667
+#: src/API/FeesController.php:706
 msgid "Failed to update payment amount."
 msgstr "No se pudo actualizar el importe del pago."
 
-#: src/API/FeesController.php:683
+#: src/API/FeesController.php:722
 msgid "Payment amount adjusted successfully."
 msgstr "Importe del pago ajustado correctamente."
 
-#: src/API/FeesController.php:707
+#: src/API/FeesController.php:746
 msgid "Failed to mark payment as paid."
 msgstr "No se pudo marcar el pago como pagado."
 
-#: src/API/FeesController.php:722
+#: src/API/FeesController.php:761
 msgid "Payment marked as paid."
 msgstr "Pago marcado como pagado."
 
-#: src/API/FeesController.php:745
+#: src/API/FeesController.php:784
 msgid "Failed to cancel payment."
 msgstr "No se pudo cancelar el pago."
 
-#: src/API/FeesController.php:760
+#: src/API/FeesController.php:799
 msgid "Payment canceled."
 msgstr "Pago cancelado."
 
-#: src/API/FeesController.php:846
+#: src/API/FeesController.php:885
 msgid "This payment is no longer pending, so no reminder was sent."
 msgstr "Este pago ya no está pendiente, por lo que no se envió ningún recordatorio."
 
-#: src/API/FeesController.php:856
+#: src/API/FeesController.php:895
 msgid "The member for this payment no longer exists, so no reminder was sent."
 msgstr "El miembro de este pago ya no existe, por lo que no se envió ningún recordatorio."
 
-#: src/API/FeesController.php:864
+#: src/API/FeesController.php:903
 msgid "This member has no valid email address, so no reminder was sent."
 msgstr "Este miembro no tiene una dirección de correo válida, por lo que no se envió ningún recordatorio."
 
-#: src/API/FeesController.php:875
+#: src/API/FeesController.php:914
 msgid "The reminder email could not be sent."
 msgstr "No se pudo enviar el correo de recordatorio."
 
-#: src/API/FeesController.php:893
+#: src/API/FeesController.php:932
 msgid "The reminder was sent, but it could not be recorded on the payment. Do not send it again."
 msgstr "Se envió el recordatorio, pero no se pudo registrar en el pago. No lo envíes de nuevo."
 
-#: src/API/FeesController.php:904
+#: src/API/FeesController.php:943
 msgid "Payment reminder sent."
 msgstr "Recordatorio de pago enviado."
 
-#: src/API/FeesController.php:970
+#: src/API/FeesController.php:1009
 #: templates/fee-payment.php:51
 msgid "Payment not found."
 msgstr "Pago no encontrado."
@@ -325,7 +317,7 @@ msgstr "Pago no encontrado."
 #: src/API/GroupsController.php:441
 #: src/API/GroupsController.php:465
 #: src/API/GroupsController.php:520
-#: src/Admin/group-detail/GroupDetail.js:75
+#: src/Admin/group-detail/GroupDetail.js:76
 msgid "Group not found."
 msgstr "Grupo no encontrado."
 
@@ -366,7 +358,7 @@ msgstr "Grupo eliminado correctamente."
 #. translators: %s: original group name
 #: src/API/GroupsController.php:385
 #: src/Admin/groups/Groups.js:215
-#, js-format, php-format
+#, js-format,php-format
 msgid "%s (copy)"
 msgstr "%s (copia)"
 
@@ -402,110 +394,115 @@ msgstr "El participante no es miembro de este grupo."
 msgid "Participant removed from group successfully."
 msgstr "Participante eliminado del grupo correctamente."
 
-#: src/API/ImportController.php:138
-#: src/API/ImportController.php:480
+#: src/API/ImportController.php:143
+#: src/API/ImportController.php:504
 msgid "No file uploaded."
 msgstr "Ningún archivo cargado."
 
-#: src/API/ImportController.php:154
-#: src/API/ImportController.php:682
+#: src/API/ImportController.php:159
+#: src/API/ImportController.php:706
 msgid "Invalid event ID provided."
 msgstr "ID de evento inválido."
 
-#: src/API/ImportController.php:166
-#: src/API/ImportController.php:490
+#: src/API/ImportController.php:171
+#: src/API/ImportController.php:514
 msgid "File upload failed."
 msgstr "Error al cargar el archivo."
 
-#: src/API/ImportController.php:180
+#: src/API/ImportController.php:185
 msgid "Invalid file type. Please upload an Excel file (.xlsx)."
 msgstr "Tipo de archivo inválido. Carga un archivo de Excel (.xlsx)."
 
-#: src/API/ImportController.php:196
-#: src/API/ImportController.php:533
+#: src/API/ImportController.php:201
+#: src/API/ImportController.php:557
 msgid "The uploaded file is empty."
 msgstr "El archivo cargado está vacío."
 
 #. translators: 1: found headers list
-#: src/API/ImportController.php:217
+#: src/API/ImportController.php:222
 #, php-format
 msgid "Invalid file format. Required columns: Nombre, Apellidos, Email. Found columns: %s"
 msgstr "Formato de archivo inválido. Columnas requeridas: Nombre, Apellidos, Email. Columnas encontradas: %s"
 
+#. translators: 1: row number, 2: email address
+#: src/API/ImportController.php:334
+#: src/API/ImportController.php:466
+#: src/API/ImportController.php:650
+#, php-format
+msgid "Row %1$d: Failed to save participant: %2$s"
+msgstr "Fila %1$d: No se pudo guardar el participante: %2$s"
+
 #. translators: %d: row number
-#: src/API/ImportController.php:371
+#: src/API/ImportController.php:387
 #, php-format
 msgid "Row %d: Missing required fields (name or surname)"
 msgstr "Fila %d: Faltan campos requeridos (nombre o apellido)"
 
 #. translators: 1: row number, 2: email address
-#: src/API/ImportController.php:381
-#: src/API/ImportController.php:577
+#: src/API/ImportController.php:397
+#: src/API/ImportController.php:601
 #, php-format
 msgid "Row %1$d: Invalid email format: %2$s"
 msgstr "Fila %1$d: Formato de correo inválido: %2$s"
 
 #. translators: 1: row number, 2: email address
-#: src/API/ImportController.php:437
+#: src/API/ImportController.php:457
 #, php-format
 msgid "Row %1$d: Failed to link participant to event: %2$s"
 msgstr "Fila %1$d: No se pudo vincular el participante al evento: %2$s"
 
-#. translators: 1: row number, 2: email address
-#: src/API/ImportController.php:446
-#: src/API/ImportController.php:626
-#, php-format
-msgid "Row %1$d: Failed to save participant: %2$s"
-msgstr "Fila %1$d: No se pudo guardar el participante: %2$s"
-
 #. translators: %s: error message
-#: src/API/ImportController.php:460
-#: src/API/ImportController.php:642
+#: src/API/ImportController.php:480
+#: src/API/ImportController.php:666
 #, php-format
 msgid "Import failed: %s"
 msgstr "Error en la importación: %s"
 
-#: src/API/ImportController.php:508
+#: src/API/ImportController.php:532
 msgid "Invalid group ID provided."
 msgstr "ID de grupo no válido."
 
-#: src/API/ImportController.php:523
+#: src/API/ImportController.php:547
 msgid "Could not read the uploaded file."
 msgstr "No se pudo leer el archivo cargado."
 
 #. translators: %s: found headers list
-#: src/API/ImportController.php:549
+#: src/API/ImportController.php:573
 #, php-format
 msgid "Invalid file format. Required column: email. Found columns: %s"
 msgstr "Formato de archivo no válido. Columna requerida: email. Columnas encontradas: %s"
 
-#: src/API/ImportController.php:662
+#: src/API/ImportController.php:686
 msgid "No participants provided."
 msgstr "No se proporcionaron participantes."
 
 #. translators: %d: participant index
-#: src/API/ImportController.php:704
+#: src/API/ImportController.php:728
 #, php-format
 msgid "Participant %d: Missing required fields (name or surname)"
 msgstr "Participante %d: Faltan campos requeridos (nombre o apellido)"
 
 #. translators: 1: participant index, 2: email address
-#: src/API/ImportController.php:723
+#: src/API/ImportController.php:747
 #, php-format
 msgid "Participant %1$d: Invalid email format: %2$s"
 msgstr "Participante %1$d: Formato de correo electrónico no válido: %2$s"
 
 #. translators: 1: participant index, 2: name and surname
-#: src/API/ImportController.php:791
+#: src/API/ImportController.php:819
 #, php-format
 msgid "Participant %1$d: Failed to link to event: %2$s"
 msgstr "Participante %1$d: No se pudo vincular al evento: %2$s"
 
 #. translators: 1: participant index, 2: name and surname
-#: src/API/ImportController.php:814
+#: src/API/ImportController.php:842
 #, php-format
 msgid "Participant %1$d: Failed to save participant: %2$s"
 msgstr "Participante %1$d: No se pudo guardar el participante: %2$s"
+
+#: src/API/ImportController.php:870
+msgid "Nothing was imported. Update Fair Audience to its latest version, so that mailing consent is recorded, and import the file again."
+msgstr "No se ha importado nada. Actualiza Fair Audience a su última versión, para que se registre el consentimiento de envío de correos, y vuelve a importar el archivo."
 
 #: src/API/InstagramController.php:66
 msgid "The Instagram connection is managed in Fair Events → Instagram. Test it there."
@@ -576,87 +573,6 @@ msgstr "El archivo adjunto no es una imagen válida."
 msgid "Attachment file not found."
 msgstr "Archivo adjunto no encontrado."
 
-#: src/API/PollResponseController.php:227
-msgid "Too many submission attempts. Please try again later."
-msgstr "Demasiados intentos de envío. Inténtalo de nuevo más tarde."
-
-#: src/API/PollResponseController.php:242
-msgid "Invalid or expired access key."
-msgstr "Clave de acceso inválida o caducada."
-
-#: src/API/PollResponseController.php:251
-msgid "You have already responded to this poll."
-msgstr "Ya has respondido a esta encuesta."
-
-#: src/API/PollResponseController.php:262
-#: src/API/PollsController.php:314
-#: src/API/PollsController.php:430
-#: src/API/PollsController.php:496
-#: src/API/PollsController.php:530
-#: src/API/PollsController.php:563
-msgid "Poll not found."
-msgstr "Encuesta no encontrada."
-
-#: src/API/PollResponseController.php:271
-#: src/public/poll-response/PollResponse.js:69
-msgid "This poll is no longer accepting responses."
-msgstr "Esta encuesta ya no acepta respuestas."
-
-#: src/API/PollResponseController.php:280
-#: src/public/poll-response/PollResponse.js:106
-msgid "Please select at least one option."
-msgstr "Selecciona al menos una opción."
-
-#: src/API/PollResponseController.php:298
-msgid "Invalid option selected."
-msgstr "Opción inválida seleccionada."
-
-#: src/API/PollResponseController.php:308
-msgid "Failed to save your response. Please try again."
-msgstr "No se pudo guardar tu respuesta. Inténtalo de nuevo."
-
-#: src/API/PollResponseController.php:322
-#: src/public/poll-response/PollResponse.js:183
-#: src/public/poll-response/PollResponse.js:223
-msgid "Thank you for your response!"
-msgstr "¡Gracias por tu respuesta!"
-
-#: src/API/PollsController.php:364
-msgid "Invalid event ID."
-msgstr "ID de evento inválido."
-
-#: src/API/PollsController.php:393
-msgid "Failed to create poll."
-msgstr "No se pudo crear la encuesta."
-
-#: src/API/PollsController.php:403
-msgid "Failed to create poll options."
-msgstr "No se pudieron crear las opciones de la encuesta."
-
-#: src/API/PollsController.php:412
-msgid "Poll created successfully."
-msgstr "Encuesta creada correctamente."
-
-#: src/API/PollsController.php:453
-msgid "Failed to update poll."
-msgstr "No se pudo actualizar la encuesta."
-
-#: src/API/PollsController.php:469
-msgid "Failed to update poll options."
-msgstr "No se pudieron actualizar las opciones de la encuesta."
-
-#: src/API/PollsController.php:478
-msgid "Poll updated successfully."
-msgstr "Encuesta actualizada correctamente."
-
-#: src/API/PollsController.php:504
-msgid "Failed to delete poll."
-msgstr "No se pudo eliminar la encuesta."
-
-#: src/API/PollsController.php:512
-msgid "Poll deleted successfully."
-msgstr "Encuesta eliminada correctamente."
-
 #: src/API/ScheduledMessagesController.php:180
 msgid "You do not have permission to manage scheduled messages."
 msgstr "No tienes permiso para gestionar mensajes programados."
@@ -711,13 +627,8 @@ msgstr "%1$s envió \"%2$s\" el \"%3$s\""
 msgid "%1$s submitted \"%2$s\""
 msgstr "%1$s envió \"%2$s\""
 
-#: src/API/TimelineController.php:233
-#: src/API/TimelineController.php:336
-msgid "Unknown"
-msgstr "Desconocido"
-
 #. translators: 1: number of payments, 2: day
-#: src/API/TimelineController.php:253
+#: src/API/TimelineController.php:250
 #, php-format
 msgid "%1$d fee payment on %2$s"
 msgid_plural "%1$d fee payments on %2$s"
@@ -725,70 +636,70 @@ msgstr[0] "%1$d pago de cuota en %2$s"
 msgstr[1] "%1$d pagos de cuota en %2$s"
 
 #. translators: 1: number of sales, 2: day
-#: src/API/TimelineController.php:362
+#: src/API/TimelineController.php:356
 #, php-format
 msgid "%1$d ticket sale on %2$s"
 msgid_plural "%1$d ticket sales on %2$s"
 msgstr[0] "%1$d venta de entrada en %2$s"
 msgstr[1] "%1$d ventas de entrada en %2$s"
 
-#: src/Core/Features.php:135
+#: src/API/TimelineController.php:505
+msgid "Unknown"
+msgstr "Desconocido"
+
+#: src/Core/Features.php:130
 msgid "Fees"
 msgstr "Cuotas"
 
-#: src/Core/Features.php:136
+#: src/Core/Features.php:131
 msgid "Event fees, fee payments, fee audit log."
 msgstr "Cuotas de evento, pagos de cuotas, registro de auditoría de cuotas."
 
-#: src/Core/Features.php:140
-msgid "Attendee polls and responses."
-msgstr "Encuestas de asistentes y respuestas."
-
-#: src/Core/Features.php:143
+#: src/Core/Features.php:134
 msgid "Instagram"
 msgstr "Instagram"
 
-#: src/Core/Features.php:144
+#: src/Core/Features.php:135
 msgid "Instagram post import and scheduled posting."
 msgstr "Importación de publicaciones de Instagram y publicación programada."
 
-#: src/Core/Features.php:148
+#: src/Core/Features.php:139
 msgid "Participant groups."
 msgstr "Grupos de participantes."
 
-#: src/Core/Features.php:151
+#: src/Core/Features.php:142
 msgid "Messaging"
 msgstr "Mensajería"
 
-#: src/Core/Features.php:152
+#: src/Core/Features.php:143
 msgid "Custom mail to the whole audience, extra messages, scheduled messages."
 msgstr "Correo personalizado a toda la audiencia, mensajes adicionales, mensajes programados."
 
-#: src/Core/Features.php:155
+#: src/Core/Features.php:146
 msgid "Timeline"
 msgstr "Cronología"
 
-#: src/Core/Features.php:156
+#: src/Core/Features.php:147
 msgid "Participant activity timeline."
 msgstr "Cronología de actividad de participantes."
 
-#: src/Core/Features.php:160
+#: src/Core/Features.php:151
 msgid "Bulk participant import."
 msgstr "Importación masiva de participantes."
 
-#: src/Core/Features.php:163
+#: src/Core/Features.php:154
 msgid "Invitations"
 msgstr "Invitaciones"
 
-#: src/Core/Features.php:164
+#: src/Core/Features.php:155
 msgid "Event invitations, consumed by fair-events-experimental ticketing."
 msgstr "Invitaciones de evento, consumidas por la emisión de entradas fair-events-experimental."
 
-#: src/Core/Features.php:167
+#: src/Core/Features.php:158
 msgid "Manage-event extensions"
 msgstr "Extensiones de gestión de eventos"
 
-#: src/Core/Features.php:168
+#: src/Core/Features.php:159
 msgid "The Mailings tab in the manage-event admin UI."
 msgstr "La pestaña «Envíos» en la interfaz de administración de gestión de eventos."
 
@@ -946,12 +857,12 @@ msgstr "Esta cuota ya ha sido pagada. ¡Gracias!"
 
 #: templates/fee-payment.php:385
 #: templates/fee-payment.php:459
-#: src/Admin/fee-detail/FeeDetail.js:1242
+#: src/Admin/fee-detail/FeeDetail.js:1250
 msgid "Fee:"
 msgstr "Cuota:"
 
 #: templates/fee-payment.php:389
-#: src/Admin/fee-detail/FeeDetail.js:1248
+#: src/Admin/fee-detail/FeeDetail.js:1256
 msgid "Amount:"
 msgstr "Cantidad:"
 
@@ -972,7 +883,7 @@ msgid "Your payment is being processed..."
 msgstr "Tu pago se está procesando..."
 
 #: templates/fee-payment.php:464
-#: src/Admin/fee-detail/FeeDetail.js:961
+#: src/Admin/fee-detail/FeeDetail.js:969
 msgid "Due Date:"
 msgstr "Fecha de vencimiento:"
 
@@ -1003,15 +914,14 @@ msgstr "Reintentar"
 
 #: src/Admin/components/ConfirmActionModal.js:24
 #: src/Admin/edit-extra-message/EditExtraMessage.js:299
-#: src/Admin/edit-poll/EditPoll.js:822
-#: src/Admin/fee-detail/FeeDetail.js:806
-#: src/Admin/fee-detail/FeeDetail.js:1299
-#: src/Admin/fee-detail/FeeDetail.js:1470
-#: src/Admin/fee-detail/FeeDetail.js:1568
-#: src/Admin/fee-detail/FeeDetail.js:1884
-#: src/Admin/fees-list/FeesList.js:693
-#: src/Admin/fees-list/FeesList.js:837
-#: src/Admin/group-detail/GroupDetail.js:636
+#: src/Admin/fee-detail/FeeDetail.js:814
+#: src/Admin/fee-detail/FeeDetail.js:1307
+#: src/Admin/fee-detail/FeeDetail.js:1478
+#: src/Admin/fee-detail/FeeDetail.js:1576
+#: src/Admin/fee-detail/FeeDetail.js:1887
+#: src/Admin/fees-list/FeesList.js:716
+#: src/Admin/fees-list/FeesList.js:865
+#: src/Admin/group-detail/GroupDetail.js:632
 #: src/Admin/groups/Groups.js:458
 #: src/Admin/groups/Groups.js:515
 #: src/Admin/manage-event-ext/EventMailings.js:699
@@ -1021,7 +931,6 @@ msgstr "Cancelar"
 
 #: src/Admin/components/EditorLoadStatus.js:32
 #: src/Admin/extra-messages-list/ExtraMessagesList.js:161
-#: src/Admin/polls-list/PollsList.js:250
 msgid "Try again"
 msgstr "Intentar de nuevo"
 
@@ -1080,10 +989,8 @@ msgid "Limit this message to events in a specific category, or leave as \"All ca
 msgstr "Limita este mensaje a eventos en una categoría específica, o déjalo como «Todas las categorías» para todos los eventos."
 
 #: src/Admin/edit-extra-message/EditExtraMessage.js:261
-#: src/Admin/edit-poll/EditPoll.js:778
 #: src/Admin/extra-messages-list/ExtraMessagesList.js:289
-#: src/Admin/fees-list/FeesList.js:756
-#: src/Admin/polls-list/PollsList.js:16
+#: src/Admin/fees-list/FeesList.js:779
 msgid "Active"
 msgstr "Activo"
 
@@ -1092,7 +999,6 @@ msgid "Active messages are appended to system emails."
 msgstr "Los mensajes activos se añaden a los correos del sistema."
 
 #: src/Admin/edit-extra-message/EditExtraMessage.js:287
-#: src/Admin/edit-poll/EditPoll.js:813
 #: src/Admin/settings/FeaturesTab.js:178
 msgid "Saving..."
 msgstr "Guardando..."
@@ -1104,247 +1010,6 @@ msgstr "Actualizar mensaje"
 #: src/Admin/edit-extra-message/EditExtraMessage.js:293
 msgid "Create Message"
 msgstr "Crear mensaje"
-
-#: src/Admin/edit-poll/EditPoll.js:84
-msgid "The poll could not be loaded."
-msgstr "No se pudo cargar la encuesta."
-
-#: src/Admin/edit-poll/EditPoll.js:88
-msgid "The events could not be loaded."
-msgstr "No se pudieron cargar los eventos."
-
-#: src/Admin/edit-poll/EditPoll.js:163
-msgid "Please select an event."
-msgstr "Por favor, selecciona un evento."
-
-#: src/Admin/edit-poll/EditPoll.js:169
-msgid "Please enter a title."
-msgstr "Por favor, introduce un título."
-
-#: src/Admin/edit-poll/EditPoll.js:175
-msgid "Please enter a question."
-msgstr "Por favor, introduce una pregunta."
-
-#: src/Admin/edit-poll/EditPoll.js:181
-msgid "Please add at least one option."
-msgstr "Por favor, añade al menos una opción."
-
-#: src/Admin/edit-poll/EditPoll.js:194
-msgid "Please fill in all option texts or remove empty options."
-msgstr "Por favor, completa todos los textos de las opciones o elimina las opciones vacías."
-
-#: src/Admin/edit-poll/EditPoll.js:227
-msgid "The poll could not be saved. Your changes are still here: try again."
-msgstr "No se pudo guardar la encuesta. Tus cambios siguen aquí: inténtalo de nuevo."
-
-#: src/Admin/edit-poll/EditPoll.js:259
-msgid "Invitations were sent, but the statistics could not be refreshed. Reload the page to see them."
-msgstr "Las invitaciones se enviaron, pero no se pudieron actualizar las estadísticas. Recarga la página para verlas."
-
-#: src/Admin/edit-poll/EditPoll.js:266
-msgid "The invitations could not be sent. Some may already have gone out; check the statistics before trying again."
-msgstr "No se pudieron enviar las invitaciones. Es posible que algunas ya se hayan enviado; comprueba las estadísticas antes de intentarlo de nuevo."
-
-#: src/Admin/edit-poll/EditPoll.js:299
-#: src/Admin/fee-detail/FeeDetail.js:181
-#: src/Admin/fees-list/FeesList.js:86
-#: src/Admin/fees-list/FeesList.js:596
-#: src/Admin/fees-list/FeesList.js:723
-#: src/Admin/group-detail/GroupDetail.js:367
-#: src/Admin/group-detail/GroupDetail.js:596
-#: src/Admin/groups/Groups.js:72
-#: src/Admin/groups/Groups.js:418
-#: src/Admin/import/WordPressUsersImport.js:259
-#: src/Admin/manage-event-ext/MailBodyEditor.js:29
-msgid "Name"
-msgstr "Nombre"
-
-#: src/Admin/edit-poll/EditPoll.js:300
-msgid "Surname"
-msgstr "Apellido"
-
-#: src/Admin/edit-poll/EditPoll.js:309
-msgid "Comments"
-msgstr "Comentarios"
-
-#: src/Admin/edit-poll/EditPoll.js:322
-msgid "Yes"
-msgstr "Sí"
-
-#: src/Admin/edit-poll/EditPoll.js:368
-msgid "The results PDF could not be created. Try again."
-msgstr "No se pudo crear el PDF de resultados. Inténtalo de nuevo."
-
-#: src/Admin/edit-poll/EditPoll.js:382
-msgid "Add New Poll"
-msgstr "Añadir Nueva Encuesta"
-
-#: src/Admin/edit-poll/EditPoll.js:393
-msgid "Back to polls"
-msgstr "Volver a encuestas"
-
-#. translators: %s: poll title
-#: src/Admin/edit-poll/EditPoll.js:425
-#, js-format
-msgid "Send poll invitations — %s"
-msgstr "Enviar invitaciones de encuesta — %s"
-
-#: src/Admin/edit-poll/EditPoll.js:431
-msgid "Send invitations"
-msgstr "Enviar invitaciones"
-
-#: src/Admin/edit-poll/EditPoll.js:435
-#: src/Admin/fee-detail/FeeDetail.js:1127
-msgid "Sending…"
-msgstr "Enviando…"
-
-#. translators: %s: event title
-#: src/Admin/edit-poll/EditPoll.js:444
-#, js-format
-msgid "An invitation email goes to every participant of %s who has not answered this poll yet, including those who already received one."
-msgstr "Se envía un correo de invitación a cada participante de %s que aún no ha respondido esta encuesta, incluidos los que ya recibieron uno."
-
-#. translators: %d: number of participants who answered
-#: src/Admin/edit-poll/EditPoll.js:455
-#, js-format
-msgid "%d participant has already answered and is skipped."
-msgid_plural "%d participants have already answered and are skipped."
-msgstr[0] "%d participante ya ha respondido y se omite."
-msgstr[1] "%d participantes ya han respondido y se omiten."
-
-#: src/Admin/edit-poll/EditPoll.js:466
-msgid "Sent emails cannot be recalled. Unsaved changes on this page are not saved and not used in the email."
-msgstr "Los correos enviados no se pueden recuperar. Los cambios no guardados en esta página no se guardan ni se utilizan en el correo."
-
-#: src/Admin/edit-poll/EditPoll.js:486
-msgid "Poll Statistics"
-msgstr "Estadísticas de la Encuesta"
-
-#: src/Admin/edit-poll/EditPoll.js:516
-msgid "Answered"
-msgstr "Respondido"
-
-#: src/Admin/edit-poll/EditPoll.js:540
-msgid "Received Email"
-msgstr "Correo Electrónico Recibido"
-
-#: src/Admin/edit-poll/EditPoll.js:564
-msgid "Did Not Receive Email"
-msgstr "Correo Electrónico No Recibido"
-
-#: src/Admin/edit-poll/EditPoll.js:581
-msgid "Send Poll Invitations"
-msgstr "Enviar Invitaciones de Encuesta"
-
-#: src/Admin/edit-poll/EditPoll.js:592
-msgid "Generating PDF..."
-msgstr "Generando PDF..."
-
-#: src/Admin/edit-poll/EditPoll.js:596
-msgid "Download Results PDF"
-msgstr "Descargar PDF de Resultados"
-
-#: src/Admin/edit-poll/EditPoll.js:602
-msgid "Send this poll to all event participants who have not yet responded. Participants who have already answered will be skipped."
-msgstr "Envíe esta encuesta a todos los participantes del evento que aún no han respondido. Los participantes que ya han respondido serán omitidos."
-
-#: src/Admin/edit-poll/EditPoll.js:626
-msgid "Event"
-msgstr "Evento"
-
-#: src/Admin/edit-poll/EditPoll.js:633
-msgid "Select an event..."
-msgstr "Seleccione un evento..."
-
-#. translators: %1$s: event title, %2$d: number of participants
-#: src/Admin/edit-poll/EditPoll.js:642
-#, js-format
-msgid "%1$s (%2$d participants)"
-msgstr "%1$s (%2$d participantes)"
-
-#: src/Admin/edit-poll/EditPoll.js:656
-msgid "Poll Title (Internal)"
-msgstr "Título de la Encuesta (Interno)"
-
-#: src/Admin/edit-poll/EditPoll.js:664
-msgid "Internal reference for this poll."
-msgstr "Referencia interna para esta encuesta."
-
-#: src/Admin/edit-poll/EditPoll.js:671
-#: src/Admin/polls-list/PollsList.js:47
-msgid "Question"
-msgstr "Pregunta"
-
-#: src/Admin/edit-poll/EditPoll.js:676
-msgid "The question shown to participants."
-msgstr "La pregunta mostrada a los participantes."
-
-#: src/Admin/edit-poll/EditPoll.js:683
-msgid "Options"
-msgstr "Opciones"
-
-#: src/Admin/edit-poll/EditPoll.js:685
-msgid "Add the multiple-choice options for participants to select from."
-msgstr "Agregue las opciones de opción múltiple para que los participantes seleccionen."
-
-#. translators: %d: option number (1, 2, 3, etc.)
-#: src/Admin/edit-poll/EditPoll.js:709
-#, js-format
-msgid "Option %d"
-msgstr "Opción %d"
-
-#: src/Admin/edit-poll/EditPoll.js:728
-msgid "Move up"
-msgstr "Mover arriba"
-
-#: src/Admin/edit-poll/EditPoll.js:739
-msgid "Move down"
-msgstr "Mover abajo"
-
-#: src/Admin/edit-poll/EditPoll.js:748
-#: src/Admin/group-detail/GroupDetail.js:415
-#: src/Admin/manage-event-ext/GroupRules.js:698
-msgid "Remove"
-msgstr "Eliminar"
-
-#: src/Admin/edit-poll/EditPoll.js:759
-msgid "Add Option"
-msgstr "Agregar opción"
-
-#: src/Admin/edit-poll/EditPoll.js:764
-#: src/Admin/extra-messages-list/ExtraMessagesList.js:242
-#: src/Admin/fee-detail/FeeDetail.js:208
-#: src/Admin/fees-list/FeesList.js:151
-#: src/Admin/fees-list/FeesList.js:745
-#: src/Admin/import/WordPressUsersImport.js:277
-#: src/Admin/instagram-posts/InstagramPosts.js:527
-#: src/Admin/polls-list/PollsList.js:54
-msgid "Status"
-msgstr "Estado"
-
-#: src/Admin/edit-poll/EditPoll.js:771
-#: src/Admin/fees-list/FeesList.js:749
-#: src/Admin/polls-list/PollsList.js:15
-msgid "Draft"
-msgstr "Borrador"
-
-#: src/Admin/edit-poll/EditPoll.js:785
-#: src/Admin/fees-list/FeesList.js:763
-#: src/Admin/polls-list/PollsList.js:17
-msgid "Closed"
-msgstr "Cerrado"
-
-#: src/Admin/edit-poll/EditPoll.js:792
-msgid "Active polls can receive responses. Closed polls do not accept new responses."
-msgstr "Las encuestas activas pueden recibir respuestas. Las encuestas cerradas no aceptan nuevas respuestas."
-
-#: src/Admin/edit-poll/EditPoll.js:815
-msgid "Update Poll"
-msgstr "Actualizar encuesta"
-
-#: src/Admin/edit-poll/EditPoll.js:816
-msgid "Create Poll"
-msgstr "Crear encuesta"
 
 #: src/Admin/extra-messages-list/ExtraMessagesList.js:44
 msgid "The extra messages could not be loaded."
@@ -1363,7 +1028,6 @@ msgid "The message status could not be changed. Try again."
 msgstr "No se pudo cambiar el estado del mensaje. Intenta de nuevo."
 
 #: src/Admin/extra-messages-list/ExtraMessagesList.js:143
-#: src/Admin/polls-list/PollsList.js:235
 msgid "Add New"
 msgstr "Añadir nuevo"
 
@@ -1376,10 +1040,9 @@ msgid "Delete message"
 msgstr "Eliminar mensaje"
 
 #: src/Admin/extra-messages-list/ExtraMessagesList.js:183
-#: src/Admin/fees-list/FeesList.js:503
+#: src/Admin/fees-list/FeesList.js:526
 #: src/Admin/groups/Groups.js:350
 #: src/Admin/instagram-posts/InstagramPosts.js:330
-#: src/Admin/polls-list/PollsList.js:273
 msgid "Deleting…"
 msgstr "Eliminando…"
 
@@ -1402,8 +1065,17 @@ msgstr "Los correos enviados a partir de ahora ya no lo incluyen; los correos ya
 msgid "No extra messages found. Create your first extra message to get started."
 msgstr "No hay mensajes adicionales. Crea tu primer mensaje adicional para empezar."
 
+#: src/Admin/extra-messages-list/ExtraMessagesList.js:242
+#: src/Admin/fee-detail/FeeDetail.js:211
+#: src/Admin/fees-list/FeesList.js:156
+#: src/Admin/fees-list/FeesList.js:768
+#: src/Admin/import/WordPressUsersImport.js:277
+#: src/Admin/instagram-posts/InstagramPosts.js:527
+msgid "Status"
+msgstr "Estado"
+
 #: src/Admin/extra-messages-list/ExtraMessagesList.js:248
-#: src/Admin/group-detail/GroupDetail.js:379
+#: src/Admin/group-detail/GroupDetail.js:380
 #: src/Admin/instagram-posts/InstagramPosts.js:539
 msgid "Actions"
 msgstr "Acciones"
@@ -1413,127 +1085,137 @@ msgid "Inactive"
 msgstr "Inactivo"
 
 #: src/Admin/extra-messages-list/ExtraMessagesList.js:304
-#: src/Admin/fees-list/FeesList.js:401
-#: src/Admin/group-detail/GroupDetail.js:330
+#: src/Admin/fees-list/FeesList.js:406
+#: src/Admin/group-detail/GroupDetail.js:331
 #: src/Admin/groups/Groups.js:295
 #: src/Admin/manage-event-ext/EventMailings.js:686
 #: src/Admin/manage-event-ext/GroupRules.js:683
-#: src/Admin/polls-list/PollsList.js:205
 msgid "Edit"
 msgstr "Editar"
 
 #: src/Admin/extra-messages-list/ExtraMessagesList.js:322
-#: src/Admin/fees-list/FeesList.js:408
+#: src/Admin/fees-list/FeesList.js:413
 #: src/Admin/groups/Groups.js:309
 #: src/Admin/instagram-posts/InstagramPosts.js:618
-#: src/Admin/polls-list/PollsList.js:213
 msgid "Delete"
 msgstr "Eliminar"
 
-#: src/Admin/fee-detail/FeeDetail.js:191
-#: src/Admin/group-detail/GroupDetail.js:373
+#: src/Admin/fee-detail/FeeDetail.js:187
+#: src/Admin/fees-list/FeesList.js:91
+#: src/Admin/fees-list/FeesList.js:619
+#: src/Admin/fees-list/FeesList.js:746
+#: src/Admin/group-detail/GroupDetail.js:368
+#: src/Admin/group-detail/GroupDetail.js:592
+#: src/Admin/groups/Groups.js:72
+#: src/Admin/groups/Groups.js:418
+#: src/Admin/import/WordPressUsersImport.js:259
+#: src/Admin/manage-event-ext/MailBodyEditor.js:29
+msgid "Name"
+msgstr "Nombre"
+
+#: src/Admin/fee-detail/FeeDetail.js:194
+#: src/Admin/group-detail/GroupDetail.js:374
 #: src/Admin/import/WordPressUsersImport.js:265
 msgid "Email"
 msgstr "Correo electrónico"
 
-#: src/Admin/fee-detail/FeeDetail.js:197
-#: src/Admin/fee-detail/FeeDetail.js:1437
-#: src/Admin/fee-detail/FeeDetail.js:1744
-#: src/Admin/fees-list/FeesList.js:111
-#: src/Admin/fees-list/FeesList.js:626
+#: src/Admin/fee-detail/FeeDetail.js:200
+#: src/Admin/fee-detail/FeeDetail.js:1445
+#: src/Admin/fee-detail/FeeDetail.js:1748
+#: src/Admin/fees-list/FeesList.js:116
+#: src/Admin/fees-list/FeesList.js:649
 msgid "Amount"
 msgstr "Cantidad"
 
-#: src/Admin/fee-detail/FeeDetail.js:230
+#: src/Admin/fee-detail/FeeDetail.js:233
 msgid "Paid At"
 msgstr "Pagado en"
 
-#: src/Admin/fee-detail/FeeDetail.js:236
+#: src/Admin/fee-detail/FeeDetail.js:239
 msgid "Reminder Sent"
 msgstr "Recordatorio enviado"
 
-#: src/Admin/fee-detail/FeeDetail.js:273
+#: src/Admin/fee-detail/FeeDetail.js:276
 msgid "Amount adjusted successfully."
 msgstr "Cantidad ajustada correctamente."
 
-#: src/Admin/fee-detail/FeeDetail.js:282
+#: src/Admin/fee-detail/FeeDetail.js:285
 msgid "The amount could not be adjusted. Try again."
 msgstr "No se pudo ajustar la cantidad. Intenta de nuevo."
 
 #. translators: %s: member name
-#: src/Admin/fee-detail/FeeDetail.js:306
+#: src/Admin/fee-detail/FeeDetail.js:309
 #, js-format
 msgid "Payment of %s marked as paid."
 msgstr "Pago de %s marcado como pagado."
 
-#: src/Admin/fee-detail/FeeDetail.js:311
-#: src/Admin/fee-detail/FeeDetail.js:339
-#: src/Admin/fee-detail/FeeDetail.js:763
-#: src/Admin/fee-detail/FeeDetail.js:1076
-#: src/Admin/fee-detail/FeeDetail.js:1168
-#: src/Admin/fee-detail/FeeDetail.js:1229
-#: src/Admin/fee-detail/FeeDetail.js:1414
-#: src/Admin/group-detail/GroupDetail.js:24
-#: src/Admin/group-detail/GroupDetail.js:397
+#: src/Admin/fee-detail/FeeDetail.js:314
+#: src/Admin/fee-detail/FeeDetail.js:342
+#: src/Admin/fee-detail/FeeDetail.js:771
+#: src/Admin/fee-detail/FeeDetail.js:1084
+#: src/Admin/fee-detail/FeeDetail.js:1176
+#: src/Admin/fee-detail/FeeDetail.js:1237
+#: src/Admin/fee-detail/FeeDetail.js:1422
+#: src/Admin/group-detail/GroupDetail.js:25
 msgid "(unnamed)"
 msgstr "(sin nombre)"
 
-#: src/Admin/fee-detail/FeeDetail.js:315
+#: src/Admin/fee-detail/FeeDetail.js:318
 msgid "The payment could not be marked as paid. Try again."
 msgstr "No se pudo marcar el pago como pagado. Intenta de nuevo."
 
 #. translators: %s: member name
-#: src/Admin/fee-detail/FeeDetail.js:334
+#: src/Admin/fee-detail/FeeDetail.js:337
 #, js-format
 msgid "Payment of %s canceled."
 msgstr "Pago de %s cancelado."
 
-#: src/Admin/fee-detail/FeeDetail.js:343
+#: src/Admin/fee-detail/FeeDetail.js:346
 msgid "The payment could not be canceled. Try again."
 msgstr "No se pudo cancelar el pago. Inténtalo de nuevo."
 
-#: src/Admin/fee-detail/FeeDetail.js:398
+#: src/Admin/fee-detail/FeeDetail.js:401
 msgid "Payment link copied to clipboard."
 msgstr "Enlace de pago copiado al portapapeles."
 
-#: src/Admin/fee-detail/FeeDetail.js:410
+#: src/Admin/fee-detail/FeeDetail.js:413
 msgid "The payment link could not be loaded. Try again."
 msgstr "No se pudo cargar el enlace de pago. Inténtalo de nuevo."
 
-#: src/Admin/fee-detail/FeeDetail.js:472
+#: src/Admin/fee-detail/FeeDetail.js:475
 msgid "The participant could not be added. Try again."
 msgstr "No se pudo añadir el participante. Inténtalo de nuevo."
 
-#: src/Admin/fee-detail/FeeDetail.js:550
+#: src/Admin/fee-detail/FeeDetail.js:558
 msgid "The transfer could not be created."
 msgstr "No se ha podido crear la transferencia."
 
-#: src/Admin/fee-detail/FeeDetail.js:579
+#: src/Admin/fee-detail/FeeDetail.js:587
 msgid "Transfer created and payment marked as paid."
 msgstr "Transferencia creada y pago marcado como pagado."
 
-#: src/Admin/fee-detail/FeeDetail.js:587
+#: src/Admin/fee-detail/FeeDetail.js:595
 msgid "The transfer was created, but the payment could not be marked as paid. Mark the payment as paid from its row actions; do not create the transfer again."
 msgstr "La transferencia se ha creado, pero no se ha podido marcar el pago como pagado. Marca el pago como pagado desde las acciones de su fila; no vuelvas a crear la transferencia."
 
-#: src/Admin/fee-detail/FeeDetail.js:635
+#: src/Admin/fee-detail/FeeDetail.js:643
 msgid "The payment reminder could not be sent."
 msgstr "No se pudo enviar el recordatorio de pago."
 
 #. translators: %s: recipient email address
-#: src/Admin/fee-detail/FeeDetail.js:678
+#: src/Admin/fee-detail/FeeDetail.js:686
 #, js-format
 msgid "Payment reminder sent to %s, but this page could not be refreshed. Reload the page to see the reminder date; the email does not need to be sent again."
 msgstr "Recordatorio de pago enviado a %s, pero esta página no se pudo actualizar. Recarga la página para ver la fecha del recordatorio; no es necesario enviar el correo de nuevo."
 
 #. translators: %s: recipient email address
-#: src/Admin/fee-detail/FeeDetail.js:690
+#: src/Admin/fee-detail/FeeDetail.js:698
 #, js-format
 msgid "Payment reminder sent to %s."
 msgstr "Recordatorio de pago enviado a %s."
 
 #. translators: %d: number of reminders sent
-#: src/Admin/fee-detail/FeeDetail.js:729
+#: src/Admin/fee-detail/FeeDetail.js:737
 #, js-format
 msgid "%d reminder sent."
 msgid_plural "%d reminders sent."
@@ -1541,387 +1223,398 @@ msgstr[0] "%d recordatorio enviado."
 msgstr[1] "%d recordatorios enviados."
 
 #. translators: %d: number of reminders not sent
-#: src/Admin/fee-detail/FeeDetail.js:743
+#: src/Admin/fee-detail/FeeDetail.js:751
 #, js-format
 msgid "%d reminder was not sent:"
 msgid_plural "%d reminders were not sent:"
 msgstr[0] "%d recordatorio no se envió:"
 msgstr[1] "%d recordatorios no se enviaron:"
 
+#. translators: 1: member name or email, 2: reason
 #. translators: 1: participant name, 2: reason
-#: src/Admin/fee-detail/FeeDetail.js:757
-#: src/Admin/group-detail/GroupDetail.js:518
+#: src/Admin/fee-detail/FeeDetail.js:765
+#: src/Admin/group-detail/GroupDetail.js:514
 #, js-format
 msgid "%1$s: %2$s"
 msgstr "%1$s: %2$s"
 
-#: src/Admin/fee-detail/FeeDetail.js:780
+#: src/Admin/fee-detail/FeeDetail.js:788
 msgid "The reminders could not be sent. Some may already have gone out; check the reminder dates before trying again."
 msgstr "No se pudieron enviar los recordatorios. Es posible que algunos ya se hayan enviado; comprueba las fechas de recordatorio antes de intentarlo de nuevo."
 
-#: src/Admin/fee-detail/FeeDetail.js:791
-#: src/Admin/fee-detail/FeeDetail.js:1500
+#: src/Admin/fee-detail/FeeDetail.js:799
+#: src/Admin/fee-detail/FeeDetail.js:1508
 msgid "Adjust Amount"
 msgstr "Ajustar Cantidad"
 
-#: src/Admin/fee-detail/FeeDetail.js:798
+#: src/Admin/fee-detail/FeeDetail.js:806
 msgid "Mark as Paid"
 msgstr "Marcar como Pagado"
 
-#: src/Admin/fee-detail/FeeDetail.js:814
-#: src/Admin/fee-detail/FeeDetail.js:1196
-#: src/Admin/fee-detail/FeeDetail.js:1311
+#: src/Admin/fee-detail/FeeDetail.js:822
+#: src/Admin/fee-detail/FeeDetail.js:1204
+#: src/Admin/fee-detail/FeeDetail.js:1319
 msgid "Send Payment Reminder"
 msgstr "Enviar recordatorio de pago"
 
-#: src/Admin/fee-detail/FeeDetail.js:825
+#: src/Admin/fee-detail/FeeDetail.js:833
 msgid "Copy Payment Link"
 msgstr "Copiar Enlace de Pago"
 
-#: src/Admin/fee-detail/FeeDetail.js:833
+#: src/Admin/fee-detail/FeeDetail.js:841
 msgid "View Payment Attempts"
 msgstr "Ver Intentos de Pago"
 
-#: src/Admin/fee-detail/FeeDetail.js:844
-#: src/Admin/fee-detail/FeeDetail.js:1724
-#: src/Admin/fee-detail/FeeDetail.js:1900
+#: src/Admin/fee-detail/FeeDetail.js:852
+#: src/Admin/fee-detail/FeeDetail.js:1732
+#: src/Admin/fee-detail/FeeDetail.js:1903
 msgid "Create Transfer"
 msgstr "Crear Transferencia"
 
-#: src/Admin/fee-detail/FeeDetail.js:852
+#: src/Admin/fee-detail/FeeDetail.js:860
 msgid "View Audit Log"
 msgstr "Ver Registro de Auditoría"
 
-#: src/Admin/fee-detail/FeeDetail.js:873
+#: src/Admin/fee-detail/FeeDetail.js:881
 msgid "No fee ID specified."
 msgstr "No se especificó ID de cuota."
 
-#: src/Admin/fee-detail/FeeDetail.js:907
+#: src/Admin/fee-detail/FeeDetail.js:915
 msgid "Fee Summary"
 msgstr "Resumen de Cuota"
 
-#: src/Admin/fee-detail/FeeDetail.js:924
+#: src/Admin/fee-detail/FeeDetail.js:932
 msgid "Name:"
 msgstr "Nombre:"
 
-#: src/Admin/fee-detail/FeeDetail.js:933
+#: src/Admin/fee-detail/FeeDetail.js:941
 msgid "Group:"
 msgstr "Grupo:"
 
-#: src/Admin/fee-detail/FeeDetail.js:942
+#: src/Admin/fee-detail/FeeDetail.js:950
 msgid "Budget:"
 msgstr "Presupuesto:"
 
-#: src/Admin/fee-detail/FeeDetail.js:951
+#: src/Admin/fee-detail/FeeDetail.js:959
 msgid "Default Amount:"
 msgstr "Cantidad Predeterminada:"
 
-#: src/Admin/fee-detail/FeeDetail.js:970
+#: src/Admin/fee-detail/FeeDetail.js:978
 msgid "Status:"
 msgstr "Estado:"
 
-#: src/Admin/fee-detail/FeeDetail.js:997
+#: src/Admin/fee-detail/FeeDetail.js:1005
 msgid "Send Reminders"
 msgstr "Enviar Recordatorios"
 
-#: src/Admin/fee-detail/FeeDetail.js:1007
+#: src/Admin/fee-detail/FeeDetail.js:1015
 msgid "Add Participant"
 msgstr "Agregar Participante"
 
 #. translators: %s: member name
-#: src/Admin/fee-detail/FeeDetail.js:1034
+#: src/Admin/fee-detail/FeeDetail.js:1042
 #, js-format
 msgid "Mark as paid — %s"
 msgstr "Marcar como pagado — %s"
 
-#: src/Admin/fee-detail/FeeDetail.js:1038
+#: src/Admin/fee-detail/FeeDetail.js:1046
 msgid "Mark as paid"
 msgstr "Marcar como pagado"
 
-#: src/Admin/fee-detail/FeeDetail.js:1042
+#: src/Admin/fee-detail/FeeDetail.js:1050
 msgid "Saving…"
 msgstr "Guardando…"
 
-#: src/Admin/fee-detail/FeeDetail.js:1044
+#: src/Admin/fee-detail/FeeDetail.js:1052
 msgid "This records the payment as paid by hand. No money is collected or checked with the payment provider, and there is no action to set it back to pending. The change is logged in the payment history."
 msgstr "Esto registra el pago como pagado manualmente. No se recauda dinero ni se verifica con el proveedor de pagos, y no hay forma de volver a establecerlo como pendiente. El cambio se registra en el historial de pagos."
 
 #. translators: %s: member name
-#: src/Admin/fee-detail/FeeDetail.js:1053
+#: src/Admin/fee-detail/FeeDetail.js:1061
 #, js-format
 msgid "Cancel payment — %s"
 msgstr "Cancelar pago — %s"
 
-#: src/Admin/fee-detail/FeeDetail.js:1057
+#: src/Admin/fee-detail/FeeDetail.js:1065
 msgid "Cancel payment"
 msgstr "Cancelar pago"
 
-#: src/Admin/fee-detail/FeeDetail.js:1061
+#: src/Admin/fee-detail/FeeDetail.js:1069
 msgid "Canceling…"
 msgstr "Cancelando…"
 
-#: src/Admin/fee-detail/FeeDetail.js:1063
+#: src/Admin/fee-detail/FeeDetail.js:1071
 msgid "The member no longer owes this fee and gets no more reminders for it. No payment-provider transaction is canceled or refunded, and there is no action to undo this. The change is logged in the payment history."
 msgstr "El miembro ya no debe esta cuota y no recibirá más recordatorios sobre ella. Ninguna transacción del proveedor de pagos se cancela o se reembolsa, y no hay forma de deshacer esto. El cambio se registra en el historial de pagos."
 
 #. translators: 1: fee name, 2: amount with currency, 3: member email or dash
-#: src/Admin/fee-detail/FeeDetail.js:1092
+#: src/Admin/fee-detail/FeeDetail.js:1100
 #, js-format
 msgid "%1$s: %2$s (%3$s)."
 msgstr "%1$s: %2$s (%3$s)."
 
 #. translators: %s: fee name
-#: src/Admin/fee-detail/FeeDetail.js:1117
+#: src/Admin/fee-detail/FeeDetail.js:1125
 #, js-format
 msgid "Send payment reminders — %s"
 msgstr "Enviar recordatorios de pago — %s"
 
-#: src/Admin/fee-detail/FeeDetail.js:1123
+#: src/Admin/fee-detail/FeeDetail.js:1131
 msgid "Send reminders"
 msgstr "Enviar recordatorios"
 
-#: src/Admin/fee-detail/FeeDetail.js:1138
+#: src/Admin/fee-detail/FeeDetail.js:1135
+msgid "Sending…"
+msgstr "Enviando…"
+
+#: src/Admin/fee-detail/FeeDetail.js:1146
 msgid "No member has a pending payment, so there is nobody to remind."
 msgstr "Ningún miembro tiene un pago pendiente, así que no hay nadie a quien recordar."
 
 #. translators: %d: number of members with a pending payment
-#: src/Admin/fee-detail/FeeDetail.js:1148
+#: src/Admin/fee-detail/FeeDetail.js:1156
 #, js-format
 msgid "One reminder email goes to the %d member with a pending payment, including any who were reminded before:"
 msgid_plural "One reminder email goes to each of the %d members with a pending payment, including any who were reminded before:"
 msgstr[0] "Un correo de recordatorio se envía al %d miembro con un pago pendiente, incluidos los que fueron recordados anteriormente:"
 msgstr[1] "Un correo de recordatorio se envía a cada uno de los %d miembros con un pago pendiente, incluidos los que fueron recordados anteriormente:"
 
-#: src/Admin/fee-detail/FeeDetail.js:1174
+#: src/Admin/fee-detail/FeeDetail.js:1182
 msgid "no email address; it will be reported as not sent"
 msgstr "sin dirección de correo; se informará como no enviado"
 
-#: src/Admin/fee-detail/FeeDetail.js:1183
+#: src/Admin/fee-detail/FeeDetail.js:1191
 msgid "Sent emails cannot be recalled."
 msgstr "Los correos enviados no se pueden recuperar."
 
-#: src/Admin/fee-detail/FeeDetail.js:1207
+#: src/Admin/fee-detail/FeeDetail.js:1215
 msgid "One reminder email will be sent to this member only."
 msgstr "Se enviará un correo de recordatorio a este miembro solamente."
 
-#: src/Admin/fee-detail/FeeDetail.js:1223
+#: src/Admin/fee-detail/FeeDetail.js:1231
 msgid "Member:"
 msgstr "Miembro:"
 
-#: src/Admin/fee-detail/FeeDetail.js:1236
+#: src/Admin/fee-detail/FeeDetail.js:1244
 msgid "Email:"
 msgstr "Correo:"
 
-#: src/Admin/fee-detail/FeeDetail.js:1262
+#: src/Admin/fee-detail/FeeDetail.js:1270
 msgid "This member has no email address, so a reminder cannot be sent."
 msgstr "Este miembro no tiene dirección de correo, por lo que no se puede enviar un recordatorio."
 
-#: src/Admin/fee-detail/FeeDetail.js:1272
+#: src/Admin/fee-detail/FeeDetail.js:1280
 msgid "Reminders are being sent to all members with pending payments. Wait for that to finish before sending this one."
 msgstr "Se están enviando recordatorios a todos los miembros con pagos pendientes. Espera a que termine antes de enviar este."
 
-#: src/Admin/fee-detail/FeeDetail.js:1323
+#: src/Admin/fee-detail/FeeDetail.js:1331
 msgid "Add Participant to Fee"
 msgstr "Añadir participante a cuota"
 
-#: src/Admin/fee-detail/FeeDetail.js:1352
+#: src/Admin/fee-detail/FeeDetail.js:1360
 msgid "Search group members..."
 msgstr "Buscar miembros del grupo..."
 
-#: src/Admin/fee-detail/FeeDetail.js:1380
+#: src/Admin/fee-detail/FeeDetail.js:1388
 msgid "All group members already have a payment for this fee."
 msgstr "Todos los miembros del grupo ya tienen un pago para esta cuota."
 
-#: src/Admin/fee-detail/FeeDetail.js:1384
+#: src/Admin/fee-detail/FeeDetail.js:1392
 msgid "No matches."
 msgstr "Sin coincidencias."
 
-#: src/Admin/fee-detail/FeeDetail.js:1485
+#: src/Admin/fee-detail/FeeDetail.js:1493
 #: src/Admin/manage-event-ext/GroupRules.js:876
 msgid "Add"
 msgstr "Añadir"
 
-#: src/Admin/fee-detail/FeeDetail.js:1511
+#: src/Admin/fee-detail/FeeDetail.js:1519
 msgid "Current amount:"
 msgstr "Cantidad actual:"
 
-#: src/Admin/fee-detail/FeeDetail.js:1523
+#: src/Admin/fee-detail/FeeDetail.js:1531
 msgid "New Amount"
 msgstr "Nuevo Monto"
 
-#: src/Admin/fee-detail/FeeDetail.js:1535
+#: src/Admin/fee-detail/FeeDetail.js:1543
 msgid "Reason (required)"
 msgstr "Razón (requerida)"
 
-#: src/Admin/fee-detail/FeeDetail.js:1541
+#: src/Admin/fee-detail/FeeDetail.js:1549
 msgid "Explain why the amount is being adjusted..."
 msgstr "Explica por qué se está ajustando el monto..."
 
-#: src/Admin/fee-detail/FeeDetail.js:1576
+#: src/Admin/fee-detail/FeeDetail.js:1584
 msgid "Adjust"
 msgstr "Ajustar"
 
-#: src/Admin/fee-detail/FeeDetail.js:1585
+#: src/Admin/fee-detail/FeeDetail.js:1593
 msgid "Payment Attempts"
 msgstr "Intentos de Pago"
 
-#: src/Admin/fee-detail/FeeDetail.js:1596
+#: src/Admin/fee-detail/FeeDetail.js:1604
 msgid "No payment attempts found."
 msgstr "No se encontraron intentos de pago."
 
-#: src/Admin/fee-detail/FeeDetail.js:1642
+#: src/Admin/fee-detail/FeeDetail.js:1650
 msgid "unknown"
 msgstr "desconocido"
 
-#: src/Admin/fee-detail/FeeDetail.js:1662
+#: src/Admin/fee-detail/FeeDetail.js:1670
 msgid "Transaction:"
 msgstr "Transacción:"
 
-#: src/Admin/fee-detail/FeeDetail.js:1689
+#: src/Admin/fee-detail/FeeDetail.js:1697
 msgid "Initiated:"
 msgstr "Iniciado:"
 
-#: src/Admin/fee-detail/FeeDetail.js:1715
-#: src/Admin/fee-detail/FeeDetail.js:2016
+#: src/Admin/fee-detail/FeeDetail.js:1723
+#: src/Admin/fee-detail/FeeDetail.js:2019
 msgid "Close"
 msgstr "Cerrar"
 
-#: src/Admin/fee-detail/FeeDetail.js:1735
+#: src/Admin/fee-detail/FeeDetail.js:1743
 msgid "Participant:"
 msgstr "Participante:"
 
-#: src/Admin/fee-detail/FeeDetail.js:1758
+#: src/Admin/fee-detail/FeeDetail.js:1762
 msgid "Date"
 msgstr "Fecha"
 
-#: src/Admin/fee-detail/FeeDetail.js:1770
-#: src/Admin/fees-list/FeesList.js:606
-#: src/Admin/fees-list/FeesList.js:729
-#: src/Admin/group-detail/GroupDetail.js:606
+#: src/Admin/fee-detail/FeeDetail.js:1774
+#: src/Admin/fees-list/FeesList.js:629
+#: src/Admin/fees-list/FeesList.js:752
+#: src/Admin/group-detail/GroupDetail.js:602
 #: src/Admin/groups/Groups.js:83
 #: src/Admin/groups/Groups.js:428
 msgid "Description"
 msgstr "Descripción"
 
-#: src/Admin/fee-detail/FeeDetail.js:1787
+#: src/Admin/fee-detail/FeeDetail.js:1791
 msgid "A transfer needs a source and a target budget."
 msgstr "Una transferencia necesita un presupuesto de origen y otro de destino."
 
-#: src/Admin/fee-detail/FeeDetail.js:1791
-msgid "There are no budgets yet. Add budgets in Fair Finance to create a transfer."
-msgstr "Todavía no hay presupuestos. Añade presupuestos en Fair Finance para crear una transferencia."
+#: src/Admin/fee-detail/FeeDetail.js:1795
+msgid "There are no active budgets. Add or reactivate budgets in Fair Finance to create a transfer."
+msgstr "No hay presupuestos activos. Añade o reactiva presupuestos en Fair Finance para crear una transferencia."
 
-#: src/Admin/fee-detail/FeeDetail.js:1798
+#: src/Admin/fee-detail/FeeDetail.js:1802
 msgid "From Budget (Source)"
 msgstr "Desde Presupuesto (Origen)"
 
-#: src/Admin/fee-detail/FeeDetail.js:1805
-#: src/Admin/fee-detail/FeeDetail.js:1833
+#: src/Admin/fee-detail/FeeDetail.js:1809
+#: src/Admin/fee-detail/FeeDetail.js:1837
 msgid "-- Select Budget --"
 msgstr "-- Seleccionar Presupuesto --"
 
-#: src/Admin/fee-detail/FeeDetail.js:1826
+#: src/Admin/fee-detail/FeeDetail.js:1830
 msgid "To Budget (Target)"
 msgstr "Al Presupuesto (Destino)"
 
-#: src/Admin/fee-detail/FeeDetail.js:1858
+#: src/Admin/fee-detail/FeeDetail.js:1861
 msgid "Source and target budgets must be different."
 msgstr "Los presupuestos de origen y destino deben ser diferentes."
 
-#: src/Admin/fee-detail/FeeDetail.js:1912
+#: src/Admin/fee-detail/FeeDetail.js:1915
 msgid "Audit Log"
 msgstr "Registro de Auditoría"
 
-#: src/Admin/fee-detail/FeeDetail.js:1920
+#: src/Admin/fee-detail/FeeDetail.js:1923
 msgid "No audit log entries found."
 msgstr "No se encontraron entradas en el registro de auditoría."
 
-#: src/Admin/fee-detail/FeeDetail.js:1993
+#: src/Admin/fee-detail/FeeDetail.js:1996
 msgid "By:"
 msgstr "Por:"
 
-#: src/Admin/fees-list/FeesList.js:99
-#: src/Admin/fees-list/FeesList.js:619
+#: src/Admin/fees-list/FeesList.js:104
+#: src/Admin/fees-list/FeesList.js:642
 #: src/Admin/manage-event-ext/GroupRules.js:785
 msgid "Group"
 msgstr "Grupo"
 
-#: src/Admin/fees-list/FeesList.js:105
-#: src/Admin/fees-list/FeesList.js:645
-#: src/Admin/fees-list/FeesList.js:778
+#: src/Admin/fees-list/FeesList.js:110
+#: src/Admin/fees-list/FeesList.js:668
+#: src/Admin/fees-list/FeesList.js:801
 msgid "Budget"
 msgstr "Presupuesto"
 
-#: src/Admin/fees-list/FeesList.js:145
-#: src/Admin/fees-list/FeesList.js:636
-#: src/Admin/fees-list/FeesList.js:738
+#: src/Admin/fees-list/FeesList.js:150
+#: src/Admin/fees-list/FeesList.js:659
+#: src/Admin/fees-list/FeesList.js:761
 msgid "Due Date"
 msgstr "Fecha de Vencimiento"
 
-#: src/Admin/fees-list/FeesList.js:170
+#: src/Admin/fees-list/FeesList.js:175
 #: src/Admin/instagram-posts/InstagramPosts.js:57
 msgid "Pending"
 msgstr "Pendiente"
 
-#: src/Admin/fees-list/FeesList.js:181
+#: src/Admin/fees-list/FeesList.js:186
 msgid "Paid"
 msgstr "Pagado"
 
-#: src/Admin/fees-list/FeesList.js:295
+#: src/Admin/fees-list/FeesList.js:300
 msgid "The fee could not be created. Try again."
 msgstr "No se pudo crear la cuota. Inténtalo de nuevo."
 
-#: src/Admin/fees-list/FeesList.js:353
+#: src/Admin/fees-list/FeesList.js:358
 msgid "The fee could not be updated. Try again."
 msgstr "No se pudo actualizar la cuota. Inténtalo de nuevo."
 
 #. translators: %s: fee name
-#: src/Admin/fees-list/FeesList.js:375
+#: src/Admin/fees-list/FeesList.js:380
 #, js-format
 msgid "Fee “%s” deleted."
 msgstr "Cuota «%s» eliminada."
 
-#: src/Admin/fees-list/FeesList.js:381
+#: src/Admin/fees-list/FeesList.js:386
 msgid "The fee could not be deleted. Try again."
 msgstr "No se pudo eliminar la cuota. Inténtalo de nuevo."
 
-#: src/Admin/fees-list/FeesList.js:392
+#: src/Admin/fees-list/FeesList.js:397
 msgid "View Details"
 msgstr "Ver Detalles"
 
-#: src/Admin/fees-list/FeesList.js:430
+#: src/Admin/fees-list/FeesList.js:435
 #: src/Admin/manage-event-ext/GroupRules.js:792
 msgid "Select a group..."
 msgstr "Selecciona un grupo..."
 
-#: src/Admin/fees-list/FeesList.js:438
+#: src/Admin/fees-list/FeesList.js:443
 msgid "-- No Budget --"
 msgstr "-- Sin presupuesto --"
 
+#. translators: %s: budget name
+#: src/Admin/fees-list/FeesList.js:478
+#, js-format
+msgid "%s (archived)"
+msgstr "%s (archivado)"
+
 #. translators: %d: budget ID
-#: src/Admin/fees-list/FeesList.js:467
+#: src/Admin/fees-list/FeesList.js:487
 #, js-format
 msgid "Budget #%d"
 msgstr "Presupuesto n.º %d"
 
 #. translators: %s: fee name
-#: src/Admin/fees-list/FeesList.js:496
+#: src/Admin/fees-list/FeesList.js:519
 #, js-format
 msgid "Delete fee — %s"
 msgstr "Eliminar cuota — %s"
 
-#: src/Admin/fees-list/FeesList.js:499
+#: src/Admin/fees-list/FeesList.js:522
 msgid "Delete fee"
 msgstr "Eliminar cuota"
 
 #. translators: 1: amount with currency, 2: group name
-#: src/Admin/fees-list/FeesList.js:516
+#: src/Admin/fees-list/FeesList.js:539
 #, js-format
 msgid "%1$s per member of %2$s."
 msgstr "%1$s por miembro de %2$s."
 
 #. translators: %d: number of members with a payment record
-#: src/Admin/fees-list/FeesList.js:529
+#: src/Admin/fees-list/FeesList.js:552
 #, js-format
 msgid "This also deletes the payment record of its %d member, including its paid status and change history."
 msgid_plural "This also deletes the payment records of its %d members, including their paid status and change history."
@@ -1929,169 +1622,186 @@ msgstr[0] "Esto también elimina el registro de pago de su %d miembro, incluido 
 msgstr[1] "Esto también elimina los registros de pago de sus %d miembros, incluido su estado de pago e historial de cambios."
 
 #. translators: %d: number of payment records marked paid
-#: src/Admin/fees-list/FeesList.js:545
+#: src/Admin/fees-list/FeesList.js:568
 #, js-format
 msgid "%d of them is marked paid."
 msgid_plural "%d of them are marked paid."
 msgstr[0] "%d de ellos está marcado como pagado."
 msgstr[1] "%d de ellos están marcados como pagados."
 
-#: src/Admin/fees-list/FeesList.js:558
+#: src/Admin/fees-list/FeesList.js:581
 msgid "Payments already received are not refunded, and their transactions stay in Payments. This cannot be undone."
 msgstr "Los pagos ya recibidos no se reembolsan, y sus transacciones permanecen en Pagos. Esto no se puede deshacer."
 
-#: src/Admin/fees-list/FeesList.js:570
-#: src/Admin/fees-list/FeesList.js:591
+#: src/Admin/fees-list/FeesList.js:593
+#: src/Admin/fees-list/FeesList.js:614
 msgid "Create Fee"
 msgstr "Crear tarifa"
 
-#: src/Admin/fees-list/FeesList.js:599
+#: src/Admin/fees-list/FeesList.js:622
 msgid "Enter fee name..."
 msgstr "Ingrese el nombre de la tarifa..."
 
-#: src/Admin/fees-list/FeesList.js:612
+#: src/Admin/fees-list/FeesList.js:635
 msgid "Enter description (optional)..."
 msgstr "Ingrese la descripción (opcional)..."
 
-#: src/Admin/fees-list/FeesList.js:653
-#: src/Admin/fees-list/FeesList.js:793
+#: src/Admin/fees-list/FeesList.js:676
+#: src/Admin/fees-list/FeesList.js:821
 msgid "Optionally link to a budget for financial tracking."
 msgstr "Opcionalmente, vincúlala a un presupuesto para el seguimiento financiero."
 
-#: src/Admin/fees-list/FeesList.js:663
+#: src/Admin/fees-list/FeesList.js:686
 msgid "You can still create this fee without a budget."
 msgstr "Puedes crear esta cuota sin presupuesto."
 
-#: src/Admin/fees-list/FeesList.js:667
-#: src/Admin/fees-list/FeesList.js:808
-msgid "There are no budgets yet. Add one in Fair Finance to link fees to it."
-msgstr "Todavía no hay presupuestos. Añade uno en Fair Finance para vincularle cuotas."
+#: src/Admin/fees-list/FeesList.js:690
+#: src/Admin/fees-list/FeesList.js:836
+msgid "There are no active budgets. Add or reactivate one in Fair Finance to link fees to it."
+msgstr "No hay presupuestos activos. Añade o reactiva uno en Fair Finance para vincularle cuotas."
 
-#: src/Admin/fees-list/FeesList.js:706
+#: src/Admin/fees-list/FeesList.js:729
 #: src/Admin/groups/Groups.js:468
 msgid "Create"
 msgstr "Crear"
 
-#: src/Admin/fees-list/FeesList.js:715
+#: src/Admin/fees-list/FeesList.js:738
 msgid "Edit Fee"
 msgstr "Editar tarifa"
 
-#: src/Admin/fees-list/FeesList.js:789
+#: src/Admin/fees-list/FeesList.js:772
+msgid "Draft"
+msgstr "Borrador"
+
+#: src/Admin/fees-list/FeesList.js:786
+msgid "Closed"
+msgstr "Cerrado"
+
+#: src/Admin/fees-list/FeesList.js:811
+msgid "The budget this fee is linked to is archived. The fee stays linked to it unless you choose another."
+msgstr "El presupuesto al que está vinculada esta cuota está archivado. La cuota seguirá vinculada a él a menos que elijas otro."
+
+#: src/Admin/fees-list/FeesList.js:817
 msgid "The budget this fee is linked to is not in the list. The fee stays linked to it unless you choose another."
 msgstr "El presupuesto al que está vinculada esta cuota no aparece en la lista. La cuota sigue vinculada a él a menos que elijas otro."
 
-#: src/Admin/fees-list/FeesList.js:804
+#: src/Admin/fees-list/FeesList.js:832
 msgid "The fee keeps its current budget unless you choose another."
 msgstr "La cuota conserva su presupuesto actual a menos que elijas otro."
 
-#: src/Admin/fees-list/FeesList.js:845
-#: src/Admin/group-detail/GroupDetail.js:644
+#: src/Admin/fees-list/FeesList.js:873
+#: src/Admin/group-detail/GroupDetail.js:640
 #: src/Admin/groups/Groups.js:467
 msgid "Update"
 msgstr "Actualizar"
 
-#: src/Admin/group-detail/GroupDetail.js:63
+#: src/Admin/group-detail/GroupDetail.js:64
 msgid "No group ID provided."
 msgstr "No se proporcionó ID de grupo."
 
-#: src/Admin/group-detail/GroupDetail.js:178
+#: src/Admin/group-detail/GroupDetail.js:179
 msgid "The participant could not be added."
 msgstr "No se pudo añadir el participante."
 
-#: src/Admin/group-detail/GroupDetail.js:238
+#: src/Admin/group-detail/GroupDetail.js:239
 #: src/Admin/groups/Groups.js:198
 msgid "The group could not be saved. Try again."
 msgstr "No se pudo guardar el grupo. Inténtalo de nuevo."
 
 #. translators: %s: participant name
-#: src/Admin/group-detail/GroupDetail.js:259
+#: src/Admin/group-detail/GroupDetail.js:260
 #, js-format
 msgid "%s removed from the group."
 msgstr "%s eliminado del grupo."
 
-#: src/Admin/group-detail/GroupDetail.js:268
+#: src/Admin/group-detail/GroupDetail.js:269
 msgid "The participant could not be removed from the group. Try again."
 msgstr "No se pudo eliminar el participante del grupo. Inténtalo de nuevo."
 
-#: src/Admin/group-detail/GroupDetail.js:287
-#: src/Admin/group-detail/GroupDetail.js:313
+#: src/Admin/group-detail/GroupDetail.js:288
+#: src/Admin/group-detail/GroupDetail.js:314
 msgid "← Back to Groups"
 msgstr "← Volver a Grupos"
 
-#: src/Admin/group-detail/GroupDetail.js:340
+#: src/Admin/group-detail/GroupDetail.js:341
 #: src/Admin/groups/Groups.js:89
 msgid "Members"
 msgstr "Miembros"
 
-#: src/Admin/group-detail/GroupDetail.js:357
+#: src/Admin/group-detail/GroupDetail.js:358
 msgid "No members in this group."
 msgstr "No hay miembros en este grupo."
 
-#: src/Admin/group-detail/GroupDetail.js:433
+#: src/Admin/group-detail/GroupDetail.js:409
+#: src/Admin/manage-event-ext/GroupRules.js:698
+msgid "Remove"
+msgstr "Eliminar"
+
+#: src/Admin/group-detail/GroupDetail.js:427
 msgid "Add Members"
 msgstr "Añadir miembros"
 
-#: src/Admin/group-detail/GroupDetail.js:440
+#: src/Admin/group-detail/GroupDetail.js:434
 msgid "Search participants..."
 msgstr "Buscar participantes..."
 
-#: src/Admin/group-detail/GroupDetail.js:459
+#: src/Admin/group-detail/GroupDetail.js:453
 msgid "No participants available to add."
 msgstr "No hay participantes disponibles para añadir."
 
 #. translators: %d: number of participants added
-#: src/Admin/group-detail/GroupDetail.js:495
+#: src/Admin/group-detail/GroupDetail.js:491
 #, js-format
 msgid "%d participant added to the group."
 msgid_plural "%d participants added to the group."
 msgstr[0] "%d participante añadido al grupo."
 msgstr[1] "%d participantes añadidos al grupo."
 
-#: src/Admin/group-detail/GroupDetail.js:508
+#: src/Admin/group-detail/GroupDetail.js:504
 msgid "These participants were not added and stay selected for a retry:"
 msgstr "Estos participantes no se añadieron y permanecen seleccionados para reintentar:"
 
-#: src/Admin/group-detail/GroupDetail.js:539
+#: src/Admin/group-detail/GroupDetail.js:535
 msgid "Add Selected"
 msgstr "Añadir seleccionados"
 
 #. translators: %s: participant name
-#: src/Admin/group-detail/GroupDetail.js:548
+#: src/Admin/group-detail/GroupDetail.js:544
 #, js-format
 msgid "Remove from group — %s"
 msgstr "Eliminar del grupo — %s"
 
-#: src/Admin/group-detail/GroupDetail.js:554
+#: src/Admin/group-detail/GroupDetail.js:550
 msgid "Remove from group"
 msgstr "Eliminar del grupo"
 
-#: src/Admin/group-detail/GroupDetail.js:558
+#: src/Admin/group-detail/GroupDetail.js:554
 #: src/Admin/manage-event-ext/GroupRules.js:475
 msgid "Removing…"
 msgstr "Eliminando…"
 
 #. translators: 1: participant name, 2: participant email or dash, 3: group name
-#: src/Admin/group-detail/GroupDetail.js:571
+#: src/Admin/group-detail/GroupDetail.js:567
 #, js-format
 msgid "Remove %1$s (%2$s) from %3$s?"
 msgstr "¿Eliminar %1$s (%2$s) de %3$s?"
 
-#: src/Admin/group-detail/GroupDetail.js:581
+#: src/Admin/group-detail/GroupDetail.js:577
 msgid "The participant stays in your audience, and you can add them to the group again later."
 msgstr "El participante permanece en tu audiencia, y puedes añadirlo al grupo de nuevo más tarde."
 
-#: src/Admin/group-detail/GroupDetail.js:591
+#: src/Admin/group-detail/GroupDetail.js:587
 #: src/Admin/groups/Groups.js:411
 msgid "Edit Group"
 msgstr "Editar grupo"
 
-#: src/Admin/group-detail/GroupDetail.js:599
+#: src/Admin/group-detail/GroupDetail.js:595
 #: src/Admin/groups/Groups.js:421
 #: src/Admin/groups/Groups.js:491
 msgid "Enter group name..."
 msgstr "Introduce el nombre del grupo..."
 
-#: src/Admin/group-detail/GroupDetail.js:612
+#: src/Admin/group-detail/GroupDetail.js:608
 #: src/Admin/groups/Groups.js:434
 msgid "Enter group description (optional)..."
 msgstr "Introduce la descripción del grupo (opcional)..."
@@ -2511,7 +2221,6 @@ msgid "No posts yet. Create your first post above!"
 msgstr "Sin entradas aún. ¡Crea tu primera entrada arriba!"
 
 #: src/Admin/instagram-posts/InstagramPosts.js:533
-#: src/Admin/polls-list/PollsList.js:67
 msgid "Created"
 msgstr "Creado"
 
@@ -2905,46 +2614,6 @@ msgstr "Insertar enlace de token"
 msgid "Insert token:"
 msgstr "Insertar token:"
 
-#: src/Admin/polls-list/PollsList.js:38
-msgid "Title"
-msgstr "Título"
-
-#: src/Admin/polls-list/PollsList.js:134
-msgid "The polls could not be loaded."
-msgstr "No se pudieron cargar las encuestas."
-
-#. translators: %s: poll title
-#: src/Admin/polls-list/PollsList.js:181
-#, js-format
-msgid "Poll “%s” deleted."
-msgstr "Encuesta «%s» eliminada."
-
-#: src/Admin/polls-list/PollsList.js:194
-msgid "The poll could not be deleted. Try again."
-msgstr "No se pudo eliminar la encuesta. Inténtalo de nuevo."
-
-#. translators: %s: poll title
-#: src/Admin/polls-list/PollsList.js:266
-#, js-format
-msgid "Delete poll — %s"
-msgstr "Eliminar encuesta — %s"
-
-#: src/Admin/polls-list/PollsList.js:269
-msgid "Delete poll"
-msgstr "Eliminar encuesta"
-
-#: src/Admin/polls-list/PollsList.js:285
-msgid "Invitation links already sent stop working, and its responses are no longer shown. This cannot be undone."
-msgstr "Los enlaces de invitación ya enviados dejarán de funcionar y sus respuestas ya no se mostrarán. Esto no se puede deshacer."
-
-#: src/Admin/polls-list/PollsList.js:299
-msgid "Loading polls…"
-msgstr "Cargando encuestas…"
-
-#: src/Admin/polls-list/PollsList.js:307
-msgid "No polls found. Create your first poll to get started."
-msgstr "No se encontraron encuestas. Cree su primera encuesta para comenzar."
-
 #: src/Admin/settings/FeaturesTab.js:54
 msgid "Failed to load features."
 msgstr "Error al cargar las funcionalidades."
@@ -2997,137 +2666,92 @@ msgstr "Cargando…"
 msgid "Load more"
 msgstr "Cargar más"
 
-#: src/Admin/timeline/TimelineItem.js:65
+#: src/Admin/timeline/TimelineItem.js:63
 msgid "just now"
 msgstr "hace un momento"
 
-#: src/Admin/timeline/TimelineItem.js:69
+#: src/Admin/timeline/TimelineItem.js:67
 msgid "1 minute ago"
 msgstr "hace 1 minuto"
 
-#: src/Admin/timeline/TimelineItem.js:70
+#: src/Admin/timeline/TimelineItem.js:68
 msgid "minutes ago"
 msgstr "minutos atrás"
 
-#: src/Admin/timeline/TimelineItem.js:74
+#: src/Admin/timeline/TimelineItem.js:72
 msgid "1 hour ago"
 msgstr "hace 1 hora"
 
-#: src/Admin/timeline/TimelineItem.js:75
+#: src/Admin/timeline/TimelineItem.js:73
 msgid "hours ago"
 msgstr "horas atrás"
 
-#: src/Admin/timeline/TimelineItem.js:79
+#: src/Admin/timeline/TimelineItem.js:77
 msgid "yesterday"
 msgstr "ayer"
 
-#: src/Admin/timeline/TimelineItem.js:80
+#: src/Admin/timeline/TimelineItem.js:78
 msgid "days ago"
 msgstr "días atrás"
 
-#: src/Admin/timeline/TimelineItem.js:128
-#: src/Admin/timeline/TimelineItem.js:136
+#: src/Admin/timeline/TimelineItem.js:126
+#: src/Admin/timeline/TimelineItem.js:134
 msgid "submitted"
 msgstr "enviado"
 
-#: src/Admin/timeline/TimelineItem.js:130
+#: src/Admin/timeline/TimelineItem.js:128
 msgid "on"
 msgstr "en"
 
-#: src/Admin/timeline/TimelineItem.js:142
+#: src/Admin/timeline/TimelineItem.js:140
 msgid "View answers"
 msgstr "Ver respuestas"
 
-#: src/Admin/timeline/TimelineItem.js:166
+#: src/Admin/timeline/TimelineItem.js:164
 msgid "New participants:"
 msgstr "Nuevos participantes:"
 
-#: src/Admin/timeline/TimelineItem.js:199
+#: src/Admin/timeline/TimelineItem.js:197
 msgid "New participant:"
 msgstr "Nuevo participante:"
 
-#: src/Admin/timeline/TimelineItem.js:220
+#: src/Admin/timeline/TimelineItem.js:218
 msgid "Created membership fee"
 msgstr "Cuota de membresía creada"
 
-#: src/Admin/timeline/TimelineItem.js:224
+#: src/Admin/timeline/TimelineItem.js:222
 msgid "Total amount:"
 msgstr "Cantidad total:"
 
-#: src/Admin/timeline/TimelineItem.js:229
+#: src/Admin/timeline/TimelineItem.js:227
 msgid "Already paid:"
 msgstr "Ya pagado:"
 
-#: src/Admin/timeline/TimelineItem.js:232
+#: src/Admin/timeline/TimelineItem.js:230
 msgid "Pending:"
 msgstr "Pendiente:"
 
-#: src/Admin/timeline/TimelineItem.js:261
+#: src/Admin/timeline/TimelineItem.js:259
 msgid "fee payment on"
 msgstr "pago de cuota en"
 
-#: src/Admin/timeline/TimelineItem.js:262
+#: src/Admin/timeline/TimelineItem.js:260
 msgid "fee payments on"
 msgstr "pagos de cuota en"
 
-#: src/Admin/timeline/TimelineItem.js:269
-#: src/Admin/timeline/TimelineItem.js:336
+#: src/Admin/timeline/TimelineItem.js:267
+#: src/Admin/timeline/TimelineItem.js:334
 msgid "total:"
 msgstr "total:"
 
-#: src/Admin/timeline/TimelineItem.js:328
+#: src/Admin/timeline/TimelineItem.js:326
 msgid "ticket sale on"
 msgstr "venta de entradas en"
 
-#: src/Admin/timeline/TimelineItem.js:329
+#: src/Admin/timeline/TimelineItem.js:327
 msgid "ticket sales on"
 msgstr "ventas de entradas en"
 
-#: src/Admin/timeline/TimelineItem.js:395
+#: src/Admin/timeline/TimelineItem.js:393
 msgid "Test"
 msgstr "Prueba"
-
-#: src/public/poll-response/PollResponse.js:31
-msgid "Invalid poll link."
-msgstr "Enlace de encuesta no válido."
-
-#: src/public/poll-response/PollResponse.js:51
-msgid "Invalid or expired poll link."
-msgstr "Enlace de encuesta no válido o caducado."
-
-#: src/public/poll-response/PollResponse.js:84
-msgid "Failed to load poll."
-msgstr "No se pudo cargar la encuesta."
-
-#: src/public/poll-response/PollResponse.js:132
-msgid "Failed to submit your response. Please try again."
-msgstr "No se pudo enviar su respuesta. Inténtelo de nuevo."
-
-#: src/public/poll-response/PollResponse.js:165
-msgid "Error"
-msgstr "Error"
-
-#: src/public/poll-response/PollResponse.js:192
-msgid "you've already submitted your response to this poll."
-msgstr "Ya has enviado tu respuesta a esta encuesta."
-
-#: src/public/poll-response/PollResponse.js:200
-msgid "You've already submitted your response to this poll."
-msgstr "Ya has enviado tu respuesta a esta encuesta."
-
-#: src/public/poll-response/PollResponse.js:229
-msgid "Your response has been recorded successfully."
-msgstr "Tu respuesta ha sido registrada con éxito."
-
-#: src/public/poll-response/PollResponse.js:246
-msgid "Hi"
-msgstr "Hola"
-
-#: src/public/poll-response/PollResponse.js:299
-msgid "Submitting..."
-msgstr "Enviando..."
-
-#: src/public/poll-response/PollResponse.js:300
-msgid "Submit Response"
-msgstr "Enviar Respuesta"
-

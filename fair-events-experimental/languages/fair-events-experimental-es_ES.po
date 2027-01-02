@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: Spanish\n"
 "Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-25T12:27:20+00:00\n"
+"PO-Revision-Date: 2027-01-02T05:33:52+00:00\n"
 "POT-Creation-Date: 2026-10-20T12:30:07+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: Fair Events Experimental 1.1.0\n"
@@ -582,7 +582,7 @@ msgstr "No se pudo leer el resumen de imagen. Pégalo de nuevo como texto sin fo
 #. translators: %d: maximum number of characters
 #: src/API/ImageBriefController.php:353
 #: src/Admin/manage-event-marketing-assets/ImageBrief.js:245
-#, js-format, php-format
+#, js-format,php-format
 msgid "The image brief can be up to %d characters long."
 msgstr "El resumen de imagen puede tener hasta %d caracteres."
 
@@ -959,6 +959,7 @@ msgstr "Este miembro del equipo ya no existe. Elige otro."
 msgid "This team member has no linked WordPress account, so they could not sign in to see the task. Link an account in Team members, or choose another team member."
 msgstr "Este miembro del equipo no tiene una cuenta de WordPress vinculada, por lo que no pudo iniciar sesión para ver la tarea. Vincula una cuenta en Miembros del equipo o elige otro miembro del equipo."
 
+#. translators: %s: comma-separated list of invalid field names
 #. translators: %s: comma-separated list of field names
 #: src/API/MarketingTasksController.php:750
 #: src/API/OrganizersController.php:287
@@ -1004,7 +1005,7 @@ msgstr "Meta respondió, pero no confirmó la recepción del evento de prueba %s
 #. translators: %s: Meta event name, such as PageView or FairEventCalendarClick
 #: src/API/MetaConversionsController.php:314
 #: src/Admin/meta/MetaConversions.js:570
-#, js-format, php-format
+#, js-format,php-format
 msgid "Meta rejected the %s test event. Check the configuration and try again."
 msgstr "Meta rechazó el evento de prueba %s. Comprueba la configuración e intenta de nuevo."
 
@@ -1841,7 +1842,7 @@ msgstr "Activa JavaScript para ver los eventos."
 #. translators: %d: event date ID
 #: src/Frontend/MarketingAssetsPage.php:190
 #: src/Frontend/marketing-assets/App.js:114
-#, js-format, php-format
+#, js-format,php-format
 msgid "Event #%d"
 msgstr "Evento #%d"
 
@@ -1928,7 +1929,7 @@ msgstr "Resumen semanal para WhatsApp"
 #. translators: %s: event feed name
 #: src/Frontend/WeeklySummaryPage.php:193
 #: src/Admin/source-view/FeedHeader.js:44
-#, js-format, php-format
+#, js-format,php-format
 msgid "Event feed: %s"
 msgstr "Feed de eventos: %s"
 
@@ -2253,8 +2254,14 @@ msgstr "Recordatorio: comparte los eventos de esta semana de %s"
 #. translators: 1: event feed name, 2: link to the feed's weekly summary
 #: src/MemberNotifications/DatedReminderDispatcher.php:322
 #, php-format
-msgid "Time to share this week’s events of %1$s. Open the summary, copy the message and post it in your community:\n\n%2$s"
-msgstr "Es hora de compartir los eventos de esta semana de %1$s. Abre el resumen, copia el mensaje y publícalo en tu comunidad:\n\n%2$s"
+msgid ""
+"Time to share this week’s events of %1$s. Open the summary, copy the message and post it in your community:\n"
+"\n"
+"%2$s"
+msgstr ""
+"Es hora de compartir los eventos de esta semana de %1$s. Abre el resumen, copia el mensaje y publícalo en tu comunidad:\n"
+"\n"
+"%2$s"
 
 #: src/Meta/Connector.php:55
 msgid "Meta Conversions API"
@@ -3153,6 +3160,8 @@ msgstr "%s: el evento en este enlace ya no existe. Elige otro evento."
 msgid "%1$s: %2$s was cancelled, so it cannot be compared. Choose another event."
 msgstr "%1$s: %2$s fue cancelado, por lo que no se puede comparar. Elige otro evento."
 
+#. translators: 1: which selection, "Current event" or "Comparison event". 2: error message.
+#. translators: 1: team member name, 2: verdict, "Approve" or "Reject"
 #. translators: 1: schedule item title, 2: comma-separated contributors with roles
 #: src/Admin/compare-events/CompareEventsPage.js:134
 #: src/Admin/manage-event-marketing-assets/WorkflowViews.js:290
@@ -3216,8 +3225,8 @@ msgid "The chart image could not be downloaded. Please try again."
 msgstr "No se pudo descargar la imagen del gráfico. Inténtalo de nuevo."
 
 #: src/Admin/compare-events/CompareEventsPage.js:415
-msgid "Each event is lined up by the days before and during its own start. Counts confirmed tickets only: pending, failed, expired, cancelled, and refunded tickets are not included."
-msgstr "Cada evento se alinea por los días anteriores y durante su propio inicio. Solo cuenta las entradas confirmadas: las entradas pendientes, fallidas, expiradas, canceladas y reembolsadas no se incluyen."
+msgid "Each event is lined up by the days before and during its own start. Counts confirmed tickets only: pending, failed, expired and cancelled tickets are not included. A refunded ticket counts until it is cancelled."
+msgstr "Cada evento se alinea según los días previos a su propio inicio y durante él. Solo cuenta entradas confirmadas: no se incluyen las pendientes, fallidas, caducadas ni canceladas. Una entrada reembolsada cuenta hasta que se cancela."
 
 #: src/Admin/compare-events/CompareEventsPage.js:428
 msgid "Choose a current event and a comparison event to compare their sales."
@@ -3251,6 +3260,7 @@ msgstr "Observa cómo progresaron las ventas de entradas de dos eventos en los d
 msgid "The list of events could not be loaded."
 msgstr "No se pudo cargar la lista de eventos."
 
+#. translators: 1: event name, 2: event start date.
 #. translators: 1: team member name, 2: phone number
 #: src/Admin/compare-events/comparison.js:106
 #: src/Admin/whatsapp-reminders/ReminderEditor.js:326
@@ -3309,6 +3319,9 @@ msgstr "Cancelar"
 msgid "(deleted team member)"
 msgstr "(miembro del equipo eliminado)"
 
+#. translators: 1: team member name, 2: their role, such as teacher
+#. translators: 1: team member name, 2: their email address
+#. translators: 1: team member name, 2: role, such as teacher
 #. translators: 1: template name, 2: template language code
 #: src/Admin/components/ContributorAssignments.js:96
 #: src/Admin/components/ContributorAssignments.js:166
@@ -3374,6 +3387,7 @@ msgstr "%1$s ahora es el número %2$d."
 msgid "No role — not included in campaigns"
 msgstr "Sin rol — no incluido en campañas"
 
+#. translators: %s: team member name, with their role when they have one
 #. translators: %s: image title
 #: src/Admin/components/ContributorAssignments.js:389
 #: src/Admin/manage-event-images/ImageCollectionEditor.js:489
@@ -3386,6 +3400,7 @@ msgstr "Mover %s hacia arriba"
 msgid "Move up"
 msgstr "Subir"
 
+#. translators: %s: team member name, with their role when they have one
 #. translators: %s: image title
 #: src/Admin/components/ContributorAssignments.js:415
 #: src/Admin/manage-event-images/ImageCollectionEditor.js:503
@@ -3398,6 +3413,8 @@ msgstr "Bajar %s"
 msgid "Move down"
 msgstr "Bajar"
 
+#. translators: %s: team member name, with their role when they have one
+#. translators: %s: file row name, e.g. "Frame 2"
 #. translators: %s: schedule entry name
 #: src/Admin/components/ContributorAssignments.js:442
 #: src/Admin/manage-event-marketing-assets/WorkEditor.js:267
@@ -5568,6 +5585,7 @@ msgstr "Orientación opcional para colaboradores: el elemento permanece disponib
 msgid "(no name)"
 msgstr "(sin nombre)"
 
+#. translators: %d: alternative number
 #. translators: %d: alternative number, from 1
 #: src/Admin/manage-event-marketing-assets/ReviewRequests.js:41
 #: src/Admin/manage-event-marketing-assets/WorkflowViews.js:53
@@ -6855,6 +6873,8 @@ msgstr "Asignado a"
 msgid "Status"
 msgstr "Estado"
 
+#. translators: %s: task title
+#. translators: %s: organizer name
 #. translators: %s: team member name
 #: src/Admin/marketing-tasks/MarketingTasksPage.js:513
 #: src/Admin/organizers/OrganizersPage.js:320
@@ -7712,6 +7732,7 @@ msgstr "Eventos recibidos: no reportado"
 msgid "Events received: %d"
 msgstr "Eventos recibidos: %d"
 
+#. translators: %s: Meta trace ID for support requests
 #. translators: %s: Meta trace ID
 #: src/Admin/meta/TestDiagnostics.js:53
 #: src/Admin/whatsapp/WhatsAppConnection.js:111
@@ -10359,4 +10380,3 @@ msgid "%d not published yet"
 msgid_plural "%d not published yet"
 msgstr[0] "%d aún no publicado"
 msgstr[1] "%d aún no publicados"
-

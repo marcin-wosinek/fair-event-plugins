@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Marcin Wosinek
+# Copyright (C) 2027 Marcin Wosinek
 # This file is distributed under the Private.
 msgid ""
 msgstr ""
@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-25T12:27:21+00:00\n"
-"Project-Id-Version: Fair Form 1.8.5\n"
+"POT-Creation-Date: 2027-01-02T05:33:53+00:00\n"
+"Project-Id-Version: Fair Form 1.8.6\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-form\n"
 "X-Domain: fair-form\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -18,9 +18,9 @@ msgstr ""
 #: fair-form.php:3
 #: src/Admin/AdminHooks.php:132
 #: src/Admin/AdminHooks.php:133
-#: src/API/FairFormController.php:237
-#: src/Core/Plugin.php:135
-#: src/Services/QuestionnaireService.php:492
+#: src/API/FairFormController.php:173
+#: src/Core/Plugin.php:152
+#: src/Services/QuestionnaireService.php:503
 msgid "Fair Form"
 msgstr ""
 
@@ -54,23 +54,19 @@ msgstr ""
 msgid "All Answers"
 msgstr ""
 
-#: src/API/FairFormController.php:149
+#: src/API/FairFormController.php:150
 msgid "Too many requests. Please try again later."
 msgstr ""
 
-#: src/API/FairFormController.php:185
-msgid "Failed to process submission. Please try again."
+#: src/API/FairFormController.php:184
+msgid "Your answers could not be saved. Please try again."
 msgstr ""
 
-#: src/API/FairFormController.php:271
+#: src/API/FairFormController.php:217
 #: src/blocks/fair-form/render.php:18
 #: src/blocks/fair-form/editor.js:170
 #: src/blocks/fair-form/frontend.js:139
 msgid "Thank you for your submission!"
-msgstr ""
-
-#: src/API/FairFormController.php:290
-msgid "Guest"
 msgstr ""
 
 #. translators: %d: WordPress post ID.
@@ -81,14 +77,14 @@ msgid "Post #%d"
 msgstr ""
 
 #: src/API/QuestionnaireResponsesController.php:308
-#: src/Admin/submission-detail/SubmissionDetail.js:66
+#: src/Admin/submission-detail/SubmissionDetail.js:67
 msgid "No page"
 msgstr ""
 
 #. translators: %d: event date ID.
 #. translators: %d: event date ID
 #: src/API/QuestionnaireResponsesController.php:328
-#: src/Admin/form-answers/FormAnswers.js:250
+#: src/Admin/form-answers/FormAnswers.js:251
 #, js-format,php-format
 msgid "Event date #%d"
 msgstr ""
@@ -104,7 +100,7 @@ msgstr ""
 
 #: src/API/QuestionnaireResponsesController.php:430
 #: src/API/QuestionnaireResponsesController.php:581
-#: src/Admin/submission-detail/SubmissionDetail.js:337
+#: src/Admin/submission-detail/SubmissionDetail.js:338
 msgid "Submission not found."
 msgstr ""
 
@@ -118,6 +114,10 @@ msgstr ""
 
 #: src/API/QuestionnaireResponsesController.php:641
 msgid "Response not found."
+msgstr ""
+
+#: src/API/QuestionnaireResponsesController.php:649
+msgid "The response could not be deleted. Please try again."
 msgstr ""
 
 #: src/API/UrlPreviewController.php:60
@@ -153,15 +153,15 @@ msgstr ""
 msgid "Submit"
 msgstr ""
 
-#: src/Core/Plugin.php:130
+#: src/Core/Plugin.php:147
 msgid "Translations"
 msgstr ""
 
-#: src/Core/Plugin.php:136
+#: src/Core/Plugin.php:153
 msgid "Load .mo/.json files shipped with the plugin instead of relying on WordPress.org language packs."
 msgstr ""
 
-#: src/Core/Plugin.php:139
+#: src/Core/Plugin.php:156
 msgid "Forced by a wp-config constant — change it there."
 msgstr ""
 
@@ -204,9 +204,9 @@ msgid "New form submission — %s"
 msgstr ""
 
 #: src/Services/FormNotificationService.php:222
-#: src/Admin/form-answers/FormAnswers.js:166
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:159
-#: src/Admin/submission-detail/SubmissionDetail.js:431
+#: src/Admin/form-answers/FormAnswers.js:167
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:160
+#: src/Admin/submission-detail/SubmissionDetail.js:432
 msgid "Email"
 msgstr ""
 
@@ -221,59 +221,59 @@ msgid "A new form submission has been received."
 msgstr ""
 
 #. translators: %s: question text
-#: src/Services/QuestionnaireService.php:195
+#: src/Services/QuestionnaireService.php:197
 #, php-format
 msgid "Please enter a valid email address for: %s"
 msgstr ""
 
 #. translators: %s: question text
-#: src/Services/QuestionnaireService.php:210
+#: src/Services/QuestionnaireService.php:212
 #, php-format
 #: ../fair-events-shared/src/questionnaire.js:492
 msgid "Enter a valid phone number with country code (for example +49 170 123 45 67) for: %s"
 msgstr ""
 
 #. translators: %s: question text
-#: src/Services/QuestionnaireService.php:226
+#: src/Services/QuestionnaireService.php:228
 #, php-format
 #: ../fair-events-shared/src/questionnaire.js:551
 msgid "Please enter a valid web address for: %s"
 msgstr ""
 
 #. translators: %s: question text
-#: src/Services/QuestionnaireService.php:242
+#: src/Services/QuestionnaireService.php:244
 #, php-format
 #: ../fair-events-shared/src/questionnaire.js:575
 msgid "Please enter a valid date for: %s"
 msgstr ""
 
 #. translators: %s: question text
-#: src/Services/QuestionnaireService.php:258
+#: src/Services/QuestionnaireService.php:260
 #, php-format
 #: ../fair-events-shared/src/questionnaire.js:599
 msgid "Please enter a valid date and time for: %s"
 msgstr ""
 
-#: src/Services/QuestionnaireService.php:402
+#: src/Services/QuestionnaireService.php:404
 msgid "File upload failed. Please try again."
 msgstr ""
 
-#: src/Services/QuestionnaireService.php:411
+#: src/Services/QuestionnaireService.php:413
 msgid "File is too large."
 msgstr ""
 
-#: src/Services/QuestionnaireService.php:421
+#: src/Services/QuestionnaireService.php:423
 msgid "File type not allowed."
 msgstr ""
 
-#: src/Services/QuestionnaireService.php:455
+#: src/Services/QuestionnaireService.php:457
 msgid "Failed to save uploaded file."
 msgstr ""
 
 #: src/Admin/answers-overview/AnswersOverview.js:54
-#: src/Admin/form-answers/FormAnswers.js:152
+#: src/Admin/form-answers/FormAnswers.js:153
 #: src/Admin/questionnaire-responses/AddToGroupModal.js:624
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:141
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:142
 msgid "Name"
 msgstr ""
 
@@ -302,22 +302,22 @@ msgid "Group by"
 msgstr ""
 
 #: src/Admin/answers-overview/AnswersOverview.js:109
-#: src/Admin/submission-detail/SubmissionDetail.js:408
+#: src/Admin/submission-detail/SubmissionDetail.js:409
 msgid "Page"
 msgstr ""
 
 #: src/Admin/answers-overview/AnswersOverview.js:113
-#: src/Admin/form-answers/FormAnswers.js:178
-#: src/Admin/form-answers/FormAnswers.js:308
-#: src/Admin/submission-detail/SubmissionDetail.js:439
+#: src/Admin/form-answers/FormAnswers.js:179
+#: src/Admin/form-answers/FormAnswers.js:309
+#: src/Admin/submission-detail/SubmissionDetail.js:440
 #: src/blocks/fair-form/editor.js:95
 msgid "Event"
 msgstr ""
 
 #: src/Admin/answers-overview/AnswersOverview.js:117
 #: src/Admin/components/SubmissionContext.js:41
-#: src/Admin/form-answers/FormAnswers.js:172
-#: src/Admin/submission-detail/SubmissionDetail.js:404
+#: src/Admin/form-answers/FormAnswers.js:173
+#: src/Admin/submission-detail/SubmissionDetail.js:405
 msgid "Form"
 msgstr ""
 
@@ -336,9 +336,9 @@ msgid "This permanently deletes this submission and its answers. The participant
 msgstr ""
 
 #: src/Admin/components/DeleteSubmissionDialog.js:122
-#: src/Admin/form-answers/FormAnswers.js:351
+#: src/Admin/form-answers/FormAnswers.js:352
 #: src/Admin/questionnaire-responses/AddToGroupModal.js:658
-#: src/Admin/submission-detail/SubmissionDetail.js:275
+#: src/Admin/submission-detail/SubmissionDetail.js:276
 msgid "Cancel"
 msgstr ""
 
@@ -377,59 +377,59 @@ msgstr ""
 msgid "Submission ID"
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:136
+#: src/Admin/form-answers/FormAnswers.js:137
 msgid "The submission could not be updated. Try again."
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:184
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:233
-#: src/Admin/submission-detail/SubmissionDetail.js:435
+#: src/Admin/form-answers/FormAnswers.js:185
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:234
+#: src/Admin/submission-detail/SubmissionDetail.js:436
 msgid "Date"
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:206
-#: src/Admin/submission-detail/SubmissionDetail.js:247
+#: src/Admin/form-answers/FormAnswers.js:207
+#: src/Admin/submission-detail/SubmissionDetail.js:248
 msgid "Edit"
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:213
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:365
+#: src/Admin/form-answers/FormAnswers.js:214
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:366
 msgid "View"
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:222
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:374
+#: src/Admin/form-answers/FormAnswers.js:223
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:375
 msgid "Delete"
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:258
-#: src/Admin/submission-detail/SubmissionDetail.js:229
+#: src/Admin/form-answers/FormAnswers.js:259
+#: src/Admin/submission-detail/SubmissionDetail.js:230
 #: src/blocks/fair-form/editor.js:84
 msgid "— None —"
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:265
+#: src/Admin/form-answers/FormAnswers.js:266
 msgid "Form Answers"
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:299
+#: src/Admin/form-answers/FormAnswers.js:300
 msgid "Edit Submission"
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:315
+#: src/Admin/form-answers/FormAnswers.js:316
 msgid "Loading events…"
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:321
+#: src/Admin/form-answers/FormAnswers.js:322
 msgid "The list of events could not be loaded. The current assignment is kept."
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:329
+#: src/Admin/form-answers/FormAnswers.js:330
 msgid "Retry"
 msgstr ""
 
-#: src/Admin/form-answers/FormAnswers.js:362
-#: src/Admin/submission-detail/SubmissionDetail.js:268
+#: src/Admin/form-answers/FormAnswers.js:363
+#: src/Admin/submission-detail/SubmissionDetail.js:269
 msgid "Save"
 msgstr ""
 
@@ -506,7 +506,7 @@ msgid "Create group and add"
 msgstr ""
 
 #: src/Admin/questionnaire-responses/AddToGroupModal.js:412
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:497
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:498
 msgid "Add participants to group"
 msgstr ""
 
@@ -612,215 +612,215 @@ msgstr ""
 msgid "Description (optional)"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:165
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:166
 msgid "Status"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:170
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:180
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:171
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:181
 msgid "Pending"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:171
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:183
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:172
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:184
 msgid "Confirmed"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:190
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:191
 msgid "Mailing"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:195
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:205
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:196
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:206
 msgid "Minimal"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:196
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:208
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:197
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:209
 msgid "Marketing"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:215
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:216
 msgid "Subscribed Categories"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:273
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:274
 msgid "Photo"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:274
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:275
 msgid "File"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:429
-#: src/Admin/submission-detail/SubmissionDetail.js:300
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:430
+#: src/Admin/submission-detail/SubmissionDetail.js:301
 msgid "Clipboard not available."
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:438
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:439
 msgid "Message copied to clipboard."
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:444
-#: src/Admin/submission-detail/SubmissionDetail.js:318
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:445
+#: src/Admin/submission-detail/SubmissionDetail.js:319
 msgid "Failed to copy."
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:468
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:469
 msgid "Questionnaire Responses"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:472
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:473
 msgid "Back to Answers Overview"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:480
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:481
 msgid "Event edit page"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:488
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:489
 msgid "Post entry"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:505
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:572
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:506
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:573
 msgid "Export"
 msgstr ""
 
 #. translators: %s: group name
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:519
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:520
 #, js-format
 msgid "Group: %s"
 msgstr ""
 
 #. translators: %d: number of participants
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:534
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:535
 #, js-format
 msgid "%d participant could not be added."
 msgid_plural "%d participants could not be added."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:577
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:578
 msgid "Columns"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:581
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:582
 msgid "All columns"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:585
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:586
 msgid "Handpicked columns"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:610
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:611
 msgid "Format"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:614
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:615
 msgid "Markdown"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:617
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:618
 msgid "CSV"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:619
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:620
 msgid "One line per person"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:647
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:648
 msgid "Close"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:655
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:656
 msgid "Download CSV"
 msgstr ""
 
-#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:663
+#: src/Admin/questionnaire-responses/QuestionnaireResponses.js:664
 msgid "Copy to clipboard"
 msgstr ""
 
 #. translators: 1: number of the ticket within its purchase, 2: short ticket reference
-#: src/Admin/submission-detail/SubmissionDetail.js:34
+#: src/Admin/submission-detail/SubmissionDetail.js:35
 #, js-format
 msgid "Ticket %1$d (%2$s)"
 msgstr ""
 
 #. translators: %s: ticket label, e.g. "Ticket 1 (AE2671B5)"
-#: src/Admin/submission-detail/SubmissionDetail.js:42
+#: src/Admin/submission-detail/SubmissionDetail.js:43
 #, js-format
 msgid "%s — attached automatically because the answers predate per-ticket answers. Check that they belong to this ticket."
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:50
+#: src/Admin/submission-detail/SubmissionDetail.js:51
 msgid "No ticket — these answers predate per-ticket answers and no matching ticket was found. Check which ticket they belong to."
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:56
+#: src/Admin/submission-detail/SubmissionDetail.js:57
 msgid "No ticket — the ticket these answers belonged to was removed. Check whether they still apply."
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:97
+#: src/Admin/submission-detail/SubmissionDetail.js:98
 msgid "View file"
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:137
+#: src/Admin/submission-detail/SubmissionDetail.js:138
 #: src/Admin/utils/submission-markdown.js:40
 msgid "Yes"
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:138
+#: src/Admin/submission-detail/SubmissionDetail.js:139
 #: src/Admin/utils/submission-markdown.js:41
 msgid "No"
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:217
+#: src/Admin/submission-detail/SubmissionDetail.js:218
 msgid "The event could not be changed. Try again."
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:309
+#: src/Admin/submission-detail/SubmissionDetail.js:310
 msgid "Markdown copied to clipboard. Paste into Google Docs."
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:326
+#: src/Admin/submission-detail/SubmissionDetail.js:327
 msgid "No submission ID provided."
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:375
+#: src/Admin/submission-detail/SubmissionDetail.js:376
 msgid "Form Submission"
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:378
+#: src/Admin/submission-detail/SubmissionDetail.js:379
 msgid "Copy markdown"
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:394
+#: src/Admin/submission-detail/SubmissionDetail.js:395
 msgid "Submission Info"
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:416
+#: src/Admin/submission-detail/SubmissionDetail.js:417
 msgid "Submitted by"
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:447
+#: src/Admin/submission-detail/SubmissionDetail.js:448
 msgid "Ticket"
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:461
+#: src/Admin/submission-detail/SubmissionDetail.js:462
 msgid "Answers"
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:466
+#: src/Admin/submission-detail/SubmissionDetail.js:467
 msgid "No answers recorded."
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:474
+#: src/Admin/submission-detail/SubmissionDetail.js:475
 #: src/blocks/fair-form-conditional/editor.js:57
 msgid "Question"
 msgstr ""
 
-#: src/Admin/submission-detail/SubmissionDetail.js:475
+#: src/Admin/submission-detail/SubmissionDetail.js:476
 msgid "Answer"
 msgstr ""
 

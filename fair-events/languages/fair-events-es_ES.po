@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: Spanish\n"
 "Last-Translator: Marcin Wosinek <marcin@wosinek.net>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-25T12:27:13+00:00\n"
+"PO-Revision-Date: 2027-01-02T05:33:45+00:00\n"
 "POT-Creation-Date: 2025-10-08T07:54:03+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: Fair Events 0.3.2\n"
@@ -41,11 +41,11 @@ msgstr "Marcin Wosinek"
 msgid "https://github.com/marcin-wosinek"
 msgstr "https://github.com/marcin-wosinek"
 
-#: fair-events.php:205
+#: fair-events.php:209
 msgid "Fair Event: Start Date"
 msgstr "Fair Event: Fecha de inicio"
 
-#: fair-events.php:209
+#: fair-events.php:213
 msgid "Fair Event: End Date"
 msgstr "Fair Event: Fecha de fin"
 
@@ -283,11 +283,11 @@ msgstr "Crear copia"
 
 #: src/Admin/CopyEventPage.php:348
 #: src/Admin/calendar/components/QuickEventModal.js:594
-#: src/Admin/components/ConfirmActionModal.js:96
+#: src/Admin/components/ConfirmActionModal.js:98
 #: src/Admin/components/InlineVenueCreator.js:95
-#: src/Admin/manage-event/CashOperationForm.js:401
+#: src/Admin/manage-event/CashOperationForm.js:497
 #: src/Admin/manage-event/EditInstancesModal.js:83
-#: src/Admin/manage-event/EventSignups.js:1876
+#: src/Admin/manage-event/EventSignups.js:1952
 #: src/Admin/manage-event/ManageEventApp.js:1822
 #: src/Admin/manage-event/SeriesModal.js:570
 #: src/Admin/manage-event/SignupEditModal.js:366
@@ -296,7 +296,7 @@ msgstr "Crear copia"
 #: src/Admin/payment-history/FindingModal.js:996
 #: src/Admin/settings/PaymentModeControl.js:162
 #: src/Admin/venues/VenuesApp.js:1069
-#: ../fair-events-shared/src/TicketEditModal.js:769
+#: ../fair-events-shared/src/TicketEditModal.js:787
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -393,7 +393,7 @@ msgstr "ID de entrada que debe contener datos del evento."
 #: src/API/EventDatesController.php:273
 #: src/API/EventDatesController.php:284
 #: src/API/EventDatesController.php:334
-#: src/API/EventDatesController.php:2466
+#: src/API/EventDatesController.php:2481
 msgid "Unique identifier for the event date."
 msgstr "Identificador único para la fecha del evento."
 
@@ -699,21 +699,22 @@ msgstr "No se pudieron crear los datos del evento."
 #: src/API/EventDatesController.php:2281
 #: src/API/EventDatesController.php:2311
 #: src/API/EventDatesController.php:2348
-#: src/API/EventDatesController.php:2585
+#: src/API/EventDatesController.php:2600
 #: src/API/EventFinanceSummaryController.php:91
 #: src/API/EventScheduleController.php:125
 #: src/API/EventScheduleController.php:145
 #: src/API/EventStatisticsController.php:144
-#: src/API/GetTicketsController.php:632
-#: src/API/GetTicketsController.php:641
-#: src/API/GetTicketsController.php:1853
-#: src/API/GetTicketsController.php:1862
+#: src/API/GetTicketsController.php:643
+#: src/API/GetTicketsController.php:652
+#: src/API/GetTicketsController.php:1422
+#: src/API/GetTicketsController.php:1431
 #: src/API/TicketsController.php:122
 #: src/API/TicketsController.php:143
 #: src/API/TicketsController.php:303
 #: src/Services/CampaignFacts.php:255
 #: src/Services/CompleteCampaignFacts.php:88
 #: src/Services/EventDateDeletion.php:250
+#: src/Services/TicketCreation.php:717
 msgid "Event date not found."
 msgstr "Fecha del evento no encontrada."
 
@@ -751,31 +752,37 @@ msgstr "Fecha no válida."
 msgid "The Fair Finance plugin is required to manage a budget link."
 msgstr "El plugin Fair Finance es necesario para gestionar un vínculo de presupuesto."
 
-#: src/API/EventDatesController.php:2366
+#: src/API/EventDatesController.php:2367
 msgid "Budget not found."
 msgstr "Presupuesto no encontrado."
 
-#: src/API/EventDatesController.php:2375
+#. translators: %s: budget name
+#: src/API/EventDatesController.php:2379
+#, php-format
+msgid "The budget “%s” is archived. Reactivate it in Fair Finance or choose an active budget."
+msgstr "El presupuesto «%s» está archivado. Reactívalo en Fair Finance o elige un presupuesto activo."
+
+#: src/API/EventDatesController.php:2390
 msgid "This event has no linked page, so it cannot store a budget."
 msgstr "Este evento no tiene una página vinculada, por lo que no puede almacenar un presupuesto."
 
-#: src/API/EventDatesController.php:2423
+#: src/API/EventDatesController.php:2438
 msgid "This date is part of a series. Edit the message on the series."
 msgstr "Esta fecha forma parte de una serie. Edita el mensaje en la serie."
 
-#: src/API/EventDatesController.php:2431
+#: src/API/EventDatesController.php:2446
 msgid "The message could not be saved."
 msgstr "El mensaje no se pudo guardar."
 
-#: src/API/EventDatesController.php:2531
+#: src/API/EventDatesController.php:2546
 msgid "This date is part of a series. Edit the thank-you message on the series."
 msgstr "Esta fecha es parte de una serie. Edita el mensaje de agradecimiento en la serie."
 
-#: src/API/EventDatesController.php:2539
+#: src/API/EventDatesController.php:2554
 msgid "The thank-you message could not be saved."
 msgstr "No se pudo guardar el mensaje de agradecimiento."
 
-#: src/API/EventDatesController.php:3024
+#: src/API/EventDatesController.php:3039
 msgid "You do not have permission to manage this event's booking message."
 msgstr "No tienes permiso para gestionar el mensaje de reserva de este evento."
 
@@ -1032,52 +1039,37 @@ msgstr "Día del evento"
 msgid "%s day of the event"
 msgstr "%s día del evento"
 
-#: src/API/GetTicketsController.php:557
+#: src/API/GetTicketsController.php:566
 msgid "Thank you!"
 msgstr "¡Gracias!"
 
-#: src/API/GetTicketsController.php:608
+#: src/API/GetTicketsController.php:619
 #: src/API/PaymentWebhookController.php:142
 msgid "Too many requests. Please try again later."
 msgstr "Demasiadas solicitudes. Inténtalo de nuevo más tarde."
 
-#: src/API/GetTicketsController.php:702
-#: src/API/GetTicketsController.php:2462
-msgid "Invalid ticket type."
-msgstr "Tipo de entrada no válido."
-
-#: src/API/GetTicketsController.php:709
-msgid "This ticket type is no longer available."
-msgstr "Este tipo de entrada ya no está disponible."
-
-#: src/API/GetTicketsController.php:756
-#: src/API/GetTicketsController.php:1723
-#: src/API/GetTicketsController.php:1732
-#: src/API/GetTicketsController.php:2505
-msgid "This ticket type is not currently on sale."
-msgstr "Este tipo de entrada no está actualmente a la venta."
-
+#. translators: %s: event name
 #. translators: %s: occurrence date/time label
-#: src/API/GetTicketsController.php:802
-#: src/API/GetTicketsController.php:2520
+#: src/API/GetTicketsController.php:751
+#: src/API/GetTicketsController.php:1911
 #, php-format
 msgid "Ticket for %s"
 msgstr "Entrada para %s"
 
 #. translators: %d: event date ID
-#: src/API/GetTicketsController.php:807
+#: src/API/GetTicketsController.php:756
 #, php-format
 msgid "Ticket for event #%d"
 msgstr "Entrada para el evento #%d"
 
-#: src/API/GetTicketsController.php:841
-#: src/API/GetTicketsController.php:2535
-#: src/API/GetTicketsController.php:4171
+#: src/API/GetTicketsController.php:779
+#: src/API/GetTicketsController.php:1925
+#: src/API/GetTicketsController.php:3518
 msgid "Paid tickets are not available because online payments are not configured."
 msgstr "Los tickets de pago no están disponibles porque los pagos en línea no están configurados."
 
 #. translators: %d: most tickets one purchase may hold
-#: src/API/GetTicketsController.php:1029
+#: src/API/GetTicketsController.php:958
 #, php-format
 msgid "You can buy at most %d ticket in one purchase."
 msgid_plural "You can buy at most %d tickets in one purchase."
@@ -1085,236 +1077,178 @@ msgstr[0] "Puedes comprar como máximo %d entrada en una compra."
 msgstr[1] "Puedes comprar como máximo %d entradas en una compra."
 
 #. translators: %d: most dates one purchase may hold
-#: src/API/GetTicketsController.php:1044
+#: src/API/GetTicketsController.php:973
 #, php-format
 msgid "You can choose at most %d date in one purchase."
 msgid_plural "You can choose at most %d dates in one purchase."
 msgstr[0] "Puedes elegir como máximo %d fecha en una compra."
 msgstr[1] "Puedes elegir como máximo %d fechas en una compra."
 
-#: src/API/GetTicketsController.php:1102
+#: src/API/GetTicketsController.php:1031
 msgid "Registering another person is not available from a personal link or while signed in."
 msgstr "Registrar a otra persona no está disponible desde un enlace personal o mientras has iniciado sesión."
 
-#: src/API/GetTicketsController.php:1175
-msgid "Failed to save signup. Please try again."
-msgstr "No se pudo guardar el registro. Inténtalo de nuevo."
-
-#: src/API/GetTicketsController.php:1207
-msgid "This purchase was already submitted with different details. Reload the page and try again."
-msgstr "Esta compra ya fue enviada con detalles diferentes. Recarga la página e intenta de nuevo."
-
-#: src/API/GetTicketsController.php:1332
+#: src/API/GetTicketsController.php:1105
 #: src/blocks/event-signup/frontend.js:3832
 msgid "You have successfully registered! A confirmation email is on its way."
 msgstr "¡Te has registrado correctamente! Un correo de confirmación está en camino."
 
-#: src/API/GetTicketsController.php:1440
+#: src/API/GetTicketsController.php:1212
 msgid "Your payment is being processed. You will receive a confirmation email once it is complete."
 msgstr "Tu pago se está procesando. Recibirás un correo de confirmación cuando se complete."
 
-#: src/API/GetTicketsController.php:1583
+#: src/API/GetTicketsController.php:1332
 msgid "Your purchase could not be recorded right now. Please try again in a moment."
 msgstr "Tu compra no se pudo registrar en este momento. Por favor, inténtalo de nuevo en un momento."
 
-#: src/API/GetTicketsController.php:1600
-msgid "This purchase has ended and can no longer be paid. Submit the form again to start a new one."
-msgstr "Esta compra ha finalizado y ya no se puede pagar. Envía el formulario de nuevo para iniciar una nueva."
-
-#: src/API/GetTicketsController.php:1613
-msgid "This purchase is still being processed. Please wait a moment and try again."
-msgstr "Esta compra aún se está procesando. Espera un momento e intenta de nuevo."
-
-#: src/API/GetTicketsController.php:1640
-msgid "Send activities either for each ticket or for a single ticket, not both."
-msgstr "Envía actividades para cada entrada o para una sola entrada, no ambas."
-
-#: src/API/GetTicketsController.php:1647
-#: src/API/GetTicketsController.php:1658
-msgid "Choose the activities for each ticket."
-msgstr "Elige las actividades para cada entrada."
-
-#: src/API/GetTicketsController.php:1696
-#: src/Services/ActivitySelection.php:188
-msgid "One of the selected activities is not available for this event."
-msgstr "Una de las actividades seleccionadas no está disponible para este evento."
-
-#: src/API/GetTicketsController.php:1740
-msgid "The prices changed while you were filling in the form. Check the updated prices and submit again."
-msgstr "Los precios cambiaron mientras rellenabas el formulario. Comprueba los precios actualizados y envía de nuevo."
-
 #. translators: %s: activity name
-#: src/API/GetTicketsController.php:1797
+#: src/API/GetTicketsController.php:1377
 #: src/Services/ActivitySelection.php:211
 #, php-format
 msgid "\"%s\" is not currently on sale. Reload the page and choose again."
 msgstr "«%s» no está actualmente a la venta. Recarga la página y elige de nuevo."
 
 #. translators: %s: question key
-#: src/API/GetTicketsController.php:2263
+#: src/API/GetTicketsController.php:1776
 #, php-format
 msgid "The question key %s is answered more than once. Please let the organizer know."
 msgstr "La clave de pregunta %s se ha respondido más de una vez. Por favor, avisa al organizador."
 
-#: src/API/GetTicketsController.php:2335
-#: src/Admin/shared-signup-blocks/index.js:43
-msgid "Event Signup"
-msgstr "Registro de evento"
-
-#: src/API/GetTicketsController.php:2450
-msgid "Please select at least one occurrence."
-msgstr "Selecciona al menos una ocurrencia."
-
-#: src/API/GetTicketsController.php:2473
-msgid "One of the selected occurrences is not valid for this ticket."
-msgstr "Una de las ocurrencias seleccionadas no es válida para esta entrada."
-
-#. translators: %d: minimum number of occurrences required
-#: src/API/GetTicketsController.php:2486
-#: src/blocks/event-signup/frontend.js:3546
-#, js-format, php-format
-msgid "Please select at least %d occurrence."
-msgid_plural "Please select at least %d occurrences."
-msgstr[0] "Selecciona al menos %d ocurrencia."
-msgstr[1] "Selecciona al menos %d ocurrencias."
-
 #. translators: %s: event name
-#: src/API/GetTicketsController.php:2563
+#: src/API/GetTicketsController.php:1953
 #, php-format
 msgid "Tickets for %s"
 msgstr "Tiques para %s"
 
 #. translators: %d: event date ID
-#: src/API/GetTicketsController.php:2568
+#: src/API/GetTicketsController.php:1958
 #, php-format
 msgid "Tickets for event #%d"
 msgstr "Entradas para el evento #%d"
 
-#: src/API/GetTicketsController.php:2982
-#: src/Services/TicketRefunds.php:1141
+#: src/API/GetTicketsController.php:2343
+#: src/Services/TicketRefunds.php:1129
+#: src/Services/TicketRevocation.php:359
 msgid "Ticket not found."
 msgstr "Entrada no encontrada."
 
-#: src/API/GetTicketsController.php:3386
-#: src/API/GetTicketsController.php:3485
-#: src/API/GetTicketsController.php:3820
-msgid "Signup not found."
-msgstr "Inscripción no encontrada."
-
-#: src/API/GetTicketsController.php:3395
-msgid "A ticket of this registration has a refund in progress. Wait for its outcome before deleting the registration."
-msgstr "Un ticket de este registro tiene un reembolso en progreso. Espera a que se resuelva antes de eliminar el registro."
-
-#: src/API/GetTicketsController.php:3403
-msgid "Failed to delete signup."
-msgstr "No se pudo eliminar la inscripción."
-
-#: src/API/GetTicketsController.php:3432
+#: src/API/GetTicketsController.php:2779
 msgid "Change the name separately from the date or ticket type."
 msgstr "Cambia el nombre por separado de la fecha o el tipo de entrada."
 
-#: src/API/GetTicketsController.php:3441
+#: src/API/GetTicketsController.php:2788
 msgid "Enter a name."
 msgstr "Introduce un nombre."
 
-#: src/API/GetTicketsController.php:3451
-#: src/API/GetTicketsController.php:3602
+#: src/API/GetTicketsController.php:2798
+#: src/API/GetTicketsController.php:2949
 #: src/Admin/manage-event/SignupEditModal.js:220
 msgid "Failed to update signup."
 msgstr "Error al actualizar la inscripción."
 
-#: src/API/GetTicketsController.php:3503
+#: src/API/GetTicketsController.php:2832
+#: src/API/GetTicketsController.php:3167
+#: src/Services/RegistrationRemoval.php:110
+msgid "Signup not found."
+msgstr "Inscripción no encontrada."
+
+#: src/API/GetTicketsController.php:2850
 msgid "A ticket of this registration has a refund in progress. Wait for its outcome before changing the registration."
 msgstr "Un ticket de este registro tiene un reembolso en curso. Espera a su resultado antes de cambiar el registro."
 
-#: src/API/GetTicketsController.php:3514
+#: src/API/GetTicketsController.php:2861
 msgid "Choose either a new date or a new ticket type."
 msgstr "Elige una fecha nueva o un tipo de entrada nuevo."
 
-#: src/API/GetTicketsController.php:3525
+#: src/API/GetTicketsController.php:2872
+#: src/Services/TicketActivityChange.php:627
+#: src/Services/TicketCreation.php:720
+#: src/Services/TicketMove.php:450
 msgid "Enter a reason for going over capacity."
 msgstr "Introduce un motivo para exceder la capacidad."
 
-#: src/API/GetTicketsController.php:3553
+#: src/API/GetTicketsController.php:2900
 msgid "The chosen date is not another active date of this series."
 msgstr "La fecha elegida no es otra fecha activa de esta serie."
 
-#: src/API/GetTicketsController.php:3554
+#: src/API/GetTicketsController.php:2901
 msgid "The chosen ticket type is not available for this signup."
 msgstr "El tipo de entrada elegido no está disponible para este registro."
 
-#: src/API/GetTicketsController.php:3595
-#: src/API/GetTicketsController.php:3878
+#: src/API/GetTicketsController.php:2942
+#: src/API/GetTicketsController.php:3225
 msgid "Only confirmed signups can be moved or given another ticket type."
 msgstr "Solo se pueden mover las inscripciones confirmadas o asignarles otro tipo de entrada."
 
 #. translators: 1: event date, ticket type or activity name, 2: places taken after the change, 3: capacity
-#: src/API/GetTicketsController.php:3648
-#: ../fair-events-shared/src/TicketEditModal.js:101
-#, js-format, php-format
+#: src/API/GetTicketsController.php:2995
+#: src/Services/AtomicSave.php:97
+#: ../fair-events-shared/src/TicketEditModal.js:102
+#, js-format,php-format
 msgid "%1$s would have %2$d of %3$d place taken."
 msgid_plural "%1$s would have %2$d of %3$d places taken."
 msgstr[0] "%1$s tendría %2$d de %3$d plaza ocupada."
 msgstr[1] "%1$s tendría %2$d de %3$d plazas ocupadas."
 
-#: src/API/GetTicketsController.php:3865
+#: src/API/GetTicketsController.php:3212
 msgid "Tickets in this purchase have been given their own types. Edit each ticket instead."
 msgstr "Los tickets de esta compra tienen sus propios tipos. Edita cada ticket en su lugar."
 
-#: src/API/GetTicketsController.php:3897
+#: src/API/GetTicketsController.php:3244
+#: src/Services/TicketMove.php:448
 msgid "A whole-series ticket covers every date and cannot be moved."
 msgstr "Una entrada de toda la serie cubre todas las fechas y no se puede mover."
 
-#: src/API/GetTicketsController.php:3916
+#: src/API/GetTicketsController.php:3263
 msgid "This event has no other dates to move the signup to."
 msgstr "Este evento no tiene otras fechas a las que mover la inscripción."
 
-#: src/API/GetTicketsController.php:3947
+#: src/API/GetTicketsController.php:3294
 msgid "This signup has no ticket type to change."
 msgstr "Esta inscripción no tiene tipo de entrada para cambiar."
 
-#: src/API/GetTicketsController.php:3981
-#: src/API/GetTicketsController.php:4070
-#: src/API/GetTicketsController.php:4102
-#: src/API/GetTicketsController.php:4366
-#: src/Payments/StandaloneCheckout.php:621
+#: src/API/GetTicketsController.php:3328
+#: src/API/GetTicketsController.php:3417
+#: src/API/GetTicketsController.php:3449
+#: src/API/GetTicketsController.php:3714
+#: src/Payments/StandaloneCheckout.php:625
 msgid "Transaction not found."
 msgstr "Transacción no encontrada."
 
-#: src/API/GetTicketsController.php:4111
-#: src/API/GetTicketsController.php:4205
+#: src/API/GetTicketsController.php:3458
+#: src/API/GetTicketsController.php:3552
 msgid "This payment cannot be retried."
 msgstr "Este pago no se puede reintentar."
 
-#: src/API/GetTicketsController.php:4120
+#: src/API/GetTicketsController.php:3467
 msgid "This payment is not retriable from this endpoint."
 msgstr "Este pago no se puede reintentar desde este endpoint."
 
-#: src/API/GetTicketsController.php:4140
-#: src/API/GetTicketsController.php:4332
-#: src/API/GetTicketsController.php:4343
+#: src/API/GetTicketsController.php:3487
+#: src/API/GetTicketsController.php:3680
+#: src/API/GetTicketsController.php:3691
 msgid "This payment is missing context needed to retry."
 msgstr "Este pago no tiene el contexto necesario para reintentar."
 
-#: src/API/GetTicketsController.php:4163
+#: src/API/GetTicketsController.php:3510
 msgid "This payment session has expired. Please start over."
 msgstr "Esta sesión de pago ha caducado. Por favor, comienza de nuevo."
 
-#: src/API/GetTicketsController.php:4215
+#: src/API/GetTicketsController.php:3562
 msgid "Original line items could not be loaded."
 msgstr "No se pudieron cargar los artículos de línea originales."
 
-#: src/API/GetTicketsController.php:4375
+#: src/API/GetTicketsController.php:3723
 msgid "This payment is not manageable from this endpoint."
 msgstr "Este pago no se puede gestionar desde este endpoint."
 
-#: src/API/GetTicketsController.php:4384
-#: src/API/GetTicketsController.php:4416
-#: src/API/GetTicketsController.php:4425
+#: src/API/GetTicketsController.php:3732
+#: src/API/GetTicketsController.php:3764
+#: src/API/GetTicketsController.php:3773
 msgid "This payment could not be cancelled safely. Please try again."
 msgstr "No se pudo cancelar este pago de forma segura. Intenta de nuevo."
 
-#: src/API/GetTicketsController.php:4394
+#: src/API/GetTicketsController.php:3742
 msgid "We could not verify the payment status. Please try again."
 msgstr "No pudimos verificar el estado del pago. Intenta de nuevo."
 
@@ -1492,6 +1426,10 @@ msgstr "Este idioma no está configurado en Polylang."
 msgid "You do not have permission to refund tickets."
 msgstr "No tienes permiso para reembolsar tickets."
 
+#: src/API/TicketRevocationsController.php:84
+msgid "You do not have permission to cancel tickets."
+msgstr "No tienes permiso para cancelar entradas."
+
 #: src/API/TicketsController.php:312
 msgid "Invalid import payload."
 msgstr "Carga útil de importación no válida."
@@ -1648,7 +1586,7 @@ msgstr "Ver evento"
 
 #. translators: %d: number of days
 #: src/blocks/event-info/render.php:102
-#, js-format, php-format
+#, js-format,php-format
 msgid "Every %d days"
 msgstr "Cada %d días"
 
@@ -1660,25 +1598,25 @@ msgstr "Diariamente"
 
 #. translators: %s: day of week
 #: src/blocks/event-info/render.php:109
-#, js-format, php-format
+#, js-format,php-format
 msgid "Every 2 weeks on %s"
 msgstr "Cada 2 semanas el %s"
 
 #. translators: 1: number of weeks, 2: day of week
 #: src/blocks/event-info/render.php:113
-#, js-format, php-format
+#, js-format,php-format
 msgid "Every %1$d weeks on %2$s"
 msgstr "Cada %1$d semanas el %2$s"
 
 #. translators: %s: day of week
 #: src/blocks/event-info/render.php:116
-#, js-format, php-format
+#, js-format,php-format
 msgid "Every %s"
 msgstr "Cada %s"
 
 #. translators: %d: number of months
 #: src/blocks/event-info/render.php:121
-#, js-format, php-format
+#, js-format,php-format
 msgid "Every %d months"
 msgstr "Cada %d meses"
 
@@ -1689,7 +1627,7 @@ msgstr "Mensual"
 
 #. translators: %d: number of years
 #: src/blocks/event-info/render.php:128
-#, js-format, php-format
+#, js-format,php-format
 msgid "Every %d years"
 msgstr "Cada %d años"
 
@@ -1705,7 +1643,7 @@ msgstr "termina a las %s"
 
 #. translators: %s: date of next occurrence
 #: src/blocks/event-info/render.php:207
-#, js-format, php-format
+#, js-format,php-format
 msgid "Next: %s"
 msgstr "Siguiente: %s"
 
@@ -1743,13 +1681,17 @@ msgstr "El bloque Precios del evento está deshabilitado — no hay precios púb
 msgid "Event Prices block is empty — every price is hidden in this block's settings."
 msgstr "El bloque de precios de eventos está vacío — todos los precios están ocultos en la configuración de este bloque."
 
+#. translators: 1: sale period start date, 2: sale period end date
+#. translators: 1: start date, 2: end date
+#. translators: 1: first day of a ticket sale period, 2: last day of the sale period. Either may be "—" when not set.
+#. translators: 1: start date and time, 2: end time or end date and time
 #. translators: 1: start date and time, 2: end time
 #: src/blocks/event-prices/render.php:117
 #: src/Admin/components/eventTiming.js:86
 #: src/Admin/manage-event/EventTickets.js:114
-#: src/Admin/manage-event/TicketDetail.js:82
-#: src/Admin/manage-event/TicketDetail.js:113
-#, js-format, php-format
+#: src/Admin/manage-event/TicketDetail.js:90
+#: src/Admin/manage-event/TicketDetail.js:121
+#, js-format,php-format
 msgid "%1$s – %2$s"
 msgstr "%1$s – %2$s"
 
@@ -2030,12 +1972,12 @@ msgstr "Apple Calendar"
 msgid "Subscribed calendars refresh on your calendar app's own schedule (often hours, not instant)."
 msgstr "Los calendarios suscritos se actualizan según el horario de tu aplicación de calendario (a menudo horas, no al instante)."
 
-#: src/blocks/events-list/render.php:166
+#: src/blocks/events-list/render.php:172
 msgid "The selected display pattern is no longer available. Choose a different pattern to display these events."
 msgstr "El patrón de visualización seleccionado ya no está disponible. Elige un patrón diferente para mostrar estos eventos."
 
-#: src/blocks/events-list/render.php:190
-#: src/blocks/events-list/render.php:195
+#: src/blocks/events-list/render.php:196
+#: src/blocks/events-list/render.php:201
 msgid "No events found."
 msgstr "No se encontraron eventos."
 
@@ -2413,22 +2355,22 @@ msgstr "Domingos"
 msgid "Both start and end times are required to add this event to a calendar."
 msgstr "Para añadir este evento a un calendario se necesitan la hora de inicio y la de finalización."
 
-#: src/Models/EventDates.php:1492
-#: src/Models/EventDates.php:2116
-#: src/Models/EventDates.php:2486
-#: src/Models/EventDates.php:2547
+#: src/Models/EventDates.php:1496
+#: src/Models/EventDates.php:2120
+#: src/Models/EventDates.php:2490
+#: src/Models/EventDates.php:2551
 #: src/Services/CampaignBookingFacts.php:329
 #: src/Services/CampaignLinkedSections.php:412
 #: src/Services/CompleteCampaignFacts.php:555
 msgid "Event data could not be read."
 msgstr "No se pudieron leer los datos del evento."
 
-#: src/Models/EventDates.php:2455
+#: src/Models/EventDates.php:2459
 #: src/Services/CompleteCampaignFacts.php:217
 msgid "The series of this event date could not be found."
 msgstr "No se pudo encontrar la serie de esta fecha de evento."
 
-#: src/Models/EventDates.php:2563
+#: src/Models/EventDates.php:2567
 msgid "The page linked to this event could not be found."
 msgstr "No se pudo encontrar la página vinculada a este evento."
 
@@ -2691,7 +2633,7 @@ msgstr "%1$d × %2$s"
 #: src/Notifications/SaleAlertFormatter.php:70
 #: src/Notifications/SaleAlertFormatter.php:185
 #: src/Services/SignupFieldsetRenderer.php:67
-#: src/Admin/manage-event/EventSignups.js:616
+#: src/Admin/manage-event/EventSignups.js:648
 #: src/Admin/manage-event/SignupExportModal.js:105
 #: src/blocks/event-signup/frontend.js:1061
 msgid "Ticket"
@@ -2895,8 +2837,8 @@ msgid "%s (incomplete)"
 msgstr "%s (incompleto)"
 
 #: src/Notifications/SalesSummaryRenderer.php:317
-msgid "Tickets sold counts the confirmed tickets bought in this period. Cancelled and refunded tickets are not counted."
-msgstr "Las entradas vendidas cuentan los tickets confirmados comprados en este período. Los tickets cancelados y reembolsados no se cuentan."
+msgid "Tickets sold counts the confirmed tickets bought in this period. Cancelled tickets are not counted. A refunded ticket counts until it is cancelled."
+msgstr "Las entradas vendidas son las entradas confirmadas compradas en este período. Las entradas canceladas no se cuentan. Una entrada reembolsada cuenta hasta que se cancela."
 
 #. translators: %s: currency code, e.g. "EUR"
 #: src/Notifications/SalesSummaryRenderer.php:319
@@ -3026,6 +2968,7 @@ msgstr "No hay ningún destino de entrega habilitado y configurado."
 msgid "Delivered: %1$d. Failed: %2$d. Unknown outcome: %3$d."
 msgstr "Entregados: %1$d. Fallidos: %2$d. Resultado desconocido: %3$d."
 
+#. translators: %s: attendee first name
 #. translators: %s: buyer first name
 #: src/Notifications/ThankYouDispatcher.php:367
 #: src/Services/EmailService.php:84
@@ -3046,6 +2989,7 @@ msgstr "%1$s, %3$s de %2$s"
 msgid "No events are scheduled for %s."
 msgstr "No hay eventos programados para %s."
 
+#. translators: %s: source host, e.g. "instagram.com".
 #. translators: %s: source domain, e.g. "example.com".
 #: src/Notifications/WeeklyEmailRenderer.php:198
 #: src/Notifications/WeeklyEmailRenderer.php:206
@@ -3112,46 +3056,46 @@ msgid "Display event with time range and title"
 msgstr "Mostrar evento con rango de tiempo y título"
 
 #: src/Payments/PaymentGateway.php:223
-#: src/Payments/StandaloneCheckout.php:603
+#: src/Payments/StandaloneCheckout.php:607
 msgid "Online payment is temporarily unavailable. Please try again later or contact the organizer."
 msgstr "El pago en línea no está disponible temporalmente. Intenta de nuevo más tarde o contacta al organizador."
 
-#: src/Payments/StandaloneCheckout.php:85
+#: src/Payments/StandaloneCheckout.php:86
 msgid "The price of this purchase changed while it was being prepared. Please try again."
 msgstr "El precio de esta compra cambió mientras se estaba preparando. Intenta de nuevo."
 
 #. translators: %d: payment number
-#: src/Payments/StandaloneCheckout.php:413
+#: src/Payments/StandaloneCheckout.php:417
 #: src/Admin/payment-history/FindingsPanel.js:81
-#, js-format, php-format
+#, js-format,php-format
 msgid "Payment #%d"
 msgstr "Pago #%d"
 
-#: src/Payments/StandaloneCheckout.php:443
+#: src/Payments/StandaloneCheckout.php:447
 msgid "Application fee"
 msgstr "Comisión de aplicación"
 
-#: src/Payments/StandaloneCheckout.php:583
+#: src/Payments/StandaloneCheckout.php:587
 msgid "The connected Mollie profile has no suitable payment method enabled."
 msgstr "El perfil de Mollie conectado no tiene ningún método de pago adecuado habilitado."
 
-#: src/Payments/StandaloneCheckout.php:584
+#: src/Payments/StandaloneCheckout.php:588
 msgid "Mollie did not accept the payment, or could not be reached."
 msgstr "Mollie no aceptó el pago, o no se pudo acceder a él."
 
-#: src/Payments/StandaloneCheckout.php:587
+#: src/Payments/StandaloneCheckout.php:591
 msgid "Mollie dashboard"
 msgstr "Panel de Mollie"
 
-#: src/Payments/StandaloneCheckout.php:594
+#: src/Payments/StandaloneCheckout.php:598
 msgid "The payment could not be started. Please try again later or contact the organizer."
 msgstr "El pago no se pudo iniciar. Intenta de nuevo más tarde o contacta al organizador."
 
-#: src/Payments/StandaloneCheckout.php:612
+#: src/Payments/StandaloneCheckout.php:616
 msgid "The payment could not be prepared. Please try again."
 msgstr "No se pudo preparar el pago. Inténtalo de nuevo."
 
-#: src/Payments/StandaloneCheckout.php:630
+#: src/Payments/StandaloneCheckout.php:634
 msgid "This payment can no longer be continued."
 msgstr "Este pago ya no se puede continuar."
 
@@ -3170,7 +3114,7 @@ msgid "Only a paid payment can be refunded."
 msgstr "Solo se puede reembolsar un pago realizado."
 
 #: src/Payments/StandaloneRefunds.php:395
-#: src/Services/TicketRefunds.php:1182
+#: src/Services/TicketRefunds.php:1170
 msgid "The payment has no Mollie payment to refund."
 msgstr "El pago no tiene un pago de Mollie para reembolsar."
 
@@ -3360,6 +3304,11 @@ msgid_plural "Please select no more than %d extensions."
 msgstr[0] "Selecciona no más de %d extensión."
 msgstr[1] "Selecciona no más de %d extensiones."
 
+#: src/Services/ActivitySelection.php:188
+#: src/Services/TicketEligibility.php:307
+msgid "One of the selected activities is not available for this event."
+msgstr "Una de las actividades seleccionadas no está disponible para este evento."
+
 #. translators: %s: activity name
 #: src/Services/ActivitySelection.php:197
 #, php-format
@@ -3368,7 +3317,7 @@ msgstr "«%s» no se ofrece con esta entrada. Recarga la página y elige de nuev
 
 #. translators: %s: activity name
 #: src/Services/ActivitySelection.php:222
-#: src/Services/TicketCapacity.php:825
+#: src/Services/TicketCapacity.php:866
 #, php-format
 msgid "\"%s\" is full."
 msgstr "«%s» está completo."
@@ -3378,7 +3327,7 @@ msgstr "«%s» está completo."
 #: src/Services/SignupFieldsetRenderer.php:256
 #: src/blocks/event-signup/frontend.js:3127
 #: src/blocks/event-signup/frontend.js:3594
-#, js-format, php-format
+#, js-format,php-format
 msgid "Please select at least %d activity to sign up."
 msgid_plural "Please select at least %d activities to sign up."
 msgstr[0] "Selecciona al menos %d actividad para inscribirte."
@@ -3417,6 +3366,27 @@ msgstr "El lugar de este evento no tiene nombre."
 #: src/Services/CampaignSnapshot.php:187
 msgid "The event facts could not be read consistently. Try again later."
 msgstr "Los datos del evento no se pudieron leer de forma consistente. Intenta más tarde."
+
+#: src/Services/CheckoutCompletion.php:175
+#: src/Admin/shared-signup-blocks/index.js:43
+msgid "Event Signup"
+msgstr "Registro de evento"
+
+#: src/Services/CheckoutReservation.php:99
+msgid "Failed to save signup. Please try again."
+msgstr "No se pudo guardar el registro. Inténtalo de nuevo."
+
+#: src/Services/CheckoutReservation.php:132
+msgid "This purchase was already submitted with different details. Reload the page and try again."
+msgstr "Esta compra ya fue enviada con detalles diferentes. Recarga la página e intenta de nuevo."
+
+#: src/Services/CheckoutReservation.php:200
+msgid "This purchase has ended and can no longer be paid. Submit the form again to start a new one."
+msgstr "Esta compra ha finalizado y ya no se puede pagar. Envía el formulario de nuevo para iniciar una nueva."
+
+#: src/Services/CheckoutReservation.php:213
+msgid "This purchase is still being processed. Please wait a moment and try again."
+msgstr "Esta compra aún se está procesando. Espera un momento e intenta de nuevo."
 
 #: src/Services/ClosedSalesPatternDefaults.php:224
 #: src/Admin/shared-signup-blocks/ClosedSalesPatternsSection.js:161
@@ -3883,10 +3853,18 @@ msgstr "Descargar la versión"
 msgid "Read the upgrade guide"
 msgstr "Leer la guía de actualización"
 
+#: src/Services/RegistrationRemoval.php:127
+msgid "A ticket of this registration has a refund in progress. Wait for its outcome before deleting the registration."
+msgstr "Un ticket de este registro tiene un reembolso en progreso. Espera a que se resuelva antes de eliminar el registro."
+
+#: src/Services/RegistrationRemoval.php:260
+msgid "Failed to delete signup."
+msgstr "No se pudo eliminar la inscripción."
+
 #: src/Services/SharedSignupBlocks.php:235
 #: src/Services/SharedSignupBlocks.php:255
 #: src/Services/SharedSignupBlocks.php:317
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:293
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:414
 msgid "The shared signup blocks could not be saved. Please try again."
 msgstr "No se pudieron guardar los bloques de registro compartidos. Por favor, inténtalo de nuevo."
 
@@ -3910,7 +3888,8 @@ msgstr "Los bloques de registro compartidos contienen contenido que no es un blo
 
 #. translators: %s: block name, e.g. core/image
 #: src/Services/SharedSignupBlocks.php:711
-#, php-format
+#: src/Admin/shared-signup-blocks/markup.js:339
+#, js-format,php-format
 msgid "The \"%s\" block can't be used in shared signup blocks. Use text blocks and Fair Form questions only."
 msgstr "El bloque «%s» no se puede usar en bloques de registro compartidos. Usa solo bloques de texto y preguntas de Fair Form."
 
@@ -3919,22 +3898,26 @@ msgid "The shared signup blocks contain too many blocks. Remove some blocks and 
 msgstr "Los bloques de registro compartidos contienen demasiados bloques. Elimina algunos bloques e inténtalo de nuevo."
 
 #: src/Services/SharedSignupBlocks.php:727
+#: src/Admin/shared-signup-blocks/markup.js:537
 msgid "Every shared question needs a question key."
 msgstr "Toda pregunta compartida necesita una clave de pregunta."
 
 #. translators: %s: question key
 #: src/Services/SharedSignupBlocks.php:733
-#, php-format
+#: src/Admin/shared-signup-blocks/markup.js:491
+#, js-format,php-format
 msgid "Two shared questions use the key \"%s\". Give each question its own key."
 msgstr "Dos preguntas compartidas utilizan la clave «%s». Asigna a cada pregunta su propia clave."
 
 #: src/Services/SharedSignupBlocks.php:745
+#: src/Admin/shared-signup-blocks/markup.js:362
 msgid "Shared conditional sections can only depend on another shared question."
 msgstr "Las secciones condicionales compartidas solo pueden depender de otra pregunta compartida."
 
 #. translators: %s: question key
 #: src/Services/SharedSignupBlocks.php:827
-#, php-format
+#: src/Admin/shared-signup-blocks/markup.js:509
+#, js-format,php-format
 msgid "A shared conditional section depends on \"%s\", which is not a shared question. Choose a shared question for it."
 msgstr "Una sección condicional compartida depende de «%s», que no es una pregunta compartida. Elige una pregunta compartida para ella."
 
@@ -4014,20 +3997,120 @@ msgstr "Este formulario de inscripción está desactualizado. Recarga la página
 msgid "Thank you for joining %s"
 msgstr "Gracias por unirte a %s"
 
+#: src/Services/TicketActivityChange.php:619
+#: src/Services/TicketAssignment.php:398
+#: src/Services/TicketDeletion.php:253
+#: src/Services/TicketMove.php:444
+msgid "Ticket not found for this event date."
+msgstr "Entrada no encontrada para esta fecha de evento."
+
+#: src/Services/TicketActivityChange.php:620
+#: src/Services/TicketAssignment.php:399
+#: src/Services/TicketMove.php:445
+msgid "This ticket is no longer active."
+msgstr "Esta entrada ya no está activa."
+
+#: src/Services/TicketActivityChange.php:621
+msgid "Refund pending: this ticket can’t be checked in or changed until its refund is complete or has failed."
+msgstr "Reembolso pendiente: este ticket no se puede registrar ni cambiar hasta que su reembolso se complete o falle."
+
+#: src/Services/TicketActivityChange.php:622
+#: ../fair-events-shared/src/TicketEditModal.js:507
+msgid "This ticket is awaiting payment. It can be edited once the payment is complete."
+msgstr "Este ticket está esperando pago. Se puede editar una vez que el pago se complete."
+
+#: src/Services/TicketActivityChange.php:623
+msgid "A refund of an activity you removed is in progress. Wait for its outcome before removing the activity."
+msgstr "Hay un reembolso en curso de una actividad que has quitado. Espera a conocer su resultado antes de quitar la actividad."
+
+#: src/Services/TicketActivityChange.php:624
+msgid "This ticket’s type cannot be changed."
+msgstr "No se puede cambiar el tipo de esta entrada."
+
+#: src/Services/TicketActivityChange.php:625
+msgid "The chosen ticket type is not available for this ticket."
+msgstr "El tipo de entrada elegido no está disponible para esta entrada."
+
+#: src/Services/TicketActivityChange.php:626
+msgid "One of the selected activities does not belong to this event."
+msgstr "Una de las actividades seleccionadas no pertenece a este evento."
+
+#: src/Services/TicketActivityChange.php:628
+#: src/Services/TicketAssignment.php:403
+#: src/Services/TicketCreation.php:721
+msgid "This request was already used for a different change. Reload the page and try again."
+msgstr "Esta solicitud ya se usó para un cambio diferente. Recarga la página e inténtalo de nuevo."
+
+#: src/Services/TicketActivityChange.php:629
+msgid "This ticket was being changed at the same time. Nothing was saved. Try again."
+msgstr "Esta entrada se estaba modificando al mismo tiempo. No se ha guardado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketActivityChange.php:630
+msgid "The ticket could not be saved. Nothing was changed. Try again."
+msgstr "No se ha podido guardar la entrada. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketActivityChange.php:631
+msgid "The ticket was not saved because its participant could not be checked or updated. Nothing was changed. Try again."
+msgstr "No se ha guardado la entrada porque no se ha podido comprobar o actualizar su participante. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketActivityChange.php:632
+msgid "Activities can’t be changed because this site’s database can’t undo a change that fails halfway. Ask your host to convert the Fair Events and Fair Audience tables to InnoDB. Nothing was changed."
+msgstr "No se pueden cambiar las actividades porque la base de datos de este sitio no puede deshacer un cambio que falla a medias. Pide a tu proveedor de alojamiento que convierta las tablas de Fair Events y Fair Audience a InnoDB. No se ha cambiado nada."
+
+#: src/Services/TicketAssignment.php:397
+msgid "This request can’t be repeated safely. Reload the page and try again."
+msgstr "Esta solicitud no se puede repetir con seguridad. Recarga la página e inténtalo de nuevo."
+
+#: src/Services/TicketAssignment.php:400
+msgid "The payment for this ticket was not completed in time, so it cannot be assigned."
+msgstr "El pago de esta entrada no se completó a tiempo, por lo que no se puede asignar."
+
+#: src/Services/TicketAssignment.php:401
+msgid "This ticket is checked in. Clear the check-in before assigning the ticket to someone else."
+msgstr "Esta entrada está registrada. Anula el registro antes de asignarla a otra persona."
+
+#: src/Services/TicketAssignment.php:402
+msgid "Someone else changed this ticket’s holder in the meantime. Review the change again before saving it."
+msgstr "Otra persona ha cambiado el titular de esta entrada mientras tanto. Revisa el cambio de nuevo antes de guardarlo."
+
+#: src/Services/TicketAssignment.php:404
+msgid "This ticket was being changed at the same time. Its holder was not changed. Try again."
+msgstr "Esta entrada se estaba modificando al mismo tiempo. Su titular no ha cambiado. Inténtalo de nuevo."
+
+#: src/Services/TicketAssignment.php:405
+msgid "The ticket holder could not be changed. Nothing was changed. Try again."
+msgstr "No se ha podido cambiar el titular de la entrada. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketAssignment.php:406
+msgid "The ticket holder was not changed because the participants could not be updated. Nothing was changed. Try again."
+msgstr "No se ha cambiado el titular de la entrada porque no se han podido actualizar los participantes. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketAssignment.php:407
+msgid "Ticket holders can’t be changed because this site’s database can’t undo a change that fails halfway. Ask your host to convert the Fair Events and Fair Audience tables to InnoDB. Nothing was changed."
+msgstr "No se pueden cambiar los titulares de las entradas porque la base de datos de este sitio no puede deshacer un cambio que falla a medias. Pide a tu proveedor de alojamiento que convierta las tablas de Fair Events y Fair Audience a InnoDB. No se ha cambiado nada."
+
+#: src/Services/TicketCapacity.php:636
+msgid "The change could not be saved. Nothing was changed. Try again."
+msgstr "No se ha podido guardar el cambio. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketCapacity.php:637
+msgid "We could not confirm whether the change was saved. Try again to check."
+msgstr "No hemos podido confirmar si el cambio se ha guardado. Inténtalo de nuevo para comprobarlo."
+
 #. translators: 1: activity name, 2: event date and time
-#: src/Services/TicketCapacity.php:719
+#: src/Services/TicketCapacity.php:760
 #, php-format
 msgid "%1$s on %2$s"
 msgstr "%1$s el %2$s"
 
 #. translators: 1: activity name, 2: event date and time
-#: src/Services/TicketCapacity.php:810
+#: src/Services/TicketCapacity.php:851
 #, php-format
 msgid "\"%1$s\" is full on %2$s."
 msgstr "«%1$s» está completo el %2$s."
 
 #. translators: 1: number of places still available, 2: activity name, 3: event date and time
-#: src/Services/TicketCapacity.php:816
+#: src/Services/TicketCapacity.php:857
 #, php-format
 msgid "Only %1$d place is left in \"%2$s\" on %3$s."
 msgid_plural "Only %1$d places are left in \"%2$s\" on %3$s."
@@ -4035,19 +4118,19 @@ msgstr[0] "Solo queda %1$d plaza en «%2$s» el %3$s."
 msgstr[1] "Solo quedan %1$d plazas en «%2$s» el %3$s."
 
 #. translators: 1: number of places still available, 2: activity name
-#: src/Services/TicketCapacity.php:830
+#: src/Services/TicketCapacity.php:871
 #, php-format
 msgid "Only %1$d place is left in \"%2$s\"."
 msgid_plural "Only %1$d places are left in \"%2$s\"."
 msgstr[0] "Solo queda %1$d plaza en «%2$s»."
 msgstr[1] "Solo quedan %1$d plazas en «%2$s»."
 
-#: src/Services/TicketCapacity.php:841
+#: src/Services/TicketCapacity.php:882
 msgid "This ticket type is sold out."
 msgstr "Este tipo de entrada está agotado."
 
 #. translators: %d: number of tickets still available
-#: src/Services/TicketCapacity.php:844
+#: src/Services/TicketCapacity.php:885
 #, php-format
 msgid "Only %d ticket of this type is left."
 msgid_plural "Only %d tickets of this type are left."
@@ -4055,37 +4138,77 @@ msgstr[0] "Solo queda %d entrada de este tipo."
 msgstr[1] "Solo quedan %d entradas de este tipo."
 
 #. translators: %s: event date and time
-#: src/Services/TicketCapacity.php:860
+#: src/Services/TicketCapacity.php:901
 #, php-format
 msgid "The event on %s is fully booked."
 msgstr "El evento del %s está completamente reservado."
 
 #. translators: 1: number of places still available, 2: event date and time
-#: src/Services/TicketCapacity.php:865
+#: src/Services/TicketCapacity.php:906
 #, php-format
 msgid "Only %1$d place is left for %2$s."
 msgid_plural "Only %1$d places are left for %2$s."
 msgstr[0] "Solo queda %1$d plaza para %2$s."
 msgstr[1] "Solo quedan %1$d plazas para %2$s."
 
-#: src/Services/TicketCapacity.php:871
+#: src/Services/TicketCapacity.php:912
 msgid "This event is fully booked."
 msgstr "Este evento está completamente reservado."
 
 #. translators: %d: number of places still available
-#: src/Services/TicketCapacity.php:874
+#: src/Services/TicketCapacity.php:915
 #, php-format
 msgid "Only %d place is left."
 msgid_plural "Only %d places are left."
 msgstr[0] "Solo queda %d plaza."
 msgstr[1] "Solo quedan %d plazas."
 
-#: src/Services/TicketEditRules.php:85
+#: src/Services/TicketCreation.php:718
+msgid "The chosen ticket type is not available on this event date. Nothing was changed."
+msgstr "El tipo de entrada elegido no está disponible en esta fecha del evento. No se ha cambiado nada."
+
+#: src/Services/TicketCreation.php:719
+msgid "One of the selected activities does not belong to this event. Nothing was changed."
+msgstr "Una de las actividades seleccionadas no pertenece a este evento. No se ha cambiado nada."
+
+#: src/Services/TicketCreation.php:722
+msgid "This participant was being changed at the same time. Nothing was changed. Try again."
+msgstr "Este participante se estaba modificando al mismo tiempo. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketCreation.php:723
+msgid "The ticket could not be created. Nothing was changed. Try again."
+msgstr "No se ha podido crear la entrada. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketCreation.php:724
+msgid "The ticket was not created because the participant could not be updated. Nothing was changed. Try again."
+msgstr "No se ha creado la entrada porque no se ha podido actualizar el participante. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketCreation.php:725
+msgid "Participants can’t be signed up because this site’s database can’t undo a change that fails halfway. Ask your host to convert the Fair Events and Fair Audience tables to InnoDB. Nothing was changed."
+msgstr "No se pueden inscribir participantes porque la base de datos de este sitio no puede deshacer un cambio que falla a medias. Pide a tu proveedor de alojamiento que convierta las tablas de Fair Events y Fair Audience a InnoDB. No se ha cambiado nada."
+
+#: src/Services/TicketDeletion.php:254
+msgid "Cancel this ticket before deleting it."
+msgstr "Cancela esta entrada antes de eliminarla."
+
+#: src/Services/TicketDeletion.php:255
+msgid "The ticket could not be deleted. Nothing was changed. Try again."
+msgstr "No se ha podido eliminar la entrada. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketDeletion.php:256
+msgid "The ticket was not deleted because its participants could not be updated. Nothing was changed. Try again."
+msgstr "No se ha eliminado la entrada porque no se han podido actualizar sus participantes. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketDeletion.php:257
+msgid "Tickets can’t be deleted because this site’s database can’t undo a deletion that fails halfway. Ask your host to convert the tables of the Fair plugins to InnoDB. Nothing was changed."
+msgstr "No se pueden eliminar entradas porque la base de datos de este sitio no puede deshacer una eliminación que falla a medias. Pide a tu proveedor de alojamiento que convierta las tablas de los plugins Fair a InnoDB. No se ha cambiado nada."
+
+#: src/Services/TicketEditRules.php:97
 msgid "The chosen ticket type does not allow activities, and this ticket has some."
 msgstr "El tipo de ticket elegido no permite actividades, y este ticket tiene algunas."
 
 #. translators: %d: maximum number of activities the ticket type allows
-#: src/Services/TicketEditRules.php:94
+#: src/Services/TicketEditRules.php:106
 #, php-format
 msgid "The chosen ticket type allows at most %d activity per ticket."
 msgid_plural "The chosen ticket type allows at most %d activities per ticket."
@@ -4093,142 +4216,246 @@ msgstr[0] "El tipo de entrada elegido permite como máximo %d actividad por entr
 msgstr[1] "El tipo de entrada elegido permite como máximo %d actividades por entrada."
 
 #. translators: %d: minimum number of activities the ticket type requires
-#: src/Services/TicketEditRules.php:110
+#: src/Services/TicketEditRules.php:122
 #, php-format
 msgid "The chosen ticket type requires at least %d activity per ticket."
 msgid_plural "The chosen ticket type requires at least %d activities per ticket."
 msgstr[0] "El tipo de entrada elegido requiere como mínimo %d actividad por entrada."
 msgstr[1] "El tipo de entrada elegido requiere como mínimo %d actividades por entrada."
 
-#: src/Services/TicketRefunds.php:235
+#: src/Services/TicketEligibility.php:56
+msgid "Send activities either for each ticket or for a single ticket, not both."
+msgstr "Envía actividades para cada entrada o para una sola entrada, no ambas."
+
+#: src/Services/TicketEligibility.php:103
+msgid "This ticket type is no longer available."
+msgstr "Este tipo de entrada ya no está disponible."
+
+#: src/Services/TicketEligibility.php:154
+msgid "Please select at least one occurrence."
+msgstr "Selecciona al menos una ocurrencia."
+
+#: src/Services/TicketEligibility.php:170
+msgid "One of the selected occurrences is not valid for this ticket."
+msgstr "Una de las ocurrencias seleccionadas no es válida para esta entrada."
+
+#. translators: %d: minimum number of occurrences required
+#: src/Services/TicketEligibility.php:183
+#: src/blocks/event-signup/frontend.js:3546
+#, js-format,php-format
+msgid "Please select at least %d occurrence."
+msgid_plural "Please select at least %d occurrences."
+msgstr[0] "Selecciona al menos %d ocurrencia."
+msgstr[1] "Selecciona al menos %d ocurrencias."
+
+#: src/Services/TicketEligibility.php:345
+msgid "The prices changed while you were filling in the form. Check the updated prices and submit again."
+msgstr "Los precios cambiaron mientras rellenabas el formulario. Comprueba los precios actualizados y envía de nuevo."
+
+#: src/Services/TicketEligibility.php:364
+msgid "Choose the activities for each ticket."
+msgstr "Elige las actividades para cada entrada."
+
+#: src/Services/TicketEligibility.php:377
+msgid "Invalid ticket type."
+msgstr "Tipo de entrada no válido."
+
+#: src/Services/TicketEligibility.php:390
+msgid "This ticket type is not currently on sale."
+msgstr "Este tipo de entrada no está actualmente a la venta."
+
+#: src/Services/TicketMove.php:446
+msgid "Refund pending: this ticket can’t be moved until its refund is complete or has failed."
+msgstr "Reembolso pendiente: esta entrada no se puede mover hasta que su reembolso se complete o falle."
+
+#: src/Services/TicketMove.php:447
+msgid "The payment for this ticket was not completed in time, so it cannot be moved."
+msgstr "El pago de esta entrada no se completó a tiempo, por lo que no se puede mover."
+
+#: src/Services/TicketMove.php:449
+msgid "The target date is not another active date of this recurring event."
+msgstr "La fecha de destino no es otra fecha activa de este evento recurrente."
+
+#: src/Services/TicketMove.php:451
+msgid "This request was already used for a different move. Reload the page and try again."
+msgstr "Esta solicitud ya se usó para un traslado diferente. Recarga la página e inténtalo de nuevo."
+
+#: src/Services/TicketMove.php:452
+msgid "This ticket was being changed at the same time. Nothing was moved. Try again."
+msgstr "Esta entrada se estaba modificando al mismo tiempo. No se ha movido nada. Inténtalo de nuevo."
+
+#: src/Services/TicketMove.php:453
+msgid "The ticket could not be moved. Nothing was changed. Try again."
+msgstr "No se ha podido mover la entrada. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketMove.php:454
+msgid "The ticket was not moved because the participants on its dates could not be updated. Nothing was changed. Try again."
+msgstr "No se ha movido la entrada porque no se han podido actualizar los participantes de sus fechas. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketMove.php:455
+msgid "Tickets can’t be moved because this site’s database can’t undo a move that fails halfway. Ask your host to convert the Fair Events and Fair Audience tables to InnoDB. Nothing was changed."
+msgstr "No se pueden mover entradas porque la base de datos de este sitio no puede deshacer un traslado que falla a medias. Pide a tu proveedor de alojamiento que convierta las tablas de Fair Events y Fair Audience a InnoDB. No se ha cambiado nada."
+
+#: src/Services/TicketRefunds.php:233
 msgid "Another refund of this payment is being recorded. Try again in a moment."
 msgstr "Se está registrando otro reembolso de este pago. Inténtalo de nuevo en un momento."
 
-#: src/Services/TicketRefunds.php:264
+#: src/Services/TicketRefunds.php:262
 msgid "Refund not found."
 msgstr "Reembolso no encontrado."
 
-#: src/Services/TicketRefunds.php:724
+#: src/Services/TicketRefunds.php:726
 msgid "The amount to refund changed since this was shown. Review the refund and confirm it again."
 msgstr "El importe a devolver cambió desde que se mostró. Revisa el reembolso y confirma de nuevo."
 
-#: src/Services/TicketRefunds.php:799
+#: src/Services/TicketRefunds.php:801
 msgid "The refund could not be recorded. Nothing was refunded."
 msgstr "No se pudo registrar el reembolso. No se reembolsó nada."
 
+#. translators: 1: session name, 2: ticket reference
 #. translators: 1: session name, 2: ticket reference, e.g. AE2671B5
-#: src/Services/TicketRefunds.php:1078
-#: src/Admin/manage-event/PurchasePayments.js:146
-#, js-format, php-format
+#: src/Services/TicketRefunds.php:1066
+#: src/Admin/manage-event/PurchasePayments.js:191
+#, js-format,php-format
 msgid "Refund of session %1$s on ticket %2$s"
 msgstr "Reembolso de la sesión %1$s en la entrada %2$s"
 
+#. translators: %s: ticket reference
 #. translators: %s: ticket reference, e.g. AE2671B5
-#: src/Services/TicketRefunds.php:1086
-#: src/Admin/manage-event/PurchasePayments.js:154
-#, js-format, php-format
+#: src/Services/TicketRefunds.php:1074
+#: src/Admin/manage-event/PurchasePayments.js:199
+#, js-format,php-format
 msgid "Refund of ticket %s"
 msgstr "Reembolso de entrada %s"
 
-#: src/Services/TicketRefunds.php:1154
+#: src/Services/TicketRefunds.php:1142
+#: src/Services/TicketRevocation.php:360
 msgid "Session not found."
 msgstr "Sesión no encontrada."
 
-#: src/Services/TicketRefunds.php:1169
+#: src/Services/TicketRefunds.php:1157
 msgid "Refunds need an up-to-date Fair Payments Connector with Mollie connected."
 msgstr "Los reembolsos requieren un conector Fair Payments actualizado con Mollie conectado."
 
-#: src/Services/TicketRefunds.php:1170
+#: src/Services/TicketRefunds.php:1158
 msgid "This ticket was already refunded."
 msgstr "Esta entrada ya fue reembolsada."
 
-#: src/Services/TicketRefunds.php:1171
+#: src/Services/TicketRefunds.php:1159
 msgid "A refund of this ticket is already in progress."
 msgstr "Ya hay un reembolso en curso para esta entrada."
 
-#: src/Services/TicketRefunds.php:1172
+#: src/Services/TicketRefunds.php:1160
 msgid "Only a confirmed ticket can be refunded."
 msgstr "Solo se puede reembolsar una entrada confirmada."
 
-#: src/Services/TicketRefunds.php:1173
+#: src/Services/TicketRefunds.php:1161
 msgid "This ticket was already checked in, so it can’t be refunded."
 msgstr "Esta entrada ya fue registrada, por lo que no se puede reembolsar."
 
-#: src/Services/TicketRefunds.php:1174
+#: src/Services/TicketRefunds.php:1162
 msgid "Tickets paid for several dates of a series can’t be refunded here."
 msgstr "Las entradas pagadas para varias fechas de una serie no se pueden reembolsar aquí."
 
-#: src/Services/TicketRefunds.php:1175
+#: src/Services/TicketRefunds.php:1163
 msgid "No paid online payment was found for this purchase."
 msgstr "No se encontró ningún pago en línea pagado para esta compra."
 
-#: src/Services/TicketRefunds.php:1176
+#: src/Services/TicketRefunds.php:1164
 msgid "This purchase was paid more than once, so the amount to refund isn’t clear."
 msgstr "Esta compra se pagó más de una vez, por lo que la cantidad a reembolsar no está clara."
 
-#: src/Services/TicketRefunds.php:1177
+#: src/Services/TicketRefunds.php:1165
 msgid "This purchase was paid together with other purchases, so the ticket’s share isn’t clear."
 msgstr "Esta compra se pagó junto con otras compras, por lo que la parte de la entrada no está clara."
 
-#: src/Services/TicketRefunds.php:1178
+#: src/Services/TicketRefunds.php:1166
 msgid "This purchase includes paid activities or add-ons, so the ticket’s own price isn’t clear."
 msgstr "Esta compra incluye actividades pagadas o complementos, por lo que el precio propio de la entrada no está claro."
 
-#: src/Services/TicketRefunds.php:1179
+#: src/Services/TicketRefunds.php:1167
 msgid "This purchase includes a paid upgrade, so the ticket’s own price isn’t clear."
 msgstr "Esta compra incluye una actualización pagada, por lo que el precio propio de la entrada no está claro."
 
-#: src/Services/TicketRefunds.php:1180
+#: src/Services/TicketRefunds.php:1168
 msgid "The tickets of this purchase have different types, so this ticket’s price isn’t clear."
 msgstr "Los entradas de esta compra tienen diferentes tipos, por lo que el precio de esta entrada no es claro."
 
-#: src/Services/TicketRefunds.php:1181
+#: src/Services/TicketRefunds.php:1169
 msgid "The payment doesn’t match the number of tickets in this purchase, so this ticket’s price isn’t clear."
 msgstr "El pago no coincide con el número de entradas en esta compra, por lo que el precio de esta entrada no es claro."
 
-#: src/Services/TicketRefunds.php:1183
+#: src/Services/TicketRefunds.php:1171
 msgid "The rest of this payment was already refunded."
 msgstr "El resto de este pago ya fue reembolsado."
 
-#: src/Services/TicketRefunds.php:1186
+#: src/Services/TicketRefunds.php:1174
 msgid "The Mollie connection isn’t allowed to make refunds. A site administrator needs to reconnect Mollie in Fair Payments Connector."
 msgstr "La conexión de Mollie no está permitida para hacer reembolsos. Un administrador del sitio necesita reconectar Mollie en Fair Payments Connector."
 
-#: src/Services/TicketRefunds.php:1187
+#: src/Services/TicketRefunds.php:1175
 msgid "A refund of one of this ticket’s sessions is in progress. Wait for its outcome before refunding the ticket."
 msgstr "Un reembolso de una de las sesiones de esta entrada está en progreso. Espera a su resultado antes de reembolsar la entrada."
 
-#: src/Services/TicketRefunds.php:1188
+#: src/Services/TicketRefunds.php:1176
 msgid "This session was already refunded."
 msgstr "Esta sesión ya fue reembolsada."
 
-#: src/Services/TicketRefunds.php:1189
+#: src/Services/TicketRefunds.php:1177
 msgid "This session isn’t booked on the ticket, so there is nothing to refund."
 msgstr "Esta sesión no está reservada en la entrada, así que no hay nada que reembolsar."
 
-#: src/Services/TicketRefunds.php:1190
+#: src/Services/TicketRefunds.php:1178
 msgid "What was paid for this session can’t be established from the purchase records, so it can’t be refunded on its own."
 msgstr "No se puede establecer qué se pagó por esta sesión en los registros de compra, así que no se puede reembolsar por separado."
 
-#: src/Services/TicketRefunds.php:1191
+#: src/Services/TicketRefunds.php:1179
 msgid "The payment can’t be refunded through Mollie."
 msgstr "El pago no se puede reembolsar a través de Mollie."
 
-#: src/Services/TicketRefunds.php:1198
+#: src/Services/TicketRefunds.php:1186
 msgid "The ticket’s price and payment can’t be determined reliably, so it can’t be refunded here."
 msgstr "El precio de la entrada y el pago no se pueden determinar de forma fiable, por lo que no se puede reembolsar aquí."
 
-#: src/Services/TicketRefunds.php:1208
+#: src/Services/TicketRefunds.php:1196
 msgid "Mollie didn’t confirm the refund. Its outcome is checked again automatically."
 msgstr "Mollie no confirmó el reembolso. Su resultado se verifica de nuevo automáticamente."
 
-#: src/Services/TicketRefunds.php:1210
+#: src/Services/TicketRefunds.php:1198
 msgid "Mollie has no record of this refund, so nothing was refunded."
 msgstr "Mollie no tiene registro de este reembolso, por lo que nada fue reembolsado."
 
-#: src/Services/TicketRefunds.php:1211
+#: src/Services/TicketRefunds.php:1199
 msgid "Mollie reported a refund that doesn’t match this request. Check the payment in Mollie."
 msgstr "Mollie informó de un reembolso que no coincide con esta solicitud. Comprueba el pago en Mollie."
+
+#: src/Services/TicketRevocation.php:361
+msgid "Only a confirmed ticket can be cancelled."
+msgstr "Solo se puede cancelar una entrada confirmada."
+
+#: src/Services/TicketRevocation.php:362
+msgid "This session isn’t booked on the ticket, so there is nothing to cancel."
+msgstr "Esta sesión no está reservada en la entrada, por lo que no hay nada que cancelar."
+
+#: src/Services/TicketRevocation.php:363
+msgid "A refund of this ticket is in progress. Wait for its outcome before cancelling the ticket."
+msgstr "Hay un reembolso en curso de esta entrada. Espera a conocer su resultado antes de cancelar la entrada."
+
+#: src/Services/TicketRevocation.php:364
+msgid "A refund of this session is in progress. Wait for its outcome before cancelling the session."
+msgstr "Hay un reembolso en curso de esta sesión. Espera a conocer su resultado antes de cancelar la sesión."
+
+#: src/Services/TicketRevocation.php:365
+msgid "The cancellation could not be saved. Nothing was changed. Try again."
+msgstr "No se ha podido guardar la cancelación. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketRevocation.php:366
+msgid "The ticket was not cancelled because its participants on this date could not be updated. Nothing was changed. Try again."
+msgstr "No se ha cancelado la entrada porque no se han podido actualizar sus participantes en esta fecha. No se ha cambiado nada. Inténtalo de nuevo."
+
+#: src/Services/TicketRevocation.php:367
+msgid "Tickets can’t be cancelled here because this site’s database can’t undo a cancellation that fails halfway. Ask your host to convert the Fair Events and Fair Audience tables to InnoDB. Nothing was changed."
+msgstr "No se pueden cancelar entradas aquí porque la base de datos de este sitio no puede deshacer una cancelación que falla a medias. Pide a tu proveedor de alojamiento que convierta las tablas de Fair Events y Fair Audience a InnoDB. No se ha cambiado nada."
 
 #: src/Services/VenueInfoRenderer.php:53
 #: src/blocks/venue-info/components/EditComponent.js:74
@@ -4289,7 +4516,7 @@ msgid "External"
 msgstr "Externo"
 
 #: src/Admin/all-events/AllEvents.js:33
-#: ../fair-events-shared/src/TicketEditModal.js:516
+#: ../fair-events-shared/src/TicketEditModal.js:519
 msgid "None"
 msgstr "Nada"
 
@@ -4328,7 +4555,8 @@ msgstr "Sin ubicación"
 #: src/Admin/all-events/AllEvents.js:171
 #: src/Admin/manage-event/EditInstancesModal.js:72
 #: src/Admin/manage-event/RecurrenceCalendar.js:171
-#: src/Admin/manage-event/TicketDetail.js:59
+#: src/Admin/manage-event/TicketDetail.js:67
+#: src/Admin/manage-event/TicketDetail.js:496
 #: src/Admin/payment-history/labels.js:196
 msgid "Cancelled"
 msgstr "Cancelado"
@@ -4350,11 +4578,12 @@ msgstr "(%d fechas)"
 #: src/Admin/all-events/AllEvents.js:231
 #: src/Admin/event-notifications/AddNotification.js:126
 #: src/Admin/event-notifications/NotificationEditor.js:74
-#: src/Admin/manage-event/EventSignups.js:615
+#: src/Admin/manage-event/EventSignups.js:647
 #: src/Admin/manage-event/EventTickets.js:1866
 #: src/Admin/manage-event/EventTickets.js:3019
 #: src/Admin/manage-event/EventTickets.js:3059
 #: src/Admin/manage-event/gate-sheet-print.js:27
+#: src/Admin/manage-event/RemovedRegistrations.js:141
 #: src/Admin/manage-event/SignupNameModal.js:119
 #: src/Admin/settings/OrganizerForm.js:255
 #: src/Admin/venues/VenuesApp.js:58
@@ -4363,9 +4592,9 @@ msgid "Name"
 msgstr "Nombre"
 
 #: src/Admin/all-events/AllEvents.js:244
-#: src/Admin/manage-event/CashOperationForm.js:312
-#: src/Admin/manage-event/EventCashOperations.js:239
-#: src/Admin/manage-event/EventCashOperations.js:270
+#: src/Admin/manage-event/CashOperationForm.js:393
+#: src/Admin/manage-event/EventCashOperations.js:280
+#: src/Admin/manage-event/EventCashOperations.js:322
 #: src/Admin/manage-event/OnlinePayments.js:197
 #: src/Admin/manage-event/OnlinePayments.js:370
 #: src/Admin/manage-event/SignupExportModal.js:152
@@ -4386,7 +4615,7 @@ msgstr "Tipo"
 
 #: src/Admin/all-events/AllEvents.js:462
 #: src/Admin/event-notifications/listItems.js:108
-#: src/Admin/manage-event/EventCashOperations.js:321
+#: src/Admin/manage-event/EventCashOperations.js:373
 #: src/Admin/venues/VenuesApp.js:680
 msgid "Edit"
 msgstr "Editar"
@@ -4400,6 +4629,7 @@ msgstr "Actualizar la lista"
 msgid "The list could not be refreshed and may be out of date."
 msgstr "No se pudo actualizar la lista y puede estar desactualizada."
 
+#. translators: 1: category name, 2: language name
 #. translators: 1: event name, 2: event start date.
 #: src/Admin/calendar/CalendarApp.js:110
 #: src/Admin/components/CategoryInput.js:34
@@ -4705,9 +4935,11 @@ msgstr "Comprobando los próximos tres meses…"
 #: src/Admin/event-notifications/NotificationList.js:575
 #: src/Admin/event-notifications/SaleAlertsSection.js:201
 #: src/Admin/event-statistics/EventStatistics.js:795
-#: src/Admin/manage-event/EventCashOperations.js:215
+#: src/Admin/manage-event/EventCashOperations.js:256
 #: src/Admin/manage-event/EventMessages.js:460
 #: src/Admin/manage-event/FinanceSummary.js:320
+#: src/Admin/manage-event/RemovedRegistrations.js:99
+#: src/Admin/manage-event/SettlementFields.js:282
 #: src/Admin/payment-history/PaymentHistoryPage.js:69
 #: src/Admin/payment-history/UpgradePanel.js:281
 #: src/Admin/settings/SaleAlertCard.js:263
@@ -4745,6 +4977,8 @@ msgstr "Intentos bloqueados por motivo"
 msgid "All events"
 msgstr "Todos los eventos"
 
+#. translators: 1: event name and date, 2: number of blocked attempts
+#. translators: 1: reason, 2: number of records
 #. translators: 1: event and date, 2: number of records
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:211
 #: src/Admin/payment-history/FindingsPanel.js:303
@@ -4892,7 +5126,7 @@ msgstr "Página %1$d de %2$d"
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:592
 #: src/Admin/event-notifications/NotificationList.js:596
 #: src/Admin/event-notifications/Pagination.js:32
-#: src/Admin/manage-event/EventCashOperations.js:379
+#: src/Admin/manage-event/EventCashOperations.js:431
 #: src/Admin/payment-history/FindingsPanel.js:539
 msgid "Previous page"
 msgstr "Pagina anterior"
@@ -4900,7 +5134,7 @@ msgstr "Pagina anterior"
 #: src/Admin/checkout-diagnostics/CheckoutDiagnosticsPage.js:593
 #: src/Admin/event-notifications/NotificationList.js:597
 #: src/Admin/event-notifications/Pagination.js:47
-#: src/Admin/manage-event/EventCashOperations.js:398
+#: src/Admin/manage-event/EventCashOperations.js:450
 #: src/Admin/payment-history/FindingsPanel.js:554
 msgid "Next page"
 msgstr "Próxima página"
@@ -5037,6 +5271,7 @@ msgstr "Serie %s eliminada."
 msgid "Delete occurrence — %1$s, %2$s"
 msgstr "Eliminar ocurrencia — %1$s, %2$s"
 
+#. translators: 1: event title, 2: date and time of one date of the series
 #. translators: 1: event title, 2: event date
 #: src/Admin/components/DeletionConsequences.js:62
 #: src/Admin/components/DeletionConsequences.js:108
@@ -5142,6 +5377,10 @@ msgctxt "custom duration option"
 msgid "Other"
 msgstr "Otra"
 
+#. translators: 1: event title, 2: event start date and time
+#. translators: 1: date, 2: start time
+#. translators: 1: notification name, 2: date and time the send or test started
+#. translators: 1: "Scheduled" or "Test", 2: date and time it started
 #. translators: 1: event title, 2: event date.
 #: src/Admin/components/eventDateLabel.js:22
 #: src/Admin/components/eventTiming.js:60
@@ -5383,6 +5622,7 @@ msgstr "Guardar configuración de correo masivo"
 msgid "Preview next email"
 msgstr "Vista previa del próximo correo"
 
+#. translators: %s: the administrator's own email address
 #. translators: %s: the saved recipient email address
 #: src/Admin/event-notifications/BulkEmailChannel.js:91
 #: src/Admin/event-notifications/IndividualEmailChannel.js:183
@@ -5642,14 +5882,14 @@ msgstr "%1$s a %2$s"
 
 #: src/Admin/event-notifications/ExecutionDetails.js:199
 #: src/Admin/event-notifications/ExecutionDetails.js:311
-#: src/Admin/manage-event/EventCashOperations.js:105
+#: src/Admin/manage-event/EventCashOperations.js:99
 msgid "Not recorded"
 msgstr "No registrado"
 
 #: src/Admin/event-notifications/ExecutionDetails.js:201
 #: src/Admin/event-notifications/HistoryView.js:301
 #: src/Admin/event-notifications/HistoryView.js:323
-#: src/Admin/manage-event/PurchasePayments.js:300
+#: src/Admin/manage-event/PurchasePayments.js:345
 msgid "Started"
 msgstr "Iniciada"
 
@@ -5972,11 +6212,13 @@ msgstr[1] "%d entradas."
 msgid "All notifications"
 msgstr "Todas las notificaciones"
 
+#. translators: 1: notification name, 2: its kind, e.g. "Telegram"
+#. translators: 1: date range of the week, for example 16–22 Jun 2026, 2: names of the ticket sale periods in that week.
 #. translators: 1: registrant name, 2: short ticket reference
 #: src/Admin/event-notifications/HistoryView.js:65
 #: src/Admin/event-statistics/EventStatistics.js:376
-#: src/Admin/manage-event/EventSignups.js:97
-#: ../fair-events-shared/src/TicketEditModal.js:253
+#: src/Admin/manage-event/EventSignups.js:102
+#: ../fair-events-shared/src/TicketEditModal.js:254
 #, js-format
 msgid "%1$s (%2$s)"
 msgstr "%1$s (%2$s)"
@@ -6287,9 +6529,9 @@ msgstr "Envía a"
 #: src/Admin/event-notifications/listFields.js:122
 #: src/Admin/event-notifications/SaleAlertsSection.js:320
 #: src/Admin/event-notifications/SaleAlertsSection.js:354
-#: src/Admin/manage-event/EventSignups.js:623
+#: src/Admin/manage-event/EventSignups.js:655
 #: src/Admin/manage-event/OnlinePayments.js:382
-#: src/Admin/manage-event/PurchasePayments.js:306
+#: src/Admin/manage-event/PurchasePayments.js:351
 #: src/Admin/manage-event/SignupExportModal.js:135
 #: src/Admin/payment-history/FindingModal.js:598
 #: src/Admin/payment-history/FindingsPanel.js:348
@@ -6326,8 +6568,8 @@ msgid "Duplicate (not available now, see the warning next to its name)"
 msgstr "Duplicar (no disponible ahora, consulta la advertencia junto a su nombre)"
 
 #: src/Admin/event-notifications/listFields.js:208
-#: src/Admin/manage-event/EventCashOperations.js:330
-#: src/Admin/manage-event/EventSignups.js:1292
+#: src/Admin/manage-event/EventCashOperations.js:382
+#: src/Admin/manage-event/EventSignups.js:1325
 #: src/Admin/venues/VenuesApp.js:694
 msgid "Delete"
 msgstr "Borrar"
@@ -6914,7 +7156,7 @@ msgid "Delete notification"
 msgstr "Eliminar notificación"
 
 #: src/Admin/event-notifications/useDeleteAction.js:121
-#: src/Admin/manage-event/EventCashOperations.js:690
+#: src/Admin/manage-event/EventCashOperations.js:825
 #: src/Admin/venues/VenuesApp.js:843
 msgid "Deleting…"
 msgstr "Eliminando…"
@@ -7013,6 +7255,7 @@ msgstr "Descargar PNG"
 #: src/Admin/event-statistics/EventStatistics.js:1026
 #: src/Admin/event-statistics/EventStatistics.js:1167
 #: src/Admin/manage-event/PurchasePayments.js:38
+#: src/Admin/manage-event/RemovedRegistrations.js:150
 msgid "Tickets"
 msgstr "Entradas"
 
@@ -7116,6 +7359,7 @@ msgstr[1] "Los ingresos están incompletos: %d pagos realizados no están vincul
 msgid "Some payments were excluded because they use different currencies: %s."
 msgstr "Algunos pagos fueron excluidos porque utilizan diferentes monedas: %s."
 
+#. translators: %d: number of confirmed tickets.
 #. translators: %d: number of tickets on the printed list
 #: src/Admin/event-statistics/EventStatistics.js:862
 #: src/Admin/manage-event/signup-print.js:193
@@ -7152,8 +7396,8 @@ msgid "No tickets have been confirmed for this date yet. The charts fill in as t
 msgstr "Aún no se han confirmado entradas para esta fecha. Los gráficos se rellenan a medida que se confirman las entradas."
 
 #: src/Admin/event-statistics/EventStatistics.js:935
-msgid "Counts confirmed tickets only. Pending, failed, expired, cancelled, and refunded tickets are not included."
-msgstr "Solo cuenta entradas confirmadas. Las entradas pendientes, fallidas, expiradas, canceladas y reembolsadas no se incluyen."
+msgid "Counts confirmed tickets only. Pending, failed, expired and cancelled tickets are not included. A refunded ticket counts until it is cancelled."
+msgstr "Solo cuenta entradas confirmadas. Las entradas pendientes, fallidas, caducadas y canceladas no se incluyen. Una entrada reembolsada cuenta hasta que se cancela."
 
 #. translators: %d: number of purchases with missing ticket records.
 #: src/Admin/event-statistics/EventStatistics.js:944
@@ -7240,128 +7484,128 @@ msgstr "Ir a todos los eventos"
 msgid "Back to Manage Event"
 msgstr "Volver a Gestionar evento"
 
-#: src/Admin/manage-event/CashOperationForm.js:57
+#: src/Admin/manage-event/CashOperationForm.js:63
 msgid "Enter an amount."
 msgstr "Introduce una cantidad."
 
-#: src/Admin/manage-event/CashOperationForm.js:59
+#: src/Admin/manage-event/CashOperationForm.js:65
 msgid "Enter the amount as a number with at most two decimals, e.g. 115 or 12.50."
 msgstr "Introduce la cantidad como un número con como máximo dos decimales, p. ej. 115 o 12,50."
 
-#: src/Admin/manage-event/CashOperationForm.js:64
+#: src/Admin/manage-event/CashOperationForm.js:70
 msgid "The amount must be greater than zero."
 msgstr "La cantidad debe ser mayor que cero."
 
-#: src/Admin/manage-event/CashOperationForm.js:69
+#: src/Admin/manage-event/CashOperationForm.js:75
 msgid "The amount must be at most 99,999,999.99."
 msgstr "La cantidad debe ser como máximo 99.999.999,99."
 
-#: src/Admin/manage-event/CashOperationForm.js:76
+#: src/Admin/manage-event/CashOperationForm.js:82
 msgid "Choose the date of the operation."
 msgstr "Elige la fecha de la operación."
 
-#: src/Admin/manage-event/CashOperationForm.js:84
+#: src/Admin/manage-event/CashOperationForm.js:90
 msgid "Enter a note explaining the expense."
 msgstr "Introduce una nota explicando el gasto."
 
-#: src/Admin/manage-event/CashOperationForm.js:93
+#: src/Admin/manage-event/CashOperationForm.js:99
 msgid "Enter the name of the person who paid."
 msgstr "Introduce el nombre de la persona que pagó."
 
-#: src/Admin/manage-event/CashOperationForm.js:188
+#: src/Admin/manage-event/CashOperationForm.js:265
 msgid "Edit income"
 msgstr "Editar ingreso"
 
-#: src/Admin/manage-event/CashOperationForm.js:189
+#: src/Admin/manage-event/CashOperationForm.js:266
 msgid "Edit expense"
 msgstr "Editar gasto"
 
-#: src/Admin/manage-event/CashOperationForm.js:192
-#: src/Admin/manage-event/EventCashOperations.js:555
+#: src/Admin/manage-event/CashOperationForm.js:269
+#: src/Admin/manage-event/EventCashOperations.js:678
 msgid "Add income"
 msgstr "Añadir ingreso"
 
-#: src/Admin/manage-event/CashOperationForm.js:193
-#: src/Admin/manage-event/EventCashOperations.js:563
+#: src/Admin/manage-event/CashOperationForm.js:270
+#: src/Admin/manage-event/EventCashOperations.js:686
 msgid "Add expense"
 msgstr "Añadir gasto"
 
-#: src/Admin/manage-event/CashOperationForm.js:257
+#: src/Admin/manage-event/CashOperationForm.js:338
 msgid "The operation could not be saved. Please try again."
 msgstr "No se pudo guardar la operación. Por favor, inténtalo de nuevo."
 
-#: src/Admin/manage-event/CashOperationForm.js:265
+#: src/Admin/manage-event/CashOperationForm.js:346
 msgid "Save expense"
 msgstr "Guardar gasto"
 
-#: src/Admin/manage-event/CashOperationForm.js:267
+#: src/Admin/manage-event/CashOperationForm.js:348
 #: src/Admin/manage-event/EventMessages.js:530
 #: src/Admin/payment-history/FindingModal.js:1006
 #: src/Admin/payment-history/UpgradePanel.js:509
 #: src/Admin/shared-signup-blocks/ClosedSalesPatternsSection.js:281
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:540
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:757
 msgid "Saving…"
 msgstr "Guardando…"
 
-#: src/Admin/manage-event/CashOperationForm.js:269
+#: src/Admin/manage-event/CashOperationForm.js:350
 msgid "Save income"
 msgstr "Guardar ingreso"
 
-#: src/Admin/manage-event/CashOperationForm.js:291
+#: src/Admin/manage-event/CashOperationForm.js:372
 msgid "Record cash received at the event, such as the total of a day’s gate sales. No tickets or participants are created."
 msgstr "Registra el efectivo recibido en el evento, como el total de las ventas de entrada de un día. No se crean entradas ni participantes."
 
-#: src/Admin/manage-event/CashOperationForm.js:301
+#: src/Admin/manage-event/CashOperationForm.js:382
 msgid "Amount (EUR)"
 msgstr "Cantidad (EUR)"
 
-#: src/Admin/manage-event/CashOperationForm.js:319
+#: src/Admin/manage-event/CashOperationForm.js:400
 msgid "This event has no date yet, so choose the operation’s date."
 msgstr "Este evento aún no tiene fecha, así que elige la fecha de la operación."
 
-#: src/Admin/manage-event/CashOperationForm.js:330
-#: src/Admin/manage-event/EventCashOperations.js:246
-#: src/Admin/manage-event/EventCashOperations.js:301
+#: src/Admin/manage-event/CashOperationForm.js:411
+#: src/Admin/manage-event/EventCashOperations.js:287
+#: src/Admin/manage-event/EventCashOperations.js:353
 msgid "Paid from"
 msgstr "Pagado desde"
 
-#: src/Admin/manage-event/CashOperationForm.js:334
-#: src/Admin/manage-event/EventCashOperations.js:91
+#: src/Admin/manage-event/CashOperationForm.js:415
+#: src/Admin/manage-event/EventCashOperations.js:85
 msgid "Event cash"
 msgstr "Efectivo del evento"
 
-#: src/Admin/manage-event/CashOperationForm.js:338
-#: src/Admin/manage-event/EventCashOperations.js:94
+#: src/Admin/manage-event/CashOperationForm.js:419
+#: src/Admin/manage-event/EventCashOperations.js:88
 msgid "Personal funds"
 msgstr "Fondos personales"
 
-#: src/Admin/manage-event/CashOperationForm.js:346
+#: src/Admin/manage-event/CashOperationForm.js:427
 msgid "Personal funds covers an organizer’s own cash or card. It counts as an event expense but not as cash leaving the event."
 msgstr "Los fondos personales cubren el efectivo o la tarjeta propia del organizador. Se cuenta como un gasto del evento pero no como efectivo que sale del evento."
 
-#: src/Admin/manage-event/CashOperationForm.js:357
-#: src/Admin/manage-event/EventCashOperations.js:250
-#: src/Admin/manage-event/EventCashOperations.js:310
+#: src/Admin/manage-event/CashOperationForm.js:438
+#: src/Admin/manage-event/EventCashOperations.js:291
+#: src/Admin/manage-event/EventCashOperations.js:362
 msgid "Paid by"
 msgstr "Pagado por"
 
-#: src/Admin/manage-event/CashOperationForm.js:362
+#: src/Admin/manage-event/CashOperationForm.js:443
 msgid "Name of the person who paid."
 msgstr "Nombre de la persona que pagó."
 
-#: src/Admin/manage-event/CashOperationForm.js:375
+#: src/Admin/manage-event/CashOperationForm.js:456
 msgid "Note (optional)"
 msgstr "Nota (opcional)"
 
-#: src/Admin/manage-event/CashOperationForm.js:376
+#: src/Admin/manage-event/CashOperationForm.js:457
 msgid "Note"
 msgstr "Nota"
 
-#: src/Admin/manage-event/CashOperationForm.js:383
+#: src/Admin/manage-event/CashOperationForm.js:464
 msgid "For example, “Gate sales Friday”."
 msgstr "Por ejemplo, «Ventas de entrada el viernes»."
 
-#: src/Admin/manage-event/CashOperationForm.js:387
+#: src/Admin/manage-event/CashOperationForm.js:468
 msgid "What the expense was for."
 msgstr "Para qué era el gasto."
 
@@ -7385,200 +7629,230 @@ msgstr "Restaurar"
 #: src/Admin/manage-event/EditInstancesModal.js:92
 #: src/Admin/manage-event/EventLinkModal.js:359
 #: src/Admin/manage-event/SignupExportModal.js:530
-#: ../fair-events-shared/src/TicketEditModal.js:442
-#: ../fair-events-shared/src/TicketEditModal.js:529
+#: ../fair-events-shared/src/TicketEditModal.js:445
+#: ../fair-events-shared/src/TicketEditModal.js:532
 msgid "Close"
 msgstr "Cerrar"
 
-#: src/Admin/manage-event/EventCashOperations.js:72
+#: src/Admin/manage-event/EventCashOperations.js:66
 msgid "Cash income"
 msgstr "Ingresos en efectivo"
 
-#: src/Admin/manage-event/EventCashOperations.js:75
+#: src/Admin/manage-event/EventCashOperations.js:69
 msgid "Expense, personal funds"
 msgstr "Gasto, fondos personales"
 
-#: src/Admin/manage-event/EventCashOperations.js:78
+#: src/Admin/manage-event/EventCashOperations.js:72
 msgid "Expense, event cash"
 msgstr "Gasto, efectivo del evento"
 
-#: src/Admin/manage-event/EventCashOperations.js:80
+#: src/Admin/manage-event/EventCashOperations.js:74
 msgid "Expense"
 msgstr "Gasto"
 
 #. translators: %s: bank account name
-#: src/Admin/manage-event/EventCashOperations.js:100
+#: src/Admin/manage-event/EventCashOperations.js:94
 #, js-format
 msgid "Bank (%s)"
 msgstr "Banco (%s)"
 
-#: src/Admin/manage-event/EventCashOperations.js:103
+#: src/Admin/manage-event/EventCashOperations.js:97
 msgid "Bank"
 msgstr "Banco"
 
+#. translators: 1: transfer number, 2: amount, 3: date, 4: source budget, 5: destination budget
+#: src/Admin/manage-event/EventCashOperations.js:122
+#, js-format
+msgid "Settled by transfer #%1$d: %2$s on %3$s, %4$s → %5$s"
+msgstr "Liquidado con la transferencia #%1$d: %2$s el %3$s, %4$s → %5$s"
+
 #. translators: 1: list name, e.g. "Expenses", 2: error message
-#: src/Admin/manage-event/EventCashOperations.js:171
+#: src/Admin/manage-event/EventCashOperations.js:210
 #, js-format
 msgid "%1$s could not be loaded. %2$s"
 msgstr "%1$s no se pudo cargar. %2$s"
 
 #. translators: %s: list name, e.g. "Expenses"
-#: src/Admin/manage-event/EventCashOperations.js:180
+#: src/Admin/manage-event/EventCashOperations.js:219
 #, js-format
 msgid "%s could not be loaded."
 msgstr "%s no se pudo cargar."
 
-#: src/Admin/manage-event/EventCashOperations.js:223
+#: src/Admin/manage-event/EventCashOperations.js:264
 msgid "Loading…"
 msgstr "Cargando…"
 
-#: src/Admin/manage-event/EventCashOperations.js:236
+#: src/Admin/manage-event/EventCashOperations.js:277
 msgid "Operation"
 msgstr "Operación"
 
-#: src/Admin/manage-event/EventCashOperations.js:242
-#: src/Admin/manage-event/EventCashOperations.js:292
+#: src/Admin/manage-event/EventCashOperations.js:283
+#: src/Admin/manage-event/EventCashOperations.js:344
 #: src/Admin/manage-event/OnlinePayments.js:203
 #: src/Admin/manage-event/OnlinePayments.js:376
+#: src/Admin/manage-event/RemovedRegistrations.js:144
 msgid "Amount"
 msgstr "Cantidad"
 
-#: src/Admin/manage-event/EventCashOperations.js:253
-#: src/Admin/manage-event/EventSignups.js:1098
+#: src/Admin/manage-event/EventCashOperations.js:294
+#: src/Admin/manage-event/EventSignups.js:1131
 msgid "Actions"
 msgstr "Acciones"
 
-#: src/Admin/manage-event/EventCashOperations.js:265
+#: src/Admin/manage-event/EventCashOperations.js:308
 msgid "(no note)"
 msgstr "(sin nota)"
 
 #. translators: 1: financial entry ID, 2: entry date
-#: src/Admin/manage-event/EventCashOperations.js:277
+#: src/Admin/manage-event/EventCashOperations.js:329
 #, js-format
 msgid "Entry #%1$d, %2$s"
 msgstr "Entrada #%1$d, %2$s"
 
 #. translators: %s: operation, e.g. "Cash income of €115.00 on 2026-11-13"
-#: src/Admin/manage-event/EventCashOperations.js:341
+#: src/Admin/manage-event/EventCashOperations.js:393
 #, js-format
 msgid "More actions for “%s”"
 msgstr "Más acciones para «%s»"
 
-#: src/Admin/manage-event/EventCashOperations.js:351
+#: src/Admin/manage-event/EventCashOperations.js:403
 msgid "Open in Fair Finance"
 msgstr "Abrir en Fair Finance"
 
+#. translators: %s: list name, e.g. "Expenses"
 #. translators: %s: language name
-#: src/Admin/manage-event/EventCashOperations.js:369
+#: src/Admin/manage-event/EventCashOperations.js:421
 #: src/Admin/shared-signup-blocks/ClosedSalesPatternsSection.js:217
 #, js-format
 msgid "%s pages"
 msgstr "%s páginas"
 
 #. translators: 1: current page, 2: number of pages, 3: number of operations
-#: src/Admin/manage-event/EventCashOperations.js:384
+#: src/Admin/manage-event/EventCashOperations.js:436
 #, js-format
 msgid "Page %1$d of %2$d (%3$d operations)"
 msgstr "Página %1$d de %2$d (%3$d operaciones)"
 
-#: src/Admin/manage-event/EventCashOperations.js:454
+#: src/Admin/manage-event/EventCashOperations.js:472
+msgid "It is removed from this event’s totals and from Fair Finance accounting. Tickets and participants are not affected. This cannot be undone."
+msgstr "Se elimina de los totales de este evento y de la contabilidad de Fair Finance. Los tickets y participantes no se ven afectados. Esto no se puede deshacer."
+
+#. translators: 1: transfer number, 2: amount, 3: source budget, 4: destination budget
+#: src/Admin/manage-event/EventCashOperations.js:491
+#, js-format
+msgid "Transfer #%1$d of %2$s from %3$s to %4$s is deleted with it, so both budget balances change back."
+msgstr "La transferencia #%1$d de %2$s de %3$s a %4$s se elimina con él, por lo que los saldos de ambos presupuestos se revierten."
+
+#. translators: 1: transfer number, 2: amount, 3: source budget, 4: destination budget
+#: src/Admin/manage-event/EventCashOperations.js:499
+#, js-format
+msgid "Transfer #%1$d of %2$s from %3$s to %4$s existed before and stays in Fair Finance. It can be linked to another sale."
+msgstr "La transferencia #%1$d de %2$s de %3$s a %4$s ya existía y permanece en Fair Finance. Se puede vincular a otra venta."
+
+#: src/Admin/manage-event/EventCashOperations.js:507
+msgid "The income is removed from this event’s totals. Tickets and participants are not affected. This cannot be undone."
+msgstr "El ingreso se quita de los totales de este evento. Las entradas y los participantes no se ven afectados. Esta acción no se puede deshacer."
+
+#: src/Admin/manage-event/EventCashOperations.js:570
 msgid "Income updated."
 msgstr "Ingreso actualizado."
 
-#: src/Admin/manage-event/EventCashOperations.js:455
+#: src/Admin/manage-event/EventCashOperations.js:571
 msgid "Expense updated."
 msgstr "Gasto actualizado."
 
-#: src/Admin/manage-event/EventCashOperations.js:458
+#: src/Admin/manage-event/EventCashOperations.js:574
 msgid "Income added."
 msgstr "Ingreso añadido."
 
-#: src/Admin/manage-event/EventCashOperations.js:459
+#: src/Admin/manage-event/EventCashOperations.js:575
 msgid "Expense added."
 msgstr "Gasto añadido."
 
-#: src/Admin/manage-event/EventCashOperations.js:497
+#: src/Admin/manage-event/EventCashOperations.js:620
 msgid "The operation could not be deleted. Please try again."
 msgstr "No se pudo eliminar la operación. Por favor, inténtalo de nuevo."
 
-#: src/Admin/manage-event/EventCashOperations.js:509
+#: src/Admin/manage-event/EventCashOperations.js:632
 msgid "Income deleted."
 msgstr "Ingreso eliminado."
 
-#: src/Admin/manage-event/EventCashOperations.js:510
+#: src/Admin/manage-event/EventCashOperations.js:633
 msgid "Expense deleted."
 msgstr "Gasto eliminado."
 
 #. translators: 1: operation kind, e.g. "Cash income", 2: amount, 3: date
-#: src/Admin/manage-event/EventCashOperations.js:521
+#: src/Admin/manage-event/EventCashOperations.js:644
 #, js-format
 msgid "%1$s of %2$s on %3$s"
 msgstr "%1$s de %2$s en %3$s"
 
-#: src/Admin/manage-event/EventCashOperations.js:541
+#: src/Admin/manage-event/EventCashOperations.js:664
 msgid "Expenses and cash sales"
 msgstr "Gastos y ventas en efectivo"
 
+#. translators: 1: cash received, 2: cash kept by organizers and settled by budget transfers, 3: expenses paid from event cash, 4: what remains of these
+#: src/Admin/manage-event/EventCashOperations.js:711
+#, js-format
+msgid "Event cash: %1$s received, %2$s settled by budget transfers, %3$s paid out, %4$s net cash movement. Not a counted cash balance; no opening float is included."
+msgstr "Efectivo del evento: %1$s recibido, %2$s liquidado con transferencias entre presupuestos, %3$s pagado, %4$s de movimiento neto de efectivo. No es un saldo de caja contado; no se incluye el fondo de caja inicial."
+
 #. translators: 1: cash received, 2: expenses paid from event cash, 3: difference
-#: src/Admin/manage-event/EventCashOperations.js:587
+#: src/Admin/manage-event/EventCashOperations.js:722
 #, js-format
 msgid "Event cash: %1$s received, %2$s paid out, %3$s net cash movement. Not a counted cash balance; no opening float is included."
 msgstr "Efectivo del evento: %1$s recibido, %2$s pagado, %3$s movimiento neto de efectivo. No es un saldo de efectivo contabilizado; no se incluye flotante inicial."
 
-#: src/Admin/manage-event/EventCashOperations.js:607
-#: src/Admin/manage-event/EventCashOperations.js:615
+#: src/Admin/manage-event/EventCashOperations.js:738
+#: src/Admin/manage-event/EventCashOperations.js:746
 msgid "Expenses"
 msgstr "Gastos"
 
 #. translators: %s: total of the expenses
-#: src/Admin/manage-event/EventCashOperations.js:610
+#: src/Admin/manage-event/EventCashOperations.js:741
 #, js-format
 msgid "Expenses (%s)"
 msgstr "Gastos (%s)"
 
-#: src/Admin/manage-event/EventCashOperations.js:616
+#: src/Admin/manage-event/EventCashOperations.js:747
 msgid "No expenses recorded for this event yet. Use “Add expense” for costs paid from event cash or personal funds."
 msgstr "Aún no hay gastos registrados para este evento. Usa «Añadir gasto» para costos pagados desde el efectivo del evento o fondos personales."
 
-#: src/Admin/manage-event/EventCashOperations.js:633
-#: src/Admin/manage-event/EventCashOperations.js:641
+#: src/Admin/manage-event/EventCashOperations.js:764
+#: src/Admin/manage-event/EventCashOperations.js:772
 #: src/Admin/manage-event/FinanceSummary.js:462
 msgid "Cash sales"
 msgstr "Ventas en efectivo"
 
 #. translators: %s: total of the cash sales
-#: src/Admin/manage-event/EventCashOperations.js:636
+#: src/Admin/manage-event/EventCashOperations.js:767
 #, js-format
 msgid "Cash sales (%s)"
 msgstr "Ventas en efectivo (%s)"
 
-#: src/Admin/manage-event/EventCashOperations.js:642
+#: src/Admin/manage-event/EventCashOperations.js:773
 msgid "No cash sales recorded for this event yet. Use “Add income” for cash received, such as a day’s gate sales."
 msgstr "No hay ventas en efectivo registradas para este evento aún. Usa «Añadir ingresos» para el efectivo recibido, como las ventas de entrada de un día."
 
-#: src/Admin/manage-event/EventCashOperations.js:661
+#: src/Admin/manage-event/EventCashOperations.js:792
 msgid "View All Entries"
 msgstr "Ver todas las entradas"
 
-#: src/Admin/manage-event/EventCashOperations.js:682
-#: src/Admin/manage-event/EventCashOperations.js:687
+#: src/Admin/manage-event/EventCashOperations.js:817
+#: src/Admin/manage-event/EventCashOperations.js:822
 msgid "Delete income"
 msgstr "Eliminar ingreso"
 
-#: src/Admin/manage-event/EventCashOperations.js:683
-#: src/Admin/manage-event/EventCashOperations.js:688
+#: src/Admin/manage-event/EventCashOperations.js:818
+#: src/Admin/manage-event/EventCashOperations.js:823
 msgid "Delete expense"
 msgstr "Eliminar gasto"
 
 #. translators: %s: payer name
-#: src/Admin/manage-event/EventCashOperations.js:708
+#: src/Admin/manage-event/EventCashOperations.js:843
 #, js-format
 msgid "Paid by %s."
 msgstr "Pagado por %s."
-
-#: src/Admin/manage-event/EventCashOperations.js:714
-msgid "It is removed from this event’s totals and from Fair Finance accounting. Tickets and participants are not affected. This cannot be undone."
-msgstr "Se elimina de los totales de este evento y de la contabilidad de Fair Finance. Los tickets y participantes no se ven afectados. Esto no se puede deshacer."
 
 #. translators: %s: title of the linked post/page
 #: src/Admin/manage-event/EventContextHeader.js:79
@@ -7693,20 +7967,27 @@ msgstr "Presupuesto actualizado."
 msgid "Failed to update budget."
 msgstr "No se pudo actualizar el presupuesto."
 
-#: src/Admin/manage-event/EventFinance.js:204
-#: src/Admin/manage-event/EventFinance.js:235
+#: src/Admin/manage-event/EventFinance.js:208
+#: src/Admin/manage-event/EventFinance.js:239
 msgid "Budget"
 msgstr "Presupuesto"
 
-#: src/Admin/manage-event/EventFinance.js:236
+#: src/Admin/manage-event/EventFinance.js:240
 msgid "Reconciliation splits preselect this budget for payments linked to this event."
 msgstr "Los ajustes de conciliación preseleccionan este presupuesto para pagos vinculados a este evento."
 
-#: src/Admin/manage-event/EventFinance.js:243
+#: src/Admin/manage-event/EventFinance.js:247
 msgid "No budget"
 msgstr "Sin presupuesto"
 
-#: src/Admin/manage-event/EventFinance.js:266
+#. translators: %s: budget name
+#: src/Admin/manage-event/EventFinance.js:264
+#: src/Admin/manage-event/SettlementFields.js:49
+#, js-format
+msgid "%s (archived)"
+msgstr "%s (archivado)"
+
+#: src/Admin/manage-event/EventFinance.js:289
 msgid "Save budget"
 msgstr "Guardar presupuesto"
 
@@ -7921,13 +8202,13 @@ msgid "The thank-you message could not be loaded."
 msgstr "No se pudo cargar el mensaje de agradecimiento."
 
 #. translators: 1: e.g. "1 ticket on this date", 2: e.g. "1 on another date"
-#: src/Admin/manage-event/EventSignups.js:265
+#: src/Admin/manage-event/EventSignups.js:285
 #, js-format
 msgid "%1$s; %2$s"
 msgstr "%1$s; %2$s"
 
 #. translators: %d: number of tickets of the purchase on the date shown
-#: src/Admin/manage-event/EventSignups.js:268
+#: src/Admin/manage-event/EventSignups.js:288
 #, js-format
 msgid "%d ticket on this date"
 msgid_plural "%d tickets on this date"
@@ -7935,331 +8216,349 @@ msgstr[0] "%d entrada en esta fecha"
 msgstr[1] "%d entradas en esta fecha"
 
 #. translators: %d: number of tickets of the purchase on other dates
-#: src/Admin/manage-event/EventSignups.js:278
+#: src/Admin/manage-event/EventSignups.js:298
 #, js-format
 msgid "%d on another date"
 msgid_plural "%d on other dates"
 msgstr[0] "%d en otra fecha"
 msgstr[1] "%d en otras fechas"
 
-#: src/Admin/manage-event/EventSignups.js:299
+#: src/Admin/manage-event/EventSignups.js:319
 msgid "Ticket not created yet"
 msgstr "Entrada no creada aún"
 
-#: src/Admin/manage-event/EventSignups.js:332
+#: src/Admin/manage-event/EventSignups.js:352
 msgid "Test payment"
 msgstr "Pago de prueba"
 
 #. translators: %s: activity name
-#: src/Admin/manage-event/EventSignups.js:422
+#: src/Admin/manage-event/EventSignups.js:442
 #, js-format
 msgid "Activity %s added"
 msgstr "Actividad %s añadida"
 
 #. translators: %s: activity name
-#: src/Admin/manage-event/EventSignups.js:430
+#: src/Admin/manage-event/EventSignups.js:450
 #, js-format
 msgid "Moved (activity %s over capacity)"
 msgstr "Movido (actividad %s fuera de capacidad)"
 
-#: src/Admin/manage-event/EventSignups.js:433
+#: src/Admin/manage-event/EventSignups.js:453
 msgid "Moved"
 msgstr "Movido"
 
-#: src/Admin/manage-event/EventSignups.js:435
+#. translators: %s: activity name
+#: src/Admin/manage-event/EventSignups.js:459
+#, js-format
+msgid "Added by an organizer (activity %s over capacity)"
+msgstr "Añadida por un organizador (actividad %s por encima de la capacidad)"
+
+#: src/Admin/manage-event/EventSignups.js:465
+msgid "Added by an organizer"
+msgstr "Añadida por un organizador"
+
+#: src/Admin/manage-event/EventSignups.js:467
 msgid "Ticket type changed"
 msgstr "Tipo de entrada cambiado"
 
-#: src/Admin/manage-event/EventSignups.js:446
+#: src/Admin/manage-event/EventSignups.js:478
 msgid "Confirmed — over capacity"
 msgstr "Confirmado — por encima de la capacidad"
 
-#: src/Admin/manage-event/EventSignups.js:447
-#: src/Admin/manage-event/TicketDetail.js:55
+#: src/Admin/manage-event/EventSignups.js:479
+#: src/Admin/manage-event/TicketDetail.js:63
 #: src/Admin/payment-history/labels.js:194
-#: ../fair-events-shared/src/TicketEditModal.js:55
+#: ../fair-events-shared/src/TicketEditModal.js:56
 msgid "Confirmed"
 msgstr "Confirmado"
 
-#: src/Admin/manage-event/EventSignups.js:476
+#: src/Admin/manage-event/EventSignups.js:508
 msgid "Hide details"
 msgstr "Ocultar detalles"
 
-#: src/Admin/manage-event/EventSignups.js:477
+#: src/Admin/manage-event/EventSignups.js:509
 #: src/Admin/manage-event/ManageEventApp.js:1328
 msgid "Details"
 msgstr "Detalles"
 
-#: src/Admin/manage-event/EventSignups.js:483
+#: src/Admin/manage-event/EventSignups.js:515
 msgid "Paid after its hold expired"
 msgstr "Pagado después de que su retención expirase"
 
 #. translators: 1: what the administrator did, 2: administrator name, 3: date and time, 4: reason given
-#: src/Admin/manage-event/EventSignups.js:493
+#: src/Admin/manage-event/EventSignups.js:525
 #, js-format
 msgid "%1$s by %2$s on %3$s: %4$s"
 msgstr "%1$s por %2$s el %3$s: %4$s"
 
-#: src/Admin/manage-event/EventSignups.js:499
+#: src/Admin/manage-event/EventSignups.js:531
 msgid "unknown user"
 msgstr "usuario desconocido"
 
-#: src/Admin/manage-event/EventSignups.js:554
+#: src/Admin/manage-event/EventSignups.js:586
 msgid "Selected"
 msgstr "Seleccionado"
 
-#: src/Admin/manage-event/EventSignups.js:557
+#: src/Admin/manage-event/EventSignups.js:589
 msgid "Not selected"
 msgstr "No seleccionado"
 
-#: src/Admin/manage-event/EventSignups.js:558
+#: src/Admin/manage-event/EventSignups.js:590
 msgid "Selection unavailable"
 msgstr "Selección no disponible"
 
-#: src/Admin/manage-event/EventSignups.js:617
+#: src/Admin/manage-event/EventSignups.js:649
 #: src/Admin/manage-event/EventTickets.js:2264
 #: src/Admin/manage-event/SignupExportModal.js:110
 msgid "Ticket Type"
 msgstr "Tipo de ticket"
 
-#: src/Admin/manage-event/EventSignups.js:624
+#: src/Admin/manage-event/EventSignups.js:656
 msgid "Mailing"
 msgstr "Boletín"
 
 #. translators: %s: event date, e.g. "19:00—22:00, 10 June"
-#: src/Admin/manage-event/EventSignups.js:645
+#: src/Admin/manage-event/EventSignups.js:677
 #, js-format
 msgid "Purchase registered for %s"
 msgstr "Compra registrada para %s"
 
-#: src/Admin/manage-event/EventSignups.js:671
-#: src/Admin/manage-event/EventSignups.js:693
+#: src/Admin/manage-event/EventSignups.js:703
+#: src/Admin/manage-event/EventSignups.js:725
 msgid "(name unavailable)"
 msgstr "(nombre no disponible)"
 
-#: src/Admin/manage-event/EventSignups.js:688
+#: src/Admin/manage-event/EventSignups.js:720
 msgid "Ticket holder unavailable"
 msgstr "Titular del ticket no disponible"
 
 #. translators: %s: name of the person who bought the ticket
-#: src/Admin/manage-event/EventSignups.js:709
+#: src/Admin/manage-event/EventSignups.js:741
 #, js-format
 msgid "Purchased by %s"
 msgstr "Comprado por %s"
 
-#: src/Admin/manage-event/EventSignups.js:722
-#: ../fair-events-shared/src/TicketEditModal.js:521
+#: src/Admin/manage-event/EventSignups.js:754
+#: ../fair-events-shared/src/TicketEditModal.js:524
 msgid "Yes"
 msgstr "Sí"
 
-#: src/Admin/manage-event/EventSignups.js:723
-#: ../fair-events-shared/src/TicketEditModal.js:522
+#: src/Admin/manage-event/EventSignups.js:755
+#: ../fair-events-shared/src/TicketEditModal.js:525
 msgid "No"
 msgstr "No"
 
-#: src/Admin/manage-event/EventSignups.js:812
+#: src/Admin/manage-event/EventSignups.js:844
 msgid "Unnamed period"
 msgstr "Período sin nombre"
 
 #. translators: 1: pricing period name, 2: first day on sale, 3: last day on sale
-#: src/Admin/manage-event/EventSignups.js:816
+#: src/Admin/manage-event/EventSignups.js:848
 #, js-format
 msgid "%1$s (%2$s – %3$s)"
 msgstr "%1$s (%2$s – %3$s)"
 
-#: src/Admin/manage-event/EventSignups.js:818
-#: src/Admin/manage-event/EventSignups.js:819
+#: src/Admin/manage-event/EventSignups.js:850
+#: src/Admin/manage-event/EventSignups.js:851
 msgid "automatic"
 msgstr "automático"
 
-#: src/Admin/manage-event/EventSignups.js:924
+#: src/Admin/manage-event/EventSignups.js:958
 msgid "Failed to load signups."
 msgstr "Error al cargar los registros."
 
 #. translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)"
-#: src/Admin/manage-event/EventSignups.js:955
+#: src/Admin/manage-event/EventSignups.js:989
 #, js-format
-msgid "%s was refunded. It no longer admits anyone and its place was released."
-msgstr "%s fue reembolsado. Ya no admite a nadie y su lugar fue liberado."
+msgid "%s was refunded. It still admits its holder and keeps its place until you cancel it under View ticket."
+msgstr "%s: reembolso realizado. Sigue admitiendo a su titular y mantiene su plaza hasta que la canceles en «Ver entrada»."
 
 #. translators: 1: ticket label, 2: what the pending state means
-#: src/Admin/manage-event/EventSignups.js:967
+#: src/Admin/manage-event/EventSignups.js:1000
 #, js-format
 msgid "Refund pending for %1$s. %2$s"
 msgstr "Reembolso pendiente para %1$s. %2$s"
 
+#. translators: 1: ticket label, 2: refund state, 3: what it means
 #. translators: 1: what was refunded, 2: refund state, 3: what it means
-#: src/Admin/manage-event/EventSignups.js:978
-#: src/Admin/manage-event/TicketDetail.js:198
+#: src/Admin/manage-event/EventSignups.js:1011
+#: src/Admin/manage-event/TicketDetail.js:208
 #, js-format
 msgid "%1$s: %2$s. %3$s"
 msgstr "%1$s: %2$s. %3$s"
 
-#: src/Admin/manage-event/EventSignups.js:1005
-#: src/Admin/manage-event/TicketDetail.js:224
+#: src/Admin/manage-event/EventSignups.js:1038
+#: src/Admin/manage-event/TicketDetail.js:234
 msgid "The refund status could not be checked. Try again."
 msgstr "No se pudo verificar el estado del reembolso. Inténtalo de nuevo."
 
-#: src/Admin/manage-event/EventSignups.js:1130
+#: src/Admin/manage-event/EventSignups.js:1163
 msgid "Some older registrations are still being split into individual tickets. They are listed as one row for now."
 msgstr "Algunos registros más antiguos aún se están dividiendo en entradas individuales. Se muestran como una fila por ahora."
 
-#: src/Admin/manage-event/EventSignups.js:1140
-#: src/Admin/manage-event/EventSignups.js:1172
+#: src/Admin/manage-event/EventSignups.js:1173
+#: src/Admin/manage-event/EventSignups.js:1205
 msgid "Could not open the print window. Allow pop-ups for this site and try again."
 msgstr "No se pudo abrir la ventana de impresión. Permite las ventanas emergentes para este sitio e inténtalo de nuevo."
 
-#: src/Admin/manage-event/EventSignups.js:1189
+#: src/Admin/manage-event/EventSignups.js:1222
 msgid "The gate sheet is unavailable because the prices of this event could not be loaded."
 msgstr "La hoja de entrada no está disponible porque no se pudieron cargar los precios de este evento."
 
-#: src/Admin/manage-event/EventSignups.js:1211
+#: src/Admin/manage-event/EventSignups.js:1244
 msgid "The summary is unavailable because the ticket types and add-ons of this event could not be loaded. Reload this page and try again."
 msgstr "El resumen no está disponible porque no se pudieron cargar los tipos de entrada y los complementos de este evento. Recarga la página e inténtalo de nuevo."
 
 #. translators: %d: number of confirmed tickets in the purchase, on every date
-#: src/Admin/manage-event/EventSignups.js:1245
+#: src/Admin/manage-event/EventSignups.js:1278
 #, js-format
 msgid "Entire purchase — %d ticket"
 msgid_plural "Entire purchase — %d tickets"
 msgstr[0] "Compra completa — %d entrada"
 msgstr[1] "Compra completa — %d entradas"
 
-#: src/Admin/manage-event/EventSignups.js:1262
+#: src/Admin/manage-event/EventSignups.js:1295
 msgid "Edit name"
 msgstr "Editar nombre"
 
-#: src/Admin/manage-event/EventSignups.js:1271
+#: src/Admin/manage-event/EventSignups.js:1304
 msgid "Move"
 msgstr "Mover"
 
-#: src/Admin/manage-event/EventSignups.js:1284
+#: src/Admin/manage-event/EventSignups.js:1317
 #: src/Admin/manage-event/SignupEditModal.js:393
 msgid "Change ticket type"
 msgstr "Cambiar tipo de entrada"
 
-#: src/Admin/manage-event/EventSignups.js:1390
-#: src/Admin/manage-event/TicketDetail.js:584
-#: src/Admin/manage-event/TicketDetail.js:671
+#: src/Admin/manage-event/EventSignups.js:1423
+#: src/Admin/manage-event/TicketDetail.js:658
+#: src/Admin/manage-event/TicketDetail.js:750
 msgid "Check refund status"
 msgstr "Verificar estado del reembolso"
 
 #. translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)"
-#: src/Admin/manage-event/EventSignups.js:1415
+#: src/Admin/manage-event/EventSignups.js:1448
 #, js-format
 msgid "Edit %s"
 msgstr "Editar %s"
 
-#: src/Admin/manage-event/EventSignups.js:1420
-#: ../fair-events-shared/src/TicketEditModal.js:803
+#: src/Admin/manage-event/EventSignups.js:1453
+#: ../fair-events-shared/src/TicketEditModal.js:821
 msgid "Edit ticket"
 msgstr "Editar ticket"
 
 #. translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)"
-#: src/Admin/manage-event/EventSignups.js:1431
+#: src/Admin/manage-event/EventSignups.js:1464
 #, js-format
 msgid "View %s"
 msgstr "Ver %s"
 
-#: src/Admin/manage-event/EventSignups.js:1436
+#: src/Admin/manage-event/EventSignups.js:1469
 msgid "View ticket"
 msgstr "Ver entrada"
 
+#. translators: %s: ticket label, e.g. "Ticket 2 (AE2671B5)"
 #. translators: %s: session and ticket, e.g. "session Workshop on ticket AE2671B5"
-#: src/Admin/manage-event/EventSignups.js:1451
-#: src/Admin/manage-event/TicketDetail.js:512
+#: src/Admin/manage-event/EventSignups.js:1484
+#: src/Admin/manage-event/TicketDetail.js:543
 #: src/Admin/manage-event/TicketRefundModal.js:108
 #, js-format
 msgid "Refund %s"
 msgstr "Reembolsar %s"
 
-#: src/Admin/manage-event/EventSignups.js:1456
-#: src/Admin/manage-event/TicketDetail.js:601
-#: src/Admin/manage-event/TicketDetail.js:642
+#: src/Admin/manage-event/EventSignups.js:1489
+#: src/Admin/manage-event/TicketDetail.js:675
+#: src/Admin/manage-event/TicketDetail.js:721
 #: src/Admin/manage-event/TicketRefundModal.js:111
 msgid "Refund ticket"
 msgstr "Reembolsar entrada"
 
 #. translators: %s: registrant name and ticket reference
-#: src/Admin/manage-event/EventSignups.js:1505
+#: src/Admin/manage-event/EventSignups.js:1545
+#, js-format
+msgid "Registration for %s deleted. Its purchase is kept under Deleted registrations with purchase history. Nothing was refunded."
+msgstr "Inscripción de %s eliminada. Su compra se conserva en «Inscripciones eliminadas con historial de compra». No se ha reembolsado nada."
+
+#. translators: %s: registrant name and ticket reference
+#: src/Admin/manage-event/EventSignups.js:1550
 #, js-format
 msgid "Registration for %s deleted."
 msgstr "Registro de %s eliminado."
 
-#: src/Admin/manage-event/EventSignups.js:1512
+#: src/Admin/manage-event/EventSignups.js:1557
 msgid "The registration could not be deleted. Try again."
 msgstr "No se pudo eliminar el registro. Inténtalo de nuevo."
 
-#: src/Admin/manage-event/EventSignups.js:1527
+#: src/Admin/manage-event/EventSignups.js:1576
 #: src/Admin/manage-event/ManageEventApp.js:1067
 #: src/Admin/manage-event/signup-print.js:190
 msgid "List"
 msgstr "Lista"
 
-#: src/Admin/manage-event/EventSignups.js:1538
+#: src/Admin/manage-event/EventSignups.js:1587
 msgid "Registration mailing opt-ins only"
 msgstr "Solo consentimiento de correo de registro"
 
-#: src/Admin/manage-event/EventSignups.js:1551
+#: src/Admin/manage-event/EventSignups.js:1600
 msgid "Choose a summary of this date to copy to the clipboard"
 msgstr "Elige un resumen de esta fecha para copiar al portapapeles"
 
-#: src/Admin/manage-event/EventSignups.js:1556
+#: src/Admin/manage-event/EventSignups.js:1605
 #: src/Admin/manage-event/SignupSummaryModal.js:111
 msgid "Summary"
 msgstr "Resumen"
 
-#: src/Admin/manage-event/EventSignups.js:1565
+#: src/Admin/manage-event/EventSignups.js:1614
 #: src/Admin/manage-event/SignupExportModal.js:423
 #: src/Admin/venues/VenuesApp.js:686
 msgid "Export"
 msgstr "Exportar"
 
-#: src/Admin/manage-event/EventSignups.js:1574
+#: src/Admin/manage-event/EventSignups.js:1623
 msgid "Print list"
 msgstr "Imprimir lista"
 
-#: src/Admin/manage-event/EventSignups.js:1584
+#: src/Admin/manage-event/EventSignups.js:1633
 msgid "Print the prices and blank rows for people who register and pay at the event, without existing registrations"
 msgstr "Imprime los precios y filas en blanco para las personas que se registran y pagan en el evento, sin registros existentes"
 
-#: src/Admin/manage-event/EventSignups.js:1589
-#: src/Admin/manage-event/EventSignups.js:1882
+#: src/Admin/manage-event/EventSignups.js:1638
+#: src/Admin/manage-event/EventSignups.js:1960
 msgid "Print gate sheet"
 msgstr "Imprimir hoja de entrada"
 
-#: src/Admin/manage-event/EventSignups.js:1611
+#: src/Admin/manage-event/EventSignups.js:1660
 msgid "Load prices again"
 msgstr "Cargar precios de nuevo"
 
-#: src/Admin/manage-event/EventSignups.js:1642
+#: src/Admin/manage-event/EventSignups.js:1691
 msgid "Some older registrations are still being split into individual tickets. They are listed as one row for now; reload this page in a few minutes to see their tickets."
 msgstr "Algunos registros más antiguos aún se están dividiendo en entradas individuales. Se muestran como una fila por ahora; recarga esta página en unos minutos para ver sus entradas."
 
-#: src/Admin/manage-event/EventSignups.js:1651
+#: src/Admin/manage-event/EventSignups.js:1700
 msgid "No confirmed registrations yet."
 msgstr "Aún no hay registros confirmados."
 
-#: src/Admin/manage-event/EventSignups.js:1655
+#: src/Admin/manage-event/EventSignups.js:1704
 msgid "Nothing to export — no registrations match the current filter."
 msgstr "Nada que exportar — no hay registros que coincidan con el filtro actual."
 
 #. translators: %s: registrant name and ticket reference
-#: src/Admin/manage-event/EventSignups.js:1698
+#: src/Admin/manage-event/EventSignups.js:1748
 #, js-format
 msgid "Delete registration — %s"
 msgstr "Eliminar registro — %s"
 
-#: src/Admin/manage-event/EventSignups.js:1701
+#: src/Admin/manage-event/EventSignups.js:1751
 msgid "Delete registration"
 msgstr "Eliminar registro"
 
-#: src/Admin/manage-event/EventSignups.js:1702
+#: src/Admin/manage-event/EventSignups.js:1755
 msgid "Deleting registration…"
 msgstr "Eliminando registro…"
 
 #. translators: 1: signup name, 2: number of tickets, 3: payment status
-#: src/Admin/manage-event/EventSignups.js:1713
+#: src/Admin/manage-event/EventSignups.js:1769
 #, js-format
 msgid "Delete the registration for %1$s, with its %2$d ticket? Its current payment status is %3$s."
 msgid_plural "Delete the registration for %1$s, with all %2$d of its tickets? Its current payment status is %3$s."
@@ -8267,7 +8566,15 @@ msgstr[0] "¿Eliminar el registro de %1$s, con su %2$d entrada? Su estado de pag
 msgstr[1] "¿Eliminar el registro de %1$s, con todas sus %2$d entradas? Su estado de pago actual es %3$s."
 
 #. translators: 1: number of tickets on the date shown, 2: number of tickets on other dates
-#: src/Admin/manage-event/EventSignups.js:1728
+#: src/Admin/manage-event/EventSignups.js:1785
+#, js-format
+msgid "This ends the registration on every date: %1$d on this date and %2$d ticket on another date."
+msgid_plural "This ends the registration on every date: %1$d on this date and %2$d tickets on other dates."
+msgstr[0] "Esto pone fin a la inscripción en todas las fechas: %1$d en esta fecha y %2$d entrada en otra fecha."
+msgstr[1] "Esto pone fin a la inscripción en todas las fechas: %1$d en esta fecha y %2$d entradas en otras fechas."
+
+#. translators: 1: number of tickets on the date shown, 2: number of tickets on other dates
+#: src/Admin/manage-event/EventSignups.js:1796
 #, js-format
 msgid "This deletes the entire purchase on every date: %1$d on this date and %2$d ticket on another date."
 msgid_plural "This deletes the entire purchase on every date: %1$d on this date and %2$d tickets on other dates."
@@ -8275,48 +8582,52 @@ msgstr[0] "Esto elimina la compra completa en todas las fechas: %1$d en esta fec
 msgstr[1] "Esto elimina la compra completa en todas las fechas: %1$d en esta fecha y %2$d entradas en otras fechas."
 
 #. translators: %d: number of cancelled or otherwise inactive tickets
-#: src/Admin/manage-event/EventSignups.js:1743
+#: src/Admin/manage-event/EventSignups.js:1812
 #, js-format
 msgid "It also removes %d cancelled or otherwise inactive ticket of this purchase."
 msgid_plural "It also removes %d cancelled or otherwise inactive tickets of this purchase."
 msgstr[0] "También elimina %d entrada cancelada o inactiva de esta compra."
 msgstr[1] "También elimina %d entradas canceladas o inactivas de esta compra."
 
-#: src/Admin/manage-event/EventSignups.js:1754
+#: src/Admin/manage-event/EventSignups.js:1824
+msgid "This deletion is permanent. The tickets stop admitting anyone and their places are released. The purchase, its tickets and its payments are kept below the List. This does not refund or cancel any payment-provider transaction; you can refund a ticket from there afterwards."
+msgstr "Esta eliminación es permanente. Las entradas dejan de admitir a nadie y se liberan sus plazas. La compra, sus entradas y sus pagos se conservan debajo de la lista. Esto no reembolsa ni cancela ninguna transacción del proveedor de pagos; después puedes reembolsar una entrada desde allí."
+
+#: src/Admin/manage-event/EventSignups.js:1828
 msgid "This deletion is permanent. It removes only the local signup record and does not refund or cancel any payment-provider transaction."
 msgstr "Esta eliminación es permanente. Solo elimina el registro de inscripción local y no reembolsa ni cancela ninguna transacción del proveedor de pagos."
 
 #. translators: %s: registrant name and ticket reference
-#: src/Admin/manage-event/EventSignups.js:1776
+#: src/Admin/manage-event/EventSignups.js:1850
 #, js-format
 msgid "Registration for %s moved to another date."
 msgstr "Inscripción de %s trasladada a otra fecha."
 
 #. translators: %s: registrant name and ticket reference
-#: src/Admin/manage-event/EventSignups.js:1784
+#: src/Admin/manage-event/EventSignups.js:1858
 #, js-format
 msgid "Ticket type changed for %s."
 msgstr "Tipo de entrada cambiado para %s."
 
 #. translators: %s: registrant's new complete name
-#: src/Admin/manage-event/EventSignups.js:1805
+#: src/Admin/manage-event/EventSignups.js:1879
 #, js-format
 msgid "Name changed to %s."
 msgstr "Nombre cambiado a %s."
 
-#: src/Admin/manage-event/EventSignups.js:1821
+#: src/Admin/manage-event/EventSignups.js:1896
 msgid "Ticket saved."
 msgstr "Entrada guardada."
 
-#: src/Admin/manage-event/EventSignups.js:1842
+#: src/Admin/manage-event/EventSignups.js:1918
 msgid "Choose the prices for the gate sheet"
 msgstr "Elige los precios para la hoja de entrada"
 
-#: src/Admin/manage-event/EventSignups.js:1853
+#: src/Admin/manage-event/EventSignups.js:1929
 msgid "The event start is not within exactly one pricing period, so the gate sheet cannot pick its prices. Choose the pricing period to print; the sheet will say it was chosen manually."
 msgstr "El inicio del evento no está dentro de exactamente un período de precios, por lo que la hoja de entrada no puede elegir sus precios. Elige el período de precios a imprimir; la hoja dirá que fue elegido manualmente."
 
-#: src/Admin/manage-event/EventSignups.js:1859
+#: src/Admin/manage-event/EventSignups.js:1935
 msgid "Pricing period"
 msgstr "Período de precios"
 
@@ -8459,6 +8770,7 @@ msgstr "Deja el precio de una actividad en blanco para hacerla no disponible en 
 msgid "(unnamed)"
 msgstr "(sin nombre)"
 
+#. translators: 1: activity name, 2: sale period name
 #. translators: 1: ticket type name, 2: sale period name
 #: src/Admin/manage-event/EventTickets.js:1491
 #: src/Admin/manage-event/EventTickets.js:1578
@@ -8468,7 +8780,7 @@ msgstr "Precio de %1$s en %2$s"
 
 #: src/Admin/manage-event/EventTickets.js:1498
 #: src/Admin/manage-event/EventTickets.js:1603
-#: src/Admin/manage-event/TicketDetail.js:128
+#: src/Admin/manage-event/TicketDetail.js:136
 msgid "Unavailable"
 msgstr "No disponible"
 
@@ -9074,7 +9386,7 @@ msgstr "Pagado personalmente por el pagador"
 #: src/Admin/manage-event/FinanceSummary.js:561
 #: src/Admin/manage-event/SignupNameModal.js:89
 #: src/Admin/payment-history/format.js:65
-#: ../fair-events-shared/src/TicketEditModal.js:801
+#: ../fair-events-shared/src/TicketEditModal.js:819
 msgid "(no name)"
 msgstr "(sin nombre)"
 
@@ -9101,9 +9413,9 @@ msgstr "Consentimiento de correo"
 
 #: src/Admin/manage-event/gate-sheet-print.js:37
 #: src/Admin/manage-event/gate-sheet-print.js:157
-#: src/Admin/manage-event/TicketDetail.js:348
-#: ../fair-events-shared/src/TicketEditModal.js:510
-#: ../fair-events-shared/src/TicketEditModal.js:632
+#: src/Admin/manage-event/TicketDetail.js:375
+#: ../fair-events-shared/src/TicketEditModal.js:513
+#: ../fair-events-shared/src/TicketEditModal.js:642
 msgid "Ticket type"
 msgstr "Tipo de entrada"
 
@@ -9641,7 +9953,7 @@ msgstr "Pagado"
 #: src/Admin/payment-history/labels.js:174
 #: src/Admin/payment-history/labels.js:175
 #: src/Admin/payment-history/labels.js:195
-#: ../fair-events-shared/src/TicketEditModal.js:58
+#: ../fair-events-shared/src/TicketEditModal.js:59
 msgid "Awaiting payment"
 msgstr "Esperando pago"
 
@@ -9657,82 +9969,101 @@ msgstr "Contado"
 msgid "Not counted: not paid"
 msgstr "No contado: no pagado"
 
+#. translators: %s: refunded amount, e.g. €30.00
+#: src/Admin/manage-event/PurchasePayments.js:149
+#, js-format
+msgid "Fully refunded (%s)"
+msgstr "Reembolsado por completo (%s)"
+
+#. translators: %s: refunded amount, e.g. €15.00
 #: src/Admin/manage-event/PurchasePayments.js:157
+#, js-format
+msgid "%s refunded"
+msgstr "%s reembolsado"
+
+#. translators: %s: amount of refunds in progress, e.g. €15.00
+#: src/Admin/manage-event/PurchasePayments.js:166
+#, js-format
+msgid "%s refund pending"
+msgstr "Reembolso de %s pendiente"
+
+#: src/Admin/manage-event/PurchasePayments.js:202
 msgid "Ticket refund"
 msgstr "Reembolso de entrada"
 
 #. translators: %s: error message from the server
-#: src/Admin/manage-event/PurchasePayments.js:195
+#: src/Admin/manage-event/PurchasePayments.js:240
 #, js-format
 msgid "Purchase payments could not be loaded. %s"
 msgstr "No se pudieron cargar los pagos de compra. %s"
 
-#: src/Admin/manage-event/PurchasePayments.js:201
+#: src/Admin/manage-event/PurchasePayments.js:246
 msgid "Purchase payments could not be loaded."
 msgstr "No se pudieron cargar los pagos de compra."
 
-#: src/Admin/manage-event/PurchasePayments.js:229
+#: src/Admin/manage-event/PurchasePayments.js:274
 msgid "Purchase attempt history"
 msgstr "Historial de intentos de compra"
 
-#: src/Admin/manage-event/PurchasePayments.js:238
-msgid "Every payment attempt of the purchases listed for this date, from Fair Events records. A payment shared by several purchases shows only this purchase’s share."
-msgstr "Todos los intentos de pago de las compras listadas para esta fecha, desde los registros de Fair Events. Un pago compartido por varias compras muestra solo la parte de esta compra."
+#: src/Admin/manage-event/PurchasePayments.js:283
+msgid "Every payment attempt of the purchases listed for this date, from Fair Events records, including purchases whose registration was deleted. A payment shared by several purchases shows only this purchase’s share."
+msgstr "Todos los intentos de pago de las compras listadas para esta fecha, según los registros de Fair Events, incluidas las compras cuya inscripción se eliminó. Un pago compartido por varias compras muestra solo la parte de esta compra."
 
-#: src/Admin/manage-event/PurchasePayments.js:257
+#: src/Admin/manage-event/PurchasePayments.js:302
 msgid "Payment statuses and totals aren’t available because payment information can’t be read."
 msgstr "Los estados de pago y los totales no están disponibles porque no se puede leer la información de pago."
 
-#: src/Admin/manage-event/PurchasePayments.js:269
+#: src/Admin/manage-event/PurchasePayments.js:314
 msgid "No purchase on this date has a payment."
 msgstr "Ninguna compra en esta fecha tiene un pago."
 
-#: src/Admin/manage-event/PurchasePayments.js:282
+#: src/Admin/manage-event/PurchasePayments.js:327
 msgid "Purchase"
 msgstr "Compra"
 
-#: src/Admin/manage-event/PurchasePayments.js:288
+#: src/Admin/manage-event/PurchasePayments.js:333
 #: src/Admin/payment-history/FindingModal.js:211
 msgid "Payment"
 msgstr "Pago"
 
-#: src/Admin/manage-event/PurchasePayments.js:294
+#: src/Admin/manage-event/PurchasePayments.js:339
 #: src/Admin/payment-history/FindingModal.js:846
 msgid "For"
 msgstr "Para"
 
-#: src/Admin/manage-event/PurchasePayments.js:312
+#: src/Admin/manage-event/PurchasePayments.js:357
 msgid "This purchase’s share"
 msgstr "Parte de esta compra"
 
-#: src/Admin/manage-event/PurchasePayments.js:318
+#: src/Admin/manage-event/PurchasePayments.js:363
 msgid "Revenue"
 msgstr "Ingresos"
 
+#. translators: %d: purchase ID
 #. translators: %d: purchase number
-#: src/Admin/manage-event/PurchasePayments.js:343
-#: src/Admin/manage-event/PurchasePayments.js:408
+#: src/Admin/manage-event/PurchasePayments.js:389
+#: src/Admin/manage-event/PurchasePayments.js:454
 #: src/Admin/payment-history/FindingsPanel.js:100
 #, js-format
 msgid "Purchase #%d"
 msgstr "Compra #%d"
 
 #. translators: %s: refunded amount
-#: src/Admin/manage-event/PurchasePayments.js:381
+#: src/Admin/manage-event/PurchasePayments.js:427
 #, js-format
 msgid "−%s"
 msgstr "−%s"
 
-#: src/Admin/manage-event/PurchasePayments.js:392
+#: src/Admin/manage-event/PurchasePayments.js:438
 msgid "Not deducted"
 msgstr "No deducido"
 
-#: src/Admin/manage-event/PurchasePayments.js:427
+#: src/Admin/manage-event/PurchasePayments.js:493
 msgid "(latest attempt)"
 msgstr "(último intento)"
 
 #. translators: %s: total amount of the payment
-#: src/Admin/manage-event/PurchasePayments.js:470
+#: src/Admin/manage-event/PurchasePayments.js:536
 #, js-format
 msgid "of %s"
 msgstr "de %s"
@@ -9823,6 +10154,28 @@ msgstr "#%1$d — %2$s"
 msgid "(test payment)"
 msgstr "(pago de prueba)"
 
+#: src/Admin/manage-event/RemovedRegistrations.js:102
+msgid "Deleted registrations with purchase history could not be loaded."
+msgstr "No se han podido cargar las inscripciones eliminadas con historial de compra."
+
+#: src/Admin/manage-event/RemovedRegistrations.js:121
+msgid "Deleted registrations with purchase history"
+msgstr "Inscripciones eliminadas con historial de compra"
+
+#: src/Admin/manage-event/RemovedRegistrations.js:129
+msgid "These registrations admit nobody and hold no places. Their purchases stay because they have payments. Deleting them refunded nothing: open a ticket to refund it."
+msgstr "Estas inscripciones no admiten a nadie ni ocupan plazas. Sus compras se conservan porque tienen pagos. Al eliminarlas no se reembolsó nada: abre una entrada para reembolsarla."
+
+#: src/Admin/manage-event/RemovedRegistrations.js:147
+msgid "Deleted"
+msgstr "Eliminada"
+
+#. translators: %s: ticket reference, e.g. AE2671B5
+#: src/Admin/manage-event/RemovedRegistrations.js:185
+#, js-format
+msgid "View ticket %s"
+msgstr "Ver entrada %s"
+
 #: src/Admin/manage-event/ReorderAddonsModal.js:84
 msgid "(unnamed add-on)"
 msgstr "(extensión sin nombre)"
@@ -9852,6 +10205,75 @@ msgstr "Bajar %s"
 #: src/Admin/manage-event/ReorderAddonsModal.js:318
 msgid "Done"
 msgstr "Hecho"
+
+#: src/Admin/manage-event/RevokeModal.js:32
+msgid "It was refunded already. Cancelling doesn’t change the payment or the refund."
+msgstr "Ya se reembolsó. Cancelar no cambia ni el pago ni el reembolso."
+
+#: src/Admin/manage-event/RevokeModal.js:38
+msgid "Cancelling refunds nothing. If money is due for this session, refund it first: a cancelled session can’t be refunded on its own."
+msgstr "Cancelar no reembolsa nada. Si hay que devolver dinero por esta sesión, reembólsala primero: una sesión cancelada no se puede reembolsar por separado."
+
+#: src/Admin/manage-event/RevokeModal.js:42
+msgid "Cancelling refunds nothing. If money is due for this ticket, refund it first: a cancelled ticket can’t be refunded here."
+msgstr "Cancelar no reembolsa nada. Si hay que devolver dinero por esta entrada, reembólsala primero: una entrada cancelada no se puede reembolsar aquí."
+
+#: src/Admin/manage-event/RevokeModal.js:88
+msgid "The cancellation could not be saved. Try again."
+msgstr "No se ha podido guardar la cancelación. Inténtalo de nuevo."
+
+#. translators: 1: session name, 2: ticket reference
+#: src/Admin/manage-event/RevokeModal.js:102
+#, js-format
+msgid "Cancel session %1$s — ticket %2$s"
+msgstr "Cancelar la sesión %1$s — entrada %2$s"
+
+#. translators: %s: ticket reference, e.g. AE2671B5
+#: src/Admin/manage-event/RevokeModal.js:111
+#, js-format
+msgid "Cancel ticket %s"
+msgstr "Cancelar la entrada %s"
+
+#: src/Admin/manage-event/RevokeModal.js:117
+#: src/Admin/manage-event/TicketDetail.js:625
+msgid "Cancel session"
+msgstr "Cancelar sesión"
+
+#: src/Admin/manage-event/RevokeModal.js:118
+#: src/Admin/manage-event/TicketDetail.js:766
+#: src/Admin/manage-event/TicketDetail.js:790
+msgid "Cancel ticket"
+msgstr "Cancelar entrada"
+
+#: src/Admin/manage-event/RevokeModal.js:122
+msgid "Keep session"
+msgstr "Conservar sesión"
+
+#: src/Admin/manage-event/RevokeModal.js:123
+msgid "Keep ticket"
+msgstr "Conservar entrada"
+
+#: src/Admin/manage-event/RevokeModal.js:125
+#: src/blocks/event-signup/frontend.js:1151
+#: src/blocks/event-signup/frontend.js:3429
+msgid "Cancelling…"
+msgstr "Cancelando…"
+
+#. translators: %s: ticket holder's name
+#. translators: %s: name of the ticket holder
+#: src/Admin/manage-event/RevokeModal.js:135
+#: src/Admin/manage-event/TicketRefundModal.js:114
+#, js-format
+msgid "Held by %s."
+msgstr "Retenido por %s."
+
+#: src/Admin/manage-event/RevokeModal.js:141
+msgid "The session’s place is released and can be booked by someone else. The ticket stays valid for everything else booked on it."
+msgstr "La plaza de la sesión se libera y otra persona puede reservarla. La entrada sigue siendo válida para todo lo demás que tenga reservado."
+
+#: src/Admin/manage-event/RevokeModal.js:145
+msgid "The ticket no longer admits anyone, and its place and sessions can be booked by someone else. Other tickets of this purchase aren’t affected. A cancelled ticket can’t be reactivated."
+msgstr "La entrada ya no admite a nadie, y otra persona puede reservar su plaza y sus sesiones. Las demás entradas de esta compra no se ven afectadas. Una entrada cancelada no se puede reactivar."
 
 #. translators: %s: sale period name
 #: src/Admin/manage-event/SalePeriodsCalendar.js:74
@@ -10034,6 +10456,7 @@ msgstr "%d fechas seleccionadas"
 msgid "Session"
 msgstr "Sesión"
 
+#. translators: %s: amount to refund, e.g. €30.00
 #. translators: %s: amount to refund, e.g. €70.00
 #: src/Admin/manage-event/SessionRefundModal.js:51
 #: src/Admin/manage-event/TicketRefundModal.js:58
@@ -10068,17 +10491,111 @@ msgid "Checking whether this session can be refunded…"
 msgstr "Comprobando si esta sesión puede ser reembolsada…"
 
 #: src/Admin/manage-event/SessionRefundModal.js:94
-#: src/Admin/manage-event/TicketDetail.js:552
+#: src/Admin/manage-event/TicketDetail.js:583
 msgid "This session can’t be refunded here."
 msgstr "Esta sesión no puede ser reembolsada aquí."
 
 #: src/Admin/manage-event/SessionRefundModal.js:103
-msgid "Mollie returns the money to the original payment method. While Mollie processes the refund, the session keeps its place. Once it is refunded, the session’s place is released. If the refund fails, the booking stays as it is."
-msgstr "Mollie devuelve el dinero al método de pago original. Mientras Mollie procesa el reembolso, la sesión mantiene su lugar. Una vez que se reembolsa, se libera el lugar de la sesión. Si el reembolso falla, la reserva se mantiene como está."
+msgid "Mollie returns the money to the original payment method. The refund only returns the money: the session stays booked and keeps its place. To release the place, cancel the session once it is refunded."
+msgstr "Mollie devuelve el dinero al método de pago original. El reembolso solo devuelve el dinero: la sesión sigue reservada y mantiene su plaza. Para liberar la plaza, cancela la sesión una vez reembolsada."
 
 #: src/Admin/manage-event/SessionRefundModal.js:109
 msgid "The ticket stays valid for its other sessions, and other tickets of this purchase aren’t affected."
 msgstr "La entrada sigue siendo válida para sus otras sesiones, y otras entradas de esta compra no se ven afectadas."
+
+#: src/Admin/manage-event/SettlementFields.js:44
+msgid "(deleted budget)"
+msgstr "(presupuesto eliminado)"
+
+#: src/Admin/manage-event/SettlementFields.js:121
+msgid "Choose the budget of the person who kept the cash."
+msgstr "Elige el presupuesto de la persona que se quedó con el efectivo."
+
+#: src/Admin/manage-event/SettlementFields.js:127
+msgid "Choose the budget that receives the money."
+msgstr "Elige el presupuesto que recibe el dinero."
+
+#: src/Admin/manage-event/SettlementFields.js:132
+msgid "Choose two different budgets."
+msgstr "Elige dos presupuestos diferentes."
+
+#: src/Admin/manage-event/SettlementFields.js:142
+msgid "Choose the transfer that settles this income."
+msgstr "Elige la transferencia que liquida este ingreso."
+
+#: src/Admin/manage-event/SettlementFields.js:229
+msgid "Transfer"
+msgstr "Transferencia"
+
+#. translators: 1: transfer number, 2: amount, 3: date, 4: source budget, 5: destination budget
+#: src/Admin/manage-event/SettlementFields.js:235
+#, js-format
+msgid "#%1$d, %2$s on %3$s, %4$s → %5$s"
+msgstr "#%1$d, %2$s el %3$s, %4$s → %5$s"
+
+#: src/Admin/manage-event/SettlementFields.js:261
+msgid "Looking for matching transfers…"
+msgstr "Buscando transferencias coincidentes…"
+
+#. translators: %s: amount
+#: src/Admin/manage-event/SettlementFields.js:268
+#, js-format
+msgid "No unlinked transfer of exactly %s into this budget was found. Transfers assigned to another event, or made by archiving a budget, are not offered."
+msgstr "No se ha encontrado ninguna transferencia sin vincular de exactamente %s a este presupuesto. No se ofrecen las transferencias asignadas a otro evento ni las creadas al archivar un presupuesto."
+
+#: src/Admin/manage-event/SettlementFields.js:288
+msgid "The transfers could not be loaded."
+msgstr "No se han podido cargar las transferencias."
+
+#: src/Admin/manage-event/SettlementFields.js:301
+msgid "Show more transfers"
+msgstr "Mostrar más transferencias"
+
+#: src/Admin/manage-event/SettlementFields.js:347
+msgid "Choose a budget"
+msgstr "Elige un presupuesto"
+
+#: src/Admin/manage-event/SettlementFields.js:364
+msgid "Where is the cash?"
+msgstr "¿Dónde está el efectivo?"
+
+#: src/Admin/manage-event/SettlementFields.js:373
+msgid "Still with the event"
+msgstr "Sigue en el evento"
+
+#: src/Admin/manage-event/SettlementFields.js:381
+msgid "Kept by an organizer: create a transfer"
+msgstr "Se lo quedó un organizador: crear una transferencia"
+
+#: src/Admin/manage-event/SettlementFields.js:385
+msgid "Moves the same amount from their budget to the event’s."
+msgstr "Mueve el mismo importe de su presupuesto al del evento."
+
+#: src/Admin/manage-event/SettlementFields.js:392
+msgid "Kept by an organizer: link an existing transfer"
+msgstr "Se lo quedó un organizador: vincular una transferencia existente"
+
+#: src/Admin/manage-event/SettlementFields.js:396
+msgid "For a transfer already recorded in Fair Finance. No balance changes."
+msgstr "Para una transferencia ya registrada en Fair Finance. No cambia ningún saldo."
+
+#. translators: %s: budget name
+#: src/Admin/manage-event/SettlementFields.js:417
+#, js-format
+msgid "The event’s budget “%s” is archived, so it is not selected."
+msgstr "El presupuesto «%s» del evento está archivado, por lo que no está seleccionado."
+
+#: src/Admin/manage-event/SettlementFields.js:429
+msgid "From budget"
+msgstr "Del presupuesto"
+
+#: src/Admin/manage-event/SettlementFields.js:437
+msgid "The budget of the person who kept the cash."
+msgstr "El presupuesto de la persona que se quedó con el efectivo."
+
+#: src/Admin/manage-event/SettlementFields.js:448
+msgid "To budget"
+msgstr "Al presupuesto"
 
 #. translators: 1: number of this part of the printed table, 2: number of parts
 #: src/Admin/manage-event/signup-print.js:208
@@ -10221,12 +10738,12 @@ msgid "Choose…"
 msgstr "Elige…"
 
 #: src/Admin/manage-event/SignupEditModal.js:302
-#: ../fair-events-shared/src/TicketEditModal.js:655
+#: ../fair-events-shared/src/TicketEditModal.js:665
 msgid "The amount paid stays the same: no charge or refund is made for a price difference."
 msgstr "El importe pagado se mantiene igual: no se realiza ningún cargo ni reembolso por diferencia de precio."
 
 #: src/Admin/manage-event/SignupEditModal.js:321
-#: ../fair-events-shared/src/TicketEditModal.js:741
+#: ../fair-events-shared/src/TicketEditModal.js:759
 msgid "Required to go over capacity. It is kept with the signup."
 msgstr "Requerido para exceder la capacidad. Se mantiene con la inscripción."
 
@@ -10239,7 +10756,7 @@ msgid "Choose a ticket type."
 msgstr "Elige un tipo de entrada."
 
 #: src/Admin/manage-event/SignupEditModal.js:353
-#: ../fair-events-shared/src/TicketEditModal.js:547
+#: ../fair-events-shared/src/TicketEditModal.js:550
 msgid "Enter a reason to go over capacity."
 msgstr "Introduce un motivo para exceder la capacidad."
 
@@ -10256,13 +10773,13 @@ msgid "Ticket holder email"
 msgstr "Correo electrónico del titular de la entrada"
 
 #: src/Admin/manage-event/SignupExportModal.js:90
-#: src/Admin/manage-event/TicketDetail.js:335
-#: ../fair-events-shared/src/TicketEditModal.js:282
+#: src/Admin/manage-event/TicketDetail.js:362
+#: ../fair-events-shared/src/TicketEditModal.js:283
 msgid "Ticket holder"
 msgstr "Titular de la entrada"
 
 #: src/Admin/manage-event/SignupExportModal.js:95
-#: ../fair-events-shared/src/TicketEditModal.js:288
+#: ../fair-events-shared/src/TicketEditModal.js:289
 msgid "Purchased by"
 msgstr "Comprado por"
 
@@ -10411,8 +10928,7 @@ msgid "Refund pending"
 msgstr "Reembolso pendiente"
 
 #: src/Admin/manage-event/ticket-refunds.js:66
-#: src/Admin/manage-event/TicketDetail.js:57
-#: src/Admin/manage-event/TicketDetail.js:465
+#: src/Admin/manage-event/TicketDetail.js:65
 #: src/Admin/manage-event/TicketRefundModal.js:85
 #: src/Admin/payment-history/labels.js:182
 msgid "Refunded"
@@ -10430,141 +10946,203 @@ msgstr "Reembolso cancelado"
 msgid "Refund not made"
 msgstr "Reembolso no realizado"
 
-#: src/Admin/manage-event/ticket-refunds.js:86
+#: src/Admin/manage-event/ticket-refunds.js:89
+msgid "Mollie hasn’t confirmed this refund yet."
+msgstr "Mollie aún no ha confirmado este reembolso."
+
+#: src/Admin/manage-event/ticket-refunds.js:95
+#: src/Admin/manage-event/ticket-refunds.js:187
+msgid "The money was returned."
+msgstr "Se ha devuelto el dinero."
+
+#. translators: %s: why the refund wasn't made
+#: src/Admin/manage-event/ticket-refunds.js:100
+#, js-format
+msgid "%s Nothing was refunded. The ticket can be refunded again."
+msgstr "%s No se ha reembolsado nada. La entrada se puede reembolsar de nuevo."
+
+#: src/Admin/manage-event/ticket-refunds.js:106
+msgid "Nothing was refunded. The ticket can be refunded again."
+msgstr "No se ha reembolsado nada. La entrada se puede reembolsar de nuevo."
+
+#: src/Admin/manage-event/ticket-refunds.js:112
 msgid "Mollie hasn’t confirmed this refund yet. The ticket can’t be checked in until its outcome is known."
 msgstr "Mollie aún no ha confirmado este reembolso. El ticket no se puede validar hasta que se conozca su resultado."
 
-#: src/Admin/manage-event/ticket-refunds.js:92
+#: src/Admin/manage-event/ticket-refunds.js:118
 msgid "Mollie is processing this refund. The ticket can’t be checked in, and keeps its place, until the refund completes."
 msgstr "Mollie está procesando este reembolso. El ticket no se puede validar y mantiene su lugar hasta que se complete el reembolso."
 
-#: src/Admin/manage-event/ticket-refunds.js:98
-msgid "The ticket no longer admits anyone and its place was released."
-msgstr "El ticket ya no admite a nadie y su lugar fue liberado."
+#: src/Admin/manage-event/ticket-refunds.js:124
+msgid "The money was returned. The ticket still admits its holder and keeps its place until you cancel it."
+msgstr "Se ha devuelto el dinero. La entrada sigue admitiendo a su titular y mantiene su plaza hasta que la canceles."
 
 #. translators: %s: why the refund wasn't made
-#: src/Admin/manage-event/ticket-refunds.js:106
+#: src/Admin/manage-event/ticket-refunds.js:132
 #, js-format
 msgid "%s The ticket admits its holder again and can be refunded again."
 msgstr "%s El ticket vuelve a admitir a su titular y se puede reembolsar de nuevo."
 
-#: src/Admin/manage-event/ticket-refunds.js:112
+#: src/Admin/manage-event/ticket-refunds.js:138
 msgid "Nothing was refunded. The ticket admits its holder again and can be refunded again."
 msgstr "No se realizó ningún reembolso. El ticket vuelve a admitir a su titular y se puede reembolsar de nuevo."
 
-#: src/Admin/manage-event/ticket-refunds.js:126
+#: src/Admin/manage-event/ticket-refunds.js:152
 msgid "Can’t be checked in until Mollie confirms."
 msgstr "No se puede validar hasta que Mollie confirme."
 
-#: src/Admin/manage-event/ticket-refunds.js:134
+#: src/Admin/manage-event/ticket-refunds.js:158
+msgid "Still admits its holder until you cancel the ticket."
+msgstr "Sigue admitiendo a su titular hasta que canceles la entrada."
+
+#: src/Admin/manage-event/ticket-refunds.js:163
+#: src/Admin/manage-event/ticket-refunds.js:188
 msgid "Nothing was refunded."
 msgstr "No se realizó ningún reembolso."
 
-#: src/Admin/manage-event/ticket-refunds.js:156
+#: src/Admin/manage-event/ticket-refunds.js:191
 msgid "Mollie hasn’t confirmed this refund yet. The session keeps its place, and the ticket can’t be refunded as a whole, until the outcome is known."
 msgstr "Mollie aún no ha confirmado este reembolso. La sesión mantiene su lugar, y la entrada no puede ser reembolsada en su totalidad, hasta que se conozca el resultado."
 
-#: src/Admin/manage-event/ticket-refunds.js:162
-msgid "The session’s place was released. The ticket stays valid for its other sessions."
-msgstr "Se liberó el lugar de la sesión. La entrada sigue siendo válida para sus otras sesiones."
+#: src/Admin/manage-event/ticket-refunds.js:197
+msgid "The money was returned. The session stays booked and keeps its place until you cancel it."
+msgstr "Se ha devuelto el dinero. La sesión sigue reservada y mantiene su plaza hasta que la canceles."
 
 #. translators: %s: why the refund wasn't made
-#: src/Admin/manage-event/ticket-refunds.js:170
+#: src/Admin/manage-event/ticket-refunds.js:205
 #, js-format
 msgid "%s The session is still booked and can be refunded again."
 msgstr "%s La sesión sigue reservada y puede ser reembolsada de nuevo."
 
-#: src/Admin/manage-event/ticket-refunds.js:176
+#: src/Admin/manage-event/ticket-refunds.js:211
 msgid "Nothing was refunded. The session is still booked and can be refunded again."
 msgstr "No se reembolsó nada. La sesión sigue reservada y puede ser reembolsada de nuevo."
 
-#: src/Admin/manage-event/TicketDetail.js:164
+#: src/Admin/manage-event/TicketDetail.js:59
+msgid "Registration deleted"
+msgstr "Inscripción eliminada"
+
+#: src/Admin/manage-event/TicketDetail.js:174
 msgid "The ticket could not be loaded."
 msgstr "No se pudo cargar la entrada."
 
-#: src/Admin/manage-event/TicketDetail.js:241
+#: src/Admin/manage-event/TicketDetail.js:251
 msgid "Loading ticket…"
 msgstr "Cargando entrada…"
 
-#: src/Admin/manage-event/TicketDetail.js:254
-#: src/Admin/manage-event/TicketDetail.js:292
+#: src/Admin/manage-event/TicketDetail.js:264
+#: src/Admin/manage-event/TicketDetail.js:308
 msgid "← Back to List"
 msgstr "← Volver a la lista"
 
 #. translators: %s: ticket reference, e.g. AE2671B5
-#: src/Admin/manage-event/TicketDetail.js:267
+#: src/Admin/manage-event/TicketDetail.js:283
 #, js-format
 msgid "Ticket %s"
 msgstr "Entrada %s"
 
-#: src/Admin/manage-event/TicketDetail.js:316
+#: src/Admin/manage-event/TicketDetail.js:333
+msgid "The registration of this ticket was deleted, so it admits nobody and holds no place. The purchase is kept as history. Deleting it refunded nothing."
+msgstr "La inscripción de esta entrada se eliminó, por lo que no admite a nadie ni ocupa plaza. La compra se conserva como historial. Al eliminarla no se reembolsó nada."
+
+#: src/Admin/manage-event/TicketDetail.js:343
 msgid "Who signed up"
 msgstr "Quién se registró"
 
-#: src/Admin/manage-event/TicketDetail.js:327
+#: src/Admin/manage-event/TicketDetail.js:354
 msgid "Signed up by"
 msgstr "Registrado por"
 
-#: src/Admin/manage-event/TicketDetail.js:354
+#: src/Admin/manage-event/TicketDetail.js:381
 msgid "Ticket status"
 msgstr "Estado del ticket"
 
-#: src/Admin/manage-event/TicketDetail.js:358
+#: src/Admin/manage-event/TicketDetail.js:388
 msgid "checked in"
 msgstr "registrado"
 
-#: src/Admin/manage-event/TicketDetail.js:366
+#: src/Admin/manage-event/TicketDetail.js:396
 msgid "Sessions"
 msgstr "Sesiones"
 
-#: src/Admin/manage-event/TicketDetail.js:394
-#: src/Admin/manage-event/TicketDetail.js:457
+#: src/Admin/manage-event/TicketDetail.js:424
+#: src/Admin/manage-event/TicketDetail.js:487
 msgid "Date and time not set"
 msgstr "Fecha y hora no establecidas"
 
-#: src/Admin/manage-event/TicketDetail.js:406
+#: src/Admin/manage-event/TicketDetail.js:436
 msgid "No sessions are booked on this ticket."
 msgstr "No hay sesiones reservadas en este ticket."
 
 #. translators: 1: session name, 2: ticket reference
-#: src/Admin/manage-event/TicketDetail.js:427
+#: src/Admin/manage-event/TicketDetail.js:457
 #, js-format
 msgid "session %1$s on ticket %2$s"
 msgstr "sesión %1$s en ticket %2$s"
 
 #. translators: %s: amount, e.g. €30.00
-#: src/Admin/manage-event/TicketDetail.js:527
+#: src/Admin/manage-event/TicketDetail.js:558
 #, js-format
 msgid "Refund session (%s)"
 msgstr "Reembolsar sesión (%s)"
 
+#. translators: %s: session and ticket, e.g. "session Workshop on ticket AE2671B5"
+#: src/Admin/manage-event/TicketDetail.js:609
+#, js-format
+msgid "Cancel %s"
+msgstr "Cancelar %s"
+
 #. translators: 1: session name, 2: ticket reference
-#: src/Admin/manage-event/TicketDetail.js:573
-#: src/Admin/manage-event/TicketDetail.js:695
+#: src/Admin/manage-event/TicketDetail.js:647
+#: src/Admin/manage-event/TicketDetail.js:844
 #, js-format
 msgid "Session %1$s on ticket %2$s"
 msgstr "Sesión %1$s en ticket %2$s"
 
-#: src/Admin/manage-event/TicketDetail.js:607
-msgid "This ticket was refunded. It no longer admits anyone and its places were released."
-msgstr "Este ticket fue reembolsado. Ya no admite a nadie y sus plazas fueron liberadas."
+#: src/Admin/manage-event/TicketDetail.js:682
+msgid "This ticket was refunded. It still admits its holder and keeps its places until you cancel it."
+msgstr "Esta entrada se ha reembolsado. Sigue admitiendo a su titular y mantiene sus plazas hasta que la canceles."
+
+#: src/Admin/manage-event/TicketDetail.js:686
+msgid "This ticket was refunded."
+msgstr "Esta entrada se ha reembolsado."
 
 #. translators: %s: amount refunded already, e.g. €30.00
-#: src/Admin/manage-event/TicketDetail.js:618
+#: src/Admin/manage-event/TicketDetail.js:697
 #, js-format
 msgid "%s already refunded for sessions of this ticket."
 msgstr "%s ya reembolsado para sesiones de este ticket."
 
 #. translators: %s: amount still to refund, e.g. €70.00
-#: src/Admin/manage-event/TicketDetail.js:636
+#: src/Admin/manage-event/TicketDetail.js:715
 #, js-format
 msgid "Refund ticket (%s)"
 msgstr "Reembolsar ticket (%s)"
 
-#: src/Admin/manage-event/TicketDetail.js:651
+#: src/Admin/manage-event/TicketDetail.js:730
 #: src/Admin/manage-event/TicketRefundModal.js:121
 msgid "This ticket can’t be refunded here."
 msgstr "Este ticket no se puede reembolsar aquí."
+
+#: src/Admin/manage-event/TicketDetail.js:772
+msgid "A refund is in progress. The ticket can be cancelled once its outcome is known."
+msgstr "Hay un reembolso en curso. La entrada se podrá cancelar cuando se conozca su resultado."
+
+#: src/Admin/manage-event/TicketDetail.js:776
+msgid "Cancelling ends admission with this ticket and releases its places. It refunds nothing."
+msgstr "Al cancelar, esta entrada deja de dar acceso y se liberan sus plazas. No se reembolsa nada."
+
+#. translators: 1: session name, 2: ticket reference
+#: src/Admin/manage-event/TicketDetail.js:809
+#, js-format
+msgid "Session %1$s on ticket %2$s was cancelled and its place released. Cancelling it returned no money."
+msgstr "Se ha cancelado la sesión %1$s de la entrada %2$s y se ha liberado su plaza. La cancelación no ha devuelto dinero."
+
+#. translators: %s: ticket, e.g. "Ticket AE2671B5"
+#: src/Admin/manage-event/TicketDetail.js:818
+#, js-format
+msgid "%s was cancelled. It no longer admits anyone and its places were released. Cancelling it returned no money."
+msgstr "%s: cancelación realizada. Ya no admite a nadie y se han liberado sus plazas. La cancelación no ha devuelto dinero."
 
 #. translators: %s: ISO currency code, e.g. EUR
 #: src/Admin/manage-event/TicketRefundModal.js:68
@@ -10584,21 +11162,19 @@ msgstr "(%s, el precio completo de este ticket)"
 msgid "%s already refunded"
 msgstr "%s ya reembolsado"
 
-#. translators: %s: name of the ticket holder
-#: src/Admin/manage-event/TicketRefundModal.js:114
-#, js-format
-msgid "Held by %s."
-msgstr "Retenido por %s."
-
 #: src/Admin/manage-event/TicketRefundModal.js:117
 msgid "Checking whether this ticket can be refunded…"
 msgstr "Comprobando si este ticket se puede reembolsar…"
 
-#: src/Admin/manage-event/TicketRefundModal.js:130
-msgid "Mollie returns the money to the original payment method. Until Mollie confirms the refund, the ticket shows Refund pending, can’t be checked in and keeps its place. Once it is refunded, the ticket no longer admits anyone and its place is released. If the refund fails, the ticket admits its holder again."
-msgstr "Mollie devuelve el dinero al método de pago original. Hasta que Mollie confirme el reembolso, la entrada muestra Reembolso pendiente, no se puede registrar la entrada y mantiene su lugar. Una vez reembolsada, la entrada ya no admite a nadie y se libera su lugar. Si el reembolso falla, la entrada vuelve a admitir a su titular."
+#: src/Admin/manage-event/TicketRefundModal.js:131
+msgid "Mollie returns the money to the original payment method. The registration of this ticket was deleted, so the refund only returns the money."
+msgstr "Mollie devuelve el dinero al método de pago original. La inscripción de esta entrada se eliminó, por lo que el reembolso solo devuelve el dinero."
 
-#: src/Admin/manage-event/TicketRefundModal.js:136
+#: src/Admin/manage-event/TicketRefundModal.js:135
+msgid "Mollie returns the money to the original payment method. Until Mollie confirms the refund, the ticket shows Refund pending, can’t be checked in and keeps its place. After that the ticket admits its holder again, whether or not the refund succeeded: a refund only returns the money. To release its place, cancel the ticket once it is refunded."
+msgstr "Mollie devuelve el dinero al método de pago original. Hasta que Mollie confirme el reembolso, la entrada muestra «Reembolso pendiente», no se puede registrar su asistencia y mantiene su plaza. Después, la entrada vuelve a admitir a su titular, tanto si el reembolso se ha realizado como si no: un reembolso solo devuelve el dinero. Para liberar su plaza, cancela la entrada una vez reembolsada."
+
+#: src/Admin/manage-event/TicketRefundModal.js:141
 msgid "Other tickets of this purchase aren’t affected."
 msgstr "Las otras entradas de esta compra no se ven afectadas."
 
@@ -11435,7 +12011,7 @@ msgstr "Introduce la versión de Fair Events en la que se ejecutó el staging."
 
 #: src/Admin/payment-history/UpgradePanel.js:533
 #: src/Admin/shared-signup-blocks/ClosedSalesPatternsSection.js:289
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:554
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:771
 msgid "You have unsaved changes."
 msgstr "Tienes cambios sin guardar."
 
@@ -12251,7 +12827,7 @@ msgstr "No se pudieron cargar los patrones de ventas cerradas. Recarga la págin
 
 #: src/Admin/shared-signup-blocks/ClosedSalesPatternsSection.js:119
 #: src/Admin/shared-signup-blocks/ClosedSalesPatternsSection.js:191
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:331
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:452
 msgid "Site-wide default"
 msgstr "Valor predeterminado del sitio"
 
@@ -12306,8 +12882,8 @@ msgid "Save closed sales patterns"
 msgstr "Guardar patrones de ventas cerradas"
 
 #: src/Admin/shared-signup-blocks/ClosedSalesPatternsSection.js:290
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:555
-#: ../fair-events-shared/src/TicketEditModal.js:543
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:772
+#: ../fair-events-shared/src/TicketEditModal.js:546
 msgid "No unsaved changes."
 msgstr "Sin cambios sin guardar."
 
@@ -12319,99 +12895,177 @@ msgstr "Patrones de ventas cerradas"
 msgid "Once online ticket sales for an event have closed, Event Signup blocks show the pattern chosen in the block. Blocks without one show the pattern for the page’s language, then the site-wide default, then the standard notice. Choose published synced patterns; edits to a pattern appear everywhere it is used."
 msgstr "Una vez que se cierren las ventas de entradas en línea para un evento, los bloques de inscripción a eventos muestran el patrón elegido en el bloque. Los bloques sin uno muestran el patrón del idioma de la página, luego el valor predeterminado del sitio, luego el aviso estándar. Elige patrones sincronizados publicados; los cambios en un patrón aparecen en todas partes donde se utilice."
 
-#: src/Admin/shared-signup-blocks/parent-block.js:84
+#: src/Admin/shared-signup-blocks/markup.js:157
+msgid "There is content outside of a block. Put it inside a block, such as a paragraph, or remove it."
+msgstr "Hay contenido fuera de un bloque. Ponlo dentro de un bloque, como un párrafo, o elimínalo."
+
+#: src/Admin/shared-signup-blocks/markup.js:180
+msgid "A block comment can’t be read. Check its spaces, block name and attributes, which must be valid JSON."
+msgstr "No se puede leer un comentario de bloque. Comprueba sus espacios, el nombre del bloque y los atributos, que deben ser JSON válido."
+
+#. translators: %s: block name, e.g. core/list
+#: src/Admin/shared-signup-blocks/markup.js:196
+#, js-format
+msgid "The closing comment of the \"%s\" block doesn’t match an open block. Close each block in the order it was opened."
+msgstr "El comentario de cierre del bloque «%s» no corresponde a ningún bloque abierto. Cierra los bloques de acuerdo con el orden en que se abrieron."
+
+#. translators: %s: block name, e.g. core/list
+#: src/Admin/shared-signup-blocks/markup.js:231
+#, js-format
+msgid "The \"%s\" block is never closed. Add its closing comment."
+msgstr "El bloque «%s» no se cierra nunca. Añade su comentario de cierre."
+
+#. translators: 1: block name, e.g. core/heading, 2: name of the block around it
+#: src/Admin/shared-signup-blocks/markup.js:330
+#, js-format
+msgid "The \"%1$s\" block can’t be used inside the \"%2$s\" block."
+msgstr "El bloque «%1$s» no se puede usar dentro del bloque «%2$s»."
+
+#. translators: %s: block name, e.g. fair-form/fair-form-phone
+#: src/Admin/shared-signup-blocks/markup.js:352
+#, js-format
+msgid "The \"%s\" block can’t be added while Fair Form is inactive. Activate Fair Form first. Questions saved earlier are kept."
+msgstr "El bloque «%s» no se puede añadir mientras Fair Form esté inactivo. Activa primero Fair Form. Las preguntas guardadas anteriormente se conservan."
+
+#. translators: %s: block name, e.g. core/heading
+#: src/Admin/shared-signup-blocks/markup.js:396
+#, js-format
+msgid "The content of the \"%s\" block doesn’t match its type or attributes. Correct its HTML."
+msgstr "El contenido del bloque «%s» no corresponde a su tipo o atributos. Corrige su HTML."
+
+#: src/Admin/shared-signup-blocks/parent-block.js:88
 msgid "Shared signup blocks"
 msgstr "Bloques de registro compartidos"
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:187
+#: src/Admin/shared-signup-blocks/SharedBlocksClipboard.js:212
+msgid "These blocks can’t be placed here. Select another block and paste again."
+msgstr "Estos bloques no se pueden colocar aquí. Selecciona otro bloque y vuelve a pegar."
+
+#. translators: 1: line number, 2: a full sentence describing the problem
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:183
+#, js-format
+msgid "Line %1$d: %2$s"
+msgstr "Línea %1$d: %2$s"
+
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:252
 msgid "The shared signup blocks could not be loaded. Reload the page to try again."
 msgstr "No se pudieron cargar los bloques de registro compartidos. Recarga la página e intenta de nuevo."
 
 #. translators: %s: what the blocks are for, e.g. a language name
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:322
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:443
 #, js-format
 msgid "%s (unsaved changes)"
 msgstr "%s (cambios sin guardar)"
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:342
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:463
 msgid "These blocks appear at the top of the form content in every Event Signup form on this site, before each event’s own blocks. Changes apply to all forms when you save."
 msgstr "Estos bloques aparecen en la parte superior del contenido del formulario en todos los formularios de registro de eventos de este sitio, antes de los bloques propios de cada evento. Los cambios se aplican a todos los formularios cuando guardas."
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:347
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:468
 msgid "These blocks appear at the top of the form content in every Event Signup form, before each event’s own blocks, on pages whose language has no blocks of its own. Changes apply to those forms when you save."
 msgstr "Estos bloques aparecen en la parte superior del contenido del formulario en cada formulario de registro de evento, antes de los bloques propios de cada evento, en páginas cuyo idioma no tiene bloques propios. Los cambios se aplican a esos formularios cuando guardas."
 
 #. translators: %s: language name
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:354
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:475
 #, js-format
 msgid "These blocks appear at the top of the form content in Event Signup forms on %s pages, before each event’s own blocks. Changes apply to those forms when you save."
 msgstr "Estos bloques aparecen en la parte superior del contenido del formulario en formularios de registro de evento en páginas %s, antes de los bloques propios de cada evento. Los cambios se aplican a esos formularios cuando guardas."
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:362
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:483
 msgid "Save shared signup blocks"
 msgstr "Guardar bloques de registro compartidos"
 
 #. translators: %s: language name
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:366
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:487
 #, js-format
 msgid "Save shared signup blocks for %s"
 msgstr "Guardar bloques de registro compartidos para %s"
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:376
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:497
 msgid "Edit shared blocks for"
 msgstr "Editar bloques compartidos para"
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:391
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:512
 msgid "Fair Form is inactive, so shared questions are hidden from signup forms and can’t be added here. Text blocks still show. Saved questions are kept: activate Fair Form to show them again."
 msgstr "Fair Form está inactivo, así que las preguntas compartidas están ocultas en los formularios de registro y no se pueden añadir aquí. Los bloques de texto siguen mostrándose. Las preguntas guardadas se conservan: activa Fair Form para mostrarlas de nuevo."
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:396
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:517
 msgid "Manage plugins"
 msgstr "Gestionar extensiones"
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:413
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:534
 msgid "Shared signup blocks saved."
 msgstr "Bloques de registro compartidos guardados."
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:425
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:546
 msgid "Using site-wide shared blocks"
 msgstr "Usando bloques compartidos de todo el sitio"
 
 #. translators: %s: language name
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:435
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:556
 #, js-format
 msgid "When you save, signup forms on %s pages show the site-wide shared blocks and follow later changes to them. This language’s own blocks are removed."
 msgstr "Al guardar, los formularios de registro en las páginas %s mostrarán los bloques compartidos de todo el sitio y seguirán los cambios posteriores realizados en ellos. Los bloques propios de este idioma se eliminarán."
 
 #. translators: %s: language name
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:443
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:564
 #, js-format
 msgid "Signup forms on %s pages show the site-wide shared blocks and follow later changes to them."
 msgstr "Los formularios de registro en las páginas %s muestran los bloques compartidos de todo el sitio y siguen los cambios posteriores realizados en ellos."
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:452
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:573
 msgid "Keep this language’s own blocks"
 msgstr "Mantener los bloques propios de este idioma"
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:456
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:577
 msgid "Customize for this language"
 msgstr "Personalizar para este idioma"
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:472
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:593
 msgid "No shared blocks for this language"
 msgstr "Sin bloques compartidos para este idioma"
 
 #. translators: %s: language name
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:481
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:602
 #, js-format
 msgid "Signup forms on %s pages show only each event’s own blocks."
 msgstr "Los formularios de registro en las páginas %s muestran solo los bloques propios de cada evento."
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:516
+#. translators: %s: a full sentence saying why
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:627
+#, js-format
+msgid "Nothing was pasted. %s"
+msgstr "No se ha pegado nada. %s"
+
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:637
+msgid "Editor view"
+msgstr "Vista del editor"
+
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:645
+msgid "Visual"
+msgstr "Visual"
+
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:653
+msgid "Code"
+msgstr "Código"
+
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:668
+msgid "Block markup"
+msgstr "Marcado de bloques"
+
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:669
+msgid "WordPress block markup, as in the post editor’s code view. It is checked when you save or switch to Visual."
+msgstr "Marcado de bloques de WordPress, como en la vista de código del editor de entradas. Se comprueba al guardar o al cambiar a «Visual»."
+
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:689
+msgid "Discard code changes and restore the last valid blocks"
+msgstr "Descartar los cambios del código y restaurar los últimos bloques válidos"
+
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:733
 msgid "Block settings"
 msgstr "Ajustes de bloque"
 
-#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:549
+#: src/Admin/shared-signup-blocks/SharedSignupBlocksTab.js:766
 msgid "Use site-wide shared blocks"
 msgstr "Usar bloques compartidos de todo el sitio"
 
@@ -12853,11 +13507,6 @@ msgstr "Redirigiendo…"
 msgid "Could not start the retry. Please try again."
 msgstr "No se pudo iniciar el reintento. Por favor, inténtalo de nuevo."
 
-#: src/blocks/event-signup/frontend.js:1151
-#: src/blocks/event-signup/frontend.js:3429
-msgid "Cancelling…"
-msgstr "Cancelando…"
-
 #: src/blocks/event-signup/frontend.js:1187
 msgid "Could not cancel this payment. Please try again."
 msgstr "No se pudo cancelar este pago. Intenta de nuevo."
@@ -13091,7 +13740,7 @@ msgid "Draft events will appear as outlined buttons using these colors."
 msgstr "Los eventos en borrador aparecerán como botones con contorno usando estos colores."
 
 #: src/blocks/events-calendar/components/EditComponent.js:134
-#: src/blocks/events-list/components/EditComponent.js:228
+#: src/blocks/events-list/components/EditComponent.js:249
 #: src/blocks/events-week/components/EditComponent.js:80
 #: ../fair-events-shared/src/EventSourceSelector.js:24
 msgid "Event Feeds"
@@ -13106,69 +13755,77 @@ msgstr "Selecciona las fuentes de eventos para mostrar en el calendario."
 msgid "Event feed format has changed. Please re-select your event feeds."
 msgstr "El formato de los feeds de eventos ha cambiado. Vuelve a seleccionar tus feeds de eventos."
 
-#: src/blocks/events-list/components/EditComponent.js:41
+#: src/blocks/events-list/components/EditComponent.js:47
 msgid "Past"
 msgstr "Pasado"
 
-#: src/blocks/events-list/components/EditComponent.js:42
+#: src/blocks/events-list/components/EditComponent.js:48
 msgid "Current"
 msgstr "Actual"
 
-#: src/blocks/events-list/components/EditComponent.js:43
+#: src/blocks/events-list/components/EditComponent.js:49
 msgid "Future"
 msgstr "Futuro"
 
-#: src/blocks/events-list/components/EditComponent.js:46
+#: src/blocks/events-list/components/EditComponent.js:52
 msgid "Shows events in any checked period, soonest first."
 msgstr "Muestra eventos en cualquier período marcado, primero los más próximos."
 
-#: src/blocks/events-list/components/EditComponent.js:51
+#: src/blocks/events-list/components/EditComponent.js:57
 msgid "Shows events that have not started yet. A recurring series from this site appears once, at its next date, with its schedule. Events from calendar feeds and external sources are listed one date at a time."
 msgstr "Muestra eventos que aún no han comenzado. Una serie recurrente de este sitio aparece una vez, en su próxima fecha, con su programación. Los eventos de fuentes de calendario y externas se enumeran una fecha a la vez."
 
-#: src/blocks/events-list/components/EditComponent.js:56
+#: src/blocks/events-list/components/EditComponent.js:62
 msgid "Shows events that have ended, most recent first."
 msgstr "Muestra eventos que han finalizado, los más recientes primero."
 
-#: src/blocks/events-list/components/EditComponent.js:64
+#: src/blocks/events-list/components/EditComponent.js:70
 msgid "Shows events happening now."
 msgstr "Muestra eventos que están ocurriendo ahora."
 
-#: src/blocks/events-list/components/EditComponent.js:99
+#: src/blocks/events-list/components/EditComponent.js:105
 msgid "Untitled Pattern"
 msgstr "Patrón sin título"
 
 #. translators: %s: the unavailable pattern's stored name.
-#: src/blocks/events-list/components/EditComponent.js:120
+#: src/blocks/events-list/components/EditComponent.js:126
 #, js-format
 msgid "Unavailable pattern (%s)"
 msgstr "Patrón no disponible (%s)"
 
-#: src/blocks/events-list/components/EditComponent.js:136
+#: src/blocks/events-list/components/EditComponent.js:142
 msgid "Events List Settings"
 msgstr "Ajustes de lista de eventos"
 
-#: src/blocks/events-list/components/EditComponent.js:139
+#: src/blocks/events-list/components/EditComponent.js:145
 msgid "Display Pattern"
 msgstr "Patrón de visualización"
 
-#: src/blocks/events-list/components/EditComponent.js:145
+#: src/blocks/events-list/components/EditComponent.js:151
 msgid "Query Loop patterns (e.g. Event List, Event Grid) show WordPress-linked events only. A custom pattern (not built with the Query block) can show every kind of event — standalone, calendar feed, and external."
 msgstr "Los patrones del bucle de consulta (p. ej. Lista de eventos, Cuadrícula de eventos) muestran solo eventos vinculados a WordPress. Un patrón personalizado (no creado con el bloque Consulta) puede mostrar todo tipo de eventos — independientes, de fuentes de calendario y externos."
 
-#: src/blocks/events-list/components/EditComponent.js:152
+#: src/blocks/events-list/components/EditComponent.js:158
 msgid "The selected pattern uses a Query Loop, so it can only show WordPress-linked events. Events from the selected event feeds will not appear — choose a custom pattern to show them."
 msgstr "El patrón seleccionado usa un bucle de consulta, así que solo puede mostrar eventos vinculados a WordPress. Los eventos de los feeds de eventos seleccionados no aparecerán — elige un patrón personalizado para mostrarlos."
 
-#: src/blocks/events-list/components/EditComponent.js:173
+#: src/blocks/events-list/components/EditComponent.js:179
 msgid "Show events"
 msgstr "Mostrar eventos"
 
-#: src/blocks/events-list/components/EditComponent.js:198
+#: src/blocks/events-list/components/EditComponent.js:204
 msgid "Select at least one period to display events."
 msgstr "Selecciona al menos un período para mostrar eventos."
 
-#: src/blocks/events-list/components/EditComponent.js:232
+#: src/blocks/events-list/components/EditComponent.js:227
+msgid "Show untranslated events"
+msgstr "Mostrar eventos sin traducir"
+
+#: src/blocks/events-list/components/EditComponent.js:235
+msgid "On a multilingual site, events without a published translation link to their original page. Turn off to list only events in the page’s language."
+msgstr "En un sitio multilingüe, los eventos sin traducción publicada enlazan a su página original. Desactívalo para mostrar solo los eventos en el idioma de la página."
+
+#: src/blocks/events-list/components/EditComponent.js:253
 msgid "Select event feeds to display in the list."
 msgstr "Selecciona las fuentes de eventos para mostrar en la lista."
 
@@ -13595,121 +14252,120 @@ msgstr "Finaliza"
 msgid "Number of occurrences"
 msgstr "Número de ocurrencias"
 
-#: ../fair-events-shared/src/TicketEditModal.js:41
+#: ../fair-events-shared/src/TicketEditModal.js:42
 msgid "Ticket %1$d (%2$s)"
 msgstr "Ticket %1$d (%2$s)"
 
-#: ../fair-events-shared/src/TicketEditModal.js:77
+#: ../fair-events-shared/src/TicketEditModal.js:78
 #, js-format
 msgid "%s — Full"
 msgstr "%s — Completo"
 
-#: ../fair-events-shared/src/TicketEditModal.js:81
+#: ../fair-events-shared/src/TicketEditModal.js:82
 #, js-format
 msgid "%1$s — %2$d place left"
 msgid_plural "%1$s — %2$d places left"
 msgstr[0] "%1$s — %2$d plaza restante"
 msgstr[1] "%1$s — %2$d plazas restantes"
 
-#: ../fair-events-shared/src/TicketEditModal.js:127
+#: ../fair-events-shared/src/TicketEditModal.js:128
 msgid "The chosen ticket type does not include activities. Clear them to save."
 msgstr "El tipo de ticket elegido no incluye actividades. Bórralas para guardar."
 
-#: ../fair-events-shared/src/TicketEditModal.js:137
+#: ../fair-events-shared/src/TicketEditModal.js:138
 msgid "Choose at most %d activity for this ticket type."
 msgstr "Elige como máximo %d actividad para este tipo de ticket."
 
-#: ../fair-events-shared/src/TicketEditModal.js:150
+#: ../fair-events-shared/src/TicketEditModal.js:151
 msgid "Choose at least %d activity for this ticket type."
 msgstr "Elige al menos %d actividad para este tipo de ticket."
 
-#: ../fair-events-shared/src/TicketEditModal.js:201
+#: ../fair-events-shared/src/TicketEditModal.js:202
 msgid "Signup answers"
 msgstr "Respuestas de registro"
 
-#: ../fair-events-shared/src/TicketEditModal.js:205
+#: ../fair-events-shared/src/TicketEditModal.js:206
 msgid "These answers were collected before answers were recorded per ticket, so they were attached to this ticket automatically. Check that they belong to this attendee."
 msgstr "Estas respuestas se recopilaron antes de que se registraran respuestas por entrada, por lo que se adjuntaron a esta entrada automáticamente. Comprueba que pertenecen a este asistente."
 
-#: ../fair-events-shared/src/TicketEditModal.js:227
+#: ../fair-events-shared/src/TicketEditModal.js:228
 msgid "View file"
 msgstr "Ver archivo"
 
-#: ../fair-events-shared/src/TicketEditModal.js:261
+#: ../fair-events-shared/src/TicketEditModal.js:262
 msgid "Unavailable (deleted or anonymized participant)"
 msgstr "No disponible (participante eliminado o anonimizado)"
 
-#: ../fair-events-shared/src/TicketEditModal.js:316
+#: ../fair-events-shared/src/TicketEditModal.js:317
 msgid "Holder changes"
 msgstr "Cambios de titular"
 
-#: ../fair-events-shared/src/TicketEditModal.js:323
+#: ../fair-events-shared/src/TicketEditModal.js:324
 msgid "%1$s: from %2$s to %3$s, by %4$s"
 msgstr "%1$s: de %2$s a %3$s, por %4$s"
 
-#: ../fair-events-shared/src/TicketEditModal.js:330
+#: ../fair-events-shared/src/TicketEditModal.js:331
 msgid "a deleted user"
 msgstr "un usuario eliminado"
 
-#: ../fair-events-shared/src/TicketEditModal.js:415
+#: ../fair-events-shared/src/TicketEditModal.js:418
 msgid "Failed to load the ticket."
 msgstr "No se pudo cargar el ticket."
 
-#: ../fair-events-shared/src/TicketEditModal.js:485
+#: ../fair-events-shared/src/TicketEditModal.js:488
 msgid "Status: %s"
 msgstr "Estado: %s"
 
-#: ../fair-events-shared/src/TicketEditModal.js:504
-msgid "This ticket is awaiting payment. It can be edited once the payment is complete."
-msgstr "Este ticket está esperando pago. Se puede editar una vez que el pago se complete."
-
-#: ../fair-events-shared/src/TicketEditModal.js:512
-#: ../fair-events-shared/src/TicketEditModal.js:673
+#: ../fair-events-shared/src/TicketEditModal.js:515
+#: ../fair-events-shared/src/TicketEditModal.js:683
 msgid "Activities"
 msgstr "Actividades"
 
-#: ../fair-events-shared/src/TicketEditModal.js:518
-#: ../fair-events-shared/src/TicketEditModal.js:710
+#: ../fair-events-shared/src/TicketEditModal.js:521
+#: ../fair-events-shared/src/TicketEditModal.js:720
 msgid "Checked in"
 msgstr "Registrado"
 
-#: ../fair-events-shared/src/TicketEditModal.js:564
+#: ../fair-events-shared/src/TicketEditModal.js:567
 msgid "%s — over capacity"
 msgstr "%s — capacidad superada"
 
-#: ../fair-events-shared/src/TicketEditModal.js:615
+#: ../fair-events-shared/src/TicketEditModal.js:622
 msgid "Failed to save the ticket."
 msgstr "No se pudo guardar el ticket."
 
-#: ../fair-events-shared/src/TicketEditModal.js:638
+#: ../fair-events-shared/src/TicketEditModal.js:648
 msgid "%s (current)"
 msgstr "%s (actual)"
 
-#: ../fair-events-shared/src/TicketEditModal.js:651
+#: ../fair-events-shared/src/TicketEditModal.js:661
 msgid "No other ticket type with the same dates is available for this ticket."
 msgstr "No hay otro tipo de ticket con las mismas fechas disponible para este ticket."
 
-#: ../fair-events-shared/src/TicketEditModal.js:665
+#: ../fair-events-shared/src/TicketEditModal.js:675
 msgid "Ticket type: %s"
 msgstr "Tipo de ticket: %s"
 
-#: ../fair-events-shared/src/TicketEditModal.js:677
+#: ../fair-events-shared/src/TicketEditModal.js:687
 msgid "This ticket type does not include activities."
 msgstr "Este tipo de ticket no incluye actividades."
 
-#: ../fair-events-shared/src/TicketEditModal.js:737
+#: ../fair-events-shared/src/TicketEditModal.js:733
+msgid "You can safely try again: changes that were already saved are not repeated."
+msgstr "Puedes volver a intentarlo con seguridad: los cambios que ya se guardaron no se repiten."
+
+#: ../fair-events-shared/src/TicketEditModal.js:755
 msgid "Reason for going over capacity"
 msgstr "Motivo para exceder la capacidad"
 
-#: ../fair-events-shared/src/TicketEditModal.js:784
+#: ../fair-events-shared/src/TicketEditModal.js:802
 msgid "Save over capacity"
 msgstr "Guardar exceso de capacidad"
 
-#: ../fair-events-shared/src/TicketEditModal.js:785
+#: ../fair-events-shared/src/TicketEditModal.js:803
 msgid "Save ticket"
 msgstr "Guardar entrada"
 
-#: ../fair-events-shared/src/TicketEditModal.js:799
+#: ../fair-events-shared/src/TicketEditModal.js:817
 msgid "Edit ticket — %s"
 msgstr "Editar entrada — %s"
-
