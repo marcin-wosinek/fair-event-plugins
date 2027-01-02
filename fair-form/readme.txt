@@ -4,7 +4,7 @@ Tags: form, events, fair
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.8.6
+Stable tag: 1.9.0
 License: Private
 License URI: https://fair-event-plugins.com
 
@@ -21,6 +21,19 @@ Fair Form provides the form block family (`fair-form*`) and the questionnaire an
 Every release ships `block-docs/index.json` in the plugin folder. It lists each block the plugin supplies (its blocks use the `fair-audience/` namespace; the index records Fair Form as their owner), with its block.json, a usage guide, and serialized examples that match this release. To check which blocks are registered on a particular site, use the authenticated WordPress endpoint `/wp-json/wp/v2/block-types` (it requires the `edit_posts` capability). `block-docs/README.md` explains the difference between shipped, registered, and insertable blocks.
 
 == Changelog ==
+
+## 1.9.0
+
+### Minor Changes
+
+- 14a1df6: Form submissions and registrations now follow the same rules for finding and creating participants. A form that collects only an email address no longer guesses a name: the participant has none, organizers see the email instead, and the name is filled in when that person registers for an event. Submitting a form never changes a known participant. Someone who is already subscribed and ticks the mailing checkbox gets a link to manage their subscription. A submission is kept even when the participant can't be created. Update both plugins: with an older Fair Audience, Fair Form stores answers without a participant.
+- 70524cc: Deleting or anonymizing a participant now also removes the link to them from registrations, tickets, form responses, payments and finance entries, and nothing links those records again. Amounts stay as they are. When deleting, you can choose to erase the linked form responses. If a plugin is switched off or was removed, its part waits and finishes when it returns: open Data cleanup on the participants list to see what is pending and try again. Update all Fair Event plugins together.
+
+### Patch Changes
+
+- 4fe6c5d: Check and store answers from the Audience Signup block with Fair Form's rules. An impossible date is now rejected before anyone is registered, and line breaks in long answers become spaces, as in Fair Form. When answers can't be stored, Fair Form and Audience Signup now say so instead of reporting success, nothing is stored in part, and trying again stores the answers once. A new subscriber still gets one confirmation email after the retry. Questions without text are no longer shown in the Audience Signup block. Answers sent by several people at the same moment are no longer lost.
+- f6f1284: Deleting a cancelled ticket now saves the ticket, its activities, its form answers and its participants together. If any part fails, nothing changes and you can try again. If the connection drops while a ticket is being deleted, trying again succeeds instead of showing an error. Update both Fair Events and Fair Audience: Fair Audience explains when Fair Events needs an update before tickets can be deleted.
+- 004fce8: Erase a person's form answers when they delete their data. Deleting personal data from the subscription page now removes the answers of every linked form response, not only the responses. If something can't be deleted, the page says so and the person can try again. The confirmation also says that files uploaded with the answers are kept. Deleting a single response no longer leaves its answers behind when the deletion fails.
 
 ## 1.8.6
 
