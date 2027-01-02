@@ -45,7 +45,7 @@ class PaymentRetry {
 		// of them gives the same lock.
 		$signup_ids = PurchaseLifecycle::linked_signup_ids( (int) $transaction_id );
 		$subject    = $signup_ids ? 'signup|' . $signup_ids[0] : 'transaction|' . (int) $transaction_id;
-		$lock       = 'fair_events_payment_retry_' . md5( DB_NAME . '|' . $wpdb->prefix . '|' . $subject );
+		$lock       = 'fair_events_payment_retry_' . substr( hash( 'sha256', DB_NAME . '|' . $wpdb->prefix . '|' . $subject ), 0, 32 );
 
 		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $lock, self::LOCK_TIMEOUT ) ) ) {
 			return CheckoutReservation::in_progress_error();

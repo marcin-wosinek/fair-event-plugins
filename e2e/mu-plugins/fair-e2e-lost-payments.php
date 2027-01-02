@@ -172,9 +172,9 @@ class Fair_E2E_Mollie_Ledger {
 			);
 		}
 
-		$body = md5( (string) wp_json_encode( $payload ) );
+		$body = hash( 'sha256', (string) wp_json_encode( $payload ) );
 		foreach ( self::entries( 'payment' ) as $entry ) {
-			if ( '' !== $key && $key === $entry['key'] && md5( $authorization ) === $entry['token'] ) {
+			if ( '' !== $key && $key === $entry['key'] && hash( 'sha256', $authorization ) === $entry['token'] ) {
 				return $body === $entry['body'] ? $entry['payment'] : array(
 					'__status' => 400,
 					'status'   => 400,
@@ -191,7 +191,7 @@ class Fair_E2E_Mollie_Ledger {
 		$mode    = empty( $payload['testmode'] ) ? 'live' : 'test';
 		$payment = array(
 			'resource'    => 'payment',
-			'id'          => 'tr_' . strtoupper( substr( md5( uniqid( '', true ) ), 0, 10 ) ),
+			'id'          => 'tr_' . wp_generate_password( 10, false ),
 			'mode'        => $mode,
 			'status'      => 'open',
 			'profileId'   => 'pfl_e2e0000000',
@@ -213,7 +213,7 @@ class Fair_E2E_Mollie_Ledger {
 				'payment'      => $payment,
 				'created_mode' => $mode,
 				'key'          => $key,
-				'token'        => md5( $authorization ),
+				'token'        => hash( 'sha256', $authorization ),
 				'body'         => $body,
 			)
 		);
