@@ -18,11 +18,12 @@ use FairEvents\Models\CheckoutKey;
 use FairEvents\Services\CheckoutCompletion;
 use FairEvents\Services\CheckoutDemand;
 use FairEvents\Services\CheckoutDiagnostics;
+use FairEvents\Services\CheckoutPayment;
 use FairEvents\Services\CheckoutPricing;
 use FairEvents\Services\CheckoutReservation;
+use FairEvents\Services\PaymentCancellation;
 use FairEvents\Services\PaymentRetry;
 use FairEvents\Services\TicketEligibility;
-use FairEventsShared\LineItemTotals;
 use FairEventsShared\Money;
 
 /**
@@ -1119,47 +1120,21 @@ class GetTicketsController extends WP_REST_Controller {
 			return $confirmed;
 		}
 
-		$all_confirmed = true;
-		$holds_places  = true;
-		foreach ( $signups as $signup ) {
-			$all_confirmed = $all_confirmed && 'confirmed' === $signup->status;
-			$holds_places  = $holds_places && \FairEvents\Services\TicketCapacity::signup_holds_places( $signup );
-		}
-		if ( $all_confirmed ) {
+		$transaction_id = CheckoutPayment::prepare(
+			$checkout,
+			$signups,
+			array(
+				'user_id'           => get_current_user_id(),
+				'participant_token' => (string) $request->get_param( 'participant_token' ),
+				'request_context'   => $this->signup_request_context( $request ),
+				'attribution'       => $this->get_meta_attribution( $request ),
+			)
+		);
+		if ( null === $transaction_id ) {
 			return $confirmed;
 		}
-
-		// A retried payment moved the signups to a newer transaction; the
-		// one they carry now is the one that counts.
-		$transaction_id = (int) $signups[0]->transaction_id;
-		$transaction    = $transaction_id ? \FairEvents\Payments\TransactionStore::get( $transaction_id ) : null;
-		if ( $transaction && 'paid' === $transaction->status ) {
-			return $confirmed;
-		}
-
-		// The payment failed, was cancelled, or its hold ran out: the places
-		// are released, so nothing more is charged for this checkout.
-		if ( ! $holds_places ) {
-			return CheckoutReservation::closed_error();
-		}
-
-		if ( ! $transaction ) {
-			if ( ! $open ) {
-				return CheckoutReservation::closed_error();
-			}
-
-			$transaction_id = $this->create_checkout_transaction( $request, $checkout, $signups );
-			if ( is_wp_error( $transaction_id ) ) {
-				return $transaction_id;
-			}
-		}
-
-		// After the payment history cutover the attempt's links are written
-		// before the buyer is sent to pay. It's a no-op once written, so a
-		// checkout continued after an interruption records them then.
-		$recorded = $this->record_payment_attempt( $transaction_id );
-		if ( is_wp_error( $recorded ) ) {
-			return $recorded;
+		if ( is_wp_error( $transaction_id ) ) {
+			return $transaction_id;
 		}
 
 		if ( ! $checkout['hooks_fired'] ) {
@@ -1169,9 +1144,6 @@ class GetTicketsController extends WP_REST_Controller {
 			$this->complete_checkout( $request, $checkout, $signups, $transaction_id );
 		}
 
-		// Load the transaction so its access token can be attached to the
-		// redirect URL, mirroring PaymentEndpoint::create_payment. The token
-		// gates the shared /payments/{id}/status endpoint this now polls.
 		$transaction = \FairEvents\Payments\TransactionStore::get( $transaction_id );
 		if ( ! $transaction ) {
 			return CheckoutReservation::closed_error();
@@ -1190,116 +1162,20 @@ class GetTicketsController extends WP_REST_Controller {
 			}
 		}
 
-		$redirect_url = add_query_arg(
-			array(
-				'fair_payment_callback' => 'true',
-				'transaction_id'        => $transaction_id,
-				'token'                 => $transaction->access_token,
-			),
-			$this->resolve_return_url( (int) $request->get_param( 'event_date_id' ) )
-		);
-
-		$started = \FairEvents\Payments\PaymentGateway::resume_payment(
-			$transaction_id,
-			array( 'redirect_url' => $redirect_url )
-		);
-
-		if ( is_wp_error( $started ) ) {
-			if ( 'payment_not_resumable' !== $started->get_error_code() ) {
-				return $started;
-			}
-
-			// The payment of an earlier, unanswered request may have been
-			// found, and be over already.
-			$transaction = \FairEvents\Payments\TransactionStore::get( $transaction_id ) ?? $transaction;
-			if ( 'paid' === $transaction->status ) {
-				return $confirmed;
-			}
-
-			// 'pending' is a payment in flight at the bank: neither payable
-			// again nor over.
-			return 'pending' === $transaction->status
-				? new WP_Error(
-					'payment_processing',
-					__( 'Your payment is being processed. You will receive a confirmation email once it is complete.', 'fair-events' ),
-					array( 'status' => 409 )
-				)
-				: CheckoutReservation::closed_error();
+		$checkout_url = CheckoutPayment::start( $transaction, (int) $signups[0]->id, (int) $request->get_param( 'event_date_id' ) );
+		if ( null === $checkout_url ) {
+			return $confirmed;
+		}
+		if ( is_wp_error( $checkout_url ) ) {
+			return $checkout_url;
 		}
 
-		\FairEvents\Services\SignupPaymentSession::set( (int) $signups[0]->id, $transaction_id );
-
 		return CheckoutResponse::payment_required(
-			esc_url_raw( $started['checkout_url'] ),
+			esc_url_raw( $checkout_url ),
 			$transaction_id,
 			$checkout['context']['amount'],
 			$payment['currency']
 		);
-	}
-
-	/**
-	 * Create the transaction a checkout's signups are paid with, from the
-	 * payment planned when they were saved, and attach it to them.
-	 *
-	 * @param WP_REST_Request $request  Request object.
-	 * @param array           $checkout Checkout, see CheckoutReservation::reserve().
-	 * @param object[]        $signups  The checkout's signup rows.
-	 * @return int|WP_Error Transaction ID, or an error.
-	 */
-	private function create_checkout_transaction( $request, array $checkout, array $signups ) {
-		$payment         = $checkout['context']['payment'];
-		$email           = (string) $signups[0]->email;
-		$user_id         = get_current_user_id();
-		$request_context = $this->signup_request_context( $request );
-		$signup_ids      = array_map(
-			static function ( $signup ) {
-				return (int) $signup->id;
-			},
-			$signups
-		);
-
-		$transaction_id = \FairEvents\Payments\PaymentGateway::create_transaction(
-			$payment['line_items'],
-			array(
-				'currency'               => $payment['currency'],
-				'description'            => $payment['description'],
-				'event_date_id'          => (int) $payment['event_date_id'],
-				'post_id'                => $this->resolve_event_post_id( (int) $payment['event_date_id'] ),
-				'user_id'                => $user_id ? $user_id : null,
-				'participant_id'         => $this->resolve_transaction_participant_id( $signup_ids, $email, (string) $request->get_param( 'participant_token' ), $request_context ),
-				'email'                  => $email,
-				'participant_link_state' => \FairEvents\Models\EventSignup::derived_link_state( $signups ),
-				// The amount the signups were saved with; a transaction for
-				// any other total is refused.
-				'expected_amount'        => LineItemTotals::normalize_amount( $checkout['context']['amount'] ),
-				'metadata'               => array_merge(
-					array(
-						'source'        => 'fair-events-get-tickets',
-						'event_date_id' => (int) $payment['event_date_id'],
-					),
-					// A 'multiple_instances' purchase stores one signup row ID per chosen occurrence.
-					empty( $checkout['context']['shared'] ) ? array( 'signup_id' => $signup_ids[0] ) : array( 'signup_ids' => $signup_ids ),
-					array( 'email' => $email ),
-					// Kept with the payment, so a retry resolves its buyer
-					// the same way without the request that started it.
-					$request_context['register_another_person'] ? array( 'register_another_person' => true ) : array(),
-					// What each activity reservation cost, so one can be
-					// released on its own (#2637, #2929).
-					\FairEvents\Services\TicketSessionCharges::metadata( $payment['line_items'], $signup_ids ),
-					$this->get_meta_attribution( $request )
-				),
-			)
-		);
-
-		if ( is_wp_error( $transaction_id ) ) {
-			return $transaction_id;
-		}
-
-		foreach ( $signup_ids as $signup_id ) {
-			\FairEvents\Models\EventSignup::update_transaction( $signup_id, (int) $transaction_id );
-		}
-
-		return (int) $transaction_id;
 	}
 
 	/**
@@ -1322,30 +1198,6 @@ class GetTicketsController extends WP_REST_Controller {
 			function () use ( $request ) {
 				return $this->prepare_questionnaire_answers( $request );
 			}
-		);
-	}
-
-	/**
-	 * Write an attempt's payment links (PurchaseLifecycle) before the buyer
-	 * is sent to pay.
-	 *
-	 * @param int $transaction_id Connector transaction ID.
-	 * @return true|WP_Error True when recorded; an error the buyer can retry
-	 *                       otherwise.
-	 */
-	private function record_payment_attempt( $transaction_id ) {
-		$recorded = \FairEvents\Services\PurchaseLifecycle::record_attempt( (int) $transaction_id );
-		if ( ! is_wp_error( $recorded ) ) {
-			return true;
-		}
-
-		return new WP_Error(
-			'payment_not_recorded',
-			__( 'Your purchase could not be recorded right now. Please try again in a moment.', 'fair-events' ),
-			array(
-				'status' => 503,
-				'reason' => $recorded->get_error_code(),
-			)
 		);
 	}
 
@@ -1735,33 +1587,6 @@ class GetTicketsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Ask a companion plugin which participant a purchase's transaction
-	 * belongs to, before the transaction is created, so it is linked to the
-	 * same participant the fair_events_signup_created listener will use
-	 * rather than to whatever a general email lookup finds.
-	 *
-	 * @param int[]  $signup_ids        Signup rows the transaction pays for.
-	 * @param string $email             Buyer email.
-	 * @param string $participant_token Optional companion credential.
-	 * @param array  $request_context   See signup_request_context().
-	 * @return int|null Participant ID, or null to let the payments connector resolve it.
-	 */
-	private function resolve_transaction_participant_id( array $signup_ids, $email, $participant_token = '', array $request_context = array() ) {
-		/**
-		 * Filters the participant a get-tickets transaction is created for.
-		 *
-		 * @param int|null $participant_id    Participant ID; null by default.
-		 * @param int[]    $signup_ids        Signup rows the transaction pays for.
-		 * @param string   $email             Buyer email.
-		 * @param string   $participant_token Optional companion credential.
-		 * @param array    $request_context   What the request says about itself: 'register_another_person' (bool).
-		 */
-		$participant_id = apply_filters( 'fair_events_signup_transaction_participant_id', null, $signup_ids, $email, $participant_token, $request_context );
-
-		return $participant_id ? (int) $participant_id : null;
-	}
-
-	/**
 	 * Parse and sanitize the custom question answers from a get-tickets
 	 * request, mirroring fair-audience's EventSignupController. Validation
 	 * runs before any signup mutation so bad input (e.g. a malformed phone
@@ -1812,66 +1637,6 @@ class GetTicketsController extends WP_REST_Controller {
 		}
 
 		return $service->sanitize_answers( $answers );
-	}
-
-	/**
-	 * Resolve the event post a purchase's transaction belongs to.
-	 *
-	 * Generated occurrences resolve through their series master, so a
-	 * series purchase links to the series' own event. Dates without a
-	 * linked post (standalone/external) return null and checkout proceeds
-	 * without a post link.
-	 *
-	 * @param int $event_date_id Event-date ID the purchase targets.
-	 * @return int|null Event post ID, or null if the date has no linked post.
-	 */
-	private function resolve_event_post_id( $event_date_id ) {
-		if ( ! $event_date_id || ! class_exists( \FairEvents\Models\EventDates::class ) ) {
-			return null;
-		}
-
-		$event_date = \FairEvents\Models\EventDates::get_by_id( $event_date_id );
-		if ( ! $event_date ) {
-			return null;
-		}
-
-		$post_id = (int) $event_date->get_resolved_event_id();
-
-		return $post_id ? $post_id : null;
-	}
-
-	/**
-	 * Resolve the page the buyer should return to after checkout.
-	 *
-	 * This runs inside a REST request, which carries no post context —
-	 * get_permalink() is always false here, so it must never be used for the
-	 * redirect. Prefer the page the purchase was made from (same-site referer,
-	 * which also preserves ?event_date= on standalone pages), then the event's
-	 * own page, then the homepage.
-	 *
-	 * @param int $event_date_id Event-date ID the purchase targets.
-	 * @return string Absolute same-site URL.
-	 */
-	private function resolve_return_url( $event_date_id ) {
-		$referer = wp_get_referer();
-		if ( $referer ) {
-			$validated = wp_validate_redirect( $referer, '' );
-			if ( $validated ) {
-				return $validated;
-			}
-		}
-
-		if ( class_exists( \FairEvents\Models\EventDates::class ) ) {
-			$event_date = \FairEvents\Models\EventDates::get_by_id( $event_date_id );
-			if ( $event_date && ! empty( $event_date->event_id ) ) {
-				$permalink = get_permalink( (int) $event_date->event_id );
-				if ( $permalink ) {
-					return $permalink;
-				}
-			}
-		}
-
-		return home_url( '/' );
 	}
 
 	/**
@@ -3443,13 +3208,8 @@ class GetTicketsController extends WP_REST_Controller {
 	}
 
 	/**
-	 * Pay for a get-tickets purchase again. A payment that failed, was
-	 * cancelled or expired gets a new transaction, because a transaction has
-	 * one Mollie payment. One that is still open, or whose start was never
-	 * answered, is continued: no second payment is created for it.
-	 *
-	 * Repeating a retry whose answer was lost continues the attempt it
-	 * started (PaymentRetry).
+	 * Pay for a get-tickets purchase again, or continue its open payment
+	 * (PaymentRetry).
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error
@@ -3464,385 +3224,12 @@ class GetTicketsController extends WP_REST_Controller {
 			);
 		}
 
-		$transaction_id = (int) $transaction->id;
-
-		return PaymentRetry::exclusively(
-			$transaction_id,
-			function () use ( $transaction_id ) {
-				// Another request may have changed it while this one waited.
-				$transaction = \FairEvents\Payments\TransactionStore::get( $transaction_id );
-				if ( ! $transaction || in_array( (string) $transaction->status, array( 'paid', 'pending' ), true ) ) {
-					return $this->not_retriable_error();
-				}
-
-				return $this->retry_attempt( $transaction );
-			}
-		);
+		return rest_ensure_response( PaymentRetry::retry( (int) $transaction->id ) );
 	}
 
 	/**
-	 * Error for a payment that is made, or being made, already.
-	 *
-	 * @return WP_Error
-	 */
-	private function not_retriable_error() {
-		return new WP_Error(
-			'invalid_retry_state',
-			__( 'This payment cannot be retried.', 'fair-events' ),
-			array( 'status' => 409 )
-		);
-	}
-
-	/**
-	 * Continue a purchase's current payment attempt, or start the next one.
-	 * Runs while no other request retries the purchase.
-	 *
-	 * @param object $transaction Attempt the buyer retries.
-	 * @return WP_REST_Response|WP_Error
-	 */
-	private function retry_attempt( $transaction ) {
-		$metadata = ! empty( $transaction->metadata ) ? json_decode( $transaction->metadata, true ) : array();
-		if ( ( $metadata['source'] ?? '' ) !== 'fair-events-get-tickets' ) {
-			return new WP_Error(
-				'invalid_retry_source',
-				__( 'This payment is not retriable from this endpoint.', 'fair-events' ),
-				array( 'status' => 400 )
-			);
-		}
-
-		$attempt = PaymentRetry::current_attempt( $transaction );
-		if ( ! $attempt ) {
-			return new WP_Error(
-				'invalid_retry_state',
-				__( 'This payment is missing context needed to retry.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-		if ( $attempt !== $transaction ) {
-			$transaction = $attempt;
-			$metadata    = json_decode( (string) $transaction->metadata, true );
-		}
-
-		// Ask Mollie how an unfinished payment stands before replacing it.
-		// A sync may have stored Mollie's own name for an unfinished payment.
-		$unfinished = array( 'pending_payment', 'open' );
-		$is_open    = in_array( (string) $transaction->status, $unfinished, true ) && ! empty( $transaction->mollie_payment_id );
-		if ( $is_open ) {
-			$synced = \FairEvents\Payments\PaymentGateway::sync( (int) $transaction->id, true );
-			if ( $synced && ! is_wp_error( $synced ) ) {
-				$transaction = $synced;
-			} elseif ( empty( $transaction->checkout_url ) ) {
-				return new WP_Error(
-					'payment_status_unavailable',
-					__( 'We could not verify the payment status. Please try again.', 'fair-events' ),
-					array( 'status' => 503 )
-				);
-			}
-			$is_open = in_array( (string) $transaction->status, $unfinished, true );
-		}
-		if ( 'paid' === $transaction->status ) {
-			return $this->confirmed_retry_response( $transaction );
-		}
-		if ( 'pending' === $transaction->status ) {
-			return $this->not_retriable_error();
-		}
-
-		$signup_ids  = \FairEvents\Services\PurchaseLifecycle::current_signup_ids( $transaction );
-		$signup_rows = array_values(
-			array_filter(
-				array_map(
-					function ( $id ) {
-						return \FairEvents\Models\EventSignup::get_by_id( $id );
-					},
-					$signup_ids
-				)
-			)
-		);
-
-		if ( empty( $signup_rows ) ) {
-			return new WP_Error(
-				'invalid_retry_state',
-				__( 'This payment is missing context needed to retry.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		$buyer_email = $this->resolve_retry_buyer_email( $signup_rows );
-		if ( is_wp_error( $buyer_email ) ) {
-			return $buyer_email;
-		}
-
-		// The cleanup cron releases the hold (and the seats it reserves)
-		// once payment_expires_at elapses — retrying past that point could
-		// oversell, so it's refused rather than silently recreating the hold.
-		$within_hold = false;
-		foreach ( $signup_rows as $row ) {
-			if ( $row->payment_expires_at && strtotime( $row->payment_expires_at . ' UTC' ) > time() ) {
-				$within_hold = true;
-				break;
-			}
-		}
-		if ( ! $within_hold ) {
-			return new WP_Error(
-				'retry_window_expired',
-				__( 'This payment session has expired. Please start over.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		if ( $this->payments_unavailable() ) {
-			return new WP_Error(
-				'payment_unavailable',
-				__( 'Paid tickets are not available because online payments are not configured.', 'fair-events' ),
-				array( 'status' => 503 )
-			);
-		}
-
-		// A failed payment released its places, which someone else may have
-		// taken since. Take them back only if they are still available.
-		$released_rows = array_values(
-			array_filter(
-				$signup_rows,
-				static function ( $row ) {
-					return ! \FairEvents\Services\TicketCapacity::signup_holds_places( $row );
-				}
-			)
-		);
-		if ( $released_rows ) {
-			$renewed = \FairEvents\Services\TicketCapacity::reserve(
-				array_merge( array(), ...array_map( array( \FairEvents\Services\TicketCapacity::class, 'demands_for_signup' ), $released_rows ) ),
-				static function () use ( $released_rows ) {
-					foreach ( $released_rows as $row ) {
-						if ( ! \FairEvents\Models\EventSignup::renew_hold( (int) $row->id ) ) {
-							return false;
-						}
-					}
-					return true;
-				}
-			);
-
-			if ( is_wp_error( $renewed ) ) {
-				return $renewed;
-			}
-			if ( ! $renewed ) {
-				return $this->not_retriable_error();
-			}
-		}
-
-		if ( $is_open && ! empty( $transaction->checkout_url ) ) {
-			return $this->retry_response( $transaction, (string) $transaction->checkout_url, (int) $signup_rows[0]->id );
-		}
-		if ( 'draft' === $transaction->status ) {
-			$recorded = $this->record_payment_attempt( (int) $transaction->id );
-			return is_wp_error( $recorded ) ? $recorded : $this->start_retry( $transaction, (int) $signup_rows[0]->id );
-		}
-
-		$old_line_items = \FairEvents\Payments\TransactionStore::line_items( (int) $transaction->id );
-		if ( empty( $old_line_items ) ) {
-			return new WP_Error(
-				'invalid_retry_state',
-				__( 'Original line items could not be loaded.', 'fair-events' ),
-				array( 'status' => 500 )
-			);
-		}
-
-		$line_items = array();
-		foreach ( $old_line_items as $li ) {
-			$line_items[] = array(
-				'name'     => (string) $li->name,
-				'quantity' => isset( $li->quantity ) ? (int) $li->quantity : 1,
-				'amount'   => (float) $li->unit_amount,
-			);
-		}
-
-		$event_date_id = isset( $metadata['event_date_id'] ) ? (int) $metadata['event_date_id'] : (int) ( $transaction->event_date_id ?? 0 );
-		$user_id       = isset( $transaction->user_id ) ? (int) $transaction->user_id : 0;
-
-		// A purchase made for another person stays that person's when its
-		// payment is retried: whoever the browser is remembered as never
-		// stands in for the buyer.
-		$request_context = array( 'register_another_person' => ! empty( $metadata['register_another_person'] ) );
-
-		$new_signup_ids = array_map(
-			function ( $row ) {
-				return (int) $row->id;
-			},
-			$signup_rows
-		);
-
-		$new_transaction_id = \FairEvents\Payments\PaymentGateway::create_transaction(
-			$line_items,
-			array(
-				'currency'               => $transaction->currency,
-				'description'            => $transaction->description,
-				'event_date_id'          => $event_date_id,
-				'post_id'                => $this->resolve_event_post_id( $event_date_id ),
-				'user_id'                => $user_id ? $user_id : null,
-				'participant_id'         => $this->resolve_transaction_participant_id( $new_signup_ids, $buyer_email, '', $request_context ),
-				'email'                  => $buyer_email,
-				'participant_link_state' => \FairEvents\Models\EventSignup::derived_link_state( $signup_rows ),
-				'metadata'               => array_merge(
-					array(
-						'source'                  => 'fair-events-get-tickets',
-						'event_date_id'           => $event_date_id,
-						'signup_ids'              => $new_signup_ids,
-						'retry_of_transaction_id' => (int) $transaction->id,
-						'email'                   => $buyer_email,
-					),
-					array_intersect_key(
-						$metadata,
-						array_flip( array( 'meta_fbp', 'meta_fbc', 'meta_source_url', 'meta_consent', 'register_another_person', \FairEvents\Services\TicketSessionCharges::METADATA_KEY ) )
-					)
-				),
-			)
-		);
-
-		if ( is_wp_error( $new_transaction_id ) ) {
-			return $new_transaction_id;
-		}
-
-		// The new attempt is linked before the purchases move to it, so a
-		// purchase never points at an attempt missing from its history.
-		$recorded = $this->record_payment_attempt( (int) $new_transaction_id );
-		if ( is_wp_error( $recorded ) ) {
-			return $recorded;
-		}
-
-		foreach ( $signup_rows as $row ) {
-			\FairEvents\Models\EventSignup::update_transaction( (int) $row->id, (int) $new_transaction_id, 'pending_payment' );
-		}
-		CheckoutCompletion::transaction_created( (int) $new_transaction_id, $new_signup_ids );
-
-		$new_transaction = \FairEvents\Payments\TransactionStore::get( $new_transaction_id );
-		if ( ! $new_transaction ) {
-			return $this->not_retriable_error();
-		}
-
-		return $this->start_retry( $new_transaction, $new_signup_ids[0] );
-	}
-
-	/**
-	 * Start the payment of a purchase's draft attempt, or continue the one
-	 * an earlier, unanswered request created for it.
-	 *
-	 * @param object $transaction Draft attempt.
-	 * @param int    $signup_id   First signup of the purchase.
-	 * @return WP_REST_Response|WP_Error
-	 */
-	private function start_retry( $transaction, $signup_id ) {
-		$transaction_id = (int) $transaction->id;
-
-		// Before asking Mollie, so that a buyer who reloads the page after a
-		// lost answer finds this attempt again.
-		\FairEvents\Services\SignupPaymentSession::set( $signup_id, $transaction_id );
-
-		$payment = \FairEvents\Payments\PaymentGateway::resume_payment(
-			$transaction_id,
-			array(
-				'redirect_url' => add_query_arg(
-					array(
-						'fair_payment_callback' => 'true',
-						'transaction_id'        => $transaction_id,
-						'token'                 => $transaction->access_token,
-					),
-					$this->resolve_return_url( (int) $transaction->event_date_id )
-				),
-			)
-		);
-		if ( ! is_wp_error( $payment ) ) {
-			return $this->retry_response( $transaction, (string) $payment['checkout_url'], $signup_id );
-		}
-		if ( 'payment_not_resumable' !== $payment->get_error_code() ) {
-			return $payment;
-		}
-
-		// A payment was found at Mollie, and it is over already.
-		$transaction = \FairEvents\Payments\TransactionStore::get( $transaction_id );
-		if ( $transaction && 'paid' === $transaction->status ) {
-			return $this->confirmed_retry_response( $transaction );
-		}
-		if ( $transaction && in_array( (string) $transaction->status, \FairEvents\Payments\TransactionStore::TERMINAL_STATUSES, true ) ) {
-			return $this->retry_attempt( $transaction );
-		}
-		return $this->not_retriable_error();
-	}
-
-	/**
-	 * Send the buyer to the checkout of a retried payment.
-	 *
-	 * @param object $transaction  Attempt.
-	 * @param string $checkout_url Its checkout page.
-	 * @param int    $signup_id    First signup of the purchase.
-	 * @return WP_REST_Response
-	 */
-	private function retry_response( $transaction, $checkout_url, $signup_id ) {
-		\FairEvents\Services\SignupPaymentSession::set( $signup_id, (int) $transaction->id );
-
-		return rest_ensure_response(
-			array(
-				'status'         => 'payment_required',
-				'checkout_url'   => esc_url_raw( $checkout_url ),
-				'transaction_id' => (int) $transaction->id,
-				'amount'         => $transaction->amount,
-				'currency'       => $transaction->currency,
-			)
-		);
-	}
-
-	/**
-	 * Tell the buyer that the payment they retry was made after all.
-	 *
-	 * @param object $transaction Paid attempt.
-	 * @return WP_REST_Response
-	 */
-	private function confirmed_retry_response( $transaction ) {
-		$signup_rows               = \FairEvents\Models\EventSignup::get_all_by_transaction_id( (int) $transaction->id );
-		$state                     = \FairEvents\Services\SignupPaymentState::resolve_for_transaction( $transaction, $signup_rows, false );
-		$state['status']           = 'confirmed';
-		$state['lifecycle_status'] = 'confirmed';
-		\FairEvents\Services\SignupPaymentSession::clear();
-
-		return rest_ensure_response( $state );
-	}
-
-	/**
-	 * Resolve one validated buyer email across every signup in a retry.
-	 *
-	 * @param object[] $signup_rows Signup rows linked to the transaction.
-	 * @return string|WP_Error Validated email or a safe retry-context error.
-	 */
-	private function resolve_retry_buyer_email( $signup_rows ) {
-		$emails = array();
-		foreach ( $signup_rows as $row ) {
-			$email = sanitize_email( (string) ( $row->email ?? '' ) );
-			if ( ! is_email( $email ) || $email !== (string) $row->email ) {
-				return new WP_Error(
-					'invalid_retry_state',
-					__( 'This payment is missing context needed to retry.', 'fair-events' ),
-					array( 'status' => 409 )
-				);
-			}
-			$emails[] = $email;
-		}
-
-		$emails = array_values( array_unique( $emails ) );
-		if ( 1 !== count( $emails ) ) {
-			return new WP_Error(
-				'invalid_retry_state',
-				__( 'This payment is missing context needed to retry.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		return $emails[0];
-	}
-
-	/**
-	 * Cancel an in-progress or failed get-tickets payment: release its
-	 * signup row(s) — marked failed, hold cleared — and clear the session
-	 * cookie, so "Cancel and start over" doesn't resurrect the same checkout
-	 * on the next load. When the rows can't all be released, nothing
-	 * changes and the visitor can try again.
+	 * Give up an in-progress or failed get-tickets payment, so that the
+	 * visitor can start over (PaymentCancellation).
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response|WP_Error
@@ -3857,81 +3244,7 @@ class GetTicketsController extends WP_REST_Controller {
 			);
 		}
 
-		$metadata = ! empty( $transaction->metadata ) ? json_decode( $transaction->metadata, true ) : array();
-		if ( ( $metadata['source'] ?? '' ) !== 'fair-events-get-tickets' ) {
-			return new WP_Error(
-				'invalid_retry_source',
-				__( 'This payment is not manageable from this endpoint.', 'fair-events' ),
-				array( 'status' => 400 )
-			);
-		}
-
-		$signup_ids = \FairEvents\Services\PurchaseLifecycle::current_signup_ids( $transaction );
-		if ( empty( $signup_ids ) ) {
-			return new WP_Error(
-				'invalid_cancel_state',
-				__( 'This payment could not be cancelled safely. Please try again.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		if ( ! empty( $transaction->mollie_payment_id ) ) {
-			$synced = \FairEvents\Payments\PaymentGateway::sync( (int) $transaction->id, true );
-			if ( ! $synced || is_wp_error( $synced ) ) {
-				return new WP_Error(
-					'payment_status_unavailable',
-					__( 'We could not verify the payment status. Please try again.', 'fair-events' ),
-					array( 'status' => 502 )
-				);
-			}
-			$transaction = $synced;
-		}
-
-		if ( 'paid' === (string) $transaction->status ) {
-			$signup_rows               = \FairEvents\Models\EventSignup::get_all_by_transaction_id( (int) $transaction->id );
-			$state                     = \FairEvents\Services\SignupPaymentState::resolve_for_transaction( $transaction, $signup_rows, false );
-			$state['lifecycle_status'] = 'confirmed';
-			\FairEvents\Services\SignupPaymentSession::clear();
-			return rest_ensure_response( $state );
-		}
-
-		// Open payments are abandoned locally; a later paid notification
-		// still confirms them. Payments the provider already ended only
-		// need whatever hold they still have released.
-		$cancellable = array( 'pending_payment', 'pending', 'open', 'failed', 'canceled', 'expired' );
-		if ( ! in_array( (string) $transaction->status, $cancellable, true ) ) {
-			return new WP_Error(
-				'invalid_cancel_state',
-				__( 'This payment could not be cancelled safely. Please try again.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		$released = \FairEvents\Models\EventSignup::release_for_restart( (int) $transaction->id, $signup_ids );
-		if ( 'unsafe' === $released ) {
-			return new WP_Error(
-				'invalid_cancel_state',
-				__( 'This payment could not be cancelled safely. Please try again.', 'fair-events' ),
-				array( 'status' => 409 )
-			);
-		}
-
-		// A payment confirmed while the rows were being released stays
-		// confirmed: either a row already was, or the paid hook confirms the
-		// released rows once it gets their lock.
-		$transaction = \FairEvents\Payments\PaymentGateway::get_transaction( (int) $transaction->id ) ?? $transaction;
-		if ( 'confirmed' === $released || 'paid' === (string) $transaction->status ) {
-			$signup_rows               = \FairEvents\Models\EventSignup::get_all_by_transaction_id( (int) $transaction->id );
-			$state                     = \FairEvents\Services\SignupPaymentState::resolve_for_transaction( $transaction, $signup_rows, false );
-			$state['state']            = 'confirmed';
-			$state['lifecycle_status'] = 'confirmed';
-			\FairEvents\Services\SignupPaymentSession::clear();
-			return rest_ensure_response( $state );
-		}
-
-		\FairEvents\Services\SignupPaymentSession::clear();
-
-		return rest_ensure_response( array( 'success' => true ) );
+		return rest_ensure_response( PaymentCancellation::cancel( $transaction ) );
 	}
 
 	/**

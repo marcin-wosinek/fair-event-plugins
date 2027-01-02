@@ -760,10 +760,13 @@ sub-route) expose:
     optional `idempotency_key` (16–128 characters of `A-Za-z0-9_-`; the
     public form sends a random one). `Services\CheckoutReservation` reserves
     the places and resolves a repeated key; the controller finishes the
-    checkout it returns. `Services\CheckoutCompletion` runs its signup
-    hooks and saves its answers, and `API\CheckoutResponse` builds the
-    success payload, the same for a new and a repeated request. One key is
-    one intended purchase:
+    checkout it returns. `Services\CheckoutPayment` creates the transaction
+    with its payment links (`prepare()`) and starts the payment (`start()`).
+    Between the two, `Services\CheckoutCompletion` runs the signup
+    hooks and saves the answers. `API\CheckoutResponse` builds the
+    success payload, the same for a new and a repeated request.
+    `Services\PaymentRetry` and `Services\PaymentCancellation` carry out
+    `retry-payment` and `cancel-payment`. One key is one intended purchase:
     -   The first request with a key saves the key (hashed) with its signup
         row(s) in `fair_events_checkout_keys`, in the same transaction and
         under the same capacity locks, so concurrent requests with one key

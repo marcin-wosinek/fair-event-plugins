@@ -1238,6 +1238,52 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 			).toBe( 1 );
 		} );
 
+		test( 'a payment whose links can’t be written is never started', async () => {
+			const {
+				eventDateId,
+				typeIds: [ typeId ],
+			} = await createEvent( {
+				ticketTypes: [ { name: 'Paid', price: 15, capacity: 1 } ],
+			} );
+			const before = ( await state( eventDateId ) ).mollie_create_count;
+
+			await fixture(
+				'checkout-keys/faults',
+				{ unrecordable_attempts: 1 },
+				'put'
+			);
+			const refused = await buy( {
+				event_date_id: eventDateId,
+				ticket_type_id: typeId,
+				email: uniqueEmail( 'unrecorded' ),
+				quantity: 1,
+				idempotency_key: newKey(),
+			} );
+			expect( refused.status, JSON.stringify( refused.body ) ).toBe(
+				503
+			);
+			expect( refused.body.code ).toBe( 'payment_not_recorded' );
+			expect( refused.body.data.reason ).toBe(
+				'payment_attempt_unattributed'
+			);
+
+			// The checkout stays open, before its signup hooks and payment.
+			const after = await state( eventDateId );
+			expect( after.mollie_create_count ).toBe( before );
+			expect( after.signups ).toHaveLength( 1 );
+			expect( after.signups[ 0 ].status ).toBe( 'pending_payment' );
+			expect( after.transactions ).toHaveLength( 1 );
+			expect( after.transactions[ 0 ] ).toMatchObject( {
+				status: 'draft',
+				mollie_payment_id: '',
+			} );
+			expect( after.keys[ 0 ] ).toMatchObject( {
+				state: 'open',
+				claimed: false,
+				hooks_fired: false,
+			} );
+		} );
+
 		test( 'a checkout cut off before its transaction existed is finished by the next request', async () => {
 			const {
 				eventDateId,
@@ -1450,6 +1496,42 @@ test.describe( 'Repeat purchases with idempotent checkout', () => {
 			await visitor.dispose();
 
 			await expectClosedThenBuyAgain( started, 'failed', 0 );
+		} );
+
+		test( 'a key whose payment is pending at the bank reports it as being processed', async () => {
+			const started = await startPaidPurchase( 'pending' );
+			const before = await state( started.event.eventDateId );
+
+			// The retry asks Mollie and stores the pending status.
+			await fixture( 'mollie-status', { status: 'pending' }, 'put' );
+			const visitor = await request.newContext( { baseURL: BASE_URL } );
+			const retry = await visitor.post(
+				`${ GET_TICKETS }/retry-payment`,
+				{
+					data: {
+						transaction_id: started.body.transaction_id,
+						token: new URL(
+							started.body.checkout_url
+						).searchParams.get( 'token' ),
+					},
+				}
+			);
+			expect( retry.status() ).toBe( 409 );
+			expect( ( await retry.json() ).code ).toBe( 'invalid_retry_state' );
+			await visitor.dispose();
+
+			const replay = await buy( started.purchase );
+			expect( replay.status, JSON.stringify( replay.body ) ).toBe( 409 );
+			expect( replay.body.code ).toBe( 'payment_processing' );
+
+			const after = await state( started.event.eventDateId );
+			expect( after.signups ).toEqual( before.signups );
+			expect( after.transactions ).toEqual( [
+				{ ...before.transactions[ 0 ], status: 'pending' },
+			] );
+			expect( after.mollie_create_count ).toBe(
+				before.mollie_create_count
+			);
 		} );
 
 		test( 'an expired hold closes its key; a new key buys again', async () => {

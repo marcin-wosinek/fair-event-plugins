@@ -220,6 +220,8 @@ test.describe.serial( 'Lost Mollie answers', () => {
 	} );
 
 	test.afterAll( async () => {
+		// Several requests per purchase the whole file made.
+		test.setTimeout( 120000 );
 		await setConnector( true );
 		await call( 'delete', LEDGER );
 		await Promise.all( visitors.map( ( visitor ) => visitor.dispose() ) );

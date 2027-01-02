@@ -148,6 +148,14 @@ add_action(
 							'metadata'          => json_decode( (string) $transaction->metadata, true ),
 							'participant_id'    => $transaction->participant_id ? (int) $transaction->participant_id : null,
 							'event_date_id'     => $transaction->event_date_id ? (int) $transaction->event_date_id : null,
+							'line_items'        => array_map(
+								static fn( $item ) => array(
+									'name'        => (string) $item->name,
+									'quantity'    => (int) $item->quantity,
+									'unit_amount' => (float) $item->unit_amount,
+								),
+								\FairEvents\Payments\TransactionStore::line_items( $transaction_id )
+							),
 						);
 					}
 
@@ -218,7 +226,8 @@ add_action(
 			)
 		);
 
-		// Arm failures: { crash_transaction_creates, fail_mollie_creates }.
+		// Arm failures: { crash_transaction_creates, fail_mollie_creates,
+		// unrecordable_attempts } (the last one in fair-e2e-checkout-faults.php).
 		register_rest_route(
 			'fair-e2e/v1',
 			'/checkout-keys/faults',
@@ -228,6 +237,7 @@ add_action(
 				'callback'            => static function ( WP_REST_Request $request ) {
 					update_option( 'fair_e2e_crash_transaction_creates', absint( $request->get_param( 'crash_transaction_creates' ) ), false );
 					update_option( 'fair_e2e_mollie_fail_creates', absint( $request->get_param( 'fail_mollie_creates' ) ), false );
+					update_option( 'fair_e2e_unrecordable_attempts', absint( $request->get_param( 'unrecordable_attempts' ) ), false );
 
 					return rest_ensure_response( array( 'armed' => true ) );
 				},

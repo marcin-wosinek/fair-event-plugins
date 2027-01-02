@@ -26,6 +26,7 @@ which ticket loses admission.
 | ---- | ----- | --------- |
 | Talk to Mollie; store the attempt and its provider status | Fair Payments Connector, or Fair Events' stand-in while it is inactive | Fair Events, through `Payments\PaymentGateway` |
 | Register, hold places, confirm, fail, expire | Fair Events: `Services\PurchaseLifecycle`, `Services\TicketCapacity` | Fair Audience (relationship), notifications |
+| Start, retry or give up a ticket's payment | Fair Events: `Services\CheckoutPayment`, `Services\PaymentRetry`, `Services\PaymentCancellation` | Fair Audience, through the signup hooks and the participant filter |
 | Which purchase a payment paid for | Fair Events: `fair_events_signup_payment_links` | Every reader, through `PurchasePaymentHistory` |
 | Whether a ticket or session may be refunded, and the refund's state | Fair Events: `Services\TicketRefunds`, `Models\TicketRefund` | List, ticket detail, purchase history |
 | End an entitlement | Fair Events: `Services\TicketRevocation` | Fair Audience (relationship) |
@@ -92,6 +93,11 @@ doesn't recover it. The buyer's next request does.
 
 No payment or refund transition writes a financial entry. Entries come from
 imports and organizers, so a repeated notification has nothing to repeat there.
+
+**Giving up a payment** ("Cancel and start over", `Services\PaymentCancellation`)
+asks Mollie first, and releases the places only when the payment isn't paid. A
+payment confirmed meanwhile stays confirmed. When Mollie can't be reached,
+nothing changes and the buyer gets 502 `payment_status_unavailable`.
 
 ## Refund transitions
 
@@ -248,6 +254,7 @@ refunds to Mollie.
 | ---- | ---- |
 | Attempt recorded before payment | `PaymentLifecycleCutover`: a checkout records its attempt before the buyer pays |
 | One payment after a lost answer, failed save, renewed token or failed lookup; foreign payments; repeated and simultaneous retries; switching the Connector | `GetTicketsLostPayment`, each with and without the Connector. `PaymentAttemptTest` for the match rules and limits |
+| Which attempts can be retried or given up, and what a retry creates | `GetTicketsPaymentState`; `GetTicketsIdempotency` for a payment that is pending or can't be recorded |
 | Failure and expiry release places | `TicketCapacity`: a pending payment holds its places until its hold lapses; failed and cancelled payments release their places. `TicketUnits`: unit status follows payment hold, expiry, retry, and confirmation |
 | Payment after expiry | `TicketCapacity`: a late payment is honored and flagged; a late payment with room left |
 | Payment for an older attempt, late failures | `PaymentLifecycleCutover`: a late payment for a superseded attempt; a delayed failure of an older attempt |

@@ -43,6 +43,15 @@ add_action(
 
 			return array(
 				'transaction_status' => $transaction ? (string) $transaction->status : null,
+				// Transactions created to retry this one.
+				'retries'            => (int) $wpdb->get_var(
+					$wpdb->prepare(
+						'SELECT COUNT(*) FROM %i WHERE JSON_EXTRACT(metadata, %s) = %d',
+						\FairPaymentsConnector\Database\Schema::get_payments_table_name(),
+						'$.retry_of_transaction_id',
+						$transaction_id
+					)
+				),
 				'signups'            => array_map(
 					static function ( $row ) {
 						return array(
@@ -62,7 +71,8 @@ add_action(
 			);
 		};
 
-		// Seed one attempt: POST { event_date_id, transaction_status, signup_statuses[] }.
+		// Seed one attempt: POST { event_date_id, transaction_status, signup_statuses[] },
+		// and source to make it another feature's transaction.
 		register_rest_route(
 			'fair-e2e/v1',
 			'/payment-attempts',
@@ -142,6 +152,21 @@ add_action(
 
 					$transaction = \FairPaymentsConnector\Models\Transaction::get_by_id( (int) $transaction_id );
 
+					// Only after its links exist: they can't be written for a
+					// source Fair Events doesn't know.
+					$source = sanitize_key( (string) $request->get_param( 'source' ) );
+					if ( $source ) {
+						$metadata           = (array) json_decode( (string) $transaction->metadata, true );
+						$metadata['source'] = $source;
+						$wpdb->update(
+							\FairPaymentsConnector\Database\Schema::get_payments_table_name(),
+							array( 'metadata' => wp_json_encode( $metadata ) ),
+							array( 'id' => (int) $transaction_id ),
+							array( '%s' ),
+							array( '%d' )
+						);
+					}
+
 					return rest_ensure_response(
 						array_merge(
 							array(
@@ -213,7 +238,7 @@ add_action(
 					'status' => array(
 						'type'     => 'string',
 						'required' => true,
-						'enum'     => array( 'paid', 'open', 'pending', 'failed', 'canceled', 'expired' ),
+						'enum'     => array( 'paid', 'open', 'pending', 'failed', 'canceled', 'expired', 'unreachable' ),
 					),
 				),
 				'callback'            => static function ( WP_REST_Request $request ) {
