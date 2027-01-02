@@ -15,6 +15,7 @@ import {
 export const WORKFLOWS = [
 	'write-epic',
 	'refine-epic',
+	'refine-sprint',
 	'write-ticket',
 	'plan-ticket',
 	'reopen-ticket',

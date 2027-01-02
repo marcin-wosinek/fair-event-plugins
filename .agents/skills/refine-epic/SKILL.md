@@ -1,6 +1,6 @@
 ---
 name: refine-epic
-description: Review an existing Fair Event Plugins epic or progressively turn selected scope into approved GitHub sub-issues for the current or next sprint. Use for epic progress reviews, decomposition and sprint refinement.
+description: Review an existing Fair Event Plugins epic or progressively turn selected scope into approved GitHub sub-issues for the current or next sprint. Use for epic progress reviews, decomposition and drafting sprint tickets from an epic.
 ---
 
 # Refine an epic
