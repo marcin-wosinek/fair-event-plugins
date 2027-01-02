@@ -57,6 +57,13 @@ class TransactionAPIResumePaymentTest extends TestCase {
 			public $prefix = 'wp_';
 
 			/**
+			 * ID of the last inserted log row.
+			 *
+			 * @var int
+			 */
+			public $insert_id = 1;
+
+			/**
 			 * The one transaction row every lookup resolves to.
 			 *
 			 * @var object|null
@@ -89,6 +96,15 @@ class TransactionAPIResumePaymentTest extends TestCase {
 			 */
 			public function get_row() {
 				return $this->row;
+			}
+
+			/**
+			 * Stub of $wpdb->insert(), for log rows.
+			 *
+			 * @return int
+			 */
+			public function insert() {
+				return 1;
 			}
 		};
 
@@ -155,9 +171,10 @@ class TransactionAPIResumePaymentTest extends TestCase {
 	}
 
 	/**
-	 * A started payment without a checkout link has nothing to return to.
+	 * A started payment without a checkout link was over when it was found.
+	 * While Mollie can't tell how it ended, the buyer is asked to try again.
 	 */
-	public function test_refuses_a_started_payment_without_a_checkout() {
+	public function test_waits_for_the_outcome_of_a_payment_without_a_checkout() {
 		$result = $this->resume(
 			array(
 				'status'               => 'pending_payment',
@@ -168,7 +185,8 @@ class TransactionAPIResumePaymentTest extends TestCase {
 		);
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'payment_not_resumable', $result->get_error_code() );
+		$this->assertSame( 'payments_unavailable', $result->get_error_code() );
+		$this->assertSame( 503, $result->get_error_data()['status'] );
 	}
 
 	/**

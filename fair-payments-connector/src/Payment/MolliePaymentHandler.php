@@ -9,6 +9,8 @@ namespace FairPaymentsConnector\Payment;
 
 use Mollie\Api\MollieApiClient;
 use Mollie\Api\Exceptions\MollieException;
+use Mollie\Api\Http\LinearRetryStrategy;
+use Mollie\Api\Http\Requests\DynamicGetRequest;
 use FairPaymentsConnector\AuditLog\AuditLogger;
 use FairPaymentsConnector\Database\PaymentLogRepository;
 use FairEventsShared\Helpers\DisplayText;
@@ -253,7 +255,8 @@ class MolliePaymentHandler {
 	/**
 	 * Create a payment
 	 *
-	 * @param array $args Payment arguments.
+	 * @param array $args Payment arguments. `testmode` is the payment's mode, by default the site's;
+	 *                    `idempotency_key` is sent with the request that creates it.
 	 * @return array Payment data including mollie_payment_id and checkout_url.
 	 * @throws PaymentGatewayException If the Mollie API call fails.
 	 */
@@ -267,6 +270,8 @@ class MolliePaymentHandler {
 			'webhook_url'     => '',
 			'metadata'        => array(),
 			'disable_methods' => array(),
+			'testmode'        => null,
+			'idempotency_key' => null,
 		);
 
 		$args = wp_parse_args( $args, $defaults );
@@ -314,10 +319,11 @@ class MolliePaymentHandler {
 				$payment_data['profileId'] = $profile_id;
 			}
 
-			// Set test mode based on settings (required for OAuth).
+			// The payment's own mode, or the site's (required for OAuth).
 			// The SDK takes testmode as the query/third arg, not in the payload.
-			$mode     = get_option( 'fair_payment_mode', 'test' );
-			$testmode = ( 'live' !== $mode );
+			$testmode = null === $args['testmode']
+				? 'live' !== get_option( 'fair_payment_mode', 'test' )
+				: (bool) $args['testmode'];
 
 			// Build a method allowlist when callers want to suppress specific methods.
 			// Mollie has no "exclude" parameter; the supported way is to pass `method`
@@ -354,6 +360,11 @@ class MolliePaymentHandler {
 				)
 			);
 
+			// The SDK gives the key to the next request, whatever it is, so it
+			// is set only now, after the payment methods were read.
+			if ( null !== $args['idempotency_key'] ) {
+				$this->mollie->setIdempotencyKey( $args['idempotency_key'] );
+			}
 			$payment = self::normalize_payment( $this->mollie->payments->create( $payment_data, array(), $testmode ) );
 
 			$logger->log(
@@ -535,6 +546,42 @@ class MolliePaymentHandler {
 			return $page;
 		} catch ( MollieException | \UnexpectedValueException | \Error $e ) {
 			throw new \Exception( esc_html__( 'Mollie payments could not be loaded. Please try again.', 'fair-payments-connector' ) );
+		}
+	}
+
+	/**
+	 * Read a page of the profile's payments, newest first, to look for a
+	 * payment whose creation was never answered.
+	 *
+	 * The SDK's payments->page() drops `profileId`, which Mollie requires
+	 * for OAuth. Failed requests aren't repeated: a buyer is waiting.
+	 *
+	 * @param string|null $from     Cursor, or null for the first page.
+	 * @param int         $limit    Page size.
+	 * @param bool        $testmode Mode of the payments.
+	 * @return object|null Mollie's decoded answer, or null on failure.
+	 */
+	public function find_payments( $from, $limit, $testmode ) {
+		$query = array(
+			'limit' => $limit,
+			'sort'  => 'desc',
+		);
+		if ( $this->get_profile_id() ) {
+			$query['profileId'] = $this->get_profile_id();
+		}
+		if ( null !== $from ) {
+			$query['from'] = $from;
+		}
+
+		$this->mollie->setRetryStrategy( new LinearRetryStrategy( 0 ) );
+		try {
+			$request = new DynamicGetRequest( 'payments', $query );
+			return $this->mollie->send( $request->test( (bool) $testmode ) )->getResponse()->json();
+		} catch ( \Throwable $e ) {
+			// Whatever went wrong, the payments are unknown.
+			return null;
+		} finally {
+			$this->mollie->setRetryStrategy( new LinearRetryStrategy() );
 		}
 	}
 

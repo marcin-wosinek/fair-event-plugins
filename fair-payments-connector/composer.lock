@@ -80,11 +80,11 @@
         },
         {
             "name": "fair-events/shared",
-            "version": "0.2.32",
+            "version": "0.2.33",
             "dist": {
                 "type": "path",
                 "url": "../fair-events-shared/php",
-                "reference": "9192021b33ed02353e96fec8b292a3e86acdd9aa"
+                "reference": "b9b35622e803caa386056909d9b07c5156aa0959"
             },
             "require": {
                 "php": ">=7.4 <9.0"

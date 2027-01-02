@@ -75,7 +75,7 @@ add_filter(
 		}
 
 		try {
-			$data = ( new \Mollie\Api\Http\Adapter\CurlMollieHttpAdapter() )->answer( $method, $parts[1], (array) $payload );
+			$data = ( new \Mollie\Api\Http\Adapter\CurlMollieHttpAdapter() )->answer( $method, $parts[1], (array) $payload, $query, (string) ( $args['headers']['Idempotency-Key'] ?? '' ), (string) ( $args['headers']['Authorization'] ?? '' ) );
 		} catch ( RuntimeException $e ) {
 			return new WP_Error( 'http_request_failed', $e->getMessage() );
 		}

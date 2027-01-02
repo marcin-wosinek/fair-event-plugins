@@ -1118,9 +1118,16 @@ const MAX_TICKETS = 10;
 						CSS_PREFIX
 					);
 				},
-			} ).catch( function () {
-				// Error already surfaced via onError.
-			} );
+			} )
+				.then( function ( response ) {
+					// The payment had been made after all.
+					if ( response && response.state === 'confirmed' ) {
+						swapToConfirmedCard( container, response );
+					}
+				} )
+				.catch( function () {
+					// Error already surfaced via onError.
+				} );
 		} );
 	}
 

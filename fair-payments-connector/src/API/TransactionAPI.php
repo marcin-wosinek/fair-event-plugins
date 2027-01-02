@@ -19,6 +19,7 @@ use FairPaymentsConnector\Database\PaymentLogRepository;
 use FairPaymentsConnector\Settings\Settings;
 use FairEventsShared\LineItemTotals;
 use FairEventsShared\Money;
+use FairEventsShared\Payments\PaymentAttempt;
 
 defined( 'WPINC' ) || die;
 
@@ -235,7 +236,7 @@ class TransactionAPI {
 				)
 			);
 
-			$data = array( 'status' => 503 );
+			$data = array();
 			if ( current_user_can( 'manage_options' ) ) {
 				$data['admin'] = array(
 					'cause' => MollieCredentials::admin_message( $credentials ),
@@ -248,11 +249,7 @@ class TransactionAPI {
 				);
 			}
 
-			return new \WP_Error(
-				'payments_unavailable',
-				__( 'Online payment is temporarily unavailable. Please try again later or contact the organizer.', 'fair-payments-connector' ),
-				$data
-			);
+			return self::temporarily_unavailable( $data );
 		}
 
 		// 3. Validate arguments.
@@ -288,89 +285,193 @@ class TransactionAPI {
 		// Allow filtering of payment arguments before Mollie call.
 		$payment_args = apply_filters( 'fair_payment_before_initiate_payment', $payment_args, $transaction );
 
-		$logger = new PaymentLogRepository();
+		// After the filter, so a payment can always be recognized.
+		$payment_args['metadata']['attempt_ref'] = PaymentAttempt::reference( $transaction );
+		// The mode the transaction was created in, not the site's current one.
+		$payment_args['testmode'] = ! empty( $transaction->testmode );
 
-		// 5. Create Mollie payment.
+		// 5. Create the Mollie payment, or continue the one an earlier
+		// request created without the site learning about it.
 		try {
-			$handler        = new MolliePaymentHandler();
-			$mollie_payment = $handler->create_payment( $payment_args );
-		} catch ( PaymentGatewayException $e ) {
-			return $e->get_error()->to_wp_error( (int) $transaction_id );
+			$handler = new MolliePaymentHandler();
 		} catch ( \Exception $e ) {
-			// Non-gateway failure (e.g. missing API key/OAuth connection). The
-			// exception class is logged here; the public response stays fully
-			// generic — this is the security-critical fallback, since
-			// $e->getMessage() must never reach an anonymous visitor or the log.
-			$logger->log(
-				'mollie_payment_failed',
-				array(
-					'level'          => 'error',
-					'transaction_id' => (int) $transaction_id,
-					'message'        => 'Payment initiation failed before reaching Mollie',
-					'context'        => array( 'exception_class' => get_class( $e ) ),
-				)
-			);
-			return PaymentGatewayError::generic()->to_wp_error( (int) $transaction_id );
+			// Nothing was sent (e.g. no usable OAuth connection).
+			return self::unexpected_failure( $e, (int) $transaction_id, 'Payment initiation failed before reaching Mollie' );
 		}
 
-		// 6. Update transaction.
-		$updated = Transaction::mark_payment_initiated(
+		$attempt = PaymentAttempt::start(
 			$transaction_id,
-			$mollie_payment['mollie_payment_id'],
-			$mollie_payment['checkout_url'],
-			$mollie_payment['mode'] ?? null
+			$payment_args,
+			static function ( $from ) use ( $handler, $payment_args ) {
+				return $handler->find_payments( $from, PaymentAttempt::PAGE_SIZE, $payment_args['testmode'] );
+			},
+			static function ( $key ) use ( $handler, $payment_args, $transaction_id ) {
+				return self::create_mollie_payment( $handler, array( 'idempotency_key' => $key ) + $payment_args, (int) $transaction_id );
+			}
 		);
 
-		if ( ! $updated ) {
-			// Mollie has a payment, but our DB UPDATE failed. This is the orphan-payment
-			// branch — the customer will see an error and the Mollie payment will arrive
-			// without a matching transaction record. Log loudly with the Mollie ID so an
-			// admin can reconcile manually.
-			$logger->log(
-				'transaction_update_failed',
-				array(
-					'level'          => 'error',
-					'transaction_id' => (int) $transaction_id,
-					'message'        => sprintf(
-						'Failed to persist Mollie payment %s on transaction #%d (orphan payment risk)',
-						$mollie_payment['mollie_payment_id'],
-						(int) $transaction_id
-					),
-					'context'        => array(
-						'mollie_payment_id' => $mollie_payment['mollie_payment_id'],
-						'status'            => $mollie_payment['status'],
-					),
-				)
+		return self::payment_started( $transaction_id, $attempt );
+	}
+
+	/**
+	 * Ask Mollie for a transaction's payment.
+	 *
+	 * @param MolliePaymentHandler $handler        Mollie client.
+	 * @param array                $payment_args   Payment arguments, with the idempotency key.
+	 * @param int                  $transaction_id Transaction ID.
+	 * @return array payment, refused and error, see PaymentAttempt::start().
+	 */
+	private static function create_mollie_payment( $handler, array $payment_args, $transaction_id ) {
+		try {
+			$payment = $handler->create_payment( $payment_args );
+		} catch ( PaymentGatewayException $e ) {
+			return array(
+				'payment' => null,
+				'refused' => PaymentAttempt::is_refusal( $e->get_error()->get_status() ),
+				'error'   => $e->get_error()->to_wp_error( $transaction_id ),
 			);
-			return new \WP_Error(
-				'transaction_update_failed',
-				__( 'Failed to update transaction with payment details.', 'fair-payments-connector' )
+		} catch ( \Exception $e ) {
+			// Anything else says nothing about what Mollie did.
+			return array(
+				'payment' => null,
+				'refused' => false,
+				'error'   => self::unexpected_failure( $e, $transaction_id, 'Payment initiation failed for an unexpected reason' ),
 			);
 		}
 
-		// 7. Fire action hook.
-		do_action( 'fair_payment_payment_initiated', $transaction_id, $mollie_payment );
-
-		// 8. Return payment data.
 		return array(
-			'checkout_url'      => $mollie_payment['checkout_url'],
-			'mollie_payment_id' => $mollie_payment['mollie_payment_id'],
-			'status'            => $mollie_payment['status'],
+			'payment' => array(
+				'id'           => $payment['mollie_payment_id'],
+				'status'       => $payment['status'],
+				'mode'         => $payment['mode'],
+				'checkout_url' => $payment['checkout_url'],
+			),
+			'refused' => false,
+			'error'   => null,
 		);
+	}
+
+	/**
+	 * Log a failure that isn't the gateway's answer. Its class is logged;
+	 * the public response stays fully generic — this is the
+	 * security-critical fallback, since $e->getMessage() must never reach an
+	 * anonymous visitor or the log.
+	 *
+	 * @param \Exception $e              Failure.
+	 * @param int        $transaction_id Transaction ID.
+	 * @param string     $message        Log message.
+	 * @return \WP_Error
+	 */
+	private static function unexpected_failure( \Exception $e, $transaction_id, $message ) {
+		( new PaymentLogRepository() )->log(
+			'mollie_payment_failed',
+			array(
+				'level'          => 'error',
+				'transaction_id' => $transaction_id,
+				'message'        => $message,
+				'context'        => array( 'exception_class' => get_class( $e ) ),
+			)
+		);
+		return PaymentGatewayError::generic()->to_wp_error( $transaction_id );
+	}
+
+	/**
+	 * Log and announce how an attempt went, and answer the caller.
+	 *
+	 * @param int   $transaction_id Transaction ID.
+	 * @param array $attempt        See PaymentAttempt::start().
+	 * @return array|\WP_Error As for initiate_payment().
+	 */
+	private static function payment_started( $transaction_id, array $attempt ) {
+		$payment = $attempt['payment'];
+		$context = $payment ? array(
+			'mollie_payment_id' => $payment['id'],
+			'status'            => $payment['status'],
+		) : array();
+
+		switch ( $attempt['outcome'] ) {
+			case PaymentAttempt::ALREADY_STARTED:
+				return self::continue_started( Transaction::get_by_id( $transaction_id ) );
+
+			case PaymentAttempt::FAILED:
+				return $attempt['error'];
+
+			case PaymentAttempt::UNCERTAIN:
+				( new PaymentLogRepository() )->log(
+					'mollie_payment_uncertain',
+					array(
+						'level'          => 'error',
+						'transaction_id' => (int) $transaction_id,
+						'message'        => 'Payment not started: an earlier request may have created one, and this could not be settled.',
+						'context'        => $context + array( 'reason' => $attempt['reason'] ),
+					)
+				);
+				return self::temporarily_unavailable();
+
+			case PaymentAttempt::NOT_SAVED:
+				// Mollie has a payment, but our DB UPDATE failed. Repeating the
+				// request finds it. Log loudly with the Mollie ID so an admin can
+				// reconcile manually when the buyer doesn't come back.
+				( new PaymentLogRepository() )->log(
+					'transaction_update_failed',
+					array(
+						'level'          => 'error',
+						'transaction_id' => (int) $transaction_id,
+						'message'        => sprintf(
+							'Failed to persist Mollie payment %s on transaction #%d (orphan payment risk)',
+							$payment['id'],
+							(int) $transaction_id
+						),
+						'context'        => $context,
+					)
+				);
+				return new \WP_Error(
+					'transaction_update_failed',
+					__( 'Failed to update transaction with payment details.', 'fair-payments-connector' )
+				);
+
+			case PaymentAttempt::ADOPTED:
+				( new PaymentLogRepository() )->log(
+					'mollie_payment_recovered',
+					array(
+						'level'          => 'info',
+						'transaction_id' => (int) $transaction_id,
+						'message'        => sprintf( 'Continued payment %s of an earlier request (status %s)', $payment['id'], $payment['status'] ),
+						'context'        => $context,
+					)
+				);
+				break;
+		}
+
+		$started = array(
+			'checkout_url'      => $payment['checkout_url'],
+			'mollie_payment_id' => $payment['id'],
+			'status'            => $payment['status'],
+		);
+
+		// 6. Fire action hook.
+		do_action( 'fair_payment_payment_initiated', $transaction_id, $started + array( 'mode' => $payment['mode'] ) );
+
+		// 7. Return payment data. A payment found at Mollie may be over
+		// already: its status is applied like any other change.
+		return PaymentAttempt::ADOPTED === $attempt['outcome'] && 'open' !== $payment['status']
+			? self::continue_started( self::sync_transaction_status( $transaction_id ) )
+			: $started;
 	}
 
 	/**
 	 * Continue a transaction's payment without ever starting a second one.
 	 *
-	 * A transaction whose payment was never started is initiated. One whose
-	 * payment is started and still open returns the checkout it already has,
-	 * with no provider call. Anything else (paid, in flight at the bank,
-	 * failed, cancelled, expired) cannot be continued: create a new
-	 * transaction to retry.
+	 * A transaction whose payment was never started is initiated. When an
+	 * earlier request may have reached Mollie, its payment is looked up and
+	 * continued. A payment that is started and still open returns the
+	 * checkout it already has, with no provider call. Anything else (paid, in
+	 * flight at the bank, failed, cancelled, expired) cannot be continued:
+	 * create a new transaction to retry.
 	 *
 	 * Callers retrying a request (e.g. a checkout repeated with the same
-	 * idempotency key) use this instead of initiate_payment(), and make sure
-	 * only one request at a time continues a given transaction.
+	 * idempotency key) use this instead of initiate_payment(). Several
+	 * requests may continue one transaction at the same time.
 	 *
 	 * @param int   $transaction_id Transaction ID.
 	 * @param array $args           Payment arguments (redirect_url, webhook_url), used when the payment is initiated.
@@ -379,15 +480,29 @@ class TransactionAPI {
 	public static function resume_payment( $transaction_id, $args = array() ) {
 		$transaction = Transaction::get_by_id( $transaction_id );
 
+		if ( $transaction && 'draft' === $transaction->status && empty( $transaction->mollie_payment_id ) && null === $transaction->payment_initiated_at ) {
+			return self::initiate_payment( $transaction_id, $args );
+		}
+		// Found at Mollie when it was over, but its status wasn't applied.
+		if ( $transaction && 'pending_payment' === $transaction->status && empty( $transaction->checkout_url ) ) {
+			$transaction = self::sync_transaction_status( $transaction_id );
+		}
+
+		return self::continue_started( $transaction );
+	}
+
+	/**
+	 * The checkout of a started payment that is still open.
+	 *
+	 * @param object|null $transaction Transaction.
+	 * @return array|\WP_Error As for resume_payment().
+	 */
+	private static function continue_started( $transaction ) {
 		if ( ! $transaction ) {
 			return new \WP_Error(
 				'transaction_not_found',
 				__( 'Transaction not found.', 'fair-payments-connector' )
 			);
-		}
-
-		if ( 'draft' === $transaction->status && empty( $transaction->mollie_payment_id ) && null === $transaction->payment_initiated_at ) {
-			return self::initiate_payment( $transaction_id, $args );
 		}
 
 		$closed = array( 'paid', 'pending', 'failed', 'canceled', 'expired' );
@@ -399,10 +514,30 @@ class TransactionAPI {
 			);
 		}
 
+		// Without a checkout the payment was over when it was found. Until
+		// Mollie tells how it ended, nothing can be decided.
+		if ( 'pending_payment' === $transaction->status ) {
+			return self::temporarily_unavailable();
+		}
+
 		return new \WP_Error(
 			'payment_not_resumable',
 			__( 'This payment can no longer be continued.', 'fair-payments-connector' ),
 			array( 'status' => 409 )
+		);
+	}
+
+	/**
+	 * Error for a payment that can't be started or continued right now.
+	 *
+	 * @param array $data Error data to add.
+	 * @return \WP_Error
+	 */
+	private static function temporarily_unavailable( array $data = array() ) {
+		return new \WP_Error(
+			'payments_unavailable',
+			__( 'Online payment is temporarily unavailable. Please try again later or contact the organizer.', 'fair-payments-connector' ),
+			array( 'status' => 503 ) + $data
 		);
 	}
 

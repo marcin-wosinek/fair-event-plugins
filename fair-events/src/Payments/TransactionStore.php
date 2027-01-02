@@ -13,6 +13,7 @@ use FairEventsShared\Participants\LinkState;
 use FairEventsShared\LineItemTotals;
 use FairEventsShared\Payments\IntegrationFee;
 use FairEventsShared\Payments\MollieGrant;
+use FairEventsShared\Payments\PaymentAttempt;
 use FairEventsShared\Payments\PaymentTables;
 
 defined( 'WPINC' ) || die;
@@ -113,6 +114,7 @@ class TransactionStore {
 				'currency'               => $data['currency'],
 				'application_fee'        => IntegrationFee::calculate( $data['amount'], $now ),
 				'status'                 => 'draft',
+				'provider_attempt_key'   => PaymentAttempt::NOT_SENT,
 				'testmode'               => 'live' === MollieGrant::mode() ? 0 : 1,
 				'description'            => $data['description'] ?? '',
 				'redirect_url'           => '',
@@ -121,7 +123,7 @@ class TransactionStore {
 				'metadata'               => is_array( $metadata ) ? wp_json_encode( $metadata ) : (string) $metadata,
 				'access_token'           => $data['access_token'],
 			),
-			array( '%s', '%d', '%d', '%d', '%d', '%s', '%f', '%s', '%f', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%d', '%d', '%d', '%d', '%s', '%f', '%s', '%f', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 		if ( ! $inserted ) {
 			return 0;
@@ -168,35 +170,6 @@ class TransactionStore {
 			}
 		}
 		return true;
-	}
-
-	/**
-	 * Store the Mollie payment started for a draft transaction, with the
-	 * mode Mollie made it in.
-	 *
-	 * @param int    $transaction_id    Transaction ID.
-	 * @param string $mollie_payment_id Mollie payment ID.
-	 * @param string $checkout_url      Checkout URL.
-	 * @param string $mode              'live' or 'test', as Mollie reported it.
-	 * @return bool
-	 */
-	public static function mark_initiated( $transaction_id, $mollie_payment_id, $checkout_url, $mode ) {
-		global $wpdb;
-
-		return (bool) $wpdb->update(
-			PaymentTables::transactions(),
-			array(
-				'mollie_payment_id'    => $mollie_payment_id,
-				'checkout_url'         => $checkout_url,
-				'status'               => 'pending_payment',
-				'payment_initiated_at' => current_time( 'mysql', true ),
-				'provider_mode'        => $mode,
-				'testmode'             => 'test' === $mode ? 1 : 0,
-			),
-			array( 'id' => (int) $transaction_id ),
-			array( '%s', '%s', '%s', '%s', '%s', '%d' ),
-			array( '%d' )
-		);
 	}
 
 	/**

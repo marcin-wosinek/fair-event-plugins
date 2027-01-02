@@ -23,8 +23,10 @@ use FairEventsShared\Security\ProtectedOptions;
 use FairEventsShared\Security\SecretBox;
 use Mollie\Api\MollieApiClient;
 use Mollie\Api\Fake\MockResponse;
+use Mollie\Api\Fake\SequenceMockResponse;
 use Mollie\Api\Http\PendingRequest;
 use Mollie\Api\Http\Requests\CreatePaymentRequest;
+use Mollie\Api\Http\Requests\DynamicGetRequest;
 use Mollie\Api\Http\Requests\GetPaymentRequest;
 use Mollie\Api\Http\Requests\GetEnabledMethodsRequest;
 use Mollie\Api\Http\Requests\GetProfileRequest;
@@ -268,6 +270,71 @@ class MolliePaymentHandlerTest extends TestCase {
 
 		$request = $this->sent_request( $mollie, CreatePaymentRequest::class );
 		$this->assertFalse( $request->getTestmode() );
+	}
+
+	/**
+	 * The transaction's own mode wins over the site's, and its key is sent
+	 * with the request that creates the payment (#3071).
+	 */
+	public function test_create_payment_uses_the_given_mode_and_key() {
+		$GLOBALS['_fair_test_options']['fair_payment_mode'] = 'live';
+
+		$keys   = array();
+		$mollie = MollieApiClient::fake(
+			array(
+				CreatePaymentRequest::class => function ( $pending ) use ( &$keys ) {
+					$keys[] = $pending->headers()->get( 'Idempotency-Key' );
+					return $this->payment_response( 'tr_key', 'open' );
+				},
+			)
+		);
+
+		( new MolliePaymentHandler( $mollie ) )->create_payment(
+			array(
+				'amount'          => '10.00',
+				'testmode'        => true,
+				'idempotency_key' => 'key-1',
+			)
+		);
+
+		$this->assertTrue( $this->sent_request( $mollie, CreatePaymentRequest::class )->getTestmode() );
+		$this->assertSame( array( 'key-1' ), $keys );
+	}
+
+	/**
+	 * Looking for a payment names the profile and mode, and a failure is no
+	 * answer rather than an empty list.
+	 */
+	public function test_find_payments_names_profile_and_mode() {
+		$GLOBALS['_fair_test_options']['fair_payment_mollie_connected']  = true;
+		$GLOBALS['_fair_test_options']['fair_payment_mollie_profile_id'] = 'pfl_unit';
+
+		$queries = array();
+		$answer  = static function ( MockResponse $response ) use ( &$queries ) {
+			return static function ( $pending ) use ( $response, &$queries ) {
+				$queries[] = $pending->query()->all();
+				return $response;
+			};
+		};
+		$mollie  = MollieApiClient::fake(
+			array(
+				DynamicGetRequest::class => new SequenceMockResponse(
+					$answer( new MockResponse( array( 'count' => 0 ) ) ),
+					$answer( MockResponse::error( 503, 'Service Unavailable', 'down' ) )
+				),
+			)
+		);
+		$handler = new MolliePaymentHandler( $mollie );
+
+		$this->assertSame( 0, $handler->find_payments( null, 250, true )->count );
+		$this->assertNull( $handler->find_payments( 'tr_next', 250, false ) );
+
+		$this->assertSame( 'pfl_unit', $queries[0]['profileId'] );
+		$this->assertSame( 'desc', $queries[0]['sort'] );
+		$this->assertArrayNotHasKey( 'from', $queries[0] );
+		$this->assertTrue( filter_var( $queries[0]['testmode'], FILTER_VALIDATE_BOOLEAN ) );
+		$this->assertSame( 'tr_next', $queries[1]['from'] );
+		$this->assertFalse( filter_var( $queries[1]['testmode'] ?? false, FILTER_VALIDATE_BOOLEAN ) );
 	}
 
 	/**

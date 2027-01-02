@@ -48,6 +48,48 @@ which ticket loses admission.
 | **Late failure of an older or paid attempt** | Unchanged | Unchanged | Unchanged | Nothing |
 | **Paid after the registration was deleted** | Stays cancelled ([REGISTRATION_DELETION.md](./REGISTRATION_DELETION.md)) | The payment is recorded and can be refunded | None restored | Nothing |
 
+### One payment for an attempt
+
+Mollie's answer to a payment request can be lost, and so can the site's record
+of it. An attempt still gets one Mollie payment (#3071), with or without the
+Connector (`FairEventsShared\Payments\PaymentAttempt`):
+
+- Before Mollie is asked, the request's idempotency key is stored with the
+  transaction (`provider_attempt_key`). It is cleared only when Mollie refuses
+  the first request with it: a 4xx answer other than 408, 409 and 429. Empty
+  means that Mollie was never asked. `unknown` marks transactions from before
+  the key was stored.
+- When a key is stored, or unknown, the payment is **looked up first**: newest
+  first, up to 10 minutes before the transaction, at most 1,000 payments or 10
+  seconds. Mollie ties a key to the access token, which is renewed regularly, so
+  repeating the key alone isn't enough.
+- **Taken over** is only a payment whose `attempt_ref` names this site, this
+  transaction and its token, with the same mode, amount and currency. A payment
+  from an older version has no reference; it must carry the transaction's ID and
+  return the buyer to this site with the transaction's token.
+- **When that can't be settled** (Mollie can't be read, a limit is reached,
+  several payments match, or the terms differ), nothing is created. The buyer
+  gets 503 `payments_unavailable` and can repeat the request. The reason is in
+  the payment log as `mollie_payment_uncertain`.
+- A payment found **paid, failed, cancelled or expired** goes through the normal
+  status sync, so its transition above happens once.
+
+**Repeating a checkout or retry.** The same checkout key, or the same retry,
+continues the purchase's current attempt while its places are held. Retries of
+one purchase run one at a time (`Services\PaymentRetry`). A retry:
+
+- returns the checkout page of a payment that is still open;
+- continues an attempt whose start was never answered, also when the buyer only
+  knows the failed attempt before it;
+- answers `confirmed` when it finds its payment paid;
+- starts a new attempt when the current one failed, was cancelled or expired.
+
+Retrying an attempt already known to be paid or in flight stays 409
+`invalid_retry_state`.
+
+**Known limit:** a notification about a payment the site doesn't know yet
+doesn't recover it. The buyer's next request does.
+
 No payment or refund transition writes a financial entry. Entries come from
 imports and organizers, so a repeated notification has nothing to repeat there.
 
@@ -205,6 +247,7 @@ refunds to Mollie.
 | Rule | Test |
 | ---- | ---- |
 | Attempt recorded before payment | `PaymentLifecycleCutover`: a checkout records its attempt before the buyer pays |
+| One payment after a lost answer, failed save, renewed token or failed lookup; foreign payments; repeated and simultaneous retries; switching the Connector | `GetTicketsLostPayment`, each with and without the Connector. `PaymentAttemptTest` for the match rules and limits |
 | Failure and expiry release places | `TicketCapacity`: a pending payment holds its places until its hold lapses; failed and cancelled payments release their places. `TicketUnits`: unit status follows payment hold, expiry, retry, and confirmation |
 | Payment after expiry | `TicketCapacity`: a late payment is honored and flagged; a late payment with room left |
 | Payment for an older attempt, late failures | `PaymentLifecycleCutover`: a late payment for a superseded attempt; a delayed failure of an older attempt |

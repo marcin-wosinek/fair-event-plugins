@@ -568,6 +568,11 @@ the payment log.
   sync. Status changes are announced with `fair_payment_paid`,
   `fair_payment_failed` and `fair_payment_status_changed`. Refund requests go
   through `RefundAPI`.
+- **One Mollie payment per attempt.** `PaymentAttempt`, shared by both plugins,
+  keeps the request's key in `provider_attempt_key` and finds a payment whose
+  creation was never answered
+  ([contract](./TICKET_PAYMENT_LIFECYCLE.md#one-payment-for-an-attempt)). Only
+  the plugin handling payments writes the key.
 - **Facts are read-only to consumers:** amount, currency, status, fees and
   settlement movements. A consumer may copy them as evidence of a decision,
   never as a second current value.

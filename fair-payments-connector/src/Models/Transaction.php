@@ -12,6 +12,7 @@ namespace FairPaymentsConnector\Models;
 use FairEventsShared\Participants\LinkState;
 use FairEventsShared\Money;
 use FairEventsShared\Payments\IntegrationFee;
+use FairEventsShared\Payments\PaymentAttempt;
 
 defined( 'WPINC' ) || die;
 
@@ -96,6 +97,7 @@ class Transaction {
 				'currency'               => $data['currency'],
 				'application_fee'        => $data['application_fee'],
 				'status'                 => $data['status'],
+				'provider_attempt_key'   => PaymentAttempt::NOT_SENT,
 				'testmode'               => $data['testmode'],
 				'description'            => $data['description'],
 				'redirect_url'           => $data['redirect_url'],
@@ -104,7 +106,7 @@ class Transaction {
 				'metadata'               => $data['metadata'],
 				'access_token'           => $data['access_token'],
 			),
-			array( '%s', '%d', '%d', '%d', '%d', '%s', '%f', '%s', '%f', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%d', '%d', '%d', '%d', '%s', '%f', '%s', '%f', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 
 		return $inserted ? $wpdb->insert_id : false;
@@ -732,47 +734,6 @@ class Transaction {
 				$table_name,
 				$transaction_id
 			)
-		);
-	}
-
-	/**
-	 * Mark transaction as payment initiated
-	 *
-	 * The mode Mollie reported for the new payment is stored with its ID
-	 * (#2705), so the transaction keeps the mode it was really made in
-	 * even when the site setting changes later or changed since the
-	 * transaction was created.
-	 *
-	 * @param int         $transaction_id Transaction ID.
-	 * @param string      $mollie_payment_id Mollie payment ID.
-	 * @param string      $checkout_url Mollie checkout URL.
-	 * @param string|null $mode Mode Mollie reported: 'live' or 'test'; null when unknown.
-	 * @return bool True on success, false on failure.
-	 */
-	public static function mark_payment_initiated( $transaction_id, $mollie_payment_id, $checkout_url, $mode = null ) {
-		global $wpdb;
-		$table_name = \FairPaymentsConnector\Database\Schema::get_payments_table_name();
-
-		$data    = array(
-			'mollie_payment_id'    => $mollie_payment_id,
-			'checkout_url'         => $checkout_url,
-			'status'               => 'pending_payment',
-			'payment_initiated_at' => current_time( 'mysql', true ),
-		);
-		$formats = array( '%s', '%s', '%s', '%s' );
-		if ( self::is_provider_mode( $mode ) ) {
-			$data['provider_mode'] = $mode;
-			$data['testmode']      = self::MODE_TEST === $mode ? 1 : 0;
-			$formats[]             = '%s';
-			$formats[]             = '%d';
-		}
-
-		return (bool) $wpdb->update(
-			$table_name,
-			$data,
-			array( 'id' => $transaction_id ),
-			$formats,
-			array( '%d' )
 		);
 	}
 

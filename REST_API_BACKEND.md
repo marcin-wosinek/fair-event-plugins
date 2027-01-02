@@ -780,18 +780,26 @@ sub-route) expose:
         the next request with its key: the transaction is created only when
         the signups have none, the signup hooks run once, and the payment is
         started through `TransactionAPI::resume_payment()`, which returns an
-        open payment as it is instead of creating a second one. No database
-        lock is held during the provider call; the request finishing a
-        checkout holds a time-limited claim on its key record, and a repeat
-        arriving meanwhile waits for it (409 `checkout_in_progress` if it
-        takes too long).
+        open payment as it is instead of creating a second one. When the
+        answer to an earlier request was lost, its payment is looked up at
+        Mollie and continued; while that can't be settled, nothing is
+        created and the request answers 503 `payments_unavailable`
+        ([TICKET_PAYMENT_LIFECYCLE.md § One payment for an attempt](./TICKET_PAYMENT_LIFECYCLE.md#one-payment-for-an-attempt)).
+        During the provider call only a named lock on that one transaction
+        is held, no rows or capacity; the request finishing a checkout holds
+        a time-limited claim on its key record, and a repeat arriving
+        meanwhile waits for it (409 `checkout_in_progress` if it takes too
+        long).
     -   The same key with different purchase details is refused with 409
         `idempotency_key_reused`. A key whose purchase failed, was cancelled
         or expired stays used and answers 409 `checkout_closed`; a payment
         in flight at the bank answers 409 `payment_processing`. Buying again
         — after a completed, failed, cancelled or expired checkout alike —
         takes a new key. Retrying a failed payment stays on the
-        `retry-payment` route and that checkout's own signups.
+        `retry-payment` route and that checkout's own signups. Repeating
+        `retry-payment`, or the checkout's key, after a retry continues the
+        attempt that retry started; it answers `confirmed` when that payment
+        turns out to be paid.
     -   Keys of confirmed purchases are kept for good. Others are deleted by
         the hourly cleanup once `CheckoutKey::RETENTION_SECONDS` (30 days)
         passed and none of their signups is confirmed or pending.

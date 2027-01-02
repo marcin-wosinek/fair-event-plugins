@@ -207,6 +207,54 @@ describe( 'Event Signup frontend.js — processing payment recovery', () => {
 	} );
 } );
 
+describe( 'Event Signup frontend.js — retrying a payment (#3071)', () => {
+	async function retryWith( response ) {
+		document.body.innerHTML = `
+			<div class="fair-events-get-tickets-callback fair-events-get-tickets-callback-retry" data-transaction-id="77" data-token="owner-token">
+				<button class="fair-events-get-tickets-callback-retry-button">Retry payment</button>
+				<div class="fair-events-get-tickets-callback-message"></div>
+			</div>`;
+		initialize();
+		initiatePayment.mockResolvedValueOnce( response );
+		const card = document.querySelector(
+			'.fair-events-get-tickets-callback'
+		);
+		card.querySelector(
+			'.fair-events-get-tickets-callback-retry-button'
+		).click();
+		await Promise.resolve();
+		await Promise.resolve();
+		return card;
+	}
+
+	test( 'shows the confirmation when the payment had been made after all', async () => {
+		const card = await retryWith( {
+			status: 'confirmed',
+			state: 'confirmed',
+			amount: 12,
+			currency: 'EUR',
+			tickets: [ { ticket_type: 'Supporter', activities: [] } ],
+		} );
+		expect( card.classList ).toContain(
+			'fair-events-get-tickets-callback-confirmed'
+		);
+		expect( card.textContent ).toContain( 'Payment confirmed' );
+		expect( card.textContent ).toContain( 'Supporter' );
+	} );
+
+	test( 'leaves the card alone while the browser goes to checkout', async () => {
+		const card = await retryWith( {
+			status: 'payment_required',
+			checkout_url: 'https://pay.example.test/tr_1',
+		} );
+		expect(
+			card.querySelector(
+				'.fair-events-get-tickets-callback-retry-button'
+			)
+		).not.toBeNull();
+	} );
+} );
+
 describe( 'Event Signup frontend.js — ticket extension rules (#1521)', () => {
 	function buildRulesBlock() {
 		const block = buildBlock();

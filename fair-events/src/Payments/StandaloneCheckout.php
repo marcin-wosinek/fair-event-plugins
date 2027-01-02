@@ -18,6 +18,7 @@ use FairEventsShared\Helpers\DisplayText;
 use FairEventsShared\LineItemTotals;
 use FairEventsShared\Money;
 use FairEventsShared\Payments\MollieGrant;
+use FairEventsShared\Payments\PaymentAttempt;
 use WP_Error;
 
 defined( 'WPINC' ) || die;
@@ -153,7 +154,8 @@ class StandaloneCheckout {
 
 	/**
 	 * Start the Mollie payment of a draft transaction, in the mode the
-	 * transaction was created in.
+	 * transaction was created in. When Mollie's answer to an earlier request
+	 * was lost, its payment is continued instead (PaymentAttempt).
 	 *
 	 * @param int   $transaction_id Transaction ID.
 	 * @param array $args           `redirect_url`, where the buyer returns to.
@@ -173,7 +175,33 @@ class StandaloneCheckout {
 		}
 
 		$testmode = ! empty( $transaction->testmode );
-		$payload  = self::payment_payload( $transaction, $args['redirect_url'], $testmode );
+		$payment  = self::payment_args( $transaction, $args['redirect_url'] );
+		$attempt  = PaymentAttempt::start(
+			$transaction->id,
+			$payment,
+			static function ( $from, $timeout ) use ( $testmode ) {
+				$page = MollieClient::list_payments( $from, PaymentAttempt::PAGE_SIZE, $testmode, $timeout );
+				return is_wp_error( $page ) ? null : $page;
+			},
+			static function ( $key ) use ( $transaction, $payment, $testmode ) {
+				return self::create_payment( $transaction, $payment, $testmode, $key );
+			}
+		);
+
+		return self::started( $transaction, $attempt );
+	}
+
+	/**
+	 * Ask Mollie for a transaction's payment.
+	 *
+	 * @param object $transaction Transaction.
+	 * @param array  $args        See payment_args().
+	 * @param bool   $testmode    Mode of the transaction.
+	 * @param string $key         Idempotency key.
+	 * @return array payment, refused and error, see PaymentAttempt::start().
+	 */
+	private static function create_payment( $transaction, array $args, $testmode, $key ) {
+		$payload = self::payment_payload( $args, $testmode );
 
 		PaymentLog::add(
 			'mollie_call_started',
@@ -187,10 +215,8 @@ class StandaloneCheckout {
 			)
 		);
 
-		$payment = MollieClient::create_payment( $payload, $testmode );
+		$payment = MollieClient::create_payment( $payload, $testmode, $key );
 		if ( is_wp_error( $payment ) || ! is_string( $payment->_links->checkout->href ?? null ) ) {
-			// Mollie may have a payment nobody can pay: its checkout link
-			// was never shown.
 			PaymentLog::add(
 				'mollie_call_failed',
 				$transaction->id,
@@ -202,29 +228,83 @@ class StandaloneCheckout {
 				),
 				'error'
 			);
-			return self::start_failed( is_wp_error( $payment ) ? (array) $payment->get_error_data() : array() );
+			$failure = is_wp_error( $payment ) ? (array) $payment->get_error_data() : array();
+
+			return array(
+				'payment' => null,
+				'refused' => false === ( $failure['sent'] ?? true ) || PaymentAttempt::is_refusal( (int) ( $failure['status'] ?? 0 ) ),
+				'error'   => self::start_failed( $failure ),
+			);
 		}
 
-		$context = array(
-			'mollie_payment_id' => $payment->id,
-			'status'            => $payment->status,
+		PaymentLog::add(
+			'mollie_call_succeeded',
+			$transaction->id,
+			sprintf( 'Mollie returned payment %s (status %s)', $payment->id, $payment->status ),
+			array(
+				'mollie_payment_id' => $payment->id,
+				'status'            => $payment->status,
+			)
 		);
-		PaymentLog::add( 'mollie_call_succeeded', $transaction->id, sprintf( 'Mollie returned payment %s (status %s)', $payment->id, $payment->status ), $context );
 
-		$checkout_url = $payment->_links->checkout->href;
-		if ( ! TransactionStore::mark_initiated( $transaction->id, $payment->id, $checkout_url, $payment->mode ) ) {
-			PaymentLog::add( 'transaction_update_failed', $transaction->id, sprintf( 'Failed to persist Mollie payment %s on transaction #%d (orphan payment risk)', $payment->id, $transaction->id ), $context, 'error' );
-			return self::start_failed( array() );
+		return array(
+			'payment' => array(
+				'id'           => $payment->id,
+				'status'       => $payment->status,
+				'mode'         => $payment->mode,
+				'checkout_url' => $payment->_links->checkout->href,
+			),
+			'refused' => false,
+			'error'   => null,
+		);
+	}
+
+	/**
+	 * Log and announce how an attempt went, and answer the caller.
+	 *
+	 * @param object $transaction Transaction before the attempt.
+	 * @param array  $attempt     See PaymentAttempt::start().
+	 * @return array|WP_Error As for initiate_payment().
+	 */
+	private static function started( $transaction, array $attempt ) {
+		$payment = $attempt['payment'];
+		$context = $payment ? array(
+			'mollie_payment_id' => $payment['id'],
+			'status'            => $payment['status'],
+		) : array();
+
+		switch ( $attempt['outcome'] ) {
+			case PaymentAttempt::ALREADY_STARTED:
+				return self::continue_started( TransactionStore::get( $transaction->id ) );
+
+			case PaymentAttempt::FAILED:
+				return $attempt['error'];
+
+			case PaymentAttempt::UNCERTAIN:
+				PaymentLog::add( 'mollie_payment_uncertain', $transaction->id, 'Payment not started: an earlier request may have created one, and this could not be settled.', $context + array( 'reason' => $attempt['reason'] ), 'error' );
+				return self::unavailable();
+
+			case PaymentAttempt::NOT_SAVED:
+				PaymentLog::add( 'transaction_update_failed', $transaction->id, sprintf( 'Failed to persist Mollie payment %s on transaction #%d', $payment['id'], $transaction->id ), $context, 'error' );
+				return self::start_failed( array() );
+
+			case PaymentAttempt::ADOPTED:
+				PaymentLog::add( 'mollie_payment_recovered', $transaction->id, sprintf( 'Continued payment %s of an earlier request (status %s)', $payment['id'], $payment['status'] ), $context );
+				break;
 		}
 
 		$started = array(
-			'checkout_url'      => $checkout_url,
-			'mollie_payment_id' => $payment->id,
-			'status'            => $payment->status,
+			'checkout_url'      => $payment['checkout_url'],
+			'mollie_payment_id' => $payment['id'],
+			'status'            => $payment['status'],
 		);
-		do_action( 'fair_payment_payment_initiated', (int) $transaction->id, $started + array( 'mode' => $payment->mode ) );
+		do_action( 'fair_payment_payment_initiated', (int) $transaction->id, $started + array( 'mode' => $payment['mode'] ) );
 
-		return $started;
+		// A payment found at Mollie may be over already: its status is
+		// applied like any other change.
+		return PaymentAttempt::ADOPTED === $attempt['outcome'] && 'open' !== $payment['status']
+			? self::continue_started( self::sync( $transaction->id ) )
+			: $started;
 	}
 
 	/**
@@ -243,6 +323,24 @@ class StandaloneCheckout {
 		if ( 'draft' === $transaction->status && empty( $transaction->mollie_payment_id ) ) {
 			return self::initiate_payment( $transaction_id, $args );
 		}
+		// Found at Mollie when it was over, but its status wasn't applied.
+		if ( 'pending_payment' === $transaction->status && empty( $transaction->checkout_url ) ) {
+			$transaction = self::sync( $transaction_id );
+		}
+
+		return self::continue_started( $transaction );
+	}
+
+	/**
+	 * The checkout of a started payment that is still open.
+	 *
+	 * @param object|null $transaction Transaction.
+	 * @return array|WP_Error
+	 */
+	private static function continue_started( $transaction ) {
+		if ( ! $transaction ) {
+			return self::not_found();
+		}
 
 		$closed = array_merge( TransactionStore::TERMINAL_STATUSES, array( 'pending' ) );
 		if ( ! empty( $transaction->checkout_url ) && ! in_array( $transaction->status, $closed, true ) ) {
@@ -253,7 +351,9 @@ class StandaloneCheckout {
 			);
 		}
 
-		return self::not_resumable();
+		// Without a checkout the payment was over when it was found. Until
+		// Mollie tells how it ended, nothing can be decided.
+		return 'pending_payment' === $transaction->status ? self::unavailable() : self::not_resumable();
 	}
 
 	/**
@@ -399,14 +499,13 @@ class StandaloneCheckout {
 	}
 
 	/**
-	 * The payment Mollie is asked for.
+	 * What a transaction's payment is made from.
 	 *
 	 * @param object $transaction  Transaction.
 	 * @param string $redirect_url Where the buyer returns to.
-	 * @param bool   $testmode     Mode of the transaction.
 	 * @return array
 	 */
-	private static function payment_payload( $transaction, $redirect_url, $testmode ) {
+	private static function payment_args( $transaction, $redirect_url ) {
 		$args = array(
 			'amount'          => $transaction->amount,
 			'currency'        => $transaction->currency,
@@ -422,6 +521,20 @@ class StandaloneCheckout {
 		);
 		$args = apply_filters( 'fair_payment_before_initiate_payment', $args, $transaction );
 
+		// After the filter, so a payment can always be recognized.
+		$args['metadata']['attempt_ref'] = PaymentAttempt::reference( $transaction );
+
+		return $args;
+	}
+
+	/**
+	 * The payment Mollie is asked for.
+	 *
+	 * @param array $args     See payment_args().
+	 * @param bool  $testmode Mode of the transaction.
+	 * @return array
+	 */
+	private static function payment_payload( array $args, $testmode ) {
 		$amount  = array(
 			'currency' => $args['currency'],
 			'value'    => Money::format_value( (float) $args['amount'] ),
