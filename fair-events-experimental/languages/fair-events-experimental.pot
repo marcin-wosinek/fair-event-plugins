@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Marcin Wosinek
+# Copyright (C) 2027 Marcin Wosinek
 # This file is distributed under the GPLv3 or later.
 msgid ""
 msgstr ""
@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-25T12:27:17+00:00\n"
-"Project-Id-Version: Fair Events Experimental 2.7.0\n"
+"POT-Creation-Date: 2027-01-02T05:33:49+00:00\n"
+"Project-Id-Version: Fair Events Experimental 2.8.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-events-experimental\n"
 "X-Domain: fair-events-experimental\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -3222,7 +3222,7 @@ msgid "The chart image could not be downloaded. Please try again."
 msgstr ""
 
 #: src/Admin/compare-events/CompareEventsPage.js:415
-msgid "Each event is lined up by the days before and during its own start. Counts confirmed tickets only: pending, failed, expired, cancelled, and refunded tickets are not included."
+msgid "Each event is lined up by the days before and during its own start. Counts confirmed tickets only: pending, failed, expired and cancelled tickets are not included. A refunded ticket counts until it is cancelled."
 msgstr ""
 
 #: src/Admin/compare-events/CompareEventsPage.js:428

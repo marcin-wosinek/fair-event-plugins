@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Marcin Wosinek
+# Copyright (C) 2027 Marcin Wosinek
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-25T12:27:13+00:00\n"
-"Project-Id-Version: Fair Payments Connector 2.10.0\n"
+"POT-Creation-Date: 2027-01-02T05:33:46+00:00\n"
+"Project-Id-Version: Fair Payments Connector 2.11.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fair-payments-connector\n"
 "X-Domain: fair-payments-connector\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -18,7 +18,7 @@ msgstr ""
 #: fair-payments-connector.php:3
 #: src/Admin/AdminPages.php:46
 #: src/Admin/AdminPages.php:47
-#: src/Core/Plugin.php:144
+#: src/Core/Plugin.php:147
 msgid "Fair Payments Connector"
 msgstr ""
 
@@ -311,7 +311,7 @@ msgid "Amount does not match block configuration."
 msgstr ""
 
 #: src/API/PaymentEndpoint.php:317
-#: src/API/TransactionAPI.php:248
+#: src/API/TransactionAPI.php:253
 #: src/blocks/simple-payment/render.php:101
 msgid "Online payment is temporarily unavailable. Please try again later or contact the organizer."
 msgstr ""
@@ -332,13 +332,13 @@ msgstr ""
 
 #: src/API/PaymentEndpoint.php:501
 #: src/API/PaymentEndpoint.php:554
-#: src/API/TransactionAPI.php:209
-#: src/API/TransactionAPI.php:380
+#: src/API/TransactionAPI.php:214
+#: src/API/TransactionAPI.php:385
 #: src/API/TransactionsController.php:427
 #: src/API/TransactionsController.php:447
 #: src/API/TransactionsController.php:519
 #: src/API/TransactionsController.php:872
-#: src/Models/Transaction.php:798
+#: src/Models/Transaction.php:836
 msgid "Transaction not found."
 msgstr ""
 
@@ -460,82 +460,82 @@ msgstr ""
 msgid "Telegram test message sent."
 msgstr ""
 
-#: src/API/TransactionAPI.php:66
+#: src/API/TransactionAPI.php:67
 msgid "The total of the line items must be positive."
 msgstr ""
 
-#: src/API/TransactionAPI.php:80
+#: src/API/TransactionAPI.php:81
 msgid "The price of this purchase changed while it was being prepared. Please try again."
 msgstr ""
 
-#: src/API/TransactionAPI.php:147
+#: src/API/TransactionAPI.php:152
 msgid "Failed to create transaction."
 msgstr ""
 
-#: src/API/TransactionAPI.php:163
+#: src/API/TransactionAPI.php:168
 msgid "Failed to create line items."
 msgstr ""
 
-#: src/API/TransactionAPI.php:239
+#: src/API/TransactionAPI.php:244
 #: src/Payment/PaymentGatewayError.php:133
 msgid "Payment settings"
 msgstr ""
 
-#: src/API/TransactionAPI.php:257
+#: src/API/TransactionAPI.php:262
 msgid "Redirect URL is required."
 msgstr ""
 
 #. translators: %d: transaction ID
-#: src/API/TransactionAPI.php:272
+#: src/API/TransactionAPI.php:277
 #, php-format
 msgid "Payment #%d"
 msgstr ""
 
-#: src/API/TransactionAPI.php:342
+#: src/API/TransactionAPI.php:347
 msgid "Failed to update transaction with payment details."
 msgstr ""
 
-#: src/API/TransactionAPI.php:399
+#: src/API/TransactionAPI.php:404
 msgid "This payment can no longer be continued."
 msgstr ""
 
-#: src/API/TransactionAPI.php:525
+#: src/API/TransactionAPI.php:530
 msgid "This transaction has no Mollie payment ID to sync."
 msgstr ""
 
-#: src/API/TransactionAPI.php:718
+#: src/API/TransactionAPI.php:723
 msgid "Line items must be an array."
 msgstr ""
 
-#: src/API/TransactionAPI.php:726
+#: src/API/TransactionAPI.php:731
 msgid "At least one line item is required."
 msgstr ""
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:738
+#: src/API/TransactionAPI.php:743
 #, php-format
 msgid "Line item at index %d must be an array."
 msgstr ""
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:750
+#: src/API/TransactionAPI.php:755
 #, php-format
 msgid "Line item at index %d is missing required \"name\" field."
 msgstr ""
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:763
+#: src/API/TransactionAPI.php:768
 #, php-format
 msgid "Line item at index %d has invalid \"amount\" field."
 msgstr ""
 
 #. translators: %d: line item index
-#: src/API/TransactionAPI.php:777
+#: src/API/TransactionAPI.php:782
 #, php-format
 msgid "Line item at index %d must have positive quantity."
 msgstr ""
 
-#: src/API/TransactionAPI.php:864
+#: src/API/TransactionAPI.php:869
 msgid "The transaction amount does not match its line items."
 msgstr ""
 
@@ -759,15 +759,15 @@ msgid "Bundled translations"
 msgstr ""
 
 #: src/Core/Features.php:99
-#: src/Core/Plugin.php:145
+#: src/Core/Plugin.php:148
 msgid "Load .mo/.json files shipped with the plugin instead of relying on WordPress.org language packs. Useful while a locale is below the 90% threshold on translate.wordpress.org or for in-progress strings."
 msgstr ""
 
-#: src/Core/Plugin.php:139
+#: src/Core/Plugin.php:142
 msgid "Translations"
 msgstr ""
 
-#: src/Core/Plugin.php:148
+#: src/Core/Plugin.php:151
 msgid "Forced by a wp-config constant — change it there."
 msgstr ""
 
@@ -807,12 +807,12 @@ msgstr ""
 msgid "Every week (fair-payments digest)"
 msgstr ""
 
-#: src/Models/Transaction.php:806
+#: src/Models/Transaction.php:844
 msgid "Payment has already been initiated for this transaction. Create a new transaction to retry."
 msgstr ""
 
 #. translators: %s: current transaction status
-#: src/Models/Transaction.php:816
+#: src/Models/Transaction.php:854
 #, php-format
 msgid "Transaction status must be \"draft\" to initiate payment. Current status: %s"
 msgstr ""

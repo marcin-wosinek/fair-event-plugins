@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: Polish\n"
 "Last-Translator: Marcin Wosinek <marcin.wosinek@gmail.com>\n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-25T12:27:20+00:00\n"
+"PO-Revision-Date: 2027-01-02T05:33:52+00:00\n"
 "POT-Creation-Date: 2026-10-20T12:30:07+00:00\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
 "Project-Id-Version: Fair Events Experimental 1.1.0\n"
@@ -582,7 +582,7 @@ msgstr "Nie można było odczytać opisu obrazka. Wklej go ponownie jako tekst z
 #. translators: %d: maximum number of characters
 #: src/API/ImageBriefController.php:353
 #: src/Admin/manage-event-marketing-assets/ImageBrief.js:245
-#, js-format, php-format
+#, js-format,php-format
 msgid "The image brief can be up to %d characters long."
 msgstr "Opis obrazka może mieć maksymalnie %d znaków."
 
@@ -959,6 +959,7 @@ msgstr "Ten członek zespołu już nie istnieje. Wybierz innego."
 msgid "This team member has no linked WordPress account, so they could not sign in to see the task. Link an account in Team members, or choose another team member."
 msgstr "Ten członek zespołu nie ma powiązanego konta WordPressa, więc nie mógł się zalogować, aby zobaczyć zadanie. Powiąż konto w sekcji Członkowie zespołu lub wybierz innego członka zespołu."
 
+#. translators: %s: comma-separated list of invalid field names
 #. translators: %s: comma-separated list of field names
 #: src/API/MarketingTasksController.php:750
 #: src/API/OrganizersController.php:287
@@ -1004,7 +1005,7 @@ msgstr "Meta odpowiedziała, ale nie potwierdziła odebrania zdarzenia testowego
 #. translators: %s: Meta event name, such as PageView or FairEventCalendarClick
 #: src/API/MetaConversionsController.php:314
 #: src/Admin/meta/MetaConversions.js:570
-#, js-format, php-format
+#, js-format,php-format
 msgid "Meta rejected the %s test event. Check the configuration and try again."
 msgstr "Meta odrzuciła zdarzenie testowe %s. Sprawdź konfigurację i spróbuj ponownie."
 
@@ -1845,7 +1846,7 @@ msgstr "Włącz JavaScript, aby zobaczyć wydarzenia."
 #. translators: %d: event date ID
 #: src/Frontend/MarketingAssetsPage.php:190
 #: src/Frontend/marketing-assets/App.js:114
-#, js-format, php-format
+#, js-format,php-format
 msgid "Event #%d"
 msgstr "Wydarzenie #%d"
 
@@ -1932,7 +1933,7 @@ msgstr "Podsumowanie tygodnia na WhatsApp"
 #. translators: %s: event feed name
 #: src/Frontend/WeeklySummaryPage.php:193
 #: src/Admin/source-view/FeedHeader.js:44
-#, js-format, php-format
+#, js-format,php-format
 msgid "Event feed: %s"
 msgstr "Kanał wydarzeń: %s"
 
@@ -2259,8 +2260,14 @@ msgstr "Przypomnienie: udostępnij wydarzenia tego tygodnia z %s"
 #. translators: 1: event feed name, 2: link to the feed's weekly summary
 #: src/MemberNotifications/DatedReminderDispatcher.php:322
 #, php-format
-msgid "Time to share this week’s events of %1$s. Open the summary, copy the message and post it in your community:\n\n%2$s"
-msgstr "Czas na udostępnienie wydarzeń tego tygodnia z %1$s. Otwórz podsumowanie, skopiuj wiadomość i opublikuj ją w swojej społeczności:\n\n%2$s"
+msgid ""
+"Time to share this week’s events of %1$s. Open the summary, copy the message and post it in your community:\n"
+"\n"
+"%2$s"
+msgstr ""
+"Czas na udostępnienie wydarzeń tego tygodnia z %1$s. Otwórz podsumowanie, skopiuj wiadomość i opublikuj ją w swojej społeczności:\n"
+"\n"
+"%2$s"
 
 #: src/Meta/Connector.php:55
 msgid "Meta Conversions API"
@@ -3159,6 +3166,8 @@ msgstr "%s: wydarzenie w tym odnośniku już nie istnieje. Wybierz inne wydarzen
 msgid "%1$s: %2$s was cancelled, so it cannot be compared. Choose another event."
 msgstr "%1$s: %2$s zostało anulowane, więc nie można go porównywać. Wybierz inne wydarzenie."
 
+#. translators: 1: which selection, "Current event" or "Comparison event". 2: error message.
+#. translators: 1: team member name, 2: verdict, "Approve" or "Reject"
 #. translators: 1: schedule item title, 2: comma-separated contributors with roles
 #: src/Admin/compare-events/CompareEventsPage.js:134
 #: src/Admin/manage-event-marketing-assets/WorkflowViews.js:290
@@ -3225,8 +3234,8 @@ msgid "The chart image could not be downloaded. Please try again."
 msgstr "Nie można było pobrać obrazka wykresu. Spróbuj ponownie."
 
 #: src/Admin/compare-events/CompareEventsPage.js:415
-msgid "Each event is lined up by the days before and during its own start. Counts confirmed tickets only: pending, failed, expired, cancelled, and refunded tickets are not included."
-msgstr "Każde wydarzenie jest wyrównane względem dni przed jego startem i podczas niego. Uwzględnia tylko potwierdzone bilety: bilety oczekujące, nieudane, wygasłe, anulowane i zwrócone nie są uwzględniane."
+msgid "Each event is lined up by the days before and during its own start. Counts confirmed tickets only: pending, failed, expired and cancelled tickets are not included. A refunded ticket counts until it is cancelled."
+msgstr "Każde wydarzenie jest wyrównane według dni przed jego własnym rozpoczęciem i w jego trakcie. Liczy tylko potwierdzone bilety: oczekujące, nieudane, wygasłe i anulowane nie są uwzględniane. Zwrócony bilet jest liczony, dopóki nie zostanie anulowany."
 
 #: src/Admin/compare-events/CompareEventsPage.js:428
 msgid "Choose a current event and a comparison event to compare their sales."
@@ -3260,6 +3269,7 @@ msgstr "Sprawdź, jak sprzedaż biletów dwóch wydarzeń rozwijała się w dnia
 msgid "The list of events could not be loaded."
 msgstr "Nie można było wczytać listy wydarzeń."
 
+#. translators: 1: event name, 2: event start date.
 #. translators: 1: team member name, 2: phone number
 #: src/Admin/compare-events/comparison.js:106
 #: src/Admin/whatsapp-reminders/ReminderEditor.js:326
@@ -3319,6 +3329,9 @@ msgstr "Anuluj"
 msgid "(deleted team member)"
 msgstr "(usunięty członek zespołu)"
 
+#. translators: 1: team member name, 2: their role, such as teacher
+#. translators: 1: team member name, 2: their email address
+#. translators: 1: team member name, 2: role, such as teacher
 #. translators: 1: template name, 2: template language code
 #: src/Admin/components/ContributorAssignments.js:96
 #: src/Admin/components/ContributorAssignments.js:166
@@ -3384,6 +3397,7 @@ msgstr "%1$s jest teraz numerem %2$d."
 msgid "No role — not included in campaigns"
 msgstr "Brak roli – nie uwzględniane w kampaniach"
 
+#. translators: %s: team member name, with their role when they have one
 #. translators: %s: image title
 #: src/Admin/components/ContributorAssignments.js:389
 #: src/Admin/manage-event-images/ImageCollectionEditor.js:489
@@ -3396,6 +3410,7 @@ msgstr "Przenieś %s w górę"
 msgid "Move up"
 msgstr "Przenieś wyżej"
 
+#. translators: %s: team member name, with their role when they have one
 #. translators: %s: image title
 #: src/Admin/components/ContributorAssignments.js:415
 #: src/Admin/manage-event-images/ImageCollectionEditor.js:503
@@ -3408,6 +3423,8 @@ msgstr "Przenieś %s niżej"
 msgid "Move down"
 msgstr "Przenieś niżej"
 
+#. translators: %s: team member name, with their role when they have one
+#. translators: %s: file row name, e.g. "Frame 2"
 #. translators: %s: schedule entry name
 #: src/Admin/components/ContributorAssignments.js:442
 #: src/Admin/manage-event-marketing-assets/WorkEditor.js:267
@@ -5589,6 +5606,7 @@ msgstr "Opcjonalne wskazówki dla współpracowników: element pozostaje dostęp
 msgid "(no name)"
 msgstr "(bez nazwy)"
 
+#. translators: %d: alternative number
 #. translators: %d: alternative number, from 1
 #: src/Admin/manage-event-marketing-assets/ReviewRequests.js:41
 #: src/Admin/manage-event-marketing-assets/WorkflowViews.js:53
@@ -6884,6 +6902,8 @@ msgstr "Przypisane do"
 msgid "Status"
 msgstr "Status"
 
+#. translators: %s: task title
+#. translators: %s: organizer name
 #. translators: %s: team member name
 #: src/Admin/marketing-tasks/MarketingTasksPage.js:513
 #: src/Admin/organizers/OrganizersPage.js:320
@@ -7748,6 +7768,7 @@ msgstr "Odebrane zdarzenia: nie zgłoszono"
 msgid "Events received: %d"
 msgstr "Odebrane zdarzenia: %d"
 
+#. translators: %s: Meta trace ID for support requests
 #. translators: %s: Meta trace ID
 #: src/Admin/meta/TestDiagnostics.js:53
 #: src/Admin/whatsapp/WhatsAppConnection.js:111
@@ -10409,4 +10430,3 @@ msgid_plural "%d not published yet"
 msgstr[0] "%d jeszcze nieopublikowany"
 msgstr[1] "%d jeszcze nieopublikowane"
 msgstr[2] "%d jeszcze nieopublikowanych"
-
