@@ -7,7 +7,9 @@
  * under the new holder, still naming its purchaser, while the purchaser keeps
  * the first, and the ticket details list the change. Giving it back to the
  * purchaser, found by search, returns it, leaves the other person listed
- * without a ticket, and keeps both changes in the history.
+ * without a ticket, and keeps both changes in the history. After each change,
+ * the ticket's identifier opens its page on the List tab, which shows the
+ * purchaser, the current holder and one entry per change (#2956).
  *
  * The List follows the holder (#2133 follow-up): after a change on the
  * Audience tab, the List, after a reload, its printout and its CSV export
@@ -163,6 +165,36 @@ test.describe( 'Change a ticket holder from the Audience tab', () => {
 		await details.getByRole( 'button', { name: 'Cancel' } ).click();
 		await expect( details ).toBeHidden();
 
+		// The ticket's own page, opened from its identifier, shows the same
+		// holder, purchaser and change.
+		const history = page.locator(
+			'.fair-events-ticket-detail__holder-history li'
+		);
+		const openTicketPage = async ( holder ) => {
+			const link = tickets( holder ).getByRole( 'link', {
+				name: /^Ticket 2 \(/,
+			} );
+			const reference = ( await link.innerText() ).match(
+				/\((.+)\)/
+			)[ 1 ];
+			await link.click();
+			await expect(
+				page.getByRole( 'heading', { name: `Ticket ${ reference }` } )
+			).toBeVisible();
+			await expect(
+				page.locator( '.fair-events-ticket-detail dl dd' ).first()
+			).toHaveText( `Paula Purchaser (${ buyerEmail })` );
+		};
+		const toGil = new RegExp(
+			`Previous holder: Paula Purchaser \\(${ escapeRegExp( buyerEmail ) }\\)\\s*New holder: Gil Guest \\(${ escapeRegExp( guestEmail ) }\\)\\s*Changed by: \\S`
+		);
+		await openTicketPage( 'Gil Guest' );
+		await expect(
+			page.locator( '.fair-events-ticket-detail dl dd' ).nth( 1 )
+		).toHaveText( `Gil Guest (${ guestEmail })` );
+		await expect( history ).toHaveText( [ toGil ] );
+		await page.getByRole( 'tab', { name: 'Audience' } ).click();
+
 		// Give it back to the purchaser, found by search.
 		await tickets( 'Gil Guest' )
 			.getByRole( 'button', { name: /^Change holder of Ticket 2/ } )
@@ -223,6 +255,17 @@ test.describe( 'Change a ticket holder from the Audience tab', () => {
 		).toHaveText( [
 			/to Gil Guest/,
 			/from Gil Guest .* to Paula Purchaser/,
+		] );
+		await details.getByRole( 'button', { name: 'Cancel' } ).click();
+		await expect( details ).toBeHidden();
+
+		await openTicketPage( 'Paula Purchaser' );
+		await expect(
+			page.locator( '.fair-events-ticket-detail' )
+		).not.toContainText( 'Ticket holder' );
+		await expect( history ).toHaveText( [
+			toGil,
+			/Previous holder: Gil Guest .*New holder: Paula Purchaser /s,
 		] );
 	} );
 

@@ -1547,6 +1547,27 @@ export default function EventAudience( {
 			</HStack>
 		);
 
+	// Names the ticket, linked to its page on the List tab, which shows its
+	// details and holder history.
+	const renderTicketName = ( ticket, position ) => (
+		<>
+			<a
+				href={ `admin.php?page=fair-events-manage-event&event_date_id=${ eventDateId }&tab=list&ticket=${ ticket.id }` }
+			>
+				{ ticketShortLabel( ticket, position ) }
+			</a>
+			{ isAssignedAway( ticket ) && (
+				<span className="fair-audience-audience-table__meta">
+					{ sprintf(
+						/* translators: %s: purchaser's name and email */
+						__( 'Purchased by %s', 'fair-audience' ),
+						personLabel( ticket.purchaser )
+					) }
+				</span>
+			) }
+		</>
+	);
+
 	const renderParticipantName = ( p ) => (
 		<>
 			{ p.participant_id ? (
@@ -1672,21 +1693,7 @@ export default function EventAudience( {
 					{ cell(
 						'name',
 						__( 'Ticket', 'fair-audience' ),
-						<>
-							{ ticketShortLabel( ticket, position ) }
-							{ isAssignedAway( ticket ) && (
-								<span className="fair-audience-audience-table__meta">
-									{ sprintf(
-										/* translators: %s: purchaser's name and email */
-										__(
-											'Purchased by %s',
-											'fair-audience'
-										),
-										personLabel( ticket.purchaser )
-									) }
-								</span>
-							) }
-						</>,
+						renderTicketName( ticket, position ),
 						{ className: 'fair-audience-audience-table__name' }
 					) }
 					{ cell( 'role', colRole, null ) }
@@ -1828,21 +1835,7 @@ export default function EventAudience( {
 					{ cell(
 						'name',
 						__( 'Ticket', 'fair-audience' ),
-						<>
-							{ ticketShortLabel( ticket, position ) }
-							{ isAssignedAway( ticket ) && (
-								<span className="fair-audience-audience-table__meta">
-									{ sprintf(
-										/* translators: %s: purchaser's name and email */
-										__(
-											'Purchased by %s',
-											'fair-audience'
-										),
-										personLabel( ticket.purchaser )
-									) }
-								</span>
-							) }
-						</>,
+						renderTicketName( ticket, position ),
 						{ className: 'fair-audience-audience-table__name' }
 					) }
 					{ cell( 'role', colRole, null ) }

@@ -10,6 +10,7 @@
  *     their own, and a series-pass holder's is read-only (#2835).
  *   - "Edit ticket" edits one ticket's activities without touching its
  *     sibling; "Edit participant" never sends ticket activities.
+ *   - Each ticket's identifier links to its page on the List (#2956).
  *   - Activity totals count tickets, with participant-level activity
  *     totalled separately.
  *   - History not tied to a ticket is shown, and printed, as such.
@@ -246,6 +247,37 @@ afterEach( () => {
 } );
 
 describe( 'EventAudience — tickets in the Audience tab', () => {
+	it( 'links every ticket, cancelled ones too, to its page on the List', async () => {
+		mockApi( {
+			...PARTICIPANT,
+			tickets: [ TICKET_ONE, TICKET_TWO ],
+			cancelled_tickets: [
+				{
+					...TICKET_TWO,
+					id: 103,
+					reference: 'CCCC3333',
+					status: 'cancelled',
+				},
+			],
+		} );
+		renderAudience();
+
+		for ( const [ reference, id ] of [
+			[ 'AAAA1111', 101 ],
+			[ 'BBBB2222', 102 ],
+			[ 'CCCC3333', 103 ],
+		] ) {
+			expect(
+				await screen.findByRole( 'link', {
+					name: new RegExp( `^Ticket \\d \\(${ reference }\\)$` ),
+				} )
+			).toHaveAttribute(
+				'href',
+				`admin.php?page=fair-events-manage-event&event_date_id=5&tab=list&ticket=${ id }`
+			);
+		}
+	} );
+
 	it( 'shows each of a purchaser’s tickets as its own row under the participant', async () => {
 		mockApi();
 		renderAudience();

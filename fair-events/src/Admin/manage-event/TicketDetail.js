@@ -36,6 +36,7 @@ import {
 } from 'fair-events-shared';
 import RevokeModal from './RevokeModal.js';
 import SessionRefundModal from './SessionRefundModal.js';
+import TicketHolderHistory from './TicketHolderHistory.js';
 import TicketRefundModal from './TicketRefundModal.js';
 import { formatPaymentAmount } from './PurchasePayments.js';
 import {
@@ -390,6 +391,13 @@ export default function TicketDetail( { eventDateId, ticketId, onBack } ) {
 					</dl>
 				</CardBody>
 			</Card>
+
+			{ /* Fair Audience finds a ticket by its own date, which for a
+			     series pass can differ from the date of this List. */ }
+			<TicketHolderHistory
+				eventDateId={ ticket.event_date_id }
+				ticketId={ ticket.id }
+			/>
 
 			<Card style={ { marginBottom: '16px' } }>
 				<CardHeader>

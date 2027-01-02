@@ -27,6 +27,7 @@ export {
 	activityRuleProblem,
 	formatAnswerValue,
 	TicketAnswers,
+	ticketPersonLabel,
 	WrappingModalStyle,
 	WRAPPING_MODAL_CLASS,
 } from './TicketEditModal.js';

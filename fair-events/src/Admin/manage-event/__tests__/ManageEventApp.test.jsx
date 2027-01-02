@@ -44,6 +44,12 @@ jest.mock( '../EventSignups.js', () => {
 	};
 } );
 
+jest.mock( '../TicketDetail.js', () => {
+	return function MockTicketDetail( { ticketId } ) {
+		return <div>Ticket page { ticketId }</div>;
+	};
+} );
+
 jest.mock( '../../event-statistics/EventStatistics.js', () => {
 	return function MockEventStatistics( { eventDateId, eventTitle } ) {
 		return (
@@ -125,6 +131,22 @@ it( 'renders built-in Event Details and Admin tabs after loading', async () => {
 	expect(
 		screen.getByRole( 'tab', { name: 'Overview' } )
 	).toBeInTheDocument();
+} );
+
+it( 'opens the ticket a link names and drops it on another tab (#2956)', async () => {
+	window.fairEventsManageEventData.enabledFeatures = { ticketing: true };
+	window.history.replaceState( {}, '', '?tab=list&ticket=284' );
+	render( <ManageEventApp /> );
+
+	expect( await screen.findByText( 'Ticket page 284' ) ).toBeInTheDocument();
+	expect( window.location.search ).toBe( '?tab=list&ticket=284' );
+
+	fireEvent.click( screen.getByRole( 'tab', { name: 'Admin' } ) );
+	await waitFor( () =>
+		expect( window.location.search ).toBe( '?tab=admin' )
+	);
+	fireEvent.click( screen.getByRole( 'tab', { name: 'List' } ) );
+	expect( await screen.findByText( 'List content' ) ).toBeInTheDocument();
 } );
 
 it( 'renders a tab registered via addFilter', async () => {
