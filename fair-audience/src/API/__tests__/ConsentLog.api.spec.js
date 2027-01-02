@@ -94,6 +94,15 @@ test.describe( 'Consent log', () => {
 		return ( await res.json() ).anonymized;
 	};
 
+	// The history administrators see, newest first.
+	const history = async ( id, params = {}, headers = authHeaders ) => {
+		const res = await api.get( `${ PARTICIPANTS }/${ id }/consent-log`, {
+			headers,
+			params,
+		} );
+		return { status: res.status(), body: await res.json() };
+	};
+
 	// Entries as [ old, new, source, acting user ], oldest first.
 	const changes = ( { evidence } ) =>
 		evidence.map( ( entry ) => [
@@ -604,6 +613,114 @@ test.describe( 'Consent log', () => {
 		await mailingRequests( 'other-plugin', address );
 		expect( changes( await state( address ) ) ).toEqual( [
 			[ null, 'marketing', 'other_plugin', 0 ],
+		] );
+	} );
+
+	test( 'administrators read one participant’s history, newest first and in pages', async () => {
+		const address = email( 'history' );
+		const id = await create( address, 'marketing' );
+		await create( email( 'history-other' ), 'declined' );
+		for ( const next of [ 'minimal', 'declined' ] ) {
+			await edit( id, address, { email_profile: next } );
+		}
+
+		const all = await history( id );
+		expect( all.status ).toBe( 200 );
+		expect( all.body ).toMatchObject( {
+			total: 3,
+			page: 1,
+			per_page: 20,
+			total_pages: 1,
+		} );
+		expect(
+			all.body.items.map( ( item ) => [
+				item.old_profile,
+				item.new_profile,
+				item.is_initial,
+				item.source,
+				item.performed_by.id,
+			] )
+		).toEqual( [
+			[ 'minimal', 'declined', false, 'admin_edit', adminId ],
+			[ 'marketing', 'minimal', false, 'admin_edit', adminId ],
+			[ null, 'marketing', true, 'admin_create', adminId ],
+		] );
+		expect( all.body.items[ 0 ].performed_by.display_name ).toBeTruthy();
+		for ( const { created_at: createdAt } of all.body.items ) {
+			expect( createdAt ).toMatch( /^\d{4}-\d\d-\d\dT[\d:]{8}Z$/ );
+			expect(
+				Math.abs( Date.parse( createdAt ) - Date.now() )
+			).toBeLessThan( MAX_CLOCK_DRIFT );
+		}
+
+		const pages = [];
+		for ( const page of [ 1, 2, 3 ] ) {
+			const { body } = await history( id, { page, per_page: 2 } );
+			expect( body ).toMatchObject( { total: 3, total_pages: 2 } );
+			pages.push( body.items );
+		}
+		expect( pages.map( ( items ) => items.length ) ).toEqual( [ 2, 1, 0 ] );
+		expect( pages.flat() ).toEqual( all.body.items );
+
+		const quiet = await history(
+			await create( email( 'history-none' ), 'minimal' )
+		);
+		expect( quiet.body ).toMatchObject( { items: [], total: 0 } );
+		for ( const params of [
+			{ page: 0 },
+			{ per_page: 0 },
+			{ per_page: 101 },
+		] ) {
+			expect( ( await history( id, params ) ).status ).toBe( 400 );
+		}
+		expect( ( await history( 999999999 ) ).status ).toBe( 404 );
+	} );
+
+	test( 'only administrators read the history', async () => {
+		const id = await create( email( 'history-access' ), 'marketing' );
+		const username = `consent-editor-${ Date.now() }`;
+		const password = `Consent-${ Date.now() }!`;
+		const user = await (
+			await api.post( '/wp-json/wp/v2/users', {
+				headers: authHeaders,
+				data: {
+					username,
+					email: `${ username }@example.test`,
+					password,
+					roles: [ 'editor' ],
+				},
+			} )
+		).json();
+		userIds.push( user.id );
+
+		expect( ( await history( id, {}, {} ) ).status ).toBe( 401 );
+		expect(
+			( await history( id, {}, basicAuth( username, password ) ) ).status
+		).toBe( 403 );
+	} );
+
+	test( 'the history leaves out waiting entries, then shows them when they happened', async () => {
+		const address = email( 'history-recovered' );
+		const id = await create( address, 'marketing' );
+		const url = await subscriptionUrl( id );
+		await failLog( { source: 'admin_edit' } );
+		await edit( id, address, { email_profile: 'minimal' } );
+		expect( await choose( url, 'marketing' ) ).toBe( 200 );
+		const sources = async () =>
+			( await history( id ) ).body.items.map( ( item ) => item.source );
+		expect( await sources() ).toEqual( [
+			'subscription_page',
+			'admin_create',
+		] );
+
+		// An hour earlier than both, so time decides and not the entry's ID.
+		await mailingRequests( 'backdate', address );
+		await failLog();
+		await cron();
+		expect( await sources() ).toEqual( [
+			'subscription_page',
+			'admin_create',
+			'admin_edit',
 		] );
 	} );
 } );

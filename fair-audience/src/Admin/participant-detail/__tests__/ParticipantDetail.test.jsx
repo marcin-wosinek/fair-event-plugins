@@ -18,6 +18,7 @@ import {
 	waitFor,
 } from '@testing-library/react';
 import apiFetch from '@wordpress/api-fetch';
+import { getSettings, setSettings } from '@wordpress/date';
 import ParticipantDetail from '../ParticipantDetail.js';
 
 jest.mock( '@wordpress/api-fetch' );
@@ -120,7 +121,7 @@ describe( 'ParticipantDetail', () => {
 		const cards = container.querySelectorAll(
 			'.fair-audience-participant-detail__card'
 		);
-		expect( cards ).toHaveLength( 3 );
+		expect( cards ).toHaveLength( 4 );
 
 		expect(
 			container.querySelector( '.fair-audience-participant-detail__back' )
@@ -535,5 +536,240 @@ describe( 'ParticipantDetail — purchases from Fair Events (#2141, #2251)', () 
 		expect(
 			screen.queryByRole( 'columnheader', { name: 'Transaction' } )
 		).not.toBeInTheDocument();
+	} );
+} );
+
+describe( 'ParticipantDetail — mailing consent history (#2942)', () => {
+	const LOG = '/consent-log?';
+	const entry = ( id, overrides = {} ) => ( {
+		id,
+		old_profile: 'minimal',
+		new_profile: 'marketing',
+		is_initial: false,
+		source: 'admin_edit',
+		performed_by: { id: 7, display_name: 'Olga Organizer' },
+		created_at: '2026-07-01T22:30:00Z',
+		...overrides,
+	} );
+	const pageOf = ( items, page = 1, totalPages = 1 ) => ( {
+		items,
+		total: items.length,
+		page,
+		per_page: 20,
+		total_pages: totalPages,
+	} );
+
+	// Answers each history request with the next of `answers`.
+	const withHistory = ( ...answers ) =>
+		apiFetch.mockImplementation( ( { path, method } ) => {
+			if ( path.includes( LOG ) ) {
+				const answer = answers.shift();
+				return answer instanceof Error
+					? Promise.reject( answer )
+					: Promise.resolve( answer );
+			}
+			if ( path === '/fair-audience/v1/groups' ) {
+				return Promise.resolve( [] );
+			}
+			if ( path === '/fair-audience/v1/mailing-signup/weekly-feeds' ) {
+				return Promise.resolve( { available: true, feeds: [] } );
+			}
+			if ( method === 'PUT' ) {
+				return Promise.resolve( { id: 144 } );
+			}
+			return Promise.resolve(
+				path.endsWith( '/activity' ) ? ACTIVITY : PARTICIPANT
+			);
+		} );
+	const requests = () =>
+		apiFetch.mock.calls
+			.map( ( [ { path } ] ) => path )
+			.filter( ( path ) => path.includes( LOG ) );
+	const toggle = () =>
+		screen.findByRole( 'button', { name: 'Mailing consent history' } );
+	const open = async () => {
+		render( <ParticipantDetail /> );
+		fireEvent.click( await toggle() );
+		return ( await toggle() ).closest(
+			'.fair-audience-participant-detail__card'
+		);
+	};
+	// The cells of each entry shown.
+	const shown = ( card ) =>
+		within( card )
+			.getAllByRole( 'row' )
+			.slice( 1 )
+			.map( ( row ) =>
+				within( row )
+					.getAllByRole( 'cell' )
+					.map( ( cell ) => cell.textContent )
+			);
+
+	let dateSettings;
+	beforeEach( () => {
+		dateSettings = getSettings();
+		setSettings( {
+			...dateSettings,
+			formats: { ...dateSettings.formats, datetime: 'Y-m-d H:i' },
+			timezone: { offset: 1, string: 'Europe/Madrid', abbr: 'CET' },
+		} );
+	} );
+	afterEach( () => setSettings( dateSettings ) );
+
+	it( 'is collapsed and reads nothing until opened', async () => {
+		withHistory( pageOf( [] ) );
+		render( <ParticipantDetail /> );
+
+		expect( await toggle() ).toHaveAttribute( 'aria-expanded', 'false' );
+		expect( requests() ).toHaveLength( 0 );
+
+		fireEvent.click( await toggle() );
+		expect( await toggle() ).toHaveAttribute( 'aria-expanded', 'true' );
+		expect(
+			screen.getByText( 'Loading mailing consent history…' )
+		).toBeInTheDocument();
+		expect(
+			await screen.findByText( 'No mailing consent changes recorded.' )
+		).toBeInTheDocument();
+		expect(
+			screen.getByText( /Earlier changes may be missing/ )
+		).toBeInTheDocument();
+		expect( requests() ).toEqual( [
+			'/fair-audience/v1/participants/144/consent-log?page=1&per_page=20',
+		] );
+	} );
+
+	it( 'shows each change in the site’s time, summer and winter', async () => {
+		withHistory(
+			pageOf( [
+				entry( 9 ),
+				entry( 8, {
+					old_profile: null,
+					source: 'verbal_admin',
+					performed_by: { id: 12, display_name: null },
+					created_at: '2026-01-15T10:00:00Z',
+				} ),
+				entry( 7, {
+					old_profile: 'marketing',
+					new_profile: 'declined',
+					source: 'something_new',
+					performed_by: null,
+				} ),
+				entry( 6, {
+					old_profile: null,
+					is_initial: true,
+					source: 'import_kit',
+					created_at: null,
+				} ),
+			] )
+		);
+		const card = await open();
+		await within( card ).findByRole( 'table' );
+
+		expect( shown( card ) ).toEqual( [
+			[
+				'2026-07-02 00:30',
+				'Minimal',
+				'Marketing',
+				'Participant edited by an organizer',
+				'Olga Organizer',
+			],
+			[
+				'2026-01-15 11:00',
+				'Not recorded',
+				'Marketing',
+				'Told an organizer, recorded on an event’s Audience tab',
+				'Deleted user (#12)',
+			],
+			[
+				'2026-07-02 00:30',
+				'Marketing',
+				'No marketing',
+				'Other source (something_new)',
+				'—',
+			],
+			[
+				'Not recorded',
+				'None (new participant)',
+				'Marketing',
+				'Kit import',
+				'Olga Organizer',
+			],
+		] );
+	} );
+
+	it( 'says when the history could not be loaded and tries again', async () => {
+		withHistory( new Error( 'Failed' ), pageOf( [ entry( 1 ) ] ) );
+		const card = await open();
+
+		fireEvent.click(
+			await within( card ).findByRole( 'button', { name: 'Try again' } )
+		);
+		await within( card ).findByRole( 'table' );
+		expect( shown( card ) ).toHaveLength( 1 );
+		expect(
+			within( card ).queryByText(
+				'The mailing consent history could not be loaded.'
+			)
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'adds older changes below, keeping those shown after a failure', async () => {
+		withHistory(
+			pageOf( [ entry( 9 ), entry( 8 ) ], 1, 2 ),
+			new Error( 'Failed' ),
+			// A change recorded meanwhile pushed entry 8 to the next page.
+			pageOf( [ entry( 8 ), entry( 7, { source: 'signed_in' } ) ], 2, 2 )
+		);
+		const card = await open();
+		fireEvent.click(
+			await within( card ).findByRole( 'button', {
+				name: 'Load older changes',
+			} )
+		);
+		const retry = await within( card ).findByRole( 'button', {
+			name: 'Try again',
+		} );
+		expect( shown( card ) ).toHaveLength( 2 );
+
+		fireEvent.click( retry );
+		await waitFor( () => expect( shown( card ) ).toHaveLength( 3 ) );
+		expect( shown( card )[ 2 ][ 3 ] ).toBe( 'Signup while logged in' );
+		expect(
+			within( card ).queryByRole( 'button', {
+				name: 'Load older changes',
+			} )
+		).not.toBeInTheDocument();
+		expect( requests().map( ( path ) => path.split( '?' )[ 1 ] ) ).toEqual(
+			[ 'page=1&per_page=20', 'page=2&per_page=20', 'page=2&per_page=20' ]
+		);
+	} );
+
+	it( 'reads the history again after the participant is edited', async () => {
+		withHistory(
+			pageOf( [ entry( 1 ) ] ),
+			pageOf( [
+				entry( 2, {
+					old_profile: 'marketing',
+					new_profile: 'minimal',
+				} ),
+				entry( 1 ),
+			] )
+		);
+		const card = await open();
+		await within( card ).findByRole( 'table' );
+
+		fireEvent.click(
+			screen.getByRole( 'button', { name: 'Edit participant' } )
+		);
+		fireEvent.click(
+			within( await screen.findByRole( 'dialog' ) ).getByRole( 'button', {
+				name: 'Update',
+			} )
+		);
+		await waitFor( () => expect( shown( card ) ).toHaveLength( 2 ) );
+		await waitFor( () =>
+			expect( screen.queryByRole( 'dialog' ) ).not.toBeInTheDocument()
+		);
 	} );
 } );

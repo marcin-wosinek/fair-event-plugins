@@ -12,6 +12,7 @@ use FairAudience\Database\ParticipantRepository;
 use FairAudience\Database\EventParticipantRepository;
 use FairAudience\Services\EventsPaymentReaders;
 use FairAudience\Database\ParticipantFeedRepository;
+use FairAudience\Models\EmailConsentLog;
 use FairAudience\Models\Participant;
 use FairAudience\Services\EmailService;
 use FairAudience\Services\MailingRequests;
@@ -211,6 +212,39 @@ class ParticipantsController extends WP_REST_Controller {
 					'id' => array(
 						'type'     => 'integer',
 						'required' => true,
+					),
+				),
+			)
+		);
+
+		// GET /fair-audience/v1/participants/{id}/consent-log.
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/(?P<id>\d+)/consent-log',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_consent_log' ),
+				'permission_callback' => function () {
+					return current_user_can( 'manage_options' );
+				},
+				'args'                => array(
+					'id'       => array(
+						'type'              => 'integer',
+						'required'          => true,
+						'validate_callback' => 'rest_validate_request_arg',
+					),
+					'per_page' => array(
+						'type'              => 'integer',
+						'default'           => 20,
+						'minimum'           => 1,
+						'maximum'           => 100,
+						'validate_callback' => 'rest_validate_request_arg',
+					),
+					'page'     => array(
+						'type'              => 'integer',
+						'default'           => 1,
+						'minimum'           => 1,
+						'validate_callback' => 'rest_validate_request_arg',
 					),
 				),
 			)
@@ -568,6 +602,73 @@ class ParticipantsController extends WP_REST_Controller {
 		}
 
 		return 'pending';
+	}
+
+	/**
+	 * Get a page of the recorded mailing consent changes of a participant,
+	 * newest first. Pending requests and withdrawals still waiting to be
+	 * logged are not part of it.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error Response object or error.
+	 */
+	public function get_consent_log( $request ) {
+		$id       = (int) $request->get_param( 'id' );
+		$per_page = (int) $request->get_param( 'per_page' );
+		$page     = (int) $request->get_param( 'page' );
+
+		if ( ! $this->repository->get_by_id( $id ) ) {
+			return new WP_Error(
+				'participant_not_found',
+				__( 'Participant not found.', 'fair-audience' ),
+				array( 'status' => 404 )
+			);
+		}
+
+		// An unreadable log must not look like an empty one.
+		$log = EmailConsentLog::get_by_participant( $id, $per_page, $page );
+		if ( null === $log ) {
+			return new WP_Error(
+				'consent_log_unavailable',
+				__( 'The mailing consent history could not be read.', 'fair-audience' ),
+				array( 'status' => 500 )
+			);
+		}
+
+		return rest_ensure_response(
+			array(
+				'items'       => array_map( array( $this, 'format_consent_entry' ), $log['entries'] ),
+				'total'       => $log['total'],
+				'page'        => $page,
+				'per_page'    => $per_page,
+				'total_pages' => (int) ceil( $log['total'] / $per_page ),
+			)
+		);
+	}
+
+	/**
+	 * A recorded consent change for the consent log response.
+	 *
+	 * @param EmailConsentLog $entry Log entry.
+	 * @return array
+	 */
+	private function format_consent_entry( EmailConsentLog $entry ) {
+		$user = $entry->performed_by ? get_userdata( $entry->performed_by ) : false;
+
+		return array(
+			'id'           => $entry->id,
+			'old_profile'  => $entry->old_profile,
+			'new_profile'  => $entry->new_profile,
+			'is_initial'   => $entry->is_initial(),
+			'source'       => $entry->source,
+			// Without a name when the user no longer exists.
+			'performed_by' => $entry->performed_by ? array(
+				'id'           => $entry->performed_by,
+				'display_name' => $user ? $user->display_name : null,
+			) : null,
+			// Stored in UTC.
+			'created_at'   => $entry->created_at ? str_replace( ' ', 'T', $entry->created_at ) . 'Z' : null,
+		);
 	}
 
 	/**

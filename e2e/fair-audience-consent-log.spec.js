@@ -3,6 +3,7 @@
  * there after reopening the page, each change is logged once and an
  * unchanged save is not. A withdrawal whose log entry could not be written
  * takes effect anyway, and administrators see a notice until it is written.
+ * Administrators read the recorded changes on the participant's page.
  */
 
 import { test, expect, request } from '@playwright/test';
@@ -16,6 +17,7 @@ const PARTICIPANTS = '/wp-json/fair-audience/v1/participants';
 
 test.describe( 'Mailing consent log', () => {
 	const address = `consent-log-${ Date.now() }@example.test`;
+	const historyAddress = `consent-history-${ Date.now() }@example.test`;
 	let api;
 	let participantId;
 	let url;
@@ -73,7 +75,7 @@ test.describe( 'Mailing consent log', () => {
 
 	test.afterAll( async () => {
 		await failLog();
-		await mailingRequests( 'cleanup', address );
+		await mailingRequests( 'cleanup', `${ address },${ historyAddress }` );
 		await api.dispose();
 	} );
 
@@ -123,5 +125,81 @@ test.describe( 'Mailing consent log', () => {
 			'minimal > marketing',
 			'marketing > minimal',
 		] );
+	} );
+
+	test( 'the participant page lists each change once and none for an unchanged save', async ( {
+		page,
+	} ) => {
+		const created = await api.post( PARTICIPANTS, {
+			headers,
+			data: {
+				name: 'Consent',
+				surname: 'History',
+				email: historyAddress,
+				email_profile: 'minimal',
+			},
+		} );
+		expect( created.ok() ).toBeTruthy();
+		const { id } = await created.json();
+
+		await loginAsAdmin( page );
+		const openHistory = async () => {
+			await page.goto(
+				`/wp-admin/admin.php?page=fair-audience-participant-detail&participant_id=${ id }`
+			);
+			await page
+				.getByRole( 'button', { name: 'Mailing consent history' } )
+				.click();
+		};
+		const rows = page.locator(
+			'#fair-audience-mailing-consent-history tbody tr'
+		);
+		const save = async ( profile ) => {
+			await page
+				.getByRole( 'button', { name: 'Edit participant' } )
+				.click();
+			const dialog = page.getByRole( 'dialog' );
+			await dialog.getByLabel( 'Email Profile' ).selectOption( profile );
+			// The open section reads the history again after each save.
+			const refreshed = page.waitForResponse( ( response ) =>
+				decodeURIComponent( response.url() ).includes(
+					`/participants/${ id }/consent-log`
+				)
+			);
+			await dialog.getByRole( 'button', { name: 'Update' } ).click();
+			await refreshed;
+			await expect( dialog ).toHaveCount( 0 );
+		};
+
+		await openHistory();
+		await expect(
+			page.getByText( 'No mailing consent changes recorded.' )
+		).toBeVisible();
+
+		await save( 'marketing' );
+		await expect( rows ).toHaveCount( 1 );
+		await save( 'marketing' );
+		await expect( rows ).toHaveCount( 1 );
+		await save( 'minimal' );
+		await expect( rows ).toHaveCount( 2 );
+		await save( 'marketing' );
+
+		await openHistory();
+		await expect( rows ).toHaveCount( 3 );
+		const shown = await rows.evaluateAll( ( list ) =>
+			list.map( ( row ) =>
+				[ ...row.cells ].slice( 1, 4 ).map( ( c ) => c.textContent )
+			)
+		);
+		const source = 'Participant edited by an organizer';
+		expect( shown ).toEqual( [
+			[ 'Minimal', 'Marketing', source ],
+			[ 'Marketing', 'Minimal', source ],
+			[ 'Minimal', 'Marketing', source ],
+		] );
+		for ( const row of await rows.all() ) {
+			await expect( row.locator( 'td' ).first() ).not.toBeEmpty();
+			await expect( row.locator( 'td' ).last() ).not.toHaveText( '—' );
+		}
 	} );
 } );
