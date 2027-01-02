@@ -24,7 +24,8 @@
  *                                 callback page's sync pulls that status and
  *                                 the real fair_payment_paid/fair_payment_failed
  *                                 chain fires accordingly. Each one is counted
- *                                 in `fair_e2e_mollie_get_count`.
+ *                                 in `fair_e2e_mollie_get_count`. The status
+ *                                 "unreachable" throws, as an outage would.
  *                                 While lost-answer fixtures are armed
  *                                 (fair-e2e-lost-payments.php, #3071),
  *                                 created payments are kept there instead,
@@ -206,6 +207,9 @@ class CurlMollieHttpAdapter implements HttpAdapterContract {
 			// Counted so a spec can show a request never reached Mollie.
 			\update_option( 'fair_e2e_mollie_get_count', (int) \get_option( 'fair_e2e_mollie_get_count', 0 ) + 1, false );
 			$status = (string) \get_option( 'fair_e2e_mollie_get_status', 'paid' );
+			if ( 'unreachable' === $status ) {
+				throw new \RuntimeException( 'E2E: simulated provider outage while reading a payment.' );
+			}
 			if ( 'tr_e2emanualimport' === $m[1] ) {
 				return $this->payment_response(
 					array(

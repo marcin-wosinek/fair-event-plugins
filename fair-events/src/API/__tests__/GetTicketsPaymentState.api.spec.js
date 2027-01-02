@@ -16,14 +16,22 @@
  * attempts seeded through the test-only fair-e2e/v1/payment-attempts routes
  * (e2e/mu-plugins/fair-e2e-payment-attempts.php): a Mollie-backed
  * transaction whose status the Mollie double reports on the forced sync.
+ * What a retry creates, and the draft it can leave, start from a purchase
+ * made through the public route (#2914).
  */
 
 import { test, expect, request } from '@playwright/test';
 import {
 	createEventDate,
 	createEventPost,
+	createTicketedEvent,
 	requestSender,
+	trackInto,
 } from '../../../../e2e/support/ticketed-event';
+import {
+	checkoutState,
+	removeCheckoutFixtures,
+} from './helpers/checkout-records';
 
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8080';
 const ADMIN_USER = process.env.WP_ADMIN_USER || 'admin';
@@ -118,7 +126,7 @@ test.describe( 'GetTicketsController — payment-state / retry-payment / cancel-
 	} );
 } );
 
-test.describe( 'GetTicketsController — cancel-payment on an owned attempt', () => {
+test.describe( 'GetTicketsController — cancel-payment and retry-payment on an owned attempt', () => {
 	test.describe.configure( { mode: 'serial' } );
 
 	let api;
@@ -134,13 +142,14 @@ test.describe( 'GetTicketsController — cancel-payment on an owned attempt', ()
 		expect( res.ok() ).toBeTruthy();
 	}
 
-	async function seedAttempt( transactionStatus, signupStatuses ) {
+	async function seedAttempt( transactionStatus, signupStatuses, source ) {
 		const res = await api.post( '/wp-json/fair-e2e/v1/payment-attempts', {
 			headers: adminHeaders,
 			data: {
 				event_date_id: eventDateId,
 				transaction_status: transactionStatus,
 				signup_statuses: signupStatuses,
+				source,
 			},
 		} );
 		const body = await res.json();
@@ -159,10 +168,10 @@ test.describe( 'GetTicketsController — cancel-payment on an owned attempt', ()
 	}
 
 	// Each call is a fresh anonymous visitor holding only the callback token.
-	async function cancel( attempt ) {
+	async function act( route, attempt ) {
 		const visitor = await request.newContext( { baseURL: BASE_URL } );
 		const res = await visitor.post(
-			'/wp-json/fair-events/v1/get-tickets/cancel-payment',
+			`/wp-json/fair-events/v1/get-tickets/${ route }`,
 			{
 				data: {
 					transaction_id: attempt.transaction_id,
@@ -180,6 +189,29 @@ test.describe( 'GetTicketsController — cancel-payment on an owned attempt', ()
 			);
 		await visitor.dispose();
 		return { status: res.status(), body, clearsSession };
+	}
+
+	const cancel = ( attempt ) => act( 'cancel-payment', attempt );
+	const retry = ( attempt ) => act( 'retry-payment', attempt );
+
+	/**
+	 * Expect a request to be refused without changing the attempt.
+	 *
+	 * @param {Function} action  cancel or retry.
+	 * @param {Object}   attempt Result of seedAttempt().
+	 * @param {number}   status  HTTP status.
+	 * @param {string}   code    Error code.
+	 */
+	async function expectRefused( action, attempt, status, code ) {
+		const before = await attemptState( attempt.transaction_id );
+		const result = await action( attempt );
+		expect( result.status, JSON.stringify( result.body ) ).toBe( status );
+		expect( result.body.code ).toBe( code );
+		expect( result.clearsSession ).toBe( false );
+		expect( before.retries ).toBe( 0 );
+		expect( await attemptState( attempt.transaction_id ) ).toEqual(
+			before
+		);
 	}
 
 	test.beforeAll( async () => {
@@ -365,5 +397,273 @@ test.describe( 'GetTicketsController — cancel-payment on an owned attempt', ()
 		const again = await cancel( attempt );
 		expect( again.status ).toBe( 409 );
 		expect( again.body.code ).toBe( 'invalid_cancel_state' );
+	} );
+
+	test( 'a failed payment whose hold expired is not retried', async () => {
+		const attempt = await seedAttempt( 'failed', [ 'failed' ] );
+		const res = await api.post(
+			'/wp-json/fair-e2e/v1/ticket-capacity/lapse',
+			{
+				headers: adminHeaders,
+				data: { signup_id: attempt.signups[ 0 ].id },
+			}
+		);
+		expect( res.ok() ).toBeTruthy();
+
+		await expectRefused( retry, attempt, 409, 'retry_window_expired' );
+	} );
+
+	for ( const [ status, signupStatus ] of [
+		[ 'paid', 'confirmed' ],
+		[ 'pending', 'pending_payment' ],
+	] ) {
+		test( `a payment known to be ${ status } is not retried`, async () => {
+			const attempt = await seedAttempt( status, [ signupStatus ] );
+			await expectRefused( retry, attempt, 409, 'invalid_retry_state' );
+		} );
+	}
+
+	test( 'a transaction from another source is neither retried nor cancelled', async () => {
+		const attempt = await seedAttempt(
+			'failed',
+			[ 'failed' ],
+			'another-feature'
+		);
+		await expectRefused( retry, attempt, 400, 'invalid_retry_source' );
+		await expectRefused( cancel, attempt, 400, 'invalid_retry_source' );
+	} );
+
+	test( 'an open payment without a checkout URL is not retried while Mollie is unreachable', async () => {
+		await setMollieStatus( 'unreachable' );
+		const attempt = await seedAttempt( 'open', [ 'pending_payment' ] );
+		await expectRefused(
+			retry,
+			attempt,
+			503,
+			'payment_status_unavailable'
+		);
+	} );
+
+	test( 'an open payment is not cancelled while Mollie is unreachable', async () => {
+		await setMollieStatus( 'unreachable' );
+		const attempt = await seedAttempt( 'open', [ 'pending_payment' ] );
+		await expectRefused(
+			cancel,
+			attempt,
+			502,
+			'payment_status_unavailable'
+		);
+	} );
+} );
+
+test.describe( 'GetTicketsController — what a retry creates', () => {
+	const GET_TICKETS = '/wp-json/fair-events/v1/get-tickets';
+	const FBP = 'fb.1.1700000000000.123456789';
+
+	let api;
+	const postIds = [];
+	const eventDateIds = [];
+
+	async function fixture( path, data, method = 'post' ) {
+		const res = await api[ method ]( `/wp-json/fair-e2e/v1/${ path }`, {
+			headers: adminHeaders,
+			data,
+		} );
+		const body = await res.json();
+		expect( res.ok(), JSON.stringify( body ) ).toBeTruthy();
+		return body;
+	}
+
+	// Each call is a fresh anonymous visitor.
+	async function send( path, data ) {
+		const visitor = await request.newContext( { baseURL: BASE_URL } );
+		const res = await visitor.post( path, { data } );
+		const body = await res.json();
+		await visitor.dispose();
+		return { status: res.status(), body };
+	}
+
+	const records = ( sale ) =>
+		checkoutState( api, adminHeaders, sale.eventDateId );
+
+	/**
+	 * A paid purchase with an activity, whose payment failed.
+	 *
+	 * @return {Promise<Object>} eventDateId, email, and the failed attempt's
+	 *                           signup and transaction.
+	 */
+	async function failedSale() {
+		const title = `Retry ${ Date.now() } ${ Math.random() }`;
+		const event = await createTicketedEvent(
+			requestSender( api, adminHeaders ),
+			{
+				title,
+				tickets: {
+					types: [ { name: 'Standard', price: 12.5 } ],
+					activities: [ { name: 'Workshop', price: 5 } ],
+				},
+				track: trackInto( postIds, eventDateIds ),
+			}
+		);
+		const sale = {
+			eventDateId: event.eventDateId,
+			email: `retry-${ Date.now() }-${ Math.random()
+				.toString( 36 )
+				.slice( 2 ) }@example.test`,
+		};
+		const bought = await send( GET_TICKETS, {
+			event_date_id: event.eventDateId,
+			ticket_type_id: event.typeIds[ 0 ],
+			ticket_option_ids: [ event.optionIds.Workshop ],
+			quantity: 1,
+			name: 'Retry Buyer',
+			email: sale.email,
+			marketing_consent: true,
+			meta_fbp: FBP,
+			_honeypot: '',
+		} );
+		expect( bought.status, JSON.stringify( bought.body ) ).toBe( 200 );
+		const [ signup ] = ( await records( sale ) ).signups;
+		await fixture( 'ticket-capacity/fail', { signup_id: signup.id } );
+		const { signups, transactions } = await records( sale );
+		expect( transactions[ 0 ].status ).toBe( 'failed' );
+		return {
+			...sale,
+			signup: signups[ 0 ],
+			transaction: transactions[ 0 ],
+		};
+	}
+
+	const act = ( route, { id, access_token: token } ) =>
+		send( `${ GET_TICKETS }/${ route }`, { transaction_id: id, token } );
+
+	test.beforeAll( async () => {
+		api = await request.newContext( { baseURL: BASE_URL } );
+	} );
+
+	test.afterEach( async () => {
+		await fixture( 'checkout-keys/faults', {}, 'put' );
+		await fixture( 'checkout-keys/hooks', { record: false }, 'put' );
+	} );
+
+	test.afterAll( async () => {
+		await removeCheckoutFixtures(
+			api,
+			adminHeaders,
+			eventDateIds,
+			postIds
+		);
+		await api.dispose();
+	} );
+
+	test( 'retrying a failed payment answers with a new transaction for the same purchase', async () => {
+		const sale = await failedSale();
+		const failed = sale.transaction;
+		expect( failed.participant_id ).toBeTruthy();
+		expect( failed.metadata.session_charges ).toHaveLength( 1 );
+
+		await fixture( 'checkout-keys/hooks', { record: true }, 'put' );
+		const result = await act( 'retry-payment', failed );
+
+		const { signups, transactions } = await records( sale );
+		expect( signups ).toEqual( [
+			{
+				...sale.signup,
+				status: 'pending_payment',
+				ticket_statuses: [ 'pending_payment' ],
+				transaction_id: expect.any( Number ),
+			},
+		] );
+		expect( transactions ).toHaveLength( 1 );
+		const [ retried ] = transactions;
+		expect( retried.id ).not.toBe( failed.id );
+
+		// The stored amount is a string here, unlike in the checkout's answer.
+		expect( result ).toEqual( {
+			status: 200,
+			body: {
+				status: 'payment_required',
+				checkout_url: expect.any( String ),
+				transaction_id: retried.id,
+				amount: '17.50',
+				currency: 'EUR',
+			},
+		} );
+		const params = new URL( result.body.checkout_url ).searchParams;
+		expect( params.get( 'fair_payment_callback' ) ).toBe( 'true' );
+		expect( params.get( 'transaction_id' ) ).toBe( String( retried.id ) );
+		expect( params.get( 'token' ) ).toBe( retried.access_token );
+
+		expect( retried ).toEqual( {
+			...failed,
+			id: retried.id,
+			status: 'pending_payment',
+			mollie_payment_id: expect.stringMatching( /^tr_/ ),
+			access_token: expect.any( String ),
+			metadata: {
+				source: 'fair-events-get-tickets',
+				event_date_id: sale.eventDateId,
+				signup_ids: [ sale.signup.id ],
+				retry_of_transaction_id: failed.id,
+				email: sale.email,
+				meta_consent: true,
+				meta_fbp: FBP,
+				session_charges: failed.metadata.session_charges,
+			},
+		} );
+		expect( retried.access_token ).not.toBe( failed.access_token );
+		expect( retried.mollie_payment_id ).not.toBe(
+			failed.mollie_payment_id
+		);
+		expect( retried.line_items ).toEqual( [
+			{
+				name: expect.any( String ),
+				quantity: 1,
+				unit_amount: 12.5,
+			},
+			{
+				name: expect.stringContaining( 'Workshop' ),
+				quantity: 1,
+				unit_amount: 5,
+			},
+		] );
+
+		// The purchase hook isn't repeated, and the payment starts last.
+		expect(
+			await fixture( 'checkout-keys/hooks', undefined, 'get' )
+		).toEqual( [
+			expect.objectContaining( {
+				hook: 'transaction_created',
+				args: [ retried.id, [ sale.signup.id ] ],
+				payment_started: false,
+			} ),
+		] );
+	} );
+
+	test( 'the draft of an unanswered retry is not cancelled', async () => {
+		const sale = await failedSale();
+		await fixture(
+			'checkout-keys/faults',
+			{ fail_mollie_creates: 1 },
+			'put'
+		);
+		const lost = await act( 'retry-payment', sale.transaction );
+		expect( lost.status ).toBeGreaterThanOrEqual( 400 );
+
+		const before = await records( sale );
+		expect( before.transactions ).toHaveLength( 1 );
+		const [ draft ] = before.transactions;
+		expect( draft ).toMatchObject( {
+			status: 'draft',
+			mollie_payment_id: '',
+		} );
+		expect( draft.metadata.retry_of_transaction_id ).toBe(
+			sale.transaction.id
+		);
+
+		const result = await act( 'cancel-payment', draft );
+		expect( result.status ).toBe( 409 );
+		expect( result.body.code ).toBe( 'invalid_cancel_state' );
+		expect( await records( sale ) ).toEqual( before );
 	} );
 } );
